@@ -1,0 +1,11 @@
+.DS_Store
+.idea/
+.hvigor/
+.test/
+build/
+node_modules/
+oh_modules/
+local.properties
+*.hap
+*.app
+coverage/
