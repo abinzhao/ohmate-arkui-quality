@@ -1,0 +1,9 @@
+{
+  "status": "unverified",
+  "reason": "隔离宿主始终非前台，命令输入框未获实际焦点；未绕过生产焦点守卫",
+  "sourceError": "Error: UI_STATE_TIMEOUT",
+  "finalHostActive": false,
+  "earlierAttemptStates": 208,
+  "earlierFocusAcquired": false,
+  "finalCandidateTestScope": "layout-and-pages"
+}

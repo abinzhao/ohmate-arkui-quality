@@ -1,0 +1,95 @@
+{
+  "status": "failed",
+  "cases": [],
+  "observations": [
+    {
+      "op": "open-project",
+      "status": "completed",
+      "hash": "7772e366c062e5edfd0cbbcf821572eac16d87fb77ba2c8bd1e0bafaa86882c4"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "e7b388643a80fc4e45c3b10a68b5078f2da962b91d6d90e95f35ba2abda1d1a8"
+    },
+    {
+      "op": "click",
+      "status": "completed",
+      "hash": "b0527aac45e1e917c348c357c50a76e77dabff62d8a46e3868659f84b40fbfc6"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "c16433b462e90264aaf4344781cc55eea8b5418c0a1bd91f32a06a54b0eb9408"
+    },
+    {
+      "op": "click",
+      "status": "completed",
+      "hash": "57130f991ac7cfae8acaa28eadee79727453c6c8b1808925eaa7cd2c7a711f09"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "b92d92331159b083338480a19f8832484bf17f36944755af12cce372f19d7691"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "1d7dac99f3e7842a5cc326e5d957183bb1bbacd9bdaf549b989516ecc24c442f"
+    },
+    {
+      "op": "preferences",
+      "status": "completed",
+      "hash": "e6780391f16b3055d55a9eb3d9a75615925fc96e783533e8f19546b2196e65e0"
+    },
+    {
+      "op": "show",
+      "status": "completed",
+      "hash": "f88a72428d9b2c1f93e8a44d3b11f46efeaf0d54a381583a1adbb2c69a4d3ddb"
+    },
+    {
+      "op": "context",
+      "status": "completed",
+      "hash": "8313fb87707de0a8bf3b1167db71a086611b703f6566e1daf54be139fbd81b36"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "2a771f8d48c07d04bf7c12f0a1609a02b3aba2a1539ce8ebe8724c0882b0359f"
+    },
+    {
+      "op": "sync",
+      "status": "completed",
+      "hash": "66e10f79de1d845d1bd967748aba92320bf567b592d280c6199d46ae0268d711"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "c938d09ea9d32882927151de1b8b3148d2e2090c088f015824888bbee416e44a"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "fec3277351ff7c397ea833b426bf0776d4cd95ef56ca0e0015ecba8fe4a0c075"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "7e034ca405b388478767051281249af63a0c7aef29802d8593be713409fb3abe"
+    }
+  ],
+  "uiMutationMs": [],
+  "limitations": [
+    "Two actual 0.1.0 candidates; content upgrade, not released cross-version compatibility.",
+    "Native service, VFS and global Undo; foreground keyboard and physical power loss are separate."
+  ],
+  "previous": {
+    "manifestHash": "c967891100972fa6f197b5de5c960f4101b7429939ae59f4f3db87ced95258d3",
+    "harHash": "39866991fc76ac1cd36b463b9a83b2f94423efafaf7243b95b9fc95e078dea2a",
+    "version": "0.1.0"
+  },
+  "currentHarHash": "621f7d86c443f33d17129e8a6ede70679d0577f79bb9e492cd77e26f29f477a3",
+  "pluginZipHash": "37b9c1de5a5ebef27bdf47fb03b7ce06075c925713611d132516424c10ff6b4f",
+  "project": "/private/tmp/ohmate-host-validation/project-kit-upgrade-1793409651470",
+  "error": "AssertionError [ERR_ASSERTION]: 工具链失败\n+ actual - expected\n\n+ 'cancelled'\n- 'completed'\n"
+}

@@ -1,0 +1,157 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import JSON5 from 'json5';
+import { contentHash, stableHash, type TextSnapshot } from '@ohmate/contracts';
+
+export interface ProjectContext {
+  root: string; projectId: string; inputHash: string; status: 'ready' | 'not-project' | 'incomplete';
+  products: { name: string; targetApi?: number; compatibleApi?: number }[];
+  modules: { name: string; path: string; type: string; targets: { name: string; products: string[] }[] }[];
+  buildModes: string[]; productionProducts: string[];
+  configurationHashes: Record<string, string>;
+  configuration: { maxDepth: number; maxBuildComponents: number; docsRoots: string[]; commitPolicy: 'advisory' | 'block' };
+  missing: string[]; errors: string[];
+}
+interface BuildProfile {
+  app?: { products?: { name?: string; targetSdkVersion?: unknown; compatibleSdkVersion?: unknown }[];
+    buildModeSet?: { name?: string }[] };
+  modules?: { name?: string; srcPath?: string; targets?: { name?: string; applyToProducts?: string[] }[] }[];
+}
+const excluded = new Set(['build', 'oh_modules', 'node_modules', '.git', '.idea', '.ohmate', '.preview']);
+/** 必须同时满足逻辑路径和实际路径边界；导出计划复用此校验。 */
+export async function withinRoot(root: string, relative: string): Promise<string> {
+  if (path.isAbsolute(relative) || relative.split(/[\\/]/).includes('..') || relative.includes('\0'))
+    throw Error('PATH: 必须是工程内相对路径');
+  const candidate = path.resolve(root, relative);
+  const actualRoot = await fs.realpath(root);
+  const actual = await fs.realpath(candidate);
+  if (actual !== actualRoot && !actual.startsWith(actualRoot + path.sep)) throw Error('PATH: 实际路径越界');
+  return candidate;
+}
+async function readConfig(root: string, relative: string, overrides: Record<string, string> = {}): Promise<unknown> {
+  if (Object.hasOwn(overrides, relative)) {
+    if (Buffer.byteLength(overrides[relative]) > 1024 * 1024) throw Error(`CONFIG_SIZE: ${relative}`);
+    if (relative !== 'ohmate.config.json5') await withinRoot(root, relative);
+    return JSON5.parse(overrides[relative]);
+  }
+  const file = await withinRoot(root, relative);
+  const stat = await fs.stat(file);
+  if (!stat.isFile() || stat.size > 1024 * 1024) throw Error(`CONFIG_SIZE: ${relative}`);
+  return JSON5.parse(await fs.readFile(file, 'utf8'));
+}
+function api(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isInteger(value)) return value;
+  if (typeof value !== 'string') return undefined;
+  const parenthesis = /\((\d+)\)$/.exec(value);
+  if (parenthesis) return Number(parenthesis[1]);
+  if (value === '6.0.0') return 20;
+  const major = Number(value.split('.')[0]);
+  return Number.isInteger(major) && major >= 10 ? major : undefined;
+}
+/** 只返回构建身份，不传播 signingConfigs、权限凭据等无关原始配置。 */
+export async function projectContext(root: string, overrides: Record<string, string> = {}): Promise<ProjectContext> {
+  root = path.resolve(root);
+  const result: ProjectContext = { root, projectId: contentHash(root), inputHash: '', status: 'ready',
+    products: [], modules: [], buildModes: [], productionProducts: [], configurationHashes: {}, missing: [], errors: [],
+    configuration: { maxDepth: 5, maxBuildComponents: 80, docsRoots: ['components', 'utils'], commitPolicy: 'advisory' } };
+  const markers = ['build-profile.json5', 'oh-package.json5', 'hvigorfile.ts', 'AppScope/app.json5'];
+  for (const marker of markers) {
+    try { const target = await withinRoot(root, marker); if (!(await fs.stat(target)).isFile()) throw Error('NOT_FILE'); }
+    catch { result.missing.push(marker); }
+  }
+  if (result.missing.length) { result.status = 'not-project'; result.inputHash = stableHash(result.missing); return result; }
+  try {
+    if (Object.entries(overrides).some(([name, text]) => typeof text !== 'string' ||
+      path.isAbsolute(name) || name.split(/[\\/]/).includes('..') || !/\.(json5|ts)$/.test(name)))
+      throw Error('CONFIG: 非法配置快照');
+    const load = async (relative: string) => {
+      const value = await readConfig(root, relative, overrides);
+      result.configurationHashes[relative] = contentHash(Object.hasOwn(overrides, relative) ? overrides[relative] :
+        await fs.readFile(await withinRoot(root, relative), 'utf8'));
+      return value;
+    };
+    const profile = await load('build-profile.json5') as BuildProfile;
+    await load('oh-package.json5');
+    await load('AppScope/app.json5');
+    result.configurationHashes['hvigorfile.ts'] = contentHash(overrides['hvigorfile.ts'] ??
+      await fs.readFile(await withinRoot(root, 'hvigorfile.ts'), 'utf8'));
+    for (const product of profile.app?.products ?? []) {
+      if (!product.name) { result.errors.push('product 缺少 name'); continue; }
+      const targetApi = api(product.targetSdkVersion);
+      const compatibleApi = api(product.compatibleSdkVersion);
+      if (!targetApi) result.missing.push(`${product.name}: targetSdkVersion 未知`);
+      result.products.push({ name: product.name, targetApi, compatibleApi });
+    }
+    result.buildModes = (profile.app?.buildModeSet ?? []).flatMap(mode => mode.name ? [mode.name] : []);
+    for (const module of profile.modules ?? []) {
+      if (!module.name || !module.srcPath) { result.errors.push('module 缺少 name/srcPath'); continue; }
+      try {
+        const moduleRoot = await withinRoot(root, module.srcPath);
+        const modulePath = path.relative(root, moduleRoot).split(path.sep).join('/');
+        const declaration = await load(`${modulePath}/src/main/module.json5`) as { module?: { type?: string } };
+        if (!declaration.module?.type) throw Error('MODULE_TYPE');
+        result.modules.push({ name: module.name, path: modulePath, type: declaration.module.type,
+          targets: (module.targets ?? []).flatMap(target => target.name ? [{ name: target.name, products: target.applyToProducts ?? [] }] : []) });
+      } catch { result.errors.push(`${module.name}: 模块路径或 module.json5 无效`); }
+    }
+    if (!result.products.length || !result.modules.length) result.missing.push('没有有效 product/module');
+    const configFile = path.join(root, 'ohmate.config.json5');
+    if (Object.hasOwn(overrides, 'ohmate.config.json5') || await fs.lstat(configFile).then(() => true, () => false)) {
+      const config = await load('ohmate.config.json5') as Record<string, unknown>;
+      for (const key of ['maxDepth', 'maxBuildComponents'] as const)
+        if (config[key] !== undefined) {
+          if (!Number.isInteger(config[key]) || Number(config[key]) < 1 || Number(config[key]) > 10000) throw Error(`CONFIG: ${key}`);
+          result.configuration[key] = Number(config[key]);
+        }
+      if (config.docsRoots !== undefined) {
+        if (!Array.isArray(config.docsRoots) || config.docsRoots.some(r => typeof r !== 'string' || path.isAbsolute(r) ||
+          r.split(/[\\/]/).includes('..') || !r.trim())) throw Error('CONFIG: docsRoots');
+        result.configuration.docsRoots = config.docsRoots;
+      }
+      if (config.commitPolicy !== undefined) {
+        if (!['advisory', 'block'].includes(String(config.commitPolicy))) throw Error('CONFIG: commitPolicy');
+        result.configuration.commitPolicy = config.commitPolicy as 'advisory' | 'block';
+      }
+      if (config.productionProducts !== undefined) {
+        if (!Array.isArray(config.productionProducts) || config.productionProducts.some(p =>
+          typeof p !== 'string' || !result.products.some(product => product.name === p))) throw Error('CONFIG: productionProducts');
+        result.productionProducts = config.productionProducts;
+      }
+    }
+  } catch (error) { result.errors.push(`工程配置无法解析：${error instanceof Error ? error.message : 'unknown'}`); }
+  result.status = result.errors.length || result.missing.length ? 'incomplete' : 'ready';
+  result.inputHash = stableHash({ products: result.products, modules: result.modules, buildModes: result.buildModes,
+    configuration: result.configuration, configurationHashes: result.configurationHashes, productionProducts: result.productionProducts });
+  return result;
+}
+/** 文件发现与磁盘快照有显式上限；任何读取/截断问题保留，消费者不能推断全量通过。 */
+export async function discoverFiles(root: string, options: { maxFiles?: number; maxBytes?: number; roots?: string[] } = {}) {
+  const files: TextSnapshot[] = []; const missing: string[] = [];
+  let bytes = 0; let stopped = false;
+  const maxFiles = options.maxFiles ?? 5000, maxBytes = options.maxBytes ?? 32 * 1024 * 1024;
+  if (!Number.isInteger(maxFiles) || maxFiles < 1 || maxBytes < 1) throw Error('LIMIT');
+  async function walk(relative: string) {
+    if (stopped) return;
+    const target = path.join(root, relative);
+    try {
+      const stat = await fs.lstat(target);
+      if (stat.isSymbolicLink()) { missing.push(`${relative}: 符号链接已排除`); return; }
+      if (stat.isDirectory()) {
+        for (const entry of (await fs.readdir(target)).sort())
+          if (!excluded.has(entry)) await walk(path.join(relative, entry));
+      } else if (stat.isFile() && /\.(ets|ts)$/.test(relative)) {
+        if (files.length >= maxFiles || bytes + stat.size > maxBytes) { missing.push('扫描范围达到数量/大小上限'); stopped = true; return; }
+        if (stat.size > 1024 * 1024) { missing.push(`${relative}: 单文件超过 1 MiB`); return; }
+        const text = await fs.readFile(target, 'utf8');
+        bytes += Buffer.byteLength(text);
+        if (bytes > maxBytes) { missing.push('扫描范围达到大小上限'); stopped = true; return; }
+        files.push({ file: relative.split(path.sep).join('/'), text, revision: `disk:${stat.mtimeMs}:${stat.size}`, contentHash: contentHash(text) });
+      }
+    } catch { missing.push(`${relative || '.'}: 无法读取`); }
+  }
+  for (const relative of options.roots ?? ['']) {
+    if (relative) { try { await withinRoot(root, relative); } catch { missing.push(`${relative}: 根路径无效`); continue; } }
+    await walk(relative);
+  }
+  return { files: [...new Map(files.map(f => [f.file, f])).values()], missing, bytes };
+}

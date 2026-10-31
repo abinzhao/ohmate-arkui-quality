@@ -1,0 +1,27 @@
+{
+  "status": "failed",
+  "mode": "web",
+  "budgetHash": "89ea6e57b5ead8352796a69d153ff386406566a6889c4469176b8f32d8b93b21",
+  "phases": [],
+  "comparisons": [],
+  "cases": [],
+  "limitations": [
+    "Only surface increments; Kit loading and full ownership of process memory are separate measurements.",
+    "No clicks, requests or UI automation during measured phases.",
+    "Negative differences are retained; kernel scheduling and GC introduce noise.",
+    "Internal limits are not official certification criteria or a substitute for physical-device measurements."
+  ],
+  "sourceHash": "ff230831d288ced5a46d7648d80ede6fdca95dae68d7cf5622a5746d541207a4",
+  "signedHapHash": "35e9b7f00afaef71df9e2443a4459816aff3e4b7b2e16daf721a9cceea7f1ad5",
+  "target": {
+    "name": "OhosmateAudit20261023",
+    "explicit": true,
+    "availableDeviceKinds": [
+      "device",
+      "emulator"
+    ],
+    "selectedCount": 1
+  },
+  "clockTicksPerSecond": 100,
+  "error": "AssertionError [ERR_ASSERTION]: Cannot observe collection toggle"
+}

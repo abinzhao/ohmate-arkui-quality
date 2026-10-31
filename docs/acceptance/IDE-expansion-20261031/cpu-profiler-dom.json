@@ -1,0 +1,22 @@
+{
+  "readyState": "complete",
+  "text": "20s\nMarkers\nDetails\nNo Detail\nMore\nNo Detail\nAnalyzing...\nSession\nAssistant\nHUAWEI Pura 70 Pro+[device-id-redacted]\nSelect app or process\nRealtime Monitor\ncpu-profile.json\n0ms\nAnalyzing...\nFrame\nLaunch\nSnapshot\nAllocation\n\nRecord the rendering data on a frame-by-frame basis to auto-identify frozen frames, and gain access to CPU scheduling and function stack sampling data in the same period of time\n\nTrace analyzing powered by SmartPerf\n\nCreate Session",
+  "canvases": [
+    {
+      "width": 1128,
+      "height": 60
+    },
+    {
+      "width": 1128,
+      "height": 60
+    },
+    {
+      "width": 564,
+      "height": 30
+    },
+    {
+      "width": 1126,
+      "height": 400
+    }
+  ]
+}

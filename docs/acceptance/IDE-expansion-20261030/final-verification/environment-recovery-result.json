@@ -1,0 +1,21 @@
+{
+  "status": "passed",
+  "suite": "environment-recovery",
+  "cases": [
+    "F2: 本机环境实际HTTP成功",
+    "F2: 业务组件读取当前环境并写入缓存",
+    "F2: 环境切换后有效配置一致",
+    "F2: 环境事务清除旧业务缓存",
+    "F2: 进程重启从Preferences恢复环境",
+    "F2: 故障验证使用真实网络而非回退",
+    "F2: 恢复后的业务请求使用18766故障地址",
+    "F2: 验证结束恢复本机环境与停采"
+  ],
+  "limitations": [
+    "API26 手机模拟器 UI 验证，非物理设备或官方独立指标",
+    "记录本机签名HAP哈希；设备安装目录不可读，安装身份另以官方run日志核对"
+  ],
+  "runnerHash": "310a72ff5d8f2ae8ff2a53f3f906fb79ee2b1fa04589b3d620c77ecbddaa1092",
+  "sourceHash": "6cb806330383ed3a830869b8e596fb5061bfed4e2a1adb9caac754d8e9bf3873",
+  "builtHapHash": "87f2da5fbc00a400e59a76bb6603918409788ece184207aba7b2276d0c41c26f"
+}

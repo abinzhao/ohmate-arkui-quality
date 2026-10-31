@@ -1,0 +1,126 @@
+{
+  "kind": "diagnostic-only",
+  "pid": "18280",
+  "rows": [
+    {
+      "stage": "baseline",
+      "at": 1793453113639,
+      "rssBytes": 222744576,
+      "rssAnonBytes": 84901888,
+      "rssFileBytes": 137019392,
+      "threads": 29
+    },
+    {
+      "stage": "before-storage",
+      "at": 1793453115467,
+      "rssBytes": 224354304,
+      "rssAnonBytes": 85192704,
+      "rssFileBytes": 138338304,
+      "threads": 30
+    },
+    {
+      "stage": "preferences",
+      "at": 1793453125638,
+      "rssBytes": 224931840,
+      "rssAnonBytes": 85377024,
+      "rssFileBytes": 138731520,
+      "threads": 30
+    },
+    {
+      "stage": "database",
+      "at": 1793453135784,
+      "rssBytes": 226607104,
+      "rssAnonBytes": 84946944,
+      "rssFileBytes": 140836864,
+      "threads": 29
+    },
+    {
+      "stage": "cache",
+      "at": 1793453145927,
+      "rssBytes": 226590720,
+      "rssAnonBytes": 84930560,
+      "rssFileBytes": 140836864,
+      "threads": 28
+    },
+    {
+      "stage": "runtime-info",
+      "at": 1793453156068,
+      "rssBytes": 237158400,
+      "rssAnonBytes": 88846336,
+      "rssFileBytes": 147472384,
+      "threads": 32
+    },
+    {
+      "stage": "runtime-journal",
+      "at": 1793453166211,
+      "rssBytes": 237441024,
+      "rssAnonBytes": 88997888,
+      "rssFileBytes": 147603456,
+      "threads": 31
+    },
+    {
+      "stage": "runtime-console",
+      "at": 1793453175526,
+      "rssBytes": 237563904,
+      "rssAnonBytes": 89120768,
+      "rssFileBytes": 147603456,
+      "threads": 28
+    },
+    {
+      "stage": "runtime-faults",
+      "at": 1793453185668,
+      "rssBytes": 238493696,
+      "rssAnonBytes": 89464832,
+      "rssFileBytes": 148176896,
+      "threads": 31
+    },
+    {
+      "stage": "runtime-performance",
+      "at": 1793453195774,
+      "rssBytes": 238678016,
+      "rssAnonBytes": 89649152,
+      "rssFileBytes": 148176896,
+      "threads": 29
+    },
+    {
+      "stage": "runtime-web",
+      "at": 1793453205907,
+      "rssBytes": 243609600,
+      "rssAnonBytes": 93167616,
+      "rssFileBytes": 149590016,
+      "threads": 32
+    },
+    {
+      "stage": "runtime-plugins",
+      "at": 1793453216135,
+      "rssBytes": 244305920,
+      "rssAnonBytes": 93863936,
+      "rssFileBytes": 149590016,
+      "threads": 32
+    },
+    {
+      "stage": "runtime-windows",
+      "at": 1793453226324,
+      "rssBytes": 245207040,
+      "rssAnonBytes": 94179328,
+      "rssFileBytes": 150175744,
+      "threads": 32
+    },
+    {
+      "stage": "panel-open",
+      "at": 1793453235702,
+      "rssBytes": 261578752,
+      "rssAnonBytes": 105009152,
+      "rssFileBytes": 155717632,
+      "threads": 34
+    },
+    {
+      "stage": "panel-closed",
+      "at": 1793453237594,
+      "rssBytes": 263405568,
+      "rssAnonBytes": 106770432,
+      "rssFileBytes": 155783168,
+      "threads": 35
+    }
+  ]
+}

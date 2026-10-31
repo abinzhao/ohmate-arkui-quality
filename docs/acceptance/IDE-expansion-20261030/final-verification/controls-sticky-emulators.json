@@ -1,0 +1,40 @@
+[
+  {
+    "name": "OhosmateAudit20261023",
+    "status": "running",
+    "serial": "127.0.0.1:5555",
+    "deviceType": "phone",
+    "osVersion": "HarmonyOS 7.0.0(26.0.0)"
+  },
+  {
+    "name": "MateBook Pro 2in1 26",
+    "status": "stopped",
+    "serial": null,
+    "deviceType": "2in1",
+    "osVersion": "HarmonyOS 7.0.0(26.0.0)"
+  },
+  {
+    "name": "MatePad Pro 13 26",
+    "status": "stopped",
+    "serial": null,
+    "deviceType": "tablet",
+    "osVersion": "HarmonyOS 7.0.0(26.0.0)"
+  },
+  {
+    "name": "Pura 90 Pro Max 26",
+    "status": "stopped",
+    "serial": null,
+    "deviceType": "phone",
+    "osVersion": "HarmonyOS 7.0.0(26.0.0)"
+  },
+  {
+    "name": "Pura 90 Pro Max 262",
+    "status": "stopped",
+    "serial": null,
+    "deviceType": "phone",
+    "osVersion": "HarmonyOS 7.0.0(26.0.0)"
+  }
+]
+
+New cli version 1.3.10 available, run `devecocli update` to update
+New docs version 1.3.9 available, run `devecocli docs update` to upgrade

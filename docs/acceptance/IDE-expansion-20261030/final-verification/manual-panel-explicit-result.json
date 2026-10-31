@@ -1,0 +1,15 @@
+{
+  "status": "passed",
+  "cases": [
+    "First explicit collection activation leaves native panel uncreated",
+    "Disabling preserves Demo controls and removes overlay entry",
+    "Repeated activation does not open the panel",
+    "Existing Open panel button mounts the native panel",
+    "Closing the native panel preserves the business page"
+  ],
+  "limitations": [
+    "API26 phone emulator; not foreground desktop keyboard evidence."
+  ],
+  "sourceHash": "ff230831d288ced5a46d7648d80ede6fdca95dae68d7cf5622a5746d541207a4",
+  "signedHapHash": "7703239dad8dbe2c74b307ed2bc4159e52df8393dc82671660ebe6de71c6d86f"
+}

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.ohmate.CommandTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-10-31T14:29:19.766Z" hostname="F9KM1YVCXG" time="0.024">
+  <properties/>
+  <testcase name="文件引用随命令保留且子页面命令可导航" classname="io.ohmate.CommandTest" time="0.004"/>
+  <testcase name="多模型及记忆规则完整保存且无效活动模型被拒绝" classname="io.ohmate.CommandTest" time="0.014"/>
+  <testcase name="符号补全跟随光标且不会把路径和普通文字当命令" classname="io.ohmate.CommandTest" time="0.002"/>
+  <testcase name="旧模型迁移不丢配置且可停用模型和隔离草稿" classname="io.ohmate.CommandTest" time="0.0"/>
+  <testcase name="TRAE实验通道默认关闭且只能显式选择启用的通道" classname="io.ohmate.CommandTest" time="0.0"/>
+  <testcase name="声明命令和普通问答路由分开且不执行未知命令" classname="io.ohmate.CommandTest" time="0.0"/>
+  <testcase name="阅读空行只分段且未闭合代码仍安全显示" classname="io.ohmate.CommandTest" time="0.002"/>
+  <testcase name="模型配置只接受明确数字回环并拒绝认证和URL查询" classname="io.ohmate.CommandTest" time="0.001"/>
+  <testcase name="结构化阅读对脚本链接和源文本完整转义" classname="io.ohmate.CommandTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

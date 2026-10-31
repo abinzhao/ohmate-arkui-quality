@@ -1,0 +1,14 @@
+class=RuntimePlatformTest
+test=nativeDeflateHashAndIssueRoundTrip
+result=Success
+test=nativeDeflateEmptyAndInvalidStreams
+result=Success
+test=nativeEmptyTextIssueRoundTrip
+result=Success
+test=nativePreferencesAndAuthorizedMutation
+result=Success
+test=nativeDatabaseSchemaPagingAndTableClear
+result=Success
+test=nativeMetricsAndConsoleRestore
+result=Success
+Tests run: 6, Failure: 0, Error: 0, Pass: 6, Ignore: 0

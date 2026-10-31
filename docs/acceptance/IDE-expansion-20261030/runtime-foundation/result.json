@@ -1,0 +1,24 @@
+{
+  "status": "foundation-passed",
+  "behaviorTests": 18,
+  "sourceSha256": {
+    "packages/OHMateDebugKit/debugkit/src/main/ets/DebugKit.ets": "6e5eef379399c36c8731b1db3fbdd763a3fe055ff3f4d8398156bc60206139cd",
+    "packages/OHMateDebugKit/debugkit/src/main/ets/Network.ets": "f3c8caed191140306ea1c938435036489a449f60b32f0d4ddfbb4948e69de73e",
+    "packages/OHMateDebugKit/debugkit/src/main/ets/EventStore.ets": "6ad2c90da07959e1f24c8385a3040906b16f3d3eeb866e14d76b591046d1b61a",
+    "packages/OHMateDebugKit/debugkit/src/main/ets/RuntimeTypes.ets": "2e5c80b6b5c7be34aa79087c383c8bc0339052d272359adda9243c074e450e82",
+    "packages/OHMateDebugKit/debugkit/src/main/ets/Registries.ets": "f4f396f50019dd02667d557cb34b529caa403d3df797f550efc44bf8f20efc1d",
+    "packages/OHMateDebugKit/debugkit/src/main/ets/Configuration.ets": "5bdf80107155f1131a1b2ddcbfb8a7cd01cdc70fe6bd86060266625854a94b08"
+  },
+  "artifacts": [
+    {
+      "path": "packages/OHMateDebugKit/debugkit/build/default/outputs/default/debugkit.har",
+      "bytes": 62750,
+      "sha256": "ec6646b387be9b2eb06c5cf8d9d3f49688437edb64ddcab93afaa07f6b237cbd"
+    }
+  ],
+  "limits": [
+    "Foundation only; platform adapters, native UI, demo and device validation remain",
+    "Node tests transpile actual ETS source; not an ArkTS compiler substitute",
+    "No independent official quality scores or minimum-host validation"
+  ]
+}

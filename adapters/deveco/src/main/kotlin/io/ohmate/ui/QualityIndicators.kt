@@ -1,0 +1,243 @@
+package io.ohmate.ui
+
+import com.google.gson.JsonObject
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.wm.StatusBar
+import com.intellij.openapi.wm.StatusBarWidget
+import com.intellij.openapi.wm.StatusBarWidgetFactory
+import com.intellij.openapi.wm.ToolWindowManager
+import com.intellij.ide.projectView.ProjectViewNode
+import com.intellij.ide.projectView.ProjectViewNodeDecorator
+import com.intellij.ide.projectView.PresentationData
+import com.intellij.util.Consumer
+import io.ohmate.service.OhmateProjectService
+import com.intellij.util.ui.JBUI
+import java.awt.*
+import java.awt.event.MouseEvent
+import javax.swing.*
+
+/** Measure wrapping against the current viewport, including at host font zoom. */
+internal class QualityText(text: String = "", private val textSize: Float = 11.5f,
+                           private val bold: Boolean = false, private val preferredWidth: Int? = null) : JTextArea(text) {
+    init {
+        isEditable = false; isFocusable = false; isOpaque = false
+        lineWrap = true; wrapStyleWord = true; foreground = WorkbenchStyles.muted
+        font = WorkbenchStyles.font(textSize, bold)
+    }
+    override fun updateUI() { super.updateUI(); font = WorkbenchStyles.font(textSize, bold) }
+    override fun getPreferredSize(): Dimension {
+        var ancestor: Container? = parent
+        var padding = insets.left + insets.right
+        while (ancestor != null && ancestor !is JViewport) {
+            val insets = if (ancestor is WorkbenchScrollPanel) ancestor.measurementInsets() else ancestor.insets
+            padding += insets.left + insets.right
+            ancestor = ancestor.parent
+        }
+        val available = if (ancestor is JViewport && ancestor.extentSize.width > 0)
+            ancestor.extentSize.width - padding
+        else (parent?.width?.takeIf { it > 0 } ?: width.takeIf { it > 0 } ?: JBUI.scale(240)) - insets.left - insets.right
+        val measured = preferredWidth?.let { available.coerceAtMost(JBUI.scale(it)) } ?: available
+        val root = (ui as? javax.swing.plaf.TextUI)?.getRootView(this) ?: return super.getPreferredSize()
+        root.setSize(measured.coerceAtLeast(1).toFloat(), Float.MAX_VALUE)
+        return Dimension(measured.coerceAtLeast(1),
+            kotlin.math.ceil(root.getPreferredSpan(javax.swing.text.View.Y_AXIS).toDouble()).toInt() + insets.top + insets.bottom)
+    }
+    override fun getMinimumSize() = Dimension(0, preferredSize.height)
+    override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+    override fun contains(x: Int, y: Int) = getClientProperty("ohmate.button-label") != true && super.contains(x, y)
+}
+
+/** Display labels only; identifiers, source text and Evidence stay unchanged. */
+internal object QualityPresentation {
+    fun status(value: String?) = when (value) {
+        "queued" -> WorkbenchText.text("已排队", "Queued")
+        "running" -> WorkbenchText.text("执行中", "Running")
+        "completed", "passed", "ready" -> WorkbenchText.text("已完成", "Completed")
+        "incomplete" -> WorkbenchText.text("不完整", "Incomplete")
+        "failed" -> WorkbenchText.text("失败", "Failed")
+        "cancelled" -> WorkbenchText.text("已取消", "Cancelled")
+        "unverified" -> WorkbenchText.text("未验证", "Unverified")
+        "unsupported" -> WorkbenchText.text("不支持", "Unsupported")
+        null, "" -> WorkbenchText.text("尚未检查", "Not checked")
+        else -> WorkbenchText.localize(value)
+    }
+    fun type(value: String?) = when (value) {
+        "scan" -> WorkbenchText.text("质量扫描", "Quality scan")
+        "docs" -> WorkbenchText.text("文档", "Docs")
+        "crash" -> WorkbenchText.text("Crash 分析", "Crash analysis")
+        "context" -> WorkbenchText.text("工程配置", "Project context")
+        "integration" -> WorkbenchText.text("质量接入", "Integration")
+        "build" -> WorkbenchText.text("构建", "Build")
+        "agent" -> WorkbenchText.text("对话分析", "Conversation")
+        "structure" -> WorkbenchText.text("结构", "Structure")
+        "state" -> WorkbenchText.text("状态", "State")
+        "attribute" -> WorkbenchText.text("属性", "Attribute")
+        "component" -> WorkbenchText.text("组件", "Component")
+        "function" -> WorkbenchText.text("方法", "Function")
+        "method" -> WorkbenchText.text("方法", "Method")
+        null, "" -> ""
+        else -> WorkbenchText.localize(value)
+    }
+    fun severity(value: String?) = when (value) {
+        "high" -> WorkbenchText.text("高风险", "High risk")
+        "medium" -> WorkbenchText.text("需复核", "Review")
+        "low" -> WorkbenchText.text("低风险", "Low risk")
+        else -> WorkbenchText.text("未分类", "Unclassified")
+    }
+    fun color(value: String?) = when (value) {
+        "high", "failed" -> WorkbenchStyles.danger
+        "medium", "incomplete", "cancelled", "unsupported", "unverified" -> WorkbenchStyles.warning
+        "low", "completed", "passed", "ready" -> WorkbenchStyles.success
+        else -> WorkbenchStyles.accent
+    }
+    fun value(objectValue: JsonObject?, key: String): String {
+        val value = objectValue?.get(key)?.takeUnless { it.isJsonNull } ?: return ""
+        return if (value.isJsonPrimitive) value.asString else value.toString()
+    }
+    fun escape(value: String) = TaskCommand.escape(value)
+    fun tag(text: String, color: Color = WorkbenchStyles.accent) =
+        "<span style='background-color:${WorkbenchStyles.rgb(WorkbenchStyles.tint(color))};color:${WorkbenchStyles.rgb(color)}'><b>${escape(text)}</b></span>"
+    fun paragraph(text: String) = "<p>${escape(text).replace("\n", "<br>")}</p>"
+    fun code(text: String) = "<pre>${escape(text)}</pre>"
+    fun section(title: String, body: String) = "<h2>${escape(title)}</h2>$body"
+    fun html(body: String) = WorkbenchStyles.html("<html><body>$body</body></html>",
+        "p { margin-bottom: ${JBUI.scale(4)}px; } h2 { margin-top: ${JBUI.scale(10)}px; margin-bottom: ${JBUI.scale(5)}px; }")
+}
+
+/** Scope is an input list, not a project-wide or runtime performance percentage. */
+internal class QualityCoveragePanel : JPanel(BorderLayout(0, JBUI.scale(5))) {
+    private val reading = WorkbenchHtmlPane().apply { isOpaque = false; name = "ohmate.quality-coverage-text" }
+    private val distribution = object : JPanel() {
+        override fun getPreferredSize() = Dimension(0, JBUI.scale(5))
+        override fun paintComponent(g: Graphics) {
+            val total = counts.sum()
+            if (total <= 0) return
+            val copy = g.create() as Graphics2D
+            var start = 0
+            counts.forEachIndexed { index, count ->
+                val end = (counts.take(index + 1).sum().toDouble() / total * width).toInt()
+                copy.color = QualityPresentation.color(listOf("high", "medium", "low")[index])
+                copy.fillRect(start, 0, end - start, height); start = end
+            }
+            copy.dispose()
+        }
+    }.apply { isOpaque = false; name = "ohmate.severity-distribution" }
+    private val dimensions = JPanel().apply { isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS) }
+    private var counts = listOf(0, 0, 0)
+    private var report: JsonObject? = null
+    init {
+        isOpaque = false; name = "ohmate.quality-coverage"
+        add(reading, BorderLayout.NORTH); add(distribution, BorderLayout.CENTER); add(dimensions, BorderLayout.SOUTH)
+    }
+    fun update(run: JsonObject?) {
+        report = run
+        isVisible = run?.get("taskType")?.asString == "scan"
+        if (!isVisible || run == null) return
+        val findings = run.getAsJsonArray("findings")
+        counts = listOf("high", "medium", "low").map { severity ->
+            findings?.count { QualityPresentation.value(it.asJsonObject, "severity") == severity } ?: 0
+        }
+        val scope = run.getAsJsonArray("scope")
+        val missing = run.getAsJsonArray("missing")
+        reading.text = QualityPresentation.html(
+            QualityPresentation.paragraph(WorkbenchText.text(
+                "范围 ${scope?.size() ?: 0} 项 · 缺失 ${missing?.size() ?: 0} 项",
+                "Scope ${scope?.size() ?: 0} items · Missing ${missing?.size() ?: 0} items")) +
+                QualityPresentation.paragraph(listOf("high", "medium", "low").mapIndexed { index, key ->
+                    "${QualityPresentation.severity(key)} ${counts[index]}"
+                }.joinToString(" · ")) +
+                QualityPresentation.paragraph(WorkbenchText.text(
+                    "仅对应本次输入；不是全工程覆盖率、运行时性能或帧率。无风险线索不等于检查通过。",
+                    "This input only, not whole-project coverage, runtime performance or FPS. No findings does not mean a pass.")))
+        distribution.isVisible = counts.sum() > 0
+        distribution.toolTipText = WorkbenchText.text("当前风险线索的严重程度分布", "Severity distribution of current findings")
+        distribution.accessibleContext?.accessibleName = listOf("high", "medium", "low").mapIndexed { i, key ->
+            "${QualityPresentation.severity(key)} ${counts[i]}"
+        }.joinToString(", ")
+        dimensions.removeAll()
+        // Dimension coverage describes performed static checks; it never invents a runtime score.
+        val data = run.getAsJsonObject("data")
+        val payload = data?.get("qualityDimensions")?.takeIf { it.isJsonArray }?.asJsonArray
+        payload?.forEach { element ->
+            if (!element.isJsonObject) return@forEach
+            val dimension = element.asJsonObject
+            val label = QualityPresentation.value(dimension, if (WorkbenchText.isChinese) "title" else "titleEn")
+            val status = QualityPresentation.value(dimension, "status")
+            val statusLabel = when (status) {
+                "checked" -> WorkbenchText.text("已检查", "Checked")
+                "risk" -> WorkbenchText.text("需复核", "Review")
+                "partial" -> WorkbenchText.text("部分检查", "Partial")
+                else -> WorkbenchText.text("未检查", "Not checked")
+            }
+            val color = when (status) { "checked" -> WorkbenchStyles.success; "risk", "partial" -> WorkbenchStyles.warning; else -> WorkbenchStyles.muted }
+            fun array(key: String) = dimension.get(key)?.takeIf { it.isJsonArray }?.asJsonArray
+            val checked = array("checkedFiles")?.size() ?: 0
+            val findingCount = array("findingIds")?.size() ?: 0
+            val gaps = array(if (WorkbenchText.isChinese) "missing" else "missingEn")
+                ?.mapNotNull { it.takeIf { value -> value.isJsonPrimitive && value.asJsonPrimitive.isString }?.asString }.orEmpty()
+            val metrics = dimension.get("metrics")?.takeIf { it.isJsonObject }?.asJsonObject
+            val archiveBytes = metrics?.get("localArchiveBytes")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }
+                ?.let { runCatching { it.asLong }.getOrNull() }?.takeIf { it >= 0 }
+            val meta = WorkbenchText.text("$checked 项输入 · $findingCount 条线索", "$checked inputs · $findingCount findings") +
+                (archiveBytes?.let { WorkbenchText.text(" · 本地 HAR %.1f KiB".format(it / 1024.0),
+                    " · Local HAR %.1f KiB".format(it / 1024.0)) } ?: "")
+            dimensions.add(WorkbenchHtmlPane().apply {
+                name = "ohmate.dimension-${QualityPresentation.value(dimension, "id")}"
+                isOpaque = false; alignmentX = 0f
+                text = QualityPresentation.html("<p>${QualityPresentation.tag(statusLabel, color)} " +
+                    "<b>${QualityPresentation.escape(label)}</b></p>" + QualityPresentation.paragraph(meta) +
+                    if (gaps.isEmpty()) "" else QualityPresentation.paragraph(gaps.joinToString("\n")))
+                toolTipText = gaps.joinToString(" · ").takeIf { it.isNotEmpty() }
+                accessibleContext.accessibleName = "$label $statusLabel $meta ${gaps.joinToString(" ")}"
+            })
+        }
+        revalidate(); repaint()
+    }
+    fun themeChanged() = update(report)
+}
+
+class QualityStatusFactory : StatusBarWidgetFactory {
+    override fun getId() = "OHMateQuality"
+    override fun getDisplayName() = WorkbenchText.text("OHMate 质量状态", "OHMate quality status")
+    override fun createWidget(project: Project): StatusBarWidget = QualityStatus(project)
+}
+private class QualityStatus(private val project: Project) : StatusBarWidget, StatusBarWidget.TextPresentation {
+    private var subscription: AutoCloseable? = null
+    override fun ID() = "OHMateQuality"
+    override fun getPresentation(): StatusBarWidget.WidgetPresentation = this
+    override fun getText(): String {
+        val service = OhmateProjectService.get(project)
+        val core = when (service.bridge.state) {
+            "ready" -> WorkbenchText.text("Core 就绪", "Core ready")
+            "starting", "connecting" -> WorkbenchText.text("Core 连接中", "Core connecting")
+            "failed", "unavailable" -> WorkbenchText.text("Core 不可用", "Core unavailable")
+            "stopped" -> WorkbenchText.text("Core 未启动", "Core stopped")
+            else -> WorkbenchText.localize(service.bridge.state)
+        }
+        return "OHMate $core · ${QualityPresentation.status(service.tasks.lastOrNull()?.status)}"
+    }
+    override fun getTooltipText() = WorkbenchText.text("打开本地质量工作台 · Debug Kit 未随附",
+        "Open the local quality workbench · Debug Kit is not bundled")
+    override fun getAlignment() = 0.0f
+    override fun getClickConsumer(): Consumer<MouseEvent> = Consumer { ToolWindowManager.getInstance(project).getToolWindow("OHMate")?.show() }
+    override fun install(statusBar: StatusBar) { subscription = OhmateProjectService.get(project).subscribe { statusBar.updateWidget(ID()) } }
+    override fun dispose() { subscription?.close(); subscription = null }
+}
+class QualityProjectDecorator : ProjectViewNodeDecorator {
+    override fun decorate(node: ProjectViewNode<*>, data: PresentationData) {
+        val project = node.project ?: return
+        val file = node.virtualFile ?: return
+        val service = OhmateProjectService.get(project)
+        val results = if (file.isDirectory) service.cache.values.filter {
+            it.snapshot.file.path.startsWith(file.path + "/") && service.current(it.snapshot.file) != null
+        } else listOfNotNull(service.current(file))
+        val count = results.sumOf { result -> result.run.getAsJsonArray("findings").count {
+            it.asJsonObject.get("file").asString == result.snapshot.relative
+        } }
+        if (count > 0) {
+            data.locationString = "${data.locationString.orEmpty()} ${WorkbenchText.text("OHMate: $count 条风险", "OHMate: $count findings")}".trim()
+            data.tooltip = WorkbenchText.text("仅显示当前有效输入的风险；未检查文件不表示通过",
+                "Findings for valid current inputs only; unchecked files are not a pass")
+        }
+    }
+}

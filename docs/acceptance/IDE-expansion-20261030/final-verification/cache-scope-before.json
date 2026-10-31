@@ -1,0 +1,15 @@
+{
+  "before": {
+    "type": "scan",
+    "status": "completed",
+    "message": "1 条风险",
+    "inputEligible": true
+  },
+  "after": {
+    "type": "scan",
+    "status": "completed",
+    "message": "1 条风险",
+    "inputEligible": false
+  },
+  "events": "VFS VFileCreateEvent /private/tmp/ohmate-host-validation/project-kit-upgrade-1793404787517/.ohmate/recovery.json refresh=true\nVFS VFileCreateEvent /private/tmp/ohmate-host-validation/project-kit-upgrade-1793404787517/.ohmate/runs/693cbe5b-a57d-468b-aaf3-16dece935831.json refresh=true\nVFS VFileContentChangeEvent /private/tmp/ohmate-host-validation/project-kit-upgrade-1793404787517/.idea/.deveco/cxx/.clang-format refresh=true\nVFS VFileContentChangeEvent /private/tmp/ohmate-host-validation/project-kit-upgrade-1793404787517/.hvigor/outputs/sync/current.json refresh=true\nVFS VFileContentChangeEvent /private/tmp/ohmate-host-validation/project-kit-upgrade-1793404787517/.ohmate/ohmate-debug-kit.har refresh=false\nVFS VFileContentChangeEvent /private/tmp/ohmate-host-validation/project-kit-upgrade-1793404787517/.ohmate/hvigor-plugin.cjs refresh=false\nVFS VFileContentChangeEvent /private/tmp/ohmate-host-validation/project-kit-upgrade-1793404787517/.ohmate/integration.json refresh=false\nDOCUMENT /private/tmp/ohmate-host-validation/project-kit-upgrade-1793404787517/hvigorfile.ts\nDOCUMENT /private/tmp/ohmate-host-validation/project-kit-upgrade-1793404787517/hvigorfile.ts\nDOCUMENT /private/tmp/ohmate-host-validation/project-device-crash/hvigorfile.ts\nVFS VFileCreateEvent /private/tmp/ohmate-host-validation/project-kit-upgrade-1793404787517/.hvigor/ohmate-isolation-1793405741410 refresh=true\nVFS VFileCreateEvent /private/tmp/ohmate-host-validation/project-kit-upgrade-1793404787517/.hvigor/ohmate-isolation-1793405784730 refresh=true"
+}

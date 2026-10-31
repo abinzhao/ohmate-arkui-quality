@@ -1,0 +1,14 @@
+{
+  "status": "passed",
+  "cases": [
+    "only-bundled-binary-har-without-source-module",
+    "official-cli-compiled-consumer-with-runtime-bytecode",
+    "removal-restores-consumer-dependencies"
+  ],
+  "harIdentity": "6d4db857141975e9dc6d071849d01668e2551efe960920387d9500e36ca3ac14",
+  "hapIdentity": "d6203f0aaae66dcf7e8a6cdd461425bb546f8d5b651b84f19458e03809ddc150",
+  "fixture": "/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-har-consumer-IVUq8t",
+  "limitations": [
+    "仅独立HAR消费编译；未签名、未执行设备功能"
+  ]
+}

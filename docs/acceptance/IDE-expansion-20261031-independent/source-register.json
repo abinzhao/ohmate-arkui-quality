@@ -1,0 +1,108 @@
+{
+  "schemaVersion": "1.0",
+  "status": "awaiting-independent-review",
+  "fetchedAt": "2026-10-31T15:41:50.402Z",
+  "sources": [
+    {
+      "sourceId": "tc39/test262@91c70759363c46557b694792bf34a2551a7af5ba/LICENSE",
+      "url": "https://github.com/tc39/test262/blob/91c70759363c46557b694792bf34a2551a7af5ba/LICENSE",
+      "revision": "91c70759363c46557b694792bf34a2551a7af5ba",
+      "file": "LICENSE",
+      "sha256": "4dd9244dfe8197c75348c4b24ab53d29d3b1cfad143ac76b5a3d8942aa354ce0",
+      "license": "BSD-3-Clause; each source copyright notice retained",
+      "knownSourceOverlap": false,
+      "upstreamTruth": "license",
+      "acceptanceStatus": "candidate-only; original test is not a HarmonyOS faultlog or independent diagnosis label",
+      "reviewer": "",
+      "reviewedAt": null,
+      "rawHarmonyOsFault": null
+    },
+    {
+      "sourceId": "tc39/test262@91c70759363c46557b694792bf34a2551a7af5ba/test/built-ins/JSON/parse/invalid-whitespace.js",
+      "url": "https://github.com/tc39/test262/blob/91c70759363c46557b694792bf34a2551a7af5ba/test/built-ins/JSON/parse/invalid-whitespace.js",
+      "revision": "91c70759363c46557b694792bf34a2551a7af5ba",
+      "file": "test__built-ins__JSON__parse__invalid-whitespace.js",
+      "sha256": "9beae6a39dae02f089061118eb9c189a7b687cff6d0792d6421499e7632d6ee4",
+      "license": "BSD-3-Clause; each source copyright notice retained",
+      "knownSourceOverlap": false,
+      "upstreamTruth": "Normative test asserts an exception or valid boundary before OHMate execution",
+      "acceptanceStatus": "candidate-only; original test is not a HarmonyOS faultlog or independent diagnosis label",
+      "reviewer": "",
+      "reviewedAt": null,
+      "rawHarmonyOsFault": null
+    },
+    {
+      "sourceId": "tc39/test262@91c70759363c46557b694792bf34a2551a7af5ba/test/built-ins/Number/prototype/toFixed/range.js",
+      "url": "https://github.com/tc39/test262/blob/91c70759363c46557b694792bf34a2551a7af5ba/test/built-ins/Number/prototype/toFixed/range.js",
+      "revision": "91c70759363c46557b694792bf34a2551a7af5ba",
+      "file": "test__built-ins__Number__prototype__toFixed__range.js",
+      "sha256": "3261b218349443f9cca5b0120237b328e3c966ab48b0d2a95f0fdbc1f7873f78",
+      "license": "BSD-3-Clause; each source copyright notice retained",
+      "knownSourceOverlap": false,
+      "upstreamTruth": "Normative test asserts an exception or valid boundary before OHMate execution",
+      "acceptanceStatus": "candidate-only; original test is not a HarmonyOS faultlog or independent diagnosis label",
+      "reviewer": "",
+      "reviewedAt": null,
+      "rawHarmonyOsFault": null
+    },
+    {
+      "sourceId": "tc39/test262@91c70759363c46557b694792bf34a2551a7af5ba/test/built-ins/DataView/prototype/getInt32/index-is-out-of-range.js",
+      "url": "https://github.com/tc39/test262/blob/91c70759363c46557b694792bf34a2551a7af5ba/test/built-ins/DataView/prototype/getInt32/index-is-out-of-range.js",
+      "revision": "91c70759363c46557b694792bf34a2551a7af5ba",
+      "file": "test__built-ins__DataView__prototype__getInt32__index-is-out-of-range.js",
+      "sha256": "c7c65bf20dc1d2d65fe37139d409e929ac349c2e3728683d8252b5c4bf87a988",
+      "license": "BSD-3-Clause; each source copyright notice retained",
+      "knownSourceOverlap": false,
+      "upstreamTruth": "Normative test asserts an exception or valid boundary before OHMate execution",
+      "acceptanceStatus": "candidate-only; original test is not a HarmonyOS faultlog or independent diagnosis label",
+      "reviewer": "",
+      "reviewedAt": null,
+      "rawHarmonyOsFault": null
+    },
+    {
+      "sourceId": "tc39/test262@91c70759363c46557b694792bf34a2551a7af5ba/test/built-ins/DataView/prototype/getInt32/negative-byteoffset-throws.js",
+      "url": "https://github.com/tc39/test262/blob/91c70759363c46557b694792bf34a2551a7af5ba/test/built-ins/DataView/prototype/getInt32/negative-byteoffset-throws.js",
+      "revision": "91c70759363c46557b694792bf34a2551a7af5ba",
+      "file": "test__built-ins__DataView__prototype__getInt32__negative-byteoffset-throws.js",
+      "sha256": "49ff50aca34cc2d1c24b4e444a6851dc1dfabd835025d05498efb156c1140382",
+      "license": "BSD-3-Clause; each source copyright notice retained",
+      "knownSourceOverlap": false,
+      "upstreamTruth": "Normative test asserts an exception or valid boundary before OHMate execution",
+      "acceptanceStatus": "candidate-only; original test is not a HarmonyOS faultlog or independent diagnosis label",
+      "reviewer": "",
+      "reviewedAt": null,
+      "rawHarmonyOsFault": null
+    }
+  ],
+  "sourceExclusionsHash": "fa34f83437fa054ede110c89003311422015511a89ff77a704631e588323721f",
+  "requiredReviewer": {
+    "role": "Independent HarmonyOS/ArkUI reviewer, uninvolved in rule/model implementation or tuning",
+    "name": "",
+    "affiliation": "",
+    "independenceDeclaration": "",
+    "signature": "",
+    "reviewedAt": null
+  },
+  "performanceSources": [
+    {
+      "url": "https://gitee.com/openharmony/arkui_ace_engine/issues/ICW5HS",
+      "title": "segmentButton性能优化",
+      "status": "issue retrieved; no reproducible payload/trace and no pre-truth, excluded from scored cases"
+    },
+    {
+      "url": "https://gitee.com/openharmony/arkui_ace_engine/issues/ICVLNG",
+      "title": "benchmark性能劣化检测脚本",
+      "status": "issue retrieved; no scored defect example, excluded from denominator"
+    }
+  ],
+  "protocol": [
+    "No candidate is executed against OHMate or used for tuning in this stage",
+    "Reviewer must verify permission, near duplicates and source independence beyond byte hashes",
+    "Run source on pinned HarmonyOS 6+ runtime; preserve raw log/trace, OS/API/build/input hashes",
+    "Reviewer freezes mechanism/diagnosis and negative controls before seeing OHMate output",
+    "Unknown/refused/timed-out scored cases remain in frozen denominator; no resampling after output",
+    "Remote TRAE weights cannot be identity-pinned by CLI model name; current independent crash executor requires a local pinned identity"
+  ],
+  "independentAcceptance": false,
+  "registerHash": "49ffd30e047753c79c578c76661c9d30a9595403a548f8197abb83d3f1de7569"
+}

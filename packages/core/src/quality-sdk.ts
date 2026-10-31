@@ -1,0 +1,121 @@
+import path from 'node:path';
+import { stableHash, type TextSnapshot } from '@ohmate/contracts';
+import { type ArkParser, type AstNode } from './parser.js';
+import { QualityReader, qualityLimits, checkCancelled } from './quality-inputs.js';
+
+interface AttributeDeclaration {
+  name: string; file: string; since?: string; methods: Set<string>; methodSince: Map<string, string>; bases: string[];
+}
+export interface QualitySdk {
+  hash: string; version: string | null; api: string | null; files: TextSnapshot[];
+  missing: string[]; missingEn: string[]; declarations: Map<string, AttributeDeclaration>;
+  supports(component: string, property: string): boolean | undefined;
+  memberVersion(component: string, property: string): { since: string; file: string } | undefined;
+}
+export function since(node: AstNode): string | undefined {
+  const versions: string[] = [];
+  for (const doc of node.jsDoc ?? []) for (const tag of doc.tags ?? []) {
+    if (tag.tagName?.text === 'since' && typeof tag.comment === 'string' && /^\d+(?:\.\d+)*$/.test(tag.comment.trim()))
+      versions.push(tag.comment.trim());
+  }
+  return versions.sort((a, b) => Number(a.split('.')[0]) - Number(b.split('.')[0]))[0];
+}
+export function rootUiCall(node: AstNode, parser: ArkParser): AstNode {
+  const k = parser.SyntaxKind;
+  while (node?.kind === k.CallExpression && node.expression?.kind === k.PropertyAccessExpression) node = node.expression.expression;
+  return node;
+}
+export function sourceNames(parser: ArkParser, source: AstNode): { used: Set<string>; local: Set<string> } {
+  const k = parser.SyntaxKind, used = new Set<string>(), local = new Set<string>();
+  function visit(node: AstNode) {
+    if ([k.StructDeclaration, k.ClassDeclaration, k.FunctionDeclaration, k.ImportSpecifier, k.ImportClause].includes(node.kind) && node.name)
+      local.add(node.name.getText(source));
+    if (node.kind === k.EtsComponentExpression && node.expression?.kind === k.Identifier) used.add(node.expression.getText(source));
+    // ETS leaf components remain CallExpression nodes.
+    if (node.kind === k.CallExpression && node.expression?.kind === k.Identifier && /^[A-Z]/.test(node.expression.getText(source)))
+      used.add(node.expression.getText(source));
+    parser.forEachChild(node, visit);
+  }
+  visit(source);
+  for (const name of local) used.delete(name);
+  return { used, local };
+}
+/** Parse the actual declaration inheritance graph; an absent SDK is missing coverage, not unsupported API. */
+export async function qualitySdk(parser: ArkParser, names: Set<string>, explicit?: string, signal?: AbortSignal): Promise<QualitySdk> {
+  const studio = process.env.DEVECO_HOME || (process.platform === 'darwin' ? '/Applications/DevEco-Studio.app/Contents' : '');
+  const root = explicit ?? (process.env.DEVECO_SDK_HOME ? path.join(process.env.DEVECO_SDK_HOME, 'default/openharmony/ets/component') :
+    path.join(studio, 'sdk/default/openharmony/ets/component'));
+  const reader = new QualityReader(root, qualityLimits({ maxFiles: 128, maxBytes: 16 * 1024 * 1024 }), [], signal);
+  const declarations = new Map<string, AttributeDeclaration>();
+  let version: string | null = null, api: string | null = null;
+  if (await reader.init()) {
+    await reader.read('common.d.ts', true);
+    for (const name of [...names].sort().slice(0, 120)) {
+      checkCancelled(signal);
+      const file = name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase() + '.d.ts';
+      if (/^[a-z0-9_]+\.d\.ts$/.test(file)) await reader.read(file);
+    }
+    if (names.size > 120) reader.missingInput('.', '组件声明数量达到上限', 'Component declaration limit reached');
+    const metadata = new QualityReader(path.dirname(root), qualityLimits(), [], signal);
+    if (await metadata.init()) {
+      const raw = await metadata.read('oh-uni-package.json', true);
+      if (raw) try {
+        const meta = JSON.parse(raw.toString('utf8'));
+        version = typeof meta.version === 'string' ? meta.version : null;
+        api = typeof meta.apiVersion === 'string' ? meta.apiVersion : null;
+        reader.files.push(...metadata.files);
+      } catch { reader.missingInput('oh-uni-package.json', 'SDK 版本元数据无效', 'Invalid SDK version metadata'); }
+    }
+    reader.missing.push(...metadata.missing); reader.missingEn.push(...metadata.missingEn);
+    for (const snapshot of reader.files.filter(f => f.file.endsWith('.d.ts'))) {
+      checkCancelled(signal);
+      const source = parser.parse(snapshot.file, snapshot.text);
+      if (source.parseDiagnostics.length) { reader.missingInput(snapshot.file, 'SDK 声明无法解析', 'SDK declaration could not be parsed'); continue; }
+      for (const node of source.statements ?? []) {
+        if (node.kind !== parser.SyntaxKind.ClassDeclaration || !node.name) continue;
+        const methodSince = new Map<string, string>();
+        for (const member of node.members ?? []) if (member.kind === parser.SyntaxKind.MethodDeclaration && member.name) {
+          const version = since(member), name = member.name.getText(source);
+          if (version && (!methodSince.has(name) || Number(version.split('.')[0]) < Number(methodSince.get(name)!.split('.')[0])))
+            methodSince.set(name, version);
+        }
+        declarations.set(node.name.text, { name: node.name.text, file: snapshot.file, since: since(node), methodSince,
+          methods: new Set((node.members ?? []).flatMap((member: AstNode) =>
+            member.kind === parser.SyntaxKind.MethodDeclaration && member.name ? [member.name.getText(source)] : [])),
+          bases: (node.heritageClauses ?? []).flatMap((clause: AstNode) =>
+            clause.types.map((base: AstNode) => base.expression.getText(source))) });
+      }
+    }
+  }
+  function memberVersion(name: string, property: string, visited = new Set<string>()): { since: string; file: string } | undefined {
+    if (visited.has(name)) return;
+    visited.add(name);
+    const declaration = declarations.get(name);
+    if (!declaration) return;
+    const version = declaration.methodSince.get(property);
+    if (version) return { since: version, file: declaration.file };
+    for (const base of declaration.bases) {
+      const inherited = memberVersion(base, property, visited);
+      if (inherited) return inherited;
+    }
+  }
+  function has(name: string, property: string, visited = new Set<string>()): boolean | undefined {
+    if (visited.has(name)) return undefined;
+    visited.add(name);
+    const declaration = declarations.get(name);
+    if (!declaration) return undefined;
+    if (declaration.methods.has(property)) return true;
+    let unknown = false;
+    for (const base of declaration.bases) {
+      const inherited = has(base, property, visited);
+      if (inherited) return true;
+      if (inherited === undefined) unknown = true;
+    }
+    return unknown ? undefined : false;
+  }
+  return { hash: stableHash({ root: path.resolve(root), version, api,
+    files: reader.files.map(f => [f.file, f.contentHash]), missing: reader.missing }), version, api,
+    files: reader.files, missing: reader.missing, missingEn: reader.missingEn, declarations,
+    supports: (component, property) => has(`${component}Attribute`, property),
+    memberVersion: (component, property) => memberVersion(`${component}Attribute`, property) };
+}

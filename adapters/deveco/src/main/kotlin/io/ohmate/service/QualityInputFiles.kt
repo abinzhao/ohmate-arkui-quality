@@ -1,0 +1,59 @@
+package io.ohmate.service
+
+import io.ohmate.bridge.Protocol
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption
+import java.nio.file.attribute.BasicFileAttributes
+import java.security.MessageDigest
+
+/** 工程质量输入的后台重核；逐级排除符号链接，限制读入字节，不在 EDT 调用。 */
+object QualityInputFiles {
+    /** Disk hash remains raw; FileDocumentManager presents saved line separators as LF. */
+    fun savedDocumentMatches(raw: String, editor: String): Boolean =
+        raw.replace("\r\n", "\n").replace('\r', '\n') == editor
+    private val configurationNames = setOf("ohmate.config.json5", "build-profile.json5", "oh-package.json5",
+        "oh-package-lock.json5", "module.json5", "app.json5", "hvigorfile.ts")
+    fun configuration(path: String) = path.substringAfterLast('/') in configurationNames
+    fun relevant(path: String) = configuration(path) ||
+        Regex("/src/main/resources/(?:[^/]+/)*element/[^/]+\\.json$").containsMatchIn(path) ||
+        path.endsWith(".har") || path.endsWith(".hsp")
+    fun guarded(root: Path, relative: String): Path {
+        require(relative.isNotEmpty() && !relative.contains('\\') && !relative.contains('\u0000')) { "PATH" }
+        val part = Path.of(relative)
+        require(!part.isAbsolute && part.none { it.toString() in setOf(".", "..") }) { "PATH" }
+        val base = root.toRealPath()
+        var target = base
+        part.forEach {
+            check(!Thread.currentThread().isInterrupted) { "CANCELLED" }
+            target = target.resolve(it)
+            require(!Files.isSymbolicLink(target)) { "SYMLINK" }
+        }
+        require(target.toRealPath().startsWith(base)) { "PATH" }
+        return target
+    }
+    fun text(root: Path, relative: String, expectedBytes: Long, archive: Boolean = false): Pair<String?, String> {
+        require(expectedBytes in 0..32L * 1024 * 1024 && (archive || expectedBytes <= 1024 * 1024)) { "SIZE" }
+        val target = guarded(root, relative)
+        val before = Files.readAttributes(target, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+        require(before.isRegularFile && before.size() == expectedBytes) { "STALE" }
+        val buffer = ByteBuffer.allocate(expectedBytes.toInt() + 1)
+        FileChannel.open(target, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS).use { channel ->
+            while (buffer.hasRemaining()) {
+                check(!Thread.currentThread().isInterrupted) { "CANCELLED" }
+                if (channel.read(buffer) < 0) break
+            }
+        }
+        val after = Files.readAttributes(guarded(root, relative), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+        require(buffer.position().toLong() == expectedBytes && before.size() == after.size() &&
+            before.lastModifiedTime() == after.lastModifiedTime() && before.fileKey() == after.fileKey()) { "STALE" }
+        val bytes = buffer.array().copyOf(expectedBytes.toInt())
+        val text = if (archive) null else bytes.toString(Charsets.UTF_8)
+        val hash = if (text != null) Protocol.hash(text) else MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+        return text to hash
+    }
+}

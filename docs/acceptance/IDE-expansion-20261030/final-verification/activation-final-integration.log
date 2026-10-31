@@ -1,0 +1,101 @@
+TAP version 13
+# Subtest: 生产策略优先于质量开关、环境变量和注册值
+ok 1 - 生产策略优先于质量开关、环境变量和注册值
+  ---
+  duration_ms: 7.706291
+  type: 'test'
+  ...
+# Subtest: 只移除Kit根依赖，保留共用依赖并覆盖所有目标与模式，输入不可变
+ok 2 - 只移除Kit根依赖，保留共用依赖并覆盖所有目标与模式，输入不可变
+  ---
+  duration_ms: 0.637167
+  type: 'test'
+  ...
+# OHMate UP-TO-DATE scan 6fcd3b0c81811d9daa22d3f7510f6c6aa4e3c23ae31f8449d502f6012f5282de
+# Subtest: 构建依赖质量任务；缓存只复用当前输入，篡改报告和配置变化必须重查
+ok 3 - 构建依赖质量任务；缓存只复用当前输入，篡改报告和配置变化必须重查
+  ---
+  duration_ms: 825.228792
+  type: 'test'
+  ...
+# Subtest: 同一TypeScript版本的不同ETS SDK快照也必须使Hvigor缓存失效
+ok 4 - 同一TypeScript版本的不同ETS SDK快照也必须使Hvigor缓存失效
+  ---
+  duration_ms: 385.373334
+  type: 'test'
+  ...
+# Subtest: 单Entry启动计划保留业务生命周期，重复无变化，撤销保留后续用户代码
+ok 5 - 单Entry启动计划保留业务生命周期，重复无变化，撤销保留后续用户代码
+  ---
+  duration_ms: 346.040041
+  type: 'test'
+  ...
+# Subtest: 启动点拒绝修改受管理片段，部分源码写入可恢复；入口变更使计划失效
+ok 6 - 启动点拒绝修改受管理片段，部分源码写入可恢复；入口变更使计划失效
+  ---
+  duration_ms: 189.353416
+  type: 'test'
+  ...
+# Subtest: 复杂导航和不确定入口保留源码并明确手动启动，不伪造自动接入
+ok 7 - 复杂导航和不确定入口保留源码并明确手动启动，不伪造自动接入
+  ---
+  duration_ms: 78.053041
+  type: 'test'
+  ...
+# Subtest: 启动模板在import/create/attach在途退出时释放资源，返回和正常退出无重复清理
+ok 8 - 启动模板在import/create/attach在途退出时释放资源，返回和正常退出无重复清理
+  ---
+  duration_ms: 29.467166
+  type: 'test'
+  ...
+# Subtest: 未保存页面参与启动预览，路径越界与符号链接拒绝读取或恢复
+ok 9 - 未保存页面参与启动预览，路径越界与符号链接拒绝读取或恢复
+  ---
+  duration_ms: 69.305917
+  type: 'test'
+  ...
+# Subtest: HAR按模块接入保留JSON5注释、原字节与质量独立；重复、撤销及二进制恢复
+ok 10 - HAR按模块接入保留JSON5注释、原字节与质量独立；重复、撤销及二进制恢复
+  ---
+  duration_ms: 184.075667
+  type: 'test'
+  ...
+# Subtest: Kit拒绝低兼容API、未知模块、HAR损坏与非法编码；质量接入仍可用
+ok 11 - Kit拒绝低兼容API、未知模块、HAR损坏与非法编码；质量接入仍可用
+  ---
+  duration_ms: 86.18225
+  type: 'test'
+  ...
+# Subtest: 接入预览无写入，保留现有插件；重复、原文冲突、用户修改与撤销有边界
+ok 12 - 接入预览无写入，保留现有插件；重复、原文冲突、用户修改与撤销有边界
+  ---
+  duration_ms: 121.298
+  type: 'test'
+  ...
+# Subtest: 部分写入事务可恢复原文；冲突保留日志，配置变化使旧计划失效
+ok 13 - 部分写入事务可恢复原文；冲突保留日志，配置变化使旧计划失效
+  ---
+  duration_ms: 106.981125
+  type: 'test'
+  ...
+# Subtest: Release五层证据缺失或身份不符必须失败，不能以编译成功和字符串检查替代
+ok 14 - Release五层证据缺失或身份不符必须失败，不能以编译成功和字符串检查替代
+  ---
+  duration_ms: 2.3005
+  type: 'test'
+  ...
+# Subtest: 生产资源、Kit字节码和debuggable字段均检查；普通业务动态加载不被一概禁止
+ok 15 - 生产资源、Kit字节码和debuggable字段均检查；普通业务动态加载不被一概禁止
+  ---
+  duration_ms: 0.289
+  type: 'test'
+  ...
+1..15
+# tests 15
+# suites 0
+# pass 15
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1458.133292

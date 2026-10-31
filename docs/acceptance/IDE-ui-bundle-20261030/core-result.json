@@ -1,0 +1,13 @@
+{
+  "status": "passed",
+  "cases": [
+    "single-JAR docs generate, catalog, detail, wrap and back",
+    "single-JAR real project scan returns findings",
+    "single-JAR quality integration preview",
+    "single-JAR validated integration package export",
+    "model, memory and rules survive project close and reopen",
+    "native 150% scale: composer and model cards",
+    "native 200% scale: composer and model cards",
+    "native light theme"
+  ]
+}

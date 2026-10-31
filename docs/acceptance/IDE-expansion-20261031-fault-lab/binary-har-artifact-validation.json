@@ -1,0 +1,67 @@
+{
+  "status": "passed",
+  "scope": "existing-binary-HAR-issue-artifact-only",
+  "issueHash": "3098f8d613b7a1c114827ac520c62aa6f071e64bcd5f9ac39e0898e96d92e56c",
+  "cases": [
+    "core-schema-crc-and-sha-consumer",
+    "real-positive-process-pss-and-vm-heap-samples",
+    "actual-summary-json-not-raw-heap"
+  ],
+  "sampleCount": 44,
+  "summaryCount": 1,
+  "context": {
+    "id": "issue-1793462451050",
+    "kitVersion": "0.1.0",
+    "session": "s-fada5aff-bb55-4a75-9db6-9876ac2ba3d6",
+    "bundle": "io.ohmate.debug.demo",
+    "build": "demo-0.1.0",
+    "module": "entry",
+    "flushedAt": "2026-10-31T16:00:51.048Z",
+    "attachments": [
+      {
+        "name": "session.json",
+        "bytes": 7197,
+        "sha256": "569048c24cec6130bd663f3df9f91600b79c0bd1a6f5db4a4cdd70610e10023b"
+      },
+      {
+        "name": "logs.txt",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "network.har",
+        "bytes": 94,
+        "sha256": "27a41862e8099a16bd7a6a8623eab14730070e0cdf32c33ea6fff139282b9a25"
+      },
+      {
+        "name": "performance.json",
+        "bytes": 8636,
+        "sha256": "155bf7d5e53a96447498a36a2280a397006411c82534ea5b7db133137d380e6b"
+      },
+      {
+        "name": "device.json",
+        "bytes": 1381,
+        "sha256": "ef8a832d678e4c392f71e66e11272e660aa2c04e81d919242befe47101db29c7"
+      },
+      {
+        "name": "timings.json",
+        "bytes": 201,
+        "sha256": "a92cd1f5673396eb1cf2e44a554324e50a4416280a0b684db79d843facf67a67"
+      },
+      {
+        "name": "snapshots.json",
+        "bytes": 275,
+        "sha256": "eca2e540e652f23e22a8618aa656d3743c61987e5a7c21d61ec01a36f7224845"
+      },
+      {
+        "name": "crashes.json",
+        "bytes": 2,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      }
+    ]
+  },
+  "limitations": [
+    "不替代两轮失败的完整diagnostics UI脚本；首轮点击发生在启用前，标记缺失",
+    "仅概要，不是原始Heap或Profiler解析成功"
+  ]
+}

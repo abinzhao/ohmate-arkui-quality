@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.ohmate.BridgeClientTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-10-31T14:29:19.262Z" hostname="F9KM1YVCXG" time="0.136">
+  <properties/>
+  <testcase name="启动中重试后旧启动失败不能破坏新请求" classname="io.ohmate.BridgeClientTest" time="0.051"/>
+  <testcase name="真实进程退出重试取消与关闭不可重新启动" classname="io.ohmate.BridgeClientTest" time="0.075"/>
+  <testcase name="显式不可执行Node必须失败而非回退宿主" classname="io.ohmate.BridgeClientTest" time="0.005"/>
+  <testcase name="启动被阻塞时请求取消和关闭均不阻塞调用者" classname="io.ohmate.BridgeClientTest" time="0.005"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

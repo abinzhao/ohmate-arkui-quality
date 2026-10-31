@@ -1,0 +1,11 @@
+<idea-plugin>
+  <id>io.ohmate.host.verification</id>
+  <name>OHMate Host Verification (test only)</name>
+  <version>0.1.0</version>
+  <idea-version since-build="261" until-build="261.*"/>
+  <depends>com.intellij.modules.platform</depends>
+  <depends>io.ohmate.arkui.quality</depends>
+  <extensions defaultExtensionNs="com.intellij">
+    <applicationService serviceImplementation="io.ohmate.host.Harness" preload="true"/>
+  </extensions>
+</idea-plugin>

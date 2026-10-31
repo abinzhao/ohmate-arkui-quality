@@ -1,0 +1,20 @@
+{
+  "schemaVersion": "1.0",
+  "split": "independent",
+  "reviewer": "",
+  "provenance": "",
+  "timeoutMs": 60000,
+  "model": {
+    "endpoint": "http://127.0.0.1:18691/v1",
+    "model": ""
+  },
+  "cases": [],
+  "instructions": {
+    "status": "缺少独立资料，模板不可用于验收",
+    "requiredCaseFields": ["id", "task", "input", "expectedFindings 或 expectedPattern", "provenance"],
+    "requiredProvenanceFields": ["partition=independent", "sourceId", "license", "reviewer", "reviewedAt", "sourceHashes", "truthHash"],
+    "truthOwner": "评测组织方与独立复核人",
+    "knownExcludedSources": "已入知识库的来源、内部 fixture/主动 Crash 与用于实现或调参的资料",
+    "manualReview": "许可、人员独立性、近似重复和同源问题变体；填写字段不代表通过"
+  }
+}

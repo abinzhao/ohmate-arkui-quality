@@ -1,0 +1,38 @@
+Traceback (most recent call last):
+  File "/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/scripts/verify-repro-payload.py", line 46, in <module>
+    assert payload == har_payload(right[har_name][1]), "HAR compiled content differs"
+AssertionError: HAR compiled content differs
+node:internal/errors:983
+  const err = new Error(message);
+              ^
+
+Error: Command failed: python3 /Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/scripts/verify-repro-payload.py /Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/adapters/deveco/build/distributions/ohmate-deveco-plugin-0.1.0.zip /Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/build/repro-verification/source-j1HOEz/adapters/deveco/build/distributions/ohmate-deveco-plugin-0.1.0.zip
+Traceback (most recent call last):
+  File "/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/scripts/verify-repro-payload.py", line 46, in <module>
+    assert payload == har_payload(right[har_name][1]), "HAR compiled content differs"
+AssertionError: HAR compiled content differs
+
+    at genericNodeError (node:internal/errors:983:15)
+    at wrappedFn (node:internal/errors:537:14)
+    at checkExecSyncError (node:child_process:916:11)
+    at execFileSync (node:child_process:952:15)
+    at file:///Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/scripts/verify-repro.mjs:49:30 {
+  status: 1,
+  signal: null,
+  output: [
+    null,
+    '',
+    'Traceback (most recent call last):\n' +
+      '  File "/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/scripts/verify-repro-payload.py", line 46, in <module>\n' +
+      '    assert payload == har_payload(right[har_name][1]), "HAR compiled content differs"\n' +
+      'AssertionError: HAR compiled content differs\n'
+  ],
+  pid: 69477,
+  stdout: '',
+  stderr: 'Traceback (most recent call last):\n' +
+    '  File "/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/scripts/verify-repro-payload.py", line 46, in <module>\n' +
+    '    assert payload == har_payload(right[har_name][1]), "HAR compiled content differs"\n' +
+    'AssertionError: HAR compiled content differs\n'
+}
+
+Node.js v22.22.0

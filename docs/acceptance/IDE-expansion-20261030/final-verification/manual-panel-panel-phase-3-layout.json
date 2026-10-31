@@ -1,0 +1,1116 @@
+[
+  {
+    "bounds": [
+      0,
+      0,
+      1308,
+      2880
+    ],
+    "children": [
+      {
+        "id": "demo-root",
+        "type": "Navigation",
+        "bounds": [
+          0,
+          137,
+          1308,
+          2880
+        ],
+        "children": [
+          {
+            "type": "Scroll",
+            "bounds": [
+              0,
+              137,
+              1308,
+              2782
+            ],
+            "scrollable": true,
+            "children": [
+              {
+                "type": "Text",
+                "text": "本地数据、请求与状态，连接真实调试能力。",
+                "bounds": [
+                  70,
+                  137,
+                  1121,
+                  187
+                ],
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "调试中心",
+                "bounds": [
+                  140,
+                  327,
+                  420,
+                  409
+                ],
+                "children": []
+              },
+              {
+                "id": "demo-status",
+                "type": "Text",
+                "text": "NETWORK_TIMEOUT",
+                "bounds": [
+                  140,
+                  451,
+                  578,
+                  504
+                ],
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "当前环境：local",
+                "bounds": [
+                  140,
+                  546,
+                  489,
+                  603
+                ],
+                "children": []
+              },
+              {
+                "type": "Button",
+                "text": "停用采集",
+                "bounds": [
+                  140,
+                  645,
+                  449,
+                  799
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Button",
+                "text": "打开面板",
+                "bounds": [
+                  477,
+                  645,
+                  786,
+                  799
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "响应式状态",
+                "bounds": [
+                  140,
+                  1037,
+                  490,
+                  1119
+                ],
+                "children": []
+              },
+              {
+                "id": "demo-counter",
+                "type": "Text",
+                "text": "0",
+                "bounds": [
+                  140,
+                  1161,
+                  224,
+                  1333
+                ],
+                "children": []
+              },
+              {
+                "id": "demo-count-button",
+                "type": "Button",
+                "text": "增加计数",
+                "bounds": [
+                  140,
+                  1375,
+                  476,
+                  1529
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "该计数来自 AppStorageV2，与检查面板共享同一对象。",
+                "bounds": [
+                  140,
+                  1571,
+                  1136,
+                  1677
+                ],
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "网络实验",
+                "bounds": [
+                  140,
+                  1887,
+                  420,
+                  1969
+                ],
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "真实请求仅访问本机18765端口；Mock来源会写入抓包记录。",
+                "bounds": [
+                  140,
+                  2011,
+                  1156,
+                  2117
+                ],
+                "children": []
+              },
+              {
+                "type": "Button",
+                "text": "network",
+                "bounds": [
+                  140,
+                  2159,
+                  440,
+                  2313
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Button",
+                "text": "success",
+                "bounds": [
+                  468,
+                  2159,
+                  753,
+                  2313
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Button",
+                "text": "empty",
+                "bounds": [
+                  781,
+                  2159,
+                  1038,
+                  2313
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Button",
+                "text": "error",
+                "bounds": [
+                  140,
+                  2341,
+                  365,
+                  2495
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Button",
+                "text": "timeout",
+                "bounds": [
+                  393,
+                  2341,
+                  683,
+                  2495
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "尚无缓存结果",
+                "bounds": [
+                  140,
+                  2565,
+                  414,
+                  2618
+                ],
+                "children": []
+              },
+              {
+                "type": "Button",
+                "text": "DetailDemo",
+                "bounds": [
+                  70,
+                  2758,
+                  449,
+                  2782
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Button",
+                "text": "WebDemo",
+                "bounds": [
+                  477,
+                  2758,
+                  825,
+                  2782
+                ],
+                "clickable": true,
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ohmate.overlay",
+        "type": "Stack",
+        "bounds": [
+          0,
+          137,
+          1308,
+          2782
+        ],
+        "hitTestBehavior": "Transparent",
+        "children": [
+          {
+            "id": "ohmate.entry",
+            "type": "Button",
+            "bounds": [
+              14,
+              846,
+              168,
+              1000
+            ],
+            "clickable": true,
+            "longClickable": true,
+            "children": [
+              {
+                "type": "Text",
+                "text": "O",
+                "bounds": [
+                  61,
+                  878,
+                  122,
+                  968
+                ],
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "demo-root",
+    "type": "Navigation",
+    "bounds": [
+      0,
+      137,
+      1308,
+      2880
+    ],
+    "children": [
+      {
+        "type": "Scroll",
+        "bounds": [
+          0,
+          137,
+          1308,
+          2782
+        ],
+        "scrollable": true,
+        "children": [
+          {
+            "type": "Text",
+            "text": "本地数据、请求与状态，连接真实调试能力。",
+            "bounds": [
+              70,
+              137,
+              1121,
+              187
+            ],
+            "children": []
+          },
+          {
+            "type": "Text",
+            "text": "调试中心",
+            "bounds": [
+              140,
+              327,
+              420,
+              409
+            ],
+            "children": []
+          },
+          {
+            "id": "demo-status",
+            "type": "Text",
+            "text": "NETWORK_TIMEOUT",
+            "bounds": [
+              140,
+              451,
+              578,
+              504
+            ],
+            "children": []
+          },
+          {
+            "type": "Text",
+            "text": "当前环境：local",
+            "bounds": [
+              140,
+              546,
+              489,
+              603
+            ],
+            "children": []
+          },
+          {
+            "type": "Button",
+            "text": "停用采集",
+            "bounds": [
+              140,
+              645,
+              449,
+              799
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "Button",
+            "text": "打开面板",
+            "bounds": [
+              477,
+              645,
+              786,
+              799
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "Text",
+            "text": "响应式状态",
+            "bounds": [
+              140,
+              1037,
+              490,
+              1119
+            ],
+            "children": []
+          },
+          {
+            "id": "demo-counter",
+            "type": "Text",
+            "text": "0",
+            "bounds": [
+              140,
+              1161,
+              224,
+              1333
+            ],
+            "children": []
+          },
+          {
+            "id": "demo-count-button",
+            "type": "Button",
+            "text": "增加计数",
+            "bounds": [
+              140,
+              1375,
+              476,
+              1529
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "Text",
+            "text": "该计数来自 AppStorageV2，与检查面板共享同一对象。",
+            "bounds": [
+              140,
+              1571,
+              1136,
+              1677
+            ],
+            "children": []
+          },
+          {
+            "type": "Text",
+            "text": "网络实验",
+            "bounds": [
+              140,
+              1887,
+              420,
+              1969
+            ],
+            "children": []
+          },
+          {
+            "type": "Text",
+            "text": "真实请求仅访问本机18765端口；Mock来源会写入抓包记录。",
+            "bounds": [
+              140,
+              2011,
+              1156,
+              2117
+            ],
+            "children": []
+          },
+          {
+            "type": "Button",
+            "text": "network",
+            "bounds": [
+              140,
+              2159,
+              440,
+              2313
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "Button",
+            "text": "success",
+            "bounds": [
+              468,
+              2159,
+              753,
+              2313
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "Button",
+            "text": "empty",
+            "bounds": [
+              781,
+              2159,
+              1038,
+              2313
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "Button",
+            "text": "error",
+            "bounds": [
+              140,
+              2341,
+              365,
+              2495
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "Button",
+            "text": "timeout",
+            "bounds": [
+              393,
+              2341,
+              683,
+              2495
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "Text",
+            "text": "尚无缓存结果",
+            "bounds": [
+              140,
+              2565,
+              414,
+              2618
+            ],
+            "children": []
+          },
+          {
+            "type": "Button",
+            "text": "DetailDemo",
+            "bounds": [
+              70,
+              2758,
+              449,
+              2782
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "Button",
+            "text": "WebDemo",
+            "bounds": [
+              477,
+              2758,
+              825,
+              2782
+            ],
+            "clickable": true,
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "Scroll",
+    "bounds": [
+      0,
+      137,
+      1308,
+      2782
+    ],
+    "scrollable": true,
+    "children": [
+      {
+        "type": "Text",
+        "text": "本地数据、请求与状态，连接真实调试能力。",
+        "bounds": [
+          70,
+          137,
+          1121,
+          187
+        ],
+        "children": []
+      },
+      {
+        "type": "Text",
+        "text": "调试中心",
+        "bounds": [
+          140,
+          327,
+          420,
+          409
+        ],
+        "children": []
+      },
+      {
+        "id": "demo-status",
+        "type": "Text",
+        "text": "NETWORK_TIMEOUT",
+        "bounds": [
+          140,
+          451,
+          578,
+          504
+        ],
+        "children": []
+      },
+      {
+        "type": "Text",
+        "text": "当前环境：local",
+        "bounds": [
+          140,
+          546,
+          489,
+          603
+        ],
+        "children": []
+      },
+      {
+        "type": "Button",
+        "text": "停用采集",
+        "bounds": [
+          140,
+          645,
+          449,
+          799
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "Button",
+        "text": "打开面板",
+        "bounds": [
+          477,
+          645,
+          786,
+          799
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "Text",
+        "text": "响应式状态",
+        "bounds": [
+          140,
+          1037,
+          490,
+          1119
+        ],
+        "children": []
+      },
+      {
+        "id": "demo-counter",
+        "type": "Text",
+        "text": "0",
+        "bounds": [
+          140,
+          1161,
+          224,
+          1333
+        ],
+        "children": []
+      },
+      {
+        "id": "demo-count-button",
+        "type": "Button",
+        "text": "增加计数",
+        "bounds": [
+          140,
+          1375,
+          476,
+          1529
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "Text",
+        "text": "该计数来自 AppStorageV2，与检查面板共享同一对象。",
+        "bounds": [
+          140,
+          1571,
+          1136,
+          1677
+        ],
+        "children": []
+      },
+      {
+        "type": "Text",
+        "text": "网络实验",
+        "bounds": [
+          140,
+          1887,
+          420,
+          1969
+        ],
+        "children": []
+      },
+      {
+        "type": "Text",
+        "text": "真实请求仅访问本机18765端口；Mock来源会写入抓包记录。",
+        "bounds": [
+          140,
+          2011,
+          1156,
+          2117
+        ],
+        "children": []
+      },
+      {
+        "type": "Button",
+        "text": "network",
+        "bounds": [
+          140,
+          2159,
+          440,
+          2313
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "Button",
+        "text": "success",
+        "bounds": [
+          468,
+          2159,
+          753,
+          2313
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "Button",
+        "text": "empty",
+        "bounds": [
+          781,
+          2159,
+          1038,
+          2313
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "Button",
+        "text": "error",
+        "bounds": [
+          140,
+          2341,
+          365,
+          2495
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "Button",
+        "text": "timeout",
+        "bounds": [
+          393,
+          2341,
+          683,
+          2495
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "Text",
+        "text": "尚无缓存结果",
+        "bounds": [
+          140,
+          2565,
+          414,
+          2618
+        ],
+        "children": []
+      },
+      {
+        "type": "Button",
+        "text": "DetailDemo",
+        "bounds": [
+          70,
+          2758,
+          449,
+          2782
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "Button",
+        "text": "WebDemo",
+        "bounds": [
+          477,
+          2758,
+          825,
+          2782
+        ],
+        "clickable": true,
+        "children": []
+      }
+    ]
+  },
+  {
+    "type": "Text",
+    "text": "本地数据、请求与状态，连接真实调试能力。",
+    "bounds": [
+      70,
+      137,
+      1121,
+      187
+    ],
+    "children": []
+  },
+  {
+    "type": "Text",
+    "text": "调试中心",
+    "bounds": [
+      140,
+      327,
+      420,
+      409
+    ],
+    "children": []
+  },
+  {
+    "id": "demo-status",
+    "type": "Text",
+    "text": "NETWORK_TIMEOUT",
+    "bounds": [
+      140,
+      451,
+      578,
+      504
+    ],
+    "children": []
+  },
+  {
+    "type": "Text",
+    "text": "当前环境：local",
+    "bounds": [
+      140,
+      546,
+      489,
+      603
+    ],
+    "children": []
+  },
+  {
+    "type": "Button",
+    "text": "停用采集",
+    "bounds": [
+      140,
+      645,
+      449,
+      799
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "Button",
+    "text": "打开面板",
+    "bounds": [
+      477,
+      645,
+      786,
+      799
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "Text",
+    "text": "响应式状态",
+    "bounds": [
+      140,
+      1037,
+      490,
+      1119
+    ],
+    "children": []
+  },
+  {
+    "id": "demo-counter",
+    "type": "Text",
+    "text": "0",
+    "bounds": [
+      140,
+      1161,
+      224,
+      1333
+    ],
+    "children": []
+  },
+  {
+    "id": "demo-count-button",
+    "type": "Button",
+    "text": "增加计数",
+    "bounds": [
+      140,
+      1375,
+      476,
+      1529
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "Text",
+    "text": "该计数来自 AppStorageV2，与检查面板共享同一对象。",
+    "bounds": [
+      140,
+      1571,
+      1136,
+      1677
+    ],
+    "children": []
+  },
+  {
+    "type": "Text",
+    "text": "网络实验",
+    "bounds": [
+      140,
+      1887,
+      420,
+      1969
+    ],
+    "children": []
+  },
+  {
+    "type": "Text",
+    "text": "真实请求仅访问本机18765端口；Mock来源会写入抓包记录。",
+    "bounds": [
+      140,
+      2011,
+      1156,
+      2117
+    ],
+    "children": []
+  },
+  {
+    "type": "Button",
+    "text": "network",
+    "bounds": [
+      140,
+      2159,
+      440,
+      2313
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "Button",
+    "text": "success",
+    "bounds": [
+      468,
+      2159,
+      753,
+      2313
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "Button",
+    "text": "empty",
+    "bounds": [
+      781,
+      2159,
+      1038,
+      2313
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "Button",
+    "text": "error",
+    "bounds": [
+      140,
+      2341,
+      365,
+      2495
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "Button",
+    "text": "timeout",
+    "bounds": [
+      393,
+      2341,
+      683,
+      2495
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "Text",
+    "text": "尚无缓存结果",
+    "bounds": [
+      140,
+      2565,
+      414,
+      2618
+    ],
+    "children": []
+  },
+  {
+    "type": "Button",
+    "text": "DetailDemo",
+    "bounds": [
+      70,
+      2758,
+      449,
+      2782
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "Button",
+    "text": "WebDemo",
+    "bounds": [
+      477,
+      2758,
+      825,
+      2782
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "id": "ohmate.overlay",
+    "type": "Stack",
+    "bounds": [
+      0,
+      137,
+      1308,
+      2782
+    ],
+    "hitTestBehavior": "Transparent",
+    "children": [
+      {
+        "id": "ohmate.entry",
+        "type": "Button",
+        "bounds": [
+          14,
+          846,
+          168,
+          1000
+        ],
+        "clickable": true,
+        "longClickable": true,
+        "children": [
+          {
+            "type": "Text",
+            "text": "O",
+            "bounds": [
+              61,
+              878,
+              122,
+              968
+            ],
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ohmate.entry",
+    "type": "Button",
+    "bounds": [
+      14,
+      846,
+      168,
+      1000
+    ],
+    "clickable": true,
+    "longClickable": true,
+    "children": [
+      {
+        "type": "Text",
+        "text": "O",
+        "bounds": [
+          61,
+          878,
+          122,
+          968
+        ],
+        "children": []
+      }
+    ]
+  },
+  {
+    "type": "Text",
+    "text": "O",
+    "bounds": [
+      61,
+      878,
+      122,
+      968
+    ],
+    "children": []
+  }
+]

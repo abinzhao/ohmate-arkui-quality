@@ -1,0 +1,18 @@
+{
+  "status": "failed",
+  "suite": "presentation",
+  "cases": [
+    "F2: 环境切换前Demo存在实际请求缓存",
+    "F2: 语言切换即时更新业务V2文案",
+    "F2: 配置事务重置业务缓存",
+    "F2: 重启恢复语言设置"
+  ],
+  "limitations": [
+    "API26 手机模拟器 UI 验证，非物理设备或官方独立指标",
+    "记录本机签名HAP哈希；设备安装目录不可读，安装身份另以官方run日志核对"
+  ],
+  "runnerHash": "5329237b4cba3f842b523cf3cf2dabecab2e62930a65ff87c9535658f839252b",
+  "sourceHash": "494288d5833f52bb40c15f78f90bb8a62f917b837c3ca799f23c7148026ba1dd",
+  "builtHapHash": "b54e7289114da3d4d4f7af217cd81f0e7ccadbb0e3d6f147fcc2603d490d32e8",
+  "error": "AssertionError [ERR_ASSERTION]: 点击目标不唯一：zh-CN (0)\n\n0 !== 1\n"
+}

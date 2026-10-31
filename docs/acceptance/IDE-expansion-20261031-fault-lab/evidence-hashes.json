@@ -1,0 +1,458 @@
+[
+  {
+    "file": "binary-har-artifact-validation.json",
+    "sha256": "27d376dbb2c892d3e8aec26aa9e259dcc9027d17fe0e4a0a9259024de3d07a95"
+  },
+  {
+    "file": "binary-har-consumer/consumer-build.log",
+    "sha256": "7dbc0fc495eed3da1f0c46788ede2caf31660c0cf40f79b92bd69165aafba202"
+  },
+  {
+    "file": "binary-har-consumer/result.json",
+    "sha256": "9e1e0dc528fcb65da679ef75f283cfcd9cb2fa419664d702e4a74a9134e8ace9"
+  },
+  {
+    "file": "binary-har-diagnostics-first/failure.png",
+    "sha256": "08b8ce9eef818dc48a69064d1c5a5fc1a8e285995b15714dbbbbca121453a170"
+  },
+  {
+    "file": "binary-har-diagnostics-first/last-issue.zip",
+    "sha256": "3098f8d613b7a1c114827ac520c62aa6f071e64bcd5f9ac39e0898e96d92e56c"
+  },
+  {
+    "file": "binary-har-diagnostics-first/performance-chart.png",
+    "sha256": "1250946f313b7806c165d0ac9012e91be818ff1af661f28f6ca0399caec8ab14"
+  },
+  {
+    "file": "binary-har-diagnostics-first/result.json",
+    "sha256": "da91f9ced4cebda215de894171641cbbfb0ad085aa860877fb0d52cb5393bc29"
+  },
+  {
+    "file": "binary-har-diagnostics-first/verification-script.mjs",
+    "sha256": "510f829636a59fcc10574a6aad0ae431ab56e84c1c9c938489bdbe884af40979"
+  },
+  {
+    "file": "binary-har-diagnostics-second/failure.png",
+    "sha256": "5d2f1878e6d61f729593c5dbab66d70627ddaa1861f8b4167039987589948bd0"
+  },
+  {
+    "file": "binary-har-diagnostics-second/performance-chart.png",
+    "sha256": "463b821cf73f34ffeb90aef9dd1b753b293b582a8dc508cbfff3dba1c3367a98"
+  },
+  {
+    "file": "binary-har-diagnostics-second/result.json",
+    "sha256": "59e7c68e909fcf2bc5e9bdb72fac0ddc06b17f09a48f848c10ddc92c3462bd48"
+  },
+  {
+    "file": "binary-har-diagnostics-second/verification-script.mjs",
+    "sha256": "d25ba058ce6b325c31c71470ec8091879a8d3147d640c76508fc4a09669d3f34"
+  },
+  {
+    "file": "bundle-result.json",
+    "sha256": "515eb693bc9aad8ff72789f0e03fd756ee9e8600fad1664a34e49abc940179e9"
+  },
+  {
+    "file": "candidate-identity.json",
+    "sha256": "a374bc59987066ce484ac0a8d990dbffb4b46044141444a661a2e437615081b8"
+  },
+  {
+    "file": "development-evaluation/crash-array.json",
+    "sha256": "9a01b1a1acbf272fa6de74e3fc1a3dd6daff95c13f0481b07f42f22c20f57b5c"
+  },
+  {
+    "file": "development-evaluation/crash-circular.json",
+    "sha256": "97b11083051359d40a8e3a54bff8025b9c84e71063ffa8eae4d7a02d320b5598"
+  },
+  {
+    "file": "development-evaluation/crash-fraction.json",
+    "sha256": "cf9c4f5af04d72b991c1f884e39f784a23c8a008df50678e2e301ff18bc918b4"
+  },
+  {
+    "file": "development-evaluation/crash-json.json",
+    "sha256": "b95099285f18206077431b0c0b722e24c64bc73646dbd54c10d08675420fff40"
+  },
+  {
+    "file": "development-evaluation/crash-missing.json",
+    "sha256": "33d8c5ee6373b60c7b387c742106a9305f72acf1591ab44203e19c96717c1b35"
+  },
+  {
+    "file": "development-evaluation/crash-module.json",
+    "sha256": "a573b54ef314643ec9c9927bed86637bcaf5bed94d1a8b258aae9fc3067721ea"
+  },
+  {
+    "file": "development-evaluation/crash-regex.json",
+    "sha256": "3a12807399580be922dfe606d710e17a49fd93327315bfd111146deb44b4414e"
+  },
+  {
+    "file": "development-evaluation/crash-time.json",
+    "sha256": "f76092587240d5a4c7fcd33bc5f8068bfe98753438e0cecac62acb4163216687"
+  },
+  {
+    "file": "development-evaluation/crash-uri.json",
+    "sha256": "af6b1940f900093ded3f9528e28f41fdb03c48a1599085e9db9e000f8813ea26"
+  },
+  {
+    "file": "development-evaluation/crash-view.json",
+    "sha256": "928a486505a1511d4defe937cfa236f676363998020e14f85fc0ddc2e8f26e3c"
+  },
+  {
+    "file": "development-evaluation/result.json",
+    "sha256": "33b6b8e3c82bd8c1374ac910d80215ef28c07d9f71949e5a89335e392e2825a2"
+  },
+  {
+    "file": "development-evaluation/scan-constant-key.json",
+    "sha256": "8d2243aaf3d02c18bb61fc1ac319c8202f3b098163c7e95f63eab4b7b22edc64"
+  },
+  {
+    "file": "development-evaluation/scan-control-event.json",
+    "sha256": "893d74ff8103f5fb258b33ee11240b929a536a6e0c7ef701f2713a0343ecd5ac"
+  },
+  {
+    "file": "development-evaluation/scan-control-resource.json",
+    "sha256": "53a472bae41c00db7ad62ec6ccc1535dcb7b282e720f88062eba7cdcc391c9cc"
+  },
+  {
+    "file": "development-evaluation/scan-control-small.json",
+    "sha256": "6169a27fb9b5da4e7a664b3f9841751956e643d4577f64375cddd29c3999d8dc"
+  },
+  {
+    "file": "development-evaluation/scan-duplicate.json",
+    "sha256": "51e597addaf7da220b894d7fa5283f686fb99d9bf6864359b724143cdbbc9354"
+  },
+  {
+    "file": "development-evaluation/scan-eager.json",
+    "sha256": "4d91aed106c6ffa1aa63fe71a1b34d89f93efe934bf3a6db58ae25425a8f1cd0"
+  },
+  {
+    "file": "development-evaluation/scan-fanout.json",
+    "sha256": "85a3ea6bf06a70d5983dec4cbb7eccf67580c35bfce8149b7f45f524853f91b8"
+  },
+  {
+    "file": "development-evaluation/scan-index-key.json",
+    "sha256": "5d0b1904f53cadf0d386fc74fd600c576cb52b09be51c57582cbab49ee7002b3"
+  },
+  {
+    "file": "development-evaluation/scan-key-json.json",
+    "sha256": "205571e3a317e9eaa37b926e24f41c4cb5d6931f2f74eb229b2aaaa86aca2b8a"
+  },
+  {
+    "file": "development-evaluation/scan-nesting.json",
+    "sha256": "d29d22fd40dfadfea068374f6f18c790ed3ac5a715d41eb5b742bb8163900cc1"
+  },
+  {
+    "file": "development-evaluation/scan-render-json.json",
+    "sha256": "3279362094d06401817b785e9b50efe11fa7511fdbfe871c5d756a5f36c130b5"
+  },
+  {
+    "file": "development-evaluation/scan-render-write.json",
+    "sha256": "54308af4c5a9e2f87e3136083a327dee54b8b048f70e7fa4c64295348bd6a973"
+  },
+  {
+    "file": "development-evaluation/scan-sync-file.json",
+    "sha256": "790b2a18cc56130c2bbae0fc1a78c4944e42aa7f61766c048b04f7fe6a62e3bb"
+  },
+  {
+    "file": "development-evaluation/truth.json",
+    "sha256": "71fd8d352d769b418e88f27a4582fa681fec5be192901c4064599d99c0cba2db"
+  },
+  {
+    "file": "examples/build.log",
+    "sha256": "f70dadeaa24504f5be5584d80d8e9b563d15ec053bf11f4f21b22c30b7ebd828"
+  },
+  {
+    "file": "examples/result.json",
+    "sha256": "f4332acf8020fbadd8348e21cf1375746a26f2904c6c6028d505c8be87cb4095"
+  },
+  {
+    "file": "host-agent.json",
+    "sha256": "c680e38c81ae27d8a1b52578ec0a1c09978f3e7e5c354c83eb2d9f1f7a104815"
+  },
+  {
+    "file": "host-attempts/trae-crash-1793461956835-result.json",
+    "sha256": "c07d959db357295ec271c76fabe2eca5b7979a8aabe855c68160673a44fe55a2"
+  },
+  {
+    "file": "host-attempts/trae-crash-1793462266746-result.json",
+    "sha256": "6faf33fcce5851e917f5e0552fd6da8e9da4248dcd85dc6c25b9cd56d35e0809"
+  },
+  {
+    "file": "host-attempts/trae-crash-1793462323156-result.json",
+    "sha256": "36cca55247b9c47eb6ab45650c16ccc7e8e05401d7b6bf2699fd4cabf56c09be"
+  },
+  {
+    "file": "host-trae-crash.json",
+    "sha256": "b1da66c68e34fbf60b1a4c195efb14b47f6546347f35b7f0dff50889bf7855a6"
+  },
+  {
+    "file": "ide-gate.json",
+    "sha256": "e33d35516d7dde5175189157993ee6dee55168307fd1553af4b336662b861fdf"
+  },
+  {
+    "file": "ide-gate.log",
+    "sha256": "0d4b5ba5c03cb36d5fd964a89cc0280f67ab2baeb653f15c8a54ffa22d60e5ce"
+  },
+  {
+    "file": "install-result.json",
+    "sha256": "0f4f80ada3d13b6c47287f2ef18c76f7962221a622f724c9b62eecc633e96ffc"
+  },
+  {
+    "file": "integration-kotlin.log",
+    "sha256": "d4c1161e919048e3f48c6a38bd839200bf583a49e4a51285eefeabb752045b8b"
+  },
+  {
+    "file": "knowledge-index.json",
+    "sha256": "e4ce83a22478d2af2ea7b2dd2e5917d2e878fa1cfad18d5c2d7e9dbe9474a26c"
+  },
+  {
+    "file": "knowledge-review.json",
+    "sha256": "53cd9ef9d37a33b41837adeb17366918274ea9e47ce6c4e5d4caba367927dd2b"
+  },
+  {
+    "file": "phone-analysis/array-length-analysis.json",
+    "sha256": "a758bd09ad6c33baedecfbab6cdd2179b717b12a930c66c9dfd3c841de372b08"
+  },
+  {
+    "file": "phone-analysis/circular-analysis.json",
+    "sha256": "39d4e4e3b3a5ac8d11e0af730bba890ba178ae909d867fc34ad023847020e943"
+  },
+  {
+    "file": "phone-analysis/date-analysis.json",
+    "sha256": "f6a8735758783d03575a981f24ee247e503b2c397dab08ece59a631dfdf1446e"
+  },
+  {
+    "file": "phone-analysis/fraction-analysis.json",
+    "sha256": "55a426717d80dbfe1bfb81cb7b452f23dbcd50e4a4af5c52de7386fb7c648516"
+  },
+  {
+    "file": "phone-analysis/inputs.json",
+    "sha256": "9b502d9bab2002f7a0a835c1c093823ccdb9c1360e442b87b6d87e8fe208c46c"
+  },
+  {
+    "file": "phone-analysis/json-analysis.json",
+    "sha256": "801c237c8a480bbea5de5ec1b0a54d98504597ada11de17b413b1b9def6ecde0"
+  },
+  {
+    "file": "phone-analysis/missing-analysis.json",
+    "sha256": "be868847488e919eb07714628d9724a711cc54edb132ec277c7f446cf4ce6661"
+  },
+  {
+    "file": "phone-analysis/regex-analysis.json",
+    "sha256": "d1572f361e4273fb1c79d8db0a3d0eb5926b2ae9fcd71a37f09244d36d94ad8c"
+  },
+  {
+    "file": "phone-analysis/result.json",
+    "sha256": "6197116db3eff3661a3cb86cb2fe4c2831938f33c6d8d4417b8d7379a89b170b"
+  },
+  {
+    "file": "phone-analysis/uri-analysis.json",
+    "sha256": "a134296d0556f6a5de75a74af7557f937b0e512eeeca3841ddae5c045ff02bf5"
+  },
+  {
+    "file": "phone-analysis/view-analysis.json",
+    "sha256": "07e63fb2f27004ce483e15874f2c8af9fec7dfc0cf59c160def430e3d1414c0f"
+  },
+  {
+    "file": "phone-binary-har-run.log",
+    "sha256": "10703edc2b63e6ec299a2a5a248b975fd500216a804183f84559c5a3ba5fdd3a"
+  },
+  {
+    "file": "phone-cleanup/result.json",
+    "sha256": "efc2672b6d0b88c63c94a2b7426613273be2b76cebf6a6085fe990088f9d6feb"
+  },
+  {
+    "file": "phone-cleanup/verification-script.mjs",
+    "sha256": "39ade2db1d88918f64e20b52f2150f33539cefa9f9039bd4c113d47f671d3039"
+  },
+  {
+    "file": "phone-fault-lab/array-length-before.json",
+    "sha256": "494972d1e26c1e1138298a79f5018d20bfc19ac06eb4ff4648dc602bca2fee52"
+  },
+  {
+    "file": "phone-fault-lab/array-length-fault.json",
+    "sha256": "2dc513c0799b40159a88e77269454c4fa0e319e1fb3c06db49ebceaac376aab1"
+  },
+  {
+    "file": "phone-fault-lab/array-length-faultlog.txt",
+    "sha256": "03ba194e3992f55ceec62bc4bd8786a389c63fd303000a423566b9a3d40def26"
+  },
+  {
+    "file": "phone-fault-lab/array-length-system-crashes.json",
+    "sha256": "eb667b90a8fdcb8683c41727dfc0dad34ef11597db52efb8534adb32da1b433b"
+  },
+  {
+    "file": "phone-fault-lab/circular-before.json",
+    "sha256": "9b6f2777837b108723b435b526a9f189b685634429d69172dc054c63c0696286"
+  },
+  {
+    "file": "phone-fault-lab/circular-fault.json",
+    "sha256": "7b6da8f31f8d601f37f1252c64ff825279f8b1da8db3ebdd26d0c071ff90fc85"
+  },
+  {
+    "file": "phone-fault-lab/circular-faultlog.txt",
+    "sha256": "b02eaa500c6cd58fc5a1374ae3b455f127a751e22eaa170e962741cab01ba229"
+  },
+  {
+    "file": "phone-fault-lab/circular-system-crashes.json",
+    "sha256": "247c691a7afba53cce5659849c1f28424dfbb3d91a6a122daf884a4b78d36183"
+  },
+  {
+    "file": "phone-fault-lab/date-before.json",
+    "sha256": "bba3d15a83107ef7727f1de535164f06f88e753cbc324bf7f273c16c1c51dd12"
+  },
+  {
+    "file": "phone-fault-lab/date-fault.json",
+    "sha256": "60c1243568d00c1fc67df6055122e0d65187a3809e40faef6d2b573b701b7a9d"
+  },
+  {
+    "file": "phone-fault-lab/date-faultlog.txt",
+    "sha256": "189e9a3243e4140adb0f73b42783a8e117aee0ee5dd78d9d8c8372409efc0737"
+  },
+  {
+    "file": "phone-fault-lab/date-system-crashes.json",
+    "sha256": "999b99aa45b96e4b6cd82a04f1e6068a1b8f8edfaebd5bfa518126536849a747"
+  },
+  {
+    "file": "phone-fault-lab/device-truth.json",
+    "sha256": "c9c9b05e656e366daa871c49051984dfd06cc1fd26c1bc3876bfba27ba8c8f90"
+  },
+  {
+    "file": "phone-fault-lab/fraction-before.json",
+    "sha256": "49fbfc589bb5579e6a6e60630fded93230f1f15d3d8c5bc42d393cef54fdf2a1"
+  },
+  {
+    "file": "phone-fault-lab/fraction-fault.json",
+    "sha256": "c9a944129170f8a7eeb76634160b274ae43a7cc1def3592bf68865fa0803703d"
+  },
+  {
+    "file": "phone-fault-lab/fraction-faultlog.txt",
+    "sha256": "445be116b5ea19f1c9ecca3526eb3a2b4d6b7870bbc2339d07c8add768ea7020"
+  },
+  {
+    "file": "phone-fault-lab/fraction-system-crashes.json",
+    "sha256": "8ab58e1267f782ab585121c463f1cfb89d513ea3bd7e42563a64c379771b2bc6"
+  },
+  {
+    "file": "phone-fault-lab/json-before.json",
+    "sha256": "61397c8ada61ec48678c025912cd648daeab899e1a8f3f46db463ff61c4820b3"
+  },
+  {
+    "file": "phone-fault-lab/json-fault.json",
+    "sha256": "4fccfe61dfaa202609c17ddc6faafbb4b90c2834030bbe31bd65cd78ec9eb123"
+  },
+  {
+    "file": "phone-fault-lab/json-faultlog.txt",
+    "sha256": "ac2a2cc5e8fe663c8045f4d5640193c141ef3d0f4ae09724e52e7c36e329f0cf"
+  },
+  {
+    "file": "phone-fault-lab/json-system-crashes.json",
+    "sha256": "c84d3f9aa3a987e38be4ecea8c708a5965f92250e181d5664318fe46108693d6"
+  },
+  {
+    "file": "phone-fault-lab/lab-performance.zip",
+    "sha256": "bd8fc4a428f7abc8e4d2b532c5b5a26ea9a6631957fabdca932193745975b051"
+  },
+  {
+    "file": "phone-fault-lab/lab-risks.png",
+    "sha256": "fc041e9bbf07fc4ad06b4e071fc1ce023d838c5dea665162bd4c361148fbddaf"
+  },
+  {
+    "file": "phone-fault-lab/missing-before.json",
+    "sha256": "07b43fd6279c0ddd3ced699f9926f82c1eeb5a663f65930aa32cb5c19c9637cc"
+  },
+  {
+    "file": "phone-fault-lab/missing-fault.json",
+    "sha256": "46e123e92ec04ff408dd951ede968714d4f0912d7ca65f7e3035c50b6043e259"
+  },
+  {
+    "file": "phone-fault-lab/missing-faultlog.txt",
+    "sha256": "451d29d7e19bf56d7df399f3376cf73e7c95261ae08ebf1679bfe69362080243"
+  },
+  {
+    "file": "phone-fault-lab/missing-system-crashes.json",
+    "sha256": "d0e95a4e8abc1c89bf16bf6eaf5f23c01feef3ce7203531cb5fec63c5d39ce80"
+  },
+  {
+    "file": "phone-fault-lab/regex-before.json",
+    "sha256": "8a7f9b090392e5040e51028b5295e999c7e84e11da5294dbbe5664b51cceff12"
+  },
+  {
+    "file": "phone-fault-lab/regex-fault.json",
+    "sha256": "45a3ca7210559216c6bee6bb0cbe5d98cfb35b2ec2a450da54fe56bf6687084b"
+  },
+  {
+    "file": "phone-fault-lab/regex-faultlog.txt",
+    "sha256": "59c60bd5626304e1f66ec094e345941e71ba71ee3418ef5034c4a37b08d5a979"
+  },
+  {
+    "file": "phone-fault-lab/regex-system-crashes.json",
+    "sha256": "9dba31cc572fb95a49e4a3c3a0746a7f716328dd307a282b7c76a01a0a86cfde"
+  },
+  {
+    "file": "phone-fault-lab/result.json",
+    "sha256": "d3b7a453a0da655e9fbb8148acf850752d649b8a53c52edb7bc10d0aef10c7e6"
+  },
+  {
+    "file": "phone-fault-lab/uri-before.json",
+    "sha256": "298687e192b8cafc3618d08e6b167bf6390b52c461eb4bcf1651b7e613d265ac"
+  },
+  {
+    "file": "phone-fault-lab/uri-fault.json",
+    "sha256": "24d3db67a11bb7c5d99e03c104f7305b65855201d758ae947f40fec69ec056ba"
+  },
+  {
+    "file": "phone-fault-lab/uri-faultlog.txt",
+    "sha256": "832b71a0036c27e605f29aab0e37e8dcc59c3622736be8e0f1321c756cf23cff"
+  },
+  {
+    "file": "phone-fault-lab/uri-system-crashes.json",
+    "sha256": "483b974734775c2e3ae6b590bcd395daf4e6b0502ff86737530523083e0a58e3"
+  },
+  {
+    "file": "phone-fault-lab/verification-script.mjs",
+    "sha256": "489389539a941b266544f5ecc92b2fd85b6e8be800c7f77d1a76534f99a2b822"
+  },
+  {
+    "file": "phone-fault-lab/view-before.json",
+    "sha256": "5379d068b767d252299dcfab8b928c5e36bcc8aab58ffa998d7589e84dbb9e8a"
+  },
+  {
+    "file": "phone-fault-lab/view-fault.json",
+    "sha256": "d14f532588dde1871734b525ee18ca0d00b54a1678ef81ac49a1f105fa6810f5"
+  },
+  {
+    "file": "phone-fault-lab/view-faultlog.txt",
+    "sha256": "33fd88d0d18edf0fb0c0090346e3c46e5717dc736f7d302e71645c077cb10f82"
+  },
+  {
+    "file": "phone-fault-lab/view-system-crashes.json",
+    "sha256": "2dd12acbe47713c8188d806c39df55d92279a91e1c782d2358578739706f9d16"
+  },
+  {
+    "file": "phone-source-run.log",
+    "sha256": "3c190775f3fd823130161fb4de50b63d67cf209b2bb3a0b54ed6d92ecdf303cf"
+  },
+  {
+    "file": "previous-bundle.json",
+    "sha256": "ae5b156deccbf64b0383ca94ff08e376e68c0b5315229f9c7fe267bf56dd6b0f"
+  },
+  {
+    "file": "previous-install.json",
+    "sha256": "3150a1eeaa0328fd8211706fd89ef1ea0ad3820f1c81668342a2b46b4c987532"
+  },
+  {
+    "file": "previous-repro.json",
+    "sha256": "8ba5af97f8db2f0abea9541137ad437d30f7bcd32a5c4f72f2649caec335a86c"
+  },
+  {
+    "file": "regression.log",
+    "sha256": "31249d542847adc430f968b18916a4adb0e11f894c11212fdfc21e39c9d4e92b"
+  },
+  {
+    "file": "repro-result.json",
+    "sha256": "2a687b249e9333e560bc23b873f449643c9d52037d90015072a1fc6af6c696ca"
+  },
+  {
+    "file": "verification-index.json",
+    "sha256": "9d9c522be337b843f20000aa79f6aaf10c2d14ad43ee9fe446bc1efe99f62a5d"
+  }
+]

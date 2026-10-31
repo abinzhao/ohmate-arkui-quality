@@ -1,0 +1,742 @@
+import { HdsNavigation, HdsNavDestination } from '@kit.UIDesignKit';
+import { DebugPanelModel, PANEL_MODULES, PanelModule } from './DebugPanelModel';
+import { PerformanceChart } from './PerformanceChart';
+import { ComponentRecord } from './ComponentInspector';
+import { WebDescriptor } from './WebDebug';
+import { CaptureRecord, TimingRecord } from './Performance';
+import { CrashCase } from './PlatformDiagnostics';
+import { InfoField } from './RuntimeInfo';
+import { timeText, sizeText } from './PanelLogic';
+import { redact } from './EventStore';
+import {
+  ConfigEntry, EnvironmentDefinition, FlagDefinition, RuntimeEvent, NetworkRecord,
+  StorageDescriptor, StorageRow, StateSample, PluginDescriptor, LogLevel
+} from './RuntimeTypes';
+
+// API26 HAR navigation reads the compiler's shared module name before visiting
+// component resources. Resolve this used resource first for deterministic output.
+const PANEL_PRIMARY_TEXT: Resource = $r('sys.color.font_primary');
+
+type PanelText = string | (() => string);
+type PanelBoolean = boolean | (() => boolean);
+type PanelChoices = string[] | (() => string[]);
+function readText(value: PanelText): string { return typeof value === 'string' ? value : value(); }
+function readBoolean(value: PanelBoolean): boolean { return typeof value === 'boolean' ? value : value(); }
+function readChoices(value: PanelChoices): string[] { return typeof value === 'function' ? value() : value; }
+
+@Styles
+function groupStyle() {
+  .width('100%')
+  .padding(16)
+  .backgroundColor($r('sys.color.comp_background_primary'))
+  .borderRadius(16)
+}
+
+@ComponentV2
+export struct DebugPanel {
+  @Require @Param model: DebugPanelModel;
+
+  @Builder
+  private note(text: PanelText) {
+    Text(readText(text)).fontSize(13).fontColor($r('sys.color.font_secondary')).width('100%')
+      .lineHeight(20).textAlign(TextAlign.Start)
+  }
+  @Builder
+  private heading(text: PanelText) {
+    Text(readText(text)).fontSize(17).fontWeight(FontWeight.Medium).fontColor(PANEL_PRIMARY_TEXT)
+      .width('100%').textAlign(TextAlign.Start)
+  }
+  @Builder
+  private code(text: PanelText, copyable: boolean = true) {
+    Text(readText(text) || '无内容').fontFamily('monospace').fontSize(12).fontColor(PANEL_PRIMARY_TEXT)
+      .lineHeight(19).width('100%').copyOption(copyable ? CopyOptions.LocalDevice : CopyOptions.None).textAlign(TextAlign.Start)
+  }
+  @Builder
+  private action(label: PanelText, click: () => void, primary: PanelBoolean = false) {
+    Button(readText(label), { type: ButtonType.Normal }).fontSize(14).constraintSize({ minHeight: 44 })
+      .padding({ left: 14, right: 14, top: 10, bottom: 10 }).borderRadius(12)
+      .backgroundColor(readBoolean(primary) ? $r('sys.color.background_emphasize') : $r('sys.color.comp_background_tertiary'))
+      .fontColor(readBoolean(primary) ? Color.White : $r('sys.color.font_emphasize'))
+      .enabled(!this.model.busy).onClick(click).margin({ right: 8, bottom: 8 })
+  }
+  @Builder
+  private field(label: string, value: PanelText, changed: (value: string) => void, max: number = 512) {
+    Column({ space: 6 }) {
+      this.note(label)
+      TextInput({ text: readText(value), placeholder: label }).maxLength(max).height(44).fontSize(14)
+        .backgroundColor($r('sys.color.comp_background_tertiary')).borderRadius(10)
+        .onChange(changed).accessibilityText(label)
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+  @Builder
+  private switchRow(label: string, subtitle: PanelText, enabled: PanelBoolean, changed: (value: boolean) => void) {
+    Row({ space: 12 }) {
+      Column({ space: 4 }) { this.heading(label); this.note(subtitle) }.layoutWeight(1)
+      PanelSwitch({ value: readBoolean(enabled), busy: this.model.busy, label: label, changed: changed })
+    }.width('100%').constraintSize({ minHeight: 52 })
+  }
+  @Builder
+  private choices(values: PanelChoices, selected: PanelText, change: (value: string) => void) {
+    Flex({ wrap: FlexWrap.Wrap }) {
+      ForEach(readChoices(values), (value: string) => {
+        this.action(value || '全部', () => change(value), () => readText(selected) === value)
+      }, (value: string) => value || 'all')
+    }.width('100%')
+  }
+  @Builder
+  private home() {
+    Scroll(this.model.scroller('home')) {
+      Column({ space: 12 }) {
+        Column({ space: 12 }) {
+          this.heading('在应用中，检查每一步')
+          this.note(() => '当前环境 ' + this.model.config.environment + ' · 配置 v' + this.model.config.version)
+          Row({ space: 12 }) {
+            Text(this.model.stats.count + '').fontSize(30).fontWeight(FontWeight.Bold)
+              .fontColor($r('sys.color.font_emphasize'))
+            Column() {
+              this.note(() => '条事件 · ' + sizeText(this.model.stats.bytes) + '\n' + this.model.runtime.lifecycle.status)
+            }.layoutWeight(1)
+          }
+        }.groupStyle()
+        ForEach(PANEL_MODULES, (item: PanelModule) => {
+          Button({ type: ButtonType.Normal }) {
+            Row({ space: 14 }) {
+              SymbolGlyph(item.symbol).fontSize(24).fontColor([$r('sys.color.font_emphasize')])
+              Column({ space: 4 }) { this.heading(item.title); this.note(item.subtitle) }.layoutWeight(1)
+              SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(16)
+                .fontColor([$r('sys.color.font_tertiary')])
+            }.width('100%').padding(16)
+          }.width('100%').borderRadius(16).backgroundColor($r('sys.color.comp_background_primary'))
+            .id('ohmate.module.' + item.id)
+            .onClick(() => this.model.navigate(item.id)).accessibilityText(item.title + '，' + item.subtitle)
+        }, (item: PanelModule) => item.id)
+      }.padding(16).width('100%')
+    }.width('100%').height('100%').scrollBar(BarState.Auto)
+  }
+  @Builder
+  private overview() {
+    Column({ space: 12 }) {
+      this.heading('本次调试会话')
+      this.note('OHMate 0.1.0 · 允许调试的非生产构建\n' + this.model.runtime.identity.build)
+      Flex({ wrap: FlexWrap.Wrap }) {
+        this.action('刷新', () => this.model.run(async () => { await this.model.runtime.refreshInfo(); }))
+        this.action('复制提单模板', () => this.model.run(async () => {
+          await this.model.runtime.info.copy(this.model.info); this.model.message = '已复制提单模板';
+        }))
+        this.action('导出信息', () => this.model.run(() => this.model.exportText('device')))
+      }
+      ForEach(this.model.info.fields, (field: InfoField) => {
+        Column({ space: 4 }) { this.note(field.label + ' · ' + field.source); this.code(field.value) }
+          .width('100%').padding({ top: 4, bottom: 8 })
+      }, (field: InfoField) => JSON.stringify(field))
+      this.note(() => this.model.info.missing.join('\n'))
+    }.groupStyle()
+  }
+  @Builder
+  private environment() {
+    Column({ space: 12 }) {
+      this.heading('运行环境')
+      this.note(() => '当前 ' + this.model.config.environment + ' · v' + this.model.config.version + '；切换会协调已注册资源')
+      Flex({ wrap: FlexWrap.Wrap }) {
+        ForEach(this.model.runtime.configuration.listEnvironments(), (env: EnvironmentDefinition) => {
+          this.action(env.label, () => this.model.run(async () => {
+            await this.model.runtime.configuration.switchEnvironment(env.id);
+            this.model.message = '环境已切换';
+          }), () => env.id === this.model.config.environment)
+        }, (env: EnvironmentDefinition) => env.id)
+      }
+      ForEach(this.model.config.values, (entry: ConfigEntry) => {
+        this.code(entry.key + ' = ' + this.configValue(entry) + ' · ' +
+          (this.model.config.overrides.some((value: ConfigEntry) => value.key === entry.key) ? '用户覆盖' : '注册默认值'))
+      }, (entry: ConfigEntry) => entry.key + ':' + this.model.config.version)
+    }.groupStyle()
+    Column({ space: 12 }) {
+      this.heading('功能开关')
+      ForEach(this.model.runtime.configuration.listFlags(), (flag: FlagDefinition) => {
+        if (this.isSensitive(flag.key)) {
+          this.note(flag.label + ' · [redacted]')
+        } else if (typeof flag.defaultValue === 'boolean') {
+          this.switchRow(flag.label, flag.key + ' · ' + flag.effect,
+            () => this.flagValue(flag.key) === 'true', (value: boolean) => this.model.run(async () => {
+              await this.model.runtime.configuration.setFlag(flag.key, value);
+            }))
+        } else {
+          FlagEditor({ model: this.model, flag: flag, value: this.flagValue(flag.key) })
+        }
+      }, (flag: FlagDefinition) => flag.key)
+      if (this.model.config.pending.length) {
+        this.note(() => '等待重启/下次启动：' + this.model.config.pending.map((entry: ConfigEntry) =>
+          entry.key + '=' + this.configValue(entry)).join('，'))
+      }
+    }.groupStyle()
+    Column({ space: 12 }) {
+      this.heading('呈现态')
+      this.note(() => this.model.presentationScope)
+      this.choices(['system', 'light', 'dark'], () => this.model.config.theme, (theme: string) => this.model.run(async () => {
+        await this.model.runtime.configuration.setPresentation(theme, this.model.config.language);
+      }))
+      this.choices(['system', 'zh-CN', 'en'], () => this.model.config.language, (language: string) => this.model.run(async () => {
+        await this.model.runtime.configuration.setPresentation(this.model.config.theme, language);
+      }))
+      this.note(() => this.model.runtime.configuration.notices.join('\n'))
+    }.groupStyle()
+  }
+  private flagValue(key: string): string {
+    return String(this.model.config.pending.find((entry: ConfigEntry) => entry.key === key)?.value ??
+      this.model.config.values.find((entry: ConfigEntry) => entry.key === key)?.value ?? '');
+  }
+  private configValue(entry: ConfigEntry): string {
+    return this.isSensitive(entry.key) ? '[redacted]' : redact(String(entry.value));
+  }
+  private isSensitive(key: string): boolean { return /token|secret|password|cookie|authorization|api[_-]?key/i.test(key); }
+  @Builder
+  private network() {
+    if (this.model.requestEditor) {
+      Column({ space: 12 }) {
+        this.heading(() => this.model.selectedRequest ? '从记录重放' : '构造请求')
+        this.note('脱敏凭证已移除。鉴权由宿主客户端提供；仅可访问注册的来源。')
+        this.field('适配器 ID', () => this.model.adapter, (value: string) => { this.model.adapter = value; })
+        this.field('接口 ID', () => this.model.interfaceId, (value: string) => { this.model.interfaceId = value; })
+        this.field('URL（含查询参数）', () => this.model.requestUrl, (value: string) => { this.model.requestUrl = value; }, 2048)
+        this.choices(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], () => this.model.requestMethod,
+          (value: string) => { this.model.requestMethod = value; })
+        this.note('请求头 · 每行 Name: value')
+        TextArea({ text: this.model.requestHeaders }).maxLength(16384).height(120).fontFamily('monospace')
+          .onChange((value: string) => { this.model.requestHeaders = value; }).accessibilityText('请求头')
+        this.note('请求体')
+        TextArea({ text: this.model.requestBody }).maxLength(65536).height(160).fontFamily('monospace')
+          .onChange((value: string) => { this.model.requestBody = value; }).accessibilityText('请求体')
+        Flex({ wrap: FlexWrap.Wrap }) {
+          this.action('确认并发送', () => this.model.run(() => this.model.send()), true)
+          this.action('取消编辑', () => { this.model.requestEditor = false; })
+        }
+      }.groupStyle()
+    } else if (this.model.selectedRequest) {
+      Column({ space: 12 }) {
+        this.heading('请求详情')
+        this.action('返回列表', () => { this.model.selectedRequest = undefined; })
+        this.code(() => JSON.stringify(this.model.selectedRequest, null, 2))
+        this.action('编辑并重放', () => this.model.draft(this.model.selectedRequest), true)
+      }.groupStyle()
+    } else {
+      Column({ space: 12 }) {
+        this.field('搜索请求', () => this.model.networkQuery, (value: string) => {
+          this.model.networkQuery = value; this.model.refreshNetwork();
+        })
+        this.field('域名', () => this.model.domain, (value: string) => { this.model.domain = value; this.model.refreshNetwork(); })
+        this.field('路径', () => this.model.requestPath, (value: string) => { this.model.requestPath = value; this.model.refreshNetwork(); })
+        this.field('状态码', () => this.model.status, (value: string) => { this.model.status = value; this.model.refreshNetwork(); }, 3)
+        Flex({ wrap: FlexWrap.Wrap }) {
+          this.action('构造请求', () => this.model.draft(), true)
+          this.action('导出 HAR', () => this.model.run(() => this.model.exportText('network')))
+        }
+        this.note(() => '适配器：' + (this.model.runtime.network.adapterIds().join('，') || '尚未注册') +
+          ' · 丢弃 ' + this.model.runtime.network.dropped)
+      }.groupStyle()
+      Column({ space: 10 }) {
+        this.heading('Mock 场景')
+        this.switchRow('全局 Mock', '只作用于登记的接口', () => this.flagValue('mock.enabled') === 'true',
+          (value: boolean) => this.model.run(async () => { await this.model.runtime.configuration.setFlag('mock.enabled', value); }))
+        this.switchRow('网络失败回退', '记录原始失败与 Mock 来源', () => this.flagValue('mock.fallback') === 'true',
+          (value: boolean) => this.model.run(async () => { await this.model.runtime.configuration.setFlag('mock.fallback', value); }))
+        Flex({ wrap: FlexWrap.Wrap }) {
+          ForEach(this.model.runtime.network.listScenarios(), (scenario: string) => {
+            this.action(scenario, () => this.model.run(async () => {
+              const parts = scenario.split(':'); this.model.runtime.network.selectScenario(parts[0], parts[1]);
+              this.model.message = '已选择 ' + scenario;
+            }))
+          }, (scenario: string) => scenario)
+        }
+      }.groupStyle()
+      if (!this.model.requests.length) { this.note('没有匹配的请求。请通过已注册客户端发起请求。') }
+      ForEach(this.model.requests.slice().reverse(), (request: NetworkRecord) => {
+        Button({ type: ButtonType.Normal }) {
+          Column({ space: 8 }) {
+            this.heading(request.request.method + ' · ' + request.response.status + ' · ' + request.durationMs + 'ms')
+            // The whole summary opens details; selectable text would consume the card's center tap.
+            this.code(request.request.url, false)
+            this.note(timeText(request.timestamp) + ' · ' + request.source +
+              (request.stale ? ' · 旧配置结果' : '') + (request.truncated ? ' · 正文截断' : ''))
+          }.groupStyle()
+        }.backgroundColor(Color.Transparent).width('100%').onClick(() => this.model.showRequest(request))
+      }, (request: NetworkRecord) => request.id)
+    }
+  }
+  @Builder
+  private resources() {
+    if (this.model.resourceId) {
+      Column({ space: 12 }) {
+        this.heading(() => this.model.resourceId)
+        this.action('返回资源', () => { this.model.resourceId = ''; this.model.rows = []; })
+        this.field('查询（数据库按已注册主键等值）', () => this.model.resourceFilter, (value: string) => { this.model.resourceFilter = value; })
+        this.action('查询 / 刷新', () => this.model.run(() => this.model.readResource(this.model.resourceId)))
+        if (this.model.loadingRows) { LoadingProgress().width(28).height(28) }
+        ForEach(this.model.schema, (row: StorageRow) => { this.note(row.key + ' · ' + row.type + ' · ' + row.value) },
+          (row: StorageRow) => JSON.stringify(row))
+        ForEach(this.model.rows, (row: StorageRow) => {
+          Column({ space: 8 }) {
+            this.note(row.key + ' · ' + row.type)
+            this.code(row.value)
+            if (this.canWrite()) {
+              this.action('选择此记录', () => { this.model.editKey = row.key; this.model.editValue = row.value; })
+            }
+          }.width('100%').padding({ top: 8, bottom: 8 })
+        }, (row: StorageRow) => JSON.stringify(row))
+        if (!this.model.rows.length && !this.model.loadingRows) { this.note('没有匹配记录') }
+        Flex({ wrap: FlexWrap.Wrap }) {
+          if (this.model.offset > 0) {
+            this.action('上一页', () => this.model.run(() => this.model.readResource(this.model.resourceId, this.model.offset - 50)))
+          }
+          if (this.model.rows.length === 50) {
+            this.action('下一页', () => this.model.run(() => this.model.readResource(this.model.resourceId, this.model.offset + 50)))
+          }
+        }
+        this.note(() => '偏移 ' + this.model.offset + ' · 每页最多50条')
+      }.groupStyle()
+      if (this.canWrite()) {
+        Column({ space: 12 }) {
+          this.heading('受控修改')
+          this.field('记录 Key', () => this.model.editKey, (value: string) => { this.model.editKey = value; })
+          this.field('新值（保持原类型）', () => this.model.editValue, (value: string) => { this.model.editValue = value; }, 16384)
+          this.switchRow('先备份', '最多64KiB；失败则不执行清理', () => this.model.backup, (value: boolean) => { this.model.backup = value; })
+          Flex({ wrap: FlexWrap.Wrap }) {
+            if (this.selectedResourceKind() !== 'database' && this.selectedResourceKind() !== 'cache') {
+              this.action('修改', () => this.model.run(() => this.model.mutateStorage('set')))
+            }
+            this.action('删除记录', () => this.model.run(() => this.model.mutateStorage('delete')))
+            this.action('清空资源', () => this.model.run(() => this.model.mutateStorage('clear')))
+            if (this.selectedResourceKind() === 'preferences') {
+              this.action('删除文件', () => this.model.run(() => this.model.mutateStorage('delete-resource')))
+            }
+          }
+        }.groupStyle()
+      }
+    } else {
+      Column({ space: 12 }) {
+        this.note('仅列出宿主注册且允许读取的资源，未知资源不反射读取。')
+        this.choices(['', 'database', 'preferences', 'appstorage-v1', 'appstorage-v2', 'cache'], () => this.model.resourceKind,
+          (value: string) => { this.model.resourceKind = value; })
+      }.groupStyle()
+      ForEach(this.model.resources.filter((resource: StorageDescriptor) =>
+        !this.model.resourceKind || resource.kind === this.model.resourceKind), (resource: StorageDescriptor) => {
+        Column({ space: 8 }) {
+          this.heading(resource.label)
+          this.note(resource.kind + ' · ' + resource.scope + ' · ' + (resource.writable ? '可受控修改' : '只读'))
+          this.action('查看', () => this.model.run(() => this.model.readResource(resource.id)))
+        }.groupStyle()
+      }, (resource: StorageDescriptor) => resource.id)
+      if (!this.model.resources.length) { this.note('尚未注册数据资源') }
+    }
+  }
+  private canWrite(): boolean { return this.model.resources.find((item: StorageDescriptor) => item.id === this.model.resourceId)?.writable === true; }
+  private selectedResourceKind(): string { return this.model.resources.find((item: StorageDescriptor) => item.id === this.model.resourceId)?.kind ?? ''; }
+  @Builder
+  private data() {
+    this.choices(['resources', 'states', 'components'], () => this.model.dataTab, (value: string) => { this.model.dataTab = value; })
+    if (this.model.dataTab === 'resources') { this.resources() }
+    else if (this.model.dataTab === 'states') {
+      this.note('宿主显式映射的状态。状态更新、布局与绘制分别计数。')
+      ForEach(this.model.states, (state: StateSample) => {
+        Column({ space: 8 }) {
+          this.heading(state.label + ' · ' + state.model)
+          this.code(state.value)
+          this.note('组件 ' + state.componentId + '\n更新 ' + state.updates + ' · 布局 ' + state.layouts + ' · 绘制 ' + state.draws +
+            '\n影响：' + state.affectedComponents.join('，'))
+        }.groupStyle()
+      }, (state: StateSample) => JSON.stringify(state))
+      if (!this.model.states.length) { this.note('尚未注册状态映射，不能自动推断依赖关系。') }
+    } else {
+      Column({ space: 12 }) {
+        this.heading('实际组件树')
+        this.note('窗口 ' + this.model.windowId + ' · 仅注册根节点')
+        Flex({ wrap: FlexWrap.Wrap }) {
+          this.action('读取组件树', () => this.model.run(async () => this.model.inspect()), true)
+          this.action('结束观测', () => this.model.run(async () => {
+            this.model.runtime.inspector(this.model.windowId).clear(); this.model.inspect();
+          }))
+        }
+        this.note(() => this.model.tree.missing.join('\n'))
+      }.groupStyle()
+      ForEach(this.model.tree.nodes, (node: ComponentRecord) => {
+        Column({ space: 8 }) {
+          this.heading('· '.repeat(Math.min(node.depth, 8)) + node.type + ' #' + node.uniqueId)
+          this.note(node.componentId + '\n位置 ' + node.x.toFixed(1) + ', ' + node.y.toFixed(1) +
+            ' · 尺寸 ' + node.width.toFixed(1) + ' × ' + node.height.toFixed(1) + ' vp\nopacity=' +
+            node.opacity + ' visible=' + node.visible + ' clip=' + node.clipped +
+            '\n布局 ' + node.layouts + ' · 绘制 ' + node.draws)
+          Flex({ wrap: FlexWrap.Wrap }) {
+            this.action('高亮', () => this.model.run(async () => {
+              this.model.runtime.inspector(this.model.windowId).select(node.uniqueId);
+              this.model.close();
+            }))
+            this.action('观测刷新', () => this.model.run(async () => {
+              this.model.runtime.inspector(this.model.windowId).watch(node.uniqueId, true); this.model.inspect();
+            }))
+            this.action('停止', () => this.model.run(async () => {
+              this.model.runtime.inspector(this.model.windowId).watch(node.uniqueId, false); this.model.inspect();
+            }))
+          }
+        }.groupStyle()
+      }, (node: ComponentRecord) => JSON.stringify(node))
+    }
+  }
+  @Builder
+  private eventDetail(event: RuntimeEvent) {
+    Column({ space: 12 }) {
+      this.heading('事件详情')
+      this.action('返回列表', () => { this.model.detail = undefined; })
+      this.code(JSON.stringify(event, null, 2))
+    }.groupStyle()
+  }
+  @Builder
+  private eventRow(event: RuntimeEvent) {
+    Button({ type: ButtonType.Normal }) {
+      Column({ space: 6 }) {
+        this.note(timeText(event.timestamp) + ' · ' + event.level + ' · ' + event.kind + ' · ' + event.module)
+        Text(event.text).fontFamily('monospace').fontSize(13).fontColor(PANEL_PRIMARY_TEXT)
+          .maxLines(4).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%').textAlign(TextAlign.Start)
+        if (event.traceId) { this.note('Trace ' + event.traceId) }
+      }.groupStyle()
+    }.width('100%').backgroundColor(Color.Transparent).onClick(() => { this.model.detail = event; })
+  }
+  @Builder
+  private logs() {
+    if (this.model.detail) { this.eventDetail(this.model.detail) }
+    else {
+      Column({ space: 12 }) {
+        this.field('搜索日志', () => this.model.logQuery, (value: string) => { this.model.logQuery = value; this.model.refreshLogs(); })
+        this.choices(['', 'debug', 'info', 'warn', 'error'], () => this.model.logLevel, (value: string) => {
+          this.model.logLevel = value; this.model.refreshLogs();
+        })
+        this.field('模块（精确）', () => this.model.logModule, (value: string) => { this.model.logModule = value; this.model.refreshLogs(); })
+        this.field('TraceID（精确）', () => this.model.traceId, (value: string) => { this.model.traceId = value; this.model.refreshLogs(); })
+        Flex({ wrap: FlexWrap.Wrap }) {
+          this.action(() => this.model.paused ? '恢复实时' : '暂停阅读', () => {
+            this.model.paused = !this.model.paused; if (!this.model.paused) { this.model.refreshLogs(); this.model.logPage = 0; }
+          }, () => this.model.paused)
+          this.action('清空日志', () => this.model.run(async () => {
+            if (await this.model.confirm('清空日志', '仅移除内存日志记录，其它事件保留。')) {
+              this.model.runtime.events.clearLogs(); this.model.refreshLogs();
+            }
+          }))
+          this.action('导出日志', () => this.model.run(() => this.model.exportText('logs')))
+        }
+        this.note(() => (this.model.paused ? '视图暂停，仍在采集。' : '最新记录在前。') + ' 覆盖 ' + this.model.stats.overwritten +
+          ' · 丢弃 ' + this.model.stats.dropped + ' · 截断 ' + this.model.stats.truncated)
+      }.groupStyle()
+      ForEach(this.model.logs.slice().reverse().slice(this.model.logPage * 100, (this.model.logPage + 1) * 100),
+        (event: RuntimeEvent) => { this.eventRow(event) }, (event: RuntimeEvent) => event.id)
+      if (!this.model.logs.length) { this.note('没有匹配的日志') }
+      this.choices(() => this.pages(this.model.logs.length), () => String(this.model.logPage + 1),
+        (value: string) => { this.model.paused = true; this.model.logPage = Number(value) - 1; })
+      Column({ space: 12 }) {
+        this.heading('缓冲区策略')
+        this.field('条数上限（16–5000）', () => this.model.bufferCount, (value: string) => { this.model.bufferCount = value; }, 4)
+        this.field('字节上限（4KiB–4MiB）', () => this.model.bufferBytes, (value: string) => { this.model.bufferBytes = value; }, 7)
+        this.action('应用容量', () => this.model.run(async () => {
+          this.model.runtime.events.configure(Number(this.model.bufferCount), Number(this.model.bufferBytes));
+        }))
+        this.note('采集级别阈值')
+        this.choices(['debug', 'info', 'warn', 'error'], () => this.model.runtime.events.threshold, (value: string) => {
+          this.model.runtime.events.threshold = value as LogLevel; this.model.refresh();
+        })
+      }.groupStyle()
+    }
+  }
+  private pages(count: number): string[] {
+    const result: string[] = [];
+    for (let page = 1; page <= Math.max(1, Math.ceil(count / 100)); page++) { result.push(String(page)); }
+    return result;
+  }
+  @Builder
+  private performance() {
+    Column({ space: 12 }) {
+      this.heading('性能与内存')
+      this.note(() => this.model.runtime.performance.status + ' · 间隔 ' + this.model.runtime.performance.intervalMs +
+        'ms\nCPU/PSS为应用进程，VM为当前应用虚拟机；FPS来自单窗口帧回调。')
+      this.choices(['cpu', 'pss', 'heap', 'fps'], () => this.model.chartMetric, (value: string) => { this.model.chartMetric = value; })
+      this.choices(['30', '60', '300'], () => String(this.model.chartWindow), (value: string) => { this.model.chartWindow = Number(value); })
+      PerformanceChart({ samples: this.model.samples, metric: this.model.chartMetric, seconds: this.model.chartWindow })
+      this.note('橙色标记：帧回调间隔 >50ms；不等同系统掉帧结论。曲线缺失不填零。')
+      this.note(() => this.model.runtime.performance.heapGrowthHint())
+      if (!this.model.timings.length) { this.note('尚无宿主计时；接入方须提供单调时钟与明确起止点。') }
+      ForEach(this.model.timings, (timing: TimingRecord) => {
+        Column({ space: 4 }) {
+          this.heading(timing.name + ' · ' + Math.round(timing.durationMs) + 'ms')
+          this.note(timing.start + ' → ' + timing.end)
+        }.groupStyle()
+      }, (timing: TimingRecord, index: number) => JSON.stringify(timing) + ':' + index)
+      this.note(() => '会话已运行 ' + Math.round((Date.now() - this.model.runtime.identity.startedAt) / 1000) +
+        's（不是冷启动耗时）。网络 ' + this.model.requests.length + ' 次；合计 ' +
+        this.model.requests.reduce((sum: number, request: NetworkRecord) => sum + request.durationMs, 0) + 'ms。')
+      Flex({ wrap: FlexWrap.Wrap }) {
+        this.action('记录 Heap 概要', () => this.model.run(async () => {
+          this.model.captureDetail = await this.model.runtime.performance.capture('manual', false);
+        }))
+        this.action('采集原始 Heap', () => this.model.run(async () => {
+          if (await this.model.confirm('采集原始 Heap', '系统同步采集可能短暂阻塞应用，文件可能含业务值。冷却60秒，每份最多8MiB，最多保留3份。')) {
+            this.model.captureDetail = await this.model.runtime.performance.capture('manual-raw', true, true);
+          }
+        }))
+      }
+      this.field('自动概要阈值 MiB（0关闭）', () => this.model.captureThreshold, (value: string) => { this.model.captureThreshold = value; }, 6)
+      this.action('设置阈值', () => this.model.run(async () => {
+        this.model.runtime.performance.setHeapThreshold(Number(this.model.captureThreshold) * 1048576);
+      }))
+    }.groupStyle()
+    if (this.model.captureDetail) {
+      Column({ space: 8 }) { this.heading('快照详情'); this.code(() => JSON.stringify(this.model.captureDetail, null, 2)) }.groupStyle()
+    }
+    ForEach(this.model.captures, (capture: CaptureRecord) => {
+      Column({ space: 8 }) {
+        this.heading(timeText(capture.timestamp) + ' · ' + (capture.error ? '失败' : capture.format))
+        this.note(capture.reason + ' · ' + capture.durationMs + 'ms')
+        this.action('详情', () => { this.model.captureDetail = capture; })
+      }.groupStyle()
+    }, (capture: CaptureRecord) => String(capture.timestamp))
+  }
+  @Builder
+  private web() {
+    this.note('仅宿主登记的 HTTP(S) 顶层页面。vConsole 支持 system、network、element；不启用 storage 插件。')
+    if (!this.model.webs.length) { this.note('尚未注册 ArkWeb。宿主需转发页面和 SPA 导航边界。') }
+    ForEach(this.model.webs, (web: WebDescriptor) => {
+      Column({ space: 12 }) {
+        this.switchRow(web.label, web.status, web.enabled, (value: boolean) => this.model.run(async () => {
+          await this.model.runtime.web.configure(web.id, value, web.selectedPage);
+        }))
+        this.code(web.page || '等待页面加载')
+        this.note(web.error)
+        this.choices([''].concat(this.model.runtime.web.pages(web.id)), web.selectedPage,
+          (page: string) => this.model.run(async () => { await this.model.runtime.web.configure(web.id, web.enabled, page); }))
+      }.groupStyle()
+    }, (web: WebDescriptor) => JSON.stringify(web))
+  }
+  @Builder
+  private timeline() {
+    if (this.model.detail) { this.eventDetail(this.model.detail) }
+    else if (this.model.crashDetail) {
+      Column({ space: 12 }) {
+        this.heading('Crash 详情')
+        this.note(() => timeText(this.model.crashDetail?.timestamp ?? 0) + ' · ' + this.model.crashDetail?.type)
+        Flex({ wrap: FlexWrap.Wrap }) {
+          this.action('返回 Crash 列表', () => this.model.showCrash(undefined))
+          this.action('导出关联会话', () => this.model.run(() =>
+            this.model.exportIssue(false, this.model.crashDetail?.id ?? '')))
+        }
+        this.code(() => this.model.crashDetail?.stack ?? '')
+      }.groupStyle()
+    }
+    else {
+      Column({ space: 12 }) {
+        this.heading(() => this.model.replay ? '只读回放' : '当前轨迹')
+        this.note(() => this.model.replay ? this.model.replay.manifest.bundle + ' · ' + this.model.replay.manifest.build +
+          '\n' + this.model.replay.manifest.missing.join('\n') :
+          '最后落盘 ' + timeText(this.model.runtime.journal.snapshot().flushedAt) +
+          ' · 进程终止前未落盘的尾部可能缺失')
+        this.field('搜索事件 / Trace / 页面', () => this.model.timelineQuery, (value: string) => { this.model.timelineQuery = value; this.model.timelinePage = 0; })
+        this.choices(['', 'mark', 'page', 'log', 'network', 'state', 'frame-gap'], () => this.model.timelineKind,
+          (value: string) => { this.model.timelineKind = value; this.model.timelinePage = 0; })
+        Flex({ wrap: FlexWrap.Wrap }) {
+          this.action('导入问题包', () => this.model.run(() => this.model.importIssue()))
+          if (this.model.replay) {
+            this.action('返回当前会话', () => { this.model.replay = undefined; this.model.timelinePage = 0; })
+          } else {
+            this.action('导出问题包', () => this.model.run(() => this.model.exportIssue()), true)
+            this.action('附原始 Heap 导出', () => this.model.run(() => this.model.exportIssue(true)))
+          }
+        }
+        if (!this.model.replay) {
+          this.field('手动标记', () => this.model.markText, (value: string) => { this.model.markText = value; })
+          this.action('记录标记', () => {
+            if (this.model.markText.trim()) {
+              this.model.runtime.events.mark(this.model.markText); this.model.markText = ''; this.model.refresh();
+            }
+          })
+        }
+      }.groupStyle()
+      ForEach(this.model.timeline().slice(this.model.timelinePage * 100, (this.model.timelinePage + 1) * 100),
+        (event: RuntimeEvent) => { this.eventRow(event) }, (event: RuntimeEvent) => event.id)
+      this.choices(() => this.pages(this.model.timeline().length), () => String(this.model.timelinePage + 1),
+        (value: string) => { this.model.timelinePage = Number(value) - 1; })
+      if (!this.model.replay) {
+        Column({ space: 12 }) {
+          this.heading('系统 Crash')
+          this.note(() => this.model.runtime.faults.status + ' · 仅展示实际取得的系统事件')
+          if (!this.model.crashes.length) { this.note('暂无可关联的 Crash') }
+          ForEach(this.model.crashes, (crash: CrashCase) => {
+            Column({ space: 12 }) {
+              this.note(timeText(crash.timestamp) + ' · ' + crash.type + '\n' + crash.missing.join('\n'))
+              this.note('会话 ' + (crash.session || '未关联') + '\n最后落盘 ' + timeText(crash.lastFlushedAt))
+              Flex({ wrap: FlexWrap.Wrap }) {
+                this.action('查看堆栈', () => this.model.showCrash(crash))
+                this.action('导出关联会话', () => this.model.run(() => this.model.exportIssue(false, crash.id)))
+              }
+            }.width('100%').id('ohmate.crash.' + crash.id)
+          }, (crash: CrashCase) => crash.id)
+        }.groupStyle()
+      }
+    }
+  }
+  @Builder
+  private storage() {
+    this.resources()
+    if (this.model.backupText) {
+      Column({ space: 10 }) {
+        this.heading('最近清理备份')
+        this.note('脱敏快照仅用于检查，敏感字段无法恢复。')
+        this.code(() => this.model.backupText)
+        this.action('导出备份', () => this.model.run(() => this.model.exportText('backup')))
+      }.groupStyle()
+    }
+    Column({ space: 10 }) {
+      this.heading('恢复出厂调试态')
+      this.note('重置环境、开关与面板选择，并停止调试采集。业务数据只由已注册重置钩子处理。')
+      this.action('恢复默认', () => this.model.run(async () => {
+        if (await this.model.confirm('恢复默认调试态', '恢复宿主定义的安全默认配置，并执行其资源重置钩子。不会删除未授权业务数据。')) {
+          await this.model.runtime.configuration.restoreDefaults();
+        }
+      }))
+    }.groupStyle()
+  }
+  @Builder
+  private plugins() {
+    this.note('进程内接口隔离；异常模块可重试，同步死循环与进程崩溃不在隔离范围内。')
+    if (this.model.selectedPlugin) {
+      Column({ space: 12 }) {
+        this.heading(() => this.model.selectedPlugin)
+        this.code(() => this.model.pluginContent || '模块未返回内容，检查下方状态')
+        this.action('关闭模块', () => { this.model.back(); })
+      }.groupStyle()
+    }
+    ForEach(this.model.plugins, (plugin: PluginDescriptor) => {
+      Column({ space: 10 }) {
+        this.heading(plugin.label)
+        this.note(plugin.id + ' · ' + plugin.status + '\n权限：' + plugin.permissions.join('，'))
+        if (plugin.error) { this.code(plugin.error) }
+        Flex({ wrap: FlexWrap.Wrap }) {
+          this.action('打开', () => this.model.run(() => this.model.showPlugin(plugin.id)), true)
+          if (plugin.status === 'failed') {
+            this.action('重试初始化', () => this.model.run(async () => { await this.model.runtime.plugins.retry(plugin.id); }))
+          }
+          this.action('停用', () => this.model.run(async () => {
+            if (await this.model.confirm('停用模块', '注销 ' + plugin.label + ' 并释放其资源；下次启动由宿主重新注册。')) {
+              await this.model.runtime.plugins.unregister(plugin.id);
+            }
+          }))
+        }
+      }.groupStyle()
+    }, (plugin: PluginDescriptor) => JSON.stringify(plugin))
+    if (!this.model.plugins.length) { this.note('暂无注册扩展') }
+  }
+  @Builder
+  private destination(name: string) {
+    HdsNavDestination() {
+      Scroll(this.model.scroller(name)) {
+        Column({ space: 12 }) {
+          if (name === 'ohmate.overview') { this.overview() }
+          else if (name === 'ohmate.environment') { this.environment() }
+          else if (name === 'ohmate.network') { this.network() }
+          else if (name === 'ohmate.data') { this.data() }
+          else if (name === 'ohmate.logs') { this.logs() }
+          else if (name === 'ohmate.performance') { this.performance() }
+          else if (name === 'ohmate.web') { this.web() }
+          else if (name === 'ohmate.timeline') { this.timeline() }
+          else if (name === 'ohmate.storage') { this.storage() }
+          else if (name === 'ohmate.plugins') { this.plugins() }
+        }.padding(16).width('100%')
+      }.width('100%').height('100%').scrollBar(BarState.Auto)
+    }.titleBar({ content: { title: { mainTitle: this.title(name) } }, enableComponentSafeArea: true })
+      .bindToScrollable([this.model.scroller(name)])
+      .onBackPressed(() => this.model.back())
+  }
+  private title(name: string): string { return PANEL_MODULES.find((item: PanelModule) => 'ohmate.' + item.id === name)?.title ?? '调试中心'; }
+  build() {
+    Column() {
+      Row({ space: 8 }) {
+        Column({ space: 3 }) {
+          Text('调试中心').fontSize(22).fontWeight(FontWeight.Bold).fontColor(PANEL_PRIMARY_TEXT)
+          Text('OHMate · HarmonyOS').fontSize(12).fontColor($r('sys.color.font_secondary'))
+        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+        Button({ type: ButtonType.Circle }) {
+          SymbolGlyph($r('sys.symbol.arrow_up_left_and_arrow_down_right')).fontSize(20)
+            .fontColor([$r('sys.color.font_emphasize')])
+        }.width(44).height(44).backgroundColor(Color.Transparent)
+          .id('ohmate.fullscreen')
+          .accessibilityText(this.model.fullScreen ? '切为半屏' : '切为全屏')
+          .onClick(() => { this.model.fullScreen = !this.model.fullScreen; })
+        Button({ type: ButtonType.Circle }) {
+          SymbolGlyph($r('sys.symbol.xmark')).fontSize(20).fontColor([$r('sys.color.font_secondary')])
+        }.width(44).height(44).backgroundColor(Color.Transparent)
+          .id('ohmate.close')
+          .onClick(() => this.model.close()).accessibilityText('关闭调试中心')
+      }.width('100%').padding({ left: 20, right: 12, top: 12, bottom: 8 })
+      if (this.model.busy) {
+        Row({ space: 8 }) {
+          LoadingProgress().width(20).height(20)
+          Text('处理中…').fontSize(12).fontColor($r('sys.color.font_secondary'))
+        }.width('100%').padding({ left: 20, right: 20 })
+      }
+      if (this.model.error || this.model.message) {
+        Text(this.model.error || this.model.message).fontSize(13)
+          .fontColor(this.model.error ? $r('sys.color.font_emphasize') : $r('sys.color.font_secondary'))
+          .width('100%').padding({ left: 20, right: 20, top: 8, bottom: 8 })
+      }
+      if (this.model.exportPath) {
+        Row() {
+          Text('导出文件已就绪').fontSize(12).fontColor($r('sys.color.font_secondary')).layoutWeight(1)
+          this.action('另存文件', () => this.model.run(() => this.model.saveExport()))
+        }.padding({ left: 20, right: 12 }).width('100%')
+      }
+      HdsNavigation(this.model.paths) { this.home() }
+        .hideTitleBar(true).mode(NavigationMode.Stack).navDestination(this.destination)
+        .width('100%').layoutWeight(1).id('ohmate.navigation')
+    }.width('100%').height('100%').backgroundColor($r('sys.color.background_secondary'))
+      .borderRadius({ topLeft: 20, topRight: 20 }).clip(true)
+  }
+}
+
+@ComponentV2
+struct PanelSwitch {
+  @Param value: boolean = false;
+  @Param busy: boolean = false;
+  @Param label: string = '';
+  @Event changed: (value: boolean) => void = () => {};
+  @Local draft: boolean = false;
+  private live: boolean = false;
+  aboutToAppear(): void { this.draft = this.value; this.live = true; }
+  aboutToDisappear(): void { this.live = false; }
+  @Monitor('value', 'busy')
+  synchronize(): void {
+    if (!this.busy) { this.draft = this.value; }
+  }
+  build() {
+    Toggle({ type: ToggleType.Switch, isOn: this.draft }).enabled(!this.busy)
+      .onChange((value: boolean) => {
+        // Native value reconciliation also emits onChange. Only a new user value starts work.
+        if (!this.live || this.busy || value === this.draft) { return; }
+        this.draft = value;
+        this.changed(value);
+      }).accessibilityText(this.label).constraintSize({ minWidth: 44, minHeight: 44 })
+  }
+}
+
+@ComponentV2
+struct FlagEditor {
+  @Require @Param model: DebugPanelModel;
+  @Require @Param flag: FlagDefinition;
+  @Param value: string = '';
+  @Local draft: string = '';
+  aboutToAppear(): void { this.draft = this.value; }
+  build() {
+    Column({ space: 8 }) {
+      Text(this.flag.label + ' · ' + this.flag.effect).fontSize(14).fontColor(PANEL_PRIMARY_TEXT)
+      Text('有效/待生效值：' + this.value).fontSize(12).fontColor($r('sys.color.font_secondary'))
+      TextInput({ text: this.draft }).height(44).maxLength(4096).onChange((value: string) => { this.draft = value; })
+        .accessibilityText(this.flag.label)
+      Button('应用').constraintSize({ minHeight: 44 }).enabled(!this.model.busy).onClick(() => this.model.run(async () => {
+        await this.model.runtime.configuration.setFlag(this.flag.key,
+          typeof this.flag.defaultValue === 'number' ? Number(this.draft) : this.draft);
+      }))
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+}

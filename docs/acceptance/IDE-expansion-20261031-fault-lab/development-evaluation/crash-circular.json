@@ -1,0 +1,336 @@
+{
+  "schemaVersion": "1.0",
+  "runId": "fda6def6-7df9-4f3a-98e7-1b5eddbcffcc",
+  "taskType": "crash",
+  "producer": "core@0.1.0",
+  "projectId": "e0145f47ff554a389c17d0e3ae303a81f62a1059c1752a988a87efe732fdbe97",
+  "inputHash": "b9fd87e5edcd3f02547d0278b306ee7411b92ee573316c9a33b25f0dc81d16fc",
+  "scope": [
+    "inline.log"
+  ],
+  "environment": {
+    "coreVersion": "0.1.0",
+    "knowledgeVersion": "0.1.0",
+    "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+    "model": {
+      "endpoint": "trae-cli",
+      "model": "gpt-5.4",
+      "provider": "trae-cli",
+      "temperature": 0,
+      "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+    }
+  },
+  "status": "incomplete",
+  "startedAt": "2026-10-31T15:41:11.669Z",
+  "finishedAt": "2026-10-31T15:41:20.561Z",
+  "findings": [],
+  "missing": [
+    "崩溃前时间线缺失"
+  ],
+  "errors": [],
+  "evidence": [
+    {
+      "id": "fact:family",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "7b9bb1615d312ec4bbafb28f9468b4a3b39a01a55febbd8c3f5e6b999a7bcbdc",
+      "inputHash": "b9fd87e5edcd3f02547d0278b306ee7411b92ee573316c9a33b25f0dc81d16fc",
+      "createdAt": "2026-10-31T15:41:11.669Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "js",
+      "missing": []
+    },
+    {
+      "id": "fact:errorName",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "7b9bb1615d312ec4bbafb28f9468b4a3b39a01a55febbd8c3f5e6b999a7bcbdc",
+      "inputHash": "b9fd87e5edcd3f02547d0278b306ee7411b92ee573316c9a33b25f0dc81d16fc",
+      "createdAt": "2026-10-31T15:41:11.669Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "TypeError",
+      "missing": []
+    },
+    {
+      "id": "fact:message",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "7b9bb1615d312ec4bbafb28f9468b4a3b39a01a55febbd8c3f5e6b999a7bcbdc",
+      "inputHash": "b9fd87e5edcd3f02547d0278b306ee7411b92ee573316c9a33b25f0dc81d16fc",
+      "createdAt": "2026-10-31T15:41:11.669Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "stack contains value, usually caused by circular structure",
+      "missing": []
+    },
+    {
+      "id": "fact:at",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "7b9bb1615d312ec4bbafb28f9468b4a3b39a01a55febbd8c3f5e6b999a7bcbdc",
+      "inputHash": "b9fd87e5edcd3f02547d0278b306ee7411b92ee573316c9a33b25f0dc81d16fc",
+      "createdAt": "2026-10-31T15:41:11.669Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "2026-10-31T12:00:00Z",
+      "missing": []
+    },
+    {
+      "id": "fact:sessionId",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "7b9bb1615d312ec4bbafb28f9468b4a3b39a01a55febbd8c3f5e6b999a7bcbdc",
+      "inputHash": "b9fd87e5edcd3f02547d0278b306ee7411b92ee573316c9a33b25f0dc81d16fc",
+      "createdAt": "2026-10-31T15:41:11.669Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "development-circular",
+      "missing": []
+    },
+    {
+      "id": "fact:frame:0",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "7b9bb1615d312ec4bbafb28f9468b4a3b39a01a55febbd8c3f5e6b999a7bcbdc",
+      "inputHash": "b9fd87e5edcd3f02547d0278b306ee7411b92ee573316c9a33b25f0dc81d16fc",
+      "createdAt": "2026-10-31T15:41:11.669Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "at triggerLabCrash (entry/src/main/ets/utils/FaultCases.ets:10:3)",
+      "missing": []
+    }
+  ],
+  "data": {
+    "facts": {
+      "family": "js",
+      "errorName": "TypeError",
+      "message": "stack contains value, usually caused by circular structure",
+      "frames": [
+        {
+          "raw": "at triggerLabCrash (entry/src/main/ets/utils/FaultCases.ets:10:3)",
+          "file": "entry/src/main/ets/utils/FaultCases.ets",
+          "line": 10,
+          "column": 3
+        }
+      ],
+      "at": "2026-10-31T12:00:00Z",
+      "sessionId": "development-circular",
+      "timeline": []
+    },
+    "candidates": [
+      {
+        "pattern": {
+          "id": "JS-CIRCULAR-JSON",
+          "mechanism": "JS-CIRCULAR-JSON",
+          "family": "js",
+          "classification": "mechanism",
+          "name": "循环序列化",
+          "version": "HarmonyOS 6.0.0+; 具体 API 版本需结合调用核对",
+          "trigger": {
+            "errorName": "TypeError",
+            "message": "(?:circular structure|stack contains value)"
+          },
+          "required": [
+            "errorName",
+            "message",
+            "frames"
+          ],
+          "exclusions": [
+            "错误类型不一致",
+            "完整消息未匹配",
+            "缺少崩溃帧"
+          ],
+          "cause": "循环序列化",
+          "fix": "建立无循环的数据传输对象，保留诊断字段，排除父节点反向引用",
+          "verify": "复现相同输入和调用路径，加入有效/无效边界回归，确认无同类 faultlog；不吞掉异常制造通过",
+          "source": {
+            "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+            "version": "1.4.0",
+            "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+            "section": "TypeError / 循环序列化"
+          },
+          "positive": {
+            "family": "js",
+            "errorName": "TypeError",
+            "message": "stack contains value, usually caused by circular structure",
+            "frames": [
+              {
+                "raw": "at example (entry/src/main/ets/pages/Index.ets:12:4)"
+              }
+            ],
+            "timeline": []
+          },
+          "negative": {
+            "family": "js",
+            "errorName": "UnmatchedError",
+            "message": "stack contains value, usually caused by circular structure",
+            "frames": [
+              {
+                "raw": "at example"
+              }
+            ],
+            "timeline": []
+          }
+        },
+        "confidence": 0.85,
+        "evidenceIds": [
+          "fact:errorName",
+          "fact:message",
+          "fact:frame:0"
+        ]
+      }
+    ],
+    "top1": {
+      "pattern": {
+        "id": "JS-CIRCULAR-JSON",
+        "mechanism": "JS-CIRCULAR-JSON",
+        "family": "js",
+        "classification": "mechanism",
+        "name": "循环序列化",
+        "version": "HarmonyOS 6.0.0+; 具体 API 版本需结合调用核对",
+        "trigger": {
+          "errorName": "TypeError",
+          "message": "(?:circular structure|stack contains value)"
+        },
+        "required": [
+          "errorName",
+          "message",
+          "frames"
+        ],
+        "exclusions": [
+          "错误类型不一致",
+          "完整消息未匹配",
+          "缺少崩溃帧"
+        ],
+        "cause": "循环序列化",
+        "fix": "建立无循环的数据传输对象，保留诊断字段，排除父节点反向引用",
+        "verify": "复现相同输入和调用路径，加入有效/无效边界回归，确认无同类 faultlog；不吞掉异常制造通过",
+        "source": {
+          "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+          "version": "1.4.0",
+          "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+          "section": "TypeError / 循环序列化"
+        },
+        "positive": {
+          "family": "js",
+          "errorName": "TypeError",
+          "message": "stack contains value, usually caused by circular structure",
+          "frames": [
+            {
+              "raw": "at example (entry/src/main/ets/pages/Index.ets:12:4)"
+            }
+          ],
+          "timeline": []
+        },
+        "negative": {
+          "family": "js",
+          "errorName": "UnmatchedError",
+          "message": "stack contains value, usually caused by circular structure",
+          "frames": [
+            {
+              "raw": "at example"
+            }
+          ],
+          "timeline": []
+        }
+      },
+      "confidence": 0.85,
+      "evidenceIds": [
+        "fact:errorName",
+        "fact:message",
+        "fact:frame:0"
+      ]
+    },
+    "redactedLog": "Timestamp: 2026-10-31T12:00:00Z\nsessionId: development-circular\nReason: TypeError\nError name: TypeError\nError message: stack contains value, usually caused by circular structure\nStacktrace:\n  at triggerLabCrash (entry/src/main/ets/utils/FaultCases.ets:10:3)\n",
+    "ai": {
+      "status": "completed",
+      "output": {
+        "patternId": "JS-CIRCULAR-JSON",
+        "confidence": 0.85,
+        "evidenceIds": [
+          "fact:errorName",
+          "fact:message",
+          "fact:frame:0"
+        ],
+        "explanation": "`errorName` 为 `TypeError`，`message` 包含 `stack contains value, usually caused by circular structure`，且提供了崩溃帧 `entry/src/main/ets/utils/FaultCases.ets:10:3`，满足候选 `JS-CIRCULAR-JSON` 的必要证据。",
+        "suggestions": [
+          "围绕触发点检查是否存在循环引用对象参与序列化。",
+          "将待传输或记录的数据改为无循环的数据传输对象，并保留必要诊断字段。",
+          "按相同输入和调用路径复现并回归验证，确认不再出现同类 faultlog。"
+        ]
+      },
+      "raw": "{\"patternId\":\"JS-CIRCULAR-JSON\",\"confidence\":0.85,\"evidenceIds\":[\"fact:errorName\",\"fact:message\",\"fact:frame:0\"],\"explanation\":\"`errorName` 为 `TypeError`，`message` 包含 `stack contains value, usually caused by circular structure`，且提供了崩溃帧 `entry/src/main/ets/utils/FaultCases.ets:10:3`，满足候选 `JS-CIRCULAR-JSON` 的必要证据。\",\"suggestions\":[\"围绕触发点检查是否存在循环引用对象参与序列化。\",\"将待传输或记录的数据改为无循环的数据传输对象，并保留必要诊断字段。\",\"按相同输入和调用路径复现并回归验证，确认不再出现同类 faultlog。\"]}",
+      "identity": {
+        "endpoint": "trae-cli",
+        "model": "gpt-5.4",
+        "provider": "trae-cli",
+        "temperature": 0,
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+      }
+    },
+    "markdown": "# OHMate Crash\n\n状态：incomplete\n\n输入：b9fd87e5edcd3f02547d0278b306ee7411b92ee573316c9a33b25f0dc81d16fc\n\n# 日志事实\n\n知识版本：0.1.0\n\n知识内容：b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f\n\n模型身份：{\"endpoint\":\"trae-cli\",\"model\":\"gpt-5.4\",\"provider\":\"trae-cli\",\"temperature\":0,\"knowledgeHash\":\"b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f\"}\n\n类型：js\n\n错误：TypeError\n\n消息：stack contains value, usually caused by circular structure\n\n- at triggerLabCrash (entry/src/main/ets/utils/FaultCases.ets:10:3)\n\n# 知识匹配\n\n# Top 1 候选 循环序列化\n\n置信度：0.85（规则匹配置信度，未校准概率）\n\n原因：循环序列化\n\n证据：fact:errorName, fact:message, fact:frame:0\n\n建议：建立无循环的数据传输对象，保留诊断字段，排除父节点反向引用\n\n验证：复现相同输入和调用路径，加入有效/无效边界回归，确认无同类 faultlog；不吞掉异常制造通过\n\n来源：Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md · TypeError / 循环序列化\n\n# 本地模型建议\n\n状态：completed\n\n`errorName` 为 `TypeError`，`message` 包含 `stack contains value, usually caused by circular structure`，且提供了崩溃帧 `entry/src/main/ets/utils/FaultCases.ets:10:3`，满足候选 `JS-CIRCULAR-JSON` 的必要证据。\n\n- 围绕触发点检查是否存在循环引用对象参与序列化。\n- 将待传输或记录的数据改为无循环的数据传输对象，并保留必要诊断字段。\n- 按相同输入和调用路径复现并回归验证，确认不再出现同类 faultlog。\n\n# 缺失与限制\n\n崩溃前时间线缺失\n\nNative 信号只确定故障类别；原始业务责任仍需现场证据。当前未执行 SourceMap/BuildId 反解。",
+    "html": "<!doctype html><html lang=\"zh-CN\"><meta charset=\"utf-8\"><title>OHMate Crash</title><style>body{font:15px/1.6 system-ui;margin:40px;max-width:1000px}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><pre># OHMate Crash\n\n状态：incomplete\n\n输入：b9fd87e5edcd3f02547d0278b306ee7411b92ee573316c9a33b25f0dc81d16fc\n\n# 日志事实\n\n知识版本：0.1.0\n\n知识内容：b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f\n\n模型身份：{&quot;endpoint&quot;:&quot;trae-cli&quot;,&quot;model&quot;:&quot;gpt-5.4&quot;,&quot;provider&quot;:&quot;trae-cli&quot;,&quot;temperature&quot;:0,&quot;knowledgeHash&quot;:&quot;b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f&quot;}\n\n类型：js\n\n错误：TypeError\n\n消息：stack contains value, usually caused by circular structure\n\n- at triggerLabCrash (entry/src/main/ets/utils/FaultCases.ets:10:3)\n\n# 知识匹配\n\n# Top 1 候选 循环序列化\n\n置信度：0.85（规则匹配置信度，未校准概率）\n\n原因：循环序列化\n\n证据：fact:errorName, fact:message, fact:frame:0\n\n建议：建立无循环的数据传输对象，保留诊断字段，排除父节点反向引用\n\n验证：复现相同输入和调用路径，加入有效/无效边界回归，确认无同类 faultlog；不吞掉异常制造通过\n\n来源：Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md · TypeError / 循环序列化\n\n# 本地模型建议\n\n状态：completed\n\n`errorName` 为 `TypeError`，`message` 包含 `stack contains value, usually caused by circular structure`，且提供了崩溃帧 `entry/src/main/ets/utils/FaultCases.ets:10:3`，满足候选 `JS-CIRCULAR-JSON` 的必要证据。\n\n- 围绕触发点检查是否存在循环引用对象参与序列化。\n- 将待传输或记录的数据改为无循环的数据传输对象，并保留必要诊断字段。\n- 按相同输入和调用路径复现并回归验证，确认不再出现同类 faultlog。\n\n# 缺失与限制\n\n崩溃前时间线缺失\n\nNative 信号只确定故障类别；原始业务责任仍需现场证据。当前未执行 SourceMap/BuildId 反解。</pre></html>"
+  }
+}

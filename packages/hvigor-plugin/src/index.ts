@@ -1,0 +1,130 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { executeTask, discoverFiles, projectContext, sarif, markdownReport, escapeHtml, RULE_VERSION, type DocsData } from '@ohmate/core';
+import { CORE_VERSION, SCHEMA_VERSION, stableHash, contentHash, type QualityRun } from '@ohmate/contracts';
+import { discoverParser } from '../../core/src/parser.js';
+import { qualityTaskContext } from '../../core/src/quality-task-input.js';
+import { verifyExamples } from './examples.js';
+import { registerKitPolicy } from './kit-policy.js';
+export { verifyExamples, exampleCompilePlan } from './examples.js';
+export { integrationPlan } from '@ohmate/core';
+export { applyIntegration } from './integration.js';
+
+/** 仅列出已核对的 Hvigor 公开接口；发行包不捆绑或复制 SDK 类型。 */
+export interface TaskRegistration {
+  name: string; run: () => Promise<void>; dependencies?: string[];
+  postDependencies?: string[] | (() => string[]);
+}
+export interface QualityNode {
+  getNodeDir(): { filePath: string };
+  registerTask(task: TaskRegistration): void;
+  getAllTasks?(): { getName(): string }[];
+  getContext?(id: string): BuildContext | undefined;
+  subNodes?(callback: (node: QualityNode) => void): void;
+  afterNodeEvaluate?(callback: (node: QualityNode) => void): void;
+}
+interface BuildContext {
+  getCurrentProduct(): { getProductName(): string }; getBuildMode(): string;
+  targets?(callback: (target: { getTargetName(): string }) => void): void;
+}
+export function ohmateQuality(options: {
+  required?: boolean; verifyExamples?: boolean; product?: string; buildMode?: string; targetApi?: number;
+} = {}) {
+  return {
+    pluginId: 'io.ohmate.quality.build',
+    apply(node: QualityNode) {
+      const root = node.getNodeDir().filePath;
+      // 注册在扫描之后以保留已有消费者任务顺序，配置回调仍早于依赖收集。
+      let qualityEnabled = true;
+      async function execute(type: 'scan' | 'docs', verify = false) {
+        const context = type === 'scan' ? (await qualityTaskContext(root)).context : await projectContext(root);
+        if (context.status !== 'ready') throw Error('CONTEXT: 非完整 HarmonyOS 工程');
+        const buildContext = node.getContext?.('com.ohos.app');
+        const productName = buildContext?.getCurrentProduct().getProductName() ?? options.product;
+        const buildMode = buildContext?.getBuildMode() ?? options.buildMode ?? 'debug';
+        const product = productName ? context.products.find(p => p.name === productName) :
+          (context.products.length === 1 ? context.products[0] : undefined);
+        if (!product) throw Error('PRODUCT: 请明确选择产品');
+        if (!context.buildModes.includes(buildMode)) throw Error('BUILD_MODE: 不在真实工程支持范围');
+        const snapshots = await discoverFiles(root);
+        const output = path.join(root, '.ohmate/reports');
+        await fs.mkdir(output, { recursive: true });
+        const parser = discoverParser();
+        // Source hashes alone cannot validate resource/dependency reports. Recollect all static inputs before reuse.
+        const scanCandidate = type === 'scan' ? await executeTask('scan', {
+          projectRoot: root, files: snapshots.files, product: product.name, scanScope: 'project'
+        }) : undefined;
+        const key = stableHash({ context: context.inputHash, product: product.name, targetApi: product.targetApi,
+          buildMode, targets: context.modules.map(m => m.targets),
+          files: snapshots.files.map(f => [f.file, f.contentHash]), missing: snapshots.missing,
+          core: CORE_VERSION, rules: RULE_VERSION, schema: SCHEMA_VERSION,
+          parser: { languageVersion: parser.version, sdkVersion: parser.sdkVersion }, options,
+          scanInputHash: scanCandidate?.inputHash });
+        const cacheFile = path.join(output, `${type}.cache.json`);
+        const reportFile = path.join(output, `${type}.json`);
+        let run: QualityRun | undefined;
+        // 每次任务均核对当前输入与报告；不让 Hvigor 跳过 required 判定。
+        if (!verify) try {
+          const cached = JSON.parse(await fs.readFile(cacheFile, 'utf8'));
+          const text = await fs.readFile(reportFile, 'utf8');
+          if (cached.key === key && cached.hash === contentHash(text)) {
+            const previous = JSON.parse(text) as QualityRun;
+            if (previous.status === 'completed' && previous.schemaVersion === SCHEMA_VERSION &&
+              previous.projectId === context.projectId) run = previous;
+          }
+        } catch { /* 不存在或损坏的缓存重查。 */ }
+        if (run) console.log(`OHMate UP-TO-DATE ${type} ${key}`);
+        else {
+          run = scanCandidate ?? await executeTask(type, { projectRoot: root, files: snapshots.files, product: product.name });
+          run.environment.buildMode = buildMode;
+          run.missing.push(...snapshots.missing);
+          if (run.missing.length) run.status = 'incomplete';
+        }
+        if (verify) {
+          const verified = await verifyExamples(root, run, { product: product.name, buildMode });
+          await fs.writeFile(path.join(output, 'examples-build.log'), verified.log);
+          await fs.writeFile(path.join(output, 'examples.json'), JSON.stringify(verified, null, 2));
+          if (verified.exitCode !== 0) run.status = 'failed';
+        }
+        const report = JSON.stringify(run, null, 2);
+        await fs.writeFile(reportFile, report);
+        await fs.writeFile(cacheFile, JSON.stringify({ key, hash: contentHash(report) }));
+        await fs.writeFile(path.join(output, `${type}.md`), markdownReport(run));
+        const failures = [...run.errors, ...run.missing, ...run.findings.filter(f => f.severity === 'high').map(f => f.message)];
+        if (run.status !== 'completed' && !failures.length) failures.push(run.status);
+        await fs.writeFile(path.join(output, `${type}.junit.xml`),
+          `<?xml version="1.0" encoding="UTF-8"?><testsuite name="OHMate ${type}" tests="1" failures="${failures.length ? 1 : 0}">` +
+          `<testcase name="${type}" classname="OHMate">${failures.length ?
+            `<failure message="Quality gate">${escapeHtml(failures.join('\n'))}</failure>` : ''}</testcase></testsuite>`);
+        if (type === 'scan') await fs.writeFile(path.join(output, 'scan.sarif'), JSON.stringify(sarif(run, snapshots.files), null, 2));
+        if (type === 'docs') await fs.writeFile(path.join(output, 'components.html'), (run.data as DocsData).html);
+        if (options.required !== false && (run.status !== 'completed' || run.findings.some(f => f.severity === 'high')))
+          throw Error(`QUALITY: ${run.status}，${run.findings.length} 条风险，报告 ${output}`);
+      }
+      node.registerTask({ name: 'ohmateScan', run: () => execute('scan') });
+      node.registerTask({ name: 'ohmateDocs', run: () => execute('docs') });
+      node.registerTask({ name: 'ohmateVerifyExamples', run: () => execute('docs', true) });
+      const kit = registerKitPolicy(node);
+      qualityEnabled = kit.qualityEnabled;
+      node.registerTask({ name: 'ohmateQuality', dependencies: ['ohmateScan', options.verifyExamples ? 'ohmateVerifyExamples' : 'ohmateDocs'],
+        // 当前 Hvigor 声明允许函数，但实现只处理数组；挂到编译链最前端的公开根任务。
+        postDependencies: options.required === false || !qualityEnabled ? [] : ['PreBuildApp'],
+        run: async () => {} });
+      // 模块入口不会走 PreBuildApp；在子节点配置结束后挂到实际 target 的 PreBuild。
+      if (options.required !== false && qualityEnabled && node.subNodes) {
+        const { hvigor } = createRequire(import.meta.url)('@ohos/hvigor') as {
+          hvigor: { nodesEvaluated(callback: () => void): void };
+        };
+        hvigor.nodesEvaluated(() => node.subNodes!(evaluated => {
+        const prebuild: string[] = [];
+        // Hvigor target 任务延迟注册；公开 context 的 targets 在此刻已可用。
+        for (const id of ['com.ohos.hap', 'com.ohos.har', 'com.ohos.hsp'])
+          evaluated.getContext?.(id)?.targets?.(target => prebuild.push(`${target.getTargetName()}@PreBuild`));
+        if (prebuild.length) evaluated.registerTask({ name: 'ohmateQualityGate', dependencies: ['::ohmateQuality'],
+          postDependencies: prebuild, run: async () => {} });
+        }));
+      }
+    }
+  };
+}

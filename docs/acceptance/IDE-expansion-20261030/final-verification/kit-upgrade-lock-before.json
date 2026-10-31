@@ -1,0 +1,114 @@
+{
+  "status": "failed",
+  "cases": [],
+  "observations": [
+    {
+      "op": "open-project",
+      "status": "completed",
+      "hash": "66f6d24603f90a8e93255977e794da850f516816d162d1517114d2af2b5a3b53"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "40229e994e5a5d2afc7da5c0f05dbe0ef04e0e9efbac8f95abd69991efe799e4"
+    },
+    {
+      "op": "preferences",
+      "status": "completed",
+      "hash": "bc894498f34374449ec9b0335146254fe46df2a30c0d1e888d199393096c164a"
+    },
+    {
+      "op": "show",
+      "status": "completed",
+      "hash": "068542e36956d3d6e159af9618fdf1cf9be4cfa6a0d4454be02635fc28152c96"
+    },
+    {
+      "op": "context",
+      "status": "completed",
+      "hash": "6ce4140229a3d1990c67469f3c7eeca7a8a396f4350f363b55c2eadd1fc81457"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "8f8c5ace134141b835d996f9121d71d81f2575ed771aed8cb0017f20383eecfe"
+    },
+    {
+      "op": "sync",
+      "status": "completed",
+      "hash": "21b39f54dd6d826c467135616f10a66001fc590611f56c9f9165258d2632cf07"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "de492062f25849ee556c4ff8d6750108201b79f4a3b0fc498009213c13d1d5fa"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "d56dc28c3ad8497d84bf983274bf68c15caccd812da077f8ae770f60b6cace81"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "f3fd6c3f0ca0bb4cda549572dde4a72f78c50a831f8f1cf89282ecf6668ac135"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "390ec248483136ac071b7a035eb6e45fb4e5cadfdbf5cf893e10243fadd3a051"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "2a76bdb12f2bda54d90399a51bd965296cb4f55101ae39c7e6596c4257e04170"
+    },
+    {
+      "op": "context",
+      "status": "completed",
+      "hash": "f9656bad4e8770f17c45fd6dbd3d7f37c32cab2aafbc19b81183cd42bd1c1a39"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "7666deb11c874ec1e15e8e6231c8595b18935984249c364db588df336e0bef64"
+    },
+    {
+      "op": "open",
+      "status": "completed",
+      "hash": "f0cbe7f80520389535b19e255bf9bc187d0367da1460b0b108826fe4c7985d66"
+    },
+    {
+      "op": "integration",
+      "status": "completed",
+      "hash": "329b008e440fa09137f39117d1511b82f41acdc08112c31bee64742574b7435d"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "6f5676bb81ff7c235276a232341d1f1a06f1430138e271d2bf55a8b3c2829952"
+    },
+    {
+      "op": "apply-integration",
+      "status": "completed",
+      "hash": "c5f3103516e2750221c61fe3599e80f9ba31e6dc9dace8c0a17a64d6a4d8d8a5"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "17728915676650a20e026ac90fd39cfe12f858fac016aadbd2261e918fda9d6a"
+    }
+  ],
+  "limitations": [
+    "Two actual 0.1.0 candidates; content upgrade, not released cross-version compatibility.",
+    "Native service, VFS and global Undo; foreground keyboard and physical power loss are separate."
+  ],
+  "previous": {
+    "manifestHash": "cf82624929ff9a34b9d4461ebaa1ae320eddaa223a308ff218b2f479c3d0eda5",
+    "harHash": "fad7b51dc100dc346301fe2808c99b72c4970d8e6e59d031f144f1cd9f44a68c",
+    "version": "0.1.0"
+  },
+  "currentHarHash": "39866991fc76ac1cd36b463b9a83b2f94423efafaf7243b95b9fc95e078dea2a",
+  "pluginZipHash": "fe567e216baddafdabfadb314164661e2149f69342458b01f0a507756074b561",
+  "project": "/private/tmp/ohmate-host-validation/project-kit-upgrade-1793406101862",
+  "error": "AssertionError [ERR_ASSERTION]: 接入失败；保留恢复日志\n+ actual - expected\n\n+ 'cancelled'\n- 'completed'\n"
+}

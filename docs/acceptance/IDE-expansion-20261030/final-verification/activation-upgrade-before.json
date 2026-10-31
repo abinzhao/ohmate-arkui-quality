@@ -1,0 +1,70 @@
+{
+  "status": "failed",
+  "cases": [],
+  "observations": [
+    {
+      "op": "open-project",
+      "status": "completed",
+      "hash": "873f72a3cab73212ce10796e33173eb0f15d633b7fd716d402acecd2eeb13f5e"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "7971338e09c1e643414e83a67f9a4032d53492f9f2c8e6662d9b317272ea7ad8"
+    },
+    {
+      "op": "preferences",
+      "status": "completed",
+      "hash": "735c73c66b904683ecceb8e83f16cb1c982114cf77f5d0c53c0c6ba3fb55386b"
+    },
+    {
+      "op": "show",
+      "status": "completed",
+      "hash": "00ee94fde7c04927ce297f94b3d1fe157608c1b5a00b7503c7a886800d5924c1"
+    },
+    {
+      "op": "context",
+      "status": "completed",
+      "hash": "eeaf572c35f7feba0fe1e8be8dcec9c713117aab66effb4ac05745a3467eb919"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "30a02c35ea61972cbb866146ebb8bd8ef8c7fe7d8a5c1fc7a86f71193662b78d"
+    },
+    {
+      "op": "sync",
+      "status": "completed",
+      "hash": "76d91c6d3934fdb8c659275ae5e7d92f75765b479ba61a313cb1fa9eba63d085"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "5fa6df327d943e481a489592ad3ac549d980572809e5271ae19ef371fa946fab"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "2d153d9dd77e3911a404bef7bcfd5a560d2c4dd64d4194aaf7edf52d4606c9db"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "7419059ebcd90923bfe70a7ee4c9cae67111ab2cf9b8cdc44108d26aa9b1098b"
+    }
+  ],
+  "uiMutationMs": [],
+  "limitations": [
+    "Two actual 0.1.0 candidates; content upgrade, not released cross-version compatibility.",
+    "Native service, VFS and global Undo; foreground keyboard and physical power loss are separate."
+  ],
+  "previous": {
+    "manifestHash": "c967891100972fa6f197b5de5c960f4101b7429939ae59f4f3db87ced95258d3",
+    "harHash": "39866991fc76ac1cd36b463b9a83b2f94423efafaf7243b95b9fc95e078dea2a",
+    "version": "0.1.0"
+  },
+  "currentHarHash": "dfb037d8bc3d64e75d8c7ff6b646edcb059367be9a104c872be1c7e44d4eaa92",
+  "pluginZipHash": "9d929ed0f5a17849e4567e99e52519305cf0b351d304127a06cb0088f85fbd17",
+  "project": "/private/tmp/ohmate-host-validation/project-kit-upgrade-1793420074877",
+  "error": "AssertionError [ERR_ASSERTION]: 工具链失败\n+ actual - expected\n\n+ 'cancelled'\n- 'completed'\n"
+}

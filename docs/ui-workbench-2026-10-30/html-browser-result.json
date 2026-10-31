@@ -1,0 +1,140 @@
+{
+  "status": "passed",
+  "records": [
+    {
+      "width": 260,
+      "state": {
+        "brokenLinks": 0,
+        "externalResources": 0,
+        "overflow": 0,
+        "scripts": 0,
+        "titles": [
+          "QualityCard",
+          "add",
+          "echo",
+          "format",
+          "scale",
+          "Tools.normalize",
+          "Tools.format",
+          "Tools.nested.double",
+          "Service.parse",
+          "completionRatio",
+          "QualityMath.remaining",
+          "QualityMath.formatRatio",
+          "完整性"
+        ],
+        "width": 260
+      }
+    },
+    {
+      "width": 260,
+      "target": {
+        "hash": "#6ef425f3772263711b7013e9",
+        "headerBottom": 63,
+        "top": 168.203125
+      }
+    },
+    {
+      "width": 390,
+      "state": {
+        "brokenLinks": 0,
+        "externalResources": 0,
+        "overflow": 0,
+        "scripts": 0,
+        "titles": [
+          "QualityCard",
+          "add",
+          "echo",
+          "format",
+          "scale",
+          "Tools.normalize",
+          "Tools.format",
+          "Tools.nested.double",
+          "Service.parse",
+          "completionRatio",
+          "QualityMath.remaining",
+          "QualityMath.formatRatio",
+          "完整性"
+        ],
+        "width": 390
+      }
+    },
+    {
+      "width": 390,
+      "target": {
+        "hash": "#6ef425f3772263711b7013e9",
+        "headerBottom": 63,
+        "top": 167.65625
+      }
+    },
+    {
+      "width": 760,
+      "state": {
+        "brokenLinks": 0,
+        "externalResources": 0,
+        "overflow": 0,
+        "scripts": 0,
+        "titles": [
+          "QualityCard",
+          "add",
+          "echo",
+          "format",
+          "scale",
+          "Tools.normalize",
+          "Tools.format",
+          "Tools.nested.double",
+          "Service.parse",
+          "completionRatio",
+          "QualityMath.remaining",
+          "QualityMath.formatRatio",
+          "完整性"
+        ],
+        "width": 760
+      }
+    },
+    {
+      "width": 760,
+      "target": {
+        "hash": "#6ef425f3772263711b7013e9",
+        "headerBottom": 63,
+        "top": 167.765625
+      }
+    },
+    {
+      "width": 1440,
+      "state": {
+        "brokenLinks": 0,
+        "externalResources": 0,
+        "overflow": 0,
+        "scripts": 0,
+        "titles": [
+          "QualityCard",
+          "add",
+          "echo",
+          "format",
+          "scale",
+          "Tools.normalize",
+          "Tools.format",
+          "Tools.nested.double",
+          "Service.parse",
+          "completionRatio",
+          "QualityMath.remaining",
+          "QualityMath.formatRatio",
+          "完整性"
+        ],
+        "width": 1440
+      }
+    },
+    {
+      "width": 1440,
+      "target": {
+        "hash": "#6ef425f3772263711b7013e9",
+        "headerBottom": 67,
+        "top": 167.609375
+      }
+    }
+  ],
+  "limitations": [
+    "目录用实际点击；返回用浏览器DOM链接click，CLI坐标点击在长页面未可靠命中"
+  ]
+}

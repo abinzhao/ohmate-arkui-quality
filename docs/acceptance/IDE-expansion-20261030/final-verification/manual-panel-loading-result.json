@@ -1,0 +1,1006 @@
+{
+  "status": "passed",
+  "budgetHash": "1b77a9402edb0be02d8391f532fce279c7cde3a63fcfd4d5f7914ae908d8635b",
+  "packages": [
+    {
+      "request": "off",
+      "sha256": "ba312f6a8e40dd939103341ff77b727fe764b9433e94286cb2942dd8d2c58c9a",
+      "containsKit": false
+    },
+    {
+      "request": "on",
+      "sha256": "35e9b7f00afaef71df9e2443a4459816aff3e4b7b2e16daf721a9cceea7f1ad5",
+      "containsKit": true
+    }
+  ],
+  "phases": [
+    {
+      "request": "off",
+      "samples": [
+        {
+          "at": 26660.7456465,
+          "ticks": 23,
+          "rssBytes": 215076864,
+          "started": "7231376"
+        },
+        {
+          "at": 27191.153521,
+          "ticks": 23,
+          "rssBytes": 215076864,
+          "started": "7231376"
+        },
+        {
+          "at": 27719.6308545,
+          "ticks": 23,
+          "rssBytes": 215076864,
+          "started": "7231376"
+        },
+        {
+          "at": 28248.8629795,
+          "ticks": 23,
+          "rssBytes": 215076864,
+          "started": "7231376"
+        },
+        {
+          "at": 28778.821042,
+          "ticks": 23,
+          "rssBytes": 215076864,
+          "started": "7231376"
+        },
+        {
+          "at": 29309.1186045,
+          "ticks": 23,
+          "rssBytes": 215076864,
+          "started": "7231376"
+        },
+        {
+          "at": 29838.010813,
+          "ticks": 23,
+          "rssBytes": 215076864,
+          "started": "7231376"
+        },
+        {
+          "at": 30367.980584,
+          "ticks": 23,
+          "rssBytes": 215076864,
+          "started": "7231376"
+        },
+        {
+          "at": 30897.396438,
+          "ticks": 23,
+          "rssBytes": 215076864,
+          "started": "7231376"
+        },
+        {
+          "at": 31427.3807505,
+          "ticks": 23,
+          "rssBytes": 215076864,
+          "started": "7231376"
+        },
+        {
+          "at": 31956.2085835,
+          "ticks": 23,
+          "rssBytes": 215076864,
+          "started": "7231376"
+        },
+        {
+          "at": 32484.2990005,
+          "ticks": 23,
+          "rssBytes": 215076864,
+          "started": "7231376"
+        },
+        {
+          "at": 33012.460250000004,
+          "ticks": 23,
+          "rssBytes": 215076864,
+          "started": "7231376"
+        },
+        {
+          "at": 33543.881896499995,
+          "ticks": 23,
+          "rssBytes": 215076864,
+          "started": "7231376"
+        },
+        {
+          "at": 34076.7703545,
+          "ticks": 23,
+          "rssBytes": 215076864,
+          "started": "7231376"
+        },
+        {
+          "at": 34606.211542000005,
+          "ticks": 23,
+          "rssBytes": 215076864,
+          "started": "7231376"
+        },
+        {
+          "at": 35135.791042,
+          "ticks": 23,
+          "rssBytes": 215076864,
+          "started": "7231376"
+        },
+        {
+          "at": 35666.150250499995,
+          "ticks": 23,
+          "rssBytes": 215076864,
+          "started": "7231376"
+        },
+        {
+          "at": 36196.6858755,
+          "ticks": 23,
+          "rssBytes": 215076864,
+          "started": "7231376"
+        },
+        {
+          "at": 36726.2709585,
+          "ticks": 23,
+          "rssBytes": 215076864,
+          "started": "7231376"
+        },
+        {
+          "at": 37255.218833499996,
+          "ticks": 23,
+          "rssBytes": 215150592,
+          "started": "7231376"
+        },
+        {
+          "at": 37785.275563,
+          "ticks": 23,
+          "rssBytes": 214388736,
+          "started": "7231376"
+        },
+        {
+          "at": 38314.652209,
+          "ticks": 26,
+          "rssBytes": 214798336,
+          "started": "7231376"
+        },
+        {
+          "at": 38843.9801465,
+          "ticks": 26,
+          "rssBytes": 214798336,
+          "started": "7231376"
+        },
+        {
+          "at": 39373.4830835,
+          "ticks": 26,
+          "rssBytes": 214798336,
+          "started": "7231376"
+        },
+        {
+          "at": 39904.063146,
+          "ticks": 26,
+          "rssBytes": 214798336,
+          "started": "7231376"
+        },
+        {
+          "at": 40435.528521,
+          "ticks": 26,
+          "rssBytes": 214798336,
+          "started": "7231376"
+        },
+        {
+          "at": 40967.5679795,
+          "ticks": 26,
+          "rssBytes": 214798336,
+          "started": "7231376"
+        },
+        {
+          "at": 41498.6938755,
+          "ticks": 26,
+          "rssBytes": 214798336,
+          "started": "7231376"
+        },
+        {
+          "at": 42029.1111875,
+          "ticks": 26,
+          "rssBytes": 214798336,
+          "started": "7231376"
+        },
+        {
+          "at": 42558.6378755,
+          "ticks": 26,
+          "rssBytes": 214798336,
+          "started": "7231376"
+        }
+      ],
+      "oneCoreCpuPercent": 0.18870426071498816,
+      "medianRssBytes": 215076864
+    },
+    {
+      "request": "on",
+      "samples": [
+        {
+          "at": 48828.3386045,
+          "ticks": 27,
+          "rssBytes": 225927168,
+          "started": "7233597"
+        },
+        {
+          "at": 49355.421021,
+          "ticks": 27,
+          "rssBytes": 225927168,
+          "started": "7233597"
+        },
+        {
+          "at": 49884.476813,
+          "ticks": 27,
+          "rssBytes": 225927168,
+          "started": "7233597"
+        },
+        {
+          "at": 50413.017896000005,
+          "ticks": 27,
+          "rssBytes": 225927168,
+          "started": "7233597"
+        },
+        {
+          "at": 50943.130375,
+          "ticks": 27,
+          "rssBytes": 225927168,
+          "started": "7233597"
+        },
+        {
+          "at": 51474.797604499996,
+          "ticks": 27,
+          "rssBytes": 225927168,
+          "started": "7233597"
+        },
+        {
+          "at": 52005.118021,
+          "ticks": 27,
+          "rssBytes": 225927168,
+          "started": "7233597"
+        },
+        {
+          "at": 52535.3319585,
+          "ticks": 27,
+          "rssBytes": 225927168,
+          "started": "7233597"
+        },
+        {
+          "at": 53064.116313000006,
+          "ticks": 27,
+          "rssBytes": 225927168,
+          "started": "7233597"
+        },
+        {
+          "at": 53592.250520999994,
+          "ticks": 27,
+          "rssBytes": 225927168,
+          "started": "7233597"
+        },
+        {
+          "at": 54120.935270999995,
+          "ticks": 27,
+          "rssBytes": 225927168,
+          "started": "7233597"
+        },
+        {
+          "at": 54649.6550005,
+          "ticks": 27,
+          "rssBytes": 225927168,
+          "started": "7233597"
+        },
+        {
+          "at": 55178.816437999994,
+          "ticks": 27,
+          "rssBytes": 225927168,
+          "started": "7233597"
+        },
+        {
+          "at": 55709.9146465,
+          "ticks": 27,
+          "rssBytes": 225927168,
+          "started": "7233597"
+        },
+        {
+          "at": 56239.184020999994,
+          "ticks": 27,
+          "rssBytes": 225927168,
+          "started": "7233597"
+        },
+        {
+          "at": 56766.6722085,
+          "ticks": 27,
+          "rssBytes": 225927168,
+          "started": "7233597"
+        },
+        {
+          "at": 57295.957667,
+          "ticks": 27,
+          "rssBytes": 225927168,
+          "started": "7233597"
+        },
+        {
+          "at": 57825.554021,
+          "ticks": 27,
+          "rssBytes": 225927168,
+          "started": "7233597"
+        },
+        {
+          "at": 58353.001688000004,
+          "ticks": 27,
+          "rssBytes": 225927168,
+          "started": "7233597"
+        },
+        {
+          "at": 58881.269708499996,
+          "ticks": 27,
+          "rssBytes": 225927168,
+          "started": "7233597"
+        },
+        {
+          "at": 59411.1482295,
+          "ticks": 27,
+          "rssBytes": 225943552,
+          "started": "7233597"
+        },
+        {
+          "at": 59941.5547295,
+          "ticks": 27,
+          "rssBytes": 225316864,
+          "started": "7233597"
+        },
+        {
+          "at": 60470.7015005,
+          "ticks": 31,
+          "rssBytes": 225165312,
+          "started": "7233597"
+        },
+        {
+          "at": 61001.734938,
+          "ticks": 31,
+          "rssBytes": 225165312,
+          "started": "7233597"
+        },
+        {
+          "at": 61533.4067085,
+          "ticks": 31,
+          "rssBytes": 225165312,
+          "started": "7233597"
+        },
+        {
+          "at": 62064.017896000005,
+          "ticks": 31,
+          "rssBytes": 225165312,
+          "started": "7233597"
+        },
+        {
+          "at": 62592.7046255,
+          "ticks": 31,
+          "rssBytes": 225165312,
+          "started": "7233597"
+        },
+        {
+          "at": 63122.476146,
+          "ticks": 31,
+          "rssBytes": 225165312,
+          "started": "7233597"
+        },
+        {
+          "at": 63651.6525005,
+          "ticks": 31,
+          "rssBytes": 225165312,
+          "started": "7233597"
+        },
+        {
+          "at": 64180.3402505,
+          "ticks": 31,
+          "rssBytes": 225165312,
+          "started": "7233597"
+        },
+        {
+          "at": 64709.219333500005,
+          "ticks": 31,
+          "rssBytes": 225165312,
+          "started": "7233597"
+        }
+      ],
+      "oneCoreCpuPercent": 0.2518751993833452,
+      "medianRssBytes": 225927168
+    },
+    {
+      "request": "off",
+      "samples": [
+        {
+          "at": 70828.43447949999,
+          "ticks": 24,
+          "rssBytes": 215556096,
+          "started": "7235813"
+        },
+        {
+          "at": 71357.37031299999,
+          "ticks": 24,
+          "rssBytes": 215556096,
+          "started": "7235813"
+        },
+        {
+          "at": 71886.5553125,
+          "ticks": 24,
+          "rssBytes": 215556096,
+          "started": "7235813"
+        },
+        {
+          "at": 72415.12935450001,
+          "ticks": 24,
+          "rssBytes": 215556096,
+          "started": "7235813"
+        },
+        {
+          "at": 72943.8842505,
+          "ticks": 24,
+          "rssBytes": 215556096,
+          "started": "7235813"
+        },
+        {
+          "at": 73473.4111045,
+          "ticks": 24,
+          "rssBytes": 215556096,
+          "started": "7235813"
+        },
+        {
+          "at": 74002.4879375,
+          "ticks": 24,
+          "rssBytes": 215556096,
+          "started": "7235813"
+        },
+        {
+          "at": 74543.663896,
+          "ticks": 24,
+          "rssBytes": 215556096,
+          "started": "7235813"
+        },
+        {
+          "at": 75083.66920850001,
+          "ticks": 24,
+          "rssBytes": 215556096,
+          "started": "7235813"
+        },
+        {
+          "at": 75612.0121045,
+          "ticks": 25,
+          "rssBytes": 215556096,
+          "started": "7235813"
+        },
+        {
+          "at": 76140.33872950001,
+          "ticks": 25,
+          "rssBytes": 215556096,
+          "started": "7235813"
+        },
+        {
+          "at": 76668.72145849999,
+          "ticks": 25,
+          "rssBytes": 215556096,
+          "started": "7235813"
+        },
+        {
+          "at": 77196.532646,
+          "ticks": 25,
+          "rssBytes": 215556096,
+          "started": "7235813"
+        },
+        {
+          "at": 77727.47525,
+          "ticks": 25,
+          "rssBytes": 214257664,
+          "started": "7235813"
+        },
+        {
+          "at": 78258.27539600001,
+          "ticks": 25,
+          "rssBytes": 214257664,
+          "started": "7235813"
+        },
+        {
+          "at": 78787.216042,
+          "ticks": 25,
+          "rssBytes": 214257664,
+          "started": "7235813"
+        },
+        {
+          "at": 79316.3994795,
+          "ticks": 25,
+          "rssBytes": 214257664,
+          "started": "7235813"
+        },
+        {
+          "at": 79844.90400050001,
+          "ticks": 25,
+          "rssBytes": 214257664,
+          "started": "7235813"
+        },
+        {
+          "at": 80373.171042,
+          "ticks": 25,
+          "rssBytes": 214257664,
+          "started": "7235813"
+        },
+        {
+          "at": 80902.916313,
+          "ticks": 25,
+          "rssBytes": 214257664,
+          "started": "7235813"
+        },
+        {
+          "at": 81433.655709,
+          "ticks": 25,
+          "rssBytes": 214261760,
+          "started": "7235813"
+        },
+        {
+          "at": 81962.888021,
+          "ticks": 25,
+          "rssBytes": 212144128,
+          "started": "7235813"
+        },
+        {
+          "at": 82493.77566700001,
+          "ticks": 27,
+          "rssBytes": 212869120,
+          "started": "7235813"
+        },
+        {
+          "at": 83025.051813,
+          "ticks": 27,
+          "rssBytes": 212869120,
+          "started": "7235813"
+        },
+        {
+          "at": 83555.189459,
+          "ticks": 27,
+          "rssBytes": 212869120,
+          "started": "7235813"
+        },
+        {
+          "at": 84086.22745850001,
+          "ticks": 27,
+          "rssBytes": 212869120,
+          "started": "7235813"
+        },
+        {
+          "at": 84616.302688,
+          "ticks": 27,
+          "rssBytes": 212869120,
+          "started": "7235813"
+        },
+        {
+          "at": 85144.7610005,
+          "ticks": 27,
+          "rssBytes": 212869120,
+          "started": "7235813"
+        },
+        {
+          "at": 85673.87183399999,
+          "ticks": 27,
+          "rssBytes": 212869120,
+          "started": "7235813"
+        },
+        {
+          "at": 86202.3846045,
+          "ticks": 27,
+          "rssBytes": 212869120,
+          "started": "7235813"
+        },
+        {
+          "at": 86730.959917,
+          "ticks": 27,
+          "rssBytes": 212869120,
+          "started": "7235813"
+        }
+      ],
+      "oneCoreCpuPercent": 0.1886492816370946,
+      "medianRssBytes": 214257664
+    },
+    {
+      "request": "on",
+      "samples": [
+        {
+          "at": 93048.9958125,
+          "ticks": 25,
+          "rssBytes": 225492992,
+          "started": "7238012"
+        },
+        {
+          "at": 93578.304584,
+          "ticks": 25,
+          "rssBytes": 225492992,
+          "started": "7238012"
+        },
+        {
+          "at": 94108.142521,
+          "ticks": 25,
+          "rssBytes": 225492992,
+          "started": "7238012"
+        },
+        {
+          "at": 94638.27058350001,
+          "ticks": 25,
+          "rssBytes": 225492992,
+          "started": "7238012"
+        },
+        {
+          "at": 95165.7300005,
+          "ticks": 25,
+          "rssBytes": 225492992,
+          "started": "7238012"
+        },
+        {
+          "at": 95691.645042,
+          "ticks": 25,
+          "rssBytes": 225492992,
+          "started": "7238012"
+        },
+        {
+          "at": 96218.56900049999,
+          "ticks": 25,
+          "rssBytes": 225492992,
+          "started": "7238012"
+        },
+        {
+          "at": 96749.763292,
+          "ticks": 25,
+          "rssBytes": 225492992,
+          "started": "7238012"
+        },
+        {
+          "at": 97280.63439600001,
+          "ticks": 25,
+          "rssBytes": 225492992,
+          "started": "7238012"
+        },
+        {
+          "at": 97809.379313,
+          "ticks": 25,
+          "rssBytes": 225492992,
+          "started": "7238012"
+        },
+        {
+          "at": 98340.8019375,
+          "ticks": 25,
+          "rssBytes": 225492992,
+          "started": "7238012"
+        },
+        {
+          "at": 98874.9156875,
+          "ticks": 25,
+          "rssBytes": 225492992,
+          "started": "7238012"
+        },
+        {
+          "at": 99411.07339599999,
+          "ticks": 25,
+          "rssBytes": 225492992,
+          "started": "7238012"
+        },
+        {
+          "at": 99943.61754199999,
+          "ticks": 25,
+          "rssBytes": 225492992,
+          "started": "7238012"
+        },
+        {
+          "at": 100471.893688,
+          "ticks": 25,
+          "rssBytes": 225492992,
+          "started": "7238012"
+        },
+        {
+          "at": 101000.1959795,
+          "ticks": 25,
+          "rssBytes": 225492992,
+          "started": "7238012"
+        },
+        {
+          "at": 101530.1675215,
+          "ticks": 25,
+          "rssBytes": 225492992,
+          "started": "7238012"
+        },
+        {
+          "at": 102059.738542,
+          "ticks": 25,
+          "rssBytes": 225492992,
+          "started": "7238012"
+        },
+        {
+          "at": 102589.136271,
+          "ticks": 25,
+          "rssBytes": 225492992,
+          "started": "7238012"
+        },
+        {
+          "at": 103119.8540835,
+          "ticks": 25,
+          "rssBytes": 225492992,
+          "started": "7238012"
+        },
+        {
+          "at": 103648.8912715,
+          "ticks": 25,
+          "rssBytes": 224370688,
+          "started": "7238012"
+        },
+        {
+          "at": 104178.20433400001,
+          "ticks": 25,
+          "rssBytes": 225046528,
+          "started": "7238012"
+        },
+        {
+          "at": 104707.421688,
+          "ticks": 28,
+          "rssBytes": 225796096,
+          "started": "7238012"
+        },
+        {
+          "at": 105237.840146,
+          "ticks": 28,
+          "rssBytes": 225796096,
+          "started": "7238012"
+        },
+        {
+          "at": 105769.8008545,
+          "ticks": 28,
+          "rssBytes": 225796096,
+          "started": "7238012"
+        },
+        {
+          "at": 106303.13402150001,
+          "ticks": 28,
+          "rssBytes": 225796096,
+          "started": "7238012"
+        },
+        {
+          "at": 106835.0980835,
+          "ticks": 28,
+          "rssBytes": 225796096,
+          "started": "7238012"
+        },
+        {
+          "at": 107364.827834,
+          "ticks": 28,
+          "rssBytes": 225796096,
+          "started": "7238012"
+        },
+        {
+          "at": 107895.8538335,
+          "ticks": 28,
+          "rssBytes": 225796096,
+          "started": "7238012"
+        },
+        {
+          "at": 108426.626292,
+          "ticks": 28,
+          "rssBytes": 225796096,
+          "started": "7238012"
+        },
+        {
+          "at": 108955.686625,
+          "ticks": 28,
+          "rssBytes": 225796096,
+          "started": "7238012"
+        }
+      ],
+      "oneCoreCpuPercent": 0.18859988135574374,
+      "medianRssBytes": 225492992
+    },
+    {
+      "request": "off",
+      "samples": [
+        {
+          "at": 115254.755792,
+          "ticks": 27,
+          "rssBytes": 211480576,
+          "started": "7240233"
+        },
+        {
+          "at": 115783.879709,
+          "ticks": 27,
+          "rssBytes": 211480576,
+          "started": "7240233"
+        },
+        {
+          "at": 116313.50122949999,
+          "ticks": 27,
+          "rssBytes": 211480576,
+          "started": "7240233"
+        },
+        {
+          "at": 116843.503438,
+          "ticks": 27,
+          "rssBytes": 211480576,
+          "started": "7240233"
+        },
+        {
+          "at": 117372.38375000001,
+          "ticks": 27,
+          "rssBytes": 211480576,
+          "started": "7240233"
+        },
+        {
+          "at": 117901.9524375,
+          "ticks": 27,
+          "rssBytes": 211480576,
+          "started": "7240233"
+        },
+        {
+          "at": 118431.64920849999,
+          "ticks": 27,
+          "rssBytes": 211480576,
+          "started": "7240233"
+        },
+        {
+          "at": 118960.6619795,
+          "ticks": 27,
+          "rssBytes": 211480576,
+          "started": "7240233"
+        },
+        {
+          "at": 119490.71714600001,
+          "ticks": 27,
+          "rssBytes": 211480576,
+          "started": "7240233"
+        },
+        {
+          "at": 120020.5543545,
+          "ticks": 27,
+          "rssBytes": 211480576,
+          "started": "7240233"
+        },
+        {
+          "at": 120549.3741875,
+          "ticks": 27,
+          "rssBytes": 211480576,
+          "started": "7240233"
+        },
+        {
+          "at": 121078.5739585,
+          "ticks": 27,
+          "rssBytes": 211480576,
+          "started": "7240233"
+        },
+        {
+          "at": 121607.213292,
+          "ticks": 27,
+          "rssBytes": 211480576,
+          "started": "7240233"
+        },
+        {
+          "at": 122135.684813,
+          "ticks": 27,
+          "rssBytes": 211480576,
+          "started": "7240233"
+        },
+        {
+          "at": 122663.7793335,
+          "ticks": 27,
+          "rssBytes": 211480576,
+          "started": "7240233"
+        },
+        {
+          "at": 123191.0426875,
+          "ticks": 27,
+          "rssBytes": 211480576,
+          "started": "7240233"
+        },
+        {
+          "at": 123718.640917,
+          "ticks": 27,
+          "rssBytes": 211480576,
+          "started": "7240233"
+        },
+        {
+          "at": 124247.134542,
+          "ticks": 27,
+          "rssBytes": 211480576,
+          "started": "7240233"
+        },
+        {
+          "at": 124777.1855005,
+          "ticks": 27,
+          "rssBytes": 211480576,
+          "started": "7240233"
+        },
+        {
+          "at": 125306.358521,
+          "ticks": 27,
+          "rssBytes": 211480576,
+          "started": "7240233"
+        },
+        {
+          "at": 125835.3830005,
+          "ticks": 27,
+          "rssBytes": 211492864,
+          "started": "7240233"
+        },
+        {
+          "at": 126365.7449585,
+          "ticks": 27,
+          "rssBytes": 211947520,
+          "started": "7240233"
+        },
+        {
+          "at": 126894.82666699999,
+          "ticks": 29,
+          "rssBytes": 212475904,
+          "started": "7240233"
+        },
+        {
+          "at": 127424.519063,
+          "ticks": 29,
+          "rssBytes": 212475904,
+          "started": "7240233"
+        },
+        {
+          "at": 127954.61683350001,
+          "ticks": 29,
+          "rssBytes": 212475904,
+          "started": "7240233"
+        },
+        {
+          "at": 128482.87075,
+          "ticks": 29,
+          "rssBytes": 212475904,
+          "started": "7240233"
+        },
+        {
+          "at": 129013.561438,
+          "ticks": 29,
+          "rssBytes": 212475904,
+          "started": "7240233"
+        },
+        {
+          "at": 129544.73514599999,
+          "ticks": 29,
+          "rssBytes": 212475904,
+          "started": "7240233"
+        },
+        {
+          "at": 130074.6203545,
+          "ticks": 29,
+          "rssBytes": 212475904,
+          "started": "7240233"
+        },
+        {
+          "at": 130602.414,
+          "ticks": 29,
+          "rssBytes": 212475904,
+          "started": "7240233"
+        },
+        {
+          "at": 131135.01816699997,
+          "ticks": 29,
+          "rssBytes": 212475904,
+          "started": "7240233"
+        }
+      ],
+      "oneCoreCpuPercent": 0.12594250351609843,
+      "medianRssBytes": 211480576
+    }
+  ],
+  "comparisons": [
+    {
+      "incrementalOneCoreCpuPercent": 0.06319842820730381,
+      "incrementalResidentBytes": 11259904
+    },
+    {
+      "incrementalOneCoreCpuPercent": 0.031303988779147224,
+      "incrementalResidentBytes": 12623872
+    }
+  ],
+  "cases": [
+    "same-source-debug-kit-exclusion-and-disabled-initialization",
+    "two-initialized-phases-bracketed-by-no-kit-fresh-launches"
+  ],
+  "limitations": [
+    "Includes Kit initialization, registered demo resources and conditional debug controls; not isolated code-loading attribution.",
+    "Measures steady idle CPU and RSS after launch, not startup latency or peak allocation.",
+    "Signed packages are installed only into the designated emulator, preserving application data.",
+    "Internal budget is not official performance certification; GC and scheduling noise remain visible."
+  ],
+  "sourceHash": "ff230831d288ced5a46d7648d80ede6fdca95dae68d7cf5622a5746d541207a4",
+  "clockTicksPerSecond": 100,
+  "failedBudgets": []
+}

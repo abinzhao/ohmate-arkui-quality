@@ -1,0 +1,22 @@
+{
+  "status": "passed",
+  "suite": "web",
+  "cases": [
+    "F7: ArkWeb实际加载本地HTTP页面",
+    "F7: 宿主Web实例已登记",
+    "F7: 真实ArkWeb注入成功",
+    "F7: 页面出现vConsole入口",
+    "F7: 页面请求保持可用",
+    "F7: 页面console经原生消息端口关联来源及Trace",
+    "F7: 关闭后撤销注入",
+    "F7: 页面vConsole实际移除",
+    "F7: 离开Web页注销实例"
+  ],
+  "limitations": [
+    "API26 手机模拟器 UI 验证，非物理设备或官方独立指标",
+    "记录本机签名HAP哈希；设备安装目录不可读，安装身份另以官方run日志核对"
+  ],
+  "runnerHash": "a34b03623c3973263ee7805d7af836006a436021fd175b7326526f2d823391d2",
+  "sourceHash": "f63403fb54453fe3ea520bc59617e52ef96eab210def1e6138de0f95969eaa6c",
+  "builtHapHash": "3b804ab7d00102e7ad34f203a76bc83e29dd6ef9efb972d9c79b9500265a5e87"
+}

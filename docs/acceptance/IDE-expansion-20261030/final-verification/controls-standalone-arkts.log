@@ -1,0 +1,26 @@
+ArkTS check found 1 error(s):
+entry/src/main/ets/pages/Index.ets:1:41 - error: Cannot find module 'BuildProfile' or its corresponding type declarations.
+
+Warnings (22):
+entry/src/main/ets/DemoSession.ets:40:9 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:43:9 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:161:37 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:162:22 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:162:55 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:162:89 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:162:137 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:165:43 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:167:25 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:168:25 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:173:23 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:173:53 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:175:23 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:176:33 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:177:26 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:177:81 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:277:82 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/pages/Index.ets:59:31 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/pages/Index.ets:61:83 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/pages/Index.ets:62:16 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/pages/Index.ets:71:33 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/pages/Index.ets:72:18 - warning: Function may throw exceptions. Special handling is required.

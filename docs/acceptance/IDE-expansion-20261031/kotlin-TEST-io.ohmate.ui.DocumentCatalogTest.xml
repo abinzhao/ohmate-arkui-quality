@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.ohmate.ui.DocumentCatalogTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-10-31T14:29:21.663Z" hostname="F9KM1YVCXG" time="0.039">
+  <properties/>
+  <testcase name="catalog filters components and all method shapes together with search" classname="io.ohmate.ui.DocumentCatalogTest" time="0.039"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[WARN: Unable to make field private java.awt.event.MouseWheelListener javax.swing.plaf.basic.BasicScrollPaneUI.mouseScrollListener accessible: module java.desktop does not "opens javax.swing.plaf.basic" to unnamed module @4313f5bc
+java.lang.reflect.InaccessibleObjectException: Unable to make field private java.awt.event.MouseWheelListener javax.swing.plaf.basic.BasicScrollPaneUI.mouseScrollListener accessible: module java.desktop does not "opens javax.swing.plaf.basic" to unnamed module @4313f5bc
+	at java.base/java.lang.reflect.AccessibleObject.throwInaccessibleObjectException(AccessibleObject.java:353)
+	at java.base/java.lang.reflect.AccessibleObject.checkCanSetAccessible(AccessibleObject.java:329)
+	at java.base/java.lang.reflect.AccessibleObject.checkCanSetAccessible(AccessibleObject.java:277)
+	at java.base/java.lang.reflect.Field.checkCanSetAccessible(Field.java:179)
+	at java.base/java.lang.reflect.Field.setAccessible(Field.java:173)
+	at com.intellij.ui.components.JBScrollPane.setUI(JBScrollPane.java:239)
+	at java.desktop/javax.swing.JScrollPane.updateUI(JScrollPane.java:392)
+	at java.desktop/javax.swing.JScrollPane.<init>(JScrollPane.java:307)
+	at java.desktop/javax.swing.JScrollPane.<init>(JScrollPane.java:325)
+	at com.intellij.ui.components.JBScrollPane.<init>(JBScrollPane.java:119)
+	at io.ohmate.ui.DocumentPanel.<init>(DocumentPanel.kt:25)
+	at io.ohmate.ui.DocumentPanel.<init>(DocumentPanel.kt:17)
+	at io.ohmate.ui.DocumentCatalogTest.catalog_filters_components_and_all_method_shapes_together_with_search$lambda$3(DocumentCatalogTest.kt:16)
+	at java.desktop/java.awt.event.InvocationEvent.dispatch(InvocationEvent.java:313)
+	at java.desktop/java.awt.EventQueue.dispatchEventImpl(EventQueue.java:732)
+	at java.desktop/java.awt.EventQueue.dispatchEvent(EventQueue.java:711)
+	at java.desktop/java.awt.EventDispatchThread.pumpOneEventForFilters(EventDispatchThread.java:207)
+	at java.desktop/java.awt.EventDispatchThread.pumpEventsForFilter(EventDispatchThread.java:128)
+	at java.desktop/java.awt.EventDispatchThread.pumpEventsForHierarchy(EventDispatchThread.java:117)
+	at java.desktop/java.awt.EventDispatchThread.pumpEvents(EventDispatchThread.java:113)
+	at java.desktop/java.awt.EventDispatchThread.pumpEvents(EventDispatchThread.java:105)
+	at java.desktop/java.awt.EventDispatchThread.run(EventDispatchThread.java:92)
+]]></system-err>
+</testsuite>

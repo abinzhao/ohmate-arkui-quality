@@ -1,0 +1,28 @@
+TAP version 13
+# Subtest: 环境变量只读取显式允许列表，拒绝敏感名称、私密路径与超限值
+not ok 1 - 环境变量只读取显式允许列表，拒绝敏感名称、私密路径与超限值
+  ---
+  duration_ms: 0.606458
+  type: 'test'
+  location: '/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/debug-kit-runtime.test.mjs:23:1'
+  failureType: 'testCodeFailure'
+  error: 'runtime.collectRuntimeEnvironment is not a function'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    TestContext.<anonymous> (file:///Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/debug-kit-runtime.test.mjs:34:28)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 259.298542

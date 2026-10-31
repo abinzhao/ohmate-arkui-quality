@@ -1,0 +1,398 @@
+{
+  "schemaVersion": "1.0",
+  "runId": "61f9e9a9-f041-4139-981b-98395c27e403",
+  "taskType": "crash",
+  "producer": "core@0.1.0",
+  "projectId": "e0145f47ff554a389c17d0e3ae303a81f62a1059c1752a988a87efe732fdbe97",
+  "inputHash": "168bcd6f061743ffd65761673be38ca77f4626520c04fd7926e73fd65c8618cc",
+  "scope": [
+    "inline.log"
+  ],
+  "environment": {
+    "coreVersion": "0.1.0",
+    "knowledgeVersion": "0.1.0",
+    "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+    "model": {
+      "endpoint": "trae-cli",
+      "model": "gpt-5.4",
+      "provider": "trae-cli",
+      "temperature": 0,
+      "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+    }
+  },
+  "status": "incomplete",
+  "startedAt": "2026-10-31T15:58:25.640Z",
+  "finishedAt": "2026-10-31T15:58:34.675Z",
+  "findings": [],
+  "missing": [
+    "sessionId 缺失，不能关联应用内上下文",
+    "崩溃前时间线缺失"
+  ],
+  "errors": [],
+  "evidence": [
+    {
+      "id": "fact:family",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "ac2a2cc5e8fe663c8045f4d5640193c141ef3d0f4ae09724e52e7c36e329f0cf",
+      "inputHash": "168bcd6f061743ffd65761673be38ca77f4626520c04fd7926e73fd65c8618cc",
+      "createdAt": "2026-10-31T15:58:25.640Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "js",
+      "missing": []
+    },
+    {
+      "id": "fact:errorName",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "ac2a2cc5e8fe663c8045f4d5640193c141ef3d0f4ae09724e52e7c36e329f0cf",
+      "inputHash": "168bcd6f061743ffd65761673be38ca77f4626520c04fd7926e73fd65c8618cc",
+      "createdAt": "2026-10-31T15:58:25.640Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "SyntaxError",
+      "missing": []
+    },
+    {
+      "id": "fact:message",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "ac2a2cc5e8fe663c8045f4d5640193c141ef3d0f4ae09724e52e7c36e329f0cf",
+      "inputHash": "168bcd6f061743ffd65761673be38ca77f4626520c04fd7926e73fd65c8618cc",
+      "createdAt": "2026-10-31T15:58:25.640Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "Unexpected end in JSON at position 9, {\"t*t*e\":",
+      "missing": []
+    },
+    {
+      "id": "fact:at",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "ac2a2cc5e8fe663c8045f4d5640193c141ef3d0f4ae09724e52e7c36e329f0cf",
+      "inputHash": "168bcd6f061743ffd65761673be38ca77f4626520c04fd7926e73fd65c8618cc",
+      "createdAt": "2026-10-31T15:58:25.640Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "2026-10-31 23:50:36.357",
+      "missing": []
+    },
+    {
+      "id": "fact:frame:0",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "ac2a2cc5e8fe663c8045f4d5640193c141ef3d0f4ae09724e52e7c36e329f0cf",
+      "inputHash": "168bcd6f061743ffd65761673be38ca77f4626520c04fd7926e73fd65c8618cc",
+      "createdAt": "2026-10-31T15:58:25.640Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "at parseLabJson entry (entry/src/main/ets/utils/FaultCases.ets:37:66)",
+      "missing": []
+    },
+    {
+      "id": "fact:frame:1",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "ac2a2cc5e8fe663c8045f4d5640193c141ef3d0f4ae09724e52e7c36e329f0cf",
+      "inputHash": "168bcd6f061743ffd65761673be38ca77f4626520c04fd7926e73fd65c8618cc",
+      "createdAt": "2026-10-31T15:58:25.640Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "at crashInvalidJson entry (entry/src/main/ets/utils/FaultCases.ets:51:44)",
+      "missing": []
+    },
+    {
+      "id": "fact:frame:2",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "ac2a2cc5e8fe663c8045f4d5640193c141ef3d0f4ae09724e52e7c36e329f0cf",
+      "inputHash": "168bcd6f061743ffd65761673be38ca77f4626520c04fd7926e73fd65c8618cc",
+      "createdAt": "2026-10-31T15:58:25.640Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "at triggerLabCrash entry (entry/src/main/ets/utils/FaultCases.ets:93:24)",
+      "missing": []
+    },
+    {
+      "id": "fact:frame:3",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "ac2a2cc5e8fe663c8045f4d5640193c141ef3d0f4ae09724e52e7c36e329f0cf",
+      "inputHash": "168bcd6f061743ffd65761673be38ca77f4626520c04fd7926e73fd65c8618cc",
+      "createdAt": "2026-10-31T15:58:25.640Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "at anonymous entry (entry/src/main/ets/DemoSession.ets:244:30)",
+      "missing": []
+    }
+  ],
+  "data": {
+    "facts": {
+      "family": "js",
+      "errorName": "SyntaxError",
+      "message": "Unexpected end in JSON at position 9, {\"t*t*e\":",
+      "frames": [
+        {
+          "raw": "at parseLabJson entry (entry/src/main/ets/utils/FaultCases.ets:37:66)",
+          "file": "entry/src/main/ets/utils/FaultCases.ets",
+          "line": 37,
+          "column": 66
+        },
+        {
+          "raw": "at crashInvalidJson entry (entry/src/main/ets/utils/FaultCases.ets:51:44)",
+          "file": "entry/src/main/ets/utils/FaultCases.ets",
+          "line": 51,
+          "column": 44
+        },
+        {
+          "raw": "at triggerLabCrash entry (entry/src/main/ets/utils/FaultCases.ets:93:24)",
+          "file": "entry/src/main/ets/utils/FaultCases.ets",
+          "line": 93,
+          "column": 24
+        },
+        {
+          "raw": "at anonymous entry (entry/src/main/ets/DemoSession.ets:244:30)",
+          "file": "entry/src/main/ets/DemoSession.ets",
+          "line": 244,
+          "column": 30
+        }
+      ],
+      "at": "2026-10-31 23:50:36.357",
+      "timeline": []
+    },
+    "candidates": [
+      {
+        "pattern": {
+          "id": "JS-JSON",
+          "mechanism": "JS-JSON",
+          "family": "js",
+          "classification": "mechanism",
+          "name": "JSON 格式非法",
+          "version": "HarmonyOS 6.0.0+; 具体 API 版本需结合调用核对",
+          "trigger": {
+            "errorName": "SyntaxError",
+            "message": "Unexpected .+ in JSON"
+          },
+          "required": [
+            "errorName",
+            "message",
+            "frames"
+          ],
+          "exclusions": [
+            "错误类型不一致",
+            "完整消息未匹配",
+            "缺少崩溃帧"
+          ],
+          "cause": "JSON 格式非法",
+          "fix": "定位解析源与编码，拒绝截断或非 JSON 内容",
+          "verify": "复现相同输入和调用路径，加入有效/无效边界回归，确认无同类 faultlog；不吞掉异常制造通过",
+          "source": {
+            "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+            "version": "1.4.0",
+            "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+            "section": "SyntaxError / JSON 格式非法"
+          },
+          "positive": {
+            "family": "js",
+            "errorName": "SyntaxError",
+            "message": "Unexpected token in JSON",
+            "frames": [
+              {
+                "raw": "at example (entry/src/main/ets/pages/Index.ets:12:4)"
+              }
+            ],
+            "timeline": []
+          },
+          "negative": {
+            "family": "js",
+            "errorName": "UnmatchedError",
+            "message": "Unexpected token in JSON",
+            "frames": [
+              {
+                "raw": "at example"
+              }
+            ],
+            "timeline": []
+          }
+        },
+        "confidence": 0.85,
+        "evidenceIds": [
+          "fact:errorName",
+          "fact:message",
+          "fact:frame:0"
+        ]
+      }
+    ],
+    "top1": {
+      "pattern": {
+        "id": "JS-JSON",
+        "mechanism": "JS-JSON",
+        "family": "js",
+        "classification": "mechanism",
+        "name": "JSON 格式非法",
+        "version": "HarmonyOS 6.0.0+; 具体 API 版本需结合调用核对",
+        "trigger": {
+          "errorName": "SyntaxError",
+          "message": "Unexpected .+ in JSON"
+        },
+        "required": [
+          "errorName",
+          "message",
+          "frames"
+        ],
+        "exclusions": [
+          "错误类型不一致",
+          "完整消息未匹配",
+          "缺少崩溃帧"
+        ],
+        "cause": "JSON 格式非法",
+        "fix": "定位解析源与编码，拒绝截断或非 JSON 内容",
+        "verify": "复现相同输入和调用路径，加入有效/无效边界回归，确认无同类 faultlog；不吞掉异常制造通过",
+        "source": {
+          "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+          "version": "1.4.0",
+          "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+          "section": "SyntaxError / JSON 格式非法"
+        },
+        "positive": {
+          "family": "js",
+          "errorName": "SyntaxError",
+          "message": "Unexpected token in JSON",
+          "frames": [
+            {
+              "raw": "at example (entry/src/main/ets/pages/Index.ets:12:4)"
+            }
+          ],
+          "timeline": []
+        },
+        "negative": {
+          "family": "js",
+          "errorName": "UnmatchedError",
+          "message": "Unexpected token in JSON",
+          "frames": [
+            {
+              "raw": "at example"
+            }
+          ],
+          "timeline": []
+        }
+      },
+      "confidence": 0.85,
+      "evidenceIds": [
+        "fact:errorName",
+        "fact:message",
+        "fact:frame:0"
+      ]
+    },
+    "redactedLog": "{\"caught_by_errormanager\":false,\"message\":\"Unexpected end in JSON at position 9, {\\\"t*t*e\\\":\",\"name\":\"SyntaxError\",\"stack\":\"    at parseLabJson entry (entry/src/main/ets/utils/FaultCases.ets:37:66)\\n    at crashInvalidJson entry (entry/src/main/ets/utils/FaultCases.ets:51:44)\\n    at triggerLabCrash entry (entry/src/main/ets/utils/FaultCases.ets:93:24)\\n    at anonymous entry (entry/src/main/ets/DemoSession.ets:244:30)\\nHybridStack:\\n#00 pc 00000000004bed0c /system/lib64/platformsdk/libark_jsruntime.so(cd21fadf71156570d4553a37d12972ee)\\n#01 pc 00000000005a8ba8 /system/lib64/platformsdk/libark_jsruntime.so(cd21fadf71156570d4553a37d12972ee)\\n#02 pc 00000000005a84a4 /system/lib64/platformsdk/libark_jsruntime.so(cd21fadf71156570d4553a37d12972ee)\\n#03 pc 00000000003d2598 /system/lib64/platformsdk/libark_jsruntime.so(cd21fadf71156570d4553a37d12972ee)\\n#04 pc 00000000003caf04 /system/lib64/platformsdk/libark_jsruntime.so(panda::ecmascript::ObjectFactory::GetJSError(panda::ecmascript::base::ErrorType const&, char const*, panda::ecmascript::StackCheck)+240)(cd21fadf71156570d4553a37d12972ee)\\n#05 pc 00000000003bf52c /system/lib64/platformsdk/libark_jsruntime.so(cd21fadf71156570d4553a37d12972ee)\\n#06 pc 00000000003bb680 /system/lib64/platformsdk/libark_jsruntime.so(panda::ecmascript::base::Utf8JsonParser::Parse(panda::ecmascript::JSHandle<panda::ecmascript::EcmaString> const&)+1244)(cd21fadf71156570d4553a37d12972ee)\\n#07 pc 00000000003ba7ac /system/lib64/platformsdk/libark_jsruntime.so(cd21fadf71156570d4553a37d12972ee)\\n#08 pc 0000000000e884fc /system/lib64/module/arkcompiler/stub.an(RTStub_PushCallArgsAndDispatchNative+44)\\n#09 pc 0000000000e4307c /system/lib64/module/arkcompiler/stub.an(BCStub_HandleCallthis1withnameImm8Id16V8V8StwCopy+428)\\n#10 at parseLabJson entry (entry/src/main/ets/utils/FaultCases.ets:37:66)\\n#11 at crashInvalidJson entry (entry/src/main/ets/utils/FaultCases.ets:51:44)\\n#12 at triggerLabCrash entry (entry/src/main/ets/utils/FaultCases.ets:93:24)\\n#13 at anonymous entry (entry/src/main/ets/DemoSession.ets:244:30)\\n#14 pc 0000000000468b70 /system/lib64/platformsdk/libark_jsruntime.so(cd21fadf71156570d4553a37d12972ee)\\n#15 pc 0000000000467fd8 /system/lib64/platformsdk/libark_jsruntime.so(panda::FunctionRef::CallForNapi(panda::ecmascript::EcmaVM const*, panda::JSValueRef*, panda::JSValueRef* const*, int)+528)(cd21fadf71156570d4553a37d12972ee)\\n#16 pc 0000000000056d28 /system/lib64/platformsdk/libace_napi.z.so(napi_call_function+216)(daaf841342c03d4272825e583f5d8954)\\n#17 pc 000000000000b194 /system/lib64/platformsdk/libtimer.z.so(94be417d4e5d278eb86e836239dbd10b)\\n#18 pc 0000000000015d6c /system/lib64/platformsdk/libuv.so(2f80c4c7008ea3d584b8f5d8a7da8774)\\n#19 pc 000000000001cdac /system/lib64/platformsdk/libuv.so(uv_run+816)(2f80c4c7008ea3d584b8f5d8a7da8774)\\n#20 pc 000000000007b244 /system/lib64/platformsdk/libruntime.z.so(OHOS::AbilityRuntime::OHOSLoopHandler::OnTriggered()+108)(818510b1fbc4b2bb5221fad12c55d349)\\n#21 pc 000000000007b4ec /system/lib64/platformsdk/libruntime.z.so(818510b1fbc4b2bb5221fad12c55d349)\\n#22 pc 0000000000016224 /system/lib64/chipset-sdk-sp/libeventhandler.z.so(36b20fc1ac06e17c0f468c7fcfda7875)\\n#23 pc 00000000000413a0 /system/lib64/chipset-sdk-sp/libeventhandler.z.so(OHOS::AppExecFwk::EventRunner::Run()+384)(36b20fc1ac06e17c0f468c7fcfda7875)\\n#24 pc 00000000000dfe60 /system/lib64/platformsdk/libappkit_native.z.so(OHOS::AppExecFwk::MainThread::Start()+316)(8493e3b42fe989a2b9012832f87697b3)\\n#25 pc 000000000000b6e4 /system/lib64/appspawn/appspawn/libappspawn_ace.z.so(116a38710f3eb6b454aa1fa424bf6c78)\\n#26 pc 000000000000d688 /system/bin/appspawn(92c430ca1af8504181246c9ecb517358)\\n#27 pc 000000000001bf64 /system/bin/appspawn(92c430ca1af8504181246c9ecb517358)\\n#28 pc 000000000001abb4 /system/bin/appspawn(92c430ca1af8504181246c9ecb517358)\\n#29 pc 0000000000017838 /system/bin/appspawn(92c430ca1af8504181246c9ecb517358)\\n#30 pc 0000000000017ba8 /system/lib64/chipset-sdk-sp/libbegetutil.z.so(34af4fa473904a1dfa1888e1d813304c)\\n#31 pc 00000000000174c0 /system/lib64/chipset-sdk-sp/libbegetutil.z.so(34af4fa473904a1dfa1888e1d813304c)\\n#32 pc 00000000000146a8 /system/lib64/chipset-sdk-sp/libbegetutil.z.so(34af4fa473904a1dfa1888e1d813304c)\\n#33 pc 0000000000014090 /system/lib64/chipset-sdk-sp/libbegetutil.z.so(34af4fa473904a1dfa1888e1d813304c)\\n#34 pc 00000000000140d8 /system/bin/appspawn(92c430ca1af8504181246c9ecb517358)\\n#35 pc 0000000000011630 /system/bin/appspawn(92c430ca1af8504181246c9ecb517358)\\n#36 pc 00000000000b605c /system/lib/ld-musl-aarch64.so.1(77fdad51201a81dfa2fcf24f95b652bb)\\n#37 pc 000000000000d378 /system/bin/appspawn(92c430ca1af8504181246c9ecb517358)\\n\",\"thread_name\":\"mate.debug.demo\",\"uncatchable_fault\":false}\nGenerated by HiviewDFX@OpenHarmony\n================================================================\nDevice info:HUAWEI Pura 70 Pro+\nBuild info:HBN-AL80 7.0.0.111(SP10C00E111R5P2)\nDeviceDebuggable:No\nFingerprint:3f3121c0f4cfffca58779fb3d0f26de5fcaaec69b3aabb65673c12f6edb7658c\nTimestamp:2026-10-31 23:50:36.357\nModule name:io.ohmate.debug.demo\nReleaseType:debug\nCpuAbi:arm64-v8a\nVersion:1.0.0\nVersionCode:1000000\nIsSystemApp:No\nPreInstalled:No\nForeground:Yes\nPid:5522\nUid:20020247\nProcess name:io.ohmate.debug.demo\nApp running unique id:9162110992659940447\nProcess life time:282s\nProcess Memory(kB): 243417(Rss)\nDevice Memory(kB): Total 15994124, Free 1448968, Available 8194048\nPage switch history:\n  23:50:12.234 /ets/pages/Index:FaultLab\n  23:49:37.357 /ets/pages/Index:ohmate.timeline\n  23:48:51.107 /ets/pages/Index:navBar\n  23:48:48.560 /ets/pages/Index:FaultLab\n  23:48:22.406 /ets/pages/Index:navBar\n  23:46:50.822 /ets/pages/Index:FaultLab\n  23:45:56.165 :enters foreground\nReason:SyntaxError\nError name:SyntaxError\nError message:Unexpected end in JSON at position 9, {\"t*t*e\":\nStacktrace:\n    at parseLabJson entry (entry/src/main/ets/utils/FaultCases.ets:37:66)\n    at crashInvalidJson entry (entry/src/main/ets/utils/FaultCases.ets:51:44)\n    at triggerLabCrash entry (entry/src/main/ets/utils/FaultCases.ets:93:24)\n    at anonymous entry (entry/src/main/ets/DemoSession.ets:244:30)\nHybridStack:\n#00 pc 00000000004bed0c /system/lib64/platformsdk/libark_jsruntime.so(cd21fadf71156570d4553a37d12972ee)\n#01 pc 00000000005a8ba8 /system/lib64/platformsdk/libark_jsruntime.so(cd21fadf71156570d4553a37d12972ee)\n#02 pc 00000000005a84a4 /system/lib64/platformsdk/libark_jsruntime.so(cd21fadf71156570d4553a37d12972ee)\n#03 pc 00000000003d2598 /system/lib64/platformsdk/libark_jsruntime.so(cd21fadf71156570d4553a37d12972ee)\n#04 pc 00000000003caf04 /system/lib64/platformsdk/libark_jsruntime.so(panda::ecmascript::ObjectFactory::GetJSError(panda::ecmascript::base::ErrorType const&, char const*, panda::ecmascript::StackCheck)+240)(cd21fadf71156570d4553a37d12972ee)\n#05 pc 00000000003bf52c /system/lib64/platformsdk/libark_jsruntime.so(cd21fadf71156570d4553a37d12972ee)\n#06 pc 00000000003bb680 /system/lib64/platformsdk/libark_jsruntime.so(panda::ecmascript::base::Utf8JsonParser::Parse(panda::ecmascript::JSHandle<panda::ecmascript::EcmaString> const&)+1244)(cd21fadf71156570d4553a37d12972ee)\n#07 pc 00000000003ba7ac /system/lib64/platformsdk/libark_jsruntime.so(cd21fadf71156570d4553a37d12972ee)\n#08 pc 0000000000e884fc /system/lib64/module/arkcompiler/stub.an(RTStub_PushCallArgsAndDispatchNative+44)\n#09 pc 0000000000e4307c /system/lib64/module/arkcompiler/stub.an(BCStub_HandleCallthis1withnameImm8Id16V8V8StwCopy+428)\n#10 at parseLabJson entry (entry/src/main/ets/utils/FaultCases.ets:37:66)\n#11 at crashInvalidJson entry (entry/src/main/ets/utils/FaultCases.ets:51:44)\n#12 at triggerLabCrash entry (entry/src/main/ets/utils/FaultCases.ets:93:24)\n#13 at anonymous entry (entry/src/main/ets/DemoSession.ets:244:30)\n#14 pc 0000000000468b70 /system/lib64/platformsdk/libark_jsruntime.so(cd21fadf71156570d4553a37d12972ee)\n#15 pc 0000000000467fd8 /system/lib64/platformsdk/libark_jsruntime.so(panda::FunctionRef::CallForNapi(panda::ecmascript::EcmaVM const*, panda::JSValueRef*, panda::JSValueRef* const*, int)+528)(cd21fadf71156570d4553a37d12972ee)\n#16 pc 0000000000056d28 /system/lib64/platformsdk/libace_napi.z.so(napi_call_function+216)(daaf841342c03d4272825e583f5d8954)\n#17 pc 000000000000b194 /system/lib64/platformsdk/libtimer.z.so(94be417d4e5d278eb86e836239dbd10b)\n#18 pc 0000000000015d6c /system/lib64/platformsdk/libuv.so(2f80c4c7008ea3d584b8f5d8a7da8774)\n#19 pc 000000000001cdac /system/lib64/platformsdk/libuv.so(uv_run+816)(2f80c4c7008ea3d584b8f5d8a7da8774)\n#20 pc 000000000007b244 /system/lib64/platformsdk/libruntime.z.so(OHOS::AbilityRuntime::OHOSLoopHandler::OnTriggered()+108)(818510b1fbc4b2bb5221fad12c55d349)\n#21 pc 000000000007b4ec /system/lib64/platformsdk/libruntime.z.so(818510b1fbc4b2bb5221fad12c55d349)\n#22 pc 0000000000016224 /system/lib64/chipset-sdk-sp/libeventhandler.z.so(36b20fc1ac06e17c0f468c7fcfda7875)\n#23 pc 00000000000413a0 /system/lib64/chipset-sdk-sp/libeventhandler.z.so(OHOS::AppExecFwk::EventRunner::Run()+384)(36b20fc1ac06e17c0f468c7fcfda7875)\n#24 pc 00000000000dfe60 /system/lib64/platformsdk/libappkit_native.z.so(OHOS::AppExecFwk::MainThread::Start()+316)(8493e3b42fe989a2b9012832f87697b3)\n#25 pc 000000000000b6e4 /system/lib64/appspawn/appspawn/libappspawn_ace.z.so(116a38710f3eb6b454aa1fa424bf6c78)\n#26 pc 000000000000d688 /system/bin/appspawn(92c430ca1af8504181246c9ecb517358)\n#27 pc 000000000001bf64 /system/bin/appspawn(92c430ca1af8504181246c9ecb517358)\n#28 pc 000000000001abb4 /system/bin/appspawn(92c430ca1af8504181246c9ecb517358)\n#29 pc 0000000000017838 /system/bin/appspawn(92c430ca1af8504181246c9ecb517358)\n#30 pc 0000000000017ba8 /system/lib64/chipset-sdk-sp/libbegetutil.z.so(34af4fa473904a1dfa1888e1d813304c)\n#31 pc 00000000000174c0 /system/lib64/chipset-sdk-sp/libbegetutil.z.so(34af4fa473904a1dfa1888e1d813304c)\n#32 pc 00000000000146a8 /system/lib64/chipset-sdk-sp/libbegetutil.z.so(34af4fa473904a1dfa1888e1d813304c)\n#33 pc 0000000000014090 /system/lib64/chipset-sdk-sp/libbegetutil.z.so(34af4fa473904a1dfa1888e1d813304c)\n#34 pc 00000000000140d8 /system/bin/appspawn(92c430ca1af8504181246c9ecb517358)\n#35 pc 0000000000011630 /system/bin/appspawn(92c430ca1af8504181246c9ecb517358)\n#36 pc 00000000000b605c /system/lib/ld-musl-aarch64.so.1(77fdad51201a81dfa2fcf24f95b652bb)\n#37 pc 000000000000d378 /system/bin/appspawn(92c430ca1af8504181246c9ecb517358)\n\nHiLog:\n10-31 23:47:22.373  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 0\n10-31 23:47:22.374  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 1\n10-31 23:47:22.375  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 2\n10-31 23:47:22.376  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 3\n10-31 23:47:22.376  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 4\n10-31 23:47:22.376  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 5\n10-31 23:47:22.376  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 6\n10-31 23:47:22.376  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 7\n10-31 23:47:22.376  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 8\n10-31 23:47:22.377  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 9\n10-31 23:47:22.377  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 10\n10-31 23:47:22.377  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 11\n10-31 23:47:22.377  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 12\n10-31 23:47:22.377  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 13\n10-31 23:47:22.378  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 14\n10-31 23:47:22.378  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 15\n10-31 23:47:22.378  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 16\n10-31 23:47:22.378  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 17\n10-31 23:47:22.378  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 18\n10-31 23:47:22.378  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 19\n10-31 23:47:22.379  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 20\n10-31 23:47:22.379  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 21\n10-31 23:47:22.379  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 22\n10-31 23:47:22.379  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 23\n10-31 23:47:22.379  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 24\n10-31 23:47:22.379  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 25\n10-31 23:47:22.380  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 26\n10-31 23:47:22.380  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 27\n10-31 23:47:22.380  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 28\n10-31 23:47:22.380  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 29\n10-31 23:47:22.380  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 30\n10-31 23:47:22.380  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 31\n10-31 23:47:22.381  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 32\n10-31 23:47:22.381  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 33\n10-31 23:47:22.381  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 34\n10-31 23:47:22.381  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 35\n10-31 23:47:22.381  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 36\n10-31 23:47:22.381  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 37\n10-31 23:47:22.382  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 38\n10-31 23:47:22.382  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 39\n10-31 23:47:22.382  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 40\n10-31 23:47:22.382  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 41\n10-31 23:47:22.382  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 42\n10-31 23:47:22.382  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 43\n10-31 23:47:22.382  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 44\n10-31 23:47:22.382  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 45\n10-31 23:47:22.382  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 46\n10-31 23:47:22.382  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 47\n10-31 23:47:22.383  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 48\n10-31 23:47:22.383  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 49\n10-31 23:47:22.383  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 50\n10-31 23:47:22.383  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 51\n10-31 23:47:22.383  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 52\n10-31 23:47:22.383  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 53\n10-31 23:47:22.383  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 54\n10-31 23:47:22.383  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 55\n10-31 23:47:22.383  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 56\n10-31 23:47:22.383  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 57\n10-31 23:47:22.384  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 58\n10-31 23:47:22.384  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 59\n10-31 23:47:22.384  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 60\n10-31 23:47:22.384  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 61\n10-31 23:47:22.384  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 62\n10-31 23:47:22.384  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 63\n10-31 23:47:22.384  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 64\n10-31 23:47:22.384  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 65\n10-31 23:47:22.384  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 66\n10-31 23:47:22.384  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 67\n10-31 23:47:22.385  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 68\n10-31 23:47:22.385  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 69\n10-31 23:47:22.385  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 70\n10-31 23:47:22.385  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 71\n10-31 23:47:22.386  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 72\n10-31 23:47:22.386  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 73\n10-31 23:47:22.386  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 74\n10-31 23:47:22.386  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 75\n10-31 23:47:22.386  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 76\n10-31 23:47:22.386  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 77\n10-31 23:47:22.386  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 78\n10-31 23:47:22.386  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 79\n10-31 23:47:22.386  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 80\n10-31 23:47:22.387  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 81\n10-31 23:47:22.387  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 82\n10-31 23:47:22.387  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 83\n10-31 23:47:22.387  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 84\n10-31 23:47:22.387  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 85\n10-31 23:47:22.387  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 86\n10-31 23:47:22.387  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 87\n10-31 23:47:22.387  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 88\n10-31 23:47:22.387  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 89\n10-31 23:47:22.387  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 90\n10-31 23:47:22.387  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 91\n10-31 23:47:22.388  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 92\n10-31 23:47:22.388  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 93\n10-31 23:47:22.388  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 94\n10-31 23:47:22.388  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 95\n10-31 23:47:22.388  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 96\n10-31 23:47:22.388  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 97\n10-31 23:47:22.388  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 98\n10-31 23:47:22.388  5522  5522 I A03D00/io.ohmate.debug.demo/JSAPP: development log burst 99\n10-31 23:50:26.191  5522  5522 W C01400/io.ohmate.debug.demo/Vsync: PrintRequestTs: recv vsync timestamp, from:WM_5522, now:8727306467418, fromRsTs:8727305815256, timeInterval:652162ns\n10-31 23:50:26.649  5522  5522 I C02805/io.ohmate.debug.demo/InputKeyFlow: [P:D:8555|249]ac: down: 8555\n10-31 23:50:26.649  5522  5522 I C02805/io.ohmate.debug.demo/InputKeyFlow: [P:D:8555|708]recv\n10-31 23:50:26.649  5522  5522 I C04213/io.ohmate.debug.demo/InputKeyFlow: HandleInputEvent: eid:66,InputId:8555,wid:56,ac:2\n10-31 23:50:26.651  5522  5522 I C03951/io.ohmate.debug.demo/InputKeyFlow: [(100000:100000:scope)] ITK Id:8555, fId:10000, T:0, I=0, M=0\n10-31 23:50:26.654  5522  5522 I C03951/io.ohmate.debug.demo/InputKeyFlow: [(100000:100000:scope)] ITK Id:8555, TTHNI:fId: 10000{ T: AlertDialog, D: 2 };{ T: Scroll, D: 4 };{ T: Button, D: 7 };\n10-31 23:50:26.654  5522  5522 I C03951/io.ohmate.debug.demo/InputKeyFlow: [(100000:100000:scope)] ITK Id:8555, TTHRTI: T ClickRecognizer info: { T: Scroll }; { T: Button }; { T: AlertDialog };T PanRecognizer info: { T: Scroll };\n10-31 23:50:26.654  5522  5522 I C03945/io.ohmate.debug.demo/AceStateStyle: [(100000:100000:scope)] Handle TouchDown event node: Button\n10-31 23:50:26.757  5522  5522 I C02805/io.ohmate.debug.demo/InputKeyFlow: [P:U:8556|249]ac: up: 8556\n10-31 23:50:26.757  5522  5522 I C02805/io.ohmate.debug.demo/InputKeyFlow: [P:U:8556|708]recv\n10-31 23:50:26.757  5522  5522 I C04213/io.ohmate.debug.demo/InputKeyFlow: HandleInputEvent: eid:67,InputId:8556,wid:56,ac:4\n10-31 23:50:26.759  5522  5522 I C03951/io.ohmate.debug.demo/InputKeyFlow: [(100000:100000:scope)] ITK Id:8556, fId:10000, T:1, I=0, M=0\n10-31 23:50:26.759  5522  5522 I C03945/io.ohmate.debug.demo/AceStateStyle: [(100000:100000:scope)] Handle TouchUp or Cancel event node: Button\n10-31 23:50:26.759  5522  5522 I C0391E/io.ohmate.debug.demo/AceGesture: [(100000:100000:scope)] Click try accept Scroll\n10-31 23:50:26.759  5522  5522 I C0390B/io.ohmate.debug.demo/AceScrollable: [(100000:100000:scope)] Scrollable GestureJudge:0, 0\n10-31 23:50:26.759  5522  5522 I C0391E/io.ohmate.debug.demo/AceGesture: [(100000:100000:scope)] Click gesture judge reject\n10-31 23:50:26.759  5522  5522 I C0391E/io.ohmate.debug.demo/AceGesture: [(100000:100000:scope)] Click try accept Button\n10-31 23:50:26.760  5522  5522 I C03951/io.ohmate.debug.demo/InputKeyFlow: [(100000:100000:scope)] CLK RACC, T: Button\n10-31 23:50:26.760  5522  5522 I C0390F/io.ohmate.debug.demo/AceDialog: [(100000:100000:scope)] The current state of the dialog is DISAPPEARING.\n10-31 23:50:26.760  5522  5522 I C0390D/io.ohmate.debug.demo/AceOverlay: [(100000:100000:scope)] close dialog animation\n10-31 23:50:26.760  5522  5522 W C0390D/io.ohmate.debug.demo/AceOverlay: [(100000:100000:scope)] not find mask dialog 822 in maskNodeIdMap\n10-31 23:50:26.980  5522  5522 I C0390F/io.ohmate.debug.demo/AceDialog: [(100000:100000:scope)] post dialog finish event enter\n10-31 23:50:26.980  5522  5522 I C0390F/io.ohmate.debug.demo/AceDialog: [(100000:100000:scope)] The current state of the dialog is DISAPPEARED.\n10-31 23:50:26.980  5522  5522 I C0390F/io.ohmate.debug.demo/AceDialog: [(100000:100000:scope)] on dialog/822 close event enter\n10-31 23:50:26.980  5522  5522 I C03900/io.ohmate.debug.demo/Ace: [(100000:100000:scope)] Pop node level order. nodeId: 822, levelOrder: 0.000000\n10-31 23:50:26.980  5522  5522 I C0391C/io.ohmate.debug.demo/AceFocus: [(100000:100000:scope)] view: AlertDialog/822 close\n10-31 23:50:26.980  5522  5522 I C0391C/io.ohmate.debug.demo/AceFocus: [(100000:100000:scope)] View: AlertDialog/822 lost focus\n10-31 23:50:26.980  5522  5522 I C0391C/io.ohmate.debug.demo/AceFocus: [(100000:100000:scope)] AlertDialog/secure_fieldtrigger onBlurInternal by 3\n10-31 23:50:26.980  5522  5522 I C0391C/io.ohmate.debug.demo/AceFocus: [(100000:100000:scope)] Scope(Column/825) has no last focusNode.\n10-31 23:50:26.987  5522  5522 I C0391C/io.ohmate.debug.demo/AceFocus: [(100000:100000:scope)] Request focus on focusView: NavDestination/742.\n10-31 23:50:26.987  5522  5522 I C0391C/io.ohmate.debug.demo/AceFocus: [(100000:100000:scope)] FocusSwitch end, NULL/secure_field onBlur, NavDestination/secure_field onFocus, start: 2, end: 1, update: 2\n10-31 23:50:26.987  5522  5522 I C03933/io.ohmate.debug.demo/AceKeyboard: [(100000:100000:scope)] focus:NavDestination/742\n10-31 23:50:26.987  5522  5522 I C03933/io.ohmate.debug.demo/AceKeyboard: [(100000:100000:scope)] NavDestination/742 notNeedKB\n10-31 23:50:28.323  5522  5565 I C01D02/io.ohmate.debug.demo/accessibility_asacfwk: [(NotifyStateChanged:771)]observers size is 1\n10-31 23:50:28.323  5522  5565 I C01D02/io.ohmate.debug.demo/accessibility_asacfwk: [(NotifyStateChanged:771)]observers size is 1\n10-31 23:50:28.324  5522  5522 I C01D02/io.ohmate.debug.demo/accessibility_asacfwk: [(RegisterElementOperator:431)]Register windowId[56] start\n10-31 23:50:29.071  5522  6058 W C03F00/io.ohmate.debug.demo/ArkCompiler: [debugger] DebuggerImpl::NotifyScriptParsed: Script already been parsed: url: entry|@ohmate/debug-kit|0.1.0|src/main/ets/ProcessProbe.ts fileName: /data/storage/el1/bundle/entry/ets/modules.abc\n10-31 23:50:29.105  5522  5565 I C01D02/io.ohmate.debug.demo/accessibility_asacfwk: [(NotifyStateChanged:771)]observers size is 1\n10-31 23:50:29.105  5522  5565 I C01D02/io.ohmate.debug.demo/accessibility_asacfwk: [(NotifyStateChanged:771)]observers size is 1\n10-31 23:50:29.106  5522  5522 I C01D02/io.ohmate.debug.demo/accessibility_asacfwk: [(DeregisterElementOperator:512)]Deregister windowId[56] start\n10-31 23:50:30.614  5522  5565 I C01D02/io.ohmate.debug.demo/accessibility_asacfwk: [(NotifyStateChanged:771)]observers size is 1\n10-31 23:50:30.615  5522  5565 I C01D02/io.ohmate.debug.demo/accessibility_asacfwk: [(NotifyStateChanged:771)]observers size is 1\n10-31 23:50:30.615  5522  5522 I C01D02/io.ohmate.debug.demo/accessibility_asacfwk: [(RegisterElementOperator:431)]Register windowId[56] start\n10-31 23:50:31.406  5522  5565 I C01D02/io.ohmate.debug.demo/accessibility_asacfwk: [(NotifyStateChanged:771)]observers size is 1\n10-31 23:50:31.406  5522  5565 I C01D02/io.ohmate.debug.demo/accessibility_asacfwk: [(NotifyStateChanged:771)]observers size is 1\n10-31 23:50:31.406  5522  5522 I C01D02/io.ohmate.debug.demo/accessibility_asacfwk: [(DeregisterElementOperator:512)]Deregister windowId[56] start\n10-31 23:50:32.729  5522  5522 I C02805/io.ohmate.debug.demo/InputKeyFlow: [P:D:8557|249]ac: down: 8557\n10-31 23:50:32.729  5522  5522 I C02805/io.ohmate.debug.demo/InputKeyFlow: [P:D:8557|708]recv\n10-31 23:50:32.729  5522  5522 I C04213/io.ohmate.debug.demo/InputKeyFlow: HandleInputEvent: eid:68,InputId:8557,wid:56,ac:2\n10-31 23:50:32.732  5522  5522 I C03951/io.ohmate.debug.demo/InputKeyFlow: [(100000:100000:scope)] ITK Id:8557, fId:10000, T:0, I=0, M=0\n10-31 23:50:32.736  5522  5522 I C03951/io.ohmate.debug.demo/InputKeyFlow: [(100000:100000:scope)] ITK Id:8557, TTHNI:fId: 10000{ T: Scroll, D: 12 };{ T: Button, D: 17 };\n10-31 23:50:32.736  5522  5522 I C03951/io.ohmate.debug.demo/InputKeyFlow: [(100000:100000:scope)] ITK Id:8557, TTHRTI: T ClickRecognizer info: { T: Scroll }; { T: Button };T PanRecognizer info: { T: Scroll };\n10-31 23:50:32.737  5522  5522 I C03945/io.ohmate.debug.demo/AceStateStyle: [(100000:100000:scope)] Handle TouchDown event node: Button\n10-31 23:50:32.738  5522  5522 I C0394B/io.ohmate.debug.demo/AceScrollBar: [(100000:100000:scope)] inner scrollBar touch down, panDirection: 0\n10-31 23:50:32.832  5522  5522 I C02805/io.ohmate.debug.demo/InputKeyFlow: [P:U:8558|249]ac: up: 8558\n10-31 23:50:32.832  5522  5522 I C02805/io.ohmate.debug.demo/InputKeyFlow: [P:U:8558|708]recv\n10-31 23:50:32.832  5522  5522 I C04213/io.ohmate.debug.demo/InputKeyFlow: HandleInputEvent: eid:69,InputId:8558,wid:56,ac:4\n10-31 23:50:32.834  5522  5522 I C03951/io.ohmate.debug.demo/InputKeyFlow: [(100000:100000:scope)] ITK Id:8558, fId:10000, T:1, I=0, M=0\n10-31 23:50:32.834  5522  5522 I C03945/io.ohmate.debug.demo/AceStateStyle: [(100000:100000:scope)] Handle TouchUp or Cancel event node: Button\n10-31 23:50:32.834  5522  5522 I C0391E/io.ohmate.debug.demo/AceGesture: [(100000:100000:scope)] Click try accept Scroll\n10-31 23:50:32.834  5522  5522 I C0390B/io.ohmate.debug.demo/AceScrollable: [(100000:100000:scope)] Scrollable GestureJudge:0, 0\n10-31 23:50:32.834  5522  5522 I C0391E/io.ohmate.debug.demo/AceGesture: [(100000:100000:scope)] Click gesture judge reject\n10-31 23:50:32.834  5522  5522 I C0391E/io.ohmate.debug.demo/AceGesture: [(100000:100000:scope)] Click try accept Button\n10-31 23:50:32.834  5522  5522 I C03951/io.ohmate.debug.demo/InputKeyFlow: [(100000:100000:scope)] CLK RACC, T: Button\n10-31 23:50:32.837  5522  5522 I C0390F/io.ohmate.debug.demo/AceDialog: [(100000:100000:scope)] dialog GetContext fontScale : 1.000000\n10-31 23:50:32.838  5522  5522 I C0390F/io.ohmate.debug.demo/AceDialog: [(100000:100000:scope)] The current state of the dialog is APPEARING.\n10-31 23:50:32.838  5522  5522 I C0390D/io.ohmate.debug.demo/AceOverlay: [(100000:100000:scope)] AlertDialog node mount to root node\n10-31 23:50:32.838  5522  5522 I C03900/io.ohmate.debug.demo/Ace: [(100000:100000:scope)] Put node level order. nodeId: 837, levelOrder: 0.000000\n10-31 23:50:32.839  5522  5522 I C0390F/io.ohmate.debug.demo/AceDialog: [(100000:100000:scope)] safeAreaInsets: SafeAreaInsets left_: [start: 0, end: 0], top_: [start: 0, end: 128], right_: [start: 0, end: 0], bottom_: [start: 2750, end: 2844]\n10-31 23:50:32.839  5522  5522 I C0390C/io.ohmate.debug.demo/AceFont: [(100000:100000:scope)] MeasureTextSize [maxW:inf, H:63.000000],[w:108.000000, h:63.000000]\n10-31 23:50:32.839  5522  5522 I C0390C/io.ohmate.debug.demo/AceFont: [(100000:100000:scope)] MeasureTextSize [maxW:inf, H:63.000000],[w:270.000000, h:63.000000]\n10-31 23:50:32.840  5522  5522 I C0390F/io.ohmate.debug.demo/AceDialog: [(100000:100000:scope)] Border draw animation applied successfully\n10-31 23:50:32.986  5522  5522 I C0391C/io.ohmate.debug.demo/AceFocus: [(100000:100000:scope)] view: AlertDialog/837 show\n10-31 23:50:32.986  5522  5522 I C0391C/io.ohmate.debug.demo/AceFocus: [(100000:100000:scope)] View: NavDestination/742 lost focus\n10-31 23:50:32.987  5522  5522 I C0391C/io.ohmate.debug.demo/AceFocus: [(100000:100000:scope)] Scope(NavDestination/742) has no last focusNode.\n10-31 23:50:32.987  5522  5522 I C0390F/io.ohmate.debug.demo/AceDialog: [(100000:100000:scope)] The current state of the dialog is APPEARED.\n10-31 23:50:32.994  5522  5522 I C0391C/io.ohmate.debug.demo/AceFocus: [(100000:100000:scope)] Request focus on focusView: AlertDialog/837.\n10-31 23:50:32.994  5522  5522 I C0391C/io.ohmate.debug.demo/AceFocus: [(100000:100000:scope)] FocusSwitch end, NavDestination/secure_field onBlur, Column/secure_field onFocus, start: 2, end: 1, update: 2\n10-31 23:50:32.994  5522  5522 I C03933/io.ohmate.debug.demo/AceKeyboard: [(100000:100000:scope)] focus:Column/840\n10-31 23:50:32.994  5522  5522 I C03933/io.ohmate.debug.demo/AceKeyboard: [(100000:100000:scope)] Column/840 notNeedKB\n10-31 23:50:33.150  5522  6058 W C03F00/io.ohmate.debug.demo/ArkCompiler: [debugger] DebuggerImpl::NotifyScriptParsed: Script already been parsed: url: entry|@ohmate/debug-kit|0.1.0|src/main/ets/ProcessProbe.ts fileName: /data/storage/el1/bundle/entry/ets/modules.abc\n10-31 23:50:34.007  5522  5565 I C01D02/io.ohmate.debug.demo/accessibility_asacfwk: [(NotifyStateChanged:771)]observers size is 1\n10-31 23:50:34.007  5522  5565 I C01D02/io.ohmate.debug.demo/accessibility_asacfwk: [(NotifyStateChanged:771)]observers size is 1\n10-31 23:50:34.008  5522  5522 I C01D02/io.ohmate.debug.demo/accessibility_asacfwk: [(RegisterElementOperator:431)]Register windowId[56] start\n10-31 23:50:34.803  5522  5565 I C01D02/io.ohmate.debug.demo/accessibility_asacfwk: [(NotifyStateChanged:771)]observers size is 1\n10-31 23:50:34.803  5522  5565 I C01D02/io.ohmate.debug.demo/accessibility_asacfwk: [(NotifyStateChanged:771)]observers size is 1\n10-31 23:50:34.804  5522  5522 I C01D02/io.ohmate.debug.demo/accessibility_asacfwk: [(DeregisterElementOperator:512)]Deregister windowId[56] start\n10-31 23:50:36.111  5522  5522 I C02805/io.ohmate.debug.demo/InputKeyFlow: [P:D:8559|249]ac: down: 8559\n10-31 23:50:36.111  5522  5522 I C02805/io.ohmate.debug.demo/InputKeyFlow: [P:D:8559|708]recv\n10-31 23:50:36.111  5522  5522 I C04213/io.ohmate.debug.demo/InputKeyFlow: HandleInputEvent: eid:70,InputId:8559,wid:56,ac:2\n10-31 23:50:36.113  5522  5522 I C03951/io.ohmate.debug.demo/InputKeyFlow: [(100000:100000:scope)] ITK Id:8559, fId:10000, T:0, I=0, M=0\n10-31 23:50:36.114  5522  5522 I C03951/io.ohmate.debug.demo/InputKeyFlow: [(100000:100000:scope)] ITK Id:8559, TTHNI:fId: 10000{ T: AlertDialog, D: 2 };{ T: Scroll, D: 4 };{ T: Button, D: 7 };\n10-31 23:50:36.114  5522  5522 I C03951/io.ohmate.debug.demo/InputKeyFlow: [(100000:100000:scope)] ITK Id:8559, TTHRTI: T ClickRecognizer info: { T: Scroll }; { T: Button }; { T: AlertDialog };T PanRecognizer info: { T: Scroll };\n10-31 23:50:36.115  5522  5522 I C03945/io.ohmate.debug.demo/AceStateStyle: [(100000:100000:scope)] Handle TouchDown event node: Button\n10-31 23:50:36.216  5522  5522 I C02805/io.ohmate.debug.demo/InputKeyFlow: [P:U:8560|249]ac: up: 8560\n10-31 23:50:36.216  5522  5522 I C02805/io.ohmate.debug.demo/InputKeyFlow: [P:U:8560|708]recv\n10-31 23:50:36.216  5522  5522 I C04213/io.ohmate.debug.demo/InputKeyFlow: HandleInputEvent: eid:71,InputId:8560,wid:56,ac:4\n10-31 23:50:36.218  5522  5522 I C03951/io.ohmate.debug.demo/InputKeyFlow: [(100000:100000:scope)] ITK Id:8560, fId:10000, T:1, I=0, M=0\n10-31 23:50:36.218  5522  5522 I C03945/io.ohmate.debug.demo/AceStateStyle: [(100000:100000:scope)] Handle TouchUp or Cancel event node: Button\n10-31 23:50:36.218  5522  5522 I C0391E/io.ohmate.debug.demo/AceGesture: [(100000:100000:scope)] Click try accept Scroll\n10-31 23:50:36.218  5522  5522 I C0390B/io.ohmate.debug.demo/AceScrollable: [(100000:100000:scope)] Scrollable GestureJudge:0, 0\n10-31 23:50:36.218  5522  5522 I C0391E/io.ohmate.debug.demo/AceGesture: [(100000:100000:scope)] Click gesture judge reject\n10-31 23:50:36.218  5522  5522 I C0391E/io.ohmate.debug.demo/AceGesture: [(100000:100000:scope)] Click try accept Button\n10-31 23:50:36.218  5522  5522 I C03951/io.ohmate.debug.demo/InputKeyFlow: [(100000:100000:scope)] CLK RACC, T: Button\n10-31 23:50:36.222  5522  5522 I C0390F/io.ohmate.debug.demo/AceDialog: [(100000:100000:scope)] The current state of the dialog is DISAPPEARING.\n10-31 23:50:36.222  5522  5522 I C0390D/io.ohmate.debug.demo/AceOverlay: [(100000:100000:scope)] close dialog animation\n10-31 23:50:36.222  5522  5522 W C0390D/io.ohmate.debug.demo/AceOverlay: [(100000:100000:scope)] not find mask dialog 837 in maskNodeIdMap\n10-31 23:50:36.328  5522  5522 W C03F00/io.ohmate.debug.demo/ArkCompiler: [default] [CallForNapi] occur exception need return\n10-31 23:50:36.328  5522  5522 W C03F01/io.ohmate.debug.demo/NAPI: [napi_call_function] pending exception when js function called, print exception info: \n10-31 23:50:36.328  5522  5522 E C03F00/io.ohmate.debug.demo/ArkCompiler: SyntaxError: Unexpected end in JSON\n10-31 23:50:36.328  5522  5522 E C03F00/io.ohmate.debug.demo/ArkCompiler:     at parseLabJson entry (entry/src/main/ets/utils/FaultCases.ets:37:66)\n10-31 23:50:36.328  5522  5522 E C03F00/io.ohmate.debug.demo/ArkCompiler:     at crashInvalidJson entry (entry/src/main/ets/utils/FaultCases.ets:51:44)\n10-31 23:50:36.328  5522  5522 E C03F00/io.ohmate.debug.demo/ArkCompiler:     at triggerLabCrash entry (entry/src/main/ets/utils/FaultCases.ets:93:24)\n10-31 23:50:36.328  5522  5522 E C03F00/io.ohmate.debug.demo/ArkCompiler:     at anonymous entry (entry/src/main/ets/DemoSession.ets:244:30)\n10-31 23:50:36.328  5522  5522 E C03F05/io.ohmate.debug.demo/NAPI: Pending exception in TimerCallback. Triggering HandleUncaughtException\n10-31 23:50:36.352  5522  5522 I C03F00/io.ohmate.debug.demo/ArkCompiler: [ecmascript] Add reference, count: 1\n10-31 23:50:36.358  5522  5522 W C01317/io.ohmate.debug.demo/AppKit: [MTHRD2308]hisysevent write result=0, send event [FRAMEWORK,JS_ERROR], packageName=io.ohmate.debug.demo, pid=5522, appRunningId=9162110992659940447, threadName=mate.debug.demo, isUncatchable=0, foreground=1\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: [MTHRD2357]\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: io.ohmate.debug.demo is about to exit due to RuntimeError\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: Error type:SyntaxError\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: Error name:SyntaxError\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: Error message:Unexpected end in JSON at position 9, {\"t*t*e\":\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: Stacktrace:\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit:     at parseLabJson entry (entry/src/main/ets/utils/FaultCases.ets:37:66)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit:     at crashInvalidJson entry (entry/src/main/ets/utils/FaultCases.ets:51:44)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit:     at triggerLabCrash entry (entry/src/main/ets/utils/FaultCases.ets:93:24)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit:     at anonymous entry (entry/src/main/ets/DemoSession.ets:244:30)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: HybridStack:\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #00 pc 00000000004bed0c /system/lib64/platformsdk/libark_jsruntime.so(cd21fadf71156570d4553a37d12972ee)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #01 pc 00000000005a8ba8 /system/lib64/platformsdk/libark_jsruntime.so(cd21fadf71156570d4553a37d12972ee)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #02 pc 00000000005a84a4 /system/lib64/platformsdk/libark_jsruntime.so(cd21fadf71156570d4553a37d12972ee)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #03 pc 00000000003d2598 /system/lib64/platformsdk/libark_jsruntime.so(cd21fadf71156570d4553a37d12972ee)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #04 pc 00000000003caf04 /system/lib64/platformsdk/libark_jsruntime.so(panda::ecmascript::ObjectFactory::GetJSError(panda::ecmascript::base::ErrorType const&, char const*, panda::ecmascript::StackCheck)+240)(cd21fadf71156570d4553a37d12972ee)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #05 pc 00000000003bf52c /system/lib64/platformsdk/libark_jsruntime.so(cd21fadf71156570d4553a37d12972ee)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #06 pc 00000000003bb680 /system/lib64/platformsdk/libark_jsruntime.so(panda::ecmascript::base::Utf8JsonParser::Parse(panda::ecmascript::JSHandle<panda::ecmascript::EcmaString> const&)+1244)(cd21fadf71156570d4553a37d12972ee)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #07 pc 00000000003ba7ac /system/lib64/platformsdk/libark_jsruntime.so(cd21fadf71156570d4553a37d12972ee)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #08 pc 0000000000e884fc /system/lib64/module/arkcompiler/stub.an(RTStub_PushCallArgsAndDispatchNative+44)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #09 pc 0000000000e4307c /system/lib64/module/arkcompiler/stub.an(BCStub_HandleCallthis1withnameImm8Id16V8V8StwCopy+428)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #10 at parseLabJson entry (entry/src/main/ets/utils/FaultCases.ets:37:66)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #11 at crashInvalidJson entry (entry/src/main/ets/utils/FaultCases.ets:51:44)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #12 at triggerLabCrash entry (entry/src/main/ets/utils/FaultCases.ets:93:24)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #13 at anonymous entry (entry/src/main/ets/DemoSession.ets:244:30)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #14 pc 0000000000468b70 /system/lib64/platformsdk/libark_jsruntime.so(cd21fadf71156570d4553a37d12972ee)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #15 pc 0000000000467fd8 /system/lib64/platformsdk/libark_jsruntime.so(panda::FunctionRef::CallForNapi(panda::ecmascript::EcmaVM const*, panda::JSValueRef*, panda::JSValueRef* const*, int)+528)(cd21fadf71156570d4553a37d12972ee)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #16 pc 0000000000056d28 /system/lib64/platformsdk/libace_napi.z.so(napi_call_function+216)(daaf841342c03d4272825e583f5d8954)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #17 pc 000000000000b194 /system/lib64/platformsdk/libtimer.z.so(94be417d4e5d278eb86e836239dbd10b)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #18 pc 0000000000015d6c /system/lib64/platformsdk/libuv.so(2f80c4c7008ea3d584b8f5d8a7da8774)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #19 pc 000000000001cdac /system/lib64/platformsdk/libuv.so(uv_run+816)(2f80c4c7008ea3d584b8f5d8a7da8774)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #20 pc 000000000007b244 /system/lib64/platformsdk/libruntime.z.so(OHOS::AbilityRuntime::OHOSLoopHandler::OnTriggered()+108)(818510b1fbc4b2bb5221fad12c55d349)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #21 pc 000000000007b4ec /system/lib64/platformsdk/libruntime.z.so(818510b1fbc4b2bb5221fad12c55d349)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #22 pc 0000000000016224 /system/lib64/chipset-sdk-sp/libeventhandler.z.so(36b20fc1ac06e17c0f468c7fcfda7875)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #23 pc 00000000000413a0 /system/lib64/chipset-sdk-sp/libeventhandler.z.so(OHOS::AppExecFwk::EventRunner::Run()+384)(36b20fc1ac06e17c0f468c7fcfda7875)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #24 pc 00000000000dfe60 /system/lib64/platformsdk/libappkit_native.z.so(OHOS::AppExecFwk::MainThread::Start()+316)(8493e3b42fe989a2b9012832f87697b3)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #25 pc 000000000000b6e4 /system/lib64/appspawn/appspawn/libappspawn_ace.z.so(116a38710f3eb6b454aa1fa424bf6c78)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #26 pc 000000000000d688 /system/bin/appspawn(92c430ca1af8504181246c9ecb517358)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #27 pc 000000000001bf64 /system/bin/appspawn(92c430ca1af8504181246c9ecb517358)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #28 pc 000000000001abb4 /system/bin/appspawn(92c430ca1af8504181246c9ecb517358)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #29 pc 0000000000017838 /system/bin/appspawn(92c430ca1af8504181246c9ecb517358)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #30 pc 0000000000017ba8 /system/lib64/chipset-sdk-sp/libbegetutil.z.so(34af4fa473904a1dfa1888e1d813304c)\n10-31 23:50:36.358  5522  5522 E C01317/io.ohmate.debug.demo/AppKit: #31 pc 00000000000174c0 /system/lib6\n10-31 23:50:36.358  5522  5522 I C01336/io.ohmate.debug.demo/AMS: [AMC1927]RecordAppWithReason pid:5522, uid:20020247, killId:2003\n10-31 23:50:36.358  5522  5522 W C01317/io.ohmate.debug.demo/AppKit: [MTHRD2364]Record result=0, send event [FRAMEWORK,PROCESS_KILL,JS_ERROR], pid=5522, processName=io.ohmate.debug.demo, msg=Kill Reason:Js Error, foreground=1, isUncatchable=0\n10-31 23:50:36.358  5522  5522 I C01317/io.ohmate.debug.demo/AppKit: [application_data_manager.cpp211]main thread\n10-31 23:50:36.358  5522  5522 I C01356/io.ohmate.debug.demo/Recovery: [app_recovery.cpp282]scheduleRecoverApp  begin\n",
+    "ai": {
+      "status": "completed",
+      "output": {
+        "patternId": "JS-JSON",
+        "confidence": 0.93,
+        "evidenceIds": [
+          "fact:errorName",
+          "fact:message",
+          "fact:frame:0"
+        ],
+        "explanation": "证据显示错误类型为 SyntaxError，报错消息包含“Unexpected end in JSON”，且首个崩溃帧位于 JSON 解析调用路径中，符合候选 JS-JSON 对“JSON 格式非法”的触发条件。",
+        "suggestions": [
+          "检查传入解析函数的字符串是否被截断或拼接不完整。",
+          "在解析前校验输入是否为完整合法的 JSON 内容。",
+          "补充有效与无效 JSON 边界回归，沿相同调用路径验证不再出现同类 faultlog。"
+        ]
+      },
+      "raw": "{\"patternId\":\"JS-JSON\",\"confidence\":0.93,\"evidenceIds\":[\"fact:errorName\",\"fact:message\",\"fact:frame:0\"],\"explanation\":\"证据显示错误类型为 SyntaxError，报错消息包含“Unexpected end in JSON”，且首个崩溃帧位于 JSON 解析调用路径中，符合候选 JS-JSON 对“JSON 格式非法”的触发条件。\",\"suggestions\":[\"检查传入解析函数的字符串是否被截断或拼接不完整。\",\"在解析前校验输入是否为完整合法的 JSON 内容。\",\"补充有效与无效 JSON 边界回归，沿相同调用路径验证不再出现同类 faultlog。\"]}",
+      "identity": {
+        "endpoint": "trae-cli",
+        "model": "gpt-5.4",
+        "provider": "trae-cli",
+        "temperature": 0,
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+      }
+    },
+    "markdown": "# OHMate Crash\n\n状态：incomplete\n\n输入：168bcd6f061743ffd65761673be38ca77f4626520c04fd7926e73fd65c8618cc\n\n# 日志事实\n\n知识版本：0.1.0\n\n知识内容：b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f\n\n模型身份：{\"endpoint\":\"trae-cli\",\"model\":\"gpt-5.4\",\"provider\":\"trae-cli\",\"temperature\":0,\"knowledgeHash\":\"b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f\"}\n\n类型：js\n\n错误：SyntaxError\n\n消息：Unexpected end in JSON at position 9, {\"t*t*e\":\n\n- at parseLabJson entry (entry/src/main/ets/utils/FaultCases.ets:37:66)\n- at crashInvalidJson entry (entry/src/main/ets/utils/FaultCases.ets:51:44)\n- at triggerLabCrash entry (entry/src/main/ets/utils/FaultCases.ets:93:24)\n- at anonymous entry (entry/src/main/ets/DemoSession.ets:244:30)\n\n# 知识匹配\n\n# Top 1 候选 JSON 格式非法\n\n置信度：0.85（规则匹配置信度，未校准概率）\n\n原因：JSON 格式非法\n\n证据：fact:errorName, fact:message, fact:frame:0\n\n建议：定位解析源与编码，拒绝截断或非 JSON 内容\n\n验证：复现相同输入和调用路径，加入有效/无效边界回归，确认无同类 faultlog；不吞掉异常制造通过\n\n来源：Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md · SyntaxError / JSON 格式非法\n\n# 本地模型建议\n\n状态：completed\n\n证据显示错误类型为 SyntaxError，报错消息包含“Unexpected end in JSON”，且首个崩溃帧位于 JSON 解析调用路径中，符合候选 JS-JSON 对“JSON 格式非法”的触发条件。\n\n- 检查传入解析函数的字符串是否被截断或拼接不完整。\n- 在解析前校验输入是否为完整合法的 JSON 内容。\n- 补充有效与无效 JSON 边界回归，沿相同调用路径验证不再出现同类 faultlog。\n\n# 缺失与限制\n\nsessionId 缺失，不能关联应用内上下文\n崩溃前时间线缺失\n\nNative 信号只确定故障类别；原始业务责任仍需现场证据。当前未执行 SourceMap/BuildId 反解。",
+    "html": "<!doctype html><html lang=\"zh-CN\"><meta charset=\"utf-8\"><title>OHMate Crash</title><style>body{font:15px/1.6 system-ui;margin:40px;max-width:1000px}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><pre># OHMate Crash\n\n状态：incomplete\n\n输入：168bcd6f061743ffd65761673be38ca77f4626520c04fd7926e73fd65c8618cc\n\n# 日志事实\n\n知识版本：0.1.0\n\n知识内容：b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f\n\n模型身份：{&quot;endpoint&quot;:&quot;trae-cli&quot;,&quot;model&quot;:&quot;gpt-5.4&quot;,&quot;provider&quot;:&quot;trae-cli&quot;,&quot;temperature&quot;:0,&quot;knowledgeHash&quot;:&quot;b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f&quot;}\n\n类型：js\n\n错误：SyntaxError\n\n消息：Unexpected end in JSON at position 9, {&quot;t*t*e&quot;:\n\n- at parseLabJson entry (entry/src/main/ets/utils/FaultCases.ets:37:66)\n- at crashInvalidJson entry (entry/src/main/ets/utils/FaultCases.ets:51:44)\n- at triggerLabCrash entry (entry/src/main/ets/utils/FaultCases.ets:93:24)\n- at anonymous entry (entry/src/main/ets/DemoSession.ets:244:30)\n\n# 知识匹配\n\n# Top 1 候选 JSON 格式非法\n\n置信度：0.85（规则匹配置信度，未校准概率）\n\n原因：JSON 格式非法\n\n证据：fact:errorName, fact:message, fact:frame:0\n\n建议：定位解析源与编码，拒绝截断或非 JSON 内容\n\n验证：复现相同输入和调用路径，加入有效/无效边界回归，确认无同类 faultlog；不吞掉异常制造通过\n\n来源：Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md · SyntaxError / JSON 格式非法\n\n# 本地模型建议\n\n状态：completed\n\n证据显示错误类型为 SyntaxError，报错消息包含“Unexpected end in JSON”，且首个崩溃帧位于 JSON 解析调用路径中，符合候选 JS-JSON 对“JSON 格式非法”的触发条件。\n\n- 检查传入解析函数的字符串是否被截断或拼接不完整。\n- 在解析前校验输入是否为完整合法的 JSON 内容。\n- 补充有效与无效 JSON 边界回归，沿相同调用路径验证不再出现同类 faultlog。\n\n# 缺失与限制\n\nsessionId 缺失，不能关联应用内上下文\n崩溃前时间线缺失\n\nNative 信号只确定故障类别；原始业务责任仍需现场证据。当前未执行 SourceMap/BuildId 反解。</pre></html>"
+  }
+}

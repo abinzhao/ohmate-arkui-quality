@@ -1,0 +1,20 @@
+{
+  "status": "passed",
+  "suite": "logs",
+  "cases": [
+    "F5: 真实console日志到达面板",
+    "F5: 暂停只冻结阅读",
+    "F5: 暂停期间新日志仍被采集并实际导出",
+    "F5: 恢复实时显示暂停期间的新日志",
+    "F5: 级别过滤显示真实空结果",
+    "F5: 取消清空保留日志",
+    "F5: 确认清空后显示空日志"
+  ],
+  "limitations": [
+    "API26 手机模拟器 UI 验证，非物理设备或官方独立指标",
+    "记录本机签名HAP哈希；设备安装目录不可读，安装身份另以官方run日志核对"
+  ],
+  "runnerHash": "e64d1e6e685379430cd8f7a26f8aa2ad8fd19eaf7a2f868187ef6a298ac0bc25",
+  "sourceHash": "2f3224db3992c2b461a15481a97ac964fb4b52dece8fbdbdbc71f7b0160e6ae6",
+  "builtHapHash": "5b984c057fe1488873ba0512cef79015fb06a7c42fad476ff59526d93cc22f3a"
+}

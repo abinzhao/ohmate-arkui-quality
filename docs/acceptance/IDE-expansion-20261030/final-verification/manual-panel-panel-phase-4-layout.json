@@ -1,0 +1,2700 @@
+[
+  {
+    "bounds": [
+      0,
+      0,
+      1308,
+      2880
+    ],
+    "children": [
+      {
+        "id": "demo-root",
+        "type": "Navigation",
+        "bounds": [
+          0,
+          137,
+          1308,
+          2880
+        ],
+        "children": [
+          {
+            "type": "Scroll",
+            "bounds": [
+              0,
+              137,
+              1308,
+              2782
+            ],
+            "scrollable": true,
+            "children": [
+              {
+                "type": "Text",
+                "text": "本地数据、请求与状态，连接真实调试能力。",
+                "bounds": [
+                  70,
+                  137,
+                  1121,
+                  187
+                ],
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "调试中心",
+                "bounds": [
+                  140,
+                  327,
+                  420,
+                  409
+                ],
+                "children": []
+              },
+              {
+                "id": "demo-status",
+                "type": "Text",
+                "text": "NETWORK_TIMEOUT",
+                "bounds": [
+                  140,
+                  451,
+                  578,
+                  504
+                ],
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "当前环境：local",
+                "bounds": [
+                  140,
+                  546,
+                  489,
+                  603
+                ],
+                "children": []
+              },
+              {
+                "type": "Button",
+                "text": "停用采集",
+                "bounds": [
+                  140,
+                  645,
+                  449,
+                  799
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Button",
+                "text": "打开面板",
+                "bounds": [
+                  477,
+                  645,
+                  786,
+                  799
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "响应式状态",
+                "bounds": [
+                  140,
+                  1037,
+                  490,
+                  1119
+                ],
+                "children": []
+              },
+              {
+                "id": "demo-counter",
+                "type": "Text",
+                "text": "0",
+                "bounds": [
+                  140,
+                  1161,
+                  224,
+                  1333
+                ],
+                "children": []
+              },
+              {
+                "id": "demo-count-button",
+                "type": "Button",
+                "text": "增加计数",
+                "bounds": [
+                  140,
+                  1375,
+                  476,
+                  1529
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "该计数来自 AppStorageV2，与检查面板共享同一对象。",
+                "bounds": [
+                  140,
+                  1571,
+                  1136,
+                  1677
+                ],
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "网络实验",
+                "bounds": [
+                  140,
+                  1887,
+                  420,
+                  1969
+                ],
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "真实请求仅访问本机18765端口；Mock来源会写入抓包记录。",
+                "bounds": [
+                  140,
+                  2011,
+                  1156,
+                  2117
+                ],
+                "children": []
+              },
+              {
+                "type": "Button",
+                "text": "network",
+                "bounds": [
+                  140,
+                  2159,
+                  440,
+                  2313
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Button",
+                "text": "success",
+                "bounds": [
+                  468,
+                  2159,
+                  753,
+                  2313
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Button",
+                "text": "empty",
+                "bounds": [
+                  781,
+                  2159,
+                  1038,
+                  2313
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Button",
+                "text": "error",
+                "bounds": [
+                  140,
+                  2341,
+                  365,
+                  2495
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Button",
+                "text": "timeout",
+                "bounds": [
+                  393,
+                  2341,
+                  683,
+                  2495
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "尚无缓存结果",
+                "bounds": [
+                  140,
+                  2565,
+                  414,
+                  2618
+                ],
+                "children": []
+              },
+              {
+                "type": "Button",
+                "text": "DetailDemo",
+                "bounds": [
+                  70,
+                  2758,
+                  449,
+                  2782
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Button",
+                "text": "WebDemo",
+                "bounds": [
+                  477,
+                  2758,
+                  825,
+                  2782
+                ],
+                "clickable": true,
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ohmate.overlay",
+        "type": "Stack",
+        "bounds": [
+          0,
+          137,
+          1308,
+          2782
+        ],
+        "hitTestBehavior": "Transparent",
+        "children": [
+          {
+            "type": "Text",
+            "text": "调试中心",
+            "bounds": [
+              70,
+              180,
+              378,
+              270
+            ],
+            "children": []
+          },
+          {
+            "type": "Text",
+            "text": "OHMate · HarmonyOS",
+            "bounds": [
+              70,
+              281,
+              507,
+              330
+            ],
+            "children": []
+          },
+          {
+            "id": "ohmate.fullscreen",
+            "type": "Button",
+            "bounds": [
+              930,
+              178,
+              1084,
+              332
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "id": "ohmate.close",
+            "type": "Button",
+            "bounds": [
+              1112,
+              178,
+              1266,
+              332
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "Text",
+            "text": "导出文件已就绪",
+            "bounds": [
+              70,
+              427,
+              943,
+              476
+            ],
+            "children": []
+          },
+          {
+            "type": "Button",
+            "text": "另存文件",
+            "bounds": [
+              943,
+              360,
+              1238,
+              514
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "id": "ohmate.navigation",
+            "type": "Navigation",
+            "bounds": [
+              0,
+              542,
+              1308,
+              2782
+            ],
+            "children": [
+              {
+                "type": "Scroll",
+                "bounds": [
+                  0,
+                  542,
+                  1308,
+                  2782
+                ],
+                "scrollable": true,
+                "children": [
+                  {
+                    "id": "ohmate.module.overview",
+                    "type": "Button",
+                    "bounds": [
+                      56,
+                      637,
+                      1252,
+                      903
+                    ],
+                    "clickable": true,
+                    "children": [
+                      {
+                        "type": "Text",
+                        "text": "设备与应用",
+                        "bounds": [
+                          246,
+                          693,
+                          1119,
+                          763
+                        ],
+                        "children": []
+                      },
+                      {
+                        "type": "Text",
+                        "text": "构建身份 · 设备信息 · 提单模板",
+                        "bounds": [
+                          246,
+                          777,
+                          1119,
+                          847
+                        ],
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": "ohmate.module.environment",
+                    "type": "Button",
+                    "bounds": [
+                      56,
+                      945,
+                      1252,
+                      1211
+                    ],
+                    "clickable": true,
+                    "children": [
+                      {
+                        "type": "Text",
+                        "text": "环境与配置",
+                        "bounds": [
+                          246,
+                          1001,
+                          1119,
+                          1071
+                        ],
+                        "children": []
+                      },
+                      {
+                        "type": "Text",
+                        "text": "环境切换 · 功能开关 · 呈现态",
+                        "bounds": [
+                          246,
+                          1085,
+                          1119,
+                          1155
+                        ],
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": "ohmate.module.network",
+                    "type": "Button",
+                    "bounds": [
+                      56,
+                      1253,
+                      1252,
+                      1519
+                    ],
+                    "clickable": true,
+                    "children": [
+                      {
+                        "type": "Text",
+                        "text": "网络",
+                        "bounds": [
+                          246,
+                          1309,
+                          1119,
+                          1379
+                        ],
+                        "children": []
+                      },
+                      {
+                        "type": "Text",
+                        "text": "请求详情 · Mock · 构造与重放",
+                        "bounds": [
+                          246,
+                          1393,
+                          1119,
+                          1463
+                        ],
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": "ohmate.module.data",
+                    "type": "Button",
+                    "bounds": [
+                      56,
+                      1561,
+                      1252,
+                      1827
+                    ],
+                    "clickable": true,
+                    "children": [
+                      {
+                        "type": "Text",
+                        "text": "数据与状态",
+                        "bounds": [
+                          246,
+                          1617,
+                          1119,
+                          1687
+                        ],
+                        "children": []
+                      },
+                      {
+                        "type": "Text",
+                        "text": "本地数据 · 状态映射 · 组件树",
+                        "bounds": [
+                          246,
+                          1701,
+                          1119,
+                          1771
+                        ],
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": "ohmate.module.logs",
+                    "type": "Button",
+                    "bounds": [
+                      56,
+                      1869,
+                      1252,
+                      2135
+                    ],
+                    "clickable": true,
+                    "children": [
+                      {
+                        "type": "Text",
+                        "text": "日志",
+                        "bounds": [
+                          246,
+                          1925,
+                          1119,
+                          1995
+                        ],
+                        "children": []
+                      },
+                      {
+                        "type": "Text",
+                        "text": "实时日志 · 组合过滤 · 导出",
+                        "bounds": [
+                          246,
+                          2009,
+                          1119,
+                          2079
+                        ],
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": "ohmate.module.performance",
+                    "type": "Button",
+                    "bounds": [
+                      56,
+                      2177,
+                      1252,
+                      2443
+                    ],
+                    "clickable": true,
+                    "children": [
+                      {
+                        "type": "Text",
+                        "text": "性能与内存",
+                        "bounds": [
+                          246,
+                          2233,
+                          1119,
+                          2303
+                        ],
+                        "children": []
+                      },
+                      {
+                        "type": "Text",
+                        "text": "指标曲线 · 耗时 · Heap 快照",
+                        "bounds": [
+                          246,
+                          2317,
+                          1119,
+                          2387
+                        ],
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": "ohmate.module.web",
+                    "type": "Button",
+                    "bounds": [
+                      56,
+                      2485,
+                      1252,
+                      2751
+                    ],
+                    "clickable": true,
+                    "children": [
+                      {
+                        "type": "Text",
+                        "text": "Web 调试",
+                        "bounds": [
+                          246,
+                          2541,
+                          1119,
+                          2611
+                        ],
+                        "children": []
+                      },
+                      {
+                        "type": "Text",
+                        "text": "授权页面 · vConsole · 日志桥接",
+                        "bounds": [
+                          246,
+                          2625,
+                          1119,
+                          2695
+                        ],
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "demo-root",
+    "type": "Navigation",
+    "bounds": [
+      0,
+      137,
+      1308,
+      2880
+    ],
+    "children": [
+      {
+        "type": "Scroll",
+        "bounds": [
+          0,
+          137,
+          1308,
+          2782
+        ],
+        "scrollable": true,
+        "children": [
+          {
+            "type": "Text",
+            "text": "本地数据、请求与状态，连接真实调试能力。",
+            "bounds": [
+              70,
+              137,
+              1121,
+              187
+            ],
+            "children": []
+          },
+          {
+            "type": "Text",
+            "text": "调试中心",
+            "bounds": [
+              140,
+              327,
+              420,
+              409
+            ],
+            "children": []
+          },
+          {
+            "id": "demo-status",
+            "type": "Text",
+            "text": "NETWORK_TIMEOUT",
+            "bounds": [
+              140,
+              451,
+              578,
+              504
+            ],
+            "children": []
+          },
+          {
+            "type": "Text",
+            "text": "当前环境：local",
+            "bounds": [
+              140,
+              546,
+              489,
+              603
+            ],
+            "children": []
+          },
+          {
+            "type": "Button",
+            "text": "停用采集",
+            "bounds": [
+              140,
+              645,
+              449,
+              799
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "Button",
+            "text": "打开面板",
+            "bounds": [
+              477,
+              645,
+              786,
+              799
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "Text",
+            "text": "响应式状态",
+            "bounds": [
+              140,
+              1037,
+              490,
+              1119
+            ],
+            "children": []
+          },
+          {
+            "id": "demo-counter",
+            "type": "Text",
+            "text": "0",
+            "bounds": [
+              140,
+              1161,
+              224,
+              1333
+            ],
+            "children": []
+          },
+          {
+            "id": "demo-count-button",
+            "type": "Button",
+            "text": "增加计数",
+            "bounds": [
+              140,
+              1375,
+              476,
+              1529
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "Text",
+            "text": "该计数来自 AppStorageV2，与检查面板共享同一对象。",
+            "bounds": [
+              140,
+              1571,
+              1136,
+              1677
+            ],
+            "children": []
+          },
+          {
+            "type": "Text",
+            "text": "网络实验",
+            "bounds": [
+              140,
+              1887,
+              420,
+              1969
+            ],
+            "children": []
+          },
+          {
+            "type": "Text",
+            "text": "真实请求仅访问本机18765端口；Mock来源会写入抓包记录。",
+            "bounds": [
+              140,
+              2011,
+              1156,
+              2117
+            ],
+            "children": []
+          },
+          {
+            "type": "Button",
+            "text": "network",
+            "bounds": [
+              140,
+              2159,
+              440,
+              2313
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "Button",
+            "text": "success",
+            "bounds": [
+              468,
+              2159,
+              753,
+              2313
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "Button",
+            "text": "empty",
+            "bounds": [
+              781,
+              2159,
+              1038,
+              2313
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "Button",
+            "text": "error",
+            "bounds": [
+              140,
+              2341,
+              365,
+              2495
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "Button",
+            "text": "timeout",
+            "bounds": [
+              393,
+              2341,
+              683,
+              2495
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "Text",
+            "text": "尚无缓存结果",
+            "bounds": [
+              140,
+              2565,
+              414,
+              2618
+            ],
+            "children": []
+          },
+          {
+            "type": "Button",
+            "text": "DetailDemo",
+            "bounds": [
+              70,
+              2758,
+              449,
+              2782
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "Button",
+            "text": "WebDemo",
+            "bounds": [
+              477,
+              2758,
+              825,
+              2782
+            ],
+            "clickable": true,
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "Scroll",
+    "bounds": [
+      0,
+      137,
+      1308,
+      2782
+    ],
+    "scrollable": true,
+    "children": [
+      {
+        "type": "Text",
+        "text": "本地数据、请求与状态，连接真实调试能力。",
+        "bounds": [
+          70,
+          137,
+          1121,
+          187
+        ],
+        "children": []
+      },
+      {
+        "type": "Text",
+        "text": "调试中心",
+        "bounds": [
+          140,
+          327,
+          420,
+          409
+        ],
+        "children": []
+      },
+      {
+        "id": "demo-status",
+        "type": "Text",
+        "text": "NETWORK_TIMEOUT",
+        "bounds": [
+          140,
+          451,
+          578,
+          504
+        ],
+        "children": []
+      },
+      {
+        "type": "Text",
+        "text": "当前环境：local",
+        "bounds": [
+          140,
+          546,
+          489,
+          603
+        ],
+        "children": []
+      },
+      {
+        "type": "Button",
+        "text": "停用采集",
+        "bounds": [
+          140,
+          645,
+          449,
+          799
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "Button",
+        "text": "打开面板",
+        "bounds": [
+          477,
+          645,
+          786,
+          799
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "Text",
+        "text": "响应式状态",
+        "bounds": [
+          140,
+          1037,
+          490,
+          1119
+        ],
+        "children": []
+      },
+      {
+        "id": "demo-counter",
+        "type": "Text",
+        "text": "0",
+        "bounds": [
+          140,
+          1161,
+          224,
+          1333
+        ],
+        "children": []
+      },
+      {
+        "id": "demo-count-button",
+        "type": "Button",
+        "text": "增加计数",
+        "bounds": [
+          140,
+          1375,
+          476,
+          1529
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "Text",
+        "text": "该计数来自 AppStorageV2，与检查面板共享同一对象。",
+        "bounds": [
+          140,
+          1571,
+          1136,
+          1677
+        ],
+        "children": []
+      },
+      {
+        "type": "Text",
+        "text": "网络实验",
+        "bounds": [
+          140,
+          1887,
+          420,
+          1969
+        ],
+        "children": []
+      },
+      {
+        "type": "Text",
+        "text": "真实请求仅访问本机18765端口；Mock来源会写入抓包记录。",
+        "bounds": [
+          140,
+          2011,
+          1156,
+          2117
+        ],
+        "children": []
+      },
+      {
+        "type": "Button",
+        "text": "network",
+        "bounds": [
+          140,
+          2159,
+          440,
+          2313
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "Button",
+        "text": "success",
+        "bounds": [
+          468,
+          2159,
+          753,
+          2313
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "Button",
+        "text": "empty",
+        "bounds": [
+          781,
+          2159,
+          1038,
+          2313
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "Button",
+        "text": "error",
+        "bounds": [
+          140,
+          2341,
+          365,
+          2495
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "Button",
+        "text": "timeout",
+        "bounds": [
+          393,
+          2341,
+          683,
+          2495
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "Text",
+        "text": "尚无缓存结果",
+        "bounds": [
+          140,
+          2565,
+          414,
+          2618
+        ],
+        "children": []
+      },
+      {
+        "type": "Button",
+        "text": "DetailDemo",
+        "bounds": [
+          70,
+          2758,
+          449,
+          2782
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "Button",
+        "text": "WebDemo",
+        "bounds": [
+          477,
+          2758,
+          825,
+          2782
+        ],
+        "clickable": true,
+        "children": []
+      }
+    ]
+  },
+  {
+    "type": "Text",
+    "text": "本地数据、请求与状态，连接真实调试能力。",
+    "bounds": [
+      70,
+      137,
+      1121,
+      187
+    ],
+    "children": []
+  },
+  {
+    "type": "Text",
+    "text": "调试中心",
+    "bounds": [
+      140,
+      327,
+      420,
+      409
+    ],
+    "children": []
+  },
+  {
+    "id": "demo-status",
+    "type": "Text",
+    "text": "NETWORK_TIMEOUT",
+    "bounds": [
+      140,
+      451,
+      578,
+      504
+    ],
+    "children": []
+  },
+  {
+    "type": "Text",
+    "text": "当前环境：local",
+    "bounds": [
+      140,
+      546,
+      489,
+      603
+    ],
+    "children": []
+  },
+  {
+    "type": "Button",
+    "text": "停用采集",
+    "bounds": [
+      140,
+      645,
+      449,
+      799
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "Button",
+    "text": "打开面板",
+    "bounds": [
+      477,
+      645,
+      786,
+      799
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "Text",
+    "text": "响应式状态",
+    "bounds": [
+      140,
+      1037,
+      490,
+      1119
+    ],
+    "children": []
+  },
+  {
+    "id": "demo-counter",
+    "type": "Text",
+    "text": "0",
+    "bounds": [
+      140,
+      1161,
+      224,
+      1333
+    ],
+    "children": []
+  },
+  {
+    "id": "demo-count-button",
+    "type": "Button",
+    "text": "增加计数",
+    "bounds": [
+      140,
+      1375,
+      476,
+      1529
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "Text",
+    "text": "该计数来自 AppStorageV2，与检查面板共享同一对象。",
+    "bounds": [
+      140,
+      1571,
+      1136,
+      1677
+    ],
+    "children": []
+  },
+  {
+    "type": "Text",
+    "text": "网络实验",
+    "bounds": [
+      140,
+      1887,
+      420,
+      1969
+    ],
+    "children": []
+  },
+  {
+    "type": "Text",
+    "text": "真实请求仅访问本机18765端口；Mock来源会写入抓包记录。",
+    "bounds": [
+      140,
+      2011,
+      1156,
+      2117
+    ],
+    "children": []
+  },
+  {
+    "type": "Button",
+    "text": "network",
+    "bounds": [
+      140,
+      2159,
+      440,
+      2313
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "Button",
+    "text": "success",
+    "bounds": [
+      468,
+      2159,
+      753,
+      2313
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "Button",
+    "text": "empty",
+    "bounds": [
+      781,
+      2159,
+      1038,
+      2313
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "Button",
+    "text": "error",
+    "bounds": [
+      140,
+      2341,
+      365,
+      2495
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "Button",
+    "text": "timeout",
+    "bounds": [
+      393,
+      2341,
+      683,
+      2495
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "Text",
+    "text": "尚无缓存结果",
+    "bounds": [
+      140,
+      2565,
+      414,
+      2618
+    ],
+    "children": []
+  },
+  {
+    "type": "Button",
+    "text": "DetailDemo",
+    "bounds": [
+      70,
+      2758,
+      449,
+      2782
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "Button",
+    "text": "WebDemo",
+    "bounds": [
+      477,
+      2758,
+      825,
+      2782
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "id": "ohmate.overlay",
+    "type": "Stack",
+    "bounds": [
+      0,
+      137,
+      1308,
+      2782
+    ],
+    "hitTestBehavior": "Transparent",
+    "children": [
+      {
+        "type": "Text",
+        "text": "调试中心",
+        "bounds": [
+          70,
+          180,
+          378,
+          270
+        ],
+        "children": []
+      },
+      {
+        "type": "Text",
+        "text": "OHMate · HarmonyOS",
+        "bounds": [
+          70,
+          281,
+          507,
+          330
+        ],
+        "children": []
+      },
+      {
+        "id": "ohmate.fullscreen",
+        "type": "Button",
+        "bounds": [
+          930,
+          178,
+          1084,
+          332
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "id": "ohmate.close",
+        "type": "Button",
+        "bounds": [
+          1112,
+          178,
+          1266,
+          332
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "Text",
+        "text": "导出文件已就绪",
+        "bounds": [
+          70,
+          427,
+          943,
+          476
+        ],
+        "children": []
+      },
+      {
+        "type": "Button",
+        "text": "另存文件",
+        "bounds": [
+          943,
+          360,
+          1238,
+          514
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "id": "ohmate.navigation",
+        "type": "Navigation",
+        "bounds": [
+          0,
+          542,
+          1308,
+          2782
+        ],
+        "children": [
+          {
+            "type": "Scroll",
+            "bounds": [
+              0,
+              542,
+              1308,
+              2782
+            ],
+            "scrollable": true,
+            "children": [
+              {
+                "id": "ohmate.module.overview",
+                "type": "Button",
+                "bounds": [
+                  56,
+                  637,
+                  1252,
+                  903
+                ],
+                "clickable": true,
+                "children": [
+                  {
+                    "type": "Text",
+                    "text": "设备与应用",
+                    "bounds": [
+                      246,
+                      693,
+                      1119,
+                      763
+                    ],
+                    "children": []
+                  },
+                  {
+                    "type": "Text",
+                    "text": "构建身份 · 设备信息 · 提单模板",
+                    "bounds": [
+                      246,
+                      777,
+                      1119,
+                      847
+                    ],
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "ohmate.module.environment",
+                "type": "Button",
+                "bounds": [
+                  56,
+                  945,
+                  1252,
+                  1211
+                ],
+                "clickable": true,
+                "children": [
+                  {
+                    "type": "Text",
+                    "text": "环境与配置",
+                    "bounds": [
+                      246,
+                      1001,
+                      1119,
+                      1071
+                    ],
+                    "children": []
+                  },
+                  {
+                    "type": "Text",
+                    "text": "环境切换 · 功能开关 · 呈现态",
+                    "bounds": [
+                      246,
+                      1085,
+                      1119,
+                      1155
+                    ],
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "ohmate.module.network",
+                "type": "Button",
+                "bounds": [
+                  56,
+                  1253,
+                  1252,
+                  1519
+                ],
+                "clickable": true,
+                "children": [
+                  {
+                    "type": "Text",
+                    "text": "网络",
+                    "bounds": [
+                      246,
+                      1309,
+                      1119,
+                      1379
+                    ],
+                    "children": []
+                  },
+                  {
+                    "type": "Text",
+                    "text": "请求详情 · Mock · 构造与重放",
+                    "bounds": [
+                      246,
+                      1393,
+                      1119,
+                      1463
+                    ],
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "ohmate.module.data",
+                "type": "Button",
+                "bounds": [
+                  56,
+                  1561,
+                  1252,
+                  1827
+                ],
+                "clickable": true,
+                "children": [
+                  {
+                    "type": "Text",
+                    "text": "数据与状态",
+                    "bounds": [
+                      246,
+                      1617,
+                      1119,
+                      1687
+                    ],
+                    "children": []
+                  },
+                  {
+                    "type": "Text",
+                    "text": "本地数据 · 状态映射 · 组件树",
+                    "bounds": [
+                      246,
+                      1701,
+                      1119,
+                      1771
+                    ],
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "ohmate.module.logs",
+                "type": "Button",
+                "bounds": [
+                  56,
+                  1869,
+                  1252,
+                  2135
+                ],
+                "clickable": true,
+                "children": [
+                  {
+                    "type": "Text",
+                    "text": "日志",
+                    "bounds": [
+                      246,
+                      1925,
+                      1119,
+                      1995
+                    ],
+                    "children": []
+                  },
+                  {
+                    "type": "Text",
+                    "text": "实时日志 · 组合过滤 · 导出",
+                    "bounds": [
+                      246,
+                      2009,
+                      1119,
+                      2079
+                    ],
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "ohmate.module.performance",
+                "type": "Button",
+                "bounds": [
+                  56,
+                  2177,
+                  1252,
+                  2443
+                ],
+                "clickable": true,
+                "children": [
+                  {
+                    "type": "Text",
+                    "text": "性能与内存",
+                    "bounds": [
+                      246,
+                      2233,
+                      1119,
+                      2303
+                    ],
+                    "children": []
+                  },
+                  {
+                    "type": "Text",
+                    "text": "指标曲线 · 耗时 · Heap 快照",
+                    "bounds": [
+                      246,
+                      2317,
+                      1119,
+                      2387
+                    ],
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "ohmate.module.web",
+                "type": "Button",
+                "bounds": [
+                  56,
+                  2485,
+                  1252,
+                  2751
+                ],
+                "clickable": true,
+                "children": [
+                  {
+                    "type": "Text",
+                    "text": "Web 调试",
+                    "bounds": [
+                      246,
+                      2541,
+                      1119,
+                      2611
+                    ],
+                    "children": []
+                  },
+                  {
+                    "type": "Text",
+                    "text": "授权页面 · vConsole · 日志桥接",
+                    "bounds": [
+                      246,
+                      2625,
+                      1119,
+                      2695
+                    ],
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "Text",
+    "text": "调试中心",
+    "bounds": [
+      70,
+      180,
+      378,
+      270
+    ],
+    "children": []
+  },
+  {
+    "type": "Text",
+    "text": "OHMate · HarmonyOS",
+    "bounds": [
+      70,
+      281,
+      507,
+      330
+    ],
+    "children": []
+  },
+  {
+    "id": "ohmate.fullscreen",
+    "type": "Button",
+    "bounds": [
+      930,
+      178,
+      1084,
+      332
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "id": "ohmate.close",
+    "type": "Button",
+    "bounds": [
+      1112,
+      178,
+      1266,
+      332
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "Text",
+    "text": "导出文件已就绪",
+    "bounds": [
+      70,
+      427,
+      943,
+      476
+    ],
+    "children": []
+  },
+  {
+    "type": "Button",
+    "text": "另存文件",
+    "bounds": [
+      943,
+      360,
+      1238,
+      514
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "id": "ohmate.navigation",
+    "type": "Navigation",
+    "bounds": [
+      0,
+      542,
+      1308,
+      2782
+    ],
+    "children": [
+      {
+        "type": "Scroll",
+        "bounds": [
+          0,
+          542,
+          1308,
+          2782
+        ],
+        "scrollable": true,
+        "children": [
+          {
+            "id": "ohmate.module.overview",
+            "type": "Button",
+            "bounds": [
+              56,
+              637,
+              1252,
+              903
+            ],
+            "clickable": true,
+            "children": [
+              {
+                "type": "Text",
+                "text": "设备与应用",
+                "bounds": [
+                  246,
+                  693,
+                  1119,
+                  763
+                ],
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "构建身份 · 设备信息 · 提单模板",
+                "bounds": [
+                  246,
+                  777,
+                  1119,
+                  847
+                ],
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "ohmate.module.environment",
+            "type": "Button",
+            "bounds": [
+              56,
+              945,
+              1252,
+              1211
+            ],
+            "clickable": true,
+            "children": [
+              {
+                "type": "Text",
+                "text": "环境与配置",
+                "bounds": [
+                  246,
+                  1001,
+                  1119,
+                  1071
+                ],
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "环境切换 · 功能开关 · 呈现态",
+                "bounds": [
+                  246,
+                  1085,
+                  1119,
+                  1155
+                ],
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "ohmate.module.network",
+            "type": "Button",
+            "bounds": [
+              56,
+              1253,
+              1252,
+              1519
+            ],
+            "clickable": true,
+            "children": [
+              {
+                "type": "Text",
+                "text": "网络",
+                "bounds": [
+                  246,
+                  1309,
+                  1119,
+                  1379
+                ],
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "请求详情 · Mock · 构造与重放",
+                "bounds": [
+                  246,
+                  1393,
+                  1119,
+                  1463
+                ],
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "ohmate.module.data",
+            "type": "Button",
+            "bounds": [
+              56,
+              1561,
+              1252,
+              1827
+            ],
+            "clickable": true,
+            "children": [
+              {
+                "type": "Text",
+                "text": "数据与状态",
+                "bounds": [
+                  246,
+                  1617,
+                  1119,
+                  1687
+                ],
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "本地数据 · 状态映射 · 组件树",
+                "bounds": [
+                  246,
+                  1701,
+                  1119,
+                  1771
+                ],
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "ohmate.module.logs",
+            "type": "Button",
+            "bounds": [
+              56,
+              1869,
+              1252,
+              2135
+            ],
+            "clickable": true,
+            "children": [
+              {
+                "type": "Text",
+                "text": "日志",
+                "bounds": [
+                  246,
+                  1925,
+                  1119,
+                  1995
+                ],
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "实时日志 · 组合过滤 · 导出",
+                "bounds": [
+                  246,
+                  2009,
+                  1119,
+                  2079
+                ],
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "ohmate.module.performance",
+            "type": "Button",
+            "bounds": [
+              56,
+              2177,
+              1252,
+              2443
+            ],
+            "clickable": true,
+            "children": [
+              {
+                "type": "Text",
+                "text": "性能与内存",
+                "bounds": [
+                  246,
+                  2233,
+                  1119,
+                  2303
+                ],
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "指标曲线 · 耗时 · Heap 快照",
+                "bounds": [
+                  246,
+                  2317,
+                  1119,
+                  2387
+                ],
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "ohmate.module.web",
+            "type": "Button",
+            "bounds": [
+              56,
+              2485,
+              1252,
+              2751
+            ],
+            "clickable": true,
+            "children": [
+              {
+                "type": "Text",
+                "text": "Web 调试",
+                "bounds": [
+                  246,
+                  2541,
+                  1119,
+                  2611
+                ],
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "授权页面 · vConsole · 日志桥接",
+                "bounds": [
+                  246,
+                  2625,
+                  1119,
+                  2695
+                ],
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "Scroll",
+    "bounds": [
+      0,
+      542,
+      1308,
+      2782
+    ],
+    "scrollable": true,
+    "children": [
+      {
+        "id": "ohmate.module.overview",
+        "type": "Button",
+        "bounds": [
+          56,
+          637,
+          1252,
+          903
+        ],
+        "clickable": true,
+        "children": [
+          {
+            "type": "Text",
+            "text": "设备与应用",
+            "bounds": [
+              246,
+              693,
+              1119,
+              763
+            ],
+            "children": []
+          },
+          {
+            "type": "Text",
+            "text": "构建身份 · 设备信息 · 提单模板",
+            "bounds": [
+              246,
+              777,
+              1119,
+              847
+            ],
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "ohmate.module.environment",
+        "type": "Button",
+        "bounds": [
+          56,
+          945,
+          1252,
+          1211
+        ],
+        "clickable": true,
+        "children": [
+          {
+            "type": "Text",
+            "text": "环境与配置",
+            "bounds": [
+              246,
+              1001,
+              1119,
+              1071
+            ],
+            "children": []
+          },
+          {
+            "type": "Text",
+            "text": "环境切换 · 功能开关 · 呈现态",
+            "bounds": [
+              246,
+              1085,
+              1119,
+              1155
+            ],
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "ohmate.module.network",
+        "type": "Button",
+        "bounds": [
+          56,
+          1253,
+          1252,
+          1519
+        ],
+        "clickable": true,
+        "children": [
+          {
+            "type": "Text",
+            "text": "网络",
+            "bounds": [
+              246,
+              1309,
+              1119,
+              1379
+            ],
+            "children": []
+          },
+          {
+            "type": "Text",
+            "text": "请求详情 · Mock · 构造与重放",
+            "bounds": [
+              246,
+              1393,
+              1119,
+              1463
+            ],
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "ohmate.module.data",
+        "type": "Button",
+        "bounds": [
+          56,
+          1561,
+          1252,
+          1827
+        ],
+        "clickable": true,
+        "children": [
+          {
+            "type": "Text",
+            "text": "数据与状态",
+            "bounds": [
+              246,
+              1617,
+              1119,
+              1687
+            ],
+            "children": []
+          },
+          {
+            "type": "Text",
+            "text": "本地数据 · 状态映射 · 组件树",
+            "bounds": [
+              246,
+              1701,
+              1119,
+              1771
+            ],
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "ohmate.module.logs",
+        "type": "Button",
+        "bounds": [
+          56,
+          1869,
+          1252,
+          2135
+        ],
+        "clickable": true,
+        "children": [
+          {
+            "type": "Text",
+            "text": "日志",
+            "bounds": [
+              246,
+              1925,
+              1119,
+              1995
+            ],
+            "children": []
+          },
+          {
+            "type": "Text",
+            "text": "实时日志 · 组合过滤 · 导出",
+            "bounds": [
+              246,
+              2009,
+              1119,
+              2079
+            ],
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "ohmate.module.performance",
+        "type": "Button",
+        "bounds": [
+          56,
+          2177,
+          1252,
+          2443
+        ],
+        "clickable": true,
+        "children": [
+          {
+            "type": "Text",
+            "text": "性能与内存",
+            "bounds": [
+              246,
+              2233,
+              1119,
+              2303
+            ],
+            "children": []
+          },
+          {
+            "type": "Text",
+            "text": "指标曲线 · 耗时 · Heap 快照",
+            "bounds": [
+              246,
+              2317,
+              1119,
+              2387
+            ],
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "ohmate.module.web",
+        "type": "Button",
+        "bounds": [
+          56,
+          2485,
+          1252,
+          2751
+        ],
+        "clickable": true,
+        "children": [
+          {
+            "type": "Text",
+            "text": "Web 调试",
+            "bounds": [
+              246,
+              2541,
+              1119,
+              2611
+            ],
+            "children": []
+          },
+          {
+            "type": "Text",
+            "text": "授权页面 · vConsole · 日志桥接",
+            "bounds": [
+              246,
+              2625,
+              1119,
+              2695
+            ],
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ohmate.module.overview",
+    "type": "Button",
+    "bounds": [
+      56,
+      637,
+      1252,
+      903
+    ],
+    "clickable": true,
+    "children": [
+      {
+        "type": "Text",
+        "text": "设备与应用",
+        "bounds": [
+          246,
+          693,
+          1119,
+          763
+        ],
+        "children": []
+      },
+      {
+        "type": "Text",
+        "text": "构建身份 · 设备信息 · 提单模板",
+        "bounds": [
+          246,
+          777,
+          1119,
+          847
+        ],
+        "children": []
+      }
+    ]
+  },
+  {
+    "type": "Text",
+    "text": "设备与应用",
+    "bounds": [
+      246,
+      693,
+      1119,
+      763
+    ],
+    "children": []
+  },
+  {
+    "type": "Text",
+    "text": "构建身份 · 设备信息 · 提单模板",
+    "bounds": [
+      246,
+      777,
+      1119,
+      847
+    ],
+    "children": []
+  },
+  {
+    "id": "ohmate.module.environment",
+    "type": "Button",
+    "bounds": [
+      56,
+      945,
+      1252,
+      1211
+    ],
+    "clickable": true,
+    "children": [
+      {
+        "type": "Text",
+        "text": "环境与配置",
+        "bounds": [
+          246,
+          1001,
+          1119,
+          1071
+        ],
+        "children": []
+      },
+      {
+        "type": "Text",
+        "text": "环境切换 · 功能开关 · 呈现态",
+        "bounds": [
+          246,
+          1085,
+          1119,
+          1155
+        ],
+        "children": []
+      }
+    ]
+  },
+  {
+    "type": "Text",
+    "text": "环境与配置",
+    "bounds": [
+      246,
+      1001,
+      1119,
+      1071
+    ],
+    "children": []
+  },
+  {
+    "type": "Text",
+    "text": "环境切换 · 功能开关 · 呈现态",
+    "bounds": [
+      246,
+      1085,
+      1119,
+      1155
+    ],
+    "children": []
+  },
+  {
+    "id": "ohmate.module.network",
+    "type": "Button",
+    "bounds": [
+      56,
+      1253,
+      1252,
+      1519
+    ],
+    "clickable": true,
+    "children": [
+      {
+        "type": "Text",
+        "text": "网络",
+        "bounds": [
+          246,
+          1309,
+          1119,
+          1379
+        ],
+        "children": []
+      },
+      {
+        "type": "Text",
+        "text": "请求详情 · Mock · 构造与重放",
+        "bounds": [
+          246,
+          1393,
+          1119,
+          1463
+        ],
+        "children": []
+      }
+    ]
+  },
+  {
+    "type": "Text",
+    "text": "网络",
+    "bounds": [
+      246,
+      1309,
+      1119,
+      1379
+    ],
+    "children": []
+  },
+  {
+    "type": "Text",
+    "text": "请求详情 · Mock · 构造与重放",
+    "bounds": [
+      246,
+      1393,
+      1119,
+      1463
+    ],
+    "children": []
+  },
+  {
+    "id": "ohmate.module.data",
+    "type": "Button",
+    "bounds": [
+      56,
+      1561,
+      1252,
+      1827
+    ],
+    "clickable": true,
+    "children": [
+      {
+        "type": "Text",
+        "text": "数据与状态",
+        "bounds": [
+          246,
+          1617,
+          1119,
+          1687
+        ],
+        "children": []
+      },
+      {
+        "type": "Text",
+        "text": "本地数据 · 状态映射 · 组件树",
+        "bounds": [
+          246,
+          1701,
+          1119,
+          1771
+        ],
+        "children": []
+      }
+    ]
+  },
+  {
+    "type": "Text",
+    "text": "数据与状态",
+    "bounds": [
+      246,
+      1617,
+      1119,
+      1687
+    ],
+    "children": []
+  },
+  {
+    "type": "Text",
+    "text": "本地数据 · 状态映射 · 组件树",
+    "bounds": [
+      246,
+      1701,
+      1119,
+      1771
+    ],
+    "children": []
+  },
+  {
+    "id": "ohmate.module.logs",
+    "type": "Button",
+    "bounds": [
+      56,
+      1869,
+      1252,
+      2135
+    ],
+    "clickable": true,
+    "children": [
+      {
+        "type": "Text",
+        "text": "日志",
+        "bounds": [
+          246,
+          1925,
+          1119,
+          1995
+        ],
+        "children": []
+      },
+      {
+        "type": "Text",
+        "text": "实时日志 · 组合过滤 · 导出",
+        "bounds": [
+          246,
+          2009,
+          1119,
+          2079
+        ],
+        "children": []
+      }
+    ]
+  },
+  {
+    "type": "Text",
+    "text": "日志",
+    "bounds": [
+      246,
+      1925,
+      1119,
+      1995
+    ],
+    "children": []
+  },
+  {
+    "type": "Text",
+    "text": "实时日志 · 组合过滤 · 导出",
+    "bounds": [
+      246,
+      2009,
+      1119,
+      2079
+    ],
+    "children": []
+  },
+  {
+    "id": "ohmate.module.performance",
+    "type": "Button",
+    "bounds": [
+      56,
+      2177,
+      1252,
+      2443
+    ],
+    "clickable": true,
+    "children": [
+      {
+        "type": "Text",
+        "text": "性能与内存",
+        "bounds": [
+          246,
+          2233,
+          1119,
+          2303
+        ],
+        "children": []
+      },
+      {
+        "type": "Text",
+        "text": "指标曲线 · 耗时 · Heap 快照",
+        "bounds": [
+          246,
+          2317,
+          1119,
+          2387
+        ],
+        "children": []
+      }
+    ]
+  },
+  {
+    "type": "Text",
+    "text": "性能与内存",
+    "bounds": [
+      246,
+      2233,
+      1119,
+      2303
+    ],
+    "children": []
+  },
+  {
+    "type": "Text",
+    "text": "指标曲线 · 耗时 · Heap 快照",
+    "bounds": [
+      246,
+      2317,
+      1119,
+      2387
+    ],
+    "children": []
+  },
+  {
+    "id": "ohmate.module.web",
+    "type": "Button",
+    "bounds": [
+      56,
+      2485,
+      1252,
+      2751
+    ],
+    "clickable": true,
+    "children": [
+      {
+        "type": "Text",
+        "text": "Web 调试",
+        "bounds": [
+          246,
+          2541,
+          1119,
+          2611
+        ],
+        "children": []
+      },
+      {
+        "type": "Text",
+        "text": "授权页面 · vConsole · 日志桥接",
+        "bounds": [
+          246,
+          2625,
+          1119,
+          2695
+        ],
+        "children": []
+      }
+    ]
+  },
+  {
+    "type": "Text",
+    "text": "Web 调试",
+    "bounds": [
+      246,
+      2541,
+      1119,
+      2611
+    ],
+    "children": []
+  },
+  {
+    "type": "Text",
+    "text": "授权页面 · vConsole · 日志桥接",
+    "bounds": [
+      246,
+      2625,
+      1119,
+      2695
+    ],
+    "children": []
+  }
+]

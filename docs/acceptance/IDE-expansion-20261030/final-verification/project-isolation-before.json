@@ -1,0 +1,5946 @@
+{
+  "status": "failed",
+  "cases": [],
+  "observations": [
+    {
+      "op": "open-project",
+      "project": "project-kit-upgrade-1793404787517",
+      "context": null,
+      "tasks": [
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "",
+          "inputEligible": false
+        },
+        {
+          "type": "integration-apply",
+          "status": "completed",
+          "message": "文件已接入；请自行保存后执行依赖同步，当前尚未验证可用",
+          "uiMutationMs": 50.891
+        }
+      ],
+      "hash": "67e8685e16d7f75e6a7eefb963095b2abcf10a62dc6e0f9f09c5957528e255c5"
+    },
+    {
+      "op": "state",
+      "project": "project-kit-upgrade-1793404787517",
+      "context": null,
+      "tasks": [
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "",
+          "inputEligible": false
+        },
+        {
+          "type": "integration-apply",
+          "status": "completed",
+          "message": "文件已接入；请自行保存后执行依赖同步，当前尚未验证可用",
+          "uiMutationMs": 50.891
+        }
+      ],
+      "hash": "0c4e254141f14264b2a76a236a07b7159f74e04e190b1dfefd729739c2f0546e"
+    },
+    {
+      "op": "preferences",
+      "project": "project-kit-upgrade-1793404787517",
+      "context": null,
+      "tasks": [
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "",
+          "inputEligible": false
+        },
+        {
+          "type": "integration-apply",
+          "status": "completed",
+          "message": "文件已接入；请自行保存后执行依赖同步，当前尚未验证可用",
+          "uiMutationMs": 50.891
+        }
+      ],
+      "hash": "21caf0730582bc3304c911072c136a145d9b08abf2d0b0ab017de633bb05676f"
+    },
+    {
+      "op": "open",
+      "project": "project-kit-upgrade-1793404787517",
+      "context": null,
+      "tasks": [
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "",
+          "inputEligible": false
+        },
+        {
+          "type": "integration-apply",
+          "status": "completed",
+          "message": "文件已接入；请自行保存后执行依赖同步，当前尚未验证可用",
+          "uiMutationMs": 50.891
+        }
+      ],
+      "hash": "b9029348edb2a6c94fd14c4d7cc2343aecac8d00cad195aecdc7960ce340a008"
+    },
+    {
+      "op": "state",
+      "project": "project-kit-upgrade-1793404787517",
+      "context": null,
+      "tasks": [
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "",
+          "inputEligible": false
+        },
+        {
+          "type": "integration-apply",
+          "status": "completed",
+          "message": "文件已接入；请自行保存后执行依赖同步，当前尚未验证可用",
+          "uiMutationMs": 50.891
+        }
+      ],
+      "hash": "1253f789293c88f16191b366db79bef99f30218a2ebe9618d1f1acf0aa6ef733"
+    },
+    {
+      "op": "open-project",
+      "project": "project-device-crash",
+      "context": null,
+      "tasks": [
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "docs",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        }
+      ],
+      "hash": "a060ad45dae03ffabadbf77905d14c0ba3d1138d3c7b6a2bc2060d262a2a8b03"
+    },
+    {
+      "op": "state",
+      "project": "project-device-crash",
+      "context": null,
+      "tasks": [
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "docs",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        }
+      ],
+      "hash": "618d3218955ae084055cced73d569c512c57a5e6f0b20d3ab2f9a26f3f07d9fa"
+    },
+    {
+      "op": "preferences",
+      "project": "project-device-crash",
+      "context": null,
+      "tasks": [
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "docs",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        }
+      ],
+      "hash": "67d59a9f05b6e1b9167d3139124f4e165db860d7c1496522b3a8d5c033bd63ce"
+    },
+    {
+      "op": "open",
+      "project": "project-device-crash",
+      "context": null,
+      "tasks": [
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "docs",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        }
+      ],
+      "hash": "380fc535675c5c89fe8f22b2346aaa14e2ade31564d36958cf541a60140bdae3"
+    },
+    {
+      "op": "state",
+      "project": "project-device-crash",
+      "context": null,
+      "tasks": [
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "docs",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        }
+      ],
+      "hash": "b1638a0512433b72cdf225c683393eb56140f429b316e1e9b923c86d0f0b30d2"
+    },
+    {
+      "op": "context",
+      "project": "project-device-crash",
+      "context": null,
+      "tasks": [
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "docs",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "running",
+          "message": ""
+        }
+      ],
+      "hash": "d61773e4ad89494a388822c9c251e5f8369c0ead57b01d0a03d469be49331b07"
+    },
+    {
+      "op": "state",
+      "project": "project-device-crash",
+      "context": {
+        "root": "/private/tmp/ohmate-host-validation/project-device-crash",
+        "projectId": "95e493321da74bbcd81b5b6d7c2bc3cae1bc00da87de43a15f5d6d0e19282a4f",
+        "inputHash": "7970b03d4d1575cfe2baef1af9336d9b2d54c0ebeb0cfd7e6db1b52b4cab751d",
+        "status": "ready",
+        "products": [
+          {
+            "name": "default",
+            "targetApi": 26,
+            "compatibleApi": 26
+          }
+        ],
+        "modules": [
+          {
+            "name": "entry",
+            "path": "entry",
+            "type": "entry",
+            "targets": [
+              {
+                "name": "default",
+                "products": [
+                  "default"
+                ]
+              }
+            ]
+          }
+        ],
+        "buildModes": [
+          "debug",
+          "release"
+        ],
+        "productionProducts": [],
+        "configurationHashes": {
+          "build-profile.json5": "cb961c05f7b6a3dc4744d91983e5806f820fd812da3444e7b764c05876d618d8",
+          "oh-package.json5": "bc1d56f0fb813eba28652af4f1e960bd6ac1da54aaed2325dfa82f142ac10686",
+          "AppScope/app.json5": "ecbdc9b8d2314698bfa774f3dd54eb937a75a466416c4e38f82dfb378b92ab68",
+          "hvigorfile.ts": "b20651294bf27ef392e262df938412dcc4133f445c973374c34a5877906e48f7",
+          "entry/src/main/module.json5": "6f133d67a9044bdc6d559536057c3bbe81caef6d2934810bfc59ea151dac9020",
+          "ohmate.config.json5": "d7d43ba8d4d869965e9260c6c7c0cc1a8fc729c59faba4b0774d9fbba5244875"
+        },
+        "missing": [],
+        "errors": [],
+        "configuration": {
+          "maxDepth": 5,
+          "maxBuildComponents": 80,
+          "docsRoots": [
+            "components",
+            "utils"
+          ],
+          "commitPolicy": "block"
+        }
+      },
+      "tasks": [
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "docs",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "",
+          "inputEligible": false
+        }
+      ],
+      "hash": "b7c0a9caf005eaa0b5ccdd5b82059b96e05acb7335d985fa69fff05bb4db51e9"
+    },
+    {
+      "op": "context",
+      "project": "project-kit-upgrade-1793404787517",
+      "context": null,
+      "tasks": [
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "",
+          "inputEligible": false
+        },
+        {
+          "type": "integration-apply",
+          "status": "completed",
+          "message": "文件已接入；请自行保存后执行依赖同步，当前尚未验证可用",
+          "uiMutationMs": 50.891
+        },
+        {
+          "type": "context",
+          "status": "running",
+          "message": ""
+        }
+      ],
+      "hash": "cf12ffafe086af4efdd93e334f6f08a896352b98feddd625ccd81b2791fb8fc0"
+    },
+    {
+      "op": "state",
+      "project": "project-kit-upgrade-1793404787517",
+      "context": {
+        "root": "/private/tmp/ohmate-host-validation/project-kit-upgrade-1793404787517",
+        "projectId": "5dbdf82c0516949582b596c6aac02426f3f5c6720f2325c02468eb2328975734",
+        "inputHash": "4c0207078e12749d81da09eeb9eae15ccd6d40aed73b2d0a78992ebd38597b99",
+        "status": "ready",
+        "products": [
+          {
+            "name": "default",
+            "targetApi": 26,
+            "compatibleApi": 26
+          }
+        ],
+        "modules": [
+          {
+            "name": "entry",
+            "path": "entry",
+            "type": "entry",
+            "targets": [
+              {
+                "name": "default",
+                "products": [
+                  "default"
+                ]
+              }
+            ]
+          }
+        ],
+        "buildModes": [
+          "debug",
+          "release"
+        ],
+        "productionProducts": [],
+        "configurationHashes": {
+          "build-profile.json5": "cb961c05f7b6a3dc4744d91983e5806f820fd812da3444e7b764c05876d618d8",
+          "oh-package.json5": "46e90386c64a3a0206a1b2fb09d8b7066263a82ab1a3e124ee521509e1657d24",
+          "AppScope/app.json5": "6abacdf0f1e491ffc73b95121bf7cba618e9458a5fdf514702b4a0a3f2e05088",
+          "hvigorfile.ts": "8c931b82d23ebeb58a1cb08a56ecc4cc17d31ba3ba5207c269a2ae434280ad11",
+          "entry/src/main/module.json5": "6f133d67a9044bdc6d559536057c3bbe81caef6d2934810bfc59ea151dac9020",
+          "ohmate.config.json5": "fdc7d15476bfd6e9e8d4704bf49c04cd758e9a0d47678366b961c45282918f5a"
+        },
+        "missing": [],
+        "errors": [],
+        "configuration": {
+          "maxDepth": 5,
+          "maxBuildComponents": 80,
+          "docsRoots": [
+            "components",
+            "utils"
+          ],
+          "commitPolicy": "advisory"
+        }
+      },
+      "tasks": [
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "",
+          "inputEligible": false
+        },
+        {
+          "type": "integration-apply",
+          "status": "completed",
+          "message": "文件已接入；请自行保存后执行依赖同步，当前尚未验证可用",
+          "uiMutationMs": 50.891
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "",
+          "inputEligible": false
+        }
+      ],
+      "hash": "24fda45734397ee99efa5d20f8ddd8658a67593572a852a49479bd5f27ab93ab"
+    },
+    {
+      "op": "edit",
+      "project": "project-kit-upgrade-1793404787517",
+      "context": null,
+      "tasks": [
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "",
+          "inputEligible": false
+        },
+        {
+          "type": "integration-apply",
+          "status": "completed",
+          "message": "文件已接入；请自行保存后执行依赖同步，当前尚未验证可用",
+          "uiMutationMs": 50.891
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "",
+          "inputEligible": false
+        }
+      ],
+      "hash": "0c873d093113b3896fe73dd0caef9137d76002d13beafe2e22c4ccacbbb2bec5"
+    },
+    {
+      "op": "state",
+      "project": "project-device-crash",
+      "context": null,
+      "tasks": [
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "docs",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "",
+          "inputEligible": false
+        }
+      ],
+      "hash": "ce89fbb4f624fe02c72f16a4723c245b9dfa189c6c68f09fbd1bc10dc33de349"
+    },
+    {
+      "op": "edit",
+      "project": "project-kit-upgrade-1793404787517",
+      "context": null,
+      "tasks": [
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "",
+          "inputEligible": false
+        },
+        {
+          "type": "integration-apply",
+          "status": "completed",
+          "message": "文件已接入；请自行保存后执行依赖同步，当前尚未验证可用",
+          "uiMutationMs": 50.891
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "",
+          "inputEligible": false
+        }
+      ],
+      "hash": "948b8c5484a92e06995f28813d93cfea9e35698615d87f64cbacadd60ac34c37"
+    },
+    {
+      "op": "edit",
+      "project": "project-device-crash",
+      "context": null,
+      "tasks": [
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "scan",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "integration",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "docs",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "crash",
+          "status": "incomplete",
+          "message": "归档，仅供阅读，不能满足当前检查",
+          "inputEligible": false
+        },
+        {
+          "type": "context",
+          "status": "completed",
+          "message": "",
+          "inputEligible": false
+        }
+      ],
+      "hash": "e103d1b5aca4786307bb243f48e4e4e145d4a6fa81caac4e91fc1a2cea1c0d8a"
+    }
+  ],
+  "pluginZipHash": "878eb8dcd6e774b17a47ae7bd6ed396f8adf14246563f70296ab46dfd6d81a14",
+  "error": "AssertionError [ERR_ASSERTION]: Editing another project invalidated this project context\n+ actual - expected\n\n+ null\n- {\n-   buildModes: [\n-     'debug',\n-     'release'\n-   ],\n-   configuration: {\n-     commitPolicy: 'block',\n-     docsRoots: [\n-       'components',\n-       'utils'\n-     ],\n-     maxBuildComponents: 80,\n-     maxDepth: 5\n-   },\n-   configurationHashes: {\n-     'AppScope/app.json5': 'ecbdc9b8d2314698bfa774f3dd54eb937a75a466416c4e38f82dfb378b92ab68',\n-     'build-profile.json5': 'cb961c05f7b6a3dc4744d91983e5806f820fd812da3444e7b764c05876d618d8',\n-     'entry/src/main/module.json5': '6f133d67a9044bdc6d559536057c3bbe81caef6d2934810bfc59ea151dac9020',\n-     'hvigorfile.ts': 'b20651294bf27ef392e262df938412dcc4133f445c973374c34a5877906e48f7',\n-     'oh-package.json5': 'bc1d56f0fb813eba28652af4f1e960bd6ac1da54aaed2325dfa82f142ac10686',\n-     'ohmate.config.json5': 'd7d43ba8d4d869965e9260c6c7c0cc1a8fc729c59faba4b0774d9fbba5244875'\n-   },\n-   errors: [],\n-   inputHash: '7970b03d4d1575cfe2baef1af9336d9b2d54c0ebeb0cfd7e6db1b52b4cab751d',\n-   missing: [],\n-   modules: [\n-     {\n-       name: 'entry',\n-       path: 'entry',\n-       targets: [\n-         {\n-           name: 'default',\n-           products: [\n-             'default'\n-           ]\n-         }\n-       ],\n-       type: 'entry'\n-     }\n-   ],\n-   productionProducts: [],\n-   products: [\n-     {\n-       compatibleApi: 26,\n-       name: 'default',\n-       targetApi: 26\n-     }\n-   ],\n-   projectId: '95e493321da74bbcd81b5b6d7c2bc3cae1bc00da87de43a15f5d6d0e19282a4f',\n-   root: '/private/tmp/ohmate-host-validation/project-device-crash',\n-   status: 'ready'\n- }\n"
+}

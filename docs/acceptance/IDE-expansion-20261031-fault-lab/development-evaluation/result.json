@@ -1,0 +1,180 @@
+{
+  "partition": "development",
+  "truthHash": "cc5afaf117f0ee16429a2a20fd5986a324f425dad593abbacc6fc9607b2d8a5a",
+  "hit": 10,
+  "expectedCount": 10,
+  "discoveryRate": 1,
+  "falsePositive": 0,
+  "precision": 1,
+  "misses": [],
+  "crashCorrect": 10,
+  "crashCount": 10,
+  "crashTop1": 1,
+  "answered": 10,
+  "observations": [
+    {
+      "id": "eager",
+      "type": "scan",
+      "rules": [
+        "ARKUI-EAGER-DYNAMIC-LIST"
+      ],
+      "status": "completed"
+    },
+    {
+      "id": "key-json",
+      "type": "scan",
+      "rules": [
+        "ARKUI-KEY-SERIALIZATION"
+      ],
+      "status": "completed"
+    },
+    {
+      "id": "render-json",
+      "type": "scan",
+      "rules": [
+        "ARKUI-RENDER-SERIALIZATION"
+      ],
+      "status": "completed"
+    },
+    {
+      "id": "sync-file",
+      "type": "scan",
+      "rules": [
+        "ARKUI-RENDER-SYNC-IO"
+      ],
+      "status": "completed"
+    },
+    {
+      "id": "fanout",
+      "type": "scan",
+      "rules": [
+        "ARKUI-STATE-FANOUT"
+      ],
+      "status": "completed"
+    },
+    {
+      "id": "render-write",
+      "type": "scan",
+      "rules": [
+        "ARKUI-STATE-RENDER-WRITE"
+      ],
+      "status": "completed"
+    },
+    {
+      "id": "nesting",
+      "type": "scan",
+      "rules": [
+        "ARKUI-NESTING-DEPTH"
+      ],
+      "status": "completed"
+    },
+    {
+      "id": "duplicate",
+      "type": "scan",
+      "rules": [
+        "ARKUI-DUPLICATE-ATTRIBUTE"
+      ],
+      "status": "completed"
+    },
+    {
+      "id": "constant-key",
+      "type": "scan",
+      "rules": [
+        "ARKUI-ITERATION-CONSTANT-KEY"
+      ],
+      "status": "completed"
+    },
+    {
+      "id": "index-key",
+      "type": "scan",
+      "rules": [
+        "ARKUI-ITERATION-INDEX-KEY"
+      ],
+      "status": "completed"
+    },
+    {
+      "id": "control-resource",
+      "type": "scan",
+      "rules": [],
+      "status": "completed"
+    },
+    {
+      "id": "control-event",
+      "type": "scan",
+      "rules": [],
+      "status": "completed"
+    },
+    {
+      "id": "control-small",
+      "type": "scan",
+      "rules": [],
+      "status": "completed"
+    },
+    {
+      "id": "json",
+      "type": "crash",
+      "aiStatus": "completed",
+      "answer": "JS-JSON"
+    },
+    {
+      "id": "uri",
+      "type": "crash",
+      "aiStatus": "completed",
+      "answer": "JS-URI"
+    },
+    {
+      "id": "array",
+      "type": "crash",
+      "aiStatus": "completed",
+      "answer": "JS-ARRAY-LENGTH"
+    },
+    {
+      "id": "time",
+      "type": "crash",
+      "aiStatus": "completed",
+      "answer": "JS-TIME"
+    },
+    {
+      "id": "fraction",
+      "type": "crash",
+      "aiStatus": "completed",
+      "answer": "JS-FRACTION"
+    },
+    {
+      "id": "view",
+      "type": "crash",
+      "aiStatus": "completed",
+      "answer": "JS-VIEW-SIZE"
+    },
+    {
+      "id": "missing",
+      "type": "crash",
+      "aiStatus": "completed",
+      "answer": "JS-UNDEFINED-READ"
+    },
+    {
+      "id": "circular",
+      "type": "crash",
+      "aiStatus": "completed",
+      "answer": "JS-CIRCULAR-JSON"
+    },
+    {
+      "id": "regex",
+      "type": "crash",
+      "aiStatus": "completed",
+      "answer": "JS-REGEX-REPEAT"
+    },
+    {
+      "id": "module",
+      "type": "crash",
+      "aiStatus": "completed",
+      "answer": "JS-MODULE"
+    }
+  ],
+  "independentAcceptance": "pending real independent sources, reviewer and pre-truth signoff",
+  "limitations": [
+    "Internal synthetic samples, no independent reviewer; never an independent 80% acceptance",
+    "Remote CLI model name/version is not a pinned weight identity",
+    "Runtime device faults are verified separately"
+  ]
+}

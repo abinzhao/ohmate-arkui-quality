@@ -1,0 +1,2 @@
+2026-10-30T23:00:45.396Z [info] console trace= Demo counter: 3
+2026-10-30T23:01:05.584Z [info] console trace= Demo counter: 4

@@ -1,0 +1,180 @@
+{
+  "status": "failed",
+  "cases": [
+    "native-documents-unsaved-and-har-one-global-undo-redo-repeat",
+    "native-kit-only-removal-and-undo-preserve-quality"
+  ],
+  "observations": [
+    {
+      "op": "state",
+      "status": "completed",
+      "resultHash": "20fc4b859741d6e026fc11ad5bc35c2601cfe87ceab3cdc0b2ea25859acfb824"
+    },
+    {
+      "op": "preferences",
+      "status": "completed",
+      "resultHash": "eb46f0984dfa88bdac0d6e5e4f8cebf6ede46cdde1e10f910f1929e9aaf0d5cc"
+    },
+    {
+      "op": "show",
+      "status": "completed",
+      "resultHash": "ff5d5023a2b60be58d1f5c1a84b174e40e308d326ce1ee636385bc02f5fd5841"
+    },
+    {
+      "op": "save",
+      "status": "completed",
+      "resultHash": "fe7ea40cf8dfcb5d9df4a431fd503a832149c3d72023f4a63aea35a39b2d276c"
+    },
+    {
+      "op": "open",
+      "status": "completed",
+      "resultHash": "a54791321509b181b77ba4376055bb25325caa7bff5c932b70386c4e324d1570"
+    },
+    {
+      "op": "integration",
+      "status": "completed",
+      "resultHash": "401eddedb7c7c49b950514a72b6c9530fec994e76b58175e2c80c8ac8d5405ca"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "resultHash": "ec1e4e81dac0209f84d4d4b4e34618e049249f562fb47d6709d45468a3b5c234"
+    },
+    {
+      "op": "apply-integration",
+      "status": "completed",
+      "resultHash": "61544c0fcb2e2f62e3b816fedd66a5fadcc86485ead62f377618ad1612512c79"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "resultHash": "bcec24cdc9482a2d3036139d321369c397f2e593e9aed1c33c4b17e3a5b36b67"
+    },
+    {
+      "op": "open",
+      "status": "completed",
+      "resultHash": "63b38de4d0156dc439f6cd47ce9b152f9cc961fb7fe03a35936949c1e20bdcc0"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "resultHash": "41b52d5ded343c92fb46f66122128c333ddb5f2595f3915365db9ba39116809c"
+    },
+    {
+      "op": "undo",
+      "status": "completed",
+      "resultHash": "9c5a9916742419c43b5d794bc9553daa093e0609938f15d22516910c02e404c0"
+    },
+    {
+      "op": "open",
+      "status": "completed",
+      "resultHash": "f63facaa4b7490ab40ce023bbceb141c4b60f077c5bbf60a7245caa9481b5df0"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "resultHash": "2e7d11a1e0edb0f9e77f9b6aff11c82e131437f8201c59307b2bceeb83d3f694"
+    },
+    {
+      "op": "open",
+      "status": "completed",
+      "resultHash": "9e99d1b99ca146b17e61bfac7753ad0d43f3da8d10e4a1cc194b7cbd403597b0"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "resultHash": "ba62580959928d2f7bed79539c020f1791898d119246dc7004c161e6fc7dad4f"
+    },
+    {
+      "op": "redo",
+      "status": "completed",
+      "resultHash": "c6b0f4e98075f227c992386fdcad867c90ab5b8b2ad7a7749ccf698e54a9343e"
+    },
+    {
+      "op": "save",
+      "status": "completed",
+      "resultHash": "c813f2732a1b77abac616f5008db9b3293702c88cd768ac9bab6fd1b748bfad4"
+    },
+    {
+      "op": "integration",
+      "status": "completed",
+      "resultHash": "329f5e180a2a7d472515fc5082c2db5114a2688cd46ba6ec1d46c3c0f1077a4a"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "resultHash": "7f0972cb425aa1e76f535ad30167ff65d1482306c78483063c818a0d31872630"
+    },
+    {
+      "op": "open",
+      "status": "completed",
+      "resultHash": "0e09c79fe8120ae19e0c552452d7d55416154135837cdc05f133801a8d16dd89"
+    },
+    {
+      "op": "integration",
+      "status": "completed",
+      "resultHash": "ac4ffad59633585516af33bf690bc99095318d1fc3daadb4a14bbbed52143355"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "resultHash": "16362ec47a0d57eef6cacc50be94915ff11d16b76d942f3e6639a4ebcab59347"
+    },
+    {
+      "op": "apply-integration",
+      "status": "completed",
+      "resultHash": "0cf5be7680984939ee152e09d5bd76fe97217f11ae0cd3acdc5d82dca073cb63"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "resultHash": "1c484c850b4ea1cd9ec58b0e95b4452e0956a7e51f71ef98f8e7bcaea9f54155"
+    },
+    {
+      "op": "save",
+      "status": "completed",
+      "resultHash": "eadf23fdc62b599a2774ff7c7625905cfca6db021f8c1c4b88b80029d26c257f"
+    },
+    {
+      "op": "open",
+      "status": "completed",
+      "resultHash": "a76762c25ea5f3e5377c98ea33aede3f034480cf8a11cabe58f3d3b7b19b2d78"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "resultHash": "89b702e7233e9f77cd4a62b10d0272e95aef23bfb21cd823554afbfddfa0083a"
+    },
+    {
+      "op": "undo",
+      "status": "completed",
+      "resultHash": "92ec98c3f766412a84d319563f8fafd604b76a4ff36f93e07e723ebd2949282c"
+    },
+    {
+      "op": "save",
+      "status": "completed",
+      "resultHash": "7b6934c624879a2704f78579b15c9ab5316df5fef0af2540b2494a38277f9263"
+    },
+    {
+      "op": "open",
+      "status": "completed",
+      "resultHash": "12590a6d089b4ac316a8da08b9c97bd59c3d5672b5a667d2ec4599ce35ca6292"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "resultHash": "84ec3b54fbfc5e6a112579447897b4963f5ebf8dc6a87834cddbec40d3f20bfb"
+    },
+    {
+      "op": "integration",
+      "status": "completed",
+      "resultHash": "9594c29ef8ea4a8cd5b9136549befeeebf64854f8461ed46c194f551180a16ff"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "resultHash": "e9c980a46c3355f589363f5fe841f3a59226ec5f62b885558a070441480e0b43"
+    }
+  ],
+  "error": "AssertionError [ERR_ASSERTION]: Error: CONFLICT: 配置已删除 ohmate.config.json5\n+ actual - expected\n\n+ 'failed'\n- 'completed'\n"
+}

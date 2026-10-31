@@ -1,0 +1,42 @@
+{
+  "status": "passed",
+  "zipHash": "cbbecd3c3c19baf0234d16331ffb6b1ccec7176a7f301e61790fbdfe2bf47b7f",
+  "host": "DevEco 26.0.0.821",
+  "pid": 37339,
+  "project": "OHMateIdeFixture",
+  "cases": [
+    "normal-user-plugin-loaded-after-restart",
+    "native-command-enter-project-scan-one-duplicate-width-finding",
+    "native-current-project-settings-visible"
+  ],
+  "observedSummary": {
+    "bridge": "Core 就绪",
+    "task": "工程扫描 · 已完成",
+    "findings": 1,
+    "finding": "连续重复设置相同 width 属性",
+    "location": "entry/src/main/ets/pages/Index.ets:23:9",
+    "settings": "未配置本地模型，当前工程自动检查保持原设置"
+  },
+  "images": [
+    {
+      "file": "normal-before.jpg",
+      "sha256": "76b2de91f094a085b89f0bf06050de34049ff6d569aa74a477f3aa9734816423"
+    },
+    {
+      "file": "normal-home.jpg",
+      "sha256": "24c621e4c6eaa30d46372a0e570c46efcffb4a5aef9e09050dc41c5259f1993e"
+    },
+    {
+      "file": "normal-after.jpg",
+      "sha256": "2230b1cf65629733df612eb648db3f3174df2e25fb57349155315192925e2a1d"
+    },
+    {
+      "file": "normal-settings.jpg",
+      "sha256": "c7eee5b8cf9c8b86cedd5d53fccf995d2e2e1f5416450726fb09256ed6e01a42"
+    }
+  ],
+  "pluginErrorLines": 0,
+  "limitations": [
+    "桌面人工观察的摘要以截图和加载原文为依据；不替代六类自动宿主脚本或独立评测"
+  ]
+}

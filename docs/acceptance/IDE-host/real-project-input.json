@@ -1,0 +1,1391 @@
+{
+  "sourceProject": "GlobalLord",
+  "kind": "existing-business-source-copy",
+  "files": 276,
+  "sourceBytes": 1576526,
+  "identities": [
+    {
+      "file": "entry/hvigorfile.ts",
+      "bytes": 227,
+      "sha256": "67cc02aa9ccf2f3a2c58e7fee4b6e3a00ffb6128c11f76b7fec5f00ad2d63581"
+    },
+    {
+      "file": "entry/src/main/ets/common/config/DefaultTestConfig.ets",
+      "bytes": 25050,
+      "sha256": "b603d87125472417a44398aab8edad5a72ab3aab66fcabb5e9f41819d9b9b98a"
+    },
+    {
+      "file": "entry/src/main/ets/common/config/EventEffectRegistry.ets",
+      "bytes": 4772,
+      "sha256": "f4181d1076a57c63ebece8309d0b2fbc021aedacbd71c464332dab8e1a0113b2"
+    },
+    {
+      "file": "entry/src/main/ets/common/config/GameConfigRegistry.ets",
+      "bytes": 916,
+      "sha256": "9590a3cd7df4dc141a70c7ef713277245c366006ace14fc82313de185900ce25"
+    },
+    {
+      "file": "entry/src/main/ets/common/config/GameConfigTypes.ets",
+      "bytes": 16685,
+      "sha256": "ee7ad5dd1413f0f3e98fdab49673d3dd21c897e51043c0b6698ca868754335fb"
+    },
+    {
+      "file": "entry/src/main/ets/common/config/GameConfigValidator.ets",
+      "bytes": 62836,
+      "sha256": "77015a66a98eaad30fe0e437acff36ca748491506075e29fa64088369e085cda"
+    },
+    {
+      "file": "entry/src/main/ets/common/constants/GameConstants.ets",
+      "bytes": 684,
+      "sha256": "e7defb9f6289989a6f59584740ca4fa566d92f025216f359cf1ef0e3f7f44bc3"
+    },
+    {
+      "file": "entry/src/main/ets/common/models/ActionState.ets",
+      "bytes": 1189,
+      "sha256": "b9ad1b672c0aeeee8d530c7701ffae942086c2463670e2c1983651442c7faaf5"
+    },
+    {
+      "file": "entry/src/main/ets/common/models/BronzeHeroState.ets",
+      "bytes": 1154,
+      "sha256": "b57302a2f13d3708177d38b1471474bf86f1dc357de5274a5b7249a027f4292f"
+    },
+    {
+      "file": "entry/src/main/ets/common/models/CausalState.ets",
+      "bytes": 747,
+      "sha256": "eea3defa330b016d7909e5ae3f55f21fae7a05cc32cafaaff33aa3440b06aaf8"
+    },
+    {
+      "file": "entry/src/main/ets/common/models/CharacterSocialState.ets",
+      "bytes": 908,
+      "sha256": "a5da124ccbccad118efe1c73b7a064c5e82bba4506735842152aeb0e6251b59e"
+    },
+    {
+      "file": "entry/src/main/ets/common/models/CultivationBeastState.ets",
+      "bytes": 1896,
+      "sha256": "62ec9833269284b6397b87b6f939686a1a485113cfb091686ec1457ea4d4aa73"
+    },
+    {
+      "file": "entry/src/main/ets/common/models/EventDecisionState.ets",
+      "bytes": 4461,
+      "sha256": "f3cc0d0bb9c76580519c559f983f83275ba832a1a57c1cf195a565b20a0b85c8"
+    },
+    {
+      "file": "entry/src/main/ets/common/models/FacilityLifecycleState.ets",
+      "bytes": 1322,
+      "sha256": "57ce6ff14090d987d4f78fdd5b4f236da6fb22feecfc69750c88c08b598fd39f"
+    },
+    {
+      "file": "entry/src/main/ets/common/models/FactionRelicCombatState.ets",
+      "bytes": 3103,
+      "sha256": "35073a65a71d834718d2b6952efdda252adf342358ee0dabfd5d91eeba6a775a"
+    },
+    {
+      "file": "entry/src/main/ets/common/models/FirstReleaseMilestoneState.ets",
+      "bytes": 240,
+      "sha256": "cacd7c8e767f91955fa18112d92bf0809b5c5c97944c810bae4b3fb01b668c97"
+    },
+    {
+      "file": "entry/src/main/ets/common/models/GameplayState.ets",
+      "bytes": 25884,
+      "sha256": "b941b3600961f4f9202217b111cf887dfb1bea17216dfb2d234e090389e4f059"
+    },
+    {
+      "file": "entry/src/main/ets/common/models/GovernanceState.ets",
+      "bytes": 2393,
+      "sha256": "e6c32b99dbb3f6377ac65a055c9d020ac174e92ab5f9f4f1a58fe58def5d5bb2"
+    },
+    {
+      "file": "entry/src/main/ets/common/models/InformationCultureState.ets",
+      "bytes": 2542,
+      "sha256": "7e0086ba7747a753e58b806ed6a1e921b3c87373352e2a734688b3b30b2dd22d"
+    },
+    {
+      "file": "entry/src/main/ets/common/models/IntelExpeditionState.ets",
+      "bytes": 1830,
+      "sha256": "039ef0770f833bb324231f86f56f63bbc687ea24f469e9cb223487be6e05bca9"
+    },
+    {
+      "file": "entry/src/main/ets/common/models/OfflineChronicleBaseline.ets",
+      "bytes": 506,
+      "sha256": "a1286fb0aa843d3f60bf0e1b856afeaadf807ddc348a5007d813457b7c69b914"
+    },
+    {
+      "file": "entry/src/main/ets/common/models/OfflineChronicleState.ets",
+      "bytes": 855,
+      "sha256": "d09199e7a5e4da7287681b280ab9435b8704781262147eb5273ef75a48ffb529"
+    },
+    {
+      "file": "entry/src/main/ets/common/models/ProgressionState.ets",
+      "bytes": 539,
+      "sha256": "30cc3483e0add36a5f395f0e796ea46a4e631406a7437461ad080b8b9da2b126"
+    },
+    {
+      "file": "entry/src/main/ets/common/models/PublicHealthState.ets",
+      "bytes": 1370,
+      "sha256": "692cfe15590d8269a746ad1779404ea76d1cb598ecf4b920da70f6ee1c49b43b"
+    },
+    {
+      "file": "entry/src/main/ets/common/models/RegionState.ets",
+      "bytes": 1808,
+      "sha256": "c282d6edf7faa288bb4da3278de61de8ab7d37c174f6fbfc8baf0d37d177aa06"
+    },
+    {
+      "file": "entry/src/main/ets/common/models/RelationshipState.ets",
+      "bytes": 901,
+      "sha256": "bb0a374ed6a1e9b524399637b9c25f4b59fa33bf8f58ad05306941fcf936a74a"
+    },
+    {
+      "file": "entry/src/main/ets/common/models/ResourceBatchState.ets",
+      "bytes": 2492,
+      "sha256": "dacdfb87ebb28a3dbfe65be3271cb83c6d0d6c88a36fea2bf25028abaa811f8e"
+    },
+    {
+      "file": "entry/src/main/ets/common/models/SaveLoadResult.ets",
+      "bytes": 618,
+      "sha256": "c06523a605b5c507f8458de3a959ac85878fa40cb4f02dbb9051b62faa4f3ae6"
+    },
+    {
+      "file": "entry/src/main/ets/common/models/UserSettingsState.ets",
+      "bytes": 345,
+      "sha256": "a228f6a141e6e1fc3d1c8dc35501117cc2de2e654f1d9792feaf0642e6e40c49"
+    },
+    {
+      "file": "entry/src/main/ets/common/models/WorldClock.ets",
+      "bytes": 1732,
+      "sha256": "b56ed54b85fd674c1b92f7c746135150f34c997f1f1df56daff0e68a845f0249"
+    },
+    {
+      "file": "entry/src/main/ets/common/models/WorldState.ets",
+      "bytes": 1453,
+      "sha256": "3b357104f38a76764cac0156bd20f110d9337409347b1ccb1982d5e46d5e89cd"
+    },
+    {
+      "file": "entry/src/main/ets/common/types/ActionTypes.ets",
+      "bytes": 1579,
+      "sha256": "cef534dc9823742e3e58e2a45c12d9dc294da7eaa594a84b472e54ec41e4f768"
+    },
+    {
+      "file": "entry/src/main/ets/common/types/BlockingFlowTypes.ets",
+      "bytes": 1016,
+      "sha256": "c450086f09483c693b7adaa37ede4a87fefece53a358d8b77322b32e579234b4"
+    },
+    {
+      "file": "entry/src/main/ets/common/types/CharacterTypes.ets",
+      "bytes": 981,
+      "sha256": "e7b437f2d34917172f985b9e29d756b10d5e5fa2345f26c5f2889d13eca33bec"
+    },
+    {
+      "file": "entry/src/main/ets/common/types/CompletionTypes.ets",
+      "bytes": 313,
+      "sha256": "2398061c96606b630619f2241fa961cc918eb62f4662872bdb9f9abc27fd5328"
+    },
+    {
+      "file": "entry/src/main/ets/common/types/ContentTypes.ets",
+      "bytes": 4723,
+      "sha256": "ca980c1c05a1d5298894a23af99217f363422940e5da169191619023caa77110"
+    },
+    {
+      "file": "entry/src/main/ets/common/types/EconomyTypes.ets",
+      "bytes": 2836,
+      "sha256": "68cff170d7c9e553077e96f32018d54a05c1b6bfdb6afe64b2bed590b5d3e851"
+    },
+    {
+      "file": "entry/src/main/ets/common/types/EventEffectTypes.ets",
+      "bytes": 445,
+      "sha256": "9249843c9561214de5c04cf799ee562d63162797b58a19e13b6488a805867039"
+    },
+    {
+      "file": "entry/src/main/ets/common/types/ExternalWorldTypes.ets",
+      "bytes": 308,
+      "sha256": "a1d54e66c8bf3d8038f4f2a9a483b3f6c6452c9f693d090d73da1abe2f8c4fdc"
+    },
+    {
+      "file": "entry/src/main/ets/common/types/GameplayEnums.ets",
+      "bytes": 8778,
+      "sha256": "a8e85aa763418f84bf5e84a9fbd0fbe524cd4dcb913d526389059f125c515050"
+    },
+    {
+      "file": "entry/src/main/ets/common/types/GameTypes.ets",
+      "bytes": 1130,
+      "sha256": "32f304398862bcac2f06c2a124032904fa222218856400fc9665be21b53548a7"
+    },
+    {
+      "file": "entry/src/main/ets/common/types/GovernanceTypes.ets",
+      "bytes": 357,
+      "sha256": "935b7ada99a58a56d0eb8cd83d9b8ebc113b8a9a6310d74d058fda65eeaaa54f"
+    },
+    {
+      "file": "entry/src/main/ets/common/types/PersistenceTypes.ets",
+      "bytes": 3021,
+      "sha256": "35b3bb698f7372591fb5060512f8113c709e94d663ca28367fc0001f2d1ecb09"
+    },
+    {
+      "file": "entry/src/main/ets/common/types/ProductDetailTypes.ets",
+      "bytes": 1130,
+      "sha256": "9e9bd2033d5f32f66085c3093e5d084269dc98caa5368763803bd4b8cdfdea02"
+    },
+    {
+      "file": "entry/src/main/ets/common/types/ProductTypes.ets",
+      "bytes": 848,
+      "sha256": "602cf88f21d2fd94fac2680443b57082d3b282e739cb52bdf91c88fb7b3412cd"
+    },
+    {
+      "file": "entry/src/main/ets/common/types/RouteTypes.ets",
+      "bytes": 1012,
+      "sha256": "56c13c9c17c6188a5a41018ec6c86015568e20e0012ec9600956287453c35ab2"
+    },
+    {
+      "file": "entry/src/main/ets/common/types/SnapshotV8Types.ets",
+      "bytes": 202,
+      "sha256": "4ddc69873a5ba1a23ec72544906b6d4a9d277a0ff9ecf8d755899b09b24d2666"
+    },
+    {
+      "file": "entry/src/main/ets/components/MetricCard.ets",
+      "bytes": 829,
+      "sha256": "e144de06b4ea817b317bdda485f97ba82aecb0091963575bf356fc1405a5d208"
+    },
+    {
+      "file": "entry/src/main/ets/components/RegionList.ets",
+      "bytes": 2853,
+      "sha256": "481b4af3ac1323b45a3a0b557e1b7a3f1f1f64353cff1d0992ba88680db40591"
+    },
+    {
+      "file": "entry/src/main/ets/components/TimeControlBar.ets",
+      "bytes": 1625,
+      "sha256": "a906dd3a3497725bc55f529b3d658143ea79207c450a2822074691cf143e7347"
+    },
+    {
+      "file": "entry/src/main/ets/components/WorldStatusBar.ets",
+      "bytes": 4037,
+      "sha256": "aa8f9f1e6a0cfd57ff18d963a2d4da3f937ee823eea708ec1ba53d5729934963"
+    },
+    {
+      "file": "entry/src/main/ets/entryability/EntryAbility.ets",
+      "bytes": 1953,
+      "sha256": "0b9a4b412ddebaba44e12db1398abca30d4d0be677360462d40ac9602cb17fc1"
+    },
+    {
+      "file": "entry/src/main/ets/entrybackupability/EntryBackupAbility.ets",
+      "bytes": 2947,
+      "sha256": "337deaf26d66b851c21cb06f78928f4288448c85882b063279bbf20b6e4d88f4"
+    },
+    {
+      "file": "entry/src/main/ets/pages/Index.ets",
+      "bytes": 12736,
+      "sha256": "567910a238a8630641978e93373ddeed5b2f950013c34538ea8d0e8381b65f68"
+    },
+    {
+      "file": "entry/src/main/ets/services/application/AccessibilityNotificationService.ets",
+      "bytes": 1212,
+      "sha256": "94c7457c89e5121934454465e76df59aa21df37252a357c852e598e520d57269"
+    },
+    {
+      "file": "entry/src/main/ets/services/application/BlockingFlowService.ets",
+      "bytes": 5517,
+      "sha256": "a06c59b86e013c5083c93d121a1b25e5f491bb275e8827633b0889662170448a"
+    },
+    {
+      "file": "entry/src/main/ets/services/application/BlockingNavigationService.ets",
+      "bytes": 1373,
+      "sha256": "ddd60ef6c2547ece0aab68af0da44b40ceee077a400ab9473b9bd068035f5f19"
+    },
+    {
+      "file": "entry/src/main/ets/services/application/EconomyProjectionService.ets",
+      "bytes": 8595,
+      "sha256": "bbc1aa6b2f405651df00572b4f8f903a8027bed823f77db9d781347266901ecd"
+    },
+    {
+      "file": "entry/src/main/ets/services/application/ExternalWorldProjectionService.ets",
+      "bytes": 11756,
+      "sha256": "2590062f3e0b97633b6b546343e9b73bd2e0dcea047a8107489b1b3ab1ff9152"
+    },
+    {
+      "file": "entry/src/main/ets/services/application/GameRuntimeService.ets",
+      "bytes": 64373,
+      "sha256": "f04fc10d69adc54372d343a7465beb189251c1a94830a77de73c33bb998d7e3c"
+    },
+    {
+      "file": "entry/src/main/ets/services/application/GameUiProjectionService.ets",
+      "bytes": 16087,
+      "sha256": "23ae932c7cbaeb73f042cc2128e25c2c68f918ba3df45f975d60103f5ef44b1f"
+    },
+    {
+      "file": "entry/src/main/ets/services/application/GovernanceProjectionService.ets",
+      "bytes": 5574,
+      "sha256": "216e42ba7645819c010aacb6529d5ba9733776b28f17aa717287df0b714d748c"
+    },
+    {
+      "file": "entry/src/main/ets/services/application/ProductProjectionService.ets",
+      "bytes": 17792,
+      "sha256": "7496f501604c147447e0a7854177fa5fc94771e5acb51f99faf38833c2c6e4b6"
+    },
+    {
+      "file": "entry/src/main/ets/services/application/RuntimeCommandService.ets",
+      "bytes": 533,
+      "sha256": "6c9a9cf866e69b14b6b9b204f4621e94ccfc63dbed9233a8cd2c5e1a7a8b1879"
+    },
+    {
+      "file": "entry/src/main/ets/services/application/RuntimeProjectionCoordinator.ets",
+      "bytes": 7559,
+      "sha256": "8337611e343faa364e3ff83c1e8c42c38296252834b443aea9561bdd2286411e"
+    },
+    {
+      "file": "entry/src/main/ets/services/content/ContentCatalog.ets",
+      "bytes": 37939,
+      "sha256": "7a08dc70329ab55a84fdfcb9ff5613518403a3d72287a22b59adc9043a56650a"
+    },
+    {
+      "file": "entry/src/main/ets/services/content/EconomicConfigCatalog.ets",
+      "bytes": 22549,
+      "sha256": "24d5d9f00e639ff95f034f1bfa67a695f60f79e1e560911a3ee0ea9a00063b3c"
+    },
+    {
+      "file": "entry/src/main/ets/services/content/ExternalWorldConfigCatalog.ets",
+      "bytes": 8620,
+      "sha256": "144d0ef580e4e87f8d58c70de4cf2523fdeff58614e78cb80229ed2993d9f923"
+    },
+    {
+      "file": "entry/src/main/ets/services/content/GovernanceConfigCatalog.ets",
+      "bytes": 10170,
+      "sha256": "6c2fa3bb50b2f8df37fc12029aaf43fcb9755e2b673ba5216e1c2a2ca364d1bc"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/action/ActionExecutionService.ets",
+      "bytes": 12739,
+      "sha256": "59505ec23f46cd94b1ce6416d16b063da1217ae8102769214d17adf3389fd863"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/action/ActionQueueService.ets",
+      "bytes": 13994,
+      "sha256": "cf79483de71d0e3ca045caf28bcd26b9b158440c960f7e237beb4875ebf622b1"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/action/RiskPolicySimulationSystem.ets",
+      "bytes": 11200,
+      "sha256": "b929aae65b228898442cf1dd804acf50ae7e53531814720097b932850ad00e1c"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/character/AutonomousBehaviorService.ets",
+      "bytes": 5883,
+      "sha256": "da7dc97f331d670f7c245a9ad34ea46236ba61b4a36ccc9d81e67cda5aa66f99"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/character/BeastRelationshipService.ets",
+      "bytes": 9628,
+      "sha256": "db4b861d37dfd7aecb84497301ecf3d935b9cbcad524f80e7fe1ff07a5c3cdfa"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/character/BeastSimulationSystem.ets",
+      "bytes": 1434,
+      "sha256": "1de9eed215dab0f9ae75a22b7620f6e8bcef9911e368bf3666053fa3c26c8709"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/character/CharacterConfigService.ets",
+      "bytes": 5410,
+      "sha256": "c9fbab764b5ae53b09edc9331e089d39753fdbcc8d3d31e281b8d0d614111314"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/character/CultivationService.ets",
+      "bytes": 5806,
+      "sha256": "8dcebc3f74be96119f09aa1b49ee52a1b93f8a232ea23070c6910514a384fd99"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/character/CultivationSimulationSystem.ets",
+      "bytes": 3039,
+      "sha256": "52d49dc415f3cb98b69ba6148753faf1fc2f6dbcf47af5e05ef131e7021190a6"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/character/FamilyFormationService.ets",
+      "bytes": 6423,
+      "sha256": "5dda904e381e6acaa9ebe44a1b171a2d882771e76c8ad883bb118a352e5d7f6c"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/character/JobAssignmentService.ets",
+      "bytes": 5455,
+      "sha256": "44a78650565a32d88036b175500b57b73f98919a4e783bed9a7874486e186aef"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/character/RecoveryService.ets",
+      "bytes": 4149,
+      "sha256": "a9c276edd3b1092b24f2a0fd874d212921744cc1c01f95234c8367b12c6814e8"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/character/TechniqueService.ets",
+      "bytes": 5268,
+      "sha256": "5a3cfe447d3683971b249149d7e8a4d1d4f2a5ef9f2ac81e5d2d8cf251748267"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/economy/EcologySimulationSystem.ets",
+      "bytes": 8262,
+      "sha256": "f35aff40ebb17326f8ca4395d18abb82db44be931d9d1bb64b51c3ff7b4b8ea2"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/economy/EconomicConfigService.ets",
+      "bytes": 3050,
+      "sha256": "bba7f6605f62f769bec9a8b688a9376608c45efb82c0ac0d2c4298d7a4497b49"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/economy/FacilityConstructionService.ets",
+      "bytes": 18723,
+      "sha256": "4edc60bce3f9eadded47a8b73a414ce84915b3fb2ec522f336cf2f0d6b621086"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/economy/InventoryLedgerService.ets",
+      "bytes": 24790,
+      "sha256": "d8b6a287e1158b09ab2039152dbca1a94a87e2580b3cdc5c86d1b767b85ef44e"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/economy/LogisticsRouteService.ets",
+      "bytes": 7796,
+      "sha256": "ca9309552bfd8941a6bf991593dca294761ea447d6fbef6bdb01ba2c3a5a9172"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/economy/LogisticsSimulationSystem.ets",
+      "bytes": 6839,
+      "sha256": "2d218769bc781ea4bf5ca1ddaa026a32ba68e48c1b7816e3ce7cda188fcfbe8c"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/economy/MarketService.ets",
+      "bytes": 7631,
+      "sha256": "da3157d6d37ec3ce1b6cf1348b45bb3a6c1cb2f7853ad2c0a63ae770732cc69b"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/economy/PriceEvaluationService.ets",
+      "bytes": 3254,
+      "sha256": "fe3a6a8a0e661579715bb72dad7c88e5a5f88ef8f4b426e729d34e1a336dd03d"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/economy/ProductionOrderService.ets",
+      "bytes": 9601,
+      "sha256": "38e0da9090a028975d545c4d416ec891b6fa49df8653f166e90850edb359429f"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/economy/ProductionSimulationSystem.ets",
+      "bytes": 5924,
+      "sha256": "45da776691df6624c3fab9f004303cc8977d6bb4af0cec576f0f7e93e3bc9cd2"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/economy/StorageService.ets",
+      "bytes": 9844,
+      "sha256": "b6ab59d3bc1b9d0eeb0a31e7789c704d3fc02b4a496efc0a2dad4baf45bae934"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/EconomySimulationSystem.ets",
+      "bytes": 1251,
+      "sha256": "1666086037089c33120985e8390782e2a0fb67bac326485abbb8989afda9a079"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/event/CausalTraceService.ets",
+      "bytes": 3006,
+      "sha256": "36fdd2b9d37f13f4f79be83b04d71f2d91eb1a74376aa8d636609e37f676470a"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/event/ConsequenceSimulationSystem.ets",
+      "bytes": 3890,
+      "sha256": "58cc69a81b98e58ab6f335db99a82baba13f1ad8610f7d2d0096ca6e04bd0315"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/event/DecisionService.ets",
+      "bytes": 11693,
+      "sha256": "08f60652463d45e230d76c29b7b00b59bf25890d232c50deaceb4f2031fe73d9"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/event/EventArchiveSimulationSystem.ets",
+      "bytes": 2135,
+      "sha256": "1c6d761c37e756b7a7a3821faafaca89121e8701c27ea49685b032339550e772"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/event/EventChainSimulationSystem.ets",
+      "bytes": 2312,
+      "sha256": "471e5974624a4f028e5681bff4f420d2aacab128268275d0622a9367ae1f2903"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/event/EventDeduplicationService.ets",
+      "bytes": 2911,
+      "sha256": "8160e27e43f665c2e159c6a996cd3e137d2ee319b5d07b821919910280573d0b"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/event/EventEffectService.ets",
+      "bytes": 15190,
+      "sha256": "93800c8b159c917e301f700424d839c3cffb78022efbac6dacecc3cce838e3c8"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/event/EventGenerationService.ets",
+      "bytes": 11900,
+      "sha256": "95bd5960527c279bbc5574328c4616c68d8a3e28b21687f5bf43da93b2304f52"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/event/EventTriggerMetricService.ets",
+      "bytes": 13080,
+      "sha256": "66714f69456b9b6908617ef20082181b305ad6ab14ec8a223b7f0cd611c0e279"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/event/EventTriggerService.ets",
+      "bytes": 1237,
+      "sha256": "904876564771056d924a8a5ad849e7dc172984d11f2dd54dc94791c16bf336ec"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/event/WorldMemoryService.ets",
+      "bytes": 1432,
+      "sha256": "df92d58f68bd51c3d85ae30c579593217e8075889b3cdf2736f17e9939f442c7"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/FirstReleaseCompletionService.ets",
+      "bytes": 11991,
+      "sha256": "0f5a82ec65c8ce877dc3589e90e1b3e1191fc0579ef580df1189490c9bb7427e"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/GameCommandService.ets",
+      "bytes": 28889,
+      "sha256": "61edc2502dec9cb092c30958250d3f20a8dea427ce2e8fc5dde9fd9234a8cff3"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/GameplayBootstrap.ets",
+      "bytes": 5794,
+      "sha256": "7684bfe47bb6d55e23109b52713471352503aead82d888939d0086cbdea02411"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/GameplaySimulationSystem.ets",
+      "bytes": 35265,
+      "sha256": "80f872452debf667b8304f86600d97ed925538a0cdc5ae425fa4404ae7869cfe"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/governance/CampRuleService.ets",
+      "bytes": 3078,
+      "sha256": "989fab27a3ab192443efd34cabfd8aa8750965fccfa559837f78b602409320a0"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/governance/CampRuleSimulationSystem.ets",
+      "bytes": 2918,
+      "sha256": "e5e08775e8e7ce61298645850164c40bedaf7cbf2354ffd31c1b7a3d13adeffb"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/governance/CultureSimulationSystem.ets",
+      "bytes": 3226,
+      "sha256": "71d6376afc1aff12199374a310eb5559e6d63da5202725908848338057cb2cb4"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/governance/GovernanceConfigService.ets",
+      "bytes": 2911,
+      "sha256": "03e57951b32a858bd0e6ddfd26b733a7a35dec2a8d28efe17e00cd31f2498339"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/governance/InformationService.ets",
+      "bytes": 3677,
+      "sha256": "73f53b9078034bcd04031938f173f5be45865ec0e504b2fb5dfd0fa5eafd1e01"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/governance/InformationSimulationSystem.ets",
+      "bytes": 2082,
+      "sha256": "da53c86c51e6adfdf28a7be1495565a621a4bcf08687f04903e0d3db40403849"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/governance/InstitutionEffectEvaluator.ets",
+      "bytes": 6116,
+      "sha256": "f933f310d1b9fc7bc643f7b13b541f0743fc76b1bca636321429009fc91fd37c"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/governance/InstitutionSimulationSystem.ets",
+      "bytes": 5835,
+      "sha256": "c237abd770c636f98dd2abf9b400eb9af2cba5e35a183f231b702ec2e1143b0f"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/governance/LawCommandService.ets",
+      "bytes": 5370,
+      "sha256": "03a0c555218eaabcf968da8d9769fcb7d2e3d288818e7b296ea3e21cb1a164cf"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/governance/OfficeService.ets",
+      "bytes": 5764,
+      "sha256": "0d156f184467c46ab990b53b8f4a1905c72b2f376c2bc6f451913110283827f8"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/governance/OrganizationService.ets",
+      "bytes": 3694,
+      "sha256": "e947b515556bf0f42b8b24bf46bcf64d00a13ba1ac6ae8fe2287857318f83a9c"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/governance/OrganizationSimulationSystem.ets",
+      "bytes": 1951,
+      "sha256": "98c002c73a88fbecddd73348413aee211adc226bf3f3a4ea3f2a2b85c6f752d7"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/governance/PolicyCommandService.ets",
+      "bytes": 5704,
+      "sha256": "dc9e9dbfa58badd6e94da72d146ee07156cae3937c2761a13b89c7669251cf21"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/governance/PublicHealthCommandService.ets",
+      "bytes": 2940,
+      "sha256": "948ba535b9a21f048e56eb81a25d6e8a041fcfbc2eddebe6158cdadf4dad6b9a"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/governance/PublicHealthSimulationSystem.ets",
+      "bytes": 11323,
+      "sha256": "30ff509ea2dce9018efa063472987685568387d91c8096bb67591cd1ceb2492a"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/governance/SocialStructureSimulationSystem.ets",
+      "bytes": 7914,
+      "sha256": "a01b2f9866540357a83e358394579844ac912de3f8cdbd6d0f13a336affbbc01"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/governance/StateCapacitySimulationSystem.ets",
+      "bytes": 9721,
+      "sha256": "ac73c5d51721ac004e280d1de36967c837ca6539ab870f6d3345b37a6ddad0fe"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/ProfessionKnowledgeConfigService.ets",
+      "bytes": 1274,
+      "sha256": "dd7b5413334c484b1fadbacc0c4083bad555d5e150b94b1b542dad0f8ce1ce6d"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/progression/StageProgressionService.ets",
+      "bytes": 14602,
+      "sha256": "382e8cace5772467a1a5fbbe0c2783f1910eb06f6a217e9c6115443cec116b62"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/progression/TutorialProgressionService.ets",
+      "bytes": 4077,
+      "sha256": "4cd26e431be6137db4ad05042336f64256d962847817e902c9cadfa0af2b9871"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/SocialSimulationSystem.ets",
+      "bytes": 7577,
+      "sha256": "ea68cece089b7dfa5aa4f5e7b202f4a2c5433c6464f72e75d1f84cf4fa5df9de"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/world/BronzeEvaluationService.ets",
+      "bytes": 15549,
+      "sha256": "a75add4a3d85a42a3d08022cfda05d0719bf873728bd487eb6c9920d90aaff71"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/world/BronzePracticeService.ets",
+      "bytes": 8463,
+      "sha256": "a590db5e8f5d960a86dac1bb4c1870012a30e7714242ece67fe385c28b51979e"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/world/BronzeSimulationSystem.ets",
+      "bytes": 1969,
+      "sha256": "cd34a8928195a12eec047afa776993cc535c026a1dbbf21b97439af3e1387ea4"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/world/CombatCommandService.ets",
+      "bytes": 14647,
+      "sha256": "cb5f701d5182d284d91b1e1d989fcd6b0bb01718a1eb04baad66155a3ac8ca97"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/world/CombatEvaluationService.ets",
+      "bytes": 1050,
+      "sha256": "0e4336d431c4be43b7ff37a924d17b653a0c0a43b6eb65556131e31b2b03c8f9"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/world/CombatSimulationSystem.ets",
+      "bytes": 1814,
+      "sha256": "5bf438c5d2643332438582dfbdb7fad1e115836a3758e58d200c2560947d25d3"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/world/ExpeditionCommandService.ets",
+      "bytes": 10861,
+      "sha256": "db9e789bcc4efd47156d5a6556abea96a4fe9fa84124e03524d31fc9e4252436"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/world/ExpeditionSimulationSystem.ets",
+      "bytes": 9764,
+      "sha256": "df9a5b3bab84500d1aad0909fd5242a24ac390fa2ffe90327ca98bf384c6a266"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/world/ExternalWorldConfigService.ets",
+      "bytes": 4315,
+      "sha256": "610586a5613ed6b35792fea9d7acc2a0a85f9aea5533cc4d378f66cf9ef8dddd"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/world/FactionDiplomacyService.ets",
+      "bytes": 3734,
+      "sha256": "f8319b3b28eb3baeb430c7fa8546bc9c12d4c20eeda748c8f4168613052be1bf"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/world/HeroResonanceSimulationSystem.ets",
+      "bytes": 6550,
+      "sha256": "8c7a55137d0c0fcb5079b3190152e64252ff78d182f8d0c014137a2684b67988"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/world/HeroService.ets",
+      "bytes": 1564,
+      "sha256": "ceaeebe2a1a877084918af92e687e8d67bc1cd3c9f29035537ee21050e1d69e6"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/world/IntelProjectionService.ets",
+      "bytes": 1830,
+      "sha256": "e7db33a3528e98c55db350e833b62fa49fd56e0d4d802fe002a174f5f870ce95"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/world/IntelService.ets",
+      "bytes": 3659,
+      "sha256": "2aece437cc7b5e0a6044c10634217388e7234f53856e6e3a7a80a32adabcc8fc"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/world/IntelSimulationSystem.ets",
+      "bytes": 1101,
+      "sha256": "e4c1fbad03d63a68b5369df144a3857036262173475473e65218ec0f76309f92"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/world/RelicDispositionService.ets",
+      "bytes": 7589,
+      "sha256": "e47e86a5c253ffb0645691dbf36a102da9da4c3abe8454ccf7d1c1d9aba7723e"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/world/RelicInvestigationService.ets",
+      "bytes": 5051,
+      "sha256": "0d05c42d5bbdc55d41d2b6db5d2edb166c13741c919ce2ac98567a5fdc63ca68"
+    },
+    {
+      "file": "entry/src/main/ets/services/gameplay/world/TreatyService.ets",
+      "bytes": 3098,
+      "sha256": "baa40c30c2539fa07724c87a91d258d8dc00e104a294485b82a15c2fd07a7053"
+    },
+    {
+      "file": "entry/src/main/ets/services/infrastructure/ContentConfigExpander.ets",
+      "bytes": 14891,
+      "sha256": "365c1e84f7f751e8a68cfb91bdfcf7c374727de013f784d8ec824ad5c392ebaf"
+    },
+    {
+      "file": "entry/src/main/ets/services/infrastructure/DigestService.ets",
+      "bytes": 1067,
+      "sha256": "ff4aa0df8e6612920810e036395ecae6d026366a91527d52a6a4cb2778c94260"
+    },
+    {
+      "file": "entry/src/main/ets/services/infrastructure/LifecycleMarkerStore.ets",
+      "bytes": 2600,
+      "sha256": "6e80c681ea81902d8466a5a234e56f45969453a084c7b7c63e73ace95202b533"
+    },
+    {
+      "file": "entry/src/main/ets/services/infrastructure/RawfileConfigLoader.ets",
+      "bytes": 12190,
+      "sha256": "6b7565efe50c6c1464622745c4a21b04b4c4c4fe4ff78a9307a55e8c24e08382"
+    },
+    {
+      "file": "entry/src/main/ets/services/infrastructure/SaveDatabase.ets",
+      "bytes": 17980,
+      "sha256": "cb251095ebcc7a50541290e37457a50086870a59eee070ddf84b0e52b53b648a"
+    },
+    {
+      "file": "entry/src/main/ets/services/infrastructure/SaveRepository.ets",
+      "bytes": 13439,
+      "sha256": "a6f649bcc9095e2994d5aa463aeaa8f039a49d9ecd273198caaa9eff4ec68853"
+    },
+    {
+      "file": "entry/src/main/ets/services/infrastructure/SaveSchema.ets",
+      "bytes": 7456,
+      "sha256": "60011b09dfb4c0d2c3b036bb21ca18cb2c180d89d3a8b46b2381006e7f8de9b5"
+    },
+    {
+      "file": "entry/src/main/ets/services/infrastructure/SnapshotCodec.ets",
+      "bytes": 40021,
+      "sha256": "ea6273643f6b5a906041b3f3ff1b3fcce6ac19f5dba8e2889a3ce936a62cd206"
+    },
+    {
+      "file": "entry/src/main/ets/services/infrastructure/SnapshotMigrationService.ets",
+      "bytes": 32968,
+      "sha256": "dcb942848340eb1be240e6e8acf518efe05564213e4f08ffaa1fd0ecf651ba9a"
+    },
+    {
+      "file": "entry/src/main/ets/services/infrastructure/SnapshotSegmentService.ets",
+      "bytes": 3428,
+      "sha256": "185ffdd11ac1b5706e216931fe7e1c704c17f2c7ca0375c4e028cf755d2841bc"
+    },
+    {
+      "file": "entry/src/main/ets/services/simulation/DeterministicRandom.ets",
+      "bytes": 1526,
+      "sha256": "b9543e02a4b3ff64b3ebad62f9b788f217f7fa8512de1dff8c13464992888436"
+    },
+    {
+      "file": "entry/src/main/ets/services/simulation/OfflineChronicleService.ets",
+      "bytes": 8366,
+      "sha256": "0467d4cebf0d9f9ae71d165196593a3f6473fb164b0adbbd53395e157c8bbb35"
+    },
+    {
+      "file": "entry/src/main/ets/services/simulation/OfflineSettlementService.ets",
+      "bytes": 4737,
+      "sha256": "a09f09202e367c6e6233e5047e3e1fabf8fa41e4a6aa182fbd8576e43c73e74f"
+    },
+    {
+      "file": "entry/src/main/ets/services/simulation/SimulationEngine.ets",
+      "bytes": 3881,
+      "sha256": "080d3f4175e542896c2f0ffaf9252a3baddc3bb01d833c6e1389085f9ed5bcef"
+    },
+    {
+      "file": "entry/src/main/ets/services/simulation/WorldFactory.ets",
+      "bytes": 2780,
+      "sha256": "da04be0089efaa488f68033482310f6564941c92463765b25dcc6c6d26b701e7"
+    },
+    {
+      "file": "entry/src/main/ets/states/GameUiState.ets",
+      "bytes": 7384,
+      "sha256": "5f759dc4f3324c3a05caeca35016e1be88a127b492ee023b9883870a31b862fb"
+    },
+    {
+      "file": "entry/src/main/ets/views/blocking/safety.ets",
+      "bytes": 1703,
+      "sha256": "b0a7c767f9aa2a1dc3c0164a9ef6aad1ac46e128c8647e1076d0e45403632463"
+    },
+    {
+      "file": "entry/src/main/ets/views/blocking/stage.ets",
+      "bytes": 2451,
+      "sha256": "2694076515ddacc935f105d521de4012af4208ea35b0c48cf34121dc904a3afe"
+    },
+    {
+      "file": "entry/src/main/ets/views/decisions/components/EventFactSection.ets",
+      "bytes": 1191,
+      "sha256": "3ea0a3e34eb80c6b5659f4187df9f1f709cf59233304da70ec7cbf77fc4b7ae9"
+    },
+    {
+      "file": "entry/src/main/ets/views/decisions/components/EventOptionCard.ets",
+      "bytes": 2272,
+      "sha256": "027fe1f8bc04c5f3209807c3fc4ccb17f1f76e0e5e34b4a80ded67b55956c7c4"
+    },
+    {
+      "file": "entry/src/main/ets/views/decisions/detail.ets",
+      "bytes": 3102,
+      "sha256": "9ecf202bebcaef09043e2acfd6c3a588c82b4401c6ea710af2e2a206e7a574f5"
+    },
+    {
+      "file": "entry/src/main/ets/views/decisions/index.ets",
+      "bytes": 891,
+      "sha256": "4dd02fd1d01738d5a0375907052eb6dc6865a7c6fdf8add6a48e114a20b6fd83"
+    },
+    {
+      "file": "entry/src/main/ets/views/governance/components/GovernanceSummaryList.ets",
+      "bytes": 2130,
+      "sha256": "a095717b7a7ab53253a474bd29efd6f55ec7125d374a2076d1d75d5025e43309"
+    },
+    {
+      "file": "entry/src/main/ets/views/governance/components/MarketOfferList.ets",
+      "bytes": 2575,
+      "sha256": "8b9019f32574bd55084cc6dfedc73de8ceed9a3ffeb1a0d55b2a0e4e661e2b45"
+    },
+    {
+      "file": "entry/src/main/ets/views/governance/components/StateCapacityList.ets",
+      "bytes": 2298,
+      "sha256": "272317da5f53e6bdc34084e4bde8cdbeb9851027f8a99fb09dcac9f87c74d846"
+    },
+    {
+      "file": "entry/src/main/ets/views/governance/detail/index.ets",
+      "bytes": 2030,
+      "sha256": "d000c6543788030067855462edf6eca64a685de2685b0279f2b8066d480b5322"
+    },
+    {
+      "file": "entry/src/main/ets/views/governance/index.ets",
+      "bytes": 7667,
+      "sha256": "9320b13de49317465c0f0774fdd618cfd9666f018a2076f2e5e86ba1f0e2de2a"
+    },
+    {
+      "file": "entry/src/main/ets/views/history/causal.ets",
+      "bytes": 2251,
+      "sha256": "d7abb8cb10664803cee4a6735f388c508c3cd5749c4ac53abe801e4243fa7bbc"
+    },
+    {
+      "file": "entry/src/main/ets/views/history/detail.ets",
+      "bytes": 2449,
+      "sha256": "4bd602f705157b5f9d0ffe75bde0288b78e8b40ceebf73c12533718b87617c1e"
+    },
+    {
+      "file": "entry/src/main/ets/views/history/index.ets",
+      "bytes": 1555,
+      "sha256": "78de1c758e5e95ea85d61dc57e209a6ea7ecb2eee3f841f67431f2b84a3518fc"
+    },
+    {
+      "file": "entry/src/main/ets/views/knowledge/detail.ets",
+      "bytes": 2635,
+      "sha256": "839a415652fe87f0c398ba6d7e5241541e0b03013a45fc5cfdb35a58a4a59940"
+    },
+    {
+      "file": "entry/src/main/ets/views/knowledge/graph.ets",
+      "bytes": 2232,
+      "sha256": "75dae073137a7943e14facfa136015a3c5c67231864b27f38f5be1b8934a6c30"
+    },
+    {
+      "file": "entry/src/main/ets/views/knowledge/index.ets",
+      "bytes": 1175,
+      "sha256": "988793f67c19ee764135d8a0d4ea8fbb4110af7bc0c55724951b926bd2bde8dc"
+    },
+    {
+      "file": "entry/src/main/ets/views/management/index.ets",
+      "bytes": 3184,
+      "sha256": "97f1c9079f00a9ee9920eb0e0a4fa234296d300587c61b79a749e49e698fd0ae"
+    },
+    {
+      "file": "entry/src/main/ets/views/overview/components/OfflineSettlementPanel.ets",
+      "bytes": 2053,
+      "sha256": "43817f124b5eb4caba50e95e29fb8940885cc923471caa82288c8c662d149686"
+    },
+    {
+      "file": "entry/src/main/ets/views/overview/index.ets",
+      "bytes": 15880,
+      "sha256": "c508cc68e16c2acdab2a3119e694c47ed10302f5e9b89f031de96a56bdac2f23"
+    },
+    {
+      "file": "entry/src/main/ets/views/people/index.ets",
+      "bytes": 5194,
+      "sha256": "27373671e740e68326eb16c2de2e1b02e3331dff5e93d4bd706eeacf38b2024e"
+    },
+    {
+      "file": "entry/src/main/ets/views/settings/help.ets",
+      "bytes": 1047,
+      "sha256": "dd64e5dc1c275f502e314210ef971fb8afac94fecbb394eaa7c6e78144b360b7"
+    },
+    {
+      "file": "entry/src/main/ets/views/settings/index.ets",
+      "bytes": 20559,
+      "sha256": "10fb032a91c78523751711ab22a4e1cf8a707f46736f9a81218ea55de74e49be"
+    },
+    {
+      "file": "entry/src/main/ets/views/settings/privacy.ets",
+      "bytes": 955,
+      "sha256": "6d362b86b4b56faac028d008a6011cbecb06549506e5c38ee2602a3cbdc35ada"
+    },
+    {
+      "file": "entry/src/main/ets/views/territory/components/FacilityList.ets",
+      "bytes": 2443,
+      "sha256": "f41c57a54dade9a34edc2748d46934a857751af87036324ee60109cc2f07995d"
+    },
+    {
+      "file": "entry/src/main/ets/views/territory/components/IndustryChainList.ets",
+      "bytes": 2809,
+      "sha256": "a09acae9546c22fd83da58c44cba2a0996f275726e7644d0b0d265d5535b681f"
+    },
+    {
+      "file": "entry/src/main/ets/views/territory/components/InventoryBatchList.ets",
+      "bytes": 2363,
+      "sha256": "7cef7eff0fd4f418b3db1e868dbc6953c7cdb4b6847b32d2eea1b8d0b63df23b"
+    },
+    {
+      "file": "entry/src/main/ets/views/territory/components/LogisticsList.ets",
+      "bytes": 1943,
+      "sha256": "ff2d35d554403083a255767468d5d55dff76fbac60419a5ac3c26692cfdbd6dd"
+    },
+    {
+      "file": "entry/src/main/ets/views/territory/index.ets",
+      "bytes": 7543,
+      "sha256": "ddcba9acdfe2163659d89f6c76473220883717a24a9eab657c98f5895e2c7a38"
+    },
+    {
+      "file": "entry/src/main/ets/views/world/components/ExternalWorldSummaryList.ets",
+      "bytes": 2516,
+      "sha256": "7e3521490c42e768e3bdb63f8c052bb7b0179e63d8a9b02f8681f1f46c5f5b36"
+    },
+    {
+      "file": "entry/src/main/ets/views/world/detail/index.ets",
+      "bytes": 15010,
+      "sha256": "8cc2b5c45fd3a2af25a8410d42d1f43b3f40c9ac1a7a5c67bdabd4b6639360a5"
+    },
+    {
+      "file": "entry/src/main/ets/views/world/index.ets",
+      "bytes": 5705,
+      "sha256": "ce0d55bd2647408a29e44b31a367a6a2711d0ad5a6359a77a35e217855c5b42f"
+    },
+    {
+      "file": "entry/src/ohosTest/ets/test/Ability.test.ets",
+      "bytes": 175,
+      "sha256": "d1c469ce1582e9914b7eaf22af3db67db0c560d03593e3767b74540bc5a207e0"
+    },
+    {
+      "file": "entry/src/ohosTest/ets/test/BlockingNavigation.test.ets",
+      "bytes": 1733,
+      "sha256": "2d5a6a051ba468d0675840b7a4b31a9972958a89ac42d953370d3ee3bf606171"
+    },
+    {
+      "file": "entry/src/ohosTest/ets/test/DigestService.test.ets",
+      "bytes": 520,
+      "sha256": "03032dfe77e4956d8d35dda39dfe6ec9b4bcca3641ef9b9a46c06196dab03fac"
+    },
+    {
+      "file": "entry/src/ohosTest/ets/test/HistoryPagination.test.ets",
+      "bytes": 2907,
+      "sha256": "45e04c8d91ad511509f82385607238db6b5c9919e429f5673c9b47c15a74c512"
+    },
+    {
+      "file": "entry/src/ohosTest/ets/test/LifecycleMarkerStore.test.ets",
+      "bytes": 1339,
+      "sha256": "64dc6c394592aff351ea353f2392a5f9344a491d77ff79dd45efaafa6b61fa72"
+    },
+    {
+      "file": "entry/src/ohosTest/ets/test/List.test.ets",
+      "bytes": 1071,
+      "sha256": "b6af090afa36483b6319908225414d01f282f5dec0ed33a530c13802feba54cd"
+    },
+    {
+      "file": "entry/src/ohosTest/ets/test/QueryGenerationConsistency.test.ets",
+      "bytes": 6860,
+      "sha256": "5e89d47ae3d459046eabf637a84f6b2790c8c0022dd56be97aae54b124911f43"
+    },
+    {
+      "file": "entry/src/ohosTest/ets/test/RawfileConfiguration.test.ets",
+      "bytes": 2813,
+      "sha256": "ace1818230442683e1b37a6335558d1eeecd00481c590defae0e3d1ec66517cc"
+    },
+    {
+      "file": "entry/src/ohosTest/ets/test/SaveJournal.test.ets",
+      "bytes": 2644,
+      "sha256": "5215c416ad9d05f75a961c3634c93425b6b0b0e045b239b29decd6f236536b30"
+    },
+    {
+      "file": "entry/src/ohosTest/ets/test/SaveRepository.test.ets",
+      "bytes": 4043,
+      "sha256": "72630796505eb2b3e60c4c4fcc96e58765b98cb99bb45696b63b2eb22ff48dce"
+    },
+    {
+      "file": "entry/src/ohosTest/ets/test/TestTools.test.ets",
+      "bytes": 3349,
+      "sha256": "f4e30c89b5f38991e50d7fecef6c2faab2b4e3abb927a57c1c003fc11c08215c"
+    },
+    {
+      "file": "entry/src/ohosTest/ets/testtools/TestEventController.ets",
+      "bytes": 2305,
+      "sha256": "7644894f01d7fa53084cf3d10f1f3eefb65a3f635ebaf84928cbd7c7d4e76d30"
+    },
+    {
+      "file": "entry/src/ohosTest/ets/testtools/TestSnapshotExporter.ets",
+      "bytes": 1511,
+      "sha256": "b90c3b067a3320bd05364ee48a9002fc018cb46f9af89b84d944ed02bf4b205e"
+    },
+    {
+      "file": "entry/src/ohosTest/ets/testtools/TestWorldHarness.ets",
+      "bytes": 7102,
+      "sha256": "0bdbaa642846a48860cd1cba07918508906feeeb77360fe0c99f1569755f340a"
+    },
+    {
+      "file": "entry/src/test/List.test.ets",
+      "bytes": 5828,
+      "sha256": "c8561b148e568660b76173dca7c2d3d68131c92f050968a1823b31bc54e8a37f"
+    },
+    {
+      "file": "entry/src/test/LocalUnit.test.ets",
+      "bytes": 171,
+      "sha256": "33a0338f47f996250137ae2da4fc4e775cd8d84dfb450eda1fa0ddad7f15661e"
+    },
+    {
+      "file": "entry/src/test/simulation/ActionQueue.test.ets",
+      "bytes": 4993,
+      "sha256": "e07b132d1964520e503be9ca834d7b63711ca9d0763a63598bd04c71080ce569"
+    },
+    {
+      "file": "entry/src/test/simulation/AdvancedGameplay.test.ets",
+      "bytes": 3012,
+      "sha256": "f52e6344d58a3b6aa51169317ba50f0396be6a52186bf25c41a26a6506343fb2"
+    },
+    {
+      "file": "entry/src/test/simulation/AutonomousBehavior.test.ets",
+      "bytes": 1525,
+      "sha256": "95cab91fe977de21b5e9e42c6b4bd1596c08158508fd989edf8b50db06b117c1"
+    },
+    {
+      "file": "entry/src/test/simulation/BeastRelationships.test.ets",
+      "bytes": 2690,
+      "sha256": "930159c2c78c0003d8b0597004f5ddc3e055be4eabef597d497da763c80584aa"
+    },
+    {
+      "file": "entry/src/test/simulation/BlockingFlow.test.ets",
+      "bytes": 4141,
+      "sha256": "e0fe69c747de0cf97ef417ccb499047e30e06f6ceff95082c9a0df89700b903d"
+    },
+    {
+      "file": "entry/src/test/simulation/BronzeCivilization.test.ets",
+      "bytes": 1701,
+      "sha256": "740dbe2c8c868c8838c002efb41c11e99f4275555063d71256c15a3952357775"
+    },
+    {
+      "file": "entry/src/test/simulation/CampRules.test.ets",
+      "bytes": 2149,
+      "sha256": "e259da9cb07c9c40d8b4111387deb91e38bac0e44f83bfbdb12a5de60adf9045"
+    },
+    {
+      "file": "entry/src/test/simulation/CausalTrace.test.ets",
+      "bytes": 1049,
+      "sha256": "7cd58a7f2271f2745c7ba9606a3b656abaadf920900d4b522c669bd8c2f2cea5"
+    },
+    {
+      "file": "entry/src/test/simulation/CivilizationSystems.test.ets",
+      "bytes": 4629,
+      "sha256": "a18c1d51498d0e69e90273a644f513caf3c16a0e4e354dfe91f5d94878757b2b"
+    },
+    {
+      "file": "entry/src/test/simulation/ConfigurationValidation.test.ets",
+      "bytes": 7943,
+      "sha256": "1d8236676f24a457790f44a67283ae2ec50701adb88e08963884336fa1bf7cb7"
+    },
+    {
+      "file": "entry/src/test/simulation/ContentCatalog.test.ets",
+      "bytes": 1077,
+      "sha256": "06986c4cda17038a3a9e1e0d93c1f25721d62c0575bb1f41b224087572093df6"
+    },
+    {
+      "file": "entry/src/test/simulation/CultivationTechnique.test.ets",
+      "bytes": 1526,
+      "sha256": "34f4a6eaf4a144df3d32e3591992926d417342a1bbd1ea06bfcaad12de4a2b33"
+    },
+    {
+      "file": "entry/src/test/simulation/CultureClassMobility.test.ets",
+      "bytes": 2607,
+      "sha256": "68242234678d31fd1530bfb1d97dd0de4584b762e519f7e3897e040a50ee3130"
+    },
+    {
+      "file": "entry/src/test/simulation/DecisionConfirmation.test.ets",
+      "bytes": 1647,
+      "sha256": "6a849326aae4fcc0bbc9db9067fcfab5ac0abce4c37ddc66abe2fdd1542715e4"
+    },
+    {
+      "file": "entry/src/test/simulation/DelayedConsequences.test.ets",
+      "bytes": 876,
+      "sha256": "a20a67300697eefd2f4a3f6087060d80ebfb11d5614d9546462dc105173542b9"
+    },
+    {
+      "file": "entry/src/test/simulation/DeterministicRandom.test.ets",
+      "bytes": 1772,
+      "sha256": "2f9de633458e400c98fd66ab8a3cc40d8b82e766114ec8ffc3ce6496c479db50"
+    },
+    {
+      "file": "entry/src/test/simulation/DynamicEventDeduplication.test.ets",
+      "bytes": 1901,
+      "sha256": "673024a6674a8801ce13d592af6e18d589e76e5c04e745a38ace1ae982f0b3f8"
+    },
+    {
+      "file": "entry/src/test/simulation/EcologyStorage.test.ets",
+      "bytes": 2210,
+      "sha256": "7f94903cb0c5287fffcde56ab0f1e050fda072c3ee13e4752be872846e096e1c"
+    },
+    {
+      "file": "entry/src/test/simulation/EventEffectRegistry.test.ets",
+      "bytes": 3365,
+      "sha256": "5e773cdd9ee90f90aa812ceadea60b610cecaa96c5a3af12541c8f444b7456be"
+    },
+    {
+      "file": "entry/src/test/simulation/ExpeditionLifecycle.test.ets",
+      "bytes": 2592,
+      "sha256": "206cc26e9ab7db76927e445611b20e7ce3e449ce6f442ba36fd8e66a24727b7f"
+    },
+    {
+      "file": "entry/src/test/simulation/FacilityConstruction.test.ets",
+      "bytes": 2952,
+      "sha256": "6f70dc8555df0bdeea9bd0647a041b8e2c21256901684f866879640b5d75b14d"
+    },
+    {
+      "file": "entry/src/test/simulation/FactionRelations.test.ets",
+      "bytes": 2896,
+      "sha256": "61a45ee22ba1ae0e1f3da6b5b7d476d163e55d5497b4513839be6d0cfd3835f9"
+    },
+    {
+      "file": "entry/src/test/simulation/FamilyRelationships.test.ets",
+      "bytes": 2619,
+      "sha256": "1ba7a8abbb30088963e19e63b1002f5ef639c6e5d1bce6385ef5f016c92cadb9"
+    },
+    {
+      "file": "entry/src/test/simulation/FullGameplaySystems.test.ets",
+      "bytes": 13119,
+      "sha256": "9d162c9cf0e1e0dbc95148d237c4d6ae684e0feb14b6213c945d8c24c114534c"
+    },
+    {
+      "file": "entry/src/test/simulation/HeroResonance.test.ets",
+      "bytes": 1527,
+      "sha256": "2b4e66d6d8ae1a58c50fabc8cabd61e8dca837e3ac64afcb191d2c104bd64794"
+    },
+    {
+      "file": "entry/src/test/simulation/IndustryRecipes.test.ets",
+      "bytes": 1791,
+      "sha256": "3c5f23024f1c8edb0b655723ea9ff6451c1b5bf19f467e13197cbae56d8ce01c"
+    },
+    {
+      "file": "entry/src/test/simulation/InformationPropagation.test.ets",
+      "bytes": 1505,
+      "sha256": "1917cb7a17345d0beb3523c42b527439f6be31c2090300134dd736849ef309bf"
+    },
+    {
+      "file": "entry/src/test/simulation/IntelRecords.test.ets",
+      "bytes": 1654,
+      "sha256": "45ca0c43e1825052fa4335539cfda5ada3d0da9f2fd8b9f1459fd30483d2c76c"
+    },
+    {
+      "file": "entry/src/test/simulation/LawPolicyLifecycle.test.ets",
+      "bytes": 2870,
+      "sha256": "892c337feb089c2559337803f510c07ec5467cffd9d4198207c3f144de9d92dd"
+    },
+    {
+      "file": "entry/src/test/simulation/LifecycleSociety.test.ets",
+      "bytes": 2988,
+      "sha256": "cba64612013f0658d9aad79b6c27d82515217351441fe5d8ea2ed530d7b6f4ca"
+    },
+    {
+      "file": "entry/src/test/simulation/LogisticsReservation.test.ets",
+      "bytes": 3282,
+      "sha256": "ef5602f02fb3e1d7e4becd80f9f31c7dbdfa8212983e3c57c305b9f7c5836ccb"
+    },
+    {
+      "file": "entry/src/test/simulation/MajorEventChains.test.ets",
+      "bytes": 4060,
+      "sha256": "989cd2bc9012c89ddb239b8a06642e3cdf4aac2bc4f2b2cea466d1c071789fbb"
+    },
+    {
+      "file": "entry/src/test/simulation/MarketTransactions.test.ets",
+      "bytes": 3291,
+      "sha256": "263f946742227855f257b0b7fcb0df66da7af7a619ade6542124e6c4df487b3d"
+    },
+    {
+      "file": "entry/src/test/simulation/OfficeOrganization.test.ets",
+      "bytes": 2724,
+      "sha256": "ff17c11ef83c310d3a2e6605a95f512ccda6d1edb70565d8d41b15e1b321d337"
+    },
+    {
+      "file": "entry/src/test/simulation/OfflineChronicle.test.ets",
+      "bytes": 2180,
+      "sha256": "849dfb6161ae41836fe7f6348dd246bb932600457525ff5b429aba8208b2abab"
+    },
+    {
+      "file": "entry/src/test/simulation/OfflineSettlementService.test.ets",
+      "bytes": 3372,
+      "sha256": "cb13666daf9b008f7ff4008dd6a77906488fcf8d837e90edb482be7a4dc1f7d2"
+    },
+    {
+      "file": "entry/src/test/simulation/Population500PerformanceFixture.test.ets",
+      "bytes": 1107,
+      "sha256": "4f58f2c2147db7f6fab64f6c213dfae37a4d988fc3ace2f69b57c9bcb20f1714"
+    },
+    {
+      "file": "entry/src/test/simulation/ProductDetails.test.ets",
+      "bytes": 2762,
+      "sha256": "31ff05d7097e615faf7d61e6779b916e48fdc7f2ab7d8a1b0cfe009122a2bcbd"
+    },
+    {
+      "file": "entry/src/test/simulation/PublicHealth.test.ets",
+      "bytes": 2579,
+      "sha256": "173401ccc5ec8d7135c80b4337ca4dca7c8b404a3217e810a4b668e384ebbea4"
+    },
+    {
+      "file": "entry/src/test/simulation/RecoveryPaths.test.ets",
+      "bytes": 2023,
+      "sha256": "5db735b0439ba4b2902165b4d75a6785e0cf2cb8c269965f3c57ebbe03415db0"
+    },
+    {
+      "file": "entry/src/test/simulation/ReleaseCommandBoundaries.test.ets",
+      "bytes": 6100,
+      "sha256": "baae3ce682606a39ae403278027d0e08a37d8b9ab81f0986f3e9d4f44858895b"
+    },
+    {
+      "file": "entry/src/test/simulation/RelicDisposition.test.ets",
+      "bytes": 2410,
+      "sha256": "57a13ac772830aff347a2fa7c6e9cb35e557a941a1cbe48528cc03ce345d993e"
+    },
+    {
+      "file": "entry/src/test/simulation/ResourceBatch.test.ets",
+      "bytes": 791,
+      "sha256": "2a9a98dc9b7e24dc64663a5dfeafd4c7ffc09f5a7c9f4775fab166534b9d8e83"
+    },
+    {
+      "file": "entry/src/test/simulation/RiskPolicy.test.ets",
+      "bytes": 3067,
+      "sha256": "b26180dd28b9241fa31c53de1e8cffc1bbb453bde230762c5b6ae4e62ab694e0"
+    },
+    {
+      "file": "entry/src/test/simulation/RuntimeCoordination.test.ets",
+      "bytes": 2568,
+      "sha256": "cef9c2f0c6bf4a0bed78a2e59afacbf3c36dd38d025699c0dc7e923e3ae2380f"
+    },
+    {
+      "file": "entry/src/test/simulation/SimulationEngine.test.ets",
+      "bytes": 5129,
+      "sha256": "5cf6f084ddbb393df34c490c45404c2784cda898dd65198ce20a6c9a53c156f7"
+    },
+    {
+      "file": "entry/src/test/simulation/SnapshotMigration.test.ets",
+      "bytes": 8850,
+      "sha256": "436f88bb6425c8d06ff1183b61dc99985a525d74e83614f5d3569322d671ed10"
+    },
+    {
+      "file": "entry/src/test/simulation/SnapshotV8.test.ets",
+      "bytes": 2931,
+      "sha256": "762a3548a28bcf8f0d25d96d98f10ddbb1f8efd4d5a73b7b11b2b11b19bcf93f"
+    },
+    {
+      "file": "entry/src/test/simulation/SocietyProgression.test.ets",
+      "bytes": 8653,
+      "sha256": "9dfe40940262a3d67d672679c941ac45df2565623e0df12dec864f421c815969"
+    },
+    {
+      "file": "entry/src/test/simulation/StageProgression.test.ets",
+      "bytes": 1638,
+      "sha256": "2024e2e9a08afc2fbe920b475ba17efb2cfa6d97916f78063ab7e78369ce30d1"
+    },
+    {
+      "file": "entry/src/test/simulation/StorageCapacity.test.ets",
+      "bytes": 1010,
+      "sha256": "0aa15d628b4babc351a4d49bcbe04d58a52bafdb265f0cbb71c384aaca07d735"
+    },
+    {
+      "file": "entry/src/test/simulation/SurvivalGameplay.test.ets",
+      "bytes": 2896,
+      "sha256": "62b602e27ceebd9d65e4aa84f307e29fb7012d7b84631bf3d6b8b0b9580929bf"
+    },
+    {
+      "file": "entry/src/test/simulation/TextCombat.test.ets",
+      "bytes": 3624,
+      "sha256": "8476ad9018b232e8dd3d26483f3157240fed410481fe30fe692ae6e111659bf0"
+    },
+    {
+      "file": "entry/src/test/simulation/TutorialProgression.test.ets",
+      "bytes": 2077,
+      "sha256": "6429833ee7559d94a247ca933210990f3086b5d3112a8b88cf0138095bdcde3e"
+    },
+    {
+      "file": "entry/src/test/simulation/WorldClock.test.ets",
+      "bytes": 1339,
+      "sha256": "ec8f59928b8914882b2faa8a2bf7a30671ecbd5b987046ec532fec83852765bd"
+    },
+    {
+      "file": "entry/src/test/simulation/WorldFactory.test.ets",
+      "bytes": 5439,
+      "sha256": "45a0be93f542719cedfffe5a447d32796a5fe8d22d025b307c68ddfb08e83bdb"
+    },
+    {
+      "file": "entry/src/test/support/CorrectnessTestFactory.ets",
+      "bytes": 1534,
+      "sha256": "479059b0ac7a2ba0855712dbf006ca8ea3570e4eb1128a00c408162ca1c4667b"
+    },
+    {
+      "file": "entry/src/test/support/EconomyTestFactory.ets",
+      "bytes": 8186,
+      "sha256": "24a6fd029bc7f928980f082be50614e9cec50686bdb1c694373a2227599555d5"
+    },
+    {
+      "file": "entry/src/test/support/EventTestSupport.ets",
+      "bytes": 5023,
+      "sha256": "4897b1a9d1ae83b6c2668271c9a36772af91fbdbac00853a50ddb9a3fd10aa6e"
+    },
+    {
+      "file": "entry/src/test/support/ExternalWorldTestFactory.ets",
+      "bytes": 20827,
+      "sha256": "fbad2a99156b4180cd686f918843ce720885f109eec684b3b645b77ed4a6ae2d"
+    },
+    {
+      "file": "entry/src/test/support/GovernanceTestFactory.ets",
+      "bytes": 3598,
+      "sha256": "1b73ec0b1860813ef4f7c57b3c8d830b3bb8e132fed639107acabe0948fa385d"
+    },
+    {
+      "file": "entry/src/test/support/IndustryTestAssertions.ets",
+      "bytes": 3425,
+      "sha256": "53237738f5e3fc6adee1d75d87a091e6df740707c009cae0ee981e38765da555"
+    },
+    {
+      "file": "entry/src/test/support/SurvivalSocietyTestFactory.ets",
+      "bytes": 2336,
+      "sha256": "b6e88a2acfe95a8affe7477461ebc6a2970b93730c6cb9f26eb27f4936ecb2b9"
+    },
+    {
+      "file": "hvigorfile.ts",
+      "bytes": 227,
+      "sha256": "383227660c07fa9335caf3e65b8975c65fcbcc8b910ba84d0bc67b22afcd56cd"
+    }
+  ],
+  "limitations": [
+    "仅扫描副本并测试OHMate；不编译、运行或修改原业务工程，也不声明其业务或SDK验收通过"
+  ]
+}

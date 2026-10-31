@@ -1,0 +1,498 @@
+{
+  "status": "passed",
+  "cases": [
+    "actual-local-model-generated-valid-schema-and-evidence",
+    "missing-evidence-refuses-before-real-inference"
+  ],
+  "manifest": {
+    "repository": "Qwen/Qwen2.5-1.5B-Instruct",
+    "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+    "license": "Apache-2.0",
+    "files": [
+      {
+        "name": "LICENSE",
+        "bytes": 11343,
+        "sha256": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e"
+      },
+      {
+        "name": "README.md",
+        "bytes": 4917,
+        "sha256": "2e1bcd8bd964728a820be709fa0f7b9dd54817a94fd2254c535df70c5e67fada"
+      },
+      {
+        "name": "config.json",
+        "bytes": 660,
+        "sha256": "98d2ff8cc47488d08a2b0b3acf4eb99ef210779b42bd48605f6b8e36acdbf670"
+      },
+      {
+        "name": "generation_config.json",
+        "bytes": 242,
+        "sha256": "e558847a8b4402616f1273797b015104dc266fe4b520056fca88823ba8f8ebe6"
+      },
+      {
+        "name": "merges.txt",
+        "bytes": 1671839,
+        "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3"
+      },
+      {
+        "name": "model.safetensors",
+        "bytes": 3087467144,
+        "sha256": "dd924a11b4c220f385b51ffa522daea7c9f3d850e31b162bb5661df483c6d3ee"
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 7031645,
+        "sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 7305,
+        "sha256": "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583"
+      },
+      {
+        "name": "vocab.json",
+        "bytes": 2776833,
+        "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+      }
+    ],
+    "purpose": "isolated local IDE development verification"
+  },
+  "resource": {
+    "device": "mps",
+    "hostMemoryBytes": 38654705664,
+    "note": "已有PyTorch/Transformers，本机MPS；隔离venv的MIT lm-format-enforcer0.10.6仅实现JSON对象解码；均不作为插件依赖或随附模型"
+  },
+  "observations": [
+    {
+      "label": "real-model-development-log",
+      "run": {
+        "schemaVersion": "1.0",
+        "runId": "d8af6c0a-8a14-4386-8c2a-0d33f5279313",
+        "taskType": "crash",
+        "producer": "core@0.1.0",
+        "projectId": "e0145f47ff554a389c17d0e3ae303a81f62a1059c1752a988a87efe732fdbe97",
+        "inputHash": "22cb9d14dc13ab44ada5cc3de1efbecc91b8bf375b5d6a149a04c87b3f1bd69f",
+        "scope": [
+          "inline.log"
+        ],
+        "environment": {
+          "coreVersion": "0.1.0",
+          "knowledgeVersion": "0.1.0",
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+          "model": {
+            "endpoint": "http://127.0.0.1:18691/v1",
+            "model": "Qwen/Qwen2.5-1.5B-Instruct",
+            "temperature": 0,
+            "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+          }
+        },
+        "status": "incomplete",
+        "startedAt": "2026-10-31T14:52:34.686Z",
+        "finishedAt": "2026-10-31T14:52:52.402Z",
+        "findings": [],
+        "missing": [
+          "sessionId 缺失，不能关联应用内上下文",
+          "崩溃前时间线缺失"
+        ],
+        "errors": [],
+        "evidence": [
+          {
+            "id": "fact:family",
+            "source": "inline.log",
+            "sourceVersion": "imported",
+            "contentHash": "16b903af53fa72c184c5649ed72a3857db0980773cf05191706ef0bddfbdd88f",
+            "inputHash": "22cb9d14dc13ab44ada5cc3de1efbecc91b8bf375b5d6a149a04c87b3f1bd69f",
+            "createdAt": "2026-10-31T14:52:34.686Z",
+            "environment": {
+              "coreVersion": "0.1.0",
+              "knowledgeVersion": "0.1.0",
+              "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+              "model": {
+                "endpoint": "http://127.0.0.1:18691/v1",
+                "model": "Qwen/Qwen2.5-1.5B-Instruct",
+                "temperature": 0,
+                "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+              }
+            },
+            "result": "js",
+            "missing": []
+          },
+          {
+            "id": "fact:errorName",
+            "source": "inline.log",
+            "sourceVersion": "imported",
+            "contentHash": "16b903af53fa72c184c5649ed72a3857db0980773cf05191706ef0bddfbdd88f",
+            "inputHash": "22cb9d14dc13ab44ada5cc3de1efbecc91b8bf375b5d6a149a04c87b3f1bd69f",
+            "createdAt": "2026-10-31T14:52:34.686Z",
+            "environment": {
+              "coreVersion": "0.1.0",
+              "knowledgeVersion": "0.1.0",
+              "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+              "model": {
+                "endpoint": "http://127.0.0.1:18691/v1",
+                "model": "Qwen/Qwen2.5-1.5B-Instruct",
+                "temperature": 0,
+                "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+              }
+            },
+            "result": "TypeError",
+            "missing": []
+          },
+          {
+            "id": "fact:message",
+            "source": "inline.log",
+            "sourceVersion": "imported",
+            "contentHash": "16b903af53fa72c184c5649ed72a3857db0980773cf05191706ef0bddfbdd88f",
+            "inputHash": "22cb9d14dc13ab44ada5cc3de1efbecc91b8bf375b5d6a149a04c87b3f1bd69f",
+            "createdAt": "2026-10-31T14:52:34.686Z",
+            "environment": {
+              "coreVersion": "0.1.0",
+              "knowledgeVersion": "0.1.0",
+              "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+              "model": {
+                "endpoint": "http://127.0.0.1:18691/v1",
+                "model": "Qwen/Qwen2.5-1.5B-Instruct",
+                "temperature": 0,
+                "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+              }
+            },
+            "result": "Cannot read property title of undefined",
+            "missing": []
+          },
+          {
+            "id": "fact:at",
+            "source": "inline.log",
+            "sourceVersion": "imported",
+            "contentHash": "16b903af53fa72c184c5649ed72a3857db0980773cf05191706ef0bddfbdd88f",
+            "inputHash": "22cb9d14dc13ab44ada5cc3de1efbecc91b8bf375b5d6a149a04c87b3f1bd69f",
+            "createdAt": "2026-10-31T14:52:34.686Z",
+            "environment": {
+              "coreVersion": "0.1.0",
+              "knowledgeVersion": "0.1.0",
+              "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+              "model": {
+                "endpoint": "http://127.0.0.1:18691/v1",
+                "model": "Qwen/Qwen2.5-1.5B-Instruct",
+                "temperature": 0,
+                "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+              }
+            },
+            "result": "2026-10-29 10:00:00",
+            "missing": []
+          },
+          {
+            "id": "fact:frame:0",
+            "source": "inline.log",
+            "sourceVersion": "imported",
+            "contentHash": "16b903af53fa72c184c5649ed72a3857db0980773cf05191706ef0bddfbdd88f",
+            "inputHash": "22cb9d14dc13ab44ada5cc3de1efbecc91b8bf375b5d6a149a04c87b3f1bd69f",
+            "createdAt": "2026-10-31T14:52:34.686Z",
+            "environment": {
+              "coreVersion": "0.1.0",
+              "knowledgeVersion": "0.1.0",
+              "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+              "model": {
+                "endpoint": "http://127.0.0.1:18691/v1",
+                "model": "Qwen/Qwen2.5-1.5B-Instruct",
+                "temperature": 0,
+                "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+              }
+            },
+            "result": "at onClick (entry/src/main/ets/pages/Index.ets:12:4)",
+            "missing": []
+          }
+        ],
+        "data": {
+          "facts": {
+            "family": "js",
+            "errorName": "TypeError",
+            "message": "Cannot read property title of undefined",
+            "frames": [
+              {
+                "raw": "at onClick (entry/src/main/ets/pages/Index.ets:12:4)",
+                "file": "entry/src/main/ets/pages/Index.ets",
+                "line": 12,
+                "column": 4
+              }
+            ],
+            "at": "2026-10-29 10:00:00",
+            "timeline": []
+          },
+          "candidates": [
+            {
+              "pattern": {
+                "id": "JS-UNDEFINED-READ",
+                "mechanism": "JS-UNDEFINED-READ",
+                "family": "js",
+                "classification": "mechanism",
+                "name": "空值属性读取",
+                "version": "HarmonyOS 6.0.0+; 具体 API 版本需结合调用核对",
+                "trigger": {
+                  "errorName": "TypeError",
+                  "message": "Cannot (?:read property .+ of (?:undefined|null)|load property of null or undefined)"
+                },
+                "required": [
+                  "errorName",
+                  "message",
+                  "frames"
+                ],
+                "exclusions": [
+                  "错误类型不一致",
+                  "完整消息未匹配",
+                  "缺少崩溃帧"
+                ],
+                "cause": "空值属性读取",
+                "fix": "读取前确认对象生命周期、加载分支和必需字段，缺值路径显式退出",
+                "verify": "复现相同输入和调用路径，加入有效/无效边界回归，确认无同类 faultlog；不吞掉异常制造通过",
+                "source": {
+                  "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+                  "version": "1.4.0",
+                  "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+                  "section": "TypeError / 空值属性读取"
+                },
+                "positive": {
+                  "family": "js",
+                  "errorName": "TypeError",
+                  "message": "Cannot read property title of undefined",
+                  "frames": [
+                    {
+                      "raw": "at example (entry/src/main/ets/pages/Index.ets:12:4)"
+                    }
+                  ],
+                  "timeline": []
+                },
+                "negative": {
+                  "family": "js",
+                  "errorName": "UnmatchedError",
+                  "message": "Cannot read property title of undefined",
+                  "frames": [
+                    {
+                      "raw": "at example"
+                    }
+                  ],
+                  "timeline": []
+                }
+              },
+              "confidence": 0.85,
+              "evidenceIds": [
+                "fact:errorName",
+                "fact:message",
+                "fact:frame:0"
+              ]
+            }
+          ],
+          "top1": {
+            "pattern": {
+              "id": "JS-UNDEFINED-READ",
+              "mechanism": "JS-UNDEFINED-READ",
+              "family": "js",
+              "classification": "mechanism",
+              "name": "空值属性读取",
+              "version": "HarmonyOS 6.0.0+; 具体 API 版本需结合调用核对",
+              "trigger": {
+                "errorName": "TypeError",
+                "message": "Cannot (?:read property .+ of (?:undefined|null)|load property of null or undefined)"
+              },
+              "required": [
+                "errorName",
+                "message",
+                "frames"
+              ],
+              "exclusions": [
+                "错误类型不一致",
+                "完整消息未匹配",
+                "缺少崩溃帧"
+              ],
+              "cause": "空值属性读取",
+              "fix": "读取前确认对象生命周期、加载分支和必需字段，缺值路径显式退出",
+              "verify": "复现相同输入和调用路径，加入有效/无效边界回归，确认无同类 faultlog；不吞掉异常制造通过",
+              "source": {
+                "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+                "version": "1.4.0",
+                "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+                "section": "TypeError / 空值属性读取"
+              },
+              "positive": {
+                "family": "js",
+                "errorName": "TypeError",
+                "message": "Cannot read property title of undefined",
+                "frames": [
+                  {
+                    "raw": "at example (entry/src/main/ets/pages/Index.ets:12:4)"
+                  }
+                ],
+                "timeline": []
+              },
+              "negative": {
+                "family": "js",
+                "errorName": "UnmatchedError",
+                "message": "Cannot read property title of undefined",
+                "frames": [
+                  {
+                    "raw": "at example"
+                  }
+                ],
+                "timeline": []
+              }
+            },
+            "confidence": 0.85,
+            "evidenceIds": [
+              "fact:errorName",
+              "fact:message",
+              "fact:frame:0"
+            ]
+          },
+          "redactedLog": "Timestamp:2026-10-29 10:00:00\nReason:TypeError\nError name:TypeError\nError message:Cannot read property title of undefined\nStacktrace:\n at onClick (entry/src/main/ets/pages/Index.ets:12:4)\n",
+          "ai": {
+            "status": "completed",
+            "output": {
+              "patternId": "JS-UNDEFINED-READ",
+              "confidence": 0.85,
+              "evidenceIds": [
+                "fact:family",
+                "fact:errorName",
+                "fact:message",
+                "fact:at",
+                "fact:frame:0"
+              ],
+              "explanation": "在尝试访问 `example` 函数时，发现其参数 `title` 没有定义，导致了 `TypeError` 错误。此问题发生在 `entry/src/main/ets/pages/Index.ets` 文件中的第12行，并且触发了 `TypeError` 错误。",
+              "suggestions": [
+                "确保所有函数参数都已正确初始化并赋值。"
+              ]
+            },
+            "raw": "{\n  \"patternId\": \"JS-UNDEFINED-READ\",\n  \"confidence\": 0.85,\n  \"evidenceIds\": [\"fact:family\", \"fact:errorName\", \"fact:message\", \"fact:at\", \"fact:frame:0\"],\n  \"explanation\": \"在尝试访问 `example` 函数时，发现其参数 `title` 没有定义，导致了 `TypeError` 错误。此问题发生在 `entry/src/main/ets/pages/Index.ets` 文件中的第12行，并且触发了 `TypeError` 错误。\",\n  \"suggestions\": [\n    \"确保所有函数参数都已正确初始化并赋值。\"\n  ]\n}",
+            "identity": {
+              "endpoint": "http://127.0.0.1:18691/v1",
+              "model": "Qwen/Qwen2.5-1.5B-Instruct",
+              "temperature": 0,
+              "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+            }
+          },
+          "markdown": "# OHMate Crash\n\n状态：incomplete\n\n输入：22cb9d14dc13ab44ada5cc3de1efbecc91b8bf375b5d6a149a04c87b3f1bd69f\n\n# 日志事实\n\n知识版本：0.1.0\n\n知识内容：b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f\n\n模型身份：{\"endpoint\":\"http://127.0.0.1:18691/v1\",\"model\":\"Qwen/Qwen2.5-1.5B-Instruct\",\"temperature\":0,\"knowledgeHash\":\"b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f\"}\n\n类型：js\n\n错误：TypeError\n\n消息：Cannot read property title of undefined\n\n- at onClick (entry/src/main/ets/pages/Index.ets:12:4)\n\n# 知识匹配\n\n# Top 1 候选 空值属性读取\n\n置信度：0.85（规则匹配置信度，未校准概率）\n\n原因：空值属性读取\n\n证据：fact:errorName, fact:message, fact:frame:0\n\n建议：读取前确认对象生命周期、加载分支和必需字段，缺值路径显式退出\n\n验证：复现相同输入和调用路径，加入有效/无效边界回归，确认无同类 faultlog；不吞掉异常制造通过\n\n来源：Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md · TypeError / 空值属性读取\n\n# 本地模型建议\n\n状态：completed\n\n在尝试访问 `example` 函数时，发现其参数 `title` 没有定义，导致了 `TypeError` 错误。此问题发生在 `entry/src/main/ets/pages/Index.ets` 文件中的第12行，并且触发了 `TypeError` 错误。\n\n- 确保所有函数参数都已正确初始化并赋值。\n\n# 缺失与限制\n\nsessionId 缺失，不能关联应用内上下文\n崩溃前时间线缺失\n\nNative 信号只确定故障类别；原始业务责任仍需现场证据。当前未执行 SourceMap/BuildId 反解。",
+          "html": "<!doctype html><html lang=\"zh-CN\"><meta charset=\"utf-8\"><title>OHMate Crash</title><style>body{font:15px/1.6 system-ui;margin:40px;max-width:1000px}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><pre># OHMate Crash\n\n状态：incomplete\n\n输入：22cb9d14dc13ab44ada5cc3de1efbecc91b8bf375b5d6a149a04c87b3f1bd69f\n\n# 日志事实\n\n知识版本：0.1.0\n\n知识内容：b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f\n\n模型身份：{&quot;endpoint&quot;:&quot;http://127.0.0.1:18691/v1&quot;,&quot;model&quot;:&quot;Qwen/Qwen2.5-1.5B-Instruct&quot;,&quot;temperature&quot;:0,&quot;knowledgeHash&quot;:&quot;b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f&quot;}\n\n类型：js\n\n错误：TypeError\n\n消息：Cannot read property title of undefined\n\n- at onClick (entry/src/main/ets/pages/Index.ets:12:4)\n\n# 知识匹配\n\n# Top 1 候选 空值属性读取\n\n置信度：0.85（规则匹配置信度，未校准概率）\n\n原因：空值属性读取\n\n证据：fact:errorName, fact:message, fact:frame:0\n\n建议：读取前确认对象生命周期、加载分支和必需字段，缺值路径显式退出\n\n验证：复现相同输入和调用路径，加入有效/无效边界回归，确认无同类 faultlog；不吞掉异常制造通过\n\n来源：Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md · TypeError / 空值属性读取\n\n# 本地模型建议\n\n状态：completed\n\n在尝试访问 `example` 函数时，发现其参数 `title` 没有定义，导致了 `TypeError` 错误。此问题发生在 `entry/src/main/ets/pages/Index.ets` 文件中的第12行，并且触发了 `TypeError` 错误。\n\n- 确保所有函数参数都已正确初始化并赋值。\n\n# 缺失与限制\n\nsessionId 缺失，不能关联应用内上下文\n崩溃前时间线缺失\n\nNative 信号只确定故障类别；原始业务责任仍需现场证据。当前未执行 SourceMap/BuildId 反解。</pre></html>"
+        }
+      }
+    },
+    {
+      "label": "missing-frames-refused-without-inference",
+      "run": {
+        "schemaVersion": "1.0",
+        "runId": "130f2331-cd13-4ab7-bf34-2260c60d743b",
+        "taskType": "crash",
+        "producer": "core@0.1.0",
+        "projectId": "e0145f47ff554a389c17d0e3ae303a81f62a1059c1752a988a87efe732fdbe97",
+        "inputHash": "293d0d4f7a22ae90d80776bfd26e4a644650ebf0f9430e8073dc89f8c7f41869",
+        "scope": [
+          "inline.log"
+        ],
+        "environment": {
+          "coreVersion": "0.1.0",
+          "knowledgeVersion": "0.1.0",
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+          "model": null
+        },
+        "status": "incomplete",
+        "startedAt": "2026-10-31T14:52:52.403Z",
+        "finishedAt": "2026-10-31T14:52:52.408Z",
+        "findings": [],
+        "missing": [
+          "故障时间缺失",
+          "崩溃帧缺失",
+          "sessionId 缺失，不能关联应用内上下文",
+          "崩溃前时间线缺失",
+          "必要证据不足或知识库无匹配机制，未调用模型"
+        ],
+        "errors": [],
+        "evidence": [
+          {
+            "id": "fact:family",
+            "source": "inline.log",
+            "sourceVersion": "imported",
+            "contentHash": "43588b1cae7e10b0f8150d74dcd7737da4d446334ca824d921464db97eee4a90",
+            "inputHash": "293d0d4f7a22ae90d80776bfd26e4a644650ebf0f9430e8073dc89f8c7f41869",
+            "createdAt": "2026-10-31T14:52:52.403Z",
+            "environment": {
+              "coreVersion": "0.1.0",
+              "knowledgeVersion": "0.1.0",
+              "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+              "model": null
+            },
+            "result": "js",
+            "missing": []
+          },
+          {
+            "id": "fact:errorName",
+            "source": "inline.log",
+            "sourceVersion": "imported",
+            "contentHash": "43588b1cae7e10b0f8150d74dcd7737da4d446334ca824d921464db97eee4a90",
+            "inputHash": "293d0d4f7a22ae90d80776bfd26e4a644650ebf0f9430e8073dc89f8c7f41869",
+            "createdAt": "2026-10-31T14:52:52.403Z",
+            "environment": {
+              "coreVersion": "0.1.0",
+              "knowledgeVersion": "0.1.0",
+              "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+              "model": null
+            },
+            "result": "TypeError",
+            "missing": []
+          },
+          {
+            "id": "fact:message",
+            "source": "inline.log",
+            "sourceVersion": "imported",
+            "contentHash": "43588b1cae7e10b0f8150d74dcd7737da4d446334ca824d921464db97eee4a90",
+            "inputHash": "293d0d4f7a22ae90d80776bfd26e4a644650ebf0f9430e8073dc89f8c7f41869",
+            "createdAt": "2026-10-31T14:52:52.403Z",
+            "environment": {
+              "coreVersion": "0.1.0",
+              "knowledgeVersion": "0.1.0",
+              "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+              "model": null
+            },
+            "result": "Cannot read property title of undefined",
+            "missing": []
+          }
+        ],
+        "data": {
+          "facts": {
+            "family": "js",
+            "errorName": "TypeError",
+            "message": "Cannot read property title of undefined",
+            "frames": [],
+            "timeline": []
+          },
+          "candidates": [],
+          "redactedLog": "Reason:TypeError\nError message:Cannot read property title of undefined",
+          "ai": {
+            "status": "refused",
+            "reason": "必要证据不足或知识库无匹配机制，未调用模型"
+          },
+          "markdown": "# OHMate Crash\n\n状态：incomplete\n\n输入：293d0d4f7a22ae90d80776bfd26e4a644650ebf0f9430e8073dc89f8c7f41869\n\n# 日志事实\n\n知识版本：0.1.0\n\n知识内容：b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f\n\n模型身份：未配置或未调用\n\n类型：js\n\n错误：TypeError\n\n消息：Cannot read property title of undefined\n\n\n\n# 知识匹配\n\n\n\n# 本地模型建议\n\n状态：refused\n\n必要证据不足或知识库无匹配机制，未调用模型\n\n\n\n# 缺失与限制\n\n故障时间缺失\n崩溃帧缺失\nsessionId 缺失，不能关联应用内上下文\n崩溃前时间线缺失\n必要证据不足或知识库无匹配机制，未调用模型\n\nNative 信号只确定故障类别；原始业务责任仍需现场证据。当前未执行 SourceMap/BuildId 反解。",
+          "html": "<!doctype html><html lang=\"zh-CN\"><meta charset=\"utf-8\"><title>OHMate Crash</title><style>body{font:15px/1.6 system-ui;margin:40px;max-width:1000px}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><pre># OHMate Crash\n\n状态：incomplete\n\n输入：293d0d4f7a22ae90d80776bfd26e4a644650ebf0f9430e8073dc89f8c7f41869\n\n# 日志事实\n\n知识版本：0.1.0\n\n知识内容：b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f\n\n模型身份：未配置或未调用\n\n类型：js\n\n错误：TypeError\n\n消息：Cannot read property title of undefined\n\n\n\n# 知识匹配\n\n\n\n# 本地模型建议\n\n状态：refused\n\n必要证据不足或知识库无匹配机制，未调用模型\n\n\n\n# 缺失与限制\n\n故障时间缺失\n崩溃帧缺失\nsessionId 缺失，不能关联应用内上下文\n崩溃前时间线缺失\n必要证据不足或知识库无匹配机制，未调用模型\n\nNative 信号只确定故障类别；原始业务责任仍需现场证据。当前未执行 SourceMap/BuildId 反解。</pre></html>"
+        }
+      }
+    }
+  ],
+  "metrics": {
+    "data": [
+      {
+        "id": "Qwen/Qwen2.5-1.5B-Instruct",
+        "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306"
+      }
+    ],
+    "device": "mps",
+    "formatConstraint": "lm-format-enforcer@0.10.6 · JSON object only",
+    "inferences": [
+      {
+        "elapsedSeconds": 17.681,
+        "inputTokens": 656,
+        "outputTokens": 149
+      }
+    ]
+  },
+  "limitations": [
+    "开发日志为工具验收输入，不是独立真值或用户真实故障",
+    "模型许可Apache-2.0已取得对应固定版本LICENSE，记录文件hash",
+    "服务调用真实model.generate，JSON语法约束不固定键名或候选值，无预制输出；单例通过不代表模型质量指标"
+  ]
+}

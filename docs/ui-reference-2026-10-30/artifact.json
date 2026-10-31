@@ -1,0 +1,13 @@
+{
+  "version": "0.1.0",
+  "host": "DevEco Studio 26.0.0.821",
+  "zipSha256": "323a85d1da8dea761132470c48461812a490003db4d38909384030769f616d42",
+  "referenceSha256": "cc2ffdaa6b54d706d4f81fc28a665758e99def849ffcfe02d3982bf3c63f716f",
+  "svgIcons": 11,
+  "kotlinTests": {
+    "tests": 25,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  }
+}

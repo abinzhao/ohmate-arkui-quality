@@ -1,0 +1,18 @@
+{
+  "status": "failed",
+  "suite": "network",
+  "cases": [
+    "F2: 环境切换更新有效地址",
+    "F3: network 请求实际状态",
+    "F3: success 请求实际状态",
+    "F3: empty 请求实际状态",
+    "F3: error 请求实际状态",
+    "F3: timeout 请求实际状态",
+    "F3: HAR 导出完成"
+  ],
+  "limitations": [
+    "API26 手机模拟器 UI 验证，非物理设备或官方独立指标"
+  ],
+  "sourceHash": "a61a91a679976155b4c48617c08e20941bc7bc434c2eb50656108715411779f6",
+  "error": "AssertionError [ERR_ASSERTION]: HAR 1.2 header 必须使用 name/value\n+ actual - expected\n\n+ 'undefined'\n- 'string'\n"
+}

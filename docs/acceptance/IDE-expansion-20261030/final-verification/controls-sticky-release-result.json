@@ -1,0 +1,26 @@
+{
+  "status": "passed",
+  "cases": [
+    "baseline-candidate-identical-compiled-content-and-signer-only-page-map",
+    "no-entry",
+    "no-listener",
+    "no-preferences",
+    "no-collection",
+    "business-smoke",
+    "standard-guard-five-layers-completed"
+  ],
+  "limitations": [
+    "API26 emulator, same-content signed no-Kit baseline; not physical-device certification.",
+    "Listener exclusion combines absence of Kit implementation/loading in bytecode with real foreground/background observation.",
+    "Existing debug data is retained; this verifies no new or modified Kit files, not deletion of old debug data."
+  ],
+  "contentHash": "7486ec33dc88f0713d50950e8bba51f0a73e3b46e4627995f1b3e0cf0002fd9e",
+  "unsignedHapHash": "e89e53106fd41be72a1303516e17ac40a994645747089d87a9f50eff93193acd",
+  "signedHapHash": "302e276a3f9a6db87c5b5e33794fd373c6db52ab9123293aa40444d4bf227fc9",
+  "signedContentHash": "9236839d0eeaf4c93405244f3d35ede9e561ab8010cc6cd43d79d370b28335f8",
+  "signingMetadata": {
+    "name": ".pages.info",
+    "hex": "2022222222222202"
+  },
+  "measuredAt": "2026-10-31T12:02:54.914Z"
+}

@@ -1,0 +1,1 @@
+{"status": "passed", "loopbackPortListening": false, "testReverseMappingPresent": false, "normalDevEcoPid": 24400, "normalDevEcoAlive": true, "scope": "persistent test service and reverse mapping; normal user host retained"}

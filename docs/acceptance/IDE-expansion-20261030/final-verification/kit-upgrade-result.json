@@ -1,0 +1,183 @@
+{
+  "status": "passed",
+  "cases": [
+    "actual-historical-bytecode-har-upgraded-through-native-service",
+    "global-undo-redo-restores-exact-old-and-new-har-idempotently",
+    "same-length-har-edit-refused-before-writes-and-by-next-preview",
+    "restored-own-test-edit-recovers-without-losing-user-source"
+  ],
+  "observations": [
+    {
+      "op": "open-project",
+      "status": "completed",
+      "hash": "3c1fdc617f0d9596336655f05e4b42e4dae11ba9ec90d7ce12e9a42868c60bc8"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "d628ae97d65477aafdb14c979a12ec7ad88d6c8c7067033a365f5d3b5cd7f2b0"
+    },
+    {
+      "op": "click",
+      "status": "completed",
+      "hash": "5944a5a1c954c9427454a7ae479daa2dc2c4a90aa6fe6a6aa77818df5e5441bc"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "e9e2ea673ec3beacdc48f121b05a0b5cba2737636c8451c339c6eca65b1c5f2b"
+    },
+    {
+      "op": "click",
+      "status": "completed",
+      "hash": "578671b7e41edc2d83fb1151626b1f070e144ae799a5fc5a6a0f970083a761da"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "692565a98df8ffb751e22ec19da67751c8fc002ca1c5ae4f8de90088ce54ce62"
+    },
+    {
+      "op": "preferences",
+      "status": "completed",
+      "hash": "eb20d57d4347326a0781ced2cc7024079ba796bf075d96b0d269a99c7ec2fa9b"
+    },
+    {
+      "op": "show",
+      "status": "completed",
+      "hash": "b246ee5a920b2c5a83ef97349228c063aa02930b6bd768b2bc98e159e13e49e4"
+    },
+    {
+      "op": "open",
+      "status": "completed",
+      "hash": "acc5c76d9a4d0759a080f671371e0b0c76fe6b27071e98889f94fb5377af7455"
+    },
+    {
+      "op": "integration",
+      "status": "completed",
+      "hash": "32e3d7c9afe288b42b157e986383677c01011c11d5ceb949e02a819ed10eb25a"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "eefa1255744a78b37e37c41dc46fdc9988126d0aadd3dd16e81e44865c7ae7bc"
+    },
+    {
+      "op": "apply-integration",
+      "status": "completed",
+      "hash": "3d03ac0ab69888dce0453e102babd0106836b881580417e2d5629b2503dcfcd1"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "a593c334c306b8d065064d243b58cc72e688f97fd72a05ffc7d64c57fe87fd00"
+    },
+    {
+      "op": "save",
+      "status": "completed",
+      "hash": "30bfbd00b39aa63fdda82299e4e0044fbb7a1133ed799defbd3c7ee179b2efa8"
+    },
+    {
+      "op": "undo-start",
+      "status": "completed",
+      "hash": "0296149e3f4d41dbc67cf40bae1bb23c9b0ce8f9a25b50e02d58b227bf8cd75a"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "2ca76262e49222d784c038a3253354d4cbaedc21667a83b2ea5f47ebac703455"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "419f7d26a07a6acb667796e1a35977791abfb6ed64580599f69c6c01bfcb0bb6"
+    },
+    {
+      "op": "save",
+      "status": "completed",
+      "hash": "9ffe4bdb0820329ca0e914992baa1953e6f9ff984b8084400ac5d80fd20d1682"
+    },
+    {
+      "op": "redo-start",
+      "status": "completed",
+      "hash": "1b89897a365666632e5b61e4bf0b0c09e8ebc9606c6ae4a3d77a0c7320ddd583"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "36fdc29a5f5a4df6a2fea2c075cb1c834958751b549e79bc14ea9d4e0f1c0dd0"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "ef84b486b8fbc87d2c35e52a37602bcc804ed9dd445bfcfd1e4b18d562256475"
+    },
+    {
+      "op": "save",
+      "status": "completed",
+      "hash": "f32993659671dc7909e2ab551020af2e85a0ec27c521e8f6a58f41f1763001cc"
+    },
+    {
+      "op": "integration",
+      "status": "completed",
+      "hash": "d4027c4f48e04964904d727bd6e1a4238b7617faa94c2cc8a12df2029fd7426e"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "6c882153e60aa558faa2030b2e799f212367ac15b768914c51c940f6dc4978f1"
+    },
+    {
+      "op": "integration",
+      "status": "completed",
+      "hash": "bbe1b9e2ebaa404641cd3929b844bac7062addae9b825fe2876770191bee1a36"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "46088fd1f10a947e679e75d4b0cdae8fba6531dc8ddb270fd88a08ed4ec7b7b3"
+    },
+    {
+      "op": "apply-integration",
+      "status": "completed",
+      "hash": "d8c724a3c69481def66c10188a5331a9a04c144dddf2c449ac8396cd129c1f08"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "7a9039ffa2f41790cc8065e54e959121b71356ad980bad615c85226edaad2614"
+    },
+    {
+      "op": "integration",
+      "status": "completed",
+      "hash": "d377c6baa0294aea883e02b8a028bc2ef672a1748d7c83f3b43936b8ac200583"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "8700c5340a4fbfb74fb01814d45ebd1d0f61f68c72ffcfec219c3a24978e6590"
+    },
+    {
+      "op": "integration",
+      "status": "completed",
+      "hash": "2320f91ff133e26933b4b29131ccb008c576cfa991ab04f9a13fbc3d21c5ce5a"
+    },
+    {
+      "op": "state",
+      "status": "completed",
+      "hash": "0af9f8404ad3632ffd9bfd2a027622d5a38b6ab1be7cf63d0780fe134273a773"
+    }
+  ],
+  "limitations": [
+    "Two actual 0.1.0 candidates; content upgrade, not released cross-version compatibility.",
+    "Native service, VFS and global Undo; foreground keyboard and physical power loss are separate."
+  ],
+  "previous": {
+    "manifestHash": "cf82624929ff9a34b9d4461ebaa1ae320eddaa223a308ff218b2f479c3d0eda5",
+    "harHash": "fad7b51dc100dc346301fe2808c99b72c4970d8e6e59d031f144f1cd9f44a68c",
+    "version": "0.1.0"
+  },
+  "currentHarHash": "4e1b693d0b4f4b5d60426e81e7f7f6f8fd375ac13b70c31d85d87ab2fb80eff8",
+  "pluginZipHash": "a345649f32c03513a46bfbbd80fb6088a416ae50bbaf3e6c23622db2114ef072",
+  "project": "/private/tmp/ohmate-host-validation/project-kit-upgrade-1793404126233"
+}

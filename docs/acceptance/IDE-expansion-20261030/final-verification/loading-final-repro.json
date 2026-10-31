@@ -1,0 +1,24 @@
+{
+  "status": "passed",
+  "contentIdentity": "3fc3096ccb0ffa83500baab5a579d415cc9e3a42b2d778b04c1b1d6dd2625682",
+  "rebuiltIdentity": "999facd41cbf2529809c82e24f95709d1d0690eca6d3766f65f127031e28e28a",
+  "sourceIdentity": "b51fcd2703fc5cd696bdd8f4a6d5f14141efe4032109601ee97c005d3248dcfa",
+  "files": 1163,
+  "payload": {
+    "status": "passed",
+    "zipByteIdentical": false,
+    "harPayloadIdentity": "bef6ca30467e811d47e8aaef0c872d84216b1aad04d7c115e258b14cbb6136a3",
+    "harEntries": 49,
+    "sourceMapComparison": "All fields and arrays exact; JSON object key order ignored",
+    "tarComparison": "Entry names, types, modes and contents exact; owner/time/container metadata ignored",
+    "otherEntries": "Byte-for-byte identical, including compiled JVM/Ark bytecode"
+  },
+  "cases": [
+    "clean-source-locked-offline-dependencies",
+    "clean-rebuild-compiled-payload-identical"
+  ],
+  "limitations": [
+    "干净副本来自未提交工作区，未创建Git提交；本机工具链与缓存依赖仍为前提",
+    "官方HAR含归档时间和SourceMap键顺序差异；ZIP不承诺字节相同。逐包manifest校验原始HAR，未修改编译产物。"
+  ]
+}

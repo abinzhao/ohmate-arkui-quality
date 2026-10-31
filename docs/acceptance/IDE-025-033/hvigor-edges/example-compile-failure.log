@@ -1,0 +1,71 @@
+Ensure the project source is trustworthy before proceeding.
+
+[ohpm install] Running...
+[32minstall completed in 0s 28ms[39m
+
+[hvigor sync] Running...
+> hvigor [32mhvigor client: Starting hvigor daemon.[39m
+> hvigor [32mHvigor Daemon started in 238 ms[39m
+> hvigor [32mFinished :entry:clean... after 1 ms [39m
+> hvigor [32mFinished ::clean... after 1 ms [39m
+> hvigor [32mFinished :entry:init... after 1 ms [39m
+> hvigor [32mFinished ::init... after 1 ms [39m
+
+[hvigor build] Running...
+> hvigor [32mFinished :entry:default@PreBuild... after 59 ms [39m
+> hvigor [32mFinished :entry:default@CreateModuleInfo... after 1 ms [39m
+> hvigor [32mFinished :entry:default@GenerateMetadata... after 2 ms [39m
+> hvigor [32mFinished :entry:default@ConfigureCmake... after 1 ms [39m
+> hvigor [32mFinished :entry:default@MergeProfile... after 2 ms [39m
+> hvigor [32mFinished :entry:default@CreateBuildProfile... after 1 ms [39m
+> hvigor [32mFinished :entry:default@PreCheckSyscap... after 1 ms [39m
+> hvigor [32mFinished :entry:default@GeneratePkgContextInfo... after 2 ms [39m
+> hvigor [32mFinished :entry:default@GeneratePkgSdkInfo... after 2 ms [39m
+> hvigor [32mFinished :entry:default@ProcessIntegratedHsp... after 1 ms [39m
+> hvigor [32mFinished :entry:default@BuildNativeWithCmake... after 1 ms [39m
+> hvigor [32mFinished :entry:default@MakePackInfo... after 2 ms [39m
+> hvigor [32mFinished :entry:default@SyscapTransform... after 1 ms [39m
+> hvigor [32mFinished :entry:default@ProcessProfile... after 49 ms [39m
+> hvigor [32mFinished :entry:default@ProcessRouterMap... after 2 ms [39m
+> hvigor [32mFinished :entry:default@ProcessShareConfig... after 1 ms [39m
+> hvigor [32mFinished :entry:default@ProcessStartupConfig... after 1 ms [39m
+> hvigor [32mFinished :entry:default@BuildNativeWithNinja... after 1 ms [39m
+> hvigor [32mFinished :entry:default@ProcessResource... after 1 ms [39m
+> hvigor [32mFinished :entry:default@GenerateLoaderJson... after 2 ms [39m
+> hvigor [32mFinished :entry:default@ProcessLibs... after 2 ms [39m
+> hvigor [32mFinished :entry:default@CompileResource... after 147 ms [39m
+> hvigor [32mFinished :entry:default@DoNativeStrip... after 1 ms [39m
+> hvigor [32mFinished :entry:default@BuildJS... after 1 ms [39m
+> hvigor [32mFinished :entry:default@CacheNativeLibs... after 4 ms [39m
+> hvigor [91mERROR: Failed :entry:default@CompileArkTS... [39m
+> hvigor [91mERROR: ArkTS Compiler Error
+[31m1 ERROR: [31m10505001 ArkTS Compiler Error
+[31mError Message: Cannot find name 'MissingVerificationSymbol'. At File: /private/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-verify-vwxEgY/project/entry/src/main/ets/ohmate_examples/OHMate_d323ac4f30f7.ets:12:1
+[31m[39m
+[39m
+[31mCOMPILE RESULT:FAIL {ERROR:2}[39m
+
+[31m* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --debug option to get more log output.
+[39m
+[31m
+FAILURE: Build completed with 1 failure.[31m[39m
+[31m
+1: Task failed with an exception.
+-----------
+* What went wrong:
+Execution failed for task 'default@CompileArkTS'.
+  > Compilation error. See log for more details
+
+[31m* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --debug option to get more log output.
+[31m[39m
+[31m================================================================================[31m[39m
+
+25 tasks in total: 25 executed, 0 up-to-date
+> hvigor [91mERROR: BUILD FAILED in 2 s 515 ms [39m
+hvigor build failed
+Command failed with exit code 255: /Applications/DevEco-Studio.app/Contents/tools/node/bin/node /Applications/DevEco-Studio.app/Contents/tools/hvigor/bin/hvigorw.js assembleHap --mode module -p 'module=entry@default' -p 'product=default' -p 'buildMode=debug' '--analyze=normal' --parallel --incremental
+hvigor build failed

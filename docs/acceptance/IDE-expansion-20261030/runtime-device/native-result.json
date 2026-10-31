@@ -1,0 +1,16 @@
+{
+  "status": "passed",
+  "project": "/private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit",
+  "cases": [
+    "nativeDeflateHashAndIssueRoundTrip",
+    "nativeDeflateEmptyAndInvalidStreams",
+    "nativePreferencesAndAuthorizedMutation",
+    "nativeDatabaseSchemaPagingAndTableClear",
+    "nativeMetricsAndConsoleRestore"
+  ],
+  "limitations": [
+    "原生平台测试，不代表完整设备交互验收"
+  ],
+  "sourceHash": "9de7a294ea67fc844a074fc52b2e98bed20dcc2d9a4f00409096011baeb01033",
+  "hvigorExitCode": 0
+}

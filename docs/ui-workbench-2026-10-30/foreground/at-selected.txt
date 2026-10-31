@@ -1,0 +1,6 @@
+focusOwner=io.ohmate.ui.ComposerPanel$command$1/ohmate.command
+activeWindow=com.intellij.openapi.wm.impl.IdeFrameImpl[frame0,56,53,1400x819,invalid,layout=java.awt.BorderLayout,title=project-foreground,resizable,normal,defaultCloseOperation=DO_NOTHING_ON_CLOSE,rootPane=com.intellij.openapi.wm.impl.IdeRootPane[,0,0,1400x819,layout=com.intellij.openapi.wm.impl.IdeRootPane$CustomHeaderRootLayout,alignmentX=0.0,alignmentY=0.0,border=,flags=449,maximumSize=,minimumSize=,preferredSize=],rootPaneCheckingEnabled=true]
+focusedWindow=com.intellij.openapi.wm.impl.IdeFrameImpl[frame0,56,53,1400x819,invalid,layout=java.awt.BorderLayout,title=project-foreground,resizable,normal,defaultCloseOperation=DO_NOTHING_ON_CLOSE,rootPane=com.intellij.openapi.wm.impl.IdeRootPane[,0,0,1400x819,layout=com.intellij.openapi.wm.impl.IdeRootPane$CustomHeaderRootLayout,alignmentX=0.0,alignmentY=0.0,border=,flags=449,maximumSize=,minimumSize=,preferredSize=],rootPaneCheckingEnabled=true]
+window=com.intellij.openapi.wm.impl.IdeFrameImpl active=true focused=true bounds=java.awt.Rectangle[x=56,y=53,width=1400,height=819]
+ohmate.command class=io.ohmate.ui.ComposerPanel$command$1 showing=true focusOwner=true focusable=true
+caret=43 length=43

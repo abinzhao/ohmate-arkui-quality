@@ -1,0 +1,654 @@
+
+> ohmate-arkui-quality@0.1.0 check /Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality
+> tsc --noEmit && node scripts/check-boundaries.mjs
+
+Core/Contracts manifest 依赖方向通过
+
+> ohmate-arkui-quality@0.1.0 test:core /Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality
+> tsx --test tests/core.test.ts tests/quality.test.ts tests/context-report.test.ts tests/docs.test.ts tests/examples.test.ts tests/evaluation.test.ts
+
+TAP version 13
+# Subtest: 真实工程从配置识别模块与API，不根据entry或product目录名猜测
+ok 1 - 真实工程从配置识别模块与API，不根据entry或product目录名猜测
+  ---
+  duration_ms: 24.460792
+  type: 'test'
+  ...
+# Subtest: 缺标记非工程和越界模块均不可接入；分层模块保留真实路径
+ok 2 - 缺标记非工程和越界模块均不可接入；分层模块保留真实路径
+  ---
+  duration_ms: 10.289709
+  type: 'test'
+  ...
+# Subtest: 符号链接不被文件发现跟随；数量上限不会报告全量完成
+ok 3 - 符号链接不被文件发现跟随；数量上限不会报告全量完成
+  ---
+  duration_ms: 2.386541
+  type: 'test'
+  ...
+# Subtest: 原生Preview编译缓存不参与源码发现，真实组件仍保留
+ok 4 - 原生Preview编译缓存不参与源码发现，真实组件仍保留
+  ---
+  duration_ms: 6.007333
+  type: 'test'
+  ...
+# Subtest: 空范围不通过；重复快照去重；SARIF保留UTF16位置和未完成原因
+ok 5 - 空范围不通过；重复快照去重；SARIF保留UTF16位置和未完成原因
+  ---
+  duration_ms: 380.493541
+  type: 'test'
+  ...
+# Subtest: IDE任务采用实际API和未保存配置；未知产品保留缺失而不猜API20
+ok 6 - IDE任务采用实际API和未保存配置；未知产品保留缺失而不猜API20
+  ---
+  duration_ms: 160.181375
+  type: 'test'
+  ...
+# Subtest: 真实 SDK WithTheme 无通用属性，TabContent 支持通用属性，未知用户对象不臆造限制
+ok 7 - 真实 SDK WithTheme 无通用属性，TabContent 支持通用属性，未知用户对象不臆造限制
+  ---
+  duration_ms: 408.426833
+  type: 'test'
+  ...
+# Subtest: 组件规范与稳定键由 AST 识别，字符串、业务方法和稳定 ID 不误报
+ok 8 - 组件规范与稳定键由 AST 识别，字符串、业务方法和稳定 ID 不误报
+  ---
+  duration_ms: 205.873958
+  type: 'test'
+  ...
+# Subtest: SDK 通用属性 since 版本来自当前声明，已支持版本和未知 target 不误报
+ok 9 - SDK 通用属性 since 版本来自当前声明，已支持版本和未知 target 不误报
+  ---
+  duration_ms: 121.894709
+  type: 'test'
+  ...
+# Subtest: 状态更新粒度统计独立 UI 消费，事件内读取不算渲染依赖，build 直接写入独立提示
+ok 10 - 状态更新粒度统计独立 UI 消费，事件内读取不算渲染依赖，build 直接写入独立提示
+  ---
+  duration_ms: 130.928333
+  type: 'test'
+  ...
+# Subtest: 页面性能标记全量动态列表与高频序列化风险，不捏造帧率，少量字面量不是长列表
+ok 11 - 页面性能标记全量动态列表与高频序列化风险，不捏造帧率，少量字面量不是长列表
+  ---
+  duration_ms: 92.327791
+  type: 'test'
+  ...
+# Subtest: 工程资源与真实锁文件产生可定位质量风险和本地 HAR 字节，不等同最终包体积
+ok 12 - 工程资源与真实锁文件产生可定位质量风险和本地 HAR 字节，不等同最终包体积
+  ---
+  duration_ms: 68.232583
+  type: 'test'
+  ...
+# Subtest: current-file 不读取工程资源，工程快照、策略、SDK 声明、磁盘资源均参与输入身份
+ok 13 - current-file 不读取工程资源，工程快照、策略、SDK 声明、磁盘资源均参与输入身份
+  ---
+  duration_ms: 248.600416
+  type: 'test'
+  ...
+# Subtest: 工程读取不跟随任何 symlink，数量/字节截断和无真实模块明确 incomplete
+ok 14 - 工程读取不跟随任何 symlink，数量/字节截断和无真实模块明确 incomplete
+  ---
+  duration_ms: 176.472709
+  type: 'test'
+  ...
+# Subtest: 扫描开始及逐文件阶段支持取消，不发布 partial 为 completed
+ok 15 - 扫描开始及逐文件阶段支持取消，不发布 partial 为 completed
+  ---
+  duration_ms: 8.52925
+  type: 'test'
+  ...
+# Subtest: 共用任务消费 project 与未保存质量输入，不把调用者配置身份丢掉
+ok 16 - 共用任务消费 project 与未保存质量输入，不把调用者配置身份丢掉
+  ---
+  duration_ms: 120.191834
+  type: 'test'
+  ...
+# Subtest: 无效资源与未知锁版本有 coverage missing，不会把它们当成通过
+ok 17 - 无效资源与未知锁版本有 coverage missing，不会把它们当成通过
+  ---
+  duration_ms: 56.020541
+  type: 'test'
+  ...
+# Subtest: 质量配置与快照双通道保留真实 revision，一致配置不冲突，不一致配置拒绝
+ok 18 - 质量配置与快照双通道保留真实 revision，一致配置不冲突，不一致配置拒绝
+  ---
+  duration_ms: 57.473917
+  type: 'test'
+  ...
+# Subtest: 条件键生成器不能被误报为恒定键
+ok 19 - 条件键生成器不能被误报为恒定键
+  ---
+  duration_ms: 41.000459
+  type: 'test'
+  ...
+# Subtest: 大型资源风险输出也有界
+ok 20 - 大型资源风险输出也有界
+  ---
+  duration_ms: 79.04075
+  type: 'test'
+  ...
+# Subtest: 共用任务不允许未知产品覆盖取消终态
+ok 21 - 共用任务不允许未知产品覆盖取消终态
+  ---
+  duration_ms: 11.000208
+  type: 'test'
+  ...
+# Subtest: 归档预算使用解析后的依赖归属，转义路径不导致扫描崩溃
+ok 22 - 归档预算使用解析后的依赖归属，转义路径不导致扫描崩溃
+  ---
+  duration_ms: 56.946083
+  type: 'test'
+  ...
+# Subtest: 实际SDK解析器配套Builder、LocalBuilder、Styles和HDS组件语法，保留非法语法诊断
+ok 23 - 实际SDK解析器配套Builder、LocalBuilder、Styles和HDS组件语法，保留非法语法诊断
+  ---
+  duration_ms: 1.464542
+  type: 'test'
+  ...
+# Subtest: 官方 AST 识别连续相同字面量属性，提供可安全应用的编辑
+ok 24 - 官方 AST 识别连续相同字面量属性，提供可安全应用的编辑
+  ---
+  duration_ms: 79.742792
+  type: 'test'
+  ...
+# Subtest: 注释、字符串、用户方法和非相邻属性不提供自动修复
+ok 25 - 注释、字符串、用户方法和非相邻属性不提供自动修复
+  ---
+  duration_ms: 161.11375
+  type: 'test'
+  ...
+# Subtest: 结构深度按组件树计算，注释和条件块不充当组件
+ok 26 - 结构深度按组件树计算，注释和条件块不充当组件
+  ---
+  duration_ms: 79.383458
+  type: 'test'
+  ...
+# Subtest: 状态写入只能关联当前struct的真实装饰字段，事件回调不算build直接写入
+ok 27 - 状态写入只能关联当前struct的真实装饰字段，事件回调不算build直接写入
+  ---
+  duration_ms: 78.714542
+  type: 'test'
+  ...
+# Subtest: 非法语法和错误文本身份不被当成无问题通过
+ok 28 - 非法语法和错误文本身份不被当成无问题通过
+  ---
+  duration_ms: 34.692167
+  type: 'test'
+  ...
+# Subtest: API26材质仅关联真实组件；旧target即使有运行时保护仍需要升级编译SDK
+ok 29 - API26材质仅关联真实组件；旧target即使有运行时保护仍需要升级编译SDK
+  ---
+  duration_ms: 145.948625
+  type: 'test'
+  ...
+# Subtest: TabContent材质生效边界及自定义组件复杂度有明确建议
+ok 30 - TabContent材质生效边界及自定义组件复杂度有明确建议
+  ---
+  duration_ms: 78.897875
+  type: 'test'
+  ...
+# Subtest: 整体复制仅在已消费装饰状态中提示；不同this作用域不能误报
+ok 31 - 整体复制仅在已消费装饰状态中提示；不同this作用域不能误报
+  ---
+  duration_ms: 121.890667
+  type: 'test'
+  ...
+# Subtest: 组件提取参数默认事件和插槽，同名声明保留路径身份，未导出组件保留说明
+ok 32 - 组件提取参数默认事件和插槽，同名声明保留路径身份，未导出组件保留说明
+  ---
+  duration_ms: 163.992333
+  type: 'test'
+  ...
+# Subtest: 导出函数与公开类方法被提取，非公开方法排除；不支持示例不能静默遗漏
+ok 33 - 导出函数与公开类方法被提取，非公开方法排除；不支持示例不能静默遗漏
+  ---
+  duration_ms: 2.210875
+  type: 'test'
+  ...
+# Subtest: 箭头函数、默认导出与具名再导出都保留真实公开契约
+ok 34 - 箭头函数、默认导出与具名再导出都保留真实公开契约
+  ---
+  duration_ms: 1.986
+  type: 'test'
+  ...
+# Subtest: 无安全示例的组件和方法仍可阅读，空库包含生成提示
+ok 35 - 无安全示例的组件和方法仍可阅读，空库包含生成提示
+  ---
+  duration_ms: 1.334167
+  type: 'test'
+  ...
+# Subtest: 工具对象、函数表达式和类字段函数保留契约与正确的调用路径
+ok 36 - 工具对象、函数表达式和类字段函数保留契约与正确的调用路径
+  ---
+  duration_ms: 1.470667
+  type: 'test'
+  ...
+# Subtest: 文档默认中文，显式中文共享身份，旧数据无 locale 仍可渲染
+ok 37 - 文档默认中文，显式中文共享身份，旧数据无 locale 仍可渲染
+  ---
+  duration_ms: 1.247958
+  type: 'test'
+  ...
+# Subtest: 英文文档本地化目录与参数标签，保留中文描述、源码契约和示例原因
+ok 38 - 英文文档本地化目录与参数标签，保留中文描述、源码契约和示例原因
+  ---
+  duration_ms: 2.108417
+  type: 'test'
+  ...
+# Subtest: 中英文空状态、未知 API 和源码回退提示各自本地化
+ok 39 - 中英文空状态、未知 API 和源码回退提示各自本地化
+  ---
+  duration_ms: 1.312667
+  type: 'test'
+  ...
+# Subtest: 任务与示例状态在两种文档格式中使用本地化 labels，不改变存储枚举
+ok 40 - 任务与示例状态在两种文档格式中使用本地化 labels，不改变存储枚举
+  ---
+  duration_ms: 0.773917
+  type: 'test'
+  ...
+# Subtest: 两种语言都转义 HTML 动态文本并保留离线 CSP，渲染不改原文
+ok 41 - 两种语言都转义 HTML 动态文本并保留离线 CSP，渲染不改原文
+  ---
+  duration_ms: 0.818291
+  type: 'test'
+  ...
+# Subtest: 非法 locale 明确拒绝，不回退中文或注入 HTML 语言属性
+ok 42 - 非法 locale 明确拒绝，不回退中文或注入 HTML 语言属性
+  ---
+  duration_ms: 0.70525
+  type: 'test'
+  ...
+# Subtest: 正文独立组件与方法分区，源码高亮还原后逐字相同且无脚本
+ok 43 - 正文独立组件与方法分区，源码高亮还原后逐字相同且无脚本
+  ---
+  duration_ms: 0.705084
+  type: 'test'
+  ...
+# Subtest: 冻结分母保留失败、超时、不支持和拒答；重复结果不能增加发现率
+ok 44 - 冻结分母保留失败、超时、不支持和拒答；重复结果不能增加发现率
+  ---
+  duration_ms: 7.375
+  type: 'test'
+  ...
+# Subtest: 真实示例编译计划必须覆盖全部支持项，只能在模块内生成入口
+ok 45 - 真实示例编译计划必须覆盖全部支持项，只能在模块内生成入口
+  ---
+  duration_ms: 156.443708
+  type: 'test'
+  ...
+# Subtest: Hvigor配置阶段只注册任务，required不能在未执行情况下返回通过
+ok 46 - Hvigor配置阶段只注册任务，required不能在未执行情况下返回通过
+  ---
+  duration_ms: 2.779209
+  type: 'test'
+  ...
+# Subtest: 提取后的源码变化拒绝编译旧示例，不得调用构建进程
+ok 47 - 提取后的源码变化拒绝编译旧示例，不得调用构建进程
+  ---
+  duration_ms: 291.353083
+  type: 'test'
+  ...
+# Subtest: 真实 SDK WithTheme 无通用属性，TabContent 支持通用属性，未知用户对象不臆造限制
+ok 48 - 真实 SDK WithTheme 无通用属性，TabContent 支持通用属性，未知用户对象不臆造限制
+  ---
+  duration_ms: 417.203
+  type: 'test'
+  ...
+# Subtest: 组件规范与稳定键由 AST 识别，字符串、业务方法和稳定 ID 不误报
+ok 49 - 组件规范与稳定键由 AST 识别，字符串、业务方法和稳定 ID 不误报
+  ---
+  duration_ms: 208.5835
+  type: 'test'
+  ...
+# Subtest: SDK 通用属性 since 版本来自当前声明，已支持版本和未知 target 不误报
+ok 50 - SDK 通用属性 since 版本来自当前声明，已支持版本和未知 target 不误报
+  ---
+  duration_ms: 120.158208
+  type: 'test'
+  ...
+# Subtest: 状态更新粒度统计独立 UI 消费，事件内读取不算渲染依赖，build 直接写入独立提示
+ok 51 - 状态更新粒度统计独立 UI 消费，事件内读取不算渲染依赖，build 直接写入独立提示
+  ---
+  duration_ms: 129.976792
+  type: 'test'
+  ...
+# Subtest: 页面性能标记全量动态列表与高频序列化风险，不捏造帧率，少量字面量不是长列表
+ok 52 - 页面性能标记全量动态列表与高频序列化风险，不捏造帧率，少量字面量不是长列表
+  ---
+  duration_ms: 93.5595
+  type: 'test'
+  ...
+# Subtest: 工程资源与真实锁文件产生可定位质量风险和本地 HAR 字节，不等同最终包体积
+ok 53 - 工程资源与真实锁文件产生可定位质量风险和本地 HAR 字节，不等同最终包体积
+  ---
+  duration_ms: 64.649416
+  type: 'test'
+  ...
+# Subtest: current-file 不读取工程资源，工程快照、策略、SDK 声明、磁盘资源均参与输入身份
+ok 54 - current-file 不读取工程资源，工程快照、策略、SDK 声明、磁盘资源均参与输入身份
+  ---
+  duration_ms: 248.830208
+  type: 'test'
+  ...
+# Subtest: 工程读取不跟随任何 symlink，数量/字节截断和无真实模块明确 incomplete
+ok 55 - 工程读取不跟随任何 symlink，数量/字节截断和无真实模块明确 incomplete
+  ---
+  duration_ms: 173.954375
+  type: 'test'
+  ...
+# Subtest: 扫描开始及逐文件阶段支持取消，不发布 partial 为 completed
+ok 56 - 扫描开始及逐文件阶段支持取消，不发布 partial 为 completed
+  ---
+  duration_ms: 7.953875
+  type: 'test'
+  ...
+# Subtest: 共用任务消费 project 与未保存质量输入，不把调用者配置身份丢掉
+ok 57 - 共用任务消费 project 与未保存质量输入，不把调用者配置身份丢掉
+  ---
+  duration_ms: 119.313333
+  type: 'test'
+  ...
+# Subtest: 无效资源与未知锁版本有 coverage missing，不会把它们当成通过
+ok 58 - 无效资源与未知锁版本有 coverage missing，不会把它们当成通过
+  ---
+  duration_ms: 54.946958
+  type: 'test'
+  ...
+# Subtest: 质量配置与快照双通道保留真实 revision，一致配置不冲突，不一致配置拒绝
+ok 59 - 质量配置与快照双通道保留真实 revision，一致配置不冲突，不一致配置拒绝
+  ---
+  duration_ms: 57.095958
+  type: 'test'
+  ...
+# Subtest: 条件键生成器不能被误报为恒定键
+ok 60 - 条件键生成器不能被误报为恒定键
+  ---
+  duration_ms: 41.157125
+  type: 'test'
+  ...
+# Subtest: 大型资源风险输出也有界
+ok 61 - 大型资源风险输出也有界
+  ---
+  duration_ms: 79.244167
+  type: 'test'
+  ...
+# Subtest: 共用任务不允许未知产品覆盖取消终态
+ok 62 - 共用任务不允许未知产品覆盖取消终态
+  ---
+  duration_ms: 10.592709
+  type: 'test'
+  ...
+# Subtest: 归档预算使用解析后的依赖归属，转义路径不导致扫描崩溃
+ok 63 - 归档预算使用解析后的依赖归属，转义路径不导致扫描崩溃
+  ---
+  duration_ms: 56.890959
+  type: 'test'
+  ...
+1..63
+# tests 63
+# suites 0
+# pass 63
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2953.40525
+
+> ohmate-arkui-quality@0.1.0 test:agent /Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality
+> tsx --test tests/agent.test.ts tests/agent-provider.test.ts
+
+TAP version 13
+# Subtest: 本地模型拒绝远端地址及重定向，结构化结果才可进入循环
+ok 1 - 本地模型拒绝远端地址及重定向，结构化结果才可进入循环
+  ---
+  duration_ms: 26.201042
+  type: 'test'
+  ...
+# Subtest: TRAE实验通道默认关闭；启用后stdin传入、空工作目录、JSONL协议、无用户源码参数
+ok 2 - TRAE实验通道默认关闭；启用后stdin传入、空工作目录、JSONL协议、无用户源码参数
+  ---
+  duration_ms: 699.685708
+  type: 'test'
+  ...
+# Subtest: TRAE协议错误、原生工具调用、输出洪水和取消均终止，不采信部分输出
+ok 3 - TRAE协议错误、原生工具调用、输出洪水和取消均终止，不采信部分输出
+  ---
+  duration_ms: 1549.315167
+  type: 'test'
+  ...
+# Subtest: CLI error事件归类为模型错误并脱敏，不误报工具调用
+ok 4 - CLI error事件归类为模型错误并脱敏，不误报工具调用
+  ---
+  duration_ms: 750.833833
+  type: 'test'
+  ...
+# Subtest: CLI非致命notice后仍能接收完整结果，但必须有turn.completed
+ok 5 - CLI非致命notice后仍能接收完整结果，但必须有turn.completed
+  ---
+  duration_ms: 470.677584
+  type: 'test'
+  ...
+# Subtest: 知识检索返回原文行号、哈希与来源，不允许伪造来源
+ok 6 - 知识检索返回原文行号、哈希与来源，不允许伪造来源
+  ---
+  duration_ms: 1.233125
+  type: 'test'
+  ...
+# Subtest: 构建和性能分析保留位置、错误码、必要证据及知识引用
+ok 7 - 构建和性能分析保留位置、错误码、必要证据及知识引用
+  ---
+  duration_ms: 1.222333
+  type: 'test'
+  ...
+# Subtest: 模型→读取→知识→结论形成有证据多轮循环，工具步骤可增量观察
+ok 8 - 模型→读取→知识→结论形成有证据多轮循环，工具步骤可增量观察
+  ---
+  duration_ms: 15.235667
+  type: 'test'
+  ...
+# Subtest: 禁止 Shell、越界、秘密文件、符号链接和额外参数，未知引用不能成为已验证回答
+ok 9 - 禁止 Shell、越界、秘密文件、符号链接和额外参数，未知引用不能成为已验证回答
+  ---
+  duration_ms: 2.263333
+  type: 'test'
+  ...
+# Subtest: 重复工具、取消、超时和预算终止，不发布迟到结果
+ok 10 - 重复工具、取消、超时和预算终止，不发布迟到结果
+  ---
+  duration_ms: 24.109166
+  type: 'test'
+  ...
+# Subtest: 未保存快照优先；来源改变后最终结论标记过期；所有模型和报告文本脱敏
+ok 11 - 未保存快照优先；来源改变后最终结论标记过期；所有模型和报告文本脱敏
+  ---
+  duration_ms: 4.59
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3726.445
+
+> ohmate-arkui-quality@0.1.0 test:bridge /Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality
+> tsx --test tests/bridge.test.ts
+
+TAP version 13
+# Subtest: 真实stdio握手、扫描与EOF退出
+ok 1 - 真实stdio握手、扫描与EOF退出
+  ---
+  duration_ms: 302.212666
+  type: 'test'
+  ...
+# Subtest: 取消终止worker，确认后无迟到结果；协议错误明确失败
+ok 2 - 取消终止worker，确认后无迟到结果；协议错误明确失败
+  ---
+  duration_ms: 113.709667
+  type: 'test'
+  ...
+# Subtest: 真实 Bridge 显式工程质量、非源码身份与双语字段可消费，不输出配置原文
+ok 3 - 真实 Bridge 显式工程质量、非源码身份与双语字段可消费，不输出配置原文
+  ---
+  duration_ms: 299.292667
+  type: 'test'
+  ...
+# Subtest: 工程上下文和文档通过相同真实stdio协议返回统一结果
+ok 4 - 工程上下文和文档通过相同真实stdio协议返回统一结果
+  ---
+  duration_ms: 243.311792
+  type: 'test'
+  ...
+# Subtest: Crash真实Bridge任务保留拒答与脱敏事实，不要求有模型
+ok 5 - Crash真实Bridge任务保留拒答与脱敏事实，不要求有模型
+  ---
+  duration_ms: 114.102125
+  type: 'test'
+  ...
+# Subtest: 真实Agent stdio保留多轮事件直至终态，重复对话隔离及取消后不发布结果
+ok 6 - 真实Agent stdio保留多轮事件直至终态，重复对话隔离及取消后不发布结果
+  ---
+  duration_ms: 945.080583
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2180.382416
+
+> ohmate-arkui-quality@0.1.0 build:ide /Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality
+> pnpm build:node && node scripts/gradle.mjs pluginZip
+
+
+> ohmate-arkui-quality@0.1.0 build:node /Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality
+> node scripts/build.mjs
+
+知识资料 4661 份，去重 4461 份，压缩 15322138 bytes
+Ensure the project source is trustworthy before proceeding.
+
+[ohpm install] Running...
+[32minstall completed in 0s 31ms[39m
+
+[hvigor sync] Skipped (configurations unchanged)
+
+[hvigor build] Running...
+> hvigor [32mhvigor client: Starting hvigor daemon.[39m
+> hvigor [32mHvigor Daemon started in 230 ms[39m
+[32minstall completed in 0s 30ms[39m
+> hvigor [32mstart to execute ohpm install[39m
+> hvigor [32mFinished ::ohmateBuildPolicy... after 299 ms [39m
+> hvigor [32mFinished :debugkit:ohmatePolicyGate... after 1 ms [39m
+> hvigor [32mUP-TO-DATE :debugkit:default@PreBuild...  [39m
+> hvigor [32mFinished :debugkit:default@ProcessOHPackageJson... after 1 ms [39m
+> hvigor [32mUP-TO-DATE :debugkit:default@CreateHarBuildProfile...  [39m
+> hvigor [32mUP-TO-DATE :debugkit:default@CreateHarModuleInfo...  [39m
+> hvigor [32mFinished :debugkit:default@ConfigureCmake... after 1 ms [39m
+> hvigor [32mUP-TO-DATE :debugkit:default@MergeProfile...  [39m
+> hvigor [32mUP-TO-DATE :debugkit:default@GeneratePkgContextInfo...  [39m
+> hvigor [32mFinished :debugkit:default@ProcessIntegratedHsp... after 1 ms [39m
+> hvigor [32mFinished :debugkit:default@ProcessModulePrivacyProfile... after 1 ms [39m
+> hvigor [32mFinished :debugkit:default@BuildNativeWithCmake... after 1 ms [39m
+> hvigor [32mUP-TO-DATE :debugkit:default@ProcessProfile...  [39m
+> hvigor [32mFinished :debugkit:default@ProcessRouterMap... after 1 ms [39m
+> hvigor [32mFinished :debugkit:default@ProcessShareConfig... after 1 ms [39m
+> hvigor [32mFinished :debugkit:default@ProcessStartupConfig... after 1 ms [39m
+> hvigor [32mFinished :debugkit:default@BuildNativeWithNinja... after 1 ms [39m
+> hvigor [32mUP-TO-DATE :debugkit:default@ProcessResource...  [39m
+> hvigor [32mUP-TO-DATE :debugkit:default@GenerateLoaderJson...  [39m
+> hvigor [32mUP-TO-DATE :debugkit:default@ProcessLibs...  [39m
+> hvigor [32mUP-TO-DATE :debugkit:default@CompileResource...  [39m
+> hvigor [32mUP-TO-DATE :debugkit:default@DoNativeStrip...  [39m
+> hvigor [32mFinished :debugkit:default@ProcessObfuscationFiles... after 1 ms [39m
+> hvigor [32mUP-TO-DATE :debugkit:default@HarCompileArkTS...  [39m
+> hvigor [32mUP-TO-DATE :debugkit:default@CacheNativeLibs...  [39m
+> hvigor [32mFinished :debugkit:default@ProcessHarArtifacts... after 62 ms [39m
+> hvigor [32mFinished :debugkit:default@PackageHar... after 36 ms [39m
+> hvigor [33mWARN: Will skip sign 'har'. No signingConfigs profile is configured in current project.
+             If needed, configure the signingConfigs in /Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/packages/OHMateDebugKit/build-profile.json5.[39m
+> hvigor [32mFinished :debugkit:default@PackageSignHar... after 1 ms [39m
+> hvigor [32mFinished :debugkit:default@PackingCheckHar... after 2 ms [39m
+> hvigor [32mFinished :debugkit:default@CollectDebugSymbol... after 1 ms [39m
+> hvigor [32mFinished :debugkit:assembleHar... after 1 ms [39m
+> hvigor [32mBUILD SUCCESSFUL in 1 s 770 ms [39m
+
+31 tasks in total: 18 executed, 13 up-to-date
+
+Merged central compile_commands.json for C++ language server.
+
+Build completed successfully
+
+New cli version 1.3.10 available, run `devecocli update` to update
+New docs version 1.3.9 available, run `devecocli docs update` to upgrade
+随附 Bridge/Core 构建完成
+> Task :checkKotlinGradlePluginConfigurationErrors SKIPPED
+
+> Task :compileKotlin
+w: file:///Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/adapters/deveco/src/main/kotlin/io/ohmate/service/OhmateProjectService.kt:179:67 'static fun <T : Any!, E : Throwable!> compute(p0: @NotNull() ThrowableComputable<T!, E!>): T!' is deprecated. Deprecated in Java.
+w: file:///Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/adapters/deveco/src/main/kotlin/io/ohmate/service/OhmateProjectService.kt:335:34 'static fun <T : Any!, E : Throwable!> compute(p0: @NotNull() ThrowableComputable<T!, E!>): T!' is deprecated. Deprecated in Java.
+w: file:///Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/adapters/deveco/src/main/kotlin/io/ohmate/service/OhmateProjectService.kt:427:54 'static fun <T : Any!, E : Throwable!> compute(p0: @NotNull() ThrowableComputable<T!, E!>): T!' is deprecated. Deprecated in Java.
+w: file:///Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/adapters/deveco/src/main/kotlin/io/ohmate/service/OhmateProjectService.kt:542:130 'static fun <T : Any!, E : Throwable!> compute(p0: @NotNull() ThrowableComputable<T!, E!>): T!' is deprecated. Deprecated in Java.
+w: file:///Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/adapters/deveco/src/main/kotlin/io/ohmate/service/OhmateProjectService.kt:588:93 'static fun <T : Any!, E : Throwable!> compute(p0: @NotNull() ThrowableComputable<T!, E!>): T!' is deprecated. Deprecated in Java.
+w: file:///Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/adapters/deveco/src/main/kotlin/io/ohmate/service/OhmateProjectService.kt:644:28 'static fun <E : Throwable!> run(p0: @NotNull() ThrowableRunnable<E!>): Unit' is deprecated. Deprecated in Java.
+w: file:///Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/adapters/deveco/src/main/kotlin/io/ohmate/service/OhmateProjectService.kt:671:121 'fun restart(p0: @NotNull() PsiFile): Unit' is deprecated. Deprecated in Java.
+w: file:///Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/adapters/deveco/src/main/kotlin/io/ohmate/service/OhmateProjectService.kt:692:24 'static fun <T : Any!, E : Throwable!> compute(p0: @NotNull() ThrowableComputable<T!, E!>): T!' is deprecated. Deprecated in Java.
+w: file:///Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/adapters/deveco/src/main/kotlin/io/ohmate/service/OhmateProjectService.kt:710:31 'static fun <T : Any!, E : Throwable!> compute(p0: @NotNull() ThrowableComputable<T!, E!>): T!' is deprecated. Deprecated in Java.
+w: file:///Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/adapters/deveco/src/main/kotlin/io/ohmate/service/OhmateProjectService.kt:717:31 'static fun <T : Any!, E : Throwable!> compute(p0: @NotNull() ThrowableComputable<T!, E!>): T!' is deprecated. Deprecated in Java.
+w: file:///Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/adapters/deveco/src/main/kotlin/io/ohmate/ui/WorkbenchController.kt:279:28 'static fun <E : Throwable!> run(p0: @NotNull() ThrowableRunnable<E!>): Unit' is deprecated. Deprecated in Java.
+w: file:///Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/adapters/deveco/src/main/kotlin/io/ohmate/ui/WorkbenchController.kt:492:43 'static fun <T : Any!, E : Throwable!> compute(p0: @NotNull() ThrowableComputable<T!, E!>): T!' is deprecated. Deprecated in Java.
+
+> Task :bundleCore
+知识资料 4661 份，去重 4461 份，压缩 15322138 bytes
+随附 Bridge/Core 构建完成
+
+> Task :compileJava NO-SOURCE
+> Task :processResources
+> Task :classes
+> Task :jar
+> Task :pluginZip
+
+BUILD SUCCESSFUL in 5s
+5 actionable tasks: 5 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.1.0/userguide/configuration_cache_enabling.html
+> Task :checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :compileKotlin UP-TO-DATE
+> Task :compileJava NO-SOURCE
+> Task :bundleCore UP-TO-DATE
+> Task :processResources UP-TO-DATE
+> Task :classes UP-TO-DATE
+> Task :processHostVerificationResources NO-SOURCE
+> Task :jar UP-TO-DATE
+> Task :processTestResources NO-SOURCE
+> Task :compileTestKotlin
+> Task :compileTestJava NO-SOURCE
+> Task :testClasses UP-TO-DATE
+
+> Task :compileHostVerificationKotlin
+w: file:///Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/scripts/host-verification/Harness.kt:393:90 'var directoryMappings: List<VcsDirectoryMapping>' is deprecated. Use #setDirectoryMappings instead.
+w: file:///Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/scripts/host-verification/Harness.kt:410:81 'static fun createFromAnAction(p0: @NotNull() AnAction, p1: @Nullable() InputEvent?, p2: @NotNull() String, p3: @NotNull() DataContext): @NotNull() AnActionEvent' is deprecated. Deprecated in Java.
+w: file:///Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/scripts/host-verification/Harness.kt:525:48 'static fun <E : Throwable!> run(p0: @NotNull() ThrowableRunnable<E!>): Unit' is deprecated. Deprecated in Java.
+w: file:///Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/scripts/host-verification/Harness.kt:652:50 'static fun <T : Any!, E : Throwable!> compute(p0: @NotNull() ThrowableComputable<T!, E!>): T!' is deprecated. Deprecated in Java.
+w: file:///Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/scripts/host-verification/Harness.kt:665:89 'static fun <T : Any!, E : Throwable!> compute(p0: @NotNull() ThrowableComputable<T!, E!>): T!' is deprecated. Deprecated in Java.
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by com.sun.jna.Native in an unnamed module (file:/Applications/DevEco-Studio.app/Contents/lib/util-8.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+
+> Task :test
+> Task :compileHostVerificationJava NO-SOURCE
+> Task :hostVerificationClasses UP-TO-DATE
+> Task :hostVerificationJar UP-TO-DATE
+
+BUILD SUCCESSFUL in 4s
+8 actionable tasks: 3 executed, 5 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.1.0/userguide/configuration_cache_enabling.html

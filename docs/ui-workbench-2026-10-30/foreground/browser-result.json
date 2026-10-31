@@ -1,0 +1,14 @@
+{
+  "checks": {
+    "dynamicHasNoExample": true,
+    "dynamicReason": true,
+    "escapedGenericSignature": true,
+    "genericHasNoExample": true,
+    "genericReason": true,
+    "incompleteOverview": true,
+    "integrityHasBothReasons": true
+  },
+  "integrity": "完整性\ndb05357c5ab237e5f3fc59ef: 泛型调用不在示例支持矩阵中; value: T 无安全示例值\n3fc15f040154cc1bfb4eaffc: 动态或非标识符成员仅提供源码契约",
+  "status": "passed",
+  "url": "file:///Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/docs/ui-workbench-2026-10-30/foreground/components.html#integrity"
+}

@@ -1,0 +1,47 @@
+{
+  "status": "observed",
+  "measurementResult": "controls-sticky-collection-result.json",
+  "method": "actual phase layout nodes recorded by the unchanged collection budget runner",
+  "phases": [
+    {
+      "phase": 1,
+      "nodes": 13,
+      "networkLab": false,
+      "displayLab": false,
+      "crashButton": false,
+      "collectionToggle": "启用调试"
+    },
+    {
+      "phase": 2,
+      "nodes": 24,
+      "networkLab": true,
+      "displayLab": false,
+      "crashButton": false,
+      "collectionToggle": "停用采集"
+    },
+    {
+      "phase": 3,
+      "nodes": 22,
+      "networkLab": true,
+      "displayLab": false,
+      "crashButton": false,
+      "collectionToggle": "启用调试"
+    },
+    {
+      "phase": 4,
+      "nodes": 24,
+      "networkLab": true,
+      "displayLab": false,
+      "crashButton": false,
+      "collectionToggle": "停用采集"
+    },
+    {
+      "phase": 5,
+      "nodes": 22,
+      "networkLab": true,
+      "displayLab": false,
+      "crashButton": false,
+      "collectionToggle": "启用调试"
+    }
+  ]
+}

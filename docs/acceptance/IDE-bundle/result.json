@@ -1,0 +1,140 @@
+{
+  "status": "passed",
+  "cases": [
+    "native-export-and-built-manifest-content-identical",
+    "no-ide-preview-apply-idempotent-real-hvigor-quality",
+    "no-ide-binary-kit-apply-repeat-remove-retains-quality",
+    "no-ide-remove-preserves-user-comment",
+    "tampered-package-refused-before-write"
+  ],
+  "bundleHash": "ff9d605e5a2bede37706b3ed2b34bc226c69e6f43739ddc4563c305cab9b1209",
+  "manifest": {
+    "schemaVersion": "1.0",
+    "version": "0.1.0",
+    "kit": {
+      "available": true,
+      "name": "@ohmate/debug-kit",
+      "minimumApi": 26,
+      "byteCodeHar": true
+    },
+    "files": {
+      "bridge.mjs": "2aba8a0784500bda5ba9801e0180083ff681bf68b62c5940cb103e38c76b69b7",
+      "hvigor-plugin.cjs": "792a4897ad3c457dd5fe589099e2d8a402f693e8b6409806ff9248c2ca149d26",
+      "LICENSE": "c5accbbd8546e94c34aed24afe689a617627d18eed5a6c48277e48db57c23851",
+      "restore.mjs": "44aa24d95d4106f02a594cb3adc36a41e5fd5530a73bbe534234781c0cbb4648",
+      "knowledge.json.gz": "4a304553afa31b456e58225b99cf8f0156d9966bd8a27e626849d3fb8d60cdf3",
+      "ohmate-debug-kit.har": "57ffc6c1d8e2cee63cf2cbf395f792fff20d4f5c1e3599075199e115ba3f90c7"
+    }
+  },
+  "observations": [
+    {
+      "label": "unzip",
+      "exitCode": 0,
+      "args": [
+        "-q",
+        "/tmp/ohmate-host-validation/current-trae-integration-bundle.zip",
+        "-d",
+        "/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-bundle-verification-3bez2P/bundle"
+      ]
+    },
+    {
+      "label": "preview",
+      "exitCode": 0,
+      "args": [
+        "/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-bundle-verification-3bez2P/bundle/restore.mjs",
+        "/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-bundle-verification-3bez2P/project",
+        "apply",
+        "default"
+      ]
+    },
+    {
+      "label": "apply",
+      "exitCode": 0,
+      "args": [
+        "/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-bundle-verification-3bez2P/bundle/restore.mjs",
+        "/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-bundle-verification-3bez2P/project",
+        "apply",
+        "default",
+        "--apply"
+      ]
+    },
+    {
+      "label": "repeat",
+      "exitCode": 0,
+      "args": [
+        "/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-bundle-verification-3bez2P/bundle/restore.mjs",
+        "/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-bundle-verification-3bez2P/project",
+        "apply",
+        "default"
+      ]
+    },
+    {
+      "label": "quality",
+      "exitCode": 0,
+      "args": [
+        "/Applications/DevEco-Studio.app/Contents/tools/hvigor/bin/hvigorw.js",
+        "ohmateQuality",
+        "--mode",
+        "project",
+        "-p",
+        "product=default",
+        "--no-daemon"
+      ]
+    },
+    {
+      "label": "kit-apply",
+      "exitCode": 0,
+      "args": [
+        "/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-bundle-verification-3bez2P/bundle/restore.mjs",
+        "/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-bundle-verification-3bez2P/project",
+        "apply",
+        "default",
+        "--apply",
+        "--kit-modules=entry"
+      ]
+    },
+    {
+      "label": "kit-repeat",
+      "exitCode": 0,
+      "args": [
+        "/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-bundle-verification-3bez2P/bundle/restore.mjs",
+        "/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-bundle-verification-3bez2P/project",
+        "apply",
+        "default"
+      ]
+    },
+    {
+      "label": "kit-remove",
+      "exitCode": 0,
+      "args": [
+        "/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-bundle-verification-3bez2P/bundle/restore.mjs",
+        "/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-bundle-verification-3bez2P/project",
+        "apply",
+        "default",
+        "--apply",
+        "--kit-modules="
+      ]
+    },
+    {
+      "label": "remove",
+      "exitCode": 0,
+      "args": [
+        "/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-bundle-verification-3bez2P/bundle/restore.mjs",
+        "/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-bundle-verification-3bez2P/project",
+        "remove",
+        "default",
+        "--apply"
+      ]
+    },
+    {
+      "label": "tampered",
+      "exitCode": 1,
+      "args": [
+        "/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-bundle-verification-3bez2P/damaged/restore.mjs",
+        "/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-bundle-verification-3bez2P/project",
+        "apply",
+        "default"
+      ]
+    }
+  ]
+}

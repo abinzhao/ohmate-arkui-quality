@@ -1,0 +1,44 @@
+{
+  "status": "passed",
+  "host": "DevEco Studio 26.0.0.821",
+  "version": "0.1.0",
+  "zipSha256": "e6582b0edefcbf4d8b597a74fd6f6a2bca2a0ce41cf078ac0c0dd090c4eb22ae",
+  "userHostReloaded": true,
+  "files": [
+    {
+      "file": "ohmate/lib/ohmate-deveco-plugin-0.1.0.jar",
+      "sha256": "5187c963a40052113a193ecdf09394a18198c799d6631e3a2f5c4d238a8e268f",
+      "installed": true
+    },
+    {
+      "file": "ohmate/core/LICENSE",
+      "sha256": "c5accbbd8546e94c34aed24afe689a617627d18eed5a6c48277e48db57c23851",
+      "installed": true
+    },
+    {
+      "file": "ohmate/core/bridge.mjs",
+      "sha256": "c06e2616c3c6f19812262a6180dc8754dc4620e07732c3ccea1470bb2d2f0aeb",
+      "installed": true
+    },
+    {
+      "file": "ohmate/core/hvigor-plugin.cjs",
+      "sha256": "fd2e66e918caccf50300807ca6c834febea301c110cfa716e89fe22b1bd37288",
+      "installed": true
+    },
+    {
+      "file": "ohmate/core/manifest.json",
+      "sha256": "5609f485536669d094cdf5f25637a243bfb914048dc37925078a995a1344e135",
+      "installed": true
+    },
+    {
+      "file": "ohmate/core/restore.mjs",
+      "sha256": "dd01077958964c9c6b181ff3c482af2480a3a646ec5ea21d220f40804cf4a828",
+      "installed": true
+    },
+    {
+      "file": "ohmate/LICENSE",
+      "sha256": "c5accbbd8546e94c34aed24afe689a617627d18eed5a6c48277e48db57c23851",
+      "installed": true
+    }
+  ]
+}

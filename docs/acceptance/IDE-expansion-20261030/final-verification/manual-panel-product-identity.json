@@ -1,0 +1,11 @@
+{
+  "status": "passed",
+  "scope": "Only DemoSession.enable removes automatic open; runtime HAR sources unchanged.",
+  "demoBeforeHash": "7f1a8f53f8890e1e7edbd2fb7c8f0ed92a562ee8e9adae2aa46781f4bde865da",
+  "demoAfterHash": "49c7b3bb8a37683db0a6d35be46e7781ba14f11bf32bc3a67bb45eba03bf91b8",
+  "zipHash": "0b4a8457b5d80131b60de222ed071b3407037230d0beeae17cce079afe2c48a5",
+  "harHash": "4eac27fed27a56b93bf275163bce3105cf92d82535dcd71a508376a1a115d9ba",
+  "sourceHash": "c3192dddd15082dafa5731f25716ef1d733ffa1102d14b575e155149d72e4221",
+  "nativeEvidence": "budget-native-result.json",
+  "productSourceUnchanged": true
+}

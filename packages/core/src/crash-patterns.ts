@@ -1,0 +1,179 @@
+export interface CrashFrame { raw: string; file?: string; line?: number; column?: number }
+export interface CrashFacts {
+  family: 'js' | 'native' | 'unknown'; errorName?: string; message?: string; code?: string;
+  signal?: string; signalCode?: string; at?: string; sessionId?: string; frames: CrashFrame[];
+  fatalMessage?: string; detector?: string; detectorMessage?: string;
+  timeline: { at: string; event: string }[];
+}
+export interface FaultPattern {
+  id: string; mechanism: string; family: 'js' | 'native'; name: string; version: string;
+  classification: 'mechanism' | 'signal';
+  trigger: { errorName?: string; message?: string; signal?: string; signalCode?: string;
+    fatalMessage?: string; detector?: string; detectorMessage?: string; frame?: string };
+  required: string[]; exclusions: string[]; cause: string; fix: string; verify: string;
+  source: { name: string; version: string; contentHash: string; section: string };
+  positive: CrashFacts; negative: CrashFacts;
+}
+const JS_SOURCE = { name: 'Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md',
+  version: '1.4.0', contentHash: '7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917' };
+const NATIVE_SOURCE = { name: 'Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md',
+  version: '2026-10-29 source snapshot', contentHash: '3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569' };
+const GWP_SOURCE = { name: 'Huawei Reliability Technology Lab · hmos-cppcrash-analysis/gwp_asan.md',
+  version: '2026-10-29 source snapshot', contentHash: '8d582aa9ffafbcaf3bba453285958b0bede247a9c35b3b708a6d766f2aa0ee38' };
+const RUNTIME_SOURCE = { name: 'Huawei Reliability Technology Lab · hmos-cppcrash-analysis/jsruntime.md',
+  version: '2026-10-29 source snapshot', contentHash: '6b7c6847bf96cdaf4d1fdfa9bcc7ca7525a99a4096e658fa770e0032310cf0d2' };
+// 每行一个可区分的失败机制；null/undefined 两种空值读取合并为同一模式，避免凑数。
+const jsRows: [string, string, string, string, string, string][] = [
+  ['JS-UNDEFINED-READ', 'TypeError', 'Cannot (?:read property .+ of (?:undefined|null)|load property of null or undefined)', 'Cannot read property title of undefined', '空值属性读取', '读取前确认对象生命周期、加载分支和必需字段，缺值路径显式退出'],
+  ['JS-NOT-CALLABLE', 'TypeError', 'is not callable', 'value is not callable', '不可调用值', '确认回调已初始化，检查函数对象与普通值的边界'],
+  ['JS-NON-OBJECT', 'TypeError', 'Obj is not a Valid object', 'Obj is not a Valid object', '对象契约不合法', '在接口边界校验对象类型及构造来源'],
+  ['JS-CIRCULAR-JSON', 'TypeError', '(?:circular structure|stack contains value)', 'stack contains value, usually caused by circular structure', '循环序列化', '建立无循环的数据传输对象，保留诊断字段，排除父节点反向引用'],
+  ['JS-INVALID-CONVERSION', 'TypeError', 'Cannot convert a .+ value to a', 'Cannot convert a symbol value to a number', '值类型转换失败', '明确允许的输入类型并在转换前校验'],
+  ['JS-PROTOTYPE', 'TypeError', 'Can not get Prototype on non ECMA Object', 'Can not get Prototype on non ECMA Object', '非对象原型查询', '只对符合对象契约的实例查询原型'],
+  ['JS-IN-OPERATOR', 'TypeError', "Cannot use 'in' operator in Non-Object", "Cannot use 'in' operator in Non-Object", '成员查询右值非对象', '执行成员查询前校验右值对象'],
+  ['JS-INDEX', 'TypeError', 'Get Property index out-of-bounds', 'Get Property index out-of-bounds', '容器索引不可访问', '核对当前容器长度与并发修改，校验索引范围'],
+  ['JS-NEW', 'TypeError', "class constructor cannot called without 'new'", "class constructor cannot called without 'new'", '构造函数直接调用', '使用 new 实例化类并核对导出符号身份'],
+  ['JS-JSON', 'SyntaxError', 'Unexpected .+ in JSON', 'Unexpected token in JSON', 'JSON 格式非法', '定位解析源与编码，拒绝截断或非 JSON 内容'],
+  ['JS-IMPORT-EXPORT', 'SyntaxError', 'does not provide an export name .+ which (?:imported|exported) by', 'the requested module x does not provide an export name y which imported by z', '导入或重导出成员不存在', '核对目标模块真实公开导出、依赖版本及导入/重导出入口'],
+  ['JS-REGEX-TRAILING', 'SyntaxError', '^extraneous characters at the end\\.?$', 'extraneous characters at the end', '正则结束后的多余字符', '核对正则分组或表达式结束位置及后续动态拼接内容'],
+  ['JS-REGEX-GROUP-NAME', 'SyntaxError', '^(?:GroupName Syntax error|expecting group name)\\.?$', 'GroupName Syntax error.', '正则命名组名称非法或缺失', '核对命名组标识符语法，不能使用空名称或不合法标识符'],
+  ['JS-REGEX-CAPTURE', 'SyntaxError', '^capture syntax error\\.?$', 'capture syntax error', '正则捕获组语法非法', '核对捕获组括号及组前缀语法，动态参数先转义'],
+  ['JS-REGEX-END', 'SyntaxError', '^unexpected end\\.?$', 'unexpected end', '正则表达式未闭合', '核对截断输入、括号及字符类的闭合位置'],
+  ['JS-REGEX-NAMED-REFERENCE', 'SyntaxError', '^group name not defined\\.?$', 'group name not defined', '正则具名反向引用未定义', '将具名反向引用与同一表达式内的声明名称逐一核对'],
+  ['JS-REGEX-CONTROL', 'SyntaxError', '^Invalid control letter\\.?$', 'Invalid control letter', '正则控制字符转义非法', '校验控制字符转义的字母与所在字符类语境'],
+  ['JS-REGEX-CLASS-ESCAPE', 'SyntaxError', '^Invalid class escape\\.?$', 'Invalid class escape', '正则字符类转义非法', '核对字符类内允许的转义及 Unicode 模式限制'],
+  ['JS-REGEX-REPEAT', 'SyntaxError', 'nothing to repeat', 'nothing to repeat', '正则量词缺少目标', '检查量词前的合法表达式及动态文本转义'],
+  ['JS-REGEX-DUPLICATE-GROUP', 'SyntaxError', 'Duplicate GroupName error', 'Duplicate GroupName error.', '正则命名组重复', '保持命名组唯一并检查组合表达式'],
+  ['JS-REGEX-REPETITION', 'SyntaxError', 'Invalid repetition count', 'Invalid repetition count', '正则重复次数非法', '校验重复次数为合法有序范围'],
+  ['JS-REGEX-BACKREFERENCE', 'SyntaxError', 'invalid backreference count', 'invalid backreference count', '正则反向引用越界', '核对捕获组数与反向引用索引'],
+  ['JS-REGEX-UNICODE', 'SyntaxError', 'Invalid unicode escape', 'Invalid unicode escape', '正则 Unicode 转义非法', '校验转义长度与码点范围'],
+  ['JS-REGEX-RANGE', 'SyntaxError', 'invalid class range', 'invalid class range', '正则字符区间非法', '确保字符区间起止有序并转义动态字符'],
+  ['JS-DUPLICATE-ID', 'SyntaxError', 'Duplicate identifier', 'Duplicate identifier', '标识符重复声明', '定位同作用域重复声明及生成代码入口'],
+  ['JS-STACK-OVERFLOW', 'RangeError', 'Stack overflow', 'Stack overflow!', '调用栈耗尽', '核对递归退出条件和重复回调链，必要时转迭代'],
+  ['JS-ARRAY-LENGTH', 'RangeError', 'Invalid array length', 'Invalid array length', '数组长度非法', '构造前确认非负整数并限定规模'],
+  ['JS-VIEW-SIZE', 'RangeError', 'getIndex \\+elementSize > viewSize', 'getIndex +elementSize > viewSize', '视图读写超过容量', '以字节校验索引加元素宽度不超过视图容量'],
+  ['JS-NEGATIVE-LENGTH', 'RangeError', 'The newByteLength is less than 0', 'The newByteLength is less than 0.', '调整长度为负', '计算调整大小前校验结果非负'],
+  ['JS-TYPED-ALIGNMENT', 'RangeError', 'should be a multiple of', 'The byte length of Int32Array should be a multiple of 4', 'TypedArray 长度不对齐', '按元素字节宽度对齐缓冲区长度与偏移'],
+  ['JS-INFINITY', 'RangeError', '^(?:.+ )?is infinity\\.?$', 'value is infinity', '有限范围参数为无穷大', '定位运算产生无穷大的路径，在要求有限值的接口边界校验数值及分母'],
+  ['JS-TIME', 'RangeError', 'Invalid time value', 'Invalid time value', '日期时间值非法', '检查输入格式与时间戳有效性后格式化'],
+  ['JS-FRACTION', 'RangeError', 'fraction must be 0 to 100', 'fraction must be 0 to 100', '小数位数越界', '校验小数位数在接口要求区间内'],
+  ['JS-LOCALE', 'RangeError', 'invalid locale', 'invalid locale', '区域标识非法', '使用合法 BCP47 区域标签并处理不可用区域'],
+  ['JS-TDZ', 'ReferenceError', 'is not initialized', 'value is not initialized', '变量初始化前访问', '核对循环依赖与初始化顺序'],
+  ['JS-MODULE', 'ReferenceError', 'Cannot find module .+ imported from', "Cannot find module 'missing' imported from 'entry'.", '模块解析失败', '核对真实路径、模块配置及发布产物包含关系'],
+  ['JS-SUPER-FIRST', 'ReferenceError', "sub-class must call super before use 'this'", "undefinedsub-class must call super before use 'this'", '派生构造前访问 this', '派生构造中先调用 super 再使用 this'],
+  ['JS-SUPER-TWICE', 'ReferenceError', "super\\(\\) forbidden re-bind 'this'", "super() forbidden re-bind 'this'", '派生构造重复绑定', '确保每条派生构造路径仅调用一次 super'],
+  ['JS-NOT-DEFINED', 'ReferenceError', 'is not defined', 'value is not defined', '未定义符号访问', '核对符号声明、作用域和动态模块入口'],
+  ['JS-URI', 'URIError', 'DecodeURI: invalid character', 'DecodeURI: invalid character: %GG', 'URI 解码输入非法', '确认百分号编码完整并在边界捕获无效输入'],
+  ['JS-DETACHED', 'Error', 'The underlying ArrayBuffer is null or detached', 'The underlying ArrayBuffer is null or detached.', '分离缓冲区访问', '明确转移所有权后的失效边界，禁止再次访问旧缓冲区'],
+  ['JS-OOM', 'OutOfMemoryError', 'OutOfMemory when trying to allocate', 'OutOfMemory when trying to allocate 100 bytes function name: f', 'ArkTS 堆分配失败', '采集 rawheap/heapsnapshot 分析占用和增长，不仅凭 OOM 判定泄漏'],
+  ['JS-TERMINATED', 'TerminationError', 'Terminate execution', 'Terminate execution!', '虚拟机执行终止', '核对终止调用来源和进程生命周期，不将终止等同业务异常']
+];
+const nativeRows: [string, string, string, string][] = [
+  ['SIGILL', 'ILL_ILLOPC', '非法操作码', '核对编译架构与故障 PC 指令编码'],
+  ['SIGILL', 'ILL_ILLOPN', '非法操作数', '核对指令操作数与现场寄存器'],
+  ['SIGILL', 'ILL_ILLADR', '非法地址指令', '核对指令解码地址与反汇编'],
+  ['SIGILL', 'ILL_ILLTRP', '非法陷阱指令', '确认陷阱产生指令及调用源'],
+  ['SIGILL', 'ILL_PRVOPC', '特权操作码', '移除用户态不可执行的特权指令'],
+  ['SIGILL', 'ILL_PRVREG', '特权寄存器访问', '核对寄存器访问权限及内联汇编'],
+  ['SIGILL', 'ILL_COPROC', '协处理器指令异常', '核对设备指令集支持与二进制目标'],
+  ['SIGILL', 'ILL_BADSTK', '指令堆栈无效', '分析堆栈现场与指令要求'],
+  ['SIGILL', 'ILL_ILLPACCFI', '指针校验失败', '核对 PAC/CFI 证据及对象生命周期，不能仅凭模块名判责任'],
+  ['SIGTRAP', 'TRAP_BRKPT', '软件断点陷阱', '核对 brk 前的保护或调试触发，采集检测器信息'],
+  ['SIGTRAP', 'TRAP_TRACE', '单步调试陷阱', '核对调试器和单步状态'],
+  ['SIGTRAP', 'TRAP_BRANCH', '分支跟踪陷阱', '核对分支跟踪模式与调试配置'],
+  ['SIGTRAP', 'TRAP_HWBKPT', '硬件断点陷阱', '核对硬件断点来源及调试设置'],
+  ['SIGBUS', 'BUS_ADRALN', '地址对齐错误', '按指令对齐要求核对地址和结构布局'],
+  ['SIGBUS', 'BUS_ADRERR', '物理地址不可访问', '核对映射文件变更与有效区域，收集 smaps'],
+  ['SIGBUS', 'BUS_OBJERR', '映射对象访问错误', '核对映射对象和底层文件 I/O 状态'],
+  ['SIGBUS', 'BUS_MCEERR_AR', '访问时硬件内存错误', '提交硬件错误证据，排查设备健康'],
+  ['SIGBUS', 'BUS_MCEERR_AO', '异步硬件内存错误', '保留硬件通知与设备诊断，不猜测业务内存泄漏'],
+  ['SIGFPE', 'FPE_INTDIV', '整数除零', '检查故障指令除数和上游赋值'],
+  ['SIGFPE', 'FPE_INTOVF', '整数算术溢出', '核对算术操作数范围并使用明确溢出检查'],
+  ['SIGFPE', 'FPE_FLTDIV', '浮点除零', '核对浮点环境与除数'],
+  ['SIGFPE', 'FPE_FLTOVF', '浮点上溢', '限制浮点计算范围并检查结果'],
+  ['SIGFPE', 'FPE_FLTUND', '浮点下溢', '核对数值稳定性和浮点异常模式'],
+  ['SIGFPE', 'FPE_FLTRES', '浮点精度异常', '核对浮点精度状态与运算舍入'],
+  ['SIGFPE', 'FPE_FLTINV', '非法浮点操作', '核对 NaN 和无效操作参数'],
+  ['SIGFPE', 'FPE_FLTSUB', '浮点范围异常', '核对运算索引和有效范围'],
+  ['SIGSEGV', 'SEGV_MAPERR', '地址未映射', '结合地址、寄存器、指令、映射和检测器定位；仅信号不足以区分空指针、越界或悬空指针'],
+  ['SIGSEGV', 'SEGV_ACCERR', '映射访问权限错误', '核对 smaps 权限与实际访问指令']
+];
+export const PATTERNS: FaultPattern[] = [
+  ...jsRows.map(([id, errorName, message, sample, name, fix]) => ({
+    id, mechanism: id, family: 'js' as const, classification: 'mechanism' as const,
+    name, version: 'HarmonyOS 6.0.0+; 具体 API 版本需结合调用核对',
+    trigger: { errorName, message }, required: ['errorName', 'message', 'frames'], exclusions: ['错误类型不一致', '完整消息未匹配', '缺少崩溃帧'],
+    cause: name, fix, verify: '复现相同输入和调用路径，加入有效/无效边界回归，确认无同类 faultlog；不吞掉异常制造通过',
+    source: { ...JS_SOURCE, section: `${errorName} / ${name}` },
+    positive: { family: 'js' as const, errorName, message: sample, frames: [{ raw: 'at example (entry/src/main/ets/pages/Index.ets:12:4)' }], timeline: [] },
+    negative: { family: 'js' as const, errorName: 'UnmatchedError', message: sample, frames: [{ raw: 'at example' }], timeline: [] }
+  })),
+  ...([
+    ['NATIVE-HEAP-UAF', 'Use After Free', '堆内存释放后访问', '还原申请/释放/再访问链，修复对象所有权及异步回调取消与跨线程同步'],
+    ['NATIVE-DOUBLE-FREE', 'Double Free', '堆内存重复释放', '检查同一指针的释放责任，保持唯一所有者并排除重复销毁路径'],
+    ['NATIVE-HEAP-OVERFLOW', 'Buffer Overflow', '堆缓冲区右越界', '核对长度计算、数组上界和拷贝字节数，不修改检测器掩盖越界'],
+    ['NATIVE-HEAP-UNDERFLOW', 'Buffer Underflow', '堆缓冲区左越界', '核对负下标、指针回退和起始偏移，修复越过缓冲区左边界的计算'],
+    ['NATIVE-INVALID-FREE', 'Invalid Free', '非法堆地址释放', '只释放对应分配器返回的起始地址，核对偏移指针和分配/释放配对']
+  ] as [string, string, string, string][]).map(([id, label, name, fix]) => ({
+    id, mechanism: id, family: 'native' as const, classification: 'mechanism' as const, name,
+    version: 'HarmonyOS/OpenHarmony GWP-ASan; 需要完整检测器报告',
+    trigger: { detector: 'GWP-ASan', detectorMessage: `^${label} at 0x[\\da-f]+\\b` },
+    required: ['detector', 'detectorMessage', 'frames'],
+    exclusions: ['缺少检测器头', '问题概述不匹配', '缺少违规访问栈', '不以申请/释放栈替代违规访问栈'],
+    cause: name, fix,
+    verify: '保留违规访问/申请/释放栈和对应符号，修复后复跑触发路径；采样未命中不能证明已消除，增加ASan/HWASan边界回归',
+    source: { ...GWP_SOURCE, section: `1 / 5 / 7 · ${label}` },
+    positive: { family: 'native' as const, detector: 'GWP-ASan', detectorMessage: `${label} at 0x1234 by thread 7 here:`,
+      frames: [{ raw: '#0 0x5678 (/data/libsample.so+0x20)' }], timeline: [] },
+    negative: { family: 'native' as const, detector: 'unknown', detectorMessage: `${label} at 0x1234`,
+      frames: [{ raw: '#0 0x5678' }], timeline: [] }
+  })),
+  ...([
+    ['NATIVE-VM-THREAD', 'ArkTS VM 跨线程访问',
+      '\\[CheckThread\\] Fatal: ecma_vm cannot run in multi-thread! thread:\\d+ currentThread:\\d+',
+      'EcmaVM::CheckThread', '[default] [CheckThread] Fatal: ecma_vm cannot run in multi-thread! thread:3189 currentThread:4252',
+      '七、多线程问题', '将N-API env及JS对象操作调度回所属线程，跨线程只传允许的数据；依据调用链确定责任模块'],
+    ['NATIVE-HSP-PATH', 'HSP 应用内路径解析失败',
+      '\\[LoadJSPandaFile\\] load hsp failed, hsp name:[^,]+, errorMsg:Get in-app HspPath failed',
+      'libark_jsruntime', '[default] [LoadJSPandaFile] load hsp failed, hsp name:pcmode, errorMsg:Get in-app HspPath failed, please check the module is correct',
+      '八、HSP 加载失败', '确认设备是否需要加载该HSP，再核对依赖配置、产物安装与模块路径，不将运行时终止栈直接判为业务责任']
+  ] as [string, string, string, string, string, string, string][]).map(([id, name, fatalMessage, frame, sample, section, fix]) => ({
+    id, mechanism: id, family: 'native' as const, classification: 'mechanism' as const, name,
+    version: 'HarmonyOS/OpenHarmony Ark Runtime; 需核对完整fatal文本与调用帧',
+    trigger: { signal: 'SIGABRT', fatalMessage, frame }, required: ['signal', 'fatalMessage', 'frames'],
+    exclusions: ['仅模块名无精确fatal', '缺少匹配调用帧', '线程标识相同', '非声明支持的fatal子类'],
+    cause: name, fix, verify: '用匹配版本符号复核触发调用链，复跑相同设备和路径；线程问题增加N-API线程检测',
+    source: { ...RUNTIME_SOURCE, section },
+    positive: { family: 'native' as const, signal: 'SIGABRT', fatalMessage: sample,
+      frames: [{ raw: `#00 pc 0020 libark_jsruntime.so (${frame})` }], timeline: [] },
+    negative: { family: 'native' as const, signal: 'SIGSEGV', fatalMessage: sample,
+      frames: [{ raw: `#00 pc 0020 (${frame})` }], timeline: [] }
+  })),
+  ...nativeRows.map(([signal, signalCode, name, fix]) => ({
+    id: `NATIVE-${signalCode}`, mechanism: `signal/${signal}/${signalCode}`, family: 'native' as const,
+    classification: 'signal' as const, name,
+    version: 'HarmonyOS/OpenHarmony POSIX signal taxonomy; 按现场 si_code 核对',
+    trigger: { signal, signalCode }, required: ['signal', 'signalCode', 'frames'],
+    exclusions: ['信号或 si_code 不一致', '缺少故障线程帧', '仅模块名不能确定原始责任'],
+    cause: `${name}；这是操作系统故障分类，原始业务责任需要现场证据`, fix,
+    verify: '用匹配 BuildId 的符号和现场指令复核；修复后复跑触发路径和边界场景，内存问题增加检测器回归',
+    source: { ...NATIVE_SOURCE, section: `${signal}/${signalCode}` },
+    positive: { family: 'native' as const, signal, signalCode, frames: [{ raw: '#00 pc 000000 libexample.so' }], timeline: [] },
+    negative: { family: 'native' as const, signal, signalCode: 'SI_UNKNOWN', frames: [{ raw: '#00 pc 000000 libexample.so' }], timeline: [] }
+  }))
+];
+export function matchPatterns(facts: CrashFacts) {
+  return PATTERNS.filter(pattern => pattern.family === facts.family && facts.frames.length > 0 &&
+    Object.entries(pattern.trigger).every(([key, value]) => {
+      if (key === 'frame') return facts.frames.some(frame => new RegExp(value, 'i').test(frame.raw));
+      const actual = facts[key as keyof CrashFacts];
+      return typeof actual === 'string' && (['message', 'fatalMessage', 'detectorMessage'].includes(key) ?
+        new RegExp(value, 'i').test(actual) : actual === value);
+    }) && (pattern.id !== 'NATIVE-VM-THREAD' || (() => {
+      const threads = /thread:(\d+) currentThread:(\d+)/.exec(facts.fatalMessage ?? '');
+      return !!threads && threads[1] !== threads[2];
+    })()))
+    .map(pattern => ({ pattern, confidence: pattern.family === 'js' ? 0.85 : 0.75,
+      evidenceIds: [...pattern.required.filter(key => key !== 'frames').map(key => `fact:${key}`),
+        `fact:frame:${pattern.trigger.frame ? facts.frames.findIndex(frame => new RegExp(pattern.trigger.frame!, 'i').test(frame.raw)) : 0}`] }));
+}

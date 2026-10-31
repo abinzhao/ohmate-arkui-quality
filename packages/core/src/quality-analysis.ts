@@ -1,0 +1,84 @@
+import { stableHash, type Finding, type QualityRun, type TextSnapshot } from '@ohmate/contracts';
+import type { AstNode } from './parser.js';
+import { type QualityInputFile } from './quality-inputs.js';
+
+export type QualityDimensionId = 'nesting' | 'state-granularity' | 'common-attributes' | 'page-performance' |
+  'component-spec' | 'dependencies' | 'ohpm-size' | 'localization' | 'color-modes';
+export interface QualityDimension {
+  id: QualityDimensionId; title: string; titleEn: string; mode: 'static';
+  status: 'checked' | 'risk' | 'partial' | 'missing'; findingIds: string[];
+  checkedFiles: string[]; missing: string[]; missingEn: string[]; metrics: Record<string, number | string | boolean>;
+}
+export interface ScanQualityData {
+  qualitySchemaVersion: '1.0'; scanScope: 'current-file' | 'project'; qualityDimensions: QualityDimension[];
+  qualityInputs: { files: QualityInputFile[]; missing: string[]; missingEn: string[] };
+}
+export const MAX_QUALITY_FINDINGS = 2000;
+const titles: [QualityDimensionId, string, string][] = [
+  ['nesting', '组件嵌套', 'Component Nesting'], ['state-granularity', '状态更新粒度', 'State Update Granularity'],
+  ['common-attributes', '通用属性支持', 'Common Attribute Support'], ['page-performance', '页面静态性能风险', 'Static Page Performance Risks'],
+  ['component-spec', '组件规范', 'Component Contracts'], ['dependencies', '依赖质量', 'Dependency Quality'],
+  ['ohpm-size', 'ohpm 静态体积风险', 'Static ohpm Size Risks'], ['localization', '多语言完整度', 'Localization Coverage'],
+  ['color-modes', '深浅色完整度', 'Color Mode Coverage']
+];
+export class QualityAnalysis {
+  readonly data: ScanQualityData;
+  constructor(readonly run: QualityRun, scope: 'current-file' | 'project') {
+    this.data = { qualitySchemaVersion: '1.0', scanScope: scope, qualityInputs: { files: [], missing: [], missingEn: [] },
+      qualityDimensions: titles.map(([id, title, titleEn]) => ({ id, title, titleEn, mode: 'static',
+        status: 'missing', findingIds: [], checkedFiles: [], missing: [], missingEn: [], metrics: {} })) };
+    run.data = this.data;
+    this.missing('page-performance', '未采集真机 Trace、首帧耗时或动态帧率；静态风险不证明实际卡顿',
+      'Device Trace, first-frame time and runtime frame rate were not measured; static risks do not prove jank');
+    this.missing('ohpm-size', '未执行 ohpm 解析/打包或读取最终 HAP；本地 HAR 字节不是最终包体积',
+      'ohpm resolution, packaging and final HAP size were not measured; local HAR bytes are not final package bytes');
+  }
+  dimension(id: QualityDimensionId): QualityDimension { return this.data.qualityDimensions.find(d => d.id === id)!; }
+  checked(id: QualityDimensionId, file: string) {
+    const d = this.dimension(id);
+    if (!d.checkedFiles.includes(file)) d.checkedFiles.push(file);
+  }
+  missing(id: QualityDimensionId, message: string, messageEn: string) {
+    const d = this.dimension(id);
+    if (!d.missing.includes(message)) { d.missing.push(message); d.missingEn.push(messageEn); }
+  }
+  capacity(id: QualityDimensionId): boolean {
+    if (this.run.findings.length < MAX_QUALITY_FINDINGS) return true;
+    const message = `风险数量达到 ${MAX_QUALITY_FINDINGS} 上限，结果未全量输出`;
+    if (!this.run.missing.includes(message)) this.run.missing.push(message);
+    this.run.status = 'incomplete';
+    this.missing(id, message, `The ${MAX_QUALITY_FINDINGS}-finding limit was reached; output is incomplete`);
+    return false;
+  }
+  add(id: QualityDimensionId, snapshot: TextSnapshot, range: { start: number; end: number }, ruleId: string,
+    category: Finding['category'], message: string, messageEn: string, suggestion: string, suggestionEn: string,
+    applicableVersions: string, confidence = 1): Finding | undefined {
+    if (!this.capacity(id)) return;
+    const f: Finding = { id: stableHash([ruleId, snapshot.file, range.start, range.end, message]).slice(0, 24),
+      ruleId, category, severity: 'medium', confidence, file: snapshot.file, range,
+      message, messageEn, suggestion, suggestionEn, applicableVersions, evidence: [`source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`],
+      fixCapability: 'manual', status: 'open' };
+    this.run.findings.push(f);
+    this.dimension(id).findingIds.push(f.id);
+    return f;
+  }
+  node(id: QualityDimensionId, snapshot: TextSnapshot, file: AstNode, node: AstNode, ruleId: string,
+    category: Finding['category'], message: string, messageEn: string, suggestion: string, suggestionEn: string,
+    applicableVersions: string, confidence = 1) {
+    return this.add(id, snapshot, { start: node.getStart(file), end: node.getEnd() },
+      ruleId, category, message, messageEn, suggestion, suggestionEn, applicableVersions, confidence);
+  }
+  finish() {
+    for (const f of this.run.findings) {
+      const id = f.ruleId === 'ARKUI-NESTING-DEPTH' ? 'nesting' :
+        f.ruleId === 'ARKUI-BUILD-COMPLEXITY' ? 'page-performance' :
+        f.category === 'state' ? 'state-granularity' : f.category === 'attribute' ? 'common-attributes' : 'component-spec';
+      if (!this.data.qualityDimensions.some(d => d.findingIds.includes(f.id))) this.dimension(id).findingIds.push(f.id);
+    }
+    for (const d of this.data.qualityDimensions) {
+      d.findingIds = [...new Set(d.findingIds)];
+      d.checkedFiles.sort();
+      d.status = !d.checkedFiles.length ? 'missing' : d.missing.length ? 'partial' : d.findingIds.length ? 'risk' : 'checked';
+    }
+  }
+}

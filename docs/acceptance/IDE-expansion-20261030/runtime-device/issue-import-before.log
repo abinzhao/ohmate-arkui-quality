@@ -1,0 +1,132 @@
+TAP version 13
+# Subtest: 真实设备问题包可直接导入，Crash、上一会话轨迹和限制保持关联
+not ok 1 - 真实设备问题包可直接导入，Crash、上一会话轨迹和限制保持关联
+  ---
+  duration_ms: 9.207042
+  type: 'test'
+  location: '/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/issue-import.test.ts:2:3962'
+  failureType: 'testCodeFailure'
+  error: 'ZIP: 必须有一个 Crash Case 或一份独立日志，歧义不自动选取'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    importCrash (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/packages/core/src/crash-import.ts:103:55)
+    async TestContext.<anonymous> (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/issue-import.test.ts:62:20)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: 没有Crash的普通问题包仅展示会话；多Crash要求明确选择后导出
+not ok 2 - 没有Crash的普通问题包仅展示会话；多Crash要求明确选择后导出
+  ---
+  duration_ms: 7.859292
+  type: 'test'
+  location: '/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/issue-import.test.ts:2:5491'
+  failureType: 'testCodeFailure'
+  error: 'ZIP: 必须有一个 Crash Case 或一份独立日志，歧义不自动选取'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    importCrash (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/packages/core/src/crash-import.ts:103:55)
+    async crash (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/packages/core/src/crash.ts:154:39)
+    async <anonymous> (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/issue-import.test.ts:80:18)
+    async withFile (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/issue-import.test.ts:56:9)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: 仅HiAppEvent结构化JsError也保留真实错误与栈，不能伪造faultlog字段
+not ok 3 - 仅HiAppEvent结构化JsError也保留真实错误与栈，不能伪造faultlog字段
+  ---
+  duration_ms: 5.192541
+  type: 'test'
+  location: '/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/issue-import.test.ts:2:6398'
+  failureType: 'testCodeFailure'
+  error: 'ZIP: 必须有一个 Crash Case 或一份独立日志，歧义不自动选取'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    importCrash (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/packages/core/src/crash-import.ts:103:55)
+    async crash (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/packages/core/src/crash.ts:154:39)
+    async <anonymous> (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/issue-import.test.ts:94:18)
+    async withFile (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/issue-import.test.ts:56:9)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: 问题包边界接受8MiB以内数据附件，旧日志仍保留2MiB和压缩率限制
+not ok 4 - 问题包边界接受8MiB以内数据附件，旧日志仍保留2MiB和压缩率限制
+  ---
+  duration_ms: 68.787917
+  type: 'test'
+  location: '/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/issue-import.test.ts:2:7356'
+  failureType: 'testCodeFailure'
+  error: 'ZIP: 解压大小或压缩率超限'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    readZipEntries (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/packages/core/src/crash-import.ts:46:68)
+    importCrash (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/packages/core/src/crash-import.ts:100:23)
+    async <anonymous> (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/issue-import.test.ts:104:17)
+    async withFile (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/issue-import.test.ts:56:9)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: 即使CRC及附件hash有效，身份、时间、会话schema和数据路径不匹配仍拒绝
+not ok 5 - 即使CRC及附件hash有效，身份、时间、会话schema和数据路径不匹配仍拒绝
+  ---
+  duration_ms: 8.050625
+  type: 'test'
+  location: '/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/issue-import.test.ts:2:8210'
+  failureType: 'testCodeFailure'
+  error: 'version'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+  error: 'ZIP: 必须有一个 Crash Case 或一份独立日志，歧义不自动选取'
+  stack: |-
+    importCrash (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/packages/core/src/crash-import.ts:103:55)
+    async waitForActual (node:assert:644:5)
+    async Function.rejects (node:assert:767:25)
+    async <anonymous> (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/issue-import.test.ts:130:5)
+    async withFile (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/issue-import.test.ts:56:9)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  operator: 'rejects'
+  stack: |-
+    async <anonymous> (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/issue-import.test.ts:130:5)
+    async withFile (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/issue-import.test.ts:56:9)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: 问题包拒绝篡改附件、遗漏声明、重复声明和非规范ZIP尾部
+not ok 6 - 问题包拒绝篡改附件、遗漏声明、重复声明和非规范ZIP尾部
+  ---
+  duration_ms: 13.877625
+  type: 'test'
+  location: '/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/issue-import.test.ts:2:9753'
+  failureType: 'testCodeFailure'
+  error: 'hash'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+  error: 'ZIP: 必须有一个 Crash Case 或一份独立日志，歧义不自动选取'
+  stack: |-
+    importCrash (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/packages/core/src/crash-import.ts:103:55)
+    async waitForActual (node:assert:644:5)
+    async Function.rejects (node:assert:767:25)
+    async <anonymous> (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/issue-import.test.ts:148:5)
+    async withFile (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/issue-import.test.ts:56:9)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  operator: 'rejects'
+  stack: |-
+    async <anonymous> (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/issue-import.test.ts:148:5)
+    async withFile (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/issue-import.test.ts:56:9)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 0
+# fail 6
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 358.398583

@@ -1,0 +1,23 @@
+No errors found in 1 file(s).
+
+Warnings (17):
+entry/src/main/ets/DemoSession.ets:40:9 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:43:9 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:164:37 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:165:22 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:165:55 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:165:89 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:165:137 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:168:43 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:170:25 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:171:25 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:176:23 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:176:53 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:178:23 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:179:33 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:180:26 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:180:81 - warning: Function may throw exceptions. Special handling is required.
+entry/src/main/ets/DemoSession.ets:279:82 - warning: Function may throw exceptions. Special handling is required.
+
+New cli version 1.3.10 available, run `devecocli update` to update
+New docs version 1.3.9 available, run `devecocli docs update` to upgrade

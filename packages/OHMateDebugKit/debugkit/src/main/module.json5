@@ -1,0 +1,7 @@
+{
+  "module": {
+    "name": "debugkit",
+    "type": "har",
+    "deviceTypes": ["phone", "tablet", "2in1"]
+  }
+}

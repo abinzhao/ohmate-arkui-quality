@@ -1,0 +1,8 @@
+large-recovery-journal-readable-summary-and-responsive-host: passed
+initial-background-apply-no-save-undo-redo-repeat-preserves-user-text: passed
+real-ohpm-install-then-hvigor-sync-completed: passed
+unsaved-refused-and-real-dependency-failure-stops-next-phase: passed
+real-sync-process-cancel-release-and-source-change-incomplete: passed
+apply-cancel-and-preview-change-preserve-source-and-recovery: passed
+same-size-managed-vfs-change-refused-without-overwriting-user-content: passed
+actual-earlier-candidate-content-upgrade-undo-redo-and-idempotence: passed

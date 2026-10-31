@@ -1,0 +1,23 @@
+class=RuntimePlatformTest
+test=nativeDeflateHashAndIssueRoundTrip
+result=Success
+test=nativeDeflateEmptyAndInvalidStreams
+result=Success
+test=nativeEmptyTextIssueRoundTrip
+Error in nativeEmptyTextIssueRoundTrip, expect true, actualValue is false
+    at AssertException @ohos/hypium (oh_modules/.ohpm/@ohos+hypium@1.0.25/oh_modules/@ohos/hypium/src/main/service.js:75:9)
+    at anonymous @ohos/hypium (oh_modules/.ohpm/@ohos+hypium@1.0.25/oh_modules/@ohos/hypium/src/main/service.js:1149:37)
+    at anonymous @ohmate/debug-kit (debugkit/src/ohosTest/ets/test/RuntimePlatform.test.ets:56:43)
+    at anonymous @ohos/hypium (oh_modules/.ohpm/@ohos+hypium@1.0.25/oh_modules/@ohos/hypium/src/main/service.js:90:19)
+    at getFuncWithArgsZero @ohos/hypium (oh_modules/.ohpm/@ohos+hypium@1.0.25/oh_modules/@ohos/hypium/src/main/service.js:82:12)
+    at processedFunc @ohos/hypium (oh_modules/.ohpm/@ohos+hypium@1.0.25/oh_modules/@ohos/hypium/src/main/service.js:161:24)
+    at asyncRun @ohos/hypium (oh_modules/.ohpm/@ohos+hypium@1.0.25/oh_modules/@ohos/hypium/src/main/service.js:1030:24)
+    at asyncRunSpecs @ohos/hypium (oh_modules/.ohpm/@ohos+hypium@1.0.25/oh_modules/@ohos/hypium/src/main/service.js:729:32)
+result=Failure
+test=nativePreferencesAndAuthorizedMutation
+result=Success
+test=nativeDatabaseSchemaPagingAndTableClear
+result=Success
+test=nativeMetricsAndConsoleRestore
+result=Success
+Tests run: 6, Failure: 1, Error: 0, Pass: 5, Ignore: 0

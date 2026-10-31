@@ -1,0 +1,514 @@
+{
+  "schemaVersion": "1.0",
+  "status": "incomplete",
+  "identity": {
+    "zipHash": "668fa64ac75aa0f9bd4da12f3847aec03f223e41cb31b97a862d0da14b8fc83f",
+    "jarHash": "55d2ab5489b2b9f463a24351cb6a7869ce7b1cc836b5cc298b22e6d3d5211e18",
+    "harHash": "f8d3bf4b7f30031f77313817c8836d91f3db6ee898fb8bdd0ba53ac8776f8ae2",
+    "knowledgeHash": "4a304553afa31b456e58225b99cf8f0156d9966bd8a27e626849d3fb8d60cdf3",
+    "manifestHash": "975d053ec00d65265d538b3c0e80e198b0be6c8d0daeb868a08051b149d716da",
+    "jarManifestMatches": true
+  },
+  "mvpGate": {
+    "status": "failed",
+    "passedChecks": 19,
+    "totalChecks": 20,
+    "completedTasks": 33,
+    "totalTasks": 36,
+    "failedChecks": [
+      "native-task-workbench-ui"
+    ]
+  },
+  "verified": {
+    "typesBoundaries": "final-check.log",
+    "realtime": "realtime-result.json",
+    "componentPreview": "component-preview-result.json",
+    "methodPreview": "method-runtime-result.json",
+    "knowledge": "knowledge-evaluation-gates.log",
+    "realModel": "real-model-result.json",
+    "evaluationIdentity": "evaluation-environment.json",
+    "prepareNoOverwrite": "evaluation-prepare-positive.log",
+    "webFrozenBudget": "web-result.json",
+    "rebuild": "repro-result.json",
+    "installed": "install-result.json",
+    "nativeBundle": "bundle-result.json",
+    "cleanup": "cleanup-result.json"
+  },
+  "pending": [
+    {
+      "item": "raw-heap",
+      "reason": "Untrimmed baseline Heap exceeds 8MiB; rawheap 11400110 needs >=30GB available disk, emulator approximately4GB"
+    },
+    {
+      "item": "profiler-parse",
+      "reason": "Actual window/import action observed; CPU JSON absent from current native import enum, parsing not completed"
+    },
+    {
+      "item": "independent-dual-80",
+      "reason": "Independent original sources, reviewer and pre-run truth not provided; no metrics claimed"
+    },
+    {
+      "item": "foreground-input",
+      "reason": "Full current ZIP foreground/IME evidence missing; desktop remains locked"
+    },
+    {
+      "item": "minimum-host",
+      "reason": "Only current DS-261 available"
+    },
+    {
+      "item": "device-matrix",
+      "reason": "Tablet/2in1 licenses, IME consent, physical and stress matrix incomplete"
+    },
+    {
+      "item": "normal-host-loaded",
+      "reason": "Installed file hashes verified, user host not restarted"
+    }
+  ],
+  "limitations": [
+    "Earlier records retain their own candidate/source identity",
+    "Preview interaction does not replace foreground keyboard/IME or physical-device validation",
+    "Profiler screenshots redact entire device selector pane; original pixel hash is retained separately"
+  ],
+  "evidenceFiles": {
+    "docs/acceptance/IDE-expansion-20261031/bundle-result.json": {
+      "sha256": "ae5b156deccbf64b0383ca94ff08e376e68c0b5315229f9c7fe267bf56dd6b0f",
+      "bytes": 4575
+    },
+    "docs/acceptance/IDE-expansion-20261031/bundle-validation.log": {
+      "sha256": "c253147d26e956628bc62a71b5d1ef0d1f71990b7bfa224d2921dab195060416",
+      "bytes": 272
+    },
+    "docs/acceptance/IDE-expansion-20261031/candidate-identity.json": {
+      "sha256": "0488cde59351a829ce8803d22f9c80f005d36280a22f4f52fe937c1c87d17e48",
+      "bytes": 448
+    },
+    "docs/acceptance/IDE-expansion-20261031/candidate-report.md": {
+      "sha256": "c784f13535cd01b2a1544c436bdc2255948ade047b06c9b04b384c2affdd2dca",
+      "bytes": 7247
+    },
+    "docs/acceptance/IDE-expansion-20261031/cleanup-result.json": {
+      "sha256": "b6baedbf52aa8f278fdc48407be2d7040b153f1b3cec2f30977d6d34b29f7c0a",
+      "bytes": 387
+    },
+    "docs/acceptance/IDE-expansion-20261031/component-preview-result.json": {
+      "sha256": "c61c74675ac587a0e61f253a0d2fac0a608eed008122b43fc784d61cf1d3575c",
+      "bytes": 3945734
+    },
+    "docs/acceptance/IDE-expansion-20261031/component-preview.png": {
+      "sha256": "f77e9a3ca75b0dc92500a4f7223ce1a5aabf72186f3203c62d3b20f3f1297a48",
+      "bytes": 52773
+    },
+    "docs/acceptance/IDE-expansion-20261031/component-save-fixture.json": {
+      "sha256": "ec72b34e08e9d796c928772067420e677e5273986d1514c50f2e1fe53b9b9ca4",
+      "bytes": 86928
+    },
+    "docs/acceptance/IDE-expansion-20261031/core-regression.log": {
+      "sha256": "f6527355a9da5717d2a9881b02caeb83d6b48f40000a09d9ab1b144613a970dc",
+      "bytes": 15637
+    },
+    "docs/acceptance/IDE-expansion-20261031/cpu-profile-build.log": {
+      "sha256": "2ea8f66f071c76a2ef2aca776adb0bc2814129a4d99920a170b6d9dbef5de63e",
+      "bytes": 38289
+    },
+    "docs/acceptance/IDE-expansion-20261031/cpu-profile-evidence.json": {
+      "sha256": "25a5d1f8235bb90642538cc2edcdf32d721428f7aafa9b5a787bce37c30f2f47",
+      "bytes": 927
+    },
+    "docs/acceptance/IDE-expansion-20261031/cpu-profile-probe.ets": {
+      "sha256": "ca173275e2df45cd43b20a4a25c390a9154beb3064719952fe6a26ff6c84f0d7",
+      "bytes": 1318
+    },
+    "docs/acceptance/IDE-expansion-20261031/cpu-profile.json": {
+      "sha256": "96b79bbaed3dbe174e7461a28f6be2b79fcd936ae3cad92dec765352a90f0be4",
+      "bytes": 154395
+    },
+    "docs/acceptance/IDE-expansion-20261031/cpu-profiler-dom.json": {
+      "sha256": "e88c325976405e11fbdfb09528fcd4e83f4583ba4c8359acabbce426ecc34ae4",
+      "bytes": 754
+    },
+    "docs/acceptance/IDE-expansion-20261031/cpu-profiler-final-dom.json": {
+      "sha256": "bf62814e9b52c717d35d317141c286ddd95e8c0ab3e0d4f9478a2fed27bb7f06",
+      "bytes": 754
+    },
+    "docs/acceptance/IDE-expansion-20261031/cpu-profiler-import-action.json": {
+      "sha256": "4e2af8a6a660e250fe51755e1a2483a344aaa641cf7ceeff26d130e741bfab32",
+      "bytes": 29422
+    },
+    "docs/acceptance/IDE-expansion-20261031/cpu-profiler-redacted.png": {
+      "sha256": "eb3f1d7b5f9d7d0aff5d2a422cb0348418bc28074f242eec6f991a28b35238fa",
+      "bytes": 19682
+    },
+    "docs/acceptance/IDE-expansion-20261031/demo-cleanup.log": {
+      "sha256": "a8f0eb440dcd9ef9a8c1d8592eeebc8b765d1bf031cc45284a2e89587a4244f8",
+      "bytes": 148
+    },
+    "docs/acceptance/IDE-expansion-20261031/diagnostics-green.log": {
+      "sha256": "249907a65a090aca6b90374b9699884b44ac40d698ac001d0a692021ec8d0f30",
+      "bytes": 3408
+    },
+    "docs/acceptance/IDE-expansion-20261031/diagnostics-red.log": {
+      "sha256": "23c20a80404a085b1a921ff4ad0d333f20835474c13d9e947dd13d6d164f9dec",
+      "bytes": 1108
+    },
+    "docs/acceptance/IDE-expansion-20261031/evaluation-environment.json": {
+      "sha256": "9d7f5aa94ba5c2f0b5ffcee5a2282a17b5ee44b7a7b2997a351cd5a27d5ad9f2",
+      "bytes": 679
+    },
+    "docs/acceptance/IDE-expansion-20261031/evaluation-green.log": {
+      "sha256": "42d2122ca5add2c1db4938e0594f2aadd6635df1ccafb7cb5e5e5154b17b6fe6",
+      "bytes": 904
+    },
+    "docs/acceptance/IDE-expansion-20261031/evaluation-prepare-positive.log": {
+      "sha256": "08b58ae358235068beb451dfd74a2d1427a3142a55b7bf98238e36acf04a739e",
+      "bytes": 667
+    },
+    "docs/acceptance/IDE-expansion-20261031/evaluation-red.log": {
+      "sha256": "218ec249b98cc87cd9e3ac8b93352b15f1b6c61f47abdda40e19770e66f6fc55",
+      "bytes": 3592
+    },
+    "docs/acceptance/IDE-expansion-20261031/final-check.log": {
+      "sha256": "36bfd8ef4a625fae78b8be7c7e08aba8390e417895249093c7599a10f71ba72b",
+      "bytes": 872
+    },
+    "docs/acceptance/IDE-expansion-20261031/full-regression.log": {
+      "sha256": "5d64a3d1779dd9dc9f994bf140d7866476a82fa01dbe97876f14025dd08b48bf",
+      "bytes": 35213
+    },
+    "docs/acceptance/IDE-expansion-20261031/heap-baseline-build.log": {
+      "sha256": "6d388dc45d4f85994cacda6da6b842d315908980c905805f177dfc1bdb60a954",
+      "bytes": 38698
+    },
+    "docs/acceptance/IDE-expansion-20261031/heap-baseline.json": {
+      "sha256": "c7b4fe177f41136c520865154a0ef712c3e58b493ee34f6103143cf485b1f4b3",
+      "bytes": 1062
+    },
+    "docs/acceptance/IDE-expansion-20261031/heap-probe-restored-build.log": {
+      "sha256": "e4d0bac6e50f6458a66c0bcc8d7dcd6f972b25560497a2893551ba84b6a816d8",
+      "bytes": 36898
+    },
+    "docs/acceptance/IDE-expansion-20261031/heap-size-probe.ets": {
+      "sha256": "7a6ac6927b74ca3fe8dff582a9915080d077994d476ca7eb3a2cf2efdee3d55c",
+      "bytes": 1514
+    },
+    "docs/acceptance/IDE-expansion-20261031/heap-size-probe.json": {
+      "sha256": "3e5543476a7ad801624966364cbae6bba51c1a0fecd4e5ed3260e95455ee4f1a",
+      "bytes": 457
+    },
+    "docs/acceptance/IDE-expansion-20261031/hidebug-errorcode-cli.txt": {
+      "sha256": "8130da94710bb117341d3eb2662a109ce0986a1b02647b41e571a72cd18c876d",
+      "bytes": 4816
+    },
+    "docs/acceptance/IDE-expansion-20261031/ide-gate.json": {
+      "sha256": "99e5711abddd1bd87425c5c985707ddd0e583178b6ee86651a4e09fade6d5e6c",
+      "bytes": 16468
+    },
+    "docs/acceptance/IDE-expansion-20261031/ide-gate.log": {
+      "sha256": "52f521d3e3bece8e350e061f5adda96423464195e658670e902de0cd9c5e5050",
+      "bytes": 1147
+    },
+    "docs/acceptance/IDE-expansion-20261031/install-result.json": {
+      "sha256": "3150a1eeaa0328fd8211706fd89ef1ea0ad3820f1c81668342a2b46b4c987532",
+      "bytes": 3178
+    },
+    "docs/acceptance/IDE-expansion-20261031/knowledge-agent-green.log": {
+      "sha256": "67ccd3d891dc8076265ab3aabc1cc7526e4900cdea8390277cdc26c52df126d1",
+      "bytes": 3196
+    },
+    "docs/acceptance/IDE-expansion-20261031/knowledge-evaluation-gates.log": {
+      "sha256": "d37d676be511dbdf5b84611bcdf1eb042953b81498d081f3e50b2345a0b048dd",
+      "bytes": 1174
+    },
+    "docs/acceptance/IDE-expansion-20261031/knowledge-green.log": {
+      "sha256": "24211b3bced1b0a66d4c0e916d7c44cf3f4f43b392acb574204deb0fb84e6ccc",
+      "bytes": 440
+    },
+    "docs/acceptance/IDE-expansion-20261031/knowledge-red.log": {
+      "sha256": "7adf92f9e1d1172e5a9c15d2dc9c85988f4c9bc861f6e536d30cd6d46b5b205c",
+      "bytes": 1131
+    },
+    "docs/acceptance/IDE-expansion-20261031/kotlin-TEST-io.ohmate.ArchiveTest.xml": {
+      "sha256": "6d8f05f94a792c3a12aa59ed472c0068cf19cb00c690a8a4bb71d0033f3203cc",
+      "bytes": 556
+    },
+    "docs/acceptance/IDE-expansion-20261031/kotlin-TEST-io.ohmate.BridgeClientTest.xml": {
+      "sha256": "ec87668a3fe1043f01f6d5dae7b599f457ad28a7c461f8717484dbd366444133",
+      "bytes": 831
+    },
+    "docs/acceptance/IDE-expansion-20261031/kotlin-TEST-io.ohmate.BundleTest.xml": {
+      "sha256": "43c46d2088e9aa3327dcb9c78e13671bbb8e1fc7bf2c498ab1dc0727d4fbde8c",
+      "bytes": 785
+    },
+    "docs/acceptance/IDE-expansion-20261031/kotlin-TEST-io.ohmate.CommandTest.xml": {
+      "sha256": "4ec7b4634a6906e416c1f2057d6ad784b62bea9e20c21df95e90f4fc43d9f23d",
+      "bytes": 1467
+    },
+    "docs/acceptance/IDE-expansion-20261031/kotlin-TEST-io.ohmate.ComposerDraftTest.xml": {
+      "sha256": "80079f1d0b2b2fccbe235f6c0e836ac2cd23d55d9ebeb75e4c91556e529345c1",
+      "bytes": 839
+    },
+    "docs/acceptance/IDE-expansion-20261031/kotlin-TEST-io.ohmate.IntegrationTest.xml": {
+      "sha256": "92d1663cbd2d247819c21f64c65bfc2179f3de5584a9949b8752a741cb534156",
+      "bytes": 1104
+    },
+    "docs/acceptance/IDE-expansion-20261031/kotlin-TEST-io.ohmate.PolicyTest.xml": {
+      "sha256": "ff2e2100edc9ea2b9e18f0fac2cf05e67613fd6cfc85599b06dd6f462e0a46ab",
+      "bytes": 433
+    },
+    "docs/acceptance/IDE-expansion-20261031/kotlin-TEST-io.ohmate.PreferencesPanelSettingsTest.xml": {
+      "sha256": "b68bb008666bfb4a22ba6080833073e46933a70d8923d35a7f80574c5c675e4e",
+      "bytes": 93445
+    },
+    "docs/acceptance/IDE-expansion-20261031/kotlin-TEST-io.ohmate.ProtocolTest.xml": {
+      "sha256": "509f4881b76ba2e2175c4ac60025226c357d4b941556a129a93285ae1451768f",
+      "bytes": 612
+    },
+    "docs/acceptance/IDE-expansion-20261031/kotlin-TEST-io.ohmate.SafetyTest.xml": {
+      "sha256": "16cf58d16ff4c48a7623b77ed9075339aec6a9c1c968b8d50d322be26f7f1905",
+      "bytes": 575
+    },
+    "docs/acceptance/IDE-expansion-20261031/kotlin-TEST-io.ohmate.TaskHistoryTest.xml": {
+      "sha256": "656f93b050d529146a0f3803f9a5ad5dbb154de9251e4d77356303f8fce5fcf7",
+      "bytes": 447
+    },
+    "docs/acceptance/IDE-expansion-20261031/kotlin-TEST-io.ohmate.WorkbenchStateTest.xml": {
+      "sha256": "72dd331531fa891c76809325ebe77952f8cac183c17bbda9bcc140028d2b4d39",
+      "bytes": 721
+    },
+    "docs/acceptance/IDE-expansion-20261031/kotlin-TEST-io.ohmate.service.ComponentPreviewTest.xml": {
+      "sha256": "29db98655fbba42f19941efa840ae9b94e21770005d71c6d1eb0223d4062ac0b",
+      "bytes": 1286
+    },
+    "docs/acceptance/IDE-expansion-20261031/kotlin-TEST-io.ohmate.service.QualityInputFilesTest.xml": {
+      "sha256": "4fa45dde0830a2fa55d739598021a62177a54bc177939ce8eb2052b5d6a6a940",
+      "bytes": 651
+    },
+    "docs/acceptance/IDE-expansion-20261031/kotlin-TEST-io.ohmate.ui.ComposerAppearanceTest.xml": {
+      "sha256": "3342181eeb1e98284febbd277731d4ce3ce7367166ea71100c4f505b41f83c0d",
+      "bytes": 9821
+    },
+    "docs/acceptance/IDE-expansion-20261031/kotlin-TEST-io.ohmate.ui.DocumentCatalogTest.xml": {
+      "sha256": "6261813f43e49f15505c7e35a176be67b84a9a12e193a8a9314a31c28a142e6a",
+      "bytes": 2815
+    },
+    "docs/acceptance/IDE-expansion-20261031/kotlin-TEST-io.ohmate.ui.WorkbenchHtmlTest.xml": {
+      "sha256": "36c33ece3952b37751d0ccd897fa337e904a3668027ebb1167c0ce5986286dfa",
+      "bytes": 899
+    },
+    "docs/acceptance/IDE-expansion-20261031/method-after-timeout-state.json": {
+      "sha256": "3676b3c7178330b3adbb86413ccdbc373201b45317db9c186fe2c35a7358f911",
+      "bytes": 4801
+    },
+    "docs/acceptance/IDE-expansion-20261031/method-before-call.png": {
+      "sha256": "d98833441f73a1ab3334eef1646d1d58d896bf0f460e27be06ce809d26c224c7",
+      "bytes": 352456
+    },
+    "docs/acceptance/IDE-expansion-20261031/method-native-state-before-repaint.json": {
+      "sha256": "62b639adb9ce1958db2a38a05193bc769152d6b3a5606c454f25c08edaf480ba",
+      "bytes": 1116221
+    },
+    "docs/acceptance/IDE-expansion-20261031/method-preview-default.json": {
+      "sha256": "da06536e6d3d58b9679c8cf5e7eaa53ee4a385b1e070fc542127023644a6a07b",
+      "bytes": 18835372
+    },
+    "docs/acceptance/IDE-expansion-20261031/method-preview-software.json": {
+      "sha256": "18aa25233388740ae28521bc33014dd5e04b9bb5f9f97167b94e29ab281f26bc",
+      "bytes": 18513761
+    },
+    "docs/acceptance/IDE-expansion-20261031/method-result.png": {
+      "sha256": "4ee66f539791de27a59faaf612a897f0e25fbe85b9155f684d065318012474dc",
+      "bytes": 127124
+    },
+    "docs/acceptance/IDE-expansion-20261031/method-runtime-result.json": {
+      "sha256": "9306996e9fa6f15946cd782d9801f422e6acb19517f8f540bc7d770d5f27047a",
+      "bytes": 2482
+    },
+    "docs/acceptance/IDE-expansion-20261031/native-profiler-state-current.json": {
+      "sha256": "b07dea1c9c66ce0335fd1ae03a354cf4e1d48a6ae3820bd714903ee65401bdfc",
+      "bytes": 10079
+    },
+    "docs/acceptance/IDE-expansion-20261031/native-profiler-state-settled.json": {
+      "sha256": "b471578e0919263d3bb1da2298fab3b86689688a0726a9dcd4547d8115f37d0c",
+      "bytes": 10114
+    },
+    "docs/acceptance/IDE-expansion-20261031/native-profiler-state.json": {
+      "sha256": "c114cc597e5ea292d19dbcbc3f72e29e27ebd1aa608f8fd366ddca7a2b2dbeb4",
+      "bytes": 4468
+    },
+    "docs/acceptance/IDE-expansion-20261031/official/ide-code-check.json": {
+      "sha256": "ad82653bd35c534f4c3e651c9cc46f98ebb0a0eeaba9c33f74792a0664c9a745",
+      "bytes": 2022
+    },
+    "docs/acceptance/IDE-expansion-20261031/official/ide-previewer-01.json": {
+      "sha256": "b23092299b427d9000a74a8dc4462684f0f4ee0de3f1c5fad2bfa29c16a8286a",
+      "bytes": 3720
+    },
+    "docs/acceptance/IDE-expansion-20261031/official/ide-previewer-arkts-js.json": {
+      "sha256": "69816286adce46270bc14fb9a3a4aa13c93575949eae559e2d154a57109ad56d",
+      "bytes": 11346
+    },
+    "docs/acceptance/IDE-expansion-20261031/official/ide-previewer-arkui.json": {
+      "sha256": "d203cee831428cdb1422bdeb7cdd73dbe0a15d0b83d924968b11b96ceed33a7f",
+      "bytes": 30504
+    },
+    "docs/acceptance/IDE-expansion-20261031/official/ide-previewer-mock.json": {
+      "sha256": "fe33e6629489407dd074c9649a4d3a93091455595afe2abce17870a4043fb477",
+      "bytes": 47526
+    },
+    "docs/acceptance/IDE-expansion-20261031/official/ide-previewer-previewchecker.json": {
+      "sha256": "ba84853b0d764ebb9fdd81109313849a517a7d4870f601b645e21451dcd68985",
+      "bytes": 50749
+    },
+    "docs/acceptance/IDE-expansion-20261031/official/ide-realtime-check.json": {
+      "sha256": "70eb2757f015ace043104144d77ffae645466d9bdef2e0147bc6b4b25a8125f7",
+      "bytes": 8082
+    },
+    "docs/acceptance/IDE-expansion-20261031/official/sources.json": {
+      "sha256": "254d1ca35bb9520944a440a8758813854aa6310aebedba991d55d376a4a43771",
+      "bytes": 2208
+    },
+    "docs/acceptance/IDE-expansion-20261031/preview-core-green.log": {
+      "sha256": "41f30e28c4d01927f8d79f7953bd51310cfd7bcfedbc28bcfc23101e613bf026",
+      "bytes": 3909
+    },
+    "docs/acceptance/IDE-expansion-20261031/preview-core-red.log": {
+      "sha256": "bae221b2001dc477602fa2ab27b538fef2ffdaf28dd6c3ebca3691403ec02897",
+      "bytes": 4528
+    },
+    "docs/acceptance/IDE-expansion-20261031/preview-examples-build.log": {
+      "sha256": "4a6bbcd2b149f141e9015242744b8f4d036b99e48d41e59d1a76a7737563bdff",
+      "bytes": 801
+    },
+    "docs/acceptance/IDE-expansion-20261031/preview-ide-green.log": {
+      "sha256": "37b091796bab3a4f671a4d04e36fda8b35b9858e417946a7b53de7e424785a31",
+      "bytes": 1178
+    },
+    "docs/acceptance/IDE-expansion-20261031/preview-ide-red.log": {
+      "sha256": "c41acc72305748e56f44977d5bddff151c3a3cc19d39db09169bf1e539f72f0d",
+      "bytes": 39900
+    },
+    "docs/acceptance/IDE-expansion-20261031/profile-restored-build.log": {
+      "sha256": "0e365ee3cd2d4742899f4a3de9f75363ed8a64eea533f488aab89d773345f1a0",
+      "bytes": 36699
+    },
+    "docs/acceptance/IDE-expansion-20261031/profiler-before-response.json": {
+      "sha256": "27b919613daee4c659ca4039fe6939031888ddf51cf003d7dcfe7b6d01ecd729",
+      "bytes": 9243
+    },
+    "docs/acceptance/IDE-expansion-20261031/profiler-format-evidence.json": {
+      "sha256": "c4d573464eead0d136ae33cb0c0fc6b493d23f6ca5a8ec4394b97dd7a8227dc2",
+      "bytes": 763
+    },
+    "docs/acceptance/IDE-expansion-20261031/profiler-runtime-status.json": {
+      "sha256": "a30f7af86a3e948757cd7504361d8a8362a5fab1750bdcf17b62f8825df85118",
+      "bytes": 10366
+    },
+    "docs/acceptance/IDE-expansion-20261031/real-model-result.json": {
+      "sha256": "b574b39fabf7dcd69cb1810fe405a7c77cd37ef2bd1e25c2a272c6ba407ffd59",
+      "bytes": 25785
+    },
+    "docs/acceptance/IDE-expansion-20261031/realtime-harness-failed.json": {
+      "sha256": "e74747693dee62363e56fbbd31d243337e028cb4671c80ce2d9b4a6bcda0a76c",
+      "bytes": 1770078
+    },
+    "docs/acceptance/IDE-expansion-20261031/realtime-profiler-command.log": {
+      "sha256": "5a29e27a76330a84c1ca1e7de80506618ce981677c970c2c931d66bba954ce33",
+      "bytes": 396
+    },
+    "docs/acceptance/IDE-expansion-20261031/realtime-result.json": {
+      "sha256": "94e0f744e14d73ccb52feef2d6d4401c4b11a1dc38bd051558cd8859630b15ca",
+      "bytes": 861700
+    },
+    "docs/acceptance/IDE-expansion-20261031/repro-build.log": {
+      "sha256": "a9c544f402f0f1dd6e94d6634ae2214c469f841bfd45899329398e3fe433ccb5",
+      "bytes": 50328
+    },
+    "docs/acceptance/IDE-expansion-20261031/repro-dependencies.log": {
+      "sha256": "401cca76b551643a1e51d30c225b9dda720a283220d1cfc014dc077b1cc40787",
+      "bytes": 335
+    },
+    "docs/acceptance/IDE-expansion-20261031/repro-result.json": {
+      "sha256": "8ba5af97f8db2f0abea9541137ad437d30f7bcd32a5c4f72f2649caec335a86c",
+      "bytes": 1169
+    },
+    "docs/acceptance/IDE-expansion-20261031/web-budget.json": {
+      "sha256": "89ea6e57b5ead8352796a69d153ff386406566a6889c4469176b8f32d8b93b21",
+      "bytes": 966
+    },
+    "docs/acceptance/IDE-expansion-20261031/web-phase-1-layout.json": {
+      "sha256": "50c5ea892bdd55b41dc863ebb1d6dd52c7c8edd83e4a387fc25a5b97415312f0",
+      "bytes": 9119
+    },
+    "docs/acceptance/IDE-expansion-20261031/web-phase-2-layout.json": {
+      "sha256": "4e8fe17b5db7fc53a44de7ffd70cd3bf6d22f9971f6c8603ef09246ec01528f8",
+      "bytes": 32533
+    },
+    "docs/acceptance/IDE-expansion-20261031/web-phase-3-layout.json": {
+      "sha256": "50c5ea892bdd55b41dc863ebb1d6dd52c7c8edd83e4a387fc25a5b97415312f0",
+      "bytes": 9119
+    },
+    "docs/acceptance/IDE-expansion-20261031/web-phase-4-layout.json": {
+      "sha256": "4e8fe17b5db7fc53a44de7ffd70cd3bf6d22f9971f6c8603ef09246ec01528f8",
+      "bytes": 32533
+    },
+    "docs/acceptance/IDE-expansion-20261031/web-phase-5-layout.json": {
+      "sha256": "50c5ea892bdd55b41dc863ebb1d6dd52c7c8edd83e4a387fc25a5b97415312f0",
+      "bytes": 9119
+    },
+    "docs/acceptance/IDE-expansion-20261031/web-result.json": {
+      "sha256": "147bdd5dfb98124c1bdefbcdf4c552a5a1fce21b69071e8a8da51ff448d28c7b",
+      "bytes": 28848
+    },
+    "docs/acceptance/IDE-expansion-20261031/web-verification-script.mjs": {
+      "sha256": "73a8802732424c9e75664827eb9350ca26b4fccfc554b498d467f82510576a9f",
+      "bytes": 14279
+    },
+    "docs/acceptance/IDE-expansion-20261031/web-web-0-false-after.json": {
+      "sha256": "ca3b13b4df448d08c34da59128cd09086e7a86008a550f4afa4fdc98f09a6ed4",
+      "bytes": 8893
+    },
+    "docs/acceptance/IDE-expansion-20261031/web-web-0-false-before.json": {
+      "sha256": "ca3b13b4df448d08c34da59128cd09086e7a86008a550f4afa4fdc98f09a6ed4",
+      "bytes": 8893
+    },
+    "docs/acceptance/IDE-expansion-20261031/web-web-1-true-after.json": {
+      "sha256": "0d73fa990f8a31c2023a81dc4534fff45de93616b01fd6786e52d6dd7a2c3b07",
+      "bytes": 9353
+    },
+    "docs/acceptance/IDE-expansion-20261031/web-web-1-true-before.json": {
+      "sha256": "ca3b13b4df448d08c34da59128cd09086e7a86008a550f4afa4fdc98f09a6ed4",
+      "bytes": 8893
+    },
+    "docs/acceptance/IDE-expansion-20261031/web-web-2-false-after.json": {
+      "sha256": "95353fca1f9b4f3fd2570f88d69131eda0b2ccea30f6dd627092356f7e6e69f2",
+      "bytes": 8925
+    },
+    "docs/acceptance/IDE-expansion-20261031/web-web-2-false-before.json": {
+      "sha256": "0c9ff394c00e92a7b8cf6c074061fe59f2f894b4cd5f270ef0beeb9adec369f5",
+      "bytes": 18055
+    },
+    "docs/acceptance/IDE-expansion-20261031/web-web-3-true-after.json": {
+      "sha256": "0d73fa990f8a31c2023a81dc4534fff45de93616b01fd6786e52d6dd7a2c3b07",
+      "bytes": 9353
+    },
+    "docs/acceptance/IDE-expansion-20261031/web-web-3-true-before.json": {
+      "sha256": "95353fca1f9b4f3fd2570f88d69131eda0b2ccea30f6dd627092356f7e6e69f2",
+      "bytes": 8925
+    },
+    "docs/acceptance/IDE-expansion-20261031/web-web-4-false-after.json": {
+      "sha256": "95353fca1f9b4f3fd2570f88d69131eda0b2ccea30f6dd627092356f7e6e69f2",
+      "bytes": 8925
+    },
+    "docs/acceptance/IDE-expansion-20261031/web-web-4-false-before.json": {
+      "sha256": "0c9ff394c00e92a7b8cf6c074061fe59f2f894b4cd5f270ef0beeb9adec369f5",
+      "bytes": 18055
+    },
+    "docs/acceptance/IDE-expansion-20261031/web-web-5-false-after.json": {
+      "sha256": "95353fca1f9b4f3fd2570f88d69131eda0b2ccea30f6dd627092356f7e6e69f2",
+      "bytes": 8925
+    },
+    "docs/acceptance/IDE-expansion-20261031/web-web-5-false-before.json": {
+      "sha256": "95353fca1f9b4f3fd2570f88d69131eda0b2ccea30f6dd627092356f7e6e69f2",
+      "bytes": 8925
+    }
+  }
+}

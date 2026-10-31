@@ -1,0 +1,15 @@
+No errors found in 1 file(s).
+
+Warnings (9):
+debugkit/src/main/ets/PlatformArchive.ets:13:25 - warning: Function may throw exceptions. Special handling is required.
+debugkit/src/main/ets/PlatformArchive.ets:14:12 - warning: Function may throw exceptions. Special handling is required.
+debugkit/src/main/ets/PlatformArchive.ets:15:19 - warning: Function may throw exceptions. Special handling is required.
+debugkit/src/main/ets/PlatformArchive.ets:23:35 - warning: Function may throw exceptions. Special handling is required.
+debugkit/src/main/ets/PlatformArchive.ets:28:32 - warning: Function may throw exceptions. Special handling is required.
+debugkit/src/main/ets/PlatformArchive.ets:37:27 - warning: Function may throw exceptions. Special handling is required.
+debugkit/src/main/ets/PlatformArchive.ets:44:35 - warning: Function may throw exceptions. Special handling is required.
+debugkit/src/main/ets/PlatformArchive.ets:47:32 - warning: Function may throw exceptions. Special handling is required.
+debugkit/src/main/ets/PlatformArchive.ets:52:27 - warning: Function may throw exceptions. Special handling is required.
+
+New cli version 1.3.10 available, run `devecocli update` to update
+New docs version 1.3.9 available, run `devecocli docs update` to upgrade

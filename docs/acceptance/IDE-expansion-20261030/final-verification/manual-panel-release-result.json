@@ -1,0 +1,35 @@
+{
+  "status": "passed",
+  "cases": [
+    "baseline-candidate-identical-compiled-content-and-signer-only-page-map",
+    "no-entry",
+    "no-listener",
+    "no-preferences",
+    "no-collection",
+    "business-smoke",
+    "standard-guard-five-layers-completed"
+  ],
+  "limitations": [
+    "API26 emulator, same-content signed no-Kit baseline; not physical-device certification.",
+    "Listener exclusion combines absence of Kit implementation/loading in bytecode with real foreground/background observation.",
+    "Existing debug data is retained; this verifies no new or modified Kit files, not deletion of old debug data."
+  ],
+  "target": {
+    "name": "OhosmateAudit20261023",
+    "explicit": true,
+    "availableDeviceKinds": [
+      "device",
+      "emulator"
+    ],
+    "selectedCount": 1
+  },
+  "contentHash": "a84de08d6e7e1da3439c1225465185a27207bb8f95bbc8b3e96f1acf7e32b18f",
+  "unsignedHapHash": "805f46df720e720bafe5658f9fe52ba774c6b3c7f11d1b833560fe268a7db1bb",
+  "signedHapHash": "ad92fe2782f22f7e9fa7cd37e7f64954b1698422400014202dc4272caf893915",
+  "signedContentHash": "7759b161ae87444eb795e829bb4140ae73f8b832ed5189bdd0262ebad3c2d997",
+  "signingMetadata": {
+    "name": ".pages.info",
+    "hex": "2022222222222202"
+  },
+  "measuredAt": "2026-10-31T13:53:13.385Z"
+}

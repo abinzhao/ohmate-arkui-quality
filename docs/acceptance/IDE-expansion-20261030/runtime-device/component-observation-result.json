@@ -1,0 +1,15 @@
+{
+  "status": "passed",
+  "suite": "component-observation",
+  "cases": [
+    "F4: 真实计数Text更新触发布局与绘制订阅",
+    "F4: 停止观测后回调解除且业务状态仍更新"
+  ],
+  "limitations": [
+    "API26 手机模拟器 UI 验证，非物理设备或官方独立指标",
+    "记录本机签名HAP哈希；设备安装目录不可读，安装身份另以官方run日志核对"
+  ],
+  "runnerHash": "dad392128d2a443ea939eea33e3ef29f3810b3df0aba47da1c52bf1715ea599a",
+  "sourceHash": "db1a7f2e5e76080a4b5521be42e5218b9e8e25c7b9c02c6f47318e01f542c7d5",
+  "builtHapHash": "67ad08f176a436bea02f7b46fcc19f44caf87ef893a2eff3c64797de46a9d8e6"
+}

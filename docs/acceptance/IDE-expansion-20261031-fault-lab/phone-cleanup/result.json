@@ -1,0 +1,20 @@
+{
+  "status": "passed",
+  "suite": "cleanup",
+  "cases": [
+    "only-current-bundled-har-without-kit-source-module",
+    "本次手机验证结束后停用采集"
+  ],
+  "limitations": [
+    "开发Demo设备验证，不计入官方独立指标",
+    "记录本机签名HAP哈希；设备安装目录不可读，安装身份另以官方run日志核对"
+  ],
+  "runnerHash": "39ade2db1d88918f64e20b52f2150f33539cefa9f9039bd4c113d47f671d3039",
+  "harHash": "57ffc6c1d8e2cee63cf2cbf395f792fff20d4f5c1e3599075199e115ba3f90c7",
+  "sourceHash": "558d52020ecb01b36dbecf042dd3351927fff3226266f80cd65fb90d4f766906",
+  "builtHapHash": "d12cbc69efd5e54ea7370959c117336c7d5e0e1612140c678ad63a4ccf798cab",
+  "device": {
+    "name": "HUAWEI Pura 70 Pro+",
+    "kind": "device"
+  }
+}

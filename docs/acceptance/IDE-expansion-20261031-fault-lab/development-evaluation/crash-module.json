@@ -1,0 +1,336 @@
+{
+  "schemaVersion": "1.0",
+  "runId": "c94db61c-960c-44a8-9a6c-be4c386753d9",
+  "taskType": "crash",
+  "producer": "core@0.1.0",
+  "projectId": "e0145f47ff554a389c17d0e3ae303a81f62a1059c1752a988a87efe732fdbe97",
+  "inputHash": "9dd77dfb139cb3f4219b15f0d36b5848450b26e2b53335805e7677c9f76382fe",
+  "scope": [
+    "inline.log"
+  ],
+  "environment": {
+    "coreVersion": "0.1.0",
+    "knowledgeVersion": "0.1.0",
+    "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+    "model": {
+      "endpoint": "trae-cli",
+      "model": "gpt-5.4",
+      "provider": "trae-cli",
+      "temperature": 0,
+      "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+    }
+  },
+  "status": "incomplete",
+  "startedAt": "2026-10-31T15:41:31.820Z",
+  "finishedAt": "2026-10-31T15:41:41.099Z",
+  "findings": [],
+  "missing": [
+    "崩溃前时间线缺失"
+  ],
+  "errors": [],
+  "evidence": [
+    {
+      "id": "fact:family",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "e287086630c234bb9ea09933912fb436712f75eeb57b7fff60ba20f7ea3a0cdc",
+      "inputHash": "9dd77dfb139cb3f4219b15f0d36b5848450b26e2b53335805e7677c9f76382fe",
+      "createdAt": "2026-10-31T15:41:31.820Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "js",
+      "missing": []
+    },
+    {
+      "id": "fact:errorName",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "e287086630c234bb9ea09933912fb436712f75eeb57b7fff60ba20f7ea3a0cdc",
+      "inputHash": "9dd77dfb139cb3f4219b15f0d36b5848450b26e2b53335805e7677c9f76382fe",
+      "createdAt": "2026-10-31T15:41:31.820Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "ReferenceError",
+      "missing": []
+    },
+    {
+      "id": "fact:message",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "e287086630c234bb9ea09933912fb436712f75eeb57b7fff60ba20f7ea3a0cdc",
+      "inputHash": "9dd77dfb139cb3f4219b15f0d36b5848450b26e2b53335805e7677c9f76382fe",
+      "createdAt": "2026-10-31T15:41:31.820Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "Cannot find module 'missing' imported from 'entry'.",
+      "missing": []
+    },
+    {
+      "id": "fact:at",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "e287086630c234bb9ea09933912fb436712f75eeb57b7fff60ba20f7ea3a0cdc",
+      "inputHash": "9dd77dfb139cb3f4219b15f0d36b5848450b26e2b53335805e7677c9f76382fe",
+      "createdAt": "2026-10-31T15:41:31.820Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "2026-10-31T12:00:00Z",
+      "missing": []
+    },
+    {
+      "id": "fact:sessionId",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "e287086630c234bb9ea09933912fb436712f75eeb57b7fff60ba20f7ea3a0cdc",
+      "inputHash": "9dd77dfb139cb3f4219b15f0d36b5848450b26e2b53335805e7677c9f76382fe",
+      "createdAt": "2026-10-31T15:41:31.820Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "development-module",
+      "missing": []
+    },
+    {
+      "id": "fact:frame:0",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "e287086630c234bb9ea09933912fb436712f75eeb57b7fff60ba20f7ea3a0cdc",
+      "inputHash": "9dd77dfb139cb3f4219b15f0d36b5848450b26e2b53335805e7677c9f76382fe",
+      "createdAt": "2026-10-31T15:41:31.820Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "at triggerLabCrash (entry/src/main/ets/utils/FaultCases.ets:10:3)",
+      "missing": []
+    }
+  ],
+  "data": {
+    "facts": {
+      "family": "js",
+      "errorName": "ReferenceError",
+      "message": "Cannot find module 'missing' imported from 'entry'.",
+      "frames": [
+        {
+          "raw": "at triggerLabCrash (entry/src/main/ets/utils/FaultCases.ets:10:3)",
+          "file": "entry/src/main/ets/utils/FaultCases.ets",
+          "line": 10,
+          "column": 3
+        }
+      ],
+      "at": "2026-10-31T12:00:00Z",
+      "sessionId": "development-module",
+      "timeline": []
+    },
+    "candidates": [
+      {
+        "pattern": {
+          "id": "JS-MODULE",
+          "mechanism": "JS-MODULE",
+          "family": "js",
+          "classification": "mechanism",
+          "name": "模块解析失败",
+          "version": "HarmonyOS 6.0.0+; 具体 API 版本需结合调用核对",
+          "trigger": {
+            "errorName": "ReferenceError",
+            "message": "Cannot find module .+ imported from"
+          },
+          "required": [
+            "errorName",
+            "message",
+            "frames"
+          ],
+          "exclusions": [
+            "错误类型不一致",
+            "完整消息未匹配",
+            "缺少崩溃帧"
+          ],
+          "cause": "模块解析失败",
+          "fix": "核对真实路径、模块配置及发布产物包含关系",
+          "verify": "复现相同输入和调用路径，加入有效/无效边界回归，确认无同类 faultlog；不吞掉异常制造通过",
+          "source": {
+            "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+            "version": "1.4.0",
+            "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+            "section": "ReferenceError / 模块解析失败"
+          },
+          "positive": {
+            "family": "js",
+            "errorName": "ReferenceError",
+            "message": "Cannot find module 'missing' imported from 'entry'.",
+            "frames": [
+              {
+                "raw": "at example (entry/src/main/ets/pages/Index.ets:12:4)"
+              }
+            ],
+            "timeline": []
+          },
+          "negative": {
+            "family": "js",
+            "errorName": "UnmatchedError",
+            "message": "Cannot find module 'missing' imported from 'entry'.",
+            "frames": [
+              {
+                "raw": "at example"
+              }
+            ],
+            "timeline": []
+          }
+        },
+        "confidence": 0.85,
+        "evidenceIds": [
+          "fact:errorName",
+          "fact:message",
+          "fact:frame:0"
+        ]
+      }
+    ],
+    "top1": {
+      "pattern": {
+        "id": "JS-MODULE",
+        "mechanism": "JS-MODULE",
+        "family": "js",
+        "classification": "mechanism",
+        "name": "模块解析失败",
+        "version": "HarmonyOS 6.0.0+; 具体 API 版本需结合调用核对",
+        "trigger": {
+          "errorName": "ReferenceError",
+          "message": "Cannot find module .+ imported from"
+        },
+        "required": [
+          "errorName",
+          "message",
+          "frames"
+        ],
+        "exclusions": [
+          "错误类型不一致",
+          "完整消息未匹配",
+          "缺少崩溃帧"
+        ],
+        "cause": "模块解析失败",
+        "fix": "核对真实路径、模块配置及发布产物包含关系",
+        "verify": "复现相同输入和调用路径，加入有效/无效边界回归，确认无同类 faultlog；不吞掉异常制造通过",
+        "source": {
+          "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+          "version": "1.4.0",
+          "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+          "section": "ReferenceError / 模块解析失败"
+        },
+        "positive": {
+          "family": "js",
+          "errorName": "ReferenceError",
+          "message": "Cannot find module 'missing' imported from 'entry'.",
+          "frames": [
+            {
+              "raw": "at example (entry/src/main/ets/pages/Index.ets:12:4)"
+            }
+          ],
+          "timeline": []
+        },
+        "negative": {
+          "family": "js",
+          "errorName": "UnmatchedError",
+          "message": "Cannot find module 'missing' imported from 'entry'.",
+          "frames": [
+            {
+              "raw": "at example"
+            }
+          ],
+          "timeline": []
+        }
+      },
+      "confidence": 0.85,
+      "evidenceIds": [
+        "fact:errorName",
+        "fact:message",
+        "fact:frame:0"
+      ]
+    },
+    "redactedLog": "Timestamp: 2026-10-31T12:00:00Z\nsessionId: development-module\nReason: ReferenceError\nError name: ReferenceError\nError message: Cannot find module 'missing' imported from 'entry'.\nStacktrace:\n  at triggerLabCrash (entry/src/main/ets/utils/FaultCases.ets:10:3)\n",
+    "ai": {
+      "status": "completed",
+      "output": {
+        "patternId": "JS-MODULE",
+        "confidence": 0.98,
+        "evidenceIds": [
+          "fact:errorName",
+          "fact:message",
+          "fact:frame:0"
+        ],
+        "explanation": "候选 JS-MODULE 与提供事实一致：错误类型为 ReferenceError，消息为 \"Cannot find module 'missing' imported from 'entry'.\"，且存在崩溃帧 \"entry/src/main/ets/utils/FaultCases.ets:10:3\"。这些信息满足该候选要求的 errorName、message 和 frames 证据。",
+        "suggestions": [
+          "核对缺失模块的真实路径、导入语句和模块配置是否一致。",
+          "检查发布产物或打包结果中是否包含被导入的模块。",
+          "按相同输入和调用路径复现，并补充有效/无效边界回归，确认不再出现同类 faultlog。"
+        ]
+      },
+      "raw": "{\"patternId\":\"JS-MODULE\",\"confidence\":0.98,\"evidenceIds\":[\"fact:errorName\",\"fact:message\",\"fact:frame:0\"],\"explanation\":\"候选 JS-MODULE 与提供事实一致：错误类型为 ReferenceError，消息为 \\\"Cannot find module 'missing' imported from 'entry'.\\\"，且存在崩溃帧 \\\"entry/src/main/ets/utils/FaultCases.ets:10:3\\\"。这些信息满足该候选要求的 errorName、message 和 frames 证据。\",\"suggestions\":[\"核对缺失模块的真实路径、导入语句和模块配置是否一致。\",\"检查发布产物或打包结果中是否包含被导入的模块。\",\"按相同输入和调用路径复现，并补充有效/无效边界回归，确认不再出现同类 faultlog。\"]}",
+      "identity": {
+        "endpoint": "trae-cli",
+        "model": "gpt-5.4",
+        "provider": "trae-cli",
+        "temperature": 0,
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+      }
+    },
+    "markdown": "# OHMate Crash\n\n状态：incomplete\n\n输入：9dd77dfb139cb3f4219b15f0d36b5848450b26e2b53335805e7677c9f76382fe\n\n# 日志事实\n\n知识版本：0.1.0\n\n知识内容：b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f\n\n模型身份：{\"endpoint\":\"trae-cli\",\"model\":\"gpt-5.4\",\"provider\":\"trae-cli\",\"temperature\":0,\"knowledgeHash\":\"b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f\"}\n\n类型：js\n\n错误：ReferenceError\n\n消息：Cannot find module 'missing' imported from 'entry'.\n\n- at triggerLabCrash (entry/src/main/ets/utils/FaultCases.ets:10:3)\n\n# 知识匹配\n\n# Top 1 候选 模块解析失败\n\n置信度：0.85（规则匹配置信度，未校准概率）\n\n原因：模块解析失败\n\n证据：fact:errorName, fact:message, fact:frame:0\n\n建议：核对真实路径、模块配置及发布产物包含关系\n\n验证：复现相同输入和调用路径，加入有效/无效边界回归，确认无同类 faultlog；不吞掉异常制造通过\n\n来源：Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md · ReferenceError / 模块解析失败\n\n# 本地模型建议\n\n状态：completed\n\n候选 JS-MODULE 与提供事实一致：错误类型为 ReferenceError，消息为 \"Cannot find module 'missing' imported from 'entry'.\"，且存在崩溃帧 \"entry/src/main/ets/utils/FaultCases.ets:10:3\"。这些信息满足该候选要求的 errorName、message 和 frames 证据。\n\n- 核对缺失模块的真实路径、导入语句和模块配置是否一致。\n- 检查发布产物或打包结果中是否包含被导入的模块。\n- 按相同输入和调用路径复现，并补充有效/无效边界回归，确认不再出现同类 faultlog。\n\n# 缺失与限制\n\n崩溃前时间线缺失\n\nNative 信号只确定故障类别；原始业务责任仍需现场证据。当前未执行 SourceMap/BuildId 反解。",
+    "html": "<!doctype html><html lang=\"zh-CN\"><meta charset=\"utf-8\"><title>OHMate Crash</title><style>body{font:15px/1.6 system-ui;margin:40px;max-width:1000px}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><pre># OHMate Crash\n\n状态：incomplete\n\n输入：9dd77dfb139cb3f4219b15f0d36b5848450b26e2b53335805e7677c9f76382fe\n\n# 日志事实\n\n知识版本：0.1.0\n\n知识内容：b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f\n\n模型身份：{&quot;endpoint&quot;:&quot;trae-cli&quot;,&quot;model&quot;:&quot;gpt-5.4&quot;,&quot;provider&quot;:&quot;trae-cli&quot;,&quot;temperature&quot;:0,&quot;knowledgeHash&quot;:&quot;b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f&quot;}\n\n类型：js\n\n错误：ReferenceError\n\n消息：Cannot find module &#39;missing&#39; imported from &#39;entry&#39;.\n\n- at triggerLabCrash (entry/src/main/ets/utils/FaultCases.ets:10:3)\n\n# 知识匹配\n\n# Top 1 候选 模块解析失败\n\n置信度：0.85（规则匹配置信度，未校准概率）\n\n原因：模块解析失败\n\n证据：fact:errorName, fact:message, fact:frame:0\n\n建议：核对真实路径、模块配置及发布产物包含关系\n\n验证：复现相同输入和调用路径，加入有效/无效边界回归，确认无同类 faultlog；不吞掉异常制造通过\n\n来源：Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md · ReferenceError / 模块解析失败\n\n# 本地模型建议\n\n状态：completed\n\n候选 JS-MODULE 与提供事实一致：错误类型为 ReferenceError，消息为 &quot;Cannot find module &#39;missing&#39; imported from &#39;entry&#39;.&quot;，且存在崩溃帧 &quot;entry/src/main/ets/utils/FaultCases.ets:10:3&quot;。这些信息满足该候选要求的 errorName、message 和 frames 证据。\n\n- 核对缺失模块的真实路径、导入语句和模块配置是否一致。\n- 检查发布产物或打包结果中是否包含被导入的模块。\n- 按相同输入和调用路径复现，并补充有效/无效边界回归，确认不再出现同类 faultlog。\n\n# 缺失与限制\n\n崩溃前时间线缺失\n\nNative 信号只确定故障类别；原始业务责任仍需现场证据。当前未执行 SourceMap/BuildId 反解。</pre></html>"
+  }
+}

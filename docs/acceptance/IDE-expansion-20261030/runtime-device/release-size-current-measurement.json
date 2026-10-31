@@ -1,0 +1,17 @@
+{
+  "candidate": {
+    "sha256": "a6f274e70164ede3b40f3014ead9ada21afdc574064248ead57f2c5f98b23468",
+    "compressedBytes": 159713,
+    "contentHash": "4649caa795b21a044ca41103ebddd29a428cc5eeb048e622dfa60e3e8d623bb8",
+    "uncompressedBytes": 158273
+  },
+  "baseline": {
+    "sha256": "c81a28c95bca2847df2498a300308a437d0873a60c5196ed1cc58d71cf2dab38",
+    "compressedBytes": 159713,
+    "contentHash": "4649caa795b21a044ca41103ebddd29a428cc5eeb048e622dfa60e3e8d623bb8",
+    "uncompressedBytes": 158273
+  },
+  "configuration": "API26/default/release, same Entry source, no obfuscation, OHMATE_DEBUG_KIT=false, branchElimination=true",
+  "maximumIncreaseBytes": 0,
+  "increaseBytes": 0
+}

@@ -1,0 +1,77 @@
+import { randomUUID } from 'node:crypto';
+import { CORE_VERSION, SCHEMA_VERSION, stableHash, type QualityRun } from '@ohmate/contracts';
+import { projectContext } from './context.js';
+import { docs, renderDocsHtml, renderDocsMarkdown, type DocsInput, type DocsData } from './docs.js';
+import { scan, type ScanInput } from './scan.js';
+import { crash, type CrashInput } from './crash.js';
+import { integrationPlan } from './integration.js';
+import { qualityTaskContext } from './quality-task-input.js';
+import { validateSnapshots, type QualityOptions } from './quality-inputs.js';
+
+/** 所有消费者共用任务路由与结果形态，缺少消费者功能时明确失败。 */
+export async function executeTask(type: string, payload: Record<string, unknown>): Promise<QualityRun> {
+  if (typeof payload.projectRoot !== 'string') throw Error('INPUT: projectRoot');
+  if (type === 'crash') {
+    // Model transport is a consumer capability, never a serialized caller-supplied callback.
+    const { modelTransport: _untrusted, ...input } = payload;
+    return crash(input as unknown as CrashInput);
+  }
+  if (type === 'integration') {
+    const plan = await integrationPlan(payload.projectRoot, {
+      product: typeof payload.product === 'string' ? payload.product : undefined,
+      action: payload.action as 'apply' | 'remove' | 'recover' | undefined,
+      kitModules: payload.kitModules as string[] | undefined,
+      sourceFiles: payload.sourceFiles as Record<string, string> | undefined,
+      configurationFiles: payload.configurationFiles as Record<string, string> | undefined
+    });
+    const now = new Date().toISOString();
+    return { schemaVersion: SCHEMA_VERSION, runId: randomUUID(), taskType: 'integration', producer: `core@${CORE_VERSION}`,
+      projectId: plan.projectId, inputHash: plan.planHash, scope: plan.files.map(f => f.path),
+      environment: { coreVersion: CORE_VERSION, contextHash: plan.contextHash }, status: 'completed',
+      startedAt: now, finishedAt: now, findings: [], evidence: [], missing: [], errors: [], data: plan };
+  }
+  const qualityFiles = type === 'scan' ? validateSnapshots((payload.qualityFiles ?? []) as ScanInput['files']) : [];
+  const configurations = { ...(payload.configurationFiles ?? {}) as Record<string, string> };
+  for (const file of qualityFiles) {
+    if (Object.hasOwn(configurations, file.file) && configurations[file.file] !== file.text) throw Error('IDENTITY: 配置与质量快照冲突');
+    if (['build-profile.json5', 'oh-package.json5', 'hvigorfile.ts', 'AppScope/app.json5', 'ohmate.config.json5'].includes(file.file) ||
+      /\/src\/main\/module\.json5$/.test(file.file)) configurations[file.file] = file.text;
+  }
+  const scanContext = type === 'scan' ? await qualityTaskContext(payload.projectRoot, configurations) : undefined;
+  const context = scanContext?.context ?? await projectContext(payload.projectRoot,
+    (payload.configurationFiles ?? {}) as Record<string, string>);
+  if (type === 'scan' || type === 'docs') {
+    const product = typeof payload.product === 'string' ? context.products.find(p => p.name === payload.product) :
+      context.products.length === 1 ? context.products[0] : undefined;
+    const run = type === 'scan' ? await scan({ ...payload as unknown as ScanInput,
+      targetApi: product?.targetApi ?? null, maxDepth: context.configuration.maxDepth,
+      maxBuildComponents: context.configuration.maxBuildComponents,
+      qualityFiles: payload.scanScope === 'project' ? [...qualityFiles,
+        ...(scanContext?.overrides ?? []).filter(override => !qualityFiles.some(file => file.file === override.file))] : qualityFiles,
+      qualityOptions: { ...scanContext?.qualityOptions, ...payload.qualityOptions as QualityOptions },
+      configurationHash: stableHash({ context: context.inputHash, caller: payload.configurationHash }) }) :
+      await docs({ ...payload as unknown as DocsInput, targetApi: product?.targetApi ?? null,
+        roots: context.configuration.docsRoots, configurationHash: context.inputHash,
+        ...{ locale: payload.locale === 'zh-CN' || payload.locale === 'en' ? payload.locale : undefined } });
+    run.environment.contextHash = context.inputHash;
+    run.environment.product = product?.name ?? null;
+    run.environment.targetApi = product?.targetApi ?? null;
+    run.missing.push(...context.missing, ...(!product?.targetApi ? ['product / target API 未确定'] : []));
+    run.errors.push(...context.errors);
+    if (run.status !== 'cancelled' && (run.missing.length || run.errors.length)) run.status = 'incomplete';
+    if (type === 'docs') {
+      (run.data as DocsData).html = renderDocsHtml(run);
+      (run.data as DocsData).markdown = renderDocsMarkdown(run);
+    }
+    return run;
+  }
+  if (type === 'context') {
+    const startedAt = new Date().toISOString();
+    return { schemaVersion: SCHEMA_VERSION, runId: randomUUID(), taskType: 'context', producer: `core@${CORE_VERSION}`,
+      projectId: context.projectId, inputHash: context.inputHash, scope: [context.root],
+      environment: { coreVersion: CORE_VERSION }, status: context.status === 'ready' ? 'completed' : 'incomplete',
+      startedAt, finishedAt: new Date().toISOString(), findings: [], evidence: [], missing: context.missing,
+      errors: context.errors, data: context };
+  }
+  throw Error(`TASK_UNSUPPORTED: ${type}`);
+}

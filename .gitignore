@@ -3,9 +3,19 @@
 .hvigor/
 .test/
 build/
+dist/
+.preview/
+__pycache__/
+*.pyc
+*.tsbuildinfo
 node_modules/
 oh_modules/
 local.properties
+.gradle/
+.kotlin/
 *.hap
 *.app
 coverage/
+# HarmonyOS generates these at module roots during HAR builds.
+packages/OHMateDebugKit/**/BuildProfile.ets
+packages/OHMateDebugKit/.ohmate/

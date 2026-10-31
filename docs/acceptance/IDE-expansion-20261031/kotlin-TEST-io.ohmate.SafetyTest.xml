@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.ohmate.SafetyTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-10-31T14:29:20.570Z" hostname="F9KM1YVCXG" time="0.006">
+  <properties/>
+  <testcase name="文件重命名配置变化及同revision内容冲突都使输入失效" classname="io.ohmate.SafetyTest" time="0.001"/>
+  <testcase name="安全编辑保留UTF16换行并在任何冲突时整体拒绝" classname="io.ohmate.SafetyTest" time="0.005"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

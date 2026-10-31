@@ -1,0 +1,15 @@
+{
+  "status": "failed",
+  "suite": "heap",
+  "cases": [
+    "F6: 原始Heap采集前确认"
+  ],
+  "limitations": [
+    "API26 手机模拟器 UI 验证，非物理设备或官方独立指标",
+    "记录本机签名HAP哈希；设备安装目录不可读，安装身份另以官方run日志核对"
+  ],
+  "runnerHash": "7aef2b2859d8f7f170ce1b39b9d7636727318d07f5fe7921c37b7b658a774777",
+  "sourceHash": "85f712bd116453833d50c0bc9db1625b02ec8a45ede48a37358c5006d1fb3ab6",
+  "builtHapHash": "005961409bbbfd2cbc426a0d7336e62f4f0cdad0012a6550c2c4c1afc3b8ad4f",
+  "error": "AssertionError [ERR_ASSERTION]: 未观察到 F6: 系统生成原始Heap快照"
+}

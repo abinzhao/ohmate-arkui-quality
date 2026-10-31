@@ -1,0 +1,25 @@
+{
+  "status": "passed",
+  "cases": [
+    "same-source-no-kit-baseline",
+    "zero-byte-uncompressed-increase",
+    "size-evidence-accepted-behavior-still-blocked"
+  ],
+  "candidate": "/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-release-size-CsfQuP/candidate",
+  "baseline": "/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-release-size-CsfQuP/baseline",
+  "artifact": {
+    "sha256": "a6f274e70164ede3b40f3014ead9ada21afdc574064248ead57f2c5f98b23468",
+    "compressedBytes": 159713,
+    "contentHash": "4649caa795b21a044ca41103ebddd29a428cc5eeb048e622dfa60e3e8d623bb8",
+    "uncompressedBytes": 158273
+  },
+  "baselineArtifact": {
+    "sha256": "c81a28c95bca2847df2498a300308a437d0873a60c5196ed1cc58d71cf2dab38",
+    "compressedBytes": 159713,
+    "contentHash": "4649caa795b21a044ca41103ebddd29a428cc5eeb048e622dfa60e3e8d623bb8",
+    "uncompressedBytes": 158273
+  },
+  "limitations": [
+    "Unsigned artifacts only; device behavior remains missing. No signing or behavior evidence fabricated."
+  ]
+}

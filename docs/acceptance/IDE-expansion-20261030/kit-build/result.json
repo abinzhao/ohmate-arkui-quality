@@ -1,0 +1,20 @@
+{
+  "status": "passed",
+  "cases": [
+    "debug",
+    "release-missing-evidence",
+    "debug-restored",
+    "production-on-conflict",
+    "static-import-rejected",
+    "daemon-debug",
+    "daemon-release",
+    "daemon-debug-restored",
+    "aggregate-debug",
+    "daemon-bundle-update"
+  ],
+  "limitations": [
+    "只验证构建图、字节码、资源及缺证据阻断；设备行为和同配置体积基线仍待真实采集",
+    "当前工具链API26；最低工具链/API20未验证",
+    "官方ohpm通过dependencyMap更新entry锁文件中的Kit条目；插件不手工编辑锁文件，其他配置及根锁文件保持一致"
+  ]
+}

@@ -1,0 +1,488 @@
+[
+  {
+    "bounds": [
+      0,
+      0,
+      1308,
+      2880
+    ],
+    "children": [
+      {
+        "id": "demo-root",
+        "type": "Navigation",
+        "bounds": [
+          0,
+          137,
+          1308,
+          2880
+        ],
+        "children": [
+          {
+            "id": "HdsTitleBar",
+            "type": "HdsTitleBar",
+            "bounds": [
+              0,
+              137,
+              1308,
+              332
+            ],
+            "children": [
+              {
+                "type": "Button",
+                "bounds": [
+                  56,
+                  164,
+                  196,
+                  304
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "WebDemo",
+                "bounds": [
+                  224,
+                  193,
+                  568,
+                  275
+                ],
+                "children": []
+              }
+            ]
+          },
+          {
+            "type": "Web",
+            "text": "http://127.0.0.1:18765/web",
+            "bounds": [
+              0,
+              332,
+              1308,
+              2782
+            ],
+            "children": [
+              {
+                "type": "heading",
+                "text": "本机 Web 演示",
+                "bounds": [
+                  84,
+                  416,
+                  1225,
+                  607
+                ],
+                "children": []
+              },
+              {
+                "type": "paragraph",
+                "text": "在调试中心的 Web 模块开启 vConsole，可查看此页面的日志和请求。",
+                "bounds": [
+                  84,
+                  681,
+                  1225,
+                  872
+                ],
+                "children": []
+              },
+              {
+                "type": "button",
+                "text": "请求本地数据",
+                "bounds": [
+                  84,
+                  927,
+                  574,
+                  1135
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "genericContainer",
+                "text": "等待操作",
+                "bounds": [
+                  84,
+                  1190,
+                  1225,
+                  1287
+                ],
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ohmate.overlay",
+        "type": "Stack",
+        "bounds": [
+          0,
+          137,
+          1308,
+          2782
+        ],
+        "hitTestBehavior": "Transparent",
+        "children": [
+          {
+            "id": "ohmate.entry",
+            "type": "Button",
+            "bounds": [
+              14,
+              486,
+              168,
+              640
+            ],
+            "clickable": true,
+            "longClickable": true,
+            "children": [
+              {
+                "type": "Text",
+                "text": "O",
+                "bounds": [
+                  61,
+                  518,
+                  122,
+                  608
+                ],
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "demo-root",
+    "type": "Navigation",
+    "bounds": [
+      0,
+      137,
+      1308,
+      2880
+    ],
+    "children": [
+      {
+        "id": "HdsTitleBar",
+        "type": "HdsTitleBar",
+        "bounds": [
+          0,
+          137,
+          1308,
+          332
+        ],
+        "children": [
+          {
+            "type": "Button",
+            "bounds": [
+              56,
+              164,
+              196,
+              304
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "Text",
+            "text": "WebDemo",
+            "bounds": [
+              224,
+              193,
+              568,
+              275
+            ],
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "Web",
+        "text": "http://127.0.0.1:18765/web",
+        "bounds": [
+          0,
+          332,
+          1308,
+          2782
+        ],
+        "children": [
+          {
+            "type": "heading",
+            "text": "本机 Web 演示",
+            "bounds": [
+              84,
+              416,
+              1225,
+              607
+            ],
+            "children": []
+          },
+          {
+            "type": "paragraph",
+            "text": "在调试中心的 Web 模块开启 vConsole，可查看此页面的日志和请求。",
+            "bounds": [
+              84,
+              681,
+              1225,
+              872
+            ],
+            "children": []
+          },
+          {
+            "type": "button",
+            "text": "请求本地数据",
+            "bounds": [
+              84,
+              927,
+              574,
+              1135
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "genericContainer",
+            "text": "等待操作",
+            "bounds": [
+              84,
+              1190,
+              1225,
+              1287
+            ],
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "HdsTitleBar",
+    "type": "HdsTitleBar",
+    "bounds": [
+      0,
+      137,
+      1308,
+      332
+    ],
+    "children": [
+      {
+        "type": "Button",
+        "bounds": [
+          56,
+          164,
+          196,
+          304
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "Text",
+        "text": "WebDemo",
+        "bounds": [
+          224,
+          193,
+          568,
+          275
+        ],
+        "children": []
+      }
+    ]
+  },
+  {
+    "type": "Button",
+    "bounds": [
+      56,
+      164,
+      196,
+      304
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "Text",
+    "text": "WebDemo",
+    "bounds": [
+      224,
+      193,
+      568,
+      275
+    ],
+    "children": []
+  },
+  {
+    "type": "Web",
+    "text": "http://127.0.0.1:18765/web",
+    "bounds": [
+      0,
+      332,
+      1308,
+      2782
+    ],
+    "children": [
+      {
+        "type": "heading",
+        "text": "本机 Web 演示",
+        "bounds": [
+          84,
+          416,
+          1225,
+          607
+        ],
+        "children": []
+      },
+      {
+        "type": "paragraph",
+        "text": "在调试中心的 Web 模块开启 vConsole，可查看此页面的日志和请求。",
+        "bounds": [
+          84,
+          681,
+          1225,
+          872
+        ],
+        "children": []
+      },
+      {
+        "type": "button",
+        "text": "请求本地数据",
+        "bounds": [
+          84,
+          927,
+          574,
+          1135
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "genericContainer",
+        "text": "等待操作",
+        "bounds": [
+          84,
+          1190,
+          1225,
+          1287
+        ],
+        "children": []
+      }
+    ]
+  },
+  {
+    "type": "heading",
+    "text": "本机 Web 演示",
+    "bounds": [
+      84,
+      416,
+      1225,
+      607
+    ],
+    "children": []
+  },
+  {
+    "type": "paragraph",
+    "text": "在调试中心的 Web 模块开启 vConsole，可查看此页面的日志和请求。",
+    "bounds": [
+      84,
+      681,
+      1225,
+      872
+    ],
+    "children": []
+  },
+  {
+    "type": "button",
+    "text": "请求本地数据",
+    "bounds": [
+      84,
+      927,
+      574,
+      1135
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "genericContainer",
+    "text": "等待操作",
+    "bounds": [
+      84,
+      1190,
+      1225,
+      1287
+    ],
+    "children": []
+  },
+  {
+    "id": "ohmate.overlay",
+    "type": "Stack",
+    "bounds": [
+      0,
+      137,
+      1308,
+      2782
+    ],
+    "hitTestBehavior": "Transparent",
+    "children": [
+      {
+        "id": "ohmate.entry",
+        "type": "Button",
+        "bounds": [
+          14,
+          486,
+          168,
+          640
+        ],
+        "clickable": true,
+        "longClickable": true,
+        "children": [
+          {
+            "type": "Text",
+            "text": "O",
+            "bounds": [
+              61,
+              518,
+              122,
+              608
+            ],
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ohmate.entry",
+    "type": "Button",
+    "bounds": [
+      14,
+      486,
+      168,
+      640
+    ],
+    "clickable": true,
+    "longClickable": true,
+    "children": [
+      {
+        "type": "Text",
+        "text": "O",
+        "bounds": [
+          61,
+          518,
+          122,
+          608
+        ],
+        "children": []
+      }
+    ]
+  },
+  {
+    "type": "Text",
+    "text": "O",
+    "bounds": [
+      61,
+      518,
+      122,
+      608
+    ],
+    "children": []
+  }
+]

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "scope": "API26 emulator, same-process idle collection toggle; internal acceptance budget",
+  "frozenBeforeRun": true,
+  "samplesPerPhase": 30,
+  "sampleIntervalMs": 500,
+  "limits": {
+    "incrementalOneCoreCpuPercent": 5,
+    "incrementalResidentBytes": 16777216
+  },
+  "measurement": "Two enabled phases, each bracketed by disabled phases; compare process CPU tick deltas and median RSS against the mean of adjacent disabled phases.",
+  "limitations": [
+    "Paired incremental cost of collection, not total Kit code-loading cost or isolated ownership of all process memory.",
+    "Same idle business page and closed panel; no network or business input during measurement.",
+    "Kernel scheduling and GC introduce noise. Do not replace negative differences with invented positive costs.",
+    "Internal limits are not official certification criteria or a substitute for physical-device measurements."
+  ]
+}

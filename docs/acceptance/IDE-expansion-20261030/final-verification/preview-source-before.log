@@ -1,0 +1,69 @@
+TAP version 13
+# Subtest: 真实工程从配置识别模块与API，不根据entry或product目录名猜测
+ok 1 - 真实工程从配置识别模块与API，不根据entry或product目录名猜测
+  ---
+  duration_ms: 24.112041
+  type: 'test'
+  ...
+# Subtest: 缺标记非工程和越界模块均不可接入；分层模块保留真实路径
+ok 2 - 缺标记非工程和越界模块均不可接入；分层模块保留真实路径
+  ---
+  duration_ms: 9.91075
+  type: 'test'
+  ...
+# Subtest: 符号链接不被文件发现跟随；数量上限不会报告全量完成
+ok 3 - 符号链接不被文件发现跟随；数量上限不会报告全量完成
+  ---
+  duration_ms: 2.234166
+  type: 'test'
+  ...
+# Subtest: 原生Preview编译缓存不参与源码发现，真实组件仍保留
+not ok 4 - 原生Preview编译缓存不参与源码发现，真实组件仍保留
+  ---
+  duration_ms: 7.484375
+  type: 'test'
+  location: '/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/context-report.test.ts:2:4891'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      [
+    +   'entry/.preview/default/components/Card.ts',
+        'entry/src/main/ets/components/Card.ets'
+      ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0: 'entry/src/main/ets/components/Card.ets'
+  actual:
+    0: 'entry/.preview/default/components/Card.ts'
+    1: 'entry/src/main/ets/components/Card.ets'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/context-report.test.ts:59:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: 空范围不通过；重复快照去重；SARIF保留UTF16位置和未完成原因
+ok 5 - 空范围不通过；重复快照去重；SARIF保留UTF16位置和未完成原因
+  ---
+  duration_ms: 338.539125
+  type: 'test'
+  ...
+# Subtest: IDE任务采用实际API和未保存配置；未知产品保留缺失而不猜API20
+ok 6 - IDE任务采用实际API和未保存配置；未知产品保留缺失而不猜API20
+  ---
+  duration_ms: 142.08075
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 5
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 824.440166

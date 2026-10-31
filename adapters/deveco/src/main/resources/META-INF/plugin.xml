@@ -1,0 +1,21 @@
+<idea-plugin>
+  <id>io.ohmate.arkui.quality</id>
+  <name>OHMate ArkUI Quality</name>
+  <version>0.1.0</version>
+  <vendor>OHMate</vendor>
+  <description>本地 ArkUI 质量扫描、组件文档与 Crash 分析工作台。</description>
+  <idea-version since-build="261" until-build="261.*"/>
+  <depends>com.intellij.modules.platform</depends>
+  <depends>com.intellij.modules.vcs</depends>
+  <extensions defaultExtensionNs="com.intellij">
+    <toolWindow id="OHMate" anchor="right" factoryClass="io.ohmate.ui.OhmateToolWindowFactory"/>
+    <postStartupActivity implementation="io.ohmate.service.OhmateStartupActivity"/>
+    <statusBarWidgetFactory id="OHMateQuality" implementation="io.ohmate.ui.QualityStatusFactory"/>
+    <projectViewNodeDecorator implementation="io.ohmate.ui.QualityProjectDecorator"/>
+    <checkinHandlerFactory implementation="io.ohmate.ui.QualityCheckinHandlerFactory"/>
+    <notificationGroup id="OHMate" displayType="BALLOON"/>
+    <localInspection language="ExtendTypeScript" shortName="OhmateQuality"
+      displayName="OHMate ArkUI 质量风险" groupName="OHMate" enabledByDefault="true"
+      level="WARNING" implementationClass="io.ohmate.inspection.OhmateInspection"/>
+  </extensions>
+</idea-plugin>

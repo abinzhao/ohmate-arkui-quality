@@ -1,0 +1,501 @@
+{
+  "id": "cpu-import-20261031",
+  "data": {
+    "action": "Profiler.Import",
+    "file": "cpu-profile.json",
+    "bytes": 154395,
+    "limitation": "Action invocation only; rendered import result must be verified.",
+    "windows": "com.intellij.openapi.wm.impl.IdeFrameImpl 1400x819 showing=true project-ui-loading-final – Index.ets [entry]\njavax.swing.JWindow 380x110 showing=true \njavax.swing.JWindow 28x26 showing=true \njavax.swing.JWindow 28x26 showing=true ",
+    "visibleButtons": [
+      {
+        "name": null,
+        "text": "Enable Chinese and Restart",
+        "enabled": true
+      },
+      {
+        "name": null,
+        "text": "",
+        "enabled": true
+      },
+      {
+        "name": null,
+        "text": "",
+        "enabled": true
+      },
+      {
+        "name": "ohmate.home-task-0",
+        "text": "",
+        "enabled": true
+      },
+      {
+        "name": "ohmate.home-task-1",
+        "text": "",
+        "enabled": true
+      },
+      {
+        "name": "ohmate.home-task-2",
+        "text": "",
+        "enabled": true
+      },
+      {
+        "name": "ohmate.home-context",
+        "text": "",
+        "enabled": true
+      },
+      {
+        "name": "ohmate.home-integration",
+        "text": "",
+        "enabled": true
+      },
+      {
+        "name": "ohmate.home-build",
+        "text": "",
+        "enabled": true
+      },
+      {
+        "name": "ohmate.home-guide",
+        "text": "Guide",
+        "enabled": true
+      },
+      {
+        "name": "",
+        "text": "",
+        "enabled": true
+      },
+      {
+        "name": "ohmate.execute",
+        "text": "",
+        "enabled": true
+      }
+    ],
+    "controls": ": <html>\n  <head>\n    \n  </head>\n  <body>\n    <div>\n      <b>Chinese (Simplified) &#31616;&#20307;&#20013;&#25991; Language is available</b><br>It \n      can be changed later in Settings\n    </div>\n  </body>\n</html>\n\nJButton: Enable Chinese and Restart enabled=true showing=true\nLabel: Don't ask again\nEmptyButton:  enabled=true showing=true\nEmptyButton:  enabled=true showing=true\nEditorComponentImpl: /*\n * Copyright (c) 2026 Huawei Device Co., Ltd.\n * Licensed under the Apache License, Version 2.0 (the \"License\");\n * you may not use this file except in compliance with the License.\n * You may obtain a copy of the License at\n *\n *     http://www.apache.org/licenses/LICENSE-2.0\n *\n * Unless required by applicable law or agreed to in writing, software\n * distributed under the License is distributed on an \"AS IS\" BASIS,\n * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n * See the License for the specific language governing permissions and\n * limitations under the License.\n */\n\n@Entry\n@ComponentV2\nstruct Index {\n  build() {\n    Column() {\n      Text('OHMate 中文😀 · 宿主验收')\n        .width('100%')\n        .width('100%')\n      Text('下一行是合法反例')\n        .width('100%')\n    }\n    .height('100%')\n    .width('100%')\n  }\n}\n\nLabel: Project\nLabel: Project\nLabel: OHMate\nLabel: Sessions\nWorkbenchButton:  enabled=true showing=false\nList: 自动检查 Index.ets · completed · 0 条风险\n历史 docs · completed · 归档，仅供阅读，不能满足当前检查\n历史 docs · completed · 归档，仅供阅读，不能满足当前检查\n历史 docs · completed · 归档，仅供阅读，不能满足当前检查\n历史 docs · completed · 归档，仅供阅读，不能满足当前检查\n历史 integration · completed · 归档，仅供阅读，不能满足当前检查\n历史 integration · completed · 归档，仅供阅读，不能满足当前检查\n历史 integration · completed · 归档，仅供阅读，不能满足当前检查\n历史 integration · completed · 归档，仅供阅读，不能满足当前检查\n历史 docs · completed · 归档，仅供阅读，不能满足当前检查\n历史 docs · completed · 归档，仅供阅读，不能满足当前检查\n历史 context · completed · 归档，仅供阅读，不能满足当前检查\n历史 docs · completed · 归档，仅供阅读，不能满足当前检查\n历史 docs · completed · 归档，仅供阅读，不能满足当前检查\n历史 docs · completed · 归档，仅供阅读，不能满足当前检查\n历史 context · completed · 归档，仅供阅读，不能满足当前检查\n历史 docs · completed · 归档，仅供阅读，不能满足当前检查\n历史 docs · completed · 归档，仅供阅读，不能满足当前检查\n历史 docs · completed · 归档，仅供阅读，不能满足当前检查\n历史 context · completed · 归档，仅供阅读，不能满足当前检查\n历史 docs · completed · 归档，仅供阅读，不能满足当前检查\nLabel: History docs\nLabel: Completed · Archived · read only\nWorkbenchButton:  enabled=true showing=false\n: Run a task with a command\n: Type / to choose a command, or select a task below\n: Results and Evidence stay in the current project\nWorkbenchButton:  enabled=true showing=true\nLabel: /scan\nQualityText: ArkUI quality scan\nWorkbenchButton:  enabled=true showing=true\nLabel: /docs\nQualityText: Component docs\nWorkbenchButton:  enabled=true showing=true\nLabel: /crash\nQualityText: Crash candidates\nWorkbenchButton:  enabled=true showing=true\nLabel: /context\nQualityText: Project context\nWorkbenchButton:  enabled=true showing=true\nLabel: /integration\nQualityText: Quality integration\nWorkbenchButton:  enabled=true showing=true\nLabel: /build\nQualityText: Build checks\nWorkbenchButton: Guide enabled=true showing=true\nWorkbenchButton:  enabled=true showing=false\nLabel: Guide\nQualityText: 01  Scan a page\nQualityText: Open a project .ets file and scan the current file or project. Unsaved text is included; inputs are checked again before navigation or fixes.\nQualityText: 02  Generate docs\nQualityText: Extract components / utils contracts. Search the catalog, read details and preview the HTML site. Example compilation is reported separately.\nQualityText: 03  Analyze a crash\nQualityText: Select a local faultlog, JSON or ZIP. Facts, missing evidence and local model suggestions are displayed separately.\nQualityText: 04  Integrate a project\nQualityText: Use /integration to preview integration, then save and sync. The Tools tab provides recovery, removal and package export.\nQualityText: \nQualityText: Quality task\nQualityText: Not checked\nQualityText: \nWorkbenchHtmlPane: <html>\n  <head>\n\n  </head>\n  <body>\n    <p style=\"margin-top: 0\">\n      \n    </p>\n  </body>\n</html>\n\nWorkbenchToggle: Results enabled=true showing=false\nWorkbenchToggle: Read enabled=true showing=false\nWorkbenchToggle: Evidence enabled=true showing=false\nWorkbenchButton:  enabled=true showing=false\nWorkbenchButton: Retry enabled=false showing=false\nWorkbenchButton: Export enabled=false showing=false\nWorkbenchButton: Apply plan enabled=false showing=false\nWorkbenchButton: Crash source enabled=true showing=false\nWorkbenchToggle: All enabled=true showing=false\nWorkbenchToggle: Structure enabled=true showing=false\nWorkbenchToggle: State enabled=true showing=false\nWorkbenchToggle: Attribute enabled=true showing=false\nList: \nWorkbenchHtmlPane: <html>\n  <head>\n\n  </head>\n  <body>\n    <p style=\"margin-top: 0\">\n      \n    </p>\n  </body>\n</html>\n\nWorkbenchButton: Locate finding enabled=false showing=false\nWorkbenchHtmlPane: <html>\n  <head>\n    <style type=\"text/css\">\n      <!--\n        body { font-family: Helvetica Neue; font-size: 12px; color: #dfe1e5; margin-top: 8px; margin-right: 8px; margin-bottom: 8px; margin-left: 8px }\n        h1 { font-size: 14px; margin-top: 8px; margin-bottom: 8px }\n        h2 { font-size: 13px; margin-top: 14px; margin-bottom: 7px }\n        p { margin-top: 0; margin-bottom: 8px }\n        pre { font-family: monospace; font-size: 11px; background-color: #35373b; background-repeat: repeat; background-attachment: scroll; padding-top: 8px; padding-right: 8px; padding-bottom: 8px; padding-left: 8px }\n        code { color: #4c8dff }\n        table { border-spacing: 0 }\n        td { padding-top: 5px; padding-right: 5px; padding-bottom: 5px; padding-left: 5px; border-bottom-color: #3e4044; border-bottom-style: solid; border-bottom-width: 1px }\n        th { padding-top: 5px; padding-right: 5px; padding-bottom: 5px; padding-left: 5px; border-bottom-color: #3e4044; border-bottom-style: solid; border-bottom-width: 1px }\n      -->\n    </style>\n    \n  </head>\n  <body>\n    <p>\n      Waiting for results\n    </p>\n  </body>\n</html>\n\nWorkbenchHtmlPane: <html>\n  <head>\n\n  </head>\n  <body>\n    <p style=\"margin-top: 0\">\n      \n    </p>\n  </body>\n</html>\n\nWorkbenchButton:  enabled=true showing=false\nWorkbenchHtmlPane: <html>\n  <head>\n\n  </head>\n  <body>\n    <p style=\"margin-top: 0\">\n      \n    </p>\n  </body>\n</html>\n\nWorkbenchHtmlPane: <html>\n  <head>\n\n  </head>\n  <body>\n    <p style=\"margin-top: 0\">\n      \n    </p>\n  </body>\n</html>\n\nQualityText: Analysis inputs\nQualityText: \nQualityText: Integrity and next steps\nQualityText: Review the report and Evidence; recheck the current input when needed.\nLabel: project-ui-loading-final\nQualityText: \nWorkbenchButton:  enabled=true showing=false\nWorkbenchButton:  enabled=true showing=false\n: \nWorkbenchButton:  enabled=true showing=true\nWorkbenchButton:  enabled=true showing=true\nLabel: Core ready\nWorkbenchButton:  enabled=true showing=false\nLabel: Settings\nLabel: Local models\nWorkbenchButton: Add model enabled=true showing=false\nQualityText: No models. Scans and component docs remain available.\nQualityText: No local models yet\nAdd a model to configure a local service, then switch in the composer.\nWorkbenchButton: No model enabled=true showing=false\nQualityText: Up to 16 models · Saved on confirmation\nLocal OpenAI-compatible API. Scans and docs need no model.\nLabel: Experimental\n: TRAE CLI model test provider enabled=true showing=false\nQualityText: Path: Auto-detect\nModel: CLI default model\nQualityText: Off by default. Uses CLI authentication. Redacted questions, sources, references and enabled context may be sent to its model service. The plugin does not store credentials.\nWorkbenchButton: Configure CLI enabled=true showing=false\nWorkbenchButton: Test connection enabled=true showing=false\nLabel: Tools & checks\nQualityText: Detect DevEco tools automatically, or choose a local Node executable.\nQualityText: Node v24.14.1\n/Applications/DevEco-Studio.app/Contents/tools/node/bin/node\nArkTS 解析器：4.9.5-h1.AllScenario.devecostudio.r524\n/Applications/DevEco-Studio.app/Contents/tools/arktsdoc/node_modules/typescript · API support is verified by the actual analysis\nQualityText: Node path: Auto-detect\nWorkbenchButton: Edit Node path enabled=true showing=false\nWorkbenchButton: Detect again enabled=true showing=false\n: Auto-check files enabled=true showing=false\nQualityText: Check edited files automatically. Node 22 or later is required.\nLabel: Project actions\nLabel: Build mode\n:  enabled=true showing=false\nLabel: Debug Kit · auto follows project\n:  enabled=true showing=false\nQualityText: Release enforces Kit exclusion independently. on cannot override production policy. Missing runtime or size evidence stays incomplete.\nQualityText: Inspect and integrate this project. File changes are previewed first.\nWorkbenchButton: Project context enabled=true showing=false\nQualityText: Inspect SDK, modules and products\nWorkbenchButton: Quality integration enabled=true showing=false\nQualityText: Preview quality check integration\nWorkbenchButton: Integrate Debug Kit enabled=true showing=false\nQualityText: Select modules and preview HAR and configuration changes · API26+\nWorkbenchButton: Sync dependencies enabled=true showing=false\nQualityText: Sync saved project dependencies\nWorkbenchButton: Build checks enabled=true showing=false\nQualityText: Run checks for the current product\nWorkbenchButton: Recover integration enabled=true showing=false\nWorkbenchButton: Remove integration enabled=true showing=false\nWorkbenchButton: Remove Kit only enabled=true showing=false\nWorkbenchButton: Export bundle enabled=true showing=false\nLabel: Project memory\nQualityText: Project background, conventions and preferences for the local model.\n: Use memory enabled=true showing=false\nQualityText: No content yet\nWorkbenchButton: Edit content enabled=true showing=false\nQualityText: This project only · Up to 16 KiB · Saved on confirmation\nLabel: Project rules\nQualityText: Project constraints for local suggestions. Deterministic quality checks are unchanged.\n: Use rules enabled=true showing=false\nQualityText: No content yet\nWorkbenchButton: Edit content enabled=true showing=false\nQualityText: This project only · Up to 16 KiB · Saved on confirmation\nLabel: About OHMate\nLabel: 0.1.0 · ArkUI Quality\nQualityText: A local quality workbench for HarmonyOS projects.\nLabel: Runtime\nQualityText: Core ready\nCore ships in the JAR. Local resources are validated before use.\nWorkbenchButton: Reconnect enabled=true showing=false\nLabel: Included with the plugin\nQualityText: Quality scans · Component docs · Crash fact analysis\nProject context · Quality integration · Build checks\nCore is embedded; no separate installation.\nLabel: Data & configuration\nQualityText: Reports and context are saved locally. Models use loopback by default; TRAE CLI is separately opt-in.\nProject policy: ohmate.config.json5\nReports and Evidence: .ohmate/runs\nSDK and models are supplied by the host and local tools.\nQualityText: \nWorkbenchButton:  enabled=true showing=false\nLabel: Component docs\nQualityText: \n: No component docs yet\n: Generate docs from components / utils\nSearch the catalog, read contracts and preview HTML\nWorkbenchButton: Generate docs enabled=true showing=false\nJBTextField: \n:  enabled=true showing=false\nQualityText: \nWorkbenchButton: Preview HTML enabled=false showing=false\nWorkbenchButton: Regenerate enabled=true showing=false\nQualityText: No matching contracts. Try another type or search term.\nList: \nWorkbenchButton:  enabled=true showing=false\nQualityText: \nWorkbenchButton: Preview in DevEco enabled=true showing=false\nWorkbenchHtmlPane: <html>\n  <head>\n\n  </head>\n  <body>\n    <p style=\"margin-top: 0\">\n      \n    </p>\n  </body>\n</html>\n\nLabel: Profiler",
+    "localHistory": "hvigorfile.ts: true\n.ohmate: true\n.ohmate/integration.json: null\n.ohmate/hvigor-plugin.cjs: null",
+    "bridge": "ready",
+    "commit": null,
+    "subscriptions": 2,
+    "waitingCount": 0,
+    "runningCount": 0,
+    "workerQueue": 0,
+    "bridgePending": 0,
+    "contentCount": 1,
+    "toolWidth": 461,
+    "bridgePid": 85123,
+    "cache": 0,
+    "memoryBytes": 360521976,
+    "threads": "OHMate-stdio\nOHMate-host-verification\nOHMate-debounce\nOHMate-background\nOHMate-bridge-writer\nOHMate-background\nOHMate-stdio",
+    "tasks": "历史 docs · completed · 归档，仅供阅读，不能满足当前检查\n历史 context · completed · 归档，仅供阅读，不能满足当前检查\n历史 docs · completed · 归档，仅供阅读，不能满足当前检查\n历史 docs · completed · 归档，仅供阅读，不能满足当前检查\n历史 docs · completed · 归档，仅供阅读，不能满足当前检查\n历史 context · completed · 归档，仅供阅读，不能满足当前检查\n历史 docs · completed · 归档，仅供阅读，不能满足当前检查\n历史 docs · completed · 归档，仅供阅读，不能满足当前检查\n历史 docs · completed · 归档，仅供阅读，不能满足当前检查\n历史 context · completed · 归档，仅供阅读，不能满足当前检查\n历史 docs · completed · 归档，仅供阅读，不能满足当前检查\n历史 docs · completed · 归档，仅供阅读，不能满足当前检查\n历史 integration · completed · 归档，仅供阅读，不能满足当前检查\n历史 integration · completed · 归档，仅供阅读，不能满足当前检查\n历史 integration · completed · 归档，仅供阅读，不能满足当前检查\n历史 integration · completed · 归档，仅供阅读，不能满足当前检查\n历史 docs · completed · 归档，仅供阅读，不能满足当前检查\n历史 docs · completed · 归档，仅供阅读，不能满足当前检查\n历史 docs · completed · 归档，仅供阅读，不能满足当前检查\n历史 docs · completed · 归档，仅供阅读，不能满足当前检查\n自动检查 Index.ets · completed · 0 条风险",
+    "taskDetails": [
+      {
+        "type": "docs",
+        "status": "completed",
+        "message": "归档，仅供阅读，不能满足当前检查",
+        "inputEligible": false
+      },
+      {
+        "type": "context",
+        "status": "completed",
+        "message": "归档，仅供阅读，不能满足当前检查",
+        "inputEligible": false
+      },
+      {
+        "type": "docs",
+        "status": "completed",
+        "message": "归档，仅供阅读，不能满足当前检查",
+        "inputEligible": false
+      },
+      {
+        "type": "docs",
+        "status": "completed",
+        "message": "归档，仅供阅读，不能满足当前检查",
+        "inputEligible": false
+      },
+      {
+        "type": "docs",
+        "status": "completed",
+        "message": "归档，仅供阅读，不能满足当前检查",
+        "inputEligible": false
+      },
+      {
+        "type": "context",
+        "status": "completed",
+        "message": "归档，仅供阅读，不能满足当前检查",
+        "inputEligible": false
+      },
+      {
+        "type": "docs",
+        "status": "completed",
+        "message": "归档，仅供阅读，不能满足当前检查",
+        "inputEligible": false
+      },
+      {
+        "type": "docs",
+        "status": "completed",
+        "message": "归档，仅供阅读，不能满足当前检查",
+        "inputEligible": false
+      },
+      {
+        "type": "docs",
+        "status": "completed",
+        "message": "归档，仅供阅读，不能满足当前检查",
+        "inputEligible": false
+      },
+      {
+        "type": "context",
+        "status": "completed",
+        "message": "归档，仅供阅读，不能满足当前检查",
+        "inputEligible": false
+      },
+      {
+        "type": "docs",
+        "status": "completed",
+        "message": "归档，仅供阅读，不能满足当前检查",
+        "inputEligible": false
+      },
+      {
+        "type": "docs",
+        "status": "completed",
+        "message": "归档，仅供阅读，不能满足当前检查",
+        "inputEligible": false
+      },
+      {
+        "type": "integration",
+        "status": "completed",
+        "message": "归档，仅供阅读，不能满足当前检查",
+        "inputEligible": false
+      },
+      {
+        "type": "integration",
+        "status": "completed",
+        "message": "归档，仅供阅读，不能满足当前检查",
+        "inputEligible": false
+      },
+      {
+        "type": "integration",
+        "status": "completed",
+        "message": "归档，仅供阅读，不能满足当前检查",
+        "inputEligible": false
+      },
+      {
+        "type": "integration",
+        "status": "completed",
+        "message": "归档，仅供阅读，不能满足当前检查",
+        "inputEligible": false
+      },
+      {
+        "type": "docs",
+        "status": "completed",
+        "message": "归档，仅供阅读，不能满足当前检查",
+        "inputEligible": false
+      },
+      {
+        "type": "docs",
+        "status": "completed",
+        "message": "归档，仅供阅读，不能满足当前检查",
+        "inputEligible": false
+      },
+      {
+        "type": "docs",
+        "status": "completed",
+        "message": "归档，仅供阅读，不能满足当前检查",
+        "inputEligible": false
+      },
+      {
+        "type": "docs",
+        "status": "completed",
+        "message": "归档，仅供阅读，不能满足当前检查",
+        "inputEligible": false
+      },
+      {
+        "type": "scan",
+        "status": "completed",
+        "message": "0 条风险",
+        "inputEligible": false
+      }
+    ],
+    "archives": 20,
+    "disposed": false,
+    "preferences": "Options(nodePath=, endpoint=, model=, automatic=false, product=, models=[], activeModelId=, memory=, rules=, memoryEnabled=false, rulesEnabled=false, traeEnabled=false, traePath=, traeModel=, buildMode=debug, debugKitRequest=auto)",
+    "projectContext": null,
+    "lastResult": null,
+    "ui": {
+      "page": "home",
+      "selectedIndex": -1,
+      "type": null,
+      "status": "Not checked",
+      "reportId": null,
+      "draft": "",
+      "submission": "",
+      "selectedFile": null,
+      "locale": "en",
+      "toolbar": [
+        {
+          "id": "ohmate.open-history",
+          "visible": true,
+          "label": "Task history",
+          "width": 26,
+          "height": 24,
+          "visibleWidth": 26,
+          "visibleHeight": 24
+        },
+        {
+          "id": "ohmate.new-task",
+          "visible": true,
+          "label": "New session",
+          "width": 26,
+          "height": 24,
+          "visibleWidth": 26,
+          "visibleHeight": 24
+        },
+        {
+          "id": "ohmate.open-documents",
+          "visible": true,
+          "label": "Component docs",
+          "width": 26,
+          "height": 24,
+          "visibleWidth": 26,
+          "visibleHeight": 24
+        },
+        {
+          "id": "ohmate.open-settings",
+          "visible": true,
+          "label": "Settings",
+          "width": 26,
+          "height": 24,
+          "visibleWidth": 26,
+          "visibleHeight": 24
+        }
+      ],
+      "keepHeaderVisible": true,
+      "toolbarParents": [
+        "com.intellij.openapi.actionSystem.impl.ActionButton 26x24 showing=true",
+        "com.intellij.toolWindow.ToolWindowHeader$1 176x24 showing=true",
+        "com.intellij.toolWindow.ToolWindowHeader$toolbarPanel$1 176x41 showing=true",
+        "com.intellij.toolWindow.InternalDecoratorImpl$1 461x41 showing=true",
+        "com.intellij.util.ui.components.BorderLayoutPanel 461x41 showing=true",
+        "javax.swing.JPanel 461x41 showing=true",
+        "com.intellij.toolWindow.xNext.island.XNextIslandHolder 462x479 showing=true",
+        "com.intellij.toolWindow.InternalDecoratorImpl 462x479 showing=true",
+        "com.intellij.openapi.ui.ThreeComponentsSplitter 1318x479 showing=true",
+        "com.intellij.openapi.ui.ThreeComponentsSplitter 1318x749 showing=true",
+        "com.intellij.toolWindow.FrameLayeredPane 1318x749 showing=true",
+        "com.intellij.toolWindow.ToolWindowPane 1318x749 showing=true",
+        "javax.swing.JPanel 1400x749 showing=true",
+        "javax.swing.JPanel 1400x779 showing=true",
+        "com.intellij.ui.components.JBLayeredPane 1400x819 showing=true",
+        "com.intellij.openapi.wm.impl.IdeRootPane 1400x819 showing=true",
+        "com.intellij.openapi.wm.impl.IdeFrameImpl 1400x819 showing=true"
+      ],
+      "settingsTabs": [
+        "Models",
+        "Tools",
+        "Memory",
+        "Rules",
+        "About"
+      ],
+      "error": "",
+      "settingsError": "",
+      "settingsSummary": "No models. Scans and component docs remain available.",
+      "settingsDirty": false,
+      "settingsModelCount": 0,
+      "rendererComponents": 1,
+      "caret": 0,
+      "reference": "",
+      "findingCount": 0,
+      "findingId": null,
+      "readerText": "\nWaiting for results",
+      "conversation": [
+        {
+          "name": "ohmate.conversation-history",
+          "visible": false,
+          "text": ""
+        },
+        {
+          "name": "ohmate.conversation-tools",
+          "visible": false,
+          "text": ""
+        },
+        {
+          "name": "ohmate.conversation-answer",
+          "visible": false,
+          "text": ""
+        }
+      ],
+      "scale": 1,
+      "send": "",
+      "tools": "Node v24.14.1\n/Applications/DevEco-Studio.app/Contents/tools/node/bin/node\nArkTS 解析器：4.9.5-h1.AllScenario.devecostudio.r524\n/Applications/DevEco-Studio.app/Contents/tools/arktsdoc/node_modules/typescript · API support is verified by the actual analysis",
+      "documentCount": 0,
+      "documentStatus": "",
+      "documentText": "",
+      "documentDetail": false,
+      "models": "No model",
+      "activeModel": "",
+      "product": "",
+      "completions": "",
+      "commandFocused": false,
+      "focusOwner": null,
+      "hostActive": false,
+      "resultScrolls": 1,
+      "bounds": [
+        {
+          "name": "ohmate.workbench",
+          "x": 0,
+          "y": 0,
+          "width": 461,
+          "height": 437,
+          "visibleWidth": 461,
+          "visibleHeight": 437
+        },
+        {
+          "name": "ohmate.home",
+          "x": 0,
+          "y": 0,
+          "width": 461,
+          "height": 266,
+          "visibleWidth": 461,
+          "visibleHeight": 266
+        },
+        {
+          "name": "ohmate.home-scroll",
+          "x": 10,
+          "y": 10,
+          "width": 441,
+          "height": 250,
+          "visibleWidth": 441,
+          "visibleHeight": 250
+        },
+        {
+          "name": "ohmate.welcome",
+          "x": 10,
+          "y": 10,
+          "width": 441,
+          "height": 305,
+          "visibleWidth": 441,
+          "visibleHeight": 250
+        },
+        {
+          "name": "ohmate.home-task-0",
+          "x": 51,
+          "y": 121,
+          "width": 176,
+          "height": 45,
+          "visibleWidth": 176,
+          "visibleHeight": 45
+        },
+        {
+          "name": "ohmate.home-task-1",
+          "x": 233,
+          "y": 121,
+          "width": 176,
+          "height": 45,
+          "visibleWidth": 176,
+          "visibleHeight": 45
+        },
+        {
+          "name": "ohmate.home-task-2",
+          "x": 51,
+          "y": 172,
+          "width": 176,
+          "height": 45,
+          "visibleWidth": 176,
+          "visibleHeight": 45
+        },
+        {
+          "name": "ohmate.home-context",
+          "x": 233,
+          "y": 172,
+          "width": 176,
+          "height": 45,
+          "visibleWidth": 176,
+          "visibleHeight": 45
+        },
+        {
+          "name": "ohmate.home-integration",
+          "x": 51,
+          "y": 223,
+          "width": 176,
+          "height": 45,
+          "visibleWidth": 176,
+          "visibleHeight": 37
+        },
+        {
+          "name": "ohmate.home-build",
+          "x": 233,
+          "y": 223,
+          "width": 176,
+          "height": 45,
+          "visibleWidth": 176,
+          "visibleHeight": 37
+        },
+        {
+          "name": "ohmate.home-guide",
+          "x": 207,
+          "y": 290,
+          "width": 46,
+          "height": 21,
+          "visibleWidth": 0,
+          "visibleHeight": 0
+        },
+        {
+          "name": "ohmate.composer",
+          "x": 12,
+          "y": 274,
+          "width": 437,
+          "height": 135,
+          "visibleWidth": 437,
+          "visibleHeight": 135
+        },
+        {
+          "name": "ohmate.inline-input",
+          "x": 26,
+          "y": 292,
+          "width": 409,
+          "height": 63,
+          "visibleWidth": 409,
+          "visibleHeight": 63
+        },
+        {
+          "name": "ohmate.command",
+          "x": 26,
+          "y": 292,
+          "width": 409,
+          "height": 63,
+          "visibleWidth": 409,
+          "visibleHeight": 63
+        },
+        {
+          "name": "ohmate.model-choice",
+          "x": 235,
+          "y": 366,
+          "width": 160,
+          "height": 30,
+          "visibleWidth": 160,
+          "visibleHeight": 30
+        },
+        {
+          "name": "ohmate.execute",
+          "x": 403,
+          "y": 365,
+          "width": 32,
+          "height": 32,
+          "visibleWidth": 32,
+          "visibleHeight": 32
+        },
+        {
+          "name": "ohmate.bridge",
+          "x": 12,
+          "y": 414,
+          "width": 437,
+          "height": 13,
+          "visibleWidth": 437,
+          "visibleHeight": 13
+        }
+      ],
+      "width": 461,
+      "height": 437
+    },
+    "selectedFile": "/private/tmp/ohmate-host-validation/project-ui-loading-final/entry/src/main/ets/pages/Index.ets",
+    "document": "/*\n * Copyright (c) 2026 Huawei Device Co., Ltd.\n * Licensed under the Apache License, Version 2.0 (the \"License\");\n * you may not use this file except in compliance with the License.\n * You may obtain a copy of the License at\n *\n *     http://www.apache.org/licenses/LICENSE-2.0\n *\n * Unless required by applicable law or agreed to in writing, software\n * distributed under the License is distributed on an \"AS IS\" BASIS,\n * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n * See the License for the specific language governing permissions and\n * limitations under the License.\n */\n\n@Entry\n@ComponentV2\nstruct Index {\n  build() {\n    Column() {\n      Text('OHMate 中文😀 · 宿主验收')\n        .width('100%')\n        .width('100%')\n      Text('下一行是合法反例')\n        .width('100%')\n    }\n    .height('100%')\n    .width('100%')\n  }\n}\n"
+  },
+  "status": "completed",
+  "edtMs": 23.407667
+}

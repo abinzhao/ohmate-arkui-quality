@@ -1,0 +1,35 @@
+{
+  "schemaVersion": "1.0",
+  "scope": "OHMate 0.1.0 内部回归；当前 DS-261.23567.138.36.2600821 / Apple arm64 / 36 GiB",
+  "frozenBeforeRun": true,
+  "sampleCount": 20,
+  "limits": {
+    "dispatchP95Ms": 50,
+    "inspectionP95Ms": 50,
+    "fileRoundtripP95Ms": 2000,
+    "coldBridgeRoundtripMs": 5000,
+    "integrationMutationP95Ms": 100,
+    "integrationMutationMaxMs": 250,
+    "realProjectRoundtripP95Ms": 10000,
+    "ownedBridgePeakRssBytes": 536870912,
+    "workerQueue": 16,
+    "bridgePending": 16,
+    "debounce": 128,
+    "cacheFiles": 5000,
+    "snapshotBytes": 4194304,
+    "terminalHistory": 100
+  },
+  "measurement": {
+    "latency": "真实宿主命令到终态的往返，包含300ms验收轮询；派发与Inspection取Harness的edtMs",
+    "integration": "服务在EDT上实际事务的uiMutationMs，不含后台日志/准备",
+    "memory": "ps取得工具自有Node Bridge RSS；宿主堆仅记录整个IDE数值，不归因为插件独占",
+    "realProject": "现存真实业务工程的只读源副本；扫描性能不证明业务正确性、SDK编译或独立误报率",
+    "scopeLimit": "超过4MiB快照、5000文件或不支持语法须不完整；不提高上限以制造全量通过"
+  },
+  "limitations": [
+    "内部预算不等同官方验收性能要求",
+    "最低宿主仍需另一个真实版本验证",
+    "全IDE堆及模型服务内存与插件自有Node RSS分别记录",
+    "物理断电和操作系统资源耗尽不在此组性能回归范围"
+  ]
+}

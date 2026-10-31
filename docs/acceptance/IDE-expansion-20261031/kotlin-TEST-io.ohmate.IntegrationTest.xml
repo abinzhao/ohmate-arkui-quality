@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.ohmate.IntegrationTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-10-31T14:29:19.795Z" hostname="F9KM1YVCXG" time="0.1">
+  <properties/>
+  <testcase name="计划限制路径且保存前复核全文不允许覆盖用户修改" classname="io.ohmate.IntegrationTest" time="0.006"/>
+  <testcase name="启动页和入口依赖校验原文且限制受管理路径" classname="io.ohmate.IntegrationTest" time="0.009"/>
+  <testcase name="事务在写入前持久化且完成仅移除本次日志" classname="io.ohmate.IntegrationTest" time="0.015"/>
+  <testcase name="事务日志拒绝符号链接与过大计划" classname="io.ohmate.IntegrationTest" time="0.027"/>
+  <testcase name="接入准备拒绝在EDT读磁盘或写日志且后台准备先持久化" classname="io.ohmate.IntegrationTest" time="0.037"/>
+  <testcase name="二进制HAR按原始字节验证且拒绝编码篡改" classname="io.ohmate.IntegrationTest" time="0.006"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

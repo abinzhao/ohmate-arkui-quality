@@ -1,0 +1,1581 @@
+{
+  "status": "passed",
+  "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+  "entries": 78,
+  "effectiveMechanisms": 50,
+  "jsMechanisms": 43,
+  "nativeMechanisms": 7,
+  "signalClassifications": 28,
+  "cases": [
+    "sources-versioned-and-content-matched",
+    "independent-mechanisms-exclude-signal-taxonomy",
+    "positive-exclusion-and-each-required-evidence",
+    "import-reexport-one-export-contract-mechanism"
+  ],
+  "reviews": [
+    {
+      "id": "JS-UNDEFINED-READ",
+      "mechanism": "JS-UNDEFINED-READ",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "TypeError / 空值属性读取"
+      },
+      "excerpt": "| `JSError` | `TypeError`        | `Cannot read property <property-name> of undefined`                                                                                        | 尝试访问某个对象的属性时，对象为undefined                                       |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-NOT-CALLABLE",
+      "mechanism": "JS-NOT-CALLABLE",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "TypeError / 不可调用值"
+      },
+      "excerpt": "| `JSError` | `TypeError`        | `<value> is not callable`                                                                                                                  | 试图以函数形式调用某个值，但该值并不是可调用对象                                        |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-NON-OBJECT",
+      "mechanism": "JS-NON-OBJECT",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "TypeError / 对象契约不合法"
+      },
+      "excerpt": "| `JSError` | `TypeError`        | `Obj is not a Valid object`                                                                                                                | 接收到非对象类型的数据                                                     |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-CIRCULAR-JSON",
+      "mechanism": "JS-CIRCULAR-JSON",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "TypeError / 循环序列化"
+      },
+      "excerpt": "| `JSError` | `TypeError`        | `stack contains value, usually caused by circular structure`                                                                               | 在处理对象序列化时，检测到循环引用                                               |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-INVALID-CONVERSION",
+      "mechanism": "JS-INVALID-CONVERSION",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "TypeError / 值类型转换失败"
+      },
+      "excerpt": "| `JSError` | `TypeError`        | `Cannot convert a <from-type> value to a <to-type>`                                                                                        | 尝试将某种类型转换为不兼容的另一种类型，导致转换失败                                      |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-PROTOTYPE",
+      "mechanism": "JS-PROTOTYPE",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "TypeError / 非对象原型查询"
+      },
+      "excerpt": "| `JSError` | `TypeError`        | `Can not get Prototype on non ECMA Object`                                                                                                 | 获取原型的操作仅适用于ECMAScript对象，但当前值并非有效对象                              |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-IN-OPERATOR",
+      "mechanism": "JS-IN-OPERATOR",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "TypeError / 成员查询右值非对象"
+      },
+      "excerpt": "| `JSError` | `TypeError`        | `Cannot use 'in' operator in Non-Object`                                                                                                   | \"in\"运算符要求右侧必须为对象，但当前值为非对象                                       |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-INDEX",
+      "mechanism": "JS-INDEX",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "TypeError / 容器索引不可访问"
+      },
+      "excerpt": "| `JSError` | `TypeError`        | `Get Property index out-of-bounds`                                                                                                         | 在访问数组元素时，使用的索引超出其可访问的范围，从而触发边界越界错误                              |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-NEW",
+      "mechanism": "JS-NEW",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "TypeError / 构造函数直接调用"
+      },
+      "excerpt": "| `JSError` | `TypeError`        | `class constructor cannot called without 'new'`                                                                                            | 类的构造函数只能通过\"new\"关键字                                              |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-JSON",
+      "mechanism": "JS-JSON",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "SyntaxError / JSON 格式非法"
+      },
+      "excerpt": "| `JSError` | `SyntaxError`      | `Unexpected <text> in JSON`                                                                                                                | 解析JSON时遇到了不符合JSON语法规范的字符                                        |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-IMPORT-EXPORT",
+      "mechanism": "JS-IMPORT-EXPORT",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "SyntaxError / 导入或重导出成员不存在"
+      },
+      "excerpt": "| `JSError` | `SyntaxError`      | `the requested module <requested-module> does not provide an export name <export-name> which imported by <imported-module>`                | 某个模块在import时，引用了一个目标模块并没有导出的具名导出                                |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-REGEX-TRAILING",
+      "mechanism": "JS-REGEX-TRAILING",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "SyntaxError / 正则结束后的多余字符"
+      },
+      "excerpt": "| `JSError` | `SyntaxError`      | `extraneous characters at the end`                                                                                                         | 正则解析异常                                                          |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-REGEX-GROUP-NAME",
+      "mechanism": "JS-REGEX-GROUP-NAME",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "SyntaxError / 正则命名组名称非法或缺失"
+      },
+      "excerpt": "| `JSError` | `SyntaxError`      | `GroupName Syntax error.`                                                                                                                  | 正则解析异常                                                          |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-REGEX-CAPTURE",
+      "mechanism": "JS-REGEX-CAPTURE",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "SyntaxError / 正则捕获组语法非法"
+      },
+      "excerpt": "| `JSError` | `SyntaxError`      | `capture syntax error`                                                                                                                     | 正则解析异常                                                          |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-REGEX-END",
+      "mechanism": "JS-REGEX-END",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "SyntaxError / 正则表达式未闭合"
+      },
+      "excerpt": "| `JSError` | `SyntaxError`      | `unexpected end`                                                                                                                           | 正则解析异常                                                          |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-REGEX-NAMED-REFERENCE",
+      "mechanism": "JS-REGEX-NAMED-REFERENCE",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "SyntaxError / 正则具名反向引用未定义"
+      },
+      "excerpt": "| `JSError` | `SyntaxError`      | `group name not defined`                                                                                                                   | 正则解析异常                                                          |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-REGEX-CONTROL",
+      "mechanism": "JS-REGEX-CONTROL",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "SyntaxError / 正则控制字符转义非法"
+      },
+      "excerpt": "| `JSError` | `SyntaxError`      | `Invalid control letter`                                                                                                                   | 正则解析异常                                                          |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-REGEX-CLASS-ESCAPE",
+      "mechanism": "JS-REGEX-CLASS-ESCAPE",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "SyntaxError / 正则字符类转义非法"
+      },
+      "excerpt": "| `JSError` | `SyntaxError`      | `Invalid class escape`                                                                                                                     | 正则解析异常                                                          |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-REGEX-REPEAT",
+      "mechanism": "JS-REGEX-REPEAT",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "SyntaxError / 正则量词缺少目标"
+      },
+      "excerpt": "| `JSError` | `SyntaxError`      | `nothing to repeat`                                                                                                                        | 正则解析异常                                                          |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-REGEX-DUPLICATE-GROUP",
+      "mechanism": "JS-REGEX-DUPLICATE-GROUP",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "SyntaxError / 正则命名组重复"
+      },
+      "excerpt": "| `JSError` | `SyntaxError`      | `Duplicate GroupName error.`                                                                                                               | 正则解析异常                                                          |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-REGEX-REPETITION",
+      "mechanism": "JS-REGEX-REPETITION",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "SyntaxError / 正则重复次数非法"
+      },
+      "excerpt": "| `JSError` | `SyntaxError`      | `Invalid repetition count`                                                                                                                 | 正则解析异常                                                          |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-REGEX-BACKREFERENCE",
+      "mechanism": "JS-REGEX-BACKREFERENCE",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "SyntaxError / 正则反向引用越界"
+      },
+      "excerpt": "| `JSError` | `SyntaxError`      | `invalid backreference count`                                                                                                              | 正则解析异常                                                          |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-REGEX-UNICODE",
+      "mechanism": "JS-REGEX-UNICODE",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "SyntaxError / 正则 Unicode 转义非法"
+      },
+      "excerpt": "| `JSError` | `SyntaxError`      | `Invalid unicode escape`                                                                                                                   | 正则解析异常                                                          |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-REGEX-RANGE",
+      "mechanism": "JS-REGEX-RANGE",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "SyntaxError / 正则字符区间非法"
+      },
+      "excerpt": "| `JSError` | `SyntaxError`      | `invalid class range`                                                                                                                      | 正则解析异常                                                          |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-DUPLICATE-ID",
+      "mechanism": "JS-DUPLICATE-ID",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "SyntaxError / 标识符重复声明"
+      },
+      "excerpt": "| `JSError` | `SyntaxError`      | `Duplicate identifier`                                                                                                                     | 标识符重复                                                           |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-STACK-OVERFLOW",
+      "mechanism": "JS-STACK-OVERFLOW",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "RangeError / 调用栈耗尽"
+      },
+      "excerpt": "| `JSError` | `RangeError`       | `Stack overflow!`                                                                                                                          | 栈溢出错误                                                           |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-ARRAY-LENGTH",
+      "mechanism": "JS-ARRAY-LENGTH",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "RangeError / 数组长度非法"
+      },
+      "excerpt": "| `JSError` | `RangeError`       | `Invalid array length`                                                                                                                     | 边界错误                                                            |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-VIEW-SIZE",
+      "mechanism": "JS-VIEW-SIZE",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "RangeError / 视图读写超过容量"
+      },
+      "excerpt": "| `JSError` | `RangeError`       | `getIndex +elementSize > viewSize`                                                                                                         | 边界错误                                                            |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-NEGATIVE-LENGTH",
+      "mechanism": "JS-NEGATIVE-LENGTH",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "RangeError / 调整长度为负"
+      },
+      "excerpt": "| `JSError` | `RangeError`       | `The newByteLength is less than 0.`                                                                                                        | 边界错误                                                            |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-TYPED-ALIGNMENT",
+      "mechanism": "JS-TYPED-ALIGNMENT",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "RangeError / TypedArray 长度不对齐"
+      },
+      "excerpt": "| `JSError` | `RangeError`       | `The byte length of <typed-array> should be a multiple of <element-size>`                                                                  | Typed array的长度必须是element size的整数倍，否则会抛出异常                       |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-INFINITY",
+      "mechanism": "JS-INFINITY",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "RangeError / 有限范围参数为无穷大"
+      },
+      "excerpt": "| `JSError` | `RangeError`       | `is infinity`                                                                                                                              | 传入参数为正无穷大                                                       |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-TIME",
+      "mechanism": "JS-TIME",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "RangeError / 日期时间值非法"
+      },
+      "excerpt": "| `JSError` | `RangeError`       | `Invalid time value`                                                                                                                       | 传入的时间值无效                                                        |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-FRACTION",
+      "mechanism": "JS-FRACTION",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "RangeError / 小数位数越界"
+      },
+      "excerpt": "| `JSError` | `RangeError`       | `fraction must be 0 to 100`                                                                                                                | 传入的小数位数值必须在0-100之间                                              |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-LOCALE",
+      "mechanism": "JS-LOCALE",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "RangeError / 区域标识非法"
+      },
+      "excerpt": "| `JSError` | `RangeError`       | `invalid locale`                                                                                                                           | 传入的locale字符串格式无效，不符合标准                                          |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-TDZ",
+      "mechanism": "JS-TDZ",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "ReferenceError / 变量初始化前访问"
+      },
+      "excerpt": "| `JSError` | `ReferenceError`   | `<name> is not initialized`                                                                                                                | 变量在初始化之前不可访问                                                    |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-MODULE",
+      "mechanism": "JS-MODULE",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "ReferenceError / 模块解析失败"
+      },
+      "excerpt": "| `JSError` | `ReferenceError`   | `Cannot find module '<request>' imported from '<current>'.`                                                                                | 模块查找失败                                                          |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-SUPER-FIRST",
+      "mechanism": "JS-SUPER-FIRST",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "ReferenceError / 派生构造前访问 this"
+      },
+      "excerpt": "| `JSError` | `ReferenceError`   | `undefinedsub-class must call super before use 'this'`                                                                                     | 子类构造函数中使用this之前，必须要调用super()                                    |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-SUPER-TWICE",
+      "mechanism": "JS-SUPER-TWICE",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "ReferenceError / 派生构造重复绑定"
+      },
+      "excerpt": "| `JSError` | `ReferenceError`   | `super() forbidden re-bind 'this'`                                                                                                         | 子类构造函数中不能多次调用super                                              |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-NOT-DEFINED",
+      "mechanism": "JS-NOT-DEFINED",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "ReferenceError / 未定义符号访问"
+      },
+      "excerpt": "| `JSError` | `ReferenceError`   | `<name> is not defined`                                                                                                                    | 尝试访问的变量未定义                                                      |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-URI",
+      "mechanism": "JS-URI",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "URIError / URI 解码输入非法"
+      },
+      "excerpt": "| `JSError` | `URIError`         | `DecodeURI: invalid character: <string>`                                                                                                   | URI解码异常                                                         |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-DETACHED",
+      "mechanism": "JS-DETACHED",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "Error / 分离缓冲区访问"
+      },
+      "excerpt": "| `JSError` | `Error`            | `The underlying ArrayBuffer is null or detached.`                                                                                          | ArrayBuffer被分离或释放                                               |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-OOM",
+      "mechanism": "JS-OOM",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "OutOfMemoryError / ArkTS 堆分配失败"
+      },
+      "excerpt": "| `JSError` | `OutOfMemoryError` | `OutOfMemory when trying to allocate <size> bytes function name: <name>, <heap-type> oom, total size <size> bytes, used size <size> bytes` | ArkTS虚拟机堆内存不足，产生OOM异常                                           | 用户提供 rawheap 或 heapsnapshot 时，调用 `jsleak-analysis` Skill 继续分析。 |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "JS-TERMINATED",
+      "mechanism": "JS-TERMINATED",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+        "version": "1.4.0",
+        "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+        "section": "TerminationError / 虚拟机执行终止"
+      },
+      "excerpt": "| `JSError` | `TerminationError` | `Terminate execution!`                                                                                                                     | 虚拟机被强制终止执行。可通过故障日志中的Stacktrace或HybridStack字段查看调用来源              |             |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "运行时消息对应的失败机制；原始业务责任仍需应用调用和源码"
+    },
+    {
+      "id": "NATIVE-HEAP-UAF",
+      "mechanism": "NATIVE-HEAP-UAF",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/gwp_asan.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "8d582aa9ffafbcaf3bba453285958b0bede247a9c35b3b708a6d766f2aa0ee38",
+        "section": "1 / 5 / 7 · Use After Free"
+      },
+      "excerpt": "| `Use After Free` | 释放后继续访问堆内存 | 生命周期管理错误、异步回调未取消、跨线程释放后访问 |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "检测器确认的内存机制；访问/申请/释放责任需要符号复核"
+    },
+    {
+      "id": "NATIVE-DOUBLE-FREE",
+      "mechanism": "NATIVE-DOUBLE-FREE",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/gwp_asan.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "8d582aa9ffafbcaf3bba453285958b0bede247a9c35b3b708a6d766f2aa0ee38",
+        "section": "1 / 5 / 7 · Double Free"
+      },
+      "excerpt": "| `Double Free` | 同一块堆内存被重复释放 | 所有权不清晰、多个对象重复管理同一指针 |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "检测器确认的内存机制；访问/申请/释放责任需要符号复核"
+    },
+    {
+      "id": "NATIVE-HEAP-OVERFLOW",
+      "mechanism": "NATIVE-HEAP-OVERFLOW",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/gwp_asan.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "8d582aa9ffafbcaf3bba453285958b0bede247a9c35b3b708a6d766f2aa0ee38",
+        "section": "1 / 5 / 7 · Buffer Overflow"
+      },
+      "excerpt": "| `Buffer Overflow` | 写/读越过堆缓冲区右边界 | 长度计算错误、数组下标越界、拷贝长度超限 |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "检测器确认的内存机制；访问/申请/释放责任需要符号复核"
+    },
+    {
+      "id": "NATIVE-HEAP-UNDERFLOW",
+      "mechanism": "NATIVE-HEAP-UNDERFLOW",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/gwp_asan.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "8d582aa9ffafbcaf3bba453285958b0bede247a9c35b3b708a6d766f2aa0ee38",
+        "section": "1 / 5 / 7 · Buffer Underflow"
+      },
+      "excerpt": "| `Buffer Underflow` | 写/读越过堆缓冲区左边界 | 指针回退、负下标、错误偏移 |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "检测器确认的内存机制；访问/申请/释放责任需要符号复核"
+    },
+    {
+      "id": "NATIVE-INVALID-FREE",
+      "mechanism": "NATIVE-INVALID-FREE",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/gwp_asan.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "8d582aa9ffafbcaf3bba453285958b0bede247a9c35b3b708a6d766f2aa0ee38",
+        "section": "1 / 5 / 7 · Invalid Free"
+      },
+      "excerpt": "| `Invalid Free` | 释放非法地址 | 释放非 malloc/new 获得的地址、释放偏移后的指针 |",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "检测器确认的内存机制；访问/申请/释放责任需要符号复核"
+    },
+    {
+      "id": "NATIVE-VM-THREAD",
+      "mechanism": "NATIVE-VM-THREAD",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/jsruntime.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "6b7c6847bf96cdaf4d1fdfa9bcc7ca7525a99a4096e658fa770e0032310cf0d2",
+        "section": "七、多线程问题"
+      },
+      "excerpt": "LastFatalMessage:[default] [CheckThread] Fatal: ecma_vm cannot run in multi-thread! thread:3189 currentThread:4252",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "精确运行时保护错误与调用帧；责任模块仍需复核调用链"
+    },
+    {
+      "id": "NATIVE-HSP-PATH",
+      "mechanism": "NATIVE-HSP-PATH",
+      "classification": "mechanism",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/jsruntime.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "6b7c6847bf96cdaf4d1fdfa9bcc7ca7525a99a4096e658fa770e0032310cf0d2",
+        "section": "八、HSP 加载失败"
+      },
+      "excerpt": "LastFatalMessage:[default] [LoadJSPandaFile] load hsp failed, hsp name:pcmode, errorMsg:Get in-app HspPath failed, please check the module is correct",
+      "counted": true,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "精确运行时保护错误与调用帧；责任模块仍需复核调用链"
+    },
+    {
+      "id": "NATIVE-ILL_ILLOPC",
+      "mechanism": "signal/SIGILL/ILL_ILLOPC",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGILL/ILL_ILLOPC"
+      },
+      "excerpt": "| ILL_ILLOPC | 非法操作码 | CPU读到无法解析的机器码（如不支持的ISA扩展指令） |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-ILL_ILLOPN",
+      "mechanism": "signal/SIGILL/ILL_ILLOPN",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGILL/ILL_ILLOPN"
+      },
+      "excerpt": "| ILL_ILLOPN | 非法操作数 | 指令使用了不正确的操作数或操作数类型错误 |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-ILL_ILLADR",
+      "mechanism": "signal/SIGILL/ILL_ILLADR",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGILL/ILL_ILLADR"
+      },
+      "excerpt": "| ILL_ILLADR | 非法地址 | 解码阶段的无效内存地址访问（区别于SIGSEGV的执行阶段） |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-ILL_ILLTRP",
+      "mechanism": "signal/SIGILL/ILL_ILLTRP",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGILL/ILL_ILLTRP"
+      },
+      "excerpt": "| ILL_ILLTRP | 非法陷阱 | 尝试执行非法的陷阱指令或未定义操作 |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-ILL_PRVOPC",
+      "mechanism": "signal/SIGILL/ILL_PRVOPC",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGILL/ILL_PRVOPC"
+      },
+      "excerpt": "| ILL_PRVOPC | 特权操作码 | 用户态尝试执行特权指令 |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-ILL_PRVREG",
+      "mechanism": "signal/SIGILL/ILL_PRVREG",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGILL/ILL_PRVREG"
+      },
+      "excerpt": "| ILL_PRVREG | 特权寄存器 | 用户态尝试访问特权寄存器 |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-ILL_COPROC",
+      "mechanism": "signal/SIGILL/ILL_COPROC",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGILL/ILL_COPROC"
+      },
+      "excerpt": "| ILL_COPROC | 协处理器异常 | 使用未定义的协处理器指令 |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-ILL_BADSTK",
+      "mechanism": "signal/SIGILL/ILL_BADSTK",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGILL/ILL_BADSTK"
+      },
+      "excerpt": "| ILL_BADSTK | 无效堆栈 | 在无效堆栈地址操作或堆栈溢出 |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-ILL_ILLPACCFI",
+      "mechanism": "signal/SIGILL/ILL_ILLPACCFI",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGILL/ILL_ILLPACCFI"
+      },
+      "excerpt": "| ILL_ILLPACCFI | 指针校验失败 | PAC/CFI指针校验机制失败 |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-TRAP_BRKPT",
+      "mechanism": "signal/SIGTRAP/TRAP_BRKPT",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGTRAP/TRAP_BRKPT"
+      },
+      "excerpt": "| TRAP_BRKPT | 软件断点 | 栈保护校验插入brk强制中止，或调试软件断点 |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-TRAP_TRACE",
+      "mechanism": "signal/SIGTRAP/TRAP_TRACE",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGTRAP/TRAP_TRACE"
+      },
+      "excerpt": "| TRAP_TRACE | 单步调试 | 单步执行模式触发 |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-TRAP_BRANCH",
+      "mechanism": "signal/SIGTRAP/TRAP_BRANCH",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGTRAP/TRAP_BRANCH"
+      },
+      "excerpt": "| TRAP_BRANCH | 分支跟踪 | 分支指令跟踪触发 |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-TRAP_HWBKPT",
+      "mechanism": "signal/SIGTRAP/TRAP_HWBKPT",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGTRAP/TRAP_HWBKPT"
+      },
+      "excerpt": "| TRAP_HWBKPT | 硬件断点 | CPU硬件断点触发 |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-BUS_ADRALN",
+      "mechanism": "signal/SIGBUS/BUS_ADRALN",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGBUS/BUS_ADRALN"
+      },
+      "excerpt": "| BUS_ADRALN | 地址对齐错误 | 在非x86架构上访问未对齐内存（原子指令对齐要求） |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-BUS_ADRERR",
+      "mechanism": "signal/SIGBUS/BUS_ADRERR",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGBUS/BUS_ADRERR"
+      },
+      "excerpt": "| BUS_ADRERR | 非法内存地址 | mmap区域文件被截断或物理内存不存在 |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-BUS_OBJERR",
+      "mechanism": "signal/SIGBUS/BUS_OBJERR",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGBUS/BUS_OBJERR"
+      },
+      "excerpt": "| BUS_OBJERR | 对象访问错误 | mmap文件大小与访问地址不一致 |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-BUS_MCEERR_AR",
+      "mechanism": "signal/SIGBUS/BUS_MCEERR_AR",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGBUS/BUS_MCEERR_AR"
+      },
+      "excerpt": "| BUS_MCEERR_AR | 硬件内存错误(必须处理) | ECC校验发现无法纠正的内存损坏 |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-BUS_MCEERR_AO",
+      "mechanism": "signal/SIGBUS/BUS_MCEERR_AO",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGBUS/BUS_MCEERR_AO"
+      },
+      "excerpt": "| BUS_MCEERR_AO | 硬件内存错误(可选处理) | 通知进程某处内存坏了但当前未访问 |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-FPE_INTDIV",
+      "mechanism": "signal/SIGFPE/FPE_INTDIV",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGFPE/FPE_INTDIV"
+      },
+      "excerpt": "| FPE_INTDIV | 整数除零 | 整数除法除数为零 |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-FPE_INTOVF",
+      "mechanism": "signal/SIGFPE/FPE_INTOVF",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGFPE/FPE_INTOVF"
+      },
+      "excerpt": "| FPE_INTOVF | 整数溢出 | 整数运算结果超出范围 |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-FPE_FLTDIV",
+      "mechanism": "signal/SIGFPE/FPE_FLTDIV",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGFPE/FPE_FLTDIV"
+      },
+      "excerpt": "| FPE_FLTDIV | 浮点除零 | 浮点除法除数为零 |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-FPE_FLTOVF",
+      "mechanism": "signal/SIGFPE/FPE_FLTOVF",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGFPE/FPE_FLTOVF"
+      },
+      "excerpt": "| FPE_FLTOVF | 浮点上溢 | 浮点结果超出上限 |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-FPE_FLTUND",
+      "mechanism": "signal/SIGFPE/FPE_FLTUND",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGFPE/FPE_FLTUND"
+      },
+      "excerpt": "| FPE_FLTUND | 浮点下溢 | 浮点结果小于下限 |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-FPE_FLTRES",
+      "mechanism": "signal/SIGFPE/FPE_FLTRES",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGFPE/FPE_FLTRES"
+      },
+      "excerpt": "| FPE_FLTRES | 浮点结果未定义 | 浮点运算结果未定义 |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-FPE_FLTINV",
+      "mechanism": "signal/SIGFPE/FPE_FLTINV",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGFPE/FPE_FLTINV"
+      },
+      "excerpt": "| FPE_FLTINV | 无效浮点操作 | 无效浮点运算（如NaN参与运算） |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-FPE_FLTSUB",
+      "mechanism": "signal/SIGFPE/FPE_FLTSUB",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGFPE/FPE_FLTSUB"
+      },
+      "excerpt": "| FPE_FLTSUB | 浮点越界 | 浮点运算结果越界 |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-SEGV_MAPERR",
+      "mechanism": "signal/SIGSEGV/SEGV_MAPERR",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGSEGV/SEGV_MAPERR"
+      },
+      "excerpt": "| SEGV_MAPERR | 地址未映射 | 访问不存在或未映射的内存地址（空指针、野指针、内存泄漏） |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    },
+    {
+      "id": "NATIVE-SEGV_ACCERR",
+      "mechanism": "signal/SIGSEGV/SEGV_ACCERR",
+      "classification": "signal",
+      "source": {
+        "name": "Huawei Reliability Technology Lab · hmos-cppcrash-analysis/fault_mode.md",
+        "version": "2026-10-29 source snapshot",
+        "contentHash": "3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569",
+        "section": "SIGSEGV/SEGV_ACCERR"
+      },
+      "excerpt": "| SEGV_ACCERR | 权限错误 | 映射存在但读写权限不符（写只读段、执行数据段、缓冲区溢出） |",
+      "counted": false,
+      "checks": [
+        "source-hash-and-signal",
+        "positive",
+        "exclusion",
+        "each-required-field-missing"
+      ],
+      "causeBoundary": "仅操作系统信号分类，不计入根因机制数量"
+    }
+  ],
+  "limitations": [
+    "文档依据及开发用例复核，不是第三方独立评测或领域专家签字",
+    "运行时错误机制不等于原始业务责任，模型质量与官方Top1指标另行验证"
+  ]
+}

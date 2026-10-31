@@ -1,0 +1,9 @@
+{
+  "source": "Installed DevEco 26.0.0.821 Profiler frontend",
+  "resource": "frontend/static/js/main.942b796d.js",
+  "sha256": "bc4cb17572dd70be2f67f55cecd587979948fa00b3d23bcea6a022c5a8501732",
+  "formatEnum": "let L=function(e){return e.INSIGHT=\".insight\",e.HTRACE=\".htrace\",e.Ftrace=\".ftrace\",e.SYS=\".sys\",e.HEAPSNAPSHOT=\".heapsnapshot\",e.RAWHEAP=\".rawheap\",e.PERFDATA=\".perfdata\",e.DATA=\".data\",e.NAS=\".nas\",e.TXT=\".txt\",e.ACM=\".acm\",e.CJHEAPDUMP=\".cjheapdump\",e.JSLEAKLIST=\".jsleaklist\",e}({});",
+  "observedInput": "cpu-profile.json",
+  "observedState": "Analyzing...",
+  "limitation": "CPU API capture is valid; JSON is absent from this Profiler importer format enum, so it cannot be used as evidence of native parsing success"
+}

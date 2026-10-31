@@ -1,0 +1,35 @@
+{
+  "schemaVersion": "1.0",
+  "status": "completed",
+  "policy": {
+    "schemaVersion": "1.0",
+    "product": "default",
+    "buildMode": "release",
+    "request": "auto",
+    "qualityEnabled": false,
+    "integrated": true,
+    "production": true,
+    "kitEnabled": false,
+    "productionProducts": [],
+    "guardRequired": true,
+    "identity": "5b17cec15e2a387b5fc35025d972dd1c6c6c86258c9507cfbec039383a4ad9fb"
+  },
+  "module": "entry",
+  "target": "default",
+  "layers": {
+    "dependencies": "passed",
+    "sourceResources": "passed",
+    "artifact": "passed",
+    "behavior": "passed",
+    "size": "passed"
+  },
+  "errors": [],
+  "missing": [],
+  "artifact": {
+    "policyIdentity": "5b17cec15e2a387b5fc35025d972dd1c6c6c86258c9507cfbec039383a4ad9fb",
+    "contentHash": "0d15b5e0f605c288e66cb92a5d9ea5fae43135f4f9433484c2a83468f9fb8f56",
+    "uncompressedBytes": 163533,
+    "sha256": "d7fedadc6c9239c16ba4120b1be49354e76e564fe19a2dfcd52c1f3a3ebfe41b",
+    "file": "entry/build/default/outputs/default/entry-default-unsigned.hap"
+  }
+}

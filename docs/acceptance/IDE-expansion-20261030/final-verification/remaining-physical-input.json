@@ -1,0 +1,4685 @@
+{
+  "status": "failed",
+  "cases": [
+    "physical-slash-down-enter-selects-command-without-sending",
+    "physical-shift-and-option-enter-insert-newlines-without-sending",
+    "physical-plain-enter-submits-exactly-one-task"
+  ],
+  "observations": [
+    {
+      "op": "focus-input",
+      "values": {},
+      "state": {
+        "draft": "first\nsecond\nthird",
+        "submission": "/context first\nsecond\nthird",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 8,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "first\nsecond\nthird",
+        "submission": "/context first\nsecond\nthird",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 8,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "/context",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 8,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "ui",
+      "values": {
+        "page": "home",
+        "draft": ""
+      },
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 8,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "focus-input",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 8,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 8,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "focus-input",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 8,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 8,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 8,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "/",
+        "submission": "/",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "/scan project   Project scan\n/scan current   Current file\n/docs   Component docs\n/crash   Crash analysis\n/context   Project configuration\n/integration   Quality integration\n/build   Build check\n/settings   Settings\n/memory   Project memory\n/rules   Project rules\n/ask   问答分析\n/cancel   Cancel task\n/retry   Run again",
+        "taskCount": 8,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "/",
+        "submission": "/",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "/scan project   Project scan\n/scan current   Current file\n/docs   Component docs\n/crash   Crash analysis\n/context   Project configuration\n/integration   Quality integration\n/build   Build check\n/settings   Settings\n/memory   Project memory\n/rules   Project rules\n/ask   问答分析\n/cancel   Cancel task\n/retry   Run again",
+        "taskCount": 8,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "/scan current",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 8,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "focus-input",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "/scan current",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 8,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "/scan current",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 8,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "/scan current",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 8,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "ui",
+      "values": {
+        "page": "home",
+        "draft": ""
+      },
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 8,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "focus-input",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 8,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 8,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "/cont",
+        "submission": "/cont",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "/context   Project configuration",
+        "taskCount": 8,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "/context",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 8,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "first\nsecond\nthird",
+        "submission": "/context first\nsecond\nthird",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 8,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "click",
+      "values": {
+        "name": "ohmate.remove-command"
+      },
+      "state": {
+        "draft": "first\nsecond\nthird",
+        "submission": "first\nsecond\nthird",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 8,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "focus-input",
+      "values": {},
+      "state": {
+        "draft": "first\nsecond\nthird",
+        "submission": "first\nsecond\nthird",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 8,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "first\nsecond\nthird",
+        "submission": "first\nsecond\nthird",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 8,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "first\nsecond\nthird",
+        "submission": "first\nsecond\nthird",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 8,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 9,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 9,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "focus-input",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 9,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 9,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 9,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "ui",
+      "values": {
+        "page": "home",
+        "draft": ""
+      },
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 9,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "focus-input",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 9,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 9,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 9,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "focus-input",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 9,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 9,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "focus-input",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 9,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 9,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "nihao",
+        "submission": "nihao",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 9,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "focus-input",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "op": "state",
+      "values": {},
+      "state": {
+        "draft": "",
+        "submission": "",
+        "commandFocused": true,
+        "hostActive": true,
+        "completions": "",
+        "taskCount": 10,
+        "tasks": [
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "context",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "docs",
+            "status": "completed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          },
+          {
+            "type": "agent",
+            "status": "failed"
+          }
+        ]
+      }
+    }
+  ],
+  "method": "macOS System Events physical key codes, native TIS sources, real foreground Swing state",
+  "limitations": [
+    "Single current DevEco host; does not verify HarmonyOS device IME or other native hosts."
+  ],
+  "zipHash": "3fc3096ccb0ffa83500baab5a579d415cc9e3a42b2d778b04c1b1d6dd2625682",
+  "error": "Error: FOREGROUND_POSTCONDITION"
+}

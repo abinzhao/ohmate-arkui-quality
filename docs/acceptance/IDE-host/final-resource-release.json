@@ -1,0 +1,21 @@
+{
+  "status": "passed",
+  "cases": [
+    "both-final-projects-closed-and-owned-bridge-processes-released"
+  ],
+  "observations": [
+    {
+      "project": "project-current-final",
+      "bridgePid": 12229,
+      "closed": true
+    },
+    {
+      "project": "project-device-crash",
+      "bridgePid": 7200,
+      "closed": true
+    }
+  ],
+  "limitations": [
+    "只关闭本次临时验收工程；用户原DevEco实例未停止"
+  ]
+}

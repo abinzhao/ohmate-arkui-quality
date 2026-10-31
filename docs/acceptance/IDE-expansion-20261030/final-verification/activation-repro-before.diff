@@ -1,0 +1,20 @@
+--- 
++++ 
+@@ -1582,7 +1582,7 @@
+                 If.pop();
+                 Column.pop();
+                 Scroll.pop();
+-            }, { moduleName: "__harDefaultModuleName__", pagePath: "" });
++            }, { moduleName: "debugkit", pagePath: "" });
+             HdsNavDestination.titleBar({ content: { title: { mainTitle: this.title(name) } }, enableComponentSafeArea: true });
+             HdsNavDestination.bindToScrollable([this.model.scroller(name)]);
+             HdsNavDestination.onBackPressed(() => this.model.back());
+@@ -1730,7 +1730,7 @@
+         }, If);
+         If.pop();
+         this.observeComponentCreation2((elmtId, isInitialRender) => {
+-            HdsNavigation.create(this.model.paths, { moduleName: "__harDefaultModuleName__", pagePath: "", isUserCreateStack: true });
++            HdsNavigation.create(this.model.paths, { moduleName: "debugkit", pagePath: "", isUserCreateStack: true });
+             HdsNavigation.hideTitleBar(true);
+             HdsNavigation.mode(NavigationMode.Stack);
+             HdsNavigation.navDestination({ builder: this.destination.bind(this) });

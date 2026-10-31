@@ -1,0 +1,4 @@
+{
+  "scope" : "read-only desktop lock state; no user credentials or identity",
+  "screenIsLocked" : true
+}

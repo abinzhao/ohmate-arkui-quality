@@ -1,0 +1,10 @@
+--------------------------------------------------------------------------
+All tasks dependencies from hvigor node 'project'
+--------------------------------------------------------------------------
+
+:project:assembleApp
+\--- ::SignApp
+> hvigor [32mFinished ::taskTree... after 1 ms [39m
+> hvigor [32mBUILD SUCCESSFUL in 1 s 304 ms [39m
+
+1 tasks in total: 1 executed, 0 up-to-date

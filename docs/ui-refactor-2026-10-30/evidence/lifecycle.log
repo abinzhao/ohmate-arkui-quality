@@ -1,0 +1,9 @@
+file:///Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/scripts/verify-host-lifecycle.mjs:28
+  throw Error('HOST_STATE_TIMEOUT');
+        ^
+
+Error: HOST_STATE_TIMEOUT
+    at until (file:///Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/scripts/verify-host-lifecycle.mjs:28:9)
+    at async file:///Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/scripts/verify-host-lifecycle.mjs:122:3
+
+Node.js v22.22.0

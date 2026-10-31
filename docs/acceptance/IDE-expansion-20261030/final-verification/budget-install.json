@@ -1,0 +1,66 @@
+{
+  "status": "passed",
+  "cases": [
+    "all-nine-installed-files-match-distribution-in-user-and-isolated-host"
+  ],
+  "files": [
+    {
+      "file": "ohmate/lib/ohmate-deveco-plugin-0.1.0.jar",
+      "expected": "4135db7018f3394ee24101abeb5d8a22af702b0cb130cdc9210e1ba54d167aea",
+      "hash": "4135db7018f3394ee24101abeb5d8a22af702b0cb130cdc9210e1ba54d167aea",
+      "isolatedHostHash": "4135db7018f3394ee24101abeb5d8a22af702b0cb130cdc9210e1ba54d167aea"
+    },
+    {
+      "file": "ohmate/core/LICENSE",
+      "expected": "c5accbbd8546e94c34aed24afe689a617627d18eed5a6c48277e48db57c23851",
+      "hash": "c5accbbd8546e94c34aed24afe689a617627d18eed5a6c48277e48db57c23851",
+      "isolatedHostHash": "c5accbbd8546e94c34aed24afe689a617627d18eed5a6c48277e48db57c23851"
+    },
+    {
+      "file": "ohmate/core/bridge.mjs",
+      "expected": "8867d0ed6d6402b13e7b4a3a73c46923045364593215a127c3cdcc0ef99216b5",
+      "hash": "8867d0ed6d6402b13e7b4a3a73c46923045364593215a127c3cdcc0ef99216b5",
+      "isolatedHostHash": "8867d0ed6d6402b13e7b4a3a73c46923045364593215a127c3cdcc0ef99216b5"
+    },
+    {
+      "file": "ohmate/core/hvigor-plugin.cjs",
+      "expected": "e9c02f013af10fd73329869f91a756a4e5598912da5f7322629bb1889e5d6134",
+      "hash": "e9c02f013af10fd73329869f91a756a4e5598912da5f7322629bb1889e5d6134",
+      "isolatedHostHash": "e9c02f013af10fd73329869f91a756a4e5598912da5f7322629bb1889e5d6134"
+    },
+    {
+      "file": "ohmate/core/knowledge.json.gz",
+      "expected": "2f1ec0eb66bfb8766727e6497dfd6747d1ce4166bc9ad8ad11db774af92f711d",
+      "hash": "2f1ec0eb66bfb8766727e6497dfd6747d1ce4166bc9ad8ad11db774af92f711d",
+      "isolatedHostHash": "2f1ec0eb66bfb8766727e6497dfd6747d1ce4166bc9ad8ad11db774af92f711d"
+    },
+    {
+      "file": "ohmate/core/manifest.json",
+      "expected": "064374ec96135ba52e0a5ecd0f9bfa1a17db28ece5038f8c9209effd64917962",
+      "hash": "064374ec96135ba52e0a5ecd0f9bfa1a17db28ece5038f8c9209effd64917962",
+      "isolatedHostHash": "064374ec96135ba52e0a5ecd0f9bfa1a17db28ece5038f8c9209effd64917962"
+    },
+    {
+      "file": "ohmate/core/ohmate-debug-kit.har",
+      "expected": "4eac27fed27a56b93bf275163bce3105cf92d82535dcd71a508376a1a115d9ba",
+      "hash": "4eac27fed27a56b93bf275163bce3105cf92d82535dcd71a508376a1a115d9ba",
+      "isolatedHostHash": "4eac27fed27a56b93bf275163bce3105cf92d82535dcd71a508376a1a115d9ba"
+    },
+    {
+      "file": "ohmate/core/restore.mjs",
+      "expected": "44aa24d95d4106f02a594cb3adc36a41e5fd5530a73bbe534234781c0cbb4648",
+      "hash": "44aa24d95d4106f02a594cb3adc36a41e5fd5530a73bbe534234781c0cbb4648",
+      "isolatedHostHash": "44aa24d95d4106f02a594cb3adc36a41e5fd5530a73bbe534234781c0cbb4648"
+    },
+    {
+      "file": "ohmate/LICENSE",
+      "expected": "c5accbbd8546e94c34aed24afe689a617627d18eed5a6c48277e48db57c23851",
+      "hash": "c5accbbd8546e94c34aed24afe689a617627d18eed5a6c48277e48db57c23851",
+      "isolatedHostHash": "c5accbbd8546e94c34aed24afe689a617627d18eed5a6c48277e48db57c23851"
+    }
+  ],
+  "limitations": [
+    "Installed file identity only; normal user host is not restarted or claimed to have loaded the new package."
+  ],
+  "zipHash": "0b4a8457b5d80131b60de222ed071b3407037230d0beeae17cce079afe2c48a5"
+}

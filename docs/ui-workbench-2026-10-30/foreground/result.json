@@ -1,0 +1,41 @@
+{
+  "status": "passed",
+  "zipSha256": "e6582b0edefcbf4d8b597a74fd6f6a2bca2a0ce41cf078ac0c0dd090c4eb22ae",
+  "keyboardDriver": "Computer Use press_key; native probes only observe focus, candidate lists and screen pixels",
+  "focusSetup": "Active fixture window; a bounded requestFocusInWindow was used before final filtered-input verification",
+  "slash": {
+    "popup": true,
+    "filter": "/do -> /docs",
+    "downSelection": 2,
+    "upSelection": 1,
+    "enterValue": "/docs",
+    "escapePreservedValue": "/do"
+  },
+  "at": {
+    "key": "Shift+2",
+    "initialCandidates": 18,
+    "filter": "@q -> QualityCard.ets / QualityMath.ets",
+    "acceptedValue": "@\"entry/src/main/ets/utils/QualityMath.ets\"",
+    "referenceLabel": "@ QualityMath.ets"
+  },
+  "contracts": {
+    "count": 6,
+    "status": "incomplete",
+    "missing": [
+      "db05357c5ab237e5f3fc59ef: 泛型调用不在示例支持矩阵中; value: T 无安全示例值",
+      "3fc15f040154cc1bfb4eaffc: 动态或非标识符成员仅提供源码契约"
+    ],
+    "unsupportedExamplesHaveNoCode": true
+  },
+  "kotlin": {
+    "tests": 29,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "limits": [
+    "No successful result is attributed to the attempted Robot key drivers",
+    "Earlier incomplete-focus and IME/proxy observations are retained",
+    "This fixture is not a minimum-host, screen-reader, independent-evaluation or ArkUI runtime validation"
+  ]
+}

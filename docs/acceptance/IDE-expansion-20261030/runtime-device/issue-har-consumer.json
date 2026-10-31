@@ -1,0 +1,14 @@
+{
+  "status": "passed",
+  "cases": [
+    "only-bundled-binary-har-without-source-module",
+    "official-cli-compiled-consumer-with-runtime-bytecode",
+    "removal-restores-consumer-dependencies"
+  ],
+  "harIdentity": "048f0656eecf7f88d19231af087de9584a415151f3ffbc4f28ebb7a78565fb8a",
+  "hapIdentity": "c586ec9d24aa6a1340062c18b3d047d5f4d55b1c32a65eed3fc370a5e9ff7c32",
+  "fixture": "/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-har-consumer-NdTzdk",
+  "limitations": [
+    "仅独立HAR消费编译；未签名、未执行设备功能"
+  ]
+}

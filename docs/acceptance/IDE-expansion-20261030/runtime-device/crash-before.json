@@ -1,0 +1,19 @@
+{
+  "status": "failed",
+  "suite": "crash",
+  "cases": [
+    "F8: 真实崩溃前明确确认",
+    "F8: 取消不终止Demo",
+    "F8: 标记已落盘且未捕获异常实际终止进程",
+    "F8: 重启后收到真实系统Crash",
+    "F8: 系统事件按session/build/time关联上一会话"
+  ],
+  "limitations": [
+    "API26 手机模拟器 UI 验证，非物理设备或官方独立指标",
+    "记录本机签名HAP哈希；设备安装目录不可读，安装身份另以官方run日志核对"
+  ],
+  "runnerHash": "b503def75310ea457c24e0eb95b490e82068aceed3aa206c0fcf6145f41c7438",
+  "sourceHash": "b82730ab8c58f7ec2f924df01a0316131e2a1634ca2de773b0b74114123f238c",
+  "builtHapHash": "50bad0f194763532a67d491a0ba5194d6550772f6721d53b2035d94fcbe56dee",
+  "error": "Error: 滚动后仍未找到目标：导出关联会话"
+}

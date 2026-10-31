@@ -1,0 +1,5 @@
+five-real-fixed-project-scans: passed
+hundred-document-edits-coalesced-to-latest-input: passed
+context-and-scan-history-bounded-at-100: passed
+pressure-project-close-releases-owned-bridge: passed
+507文件工程扫描往返p95 611.4ms

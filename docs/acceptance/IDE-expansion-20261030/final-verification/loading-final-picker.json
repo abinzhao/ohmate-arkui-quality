@@ -1,0 +1,23 @@
+{
+  "status": "passed",
+  "suite": "picker",
+  "cases": [
+    "F8: 取消系统另存保留原问题包",
+    "F8: 系统Picker选择本机目录",
+    "F8: 系统Picker写出问题包",
+    "F8: 系统Picker读回且校验问题包",
+    "F8: 只读回放不展示当前会话写入操作",
+    "F8: 只读回放包含本次导出的实际标记",
+    "F8: 取消导入保留已打开回放",
+    "F8: 可返回当前采集会话"
+  ],
+  "limitations": [
+    "API26 手机模拟器 UI 验证，非物理设备或官方独立指标",
+    "记录本机签名HAP哈希；设备安装目录不可读，安装身份另以官方run日志核对",
+    "公开文档目录不对HDC开放；系统Picker读回后由产品执行CRC/SHA校验，并在UI核对本次标记"
+  ],
+  "runnerHash": "4c71745432b7ffcafbdea3774d34d0bde5c585b2e3d7b8b27145e8f630d1819f",
+  "sourceHash": "23f7912ffebc80074634b49720bbf269fbaaaaab4c52bcc9515411b595941a4e",
+  "builtHapHash": "616dea8128106d90c41041b38a33bdccdb9d6a33b405272d9ee416a8d0a45fe0",
+  "savedName": "last-issue-1793433387706.zip"
+}

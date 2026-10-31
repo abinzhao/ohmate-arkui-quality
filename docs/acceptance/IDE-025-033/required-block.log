@@ -1,0 +1,10 @@
+> hvigor [91mERROR: Failed ::ohmateScan... [39m
+> hvigor [91mERROR: QUALITY: completed，1 条风险，报告 /private/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-hvigor-host-7WB90a/project/.ohmate/reports
+
+[31m* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --debug option to get more log output.
+[39m
+> hvigor [91mERROR: BUILD FAILED in 829 ms [39m
+
+0 task in total: 0 executed, 0 up-to-date.

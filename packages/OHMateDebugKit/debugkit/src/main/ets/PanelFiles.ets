@@ -1,0 +1,61 @@
+import { common } from '@kit.AbilityKit';
+import { fileIo } from '@kit.CoreFileKit';
+import lazy { picker } from '@kit.CoreFileKit';
+
+/** User-selected URIs only; archives remain bounded and are never extracted to disk. */
+export class PanelFiles {
+  private context: common.UIAbilityContext;
+  constructor(context: common.UIAbilityContext) { this.context = context; }
+  async readIssue(): Promise<Uint8Array | undefined> {
+    const paths = await new picker.DocumentViewPicker(this.context).select({
+      maxSelectNumber: 1, fileSuffixFilters: ['OHMate 问题包|.zip']
+    });
+    if (!paths.length) { return undefined; }
+    const file = await fileIo.open(paths[0], fileIo.OpenMode.READ_ONLY);
+    try {
+      const stat = await fileIo.stat(file.fd);
+      if (!stat.isFile() || stat.size < 22 || stat.size > 16777216) { throw new Error('问题包大小须为22B–16MiB'); }
+      const bytes = new Uint8Array(stat.size);
+      let offset = 0;
+      while (offset < bytes.length) {
+        const buffer = new ArrayBuffer(Math.min(65536, bytes.length - offset));
+        const count = await fileIo.read(file.fd, buffer);
+        if (count <= 0) { throw new Error('问题包读取不完整'); }
+        bytes.set(new Uint8Array(buffer, 0, count), offset); offset += count;
+      }
+      return bytes;
+    } finally { await fileIo.close(file); }
+  }
+  async save(path: string): Promise<boolean> {
+    // Called only with an IssueExport-owned path, never an imported attachment name.
+    const source = await fileIo.open(path, fileIo.OpenMode.READ_ONLY);
+    try {
+      const stat = await fileIo.stat(source.fd);
+      if (!stat.isFile() || stat.size > 16777216) { throw new Error('导出文件超过16MiB'); }
+      const name = path.slice(path.lastIndexOf('/') + 1), dot = name.lastIndexOf('.');
+      const exportName = dot > 0 ? name.slice(0, dot) + '-' + Date.now() + name.slice(dot) : name + '-' + Date.now();
+      const selected = await new picker.DocumentViewPicker(this.context).save({
+        newFileNames: [exportName]
+      });
+      if (!selected.length) { return false; }
+      const target = await fileIo.open(selected[0], fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC);
+      try {
+        let remaining = stat.size;
+        while (remaining > 0) {
+          const buffer = new ArrayBuffer(Math.min(65536, remaining));
+          const count = await fileIo.read(source.fd, buffer);
+          if (count <= 0) { throw new Error('导出源文件读取不完整'); }
+          let written = 0;
+          while (written < count) {
+            const n = await fileIo.write(target.fd, buffer.slice(written, count));
+            if (n <= 0) { throw new Error('导出写入不完整'); }
+            written += n;
+          }
+          remaining -= count;
+        }
+        await fileIo.fsync(target.fd);
+      } finally { await fileIo.close(target); }
+      return true;
+    } finally { await fileIo.close(source); }
+  }
+}

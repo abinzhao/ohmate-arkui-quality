@@ -1,0 +1,815 @@
+> hvigor [32mstart to execute ohpm install[39m
+[32minstall completed in 0s 29ms[39m
+> hvigor [32mFinished ::ohmateBuildPolicy... after 168 ms [39m
+> hvigor [32mFinished :debugkit:ohmatePolicyGate... after 1 ms [39m
+> hvigor [32mUP-TO-DATE :debugkit:default@PreBuild...  [39m
+> hvigor [32mUP-TO-DATE :debugkit:ohosTest@PreBuild...  [39m
+> hvigor [32mFinished :debugkit:default@ProcessOHPackageJson... after 1 ms [39m
+> hvigor [32mUP-TO-DATE :debugkit:default@CreateHarBuildProfile...  [39m
+> hvigor [32mUP-TO-DATE :debugkit:default@CreateHarModuleInfo...  [39m
+> hvigor [32mFinished :debugkit:default@ConfigureCmake... after 1 ms [39m
+> hvigor [32mUP-TO-DATE :debugkit:default@MergeProfile...  [39m
+> hvigor [32mFinished :debugkit:default@BeforeGenerateDeviceCoverage... after 1 ms [39m
+> hvigor [32mUP-TO-DATE :debugkit:default@GeneratePkgContextInfo...  [39m
+> hvigor [32mFinished :debugkit:default@ProcessIntegratedHsp... after 1 ms [39m
+> hvigor [32mFinished :debugkit:default@ProcessModulePrivacyProfile... after 1 ms [39m
+> hvigor [32mFinished :debugkit:ohosTest@CreateHarModuleInfo... after 1 ms [39m
+> hvigor [32mUP-TO-DATE :debugkit:ohosTest@GenerateMetadata...  [39m
+> hvigor [32mFinished :debugkit:ohosTest@ConfigureCmake... after 1 ms [39m
+> hvigor [32mUP-TO-DATE :debugkit:ohosTest@MergeProfile...  [39m
+> hvigor [32mUP-TO-DATE :debugkit:ohosTest@CreateBuildProfile...  [39m
+> hvigor [32mFinished :debugkit:ohosTest@PreCheckSyscap... after 1 ms [39m
+> hvigor [32mUP-TO-DATE :debugkit:ohosTest@GenerateOhosTestTemplate...  [39m
+> hvigor [32mFinished :debugkit:ohosTest@GenerateDeviceCoverage... after 1 ms [39m
+> hvigor [32mUP-TO-DATE :debugkit:ohosTest@GeneratePkgContextInfo...  [39m
+> hvigor [32mFinished :debugkit:ohosTest@GeneratePkgSdkInfo... after 1 ms [39m
+> hvigor [32mFinished :debugkit:ohosTest@ProcessIntegratedHsp... after 1 ms [39m
+> hvigor [32mFinished :debugkit:default@BuildNativeWithCmake... after 1 ms [39m
+> hvigor [32mUP-TO-DATE :debugkit:default@ProcessProfile...  [39m
+> hvigor [32mFinished :debugkit:default@ProcessRouterMap... after 1 ms [39m
+> hvigor [32mFinished :debugkit:default@ProcessShareConfig... after 1 ms [39m
+> hvigor [32mFinished :debugkit:default@ProcessStartupConfig... after 1 ms [39m
+> hvigor [32mFinished :debugkit:ohosTest@BuildNativeWithCmake... after 1 ms [39m
+> hvigor [32mUP-TO-DATE :debugkit:ohosTest@MakePackInfo...  [39m
+> hvigor [32mFinished :debugkit:ohosTest@SyscapTransform... after 1 ms [39m
+> hvigor [32mUP-TO-DATE :debugkit:ohosTest@ProcessProfile...  [39m
+> hvigor [32mFinished :debugkit:ohosTest@ProcessRouterMap... after 1 ms [39m
+> hvigor [32mFinished :debugkit:ohosTest@ProcessShareConfig... after 1 ms [39m
+> hvigor [32mFinished :debugkit:ohosTest@ProcessStartupConfig... after 1 ms [39m
+> hvigor [32mFinished :debugkit:default@BuildNativeWithNinja... after 1 ms [39m
+> hvigor [32mUP-TO-DATE :debugkit:default@ProcessResource...  [39m
+> hvigor [32mFinished :debugkit:default@GenerateLoaderJson... after 4 ms [39m
+> hvigor [32mFinished :debugkit:ohosTest@BuildNativeWithNinja... after 1 ms [39m
+> hvigor [32mUP-TO-DATE :debugkit:ohosTest@ProcessResource...  [39m
+> hvigor [32mUP-TO-DATE :debugkit:ohosTest@GenerateLoaderJson...  [39m
+> hvigor [32mUP-TO-DATE :debugkit:default@ProcessLibs...  [39m
+> hvigor [32mUP-TO-DATE :debugkit:default@CompileResource...  [39m
+> hvigor [32mUP-TO-DATE :debugkit:ohosTest@ProcessLibs...  [39m
+> hvigor [32mUP-TO-DATE :debugkit:ohosTest@CompileResource...  [39m
+> hvigor [32mUP-TO-DATE :debugkit:default@DoNativeStrip...  [39m
+> hvigor [32mFinished :debugkit:default@ProcessObfuscationFiles... after 1 ms [39m
+> hvigor [32mUP-TO-DATE :debugkit:ohosTest@DoNativeStrip...  [39m
+> hvigor [32mFinished :debugkit:ohosTest@OhosTestBuildJS... after 1 ms [39m
+> hvigor [32mUP-TO-DATE :debugkit:default@CacheNativeLibs...  [39m
+> hvigor [32mUP-TO-DATE :debugkit:ohosTest@CacheNativeLibs...  [39m
+> hvigor [33mWARN: [33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:19:55
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:23:49
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:30:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:30:58
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:45:23
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:45:57
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:46:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:47:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:47:40
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:48:35
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:51:57
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:52:16
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:52:34
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:52:67
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:63:23
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:64:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:65:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:65:40
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:66:19
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:74:55
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:75:15
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:75:32
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:78:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:85:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:90:30
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:99:24
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:99:54
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:99:67
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:100:24
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:101:33
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:106:38
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:110:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:111:32
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:112:20
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:116:35
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:137:23
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:138:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:139:15
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:139:37
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:140:32
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:144:34
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:145:18
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:145:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:153:33
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:161:64
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:163:50
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:174:64
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:175:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:175:34
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:176:20
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:201:34
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:220:25
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:222:51
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:223:57
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:225:29
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:226:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:234:24
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:236:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:266:37
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:267:56
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:275:37
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:276:56
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:279:51
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:281:19
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:284:30
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:308:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformDiagnostics.ets:18:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformDiagnostics.ets:26:24
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformDiagnostics.ets:28:15
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformDiagnostics.ets:30:33
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformDiagnostics.ets:31:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformDiagnostics.ets:33:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformDiagnostics.ets:48:33
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformDiagnostics.ets:52:68
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformDiagnostics.ets:53:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformDiagnostics.ets:53:34
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformDiagnostics.ets:54:20
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformDiagnostics.ets:187:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/RuntimeInfo.ets:58:38
+ To use this API, you need to apply for the permissions: ohos.permission.GET_NETWORK_INFO
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/RuntimeInfo.ets:61:49
+ To use this API, you need to apply for the permissions: ohos.permission.GET_NETWORK_INFO
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/RuntimeInfo.ets:94:44
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/WebDebug.ets:137:37
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/WebDebug.ets:145:79
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/WebDebug.ets:146:82
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/WebDebug.ets:148:62
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/WebDebug.ets:154:37
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/WebDebug.ets:155:62
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/WebDebug.ets:157:29
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/WebDebug.ets:159:19
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/WebDebug.ets:174:16
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformArchive.ets:10:25
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformArchive.ets:11:12
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformArchive.ets:12:19
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformArchive.ets:20:35
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformArchive.ets:25:32
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformArchive.ets:34:27
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformArchive.ets:41:35
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformArchive.ets:44:32
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformArchive.ets:49:27
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/IssueExport.ets:79:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/IssueExport.ets:80:15
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/IssueExport.ets:80:32
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/IssueExport.ets:81:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/IssueExport.ets:84:35
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/IssueExport.ets:87:30
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:13:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:15:33
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:16:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:21:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:26:30
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:30:33
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:32:33
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:33:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:38:35
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:43:38
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:47:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:53:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:54:32
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:56:30
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/DebugPanelModel.ets:173:52
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/DebugOverlay.ets:109:37
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/DebugOverlay.ets:123:61
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/DebugOverlay.ets:127:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformNetwork.ets:20:35
+ To use this API, you need to apply for the permissions: ohos.permission.INTERNET
+[39m[39m
+[39m
+> hvigor [32mFinished :debugkit:default@HarCompileArkTS... after 2 s 434 ms [39m
+> hvigor [32mFinished :debugkit:default@ProcessHarArtifacts... after 50 ms [39m
+> hvigor [33mWARN: [33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:19:55
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:23:49
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:30:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:30:58
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:45:23
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:45:57
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:46:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:47:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:47:40
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:48:35
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:51:57
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:52:16
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:52:34
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:52:67
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:63:23
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:64:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:65:14
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:65:40
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:66:19
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:74:55
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:75:15
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:75:32
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:78:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:85:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:90:30
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:99:24
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:99:54
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:99:67
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:100:24
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:101:33
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:106:38
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:110:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:111:32
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:112:20
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:116:35
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:137:23
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:138:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:139:15
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:139:37
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:140:32
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:144:34
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:145:18
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:145:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:153:33
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:161:64
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:163:50
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:174:64
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:175:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:175:34
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:176:20
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:201:34
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:220:25
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:222:51
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:223:57
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:225:29
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:226:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:234:24
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:236:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:266:37
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:267:56
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:275:37
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:276:56
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:279:51
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:281:19
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:284:30
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformStorage.ets:308:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformDiagnostics.ets:18:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformDiagnostics.ets:26:24
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformDiagnostics.ets:28:15
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformDiagnostics.ets:30:33
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformDiagnostics.ets:31:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformDiagnostics.ets:33:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformDiagnostics.ets:48:33
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformDiagnostics.ets:52:68
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformDiagnostics.ets:53:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformDiagnostics.ets:53:34
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformDiagnostics.ets:54:20
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformDiagnostics.ets:187:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/RuntimeInfo.ets:58:38
+ To use this API, you need to apply for the permissions: ohos.permission.GET_NETWORK_INFO
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/RuntimeInfo.ets:61:49
+ To use this API, you need to apply for the permissions: ohos.permission.GET_NETWORK_INFO
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/RuntimeInfo.ets:94:44
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/WebDebug.ets:137:37
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/WebDebug.ets:145:79
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/WebDebug.ets:146:82
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/WebDebug.ets:148:62
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/WebDebug.ets:154:37
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/WebDebug.ets:155:62
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/WebDebug.ets:157:29
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/WebDebug.ets:159:19
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/WebDebug.ets:174:16
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformArchive.ets:10:25
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformArchive.ets:11:12
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformArchive.ets:12:19
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformArchive.ets:20:35
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformArchive.ets:25:32
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformArchive.ets:34:27
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformArchive.ets:41:35
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformArchive.ets:44:32
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformArchive.ets:49:27
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/IssueExport.ets:79:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/IssueExport.ets:80:15
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/IssueExport.ets:80:32
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/IssueExport.ets:81:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/IssueExport.ets:84:35
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/IssueExport.ets:87:30
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:13:31
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:15:33
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:16:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:21:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:26:30
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:30:33
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:32:33
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:33:17
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:38:35
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:43:38
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:47:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:53:22
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:54:32
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PanelFiles.ets:56:30
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/DebugPanelModel.ets:173:52
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/DebugOverlay.ets:109:37
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/DebugOverlay.ets:123:61
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/DebugOverlay.ets:127:36
+ Function may throw exceptions. Special handling is required.
+[39m[39m
+[33mWARN: [33m[33mArkTS:WARN File: /private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit/debugkit/src/main/ets/PlatformNetwork.ets:20:35
+ To use this API, you need to apply for the permissions: ohos.permission.INTERNET
+[39m[39m
+[39m
+> hvigor [32mFinished :debugkit:ohosTest@OhosTestCompileArkTS... after 2 s 480 ms [39m
+> hvigor [32mFinished :debugkit:ohosTest@OhosTestCopyMockConfigJson... after 1 ms [39m
+> hvigor [32mUP-TO-DATE :debugkit:ohosTest@GeneratePkgModuleJson...  [39m
+> hvigor [32mFinished :debugkit:ohosTest@ProcessCompiledResources... after 1 ms [39m
+> hvigor [32mFinished :debugkit:default@PackageHar... after 43 ms [39m
+> hvigor [32mFinished :debugkit:ohosTest@PackageHap... after 209 ms [39m
+> hvigor [32mFinished :debugkit:ohosTest@SignHap... after 745 ms [39m
+> hvigor [32mFinished install haps[39m
+> hvigor [32mFinished :debugkit:default@GenerateDeviceCoverage... after 2 s 417 ms [39m
+> hvigor [32mFinished :debugkit:onDeviceTest... after 1 ms [39m
+> hvigor [32mBUILD SUCCESSFUL in 8 s 243 ms [39m
+
+63 tasks in total: 37 executed, 26 up-to-date

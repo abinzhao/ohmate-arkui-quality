@@ -1,0 +1,588 @@
+{
+  "id": "ui-error-check-now",
+  "data": {
+    "windows": "com.intellij.openapi.wm.impl.IdeFrameImpl 1920x859 showing=true project-ui-pass\ncom.intellij.openapi.ui.impl.DialogWrapperPeerImpl$MyDialog 444x389 showing=true Add local model",
+    "visibleButtons": [
+      {
+        "name": null,
+        "text": "Enable Chinese and Restart",
+        "enabled": true
+      },
+      {
+        "name": "ohmate.settings-close",
+        "text": "",
+        "enabled": true
+      },
+      {
+        "name": "ohmate.settings-model-add",
+        "text": "Add model",
+        "enabled": true
+      },
+      {
+        "name": "ohmate.settings-trae-enabled",
+        "text": "TRAE CLI model test provider",
+        "enabled": true
+      },
+      {
+        "name": "ohmate.settings-trae-edit",
+        "text": "Configure CLI",
+        "enabled": true
+      },
+      {
+        "name": "ohmate.settings-trae-test",
+        "text": "Test connection",
+        "enabled": true
+      },
+      {
+        "name": "ohmate.settings-active-model",
+        "text": "Use as active model",
+        "enabled": true
+      },
+      {
+        "name": "ohmate.settings-dialog-cancel",
+        "text": "Cancel",
+        "enabled": true
+      },
+      {
+        "name": "ohmate.settings-dialog-confirm",
+        "text": "Save",
+        "enabled": true
+      }
+    ],
+    "controls": ": <html>\n  <head>\n    \n  </head>\n  <body>\n    <div>\n      <b>Chinese (Simplified) &#31616;&#20307;&#20013;&#25991; Language is available</b><br>It \n      can be changed later in Settings\n    </div>\n  </body>\n</html>\n\nJButton: Enable Chinese and Restart enabled=true showing=true\nLabel: Don't ask again\nLabel: Project\nLabel: Project\nLabel: OHMate\nLabel: Sessions\nWorkbenchButton:  enabled=true showing=false\nList: 组件与工具文档 · completed · 0 条风险\n组件与工具文档 · failed · Core 已失败，请显式重试\n组件与工具文档 · completed · 0 条风险\n工程配置 · completed\n报告导出 · completed · 已导出 export.html\n组件与工具文档 · completed · 0 条风险\n组件与工具文档 · cancelled\n工程配置 · cancelled\nLabel: Project configuration\nLabel: Cancelled\nWorkbenchButton:  enabled=true showing=false\n: Run a task with a command\n: Type / to choose a command, or select a task below\n: Results and Evidence stay in the current project\nWorkbenchButton:  enabled=true showing=false\nLabel: /scan\nQualityText: ArkUI quality scan\nWorkbenchButton:  enabled=true showing=false\nLabel: /docs\nQualityText: Component docs\nWorkbenchButton:  enabled=true showing=false\nLabel: /crash\nQualityText: Crash candidates\nWorkbenchButton:  enabled=true showing=false\nLabel: /context\nQualityText: Project context\nWorkbenchButton:  enabled=true showing=false\nLabel: /integration\nQualityText: Quality integration\nWorkbenchButton:  enabled=true showing=false\nLabel: /build\nQualityText: Build checks\nWorkbenchButton: Guide enabled=true showing=false\nWorkbenchButton:  enabled=true showing=false\nLabel: Guide\nQualityText: 01  Scan a page\nQualityText: Open a project .ets file and scan the current file or project. Unsaved text is included; inputs are checked again before navigation or fixes.\nQualityText: 02  Generate docs\nQualityText: Extract components / utils contracts. Search the catalog, read details and preview the HTML site. Example compilation is reported separately.\nQualityText: 03  Analyze a crash\nQualityText: Select a local faultlog, JSON or ZIP. Facts, missing evidence and local model suggestions are displayed separately.\nQualityText: 04  Integrate a project\nQualityText: Use /integration to preview integration, then save and sync. The Tools tab provides recovery, removal and package export.\nQualityText: Component and utility docs\nLabel: Docs\nQualityText: Component and utility docs\nQualityText: Completed\nQualityText: Docs · Completed\n4 contracts\nWorkbenchHtmlPane: <html>\n  <head>\n\n  </head>\n  <body>\n    <p style=\"margin-top: 0\">\n      \n    </p>\n  </body>\n</html>\n\nWorkbenchToggle: Results enabled=true showing=false\nWorkbenchToggle: Read enabled=true showing=false\nWorkbenchToggle: Evidence enabled=true showing=false\nWorkbenchButton:  enabled=true showing=false\nWorkbenchButton: Retry enabled=true showing=false\nWorkbenchButton: Export enabled=true showing=false\nWorkbenchButton: Apply plan enabled=false showing=false\nWorkbenchButton: Crash source enabled=true showing=false\nWorkbenchToggle: All enabled=true showing=false\nWorkbenchToggle: Structure enabled=true showing=false\nWorkbenchToggle: State enabled=true showing=false\nWorkbenchToggle: Attribute enabled=true showing=false\nList: \nWorkbenchHtmlPane: <html>\n  <head>\n\n  </head>\n  <body>\n    <p style=\"margin-top: 0\">\n      \n    </p>\n  </body>\n</html>\n\nWorkbenchButton: Locate finding enabled=false showing=false\nWorkbenchHtmlPane: <html>\n  <head>\n    <style type=\"text/css\">\n      <!--\n        body { font-family: Helvetica Neue; font-size: 12px; color: #dfe1e5; margin-top: 8px; margin-right: 8px; margin-bottom: 8px; margin-left: 8px }\n        h1 { font-size: 14px; margin-top: 8px; margin-bottom: 8px }\n        h2 { font-size: 13px; margin-top: 10px; margin-bottom: 5px }\n        p { margin-top: 0; margin-bottom: 4px }\n        pre { font-family: monospace; font-size: 11px; background-color: #35373b; background-repeat: repeat; background-attachment: scroll; padding-top: 8px; padding-right: 8px; padding-bottom: 8px; padding-left: 8px }\n        code { color: #4c8dff }\n        table { border-spacing: 0 }\n        td { padding-top: 5px; padding-right: 5px; padding-bottom: 5px; padding-left: 5px; border-bottom-color: #3e4044; border-bottom-style: solid; border-bottom-width: 1px }\n        th { padding-top: 5px; padding-right: 5px; padding-bottom: 5px; padding-left: 5px; border-bottom-color: #3e4044; border-bottom-style: solid; border-bottom-width: 1px }\n      -->\n    </style>\n    \n  </head>\n  <body>\n    <p>\n      <span style=\"background-color: #303c51\"><font color=\"#4c8dff\"><b>Docs</b></font></span> \n      &#183; <span style=\"background-color: #30413b\"><font color=\"#4caf7a\"><b>Completed</b></font></span>\n    </p>\n    <h2>\n      completionRatio\n    </h2>\n    <p>\n      <span style=\"background-color: #303c51\"><font color=\"#4c8dff\"><b>Function</b></font></span> \n      &#183; <span style=\"background-color: #464032\"><font color=\"#d9a742\"><b>Not \n      compiled</b></font></span>\n    </p>\n    <p>\n      entry/src/main/ets/utils/QualityMath.ets\n    </p>\n    <p>\n      &#35745;&#31639;&#24050;&#23436;&#25104;&#39033;&#30446;&#21344;&#27604;&#12290;\n    </p>\n    <h2>\n      Signature &#183; Original\n    </h2>\n    <pre><span><font color=\"#4c8dff\">export</font></span> <span><font color=\"#4c8dff\">function</font></span> completionRatio(completed: <span><font color=\"#4c8dff\">number</font></span>, total: <span><font color=\"#4c8dff\">number</font></span>): <span><font color=\"#4c8dff\">number</font></span></pre>\n    <h2>\n      Parameters / properties / events\n    </h2>\n    <p>\n      <b>completed</b> &#183; <span style=\"background-color: #303c51\"><font color=\"#4c8dff\"><b>Required</b></font></span>\n    </p>\n    <pre><span><font color=\"#4c8dff\">number</font></span></pre>\n    <p>\n      <b>total</b> &#183; <span style=\"background-color: #303c51\"><font color=\"#4c8dff\"><b>Required</b></font></span>\n    </p>\n    <pre><span><font color=\"#4c8dff\">number</font></span></pre>\n    <h2>\n      Return type\n    </h2>\n    <pre><span><font color=\"#4c8dff\">number</font></span></pre>\n    <h2>\n      Invocation example\n    </h2>\n    <p>\n      Not compiled\n    </p>\n    <pre><span><font color=\"#4c8dff\">import</font></span> { completionRatio <span><font color=\"#4c8dff\">as</font></span> Subject } <span><font color=\"#4c8dff\">from</font></span> <span><font color=\"#4caf7a\">'../utils/QualityMath'</font></span>;\n\n<span><font color=\"#4c8dff\">@ComponentV2</font></span>\n<span><font color=\"#4c8dff\">export</font></span> <span><font color=\"#4c8dff\">struct</font></span> OHMate_1375ba93d3ea {\n  <span><font color=\"#4c8dff\">private</font></span> verifyContract(): <span><font color=\"#4c8dff\">void</font></span> {\n    Subject(<span><font color=\"#d9a742\">1</font></span>, <span><font color=\"#d9a742\">1</font></span>);\n  }\n  build() {\n    Column() {\n      Text(<span><font color=\"#4caf7a\">'OHMate contract example'</font></span>)\n    }\n  }\n}</pre>\n    <h2>\n      QualityMath.remaining\n    </h2>\n    <p>\n      <span style=\"background-color: #303c51\"><font color=\"#4c8dff\"><b>Method</b></font></span> \n      &#183; <span style=\"background-color: #464032\"><font color=\"#d9a742\"><b>Not \n      compiled</b></font></span>\n    </p>\n    <p>\n      entry/src/main/ets/utils/QualityMath.ets\n    </p>\n    <p>\n      \n    </p>\n    <h2>\n      Signature &#183; Original\n    </h2>\n    <pre><span><font color=\"#4c8dff\">static</font></span> remaining(completed: <span><font color=\"#4c8dff\">number</font></span>, total: <span><font color=\"#4c8dff\">number</font></span>): <span><font color=\"#4c8dff\">number</font></span></pre>\n    <h2>\n      Parameters / properties / events\n    </h2>\n    <p>\n      <b>completed</b> &#183; <span style=\"background-color: #303c51\"><font color=\"#4c8dff\"><b>Required</b></font></span>\n    </p>\n    <pre><span><font color=\"#4c8dff\">number</font></span></pre>\n    <p>\n      <b>total</b> &#183; <span style=\"background-color: #303c51\"><font color=\"#4c8dff\"><b>Required</b></font></span>\n    </p>\n    <pre><span><font color=\"#4c8dff\">number</font></span></pre>\n    <h2>\n      Return type\n    </h2>\n    <pre><span><font color=\"#4c8dff\">number</font></span></pre>\n    <h2>\n      Invocation example\n    </h2>\n    <p>\n      Not compiled\n    </p>\n    <pre><span><font color=\"#4c8dff\">import</font></span> { QualityMath <span><font color=\"#4c8dff\">as</font></span> Subject } <span><font color=\"#4c8dff\">from</font></span> <span><font color=\"#4caf7a\">'../utils/QualityMath'</font></span>;\n\n<span><font color=\"#4c8dff\">@ComponentV2</font></span>\n<span><font color=\"#4c8dff\">export</font></span> <span><font color=\"#4c8dff\">struct</font></span> OHMate_4116bd75928a {\n  <span><font color=\"#4c8dff\">private</font></span> verifyContract(): <span><font color=\"#4c8dff\">void</font></span> {\n    Subject.remaining(<span><font color=\"#d9a742\">1</font></span>, <span><font color=\"#d9a742\">1</font></span>);\n  }\n  build() {\n    Column() {\n      Text(<span><font color=\"#4caf7a\">'OHMate contract example'</font></span>)\n    }\n  }\n}</pre>\n    <h2>\n      QualityMath.formatRatio\n    </h2>\n    <p>\n      <span style=\"background-color: #303c51\"><font color=\"#4c8dff\"><b>Method</b></font></span> \n      &#183; <span style=\"background-color: #464032\"><font color=\"#d9a742\"><b>Not \n      compiled</b></font></span>\n    </p>\n    <p>\n      entry/src/main/ets/utils/QualityMath.ets\n    </p>\n    <p>\n      \n    </p>\n    <h2>\n      Signature &#183; Original\n    </h2>\n    <pre>formatRatio(value: <span><font color=\"#4c8dff\">number</font></span>): <span><font color=\"#4c8dff\">string</font></span></pre>\n    <h2>\n      Parameters / properties / events\n    </h2>\n    <p>\n      <b>value</b> &#183; <span style=\"background-color: #303c51\"><font color=\"#4c8dff\"><b>Required</b></font></span>\n    </p>\n    <pre><span><font color=\"#4c8dff\">number</font></span></pre>\n    <h2>\n      Return type\n    </h2>\n    <pre><span><font color=\"#4c8dff\">string</font></span></pre>\n    <h2>\n      Invocation example\n    </h2>\n    <p>\n      Not compiled\n    </p>\n    <pre><span><font color=\"#4c8dff\">import</font></span> { QualityMath <span><font color=\"#4c8dff\">as</font></span> Subject } <span><font color=\"#4c8dff\">from</font></span> <span><font color=\"#4caf7a\">'../utils/QualityMath'</font></span>;\n\n<span><font color=\"#4c8dff\">@ComponentV2</font></span>\n<span><font color=\"#4c8dff\">export</font></span> <span><font color=\"#4c8dff\">struct</font></span> OHMate_83fd3a3ff0c2 {\n  <span><font color=\"#4c8dff\">private</font></span> verifyContract(): <span><font color=\"#4c8dff\">void</font></span> {\n    <span><font color=\"#4c8dff\">const</font></span> subject: Subject = <span><font color=\"#4c8dff\">new</font></span> Subject();\n    subject.formatRatio(<span><font color=\"#d9a742\">1</font></span>);\n  }\n  build() {\n    Column() {\n      Text(<span><font color=\"#4caf7a\">'OHMate contract example'</font></span>)\n    }\n  }\n}</pre>\n    <h2>\n      QualityCard\n    </h2>\n    <p>\n      <span style=\"background-color: #303c51\"><font color=\"#4c8dff\"><b>Component</b></font></span> \n      &#183; <span style=\"background-color: #464032\"><font color=\"#d9a742\"><b>Not \n      compiled</b></font></span>\n    </p>\n    <p>\n      entry/src/main/ets/components/QualityCard.ets\n    </p>\n    <p>\n      &#23637;&#31034;&#36136;&#37327;&#29366;&#24577;&#65292;&#29238;&#32452;&#20214;&#21487;&#20256;&#20837;&#26631;&#39064;&#24182;&#25509;&#25910;&#28857;&#20987;&#20107;&#20214;&#12290;\n    </p>\n    <h2>\n      Signature &#183; Original\n    </h2>\n    <pre><span><font color=\"#4c8dff\">@ComponentV2</font></span>\n<span><font color=\"#4c8dff\">export</font></span> <span><font color=\"#4c8dff\">struct</font></span> QualityCard {\n  <span><font color=\"#4c8dff\">@Param</font></span> title: <span><font color=\"#4c8dff\">string</font></span> = <span><font color=\"#4caf7a\">'&#36136;&#37327;&#29366;&#24577;'</font></span>;\n  <span><font color=\"#4c8dff\">@Event</font></span> onPick: (value: <span><font color=\"#4c8dff\">string</font></span>) =&gt; <span><font color=\"#4c8dff\">void</font></span> = (value: <span><font color=\"#4c8dff\">string</font></span>): <span><font color=\"#4c8dff\">void</font></span> =&gt; {};\n\n  build() {\n    Column() {\n      Text(<span><font color=\"#4c8dff\">this</font></span>.title)\n        .onClick(() =&gt; { <span><font color=\"#4c8dff\">this</font></span>.onPick(<span><font color=\"#4c8dff\">this</font></span>.title); })\n    }\n  }\n}</pre>\n    <h2>\n      Parameters / properties / events\n    </h2>\n    <p>\n      <b>title</b> &#183; <span style=\"background-color: #303c51\"><font color=\"#4c8dff\"><b>Optional</b></font></span>\n    </p>\n    <pre><span><font color=\"#4c8dff\">string</font></span></pre>\n    <p>\n      Default value\n    </p>\n    <pre><span><font color=\"#4caf7a\">'&#36136;&#37327;&#29366;&#24577;'</font></span></pre>\n    <p>\n      <b>onPick</b> &#183; <span style=\"background-color: #303c51\"><font color=\"#4c8dff\"><b>Optional</b></font></span>\n    </p>\n    <pre>(value: <span><font color=\"#4c8dff\">string</font></span>) =&gt; <span><font color=\"#4c8dff\">void</font></span></pre>\n    <p>\n      Default value\n    </p>\n    <pre>(value: <span><font color=\"#4c8dff\">string</font></span>): <span><font color=\"#4c8dff\">void</font></span> =&gt; {}</pre>\n    <h2>\n      Return type\n    </h2>\n    <pre>ArkUI</pre>\n    <h2>\n      Invocation example\n    </h2>\n    <p>\n      Not compiled\n    </p>\n    <pre><span><font color=\"#4c8dff\">import</font></span> { QualityCard <span><font color=\"#4c8dff\">as</font></span> Subject } <span><font color=\"#4c8dff\">from</font></span> <span><font color=\"#4caf7a\">'../components/QualityCard'</font></span>;\n\n<span><font color=\"#4c8dff\">@ComponentV2</font></span>\n<span><font color=\"#4c8dff\">export</font></span> <span><font color=\"#4c8dff\">struct</font></span> OHMate_e9e7debd0430 {\n  build() {\n    Column() {\n      Subject()\n    }\n  }\n}</pre>\n  </body>\n</html>\n\nWorkbenchHtmlPane: <html>\n  <head>\n\n  </head>\n  <body>\n    <p style=\"margin-top: 0\">\n      \n    </p>\n  </body>\n</html>\n\nWorkbenchButton:  enabled=true showing=false\nWorkbenchHtmlPane: <html>\n  <head>\n\n  </head>\n  <body>\n    <p style=\"margin-top: 0\">\n      \n    </p>\n  </body>\n</html>\n\nWorkbenchHtmlPane: <html>\n  <head>\n\n  </head>\n  <body>\n    <p style=\"margin-top: 0\">\n      \n    </p>\n  </body>\n</html>\n\nQualityText: Analysis inputs\nQualityText: 2 Evidence entries · Input 3fea8f5d0c09\nThis result belongs to this input snapshot. Recheck after input changes.\nQualityText: Integrity and next steps\nQualityText: Docs generated. Example verification is recorded separately. Open component docs to preview HTML.\nLabel: project-ui-pass\nQualityText: \nWorkbenchButton:  enabled=true showing=false\nWorkbenchButton:  enabled=true showing=false\n: 保留草稿\n第二行\nWorkbenchButton:  enabled=true showing=false\nWorkbenchButton:  enabled=true showing=false\nLabel: Core ready\nWorkbenchButton:  enabled=true showing=true\nLabel: Settings\nLabel: Local models\nWorkbenchButton: Add model enabled=true showing=true\nQualityText: No models. Scans and component docs remain available.\nQualityText: No local models yet\nAdd a model to configure a local service, then switch in the composer.\nWorkbenchButton: No model enabled=true showing=false\nQualityText: Up to 16 models · Saved on confirmation\nLocal OpenAI-compatible API. Scans and docs need no model.\nLabel: Experimental\n: TRAE CLI model test provider enabled=true showing=true\nQualityText: Path: Auto-detect\nModel: CLI default model\nQualityText: Off by default. Uses CLI authentication. Redacted questions, sources, references and enabled context may be sent to its model service. The plugin does not store credentials.\nWorkbenchButton: Configure CLI enabled=true showing=true\nWorkbenchButton: Test connection enabled=true showing=true\nLabel: Tools & checks\nQualityText: Detect DevEco tools automatically, or choose a local Node executable.\nQualityText: Node v24.14.1\n/Applications/DevEco-Studio.app/Contents/tools/node/bin/node\nArkTS 解析器：4.9.5-h1.AllScenario.devecostudio.r524\n/Applications/DevEco-Studio.app/Contents/tools/arktsdoc/node_modules/typescript · API support is verified by the actual analysis\nQualityText: Node path: Auto-detect\nWorkbenchButton: Edit Node path enabled=true showing=false\nWorkbenchButton: Detect again enabled=true showing=false\n: Auto-check files enabled=true showing=false\nQualityText: Check edited files automatically. Node 22 or later is required.\nLabel: Project actions\nLabel: Build mode\n:  enabled=true showing=false\nLabel: Debug Kit · auto follows project\n:  enabled=true showing=false\nQualityText: Release enforces Kit exclusion independently. on cannot override production policy. Missing runtime or size evidence stays incomplete.\nQualityText: Inspect and integrate this project. File changes are previewed first.\nWorkbenchButton: Project context enabled=true showing=false\nQualityText: Inspect SDK, modules and products\nWorkbenchButton: Quality integration enabled=true showing=false\nQualityText: Preview quality check integration\nWorkbenchButton: Integrate Debug Kit enabled=true showing=false\nQualityText: Select modules and preview HAR and configuration changes · API26+\nWorkbenchButton: Sync dependencies enabled=true showing=false\nQualityText: Sync saved project dependencies\nWorkbenchButton: Build checks enabled=true showing=false\nQualityText: Run checks for the current product\nWorkbenchButton: Recover integration enabled=true showing=false\nWorkbenchButton: Remove integration enabled=true showing=false\nWorkbenchButton: Remove Kit only enabled=true showing=false\nWorkbenchButton: Export bundle enabled=true showing=false\nLabel: Project memory\nQualityText: Project background, conventions and preferences for the local model.\n: Use memory enabled=true showing=false\nQualityText: No content yet\nWorkbenchButton: Edit content enabled=true showing=false\nQualityText: This project only · Up to 16 KiB · Saved on confirmation\nLabel: Project rules\nQualityText: Project constraints for local suggestions. Deterministic quality checks are unchanged.\n: Use rules enabled=true showing=false\nQualityText: No content yet\nWorkbenchButton: Edit content enabled=true showing=false\nQualityText: This project only · Up to 16 KiB · Saved on confirmation\nLabel: About OHMate\nLabel: 0.1.0 · ArkUI Quality\nQualityText: A local quality workbench for HarmonyOS projects.\nLabel: Runtime\nQualityText: Core ready\nCore ships in the JAR. Local resources are validated before use.\nWorkbenchButton: Reconnect enabled=true showing=false\nLabel: Included with the plugin\nQualityText: Quality scans · Component docs · Crash fact analysis\nProject context · Quality integration · Build checks\nCore is embedded; no separate installation.\nLabel: Data & configuration\nQualityText: Reports and context are saved locally. Models use loopback by default; TRAE CLI is separately opt-in.\nProject policy: ohmate.config.json5\nReports and Evidence: .ohmate/runs\nSDK and models are supplied by the host and local tools.\nQualityText: \nWorkbenchButton:  enabled=true showing=false\nLabel: Component docs\nQualityText: \n: No component docs yet\n: Generate docs from components / utils\nSearch the catalog, read contracts and preview HTML\nWorkbenchButton: Generate docs enabled=true showing=false\nJBTextField: \n:  enabled=true showing=false\nQualityText: 4 / 4 contracts\nWorkbenchButton: Preview HTML enabled=true showing=false\nWorkbenchButton: Regenerate enabled=true showing=false\nQualityText: No matching contracts. Try another type or search term.\nList: {\"id\":\"1375ba93d3ea97601764b946\",\"file\":\"entry/src/main/ets/utils/QualityMath.ets\",\"name\":\"completionRatio\",\"exportName\":\"completionRatio\",\"kind\":\"function\",\"description\":\"计算已完成项目占比。\",\"parameters\":[{\"name\":\"completed\",\"type\":\"number\",\"optional\":false,\"decorators\":[],\"role\":\"parameter\"},{\"name\":\"total\",\"type\":\"number\",\"optional\":false,\"decorators\":[],\"role\":\"parameter\"}],\"returnType\":\"number\",\"decorators\":[],\"signature\":\"export function completionRatio(completed: number, total: number): number\",\"start\":18,\"end\":139,\"defaultExport\":false,\"exported\":true}\n{\"id\":\"4116bd75928a3afc357b8579\",\"file\":\"entry/src/main/ets/utils/QualityMath.ets\",\"name\":\"QualityMath.remaining\",\"exportName\":\"QualityMath\",\"kind\":\"method\",\"description\":\"\",\"parameters\":[{\"name\":\"completed\",\"type\":\"number\",\"optional\":false,\"decorators\":[],\"role\":\"parameter\"},{\"name\":\"total\",\"type\":\"number\",\"optional\":false,\"decorators\":[],\"role\":\"parameter\"}],\"returnType\":\"number\",\"decorators\":[],\"signature\":\"static remaining(completed: number, total: number): number\",\"start\":190,\"end\":297,\"defaultExport\":false,\"exported\":true,\"static\":true,\"constructorParameters\":[]}\n{\"id\":\"83fd3a3ff0c2a921de27db8a\",\"file\":\"entry/src/main/ets/utils/QualityMath.ets\",\"name\":\"QualityMath.formatRatio\",\"exportName\":\"QualityMath\",\"kind\":\"method\",\"description\":\"\",\"parameters\":[{\"name\":\"value\",\"type\":\"number\",\"optional\":false,\"decorators\":[],\"role\":\"parameter\"}],\"returnType\":\"string\",\"decorators\":[],\"signature\":\"formatRatio(value: number): string\",\"start\":301,\"end\":384,\"defaultExport\":false,\"exported\":true,\"static\":false,\"constructorParameters\":[]}\n{\"id\":\"e9e7debd04306e1ef7251d7a\",\"file\":\"entry/src/main/ets/components/QualityCard.ets\",\"name\":\"QualityCard\",\"exportName\":\"QualityCard\",\"kind\":\"component\",\"description\":\"展示质量状态，父组件可传入标题并接收点击事件。\",\"parameters\":[{\"name\":\"title\",\"type\":\"string\",\"optional\":true,\"defaultValue\":\"'质量状态'\",\"decorators\":[\"Param\"],\"role\":\"parameter\"},{\"name\":\"onPick\",\"type\":\"(value: string) => void\",\"optional\":true,\"defaultValue\":\"(value: string): void => {}\",\"decorators\":[\"Event\"],\"role\":\"event\"}],\"returnType\":\"ArkUI\",\"decorators\":[\"ComponentV2\"],\"signature\":\"@ComponentV2\\nexport struct QualityCard {\\n  @Param title: string = '质量状态';\\n  @Event onPick: (value: string) => void = (value: string): void => {};\\n\\n  build() {\\n    Column() {\\n      Text(this.title)\\n        .onClick(() => { this.onPick(this.title); })\\n    }\\n  }\\n}\",\"start\":31,\"end\":292,\"defaultExport\":false,\"exported\":true}\nWorkbenchButton:  enabled=true showing=false\nQualityText: QualityCard\nWorkbenchButton: Preview in DevEco enabled=true showing=false\nWorkbenchHtmlPane: <html>\n  <head>\n    <style type=\"text/css\">\n      <!--\n        body { font-family: Helvetica Neue; font-size: 12px; color: #dfe1e5; margin-top: 8px; margin-right: 8px; margin-bottom: 8px; margin-left: 8px }\n        h1 { font-size: 14px; margin-top: 8px; margin-bottom: 8px }\n        h2 { font-size: 13px; margin-top: 10px; margin-bottom: 5px }\n        p { margin-top: 0; margin-bottom: 4px }\n        pre { font-family: monospace; font-size: 11px; background-color: #35373b; background-repeat: repeat; background-attachment: scroll; padding-top: 8px; padding-right: 8px; padding-bottom: 8px; padding-left: 8px }\n        code { color: #4c8dff }\n        table { border-spacing: 0 }\n        td { padding-top: 5px; padding-right: 5px; padding-bottom: 5px; padding-left: 5px; border-bottom-color: #3e4044; border-bottom-style: solid; border-bottom-width: 1px }\n        th { padding-top: 5px; padding-right: 5px; padding-bottom: 5px; padding-left: 5px; border-bottom-color: #3e4044; border-bottom-style: solid; border-bottom-width: 1px }\n      -->\n    </style>\n    \n  </head>\n  <body>\n    <p>\n      <span style=\"background-color: #303c51\"><font color=\"#4c8dff\"><b>Component</b></font></span> \n      &#183; <span style=\"background-color: #464032\"><font color=\"#d9a742\"><b>Not \n      compiled</b></font></span>\n    </p>\n    <p>\n      entry/src/main/ets/components/QualityCard.ets\n    </p>\n    <p>\n      &#23637;&#31034;&#36136;&#37327;&#29366;&#24577;&#65292;&#29238;&#32452;&#20214;&#21487;&#20256;&#20837;&#26631;&#39064;&#24182;&#25509;&#25910;&#28857;&#20987;&#20107;&#20214;&#12290;\n    </p>\n    <h2>\n      Signature &#183; Original\n    </h2>\n    <pre><span><font color=\"#4c8dff\">@ComponentV2</font></span>\n<span><font color=\"#4c8dff\">export</font></span> <span><font color=\"#4c8dff\">struct</font></span> QualityCard {\n  <span><font color=\"#4c8dff\">@Param</font></span> title: <span><font color=\"#4c8dff\">string</font></span> = <span><font color=\"#4caf7a\">'&#36136;&#37327;&#29366;&#24577;'</font></span>;\n  <span><font color=\"#4c8dff\">@Event</font></span> onPick: (value: <span><font color=\"#4c8dff\">string</font></span>) =&gt; <span><font color=\"#4c8dff\">void</font></span> = (value: <span><font color=\"#4c8dff\">string</font></span>): <span><font color=\"#4c8dff\">void</font></span> =&gt; {};\n\n  build() {\n    Column() {\n      Text(<span><font color=\"#4c8dff\">this</font></span>.title)\n        .onClick(() =&gt; { <span><font color=\"#4c8dff\">this</font></span>.onPick(<span><font color=\"#4c8dff\">this</font></span>.title); })\n    }\n  }\n}</pre>\n    <h2>\n      Parameters / properties / events\n    </h2>\n    <p>\n      <b>title</b> &#183; <span style=\"background-color: #303c51\"><font color=\"#4c8dff\"><b>Optional</b></font></span>\n    </p>\n    <pre><span><font color=\"#4c8dff\">string</font></span></pre>\n    <p>\n      Default value\n    </p>\n    <pre><span><font color=\"#4caf7a\">'&#36136;&#37327;&#29366;&#24577;'</font></span></pre>\n    <p>\n      <b>onPick</b> &#183; <span style=\"background-color: #303c51\"><font color=\"#4c8dff\"><b>Optional</b></font></span>\n    </p>\n    <pre>(value: <span><font color=\"#4c8dff\">string</font></span>) =&gt; <span><font color=\"#4c8dff\">void</font></span></pre>\n    <p>\n      Default value\n    </p>\n    <pre>(value: <span><font color=\"#4c8dff\">string</font></span>): <span><font color=\"#4c8dff\">void</font></span> =&gt; {}</pre>\n    <h2>\n      Return type\n    </h2>\n    <pre>ArkUI</pre>\n    <h2>\n      Invocation example\n    </h2>\n    <p>\n      Not compiled\n    </p>\n    <pre><span><font color=\"#4c8dff\">import</font></span> { QualityCard <span><font color=\"#4c8dff\">as</font></span> Subject } <span><font color=\"#4c8dff\">from</font></span> <span><font color=\"#4caf7a\">'../components/QualityCard'</font></span>;\n\n<span><font color=\"#4c8dff\">@ComponentV2</font></span>\n<span><font color=\"#4c8dff\">export</font></span> <span><font color=\"#4c8dff\">struct</font></span> OHMate_e9e7debd0430 {\n  build() {\n    Column() {\n      Subject()\n    }\n  }\n}</pre>\n  </body>\n</html>\n\nLabel: Display name\n: 快速模型\nLabel: Endpoint · 127.0.0.1 / ::1\n: https://example.org/v1\nLabel: Model ID\n: invalid\n: Use as active model enabled=true showing=true\nQualityText: Use an OpenAI-compatible model endpoint on 127.0.0.1 or ::1.\nLabel: <html><body><font color=\"db5c5c\"><left>Use 127.0.0.1 or ::1, without credentials, query or fragment.</left></font><br/></body></html>\nJButton: Cancel enabled=true showing=true\nJButton: Save enabled=true showing=true",
+    "localHistory": "hvigorfile.ts: true\n.ohmate: true\n.ohmate/integration.json: null\n.ohmate/hvigor-plugin.cjs: null",
+    "bridge": "ready",
+    "commit": null,
+    "subscriptions": 2,
+    "waitingCount": 0,
+    "runningCount": 0,
+    "workerQueue": 0,
+    "bridgePending": 0,
+    "contentCount": 1,
+    "toolWidth": 420,
+    "bridgePid": 89304,
+    "cache": 0,
+    "memoryBytes": 322836160,
+    "threads": "OHMate-stdio\nOHMate-background\nOHMate-host-verification\nOHMate-background\nOHMate-stdio\nOHMate-bridge-writer\nOHMate-stdio\nOHMate-stdio",
+    "tasks": "工程配置 · cancelled\n组件与工具文档 · cancelled\n组件与工具文档 · completed · 0 条风险\n报告导出 · completed · 已导出 export.html\n工程配置 · completed\n组件与工具文档 · completed · 0 条风险\n组件与工具文档 · failed · Core 已失败，请显式重试\n组件与工具文档 · completed · 0 条风险",
+    "taskDetails": [
+      {
+        "type": "context",
+        "status": "cancelled",
+        "message": ""
+      },
+      {
+        "type": "docs",
+        "status": "cancelled",
+        "message": ""
+      },
+      {
+        "type": "docs",
+        "status": "completed",
+        "message": "0 条风险",
+        "inputEligible": false
+      },
+      {
+        "type": "export",
+        "status": "completed",
+        "message": "已导出 export.html"
+      },
+      {
+        "type": "context",
+        "status": "completed",
+        "message": "",
+        "inputEligible": false
+      },
+      {
+        "type": "docs",
+        "status": "completed",
+        "message": "0 条风险",
+        "inputEligible": false
+      },
+      {
+        "type": "docs",
+        "status": "failed",
+        "message": "Core 已失败，请显式重试"
+      },
+      {
+        "type": "docs",
+        "status": "completed",
+        "message": "0 条风险",
+        "inputEligible": true
+      }
+    ],
+    "archives": 0,
+    "disposed": false,
+    "preferences": "Options(nodePath=, endpoint=, model=, automatic=false, product=, models=[], activeModelId=, memory=, rules=, memoryEnabled=false, rulesEnabled=false, traeEnabled=false, traePath=, traeModel=, buildMode=debug, debugKitRequest=auto)",
+    "projectContext": null,
+    "lastResult": {
+      "schemaVersion": "1.0",
+      "runId": "b6358932-4f56-405a-b1df-570a7405c8a6",
+      "taskType": "docs",
+      "producer": "core@0.1.0",
+      "projectId": "c8687aa248b5518b89139926669cf3fd05f1ea5b44ab6764adf99489a659a66c",
+      "scope": [
+        "entry/src/main/ets/utils/QualityMath.ets",
+        "entry/src/main/ets/components/QualityCard.ets"
+      ],
+      "inputHash": "3fea8f5d0c09c5b35372f4b5b95161f9913c0d4134445d432cc1e64683298a12",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "targetApi": 26,
+        "parserVersion": "4.9.5-r4+ca4c3b349c5f04a7",
+        "contextHash": "a33514b593a342236680ae8b6b6548b32b0a813b5c079d8606991c40845f1f0c",
+        "product": "default"
+      },
+      "status": "completed",
+      "startedAt": "2026-10-30T19:26:33.175Z",
+      "finishedAt": "2026-10-30T19:26:33.255Z",
+      "findings": [],
+      "evidence": [
+        {
+          "id": "source:entry/src/main/ets/utils/QualityMath.ets:5473606437ca",
+          "source": "entry/src/main/ets/utils/QualityMath.ets",
+          "sourceVersion": "0",
+          "inputHash": "3fea8f5d0c09c5b35372f4b5b95161f9913c0d4134445d432cc1e64683298a12",
+          "contentHash": "5473606437cad8f400e11a41ab07867f624357670fe568eb234c7376e584341e",
+          "createdAt": "2026-10-30T19:26:33.175Z",
+          "environment": {
+            "coreVersion": "0.1.0",
+            "targetApi": 26,
+            "parserVersion": "4.9.5-r4+ca4c3b349c5f04a7",
+            "contextHash": "a33514b593a342236680ae8b6b6548b32b0a813b5c079d8606991c40845f1f0c",
+            "product": "default"
+          },
+          "result": "extracted",
+          "missing": []
+        },
+        {
+          "id": "source:entry/src/main/ets/components/QualityCard.ets:c10357ee6d8a",
+          "source": "entry/src/main/ets/components/QualityCard.ets",
+          "sourceVersion": "0",
+          "inputHash": "3fea8f5d0c09c5b35372f4b5b95161f9913c0d4134445d432cc1e64683298a12",
+          "contentHash": "c10357ee6d8a21280fff884502bf1709a33478ad05cae3205a7b0db5733123ac",
+          "createdAt": "2026-10-30T19:26:33.175Z",
+          "environment": {
+            "coreVersion": "0.1.0",
+            "targetApi": 26,
+            "parserVersion": "4.9.5-r4+ca4c3b349c5f04a7",
+            "contextHash": "a33514b593a342236680ae8b6b6548b32b0a813b5c079d8606991c40845f1f0c",
+            "product": "default"
+          },
+          "result": "extracted",
+          "missing": []
+        }
+      ],
+      "missing": [],
+      "errors": [],
+      "data": {
+        "symbols": [
+          {
+            "id": "1375ba93d3ea97601764b946",
+            "file": "entry/src/main/ets/utils/QualityMath.ets",
+            "name": "completionRatio",
+            "exportName": "completionRatio",
+            "kind": "function",
+            "description": "计算已完成项目占比。",
+            "parameters": [
+              {
+                "name": "completed",
+                "type": "number",
+                "optional": false,
+                "decorators": [],
+                "role": "parameter"
+              },
+              {
+                "name": "total",
+                "type": "number",
+                "optional": false,
+                "decorators": [],
+                "role": "parameter"
+              }
+            ],
+            "returnType": "number",
+            "decorators": [],
+            "signature": "export function completionRatio(completed: number, total: number): number",
+            "start": 18,
+            "end": 139,
+            "defaultExport": false,
+            "exported": true
+          },
+          {
+            "id": "4116bd75928a3afc357b8579",
+            "file": "entry/src/main/ets/utils/QualityMath.ets",
+            "name": "QualityMath.remaining",
+            "exportName": "QualityMath",
+            "kind": "method",
+            "description": "",
+            "parameters": [
+              {
+                "name": "completed",
+                "type": "number",
+                "optional": false,
+                "decorators": [],
+                "role": "parameter"
+              },
+              {
+                "name": "total",
+                "type": "number",
+                "optional": false,
+                "decorators": [],
+                "role": "parameter"
+              }
+            ],
+            "returnType": "number",
+            "decorators": [],
+            "signature": "static remaining(completed: number, total: number): number",
+            "start": 190,
+            "end": 297,
+            "defaultExport": false,
+            "exported": true,
+            "static": true,
+            "constructorParameters": []
+          },
+          {
+            "id": "83fd3a3ff0c2a921de27db8a",
+            "file": "entry/src/main/ets/utils/QualityMath.ets",
+            "name": "QualityMath.formatRatio",
+            "exportName": "QualityMath",
+            "kind": "method",
+            "description": "",
+            "parameters": [
+              {
+                "name": "value",
+                "type": "number",
+                "optional": false,
+                "decorators": [],
+                "role": "parameter"
+              }
+            ],
+            "returnType": "string",
+            "decorators": [],
+            "signature": "formatRatio(value: number): string",
+            "start": 301,
+            "end": 384,
+            "defaultExport": false,
+            "exported": true,
+            "static": false,
+            "constructorParameters": []
+          },
+          {
+            "id": "e9e7debd04306e1ef7251d7a",
+            "file": "entry/src/main/ets/components/QualityCard.ets",
+            "name": "QualityCard",
+            "exportName": "QualityCard",
+            "kind": "component",
+            "description": "展示质量状态，父组件可传入标题并接收点击事件。",
+            "parameters": [
+              {
+                "name": "title",
+                "type": "string",
+                "optional": true,
+                "defaultValue": "'质量状态'",
+                "decorators": [
+                  "Param"
+                ],
+                "role": "parameter"
+              },
+              {
+                "name": "onPick",
+                "type": "(value: string) => void",
+                "optional": true,
+                "defaultValue": "(value: string): void => {}",
+                "decorators": [
+                  "Event"
+                ],
+                "role": "event"
+              }
+            ],
+            "returnType": "ArkUI",
+            "decorators": [
+              "ComponentV2"
+            ],
+            "signature": "@ComponentV2\nexport struct QualityCard {\n  @Param title: string = '质量状态';\n  @Event onPick: (value: string) => void = (value: string): void => {};\n\n  build() {\n    Column() {\n      Text(this.title)\n        .onClick(() => { this.onPick(this.title); })\n    }\n  }\n}",
+            "start": 31,
+            "end": 292,
+            "defaultExport": false,
+            "exported": true
+          }
+        ],
+        "examples": [
+          {
+            "symbolId": "1375ba93d3ea97601764b946",
+            "file": "entry/src/main/ets/ohmate_examples/OHMate_1375ba93d3ea.ets",
+            "text": "import { completionRatio as Subject } from '../utils/QualityMath';\n\n@ComponentV2\nexport struct OHMate_1375ba93d3ea {\n  private verifyContract(): void {\n    Subject(1, 1);\n  }\n  build() {\n    Column() {\n      Text('OHMate contract example')\n    }\n  }\n}\n",
+            "status": "unverified",
+            "inputHash": "3fea8f5d0c09c5b35372f4b5b95161f9913c0d4134445d432cc1e64683298a12"
+          },
+          {
+            "symbolId": "4116bd75928a3afc357b8579",
+            "file": "entry/src/main/ets/ohmate_examples/OHMate_4116bd75928a.ets",
+            "text": "import { QualityMath as Subject } from '../utils/QualityMath';\n\n@ComponentV2\nexport struct OHMate_4116bd75928a {\n  private verifyContract(): void {\n    Subject.remaining(1, 1);\n  }\n  build() {\n    Column() {\n      Text('OHMate contract example')\n    }\n  }\n}\n",
+            "status": "unverified",
+            "inputHash": "3fea8f5d0c09c5b35372f4b5b95161f9913c0d4134445d432cc1e64683298a12"
+          },
+          {
+            "symbolId": "83fd3a3ff0c2a921de27db8a",
+            "file": "entry/src/main/ets/ohmate_examples/OHMate_83fd3a3ff0c2.ets",
+            "text": "import { QualityMath as Subject } from '../utils/QualityMath';\n\n@ComponentV2\nexport struct OHMate_83fd3a3ff0c2 {\n  private verifyContract(): void {\n    const subject: Subject = new Subject();\n    subject.formatRatio(1);\n  }\n  build() {\n    Column() {\n      Text('OHMate contract example')\n    }\n  }\n}\n",
+            "status": "unverified",
+            "inputHash": "3fea8f5d0c09c5b35372f4b5b95161f9913c0d4134445d432cc1e64683298a12"
+          },
+          {
+            "symbolId": "e9e7debd04306e1ef7251d7a",
+            "file": "entry/src/main/ets/ohmate_examples/OHMate_e9e7debd0430.ets",
+            "text": "import { QualityCard as Subject } from '../components/QualityCard';\n\n@ComponentV2\nexport struct OHMate_e9e7debd0430 {\n  build() {\n    Column() {\n      Subject()\n    }\n  }\n}\n",
+            "status": "unverified",
+            "inputHash": "3fea8f5d0c09c5b35372f4b5b95161f9913c0d4134445d432cc1e64683298a12"
+          }
+        ],
+        "html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\"><title>OHMate · Component and Utility Docs</title><style>\n    :root{color-scheme:light dark;--bg:#fff;--panel:#f7f8fa;--text:#202735;--muted:#667085;--line:#e7e9ef;--accent:#1677ff;--keyword:#7b3eb9;--string:#276b45;--number:#a45117}\n    *{box-sizing:border-box}html{scroll-padding-top:84px}body{margin:0;font:14px/1.7 -apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;background:var(--bg);color:var(--text)}\n    header{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);padding:16px 28px;z-index:1;display:flex;gap:20px;align-items:center}\n    header strong{font-size:20px;letter-spacing:-.6px}header span{font-size:13px;color:var(--muted)}.layout{display:grid;grid-template-columns:240px minmax(0,1fr);max-width:1440px;margin:auto}\n    nav{position:sticky;top:67px;height:calc(100vh - 67px);overflow:auto;padding:24px 18px;border-right:1px solid var(--line)}\n    nav h3{font-size:12px;color:var(--muted);margin:18px 10px 8px}a{color:var(--accent);text-decoration:none}\n    nav a{display:block;border-radius:7px;padding:8px 10px;color:var(--text);overflow-wrap:anywhere}nav a:hover,nav a:focus-visible{background:var(--panel);color:var(--accent)}\n    main{padding:36px 48px;min-width:0;max-width:1080px}h1,h2,h3{overflow-wrap:anywhere}h1{font-size:30px;letter-spacing:-.7px;margin:0 0 12px}h2{font-size:24px;margin:0 0 8px}h3{font-size:16px;margin:24px 0 10px}\n    p{margin:8px 0 18px}small,.meta{color:var(--muted);overflow-wrap:anywhere}.intro{margin-bottom:36px}.tag{display:inline-block;padding:2px 9px;background:var(--panel);color:var(--accent);border-radius:5px;margin-bottom:12px}\n    section{border-top:1px solid var(--line);margin-top:36px;padding-top:28px;scroll-margin-top:84px}section:target h2{color:var(--accent)}\n    pre{background:var(--panel);border:1px solid var(--line);border-radius:9px;white-space:pre-wrap;padding:18px;overflow-wrap:anywhere;font:13px/1.7 ui-monospace,SFMono-Regular,monospace}\n    .source code{font:inherit}.tok-keyword{color:var(--keyword)}.tok-decorator{color:var(--accent)}.tok-string{color:var(--string)}.tok-number{color:var(--number)}.tok-comment{color:var(--muted);font-style:italic}\n    .group{border:0;padding:0;margin-top:48px}.group-title{font-size:13px;letter-spacing:.08em;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:12px}.group-title small{float:right;font-weight:400}\n    .group>section{border-top:0;margin-top:24px;padding-top:12px;padding-bottom:24px}.group>section+section{border-top:1px solid var(--line);padding-top:32px}\n    table{border-collapse:collapse;width:100%;font-size:13px;table-layout:fixed}td,th{border-bottom:1px solid var(--line);text-align:left;padding:11px 12px;overflow-wrap:anywhere}th{background:var(--panel)}\n    .notice{background:var(--panel);border-left:3px solid var(--accent);padding:12px 16px;color:var(--muted);margin:20px 0}.back{display:inline-block;margin-top:20px}\n    @media(prefers-color-scheme:dark){:root{--bg:#1e1f22;--panel:#292b30;--text:#e1e4eb;--muted:#a0a7b5;--line:#393d45;--accent:#74a9ff;--keyword:#c3a2ed;--string:#93c9a1;--number:#e9b37c}}\n    @media(max-width:760px){header{padding:14px 18px;flex-wrap:wrap;gap:4px 16px}.layout{display:block}nav{position:static;height:auto;border:0;border-bottom:1px solid var(--line);padding:12px 18px}nav a{display:inline-block}nav h3{margin:12px 8px 4px}main{padding:24px 20px}h1{font-size:26px}td,th{padding:8px 5px}}\n    </style></head><body><header><strong>OHMate</strong><span>Component and Utility Docs</span></header><div class=\"layout\"><nav aria-label=\"Documentation navigation\"><a href=\"#overview\">Overview</a><h3>Components</h3><a href=\"#e9e7debd04306e1ef7251d7a\">QualityCard</a><h3>Utility Methods</h3><a href=\"#1375ba93d3ea97601764b946\">completionRatio</a><a href=\"#4116bd75928a3afc357b8579\">QualityMath.remaining</a><a href=\"#83fd3a3ff0c2a921de27db8a\">QualityMath.formatRatio</a><a href=\"#integrity\">Integrity</a></nav><main id=\"main\"><div class=\"intro\" id=\"overview\"><span class=\"tag\">Local Source Contracts</span><h1>Component and Utility Docs</h1><p>Total 4 items · API 26 · Extraction status Completed</p><div class=\"notice\">Documentation extraction and example compilation are recorded separately. This page does not run components or methods; usage examples require compilation in a real project. Source descriptions, code, and example reasons are preserved in their original language.</div><small>Input 3fea8f5d0c09c5b35372f4b5b95161f9913c0d4134445d432cc1e64683298a12</small></div><div class=\"group\" id=\"components\"><h2 class=\"group-title\">Components<small>1 items</small></h2><section id=\"e9e7debd04306e1ef7251d7a\"><span class=\"tag\">Components</span><h2>QualityCard</h2><p>展示质量状态，父组件可传入标题并接收点击事件。</p><small>entry/src/main/ets/components/QualityCard.ets · No version requirements declared in source</small><h3>Contract</h3><pre class=\"source\"><code class=\"language-arkts\"><span class=\"tok-decorator\">@ComponentV2</span>\n<span class=\"tok-keyword\">export</span> <span class=\"tok-keyword\">struct</span> QualityCard {\n  <span class=\"tok-decorator\">@Param</span> title: <span class=\"tok-keyword\">string</span> = <span class=\"tok-string\">&#39;质量状态&#39;</span>;\n  <span class=\"tok-decorator\">@Event</span> onPick: (value: <span class=\"tok-keyword\">string</span>) =&gt; <span class=\"tok-keyword\">void</span> = (value: <span class=\"tok-keyword\">string</span>): <span class=\"tok-keyword\">void</span> =&gt; {};\n\n  build() {\n    Column() {\n      Text(<span class=\"tok-keyword\">this</span>.title)\n        .onClick(() =&gt; { <span class=\"tok-keyword\">this</span>.onPick(<span class=\"tok-keyword\">this</span>.title); })\n    }\n  }\n}</code></pre><h3>Parameters, Events and Slots</h3><table><tr><th>Name</th><th>Type</th><th>Role</th><th>Default / Optional</th></tr><tr><td>title</td><td>string</td><td>Parameter</td><td>&#39;质量状态&#39;</td></tr><tr><td>onPick</td><td>(value: string) =&gt; void</td><td>Event</td><td>(value: string): void =&gt; {}</td></tr></table><p>Returns: ArkUI</p><h3>Usage Example</h3><p>Not yet compiled</p><pre class=\"source\"><code class=\"language-arkts\"><span class=\"tok-keyword\">import</span> { QualityCard <span class=\"tok-keyword\">as</span> Subject } <span class=\"tok-keyword\">from</span> <span class=\"tok-string\">&#39;../components/QualityCard&#39;</span>;\n\n<span class=\"tok-decorator\">@ComponentV2</span>\n<span class=\"tok-keyword\">export</span> <span class=\"tok-keyword\">struct</span> OHMate_e9e7debd0430 {\n  build() {\n    Column() {\n      Subject()\n    }\n  }\n}\n</code></pre><a class=\"back\" href=\"#overview\">Back to overview ↑</a></section></div><div class=\"group\" id=\"utilities\"><h2 class=\"group-title\">Utility Methods<small>3 items</small></h2><section id=\"1375ba93d3ea97601764b946\"><span class=\"tag\">Utility Methods</span><h2>completionRatio</h2><p>计算已完成项目占比。</p><small>entry/src/main/ets/utils/QualityMath.ets · No version requirements declared in source</small><h3>Contract</h3><pre class=\"source\"><code class=\"language-arkts\"><span class=\"tok-keyword\">export</span> <span class=\"tok-keyword\">function</span> completionRatio(completed: <span class=\"tok-keyword\">number</span>, total: <span class=\"tok-keyword\">number</span>): <span class=\"tok-keyword\">number</span></code></pre><h3>Parameters, Events and Slots</h3><table><tr><th>Name</th><th>Type</th><th>Role</th><th>Default / Optional</th></tr><tr><td>completed</td><td>number</td><td>Parameter</td><td>Required</td></tr><tr><td>total</td><td>number</td><td>Parameter</td><td>Required</td></tr></table><p>Returns: number</p><h3>Usage Example</h3><p>Not yet compiled</p><pre class=\"source\"><code class=\"language-arkts\"><span class=\"tok-keyword\">import</span> { completionRatio <span class=\"tok-keyword\">as</span> Subject } <span class=\"tok-keyword\">from</span> <span class=\"tok-string\">&#39;../utils/QualityMath&#39;</span>;\n\n<span class=\"tok-decorator\">@ComponentV2</span>\n<span class=\"tok-keyword\">export</span> <span class=\"tok-keyword\">struct</span> OHMate_1375ba93d3ea {\n  <span class=\"tok-keyword\">private</span> verifyContract(): <span class=\"tok-keyword\">void</span> {\n    Subject(<span class=\"tok-number\">1</span>, <span class=\"tok-number\">1</span>);\n  }\n  build() {\n    Column() {\n      Text(<span class=\"tok-string\">&#39;OHMate contract example&#39;</span>)\n    }\n  }\n}\n</code></pre><a class=\"back\" href=\"#overview\">Back to overview ↑</a></section><section id=\"4116bd75928a3afc357b8579\"><span class=\"tag\">Utility Methods</span><h2>QualityMath.remaining</h2><p>No description provided in source</p><small>entry/src/main/ets/utils/QualityMath.ets · No version requirements declared in source</small><h3>Contract</h3><pre class=\"source\"><code class=\"language-arkts\"><span class=\"tok-keyword\">static</span> remaining(completed: <span class=\"tok-keyword\">number</span>, total: <span class=\"tok-keyword\">number</span>): <span class=\"tok-keyword\">number</span></code></pre><h3>Parameters, Events and Slots</h3><table><tr><th>Name</th><th>Type</th><th>Role</th><th>Default / Optional</th></tr><tr><td>completed</td><td>number</td><td>Parameter</td><td>Required</td></tr><tr><td>total</td><td>number</td><td>Parameter</td><td>Required</td></tr></table><p>Returns: number</p><h3>Usage Example</h3><p>Not yet compiled</p><pre class=\"source\"><code class=\"language-arkts\"><span class=\"tok-keyword\">import</span> { QualityMath <span class=\"tok-keyword\">as</span> Subject } <span class=\"tok-keyword\">from</span> <span class=\"tok-string\">&#39;../utils/QualityMath&#39;</span>;\n\n<span class=\"tok-decorator\">@ComponentV2</span>\n<span class=\"tok-keyword\">export</span> <span class=\"tok-keyword\">struct</span> OHMate_4116bd75928a {\n  <span class=\"tok-keyword\">private</span> verifyContract(): <span class=\"tok-keyword\">void</span> {\n    Subject.remaining(<span class=\"tok-number\">1</span>, <span class=\"tok-number\">1</span>);\n  }\n  build() {\n    Column() {\n      Text(<span class=\"tok-string\">&#39;OHMate contract example&#39;</span>)\n    }\n  }\n}\n</code></pre><a class=\"back\" href=\"#overview\">Back to overview ↑</a></section><section id=\"83fd3a3ff0c2a921de27db8a\"><span class=\"tag\">Utility Methods</span><h2>QualityMath.formatRatio</h2><p>No description provided in source</p><small>entry/src/main/ets/utils/QualityMath.ets · No version requirements declared in source</small><h3>Contract</h3><pre class=\"source\"><code class=\"language-arkts\">formatRatio(value: <span class=\"tok-keyword\">number</span>): <span class=\"tok-keyword\">string</span></code></pre><h3>Parameters, Events and Slots</h3><table><tr><th>Name</th><th>Type</th><th>Role</th><th>Default / Optional</th></tr><tr><td>value</td><td>number</td><td>Parameter</td><td>Required</td></tr></table><p>Returns: string</p><h3>Usage Example</h3><p>Not yet compiled</p><pre class=\"source\"><code class=\"language-arkts\"><span class=\"tok-keyword\">import</span> { QualityMath <span class=\"tok-keyword\">as</span> Subject } <span class=\"tok-keyword\">from</span> <span class=\"tok-string\">&#39;../utils/QualityMath&#39;</span>;\n\n<span class=\"tok-decorator\">@ComponentV2</span>\n<span class=\"tok-keyword\">export</span> <span class=\"tok-keyword\">struct</span> OHMate_83fd3a3ff0c2 {\n  <span class=\"tok-keyword\">private</span> verifyContract(): <span class=\"tok-keyword\">void</span> {\n    <span class=\"tok-keyword\">const</span> subject: Subject = <span class=\"tok-keyword\">new</span> Subject();\n    subject.formatRatio(<span class=\"tok-number\">1</span>);\n  }\n  build() {\n    Column() {\n      Text(<span class=\"tok-string\">&#39;OHMate contract example&#39;</span>)\n    }\n  }\n}\n</code></pre><a class=\"back\" href=\"#overview\">Back to overview ↑</a></section></div><section id=\"integrity\"><h2>Integrity</h2><pre>Extraction completed within the declared scope; examples still require compilation</pre></section></main></div></body></html>",
+        "locale": "en",
+        "markdown": "# Public Component and Utility Contracts\n\nStatus: Completed · API 26\n\nInput: 3fea8f5d0c09c5b35372f4b5b95161f9913c0d4134445d432cc1e64683298a12\n\nSource descriptions, code, and example reasons are preserved in their original language.\n\n# completionRatio\n\n计算已完成项目占比。\n\nSource: entry/src/main/ets/utils/QualityMath.ets\n\n```arkts\nexport function completionRatio(completed: number, total: number): number\n```\n\n- completed: number · Parameter · Required\n- total: number · Parameter · Required\n\nExample: Not yet compiled\n\n```arkts\nimport { completionRatio as Subject } from '../utils/QualityMath';\n\n@ComponentV2\nexport struct OHMate_1375ba93d3ea {\n  private verifyContract(): void {\n    Subject(1, 1);\n  }\n  build() {\n    Column() {\n      Text('OHMate contract example')\n    }\n  }\n}\n\n```\n\n# QualityMath.remaining\n\nNo description provided in source\n\nSource: entry/src/main/ets/utils/QualityMath.ets\n\n```arkts\nstatic remaining(completed: number, total: number): number\n```\n\n- completed: number · Parameter · Required\n- total: number · Parameter · Required\n\nExample: Not yet compiled\n\n```arkts\nimport { QualityMath as Subject } from '../utils/QualityMath';\n\n@ComponentV2\nexport struct OHMate_4116bd75928a {\n  private verifyContract(): void {\n    Subject.remaining(1, 1);\n  }\n  build() {\n    Column() {\n      Text('OHMate contract example')\n    }\n  }\n}\n\n```\n\n# QualityMath.formatRatio\n\nNo description provided in source\n\nSource: entry/src/main/ets/utils/QualityMath.ets\n\n```arkts\nformatRatio(value: number): string\n```\n\n- value: number · Parameter · Required\n\nExample: Not yet compiled\n\n```arkts\nimport { QualityMath as Subject } from '../utils/QualityMath';\n\n@ComponentV2\nexport struct OHMate_83fd3a3ff0c2 {\n  private verifyContract(): void {\n    const subject: Subject = new Subject();\n    subject.formatRatio(1);\n  }\n  build() {\n    Column() {\n      Text('OHMate contract example')\n    }\n  }\n}\n\n```\n\n# QualityCard\n\n展示质量状态，父组件可传入标题并接收点击事件。\n\nSource: entry/src/main/ets/components/QualityCard.ets\n\n```arkts\n@ComponentV2\nexport struct QualityCard {\n  @Param title: string = '质量状态';\n  @Event onPick: (value: string) => void = (value: string): void => {};\n\n  build() {\n    Column() {\n      Text(this.title)\n        .onClick(() => { this.onPick(this.title); })\n    }\n  }\n}\n```\n\n- title: string · Parameter · '质量状态'\n- onPick: (value: string) => void · Event · (value: string): void => {}\n\nExample: Not yet compiled\n\n```arkts\nimport { QualityCard as Subject } from '../components/QualityCard';\n\n@ComponentV2\nexport struct OHMate_e9e7debd0430 {\n  build() {\n    Column() {\n      Subject()\n    }\n  }\n}\n\n```\n\n# Integrity\n\nExtraction completed within the declared scope; examples still require compilation"
+      }
+    },
+    "ui": {
+      "page": "settings",
+      "selectedIndex": 7,
+      "type": "docs",
+      "status": "Completed",
+      "reportId": "b6358932-4f56-405a-b1df-570a7405c8a6",
+      "draft": "保留草稿\n第二行",
+      "submission": "保留草稿\n第二行",
+      "selectedFile": null,
+      "locale": "en",
+      "toolbar": [
+        {
+          "id": "ohmate.open-history",
+          "visible": true,
+          "label": "Task history",
+          "width": 26,
+          "height": 24,
+          "visibleWidth": 26,
+          "visibleHeight": 24
+        },
+        {
+          "id": "ohmate.new-task",
+          "visible": true,
+          "label": "New session",
+          "width": 26,
+          "height": 24,
+          "visibleWidth": 26,
+          "visibleHeight": 24
+        },
+        {
+          "id": "ohmate.open-documents",
+          "visible": true,
+          "label": "Component docs",
+          "width": 26,
+          "height": 24,
+          "visibleWidth": 26,
+          "visibleHeight": 24
+        },
+        {
+          "id": "ohmate.open-settings",
+          "visible": true,
+          "label": "Settings",
+          "width": 26,
+          "height": 24,
+          "visibleWidth": 26,
+          "visibleHeight": 24
+        }
+      ],
+      "keepHeaderVisible": true,
+      "toolbarParents": [
+        "com.intellij.openapi.actionSystem.impl.ActionButton 26x24 showing=true",
+        "com.intellij.toolWindow.ToolWindowHeader$1 176x24 showing=true",
+        "com.intellij.toolWindow.ToolWindowHeader$toolbarPanel$1 176x41 showing=true",
+        "com.intellij.toolWindow.InternalDecoratorImpl$1 420x41 showing=true",
+        "com.intellij.util.ui.components.BorderLayoutPanel 420x41 showing=true",
+        "javax.swing.JPanel 420x41 showing=true",
+        "com.intellij.toolWindow.xNext.island.XNextIslandHolder 421x789 showing=true",
+        "com.intellij.toolWindow.InternalDecoratorImpl 421x789 showing=true",
+        "com.intellij.openapi.ui.ThreeComponentsSplitter 1838x789 showing=true",
+        "com.intellij.openapi.ui.ThreeComponentsSplitter 1838x789 showing=true",
+        "com.intellij.toolWindow.FrameLayeredPane 1838x789 showing=true",
+        "com.intellij.toolWindow.ToolWindowPane 1838x789 showing=true",
+        "javax.swing.JPanel 1920x789 showing=true",
+        "javax.swing.JPanel 1920x819 showing=true",
+        "com.intellij.ui.components.JBLayeredPane 1920x859 showing=true",
+        "com.intellij.openapi.wm.impl.IdeRootPane 1920x859 showing=true",
+        "com.intellij.openapi.wm.impl.IdeFrameImpl 1920x859 showing=true"
+      ],
+      "settingsTabs": [
+        "Models",
+        "Tools",
+        "Memory",
+        "Rules",
+        "About"
+      ],
+      "error": "",
+      "settingsError": "",
+      "settingsSummary": "No models. Scans and component docs remain available.",
+      "settingsDirty": false,
+      "settingsModelCount": 0,
+      "rendererComponents": 1,
+      "caret": 0,
+      "reference": "",
+      "findingCount": 0,
+      "findingId": null,
+      "readerText": "\nDocs · Completed\ncompletionRatio\nFunction · Not compiled\nentry/src/main/ets/utils/QualityMath.ets\n计算已完成项目占比。\nSignature · Original\nexport function completionRatio(completed: number, total: number): number\nParameters / properties / events\ncompleted · Required\nnumber\ntotal · Required\nnumber\nReturn type\nnumber\nInvocation example\nNot compiled\nimport { completionRatio as Subject } from '../utils/QualityMath';\n\n@ComponentV2\nexport struct OHMate_1375ba93d3ea {\n  private verifyContract(): void {\n    Subject(1, 1);\n  }\n  build() {\n    Column() {\n      Text('OHMate contract example')\n    }\n  }\n}\nQualityMath.remaining\nMethod · Not compiled\nentry/src/main/ets/utils/QualityMath.ets\n\nSignature · Original\nstatic remaining(completed: number, total: number): number\nParameters / properties / events\ncompleted · Required\nnumber\ntotal · Required\nnumber\nReturn type\nnumber\nInvocation example\nNot compiled\nimport { QualityMath as Subject } from '../utils/QualityMath';\n\n@ComponentV2\nexport struct OHMate_4116bd75928a {\n  private verifyContract(): void {\n    Subject.remaining(1, 1);\n  }\n  build() {\n    Column() {\n      Text('OHMate contract example')\n    }\n  }\n}\nQualityMath.formatRatio\nMethod · Not compiled\nentry/src/main/ets/utils/QualityMath.ets\n\nSignature · Original\nformatRatio(value: number): string\nParameters / properties / events\nvalue · Required\nnumber\nReturn type\nstring\nInvocation example\nNot compiled\nimport { QualityMath as Subject } from '../utils/QualityMath';\n\n@ComponentV2\nexport struct OHMate_83fd3a3ff0c2 {\n  private verifyContract(): void {\n    const subject: Subject = new Subject();\n    subject.formatRatio(1);\n  }\n  build() {\n    Column() {\n      Text('OHMate contract example')\n    }\n  }\n}\nQualityCard\nComponent · Not compiled\nentry/src/main/ets/components/QualityCard.ets\n展示质量状态，父组件可传入标题并接收点击事件。\nSignature · Original\n@ComponentV2\nexport struct QualityCard {\n  @Param title: string = '质量状态';\n  @Event onPick: (value: string) => void = (value: string): void => {};\n\n  build() {\n    Column() {\n      Text(this.title)\n        .onClick(() => { this.onPick(this.title); })\n    }\n  }\n}\nParameters / properties / events\ntitle · Optional\nstring\nDefault value\n'质量状态'\nonPick · Optional\n(value: string) => void\nDefault value\n(value: string): void => {}\nReturn type\nArkUI\nInvocation example\nNot compiled\nimport { QualityCard as Subject } from '../components/QualityCard';\n\n@ComponentV2\nexport struct OHMate_e9e7debd0430 {\n  build() {\n    Column() {\n      Subject()\n    }\n  }\n}",
+      "conversation": [
+        {
+          "name": "ohmate.conversation-history",
+          "visible": false,
+          "text": ""
+        },
+        {
+          "name": "ohmate.conversation-tools",
+          "visible": false,
+          "text": ""
+        },
+        {
+          "name": "ohmate.conversation-answer",
+          "visible": false,
+          "text": ""
+        }
+      ],
+      "scale": 1,
+      "send": "",
+      "tools": "Node v24.14.1\n/Applications/DevEco-Studio.app/Contents/tools/node/bin/node\nArkTS 解析器：4.9.5-h1.AllScenario.devecostudio.r524\n/Applications/DevEco-Studio.app/Contents/tools/arktsdoc/node_modules/typescript · API support is verified by the actual analysis",
+      "documentCount": 4,
+      "documentStatus": "",
+      "documentText": "\nComponent · Not compiled\nentry/src/main/ets/components/QualityCard.ets\n展示质量状态，父组件可传入标题并接收点击事件。\nSignature · Original\n@ComponentV2\nexport struct QualityCard {\n  @Param title: string = '质量状态';\n  @Event onPick: (value: string) => void = (value: string): void => {};\n\n  build() {\n    Column() {\n      Text(this.title)\n        .onClick(() => { this.onPick(this.title); })\n    }\n  }\n}\nParameters / properties / events\ntitle · Optional\nstring\nDefault value\n'质量状态'\nonPick · Optional\n(value: string) => void\nDefault value\n(value: string): void => {}\nReturn type\nArkUI\nInvocation example\nNot compiled\nimport { QualityCard as Subject } from '../components/QualityCard';\n\n@ComponentV2\nexport struct OHMate_e9e7debd0430 {\n  build() {\n    Column() {\n      Subject()\n    }\n  }\n}",
+      "documentDetail": false,
+      "models": "No model",
+      "activeModel": "",
+      "product": "",
+      "completions": "",
+      "commandFocused": false,
+      "focusOwner": null,
+      "hostActive": false,
+      "resultScrolls": 1,
+      "bounds": [
+        {
+          "name": "ohmate.workbench",
+          "x": 0,
+          "y": 0,
+          "width": 420,
+          "height": 747,
+          "visibleWidth": 420,
+          "visibleHeight": 747
+        },
+        {
+          "name": "ohmate.preferences",
+          "x": 0,
+          "y": 0,
+          "width": 420,
+          "height": 747,
+          "visibleWidth": 420,
+          "visibleHeight": 747
+        },
+        {
+          "name": "ohmate.settings-close",
+          "x": 12,
+          "y": 12,
+          "width": 26,
+          "height": 26,
+          "visibleWidth": 26,
+          "visibleHeight": 26
+        },
+        {
+          "name": "ohmate.settings-tabs",
+          "x": 0,
+          "y": 50,
+          "width": 420,
+          "height": 681,
+          "visibleWidth": 420,
+          "visibleHeight": 681
+        },
+        {
+          "name": "ohmate.settings-scroll-models",
+          "x": 0,
+          "y": 90,
+          "width": 420,
+          "height": 641,
+          "visibleWidth": 420,
+          "visibleHeight": 641
+        },
+        {
+          "name": "ohmate.settings-section-models",
+          "x": 0,
+          "y": 90,
+          "width": 420,
+          "height": 641,
+          "visibleWidth": 420,
+          "visibleHeight": 641
+        },
+        {
+          "name": "ohmate.settings-model-add",
+          "x": 339,
+          "y": 102,
+          "width": 69,
+          "height": 21,
+          "visibleWidth": 69,
+          "visibleHeight": 21
+        },
+        {
+          "name": "ohmate.settings-summary",
+          "x": 12,
+          "y": 131,
+          "width": 396,
+          "height": 14,
+          "visibleWidth": 396,
+          "visibleHeight": 14
+        },
+        {
+          "name": "ohmate.settings-model-cards",
+          "x": 12,
+          "y": 153,
+          "width": 396,
+          "height": 28,
+          "visibleWidth": 396,
+          "visibleHeight": 28
+        },
+        {
+          "name": "ohmate.settings-trae-enabled",
+          "x": 12,
+          "y": 274,
+          "width": 181,
+          "height": 24,
+          "visibleWidth": 181,
+          "visibleHeight": 24
+        },
+        {
+          "name": "ohmate.settings-trae-summary",
+          "x": 12,
+          "y": 306,
+          "width": 396,
+          "height": 28,
+          "visibleWidth": 396,
+          "visibleHeight": 28
+        },
+        {
+          "name": "ohmate.settings-trae-edit",
+          "x": 16,
+          "y": 396,
+          "width": 83,
+          "height": 21,
+          "visibleWidth": 83,
+          "visibleHeight": 21
+        },
+        {
+          "name": "ohmate.settings-trae-test",
+          "x": 103,
+          "y": 396,
+          "width": 93,
+          "height": 21,
+          "visibleWidth": 93,
+          "visibleHeight": 21
+        }
+      ],
+      "width": 420,
+      "height": 747
+    }
+  },
+  "status": "completed",
+  "edtMs": 31.442416
+}

@@ -1,0 +1,127 @@
+
+> ohmate-arkui-quality@0.1.0 test:crash /Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality
+> tsx --test tests/crash.test.ts tests/issue-import.test.ts
+
+TAP version 13
+# Subtest: 工程记忆规则单独记录身份，变化不改变事实和候选且拒绝超限
+ok 1 - 工程记忆规则单独记录身份，变化不改变事实和候选且拒绝超限
+  ---
+  duration_ms: 14.414125
+  type: 'test'
+  ...
+# Subtest: 启用的记忆规则作为脱敏用户数据传入本地模型，禁用时不传
+ok 2 - 启用的记忆规则作为脱敏用户数据传入本地模型，禁用时不传
+  ---
+  duration_ms: 28.1275
+  type: 'test'
+  ...
+# Subtest: 结构化凭据整段脱敏，不保留多单词密码或多个Cookie片段
+ok 3 - 结构化凭据整段脱敏，不保留多单词密码或多个Cookie片段
+  ---
+  duration_ms: 0.147708
+  type: 'test'
+  ...
+# Subtest: 原始日志只读，事实和缺失分层，脱敏先于报告和模型输入
+ok 4 - 原始日志只读，事实和缺失分层，脱敏先于报告和模型输入
+  ---
+  duration_ms: 3.843416
+  type: 'test'
+  ...
+# Subtest: 导入仅版本化数据，schema哈希路径和上限不合法均拒绝
+ok 5 - 导入仅版本化数据，schema哈希路径和上限不合法均拒绝
+  ---
+  duration_ms: 6.844208
+  type: 'test'
+  ...
+# Subtest: ZIP无需解压至磁盘，路径穿越符号链接高压缩和CRC不符拒绝
+ok 6 - ZIP无需解压至磁盘，路径穿越符号链接高压缩和CRC不符拒绝
+  ---
+  duration_ms: 5.353625
+  type: 'test'
+  ...
+# Subtest: 复核模式按机制唯一且每条有来源正例排除例和缺证据拒答
+ok 7 - 复核模式按机制唯一且每条有来源正例排除例和缺证据拒答
+  ---
+  duration_ms: 3.209792
+  type: 'test'
+  ...
+# Subtest: Native数字信号和子码仅分类；缺子码不能猜空指针
+ok 8 - Native数字信号和子码仅分类；缺子码不能猜空指针
+  ---
+  duration_ms: 2.495583
+  type: 'test'
+  ...
+# Subtest: 根因模式计数不含POSIX分类；具名导入和重导出归同一导出契约机制
+ok 9 - 根因模式计数不含POSIX分类；具名导入和重导出归同一导出契约机制
+  ---
+  duration_ms: 0.249
+  type: 'test'
+  ...
+# Subtest: GWP-ASan保留违规访问栈，明确检测头和概述才确定内存机制
+ok 10 - GWP-ASan保留违规访问栈，明确检测头和概述才确定内存机制
+  ---
+  duration_ms: 20.941125
+  type: 'test'
+  ...
+# Subtest: Native精确fatal与调用帧绑定，线程相同或仅模块名不推断线程/HSP根因
+ok 11 - Native精确fatal与调用帧绑定，线程相同或仅模块名不推断线程/HSP根因
+  ---
+  duration_ms: 6.065333
+  type: 'test'
+  ...
+# Subtest: 本地模型禁止远端地址和重定向；输出证据引用必须可核对
+ok 12 - 本地模型禁止远端地址和重定向；输出证据引用必须可核对
+  ---
+  duration_ms: 11.042709
+  type: 'test'
+  ...
+# Subtest: 真实设备问题包可直接导入，Crash、上一会话轨迹和限制保持关联
+ok 13 - 真实设备问题包可直接导入，Crash、上一会话轨迹和限制保持关联
+  ---
+  duration_ms: 25.119917
+  type: 'test'
+  ...
+# Subtest: 没有Crash的普通问题包仅展示会话；多Crash要求明确选择后导出
+ok 14 - 没有Crash的普通问题包仅展示会话；多Crash要求明确选择后导出
+  ---
+  duration_ms: 28.046625
+  type: 'test'
+  ...
+# Subtest: 仅HiAppEvent结构化JsError也保留真实错误与栈，不能伪造faultlog字段
+ok 15 - 仅HiAppEvent结构化JsError也保留真实错误与栈，不能伪造faultlog字段
+  ---
+  duration_ms: 7.210709
+  type: 'test'
+  ...
+# Subtest: 问题包边界接受8MiB以内数据附件，旧日志仍保留2MiB和压缩率限制
+ok 16 - 问题包边界接受8MiB以内数据附件，旧日志仍保留2MiB和压缩率限制
+  ---
+  duration_ms: 459.054083
+  type: 'test'
+  ...
+# Subtest: 即使CRC及附件hash有效，身份、时间、会话schema和数据路径不匹配仍拒绝
+ok 17 - 即使CRC及附件hash有效，身份、时间、会话schema和数据路径不匹配仍拒绝
+  ---
+  duration_ms: 104.292833
+  type: 'test'
+  ...
+# Subtest: 问题包拒绝篡改附件、遗漏声明、重复声明和非规范ZIP尾部
+ok 18 - 问题包拒绝篡改附件、遗漏声明、重复声明和非规范ZIP尾部
+  ---
+  duration_ms: 40.365375
+  type: 'test'
+  ...
+1..18
+# tests 18
+# suites 0
+# pass 18
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 884.760834
+
+> ohmate-arkui-quality@0.1.0 check /Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality
+> tsc --noEmit && node scripts/check-boundaries.mjs
+
+Core/Contracts manifest 依赖方向通过

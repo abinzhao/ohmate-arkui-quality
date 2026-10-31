@@ -1,0 +1,13 @@
+{
+  "status": "failed",
+  "suite": "picker",
+  "cases": [],
+  "limitations": [
+    "API26 手机模拟器 UI 验证，非物理设备或官方独立指标",
+    "记录本机签名HAP哈希；设备安装目录不可读，安装身份另以官方run日志核对"
+  ],
+  "runnerHash": "a557455af1e6ae192774f62d15ab8eea94fc2cf73d8ef038c3d4e1eb5147f7da",
+  "sourceHash": "3c65d7009d8178a41e8e992b13a252b783dc31ad43dcbf0c93a09cc777b6489a",
+  "builtHapHash": "c8ffb8e06d798265e7bf82672291d63f4afd54fb272c2bba60b55ebba2a93558",
+  "error": "AssertionError [ERR_ASSERTION]: 未观察到 问题包已生成，可另存到选定位置"
+}

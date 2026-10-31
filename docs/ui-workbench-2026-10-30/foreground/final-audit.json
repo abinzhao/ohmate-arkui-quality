@@ -1,0 +1,15 @@
+{
+  "status": "passed",
+  "changedSincePreviousCandidate": [
+    "AGENTS.md",
+    "OHMate-技术方案.md",
+    "record.md",
+    "adapters/deveco/src/main/kotlin/io/ohmate/ui/DocumentPanel.kt"
+  ],
+  "implementationChanges": [
+    "adapters/deveco/src/main/kotlin/io/ohmate/ui/DocumentPanel.kt"
+  ],
+  "inputSource": "简体拼音",
+  "hostPid": 17822,
+  "hostLeftOn": "组件文档 / DynamicTools.[fieldName]"
+}

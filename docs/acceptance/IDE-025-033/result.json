@@ -1,0 +1,15 @@
+{
+  "status": "passed",
+  "home": "/Applications/DevEco-Studio.app/Contents",
+  "cases": [
+    "task-tree",
+    "quality",
+    "repeat",
+    "examples",
+    "required-block",
+    "build",
+    "module-required-block",
+    "module-build",
+    "alternate-product"
+  ]
+}

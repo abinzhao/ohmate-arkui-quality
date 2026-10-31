@@ -1,0 +1,147 @@
+TAP version 13
+# Subtest: 配置版本只在持久化和全部资源提交成功后发布，外部不能修改快照
+ok 1 - 配置版本只在持久化和全部资源提交成功后发布，外部不能修改快照
+  ---
+  duration_ms: 1.086
+  type: 'test'
+  ...
+# Subtest: 部分持久化失败补偿；补偿失败阻止后续读取用于请求的配置
+ok 2 - 部分持久化失败补偿；补偿失败阻止后续读取用于请求的配置
+  ---
+  duration_ms: 0.381916
+  type: 'test'
+  ...
+# Subtest: 资源提交失败逆序补偿所有已准备资源，订阅异常隔离，切换串行
+ok 3 - 资源提交失败逆序补偿所有已准备资源，订阅异常隔离，切换串行
+  ---
+  duration_ms: 0.572584
+  type: 'test'
+  ...
+# Subtest: 类型、注册表和启动恢复校验；延迟开关不提前生效；release无持久化副作用
+ok 4 - 类型、注册表和启动恢复校验；延迟开关不提前生效；release无持久化副作用
+  ---
+  duration_ms: 0.477459
+  type: 'test'
+  ...
+# Subtest: 事件流按条数、字节与时间窗限量，脱敏先于存储，暂停阅读不暂停采集
+ok 5 - 事件流按条数、字节与时间窗限量，脱敏先于存储，暂停阅读不暂停采集
+  ---
+  duration_ms: 53.789125
+  type: 'test'
+  ...
+# Subtest: 网络在真实边界采集并冻结配置；在途旧结果标记stale，不进入新配置缓存
+ok 6 - 网络在真实边界采集并冻结配置；在途旧结果标记stale，不进入新配置缓存
+  ---
+  duration_ms: 1.704292
+  type: 'test'
+  ...
+# Subtest: Mock与失败回退保留真实故障，业务/鉴权错误不能被回退掩盖
+ok 7 - Mock与失败回退保留真实故障，业务/鉴权错误不能被回退掩盖
+  ---
+  duration_ms: 0.629333
+  type: 'test'
+  ...
+# Subtest: 重放必须显式确认，关联原请求，脱敏凭证不能静默重用；注销取消在途工作
+ok 8 - 重放必须显式确认，关联原请求，脱敏凭证不能静默重用；注销取消在途工作
+  ---
+  duration_ms: 0.323708
+  type: 'test'
+  ...
+# Subtest: 存储读取分页与清理必须注册授权，备份失败不清理，计划不允许过期或重复执行
+ok 9 - 存储读取分页与清理必须注册授权，备份失败不清理，计划不允许过期或重复执行
+  ---
+  duration_ms: 0.4515
+  type: 'test'
+  ...
+# Subtest: 状态更新数与布局/绘制数独立，快照不可改写，未注册状态保持未知
+ok 10 - 状态更新数与布局/绘制数独立，快照不可改写，未注册状态保持未知
+  ---
+  duration_ms: 0.3565
+  type: 'test'
+  ...
+# Subtest: 插件权限、重复ID与版本校验；异常模块可重试，卸载执行释放
+ok 11 - 插件权限、重复ID与版本校验；异常模块可重试，卸载执行释放
+  ---
+  duration_ms: 0.576125
+  type: 'test'
+  ...
+# Subtest: 无分隔符长日志脱敏耗时有界，结构化cookie/口令不泄漏剩余值
+not ok 12 - 无分隔符长日志脱敏耗时有界，结构化cookie/口令不泄漏剩余值
+  ---
+  duration_ms: 2261.560875
+  type: 'test'
+  location: '/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/debug-kit-runtime.test.mjs:223:1'
+  failureType: 'testCodeFailure'
+  error: '长行脱敏不得二次方回溯'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/debug-kit-runtime.test.mjs:226:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: 配置超时冻结使用权，迟到资源完成不能发布新值
+not ok 13 - 配置超时冻结使用权，迟到资源完成不能发布新值
+  ---
+  duration_ms: 3.606666
+  type: 'test'
+  location: '/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/debug-kit-runtime.test.mjs:231:1'
+  failureType: 'cancelledByParent'
+  error: 'Promise resolution is still pending but the event loop has already resolved'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    process.emit (node:events:519:28)
+  ...
+# Subtest: 不完整恢复数据不得部分覆盖默认环境；环境注册类型在初始化前验证
+not ok 14 - 不完整恢复数据不得部分覆盖默认环境；环境注册类型在初始化前验证
+  ---
+  duration_ms: 0
+  type: 'test'
+  location: '/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/debug-kit-runtime.test.mjs:247:1'
+  failureType: 'cancelledByParent'
+  error: 'Promise resolution is still pending but the event loop has already resolved'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    process.emit (node:events:519:28)
+  ...
+# Subtest: 插件超时后不允许对仍在运行的旧实例重试或调用新钩子
+not ok 15 - 插件超时后不允许对仍在运行的旧实例重试或调用新钩子
+  ---
+  duration_ms: 0
+  type: 'test'
+  location: '/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/debug-kit-runtime.test.mjs:256:1'
+  failureType: 'cancelledByParent'
+  error: 'Promise resolution is still pending but the event loop has already resolved'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    process.emit (node:events:519:28)
+  ...
+# Subtest: 未知console级别不能写入不合法事件，降低小预算不扩大容量
+not ok 16 - 未知console级别不能写入不合法事件，降低小预算不扩大容量
+  ---
+  duration_ms: 0
+  type: 'test'
+  location: '/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/debug-kit-runtime.test.mjs:269:1'
+  failureType: 'cancelledByParent'
+  error: 'Promise resolution is still pending but the event loop has already resolved'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    process.emit (node:events:519:28)
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 11
+# fail 1
+# cancelled 4
+# skipped 0
+# todo 0
+# duration_ms 2387.025333

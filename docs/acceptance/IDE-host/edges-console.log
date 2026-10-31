@@ -1,0 +1,7 @@
+native-async-and-legacy-commit-advisory-block-stale-and-scope: passed
+keyboard-finding-navigation-and-stale-fix-rejection: passed
+native-repeat-remove-undo-redo-reapply-and-conflict-preservation: passed
+native-build-unsaved-high-risk-cancel-and-input-change: passed
+native-evidence-stale-crash-source-and-report-export: passed
+native-settings-dialog-rejects-remote-model: passed
+native-narrow-command-and-content-subscription-disposal: passed

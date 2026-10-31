@@ -1,0 +1,1668 @@
+[
+  {
+    "bounds": [
+      0,
+      0,
+      1308,
+      2880
+    ],
+    "children": [
+      {
+        "id": "demo-root",
+        "type": "Navigation",
+        "bounds": [
+          0,
+          137,
+          1308,
+          2880
+        ],
+        "children": [
+          {
+            "id": "HdsTitleBar",
+            "type": "HdsTitleBar",
+            "bounds": [
+              0,
+              137,
+              1308,
+              332
+            ],
+            "children": [
+              {
+                "type": "Button",
+                "bounds": [
+                  56,
+                  164,
+                  196,
+                  304
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "WebDemo",
+                "bounds": [
+                  224,
+                  193,
+                  568,
+                  275
+                ],
+                "children": []
+              }
+            ]
+          },
+          {
+            "type": "Web",
+            "text": "http://127.0.0.1:18765/web",
+            "bounds": [
+              0,
+              332,
+              1308,
+              2782
+            ],
+            "children": [
+              {
+                "type": "heading",
+                "text": "本机 Web 演示",
+                "bounds": [
+                  84,
+                  416,
+                  1225,
+                  607
+                ],
+                "children": []
+              },
+              {
+                "type": "paragraph",
+                "text": "在调试中心的 Web 模块开启 vConsole，可查看此页面的日志和请求。",
+                "bounds": [
+                  84,
+                  681,
+                  1225,
+                  872
+                ],
+                "children": []
+              },
+              {
+                "type": "button",
+                "text": "请求本地数据",
+                "bounds": [
+                  84,
+                  927,
+                  574,
+                  1135
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "genericContainer",
+                "text": "等待操作",
+                "bounds": [
+                  84,
+                  1190,
+                  1225,
+                  1287
+                ],
+                "children": []
+              },
+              {
+                "type": "genericContainer",
+                "text": "vConsole",
+                "bounds": [
+                  984,
+                  2672,
+                  1308,
+                  2782
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "genericContainer",
+                "bounds": [
+                  0,
+                  332,
+                  1308,
+                  2782
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "link",
+                "text": "Log",
+                "bounds": [
+                  0,
+                  699,
+                  188,
+                  836
+                ],
+                "clickable": true,
+                "children": [
+                  {
+                    "type": "staticText",
+                    "text": "Log",
+                    "bounds": [
+                      52,
+                      740,
+                      132,
+                      794
+                    ],
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "type": "link",
+                "text": "System",
+                "bounds": [
+                  187,
+                  699,
+                  446,
+                  836
+                ],
+                "clickable": true,
+                "children": [
+                  {
+                    "type": "staticText",
+                    "text": "System",
+                    "bounds": [
+                      239,
+                      740,
+                      391,
+                      794
+                    ],
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "type": "link",
+                "text": "Network",
+                "bounds": [
+                  445,
+                  699,
+                  732,
+                  836
+                ],
+                "clickable": true,
+                "children": [
+                  {
+                    "type": "staticText",
+                    "text": "Network",
+                    "bounds": [
+                      498,
+                      740,
+                      676,
+                      794
+                    ],
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "type": "link",
+                "text": "Element",
+                "bounds": [
+                  731,
+                  699,
+                  1009,
+                  836
+                ],
+                "clickable": true,
+                "children": [
+                  {
+                    "type": "staticText",
+                    "text": "Element",
+                    "bounds": [
+                      783,
+                      740,
+                      954,
+                      794
+                    ],
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "type": "genericContainer",
+                "text": "All",
+                "bounds": [
+                  0,
+                  839,
+                  262,
+                  947
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "genericContainer",
+                "text": "Log",
+                "bounds": [
+                  261,
+                  839,
+                  524,
+                  947
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "genericContainer",
+                "text": "Info",
+                "bounds": [
+                  523,
+                  839,
+                  786,
+                  947
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "genericContainer",
+                "text": "Warn",
+                "bounds": [
+                  785,
+                  839,
+                  1048,
+                  947
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "genericContainer",
+                "text": "Error",
+                "bounds": [
+                  1047,
+                  839,
+                  1308,
+                  947
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "genericContainer",
+                "text": "Empty",
+                "bounds": [
+                  0,
+                  948,
+                  1308,
+                  2357
+                ],
+                "children": []
+              },
+              {
+                "type": "textField",
+                "bounds": [
+                  28,
+                  2372,
+                  1141,
+                  2487
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "button",
+                "text": "OK",
+                "bounds": [
+                  1169,
+                  2359,
+                  1308,
+                  2500
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "textField",
+                "bounds": [
+                  28,
+                  2515,
+                  1141,
+                  2630
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "button",
+                "text": "Filter",
+                "bounds": [
+                  1169,
+                  2502,
+                  1308,
+                  2643
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "genericContainer",
+                "text": "Clear",
+                "bounds": [
+                  0,
+                  2645,
+                  328,
+                  2782
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "genericContainer",
+                "text": "Top",
+                "bounds": [
+                  327,
+                  2645,
+                  655,
+                  2782
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "genericContainer",
+                "text": "Bottom",
+                "bounds": [
+                  654,
+                  2645,
+                  982,
+                  2782
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "genericContainer",
+                "text": "Hide",
+                "bounds": [
+                  981,
+                  2645,
+                  1308,
+                  2782
+                ],
+                "clickable": true,
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ohmate.overlay",
+        "type": "Stack",
+        "bounds": [
+          0,
+          137,
+          1308,
+          2782
+        ],
+        "hitTestBehavior": "Transparent",
+        "children": [
+          {
+            "id": "ohmate.entry",
+            "type": "Button",
+            "bounds": [
+              14,
+              486,
+              168,
+              640
+            ],
+            "clickable": true,
+            "longClickable": true,
+            "children": [
+              {
+                "type": "Text",
+                "text": "O",
+                "bounds": [
+                  61,
+                  518,
+                  122,
+                  608
+                ],
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "demo-root",
+    "type": "Navigation",
+    "bounds": [
+      0,
+      137,
+      1308,
+      2880
+    ],
+    "children": [
+      {
+        "id": "HdsTitleBar",
+        "type": "HdsTitleBar",
+        "bounds": [
+          0,
+          137,
+          1308,
+          332
+        ],
+        "children": [
+          {
+            "type": "Button",
+            "bounds": [
+              56,
+              164,
+              196,
+              304
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "Text",
+            "text": "WebDemo",
+            "bounds": [
+              224,
+              193,
+              568,
+              275
+            ],
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "Web",
+        "text": "http://127.0.0.1:18765/web",
+        "bounds": [
+          0,
+          332,
+          1308,
+          2782
+        ],
+        "children": [
+          {
+            "type": "heading",
+            "text": "本机 Web 演示",
+            "bounds": [
+              84,
+              416,
+              1225,
+              607
+            ],
+            "children": []
+          },
+          {
+            "type": "paragraph",
+            "text": "在调试中心的 Web 模块开启 vConsole，可查看此页面的日志和请求。",
+            "bounds": [
+              84,
+              681,
+              1225,
+              872
+            ],
+            "children": []
+          },
+          {
+            "type": "button",
+            "text": "请求本地数据",
+            "bounds": [
+              84,
+              927,
+              574,
+              1135
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "genericContainer",
+            "text": "等待操作",
+            "bounds": [
+              84,
+              1190,
+              1225,
+              1287
+            ],
+            "children": []
+          },
+          {
+            "type": "genericContainer",
+            "text": "vConsole",
+            "bounds": [
+              984,
+              2672,
+              1308,
+              2782
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "genericContainer",
+            "bounds": [
+              0,
+              332,
+              1308,
+              2782
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "link",
+            "text": "Log",
+            "bounds": [
+              0,
+              699,
+              188,
+              836
+            ],
+            "clickable": true,
+            "children": [
+              {
+                "type": "staticText",
+                "text": "Log",
+                "bounds": [
+                  52,
+                  740,
+                  132,
+                  794
+                ],
+                "children": []
+              }
+            ]
+          },
+          {
+            "type": "link",
+            "text": "System",
+            "bounds": [
+              187,
+              699,
+              446,
+              836
+            ],
+            "clickable": true,
+            "children": [
+              {
+                "type": "staticText",
+                "text": "System",
+                "bounds": [
+                  239,
+                  740,
+                  391,
+                  794
+                ],
+                "children": []
+              }
+            ]
+          },
+          {
+            "type": "link",
+            "text": "Network",
+            "bounds": [
+              445,
+              699,
+              732,
+              836
+            ],
+            "clickable": true,
+            "children": [
+              {
+                "type": "staticText",
+                "text": "Network",
+                "bounds": [
+                  498,
+                  740,
+                  676,
+                  794
+                ],
+                "children": []
+              }
+            ]
+          },
+          {
+            "type": "link",
+            "text": "Element",
+            "bounds": [
+              731,
+              699,
+              1009,
+              836
+            ],
+            "clickable": true,
+            "children": [
+              {
+                "type": "staticText",
+                "text": "Element",
+                "bounds": [
+                  783,
+                  740,
+                  954,
+                  794
+                ],
+                "children": []
+              }
+            ]
+          },
+          {
+            "type": "genericContainer",
+            "text": "All",
+            "bounds": [
+              0,
+              839,
+              262,
+              947
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "genericContainer",
+            "text": "Log",
+            "bounds": [
+              261,
+              839,
+              524,
+              947
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "genericContainer",
+            "text": "Info",
+            "bounds": [
+              523,
+              839,
+              786,
+              947
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "genericContainer",
+            "text": "Warn",
+            "bounds": [
+              785,
+              839,
+              1048,
+              947
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "genericContainer",
+            "text": "Error",
+            "bounds": [
+              1047,
+              839,
+              1308,
+              947
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "genericContainer",
+            "text": "Empty",
+            "bounds": [
+              0,
+              948,
+              1308,
+              2357
+            ],
+            "children": []
+          },
+          {
+            "type": "textField",
+            "bounds": [
+              28,
+              2372,
+              1141,
+              2487
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "button",
+            "text": "OK",
+            "bounds": [
+              1169,
+              2359,
+              1308,
+              2500
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "textField",
+            "bounds": [
+              28,
+              2515,
+              1141,
+              2630
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "button",
+            "text": "Filter",
+            "bounds": [
+              1169,
+              2502,
+              1308,
+              2643
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "genericContainer",
+            "text": "Clear",
+            "bounds": [
+              0,
+              2645,
+              328,
+              2782
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "genericContainer",
+            "text": "Top",
+            "bounds": [
+              327,
+              2645,
+              655,
+              2782
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "genericContainer",
+            "text": "Bottom",
+            "bounds": [
+              654,
+              2645,
+              982,
+              2782
+            ],
+            "clickable": true,
+            "children": []
+          },
+          {
+            "type": "genericContainer",
+            "text": "Hide",
+            "bounds": [
+              981,
+              2645,
+              1308,
+              2782
+            ],
+            "clickable": true,
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "HdsTitleBar",
+    "type": "HdsTitleBar",
+    "bounds": [
+      0,
+      137,
+      1308,
+      332
+    ],
+    "children": [
+      {
+        "type": "Button",
+        "bounds": [
+          56,
+          164,
+          196,
+          304
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "Text",
+        "text": "WebDemo",
+        "bounds": [
+          224,
+          193,
+          568,
+          275
+        ],
+        "children": []
+      }
+    ]
+  },
+  {
+    "type": "Button",
+    "bounds": [
+      56,
+      164,
+      196,
+      304
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "Text",
+    "text": "WebDemo",
+    "bounds": [
+      224,
+      193,
+      568,
+      275
+    ],
+    "children": []
+  },
+  {
+    "type": "Web",
+    "text": "http://127.0.0.1:18765/web",
+    "bounds": [
+      0,
+      332,
+      1308,
+      2782
+    ],
+    "children": [
+      {
+        "type": "heading",
+        "text": "本机 Web 演示",
+        "bounds": [
+          84,
+          416,
+          1225,
+          607
+        ],
+        "children": []
+      },
+      {
+        "type": "paragraph",
+        "text": "在调试中心的 Web 模块开启 vConsole，可查看此页面的日志和请求。",
+        "bounds": [
+          84,
+          681,
+          1225,
+          872
+        ],
+        "children": []
+      },
+      {
+        "type": "button",
+        "text": "请求本地数据",
+        "bounds": [
+          84,
+          927,
+          574,
+          1135
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "genericContainer",
+        "text": "等待操作",
+        "bounds": [
+          84,
+          1190,
+          1225,
+          1287
+        ],
+        "children": []
+      },
+      {
+        "type": "genericContainer",
+        "text": "vConsole",
+        "bounds": [
+          984,
+          2672,
+          1308,
+          2782
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "genericContainer",
+        "bounds": [
+          0,
+          332,
+          1308,
+          2782
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "link",
+        "text": "Log",
+        "bounds": [
+          0,
+          699,
+          188,
+          836
+        ],
+        "clickable": true,
+        "children": [
+          {
+            "type": "staticText",
+            "text": "Log",
+            "bounds": [
+              52,
+              740,
+              132,
+              794
+            ],
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "link",
+        "text": "System",
+        "bounds": [
+          187,
+          699,
+          446,
+          836
+        ],
+        "clickable": true,
+        "children": [
+          {
+            "type": "staticText",
+            "text": "System",
+            "bounds": [
+              239,
+              740,
+              391,
+              794
+            ],
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "link",
+        "text": "Network",
+        "bounds": [
+          445,
+          699,
+          732,
+          836
+        ],
+        "clickable": true,
+        "children": [
+          {
+            "type": "staticText",
+            "text": "Network",
+            "bounds": [
+              498,
+              740,
+              676,
+              794
+            ],
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "link",
+        "text": "Element",
+        "bounds": [
+          731,
+          699,
+          1009,
+          836
+        ],
+        "clickable": true,
+        "children": [
+          {
+            "type": "staticText",
+            "text": "Element",
+            "bounds": [
+              783,
+              740,
+              954,
+              794
+            ],
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "genericContainer",
+        "text": "All",
+        "bounds": [
+          0,
+          839,
+          262,
+          947
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "genericContainer",
+        "text": "Log",
+        "bounds": [
+          261,
+          839,
+          524,
+          947
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "genericContainer",
+        "text": "Info",
+        "bounds": [
+          523,
+          839,
+          786,
+          947
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "genericContainer",
+        "text": "Warn",
+        "bounds": [
+          785,
+          839,
+          1048,
+          947
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "genericContainer",
+        "text": "Error",
+        "bounds": [
+          1047,
+          839,
+          1308,
+          947
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "genericContainer",
+        "text": "Empty",
+        "bounds": [
+          0,
+          948,
+          1308,
+          2357
+        ],
+        "children": []
+      },
+      {
+        "type": "textField",
+        "bounds": [
+          28,
+          2372,
+          1141,
+          2487
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "button",
+        "text": "OK",
+        "bounds": [
+          1169,
+          2359,
+          1308,
+          2500
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "textField",
+        "bounds": [
+          28,
+          2515,
+          1141,
+          2630
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "button",
+        "text": "Filter",
+        "bounds": [
+          1169,
+          2502,
+          1308,
+          2643
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "genericContainer",
+        "text": "Clear",
+        "bounds": [
+          0,
+          2645,
+          328,
+          2782
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "genericContainer",
+        "text": "Top",
+        "bounds": [
+          327,
+          2645,
+          655,
+          2782
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "genericContainer",
+        "text": "Bottom",
+        "bounds": [
+          654,
+          2645,
+          982,
+          2782
+        ],
+        "clickable": true,
+        "children": []
+      },
+      {
+        "type": "genericContainer",
+        "text": "Hide",
+        "bounds": [
+          981,
+          2645,
+          1308,
+          2782
+        ],
+        "clickable": true,
+        "children": []
+      }
+    ]
+  },
+  {
+    "type": "heading",
+    "text": "本机 Web 演示",
+    "bounds": [
+      84,
+      416,
+      1225,
+      607
+    ],
+    "children": []
+  },
+  {
+    "type": "paragraph",
+    "text": "在调试中心的 Web 模块开启 vConsole，可查看此页面的日志和请求。",
+    "bounds": [
+      84,
+      681,
+      1225,
+      872
+    ],
+    "children": []
+  },
+  {
+    "type": "button",
+    "text": "请求本地数据",
+    "bounds": [
+      84,
+      927,
+      574,
+      1135
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "genericContainer",
+    "text": "等待操作",
+    "bounds": [
+      84,
+      1190,
+      1225,
+      1287
+    ],
+    "children": []
+  },
+  {
+    "type": "genericContainer",
+    "text": "vConsole",
+    "bounds": [
+      984,
+      2672,
+      1308,
+      2782
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "genericContainer",
+    "bounds": [
+      0,
+      332,
+      1308,
+      2782
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "link",
+    "text": "Log",
+    "bounds": [
+      0,
+      699,
+      188,
+      836
+    ],
+    "clickable": true,
+    "children": [
+      {
+        "type": "staticText",
+        "text": "Log",
+        "bounds": [
+          52,
+          740,
+          132,
+          794
+        ],
+        "children": []
+      }
+    ]
+  },
+  {
+    "type": "staticText",
+    "text": "Log",
+    "bounds": [
+      52,
+      740,
+      132,
+      794
+    ],
+    "children": []
+  },
+  {
+    "type": "link",
+    "text": "System",
+    "bounds": [
+      187,
+      699,
+      446,
+      836
+    ],
+    "clickable": true,
+    "children": [
+      {
+        "type": "staticText",
+        "text": "System",
+        "bounds": [
+          239,
+          740,
+          391,
+          794
+        ],
+        "children": []
+      }
+    ]
+  },
+  {
+    "type": "staticText",
+    "text": "System",
+    "bounds": [
+      239,
+      740,
+      391,
+      794
+    ],
+    "children": []
+  },
+  {
+    "type": "link",
+    "text": "Network",
+    "bounds": [
+      445,
+      699,
+      732,
+      836
+    ],
+    "clickable": true,
+    "children": [
+      {
+        "type": "staticText",
+        "text": "Network",
+        "bounds": [
+          498,
+          740,
+          676,
+          794
+        ],
+        "children": []
+      }
+    ]
+  },
+  {
+    "type": "staticText",
+    "text": "Network",
+    "bounds": [
+      498,
+      740,
+      676,
+      794
+    ],
+    "children": []
+  },
+  {
+    "type": "link",
+    "text": "Element",
+    "bounds": [
+      731,
+      699,
+      1009,
+      836
+    ],
+    "clickable": true,
+    "children": [
+      {
+        "type": "staticText",
+        "text": "Element",
+        "bounds": [
+          783,
+          740,
+          954,
+          794
+        ],
+        "children": []
+      }
+    ]
+  },
+  {
+    "type": "staticText",
+    "text": "Element",
+    "bounds": [
+      783,
+      740,
+      954,
+      794
+    ],
+    "children": []
+  },
+  {
+    "type": "genericContainer",
+    "text": "All",
+    "bounds": [
+      0,
+      839,
+      262,
+      947
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "genericContainer",
+    "text": "Log",
+    "bounds": [
+      261,
+      839,
+      524,
+      947
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "genericContainer",
+    "text": "Info",
+    "bounds": [
+      523,
+      839,
+      786,
+      947
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "genericContainer",
+    "text": "Warn",
+    "bounds": [
+      785,
+      839,
+      1048,
+      947
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "genericContainer",
+    "text": "Error",
+    "bounds": [
+      1047,
+      839,
+      1308,
+      947
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "genericContainer",
+    "text": "Empty",
+    "bounds": [
+      0,
+      948,
+      1308,
+      2357
+    ],
+    "children": []
+  },
+  {
+    "type": "textField",
+    "bounds": [
+      28,
+      2372,
+      1141,
+      2487
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "button",
+    "text": "OK",
+    "bounds": [
+      1169,
+      2359,
+      1308,
+      2500
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "textField",
+    "bounds": [
+      28,
+      2515,
+      1141,
+      2630
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "button",
+    "text": "Filter",
+    "bounds": [
+      1169,
+      2502,
+      1308,
+      2643
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "genericContainer",
+    "text": "Clear",
+    "bounds": [
+      0,
+      2645,
+      328,
+      2782
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "genericContainer",
+    "text": "Top",
+    "bounds": [
+      327,
+      2645,
+      655,
+      2782
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "genericContainer",
+    "text": "Bottom",
+    "bounds": [
+      654,
+      2645,
+      982,
+      2782
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "type": "genericContainer",
+    "text": "Hide",
+    "bounds": [
+      981,
+      2645,
+      1308,
+      2782
+    ],
+    "clickable": true,
+    "children": []
+  },
+  {
+    "id": "ohmate.overlay",
+    "type": "Stack",
+    "bounds": [
+      0,
+      137,
+      1308,
+      2782
+    ],
+    "hitTestBehavior": "Transparent",
+    "children": [
+      {
+        "id": "ohmate.entry",
+        "type": "Button",
+        "bounds": [
+          14,
+          486,
+          168,
+          640
+        ],
+        "clickable": true,
+        "longClickable": true,
+        "children": [
+          {
+            "type": "Text",
+            "text": "O",
+            "bounds": [
+              61,
+              518,
+              122,
+              608
+            ],
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ohmate.entry",
+    "type": "Button",
+    "bounds": [
+      14,
+      486,
+      168,
+      640
+    ],
+    "clickable": true,
+    "longClickable": true,
+    "children": [
+      {
+        "type": "Text",
+        "text": "O",
+        "bounds": [
+          61,
+          518,
+          122,
+          608
+        ],
+        "children": []
+      }
+    ]
+  },
+  {
+    "type": "Text",
+    "text": "O",
+    "bounds": [
+      61,
+      518,
+      122,
+      608
+    ],
+    "children": []
+  }
+]

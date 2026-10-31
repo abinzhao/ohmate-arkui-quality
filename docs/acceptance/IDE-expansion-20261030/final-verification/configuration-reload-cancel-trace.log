@@ -1,0 +1,126 @@
+/ohmate-host-validation/project-kit-upgrade-1793406101862/entry/src/main/ets/pages/Index.ets
+DEBUG-context VFS VFileContentChangeEvent /private/tmp/ohmate-host-validation/project-kit-upgrade-1793406101862/oh-package-lock.json5 refresh=true
+DEBUG-context VFS VFileContentChangeEvent /private/tmp/ohmate-host-validation/project-kit-upgrade-1793406101862/entry/oh-package-lock.json5 refresh=true
+DEBUG-context DOCUMENT /private/tmp/ohmate-host-validation/project-kit-upgrade-1793406101862/oh-package-lock.json5
+DEBUG-context CANCEL context refreshing=true /private/tmp/ohmate-host-validation/project-kit-upgrade-1793406101862
+java.lang.Throwable
+	at io.ohmate.service.OhmateProjectService.cancel(OhmateProjectService.kt:749)
+	at io.ohmate.service.OhmateProjectService.configurationChanged(OhmateProjectService.kt:184)
+	at io.ohmate.service.OhmateProjectService.configurationChanged(OhmateProjectService.kt:179)
+	at io.ohmate.service.OhmateProjectService$initialize$2.documentChanged(OhmateProjectService.kt:121)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at com.intellij.util.EventDispatcher.dispatchVoidMethod(EventDispatcher.java:124)
+	at com.intellij.util.EventDispatcher.lambda$doCreateMulticaster$1(EventDispatcher.java:89)
+	at jdk.proxy2/jdk.proxy2.$Proxy100.documentChanged(Unknown Source)
+	at com.intellij.openapi.editor.impl.DocumentImpl.lambda$changedUpdate$6(DocumentImpl.java:1007)
+	at com.intellij.openapi.progress.impl.CoreProgressManager.lambda$executeNonCancelableSection$3(CoreProgressManager.java:352)
+	at com.intellij.openapi.progress.impl.CoreProgressManager.registerIndicatorAndRun(CoreProgressManager.java:819)
+	at com.intellij.openapi.progress.impl.CoreProgressManager.computeUnderProgress(CoreProgressManager.java:775)
+	at com.intellij.openapi.progress.impl.CoreProgressManager.lambda$computeInNonCancelableSection$4(CoreProgressManager.java:360)
+	at com.intellij.openapi.progress.Cancellation.computeInNonCancelableSection(Cancellation.java:156)
+	at com.intellij.openapi.progress.impl.CoreProgressManager.computeInNonCancelableSection(CoreProgressManager.java:360)
+	at com.intellij.openapi.progress.impl.CoreProgressManager.executeNonCancelableSection(CoreProgressManager.java:351)
+	at com.intellij.openapi.editor.impl.DocumentImpl.changedUpdate(DocumentImpl.java:1004)
+	at com.intellij.openapi.editor.impl.DocumentImpl.updateText(DocumentImpl.java:906)
+	at com.intellij.openapi.editor.impl.DocumentImpl.replaceString(DocumentImpl.java:742)
+	at com.intellij.openapi.editor.impl.DocumentImpl.replaceText(DocumentImpl.java:606)
+	at com.intellij.openapi.fileEditor.impl.FileDocumentManagerImpl.setNewText(FileDocumentManagerImpl.java:834)
+	at com.intellij.openapi.fileEditor.impl.FileDocumentManagerImpl.lambda$reloadFromDisk$9(FileDocumentManagerImpl.java:793)
+	at com.intellij.psi.ExternalChangeActionUtil$PsiExternalChangeService.withExternalDocumentChange$lambda$0(ExternalChangeActionUtil.kt:74)
+	at com.intellij.psi.ExternalChangeActionUtil$PsiExternalChangeService.withExternalChange(ExternalChangeActionUtil.kt:59)
+	at com.intellij.psi.ExternalChangeActionUtil$PsiExternalChangeService.withExternalDocumentChange(ExternalChangeActionUtil.kt:70)
+	at com.intellij.psi.ExternalChangeActionUtil.externalDocumentChangeAction$lambda$0(ExternalChangeActionUtil.kt:35)
+	at com.intellij.openapi.application.impl.AppImplKt$runnableUnitFunction$1.invoke(appImpl.kt:124)
+	at com.intellij.openapi.application.impl.AppImplKt$runnableUnitFunction$1.invoke(appImpl.kt:124)
+	at com.intellij.platform.locking.impl.NestedLocksThreadingSupport.runWriteActionBlocking(NestedLocksThreadingSupport.kt:997)
+	at com.intellij.openapi.application.impl.ApplicationImpl.runWriteAction(ApplicationImpl.java:1161)
+	at com.intellij.openapi.fileEditor.impl.FileDocumentManagerImpl.lambda$reloadFromDisk$10(FileDocumentManagerImpl.java:790)
+	at com.intellij.openapi.command.impl.CoreCommandProcessor.lambda$executeCommand$1(CoreCommandProcessor.java:143)
+	at com.intellij.openapi.command.impl.CoreCommandProcessor.runCommandTask(CoreCommandProcessor.java:409)
+	at com.intellij.openapi.command.impl.CoreCommandProcessor.executeCommand(CoreCommandProcessor.java:158)
+	at com.intellij.openapi.command.impl.CoreCommandProcessor.executeCommand(CoreCommandProcessor.java:81)
+	at com.intellij.openapi.command.impl.CoreCommandProcessor.executeCommand(CoreCommandProcessor.java:69)
+	at com.intellij.openapi.fileEditor.impl.FileDocumentManagerImpl.lambda$reloadFromDisk$11(FileDocumentManagerImpl.java:790)
+	at com.intellij.concurrency.ThreadContext.resetThreadContext(threadContext.kt:294)
+	at com.intellij.openapi.fileEditor.impl.FileDocumentManagerImpl.reloadFromDisk(FileDocumentManagerImpl.java:772)
+	at com.intellij.openapi.fileEditor.FileDocumentManager.reloadFromDisk(FileDocumentManager.java:174)
+	at com.intellij.openapi.fileEditor.impl.FileDocumentManagerImpl.contentsChanged(FileDocumentManagerImpl.java:765)
+	at com.intellij.openapi.fileEditor.impl.FileDocumentManagerImpl$MyAsyncFileListener$1.afterVfsChange(FileDocumentManagerImpl.java:704)
+	at com.intellij.openapi.vfs.newvfs.AsyncEventSupport.invokeAppliers(AsyncEventSupport.java:171)
+	at com.intellij.openapi.vfs.newvfs.AsyncEventSupport$2.lambda$afterVfsChange$1(AsyncEventSupport.java:122)
+	at com.intellij.openapi.application.impl.TransferredWriteActionServiceImpl.runOnEdtWithTransferredWriteActionAndWait$lambda$0(TransferredWriteActionServiceImpl.kt:11)
+	at com.intellij.openapi.application.TransactionGuardImpl.performActivity(TransactionGuardImpl.java:114)
+	at com.intellij.openapi.application.TransactionGuardImpl.performUserActivity(TransactionGuardImpl.java:95)
+	at com.intellij.openapi.application.impl.InternalThreading.invokeAndWaitWithTransferredWriteAction$lambda$2(appImpl.kt:207)
+	at com.intellij.util.concurrency.ChildContext$runInChildContext$1.invoke(propagation.kt:192)
+	at com.intellij.util.concurrency.ChildContext$runInChildContext$1.invoke(propagation.kt:192)
+	at com.intellij.util.concurrency.ChildContext.runInChildContext$lambda$1(propagation.kt:202)
+	at com.intellij.util.concurrency.Propagation$runAsCoroutine$deferred$1.invokeSuspend(propagation.kt:438)
+	at com.intellij.util.concurrency.Propagation$runAsCoroutine$deferred$1.invoke(propagation.kt)
+	at com.intellij.util.concurrency.Propagation$runAsCoroutine$deferred$1.invoke(propagation.kt)
+	at kotlinx.coroutines.intrinsics.UndispatchedKt.startCoroutineUndispatched(Undispatched.kt:20)
+	at kotlinx.coroutines.CoroutineStart.invoke(CoroutineStart.kt:360)
+	at kotlinx.coroutines.AbstractCoroutine.start(AbstractCoroutine.kt:134)
+	at kotlinx.coroutines.BuildersKt__Builders_commonKt.async(Builders.common.kt:88)
+	at kotlinx.coroutines.BuildersKt.async(Unknown Source)
+	at com.intellij.util.concurrency.Propagation.runAsCoroutine(propagation.kt:433)
+	at com.intellij.util.concurrency.ChildContext.runInChildContext(propagation.kt:202)
+	at com.intellij.util.concurrency.ChildContext.runInChildContext(propagation.kt:192)
+	at com.intellij.util.concurrency.ContextRunnable.lambda$run$0(ContextRunnable.java:26)
+	at com.intellij.concurrency.ThreadContext.resetThreadContext(threadContext.kt:294)
+	at com.intellij.util.concurrency.ContextRunnable.run(ContextRunnable.java:25)
+	at com.intellij.platform.locking.impl.NestedLocksThreadingSupport$transferWriteActionAndBlock$2.run(NestedLocksThreadingSupport.kt:1641)
+	at com.intellij.openapi.application.impl.InternalThreading$TransferredWriteActionEvent$Companion.execute(appImpl.kt:238)
+	at com.intellij.openapi.application.impl.InternalThreading$TransferredWriteActionEvent._init_$lambda$0(appImpl.kt:231)
+	at java.desktop/java.awt.event.InvocationEvent.dispatch(InvocationEvent.java:323)
+	at java.desktop/java.awt.EventQueue.dispatchEventImpl(EventQueue.java:732)
+	at java.desktop/java.awt.EventQueue.dispatchEvent(EventQueue.java:711)
+	at com.intellij.ide.IdeEventQueue.defaultDispatchEvent(IdeEventQueue.kt:720)
+	at com.intellij.ide.IdeEventQueue._dispatchEvent(IdeEventQueue.kt:573)
+	at com.intellij.ide.IdeEventQueue.dispatchEvent$lambda$0$0$0$0(IdeEventQueue.kt:381)
+	at com.intellij.openapi.progress.impl.CoreProgressManager.computePrioritized(CoreProgressManager.java:928)
+	at com.intellij.ide.IdeEventQueue.dispatchEvent$lambda$0$0$0(IdeEventQueue.kt:380)
+	at com.intellij.ide.IdeEventQueueKt.performActivity$lambda$0(IdeEventQueue.kt:1110)
+	at com.intellij.openapi.application.TransactionGuardImpl.performActivity(TransactionGuardImpl.java:106)
+	at com.intellij.ide.IdeEventQueueKt.performActivity(IdeEventQueue.kt:1110)
+	at com.intellij.ide.IdeEventQueue.dispatchEvent$lambda$0(IdeEventQueue.kt:375)
+	at com.intellij.ide.IdeEventQueue.dispatchEvent(IdeEventQueue.kt:415)
+	at java.desktop/java.awt.EventDispatchThread.pumpOneEventForFilters(EventDispatchThread.java:207)
+	at java.desktop/java.awt.EventDispatchThread.pumpEventsForFilter(EventDispatchThread.java:128)
+	at java.desktop/java.awt.EventDispatchThread.pumpEventsForHierarchy(EventDispatchThread.java:117)
+	at java.desktop/java.awt.EventDispatchThread.pumpEvents(EventDispatchThread.java:113)
+	at java.desktop/java.awt.EventDispatchThread.pumpEvents(EventDispatchThread.java:105)
+	at java.desktop/java.awt.EventDispatchThread.run(EventDispatchThread.java:92)
+
+2026-10-31 08:34:03,344 [ 100665]   WARN - org.eclipse.lsp4j.jsonrpc.services.GenericEndpoint - Unsupported notification method: aceProject/onCheckCurrentlyEditFile
+2026-10-31 08:34:03,552 [ 100873]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:34:03,552 [ 100873]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:34:03,552 [ 100873]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:34:03,553 [ 100874]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:34:03,553 [ 100874]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:34:03,553 [ 100874]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:34:03,553 [ 100874]   WARN - com.huawei.ace.ohos.json.inspection.BasePackageJsonDependencyInspection OhosResource - handleRequests: requests MatchParam is empty
+2026-10-31 08:34:03,554 [ 100875]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:34:03,554 [ 100875]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:34:03,554 [ 100875]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:34:03,554 [ 100875]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:34:03,554 [ 100875]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:34:03,554 [ 100875]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:34:03,554 [ 100875]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:34:04,026 [ 101347]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:34:04,026 [ 101347]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:34:04,027 [ 101348]   WARN - com.huawei.ace.ohos.json.inspection.BasePackageJsonDependencyInspection OhosResource - handleRequests: requests MatchParam is empty
+2026-10-31 08:34:04,027 [ 101348]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:34:04,027 [ 101348]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:34:04,027 [ 101348]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:34:04,027 [ 101348]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:34:04,027 [ 101348]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:35:23,401 [ 180722]   WARN - com.huawei.ace.ohos.json.inspection.BasePackageJsonDependencyInspection OhosResource - handleRequests: requests MatchParam is empty
+2026-10-31 08:35:23,402 [ 180723]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:35:23,402 [ 180723]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:35:23,402 [ 180723]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:35:23,403 [ 180724]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:35:23,403 [ 180724]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:35:23,403 [ 180724]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug
+2026-10-31 08:35:23,403 [ 180724]   WARN - com.huawei.deveco.res.ohos.utils.BuildProfileUtil OhosResource - Get null buildMode from projectModel, set buildMode to debug

@@ -1,0 +1,19 @@
+{
+  "status": "passed",
+  "suite": "storage-read",
+  "cases": [
+    "F4: preferences 原生资源读取",
+    "F4: database 原生资源读取",
+    "F4: appstorage-v2 原生资源读取",
+    "F4: cache 原生资源读取",
+    "F4: V2 状态登记",
+    "F4: 原生挂树节点"
+  ],
+  "limitations": [
+    "API26 手机模拟器 UI 验证，非物理设备或官方独立指标",
+    "记录本机签名HAP哈希；设备安装目录不可读，安装身份另以官方run日志核对"
+  ],
+  "runnerHash": "9ee08ce35fa4a3fbb4c453c7fc087e9e92139caf4915d7507c32bf4687fe8931",
+  "sourceHash": "51cb07008b099c0f0a3142f434ec0a7033b8cb1b1bdf3fa81baa9f8239df4117",
+  "builtHapHash": "7be6069aa2639d498a8eb98db9ab390490bd9a501e7369fd15ef8e629bf07fd4"
+}

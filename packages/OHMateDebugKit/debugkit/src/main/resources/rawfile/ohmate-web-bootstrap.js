@@ -1,0 +1,61 @@
+// Called in the top frame only after the host has checked the exact authorized page.
+(function (token, page, traceId) {
+  if (window !== window.top || location.href.split(/[?#]/)[0] !== page) return 'scope-denied';
+  if (window.__ohmateWeb) window.__ohmateWeb.destroy();
+  let active = true, port, count = 0, second = 0, sending = false;
+  const hooks = [];
+  const panel = new window.__ohmateVConsole({ defaultPlugins: ['system', 'network', 'element'],
+    maxLogNumber: 200, theme: 'light' });
+  delete window.__ohmateVConsole;
+  function destroy() {
+    if (!active) return;
+    active = false;
+    window.removeEventListener('message', receive);
+    window.removeEventListener('pagehide', destroy);
+    window.removeEventListener('popstate', scopeChanged);
+    for (const hook of hooks) if (console[hook.name] === hook.wrapper) console[hook.name] = hook.original;
+    try { panel.destroy(); } finally {
+      if (port) port.close();
+      if (window.__ohmateWeb && window.__ohmateWeb.token === token) delete window.__ohmateWeb;
+    }
+  }
+  function scopeChanged() {
+    if (location.href.split(/[?#]/)[0] !== page) destroy();
+  }
+  function receive(event) {
+    if (event.data !== token || !event.ports || !event.ports[0] || !active) return;
+    // The native endpoint sends this unique token to the exact authorized origin.
+    if (event.origin && event.origin !== 'null' && event.origin !== location.origin) return;
+    port = event.ports[0];
+    window.removeEventListener('message', receive);
+  }
+  for (const name of ['log', 'info', 'warn', 'error', 'debug']) {
+    const original = console[name];
+    const wrapper = function (...args) {
+      scopeChanged();
+      if (active && port && !sending) {
+        const current = Math.floor(Date.now() / 1000);
+        if (current !== second) { second = current; count = 0; }
+        if (++count <= 40) {
+          sending = true;
+          try {
+            const text = args.slice(0, 16).map(value => {
+              try { return String(value).slice(0, 1024); } catch (_) { return '[unprintable]'; }
+            }).join(' ').slice(0, 8192);
+            port.postMessage(JSON.stringify({ token, traceId, page, level: name === 'log' ? 'info' : name, text }));
+          } catch (_) { /* A closed port must not change the page's console behavior. */ }
+          finally { sending = false; }
+        }
+      }
+      return original.apply(console, args);
+    };
+    hooks.push({ name, original, wrapper });
+    try { console[name] = wrapper; } catch (error) { destroy(); throw error; }
+    if (console[name] !== wrapper) { destroy(); throw new Error('OHMATE_WEB_CONSOLE_READ_ONLY'); }
+  }
+  window.addEventListener('message', receive);
+  window.addEventListener('pagehide', destroy);
+  window.addEventListener('popstate', scopeChanged);
+  window.__ohmateWeb = { token, destroy };
+  return 'mounted';
+})

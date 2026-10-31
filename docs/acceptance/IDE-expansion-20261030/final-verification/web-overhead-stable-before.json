@@ -1,0 +1,468 @@
+{
+  "status": "failed",
+  "mode": "web",
+  "budgetHash": "89ea6e57b5ead8352796a69d153ff386406566a6889c4469176b8f32d8b93b21",
+  "phases": [
+    {
+      "enabled": false,
+      "samples": [
+        {
+          "at": 32125.747041,
+          "ticks": 3188,
+          "rssBytes": 424534016,
+          "threads": 83,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 32676.0276245,
+          "ticks": 3188,
+          "rssBytes": 424534016,
+          "threads": 83,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 33224.6395625,
+          "ticks": 3190,
+          "rssBytes": 424534016,
+          "threads": 83,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 33766.9556035,
+          "ticks": 3191,
+          "rssBytes": 424603648,
+          "threads": 83,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 34312.9282495,
+          "ticks": 3193,
+          "rssBytes": 424603648,
+          "threads": 83,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 34860.5793955,
+          "ticks": 3194,
+          "rssBytes": 424603648,
+          "threads": 83,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 35403.2040415,
+          "ticks": 3195,
+          "rssBytes": 424603648,
+          "threads": 83,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 35941.0676455,
+          "ticks": 3196,
+          "rssBytes": 424865792,
+          "threads": 83,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 36480.1869995,
+          "ticks": 3199,
+          "rssBytes": 424865792,
+          "threads": 83,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 37019.586999499996,
+          "ticks": 3200,
+          "rssBytes": 424865792,
+          "threads": 83,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 37561.378207999995,
+          "ticks": 3201,
+          "rssBytes": 424865792,
+          "threads": 83,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 38099.918479,
+          "ticks": 3204,
+          "rssBytes": 425127936,
+          "threads": 83,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 38642.114208,
+          "ticks": 3205,
+          "rssBytes": 425127936,
+          "threads": 83,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 39181.255936999994,
+          "ticks": 3207,
+          "rssBytes": 425127936,
+          "threads": 83,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 39717.875812,
+          "ticks": 3208,
+          "rssBytes": 425316352,
+          "threads": 83,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 40254.8878955,
+          "ticks": 3211,
+          "rssBytes": 425316352,
+          "threads": 83,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 40793.387854,
+          "ticks": 3212,
+          "rssBytes": 425316352,
+          "threads": 83,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 41338.0973125,
+          "ticks": 3213,
+          "rssBytes": 425316352,
+          "threads": 83,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 41882.726958,
+          "ticks": 3214,
+          "rssBytes": 425308160,
+          "threads": 83,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 42425.698208,
+          "ticks": 3217,
+          "rssBytes": 425414656,
+          "threads": 80,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 42966.2689995,
+          "ticks": 3218,
+          "rssBytes": 425414656,
+          "threads": 80,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 43508.098437,
+          "ticks": 3219,
+          "rssBytes": 425578496,
+          "threads": 80,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 44059.08454149999,
+          "ticks": 3221,
+          "rssBytes": 425578496,
+          "threads": 80,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 44614.627062,
+          "ticks": 3224,
+          "rssBytes": 425578496,
+          "threads": 80,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 45159.99735400001,
+          "ticks": 3226,
+          "rssBytes": 425578496,
+          "threads": 80,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 45699.634083,
+          "ticks": 3226,
+          "rssBytes": 425578496,
+          "threads": 80,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 46241.8706665,
+          "ticks": 3229,
+          "rssBytes": 425840640,
+          "threads": 80,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 46792.3536035,
+          "ticks": 3233,
+          "rssBytes": 426115072,
+          "threads": 80,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 47355.2678955,
+          "ticks": 3235,
+          "rssBytes": 424464384,
+          "threads": 80,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 47904.2818955,
+          "ticks": 3236,
+          "rssBytes": 424644608,
+          "threads": 80,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 48448.812520499996,
+          "ticks": 3239,
+          "rssBytes": 424644608,
+          "threads": 80,
+          "processStarted": "4097500"
+        }
+      ],
+      "oneCoreCpuPercent": 3.1244131235061503,
+      "medianRssBytes": 425127936
+    },
+    {
+      "enabled": true,
+      "samples": [
+        {
+          "at": 69746.50704150001,
+          "ticks": 3327,
+          "rssBytes": 429854720,
+          "threads": 84,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 70295.107354,
+          "ticks": 3328,
+          "rssBytes": 429854720,
+          "threads": 84,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 70829.24443699999,
+          "ticks": 3331,
+          "rssBytes": 430014464,
+          "threads": 84,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 71364.43774950001,
+          "ticks": 3332,
+          "rssBytes": 430014464,
+          "threads": 84,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 71915.089687,
+          "ticks": 3333,
+          "rssBytes": 430063616,
+          "threads": 84,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 72467.900958,
+          "ticks": 3335,
+          "rssBytes": 430063616,
+          "threads": 84,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 73014.132104,
+          "ticks": 3337,
+          "rssBytes": 430063616,
+          "threads": 84,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 73561.593708,
+          "ticks": 3338,
+          "rssBytes": 430063616,
+          "threads": 84,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 74100.7620205,
+          "ticks": 3340,
+          "rssBytes": 430063616,
+          "threads": 84,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 74636.2829165,
+          "ticks": 3342,
+          "rssBytes": 430063616,
+          "threads": 84,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 75173.8481245,
+          "ticks": 3343,
+          "rssBytes": 430063616,
+          "threads": 84,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 75716.8159165,
+          "ticks": 3343,
+          "rssBytes": 430071808,
+          "threads": 84,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 76263.4879165,
+          "ticks": 3345,
+          "rssBytes": 430071808,
+          "threads": 84,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 76807.0110415,
+          "ticks": 3347,
+          "rssBytes": 430071808,
+          "threads": 84,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 77352.581333,
+          "ticks": 3348,
+          "rssBytes": 430071808,
+          "threads": 84,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 77901.3034995,
+          "ticks": 3349,
+          "rssBytes": 430071808,
+          "threads": 84,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 78446.004708,
+          "ticks": 3351,
+          "rssBytes": 429682688,
+          "threads": 82,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 78991.2062915,
+          "ticks": 3353,
+          "rssBytes": 429682688,
+          "threads": 82,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 79552.49520800001,
+          "ticks": 3354,
+          "rssBytes": 429682688,
+          "threads": 82,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 80106.770729,
+          "ticks": 3354,
+          "rssBytes": 429682688,
+          "threads": 82,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 80646.539458,
+          "ticks": 3357,
+          "rssBytes": 429682688,
+          "threads": 82,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 81186.55625,
+          "ticks": 3358,
+          "rssBytes": 429678592,
+          "threads": 80,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 81727.60093750001,
+          "ticks": 3359,
+          "rssBytes": 429678592,
+          "threads": 80,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 82268.422708,
+          "ticks": 3360,
+          "rssBytes": 429678592,
+          "threads": 80,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 82811.1577705,
+          "ticks": 3364,
+          "rssBytes": 429678592,
+          "threads": 80,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 83354.8445205,
+          "ticks": 3365,
+          "rssBytes": 429678592,
+          "threads": 80,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 83895.13354149999,
+          "ticks": 3366,
+          "rssBytes": 429678592,
+          "threads": 80,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 84430.47095799999,
+          "ticks": 3369,
+          "rssBytes": 429359104,
+          "threads": 81,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 84962.604041,
+          "ticks": 3370,
+          "rssBytes": 429359104,
+          "threads": 81,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 85495.2223125,
+          "ticks": 3371,
+          "rssBytes": 429359104,
+          "threads": 81,
+          "processStarted": "4097500"
+        },
+        {
+          "at": 86035.882625,
+          "ticks": 3372,
+          "rssBytes": 429359104,
+          "threads": 81,
+          "processStarted": "4097500"
+        }
+      ],
+      "oneCoreCpuPercent": 2.7625368307906095,
+      "medianRssBytes": 429854720
+    }
+  ],
+  "comparisons": [],
+  "cases": [],
+  "limitations": [
+    "Only surface increments; Kit loading and full ownership of process memory are separate measurements.",
+    "No clicks, requests or UI automation during measured phases.",
+    "Negative differences are retained; kernel scheduling and GC introduce noise.",
+    "Internal limits are not official certification criteria or a substitute for physical-device measurements."
+  ],
+  "sourceHash": "ab1dfb6d2d1b3fbebdda166c05224af0fb026660dc0fba2b7cc1de6f0dd0fc72",
+  "signedHapHash": "20f2a99021617d04ef1ab7c7781b3c587e71f39d0ede0f5f9ae9f124f2f8eec9",
+  "clockTicksPerSecond": 100,
+  "error": "AssertionError [ERR_ASSERTION]: Web injection did not reach its expected state",
+  "cleanupError": "AssertionError [ERR_ASSERTION]: Web injection did not reach its expected state"
+}

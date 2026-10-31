@@ -1,0 +1,336 @@
+{
+  "schemaVersion": "1.0",
+  "runId": "9c909fd9-9cb2-4e48-958b-c68edb88ea39",
+  "taskType": "crash",
+  "producer": "core@0.1.0",
+  "projectId": "e0145f47ff554a389c17d0e3ae303a81f62a1059c1752a988a87efe732fdbe97",
+  "inputHash": "a3e90aa88d142657228166c28cbd379d0af9698b4be012bae185b8785a2f7b24",
+  "scope": [
+    "inline.log"
+  ],
+  "environment": {
+    "coreVersion": "0.1.0",
+    "knowledgeVersion": "0.1.0",
+    "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+    "model": {
+      "endpoint": "trae-cli",
+      "model": "gpt-5.4",
+      "provider": "trae-cli",
+      "temperature": 0,
+      "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+    }
+  },
+  "status": "incomplete",
+  "startedAt": "2026-10-31T15:40:55.024Z",
+  "finishedAt": "2026-10-31T15:41:03.363Z",
+  "findings": [],
+  "missing": [
+    "崩溃前时间线缺失"
+  ],
+  "errors": [],
+  "evidence": [
+    {
+      "id": "fact:family",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "be2acc40947439feedb6d1089cba552ab668778a256174b525729362fac799e1",
+      "inputHash": "a3e90aa88d142657228166c28cbd379d0af9698b4be012bae185b8785a2f7b24",
+      "createdAt": "2026-10-31T15:40:55.024Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "js",
+      "missing": []
+    },
+    {
+      "id": "fact:errorName",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "be2acc40947439feedb6d1089cba552ab668778a256174b525729362fac799e1",
+      "inputHash": "a3e90aa88d142657228166c28cbd379d0af9698b4be012bae185b8785a2f7b24",
+      "createdAt": "2026-10-31T15:40:55.024Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "RangeError",
+      "missing": []
+    },
+    {
+      "id": "fact:message",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "be2acc40947439feedb6d1089cba552ab668778a256174b525729362fac799e1",
+      "inputHash": "a3e90aa88d142657228166c28cbd379d0af9698b4be012bae185b8785a2f7b24",
+      "createdAt": "2026-10-31T15:40:55.024Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "getIndex +elementSize > viewSize",
+      "missing": []
+    },
+    {
+      "id": "fact:at",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "be2acc40947439feedb6d1089cba552ab668778a256174b525729362fac799e1",
+      "inputHash": "a3e90aa88d142657228166c28cbd379d0af9698b4be012bae185b8785a2f7b24",
+      "createdAt": "2026-10-31T15:40:55.024Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "2026-10-31T12:00:00Z",
+      "missing": []
+    },
+    {
+      "id": "fact:sessionId",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "be2acc40947439feedb6d1089cba552ab668778a256174b525729362fac799e1",
+      "inputHash": "a3e90aa88d142657228166c28cbd379d0af9698b4be012bae185b8785a2f7b24",
+      "createdAt": "2026-10-31T15:40:55.024Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "development-view",
+      "missing": []
+    },
+    {
+      "id": "fact:frame:0",
+      "source": "inline.log",
+      "sourceVersion": "imported",
+      "contentHash": "be2acc40947439feedb6d1089cba552ab668778a256174b525729362fac799e1",
+      "inputHash": "a3e90aa88d142657228166c28cbd379d0af9698b4be012bae185b8785a2f7b24",
+      "createdAt": "2026-10-31T15:40:55.024Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "knowledgeVersion": "0.1.0",
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f",
+        "model": {
+          "endpoint": "trae-cli",
+          "model": "gpt-5.4",
+          "provider": "trae-cli",
+          "temperature": 0,
+          "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+        }
+      },
+      "result": "at triggerLabCrash (entry/src/main/ets/utils/FaultCases.ets:10:3)",
+      "missing": []
+    }
+  ],
+  "data": {
+    "facts": {
+      "family": "js",
+      "errorName": "RangeError",
+      "message": "getIndex +elementSize > viewSize",
+      "frames": [
+        {
+          "raw": "at triggerLabCrash (entry/src/main/ets/utils/FaultCases.ets:10:3)",
+          "file": "entry/src/main/ets/utils/FaultCases.ets",
+          "line": 10,
+          "column": 3
+        }
+      ],
+      "at": "2026-10-31T12:00:00Z",
+      "sessionId": "development-view",
+      "timeline": []
+    },
+    "candidates": [
+      {
+        "pattern": {
+          "id": "JS-VIEW-SIZE",
+          "mechanism": "JS-VIEW-SIZE",
+          "family": "js",
+          "classification": "mechanism",
+          "name": "视图读写超过容量",
+          "version": "HarmonyOS 6.0.0+; 具体 API 版本需结合调用核对",
+          "trigger": {
+            "errorName": "RangeError",
+            "message": "getIndex \\+elementSize > viewSize"
+          },
+          "required": [
+            "errorName",
+            "message",
+            "frames"
+          ],
+          "exclusions": [
+            "错误类型不一致",
+            "完整消息未匹配",
+            "缺少崩溃帧"
+          ],
+          "cause": "视图读写超过容量",
+          "fix": "以字节校验索引加元素宽度不超过视图容量",
+          "verify": "复现相同输入和调用路径，加入有效/无效边界回归，确认无同类 faultlog；不吞掉异常制造通过",
+          "source": {
+            "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+            "version": "1.4.0",
+            "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+            "section": "RangeError / 视图读写超过容量"
+          },
+          "positive": {
+            "family": "js",
+            "errorName": "RangeError",
+            "message": "getIndex +elementSize > viewSize",
+            "frames": [
+              {
+                "raw": "at example (entry/src/main/ets/pages/Index.ets:12:4)"
+              }
+            ],
+            "timeline": []
+          },
+          "negative": {
+            "family": "js",
+            "errorName": "UnmatchedError",
+            "message": "getIndex +elementSize > viewSize",
+            "frames": [
+              {
+                "raw": "at example"
+              }
+            ],
+            "timeline": []
+          }
+        },
+        "confidence": 0.85,
+        "evidenceIds": [
+          "fact:errorName",
+          "fact:message",
+          "fact:frame:0"
+        ]
+      }
+    ],
+    "top1": {
+      "pattern": {
+        "id": "JS-VIEW-SIZE",
+        "mechanism": "JS-VIEW-SIZE",
+        "family": "js",
+        "classification": "mechanism",
+        "name": "视图读写超过容量",
+        "version": "HarmonyOS 6.0.0+; 具体 API 版本需结合调用核对",
+        "trigger": {
+          "errorName": "RangeError",
+          "message": "getIndex \\+elementSize > viewSize"
+        },
+        "required": [
+          "errorName",
+          "message",
+          "frames"
+        ],
+        "exclusions": [
+          "错误类型不一致",
+          "完整消息未匹配",
+          "缺少崩溃帧"
+        ],
+        "cause": "视图读写超过容量",
+        "fix": "以字节校验索引加元素宽度不超过视图容量",
+        "verify": "复现相同输入和调用路径，加入有效/无效边界回归，确认无同类 faultlog；不吞掉异常制造通过",
+        "source": {
+          "name": "Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md",
+          "version": "1.4.0",
+          "contentHash": "7e6a420b889311fbb7042a4356b34e672294eb5d1a11d057ec8d37094d219917",
+          "section": "RangeError / 视图读写超过容量"
+        },
+        "positive": {
+          "family": "js",
+          "errorName": "RangeError",
+          "message": "getIndex +elementSize > viewSize",
+          "frames": [
+            {
+              "raw": "at example (entry/src/main/ets/pages/Index.ets:12:4)"
+            }
+          ],
+          "timeline": []
+        },
+        "negative": {
+          "family": "js",
+          "errorName": "UnmatchedError",
+          "message": "getIndex +elementSize > viewSize",
+          "frames": [
+            {
+              "raw": "at example"
+            }
+          ],
+          "timeline": []
+        }
+      },
+      "confidence": 0.85,
+      "evidenceIds": [
+        "fact:errorName",
+        "fact:message",
+        "fact:frame:0"
+      ]
+    },
+    "redactedLog": "Timestamp: 2026-10-31T12:00:00Z\nsessionId: development-view\nReason: RangeError\nError name: RangeError\nError message: getIndex +elementSize > viewSize\nStacktrace:\n  at triggerLabCrash (entry/src/main/ets/utils/FaultCases.ets:10:3)\n",
+    "ai": {
+      "status": "completed",
+      "output": {
+        "patternId": "JS-VIEW-SIZE",
+        "confidence": 0.85,
+        "evidenceIds": [
+          "fact:errorName",
+          "fact:message",
+          "fact:frame:0"
+        ],
+        "explanation": "提供的事实与候选 JS-VIEW-SIZE 一致：错误类型为 RangeError，消息为 \"getIndex +elementSize > viewSize\"，且存在崩溃帧 entry/src/main/ets/utils/FaultCases.ets:10:3，满足该候选要求的必要证据。",
+        "suggestions": [
+          "按字节校验索引与元素宽度之和不超过视图容量。",
+          "基于相同输入与调用路径补充有效边界和无效边界回归，确认不再出现同类 faultlog。",
+          "不要通过吞掉异常来制造通过。"
+        ]
+      },
+      "raw": "{\"patternId\":\"JS-VIEW-SIZE\",\"confidence\":0.85,\"evidenceIds\":[\"fact:errorName\",\"fact:message\",\"fact:frame:0\"],\"explanation\":\"提供的事实与候选 JS-VIEW-SIZE 一致：错误类型为 RangeError，消息为 \\\"getIndex +elementSize > viewSize\\\"，且存在崩溃帧 entry/src/main/ets/utils/FaultCases.ets:10:3，满足该候选要求的必要证据。\",\"suggestions\":[\"按字节校验索引与元素宽度之和不超过视图容量。\",\"基于相同输入与调用路径补充有效边界和无效边界回归，确认不再出现同类 faultlog。\",\"不要通过吞掉异常来制造通过。\"]}",
+      "identity": {
+        "endpoint": "trae-cli",
+        "model": "gpt-5.4",
+        "provider": "trae-cli",
+        "temperature": 0,
+        "knowledgeHash": "b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f"
+      }
+    },
+    "markdown": "# OHMate Crash\n\n状态：incomplete\n\n输入：a3e90aa88d142657228166c28cbd379d0af9698b4be012bae185b8785a2f7b24\n\n# 日志事实\n\n知识版本：0.1.0\n\n知识内容：b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f\n\n模型身份：{\"endpoint\":\"trae-cli\",\"model\":\"gpt-5.4\",\"provider\":\"trae-cli\",\"temperature\":0,\"knowledgeHash\":\"b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f\"}\n\n类型：js\n\n错误：RangeError\n\n消息：getIndex +elementSize > viewSize\n\n- at triggerLabCrash (entry/src/main/ets/utils/FaultCases.ets:10:3)\n\n# 知识匹配\n\n# Top 1 候选 视图读写超过容量\n\n置信度：0.85（规则匹配置信度，未校准概率）\n\n原因：视图读写超过容量\n\n证据：fact:errorName, fact:message, fact:frame:0\n\n建议：以字节校验索引加元素宽度不超过视图容量\n\n验证：复现相同输入和调用路径，加入有效/无效边界回归，确认无同类 faultlog；不吞掉异常制造通过\n\n来源：Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md · RangeError / 视图读写超过容量\n\n# 本地模型建议\n\n状态：completed\n\n提供的事实与候选 JS-VIEW-SIZE 一致：错误类型为 RangeError，消息为 \"getIndex +elementSize > viewSize\"，且存在崩溃帧 entry/src/main/ets/utils/FaultCases.ets:10:3，满足该候选要求的必要证据。\n\n- 按字节校验索引与元素宽度之和不超过视图容量。\n- 基于相同输入与调用路径补充有效边界和无效边界回归，确认不再出现同类 faultlog。\n- 不要通过吞掉异常来制造通过。\n\n# 缺失与限制\n\n崩溃前时间线缺失\n\nNative 信号只确定故障类别；原始业务责任仍需现场证据。当前未执行 SourceMap/BuildId 反解。",
+    "html": "<!doctype html><html lang=\"zh-CN\"><meta charset=\"utf-8\"><title>OHMate Crash</title><style>body{font:15px/1.6 system-ui;margin:40px;max-width:1000px}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><pre># OHMate Crash\n\n状态：incomplete\n\n输入：a3e90aa88d142657228166c28cbd379d0af9698b4be012bae185b8785a2f7b24\n\n# 日志事实\n\n知识版本：0.1.0\n\n知识内容：b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f\n\n模型身份：{&quot;endpoint&quot;:&quot;trae-cli&quot;,&quot;model&quot;:&quot;gpt-5.4&quot;,&quot;provider&quot;:&quot;trae-cli&quot;,&quot;temperature&quot;:0,&quot;knowledgeHash&quot;:&quot;b7e584ae62fdc68d9fd5cc10d05113ce83473eeaabb1fed2ac04a5fa8f3c2b5f&quot;}\n\n类型：js\n\n错误：RangeError\n\n消息：getIndex +elementSize &gt; viewSize\n\n- at triggerLabCrash (entry/src/main/ets/utils/FaultCases.ets:10:3)\n\n# 知识匹配\n\n# Top 1 候选 视图读写超过容量\n\n置信度：0.85（规则匹配置信度，未校准概率）\n\n原因：视图读写超过容量\n\n证据：fact:errorName, fact:message, fact:frame:0\n\n建议：以字节校验索引加元素宽度不超过视图容量\n\n验证：复现相同输入和调用路径，加入有效/无效边界回归，确认无同类 faultlog；不吞掉异常制造通过\n\n来源：Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md · RangeError / 视图读写超过容量\n\n# 本地模型建议\n\n状态：completed\n\n提供的事实与候选 JS-VIEW-SIZE 一致：错误类型为 RangeError，消息为 &quot;getIndex +elementSize &gt; viewSize&quot;，且存在崩溃帧 entry/src/main/ets/utils/FaultCases.ets:10:3，满足该候选要求的必要证据。\n\n- 按字节校验索引与元素宽度之和不超过视图容量。\n- 基于相同输入与调用路径补充有效边界和无效边界回归，确认不再出现同类 faultlog。\n- 不要通过吞掉异常来制造通过。\n\n# 缺失与限制\n\n崩溃前时间线缺失\n\nNative 信号只确定故障类别；原始业务责任仍需现场证据。当前未执行 SourceMap/BuildId 反解。</pre></html>"
+  }
+}

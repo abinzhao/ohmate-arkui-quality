@@ -1,0 +1,2 @@
+{"status": "completed", "error": null, "action": "Profiler.Import", "file": "cpu-profile.json"}
+{"status":"passed","cases":["unsaved-document-automatic-clean-analysis","automatic-duplicate-highlight-with-current-content-hash","native-safe-fix-undo-redo-trigger-automatic-recheck","original-disk-bytes-unchanged"],"output":"/private/tmp/ohmate-host-validation/realtime-1793458592237-result.json"}

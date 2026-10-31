@@ -1,0 +1,1965 @@
+# source binary: input.abc
+
+# ====================
+# LITERALS
+
+0 0x1ca5 { 1 [ i32:0, ]}
+1 0x1f65 { 25 [ string:"resetStateVarsOnReuse", method:#~@0>#resetStateVarsOnReuse, method_affiliate:1, string:"endAbility", method:#~@0>#endAbility, method_affiliate:0, string:"initialRender", method:#~@0>#initialRender, method_affiliate:0, string:"aboutToAppear", method:#~@0>#aboutToAppear, method_affiliate:0, string:"aboutToDisappear", method:#~@0>#aboutToDisappear, method_affiliate:0, string:"onBackPress", method:#~@0>#onBackPress, method_affiliate:0, string:"rerender", method:#~@0>#rerender, method_affiliate:0, string:"getEntryName", method:#~@0<#getEntryName, method_affiliate:0, i32:7, ]}
+11 0x1d81 { 1 [ string:"EntryBackupAbility", ]}
+12 0x1cae 
+14 0x1d2a { 19 [ string:"onCreate", method:#~@0>#onCreate, method_affiliate:2, string:"onDestroy", method:#~@0>#onDestroy, method_affiliate:0, string:"onWindowStageCreate", method:#~@0>#onWindowStageCreate, method_affiliate:1, string:"onWindowStageDestroy", method:#~@0>#onWindowStageDestroy, method_affiliate:0, string:"onForeground", method:#~@0>#onForeground, method_affiliate:0, string:"onBackground", method:#~@0>#onBackground, method_affiliate:0, i32:6, ]}
+15 0x1cce { 2 [ string:"EntryAbility", string:"onWindowStageCreate", ]}
+16 0x1f0b { 4 [ string:"Index", string:"endAbility", string:"initialRender", string:"aboutToDisappear", ]}
+17 0x1ded { 3 [ string:"OhmateStartup", string:"start", string:"dispose", ]}
+2 0x1ec1 { 16 [ string:"start", method:#~@0>#start, method_affiliate:1, string:"initialize", method:#~@0>#initialize, method_affiliate:1, string:"back", method:#~@0>#back, method_affiliate:0, string:"dispose", method:#~@0>#dispose, method_affiliate:0, string:"release", method:#~@0>#release, method_affiliate:0, i32:5, ]}
+20 0x1c30 { 1 [ string:"BuildProfile", ]}
+3 0x1e40 { 16 [ string:"scope", null_value:0, string:"buildMode", string:"debug", string:"buildId", null_value:0, string:"allowed", u1:1, string:"startedAt", null_value:0, string:"defaultEnvironment", string:"local", string:"environments", null_value:0, string:"flags", null_value:0, ]}
+4 0x1fd6 { 12 [ string:"bundleName", string:"io.ohmate.debug.demo", string:"moduleName", string:"entry", string:"pagePath", string:"pages/Index", string:"pageFullPath", string:"entry/src/main/ets/pages/Index", string:"integratedHsp", string:"false", string:"moduleType", string:"followWithHap", ]}
+5 0x1dca { 7 [ string:"onBackup", method:#~@0>#onBackup, method_affiliate:0, string:"onRestore", method:#~@0>#onRestore, method_affiliate:1, i32:2, ]}
+6 0x1e82 { 6 [ string:"id", string:"local", string:"label", string:"Local", string:"values", null_value:0, ]}
+8 0x1ea1 { 8 [ string:"windowId", null_value:0, string:"rootId", null_value:0, string:"hiddenPages", null_value:0, string:"activationEntry", u1:1, ]}
+10 0x1cb2 { 0 [
+	MODULE_REQUEST_ARRAY: {
+	};
+]}
+13 0x1cdc { 4 [
+	MODULE_REQUEST_ARRAY: {
+		0 : @ohos:app.ability.ConfigurationConstant,
+		1 : @ohos:app.ability.UIAbility,
+		2 : @ohos:hilog,
+	};
+	ModuleTag: REGULAR_IMPORT, local_name: ConfigurationConstant, import_name: default, module_request: @ohos:app.ability.ConfigurationConstant;
+	ModuleTag: REGULAR_IMPORT, local_name: UIAbility, import_name: default, module_request: @ohos:app.ability.UIAbility;
+	ModuleTag: REGULAR_IMPORT, local_name: hilog, import_name: default, module_request: @ohos:hilog;
+	ModuleTag: LOCAL_EXPORT, local_name: EntryAbility, export_name: default;
+]}
+18 0x1d8a { 3 [
+	MODULE_REQUEST_ARRAY: {
+		0 : @ohos:hilog,
+		1 : @ohos:application.BackupExtensionAbility,
+	};
+	ModuleTag: REGULAR_IMPORT, local_name: BackupExtensionAbility, import_name: default, module_request: @ohos:application.BackupExtensionAbility;
+	ModuleTag: REGULAR_IMPORT, local_name: hilog, import_name: default, module_request: @ohos:hilog;
+	ModuleTag: LOCAL_EXPORT, local_name: EntryBackupAbility, export_name: default;
+]}
+19 0x1c39 { 10 [
+	MODULE_REQUEST_ARRAY: {
+	};
+	ModuleTag: LOCAL_EXPORT, local_name: BUILD_MODE_NAME, export_name: BUILD_MODE_NAME;
+	ModuleTag: LOCAL_EXPORT, local_name: BUNDLE_NAME, export_name: BUNDLE_NAME;
+	ModuleTag: LOCAL_EXPORT, local_name: BUNDLE_TYPE, export_name: BUNDLE_TYPE;
+	ModuleTag: LOCAL_EXPORT, local_name: BuildProfile, export_name: default;
+	ModuleTag: LOCAL_EXPORT, local_name: DEBUG, export_name: DEBUG;
+	ModuleTag: LOCAL_EXPORT, local_name: OHMATE_DEBUG_KIT, export_name: OHMATE_DEBUG_KIT;
+	ModuleTag: LOCAL_EXPORT, local_name: PRODUCT_NAME, export_name: PRODUCT_NAME;
+	ModuleTag: LOCAL_EXPORT, local_name: TARGET_NAME, export_name: TARGET_NAME;
+	ModuleTag: LOCAL_EXPORT, local_name: VERSION_CODE, export_name: VERSION_CODE;
+	ModuleTag: LOCAL_EXPORT, local_name: VERSION_NAME, export_name: VERSION_NAME;
+]}
+7 0x1f23 { 3 [
+	MODULE_REQUEST_ARRAY: {
+		0 : @normalized:N&&&entry/build/default/generated/profile/default/BuildProfile&,
+		1 : @normalized:N&&&entry/src/main/ets/ohmate/DebugKitStartup&,
+	};
+	ModuleTag: REGULAR_IMPORT, local_name: OHMATE_BUILD_DEBUG, import_name: DEBUG, module_request: @normalized:N&&&entry/build/default/generated/profile/default/BuildProfile&;
+	ModuleTag: REGULAR_IMPORT, local_name: OHMATE_BUILD_KIT, import_name: OHMATE_DEBUG_KIT, module_request: @normalized:N&&&entry/build/default/generated/profile/default/BuildProfile&;
+	ModuleTag: REGULAR_IMPORT, local_name: OhmateStartup, import_name: OhmateStartup, module_request: @normalized:N&&&entry/src/main/ets/ohmate/DebugKitStartup&;
+]}
+9 0x1e00 { 3 [
+	MODULE_REQUEST_ARRAY: {
+		0 : @ohos:window,
+		1 : @ohos:bundle.bundleManager,
+	};
+	ModuleTag: REGULAR_IMPORT, local_name: bundleManager, import_name: default, module_request: @ohos:bundle.bundleManager;
+	ModuleTag: REGULAR_IMPORT, local_name: window, import_name: default, module_request: @ohos:window;
+	ModuleTag: LOCAL_EXPORT, local_name: OhmateStartup, export_name: OhmateStartup;
+]}
+
+# ====================
+# RECORDS
+
+.language ArkTS
+.record &entry.build.default.generated.profile.default.BuildProfile& {
+	u8 pkgName@entry = 0x0
+	u8 isCommonjs = 0x0
+	u8 hasTopLevelAwait = 0x0
+	u8 isSharedModule = 0x0
+	u32 scopeNames = 0x1c30
+	u32 moduleRecordIdx = 0x1c39
+}
+
+.language TypeScript
+.record &entry.build.generated.r.ResourceTable& {
+	u8 pkgName@entry = 0x0
+	u8 isCommonjs = 0x0
+	u8 hasTopLevelAwait = 0x0
+	u8 isSharedModule = 0x0
+	u32 scopeNames = 0x1cae
+	u32 moduleRecordIdx = 0x1cb2
+}
+
+.language ArkTS
+.record &entry.src.main.ets.entryability.EntryAbility& {
+	u8 pkgName@entry = 0x0
+	u8 isCommonjs = 0x0
+	u8 hasTopLevelAwait = 0x0
+	u8 isSharedModule = 0x0
+	u32 scopeNames = 0x1cce
+	u32 moduleRecordIdx = 0x1cdc
+}
+
+.language ArkTS
+.record &entry.src.main.ets.entrybackupability.EntryBackupAbility& {
+	u8 pkgName@entry = 0x0
+	u8 isCommonjs = 0x0
+	u8 hasTopLevelAwait = 0x0
+	u8 isSharedModule = 0x0
+	u32 scopeNames = 0x1d81
+	u32 moduleRecordIdx = 0x1d8a
+}
+
+.language ArkTS
+.record &entry.src.main.ets.ohmate.DebugKitStartup& {
+	u8 pkgName@entry = 0x0
+	u8 isCommonjs = 0x0
+	u8 hasTopLevelAwait = 0x0
+	u8 isSharedModule = 0x0
+	u32 scopeNames = 0x1ded
+	u32 moduleRecordIdx = 0x1e00
+}
+
+.language ArkTS
+.record &entry.src.main.ets.pages.Index& {
+	u8 pkgName@entry = 0x0
+	u8 isCommonjs = 0x0
+	u8 hasTopLevelAwait = 0x0
+	u8 isSharedModule = 0x0
+	u32 scopeNames = 0x1f0b
+	u32 moduleRecordIdx = 0x1f23
+}
+
+.language ECMAScript
+.record @ohos.app {
+	u8 @native.ohos.app = 0x0
+}
+
+.language ECMAScript
+.record @ohos.curves {
+	u8 @native.ohos.curves = 0x0
+}
+
+.language ECMAScript
+.record @ohos.matrix4 {
+	u8 @native.ohos.matrix4 = 0x0
+}
+
+.language ECMAScript
+.record @system.app {
+	u8 @native.system.app = 0x0
+}
+
+.language ECMAScript
+.record @system.curves {
+	u8 @native.system.curves = 0x0
+}
+
+.language ECMAScript
+.record @system.matrix4 {
+	u8 @native.system.matrix4 = 0x0
+}
+
+.language ECMAScript
+.record @system.router {
+	u8 @native.system.router = 0x0
+}
+
+.language ECMAScript
+.record _ESConcurrentModuleRequestsAnnotation {
+}
+
+.language ECMAScript
+.record _ESExpectedPropertyCountAnnotation {
+}
+
+.language ECMAScript
+.record _ESSlotNumberAnnotation {
+}
+
+# ====================
+# METHODS
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x0 }
+.language ArkTS
+.function any &entry.build.default.generated.profile.default.BuildProfile&.#~@0=#BuildProfile(any a0, any a1, any a2) <static> {
+	lda a2
+	return
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x12 }
+.language ArkTS
+.function any &entry.build.default.generated.profile.default.BuildProfile&.#~@0>#static_initializer(any a0, any a1, any a2) <static> {
+	ldlocalmodulevar 0x1
+	sta v0
+	throw.undefinedifholewithname "BUNDLE_NAME"
+	lda v0
+	definepropertybyname 0x0, "BUNDLE_NAME", a2
+	ldlocalmodulevar 0x2
+	sta v0
+	throw.undefinedifholewithname "BUNDLE_TYPE"
+	lda v0
+	definepropertybyname 0x2, "BUNDLE_TYPE", a2
+	ldlocalmodulevar 0x8
+	sta v0
+	throw.undefinedifholewithname "VERSION_CODE"
+	lda v0
+	definepropertybyname 0x4, "VERSION_CODE", a2
+	ldlocalmodulevar 0x9
+	sta v0
+	throw.undefinedifholewithname "VERSION_NAME"
+	lda v0
+	definepropertybyname 0x6, "VERSION_NAME", a2
+	ldlocalmodulevar 0x7
+	sta v0
+	throw.undefinedifholewithname "TARGET_NAME"
+	lda v0
+	definepropertybyname 0x8, "TARGET_NAME", a2
+	ldlocalmodulevar 0x6
+	sta v0
+	throw.undefinedifholewithname "PRODUCT_NAME"
+	lda v0
+	definepropertybyname 0xa, "PRODUCT_NAME", a2
+	ldlocalmodulevar 0x0
+	sta v0
+	throw.undefinedifholewithname "BUILD_MODE_NAME"
+	lda v0
+	definepropertybyname 0xc, "BUILD_MODE_NAME", a2
+	ldlocalmodulevar 0x4
+	sta v0
+	throw.undefinedifholewithname "DEBUG"
+	lda v0
+	definepropertybyname 0xe, "DEBUG", a2
+	ldlocalmodulevar 0x5
+	sta v0
+	throw.undefinedifholewithname "OHMATE_DEBUG_KIT"
+	lda v0
+	definepropertybyname 0x10, "OHMATE_DEBUG_KIT", a2
+	returnundefined
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x6 }
+.language ArkTS
+.function any &entry.build.default.generated.profile.default.BuildProfile&.func_main_0(any a0, any a1, any a2) <static> {
+	lda.str "io.ohmate.debug.demo"
+	stmodulevar 0x1
+	lda.str "app"
+	stmodulevar 0x2
+	ldai 0xf4240
+	stmodulevar 0x8
+	lda.str "1.0.0"
+	stmodulevar 0x9
+	lda.str "default"
+	stmodulevar 0x7
+	lda.str "default"
+	stmodulevar 0x6
+	lda.str "release"
+	stmodulevar 0x0
+	ldfalse
+	stmodulevar 0x4
+	ldfalse
+	stmodulevar 0x5
+	ldhole
+	sta v0
+	defineclasswithbuffer 0x0, &entry.build.default.generated.profile.default.BuildProfile&.#~@0=#BuildProfile:(any,any,any), { 1 [ i32:0, ]}, 0x0, v0
+	sta v0
+	ldobjbyname 0x1, "prototype"
+	lda v0
+	definemethod 0x3, &entry.build.default.generated.profile.default.BuildProfile&.#~@0>#static_initializer:(any,any,any), 0x0
+	callthis0 0x4, v0
+	lda v0
+	stmodulevar 0x3
+	returnundefined
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x0 }
+.language TypeScript
+.function any &entry.build.generated.r.ResourceTable&.func_main_0(any a0, any a1, any a2) <static> {
+	returnundefined
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x0 }
+.language ArkTS
+.function any &entry.src.main.ets.entryability.EntryAbility&.#~@0=#EntryAbility(any a0, any a1, any a2, any a3) <static> {
+	nop
+	callruntime.supercallforwardallargs a0
+	sta v0
+	lda a2
+	throw.ifsupernotcorrectcall 0x1
+try_begin_label_0:
+	lda v0
+	throw.ifsupernotcorrectcall 0x0
+try_end_label_0:
+	lda v0
+	return
+handler_begin_label_0_0:
+	sta v1
+	lda v1
+	throw
+
+.catchall try_begin_label_0, try_end_label_0, handler_begin_label_0_0
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x4 }
+.language ArkTS
+.function any &entry.src.main.ets.entryability.EntryAbility&.#~@0>#onBackground(any a0, any a1, any a2) <static> {
+	ldexternalmodulevar 0x2
+	sta v0
+	throw.undefinedifholewithname "hilog"
+	lda v0
+	ldobjbyname 0x0, "info"
+	sta v1
+	ldlexvar 0x0, 0x0
+	sta v2
+	throw.undefinedifholewithname "DOMAIN"
+	lda.str "testTag"
+	sta v3
+	lda.str "%{public}s"
+	sta v4
+	lda.str "Ability onBackground"
+	sta v5
+	mov v6, v0
+	mov v7, v2
+	mov v8, v3
+	mov v9, v4
+	mov v10, v5
+	lda v1
+	callthisrangewithname 0x2, 0x4, "info", v6
+	returnundefined
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x1b }
+.language ArkTS
+.function any &entry.src.main.ets.entryability.EntryAbility&.#~@0>#onCreate(any a0, any a1, any a2, any a3, any a4) <static> {
+	nop
+try_begin_label_0:
+	lda a2
+	ldobjbyname 0x0, "context"
+	sta v1
+	ldobjbyname 0x2, "getApplicationContext"
+	callthis0withname 0x4, "getApplicationContext", v1
+	sta v1
+	ldobjbyname 0x6, "setColorMode"
+	sta v2
+	ldexternalmodulevar 0x0
+	sta v3
+	throw.undefinedifholewithname "ConfigurationConstant"
+	lda v3
+	ldobjbyname 0x8, "ColorMode"
+	ldobjbyname 0xa, "COLOR_MODE_NOT_SET"
+	sta v3
+	lda v2
+	callthis1withname 0xc, "setColorMode", v1, v3
+try_end_label_0:
+	jmp jump_label_3
+handler_begin_label_0_0:
+	sta v0
+	ldexternalmodulevar 0x2
+	sta v1
+	throw.undefinedifholewithname "hilog"
+	lda v1
+	ldobjbyname 0xe, "error"
+	sta v2
+	ldlexvar 0x0, 0x0
+	sta v3
+	throw.undefinedifholewithname "DOMAIN"
+	lda.str "testTag"
+	sta v4
+	lda.str "Failed to set colorMode. Cause: %{public}s"
+	sta v5
+	tryldglobalbyname 0x10, "JSON"
+	sta v6
+	ldobjbyname 0x11, "stringify"
+	callthis1withname 0x13, "stringify", v6, v0
+	sta v0
+	mov v7, v1
+	mov v8, v3
+	mov v9, v4
+	mov v10, v5
+	mov v11, v0
+	lda v2
+	callthisrangewithname 0x15, 0x4, "error", v7
+jump_label_3:
+	ldexternalmodulevar 0x2
+	sta v0
+	throw.undefinedifholewithname "hilog"
+	lda v0
+	ldobjbyname 0x17, "info"
+	sta v1
+	ldlexvar 0x0, 0x0
+	sta v2
+	throw.undefinedifholewithname "DOMAIN"
+	lda.str "testTag"
+	sta v3
+	lda.str "%{public}s"
+	sta v4
+	lda.str "Ability onCreate"
+	sta v5
+	mov v7, v0
+	mov v8, v2
+	mov v9, v3
+	mov v10, v4
+	mov v11, v5
+	lda v1
+	callthisrangewithname 0x19, 0x4, "info", v7
+	returnundefined
+
+.catchall try_begin_label_0, try_end_label_0, handler_begin_label_0_0
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x4 }
+.language ArkTS
+.function any &entry.src.main.ets.entryability.EntryAbility&.#~@0>#onDestroy(any a0, any a1, any a2) <static> {
+	ldexternalmodulevar 0x2
+	sta v0
+	throw.undefinedifholewithname "hilog"
+	lda v0
+	ldobjbyname 0x0, "info"
+	sta v1
+	ldlexvar 0x0, 0x0
+	sta v2
+	throw.undefinedifholewithname "DOMAIN"
+	lda.str "testTag"
+	sta v3
+	lda.str "%{public}s"
+	sta v4
+	lda.str "Ability onDestroy"
+	sta v5
+	mov v6, v0
+	mov v7, v2
+	mov v8, v3
+	mov v9, v4
+	mov v10, v5
+	lda v1
+	callthisrangewithname 0x2, 0x4, "info", v6
+	returnundefined
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x4 }
+.language ArkTS
+.function any &entry.src.main.ets.entryability.EntryAbility&.#~@0>#onForeground(any a0, any a1, any a2) <static> {
+	ldexternalmodulevar 0x2
+	sta v0
+	throw.undefinedifholewithname "hilog"
+	lda v0
+	ldobjbyname 0x0, "info"
+	sta v1
+	ldlexvar 0x0, 0x0
+	sta v2
+	throw.undefinedifholewithname "DOMAIN"
+	lda.str "testTag"
+	sta v3
+	lda.str "%{public}s"
+	sta v4
+	lda.str "Ability onForeground"
+	sta v5
+	mov v6, v0
+	mov v7, v2
+	mov v8, v3
+	mov v9, v4
+	mov v10, v5
+	lda v1
+	callthisrangewithname 0x2, 0x4, "info", v6
+	returnundefined
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x9 }
+.language ArkTS
+.function any &entry.src.main.ets.entryability.EntryAbility&.#~@0>#onWindowStageCreate(any a0, any a1, any a2, any a3) <static> {
+	ldexternalmodulevar 0x2
+	sta v0
+	throw.undefinedifholewithname "hilog"
+	lda v0
+	ldobjbyname 0x0, "info"
+	sta v1
+	ldlexvar 0x0, 0x0
+	sta v2
+	throw.undefinedifholewithname "DOMAIN"
+	lda.str "testTag"
+	sta v3
+	lda.str "%{public}s"
+	sta v4
+	lda.str "Ability onWindowStageCreate"
+	sta v5
+	mov v6, v0
+	mov v7, v2
+	mov v8, v3
+	mov v9, v4
+	mov v10, v5
+	lda v1
+	callthisrangewithname 0x2, 0x4, "info", v6
+	lda a3
+	ldobjbyname 0x4, "loadContent"
+	sta v0
+	lda.str "pages/Index"
+	sta v1
+	definefunc 0x6, &entry.src.main.ets.entryability.EntryAbility&.#~@0>@1*#:(any,any,any,any), 0x1
+	sta v2
+	lda v0
+	callthis2withname 0x7, "loadContent", a3, v1, v2
+	returnundefined
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x4 }
+.language ArkTS
+.function any &entry.src.main.ets.entryability.EntryAbility&.#~@0>#onWindowStageDestroy(any a0, any a1, any a2) <static> {
+	ldexternalmodulevar 0x2
+	sta v0
+	throw.undefinedifholewithname "hilog"
+	lda v0
+	ldobjbyname 0x0, "info"
+	sta v1
+	ldlexvar 0x0, 0x0
+	sta v2
+	throw.undefinedifholewithname "DOMAIN"
+	lda.str "testTag"
+	sta v3
+	lda.str "%{public}s"
+	sta v4
+	lda.str "Ability onWindowStageDestroy"
+	sta v5
+	mov v6, v0
+	mov v7, v2
+	mov v8, v3
+	mov v9, v4
+	mov v10, v5
+	lda v1
+	callthisrangewithname 0x2, 0x4, "info", v6
+	returnundefined
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x10 }
+.language ArkTS
+.function any &entry.src.main.ets.entryability.EntryAbility&.#~@0>@1*#(any a0, any a1, any a2, any a3) <static> {
+	lda a3
+	ldobjbyname 0x0, "code"
+	callruntime.isfalse 0x2
+	jnez jump_label_0
+	ldexternalmodulevar 0x2
+	sta v0
+	throw.undefinedifholewithname "hilog"
+	lda v0
+	ldobjbyname 0x3, "error"
+	sta v1
+	ldlexvar 0x0, 0x0
+	sta v2
+	throw.undefinedifholewithname "DOMAIN"
+	lda.str "testTag"
+	sta v3
+	lda.str "Failed to load the content. Cause: %{public}s"
+	sta v4
+	tryldglobalbyname 0x5, "JSON"
+	sta v5
+	ldobjbyname 0x6, "stringify"
+	callthis1withname 0x8, "stringify", v5, a3
+	sta v5
+	mov v6, v0
+	mov v7, v2
+	mov v8, v3
+	mov v9, v4
+	mov v10, v5
+	lda v1
+	callthisrangewithname 0xa, 0x4, "error", v6
+	returnundefined
+jump_label_0:
+	ldexternalmodulevar 0x2
+	sta v0
+	throw.undefinedifholewithname "hilog"
+	lda v0
+	ldobjbyname 0xc, "info"
+	sta v1
+	ldlexvar 0x0, 0x0
+	sta v2
+	throw.undefinedifholewithname "DOMAIN"
+	lda.str "testTag"
+	sta v3
+	lda.str "Succeeded in loading the content."
+	sta v4
+	lda v1
+	callthis3withname 0xe, "info", v0, v2, v3, v4
+	returnundefined
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x3 }
+.language ArkTS
+.function any &entry.src.main.ets.entryability.EntryAbility&.func_main_0(any a0, any a1, any a2) <static> {
+	newlexenv 0x1
+	ldai 0x0
+	stlexvar 0x0, 0x0
+	ldexternalmodulevar 0x1
+	sta v0
+	throw.undefinedifholewithname "UIAbility"
+	defineclasswithbuffer 0x0, &entry.src.main.ets.entryability.EntryAbility&.#~@0=#EntryAbility:(any,any,any,any), { 19 [ string:"onCreate", method:#~@0>#onCreate, method_affiliate:2, string:"onDestroy", method:#~@0>#onDestroy, method_affiliate:0, string:"onWindowStageCreate", method:#~@0>#onWindowStageCreate, method_affiliate:1, string:"onWindowStageDestroy", method:#~@0>#onWindowStageDestroy, method_affiliate:0, string:"onForeground", method:#~@0>#onForeground, method_affiliate:0, string:"onBackground", method:#~@0>#onBackground, method_affiliate:0, i32:6, ]}, 0x0, v0
+	sta v0
+	ldobjbyname 0x1, "prototype"
+	lda v0
+	stmodulevar 0x0
+	returnundefined
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x0 }
+.language ArkTS
+.function any &entry.src.main.ets.entrybackupability.EntryBackupAbility&.#~@0=#EntryBackupAbility(any a0, any a1, any a2, any a3) <static> {
+	nop
+	callruntime.supercallforwardallargs a0
+	sta v0
+	lda a2
+	throw.ifsupernotcorrectcall 0x1
+try_begin_label_0:
+	lda v0
+	throw.ifsupernotcorrectcall 0x0
+try_end_label_0:
+	lda v0
+	return
+handler_begin_label_0_0:
+	sta v1
+	lda v1
+	throw
+
+.catchall try_begin_label_0, try_end_label_0, handler_begin_label_0_0
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0xa }
+.language ArkTS
+.function any &entry.src.main.ets.entrybackupability.EntryBackupAbility&.#~@0>#onBackup(any a0, any a1, any a2) <static> {
+	nop
+	asyncfunctionenter
+	sta v0
+try_begin_label_0:
+	ldexternalmodulevar 0x1
+	sta v2
+	throw.undefinedifholewithname "hilog"
+	lda v2
+	ldobjbyname 0x0, "info"
+	sta v3
+	ldlexvar 0x0, 0x0
+	sta v4
+	throw.undefinedifholewithname "DOMAIN"
+	lda.str "testTag"
+	sta v5
+	lda.str "onBackup ok"
+	sta v6
+	lda v3
+	callthis3withname 0x2, "info", v2, v4, v5, v6
+	tryldglobalbyname 0x4, "Promise"
+	sta v2
+	ldobjbyname 0x5, "resolve"
+	callthis0withname 0x7, "resolve", v2
+	asyncfunctionawaituncaught v0
+	suspendgenerator v0
+	lda v0
+	resumegenerator
+	sta v2
+	lda v0
+	getresumemode
+	sta v3
+	ldai 0x1
+	eq 0x9, v3
+	jeqz jump_label_2
+	lda v2
+	throw
+jump_label_2:
+	ldundefined
+	asyncfunctionresolve v0
+	return
+try_end_label_0:
+	sta v1
+	lda v1
+	asyncfunctionreject v0
+	return
+
+.catchall try_begin_label_0, try_end_label_0, try_end_label_0
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0xf }
+.language ArkTS
+.function any &entry.src.main.ets.entrybackupability.EntryBackupAbility&.#~@0>#onRestore(any a0, any a1, any a2, any a3) <static> {
+	nop
+	asyncfunctionenter
+	sta v0
+try_begin_label_0:
+	ldexternalmodulevar 0x1
+	sta v2
+	throw.undefinedifholewithname "hilog"
+	lda v2
+	ldobjbyname 0x0, "info"
+	sta v3
+	ldlexvar 0x0, 0x0
+	sta v4
+	throw.undefinedifholewithname "DOMAIN"
+	lda.str "testTag"
+	sta v5
+	lda.str "onRestore ok %{public}s"
+	sta v6
+	tryldglobalbyname 0x2, "JSON"
+	sta v7
+	ldobjbyname 0x3, "stringify"
+	callthis1withname 0x5, "stringify", v7, a3
+	sta v7
+	mov v8, v2
+	mov v9, v4
+	mov v10, v5
+	mov v11, v6
+	mov v12, v7
+	lda v3
+	callthisrangewithname 0x7, 0x4, "info", v8
+	tryldglobalbyname 0x9, "Promise"
+	sta v2
+	ldobjbyname 0xa, "resolve"
+	callthis0withname 0xc, "resolve", v2
+	asyncfunctionawaituncaught v0
+	suspendgenerator v0
+	lda v0
+	resumegenerator
+	sta v2
+	lda v0
+	getresumemode
+	sta v3
+	ldai 0x1
+	eq 0xe, v3
+	jeqz jump_label_2
+	lda v2
+	throw
+jump_label_2:
+	ldundefined
+	asyncfunctionresolve v0
+	return
+try_end_label_0:
+	sta v1
+	lda v1
+	asyncfunctionreject v0
+	return
+
+.catchall try_begin_label_0, try_end_label_0, try_end_label_0
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x3 }
+.language ArkTS
+.function any &entry.src.main.ets.entrybackupability.EntryBackupAbility&.func_main_0(any a0, any a1, any a2) <static> {
+	newlexenv 0x1
+	ldai 0x0
+	stlexvar 0x0, 0x0
+	ldexternalmodulevar 0x0
+	sta v0
+	throw.undefinedifholewithname "BackupExtensionAbility"
+	defineclasswithbuffer 0x0, &entry.src.main.ets.entrybackupability.EntryBackupAbility&.#~@0=#EntryBackupAbility:(any,any,any,any), { 7 [ string:"onBackup", method:#~@0>#onBackup, method_affiliate:0, string:"onRestore", method:#~@0>#onRestore, method_affiliate:1, i32:2, ]}, 0x0, v0
+	sta v0
+	ldobjbyname 0x1, "prototype"
+	lda v0
+	stmodulevar 0x0
+	returnundefined
+}
+
+L_ESExpectedPropertyCountAnnotation:
+	u32 ExpectedPropertyCount { 0x8 }
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0xf }
+.language ArkTS
+.function any &entry.src.main.ets.ohmate.DebugKitStartup&.#~@0=#OhmateStartup(any a0, any a1, any a2, any a3, any a4, any a5) <static> {
+	ldfalse
+	stobjbyname 0x0, "disposed", a2
+	tryldglobalbyname 0x2, "Promise"
+	sta v0
+	ldobjbyname 0x3, "resolve"
+	callthis0withname 0x5, "resolve", v0
+	stobjbyname 0x7, "setup", a2
+	lda a3
+	stobjbyname 0x9, "ui", a2
+	lda a4
+	stobjbyname 0xb, "scope", a2
+	lda a5
+	stobjbyname 0xd, "rootId", a2
+	lda a2
+	return
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0xa }
+.language ArkTS
+.function any &entry.src.main.ets.ohmate.DebugKitStartup&.#~@0>#back(any a0, any a1, any a2) <static> {
+	lda a2
+	ldobjbyname 0x0, "overlay"
+	sta v0
+	ldnull
+	strictnoteq 0x2, v0
+	jeqz jump_label_0
+	ldundefined
+	strictnoteq 0x3, v0
+	jnez jump_label_1
+jump_label_0:
+	ldundefined
+	sta v0
+	jmp jump_label_2
+jump_label_1:
+	lda v0
+	ldobjbyname 0x4, "handleBack"
+	callthis0withname 0x6, "handleBack", v0
+	sta v0
+jump_label_2:
+	ldnull
+	stricteq 0x8, v0
+	jnez jump_label_3
+	ldundefined
+	stricteq 0x9, v0
+	jeqz jump_label_4
+jump_label_3:
+	ldfalse
+	sta v0
+jump_label_4:
+	lda v0
+	return
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x11 }
+.language ArkTS
+.function any &entry.src.main.ets.ohmate.DebugKitStartup&.#~@0>#dispose(any a0, any a1, any a2) <static> {
+	newlexenv 0x1
+	lda a2
+	stlexvar 0x0, 0x0
+	ldlexvar 0x0, 0x0
+	sta v0
+	ldtrue
+	stobjbyname 0x0, "disposed", v0
+	ldlexvar 0x0, 0x0
+	ldobjbyname 0x2, "cleanup"
+	callruntime.istrue 0x4
+	jnez jump_label_0
+	ldtrue
+	jmp jump_label_1
+jump_label_0:
+	ldfalse
+jump_label_1:
+	callruntime.isfalse 0x5
+	jnez jump_label_2
+	ldlexvar 0x0, 0x0
+	sta v0
+	ldlexvar 0x0, 0x0
+	ldobjbyname 0x6, "setup"
+	sta v1
+	ldobjbyname 0x8, "then"
+	sta v2
+	definefunc 0xa, &entry.src.main.ets.ohmate.DebugKitStartup&.#~@0>@2*#:(any,any,any), 0x0
+	sta v3
+	lda v2
+	callthis1withname 0xb, "then", v1, v3
+	stobjbyname 0xd, "cleanup", v0
+jump_label_2:
+	ldlexvar 0x0, 0x0
+	ldobjbyname 0xf, "cleanup"
+	return
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x6d }
+.language ArkTS
+.function any &entry.src.main.ets.ohmate.DebugKitStartup&.#~@0>#initialize(any a0, any a1, any a2, any a3) <static> {
+	nop
+	asyncfunctionenter
+	sta v0
+try_begin_label_0:
+	ldai 0x1
+	sta v2
+	lda a3
+	asyncfunctionawaituncaught v0
+	suspendgenerator v0
+	lda v0
+	resumegenerator
+	sta v3
+	lda v0
+	getresumemode
+	sta v4
+	lda v2
+	eq 0x0, v4
+	jeqz jump_label_2
+	lda v3
+	throw
+jump_label_2:
+	lda a2
+	ldobjbyname 0x1, "disposed"
+	callruntime.isfalse 0x3
+	jnez jump_label_3
+	ldundefined
+	asyncfunctionresolve v0
+	return
+jump_label_3:
+	lda a2
+	ldobjbyname 0x4, "ui"
+	sta v4
+	ldobjbyname 0x6, "getHostContext"
+	callthis0withname 0x8, "getHostContext", v4
+	sta v4
+	ldexternalmodulevar 0x1
+	sta v5
+	throw.undefinedifholewithname "window"
+	lda v5
+	ldobjbyname 0xa, "getLastWindow"
+	callthis1withname 0xc, "getLastWindow", v5, v4
+	asyncfunctionawaituncaught v0
+	suspendgenerator v0
+	lda v0
+	resumegenerator
+	sta v5
+	lda v0
+	getresumemode
+	sta v6
+	lda v2
+	eq 0xe, v6
+	jeqz jump_label_4
+	lda v5
+	throw
+jump_label_4:
+	ldexternalmodulevar 0x0
+	sta v6
+	throw.undefinedifholewithname "bundleManager"
+	lda v6
+	ldobjbyname 0xf, "getBundleInfoForSelf"
+	sta v7
+	ldexternalmodulevar 0x0
+	sta v8
+	throw.undefinedifholewithname "bundleManager"
+	lda v8
+	ldobjbyname 0x11, "BundleFlag"
+	ldobjbyname 0x13, "GET_BUNDLE_INFO_DEFAULT"
+	sta v8
+	lda v7
+	callthis1withname 0x15, "getBundleInfoForSelf", v6, v8
+	asyncfunctionawaituncaught v0
+	suspendgenerator v0
+	lda v0
+	resumegenerator
+	sta v6
+	lda v0
+	getresumemode
+	sta v7
+	lda v2
+	eq 0x17, v7
+	jeqz jump_label_5
+	lda v6
+	throw
+jump_label_5:
+	lda a2
+	ldobjbyname 0x18, "disposed"
+	callruntime.isfalse 0x1a
+	jnez jump_label_6
+	ldundefined
+	asyncfunctionresolve v0
+	return
+jump_label_6:
+	lda v3
+	ldobjbyname 0x1b, "createDebugKit"
+	sta v7
+	createobjectwithbuffer 0x1d, { 16 [ string:"scope", null_value:0, string:"buildMode", string:"debug", string:"buildId", null_value:0, string:"allowed", u1:1, string:"startedAt", null_value:0, string:"defaultEnvironment", string:"local", string:"environments", null_value:0, string:"flags", null_value:0, ]}
+	sta v8
+	lda a2
+	ldobjbyname 0x1e, "scope"
+	definepropertybyname 0x20, "scope", v8
+	lda v6
+	ldobjbyname 0x22, "versionName"
+	sta v9
+	lda.str "-"
+	add2 0x24, v9
+	sta v9
+	lda v6
+	ldobjbyname 0x25, "versionCode"
+	sta v6
+	ldobjbyname 0x27, "toString"
+	callthis0withname 0x29, "toString", v6
+	add2 0x2b, v9
+	definepropertybyname 0x2c, "buildId", v8
+	tryldglobalbyname 0x2e, "Date"
+	sta v6
+	ldobjbyname 0x2f, "now"
+	callthis0withname 0x31, "now", v6
+	definepropertybyname 0x33, "startedAt", v8
+	createemptyarray 0x35
+	sta v6
+	createobjectwithbuffer 0x36, { 6 [ string:"id", string:"local", string:"label", string:"Local", string:"values", null_value:0, ]}
+	sta v9
+	createemptyarray 0x37
+	definepropertybyname 0x38, "values", v9
+	lda v9
+	stownbyindex 0x3a, v6, 0x0
+	lda v6
+	definepropertybyname 0x3c, "environments", v8
+	createemptyarray 0x3e
+	definepropertybyname 0x3f, "flags", v8
+	lda v7
+	callthis2withname 0x41, "createDebugKit", v3, v4, v8
+	asyncfunctionawaituncaught v0
+	suspendgenerator v0
+	lda v0
+	resumegenerator
+	sta v6
+	lda v0
+	getresumemode
+	sta v7
+	lda v2
+	eq 0x43, v7
+	jeqz jump_label_7
+	lda v6
+	throw
+jump_label_7:
+	lda v6
+	stobjbyname 0x44, "runtime", a2
+	lda a2
+	ldobjbyname 0x46, "runtime"
+	callruntime.istrue 0x48
+	jnez jump_label_8
+	ldtrue
+	jmp jump_label_9
+jump_label_8:
+	ldfalse
+jump_label_9:
+	callruntime.istrue 0x49
+	jnez jump_label_10
+	lda a2
+	ldobjbyname 0x4a, "disposed"
+	callruntime.isfalse 0x4c
+	jnez jump_label_11
+jump_label_10:
+	ldundefined
+	asyncfunctionresolve v0
+	return
+jump_label_11:
+	lda v3
+	ldobjbyname 0x4d, "attachDebugOverlay"
+	sta v6
+	lda a2
+	ldobjbyname 0x4f, "runtime"
+	sta v7
+	lda a2
+	ldobjbyname 0x51, "ui"
+	sta v8
+	createobjectwithbuffer 0x53, { 8 [ string:"windowId", null_value:0, string:"rootId", null_value:0, string:"hiddenPages", null_value:0, string:"activationEntry", u1:1, ]}
+	sta v9
+	lda.str "window-"
+	sta v10
+	lda v5
+	ldobjbyname 0x54, "getWindowProperties"
+	callthis0withname 0x56, "getWindowProperties", v5
+	ldobjbyname 0x58, "id"
+	sta v5
+	ldobjbyname 0x5a, "toString"
+	callthis0withname 0x5c, "toString", v5
+	add2 0x5e, v10
+	definepropertybyname 0x5f, "windowId", v9
+	lda a2
+	ldobjbyname 0x61, "rootId"
+	definepropertybyname 0x63, "rootId", v9
+	createemptyarray 0x65
+	definepropertybyname 0x66, "hiddenPages", v9
+	mov v11, v3
+	mov v12, v7
+	mov v13, v8
+	mov v14, v4
+	mov v15, v9
+	lda v6
+	callthisrangewithname 0x68, 0x4, "attachDebugOverlay", v11
+	asyncfunctionawaituncaught v0
+	suspendgenerator v0
+	lda v0
+	resumegenerator
+	sta v3
+	lda v0
+	getresumemode
+	sta v4
+	lda v2
+	eq 0x6a, v4
+	jeqz jump_label_12
+	lda v3
+	throw
+jump_label_12:
+	lda v3
+	stobjbyname 0x6b, "overlay", a2
+	ldundefined
+	asyncfunctionresolve v0
+	return
+try_end_label_0:
+	sta v1
+	lda v1
+	asyncfunctionreject v0
+	return
+
+.catchall try_begin_label_0, try_end_label_0, try_end_label_0
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x17 }
+.language ArkTS
+.function any &entry.src.main.ets.ohmate.DebugKitStartup&.#~@0>#release(any a0, any a1, any a2) <static> {
+	nop
+	asyncfunctionenter
+	sta v0
+try_begin_label_2:
+	mov v1, v0
+	lda a2
+	ldobjbyname 0x0, "overlay"
+	sta v3
+	lda a2
+	ldobjbyname 0x2, "runtime"
+	sta v4
+	ldundefined
+	stobjbyname 0x4, "overlay", a2
+	ldundefined
+	stobjbyname 0x6, "runtime", a2
+	ldundefined
+	sta v5
+try_begin_label_0:
+	ldnull
+	strictnoteq 0x8, v3
+	jeqz try_end_label_1
+	ldundefined
+	strictnoteq 0x9, v3
+	jeqz try_end_label_1
+	lda v3
+	ldobjbyname 0xa, "dispose"
+	callthis0withname 0xc, "dispose", v3
+try_end_label_0:
+	jmp try_end_label_1
+handler_begin_label_0_0:
+	sta v7
+	lda v7
+	throw
+try_end_label_1:
+	ldhole
+	sta v3
+	mov v6, v3
+	jmp jump_label_7
+handler_begin_label_1_0:
+	sta v6
+jump_label_7:
+	mov v1, v0
+	ldundefined
+	eq 0xe, v5
+	jeqz jump_label_8
+	ldnull
+	strictnoteq 0xf, v4
+	jeqz jump_label_9
+	ldundefined
+	strictnoteq 0x10, v4
+	jnez jump_label_10
+jump_label_9:
+	ldundefined
+	jmp jump_label_11
+jump_label_10:
+	lda v4
+	ldobjbyname 0x11, "dispose"
+	callthis0withname 0x13, "dispose", v4
+jump_label_11:
+	asyncfunctionawaituncaught v0
+	suspendgenerator v0
+	lda v0
+	resumegenerator
+	sta v3
+	lda v0
+	getresumemode
+	sta v4
+	ldai 0x1
+	eq 0x15, v4
+	jeqz jump_label_8
+	lda v3
+	throw
+jump_label_8:
+	ldhole
+	sta v3
+	lda v6
+	noteq 0x16, v3
+	jeqz jump_label_12
+	lda v6
+	throw
+jump_label_12:
+	ldundefined
+	asyncfunctionresolve v0
+	return
+try_end_label_2:
+	sta v2
+	lda v2
+	asyncfunctionreject v1
+	return
+
+.catchall try_begin_label_0, try_end_label_0, handler_begin_label_0_0
+.catchall try_begin_label_0, try_end_label_1, handler_begin_label_1_0
+.catchall try_begin_label_2, try_end_label_2, try_end_label_2
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0xb }
+.language ArkTS
+.function any &entry.src.main.ets.ohmate.DebugKitStartup&.#~@0>#start(any a0, any a1, any a2, any a3) <static> {
+	newlexenv 0x1
+	lda a2
+	stlexvar 0x0, 0x0
+	ldlexvar 0x0, 0x0
+	sta v0
+	ldlexvar 0x0, 0x0
+	sta v1
+	ldobjbyname 0x0, "initialize"
+	callthis1withname 0x2, "initialize", v1, a3
+	sta v1
+	ldobjbyname 0x4, "catch"
+	sta v2
+	definefunc 0x6, &entry.src.main.ets.ohmate.DebugKitStartup&.#~@0>@1*#:(any,any,any,any), 0x1
+	sta v3
+	lda v2
+	callthis1withname 0x7, "catch", v1, v3
+	stobjbyname 0x9, "setup", v0
+	returnundefined
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0xc }
+.language ArkTS
+.function any &entry.src.main.ets.ohmate.DebugKitStartup&.#~@0>@1*#(any a0, any a1, any a2, any a3) <static> {
+	tryldglobalbyname 0x0, "console"
+	sta v0
+	ldobjbyname 0x1, "error"
+	sta v1
+	lda.str "OHMate startup failed: "
+	sta v2
+	lda a3
+	ldobjbyname 0x3, "message"
+	add2 0x5, v2
+	sta v2
+	lda v1
+	callthis1withname 0x6, "error", v0, v2
+	ldlexvar 0x0, 0x0
+	sta v0
+	ldobjbyname 0x8, "release"
+	callthis0withname 0xa, "release", v0
+	return
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x4 }
+.language ArkTS
+.function any &entry.src.main.ets.ohmate.DebugKitStartup&.#~@0>@2*#(any a0, any a1, any a2) <static> {
+	ldlexvar 0x0, 0x0
+	sta v0
+	ldobjbyname 0x0, "release"
+	callthis0withname 0x2, "release", v0
+	return
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x3 }
+.language ArkTS
+.function any &entry.src.main.ets.ohmate.DebugKitStartup&.func_main_0(any a0, any a1, any a2) <static> {
+	ldhole
+	sta v0
+	defineclasswithbuffer 0x0, &entry.src.main.ets.ohmate.DebugKitStartup&.#~@0=#OhmateStartup:(any,any,any,any,any,any), { 16 [ string:"start", method:#~@0>#start, method_affiliate:1, string:"initialize", method:#~@0>#initialize, method_affiliate:1, string:"back", method:#~@0>#back, method_affiliate:0, string:"dispose", method:#~@0>#dispose, method_affiliate:0, string:"release", method:#~@0>#release, method_affiliate:0, i32:5, ]}, 0x3, v0
+	sta v0
+	ldobjbyname 0x1, "prototype"
+	lda v0
+	stmodulevar 0x0
+	returnundefined
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x0 }
+.language ArkTS
+.function any &entry.src.main.ets.pages.Index&.#*#(any a0, any a1, any a2) <static> {
+	returnundefined
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x2 }
+.language ArkTS
+.function any &entry.src.main.ets.pages.Index&.#*#^1(any a0, any a1, any a2) <static> {
+	ldlexvar 0x0, 0x0
+	sta v0
+	throw.undefinedifholewithname "Index"
+	ldundefined
+	sta v1
+	createemptyobject
+	sta v2
+	mov v3, v0
+	mov v4, v1
+	mov v5, v2
+	newobjrange 0x0, 0x3, v3
+	return
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x0 }
+.language ArkTS
+.function any &entry.src.main.ets.pages.Index&.#~@0<#getEntryName(any a0, any a1, any a2) <static> {
+	lda.str "Index"
+	return
+}
+
+L_ESExpectedPropertyCountAnnotation:
+	u32 ExpectedPropertyCount { 0x2 }
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0xc }
+.language ArkTS
+.function any &entry.src.main.ets.pages.Index&.#~@0=#Index(any a0, any a1, any a2, any a3, any a4, any a5, any a6, any a7, any a8) <static> {
+	nop
+	ldundefined
+	stricteq 0x0, a6
+	jeqz jump_label_3
+	ldai 0x1
+	neg 0x1
+	sta a6
+jump_label_3:
+	mov v2, a3
+	mov v3, a6
+	mov v4, a8
+	supercallthisrange 0x2, 0x3, v2
+	sta v0
+	lda a2
+	throw.ifsupernotcorrectcall 0x1
+	lda v0
+	throw.ifsupernotcorrectcall 0x0
+	ldai 0x0
+	stobjbyname 0x4, "count", v0
+	lda v0
+	throw.ifsupernotcorrectcall 0x0
+	ldundefined
+	stobjbyname 0x6, "ohmateStartup", v0
+	lda v0
+	throw.ifsupernotcorrectcall 0x0
+	lda v0
+	ldobjbyname 0x8, "finalizeConstruction"
+	callthis0withname 0xa, "finalizeConstruction", v0
+try_begin_label_0:
+	lda v0
+	throw.ifsupernotcorrectcall 0x0
+try_end_label_0:
+	lda v0
+	return
+handler_begin_label_0_0:
+	sta v1
+	lda v1
+	throw
+
+.catchall try_begin_label_0, try_end_label_0, handler_begin_label_0_0
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0xe }
+.language ArkTS
+.function any &entry.src.main.ets.pages.Index&.#~@0>#aboutToAppear(any a0, any a1, any a2) <static> {
+	ldexternalmodulevar 0x0
+	throw.undefinedifholewithname "OHMATE_BUILD_DEBUG"
+	returnundefined
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0xf }
+.language ArkTS
+.function any &entry.src.main.ets.pages.Index&.#~@0>#aboutToDisappear(any a0, any a1, any a2) <static> {
+	lda a2
+	ldobjbyname 0x0, "ohmateStartup"
+	sta v0
+	ldnull
+	strictnoteq 0x2, v0
+	jeqz jump_label_0
+	ldundefined
+	strictnoteq 0x3, v0
+	jeqz jump_label_0
+	lda v0
+	ldobjbyname 0x4, "dispose"
+	callthis0withname 0x6, "dispose", v0
+	sta v0
+	ldobjbyname 0x8, "catch"
+	sta v1
+	definefunc 0xa, &entry.src.main.ets.pages.Index&.#~@0>@3*#:(any,any,any,any), 0x1
+	sta v2
+	lda v1
+	callthis1withname 0xb, "catch", v0, v2
+jump_label_0:
+	ldundefined
+	stobjbyname 0xd, "ohmateStartup", a2
+	returnundefined
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x11 }
+.language ArkTS
+.function any &entry.src.main.ets.pages.Index&.#~@0>#endAbility(any a0, any a1, any a2) <static> {
+	lda a2
+	ldobjbyname 0x0, "getUIContext"
+	callthis0withname 0x2, "getUIContext", a2
+	sta v0
+	ldobjbyname 0x4, "getHostContext"
+	callthis0withname 0x6, "getHostContext", v0
+	sta v0
+	ldobjbyname 0x8, "terminateSelf"
+	callthis0withname 0xa, "terminateSelf", v0
+	sta v0
+	ldobjbyname 0xc, "catch"
+	sta v1
+	definefunc 0xe, &entry.src.main.ets.pages.Index&.#~@0>@1*#:(any,any,any,any), 0x1
+	sta v2
+	lda v1
+	callthis1withname 0xf, "catch", v0, v2
+	returnundefined
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x37 }
+.language ArkTS
+.function any &entry.src.main.ets.pages.Index&.#~@0>#initialRender(any a0, any a1, any a2) <static> {
+	newlexenv 0x1
+	lda a2
+	stlexvar 0x0, 0x0
+	ldlexvar 0x0, 0x0
+	sta v0
+	ldobjbyname 0x0, "observeComponentCreation2"
+	sta v1
+	definefunc 0x2, &entry.src.main.ets.pages.Index&.#~@0>@2*#:(any,any,any,any,any), 0x2
+	sta v2
+	tryldglobalbyname 0x3, "Column"
+	sta v3
+	lda v1
+	callthis2withname 0x4, "observeComponentCreation2", v0, v2, v3
+	ldlexvar 0x0, 0x0
+	sta v0
+	ldobjbyname 0x6, "observeComponentCreation2"
+	sta v1
+	definefunc 0x8, &entry.src.main.ets.pages.Index&.#~@0>@2*#^1:(any,any,any,any,any), 0x2
+	sta v2
+	tryldglobalbyname 0x9, "Text"
+	sta v3
+	lda v1
+	callthis2withname 0xa, "observeComponentCreation2", v0, v2, v3
+	tryldglobalbyname 0xc, "Text"
+	sta v0
+	ldobjbyname 0xd, "pop"
+	callthis0withname 0xf, "pop", v0
+	ldlexvar 0x0, 0x0
+	sta v0
+	ldobjbyname 0x11, "observeComponentCreation2"
+	sta v1
+	definefunc 0x13, &entry.src.main.ets.pages.Index&.#~@0>@2*#^2:(any,any,any,any,any), 0x2
+	sta v2
+	tryldglobalbyname 0x14, "Text"
+	sta v3
+	lda v1
+	callthis2withname 0x15, "observeComponentCreation2", v0, v2, v3
+	tryldglobalbyname 0x17, "Text"
+	sta v0
+	ldobjbyname 0x18, "pop"
+	callthis0withname 0x1a, "pop", v0
+	ldlexvar 0x0, 0x0
+	sta v0
+	ldobjbyname 0x1c, "observeComponentCreation2"
+	sta v1
+	definefunc 0x1e, &entry.src.main.ets.pages.Index&.#~@0>@2*#^3:(any,any,any,any,any), 0x2
+	sta v2
+	tryldglobalbyname 0x1f, "Text"
+	sta v3
+	lda v1
+	callthis2withname 0x20, "observeComponentCreation2", v0, v2, v3
+	tryldglobalbyname 0x22, "Text"
+	sta v0
+	ldobjbyname 0x23, "pop"
+	callthis0withname 0x25, "pop", v0
+	ldlexvar 0x0, 0x0
+	sta v0
+	ldobjbyname 0x27, "observeComponentCreation2"
+	sta v1
+	definefunc 0x29, &entry.src.main.ets.pages.Index&.#~@0>@2*#^4:(any,any,any,any,any), 0x2
+	sta v2
+	tryldglobalbyname 0x2a, "Text"
+	sta v3
+	lda v1
+	callthis2withname 0x2b, "observeComponentCreation2", v0, v2, v3
+	tryldglobalbyname 0x2d, "Text"
+	sta v0
+	ldobjbyname 0x2e, "pop"
+	callthis0withname 0x30, "pop", v0
+	tryldglobalbyname 0x32, "Column"
+	sta v0
+	ldobjbyname 0x33, "pop"
+	callthis0withname 0x35, "pop", v0
+	returnundefined
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x9 }
+.language ArkTS
+.function any &entry.src.main.ets.pages.Index&.#~@0>#onBackPress(any a0, any a1, any a2) <static> {
+	lda a2
+	ldobjbyname 0x0, "ohmateStartup"
+	sta v0
+	ldnull
+	strictnoteq 0x2, v0
+	jeqz jump_label_0
+	ldundefined
+	strictnoteq 0x3, v0
+	jnez jump_label_1
+jump_label_0:
+	ldundefined
+	jmp jump_label_2
+jump_label_1:
+	lda v0
+	ldobjbyname 0x4, "back"
+	callthis0withname 0x6, "back", v0
+jump_label_2:
+	callruntime.isfalse 0x8
+	jnez jump_label_3
+	ldtrue
+	return
+jump_label_3:
+	ldfalse
+	return
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x4 }
+.language ArkTS
+.function any &entry.src.main.ets.pages.Index&.#~@0>#rerender(any a0, any a1, any a2) <static> {
+	lda a2
+	ldobjbyname 0x0, "updateDirtyElements"
+	callthis0withname 0x2, "updateDirtyElements", a2
+	returnundefined
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x2 }
+.language ArkTS
+.function any &entry.src.main.ets.pages.Index&.#~@0>#resetStateVarsOnReuse(any a0, any a1, any a2, any a3) <static> {
+	ldai 0x0
+	stobjbyname 0x0, "count", a2
+	returnundefined
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x7 }
+.language ArkTS
+.function any &entry.src.main.ets.pages.Index&.#~@0>@1*#(any a0, any a1, any a2, any a3) <static> {
+	tryldglobalbyname 0x0, "console"
+	sta v0
+	ldobjbyname 0x1, "error"
+	sta v1
+	lda a3
+	ldobjbyname 0x3, "message"
+	sta v2
+	lda v1
+	callthis1withname 0x5, "error", v0, v2
+	return
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x14 }
+.language ArkTS
+.function any &entry.src.main.ets.pages.Index&.#~@0>@2*#(any a0, any a1, any a2, any a3, any a4) <static> {
+	tryldglobalbyname 0x0, "Column"
+	sta v0
+	ldobjbyname 0x1, "create"
+	callthis0withname 0x3, "create", v0
+	tryldglobalbyname 0x5, "Column"
+	sta v0
+	ldobjbyname 0x6, "height"
+	sta v1
+	lda.str "100%"
+	sta v2
+	lda v1
+	callthis1withname 0x8, "height", v0, v2
+	tryldglobalbyname 0xa, "Column"
+	sta v0
+	ldobjbyname 0xb, "width"
+	sta v1
+	lda.str "100%"
+	sta v2
+	lda v1
+	callthis1withname 0xd, "width", v0, v2
+	tryldglobalbyname 0xf, "Column"
+	sta v0
+	ldobjbyname 0x10, "id"
+	sta v1
+	lda.str "ohmate.entry.root"
+	sta v2
+	lda v1
+	callthis1withname 0x12, "id", v0, v2
+	returnundefined
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0xf }
+.language ArkTS
+.function any &entry.src.main.ets.pages.Index&.#~@0>@2*#^1(any a0, any a1, any a2, any a3, any a4) <static> {
+	tryldglobalbyname 0x0, "Text"
+	sta v0
+	ldobjbyname 0x1, "create"
+	sta v1
+	lda.str "OHMate 中文������ · 宿主验收"
+	sta v2
+	lda v1
+	callthis1withname 0x3, "create", v0, v2
+	tryldglobalbyname 0x5, "Text"
+	sta v0
+	ldobjbyname 0x6, "width"
+	sta v1
+	lda.str "100%"
+	sta v2
+	lda v1
+	callthis1withname 0x8, "width", v0, v2
+	tryldglobalbyname 0xa, "Text"
+	sta v0
+	ldobjbyname 0xb, "width"
+	sta v1
+	lda.str "100%"
+	sta v2
+	lda v1
+	callthis1withname 0xd, "width", v0, v2
+	returnundefined
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x10 }
+.language ArkTS
+.function any &entry.src.main.ets.pages.Index&.#~@0>@2*#^2(any a0, any a1, any a2, any a3, any a4) <static> {
+	tryldglobalbyname 0x0, "Text"
+	sta v0
+	ldobjbyname 0x1, "create"
+	sta v1
+	ldlexvar 0x0, 0x0
+	ldobjbyname 0x3, "count"
+	sta v2
+	ldobjbyname 0x5, "toString"
+	callthis0withname 0x7, "toString", v2
+	sta v2
+	lda v1
+	callthis1withname 0x9, "create", v0, v2
+	tryldglobalbyname 0xb, "Text"
+	sta v0
+	ldobjbyname 0xc, "id"
+	sta v1
+	lda.str "startup-counter"
+	sta v2
+	lda v1
+	callthis1withname 0xe, "id", v0, v2
+	returnundefined
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x10 }
+.language ArkTS
+.function any &entry.src.main.ets.pages.Index&.#~@0>@2*#^3(any a0, any a1, any a2, any a3, any a4) <static> {
+	tryldglobalbyname 0x0, "Text"
+	sta v0
+	ldobjbyname 0x1, "create"
+	sta v1
+	lda.str "增加计数"
+	sta v2
+	lda v1
+	callthis1withname 0x3, "create", v0, v2
+	tryldglobalbyname 0x5, "Text"
+	sta v0
+	ldobjbyname 0x6, "id"
+	sta v1
+	lda.str "startup-count-button"
+	sta v2
+	lda v1
+	callthis1withname 0x8, "id", v0, v2
+	tryldglobalbyname 0xa, "Text"
+	sta v0
+	ldobjbyname 0xb, "onClick"
+	sta v1
+	definefunc 0xd, &entry.src.main.ets.pages.Index&.#~@0>@2*^3*#:(any,any,any), 0x0
+	sta v2
+	lda v1
+	callthis1withname 0xe, "onClick", v0, v2
+	returnundefined
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x15 }
+.language ArkTS
+.function any &entry.src.main.ets.pages.Index&.#~@0>@2*#^4(any a0, any a1, any a2, any a3, any a4) <static> {
+	tryldglobalbyname 0x0, "Text"
+	sta v0
+	ldobjbyname 0x1, "create"
+	sta v1
+	lda.str "结束页面"
+	sta v2
+	lda v1
+	callthis1withname 0x3, "create", v0, v2
+	tryldglobalbyname 0x5, "Text"
+	sta v0
+	ldobjbyname 0x6, "id"
+	sta v1
+	lda.str "startup-end-button"
+	sta v2
+	lda v1
+	callthis1withname 0x8, "id", v0, v2
+	tryldglobalbyname 0xa, "Text"
+	sta v0
+	ldobjbyname 0xb, "onClick"
+	sta v1
+	definefunc 0xd, &entry.src.main.ets.pages.Index&.#~@0>@2*^4*#:(any,any,any), 0x0
+	sta v2
+	lda v1
+	callthis1withname 0xe, "onClick", v0, v2
+	tryldglobalbyname 0x10, "Text"
+	sta v0
+	ldobjbyname 0x11, "width"
+	sta v1
+	lda.str "100%"
+	sta v2
+	lda v1
+	callthis1withname 0x13, "width", v0, v2
+	returnundefined
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x6 }
+.language ArkTS
+.function any &entry.src.main.ets.pages.Index&.#~@0>@2*^3*#(any a0, any a1, any a2) <static> {
+	ldlexvar 0x0, 0x0
+	sta v0
+	ldobjbyname 0x0, "count"
+	tonumeric 0x2
+	inc 0x3
+	stobjbyname 0x4, "count", v0
+	returnundefined
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x4 }
+.language ArkTS
+.function any &entry.src.main.ets.pages.Index&.#~@0>@2*^4*#(any a0, any a1, any a2) <static> {
+	ldlexvar 0x0, 0x0
+	sta v0
+	ldobjbyname 0x0, "endAbility"
+	callthis0withname 0x2, "endAbility", v0
+	return
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x8 }
+.language ArkTS
+.function any &entry.src.main.ets.pages.Index&.#~@0>@3*#(any a0, any a1, any a2, any a3) <static> {
+	tryldglobalbyname 0x0, "console"
+	sta v0
+	ldobjbyname 0x1, "error"
+	sta v1
+	lda.str "OHMate cleanup failed: "
+	sta v2
+	lda a3
+	ldobjbyname 0x3, "message"
+	add2 0x5, v2
+	sta v2
+	lda v1
+	callthis1withname 0x6, "error", v0, v2
+	return
+}
+
+L_ESSlotNumberAnnotation:
+	u32 SlotNumber { 0x1d }
+.language ArkTS
+.function any &entry.src.main.ets.pages.Index&.func_main_0(any a0, any a1, any a2) <static> {
+	newlexenv 0x1
+	lda.str "finalizeConstruction"
+	sta v0
+	tryldglobalbyname 0x0, "ViewPU"
+	ldobjbyname 0x1, "prototype"
+	isin 0x3, v0
+	callruntime.istrue 0x4
+	jnez jump_label_0
+	ldtrue
+	jmp jump_label_1
+jump_label_0:
+	ldfalse
+jump_label_1:
+	callruntime.isfalse 0x5
+	jnez jump_label_2
+	tryldglobalbyname 0x6, "Reflect"
+	sta v0
+	ldobjbyname 0x7, "set"
+	sta v1
+	tryldglobalbyname 0x9, "ViewPU"
+	ldobjbyname 0xa, "prototype"
+	sta v2
+	lda.str "finalizeConstruction"
+	sta v3
+	definefunc 0xc, &entry.src.main.ets.pages.Index&.#*#:(any,any,any), 0x0
+	sta v4
+	lda v1
+	callthis3withname 0xd, "set", v0, v2, v3, v4
+jump_label_2:
+	tryldglobalbyname 0xf, "ViewV2"
+	sta v0
+	defineclasswithbuffer 0x10, &entry.src.main.ets.pages.Index&.#~@0=#Index:(any,any,any,any,any,any,any,any,any), { 25 [ string:"resetStateVarsOnReuse", method:#~@0>#resetStateVarsOnReuse, method_affiliate:1, string:"endAbility", method:#~@0>#endAbility, method_affiliate:0, string:"initialRender", method:#~@0>#initialRender, method_affiliate:0, string:"aboutToAppear", method:#~@0>#aboutToAppear, method_affiliate:0, string:"aboutToDisappear", method:#~@0>#aboutToDisappear, method_affiliate:0, string:"onBackPress", method:#~@0>#onBackPress, method_affiliate:0, string:"rerender", method:#~@0>#rerender, method_affiliate:0, string:"getEntryName", method:#~@0<#getEntryName, method_affiliate:0, i32:7, ]}, 0x3, v0
+	sta v0
+	ldobjbyname 0x11, "prototype"
+	lda v0
+	stlexvar 0x0, 0x0
+	tryldglobalbyname 0x13, "Local"
+	sta v0
+	ldlexvar 0x0, 0x0
+	sta v1
+	throw.undefinedifholewithname "Index"
+	lda v1
+	ldobjbyname 0x14, "prototype"
+	sta v1
+	lda.str "count"
+	sta v2
+	lda v0
+	callargs2 0x16, v1, v2
+	tryldglobalbyname 0x18, "registerNamedRoute"
+	sta v0
+	definefunc 0x19, &entry.src.main.ets.pages.Index&.#*#^1:(any,any,any), 0x0
+	sta v1
+	lda.str ""
+	sta v2
+	createobjectwithbuffer 0x1a, { 12 [ string:"bundleName", string:"io.ohmate.debug.demo", string:"moduleName", string:"entry", string:"pagePath", string:"pages/Index", string:"pageFullPath", string:"entry/src/main/ets/pages/Index", string:"integratedHsp", string:"false", string:"moduleType", string:"followWithHap", ]}
+	sta v3
+	lda v0
+	callargs3 0x1b, v1, v2, v3
+	returnundefined
+}
+
+# ====================
+# STRING
+
+[offset:0xe42, name_value:BUILD_MODE_NAME]
+[offset:0xe53, name_value:BUNDLE_NAME]
+[offset:0xe60, name_value:BUNDLE_TYPE]
+[offset:0xe6d, name_value:default]
+[offset:0xe76, name_value:DEBUG]
+[offset:0xe7d, name_value:OHMATE_DEBUG_KIT]
+[offset:0xe8f, name_value:PRODUCT_NAME]
+[offset:0xe9d, name_value:TARGET_NAME]
+[offset:0xeaa, name_value:VERSION_CODE]
+[offset:0xeb8, name_value:VERSION_NAME]
+[offset:0x105f, name_value:ConfigurationConstant]
+[offset:0x1076, name_value:UIAbility]
+[offset:0x1081, name_value:hilog]
+[offset:0x1192, name_value:BackupExtensionAbility]
+[offset:0x1278, name_value:dispose]
+[offset:0x12ab, name_value:bundleManager]
+[offset:0x12ba, name_value:window]
+[offset:0x12c2, name_value:scope]
+[offset:0x12db, name_value:buildId]
+[offset:0x12ed, name_value:startedAt]
+[offset:0x1313, name_value:environments]
+[offset:0x1321, name_value:flags]
+[offset:0x1328, name_value:id]
+[offset:0x1333, name_value:Local]
+[offset:0x133a, name_value:values]
+[offset:0x1342, name_value:windowId]
+[offset:0x134c, name_value:rootId]
+[offset:0x1354, name_value:hiddenPages]
+[offset:0x1372, name_value:initialize]
+[offset:0x137e, name_value:back]
+[offset:0x1384, name_value:release]
+[offset:0x14d8, name_value:Index]
+[offset:0x14df, name_value:endAbility]
+[offset:0x1596, name_value:OHMATE_BUILD_DEBUG]
+[offset:0x1613, name_value:io.ohmate.debug.demo]
+[offset:0x1646, name_value:pages/Index]
+[offset:0x1755, name_value:app]
+[offset:0x175a, name_value:1.0.0]
+[offset:0x1761, name_value:prototype]
+[offset:0x176c, name_value:info]
+[offset:0x1772, name_value:DOMAIN]
+[offset:0x177a, name_value:testTag]
+[offset:0x1783, name_value:%{public}s]
+[offset:0x178f, name_value:Ability onBackground]
+[offset:0x17a5, name_value:context]
+[offset:0x17ae, name_value:getApplicationContext]
+[offset:0x17c5, name_value:setColorMode]
+[offset:0x17d3, name_value:ColorMode]
+[offset:0x17de, name_value:COLOR_MODE_NOT_SET]
+[offset:0x17f2, name_value:error]
+[offset:0x17f9, name_value:Failed to set colorMode. Cause: %{public}s]
+[offset:0x1825, name_value:JSON]
+[offset:0x182b, name_value:stringify]
+[offset:0x1836, name_value:Ability onCreate]
+[offset:0x1848, name_value:Ability onDestroy]
+[offset:0x185b, name_value:Ability onForeground]
+[offset:0x1871, name_value:Ability onWindowStageCreate]
+[offset:0x188e, name_value:loadContent]
+[offset:0x189b, name_value:Ability onWindowStageDestroy]
+[offset:0x18b9, name_value:code]
+[offset:0x18bf, name_value:Failed to load the content. Cause: %{public}s]
+[offset:0x18ee, name_value:Succeeded in loading the content.]
+[offset:0x1911, name_value:onBackup ok]
+[offset:0x191e, name_value:Promise]
+[offset:0x1927, name_value:resolve]
+[offset:0x1930, name_value:onRestore ok %{public}s]
+[offset:0x1949, name_value:disposed]
+[offset:0x1953, name_value:setup]
+[offset:0x195a, name_value:ui]
+[offset:0x1975, name_value:overlay]
+[offset:0x197e, name_value:handleBack]
+[offset:0x198a, name_value:cleanup]
+[offset:0x1993, name_value:then]
+[offset:0x1999, name_value:getHostContext]
+[offset:0x19a9, name_value:getLastWindow]
+[offset:0x19b8, name_value:getBundleInfoForSelf]
+[offset:0x19ce, name_value:BundleFlag]
+[offset:0x19da, name_value:GET_BUNDLE_INFO_DEFAULT]
+[offset:0x19f3, name_value:createDebugKit]
+[offset:0x1a03, name_value:versionName]
+[offset:0x1a10, name_value:-]
+[offset:0x1a13, name_value:versionCode]
+[offset:0x1a20, name_value:toString]
+[offset:0x1a2a, name_value:Date]
+[offset:0x1a30, name_value:now]
+[offset:0x1a35, name_value:runtime]
+[offset:0x1a3e, name_value:attachDebugOverlay]
+[offset:0x1a52, name_value:window-]
+[offset:0x1a5b, name_value:getWindowProperties]
+[offset:0x1a70, name_value:catch]
+[offset:0x1a77, name_value:console]
+[offset:0x1a80, name_value:OHMate startup failed: ]
+[offset:0x1a99, name_value:message]
+[offset:0x1aa2, name_value:count]
+[offset:0x1aa9, name_value:ohmateStartup]
+[offset:0x1ab8, name_value:finalizeConstruction]
+[offset:0x1ace, name_value:getUIContext]
+[offset:0x1adc, name_value:terminateSelf]
+[offset:0x1aeb, name_value:observeComponentCreation2]
+[offset:0x1b06, name_value:Column]
+[offset:0x1b0e, name_value:Text]
+[offset:0x1b14, name_value:pop]
+[offset:0x1b19, name_value:updateDirtyElements]
+[offset:0x1b2e, name_value:create]
+[offset:0x1b36, name_value:height]
+[offset:0x1b3e, name_value:100%]
+[offset:0x1b44, name_value:width]
+[offset:0x1b4b, name_value:ohmate.entry.root]
+[offset:0x1b5e, name_value:OHMate 中文������ · 宿主验收]
+[offset:0x1b83, name_value:startup-counter]
+[offset:0x1b94, name_value:增加计数]
+[offset:0x1ba2, name_value:startup-count-button]
+[offset:0x1bb8, name_value:onClick]
+[offset:0x1bc1, name_value:结束页面]
+[offset:0x1bcf, name_value:startup-end-button]
+[offset:0x1be3, name_value:OHMate cleanup failed: ]
+[offset:0x1bfc, name_value:ViewPU]
+[offset:0x1c04, name_value:Reflect]
+[offset:0x1c0d, name_value:set]
+[offset:0x1c12, name_value:ViewV2]
+[offset:0x1c1a, name_value:registerNamedRoute]
+[offset:0x1c2e, name_value:]

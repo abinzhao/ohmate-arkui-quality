@@ -1,0 +1,257 @@
+[
+  {
+    "bounds": [
+      0,
+      0,
+      1308,
+      2880
+    ],
+    "children": [
+      {
+        "id": "demo-root",
+        "type": "Navigation",
+        "bounds": [
+          0,
+          137,
+          1308,
+          2880
+        ],
+        "children": [
+          {
+            "type": "Scroll",
+            "bounds": [
+              0,
+              137,
+              1308,
+              2782
+            ],
+            "scrollable": true,
+            "children": [
+              {
+                "type": "Text",
+                "text": "可观察的每一步",
+                "bounds": [
+                  70,
+                  206,
+                  757,
+                  321
+                ],
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "本地数据、请求与状态，连接真实调试能力。",
+                "bounds": [
+                  70,
+                  349,
+                  1121,
+                  411
+                ],
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "调试中心",
+                "bounds": [
+                  140,
+                  551,
+                  420,
+                  633
+                ],
+                "children": []
+              },
+              {
+                "id": "demo-status",
+                "type": "Text",
+                "text": "运行时已连接；首次启用时准备存储示例",
+                "bounds": [
+                  140,
+                  675,
+                  960,
+                  728
+                ],
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "当前环境：local",
+                "bounds": [
+                  140,
+                  770,
+                  489,
+                  827
+                ],
+                "children": []
+              },
+              {
+                "type": "Button",
+                "text": "启用调试",
+                "bounds": [
+                  140,
+                  869,
+                  449,
+                  1023
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Button",
+                "text": "打开面板",
+                "bounds": [
+                  477,
+                  869,
+                  786,
+                  1023
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "响应式状态",
+                "bounds": [
+                  140,
+                  1261,
+                  490,
+                  1343
+                ],
+                "children": []
+              },
+              {
+                "id": "demo-counter",
+                "type": "Text",
+                "text": "0",
+                "bounds": [
+                  140,
+                  1385,
+                  224,
+                  1557
+                ],
+                "children": []
+              },
+              {
+                "id": "demo-count-button",
+                "type": "Button",
+                "text": "增加计数",
+                "bounds": [
+                  140,
+                  1599,
+                  476,
+                  1753
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "该计数来自 AppStorageV2，与检查面板共享同一对象。",
+                "bounds": [
+                  140,
+                  1795,
+                  1136,
+                  1901
+                ],
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "网络实验",
+                "bounds": [
+                  140,
+                  2111,
+                  420,
+                  2193
+                ],
+                "children": []
+              },
+              {
+                "type": "Text",
+                "text": "真实请求仅访问本机18765端口；Mock来源会写入抓包记录。",
+                "bounds": [
+                  140,
+                  2235,
+                  1156,
+                  2341
+                ],
+                "children": []
+              },
+              {
+                "type": "Button",
+                "text": "network",
+                "bounds": [
+                  140,
+                  2383,
+                  440,
+                  2537
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Button",
+                "text": "success",
+                "bounds": [
+                  468,
+                  2383,
+                  753,
+                  2537
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Button",
+                "text": "empty",
+                "bounds": [
+                  781,
+                  2383,
+                  1038,
+                  2537
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Button",
+                "text": "error",
+                "bounds": [
+                  140,
+                  2565,
+                  365,
+                  2719
+                ],
+                "clickable": true,
+                "children": []
+              },
+              {
+                "type": "Button",
+                "text": "timeout",
+                "bounds": [
+                  393,
+                  2565,
+                  683,
+                  2719
+                ],
+                "clickable": true,
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ohmate.overlay",
+        "type": "Stack",
+        "bounds": [
+          0,
+          137,
+          1308,
+          2782
+        ],
+        "hitTestBehavior": "Transparent",
+        "children": []
+      }
+    ]
+  }
+]

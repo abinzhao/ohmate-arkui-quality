@@ -1,0 +1,288 @@
+import {
+  ConfigEntry, ConfigPersistence, ConfigSnapshot, ConfigValue, EnvironmentDefinition, FlagDefinition,
+  ResetParticipant, bounded, copyEntries, copySnapshot, errorText, validId, validValue
+} from './RuntimeTypes';
+
+const PANELS: string[] = ['overview', 'environment', 'network', 'data', 'logs', 'performance',
+  'web', 'timeline', 'storage', 'plugins'];
+
+export class Configuration {
+  private defaultId: string;
+  private persistence: ConfigPersistence;
+  private allowed: boolean;
+  private environments: EnvironmentDefinition[] = [];
+  private flags: FlagDefinition[] = [];
+  private participants: ResetParticipant[] = [];
+  private listeners: Map<number, (value: ConfigSnapshot) => void> = new Map();
+  private listenerId: number = 0;
+  private current: ConfigSnapshot = new ConfigSnapshot();
+  private tail: Promise<void> = Promise.resolve();
+  private queued: number = 0;
+  private initialized: boolean = false;
+  private disposed: boolean = false;
+  private inconsistent: boolean = false;
+  private timeoutMs: number;
+  switching: boolean = false;
+  notices: string[] = [];
+
+  constructor(defaultId: string, persistence: ConfigPersistence, allowed: boolean = true, timeoutMs: number = 5000) {
+    this.defaultId = defaultId;
+    this.persistence = persistence;
+    this.allowed = allowed;
+    this.timeoutMs = Math.max(20, Math.min(15000, timeoutMs));
+  }
+
+  registerEnvironment(definition: EnvironmentDefinition): void {
+    if (this.initialized || !validId(definition.id) || this.environments.length >= 16 ||
+      this.environments.some((item: EnvironmentDefinition) => item.id === definition.id)) {
+      throw new Error('ENVIRONMENT_REGISTRATION');
+    }
+    const keys: Set<string> = new Set();
+    if (definition.values.length > 128) { throw new Error('CONFIG_LIMIT'); }
+    definition.values.forEach((entry: ConfigEntry) => {
+      if (!validId(entry.key) || !validValue(entry.value) || keys.has(entry.key)) {
+        throw new Error('CONFIG_VALUE');
+      }
+      keys.add(entry.key);
+    });
+    this.environments.push({ id: definition.id, label: definition.label.slice(0, 128),
+      values: copyEntries(definition.values) });
+  }
+
+  registerFlag(definition: FlagDefinition): void {
+    if (this.initialized || !validId(definition.key) || !validValue(definition.defaultValue) ||
+      !['hot', 'restart', 'next-launch'].includes(definition.effect) || this.flags.length >= 128 ||
+      this.flags.some((item: FlagDefinition) => item.key === definition.key)) { throw new Error('FLAG_REGISTRATION'); }
+    this.flags.push({ key: definition.key, label: definition.label.slice(0, 128),
+      defaultValue: definition.defaultValue, effect: definition.effect });
+  }
+
+  async initialize(): Promise<void> {
+    if (this.initialized || this.disposed) { throw new Error('CONFIG_LIFECYCLE'); }
+    if (!this.environments.some((item: EnvironmentDefinition) => item.id === this.defaultId)) {
+      throw new Error('DEFAULT_ENVIRONMENT');
+    }
+    this.initialized = true;
+    this.current.environment = this.defaultId;
+    if (this.allowed) {
+      try {
+        const raw = await this.persistence.load();
+        if (raw.length > 32768) { throw new Error('CONFIG_SIZE'); }
+        if (raw) { this.restore(JSON.parse(raw) as ConfigSnapshot); }
+      } catch (error) {
+        this.current = new ConfigSnapshot(); this.current.environment = this.defaultId;
+        this.notice('RESTORE_DEFAULT: ' + errorText(error as Error));
+      }
+    }
+    this.current.values = this.resolve(this.current);
+    if (this.allowed) { await this.persistence.save(JSON.stringify(this.current)); }
+  }
+
+  private restore(saved: ConfigSnapshot): void {
+    if (!saved || saved.schemaVersion !== 1 || !Number.isSafeInteger(saved.version) || saved.version < 0 ||
+      !Array.isArray(saved.overrides) || !Array.isArray(saved.pending) ||
+      saved.overrides.length + saved.pending.length > 256 ||
+      saved.overrides.concat(saved.pending).some((entry: ConfigEntry) =>
+        !entry || !validId(entry.key) || !validValue(entry.value))) { throw new Error('CONFIG_SCHEMA'); }
+    if (this.environments.some((item: EnvironmentDefinition) => item.id === saved.environment)) {
+      this.current.environment = saved.environment;
+    } else { this.notice('ENVIRONMENT_REMOVED'); }
+    this.current.version = saved.version;
+    this.current.enabled = saved.enabled === true;
+    this.current.panel = PANELS.includes(saved.panel) ? saved.panel : 'overview';
+    this.current.theme = ['system', 'light', 'dark'].includes(saved.theme) ? saved.theme : 'system';
+    this.current.language = ['system', 'zh-CN', 'en'].includes(saved.language) ? saved.language : 'system';
+    saved.overrides.concat(saved.pending).forEach((entry: ConfigEntry) => {
+      if (entry && this.flags.some((flag: FlagDefinition) =>
+        flag.key === entry.key && typeof flag.defaultValue === typeof entry.value && validValue(entry.value))) {
+        this.put(this.current.overrides, entry.key, entry.value);
+      } else { this.notice('RESTORE_FLAG_REJECTED'); }
+    });
+  }
+
+  listEnvironments(): EnvironmentDefinition[] {
+    return this.environments.map((item: EnvironmentDefinition): EnvironmentDefinition => {
+      return { id: item.id, label: item.label, values: copyEntries(item.values) };
+    });
+  }
+
+  listFlags(): FlagDefinition[] {
+    return this.flags.map((item: FlagDefinition): FlagDefinition => {
+      return { key: item.key, label: item.label, defaultValue: item.defaultValue, effect: item.effect };
+    });
+  }
+
+  getCurrentConfig(): ConfigSnapshot { return copySnapshot(this.current); }
+  get(key: string): ConfigValue | undefined {
+    return this.current.values.find((item: ConfigEntry) => item.key === key)?.value;
+  }
+  freeze(): ConfigSnapshot {
+    this.assertHealthy();
+    if (this.switching) { throw new Error('CONFIG_SWITCHING'); }
+    return this.getCurrentConfig();
+  }
+
+  switchEnvironment(id: string): Promise<void> {
+    return this.enqueue(async () => {
+      if (!this.environments.some((item: EnvironmentDefinition) => item.id === id)) {
+        throw new Error('UNKNOWN_ENVIRONMENT');
+      }
+      const next = copySnapshot(this.current);
+      next.environment = id;
+      await this.commit(next, true);
+    });
+  }
+
+  setFlag(key: string, value: ConfigValue): Promise<void> {
+    return this.enqueue(async () => {
+      const flag = this.flags.find((item: FlagDefinition) => item.key === key);
+      if (!flag) { throw new Error('UNKNOWN_FLAG'); }
+      if (typeof flag.defaultValue !== typeof value || !validValue(value)) { throw new Error('FLAG_TYPE'); }
+      const next = copySnapshot(this.current);
+      this.put(flag.effect === 'hot' ? next.overrides : next.pending, key, value);
+      await this.commit(next, flag.effect === 'hot');
+    });
+  }
+
+  setEnabled(enabled: boolean): Promise<void> {
+    return this.enqueue(async () => {
+      const next = copySnapshot(this.current); next.enabled = enabled;
+      await this.commit(next, false);
+    });
+  }
+  setPanel(panel: string): Promise<void> {
+    return this.enqueue(async () => {
+      if (!PANELS.includes(panel)) { throw new Error('UNKNOWN_PANEL'); }
+      const next = copySnapshot(this.current); next.panel = panel;
+      await this.commit(next, false);
+    });
+  }
+  setPresentation(theme: string, language: string): Promise<void> {
+    return this.enqueue(async () => {
+      if (!['system', 'light', 'dark'].includes(theme) || !['system', 'zh-CN', 'en'].includes(language)) {
+        throw new Error('PRESENTATION_VALUE');
+      }
+      const next = copySnapshot(this.current);
+      next.theme = theme; next.language = language;
+      await this.commit(next, true);
+    });
+  }
+  restoreDefaults(): Promise<void> {
+    return this.enqueue(async () => {
+      const next = new ConfigSnapshot(); next.environment = this.defaultId;
+      await this.commit(next, true);
+    });
+  }
+
+  subscribe(listener: (value: ConfigSnapshot) => void): () => void {
+    if (this.listeners.size >= 64 || this.disposed) { throw new Error('SUBSCRIPTION_LIMIT'); }
+    const id = ++this.listenerId;
+    if (this.allowed) { this.listeners.set(id, listener); }
+    return () => { this.listeners.delete(id); };
+  }
+  onReset(participant: ResetParticipant): () => void {
+    if (!validId(participant.id) || this.participants.length >= 32 || this.switching ||
+      this.participants.some((item: ResetParticipant) => item.id === participant.id)) {
+      throw new Error('RESET_REGISTRATION');
+    }
+    if (this.allowed) { this.participants.push(participant); }
+    return () => {
+      if (this.switching) { throw new Error('CONFIG_SWITCHING'); }
+      this.participants = this.participants.filter((item: ResetParticipant) => item !== participant);
+    };
+  }
+
+  private enqueue(action: () => Promise<void>): Promise<void> {
+    if (!this.allowed) { return Promise.resolve(); }
+    if (this.queued >= 16) { return Promise.reject(new Error('CONFIG_QUEUE_LIMIT')); }
+    this.queued++;
+    const operation = this.tail.then(async () => { this.assertHealthy(); await action(); });
+    this.tail = operation.then(() => { this.queued--; }, () => { this.queued--; });
+    return operation;
+  }
+  private assertHealthy(): void {
+    if (this.inconsistent) { throw new Error('CONFIG_INCONSISTENT'); }
+    if (!this.initialized || this.disposed) { throw new Error('CONFIG_LIFECYCLE'); }
+  }
+  private async commit(next: ConfigSnapshot, resources: boolean): Promise<void> {
+    const operation = this.commitTransaction(next, resources);
+    try { await bounded(operation, this.timeoutMs); } catch (error) {
+      if (errorText(error as Error) === 'TIMEOUT') {
+        // Do not race compensation against an unknown in-flight resource operation.
+        // The transaction compensates when that operation settles; no later request may use it.
+        this.inconsistent = true;
+        this.notice('CONFIG_TIMEOUT: 资源结果未知，需要重新初始化');
+        throw new Error('CONFIG_INCONSISTENT');
+      }
+      throw new Error(errorText(error as Error));
+    }
+  }
+  private async commitTransaction(next: ConfigSnapshot, resources: boolean): Promise<void> {
+    const previous = copySnapshot(this.current);
+    next.version = previous.version + (resources ? 1 : 0);
+    next.values = this.resolve(next);
+    const prepared: ResetParticipant[] = [];
+    let saveAttempted = false;
+    this.switching = true;
+    try {
+      if (resources) {
+        for (const participant of this.participants) {
+          prepared.push(participant);
+          await participant.prepare(copySnapshot(previous), copySnapshot(next));
+          this.assertHealthy();
+        }
+      }
+      saveAttempted = true;
+      await this.persistence.save(JSON.stringify(next));
+      this.assertHealthy();
+      for (const participant of prepared) { await participant.commit(); this.assertHealthy(); }
+      this.assertHealthy();
+      this.current = next;
+    } catch (error) {
+      for (let index = prepared.length - 1; index >= 0; index--) {
+        const participant: ResetParticipant = prepared[index];
+        try { await participant.rollback(); } catch (rollbackError) {
+          this.inconsistent = true; this.notice(errorText(rollbackError as Error));
+        }
+      }
+      if (saveAttempted) {
+        try { await this.persistence.save(JSON.stringify(previous)); } catch (restoreError) {
+          this.inconsistent = true; this.notice(errorText(restoreError as Error));
+        }
+      }
+      if (this.inconsistent) { throw new Error('CONFIG_INCONSISTENT'); }
+      throw new Error(errorText(error as Error));
+    } finally { this.switching = false; }
+    this.listeners.forEach((listener: (value: ConfigSnapshot) => void) => {
+      try { listener(copySnapshot(this.current)); } catch (error) { this.notice(errorText(error as Error)); }
+    });
+  }
+  private resolve(snapshot: ConfigSnapshot): ConfigEntry[] {
+    const result: ConfigEntry[] = this.flags.map((flag: FlagDefinition): ConfigEntry => {
+      return { key: flag.key, value: flag.defaultValue };
+    });
+    const environment = this.environments.find((item: EnvironmentDefinition) => item.id === snapshot.environment);
+    if (environment) {
+      environment.values.forEach((entry: ConfigEntry) => {
+        const flag = this.flags.find((item: FlagDefinition) => item.key === entry.key);
+        if (flag && typeof flag.defaultValue !== typeof entry.value) { throw new Error('ENVIRONMENT_FLAG_TYPE'); }
+        this.put(result, entry.key, entry.value);
+      });
+    }
+    snapshot.overrides.forEach((entry: ConfigEntry) => this.put(result, entry.key, entry.value));
+    return result;
+  }
+  private put(entries: ConfigEntry[], key: string, value: ConfigValue): void {
+    const entry = entries.find((item: ConfigEntry) => item.key === key);
+    if (entry) { entry.value = value; } else { entries.push({ key: key, value: value }); }
+  }
+  private notice(text: string): void {
+    this.notices.push(text.slice(0, 512));
+    if (this.notices.length > 32) { this.notices.shift(); }
+  }
+  async dispose(): Promise<void> {
+    this.disposed = true;
+    await this.tail;
+    this.listeners.clear(); this.participants = [];
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-code-check",
+  "title": "代码检查",
+  "acquiredAt": "2026-10-31T14:09:55.264Z",
+  "html": " <div></div> <div> <ul class=\"ullinks\"> <li class=\"ulchildlink\"><strong><a href=\"https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-realtime-check\">代码实时检查及快速修复</a></strong><br> </li> <li class=\"ulchildlink\"><strong><a href=\"https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-code-linter\">Code Linter代码检查</a></strong><br> </li> <li class=\"ulchildlink\"><strong><a href=\"https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-codelinter-rule\">Code Linter代码检查规则</a></strong><br> </li> <li class=\"ulchildlink\"><strong><a href=\"https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-code-scanner\">Code Scanner代码检查</a></strong><br> </li> <li class=\"ulchildlink\"><strong><a href=\"https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-clang-tidy\">Clang-Tidy代码检查</a></strong><br> </li> </ul> </div>",
+  "text": "代码实时检查及快速修复\n\nCode Linter代码检查\n\nCode Linter代码检查规则\n\nCode Scanner代码检查\n\nClang-Tidy代码检查\n",
+  "markdown": "- [代码实时检查及快速修复](https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-realtime-check)\n \n- [Code Linter代码检查](https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-code-linter)\n \n- [Code Linter代码检查规则](https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-codelinter-rule)\n \n- [Code Scanner代码检查](https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-code-scanner)\n \n- [Clang-Tidy代码检查](https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-clang-tidy)",
+  "textHash": "c4da4a0e733b8185ee9a1b323b67dcbe33273814729cfb7276e1f9dd168be072"
+}

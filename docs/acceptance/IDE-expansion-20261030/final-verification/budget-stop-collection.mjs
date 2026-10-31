@@ -1,0 +1,20 @@
+import { execFileSync } from 'node:child_process';
+import assert from 'node:assert/strict';
+const cwd = '/private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit';
+const cli = args => execFileSync('devecocli', args, { cwd, encoding: 'utf8', timeout: 45000 });
+const flatten = nodes => nodes.flatMap(node => [node, ...flatten(node.children ?? [])]);
+const layout = () => {
+  const text = cli(['ui', 'layout', '--format', 'json', '--mode', 'simplified']);
+  return flatten(JSON.parse(text.slice(text.indexOf('['), text.lastIndexOf(']') + 1)));
+};
+const nodes = layout();
+assert.ok(nodes.some(node => node.id === 'demo-counter'));
+const button = nodes.filter(node => node.type === 'Button' && node.text === '停用采集' && node.clickable);
+assert.equal(button.length, 1);
+const [l, t, r, b] = button[0].bounds;
+assert.ok(r - l > 20 && b - t > 20);
+cli(['ui', 'click', String(Math.round((l + r) / 2)), String(Math.round((t + b) / 2))]);
+const after = layout();
+assert.ok(after.some(node => node.type === 'Button' && node.text === '启用调试'));
+assert.ok(!after.some(node => node.id === 'ohmate.entry' || node.id === 'ohmate.close'));
+console.log('Observed Demo collection disabled before initialization measurement.');

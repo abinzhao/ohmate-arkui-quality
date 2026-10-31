@@ -1,0 +1,324 @@
+{
+  "schemaVersion": "1.0",
+  "runId": "b1286b51-6f81-4fad-8e37-c3824f9a3b49",
+  "taskType": "scan",
+  "producer": "core@0.1.0",
+  "projectId": "e0145f47ff554a389c17d0e3ae303a81f62a1059c1752a988a87efe732fdbe97",
+  "scope": [
+    "entry/src/main/ets/components/DevelopmentTruth.ets"
+  ],
+  "inputHash": "1d5bb9a99ca98c75101dc558a50736af03dcc4bad7cda2137bd4135c017ddaaa",
+  "environment": {
+    "coreVersion": "0.1.0",
+    "rulesVersion": "0.2.1",
+    "node": "v22.22.0",
+    "targetApi": 26,
+    "parserVersion": "4.9.5-r4+ca4c3b349c5f04a7",
+    "parserLanguageVersion": "4.9.5",
+    "sdkDeclarationsVersion": "26.0.0.105",
+    "sdkDeclarationsApi": "26",
+    "sdkDeclarationsHash": "98bbd686a69008093d9725ed771b029f5381adf92dc189c14af40ce279cd6f0b"
+  },
+  "status": "completed",
+  "startedAt": "2026-10-31T15:40:07.456Z",
+  "finishedAt": "2026-10-31T15:40:07.504Z",
+  "findings": [
+    {
+      "id": "48d4ade77453664cd24116e4",
+      "ruleId": "ARKUI-ITERATION-INDEX-KEY",
+      "category": "structure",
+      "severity": "medium",
+      "confidence": 0.85,
+      "file": "entry/src/main/ets/components/DevelopmentTruth.ets",
+      "range": {
+        "start": 165,
+        "end": 181
+      },
+      "message": "ForEach 仅用数组索引生成 key，增删或重排时可能关联错误",
+      "messageEn": "ForEach uses only an array index as key; insertions or reordering may associate the wrong item",
+      "suggestion": "优先采用稳定业务 ID；不可变顺序可人工确认。来源：harmonyos-ui-rendering-control/text/02-foreach.md。",
+      "suggestionEn": "Prefer a stable business ID; an invariant order can be reviewed manually. Source: harmonyos-ui-rendering-control/text/02-foreach.md.",
+      "applicableVersions": "SDK 26.0.0.105; ForEach @since 12",
+      "evidence": [
+        "source:entry/src/main/ets/components/DevelopmentTruth.ets:2c995b79e16c",
+        "source:SDK/ets/oh-uni-package.json:250b53f383be"
+      ],
+      "fixCapability": "manual",
+      "status": "open"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "source:SDK/ets/component/common.d.ts:2662a40432b2",
+      "source": "SDK/ets/component/common.d.ts",
+      "sourceVersion": "disk:1787851603000:930344",
+      "contentHash": "2662a40432b2fa6efcfe387c3bc4bdc79ac9a993de1e415042b37a78d6315614",
+      "inputHash": "1d5bb9a99ca98c75101dc558a50736af03dcc4bad7cda2137bd4135c017ddaaa",
+      "createdAt": "2026-10-31T15:40:07.456Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "rulesVersion": "0.2.1",
+        "node": "v22.22.0",
+        "targetApi": 26,
+        "parserVersion": "4.9.5-r4+ca4c3b349c5f04a7",
+        "parserLanguageVersion": "4.9.5",
+        "sdkDeclarationsVersion": "26.0.0.105",
+        "sdkDeclarationsApi": "26",
+        "sdkDeclarationsHash": "98bbd686a69008093d9725ed771b029f5381adf92dc189c14af40ce279cd6f0b"
+      },
+      "result": "read",
+      "missing": []
+    },
+    {
+      "id": "source:SDK/ets/component/for_each.d.ts:8b97bd324e86",
+      "source": "SDK/ets/component/for_each.d.ts",
+      "sourceVersion": "disk:1787851603000:4582",
+      "contentHash": "8b97bd324e8671d00c4be96b3d1e8fd89abd821134904ea268bf06a78b211462",
+      "inputHash": "1d5bb9a99ca98c75101dc558a50736af03dcc4bad7cda2137bd4135c017ddaaa",
+      "createdAt": "2026-10-31T15:40:07.456Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "rulesVersion": "0.2.1",
+        "node": "v22.22.0",
+        "targetApi": 26,
+        "parserVersion": "4.9.5-r4+ca4c3b349c5f04a7",
+        "parserLanguageVersion": "4.9.5",
+        "sdkDeclarationsVersion": "26.0.0.105",
+        "sdkDeclarationsApi": "26",
+        "sdkDeclarationsHash": "98bbd686a69008093d9725ed771b029f5381adf92dc189c14af40ce279cd6f0b"
+      },
+      "result": "read",
+      "missing": []
+    },
+    {
+      "id": "source:SDK/ets/component/text.d.ts:615bccc040f6",
+      "source": "SDK/ets/component/text.d.ts",
+      "sourceVersion": "disk:1787851603000:80841",
+      "contentHash": "615bccc040f649664b22e110716eb984a913bde4472a64ab0db50896a9425026",
+      "inputHash": "1d5bb9a99ca98c75101dc558a50736af03dcc4bad7cda2137bd4135c017ddaaa",
+      "createdAt": "2026-10-31T15:40:07.456Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "rulesVersion": "0.2.1",
+        "node": "v22.22.0",
+        "targetApi": 26,
+        "parserVersion": "4.9.5-r4+ca4c3b349c5f04a7",
+        "parserLanguageVersion": "4.9.5",
+        "sdkDeclarationsVersion": "26.0.0.105",
+        "sdkDeclarationsApi": "26",
+        "sdkDeclarationsHash": "98bbd686a69008093d9725ed771b029f5381adf92dc189c14af40ce279cd6f0b"
+      },
+      "result": "read",
+      "missing": []
+    },
+    {
+      "id": "source:SDK/ets/oh-uni-package.json:250b53f383be",
+      "source": "SDK/ets/oh-uni-package.json",
+      "sourceVersion": "disk:1787851603000:195",
+      "contentHash": "250b53f383be634ada496cfb4a1cbebd1e7ad6f14f44fd136ca55d2d9a35acab",
+      "inputHash": "1d5bb9a99ca98c75101dc558a50736af03dcc4bad7cda2137bd4135c017ddaaa",
+      "createdAt": "2026-10-31T15:40:07.456Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "rulesVersion": "0.2.1",
+        "node": "v22.22.0",
+        "targetApi": 26,
+        "parserVersion": "4.9.5-r4+ca4c3b349c5f04a7",
+        "parserLanguageVersion": "4.9.5",
+        "sdkDeclarationsVersion": "26.0.0.105",
+        "sdkDeclarationsApi": "26",
+        "sdkDeclarationsHash": "98bbd686a69008093d9725ed771b029f5381adf92dc189c14af40ce279cd6f0b"
+      },
+      "result": "read",
+      "missing": []
+    },
+    {
+      "id": "source:entry/src/main/ets/components/DevelopmentTruth.ets:2c995b79e16c",
+      "source": "entry/src/main/ets/components/DevelopmentTruth.ets",
+      "sourceVersion": "development-frozen",
+      "inputHash": "1d5bb9a99ca98c75101dc558a50736af03dcc4bad7cda2137bd4135c017ddaaa",
+      "contentHash": "2c995b79e16cf9f0a844aa4629c9a3c3ad2fb10f9e1f85fc6927e08af803a135",
+      "createdAt": "2026-10-31T15:40:07.456Z",
+      "environment": {
+        "coreVersion": "0.1.0",
+        "rulesVersion": "0.2.1",
+        "node": "v22.22.0",
+        "targetApi": 26,
+        "parserVersion": "4.9.5-r4+ca4c3b349c5f04a7",
+        "parserLanguageVersion": "4.9.5",
+        "sdkDeclarationsVersion": "26.0.0.105",
+        "sdkDeclarationsApi": "26",
+        "sdkDeclarationsHash": "98bbd686a69008093d9725ed771b029f5381adf92dc189c14af40ce279cd6f0b"
+      },
+      "result": "parsed",
+      "missing": []
+    }
+  ],
+  "missing": [],
+  "errors": [],
+  "data": {
+    "qualitySchemaVersion": "1.0",
+    "scanScope": "current-file",
+    "qualityInputs": {
+      "files": [],
+      "missing": [],
+      "missingEn": []
+    },
+    "qualityDimensions": [
+      {
+        "id": "nesting",
+        "title": "组件嵌套",
+        "titleEn": "Component Nesting",
+        "mode": "static",
+        "status": "checked",
+        "findingIds": [],
+        "checkedFiles": [
+          "entry/src/main/ets/components/DevelopmentTruth.ets"
+        ],
+        "missing": [],
+        "missingEn": [],
+        "metrics": {}
+      },
+      {
+        "id": "state-granularity",
+        "title": "状态更新粒度",
+        "titleEn": "State Update Granularity",
+        "mode": "static",
+        "status": "partial",
+        "findingIds": [],
+        "checkedFiles": [
+          "entry/src/main/ets/components/DevelopmentTruth.ets"
+        ],
+        "missing": [
+          "仅统计直接 SDK 组件构造消费；自定义组件、跨文件依赖及生成器回调未展开"
+        ],
+        "missingEn": [
+          "Only direct SDK component constructor consumers were counted; custom components, cross-file dependencies and generator callbacks were not expanded"
+        ],
+        "metrics": {
+          "maxObservedConsumers": 1
+        }
+      },
+      {
+        "id": "common-attributes",
+        "title": "通用属性支持",
+        "titleEn": "Common Attribute Support",
+        "mode": "static",
+        "status": "partial",
+        "findingIds": [],
+        "checkedFiles": [
+          "entry/src/main/ets/components/DevelopmentTruth.ets"
+        ],
+        "missing": [
+          "仅核对已读取 SDK 的通用属性声明支持；参数重载、自定义扩展与运行时生效需编译/真机验证"
+        ],
+        "missingEn": [
+          "Only common attribute support in the loaded SDK was checked; overloads, extensions and runtime effects require compilation or device testing"
+        ],
+        "metrics": {}
+      },
+      {
+        "id": "page-performance",
+        "title": "页面静态性能风险",
+        "titleEn": "Static Page Performance Risks",
+        "mode": "static",
+        "status": "partial",
+        "findingIds": [],
+        "checkedFiles": [
+          "entry/src/main/ets/components/DevelopmentTruth.ets"
+        ],
+        "missing": [
+          "未采集真机 Trace、首帧耗时或动态帧率；静态风险不证明实际卡顿"
+        ],
+        "missingEn": [
+          "Device Trace, first-frame time and runtime frame rate were not measured; static risks do not prove jank"
+        ],
+        "metrics": {}
+      },
+      {
+        "id": "component-spec",
+        "title": "组件规范",
+        "titleEn": "Component Contracts",
+        "mode": "static",
+        "status": "risk",
+        "findingIds": [
+          "48d4ade77453664cd24116e4"
+        ],
+        "checkedFiles": [
+          "entry/src/main/ets/components/DevelopmentTruth.ets"
+        ],
+        "missing": [],
+        "missingEn": [],
+        "metrics": {}
+      },
+      {
+        "id": "dependencies",
+        "title": "依赖质量",
+        "titleEn": "Dependency Quality",
+        "mode": "static",
+        "status": "missing",
+        "findingIds": [],
+        "checkedFiles": [],
+        "missing": [
+          "current-file 不读取工程资源与依赖；请执行 project 扫描"
+        ],
+        "missingEn": [
+          "current-file does not read project resources or dependencies; request a project scan"
+        ],
+        "metrics": {}
+      },
+      {
+        "id": "ohpm-size",
+        "title": "ohpm 静态体积风险",
+        "titleEn": "Static ohpm Size Risks",
+        "mode": "static",
+        "status": "missing",
+        "findingIds": [],
+        "checkedFiles": [],
+        "missing": [
+          "未执行 ohpm 解析/打包或读取最终 HAP；本地 HAR 字节不是最终包体积",
+          "current-file 不读取工程资源与依赖；请执行 project 扫描"
+        ],
+        "missingEn": [
+          "ohpm resolution, packaging and final HAP size were not measured; local HAR bytes are not final package bytes",
+          "current-file does not read project resources or dependencies; request a project scan"
+        ],
+        "metrics": {}
+      },
+      {
+        "id": "localization",
+        "title": "多语言完整度",
+        "titleEn": "Localization Coverage",
+        "mode": "static",
+        "status": "missing",
+        "findingIds": [],
+        "checkedFiles": [],
+        "missing": [
+          "current-file 不读取工程资源与依赖；请执行 project 扫描"
+        ],
+        "missingEn": [
+          "current-file does not read project resources or dependencies; request a project scan"
+        ],
+        "metrics": {}
+      },
+      {
+        "id": "color-modes",
+        "title": "深浅色完整度",
+        "titleEn": "Color Mode Coverage",
+        "mode": "static",
+        "status": "partial",
+        "findingIds": [],
+        "checkedFiles": [
+          "entry/src/main/ets/components/DevelopmentTruth.ets"
+        ],
+        "missing": [
+          "current-file 仅检查源码颜色；工程深浅色资源未读取"
+        ],
+        "missingEn": [
+          "current-file checks source colors only; project color-mode resources were not read"
+        ],
+        "metrics": {}
+      }
+    ]
+  }
+}

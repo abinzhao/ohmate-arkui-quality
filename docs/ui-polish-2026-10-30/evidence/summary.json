@@ -1,0 +1,12 @@
+{
+  "status": "verified_with_foreground_gaps",
+  "zipHash": "d3400c4d3199649e3ca7efe42a20f8ef3bca3d291e798efbcce7b1183991cee7",
+  "kotlinTests": 48,
+  "coreTests": 60,
+  "hostCases": 10,
+  "installedFilesMatched": 7,
+  "foregroundVerification": "macOS locked; final foreground keyboard/mouse/screen-reader checks not completed",
+  "measurementLimits": [
+    "static checks do not measure device FPS or final HAP size"
+  ]
+}

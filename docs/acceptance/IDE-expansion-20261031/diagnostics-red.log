@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: 性能诊断区分Native内存增长、GC和CPU高负载，要求对应真实证据
+not ok 1 - 性能诊断区分Native内存增长、GC和CPU高负载，要求对应真实证据
+  ---
+  duration_ms: 6.124583
+  type: 'test'
+  location: '/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/agent.test.ts:2:3259'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(native.signals.includes('native-memory'))
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/Users/bytedance/Documents/my-demo/HM/ohmate-studio/ohmate-arkui-quality/tests/agent.test.ts:36:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 553.948584

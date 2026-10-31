@@ -1,0 +1,7 @@
+{
+  "status": "passed",
+  "scope": "Same original source bytes; two existing verification-runner hash algorithms",
+  "runtimeUiSourceHash": "85f712bd116453833d50c0bc9db1625b02ec8a45ede48a37358c5006d1fb3ab6",
+  "budgetSourceHash": "035e3b5adb7bf8582afcda3777a326f19de792c8b27146b4755149efb107141e",
+  "sourceFiles": 66
+}

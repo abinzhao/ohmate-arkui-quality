@@ -1,0 +1,10 @@
+Emulator license agreements are not accepted yet.
+
+Accept the agreements interactively (shows full text + y/N prompt):
+  devecocli emulator license
+
+Or accept non-interactively (no prompt, for CI/scripts):
+  devecocli emulator license accept
+
+To review the agreement text (read-only):
+  devecocli emulator license view

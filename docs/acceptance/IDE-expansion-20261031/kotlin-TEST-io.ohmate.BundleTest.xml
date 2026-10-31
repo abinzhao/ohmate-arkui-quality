@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.ohmate.BundleTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-10-31T14:29:19.399Z" hostname="F9KM1YVCXG" time="0.366">
+  <properties/>
+  <testcase name="导出随附真实包并核对清单和哈希拒绝损坏" classname="io.ohmate.BundleTest" time="0.071"/>
+  <testcase name="仅安装JAR也必须携带完整Core资源" classname="io.ohmate.BundleTest" time="0.004"/>
+  <testcase name="JAR内置Core可冷启动并修复缺失或损坏缓存" classname="io.ohmate.BundleTest" time="0.273"/>
+  <testcase name="Core缓存拒绝符号链接且不写入外部目录" classname="io.ohmate.BundleTest" time="0.018"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

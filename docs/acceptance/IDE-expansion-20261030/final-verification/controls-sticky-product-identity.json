@@ -1,0 +1,7 @@
+{
+  "status": "passed",
+  "method": "verify-kit-device sourceIdentity",
+  "sourceHash": "c3192dddd15082dafa5731f25716ef1d733ffa1102d14b575e155149d72e4221",
+  "nativeEvidence": "budget-native-result.json",
+  "productSourceUnchanged": true
+}

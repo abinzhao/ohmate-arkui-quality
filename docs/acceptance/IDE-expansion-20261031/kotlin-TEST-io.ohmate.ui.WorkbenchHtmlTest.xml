@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.ohmate.ui.WorkbenchHtmlTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-10-31T14:29:21.703Z" hostname="F9KM1YVCXG" time="0.013">
+  <properties/>
+  <testcase name="limited task group reserves all rows inside a wider viewport" classname="io.ohmate.ui.WorkbenchHtmlTest" time="0.0"/>
+  <testcase name="natural text heights remain valid during parent layout and font changes" classname="io.ohmate.ui.WorkbenchHtmlTest" time="0.01"/>
+  <testcase name="compact report renders content without exposing stylesheet source" classname="io.ohmate.ui.WorkbenchHtmlTest" time="0.001"/>
+  <testcase name="child measurement does not query a viewport border that invalidates its parent" classname="io.ohmate.ui.WorkbenchHtmlTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

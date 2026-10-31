@@ -1,0 +1,28 @@
+focusOwner=io.ohmate.ui.ComposerPanel$command$1/ohmate.command
+activeWindow=com.intellij.openapi.wm.impl.IdeFrameImpl[frame0,56,53,1400x819,invalid,layout=java.awt.BorderLayout,title=project-foreground,resizable,normal,defaultCloseOperation=DO_NOTHING_ON_CLOSE,rootPane=com.intellij.openapi.wm.impl.IdeRootPane[,0,0,1400x819,layout=com.intellij.openapi.wm.impl.IdeRootPane$CustomHeaderRootLayout,alignmentX=0.0,alignmentY=0.0,border=,flags=449,maximumSize=,minimumSize=,preferredSize=],rootPaneCheckingEnabled=true]
+focusedWindow=com.intellij.openapi.wm.impl.IdeFrameImpl[frame0,56,53,1400x819,invalid,layout=java.awt.BorderLayout,title=project-foreground,resizable,normal,defaultCloseOperation=DO_NOTHING_ON_CLOSE,rootPane=com.intellij.openapi.wm.impl.IdeRootPane[,0,0,1400x819,layout=com.intellij.openapi.wm.impl.IdeRootPane$CustomHeaderRootLayout,alignmentX=0.0,alignmentY=0.0,border=,flags=449,maximumSize=,minimumSize=,preferredSize=],rootPaneCheckingEnabled=true]
+window=com.intellij.openapi.wm.impl.IdeFrameImpl active=true focused=true bounds=java.awt.Rectangle[x=56,y=53,width=1400,height=819]
+ohmate.command class=io.ohmate.ui.ComposerPanel$command$1 showing=true focusOwner=true focusable=true
+caret=1 length=1
+window=javax.swing.Popup$HeavyWeightWindow active=false focused=false bounds=java.awt.Rectangle[x=966,y=465,width=437,height=187]
+ohmate.completion-popup class=javax.swing.JPopupMenu showing=true focusOwner=false focusable=false
+ohmate.completions class=com.intellij.ui.components.JBList showing=true focusOwner=false focusable=false
+selected=0
+item=AGENTS.md
+item=AppScope/app.json5
+item=build-profile.json5
+item=code-linter.json5
+item=entry/build-profile.json5
+item=entry/hvigorfile.ts
+item=entry/oh-package.json5
+item=entry/src/main/ets/components/QualityCard.ets
+item=entry/src/main/ets/entryability/EntryAbility.ets
+item=entry/src/main/ets/entrybackupability/EntryBackupAbility.ets
+item=entry/src/main/ets/pages/Index.ets
+item=entry/src/main/ets/utils/IncompleteContracts.ts
+item=entry/src/main/ets/utils/QualityMath.ets
+item=entry/src/main/module.json5
+item=hvigor/hvigor-config.json5
+item=hvigorfile.ts
+item=oh-package-lock.json5
+item=oh-package.json5

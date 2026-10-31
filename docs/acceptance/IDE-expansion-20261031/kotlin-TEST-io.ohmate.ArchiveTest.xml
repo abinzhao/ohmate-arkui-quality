@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.ohmate.ArchiveTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-10-31T14:29:19.212Z" hostname="F9KM1YVCXG" time="0.047">
+  <properties/>
+  <testcase name="符号链接归档目录不得向工程外写入" classname="io.ohmate.ArchiveTest" time="0.029"/>
+  <testcase name="重启归档可读但篡改不兼容和跨项目报告被拒绝" classname="io.ohmate.ArchiveTest" time="0.018"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

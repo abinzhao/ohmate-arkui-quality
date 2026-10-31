@@ -1,0 +1,36 @@
+{
+  "policy": {
+    "schemaVersion": "1.0",
+    "product": "default",
+    "buildMode": "debug",
+    "request": "auto",
+    "qualityEnabled": false,
+    "integrated": true,
+    "production": false,
+    "kitEnabled": true,
+    "productionProducts": [],
+    "guardRequired": false,
+    "identity": "21863beca45b005bf589b17e8bca5866b4194c839f6a39677e9657d659c4bb81"
+  },
+  "modules": [
+    {
+      "name": "debugkit",
+      "type": "har",
+      "dependencies": [],
+      "graph": []
+    },
+    {
+      "name": "entry",
+      "type": "entry",
+      "dependencies": [
+        "@ohmate/debug-kit"
+      ],
+      "graph": [
+        {
+          "name": "@ohmate/debug-kit",
+          "dependencies": []
+        }
+      ]
+    }
+  ]
+}

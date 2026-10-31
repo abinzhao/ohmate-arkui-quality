@@ -1,0 +1,1 @@
+[{"key":"greeting","value":"Hello HarmonyOS","type":"string"},{"key":"visitCount","value":"1","type":"number"}]

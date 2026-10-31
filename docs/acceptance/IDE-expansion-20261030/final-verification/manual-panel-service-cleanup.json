@@ -1,0 +1,9 @@
+{
+  "status": "passed",
+  "scope": "This tasks loopback service, attempted private HDC channel and simulator reverse mapping only",
+  "loopbackPortListening": false,
+  "privateHdcPortListening": false,
+  "testReverseMappingPresent": false,
+  "normalUserIdeRestarted": false,
+  "previousNormalIdeProcessAlive": true
+}

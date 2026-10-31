@@ -1,0 +1,48 @@
+{
+  "status": "passed",
+  "cases": [
+    "generated-startup-overlay-back-and-business-touch",
+    "disabled-setting-survives-process-restart",
+    "explicit-enable-background-return-and-ability-destruction-reentry",
+    "generated-startup-release-zero-increase-and-inert-lifecycle",
+    "release-device-files-unchanged-and-standard-five-layer-guard"
+  ],
+  "candidate": "/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-startup-device-760Fwf/candidate",
+  "baseline": "/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-startup-device-760Fwf/baseline",
+  "limitations": [
+    "API26 single emulator and existing test-app signing; not physical-device or official certification.",
+    "Size baseline uses identical generated host source, no HAR/plugin, and the same false build fields.",
+    "Listener exclusion uses actual lifecycle bytecode plus foreground/background device behavior."
+  ],
+  "harIdentity": "dfb037d8bc3d64e75d8c7ff6b646edcb059367be9a104c872be1c7e44d4eaa92",
+  "pluginIdentity": "e9c02f013af10fd73329869f91a756a4e5598912da5f7322629bb1889e5d6134",
+  "debugIdentity": {
+    "sha256": "75cb7ce06b0850a0c3eabbbc10c53e419fba0e6eede943e58525593730f4c19f",
+    "compressedBytes": 1427004,
+    "uncompressedBytes": 1381888,
+    "contentHash": "de77e009ec1bf3559592c7d44c45084afb23bf1688a1b61beb103b56f577cc4f"
+  },
+  "signingMetadata": {
+    "name": ".pages.info",
+    "hex": "2022020000000000",
+    "signerIdentity": "a434b6747e6c5d0b14e73837a46b39f4816ab25b42d1833d6f767bf867cf616d"
+  },
+  "releaseIdentity": {
+    "sha256": "ec6556507b39e14334ab666fb547bb0e54e7036c075ff10b24b9597d9849ad59",
+    "compressedBytes": 124104,
+    "uncompressedBytes": 122664,
+    "contentHash": "1b1830627372df22b2ae3535ab4c4750cd3f760b147532caf4079f1ccb79ca97"
+  },
+  "baselineIdentity": {
+    "sha256": "2d01b8d3150d76a3b0b5bd8abe4e36021618cbf9c91d3e65d851f325e11cdf40",
+    "compressedBytes": 124104,
+    "uncompressedBytes": 122664,
+    "contentHash": "1b1830627372df22b2ae3535ab4c4750cd3f760b147532caf4079f1ccb79ca97"
+  },
+  "signedIdentity": {
+    "sha256": "9ccee0aeeb283db56683e7467584fb8268cd941ec3a80d4b2a1bdc9cb3dc96bf",
+    "compressedBytes": 163552,
+    "uncompressedBytes": 122672,
+    "contentHash": "4d3824b94b1c5a748c8d3de021c6b771761dad64594c3453c84dfaebfe33f92a"
+  }
+}

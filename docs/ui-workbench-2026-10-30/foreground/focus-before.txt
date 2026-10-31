@@ -1,0 +1,7 @@
+focusOwner=com.intellij.ide.projectView.impl.ProjectViewPane$MyProjectViewTree/null
+activeWindow=com.intellij.openapi.wm.impl.IdeFrameImpl[frame0,56,53,1400x819,invalid,layout=java.awt.BorderLayout,title=project-foreground,resizable,normal,defaultCloseOperation=DO_NOTHING_ON_CLOSE,rootPane=com.intellij.openapi.wm.impl.IdeRootPane[,0,0,1400x819,layout=com.intellij.openapi.wm.impl.IdeRootPane$CustomHeaderRootLayout,alignmentX=0.0,alignmentY=0.0,border=,flags=449,maximumSize=,minimumSize=,preferredSize=],rootPaneCheckingEnabled=true]
+focusedWindow=com.intellij.openapi.wm.impl.IdeFrameImpl[frame0,56,53,1400x819,invalid,layout=java.awt.BorderLayout,title=project-foreground,resizable,normal,defaultCloseOperation=DO_NOTHING_ON_CLOSE,rootPane=com.intellij.openapi.wm.impl.IdeRootPane[,0,0,1400x819,layout=com.intellij.openapi.wm.impl.IdeRootPane$CustomHeaderRootLayout,alignmentX=0.0,alignmentY=0.0,border=,flags=449,maximumSize=,minimumSize=,preferredSize=],rootPaneCheckingEnabled=true]
+window=com.intellij.openapi.wm.impl.IdeFrameImpl active=true focused=true
+ohmate.command class=io.ohmate.ui.ComposerPanel$command$1 showing=true focusOwner=false focusable=true
+caret=0 length=0
+window=javax.swing.JWindow active=false focused=false

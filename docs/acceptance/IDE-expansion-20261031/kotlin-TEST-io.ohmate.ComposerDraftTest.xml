@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.ohmate.ComposerDraftTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-10-31T14:29:19.791Z" hostname="F9KM1YVCXG" time="0.003">
+  <properties/>
+  <testcase name="手写命令优先且自由文本不会变成shell命令" classname="io.ohmate.ComposerDraftTest" time="0.001"/>
+  <testcase name="清空和重新选择命令不带入旧文件" classname="io.ohmate.ComposerDraftTest" time="0.0"/>
+  <testcase name="移除文件标签同时移除提交引用而保留命令" classname="io.ohmate.ComposerDraftTest" time="0.001"/>
+  <testcase name="移除手写文件引用也清除原始输入且普通文字不被删除" classname="io.ohmate.ComposerDraftTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

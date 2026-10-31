@@ -1,0 +1,21 @@
+{
+  "status": "passed",
+  "suite": "lifecycle",
+  "cases": [
+    "F1: 详情业务页可达",
+    "F1: 关闭面板保留业务页",
+    "F1: 隐藏名单页面可达",
+    "F1: 隐藏页面实际撤下入口",
+    "F1: 返回普通页面恢复入口",
+    "F1/F12: 总开关停用",
+    "F1/F12: 重新启用恢复运行",
+    "F1/F12: 进程重启恢复启用设置"
+  ],
+  "limitations": [
+    "API26 手机模拟器 UI 验证，非物理设备或官方独立指标",
+    "记录本机签名HAP哈希；设备安装目录不可读，安装身份另以官方run日志核对"
+  ],
+  "runnerHash": "4c71745432b7ffcafbdea3774d34d0bde5c585b2e3d7b8b27145e8f630d1819f",
+  "sourceHash": "23f7912ffebc80074634b49720bbf269fbaaaaab4c52bcc9515411b595941a4e",
+  "builtHapHash": "616dea8128106d90c41041b38a33bdccdb9d6a33b405272d9ee416a8d0a45fe0"
+}

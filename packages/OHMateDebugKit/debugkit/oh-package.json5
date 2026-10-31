@@ -1,0 +1,9 @@
+{
+  "name": "@ohmate/debug-kit",
+  "version": "0.1.0",
+  "description": "应用内调试中心与脱敏问题包",
+  "main": "Index.ets",
+  "author": "OHMate",
+  "license": "Apache-2.0",
+  "dependencies": {}
+}

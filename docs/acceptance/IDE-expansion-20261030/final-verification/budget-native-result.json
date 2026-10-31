@@ -1,0 +1,41 @@
+{
+  "status": "passed",
+  "project": "/private/tmp/ohmate-device-acceptance-bxi98jxu/packages/OHMateDebugKit",
+  "cases": [
+    "nativeSameDeviceCrashFixtureImport",
+    "nativeIssueRejectsIncompatibleVersion",
+    "nativeIssueRejectsManifestIdentity",
+    "nativeIssueRejectsAttachmentHash",
+    "nativeIssueRejectsMissingManifestField",
+    "nativeIssueRejectsUnknownManifestField",
+    "nativeIssueRejectsTruncatedZip",
+    "nativeDeflateHashAndIssueRoundTrip",
+    "nativeDeflateEmptyAndInvalidStreams",
+    "nativeEmptyTextIssueRoundTrip",
+    "nativePreferencesAndAuthorizedMutation",
+    "nativeDatabaseSchemaPagingAndTableClear",
+    "nativeMetricsAndConsoleRestore",
+    "nativeRawHeapBoundedRetention"
+  ],
+  "limitations": [
+    "原生平台测试，不代表完整设备交互验收"
+  ],
+  "sourceHash": "c3192dddd15082dafa5731f25716ef1d733ffa1102d14b575e155149d72e4221",
+  "issueFixtures": {
+    "source": "docs/acceptance/IDE-expansion-20261030/runtime-device/crash-issue.zip",
+    "sourceHash": "0fa25caef2ae94e8548b79e585fca5027be8487dff1faeb685aed1bdd96e6e3d",
+    "session": "s-f8494daa-4ac9-4f19-808d-c9a277b2a422",
+    "bundle": "io.ohmate.debug.demo",
+    "build": "demo-0.1.0",
+    "files": {
+      "device-crash.zip": "0fa25caef2ae94e8548b79e585fca5027be8487dff1faeb685aed1bdd96e6e3d",
+      "version.zip": "6dd6e71276e1ee50aa113e94af57d519330e892be620867db267af43dfc0812f",
+      "identity.zip": "b2bf730fa16c1eb1d5689d01422252fd11bd78163c138ea2d855b865a6946882",
+      "hash.zip": "55d21fbec00076f023ed456c48f8a5a788a5b3afad79ba0e4bb11d6ab10441fe",
+      "missing.zip": "d455e3c7faddb0f59fca859b4292c294b67dbaed0ed1180aefb78eafce39761e",
+      "unknown.zip": "d503a51ebcf9a14bf4366eb84e9664069773c5727b09cac17c1ef375e1f59a5e",
+      "truncated.zip": "8cabdd53f27e4d89ad9b9a0eb2d669b8b5fac8f112cb8a5ea63cd572163a9818"
+    }
+  },
+  "hvigorExitCode": 0
+}

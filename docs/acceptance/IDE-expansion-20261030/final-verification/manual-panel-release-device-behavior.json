@@ -1,0 +1,147 @@
+{
+  "status": "passed",
+  "cases": [
+    "baseline-candidate-identical-compiled-content-and-signer-only-page-map",
+    "no-entry",
+    "no-listener",
+    "no-preferences",
+    "no-collection",
+    "business-smoke"
+  ],
+  "limitations": [
+    "API26 emulator, same-content signed no-Kit baseline; not physical-device certification.",
+    "Listener exclusion combines absence of Kit implementation/loading in bytecode with real foreground/background observation.",
+    "Existing debug data is retained; this verifies no new or modified Kit files, not deletion of old debug data."
+  ],
+  "target": {
+    "name": "OhosmateAudit20261023",
+    "explicit": true,
+    "availableDeviceKinds": [
+      "device",
+      "emulator"
+    ],
+    "selectedCount": 1
+  },
+  "contentHash": "a84de08d6e7e1da3439c1225465185a27207bb8f95bbc8b3e96f1acf7e32b18f",
+  "unsignedHapHash": "805f46df720e720bafe5658f9fe52ba774c6b3c7f11d1b833560fe268a7db1bb",
+  "signedHapHash": "ad92fe2782f22f7e9fa7cd37e7f64954b1698422400014202dc4272caf893915",
+  "signedContentHash": "7759b161ae87444eb795e829bb4140ae73f8b832ed5189bdd0262ebad3c2d997",
+  "signingMetadata": {
+    "name": ".pages.info",
+    "hex": "2022222222222202"
+  },
+  "measuredAt": "2026-10-31T13:53:13.385Z",
+  "before": [
+    {
+      "file": "/files/ohmate_entry/current.json",
+      "sha256": "2b579d9c822d6eb20d04e90c5ed0701e06d9f5b20591ac53621eec28508ebf1a",
+      "stat": "8907:1793454693"
+    },
+    {
+      "file": "/files/ohmate_entry/last-network.har",
+      "sha256": "93b642759a2d8aa14bc60210dc2c0c432f2d4d41f1ff824f42b6c6893741bcef",
+      "stat": "3728:1793454004"
+    },
+    {
+      "file": "/files/ohmate_entry/previous.json",
+      "sha256": "f503c53028f85d79eb01ef95300f20bd61edaa28777355fab895dda360f9b60a",
+      "stat": "10843:1793453867"
+    },
+    {
+      "file": "/preferences/ohmate_entry",
+      "sha256": "16de6b1d5249017fca9f9ff72d772b3da77a1f6f020e27e571b87d38387112ad",
+      "stat": "776:1793454693"
+    }
+  ],
+  "after": [
+    {
+      "file": "/files/ohmate_entry/current.json",
+      "sha256": "2b579d9c822d6eb20d04e90c5ed0701e06d9f5b20591ac53621eec28508ebf1a",
+      "stat": "8907:1793454693"
+    },
+    {
+      "file": "/files/ohmate_entry/last-network.har",
+      "sha256": "93b642759a2d8aa14bc60210dc2c0c432f2d4d41f1ff824f42b6c6893741bcef",
+      "stat": "3728:1793454004"
+    },
+    {
+      "file": "/files/ohmate_entry/previous.json",
+      "sha256": "f503c53028f85d79eb01ef95300f20bd61edaa28777355fab895dda360f9b60a",
+      "stat": "10843:1793453867"
+    },
+    {
+      "file": "/preferences/ohmate_entry",
+      "sha256": "16de6b1d5249017fca9f9ff72d772b3da77a1f6f020e27e571b87d38387112ad",
+      "stat": "776:1793454693"
+    }
+  ],
+  "checks": [
+    "no-entry",
+    "no-listener",
+    "no-preferences",
+    "no-collection",
+    "business-smoke"
+  ],
+  "entryHook": "\n\tnewlexenv 0x2\n\tlda a2\n\tstlexvar 0x0, 0x1\n\tldlexvar 0x0, 0x1\n\tsta v0\n\tldtrue\n\tstobjbyname 0x0, \"live\", v0\n\tldexternalmodulevar 0x1\n\tthrow.undefinedifholewithname \"DEBUG\"\n\treturnundefined",
+  "files": {
+    "1-signed-preflight.log": "84eca85f05c141de1b9f4695fd7be27df107c4f3b1788c424840dfee8ceb462c",
+    "10-before-stat.log": "03bb8ac1ddc93d159ca20f6efb2e6dfb60bada77e167f4d104a18db11a685427",
+    "11-before-hash.log": "d757b15d4934cdeaffcdfc8fd3b04ade3dd9634b42c56aadb04d04de46b6eced",
+    "12-before-stat.log": "e843aac1bb77b9750b57c481f92010feba0dcd0d7ceb1be3aaa89ffc44bd68ba",
+    "13-before-hash.log": "e56bda2d0192ed30d7fca18c2450c4cc9545b6c5e8e401dee89b6423c13d352b",
+    "14-before-stat.log": "3641d93fbe1712968f771b9979f1e5a1de06b4aec829840c458b3d59cd674993",
+    "15-before-hash.log": "1f1ac1e61696649f5717a61d319aea36d43e316fb41d567623786f513b4fa3e6",
+    "16-before-stat.log": "a5cbfb51886552de11c98551641eae92ea28aa4b6eecd6434434be1d65623e42",
+    "17-release-run.log": "63682e93eaf9773338459b812163388ea3391629ff5317db9ff6171160d5bb10",
+    "18-release-home.log": "67cc19296f46b77792d6876b49e7fe6e400b78b66bf930ba2539e3046df4a67a",
+    "19-count-1-before.log": "67cc19296f46b77792d6876b49e7fe6e400b78b66bf930ba2539e3046df4a67a",
+    "2-devices.log": "6d0e1e6bb935a78efb94b768557ea403e9f35cf4fc5e0c9046fbababd3d09a7c",
+    "20-count-1-tap.log": "65d24096d0a1e2fae578e6275c8b948724025aadf9f8df09b6dbb306b75e68a8",
+    "21-count-1-after.log": "4ea1ece5e499840ebe062da350300fbda285fb9cdde5e527ea8b1ae434f6b6c4",
+    "22-count-2-before.log": "4ea1ece5e499840ebe062da350300fbda285fb9cdde5e527ea8b1ae434f6b6c4",
+    "23-count-2-tap.log": "65d24096d0a1e2fae578e6275c8b948724025aadf9f8df09b6dbb306b75e68a8",
+    "24-count-2-after.log": "49c7931b0d7abd7c0aacf137c2942e8789a78699eb6aed7244b2e1c1d75778fa",
+    "25-count-3-before.log": "49c7931b0d7abd7c0aacf137c2942e8789a78699eb6aed7244b2e1c1d75778fa",
+    "26-count-3-tap.log": "65d24096d0a1e2fae578e6275c8b948724025aadf9f8df09b6dbb306b75e68a8",
+    "27-count-3-after.log": "8545d1ccc38e626200e147d1accf7361960e9e3ad8065df1acbfb433f307f406",
+    "28-count-4-before.log": "8545d1ccc38e626200e147d1accf7361960e9e3ad8065df1acbfb433f307f406",
+    "29-count-4-tap.log": "65d24096d0a1e2fae578e6275c8b948724025aadf9f8df09b6dbb306b75e68a8",
+    "3-size-baseline.log": "1aa561f896956a852b14eabff398e9466a36cfce27234afacc0b6d5c8abe79ff",
+    "30-count-4-after.log": "7576817f4016cdd34c67d979523edac2a23e9e1f90220b41b2571b858037e633",
+    "31-count-5-before.log": "7576817f4016cdd34c67d979523edac2a23e9e1f90220b41b2571b858037e633",
+    "32-count-5-tap.log": "65d24096d0a1e2fae578e6275c8b948724025aadf9f8df09b6dbb306b75e68a8",
+    "33-count-5-after.log": "f0e3ff18754038572502e0575b75fa1974f2f4e66c8fedd43193f1c1a3f00650",
+    "34-background.log": "d5da5d856aa87d9ad05685ea0208cbb8d01722e78fc391d2c2fbacba47910b14",
+    "35-foreground.log": "4765cf6e38f61be3ce9fa13fdcf53077b79f3da39c947a2123d1facd6c0e3962",
+    "36-resumed-count-before.log": "f0e3ff18754038572502e0575b75fa1974f2f4e66c8fedd43193f1c1a3f00650",
+    "37-resumed-count-tap.log": "65d24096d0a1e2fae578e6275c8b948724025aadf9f8df09b6dbb306b75e68a8",
+    "38-resumed-count-after.log": "480112271b837caf69b9a0444fa14dc39b4ac1ab62b45394d0b49331243f4836",
+    "39-release-screenshot.log": "f3bbaf58332863d8eab5e93e53292e08fb8c8ff91bf81200f013293f617fba60",
+    "4-device-preflight.log": "6ededa823e27fa1067cb5dc403c70c908a1066941a0e670a1fe3d7b1c29b03a9",
+    "40-release-stop.log": "53bda99775900a8eb24b7e4c17a3b142e6b674bf68d7e742d00ca899428f90ba",
+    "41-release-restart.log": "4765cf6e38f61be3ce9fa13fdcf53077b79f3da39c947a2123d1facd6c0e3962",
+    "42-release-restarted.log": "67cc19296f46b77792d6876b49e7fe6e400b78b66bf930ba2539e3046df4a67a",
+    "43-restarted-count-before.log": "67cc19296f46b77792d6876b49e7fe6e400b78b66bf930ba2539e3046df4a67a",
+    "44-restarted-count-tap.log": "65d24096d0a1e2fae578e6275c8b948724025aadf9f8df09b6dbb306b75e68a8",
+    "45-restarted-count-after.log": "4ea1ece5e499840ebe062da350300fbda285fb9cdde5e527ea8b1ae434f6b6c4",
+    "46-after-list.log": "73b92200ada969fcee132e097315fdffe162cdfbb90caf60186e3cbd96f1c714",
+    "47-after-hash.log": "fbefcd527ed683b33596a0ced8d6faf1a0884614e017bcf9041daa51a08b1c6a",
+    "48-after-stat.log": "03bb8ac1ddc93d159ca20f6efb2e6dfb60bada77e167f4d104a18db11a685427",
+    "49-after-hash.log": "d757b15d4934cdeaffcdfc8fd3b04ade3dd9634b42c56aadb04d04de46b6eced",
+    "5-signed-baseline-install.log": "ad4481009c17a97cb114edb6fd297e8d17a82f0915aeecd3a5be7bc4f82100d2",
+    "50-after-stat.log": "e843aac1bb77b9750b57c481f92010feba0dcd0d7ceb1be3aaa89ffc44bd68ba",
+    "51-after-hash.log": "e56bda2d0192ed30d7fca18c2450c4cc9545b6c5e8e401dee89b6423c13d352b",
+    "52-after-stat.log": "3641d93fbe1712968f771b9979f1e5a1de06b4aec829840c458b3d59cd674993",
+    "53-after-hash.log": "1f1ac1e61696649f5717a61d319aea36d43e316fb41d567623786f513b4fa3e6",
+    "54-after-stat.log": "a5cbfb51886552de11c98551641eae92ea28aa4b6eecd6434434be1d65623e42",
+    "6-signed-baseline-build.log": "aa985d9a3f39491d8515f52273819de7185712217af61a3ae80db2a642f1947a",
+    "7-stop-debug.log": "53bda99775900a8eb24b7e4c17a3b142e6b674bf68d7e742d00ca899428f90ba",
+    "8-before-list.log": "73b92200ada969fcee132e097315fdffe162cdfbb90caf60186e3cbd96f1c714",
+    "9-before-hash.log": "fbefcd527ed683b33596a0ced8d6faf1a0884614e017bcf9041daa51a08b1c6a",
+    "after.json": "31eafce3101287d93818a5f6c2413ce582d9fc7ae1624dd95f100957237777af",
+    "before.json": "31eafce3101287d93818a5f6c2413ce582d9fc7ae1624dd95f100957237777af",
+    "entry-appearance.pa": "bb45b2a7d638c89722c8acce85ded2ab03ac979f159ccbd03a0a6b18410f6961",
+    "production.pa": "aed3e9b237c91e2c6345cdf8308b4b4748df5443b8586f7724fc730d1b0a907a",
+    "release-business.png": "1c6b76724cfcf4ce1e6d300460e525bc94bee1a3f8ebe29d8f4b9330fc8f918a"
+  }
+}

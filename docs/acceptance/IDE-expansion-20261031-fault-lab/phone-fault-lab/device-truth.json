@@ -1,0 +1,43 @@
+{
+  "partition": "development-device",
+  "frozenAt": "2026-10-31T15:46:17.452Z",
+  "cases": [
+    [
+      "json",
+      "JS-JSON"
+    ],
+    [
+      "uri",
+      "JS-URI"
+    ],
+    [
+      "array-length",
+      "JS-ARRAY-LENGTH"
+    ],
+    [
+      "date",
+      "JS-TIME"
+    ],
+    [
+      "fraction",
+      "JS-FRACTION"
+    ],
+    [
+      "regex",
+      "JS-REGEX-REPEAT"
+    ],
+    [
+      "view",
+      "JS-VIEW-SIZE"
+    ],
+    [
+      "missing",
+      "JS-UNDEFINED-READ"
+    ],
+    [
+      "circular",
+      "JS-CIRCULAR-JSON"
+    ]
+  ],
+  "limitation": "内部受控异常，非独立来源；保持事前真值，不据分析结果改写"
+}

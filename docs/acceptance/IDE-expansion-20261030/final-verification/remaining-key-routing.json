@@ -1,0 +1,8 @@
+{
+  "status": "passed",
+  "scope": "diagnostic-only physical Down and Enter routing; not full keyboard or IME acceptance",
+  "events": "[DEBUG-keyboard] id=401 code=27 consumed=false popup=null selection=null path=\n[DEBUG-keyboard] id=400 code=0 consumed=false popup=null selection=null path=\n[DEBUG-keyboard] id=402 code=27 consumed=false popup=null selection=null path=\n[DEBUG-keyboard] id=401 code=157 consumed=false popup=null selection=null path=\n[DEBUG-keyboard] id=401 code=65 consumed=true popup=null selection=null path=\n[DEBUG-keyboard] id=402 code=65 consumed=false popup=null selection=null path=\n[DEBUG-keyboard] id=402 code=157 consumed=false popup=null selection=null path=\n[DEBUG-keyboard] id=401 code=8 consumed=true popup=null selection=null path=\n[DEBUG-keyboard] id=400 code=0 consumed=true popup=null selection=null path=\n[DEBUG-keyboard] id=402 code=8 consumed=false popup=null selection=null path=\n[DEBUG-keyboard] id=401 code=47 consumed=false popup=null selection=null path=\n[DEBUG-keyboard] id=400 code=0 consumed=false popup=null selection=null path=\n[DEBUG-keyboard] id=402 code=47 consumed=false popup=null selection=null path=\n[DEBUG-keyboard] id=401 code=40 consumed=false popup=true selection=0 path=javax.swing.JPopupMenu\n[DEBUG-keyboard] id=402 code=40 consumed=false popup=true selection=1 path=javax.swing.JPopupMenu\n[DEBUG-keyboard] id=401 code=10 consumed=false popup=true selection=1 path=javax.swing.JPopupMenu\n[DEBUG-keyboard] id=400 code=0 consumed=false popup=null selection=null path=\n[DEBUG-keyboard] id=402 code=10 consumed=false popup=null selection=null path=",
+  "submission": "/scan current",
+  "draft": "",
+  "originalHash": "63744c5c28e8ce6357dfd6955424ae21e59ac8eba9357a46f686f1ee79fba2bc"
+}

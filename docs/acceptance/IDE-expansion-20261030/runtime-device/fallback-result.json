@@ -1,0 +1,16 @@
+{
+  "status": "passed",
+  "suite": "fallback",
+  "cases": [
+    "F3: 回退配置已实际启用",
+    "F3: 真实连接失败回退到已选择Mock",
+    "F3: 回退配置已实际关闭",
+    "F3: 回退关闭后保留真实连接错误",
+    "F3: 回退HAR保留原始网络错误"
+  ],
+  "limitations": [
+    "API26 手机模拟器 UI 验证，非物理设备或官方独立指标"
+  ],
+  "runnerHash": "647f4e0e39dc601f6c1246fdd75e4d472a228552d23d18b63221e393c8e1f0ba",
+  "sourceHash": "51cb07008b099c0f0a3142f434ec0a7033b8cb1b1bdf3fa81baa9f8239df4117"
+}
