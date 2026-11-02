@@ -102,7 +102,7 @@ export class PerformanceMonitor {
       return { name: item.name, durationMs: item.durationMs, start: item.start, end: item.end, timestamp: item.timestamp };
     });
   }
-  /** Call only from a real window frame callback; absence is represented by fps=-1. */
+  /** Observe real window drawing; the legacy fps field is callback rate, not display FPS. */
   frame(timestamp: number): void {
     if (!this.active || !Number.isFinite(timestamp)) { return; }
     if (this.lastFrame > 0) { this.frameGap = Math.max(this.frameGap, timestamp - this.lastFrame); }
@@ -132,13 +132,13 @@ export class PerformanceMonitor {
       sample.frameWindowMs = Math.max(0, sample.timestamp - this.frameStartedAt);
       sample.fps = this.frameCount && sample.frameWindowMs > 0 ? this.frameCount * 1000 / sample.frameWindowMs : -1;
       sample.maxFrameGapMs = this.frameGap;
-      this.frameCount = 0; this.frameGap = 0; this.frameStartedAt = sample.timestamp;
+      this.frameCount = 0; this.frameGap = 0; this.lastFrame = 0; this.frameStartedAt = sample.timestamp;
       this.history.push(sample);
       while (this.history.length > this.budget.maxSamples || byteLength(JSON.stringify(this.history)) > this.budget.maxBytes) {
         this.history.shift();
       }
       if (sample.maxFrameGapMs > 50) {
-        this.events.record('frame-gap', '窗口帧回调间隔 ' + sample.maxFrameGapMs + 'ms；非系统掉帧结论');
+        this.events.record('frame-gap', '窗口绘制回调间隔 ' + sample.maxFrameGapMs + 'ms；非系统掉帧结论');
       }
       if (sample.sampleCostMs / this.intervalMs * 100 > this.budget.maxWorkPercent) {
         this.healthySamples = 0;

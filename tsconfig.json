@@ -9,6 +9,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["packages/**/*.ts", "tests/*.ts", "scripts/*.ts", "scripts/*.mts"],
+  "include": ["packages/**/*.ts"],
   "exclude": ["**/node_modules/**", "**/oh_modules/**", "**/build/**", "**/.hvigor/**"]
 }

@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="io.ohmate.WorkbenchStateTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-10-31T14:29:20.580Z" hostname="F9KM1YVCXG" time="0.001">
-  <properties/>
-  <testcase name="选择归档报告不借用当前结果的写入资格" classname="io.ohmate.WorkbenchStateTest" time="0.001"/>
-  <testcase name="报告和取消目标跟随所选任务而非最新后台任务" classname="io.ohmate.WorkbenchStateTest" time="0.0"/>
-  <testcase name="失败取消和不完整保持可见且不能显示成功百分比" classname="io.ohmate.WorkbenchStateTest" time="0.0"/>
-  <system-out><![CDATA[]]></system-out>
-  <system-err><![CDATA[]]></system-err>
-</testsuite>

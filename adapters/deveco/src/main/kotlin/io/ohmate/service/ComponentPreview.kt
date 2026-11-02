@@ -133,15 +133,17 @@ class NativePreview private constructor(private val manager: Any) {
         // Give the host the first chance, then start only if no matching task appeared.
         fun current() = manager.javaClass.getMethod("getCurrentFile").invoke(manager)
         fun state() = manager.javaClass.getMethod("getPreviewStateEnum").invoke(manager).toString()
+        // The editor may select the same file before its new compilation replaces a prior failure.
+        fun needsStart() = current() != file || state() in setOf("INITIAL", "COMPILE_FAILED", "PRECHECK_FAILED")
         if (hostStarts) {
             val startupDeadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(1)
-            while (System.nanoTime() < startupDeadline && (current() != file || state() == "INITIAL")) {
+            while (System.nanoTime() < startupDeadline && needsStart()) {
                 check(!Thread.currentThread().isInterrupted) { "CANCELLED" }
                 Thread.sleep(50)
             }
         }
         check(!Thread.currentThread().isInterrupted) { "CANCELLED" }
-        if (!hostStarts || current() != file || state() == "INITIAL")
+        if (!hostStarts || needsStart())
             manager.javaClass.getMethod("performPreview", VirtualFile::class.java).invoke(manager, file)
         val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(120)
         while (System.nanoTime() < deadline) {

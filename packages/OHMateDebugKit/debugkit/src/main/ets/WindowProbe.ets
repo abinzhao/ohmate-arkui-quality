@@ -1,27 +1,14 @@
-import { FrameCallback, UIContext } from '@kit.ArkUI';
+import { UIContext } from '@kit.ArkUI';
 import lazy { uiObserver } from '@kit.ArkUI';
 import { EventStore } from './EventStore';
 import { PerformanceMonitor } from './Performance';
 import { errorText } from './RuntimeTypes';
 
-class WindowFrameProbe extends FrameCallback {
-  active: boolean = true;
-  private ui: UIContext;
-  private performance: PerformanceMonitor;
-  constructor(ui: UIContext, performance: PerformanceMonitor) {
-    super(); this.ui = ui; this.performance = performance;
-  }
-  onFrame(frameTimeInNano: number): void {
-    if (!this.active) { return; }
-    this.performance.frame(frameTimeInNano / 1000000);
-    this.ui.postFrameCallback(this);
-  }
-}
 export class WindowProbe {
   private ui: UIContext;
   private events: EventStore;
   private performance: PerformanceMonitor;
-  private frame: WindowFrameProbe | undefined = undefined;
+  private draw: (() => void) | undefined = undefined;
   private active: boolean = false;
   private navigation: (info: uiObserver.NavDestinationInfo) => void;
   private navigationSwitch: (info: uiObserver.NavDestinationSwitchInfo) => void;
@@ -61,13 +48,26 @@ export class WindowProbe {
       this.ui.getUIObserver().on('navDestinationUpdate', this.navigation);
       this.ui.getUIObserver().on('navDestinationSwitch', this.navigationSwitch);
       this.ui.getUIObserver().on('routerPageUpdate', this.page);
-      if (frames) { this.frame = new WindowFrameProbe(this.ui, this.performance); this.ui.postFrameCallback(this.frame); }
+      if (frames) {
+        // API12 UIObserver observes drawing without requesting another Vsync.
+        // Reposting FrameCallback makes an otherwise idle window continuously render.
+        const draw = (): void => {
+          if (this.active && this.draw === draw) { this.performance.frame(Date.now()); }
+        };
+        this.draw = draw;
+        this.ui.getUIObserver().on('willDraw', draw);
+      }
     } catch (error) { this.stop(); throw error as Error; }
   }
   stop(): void {
     this.active = false;
-    if (this.frame) { this.frame.active = false; this.frame = undefined; }
-    // UIContext has no cancellation API for an already posted frame. The inactive callback exits without reposting.
+    const draw = this.draw;
+    this.draw = undefined;
+    if (draw) {
+      try { this.ui.getUIObserver().off('willDraw', draw); } catch (error) {
+        this.events.log('warn', 'window', errorText(error as Error));
+      }
+    }
     try { this.ui.getUIObserver().off('navDestinationUpdate', this.navigation); } catch (error) {
       this.events.log('warn', 'window', errorText(error as Error));
     }

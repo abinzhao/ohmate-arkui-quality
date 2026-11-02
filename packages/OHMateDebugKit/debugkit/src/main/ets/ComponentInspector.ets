@@ -1,4 +1,5 @@
 import { FrameNode, UIContext, inspector } from '@kit.ArkUI';
+import { deviceInfo } from '@kit.BasicServicesKit';
 import { EventStore, redact } from './EventStore';
 import { StateRegistry } from './Registries';
 import { errorText } from './RuntimeTypes';
@@ -124,8 +125,18 @@ export class ComponentInspector {
     const node = this.ui.getFrameNodeByUniqueId(id);
     if (!node || !node.isAttached()) { throw new Error('COMPONENT_MISSING'); }
     const componentId = node.getId();
-    // UI系统场景化能力: geometry/render-observer — use matching callback identities for off.
-    const observer = this.ui.getUIInspector().createComponentObserver(id);
+    // SDK UIContext: numeric observer IDs require API23; API20–22 need a unique business ID.
+    let observer: inspector.ComponentObserver;
+    if (deviceInfo.sdkApiVersion >= 23) {
+      observer = this.ui.getUIInspector().createComponentObserver(id);
+    } else {
+      if (!componentId) { throw new Error('COMPONENT_WATCH_REQUIRES_ID_API20'); }
+      if (this.ui.getFrameNodeById(componentId)?.getUniqueId() !== id) {
+        throw new Error('COMPONENT_WATCH_ID_CONFLICT');
+      }
+      // 文档依据：UI系统场景化能力.md 布局回调（text/14-uiinspector-layout-check.md）。
+      observer = this.ui.getUIInspector().createComponentObserver(componentId);
+    }
     const watch = new NodeWatch(id, observer, () => {}, () => {});
     let lastEventAt = 0;
     watch.layout = () => {

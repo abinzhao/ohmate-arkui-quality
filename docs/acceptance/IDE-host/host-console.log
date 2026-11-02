@@ -1,7 +1,0 @@
-utf16-positive-and-negative-inspection: passed
-finding-navigation: passed
-preview-fix-undo-redo-recheck: passed
-docs-command-four-examples-html-export: passed
-integration-preview-apply-no-save-undo-redo: passed
-native-build-with-required-quality: passed
-crash-facts-pattern-missing-model-visible: passed

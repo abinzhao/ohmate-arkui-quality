@@ -1,8 +1,0 @@
-file:///private/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-bundle-verification-LYjaQQ/damaged/restore.mjs:15
-    createHash('sha256').update(await fs.readFile(path.join(packageRoot, name))).digest('hex') !== hash) throw Error('PACKAGE_HASH');
-                                                                                                               ^
-
-Error: PACKAGE_HASH
-    at file:///private/var/folders/8z/lqlyy15555932qxyk532qstr0000gn/T/ohmate-bundle-verification-LYjaQQ/damaged/restore.mjs:15:112
-
-Node.js v22.22.0

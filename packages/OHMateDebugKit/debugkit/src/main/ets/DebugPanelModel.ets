@@ -191,6 +191,10 @@ export class DebugPanelModel {
     this.timings = this.runtime.performance.timings();
     this.resources = this.runtime.storage.list(); this.states = this.runtime.states.list();
     this.webs = this.runtime.web.list(); this.plugins = this.runtime.plugins.list();
+    if (this.activePlugin && !this.plugins.some((plugin: PluginDescriptor) => plugin.id === this.activePlugin)) {
+      // Unregister already releases the plugin; only discard the panel's stale presentation.
+      this.activePlugin = ''; this.selectedPlugin = ''; this.pluginContent = '';
+    }
     this.crashes = this.runtime.faults.list(); this.info = this.runtime.infoSnapshot;
   }
   refreshLogs(): void {
@@ -296,6 +300,16 @@ export class DebugPanelModel {
   }
   async saveExport(): Promise<void> {
     this.message = await this.files.save(this.exportPath) ? '已保存到选定位置' : '已取消保存';
+  }
+  async saveRawHeap(capture: CaptureRecord): Promise<void> {
+    if (!capture.raw || capture.error || capture.format !== 'heapsnapshot' ||
+      !this.runtime.performance.snapshots().some((item: CaptureRecord) =>
+        item.timestamp === capture.timestamp && item.path === capture.path && item.raw && !item.error)) {
+      throw new Error('HEAP_CAPTURE_UNAVAILABLE');
+    }
+    if (!await this.confirm('另存原始 Heap', '原始 Heap 可能含业务值和凭证，无法保证脱敏。仅供明确授权的本地分析；请选择保存位置。')) { return; }
+    this.message = await this.files.saveRawHeap(capture.path, this.runtime.identity.module, true) ?
+      '原始 Heap 已保存，可在 Profiler 中打开' : '已取消保存原始 Heap';
   }
   async importIssue(): Promise<void> {
     const generation = this.generation;

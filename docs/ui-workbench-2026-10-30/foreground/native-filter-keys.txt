@@ -1,2 +1,0 @@
-precondition=false focus=com.intellij.ide.projectView.impl.ProjectViewPane$MyProjectViewTree/null
-No keys sent.

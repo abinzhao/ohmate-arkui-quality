@@ -16,7 +16,7 @@ object BundleExporter {
         require(manifest.get("schemaVersion").asString == "1.0" && manifest.get("version").asString == "0.1.0") { "PACKAGE_VERSION" }
         val kit = manifest.getAsJsonObject("kit")
         require(kit.get("available").asBoolean && kit.get("name").asString == "@ohmate/debug-kit" &&
-            kit.get("minimumApi").asInt == 26 && kit.get("byteCodeHar").asBoolean) { "PACKAGE_KIT" }
+            kit.get("minimumApi").asInt == 20 && kit.get("byteCodeHar").asBoolean) { "PACKAGE_KIT" }
         val entries = manifest.getAsJsonObject("files")
         require(entries.keySet() == allowed) { "PACKAGE_FILES" }
         allowed.forEach { name ->

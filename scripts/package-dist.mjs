@@ -2,8 +2,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
-import { evidenceHash as hash } from './evidence.mjs';
+import { createHash } from 'node:crypto';
 
+const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const coreFiles = ['LICENSE', 'bridge.mjs', 'hvigor-plugin.cjs', 'knowledge.json.gz', 'ohmate-debug-kit.har', 'restore.mjs'];
 const equalNames = (actual, expected) => JSON.stringify(actual.toSorted()) === JSON.stringify(expected.toSorted());
 async function ordinaryPath(root, relative) {
@@ -22,7 +23,7 @@ export async function validateCore(root, version) {
     throw Error('DIST_FILES: Core目录含缺失或多余文件，请重新构建');
   const manifest = JSON.parse(await fs.readFile(path.join(directory, 'manifest.json'), 'utf8'));
   if (manifest.schemaVersion !== '1.0' || manifest.version !== version || manifest.kit?.available !== true ||
-    manifest.kit.name !== '@ohmate/debug-kit' || manifest.kit.minimumApi !== 26 || manifest.kit.byteCodeHar !== true ||
+    manifest.kit.name !== '@ohmate/debug-kit' || manifest.kit.minimumApi !== 20 || manifest.kit.byteCodeHar !== true ||
     !equalNames(Object.keys(manifest.files ?? {}), coreFiles)) throw Error('DIST_MANIFEST');
   for (const name of coreFiles)
     if (hash(await fs.readFile(path.join(directory, name))) !== manifest.files[name]) throw Error(`DIST_HASH: ${name}`);
@@ -54,7 +55,7 @@ export async function packageDistribution(root) {
   assert.deepEqual(contents(plugin, 'ohmate/LICENSE'), await fs.readFile(path.join(root, 'LICENSE')));
   const kit = JSON.parse(execFileSync('tar', ['-xOzf', path.join(root, 'build/node/ohmate-debug-kit.har'), 'package/oh-package.json5'],
     { maxBuffer: 65536 }).toString());
-  if (kit.name !== '@ohmate/debug-kit' || kit.version !== version || kit.compatibleSdkVersion !== 26 ||
+  if (kit.name !== '@ohmate/debug-kit' || kit.version !== version || kit.compatibleSdkVersion !== 20 ||
     kit.metadata?.byteCodeHar !== true || kit.metadata?.debug !== true) throw Error('DIST_KIT_IDENTITY');
   await fs.mkdir(path.join(root, 'build'), { recursive: true });
   const stage = await fs.mkdtemp(path.join(root, 'build/dist-package-'));

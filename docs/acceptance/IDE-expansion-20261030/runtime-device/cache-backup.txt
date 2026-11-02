@@ -1,1 +1,0 @@
-[{"key":"sample.txt","value":"Demo cache","type":"text"}]

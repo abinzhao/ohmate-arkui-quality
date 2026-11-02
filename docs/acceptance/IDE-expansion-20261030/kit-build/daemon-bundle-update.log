@@ -1,8 +1,0 @@
-OHMATE_UPDATED_BUNDLE_LOADED
-[32minstall completed in 0s 26ms[39m
-> hvigor [32mstart to execute ohpm install[39m
-> hvigor [32mFinished ::ohmateReleaseGuard... after 1 ms [39m
-> hvigor [32mFinished ::ohmateGate... after 1 ms [39m
-> hvigor [32mBUILD SUCCESSFUL in 1 s 183 ms [39m
-
-2 tasks in total: 2 executed, 0 up-to-date

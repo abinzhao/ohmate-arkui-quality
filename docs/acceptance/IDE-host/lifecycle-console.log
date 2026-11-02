@@ -1,8 +1,0 @@
-native-file-reference-stale-remove-and-unknown-command: passed
-running-crash-cancellation-and-no-late-publication: passed
-bridge-exit-fails-task-and-explicit-retry: passed
-twenty-real-bridge-file-scans: passed
-native-light-dark-and-toolwindow-reopen: passed
-two-project-bridge-isolation-and-second-project-release: passed
-project-close-bridge-release-preferences-and-history-reopen: passed
-20 次文件扫描宿主往返 p95: 1017.6ms

@@ -1,7 +1,0 @@
-native-home-short-narrow-and-four-width-layouts: passed
-native-minimum-width-breakpoint-three-columns-drawers-and-settings-modal: passed
-native-invalid-command-draft-history-and-selected-task-cancellation: passed
-native-docs-compilation-label-reader-stability-and-same-task-retry: passed
-native-finding-category-filter-and-selection-stability: passed
-native-settings-validation-save-discard-continue-return-and-model-status: passed
-native-theme-scaling-and-toolwindow-reopen: passed

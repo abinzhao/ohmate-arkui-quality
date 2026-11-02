@@ -38,32 +38,35 @@ export struct DebugPanel {
 
   @Builder
   private note(text: PanelText) {
-    Text(readText(text)).fontSize(13).fontColor($r('sys.color.font_secondary')).width('100%')
-      .lineHeight(20).textAlign(TextAlign.Start)
+    Text(readText(text)).fontSize(14).fontColor($r('sys.color.font_secondary')).width('100%')
+      .lineHeight(22).textAlign(TextAlign.Start)
   }
   @Builder
   private heading(text: PanelText) {
-    Text(readText(text)).fontSize(17).fontWeight(FontWeight.Medium).fontColor(PANEL_PRIMARY_TEXT)
+    Text(readText(text)).fontSize(18).fontWeight(FontWeight.Medium).fontColor(PANEL_PRIMARY_TEXT)
       .width('100%').textAlign(TextAlign.Start)
   }
   @Builder
   private code(text: PanelText, copyable: boolean = true) {
-    Text(readText(text) || '无内容').fontFamily('monospace').fontSize(12).fontColor(PANEL_PRIMARY_TEXT)
-      .lineHeight(19).width('100%').copyOption(copyable ? CopyOptions.LocalDevice : CopyOptions.None).textAlign(TextAlign.Start)
+    Text(readText(text) || '无内容').fontFamily('monospace').fontSize(13).fontColor(PANEL_PRIMARY_TEXT)
+      .lineHeight(21).width('100%').copyOption(copyable ? CopyOptions.LocalDevice : CopyOptions.None).textAlign(TextAlign.Start)
   }
   @Builder
   private action(label: PanelText, click: () => void, primary: PanelBoolean = false) {
-    Button(readText(label), { type: ButtonType.Normal }).fontSize(14).constraintSize({ minHeight: 44 })
-      .padding({ left: 14, right: 14, top: 10, bottom: 10 }).borderRadius(12)
+    Button({ type: ButtonType.Normal }) {
+      Text(readText(label)).fontSize(14).textAlign(TextAlign.Center)
+        .fontColor(readBoolean(primary) ? Color.White : $r('sys.color.font_emphasize'))
+    }.constraintSize({ minHeight: 48, maxWidth: '100%' })
+      .padding({ left: 16, right: 16, top: 12, bottom: 12 }).borderRadius(20)
       .backgroundColor(readBoolean(primary) ? $r('sys.color.background_emphasize') : $r('sys.color.comp_background_tertiary'))
-      .fontColor(readBoolean(primary) ? Color.White : $r('sys.color.font_emphasize'))
       .enabled(!this.model.busy).onClick(click).margin({ right: 8, bottom: 8 })
+      .accessibilityText(readText(label))
   }
   @Builder
   private field(label: string, value: PanelText, changed: (value: string) => void, max: number = 512) {
     Column({ space: 6 }) {
       this.note(label)
-      TextInput({ text: readText(value), placeholder: label }).maxLength(max).height(44).fontSize(14)
+      TextInput({ text: readText(value), placeholder: label }).maxLength(max).constraintSize({ minHeight: 48 }).fontSize(16)
         .backgroundColor($r('sys.color.comp_background_tertiary')).borderRadius(10)
         .onChange(changed).accessibilityText(label)
     }.width('100%').alignItems(HorizontalAlign.Start)
@@ -82,6 +85,19 @@ export struct DebugPanel {
         this.action(value || '全部', () => change(value), () => readText(selected) === value)
       }, (value: string) => value || 'all')
     }.width('100%')
+  }
+  @Builder
+  private feedback() {
+    if (this.model.error || this.model.message) {
+      // Keep the result visible after an action anywhere in a long destination.
+      // Long errors remain readable by scrolling without consuming the navigation height.
+      Scroll() {
+        Text(this.model.error || this.model.message).fontSize(14).fontColor(PANEL_PRIMARY_TEXT)
+          .width('100%').textAlign(TextAlign.Start)
+          .accessibilityText((this.model.error ? '操作未完成，' : '操作结果，') + (this.model.error || this.model.message))
+      }.height(this.model.error ? 72 : 48).width('100%').scrollBar(BarState.Auto)
+        .padding({ left: 20, right: 20 }).id('ohmate.feedback')
+    }
   }
   @Builder
   private home() {
@@ -214,9 +230,11 @@ export struct DebugPanel {
     } else if (this.model.selectedRequest) {
       Column({ space: 12 }) {
         this.heading('请求详情')
-        this.action('返回列表', () => { this.model.selectedRequest = undefined; })
+        Flex({ wrap: FlexWrap.Wrap }) {
+          this.action('返回列表', () => { this.model.selectedRequest = undefined; })
+          this.action('编辑并重放', () => this.model.draft(this.model.selectedRequest), true)
+        }
         this.code(() => JSON.stringify(this.model.selectedRequest, null, 2))
-        this.action('编辑并重放', () => this.model.draft(this.model.selectedRequest), true)
       }.groupStyle()
     } else {
       Column({ space: 12 }) {
@@ -453,11 +471,11 @@ export struct DebugPanel {
     Column({ space: 12 }) {
       this.heading('性能与内存')
       this.note(() => this.model.runtime.performance.status + ' · 间隔 ' + this.model.runtime.performance.intervalMs +
-        'ms\nCPU/PSS为应用进程，VM为当前应用虚拟机；FPS来自单窗口帧回调。')
+        'ms\nCPU/PSS为应用进程，VM为当前应用虚拟机；fps为单窗口绘制回调/s，不是屏幕帧率。')
       this.choices(['cpu', 'pss', 'heap', 'fps'], () => this.model.chartMetric, (value: string) => { this.model.chartMetric = value; })
       this.choices(['30', '60', '300'], () => String(this.model.chartWindow), (value: string) => { this.model.chartWindow = Number(value); })
       PerformanceChart({ samples: this.model.samples, metric: this.model.chartMetric, seconds: this.model.chartWindow })
-      this.note('橙色标记：帧回调间隔 >50ms；不等同系统掉帧结论。曲线缺失不填零。')
+      this.note('橙色标记：采样窗口内绘制回调间隔 >50ms；不等同系统掉帧结论。曲线缺失不填零。')
       this.note(() => this.model.runtime.performance.heapGrowthHint())
       if (!this.model.timings.length) { this.note('尚无宿主计时；接入方须提供单调时钟与明确起止点。') }
       ForEach(this.model.timings, (timing: TimingRecord) => {
@@ -474,7 +492,7 @@ export struct DebugPanel {
           this.model.captureDetail = await this.model.runtime.performance.capture('manual', false);
         }))
         this.action('采集原始 Heap', () => this.model.run(async () => {
-          if (await this.model.confirm('采集原始 Heap', '系统同步采集可能短暂阻塞应用，文件可能含业务值。冷却60秒，每份最多8MiB，最多保留3份。')) {
+          if (await this.model.confirm('采集原始 Heap', '系统同步采集可能短暂阻塞应用，文件可能含业务值。冷却60秒，每份最多32MiB，最多保留3份。')) {
             this.model.captureDetail = await this.model.runtime.performance.capture('manual-raw', true, true);
           }
         }))
@@ -485,7 +503,18 @@ export struct DebugPanel {
       }))
     }.groupStyle()
     if (this.model.captureDetail) {
-      Column({ space: 8 }) { this.heading('快照详情'); this.code(() => JSON.stringify(this.model.captureDetail, null, 2)) }.groupStyle()
+      Column({ space: 12 }) {
+        this.heading('快照详情')
+        this.action('收起快照详情', () => { this.model.captureDetail = undefined; })
+        if (this.model.captureDetail.raw && !this.model.captureDetail.error) {
+          this.action('另存原始 Heap', () => this.model.run(async () => {
+            const capture = this.model.captureDetail;
+            if (capture) { await this.model.saveRawHeap(capture); }
+          }))
+          this.note('保存标准 heapsnapshot 文件供 Profiler 使用。问题包单附件最多8MiB，大快照请单独另存。')
+        }
+        this.code(() => JSON.stringify(this.model.captureDetail, null, 2))
+      }.groupStyle()
     }
     ForEach(this.model.captures, (capture: CaptureRecord) => {
       Column({ space: 8 }) {
@@ -527,6 +556,24 @@ export struct DebugPanel {
       }.groupStyle()
     }
     else {
+      // Live events expire and arrive while scrolling; keep Crash actions before that changing list.
+      if (!this.model.replay) {
+        Column({ space: 12 }) {
+          this.heading('系统 Crash')
+          this.note(() => this.model.runtime.faults.status + ' · 仅展示实际取得的系统事件')
+          if (!this.model.crashes.length) { this.note('暂无可关联的 Crash') }
+          ForEach(this.model.crashes, (crash: CrashCase) => {
+            Column({ space: 12 }) {
+              this.note(timeText(crash.timestamp) + ' · ' + crash.type + '\n' + crash.missing.join('\n'))
+              this.note('会话 ' + (crash.session || '未关联') + '\n最后落盘 ' + timeText(crash.lastFlushedAt))
+              Flex({ wrap: FlexWrap.Wrap }) {
+                this.action('查看堆栈', () => this.model.showCrash(crash))
+                this.action('导出关联会话', () => this.model.run(() => this.model.exportIssue(false, crash.id)))
+              }
+            }.width('100%').id('ohmate.crash.' + crash.id)
+          }, (crash: CrashCase) => crash.id)
+        }.groupStyle()
+      }
       Column({ space: 12 }) {
         this.heading(() => this.model.replay ? '只读回放' : '当前轨迹')
         this.note(() => this.model.replay ? this.model.replay.manifest.bundle + ' · ' + this.model.replay.manifest.build +
@@ -558,23 +605,6 @@ export struct DebugPanel {
         (event: RuntimeEvent) => { this.eventRow(event) }, (event: RuntimeEvent) => event.id)
       this.choices(() => this.pages(this.model.timeline().length), () => String(this.model.timelinePage + 1),
         (value: string) => { this.model.timelinePage = Number(value) - 1; })
-      if (!this.model.replay) {
-        Column({ space: 12 }) {
-          this.heading('系统 Crash')
-          this.note(() => this.model.runtime.faults.status + ' · 仅展示实际取得的系统事件')
-          if (!this.model.crashes.length) { this.note('暂无可关联的 Crash') }
-          ForEach(this.model.crashes, (crash: CrashCase) => {
-            Column({ space: 12 }) {
-              this.note(timeText(crash.timestamp) + ' · ' + crash.type + '\n' + crash.missing.join('\n'))
-              this.note('会话 ' + (crash.session || '未关联') + '\n最后落盘 ' + timeText(crash.lastFlushedAt))
-              Flex({ wrap: FlexWrap.Wrap }) {
-                this.action('查看堆栈', () => this.model.showCrash(crash))
-                this.action('导出关联会话', () => this.model.run(() => this.model.exportIssue(false, crash.id)))
-              }
-            }.width('100%').id('ohmate.crash.' + crash.id)
-          }, (crash: CrashCase) => crash.id)
-        }.groupStyle()
-      }
     }
   }
   @Builder
@@ -604,8 +634,8 @@ export struct DebugPanel {
     if (this.model.selectedPlugin) {
       Column({ space: 12 }) {
         this.heading(() => this.model.selectedPlugin)
-        this.code(() => this.model.pluginContent || '模块未返回内容，检查下方状态')
         this.action('关闭模块', () => { this.model.back(); })
+        this.code(() => this.model.pluginContent || '模块未返回内容，检查下方状态')
       }.groupStyle()
     }
     ForEach(this.model.plugins, (plugin: PluginDescriptor) => {
@@ -643,8 +673,8 @@ export struct DebugPanel {
           else if (name === 'ohmate.timeline') { this.timeline() }
           else if (name === 'ohmate.storage') { this.storage() }
           else if (name === 'ohmate.plugins') { this.plugins() }
-        }.padding(16).width('100%')
-      }.width('100%').height('100%').scrollBar(BarState.Auto)
+        }.padding(16).width('100%').id('ohmate.page.' + name)
+      }.width('100%').height('100%').align(Alignment.TopStart).scrollBar(BarState.Auto)
     }.titleBar({ content: { title: { mainTitle: this.title(name) } }, enableComponentSafeArea: true })
       .bindToScrollable([this.model.scroller(name)])
       .onBackPressed(() => this.model.back())
@@ -673,14 +703,10 @@ export struct DebugPanel {
       if (this.model.busy) {
         Row({ space: 8 }) {
           LoadingProgress().width(20).height(20)
-          Text('处理中…').fontSize(12).fontColor($r('sys.color.font_secondary'))
+          Text('处理中…').fontSize(14).fontColor($r('sys.color.font_secondary'))
         }.width('100%').padding({ left: 20, right: 20 })
       }
-      if (this.model.error || this.model.message) {
-        Text(this.model.error || this.model.message).fontSize(13)
-          .fontColor(this.model.error ? $r('sys.color.font_emphasize') : $r('sys.color.font_secondary'))
-          .width('100%').padding({ left: 20, right: 20, top: 8, bottom: 8 })
-      }
+      this.feedback()
       if (this.model.exportPath) {
         Row() {
           Text('导出文件已就绪').fontSize(12).fontColor($r('sys.color.font_secondary')).layoutWeight(1)
@@ -729,11 +755,11 @@ struct FlagEditor {
   aboutToAppear(): void { this.draft = this.value; }
   build() {
     Column({ space: 8 }) {
-      Text(this.flag.label + ' · ' + this.flag.effect).fontSize(14).fontColor(PANEL_PRIMARY_TEXT)
-      Text('有效/待生效值：' + this.value).fontSize(12).fontColor($r('sys.color.font_secondary'))
-      TextInput({ text: this.draft }).height(44).maxLength(4096).onChange((value: string) => { this.draft = value; })
+      Text(this.flag.label + ' · ' + this.flag.effect).fontSize(16).fontColor(PANEL_PRIMARY_TEXT)
+      Text('有效/待生效值：' + this.value).fontSize(14).fontColor($r('sys.color.font_secondary'))
+      TextInput({ text: this.draft }).constraintSize({ minHeight: 48 }).fontSize(16).maxLength(4096).onChange((value: string) => { this.draft = value; })
         .accessibilityText(this.flag.label)
-      Button('应用').constraintSize({ minHeight: 44 }).enabled(!this.model.busy).onClick(() => this.model.run(async () => {
+      Button('应用').constraintSize({ minHeight: 48 }).enabled(!this.model.busy).onClick(() => this.model.run(async () => {
         await this.model.runtime.configuration.setFlag(this.flag.key,
           typeof this.flag.defaultValue === 'number' ? Number(this.draft) : this.draft);
       }))

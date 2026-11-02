@@ -1,3 +1,0 @@
-ArkTS check found 2 error(s):
-debugkit/src/main/ets/WindowProbe.ets:42:13 - error: Use explicit types instead of "any", "unknown" (arkts-no-any-unknown)
-debugkit/src/main/ets/WindowProbe.ets:44:13 - error: Use explicit types instead of "any", "unknown" (arkts-no-any-unknown)

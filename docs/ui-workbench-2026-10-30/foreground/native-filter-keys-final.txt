@@ -1,3 +1,0 @@
-nativeClick=java.awt.Point[x=1184,y=698]
-precondition=false focus=com.intellij.ide.projectView.impl.ProjectViewPane$MyProjectViewTree/null
-No keys sent.

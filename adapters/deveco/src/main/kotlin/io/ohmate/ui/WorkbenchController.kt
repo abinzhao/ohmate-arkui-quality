@@ -121,6 +121,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun settingsTool(action: String) = safe {
         when (action) {
             "context", "integration", "build" -> dispatch(action)
+            "product" -> chooseProduct()
             "sync" -> launch { service.syncProject() }
             "recover", "remove" -> launch { service.previewIntegration(action) }
             "kit" -> {
@@ -156,6 +157,16 @@ class WorkbenchController(private val project: Project) : Disposable {
             "构建检查…" -> dispatch("build")
             else -> if (OhmatePreferences.get(project).state.product != name) launch { service.selectProduct(name) }
         }
+    }
+    private fun chooseProduct() {
+        val products = service.projectContext?.getAsJsonArray("products")
+            ?.map { it.asJsonObject.get("name").asString } ?: emptyList()
+        if (products.isEmpty()) { dispatch("context"); return }
+        val current = OhmatePreferences.get(project).state.product.takeIf { it in products } ?: products.first()
+        val chosen = JOptionPane.showInputDialog(panel, WorkbenchText.text("选择质量检查产品", "Select a product to check"),
+            WorkbenchText.text("OHMate 产品", "OHMate Product"), JOptionPane.PLAIN_MESSAGE,
+            null, products.toTypedArray(), current) as? String ?: return
+        launch { service.selectProduct(chosen) }
     }
     fun previewDocument(run: JsonObject) {
         val html = run.getAsJsonObject("data")?.get("html")?.asString ?: return
@@ -422,14 +433,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         item("工程扫描", "ohmate.scan-project") { dispatch("scan-project") }
         item("组件文档", "ohmate.docs") { dispatch("docs") }
         item("工程配置", "ohmate.context") { dispatch("context") }
-        item("产品", "ohmate.product") {
-            val products = service.projectContext?.getAsJsonArray("products")?.map { it.asJsonObject.get("name").asString } ?: emptyList()
-            if (products.isEmpty()) { dispatch("context"); return@item }
-            val chosen = JOptionPane.showInputDialog(panel, WorkbenchText.text("选择质量检查产品", "Select a product to check"),
-                WorkbenchText.text("OHMate 产品", "OHMate Product"), JOptionPane.PLAIN_MESSAGE,
-                null, products.toTypedArray(), products.first()) as? String ?: return@item
-            launch { service.selectProduct(chosen) }
-        }
+        item("产品", "ohmate.product") { chooseProduct() }
         menu.addSeparator()
         item(WorkbenchText.text("质量接入预览", "Integration preview"), "ohmate.integration") { dispatch("integration") }
         item("撤销接入", "ohmate.integration-remove") { launch { service.previewIntegration("remove") } }
@@ -497,8 +501,8 @@ class WorkbenchController(private val project: Project) : Disposable {
         }
         val content = JPanel().apply {
             layout = BoxLayout(this, BoxLayout.Y_AXIS)
-            add(JLabel(WorkbenchText.text("将 Debug Kit 接入所选业务模块（最低兼容 API26）",
-                "Integrate Debug Kit in selected modules (minimum API26)")))
+            add(JLabel(WorkbenchText.text("将 Debug Kit 接入所选业务模块（最低兼容 API20）",
+                "Integrate Debug Kit in selected modules (minimum API20)")))
             choices.forEach { add(it.first) }
         }
         if (JOptionPane.showConfirmDialog(panel, content, "OHMate Debug Kit", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return

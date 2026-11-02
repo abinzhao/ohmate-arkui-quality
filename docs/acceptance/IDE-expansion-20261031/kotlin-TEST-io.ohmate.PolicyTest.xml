@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="io.ohmate.PolicyTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-10-31T14:29:19.896Z" hostname="F9KM1YVCXG" time="0.0">
-  <properties/>
-  <testcase name="提交默认提示显式阻断覆盖不完整失败和未检查" classname="io.ohmate.PolicyTest" time="0.0"/>
-  <system-out><![CDATA[]]></system-out>
-  <system-err><![CDATA[]]></system-err>
-</testsuite>

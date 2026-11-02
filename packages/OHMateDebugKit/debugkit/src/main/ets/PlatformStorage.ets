@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit';
+import { deviceInfo } from '@kit.BasicServicesKit';
 import { preferences } from '@kit.ArkData';
 import lazy { relationalStore } from '@kit.ArkData';
 import { fileIo } from '@kit.CoreFileKit';
@@ -68,7 +69,9 @@ export class SandboxFiles implements JournalStorage {
   }
   async write(name: string, value: string): Promise<void> {
     if (byteLength(value) > 2097152) { throw new Error('FILE_WRITE_LIMIT'); }
-    await this.writeBytes(name, new util.TextEncoder().encodeInto(value));
+    // encodeInto('') returns undefined; empty logs must still replace the export slot atomically.
+    const bytes = value.length === 0 ? new Uint8Array(0) : new util.TextEncoder().encodeInto(value);
+    await this.writeBytes(name, bytes);
   }
   async readBytes(name: string, maximum: number = 16777216): Promise<Uint8Array> {
     if (!this.ready) { throw new Error('FILES_NOT_INITIALIZED'); }
@@ -277,7 +280,9 @@ export class DatabaseTableResource implements StorageResource {
     try { return this.rows(result); } finally { result.close(); }
   }
   private rows(result: relationalStore.ResultSet): StorageRow[] {
-    const rows: StorageRow[] = [], names = result.getColumnNames();
+    // Registered single-table queries and PRAGMA have unique columns; joins are out of scope.
+    const rows: StorageRow[] = [];
+    const names = deviceInfo.sdkApiVersion >= 23 ? result.getColumnNames() : result.columnNames;
     let bytes = 0;
     while (result.goToNextRow()) {
       const values: Record<string, string | number | boolean> = {};

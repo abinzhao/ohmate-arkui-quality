@@ -1,9 +1,0 @@
-CodeLinter report
-
-No  File                                     Line  Column  Severity  Rule                               Message                                                    
---  ---------------------------------------  ----  ------  --------  ---------------------------------  -----------------------------------------------------------
-1   debugkit/src/main/ets/Configuration.ets  243   15      Error     @typescript-eslint/await-thenable  Unexpected `await` of a non-Promise (non-"Thenable") value.
-Summary: Issues: 1 | Errors: 1 | Warnings: 0 | Suggestions: 0 | Files checked: 1
-
-New cli version 1.3.10 available, run `devecocli update` to update
-New docs version 1.3.9 available, run `devecocli docs update` to upgrade

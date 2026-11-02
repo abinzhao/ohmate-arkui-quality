@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
 import lazy { picker } from '@kit.CoreFileKit';
+import { validId } from './RuntimeTypes';
 
 /** User-selected URIs only; archives remain bounded and are never extracted to disk. */
 export class PanelFiles {
@@ -27,11 +28,30 @@ export class PanelFiles {
     } finally { await fileIo.close(file); }
   }
   async save(path: string): Promise<boolean> {
+    return this.saveBounded(path, 16777216);
+  }
+  async saveRawHeap(path: string, scope: string, confirmed: boolean): Promise<boolean> {
+    if (!confirmed) { throw new Error('RAW_HEAP_EXPORT_CONFIRMATION_REQUIRED'); }
+    const filesDir = this.context.getApplicationContext().filesDir;
+    const prefix = filesDir + '/ohmate-heap-' + scope + '-';
+    if (!validId(scope) || !path.startsWith(prefix) ||
+      !new RegExp('^[0-9]+\\.heapsnapshot$').test(path.slice(prefix.length))) {
+      throw new Error('HEAP_PATH_SCOPE');
+    }
+    const stat = await fileIo.lstat(path);
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size <= 0 || stat.size > 33554432) {
+      throw new Error('HEAP_FILE_LIMIT_OR_TYPE');
+    }
+    return this.saveBounded(path, 33554432);
+  }
+  private async saveBounded(path: string, maximum: number): Promise<boolean> {
     // Called only with an IssueExport-owned path, never an imported attachment name.
     const source = await fileIo.open(path, fileIo.OpenMode.READ_ONLY);
     try {
       const stat = await fileIo.stat(source.fd);
-      if (!stat.isFile() || stat.size > 16777216) { throw new Error('导出文件超过16MiB'); }
+      if (!stat.isFile() || stat.size > maximum) {
+        throw new Error('导出文件超过' + maximum / 1048576 + 'MiB');
+      }
       const name = path.slice(path.lastIndexOf('/') + 1), dot = name.lastIndexOf('.');
       const exportName = dot > 0 ? name.slice(0, dot) + '-' + Date.now() + name.slice(dot) : name + '-' + Date.now();
       const selected = await new picker.DocumentViewPicker(this.context).save({

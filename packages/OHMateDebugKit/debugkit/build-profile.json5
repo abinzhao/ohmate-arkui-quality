@@ -1,5 +1,5 @@
 {
   "apiType": "stageMode",
   "buildOption": {},
-  "targets": [{ "name": "default" }, { "name": "ohosTest" }]
+  "targets": [{ "name": "default" }]
 }

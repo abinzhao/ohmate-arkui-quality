@@ -17,7 +17,7 @@ export struct PerformanceChart {
       this.metric === 'heap' ? sample.heapBytes : sample.fps;
   }
   private label(value: number): string {
-    return this.metric === 'cpu' ? value.toFixed(1) + '%' : this.metric === 'fps' ? value.toFixed(1) + ' FPS' : sizeText(value);
+    return this.metric === 'cpu' ? value.toFixed(1) + '%' : this.metric === 'fps' ? value.toFixed(1) + ' 绘制回调/s' : sizeText(value);
   }
   private draw(): void {
     if (!this.ready) { return; }
@@ -57,7 +57,7 @@ export struct PerformanceChart {
       Canvas(this.context).height(140).width('100%').onReady(() => { this.ready = true; this.draw(); })
         .onSizeChange((_old: SizeOptions, size: SizeOptions) => { this.chartWidth = Number(size.width); })
         .accessibilityText(this.metric + '曲线，' + this.summary)
-      Text(this.summary).fontSize(12).fontColor($r('sys.color.font_secondary')).width('100%')
+      Text(this.summary).fontSize(14).fontColor($r('sys.color.font_secondary')).width('100%')
     }.width('100%')
   }
 }

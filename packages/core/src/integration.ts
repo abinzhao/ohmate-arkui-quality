@@ -36,7 +36,7 @@ async function bundled(packageRoot?: string) {
         const bytes = await fs.readFile(path.join(root, 'ohmate-debug-kit.har'));
         const hash = byteHash(bytes);
         if (bytes.length > 1024 * 1024 || manifest.kit.name !== '@ohmate/debug-kit' ||
-          manifest.kit.minimumApi !== 26 || manifest.files['ohmate-debug-kit.har'] !== hash)
+          manifest.kit.minimumApi !== 20 || manifest.files['ohmate-debug-kit.har'] !== hash)
           throw Error('PACKAGE_HASH: HAR随附包不兼容或被篡改');
         kit = { text: bytes.toString('base64'), hash, minimumApi: manifest.kit.minimumApi };
       }
@@ -141,7 +141,7 @@ export async function integrationPlan(root: string, options: {
         const products = new Set(module!.targets.flatMap(t => t.products));
         const consumers = products.size ? context.products.filter(p => products.has(p.name)) : context.products;
         if (!consumers.length || consumers.some(p => !p.compatibleApi || p.compatibleApi < bundle.kit!.minimumApi ||
-          !p.targetApi || p.targetApi < bundle.kit!.minimumApi)) throw Error('KIT_API: 选中模块的全部产品最低兼容API必须为26');
+          !p.targetApi || p.targetApi < bundle.kit!.minimumApi)) throw Error(`KIT_API: 选中模块的全部产品最低兼容API必须为${bundle.kit.minimumApi}`);
       }
       if (!record?.kit && await read(root, KIT_FILE) !== null) throw Error('CONFLICT: 未管理的同名HAR');
       const edits: ManagedJsonEdit[] = [];

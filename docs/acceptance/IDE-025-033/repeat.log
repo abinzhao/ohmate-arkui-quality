@@ -1,8 +1,0 @@
-OHMate UP-TO-DATE scan e00a1dc5559e279a4624fb40f0189cb4c59fda41f07df02e8cf4499a61dbf82f
-> hvigor [32mFinished ::ohmateScan... after 123 ms [39m
-OHMate UP-TO-DATE docs e00a1dc5559e279a4624fb40f0189cb4c59fda41f07df02e8cf4499a61dbf82f
-> hvigor [32mFinished ::ohmateDocs... after 7 ms [39m
-> hvigor [32mFinished ::ohmateQuality... after 1 ms [39m
-> hvigor [32mBUILD SUCCESSFUL in 1 s 30 ms [39m
-
-3 tasks in total: 3 executed, 0 up-to-date

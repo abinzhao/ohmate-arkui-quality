@@ -53,6 +53,8 @@ const jsRows: [string, string, string, string, string, string][] = [
   ['JS-ARRAY-LENGTH', 'RangeError', 'Invalid array length', 'Invalid array length', '数组长度非法', '构造前确认非负整数并限定规模'],
   ['JS-VIEW-SIZE', 'RangeError', 'getIndex \\+elementSize > viewSize', 'getIndex +elementSize > viewSize', '视图读写超过容量', '以字节校验索引加元素宽度不超过视图容量'],
   ['JS-NEGATIVE-LENGTH', 'RangeError', 'The newByteLength is less than 0', 'The newByteLength is less than 0.', '调整长度为负', '计算调整大小前校验结果非负'],
+  ['JS-BUFFER-LENGTH-RANGE', 'RangeError', '^The newByteLength is out of range\\.?$', 'The newByteLength is out of range.', '缓冲区扩容超过允许范围', '核对当前容量与允许的最大长度，限制增长并检查字节长度计算'],
+  ['JS-NEGATIVE-INDEX', 'RangeError', '^getIndex < 0$', 'getIndex < 0', '视图索引为负', '校验索引非负并追踪偏移计算的输入，不能以扩容修复负索引'],
   ['JS-TYPED-ALIGNMENT', 'RangeError', 'should be a multiple of', 'The byte length of Int32Array should be a multiple of 4', 'TypedArray 长度不对齐', '按元素字节宽度对齐缓冲区长度与偏移'],
   ['JS-INFINITY', 'RangeError', '^(?:.+ )?is infinity\\.?$', 'value is infinity', '有限范围参数为无穷大', '定位运算产生无穷大的路径，在要求有限值的接口边界校验数值及分母'],
   ['JS-TIME', 'RangeError', 'Invalid time value', 'Invalid time value', '日期时间值非法', '检查输入格式与时间戳有效性后格式化'],
@@ -65,6 +67,7 @@ const jsRows: [string, string, string, string, string, string][] = [
   ['JS-NOT-DEFINED', 'ReferenceError', 'is not defined', 'value is not defined', '未定义符号访问', '核对符号声明、作用域和动态模块入口'],
   ['JS-URI', 'URIError', 'DecodeURI: invalid character', 'DecodeURI: invalid character: %GG', 'URI 解码输入非法', '确认百分号编码完整并在边界捕获无效输入'],
   ['JS-DETACHED', 'Error', 'The underlying ArrayBuffer is null or detached', 'The underlying ArrayBuffer is null or detached.', '分离缓冲区访问', '明确转移所有权后的失效边界，禁止再次访问旧缓冲区'],
+  ['JS-MAP-CONSTRUCTOR', 'Error', "^The ArkTS Map's constructor cannot be directly invoked\\.?$", "The ArkTS Map's constructor cannot be directly invoked.", 'ArkTS Map 构造函数直接调用', '使用对应并发容器的构造方式，核对公开导出与调用入口'],
   ['JS-OOM', 'OutOfMemoryError', 'OutOfMemory when trying to allocate', 'OutOfMemory when trying to allocate 100 bytes function name: f', 'ArkTS 堆分配失败', '采集 rawheap/heapsnapshot 分析占用和增长，不仅凭 OOM 判定泄漏'],
   ['JS-TERMINATED', 'TerminationError', 'Terminate execution', 'Terminate execution!', '虚拟机执行终止', '核对终止调用来源和进程生命周期，不将终止等同业务异常']
 ];

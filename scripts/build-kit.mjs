@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -8,7 +9,8 @@ export function ensureKit(root) {
   const project = path.join(root, 'packages/OHMateDebugKit');
   const har = path.join(root, 'build/kit-distribution.har');
   const stamp = path.join(root, 'build/kit-input.json');
-  const omitted = new Set(['build', '.hvigor', 'oh_modules', '.ohmate', '.idea', '.git', '.preview', '.test', 'BuildProfile.ets', '.DS_Store']);
+  const omitted = new Set(['build', '.hvigor', 'oh_modules', '.ohmate', '.idea', '.git', '.preview', '.test',
+    'entry', 'ohosTest', 'BuildProfile.ets', '.DS_Store']);
   const files = [];
   function collect(directory) {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
@@ -29,8 +31,8 @@ export function ensureKit(root) {
     const previous = JSON.parse(fs.readFileSync(stamp, 'utf8'));
     if (previous.identity === identity && previous.har === hash(fs.readFileSync(har))) return har;
   }
-  // 开发目录还用于HAP、Preview和ohosTest，不能把它们的增量编译状态作为发行输入。
-  const workspace = fs.mkdtempSync(path.join(root, 'build/kit-compile-'));
+  // 临时编译工程只包含产品源码，并在成功与失败时回收。
+  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'ohmate-kit-compile-'));
   try {
     const isolatedProject = path.join(workspace, 'packages/OHMateDebugKit');
     fs.cpSync(project, isolatedProject, { recursive: true, filter: candidate =>

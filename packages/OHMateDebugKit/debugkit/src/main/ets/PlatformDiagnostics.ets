@@ -1,5 +1,6 @@
 import lazy { hidebug, hiAppEvent } from '@kit.PerformanceAnalysisKit';
 import lazy { taskpool } from '@kit.ArkTS';
+import lazy { deviceInfo } from '@kit.BasicServicesKit';
 import { fileIo } from '@kit.CoreFileKit';
 import lazy { statfs } from '@kit.CoreFileKit';
 import { sampleProcess } from './ProcessProbe';
@@ -26,14 +27,18 @@ export class SystemPerformanceAdapter implements PerformanceAdapter {
       await this.prune();
       if (await statfs.getFreeSize(this.filesDir) < 67108864) { throw new Error('HEAP_DISK_SPACE'); }
       const name = this.prefix + Date.now();
-      // API24+ releases the previous snapshot cache; do not retain it across captures.
-      hidebug.dumpJsHeapData(name, true);
+      // The cache-release overload starts at API24; older systems support the same snapshot format.
+      if (deviceInfo.sdkApiVersion >= 24) {
+        hidebug.dumpJsHeapData(name, true);
+      } else {
+        hidebug.dumpJsHeapData(name);
+      }
       const path = this.filesDir + '/' + name + '.heapsnapshot';
       const stat = await fileIo.stat(path);
       if (!stat.isFile() || stat.size === 0) { throw new Error('HEAP_OUTPUT_MISSING'); }
-      if (stat.size > 8388608) {
+      if (stat.size > 33554432) {
         await fileIo.unlink(path);
-        throw new Error('HEAP_FILE_LIMIT_8MIB');
+        throw new Error('HEAP_FILE_LIMIT_32MIB');
       }
       return { format: 'heapsnapshot', content: '原始VM快照；可能包含业务值，导出需要单独确认',
         path: path, reason: reason, raw: true };
@@ -54,7 +59,7 @@ export class SystemPerformanceAdapter implements PerformanceAdapter {
       const name = names[index];
       const path = this.filesDir + '/' + name, stat = await fileIo.lstat(path);
       if (!stat.isFile() || stat.isSymbolicLink()) { throw new Error('HEAP_RETENTION_SCOPE'); }
-      if (index < names.length - 2 || stat.size > 8388608) { await fileIo.unlink(path); }
+      if (index < names.length - 2 || stat.size > 33554432) { await fileIo.unlink(path); }
     }
   }
 }

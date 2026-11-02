@@ -21,7 +21,15 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     private val draft = ComposerDraft()
     private var focusWithin = false
     val command = object : JBTextArea(3, 0) {
-        override fun updateUI() { super.updateUI(); font = WorkbenchStyles.font(13f) }
+        override fun updateUI() {
+            super.updateUI(); font = WorkbenchStyles.font(13f)
+            // macOS Darcula installs caret-up/down in the local map on every UI update.
+            // The composer actions exist only after construction has installed its bindings.
+            if (actionMap.get("ohmate.previous") != null)
+                inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_UP, 0), "ohmate.previous")
+            if (actionMap.get("ohmate.next") != null)
+                inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_DOWN, 0), "ohmate.next")
+        }
     }.apply {
         name = "ohmate.command"; lineWrap = true; wrapStyleWord = true
         accessibleContext.accessibleName = WorkbenchText.text("质量任务命令", "Quality task command")

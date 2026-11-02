@@ -34,7 +34,7 @@ export async function buildKnowledge(root, out) {
     if (entry.isDirectory() && /^(harmonyos-|hmos-|arkts-)/.test(entry.name)) await walk(path.join(skills, entry.name));
   }
   // These captures were reviewed one URL at a time; only the exact hashed article body is evidence.
-  const official = path.join(root, 'docs/acceptance/IDE-expansion-20261031/official');
+  const official = path.join(root, 'packages/core/resources/official/deveco');
   const catalog = JSON.parse(await fs.readFile(path.join(official, 'sources.json'), 'utf8'));
   for (const item of catalog) {
     if (!/^ide-[a-z0-9-]+$/.test(item.slug) ||

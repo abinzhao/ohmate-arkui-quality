@@ -40,7 +40,7 @@ fs.copyFileSync(path.join(root, 'scripts/restore.mjs'), path.join(out, 'restore.
 const meta = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const har = ensureKit(root);
 const kitMeta = JSON.parse(execFileSync('tar', ['-xOzf', har, 'package/oh-package.json5'], { encoding: 'utf8', maxBuffer: 65536 }));
-if (kitMeta.name !== '@ohmate/debug-kit' || kitMeta.version !== meta.version || kitMeta.compatibleSdkVersion !== 26 ||
+if (kitMeta.name !== '@ohmate/debug-kit' || kitMeta.version !== meta.version || kitMeta.compatibleSdkVersion !== 20 ||
   kitMeta.metadata?.byteCodeHar !== true || kitMeta.metadata?.debug !== true || fs.statSync(har).size > 1024 * 1024)
   throw Error('KIT_IDENTITY: HAR身份与发行版本不一致');
 fs.copyFileSync(har, path.join(out, 'ohmate-debug-kit.har'));

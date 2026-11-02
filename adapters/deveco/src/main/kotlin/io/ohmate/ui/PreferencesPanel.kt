@@ -130,8 +130,9 @@ class PreferencesPanel(private val save: () -> Unit, back: () -> Unit, discover:
                 "Inspect and integrate this project. File changes are previewed first."))); gap(page)
             listOf(
                 Triple("context", text("工程配置", "Project context"), text("核对 SDK、模块与产品", "Inspect SDK, modules and products")),
+                Triple("product", text("选择产品", "Select product"), text("检查工程配置后，选择质量检查与构建使用的产品", "After checking project context, choose a product for quality and build checks")),
                 Triple("integration", text("质量接入", "Quality integration"), text("预览质量检查接入计划", "Preview quality check integration")),
-                Triple("kit", text("接入 Debug Kit", "Integrate Debug Kit"), text("选择业务模块，预览 HAR 与配置变更 · API26+", "Select modules and preview HAR and configuration changes · API26+")),
+                Triple("kit", text("接入 Debug Kit", "Integrate Debug Kit"), text("选择业务模块，预览 HAR 与配置变更 · API20+", "Select modules and preview HAR and configuration changes · API20+")),
                 Triple("sync", text("依赖同步", "Sync dependencies"), text("同步已保存的工程依赖", "Sync saved project dependencies")),
                 Triple("build", text("构建检查", "Build checks"), text("执行当前产品的构建检查", "Run checks for the current product"))
             ).forEach { (id, title, description) ->

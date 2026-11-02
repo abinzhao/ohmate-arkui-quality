@@ -1,3 +1,0 @@
-precondition=true focus=io.ohmate.ui.ComposerPanel$command$1/ohmate.command
-nativeKey=/
-nativeKey=d

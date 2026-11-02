@@ -1,8 +1,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 
 // 只清理由本仓库构建/测试工具拥有的目录；不跟随链接，不遍历用户工程。
-export async function listCleanTargets(root, { dependencies = false, dist = false } = {}) {
+export async function listCleanTargets(root, { dependencies = false, dist = true } = {}) {
   const targets = [];
   async function ordinary(relative) {
     let current = root;
@@ -14,11 +15,24 @@ export async function listCleanTargets(root, { dependencies = false, dist = fals
     return true;
   }
   async function add(relative) { if (await ordinary(relative)) targets.push(relative); }
-  for (const name of ['build', 'coverage', '.DS_Store']) await add(name);
+  for (const name of ['build', 'coverage', '.DS_Store', 'docs', 'tests', 'demo', 'demos', 'fixtures',
+    'acceptance', 'evidence', '.acceptance', '.evidence', '.tech-proposal',
+    'adapters/deveco/src/test', 'packages/OHMateDebugKit/entry',
+    'packages/OHMateDebugKit/debugkit/src/ohosTest']) await add(name);
+  for (const entry of await fs.readdir(root, { withFileTypes: true }))
+    if (entry.isFile() && /\.(?:md|har|hap|hsp|app|abc|zip|tgz|tar|gz|log|sarif|junit\.xml|rawheap|heapsnapshot|htrace|cpuprofile|class)$/.test(entry.name) &&
+      !['AGENTS.md', 'README.md', 'LICENSE.md', 'NOTICE.md'].includes(entry.name))
+      await add(entry.name);
+  const scripts = (await fs.readdir(path.join(root, 'scripts'))).map(name => `scripts/${name}`);
+  const ignored = spawnSync('git', ['check-ignore', '--no-index', '-z', '--stdin'], {
+    cwd: root, input: scripts.length ? scripts.join('\0') + '\0' : '', encoding: 'utf8'
+  });
+  if (![0, 1].includes(ignored.status)) throw Error(ignored.stderr || '无法检查临时脚本');
+  for (const relative of ignored.stdout.split('\0').filter(Boolean)) await add(relative);
   if (dependencies) await add('node_modules');
   if (dist) await add('dist');
   for (const name of ['build', '.gradle', '.kotlin', '.DS_Store']) await add(`adapters/deveco/${name}`);
-  const generated = new Set(['build', '.hvigor', '.preview', '.test', '.DS_Store', 'BuildProfile.ets']);
+  const generated = new Set(['build', '.hvigor', '.preview', '.test', '.DS_Store', 'BuildProfile.ets', '__pycache__']);
   if (dependencies) generated.add('oh_modules');
   async function walk(relative) {
     if (!await ordinary(relative)) return;
@@ -30,11 +44,12 @@ export async function listCleanTargets(root, { dependencies = false, dist = fals
         await walk(candidate);
     }
   }
-  for (const project of ['packages/OHMateDebugKit', 'tests/fixtures/OHMateIdeFixture']) {
+  for (const project of ['packages/OHMateDebugKit']) {
     await walk(project);
     await add(`${project}/.ohmate/reports`);
   }
-  return targets.sort();
+  // 根目录清理已覆盖其嵌套路径，避免重复删除。
+  return targets.filter(target => !targets.some(parent => target.startsWith(`${parent}/`))).sort();
 }
 
 export async function cleanRepository(root, options = {}) {
@@ -52,7 +67,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
   if (flags.some(flag => !['--dry-run', '--dependencies', '--dist'].includes(flag)))
     throw Error('用法：pnpm clean [--dry-run] [--dependencies] [--dist]');
   const targets = await cleanRepository(path.resolve(import.meta.dirname, '..'), {
-    dryRun: flags.includes('--dry-run'), dependencies: flags.includes('--dependencies'), dist: flags.includes('--dist')
+    dryRun: flags.includes('--dry-run'), dependencies: flags.includes('--dependencies'), dist: true
   });
   console.log(`${flags.includes('--dry-run') ? '待清理' : '已清理'} ${targets.length} 个生成路径\n${targets.join('\n')}`);
 }
