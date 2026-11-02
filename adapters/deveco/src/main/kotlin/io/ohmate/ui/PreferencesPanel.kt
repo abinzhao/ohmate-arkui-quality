@@ -40,8 +40,8 @@ class PreferencesPanel(private val save: () -> Unit, back: () -> Unit, discover:
     }
     val activeModel = check(text("设为当前模型", "Use as active model"), "ohmate.settings-active-model")
     val auto = check(text("自动检查编辑文件", "Auto-check files"), "ohmate.settings-auto")
-    val memoryEnabled = check(text("在本地建议中使用记忆", "Use memory"), "ohmate.settings-memory-enabled")
-    val rulesEnabled = check(text("在本地建议中使用规则", "Use rules"), "ohmate.settings-rules-enabled")
+    val memoryEnabled = check(text("在模型建议中使用记忆", "Use memory"), "ohmate.settings-memory-enabled")
+    val rulesEnabled = check(text("在模型建议中使用规则", "Use rules"), "ohmate.settings-rules-enabled")
     val traeEnabled = check(text("TRAE CLI 模型测试通道", "TRAE CLI model test provider"), "ohmate.settings-trae-enabled")
     val traePath = input("ohmate.settings-trae-path")
     val traeModel = input("ohmate.settings-trae-model")
@@ -55,7 +55,7 @@ class PreferencesPanel(private val save: () -> Unit, back: () -> Unit, discover:
     }
     private val traeSummary = WorkbenchStyles.note("").apply { name = "ohmate.settings-trae-summary" }
     val memory = editor("ohmate.settings-memory", text("工程背景、约定或长期偏好", "Project background, conventions or preferences"))
-    val rules = editor("ohmate.settings-rules", text("本地模型应遵循的工程规则", "Project rules for local suggestions"))
+    val rules = editor("ohmate.settings-rules", text("模型应遵循的工程规则", "Project rules for model suggestions"))
     val tools = WorkbenchStyles.note("").apply { name = "ohmate.settings-tools" }
     val error = WorkbenchStyles.note("").apply { name = "ohmate.settings-error" }
     val summary = WorkbenchStyles.note("").apply { name = "ohmate.settings-summary" }
@@ -84,12 +84,13 @@ class PreferencesPanel(private val save: () -> Unit, back: () -> Unit, discover:
         add(WorkbenchStyles.pageHeader(text("设置", "Settings"), "ohmate.settings-close", back), BorderLayout.NORTH)
         addModelButton = WorkbenchStyles.primary(WorkbenchStyles.button(text("新增模型", "Add model"), "ohmate.settings-model-add") { editModel(null) })
         disableModelButton = WorkbenchStyles.button(text("不使用模型", "No model"), "ohmate.settings-model-disable") { change { activeModelId = "" } }
-        section("models", text("模型", "Models"), text("本地模型", "Local models"), addModelButton) { page ->
+        section("models", text("模型", "Models"), text("模型服务", "Model services"), addModelButton) { page ->
             page.add(summary); gap(page)
             page.add(fullWidth(modelCards)); gap(page)
-            page.add(actions(disableModelButton)); gap(page)
-            page.add(WorkbenchStyles.note(text("最多 16 个模型 · 确认后自动保存\n本地 OpenAI 兼容接口，扫描与文档无需模型。",
-                "Up to 16 models · Saved on confirmation\nLocal OpenAI-compatible API. Scans and docs need no model.")))
+            page.add(actions(disableModelButton,
+                WorkbenchStyles.button(text("添加 DeepSeek", "Add DeepSeek"), "ohmate.settings-deepseek-add") { editModel(null, true) })); gap(page)
+            page.add(WorkbenchStyles.note(text("最多 16 个模型 · 确认后自动保存\n支持本地接口与 DeepSeek；扫描与文档无需模型。选用 DeepSeek 后，脱敏日志、问题、引用及启用的记忆/规则会发送至其官方服务。",
+                "Up to 16 models · Saved on confirmation\nLocal endpoints and DeepSeek. Scans and docs need no model. Selecting DeepSeek sends redacted logs, questions, references and enabled context to its official service.")))
             gap(page); gap(page); page.add(WorkbenchStyles.label(text("实验功能", "Experimental"), 0, true)); gap(page)
             page.add(traeEnabled); gap(page); page.add(traeSummary); gap(page)
             page.add(WorkbenchStyles.note(text(
@@ -230,9 +231,9 @@ class PreferencesPanel(private val save: () -> Unit, back: () -> Unit, discover:
     private fun contextSection(id: String, tab: String, title: String, enabled: JCheckBox, preview: JTextArea, editor: JBTextArea) {
         section(id, tab, title) { page ->
             page.add(WorkbenchStyles.note(if (id == "memory")
-                text("记录工程背景、约定与长期偏好，供本地模型参考。",
-                    "Project background, conventions and preferences for the local model.")
-                else text("为本地模型建议补充工程约束，不改变确定性质量检查。",
+                text("记录工程背景、约定与长期偏好，供所选模型参考。",
+                    "Project background, conventions and preferences for the selected model.")
+                else text("为模型建议补充工程约束，不改变确定性质量检查。",
                     "Project constraints for local suggestions. Deterministic quality checks are unchanged."))); gap(page)
             page.add(enabled); gap(page)
             page.add(fullWidth(WorkbenchSurface(8).apply {
@@ -318,8 +319,8 @@ class PreferencesPanel(private val save: () -> Unit, back: () -> Unit, discover:
     private fun renderModels(options: OhmatePreferences.Options) {
         modelCards.removeAll()
         if (options.models.isEmpty()) {
-            modelCards.add(WorkbenchStyles.note(text("还没有本地模型\n点击“新增模型”配置本机服务，之后可在输入区切换。",
-                "No local models yet\nAdd a model to configure a local service, then switch in the composer.")))
+            modelCards.add(WorkbenchStyles.note(text("还没有模型\n可新增本地模型或 DeepSeek，之后在输入区切换。",
+                "No models yet\nAdd a local model or DeepSeek, then switch in the composer.")))
         }
         options.models.forEach { item ->
             val active = item.id == options.activeModelId
@@ -361,24 +362,25 @@ class PreferencesPanel(private val save: () -> Unit, back: () -> Unit, discover:
     private fun dialogForm() = JPanel().apply {
         isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS); border = JBUI.Borders.empty(4)
     }
-    private fun editModel(id: String?) {
+    private fun editModel(id: String?, deepSeek: Boolean = false) {
         if (dialogOpen) return
         if (id == null && state.snapshot().models.size >= 16) {
-            error.text = text("最多配置 16 个本地模型", "Up to 16 local models"); return
+            error.text = text("最多配置 16 个模型", "Up to 16 models"); return
         }
         val options = state.snapshot()
         val item = options.models.firstOrNull { it.id == id }
-        modelName.text = item?.name ?: text("模型 ${options.models.size + 1}", "Model ${options.models.size + 1}")
-        endpoint.text = item?.endpoint ?: ""; model.text = item?.model ?: ""
+        modelName.text = item?.name ?: if (deepSeek) "DeepSeek" else text("模型 ${options.models.size + 1}", "Model ${options.models.size + 1}")
+        endpoint.text = item?.endpoint ?: if (deepSeek) "https://api.deepseek.com" else ""
+        model.text = item?.model ?: if (deepSeek) "deepseek-flash" else ""
         activeModel.isSelected = item?.id == options.activeModelId || options.models.isEmpty()
         val form = dialogForm()
         field(form, text("显示名称", "Display name"), modelName)
-        field(form, text("模型地址 · 127.0.0.1 / ::1", "Endpoint · 127.0.0.1 / ::1"), endpoint)
+        field(form, text("模型地址 · 本地 / DeepSeek", "Endpoint · Local / DeepSeek"), endpoint)
         field(form, text("模型 ID", "Model ID"), model)
         form.add(activeModel); gap(form)
-        form.add(WorkbenchStyles.note(text("使用 127.0.0.1 或 ::1 的 OpenAI 兼容模型地址。",
-            "Use an OpenAI-compatible model endpoint on 127.0.0.1 or ::1.")))
-        showEditor("model", if (id == null) text("添加本地模型", "Add local model") else text("编辑本地模型", "Edit local model"),
+        form.add(WorkbenchStyles.note(text("本地地址使用 127.0.0.1 / ::1。DeepSeek 仅允许 https://api.deepseek.com（可带 /v1）。\n凭据读取 DEEPSEEK_API_KEY，或 macOS 钥匙串 io.ohmate.deepseek / default；不要把 API key 填入此表单。选用后会发送脱敏上下文至 DeepSeek。",
+            "Use 127.0.0.1 / ::1 locally, or https://api.deepseek.com (optional /v1).\nCredentials come from DEEPSEEK_API_KEY or macOS Keychain io.ohmate.deepseek / default. Do not enter an API key here. Selecting DeepSeek sends redacted context to its service.")))
+        showEditor("model", if (id == null) text("添加模型", "Add model") else text("编辑模型", "Edit model"),
             form, modelName) {
             state.proposeModel(id, modelName.text, endpoint.text, model.text, activeModel.isSelected)
         }
@@ -457,12 +459,15 @@ class PreferencesPanel(private val save: () -> Unit, back: () -> Unit, discover:
     }
     private fun validationMessage(failure: Throwable): String = when (failure.message) {
         "Node 请填写绝对路径或留空自动发现" -> text("Node 请填写绝对路径或留空自动发现", "Enter an absolute Node path or leave it empty.")
-        "最多配置 16 个本地模型" -> text("最多配置 16 个本地模型", "Up to 16 local models.")
+        "最多配置 16 个模型" -> text("最多配置 16 个模型", "Up to 16 models.")
         "模型标识不能重复" -> text("模型标识不能重复", "Model identifiers must be unique.")
         "请填写模型名称、地址与 ID" -> text("请填写模型名称、地址与 ID", "Enter a model name, endpoint and ID.")
         "模型地址只允许 127.0.0.1 或 ::1，无认证、查询或片段" ->
             text("模型地址只允许 127.0.0.1 或 ::1，无认证、查询或片段", "Use 127.0.0.1 or ::1, without credentials, query or fragment.")
-        "请填写本地模型 ID" -> text("请填写本地模型 ID", "Enter a valid local model ID.")
+        "请填写有效模型 ID" -> text("请填写有效模型 ID", "Enter a valid model ID.")
+        "模型地址仅允许数字回环或 DeepSeek 官方 HTTPS，无认证、查询或片段" ->
+            text("模型地址仅允许数字回环或 DeepSeek 官方 HTTPS，无认证、查询或片段",
+                "Use a numeric loopback address or official DeepSeek HTTPS without credentials, query or fragment.")
         "活动模型不存在，请重新选择" -> text("活动模型不存在，请重新选择", "Select an existing active model.")
         "记忆和规则每项最多 16 KiB" -> text("记忆和规则每项最多 16 KiB", "Memory and rules are limited to 16 KiB each.")
         "记忆和规则含无效字符" -> text("记忆和规则含无效字符", "Memory or rules contain an invalid character.")
@@ -507,7 +512,7 @@ internal class SettingsDraft {
         val next = snapshot()
         val existing = next.models.indexOfFirst { it.id == id }
         require(id == null || existing >= 0) { "模型不存在，请重新选择" }
-        require(existing >= 0 || next.models.size < 16) { "最多配置 16 个本地模型" }
+        require(existing >= 0 || next.models.size < 16) { "最多配置 16 个模型" }
         val item = OhmatePreferences.ModelOptions(id ?: UUID.randomUUID().toString(), name.trim(), endpoint.trim(), model.trim())
         if (existing >= 0) next.models[existing] = item else next.models.add(item)
         if (active) next.activeModelId = item.id else if (next.activeModelId == item.id) next.activeModelId = ""

@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-analysis-in-develop",
+  "title": "开发态稳定性分析",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-analysis-in-develop",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-analysis-in-develop.md",
+  "textHash": "ff06bbee2858e19e80b18162d598f27ba6158f313569c994d03059ba0998c05c",
+  "acquiredAt": "2026-11-02T04:37:59.603420+00:00",
+  "depth": 1,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-analysis",
+  "text": "# 开发态稳定性分析\n\n* **[应用崩溃类问题分析](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-analysis-of-app-crash-in-develop)**   \n* **[资源泄漏类问题分析](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-analysis-of-resource-leak-in-develop)**   \n* **[应用冻屏类问题分析](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-analysis-of-app-freeze-in-develop)**   \n"
+}

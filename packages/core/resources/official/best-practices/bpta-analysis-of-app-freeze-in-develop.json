@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-analysis-of-app-freeze-in-develop",
+  "title": "应用冻屏类问题分析",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analysis-of-app-freeze-in-develop",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analysis-of-app-freeze-in-develop.md",
+  "textHash": "a957aea8f6dc31104d6963964b216eac5939e8d8037ee4c15b2d92dfbe1d6f4a",
+  "acquiredAt": "2026-11-02T04:38:19.153368+00:00",
+  "depth": 2,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-analysis-in-develop",
+  "text": "# 应用冻屏类问题分析\n\n* **[应用冻屏问题排查方法](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-app-freeze-way)**   \n* **[栈顶在方舟运行时的应用冻屏问题定位实践](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-app-freeze-ark-runtime)**   \n* **[开发态快速定位AppFreeze冻屏](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-app-freeze-in-develop)**   \n"
+}

@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-solutions-to-special-issues",
+  "title": "专项问题解决方案",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-solutions-to-special-issues",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-solutions-to-special-issues.md",
+  "textHash": "0c56c7ff531d3341c0a47edd7e8b7105134c3cba6992c0b22aee5bd027979f56",
+  "acquiredAt": "2026-11-02T04:37:37.928667+00:00",
+  "depth": 0,
+  "parent": null,
+  "text": "# 专项问题解决方案\n\n* **[应用闪屏解决方案](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-screen-flicker-solution)**   \n* **[Image白块解决方案](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-image-white-lump-solution)**   \n"
+}

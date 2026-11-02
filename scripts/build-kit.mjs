@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -31,22 +30,12 @@ export function ensureKit(root) {
     const previous = JSON.parse(fs.readFileSync(stamp, 'utf8'));
     if (previous.identity === identity && previous.har === hash(fs.readFileSync(har))) return har;
   }
-  // 临时编译工程只包含产品源码，并在成功与失败时回收。
-  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'ohmate-kit-compile-'));
-  try {
-    const isolatedProject = path.join(workspace, 'packages/OHMateDebugKit');
-    fs.cpSync(project, isolatedProject, { recursive: true, filter: candidate =>
-      !path.relative(project, candidate).split(path.sep).some(part => omitted.has(part)) });
-    fs.mkdirSync(path.join(workspace, 'build/node'), { recursive: true });
-    fs.writeFileSync(path.join(workspace, 'build/node/hvigor-plugin.cjs'), plugin);
-    execFileSync('devecocli', ['build', '--modules', 'debugkit', '--build-mode', 'debug'],
-      { cwd: isolatedProject, stdio: 'inherit', timeout: 180000 });
-    const output = path.join(isolatedProject, 'debugkit/build/default/outputs/default/debugkit.har');
-    if (!fs.existsSync(output)) throw Error('KIT_MISSING: 官方构建未输出HAR');
-    fs.copyFileSync(output, har);
-    fs.writeFileSync(stamp, JSON.stringify({ identity, har: hash(fs.readFileSync(har)) }, null, 2));
-    return har;
-  } finally {
-    fs.rmSync(workspace, { recursive: true, force: true });
-  }
+  // HAR 与消费者共同使用唯一验证工程；构建产物留在被忽略的 build 目录。
+  execFileSync('devecocli', ['build', '--modules', 'debugkit', '--build-mode', 'debug'],
+    { cwd: project, stdio: 'inherit', timeout: 180000 });
+  const output = path.join(project, 'debugkit/build/default/outputs/default/debugkit.har');
+  if (!fs.existsSync(output)) throw Error('KIT_MISSING: 官方构建未输出HAR');
+  fs.copyFileSync(output, har);
+  fs.writeFileSync(stamp, JSON.stringify({ identity, har: hash(fs.readFileSync(har)) }, null, 2));
+  return har;
 }

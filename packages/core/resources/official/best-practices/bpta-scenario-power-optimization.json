@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-scenario-power-optimization",
+  "title": "功耗场景优化案例",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-scenario-power-optimization",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-scenario-power-optimization.md",
+  "textHash": "03a1d06d26b1cbf9ec01ccff2e21246ff6379f43c9d6b4da4dba068024ee0bc9",
+  "acquiredAt": "2026-11-02T04:37:37.937167+00:00",
+  "depth": 0,
+  "parent": null,
+  "text": "# 功耗场景优化案例\n\n* **[Vsync低功耗优化](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-vsync-power-optimization)**   \n* **[Buffer低功耗优化](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-buffer-power-optimization)**   \n"
+}

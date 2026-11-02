@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-sanitizer-fault-mode",
+  "title": "地址越界故障模式说明",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-sanitizer-fault-mode",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-sanitizer-fault-mode.md",
+  "textHash": "bab1fa863106496a93ec4779bff1ad463d50779d7e994db7475196b2ea90608c",
+  "acquiredAt": "2026-11-02T04:38:14.295029+00:00",
+  "depth": 2,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-fault-log",
+  "text": "# 地址越界故障模式说明\n\n* **[地址越界故障模式概述](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-sanitizer-overview-fault-mode)**   \n* **[内存越界访问故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-memory-overflow-fault-mode)**   \n* **[内存释放后访问故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-memory-uaf-fault-mode)**   \n* **[内存重复释放故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-memory-double-free-fault-mode)**   \n* **[内存释放地址异常故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-memory-invalid-free-fault-mode)**   \n* **[文件句柄非法关闭故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-fd-invalid-close-fault-mode)**   \n* **[未定义异常访问故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-undefined-behavior-fault-mode)**   \n* **[数据竞争异常访问故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-data-race-fault-mode)**   \n"
+}

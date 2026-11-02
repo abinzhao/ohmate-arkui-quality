@@ -1,6 +1,6 @@
 {
   "app": {
-    "bundleName": "io.ohmate.debug.demo",
+    "bundleName": "io.ohmate.quality.validation",
     "vendor": "example",
     "versionCode": 1000000,
     "versionName": "1.0.0",

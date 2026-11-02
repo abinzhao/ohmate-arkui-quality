@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-app-analyzer",
+  "title": "应用体检",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-app-analyzer",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-app-analyzer.md",
+  "textHash": "17c6d9af947c4501e52bfc28d338ab399cc612f30354b58921c526f6064297d1",
+  "acquiredAt": "2026-11-02T04:38:10.170661+00:00",
+  "depth": 2,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-develop-detection",
+  "text": "# 应用体检\n\n应用体检请参考：[应用与元服务体检](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-app-analyzer)。\n\n"
+}

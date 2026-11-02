@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-performance-optimization",
+  "title": "性能优化",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-performance-optimization",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-performance-optimization.md",
+  "textHash": "fa587419be66418136c8086e2d64134e823a3730ce5f0a749bb4fb97d2cd100e",
+  "acquiredAt": "2026-11-02T04:37:37.924538+00:00",
+  "depth": 0,
+  "parent": null,
+  "text": "# 性能优化\n\n* **[感知流畅优化](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-perceived-smoothness)**   \n* **[渲染范围控制](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-control-rendering-range)**   \n* **[布局节点减少](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-reduce-layout-nodes)**   \n* **[组件绘制优化](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-pptimized-component-drawing)**   \n* **[状态刷新控制](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-state-refresh)**   \n* **[动画帧率优化](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-animation-frame)**   \n* **[并发能力使用](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-concurrency-capability)**   \n* **[资源提前加载](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-preloading-resources)**   \n* **[运行效率提高](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-improve-running-efficiency)**   \n* **[耗时操作减少](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-reduce-time-consuming)**   \n* **[操作延时触发](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-delayed-trigger-operation)**   \n"
+}

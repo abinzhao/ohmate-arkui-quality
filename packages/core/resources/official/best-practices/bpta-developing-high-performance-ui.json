@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-developing-high-performance-ui",
+  "title": "界面渲染性能优化",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-developing-high-performance-ui",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-developing-high-performance-ui.md",
+  "textHash": "afb1f7942b1c692de73251b342a3e05e30052a9e6e55fec2eaf755a762d40318",
+  "acquiredAt": "2026-11-02T04:37:37.924717+00:00",
+  "depth": 0,
+  "parent": null,
+  "text": "# 界面渲染性能优化\n\n* **[组件嵌套优化](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-component-nesting-optimization)**   \n* **[懒加载优化性能](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-lazyforeach-optimization)**   \n* **[UI组件性能优化](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-ui-component-performance-optimization)**   \n* **[主线程耗时操作优化](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-time-optimization-of-the-main-thread)**   \n* **[高负载场景分帧渲染](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-dispose-highly-loaded-component-render)**   \n* **[长列表加载丢帧优化](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-best-practices-long-list)**   \n* **[瀑布流加载丢帧优化](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-waterflow-performance-optimization)**   \n* **[Grid组件加载丢帧优化](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-improve_grid_performance)**   \n* **[Swiper组件加载丢帧优化](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-swiper_high_performance_development_guide)**   \n"
+}

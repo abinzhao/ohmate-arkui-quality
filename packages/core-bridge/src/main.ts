@@ -2,7 +2,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { contentHash, validateMessage, MAX_MESSAGE_BYTES, SCHEMA_VERSION, CORE_VERSION, type BridgeMessage } from '@ohmate/contracts';
 import { executeTask, KnowledgeIndex, redact, crash, crashModelSchema, type CrashInput } from '@ohmate/core';
 import { runAgent, type AgentInput } from './agent.js';
-import { localModel, traeModel, traeTextModel, type TraeConfig } from './agent-providers.js';
+import { localModel, deepseekModel, deepseekTextModel, traeModel, traeTextModel, type TraeConfig } from './agent-providers.js';
 import { fileURLToPath } from 'node:url';
 
 /** 独立 worker 隔离解析，控制通道始终可取消；不会长期阻塞 stdin。 */
@@ -18,6 +18,7 @@ if (!isMainThread) {
       const model = provider.type === 'trae-cli'
         ? traeModel(provider as TraeConfig, (pid, active) => parentPort!.postMessage({ internal: 'child', pid, active }))
         : provider.type === 'local' ? localModel({ endpoint: provider.endpoint!, model: provider.model! })
+        : provider.type === 'deepseek' ? deepseekModel({ endpoint: provider.endpoint!, model: provider.model! })
         : (() => { throw Error('MODEL_PROVIDER'); })();
       const knowledge = await KnowledgeIndex.load(fileURLToPath(new URL('./knowledge.json.gz', import.meta.url)));
       return runAgent(payload as unknown as AgentInput, { model, knowledge, signal: controller.signal, onEvent: event =>
@@ -25,7 +26,9 @@ if (!isMainThread) {
           messageType: 'progress', progress: Math.min(0.95, event.turn / 11), payload: { agentEvent: event } }) });
     })() : request.taskType === 'crash' && request.payload?.provider !== undefined ? await (async () => {
       const payload = request.payload!;
-      const provider = payload.provider as TraeConfig & { type: string };
+      const provider = payload.provider as TraeConfig & { type: string; endpoint?: string };
+      if (provider?.type === 'deepseek') return crash({ ...payload as unknown as CrashInput, model: undefined,
+        signal: controller.signal, modelTransport: deepseekTextModel({ endpoint: provider.endpoint!, model: provider.model! }) });
       if (!provider || provider.type !== 'trae-cli') throw Error('MODEL_PROVIDER');
       const transport = traeTextModel(provider, crashModelSchema, (pid, active) =>
         parentPort!.postMessage({ internal: 'child', pid, active }));

@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-resource-and-storage-optimization",
+  "title": "资源与存储优化",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-resource-and-storage-optimization",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-resource-and-storage-optimization.md",
+  "textHash": "5c556742933c89e2826d424e64106e2ce2f288f29b61a02f54647e41ca4f1aa0",
+  "acquiredAt": "2026-11-02T04:37:37.926635+00:00",
+  "depth": 0,
+  "parent": null,
+  "text": "# 资源与存储优化\n\n* **[应用包体积优化](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-decrease_pakage_size)**   \n* **[应用内存占用优化](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-memory-optimization)**   \n* **[图片资源加载优化](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-texture-compression-improve-performance)**   \n* **[文件上传下载优化](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-file-upload-and-download-performance)**   \n"
+}

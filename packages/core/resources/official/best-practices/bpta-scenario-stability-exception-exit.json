@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-scenario-stability-exception-exit",
+  "title": "应用异常退出类问题案例",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-scenario-stability-exception-exit",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-scenario-stability-exception-exit.md",
+  "textHash": "3ee65904c3a60895789bcac8c8f6b55be107149e238ed63af1fcfdacbb5fe745",
+  "acquiredAt": "2026-11-02T04:38:02.920466+00:00",
+  "depth": 1,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-scenario-stability",
+  "text": "# 应用异常退出类问题案例\n\n* **[CppCrash类问题案例](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-scenario-stability-cppcrash)**   \n* **[JS Crash类问题案例](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-scenario-stability-jscrash)**   \n"
+}

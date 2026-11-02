@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-operate-event",
+  "title": "稳定性事件接入",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-operate-event",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-operate-event.md",
+  "textHash": "ccb6af8cdaca1929f1e87b849941bdff65450d9e496cad2bfbc8d6d1b9631064",
+  "acquiredAt": "2026-11-02T04:38:03.837147+00:00",
+  "depth": 1,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-operate",
+  "text": "# 稳定性事件接入\n\n* **[应用事件](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-operate-app-event)**   \n"
+}

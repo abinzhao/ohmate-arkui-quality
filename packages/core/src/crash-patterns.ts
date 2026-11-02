@@ -3,13 +3,15 @@ export interface CrashFacts {
   family: 'js' | 'native' | 'unknown'; errorName?: string; message?: string; code?: string;
   signal?: string; signalCode?: string; at?: string; sessionId?: string; frames: CrashFrame[];
   fatalMessage?: string; detector?: string; detectorMessage?: string;
+  faultAddress?: string; nativeHint?: string;
   timeline: { at: string; event: string }[];
 }
 export interface FaultPattern {
   id: string; mechanism: string; family: 'js' | 'native'; name: string; version: string;
   classification: 'mechanism' | 'signal';
+  acceptedErrorNames?: string[];
   trigger: { errorName?: string; message?: string; signal?: string; signalCode?: string;
-    fatalMessage?: string; detector?: string; detectorMessage?: string; frame?: string };
+    fatalMessage?: string; detector?: string; detectorMessage?: string; frame?: string; nativeHint?: string };
   required: string[]; exclusions: string[]; cause: string; fix: string; verify: string;
   source: { name: string; version: string; contentHash: string; section: string };
   positive: CrashFacts; negative: CrashFacts;
@@ -22,6 +24,8 @@ const GWP_SOURCE = { name: 'Huawei Reliability Technology Lab · hmos-cppcrash-a
   version: '2026-10-29 source snapshot', contentHash: '8d582aa9ffafbcaf3bba453285958b0bede247a9c35b3b708a6d766f2aa0ee38' };
 const RUNTIME_SOURCE = { name: 'Huawei Reliability Technology Lab · hmos-cppcrash-analysis/jsruntime.md',
   version: '2026-10-29 source snapshot', contentHash: '6b7c6847bf96cdaf4d1fdfa9bcc7ca7525a99a4096e658fa770e0032310cf0d2' };
+const JS_CASE_SOURCE = { name: 'Huawei · bpta-scenario-stability-jscrash',
+  version: '2026-11-02 official snapshot', contentHash: '24b8ee13422af9f4d3853709d3b1dc69c512840e7fe199191445dd7c0c10efaf' };
 // 每行一个可区分的失败机制；null/undefined 两种空值读取合并为同一模式，避免凑数。
 const jsRows: [string, string, string, string, string, string][] = [
   ['JS-UNDEFINED-READ', 'TypeError', 'Cannot (?:read property .+ of (?:undefined|null)|load property of null or undefined)', 'Cannot read property title of undefined', '空值属性读取', '读取前确认对象生命周期、加载分支和必需字段，缺值路径显式退出'],
@@ -106,11 +110,42 @@ export const PATTERNS: FaultPattern[] = [
     id, mechanism: id, family: 'js' as const, classification: 'mechanism' as const,
     name, version: 'HarmonyOS 6.0.0+; 具体 API 版本需结合调用核对',
     trigger: { errorName, message }, required: ['errorName', 'message', 'frames'], exclusions: ['错误类型不一致', '完整消息未匹配', '缺少崩溃帧'],
+    ...(id === 'JS-PROTOTYPE' ? { acceptedErrorNames: ['TypeError', 'ReferenceError'] } : {}),
     cause: name, fix, verify: '复现相同输入和调用路径，加入有效/无效边界回归，确认无同类 faultlog；不吞掉异常制造通过',
-    source: { ...JS_SOURCE, section: `${errorName} / ${name}` },
+    source: { ...(id === 'JS-PROTOTYPE' ? JS_CASE_SOURCE : JS_SOURCE), section: `${errorName} / ${name}` },
     positive: { family: 'js' as const, errorName, message: sample, frames: [{ raw: 'at example (entry/src/main/ets/pages/Index.ets:12:4)' }], timeline: [] },
     negative: { family: 'js' as const, errorName: 'UnmatchedError', message: sample, frames: [{ raw: 'at example' }], timeline: [] }
   })),
+  {
+    id: 'JS-BUSINESS-EXCEPTION', mechanism: 'uncaught-business-exception', family: 'js', classification: 'mechanism',
+    name: '未捕获的业务异常', version: 'HarmonyOS; Error / BusinessError faultlog',
+    acceptedErrorNames: ['Error', 'BusinessError'],
+    trigger: { errorName: 'BusinessError', message: '^BusinessError\\s+\\d+\\s*:\\s*\\S' },
+    required: ['errorName', 'message', 'code', 'frames'], exclusions: ['没有错误码', '消息与错误码冲突', '没有异常调用栈'],
+    cause: '业务异常沿调用栈逸出；具体操作失败原因待结合调用接口、入参和运行状态核对',
+    fix: '在实际抛出或异步拒绝边界处理异常，并依据相应 Kit 的错误码说明恢复；不以空 catch 吞掉失败',
+    verify: '补充调用源码及原始错误码，复现同一失败条件，验证错误反馈与恢复路径',
+    source: { ...JS_CASE_SOURCE, section: '未捕获异常 / BusinessError' },
+    positive: { family: 'js', errorName: 'Error', message: 'BusinessError 2501000: Operation failed.', code: '2501000',
+      frames: [{ raw: 'at operation' }], timeline: [] },
+    negative: { family: 'js', errorName: 'Error', message: 'BusinessError 2501000: Operation failed.', code: '201',
+      frames: [{ raw: 'at operation' }], timeline: [] }
+  },
+  {
+    id: 'NATIVE-NULL-ADDRESS', mechanism: 'signal/near-null-address', family: 'native', classification: 'signal',
+    name: '疑似空基址偏移访问', version: 'HarmonyOS Native faultlog; low address plus detector hint',
+    trigger: { signal: 'SIGSEGV', signalCode: 'SEGV_MAPERR', nativeHint: 'probably caused by NULL pointer dereference' },
+    required: ['signal', 'signalCode', 'faultAddress', 'nativeHint', 'frames'],
+    exclusions: ['缺少低地址或日志提示', '未核对寄存器和指令，不确认业务空指针来源'],
+    cause: '低地址和日志提示支持疑似空基址偏移访问；具体指针、所有权和未判空路径待核对',
+    fix: '核对故障指令基址寄存器、对象生命周期及调用源码，再修复失效路径',
+    verify: '使用匹配 BuildId 的符号、寄存器与反汇编确认，复跑对象缺失及生命周期边界',
+    source: { ...NATIVE_SOURCE, section: 'SIGSEGV / SEGV_MAPERR · NULL address evidence' },
+    positive: { family: 'native', signal: 'SIGSEGV', signalCode: 'SEGV_MAPERR', faultAddress: '0x4',
+      nativeHint: 'probably caused by NULL pointer dereference', frames: [{ raw: '#00 pc 1 libsample.so' }], timeline: [] },
+    negative: { family: 'native', signal: 'SIGSEGV', signalCode: 'SEGV_MAPERR', faultAddress: '0x12345678',
+      nativeHint: 'probably caused by NULL pointer dereference', frames: [{ raw: '#00 pc 1 libsample.so' }], timeline: [] }
+  },
   ...([
     ['NATIVE-HEAP-UAF', 'Use After Free', '堆内存释放后访问', '还原申请/释放/再访问链，修复对象所有权及异步回调取消与跨线程同步'],
     ['NATIVE-DOUBLE-FREE', 'Double Free', '堆内存重复释放', '检查同一指针的释放责任，保持唯一所有者并排除重复销毁路径'],
@@ -170,9 +205,14 @@ export function matchPatterns(facts: CrashFacts) {
     Object.entries(pattern.trigger).every(([key, value]) => {
       if (key === 'frame') return facts.frames.some(frame => new RegExp(value, 'i').test(frame.raw));
       const actual = facts[key as keyof CrashFacts];
+      if (key === 'errorName' && pattern.acceptedErrorNames && typeof actual === 'string')
+        return pattern.acceptedErrorNames.includes(actual);
       return typeof actual === 'string' && (['message', 'fatalMessage', 'detectorMessage'].includes(key) ?
         new RegExp(value, 'i').test(actual) : actual === value);
-    }) && (pattern.id !== 'NATIVE-VM-THREAD' || (() => {
+    }) && pattern.required.every(key => key === 'frames' || !!facts[key as keyof CrashFacts]) &&
+    (pattern.id !== 'JS-BUSINESS-EXCEPTION' || /^BusinessError\s+(\d+)\s*:/.exec(facts.message ?? '')?.[1] === facts.code) &&
+    (pattern.id !== 'NATIVE-NULL-ADDRESS' || /^0x[\da-f]+$/i.test(facts.faultAddress ?? '') && Number(facts.faultAddress) < 4096) &&
+    (pattern.id !== 'NATIVE-VM-THREAD' || (() => {
       const threads = /thread:(\d+) currentThread:(\d+)/.exec(facts.fatalMessage ?? '');
       return !!threads && threads[1] !== threads[2];
     })()))

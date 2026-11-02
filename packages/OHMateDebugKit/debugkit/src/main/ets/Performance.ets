@@ -52,7 +52,7 @@ export class PerformanceMonitor {
   private timer: number = -1;
   private captureAt: number = -Infinity;
   private frameStartedAt: number = 0;
-  private lastFrame: number = 0;
+  private lastFrame: number = -1;
   private frameCount: number = 0;
   private frameGap: number = 0;
   private healthySamples: number = 0;
@@ -79,7 +79,7 @@ export class PerformanceMonitor {
     this.generation++; this.active = active; this.automatic = automatic;
     this.healthySamples = 0;
     if (this.timer >= 0) { clearTimeout(this.timer); this.timer = -1; }
-    this.frameStartedAt = this.clock(); this.frameCount = 0; this.lastFrame = 0; this.frameGap = 0;
+    this.frameStartedAt = this.clock(); this.frameCount = 0; this.lastFrame = -1; this.frameGap = 0;
     this.status = active ? (this.heavyPaused ? 'degraded' : 'collecting') : 'stopped';
     if (active && automatic) { this.schedule(); }
   }
@@ -104,8 +104,8 @@ export class PerformanceMonitor {
   }
   /** Observe real window drawing; the legacy fps field is callback rate, not display FPS. */
   frame(timestamp: number): void {
-    if (!this.active || !Number.isFinite(timestamp)) { return; }
-    if (this.lastFrame > 0) { this.frameGap = Math.max(this.frameGap, timestamp - this.lastFrame); }
+    if (!this.active || !Number.isFinite(timestamp) || timestamp < 0 || timestamp <= this.lastFrame) { return; }
+    if (this.lastFrame >= 0) { this.frameGap = Math.max(this.frameGap, timestamp - this.lastFrame); }
     this.lastFrame = timestamp; this.frameCount++;
   }
   private schedule(): void {
@@ -132,7 +132,8 @@ export class PerformanceMonitor {
       sample.frameWindowMs = Math.max(0, sample.timestamp - this.frameStartedAt);
       sample.fps = this.frameCount && sample.frameWindowMs > 0 ? this.frameCount * 1000 / sample.frameWindowMs : -1;
       sample.maxFrameGapMs = this.frameGap;
-      this.frameCount = 0; this.frameGap = 0; this.lastFrame = 0; this.frameStartedAt = sample.timestamp;
+      // Keep the previous real callback across sampling boundaries; only lifecycle changes reset it.
+      this.frameCount = 0; this.frameGap = 0; this.frameStartedAt = sample.timestamp;
       this.history.push(sample);
       while (this.history.length > this.budget.maxSamples || byteLength(JSON.stringify(this.history)) > this.budget.maxBytes) {
         this.history.shift();
@@ -140,6 +141,7 @@ export class PerformanceMonitor {
       if (sample.maxFrameGapMs > 50) {
         this.events.record('frame-gap', '窗口绘制回调间隔 ' + sample.maxFrameGapMs + 'ms；非系统掉帧结论');
       }
+      this.status = this.heavyPaused ? 'degraded' : 'collecting';
       if (sample.sampleCostMs / this.intervalMs * 100 > this.budget.maxWorkPercent) {
         this.healthySamples = 0;
         this.intervalMs = Math.min(10000, this.intervalMs * 2); this.heavyPaused = true;

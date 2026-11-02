@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-fault-log",
+  "title": "稳定性故障模式说明",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-fault-log",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-fault-log.md",
+  "textHash": "2223b928cee0a5e0c9c3c8c31243d19116b6829aa4fa46b5c014852548cb19ba",
+  "acquiredAt": "2026-11-02T04:37:59.328654+00:00",
+  "depth": 1,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-analysis",
+  "text": "# 稳定性故障模式说明\n\n* **[CppCrash故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-cppcrash-fault-mode)**   \n* **[地址越界故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-sanitizer-fault-mode)**   \n* **[应用冻屏故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-freeze-fault-mode)**   \n* **[内存泄漏故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-memleak-fault-mode)**   \n* **[线程泄漏故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-threadleak-fault-mode)**   \n* **[句柄泄漏故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-fdleak-fault-mode)**   \n* **[JS Crash故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-jscrash-fault-mode)**   \n"
+}

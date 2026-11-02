@@ -9,6 +9,18 @@ export function analyzeDiagnostics(text: string, knowledge: KnowledgeIndex) {
   const locations = [...log.matchAll(/([^\s()]+?\.(?:ets|ts|cpp|h|js)):(\d+)(?::(\d+))?/g)]
     .slice(0, 50).map(match => ({ file: match[1], line: +match[2], column: +(match[3] ?? 1) }));
   const signals = [
+    { pattern: /APP_LAUNCH|冷启动|启动耗时|startup.*(?:slow|duration)/i,
+      category: 'startup-performance', need: 'APP_LAUNCH 原始事件、启动类型与时间段、首帧定义、冷/热启动同条件基线；会话时长不能作为冷启动耗时' },
+    { pattern: /MAIN_THREAD_JANK|主线程.*(?:超时|耗时|阻塞)/i,
+      category: 'main-thread-jank', need: '系统 MAIN_THREAD_JANK 事件及对应 Trace，确认同步I/O、序列化、布局或锁等待占用' },
+    { pattern: /SCROLL_JANK|滑动.*(?:丢帧|卡顿)/i,
+      category: 'scroll-jank', need: 'SCROLL_JANK 事件、滑动起止及帧时间、设备刷新率；窗口绘制回调频率不能代替系统FPS' },
+    { pattern: /BATTERY_USAGE|POWER_OVERLIMIT|功耗|耗电|传感器.*后台|后台.*传感器/i,
+      category: 'power', need: '同场景功耗报告、前后台边界、CPU/Vsync/传感器订阅生命周期、温度与电量；禁止从单次CPU值推导功耗' },
+    { pattern: /Permission denied|PERMISSION_DENIED|权限.*(?:拒绝|失败)|requestPermissionsFromUser/i,
+      category: 'permission', need: '准确错误码、调用API、module权限声明、授权结果和拒绝后的恢复路径，不记录用户标识或凭证' },
+    { pattern: /fileAccess|mixedMode|mixed.?content|SSL.*(?:error|fail)|证书.*(?:错误|失败)|JavaScriptProxy/i,
+      category: 'arkweb-security', need: '可信页面来源、文件访问/混合内容/证书处理与JS桥白名单；配置线索不能单独证明漏洞' },
     { pattern: /APPFREEZE|INPUT_BLOCK|LIFECYCLE_TIMEOUT|THREAD_BLOCK|BUSS?INESS_THREAD_BLOCK/i,
       category: 'freeze', need: '完整 faultlog、同时间采样栈、系统负载/内存/温度与主线程调用链' },
     { pattern: /OutOfMemory|JS heap|Heap.*limit|rawheap|heapsnapshot/i,

@@ -5,6 +5,12 @@ import { spawnSync } from 'node:child_process';
 // 只清理由本仓库构建/测试工具拥有的目录；不跟随链接，不遍历用户工程。
 export async function listCleanTargets(root, { dependencies = false, dist = true } = {}) {
   const targets = [];
+  const trackedResult = spawnSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' });
+  if (trackedResult.status !== 0) throw Error(trackedResult.stderr || '无法读取 Git 跟踪范围');
+  const tracked = trackedResult.stdout.split('\0').filter(Boolean);
+  function hasTrackedContent(relative) {
+    return tracked.some(file => file === relative || file.startsWith(`${relative}/`));
+  }
   async function ordinary(relative) {
     let current = root;
     for (const part of relative.split('/')) {
@@ -14,11 +20,12 @@ export async function listCleanTargets(root, { dependencies = false, dist = true
     }
     return true;
   }
-  async function add(relative) { if (await ordinary(relative)) targets.push(relative); }
+  async function add(relative) {
+    if (!hasTrackedContent(relative) && await ordinary(relative)) targets.push(relative);
+  }
   for (const name of ['build', 'coverage', '.DS_Store', 'docs', 'tests', 'demo', 'demos', 'fixtures',
     'acceptance', 'evidence', '.acceptance', '.evidence', '.tech-proposal',
-    'adapters/deveco/src/test', 'packages/OHMateDebugKit/entry',
-    'packages/OHMateDebugKit/debugkit/src/ohosTest']) await add(name);
+    'adapters/deveco/src/test']) await add(name);
   for (const entry of await fs.readdir(root, { withFileTypes: true }))
     if (entry.isFile() && /\.(?:md|har|hap|hsp|app|abc|zip|tgz|tar|gz|log|sarif|junit\.xml|rawheap|heapsnapshot|htrace|cpuprofile|class)$/.test(entry.name) &&
       !['AGENTS.md', 'README.md', 'LICENSE.md', 'NOTICE.md'].includes(entry.name))
@@ -32,7 +39,9 @@ export async function listCleanTargets(root, { dependencies = false, dist = true
   if (dependencies) await add('node_modules');
   if (dist) await add('dist');
   for (const name of ['build', '.gradle', '.kotlin', '.DS_Store']) await add(`adapters/deveco/${name}`);
-  const generated = new Set(['build', '.hvigor', '.preview', '.test', '.DS_Store', 'BuildProfile.ets', '__pycache__']);
+  const generated = new Set([
+    'build', '.cache', '.hvigor', '.idea', '.preview', '.test', '.DS_Store', 'BuildProfile.ets', '__pycache__'
+  ]);
   if (dependencies) generated.add('oh_modules');
   async function walk(relative) {
     if (!await ordinary(relative)) return;

@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-runtime-freeze-detection",
+  "title": "应用冻屏类问题检测方法",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-runtime-freeze-detection",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-runtime-freeze-detection.md",
+  "textHash": "023b283e2702790c0b8cde0504b03e49ecac913510a76d200c3bfe951ecc6b9c",
+  "acquiredAt": "2026-11-02T04:38:12.361601+00:00",
+  "depth": 2,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-runtime-detection",
+  "text": "# 应用冻屏类问题检测方法\n\n## 应用冻屏定义\n\n用户在使用应用时，如果出现点击无反应或应用无响应等情况，并且持续时间超过一定限制，就会被定义为应用冻屏（AppFreeze），即应用无响应或卡死。\n\n## 实现原理\n\n可参看[AppFreeze（应用冻屏）检测](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/appfreeze-guidelines)。\n\n## 订阅应用冻屏事件\n\n可参看[应用冻屏事件](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/freeze-events)。\n\n"
+}

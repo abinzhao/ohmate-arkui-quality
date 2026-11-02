@@ -20,7 +20,7 @@ const components = new Set(['Column', 'Row', 'Stack', 'Flex', 'Text', 'Button', 
   'Grid', 'GridItem', 'Scroll', 'Swiper', 'Tabs', 'TabContent', 'Navigation', 'NavDestination',
   'TextInput', 'TextArea', 'Toggle', 'Checkbox', 'Progress', 'LoadingProgress', 'Blank', 'Divider', 'Select', 'Slider']);
 const reactive = new Set(['State', 'Local', 'Param', 'Prop', 'Link', 'ObjectLink', 'Provide', 'Consume']);
-export const RULE_VERSION = '0.2.1';
+export const RULE_VERSION = '0.4.0';
 const englishRules: Record<string, [string, string]> = {
   'ARKUI-NESTING-DEPTH': ['Component nesting exceeds the configured review depth.',
     'Review layout responsibilities and reusable boundaries; static nesting does not prove runtime jank.'],

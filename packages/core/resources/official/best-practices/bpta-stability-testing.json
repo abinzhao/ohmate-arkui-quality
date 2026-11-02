@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-testing",
+  "title": "稳定性测试",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-testing",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-testing.md",
+  "textHash": "97ec3b04191e877df20cb8e4c1fba5087ad923bef013da7b1718c15a4e2c286f",
+  "acquiredAt": "2026-11-02T04:38:10.923435+00:00",
+  "depth": 2,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-develop-detection",
+  "text": "# 稳定性测试\n\n* **[使用DevEco Testing进行稳定性测试](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-deveco-testing)**   \n"
+}

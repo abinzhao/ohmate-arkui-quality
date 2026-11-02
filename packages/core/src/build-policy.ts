@@ -23,7 +23,8 @@ export function buildPolicy(text: string, product: string, buildMode: string, re
   if (!Array.isArray(products) || products.length > 64 || products.some(p => typeof p !== 'string' || !p.trim()))
     throw Error('CONFIG: productionProducts');
   if (!['auto', 'on', 'off'].includes(request)) throw Error('ENVIRONMENT: OHMATE_DEBUG_KIT 仅接受 auto/on/off');
-  if (!['debug', 'release'].includes(buildMode)) throw Error('BUILD_MODE: Kit仅支持明确debug/release模式');
+  if (!['debug', 'release', 'test'].includes(buildMode))
+    throw Error('BUILD_MODE: Kit仅支持明确debug/release/test模式');
   const production = buildMode === 'release' || products.includes(product);
   if (products.includes(product) && buildMode !== 'release') throw Error('PRODUCTION: 生产产品禁止debug构建');
   if (production && request === 'on') throw Error('PRODUCTION: 生产构建禁止强制开启Kit');

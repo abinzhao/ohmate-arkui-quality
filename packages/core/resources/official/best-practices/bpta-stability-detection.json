@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-detection",
+  "title": "稳定性检测",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-detection",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-detection.md",
+  "textHash": "5e7877fc8374d165da4579ecdac38382f2510a3fef238a8975ab4f53674778b4",
+  "acquiredAt": "2026-11-02T04:37:37.938265+00:00",
+  "depth": 0,
+  "parent": null,
+  "text": "# 稳定性检测\n\n* **[开发态稳定性检测](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-develop-detection)**   \n* **[运行态稳定性检测](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-runtime-detection)**   \n"
+}

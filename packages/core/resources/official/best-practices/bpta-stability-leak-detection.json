@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-leak-detection",
+  "title": "资源泄漏类问题检测",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-leak-detection",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-leak-detection.md",
+  "textHash": "f6f5c0d55adc5451045db5adfc877bed4b73cf134381b9637142192fc7644abd",
+  "acquiredAt": "2026-11-02T04:38:08.710004+00:00",
+  "depth": 2,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-develop-detection",
+  "text": "# 资源泄漏类问题检测\n\n* **[内存泄漏类问题检测方法](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-memleak-detection-overview)**   \n* **[文件句柄泄漏类问题检测方法](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-file-handle-detection)**   \n* **[线程泄漏类问题检测方法](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-thread-leak-detection)**   \n"
+}

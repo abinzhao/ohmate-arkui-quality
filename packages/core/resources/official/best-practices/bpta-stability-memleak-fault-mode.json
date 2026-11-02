@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-memleak-fault-mode",
+  "title": "内存泄漏故障模式说明",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-fault-mode",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-fault-mode.md",
+  "textHash": "04e44d50b1ffdf5e249b0f68f6edda0fdaf190e175bf7ede3d4862308bc74827",
+  "acquiredAt": "2026-11-02T04:38:15.141803+00:00",
+  "depth": 2,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-fault-log",
+  "text": "# 内存泄漏故障模式说明\n\n* **[ArkTS内存泄漏故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-memleak-arkts-fault-mode)**   \n* **[RSS内存泄漏故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-rssleak-fault-mode)**   \n* **[泛PSS内存泄漏故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-extpssleak-fault-mode)**   \n* **[DMA内存泄漏故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-dmaleak-fault-mode)**   \n* **[ASHMEM内存泄漏故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-ashmemleak-fault-mode)**   \n* **[GPU内存泄漏故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-gpuleak-fault-mode)**   \n* **[ArkWeb OOM故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-arkweb-oom-fault-mode-description)**   \n* **[JSVM OOM故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-jsvm-oom-fault-mode-description)**   \n"
+}

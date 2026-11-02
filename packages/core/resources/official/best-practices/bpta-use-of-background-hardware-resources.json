@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-use-of-background-hardware-resources",
+  "title": "后台硬件资源合理使用",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-use-of-background-hardware-resources",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-use-of-background-hardware-resources.md",
+  "textHash": "d47fc329ac14c1d73788641d3618ef8ccaa2d449ffb14f6a15b4bf9add3527b0",
+  "acquiredAt": "2026-11-02T04:38:07.362432+00:00",
+  "depth": 2,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-low-power-consumption-of-background-tasks",
+  "text": "# 后台硬件资源合理使用\n\n* **[控制后台进程CPU使用率](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-controlling-background-process-cpu)**   \n* **[蓝牙资源合理使用](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-reasonable-bluetooth-use)**   \n* **[网络资源合理使用](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-reasonable-network-use)**   \n* **[音频资源合理使用](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-reasonable-audio-use)**   \n* **[GPS资源合理使用](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-reasonable-gps-use)**   \n* **[传感器资源合理使用](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-reasonable-sensor-use)**   \n"
+}

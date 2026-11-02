@@ -4,6 +4,13 @@ import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { validateLocalEndpoint, redact } from '@ohmate/core';
 import { validateDecision, redactValue, type AgentModel, type AgentDecision } from './agent.js';
+import { deepseekTextModel } from './deepseek.js';
+export { deepseekTextModel };
+
+export function deepseekModel(config: { endpoint: string; model: string }): AgentModel {
+  const transport = deepseekTextModel(config);
+  return { async complete(messages, signal) { return decision(await transport.complete(messages, signal)); } };
+}
 
 const argumentsProperties = {
   path: { type: ['string', 'null'] }, query: { type: ['string', 'null'] }, text: { type: ['string', 'null'] },

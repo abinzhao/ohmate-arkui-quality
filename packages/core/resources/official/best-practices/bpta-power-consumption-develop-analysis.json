@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-power-consumption-develop-analysis",
+  "title": "开发态功耗检测",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-power-consumption-develop-analysis",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-power-consumption-develop-analysis.md",
+  "textHash": "dae5f8784fb98519242c4bb74c4ab9503133714c442fb0b39a22b8460e605912",
+  "acquiredAt": "2026-11-02T04:37:37.932417+00:00",
+  "depth": 0,
+  "parent": null,
+  "text": "# 开发态功耗检测\n\n* **[场景功耗测试](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-application-power-test)**   \n* **[功耗基础质量测试](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-power-basic-quality-test)**   \n"
+}

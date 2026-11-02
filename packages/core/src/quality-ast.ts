@@ -3,11 +3,14 @@ import { type ArkParser, type AstNode } from './parser.js';
 import { QualityAnalysis } from './quality-analysis.js';
 import { type QualityLimits } from './quality-inputs.js';
 import { type QualitySdk, rootUiCall, sourceNames } from './quality-sdk.js';
+import { analyzePerformanceAst } from './quality-performance.js';
 
 const reactive = new Set(['State', 'Local', 'Param', 'Prop', 'Link', 'ObjectLink', 'Provide', 'Consume', 'Provider', 'Consumer', 'StorageLink', 'StorageProp']);
 const v1 = new Set(['State', 'Prop', 'Link', 'ObjectLink', 'Provide', 'Consume', 'StorageLink', 'StorageProp', 'Watch']);
 const performanceSource = 'harmonyos-ui-dev-debug-tuning/text/17-rendering-list-performance.md';
 const stateSource = 'harmonyos-ui-dev-debug-tuning/text/07-high-performance.md';
+const frequentCallbacks = new Set(['onScroll', 'onDidScroll', 'onWillScroll', 'onScrollIndex', 'onScrollFrameBegin',
+  'onTouch', 'onAreaChange', 'onSizeChange']);
 export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, source: AstNode, snapshot: TextSnapshot,
   sdk: QualitySdk, limits: QualityLimits, targetApi: number | null) {
   const k = parser.SyntaxKind, text = (node: AstNode) => node?.getText(source) ?? '';
@@ -43,6 +46,26 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
       !local.has(text(root.expression)) && sdk.declarations.has(`${text(root.expression)}Attribute`) && renders(node, true) ? root : undefined;
   };
   const report = analysis.node.bind(analysis);
+  const shadowed = (name: string, node: AstNode): boolean => {
+    for (let p = node.parent; p; p = p.parent) {
+      if (p.parameters?.some((parameter: AstNode) => text(parameter.name) === name)) return true;
+      if (p.statements?.some((statement: AstNode) =>
+        statement.kind === k.VariableStatement &&
+        statement.declarationList.declarations.some((d: AstNode) => text(d.name) === name))) return true;
+    }
+    return false;
+  };
+  const frequentCallback = (node: AstNode): AstNode => {
+    for (let p = node.parent; p; p = p.parent) {
+      if ([k.ArrowFunction, k.FunctionExpression].includes(p.kind)) {
+        const call = p.parent, root = uiRoot(call);
+        return root && call.kind === k.CallExpression && call.expression?.kind === k.PropertyAccessExpression &&
+          call.arguments?.[0] === p && frequentCallbacks.has(text(call.expression.name)) &&
+          sdk.supports(text(root.expression), text(call.expression.name)) === true ? call : undefined;
+      }
+      if ([k.MethodDeclaration, k.FunctionDeclaration].includes(p.kind)) return undefined;
+    }
+  };
   const sdkEvidence = (finding: ReturnType<typeof report>, declarationFile: string) => {
     const snapshot = sdk.files.find(file => file.file === declarationFile);
     if (finding && snapshot) finding.evidence.push(`source:SDK/ets/component/${declarationFile}:${snapshot.contentHash.slice(0, 12)}`);
@@ -58,22 +81,39 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
   analysis.missing('state-granularity', '仅统计直接 SDK 组件构造消费；自定义组件、跨文件依赖及生成器回调未展开',
     'Only direct SDK component constructor consumers were counted; custom components, cross-file dependencies and generator callbacks were not expanded');
   function visit(node: AstNode) {
-    if (node.kind === k.CallExpression && node.expression?.kind === k.PropertyAccessExpression && renders(node)) {
+    if (node.kind === k.CallExpression && node.expression?.kind === k.PropertyAccessExpression) {
       const receiver = text(node.expression.expression), method = text(node.expression.name);
-      if (receiver === 'JSON' && method === 'stringify' && !local.has('JSON'))
+      const jsonWork = receiver === 'JSON' && ['parse', 'stringify'].includes(method) &&
+        !local.has('JSON') && !shadowed('JSON', node);
+      const syncIo = fileBindings.has(receiver) && !shadowed(receiver, node) &&
+        /^(?:open|close|read|write|readText|stat|access|listFile|mkdir|unlink|rename|copyFile|fsync)Sync$/.test(method);
+      if (renders(node) && jsonWork && method === 'parse')
+        report('page-performance', snapshot, source, node, 'ARKUI-RENDER-JSON-PARSE', 'structure',
+          '渲染求值直接解析 JSON，重复更新可能放大解析成本', 'Render evaluation parses JSON on repeated updates',
+          '在数据到达时解析并保存类型明确的结果，用 Trace 核对实际成本。来源：official/best-practices/bpta-high-performance-json-parsing.md。',
+          'Parse at the data boundary and keep a typed result; verify cost with Trace. Source: official/best-practices/bpta-high-performance-json-parsing.md.',
+          'ArkUI V1/V2; static call site, no measured duration', 0.85);
+      if (renders(node) && jsonWork && method === 'stringify')
         report('page-performance', snapshot, source, node, 'ARKUI-RENDER-SERIALIZATION', 'structure',
           '渲染求值直接序列化对象，状态更新可能重复执行同步工作',
           'Render evaluation serializes an object directly; state updates may repeat synchronous work',
           `将序列化移至明确的数据更新边界并缓存结果；用 Trace 核对耗时与输入规模。来源：${stateSource}。`,
           `Serialize at an explicit data update boundary and cache the result; verify duration and input size with Trace. Source: ${stateSource}.`,
           'ArkUI V1/V2; static risk, no duration measurement', 0.85);
-      if (fileBindings.has(receiver) && /^(?:open|close|read|write|readText|stat|access|listFile|mkdir|unlink|rename|copyFile|fsync)Sync$/.test(method))
+      if (renders(node) && syncIo)
         report('page-performance', snapshot, source, node, 'ARKUI-RENDER-SYNC-IO', 'structure',
           '渲染求值直接调用同步文件 API，可能阻塞 UI 线程',
           'Render evaluation calls a synchronous file API, which may block the UI thread',
           `将 I/O 移至异步业务流程，用状态呈现完成结果；用 Trace 核对实际阻塞。来源：${stateSource}。`,
           `Move I/O to an asynchronous business flow and display its result through state; verify blocking with Trace. Source: ${stateSource}.`,
           'Core File Kit / @ohos.file.fs; static render call, runtime verification required', 0.9);
+      if ((jsonWork || syncIo) && frequentCallback(node))
+        report('page-performance', snapshot, source, node, 'ARKUI-HIGH-FREQUENCY-SYNC-WORK', 'structure',
+          '高频 UI 回调直接执行同步工作，可能增加主线程负担',
+          'A frequent UI callback performs synchronous work on the main thread',
+          '核对输入规模与触发频率，将必要工作移至数据边界或合适的异步流程。来源：official/best-practices/bpta-time-optimization-of-the-main-thread.md。',
+          'Check input size and frequency; move necessary work to a data boundary or suitable asynchronous flow. Source: official/best-practices/bpta-time-optimization-of-the-main-thread.md.',
+          'SDK-verified UI callback; direct calls only, not measured jank', 0.85);
     }
     if (node.kind === k.PropertyDeclaration && decorators(node).some(d => v1.has(d)) &&
       decorators(structOf(node)).includes('ComponentV2'))
@@ -113,6 +153,22 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
     const root = uiRoot(node);
     if (root && node.kind === k.CallExpression && node.expression?.kind === k.PropertyAccessExpression) {
       const name = text(root.expression), property = text(node.expression.name);
+      const callback = node.arguments?.[0];
+      if (frequentCallbacks.has(property) && sdk.supports(name, property) === true &&
+        [k.ArrowFunction, k.FunctionExpression].includes(callback?.kind) &&
+        callback.body?.kind === k.Block && callback.body.statements.length === 0)
+        report('page-performance', snapshot, source, callback, 'ARKUI-EMPTY-HIGH-FREQUENCY-CALLBACK', 'structure',
+          '高频事件注册了空回调，可能产生无效通知', 'A frequent event has an empty callback',
+          '若无需观测请移除注册；若用于特殊触发需人工确认。来源：official/best-practices/bpta-ui-component-performance-optimization.md。',
+          'Remove unused observation; confirm intentional trigger behavior manually. Source: official/best-practices/bpta-ui-component-performance-optimization.md.',
+          'SDK-verified callback; static registration risk', 0.8);
+      if (name === 'Web' && property === 'fileAccess' && sdk.supports(name, property) === true &&
+        callback?.kind === k.TrueKeyword)
+        report('component-spec', snapshot, source, node, 'ARKWEB-FILE-ACCESS', 'attribute',
+          'ArkWeb 显式允许文件访问，需要核对页面信任边界', 'ArkWeb explicitly enables file access; review page trust boundaries',
+          '无本地文件需求时设为 false；有需求时检查加载来源、路径与 JS 桥权限。来源：official/best-practices/bpta-arkweb-component-security.md。',
+          'Disable when local files are unnecessary; otherwise review origins, paths and bridge privileges. Source: official/best-practices/bpta-arkweb-component-security.md.',
+          'ArkWeb; configuration review, not proof of exploitability', 0.75);
       const common = sdk.declarations.get('CommonMethod');
       const memberVersion = sdk.memberVersion(name, property);
       if (memberVersion && targetApi !== null && Number(memberVersion.since.split('.')[0]) > targetApi &&
@@ -206,6 +262,7 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
     parser.forEachChild(node, visit);
   }
   visit(source);
+  analyzePerformanceAst(analysis, parser, source, snapshot, sdk, uiRoot, renders, structOf);
   let maximum = analysis.dimension('state-granularity').metrics.maxObservedConsumers as number ?? 0;
   for (const [struct, fields] of consumers) for (const [name, sites] of fields) {
     maximum = Math.max(maximum, sites.size);

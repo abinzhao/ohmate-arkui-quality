@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-analyze-memory-problem",
+  "title": "分析内存占用问题",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analyze-memory-problem",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analyze-memory-problem.md",
+  "textHash": "20b86afa476efa61d6f87661ba7144f589bef970f3abd04569b6c1b8ddf4f551",
+  "acquiredAt": "2026-11-02T04:37:37.923934+00:00",
+  "depth": 0,
+  "parent": null,
+  "text": "# 分析内存占用问题\n\n* **[内存基础知识](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-memory-basic-knowledge)**   \n* **[获取进程内存信息](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-retrieve-process-memory-info)**   \n* **[分析ArkTS/JS内存](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-arkts-js-memory-analysis)**   \n* **[分析native内存](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-native-memory-analysis)**   \n* **[分析内核态内存](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-kernel-memory-analysis)**   \n"
+}

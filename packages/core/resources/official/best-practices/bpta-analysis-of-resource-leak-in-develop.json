@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-analysis-of-resource-leak-in-develop",
+  "title": "资源泄漏类问题分析",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analysis-of-resource-leak-in-develop",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analysis-of-resource-leak-in-develop.md",
+  "textHash": "d95ff09e0455102354359ed4fa14e45141f6f3c34b41844c990fac44c0ce5644",
+  "acquiredAt": "2026-11-02T04:38:18.618749+00:00",
+  "depth": 2,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-analysis-in-develop",
+  "text": "# 资源泄漏类问题分析\n\n* **[开发态快速定位ArkTS泄漏](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-arkts-leak-in-develop)**   \n* **[开发态快速定位DMA泄漏](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-dma-leak-in-develop)**   \n* **[开发态快速定位Native泄漏](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-native-leak-in-develop)**   \n* **[其他资源泄漏问题分析方法](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-leak-way)**   \n"
+}

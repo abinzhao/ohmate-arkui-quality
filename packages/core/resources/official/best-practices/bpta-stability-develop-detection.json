@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-develop-detection",
+  "title": "开发态稳定性检测",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-develop-detection",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-develop-detection.md",
+  "textHash": "982e2e57d6c0cd0e08004b6b3c496d7d93efde3ca069ce4355926869c0b320ce",
+  "acquiredAt": "2026-11-02T04:37:58.432229+00:00",
+  "depth": 1,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-detection",
+  "text": "# 开发态稳定性检测\n\n* **[地址越界类问题检测](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-ram-detection)**   \n* **[线程并发类问题检测](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-thread-detection)**   \n* **[资源泄漏类问题检测](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-leak-detection)**   \n* **[方舟类问题检测](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-ark-detection)**   \n* **[使用UBSan检测未定义行为](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-ubsan-detection)**   \n* **[应用体检](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-app-analyzer)**   \n* **[稳定性测试](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-testing)**   \n"
+}

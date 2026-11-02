@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-object-serialization-performance",
+  "title": "对象序列化性能优化",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-object-serialization-performance",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-object-serialization-performance.md",
+  "textHash": "7553c2ee9a1b7c909f813e975b18f6faa842d041557425a8deb5551d6cb1fa68",
+  "acquiredAt": "2026-11-02T04:37:37.930317+00:00",
+  "depth": 0,
+  "parent": null,
+  "text": "# 对象序列化性能优化\n\n* **[高性能JSON解析](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-high-performance-json-parsing)**   \n* **[高性能Protobuf解析](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-high-performance-protobuf-parsing)**   \n"
+}

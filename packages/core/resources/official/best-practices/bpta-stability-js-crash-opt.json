@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-js-crash-opt",
+  "title": "JS Crash类问题优化建议",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-js-crash-opt",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-js-crash-opt.md",
+  "textHash": "2c0a327e7cfcecadde30d11c753c3a63576a6ca69774f0feade54ccaab5f7458",
+  "acquiredAt": "2026-11-02T04:38:26.367507+00:00",
+  "depth": 2,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-exception-exit-opt",
+  "text": "# JS Crash类问题优化建议\n\n## 优化建议1：Source Maps归档保存\n\n生产环境归档SourceMap便于后续源码还原，遇到JS Crash应先进行[堆栈轨迹分析](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides-V5/ide-release-app-stack-analysis-V5)。\n> 说明\n>\n> 编译时SourceMap的获取位置详见：[ArkTS调试产物sourceMap](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-exception-stack-parsing-principle#section666114451518)。\n\n## 优化建议2：崩溃预防机制\n\n可使用errorManager注册错误观测器。注册后可以捕获到应用产生的JS Crash，应用崩溃时进程不会退出。详见[错误管理开发指导](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/errormanager-guidelines)。\n\n"
+}

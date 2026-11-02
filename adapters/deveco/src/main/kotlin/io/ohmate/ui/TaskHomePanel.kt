@@ -14,6 +14,7 @@ class TaskHomePanel(choose: (String) -> Unit) : JPanel(BorderLayout()) {
             horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
         }
         val tasks = object : WorkbenchScrollPanel() {
+            override fun getPreferredSize() = super.getPreferredSize().apply { height += JBUI.scale(24) }
             override fun getScrollableTracksViewportHeight() = preferredSize.height < (parent?.height ?: 0)
             override fun doLayout() {
                 super.doLayout()
@@ -22,62 +23,57 @@ class TaskHomePanel(choose: (String) -> Unit) : JPanel(BorderLayout()) {
                 val groupWidth = minOf(width, JBUI.scale(480))
                 group.setBounds((width - groupWidth) / 2, 0, groupWidth, group.preferredSize.height)
                 group.doLayout()
-                group.setLocation((width - groupWidth) / 2, maxOf(0, (height - group.preferredSize.height) / 2))
+                group.setLocation((width - groupWidth) / 2, JBUI.scale(12))
             }
         }.apply { isOpaque = false; layout = BorderLayout() }
         val welcome = JPanel().apply {
             name = "ohmate.welcome"; isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
-            add(JLabel(WorkbenchIcons.get("spark", 30)).apply {
-                alignmentX = .5f
-                accessibleContext.accessibleName = WorkbenchText.text("OHMate 本地工作台", "OHMate local workbench")
-            })
-            add(Box.createVerticalStrut(JBUI.scale(10)))
-            add(WorkbenchStyles.centeredText(WorkbenchText.text("用命令调用能力", "Run a task with a command"), 15f, true).apply {
-                alignmentX = .5f
-            })
-            add(Box.createVerticalStrut(JBUI.scale(4)))
-            add(WorkbenchStyles.centeredText(WorkbenchText.text("输入 / 选择命令，或点击下方任务", "Type / to choose a command, or select a task below")).apply {
-                alignmentX = .5f
-            })
-            add(WorkbenchStyles.centeredText(WorkbenchText.text("分析结果与 Evidence 保存在当前工程", "Results and Evidence stay in the current project")).apply {
-                alignmentX = .5f
-            })
-            add(Box.createVerticalStrut(JBUI.scale(12)))
-            add(object : JPanel(WrapLayout(480).apply { alignment = FlowLayout.CENTER; hgap = 6; vgap = 6 }) {
-                override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
-            }.apply {
-                isOpaque = false; alignmentX = .5f
+            add(QualityText(WorkbenchText.text("检查工程，定位问题", "Inspect your project"), 18f, true))
+            add(Box.createVerticalStrut(JBUI.scale(8)))
+            add(QualityText(WorkbenchText.text("选择任务填入命令，在下方确认范围后执行。", "Choose a task to insert its command, then confirm the scope below.")))
+            add(Box.createVerticalStrut(JBUI.scale(18)))
                 data class Entry(val key: String, val label: String, val command: String, val id: String)
                 listOf(
                     Entry("/scan", WorkbenchText.text("ArkUI 质量扫描", "ArkUI quality scan"), "/scan project", "ohmate.home-task-0"),
-                    Entry("/docs", WorkbenchText.text("组件文档生成", "Component docs"), "/docs", "ohmate.home-task-1"),
                     Entry("/crash", WorkbenchText.text("Crash 候选分析", "Crash candidates"), "/crash", "ohmate.home-task-2"),
+                    Entry("/docs", WorkbenchText.text("组件文档生成", "Component docs"), "/docs", "ohmate.home-task-1"),
                     Entry("/context", WorkbenchText.text("工程配置", "Project context"), "/context", "ohmate.home-context"),
                     Entry("/integration", WorkbenchText.text("质量接入", "Quality integration"), "/integration", "ohmate.home-integration"),
                     Entry("/build", WorkbenchText.text("构建检查", "Build checks"), "/build", "ohmate.home-build")
-                ).forEach { entry ->
+                ).forEachIndexed { index, entry ->
+                    if (index == 0 || index == 3) {
+                        if (index == 3) add(Box.createVerticalStrut(JBUI.scale(14)))
+                        add(QualityText(if (index == 0) WorkbenchText.text("发现与分析", "Find and analyze")
+                            else WorkbenchText.text("工程准备", "Project setup"), 12f, true))
+                        add(Box.createVerticalStrut(JBUI.scale(8)))
+                    }
                     add(WorkbenchStyles.button("", entry.id) { choose(entry.command) }.apply {
                         layout = BorderLayout(0, JBUI.scale(3))
-                        add(WorkbenchStyles.label(entry.key, -2, true).apply {
-                            foreground = WorkbenchStyles.accent; isFocusable = false
-                        }, BorderLayout.NORTH)
-                        add(QualityText(entry.label, preferredWidth = 156).apply {
-                            foreground = WorkbenchStyles.text
+                        if (index == 0) WorkbenchStyles.primary(this)
+                        add(WorkbenchStyles.label(entry.key, -1).apply {
+                            foreground = if (index == 0) Color.WHITE else WorkbenchStyles.muted; isFocusable = false
+                        }, BorderLayout.SOUTH)
+                        add(QualityText(entry.label, 13f, index == 0, preferredWidth = 260).apply {
+                            foreground = if (index == 0) Color.WHITE else WorkbenchStyles.text
                             putClientProperty("ohmate.button-label", true)
                         }, BorderLayout.CENTER)
-                        border = JBUI.Borders.empty(7, 10); accessibleContext.accessibleName = "${entry.key} ${entry.label}"
+                        alignmentX = 0f
+                        maximumSize = Dimension(Int.MAX_VALUE, Int.MAX_VALUE)
+                        border = JBUI.Borders.empty(12, 14); accessibleContext.accessibleName = "${entry.label}，${entry.key}"
                         toolTipText = WorkbenchText.text("填入命令：${entry.command}", "Insert command: ${entry.command}")
                     })
+                    add(Box.createVerticalStrut(JBUI.scale(6)))
                 }
-            })
-            add(Box.createVerticalStrut(JBUI.scale(12)))
-            add(object : JPanel(WrapLayout().apply { alignment = FlowLayout.CENTER; hgap = 6; vgap = 4 }) {
+            add(Box.createVerticalStrut(JBUI.scale(10)))
+            add(QualityText(WorkbenchText.text("输入 / 可查看全部命令。结果与证据保存在当前工程。", "Type / for all commands. Results and evidence stay in this project.")))
+            add(object : JPanel(WrapLayout().apply { alignment = FlowLayout.LEFT; hgap = 0; vgap = 8 }) {
                 override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
             }.apply {
-                isOpaque = false; alignmentX = .5f
+                isOpaque = false; alignmentX = 0f
                 add(WorkbenchStyles.button(WorkbenchText.text("使用指引", "Guide"), "ohmate.home-guide") { (cards.layout as CardLayout).show(cards, "guide") }
                     .apply { putClientProperty("ohmate.ghost", true) })
             })
+            components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
         }
         tasks.add(welcome); cards.add(scroll(tasks), "tasks")
         val guide = WorkbenchScrollPanel().apply {

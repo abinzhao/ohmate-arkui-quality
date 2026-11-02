@@ -32,7 +32,7 @@ export class KnowledgeIndex {
       bytes += raw.length;
       if (bytes > 100 * 1024 * 1024) throw Error('KNOWLEDGE_SIZE');
       if (contentHash(raw.toString('utf8')) !== source.hash) throw Error('KNOWLEDGE_HASH');
-      if (source.url !== undefined && !/^https:\/\/developer\.huawei\.com\/consumer\/cn\/doc\/[a-z0-9/-]+$/.test(source.url))
+      if (source.url !== undefined && !/^https:\/\/developer\.huawei\.com\/consumer\/cn\/doc\/[a-z0-9/_-]+$/.test(source.url))
         throw Error('KNOWLEDGE_URL');
       return { source: { paths: source.paths, hash: source.hash, kind: source.kind,
         url: source.url, acquiredAt: source.acquiredAt }, body };
@@ -47,7 +47,12 @@ export class KnowledgeIndex {
   search(query: string, limit = 5): KnowledgeHit[] {
     if (typeof query !== 'string' || query.length > 2000) throw Error('KNOWLEDGE_QUERY');
     const words = terms(query).slice(0, 64);
-    const candidates: { index: number; matches: string[] }[] = [];
+    const phrase = query.toLowerCase().replace(/\s+/g, '');
+    const titleBoost = (title: string): number => {
+      const normalized = title.toLowerCase().replace(/\s+/g, '');
+      return phrase.length < 3 ? 0 : normalized === phrase ? 4 : normalized.includes(phrase) ? 1 : 0;
+    };
+    const candidates: { index: number; matches: string[]; title: string }[] = [];
     const frequencies = new Map<string, number>();
     const exactCodes = words.filter(word => /^\d{5,9}$/.test(word) || word.startsWith('arkts-'));
     // Per-document compression avoids keeping the complete corpus and token sets in every worker.
@@ -55,11 +60,15 @@ export class KnowledgeIndex {
       const text = gunzipSync(body, { maxOutputLength: 4 * 1024 * 1024 }).toString('utf8').toLowerCase();
       if (exactCodes.length && !exactCodes.some(code => text.includes(code))) return;
       const matches = words.filter(word => text.includes(word) || source.paths.some(p => p.toLowerCase().includes(word)));
-      if (matches.length) candidates.push({ index, matches });
+      if (matches.length) candidates.push({ index, matches, title: text.match(/^#\s+(.+)$/m)?.[1] ?? '' });
       matches.forEach(word => frequencies.set(word, (frequencies.get(word) ?? 0) + 1));
     });
     const weights = new Map(words.map(word => [word, Math.log(1 + this.documents.length / (frequencies.get(word) ?? 1))]));
-    const scores = candidates.map(({ index, matches }) => [index, matches.reduce((sum, word) => sum + weights.get(word)!, 0)] as const);
+    const totalWeight = [...weights.values()].reduce((sum, value) => sum + value, 0);
+    // Rank exact article titles before truncating the shortlist; generic body mentions otherwise crowd them out.
+    const scores = candidates.map(({ index, matches, title }) => [index,
+      (matches.reduce((sum, word) => sum + weights.get(word)!, 0) + titleBoost(title) * totalWeight) *
+        (this.documents[index].source.kind === 'skill-guidance' ? 0.25 : 1)] as const);
     const hits: KnowledgeHit[] = [];
     scores.sort((a, b) => b[1] - a[1]).slice(0, 36).forEach(([i]) => {
       const source = this.documents[i].source;
@@ -69,7 +78,8 @@ export class KnowledgeIndex {
         if (end <= start) return;
         const excerpt = lines.slice(start, end).join('\n').slice(0, 6000);
         const tokens = new Set(terms(excerpt));
-        const score = words.reduce((sum, word) => sum + (tokens.has(word) ? weights.get(word)! : 0), 0) *
+        const score = (words.reduce((sum, word) => sum + (tokens.has(word) ? weights.get(word)! : 0), 0) +
+          titleBoost(heading) * totalWeight) *
           (source.kind === 'skill-guidance' ? 0.25 : 1);
         if (score) hits.push({
           id: `kb-${source.hash.slice(0, 12)}-${start + 1}`, source: source.paths[0], aliases: source.paths.slice(1),

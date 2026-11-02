@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-cppcrash-fault-mode",
+  "title": "CppCrash故障模式说明",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-cppcrash-fault-mode",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-cppcrash-fault-mode.md",
+  "textHash": "024b028c2c3316d2696861c757e64a57311013474215aa60adbf9c00c4232446",
+  "acquiredAt": "2026-11-02T04:38:13.786867+00:00",
+  "depth": 2,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-fault-log",
+  "text": "# CppCrash故障模式说明\n\n* **[CppCrash故障检测机制及规格说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-cppcrash-fault-detection-mechanism)**   \n* **[SIGSEGV无效内存访问故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-cppcrash-sigsegv-fault-mode)**   \n* **[SIGABRT进程主动终止故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-cppcrash-sigabrt-fault-mode)**   \n* **[SIGBUS非法内存访问故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-cppcrash-sigbus-fault-mode)**   \n* **[SIGILL非法指令故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-cppcrash-sigill-fault-mode)**   \n* **[SIGTRAP断点或陷阱异常故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-cppcrash-sigtrap-fault-mode)**   \n"
+}

@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-runtime-address-sanitizer-detection",
+  "title": "地址越界类问题检测方法",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-runtime-address-sanitizer-detection",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-runtime-address-sanitizer-detection.md",
+  "textHash": "76ff8bc6f1f514f9ed32051bad90a4985755cc314ce3e4c9fc1c1b9bf4850157",
+  "acquiredAt": "2026-11-02T04:38:11.430131+00:00",
+  "depth": 2,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-runtime-detection",
+  "text": "# 地址越界类问题检测方法\n\n## 地址越界定义\n\n地址越界是指程序访问了本不属于自己的内存区域，导致数据被意外修改、程序崩溃、产生不可预期的行为。这种错误通常发生在对不属于当前进程的内存进行读写操作时，主要涉及全局存储区（.data/.bss）、堆内存和栈内存三种类型。\n\n## 检测原理与使用方法\n\n可参看[地址越界类问题检测](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-ram-detection)。\n\n## 订阅地址越界事件\n\n发生地址越界事件后，可参看[地址越界事件](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/address-sanitizer-events)。\n\n"
+}

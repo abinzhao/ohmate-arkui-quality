@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-low-power-consumption-of-background-tasks",
+  "title": "后台任务低功耗",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-low-power-consumption-of-background-tasks",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-low-power-consumption-of-background-tasks.md",
+  "textHash": "72b44a4423e776ed879d52ba019e5ee1bab6eab5666b5439304b29806132e489",
+  "acquiredAt": "2026-11-02T04:37:57.607551+00:00",
+  "depth": 1,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-application-power-optimization",
+  "text": "# 后台任务低功耗\n\n* **[后台任务合理使用](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-use-of-background-tasks)**   \n* **[应用后台运行](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-back-task-implement)**   \n* **[后台硬件资源合理使用](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-use-of-background-hardware-resources)**   \n* **[后台软件资源合理使用](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-use-of-background-software-resources)**   \n"
+}

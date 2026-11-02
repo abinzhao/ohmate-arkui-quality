@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-runtime-exception-exit-detection",
+  "title": "应用异常退出类问题检测方法",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-runtime-exception-exit-detection",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-runtime-exception-exit-detection.md",
+  "textHash": "3ccba3dca23cd9e756b99e164f67e142ca6c0a9ba63d7adcdaa0ce15a75d9d3a",
+  "acquiredAt": "2026-11-02T04:38:12.879288+00:00",
+  "depth": 2,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-runtime-detection",
+  "text": "# 应用异常退出类问题检测方法\n\n* **[应用崩溃问题检测方法](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-runtime-crash-detection)**   \n* **[应用被终止问题检测方法](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-runtime-appkilled-detection)**   \n"
+}

@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-application-power-analysis",
+  "title": "应用功耗分析",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-application-power-analysis",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-application-power-analysis.md",
+  "textHash": "3c8c2974db05e839d60275fbe149739402971e0464d4ff4e6d7024eddd06366d",
+  "acquiredAt": "2026-11-02T04:37:37.934839+00:00",
+  "depth": 0,
+  "parent": null,
+  "text": "# 应用功耗分析\n\n* **[CPU高负载分析](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-high-cpu-load-analysis)**   \n* **[前台不可见动效问题分析](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-frontend-invisible-animation-analysis)**   \n* **[应用UI进程空跑问题分析](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-ui-skip-analysis)**   \n* **[自渲染图层未使用硬件合成问题分析](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-hwc-self-rendering-layer-analysis)**   \n* **[应用退后台禁止使用传感器问题分析](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-background-sensors-banned-analysis)**   \n"
+}

@@ -124,13 +124,22 @@ export class SystemFaultCollector {
       this.watcher = {
         name: 'ohmateFaults',
         appEventFilters: [{ domain: hiAppEvent.domain.OS, names: [hiAppEvent.event.APP_CRASH,
-          hiAppEvent.event.APP_FREEZE, hiAppEvent.event.MAIN_THREAD_JANK, hiAppEvent.event.SCROLL_JANK] }],
+          hiAppEvent.event.APP_FREEZE, hiAppEvent.event.APP_LAUNCH, hiAppEvent.event.MAIN_THREAD_JANK,
+          hiAppEvent.event.SCROLL_JANK, hiAppEvent.event.CPU_USAGE_HIGH, hiAppEvent.event.BATTERY_USAGE,
+          hiAppEvent.event.RESOURCE_OVERLIMIT] }],
         onReceive: (domain: string, groups: hiAppEvent.AppEventGroup[]) => {
           if (!this.active || generation !== this.generation || domain !== hiAppEvent.domain.OS) { return; }
           groups.slice(0, 16).forEach((group: hiAppEvent.AppEventGroup) => {
             group.appEventInfos.slice(0, 16).forEach((info: hiAppEvent.AppEventInfo) => {
-              if (group.name === hiAppEvent.event.APP_CRASH) { this.enqueue(info.params as SystemCrashParams, generation); }
-              else { this.events.record('system-' + group.name, redact(JSON.stringify(info.params))); }
+              try {
+                if (group.name === hiAppEvent.event.APP_CRASH) { this.enqueue(info.params as SystemCrashParams, generation); }
+                else {
+                  // Receipt time is not occurrence time. Preserve the system fields, without inventing a session association.
+                  const body: string = redact(JSON.stringify(info.params));
+                  this.events.record('system-' + group.name, body.length > 6000 ?
+                    body.slice(0, 6000) + '\n[系统事件字段已截断]' : body);
+                }
+              } catch (error) { this.events.log('warn', 'system-event', errorText(error as Error)); }
             });
           });
         }

@@ -52,8 +52,9 @@ export async function qualitySdk(parser: ArkParser, names: Set<string>, explicit
     await reader.read('common.d.ts', true);
     for (const name of [...names].sort().slice(0, 120)) {
       checkCancelled(signal);
-      const file = name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase() + '.d.ts';
-      if (/^[a-z0-9_]+\.d\.ts$/.test(file)) await reader.read(file);
+      const file = name === 'PanGesture' ? 'gesture.d.ts' : name === 'GridItem' ? 'gridItem.d.ts' :
+        name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase() + '.d.ts';
+      if (/^[a-zA-Z0-9_]+\.d\.ts$/.test(file)) await reader.read(file);
     }
     if (names.size > 120) reader.missingInput('.', '组件声明数量达到上限', 'Component declaration limit reached');
     const metadata = new QualityReader(path.dirname(root), qualityLimits(), [], signal);

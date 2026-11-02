@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-analysis-of-resource-leak-in-operation",
+  "title": "资源泄漏类问题分析",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analysis-of-resource-leak-in-operation",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analysis-of-resource-leak-in-operation.md",
+  "textHash": "aba0ca36fdc2c76e5658a727cad3bf4f962f67bd6cf86453e06b7fa4b3bc0d5b",
+  "acquiredAt": "2026-11-02T04:38:20.913732+00:00",
+  "depth": 2,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-analysis-in-operation",
+  "text": "# 资源泄漏类问题分析\n\n* **[运维态高效处理ArkTS泄漏](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-arkts-leak-in-operation)**   \n* **[运维态高效处理Native泄漏](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-native-leak-in-operation)**   \n* **[运维态高效处理GPU内核泄漏](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-handling-gpu-kernel-leaks)**   \n* **[运维态高效处理FD资源泄漏](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-efficiently-handle-fd-leaks)**   \n* **[运维态高效处理DMA资源泄漏](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-handling-dma-resource-leaks)**   \n* **[运维态高效处理线程泄漏](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-handling-thread-leaks)**   \n"
+}

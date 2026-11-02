@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-analysis-of-app-crash-in-develop",
+  "title": "应用崩溃类问题分析",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analysis-of-app-crash-in-develop",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analysis-of-app-crash-in-develop.md",
+  "textHash": "c678d5d8d9f00cb65cee9bbf1f93ffd667ab269ed572c58c4348c6d4435b7724",
+  "acquiredAt": "2026-11-02T04:38:17.720741+00:00",
+  "depth": 2,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-analysis-in-develop",
+  "text": "# 应用崩溃类问题分析\n\n* **[CppCrash类问题分析方法](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-app-crash-cpp-way)**   \n* **[JS Crash类问题分析方法](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-app-crash-js-way)**   \n* **[应用被查杀类问题分析方法](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-app-killed-way)**   \n* **[地址越界类问题分析方法](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-address-illegal-way)**   \n* **[开发态快速定位应用崩溃](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-locate-application-crashes)**   \n"
+}

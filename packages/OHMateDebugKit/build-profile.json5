@@ -28,6 +28,18 @@
     {
       "name": "debugkit",
       "srcPath": "./debugkit"
+    },
+    {
+      "name": "entry",
+      "srcPath": "./entry",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [
+            "default"
+          ]
+        }
+      ]
     }
   ]
 }

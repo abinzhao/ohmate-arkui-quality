@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-analysis-of-app-freeze-in-operation",
+  "title": "应用冻屏类问题分析",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analysis-of-app-freeze-in-operation",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analysis-of-app-freeze-in-operation.md",
+  "textHash": "1ae8e4b97d3eb73d65b86ff82ea26aa312f7a2ac8fd83049aad40c4332338eb2",
+  "acquiredAt": "2026-11-02T04:38:21.408353+00:00",
+  "depth": 2,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-analysis-in-operation",
+  "text": "# 应用冻屏类问题分析\n\n* **[运维态高效处理应用冻屏](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-app-freeze-in-operation)**   \n"
+}

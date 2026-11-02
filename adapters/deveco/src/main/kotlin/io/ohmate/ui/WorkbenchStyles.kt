@@ -19,7 +19,7 @@ object WorkbenchStyles {
     val strongLine = JBColor(Color(0xC4C8D0), Color(0x4A4C50))
     val text = JBColor(Color(0x252830), Color(0xDFE1E5))
     val muted = JBColor(Color(0x656D7B), Color(0x9DA0A8))
-    val tertiary = JBColor(Color(0x767C87), Color(0x6F727A))
+    val tertiary = JBColor(Color(0x626B78), Color(0xA4A8B2))
     val accent = JBColor(Color(0x2869D8), Color(0x4C8DFF))
     val primaryFill = JBColor(Color(0x2461CE), Color(0x315FC6))
     val primaryHover = JBColor(Color(0x1E56B8), Color(0x3C70D8))
@@ -27,9 +27,9 @@ object WorkbenchStyles {
     val danger = JBColor(Color(0xB93838), Color(0xF07878))
     val warning = JBColor(Color(0x906A13), Color(0xD9A742))
     val success = JBColor(Color(0x257C4F), Color(0x4CAF7A))
-    fun font(size: Float = 12f, bold: Boolean = false): Font {
+    fun font(size: Float = 13f, bold: Boolean = false): Font {
         val base = UIUtil.getLabelFont()
-        return base.deriveFont(if (bold) Font.BOLD else Font.PLAIN, maxOf(JBUI.scale(10f), base.size2D + JBUI.scale(size - 13f)))
+        return base.deriveFont(if (bold) Font.BOLD else Font.PLAIN, maxOf(JBUI.scale(11f), base.size2D + JBUI.scale(size - 13f)))
     }
     fun label(text: String, size: Int = 0, bold: Boolean = false) = object : JLabel(text) {
         override fun updateUI() {
@@ -115,11 +115,11 @@ object WorkbenchStyles {
 
 private class WorkbenchToggle(text: String, selected: Boolean) : JToggleButton(text, selected) {
     init {
-        font = WorkbenchStyles.font(10.5f); isOpaque = false; isContentAreaFilled = false
+        font = WorkbenchStyles.font(12f); isOpaque = false; isContentAreaFilled = false
         isFocusPainted = false; isBorderPainted = false; isRolloverEnabled = true
         border = JBUI.Borders.empty(4, 9)
     }
-    override fun updateUI() { super.updateUI(); font = WorkbenchStyles.font(10.5f) }
+    override fun updateUI() { super.updateUI(); font = WorkbenchStyles.font(12f) }
     override fun getPreferredSize() = buttonContentSize(this)
     override fun paintComponent(g: Graphics) {
         val copy = g.create() as Graphics2D
@@ -138,10 +138,10 @@ private class WorkbenchButton(text: String) : JButton(text) {
     init {
         isOpaque = false; isContentAreaFilled = false; isBorderPainted = false
         isFocusPainted = false; isRolloverEnabled = true; foreground = WorkbenchStyles.muted
-        border = JBUI.Borders.empty(4, 9); font = WorkbenchStyles.font(10.5f)
+        border = JBUI.Borders.empty(6, 10); font = WorkbenchStyles.font(12f)
     }
     override fun updateUI() {
-        super.updateUI(); font = WorkbenchStyles.font(10.5f)
+        super.updateUI(); font = WorkbenchStyles.font(12f)
     }
     override fun getPreferredSize(): Dimension {
         val compact = getClientProperty("ohmate.compact") as? Dimension
@@ -162,7 +162,8 @@ private class WorkbenchButton(text: String) : JButton(text) {
         }
         if (!ghost && !primary || isFocusOwner) {
             copy.color = if (isFocusOwner) WorkbenchStyles.accent else WorkbenchStyles.strongLine
-            copy.drawRoundRect(0, 0, width - 1, height - 1, radius, radius)
+            if (isFocusOwner) copy.stroke = BasicStroke(JBUI.scale(2f))
+            copy.drawRoundRect(1, 1, width - 3, height - 3, radius, radius)
         }
         super.paintComponent(copy); copy.dispose()
     }

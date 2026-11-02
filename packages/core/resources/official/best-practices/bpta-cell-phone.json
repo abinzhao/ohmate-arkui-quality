@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-cell-phone",
+  "title": "手机",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-cell-phone",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-cell-phone.md",
+  "textHash": "166c3f521e32a3343e22b75ba349a4ac075967abdf1709617d73e411384f56e0",
+  "acquiredAt": "2026-11-02T04:37:37.951411+00:00",
+  "depth": 0,
+  "parent": null,
+  "text": "# 手机\n\n* **[双折叠应用开发](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-foldable-guide)**   \n* **[阔折叠/阔直板应用开发](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-purax-guide)**   \n* **[三折叠应用开发](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-matext-guide)**   \n"
+}

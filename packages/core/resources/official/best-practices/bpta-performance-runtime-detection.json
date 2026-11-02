@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-performance-runtime-detection",
+  "title": "运行态性能检测",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-performance-runtime-detection",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-performance-runtime-detection.md",
+  "textHash": "d1fd01ddbf8e7cc1546a78ba9a8e499a9c9a20cedd7cc80c6a8801e7ca1aa8a2",
+  "acquiredAt": "2026-11-02T04:37:37.921702+00:00",
+  "depth": 0,
+  "parent": null,
+  "text": "# 运行态性能检测\n\n* **[启动耗时类问题检测方法](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-performance-startup-time-detection)**   \n* **[主线程超时类问题检测方法](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-performance-mainthread-consumption-detection)**   \n* **[滑动丢帧类问题检测方法](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-performance-sliding-frame-drop-detection)**   \n"
+}

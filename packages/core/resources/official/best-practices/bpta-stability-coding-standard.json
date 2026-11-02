@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-coding-standard",
+  "title": "稳定性编码规范",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-coding-standard",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-coding-standard.md",
+  "textHash": "2949d4928e8dadc0c036e0055610148de6bbde76c189a67319bd98aad8b7a77e",
+  "acquiredAt": "2026-11-02T04:38:00.089892+00:00",
+  "depth": 1,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-opt",
+  "text": "# 稳定性编码规范\n\n* **[NDK开发ArkTS侧编码规范](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-coding-standard-ndk-arkts)**   \n* **[Node-API开发规范](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-coding-standard-node)**   \n* **[C++编码规范](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-coding-standard-cpp)**   \n* **[libuv使用规范及案例](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-coding-standard-libuv)**   \n* **[易错API的使用规范](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-coding-standard-api)**   \n* **[使用DevEco Studio静态检测编码规范](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-ide-static-detection)**   \n"
+}

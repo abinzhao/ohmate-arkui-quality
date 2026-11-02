@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-properly-use-foreground-resources",
+  "title": "前台资源合理使用",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-properly-use-foreground-resources",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-properly-use-foreground-resources.md",
+  "textHash": "0e574aec7f07d6e7a10a2101809a8a1a0a953f6eca455ccb236aa40aafb36f95",
+  "acquiredAt": "2026-11-02T04:38:06.601618+00:00",
+  "depth": 2,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-low-power-consumption-of-foreground-tasks",
+  "text": "# 前台资源合理使用\n\n* **[音乐播放场景低功耗规则](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-music-playback-scenarios)**   \n* **[导航定位场景低功耗规则](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-navigation-scenarios)**   \n* **[静态场景低功耗规则](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-static-scenarios)**   \n* **[视频场景编解码低功耗规则](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-video-codec)**   \n* **[视频场景弹幕绘制低功耗规则](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-video-barrage)**   \n* **[视频场景ROM低功耗建议](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-video-rom)**   \n* **[视频场景图层低功耗建议](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-video-layer)**   \n* **[视频场景Wi-Fi加载低功耗建议](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-video-wifi)**   \n* **[网络资源低功耗建议](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-network-resources)**   \n* **[不可见组件低功耗建议](https://developer.huawei.com/consumer/cn/doc/best-practices/low-power-consumption-suggestions)**   \n"
+}

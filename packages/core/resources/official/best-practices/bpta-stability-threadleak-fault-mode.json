@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-threadleak-fault-mode",
+  "title": "线程泄漏故障模式说明",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-threadleak-fault-mode",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-threadleak-fault-mode.md",
+  "textHash": "6381a9c11cf7a1b1414b78d786d866d2c56d71eab3a2a01fdb56be07d121b9f0",
+  "acquiredAt": "2026-11-02T04:38:16.081489+00:00",
+  "depth": 2,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-fault-log",
+  "text": "# 线程泄漏故障模式说明\n\n* **[线程泄漏故障模式概述](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-threadleak-fault-mode-overreview)**   \n* **[应用线程泄漏故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-app-threadleak-fault-mode)**   \n"
+}

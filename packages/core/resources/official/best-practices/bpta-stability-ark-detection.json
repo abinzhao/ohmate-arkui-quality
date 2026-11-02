@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-ark-detection",
+  "title": "方舟类问题检测",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-ark-detection",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-ark-detection.md",
+  "textHash": "1f1a8917a5e0a979a1e292207ee983f209b56bb8e1a1e46aaf85e9ed3a0dafa4",
+  "acquiredAt": "2026-11-02T04:38:08.948417+00:00",
+  "depth": 2,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-develop-detection",
+  "text": "# 方舟类问题检测\n\n* **[方舟多线程检测](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-ark-runtime-detection)**   \n* **[使用方舟异常信息增强检测](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-ark-exception-detection)**   \n"
+}

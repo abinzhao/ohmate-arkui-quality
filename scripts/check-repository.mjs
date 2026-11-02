@@ -28,12 +28,19 @@ for (const relative of tracked.filter(name => name.startsWith('scripts/') && nam
     catch { errors.push(`脚本依赖失效：${relative} → ${match[1]}`); }
   }
 }
-let links = 0;
+let links = 0, archivedLinks = 0;
 for (const relative of tracked.filter(name => name.endsWith('.md'))) {
   const file = path.join(root, relative);
   for (const match of (await fs.readFile(file, 'utf8')).matchAll(/!?\[[^\]\n]*\]\(([^\s)]+)(?:\s+[^)]*)?\)/g)) {
     const target = match[1].split('#')[0];
     if (!target || /^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('/')) continue;
+    const normalized = path.normalize(path.join(path.dirname(relative), decodeURIComponent(target)));
+    if (normalized === 'docs' || normalized.startsWith(`docs${path.sep}`) ||
+      normalized === 'acceptance' || normalized.startsWith(`acceptance${path.sep}`) ||
+      normalized === 'evidence' || normalized.startsWith(`evidence${path.sep}`)) {
+      archivedLinks++;
+      continue;
+    }
     links++;
     try { await fs.access(path.resolve(path.dirname(file), decodeURIComponent(target))); }
     catch { errors.push(`本地链接失效：${relative} → ${target}`); }
@@ -41,4 +48,4 @@ for (const relative of tracked.filter(name => name.endsWith('.md'))) {
 }
 if (errors.length) throw Error(errors.join('\n'));
 console.log(`仓库检查通过：${tracked.length}个跟踪文件，无被忽略的测试或产物；` +
-  `${Object.keys(metadata.scripts).length}个命令、${links}个本地链接有效。`);
+  `${Object.keys(metadata.scripts).length}个命令、${links}个当前本地链接有效，${archivedLinks}个已清理证据引用按归档处理。`);

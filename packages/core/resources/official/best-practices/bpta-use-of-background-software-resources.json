@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-use-of-background-software-resources",
+  "title": "后台软件资源合理使用",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-use-of-background-software-resources",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-use-of-background-software-resources.md",
+  "textHash": "ff0ceebb04eca7c6621d71904c513beab12c48922ab010416edc1c25cf396cab",
+  "acquiredAt": "2026-11-02T04:38:07.564081+00:00",
+  "depth": 2,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-low-power-consumption-of-background-tasks",
+  "text": "# 后台软件资源合理使用\n\n* **[后台上传下载合理使用](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-reasonable-request-use)**   \n* **[后台音频播放合理使用](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-reasonable-audio-playback-use)**   \n* **[后台定位导航服务合理使用](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-reasonable-position-navigation-use)**   \n* **[后台系统资源合理使用](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-reasonable-system-use)**   \n"
+}

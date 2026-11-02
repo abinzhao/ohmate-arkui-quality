@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-operate",
+  "title": "稳定性运维",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-operate",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-operate.md",
+  "textHash": "eb84ec07cb7644deb08d860de02b75c94b2dd508ec36dd0ddb15b44307bb3b78",
+  "acquiredAt": "2026-11-02T04:37:37.939934+00:00",
+  "depth": 0,
+  "parent": null,
+  "text": "# 稳定性运维\n\n* **[APM能力建设](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-operate-apm)**   \n* **[稳定性事件接入](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-operate-event)**   \n* **[崩溃监测实践](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-crash-monitor-practice)**   \n"
+}

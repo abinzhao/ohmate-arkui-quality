@@ -39,7 +39,7 @@ class OhmatePreferences : PersistentStateComponent<OhmatePreferences.Options> {
         fun get(project: Project) = project.getService(OhmatePreferences::class.java)
         fun validate(options: Options) {
             validate(options.nodePath, "", "")
-            require(options.models.size <= 16) { "最多配置 16 个本地模型" }
+            require(options.models.size <= 16) { "最多配置 16 个模型" }
             require(options.models.map { it.id }.distinct().size == options.models.size) { "模型标识不能重复" }
             options.models.forEach {
                 require(it.id.matches(Regex("[A-Za-z0-9-]{1,80}")) && it.name.isNotBlank() &&
@@ -58,14 +58,16 @@ class OhmatePreferences : PersistentStateComponent<OhmatePreferences.Options> {
                 options.rules.toByteArray(Charsets.UTF_8).size <= 16384) { "记忆和规则每项最多 16 KiB" }
             require(!options.memory.contains('\u0000') && !options.rules.contains('\u0000')) { "记忆和规则含无效字符" }
         }
+        fun isDeepSeek(endpoint: String) =
+            endpoint.matches(Regex("https://api\\.deepseek\\.com(?::443)?(?:/v1)?/?"))
         fun validate(node: String, endpoint: String, model: String) {
             require(node.isEmpty() || Path.of(node).isAbsolute && !node.contains('\u0000')) { "Node 请填写绝对路径或留空自动发现" }
             if (endpoint.isNotEmpty()) {
                 val uri = URI(endpoint)
-                require(uri.scheme in setOf("http", "https") && uri.host in setOf("127.0.0.1", "[::1]", "::1") &&
+                require((isDeepSeek(endpoint) || uri.scheme in setOf("http", "https") && uri.host in setOf("127.0.0.1", "[::1]", "::1")) &&
                     uri.userInfo == null && uri.query == null && uri.fragment == null &&
-                    (uri.port == -1 || uri.port in 1..65535)) { "模型地址只允许 127.0.0.1 或 ::1，无认证、查询或片段" }
-                require(model.isNotBlank() && model.length <= 200 && !model.contains('\n')) { "请填写本地模型 ID" }
+                    (uri.port == -1 || uri.port in 1..65535)) { "模型地址仅允许数字回环或 DeepSeek 官方 HTTPS，无认证、查询或片段" }
+                require(model.isNotBlank() && model.length <= 200 && model.none { it.isISOControl() || it.isWhitespace() }) { "请填写有效模型 ID" }
             }
         }
     }

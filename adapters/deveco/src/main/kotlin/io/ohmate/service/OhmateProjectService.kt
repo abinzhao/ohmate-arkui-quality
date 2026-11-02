@@ -491,7 +491,9 @@ class OhmateProjectService(private val project: Project) : Disposable {
                                     addProperty("type", "trae-cli"); addProperty("enabled", true)
                                     addProperty("path", options.traePath); addProperty("model", options.traeModel)
                                 })
-                            } else if (options.endpoint.isNotEmpty()) add("model", JsonObject().apply {
+                            } else if (OhmatePreferences.isDeepSeek(options.endpoint)) add("provider", JsonObject().apply {
+                                addProperty("type", "deepseek"); addProperty("endpoint", options.endpoint); addProperty("model", options.model)
+                            }) else if (options.endpoint.isNotEmpty()) add("model", JsonObject().apply {
                                 addProperty("endpoint", options.endpoint); addProperty("model", options.model)
                             })
                         }
@@ -506,7 +508,8 @@ class OhmateProjectService(private val project: Project) : Disposable {
                                     addProperty("path", options.traePath); addProperty("model", options.traeModel)
                                 } else {
                                     require(options.endpoint.isNotEmpty()) { "请在设置中配置模型或启用 TRAE CLI 测试通道" }
-                                    addProperty("type", "local"); addProperty("endpoint", options.endpoint); addProperty("model", options.model)
+                                    addProperty("type", if (OhmatePreferences.isDeepSeek(options.endpoint)) "deepseek" else "local")
+                                    addProperty("endpoint", options.endpoint); addProperty("model", options.model)
                                 }
                             })
                         }

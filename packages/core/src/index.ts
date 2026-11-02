@@ -5,6 +5,8 @@ export { docs, renderDocsHtml, renderDocsMarkdown, type DocsData, type DocsInput
 export { executeTask } from './tasks.js';
 export { KnowledgeIndex, type KnowledgeHit } from './knowledge.js';
 export { analyzeDiagnostics } from './diagnostics.js';
+export { evaluateOutcomes, auditDataset, truthHash, validateEvaluationCases,
+  type EvaluationCase, type EvaluationDataset, type EvaluationOutcome } from './evaluation.js';
 export { buildPolicy, transformKitModule, DEBUG_KIT_PACKAGE, type BuildPolicy } from './build-policy.js';
 export { redact } from './crash.js';
 export { integrationPlan, type IntegrationPlan } from './integration.js';

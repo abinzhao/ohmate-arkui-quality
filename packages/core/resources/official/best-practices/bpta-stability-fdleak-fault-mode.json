@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-fdleak-fault-mode",
+  "title": "句柄泄漏故障模式说明",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-fdleak-fault-mode",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-fdleak-fault-mode.md",
+  "textHash": "0cc9a86ae93c1b105c17e5b60e129ee713e8bd53b76860d3103422f80257163f",
+  "acquiredAt": "2026-11-02T04:38:16.602219+00:00",
+  "depth": 2,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-fault-log",
+  "text": "# 句柄泄漏故障模式说明\n\n* **[句柄泄漏故障模式概述](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-fdleak-fault-mode-overreview)**   \n* **[应用句柄泄漏故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-app-fdleak-fault-mode)**   \n"
+}

@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-kernel-memory-analysis",
+  "title": "分析内核态内存",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-kernel-memory-analysis",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-kernel-memory-analysis.md",
+  "textHash": "d314e6ab3ed346a46b21577b56eddfd8e61871251b10386007e8ef87b39a587b",
+  "acquiredAt": "2026-11-02T04:37:44.647869+00:00",
+  "depth": 1,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analyze-memory-problem",
+  "text": "# 分析内核态内存\n\n**DevEco 工具堆内存抓栈功能说明**\n\nDevEco Studio Profiler插件Allocation模板可以帮助用户分析堆内存分配、释放的信息，memory mapping信息，调用栈信息。\n\n## 操作步骤\n\n1. 打开IDE后，选择Profiler。\n2. 点击Allocation选项。\n3. 点击Create Session创建录制会话。 ![](https://contentcenter-vali-drcn.dbankcdn.cn/pvt_2/DeveloperAlliance_scene_100_1/32/v3/4grfr5TVRu6RAYjnFJGyrg/zh-cn_image_0000002370565340.png?HW-CC-KV=V1&HW-CC-Date=20261027T074508Z&HW-CC-Expire=31536000000&HW-CC-Sign=7ADA824A25C963FF4AA9D16D9B36CC60A10A6A0F20D3C333758E12B6E0284275 \"点击放大\")\n\n4. 在筛选中勾选Memory。 ![](https://contentcenter-vali-drcn.dbankcdn.cn/pvt_2/DeveloperAlliance_scene_100_1/1f/v3/7sYnGM3JSPKropVdP5jF4Q/zh-cn_image_0000002404125005.png?HW-CC-KV=V1&HW-CC-Date=20261027T074508Z&HW-CC-Expire=31536000000&HW-CC-Sign=3D1A01DE29575E39BD00157D505157007935A04B897E9E5AC5CF9EA039895EEC)\n\n5. 点击按钮开始抓栈。 ![](https://contentcenter-vali-drcn.dbankcdn.cn/pvt_2/DeveloperAlliance_scene_100_1/9b/v3/oPY8H70JQWGQ_Kz-AvSScQ/zh-cn_image_0000002370405452.png?HW-CC-KV=V1&HW-CC-Date=20261027T074508Z&HW-CC-Expire=31536000000&HW-CC-Sign=B7317746FC1B560936E2D1EC06FC1A68DF532191272FA308A8F358C604B58188)\n\n6. 录制完成后点击录制的结果，分析Memory中各内存的增长趋势。 ![](https://contentcenter-vali-drcn.dbankcdn.cn/pvt_2/DeveloperAlliance_scene_100_1/d5/v3/AhErEnA4TaK09L1k70LyGg/zh-cn_image_0000002404045177.png?HW-CC-KV=V1&HW-CC-Date=20261027T074508Z&HW-CC-Expire=31536000000&HW-CC-Sign=9081156E6D7FBC1272B61F729898A4A884AAFF2A223C0042F5C2B6C143381C0D \"点击放大\")\n\n## 内存类型说明\n\n* FilePage Other：应用使用的ashmem（Anonymous Shared Memory，匿名共享内存）；\n* GL：应用使用的GPU内存；\n* Graph：应用使用的ION（内核内存管理器）内存。\n\n如果这类内存发生增长，往往会导致卡死、花屏等较严重的问题，遇到这类问题，需要尽快修复，具体分析方法见[内存泄漏分析方法](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-leak-way#section728319329442)中的ashmem、ION内存泄漏分析方法。\n\n"
+}

@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-performance-mainthread-consumption-detection",
+  "title": "主线程超时类问题检测方法",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-performance-mainthread-consumption-detection",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-performance-mainthread-consumption-detection.md",
+  "textHash": "a441d952bbd7caf697835d0dc5d374a12d1ad0a4d2a8c6b2df6017db8f40c08e",
+  "acquiredAt": "2026-11-02T04:37:39.698009+00:00",
+  "depth": 1,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-performance-runtime-detection",
+  "text": "# 主线程超时类问题检测方法\n\n当应用的主线程执行耗时任务时，用户会感觉到应用卡顿，但若未达到卡死的时间限制，则不会生成故障日志，这给开发者定位问题带来了不便。为此，系统提供了[任务超时检测](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/apptask-timeout-guidelines)机制，能够生成采样调用栈文件或trace文件，帮助开发者定位和分析主线程任务的执行情况。开发者可以通过HiAppEvent接口订阅[主线程超时事件](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/main-thread-jank-events)，以获取维护和测试信息。\n\n"
+}

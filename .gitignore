@@ -41,17 +41,17 @@ coverage/
 test-results/
 playwright-report/
 
-# Development-only tests, consumer demos and acceptance evidence.
+# One-off tests and acceptance evidence. The persistent Harmony verification
+# consumer and instrument tests live in packages/OHMateDebugKit.
 tests/
 __tests__/
 fixtures/
 demo/
 demos/
 **/src/test/
-**/src/ohosTest/
 *.test.*
 *.spec.*
-/packages/OHMateDebugKit/entry/
+!/packages/OHMateDebugKit/debugkit/src/ohosTest/**/*.test.ets
 /docs/
 /acceptance/
 /evidence/
@@ -63,6 +63,10 @@ demos/
 !AGENTS.md
 !LICENSE.md
 !NOTICE.md
+!/OHMate-IDE-MVP任务清单.md
+!/OHMate-IDE插件实现方案.md
+!/OHMate-技术方案.md
+!/OHMate-里程碑计划.md
 
 # Keep only tools needed to build, check, package and install the product.
 /scripts/*

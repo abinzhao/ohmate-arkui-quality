@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-thread-detection",
+  "title": "线程并发类问题检测",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-thread-detection",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-thread-detection.md",
+  "textHash": "d9787bd7be84055069cc79ff4ee0b6500d6d1c535811885116228cf2538f9d84",
+  "acquiredAt": "2026-11-02T04:38:08.073494+00:00",
+  "depth": 2,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-develop-detection",
+  "text": "# 线程并发类问题检测\n\n* **[使用TSan检测线程问题](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-tsan-detection)**   \n"
+}

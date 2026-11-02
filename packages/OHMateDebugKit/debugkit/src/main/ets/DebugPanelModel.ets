@@ -1,4 +1,4 @@
-import { UIContext } from '@kit.ArkUI';
+import { FrameCallback, UIContext } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { DebugRuntime } from './DebugRuntime';
 import { PanelFiles } from './PanelFiles';
@@ -29,6 +29,12 @@ export const PANEL_MODULES: PanelModule[] = [
   { id: 'plugins', title: '扩展模块', subtitle: '宿主插件 · 权限 · 生命周期', symbol: $r('sys.symbol.puzzle') }
 ];
 
+class PanelFrame extends FrameCallback {
+  private action: () => void;
+  constructor(action: () => void) { super(); this.action = action; }
+  onFrame(_timestamp: number): void { this.action(); }
+}
+
 @ObservedV2
 export class DebugPanelModel {
   readonly runtime: DebugRuntime;
@@ -42,6 +48,7 @@ export class DebugPanelModel {
   private activePlugin: string = '';
   private pluginOperation: Promise<void> = Promise.resolve();
   private scrollers: Map<string, Scroller> = new Map();
+  private focusGeneration: number = 0;
   private disposed: boolean = false;
   @Trace opened: boolean = false;
   @Trace mounted: boolean = false;
@@ -125,6 +132,29 @@ export class DebugPanelModel {
     if (!value) { value = new Scroller(); this.scrollers.set(id, value); }
     return value;
   }
+  prepareFieldFocus(id: string): void {
+    if (!this.opened || this.disposed || id.length === 0) { return; }
+    const generation: number = ++this.focusGeneration;
+    const page: string = this.module ? 'ohmate.' + this.module : 'home';
+    this.ui.postFrameCallback(new PanelFrame(() => {
+      if (!this.focusCurrent(generation)) { return; }
+      const field = this.ui.getFrameNodeById(id);
+      const viewport = this.ui.getFrameNodeById('ohmate.scroll.' + page);
+      if (!field || !viewport) { return; }
+      const fieldPosition = field.getPositionToWindowWithTransform();
+      const viewportPosition = viewport.getPositionToWindowWithTransform();
+      const delta: number = fieldPosition.y - viewportPosition.y - 16;
+      if (Math.abs(delta) >= 1) { this.scroller(page).scrollBy(0, delta); }
+      this.ui.postFrameCallback(new PanelFrame(() => {
+        if (!this.focusCurrent(generation) || !this.ui.getFrameNodeById(id)) { return; }
+        try { this.ui.getFocusController().requestFocus(id); } catch (_) {}
+      }));
+    }));
+  }
+  cancelFieldFocus(): void { this.focusGeneration++; }
+  private focusCurrent(generation: number): boolean {
+    return generation === this.focusGeneration && this.opened && !this.disposed;
+  }
   open(): void {
     if (this.disposed || this.opened) { return; }
     this.mounted = true; this.opened = true; this.generation++;
@@ -133,22 +163,24 @@ export class DebugPanelModel {
   }
   close(): void {
     if (!this.opened) { return; }
-    this.opened = false; this.generation++; this.resourceGeneration++;
+    this.opened = false; this.generation++; this.resourceGeneration++; this.cancelFieldFocus();
     this.loadingRows = false;
     this.unsubscribe?.(); this.unsubscribe = undefined;
     this.runtime.panelClosed(); this.storagePlan = undefined;
     this.requestHeaders = ''; this.requestBody = ''; this.requestUrl = redact(this.requestUrl);
     this.closePlugin();
   }
-  dispose(): void { this.close(); this.disposed = true; this.scrollers.clear(); }
+  dispose(): void { this.close(); this.disposed = true; this.cancelFieldFocus(); this.scrollers.clear(); }
   navigate(id: string): void {
     if (this.busy || !PANEL_MODULES.some((item: PanelModule) => item.id === id)) { return; }
+    this.cancelFieldFocus();
     this.closePlugin(); this.module = id; this.message = ''; this.error = ''; this.detail = undefined; this.crashDetail = undefined;
     this.paths.clear(); this.paths.pushPath({ name: 'ohmate.' + id });
     this.run(async () => { await this.runtime.configuration.setPanel(id); });
   }
   back(): boolean {
     if (!this.opened) { return false; }
+    this.cancelFieldFocus();
     if (this.requestEditor) { this.requestEditor = false; return true; }
     if (this.selectedRequest) { this.selectedRequest = undefined; return true; }
     if (this.detail) { this.detail = undefined; return true; }

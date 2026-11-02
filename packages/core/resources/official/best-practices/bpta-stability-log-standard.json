@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-log-standard",
+  "title": "日志打印规范",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-log-standard",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-log-standard.md",
+  "textHash": "41bccd15730a1337e86b475649313c5fb5f38612b41b791550b2f2d298b420b3",
+  "acquiredAt": "2026-11-02T04:38:00.310731+00:00",
+  "depth": 1,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-opt",
+  "text": "# 日志打印规范\n\n* **[HiLog打印规范](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-log-standard-hilog)**   \n"
+}

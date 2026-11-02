@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-optimization-tool-practice",
+  "title": "性能分析",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-optimization-tool-practice",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-optimization-tool-practice.md",
+  "textHash": "7b1debcaeb132da86058c07cf363b551e4dac0807f44ba93b886244fe32706a7",
+  "acquiredAt": "2026-11-02T04:37:37.923093+00:00",
+  "depth": 0,
+  "parent": null,
+  "text": "# 性能分析\n\n* **[性能分析简介](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-optimization-overview)**   \n* **[点击响应时延分析](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-click-to-click-response-optimization)**   \n* **[点击完成时延分析](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-click-to-complete-delay-analysis)**   \n* **[帧率问题分析](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-zhenlv)**   \n* **[Web点击响应时延分析](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-web-click-response-delay-analysis)**   \n* **[Web加载完成时延分析](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-web-completion-delay-analysis)**   \n* **[Web帧率问题分析](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-web-frame-rate-performance-analysis)**   \n* **[跨线程序列化耗时问题分析](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-threads-serialization-timeout-analysis)**   \n* **[分析内存占用问题](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-analyze-memory-problem)**   \n* **[分析任务执行超时问题](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-permission-timeout-analysis)**   \n"
+}

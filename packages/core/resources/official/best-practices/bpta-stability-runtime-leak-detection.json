@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-runtime-leak-detection",
+  "title": "资源泄漏类问题检测方法",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-runtime-leak-detection",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-runtime-leak-detection.md",
+  "textHash": "0864fa789b5c36866950b469c6f1c670e8dbfe15161625c5b0091e15d502b62e",
+  "acquiredAt": "2026-11-02T04:38:11.929598+00:00",
+  "depth": 2,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-runtime-detection",
+  "text": "# 资源泄漏类问题检测方法\n\n* **[资源泄漏类问题检测方法概述](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-runtime-leak-detection-overview)**   \n* **[HiDebug资源采集API使用指导](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-hidebug-resource-profiler)**   \n"
+}

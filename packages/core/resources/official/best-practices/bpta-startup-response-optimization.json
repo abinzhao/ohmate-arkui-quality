@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-startup-response-optimization",
+  "title": "应用启动与响应优化",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-startup-response-optimization",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-startup-response-optimization.md",
+  "textHash": "f5be4ad97ab59228cef6ca6b89f6fc57eb0f24600541e82557bcc6af232e9e38",
+  "acquiredAt": "2026-11-02T04:37:37.925570+00:00",
+  "depth": 0,
+  "parent": null,
+  "text": "# 应用启动与响应优化\n\n* **[应用冷启动时延优化](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-application-cold-start-optimization)**   \n* **[应用时延优化](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-application-latency-optimization-cases)**   \n"
+}

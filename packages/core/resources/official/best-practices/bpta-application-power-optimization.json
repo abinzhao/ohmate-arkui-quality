@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-application-power-optimization",
+  "title": "应用功耗优化",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-application-power-optimization",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-application-power-optimization.md",
+  "textHash": "3a5ebb9c367f9da04618634ff01a2424c97a374c2b57d952c0ce3d7f34a8af69",
+  "acquiredAt": "2026-11-02T04:37:37.935985+00:00",
+  "depth": 0,
+  "parent": null,
+  "text": "# 应用功耗优化\n\n* **[前台任务低功耗](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-low-power-consumption-of-foreground-tasks)**   \n* **[后台任务低功耗](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-low-power-consumption-of-background-tasks)**   \n"
+}
