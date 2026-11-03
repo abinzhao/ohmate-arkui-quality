@@ -10,16 +10,16 @@ if (process.argv[2] === '--list') {
   const entries = [...new Set(Object.values(matrix.requirements).flat().filter(name => name.endsWith('.mjs')))];
   console.log(JSON.stringify({ ...matrix, entries: await Promise.all(entries.map(async entry => ({
     entry, implemented: await fs.access(path.join(import.meta.dirname, entry)).then(() => true, () => false),
-    command: `node packages/OHMateDebugKit/validation/run.mjs ${entry}`
+    command: `pnpm test ${entry}`
   }))) }, null, 2));
   process.exit(0);
 }
 const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'ohmate-validation-'));
 try {
   const entry = process.argv[2] ?? 'regression.mjs';
-  if (!['regression.mjs', 'repair.mjs', 'evaluate.mjs', 'knowledge.mjs', 'knowledge-issues.mjs',
+  if (!['regression.mjs', 'repository.mjs', 'repair.mjs', 'evaluate.mjs', 'knowledge.mjs', 'knowledge-issues.mjs', 'knowledge-source.mjs',
     'contracts.mjs', 'providers.mjs', 'config.mjs', 'bridge.mjs', 'agent-runtime.mjs', 'toolchain.mjs', 'mcp.mjs', 'mcp-server.mjs',
-    'extensions.mjs', 'extension-install.mjs', 'workbench.mjs', 'runtime-install.mjs', 'distribution.mjs', 'agent-integrations.mjs', 'cli.mjs', 'memory.mjs', 'evolution.mjs', 'knowledge-search.mjs', 'boundaries.mjs', 'docs.mjs', 'rules.mjs', 'panel.mjs'].includes(entry)) throw Error('VALIDATION_ENTRY');
+    'extensions.mjs', 'extension-install.mjs', 'workbench.mjs', 'environment.mjs', 'heavy.mjs', 'runtime-install.mjs', 'distribution.mjs', 'agent-integrations.mjs', 'cli.mjs', 'memory.mjs', 'evolution.mjs', 'knowledge-search.mjs', 'boundaries.mjs', 'docs.mjs', 'rules.mjs', 'panel.mjs'].includes(entry)) throw Error('VALIDATION_ENTRY');
   const output = path.join(temp, 'run.mjs');
   await build({ entryPoints: [path.join(import.meta.dirname, entry)], outfile: output,
     bundle: true, platform: 'node', format: 'esm', target: 'node22',
@@ -27,7 +27,7 @@ try {
     banner: { js: 'import { createRequire as __require } from "node:module"; const require = __require(import.meta.url);' } });
   const result = spawnSync(process.execPath, [output, ...process.argv.slice(3)], { stdio: 'inherit',
     cwd: path.resolve(import.meta.dirname, '../../..'),
-    timeout: process.argv.includes('--live-toolchain') || process.argv.includes('--live-build') ? 600000 : 120000 });
+    timeout: process.argv.includes('--live-toolchain') || process.argv.includes('--live-build') || process.argv.includes('--live-install') ? 600000 : 120000 });
   if (result.error) throw result.error;
   process.exitCode = result.status ?? 1;
 } finally { await fs.rm(temp, { recursive: true, force: true }); }

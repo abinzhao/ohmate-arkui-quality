@@ -15,7 +15,29 @@ private data class ToolForm(val id: String, val label: String, val hint: String,
 /** 表单只映射已登记参数，不拼命令；副作用统一转任务页核对审批。 */
 class RuntimeToolsPanel(private val request: (JsonObject) -> Unit) : JPanel(BorderLayout(0, 8)) {
     private fun t(zh: String, en: String) = WorkbenchText.text(zh, en)
+    private fun input() = ToolField("input", t("输入文件或目录（工程相对路径）", "Input file or directory (project relative)"))
+    private val analysisHint = t("先把诊断文件放入当前工程。分析保留原件，在副本上运行；报告保存在 .ohmate/analysis。", "Place diagnostics in this project. Analysis runs on copies; reports are saved in .ohmate/analysis.")
     private val forms = listOf(
+        ToolForm("heavy.status", t("重型分析工具状态", "Heavy analyzer status"), t("检查随包脚本、Python 与当前平台支持。", "Check bundled scripts, Python and platform support.")),
+        ToolForm("heavy.heap", t("Heap 快照聚类", "Heap clustering"), analysisHint,
+            listOf(input(), ToolField("mode", t("分析方式", "Mode"), "single", choices = listOf("single", "batch", "multi")))),
+        ToolForm("heavy.compare", t("Heap 版本对比", "Heap version comparison"), analysisHint,
+            listOf(input(), ToolField("baseline", t("基线文件或目录", "Baseline file or directory")),
+                ToolField("mode", t("对比方式", "Comparison mode"), "standard", choices = listOf("standard", "experimental")))),
+        ToolForm("heavy.native", t("Native 崩溃提取", "Native crash extraction"), analysisHint, listOf(input())),
+        ToolForm("heavy.hilog", t("提取故障日志中的 HiLog", "Extract faultlog HiLog"), analysisHint, listOf(input())),
+        ToolForm("heavy.rawheap", t("Rawheap 转快照", "Convert rawheap"), analysisHint, listOf(input())),
+        ToolForm("heavy.nativeStacks", t("Heap 对象关联 Native 栈", "Heap object native stacks"),
+            analysisHint + t(" 需八字段 Ark 快照、已有 native hook DB 和文本地址映射；同名栈为候选，暂不转换 htrace。",
+                " Requires an eight-field Ark snapshot, native hook DB and text address map. Same-name stacks are candidates; htrace conversion is unavailable."),
+            listOf(input(), ToolField("database", t("Native hook DB 路径", "Native hook DB path")),
+                ToolField("map", t("JS 地址映射路径", "JS address map path")), ToolField("nodeIds", t("对象 ID（逗号分隔）", "Node IDs (comma separated)")))),
+        ToolForm("heavy.symbolize", t("Native 地址符号化", "Symbolize native address"),
+            analysisHint + t(" 需要本机 DevEco LLVM 工具。", " Requires local DevEco LLVM tools."),
+            listOf(input(), ToolField("offset", t("PC 偏移（十六进制）", "PC offset (hex)")))),
+        ToolForm("heavy.matchSo", t("核对 SO Build ID", "Verify SO build ID"),
+            analysisHint + t(" 需要本机 llvm-readelf。", " Requires local llvm-readelf."),
+            listOf(input(), ToolField("buildId", t("日志 Build ID", "Build ID from log")))),
         ToolForm("device.list", t("已连接设备", "Connected devices"), t("只读取设备目录；复制目标 ID 后可采集日志。", "Read the device catalog. Use its device ID to capture logs.")),
         ToolForm("emulator.list", t("已有模拟器", "Existing emulators"), t("只列出现有实例，不下载镜像。", "List existing instances; no image download.")),
         ToolForm("emulator.start", t("启动模拟器", "Start emulator"), t("仅指定已停止的现有实例；下一步审批。", "An existing stopped instance only; approval follows."),
@@ -52,7 +74,7 @@ class RuntimeToolsPanel(private val request: (JsonObject) -> Unit) : JPanel(Bord
         name = "ohmate.runtime-tools"; isOpaque = false; border = JBUI.Borders.empty(16, 20, 12, 20)
         add(JPanel(BorderLayout(0, 8)).apply {
             isOpaque = false; add(WorkbenchStyles.pageIntro(t("工具操作", "Tool actions"),
-                t("设备、模拟器、日志与本机文档的登记操作；有副作用的步骤在任务页审批。", "Registered device, emulator, log and local-doc operations. Side effects are approved on the task page.")), BorderLayout.NORTH)
+                t("本地重型分析、设备、日志与文档操作；有副作用的步骤在任务页审批。", "Local analysis, device, log and documentation tools. Side effects are approved on the task page.")), BorderLayout.NORTH)
             add(choice, BorderLayout.CENTER)
         }, BorderLayout.NORTH)
         add(JBScrollPane(form).apply { border = JBUI.Borders.empty(); horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER }, BorderLayout.CENTER)

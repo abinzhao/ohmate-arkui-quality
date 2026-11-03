@@ -23,12 +23,13 @@ export async function listCleanTargets(root, { dependencies = false, dist = true
   async function add(relative) {
     if (!hasTrackedContent(relative) && await ordinary(relative)) targets.push(relative);
   }
-  for (const name of ['build', 'coverage', '.DS_Store', 'docs', 'tests', 'demo', 'demos', 'fixtures',
+  for (const name of ['build', 'coverage', '.DS_Store', 'tests', 'demo', 'demos', 'fixtures',
     'acceptance', 'evidence', '.acceptance', '.evidence', '.tech-proposal',
     'adapters/deveco/src/test']) await add(name);
   for (const entry of await fs.readdir(root, { withFileTypes: true }))
     if (entry.isFile() && /\.(?:md|har|hap|hsp|app|abc|zip|tgz|tar|gz|log|sarif|junit\.xml|rawheap|heapsnapshot|htrace|cpuprofile|class)$/.test(entry.name) &&
-      !['AGENTS.md', 'README.md', 'LICENSE.md', 'NOTICE.md'].includes(entry.name))
+      !['AGENTS.md', 'README.md', 'CONTRIBUTING.md', 'OHMate技术方案.md', 'OHMate里程碑计划.md',
+        'LICENSE.md', 'NOTICE.md'].includes(entry.name))
       await add(entry.name);
   const scripts = (await fs.readdir(path.join(root, 'scripts'))).map(name => `scripts/${name}`);
   const ignored = spawnSync('git', ['check-ignore', '--no-index', '-z', '--stdin'], {
@@ -48,7 +49,7 @@ export async function listCleanTargets(root, { dependencies = false, dist = true
     for (const entry of await fs.readdir(path.join(root, relative), { withFileTypes: true })) {
       if (entry.isSymbolicLink()) continue;
       const candidate = `${relative}/${entry.name}`;
-      if (generated.has(entry.name)) targets.push(candidate);
+      if (generated.has(entry.name)) await add(candidate);
       else if (entry.isDirectory() && !['.git', '.idea', '.ohmate', 'node_modules', 'oh_modules'].includes(entry.name))
         await walk(candidate);
     }
@@ -73,10 +74,11 @@ export async function cleanRepository(root, options = {}) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
   const flags = process.argv.slice(2);
-  if (flags.some(flag => !['--dry-run', '--dependencies', '--dist'].includes(flag)))
-    throw Error('用法：pnpm clean [--dry-run] [--dependencies] [--dist]');
+  if (flags.some(flag => !['--dry-run', '--dependencies', '--dist', '--keep-dist'].includes(flag)) ||
+    flags.includes('--dist') && flags.includes('--keep-dist'))
+    throw Error('用法：pnpm clean [--dry-run] [--dependencies] [--keep-dist]');
   const targets = await cleanRepository(path.resolve(import.meta.dirname, '..'), {
-    dryRun: flags.includes('--dry-run'), dependencies: flags.includes('--dependencies'), dist: true
+    dryRun: flags.includes('--dry-run'), dependencies: flags.includes('--dependencies'), dist: !flags.includes('--keep-dist')
   });
   console.log(`${flags.includes('--dry-run') ? '待清理' : '已清理'} ${targets.length} 个生成路径\n${targets.join('\n')}`);
 }

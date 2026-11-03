@@ -26,9 +26,14 @@ tasks.register<JavaExec>("validateModelMigration") {
     classpath = validation.runtimeClasspath
     mainClass.set("ModelMigrationCheck")
 }
+tasks.register<JavaExec>("validateNodeBootstrap") {
+    dependsOn(tasks.named(validation.classesTaskName), tasks.processResources)
+    classpath = validation.runtimeClasspath + sourceSets.main.get().output
+    mainClass.set("NodeBootstrapCheck")
+}
 tasks.register<JavaExec>("validateBridgeConfig") {
-    dependsOn(tasks.named(validation.classesTaskName))
-    classpath = validation.runtimeClasspath
+    dependsOn(tasks.named(validation.classesTaskName), tasks.processResources)
+    classpath = validation.runtimeClasspath + sourceSets.main.get().output
     mainClass.set("BridgeConfigCheck")
 }
 tasks.register<JavaExec>("validateSessionInteraction") {
@@ -71,10 +76,23 @@ tasks.register<Jar>("validationHostExtensions") {
     archiveFileName.set("ohmate-host-extensions.jar")
     manifest { attributes("Agent-Class" to "HostExtensionsCheck", "Main-Class" to "HostExtensionsCheck") }
 }
+tasks.register<Jar>("validationHostEnvironment") {
+    dependsOn(tasks.named(validation.classesTaskName))
+    from(validation.output) { include("HostEnvironmentCheck*.class") }
+    archiveFileName.set("ohmate-host-environment.jar")
+    manifest { attributes("Agent-Class" to "HostEnvironmentCheck", "Main-Class" to "HostEnvironmentCheck") }
+}
+tasks.register<Jar>("validationHostTools") {
+    dependsOn(tasks.named(validation.classesTaskName))
+    from(validation.output) { include("HostToolsCheck*.class") }
+    archiveFileName.set("ohmate-host-tools.jar")
+    manifest { attributes("Agent-Class" to "HostToolsCheck", "Main-Class" to "HostToolsCheck") }
+}
 val bundleCore = tasks.register<Exec>("bundleCore") {
     inputs.files(fileTree("../../packages") { include("**/src/**") }, file("../../scripts/build.mjs"), file("../../scripts/build-kit.mjs"), file("../../scripts/build-knowledge.mjs"),
-        fileTree("../../packages/core/resources") { include("**/*.json") },
-        fileTree("../../../.trae/skills") { include("**/*.md"); exclude("**/node_modules/**") },
+        file("../../scripts/knowledge-sources.mjs"),
+        file("../../scripts/build-heavy.mjs"), fileTree("../../packages/toolchain/resources/heavy") { include("**/*") },
+        fileTree("../../packages/core/resources") { include("**/*.json", "**/*.gz") },
         file("../../scripts/restore.mjs"), file("../../package.json"), file("../../NOTICE"), file("../../LICENSE"),
         file("../../pnpm-lock.yaml"), fileTree("../../packages/agent-integrations/resources") { include("**/*") },
         fileTree("../../packages/OHMateDebugKit") {
@@ -88,6 +106,7 @@ val bundleCore = tasks.register<Exec>("bundleCore") {
 tasks.processResources {
     dependsOn(bundleCore)
     from("../../build/node") { into("core") }
+    from("../../packages/toolchain/src/node-release.json") { into("toolchains") }
 }
 tasks.jar {
     isPreserveFileTimestamps = false
@@ -100,6 +119,5 @@ tasks.register<Zip>("pluginZip") {
     isPreserveFileTimestamps = false
     isReproducibleFileOrder = true
     into("ohmate/lib") { from(tasks.jar) }
-    into("ohmate/core") { from("../../build/node") }
     into("ohmate") { from("../../LICENSE") }
 }

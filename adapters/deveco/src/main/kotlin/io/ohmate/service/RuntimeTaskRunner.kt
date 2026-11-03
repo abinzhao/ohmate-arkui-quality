@@ -6,7 +6,8 @@ import io.ohmate.bridge.CoreBridgeClient
 import java.util.concurrent.TimeUnit
 
 /** 无模型工具任务共用Bridge审批；不将工具结果注入源码诊断缓存。 */
-class RuntimeTaskRunner(private val bridge: CoreBridgeClient, private val changed: () -> Unit) {
+class RuntimeTaskRunner @JvmOverloads constructor(private val bridge: CoreBridgeClient, private val changed: () -> Unit,
+                        private val settled: () -> Unit = {}) {
     fun start(task: QualityTask, payload: JsonObject) {
         if (!task.transition("running")) return
         val request = bridge.request("runtime", payload.deepCopy(), onEvent = { event ->
@@ -34,6 +35,7 @@ class RuntimeTaskRunner(private val bridge: CoreBridgeClient, private val change
                     task.transition(if (status == "requiresApproval") "incomplete" else status)
                 }
             }
+            settled()
             changed()
         }
         changed()

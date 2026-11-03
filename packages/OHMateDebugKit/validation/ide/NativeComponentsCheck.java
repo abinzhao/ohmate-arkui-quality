@@ -19,11 +19,27 @@ public class NativeComponentsCheck {
         }
         return null;
     }
+    static JPanel cardPanel(Container root) {
+        for (var child : root.getComponents()) {
+            if (child instanceof JPanel panel && panel.getLayout() instanceof CardLayout) return panel;
+            if (child instanceof Container container) { var found = cardPanel(container); if (found != null) return found; }
+        }
+        return null;
+    }
     public static void main(String[] args) throws Exception {
         Thread.setDefaultUncaughtExceptionHandler((thread, failure) -> {
             failure.printStackTrace(); System.exit(1);
         });
         SwingUtilities.invokeAndWait(() -> {
+            var home = new TaskHomePanel(command -> kotlin.Unit.INSTANCE);
+            var cards = cardPanel(home);
+            check(cards != null && cards.getComponentCount() > 1, "home retains multiple responsive card layouts");
+            var accessibility = cards.getAccessibleContext();
+            for (int step = 0; step < cards.getComponentCount(); step++) {
+                check(accessibility.getAccessibleChildrenCount() == 1, "hidden cards must not enter the accessibility tree");
+                check(((Component) accessibility.getAccessibleChild(0)).isVisible(), "accessible child is the active card");
+                ((CardLayout) cards.getLayout()).next(cards);
+            }
             var sends = new AtomicInteger(); var stops = new AtomicInteger(); var scopes = new AtomicInteger();
             var composer = new ComposerPanel(() -> { sends.incrementAndGet(); return kotlin.Unit.INSTANCE; },
                 (query, done) -> { done.invoke(java.util.List.of()); return kotlin.Unit.INSTANCE; },
@@ -171,6 +187,17 @@ public class NativeComponentsCheck {
                 tools.select("scaffold.preview");
                 check(((JButton) named(tools, "ohmate.tool-run")).getText().contains("预览") ||
                     ((JButton) named(tools, "ohmate.tool-run")).getText().contains("Preview"), "scaffold UI states preview-only boundary");
+                tools.select("heavy.heap");
+                check(named(tools, "ohmate.tool-input") instanceof JTextField, "heavy heap form is available");
+                ((JTextField) named(tools, "ohmate.tool-input")).setText("diagnostics/sample.heapsnapshot");
+                ((JButton) named(tools, "ohmate.tool-run")).doClick(0);
+                var heapRequest = queries.get(queries.size() - 1);
+                check(heapRequest.get("toolId").getAsString().equals("heavy.heap") &&
+                    heapRequest.getAsJsonObject("arguments").get("input").getAsString().equals("diagnostics/sample.heapsnapshot"),
+                    "heavy form dispatches exact registered arguments");
+                tools.select("device.list"); tools.select("heavy.heap");
+                check(((JTextField) named(tools, "ohmate.tool-input")).getText().equals("diagnostics/sample.heapsnapshot"),
+                    "tool switches retain the heap input draft");
                 var memoryActions = new java.util.ArrayList<String>();
                 var preferences = new PreferencesPanel(value -> java.util.concurrent.CompletableFuture.completedFuture(value),
                     () -> kotlin.Unit.INSTANCE,
@@ -185,6 +212,12 @@ public class NativeComponentsCheck {
                     "stale memory remains visible with reason");
                 ((JButton) named(preferences, "ohmate.settings-memory-review")).doClick(0);
                 check(memoryActions.equals(java.util.List.of("memory-review")), "memory review requests a separate host preview");
+                ((JButton) named(preferences, "ohmate.settings-environment-install")).doClick(0);
+                ((JButton) named(preferences, "ohmate.settings-environment-offline")).doClick(0);
+                ((JButton) named(preferences, "ohmate.settings-environment-check")).doClick(0);
+                ((JButton) named(preferences, "ohmate.settings-environment-cancel")).doClick(0);
+                check(memoryActions.subList(1, 5).equals(java.util.List.of("environment-install", "environment-offline",
+                    "environment-check", "environment-cancel")), "environment controls route to host-owned setup and cancellation");
                 check(named(preferences, "ohmate.settings-evolution") instanceof JButton, "memory offers candidate lifecycle entry");
                 var evolution = new EvolutionPanel(request -> { queries.add(request); return kotlin.Unit.INSTANCE; });
                 evolution.showCatalog(com.google.gson.JsonParser.parseString(

@@ -1,0 +1,195 @@
+{
+  "repository": "https://gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills",
+  "revision": "6d88e37ccf2c7c546c5baff7c9c54c0aa88b8d20",
+  "files": [
+    {
+      "path": "hmos-cppcrash-analysis/scripts/__init__.py",
+      "sourcePath": "03-solutions/quality/stability/hmos-cppcrash-analysis/scripts/__init__.py",
+      "sha256": "f0acfbab0872c4e86dcf9a994595f206238b22f9685b8410741fa872188af8cd",
+      "bytes": 1439,
+      "lfs": true
+    },
+    {
+      "path": "hmos-cppcrash-analysis/scripts/collector.py",
+      "sourcePath": "03-solutions/quality/stability/hmos-cppcrash-analysis/scripts/collector.py",
+      "sha256": "931f60e8dc29f0abff826da47d9689cefa2da9163ad727d69db59efc7e60a536",
+      "bytes": 3223,
+      "lfs": true
+    },
+    {
+      "path": "hmos-cppcrash-analysis/scripts/common.py",
+      "sourcePath": "03-solutions/quality/stability/hmos-cppcrash-analysis/scripts/common.py",
+      "sha256": "c71d7badec53405c3da96d871e2ce5f169050ba4eafa6701317954ca72ead0ca",
+      "bytes": 2661,
+      "lfs": true
+    },
+    {
+      "path": "hmos-cppcrash-analysis/scripts/crash_log.py",
+      "sourcePath": "03-solutions/quality/stability/hmos-cppcrash-analysis/scripts/crash_log.py",
+      "sha256": "d4e6b702dea3c9379ab76aace3bc05a0618a9ab34690dea220bedd9e58fd30bb",
+      "bytes": 10829,
+      "lfs": true
+    },
+    {
+      "path": "hmos-cppcrash-analysis/scripts/extract_hilog.py",
+      "sourcePath": "03-solutions/quality/stability/hmos-cppcrash-analysis/scripts/extract_hilog.py",
+      "sha256": "cf93f114ff68ffef488d970a976796ce2a8aee76d94453ea6475779a265d0b11",
+      "bytes": 2339,
+      "lfs": true
+    },
+    {
+      "path": "hmos-cppcrash-analysis/scripts/hints.py",
+      "sourcePath": "03-solutions/quality/stability/hmos-cppcrash-analysis/scripts/hints.py",
+      "sha256": "82e7fce6290c564369178eefe13af6ec8c7b315c8a85a9ac185871d1aaf77646",
+      "bytes": 12559,
+      "lfs": false
+    },
+    {
+      "path": "hmos-cppcrash-analysis/scripts/main.py",
+      "sourcePath": "03-solutions/quality/stability/hmos-cppcrash-analysis/scripts/main.py",
+      "sha256": "cbc3d764cb68b1926f396cb2f41448a3be6dfef49c3f3b220ff5cb6236fdc2e8",
+      "bytes": 3216,
+      "lfs": false
+    },
+    {
+      "path": "hmos-cppcrash-analysis/scripts/match_so.py",
+      "sourcePath": "03-solutions/quality/stability/hmos-cppcrash-analysis/scripts/match_so.py",
+      "sha256": "f02b25cf09fea268688600f76efa6f8b8d3c143406585e165d5d3de56bf6a2cc",
+      "bytes": 3762,
+      "lfs": false
+    },
+    {
+      "path": "hmos-cppcrash-analysis/scripts/ohos_llvm_tools.py",
+      "sourcePath": "03-solutions/quality/stability/hmos-cppcrash-analysis/scripts/ohos_llvm_tools.py",
+      "sha256": "657a0c10ec609d54095b089b27970ebde9129d316571c231bca498224e3efe88",
+      "bytes": 10732,
+      "lfs": false
+    },
+    {
+      "path": "hmos-cppcrash-analysis/scripts/report.py",
+      "sourcePath": "03-solutions/quality/stability/hmos-cppcrash-analysis/scripts/report.py",
+      "sha256": "ae34e47317296e34578f4ec1bcb6c9b470eaa41f71598a4f28a1f548ceec5f1a",
+      "bytes": 10438,
+      "lfs": false
+    },
+    {
+      "path": "hmos-jsleak-analysis/scripts/linux/rawheap_translator",
+      "sourcePath": "03-solutions/quality/stability/hmos-jsleak-analysis/scripts/linux/rawheap_translator",
+      "sha256": "85f2f520a66912852e38334e4ae434744f238404022e77ffc03999e909e62c3c",
+      "bytes": 277120,
+      "lfs": true
+    },
+    {
+      "path": "hmos-jsleak-analysis/scripts/macos/rawheap_translator_arm64",
+      "sourcePath": "03-solutions/quality/stability/hmos-jsleak-analysis/scripts/macos/rawheap_translator_arm64",
+      "sha256": "7fb98a2323fd3b3f7eb8e3c2d6188e90557032187991ba753f347c4eb102867d",
+      "bytes": 218320,
+      "lfs": true
+    },
+    {
+      "path": "hmos-jsleak-analysis/scripts/macos/rawheap_translator_x64",
+      "sourcePath": "03-solutions/quality/stability/hmos-jsleak-analysis/scripts/macos/rawheap_translator_x64",
+      "sha256": "c51b73758ff8a83b8f2c66c5d52587a05ed7bdd12ab9ca37230861e9769422c3",
+      "bytes": 219744,
+      "lfs": true
+    },
+    {
+      "path": "hmos-jsleak-analysis/scripts/node/heap_cluster.js",
+      "sourcePath": "03-solutions/quality/stability/hmos-jsleak-analysis/scripts/node/heap_cluster.js",
+      "sha256": "79df32299179f5848a935c9b4bdeb4aff0910254df63c7601acb8fa51b2f61f4",
+      "bytes": 17297,
+      "lfs": true
+    },
+    {
+      "path": "hmos-jsleak-analysis/scripts/node/heap_node_native_stack.mjs",
+      "sourcePath": "03-solutions/quality/stability/hmos-jsleak-analysis/scripts/node/heap_node_native_stack.mjs",
+      "sha256": "3fb2c242fde5d4a7a4f2f8b5b30a83ef2cb2779edc8183fd22133b7909924055",
+      "bytes": 52468,
+      "lfs": true
+    },
+    {
+      "path": "hmos-jsleak-analysis/scripts/node/lib/heap-cluster-core.js",
+      "sourcePath": "03-solutions/quality/stability/hmos-jsleak-analysis/scripts/node/lib/heap-cluster-core.js",
+      "sha256": "99a795ac312b1299a3b1d86095f4a8ea75d20b9d2aaaf844b3fd261f7c9c681f",
+      "bytes": 57381,
+      "lfs": true
+    },
+    {
+      "path": "hmos-jsleak-analysis/scripts/node/lib/heap-cluster-field-keys.js",
+      "sourcePath": "03-solutions/quality/stability/hmos-jsleak-analysis/scripts/node/lib/heap-cluster-field-keys.js",
+      "sha256": "d8c2d6509dc188777c885d0d82a09937d921a2d1e8d351df778eb98019b69732",
+      "bytes": 3389,
+      "lfs": true
+    },
+    {
+      "path": "hmos-jsleak-analysis/scripts/node/lib/heap-cluster-multi.js",
+      "sourcePath": "03-solutions/quality/stability/hmos-jsleak-analysis/scripts/node/lib/heap-cluster-multi.js",
+      "sha256": "a6469d7df07d60044a4cbc5c68be2d208118ef13e24dde33fdb7d2ff13232919",
+      "bytes": 63218,
+      "lfs": true
+    },
+    {
+      "path": "hmos-jsleak-analysis/scripts/node/lib/heap-cluster-render.js",
+      "sourcePath": "03-solutions/quality/stability/hmos-jsleak-analysis/scripts/node/lib/heap-cluster-render.js",
+      "sha256": "656fed478ad5352ec03067f6371018d46120a6a993a9a1fad7882f96463e3cfe",
+      "bytes": 51386,
+      "lfs": true
+    },
+    {
+      "path": "hmos-jsleak-analysis/scripts/node/lib/heap-cluster-version.js",
+      "sourcePath": "03-solutions/quality/stability/hmos-jsleak-analysis/scripts/node/lib/heap-cluster-version.js",
+      "sha256": "74cb89d6f08ae909838d6c00f3d95b6a74b26e498c20ff16016b4b9545d1143a",
+      "bytes": 59882,
+      "lfs": true
+    },
+    {
+      "path": "hmos-jsleak-analysis/scripts/node/lib/native-stack-aggregate-report.js",
+      "sourcePath": "03-solutions/quality/stability/hmos-jsleak-analysis/scripts/node/lib/native-stack-aggregate-report.js",
+      "sha256": "485ba15a69a22f557cb739a253d1b1b330444617b48361e062962578afcb0929",
+      "bytes": 6726,
+      "lfs": true
+    },
+    {
+      "path": "hmos-jsleak-analysis/scripts/node/lib/native-stack-case.js",
+      "sourcePath": "03-solutions/quality/stability/hmos-jsleak-analysis/scripts/node/lib/native-stack-case.js",
+      "sha256": "408e26d318c32c249d2f991e6b1f817ac016989d02ec22e1c85b6c0863987285",
+      "bytes": 22910,
+      "lfs": true
+    },
+    {
+      "path": "hmos-jsleak-analysis/scripts/node/lib/native-stack-db.js",
+      "sourcePath": "03-solutions/quality/stability/hmos-jsleak-analysis/scripts/node/lib/native-stack-db.js",
+      "sha256": "b06b415ac7f5897cd942a5daa4de47c765b7572076e0440430e2724f03dc628d",
+      "bytes": 18419,
+      "lfs": true
+    },
+    {
+      "path": "hmos-jsleak-analysis/scripts/node/package.json",
+      "sourcePath": "03-solutions/quality/stability/hmos-jsleak-analysis/scripts/node/package.json",
+      "sha256": "fa9158aaa0e6bec2bcf527e754aafba3d8c5c1d3069abc04a51c973b76fa9853",
+      "bytes": 116,
+      "lfs": true
+    },
+    {
+      "path": "hmos-jsleak-analysis/scripts/node/pnpm-lock.yaml",
+      "sourcePath": "03-solutions/quality/stability/hmos-jsleak-analysis/scripts/node/pnpm-lock.yaml",
+      "sha256": "8327c22d41b6c845395675d26e98979fc0886bf7505b4241de15e3b0ffb28a58",
+      "bytes": 67372,
+      "lfs": true
+    },
+    {
+      "path": "hmos-jsleak-analysis/scripts/windows/rawheap_translator.exe",
+      "sourcePath": "03-solutions/quality/stability/hmos-jsleak-analysis/scripts/windows/rawheap_translator.exe",
+      "sha256": "c60ad0719d46c8e16471d61a99d533b2bbc6b70e04af6ea3b51de53230181df4",
+      "bytes": 952320,
+      "lfs": true
+    },
+    {
+      "path": "LICENSE",
+      "sourcePath": "LICENSE",
+      "sha256": "4c99401b4c5bf4f8de4cf16eef3191852ba607d67d27609cdd91b3aee3f62ed3",
+      "bytes": 1080,
+      "lfs": false
+    }
+  ]
+}

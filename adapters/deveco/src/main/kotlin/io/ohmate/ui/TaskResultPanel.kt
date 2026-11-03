@@ -41,7 +41,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, true)
         putClientProperty(JEditorPane.W3C_LENGTH_UNITS, true)
     }
-    private val content = object : JPanel(CardLayout()) {
+    private val content = object : VisibleCardPanel() {
         override fun getPreferredSize(): Dimension {
             val visible = components.firstOrNull { it.isVisible }?.preferredSize ?: return super.getPreferredSize()
             return Dimension(visible.width + insets.left + insets.right, visible.height + insets.top + insets.bottom)

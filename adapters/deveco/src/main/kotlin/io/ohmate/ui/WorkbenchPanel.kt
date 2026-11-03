@@ -46,8 +46,8 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     val bridge = WorkbenchStyles.label(WorkbenchText.localize("Core 未启动"), -4).apply { name = "ohmate.bridge"; foreground = WorkbenchStyles.tertiary }
     private val projectName = WorkbenchStyles.label("", -3).apply { foreground = WorkbenchStyles.muted }
     private val projectProduct = WorkbenchStyles.label("", -4).apply { foreground = WorkbenchStyles.tertiary }
-    private val cards = JPanel(CardLayout()).apply { isOpaque = false }
-    private val pages = JPanel(CardLayout()).apply { isOpaque = false }
+    private val cards = VisibleCardPanel().apply { isOpaque = false }
+    private val pages = VisibleCardPanel().apply { isOpaque = false }
     private val chat = JPanel(BorderLayout()).apply { background = WorkbenchStyles.canvas }
     private val main = JPanel(BorderLayout()).apply { background = WorkbenchStyles.canvas }
     private val historyPanel = JPanel(BorderLayout()).apply { name = "ohmate.history-panel"; background = WorkbenchStyles.history }

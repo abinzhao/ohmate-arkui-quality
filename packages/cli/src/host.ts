@@ -25,7 +25,7 @@ export class CliHost {
       skills: this.loadSkills, product: selection.product, onApproval: approval,
       configure: async (registry, signal, id) => {
         if (!id) await this.toolchain.configure(registry, signal);
-        else if (/^(toolchain|device|emulator|localDocs|scaffold)\./.test(id)) await this.toolchain.register(registry, id, signal);
+        else if (/^(toolchain|device|emulator|localDocs|scaffold|heavy)\./.test(id)) await this.toolchain.register(registry, id, signal);
       } });
     this.app.runtime.attach('analysis', this.analysis);
     this.app.runtime.attach('toolchain', this.toolchain);

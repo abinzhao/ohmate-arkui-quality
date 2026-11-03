@@ -1,9 +1,11 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { CORE_VERSION, contentHash, stableHash, type ToolDescriptor, type TextSnapshot } from '@ohmate/contracts';
-import { projectContext, readIntegrationFile } from '@ohmate/core';
-import { ProcessRunner, ToolchainResolver, prepareBuild, verifyBuild, executeBuild, fileIdentity,
-  parseDeviceList, discoverLocalDocs, executeLocalDocs, scaffoldPreview, type ScaffoldOptions, type Capability, type BuildSelection } from '@ohmate/toolchain';
+import { projectContext, readIntegrationFile, redact } from '@ohmate/core';
+import { redactValue } from '../providers/decision.js';
+import { ProcessRunner, ToolchainResolver, EnvironmentInstaller, prepareBuild, verifyBuild, executeBuild, fileIdentity,
+  parseDeviceList, discoverLocalDocs, executeLocalDocs, scaffoldPreview, HeavyAnalysis, heavyOperations,
+  type HeavyOperation, type ScaffoldOptions, type Capability, type BuildSelection } from '@ohmate/toolchain';
 import { ConfigStore } from '../storage/config.js';
 import { ToolRegistry, type ToolBinding, type ToolHandler } from './registry.js';
 import { SourceReader, sourcePath } from './source.js';
@@ -19,9 +21,10 @@ const descriptor = (id: string, effect: ToolDescriptor['effect'], description: s
 /** Host-owned service: IDE, Agent and CLI register the same tools and cannot supply raw process commands. */
 export class ToolchainService {
   private readonly runner = new ProcessRunner();
+  private readonly environment = new EnvironmentInstaller();
   constructor(readonly root: string, private readonly bundledPlugin?: string,
     private readonly selectionOverride: Partial<BuildSelection> = {}) {}
-  close(): Promise<void> { return this.runner.close(); }
+  async close(): Promise<void> { await this.runner.close(); await this.environment.close(); }
   private async resolve() {
     const config = await new ConfigStore(this.root).read();
     const resolver = new ToolchainResolver(this.runner, {
@@ -34,7 +37,8 @@ export class ToolchainService {
     registry.register(descriptor, handler, binding);
   }
   async configure(registry: ToolRegistry, signal: AbortSignal, snapshots: TextSnapshot[] = []): Promise<void> {
-    for (const id of ['toolchain.doctor', 'device.list']) await this.register(registry, id, signal);
+    for (const id of ['toolchain.doctor', 'toolchain.environment', 'device.list']) await this.register(registry, id, signal);
+    if (this.bundledPlugin) for (const operation of heavyOperations) await this.register(registry, `heavy.${operation}`, signal);
     for (const id of ['emulator.list', 'emulator.start', 'emulator.stop', 'device.logs',
       'localDocs.catalog', 'localDocs.search', 'localDocs.read', 'scaffold.preview']) {
       try { await this.register(registry, id, signal); }
@@ -55,6 +59,64 @@ export class ToolchainService {
     }
   }
   async prepare(id: string, signal: AbortSignal): Promise<RegisteredTool> {
+    if (id.startsWith('heavy.')) {
+      const operation = id.slice(6) as HeavyOperation;
+      if (!heavyOperations.includes(operation) || !this.bundledPlugin) throw Error('HEAVY_UNAVAILABLE');
+      const service = new HeavyAnalysis(this.root, path.dirname(this.bundledPlugin), this.runner, (text, json) =>
+        json ? JSON.stringify(redactValue(JSON.parse(text.replace(/^\uFEFF/, ''))), null, 2) : redact(text));
+      const text = { type: 'string', minLength: 1, maxLength: 4096 };
+      const properties: Record<string, unknown> = operation === 'status' ? {} : { input: text };
+      const required = operation === 'status' ? [] : ['input'];
+      if (operation === 'compare') { properties.baseline = text; required.push('baseline');
+        properties.mode = { enum: ['standard', 'experimental'] }; }
+      if (operation === 'heap') properties.mode = { enum: ['single', 'batch', 'multi'] };
+      if (operation === 'nativeStacks') for (const key of ['database', 'map', 'nodeIds']) { properties[key] = text; required.push(key); }
+      if (operation === 'symbolize') { properties.offset = text; required.push('offset'); }
+      if (operation === 'matchSo') { properties.buildId = text; required.push('buildId'); }
+      return { descriptor: { ...descriptor(id, 'read', '本地重型分析：只接受工程内显式输入，复制后运行固定脚本，保留原件hash和候选证据'),
+        timeoutMs: 210000, resourceLocks: operation === 'status' ? [] : ['heavy-analysis'],
+        inputSchema: { type: 'object', additionalProperties: false, required, properties } },
+        handler: async (args, signal) => operation === 'status' ? { data: await service.status() } :
+          service.execute(operation, args, signal) };
+    }
+    if (id === 'toolchain.environment') return {
+      descriptor: descriptor(id, 'read', '检测Node、DevEco CLI及文档依赖，展示固定版本安装清单'),
+      handler: async (_args, signal) => {
+        const plan = await this.environment.preview();
+        try {
+          const { resolver } = await this.resolve(), snapshot = await resolver.discover(signal);
+          const docs = await discoverLocalDocs(snapshot);
+          return { data: { ready: snapshot.tools.cli?.version === '1.3.5' && docs.available,
+            tools: snapshot.tools, docs, prerequisites: { sdk: snapshot.sdk, studio: snapshot.home, missing: snapshot.missing },
+            plan } };
+        } catch (error) {
+          signal.throwIfAborted();
+          return { data: { ready: false, reason: String(error), plan,
+            action: '显式路径无效时修正配置或清空后使用受管环境；安装不会覆盖显式配置' } };
+        }
+      }
+    };
+    if (id === 'toolchain.install') {
+      const plan = await this.environment.preview(), config = await new ConfigStore(this.root).read();
+      const verify = async () => {
+        if ((await this.environment.preview()).identity !== plan.identity ||
+          (await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('ENVIRONMENT_STALE');
+      };
+      return {
+        descriptor: { ...descriptor(id, 'install', `安装受管Node22.22.0、DevEco CLI/文档1.3.5和${plan.packages.length}个固定依赖。来源nodejs.org/registry.npmjs.org；至少2GiB空间；不执行安装脚本、不改PATH。目标${plan.target}；清单${plan.identity}。显式路径仍优先；仅影响后续工具调用。`),
+          resourceLocks: ['environment-install'], timeoutMs: 400000,
+          inputSchema: { type: 'object', properties: { offlineDirectory: { type: 'string', minLength: 1, maxLength: 4096 } },
+            additionalProperties: false } },
+        binding: { projectRoot: this.root, targets: [plan.target], configRevision: config.revision,
+          executableHash: stableHash(plan), verify },
+        handler: async (args, signal) => {
+          await verify();
+          const result = await this.environment.install(plan, signal, args.offlineDirectory as string | undefined);
+          return { data: { identity: result.identity, root: result.root, node: result.node, cli: result.cli,
+            message: '依赖自检完成。后续IDE/CLI/MCP共享受管版本；SDK、设备、签名、模型及工程依赖分别检测。' } };
+        }
+      };
+    }
     if (id === 'scaffold.preview') return {
       descriptor: { ...descriptor(id, 'read', '检查新工程目标并展示官方创建参数；仅预览，不创建工程'),
         inputSchema: { type: 'object', additionalProperties: false, required: ['target', 'name', 'apiLevel'],

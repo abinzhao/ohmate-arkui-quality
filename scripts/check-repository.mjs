@@ -4,7 +4,17 @@ import { execFileSync, spawnSync } from 'node:child_process';
 
 const root = path.resolve(import.meta.dirname, '..');
 const errors = [];
-const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root }).toString().split('\0').filter(Boolean);
+for (const name of ['README.md', 'OHMate技术方案.md', 'OHMate里程碑计划.md']) {
+  const stat = await fs.lstat(path.join(root, name)).catch(error => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
+  if (!stat?.isFile() || !stat.size) errors.push(`缺少正式文档：${name}`);
+}
+const deleted = new Set(execFileSync('git', ['ls-files', '--deleted', '-z'], { cwd: root }).toString().split('\0'));
+const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root }).toString().split('\0').filter(name => name && !deleted.has(name));
+const sourceFiles = [...new Set([...tracked, ...execFileSync('git', ['ls-files', '--others', '--exclude-standard', '-z'],
+  { cwd: root }).toString().split('\0').filter(Boolean)])];
 // .gitignore 不会自动取消已跟踪文件；显式检查索引，阻止验收产物再次提交。
 const ignored = spawnSync('git', ['check-ignore', '--no-index', '-z', '--stdin'], {
   cwd: root, input: tracked.length ? tracked.join('\0') + '\0' : '', encoding: 'utf8'
@@ -21,31 +31,33 @@ for (const [name, command] of Object.entries(metadata.scripts)) {
     catch { errors.push(`命令入口失效：${name} → ${match[0]}`); }
   }
 }
-for (const relative of tracked.filter(name => name.startsWith('scripts/') && name.endsWith('.mjs'))) {
+for (const relative of sourceFiles.filter(name => name.startsWith('scripts/') && name.endsWith('.mjs'))) {
   const text = await fs.readFile(path.join(root, relative), 'utf8');
   for (const match of text.matchAll(/\bfrom\s+['"](\.\/[^'"]+)['"]/g)) {
     try { await fs.access(path.resolve(root, 'scripts', match[1])); }
     catch { errors.push(`脚本依赖失效：${relative} → ${match[1]}`); }
   }
 }
-let links = 0, archivedLinks = 0;
-for (const relative of tracked.filter(name => name.endsWith('.md'))) {
+let links = 0;
+const inside = file => file === root || file.startsWith(`${root}${path.sep}`);
+for (const relative of sourceFiles.filter(name => name.endsWith('.md'))) {
   const file = path.join(root, relative);
   for (const match of (await fs.readFile(file, 'utf8')).matchAll(/!?\[[^\]\n]*\]\(([^\s)]+)(?:\s+[^)]*)?\)/g)) {
     const target = match[1].split('#')[0];
-    if (!target || /^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('/')) continue;
-    const normalized = path.normalize(path.join(path.dirname(relative), decodeURIComponent(target)));
-    if (normalized === 'docs' || normalized.startsWith(`docs${path.sep}`) ||
-      normalized === 'acceptance' || normalized.startsWith(`acceptance${path.sep}`) ||
-      normalized === 'evidence' || normalized.startsWith(`evidence${path.sep}`)) {
-      archivedLinks++;
+    if (!target) continue;
+    if (/^file:/i.test(target) || target.startsWith('/')) {
+      errors.push(`仓库外本地链接：${relative} → ${target}`);
       continue;
     }
+    if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
     links++;
-    try { await fs.access(path.resolve(path.dirname(file), decodeURIComponent(target))); }
-    catch { errors.push(`本地链接失效：${relative} → ${target}`); }
+    try {
+      const local = path.resolve(path.dirname(file), decodeURIComponent(target));
+      if (!inside(local)) errors.push(`仓库外本地链接：${relative} → ${target}`);
+      else if (!inside(await fs.realpath(local))) errors.push(`仓库外链接目标：${relative} → ${target}`);
+    } catch { errors.push(`本地链接失效：${relative} → ${target}`); }
   }
 }
 if (errors.length) throw Error(errors.join('\n'));
 console.log(`仓库检查通过：${tracked.length}个跟踪文件，无被忽略的测试或产物；` +
-  `${Object.keys(metadata.scripts).length}个命令、${links}个当前本地链接有效，${archivedLinks}个已清理证据引用按归档处理。`);
+  `${Object.keys(metadata.scripts).length}个命令、${links}个本地链接有效（含未提交源码）。`);

@@ -8,7 +8,7 @@ import javax.swing.*
 /** 原型 D03 首页：品牌与问候、质量任务 / 使用指引胶囊切换、任务行及工程准备入口。 */
 class TaskHomePanel(choose: (String) -> Unit) : JPanel(BorderLayout()) {
     private fun text(zh: String, en: String) = WorkbenchText.text(zh, en)
-    private val rows = JPanel(CardLayout()).apply { isOpaque = false; alignmentX = 0f }
+    private val rows = VisibleCardPanel().apply { isOpaque = false; alignmentX = 0f }
     private val caption = WorkbenchStyles.label("", -2).apply { foreground = WorkbenchStyles.tertiary; alignmentX = 0f }
     private val tasksTab = WorkbenchStyles.toggle(text("质量任务", "Quality tasks"), true).apply { name = "ohmate.home-tasks" }
     private val guideTab = WorkbenchStyles.toggle(text("使用指引", "Guide")).apply { name = "ohmate.home-guide-tab" }

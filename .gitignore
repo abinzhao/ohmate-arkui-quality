@@ -17,7 +17,7 @@ __pycache__/
 local.properties
 BuildProfile.ets
 
-# Compiled packages, captures and reports are never source inputs.
+# Generated packages and reports; the fixed knowledge source snapshot is retained.
 *.har
 *.hap
 *.hsp
@@ -27,6 +27,7 @@ BuildProfile.ets
 *.tgz
 *.tar
 *.gz
+!/packages/core/resources/knowledge/skills.json.gz
 *.jar
 *.class
 !adapters/deveco/gradle/wrapper/gradle-wrapper.jar
@@ -52,7 +53,6 @@ demos/
 *.test.*
 *.spec.*
 !/packages/OHMateDebugKit/debugkit/src/ohosTest/**/*.test.ets
-/docs/
 /acceptance/
 /evidence/
 /.acceptance/
@@ -60,13 +60,11 @@ demos/
 /.tech-proposal/
 *.md
 !/README.md
+!/OHMate技术方案.md
+!/OHMate里程碑计划.md
 !AGENTS.md
 !LICENSE.md
 !NOTICE.md
-!/OHMate-IDE-MVP任务清单.md
-!/OHMate-IDE插件实现方案.md
-!/OHMate-技术方案.md
-!/OHMate-里程碑计划.md
 !/packages/agent-integrations/resources/skills/*/SKILL.md
 !/packages/agent-integrations/resources/skills/*/references/*.md
 !/packages/agent-integrations/resources/README.md
@@ -76,6 +74,9 @@ demos/
 !/scripts/build.mjs
 !/scripts/build-kit.mjs
 !/scripts/build-knowledge.mjs
+!/scripts/build-heavy.mjs
+!/scripts/vendor-heavy.mjs
+!/scripts/knowledge-sources.mjs
 !/scripts/check-boundaries.mjs
 !/scripts/check-repository.mjs
 !/scripts/clean.mjs

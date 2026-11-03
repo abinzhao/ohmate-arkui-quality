@@ -8,7 +8,7 @@ import java.nio.file.StandardCopyOption
 
 /** Core belongs to the JAR, including installations without an adjacent core directory. */
 object BundledCore {
-    private val names = listOf("manifest.json", "bridge.mjs", "ohmate.mjs", "launcher.mjs", "hvigor-plugin.cjs", "restore.mjs", "LICENSE", "NOTICE", "skills.json", "knowledge.json.gz", "ohmate-debug-kit.har")
+    private val names = listOf("manifest.json", "bridge.mjs", "ohmate.mjs", "launcher.mjs", "hvigor-plugin.cjs", "restore.mjs", "LICENSE", "NOTICE", "skills.json", "knowledge.json.gz", "heavy-tools.json.gz", "ohmate-debug-kit.har")
     fun files(): Map<String, ByteArray> = names.associateWith { name ->
         val limit = if (name == "manifest.json") 65535 else BundleExporter.limit(name)
         val bytes = requireNotNull(javaClass.getResourceAsStream("/core/$name")) { "随附 Core 资源缺失，请重新安装完整插件" }

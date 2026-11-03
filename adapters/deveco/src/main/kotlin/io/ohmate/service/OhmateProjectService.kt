@@ -61,7 +61,58 @@ class OhmateProjectService(private val project: Project) : Disposable {
     @Volatile var tools = "正在自动识别本机工具…"
         private set
     private var discovery: Future<*>? = null
+    private var environmentJob: Future<*>? = null
+    private var environmentResult: CompletableFuture<Boolean>? = null
+    private var environmentGeneration = 0L
     private var toolGeneration = 0L
+    /** This host action remains usable while Bridge cannot start because Node is absent. */
+    fun prepareEnvironment(offline: Path?): CompletableFuture<Boolean> {
+        check(environmentJob?.isDone != false) { "诊断环境正在配置" }
+        val result = CompletableFuture<Boolean>()
+        environmentResult = result
+        val current = ++environmentGeneration
+        toolGeneration++
+        discovery?.cancel(true)
+        tools = "正在检测诊断依赖；必要时准备受管Node…"; notifyUi()
+        environmentJob = workers.submit {
+            try {
+                val node = AgentConfigCodec.bootstrapNode(Path.of(project.basePath ?: "."))
+                bridge.configuredNode = node
+                try { ToolDiscovery.node(node) }
+                catch (failure: IllegalStateException) {
+                    // An explicit broken choice is actionable configuration, not permission to replace it.
+                    if (node.isNotEmpty() || System.getProperty("ohmate.node") != null || System.getenv("OHMATE_NODE") != null ||
+                        !failure.message.orEmpty().startsWith("找不到 Node")) throw failure
+                    NodeBootstrap.install(offline = offline, progress = { message ->
+                        if (!disposed && current == environmentGeneration) { tools = message; notifyUi() }
+                    })
+                }
+                check(!Thread.currentThread().isInterrupted && !disposed && current == environmentGeneration) { "配置已取消" }
+                if (bridge.state == "failed") bridge.retry()
+                refreshPreferences().get(30, TimeUnit.SECONDS)
+                val request = bridge.request("runtime", JsonObject().apply {
+                    addProperty("operation", "toolchain.execute"); addProperty("toolId", "toolchain.environment")
+                })
+                val ready = try {
+                    val tool = request.result.get(60, TimeUnit.SECONDS).getAsJsonObject("toolResult")
+                    check(tool.get("status").asString == "completed") { tool.getAsJsonObject("error")?.get("message")?.asString ?: "环境检测未完成" }
+                    tool.getAsJsonObject("data").get("ready").asBoolean
+                } finally { if (!request.result.isDone) bridge.cancel(request.id) }
+                check(!Thread.currentThread().isInterrupted && !disposed && current == environmentGeneration) { "配置已取消" }
+                tools = if (ready) "兼容的Node、DevEco CLI和文档包已就绪，已复用现有依赖。" else "依赖待补齐；请审阅安装授权。"
+                result.complete(ready)
+            } catch (failure: Exception) {
+                if (!disposed && current == environmentGeneration) tools = failure.cause?.message ?: failure.message ?: "环境准备失败"
+                result.completeExceptionally(failure)
+            } finally { notifyUi() }
+        }
+        return result
+    }
+    fun cancelEnvironment() {
+        toolGeneration++; environmentGeneration++; environmentJob?.cancel(true)
+        environmentResult?.completeExceptionally(CancellationException("诊断环境配置已取消"))
+        tools = "环境引导已取消；已激活版本保留。"; notifyUi()
+    }
     fun discoverTools(nodePath: String = OhmatePreferences.get(project).state.nodePath) {
         val current = ++toolGeneration
         discovery?.cancel(true); tools = "正在识别本机工具链…"; notifyUi()
@@ -369,7 +420,11 @@ class OhmateProjectService(private val project: Project) : Disposable {
             check(task.approvalGuard?.invoke() == true) { "存在未保存的工程文档，请保存或放弃后启动 MCP" }
         }
         tasks.add(task)
-        RuntimeTaskRunner(bridge, ::notifyUi).start(task, payload)
+        RuntimeTaskRunner(bridge, ::notifyUi) {
+            if (payload.get("toolId")?.asString == "toolchain.install") ApplicationManager.getApplication().invokeLater {
+                if (!disposed) discoverTools()
+            }
+        }.start(task, payload)
         return task
     }
     private fun runToolchain(sync: Boolean): QualityTask {
@@ -820,7 +875,8 @@ class OhmateProjectService(private val project: Project) : Disposable {
     }
     override fun dispose() {
         disposed = true
-        toolGeneration++; discovery?.cancel(true)
+        toolGeneration++; environmentGeneration++; discovery?.cancel(true); environmentJob?.cancel(true)
+        environmentResult?.completeExceptionally(CancellationException("工程已关闭"))
         waiting.values.forEach { it.cancel(false) }; waiting.clear()
         tasks.forEach { it.stop?.invoke(); it.transition("cancelled") }
         bridge.close(); scheduler.shutdownNow(); workers.shutdownNow(); cache.clear(); listeners.clear(); running.clear()

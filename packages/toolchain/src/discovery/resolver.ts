@@ -6,19 +6,21 @@ import path from 'node:path';
 import os from 'node:os';
 import { stableHash } from '@ohmate/contracts';
 import { ProcessRunner, type ProcessResult, type ProcessCommand } from '../process/runner.js';
+import { EnvironmentInstaller } from '../environment.js';
 
 export type ToolName = 'node' | 'cli' | 'java' | 'ohpm' | 'hvigor' | 'hdc' | 'emulator';
 export interface FileIdentity { path: string; realPath: string; hash: string }
 export interface ToolIdentity extends FileIdentity {
-  version: string; source: 'explicit' | 'studio' | 'clt' | 'path' | 'runtime'; files: FileIdentity[];
+  version: string; source: 'explicit' | 'managed' | 'studio' | 'clt' | 'path' | 'runtime'; files: FileIdentity[];
   versionSource: 'command' | 'metadata' | 'unavailable';
 }
 export interface ToolchainSnapshot {
   schemaVersion: 1; identity: string; tools: Partial<Record<ToolName, ToolIdentity>>;
   home: string | null; kind: 'studio' | 'clt' | 'none'; sdk: string | null;
   metadata: FileIdentity[]; missing: string[];
+  managed?: { home: string; root: string; identity: string };
 }
-export interface ToolchainOptions { node?: string; cli?: string; studio?: string; clt?: string; sdk?: string }
+export interface ToolchainOptions { node?: string; cli?: string; studio?: string; clt?: string; sdk?: string; managedHome?: string }
 const exists = (file: string) => fs.stat(file).then(stat => stat.isFile(), () => false);
 export async function fileIdentity(file: string): Promise<FileIdentity> {
   const realPath = await fs.realpath(file), stat = await fs.stat(realPath);
@@ -70,14 +72,20 @@ export class ToolchainResolver {
     const home = snapshot.home, prefix = home && (snapshot.kind === 'studio' ? path.join(home, 'tools') : home);
     const bin = process.platform === 'win32' ? '.exe' : '';
     const explicitNode = this.options.node ?? process.env.OHMATE_NODE;
-    const nodeCandidates = explicitNode ? [explicitNode] : [process.execPath,
+    const installer = new EnvironmentInstaller({ home: this.options.managedHome });
+    const explicitCli = this.options.cli ?? process.env.OHMATE_DEVECO_CLI;
+    const managed = explicitNode && explicitCli ? null : await installer.active(signal);
+    const nodeCandidates = explicitNode ? [explicitNode] : managed ? [managed.node] : [process.execPath,
       ...(prefix ? [path.join(prefix, `node/bin/node${bin}`)] : [])];
-    const node = await this.locate('node', nodeCandidates, explicitNode ? 'explicit' : 'runtime', signal);
+    const node = await this.locate('node', nodeCandidates, explicitNode ? 'explicit' : managed ? 'managed' : 'runtime', signal);
     if (!node || Number(/^v(\d+)\./.exec(node.version)?.[1] ?? 0) < 22) throw Error('EXPLICIT_TOOL: Node 22+ required');
     snapshot.tools.node = node;
-    const explicitCli = this.options.cli ?? process.env.OHMATE_DEVECO_CLI;
-    const cli = await this.locate('cli', explicitCli ? [explicitCli] : (process.env.PATH ?? '').split(path.delimiter)
-      .filter(Boolean).slice(0, 32).map(dir => path.join(dir, 'devecocli')), explicitCli ? 'explicit' : 'path', signal, node);
+    const cli = await this.locate('cli', explicitCli ? [explicitCli] : managed ? [managed.cli] : (process.env.PATH ?? '').split(path.delimiter)
+      .filter(Boolean).slice(0, 32).map(dir => path.join(dir, 'devecocli')), explicitCli ? 'explicit' : managed ? 'managed' : 'path', signal, node);
+    if (managed) {
+      snapshot.metadata.push(await fileIdentity(path.join(managed.root, 'receipt.json')));
+      snapshot.managed = { home: installer.home, root: managed.root, identity: managed.identity };
+    }
     if (cli) snapshot.tools.cli = cli; else snapshot.missing.push('devecocli unavailable');
     const sdk = this.options.sdk ?? process.env.DEVECO_SDK_HOME ?? (home ? path.join(home, 'sdk') : undefined);
     if (sdk) {
@@ -169,6 +177,10 @@ export class ToolchainResolver {
     return undefined;
   }
   async verify(snapshot: ToolchainSnapshot): Promise<void> {
+    if (snapshot.managed) {
+      const active = await new EnvironmentInstaller({ home: snapshot.managed.home }).active();
+      if (active?.identity !== snapshot.managed.identity || active?.root !== snapshot.managed.root) throw Error('TOOLCHAIN_CHANGED');
+    }
     for (const file of [...Object.values(snapshot.tools).flatMap(t => [t, ...t.files]), ...snapshot.metadata]) {
       const current = await fileIdentity(file.path);
       if (current.realPath !== file.realPath || current.hash !== file.hash) throw Error('TOOLCHAIN_CHANGED');
@@ -176,6 +188,7 @@ export class ToolchainResolver {
   }
   environment(snapshot: ToolchainSnapshot): NodeJS.ProcessEnv {
     const env: NodeJS.ProcessEnv = {};
+    if (snapshot.tools.node) env.PATH = [path.dirname(snapshot.tools.node.realPath), process.env.PATH ?? ''].join(path.delimiter);
     if (snapshot.home) {
       env.DEVECO_HOME = snapshot.home;
       env[snapshot.kind === 'clt' ? 'DEVECO_CLI_CLT_PATH' : 'DEVECO_CLI_STUDIO_PATH'] =

@@ -3,11 +3,16 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 import { KnowledgeIndex } from '../../core/src/knowledge.ts';
 import { contentHash } from '../../contracts/src/index.ts';
 
 const bytes = await fs.readFile(process.argv[2] ?? 'build/node/knowledge.json.gz');
 const corpus = JSON.parse(gunzipSync(bytes).toString('utf8'));
+const { loadKnowledgeSources } = await import(pathToFileURL(path.resolve('scripts/knowledge-sources.mjs')).href);
+const snapshot = await loadKnowledgeSources(process.cwd());
+const originals = new Map(snapshot.sources.flatMap(source => source.paths.map(file => [file, source])));
+const damagedOriginals = new Map(snapshot.rawSources.map(raw => [raw.path, Buffer.from(raw.base64, 'base64')]));
 const index = new KnowledgeIndex(corpus);
 const sourceDir = 'packages/core/resources/official/best-practices';
 const catalog = JSON.parse(await fs.readFile(path.join(sourceDir, 'sources.json'), 'utf8'));
@@ -25,7 +30,11 @@ for (const source of corpus.sources) {
   const text = source.text ?? gunzipSync(Buffer.from(source.body, 'base64')).toString('utf8');
   assert.equal(contentHash(text), source.hash);
   for (const file of source.paths.filter(file => !file.startsWith('official/'))) {
-    const raw = await fs.readFile(path.resolve(process.env.OHMATE_SKILLS_ROOT ?? '../.trae/skills', file));
+    const original = originals.get(file);
+    assert.ok(original, `Missing repository source: ${file}`);
+    assert.equal(source.hash, original.hash);
+    assert.deepEqual(source.decodingIssues, original.decodingIssues);
+    const raw = damagedOriginals.get(file) ?? Buffer.from(original.text);
     if (!raw.equals(Buffer.from(raw.toString('utf8')))) {
       const damage = source.decodingIssues?.find(issue => issue.path === file);
       assert.ok(damage, `Missing UTF-8 damage marker: ${file}`);

@@ -50,14 +50,20 @@ public class BridgeConfigCheck {
                 check(Files.readString(root.resolve(".idea/ohmate.xml")).equals(xml), "XML preserved byte for byte");
                 var nativeTask = new io.ohmate.service.QualityTask("knowledge", false, "runtime", false);
                 var nativeDone = new CountDownLatch(1);
+                var settled = new AtomicInteger();
+                var settledStatus = new java.util.concurrent.atomic.AtomicReference<String>();
                 var runner = new io.ohmate.service.RuntimeTaskRunner(bridge, () -> {
                     if (!java.util.Set.of("queued", "running").contains(nativeTask.getStatus())) nativeDone.countDown();
+                    return kotlin.Unit.INSTANCE;
+                }, () -> {
+                    settledStatus.set(nativeTask.getStatus()); settled.incrementAndGet();
                     return kotlin.Unit.INSTANCE;
                 });
                 var catalog = new JsonObject(); catalog.addProperty("operation", "knowledge.catalog");
                 runner.start(nativeTask, catalog);
                 check(nativeDone.await(10, TimeUnit.SECONDS), "native deterministic task completed");
                 check(nativeTask.getStatus().equals("completed") && nativeTask.getRuntimeResult().has("items"), "native result remains available");
+                check(settled.get() == 1 && "completed".equals(settledStatus.get()), "settled callback must run once after completion");
                 check(nativeTask.getResult() == null, "tool result cannot become a quality cache report");
                 var preview = new JsonObject(); preview.addProperty("operation", "extensions.preview");
                 preview.addProperty("action", "enable"); preview.addProperty("kind", "mcp"); preview.addProperty("id", "deveco");

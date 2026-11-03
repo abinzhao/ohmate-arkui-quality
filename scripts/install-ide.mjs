@@ -9,8 +9,10 @@ const parent = path.join(os.homedir(), 'Library/Application Support/Huawei', met
 if (!fs.existsSync(parent)) throw Error('找不到当前宿主用户插件目录');
 const target = path.join(parent, 'ohmate');
 const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
-const zip = path.join(root, `adapters/deveco/build/distributions/ohmate-deveco-plugin-${version}.zip`);
-if (!fs.existsSync(zip)) throw Error('请先构建插件 ZIP');
+const release = path.join(root, `dist/ohmate-${version}/ohmate-deveco-plugin-${version}.zip`);
+const zip = fs.existsSync(release) ? release :
+  path.join(root, `adapters/deveco/build/distributions/ohmate-deveco-plugin-${version}.zip`);
+if (!fs.existsSync(zip)) throw Error('请先运行 pnpm build:dist 生成发行包');
 const backups = path.join(path.dirname(parent), 'ohmate-backups');
 const staging = fs.mkdtempSync(path.join(path.dirname(parent), 'ohmate-install-'));
 try {

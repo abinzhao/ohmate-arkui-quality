@@ -5,12 +5,12 @@ import { readBounded } from '../storage/files.js';
 import { exact } from './bundle.js';
 
 export const runtimeFiles = ['bridge.mjs', 'ohmate.mjs', 'launcher.mjs', 'hvigor-plugin.cjs', 'restore.mjs',
-  'LICENSE', 'NOTICE', 'skills.json', 'knowledge.json.gz', 'ohmate-debug-kit.har'];
+  'LICENSE', 'NOTICE', 'skills.json', 'knowledge.json.gz', 'heavy-tools.json.gz', 'ohmate-debug-kit.har'];
 export const runtimeHash = /^[a-f0-9]{64}$/;
 export const runtimeDigest = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex');
 export const runtimeVersion = /^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/;
 export const runtimeLimit = (name: string): number =>
-  name === 'manifest.json' ? 65535 : (name === 'knowledge.json.gz' ? 24 : 4) * 1024 * 1024;
+  name === 'manifest.json' ? 65535 : (name === 'knowledge.json.gz' ? 24 : name === 'heavy-tools.json.gz' ? 8 : 4) * 1024 * 1024;
 export interface RuntimeSource { source: string; version: string; manifestHash: string }
 export interface RuntimeReceipt {
   version: string; source: string; files: Record<string, { sha256: string; bytes: number }>;

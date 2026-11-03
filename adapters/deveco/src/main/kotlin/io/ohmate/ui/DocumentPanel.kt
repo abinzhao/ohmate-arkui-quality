@@ -20,7 +20,7 @@ class DocumentPanel(generate: () -> Unit, private val preview: (JsonObject) -> U
                     private val onNavigate: () -> Unit = {},
                     private val export: (JsonObject) -> Unit = {}) : JPanel(BorderLayout()) {
     private fun text(zh: String, en: String) = WorkbenchText.text(zh, en)
-    private val cards = object : JPanel(CardLayout()) {
+    private val cards = object : VisibleCardPanel() {
         override fun getPreferredSize(): Dimension {
             val visible = components.firstOrNull { it.isVisible }?.preferredSize ?: return super.getPreferredSize()
             return Dimension(visible.width + insets.left + insets.right, visible.height + insets.top + insets.bottom)

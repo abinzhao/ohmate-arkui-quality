@@ -152,13 +152,26 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
                     discover()
                 }
             ))
+            gap(page)
+            page.add(WorkbenchStyles.note(text("配置诊断环境：缺少Node时先准备22.22.0，再审阅安装DevEco CLI与文档1.3.5（191项依赖）。来自官方固定来源，写入~/.ohmate/toolchains；至少2GiB空间。",
+                "Set up diagnostics: bootstrap Node 22.22.0 if missing, then review CLI and docs 1.3.5 (191 dependencies). Fixed official sources, ~/.ohmate/toolchains, at least 2 GiB free.")))
+            gap(page)
+            page.add(actions(
+                WorkbenchStyles.button(text("配置诊断环境", "Set up environment"), "ohmate.settings-environment-install") { toolAction("environment-install") },
+                WorkbenchStyles.button(text("导入离线依赖", "Use offline dependencies"), "ohmate.settings-environment-offline") { toolAction("environment-offline") }
+            ))
+            gap(page)
+            page.add(actions(
+                WorkbenchStyles.button(text("依赖详情", "Dependency details"), "ohmate.settings-environment-check") { toolAction("environment-check") },
+                WorkbenchStyles.button(text("取消环境引导", "Cancel bootstrap"), "ohmate.settings-environment-cancel") { toolAction("environment-cancel") }
+            ))
             gap(page); page.add(auto)
             gap(page); page.add(WorkbenchStyles.note(text("编辑文件时自动检查；本机 Node 需要 22 或以上版本。",
                 "Check edited files automatically. Node 22 or later is required.")))
             gap(page); gap(page)
             page.add(actions(
                 WorkbenchStyles.button(text("本地知识", "Local knowledge"), "ohmate.settings-knowledge") { toolAction("knowledge") },
-                WorkbenchStyles.button(text("设备与本机文档", "Devices & local docs"), "ohmate.settings-runtime-tools") { toolAction("runtime-tools") },
+                WorkbenchStyles.button(text("分析与工具操作", "Analysis & tools"), "ohmate.settings-runtime-tools") { toolAction("runtime-tools") },
                 WorkbenchStyles.button(text("扩展与 MCP", "Extensions & MCP"), "ohmate.settings-extensions") { toolAction("extensions") }
             )); gap(page)
             page.add(WorkbenchStyles.note(text("内置 Skill 与资料随插件提供。扩展安装、启用、MCP 启动独立确认。",

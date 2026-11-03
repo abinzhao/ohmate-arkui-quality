@@ -12,7 +12,7 @@ object ToolDiscovery {
     fun node(configuredPath: String = ""): NodeTool {
         val explicit = configuredPath.takeIf { it.isNotEmpty() } ?: System.getProperty("ohmate.node") ?: System.getenv("OHMATE_NODE")
         val names = if (explicit != null) listOf(explicit) else
-            listOf(Path.of(PathManager.getHomePath(), "tools/node/bin/node").toString()) +
+            listOfNotNull(NodeBootstrap.managed()?.toString(), Path.of(PathManager.getHomePath(), "tools/node/bin/node").toString()) +
                 (System.getenv("PATH") ?: "").split(java.io.File.pathSeparator).take(32).map { Path.of(it, "node").toString() }
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
         for (name in names.distinct()) {
@@ -33,6 +33,6 @@ object ToolDiscovery {
                 check(name != explicit) { "显式 Node 配置不满足 22+" }
             } finally { if (process.isAlive) process.destroyForcibly() }
         }
-        error("找不到 Node 22+，请在设置中指定安装路径")
+        error("找不到 Node 22+；请在设置→工具点击“配置诊断环境”，或指定已有Node路径")
     }
 }

@@ -12,6 +12,7 @@ import { initCommand } from './init.js';
 import { runtimeCommand } from './runtime.js';
 import { memoryCommand } from './memory.js';
 import { evolutionCommand } from './evolution.js';
+import { environmentCommand } from './environment.js';
 export type { CliResources, CliIO, CliResult };
 export { parseArguments };
 
@@ -24,9 +25,18 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
   const o = command.options;
   if (command.name === 'init') return initCommand(command, host, io);
   if (command.name.startsWith('runtime ')) return runtimeCommand(command, host, io);
+  if (command.name.startsWith('environment ')) return environmentCommand(command, host, io);
   if (command.name.startsWith('memory ')) return memoryCommand(command, host, io);
   if (command.name.startsWith('evolution ')) return evolutionCommand(command, host, io);
   const call = async (id: string, args: Record<string, unknown> = {}) => fromTool(await host.call(id, args, io.signal));
+  if (command.name.startsWith('heavy ')) {
+    const operation = command.name.split(' ')[1].replace('native-stacks', 'nativeStacks').replace('match-so', 'matchSo');
+    const args: Record<string, unknown> = operation === 'status' ? {} : { input: required(command, 'input') };
+    for (const [flag, key] of [['analysis-mode', 'mode'], ['baseline', 'baseline'], ['database', 'database'], ['map', 'map'],
+      ['node-ids', 'nodeIds'], ['offset', 'offset'], ['build-id', 'buildId']])
+      if (o[flag] !== undefined) args[key] = o[flag];
+    return call(`heavy.${operation}`, args);
+  }
   if (command.name === 'doctor') return fromTool(await host.runTool('toolchain.doctor',
     (registry, signal) => host.toolchain.register(registry, 'toolchain.doctor', signal), io.signal));
   if (command.name === 'scan') return call(o.file ? 'quality.scan' : 'quality.projectScan', o.file ? { path: o.file } : {});

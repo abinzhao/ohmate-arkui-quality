@@ -16,8 +16,16 @@ export async function discoverLocalDocs(snapshot: ToolchainSnapshot): Promise<Lo
     if (metadata.name !== '@deveco/deveco-cli-knowledgebase' || metadata.apiVersion !== 1 || metadata.version !== '1.3.5')
       return { available: false, reason: 'LOCAL_DOCS_VERSION_UNVERIFIED' };
     const files: FileIdentity[] = [];
-    for (const name of ['package.json', 'dist/engine/index.js', 'docs.zip', 'index.zip'])
+    for (const name of ['package.json', 'dist/engine/index.js', 'docs.zip', 'index.zip']) {
+      if (name.endsWith('.zip')) {
+        const handle = await fs.open(path.join(root, name), 'r');
+        try {
+          const header = Buffer.alloc(4); await handle.read(header, 0, 4, 0);
+          if (!header.equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))) return { available: false, reason: 'LOCAL_DOCS_ARCHIVE_INVALID' };
+        } finally { await handle.close(); }
+      }
       files.push(await fileIdentity(path.join(root, name)));
+    }
     return { available: true, version: metadata.version, identity: stableHash(files), files };
   } catch { return { available: false, reason: 'LOCAL_DOCS_NOT_INSTALLED' }; }
 }

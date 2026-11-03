@@ -6,12 +6,14 @@ import { execFileSync } from 'node:child_process';
 import { buildKnowledge } from './build-knowledge.mjs';
 import { ensureKit } from './build-kit.mjs';
 import { buildBuiltinSkills } from '../packages/agent-integrations/src/skills.mjs';
+import { buildHeavy } from './build-heavy.mjs';
 const root = path.resolve(import.meta.dirname, '..');
 const out = path.join(root, 'build/node');
 // Gradle复制整个目录；先移除旧输出，防止过期文件混入JAR/ZIP。
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 await buildKnowledge(root, out);
+const heavyLicenses = await buildHeavy(root, out);
 const bundles = [];
 bundles.push(await build({
   entryPoints: [path.join(root, 'packages/core-bridge/src/main.ts')], outfile: path.join(out, 'bridge.mjs'),
@@ -63,6 +65,10 @@ for (const result of bundles) for (const input of Object.keys(result.metafile.in
   dependencies.set(key, fs.readFileSync(path.join(folder, license), 'utf8'));
 }
 fs.writeFileSync(path.join(out, 'NOTICE'), fs.readFileSync(path.join(root, 'NOTICE'), 'utf8') +
+  '\nLicense files supplied with bundled reference sources:\n' +
+  JSON.parse(fs.readFileSync(path.join(root, 'packages/core/resources/knowledge/manifest.json'), 'utf8'))
+    .licenses.map(item => `\n--- ${item.path} ---\n${item.text}\n`).join('') +
+  '\nHeavy analyzer dependencies (license text preserved):\n' + heavyLicenses +
   '\nBundled JavaScript dependencies (license text preserved):\n' +
   [...dependencies].sort(([a], [b]) => a.localeCompare(b)).map(([name, text]) => `\n--- ${name} ---\n${text}\n`).join(''));
 fs.copyFileSync(path.join(root, 'scripts/restore.mjs'), path.join(out, 'restore.mjs'));
@@ -77,6 +83,6 @@ if (kitMeta.name !== '@ohmate/debug-kit' || kitMeta.version !== meta.version || 
 fs.copyFileSync(har, path.join(out, 'ohmate-debug-kit.har'));
 fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify({ schemaVersion: '1.0', version: meta.version,
   kit: { available: true, name: kitMeta.name, minimumApi: kitMeta.compatibleSdkVersion, byteCodeHar: true },
-  files: Object.fromEntries(['bridge.mjs', 'ohmate.mjs', 'launcher.mjs', 'hvigor-plugin.cjs', 'LICENSE', 'NOTICE', 'skills.json', 'restore.mjs', 'knowledge.json.gz', 'ohmate-debug-kit.har'].map(name =>
+  files: Object.fromEntries(['bridge.mjs', 'ohmate.mjs', 'launcher.mjs', 'hvigor-plugin.cjs', 'LICENSE', 'NOTICE', 'skills.json', 'restore.mjs', 'knowledge.json.gz', 'heavy-tools.json.gz', 'ohmate-debug-kit.har'].map(name =>
     [name, createHash('sha256').update(fs.readFileSync(path.join(out, name))).digest('hex')])) }, null, 2));
 console.log(`随附 Bridge/Core/CLI 构建完成；${dependencies.size}项依赖许可原文已收录`);

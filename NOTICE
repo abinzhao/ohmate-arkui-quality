@@ -17,10 +17,33 @@ Format and workflow references:
 Optional external documentation engine:
 @deveco/deveco-cli-knowledgebase 1.3.5 declares MIT in its installed
 package.json; its entrypoint identifies Copyright (c) 2026 Huawei Device
-Co., Ltd. This dependency is invoked through the user's installed CLI,
-not copied or redistributed in OHMate. Documentation content retains its
+Co., Ltd. Standard packages invoke an installed or managed CLI. Optional
+platform offline packages redistribute the pinned original dependency
+archives with their upstream licenses intact. Documentation retains its
 upstream source and version boundaries, separately from OHMate's code
 license and bundled knowledge.
+
+Bundled reference corpus:
+packages/core/resources/knowledge contains a hashed snapshot of reference
+text and examples from 200 skill directories. Original paths, content
+hashes and copyright notices are retained. The adjacent manifest records
+license files supplied with those sources. Official document captures in
+packages/core/resources/official retain their URLs and text hashes.
+Third-party references are not relicensed under OHMate's Apache-2.0
+license. Redistribution permission has not been established for every
+document and example; see README.md before public distribution.
+Executable tools are packaged separately from this reference snapshot.
+
+Bundled heavy diagnostic tools:
+packages/toolchain/resources/heavy contains 27 hash-verified original files
+from https://gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills,
+commit 6d88e37ccf2c7c546c5baff7c9c54c0aa88b8d20. Seventeen nonbinary files
+were recovered from Git LFS; four rawheap translators are also included.
+The upstream repository MIT license and Python Apache-2.0 notices are
+retained. Local adapters do not modify the upstream originals.
+Memlab and bundled JavaScript dependencies retain their licenses in the
+generated DEPENDENCY-LICENSES.txt and distribution NOTICE. Browser
+automation is not exposed. See README.md for limitations.
 
 External Agent configuration formats (independently authored adapters):
 - Codex repository skill discovery, commit

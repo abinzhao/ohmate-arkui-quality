@@ -136,6 +136,11 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun discoverTools() { service.discoverTools(panel.preferences.node.text.trim()) }
     fun settingsTool(action: String) = safe {
         when (action) {
+            "environment-check" -> launch { service.runRuntime("诊断依赖详情", JsonObject().apply {
+                addProperty("operation", "toolchain.execute"); addProperty("toolId", "toolchain.environment")
+            }) }
+            "environment-install", "environment-offline" -> configureEnvironment(action == "environment-offline")
+            "environment-cancel" -> service.cancelEnvironment()
             "knowledge", "extensions", "runtime-tools" -> if (leaveSettings()) runtimePages.open(action)
             "evolution" -> if (leaveSettings()) {
                 panel.evolution.sources(service.tasks.filter { it.type == "agent" && it.status == "completed" }.mapNotNull { it.result }.asReversed())
@@ -158,6 +163,23 @@ class WorkbenchController(private val project: Project) : Disposable {
             "kit-remove" -> launch { service.previewIntegration(kitModules = emptyList()) }
             "bundle" -> exportBundle()
             "reconnect" -> { service.connectCore(); refresh() }
+        }
+    }
+    private fun configureEnvironment(offline: Boolean) {
+        val folder = if (offline) com.intellij.openapi.fileChooser.FileChooser.chooseFile(
+            com.intellij.openapi.fileChooser.FileChooserDescriptor(false, true, false, false, false, false)
+                .withTitle("选择完整离线依赖目录（原始tgz及Node归档）"), project, null)?.toNioPath() ?: return else null
+        service.prepareEnvironment(folder).whenComplete { ready, failure ->
+            ApplicationManager.getApplication().invokeLater {
+                if (disposed) return@invokeLater
+                if (failure != null) showError(failure.cause?.message ?: failure.message ?: "环境准备失败")
+                else if (ready != true) launch { service.runRuntime("安装诊断环境", JsonObject().apply {
+                    addProperty("operation", "toolchain.execute"); addProperty("toolId", "toolchain.install")
+                    add("arguments", JsonObject().apply { folder?.let { addProperty("offlineDirectory", it.toString()) } })
+                }) }
+                else service.discoverTools()
+                refresh()
+            }
         }
     }
     fun runtimeQuery(payload: JsonObject): Unit = safe { runtimePages.query(payload) }

@@ -10,13 +10,21 @@
     "check": "tsc --noEmit && node scripts/check-boundaries.mjs && node scripts/check-repository.mjs",
     "check:repo": "node scripts/check-repository.mjs",
     "clean": "node scripts/clean.mjs",
+    "test": "node packages/OHMateDebugKit/validation/run.mjs",
+    "test:ide": "node scripts/gradle.mjs",
+    "test:host": "node packages/OHMateDebugKit/validation/host-tools.mjs",
+    "test:device": "node packages/OHMateDebugKit/validation/device.mjs",
+    "knowledge:import": "node scripts/knowledge-sources.mjs --import-skills",
+    "heavy:import": "node scripts/vendor-heavy.mjs",
     "build:node": "node scripts/build.mjs",
-    "build:ide": "pnpm build:node && node scripts/gradle.mjs pluginZip",
+    "build:ide": "node scripts/gradle.mjs pluginZip",
     "build:dist": "pnpm build:ide && pnpm package:dist",
     "package:dist": "node scripts/package-dist.mjs",
     "install:ide": "node scripts/install-ide.mjs"
   },
   "devDependencies": {
+    "@memlab/core": "2.0.3",
+    "@memlab/heap-analysis": "2.0.3",
     "@types/node": "22.18.0",
     "esbuild": "0.25.10",
     "typescript": "5.9.3"

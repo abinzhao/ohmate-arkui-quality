@@ -203,7 +203,10 @@ test('real Bridge steers an active Agent and emits an ordered stream for IDE and
       target: 'node22', banner: { js: 'import { createRequire as __require } from "node:module"; const require = __require(import.meta.url);' } });
     await fs.writeFile(path.join(temp, 'knowledge.json.gz'), gzipSync(JSON.stringify({ schemaVersion: '1.0', sources: [] })));
     await fs.writeFile(path.join(temp, 'skills.json'), JSON.stringify(await buildBuiltinSkills('packages/agent-integrations/resources/skills', '0.1.0')));
-    child = spawn(process.execPath, [entry], { cwd: temp, stdio: ['pipe', 'pipe', 'pipe'] });
+    // This is a steering protocol test; personal SDK/managed-tool probes can consume its entire deadline.
+    // Live tool discovery is covered by the toolchain and displayed-host checks.
+    child = spawn(process.execPath, [entry], { cwd: temp, stdio: ['pipe', 'pipe', 'pipe'],
+      env: { HOME: temp, PATH: '', LANG: 'en_US.UTF-8', DEVECO_CLI_STUDIO_PATH: '', DEVECO_CLI_CLT_PATH: '' } });
     child.stderr.resume();
     const events = [], waiters = [];
     let buffer = '';

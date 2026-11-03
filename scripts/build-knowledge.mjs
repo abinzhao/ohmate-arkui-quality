@@ -3,9 +3,9 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { build } from 'esbuild';
+import { loadKnowledgeSources } from './knowledge-sources.mjs';
 
 export async function buildKnowledge(root, out) {
-  const skills = path.resolve(process.env.OHMATE_SKILLS_ROOT ?? path.join(root, '../.trae/skills'));
   const sources = new Map();
   const bestPractices = path.join(root, 'packages/core/resources/official/best-practices');
   const holdout = JSON.parse(await fs.readFile(path.join(bestPractices, 'holdout-exclusions.json'), 'utf8'));
@@ -24,49 +24,14 @@ export async function buildKnowledge(root, out) {
     return false;
   };
   let documents = 0, bytes = 0, exposed = 0;
-  const inventory = { skills: [], skipped: [], evaluationPolicy: 'full-reference-corpus; previously held sources are exposed and cannot qualify as independent' };
-  const walk = async dir => {
-    for (const entry of (await fs.readdir(dir, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
-      const file = path.join(dir, entry.name);
-      const relative = path.relative(skills, file).replaceAll('\\', '/');
-      if (entry.isSymbolicLink() || ['node_modules', '.git', 'build', 'linter-cache', '__pycache__'].includes(entry.name)) {
-        inventory.skipped.push({ path: relative, reason: entry.isSymbolicLink() ? 'symbolic-link' : 'dependency-or-generated' });
-        continue;
-      }
-      if (entry.isDirectory()) await walk(file);
-      else if (entry.isFile() && /(?:^|\/)(?:[^/]*_index|INDEX|stage-catalog-[^/]+)\.json$/.test(relative)) {
-        inventory.skipped.push({ path: relative, reason: 'generated-navigation-index; original-documents-included' });
-      } else if (entry.isFile() && (entry.name.endsWith('.md') ||
-        /\/(?:references|docs|text|assets|examples)\//.test(relative) && /\.(json|txt|ets|ts|cpp|h|js)$/.test(entry.name))) {
-        const buffer = await fs.readFile(file);
-        if (buffer.length > 4 * 1024 * 1024) throw Error(`KNOWLEDGE_SIZE: ${path.relative(skills, file)}`);
-        const text = buffer.toString('utf8'), hash = createHash('sha256').update(text).digest('hex');
-        const decodingIssues = buffer.equals(Buffer.from(text)) ? [] :
-          [{ path: relative, rawHash: createHash('sha256').update(buffer).digest('hex') }];
-        const evaluationExposure = heldOut(text, hash);
-        if (evaluationExposure) exposed++;
-        bytes += buffer.length;
-        if (bytes > 100 * 1024 * 1024) throw Error('KNOWLEDGE_SIZE');
-        const kind = /^(?:SUB_)?SKILL\.md$/.test(entry.name) ? 'skill-guidance' :
-          !entry.name.endsWith('.md') ? /\/(?:error_codes|api_chain)\.json$/.test(relative) ? 'diagnostic-reference' : 'supporting-example' :
-            relative.includes('/docs/') ? 'bundled-reference' : 'skill-reference';
-        const existing = sources.get(hash);
-        if (existing) {
-          existing.paths.push(relative);
-          if (decodingIssues.length) existing.decodingIssues = [...(existing.decodingIssues ?? []), ...decodingIssues];
-          if (kind === 'skill-guidance') existing.kind = kind;
-        }
-        else sources.set(hash, { paths: [relative], hash, kind, evaluationExposure,
-          ...(decodingIssues.length ? { decodingIssues } : {}), body: gzipSync(text, { level: 9 }).toString('base64') });
-        documents++;
-      } else if (entry.isFile()) inventory.skipped.push({ path: relative, reason: 'operational-code-config-or-binary' });
-    }
-  };
-  for (const entry of (await fs.readdir(skills, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
-    if (entry.isDirectory() && !entry.isSymbolicLink()) {
-      inventory.skills.push(entry.name);
-      await walk(path.join(skills, entry.name));
-    }
+  const snapshot = await loadKnowledgeSources(root);
+  const inventory = snapshot.inventory;
+  for (const source of snapshot.sources) {
+    const evaluationExposure = heldOut(source.text, source.hash);
+    if (evaluationExposure) exposed += source.paths.length;
+    bytes += Buffer.byteLength(source.text) * source.paths.length;
+    documents += source.paths.length;
+    sources.set(source.hash, { ...source, evaluationExposure });
   }
   // These captures were reviewed one URL at a time; only the exact hashed article body is evidence.
   const official = path.join(root, 'packages/core/resources/official/deveco');
@@ -135,13 +100,13 @@ export async function buildKnowledge(root, out) {
       evaluationExposure, body: gzipSync(text, { level: 9 }).toString('base64') });
     documents++;
   }
-  if (!documents) throw Error('KNOWLEDGE_EMPTY: 请设置 OHMATE_SKILLS_ROOT');
+  if (!documents) throw Error('KNOWLEDGE_EMPTY');
   const module = await build({ entryPoints: [path.join(root, 'packages/core/src/knowledge-search.ts')],
     bundle: true, write: false, platform: 'node', format: 'esm', target: 'node22' });
   const { buildKnowledgeSearch, packKnowledgeSearch } = await import(`data:text/javascript;base64,${Buffer.from(module.outputFiles[0].text).toString('base64')}`);
   // Source text is already supported by schema1; compressing the whole corpus avoids double-gzip/base64 overhead.
   const records = [...sources.values()].map(({ body, ...source }) =>
-    ({ ...source, text: gunzipSync(Buffer.from(body, 'base64')).toString('utf8') }));
+    ({ ...source, text: source.text ?? gunzipSync(Buffer.from(body, 'base64')).toString('utf8') }));
   const search = packKnowledgeSearch(buildKnowledgeSearch(records));
   const data = gzipSync(JSON.stringify({ schemaVersion: '1.0', inventory, sources: records, search }), { level: 9 });
   if (data.length > 24 * 1024 * 1024) throw Error('KNOWLEDGE_BUNDLE_SIZE');

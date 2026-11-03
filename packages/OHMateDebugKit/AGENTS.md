@@ -40,7 +40,7 @@
 - DevEco IDE、IDE 插件、Hvigor 插件和 Debug HAR 必须共同使用本工程；禁止在仓库其它目录、系统临时目录或用户目录创建额外的 HarmonyOS 测试工程。需要可运行消费者时，只在本工程中增加 Entry 等真实模块。
 - 持久验证源码、fixture、页面和模块在本工程内维护并复用。一次性脚本、日志、截图、报告、归档、候选副本、HAP/HAR/ZIP 和构建缓存属于中间产物，当前任务完成前必须停止相关进程并清理。
 - 修改前读取本文件与根 AGENTS，核对真实工程标记、模块和 SDK；修改 .ets 前加载 ArkTS 语法及相关 API 技能。
-- 构建前执行 `harmonyos-deveco-cli` 的 preflight；`pnpm build:node` 在仓库根构建依赖，并在本工程直接构建 HAR，统一消费者命令为 `devecocli build --modules debugkit entry --build-mode debug`。
+- 构建前核对 `devecocli --version` 和本工程 build-profile.json5/module.json5；`pnpm build:node` 在仓库根构建依赖，并在本工程直接构建 HAR，统一消费者命令为 `devecocli build --modules debugkit entry --build-mode debug`。不依赖工作区外的 Skill 或 preflight 脚本。
 - Instrument Test 使用 `hmos-instrument-test` 的 `onDeviceTest` 流程；根工程无签名时只能证明测试源码编译到测试 HAP 生成阶段，不得表述为用例已执行。
 - 受影响源码执行 ArkTS/Lint 检查，报告中的 Error 不能由 CLI 退出0掩盖。UI/运行时验证使用本工程内的消费模块完成。
 - 输出 HAR、BuildProfile、构建缓存及临时验证脚本全部忽略，验证完成后清理；不得清理持久验证源码和配置。
@@ -66,7 +66,11 @@
 - `agent-integrations.mjs --live-codex-host`使用隔离CODEX_HOME和普通FS宿主目录，通过已安装Codex App Server验证真实Skill加载、MCP目录、唯一工程源码读取/hash及CLI调用；不启动模型Turn，不将协议替身计为真实宿主。新命令/字段以本机Codex生成的协议schema为准。
 - 外部Agent验证按本次返回callId清理自产线程，不删除运行前已存在的线程。原生验收源码位于`validation/ide/HostUiCheck.java`及`HostPresentationCheck.java`，仅附加到指定隔离DevEco进程，操作本工程；审批测试恢复候选开关，接入测试逐文件核对Undo/Redo后恢复的原文。
 - `runtime-install.mjs`验证离线发行目录、版本/hash、用户级受管安装、启动包装、并发/取消与真实进程中断恢复；`--bundle`使用已构建`build/node`完成真实TTY安装和内置知识读取，安装基目录只用临时普通FS目录并清理。`validateBundleResources`为Gradle原生资源/导出验证，使用此工程`validation/ide/BundleResourcesCheck.java`，不能替代Swing交互或外部Agent验收。
-- `distribution.mjs`使用已构建`build/node`生成Agent接入ZIP并搬移至含空格路径，验证资源hash、CLI启动、Codex Skill/MCP和Qoder原生格式预览且不写宿主配置；临时解包目录为普通FS，不能计为外部Agent真实加载。
+- `heavy.mjs`验证27原件/17 LFS恢复、实际Heap/比较、八字段Ark+SQLite栈候选、HiLog脱敏及输入/取消/输出/损坏边界；`--live-llvm`编译合成ELF核对符号和BuildID。普通临时FS fixture不是HarmonyOS工程，不代表真实泄漏准确率或有效设备Rawheap转换通过。
+- `host-tools.mjs --live-host`配合`validationHostTools`自动启动隔离IDE，三轮执行设置/工具/依赖/分析器状态并核对真实Bridge终态；新取可见控件与标题动作上下文，不能代替物理点击或外部AX缓存验证。禁止附加个人IDE；退出关闭本次宿主，检查后清理输出目录。
+- `distribution.mjs`使用已构建Core和dist中的插件，验证CLI TGZ的npm离线安装、ohmate命令、知识检索及单份JAR资源；在隔离用户目录验证清理后安装和旧插件备份。Agent ZIP含npm元数据并搬移至含空格路径，验证资源hash、Codex Skill/MCP和Qoder原生格式预览且不写宿主配置。临时解包目录为普通FS，不能计为外部Agent真实加载。
+- `environment.mjs --live-install <已存在归档目录>`校验/下载固定官方归档，在临时用户目录核验安装、取消、互斥、失效进程锁、原版本保留与损坏拒绝；不修改个人环境。`distribution.mjs --offline-archives <目录>`追加完整平台包、无Node的PATH、真实PTY批准安装、受管复用及文件哈希拒绝；只使用普通FS临时目录。
+- `validateNodeBootstrap`使用`OHMATE_TEST_ARCHIVES`验证原生离线Node引导、执行、复用和损坏拒绝。`validateBridgeConfig`需`OHMATE_VALIDATION_NODE/BRIDGE`，验证真实JVM→Node及终态刷新。`validationHostEnvironment`仅附加到指定隔离配置和用户目录，验证设置入口、拒绝、离线批准安装及复用；运行参数见根AGENTS。
 - `memory.mjs`验证旧文迁移、隐私拒绝、来源/SDK/规则失效、关闭不注入、工程隔离及复核审批。`cli.mjs`覆盖memory show/review的真实命令和TTY确认；`bridge.mjs`覆盖来源文件绑定、拒绝/批准、Crash上下文及变化后失效。NativeComponents包含记忆页状态/动作及18组尺寸字号主题检查，仍不代替真实宿主交互。
 - `evolution.mjs`验证来源报告/hash链、重复抑制、拒绝、确定性工具真实回放、审批/环境过期、版本替换/撤回、来源损坏隔离及开发曝光门禁。来源任务中的模型为协议替身，回放使用产品source.read等真实实现；不能计为真实模型质量或独立准确率。CLI覆盖候选完整审批流程；Bridge覆盖开关拒绝/批准；NativeComponents覆盖候选操作资格及18组布局组合。
 - 独立评测命令为`node validation/run.mjs evaluate.mjs DATASET OUTCOMES|- KNOWLEDGE_GZIP DEVELOPMENT_PROJECT`。最后参数指向实际用于开发的工程，入口读取持久曝光账本并与结果声明合并，不能用结果文件的空hash数组覆盖。缺开发工程或账本损坏会阻断；评测输出保留账本scope/hash/count供外部复核。开发回放结果、候选及已暴露源码上下文不能充当独立验收。
