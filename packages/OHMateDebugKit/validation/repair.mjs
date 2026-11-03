@@ -3,7 +3,91 @@ import assert from 'node:assert/strict';
 import { contentHash } from '../../contracts/src/index.ts';
 import { scan } from '../../core/src/scan.ts';
 import { crash, matchPatterns, PATTERNS, redact, validateLocalEndpoint } from '../../core/src/crash.ts';
-import * as providers from '../../core-bridge/src/agent-providers.ts';
+import * as providers from '../../agent-runtime/src/index.ts';
+import * as core from '../../core/src/index.ts';
+
+test('explicit Crash source association preserves snapshot identity without proving a fault-build match', async () => {
+  const text = 'Reason: TypeError\nError message: Cannot read property name of undefined\nStacktrace:\n at render (page.ets:12:1)';
+  const source = 'const value = undefined;\nvalue.name;\n';
+  const snapshot = { file: 'entry/src/main/ets/Current.ets', text: source, revision: 'editor-7', contentHash: contentHash(source) };
+  const original = await crash({ projectRoot: 'packages/OHMateDebugKit', text });
+  const linked = await crash({ projectRoot: 'packages/OHMateDebugKit', text, expectedImportHash: contentHash(text),
+    sourceContext: [{ frameIndex: 0, line: 2, snapshot }] });
+  assert.notEqual(linked.inputHash, original.inputHash);
+  assert.equal(linked.data.sourceContext[0].contentHash, snapshot.contentHash);
+  assert.equal(linked.data.sourceContext[0].linkage, 'user-selected-unverified');
+  assert.equal(linked.data.sourceContext[0].line, 2);
+  assert.match(linked.data.sourceContext[0].excerpt, /value.name/);
+  assert.equal(linked.data.association.status, 'unavailable', 'source alone does not supply session/time evidence');
+  assert.ok(linked.evidence.some(e => e.id === 'source:0' && e.sourceVersion === 'user-selected-current-source'));
+  assert.match(linked.data.markdown, /源码.*未验证/);
+  await assert.rejects(crash({ projectRoot: '.', text, expectedImportHash: contentHash('changed') }), /CRASH_IMPORT_CHANGED/);
+  for (const item of [
+    { frameIndex: 9, line: 2, snapshot },
+    { frameIndex: 0, line: 99, snapshot },
+    { frameIndex: 0, line: 2, snapshot: { ...snapshot, contentHash: contentHash('different') } },
+    { frameIndex: 0, line: 2, snapshot: { ...snapshot, file: '../outside.ets' } },
+    { frameIndex: 0, line: 2, snapshot: { ...snapshot, file: 'credentials.ts' } }
+  ]) await assert.rejects(crash({ projectRoot: '.', text, sourceContext: [item] }), /CRASH_SOURCE/);
+});
+
+test('source context sent to the Crash model is redacted and cannot replace required log evidence', async () => {
+  const text = 'Reason: TypeError\nError message: Cannot read property name of undefined\nStacktrace:\n at render (page.ets:12:1)';
+  const source = 'const password = "fixture-private-value";\nvalue.name;';
+  const run = await crash({ projectRoot: '.', text, sourceContext: [{ frameIndex: 0, line: 2,
+    snapshot: { file: 'entry/Page.ets', revision: 3, contentHash: contentHash(source), text: source } }],
+    modelTransport: { identity: { endpoint: 'fixture', model: 'fixture' }, async complete(messages) {
+      const input = JSON.parse(messages[1].content);
+      assert.equal(input.sourceContext[0].linkage, 'user-selected-unverified');
+      assert.ok(!JSON.stringify(input).includes('fixture-private-value'));
+      return JSON.stringify({ patternId: input.candidates[0].pattern.id, confidence: 1,
+        evidenceIds: ['source:0'], explanation: 'Only source', suggestions: ['Verify'] });
+    } } });
+  assert.equal(run.data.ai.status, 'invalid');
+  assert.equal(run.status, 'incomplete');
+  assert.ok(!JSON.stringify(run).includes('fixture-private-value'));
+});
+
+test('Freeze is a separate fact family and business thread target never falls back to main', async () => {
+  const log = `Process name: io.example.app
+Pid: 100
+Reason: BUSINESS_THREAD_BLOCK_6S
+TID: 123
+Fault time: 2026-11-02 12:00:00
+Tid:100, Name:main
+#00 pc 1234 libmain.so(main)
+Tid:123, Name:worker
+#00 pc 1234 libother.so(wait)
+Binder transaction: from 123 to 222
+MemAvailable: 500000 kB`;
+  const facts = core.parseFreeze(log);
+  assert.equal(facts.targetTid, 123);
+  assert.equal(facts.targetKind, 'business');
+  assert.equal(facts.stacks.length, 2);
+  assert.equal(facts.stacks.filter(s => s.target)[0].tid, 123);
+  assert.ok(facts.observations.some(o => o.kind === 'binder' && o.line > 1));
+  const run = await crash({ projectRoot: 'packages/OHMateDebugKit', text: log,
+    modelTransport: { identity: { endpoint: 'unused', model: 'unused' }, complete() { throw Error('MUST_NOT_CALL'); } } });
+  assert.equal(run.data.facts.family, 'freeze');
+  assert.equal(run.data.diagnosisScope, 'undetermined');
+  assert.equal(run.data.ai.status, 'refused');
+  assert.equal(run.status, 'incomplete');
+  assert.equal(run.data.candidates.length, 0);
+  const absent = core.parseFreeze(log.replace('TID: 123\n', ''));
+  assert.equal(absent.targetTid, undefined);
+  assert.equal(absent.stacks.some(s => s.target), false);
+  assert.ok(absent.missing.some(m => /TID/.test(m)));
+});
+
+test('Freeze parser rejects mentions inside JS/Native crashes and does not infer deadlocks from one stack', () => {
+  assert.equal(core.parseFreeze('Reason: TypeError\nError message: APPFREEZE\nStacktrace:\n at fn (a.ets:1:1)'), null);
+  assert.equal(core.parseFreeze('Reason: Signal SIGSEGV\nName: APPFREEZE'), null);
+  assert.equal(core.parseFreeze('normal log mentions THREAD_BLOCK_6S'), null);
+  const facts = core.parseFreeze('Reason: THREAD_BLOCK_6S\nPid: 100\nTid:100, Name:main\n#00 pc 12 lib.so(pthread_mutex_lock)');
+  assert.equal(facts.targetTid, 100);
+  assert.ok(facts.missing.some(m => /资源/.test(m)));
+  assert.ok(facts.missing.some(m => /根因/.test(m)));
+});
 
 // Author-created development cases; these never qualify as an independent denominator.
 async function inspect(text, extra = {}, expectSyntaxError = false) {
@@ -77,6 +161,27 @@ test('waterflow end-only work is a preload review, not a network diagnosis', asy
   const partial = await inspect('WaterFlow() {}.onReachEnd(() => { this.appendPage(); })', {}, true);
   assert.equal(partial.status, 'incomplete');
 });
+test('explicit ArkUI body analysis preserves original identity/ranges and never offers automatic edits', async () => {
+  const text = 'WaterFlow() {}.width(100).width(100).onReachEnd(() => { this.load(); })';
+  const run = await inspect(text, { sourceMode: 'arkui-body' });
+  assert.equal(run.status, 'completed');
+  assert.equal(run.environment.sourceMode, 'arkui-body');
+  const finding = run.findings.find(f => f.ruleId === 'ARKUI-WATERFLOW-LATE-LOAD');
+  assert.ok(finding);
+  // The existing rule highlights the full chained call; the snippet projection must preserve that exact span.
+  assert.equal(text.slice(finding.range.start, finding.range.end), text);
+  assert.ok(run.findings.every(f => f.fixCapability === 'manual' && !f.fixPlan));
+  assert.ok(run.evidence.some(e => e.contentHash === contentHash(text) && e.source === 'validation/Repair.ets'));
+  assert.ok(run.data.qualityDimensions.some(d => d.missing.some(m => /片段/.test(m))));
+  assert.notEqual(run.inputHash, (await inspect(page(text))).inputHash);
+});
+test('snippet mode does not repair broken expressions or accept unsupported modes', async () => {
+  const result = await inspect('WaterFlow() {.onReachEnd(() => {})', { sourceMode: 'arkui-body' }, true);
+  assert.equal(result.status, 'incomplete');
+  const escaped = await inspect('Text("a") } aboutToAppear() {', { sourceMode: 'arkui-body' }, true);
+  assert.equal(escaped.findings.length, 0);
+  await assert.rejects(inspect('Text("a")', { sourceMode: 'automatic' }));
+});
 test('latency thresholds are numeric review policy and require SDK component identity', async () => {
   await contains(page('Tabs() {}.animationDuration(900)'), 'ARKUI-LONG-TRANSITION');
   await contains(page('Tabs() {}.animationDuration(200)'), 'ARKUI-LONG-TRANSITION', false);
@@ -146,6 +251,19 @@ test('fabricated candidate/evidence is rejected and cancellation is terminal', a
     assert.equal((await crash({ ...input, modelTransport: transport(output) })).data.ai.status, 'invalid');
   const controller = new AbortController(); controller.abort();
   assert.equal((await crash({ ...input, signal: controller.signal, modelTransport: transport() })).status, 'cancelled');
+});
+test('Crash Top1 tracks the validated model selection when candidates overlap', async () => {
+  const input = { projectRoot: '.', text: 'Reason:Signal:SIGSEGV(SEGV_MAPERR)@0000000000000004 probably caused by NULL pointer dereference\nFault thread info:\n#00 pc 00001 libsample.so(memcpy+4)' };
+  const result = await crash({ ...input, modelTransport: { identity: { endpoint: 'fixture', model: 'fixture' },
+    async complete(messages) {
+      const candidates = JSON.parse(messages[1].content).candidates;
+      assert.ok(candidates.length > 1);
+      const selected = candidates.find(c => c.pattern.id === 'NATIVE-SEGV_MAPERR');
+      return JSON.stringify({ patternId: selected.pattern.id, confidence: .7, evidenceIds: selected.evidenceIds,
+        explanation: '当前只能证明访问了未映射地址。', suggestions: ['核对寄存器与故障指令'] });
+    }
+  } });
+  assert.equal(result.data.top1.pattern.id, result.data.ai.output.patternId);
 });
 test('standalone API credentials are redacted', () => {
   assert.doesNotMatch(redact('example sk-' + 'a'.repeat(32)), /sk-/);

@@ -7,7 +7,7 @@ import java.util.concurrent.TimeUnit
 
 data class NodeTool(val path: String, val version: String)
 
-/** 与 Bridge 共用的有界工具查询；仅在后台运行，不启动 shell。 */
+/** Bridge 尚未启动时的最小 Node 引导；完整工具发现只由共享 Runtime 提供。 */
 object ToolDiscovery {
     fun node(configuredPath: String = ""): NodeTool {
         val explicit = configuredPath.takeIf { it.isNotEmpty() } ?: System.getProperty("ohmate.node") ?: System.getenv("OHMATE_NODE")
@@ -34,18 +34,5 @@ object ToolDiscovery {
             } finally { if (process.isAlive) process.destroyForcibly() }
         }
         error("找不到 Node 22+，请在设置中指定安装路径")
-    }
-    fun parser(): String {
-        val home = Path.of(PathManager.getHomePath())
-        val candidates = listOfNotNull(System.getenv("OHMATE_ARKTS_PARSER")?.let(Path::of),
-            home.resolve("tools/arktsdoc/node_modules/typescript"),
-            home.resolve("plugins/openharmony/ace-server/node_modules/typescript"),
-            System.getenv("DEVECO_SDK_HOME")?.let { Path.of(it, "default/openharmony/ets/build-tools/ets-loader/node_modules/typescript") })
-        val actual = candidates.firstOrNull { Files.isRegularFile(it.resolve("package.json")) }
-            ?: return "未发现，需检查工程 SDK"
-        val metadata = actual.resolve("package.json")
-        if (Files.size(metadata) > 64 * 1024) return "包元数据超过读取上限"
-        val version = com.google.gson.JsonParser.parseString(Files.readString(metadata)).asJsonObject.get("version")?.asString ?: "版本未知"
-        return "$version\n$actual · API 能力由实际任务解析核验"
     }
 }

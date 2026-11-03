@@ -10,17 +10,9 @@ class WrapLayout(private val widthLimit: Int? = null) : FlowLayout(LEFT, 4, 4) {
     override fun preferredLayoutSize(target: Container): Dimension = synchronized(target.treeLock) {
         val insets = target.insets
         // BoxLayout 在子组件尺寸更新前查询首选高度；使用视口当前宽度，避免读取旧行宽。
-        var ancestor: Container? = target
-        var padding = 0
-        while (ancestor != null && ancestor !is JViewport) {
-            val paddingInsets = if (ancestor is WorkbenchScrollPanel) ancestor.measurementInsets() else ancestor.insets
-            padding += paddingInsets.left + paddingInsets.right
-            ancestor = ancestor.parent
-        }
-        val viewportWidth = if (ancestor is JViewport && ancestor.extentSize.width > 0)
-            ancestor.extentSize.width - padding - hgap * 2
-        else (target.width.takeIf { it > 0 } ?: target.parent?.width?.takeIf { it > 0 } ?: 420) -
-            insets.left - insets.right - hgap * 2
+        val viewportWidth = WorkbenchStyles.viewportSpan(target)?.minus(hgap * 2)
+            ?: ((target.width.takeIf { it > 0 } ?: target.parent?.width?.takeIf { it > 0 } ?: 420) -
+                insets.left - insets.right - hgap * 2)
         // A centered group may be narrower than its viewport; measure the same width used for layout.
         val width = widthLimit?.let {
             minOf(viewportWidth, com.intellij.util.ui.JBUI.scale(it) - insets.left - insets.right - hgap * 2)
@@ -39,5 +31,14 @@ class WrapLayout(private val widthLimit: Int? = null) : FlowLayout(LEFT, 4, 4) {
         }
         Dimension(maxOf(maxWidth, rowWidth) + insets.left + insets.right + hgap * 2,
             height + rowHeight + vgap + insets.top + insets.bottom)
+    }
+    override fun layoutContainer(target: Container) {
+        super.layoutContainer(target)
+        synchronized(target.treeLock) {
+            // 窄窗口或字号放大时单项可能宽于整行；收窄到行宽，按钮文字以省略号截断，完整文字保留在提示中。
+            val limit = target.width - target.insets.right - hgap
+            target.components.filter { it.isVisible && it.x + it.width > limit }
+                .forEach { it.setSize((limit - it.x).coerceAtLeast(0), it.height) }
+        }
     }
 }

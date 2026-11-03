@@ -1,0 +1,36 @@
+import { redact, type CrashModelTransport } from '@ohmate/core';
+
+export interface AgentMessage { role: 'system' | 'user' | 'assistant'; content: string }
+export interface AgentDecision {
+  type: 'tool' | 'final'; text: string; tool: string; arguments: Record<string, unknown>; citations: string[];
+}
+export interface AgentModel { complete(messages: AgentMessage[], signal: AbortSignal): Promise<AgentDecision> }
+export function redactValue(value: unknown): unknown {
+  if (typeof value === 'string') return redact(value);
+  if (Array.isArray(value)) return value.map(redactValue);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) =>
+    [key, /password|secret|token|authorization|cookie|api[_-]?key/i.test(key) ? '[redacted]' : redactValue(item)]));
+  return value;
+}
+export function validateDecision(value: unknown): AgentDecision {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('MODEL_SCHEMA');
+  const decision = value as AgentDecision;
+  if (!['tool', 'final'].includes(decision.type) || typeof decision.text !== 'string' || decision.text.length > 16000 ||
+    typeof decision.tool !== 'string' || !decision.arguments || typeof decision.arguments !== 'object' ||
+    Array.isArray(decision.arguments) || !Array.isArray(decision.citations) || decision.citations.length > 32 ||
+    decision.citations.some(id => typeof id !== 'string' || id.length > 100) ||
+    JSON.stringify(decision.arguments).length > 48000 ||
+    Object.keys(value).some(key => !['type', 'text', 'tool', 'arguments', 'citations'].includes(key))) throw Error('MODEL_SCHEMA');
+  return decision;
+}
+export function decisionModel(transport: CrashModelTransport): AgentModel {
+  return { async complete(messages, signal) {
+    const text = await transport.complete(messages, signal);
+    if (typeof text !== 'string' || Buffer.byteLength(text) > 64000) throw Error('MODEL_OUTPUT_LIMIT');
+    let value: unknown;
+    try { value = JSON.parse(text); } catch { throw Error('MODEL_JSON: 模型未返回有效结构化结果'); }
+    const result = validateDecision(value);
+    result.arguments = Object.fromEntries(Object.entries(result.arguments).filter(([, item]) => item !== null));
+    return result;
+  } };
+}

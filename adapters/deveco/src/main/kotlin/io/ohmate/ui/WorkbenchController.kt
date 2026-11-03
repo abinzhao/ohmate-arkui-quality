@@ -19,9 +19,6 @@ import java.nio.file.Path
 import java.util.IdentityHashMap
 import java.util.concurrent.Future
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.TimeUnit
-import com.intellij.util.concurrency.AppExecutorUtil
-import com.intellij.openapi.wm.ToolWindowManager
 import javax.swing.*
 
 private data class FileReference(val file: VirtualFile, val identity: InputIdentity)
@@ -30,13 +27,11 @@ private data class FileReference(val file: VirtualFile, val identity: InputIdent
 class WorkbenchController(private val project: Project) : Disposable {
     private val service = OhmateProjectService.get(project)
     val state = WorkbenchUiState()
-    val panel = WorkbenchPanel(this)
+    val panel: WorkbenchPanel = WorkbenchPanel(this)
     private var reference: FileReference? = null
     private var evidenceReference: Pair<String, String>? = null
     private val retries = IdentityHashMap<QualityTask, () -> QualityTask?>()
     private var subscription: AutoCloseable? = null
-    private var returnPage = "home"
-    private var documentReturnPage = "home"
     private var fileSearch: Future<*>? = null
     private var fileSearchGeneration = 0L
     private var fileLoad: Future<*>? = null
@@ -45,11 +40,16 @@ class WorkbenchController(private val project: Project) : Disposable {
     private var projection: Future<*>? = null
     private var generation = 0L
     private var disposed = false
-    private var previewJob: Future<*>? = null
-    private var previewTimeout: Future<*>? = null
-    private var previewGeneration = 0L
+    private var bundleRead = false
+    private val previews: DocumentPreviewController = DocumentPreviewController(project, service, panel.documents)
+    private val runtimePages: RuntimePagesController = RuntimePagesController(service, panel) { label, payload ->
+        launch { service.runRuntime(label, payload) }
+    }
+    private val crashSources = CrashSourceController(project, service, panel,
+        { task, run -> !disposed && state.selectedTask === task && state.report === run }, ::showError) { input ->
+        launch { service.runTask("Crash 源码关联", "crash", input) }
+    }
     private var kitContextTask: QualityTask? = null
-    @Volatile private var nativePreview: NativePreview? = null
     fun initialize() {
         subscription = service.subscribe(::refresh)
         project.messageBus.connect(this).subscribe(LafManagerListener.TOPIC, LafManagerListener {
@@ -78,23 +78,36 @@ class WorkbenchController(private val project: Project) : Disposable {
     }
     fun selectTask(task: QualityTask) {
         if (!leaveSettings()) return
+        runtimePages.cancelRead()
         state.select(task); panel.showPage("result"); refresh()
     }
-    fun back() { panel.showPage(if (state.selectedTask == null) "home" else "result") }
+    fun showCurrentTask() { service.tasks.lastOrNull { !it.automatic && !it.archived && it.status in setOf("queued", "running") }?.let(::selectTask) }
     fun showHistory() {
         if (!leaveSettings()) return
         panel.historyTasks(service.tasks.asReversed())
-        if (panel.page == "history") back() else panel.showPage("history")
+        if (panel.page !in setOf("home", "result")) panel.showPage(if (state.selectedTask == null) "home" else "result")
+        panel.toggleHistory()
     }
     fun showSettings() {
         if (panel.page == "settings") return
-        returnPage = panel.page; panel.preferences.load(OhmatePreferences.get(project).state); panel.showPage("settings")
+        panel.preferences.load(OhmatePreferences.get(project).state); panel.showPage("settings")
+        if (!bundleRead) {
+            bundleRead = true
+            ApplicationManager.getApplication().executeOnPooledThread {
+                val identity = runCatching { BundledCore.identity() }
+                ApplicationManager.getApplication().invokeLater {
+                    if (!disposed) {
+                        panel.preferences.resources(identity.getOrNull(), identity.exceptionOrNull()?.message)
+                        if (identity.isFailure) bundleRead = false
+                    }
+                }
+            }
+        }
+        service.refreshPreferences().whenComplete { options, failure ->
+            if (failure == null && panel.page == "settings" && !panel.preferences.dirty()) panel.preferences.load(options)
+        }
     }
-    fun saveSettings() {
-        val options = panel.preferences.draft()
-        service.updatePreferences(options)
-        refresh()
-    }
+    fun saveSettings(options: OhmatePreferences.Options): CompletableFuture<OhmatePreferences.Options> = service.updatePreferences(options)
     private fun leaveSettings(): Boolean {
         if (panel.page != "settings" || !panel.preferences.dirty()) return true
         val choice = JOptionPane.showOptionDialog(panel, WorkbenchText.text("当前工程设置尚未保存", "Project settings have unsaved changes"),
@@ -102,24 +115,36 @@ class WorkbenchController(private val project: Project) : Disposable {
             arrayOf(WorkbenchText.text("保存", "Save"), WorkbenchText.text("放弃", "Discard"), WorkbenchText.text("继续编辑", "Keep editing")),
             WorkbenchText.text("继续编辑", "Keep editing"))
         return when (choice) {
-            0 -> { saveSettings(); !panel.preferences.dirty() }
+            0 -> { panel.preferences.saveDraft(); false }
             1 -> { panel.preferences.load(OhmatePreferences.get(project).state); true }
             else -> false
         }
     }
-    fun backFromSettings() { if (leaveSettings()) panel.showPage(returnPage) }
+    /** 统一返回动作离开页面前的守卫：未保存设置需确认，运行时读取随页面取消。 */
+    fun leavePage(page: String): Boolean {
+        if (page == "settings") return leaveSettings()
+        if (page in setOf("knowledge", "extensions", "runtime-tools", "evolution")) runtimePages.cancelRead()
+        return true
+    }
     fun showDocuments() {
         if (panel.page == "documents" || !leaveSettings()) return
-        documentReturnPage = if (panel.page == "settings") returnPage else panel.page
         panel.showPage("documents")
     }
-    fun backFromDocuments() { panel.showPage(documentReturnPage.takeIf { it != "documents" } ?: "home") }
     fun generateDocuments() {
         safe { launch { service.generateDocs() } }; panel.showPage("documents")
     }
     fun discoverTools() { service.discoverTools(panel.preferences.node.text.trim()) }
     fun settingsTool(action: String) = safe {
         when (action) {
+            "knowledge", "extensions", "runtime-tools" -> if (leaveSettings()) runtimePages.open(action)
+            "evolution" -> if (leaveSettings()) {
+                panel.evolution.sources(service.tasks.filter { it.type == "agent" && it.status == "completed" }.mapNotNull { it.result }.asReversed())
+                runtimePages.open(action)
+            }
+            "memory-review", "rules-review" -> if (leaveSettings()) runtimePages.query(JsonObject().apply {
+                addProperty("operation", "memory.preview"); addProperty("kind", action.substringBefore("-"))
+                addProperty("revision", OhmatePreferences.get(project).state.revision)
+            })
             "context", "integration", "build" -> dispatch(action)
             "product" -> chooseProduct()
             "sync" -> launch { service.syncProject() }
@@ -133,22 +158,15 @@ class WorkbenchController(private val project: Project) : Disposable {
             "kit-remove" -> launch { service.previewIntegration(kitModules = emptyList()) }
             "bundle" -> exportBundle()
             "reconnect" -> { service.connectCore(); refresh() }
-            "trae-test" -> {
-                val options = OhmatePreferences.get(project).state
-                require(options.traeEnabled) { "请先启用 TRAE CLI 测试通道" }
-                val input = JsonObject().apply {
-                    addProperty("prompt", "请回复 OHMate connection OK，确认模型连接正常。无需调用分析工具。")
-                    add("provider", JsonObject().apply {
-                        addProperty("type", "trae-cli"); addProperty("enabled", true)
-                        addProperty("path", options.traePath); addProperty("model", options.traeModel)
-                    })
-                }
-                launch { service.runTask("TRAE CLI 连接测试", "agent", input) }
-            }
         }
     }
+    fun runtimeQuery(payload: JsonObject): Unit = safe { runtimePages.query(payload) }
+    fun importExtension(): Unit = safe { runtimePages.importExtension() }
     fun inspectProject() = safe { dispatch("context") }
-    fun selectModel(id: String) = safe { service.selectModel(id) }
+    fun selectModel(id: String): Unit = safe { service.selectModel(id).whenComplete { _, failure ->
+        if (failure != null) panel.composer.showError(WorkbenchText.text("模型选择未保存，请检查配置后重试。", "Model selection was not saved. Check settings and retry."))
+        refresh()
+    } }
     fun selectProduct(name: String) = safe {
         when (name) {
             "工程配置…" -> dispatch("context")
@@ -168,86 +186,8 @@ class WorkbenchController(private val project: Project) : Disposable {
             null, products.toTypedArray(), current) as? String ?: return
         launch { service.selectProduct(chosen) }
     }
-    fun previewDocument(run: JsonObject) {
-        val html = run.getAsJsonObject("data")?.get("html")?.asString ?: return
-        ApplicationManager.getApplication().executeOnPooledThread {
-            val file = runCatching {
-                require(html.toByteArray(Charsets.UTF_8).size <= 8 * 1024 * 1024) { "文档超过预览上限" }
-                java.nio.file.Files.createTempFile("ohmate-components-", ".html").also {
-                    java.nio.file.Files.writeString(it, html); it.toFile().deleteOnExit()
-                }
-            }
-            ApplicationManager.getApplication().invokeLater {
-                if (!disposed) file.onSuccess { com.intellij.ide.BrowserUtil.browse(it.toUri()) }
-                    .onFailure { showError(it.message ?: "HTML 预览失败") }
-            }
-        }
-    }
-    fun previewComponent(run: JsonObject, id: String) {
-        if (previewJob?.isDone == false) {
-            stopPreview()
-            panel.documents.previewState(false, WorkbenchText.text("原生预览已取消", "Native preview cancelled"))
-            return
-        }
-        val current = ++previewGeneration
-        panel.documents.previewState(true, WorkbenchText.text("正在核对源码并准备原生预览…", "Checking source and preparing native preview…"))
-        previewJob = ApplicationManager.getApplication().executeOnPooledThread {
-            val result = runCatching {
-                require(service.findingEligible(run)) { "STALE: 文档已失效，请重新生成" }
-                val native = NativePreview.connect(project)
-                if (Thread.currentThread().isInterrupted) error("CANCELLED")
-                nativePreview = native
-                val prepared = ComponentPreviewFiles.prepare(project, run, id)
-                val opened = CompletableFuture<Pair<VirtualFile, Boolean>>()
-                ApplicationManager.getApplication().invokeLater {
-                    if (disposed || current != previewGeneration) { opened.cancel(false); return@invokeLater }
-                    runCatching {
-                        val window = ToolWindowManager.getInstance(project).getToolWindow("Previewer")
-                            ?: error("DevEco Previewer 不可用，请检查工程同步")
-                        require(FileDocumentManager.getInstance().unsavedDocuments.isEmpty()) {
-                            "请先保存或放弃所有编辑器中的未保存修改；DevEco 原生预览会保存打开的文档"
-                        }
-                        val file = ComponentPreviewFiles.apply(project, prepared) { service.findingEligible(run) }
-                        val hostStarts = !window.isVisible || file !in FileEditorManager.getInstance(project).selectedFiles
-                        FileEditorManager.getInstance(project).openFile(file, true)
-                        window.show()
-                        file to hostStarts
-                    }.onSuccess(opened::complete).onFailure(opened::completeExceptionally)
-                }
-                val (file, hostStarts) = opened.get(15, TimeUnit.SECONDS)
-                if (Thread.currentThread().isInterrupted) error("CANCELLED")
-                native.render(file, hostStarts)
-            }
-            ApplicationManager.getApplication().invokeLater {
-                if (!disposed && current == previewGeneration) {
-                    previewTimeout?.cancel(false)
-                    val message = result.fold({ status ->
-                        if (status == "FINISHED") WorkbenchText.text("原生预览已加载。请在 Previewer 中查看组件；设备效果仍需单独验证。",
-                            "Native preview loaded. View the component in Previewer; device behavior needs separate verification.")
-                        else WorkbenchText.text("DevEco 预览状态：$status。请查看 Previewer 与预览日志。",
-                            "DevEco preview state: $status. See Previewer and its logs.")
-                    }, { error -> error.cause?.message ?: error.message ?: "原生预览失败" })
-                    panel.documents.previewState(false, message)
-                }
-            }
-        }
-        previewTimeout = AppExecutorUtil.getAppScheduledExecutorService().schedule({
-            ApplicationManager.getApplication().invokeLater {
-                if (!disposed && current == previewGeneration && previewJob?.isDone == false) {
-                    stopPreview()
-                    panel.documents.previewState(false, WorkbenchText.text("原生预览超过 120 秒，已取消。请查看 Previewer 日志。",
-                        "Native preview exceeded 120 seconds and was cancelled. See Previewer logs."))
-                }
-            }
-        }, 120, TimeUnit.SECONDS)
-    }
-    private fun stopPreview() {
-        previewGeneration++; previewTimeout?.cancel(false); previewJob?.cancel(true)
-        val native = nativePreview; nativePreview = null
-        if (native != null) ApplicationManager.getApplication().executeOnPooledThread {
-            runCatching { native.stop() }
-        }
-    }
+    fun previewDocument(run: JsonObject) = previews.html(run)
+    fun previewComponent(run: JsonObject, id: String) = previews.component(run, id)
     fun findFiles(query: String, completed: (List<String>) -> Unit) {
         val current = ++fileSearchGeneration; fileSearch?.cancel(true)
         fileSearch = ApplicationManager.getApplication().executeOnPooledThread {
@@ -321,7 +261,24 @@ class WorkbenchController(private val project: Project) : Disposable {
         }
     }
     fun submit() = safe {
-        if (state.active) { state.selectedTask?.let(service::cancel); return@safe }
+        if (state.active) {
+            val task = state.selectedTask!!
+            require(task.type == "agent") { "当前任务仍在执行，可停止后重新发送" }
+            require(panel.composer.selectedFile == null && evidenceReference == null && panel.composer.skillKey == null &&
+                panel.composer.attachment == null && !panel.composer.submissionText().startsWith('/')) {
+                "运行中支持文字补充；文件、命令与证据请在下一轮发送"
+            }
+            val revision = panel.composer.draftRevision
+            service.supplement(task, panel.composer.command.text.trim()).whenComplete { _, failure ->
+                ApplicationManager.getApplication().invokeLater {
+                    if (!disposed && panel.composer.draftRevision == revision) {
+                        if (failure == null) panel.composer.clearDraft()
+                        else panel.composer.showError(failure.message ?: "补充未入队，草稿已保留")
+                    }
+                }
+            }
+            return@safe
+        }
         evidenceReference?.let { ref ->
             require(state.selectedTask?.archived != true && state.report?.get("runId")?.asString == ref.first &&
                 service.lastResult?.get("runId")?.asString == ref.first) { "Evidence 引用已失效，请重新选择或移除引用" }
@@ -339,7 +296,26 @@ class WorkbenchController(private val project: Project) : Disposable {
             else -> dispatch(action)
         }
     }
+    fun cancelTask() = safe { state.selectedTask?.let(service::cancel) }
+    fun decide(task: QualityTask, approvalId: String, allow: Boolean) = safe {
+        service.decide(task, approvalId, allow).whenComplete { _, failure ->
+            ApplicationManager.getApplication().invokeLater {
+                if (!disposed && state.selectedTask === task && failure != null) showError(failure.message ?: "审批未确认")
+            }
+        }
+    }
     private fun sendConversation(prompt: String) {
+        val referencedEvidence = evidenceReference?.let { (runId, id) ->
+            val run = state.report ?: error("证据报告已关闭")
+            require(state.selectedTask?.archived == false && run.get("runId").asString == runId && service.findingEligible(run)) {
+                "证据已过期，请重新检查当前输入"
+            }
+            val evidence = run.getAsJsonArray("evidence").firstOrNull { it.asJsonObject.get("id").asString == id }
+                ?: error("证据不存在")
+            "\n\n用户显式引用的当前报告（不是新的现场事实）：$runId / $id\n输入SHA-256: ${run.get("inputHash").asString}\n$evidence"
+        }.orEmpty()
+        val completePrompt = prompt + referencedEvidence + panel.composer.attachment?.prompt().orEmpty()
+        require(completePrompt.length <= 16000) { "问题和所选上下文合计超过16000字符，请缩小范围；草稿已保留" }
         val previous = state.report?.takeIf { it.get("taskType")?.asString == "agent" }?.getAsJsonObject("data")
         val history = JsonArray()
         previous?.getAsJsonArray("history")?.forEach { history.add(it.deepCopy()) }
@@ -352,7 +328,8 @@ class WorkbenchController(private val project: Project) : Disposable {
         }
         while (history.size() > 10 || history.toString().length > 24000) history.remove(0)
         val input = JsonObject().apply {
-            addProperty("prompt", prompt); add("history", history)
+            addProperty("prompt", completePrompt); add("history", history)
+            panel.composer.skillKey?.let { key -> add("selectedSkills", JsonArray().apply { add(key) }) }
             add("snapshots", JsonArray().apply {
                 reference?.let { ref ->
                     validateFile(ref)
@@ -414,6 +391,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         item("@ Evidence") {
             fileLoadGeneration++; fileLoad?.cancel(true)
             val run = state.report ?: error("请先选择当前报告")
+            require(state.selectedTask?.archived == false && service.findingEligible(run)) { "归档或过期报告不能引用，请重新检查" }
             val ids = run.getAsJsonArray("evidence").map { it.asJsonObject.get("id").asString }
             require(ids.isNotEmpty()) { "当前报告没有 Evidence" }
             val id = JOptionPane.showInputDialog(panel, WorkbenchText.text("选择当前报告证据", "Select Evidence from this report"), "Evidence", JOptionPane.PLAIN_MESSAGE,
@@ -421,32 +399,86 @@ class WorkbenchController(private val project: Project) : Disposable {
             evidenceReference = run.get("runId").asString to id; reference = null
             panel.composer.showReference(null, "@ $id"); panel.result.showEvidence()
         }
+        item(WorkbenchText.text("选择 Skill 工作流", "Select a Skill workflow")) {
+            val revision = panel.composer.draftRevision
+            service.bridge.request("runtime", JsonObject().apply { addProperty("operation", "skills.list") }).result.whenComplete { result, failure ->
+                ApplicationManager.getApplication().invokeLater {
+                    if (!disposed && revision == panel.composer.draftRevision) safe {
+                        if (failure != null) throw failure
+                        val entries = result.getAsJsonArray("skills").map { it.asJsonObject }
+                        require(entries.isNotEmpty()) { "当前没有可用 Skill" }
+                        val labels = entries.map { "${it.get("name").asString} · ${it.get("key").asString}" }
+                        val label = JOptionPane.showInputDialog(panel, WorkbenchText.text("本轮显式加载的工作流", "Explicit workflow for this turn"),
+                            "Skill", JOptionPane.PLAIN_MESSAGE, null, labels.toTypedArray(), labels.first()) as? String
+                        if (label != null) entries[labels.indexOf(label)].let {
+                            panel.composer.chooseSkill(it.get("key").asString, it.get("name").asString)
+                        }
+                    }
+                }
+            }
+        }
+        item(WorkbenchText.text("导入文本附件…", "Import a text attachment…")) {
+            val chooser = JFileChooser().apply { dialogTitle = WorkbenchText.text("导入 UTF-8 文本 / Markdown / 日志", "Import UTF-8 text / Markdown / log") }
+            if (chooser.showOpenDialog(panel) == JFileChooser.APPROVE_OPTION) {
+                val revision = panel.composer.draftRevision
+                ApplicationManager.getApplication().executeOnPooledThread {
+                    val imported = runCatching { TextAttachment.read(chooser.selectedFile.toPath()) }
+                    ApplicationManager.getApplication().invokeLater {
+                        if (!disposed && revision == panel.composer.draftRevision) safe { panel.composer.attach(imported.getOrThrow()) }
+                    }
+                }
+            }
+        }
+        menu.add(JMenuItem(WorkbenchText.text("图片 / PDF / 音视频：尚未验证", "Images / PDF / audio / video: not verified")).apply { isEnabled = false })
         item(WorkbenchText.text("移除引用", "Remove reference")) { panel.composer.clearReference() }
         menu.show(anchor, 0, anchor.height)
+    }
+    fun referenceEvidence(id: String) = safe {
+        fileLoadGeneration++; fileLoad?.cancel(true)
+        val run = state.report ?: error("请先选择当前报告")
+        require(state.selectedTask?.archived == false && service.findingEligible(run)) { "归档或过期报告不能引用，请重新检查" }
+        require(run.getAsJsonArray("evidence").any { it.asJsonObject.get("id").asString == id }) { "证据不存在" }
+        evidenceReference = run.get("runId").asString to id; reference = null
+        panel.composer.showReference(null, "@ $id"); panel.composer.command.requestFocusInWindow()
     }
     fun supportMenu(anchor: JComponent) {
         val menu = JPopupMenu()
         fun item(label: String, id: String, action: () -> Unit) {
             menu.add(JMenuItem(WorkbenchText.localize(label)).apply { name = id; addActionListener { safe(action) } })
         }
-        item("当前文件", "ohmate.scan-current") { dispatch("scan-current") }
-        item("工程扫描", "ohmate.scan-project") { dispatch("scan-project") }
-        item("组件文档", "ohmate.docs") { dispatch("docs") }
-        item("工程配置", "ohmate.context") { dispatch("context") }
-        item("产品", "ohmate.product") { chooseProduct() }
+        item("当前文件", "ohmate.scan-current") { panel.composer.choose("/scan current") }
+        item("工程配置", "ohmate.context") { panel.composer.choose("/context") }
+        item(WorkbenchText.text("质量与 Kit 接入", "Quality & Kit integration"), "ohmate.integration") { panel.composer.choose("/integration") }
+        item("构建检查", "ohmate.build") { panel.composer.choose("/build") }
         menu.addSeparator()
-        item(WorkbenchText.text("质量接入预览", "Integration preview"), "ohmate.integration") { dispatch("integration") }
         item("撤销接入", "ohmate.integration-remove") { launch { service.previewIntegration("remove") } }
         item("恢复接入", "ohmate.integration-recover") { launch { service.previewIntegration("recover") } }
         item("依赖同步", "ohmate.sync") { launch { service.syncProject() } }
-        item("构建检查", "ohmate.build") { dispatch("build") }
         item("导出接入包", "ohmate.bundle") { exportBundle() }
         menu.addSeparator()
         item("当前结果", "ohmate.current-result") {
             service.tasks.lastOrNull { !it.automatic && !it.archived }?.let(::selectTask) ?: newTask()
         }
         item("重连 Core", "ohmate.reconnect") { service.bridge.retry(); refresh() }
-        menu.show(anchor, 0, anchor.height)
+        menu.show(anchor, 0, -menu.preferredSize.height)
+    }
+    /** 分析范围菜单：当前工程与产品，检查工程配置后才能切换产品。 */
+    fun projectMenu(anchor: JComponent) {
+        val menu = JPopupMenu()
+        val selected = OhmatePreferences.get(project).state.product
+        val products = service.projectContext?.getAsJsonArray("products")?.map { it.asJsonObject.get("name").asString }.orEmpty()
+        menu.add(JMenuItem(project.name + if (selected.isBlank()) "" else " · $selected").apply { isEnabled = false })
+        products.forEach { name ->
+            menu.add(JCheckBoxMenuItem(name, name == selected).apply {
+                this.name = "ohmate.product-$name"
+                addActionListener { safe { if (name != selected) launch { service.selectProduct(name) } } }
+            })
+        }
+        if (products.isNotEmpty()) menu.addSeparator()
+        menu.add(JMenuItem(WorkbenchText.text("检查工程配置", "Inspect project configuration")).apply {
+            name = "ohmate.project-context"; addActionListener { panel.composer.choose("/context") }
+        })
+        menu.show(anchor, 0, -menu.preferredSize.height)
     }
     fun applyPlan() = safe {
         require(state.canApply(service.lastResult)) { "请先生成当前工程的质量接入预览" }
@@ -538,36 +570,31 @@ class WorkbenchController(private val project: Project) : Disposable {
         }
     }
     fun crashSource() = safe {
-        val frames = state.report?.getAsJsonObject("data")?.getAsJsonObject("facts")?.getAsJsonArray("frames")
-            ?.map { it.asJsonObject }?.filter { it.has("file") && it.has("line") } ?: emptyList()
-        require(frames.isNotEmpty()) { "缺少源码帧或 SourceMap，无法定位" }
-        val labels = frames.map { "${it.get("file").asString}:${it.get("line").asInt}" }
-        val selected = JOptionPane.showInputDialog(panel, WorkbenchText.text("选择已有源码帧，缺少源码或 SourceMap 时无法定位", "Select a source frame; matching sources or SourceMap are required"),
-            WorkbenchText.text("Crash 源码", "Crash source"),
-            JOptionPane.PLAIN_MESSAGE, null, labels.toTypedArray(), labels.first()) as? String ?: return@safe
-        val frame = frames[labels.indexOf(selected)]
-        ApplicationManager.getApplication().executeOnPooledThread {
-            val target = runCatching {
-                val root = Path.of(project.basePath!!).toRealPath(); val path = Path.of(frame.get("file").asString)
-                val actual = (if (path.isAbsolute) path else root.resolve(path)).toRealPath()
-                require(actual.startsWith(root)) { "帧路径不在当前工程，需要匹配源码或 SourceMap" }
-                actual
-            }
-            ApplicationManager.getApplication().invokeLater {
-                if (!disposed) safe {
-                    val file = LocalFileSystem.getInstance().findFileByNioFile(target.getOrThrow()) ?: error("源文件不可用")
-                    OpenFileDescriptor(project, file, frame.get("line").asInt - 1, frame.get("column")?.asInt?.minus(1) ?: 0).navigate(true)
-                }
-            }
-        }
+        val task = state.selectedTask ?: error("请选择当前 Crash 报告")
+        val run = state.report ?: error("请选择当前 Crash 报告")
+        crashSources.open(task, run)
+    }
+    fun associateCrashSource() = safe {
+        crashSources.associate(state.selectedTask ?: error("请选择当前 Crash 报告"), state.report ?: error("请选择当前 Crash 报告"))
     }
     fun exportReport() = safe {
         val run = state.report ?: error("没有可导出的报告")
-        val formats = if (run.getAsJsonObject("data")?.has("html") == true) arrayOf("json", "md", "html") else arrayOf("json", "md")
+        val data = run.getAsJsonObject("data")
+        exportRun(run, if (data?.has("html") == true) arrayOf("json", "md", "html") else arrayOf("json", "md"))
+    }
+    /** 文档页导出静态站点、机器清单与 Markdown，三者来自同一份文档报告。 */
+    fun exportDocuments(run: JsonObject) = safe {
+        val data = run.getAsJsonObject("data")
+        exportRun(run, listOf("html" to "html", "manifest" to "json", "md" to "markdown").filter { data?.has(it.second) == true }
+            .map { it.first }.toTypedArray().also { require(it.isNotEmpty()) { "没有可导出的报告" } })
+    }
+    private fun exportRun(run: JsonObject, formats: Array<String>) {
         val format = JOptionPane.showInputDialog(panel, WorkbenchText.text("选择报告格式", "Select report format"),
             WorkbenchText.text("导出", "Export"), JOptionPane.PLAIN_MESSAGE,
-            null, formats, formats.first()) as? String ?: return@safe
-        val chooser = JFileChooser().apply { selectedFile = java.io.File("ohmate-${run.get("taskType").asString}.$format") }
+            null, formats, formats.first()) as? String ?: return
+        val name = if (format == "manifest") "ohmate-components.json" else if (run.get("taskType").asString == "docs" && format != "json")
+            "ohmate-components.$format" else "ohmate-${run.get("taskType").asString}.$format"
+        val chooser = JFileChooser().apply { selectedFile = java.io.File(name) }
         if (chooser.showSaveDialog(panel) == JFileChooser.APPROVE_OPTION) {
             val target = chooser.selectedFile.toPath()
             if (!java.nio.file.Files.exists(target) || JOptionPane.showConfirmDialog(panel,
@@ -606,10 +633,14 @@ class WorkbenchController(private val project: Project) : Disposable {
         }
         val options = OhmatePreferences.get(project).state
         panel.bridge.text = WorkbenchText.localize(panel.bridge.text)
+        panel.projectInfo(project.name, options.product)
         val file = state.selectedTask?.label?.takeIf { state.active } ?: reference?.file?.name ?: project.name
-        panel.composer.update(state.active, WorkbenchText.localize(file), options)
+        panel.composer.update(state.active, WorkbenchText.localize(file), options,
+            state.selectedTask?.type == "agent", state.selectedTask?.interaction?.sending == true)
         panel.preferences.tools.text = WorkbenchText.localize(service.tools)
         panel.preferences.runtimeStatus(panel.bridge.text)
+        if (service.configurationError.isNotEmpty()) panel.preferences.runtimeStatus(
+            WorkbenchText.text("共享配置未就绪：", "Shared settings unavailable: ") + service.configurationError)
         panel.documents.updateTask(service.tasks.lastOrNull { it.type == "docs" })
         evidenceReference?.let { if (state.report?.get("runId")?.asString != it.first || service.lastResult?.get("runId")?.asString != it.first)
             panel.composer.showReference(null, WorkbenchText.text("Evidence 已失效 · 请重选", "Stale Evidence · select again")) }
@@ -683,11 +714,11 @@ class WorkbenchController(private val project: Project) : Disposable {
         }
         val evidence = "# 输入与环境\n\n${report.get("inputHash").asString}\n\n${report.get("environment")}\n\n# Evidence\n\n" +
             report.getAsJsonArray("evidence").joinToString("\n\n") { "```\n$it\n```" }
-        return ReportView(report, rows, markdown, evidence)
+        return ReportView(report, rows, markdown, evidence, EvidenceIndex.entries(report))
     }
     override fun dispose() {
-        if (previewJob?.isDone == false) stopPreview()
-        previewTimeout?.cancel(false)
+        runtimePages.dispose()
+        previews.dispose()
         disposed = true; generation++; subscription?.close(); projection?.cancel(true); retries.clear()
         fileSearchGeneration++; fileLoadGeneration++; fileSearch?.cancel(true); fileLoad?.cancel(true); panel.composer.dispose()
     }

@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { CORE_VERSION, SCHEMA_VERSION } from '@ohmate/contracts';
 import { projectContext } from '@ohmate/core';
-import { integrationPlanHash, integrationPath, integrationBytes, PLAN_BYTES, readIntegrationFile as read, type IntegrationPlan, type IntegrationFile } from '../../core/src/integration.js';
+import { integrationPlanHash, integrationPath, integrationBytes, PLAN_BYTES, readIntegrationFile as read, type IntegrationPlan, type IntegrationFile } from '@ohmate/core';
 
 /** 无 IDE 接入/恢复属于消费者；Core 只生成纯数据计划，不写用户工程。 */
 export async function applyIntegration(root: string, plan: IntegrationPlan) {

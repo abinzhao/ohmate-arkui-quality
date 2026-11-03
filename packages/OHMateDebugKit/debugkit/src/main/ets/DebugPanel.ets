@@ -24,6 +24,16 @@ type PanelChoices = string[] | (() => string[]);
 function readText(value: PanelText): string { return typeof value === 'string' ? value : value(); }
 function readBoolean(value: PanelBoolean): boolean { return typeof value === 'boolean' ? value : value(); }
 function readChoices(value: PanelChoices): string[] { return typeof value === 'function' ? value() : value; }
+function choiceLabel(value: string): string {
+  const labels: Record<string, string> = {
+    '': '全部', 'system': '跟随系统', 'light': '浅色', 'dark': '深色', 'zh-CN': '中文', 'en': 'English',
+    'resources': '本地资源', 'states': '状态映射', 'components': '组件树', 'database': '数据库',
+    'preferences': '首选项', 'appstorage-v1': 'V1 状态', 'appstorage-v2': 'V2 状态', 'cache': '缓存',
+    'debug': '调试', 'info': '信息', 'warn': '警告', 'error': '错误',
+    'mark': '标记', 'page': '页面', 'log': '日志', 'network': '网络', 'state': '状态', 'frame-gap': '绘制间隔'
+  };
+  return labels[value] ?? value;
+}
 
 @Styles
 function groupStyle() {
@@ -127,7 +137,7 @@ export struct DebugPanel {
   private choices(values: PanelChoices, selected: PanelText, change: (value: string) => void) {
     Flex({ wrap: FlexWrap.Wrap }) {
       ForEach(readChoices(values), (value: string) => {
-        this.action(value || '全部', () => change(value), () => readText(selected) === value)
+        this.action(choiceLabel(value), () => change(value), () => readText(selected) === value)
       }, (value: string) => value || 'all')
     }.width('100%')
   }
@@ -340,7 +350,7 @@ export struct DebugPanel {
     if (this.model.resourceId) {
       Column({ space: 12 }) {
         this.heading(() => this.model.resourceId)
-        this.action('返回资源', () => { this.model.resourceId = ''; this.model.rows = []; })
+        this.action('返回资源', () => this.model.closeResource())
         this.field('ohmate.input.data.filter', '查询（数据库按已注册主键等值）', () => this.model.resourceFilter,
           (value: string) => { this.model.resourceFilter = value; })
         this.action('查询 / 刷新', () => this.model.run(() => this.model.readResource(this.model.resourceId)))
@@ -481,14 +491,14 @@ export struct DebugPanel {
     else {
       Column({ space: 12 }) {
         this.field('ohmate.input.logs.query', '搜索日志', () => this.model.logQuery,
-          (value: string) => { this.model.logQuery = value; this.model.refreshLogs(); })
+          (value: string) => { this.model.logQuery = value; this.model.logPage = 0; this.model.refreshLogs(); })
         this.choices(['', 'debug', 'info', 'warn', 'error'], () => this.model.logLevel, (value: string) => {
-          this.model.logLevel = value; this.model.refreshLogs();
+          this.model.logLevel = value; this.model.logPage = 0; this.model.refreshLogs();
         })
         this.field('ohmate.input.logs.module', '模块（精确）', () => this.model.logModule,
-          (value: string) => { this.model.logModule = value; this.model.refreshLogs(); })
+          (value: string) => { this.model.logModule = value; this.model.logPage = 0; this.model.refreshLogs(); })
         this.field('ohmate.input.logs.trace', 'TraceID（精确）', () => this.model.traceId,
-          (value: string) => { this.model.traceId = value; this.model.refreshLogs(); })
+          (value: string) => { this.model.traceId = value; this.model.logPage = 0; this.model.refreshLogs(); })
         Flex({ wrap: FlexWrap.Wrap }) {
           this.action(() => this.model.paused ? '恢复实时' : '暂停阅读', () => {
             this.model.paused = !this.model.paused; if (!this.model.paused) { this.model.refreshLogs(); this.model.logPage = 0; }

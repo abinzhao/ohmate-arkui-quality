@@ -1,0 +1,137 @@
+import { stableHash, validateToolDescriptor, toolValidators, type ToolDescriptor, type ToolResult, type ActionIdentity, type Evidence } from '@ohmate/contracts';
+import { redactValue } from '../providers/decision.js';
+import { cancellable, limited } from '../context/bounds.js';
+import type { ApprovalPolicy, ApprovalRequest } from '../policy/approval.js';
+import type { ResourceLocks, ResourceLease } from '../storage/locks.js';
+import type { ArtifactStore } from '../storage/artifacts.js';
+import type { ThreadJournal } from '../storage/journal.js';
+import type { AnalysisExecutor } from '../session/analysis.js';
+import { developmentHashes, markDevelopmentExposure } from '../evolution/exposure.js';
+
+export interface ToolOutput {
+  data: unknown; status?: 'completed' | 'incomplete' | 'failed' | 'cancelled'; missing?: string[]; citationIds?: string[];
+  exitCode?: number | null; truncated?: boolean;
+  evidence?: Evidence[];
+}
+export type ToolHandler = (args: Record<string, unknown>, signal: AbortSignal) => Promise<ToolOutput> | ToolOutput;
+export type ToolBinding = Pick<ActionIdentity, 'projectRoot' | 'targets' | 'executableHash' | 'configRevision'> & {
+  verify?: () => Promise<void>;
+};
+export interface ToolRegistryOptions {
+  policy?: ApprovalPolicy; locks?: ResourceLocks; onApproval?: (request: ApprovalRequest) => void;
+  artifacts?: ArtifactStore; journal?: ThreadJournal;
+  analysis?: AnalysisExecutor;
+  developmentRoot?: string;
+  onApprovalWait?: (waiting: boolean) => void;
+  configure?: (registry: ToolRegistry, signal: AbortSignal) => Promise<void>;
+}
+/** 注册表只接收产品宿主装配的实现；模型输入不能增加工具或改变权限。 */
+export class ToolRegistry {
+  private readonly tools = new Map<string, { descriptor: ToolDescriptor; handler: ToolHandler; binding?: ToolBinding;
+    validate: ReturnType<typeof toolValidators> }>();
+  private readonly executions = new Set<Promise<unknown>>();
+  readonly usage = { approvalWaitMs: 0, toolWaitMs: 0 };
+  constructor(private readonly options: ToolRegistryOptions = {}) {}
+  register(descriptor: ToolDescriptor, handler: ToolHandler, binding?: ToolBinding): void {
+    const copy = structuredClone(validateToolDescriptor(descriptor));
+    if (this.tools.has(copy.id)) throw Error('TOOL_DUPLICATE');
+    if (this.tools.size >= 128) throw Error('TOOL_LIMIT');
+    this.tools.set(copy.id, { descriptor: copy, handler, validate: toolValidators(copy),
+      binding: binding ? { projectRoot: binding.projectRoot, targets: [...binding.targets],
+        executableHash: binding.executableHash, configRevision: binding.configRevision, verify: binding.verify } : undefined });
+  }
+  catalog(): ToolDescriptor[] { return structuredClone([...this.tools.values()].map(t => t.descriptor)); }
+  get identity(): string { return stableHash(this.catalog()); }
+  async drain(signal?: AbortSignal): Promise<void> {
+    const pending = Promise.allSettled([...this.executions]).then(() => {});
+    return signal ? cancellable(pending, signal) : pending;
+  }
+  async execute(callId: string, toolId: string, args: Record<string, unknown>, signal: AbortSignal):
+    Promise<{ result: ToolResult; citationIds: string[] }> {
+    const result: ToolResult = { callId, toolId, status: 'failed', exitCode: null, truncated: false,
+      data: null, evidence: [], artifacts: [], missing: [] };
+    let lease: ResourceLease | undefined;
+    let cleanupUncertain = false;
+    try {
+      signal.throwIfAborted();
+      const tool = this.tools.get(toolId);
+      if (!tool) throw Error('TOOL_DENIED');
+      tool.validate.input(args);
+      const accepted = structuredClone(args);
+      if (this.options.developmentRoot) await markDevelopmentExposure(this.options.developmentRoot, developmentHashes(accepted));
+      if (tool.descriptor.effect !== 'read') {
+        const { binding, descriptor } = tool, { policy, locks } = this.options;
+        if (!binding || !policy || !locks || binding.projectRoot !== locks.projectRoot || !descriptor.resourceLocks.length)
+          throw Error('TOOL_DENIED');
+        const action: ActionIdentity = { toolId, toolVersion: descriptor.version, argumentsHash: stableHash(accepted),
+          projectRoot: binding.projectRoot, targets: [...binding.targets], executableHash: binding.executableHash,
+          capabilities: [...descriptor.requiredCapabilities], configRevision: binding.configRevision };
+        let ticket = policy.grant(action);
+        if (!ticket) {
+          const request = policy.request(action, { description: descriptor.description, parameters: redactValue(accepted) });
+          if (!this.options.onApproval) return { result: { ...result, status: 'requiresApproval', data: request }, citationIds: [] };
+          const started = performance.now();
+          this.options.onApprovalWait?.(true);
+          try { ticket = await policy.wait(request, signal, this.options.onApproval); }
+          finally {
+            this.usage.approvalWaitMs += performance.now() - started;
+            this.options.onApprovalWait?.(false);
+          }
+          if (!ticket) throw Error('APPROVAL_REJECTED');
+        }
+        lease = await locks.acquire(descriptor.resourceLocks, signal);
+        await binding.verify?.();
+        if (!policy.verify(ticket, action)) throw Error('APPROVAL_EXPIRED');
+      } else if (tool.descriptor.resourceLocks.length) {
+        if (!this.options.locks) throw Error('RESOURCE_REQUIRED');
+        lease = await this.options.locks.acquire(tool.descriptor.resourceLocks, signal);
+      }
+      signal.throwIfAborted();
+      const bounded = AbortSignal.any([signal, AbortSignal.timeout(tool.descriptor.timeoutMs)]);
+      await this.options.journal?.append('intent', { callId, toolId, toolVersion: tool.descriptor.version,
+        effect: tool.descriptor.effect, argumentsHash: stableHash(accepted), binding: tool.binding ?
+          { ...tool.binding, verify: undefined } : null });
+      const pending = Promise.resolve().then(async () => {
+        bounded.throwIfAborted();
+        const output = await tool.handler(accepted, bounded);
+        tool.validate.output(output.data);
+        const data = redactValue(output.data);
+        if (this.options.developmentRoot) await markDevelopmentExposure(this.options.developmentRoot, developmentHashes(output.data));
+        const text = JSON.stringify(data);
+        if (typeof text !== 'string' || Buffer.byteLength(text) > tool.descriptor.outputLimit) throw Error('TOOL_OUTPUT_LIMIT');
+        const artifacts = this.options.artifacts ? [await this.options.artifacts.put(text)] : [];
+        const finished = { ...result, data, artifacts, evidence: output.evidence ?? [],
+          exitCode: output.exitCode ?? null, truncated: output.truncated ?? text.length > 12000,
+          status: output.status ?? 'completed', missing: output.missing ?? [] } satisfies ToolResult;
+        await this.options.journal?.append('result', { callId, toolId, status: finished.status, artifacts,
+          contentHash: stableHash(data), missing: finished.missing, settled: true });
+        return { result: finished, citationIds: output.citationIds ?? [] };
+      }).catch(async error => {
+        cleanupUncertain = String(error).includes('PROCESS_CLEANUP');
+        await this.options.journal?.append('result', { callId, toolId, status: 'failed', settled: !cleanupUncertain,
+          error: limited(String(error), 2000) });
+        throw error;
+      });
+      // A timed out side effect may still be cleaning up; its resource stays leased until the handler settles.
+      const held = lease;
+      lease = undefined;
+      const execution = held ? pending.finally(() => {
+        // A failed process-tree cleanup cannot authorize another writer to the same resources.
+        if (!cleanupUncertain) return held.release();
+      }) : pending;
+      this.executions.add(execution);
+      void execution.finally(() => this.executions.delete(execution)).catch(() => {});
+      const started = performance.now();
+      let output: { result: ToolResult; citationIds: string[] };
+      try { output = await cancellable(execution, bounded); }
+      finally { this.usage.toolWaitMs += performance.now() - started; }
+      signal.throwIfAborted();
+      return output;
+    } catch (failure) {
+      signal.throwIfAborted();
+      const message = limited(String(failure), 2000);
+      result.error = { code: /^Error: ([A-Z][A-Z_]+)/.exec(message)?.[1] ?? 'TOOL_FAILED', message };
+      return { result, citationIds: [] };
+    } finally { await lease?.release(); }
+  }
+}

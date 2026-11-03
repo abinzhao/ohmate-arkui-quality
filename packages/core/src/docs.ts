@@ -21,7 +21,10 @@ export interface ArkExample {
   symbolId: string; file: string; text: string; status: 'unverified' | 'passed' | 'failed' | 'unsupported';
   reason?: string; inputHash: string;
 }
-export interface DocsData { symbols: PublicSymbol[]; examples: ArkExample[]; html: string; markdown?: string; locale?: 'zh-CN' | 'en' }
+export interface DocsData { symbols: PublicSymbol[]; examples: ArkExample[]; html: string; markdown?: string; json?: string; locale?: 'zh-CN' | 'en' }
+/** 机器可消费清单的版本；字段只增不改语义，破坏性变化必须提升主版本。 */
+export const DOCS_MANIFEST_SCHEMA = 'ohmate.component-docs/1.0';
+interface ExampleCompilation { product?: string; buildMode?: string; contextHash?: string; exitCode?: number | null }
 export interface DocsInput { projectRoot: string; files: TextSnapshot[]; roots?: string[]; targetApi?: number | null; parserPath?: string; configurationHash?: string; locale?: 'zh-CN' | 'en' }
 
 function docsLocale(locale: DocsInput['locale']): 'zh-CN' | 'en' {
@@ -42,6 +45,10 @@ const DOCS_LABELS = {
     contract: '契约', parameters: '参数、事件与插槽', name: '名称', type: '类型', role: '角色',
     defaultOptional: '默认 / 可选', optional: '可选', required: '必需', returns: '返回', example: '示例',
     usageExample: '调用示例', exampleFallback: '未生成可编译示例', back: '返回概览',
+    exampleFile: '示例文件', summary: '概览统计', count: '数量', exampleStatus: '示例状态',
+    previewNote: '示例自带 @Entry 与 @Preview，可在 DevEco Previewer 中直接渲染：页面预览支持点击等交互，组件预览为静态渲染。',
+    compileNotRun: '尚未运行示例编译；在工程中执行 Hvigor 任务 ohmateVerifyExamples 进行真实编译。',
+    compileRun: '示例编译', exitCode: '退出码',
     integrityFallback: '声明支持范围内提取完成；示例尚需编译', unknownApi: '未确定', undeclaredReturnType: '未显式声明',
     runStatuses: { queued: '排队中', running: '运行中', completed: '完成', incomplete: '尚不完整', failed: '失败', cancelled: '已取消' },
     exampleStatuses: { unverified: '尚未编译', passed: '编译通过', failed: '编译失败', unsupported: '暂无安全调用示例' },
@@ -59,6 +66,10 @@ const DOCS_LABELS = {
     contract: 'Contract', parameters: 'Parameters, Events and Slots', name: 'Name', type: 'Type', role: 'Role',
     defaultOptional: 'Default / Optional', optional: 'Optional', required: 'Required', returns: 'Returns', example: 'Example',
     usageExample: 'Usage Example', exampleFallback: 'No compilable example generated', back: 'Back to overview',
+    exampleFile: 'Example file', summary: 'Summary', count: 'Count', exampleStatus: 'Example status',
+    previewNote: 'Examples carry @Entry and @Preview and render directly in DevEco Previewer: page preview supports clicks and other interactions; component preview is static.',
+    compileNotRun: 'Example compilation has not run. Run the Hvigor task ohmateVerifyExamples in the project for a real compilation.',
+    compileRun: 'Example compilation', exitCode: 'Exit code',
     integrityFallback: 'Extraction completed within the declared scope; examples still require compilation',
     unknownApi: 'Unknown', undeclaredReturnType: 'Not explicitly declared',
     runStatuses: { queued: 'Queued', running: 'Running', completed: 'Completed', incomplete: 'Incomplete', failed: 'Failed', cancelled: 'Cancelled' },
@@ -82,7 +93,10 @@ function arrayType(type: string): boolean {
   const t = type.replace(/\s/g, '');
   return /^(?:[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\[\]|Array<[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*>)$/.test(t);
 }
-/** 编译不执行业务方法；页面预览中的调用必须由用户点击触发。 */
+/**
+ * 每个示例是独立页面：@Entry 页面预览支持点击等交互，@Preview 提供静态组件预览。
+ * struct 不导出：SDK 对导出的 @Entry 组件给出组件预览模式告警。编译不执行业务方法，调用必须由用户点击触发。
+ */
 function example(symbol: PublicSymbol, inputHash: string): ArkExample {
   const marker = '/src/main/ets/';
   const index = symbol.file.indexOf(marker);
@@ -136,20 +150,72 @@ function example(symbol: PublicSymbol, inputHash: string): ArkExample {
       `      const result${inferredResult ? '' : ': ' + returnType} = ${promise ? 'await ' : ''}${call};\n      this.exampleOutput = String(result);\n`) +
     `    } catch (error) {\n      this.exampleOutput = error instanceof Error ? error.message : '调用失败 / Call failed';\n` +
     `    } finally {\n      this.exampleRunning = false;\n    }\n  }\n`;
+  const title = symbol.name.replace(/[\\']/g, '\\$&').replace(/[\u0000-\u001f\u2028\u2029]/g, ' ');
   result.text = (symbol.defaultExport ? `import Subject from '${relative}';` :
-    `import { ${symbol.exportName} as Subject } from '${relative}';`) + `\n\n@ComponentV2\nexport struct OHMate_${symbol.id.slice(0, 12)} {\n` +
+    `import { ${symbol.exportName} as Subject } from '${relative}';`) +
+    `\n\n@Entry\n@Preview({ title: '${title}' })\n@ComponentV2\nstruct ${exampleStruct(symbol.id)} {\n` +
     (slot ? "  @Builder\n  sampleContent() {\n    Text('OHMate slot example')\n  }\n" : '') +
     invocation +
-    `  build() {\n    Column() {\n      ${symbol.kind === 'component' ? call :
+    `  build() {\n    Column({ space: 12 }) {\n      ${symbol.kind === 'component' ? call :
       `Text('点击调用真实方法；系统能力可能需要工程 Mock。 / Click to call; system APIs may require project mocks.')\n` +
-      `      Button('调用 / Run')\n        .enabled(!this.exampleRunning)\n        .onClick((): void => { this.invokeExample(); })\n      Text(this.exampleOutput)`}\n    }\n  }\n}\n`;
+      `      Button('调用 / Run')\n        .id('ohmate-example-run')\n        .enabled(!this.exampleRunning)\n` +
+      `        .onClick((): void => { this.invokeExample(); })\n      Text(this.exampleOutput)\n        .id('ohmate-example-output')`}\n` +
+    `    }\n    .width('100%')\n    .padding(16)\n    .alignItems(HorizontalAlign.Start)\n  }\n}\n`;
   return result;
+}
+/** 示例页面名由契约 ID 派生；IDE 预览与编译验证按同一名称核对。 */
+export function exampleStruct(symbolId: string): string { return `OHMate_${symbolId.slice(0, 12)}`; }
+function compilation(run: QualityRun): ExampleCompilation | null {
+  const value = run.environment.exampleCompilation;
+  return value && typeof value === 'object' ? value as ExampleCompilation : null;
+}
+function compilationLine(run: QualityRun, labels: typeof DOCS_LABELS['zh-CN']): string {
+  const result = compilation(run);
+  return result ? `${labels.compileRun}: ${result.product ?? '-'} / ${result.buildMode ?? '-'} · ${labels.exitCode} ${result.exitCode ?? '-'}` :
+    labels.compileNotRun;
+}
+function exampleCounts(data: DocsData): Record<ArkExample['status'], number> {
+  const counts = { passed: 0, failed: 0, unverified: 0, unsupported: 0 };
+  for (const sample of data.examples) counts[sample.status]++;
+  return counts;
+}
+/** 同一份运行结果渲染站点、Markdown 与机器清单，状态变化后统一刷新。 */
+export function renderDocsOutputs(run: QualityRun): void {
+  const data = run.data as DocsData;
+  data.html = renderDocsHtml(run); data.markdown = renderDocsMarkdown(run); data.json = renderDocsJson(run);
+}
+/** 版本化机器清单：契约、示例原文、示例编译状态与缺失项，供文档平台或 AI 工具直接消费。 */
+export function renderDocsJson(run: QualityRun): string {
+  const data = run.data as DocsData;
+  const examples = new Map(data.examples.map(sample => [sample.symbolId, sample]));
+  const kinds = (kind: PublicSymbol['kind']) => data.symbols.filter(s => s.kind === kind).length;
+  return JSON.stringify({
+    schema: DOCS_MANIFEST_SCHEMA, generator: run.producer, runId: run.runId, generatedAt: run.finishedAt || run.startedAt,
+    projectId: run.projectId, inputHash: run.inputHash, status: run.status, locale: docsLocale(data.locale),
+    environment: { product: run.environment.product ?? null, targetApi: run.environment.targetApi ?? null,
+      parserVersion: run.environment.parserVersion ?? null },
+    compilation: compilation(run),
+    summary: { symbols: data.symbols.length, components: kinds('component'), functions: kinds('function'), methods: kinds('method'),
+      examples: exampleCounts(data) },
+    symbols: data.symbols.map(symbol => {
+      const sample = examples.get(symbol.id);
+      return { id: symbol.id, kind: symbol.kind, name: symbol.name, exportName: symbol.exportName, file: symbol.file,
+        description: symbol.description, version: symbol.version ?? null, signature: symbol.signature,
+        decorators: symbol.decorators, parameters: symbol.parameters, returnType: symbol.returnType,
+        unsupported: symbol.unsupported ?? null,
+        example: sample ? { file: sample.file, page: sample.text ? exampleStruct(symbol.id) : null, status: sample.status,
+          reason: sample.reason ?? null, text: sample.text || null,
+          preview: sample.text ? { page: true, component: true, interactive: symbol.kind !== 'component' } : null } : null };
+    }),
+    missing: run.missing, errors: run.errors
+  });
 }
 export function renderDocsHtml(run: QualityRun): string {
   const data = run.data as DocsData;
   const locale = docsLocale(data.locale), labels = DOCS_LABELS[locale];
   const esc = escapeHtml;
   const extractionStatus = labels.runStatuses[run.status];
+  const counts = exampleCounts(data);
   return `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">` +
     `<title>OHMate · ${labels.title}</title><style>
@@ -178,6 +244,10 @@ export function renderDocsHtml(run: QualityRun): string {
     `<a href="#integrity">${labels.integrity}</a></nav><main id="main"><div class="intro" id="overview"><span class="tag">${labels.sourceContract}</span>` +
     `<h1>${labels.title}</h1><p>${labels.total} ${data.symbols.length} ${labels.items} · API ${esc(String(run.environment.targetApi ?? labels.unknownApi))} · ${labels.extractionStatus} ${esc(extractionStatus)}</p>` +
     `<div class="notice">${labels.notice} ${labels.sourceNote}</div>` +
+    `<h3>${labels.summary}</h3><table><tr><th>${labels.exampleStatus}</th><th>${labels.count}</th></tr>` +
+    (['passed', 'failed', 'unverified', 'unsupported'] as const).map(status =>
+      `<tr><td>${labels.exampleStatuses[status]}</td><td>${counts[status]}</td></tr>`).join('') +
+    `</table><p class="meta">${esc(compilationLine(run, labels))}</p><p class="meta">${labels.previewNote}</p>` +
     `<small>${labels.input} ${esc(run.inputHash)}</small></div>` +
     (!data.symbols.length ? `<section><h2>${labels.emptyTitle}</h2><p>${esc(labels.emptyMessage)}</p></section>` : '') +
     (['component', 'utils'] as const).map(group => {
@@ -191,7 +261,8 @@ export function renderDocsHtml(run: QualityRun): string {
         `<h3>${labels.contract}</h3><pre class="source"><code class="language-arkts">${highlightArkTs(symbol.signature)}</code></pre><h3>${labels.parameters}</h3><table><tr><th>${labels.name}</th><th>${labels.type}</th><th>${labels.role}</th><th>${labels.defaultOptional}</th></tr>` +
         symbol.parameters.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.type)}</td><td>${labels.roles[p.role]}</td><td>${esc(p.defaultValue ?? (p.optional ? labels.optional : labels.required))}</td></tr>`).join('') +
         `</table><p>${labels.returns}: ${esc(symbol.returnType)}</p><h3>${labels.usageExample}</h3><p>${labels.exampleStatuses[sample?.status ?? 'unsupported']}${sample?.reason ? ` · ${esc(sample.reason)}` : ''}</p>` +
-        (sample?.text?.trim() ? `<pre class="source"><code class="language-arkts">${highlightArkTs(sample.text)}</code></pre>` : `<p class="meta">${labels.exampleFallback}</p>`) +
+        (sample?.text?.trim() ? `<p class="meta">${labels.exampleFile}: ${esc(sample.file)}</p>` +
+          `<pre class="source"><code class="language-arkts">${highlightArkTs(sample.text)}</code></pre>` : `<p class="meta">${labels.exampleFallback}</p>`) +
         `<a class="back" href="#overview">${labels.back} ↑</a></section>`;
       }).join('') + '</div>';
     }).join('') + `<section id="integrity"><h2>${labels.integrity}</h2><pre>${esc([...run.missing, ...run.errors].join('\n') || labels.integrityFallback)}</pre></section></main></div></body></html>`;
@@ -199,15 +270,20 @@ export function renderDocsHtml(run: QualityRun): string {
 export function renderDocsMarkdown(run: QualityRun): string {
   const data = run.data as DocsData;
   const labels = DOCS_LABELS[docsLocale(data.locale)];
+  const counts = exampleCounts(data);
   return `# ${labels.markdownTitle}\n\n${labels.status}: ${labels.runStatuses[run.status]} · API ${run.environment.targetApi ?? labels.unknownApi}\n\n${labels.input}: ${run.inputHash}\n\n${labels.sourceNote}\n\n` +
+    `| ${labels.exampleStatus} | ${labels.count} |\n| --- | --- |\n` +
+    (['passed', 'failed', 'unverified', 'unsupported'] as const).map(status => `| ${labels.exampleStatuses[status]} | ${counts[status]} |`).join('\n') +
+    `\n\n${compilationLine(run, labels)}\n\n${labels.previewNote}\n\n` +
     (!data.symbols.length ? `## ${labels.emptyTitle}\n\n${labels.emptyMessage}\n\n` : '') +
     data.symbols.map(symbol => {
       const sample = data.examples.find(e => e.symbolId === symbol.id);
-      return `# ${symbol.name}\n\n${symbol.description || labels.descriptionFallback}\n\n${labels.source}: ${symbol.file}\n\n` +
+      return `## ${symbol.name}\n\n${symbol.description || labels.descriptionFallback}\n\n${labels.source}: ${symbol.file}\n\n` +
         `\`\`\`arkts\n${symbol.signature}\n\`\`\`\n\n` +
         symbol.parameters.map(p => `- ${p.name}: ${p.type} · ${labels.roles[p.role]} · ${p.defaultValue ?? (p.optional ? labels.optional : labels.required)}`).join('\n') +
-        `\n\n${labels.example}: ${labels.exampleStatuses[sample?.status ?? 'unsupported']}${sample?.reason ? ` · ${sample.reason}` : ''}\n\n\`\`\`arkts\n${sample?.text || labels.exampleFallback}\n\`\`\`\n`;
-    }).join('\n') + `\n# ${labels.integrity}\n\n${[...run.missing, ...run.errors].join('\n') || labels.integrityFallback}`;
+        `\n\n${labels.example}: ${labels.exampleStatuses[sample?.status ?? 'unsupported']}${sample?.reason ? ` · ${sample.reason}` : ''}\n\n` +
+        (sample?.text ? `${labels.exampleFile}: ${sample.file}\n\n` : '') + `\`\`\`arkts\n${sample?.text || labels.exampleFallback}\n\`\`\`\n`;
+    }).join('\n') + `\n## ${labels.integrity}\n\n${[...run.missing, ...run.errors].join('\n') || labels.integrityFallback}\n`;
 }
 /** 源码 AST 提取只覆盖配置根中的公开契约，错误和不支持项逐项保留。 */
 export async function docs(input: DocsInput): Promise<QualityRun> {
@@ -346,6 +422,6 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
   data.examples = data.symbols.map(s => example(s, inputHash));
   for (const sample of data.examples.filter(e => e.status === 'unsupported')) run.missing.push(`${sample.symbolId}: ${sample.reason}`);
   if (run.missing.length || run.errors.length) run.status = 'incomplete';
-  run.finishedAt = new Date().toISOString(); data.html = renderDocsHtml(run); data.markdown = renderDocsMarkdown(run);
+  run.finishedAt = new Date().toISOString(); renderDocsOutputs(run);
   return run;
 }

@@ -1,0 +1,77 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { contentHash, type TextSnapshot } from '@ohmate/contracts';
+import { boundedString } from '../context/bounds.js';
+
+const SKIP = new Set(['node_modules', 'oh_modules', 'build', '.git', '.idea', '.hvigor', '.ohmate', '.preview']);
+export function sourcePath(relative: unknown): string {
+  const value = boundedString(relative, 'path', 1024);
+  if (path.isAbsolute(value) || value.includes('\\') ||
+    value.split('/').some(part => !part || part === '.' || part === '..' || SKIP.has(part)) ||
+    !/\.(ets|ts|json5|json|md)$/.test(value) ||
+    /(?:^|[/_.-])(?:credentials?|secrets?|tokens?|passwords?|signing|keystore|auth|\.env)(?:[/_.-]|$)/i.test(value) ||
+    /(?:^|\/)(?:local\.properties|build-profile\.json5|oh-package-lock\.json5)$/.test(value))
+    throw Error('PATH_DENIED: 仅支持非敏感工程源码；构建配置请用project.context');
+  return value;
+}
+/** Document 覆盖只改变分析文本；磁盘基线仍用于任务结束时的过期检查。 */
+export class SourceReader {
+  readonly hashes = new Map<string, string>();
+  private readonly overrides: Map<string, TextSnapshot>;
+  constructor(private readonly root: string, snapshots: TextSnapshot[]) {
+    this.overrides = new Map(snapshots.map(s => [s.file, s]));
+  }
+  private async guarded(relative: string): Promise<string> {
+    sourcePath(relative);
+    let current = this.root;
+    for (const part of relative.split('/')) {
+      current = path.join(current, part);
+      if ((await fs.lstat(current)).isSymbolicLink()) throw Error('PATH_SYMLINK');
+    }
+    if (!(await fs.realpath(current)).startsWith(this.root + path.sep)) throw Error('PATH_ESCAPE');
+    const stat = await fs.stat(current);
+    if (!stat.isFile() || stat.size > 512 * 1024) throw Error('SOURCE_SIZE');
+    return current;
+  }
+  async read(relative: string): Promise<TextSnapshot> {
+    const text = await fs.readFile(await this.guarded(relative), 'utf8'), hash = contentHash(text);
+    if (this.hashes.has(relative) && this.hashes.get(relative) !== hash) throw Error('STALE: source changed');
+    this.hashes.set(relative, hash);
+    return this.overrides.get(relative) ?? { file: relative, text, revision: hash, contentHash: hash };
+  }
+  async verify(): Promise<string[]> {
+    const missing: string[] = [];
+    for (const [relative, hash] of this.hashes) {
+      try {
+        if (contentHash(await fs.readFile(await this.guarded(relative), 'utf8')) !== hash) throw Error('changed');
+      } catch { missing.push(`STALE: ${relative} 在分析期间已变化`); }
+    }
+    return missing;
+  }
+  async search(query: string, signal: AbortSignal): Promise<unknown> {
+    const matches: unknown[] = [];
+    let visited = 0;
+    const walk = async (dir: string) => {
+      for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+        signal.throwIfAborted();
+        if (++visited > 10000 || matches.length >= 50) return;
+        if (entry.isSymbolicLink() || SKIP.has(entry.name)) continue;
+        const target = path.join(dir, entry.name), relative = path.relative(this.root, target);
+        if (entry.isDirectory()) await walk(target);
+        else if (entry.isFile()) {
+          try { sourcePath(relative); } catch { continue; }
+          if (relative.toLowerCase().includes(query)) matches.push({ file: relative });
+          else if ((await fs.stat(target)).size <= 128 * 1024) {
+            const source = await this.read(relative);
+            source.text.split('\n').forEach((line, i) => {
+              if (matches.length < 50 && line.toLowerCase().includes(query))
+                matches.push({ file: relative, line: i + 1, text: line.slice(0, 500) });
+            });
+          }
+        }
+      }
+    };
+    await walk(this.root);
+    return { matches, truncated: visited > 10000 || matches.length >= 50 };
+  }
+}

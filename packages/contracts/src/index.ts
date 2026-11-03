@@ -1,10 +1,11 @@
-import { createHash } from 'node:crypto';
 import { Ajv } from 'ajv';
 import schema from './schema.json' with { type: 'json' };
+import { contentHash, MAX_MESSAGE_BYTES } from './identity.js';
+export * from './identity.js';
+export * from './runtime.js';
 
 export const SCHEMA_VERSION = '1.0';
 export const CORE_VERSION = '0.1.0';
-export const MAX_MESSAGE_BYTES = 8 * 1024 * 1024;
 export type RunStatus = 'queued' | 'running' | 'completed' | 'incomplete' | 'failed' | 'cancelled';
 export type TaskType = 'scan' | 'context' | 'docs' | 'crash' | 'integration' | 'build' | 'agent';
 export interface TextSnapshot { file: string; text: string; revision: string; contentHash: string }
@@ -39,20 +40,6 @@ export interface BridgeMessage {
 const ajv = new Ajv({ allErrors: true, strict: false });
 const checkMessage = ajv.compile(schema);
 
-/** 保留发送时的原始文本，包括换行，不对 UTF-16 offset 做字节换算。 */
-export function contentHash(text: string): string {
-  return createHash('sha256').update(text, 'utf8').digest('hex');
-}
-/** 输入版本包含配置/规则/工具环境；排序只用于对象字段，不改变文本。 */
-export function stableHash(value: unknown): string {
-  function stable(v: unknown): unknown {
-    if (Array.isArray(v)) return v.map(stable);
-    if (v && typeof v === 'object') return Object.fromEntries(
-      Object.entries(v).sort(([a], [b]) => a.localeCompare(b)).map(([k, item]) => [k, stable(item)]));
-    return v;
-  }
-  return contentHash(JSON.stringify(stable(value)));
-}
 /** 预览与实际写入共享校验；先完整验证，再从后向前应用，禁止部分写入。 */
 export function applyEdits(text: string, revision: string, plan: FixPlan): string {
   if (revision !== plan.revision || contentHash(text) !== plan.contentHash) throw Error('STALE: 输入已变化');
@@ -76,9 +63,4 @@ export function validateMessage(line: string): BridgeMessage {
   if (value?.schemaVersion && !/^1\.\d+$/.test(value.schemaVersion)) throw Error('VERSION: 不兼容协议主版本');
   if (!checkMessage(value)) throw Error(`SCHEMA: ${ajv.errorsText(checkMessage.errors)}`);
   return value;
-}
-export function canTransition(from: string, to: string): boolean {
-  if (from === 'queued') return ['running', 'failed', 'cancelled'].includes(to);
-  if (from === 'running') return ['completed', 'incomplete', 'failed', 'cancelled'].includes(to);
-  return false;
 }

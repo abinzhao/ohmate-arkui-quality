@@ -1,0 +1,180 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { contentHash } from '../../contracts/src/index.ts';
+import { executeTask, discoverFiles, projectContext, withinRoot, DOCS_MANIFEST_SCHEMA, exampleStruct, renderDocsJson, renderDocsOutputs } from '../../core/src/index.ts';
+import { exampleCompilePlan, attributeExampleBuild } from '../../hvigor-plugin/src/examples.ts';
+
+// Real docs extraction over this project's components/utils. Compilation itself runs only with --live-build.
+const project = path.resolve('packages/OHMateDebugKit');
+async function generate() {
+  const { files } = await discoverFiles(project);
+  return executeTask('docs', { projectRoot: project, files, product: 'default', locale: 'zh-CN' });
+}
+
+// This repository permits only one HarmonyOS validation project. Register
+// temporary pages here, with a recovery journal, instead of invoking the
+// product's general-purpose isolated project-copy workflow.
+async function compileHere(run) {
+  const context = await projectContext(project);
+  const groups = exampleCompilePlan(run);
+  await withinRoot(project, '.ohmate');
+  const directory = path.join(project, '.ohmate/docs-validation');
+  await fs.mkdir(directory); // Exclusive: a previous interrupted run needs recovery first.
+  const changes = [];
+  let retain = false;
+  async function write(relative, text) {
+    const parent = await withinRoot(project, path.posix.dirname(relative));
+    const file = path.join(parent, path.posix.basename(relative));
+    const stat = await fs.lstat(file).catch(error => { if (error.code !== 'ENOENT') throw error; return null; });
+    if (stat && (!stat.isFile() || stat.isSymbolicLink())) throw Error('Example target must be a regular file');
+    const before = await fs.readFile(file).catch(error => { if (error.code !== 'ENOENT') throw error; return null; });
+    changes.push({ file: relative, before: before?.toString('base64') ?? null, afterHash: contentHash(text) });
+    await fs.writeFile(path.join(directory, 'recovery.json'), JSON.stringify(changes, null, 2));
+    await fs.writeFile(file, text);
+  }
+  try {
+    for (const evidence of run.evidence)
+      assert.equal(contentHash(await fs.readFile(await withinRoot(project, evidence.source), 'utf8')), evidence.contentHash);
+    const targets = [];
+    for (const group of groups) {
+      const module = context.modules.find(m => m.path === group.modulePath);
+      const target = module.targets.find(t => t.products.includes('default'));
+      targets.push(`${module.name}@${target.name}`);
+      for (const sample of group.examples) await write(sample.file, sample.text);
+      const relative = `${group.modulePath}/src/main/resources/base/profile/main_pages.json`;
+      const pages = JSON.parse(await fs.readFile(path.join(project, relative), 'utf8'));
+      pages.src.push(...group.pages.filter(page => !pages.src.includes(page)));
+      await write(relative, JSON.stringify(pages, null, 2));
+    }
+    const result = spawnSync('devecocli', ['build', '--product', 'default', '--modules', ...targets, '--build-mode', 'debug'],
+      { cwd: project, encoding: 'utf8', timeout: 180000, maxBuffer: 8 * 1024 * 1024 });
+    if (result.error) {
+      // Do not race a potentially surviving compiler or discard recovery bytes.
+      retain = true; throw result.error;
+    }
+    const log = (result.stdout ?? '') + (result.stderr ?? '');
+    attributeExampleBuild(groups.flatMap(g => g.examples), result.status, log);
+    run.environment.exampleCompilation = { product: 'default', buildMode: 'debug', contextHash: context.inputHash, exitCode: result.status };
+    renderDocsOutputs(run);
+    return { exitCode: result.status, log };
+  } finally {
+    if (!retain) {
+      for (const change of changes.reverse()) {
+        const file = await withinRoot(project, change.file);
+        const current = await fs.readFile(file);
+        if (contentHash(current) !== change.afterHash) {
+          retain = true;
+          throw Error('Concurrent example change; recovery retained: ' + change.file);
+        }
+        if (change.before === null) await fs.unlink(file);
+        else await fs.writeFile(file, Buffer.from(change.before, 'base64'));
+      }
+      await fs.rm(directory, { recursive: true });
+    }
+  }
+}
+
+test('every safe example is a standalone page carrying both @Entry and @Preview', async () => {
+  const run = await generate();
+  const data = run.data;
+  assert.ok(data.symbols.some(s => s.kind === 'component') && data.symbols.some(s => s.kind !== 'component'));
+  const safe = data.examples.filter(e => e.status !== 'unsupported');
+  assert.ok(safe.length >= 10, `expected real examples, got ${safe.length}`);
+  for (const sample of safe) {
+    const symbol = data.symbols.find(s => s.id === sample.symbolId);
+    const page = exampleStruct(sample.symbolId);
+    assert.equal(sample.file.endsWith(`/ohmate_examples/${page}.ets`), true, sample.file);
+    assert.equal(sample.text.match(/^@Entry$/gm)?.length, 1, `${page} must have exactly one @Entry`);
+    assert.match(sample.text, new RegExp(`\\n\\n@Entry\\n@Preview\\(\\{ title: '[^\\n]*' \\}\\)\\n@ComponentV2\\nstruct ${page} \\{\\n`));
+    // Exported @Entry triggers an SDK component-preview warning; examples are never imported elsewhere.
+    assert.doesNotMatch(sample.text, /export struct/);
+    if (symbol.kind !== 'component') {
+      assert.match(sample.text, /\.onClick\(\(\): void => \{ this\.invokeExample\(\); \}\)/, 'methods run only on click');
+      assert.doesNotMatch(sample.text.split('build()')[1], /Subject\(/, 'build must not call the method during render');
+    }
+  }
+  for (const sample of data.examples.filter(e => e.status === 'unsupported')) {
+    assert.equal(sample.text, '');
+    assert.ok(sample.reason && run.missing.some(m => m.startsWith(sample.symbolId)), 'unsupported reason stays visible');
+  }
+});
+
+test('machine manifest is versioned, same-source and lists every contract with its example state', async () => {
+  const run = await generate();
+  const manifest = JSON.parse(run.data.json);
+  assert.equal(manifest.schema, DOCS_MANIFEST_SCHEMA);
+  assert.equal(manifest.inputHash, run.inputHash);
+  assert.equal(manifest.symbols.length, run.data.symbols.length);
+  assert.equal(manifest.summary.symbols, run.data.symbols.length);
+  const counts = manifest.summary.examples;
+  assert.equal(counts.passed + counts.failed + counts.unverified + counts.unsupported, run.data.examples.length);
+  assert.equal(manifest.compilation, null, 'no compilation is claimed before a real build');
+  for (const symbol of manifest.symbols) {
+    const sample = run.data.examples.find(e => e.symbolId === symbol.id);
+    assert.equal(symbol.example.status, sample.status);
+    assert.equal(symbol.example.text, sample.text || null);
+    if (sample.text) assert.equal(symbol.example.preview.interactive, symbol.kind !== 'component');
+  }
+  assert.match(run.data.markdown, /ohmateVerifyExamples/);
+  assert.match(run.data.html, /ohmateVerifyExamples/);
+  assert.doesNotMatch(run.data.html, /<script/i, 'offline site has no script');
+  run.environment.exampleCompilation = { product: 'default', buildMode: 'debug', contextHash: 'c', exitCode: 0 };
+  assert.deepEqual(JSON.parse(renderDocsJson(run)).compilation.exitCode, 0);
+});
+
+test('compile plan registers each example as a page; failures are attributed only when the log names the file', async () => {
+  const run = await generate();
+  const groups = exampleCompilePlan(run);
+  assert.deepEqual(groups.map(g => g.modulePath), ['entry']);
+  const [group] = groups;
+  assert.equal(group.pages.length, group.examples.length);
+  for (const [i, sample] of group.examples.entries())
+    assert.equal(group.pages[i], `ohmate_examples/${path.posix.basename(sample.file, '.ets')}`);
+  const [first, second] = group.examples.map(e => ({ ...e }));
+  attributeExampleBuild([first, second], 1, `ArkTS:ERROR File: /tmp/x/entry/src/main/ets/ohmate_examples/${path.posix.basename(first.file)}:3:1`);
+  assert.equal(first.status, 'failed');
+  assert.equal(second.status, 'unverified', 'an unnamed example cannot be declared failed or passed');
+  attributeExampleBuild([first, second], 0, '');
+  assert.deepEqual([first.status, second.status, first.reason], ['passed', 'passed', undefined]);
+  const bad = structuredClone(run);
+  bad.data.examples[0] = { ...bad.data.examples.find(e => e.status !== 'unsupported'), file: '../outside/src/main/ets/ohmate_examples/x.ets' };
+  assert.throws(() => exampleCompilePlan(bad), /PATH/);
+});
+
+test('saved preview examples in this project are byte-identical to the current generator output', async () => {
+  const run = await generate();
+  const directory = path.join(project, 'entry/src/main/ets/ohmate_examples');
+  for (const name of await fs.readdir(directory).catch(() => [])) {
+    const text = await fs.readFile(path.join(directory, name), 'utf8');
+    const sample = run.data.examples.find(e => e.file === `entry/src/main/ets/ohmate_examples/${name}`);
+    assert.ok(sample, `${name} has no current contract; remove or regenerate it`);
+    assert.equal(contentHash(text), contentHash(sample.text), `${name} is stale`);
+  }
+});
+
+if (process.argv.includes('--live-build')) test('real Hvigor build compiles every generated example in the unique validation project', async () => {
+  const run = await generate();
+  const result = await compileHere(run);
+  const counts = JSON.parse(run.data.json).summary.examples;
+  console.log(JSON.stringify({ exitCode: result.exitCode, examples: counts, compilation: run.environment.exampleCompilation }));
+  if (result.exitCode !== 0) console.log(result.log.split('\n').filter(l => /ERROR|error:/.test(l)).slice(0, 40).join('\n'));
+  assert.equal(result.exitCode, 0);
+  assert.equal(counts.failed + counts.unverified, 0);
+  if (process.argv.includes('--export')) {
+    const directory = path.resolve(process.argv[process.argv.indexOf('--export') + 1]);
+    assert.equal((await fs.stat(directory)).isDirectory(), true, 'export directory must already exist');
+    for (const [extension, text] of [['html', run.data.html], ['md', run.data.markdown], ['json', run.data.json]])
+      await fs.writeFile(path.join(directory, 'component-docs.' + extension), text);
+  }
+  // Negative control: the build must really compile example pages, so one type error fails and is attributed.
+  const broken = await generate();
+  const target = broken.data.examples.find(e => e.status !== 'unsupported');
+  target.text = target.text.replace('build() {', "private broken: number = 'not a number';\n  build() {");
+  const failed = await compileHere(broken);
+  assert.notEqual(failed.exitCode, 0);
+  assert.equal(target.status, 'failed', 'the broken example is named by the compiler log');
+  assert.equal(JSON.parse(broken.data.json).compilation.exitCode, failed.exitCode);
+});

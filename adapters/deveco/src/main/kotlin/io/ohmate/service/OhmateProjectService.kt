@@ -32,27 +32,6 @@ import java.util.concurrent.atomic.AtomicLong
 data class Snapshot(val file: VirtualFile, val relative: String, val revision: Long, val text: String, val hash: String,
                     val identity: InputIdentity)
 data class CachedResult(val snapshot: Snapshot, val run: JsonObject, val projectSources: Long? = null)
-class QualityTask(val label: String, val automatic: Boolean, val type: String = "scan", val archived: Boolean = false) {
-    @Volatile var status = "queued"
-    @Volatile var message = ""
-    @Volatile var requestId: String? = null
-    @Volatile var result: JsonObject? = null
-    @Volatile var job: Future<*>? = null
-    @Volatile var progress = 0.0
-    @Volatile var stop: (() -> Unit)? = null
-    @Volatile var uiMutationMs: Double? = null
-    @Volatile var childPid: Long? = null
-    @Volatile var inputEpoch = -1L
-    @Volatile var inputSources = -1L
-    @Volatile var refreshingInputs = false
-    @Volatile var conversation: JsonObject? = null
-    val agentEvents = CopyOnWriteArrayList<JsonObject>()
-    @Synchronized fun transition(next: String): Boolean {
-        if (!Protocol.canTransition(status, next)) return false
-        status = next; return true
-    }
-    override fun toString() = "$label · $status${if (message.isEmpty()) "" else " · $message"}"
-}
 
 /** 构造不扫描；初始化监听后，只在文档变化或明确用户任务时请求分析。 */
 @Service(Service.Level.PROJECT)
@@ -73,7 +52,8 @@ class OhmateProjectService(private val project: Project) : Disposable {
     @Volatile private var disposed = false
     private var applyingIntegration: QualityTask? = null
     @Volatile var lastResult: JsonObject? = null
-    @Volatile var automatic = true
+    @Volatile var automatic = false
+    @Volatile var configurationError = ""; private set
     private val archive = ReportArchive(Path.of(project.basePath ?: "."))
     @Volatile var archiveWarning = ""
     @Volatile var projectContext: JsonObject? = null
@@ -84,11 +64,24 @@ class OhmateProjectService(private val project: Project) : Disposable {
     private var toolGeneration = 0L
     fun discoverTools(nodePath: String = OhmatePreferences.get(project).state.nodePath) {
         val current = ++toolGeneration
-        discovery?.cancel(true); tools = "正在识别 Node 与解析器…"; notifyUi()
+        discovery?.cancel(true); tools = "正在识别本机工具链…"; notifyUi()
+        bridge.configuredNode = nodePath
         discovery = workers.submit {
             val result = runCatching {
-                val node = ToolDiscovery.node(nodePath)
-                "Node ${node.version}\n${node.path}\nArkTS 解析器：${ToolDiscovery.parser()}"
+                val request = bridge.request("runtime", JsonObject().apply {
+                    addProperty("operation", "toolchain.execute"); addProperty("toolId", "toolchain.doctor")
+                })
+                try {
+                    val result = request.result.get(45, TimeUnit.SECONDS).getAsJsonObject("toolResult")
+                    check(result.get("status").asString == "completed") {
+                        result.getAsJsonObject("error")?.get("message")?.asString ?: "工具发现未完成"
+                    }
+                    val data = result.getAsJsonObject("data")
+                    data.getAsJsonObject("tools").entrySet().joinToString("\n") { (name, entry) ->
+                        val tool = entry.asJsonObject
+                        "$name ${tool.get("version").asString} · ${tool.get("realPath").asString}"
+                    } + "\n" + data.getAsJsonArray("missing").joinToString("；") { it.asString }
+                } finally { if (!request.result.isDone) bridge.cancel(request.id) }
             }.getOrElse { it.message ?: "工具识别失败" }
             ApplicationManager.getApplication().invokeLater {
                 if (!disposed && current == toolGeneration) { tools = result; notifyUi() }
@@ -109,9 +102,11 @@ class OhmateProjectService(private val project: Project) : Disposable {
     fun initialize() {
         if (initialized || disposed) return
         initialized = true
-        OhmatePreferences.get(project).state.let { automatic = it.automatic; bridge.configuredNode = it.nodePath }
-        discoverTools()
-        connectCore(false)
+        workers.submit {
+            runCatching { bridge.configuredNode = AgentConfigCodec.bootstrapNode(Path.of(project.basePath ?: ".")) }
+                .onSuccess { refreshPreferences().whenComplete { _, _ -> discoverTools() } }
+                .onFailure { configurationError = it.message ?: "配置加载失败"; notifyUi() }
+        }
         EditorFactory.getInstance().eventMulticaster.addDocumentListener(object : DocumentListener {
             override fun documentChanged(event: DocumentEvent) {
                 val file = FileDocumentManager.getInstance().getFile(event.document) ?: return
@@ -169,6 +164,9 @@ class OhmateProjectService(private val project: Project) : Disposable {
         file.isValid && file.extension in setOf("ets", "ts") && projectInput(file.path)
     fun invalidate(file: VirtualFile) {
         sourceEpoch.incrementAndGet()
+        tasks.filter { it.type in setOf("build", "sync", "mcp") && it.status in setOf("queued", "running") }.forEach(::cancel)
+        tasks.filter { it.type == "crash" && it.crashInput?.has("sourceContext") == true &&
+            it.status in setOf("queued", "running") }.forEach(::cancel)
         // 删除/重命名后不再属于扫描范围，也必须淘汰此前缓存和请求。
         cache.remove(file.url)
         running.remove(file.url)?.let(::cancel)
@@ -176,10 +174,10 @@ class OhmateProjectService(private val project: Project) : Disposable {
         notifyUi(); schedule(file)
     }
     fun configurationChanged() = configurationChanged(false)
-    private fun configurationChanged(fromRefresh: Boolean) {
+    private fun configurationChanged(fromRefresh: Boolean, preserveAgent: Boolean = false) {
         epoch.incrementAndGet()
         cache.clear(); projectContext = null; lastResult = null
-        tasks.filter { it !== applyingIntegration && !(fromRefresh && it.refreshingInputs) &&
+        tasks.filter { it !== applyingIntegration && !(fromRefresh && it.refreshingInputs) && !(preserveAgent && it.type == "agent") &&
             it.status in setOf("queued", "running") }.forEach(::cancel)
         waiting.values.forEach { it.cancel(false) }; waiting.clear()
         notifyUi()
@@ -251,28 +249,51 @@ class OhmateProjectService(private val project: Project) : Disposable {
         return task
     }
     fun generateDocs() = scanProject("docs")
-    fun updatePreferences(node: String, endpoint: String, model: String, auto: Boolean) {
-        OhmatePreferences.validate(node, endpoint, model)
-        updatePreferences(OhmatePreferences.Options(node, endpoint, model, auto,
-            OhmatePreferences.get(project).state.product))
+    fun refreshPreferences(): CompletableFuture<OhmatePreferences.Options> = configuration(JsonObject().apply {
+        addProperty("operation", "config.read")
+    })
+    fun updatePreferences(options: OhmatePreferences.Options): CompletableFuture<OhmatePreferences.Options> =
+        configuration(JsonObject().apply {
+            addProperty("operation", "config.update"); addProperty("expectedRevision", options.revision)
+            add("config", AgentConfigCodec.encode(options))
+        })
+    private fun configuration(payload: JsonObject): CompletableFuture<OhmatePreferences.Options> {
+        val future = CompletableFuture<OhmatePreferences.Options>()
+        bridge.request("runtime", payload).result.whenComplete { result, failure ->
+            val decoded = if (failure == null) runCatching {
+                AgentConfigCodec.decode(result.getAsJsonObject("config")).copy(contextStatus = result.getAsJsonObject("memory")?.deepCopy())
+            } else Result.failure(failure)
+            ApplicationManager.getApplication().invokeLater {
+                if (disposed) { future.cancel(false); return@invokeLater }
+                decoded.onSuccess { options ->
+                    val previous = OhmatePreferences.get(project).state
+                    OhmatePreferences.get(project).loadState(options)
+                    automatic = options.automatic; configurationError = ""
+                    bridge.configuredNode = options.nodePath
+                    // 模型/记忆保存只影响下一次输入，不能取消进行中的 Turn。
+                    if (previous.nodePath != options.nodePath) discoverTools(options.nodePath)
+                    if (previous.product != options.product) configurationChanged(true, preserveAgent = true)
+                    future.complete(OhmatePreferences.get(project).state)
+                }.onFailure {
+                    configurationError = it.cause?.message ?: it.message ?: "配置保存失败"
+                    future.completeExceptionally(it)
+                }
+                notifyUi()
+            }
+        }
+        return future
     }
-    fun updatePreferences(options: OhmatePreferences.Options) {
-        val previousNode = bridge.configuredNode
-        OhmatePreferences.get(project).loadState(options)
-        automatic = options.automatic; bridge.configuredNode = options.nodePath
-        if (previousNode != options.nodePath) { discoverTools(options.nodePath); connectCore() }
-        configurationChanged()
-    }
-    fun selectModel(id: String) {
+    fun selectModel(id: String): CompletableFuture<OhmatePreferences.Options> {
         val options = OhmatePreferences.get(project).state.detached()
-        require(id.isEmpty() || options.models.any { it.id == id } || id == "trae-cli" && options.traeEnabled) { "模型不存在" }
-        updatePreferences(options.copy(activeModelId = id))
+        require(id.isEmpty() || options.models.any { it.id == id }) { "模型不存在" }
+        return updatePreferences(options.copy(activeModelId = id))
     }
     fun inspectContext() = runTask("工程配置", "context", JsonObject())
     fun selectProduct(name: String): QualityTask? {
         require(projectContext?.getAsJsonArray("products")?.any { it.asJsonObject.get("name").asString == name } == true) { "PRODUCT" }
         val preferences = OhmatePreferences.get(project)
-        preferences.loadState(preferences.state.copy(product = name)); configurationChanged(); return inspectContext()
+        updatePreferences(preferences.state.copy(product = name)).whenComplete { _, failure -> if (failure == null) inspectContext() }
+        return null
     }
     fun previewIntegration(action: String = "apply", kitModules: List<String>? = null) =
         runTask("工程接入预览", "integration", JsonObject().apply {
@@ -331,98 +352,90 @@ class OhmateProjectService(private val project: Project) : Disposable {
     }
     fun buildProject() = runToolchain(false)
     fun syncProject() = runToolchain(true)
+    fun runRuntime(label: String, payload: JsonObject): QualityTask {
+        val requiresSaved = payload.get("operation")?.asString == "mcp.execute"
+        val task = QualityTask(label, false, if (requiresSaved) "mcp" else "runtime")
+        val inputEpoch = epoch.get(); val inputSources = sourceEpoch.get()
+        if (requiresSaved) {
+            val root = Path.of(project.basePath ?: error("CONTEXT")).normalize()
+            task.approvalGuard = {
+                epoch.get() == inputEpoch && sourceEpoch.get() == inputSources &&
+                    ReadAction.compute<Boolean, RuntimeException> {
+                        FileDocumentManager.getInstance().unsavedDocuments.none { document ->
+                            FileDocumentManager.getInstance().getFile(document)?.path?.let { Path.of(it).normalize().startsWith(root) } == true
+                        }
+                    }
+            }
+            check(task.approvalGuard?.invoke() == true) { "存在未保存的工程文档，请保存或放弃后启动 MCP" }
+        }
+        tasks.add(task)
+        RuntimeTaskRunner(bridge, ::notifyUi).start(task, payload)
+        return task
+    }
     private fun runToolchain(sync: Boolean): QualityTask {
-        val buildOptions = OhmatePreferences.get(project).state.detached()
-        val task = QualityTask(if (sync) "工程依赖与配置同步" else "Hvigor 构建与质量检查 · ${buildOptions.buildMode}", false, if (sync) "sync" else "build")
+        val task = QualityTask(if (sync) "工程依赖与配置同步" else "Hvigor 构建与质量检查", false, if (sync) "sync" else "build")
         tasks.add(task); notifyUi()
-        val inputEpoch = epoch.get()
-        val inputSources = sourceEpoch.get()
         try { task.job = workers.submit {
-            var child: Process? = null
-            var timer: ScheduledFuture<*>? = null
             try {
                 if (!task.transition("running")) return@submit
+                val buildOptions = refreshPreferences().get(15, TimeUnit.SECONDS)
                 OhmatePreferences.validate(buildOptions)
-                val root = Path.of(project.basePath ?: error("CONTEXT"))
-                check(ReadAction.compute<Boolean, RuntimeException> {
-                    FileDocumentManager.getInstance().unsavedDocuments.none { doc ->
-                        FileDocumentManager.getInstance().getFile(doc)?.path?.let { Path.of(it).startsWith(root) } == true
-                    }
-                }) { "存在未保存的工程文件；请自行保存后构建，OHMate 不静默保存" }
-                val context = projectContext ?: error("请先执行工程配置检查并选择产品")
-                check(context.get("status").asString == "ready") { "工程配置不完整" }
-                val products = context.getAsJsonArray("products").map { it.asJsonObject.get("name").asString }
-                val product = OhmatePreferences.get(project).state.product.takeIf { it in products }
-                    ?: products.singleOrNull() ?: error("请选择构建产品")
-                check(Files.exists(root.resolve(".ohmate/integration.json")) &&
-                    !Files.isSymbolicLink(root.resolve(".ohmate"))) { "请先应用质量接入计划" }
-                val home = Path.of(com.intellij.openapi.application.PathManager.getHomePath())
-                val node = home.resolve("tools/node/bin/node").toString()
-                val hvigor = home.resolve("tools/hvigor/bin/hvigorw.js").toString()
-                val steps = if (sync) listOf(
-                    "安装依赖" to listOf(node, home.resolve("tools/ohpm/bin/pm-cli.js").toString(), "install", "--all"),
-                    "同步配置" to listOf(node, hvigor, "--sync", "--mode", "project", "-p", "product=$product",
-                        "-p", "buildMode=${buildOptions.buildMode}", "--no-daemon"))
-                    else listOf("构建" to listOf(node, hvigor, "assembleApp", "--mode", "project",
-                        "-p", "product=$product", "-p", "buildMode=${buildOptions.buildMode}", "--no-daemon"))
-                for ((phase, command) in steps) {
-                if (disposed || task.status == "cancelled" || Thread.currentThread().isInterrupted) return@submit
-                if (epoch.get() != inputEpoch || sourceEpoch.get() != inputSources) {
-                    task.message = "$phase 前输入已变化，请重试"; task.transition("incomplete"); return@submit
-                }
-                task.message = "$phase · 后台运行"; notifyUi()
-                val builder = ProcessBuilder(command)
-                    .directory(root.toFile()).redirectErrorStream(true)
-                builder.environment()["JAVA_HOME"] = home.resolve("jbr/Contents/Home").toString()
-                builder.environment()["DEVECO_SDK_HOME"] = home.resolve("sdk").toString()
-                builder.environment()["DEVECO_HOME"] = home.toString()
-                builder.environment()["OHMATE_DEBUG_KIT"] = buildOptions.debugKitRequest
-                val process = builder.start(); child = process
-                task.childPid = process.pid()
-                val stop = {
-                    val descendants = process.descendants().use { it.toList() }
-                    descendants.forEach { it.destroy() }; process.destroy()
-                    scheduler.schedule({ descendants.forEach { it.destroyForcibly() }; process.destroyForcibly() }, 1, TimeUnit.SECONDS)
-                    Unit
-                }
-                task.stop = stop
-                if (task.status == "cancelled") { stop(); return@submit }
-                val timedOut = java.util.concurrent.atomic.AtomicBoolean()
-                timer = scheduler.schedule({ timedOut.set(true); stop() }, 180, TimeUnit.SECONDS)
-                val log = StringBuilder()
-                process.inputStream.reader(Charsets.UTF_8).use { reader ->
-                    val buffer = CharArray(4096)
-                    while (true) {
-                        val count = reader.read(buffer); if (count < 0) break
-                        if (log.length < 1024 * 1024) log.append(buffer, 0, minOf(count, 1024 * 1024 - log.length))
+                val logicalRoot = Path.of(project.basePath ?: error("CONTEXT")).normalize()
+                val root = logicalRoot.toRealPath()
+                val inputEpoch = epoch.get()
+                val inputSources = sourceEpoch.get()
+                val saved = {
+                    ReadAction.compute<Boolean, RuntimeException> {
+                        FileDocumentManager.getInstance().unsavedDocuments.none { doc ->
+                            FileDocumentManager.getInstance().getFile(doc)?.path?.let {
+                                Path.of(it).normalize().let { file -> file.startsWith(root) || file.startsWith(logicalRoot) }
+                            } == true
+                        }
                     }
                 }
-                val code = process.waitFor()
-                if (task.status != "cancelled") {
-                    task.message = if (timedOut.get()) "$phase 超时" else "$phase exit $code\n${log.takeLast(12000)}"
-                    if (timedOut.get() || code != 0) {
-                        task.transition(if (!timedOut.get() && log.contains("RELEASE_GUARD: incomplete")) "incomplete" else "failed")
-                        return@submit
+                check(saved()) { "存在未保存的工程文件；请自行保存后构建，OHMate 不静默保存" }
+                val toolId = if (sync) "toolchain.sync" else "toolchain.build"
+                val readyId = CompletableFuture<String>()
+                val request = bridge.request("runtime", JsonObject().apply {
+                    addProperty("operation", "toolchain.execute"); addProperty("toolId", toolId)
+                }, onEvent = { event ->
+                    task.interaction.accept(event)
+                    if (event.get("phase")?.asString == "approval-request") {
+                        val approval = event.getAsJsonObject("approval")
+                        readyId.thenAccept { id ->
+                            val action = approval.getAsJsonObject("action")
+                            // This button is the explicit build/sync action. Recheck its exact scope immediately before approval.
+                            val approved = !disposed && task.status == "running" && epoch.get() == inputEpoch &&
+                                sourceEpoch.get() == inputSources && saved() &&
+                                action.get("toolId")?.asString == toolId &&
+                                action.get("projectRoot")?.asString == root.toString() &&
+                                action.get("argumentsHash")?.asString == Protocol.hash("{}") &&
+                                action.get("configRevision")?.asLong == buildOptions.revision
+                            bridge.approve(id, approval.get("id").asString, approved)
+                        }
                     }
-                    if (epoch.get() != inputEpoch || sourceEpoch.get() != inputSources) {
-                        task.transition("incomplete"); return@submit
-                    }
-                }
-                timer.cancel(false); timer = null; task.stop = null
-                }
-                task.transition("completed")
+                    task.message = event.get("text")?.asString ?: ""; notifyUi()
+                })
+                task.requestId = request.id; readyId.complete(request.id)
+                if (disposed || task.status == "cancelled") { bridge.cancel(request.id); return@submit }
+                val result = request.result.get(480, TimeUnit.SECONDS).getAsJsonObject("toolResult")
+                if (task.status == "cancelled" || disposed) return@submit
+                val status = result.get("status").asString
+                task.message = result.getAsJsonObject("error")?.get("message")?.asString
+                    ?: result.get("data")?.toString()?.takeLast(12000) ?: status
+                task.transition(if (epoch.get() != inputEpoch || sourceEpoch.get() != inputSources ||
+                    status == "requiresApproval") "incomplete" else status)
             } catch (e: Exception) {
+                task.requestId?.let(bridge::cancel)
                 task.message = e.message ?: "工具链失败"; task.transition(if (e is InterruptedException) "cancelled" else "failed")
-            } finally {
-                timer?.cancel(false); child?.let { if (it.isAlive) { it.descendants().forEach { p -> p.destroy() }; it.destroy() } }
-                task.stop = null; task.childPid = null; notifyUi()
-            }
+            } finally { notifyUi() }
         } } catch (_: RejectedExecutionException) { task.message = "后台队列已满"; task.transition("failed"); notifyUi() }
         return task
     }
     fun runTask(label: String, type: String, input: JsonObject): QualityTask? {
         if (disposed) return null
         val task = QualityTask(label, false, type)
+        if (type == "crash") task.crashInput = input.deepCopy()
         if (type == "agent") task.conversation = JsonObject().apply {
             addProperty("prompt", input.get("prompt")?.asString ?: "")
             add("history", input.getAsJsonArray("history")?.deepCopy() ?: JsonArray())
@@ -433,6 +446,10 @@ class OhmateProjectService(private val project: Project) : Disposable {
         try { task.job = workers.submit {
             try {
                 if (!task.transition("running")) return@submit
+                task.refreshingInputs = true
+                val requestOptions = try { refreshPreferences().get(15, TimeUnit.SECONDS) } finally { task.refreshingInputs = false }
+                if (disposed || task.status == "cancelled") return@submit
+                inputEpoch = epoch.get(); inputSources = sourceEpoch.get()
                 if (type in setOf("context", "integration")) {
                     // Consume delayed external toolchain writes before defining this request's inputs.
                     // Only refresh events during this preparation are exempt; editor changes still cancel.
@@ -447,6 +464,20 @@ class OhmateProjectService(private val project: Project) : Disposable {
                 }
                 val payload = input.deepCopy().apply {
                     addProperty("projectRoot", project.basePath)
+                    if (type == "crash") ReadAction.run<RuntimeException> {
+                        input.getAsJsonArray("sourceContext")?.forEach { item ->
+                            val snapshot = item.asJsonObject.getAsJsonObject("snapshot")
+                            val root = Path.of(project.basePath!!).normalize()
+                            val target = root.resolve(snapshot.get("file").asString).normalize()
+                            require(target.startsWith(root)) { "源码关联路径已失效" }
+                            val file = com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByNioFile(target)
+                            val document = file?.let { FileDocumentManager.getInstance().getCachedDocument(it) }
+                            require(document != null && document.modificationStamp.toString() == snapshot.get("revision").asString &&
+                                Protocol.hash(document.immutableCharSequence.toString()) == snapshot.get("contentHash").asString) {
+                                "关联源码已变化；请重新关联当前源码，不能重试旧快照"
+                            }
+                        }
+                    }
                     if (type == "integration") add("sourceFiles", configurationSnapshots(true))
                     if (type != "agent") add("configurationFiles", configurationSnapshots())
                     else add("snapshots", ReadAction.compute<JsonArray, RuntimeException> {
@@ -480,58 +511,47 @@ class OhmateProjectService(private val project: Project) : Disposable {
                         require(snapshots.size() <= 64 && snapshots.toString().toByteArray(Charsets.UTF_8).size <= 4 * 1024 * 1024) { "未保存源码超过会话快照上限" }
                         snapshots
                     })
-                    OhmatePreferences.get(project).state.product.takeIf { it.isNotEmpty() }?.let { addProperty("product", it) }
-                    if (type in setOf("crash", "agent")) OhmatePreferences.get(project).state.let { options ->
-                        if (type == "crash") {
-                            // Retries use the current selected transport, never a stale provider or credential.
-                            remove("model"); remove("provider")
-                            if (options.activeModelId == "trae-cli") {
-                                require(options.traeEnabled) { "TRAE_DISABLED: 实验通道已关闭，请重新启用后再试" }
-                                add("provider", JsonObject().apply {
-                                    addProperty("type", "trae-cli"); addProperty("enabled", true)
-                                    addProperty("path", options.traePath); addProperty("model", options.traeModel)
-                                })
-                            } else if (OhmatePreferences.isDeepSeek(options.endpoint)) add("provider", JsonObject().apply {
-                                addProperty("type", "deepseek"); addProperty("endpoint", options.endpoint); addProperty("model", options.model)
-                            }) else if (options.endpoint.isNotEmpty()) add("model", JsonObject().apply {
+                    requestOptions.product.takeIf { it.isNotEmpty() }?.let { addProperty("product", it) }
+                    if (type in setOf("crash", "agent")) requestOptions.let { options ->
+                        // 重试保留业务输入，模型与上下文一律使用当前设置快照。
+                        remove("model"); remove("provider"); remove("userContext")
+                        if (type == "agent") require(options.endpoint.isNotEmpty()) { "请在设置中配置本地模型或 DeepSeek" }
+                        if (options.endpoint.isNotEmpty()) add("provider", JsonObject().apply {
+                                addProperty("type", if (OhmatePreferences.isDeepSeek(options.endpoint)) "deepseek" else "local")
                                 addProperty("endpoint", options.endpoint); addProperty("model", options.model)
-                            })
-                        }
-                        // A retry retains its input, but transport permission and settings are current.
-                        if (type == "agent") {
-                            val useTrae = getAsJsonObject("provider")?.get("type")?.asString == "trae-cli" ||
-                                options.activeModelId == "trae-cli"
-                            if (useTrae) require(options.traeEnabled) { "TRAE_DISABLED: 实验通道已关闭，请重新启用后再试" }
-                            add("provider", JsonObject().apply {
-                                if (useTrae) {
-                                    addProperty("type", "trae-cli"); addProperty("enabled", true)
-                                    addProperty("path", options.traePath); addProperty("model", options.traeModel)
-                                } else {
-                                    require(options.endpoint.isNotEmpty()) { "请在设置中配置模型或启用 TRAE CLI 测试通道" }
-                                    addProperty("type", if (OhmatePreferences.isDeepSeek(options.endpoint)) "deepseek" else "local")
-                                    addProperty("endpoint", options.endpoint); addProperty("model", options.model)
-                                }
-                            })
-                        }
-                        if (options.memoryEnabled || options.rulesEnabled) add("userContext", JsonObject().apply {
-                            addProperty("memory", if (options.memoryEnabled) options.memory else "")
-                            addProperty("rules", if (options.rulesEnabled) options.rules else "")
                         })
+                        addProperty("configRevision", options.revision)
+                        // Runtime reads current enabled context and verifies provenance for Agent and Crash.
                     }
                 }
                 if (task.status == "cancelled" || disposed || Thread.currentThread().isInterrupted) return@submit
+                task.inputEpoch = inputEpoch; task.inputSources = inputSources
+                if (type == "agent") task.conversation = task.conversation?.deepCopy()?.apply {
+                    add("provider", payload.get("provider")?.deepCopy())
+                    add("selectedSkills", payload.get("selectedSkills")?.deepCopy() ?: JsonArray())
+                    add("references", JsonArray().apply {
+                        payload.getAsJsonArray("snapshots")?.forEach { item ->
+                            add(item.asJsonObject.deepCopy().apply { remove("text") })
+                        }
+                    })
+                    addProperty("configRevision", requestOptions.revision)
+                }
                 val request = bridge.request(type, payload, onEvent = { event ->
-                    if (task.status == "running" && task.agentEvents.size < 40) {
-                        task.agentEvents.add(event.deepCopy()); task.message = event.get("text")?.asString?.take(200) ?: ""
+                    if (task.status == "running") {
+                        task.interaction.accept(event); task.message = event.get("text")?.asString?.take(200) ?: ""
                         notifyUi()
                     }
                 }) { task.progress = it; notifyUi() }
                 task.requestId = request.id
                 if (task.status == "cancelled") { bridge.cancel(request.id); return@submit }
-                val result = request.result.get(if (type == "agent") 200 else 120, TimeUnit.SECONDS)
+                // Runtime separately bounds automatic work and approval waits. The host must not
+                // consume that automatic budget while the user reviews an approval.
+                val result = request.result.get(if (type == "agent") 3600 else 120, TimeUnit.SECONDS)
                 synchronized(task) {
                     if (disposed || task.status == "cancelled") return@submit
-                    if (epoch.get() != inputEpoch || type == "agent" && sourceEpoch.get() != inputSources) {
+                    if (type == "crash" && sourceEpoch.get() != inputSources)
+                        error("CRASH_SOURCE_CHANGED: 分析期间源码发生变化，请重新关联")
+                    if (epoch.get() != inputEpoch || type in setOf("agent", "crash") && sourceEpoch.get() != inputSources) {
                         result.addProperty("status", "incomplete"); result.getAsJsonArray("missing").add("工程配置已变化，结果失效")
                     }
                     task.result = result; task.transition(result.get("status").asString); lastResult = result
@@ -556,6 +576,7 @@ class OhmateProjectService(private val project: Project) : Disposable {
             try {
                 val content = when (format) {
                     "html" -> result.getAsJsonObject("data")?.get("html")?.asString ?: error("当前结果不含 HTML")
+                    "manifest" -> result.getAsJsonObject("data")?.get("json")?.asString ?: error("当前结果不含机器清单")
                     "md" -> result.getAsJsonObject("data")?.get("markdown")?.asString ?: buildString {
                         append("# OHMate ${result.get("taskType").asString}\n\n状态：${result.get("status").asString}\n\n")
                         append("输入：${result.get("inputHash").asString}\n\n")
@@ -764,6 +785,21 @@ class OhmateProjectService(private val project: Project) : Disposable {
         task.stop?.invoke()
         task.job?.cancel(true); workers.purge()
         task.requestId?.let(bridge::cancel); notifyUi()
+    }
+    fun supplement(task: QualityTask, text: String): CompletableFuture<Unit> {
+        check(!disposed && !task.archived && task.type == "agent" && task.status == "running") { "请选择正在运行的会话" }
+        val id = task.requestId ?: error("请求尚未就绪，请稍后发送")
+        return task.interaction.supplement(text) { bridge.steer(id, it) }.also { future ->
+            future.whenComplete { _, _ -> notifyUi() }; notifyUi()
+        }
+    }
+    fun decide(task: QualityTask, approvalId: String, allow: Boolean): CompletableFuture<Unit> {
+        check(!disposed && !task.archived && task.status == "running") { "审批所属任务已结束" }
+        check(!allow || task.approvalGuard?.invoke() != false) { "输入已变化或存在未保存文档；请重新执行" }
+        val id = task.requestId ?: error("请求尚未就绪")
+        return task.interaction.decide(approvalId, allow) { ticket, approved -> bridge.approve(id, ticket, approved) }.also { future ->
+            future.whenComplete { _, _ -> notifyUi() }; notifyUi()
+        }
     }
     fun retryCurrent() { bridge.retry(); scanCurrent() }
     /** CommitCheck 的 IO 调度线程调用；配置读取不依赖曾经打开工作台。 */

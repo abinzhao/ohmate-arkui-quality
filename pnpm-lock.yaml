@@ -18,6 +18,42 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
+  packages/agent-integrations:
+    dependencies:
+      '@ohmate/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
+  packages/agent-runtime:
+    dependencies:
+      '@ohmate/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@ohmate/core':
+        specifier: workspace:*
+        version: link:../core
+      '@ohmate/toolchain':
+        specifier: workspace:*
+        version: link:../toolchain
+
+  packages/cli:
+    dependencies:
+      '@ohmate/agent-integrations':
+        specifier: workspace:*
+        version: link:../agent-integrations
+      '@ohmate/agent-runtime':
+        specifier: workspace:*
+        version: link:../agent-runtime
+      '@ohmate/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@ohmate/core':
+        specifier: workspace:*
+        version: link:../core
+      '@ohmate/toolchain':
+        specifier: workspace:*
+        version: link:../toolchain
+
   packages/contracts:
     dependencies:
       ajv:
@@ -35,6 +71,9 @@ importers:
 
   packages/core-bridge:
     dependencies:
+      '@ohmate/agent-runtime':
+        specifier: workspace:*
+        version: link:../agent-runtime
       '@ohmate/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -50,6 +89,15 @@ importers:
       '@ohmate/core':
         specifier: workspace:*
         version: link:../core
+
+  packages/toolchain:
+    dependencies:
+      '@ohmate/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      json5:
+        specifier: 2.2.3
+        version: 2.2.3
 
 packages:
 

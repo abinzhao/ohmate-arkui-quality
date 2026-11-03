@@ -17,7 +17,7 @@ import java.awt.event.MouseEvent
 import javax.swing.*
 
 /** Measure wrapping against the current viewport, including at host font zoom. */
-internal class QualityText(text: String = "", private val textSize: Float = 11.5f,
+internal open class QualityText(text: String = "", private val textSize: Float = 11.5f,
                            private val bold: Boolean = false, private val preferredWidth: Int? = null) : JTextArea(text) {
     init {
         isEditable = false; isFocusable = false; isOpaque = false
@@ -26,16 +26,8 @@ internal class QualityText(text: String = "", private val textSize: Float = 11.5
     }
     override fun updateUI() { super.updateUI(); font = WorkbenchStyles.font(textSize, bold) }
     override fun getPreferredSize(): Dimension {
-        var ancestor: Container? = parent
-        var padding = insets.left + insets.right
-        while (ancestor != null && ancestor !is JViewport) {
-            val insets = if (ancestor is WorkbenchScrollPanel) ancestor.measurementInsets() else ancestor.insets
-            padding += insets.left + insets.right
-            ancestor = ancestor.parent
-        }
-        val available = if (ancestor is JViewport && ancestor.extentSize.width > 0)
-            ancestor.extentSize.width - padding
-        else (parent?.width?.takeIf { it > 0 } ?: width.takeIf { it > 0 } ?: JBUI.scale(240)) - insets.left - insets.right
+        val available = WorkbenchStyles.viewportSpan(parent)?.minus(insets.left + insets.right)
+            ?: ((parent?.width?.takeIf { it > 0 } ?: width.takeIf { it > 0 } ?: JBUI.scale(240)) - insets.left - insets.right)
         val measured = preferredWidth?.let { available.coerceAtMost(JBUI.scale(it)) } ?: available
         val root = (ui as? javax.swing.plaf.TextUI)?.getRootView(this) ?: return super.getPreferredSize()
         root.setSize(measured.coerceAtLeast(1).toFloat(), Float.MAX_VALUE)
@@ -216,8 +208,8 @@ private class QualityStatus(private val project: Project) : StatusBarWidget, Sta
         }
         return "OHMate $core · ${QualityPresentation.status(service.tasks.lastOrNull()?.status)}"
     }
-    override fun getTooltipText() = WorkbenchText.text("打开本地质量工作台 · Debug Kit 未随附",
-        "Open the local quality workbench · Debug Kit is not bundled")
+    override fun getTooltipText() = WorkbenchText.text("打开本地质量工作台 · Debug Kit 可从工程接入中启用",
+        "Open the local quality workbench · Enable Debug Kit through project integration")
     override fun getAlignment() = 0.0f
     override fun getClickConsumer(): Consumer<MouseEvent> = Consumer { ToolWindowManager.getInstance(project).getToolWindow("OHMate")?.show() }
     override fun install(statusBar: StatusBar) { subscription = OhmateProjectService.get(project).subscribe { statusBar.updateWidget(ID()) } }

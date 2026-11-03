@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 
 /** Core先构建出本地Hvigor消费者，再由官方CLI产出HAR，避免干净检出依赖旧二进制。 */
 export function ensureKit(root) {
+  const env = { ...process.env, DEVECO_CLI_DISABLE_TELEMETRY: '1', DEVECO_CLI_DISABLE_UPDATE: 'all' };
   const project = path.join(root, 'packages/OHMateDebugKit');
   const har = path.join(root, 'build/kit-distribution.har');
   const stamp = path.join(root, 'build/kit-input.json');
@@ -22,7 +23,7 @@ export function ensureKit(root) {
   }
   const hash = bytes => createHash('sha256').update(bytes).digest('hex');
   collect(project);
-  const cliVersion = execFileSync('devecocli', ['--version'], { encoding: 'utf8', timeout: 15000 }).trim();
+  const cliVersion = execFileSync('devecocli', ['--version'], { encoding: 'utf8', timeout: 15000, env }).trim();
   const plugin = fs.readFileSync(path.join(root, 'build/node/hvigor-plugin.cjs'));
   const identity = hash(JSON.stringify({ files, cliVersion, plugin: hash(plugin),
     builder: hash(fs.readFileSync(import.meta.filename)) }));
@@ -32,7 +33,7 @@ export function ensureKit(root) {
   }
   // HAR 与消费者共同使用唯一验证工程；构建产物留在被忽略的 build 目录。
   execFileSync('devecocli', ['build', '--modules', 'debugkit', '--build-mode', 'debug'],
-    { cwd: project, stdio: 'inherit', timeout: 180000 });
+    { cwd: project, stdio: 'inherit', timeout: 180000, env });
   const output = path.join(project, 'debugkit/build/default/outputs/default/debugkit.har');
   if (!fs.existsSync(output)) throw Error('KIT_MISSING: 官方构建未输出HAR');
   fs.copyFileSync(output, har);

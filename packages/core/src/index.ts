@@ -1,14 +1,23 @@
 export { scan, RULE_VERSION, type ScanInput } from './scan.js';
 export { projectContext, discoverFiles, withinRoot, type ProjectContext } from './context.js';
 export { sarif, markdownReport, escapeHtml } from './reports.js';
-export { docs, renderDocsHtml, renderDocsMarkdown, type DocsData, type DocsInput, type PublicSymbol, type ArkExample } from './docs.js';
+export { docs, renderDocsHtml, renderDocsMarkdown, renderDocsJson, renderDocsOutputs, exampleStruct, DOCS_MANIFEST_SCHEMA,
+  type DocsData, type DocsInput, type PublicSymbol, type ArkExample } from './docs.js';
 export { executeTask } from './tasks.js';
 export { KnowledgeIndex, type KnowledgeHit } from './knowledge.js';
+export { buildKnowledgeSearch } from './knowledge-search.js';
+export { faultRuleLibrary, loadFaultRuleLibrary, queryFaultRules, renderFaultRulesMarkdown, FAULT_RULE_SCHEMA, FAULT_RULE_VERSION,
+  type FaultRule, type FaultRuleLibrary } from './fault-rules.js';
 export { analyzeDiagnostics } from './diagnostics.js';
+export { parseFreeze, type FreezeFacts } from './freeze.js';
 export { evaluateOutcomes, auditDataset, truthHash, validateEvaluationCases,
   type EvaluationCase, type EvaluationDataset, type EvaluationOutcome } from './evaluation.js';
 export { buildPolicy, transformKitModule, DEBUG_KIT_PACKAGE, type BuildPolicy } from './build-policy.js';
 export { redact } from './crash.js';
-export { integrationPlan, type IntegrationPlan } from './integration.js';
+export { integrationPlan, integrationPlanHash, integrationPath, integrationBytes, PLAN_BYTES, readIntegrationFile,
+  type IntegrationPlan, type IntegrationFile } from './integration.js';
+export { discoverParser, type ArkParser } from './parser.js';
+export { qualityTaskContext } from './quality-task-input.js';
+export { readZipEntries } from './crash-import.js';
 export { crash, importCrash, PATTERNS, matchPatterns, validateLocalEndpoint, crashModelSchema,
   type CrashData, type CrashFacts, type CrashInput, type CrashModelTransport } from './crash.js';

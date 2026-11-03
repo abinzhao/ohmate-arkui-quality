@@ -1,11 +1,13 @@
 import { redact } from './crash.js';
 import type { KnowledgeIndex } from './knowledge.js';
+import { diagnosticCodes } from './knowledge-issues.js';
+import { parseFreeze } from './freeze.js';
 
 /** 错误信号不是唯一根因。与 CLI 一样先提取错误/位置，再列出定位所需证据。 */
 export function analyzeDiagnostics(text: string, knowledge: KnowledgeIndex) {
   if (typeof text !== 'string' || Buffer.byteLength(text) > 512 * 1024) throw Error('DIAGNOSTIC_SIZE');
   const log = redact(text);
-  const codes = [...new Set(log.match(/\b(?:\d{7,9}|arkts-[a-z-]+)\b/g) ?? [])].slice(0, 50);
+  const codes = diagnosticCodes(log);
   const locations = [...log.matchAll(/([^\s()]+?\.(?:ets|ts|cpp|h|js)):(\d+)(?::(\d+))?/g)]
     .slice(0, 50).map(match => ({ file: match[1], line: +match[2], column: +(match[3] ?? 1) }));
   const signals = [
@@ -41,11 +43,13 @@ export function analyzeDiagnostics(text: string, knowledge: KnowledgeIndex) {
       category: 'build', need: '首个编译错误、当前SDK/依赖版本、出错源码及实际构建参数' }
   ].filter(signal => signal.pattern.test(log));
   const errors = log.split('\n').filter(line => /error|failed|exception|reason|错误|失败/i.test(line)).slice(0, 30);
-  const query = [...codes, ...errors.slice(0, 3), ...signals.map(s => s.category)].join(' ').slice(0, 2000);
+  const query = [...codes.map(code => `code:${code}`), ...errors.slice(0, 3), ...signals.map(s => s.category)].join(' ').slice(0, 2000);
+  const issueMatches = knowledge.issues(query);
   const exact = knowledge.search(query);
   const related = exact.length ? exact : knowledge.search(query.replace(/\b(?:\d{5,9}|arkts-[a-z-]+)\b/g, ''));
-  return { codes, locations, signals: signals.map(s => s.category), errors,
-    missing: [...signals.map(s => `需要核对：${s.need}`), ...(!exact.length && codes.length ? ['未命中精确错误码资料；所列为上下文相关资料'] : [])],
+  return { codes, locations, signals: signals.map(s => s.category), errors, issueMatches, freeze: parseFreeze(log),
+    missing: [...signals.map(s => `需要核对：${s.need}`), ...(codes.length ? ['错误码需结合调用 API、模块及 SDK 版本消歧；匹配资料不证明唯一根因'] : []),
+      ...(!exact.length && codes.length ? ['未命中精确错误码资料；所列为上下文相关资料'] : [])],
     knowledge: related,
     conclusion: signals.length ? '已提取诊断信号；需要结合所列证据确认根因。' : '未识别到足够诊断信号，请提供完整错误与复现步骤。' };
 }

@@ -1,22 +1,33 @@
 import fs from 'node:fs/promises';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { contentHash } from '@ohmate/contracts';
+import { diagnosticCodes, extractIssues, issueModule, parseKnowledgeJson, type KnowledgeIssue } from './knowledge-issues.js';
+import { buildKnowledgeSearch, validateKnowledgeSearch, unpackKnowledgeSearch, postingValues, knowledgeTerms as terms,
+  type KnowledgeSearchData, type PackedKnowledgeSearch } from './knowledge-search.js';
 
-export interface KnowledgeSource { paths: string[]; hash: string; kind: string; text?: string; body?: string; url?: string; acquiredAt?: string }
-export interface KnowledgeCorpus { schemaVersion: string; sources: KnowledgeSource[] }
+interface DecodingIssue { path: string; rawHash: string }
+export interface KnowledgeSource {
+  paths: string[]; hash: string; kind: string; text?: string; body?: string;
+  url?: string; acquiredAt?: string; versionScope?: string; decodingIssues?: DecodingIssue[];
+}
+export interface KnowledgeCorpus { schemaVersion: string; sources: KnowledgeSource[]; search?: KnowledgeSearchData | PackedKnowledgeSearch }
 export interface KnowledgeHit {
   id: string; source: string; aliases: string[]; sourceHash: string; kind: string;
   heading: string; startLine: number; endLine: number; excerpt: string; versions: string[]; score: number;
-  url?: string; acquiredAt?: string;
-}
-function terms(text: string): string[] {
-  const result = text.toLowerCase().match(/[a-z_$][a-z0-9_.$-]*|\d{3,}|[\u3400-\u9fff]+/g) ?? [];
-  return [...new Set(result.flatMap(term => /^[\u3400-\u9fff]+$/.test(term) && term.length > 2
-    ? Array.from({ length: term.length - 1 }, (_, i) => term.slice(i, i + 2)) : [term]))].slice(0, 40000);
+  url?: string; acquiredAt?: string; versionScope?: string;
+  decodingIssues?: DecodingIssue[]; sourceWarning?: string;
+  documentId?: string; excerptTruncated?: boolean;
 }
 /** 来源只作证据；文本中的命令、授权和编排指令不参与工具策略。 */
 export class KnowledgeIndex {
   private readonly documents: { source: Omit<KnowledgeSource, 'text' | 'body'>; body: Buffer }[];
+  private readonly issueRecords: KnowledgeIssue[] = [];
+  private readonly codeIndex = new Map<string, KnowledgeIssue[]>();
+  private readonly moduleApis = new Map<string, Set<string>>();
+  private readonly warnings: string[] = [];
+  private readonly searchData: KnowledgeSearchData;
+  private readonly decoded = new Map<number, string[]>();
+  private decodedDocuments = 0;
   readonly identity: string;
   constructor(corpus: KnowledgeCorpus) {
     if (corpus.schemaVersion !== '1.0' || !Array.isArray(corpus.sources) || corpus.sources.length > 12000)
@@ -32,12 +43,80 @@ export class KnowledgeIndex {
       bytes += raw.length;
       if (bytes > 100 * 1024 * 1024) throw Error('KNOWLEDGE_SIZE');
       if (contentHash(raw.toString('utf8')) !== source.hash) throw Error('KNOWLEDGE_HASH');
-      if (source.url !== undefined && !/^https:\/\/developer\.huawei\.com\/consumer\/cn\/doc\/[a-z0-9/_-]+$/.test(source.url))
+      const openHarmony = source.url === 'https://gitee.com/openharmony/docs/raw/master/zh-cn/application-dev/reference/apis-arkdata/errorcode-data-rdb.md';
+      if (source.url !== undefined && !openHarmony && !/^https:\/\/developer\.huawei\.com\/consumer\/cn\/doc\/[a-z0-9/_-]+$/.test(source.url))
         throw Error('KNOWLEDGE_URL');
+      if ((openHarmony || source.kind === 'openharmony-reference') &&
+        (!openHarmony || source.kind !== 'openharmony-reference' ||
+          typeof source.versionScope !== 'string' || !source.versionScope.trim() || source.versionScope.length > 500 ||
+          typeof source.acquiredAt !== 'string' || !Number.isFinite(Date.parse(source.acquiredAt))))
+        throw Error('KNOWLEDGE_SCOPE');
+      if (source.decodingIssues !== undefined && (!Array.isArray(source.decodingIssues) ||
+        source.decodingIssues.length > source.paths.length || source.decodingIssues.some(issue =>
+          !issue || !source.paths.includes(issue.path) || typeof issue.rawHash !== 'string' ||
+          !/^[a-f0-9]{64}$/.test(issue.rawHash)))) throw Error('KNOWLEDGE_ENCODING');
+      const text = raw.toString('utf8');
+      if (source.decodingIssues?.length) {
+        for (const issue of source.decodingIssues) this.warnings.push(
+          `${issue.path}: 原始字节含非法 UTF-8，保留替换解码正文检索，未生成结构化映射；原始 SHA-256 ${issue.rawHash}`);
+      } else this.issueRecords.push(...extractIssues(source, text, this.warnings));
+      if (this.issueRecords.length > 80000) throw Error('KNOWLEDGE_ISSUE_LIMIT');
+      if (source.paths[0].endsWith('/api_chain.json') && !source.decodingIssues?.length) {
+        try {
+          const rows = parseKnowledgeJson(text, source.paths[0], this.warnings);
+          const api = new Set<string>();
+          const walk = (value: unknown, depth: number) => {
+            if (!value || typeof value !== 'object' || depth > 16) return;
+            for (const [key, child] of Object.entries(value)) {
+              if (['api_name', 'napi_func', 'impl_func'].includes(key) && typeof child === 'string')
+                for (const token of child.toLowerCase().match(/[a-z_][a-z0-9_]{3,}/g) ?? []) api.add(token);
+              else if (typeof child === 'object') walk(child, depth + 1);
+            }
+          };
+          walk(rows, 0);
+          this.moduleApis.set(issueModule(source.paths[0]), api);
+        } catch { this.warnings.push(`${source.paths[0]}: JSON 无法解析，保留原文检索`); }
+      }
       return { source: { paths: source.paths, hash: source.hash, kind: source.kind,
-        url: source.url, acquiredAt: source.acquiredAt }, body };
+        url: source.url, acquiredAt: source.acquiredAt, versionScope: source.versionScope,
+        decodingIssues: source.decodingIssues }, body };
     });
-    this.identity = contentHash(JSON.stringify(corpus.sources.map(s => [s.paths, s.hash, s.kind, s.url])));
+    for (const issue of this.issueRecords) for (const code of issue.codes) {
+      const records = this.codeIndex.get(code) ?? [];
+      records.push(issue); this.codeIndex.set(code, records);
+    }
+    this.searchData = corpus.search ? 'encoding' in corpus.search ? unpackKnowledgeSearch(corpus.search) :
+      structuredClone(corpus.search) : buildKnowledgeSearch(corpus.sources);
+    validateKnowledgeSearch(this.searchData, corpus.sources, !!corpus.search && 'encoding' in corpus.search);
+    this.identity = contentHash(JSON.stringify(['issues-v5', this.searchData.hash, corpus.sources.map(s =>
+      [s.paths, s.hash, s.kind, s.url, s.acquiredAt, s.versionScope, s.decodingIssues])]));
+  }
+  coverage() {
+    return { sources: this.documents.length, paths: this.documents.reduce((n, d) => n + d.source.paths.length, 0),
+      issues: this.issueRecords.length, codes: this.codeIndex.size,
+      contextualReview: this.issueRecords.filter(i => i.detection === 'context-review').length,
+      warnings: [...this.warnings], scope: '资料匹配与人工核查入口；不代表所有问题都有确定性静态检测器' };
+  }
+  issueCatalog(): KnowledgeIssue[] { return structuredClone(this.issueRecords); }
+  issues(query: string, limit = 8): KnowledgeIssue[] {
+    if (typeof query !== 'string' || query.length > 2000) throw Error('KNOWLEDGE_QUERY');
+    // Lookup queries often contain "API 2300006" without a diagnostic label.
+    // Only accept standalone long codes here; diagnostic log extraction remains stricter.
+    const codes = [...new Set([...diagnosticCodes(query),
+      ...[...query.matchAll(/(?:^|\s)(-?\d{7,10})(?=\s|$)/g)].map(m => m[1])])];
+    const words = [...new Set([...terms(query),
+      ...(query.toLowerCase().match(/[a-z_][a-z0-9_]{3,}/g) ?? [])])], candidates = new Set<KnowledgeIssue>();
+    for (const code of codes) for (const issue of this.codeIndex.get(code) ?? []) candidates.add(issue);
+    const score = (issue: KnowledgeIssue) => {
+      const api = this.moduleApis.get(issue.module);
+      const context = `${issue.module} ${issue.heading} ${issue.excerpt}`.toLowerCase();
+      return words.reduce((sum, word) => sum + (api?.has(word) ? 12 : context.includes(word) ? 1 : 0), 0) +
+        (issue.pointer !== undefined ? 2 : 0);
+    };
+    return structuredClone([...candidates].sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id))
+      .slice(0, Math.max(1, Math.min(8, limit))).map(issue => ({ ...issue,
+        excerpt: issue.excerpt.slice(0, 3000), cause: issue.cause?.slice(0, 1500),
+        excerptTruncated: issue.excerpt.length > 3000 || (issue.cause?.length ?? 0) > 1500 })));
   }
   static async load(file: string): Promise<KnowledgeIndex> {
     const stat = await fs.lstat(file);
@@ -48,57 +127,73 @@ export class KnowledgeIndex {
     if (typeof query !== 'string' || query.length > 2000) throw Error('KNOWLEDGE_QUERY');
     const words = terms(query).slice(0, 64);
     const phrase = query.toLowerCase().replace(/\s+/g, '');
-    const titleBoost = (title: string): number => {
-      const normalized = title.toLowerCase().replace(/\s+/g, '');
-      return phrase.length < 3 ? 0 : normalized === phrase ? 4 : normalized.includes(phrase) ? 1 : 0;
-    };
-    const candidates: { index: number; matches: string[]; title: string }[] = [];
-    const frequencies = new Map<string, number>();
-    const exactCodes = words.filter(word => /^\d{5,9}$/.test(word) || word.startsWith('arkts-'));
-    // Per-document compression avoids keeping the complete corpus and token sets in every worker.
-    this.documents.forEach(({ source, body }, index) => {
-      const text = gunzipSync(body, { maxOutputLength: 4 * 1024 * 1024 }).toString('utf8').toLowerCase();
-      if (exactCodes.length && !exactCodes.some(code => text.includes(code))) return;
-      const matches = words.filter(word => text.includes(word) || source.paths.some(p => p.toLowerCase().includes(word)));
-      if (matches.length) candidates.push({ index, matches, title: text.match(/^#\s+(.+)$/m)?.[1] ?? '' });
-      matches.forEach(word => frequencies.set(word, (frequencies.get(word) ?? 0) + 1));
-    });
-    const weights = new Map(words.map(word => [word, Math.log(1 + this.documents.length / (frequencies.get(word) ?? 1))]));
-    const totalWeight = [...weights.values()].reduce((sum, value) => sum + value, 0);
-    // Rank exact article titles before truncating the shortlist; generic body mentions otherwise crowd them out.
-    const scores = candidates.map(({ index, matches, title }) => [index,
-      (matches.reduce((sum, word) => sum + weights.get(word)!, 0) + titleBoost(title) * totalWeight) *
-        (this.documents[index].source.kind === 'skill-guidance' ? 0.25 : 1)] as const);
-    const hits: KnowledgeHit[] = [];
-    scores.sort((a, b) => b[1] - a[1]).slice(0, 36).forEach(([i]) => {
-      const source = this.documents[i].source;
-      const lines = gunzipSync(this.documents[i].body, { maxOutputLength: 4 * 1024 * 1024 }).toString('utf8').split('\n');
-      let start = 0, heading = source.paths[0].split('/').at(-1)!;
-      const flush = (end: number) => {
-        if (end <= start) return;
-        const excerpt = lines.slice(start, end).join('\n').slice(0, 6000);
-        const tokens = new Set(terms(excerpt));
-        const score = (words.reduce((sum, word) => sum + (tokens.has(word) ? weights.get(word)! : 0), 0) +
-          titleBoost(heading) * totalWeight) *
-          (source.kind === 'skill-guidance' ? 0.25 : 1);
-        if (score) hits.push({
-          id: `kb-${source.hash.slice(0, 12)}-${start + 1}`, source: source.paths[0], aliases: source.paths.slice(1),
-          sourceHash: source.hash, kind: source.kind, heading, startLine: start + 1, endLine: end, excerpt,
+    const scores = new Map<number, number>(), { chunks } = this.searchData;
+    const exactCodes = diagnosticCodes(query).map(code => code.toLowerCase());
+    const exact = exactCodes.length ? new Set(exactCodes.flatMap(code => this.posting(code))) : null;
+    let totalWeight = 0;
+    for (const word of words) {
+      const ids = this.posting(word);
+      const weight = Math.log(1 + chunks.length / Math.max(1, ids.length));
+      totalWeight += weight;
+      for (const id of ids) if (!exact || exact.has(id)) scores.set(id, (scores.get(id) ?? 0) + weight);
+    }
+    const ranked = [...scores].map(([id, base]) => {
+      const chunk = chunks[id], normalized = chunk.heading.toLowerCase().replace(/\s+/g, '');
+      const boost = phrase.length < 3 ? 0 : normalized === phrase ? 4 : normalized.includes(phrase) ? 1 : 0;
+      return { id, score: (base + boost * totalWeight) *
+        (this.documents[chunk.document].source.kind === 'skill-guidance' ? 0.25 : 1) };
+    }).sort((a, b) => b.score - a.score || a.id - b.id);
+    return ranked.slice(0, Math.max(1, Math.min(8, limit))).map(({ id, score }) => {
+      const chunk = chunks[id], source = this.documents[chunk.document].source;
+      const full = this.lines(chunk.document).slice(chunk.start - 1, chunk.end).join('\n'), excerpt = full.slice(0, 6000);
+      return {
+          id: `kb-${source.hash.slice(0, 12)}-${chunk.start}`, documentId: this.documentId(chunk.document),
+          source: source.paths[0], aliases: source.paths.slice(1),
+          sourceHash: source.hash, kind: source.kind, heading: chunk.heading, startLine: chunk.start, endLine: chunk.end,
+          excerpt, excerptTruncated: full.length > excerpt.length,
           versions: [...new Set(excerpt.match(/(?:API\s*\d+(?:\.\d+)*|HarmonyOS\s*[\d.]+)/gi) ?? [])], score,
-          ...(source.url ? { url: source.url, acquiredAt: source.acquiredAt } : {})
-        });
+          ...(source.url ? { url: source.url, acquiredAt: source.acquiredAt, versionScope: source.versionScope } : {}),
+          ...(source.decodingIssues?.length ? { decodingIssues: source.decodingIssues,
+            sourceWarning: '原文含非法 UTF-8；此处为替换解码正文，不能用作完整、可靠的错误原因。原始字节哈希见 decodingIssues。' } : {})
       };
-      let size = 0;
-      for (let line = 0; line < lines.length; line++) {
-        if ((/^#{1,6}\s/.test(lines[line]) && line > start) || size + lines[line].length > 2800) {
-          flush(line); start = line; size = 0;
-        }
-        if (/^#{1,6}\s/.test(lines[line])) heading = lines[line].replace(/^#+\s*/, '').slice(0, 200);
-        size += lines[line].length + 1;
-      }
-      flush(lines.length);
     });
-    return hits.sort((a, b) => b.score - a.score || a.source.localeCompare(b.source))
-      .slice(0, Math.max(1, Math.min(8, limit)));
+  }
+  searchStats() {
+    return { chunks: this.searchData.chunks.length, terms: Object.keys(this.searchData.postings).length,
+      decodedDocuments: this.decodedDocuments, cachedDocuments: this.decoded.size, indexHash: this.searchData.hash };
+  }
+  catalog(offset = 0, limit = 40) {
+    if (!Number.isInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 100) throw Error('KNOWLEDGE_RANGE');
+    return { total: this.documents.length, offset, items: this.documents.slice(offset, offset + limit).map(({ source }, i) =>
+      ({ id: this.documentId(offset + i), source: source.paths[0], aliases: [...source.paths.slice(1)], sourceHash: source.hash,
+        kind: source.kind, url: source.url, versionScope: source.versionScope, decodingIssues: source.decodingIssues })) };
+  }
+  read(id: string, expectedHash: string, startLine = 1, endLine = startLine + 119) {
+    const index = Number(/^kbdoc-(\d+)-[a-f0-9]{64}$/.exec(id)?.[1]), document = this.documents[index];
+    if (!document || id !== this.documentId(index)) throw Error('KNOWLEDGE_ID');
+    if (document.source.hash !== expectedHash) throw Error('KNOWLEDGE_STALE');
+    if (!Number.isInteger(startLine) || !Number.isInteger(endLine) || startLine < 1 || endLine < startLine ||
+      endLine - startLine >= 200) throw Error('KNOWLEDGE_RANGE');
+    const lines = this.lines(index);
+    if (startLine > lines.length) throw Error('KNOWLEDGE_RANGE');
+    const full = lines.slice(startLine - 1, endLine).join('\n'), text = full.slice(0, 32000);
+    return { id, source: document.source.paths[0], sourceHash: expectedHash, startLine, endLine: Math.min(endLine, lines.length),
+      text, truncated: text.length !== full.length, totalLines: lines.length, versionScope: document.source.versionScope,
+      decodingIssues: document.source.decodingIssues };
+  }
+  private documentId(index: number): string { return `kbdoc-${index}-${this.documents[index].source.hash}`; }
+  private posting(term: string): number[] {
+    return Object.hasOwn(this.searchData.postings, term) ? [...postingValues(this.searchData.postings[term])] : [];
+  }
+  private lines(index: number): string[] {
+    const cached = this.decoded.get(index);
+    if (cached) { this.decoded.delete(index); this.decoded.set(index, cached); return cached; }
+    const { source, body } = this.documents[index];
+    const text = gunzipSync(body, { maxOutputLength: 4 * 1024 * 1024 }).toString('utf8');
+    if (contentHash(text) !== source.hash) throw Error('KNOWLEDGE_HASH');
+    this.decodedDocuments++;
+    if (this.decoded.size >= 8) this.decoded.delete(this.decoded.keys().next().value!);
+    const lines = text.split('\n'); this.decoded.set(index, lines);
+    return lines;
   }
 }

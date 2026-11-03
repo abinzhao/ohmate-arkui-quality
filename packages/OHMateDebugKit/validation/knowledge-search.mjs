@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { contentHash } from '../../contracts/src/index.ts';
+import { KnowledgeIndex } from '../../core/src/knowledge.ts';
+import * as core from '../../core/src/index.ts';
+
+const source = (name, text) => ({ paths: [`reference/${name}.md`], hash: contentHash(text), text, kind: 'bundled-reference' });
+test('indexed search decodes only matching documents and provides a hash-bound catalog/read roundtrip', () => {
+  const sources = Array.from({ length: 120 }, (_, i) => source(`unrelated${i}`, `# topic${i}\ntext${i}`));
+  sources.push(source('arkui', '# Grid 性能\n## 错误 2300006\n滑动列表 LazyForEach 减少耗时'));
+  const index = new KnowledgeIndex({ schemaVersion: '1.0', sources });
+  const before = index.searchStats().decodedDocuments;
+  const hits = index.search('LazyForEach');
+  assert.equal(hits.length, 1);
+  assert.ok(index.searchStats().decodedDocuments - before <= 1);
+  const page = index.catalog(120, 10);
+  assert.equal(page.total, 121);
+  const body = index.read(page.items[0].id, page.items[0].sourceHash, 1, 3);
+  assert.equal(body.text, sources[120].text);
+  assert.equal(body.startLine, 1); assert.equal(body.endLine, 3);
+  assert.equal(index.search('unknownEmpty').length, 0);
+  assert.throws(() => index.read(page.items[0].id, '0'.repeat(64), 1, 3), /KNOWLEDGE_STALE/);
+  assert.throws(() => index.read(page.items[0].id, page.items[0].sourceHash, 0, 3), /KNOWLEDGE_RANGE/);
+});
+test('prebuilt index rejects corruption rather than silently reporting no hits', () => {
+  const sources = [source('freeze', '# APPFREEZE\nReason: THREAD_BLOCK_6S')];
+  const search = core.buildKnowledgeSearch(sources);
+  const index = new KnowledgeIndex({ schemaVersion: '1.0', sources, search });
+  assert.equal(index.search('APPFREEZE')[0].sourceHash, sources[0].hash);
+  search.postings.appfreeze = [];
+  assert.throws(() => new KnowledgeIndex({ schemaVersion: '1.0', sources, search }), /KNOWLEDGE_INDEX/);
+});
+test('exact titles and error codes retain source scope without substring code matches', () => {
+  const sources = [source('exact', '# 高性能JSON解析\n标题命中'),
+    source('mention', '# unrelated\n高性能JSON解析'), source('code', '# 2300006\nAPI 出错'),
+    source('not-code', '# 123000069\n不是目标'), source('symbolic', '# BUSINESS_THREAD_BLOCK_6S\n业务线程')];
+  const index = new KnowledgeIndex({ schemaVersion: '1.0', sources });
+  assert.equal(index.search('高性能JSON解析')[0].source, sources[0].paths[0]);
+  assert.deepEqual(index.search('code:2300006').map(h => h.source), [sources[2].paths[0]]);
+  assert.equal(index.search('BUSINESS_THREAD_BLOCK_6S')[0].source, sources[4].paths[0]);
+});
+
+if (process.argv.includes('--corpus')) test('fixed development queries report cold/hot timings, memory and source identities', async () => {
+  const start = performance.now();
+  const index = await KnowledgeIndex.load('build/node/knowledge.json.gz');
+  const coldMs = performance.now() - start;
+  const queries = ['高性能JSON解析', '主线程超时', 'ArkWeb组件安全', '多目标产物构建',
+    'Error code:14800014 relationalStore', 'LazyForEach', 'BUSINESS_THREAD_BLOCK_6S'];
+  const results = queries.map(query => {
+    const start = performance.now(), hits = index.search(query);
+    const coldQueryMs = performance.now() - start, again = performance.now();
+    const hot = index.search(query), hotMs = performance.now() - again;
+    assert.ok(hits.length, query);
+    assert.deepEqual(hot.map(h => h.id), hits.map(h => h.id));
+    return { query, coldQueryMs, hotMs, source: hits[0].source, hash: hits[0].sourceHash };
+  });
+  console.log(JSON.stringify({ coldMs, rss: process.memoryUsage().rss, stats: index.searchStats(), results }));
+});

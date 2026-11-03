@@ -4,6 +4,7 @@ import { QualityAnalysis } from './quality-analysis.js';
 import { type QualityLimits } from './quality-inputs.js';
 import { type QualitySdk, rootUiCall, sourceNames } from './quality-sdk.js';
 import { analyzePerformanceAst } from './quality-performance.js';
+import { analyzeLifecycleAst } from './quality-lifecycle.js';
 
 const reactive = new Set(['State', 'Local', 'Param', 'Prop', 'Link', 'ObjectLink', 'Provide', 'Consume', 'Provider', 'Consumer', 'StorageLink', 'StorageProp']);
 const v1 = new Set(['State', 'Prop', 'Link', 'ObjectLink', 'Provide', 'Consume', 'StorageLink', 'StorageProp', 'Watch']);
@@ -263,6 +264,7 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
   }
   visit(source);
   analyzePerformanceAst(analysis, parser, source, snapshot, sdk, uiRoot, renders, structOf);
+  analyzeLifecycleAst(analysis, parser, source, snapshot, sdk, uiRoot, structOf);
   let maximum = analysis.dimension('state-granularity').metrics.maxObservedConsumers as number ?? 0;
   for (const [struct, fields] of consumers) for (const [name, sites] of fields) {
     maximum = Math.max(maximum, sites.size);

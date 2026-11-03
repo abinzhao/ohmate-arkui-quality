@@ -1,0 +1,54 @@
+import { contentHash, CORE_VERSION, type Evidence, type ToolResult, type ArtifactReference } from '@ohmate/contracts';
+import { redactValue } from '../providers/decision.js';
+import { boundedString, limited } from './bounds.js';
+
+export interface AgentObservation {
+  id: string; tool: string; arguments: Record<string, unknown>;
+  status: 'completed' | 'incomplete' | 'rejected'; observation: string;
+  artifacts: ArtifactReference[]; truncated: boolean;
+}
+export class EvidenceLedger {
+  readonly steps: AgentObservation[] = [];
+  readonly evidence: Evidence[] = [];
+  readonly missing: string[] = [];
+  private readonly citations = new Set<string>();
+  constructor(private readonly inputHash: string, private readonly textInputs: string[]) {}
+  acceptInput(text: string): void { this.textInputs.push(text); }
+  artifact(callId: string): ArtifactReference {
+    const reference = this.steps.find(step => step.id === callId)?.artifacts[0];
+    if (!reference) throw Error('ARTIFACT_UNAVAILABLE');
+    return { ...reference };
+  }
+  diagnosticText(value: unknown): string {
+    const text = boundedString(value, 'text', 32000);
+    if (![...this.textInputs, ...this.steps.map(s => s.observation)].some(source => source.includes(text)))
+      throw Error('EVIDENCE_REQUIRED: 只分析用户输入或工具已读取的日志原文');
+    return text;
+  }
+  record(result: ToolResult, args: Record<string, unknown>, citationIds: string[]): string {
+    const observation = result.error ? limited(`${result.error.code}: ${result.error.message}`, 2000)
+      : limited(JSON.stringify(redactValue(result.data)));
+    const valid = result.status === 'completed' || result.status === 'incomplete';
+    this.steps.push({ id: result.callId, tool: result.toolId, arguments: redactValue(args) as Record<string, unknown>,
+      status: valid ? result.status as 'completed' | 'incomplete' : 'rejected', observation,
+      artifacts: result.artifacts, truncated: result.truncated });
+    if (valid) {
+      this.citations.add(result.callId);
+      // 只允许实际展示给模型的引用，不能使用被截断的候选身份。
+      citationIds.filter(id => observation.includes(JSON.stringify(id))).forEach(id => this.citations.add(id));
+      this.evidence.push({ id: result.callId, source: result.toolId, sourceVersion: CORE_VERSION, inputHash: this.inputHash,
+        contentHash: contentHash(observation), createdAt: new Date().toISOString(),
+        environment: { artifacts: result.artifacts, truncated: result.truncated },
+        ...(result.artifacts[0] ? { artifactPath: result.artifacts[0].path } : {}), result: observation, missing: result.missing });
+    }
+    if (result.status !== 'completed')
+      this.missing.push(`${result.toolId}: ${result.error?.code ?? result.status}`, ...result.missing);
+    return observation;
+  }
+  verify(ids: string[]): string[] {
+    const missing: string[] = [];
+    if (ids.some(id => !this.citations.has(id))) missing.push('模型引用无法与本轮证据匹配');
+    if (this.evidence.length && !ids.length) missing.push('回答没有引用本轮工具证据');
+    return missing;
+  }
+}

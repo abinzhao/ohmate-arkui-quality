@@ -1468,5 +1468,95 @@
     "acquiredAt": "2026-11-02T04:38:27.303148+00:00",
     "depth": 2,
     "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-operate-event"
+  },
+  {
+    "slug": "bpta-application-latency-optimization-cases",
+    "title": "应用时延优化",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-application-latency-optimization-cases",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-application-latency-optimization-cases.md",
+    "textHash": "5d90ecf03228c3f100498879429c15adc923d72b0ee004920d55670bc9107b9c",
+    "acquiredAt": "2026-11-02T04:37:51.706762+00:00",
+    "depth": 1,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-startup-response-optimization"
+  },
+  {
+    "slug": "bpta-best-practices-long-list",
+    "title": "长列表加载丢帧优化",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-best-practices-long-list",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-best-practices-long-list.md",
+    "textHash": "bd86076ef041db9a1ac0f3f9688e03a00f6e760d2e8b987345e05cdc01e8e27a",
+    "acquiredAt": "2026-11-02T04:37:38.654916+00:00",
+    "depth": 1,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-smooth-application-design"
+  },
+  {
+    "slug": "bpta-component-nesting-optimization",
+    "title": "组件嵌套优化",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-component-nesting-optimization",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-component-nesting-optimization.md",
+    "textHash": "7c6744d95423389879631545a9f8827841e2849dd474186efa94e1e787e5f597",
+    "acquiredAt": "2026-11-02T04:37:48.148426+00:00",
+    "depth": 1,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-developing-high-performance-ui"
+  },
+  {
+    "slug": "bpta-improve_grid_performance",
+    "title": "Grid组件加载丢帧优化",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-improve_grid_performance",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-improve_grid_performance.md",
+    "textHash": "d5f2bff816ce72194a3095b6d05cfb33e79386c8faea98149ce7a7b59cc6e19b",
+    "acquiredAt": "2026-11-02T04:37:50.439119+00:00",
+    "depth": 1,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-developing-high-performance-ui"
+  },
+  {
+    "slug": "bpta-lazyforeach-optimization",
+    "title": "懒加载优化性能",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-lazyforeach-optimization",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-lazyforeach-optimization.md",
+    "textHash": "319afbcff444e0fb845ab067f1ee8348617f34fd30091eef356484b620e6daa5",
+    "acquiredAt": "2026-11-02T04:37:48.444290+00:00",
+    "depth": 1,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-developing-high-performance-ui"
+  },
+  {
+    "slug": "bpta-scenario-stability-cppcrash",
+    "title": "CppCrash类问题案例",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-scenario-stability-cppcrash",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-scenario-stability-cppcrash.md",
+    "textHash": "de1bf7b46917397b81c7934a28dcd8827d6f3ef7e4a2a61b07a7215019b1ca7a",
+    "acquiredAt": "2026-11-02T04:38:26.692917+00:00",
+    "depth": 2,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-scenario-stability-exception-exit"
+  },
+  {
+    "slug": "bpta-scenario-stability-jscrash",
+    "title": "JS Crash类问题案例",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-scenario-stability-jscrash",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-scenario-stability-jscrash.md",
+    "textHash": "24b8ee13422af9f4d3853709d3b1dc69c512840e7fe199191445dd7c0c10efaf",
+    "acquiredAt": "2026-11-02T04:38:27.033315+00:00",
+    "depth": 2,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-scenario-stability-exception-exit"
+  },
+  {
+    "slug": "bpta-swiper_high_performance_development_guide",
+    "title": "Swiper组件加载丢帧优化",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-swiper_high_performance_development_guide",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-swiper_high_performance_development_guide.md",
+    "textHash": "43876e11c265c0605ecc3339e64b5a0131528ed491ba942e89d3388db26bc25e",
+    "acquiredAt": "2026-11-02T04:37:50.692832+00:00",
+    "depth": 1,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-developing-high-performance-ui"
+  },
+  {
+    "slug": "bpta-waterflow-performance-optimization",
+    "title": "瀑布流加载丢帧优化",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-waterflow-performance-optimization",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-waterflow-performance-optimization.md",
+    "textHash": "5a1f9d5badae65c6dd3ada5a6d6bd6a60e4a12578fedadd4e44ee55772e5aa63",
+    "acquiredAt": "2026-11-02T04:37:50.145964+00:00",
+    "depth": 1,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-developing-high-performance-ui"
   }
 ]

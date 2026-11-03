@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-const coreFiles = ['LICENSE', 'bridge.mjs', 'hvigor-plugin.cjs', 'knowledge.json.gz', 'ohmate-debug-kit.har', 'restore.mjs'];
+const coreFiles = ['LICENSE', 'NOTICE', 'skills.json', 'bridge.mjs', 'ohmate.mjs', 'launcher.mjs', 'hvigor-plugin.cjs', 'knowledge.json.gz', 'ohmate-debug-kit.har', 'restore.mjs'];
 const equalNames = (actual, expected) => JSON.stringify(actual.toSorted()) === JSON.stringify(expected.toSorted());
 async function ordinaryPath(root, relative) {
   let file = root;
@@ -34,6 +34,29 @@ function unzip(file, args) {
 }
 function contents(file, name) {
   return execFileSync('/usr/bin/unzip', ['-p', file, name], { maxBuffer: 32 * 1024 * 1024 });
+}
+/** Bind host-specific paths at init time, never to the machine that built the ZIP. */
+export async function packageAgentIntegration(root, destination, version) {
+  await validateCore(root, version);
+  const name = `ohmate-agent-integration-${version}.zip`;
+  const stage = await fs.mkdtemp(path.join(destination, 'agent-package-'));
+  try {
+    await fs.mkdir(path.join(stage, 'runtime'));
+    const inputs = new Map([['README.md', path.join(root, 'packages/agent-integrations/resources/README.md')],
+      ...[...coreFiles, 'manifest.json'].map(file => [`runtime/${file}`, path.join(root, 'build/node', file)])]);
+    for (const [relative, source] of inputs) {
+      await fs.copyFile(source, path.join(stage, relative));
+      await fs.utimes(path.join(stage, relative), new Date('2000-01-01T00:00:00Z'), new Date('2000-01-01T00:00:00Z'));
+    }
+    const archive = path.join(stage, name);
+    execFileSync('/usr/bin/zip', ['-Xq', archive, ...[...inputs.keys()].toSorted()], { cwd: stage });
+    unzip(archive, ['-tq']);
+    assert.ok(equalNames(unzip(archive, ['-Z1']).toString().trim().split('\n'), [...inputs.keys()]));
+    for (const [relative, source] of inputs)
+      assert.deepEqual(contents(archive, relative), await fs.readFile(source), `DIST_AGENT_HASH: ${relative}`);
+    await fs.rename(archive, path.join(destination, name));
+    return name;
+  } finally { await fs.rm(stage, { recursive: true, force: true }); }
 }
 export async function packageDistribution(root) {
   const { version } = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
@@ -72,7 +95,8 @@ export async function packageDistribution(root) {
       assert.deepEqual(contents(jar, `core/${name}`), contents(plugin, `ohmate/core/${name}`), `DIST_JAR_HASH: ${name}`);
     await fs.unlink(jar);
     await fs.copyFile(plugin, path.join(stage, pluginName));
-    const harName = `ohmate-debug-kit-${version}.har`, bundleName = `ohmate-integration-${version}.zip`;
+    const harName = `ohmate-debug-kit-${version}.har`, bundleName = `ohmate-integration-${version}.zip`,
+      cliName = `ohmate-cli-${version}.zip`;
     await fs.copyFile(path.join(root, 'build/node/ohmate-debug-kit.har'), path.join(stage, harName));
     const bundle = path.join(stage, 'integration');
     await fs.mkdir(bundle);
@@ -85,13 +109,18 @@ export async function packageDistribution(root) {
     assert.ok(equalNames(unzip(path.join(stage, bundleName), ['-Z1']).toString().trim().split('\n'), [...coreFiles, 'manifest.json']));
     for (const name of [...coreFiles, 'manifest.json'])
       assert.deepEqual(contents(path.join(stage, bundleName), name), await fs.readFile(path.join(bundle, name)));
+    // CLI与无IDE接入包使用同一资源身份，避免维护第二套知识/HAR清单。
+    await fs.copyFile(path.join(stage, bundleName), path.join(stage, cliName));
     await fs.rm(bundle, { recursive: true });
+    const agentName = await packageAgentIntegration(root, stage, version);
     const checksums = {};
-    for (const name of [pluginName, harName, bundleName]) {
+    for (const name of [pluginName, harName, bundleName, cliName, agentName]) {
       const bytes = await fs.readFile(path.join(stage, name));
       checksums[name] = { sha256: hash(bytes), bytes: bytes.length };
     }
-    await fs.writeFile(path.join(stage, 'checksums.json'), JSON.stringify({ schemaVersion: '1.0', version, manifest, files: checksums }, null, 2) + '\n');
+    await fs.writeFile(path.join(stage, 'checksums.json'), JSON.stringify({ schemaVersion: '1.0', version, manifest,
+      runtime: { entry: 'ohmate.mjs', manifestHash: hash(await fs.readFile(path.join(root, 'build/node/manifest.json'))) },
+      files: checksums }, null, 2) + '\n');
     await fs.writeFile(path.join(stage, 'SHA256SUMS'), Object.entries(checksums).map(([name, data]) => `${data.sha256}  ${name}\n`).join(''));
     const destination = path.join(root, 'dist', `ohmate-${version}`);
     await fs.mkdir(path.dirname(destination), { recursive: true });

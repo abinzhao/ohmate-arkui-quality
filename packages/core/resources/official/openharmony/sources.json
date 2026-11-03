@@ -1,0 +1,10 @@
+[
+  {
+    "slug": "errorcode-data-rdb",
+    "title": "关系型数据库错误码",
+    "url": "https://gitee.com/openharmony/docs/raw/master/zh-cn/application-dev/reference/apis-arkdata/errorcode-data-rdb.md",
+    "acquiredAt": "2026-11-02T07:03:42.852Z",
+    "textHash": "43dfbb99e642ac744e5794dcb7916f92811c6953344a47bd89b6e5e568bfcf99",
+    "versionScope": "OpenHarmony docs master 文档快照；未声明固定发布版本，未逐项核对 HarmonyOS API26；使用前核对目标 SDK。"
+  }
+]

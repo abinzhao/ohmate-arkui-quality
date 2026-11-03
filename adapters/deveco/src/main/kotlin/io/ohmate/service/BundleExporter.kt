@@ -8,7 +8,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 object BundleExporter {
-    private val allowed = setOf("bridge.mjs", "hvigor-plugin.cjs", "restore.mjs", "LICENSE", "knowledge.json.gz", "ohmate-debug-kit.har")
+    private val allowed = setOf("bridge.mjs", "ohmate.mjs", "launcher.mjs", "hvigor-plugin.cjs", "restore.mjs", "LICENSE", "NOTICE", "skills.json", "knowledge.json.gz", "ohmate-debug-kit.har")
     fun limit(name: String) = (if (name == "knowledge.json.gz") 24 else 4) * 1024 * 1024
     fun validateFiles(files: Map<String, ByteArray>) {
         require(files.keys == allowed + "manifest.json") { "PACKAGE_FILES" }

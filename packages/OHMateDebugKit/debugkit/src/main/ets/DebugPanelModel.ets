@@ -175,6 +175,8 @@ export class DebugPanelModel {
     if (this.busy || !PANEL_MODULES.some((item: PanelModule) => item.id === id)) { return; }
     this.cancelFieldFocus();
     this.closePlugin(); this.module = id; this.message = ''; this.error = ''; this.detail = undefined; this.crashDetail = undefined;
+    this.requestEditor = false; this.selectedRequest = undefined; this.captureDetail = undefined;
+    this.requestHeaders = ''; this.requestBody = ''; this.closeResource();
     this.paths.clear(); this.paths.pushPath({ name: 'ohmate.' + id });
     this.run(async () => { await this.runtime.configuration.setPanel(id); });
   }
@@ -186,7 +188,7 @@ export class DebugPanelModel {
     if (this.detail) { this.detail = undefined; return true; }
     if (this.crashDetail) { this.showCrash(undefined); return true; }
     if (this.captureDetail) { this.captureDetail = undefined; return true; }
-    if (this.resourceId) { this.resourceId = ''; this.rows = []; this.resourceGeneration++; return true; }
+    if (this.resourceId) { this.closeResource(); return true; }
     if (this.selectedPlugin) { this.closePlugin(); return true; }
     if (this.module) { this.module = ''; this.paths.clear(); return true; }
     this.close(); return true;
@@ -239,7 +241,14 @@ export class DebugPanelModel {
   timeline(): RuntimeEvent[] {
     return filterTimeline(this.replay ? this.replay.session.events : this.events, this.timelineQuery, this.timelineKind);
   }
+  closeResource(): void {
+    // A dismissed read must not publish into a different resource or module.
+    this.resourceGeneration++; this.resourceId = ''; this.loadingRows = false;
+    this.rows = []; this.schema = []; this.offset = 0; this.resourceFilter = '';
+    this.editKey = ''; this.editValue = ''; this.storagePlan = undefined;
+  }
   async readResource(id: string, offset: number = 0): Promise<void> {
+    if (id !== this.resourceId) { this.closeResource(); }
     const generation = ++this.resourceGeneration;
     this.resourceId = id; this.offset = offset; this.loadingRows = true; this.rows = []; this.schema = [];
     try {
@@ -260,7 +269,7 @@ export class DebugPanelModel {
     });
     this.storagePlan = undefined; this.backupText = result.backup;
     this.message = '操作完成' + (result.backup ? '；脱敏备份可另存，不含已移除的敏感值' : '');
-    if (operation === 'delete-resource') { this.resourceId = ''; this.rows = []; return; }
+    if (operation === 'delete-resource') { this.closeResource(); return; }
     await this.readResource(result.resourceId);
   }
   private resetRequestScroll(): void {

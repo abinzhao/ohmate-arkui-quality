@@ -4,8 +4,7 @@ import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { stableHash } from '@ohmate/contracts';
-import { readZipEntries } from '../../core/src/crash-import.js';
-import { discoverParser } from '../../core/src/parser.js';
+import { readZipEntries, discoverParser } from '@ohmate/core';
 import type { KitBuildState, KitModuleState } from './kit-policy.js';
 
 const signatures = ['@ohmate/debug-kit', 'OHMATE_DEBUG_KIT_RUNTIME', 'OHMATE_DEBUG_KIT_RESOURCE',

@@ -1,0 +1,166 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { CORE_VERSION, contentHash, stableHash, type ToolDescriptor, type TextSnapshot } from '@ohmate/contracts';
+import { projectContext, readIntegrationFile } from '@ohmate/core';
+import { ProcessRunner, ToolchainResolver, prepareBuild, verifyBuild, executeBuild, fileIdentity,
+  parseDeviceList, discoverLocalDocs, executeLocalDocs, scaffoldPreview, type ScaffoldOptions, type Capability, type BuildSelection } from '@ohmate/toolchain';
+import { ConfigStore } from '../storage/config.js';
+import { ToolRegistry, type ToolBinding, type ToolHandler } from './registry.js';
+import { SourceReader, sourcePath } from './source.js';
+import { prepareDeviceTool } from './devices.js';
+
+export interface RegisteredTool { descriptor: ToolDescriptor; handler: ToolHandler; binding?: ToolBinding }
+const schema = { type: 'object', additionalProperties: false, properties: {} };
+const descriptor = (id: string, effect: ToolDescriptor['effect'], description: string): ToolDescriptor => ({
+  id, version: CORE_VERSION, description, inputSchema: schema, outputSchema: {}, effect,
+  requiredCapabilities: [id], timeoutMs: effect === 'build' ? 400000 : 30000, outputLimit: 1024 * 1024,
+  resourceLocks: effect === 'build' ? ['toolchain'] : []
+});
+/** Host-owned service: IDE, Agent and CLI register the same tools and cannot supply raw process commands. */
+export class ToolchainService {
+  private readonly runner = new ProcessRunner();
+  constructor(readonly root: string, private readonly bundledPlugin?: string,
+    private readonly selectionOverride: Partial<BuildSelection> = {}) {}
+  close(): Promise<void> { return this.runner.close(); }
+  private async resolve() {
+    const config = await new ConfigStore(this.root).read();
+    const resolver = new ToolchainResolver(this.runner, {
+      node: config.tools.nodePath || undefined, cli: config.tools.cliPath || undefined
+    });
+    return { resolver, config };
+  }
+  async register(registry: ToolRegistry, id: string, signal: AbortSignal): Promise<void> {
+    const { descriptor, handler, binding } = await this.prepare(id, signal);
+    registry.register(descriptor, handler, binding);
+  }
+  async configure(registry: ToolRegistry, signal: AbortSignal, snapshots: TextSnapshot[] = []): Promise<void> {
+    for (const id of ['toolchain.doctor', 'device.list']) await this.register(registry, id, signal);
+    for (const id of ['emulator.list', 'emulator.start', 'emulator.stop', 'device.logs',
+      'localDocs.catalog', 'localDocs.search', 'localDocs.read', 'scaffold.preview']) {
+      try { await this.register(registry, id, signal); }
+      catch { signal.throwIfAborted(); /* Optional CLI capability: unavailable tools stay out of the catalog. */ }
+    }
+    const disk = new SourceReader(this.root, []);
+    try {
+      for (const snapshot of snapshots) {
+        if ((await disk.read(sourcePath(snapshot.file))).contentHash !== snapshot.contentHash) return;
+      }
+    } catch { signal.throwIfAborted(); return; }
+    for (const id of ['toolchain.sync', 'toolchain.build']) {
+      try { await this.register(registry, id, signal); }
+      catch (error) {
+        signal.throwIfAborted();
+        registry.register(descriptor(id, 'build', `当前不可用：${String(error).slice(0, 500)}`), () => { throw error; });
+      }
+    }
+  }
+  async prepare(id: string, signal: AbortSignal): Promise<RegisteredTool> {
+    if (id === 'scaffold.preview') return {
+      descriptor: { ...descriptor(id, 'read', '检查新工程目标并展示官方创建参数；仅预览，不创建工程'),
+        inputSchema: { type: 'object', additionalProperties: false, required: ['target', 'name', 'apiLevel'],
+          properties: { target: { type: 'string', maxLength: 4096 }, name: { type: 'string', maxLength: 50 },
+            apiLevel: { type: 'integer', minimum: 17, maximum: 999 }, bundleName: { type: 'string', maxLength: 200 },
+            deviceType: { enum: ['phone', 'tablet', '2in1', 'car', 'wearable', 'tv'] } } } },
+      handler: async (args, signal) => {
+        const { resolver } = await this.resolve(), snapshot = await resolver.discover(signal);
+        const available = (await resolver.capability(snapshot, 'create', signal)).available;
+        return { data: await scaffoldPreview(args as unknown as ScaffoldOptions, available) };
+      }
+    };
+    if (['localDocs.catalog', 'localDocs.search', 'localDocs.read'].includes(id)) {
+      const { resolver } = await this.resolve(), snapshot = await resolver.discover(signal), docs = await discoverLocalDocs(snapshot);
+      if (!docs.available) throw Error(`LOCAL_DOCS_UNAVAILABLE: ${docs.reason}`);
+      const operation = id.slice('localDocs.'.length) as 'catalog' | 'search' | 'read';
+      return { descriptor: { ...descriptor(id, 'read', '访问本机已安装DevEco文档；不自动下载，不替代内置知识'),
+        timeoutMs: 65000, resourceLocks: ['local-docs'],
+        inputSchema: { type: 'object', additionalProperties: false,
+          required: operation === 'catalog' ? [] : [operation === 'search' ? 'query' : 'id'],
+          properties: operation === 'catalog' ? {} : operation === 'search' ? {
+            query: { type: 'string', minLength: 1, maxLength: 500 }, limit: { type: 'integer', minimum: 1, maximum: 8 }
+          } : { id: { type: 'string', minLength: 1, maxLength: 1024 } } } },
+      handler: async (args, signal) => {
+        const result = await executeLocalDocs(resolver, snapshot, docs, this.root, operation, args, signal);
+        return { data: result, exitCode: result.exitCode, truncated: result.truncated,
+          status: result.status === 'cancelled' ? 'cancelled' : result.status !== 'completed' ? 'failed' :
+            result.truncated ? 'incomplete' : 'completed',
+          missing: result.truncated ? ['本地CLI输出被截断；保留预览，未声称完整原文'] : [] };
+      } };
+    }
+    if (['emulator.list', 'emulator.start', 'emulator.stop', 'device.logs'].includes(id)) {
+      const { resolver, config } = await this.resolve(), snapshot = await resolver.discover(signal);
+      return prepareDeviceTool(id, this.root, resolver, snapshot, config.revision, async () => {
+        if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
+        await resolver.verify(snapshot);
+      }, signal);
+    }
+    if (id === 'toolchain.doctor') return {
+      descriptor: descriptor(id, 'read', '检查本机工具路径、版本和实际可用能力'),
+      handler: async (_args, signal) => {
+        const { resolver } = await this.resolve(), snapshot = await resolver.discover(signal);
+        const capabilities: Record<string, unknown> = {};
+        for (const name of ['log', 'log.parse', 'device.list', 'serve.mcp', 'plugin'] as Capability[])
+          capabilities[name] = await resolver.capability(snapshot, name, signal);
+        return { data: { ...snapshot, capabilities } };
+      }
+    };
+    if (id === 'device.list') return {
+      descriptor: descriptor(id, 'read', '列出已连接设备；不自动启动或选择设备'),
+      handler: async (_args, signal) => {
+        const { resolver } = await this.resolve(), snapshot = await resolver.discover(signal);
+        if (!(await resolver.capability(snapshot, 'device.list', signal)).available) throw Error('DEVICE_CAPABILITY_UNAVAILABLE');
+        await resolver.verify(snapshot);
+        const result = await resolver.cli(snapshot, ['device', 'list', '--format', 'json'], this.root, signal);
+        if (result.status !== 'completed' || result.truncated) throw Error('DEVICE_LIST_FAILED');
+        return { data: { devices: parseDeviceList(result.stdout), toolchainIdentity: snapshot.identity }, exitCode: result.exitCode };
+      }
+    };
+    if (!['toolchain.sync', 'toolchain.build'].includes(id)) throw Error('TOOL_DENIED');
+    const { resolver, config } = await this.resolve(), context = await projectContext(this.root);
+    if (context.status !== 'ready') throw Error('PROJECT_INCOMPLETE');
+    const selection = { ...config.selection, ...this.selectionOverride,
+      product: this.selectionOverride.product ?? (config.selection.product || (context.products.length === 1 ? context.products[0].name : '')) };
+    if (!selection.product) throw Error('BUILD_SELECTION');
+    const snapshot = await resolver.discover(signal);
+    const plan = await prepareBuild(resolver, snapshot, this.root, id === 'toolchain.sync' ? 'sync' : 'build', selection);
+    const integration = await this.integrationIdentity();
+    const verify = async () => {
+      if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
+      if (await this.integrationIdentity() !== integration) throw Error('INTEGRATION_CHANGED');
+      await verifyBuild(resolver, plan);
+    };
+    return {
+      descriptor: descriptor(id, 'build', `${id === 'toolchain.sync' ? '安装依赖并同步' : '构建'} ${selection.product}/${selection.buildMode}；保留质量与生产门禁`),
+      binding: { projectRoot: plan.projectRoot, targets: [plan.projectRoot], executableHash: stableHash([snapshot.identity, plan.identity, integration]),
+        configRevision: config.revision, verify },
+      handler: async (_args, signal) => {
+        await verify();
+        const result = await executeBuild(resolver, plan, signal);
+        return { data: { ...result, selection: plan.selection, toolchainIdentity: snapshot.identity },
+          status: result.status, exitCode: result.exitCode, truncated: result.truncated,
+          missing: result.status === 'completed' ? [] : [`${id}: ${result.status}`] };
+      }
+    };
+  }
+  private async integrationIdentity(): Promise<string> {
+    const source = await readIntegrationFile(this.root, 'hvigorfile.ts');
+    const receipt = await readIntegrationFile(this.root, '.ohmate/integration.json');
+    if (!source) throw Error('INTEGRATION_REQUIRED');
+    if (receipt) {
+      const record = JSON.parse(receipt);
+      const installed = await readIntegrationFile(this.root, '.ohmate/hvigor-plugin.cjs');
+      if (!installed || record.schemaVersion !== '1.0' || record.version !== CORE_VERSION ||
+        record.packageHash !== contentHash(installed) || typeof record.importBlock !== 'string' || !record.importBlock ||
+        typeof record.entryBlock !== 'string' || !record.entryBlock || !source.includes(record.importBlock) || !source.includes(record.entryBlock))
+        throw Error('INTEGRATION_CHANGED');
+      return stableHash([source, receipt, contentHash(installed)]);
+    }
+    // The product's own consumer uses a source-controlled direct import, with no managed receipt.
+    const match = /import\s*\{\s*ohmateQuality\s*\}\s*from\s*['"]([^'"]+)['"]/.exec(source);
+    if (!this.bundledPlugin || !match || !/plugins\s*:\s*\[\s*ohmateQuality\(\)\s*\]/.test(source))
+      throw Error('INTEGRATION_REQUIRED: 请先应用质量接入计划');
+    const imported = await fs.realpath(path.resolve(this.root, match[1]));
+    const actual = await fileIdentity(imported), bundled = await fileIdentity(this.bundledPlugin);
+    if (actual.hash !== bundled.hash) throw Error('INTEGRATION_REQUIRED');
+    return stableHash([source, actual, bundled]);
+  }
+}

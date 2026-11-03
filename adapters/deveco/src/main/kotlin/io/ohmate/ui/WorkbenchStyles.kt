@@ -8,25 +8,25 @@ import javax.swing.*
 
 /** 组件级颜色随宿主主题变化，不写全局 UIManager。 */
 object WorkbenchStyles {
-    val canvas = JBColor(Color(0xF5F6F8), Color(0x1E1F22))
-    val surface = JBColor(Color.WHITE, Color(0x2B2D30))
-    val input = JBColor(Color.WHITE, Color(0x27292D))
-    val card = JBColor(Color(0xFAFAFC), Color(0x252629))
-    val history = JBColor(Color(0xEDEEF1), Color(0x1A1B1E))
-    val elevated = JBColor(Color(0xE6E8ED), Color(0x35373B))
-    val hover = JBColor(Color(0xE0E4EC), Color(0x3A3C40))
-    val line = JBColor(Color(0xDADDE3), Color(0x3E4044))
-    val strongLine = JBColor(Color(0xC4C8D0), Color(0x4A4C50))
-    val text = JBColor(Color(0x252830), Color(0xDFE1E5))
-    val muted = JBColor(Color(0x656D7B), Color(0x9DA0A8))
-    val tertiary = JBColor(Color(0x626B78), Color(0xA4A8B2))
-    val accent = JBColor(Color(0x2869D8), Color(0x4C8DFF))
-    val primaryFill = JBColor(Color(0x2461CE), Color(0x315FC6))
-    val primaryHover = JBColor(Color(0x1E56B8), Color(0x3C70D8))
-    val selection = JBColor(Color(0xE7EFFF), Color(0x293D5D))
-    val danger = JBColor(Color(0xB93838), Color(0xF07878))
-    val warning = JBColor(Color(0x906A13), Color(0xD9A742))
-    val success = JBColor(Color(0x257C4F), Color(0x4CAF7A))
+    val canvas = WorkbenchTokens.canvas
+    val surface = WorkbenchTokens.surface
+    val input = WorkbenchTokens.input
+    val card = WorkbenchTokens.card
+    val history = WorkbenchTokens.history
+    val elevated = WorkbenchTokens.elevated
+    val hover = WorkbenchTokens.hover
+    val line = WorkbenchTokens.line
+    val strongLine = WorkbenchTokens.strongLine
+    val text = WorkbenchTokens.text
+    val muted = WorkbenchTokens.muted
+    val tertiary = WorkbenchTokens.tertiary
+    val accent = WorkbenchTokens.accent
+    val primaryFill = WorkbenchTokens.primaryFill
+    val primaryHover = WorkbenchTokens.primaryHover
+    val selection = WorkbenchTokens.selection
+    val danger = WorkbenchTokens.danger
+    val warning = WorkbenchTokens.warning
+    val success = WorkbenchTokens.success
     fun font(size: Float = 13f, bold: Boolean = false): Font {
         val base = UIUtil.getLabelFont()
         return base.deriveFont(if (bold) Font.BOLD else Font.PLAIN, maxOf(JBUI.scale(11f), base.size2D + JBUI.scale(size - 13f)))
@@ -50,13 +50,50 @@ object WorkbenchStyles {
             putClientProperty("ohmate.ghost", true)
         }
     fun centered(component: JComponent) = JPanel(GridBagLayout()).apply { isOpaque = false; add(component) }
-    fun back(id: String, action: () -> Unit, title: String = WorkbenchText.text("返回", "Back")) =
-        icon(WorkbenchIcons.get("back", 15), title, id, action)
-    fun pageHeader(title: String, id: String, back: () -> Unit) = JPanel(BorderLayout(JBUI.scale(8), 0)).apply {
-        isOpaque = false; border = JBUI.Borders.empty(12)
-        add(centered(WorkbenchStyles.back(id, back)), BorderLayout.WEST)
-        add(label(title, 1, true).apply { minimumSize = Dimension(0, preferredSize.height) }, BorderLayout.CENTER)
+    /** 二级页正文标题；页面名称与返回入口由原生工具窗标题栏承载，这里只给出用途说明。 */
+    fun pageIntro(title: String, intro: String) = object : JPanel(BorderLayout(0, JBUI.scale(6))) {
+        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+        override fun getMinimumSize() = Dimension(0, preferredSize.height)
+    }.apply {
+        isOpaque = false; alignmentX = 0f; border = JBUI.Borders.empty(4, 0, 14, 0)
+        add(QualityText(title, 19f, true).apply { foreground = WorkbenchStyles.text; name = "ohmate.page-title" }, BorderLayout.NORTH)
+        add(QualityText(intro, 12f), BorderLayout.CENTER)
     }
+    /** 低强调文字按钮，对应原型 quiet / text-button。 */
+    fun quiet(button: JButton) = button.apply { putClientProperty("ohmate.ghost", true); foreground = accent }
+    /** 现场状态提示：左侧强调线 + 浅底，状态色区分信息、警告与通过。 */
+    fun notice(title: String, text: String = "", color: Color = accent) = WorkbenchNotice(title, text, color)
+    /** 搜索输入：浅底圆角 + 前置图标；输入框本身保持宿主文本组件以支持 IME 与读屏。 */
+    fun searchField(field: JTextField) = object : WorkbenchSurface(10) {
+        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+        override fun getMinimumSize() = Dimension(0, preferredSize.height)
+    }.apply {
+        background = card; layout = BorderLayout(JBUI.scale(8), 0); border = JBUI.Borders.empty(6, 12)
+        add(JLabel(WorkbenchIcons.get("search", 15, tertiary)), BorderLayout.WEST)
+        field.isOpaque = false; field.border = JBUI.Borders.empty(2, 0); field.background = card
+        add(field, BorderLayout.CENTER)
+    }
+    /** 来源链接样式：浅蓝底等宽文字，点击定位到源码。 */
+    fun sourceLink(text: String, id: String, action: () -> Unit): JButton = button(text, id, action).apply {
+        icon = WorkbenchIcons.get("file-code", 12, accent); iconTextGap = JBUI.scale(6)
+        putClientProperty("ohmate.link", true); foreground = accent
+        font = Font(Font.MONOSPACED, Font.PLAIN, JBUI.scale(11)); border = JBUI.Borders.empty(4, 8)
+    }
+    /** 原型 f-empty：居中图标、标题、说明与可选主操作。 */
+    fun emptyState(icon: String, title: String, body: String, action: JButton? = null) = JPanel().apply {
+        isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS); border = JBUI.Borders.empty(32, 12)
+        add(JLabel(WorkbenchIcons.get(icon, 28, accent)).apply { alignmentX = .5f })
+        add(Box.createVerticalStrut(JBUI.scale(14)))
+        add(centeredText(title, 13.5f, true).apply { alignmentX = .5f })
+        add(Box.createVerticalStrut(JBUI.scale(6)))
+        add(centeredText(body).apply { alignmentX = .5f })
+        action?.let { add(Box.createVerticalStrut(JBUI.scale(16))); add(it.apply { alignmentX = .5f }) }
+    }
+    /** 一组操作按钮，窄宽度时换行。 */
+    fun actions(vararg buttons: JComponent) = object : JPanel(WrapLayout().apply { hgap = JBUI.scale(8); vgap = JBUI.scale(8) }) {
+        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+        override fun getMinimumSize() = Dimension(0, preferredSize.height)
+    }.apply { isOpaque = false; alignmentX = 0f; buttons.forEach(::add) }
     fun centeredText(text: String, size: Float = 11.5f, bold: Boolean = false) = object : JTextPane() {
         init {
             isEditable = false; isFocusable = false; isOpaque = false; border = JBUI.Borders.empty()
@@ -68,7 +105,7 @@ object WorkbenchStyles {
         }
         override fun updateUI() { super.updateUI(); font = WorkbenchStyles.font(size, bold) }
         override fun getPreferredSize(): Dimension {
-            val available = (parent?.width?.takeIf { it > 0 } ?: JBUI.scale(240)).coerceAtLeast(1)
+            val available = (viewportSpan(parent) ?: parent?.width?.takeIf { it > 0 } ?: JBUI.scale(240)).coerceAtLeast(1)
             val root = (ui as? javax.swing.plaf.TextUI)?.getRootView(this) ?: return super.getPreferredSize()
             root.setSize(available.toFloat(), Float.MAX_VALUE)
             return Dimension(available, kotlin.math.ceil(root.getPreferredSpan(javax.swing.text.View.Y_AXIS).toDouble()).toInt())
@@ -99,6 +136,21 @@ object WorkbenchStyles {
             (base.blue * (1 - ratio) + color.blue * ratio).toInt())
     }
     fun rgb(c: Color) = "#%02x%02x%02x".format(c.red, c.green, c.blue)
+    /**
+     * 所在视口的当前宽度扣除 [from] 及各级容器留白，居中内容列按其上限收窄；不在视口中时返回 null。
+     * 换行文字在布局前测量高度，父级宽度此时仍是旧值，所以统一以视口为准。
+     */
+    fun viewportSpan(from: Container?): Int? {
+        var ancestor = from; var padding = 0; var cap = Int.MAX_VALUE
+        while (ancestor != null && ancestor !is JViewport) {
+            if (ancestor is WorkbenchColumn) cap = minOf(cap, JBUI.scale(ancestor.limit) - padding)
+            val insets = if (ancestor is WorkbenchScrollPanel) ancestor.measurementInsets() else ancestor.insets
+            padding += insets.left + insets.right
+            ancestor = ancestor.parent
+        }
+        val extent = (ancestor as? JViewport)?.extentSize?.width?.takeIf { it > 0 } ?: return null
+        return minOf(extent - padding, cap)
+    }
     fun html(body: String, extraCss: String = ""): String {
         val font = font()
         return "<html><head><style>body { font-family: '${TaskCommand.escape(font.family)}'; " +
@@ -113,21 +165,26 @@ object WorkbenchStyles {
     }
 }
 
+/** 原型 f-tabs 胶囊：未选中透明，选中浅蓝底与强调色文字。 */
 private class WorkbenchToggle(text: String, selected: Boolean) : JToggleButton(text, selected) {
     init {
         font = WorkbenchStyles.font(12f); isOpaque = false; isContentAreaFilled = false
         isFocusPainted = false; isBorderPainted = false; isRolloverEnabled = true
-        border = JBUI.Borders.empty(4, 9)
+        border = JBUI.Borders.empty(5, 12)
     }
     override fun updateUI() { super.updateUI(); font = WorkbenchStyles.font(12f) }
     override fun getPreferredSize() = buttonContentSize(this)
     override fun paintComponent(g: Graphics) {
         val copy = g.create() as Graphics2D
         copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-        copy.color = if (isSelected) WorkbenchStyles.selection else if (model.isRollover) WorkbenchStyles.hover else WorkbenchStyles.surface
-        copy.fillRoundRect(0, 0, width, height, JBUI.scale(10), JBUI.scale(10))
-        copy.color = if (isFocusOwner) WorkbenchStyles.accent else WorkbenchStyles.line
-        copy.drawRoundRect(0, 0, width - 1, height - 1, JBUI.scale(10), JBUI.scale(10))
+        if (isSelected || model.isRollover) {
+            copy.color = if (isSelected) WorkbenchStyles.selection else WorkbenchStyles.hover
+            copy.fillRoundRect(0, 0, width, height, height, height)
+        }
+        if (isFocusOwner) {
+            copy.color = WorkbenchStyles.accent; copy.stroke = BasicStroke(JBUI.scale(1.5f))
+            copy.drawRoundRect(1, 1, width - 3, height - 3, height - 2, height - 2)
+        }
         foreground = if (isSelected) WorkbenchStyles.accent else WorkbenchStyles.muted
         super.paintComponent(copy); copy.dispose()
     }
@@ -153,16 +210,21 @@ private class WorkbenchButton(text: String) : JButton(text) {
         if (!isEnabled) copy.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, .45f)
         val primary = getClientProperty("ohmate.primary") == true
         val ghost = getClientProperty("ohmate.ghost") == true
-        val radius = JBUI.scale(if (getClientProperty("ohmate.round") == true) 26 else 12)
-        if (primary || model.isRollover || model.isPressed || isFocusOwner) {
-            copy.color = if (primary) {
-                if (model.isRollover || model.isPressed) WorkbenchStyles.primaryHover else WorkbenchStyles.primaryFill
-            } else WorkbenchStyles.hover
-            copy.fillRoundRect(0, 0, width, height, radius, radius)
+        val link = getClientProperty("ohmate.link") == true
+        val outline = getClientProperty("ohmate.outline") == true
+        val radius = JBUI.scale(if (getClientProperty("ohmate.round") == true) 26 else if (link || outline) 8 else 12)
+        // 原型 f-button：默认浅底无描边；primary 蓝底；ghost 仅悬停时出现底色。
+        val fill = when {
+            primary -> if (model.isRollover || model.isPressed) WorkbenchStyles.primaryHover else WorkbenchStyles.primaryFill
+            link -> if (model.isRollover || model.isPressed) WorkbenchStyles.tint(WorkbenchStyles.accent) else WorkbenchStyles.selection
+            ghost -> if (model.isRollover || model.isPressed) WorkbenchStyles.hover else null
+            outline -> if (model.isRollover || model.isPressed) WorkbenchStyles.hover else WorkbenchStyles.surface
+            else -> if (model.isRollover || model.isPressed) WorkbenchStyles.hover else WorkbenchStyles.card
         }
-        if (!ghost && !primary || isFocusOwner) {
-            copy.color = if (isFocusOwner) WorkbenchStyles.accent else WorkbenchStyles.strongLine
-            if (isFocusOwner) copy.stroke = BasicStroke(JBUI.scale(2f))
+        if (fill != null) { copy.color = fill; copy.fillRoundRect(0, 0, width, height, radius, radius) }
+        if (outline && !isFocusOwner) { copy.color = WorkbenchStyles.line; copy.drawRoundRect(0, 0, width - 1, height - 1, radius, radius) }
+        if (isFocusOwner) {
+            copy.color = WorkbenchStyles.accent; copy.stroke = BasicStroke(JBUI.scale(2f))
             copy.drawRoundRect(1, 1, width - 3, height - 3, radius, radius)
         }
         super.paintComponent(copy); copy.dispose()
@@ -182,7 +244,7 @@ private fun buttonContentSize(button: AbstractButton): Dimension {
         padding.left + padding.right, maxOf(metrics.height, icon?.iconHeight ?: 0) + padding.top + padding.bottom)
 }
 
-open class WorkbenchSurface(radius: Int = 12) : JPanel() {
+open class WorkbenchSurface(radius: Int = 12, private val outlined: Boolean = true) : JPanel() {
     private val arc = radius
     init { isOpaque = false; border = JBUI.Borders.empty(12); background = WorkbenchStyles.surface }
     override fun paintComponent(g: Graphics) {
@@ -190,20 +252,77 @@ open class WorkbenchSurface(radius: Int = 12) : JPanel() {
         graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
         graphics.color = background
         graphics.fillRoundRect(0, 0, width, height, JBUI.scale(arc * 2), JBUI.scale(arc * 2))
-        graphics.color = WorkbenchStyles.line
-        graphics.drawRoundRect(0, 0, width - 1, height - 1, JBUI.scale(arc * 2), JBUI.scale(arc * 2))
+        if (outlined) {
+            graphics.color = WorkbenchStyles.line
+            graphics.drawRoundRect(0, 0, width - 1, height - 1, JBUI.scale(arc * 2), JBUI.scale(arc * 2))
+        }
         graphics.dispose(); super.paintComponent(g)
     }
+}
+
+/** 原型 f-status：左侧强调线 + 浅底；标题、正文与色调可随任务状态更新，空内容时隐藏。 */
+class WorkbenchNotice(title: String = "", text: String = "", tone: Color = WorkbenchStyles.accent) : JPanel(BorderLayout(0, JBUI.scale(3))) {
+    private val heading = QualityText("", 12f, true).apply { foreground = WorkbenchStyles.text }
+    private val body = QualityText("", 11.5f)
+    private var tone = tone
+    val message: String get() = listOf(heading.text, body.text).filter { it.isNotBlank() }.joinToString("\n")
+    init {
+        isOpaque = false; alignmentX = 0f; border = JBUI.Borders.empty(10, 14)
+        add(heading, BorderLayout.NORTH); add(body, BorderLayout.CENTER); update(title, text, tone)
+    }
+    fun update(title: String, text: String = "", tone: Color = WorkbenchStyles.accent) {
+        heading.text = title; heading.isVisible = title.isNotBlank()
+        body.text = text; body.isVisible = text.isNotBlank(); this.tone = tone
+        isVisible = title.isNotBlank() || text.isNotBlank()
+        // 子类内的 accessibleContext 会解析为尚未创建的受保护字段；读屏名称必须经 getter 设置。
+        getAccessibleContext().accessibleName = message; revalidate(); repaint()
+    }
+    override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+    override fun getMinimumSize() = Dimension(0, preferredSize.height)
+    override fun paintComponent(g: Graphics) {
+        val copy = g.create() as Graphics2D
+        copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+        copy.color = if (tone == WorkbenchStyles.accent) WorkbenchStyles.selection else WorkbenchStyles.card
+        copy.fillRoundRect(0, 0, width, height, JBUI.scale(10), JBUI.scale(10))
+        copy.fillRect(0, 0, JBUI.scale(8), height)
+        copy.color = tone; copy.fillRect(0, 0, JBUI.scale(2), height); copy.dispose()
+    }
+}
+
+/** 原型 secondary-page / home-page：内容列限制最大宽度并水平居中，窄工具窗口时铺满。 */
+class WorkbenchColumn(content: JComponent, val limit: Int = WorkbenchTokens.contentWidth) : JPanel(BorderLayout()) {
+    init { isOpaque = false; add(content) }
+    override fun doLayout() {
+        val child = components.firstOrNull() ?: return
+        val available = width - insets.left - insets.right
+        val columnWidth = minOf(available, JBUI.scale(limit)).coerceAtLeast(0)
+        child.setBounds(insets.left + (available - columnWidth) / 2, insets.top, columnWidth, height - insets.top - insets.bottom)
+    }
+    override fun getMinimumSize() = Dimension(0, super.getMinimumSize().height)
 }
 
 /** 单列内容跟随视口宽度，较长指南与表单独立纵向滚动。 */
 open class WorkbenchScrollPanel : JPanel(), Scrollable {
     private var contentBorder: javax.swing.border.EmptyBorder? = null
+    private var measuredWidth = -1
     override fun setBorder(border: javax.swing.border.Border?) {
         if (border == null || border is javax.swing.border.EmptyBorder)
             contentBorder = border as? javax.swing.border.EmptyBorder
         super.setBorder(border)
     }
+    /**
+     * 换行文字的高度取决于宽度，而 BoxLayout 会缓存按旧宽度算出的子项高度；父级在子级被重新布局前就读取这些缓存。
+     * 视口宽度变化时先作废整棵子树，避免缩放后行高残留旧值（过高留白或截断文字）。
+     */
+    private fun refreshForWidth() {
+        val current = (parent as? JViewport)?.extentSize?.width ?: width
+        if (current == measuredWidth) return
+        measuredWidth = current
+        fun clear(container: Container) { container.components.forEach { child -> (child as? Container)?.let(::clear); child.invalidate() } }
+        clear(this)
+    }
+    override fun getPreferredSize(): Dimension { refreshForWidth(); return super.getPreferredSize() }
+    override fun doLayout() { refreshForWidth(); super.doLayout() }
     /** JBViewport 会包装 border，读取包装后的 Insets 会同步 revalidate；测量只读取声明的内容留白。 */
     fun measurementInsets(): Insets = contentBorder?.getBorderInsets(this) ?: Insets(0, 0, 0, 0)
     override fun getPreferredScrollableViewportSize(): Dimension = preferredSize
@@ -214,7 +333,7 @@ open class WorkbenchScrollPanel : JPanel(), Scrollable {
 }
 
 /** 富文本按当前容器宽度计算自然高度，使结果卡片与主滚动区共享滚动。 */
-class WorkbenchHtmlPane : JEditorPane("text/html", "") {
+open class WorkbenchHtmlPane : JEditorPane("text/html", "") {
     init {
         // Swing不支持pre-wrap；允许文本视图按实际视口断行，长签名仍完整可读。
         editorKit = object : javax.swing.text.html.HTMLEditorKit() {
@@ -237,7 +356,9 @@ class WorkbenchHtmlPane : JEditorPane("text/html", "") {
     }
     override fun getScrollableTracksViewportWidth() = true
     override fun getPreferredSize(): Dimension {
-        val available = (parent?.width?.takeIf { it > 0 } ?: width.takeIf { it > 0 } ?: JBUI.scale(300))
+        // 列表渲染器由调用方 setSize 指定宽度；其余按视口当前宽度测量。
+        val available = (if (parent is CellRendererPane) null else WorkbenchStyles.viewportSpan(parent))
+            ?: parent?.width?.takeIf { it > 0 } ?: width.takeIf { it > 0 } ?: JBUI.scale(300)
         val root = (ui as? javax.swing.plaf.TextUI)?.getRootView(this) ?: return super.getPreferredSize()
         root.setSize((available - insets.left - insets.right).coerceAtLeast(40).toFloat(), Float.MAX_VALUE)
         return Dimension(available, kotlin.math.ceil(root.getPreferredSpan(javax.swing.text.View.Y_AXIS).toDouble()).toInt() +

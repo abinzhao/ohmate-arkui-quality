@@ -1,13 +1,12 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { executeTask, discoverFiles, projectContext, sarif, markdownReport, escapeHtml, RULE_VERSION, type DocsData } from '@ohmate/core';
+import { executeTask, discoverFiles, projectContext, sarif, markdownReport, escapeHtml, RULE_VERSION, renderDocsOutputs, type DocsData } from '@ohmate/core';
 import { CORE_VERSION, SCHEMA_VERSION, stableHash, contentHash, type QualityRun } from '@ohmate/contracts';
-import { discoverParser } from '../../core/src/parser.js';
-import { qualityTaskContext } from '../../core/src/quality-task-input.js';
+import { discoverParser, qualityTaskContext, loadFaultRuleLibrary, renderFaultRulesMarkdown } from '@ohmate/core';
 import { verifyExamples } from './examples.js';
 import { registerKitPolicy } from './kit-policy.js';
-export { verifyExamples, exampleCompilePlan } from './examples.js';
+export { verifyExamples, exampleCompilePlan, attributeExampleBuild } from './examples.js';
 export { integrationPlan } from '@ohmate/core';
 export { applyIntegration } from './integration.js';
 
@@ -98,13 +97,26 @@ export function ohmateQuality(options: {
           `<testcase name="${type}" classname="OHMate">${failures.length ?
             `<failure message="Quality gate">${escapeHtml(failures.join('\n'))}</failure>` : ''}</testcase></testsuite>`);
         if (type === 'scan') await fs.writeFile(path.join(output, 'scan.sarif'), JSON.stringify(sarif(run, snapshots.files), null, 2));
-        if (type === 'docs') await fs.writeFile(path.join(output, 'components.html'), (run.data as DocsData).html);
+        if (type === 'docs') {
+          // 站点与机器清单同源；示例编译结果写回后三者一起更新。旧缓存报告缺少清单时按原结果补渲染。
+          const data = run.data as DocsData;
+          if (!data.json || !data.markdown) renderDocsOutputs(run);
+          await fs.writeFile(path.join(output, 'components.html'), data.html);
+          await fs.writeFile(path.join(output, 'components.md'), data.markdown!);
+          await fs.writeFile(path.join(output, 'components.json'), data.json!);
+        }
         if (options.required !== false && (run.status !== 'completed' || run.findings.some(f => f.severity === 'high')))
           throw Error(`QUALITY: ${run.status}，${run.findings.length} 条风险，报告 ${output}`);
       }
       node.registerTask({ name: 'ohmateScan', run: () => execute('scan') });
       node.registerTask({ name: 'ohmateDocs', run: () => execute('docs') });
       node.registerTask({ name: 'ohmateVerifyExamples', run: () => execute('docs', true) });
+      node.registerTask({ name: 'ohmateFaultRules', run: async () => {
+        const library = await loadFaultRuleLibrary(root), output = path.join(root, '.ohmate/reports');
+        await fs.mkdir(output, { recursive: true });
+        await fs.writeFile(path.join(output, 'fault-rules.json'), JSON.stringify(library, null, 2) + '\n');
+        await fs.writeFile(path.join(output, 'fault-rules.md'), renderFaultRulesMarkdown(library));
+      } });
       const kit = registerKitPolicy(node);
       qualityEnabled = kit.qualityEnabled;
       node.registerTask({ name: 'ohmateQuality', dependencies: ['ohmateScan', options.verifyExamples ? 'ohmateVerifyExamples' : 'ohmateDocs'],

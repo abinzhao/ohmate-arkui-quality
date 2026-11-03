@@ -1,36 +1,56 @@
 package io.ohmate.ui
 
+import com.intellij.ide.ActivityTracker
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.wm.ToolWindow
 import com.intellij.openapi.wm.ToolWindowFactory
+import com.intellij.ui.content.Content
 import com.intellij.ui.content.ContentFactory
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.ActionUpdateThread
+import com.intellij.openapi.actionSystem.Toggleable
 import com.intellij.openapi.project.DumbAwareAction
 
 class WorkbenchTitleAction(val actionId: String, zh: String, en: String, icon: String,
+                           private val visible: () -> Boolean = { true }, private val selected: () -> Boolean = { false },
                            private val run: (AnActionEvent) -> Unit) :
-    DumbAwareAction(WorkbenchText.text(zh, en), WorkbenchText.text(zh, en), WorkbenchIcons.get(icon)) {
+    DumbAwareAction(WorkbenchText.text(zh, en), WorkbenchText.text(zh, en), WorkbenchIcons.get(icon, 16, WorkbenchTokens.headerIcon)) {
     override fun actionPerformed(e: AnActionEvent) = run(e)
+    override fun update(e: AnActionEvent) {
+        e.presentation.isEnabledAndVisible = visible()
+        Toggleable.setSelected(e.presentation, selected())
+    }
     override fun getActionUpdateThread() = ActionUpdateThread.EDT
 }
 
+/** 页面名称与唯一返回入口放在宿主工具窗标题栏；内容区不再绘制第二套头部。 */
 class OhmateToolWindowFactory : ToolWindowFactory {
     override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
         val controller = WorkbenchController(project)
-        val content = ContentFactory.getInstance().createContent(controller.panel, "", false)
+        val content = ContentFactory.getInstance().createContent(controller.panel, "", false).apply {
+            isCloseable = false
+            // A single content with a title is drawn as plain header text instead of a tab.
+            putUserData(Content.SIMPLIFIED_TAB_RENDERING_KEY, true)
+        }
         content.setDisposer(controller)
         toolWindow.contentManager.addContent(content)
         // DevEco's new UI hides title actions when inactive; keep this workbench's entry points discoverable.
         toolWindow.component.putClientProperty(
             com.intellij.openapi.wm.impl.content.ToolWindowContentUi.DONT_HIDE_TOOLBAR_IN_HEADER, true)
-        fun action(id: String, zh: String, en: String, icon: String, run: () -> Unit) =
-            WorkbenchTitleAction(id, zh, en, icon) { run() }
+        controller.panel.navigationListener = { title ->
+            if (content.displayName != title) { content.displayName = title; content.description = title.ifEmpty { null } }
+            // Title actions read the navigation state in update(); refresh them with the page.
+            ActivityTracker.getInstance().inc()
+        }
+        val panel = controller.panel
+        fun action(id: String, zh: String, en: String, icon: String, selected: () -> Boolean = { false }, run: () -> Unit) =
+            WorkbenchTitleAction(id, zh, en, icon, selected = selected) { run() }
         toolWindow.setTitleActions(listOf(
-            action("ohmate.open-history", "任务历史", "Task history", "menu", controller::showHistory),
-            action("ohmate.new-task", "新会话", "New session", "add", controller::newTask),
-            action("ohmate.open-documents", "组件文档", "Component docs", "document", controller::showDocuments),
-            action("ohmate.open-settings", "设置", "Settings", "settings", controller::showSettings)
+            WorkbenchTitleAction("ohmate.back", "返回 · Esc", "Back · Esc", "arrow-left", panel::canGoBack) { panel.back() },
+            action("ohmate.open-history", "任务历史", "Task history", "panel", panel::historyVisible, controller::showHistory),
+            action("ohmate.new-task", "新会话", "New session", "pen", run = controller::newTask),
+            action("ohmate.open-documents", "组件文档", "Component docs", "book", { panel.page == "documents" }, controller::showDocuments),
+            action("ohmate.open-settings", "设置", "Settings", "settings", { panel.page == "settings" }, controller::showSettings)
         ))
         controller.initialize()
     }

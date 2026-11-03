@@ -69,7 +69,8 @@ export function auditDataset(dataset: EvaluationDataset, context: EvaluationAudi
       if (!/^https:\/\/[^/]+\/.+/.test(p.url) || !hashPattern.test(p.sourceHash)) missing.push('SOURCE_IDENTITY');
       if (!p.independent) missing.push('NOT_INDEPENDENT');
       if (!Array.isArray(p.contamination) || p.contamination.length ||
-        knownHashes.has(c.inputHash) || knownHashes.has(p.sourceHash) || knownUrls.has(normalizedUrl(p.url)))
+        knownHashes.has(c.inputHash) || !!c.contextHash && knownHashes.has(c.contextHash) ||
+        knownHashes.has(p.sourceHash) || knownUrls.has(normalizedUrl(p.url)))
         missing.push('KNOWLEDGE_OR_DEVELOPMENT_OVERLAP');
       if (!present(p.reviewerId) || context.authorIds.includes(p.reviewerId)) missing.push('INDEPENDENT_REVIEWER_MISSING');
       const reviewed = Date.parse(p.reviewedAt), acquired = Date.parse(p.acquiredAt);
@@ -98,6 +99,12 @@ export function evaluateOutcomes(cases: EvaluationCase[], outcomes: EvaluationOu
   }
   let expected = 0, detected = 0, falsePositives = 0, actualCount = 0, scanTotal = 0;
   let total = 0, correct = 0, answered = 0, refused = 0;
+  const rules = new Map<string, { task: 'scan' | 'crash'; ruleId: string; expected: number; matched: number; falsePositives: number }>();
+  const rule = (task: 'scan' | 'crash', ruleId: string) => {
+    const key = `${task}:${ruleId}`;
+    if (!rules.has(key)) rules.set(key, { task, ruleId, expected: 0, matched: 0, falsePositives: 0 });
+    return rules.get(key)!;
+  };
   const details = cases.map(c => {
     const outcome = map.get(c.id) ?? { id: c.id, status: 'failed', error: '未返回结果' };
     if (c.task === 'scan') {
@@ -124,6 +131,11 @@ export function evaluateOutcomes(cases: EvaluationCase[], outcomes: EvaluationOu
       let matches = 0;
       for (let i = 0; i < truth.length; i++) if (match(i, new Set())) matches++;
       detected += matches; falsePositives += findings.length - matches;
+      for (const f of truth) rule('scan', f.ruleId).expected++;
+      for (const [index, f] of findings.entries()) {
+        const tally = rule('scan', f.ruleId);
+        if (owners.has(index)) tally.matched++; else tally.falsePositives++;
+      }
       return { ...outcome, task: c.task, expected: truth.length, detected: matches, falsePositives: findings.length - matches };
     }
     total++;
@@ -132,9 +144,14 @@ export function evaluateOutcomes(cases: EvaluationCase[], outcomes: EvaluationOu
     if (outcome.modelStatus === 'refused') refused++;
     const matched = answer && outcome.pattern === c.expectedPattern;
     if (matched) correct++;
+    const tally = rule('crash', c.expectedPattern!); tally.expected++;
+    if (matched) tally.matched++;
+    else if (answer) rule('crash', outcome.pattern!).falsePositives++;
     return { ...outcome, task: c.task, expectedPattern: c.expectedPattern, correct: matched, answered: answer };
   });
   return { denominatorHash: stableHash(cases), cases: details,
+    byRule: [...rules.values()].sort((a, b) => `${a.task}:${a.ruleId}`.localeCompare(`${b.task}:${b.ruleId}`))
+      .map(r => ({ ...r, rate: r.expected ? r.matched / r.expected : null })),
     scan: { total: scanTotal, expected, detected, falsePositives, falseNegatives: expected - detected,
       discoveryRate: expected ? detected / expected : null, precision: actualCount ? detected / actualCount : null },
     crash: { total, correct, answered, refused, top1Rate: total ? correct / total : null,

@@ -3,10 +3,10 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { contentHash, type QualityRun } from '@ohmate/contracts';
-import { type DocsData, type ArkExample, projectContext, withinRoot, renderDocsHtml, renderDocsMarkdown, integrationPlan } from '@ohmate/core';
+import { type DocsData, type ArkExample, projectContext, withinRoot, renderDocsOutputs, integrationPlan } from '@ohmate/core';
 import { applyIntegration } from './integration.js';
 
-export interface CompileGroup { modulePath: string; examples: ArkExample[]; entryText: string }
+export interface CompileGroup { modulePath: string; examples: ArkExample[]; pages: string[] }
 /** Repository demo imports the shipped build plugin from its parent; preserve that dependency in isolation. */
 export async function copyExampleBuildDependency(root: string, scratch: string): Promise<void> {
   const script = path.join(scratch, 'hvigorfile.ts');
@@ -25,7 +25,7 @@ export async function copyExampleBuildDependency(root: string, scratch: string):
     imported[0].replace(imported[2], './.ohmate-example-build/hvigor-plugin.cjs') +
     text.slice(imported.index + imported[0].length));
 }
-/** 每个生成示例都由验证页实际引用，避免仅把未参与编译的文件放入工程。 */
+/** 示例本身是 @Entry 页面；临时副本把每个示例登记为页面，确保全部参与真实编译。 */
 export function exampleCompilePlan(run: QualityRun): CompileGroup[] {
   if (run.taskType !== 'docs') throw Error('TASK: 只支持文档示例');
   const data = run.data as DocsData, groups = new Map<string, ArkExample[]>();
@@ -37,11 +37,17 @@ export function exampleCompilePlan(run: QualityRun): CompileGroup[] {
     groups.get(modulePath)!.push(example);
   }
   return [...groups.entries()].map(([modulePath, examples]) => ({
-    modulePath, examples,
-    entryText: examples.map((e, i) => `import { OHMate_${e.symbolId.slice(0, 12)} as Example${i} } from '../ohmate_examples/${path.posix.basename(e.file, '.ets')}';`).join('\n') +
-      '\n\n@Entry\n@ComponentV2\nstruct OHMateVerification {\n  build() {\n    Column() {\n' +
-      examples.map((_, i) => `      Example${i}()`).join('\n') + '\n    }\n  }\n}\n'
+    modulePath, examples, pages: examples.map(e => `ohmate_examples/${path.posix.basename(e.file, '.ets')}`)
   }));
+}
+/** 构建失败时只把日志点名的示例记为失败；未点名示例无法确认，保持未验证。 */
+export function attributeExampleBuild(examples: ArkExample[], exitCode: number, log: string): void {
+  for (const example of examples) {
+    if (exitCode === 0) { example.status = 'passed'; delete example.reason; continue; }
+    const named = log.includes(path.posix.basename(example.file));
+    example.status = named ? 'failed' : 'unverified';
+    example.reason = named ? '真实 Hvigor 编译报告该示例错误，请查看构建日志' : '同批构建失败但日志未指向该示例；修复构建后重新验证';
+  }
 }
 /** 只在临时副本编译；进程参数为数组，日志有界，取消/超时会终止拥有的构建子进程。 */
 export async function verifyExamples(root: string, run: QualityRun, options: {
@@ -79,14 +85,17 @@ export async function verifyExamples(root: string, run: QualityRun, options: {
       for (const example of group.examples) {
         const file = path.join(scratch, example.file);
         await fs.mkdir(path.dirname(file), { recursive: true });
-        await fs.writeFile(file, example.text, { flag: 'wx' });
+        await withinRoot(scratch, path.posix.dirname(example.file));
+        // 副本可能已含 IDE 预览创建的同名示例；只覆盖临时副本中的普通文件。
+        const existing = await fs.lstat(file).catch(() => undefined);
+        if (existing && (!existing.isFile() || existing.isSymbolicLink())) throw Error('PATH: 示例路径不是普通文件');
+        await fs.writeFile(file, example.text);
       }
-      const entry = path.join(scratch, group.modulePath, 'src/main/ets/pages/OHMateVerification.ets');
-      await fs.mkdir(path.dirname(entry), { recursive: true });
-      await fs.writeFile(entry, group.entryText, { flag: 'wx' });
-      const profile = path.join(scratch, group.modulePath, 'src/main/resources/base/profile/main_pages.json');
+      const relativeProfile = `${group.modulePath}/src/main/resources/base/profile/main_pages.json`;
+      const profile = await withinRoot(scratch, relativeProfile);
       const pages = JSON.parse(await fs.readFile(profile, 'utf8')) as { src: string[] };
-      pages.src.push('pages/OHMateVerification');
+      if (!Array.isArray(pages.src)) throw Error('PAGES: main_pages.json 缺少 src');
+      pages.src.push(...group.pages.filter(page => !pages.src.includes(page)));
       await fs.writeFile(profile, JSON.stringify(pages, null, 2));
     }
     exitCode = await new Promise<number>((resolve, reject) => {
@@ -119,14 +128,10 @@ export async function verifyExamples(root: string, run: QualityRun, options: {
       });
       if (options.signal?.aborted) stop();
     });
-    for (const group of groups) for (const example of group.examples) {
-      example.status = exitCode === 0 ? 'passed' : 'failed';
-      if (exitCode !== 0) example.reason = '真实 Hvigor 编译失败，请查看构建日志';
-    }
+    attributeExampleBuild(groups.flatMap(group => group.examples), exitCode, log);
     if (exitCode !== 0) run.status = 'failed';
     run.environment.exampleCompilation = { product, buildMode: options.buildMode ?? 'debug', contextHash: context.inputHash, exitCode };
-    data.html = renderDocsHtml(run);
-    data.markdown = renderDocsMarkdown(run);
+    renderDocsOutputs(run);
     return { exitCode, log, examples: data.examples, environment: { product, buildMode: options.buildMode ?? 'debug', contextHash: context.inputHash } };
   } finally { await fs.rm(temp, { recursive: true, force: true }); }
 }

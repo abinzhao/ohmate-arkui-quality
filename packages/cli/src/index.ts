@@ -1,0 +1,135 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { CORE_VERSION, type QualityRun, type ToolResult } from '@ohmate/contracts';
+import { serveMcp, redactValue } from '@ohmate/agent-runtime';
+import { parseArguments, commands, commandOptions, required, integer, type Command } from './arguments.js';
+import { CliHost, type CliResources } from './host.js';
+import { TerminalControls, readInput, emit, outcome, failure, exitCode, type CliIO, type CliResult } from './io.js';
+import { extensionCommand } from './extensions.js';
+import { agentCommand, AgentOutput } from './agent.js';
+import { initCommand } from './init.js';
+import { runtimeCommand } from './runtime.js';
+import { memoryCommand } from './memory.js';
+import { evolutionCommand } from './evolution.js';
+export type { CliResources, CliIO, CliResult };
+export { parseArguments };
+
+function fromTool(result: ToolResult): CliResult {
+  const unavailable = result.error && /UNAVAILABLE|INCOMPLETE|_REQUIRED$/.test(result.error.code);
+  return outcome(result, unavailable ? 'incomplete' : result.status, result.error?.code ??
+    (result.status === 'completed' ? 'OK' : result.status === 'requiresApproval' ? 'REQUIRES_APPROVAL' : 'INCOMPLETE'), result.missing);
+}
+async function deterministic(command: Command, host: CliHost, io: CliIO): Promise<CliResult> {
+  const o = command.options;
+  if (command.name === 'init') return initCommand(command, host, io);
+  if (command.name.startsWith('runtime ')) return runtimeCommand(command, host, io);
+  if (command.name.startsWith('memory ')) return memoryCommand(command, host, io);
+  if (command.name.startsWith('evolution ')) return evolutionCommand(command, host, io);
+  const call = async (id: string, args: Record<string, unknown> = {}) => fromTool(await host.call(id, args, io.signal));
+  if (command.name === 'doctor') return fromTool(await host.runTool('toolchain.doctor',
+    (registry, signal) => host.toolchain.register(registry, 'toolchain.doctor', signal), io.signal));
+  if (command.name === 'scan') return call(o.file ? 'quality.scan' : 'quality.projectScan', o.file ? { path: o.file } : {});
+  if (command.name.startsWith('rules ')) return call('knowledge.rules', command.name === 'rules read' ?
+    { id: command.args[0], ...(o.hash ? { sourceHash: o.hash } : {}) } :
+    { offset: integer(command, 'offset', 0, 10000, 0), limit: integer(command, 'limit', 1, 100, 40) });
+  if (command.name.startsWith('docs ')) {
+    const operation = command.name.split(' ')[1], local = o.source === 'deveco', prefix = local ? 'localDocs' : 'knowledge';
+    if (operation === 'search') return call(`${prefix}.search`, { query: command.args[0] });
+    if (operation === 'catalog') return call(`${prefix}.catalog`, local ? {} : {
+      offset: integer(command, 'offset', 0, 12000, 0), limit: integer(command, 'limit', 1, 100, 40) });
+    if (local) return call(`${prefix}.read`, { id: command.args[0] });
+    const id = command.args[0], embeddedHash = /^kbdoc-\d+-([a-f0-9]{64})$/.exec(id)?.[1];
+    if (!embeddedHash) throw Error('CLI_ARGUMENT: 请使用docs catalog/search返回的document id');
+    const startLine = integer(command, 'start', 1, Number.MAX_SAFE_INTEGER, 1)!;
+    return call('knowledge.read', { id, sourceHash: o.hash ?? embeddedHash, startLine,
+      endLine: integer(command, 'end', startLine, startLine + 199, startLine + 119) });
+  }
+  if (command.name === 'analyze') {
+    const text = await readInput(required(command, 'input'), io, 32000);
+    return call(o.kind === 'diagnostics' ? 'diagnostics.analyze' : o.kind === 'build' ? 'build.analyze' : 'crash.analyze', { text });
+  }
+  if (command.name === 'sync' || command.name === 'build') return fromTool(await host.runTool(`toolchain.${command.name}`,
+    (registry, signal) => host.toolchain.register(registry, `toolchain.${command.name}`, signal), io.signal));
+  if (command.name === 'device list' || command.name === 'emulator list') return call(command.name.replace(' ', '.'));
+  if (command.name === 'emulator start' || command.name === 'emulator stop')
+    return call(command.name.replace(' ', '.'), { name: required(command, 'name') });
+  if (command.name === 'logs') return call('device.logs', {
+    device: required(command, 'device'), bundleName: required(command, 'bundle'), level: o.level ?? 'I',
+    tail: integer(command, 'tail', 1, 2000, 200), followSeconds: integer(command, 'follow', 0, 300, 0),
+    fromSeconds: integer(command, 'from', 1, 86400, 60), toSeconds: integer(command, 'to', 0, 86399, 0)
+  });
+  if (command.name === 'scaffold preview') return call('scaffold.preview', {
+    name: required(command, 'name'), target: path.resolve(required(command, 'target')),
+    apiLevel: integer(command, 'api', 17, 999, 26), deviceType: o['device-type'] ?? 'phone',
+    ...(o.bundle ? { bundleName: o.bundle } : {})
+  });
+  if (command.name === 'skills list') return call('skills.list');
+  if (command.name === 'skills show') {
+    if (o.path) {
+      const body = await host.call('skills.read', { key: command.args[0] }, io.signal);
+      if (body.status !== 'completed') return fromTool(body);
+    }
+    return call('skills.read', { key: command.args[0], ...(o.path ? { path: o.path } : {}) });
+  }
+  return extensionCommand(command, host, io);
+}
+
+/** 单条CLI输出与MCP/Agent事件流分开；关闭资源失败时不能输出成功。 */
+export async function runCli(argv: string[], io: CliIO, resources: CliResources = {
+  resources: fileURLToPath(new URL('.', import.meta.url)), workerEntry: new URL('./ohmate.mjs', import.meta.url)
+}): Promise<number> {
+  const controller = new AbortController();
+  io = { ...io, signal: AbortSignal.any([io.signal, controller.signal]) };
+  const terminal = new TerminalControls(io, () => controller.abort(Error('CANCELLED')));
+  let command: Command | undefined, host: CliHost | undefined, result: CliResult = outcome(null);
+  let agent: AgentOutput | undefined, report: QualityRun | undefined, mcp = false;
+  try {
+    command = parseArguments(argv);
+    io.signal.throwIfAborted();
+    if (command.name === 'help') result = outcome({ version: CORE_VERSION, commands, commandOptions,
+      usage: 'ohmate <command> [--project <root>] [--format json|text]',
+      approval: '副作用需TTY审阅。安装/配置默认只预览，--apply开启TTY确认；不支持--yes。',
+      input: 'analyze --input <file|->；logs必须提供--device与--bundle；agent --events支持stdin JSON steer/cancel。',
+      runtime: 'runtime install <已解包目录> --release <精确版本> --manifest-hash <manifest.json的SHA256> [--home <安装基目录>] [--apply]；默认~/.ohmate/runtime。check核验，use <hash>回退，remove解除活动版本，recover恢复未完成事务。',
+      formats: '普通JSON为schemaVersion1.0；agent --events为Bridge2.0 NDJSON；serve mcp仅JSON-RPC。' });
+    else if (command.name === 'version') result = outcome({ version: CORE_VERSION });
+    else {
+      const root = await fs.realpath(path.resolve(String(command.options.project ?? process.cwd())));
+      if (!(await fs.stat(root)).isDirectory()) throw Error('PROJECT_DIRECTORY');
+      const interactive = terminal.interactive && (command.options.apply === true || command.name === 'agent');
+      host = new CliHost(root, resources, {
+        ...(command.options.product ? { product: String(command.options.product) } : {}),
+        ...(command.options.mode ? { buildMode: command.options.mode as 'debug' | 'release' } : {})
+      }, interactive ? terminal.approve : undefined);
+      if (command.name === 'serve mcp') {
+        mcp = true;
+        const abort = () => io.input.destroy();
+        io.signal.addEventListener('abort', abort, { once: true });
+        try { await serveMcp(host.app, io.input, io.output); }
+        finally { io.signal.removeEventListener('abort', abort); }
+      } else if (command.name === 'agent') {
+        agent = new AgentOutput(host, command, io);
+        report = await agentCommand(command, host, io, terminal, agent);
+        result = outcome(report, report.status, report.status === 'completed' ? 'OK' : 'INCOMPLETE', report.missing);
+      } else result = await deterministic(command, host, io);
+    }
+  } catch (error) { result = failure(error, io.signal); }
+  finally {
+    terminal.close();
+    try { await host?.close(); } catch (error) { report = undefined; result = failure(error, new AbortController().signal); }
+  }
+  if (io.signal.aborted && result.status !== 'failed') result = outcome(report ?? null, 'cancelled', 'CANCELLED');
+  if (mcp) {
+    if (result.status === 'failed') await emit(io.error, result);
+    return exitCode(result.status);
+  }
+  if (command?.options.events && agent) {
+    if (report) await agent.finish(report); else await agent.fail(result.code, result.status === 'cancelled');
+  } else if (command?.options.format === 'text') {
+    await new Promise<void>((resolve, reject) => io.output.write(
+      `${result.status} · ${result.code}\n${JSON.stringify(redactValue(result.data), null, 2)}\n${String(redactValue(result.missing.join('\n')))}\n`,
+      error => error ? reject(error) : resolve()));
+  } else await emit(io.output, result);
+  return exitCode(result.status);
+}

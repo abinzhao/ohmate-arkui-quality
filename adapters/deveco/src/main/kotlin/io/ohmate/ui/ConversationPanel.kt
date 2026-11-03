@@ -11,9 +11,10 @@ class ConversationPanel : JPanel(BorderLayout(0, JBUI.scale(10))) {
     private val history = WorkbenchHtmlPane().apply { name = "ohmate.conversation-history"; isOpaque = false; isEditable = false }
     private val response = WorkbenchHtmlPane().apply { name = "ohmate.conversation-answer"; isOpaque = false; isEditable = false }
     private val observations = WorkbenchHtmlPane().apply { name = "ohmate.conversation-tools"; isOpaque = false; isEditable = false }
-    private val toggle = WorkbenchStyles.button("", "ohmate.conversation-expand") {
+    // 原型 process：折叠的分析过程，默认收起；展开后列出工具观察。
+    private val toggle = WorkbenchStyles.quiet(WorkbenchStyles.button("", "ohmate.conversation-expand") {
         expanded = !expanded; renderTools()
-    }
+    }).apply { foreground = WorkbenchStyles.muted; font = WorkbenchStyles.font(11f); border = JBUI.Borders.empty(4, 2) }
     private val toolBox = JPanel(BorderLayout(0, JBUI.scale(6))).apply {
         isOpaque = false
         add(JPanel(WrapLayout()).apply { isOpaque = false; add(toggle) }, BorderLayout.NORTH)
@@ -22,9 +23,10 @@ class ConversationPanel : JPanel(BorderLayout(0, JBUI.scale(10))) {
     private var expanded = false
     private var current: QualityTask? = null
     private var report: JsonObject? = null
-    private var eventCount = -1
+    private var eventCount = -1L
     private var currentStatus = ""
     private var toolText = ""
+    private var stepCount = 0
     init {
         name = "ohmate.conversation"; isOpaque = false
         add(history, BorderLayout.NORTH)
@@ -33,12 +35,23 @@ class ConversationPanel : JPanel(BorderLayout(0, JBUI.scale(10))) {
         }, BorderLayout.CENTER)
     }
     fun update(task: QualityTask?, force: Boolean = false) {
-        if (!force && task === current && task?.result === report && task?.agentEvents?.size == eventCount && task.status == currentStatus) return
+        if (!force && task === current && task?.result === report && task?.interaction?.revision == eventCount && task.status == currentStatus) return
         if (task !== current) expanded = false
-        current = task; report = task?.result; eventCount = task?.agentEvents?.size ?: 0; currentStatus = task?.status ?: ""
+        current = task; report = task?.result; eventCount = task?.interaction?.revision ?: 0; currentStatus = task?.status ?: ""
         val data = report?.getAsJsonObject("data") ?: task?.conversation
         val messages = data?.getAsJsonArray("history")
         val html = buildString {
+            val snapshot = task?.conversation
+            if (snapshot?.has("provider") == true) {
+                append("<p><small>${TaskCommand.escape(snapshot.getAsJsonObject("provider")?.get("model")?.asString.orEmpty())} · ")
+                append(WorkbenchText.text("文本输入 · 配置版本 ", "Text input · Config revision "))
+                append(snapshot.get("configRevision")?.asLong ?: 0); append("</small></p>")
+                snapshot.getAsJsonArray("references")?.forEach { item ->
+                    val source = item.asJsonObject
+                    append("<p><code>${TaskCommand.escape(source.get("file").asString)} · ${source.get("contentHash").asString.take(12)}</code></p>")
+                }
+                snapshot.getAsJsonArray("selectedSkills")?.forEach { append("<p>Skill · ${TaskCommand.escape(it.asString)}</p>") }
+            }
             messages?.toList()?.takeLast(12)?.forEach { entry ->
                 val message = entry.asJsonObject
                 val label = if (message.get("role")?.asString == "user") WorkbenchText.text("你", "You") else "OHMate"
@@ -56,16 +69,25 @@ class ConversationPanel : JPanel(BorderLayout(0, JBUI.scale(10))) {
             val step = it.asJsonObject
             "${step.get("id").asString} · ${step.get("tool").asString} · ${step.get("status").asString}\n${step.get("observation").asString}"
         } ?: task?.agentEvents?.joinToString("\n\n") { it.get("text")?.asString ?: "" } ?: ""
+        stepCount = steps?.size() ?: task?.agentEvents?.size ?: 0
         renderTools(); revalidate()
     }
+    /** 原型 message-user 右侧浅底气泡；回答为无底色正文，避免与用户输入混淆。 */
     private fun bubble(label: String, text: String, user: Boolean): String {
-        val color = "#%06x".format((if (user) WorkbenchStyles.selection else WorkbenchStyles.card).rgb and 0xffffff)
         val body = TaskCommand.markdown(text.take(16000)).removePrefix("<html><body>").removeSuffix("</body></html>")
-        return "<div style='background-color:$color;padding:10px;margin-bottom:12px'><p><b>${TaskCommand.escape(label)}</b></p>$body</div>"
+        if (!user) return "<div style='margin-bottom:12px'><p style='color:${WorkbenchStyles.rgb(WorkbenchStyles.tertiary)}'>" +
+            "${TaskCommand.escape(label)}</p>$body</div>"
+        val color = WorkbenchStyles.rgb(WorkbenchStyles.card)
+        return "<table width='100%' cellspacing='0' cellpadding='0'><tr><td width='8%'></td>" +
+            "<td align='right'><div style='background-color:$color;padding:10px 14px;margin-bottom:12px'>$body</div></td></tr></table>"
     }
     private fun renderTools() {
         toolBox.isVisible = toolText.isNotEmpty()
-        toggle.text = if (expanded) WorkbenchText.text("收起分析过程", "Hide analysis steps") else WorkbenchText.text("查看分析过程", "Show analysis steps")
+        val count = if (stepCount > 0) WorkbenchText.text(" · $stepCount 步", " · $stepCount steps") else ""
+        toggle.text = (if (expanded) WorkbenchText.text("收起分析过程", "Hide analysis steps") else WorkbenchText.text("查看分析过程", "Show analysis steps")) + count
+        toggle.icon = WorkbenchIcons.get(if (expanded) "chevron" else "chevron-right", 12, WorkbenchStyles.muted)
+        toggle.iconTextGap = JBUI.scale(6)
+        toggle.accessibleContext.accessibleName = toggle.text
         observations.isVisible = expanded
         if (expanded) observations.text = WorkbenchStyles.html(TaskCommand.markdown(toolText.take(64000)))
         revalidate(); repaint()

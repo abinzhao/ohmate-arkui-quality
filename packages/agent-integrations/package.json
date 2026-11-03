@@ -1,0 +1,8 @@
+{
+  "name": "@ohmate/agent-integrations",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/hosts.ts", "./skills": "./src/skills.mjs" },
+  "dependencies": { "@ohmate/contracts": "workspace:*" }
+}

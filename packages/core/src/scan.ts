@@ -15,12 +15,13 @@ export interface ScanInput {
   parserPath?: string; configurationHash?: string;
   scanScope?: 'current-file' | 'project'; qualityFiles?: TextSnapshot[]; qualityOptions?: QualityOptions;
   sdkDeclarationsPath?: string; signal?: AbortSignal;
+  sourceMode?: 'file' | 'arkui-body';
 }
 const components = new Set(['Column', 'Row', 'Stack', 'Flex', 'Text', 'Button', 'Image', 'List', 'ListItem',
   'Grid', 'GridItem', 'Scroll', 'Swiper', 'Tabs', 'TabContent', 'Navigation', 'NavDestination',
   'TextInput', 'TextArea', 'Toggle', 'Checkbox', 'Progress', 'LoadingProgress', 'Blank', 'Divider', 'Select', 'Slider']);
 const reactive = new Set(['State', 'Local', 'Param', 'Prop', 'Link', 'ObjectLink', 'Provide', 'Consume']);
-export const RULE_VERSION = '0.4.0';
+export const RULE_VERSION = '0.6.0';
 const englishRules: Record<string, [string, string]> = {
   'ARKUI-NESTING-DEPTH': ['Component nesting exceeds the configured review depth.',
     'Review layout responsibilities and reusable boundaries; static nesting does not prove runtime jank.'],
@@ -40,6 +41,8 @@ const englishRules: Record<string, [string, string]> = {
 
 /** 扫描只消费原始快照并返回结果/编辑计划，不写用户源码。 */
 export async function scan(input: ScanInput): Promise<QualityRun> {
+  if (input.sourceMode !== undefined && !['file', 'arkui-body'].includes(input.sourceMode)) throw Error('INPUT: sourceMode');
+  if (input.sourceMode === 'arkui-body') return scanBody(input);
   const startedAt = new Date().toISOString();
   if (input.scanScope !== undefined && !['current-file', 'project'].includes(input.scanScope)) throw Error('INPUT: scanScope');
   const limits = qualityLimits(input.qualityOptions);
@@ -256,4 +259,55 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
     if (input.signal?.aborted || e instanceof Error && e.message === 'CANCELLED') { run.status = 'cancelled'; return finish(); }
     throw e;
   }
+}
+
+/** An explicit parse context for pasted build bodies. It never changes a source file or supplies missing symbols. */
+async function scanBody(input: ScanInput): Promise<QualityRun> {
+  const snapshots = validateSnapshots(input.files);
+  if (snapshots.length !== 1 || !snapshots[0].file.endsWith('.ets') || input.scanScope === 'project' || input.qualityFiles?.length)
+    throw Error('INPUT: arkui-body requires one ETS snippet without project scope');
+  const snapshot = snapshots[0], prefix = '@ComponentV2 struct __OHMateSnippet { build() {\n';
+  const text = `${prefix}${snapshot.text}\n} }`;
+  const run = await scan({ ...input, sourceMode: 'file', files: [{ ...snapshot, text, contentHash: contentHash(text) }] });
+  // Closing the supplied context and injecting declarations must not manufacture a valid snippet.
+  if (!run.errors.length && run.status !== 'cancelled' && run.environment.parserVersion) {
+    const parser = discoverParser(input.parserPath), file = parser.parse(snapshot.file, text), k = parser.SyntaxKind;
+    const component = file.statements[0];
+    const members = component?.members?.filter((m: AstNode) => m.kind !== k.Constructor);
+    if (file.statements.length !== 1 || component.kind !== k.StructDeclaration || members?.length !== 1 ||
+      members[0].name?.getText(file) !== 'build') {
+      run.status = 'incomplete'; run.errors.push(`${snapshot.file}:0: 片段必须位于单一 build 内部`);
+    }
+  }
+  const oldEvidence = `source:${snapshot.file}:${contentHash(text).slice(0, 12)}`;
+  const originalEvidence = `source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`;
+  run.inputHash = stableHash({ mode: 'arkui-body', original: snapshot, analysis: run.inputHash });
+  run.environment.sourceMode = 'arkui-body';
+  run.environment.parseContext = 'explicit-build-body-v1';
+  const remappedIds = new Map<string, string>();
+  run.findings = run.errors.length ? [] : run.findings.filter(f =>
+    f.range.start >= prefix.length && f.range.end <= prefix.length + snapshot.text.length).map(f => {
+      const { fixPlan: _discard, ...finding } = f;
+      const range = { start: f.range.start - prefix.length, end: f.range.end - prefix.length };
+      const id = stableHash([f.ruleId, snapshot.file, range, 'arkui-body']).slice(0, 24);
+      remappedIds.set(f.id, id);
+      return { ...finding, id, range,
+        evidence: f.evidence.map(e => e === oldEvidence ? originalEvidence : e), fixCapability: 'manual' as const };
+    });
+  run.evidence = run.evidence.map(e => ({ ...e, inputHash: run.inputHash,
+    ...(e.id === oldEvidence ? { id: originalEvidence, contentHash: snapshot.contentHash,
+      result: run.errors.length ? 'incomplete' : 'parsed-build-body' } : {}) }));
+  run.errors = run.errors.map(error => error.replace(
+    /^(.+):(\d+):/, (_match, file, offset) => `${file}:${Math.max(0, Number(offset) - prefix.length)}:`));
+  const data = run.data as ScanQualityData;
+  for (const dimension of data.qualityDimensions) {
+    // IDs include original offsets; re-project membership after dropping virtual wrapper findings.
+    dimension.findingIds = dimension.findingIds.flatMap(id => remappedIds.has(id) ? [remappedIds.get(id)!] : []);
+    if (dimension.checkedFiles.length) {
+      dimension.missing.push('显式 build 片段分析；未提供的字段、组件定义和外围生命周期未补造或验证');
+      dimension.missingEn.push('Explicit build-body analysis; missing fields, components and lifecycle context were not supplied or verified');
+      dimension.status = 'partial';
+    }
+  }
+  return run;
 }

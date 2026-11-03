@@ -1,0 +1,14 @@
+{
+  "name": "@ohmate/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@ohmate/contracts": "workspace:*",
+    "@ohmate/core": "workspace:*",
+    "@ohmate/agent-runtime": "workspace:*",
+    "@ohmate/toolchain": "workspace:*",
+    "@ohmate/agent-integrations": "workspace:*"
+  }
+}

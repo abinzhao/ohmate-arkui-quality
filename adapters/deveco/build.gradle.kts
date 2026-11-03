@@ -16,11 +16,67 @@ java {
     sourceCompatibility = JavaVersion.VERSION_21
     targetCompatibility = JavaVersion.VERSION_21
 }
+val validation = sourceSets.create("validation") {
+    java.setSrcDirs(listOf("../../packages/OHMateDebugKit/validation/ide"))
+    compileClasspath += sourceSets.main.get().output.classesDirs + sdk
+    runtimeClasspath += output + compileClasspath
+}
+tasks.register<JavaExec>("validateModelMigration") {
+    dependsOn(tasks.named(validation.classesTaskName))
+    classpath = validation.runtimeClasspath
+    mainClass.set("ModelMigrationCheck")
+}
+tasks.register<JavaExec>("validateBridgeConfig") {
+    dependsOn(tasks.named(validation.classesTaskName))
+    classpath = validation.runtimeClasspath
+    mainClass.set("BridgeConfigCheck")
+}
+tasks.register<JavaExec>("validateSessionInteraction") {
+    dependsOn(tasks.named(validation.classesTaskName))
+    classpath = validation.runtimeClasspath
+    mainClass.set("SessionInteractionCheck")
+}
+tasks.register<JavaExec>("validateNativeComponents") {
+    dependsOn(tasks.named(validation.classesTaskName))
+    classpath = validation.runtimeClasspath + files("src/main/resources")
+    mainClass.set("NativeComponentsCheck")
+    systemProperty("java.awt.headless", "false")
+    jvmArgs(Regex("\"(--add-opens=[^\"]+)\"")
+        .findAll(file("${devecoHome.get()}/Resources/product-info.json").readText())
+        .map { it.groupValues[1] }.distinct().toList())
+    systemProperty("jna.boot.library.path", "${devecoHome.get()}/lib/jna/${System.getProperty("os.arch")}")
+    systemProperty("jna.nosys", "true")
+    systemProperty("jna.noclasspath", "true")
+}
+tasks.register<JavaExec>("validateBundleResources") {
+    dependsOn(tasks.named(validation.classesTaskName), tasks.processResources)
+    classpath = validation.runtimeClasspath + sourceSets.main.get().output
+    mainClass.set("BundleResourcesCheck")
+}
+tasks.register<Jar>("validationHostAgent") {
+    dependsOn(tasks.named(validation.classesTaskName))
+    from(validation.output) { include("HostUiCheck*.class") }
+    archiveFileName.set("ohmate-host-validation.jar")
+    manifest { attributes("Agent-Class" to "HostUiCheck", "Main-Class" to "HostUiCheck") }
+}
+tasks.register<Jar>("validationHostPresentation") {
+    dependsOn(tasks.named(validation.classesTaskName))
+    from(validation.output) { include("HostPresentationCheck*.class") }
+    archiveFileName.set("ohmate-host-presentation.jar")
+    manifest { attributes("Agent-Class" to "HostPresentationCheck", "Main-Class" to "HostPresentationCheck") }
+}
+tasks.register<Jar>("validationHostExtensions") {
+    dependsOn(tasks.named(validation.classesTaskName))
+    from(validation.output) { include("HostExtensionsCheck*.class") }
+    archiveFileName.set("ohmate-host-extensions.jar")
+    manifest { attributes("Agent-Class" to "HostExtensionsCheck", "Main-Class" to "HostExtensionsCheck") }
+}
 val bundleCore = tasks.register<Exec>("bundleCore") {
     inputs.files(fileTree("../../packages") { include("**/src/**") }, file("../../scripts/build.mjs"), file("../../scripts/build-kit.mjs"), file("../../scripts/build-knowledge.mjs"),
         fileTree("../../packages/core/resources") { include("**/*.json") },
         fileTree("../../../.trae/skills") { include("**/*.md"); exclude("**/node_modules/**") },
-        file("../../scripts/restore.mjs"), file("../../package.json"),
+        file("../../scripts/restore.mjs"), file("../../package.json"), file("../../NOTICE"), file("../../LICENSE"),
+        file("../../pnpm-lock.yaml"), fileTree("../../packages/agent-integrations/resources") { include("**/*") },
         fileTree("../../packages/OHMateDebugKit") {
             include("**/*.json5", "**/hvigorfile.ts", "**/Index.ets")
             exclude("**/build/**", "**/.hvigor/**", "**/oh_modules/**", "**/.ohmate/**", "**/.idea/**")

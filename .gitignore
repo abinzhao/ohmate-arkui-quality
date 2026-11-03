@@ -67,6 +67,9 @@ demos/
 !/OHMate-IDE插件实现方案.md
 !/OHMate-技术方案.md
 !/OHMate-里程碑计划.md
+!/packages/agent-integrations/resources/skills/*/SKILL.md
+!/packages/agent-integrations/resources/skills/*/references/*.md
+!/packages/agent-integrations/resources/README.md
 
 # Keep only tools needed to build, check, package and install the product.
 /scripts/*

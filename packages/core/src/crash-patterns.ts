@@ -1,6 +1,8 @@
+import type { FreezeFacts } from './freeze.js';
 export interface CrashFrame { raw: string; file?: string; line?: number; column?: number }
 export interface CrashFacts {
-  family: 'js' | 'native' | 'unknown'; errorName?: string; message?: string; code?: string;
+  family: 'js' | 'native' | 'freeze' | 'unknown'; errorName?: string; message?: string; code?: string;
+  freeze?: FreezeFacts;
   signal?: string; signalCode?: string; at?: string; sessionId?: string; frames: CrashFrame[];
   fatalMessage?: string; detector?: string; detectorMessage?: string;
   faultAddress?: string; nativeHint?: string;

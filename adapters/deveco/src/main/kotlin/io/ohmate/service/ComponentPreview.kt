@@ -33,12 +33,13 @@ data class ComponentPreviewPlan(val relative: String, val text: String) {
             val relative = source.substringBefore(marker) + marker + "ohmate_examples/OHMate_${id.take(12)}.ets"
             require(sample.get("file").asString == relative) { "PREVIEW_PATH" }
             val text = sample.get("text").asString
-            val declaration = "\n\n@ComponentV2\nexport struct OHMate_${id.take(12)} "
-            require(text.toByteArray().size in 1..65536 && text.contains(declaration)) { "PREVIEW_SOURCE" }
-            // Component mode is static; method interaction needs a page and an explicit click.
+            // Core emits a standalone page: @Entry enables interactive page preview, @Preview the static component preview.
+            val header = Regex("\n\n@Entry\n@Preview\\([^\n]*\\)\n@ComponentV2\nstruct OHMate_${id.take(12)} \\{\n")
+            require(text.toByteArray().size in 1..65536 && header.findAll(text).count() == 1 &&
+                text.split("\n@Entry\n").size == 2) { "PREVIEW_SOURCE" }
+            // Methods run only from an explicit click in the page preview.
             require(kind == "component" || text.contains(".onClick(")) { "PREVIEW_METHOD_INTERACTION_REQUIRED" }
-            val annotation = if (kind == "component") "@Preview" else "@Entry"
-            return ComponentPreviewPlan(relative, text.replaceFirst(declaration, declaration.replace("@ComponentV2", "$annotation\n@ComponentV2")))
+            return ComponentPreviewPlan(relative, text)
         }
     }
 }

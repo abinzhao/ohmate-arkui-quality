@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { CORE_VERSION, SCHEMA_VERSION, stableHash, type QualityRun } from '@ohmate/contracts';
 import { projectContext } from './context.js';
-import { docs, renderDocsHtml, renderDocsMarkdown, type DocsInput, type DocsData } from './docs.js';
+import { docs, renderDocsOutputs, type DocsInput } from './docs.js';
 import { scan, type ScanInput } from './scan.js';
 import { crash, type CrashInput } from './crash.js';
 import { integrationPlan } from './integration.js';
@@ -59,10 +59,7 @@ export async function executeTask(type: string, payload: Record<string, unknown>
     run.missing.push(...context.missing, ...(!product?.targetApi ? ['product / target API 未确定'] : []));
     run.errors.push(...context.errors);
     if (run.status !== 'cancelled' && (run.missing.length || run.errors.length)) run.status = 'incomplete';
-    if (type === 'docs') {
-      (run.data as DocsData).html = renderDocsHtml(run);
-      (run.data as DocsData).markdown = renderDocsMarkdown(run);
-    }
+    if (type === 'docs') renderDocsOutputs(run);
     return run;
   }
   if (type === 'context') {

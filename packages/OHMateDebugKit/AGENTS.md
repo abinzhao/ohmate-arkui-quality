@@ -47,3 +47,26 @@
 - 构建成功不代表设备/UI/性能通过；未取得的 API20运行、Heap/Profiler 与完整功能证据保持未验证。
 - 不手工编辑锁文件、第三方原件或构建产物，不生成签名或修改用户消费工程，未经明确授权不安装/发布。
 - `node validation/run.mjs repair.mjs` 覆盖性能静态机会、Crash 直接机制/关联分离和 DeepSeek 传输边界；默认不调用真实远端模型。模型凭据不写入本工程。
+- `node validation/run.mjs rules.mjs` 覆盖资源/生命周期静态规则、团队规则输入、IDE共享目录hash和逐规则计分；`--export <已存在目录>`输出同源故障库JSON/Markdown。`docs.mjs --live-build`临时登记所有安全示例页并实际编译，恢复原页面配置；日志点名的失败示例和其它未验证示例分别记录。
+- `panel.mjs`运行真实DebugPanelModel，替换设备服务与装饰器，验证模块返回、资源迟到结果与编辑隔离；不能代替ArkUI渲染。退出资源统一使读取世代失效；切换资源清空旧筛选/编辑，同一资源翻页刷新保留。
+- FaultLab按性能、组件对照、崩溃分区；ResourceLabExamples使用本地图片与有界动画，LifecycleLabControl配对释放订阅。LifecycleStaticExamples的activate默认false，故意错误的销毁时序只供静态/编译验证，不在正常应用或默认Preview中运行。示例与验证入口对应关系见validation/coverage.json的debugKit。
+- 仓库根执行`node packages/OHMateDebugKit/validation/device.mjs --live-device --output <已存在目录>`，在已启动的唯一消费HAP上记录模拟器UI关键路径；不启动其它实例。`docs.mjs --live-build --export <已存在目录>`输出同一次实际编译验证的HTML/Markdown/JSON。
+- 文档示例在entry模块内以@Entry/@Preview页面生成，组件直接渲染，方法通过按钮调用；未知或无法安全生成的内容保持unsupported，不能补造可编译证明。Hvigor任务ohmateFaultRules仅导出库，不运行样例或表示准确率通过。
+- Crash源码关联回归覆盖日志原件hash、显式帧/行号、源码hash/路径与脱敏，源码不能代替日志机制证据。`bridge.mjs`在普通FS边界fixture核验真实Worker的源码关联、符号链接拒绝、原件变化以及模型期间源码改变；这些不是另一个HarmonyOS工程，也不能代替真实宿主操作。
+- `node validation/run.mjs knowledge-issues.mjs` 覆盖错误码候选、来源范围、原文保留及 Crash 知识接入；`knowledge.mjs` 校验全量资料哈希与原保留来源暴露标记，可导出可追溯问题目录。片段回归保留原文身份、位置映射与人工修复边界。
+- `node validation/run.mjs agent-runtime.mjs` 验证循环、补充、授权、跨进程锁、产物、压缩和恢复；`bridge.mjs --native` 使用真实 DevEco SDK 做 JVM→Node 协议往返。模型与进程替身用于协议故障注入，不能替代真实模型、外部Agent、原生UI或设备验收。
+- `node validation/run.mjs toolchain.mjs` 覆盖固定命令、进程取消/洪泛、能力探测、授权与失败恢复；`--live-toolchain` 在本工程真实执行发现、同步和构建，使用独立临时线程并清理自身记录。当前`qualityChecks.enabled=false`，构建成功不代表静态质量项全部通过；生产ReleaseGuard不因此关闭。
+- `toolchain.mjs --live-device`仅选择唯一已连接模拟器，验证应用限定日志及follow取消；不启停用户实例。`--live-docs`验证本地已安装文档包的搜索/读取，并清理本次创建的索引缓存。实例启停的真实环境验证独立于命令/审批回归。
+- `toolchain.mjs --live-emulator "<名称>"`只接受明确指定且原本停止的现有实例，验证启动、终态与停止，并核对其他实例状态未变；失败尝试恢复该实例，不创建/下载镜像。官方目录可返回running且serial为空，启停后的终态观察最多60秒且受总执行预算约束，不重复执行动作。
+- `knowledge-search.mjs --corpus`运行固定开发查询、来源校验和冷/热/RSS测量；不能删去未命中查询制造通过。Freeze事实与错误分类回归在`repair.mjs`，不代表真实根因准确率。
+- `extensions.mjs`验证Skill目录、显式选择、正文引用、hash和资源打包；`mcp.mjs`使用真实stdio子进程覆盖协议故障、schema、权限和取消。`mcp.mjs --live-mcp`在本工程验证已安装DevEco MCP的初始化与ArkTS符号查询；上游初始化含依赖同步，不能当作纯只读启动，完成后关闭本次MCP/LSP进程。
+- `extension-install.mjs`覆盖安装预览、精确审批、来源启用、版本冲突、跨消费者卸载、部分写入以及真实子进程中断后的恢复。临时目录仅为普通FS事务，不包含HarmonyOS工程。`mcp-server.mjs`验证对外MCP握手/参数/自环/取消及真实Node子进程stdio往返；这些协议用例不替代Codex/Qoder实际加载验收。
+- `cli.mjs`使用真实Node入口验证命令JSON/退出码、stdin边界、模型补充/取消、MCP EOF/SIGTERM及macOS伪终端精确批准。`--live-cli`单独核验发行知识输入、本机工具链与本工程单文件/模块源码扫描，构建仅检查待批准计划及选择不落盘；按返回callId清理本次线程，不删除其他任务记录。
+- `agent-integrations.mjs`验证Codex/Qoder声明式格式、共享TOML限定片段、过期计划、精确卸载、原权限和真实进程中断恢复。`--live-codex-config`用隔离CODEX_HOME核对已安装Codex的配置解析，不读取个人配置、不启动MCP或调用模型；解析通过不能替代外部Agent加载与调用。临时目录仅普通FS事务，没有第二个HarmonyOS工程。
+- `agent-integrations.mjs --live-codex-host`使用隔离CODEX_HOME和普通FS宿主目录，通过已安装Codex App Server验证真实Skill加载、MCP目录、唯一工程源码读取/hash及CLI调用；不启动模型Turn，不将协议替身计为真实宿主。新命令/字段以本机Codex生成的协议schema为准。
+- 外部Agent验证按本次返回callId清理自产线程，不删除运行前已存在的线程。原生验收源码位于`validation/ide/HostUiCheck.java`及`HostPresentationCheck.java`，仅附加到指定隔离DevEco进程，操作本工程；审批测试恢复候选开关，接入测试逐文件核对Undo/Redo后恢复的原文。
+- `runtime-install.mjs`验证离线发行目录、版本/hash、用户级受管安装、启动包装、并发/取消与真实进程中断恢复；`--bundle`使用已构建`build/node`完成真实TTY安装和内置知识读取，安装基目录只用临时普通FS目录并清理。`validateBundleResources`为Gradle原生资源/导出验证，使用此工程`validation/ide/BundleResourcesCheck.java`，不能替代Swing交互或外部Agent验收。
+- `distribution.mjs`使用已构建`build/node`生成Agent接入ZIP并搬移至含空格路径，验证资源hash、CLI启动、Codex Skill/MCP和Qoder原生格式预览且不写宿主配置；临时解包目录为普通FS，不能计为外部Agent真实加载。
+- `memory.mjs`验证旧文迁移、隐私拒绝、来源/SDK/规则失效、关闭不注入、工程隔离及复核审批。`cli.mjs`覆盖memory show/review的真实命令和TTY确认；`bridge.mjs`覆盖来源文件绑定、拒绝/批准、Crash上下文及变化后失效。NativeComponents包含记忆页状态/动作及18组尺寸字号主题检查，仍不代替真实宿主交互。
+- `evolution.mjs`验证来源报告/hash链、重复抑制、拒绝、确定性工具真实回放、审批/环境过期、版本替换/撤回、来源损坏隔离及开发曝光门禁。来源任务中的模型为协议替身，回放使用产品source.read等真实实现；不能计为真实模型质量或独立准确率。CLI覆盖候选完整审批流程；Bridge覆盖开关拒绝/批准；NativeComponents覆盖候选操作资格及18组布局组合。
+- 独立评测命令为`node validation/run.mjs evaluate.mjs DATASET OUTCOMES|- KNOWLEDGE_GZIP DEVELOPMENT_PROJECT`。最后参数指向实际用于开发的工程，入口读取持久曝光账本并与结果声明合并，不能用结果文件的空hash数组覆盖。缺开发工程或账本损坏会阻断；评测输出保留账本scope/hash/count供外部复核。开发回放结果、候选及已暴露源码上下文不能充当独立验收。

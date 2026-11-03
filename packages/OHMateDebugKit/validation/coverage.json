@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Development verification routing; presence is not acceptance evidence",
+  "jvmChecks": {
+    "validateSessionInteraction": "Remote queue acknowledgement, scoped approval, terminal guards, lock ordering, text input boundaries",
+    "validateNativeComponents": "Undisplayed Swing peer: draft, synthetic IME, approval, Evidence eligibility, knowledge/extensions/tool forms and 18 geometry/theme/font combinations per page; not host acceptance",
+    "validateBridgeConfig": "Actual JVM/Node transport, config, steering, overlapping independent Runtime approvals and cancellation",
+    "validateModelMigration": "Actual host XML serialization and model migration",
+    "validateBundleResources": "Classloader and exported ZIP resource identity",
+    "validationHostAgent": "Opt-in attach to explicit isolated DevEco PID: real navigation, input focus, approval, scans, docs, Crash and integration Undo/Redo; not physical IME or screen reader",
+    "validationHostPresentation": "Opt-in displayed floating DevEco tool window: actual widths, installed light/dark themes and UI font settings, readable model and input, restored afterward",
+    "validationHostExtensions": "Opt-in isolated host: model editor cancellation and non-executable extension import, enable, disable, update, version restore and uninstall"
+  },
+  "requirements": {
+    "F01": ["knowledge.mjs", "knowledge-search.mjs", "rules.mjs", "bridge.mjs"], "F02": ["repair.mjs", "rules.mjs", "toolchain.mjs", "device"],
+    "F03": ["repair.mjs", "rules.mjs", "knowledge-issues.mjs", "agent-runtime.mjs"], "F04": ["toolchain.mjs", "tool-integration"],
+    "F05": ["regression.mjs", "docs.mjs", "toolchain.mjs", "tool-integration"], "F06": ["toolchain.mjs", "device"],
+    "F07": ["toolchain.mjs", "device"], "F08": ["toolchain.mjs", "device"],
+    "F09": ["extensions.mjs", "extension-install.mjs", "agent-runtime.mjs"], "F10": ["toolchain.mjs"],
+    "F11": ["mcp.mjs", "mcp-server.mjs", "cli.mjs", "external-agent"], "F12": ["contracts.mjs", "bridge.mjs", "agent-runtime.mjs", "cli.mjs"],
+    "F13": ["config.mjs", "bridge.mjs", "memory.mjs", "native"], "F14": ["extensions.mjs", "extension-install.mjs", "workbench.mjs", "mcp.mjs"],
+    "F15": ["evolution.mjs", "memory.mjs", "cli.mjs", "bridge.mjs", "native"], "F16": ["extensions.mjs", "agent-integrations.mjs", "runtime-install.mjs", "external-agent"],
+    "F17": ["extensions.mjs", "extension-install.mjs", "agent-integrations.mjs", "mcp.mjs", "cli.mjs", "external-agent"], "F18": ["boundaries.mjs", "native"],
+    "F19": ["native"], "F20": ["providers.mjs", "config.mjs", "bridge.mjs", "native"],
+    "F21": ["runtime-install.mjs", "distribution.mjs", "distribution"], "F22": ["all"]
+  },
+  "ui": {
+    "D01": ["native"], "D02": ["native"], "D03": ["native", "agent-runtime.mjs"],
+    "D04": ["native", "agent-runtime.mjs"], "D05": ["native", "contracts.mjs"],
+    "D06": ["native", "repair.mjs"], "D07": ["native", "repair.mjs"],
+    "D08": ["native", "knowledge-search.mjs"], "D09": ["native", "regression.mjs"],
+    "D10": ["native", "regression.mjs"], "D11": ["native", "toolchain.mjs", "extensions.mjs", "workbench.mjs", "mcp.mjs"],
+    "D12": ["native", "providers.mjs", "config.mjs"], "D13": ["native", "memory.mjs", "evolution.mjs"],
+    "D14": ["native"], "D15": ["native"], "D16": ["native"], "D17": ["native", "distribution"]
+  },
+  "debugKit": {
+    "model": ["panel.mjs", "regression.mjs"],
+    "overview": "entry Index: device fields, refresh, template and export",
+    "environment": "DemoSession: local/offline environments, hot/next-launch flags, presentation reset",
+    "network": "entry Index: localhost HTTP and success/empty/error/timeout Mock; panel compose/replay/HAR",
+    "data": "DemoSession: registered Preferences, RDB, cache, V2 mapping; counter component tree. V1 adapter remains a separate compatibility test.",
+    "logs": "FaultLab logging: 100 bounded messages; level/module/trace filters and export",
+    "performance": "FaultLab: six bounded workloads; timing, charts, Heap summary/raw snapshot",
+    "web": "WebDemo: registered localhost page, navigation boundaries and vConsole bridge",
+    "timeline": "FaultLab: nine JS cases plus Index JS/Native abort; marker, crash, archive import/export",
+    "storage": "DemoSession: owned resources with confirmation, bounded backup and reset hooks",
+    "plugins": "DemoSession: registered plugin open/hide/retry/unregister lifecycle",
+    "staticRules": "ResourceLabExamples + LifecycleLabExamples: seven rules and matching safe controls; rules.mjs",
+    "preview": "docs.mjs --live-build: standalone component/function pages; unsafe lifecycle wrapper defaults inactive",
+    "deviceSmoke": "node packages/OHMateDebugKit/validation/device.mjs --live-device --output EXISTING_DIRECTORY (repo root): connected emulator, ten modules, Back, export, bounded workload, lifecycle subscription and crash cancellation; --operations adds loopback replay, Heap summary, owned V2 storage backup and plugin content",
+    "limits": "Model substitutes are not device proof. Real-device system events, API20, raw Heap/Profiler and independent metrics require separate evidence."
+  },
+  "environmentGates": {
+    "native": "DevEco 261, 260/460/920 logical pixels, both themes, 100/125/150% text, IME, Undo/Redo",
+    "device": "Unique OHMateDebugKit HAP: emulator; real device/API20 separately required",
+    "tool-integration": "Unique OHMateDebugKit project: real sync, build, cancellation",
+    "external-agent": "Codex Skill/MCP and Qoder native plugin: actual host loading and tool call",
+    "distribution": "pnpm build:dist and packaged-resource verification",
+    "all": "All automated entries plus required environment gates; independent metrics remain separate"
+  }
+}

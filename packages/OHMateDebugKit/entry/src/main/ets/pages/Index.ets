@@ -96,7 +96,7 @@ struct Index {
             .fontColor($r('sys.color.font_secondary'))
         }.padding(24).width('100%')
       }
-    }.titleBar({ content: { title: { mainTitle: name } }, enableComponentSafeArea: true })
+    }.titleBar({ content: { title: { mainTitle: name === 'FaultLab' ? this.text('故障实验', 'Fault lab') : name } }, enableComponentSafeArea: true })
       .onReady(() => this.session?.pageReady())
       // A Navigation destination handles Back before the @Entry page does.
       .onBackPressed(() => this.session?.back() ?? false)

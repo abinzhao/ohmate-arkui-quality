@@ -8,7 +8,7 @@ import java.nio.file.StandardCopyOption
 
 /** Core belongs to the JAR, including installations without an adjacent core directory. */
 object BundledCore {
-    private val names = listOf("manifest.json", "bridge.mjs", "hvigor-plugin.cjs", "restore.mjs", "LICENSE", "knowledge.json.gz", "ohmate-debug-kit.har")
+    private val names = listOf("manifest.json", "bridge.mjs", "ohmate.mjs", "launcher.mjs", "hvigor-plugin.cjs", "restore.mjs", "LICENSE", "NOTICE", "skills.json", "knowledge.json.gz", "ohmate-debug-kit.har")
     fun files(): Map<String, ByteArray> = names.associateWith { name ->
         val limit = if (name == "manifest.json") 65535 else BundleExporter.limit(name)
         val bytes = requireNotNull(javaClass.getResourceAsStream("/core/$name")) { "随附 Core 资源缺失，请重新安装完整插件" }
@@ -16,6 +16,18 @@ object BundledCore {
         require(bytes.isNotEmpty() && bytes.size <= limit) { "PACKAGE_SIZE" }
         bytes
     }.also(BundleExporter::validateFiles)
+
+    /** 仅从校验通过的内嵌资源投影身份，调用方在后台读取。 */
+    fun identity(): com.google.gson.JsonObject {
+        val resources = files()
+        val manifest = com.google.gson.JsonParser.parseString(String(resources.getValue("manifest.json"), Charsets.UTF_8)).asJsonObject
+        return com.google.gson.JsonObject().apply {
+            addProperty("version", manifest.get("version").asString)
+            addProperty("manifestHash", Protocol.hash(resources.getValue("manifest.json")))
+            add("resources", manifest.getAsJsonObject("files").deepCopy())
+            add("kit", manifest.getAsJsonObject("kit").deepCopy())
+        }
+    }
 
     @Synchronized
     fun directory(cache: Path = Path.of(PathManager.getSystemPath(), "ohmate")): Path {

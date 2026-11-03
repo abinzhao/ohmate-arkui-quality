@@ -12,21 +12,27 @@ data class FindingRow(val finding: JsonObject, val ordinal: Int, val location: S
     val id: String get() = finding.get("id").asString
     val category: String get() = finding.get("category").asString
 }
-data class ReportView(val report: JsonObject, val rows: List<FindingRow>, val markdown: String, val evidence: String)
+data class ReportView(val report: JsonObject, val rows: List<FindingRow>, val markdown: String, val evidence: String,
+                      val evidenceEntries: List<EvidenceEntry> = emptyList())
 
 class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> Unit,
-                      export: () -> Unit, apply: () -> Unit, crashSource: () -> Unit) : JPanel(BorderLayout(0, 8)) {
-    val title: JTextArea = QualityText(WorkbenchText.text("质量任务", "Quality task"), 12f, true).apply { foreground = WorkbenchStyles.text }
-    val status: JTextArea = QualityText(WorkbenchText.text("尚未检查", "Not checked")).apply { name = "ohmate.task-status"; foreground = WorkbenchStyles.muted }
-    val summary: JTextArea = QualityText().apply { name = "ohmate.task-summary" }
+                      export: () -> Unit, apply: () -> Unit, crashSource: () -> Unit,
+                      decide: (io.ohmate.service.QualityTask, String, Boolean) -> Unit = { _, _, _ -> },
+                      referenceEvidence: (String) -> Unit = {}, associateCrashSource: () -> Unit = {}) : JPanel(BorderLayout(0, 8)) {
+    private val approval = ApprovalPanel(decide)
+    private val evidenceBrowser = EvidencePanel(referenceEvidence)
+    private var canReferenceEvidence = false
+    val title: JTextArea = QualityText(WorkbenchText.text("质量任务", "Quality task"), 17f, true).apply { foreground = WorkbenchStyles.text }
+    val status: JTextArea = QualityText(WorkbenchText.text("尚未检查", "Not checked"), 10.5f).apply { name = "ohmate.task-status"; foreground = WorkbenchStyles.muted }
+    val summary: JTextArea = QualityText("", 12.5f).apply { name = "ohmate.task-summary" }
     val progress = JProgressBar().apply { name = "ohmate.progress"; isVisible = false }
     val findings = JBList(DefaultListModel<FindingRow>()).apply {
         name = "ohmate.findings"; selectionMode = ListSelectionModel.SINGLE_SELECTION
-        accessibleContext.accessibleName = WorkbenchText.text("风险线索", "Findings"); background = WorkbenchStyles.card
-        selectionBackground = WorkbenchStyles.elevated; foreground = WorkbenchStyles.text
+        accessibleContext.accessibleName = WorkbenchText.text("风险线索", "Findings"); background = WorkbenchStyles.canvas
+        selectionBackground = WorkbenchStyles.selection; foreground = WorkbenchStyles.text
     }
     val reader = WorkbenchHtmlPane().apply {
-        name = "ohmate.reader"; isEditable = false; background = WorkbenchStyles.card
+        name = "ohmate.reader"; isEditable = false; background = WorkbenchStyles.canvas
         putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, true)
         putClientProperty(JEditorPane.W3C_LENGTH_UNITS, true)
     }
@@ -41,8 +47,22 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
             return Dimension(visible.width + insets.left + insets.right, visible.height + insets.top + insets.bottom)
         }
     }.apply { isOpaque = false }
-    private val resultCard = WorkbenchSurface(10).apply { background = WorkbenchStyles.card; layout = BorderLayout(0, 8) }
-    private val request = QualityText("", 12f).apply {
+    private val resultCard = JPanel(BorderLayout(0, 10)).apply { isOpaque = false }
+    private val request = object : QualityText("", 13f) {
+        // 用户气泡贴合文字宽度，最长占内容列的 92%，长文本按该宽度换行。
+        override fun getPreferredSize(): Dimension {
+            val full = super.getPreferredSize()
+            val metrics = getFontMetrics(font)
+            val natural = text.lines().maxOfOrNull { metrics.stringWidth(it) } ?: 0
+            val width = minOf(natural + insets.left + insets.right + JBUI.scale(2), (full.width * .92).toInt())
+                .coerceAtLeast(JBUI.scale(24))
+            if (width >= full.width) return full
+            val root = (ui as? javax.swing.plaf.TextUI)?.getRootView(this) ?: return full
+            root.setSize(width.toFloat(), Float.MAX_VALUE)
+            return Dimension(width, kotlin.math.ceil(root.getPreferredSpan(javax.swing.text.View.Y_AXIS).toDouble()).toInt() +
+                insets.top + insets.bottom)
+        }
+    }.apply {
         name = "ohmate.task-request"; foreground = WorkbenchStyles.text
     }
     private val badge = WorkbenchStyles.tag("")
@@ -52,31 +72,35 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         name = "ohmate.show-result"; addActionListener { showReport() }
     }
     private val readTab = WorkbenchStyles.toggle(WorkbenchText.text("阅读", "Read")).apply {
-        name = "ohmate.show-reader"; addActionListener { reading = "report"; renderReader(); readerBack.isVisible = true; showReader() }
+        name = "ohmate.show-reader"; addActionListener { reading = "report"; renderReader(); showReader() }
     }
     private val evidenceTab = WorkbenchStyles.toggle(WorkbenchText.text("Evidence", "Evidence")).apply {
         name = "ohmate.show-evidence"; addActionListener { showEvidence() }
     }
     private val overview = QualityCoveragePanel()
-    private val applyButton = WorkbenchStyles.button(WorkbenchText.text("应用计划", "Apply plan"), "ohmate.apply-plan", apply)
+    private val applyButton = WorkbenchStyles.primary(WorkbenchStyles.button(WorkbenchText.text("应用计划", "Apply plan"), "ohmate.apply-plan", apply))
     private val crashButton = WorkbenchStyles.button(WorkbenchText.text("Crash 源码", "Crash source"), "ohmate.crash-source", crashSource)
-    private val retryButton = WorkbenchStyles.button(WorkbenchText.text("重新执行", "Retry"), "ohmate.retry-task", retry)
-    private val exportButton = WorkbenchStyles.button(WorkbenchText.text("导出", "Export"), "ohmate.export", export)
-    private val navigateButton = WorkbenchStyles.button(WorkbenchText.text("定位所选问题", "Locate finding"), "ohmate.finding-navigate") {
+    private val associateButton = WorkbenchStyles.button(WorkbenchText.text("关联当前源码并重试", "Associate current source and retry"),
+        "ohmate.crash-associate", associateCrashSource)
+    // 原型 answer-actions：查看依据 / 重新执行 / 导出为低强调文字按钮。
+    private val retryButton = WorkbenchStyles.quiet(WorkbenchStyles.button(WorkbenchText.text("重新执行", "Retry"), "ohmate.retry-task", retry)).apply {
+        icon = WorkbenchIcons.get("refresh", 14, WorkbenchStyles.muted); iconTextGap = JBUI.scale(6); foreground = WorkbenchStyles.muted
+    }
+    private val exportButton = WorkbenchStyles.quiet(WorkbenchStyles.button(WorkbenchText.text("导出", "Export"), "ohmate.export", export)).apply {
+        icon = WorkbenchIcons.get("export", 14, WorkbenchStyles.muted); iconTextGap = JBUI.scale(6); foreground = WorkbenchStyles.muted
+    }
+    private val navigateButton = WorkbenchStyles.primary(WorkbenchStyles.button(WorkbenchText.text("打开源码", "Open source"), "ohmate.finding-navigate") {
         findings.selectedValue?.let(navigate)
-    }.apply { isEnabled = false }
-    private val readerBack = WorkbenchStyles.back("ohmate.reader-back", { reading = "report"; renderReader(); showReport() },
-        WorkbenchText.text("返回结果", "Back to results")).apply { isVisible = false }
+    }).apply { isEnabled = false }
     private val integrity = QualityText().apply { name = "ohmate.integrity" }
     private val evidenceInput = QualityText().apply { name = "ohmate.input-context" }
-    private val integrityCard = JPanel(BorderLayout(0, JBUI.scale(5))).apply {
-        isOpaque = false; name = "ohmate.integrity-card"; border = JBUI.Borders.empty(8, 0)
-        add(QualityText(WorkbenchText.text("完整性与下一步", "Integrity and next steps"), 12f, true), BorderLayout.NORTH); add(integrity, BorderLayout.CENTER)
+    // 原型 evidence-panel：浅底圆角卡片，标题 + 说明。
+    private fun infoCard(id: String, heading: String, body: JComponent) = WorkbenchSurface(6, outlined = false).apply {
+        name = id; background = WorkbenchStyles.card; layout = BorderLayout(0, JBUI.scale(5)); border = JBUI.Borders.empty(12, 14)
+        add(QualityText(heading, 12f, true).apply { foreground = WorkbenchStyles.text }, BorderLayout.NORTH); add(body, BorderLayout.CENTER)
     }
-    private val inputCard = JPanel(BorderLayout(0, JBUI.scale(5))).apply {
-        isOpaque = false; name = "ohmate.input-card"; border = JBUI.Borders.empty(8, 0)
-        add(QualityText(WorkbenchText.text("分析依据", "Analysis inputs"), 12f, true), BorderLayout.NORTH); add(evidenceInput, BorderLayout.CENTER)
-    }
+    private val integrityCard = infoCard("ohmate.integrity-card", WorkbenchText.text("完整性与下一步", "Integrity and next steps"), integrity)
+    private val inputCard = infoCard("ohmate.input-card", WorkbenchText.text("分析依据", "Analysis inputs"), evidenceInput)
     private var view: ReportView? = null
     private var category = "all"
     private var reading = "report"
@@ -84,33 +108,52 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     private var pendingText: String? = null
     private val conversation = ConversationPanel()
     private var conversationTask: io.ohmate.service.QualityTask? = null
+    private val meta = WorkbenchStyles.label("", -3).apply {
+        name = "ohmate.task-meta"; foreground = WorkbenchStyles.tertiary; horizontalAlignment = SwingConstants.RIGHT
+    }
+    private val requestBubble = object : JPanel(BorderLayout()) {
+        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+    }.apply {
+        isOpaque = false
+        add(object : JPanel(BorderLayout()) {
+            // 原型 message-user：浅底气泡，右下角收小为 4px。
+            override fun paintComponent(g: Graphics) {
+                val copy = g.create() as Graphics2D
+                copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+                copy.color = WorkbenchStyles.card
+                copy.fillRoundRect(0, 0, width, height, JBUI.scale(32), JBUI.scale(32))
+                copy.fillRoundRect(width - JBUI.scale(16), height - JBUI.scale(16), JBUI.scale(16), JBUI.scale(16), JBUI.scale(8), JBUI.scale(8))
+                copy.dispose()
+            }
+        }.apply { isOpaque = false; border = JBUI.Borders.empty(10, 14); add(request) }, BorderLayout.EAST)
+    }
     init {
-        name = "ohmate.result"; isOpaque = false; border = JBUI.Borders.empty(10, 10, 6, 10)
+        name = "ohmate.result"; isOpaque = false; border = JBUI.Borders.empty()
         resultCard.add(JPanel(BorderLayout(0, 6)).apply {
             isOpaque = false
             add(JPanel().apply {
                 isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
-                add(JPanel(WrapLayout()).apply { isOpaque = false; add(badge) })
-                add(title)
+                add(JPanel(WrapLayout()).apply { isOpaque = false; (layout as FlowLayout).hgap = 0; add(badge) })
+                add(Box.createVerticalStrut(JBUI.scale(2))); add(title)
                 add(Box.createVerticalStrut(JBUI.scale(4))); add(status)
-                add(Box.createVerticalStrut(JBUI.scale(6))); add(summary)
-                add(Box.createVerticalStrut(JBUI.scale(8))); add(overview)
+                add(Box.createVerticalStrut(JBUI.scale(8))); add(summary)
+                add(Box.createVerticalStrut(JBUI.scale(10))); add(overview)
                 add(Box.createVerticalStrut(JBUI.scale(6))); add(progress)
                 components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
             }, BorderLayout.NORTH)
             add(JPanel(BorderLayout()).apply {
                 isOpaque = false
                 add(JPanel(WrapLayout()).apply {
-                    isOpaque = false
+                    isOpaque = false; (layout as FlowLayout).hgap = JBUI.scale(6)
                     val group = ButtonGroup()
                     listOf(resultTab, readTab, evidenceTab).forEach {
                         group.add(it); it.toolTipText = it.text; it.accessibleContext.accessibleName = it.text; add(it)
                     }
                 }, BorderLayout.NORTH)
-                add(actions, BorderLayout.CENTER)
             }, BorderLayout.CENTER); add(filters, BorderLayout.SOUTH)
         }, BorderLayout.NORTH)
-        actions.add(readerBack); actions.add(retryButton); actions.add(exportButton); actions.add(applyButton); actions.add(crashButton)
+        actions.add(applyButton); actions.add(crashButton); actions.add(associateButton)
+        actions.add(retryButton); actions.add(exportButton)
         val group = ButtonGroup()
         listOf(WorkbenchText.text("全部", "All") to "all", QualityPresentation.type("structure") to "structure",
             QualityPresentation.type("state") to "state", QualityPresentation.type("attribute") to "attribute").forEach { (label, key) ->
@@ -120,23 +163,35 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
                 addActionListener { category = key; filter() }
             })
         }
-        val findingLabel = WorkbenchHtmlPane().apply { isOpaque = true }
+        var selectedFinding = false
+        val findingLabel = object : WorkbenchHtmlPane() {
+            // 原型 finding / f-list-item：行间分隔线；选中项浅蓝底并带左侧强调线，文字绘制在其上。
+            override fun paintComponent(g: Graphics) {
+                val copy = g.create() as Graphics2D
+                copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+                if (selectedFinding) {
+                    copy.color = WorkbenchStyles.selection; copy.fillRoundRect(0, 0, width, height - 1, JBUI.scale(8), JBUI.scale(8))
+                    copy.color = WorkbenchStyles.accent; copy.fillRect(0, JBUI.scale(4), JBUI.scale(2), height - JBUI.scale(9))
+                }
+                copy.color = WorkbenchStyles.line; copy.fillRect(0, height - 1, width, 1); copy.dispose()
+                super.paintComponent(g)
+            }
+        }.apply { isOpaque = false }
         findings.cellRenderer = ListCellRenderer { list, row, index, selected, focused ->
             val f = row.finding
             val severity = QualityPresentation.severity(f.get("severity").asString)
             val color = QualityPresentation.color(f.get("severity").asString)
             val message = WorkbenchText.finding(f, "message")
+            val muted = WorkbenchStyles.rgb(WorkbenchStyles.tertiary)
             findingLabel.text = QualityPresentation.html(
-                "<p>${QualityPresentation.tag(severity, color)} · ${QualityPresentation.tag(QualityPresentation.type(row.category))}</p>" +
-                "<p><b>${TaskCommand.escape(message)}</b></p>" +
-                QualityPresentation.paragraph(WorkbenchText.localize(row.location)) +
-                "<p><code>${TaskCommand.escape(f.get("ruleId").asString)}</code></p>")
+                "<p><span style='color:$muted'>${"%02d".format(row.ordinal)}</span>&nbsp; <b>${TaskCommand.escape(message)}</b></p>" +
+                "<p>${QualityPresentation.tag(severity, color)} · ${QualityPresentation.tag(QualityPresentation.type(row.category))}" +
+                " &nbsp;<span style='color:$muted'>${TaskCommand.escape(f.get("ruleId").asString)}</span></p>" +
+                "<p><code>${TaskCommand.escape(WorkbenchText.localize(row.location))}</code></p>")
+            selectedFinding = selected
             findingLabel.apply {
                 setSize(list.width.coerceAtLeast(1), height)
-                border = if (focused) JBUI.Borders.customLine(WorkbenchStyles.accent, 1)
-                    else JBUI.Borders.customLine(WorkbenchStyles.line, 0, 0, 1, 0)
-                isOpaque = true
-                background = if (selected) list.selectionBackground else WorkbenchStyles.card
+                border = if (focused) JBUI.Borders.customLine(WorkbenchStyles.accent, 1) else JBUI.Borders.empty(1)
                 foreground = WorkbenchStyles.text
                 accessibleContext.accessibleName = "${row.ordinal} $message $severity ${QualityPresentation.type(row.category)} ${WorkbenchText.localize(row.location)}"
                 toolTipText = if (index >= 0) WorkbenchText.text("双击或按 Enter 定位：", "Double-click or press Enter to locate: ") +
@@ -160,39 +215,55 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
             }
         })
         val scan = WorkbenchScrollPanel().apply {
-            name = "ohmate.scan-content"; isOpaque = false; layout = BorderLayout(0, 8)
+            name = "ohmate.scan-content"; isOpaque = false; layout = BorderLayout(0, 10)
             add(findings, BorderLayout.NORTH)
-            add(JPanel(BorderLayout(0, 6)).apply {
-                isOpaque = false; add(detail, BorderLayout.CENTER)
-                add(JPanel(WrapLayout()).apply { isOpaque = false; add(navigateButton) }, BorderLayout.SOUTH)
+            add(JPanel(BorderLayout(0, 8)).apply {
+                isOpaque = false
+                add(WorkbenchSurface(5, outlined = false).apply {
+                    background = WorkbenchStyles.card; layout = BorderLayout(); border = JBUI.Borders.empty(4, 6)
+                    add(detail)
+                }, BorderLayout.CENTER)
+                add(JPanel(WrapLayout()).apply { isOpaque = false; (layout as FlowLayout).hgap = 0; add(navigateButton) }, BorderLayout.SOUTH)
             }, BorderLayout.CENTER)
         }
-        content.add(scan, "scan"); content.add(reader, "reader"); content.add(conversation, "conversation")
-        resultCard.add(content, BorderLayout.CENTER)
+        content.add(scan, "scan"); content.add(reader, "reader"); content.add(conversation, "conversation"); content.add(evidenceBrowser, "evidence")
+        resultCard.add(JPanel(BorderLayout(0, JBUI.scale(12))).apply {
+            isOpaque = false; add(approval, BorderLayout.NORTH); add(content, BorderLayout.CENTER)
+        }, BorderLayout.CENTER)
+        // 原型 answer-actions：分隔线上方承载计划/Crash 操作与重试、导出。
+        resultCard.add(JPanel(BorderLayout()).apply {
+            isOpaque = false; border = JBUI.Borders.compound(JBUI.Borders.customLine(WorkbenchStyles.line, 1, 0, 0, 0), JBUI.Borders.emptyTop(8))
+            add(actions)
+        }, BorderLayout.SOUTH)
+        val column = JPanel().apply {
+            isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
+            add(requestBubble); add(Box.createVerticalStrut(JBUI.scale(8)))
+            add(object : JPanel(BorderLayout()) {
+                override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+            }.apply { isOpaque = false; add(meta, BorderLayout.EAST) })
+            add(Box.createVerticalStrut(JBUI.scale(22)))
+            add(resultCard)
+            add(Box.createVerticalStrut(JBUI.scale(16)))
+            add(JPanel(BorderLayout(0, JBUI.scale(10))).apply {
+                isOpaque = false; add(inputCard, BorderLayout.NORTH); add(integrityCard, BorderLayout.SOUTH)
+            })
+            components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
+        }
         add(scroll(object : WorkbenchScrollPanel() {
             override fun getScrollableTracksViewportHeight() = false
         }.apply {
-            isOpaque = false; layout = BorderLayout(0, JBUI.scale(14))
-            add(JPanel(BorderLayout()).apply {
-                isOpaque = false; border = JBUI.Borders.empty(0, 0, 0, 4)
-                add(WorkbenchSurface(10).apply {
-                    background = WorkbenchStyles.selection; border = JBUI.Borders.empty(7, 12)
-                    layout = BorderLayout(); add(request)
-                }, BorderLayout.CENTER)
-            }, BorderLayout.NORTH)
-            add(resultCard, BorderLayout.CENTER)
-            add(JPanel(BorderLayout(0, JBUI.scale(10))).apply {
-                isOpaque = false; add(inputCard, BorderLayout.NORTH); add(integrityCard, BorderLayout.SOUTH)
-            }, BorderLayout.SOUTH)
+            isOpaque = false; layout = BorderLayout(); border = JBUI.Borders.empty(24, 24, 20, 24)
+            add(WorkbenchColumn(column, WorkbenchTokens.contentWidth + 40), BorderLayout.CENTER)
         }).apply { viewport.background = WorkbenchStyles.canvas }, BorderLayout.CENTER)
     }
     private fun scroll(component: JComponent) = JBScrollPane(component).apply {
-        border = JBUI.Borders.empty(); viewport.background = WorkbenchStyles.card
+        border = JBUI.Borders.empty(); viewport.background = WorkbenchStyles.canvas
         name = "ohmate.result-scroll"
         horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
     }
     fun update(state: WorkbenchUiState, canRetry: Boolean, latest: JsonObject?) {
         val task = state.selectedTask
+        approval.update(task)
         conversationTask = task?.takeIf { it.type == "agent" }
         title.text = task?.label?.let(WorkbenchText::localize) ?: WorkbenchText.text("质量任务", "Quality task")
         status.text = buildString {
@@ -203,14 +274,22 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         }
         status.accessibleContext.accessibleName = status.text
         request.text = task?.label?.let(WorkbenchText::localize) ?: ""
-        request.parent.parent.isVisible = task?.type != "agent"
+        // 对话任务由 ConversationPanel 渲染完整往返，这里不重复用户气泡。
+        requestBubble.isVisible = task != null && task.type != "agent"
+        meta.isVisible = requestBubble.isVisible
+        meta.text = listOf(QualityPresentation.type(task?.type), QualityPresentation.status(task?.status))
+            .filter { it.isNotBlank() }.joinToString(" · ")
         request.toolTipText = request.text
         badge.text = QualityPresentation.type(task?.type)
         badge.accessibleContext.accessibleName = badge.text
         val run = state.report
+        canReferenceEvidence = task?.archived == false && run != null && latest?.get("runId") == run.get("runId")
+        evidenceBrowser.eligibility(canReferenceEvidence)
         overview.update(run)
         status.foreground = QualityPresentation.color(task?.status)
-        summary.text = if (task == null) "" else if (!WorkbenchText.isChinese)
+        summary.text = if (task == null) "" else if (task.runtimeResult != null)
+            WorkbenchText.text("工具结果保留状态、身份与缺失说明；不代表质量检查通过。", "Tool results retain status, identity and missing evidence; they do not certify quality.")
+        else if (!WorkbenchText.isChinese)
             englishSummary(task.type, task.status, run)
         else buildString {
             if (run?.get("taskType")?.asString == "scan") append(WorkbenchText.text(
@@ -241,6 +320,9 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         exportButton.isEnabled = run != null
         applyButton.isVisible = run?.get("taskType")?.asString == "integration"; applyButton.isEnabled = state.canApply(latest)
         crashButton.isVisible = run?.get("taskType")?.asString == "crash"
+        crashButton.isEnabled = crashButton.isVisible && !state.active && task?.archived == false
+        associateButton.isVisible = crashButton.isVisible
+        associateButton.isEnabled = crashButton.isEnabled && task?.crashInput != null
         filters.isVisible = run?.get("taskType")?.asString == "scan"
         if (run == null) {
             view = null; (findings.model as DefaultListModel).clear()
@@ -248,7 +330,10 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
                 else if (!WorkbenchText.isChinese) englishSummary(task.type, task.status, null)
                 else WorkbenchText.localize(task.message)
             if (pendingText != text) {
-                pendingText = text; reader.text = WorkbenchStyles.html(TaskCommand.markdown(text)); reader.caretPosition = 0
+                pendingText = text
+                reader.text = if (task?.runtimeResult != null) QualityPresentation.html(QualityPresentation.code(task.message))
+                    else WorkbenchStyles.html(TaskCommand.markdown(text))
+                reader.caretPosition = 0
             }
             showReader()
         }
@@ -281,7 +366,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     }
     fun setReport(next: ReportView) {
         val changed = view?.report !== next.report
-        pendingText = null; view = next; filter()
+        pendingText = null; view = next; filter(); evidenceBrowser.showEntries(next.evidenceEntries, canReferenceEvidence)
         if (changed) { reading = "report"; renderReader(); showReport() }
     }
     private fun filter() {
@@ -302,7 +387,6 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     }
     fun showReport() {
         resultTab.isSelected = true
-        readerBack.isVisible = false
         if (conversationTask != null) {
             conversation.update(conversationTask)
             (content.layout as CardLayout).show(content, "conversation"); revalidate(); return
@@ -313,7 +397,10 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         (content.layout as CardLayout).show(content, if (view?.report?.get("taskType")?.asString == "scan") "scan" else "reader")
         revalidate()
     }
-    fun showEvidence() { reading = "evidence"; renderReader(); readerBack.isVisible = true; showReader() }
+    fun showEvidence() {
+        reading = "evidence"; evidenceTab.isSelected = true
+        (content.layout as CardLayout).show(content, "evidence"); revalidate()
+    }
     private fun renderReader() {
         val run = view?.report
         reader.accessibleContext.accessibleName = if (reading == "evidence")
@@ -428,15 +515,44 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
                 val event = element.asJsonObject
                 "${QualityPresentation.value(event, "at")} ${QualityPresentation.value(event, "event")}"
             }.orEmpty()
+        val freeze = facts?.get("freeze")?.takeIf { it.isJsonObject }?.asJsonObject
+        val freezeBody = freeze?.let {
+            QualityPresentation.section(WorkbenchText.text("Freeze 线程与现场观察", "Freeze threads and observations"),
+                QualityPresentation.paragraph("${QualityPresentation.value(it, "event")} · TID ${QualityPresentation.value(it, "targetTid")} · ${QualityPresentation.value(it, "targetBasis")}") +
+                    QualityPresentation.code(QualityPresentation.value(it, "stacks")) +
+                    QualityPresentation.code(QualityPresentation.value(it, "observations")) +
+                    QualityPresentation.paragraph(WorkbenchText.text("单份栈不能证明死锁或责任模块；需核对同时间资源与等待关系。",
+                        "One stack does not prove a deadlock or responsible module. Correlate resource state and waits from the same time.")))
+        }.orEmpty()
+        val top = data.get("top1")?.takeIf { it.isJsonObject }?.asJsonObject?.getAsJsonObject("pattern")
+        val topBody = top?.let {
+            QualityPresentation.section(if (QualityPresentation.value(ai, "status") == "completed")
+                WorkbenchText.text("模型 Top1 · 待现场验证", "Model Top1 · Pending on-site verification")
+                else WorkbenchText.text("规则首选候选 · 无模型 Top1", "Preferred rule candidate · No model Top1"),
+                QualityPresentation.paragraph(WorkbenchText.localize(QualityPresentation.value(it, "name"))) +
+                    QualityPresentation.paragraph("${WorkbenchText.text("判断范围", "Assessment scope")}: ${QualityPresentation.value(data, "diagnosisScope")}"))
+        }.orEmpty()
+        val association = data.get("association")?.takeIf { it.isJsonObject }?.asJsonObject
+        val sourceBody = data.get("sourceContext")?.takeIf { it.isJsonArray }?.asJsonArray?.joinToString("") {
+            val source = it.asJsonObject
+            QualityPresentation.paragraph("#${QualityPresentation.value(source, "frameIndex")} → ${QualityPresentation.value(source, "file")}:${QualityPresentation.value(source, "line")}") +
+                QualityPresentation.code("${QualityPresentation.value(source, "contentHash")}\n${QualityPresentation.value(source, "excerpt")}")
+        }.orEmpty()
         return QualityPresentation.section(WorkbenchText.text("日志事实 · 原文", "Log facts · Original"), factsBody) +
+            freezeBody + topBody +
+            (if (sourceBody.isBlank()) "" else QualityPresentation.section(WorkbenchText.text(
+                "用户关联的当前源码 · 故障构建匹配未验证", "User-associated current source · Fault-build match unverified"), sourceBody)) +
             (if (issue == null) "" else QualityPresentation.section(WorkbenchText.text("Debug Kit 问题包", "Debug Kit issue archive"), issueBody)) +
             (if (timeline.isBlank()) "" else QualityPresentation.section(WorkbenchText.text("崩溃前时间线", "Pre-crash timeline"), QualityPresentation.code(timeline))) +
             QualityPresentation.section(WorkbenchText.text("知识候选", "Knowledge candidates"), candidates.ifBlank {
                 QualityPresentation.paragraph(WorkbenchText.text("没有确定的知识候选；请检查缺失说明。", "No confirmed knowledge candidate. Review the missing evidence.")) }) +
-            QualityPresentation.section(WorkbenchText.text("本地模型建议", "Local model suggestions"),
+            QualityPresentation.section(WorkbenchText.text("模型判断", "Model assessment"),
                 QualityPresentation.paragraph(WorkbenchText.localize(QualityPresentation.value(ai, "status"))) +
                     QualityPresentation.paragraph(WorkbenchText.localize(QualityPresentation.value(output, "explanation").ifBlank {
                         QualityPresentation.value(ai, "reason") })) + suggestions) +
+            QualityPresentation.section(WorkbenchText.text("上下文关联", "Context association"),
+                QualityPresentation.paragraph(QualityPresentation.value(association, "status")) +
+                    QualityPresentation.code(QualityPresentation.value(association, "missing"))) +
             QualityPresentation.paragraph(WorkbenchText.text(
                 "规则候选与模型建议不是已验证根因；Native 信号只确定故障类别，业务责任仍需现场证据。",
                 "Rule candidates and model suggestions are not verified root causes. Native signals identify fault categories, not business responsibility."))

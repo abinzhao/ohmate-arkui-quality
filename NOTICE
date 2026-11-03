@@ -1,0 +1,36 @@
+OHMate diagnostic and toolchain implementation
+
+The bounded Freeze fact parser in packages/core/src/freeze.ts and the
+toolchain adapters are independently authored OHMate code, licensed under
+the repository's Apache-2.0 LICENSE. No upstream Python/TypeScript parser
+implementation is copied into these modules.
+
+Format and workflow references:
+- Huawei Reliability Technology Lab, hmos-appfreeze-analysis 1.4.0:
+  Freeze event headers, explicit business-thread TID selection, resource
+  observations and the distinction between facts and root-cause evidence.
+- OpenHarmony SIG deveco-cli, research commit
+  174f926f6244fb4e0213396e58882064bf5b8455:
+  https://gitcode.com/openharmony-sig/deveco-cli
+  Command boundaries are verified against the locally installed CLI.
+
+Optional external documentation engine:
+@deveco/deveco-cli-knowledgebase 1.3.5 declares MIT in its installed
+package.json; its entrypoint identifies Copyright (c) 2026 Huawei Device
+Co., Ltd. This dependency is invoked through the user's installed CLI,
+not copied or redistributed in OHMate. Documentation content retains its
+upstream source and version boundaries, separately from OHMate's code
+license and bundled knowledge.
+
+External Agent configuration formats (independently authored adapters):
+- Codex repository skill discovery, commit
+  3026a8e54e0f48c4d8074cd700f35b0697abc329:
+  https://github.com/openai/codex/blob/3026a8e54e0f48c4d8074cd700f35b0697abc329/codex-rs/ext/skills/src/host_roots.rs
+  MCP configuration: https://developers.openai.com/codex/mcp/
+- Qoder native plugin and MCP configuration:
+  https://docs.qoder.com/cli/plugins-reference
+  https://docs.qoder.com/cli/plugins
+  https://docs.qoder.com/cli/mcp-reference
+No Codex or Qoder binary, hook implementation, or source code is bundled.
+Native-format generation and configuration parsing do not establish that
+an external host has loaded the integration or successfully called a tool.

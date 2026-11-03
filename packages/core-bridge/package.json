@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@ohmate/agent-runtime": "workspace:*",
     "@ohmate/core": "workspace:*",
     "@ohmate/contracts": "workspace:*"
   }

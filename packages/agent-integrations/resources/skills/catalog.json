@@ -1,0 +1,9 @@
+[
+  { "id": "quality-scan", "requiredTools": ["project.context", "quality.scan", "source.read"] },
+  { "id": "component-docs", "requiredTools": ["quality.docs", "knowledge.search", "knowledge.read"] },
+  { "id": "fault-diagnosis", "requiredTools": ["crash.analyze", "diagnostics.analyze", "knowledge.issues"], "references": ["evidence.md"] },
+  { "id": "toolchain-doctor", "requiredTools": ["toolchain.doctor"] },
+  { "id": "build-verification", "requiredTools": ["project.context", "toolchain.sync", "toolchain.build"] },
+  { "id": "debug-kit-integration", "requiredTools": ["project.context", "source.read", "knowledge.search"] },
+  { "id": "harmony-docs", "requiredTools": ["knowledge.catalog", "knowledge.search", "knowledge.read"] }
+]
