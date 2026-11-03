@@ -11,6 +11,7 @@ import { crashSourceContext, type CrashSourceInput, type CrashSourceContext } fr
 export { importCrash, PATTERNS, matchPatterns, type CrashFacts };
 
 export const KNOWLEDGE_VERSION = '0.3.0';
+const DIAGNOSIS_POLICY = 'rule-first/1';
 export function redact(text: string): string {
   return text.replace(/-----BEGIN [^-]*(?:PRIVATE KEY|CERTIFICATE)-----[\s\S]*?-----END [^-]+-----/g, '[redacted-key]')
     .replace(/\bsk-[A-Za-z0-9_-]{16,}\b/g, '[redacted-key]')
@@ -126,6 +127,7 @@ export interface CrashInput { projectRoot: string; text?: string; importPath?: s
   userContext?: { memory: string; rules: string } }
 export interface CrashData {
   facts: CrashFacts; candidates: ReturnType<typeof matchPatterns>; top1?: ReturnType<typeof matchPatterns>[number];
+  top1Source?: 'rule' | 'model';
   ai: AiResult; markdown: string; html: string; redactedLog: string;
   issue?: CrashImport['issue'];
   importIdentity: { contentHash: string }; sourceContext: CrashSourceContext[];
@@ -206,11 +208,12 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeIndex): Prom
   const problemReferences = knowledge?.issues(query, 4).map(issue => ({ ...issue,
     excerpt: issue.excerpt.slice(0, 3000), cause: issue.cause?.slice(0, 1500) })) ?? [];
   const articleReferences = knowledge?.search(query, 3).map(hit => ({ ...hit, excerpt: hit.excerpt.slice(0, 3000) })) ?? [];
-  const inputHash = stableHash({ contentHash: imported.contentHash, facts, knowledgeHash,
+  const inputHash = stableHash({ contentHash: imported.contentHash, facts, knowledgeHash, diagnosisPolicy: DIAGNOSIS_POLICY,
     model: input.modelTransport?.identity, ...(sourceContext.length ? { sourceContext } : {}),
     ...(input.userContext ? { userContext: input.userContext } : {}),
     ...(input.contextIdentity ? { contextIdentity: input.contextIdentity } : {}) });
-  const data: CrashData = { facts, candidates, top1: candidates[0], redactedLog, ai: { status: 'not-configured' }, markdown: '', html: '',
+  const data: CrashData = { facts, candidates, top1: candidates[0], top1Source: candidates.length ? 'rule' : undefined,
+    redactedLog, ai: { status: 'not-configured' }, markdown: '', html: '',
     association: { status: associationMissing.length ? 'unavailable' : 'available', missing: associationMissing },
     diagnosisScope: 'undetermined', problemReferences, articleReferences, sourceContext,
     importIdentity: { contentHash: imported.contentHash } };
@@ -218,7 +221,7 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeIndex): Prom
   const run: QualityRun & { data: CrashData } = {
     schemaVersion: SCHEMA_VERSION, runId: randomUUID(), taskType: 'crash', producer: `core@${CORE_VERSION}`,
     projectId: contentHash(path.resolve(input.projectRoot)), inputHash, scope: [redact(imported.name)],
-    environment: { coreVersion: CORE_VERSION, knowledgeVersion: KNOWLEDGE_VERSION, knowledgeHash,
+    environment: { coreVersion: CORE_VERSION, knowledgeVersion: KNOWLEDGE_VERSION, knowledgeHash, diagnosisPolicy: DIAGNOSIS_POLICY,
       referenceKnowledgeHash: knowledge?.identity ?? null },
     status: missing.length ? 'incomplete' : 'completed', startedAt, finishedAt: '', findings: [], missing, errors: [], evidence: [], data
   };
@@ -234,14 +237,17 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeIndex): Prom
     environment: { revision: source.revision, linkage: source.linkage, frameIndex: source.frameIndex, line: source.line },
     result: source.excerpt, missing: ['故障构建与当前源码匹配未验证；不能证明运行时值或根因'] });
   data.ai = await analyzeModel(input, facts, candidates, run.evidence.map(e => e.id), knowledgeHash, data);
-  if (data.ai.status !== 'completed') {
+  // An optional model is not evidence required by deterministic patterns. A requested but failed model
+  // still makes the run incomplete; its fallback candidate must not silently count as a completed answer.
+  if (data.ai.status !== 'completed' && data.ai.status !== 'not-configured') {
     run.status = data.ai.status === 'cancelled' ? 'cancelled' : 'incomplete'; run.missing.push(data.ai.reason ?? '模型分析未完成');
   }
   const selected = candidates.find(c => c.pattern.id === data.ai.output?.patternId);
   if (selected) {
     data.top1 = selected;
-    data.diagnosisScope = selected.pattern.classification === 'mechanism' ? 'direct-mechanism' : 'fault-classification';
+    data.top1Source = 'model';
   }
+  if (data.top1) data.diagnosisScope = data.top1.pattern.classification === 'mechanism' ? 'direct-mechanism' : 'fault-classification';
   run.environment.model = data.ai.identity ?? null;
   if (input.userContext) run.environment.userContext = { hash: stableHash(input.userContext),
     memory: !!input.userContext.memory, rules: !!input.userContext.rules };
@@ -260,7 +266,7 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeIndex): Prom
       `应用：${data.issue.bundle} · ${data.issue.module}\n\n构建：${data.issue.build}\n\n最后落盘：${data.issue.flushedAt}\n\n` +
       `附件校验通过（仅数据）：\n\n${data.issue.attachments.map(a => `- ${a.name} · ${a.bytes} bytes · ${a.sha256}`).join('\n')}` : '') +
     (facts.timeline.length ? `\n\n# 崩溃前时间线\n\n${facts.timeline.map(e => `- ${e.at} ${e.event}`).join('\n')}` : '') +
-    `\n\n# 知识匹配\n\n` +
+    `\n\n# 知识匹配\n\n首选来源：${data.top1Source === 'model' ? '模型选择（已校验证据）' : data.top1Source === 'rule' ? '确定性规则' : '无匹配'}\n\n` +
     [...candidates].sort((a, b) => Number(b === data.top1) - Number(a === data.top1)).map((c, i) => `# ${i === 0 ? 'Top 1 候选' : '备选'} ${c.pattern.name}\n\n置信度：${c.confidence}（规则匹配置信度，未校准概率）\n\n` +
       `原因：${c.pattern.cause}\n\n证据：${c.evidenceIds.join(', ')}\n\n建议：${c.pattern.fix}\n\n验证：${c.pattern.verify}\n\n来源：${c.pattern.source.name} · ${c.pattern.source.section}`).join('\n\n') +
     `\n\n# 模型建议\n\n状态：${data.ai.status}\n\n诊断范围：${data.diagnosisScope}（完成不表示深层业务根因已证实）\n\n${data.ai.output?.explanation ?? data.ai.reason ?? ''}\n\n` +

@@ -2,11 +2,14 @@ package io.ohmate.ui
 
 import com.intellij.ui.components.JBList
 import com.intellij.ui.components.JBScrollPane
+import com.intellij.ui.components.JBTextField
+import com.intellij.ui.DocumentAdapter
 import com.intellij.util.ui.JBUI
 import io.ohmate.service.QualityTask
 import java.awt.*
 import java.awt.event.*
 import javax.swing.*
+import javax.swing.event.DocumentEvent
 
 /**
  * 页面名称与返回入口由宿主工具窗标题栏承载；这里只维护一条导航栈，
@@ -14,7 +17,7 @@ import javax.swing.*
  */
 class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(BorderLayout()) {
     companion object {
-        val SUB_PAGES = setOf("settings", "documents", "knowledge", "extensions", "runtime-tools", "evolution")
+        val SUB_PAGES = setOf("settings", "documents", "knowledge", "extensions", "runtime-tools", "evolution", "capabilities")
     }
     private val backgroundText = WorkbenchStyles.label("", -2)
     private val backgroundTask = WorkbenchStyles.quiet(WorkbenchStyles.button(WorkbenchText.text("返回当前任务", "Return to task"),
@@ -26,7 +29,14 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         add(backgroundText, BorderLayout.CENTER); add(backgroundTask, BorderLayout.EAST)
     }
     private val historyEmpty = WorkbenchStyles.note(WorkbenchText.text("还没有任务。选择任务后发送，结果将保存在此处。", "No tasks yet. Run a task to keep its results here."))
-    val composer = ComposerPanel(controller::submit, controller::findFiles, controller::referenceFile,
+    private var allTasks = emptyList<QualityTask>()
+    private val historyQuery = JBTextField().apply {
+        name = "ohmate.history-search"
+        emptyText.text = WorkbenchText.text("搜索任务", "Search tasks")
+        accessibleContext.accessibleName = emptyText.text
+    }
+    private val archiveWarning = WorkbenchStyles.note("").apply { isVisible = false; foreground = WorkbenchStyles.warning }
+    val composer: ComposerPanel = ComposerPanel(controller::submit, controller::findFiles, controller::referenceFile,
         controller::clearReference, controller::selectModel, controller::cancelTask, controller::referenceMenu,
         controller::projectMenu, controller::supportMenu)
     val result = TaskResultPanel(controller::navigateFinding, controller::retryTask, controller::exportReport,
@@ -36,7 +46,9 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         { updateTitle(controller.state.selectedTask) }, controller::exportDocuments)
     val knowledge = KnowledgePanel(controller::runtimeQuery)
     val extensions = ExtensionsPanel(controller::runtimeQuery, controller::importExtension)
-    val runtimeTools = RuntimeToolsPanel(controller::runtimeQuery)
+    val runtimeTools = RuntimeToolsPanel(controller::runtimeQuery, controller.projectPath)
+    val capabilities: CapabilityPanel = CapabilityPanel(controller::runtimeQuery, controller::chooseSkill,
+        { controller.settingsTool("extensions") }, controller.projectPath)
     val evolution = EvolutionPanel(controller::runtimeQuery)
     val history = JBList(DefaultListModel<QualityTask>()).apply {
         name = "ohmate.history"; selectionMode = ListSelectionModel.SINGLE_SELECTION
@@ -80,34 +92,16 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         private set
     init {
         name = "ohmate.workbench"; background = WorkbenchStyles.canvas; minimumSize = JBUI.size(WorkbenchTokens.minimumWidth, 360)
-        cards.add(TaskHomePanel(composer::choose), "home"); cards.add(result, "result")
+        cards.add(TaskHomePanel(controller::homeTask), "home"); cards.add(result, "result")
         chat.add(cards, BorderLayout.CENTER)
         chat.add(JPanel(BorderLayout(0, JBUI.scale(8))).apply {
             isOpaque = false; border = JBUI.Borders.empty(8, 16, 10, 16)
             add(composer, BorderLayout.CENTER)
-            add(JPanel(BorderLayout(JBUI.scale(8), 0)).apply {
-                isOpaque = false; border = JBUI.Borders.empty(0, 8)
-                add(JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(5), 0)).apply {
-                    isOpaque = false
-                    add(object : JComponent() {
-                        override fun getPreferredSize() = JBUI.size(4, 4)
-                        override fun paintComponent(g: Graphics) {
-                            (g as Graphics2D).setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-                            g.color = WorkbenchStyles.success; g.fillOval(0, 0, width, height)
-                        }
-                    })
-                    add(WorkbenchStyles.label(WorkbenchText.text("内置知识 · 本地可用", "Built-in knowledge · Offline"), -4).apply { foreground = WorkbenchStyles.tertiary })
-                    add(bridge)
-                }, BorderLayout.WEST)
-                add(WorkbenchStyles.label(WorkbenchText.text("Enter 发送 · Shift+Enter 换行", "Enter to send · Shift+Enter new line"), -4).apply {
-                    foreground = WorkbenchStyles.tertiary; horizontalAlignment = SwingConstants.RIGHT
-                    minimumSize = Dimension(0, preferredSize.height)
-                }, BorderLayout.EAST)
-            }, BorderLayout.SOUTH)
         }, BorderLayout.SOUTH)
         pages.add(chat, "chat"); pages.add(preferences, "settings"); pages.add(documents, "documents")
         pages.add(knowledge, "knowledge"); pages.add(extensions, "extensions")
         pages.add(runtimeTools, "runtime-tools")
+        pages.add(capabilities, "capabilities")
         pages.add(evolution, "evolution")
         main.add(backgroundBanner, BorderLayout.NORTH)
         main.add(pages, BorderLayout.CENTER)
@@ -134,10 +128,16 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
                 }, BorderLayout.CENTER)
             })
             add(Box.createVerticalStrut(JBUI.scale(18)))
+            add(WorkbenchStyles.searchField(historyQuery).apply { alignmentX = 0f })
+            add(Box.createVerticalStrut(JBUI.scale(8)))
+            add(archiveWarning.apply { alignmentX = 0f })
             add(WorkbenchStyles.label(WorkbenchText.text("当前工程", "This project"), -3).apply { foreground = WorkbenchStyles.tertiary; alignmentX = 0f })
             add(Box.createVerticalStrut(JBUI.scale(6)))
             add(historyEmpty.apply { alignmentX = 0f })
         }, BorderLayout.NORTH)
+        historyQuery.document.addDocumentListener(object : DocumentAdapter() {
+            override fun textChanged(event: DocumentEvent) { filterHistory() }
+        })
         historyPanel.add(JBScrollPane(history).apply {
             border = JBUI.Borders.empty(); viewport.background = WorkbenchStyles.history
             horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
@@ -219,6 +219,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         navigate(next)
     }
     private fun navigate(next: String) {
+        if (page != next) controller.pageChanging(page)
         composer.dispose()
         closeHistory(); page = next
         (pages.layout as CardLayout).show(pages, if (next in SUB_PAGES) next else "chat")
@@ -243,7 +244,8 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
             "documents" -> documents.detailName ?: WorkbenchText.text("组件文档", "Component docs")
             "knowledge" -> WorkbenchText.text("本地知识", "Local knowledge")
             "extensions" -> WorkbenchText.text("扩展与 MCP", "Extensions & MCP")
-            "runtime-tools" -> WorkbenchText.text("工具操作", "Tool actions")
+            "runtime-tools" -> WorkbenchText.text("分析与工具", "Analysis & tools")
+            "capabilities" -> WorkbenchText.text("能力中心", "Capabilities")
             "evolution" -> WorkbenchText.text("改进候选", "Improvement candidates")
             "result" -> task?.label?.let(WorkbenchText::localize) ?: "OHMate"
             else -> "OHMate"
@@ -261,11 +263,22 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         projectName.text = name; projectProduct.text = product.ifBlank { WorkbenchText.text("产品未选择", "No product") }
     }
     fun historyTasks(tasks: List<QualityTask>) {
-        historyEmpty.isVisible = tasks.isEmpty()
+        allTasks = tasks.toList()
         val active = tasks.firstOrNull { !it.automatic && it.status in setOf("queued", "running") }
         backgroundBanner.isVisible = active != null && active !== controller.state.selectedTask
         backgroundText.text = WorkbenchText.text("后台任务正在执行", "A task is running in the background")
         backgroundTask.toolTipText = active?.label
+        filterHistory()
+    }
+    fun historyWarning(message: String) { archiveWarning.text = message; archiveWarning.isVisible = message.isNotEmpty() }
+    private fun filterHistory() {
+        val query = historyQuery.text.trim()
+        val tasks = if (query.isEmpty()) allTasks else allTasks.filter {
+            "${WorkbenchText.localize(it.label)} ${WorkbenchText.localize(it.status)} ${it.message}".contains(query, true)
+        }
+        historyEmpty.isVisible = tasks.isEmpty()
+        historyEmpty.text = if (query.isEmpty()) WorkbenchText.text("还没有任务。选择任务后发送，结果将保存在此处。", "No tasks yet. Run a task to keep its results here.")
+            else WorkbenchText.text("未找到相关任务。", "No matching tasks.")
         val model = history.model as DefaultListModel<QualityTask>
         if ((0 until model.size).map { model[it] } == tasks) { history.repaint(); return }
         val selected = history.selectedValue

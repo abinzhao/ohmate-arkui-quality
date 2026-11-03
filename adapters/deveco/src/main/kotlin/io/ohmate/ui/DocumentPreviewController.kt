@@ -98,6 +98,12 @@ class DocumentPreviewController(private val project: Project, private val servic
         val native = nativePreview; nativePreview = null
         if (native != null) ApplicationManager.getApplication().executeOnPooledThread { runCatching { native.stop() } }
     }
+    fun cancel() {
+        if (job?.isDone == false) {
+            stop()
+            panel.previewState(false, WorkbenchText.text("原生预览已取消", "Native preview cancelled"))
+        }
+    }
     override fun dispose() {
         if (job?.isDone == false) stop()
         timeout?.cancel(false); disposed = true; generation++

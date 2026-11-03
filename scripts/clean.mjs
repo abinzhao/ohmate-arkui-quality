@@ -28,7 +28,7 @@ export async function listCleanTargets(root, { dependencies = false, dist = true
     'adapters/deveco/src/test']) await add(name);
   for (const entry of await fs.readdir(root, { withFileTypes: true }))
     if (entry.isFile() && /\.(?:md|har|hap|hsp|app|abc|zip|tgz|tar|gz|log|sarif|junit\.xml|rawheap|heapsnapshot|htrace|cpuprofile|class)$/.test(entry.name) &&
-      !['AGENTS.md', 'README.md', 'CONTRIBUTING.md', 'OHMate技术方案.md', 'OHMate里程碑计划.md',
+      !['AGENTS.md', 'README.md', 'CONTRIBUTING.md', 'OHMate技术方案.md', 'OHMate里程碑计划.md', 'OHMate产品设计.md', 'OHMate验收报告.md',
         'LICENSE.md', 'NOTICE.md'].includes(entry.name))
       await add(entry.name);
   const scripts = (await fs.readdir(path.join(root, 'scripts'))).map(name => `scripts/${name}`);
@@ -40,8 +40,9 @@ export async function listCleanTargets(root, { dependencies = false, dist = true
   if (dependencies) await add('node_modules');
   if (dist) await add('dist');
   for (const name of ['build', '.gradle', '.kotlin', '.DS_Store']) await add(`adapters/deveco/${name}`);
+  // .idea contains user workspace/configuration state, not just rebuildable caches.
   const generated = new Set([
-    'build', '.cache', '.hvigor', '.idea', '.preview', '.test', '.DS_Store', 'BuildProfile.ets', '__pycache__'
+    'build', '.cache', '.hvigor', '.preview', '.test', '.DS_Store', 'BuildProfile.ets', '__pycache__'
   ]);
   if (dependencies) generated.add('oh_modules');
   async function walk(relative) {

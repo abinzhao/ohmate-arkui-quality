@@ -6,7 +6,7 @@
     "schemaVersion": { "type": "string", "pattern": "^1\\.\\d+$" },
     "requestId": { "type": "string", "minLength": 1, "maxLength": 128 },
     "messageType": { "enum": ["hello", "request", "progress", "result", "error", "cancel", "cancelled"] },
-    "taskType": { "enum": ["scan", "context", "docs", "crash", "integration", "build", "agent"] },
+    "taskType": { "enum": ["scan", "context", "docs", "crash", "integration", "build", "agent", "deep", "governance"] },
     "payload": { "type": "object" },
     "result": { "$ref": "#/$defs/qualityRun" },
     "progress": { "type": "number", "minimum": 0, "maximum": 1 },

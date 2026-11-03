@@ -172,6 +172,7 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
             page.add(actions(
                 WorkbenchStyles.button(text("本地知识", "Local knowledge"), "ohmate.settings-knowledge") { toolAction("knowledge") },
                 WorkbenchStyles.button(text("分析与工具操作", "Analysis & tools"), "ohmate.settings-runtime-tools") { toolAction("runtime-tools") },
+                WorkbenchStyles.button(text("能力中心 · Skill / MCP", "Capabilities · Skill / MCP"), "ohmate.settings-capabilities") { toolAction("capabilities") },
                 WorkbenchStyles.button(text("扩展与 MCP", "Extensions & MCP"), "ohmate.settings-extensions") { toolAction("extensions") }
             )); gap(page)
             page.add(WorkbenchStyles.note(text("内置 Skill 与资料随插件提供。扩展安装、启用、MCP 启动独立确认。",

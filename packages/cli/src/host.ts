@@ -19,13 +19,13 @@ export class CliHost {
   constructor(readonly root: string, readonly resources: CliResources, selection: Partial<BuildSelection> = {},
     readonly approval?: (request: ApprovalRequest, respond: (decision: 'approve' | 'reject') => void) => void) {
     this.analysis = new AnalysisPool(resources.workerEntry, path.join(resources.resources, 'knowledge.json.gz'));
-    this.toolchain = new ToolchainService(root, path.join(resources.resources, 'hvigor-plugin.cjs'), selection);
+    this.toolchain = new ToolchainService(root, path.join(resources.resources, 'hvigor-plugin.cjs'), selection, this.analysis.execute);
     this.mcp = new McpManager(root);
     this.app = new ApplicationTools(root, { knowledge: this.loadKnowledge, analysis: this.analysis.execute,
       skills: this.loadSkills, product: selection.product, onApproval: approval,
       configure: async (registry, signal, id) => {
         if (!id) await this.toolchain.configure(registry, signal);
-        else if (/^(toolchain|device|emulator|localDocs|scaffold|heavy)\./.test(id)) await this.toolchain.register(registry, id, signal);
+        else if (/^(toolchain|device|emulator|localDocs|scaffold|heavy|deep|govern)\./.test(id)) await this.toolchain.register(registry, id, signal);
       } });
     this.app.runtime.attach('analysis', this.analysis);
     this.app.runtime.attach('toolchain', this.toolchain);

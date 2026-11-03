@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { CORE_VERSION, contentHash, stableHash, type ToolDescriptor, type TextSnapshot } from '@ohmate/contracts';
-import { projectContext, readIntegrationFile, redact } from '@ohmate/core';
+import { projectContext, readIntegrationFile, redact, executeTask, deepOperations, governanceOperations } from '@ohmate/core';
 import { redactValue } from '../providers/decision.js';
 import { ProcessRunner, ToolchainResolver, EnvironmentInstaller, prepareBuild, verifyBuild, executeBuild, fileIdentity,
   parseDeviceList, discoverLocalDocs, executeLocalDocs, scaffoldPreview, HeavyAnalysis, heavyOperations,
@@ -10,6 +10,9 @@ import { ConfigStore } from '../storage/config.js';
 import { ToolRegistry, type ToolBinding, type ToolHandler } from './registry.js';
 import { SourceReader, sourcePath } from './source.js';
 import { prepareDeviceTool } from './devices.js';
+import { prepareDeepTool } from './deep.js';
+import { prepareGovernanceTool } from './governance.js';
+import type { AnalysisExecutor } from '../session/analysis.js';
 
 export interface RegisteredTool { descriptor: ToolDescriptor; handler: ToolHandler; binding?: ToolBinding }
 const schema = { type: 'object', additionalProperties: false, properties: {} };
@@ -23,7 +26,8 @@ export class ToolchainService {
   private readonly runner = new ProcessRunner();
   private readonly environment = new EnvironmentInstaller();
   constructor(readonly root: string, private readonly bundledPlugin?: string,
-    private readonly selectionOverride: Partial<BuildSelection> = {}) {}
+    private readonly selectionOverride: Partial<BuildSelection> = {},
+    private readonly analyze: AnalysisExecutor = (task, payload, signal) => executeTask(task, { ...payload, signal })) {}
   async close(): Promise<void> { await this.runner.close(); await this.environment.close(); }
   private async resolve() {
     const config = await new ConfigStore(this.root).read();
@@ -37,6 +41,8 @@ export class ToolchainService {
     registry.register(descriptor, handler, binding);
   }
   async configure(registry: ToolRegistry, signal: AbortSignal, snapshots: TextSnapshot[] = []): Promise<void> {
+    for (const operation of deepOperations) await this.register(registry, `deep.${operation}`, signal);
+    for (const operation of governanceOperations) await this.register(registry, `govern.${operation}`, signal);
     for (const id of ['toolchain.doctor', 'toolchain.environment', 'device.list']) await this.register(registry, id, signal);
     if (this.bundledPlugin) for (const operation of heavyOperations) await this.register(registry, `heavy.${operation}`, signal);
     for (const id of ['emulator.list', 'emulator.start', 'emulator.stop', 'device.logs',
@@ -59,6 +65,8 @@ export class ToolchainService {
     }
   }
   async prepare(id: string, signal: AbortSignal): Promise<RegisteredTool> {
+    if (id.startsWith('deep.')) return prepareDeepTool(id, this.root, this.analyze);
+    if (id.startsWith('govern.')) return prepareGovernanceTool(id, this.root, this.analyze);
     if (id.startsWith('heavy.')) {
       const operation = id.slice(6) as HeavyOperation;
       if (!heavyOperations.includes(operation) || !this.bundledPlugin) throw Error('HEAVY_UNAVAILABLE');

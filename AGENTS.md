@@ -25,7 +25,10 @@
 - 原生颜色/布局常量集中在WorkbenchTokens；任务交互由QualityTask/SessionInteraction持有，设置草稿与文档预览生命周期独立。SessionInteraction不在状态锁内调用Bridge传输，避免与接收锁反向等待。
 - RuntimePagesController管理知识/扩展页面读取世代和90秒截止，离开或新查询废弃旧结果；RuntimeTaskRunner管理无模型工具任务及480秒截止，结果与质量缓存分开。调用Bridge不持有任务状态锁；取消后不能发布迟到结果。原生MCP连接前及批准前核验未保存工程文档，源码变化取消在途初始化。
 - 原生工具页提供内置知识分段读取、已有设备/模拟器、有界日志、本机DevEco文档、脚手架预览与扩展入口；所有参数送共享用例，不在Kotlin拼接外部命令。Evidence目录区分导入事实、工具观察与资料引用；UI显示截断有标记，归档和过期引用由服务再次拒绝。
+- 首页提供深度诊断、质量治理和能力中心；工具页按三类任务组织，保留表单草稿，支持工程内资料选择、可选基线及已登记的数组/数值类型。运行中禁用重复工具请求。治理/深度任务要求工程文档已保存，输入变化取消在途任务；工具链状态及独立文档查询不因工程文件刷新取消。
+- RuntimeReport在后台把工具结果投影为摘要、发现、分段数据及缺失项；完整协议仅在技术详情显示，工具报告可导出但不进入Inspection/质量缓存。能力中心使用真实Skill目录与正文hash核对，选择冻结来源key；MCP接入配置不表示外部宿主已连接，连接状态来自当前McpManager。
 - 工作台历史与草稿保留；新任务不清空或隐式取消服务历史。结果正文单一滚动，输入区固定；800逻辑px及以下历史收为抽屉，二级页使用统一返回。
+- 工具终态使用ReportArchive的runtime记录，与质量报告共用100份限额、工程身份/hash及原子写入；重启恢复为只读QualityTask，runtimeResult与质量result分开，审批/请求ID/进程/缓存不恢复。历史按标题、状态和摘要过滤，归档写入失败可见。所有实际页面跳转统一取消页面读取与离开的文档预览，不取消工程分析任务。
 - 工作台标题、返回、历史、新会话、组件文档和设置操作交由宿主 ToolWindow 标题栏；内容区不重复绘制头部，子页统一经过 panel.back 返回。
 - 输入区底部按当前字号、按钮及模型名称测量宽度；一行不足时将模型选择置于独立一行，保持停止和发送独立可见。窄窗使用简短命令占位提示，完整快捷键说明保留在提示文字中。
 - 设置提供模型/工具/记忆/规则/关于五个 Tab。模型最多16组数字回环或显式 DeepSeek 官方端点配置，表单确认后即时持久化，取消或保存失败不改变配置；开关即时保存。
@@ -37,7 +40,7 @@
 - evolution操作统一先预览正文/触发/工具依赖差异，再绑定scope、revision和环境hash审批。回放重新执行内置确定性只读工具，对比原观察hash；不注册工具链、外部MCP或写入工具。通过仅表示来源观察可复现，不证明建议正确或模型准确率提升；启用仍需独立人工判断。撤回保留版本，拒绝后同一内容指纹不再提取；源码/SDK/规则/原报告变化后停止注入，目录标记needs-review。
 - 原生记忆页的“改进候选”入口从已有Agent任务选择来源；CLI提供evolution list/enable/disable/extract/replay/activate/reject/withdraw，变更默认预览，--apply仍需TTY审批。关闭后不提取/注入候选，手写上下文按原开关继续工作。候选存储损坏时隔离候选加载并显示不可用，不把损坏内容注入。
 - Agent输入、工具观察及候选回放在`.ohmate/agent/development-exposure.json`持续记录开发曝光hash，取消/拒绝/撤回不清除；回放前先落盘。独立评测必须核对真实开发工程的持久曝光记录并合并结果附带的hash，输入/来源/contextHash重叠均拒绝；校验不能证明评审人身份或开发历史未被人为清除，仍需外部独立复核。
-- 修复只允许 safe-local，预览无副作用；执行前重核原文与版本，原生可撤销事务管理整次修改，Undo/Redo 后复查。
+- MVP只输出诊断与人工处置建议；扫描不生成源码修复计划，Inspection不提供源码Quick Fix。工程接入与安装仍保留预览、审批及事务恢复。
 - 工程接入先预览；质量检查与 Kit 独立，`kitModules` 未传保留现状、空数组仅移除 Kit。只修改受管理片段，保留用户正文与冲突。
 - 接入不静默保存已有 Document；后台完成磁盘核验和日志落盘，EDT 只核对身份与原文。应用完成不代表依赖同步或构建通过。
 - 同步通过已验证 Node 调用 `pm-cli.js install --all`、`hvigorw.js --sync`；构建使用 `assembleApp`，两者传明确 product/buildMode 及 `--no-daemon`。原生不再拼接命令；用户点击动作绑定当次配置世代、工程及空参数，批准前重验未保存文档，修改源码取消在途构建。Agent有未落盘引用时不注册构建工具。
@@ -45,6 +48,12 @@
 - 诊断依赖通过`toolchain.environment/install`共享入口检测和审批。原生NodeBootstrap仅用于无Node时引导Bridge；固定Node22.22.0和DevEco CLI/knowledgebase1.3.5及191项依赖，官方归档哈希由随包清单固定。`~/.ohmate/toolchains/<平台>`使用互斥锁、暂存自检、全量文件收据和原子活动指针；失败保留旧版本。显式配置优先，其余先受管再自动发现，不修改全局PATH/npm/Studio/SDK或工程依赖。Agent不自动注册安装器；SDK、设备、签名、镜像和模型另验。
 - 进程执行目前启用POSIX进程组；输出有界且继续排空，取消/超时/父进程退出后终止本次子进程组，确认消失才返回。Windows进程树关闭策略尚未验证，执行入口明确阻断。清理失败保留资源锁和未确定intent，不能盲重放。
 - `heavy.*`共用工程内输入复制、原件/工具hash复核和进程组取消；27份原件（含17份恢复的LFS非二进制文件）固定在`packages/toolchain/resources/heavy`，普通构建不查外部Skill。每次最多32输入/单份256MiB/总512MiB，180秒；输出256MiB且每200ms检查，不是OS配额。脱敏数据/文本报告保存于`.ohmate/analysis`，最多32次/512MiB；Rawheap转换结果保留现场字符串，不自动进入模型。八字段Ark的同名Native栈、Heap聚类/增长仅为候选；未知符号/缺帧保持不完整。SDK LLVM别名决定运行模式，调用名与真实文件hash分别保留。
+- `deep.*`使用Core内置SourceMap v3、Freeze同步等待链、FD存量/申请热点、Heap最短强引用链及hitrace文本帧分析。CLI/Bridge通过AnalysisPool执行；MCP复用同一工具。显式输入仅工程内普通文件，最多8份/总256MiB，分析后复核原件；不读取映射指向的源码。符号清单核对不等于签发方认证，faultlogger Fingerprint不作为应用构建ID；FD申请次数不等于泄漏数；Heap弱边不构成强引用，selfBytes不等于retainedSize；应用帧超预算率不等于显示丢帧率。跨快照条件和未知格式保持明确限制。
+- Freeze完整执行栈与提交来源分开；显式持锁注释与Binder只在同次转储关联，不以同SO推断所有者，不从FFRT worker状态制造等待边。资源缺时间/过期不用于排除压力。FD专项表区分持有/申请PID并按资源标识聚合，Top缺项不按0比较。Heap单列native_size，未知边语义拒绝；Trace异步墙钟不计入同步自身耗时。FD/Heap/Trace对比通过capture-comparison清单绑定hash和采集条件，声明匹配不是设备认证。
+- `govern.*`登记impact/tests/privacy/size/dependencies/accessibility/lifecycle/power八项只读任务；共同`governance` QualityRun由AnalysisPool执行。Core使用真实模块范围和ETS AST，不执行Git/Shell、不写源码。工程输入5000份/32MiB、单份1MiB，显式报告8MiB、HAP128MiB/展开256MiB；分析后核对输入hash。测试执行需绑定全部待验ETS/TS，权限入口不证明数据已访问，配对调用不证明所有分支释放，体验矩阵默认未验证。报告归一化schema见README；原始报告/真实交互与指标单独验收。
+- 治理报告清单可引用JUnit XML、Hvigor2.0 JSON、资源事件及hitrace原件，路径/哈希在读取和分析后复核。JUnit禁止实体/DTD、数量缺项及重复身份；Hvigor保留失败/未结束阶段，不累加嵌套耗时。测试通过静态导入关联变更，SDK API沿真实Kit导出读取声明并记录hash，按参数数量匹配重载并与compatibleApi核对，未知签名不补造结论。POWER通过显式时钟锚点及PID关联Trace，不从时间重叠推断因果或能耗。
+- 隐私/资源的StaticFlow按调用点展开本地及相对导入函数的参数、返回值和常量别名；上限16层/50000步，重赋值、已识别成员修改、遮蔽及递归保持缺口。赋值索引每轮一次，不能为每次值查询全树扫描。静态候选不证明控制流、异步回调、动态分派或跨调用对象副作用。NAPI配对限定同词法块/环境/句柄，一次删除不能覆盖多次创建。
+- `ohmate.resources/2`必须引用`ohmate.resource-events/1`原件，captureHash绑定会话/PID/时间/场景，源码hash及精确行列单独核对。allocationId按申请代隔离resourceId复用，拒绝乱序、同时持有同一资源及身份篡改；事件总数不使用最后序号代替。released/observed-live/release-not-observed不等于泄漏结论；采集方关联不由hash认证，当前不自动插桩。
 - 设备工具只接受已连接设备和已有模拟器实例。模拟器启停与日志采集经过宿主审批；不暴露任意hdc Shell、创建/下载/许可/重置参数。日志必须指定设备和bundle，最多2000条/256KiB；follow最多300秒。采集Evidence保存脱敏正文hash、过滤条件、工具链身份与时间；空结果不证明无故障。
 - 本地DevEco文档与内置知识分开。当前适配已核对离线行为的CLI/knowledgebase1.3.5；缺包或其它版本明确不可用，不自动下载。CLI只在工程受管docs-cache初始化本地索引，不使用用户另装的doc-data；正文/包hash及版本随结果返回，截断保持incomplete。
 - `scaffold.preview`只校验UpperCamelCase ASCII名称、API/设备参数、目标目录和祖先路径，展示官方create默认模板参数；不创建工程、不执行依赖安装，不能作为新工程构建验收。
@@ -61,7 +70,7 @@
 - 问题目录由错误码 JSON、Markdown 错误/约束章节和错误码表提取，保留来源哈希、行号或 JSON Pointer；仅生成匹配候选。短码需要错误上下文，公共码需按 API/模块/版本消歧。损坏资料保留原文检索并报告结构化缺口。
 - 正文检索使用构建期分块倒排索引；差值编码/Brotli保留全部posting，运行时只解码查询词并读取候选正文，8份正文缓存有界。catalog/search/read带来源hash与行号，损坏索引报错而非伪装无结果。schema1仍兼容text与gzip-body输入；发行包继续执行24MiB压缩/100MiB展开上限。
 - 知识构建发现非法 UTF-8 时，额外保存原始字节哈希；解码文本哈希不能替代原始字节身份。该资料仅保留带警告的替换解码正文检索，不生成结构化问题或 API 链。
-- Crash 和 Agent 共用完整知识资料；引用资料和现场事实分开，模型只能使用真实 facts 选择已匹配机制。Top1 使用校验通过的模型选择；没有模型结论时仍保留规则首选候选。
+- Crash 和 Agent 共用完整知识资料；引用资料和现场事实分开，模型只能使用真实 facts 选择已匹配机制。top1Source区分rule/model，rule-first/1进入输入身份；未配置模型且规则必要证据完整时可完成，已请求模型但失败/无效/拒答时不能把备用规则首选计为完成。
 - Crash可显式配对日志帧与当前工程ETS/TS源码快照；原生使用所选帧和当前光标行重新分析，替换此前关联，保留原导入hash与当前Document版本。片段脱敏、行号/hash/路径校验，SourceReader拒绝符号链接并在模型返回后复核磁盘。源码变化不发布可导出的旧结果；源码仅标为用户关联，不能证明故障构建、运行时值或业务根因，不能替代必需日志证据。
 - Agent 同一工程跨进程同时一个，最多10轮/180秒自动执行/100000字符上下文、12条且总计32000字符历史；单次模型45秒。审批等待有独立到期和计时，不占自动执行计时；模型不能执行任意 Shell、写源码、自批副作用或改变权限。无模型的独立工具同样使用宿主审批、资源锁和intent/result日志。
 - 工具参数和结果按登记 schema 核对；副作用必须有宿主动作绑定和同范围批准。签名票据绑定工程/目标/参数/工具版本/可执行文件hash/能力/配置世代，取消与过期票据不可用。资源锁保留至实际执行及清理结束；仅确认持有者本地进程不存在时回收，损坏锁、占用锁不自动移除。
@@ -100,6 +109,7 @@
 
 - Node22+、pnpm8.15.9、Gradle Wrapper9.1.0、Kotlin2.2.0；宿主目录来自 `DEVECO_HOME` 或本机发现。
 - `pnpm check` 执行产品类型检查、依赖边界及 Git 跟踪范围检查；`pnpm build:dist` 构建并打包插件、HAR 与接入包。
+- 构建、发行打包及读取发行资源的验证必须串行；build:ide内含bundleCore，共用build/node，不与build:node或--bundle验收并行。
 - `scripts/build-knowledge.mjs` 校验并读取仓库内知识快照，忽略外部 `OHMATE_SKILLS_ROOT`。维护者仅通过 `pnpm knowledge:import <资料目录>` 显式更新来源；同时提交快照与清单，不手改生成数据。跳过依赖、生成索引、操作脚本和符号链接；拒绝正文中的 LFS 指针，保留收录/跳过清单。压缩包24MiB/解压100MiB上限。
 - `scripts/build-kit.mjs` 在唯一工程 `packages/OHMateDebugKit` 用官方 CLI 构建 debugkit HAR，缓存核对源码/工具/插件身份及 HAR hash；不复制第二个 HarmonyOS 工程。
 - `scripts/package-dist.mjs` 校验实际文件、manifest、内嵌资源与包身份，拒绝缺失、过期或多余内容。
@@ -110,11 +120,15 @@
 - 修改前读取最近 AGENTS、Git 状态与相关 Diff，保护既有产品改动。修改后按影响范围验证，不以删除测试或降低断言制造通过。
 - IDE、Hvigor、Debug HAR 必须共同使用 `packages/OHMateDebugKit` 这一工程验证；不得在仓库内其它位置、系统临时目录或用户目录创建第二个 HarmonyOS 验证工程。需要 Entry、fixture 或设备验证能力时，只能在该工程内增加真实模块和源码。
 - 最低宿主/API20运行、UI、Heap/Profiler及独立指标不能由类型检查和构建结果代替。
-- Gradle原生验证入口为validateModelMigration、validateBridgeConfig、validateSessionInteraction、validateNativeComponents、validateBundleResources、validateNodeBootstrap。后者通过OHMATE_TEST_ARCHIVES指向官方完整离线归档；BridgeConfig使用OHMATE_VALIDATION_NODE/BRIDGE。NativeComponents是未显示native peer上的组件行为/几何检查，使用宿主JVM开放参数与JNA；不能替代真实宿主AllIcons、滚动条动画、IME候选、读屏和Undo/Redo验证。
+- Gradle原生验证入口为validateModelMigration、validateBridgeConfig、validateSessionInteraction、validateNativeComponents、validateBundleResources、validateNodeBootstrap。后者通过OHMATE_TEST_ARCHIVES指向官方完整离线归档；BridgeConfig默认使用当前Studio Node及本次build/node/bridge.mjs，可由OHMATE_VALIDATION_NODE/BRIDGE覆盖。NativeComponents是未显示native peer上的组件行为/几何检查，使用宿主JVM开放参数与JNA；不能替代真实宿主AllIcons、滚动条动画、IME候选、读屏和Undo/Redo验证。
 - `validationHostEnvironment`验收JAR只附加到明确PID、隔离配置及隔离用户目录的DevEco，参数为PID/OUTPUT/CONFIG/PROJECT/ISOLATED_HOME/ARCHIVES；操作唯一工程和临时受管依赖，不进入产品分发。
 - `validationHostTools`及`validation/host-tools.mjs --live-host`启动隔离DevEco，复用唯一工程，验证三轮工具页动作与真实Bridge终态。每次定位当前可见控件并重新获取标题动作上下文，不依赖AX窗口缓存；不能宣称物理点击、读屏或外部自动化服务已修复。`VisibleCardPanel`只从无障碍树排除隐藏页，仍保留其草稿。
+- 宿主工具验证同时读取真实内置Skill正文、选择工作流，执行真实工程治理并切换可读结果/技术详情。`--presentation`扩展首页、设置各Tab、工具分组、Skill/MCP、知识、扩展、候选、文档、结果/详情与历史的实际尺寸/字体/已安装主题矩阵，记录主题清单；高对比主题仅在宿主提供时检查。`--inspect`可保留隔离窗口，写入该次输出目录的`inspection.done`结束；最长10分钟，最终仍停止自产IDE并按请求ID清理自产线程。
 - `validationHostAgent`、`validationHostPresentation`及`validationHostExtensions`仅构建验收Agent JAR，不进入发行插件。附加时必须显式指定PID、全新输出目录、隔离IDE配置目录及唯一工程，拒绝个人配置。分别调用真实工作台/Bridge与平台Undo、改变真实浮动工具窗的宽度/主题/字号后恢复、核验无可执行代码扩展包的安装/启停/更新/回退/卸载及模型表单取消。面板绘制截图及可访问名称不证明物理IME或读屏操作。
 - `pnpm test` 运行产品源码的基础回归，`pnpm test <入口.mjs>`选择专项，`pnpm test:ide <任务>`运行Gradle原生验证；`evaluate.mjs` 入口先核对输入/来源/冻结真值和独立复核声明，未满足资格退出2。作者自建回归不能充作双80%独立数据。
+- 正式评测套件使用ohmate.acceptance/1.0，ArkUI/Crash/Harmony三个独立名单与API/场景最少数量协议单独冻结、复核及排重。发现按实例、定位按阳性案例全部真值位置一对一匹配；未完成/缺失不移出分母。结果从hash绑定的QualityRun提取，异构Harmony报告需另附独立盲审提取及原件指针，校验不认证人员身份或语义正确性。单名单无双80结论，资格/结果缺失门禁为null；冻结不改写truthHash。
+- 专项入口带选项时使用`pnpm run test <入口.mjs> <选项>`，避免pnpm快捷命令消费参数。`deep.mjs`覆盖内置深度分析、路径与身份边界；`--live-map`核对唯一工程真实编译映射，`--trace <文件>`读取显式采集Trace，`--bundle`验证真实CLI Worker及MCP调用。资料格式/算法回归不能充作独立准确率或真机功耗验收。
+- `governance.mjs`覆盖治理分析及源码/资料身份；`--bundle`验证CLI/MCP目录和共同Worker结果，`--live-project`运行唯一工程八项分析并读取已有真实HAP。实测调用仅清理按callId核验归属的自产线程；不清除开发曝光账本或其他任务记录。
 
 ## 单一验证工程规则
 
@@ -125,10 +139,10 @@
 
 ## Git 与清理边界
 
-- Git 保留产品源码、固定知识资源、许可证、依赖锁文件、必要构建工具和正式文档。根目录必须存在`README.md`、`OHMate技术方案.md`、`OHMate里程碑计划.md`；安装、使用、配置、验证和贡献说明统一在README，不拆分到docs。README底部和里程碑计划保持交付日期、主观估算进度及前提一致，不能将估算当验收。
+- Git 保留产品源码、固定知识资源、许可证、依赖锁文件、必要构建工具和正式文档。根目录必须存在`README.md`、`OHMate技术方案.md`、`OHMate里程碑计划.md`、`OHMate产品设计.md`和`OHMate验收报告.md`；安装、使用、配置、FAQ、验证和贡献说明统一在README，不拆分到docs。README底部和里程碑计划保持交付日期、进度口径及前提一致，范围扩大后不沿用旧权重，不能将估算当验收。正式合同与构建不依赖工作区外产品分析目录。
 - `packages/OHMateDebugKit` 内用于 IDE、Hvigor、Debug HAR 的持久验证源码、fixture、消费页面和必要配置可以进入 Git；其它位置不得新增第二套验证工程或重复 fixture。
-- 一次性验收资料、临时计划、日志、截图、HAR/HAP/HSP/ZIP、临时脚本和候选源码副本不进入 Git；当前任务完成后删除。根目录技术方案和里程碑计划是长期文档，不属于临时计划。
+- 一次性验收资料、临时计划、日志、截图、HAR/HAP/HSP/ZIP、临时脚本和候选源码副本不进入 Git；当前任务完成后删除。根目录技术方案、里程碑计划、产品设计和验收报告是长期文档，不属于临时计划；验收报告只记录脱敏结论及验证命令，不复制原始现场。
 - `.gitignore` 显式允许根级产品构建/维护脚本；统一工程内的 Entry、Instrument Test 和验证 fixture 是持久源码。`pnpm check:repo` 检查已跟踪及未提交源码的文档链接，拒绝失效/仓库外本地链接及 Git 中仍跟踪的被忽略文件。
-- `pnpm clean` 默认删除构建目录、dist 和误留的开发验证中间产物，保留正式文档、知识源快照、依赖及唯一工程持久验证源码；未提交的根目录技术方案和里程碑计划也必须保留。`--keep-dist`保留发行目录，`--dependencies`可删除依赖；清理后源码调试需重新构建。不得跟随符号链接或遍历仓库外目录。
+- `pnpm clean` 默认删除构建目录、dist 和误留的开发验证中间产物，保留正式文档、知识源快照、依赖、`.idea`用户配置及唯一工程持久验证源码；未提交的根目录技术方案、里程碑计划、产品设计和验收报告也必须保留。`--keep-dist`保留发行目录，`--dependencies`可删除依赖；清理后源码调试需重新构建。不得跟随符号链接或遍历仓库外目录。
 - 清理不授权提交、推送、合并、安装或发布；这些动作需要对应的明确授权。
 - AGENTS 仅保存当前有效契约，不累计验收流水账、个人路径、凭证、设备标识或未经验证的结论。

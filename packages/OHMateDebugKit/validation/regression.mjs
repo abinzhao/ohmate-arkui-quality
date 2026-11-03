@@ -7,6 +7,12 @@ import { PerformanceMonitor } from '../debugkit/src/main/ets/Performance.ets';
 import { EventStore } from '../debugkit/src/main/ets/EventStore.ets';
 import { KnowledgeIndex } from '../../core/src/knowledge.ts';
 import { analyzeDiagnostics } from '../../core/src/diagnostics.ts';
+import { crash } from '../../core/src/crash.ts';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { gzipSync } from 'node:zlib';
 
 // Author-created development regressions. Never part of the independent acceptance denominator.
 const finding = (start, end) => ({ ruleId: 'risk', file: 'case.ets', start, end });
@@ -30,6 +36,16 @@ test('missing, incomplete and refused outcomes stay in both fixed denominators',
   assert.equal(result.scan.falseNegatives, 2); assert.equal(result.crash.top1Rate, 0);
   assert.equal(result.crash.refusalRate, 1); assert.equal(result.denominatorHash, stableHash(cases));
 });
+test('Crash scores only explicit evidence-backed rule or completed model decisions', () => {
+  const c = { id: 'crash', task: 'crash', input: 'c.log', inputHash: contentHash('c'), expectedPattern: 'JS-NOT-CALLABLE' };
+  const answer = { id: c.id, status: 'completed', pattern: c.expectedPattern,
+    top1Source: 'rule', evidenceIds: ['fact:message', 'fact:frame:0'], modelStatus: 'not-configured' };
+  assert.equal(evaluation.evaluateOutcomes([c], [answer]).crash.top1Rate, 1);
+  for (const change of [{ status: 'incomplete' }, { evidenceIds: [] }, { top1Source: undefined },
+    { modelStatus: 'failed' }, { modelStatus: 'refused' }, { top1Source: 'model', modelStatus: 'invalid' }])
+    assert.equal(evaluation.evaluateOutcomes([c], [{ ...answer, ...change }]).crash.top1Rate, 0);
+  assert.equal(evaluation.evaluateOutcomes([c], [{ ...answer, top1Source: 'model', modelStatus: 'completed' }]).crash.top1Rate, 1);
+});
 test('independent acceptance requires prior frozen truth, separate reviewer and clean provenance', () => {
   const cases = [scanCase()];
   const dataset = { schemaVersion: '1.0', id: 'development', frozenAt: null, cases };
@@ -51,6 +67,172 @@ test('reviewed truth cannot be changed after review, and known knowledge sources
   assert.equal(evaluation.auditDataset(dataset, { ...context, knowledgeUrls: [c.provenance.url] }).eligible, false);
   c.expectedFindings[0].end = 11;
   assert.equal(evaluation.auditDataset(dataset, context).eligible, false);
+});
+const evalContext = { evaluatedAt: '2026-10-05T00:00:00Z', knowledgeHashes: [], knowledgeUrls: [],
+  developmentHashes: [], authorIds: ['rule-author'] };
+function acceptanceFixture() {
+  const cases = {
+    arkui: [{ ...scanCase('arkui'), expectedFindings: [finding(0, 10)] }],
+    crash: [{ id: 'crash', task: 'crash', input: 'c.log', inputHash: contentHash('c'), expectedPattern: 'JS-NOT-CALLABLE' }],
+    harmony: [20, 26].map(api => ({ id: `h${api}`, task: 'harmony', input: `h${api}.log`,
+      inputHash: contentHash(`h${api}`), system: { api, scenario: 'freeze' },
+      expectedIssues: [{ mechanism: 'mutex-cycle', location: { kind: 'resource', identity: 'mutex:42' } }] }))
+  };
+  const datasets = Object.fromEntries(Object.entries(cases).map(([name, items]) => {
+    for (const c of items) c.provenance = { url: `https://example.com/${c.id}`,
+      sourceHash: contentHash(`source-${c.id}`), acquiredAt: '2026-10-01', independent: true,
+      contamination: [], reviewerId: 'independent-reviewer', reviewedAt: '2026-10-02', truthHash: evaluation.truthHash(c) };
+    return [name, { schemaVersion: '1.0', id: name, frozenAt: '2026-10-03',
+      cases: items, denominatorHash: stableHash(items) }];
+  }));
+  const suite = { schemaVersion: 'ohmate.acceptance/1.0', id: 'algorithm-fixture-not-real-acceptance',
+    frozenAt: '2026-10-04', reviewerId: 'independent-reviewer', reviewedAt: '2026-10-03',
+    datasets, strata: [20, 26].map(api => ({ api, scenario: 'freeze', minCases: 1 })) };
+  const outcomes = {
+    arkui: [{ id: 'arkui', status: 'completed', findings: [{ ruleId: 'risk', file: 'case.ets', range: { start: 2, end: 4 } }] }],
+    crash: [{ id: 'crash', status: 'completed', pattern: 'JS-NOT-CALLABLE', top1Source: 'rule',
+      modelStatus: 'not-configured', evidenceIds: ['fact:message', 'fact:frame:0'] }],
+    harmony: [20, 26].map(api => ({ id: `h${api}`, status: 'completed',
+      issues: [{ mechanism: 'mutex-cycle', api, location: { kind: 'resource', identity: 'mutex:42' }, evidenceIds: ['wait-line:3'] }] }))
+  };
+  return { suite, outcomes };
+}
+test('separate frozen datasets and reviewed strata govern double80 and double90, never a mixed list', () => {
+  assert.equal(typeof evaluation.acceptanceProtocolHash, 'function');
+  const { suite, outcomes } = acceptanceFixture();
+  suite.protocolHash = evaluation.acceptanceProtocolHash(suite);
+  const result = evaluation.evaluateAcceptance(suite, outcomes, evalContext);
+  assert.equal(result.status, 'passed');
+  assert.equal(result.gates.double80, true);
+  assert.equal(result.gates.double90, true);
+  assert.equal(result.metrics.harmony.byStratum.length, 2);
+  outcomes.harmony[1].issues[0].location.identity = 'mutex:99';
+  const wrongLocation = evaluation.evaluateAcceptance(suite, outcomes, evalContext);
+  assert.equal(wrongLocation.metrics.harmony.harmony.discoveryRate, 1);
+  assert.equal(wrongLocation.metrics.harmony.harmony.localizationRate, .5);
+  assert.equal(wrongLocation.gates.double90, false);
+  outcomes.harmony[1].status = 'incomplete';
+  const partial = evaluation.evaluateAcceptance(suite, outcomes, evalContext);
+  assert.equal(partial.metrics.harmony.harmony.discoveryRate, .5);
+  assert.equal(partial.metrics.harmony.harmony.localizationRate, .5);
+  assert.equal(evaluation.evaluateAcceptance(suite, undefined, evalContext).gates.double80, null);
+});
+test('qualification blocks overlap, protocol edits, empty strata, version drift and unreviewed truth', () => {
+  assert.equal(typeof evaluation.evaluateAcceptance, 'function');
+  for (const change of [
+    s => { s.datasets.crash.cases[0].inputHash = s.datasets.arkui.cases[0].inputHash; },
+    s => { s.datasets.crash.cases[0].provenance.sourceHash = s.datasets.arkui.cases[0].provenance.sourceHash; },
+    s => { s.datasets.crash.cases[0].provenance.url = s.datasets.arkui.cases[0].provenance.url; },
+    s => { s.datasets.crash.cases[0].contextHash = s.datasets.arkui.cases[0].inputHash; },
+    s => { s.strata.push({ api: 24, scenario: 'heap', minCases: 1 }); },
+    s => { s.strata = []; },
+    s => { s.datasets.harmony.cases[0].system.api = 19; },
+    s => { s.datasets.harmony.cases[0].expectedIssues[0].location.identity = 'unreviewed'; },
+    s => { s.datasets.arkui.cases.push(s.datasets.crash.cases[0]); }
+  ]) {
+    const { suite, outcomes } = acceptanceFixture();
+    suite.protocolHash = evaluation.acceptanceProtocolHash(suite);
+    change(suite);
+    const result = evaluation.evaluateAcceptance(suite, outcomes, evalContext);
+    assert.equal(result.status, 'blocked-qualification');
+    assert.equal(result.metrics, null);
+    assert.equal(result.gates.double80, null);
+  }
+  const { suite, outcomes } = acceptanceFixture();
+  suite.protocolHash = evaluation.acceptanceProtocolHash(suite);
+  outcomes.harmony[0].issues[0].api = 26;
+  assert.equal(evaluation.evaluateAcceptance(suite, outcomes, evalContext).metrics.harmony.harmony.discoveryRate, .5);
+});
+test('Harmony finding and location matching is one-to-one, bounded, and keeps negative cases', () => {
+  assert.equal(typeof evaluation.evaluateAcceptance, 'function');
+  const c = { id: 'h', task: 'harmony', input: 'h.log', inputHash: contentHash('h'), system: { api: 20, scenario: 'lifecycle' },
+    expectedIssues: [0, 1].map(i => ({ mechanism: 'leak', location: { kind: 'source', identity: 'a.ets', start: i * 10, end: i * 10 + 8 } })) };
+  const issue = { mechanism: 'leak', api: 20, location: { kind: 'source', identity: 'a.ets', start: 1, end: 2 }, evidenceIds: ['source:1'] };
+  const scored = evaluation.evaluateOutcomes([c], [{ id: 'h', status: 'completed', issues: [issue, issue] }]);
+  assert.equal(scored.harmony.detected, 1); assert.equal(scored.harmony.localized, 1);
+  assert.equal(scored.harmony.localizationRate, 0); // A case requires all expected locations.
+  const negative = { ...c, expectedIssues: [] };
+  assert.equal(evaluation.evaluateOutcomes([negative], [{ id: 'h', status: 'completed', issues: [issue] }]).harmony.falsePositives, 1);
+  assert.throws(() => evaluation.evaluateOutcomes([{ ...c, system: { api: 19, scenario: 'lifecycle' } }], []));
+  assert.throws(() => evaluation.evaluateOutcomes([c], [{ id: 'h', status: 'completed', issues: [{ ...issue, api: '20' }] }]));
+});
+test('Crash outcome extraction verifies the original run, input and every cited fact', async () => {
+  assert.equal(typeof evaluation.outcomeFromRun, 'function');
+  const text = 'Error name:TypeError\nError message:value is not callable\nStacktrace:\n at run (Page.ets:1:1)';
+  const c = { id: 'c', task: 'crash', input: 'c.log', inputHash: contentHash(text), expectedPattern: 'JS-NOT-CALLABLE' };
+  const run = await crash({ projectRoot: '.', text });
+  const outcome = evaluation.outcomeFromRun(c, run);
+  assert.equal(evaluation.evaluateOutcomes([c], [outcome]).crash.top1Rate, 1);
+  assert.throws(() => evaluation.outcomeFromRun({ ...c, inputHash: contentHash('other') }, run), /EVALUATION_RUN/);
+  const missing = structuredClone(run); missing.evidence = [];
+  assert.throws(() => evaluation.outcomeFromRun(c, missing), /EVALUATION_RUN/);
+  const invented = structuredClone(run); invented.data.top1.pattern.id = 'invented';
+  assert.throws(() => evaluation.outcomeFromRun(c, invented), /EVALUATION_RUN/);
+});
+test('Harmony manual report extraction is bound to run bytes and pointers, with separate review and version evidence', () => {
+  assert.equal(typeof evaluation.outcomeFromRun, 'function');
+  const { suite } = acceptanceFixture(), c = suite.datasets.harmony.cases[0];
+  const run = { taskType: 'deep', status: 'completed', inputHash: contentHash('request'),
+    finishedAt: '2026-10-04', evidence: [{ id: 'input', contentHash: c.inputHash, inputHash: contentHash('request'), missing: [] }],
+    data: { details: { cycle: 'mutex:42' } }, findings: [] };
+  const extraction = { issues: [{ mechanism: 'mutex-cycle', api: 20, location: c.expectedIssues[0].location, evidenceIds: ['input'] }],
+    pointers: ['/data/details/cycle'], reviewerId: 'result-reviewer', reviewedAt: '2026-10-05',
+    runHash: stableHash(run) };
+  const got = evaluation.outcomeFromRun(c, run, extraction, evalContext);
+  assert.equal(evaluation.evaluateOutcomes([c], [got]).harmony.localizationRate, 1);
+  for (const change of [{ runHash: contentHash('wrong') }, { pointers: ['/invented'] }, { reviewerId: 'rule-author' },
+    { reviewedAt: '2026-10-03' }, { pointers: ['/data/details/cycle'], issues: [{ ...extraction.issues[0], evidenceIds: ['invented'] }] }])
+    assert.throws(() => evaluation.outcomeFromRun(c, run, { ...extraction, ...change }, evalContext), /EVALUATION_RUN/);
+  assert.throws(() => evaluation.outcomeFromRun(c, run), /EVALUATION_RUN/);
+});
+test('evaluation command audits three datasets, seals no rewritten truth, and rejects unbound outcome claims', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ohmate-evaluation-fixture-'));
+  try {
+    const { suite } = acceptanceFixture();
+    suite.authorIds = ['rule-author'];
+    suite.protocolHash = evaluation.acceptanceProtocolHash(suite);
+    // All files here are algorithm fixtures; their declared identities are not independent acceptance evidence.
+    for (const [file, text] of [['case.ets', 'arkui-data-with-enough-range'], ['c.log', 'c'], ['h20.log', 'h20'], ['h26.log', 'h26']])
+      await fs.writeFile(path.join(root, file), text);
+    const s = suite.datasets.arkui.cases[0]; s.inputHash = contentHash('arkui-data-with-enough-range');
+    s.provenance.truthHash = evaluation.truthHash(s);
+    suite.datasets.arkui.denominatorHash = stableHash([s]); suite.protocolHash = evaluation.acceptanceProtocolHash(suite);
+    await fs.writeFile(path.join(root, 'suite.json'), JSON.stringify(suite));
+    await fs.writeFile(path.join(root, 'knowledge.gz'), gzipSync(JSON.stringify({ schemaVersion: '1.0', sources: [] })));
+    const run = argument => spawnSync(process.execPath, ['packages/OHMateDebugKit/validation/run.mjs', 'evaluate.mjs',
+      path.join(root, 'suite.json'), argument, path.join(root, 'knowledge.gz'), root], { encoding: 'utf8', timeout: 30000 });
+    const waiting = run('-');
+    assert.equal(waiting.status, 0, waiting.stderr);
+    assert.equal(JSON.parse(waiting.stdout).status, 'awaiting-outcomes');
+    assert.equal(JSON.parse(waiting.stdout).gates.double80, null);
+    await fs.writeFile(path.join(root, 'results.json'), JSON.stringify({ startedAt: '2026-10-05',
+      protocolHash: suite.protocolHash, outcomes: { arkui: [{ id: 'arkui', inputHash: s.inputHash, status: 'completed' }], crash: [], harmony: [] } }));
+    const unbound = run(path.join(root, 'results.json'));
+    assert.notEqual(unbound.status, 0); assert.match(unbound.stderr, /EVALUATION_RUN_ARTIFACT/);
+    const crashText = 'Error name:TypeError\nError message:value is not callable\nStacktrace:\n at run (Page.ets:1:1)';
+    const original = await crash({ projectRoot: root, text: crashText }), originalText = JSON.stringify(original);
+    const crashCase = suite.datasets.crash.cases[0]; crashCase.inputHash = contentHash(crashText);
+    crashCase.provenance.truthHash = evaluation.truthHash(crashCase);
+    suite.datasets.crash.denominatorHash = stableHash([crashCase]);
+    suite.protocolHash = evaluation.acceptanceProtocolHash(suite);
+    await fs.writeFile(path.join(root, 'c.log'), crashText);
+    await fs.writeFile(path.join(root, 'crash-run.json'), originalText);
+    await fs.writeFile(path.join(root, 'suite.json'), JSON.stringify(suite));
+    await fs.writeFile(path.join(root, 'results.json'), JSON.stringify({ startedAt: '2026-10-05',
+      protocolHash: suite.protocolHash, outcomes: { arkui: [], harmony: [], crash: [{
+        id: crashCase.id, inputHash: crashCase.inputHash, runPath: 'crash-run.json', runHash: contentHash(originalText)
+      }] } }));
+    const scored = run(path.join(root, 'results.json'));
+    assert.equal(scored.status, 3, scored.stderr);
+    assert.equal(JSON.parse(scored.stdout).metrics.crash.crash.top1Rate, 1);
+    assert.equal(JSON.parse(scored.stdout).metrics.arkui.scan.falseNegatives, 1);
+    assert.equal(JSON.parse(scored.stdout).gates.double90, false);
+    suite.datasets.arkui.cases[0].expectedFindings[0].end = 11;
+    await fs.writeFile(path.join(root, 'suite.json'), JSON.stringify(suite));
+    const freeze = run('--freeze');
+    assert.notEqual(freeze.status, 0);
+    assert.equal(await fs.stat(path.join(root, 'suite.json.frozen.json')).then(() => true, () => false), false);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 test('official URL slugs with underscores load and remain searchable with their source hash', () => {
   const text = '# 应用包体积优化\n包体积资源压缩，构建测量。';

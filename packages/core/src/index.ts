@@ -4,14 +4,19 @@ export { sarif, markdownReport, escapeHtml } from './reports.js';
 export { docs, renderDocsHtml, renderDocsMarkdown, renderDocsJson, renderDocsOutputs, exampleStruct, DOCS_MANIFEST_SCHEMA,
   type DocsData, type DocsInput, type PublicSymbol, type ArkExample } from './docs.js';
 export { executeTask } from './tasks.js';
+export { govern, analyzeGovernance, governanceOperations, governanceTitles,
+  type GovernInput, type GovernanceAnalysisInput, type GovernanceResult, type GovernanceOperation } from './governance/index.js';
+export { deep, deepOperations, analyzeSourceMap, analyzeFreeze, analyzeFd, analyzeHeap, analyzeTrace,
+  type DeepInput, type DeepData, type DeepOperation, type AnalysisSection } from './deep/index.js';
 export { KnowledgeIndex, type KnowledgeHit } from './knowledge.js';
 export { buildKnowledgeSearch } from './knowledge-search.js';
 export { faultRuleLibrary, loadFaultRuleLibrary, queryFaultRules, renderFaultRulesMarkdown, FAULT_RULE_SCHEMA, FAULT_RULE_VERSION,
   type FaultRule, type FaultRuleLibrary } from './fault-rules.js';
 export { analyzeDiagnostics } from './diagnostics.js';
 export { parseFreeze, type FreezeFacts } from './freeze.js';
-export { evaluateOutcomes, auditDataset, truthHash, validateEvaluationCases,
-  type EvaluationCase, type EvaluationDataset, type EvaluationOutcome } from './evaluation.js';
+export { evaluateOutcomes, auditDataset, truthHash, validateEvaluationCases, evaluateAcceptance, acceptanceProtocolHash, outcomeFromRun,
+  type EvaluationCase, type EvaluationDataset, type EvaluationOutcome, type AcceptanceSuite, type AcceptanceOutcomes,
+  type ReviewedExtraction } from './evaluation.js';
 export { buildPolicy, transformKitModule, DEBUG_KIT_PACKAGE, type BuildPolicy } from './build-policy.js';
 export { redact } from './crash.js';
 export { integrationPlan, integrationPlanHash, integrationPath, integrationBytes, PLAN_BYTES, readIntegrationFile,

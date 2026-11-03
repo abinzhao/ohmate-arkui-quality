@@ -46,6 +46,24 @@ try {
   const code = await new Promise((resolve, reject) => { agent.once('error', reject); agent.once('exit', resolve); });
   if (code !== 0) throw Error(`HOST_TOOLS_FAILED: ${stage}`);
   console.log(`Displayed tools regression passed; screenshot ${path.join(paths.output, 'tools.png')}`);
+  if (process.argv.includes('--presentation')) {
+    const presentationJar = path.join(root, 'adapters/deveco/build/libs/ohmate-host-presentation.jar');
+    await fs.access(presentationJar);
+    const screenshots = path.join(paths.output, 'presentation');
+    await fs.mkdir(screenshots);
+    const presentation = spawn(java, ['-cp', `${presentationJar}${path.delimiter}${path.join(studio, 'lib/*')}`,
+      'HostPresentationCheck', String(host.pid), screenshots, paths.config, project], { stdio: 'inherit' });
+    const status = await new Promise((resolve, reject) => { presentation.once('error', reject); presentation.once('exit', resolve); });
+    if (status !== 0) throw Error(`HOST_PRESENTATION_FAILED: ${stage}`);
+  }
+  if (process.argv.includes('--inspect')) {
+    console.log(`Inspection ready; create ${path.join(paths.output, 'inspection.done')} to close the isolated IDE`);
+    const deadline = Date.now() + 600000;
+    while (!await fs.access(path.join(paths.output, 'inspection.done')).then(() => true, () => false)) {
+      if (host.exitCode !== null || Date.now() > deadline) throw Error('HOST_INSPECTION_TIMEOUT');
+      await delay(200);
+    }
+  }
 } finally {
   host.kill('SIGTERM');
   const timer = setTimeout(() => host.kill('SIGKILL'), 10000);
@@ -58,6 +76,7 @@ try {
     const target = path.join(threads, id);
     if (await fs.lstat(target).then(stat => stat.isSymbolicLink(), () => false)) throw Error('HOST_THREAD_SYMLINK');
     await fs.rm(target, { recursive: true, force: true });
+    await fs.rm(path.join(project, '.ohmate/runs', `runtime-${id.slice('ide-tool-'.length)}.json`), { force: true });
   }
   // Preserve diagnostics for inspection; this task's caller cleans the printed owned directory.
 }

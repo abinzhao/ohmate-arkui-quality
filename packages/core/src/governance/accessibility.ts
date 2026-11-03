@@ -1,0 +1,92 @@
+import { GovernanceAnalysis, record, list } from './model.js';
+import type { AstNode } from '../parser.js';
+import type { TextSnapshot } from '@ohmate/contracts';
+
+export function analyzeAccessibility(a: GovernanceAnalysis) {
+  const pages = new Set<string>();
+  for (const { snapshot, ast } of a.sources) {
+    const k = a.parser!.SyntaxKind;
+    a.walk(ast, n => {
+      if (![k.CallExpression, k.EtsComponentExpression].includes(n.kind) || n.expression?.kind !== k.Identifier ||
+        !['Button', 'Image', 'Text', 'TextInput', 'Checkbox', 'Toggle', 'SymbolGlyph'].includes(n.expression.text) ||
+        a.shadowed(n.expression.text, n)) return;
+      pages.add(snapshot.file);
+      const attributes = new Map<string, AstNode>(); let root = n;
+      while (root.parent?.kind === k.PropertyAccessExpression && root.parent.expression === root && root.parent.parent?.kind === k.CallExpression) {
+        root = root.parent.parent; attributes.set(root.expression.name.text, root);
+      }
+      const name = n.expression.text, arg = n.arguments?.[0];
+      const named = attributes.has('accessibilityText') || name === 'TextInput' ||
+        name === 'Button' && (arg?.kind === k.StringLiteral && arg.text.trim() || arg?.kind === k.CallExpression && arg.expression?.getText() === '$r');
+      if (!named && (attributes.has('onClick') || ['Checkbox', 'Toggle'].includes(name)))
+        a.add(snapshot, 'A11Y-NAME-MISSING', `${name} 可交互节点未见明确的无障碍名称`,
+          '补充有意义名称，或核对父级组合语义和子文本；用读屏实际确认，不为装饰图强加名称。', n, 0.7);
+      for (const key of ['width', 'height']) {
+        const value = attributes.get(key)?.arguments?.[0];
+        if (attributes.has('onClick') && value?.kind === k.NumericLiteral && Number(value.text) < 40)
+          a.add(snapshot, 'A11Y-TOUCH-REVIEW', `${name} 的 ${key} 小于40vp内部审查阈值`,
+            '核对实际热区、设备类型和相邻控件间隔；此阈值不是平台硬限制。', value, 0.65);
+      }
+      const font = attributes.get('fontSize')?.arguments?.[0];
+      if (font?.kind === k.StringLiteral && /(?:px|vp)$/.test(font.text))
+        a.add(snapshot, 'A11Y-FONT-SCALE', '文本字号使用固定物理/布局单位', '核对字体缩放偏好，用大字号实测截断与可操作性。', font);
+      for (const key of ['margin', 'padding', 'position', 'offset']) {
+        const value = attributes.get(key)?.arguments?.[0];
+        if (value?.kind === k.ObjectLiteralExpression && value.properties.some((p: AstNode) => ['left', 'right'].includes(p.name?.text)))
+          a.add(snapshot, 'A11Y-RTL-REVIEW', `${key} 使用左右方向属性`, '在 RTL 语言核对方向语义；需要跟随语言时评估 start/end。', value, 0.6);
+      }
+    });
+  }
+  const groups = new Map<string, Map<string, { value: unknown; snapshot: TextSnapshot }>>();
+  for (const snapshot of a.files) {
+    const match = /^(.*)\/src\/main\/resources\/([^/]+)\/element\/[^/]+\.json$/.exec(snapshot.file);
+    if (!match) continue;
+    const value = a.json(snapshot); if (!value) continue;
+    for (const type of ['string', 'color']) if (value[type] !== undefined) {
+      const key = `${match[1]}:${match[2]}:${type}`, group = groups.get(key) ?? new Map();
+      for (const raw of list(value[type])) {
+        const item = record(raw);
+        if (typeof item.name !== 'string') { a.missing(`${snapshot.file}：资源名不合法`); continue; }
+        if (group.has(item.name)) a.add(snapshot, 'LOCALE-DUPLICATE-KEY', `资源 ${item.name} 重复定义`, '核对资源合并优先级并移除歧义。');
+        group.set(item.name, { value: item.value, snapshot });
+      }
+      groups.set(key, group);
+    }
+  }
+  const locales = new Set(a.input.requiredLocales ?? []);
+  for (const key of groups.keys()) {
+    const locale = key.split(':')[1]; if (locale !== 'base' && locale !== 'dark') locales.add(locale);
+  }
+  if (!locales.size) a.missing('未声明或发现目标语言；仅检查默认资源');
+  const placeholders = (text: string) => {
+    let implicit = 0;
+    return [...text.replace(/%%/g, '').matchAll(/%(?:(\d+)\$)?([sdif])/g)]
+      .map(m => `${m[1] ?? ++implicit}:${m[2]}`).sort().join(',');
+  };
+  for (const [key, base] of groups) if (key.endsWith(':base:string')) {
+    const owner = key.slice(0, -':base:string'.length);
+    for (const locale of locales) {
+      const translated = groups.get(`${owner}:${locale}:string`);
+      for (const [name, entry] of base) {
+        const counterpart = translated?.get(name);
+        if (!counterpart || typeof counterpart.value !== 'string' || !counterpart.value.trim())
+          a.add(entry.snapshot, 'LOCALE-MISSING', `${locale} 缺少字符串 ${name}`, '系统回退默认语言不代表翻译完整，补充目标语言后实测。');
+        else if (typeof entry.value === 'string' && placeholders(entry.value) !== placeholders(counterpart.value))
+          a.add(counterpart.snapshot, 'LOCALE-PLACEHOLDERS', `${locale}/${name} 的占位符参数与默认语言不一致`, '核对参数顺序、类型和数量；显式位置参数可以重新排序。');
+      }
+    }
+  }
+  for (const [key, base] of groups) if (key.endsWith(':base:color')) {
+    const dark = groups.get(key.replace(':base:', ':dark:'));
+    for (const [name, entry] of base) if (typeof entry.value === 'string' && entry.value.startsWith('#') && !dark?.has(name))
+      a.add(entry.snapshot, 'A11Y-DARK-REVIEW', `固定颜色 ${name} 未见深色覆盖`, '核对设计意图和真机对比度；允许有意保持不变的颜色。', undefined, 0.65);
+  }
+  const matrix = [...pages].flatMap(page => [...new Set(['base', ...locales])].flatMap(locale =>
+    ['light', 'dark'].flatMap(theme => ['standard', 'large'].flatMap(font =>
+      ['touch', 'keyboard', 'screen-reader'].map(input => ({ page, locale, theme, font, input, status: 'unverified' }))))));
+  if (matrix.length > 10000) a.missing('体验矩阵超过10000组合，仅输出前10000项');
+  a.result.details = { matrix: matrix.slice(0, 10000) };
+  a.section('体验核对矩阵', ['页面', '语言', '主题', '字体', '输入', '状态'],
+    matrix.map(m => [m.page, m.locale, m.theme, m.font, m.input, '未验证']));
+  a.missing('静态检查不能证明读屏顺序、焦点移动、真实对比度和RTL布局；需要在 DevEco/设备执行体验矩阵');
+}

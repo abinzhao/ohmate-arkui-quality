@@ -95,6 +95,19 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
                     isFocusable = false; putClientProperty("ohmate.ghost", true)
                 }
                 override fun paintCurrentValueBackground(g: Graphics, bounds: Rectangle, hasFocus: Boolean) {}
+                override fun paintCurrentValue(g: Graphics, bounds: Rectangle, hasFocus: Boolean) {
+                    // 使用与宽度测量相同的字体，避免宿主 renderer 再应用内边距而提前省略。
+                    g.font = comboBox.font; g.color = WorkbenchStyles.muted
+                    val metrics = g.fontMetrics
+                    val label = comboBox.selectedItem?.toString() ?: WorkbenchText.text("不使用模型", "No model")
+                    val available = (bounds.width - JBUI.scale(4)).coerceAtLeast(0)
+                    var visible = label
+                    if (metrics.stringWidth(visible) > available) {
+                        while (visible.isNotEmpty() && metrics.stringWidth("$visible…") > available) visible = visible.dropLast(1)
+                        visible = if (metrics.stringWidth("…") <= available) "$visible…" else ""
+                    }
+                    g.drawString(visible, bounds.x + JBUI.scale(2), bounds.y + (bounds.height - metrics.height) / 2 + metrics.ascent)
+                }
             })
             font = WorkbenchStyles.font(10.5f)
         }
@@ -115,7 +128,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         override fun getPreferredSize(): Dimension {
             val label = selectedItem?.toString() ?: WorkbenchText.text("不使用模型", "No model")
             val height = JBUI.scale(30)
-            return Dimension(minOf(JBUI.scale(160), maxOf(JBUI.scale(72), getFontMetrics(font).stringWidth(label) + height + JBUI.scale(24))), height)
+            return Dimension(maxOf(JBUI.scale(72), getFontMetrics(font).stringWidth(label) + height + JBUI.scale(24)), height)
         }
         override fun getMinimumSize() = JBUI.size(60, 26)
     }.apply {
@@ -154,11 +167,20 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         val gap = { JBUI.scale(4) }
         val bottom = object : JPanel(null) {
             private fun trailingWidth() = send.preferredSize.width + if (stop.isVisible) stop.preferredSize.width + gap() else 0
+            private fun visibleLeading(available: Int): List<JComponent> {
+                scope.text = WorkbenchText.text("当前工程", "This project")
+                val compact = available < leading.sumOf { it.preferredSize.width } + gap() * leading.size + trailingWidth() + JBUI.scale(8)
+                divider.isVisible = !compact; more.isVisible = !compact
+                if (compact) scope.text = ""
+                addContext.isVisible = !compact || available >= scope.preferredSize.width + addContext.preferredSize.width + trailingWidth() + gap() * 3
+                return leading.filter { it.isVisible }
+            }
             private fun separateModelRow(available: Int): Boolean {
                 val label = model.selectedItem?.toString() ?: WorkbenchText.text("不使用模型", "No model")
                 val readable = minOf(model.preferredSize.width,
                     model.getFontMetrics(model.font).stringWidth(label) + model.preferredSize.height + JBUI.scale(20))
-                val controls = leading.sumOf { it.preferredSize.width } + gap() * leading.size + trailingWidth() + JBUI.scale(12)
+                val visible = visibleLeading(available)
+                val controls = visible.sumOf { it.preferredSize.width } + gap() * visible.size + trailingWidth() + JBUI.scale(12)
                 return available < readable + controls
             }
             override fun getPreferredSize(): Dimension {
@@ -174,6 +196,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
                 val padding = insets
                 val right = width - padding.right
                 val separate = separateModelRow(right - padding.left)
+                val visible = visibleLeading(right - padding.left)
                 val rowTop = padding.top + if (separate) model.preferredSize.height + JBUI.scale(6) else 0
                 val rowHeight = height - rowTop - padding.bottom
                 fun place(component: JComponent, x: Int, width: Int = component.preferredSize.width) = component.setBounds(
@@ -181,11 +204,11 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
                 var trailing = right - send.preferredSize.width
                 place(send, trailing)
                 if (stop.isVisible) { trailing -= gap() + stop.preferredSize.width; place(stop, trailing) }
-                val fixed = leading.filter { it !== scope }.sumOf { it.preferredSize.width } + gap() * (leading.size - 1)
+                val fixed = visible.filter { it !== scope }.sumOf { it.preferredSize.width } + gap() * (visible.size - 1)
                 val scopeWidth = minOf(scope.preferredSize.width, trailing - JBUI.scale(8) - padding.left - fixed)
                     .coerceAtLeast(JBUI.scale(28))
                 var x = padding.left
-                leading.forEach { component ->
+                visible.forEach { component ->
                     val width = if (component === scope) scopeWidth else component.preferredSize.width
                     place(component, x, width); x += width + gap()
                 }

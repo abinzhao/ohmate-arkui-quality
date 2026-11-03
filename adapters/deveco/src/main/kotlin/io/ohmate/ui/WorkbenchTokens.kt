@@ -5,7 +5,7 @@ import java.awt.Color
 
 /** v05冷白/石墨语义色；JBColor跟随宿主，尺寸由JBUI随宿主缩放。 */
 object WorkbenchTokens {
-    val canvas = JBColor(Color.WHITE, Color(0x1E2024))
+    val canvas = JBColor.namedColor("Panel.background", JBColor(Color.WHITE, Color(0x1E2024)))
     val surface = canvas
     val input = canvas
     val card = JBColor(Color(0xF4F5F7), Color(0x282B31))
@@ -14,10 +14,10 @@ object WorkbenchTokens {
     val hover = JBColor(Color(0xEDF1F7), Color(0x30343C))
     val line = JBColor(Color(0xE8EAF0), Color(0x32353C))
     val strongLine = JBColor(Color(0xCDD2DD), Color(0x484E58))
-    val text = JBColor(Color(0x20232B), Color(0xEFF1F6))
-    val muted = JBColor(Color(0x626A78), Color(0xA0A6B1))
+    val text = JBColor.namedColor("Label.foreground", JBColor(Color(0x20232B), Color(0xEFF1F6)))
+    val muted = JBColor.namedColor("Label.infoForeground", JBColor(Color(0x626A78), Color(0xA0A6B1)))
     val tertiary = JBColor(Color(0x717783), Color(0x9198A5))
-    val accent = JBColor(Color(0x2769E8), Color(0x82B0FF))
+    val accent = JBColor.namedColor("Link.activeForeground", JBColor(Color(0x2769E8), Color(0x82B0FF)))
     val primaryFill = JBColor(Color(0x2769E8), Color(0x3979F6))
     val primaryHover = JBColor(Color(0x205CD0), Color(0x4B89FF))
     val selection = JBColor(Color(0xEFF5FF), Color(0x25324A))

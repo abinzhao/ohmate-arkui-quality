@@ -77,7 +77,7 @@ object WorkbenchStyles {
     fun sourceLink(text: String, id: String, action: () -> Unit): JButton = button(text, id, action).apply {
         icon = WorkbenchIcons.get("file-code", 12, accent); iconTextGap = JBUI.scale(6)
         putClientProperty("ohmate.link", true); foreground = accent
-        font = Font(Font.MONOSPACED, Font.PLAIN, JBUI.scale(11)); border = JBUI.Borders.empty(4, 8)
+        font = Font(Font.MONOSPACED, Font.PLAIN, WorkbenchStyles.font().size); border = JBUI.Borders.empty(4, 8)
     }
     /** 原型 f-empty：居中图标、标题、说明与可选主操作。 */
     fun emptyState(icon: String, title: String, body: String, action: JButton? = null) = JPanel().apply {

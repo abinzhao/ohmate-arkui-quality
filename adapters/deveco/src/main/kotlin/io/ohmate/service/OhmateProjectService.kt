@@ -181,11 +181,7 @@ class OhmateProjectService(private val project: Project) : Disposable {
         })
         FileEditorManager.getInstance(project).openFiles.forEach(::schedule)
         workers.submit {
-            archive.load().asReversed().forEach { report ->
-                val task = QualityTask("历史 ${report.get("taskType").asString}", false, report.get("taskType").asString, true)
-                task.status = report.get("status").asString; task.result = report
-                task.message = "归档，仅供阅读，不能满足当前检查"; tasks.add(task)
-            }
+            archive.loadTasks().asReversed().forEach(tasks::add)
             notifyUi()
         }
     }
@@ -216,6 +212,7 @@ class OhmateProjectService(private val project: Project) : Disposable {
     fun invalidate(file: VirtualFile) {
         sourceEpoch.incrementAndGet()
         tasks.filter { it.type in setOf("build", "sync", "mcp") && it.status in setOf("queued", "running") }.forEach(::cancel)
+        tasks.filter { it.type == "runtime" && it.approvalGuard != null && it.status in setOf("queued", "running") }.forEach(::cancel)
         tasks.filter { it.type == "crash" && it.crashInput?.has("sourceContext") == true &&
             it.status in setOf("queued", "running") }.forEach(::cancel)
         // 删除/重命名后不再属于扫描范围，也必须淘汰此前缓存和请求。
@@ -228,7 +225,7 @@ class OhmateProjectService(private val project: Project) : Disposable {
     private fun configurationChanged(fromRefresh: Boolean, preserveAgent: Boolean = false) {
         epoch.incrementAndGet()
         cache.clear(); projectContext = null; lastResult = null
-        tasks.filter { it !== applyingIntegration && !(fromRefresh && it.refreshingInputs) && !(preserveAgent && it.type == "agent") &&
+        tasks.filter { it.usesProjectInputs && it !== applyingIntegration && !(fromRefresh && it.refreshingInputs) && !(preserveAgent && it.type == "agent") &&
             it.status in setOf("queued", "running") }.forEach(::cancel)
         waiting.values.forEach { it.cancel(false) }; waiting.clear()
         notifyUi()
@@ -404,8 +401,13 @@ class OhmateProjectService(private val project: Project) : Disposable {
     fun buildProject() = runToolchain(false)
     fun syncProject() = runToolchain(true)
     fun runRuntime(label: String, payload: JsonObject): QualityTask {
-        val requiresSaved = payload.get("operation")?.asString == "mcp.execute"
-        val task = QualityTask(label, false, if (requiresSaved) "mcp" else "runtime")
+        val mcpOperation = payload.get("operation")?.asString == "mcp.execute"
+        val toolId = payload.get("toolId")?.asString.orEmpty()
+        val usesSource = toolId.startsWith("govern.") || toolId.startsWith("deep.")
+        val requiresSaved = mcpOperation || usesSource
+        val task = QualityTask(label, false, if (mcpOperation) "mcp" else "runtime")
+        task.usesProjectInputs = toolId !in setOf("toolchain.environment", "toolchain.doctor", "heavy.status", "device.list", "emulator.list",
+            "localDocs.catalog", "localDocs.search", "localDocs.read")
         val inputEpoch = epoch.get(); val inputSources = sourceEpoch.get()
         if (requiresSaved) {
             val root = Path.of(project.basePath ?: error("CONTEXT")).normalize()
@@ -417,10 +419,11 @@ class OhmateProjectService(private val project: Project) : Disposable {
                         }
                     }
             }
-            check(task.approvalGuard?.invoke() == true) { "存在未保存的工程文档，请保存或放弃后启动 MCP" }
+            check(task.approvalGuard?.invoke() == true) { "存在未保存的工程文档，请保存或放弃后再执行此任务" }
         }
         tasks.add(task)
         RuntimeTaskRunner(bridge, ::notifyUi) {
+            archiveRuntime(task)
             if (payload.get("toolId")?.asString == "toolchain.install") ApplicationManager.getApplication().invokeLater {
                 if (!disposed) discoverTools()
             }
@@ -625,6 +628,12 @@ class OhmateProjectService(private val project: Project) : Disposable {
     }
     private fun archiveResult(result: JsonObject) {
         runCatching { archive.save(result) }.onFailure { archiveWarning = "归档失败：${it.javaClass.simpleName}" }
+    }
+    private fun archiveRuntime(task: QualityTask) {
+        try { workers.submit {
+            runCatching { archive.save(task) }.onFailure { archiveWarning = "工具归档失败：${it.javaClass.simpleName}" }
+            notifyUi()
+        } } catch (_: RejectedExecutionException) { archiveWarning = "工具归档失败：后台队列不可用" }
     }
     fun exportResult(result: JsonObject, target: Path, format: String) {
         try { workers.submit {
@@ -840,6 +849,7 @@ class OhmateProjectService(private val project: Project) : Disposable {
         task.stop?.invoke()
         task.job?.cancel(true); workers.purge()
         task.requestId?.let(bridge::cancel); notifyUi()
+        if (task.type in setOf("runtime", "mcp") && task.requestId != null) archiveRuntime(task)
     }
     fun supplement(task: QualityTask, text: String): CompletableFuture<Unit> {
         check(!disposed && !task.archived && task.type == "agent" && task.status == "running") { "请选择正在运行的会话" }

@@ -202,12 +202,8 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
             const end = n.getEnd();
             // 包含注释时不自动删，避免删掉用户说明。
             if (!/\/[/*]/.test(snapshot.text.slice(start, end))) {
-              const f = finding('ARKUI-DUPLICATE-ATTRIBUTE', 'attribute', n,
+              finding('ARKUI-DUPLICATE-ATTRIBUTE', 'attribute', n,
                 `连续重复设置相同 ${property} 属性`, '移除后一处重复字面量设置，保留有效值。', n.expression.name.getStart(file) - 1, end);
-              if (f) { f.fixCapability = 'safe-local';
-              f.fixPlan = { file: snapshot.file, revision: snapshot.revision, contentHash: snapshot.contentHash,
-                edits: [{ start, end, expectedText: snapshot.text.slice(start, end), newText: '' }] };
-              }
             }
           }
         }

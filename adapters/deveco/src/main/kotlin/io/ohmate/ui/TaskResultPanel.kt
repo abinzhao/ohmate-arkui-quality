@@ -22,6 +22,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     private val approval = ApprovalPanel(decide)
     private val evidenceBrowser = EvidencePanel(referenceEvidence)
     private var canReferenceEvidence = false
+    private var runtimeReport: io.ohmate.service.RuntimeReport? = null
     val title: JTextArea = QualityText(WorkbenchText.text("质量任务", "Quality task"), 17f, true).apply { foreground = WorkbenchStyles.text }
     val status: JTextArea = QualityText(WorkbenchText.text("尚未检查", "Not checked"), 10.5f).apply { name = "ohmate.task-status"; foreground = WorkbenchStyles.muted }
     val summary: JTextArea = QualityText("", 12.5f).apply { name = "ohmate.task-summary" }
@@ -275,7 +276,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         status.accessibleContext.accessibleName = status.text
         request.text = task?.label?.let(WorkbenchText::localize) ?: ""
         // 对话任务由 ConversationPanel 渲染完整往返，这里不重复用户气泡。
-        requestBubble.isVisible = task != null && task.type != "agent"
+        requestBubble.isVisible = task != null && task.type !in setOf("agent", "runtime", "mcp")
         meta.isVisible = requestBubble.isVisible
         meta.text = listOf(QualityPresentation.type(task?.type), QualityPresentation.status(task?.status))
             .filter { it.isNotBlank() }.joinToString(" · ")
@@ -283,12 +284,15 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         badge.text = QualityPresentation.type(task?.type)
         badge.accessibleContext.accessibleName = badge.text
         val run = state.report
+        if (runtimeReport !== task?.runtimeReport) { pendingText = null; reading = "report" }
+        runtimeReport = task?.runtimeReport
+        readTab.isVisible = runtimeReport == null
+        evidenceTab.text = if (runtimeReport != null) WorkbenchText.text("技术详情", "Technical details") else WorkbenchText.text("证据", "Evidence")
         canReferenceEvidence = task?.archived == false && run != null && latest?.get("runId") == run.get("runId")
         evidenceBrowser.eligibility(canReferenceEvidence)
         overview.update(run)
         status.foreground = QualityPresentation.color(task?.status)
-        summary.text = if (task == null) "" else if (task.runtimeResult != null)
-            WorkbenchText.text("工具结果保留状态、身份与缺失说明；不代表质量检查通过。", "Tool results retain status, identity and missing evidence; they do not certify quality.")
+        summary.text = if (task == null) "" else if (task.runtimeResult != null) task.message
         else if (!WorkbenchText.isChinese)
             englishSummary(task.type, task.status, run)
         else buildString {
@@ -317,7 +321,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         progress.isIndeterminate = state.active && (task!!.progress <= 0 || task.progress >= 1)
         if (state.active && !progress.isIndeterminate) progress.value = (task!!.progress * 100).toInt()
         retryButton.isEnabled = canRetry && !state.active
-        exportButton.isEnabled = run != null
+        exportButton.isEnabled = run != null || task?.runtimeResult != null
         applyButton.isVisible = run?.get("taskType")?.asString == "integration"; applyButton.isEnabled = state.canApply(latest)
         crashButton.isVisible = run?.get("taskType")?.asString == "crash"
         crashButton.isEnabled = crashButton.isVisible && !state.active && task?.archived == false
@@ -331,7 +335,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
                 else WorkbenchText.localize(task.message)
             if (pendingText != text) {
                 pendingText = text
-                reader.text = if (task?.runtimeResult != null) QualityPresentation.html(QualityPresentation.code(task.message))
+                reader.text = if (runtimeReport != null) WorkbenchStyles.html(TaskCommand.markdown(runtimeReport!!.markdown))
                     else WorkbenchStyles.html(TaskCommand.markdown(text))
                 reader.caretPosition = 0
             }
@@ -387,6 +391,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     }
     fun showReport() {
         resultTab.isSelected = true
+        if (runtimeReport != null) { reading = "report"; renderReader(); showReader(); return }
         if (conversationTask != null) {
             conversation.update(conversationTask)
             (content.layout as CardLayout).show(content, "conversation"); revalidate(); return
@@ -399,13 +404,17 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     }
     fun showEvidence() {
         reading = "evidence"; evidenceTab.isSelected = true
+        if (runtimeReport != null) { renderReader(); showReader(); return }
         (content.layout as CardLayout).show(content, "evidence"); revalidate()
     }
     private fun renderReader() {
         val run = view?.report
         reader.accessibleContext.accessibleName = if (reading == "evidence")
             WorkbenchText.text("Evidence 原文", "Source Evidence") else WorkbenchText.text("任务报告", "Task report")
-        reader.text = if (run == null) WorkbenchStyles.html(TaskCommand.markdown(WorkbenchText.text("报告准备中", "Preparing report")))
+        reader.text = if (runtimeReport != null) {
+            if (reading == "evidence") QualityPresentation.html(QualityPresentation.code(runtimeReport!!.details))
+            else WorkbenchStyles.html(TaskCommand.markdown(runtimeReport!!.markdown))
+        } else if (run == null) WorkbenchStyles.html(TaskCommand.markdown(WorkbenchText.text("报告准备中", "Preparing report")))
             else if (reading == "evidence") QualityPresentation.html(
                 QualityPresentation.section(WorkbenchText.text("输入与环境", "Input and environment"),
                     QualityPresentation.code(QualityPresentation.value(run, "inputHash")) +
@@ -581,7 +590,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         conversation.update(conversationTask, true)
         val caret = reader.caretPosition; val viewport = SwingUtilities.getAncestorOfClass(JViewport::class.java, reader) as? JViewport
         val position = viewport?.viewPosition
-        if (view == null) reader.text = WorkbenchStyles.html(TaskCommand.markdown(pendingText ?: WorkbenchText.text("等待任务结果", "Waiting for results"))) else renderReader()
+        if (view == null && runtimeReport == null) reader.text = WorkbenchStyles.html(TaskCommand.markdown(pendingText ?: WorkbenchText.text("等待任务结果", "Waiting for results"))) else renderReader()
         reader.caretPosition = minOf(caret, reader.document.length)
         if (position != null) viewport.viewPosition = position
         overview.themeChanged(); renderDetail(); findings.fixedCellHeight = -1; findings.revalidate(); findings.repaint()

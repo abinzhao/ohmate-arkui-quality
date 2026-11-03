@@ -65,6 +65,40 @@ public class BridgeConfigCheck {
                 check(nativeTask.getStatus().equals("completed") && nativeTask.getRuntimeResult().has("items"), "native result remains available");
                 check(settled.get() == 1 && "completed".equals(settledStatus.get()), "settled callback must run once after completion");
                 check(nativeTask.getResult() == null, "tool result cannot become a quality cache report");
+                var archive = new io.ohmate.service.ReportArchive(root);
+                var invalidRuntime = new JsonObject();
+                invalidRuntime.addProperty("schemaVersion", "1.0"); invalidRuntime.addProperty("runId", "runtime-invalid");
+                invalidRuntime.addProperty("status", "completed"); invalidRuntime.addProperty("taskType", "runtime");
+                invalidRuntime.addProperty("archiveKind", "runtime"); invalidRuntime.addProperty("label", "工具结果");
+                invalidRuntime.addProperty("runtimeResponse", "invalid");
+                try { archive.save(invalidRuntime); throw new AssertionError("malformed runtime archive accepted"); }
+                catch (IllegalArgumentException expected) { /* A runtime archive must contain an object response. */ }
+                archive.save(nativeTask);
+                var restoredTask = new io.ohmate.service.ReportArchive(root).loadTasks().get(0);
+                check(restoredTask.getArchived() && restoredTask.getStatus().equals("completed"), "restart restores terminal tool history");
+                check(restoredTask.getResult() == null && restoredTask.getRuntimeResult().equals(nativeTask.getRuntimeResult()),
+                    "restored tool response stays separate from quality reports");
+                check(restoredTask.getInteraction().getApproval() == null && restoredTask.getStop() == null &&
+                    restoredTask.getRequestId() == null, "restored task cannot replay approval or process actions");
+                var archiveFile = root.resolve(".ohmate/runs/runtime-" + nativeTask.getRequestId() + ".json");
+                var archivedBytes = Files.readString(archiveFile);
+                Files.writeString(archiveFile, archivedBytes.replace("\"contentHash\":\"", "\"contentHash\":\"0"));
+                check(archive.loadTasks().isEmpty(), "tampered archive is ignored");
+                Files.writeString(archiveFile, archivedBytes);
+                Files.writeString(root.resolve("fd.log"), "Process name: io.example.validation\nPid: 100\nFD count: 4\n");
+                var deepDone = new CountDownLatch(1);
+                var deepTask = new io.ohmate.service.QualityTask("文件句柄分析", false, "runtime", false);
+                var deepRunner = new io.ohmate.service.RuntimeTaskRunner(bridge, () -> {
+                    if (!java.util.Set.of("queued", "running").contains(deepTask.getStatus())) deepDone.countDown();
+                    return kotlin.Unit.INSTANCE;
+                });
+                var deepPayload = com.google.gson.JsonParser.parseString(
+                    "{\"operation\":\"toolchain.execute\",\"toolId\":\"deep.fd\",\"arguments\":{\"input\":\"fd.log\"}}").getAsJsonObject();
+                deepRunner.start(deepTask, deepPayload);
+                check(deepDone.await(10, TimeUnit.SECONDS), "deep analysis finishes through the native runtime");
+                check(deepTask.getRuntimeResult() != null && deepTask.getResult() == null, "deep report stays separate from quality cache");
+                check(!deepTask.getMessage().contains("\"schemaVersion\"") &&
+                    deepTask.getMessage().length() < 500, "default result summary is readable, not raw protocol JSON");
                 var preview = new JsonObject(); preview.addProperty("operation", "extensions.preview");
                 preview.addProperty("action", "enable"); preview.addProperty("kind", "mcp"); preview.addProperty("id", "deveco");
                 var plan = bridge.request("runtime", preview, eventValue -> kotlin.Unit.INSTANCE, progress -> kotlin.Unit.INSTANCE).getResult().get(10, TimeUnit.SECONDS);

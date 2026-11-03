@@ -1,7 +1,6 @@
 package io.ohmate.service
 
 import com.google.gson.JsonObject
-import com.google.gson.GsonBuilder
 import io.ohmate.bridge.CoreBridgeClient
 import java.util.concurrent.TimeUnit
 
@@ -22,16 +21,18 @@ class RuntimeTaskRunner @JvmOverloads constructor(private val bridge: CoreBridge
         task.stop = { bridge.cancel(request.id) }
         request.result.orTimeout(480, TimeUnit.SECONDS).whenComplete { response, failure ->
             if (failure != null) bridge.cancel(request.id)
+            val projection = if (failure == null) runCatching { RuntimeReport.from(response, task.label) } else null
+            val error = failure ?: projection?.exceptionOrNull()
             synchronized(task) {
                 if (task.status != "running") return@whenComplete
-                if (failure != null) {
-                    task.message = failure.cause?.message ?: failure.message ?: "Runtime failed"; task.transition("failed")
+                if (error != null) {
+                    task.message = error.cause?.message ?: error.message ?: "Runtime failed"; task.transition("failed")
                 } else {
                     val result = response.getAsJsonObject("toolResult")
                     val status = result?.get("status")?.asString ?: "completed"
-                    val raw = GsonBuilder().setPrettyPrinting().create().toJson(result ?: response)
                     task.runtimeResult = response.deepCopy()
-                    task.message = if (raw.length > 64000) raw.take(64000) + "\n[显示已截断 / Display truncated]" else raw
+                    task.runtimeReport = projection?.getOrNull()
+                    task.message = task.runtimeReport?.summary.orEmpty()
                     task.transition(if (status == "requiresApproval") "incomplete" else status)
                 }
             }

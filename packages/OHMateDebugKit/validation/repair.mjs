@@ -98,6 +98,15 @@ async function inspect(text, extra = {}, expectSyntaxError = false) {
   return run;
 }
 const page = body => `@Entry @ComponentV2 struct Page { build() { Column() { ${body} } } }`;
+test('MVP duplicate-attribute findings retain advice without executable source edits', async () => {
+  for (const sourceMode of ['file', 'arkui-body']) {
+    const body = 'Text("label").width(100).width(100)';
+    const run = await inspect(sourceMode === 'file' ? page(body) : body,
+      sourceMode === 'file' ? {} : { sourceMode });
+    assert.ok(run.findings.some(f => f.ruleId === 'ARKUI-DUPLICATE-ATTRIBUTE'));
+    assert.ok(run.findings.every(f => f.fixCapability === 'manual' && !f.fixPlan));
+  }
+});
 async function contains(text, id, expected = true) {
   const run = await inspect(text);
   assert.equal(run.status, 'completed', JSON.stringify(run.missing));
@@ -217,16 +226,33 @@ test('business exceptions require matching code and message; never infer permiss
   }
   assert.equal((await crash({ projectRoot: '.', text: js('Error', 'BusinessError 2501000: Operation failed.', '201') })).data.candidates.length, 0);
 });
-test('completed direct diagnosis preserves missing association separately; missing stack and model still block', async () => {
+test('completed direct diagnosis preserves association gaps; rules can finish without a model, missing evidence still blocks', async () => {
   const input = { projectRoot: '.', text: js('TypeError', 'value is not callable') };
   const r = await crash({ ...input, modelTransport: transport() });
   assert.equal(r.status, 'completed');
   assert.equal(r.data.association.status, 'unavailable');
   assert.ok(r.data.association.missing.some(m => m.includes('sessionId')));
   assert.equal(r.data.diagnosisScope, 'direct-mechanism');
-  assert.equal((await crash(input)).status, 'incomplete');
+  const local = await crash(input);
+  assert.equal(local.status, 'completed');
+  assert.equal(local.data.top1Source, 'rule');
+  assert.equal(local.data.diagnosisScope, 'direct-mechanism');
+  assert.equal(r.data.top1Source, 'model');
+  assert.ok(local.data.top1.evidenceIds.every(id => local.evidence.some(e => e.id === id)));
   assert.equal((await crash({ ...input, text: 'Error name:TypeError\nError message:value is not callable',
     modelTransport: transport() })).status, 'incomplete');
+});
+test('unknown evidence and requested model failure cannot be upgraded by a rule fallback', async () => {
+  const input = { projectRoot: '.', text: js('TypeError', 'value is not callable') };
+  for (const modelTransport of [{ identity: { endpoint: 'fixture', model: 'fixture' },
+    async complete() { throw Error('offline'); } }, transport({ evidenceIds: ['invented'] })]) {
+    const result = await crash({ ...input, modelTransport });
+    assert.equal(result.status, 'incomplete');
+    assert.equal(result.data.top1Source, 'rule');
+  }
+  const unknown = await crash({ projectRoot: '.', text: js('TypeError', 'unknown error') });
+  assert.equal(unknown.status, 'incomplete');
+  assert.equal(unknown.data.top1Source, undefined);
 });
 test('Native near-null evidence is a hypothesis; memcpy signal cannot establish buffer overread', async () => {
   const native = detail => `Reason:Signal:SIGSEGV(SEGV_MAPERR)${detail}\nFault thread info:\n#00 pc 00001 libsample.so(memcpy+4)`;

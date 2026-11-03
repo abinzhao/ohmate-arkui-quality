@@ -25,6 +25,7 @@ private data class FileReference(val file: VirtualFile, val identity: InputIdent
 
 /** 编排现有服务动作；所有写入与导航资格仍由当前输入/报告守卫决定。 */
 class WorkbenchController(private val project: Project) : Disposable {
+    val projectPath: String get() = project.basePath.orEmpty()
     private val service = OhmateProjectService.get(project)
     val state = WorkbenchUiState()
     val panel: WorkbenchPanel = WorkbenchPanel(this)
@@ -76,6 +77,24 @@ class WorkbenchController(private val project: Project) : Disposable {
         panel.composer.clearDraft()
         panel.composer.showError(null); panel.showPage("home"); refresh()
     }
+    fun homeTask(command: String) {
+        when (command) {
+            "deep", "governance" -> {
+                settingsTool("runtime-tools")
+                panel.runtimeTools.category(if (command == "deep") 0 else 1)
+            }
+            "capabilities" -> settingsTool("capabilities")
+            else -> panel.composer.choose(command)
+        }
+    }
+    fun chooseSkill(key: String, name: String): Unit = safe {
+        if (state.active) state.select(null)
+        panel.composer.chooseSkill(key, name)
+        runtimePages.cancelRead()
+        panel.showPage(if (state.selectedTask == null) "home" else "result")
+        panel.composer.command.requestFocusInWindow()
+        refresh()
+    }
     fun selectTask(task: QualityTask) {
         if (!leaveSettings()) return
         runtimePages.cancelRead()
@@ -123,8 +142,12 @@ class WorkbenchController(private val project: Project) : Disposable {
     /** 统一返回动作离开页面前的守卫：未保存设置需确认，运行时读取随页面取消。 */
     fun leavePage(page: String): Boolean {
         if (page == "settings") return leaveSettings()
-        if (page in setOf("knowledge", "extensions", "runtime-tools", "evolution")) runtimePages.cancelRead()
         return true
+    }
+    /** 所有导航（含标题栏捷径）统一取消页面读取，工程任务仍由服务持有。 */
+    fun pageChanging(page: String) {
+        runtimePages.cancelRead()
+        if (page == "documents") previews.cancel()
     }
     fun showDocuments() {
         if (panel.page == "documents" || !leaveSettings()) return
@@ -141,7 +164,7 @@ class WorkbenchController(private val project: Project) : Disposable {
             }) }
             "environment-install", "environment-offline" -> configureEnvironment(action == "environment-offline")
             "environment-cancel" -> service.cancelEnvironment()
-            "knowledge", "extensions", "runtime-tools" -> if (leaveSettings()) runtimePages.open(action)
+            "knowledge", "extensions", "runtime-tools", "capabilities" -> if (leaveSettings()) runtimePages.open(action)
             "evolution" -> if (leaveSettings()) {
                 panel.evolution.sources(service.tasks.filter { it.type == "agent" && it.status == "completed" }.mapNotNull { it.result }.asReversed())
                 runtimePages.open(action)
@@ -421,24 +444,7 @@ class WorkbenchController(private val project: Project) : Disposable {
             evidenceReference = run.get("runId").asString to id; reference = null
             panel.composer.showReference(null, "@ $id"); panel.result.showEvidence()
         }
-        item(WorkbenchText.text("选择 Skill 工作流", "Select a Skill workflow")) {
-            val revision = panel.composer.draftRevision
-            service.bridge.request("runtime", JsonObject().apply { addProperty("operation", "skills.list") }).result.whenComplete { result, failure ->
-                ApplicationManager.getApplication().invokeLater {
-                    if (!disposed && revision == panel.composer.draftRevision) safe {
-                        if (failure != null) throw failure
-                        val entries = result.getAsJsonArray("skills").map { it.asJsonObject }
-                        require(entries.isNotEmpty()) { "当前没有可用 Skill" }
-                        val labels = entries.map { "${it.get("name").asString} · ${it.get("key").asString}" }
-                        val label = JOptionPane.showInputDialog(panel, WorkbenchText.text("本轮显式加载的工作流", "Explicit workflow for this turn"),
-                            "Skill", JOptionPane.PLAIN_MESSAGE, null, labels.toTypedArray(), labels.first()) as? String
-                        if (label != null) entries[labels.indexOf(label)].let {
-                            panel.composer.chooseSkill(it.get("key").asString, it.get("name").asString)
-                        }
-                    }
-                }
-            }
-        }
+        item(WorkbenchText.text("选择 Skill 工作流", "Select a Skill workflow")) { settingsTool("capabilities") }
         item(WorkbenchText.text("导入文本附件…", "Import a text attachment…")) {
             val chooser = JFileChooser().apply { dialogTitle = WorkbenchText.text("导入 UTF-8 文本 / Markdown / 日志", "Import UTF-8 text / Markdown / log") }
             if (chooser.showOpenDialog(panel) == JFileChooser.APPROVE_OPTION) {
@@ -600,7 +606,17 @@ class WorkbenchController(private val project: Project) : Disposable {
         crashSources.associate(state.selectedTask ?: error("请选择当前 Crash 报告"), state.report ?: error("请选择当前 Crash 报告"))
     }
     fun exportReport() = safe {
-        val run = state.report ?: error("没有可导出的报告")
+        val run = state.report ?: state.selectedTask?.let { task ->
+            task.runtimeResult?.let { response ->
+                response.getAsJsonObject("toolResult")?.get("data")?.takeIf { it.isJsonObject && it.asJsonObject.has("taskType") }?.asJsonObject
+                    ?: JsonObject().apply {
+                        addProperty("taskType", "runtime"); addProperty("status", task.status)
+                        add("response", response.deepCopy()); add("data", JsonObject().apply {
+                            addProperty("markdown", task.runtimeReport?.markdown.orEmpty())
+                        })
+                    }
+            }
+        } ?: error("没有可导出的报告")
         val data = run.getAsJsonObject("data")
         exportRun(run, if (data?.has("html") == true) arrayOf("json", "md", "html") else arrayOf("json", "md"))
     }
@@ -659,6 +675,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         val file = state.selectedTask?.label?.takeIf { state.active } ?: reference?.file?.name ?: project.name
         panel.composer.update(state.active, WorkbenchText.localize(file), options,
             state.selectedTask?.type == "agent", state.selectedTask?.interaction?.sending == true)
+        panel.runtimeTools.loading(service.tasks.any { it.type in setOf("runtime", "mcp") && it.status in setOf("queued", "running") })
         panel.preferences.tools.text = WorkbenchText.localize(service.tools)
         panel.preferences.runtimeStatus(panel.bridge.text)
         if (service.configurationError.isNotEmpty()) panel.preferences.runtimeStatus(
@@ -667,6 +684,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         evidenceReference?.let { if (state.report?.get("runId")?.asString != it.first || service.lastResult?.get("runId")?.asString != it.first)
             panel.composer.showReference(null, WorkbenchText.text("Evidence 已失效 · 请重选", "Stale Evidence · select again")) }
         panel.historyTasks(service.tasks.asReversed())
+        panel.historyWarning(service.archiveWarning)
         panel.updateTitle(state.selectedTask)
         panel.result.update(state, retries.containsKey(state.selectedTask), service.lastResult)
         val report = state.report

@@ -17,7 +17,7 @@ else {
   const knowledgePath = fileURLToPath(new URL('./knowledge.json.gz', import.meta.url));
   const analysis = new AnalysisPool(new URL(import.meta.url), knowledgePath);
   runtime.attach('analysis-workers', analysis);
-  const toolchain = new ToolchainService(process.cwd(), fileURLToPath(new URL('./hvigor-plugin.cjs', import.meta.url)));
+  const toolchain = new ToolchainService(process.cwd(), fileURLToPath(new URL('./hvigor-plugin.cjs', import.meta.url)), {}, analysis.execute);
   runtime.attach('toolchain-processes', toolchain);
   const mcp = new McpManager(process.cwd());
   runtime.attach('mcp-clients', mcp);

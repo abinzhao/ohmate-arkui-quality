@@ -2,21 +2,23 @@
 
 面向 HarmonyOS 开发者的本地质量工具，提供 **DevEco Studio 工作台、命令行、Agent 接入和应用内 Debug Kit**。当前版本 **0.1.0**，扫描、故障事实分析和资料检索无需配置模型。
 
-安装、使用、配置和维护说明统一在本页；实现设计见 [OHMate技术方案](OHMate技术方案.md)，阶段目标见 [OHMate里程碑计划](OHMate里程碑计划.md)。
+安装、使用、配置和FAQ统一在本页；需求见 [产品设计](OHMate产品设计.md)，实现设计见 [技术方案](OHMate技术方案.md)，阶段目标见 [里程碑计划](OHMate里程碑计划.md)，验证结果见 [验收报告](OHMate验收报告.md)。
 
 ## 能力
 
 | 能力 | 当前范围 |
 |---|---|
-| ArkTS / ArkUI 检查 | 使用真实 ETS AST、SDK 声明和工程上下文；提供 Inspection、修复预览与 Undo |
+| ArkTS / ArkUI 检查 | 使用真实 ETS AST、SDK 声明和工程上下文；提供 Inspection、位置、依据和人工处置建议 |
 | 组件文档 | 生成 HTML、Markdown、JSON 和可验证示例，支持 DevEco Previewer |
 | 故障分析 | 提取 JS、Native、Freeze 日志事实，关联规则和源码；证据不足明确返回不完整 |
 | 重型分析 | Heap 聚类/版本比较、Rawheap 转换、Native 栈候选、SO BuildID 核对及地址符号化 |
+| 内置深度分析 | SourceMap还原、Freeze同步等待链、FD存量/申请热点、Heap强引用链、hitrace帧耗时；Core/CLI/MCP共用实现 |
+| 质量治理 | 变更关联、测试结构与覆盖导入、权限关系、实际HAP归因、依赖清单、体验矩阵、资源配对及后台活动；证据不足逐项标明 |
 | 离线知识 | 内置 5,701 份去重资料，支持来源检索、按行读取和正文哈希校验 |
 | 工具与 Agent | 工具发现、构建、日志、审批、取消、历史、可选记忆、7 个工作流及本地 stdio MCP |
 | Debug Kit | 应用内性能、网络、日志、数据与 Heap 采集；Hvigor 管理接入、恢复及生产排除 |
 
-JS SourceMap、Freeze 等待链、FD 申请栈及 Trace 根因分析仍在开发计划中。静态风险、Heap 增长和 Native 栈候选不能独立证明真实故障根因。
+CAP-01～07、功耗后台治理与IDE能力中心属于本期必需范围，实现与验收进展见验收报告。静态风险、Heap增长、帧耗时和Native栈候选不能独立证明业务根因。本期不提供源码自动修复。
 
 ## 安装
 
@@ -90,6 +92,14 @@ devecocli --help
 
 ## 使用
 
+### IDE 工作台
+
+首页可进入**深度诊断、质量治理、能力中心**。诊断页按任务显示输入项，资料须位于当前工程，基线可以留空；治理页提供八项工程检查。先保存或放弃未保存文档，再执行依赖磁盘内容的分析。
+
+结果默认展示摘要、发现、分段数据和待核验项；**技术详情**保留原始报告，支持导出。运行时可停止，返回表单保留草稿。**能力中心 → Skill 工作流**支持搜索、阅读和“用于当前任务”；**MCP 接入**提供接入配置及连接管理。复制配置不表示外部 Agent 已连接。
+
+标题栏的**任务历史**可搜索当前工程任务。质量报告与工具结果最多保留100份归档，重启后可只读查看、导出；历史不恢复审批或进程，也不作为当前检查通过的依据。归档写入失败会在历史面板提示。离开知识、能力或设置页面会取消页面读取，已启动的分析任务继续运行，需用“停止”明确取消。
+
 ### CLI 命令
 
 公共参数：`--project <工程绝对路径>`、`--format json|text`；默认当前目录和 JSON。完整参数以 `ohmate --help` 为准。
@@ -105,14 +115,83 @@ devecocli --help
 | `config show/update`、`memory show/review`、`evolution` | 配置、上下文复核及可选改进候选 |
 | `runtime check/install/use/remove/recover` | 已解包资源的受管版本、切换与恢复 |
 | `scaffold preview` | 工程创建参数预览，尚不执行创建 |
+| `deep sourcemap/freeze/fd/heap/trace` | 本地符号、卡死、句柄、内存及帧耗时分析 |
+| `govern impact/tests/privacy/size/dependencies/accessibility/lifecycle/power` | 八类工程治理；只读分析与证据导入 |
 
 退出码：**0** 完成、**1** 失败、**2** 不完整/待批准、**130** 取消。`agent --events` 输出 NDJSON，`serve mcp` 仅输出 JSON-RPC。安装扩展不会自动启用，启用 MCP 不会自动启动服务。
 
 日志需指定 `--device` 和 `--bundle`；默认最近60秒/200条，上限2000条/256 KiB，follow 最多300秒。文本分析上限32000字节，资料每次读取最多200行。缺失解析器、SDK 或证据时返回不完整；空日志不证明无故障。
 
+### 内置深度分析
+
+先将资料放在当前工程的诊断目录中，使用相对路径：
+
+```sh
+ohmate deep sourcemap --input diagnostics/crash.log --map diagnostics/sourceMaps.map
+ohmate deep freeze --input diagnostics/freeze.log
+ohmate deep fd --input diagnostics/fd-current.log --baseline diagnostics/fd-before.log
+ohmate deep heap --input diagnostics/current.heapsnapshot --baseline diagnostics/before.heapsnapshot --node-ids 123,456
+ohmate deep trace --input diagnostics/trace.txt --pid 123 --frame-budget 16.67
+```
+
+Heap、FD、Trace的基线可省略；Trace不填帧预算时读取现场刷新周期，不默认套用60Hz。Heap不填对象ID时展示占用/增长较高对象的代表引用链。只分析支持的hitrace文本；二进制htrace应先通过对应工具导出，不能更改扩展名冒充文本。
+
+提供基线时可附加`--identity diagnostics/capture.json`核对采集条件。清单使用`schema: "ohmate.capture-comparison/1"`、`mode: "same-build" | "version-comparison"`，`current`和`baseline`各含`inputHash`（对应文件SHA-256）、`deviceProfile`、`osVersion`、`scenario`、`captureConfig`、`durationMs`和`buildId`；Trace另含`refreshRateHz`，Heap另含`gcPolicy`，FD另含`processSession`。除版本对比的buildId外，条件需一致。清单缺失或条件不同会保留描述统计并标记不完整；文件hash错配直接拒绝。清单一致仅表示调用方记录一致，不是设备身份认证或因果证明。
+
+Freeze按完整执行栈比较采样，提交者栈单列为异步来源；FFRT任务和EventHandler队列仅在TID明确匹配时关联。持锁关系需要显式所有者记录，同库调用不能证明持锁。系统测量无时间或超出窗口时不用于排除压力。FD专项表按持有PID/申请PID区分资源关系，同一dmabuf的多份FD不重复累计buffer字节；Top未出现的类型不按0比较。Heap单列`native_size`，不把它写成JS保留大小；Trace异步墙钟耗时不计入同步自身耗时。
+
+SourceMap支持v3映射和Ark规范化路径。`--name-cache`可提供同构建名称缓存；`--identity`可提供[技术方案](OHMate技术方案.md#内置深度分析)定义的归档清单。缺少清单时还原位置标为“未核对”，错配直接拒绝；日志的Fingerprint不能替代应用构建身份。
+
+输入最多8份、总256MiB；Heap单份128MiB、Trace/SourceMap单份64MiB，其余一般8MiB，JS/Freeze日志由分析器限制2MiB。文件只读，分析结束复核原件；拒绝工程外路径、符号链接和敏感路径。结果包含摘要、结构化表格和Markdown；没有映射、截断或证据不足时保留缺口。
+
+### 质量治理
+
+八项任务共享工程识别、源码与资料身份校验，可从 CLI 或 MCP 调用：
+
+```sh
+ohmate govern impact --changed entry/src/main/ets/pages/Index.ets
+ohmate govern tests --changed entry/src/main/ets/pages/Index.ets --report diagnostics/test-results.json
+ohmate govern privacy --report diagnostics/disclosures.json
+ohmate govern size --archive entry/build/default/outputs/default/entry-default-unsigned.hap --report diagnostics/build.json
+ohmate govern dependencies
+ohmate govern accessibility --locales en_US,ar
+ohmate govern lifecycle --report diagnostics/resources.json
+ohmate govern power --report diagnostics/power-current.json --baseline diagnostics/power-before.json
+```
+
+`--changed`接受逗号分隔的新增、修改和删除路径；当前显式指定变更，不自动读取 Git。`--report`均可省略，此时保留静态分析及待补证项。多产品工程使用`--product`。包体比较同时提供`--baseline`构建报告及`--baseline-archive`对应HAP/HSP。
+
+报告入口采用下表的 JSON 清单。测试可引用 JUnit XML，构建可引用 Hvigor 2.0 JSON，资源可引用事件原件，功耗可引用 hitrace 文本；OHMate读取并核对原件哈希。其它格式使用归一化字段，不能只改文件后缀。调用者声明不等于采集方认证。
+
+| 类型与`schema` | 必需字段 |
+|---|---|
+| 测试 `ohmate.tests/1` | `sourceHashes`：全部待验ETS/TS相对路径→SHA-256；`cases`：`file/name/status`及可选`suite`，状态为`passed/failed/skipped/not-run`；或用`native`引用JUnit；可选`coverage`为以相对路径为键的Istanbul结构 |
+| 披露 `ohmate.privacy/1` | `disclosures`：`permission/purpose`列表；用于核对声明用途，不替代授权交互记录 |
+| 构建 `ohmate.build/1` | `archiveHash/product/mode/targetApi/tools`；`phases`：`name/durationMs/status`，状态为`completed/failed/skipped`；或用`native`引用Hvigor原件 |
+| 资源 `ohmate.resources/1` | `sourceHashes`；`observations`：`file/kind/before/after/iterations/waitMs/gc`，计数为非负数 |
+| 资源实例 `ohmate.resources/2` | `sourceHashes`；`capture`：`sessionId/bundle/pid/scenario/startedAt/endedAt/iterations/waitMs/gc`；`native`引用`resource-events`原件 |
+| 功耗 `ohmate.power/1` | `conditions`：`device/os/scenario/bundle/durationSeconds/foreground/temperatureC/batteryPercent/emulator/startedAt`；`events`：`bundle/at/name`及可选`value/unit`；实测能耗可提供`energyMwh/measurement` |
+
+时间采用可解析的ISO时间；设备字段使用脱敏标识。功耗比较核对同设备、系统、场景、持续时间、前后台、温度及电量。未提供采集起点、模拟器数据或条件不一致时只保留描述统计。CPU和事件次数不换算成电量。
+
+原件引用使用工程相对路径，`contentHash`为原始UTF-8文件的SHA-256：
+
+- 测试：`native: { format: "junit", file, contentHash, suiteFiles }`，`suiteFiles`把JUnit的`classname`或套件名映射到源码路径；有`file`属性时优先采用该属性。`native`与`cases`二选一。拒绝DTD/外部实体、未闭合XML、数量不符和重复用例身份；失败、跳过和未执行分别保留。
+- 构建：`native: { format: "hvigor", file, contentHash }`，与`phases`二选一；解析`version: "2.0"`的`duration`事件。未结束阶段不补0毫秒，嵌套/并行耗时不累加为总时长；原件与产物仍需分别绑定。
+- 资源：`native: { format: "resource-events", file, contentHash }`；原件为`{ schema: "ohmate.resource-events/1", captureHash, events }`。`captureHash`使用Contracts的`stableHash(capture)`；每个事件提供`sequence/at/action/allocationId/resourceId/kind/site`，`action`为`allocate/release/observe`，`site`为源码相对`file`及从1开始的`line/column`。`kind`与静态资源类别一致；时间带时区、位于采集窗口，序号严格递增但允许间隔。同一句柄释放后可复用，但必须使用新的`allocationId`。源码hash、精确位置、原件和会话身份分别核对，拒绝乱序、同时复用和篡改。
+- 功耗：`trace: { file, contentHash, pid, bundle, anchor: { bootSeconds, wallTime } }`。锚点把Trace单调时钟映射至ISO时间，仅关联所选应用和采集窗口内的完整帧/计数点。重叠时间不证明因果；缺锚点不关联。
+
+测试治理按静态导入关联变更与用例，未关联的文件给出补测建议。API治理沿本机SDK的Kit导出和命名空间读取声明，保留行号与哈希；按参数数量区分重载，比较`since`与最低兼容API，复杂类型由编译诊断复核。
+
+隐私与资源分析支持本地函数及相对导入辅助函数的参数、返回值和常量别名，按调用点隔离来源并保留跨文件路径。隐私覆盖定位结果经对象/数组和JSON序列化流向HTTP/文件；资源支持将句柄传入释放辅助函数。递归、16层调用/50000步上限、遮蔽、重赋值及已识别成员修改均保留缺口；回调、动态分派及跨调用对象副作用仍需人工复核。配对位置不证明所有执行分支释放。Native资源检查识别NAPI引用、异步工作、句柄作用域和线程安全函数的同块配对及覆盖候选，宏、模板、分支和引用计数不能据此判定安全。
+
+资源实例分别显示“记录已释放 / 记录仍持有 / 未观测释放”，提供事件指针与静态申请、释放位置匹配结果。事件由采集方提供，当前不自动插桩；缺少释放记录不能单独证明泄漏，也不能把构造事件当成设备实测。
+
+工程输入上限5000份/32MiB，单份源码1MiB；显式报告单份8MiB、HAP/HSP单份128MiB、全部显式输入256MiB。ZIP最多20000项、展开256MiB，校验路径、CRC与压缩率，不解压到用户工程。报告提供摘要、发现、结构化表格及Markdown；SDK权限定义不可用、动态路径未解析或资料过期时返回不完整。
+
 ### 重型分析
 
-IDE 入口：**设置 → 工具 → 更多工具操作**。先将输入放入当前工程，再使用工程相对路径：
+IDE 入口：**设置 → 工具 → 分析与工具操作 → 辅助工具**。先将输入放入当前工程，再使用工程相对路径：
 
 ```sh
 ohmate heavy status
@@ -170,6 +249,8 @@ pnpm build:dist
 
 发行文件输出到 `dist/ohmate-0.1.0/`。开发者可用 `pnpm install:ide` 安装到个人 IDE，脚本先备份旧插件，重启生效。终端体验仍使用上文的 TGZ 安装方式。
 
+`build:ide`已包含Node/HAR构建。构建、打包及带`--bundle`的验收按顺序执行；它们共用`build/node`，不能与另一条重建命令并行。
+
 常用验证：
 
 ```sh
@@ -180,22 +261,49 @@ pnpm test distribution.mjs
 pnpm test knowledge.mjs
 pnpm test heavy.mjs
 pnpm test cli.mjs
+pnpm run test deep.mjs --bundle
 pnpm test:ide validateModelMigration validateSessionInteraction validateNativeComponents validateBundleResources
 ```
 
-`pnpm test` 默认只运行基础回归；按[覆盖矩阵](packages/OHMateDebugKit/validation/coverage.json)选择其他入口。`repair.mjs`、`knowledge-source.mjs`、`knowledge-issues.mjs`、`knowledge-search.mjs`、`environment.mjs` 分别覆盖修复边界、快照独立构建、错误码、检索和依赖管理。修改发行资源后必须重新构建再测 `distribution.mjs`。
+`pnpm test` 默认只运行基础回归；按[覆盖矩阵](packages/OHMateDebugKit/validation/coverage.json)选择其他入口。专项带选项时统一使用`pnpm run test`，避免pnpm快捷命令消费参数。`repair.mjs`、`knowledge-source.mjs`、`knowledge-issues.mjs`、`knowledge-search.mjs`、`environment.mjs` 分别覆盖故障/规则边界、快照独立构建、错误码、检索和依赖管理。修改发行资源后必须重新构建再测 `distribution.mjs`。
 
 | 专项验证 | 入口与前提 |
 |---|---|
 | 真实工具页 | `pnpm test:ide validationHostTools` 后执行 `pnpm test:host --live-host`，只启动隔离 IDE |
+| 宿主主题与字号 | 先构建`validationHostPresentation`，再执行`pnpm test:host --live-host --presentation`；检查260/460/920px、浅深主题与100/125/150%字号，物理输入与读屏另验 |
 | LLVM | `pnpm run test heavy.mjs --live-llvm`，使用 SDK 编译合成 ELF |
 | 依赖安装 / 离线包 | `pnpm run test environment.mjs --live-install <归档目录>` / `pnpm run test distribution.mjs --offline-archives <归档目录>` |
 | 原生 Node 引导 | 设置 `OHMATE_TEST_ARCHIVES` 后运行 `pnpm test:ide validateNodeBootstrap` |
 | JVM / Node 桥接 | `pnpm run test bridge.mjs --native` |
+| 深度分析 | `pnpm run test deep.mjs --bundle`；`--live-map`需唯一工程release编译映射，`--trace <文件>`需指定采集资料 |
+| 质量治理 | `pnpm run test governance.mjs --bundle --live-project`；需已构建CLI和唯一工程的实际HAP，分别验证协议、输入身份、八类分析和输出上限 |
 | 消费工程 | 在 `packages/OHMateDebugKit` 执行 `devecocli build --modules debugkit entry --build-mode debug` |
 | 设备 / 示例 | `pnpm test:device --live-device --output <已存在目录>` / `pnpm run test docs.mjs --live-build --export <已存在目录>` |
 
 唯一 HarmonyOS 验证工程为 `packages/OHMateDebugKit`；设备脚本要求该消费 HAP 已启动及本机签名/设备就绪。UI 修改需在真实宿主验证，组件几何检查和编译不替代设备体验。独立评测须使用冻结真值、独立复核及真实开发曝光记录，开发 fixture 和内置知识不能充当独立样本。
+
+### 独立评测
+
+维护者入口：`pnpm run test evaluate.mjs <名单或套件.json> <结果.json或-> <knowledge.json.gz> <真实开发工程>`。`-`只审计资格；`--freeze`在资格通过后另存`.frozen.json`，不修改原文件或已复核真值。退出码：0为审计/计分完成，2为资格不足，3为套件指标未过线；0不表示整体产品验收通过。
+
+单名单沿用`schemaVersion: "1.0"`及`cases`，仅输出该名单指标，不能证明双80%。正式套件为`schemaVersion: "ohmate.acceptance/1.0"`，使用以下字段：
+
+| 字段 | 合同 |
+|---|---|
+| `id / frozenAt / authorIds / reviewerId / reviewedAt` | 套件身份、冻结时刻、规则作者及非作者的协议复核；先冻结三个名单，再复核覆盖协议，最后冻结套件 |
+| `datasets.arkui / crash / harmony` | 三个独立的完整名单对象；任务分别仅`scan / crash / harmony`，每份保留`id / frozenAt / denominatorHash / cases` |
+| `strata` | `{api, scenario, minCases}[]`；API≥20，按协议预先约定故障/治理场景和最少案例数，每层必须有阳性真值；未声明、缺层或数量不足阻断 |
+| `protocolHash` | 用Core导出的`acceptanceProtocolHash`封存三个名单hash及分层要求，非作者复核后不得随结果改动 |
+| `cases[].provenance` | 来源URL/hash、获取时间、独立性、污染声明、复核人/时间及`truthHash`；`truthHash`由Core同名函数计算，冻结不能重签被改动的真值 |
+| Harmony真值 | `system: {api, scenario}`与`expectedIssues: [{mechanism, location}]`；位置为`{kind, identity, start?, end?}`，`source`用UTF-16半开区间，`frame / resource`用预先约定的精确身份 |
+
+三个名单的输入路径均相对套件文件目录，原文hash与扫描范围会核验。知识URL/hash、开发曝光hash、上下文hash以及跨名单来源重叠会阻断资格。分层规模与覆盖范围由独立评审确定，工具不会替代评审宣称已覆盖全部HarmonyOS问题。
+
+结果文件包含`startedAt / protocolHash / outcomes: {arkui: [], crash: [], harmony: []}`；单名单使用`denominatorHash / outcomes: []`。每个结果以`id / inputHash / runPath / runHash`绑定实际`QualityRun` JSON，`runPath`相对结果文件目录，`runHash`是文件原始UTF-8字节的SHA256。扫描发现和Crash首选直接从原件提取；Crash还校验首选来源、规则候选及全部证据。未返回、失败、取消、拒答或不完整均留在冻结分母，不能用未绑定原件的“completed”记录计分。
+
+Harmony异构报告另需独立盲审提取`extraction: {issues, pointers, reviewerId, reviewedAt, runHash}`：`issues`每项包含`mechanism / api / location / evidenceIds`，`pointers`逐项指向运行原件中的JSON Pointer，`extraction.runHash`为Core `stableHash(run)`。工具检查原件、指针、证据及时间；机制解释、API适用性和复核人身份仍由外部审查担保，不能从真值生成预测。
+
+发现率按问题实例一对一匹配机制和API；定位率按阳性案例计算，该案例的全部真值位置均匹配才通过。阴性案例保留并报告误报。报告同时返回逐规则、逐API/场景统计；`double80`与`double90`分别要求两个指标均过线，资格或结果缺失时为`null`，不填造百分比。
 
 ### 维护与瘦身
 
@@ -217,22 +325,41 @@ pnpm clean --dry-run --keep-dist
 pnpm clean --keep-dist
 ```
 
-清理可再生构建缓存并保留发行目录；下一次源码调试需重新构建。省略 `--keep-dist` 同时清理发行目录，`--dependencies` 另行删除依赖。源码、知识快照、正式文档、验证工程及会话数据保留。Git 历史和依赖不作为无用文件裁剪。
+清理可再生构建缓存并保留发行目录；下一次源码调试需重新构建。省略 `--keep-dist` 同时清理发行目录，`--dependencies` 另行删除依赖。源码、知识快照、正式文档、验证工程、`.idea`配置及会话数据保留。Git 历史和依赖不作为无用文件裁剪。
 
 贡献前阅读 [AGENTS.md](AGENTS.md) 及目标模块基线，检查已有 Diff；缺陷附最小复现，新规则附正反例、版本条件和证据不足场景。修改共享契约时同步所有调用方。PR 说明实际行为、验证与未验证范围；不要提交凭据、签名、真实日志、设备标识或构建缓存。
 
-## 支持范围与许可
+## FAQ
 
-当前开发验证以 **macOS ARM64、DevEco 26.0.0.821 / 261、API26 消费工程与模拟器**为主。最低 API20、真机系统事件/性能、有效设备 Rawheap、Linux/x64、读屏及物理 IME 仍需独立验收；Windows 执行入口阻断。Codex 已有实际 Skill/MCP 调用验证，Qoder 宿主验收待完成。脚手架创建、图片/PDF/音视频输入、远程 MCP、多 Agent 委派尚未开放。
+**没有模型能用吗？** 可以运行确定性扫描、知识检索、内置深度分析和工具检测。对话编排与可选模型解释需要配置模型。
 
-知识源含200个目录、5,739条路径和5,537份去重正文；加入官方快照后为5,903条路径、5,701份正文。来源、哈希和已有许可保存在[快照清单](packages/core/resources/knowledge/manifest.json)及[官方资料](packages/core/resources/official)。非法 UTF-8 原件保留字节身份，替换解码正文带警告，不生成结构化问题；OpenHarmony master 资料不能代替当前 HarmonyOS SDK 合同。
+**为何有结果仍显示“不完整”？** 已有发现可继续查看，但缺少必要范围、构建身份或现场证据。按结果中的缺失项补充后重新分析，不应将“不完整”解释为“没有问题”。
 
-[重型原件](packages/toolchain/resources/heavy)固定上游提交 `6d88e37ccf2c7c546c5baff7c9c54c0aa88b8d20`，27份文件包含17份已恢复的 LFS 非二进制文件；内置 Memlab 只开放离线 Heap 分析，不下载浏览器。
+**重启后历史能继续执行吗？** 归档只供阅读和导出。审批、进程及当前源码检查状态不会恢复，需要重新发起任务；写入失败时先检查历史面板提示。
 
-OHMate 原创代码采用 [Apache-2.0](LICENSE)，第三方资料与工具遵循上游条款，归属见 [NOTICE](NOTICE)。**全量资料的再分发授权尚未全部核对**，公开分发完整知识包前需完成来源级授权核验；当前不宣称全部资料获得开源再许可。
+**SourceMap还原了行号，为何仍未核对？** 映射能够计算位置，不代表它来自故障构建。需要匹配的归档清单及文件身份；同版本号也可能对应不同构建。
+
+**申请热点、强引用链能证明泄漏吗？** FdTrack包含已经关闭的申请；Heap强引用说明快照时仍可达。还需要相同场景的增长、释放时机及持有路径证据。
+
+**MCP启用后为什么没有连接？** 启用只允许发现来源；连接可能启动服务并同步工程，需要单独操作和确认。外部Agent接入OHMate与OHMate连接外部服务是两条不同链路。
+
+**Skill是否能绕过审批？** 不能。Skill只描述工作流，工具仍执行相同的参数、权限、输入身份与取消检查。
+
+**“数据不离端”适用于所有模式吗？** 无模型和本地模型模式在本机处理；明确选择DeepSeek等允许的远端配置时，脱敏上下文会发送至所选服务。
+
+**如何排查release构建被阻断？** 查看ReleaseGuard列出的依赖、产物、行为或体积证据缺口。构建出HAP不表示全部生产检查通过，不能关闭Kit排除检查绕过阻断。
+
+**为什么测试参数没有生效？** 使用`pnpm run test deep.mjs --bundle`等完整形式；`pnpm test`快捷入口可能将选项交给pnpm自身解析。
+
+**本期会自动修改业务源码吗？** MVP只交付发现、定位、建议与验证。工程接入和依赖安装会先显示其配置修改计划，与源码自动修复分开。
+
+**能否删除项目外的产品分析目录？** 当前正式产品合同集中在本项目的产品设计、技术方案和里程碑；运行与构建不依赖该目录。删除历史资料属于单独的文件管理操作。
+
+**双80%和HarmonyOS6.0+的90%通过了吗？** 以验收报告为准。开发回归不能替代独立评测，失败、拒答和超时必须保留在冻结分母。
 
 ## 交付时间与当前进度
 
-- **0.1.0 本地开发交付基线：2026-11-03**；源码与安装产物可供开发验收，公开发行尚有待办。
-- **当前总体进度：约 75%（主观信心估算）**，按里程碑权重计算，不代表诊断准确率、测试覆盖率或正式验收通过率。
-- **正式交付目标窗口：2026-12-15～2026-12-29（估算，待排期确认）**。以单人持续投入、设备与独立样本可用为前提；资料授权和独立验收未完成时顺延。分项进度与完成条件见 [OHMate里程碑计划](OHMate里程碑计划.md)。
+- **0.1.0本地开发交付基线：2026-11-03**。
+- **本地发行已构建并验证**；深度分析、治理、发行安装和真实DevEco布局的验证结果见[验收报告](OHMate验收报告.md)。
+- **当前进度按验收出口逐项跟踪**；CAP-01～07、功耗后台、深度诊断与IDE改造纳入本期，不沿用旧范围75%的估算。
+- **完整范围正式交付日期待重新排期**。原2026-12-15～2026-12-29窗口对应旧范围；真机、独立样本与必需验收未完成时不能确认交付。分项状态见 [里程碑计划](OHMate里程碑计划.md)。

@@ -67,6 +67,15 @@ public class HostToolsCheck {
     private static void click(String name) throws Exception {
         ui(() -> {
             var target = named(root(), name, true);
+            if (target == null) {
+                var hidden = named(root(), name, false);
+                var state = new StringBuilder("missing=").append(name).append(" window=").append(window.isVisible())
+                    .append(" type=").append(window.getType()).append(" root=").append(System.identityHashCode(root())).append('\n');
+                for (Component current = hidden; current != null; current = current.getParent())
+                    state.append(current.getClass().getName()).append(" name=").append(current.getName())
+                        .append(" visible=").append(current.isVisible()).append(" showing=").append(current.isShowing()).append('\n');
+                Files.writeString(outputPath.resolve("visibility.txt"), state);
+            }
             check(target != null, "missing current visible control: " + name);
             mouse(target, new Point(target.getWidth() / 2, target.getHeight() / 2)); return null;
         });
@@ -86,20 +95,19 @@ public class HostToolsCheck {
     private static void settings() throws Exception {
         await("displayed settings title action", () -> {
             var button = title(((com.intellij.openapi.wm.ex.ToolWindowEx) window).getDecorator(), "ohmate.open-settings");
-            return button != null && button.isEnabled();
+            if (button == null || !button.isEnabled()) return false;
+            mouse(button, new Point(button.getWidth() / 2, button.getHeight() / 2)); return true;
         });
-        ui(() -> {
-            var button = title(((com.intellij.openapi.wm.ex.ToolWindowEx) window).getDecorator(), "ohmate.open-settings");
-            check(button != null, "current settings title button");
-            mouse(button, new Point(button.getWidth() / 2, button.getHeight() / 2)); return null;
-        });
-        await("settings page", () -> named(root(), "ohmate.settings-tabs", true) != null);
-        ui(() -> {
+        // The startup host can reparent/hide the tool window between EDT turns.
+        // Resolve and act on the same visible tabs in one turn.
+        await("settings page and tools tab", () -> {
             var tabs = (JTabbedPane) named(root(), "ohmate.settings-tabs", true);
+            if (tabs == null || tabs.getWidth() <= 0) return false;
             var bounds = tabs.getBoundsAt(1);
             mouse(tabs, new Point(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2));
-            check(tabs.getSelectedIndex() == 1, "tools tab click"); return null;
+            check(tabs.getSelectedIndex() == 1, "tools tab click"); return true;
         });
+        await("tools tab content displayed", () -> named(root(), "ohmate.settings-environment-check", true) != null);
     }
     private static void terminal(String reason, Object task) throws Exception {
         String requestId = ui(() -> (String) task.getClass().getMethod("getRequestId").invoke(task));
@@ -109,6 +117,38 @@ public class HostToolsCheck {
         await(reason, () -> !Set.of("queued", "running").contains(status(task)));
         check(status(task).equals("completed"), reason + ": " + status(task));
     }
+    private static void screenshot(String name) throws Exception {
+        var image = ui(() -> {
+            var component = root();
+            var result = new java.awt.image.BufferedImage(component.getWidth(), component.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            var graphics = result.createGraphics(); component.paintAll(graphics); graphics.dispose(); return result;
+        });
+        javax.imageio.ImageIO.write(image, "png", outputPath.resolve(name + ".png").toFile());
+    }
+    private static Object field(Object owner, String name) throws Exception {
+        var field = owner.getClass().getDeclaredField(name); field.setAccessible(true); return field.get(owner);
+    }
+    private static void pageExit() throws Exception {
+        ui(() -> {
+            var controller = field(root(), "controller");
+            var pages = field(controller, "runtimePages");
+            // An unresolved read models a slow directory/search request; navigation must cancel immediately.
+            var pendingField = pages.getClass().getDeclaredField("request"); pendingField.setAccessible(true);
+            var pendingClass = Class.forName("io.ohmate.bridge.BridgeRequest", true, root().getClass().getClassLoader());
+            for (String destination : new String[]{"showSettings", "showDocuments", "newTask", "showHistory"}) {
+                controller.getClass().getMethod("settingsTool", String.class).invoke(controller, "runtime-tools");
+                var future = new CompletableFuture<com.google.gson.JsonObject>();
+                String id = UUID.randomUUID().toString();
+                var cursorClass = Class.forName("io.ohmate.bridge.Protocol$EventCursor", true, root().getClass().getClassLoader());
+                var cursor = cursorClass.getConstructors()[0].newInstance(id, new com.google.gson.JsonObject());
+                pendingField.set(pages, pendingClass.getConstructors()[0].newInstance(id, future, cursor));
+                controller.getClass().getMethod(destination).invoke(controller);
+                check(pendingField.get(pages) == null, "page read survives " + destination);
+            }
+            return null;
+        });
+        passed.add("navigation: settings/docs/new/history immediately discard pending page reads");
+    }
     private static void verify(String[] args) throws Exception {
         outputPath = Path.of(args[0]);
         Path config = Path.of(args[1]).toRealPath(), projectPath = Path.of(args[2]).toRealPath();
@@ -117,6 +157,9 @@ public class HostToolsCheck {
             "isolated IDE required; personal configuration is forbidden");
         check(projectPath.endsWith("packages/OHMateDebugKit"), "only the registered project is allowed");
         await("project", () -> Arrays.stream(ProjectManager.getInstance().getOpenProjects()).anyMatch(p -> projectPath.toString().equals(p.getBasePath())));
+        await("project startup activities", () -> Arrays.stream(ProjectManager.getInstance().getOpenProjects())
+            .filter(p -> projectPath.toString().equals(p.getBasePath()))
+            .anyMatch(p -> p.isInitialized() && com.intellij.openapi.startup.StartupManager.getInstance(p).postStartupActivityPassed()));
         await("OHMate tool window registration", () -> {
             var project = Arrays.stream(ProjectManager.getInstance().getOpenProjects()).filter(p -> projectPath.toString().equals(p.getBasePath())).findFirst().orElseThrow();
             return ToolWindowManager.getInstance(project).getToolWindow("OHMate") != null;
@@ -128,6 +171,7 @@ public class HostToolsCheck {
         ui(() -> { window.show(null); return null; });
         await("tool content", () -> window.getContentManager().getContentCount() > 0);
         await("displayed workbench", () -> root().isShowing());
+        pageExit();
         ui(() -> {
             if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.APP_REQUEST_FOREGROUND))
                 Desktop.getDesktop().requestForeground(true);
@@ -143,27 +187,90 @@ public class HostToolsCheck {
             settings();
             click("ohmate.settings-runtime-tools");
             await("runtime tools", () -> named(root(), "ohmate.tool-choice", true) != null);
-            // The initial form is the offline heavy tool status; exercise its real shared Bridge call.
-            ui(() -> { check(((JComboBox<?>) named(root(), "ohmate.tool-choice", true)).getSelectedIndex() == 0, "status form"); return null; });
+            // Status is now grouped under supporting tools; the default group contains diagnostics.
+            ui(() -> {
+                ((JComboBox<?>) named(root(), "ohmate.tool-group", true)).setSelectedIndex(2);
+                check(((JComboBox<?>) named(root(), "ohmate.tool-choice", true)).getSelectedIndex() == 0, "status form"); return null;
+            });
             Object before = ui(HostToolsCheck::newest);
             click("ohmate.tool-run");
             await("new analyzer task", () -> newest() != before);
             terminal("analyzer status", ui(HostToolsCheck::newest));
             passed.add("round-" + (round + 1) + ": settings/tools/dependencies/analyzers/current-content-clicks");
         }
-        settings(); click("ohmate.settings-runtime-tools");
-        var image = ui(() -> {
-            var root = root();
-            var result = new java.awt.image.BufferedImage(root.getWidth(), root.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
-            var graphics = result.createGraphics(); root.paintAll(graphics); graphics.dispose(); return result;
+        settings(); click("ohmate.settings-capabilities");
+        await("real bundled skills", () -> {
+            var list = (JList<?>) named(root(), "ohmate.skill-entries", true);
+            return list != null && list.getModel().getSize() >= 7;
         });
-        javax.imageio.ImageIO.write(image, "png", Path.of(args[0], "tools.png").toFile());
+        ui(() -> { ((JList<?>) named(root(), "ohmate.skill-entries", true)).setSelectedIndex(0); return null; });
+        click("ohmate.skill-read");
+        await("verified skill body", () -> !((JTextArea) named(root(), "ohmate.skill-body", true)).getText().isBlank());
+        screenshot("skills");
+        ui(() -> { ((JTabbedPane) named(root(), "ohmate.capabilities-tabs", true)).setSelectedIndex(1); return null; });
+        click("ohmate.mcp-status");
+        await("MCP connection status", () -> !((JTextArea) named(root(), "ohmate.capabilities-message", true)).getText().contains("Reading"));
+        screenshot("mcp");
+        ui(() -> { ((JTabbedPane) named(root(), "ohmate.capabilities-tabs", true)).setSelectedIndex(0); return null; });
+        await("skill selection available", () -> named(root(), "ohmate.skill-use", true).isEnabled());
+        click("ohmate.skill-use");
+        await("workflow chip", () -> named(root(), "ohmate.composer", true) != null);
+        passed.add("capabilities: actual bundled catalog/body/source-bound selection");
+        settings(); click("ohmate.settings-runtime-tools");
+        ui(() -> {
+            ((JComboBox<?>) named(root(), "ohmate.tool-group", true)).setSelectedIndex(1);
+            ((JComboBox<?>) named(root(), "ohmate.tool-choice", true)).setSelectedIndex(4);
+            return null;
+        });
+        Object beforeGovernance = ui(HostToolsCheck::newest);
+        click("ohmate.tool-run");
+        await("new governance task", () -> newest() != beforeGovernance);
+        var governance = ui(HostToolsCheck::newest);
+        String governanceId = ui(() -> (String) governance.getClass().getMethod("getRequestId").invoke(governance));
+        Files.writeString(outputPath.resolve("threads.txt"), "ide-tool-" + governanceId + "\n", StandardOpenOption.APPEND);
+        await("governance completion", () -> !Set.of("queued", "running").contains(status(governance)));
+        check(Set.of("completed", "incomplete").contains(status(governance)), "governance must return a usable report");
+        ui(() -> {
+            var report = (JEditorPane) named(root(), "ohmate.reader", true);
+            check(report != null && !report.getText().contains("&quot;schemaVersion&quot;"), "report is readable without protocol JSON");
+            return null;
+        });
+        click("ohmate.show-evidence");
+        ui(() -> {
+            check(((JEditorPane) named(root(), "ohmate.reader", true)).getText().contains("schemaVersion"), "technical details retain the source report");
+            return null;
+        });
+        click("ohmate.show-result");
+        screenshot("governance");
+        passed.add("governance: real project/terminal status/readable report/technical details");
+        ui(() -> {
+            var controller = field(root(), "controller");
+            controller.getClass().getMethod("showHistory").invoke(controller);
+            return null;
+        });
+        await("history drawer displayed", () -> named(root(), "ohmate.history-search", true) != null);
+        ui(() -> {
+            var search = (JTextField) named(root(), "ohmate.history-search", true);
+            check(search != null, "history search is available");
+            var history = (JList<?>) named(root(), "ohmate.history", true);
+            int all = history.getModel().getSize();
+            search.setText("no-matching-task-274610");
+            check(history.getModel().getSize() == 0, "history search filters non-matching tasks");
+            search.setText("");
+            check(history.getModel().getSize() == all && all >= 7, "clearing search restores history");
+            return null;
+        });
+        passed.add("history: search/clear preserve original tasks");
+        settings(); click("ohmate.settings-runtime-tools");
+        ui(() -> { ((JComboBox<?>) named(root(), "ohmate.tool-group", true)).setSelectedIndex(0); return null; });
+        screenshot("tools");
     }
     public static void agentmain(String argument, Instrumentation instrumentation) {
         new Thread(() -> {
             var args = new String(Base64.getDecoder().decode(argument), java.nio.charset.StandardCharsets.UTF_8).split("\n");
             try { verify(args); Files.writeString(Path.of(args[0], "result.txt"), "PASS\n" + String.join("\n", passed)); }
             catch (Throwable failure) {
+                try { screenshot("failure"); } catch (Exception ignored) { }
                 try { Files.writeString(Path.of(args[0], "result.txt"), "FAIL\n" + String.join("\n", passed) + "\n" + failure); } catch (Exception ignored) { }
                 failure.printStackTrace();
             }

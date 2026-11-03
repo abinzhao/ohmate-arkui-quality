@@ -7,10 +7,14 @@ import { crash, type CrashInput } from './crash.js';
 import { integrationPlan } from './integration.js';
 import { qualityTaskContext } from './quality-task-input.js';
 import { validateSnapshots, type QualityOptions } from './quality-inputs.js';
+import { deep, type DeepInput } from './deep/index.js';
+import { govern, type GovernInput } from './governance/index.js';
 
 /** 所有消费者共用任务路由与结果形态，缺少消费者功能时明确失败。 */
 export async function executeTask(type: string, payload: Record<string, unknown>): Promise<QualityRun> {
   if (typeof payload.projectRoot !== 'string') throw Error('INPUT: projectRoot');
+  if (type === 'deep') return deep(payload as unknown as DeepInput);
+  if (type === 'governance') return govern(payload as unknown as GovernInput);
   if (type === 'crash') {
     // Model transport is a consumer capability, never a serialized caller-supplied callback.
     const { modelTransport: _untrusted, ...input } = payload;

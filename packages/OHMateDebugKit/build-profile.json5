@@ -1,45 +1,60 @@
 {
-  "app": {
-    "signingConfigs": [],
-    "products": [
+  app: {
+    signingConfigs: [
       {
-        "name": "default",
-        "targetSdkVersion": "26.0.0",
-        "compatibleSdkVersion": "6.0.0(20)",
-        "runtimeOS": "HarmonyOS",
-        "buildOption": {
-          "strictMode": {
-            "caseSensitiveCheck": true,
-            "useNormalizedOHMUrl": true
-          }
-        }
-      }
+        name: 'default',
+        type: 'HarmonyOS',
+        material: {
+          certpath: '/Users/bytedance/.ohos/config/default_OHMateDebugKit_YVMkZIY6pkE8vK5kI5tCDjxt5dSLLoJ1onr69ZOBjKE=.cer',
+          keyAlias: 'debugKey',
+          keyPassword: '0000001b3761a81fc3c143a3ca52200dba14a64b094b32a71f3acb9937262ebe1a38ab99bc6ae231b040f0',
+          profile: '/Users/bytedance/.ohos/config/default_OHMateDebugKit_YVMkZIY6pkE8vK5kI5tCDjxt5dSLLoJ1onr69ZOBjKE=.p7b',
+          signAlg: 'SHA256withECDSA',
+          storeFile: '/Users/bytedance/.ohos/config/default_OHMateDebugKit_YVMkZIY6pkE8vK5kI5tCDjxt5dSLLoJ1onr69ZOBjKE=.p12',
+          storePassword: '0000001b3761a81fc3c143a3ca52200dba14a64b094b32a71f3acb9937262ebe1a38ab99bc6ae231b040f0',
+        },
+      },
     ],
-    "buildModeSet": [
+    products: [
       {
-        "name": "debug",
+        name: 'default',
+        targetSdkVersion: '26.0.0',
+        compatibleSdkVersion: '6.0.0(20)',
+        runtimeOS: 'HarmonyOS',
+        buildOption: {
+          strictMode: {
+            caseSensitiveCheck: true,
+            useNormalizedOHMUrl: true,
+          },
+        },
+        signingConfig: 'default',
+      },
+    ],
+    buildModeSet: [
+      {
+        name: 'debug',
       },
       {
-        "name": "release"
-      }
-    ]
+        name: 'release',
+      },
+    ],
   },
-  "modules": [
+  modules: [
     {
-      "name": "debugkit",
-      "srcPath": "./debugkit"
+      name: 'debugkit',
+      srcPath: './debugkit',
     },
     {
-      "name": "entry",
-      "srcPath": "./entry",
-      "targets": [
+      name: 'entry',
+      srcPath: './entry',
+      targets: [
         {
-          "name": "default",
-          "applyToProducts": [
-            "default"
-          ]
-        }
-      ]
-    }
-  ]
+          name: 'default',
+          applyToProducts: [
+            'default',
+          ],
+        },
+      ],
+    },
+  ],
 }

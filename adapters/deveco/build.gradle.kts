@@ -35,6 +35,10 @@ tasks.register<JavaExec>("validateBridgeConfig") {
     dependsOn(tasks.named(validation.classesTaskName), tasks.processResources)
     classpath = validation.runtimeClasspath + sourceSets.main.get().output
     mainClass.set("BridgeConfigCheck")
+    environment("OHMATE_VALIDATION_NODE", providers.environmentVariable("OHMATE_VALIDATION_NODE")
+        .orElse("${devecoHome.get()}/tools/node/bin/node").get())
+    environment("OHMATE_VALIDATION_BRIDGE", providers.environmentVariable("OHMATE_VALIDATION_BRIDGE")
+        .orElse(file("../../build/node/bridge.mjs").absolutePath).get())
 }
 tasks.register<JavaExec>("validateSessionInteraction") {
     dependsOn(tasks.named(validation.classesTaskName))

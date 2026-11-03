@@ -10,8 +10,8 @@ class TaskHomePanel(choose: (String) -> Unit) : JPanel(BorderLayout()) {
     private fun text(zh: String, en: String) = WorkbenchText.text(zh, en)
     private val rows = VisibleCardPanel().apply { isOpaque = false; alignmentX = 0f }
     private val caption = WorkbenchStyles.label("", -2).apply { foreground = WorkbenchStyles.tertiary; alignmentX = 0f }
-    private val tasksTab = WorkbenchStyles.toggle(text("质量任务", "Quality tasks"), true).apply { name = "ohmate.home-tasks" }
-    private val guideTab = WorkbenchStyles.toggle(text("使用指引", "Guide")).apply { name = "ohmate.home-guide-tab" }
+    private val tasksTab = WorkbenchStyles.toggle(text("任务", "Tasks"), true).apply { name = "ohmate.home-tasks" }
+    private val guideTab = WorkbenchStyles.toggle(text("指引", "Guide")).apply { name = "ohmate.home-guide-tab" }
     init {
         name = "ohmate.home"; isOpaque = false
         data class Entry(val icon: String, val title: String, val detail: String, val command: String, val id: String)
@@ -23,7 +23,10 @@ class TaskHomePanel(choose: (String) -> Unit) : JPanel(BorderLayout()) {
             Entry("book", text("生成组件与方法文档", "Generate component and method docs"),
                 text("公开契约、调用示例与 Previewer 渲染", "Public contracts, usage examples and Previewer rendering"), "/docs", "ohmate.home-task-1"),
             Entry("bug", text("根据崩溃现场分析可能的根因", "Analyze likely root causes from a crash"),
-                text("现场事实、候选原因与验证建议", "Facts, candidate causes and verification steps"), "/crash", "ohmate.home-task-2"))
+                text("现场事实、候选原因与验证建议", "Facts, candidate causes and verification steps"), "/crash", "ohmate.home-task-2"),
+            Entry("bug", text("深度诊断", "Deep diagnostics"), text("卡死、内存、句柄、符号与帧耗时", "Freeze, heap, descriptors, symbols and frame timing"), "deep", "ohmate.home-deep"),
+            Entry("scan", text("质量治理", "Quality governance"), text("变更、测试、权限、包体与运行健康", "Changes, tests, permissions, size and runtime health"), "governance", "ohmate.home-governance"),
+            Entry("package", text("能力中心", "Capabilities"), text("Skill 工作流与 MCP 接入", "Skill workflows and MCP connections"), "capabilities", "ohmate.home-capabilities"))
         val guide = listOf(
             Entry("folder", text("确认分析范围", "Confirm the scope"),
                 text("检查工程、产品与当前文件；分析前不会修改源码。", "Check the project, product and current file. Nothing is modified before analysis."),
@@ -43,14 +46,14 @@ class TaskHomePanel(choose: (String) -> Unit) : JPanel(BorderLayout()) {
                 add(TaskRow(if (numbered) null else entry.icon, if (numbered) index + 1 else null, entry.title, entry.detail,
                     last = index == entries.lastIndex).apply {
                     name = entry.id
-                    accessibleContext.accessibleName = "${entry.title}，${entry.command}"
-                    toolTipText = text("填入命令：${entry.command}", "Insert command: ${entry.command}")
+                    accessibleContext.accessibleName = entry.title
+                    toolTipText = entry.detail
                     addActionListener { choose(entry.command) }
                 })
             }
         }
         rows.add(list(tasks, false), "tasks"); rows.add(list(guide, true), "guide")
-        // 原型 home-tabs：胶囊容器居中；窄宽度或大字号时两个标签等分可用宽度，文字按需省略。
+        // 两个简短标签均保留完整文字，适配窄窗与大字号。
         val tabs = object : JPanel(GridLayout(1, 2, JBUI.scale(4), 0)) {
             override fun paintComponent(g: Graphics) {
                 val copy = g.create() as Graphics2D
@@ -63,7 +66,7 @@ class TaskHomePanel(choose: (String) -> Unit) : JPanel(BorderLayout()) {
             val group = ButtonGroup()
             listOf(tasksTab to "tasks", guideTab to "guide").forEach { (tab, card) ->
                 group.add(tab); add(tab)
-                tab.border = JBUI.Borders.empty(6, 16)
+                tab.border = JBUI.Borders.empty(6, 10)
                 tab.accessibleContext.accessibleName = tab.text; tab.toolTipText = tab.text
                 tab.addActionListener { showRows(card) }
             }
@@ -81,6 +84,14 @@ class TaskHomePanel(choose: (String) -> Unit) : JPanel(BorderLayout()) {
             add(WorkbenchStyles.centered(JLabel(WorkbenchIcons.get("brand", 64))).apply { alignmentX = .5f })
             add(Box.createVerticalStrut(JBUI.scale(20)))
             add(object : JPanel(WrapLayout(WorkbenchTokens.contentWidth).apply { alignment = FlowLayout.CENTER; hgap = JBUI.scale(6); vgap = 0 }) {
+                private fun titleFont() {
+                    val available = WorkbenchStyles.viewportSpan(this) ?: width
+                    val size = if (available > 0 && available < JBUI.scale(240)) 19f else 24f
+                    val font = WorkbenchStyles.font(size, true)
+                    components.filterIsInstance<JLabel>().forEach { if (it.font != font) it.font = font }
+                }
+                override fun getPreferredSize(): Dimension { titleFont(); return super.getPreferredSize() }
+                override fun doLayout() { titleFont(); super.doLayout() }
                 override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
             }.apply {
                 isOpaque = false; name = "ohmate.welcome-title"; alignmentX = .5f
@@ -89,7 +100,8 @@ class TaskHomePanel(choose: (String) -> Unit) : JPanel(BorderLayout()) {
                     add(WorkbenchStyles.label("OHMate", 11, true).apply { foreground = WorkbenchStyles.accent })
                     add(WorkbenchStyles.label("结伴", 11, true))
                 } else {
-                    add(WorkbenchStyles.label("Build with", 11, true))
+                    add(WorkbenchStyles.label("Build", 11, true))
+                    add(WorkbenchStyles.label("with", 11, true))
                     add(WorkbenchStyles.label("OHMate", 11, true).apply { foreground = WorkbenchStyles.accent })
                 }
             })

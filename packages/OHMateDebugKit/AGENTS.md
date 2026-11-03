@@ -47,6 +47,8 @@
 - 构建成功不代表设备/UI/性能通过；未取得的 API20运行、Heap/Profiler 与完整功能证据保持未验证。
 - 不手工编辑锁文件、第三方原件或构建产物，不生成签名或修改用户消费工程，未经明确授权不安装/发布。
 - `node validation/run.mjs repair.mjs` 覆盖性能静态机会、Crash 直接机制/关联分离和 DeepSeek 传输边界；默认不调用真实远端模型。模型凭据不写入本工程。
+- `regression.mjs`覆盖三名单冻结/排重、Harmony分层机制与位置计分、运行原件及独立提取校验，并调用evaluate.mjs验证正式入口；所有构造数据仅为算法回归，不能作为独立达标证据。repair.mjs验证无模型规则可完成及请求模型失败仍不完整。
+- `governance.mjs`覆盖八项治理的AST、锁文件、真实SDK导出/重载、变更测试关联、JUnit/Hvigor解析、跨函数参数/返回值/别名与修改边界、动态资源事件身份/句柄复用、NAPI词法配对、Trace时钟、ZIP和证据身份；`--bundle`测试真实CLI/MCP并仅清理自产线程，`--live-project`读取本工程源码、已有entry HAP和Hvigor报告，并在entry/build内创建/清理JUnit及resources/2原件身份测试资料。构造事件、导入成功不替代实际测试执行、设备交互或功耗验收。
 - `node validation/run.mjs rules.mjs` 覆盖资源/生命周期静态规则、团队规则输入、IDE共享目录hash和逐规则计分；`--export <已存在目录>`输出同源故障库JSON/Markdown。`docs.mjs --live-build`临时登记所有安全示例页并实际编译，恢复原页面配置；日志点名的失败示例和其它未验证示例分别记录。
 - `panel.mjs`运行真实DebugPanelModel，替换设备服务与装饰器，验证模块返回、资源迟到结果与编辑隔离；不能代替ArkUI渲染。退出资源统一使读取世代失效；切换资源清空旧筛选/编辑，同一资源翻页刷新保留。
 - FaultLab按性能、组件对照、崩溃分区；ResourceLabExamples使用本地图片与有界动画，LifecycleLabControl配对释放订阅。LifecycleStaticExamples的activate默认false，故意错误的销毁时序只供静态/编译验证，不在正常应用或默认Preview中运行。示例与验证入口对应关系见validation/coverage.json的debugKit。
@@ -68,6 +70,7 @@
 - `runtime-install.mjs`验证离线发行目录、版本/hash、用户级受管安装、启动包装、并发/取消与真实进程中断恢复；`--bundle`使用已构建`build/node`完成真实TTY安装和内置知识读取，安装基目录只用临时普通FS目录并清理。`validateBundleResources`为Gradle原生资源/导出验证，使用此工程`validation/ide/BundleResourcesCheck.java`，不能替代Swing交互或外部Agent验收。
 - `heavy.mjs`验证27原件/17 LFS恢复、实际Heap/比较、八字段Ark+SQLite栈候选、HiLog脱敏及输入/取消/输出/损坏边界；`--live-llvm`编译合成ELF核对符号和BuildID。普通临时FS fixture不是HarmonyOS工程，不代表真实泄漏准确率或有效设备Rawheap转换通过。
 - `host-tools.mjs --live-host`配合`validationHostTools`自动启动隔离IDE，三轮执行设置/工具/依赖/分析器状态并核对真实Bridge终态；新取可见控件与标题动作上下文，不能代替物理点击或外部AX缓存验证。禁止附加个人IDE；退出关闭本次宿主，检查后清理输出目录。
+- 宿主工具回归覆盖页间读取取消与历史搜索；`--presentation`追加实际浮窗主题/字号矩阵，并恢复测试模型设置。自产工具归档按请求ID随线程一并清理。BridgeConfig验证工具归档重开、身份损坏拒绝与质量缓存/审批隔离；NativeComponents检查标题和页签文字宽度、按钮重叠及能力中心布局。
 - `distribution.mjs`使用已构建Core和dist中的插件，验证CLI TGZ的npm离线安装、ohmate命令、知识检索及单份JAR资源；在隔离用户目录验证清理后安装和旧插件备份。Agent ZIP含npm元数据并搬移至含空格路径，验证资源hash、Codex Skill/MCP和Qoder原生格式预览且不写宿主配置。临时解包目录为普通FS，不能计为外部Agent真实加载。
 - `environment.mjs --live-install <已存在归档目录>`校验/下载固定官方归档，在临时用户目录核验安装、取消、互斥、失效进程锁、原版本保留与损坏拒绝；不修改个人环境。`distribution.mjs --offline-archives <目录>`追加完整平台包、无Node的PATH、真实PTY批准安装、受管复用及文件哈希拒绝；只使用普通FS临时目录。
 - `validateNodeBootstrap`使用`OHMATE_TEST_ARCHIVES`验证原生离线Node引导、执行、复用和损坏拒绝。`validateBridgeConfig`需`OHMATE_VALIDATION_NODE/BRIDGE`，验证真实JVM→Node及终态刷新。`validationHostEnvironment`仅附加到指定隔离配置和用户目录，验证设置入口、拒绝、离线批准安装及复用；运行参数见根AGENTS。

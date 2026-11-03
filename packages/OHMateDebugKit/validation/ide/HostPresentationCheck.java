@@ -6,6 +6,9 @@ import com.intellij.openapi.project.ProjectManager;
 import com.intellij.openapi.wm.ToolWindowManager;
 import com.intellij.openapi.wm.ex.ToolWindowEx;
 import com.intellij.openapi.wm.ToolWindowType;
+import com.intellij.openapi.actionSystem.AnActionEvent;
+import com.intellij.openapi.actionSystem.ActionPlaces;
+import com.intellij.ide.DataManager;
 import com.sun.tools.attach.VirtualMachine;
 import javax.swing.*;
 import javax.imageio.ImageIO;
@@ -33,6 +36,75 @@ public class HostPresentationCheck {
             if (child instanceof Container nested) { var found = named(nested, name); if (found != null) return found; }
         }
         return null;
+    }
+    private static void settled(Callable<Boolean> condition, String reason) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        int stable = 0;
+        while (stable < 2) {
+            stable = ui(condition) ? stable + 1 : 0;
+            check(System.nanoTime() < deadline, "layout not settled: " + reason);
+            Thread.sleep(60);
+        }
+    }
+    private static void screenshot(Container root, Path file) throws Exception {
+        var image = new BufferedImage(root.getWidth(), root.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        var graphics = image.createGraphics(); root.paintAll(graphics); graphics.dispose();
+        ImageIO.write(image, "png", file.toFile());
+    }
+    private static void buttons(Container root) {
+        for (var child : root.getComponents()) {
+            if (!child.isShowing()) continue;
+            if (child instanceof AbstractButton button && button.getName() != null && button.getName().startsWith("ohmate.")) {
+                check(button.getWidth() > 0 && button.getHeight() > 0 &&
+                    button.getX() >= 0 && button.getX() + button.getWidth() <= root.getWidth(),
+                    "action clipped: " + button.getName() + " parent=" + root.getWidth() + " bounds=" + button.getBounds());
+                check(button.getAccessibleContext().getAccessibleName() != null, "action missing accessible name: " + button.getName());
+            }
+            if (child instanceof Container nested) buttons(nested);
+        }
+    }
+    private static Object controller(Container root) throws Exception {
+        var field = root.getClass().getDeclaredField("controller"); field.setAccessible(true); return field.get(root);
+    }
+    private static void invoke(Object target, String method) throws Exception { target.getClass().getMethod(method).invoke(target); }
+    private static void open(Container root, String page) throws Exception {
+        var controller = controller(root);
+        if (page.startsWith("settings-")) {
+            invoke(controller, "showSettings");
+            ((JTabbedPane) named(root, "ohmate.settings-tabs")).setSelectedIndex(Integer.parseInt(page.substring(9)));
+        } else if (page.equals("documents")) invoke(controller, "showDocuments");
+        else if (page.equals("history")) {
+            // Wide layouts already show history; the title action is a toggle.
+            if (!(Boolean) root.getClass().getMethod("historyVisible").invoke(root)) invoke(controller, "showHistory");
+        }
+        else if (page.startsWith("result")) {
+            var history = (JList<?>) named(root, "ohmate.history");
+            check(history.getModel().getSize() > 0, "real task result required");
+            var task = history.getModel().getElementAt(0);
+            controller.getClass().getMethod("selectTask", task.getClass()).invoke(controller, task);
+            ((AbstractButton) named(root, page.equals("result-details") ? "ohmate.show-evidence" : "ohmate.show-result")).doClick(0);
+        } else {
+            String destination = page.startsWith("tools-") ? "runtime-tools" : page.startsWith("capabilities-") ? "capabilities" : page;
+            controller.getClass().getMethod("settingsTool", String.class).invoke(controller, destination);
+            if (page.startsWith("tools-"))
+                ((JComboBox<?>) named(root, "ohmate.tool-group")).setSelectedIndex(Integer.parseInt(page.substring(6)));
+            if (page.startsWith("capabilities-"))
+                ((JTabbedPane) named(root, "ohmate.capabilities-tabs")).setSelectedIndex(Integer.parseInt(page.substring(13)));
+        }
+    }
+    private static boolean pageReady(Container root, String page) throws Exception {
+        String name = page.startsWith("settings-") ? "ohmate.settings-tabs" :
+            page.startsWith("tools-") ? "ohmate.tool-run" :
+            page.startsWith("capabilities-") ? "ohmate.capabilities-tabs" :
+            page.startsWith("result") ? "ohmate.reader" :
+            page.equals("history") ? "ohmate.history-search" : "ohmate." + page;
+        var content = named(root, name);
+        if (content == null || !content.isShowing() || content.getWidth() <= 0) return false;
+        var controller = controller(root);
+        var pagesField = controller.getClass().getDeclaredField("runtimePages"); pagesField.setAccessible(true);
+        var pages = pagesField.get(controller);
+        var request = pages.getClass().getDeclaredField("request"); request.setAccessible(true);
+        return request.get(pages) == null;
     }
     /** 新会话等入口位于宿主工具窗标题栏；按 WorkbenchTitleAction.actionId 定位宿主 ActionButton。 */
     private static com.intellij.openapi.actionSystem.impl.ActionButton titleButton(Container parent, String id) {
@@ -63,45 +135,78 @@ public class HostPresentationCheck {
         boolean originalOverride = ui(settings::getOverrideLafFonts);
         var originalType = ui(window::getType);
         var themes = ui(() -> {
-            var result = new LinkedHashMap<Boolean, UIThemeLookAndFeelInfo>();
+            var result = new LinkedHashMap<String, UIThemeLookAndFeelInfo>();
+            var inventory = new ArrayList<String>();
             var iterator = laf.getInstalledThemes().iterator();
-            while (iterator.hasNext()) { var theme = iterator.next(); result.putIfAbsent(theme.isDark(), theme); }
+            while (iterator.hasNext()) {
+                var theme = iterator.next(); inventory.add(theme.getName());
+                String name = theme.getName().toLowerCase(Locale.ROOT);
+                String key = name.contains("high contrast") || name.contains("高对比") ? "high-contrast" : theme.isDark() ? "dark" : "light";
+                result.putIfAbsent(key, theme);
+            }
+            Files.writeString(output.resolve("themes.txt"), String.join("\n", inventory));
             return result;
         });
-        check(themes.size() == 2, "both installed host themes required");
+        check(themes.containsKey("light") && themes.containsKey("dark"), "both installed host themes required");
         ui(() -> {
             var newTask = titleButton(window.getDecorator(), "ohmate.new-task");
             check(newTask != null && newTask.isEnabled(), "new-task title action unavailable");
-            newTask.click(); return null;
+            var event = AnActionEvent.createFromAnAction(newTask.getAction(), null,
+                ActionPlaces.TOOLWINDOW_TITLE, DataManager.getInstance().getDataContext(newTask));
+            newTask.getAction().update(event); newTask.getAction().actionPerformed(event); return null;
         });
         // Docked panes are capped by the main frame; a real floating tool window can cover all requested widths.
         var floated = new CompletableFuture<Void>();
         ui(() -> { window.setType(ToolWindowType.FLOATING, () -> floated.complete(null)); return null; });
         floated.get(30, TimeUnit.SECONDS);
         var frame = ui(() -> SwingUtilities.getWindowAncestor(root));
+        var pluginLoader = root.getClass().getClassLoader();
+        var preferencesClass = Class.forName("io.ohmate.service.OhmatePreferences", true, pluginLoader);
+        var preferences = ui(() -> project.getService(preferencesClass));
+        var originalOptions = ui(() -> preferencesClass.getMethod("getState").invoke(preferences));
         try {
-            for (var theme : themes.values()) for (float scale : new float[]{1f, 1.25f, 1.5f}) {
+            var layoutOptions = ui(() -> {
+                var options = preferencesClass.getMethod("getState").invoke(preferences);
+                var modelClass = Class.forName("io.ohmate.service.OhmatePreferences$ModelOptions", true, pluginLoader);
+                var model = modelClass.getConstructor(String.class, String.class, String.class, String.class)
+                    .newInstance("host-layout", "DeepSeek 推理模型 · deepseek-reasoner", "http://127.0.0.1:11434/v1", "local");
+                var models = (List) options.getClass().getMethod("getModels").invoke(options);
+                models.add(model); options.getClass().getMethod("setActiveModelId", String.class).invoke(options, "host-layout");
+                preferencesClass.getMethod("loadState", options.getClass()).invoke(preferences, options);
+                var field = root.getClass().getDeclaredField("controller"); field.setAccessible(true);
+                var refresh = field.get(root).getClass().getDeclaredMethod("refresh"); refresh.setAccessible(true);
+                refresh.invoke(field.get(root));
+                return options;
+            });
+            for (var themeEntry : themes.entrySet()) for (float scale : new float[]{1f, 1.25f, 1.5f}) {
+                var theme = themeEntry.getValue();
                 ui(() -> {
                     laf.setCurrentUIThemeLookAndFeel(theme);
                     settings.setOverrideLafFonts(true); settings.setFontSize2D(effectiveFont * scale);
                     laf.updateUI(); settings.fireUISettingsChanged(); return null;
                 });
                 for (int width : new int[]{260, 460, 920}) {
-                    ui(() -> { frame.setSize(frame.getWidth() + width - root.getWidth(), Math.max(frame.getHeight(), 860)); return null; });
-                    long resized = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-                    while (!ui(() -> root.isShowing() && Math.abs(root.getWidth() - width) <= 2)) {
-                        check(System.nanoTime() < resized, "native resize not settled at " + width);
-                        Thread.sleep(100);
-                    }
                     ui(() -> {
+                        preferencesClass.getMethod("loadState", layoutOptions.getClass()).invoke(preferences, layoutOptions);
+                        invoke(controller(root), "newTask");
+                        frame.setSize(frame.getWidth() + width - root.getWidth(), Math.max(frame.getHeight(), 860)); return null;
+                    });
+                    // IntelliJ may keep a repaint/validation pending while the displayed
+                    // geometry is stable; isValid() is not a native layout completion signal.
+                    settled(() -> root.isShowing() && Math.abs(root.getWidth() - width) <= 2, "home width=" + width);
+                    String name = themeEntry.getKey() + "-" + scale + "-" + width;
+                    ui(() -> {
+                        ((JScrollPane) named(root, "ohmate.home-scroll")).getVerticalScrollBar().setValue(0);
                         check(root.isShowing(), "workbench must have a displayed native peer");
                         check(Math.abs(root.getWidth() - width) <= 2, "host width " + root.getWidth() + " differs from " + width);
                         var input = (JTextArea) named(root, "ohmate.command");
                         var send = (JComponent) named(root, "ohmate.execute");
                         var model = (JComboBox<?>) named(root, "ohmate.model-choice");
                         String selectedModel = Objects.toString(model.getSelectedItem(), "No model");
-                        check(model.getWidth() >= Math.min(160, model.getFontMetrics(model.getFont()).stringWidth(selectedModel) +
-                            model.getHeight() + 20), "selected model unreadable at " + width + "/" + scale);
+                        check(selectedModel.contains("deepseek-reasoner"), "long model fixture must be selected");
+                        check(model.getWidth() >= Math.min(model.getParent().getWidth(),
+                            model.getFontMetrics(model.getFont()).stringWidth(selectedModel) +
+                            model.getHeight() + com.intellij.util.ui.JBUI.scale(24)), "selected model unreadable at " + width + "/" + scale);
                         check(input.getWidth() >= 100, "input width at " + width + "/" + scale);
                         check(input.getVisibleRect().height >= input.getFontMetrics(input.getFont()).getHeight(),
                             "input row not visible at " + width + "/" + scale);
@@ -111,17 +216,43 @@ public class HostPresentationCheck {
                             bounds.y >= 0 && bounds.y + bounds.height <= root.getHeight(), "send button clipped");
                         check(input.getAccessibleContext().getAccessibleName() != null, "input accessibility name missing");
                         check(send.getAccessibleContext().getAccessibleName() != null, "send accessibility name missing");
-                        String name = (theme.isDark() ? "dark" : "light") + "-" + scale + "-" + width;
-                        var image = new BufferedImage(root.getWidth(), root.getHeight(), BufferedImage.TYPE_INT_ARGB);
-                        var graphics = image.createGraphics(); root.paintAll(graphics); graphics.dispose();
-                        ImageIO.write(image, "png", output.resolve(name + ".png").toFile());
-                        passed.add(name + " font=" + input.getFont().getSize2D());
+                        for (var control : send.getParent().getComponents())
+                            if (control != send && control.isVisible())
+                                check(!control.getBounds().intersects(send.getBounds()), "send overlaps " + control.getName());
+                        for (var part : ((Container) named(root, "ohmate.welcome-title")).getComponents())
+                            if (part instanceof JLabel label)
+                                check(label.getWidth() >= label.getFontMetrics(label.getFont()).stringWidth(label.getText()),
+                                    "welcome text clipped: " + label.getText() + " actual=" + label.getWidth() +
+                                    " required=" + label.getFontMetrics(label.getFont()).stringWidth(label.getText()));
+                        for (String tabName : new String[]{"ohmate.home-tasks", "ohmate.home-guide-tab"}) {
+                            var tab = (AbstractButton) named(root, tabName);
+                            check(tab.getWidth() >= tab.getFontMetrics(tab.getFont()).stringWidth(tab.getText()) +
+                                tab.getInsets().left + tab.getInsets().right, "home tab clipped");
+                        }
+                        screenshot(root, output.resolve(name + "-home.png"));
+                        passed.add(name + "/home font=" + input.getFont().getSize2D());
                         return null;
                     });
+                    for (String page : new String[]{"settings-0", "settings-1", "settings-2", "settings-3", "settings-4",
+                            "tools-0", "tools-1", "tools-2", "capabilities-0", "capabilities-1",
+                            "knowledge", "extensions", "evolution", "documents", "result", "result-details", "history"}) {
+                        ui(() -> { open(root, page); return null; });
+                        settled(() -> pageReady(root, page), page + "/" + name);
+                        ui(() -> {
+                            check(Math.abs(root.getWidth() - width) <= 2, "page changed host width");
+                            buttons(root);
+                            screenshot(root, output.resolve(name + "-" + page + ".png"));
+                            passed.add(name + "/" + page); return null;
+                        });
+                    }
                 }
             }
+        } catch (Throwable failure) {
+            ui(() -> { screenshot(root, output.resolve("failure.png")); return null; });
+            throw failure;
         } finally {
             ui(() -> {
+                preferencesClass.getMethod("loadState", originalOptions.getClass()).invoke(preferences, originalOptions);
                 laf.setCurrentUIThemeLookAndFeel(originalTheme);
                 settings.setOverrideLafFonts(originalOverride); settings.setFontSize2D(originalFont);
                 laf.updateUI(); settings.fireUISettingsChanged(); window.setType(originalType, null);
@@ -157,11 +288,13 @@ public class HostPresentationCheck {
             vm.loadAgent(Path.of(HostPresentationCheck.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString(),
                 Base64.getEncoder().encodeToString(String.join("\n", args[1], args[2], args[3]).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         } finally { vm.detach(); }
-        long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(4);
+        long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(8);
         while (!Files.exists(output.resolve("result.txt"))) {
             check(System.nanoTime() < deadline, "host presentation deadline"); Thread.sleep(200);
         }
-        String result = Files.readString(output.resolve("result.txt")); System.out.println(result);
+        String result = Files.readString(output.resolve("result.txt"));
+        System.out.println(result.startsWith("PASS\n") ? "PASS: " + (result.lines().count() - 1) +
+            " displayed page/layout combinations; details " + output.resolve("result.txt") : result);
         check(result.startsWith("PASS\n"), "host presentation failed");
     }
 }

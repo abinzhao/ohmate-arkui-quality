@@ -26,6 +26,26 @@ class ReportArchive(private val root: Path) {
         require(report.get("schemaVersion")?.asString?.matches(Regex("1\\.\\d+")) == true) { "归档版本不兼容" }
         require(report.get("runId")?.asString?.matches(Regex("[a-zA-Z0-9-]{1,128}")) == true) { "非法归档 ID" }
         require(report.get("status")?.asString in setOf("completed", "incomplete", "failed", "cancelled")) { "只归档终态" }
+        if (report.has("archiveKind")) {
+            require(report.get("archiveKind")?.asString == "runtime" &&
+                report.get("taskType")?.asString in setOf("runtime", "mcp")) { "未知工具归档类型" }
+            require(report.get("label")?.isJsonPrimitive == true && report.get("label").asString.length in 1..160) { "工具归档标题无效" }
+            require(!report.has("runtimeResponse") || report.get("runtimeResponse").isJsonObject) { "工具归档结果无效" }
+            require(report.get("status").asString in setOf("failed", "cancelled") || report.has("runtimeResponse")) { "工具归档缺少结果" }
+        }
+    }
+    fun save(task: QualityTask) {
+        require(task.type in setOf("runtime", "mcp") && !task.archived) { "仅保存当前工具任务" }
+        val report = synchronized(task) {
+            JsonObject().apply {
+                addProperty("schemaVersion", "1.0"); addProperty("archiveKind", "runtime")
+                addProperty("runId", "runtime-${task.requestId ?: error("工具任务缺少请求身份")}")
+                addProperty("taskType", task.type); addProperty("status", task.status)
+                addProperty("label", task.label.take(160)); addProperty("message", task.message.take(1000))
+                task.runtimeResult?.let { add("runtimeResponse", it.deepCopy()) }
+            }
+        }
+        save(report)
     }
     @Synchronized fun save(report: JsonObject) {
         valid(report)
@@ -63,4 +83,18 @@ class ReportArchive(private val root: Path) {
     @Synchronized fun load(): List<JsonObject> = runCatching {
         entries(directory()).mapNotNull(::read).take(100)
     }.getOrDefault(emptyList())
+    fun loadTasks(): List<QualityTask> = load().mapNotNull { report -> runCatching {
+        val runtime = report.get("archiveKind")?.asString == "runtime"
+        val type = report.get("taskType").asString
+        QualityTask(if (runtime) report.get("label").asString else "历史 $type", false, type, true).apply {
+            transition("running"); transition(report.get("status").asString)
+            if (runtime) {
+                runtimeResult = report.getAsJsonObject("runtimeResponse")?.deepCopy()
+                runtimeReport = runtimeResult?.let { RuntimeReport.from(it, label) }
+                message = runtimeReport?.summary ?: report.get("message")?.asString.orEmpty()
+            } else {
+                result = report; message = "归档，仅供阅读，不能满足当前检查"
+            }
+        }
+    }.getOrNull() }
 }

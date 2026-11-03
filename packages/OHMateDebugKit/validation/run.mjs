@@ -17,7 +17,7 @@ if (process.argv[2] === '--list') {
 const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'ohmate-validation-'));
 try {
   const entry = process.argv[2] ?? 'regression.mjs';
-  if (!['regression.mjs', 'repository.mjs', 'repair.mjs', 'evaluate.mjs', 'knowledge.mjs', 'knowledge-issues.mjs', 'knowledge-source.mjs',
+  if (!['governance.mjs', 'deep.mjs', 'regression.mjs', 'repository.mjs', 'repair.mjs', 'evaluate.mjs', 'knowledge.mjs', 'knowledge-issues.mjs', 'knowledge-source.mjs',
     'contracts.mjs', 'providers.mjs', 'config.mjs', 'bridge.mjs', 'agent-runtime.mjs', 'toolchain.mjs', 'mcp.mjs', 'mcp-server.mjs',
     'extensions.mjs', 'extension-install.mjs', 'workbench.mjs', 'environment.mjs', 'heavy.mjs', 'runtime-install.mjs', 'distribution.mjs', 'agent-integrations.mjs', 'cli.mjs', 'memory.mjs', 'evolution.mjs', 'knowledge-search.mjs', 'boundaries.mjs', 'docs.mjs', 'rules.mjs', 'panel.mjs'].includes(entry)) throw Error('VALIDATION_ENTRY');
   const output = path.join(temp, 'run.mjs');

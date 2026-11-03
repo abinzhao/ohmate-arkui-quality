@@ -29,6 +29,31 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
   if (command.name.startsWith('memory ')) return memoryCommand(command, host, io);
   if (command.name.startsWith('evolution ')) return evolutionCommand(command, host, io);
   const call = async (id: string, args: Record<string, unknown> = {}) => fromTool(await host.call(id, args, io.signal));
+  if (command.name.startsWith('govern ')) {
+    const args: Record<string, unknown> = {};
+    for (const key of ['report', 'baseline', 'archive', 'product']) if (o[key] !== undefined) args[key] = o[key];
+    if (o['baseline-archive']) args.baselineArchive = o['baseline-archive'];
+    if (o.changed) args.changedFiles = String(o.changed).split(',').map(value => value.trim()).filter(Boolean);
+    if (o.locales) args.requiredLocales = String(o.locales).split(',').map(value => value.trim()).filter(Boolean);
+    return call(command.name.replace(' ', '.'), args);
+  }
+  if (command.name.startsWith('deep ')) {
+    const args: Record<string, unknown> = { input: required(command, 'input') };
+    for (const [flag, key] of [['baseline', 'baseline'], ['map', 'map'], ['identity', 'identity'], ['name-cache', 'nameCache']])
+      if (o[flag] !== undefined) args[key] = o[flag];
+    if (o['node-ids'] !== undefined) {
+      const ids = String(o['node-ids']).split(',');
+      if (ids.some(s => !/^\d+$/.test(s) || !Number.isSafeInteger(Number(s))) || ids.length > 16) throw Error('CLI_ARGUMENT: 对象ID应为逗号分隔的非负整数，最多16项');
+      args.nodeIds = ids.map(Number);
+    }
+    if (o.pid !== undefined) args.pid = integer(command, 'pid', 1, 2147483647);
+    if (o['frame-budget'] !== undefined) {
+      const budget = Number(o['frame-budget']);
+      if (!Number.isFinite(budget) || budget < 1 || budget > 1000) throw Error('CLI_ARGUMENT: 帧预算应为1–1000毫秒');
+      args.frameBudgetMs = budget;
+    }
+    return call(command.name.replace(' ', '.'), args);
+  }
   if (command.name.startsWith('heavy ')) {
     const operation = command.name.split(' ')[1].replace('native-stacks', 'nativeStacks').replace('match-so', 'matchSo');
     const args: Record<string, unknown> = operation === 'status' ? {} : { input: required(command, 'input') };

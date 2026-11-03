@@ -1,8 +1,14 @@
-import { stableHash } from '@ohmate/contracts';
+import { stableHash, type QualityRun } from '@ohmate/contracts';
+import { matchPatterns } from './crash-patterns.js';
+import type { CrashData } from './crash.js';
 export interface ExpectedFinding { ruleId: string; file: string; start: number; end: number }
+/** Source offsets are UTF-16 [start,end); frame/resource identities are exact, reviewer-defined keys. */
+export interface EvaluationLocation { kind: 'source' | 'frame' | 'resource'; identity: string; start?: number; end?: number }
+export interface ExpectedIssue { mechanism: string; location: EvaluationLocation }
 export interface EvaluationCase {
-  id: string; task: 'scan' | 'crash'; input: string; inputHash: string;
+  id: string; task: 'scan' | 'crash' | 'harmony'; input: string; inputHash: string;
   sourceFile?: string; expectedFindings?: ExpectedFinding[]; expectedPattern?: string; contextHash?: string;
+  system?: { api: number; scenario: string }; expectedIssues?: ExpectedIssue[];
   provenance?: {
     url: string; sourceHash: string; acquiredAt: string; independent: boolean;
     contamination: string[]; reviewerId: string; reviewedAt: string; truthHash: string;
@@ -11,24 +17,38 @@ export interface EvaluationCase {
 export interface EvaluationOutcome {
   id: string; status: string; findings?: { ruleId: string; file: string; range: { start: number; end: number } }[];
   pattern?: string; modelStatus?: string; error?: string; runPath?: string; durationMs?: number;
+  top1Source?: 'rule' | 'model'; evidenceIds?: string[];
+  issues?: { mechanism: string; api: number; location?: EvaluationLocation; evidenceIds: string[] }[];
 }
 const hashPattern = /^[a-f0-9]{64}$/;
 const present = (value: unknown): value is string => typeof value === 'string' && !!value.trim();
 const rangeValid = (start: number, end: number) =>
   Number.isSafeInteger(start) && Number.isSafeInteger(end) && start >= 0 && end > start;
+const apiValid = (api: number) => Number.isSafeInteger(api) && api >= 20 && api <= 1000;
+const locationValid = (v: EvaluationLocation) => !!v && present(v.identity) && v.identity.length <= 2000 &&
+  (v.kind === 'source' ? rangeValid(v.start!, v.end!) :
+    ['frame', 'resource'].includes(v.kind) && v.start === undefined && v.end === undefined);
+const evidenceValid = (ids: string[] | undefined) => Array.isArray(ids) && ids.length > 0 && ids.length <= 1000 &&
+  ids.every(id => present(id) && id.length <= 2000) && new Set(ids).size === ids.length;
+const locationMatches = (a: EvaluationLocation, b?: EvaluationLocation) => !!b &&
+  a.kind === b.kind && a.identity === b.identity &&
+  (a.kind !== 'source' || a.start! < b.end! && a.end! > b.start!);
 export function truthHash(c: EvaluationCase): string {
   return stableHash({ task: c.task, inputHash: c.inputHash, contextHash: c.contextHash, sourceFile: c.sourceFile,
-    expectedFindings: c.expectedFindings, expectedPattern: c.expectedPattern });
+    expectedFindings: c.expectedFindings, expectedPattern: c.expectedPattern,
+    ...(c.task === 'harmony' ? { system: c.system, expectedIssues: c.expectedIssues } : {}) });
 }
 export function validateEvaluationCases(cases: EvaluationCase[]): void {
   if (!Array.isArray(cases) || !cases.length || cases.length > 1000) throw Error('EVALUATION_CASES');
   const ids = new Set<string>(), inputs = new Set<string>();
   for (const c of cases) {
     if (!c || !present(c.id) || !present(c.input) || !hashPattern.test(c.inputHash) ||
-      !['scan', 'crash'].includes(c.task) || ids.has(c.id) || inputs.has(c.inputHash) ||
+      !['scan', 'crash', 'harmony'].includes(c.task) || ids.has(c.id) || inputs.has(c.inputHash) ||
       c.contextHash !== undefined && !hashPattern.test(c.contextHash) ||
       c.sourceFile !== undefined && !present(c.sourceFile)) throw Error('EVALUATION_CASE_IDENTITY');
     ids.add(c.id); inputs.add(c.inputHash);
+    if (c.task !== 'harmony' && (c.system !== undefined || c.expectedIssues !== undefined))
+      throw Error('EVALUATION_UNEXPECTED_TRUTH');
     if (c.task === 'scan') {
       if (!Array.isArray(c.expectedFindings) || c.expectedFindings.length > 1000 || c.expectedPattern !== undefined)
         throw Error('EVALUATION_SCAN_TRUTH');
@@ -40,7 +60,12 @@ export function validateEvaluationCases(cases: EvaluationCase[]): void {
         if (seen.has(key)) throw Error('EVALUATION_FINDING_TRUTH');
         seen.add(key);
       }
-    } else if (!present(c.expectedPattern) || c.expectedFindings !== undefined) throw Error('EVALUATION_CRASH_TRUTH');
+    } else if (c.task === 'crash') {
+      if (!present(c.expectedPattern) || c.expectedFindings !== undefined) throw Error('EVALUATION_CRASH_TRUTH');
+    } else if (!c.system || !apiValid(c.system.api) || !present(c.system.scenario) || c.system.scenario.length > 100 ||
+      c.expectedPattern !== undefined || c.expectedFindings !== undefined || !Array.isArray(c.expectedIssues) ||
+      c.expectedIssues.length > 1000 || c.expectedIssues.some(i => !i || !present(i.mechanism) || !locationValid(i.location)) ||
+      new Set(c.expectedIssues.map(i => stableHash(i))).size !== c.expectedIssues.length) throw Error('EVALUATION_HARMONY_TRUTH');
   }
 }
 export interface EvaluationDataset {
@@ -90,23 +115,68 @@ export function evaluateOutcomes(cases: EvaluationCase[], outcomes: EvaluationOu
   if (!Array.isArray(outcomes) || outcomes.length > cases.length) throw Error('EVALUATION_OUTCOMES');
   const map = new Map<string, EvaluationOutcome>();
   for (const outcome of outcomes) {
-    if (!outcome || !cases.some(c => c.id === outcome.id) || map.has(outcome.id)) throw Error('EVALUATION_OUTCOME_ID');
+    const c = cases.find(c => c.id === outcome?.id);
+    if (!outcome || !c || map.has(outcome.id)) throw Error('EVALUATION_OUTCOME_ID');
     if (!['queued', 'running', 'completed', 'incomplete', 'failed', 'cancelled'].includes(outcome.status) ||
       outcome.findings !== undefined && (!Array.isArray(outcome.findings) || outcome.findings.length > 2000 ||
         outcome.findings.some(f => !f || !present(f.ruleId) || !present(f.file) || !f.range ||
-          !rangeValid(f.range.start, f.range.end)))) throw Error('EVALUATION_OUTCOME_SCHEMA');
+          !rangeValid(f.range.start, f.range.end))) ||
+      outcome.issues !== undefined && (c.task !== 'harmony' || !Array.isArray(outcome.issues) || outcome.issues.length > 2000 ||
+        outcome.issues.some(i => !i || !present(i.mechanism) || !apiValid(i.api) || !Array.isArray(i.evidenceIds) ||
+          i.evidenceIds.length > 1000 || i.evidenceIds.some(id => !present(id)) ||
+          i.location !== undefined && !locationValid(i.location)))) throw Error('EVALUATION_OUTCOME_SCHEMA');
     map.set(outcome.id, outcome);
   }
   let expected = 0, detected = 0, falsePositives = 0, actualCount = 0, scanTotal = 0;
   let total = 0, correct = 0, answered = 0, refused = 0;
-  const rules = new Map<string, { task: 'scan' | 'crash'; ruleId: string; expected: number; matched: number; falsePositives: number }>();
-  const rule = (task: 'scan' | 'crash', ruleId: string) => {
+  const emptyHarmony = () => ({ total: 0, expected: 0, detected: 0, localized: 0, localizationCases: 0, correctCases: 0, falsePositives: 0 });
+  const harmony = emptyHarmony(), strata = new Map<string, ReturnType<typeof emptyHarmony> & { api: number; scenario: string }>();
+  const rates = (h: ReturnType<typeof emptyHarmony>) => ({ ...h,
+    discoveryRate: h.expected ? h.detected / h.expected : null,
+    localizationRate: h.localizationCases ? h.correctCases / h.localizationCases : null,
+    falseNegatives: h.expected - h.detected });
+  const rules = new Map<string, { task: EvaluationCase['task']; ruleId: string; expected: number; matched: number; falsePositives: number }>();
+  const rule = (task: EvaluationCase['task'], ruleId: string) => {
     const key = `${task}:${ruleId}`;
     if (!rules.has(key)) rules.set(key, { task, ruleId, expected: 0, matched: 0, falsePositives: 0 });
     return rules.get(key)!;
   };
   const details = cases.map(c => {
     const outcome = map.get(c.id) ?? { id: c.id, status: 'failed', error: '未返回结果' };
+    if (c.task === 'harmony') {
+      const truth = c.expectedIssues!, system = c.system!;
+      const issues = outcome.status === 'completed' ? [...new Map((outcome.issues ?? []).filter(i => evidenceValid(i.evidenceIds))
+        .map(i => [stableHash([i.mechanism, i.api, i.location]), i])).values()] : [];
+      const locate = (requireLocation: boolean) => {
+        const owners = new Map<number, number>();
+        const match = (index: number, visited: Set<number>): boolean => {
+          for (const [n, issue] of issues.entries()) {
+            if (visited.has(n) || issue.mechanism !== truth[index].mechanism || issue.api !== system.api ||
+              requireLocation && !locationMatches(truth[index].location, issue.location)) continue;
+            visited.add(n);
+            const owner = owners.get(n);
+            if (owner === undefined || match(owner, visited)) { owners.set(n, index); return true; }
+          }
+          return false;
+        };
+        for (let i = 0; i < truth.length; i++) match(i, new Set());
+        return owners;
+      };
+      const matched = locate(false), locations = locate(true), key = `${system.api}:${system.scenario}`;
+      if (!strata.has(key)) strata.set(key, { ...emptyHarmony(), ...system });
+      for (const tally of [harmony, strata.get(key)!]) {
+        tally.total++; tally.expected += truth.length; tally.detected += matched.size; tally.localized += locations.size;
+        tally.falsePositives += issues.length - matched.size;
+        if (truth.length) { tally.localizationCases++; if (locations.size === truth.length) tally.correctCases++; }
+      }
+      for (const t of truth) rule('harmony', t.mechanism).expected++;
+      for (const [n, issue] of issues.entries()) {
+        const tally = rule('harmony', issue.mechanism);
+        if (matched.has(n)) tally.matched++; else tally.falsePositives++;
+      }
+      return { ...outcome, task: c.task, system, expected: truth.length, detected: matched.size, localized: locations.size,
+        falsePositives: issues.length - matched.size };
+    }
     if (c.task === 'scan') {
       scanTotal++;
       const truth = c.expectedFindings ?? [];
@@ -139,7 +209,10 @@ export function evaluateOutcomes(cases: EvaluationCase[], outcomes: EvaluationOu
       return { ...outcome, task: c.task, expected: truth.length, detected: matches, falsePositives: findings.length - matches };
     }
     total++;
-    const answer = outcome.status === 'completed' && outcome.modelStatus === 'completed' && !!outcome.pattern;
+    const answer = outcome.status === 'completed' && !!outcome.pattern &&
+      evidenceValid(outcome.evidenceIds) &&
+      (outcome.top1Source === 'rule' && outcome.modelStatus === 'not-configured' ||
+        outcome.top1Source === 'model' && outcome.modelStatus === 'completed');
     if (answer) answered++;
     if (outcome.modelStatus === 'refused') refused++;
     const matched = answer && outcome.pattern === c.expectedPattern;
@@ -150,10 +223,145 @@ export function evaluateOutcomes(cases: EvaluationCase[], outcomes: EvaluationOu
     return { ...outcome, task: c.task, expectedPattern: c.expectedPattern, correct: matched, answered: answer };
   });
   return { denominatorHash: stableHash(cases), cases: details,
+    harmony: rates(harmony), byStratum: [...strata.values()].sort((a, b) => a.api - b.api || a.scenario.localeCompare(b.scenario))
+      .map(s => ({ ...rates(s), api: s.api, scenario: s.scenario })),
     byRule: [...rules.values()].sort((a, b) => `${a.task}:${a.ruleId}`.localeCompare(`${b.task}:${b.ruleId}`))
       .map(r => ({ ...r, rate: r.expected ? r.matched / r.expected : null })),
     scan: { total: scanTotal, expected, detected, falsePositives, falseNegatives: expected - detected,
       discoveryRate: expected ? detected / expected : null, precision: actualCount ? detected / actualCount : null },
     crash: { total, correct, answered, refused, top1Rate: total ? correct / total : null,
       answerCoverage: total ? answered / total : null, refusalRate: total ? refused / total : null } };
+}
+
+export interface AcceptanceSuite {
+  schemaVersion: 'ohmate.acceptance/1.0'; id: string; frozenAt: string | null;
+  reviewerId: string; reviewedAt: string; protocolHash?: string;
+  datasets: Record<'arkui' | 'crash' | 'harmony', EvaluationDataset>;
+  strata: { api: number; scenario: string; minCases: number }[];
+}
+export type AcceptanceOutcomes = Record<'arkui' | 'crash' | 'harmony', EvaluationOutcome[]>;
+const roles = ['arkui', 'crash', 'harmony'] as const;
+/** The independent reviewer seals the denominators and required coverage, before results are known. */
+export function acceptanceProtocolHash(suite: AcceptanceSuite): string {
+  return stableHash({ id: suite?.id, datasets: roles.map(role => ({ role, id: suite?.datasets?.[role]?.id,
+    denominatorHash: suite?.datasets?.[role]?.denominatorHash })), strata: suite?.strata });
+}
+export function evaluateAcceptance(suite: AcceptanceSuite, outcomes: AcceptanceOutcomes | undefined, context: EvaluationAuditContext) {
+  const blockers: string[] = [], overlaps: { left: string; right: string; kind: string }[] = [];
+  const audits: Partial<Record<typeof roles[number], ReturnType<typeof auditDataset>>> = {};
+  const frozen = Date.parse(suite?.frozenAt ?? ''), reviewed = Date.parse(suite?.reviewedAt ?? '');
+  if (!suite || suite.schemaVersion !== 'ohmate.acceptance/1.0' || !present(suite.id)) blockers.push('SUITE_SCHEMA');
+  if (!Number.isFinite(frozen) || !Number.isFinite(Date.parse(context.evaluatedAt)) ||
+    frozen > Date.parse(context.evaluatedAt)) blockers.push('SUITE_NOT_FROZEN_BEFORE_RUN');
+  if (!present(suite?.reviewerId) || context.authorIds.includes(suite.reviewerId) ||
+    !Number.isFinite(reviewed) || reviewed > frozen) blockers.push('PROTOCOL_REVIEW');
+  if (suite?.protocolHash !== acceptanceProtocolHash(suite)) blockers.push('PROTOCOL_HASH');
+  const ids = new Set<string>(), sources = new Map<string, { role: string; caseId: string }>();
+  for (const role of roles) {
+    const dataset = suite?.datasets?.[role];
+    if (!dataset) { blockers.push(`DATASET_MISSING:${role}`); continue; }
+    audits[role] = auditDataset(dataset, context);
+    if (!audits[role]!.eligible) blockers.push(`DATASET_QUALIFICATION:${role}`);
+    if (ids.has(dataset.id)) blockers.push('DATASET_ID_REUSED');
+    ids.add(dataset.id);
+    if (Date.parse(dataset.frozenAt ?? '') > reviewed) blockers.push(`PROTOCOL_REVIEW_BEFORE_DATASET_FREEZE:${role}`);
+    for (const c of (Array.isArray(dataset.cases) ? dataset.cases.slice(0, 1000) : [])) {
+      if (!c || c.task !== (role === 'arkui' ? 'scan' : role)) blockers.push(`DATASET_TASK:${role}`);
+      for (const [kind, values] of [
+        ['hash', [c?.inputHash, c?.contextHash, c?.provenance?.sourceHash]],
+        ['url', [c?.provenance?.url?.replace(/^http:/, 'https:').replace(/[?#].*$/, '').replace(/\.md$/, '')]]
+      ] as [string, (string | undefined)[]][]) for (const value of values.filter(present)) {
+        const key = `${kind}:${value}`, previous = sources.get(key);
+        if (previous && (previous.role !== role || kind === 'hash' && c.inputHash === value && previous.caseId !== c.id))
+          overlaps.push({ left: `${previous.role}:${previous.caseId}`, right: `${role}:${c.id}`, kind });
+        else sources.set(key, { role, caseId: c.id });
+      }
+    }
+  }
+  if (overlaps.length) blockers.push('DATASET_SOURCE_OVERLAP');
+  const strata = suite?.strata, stratumKeys = new Set<string>();
+  if (!Array.isArray(strata) || !strata.length || strata.length > 1000) blockers.push('REQUIRED_STRATA');
+  else for (const s of strata) {
+    if (!s || !apiValid(s.api) || !present(s.scenario) || !Number.isSafeInteger(s.minCases) || s.minCases < 1 || s.minCases > 1000) {
+      blockers.push('STRATUM_SCHEMA'); continue;
+    }
+    const key = `${s.api}:${s.scenario}`;
+    if (stratumKeys.has(key)) blockers.push('DUPLICATE_STRATUM');
+    stratumKeys.add(key);
+    const members = suite.datasets?.harmony?.cases?.filter(c => c?.system?.api === s.api && c.system.scenario === s.scenario) ?? [];
+    if (members.length < s.minCases || !members.some(c => c.expectedIssues?.length)) blockers.push(`STRATUM_COVERAGE:${key}`);
+  }
+  if (suite?.datasets?.harmony?.cases?.some(c => !stratumKeys.has(`${c?.system?.api}:${c?.system?.scenario}`)))
+    blockers.push('UNDECLARED_STRATUM');
+  const audit = { eligible: !blockers.length, blockers: [...new Set(blockers)], datasets: audits, overlaps };
+  if (!audit.eligible || !outcomes) return { audit, metrics: null,
+    gates: { double80: null, double90: null }, status: audit.eligible ? 'awaiting-outcomes' : 'blocked-qualification' };
+  if (Object.keys(outcomes).some(key => !roles.includes(key as typeof roles[number]))) throw Error('ACCEPTANCE_OUTCOMES');
+  const metrics = {
+    arkui: evaluateOutcomes(suite.datasets.arkui.cases, outcomes.arkui ?? []),
+    crash: evaluateOutcomes(suite.datasets.crash.cases, outcomes.crash ?? []),
+    harmony: evaluateOutcomes(suite.datasets.harmony.cases, outcomes.harmony ?? [])
+  };
+  const passes = (rate: number | null, target: number) => rate !== null && rate >= target;
+  const gates = { double80: passes(metrics.arkui.scan.discoveryRate, .8) && passes(metrics.crash.crash.top1Rate, .8),
+    double90: passes(metrics.harmony.harmony.discoveryRate, .9) && passes(metrics.harmony.harmony.localizationRate, .9) };
+  return { audit, metrics, gates, status: gates.double80 && gates.double90 ? 'passed' : 'failed-threshold' };
+}
+
+export interface ReviewedExtraction {
+  issues: NonNullable<EvaluationOutcome['issues']>;
+  /** One JSON pointer per extracted claim, plus a reviewer who checks its interpretation and API applicability. */
+  pointers: string[]; reviewerId: string; reviewedAt: string; runHash: string;
+}
+/** Reading an existing output only: never uses expected mechanisms/locations to generate predictions. */
+export function outcomeFromRun(c: EvaluationCase, run: QualityRun, extraction?: ReviewedExtraction,
+  context?: EvaluationAuditContext): EvaluationOutcome {
+  if (!run || !hashPattern.test(run.inputHash) || !Array.isArray(run.evidence) ||
+    !run.evidence.some(e => e.contentHash === c.inputHash && e.inputHash === run.inputHash) ||
+    c.contextHash && !run.evidence.some(e => e.contentHash === c.contextHash && e.inputHash === run.inputHash))
+    throw Error('EVALUATION_RUN_INPUT');
+  const outcome: EvaluationOutcome = { id: c.id, status: run.status };
+  const checkedEvidence = (ids: string[]) => evidenceValid(ids) && ids.every(id =>
+    run.evidence.some(e => e.id === id && e.inputHash === run.inputHash && hashPattern.test(e.contentHash) && !e.missing?.length));
+  if (c.task === 'scan') {
+    if (run.taskType !== 'scan' || !Array.isArray(run.findings) ||
+      !run.evidence.some(e => e.source === (c.sourceFile ?? c.input) && e.contentHash === c.inputHash))
+      throw Error('EVALUATION_RUN_SCAN');
+    outcome.findings = run.findings.map(f => ({ ruleId: f.ruleId, file: f.file, range: f.range }));
+  } else if (c.task === 'crash') {
+    const data = run.data as CrashData;
+    if (run.taskType !== 'crash' || data?.importIdentity?.contentHash !== c.inputHash || !data.ai || !data.facts)
+      throw Error('EVALUATION_RUN_CRASH');
+    if (data.top1 && (!checkedEvidence(data.top1.evidenceIds) || !matchPatterns(data.facts).some(candidate =>
+      stableHash(candidate) === stableHash(data.top1)) ||
+      data.top1Source === 'model' && (data.ai.output?.patternId !== data.top1.pattern.id ||
+        !checkedEvidence(data.ai.output.evidenceIds)))) throw Error('EVALUATION_RUN_TOP1');
+    Object.assign(outcome, { pattern: data.top1?.pattern.id, top1Source: data.top1Source,
+      modelStatus: data.ai.status, evidenceIds: data.top1?.evidenceIds });
+  } else {
+    // Heterogeneous deep reports need independent, blind extraction. Hash/pointer checks do not
+    // authenticate that person or establish semantic correctness; retain that external review.
+    const reviewed = Date.parse(extraction?.reviewedAt ?? ''), finished = Date.parse(run.finishedAt);
+    if (!['scan', 'crash', 'deep', 'governance'].includes(run.taskType) || !extraction || !context ||
+      !present(extraction.reviewerId) || context.authorIds.includes(extraction.reviewerId) ||
+      !Number.isFinite(reviewed) || !Number.isFinite(finished) || reviewed < finished ||
+      reviewed > Date.parse(context.evaluatedAt) || extraction.runHash !== stableHash(run) ||
+      !Array.isArray(extraction.issues) || !Array.isArray(extraction.pointers) ||
+      extraction.issues.length !== extraction.pointers.length || extraction.issues.length > 2000 ||
+      extraction.issues.some(i => !checkedEvidence(i.evidenceIds))) throw Error('EVALUATION_RUN_EXTRACTION');
+    for (const pointer of extraction.pointers) {
+      if (!present(pointer) || pointer.length > 2000 || !pointer.startsWith('/') || /~(?![01])/u.test(pointer))
+        throw Error('EVALUATION_RUN_POINTER');
+      let value: unknown = run;
+      for (const part of pointer.slice(1).split('/').map(p => p.replace(/~1/g, '/').replace(/~0/g, '~'))) {
+        if (!value || typeof value !== 'object' || !Object.hasOwn(value, part)) throw Error('EVALUATION_RUN_POINTER');
+        value = (value as Record<string, unknown>)[part];
+      }
+      if (value === null || value === undefined || value === '') throw Error('EVALUATION_RUN_POINTER');
+    }
+    outcome.issues = extraction.issues;
+  }
+  // Includes bounds and status validation; missing/incomplete runs remain failures in the fixed denominator.
+  evaluateOutcomes([c], [outcome]);
+  return outcome;
 }

@@ -89,12 +89,13 @@ public class NativeComponentsCheck {
                 composer.chooseSkill("builtin:quality-scan", "质量扫描");
                 composer.showReference("entry/src/main/ets/pages/VeryLongPageName.ets", "文件", "长文件路径");
                 composer.getCommand().setText("核对当前页面的状态与布局");
-                options.getModels().add(new OhmatePreferences.ModelOptions("local", "DeepSeek", "http://127.0.0.1:11434/v1", "local"));
+                options.getModels().add(new OhmatePreferences.ModelOptions("local", "DeepSeek 推理模型 · deepseek-reasoner", "http://127.0.0.1:11434/v1", "local"));
                 options.setActiveModelId("local");
                 composer.update(false, "", options, false, false);
                 var baseFont = UIManager.getFont("Label.font");
                 for (boolean dark : new boolean[]{false, true}) for (float scale : new float[]{1f, 1.25f, 1.5f}) for (int width : new int[]{260, 460, 920}) {
                     com.intellij.ui.JBColor.setDark(dark);
+                    com.intellij.ui.scale.JBUIScale.setUserScaleFactor(scale);
                     UIManager.put("Label.font", baseFont.deriveFont(baseFont.getSize2D() * scale));
                     SwingUtilities.updateComponentTreeUI(root);
                     frame.setSize(width, 860); frame.validate(); layout(root);
@@ -102,17 +103,32 @@ public class NativeComponentsCheck {
                     var send = composer.getSend();
                     check(send.getX() >= 0 && send.getX() + send.getWidth() <= send.getParent().getWidth(), "send button contained at " + width);
                     var model = composer.getModel();
-                    check(model.getWidth() >= model.getFontMetrics(model.getFont()).stringWidth("DeepSeek") + model.getHeight() + 20,
+                    int readable = model.getFontMetrics(model.getFont()).stringWidth(model.getSelectedItem().toString()) +
+                        model.getHeight() + com.intellij.util.ui.JBUI.scale(24);
+                    check(model.getWidth() >= Math.min(readable, model.getParent().getWidth()),
                         "selected model remains readable at " + width + " / " + scale);
+                    check(model.getToolTipText().contains(model.getSelectedItem().toString()), "full model name available when constrained");
                     check(composer.getHeight() < root.getHeight() / 2, "composer leaves content space at " + width);
                     var scope = composer.getScope();
                     check(scope.getX() >= 0 && scope.getWidth() > 0 && scope.getX() + scope.getWidth() <= send.getX(),
                         "scope chip stays left of the send button at " + width + " / " + scale);
                     check(model.getX() >= scope.getX() + scope.getWidth() || model.getY() + model.getHeight() <= scope.getY(),
                         "model trigger never overlaps the scope chip at " + width + " / " + scale);
+                    for (var control : send.getParent().getComponents())
+                        if (control != send && control.isVisible())
+                            check(!control.getBounds().intersects(send.getBounds()), "send overlaps " + control.getName() + " at " + width + "/" + scale);
                     var welcome = (Container) named(root, "ohmate.welcome-title");
-                    for (var label : welcome.getComponents())
+                    for (var label : welcome.getComponents()) {
                         check(label.getX() >= 0 && label.getX() + label.getWidth() <= welcome.getWidth(), "welcome title contained at " + width + " / " + scale);
+                        if (label instanceof JLabel text)
+                            check(text.getWidth() >= text.getFontMetrics(text.getFont()).stringWidth(text.getText()),
+                                "welcome title text clipped at " + width + "/" + scale);
+                    }
+                    for (String name : new String[]{"ohmate.home-tasks", "ohmate.home-guide-tab"}) {
+                        var tab = (AbstractButton) named(root, name);
+                        check(tab.getWidth() >= tab.getFontMetrics(tab.getFont()).stringWidth(tab.getText()) +
+                            tab.getInsets().left + tab.getInsets().right, "home tab text clipped at " + width + "/" + scale);
+                    }
                     String output = System.getenv("OHMATE_NATIVE_SNAPSHOTS");
                     if (output != null && ((width == 460 && scale == 1) || (width == 260 && scale == 1.5f))) {
                         var image = new java.awt.image.BufferedImage(root.getWidth(), root.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
@@ -198,6 +214,41 @@ public class NativeComponentsCheck {
                 tools.select("device.list"); tools.select("heavy.heap");
                 check(((JTextField) named(tools, "ohmate.tool-input")).getText().equals("diagnostics/sample.heapsnapshot"),
                     "tool switches retain the heap input draft");
+                tools.select("deep.trace");
+                check(named(tools, "ohmate.tool-pid") instanceof JTextField, "deep trace offers the process filter");
+                ((JTextField) named(tools, "ohmate.tool-input")).setText("diagnostics/trace.txt");
+                ((JTextField) named(tools, "ohmate.tool-frameBudgetMs")).setText("16.67");
+                ((JButton) named(tools, "ohmate.tool-run")).doClick(0);
+                var traceArgs = queries.getLast().getAsJsonObject("arguments");
+                check(queries.getLast().get("toolId").getAsString().equals("deep.trace") &&
+                    traceArgs.get("frameBudgetMs").getAsDouble() == 16.67 &&
+                    !traceArgs.has("baseline") && !traceArgs.has("pid"), "optional trace inputs omitted and fractional budget preserved");
+                tools.select("govern.impact");
+                ((JTextField) named(tools, "ohmate.tool-changedFiles")).setText("entry/Page.ets, common/Model.ts");
+                ((JButton) named(tools, "ohmate.tool-run")).doClick(0);
+                check(queries.getLast().getAsJsonObject("arguments").getAsJsonArray("changedFiles").size() == 2,
+                    "governance change list maps to the registered array schema");
+                tools.select("govern.dependencies");
+                ((JButton) named(tools, "ohmate.tool-run")).doClick(0);
+                check(queries.getLast().get("toolId").getAsString().equals("govern.dependencies") &&
+                    queries.getLast().getAsJsonObject("arguments").size() == 0, "project governance needs no invented evidence");
+                tools.loading(true);
+                check(!((JButton) named(tools, "ohmate.tool-run")).isEnabled(), "running tools block duplicate submissions");
+                tools.loading(false);
+                var chosenSkills = new java.util.ArrayList<String>();
+                var capabilities = new CapabilityPanel(request -> { queries.add(request); return kotlin.Unit.INSTANCE; },
+                    (key, name) -> { chosenSkills.add(key); return kotlin.Unit.INSTANCE; }, () -> kotlin.Unit.INSTANCE, "/project");
+                capabilities.showCatalog(com.google.gson.JsonParser.parseString(
+                    "{\"skills\":[{\"key\":\"scan:one\",\"name\":\"质量检查\",\"description\":\"扫描页面\",\"scope\":\"builtin\",\"source\":\"bundle\",\"contentHash\":\"hash\"}," +
+                    "{\"key\":\"scan:two\",\"name\":\"质量检查\",\"description\":\"工程流程\",\"scope\":\"project\",\"source\":\"project\",\"contentHash\":\"other\"}]}").getAsJsonObject());
+                capabilities.getEntries().setSelectedIndex(1);
+                ((JButton) named(capabilities, "ohmate.skill-read")).doClick(0);
+                check(queries.getLast().get("key").getAsString().equals("scan:two"), "skill read binds source-qualified key");
+                capabilities.showBody(com.google.gson.JsonParser.parseString(
+                    "{\"key\":\"scan:one\",\"text\":\"stale body\",\"contentHash\":\"hash\"}").getAsJsonObject());
+                check(!capabilities.getBody().getText().contains("stale body"), "late body from another source cannot replace the selection");
+                ((JButton) named(capabilities, "ohmate.skill-use")).doClick(0);
+                check(chosenSkills.equals(java.util.List.of("scan:two")), "selected skill keeps exact source identity");
                 var memoryActions = new java.util.ArrayList<String>();
                 var preferences = new PreferencesPanel(value -> java.util.concurrent.CompletableFuture.completedFuture(value),
                     () -> kotlin.Unit.INSTANCE,
@@ -281,7 +332,7 @@ public class NativeComponentsCheck {
                     catch (IllegalArgumentException expected) { rejected = true; }
                     check(rejected, "preview rejects pages without the generated Entry/Preview header or click-only method call");
                 }
-                for (var page : java.util.List.of(knowledge, extensionPanel, tools, preferences, evolution, documents)) {
+                for (var page : java.util.List.of(knowledge, extensionPanel, tools, preferences, evolution, documents, capabilities)) {
                     frame.setContentPane(page);
                     for (boolean dark : new boolean[]{false, true}) for (float scale : new float[]{1f, 1.25f, 1.5f}) for (int width : new int[]{260, 460, 920}) {
                         com.intellij.ui.JBColor.setDark(dark); UIManager.put("Label.font", baseFont.deriveFont(baseFont.getSize2D() * scale));
@@ -290,7 +341,7 @@ public class NativeComponentsCheck {
                         verifyButtons(page);
                     }
                 }
-            } finally { composer.dispose(); frame.dispose(); }
+            } finally { com.intellij.ui.scale.JBUIScale.setUserScaleFactor(1f); composer.dispose(); frame.dispose(); }
         });
         System.out.println("Native components: draft, steering, cancellation, IME event, scope menu, document detail return and 260/460/920 containment passed");
     }

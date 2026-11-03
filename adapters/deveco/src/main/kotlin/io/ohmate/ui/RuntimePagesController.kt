@@ -22,7 +22,7 @@ class RuntimePagesController(private val service: OhmateProjectService, private 
         cancelRead(); panel.showPage(page)
         if (page == "runtime-tools") return
         query(JsonObject().apply { addProperty("operation", when (page) {
-            "knowledge" -> "knowledge.catalog"; "evolution" -> "evolution.list"; else -> "extensions.list"
+            "knowledge" -> "knowledge.catalog"; "evolution" -> "evolution.list"; "capabilities" -> "skills.list"; else -> "extensions.list"
         }) })
     }
     fun importExtension() {
@@ -34,11 +34,14 @@ class RuntimePagesController(private val service: OhmateProjectService, private 
         if (disposed) return
         val operation = payload.get("operation").asString
         if (operation in setOf("mcp.execute", "mcp.stop", "toolchain.execute")) {
-            start(if (operation == "mcp.stop") "停止 MCP" else payload.get("toolId")?.asString ?: "工具操作", payload)
+            require(service.tasks.none { it.type in setOf("runtime", "mcp") && it.status in setOf("queued", "running") }) { "已有工具任务运行中，请等待或停止后再试" }
+            start(if (operation == "mcp.stop") "断开外部工具" else if (operation == "mcp.execute") "连接外部工具"
+                else panel.runtimeTools.title(payload.get("toolId")?.asString.orEmpty()), payload)
             return
         }
         cancelRead(); val current = generation; val page = panel.page
         if (page == "knowledge") panel.knowledge.loading(true, WorkbenchText.text("正在读取…", "Reading…"))
+        else if (page == "capabilities") panel.capabilities.loading(true, WorkbenchText.text("正在读取…", "Reading…"))
         else if (page == "evolution") panel.evolution.loading(true, WorkbenchText.text("正在核验…", "Checking…"))
         else if (page == "settings") panel.preferences.runtimeStatus(WorkbenchText.text("正在核验记忆来源…", "Checking context sources…"))
         else panel.extensions.loading(true, WorkbenchText.text("正在核验本地状态…", "Checking local state…"))
@@ -53,10 +56,19 @@ class RuntimePagesController(private val service: OhmateProjectService, private 
                     service.bridge.cancel(pending.id)
                     val message = failure.cause?.message ?: failure.message ?: "Runtime failed"
                     if (page == "knowledge") panel.knowledge.failure(message)
+                    else if (page == "capabilities") panel.capabilities.loading(false, message)
                     else if (page == "evolution") panel.evolution.loading(false, message)
                     else if (page == "settings") panel.preferences.runtimeStatus(message)
                     else panel.extensions.loading(false, message)
                 } else if (page == "knowledge") panel.knowledge.showResult(result)
+                else if (page == "capabilities") {
+                    panel.capabilities.loading(false, "")
+                    when {
+                        result.has("skills") -> panel.capabilities.showCatalog(result)
+                        result.has("skill") -> panel.capabilities.showBody(result.getAsJsonObject("skill"))
+                        result.has("mcp") -> panel.capabilities.showMcp(result.getAsJsonObject("mcp"))
+                    }
+                }
                 else {
                     if (page == "settings") panel.preferences.runtimeStatus("")
                     else if (page == "evolution") panel.evolution.loading(false, "") else panel.extensions.loading(false, "")

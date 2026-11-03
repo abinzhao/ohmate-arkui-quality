@@ -173,7 +173,7 @@ export class QualityReader {
         code === 'SYMLINK' || code === 'ELOOP' ? 'Symbolic link excluded' : `Input unavailable (${code})`);
     }
   }
-  async walk(relative: string): Promise<void> {
+  async walk(relative: string, kind: 'resources' | 'sources' | 'native' = 'resources'): Promise<void> {
     checkCancelled(this.signal);
     if (this.stopped) return;
     try {
@@ -192,8 +192,11 @@ export class QualityReader {
         }
         const child = `${relative}/${entry.name}`;
         if (entry.isSymbolicLink()) this.missingInput(child, '符号链接已排除', 'Symbolic link excluded');
-        else if (entry.isDirectory()) await this.walk(child);
-        else if (entry.isFile() && /\/element\/[^/]+\.json$/.test(child)) await this.read(child, true);
+        else if (entry.isDirectory() && !['node_modules', 'oh_modules', 'build', '.git', '.ohmate', '.hvigor', '.idea'].includes(entry.name))
+          await this.walk(child, kind);
+        else if (entry.isFile() && (kind === 'resources' ? /\/element\/[^/]+\.json$/.test(child) :
+          (kind === 'native' ? /\.(cpp|cc|cxx|c|hpp|h)$/.test(child) : /\.(ets|ts)$/.test(child)) &&
+          !/(?:^|[/_.-])(?:credentials?|secrets?|tokens?|passwords?|signing|keystore|auth)(?:[/_.-]|$)/i.test(child))) await this.read(child, true);
       }
     } catch (e) {
       checkCancelled(this.signal);
