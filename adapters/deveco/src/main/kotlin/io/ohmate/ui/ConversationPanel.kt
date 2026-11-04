@@ -42,9 +42,19 @@ class ConversationPanel : JPanel(BorderLayout(0, JBUI.scale(10))) {
         val messages = data?.getAsJsonArray("history")
         val html = buildString {
             val snapshot = task?.conversation
-            if (snapshot?.has("provider") == true) {
-                append("<p><small>${TaskCommand.escape(snapshot.getAsJsonObject("provider")?.get("model")?.asString.orEmpty())} · ")
-                append(WorkbenchText.text("文本输入 · 配置版本 ", "Text input · Config revision "))
+            if (snapshot != null) {
+                val provider = snapshot.get("provider")?.takeIf { it.isJsonObject }?.asJsonObject
+                val modelName = provider?.get("name")?.asString?.takeIf { it.isNotBlank() }
+                    ?: provider?.get("model")?.asString?.takeIf { it.isNotBlank() }
+                val kind = when {
+                    provider == null -> WorkbenchText.text("未配置模型 · 规则分析", "No model · rule analysis")
+                    provider.get("type")?.asString == "deepseek" -> WorkbenchText.text("DeepSeek 官方", "DeepSeek official")
+                    else -> WorkbenchText.text("OpenAI 兼容 · 本地", "OpenAI-compatible · local")
+                }
+                append("<p><small>${TaskCommand.escape(modelName ?: WorkbenchText.text("OHMate 规则引擎", "OHMate rule engine"))} · ")
+                append(TaskCommand.escape(kind))
+                append(" · ")
+                append(WorkbenchText.text("配置版本 ", "Config revision "))
                 append(snapshot.get("configRevision")?.asLong ?: 0); append("</small></p>")
                 snapshot.getAsJsonArray("references")?.forEach { item ->
                     val source = item.asJsonObject
@@ -63,7 +73,10 @@ class ConversationPanel : JPanel(BorderLayout(0, JBUI.scale(10))) {
         val answer = data?.get("answer")?.asString?.takeIf { it.isNotEmpty() }
             ?: if (currentStatus in setOf("queued", "running")) WorkbenchText.text("正在分析问题…", "Analyzing your question…")
             else task?.message?.takeIf { it.isNotBlank() } ?: WorkbenchText.text("本轮未形成回答。可补充证据或重新执行。", "No answer in this turn. Add evidence or retry.")
-        response.text = QualityPresentation.html(bubble("OHMate", answer, false))
+        val provider = task?.conversation?.get("provider")?.takeIf { it.isJsonObject }?.asJsonObject
+        val modelLabel = provider?.get("name")?.asString?.takeIf { it.isNotBlank() }
+            ?: provider?.get("model")?.asString?.takeIf { it.isNotBlank() }
+        response.text = QualityPresentation.html(bubble(modelLabel?.let { "OHMate · $it" } ?: "OHMate", answer, false))
         val steps = report?.getAsJsonObject("data")?.getAsJsonArray("steps")
         toolText = steps?.joinToString("\n\n") {
             val step = it.asJsonObject

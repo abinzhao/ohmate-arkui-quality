@@ -1,16 +1,24 @@
 package io.ohmate.ui
 
+import com.google.gson.JsonObject
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextArea
 import com.intellij.util.ui.JBUI
 import io.ohmate.service.OhmatePreferences
 import java.awt.*
+import java.nio.charset.CodingErrorAction
+import java.nio.file.Files
 import javax.swing.*
+import javax.swing.filechooser.FileNameExtensionFilter
 
 class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.util.concurrent.CompletableFuture<OhmatePreferences.Options>,
                        discover: () -> Unit,
-                       private val toolAction: (String) -> Unit = {}) : JPanel(BorderLayout()) {
+                       private val toolAction: (String) -> Unit = {},
+                       private val request: (JsonObject) -> Unit = {},
+                       private val chooseSkill: (String, String) -> Unit = { _, _ -> },
+                       private val importExtension: () -> Unit = {},
+                       projectRoot: String = "") : JPanel(BorderLayout()) {
     private fun text(zh: String, en: String) = WorkbenchText.text(zh, en)
     private fun input(id: String) = object : JTextField() {
         override fun updateUI() { super.updateUI(); font = WorkbenchStyles.font(12f) }
@@ -19,8 +27,22 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
         name = id; font = WorkbenchStyles.font(12f); background = WorkbenchStyles.canvas; foreground = WorkbenchStyles.text
         border = JBUI.Borders.compound(JBUI.Borders.customLine(WorkbenchStyles.line), JBUI.Borders.empty(6, 8))
     }
+    /**
+     * 服务商预设只提供数字回环或 DeepSeek 官方地址，沿用模型传输的既有边界；
+     * 本地预设仅填充 OpenAI 兼容的 /v1 地址，模型 ID 由用户按实际服务填写。
+     */
+    private data class ModelPreset(val id: String, val label: String, val name: String,
+                                   val endpoint: String, val model: String)
+    private val modelPresets = listOf(
+        ModelPreset("deepseek", text("DeepSeek 官方", "DeepSeek"), "DeepSeek", "https://api.deepseek.com", "deepseek-flash"),
+        ModelPreset("ollama", "Ollama", "Ollama", "http://127.0.0.1:11434/v1", ""),
+        ModelPreset("lmstudio", "LM Studio", "LM Studio", "http://127.0.0.1:1234/v1", ""),
+        ModelPreset("vllm", "vLLM", "vLLM", "http://127.0.0.1:8000/v1", ""),
+        ModelPreset("custom", text("自定义 URL", "Custom URL"), "", "", "")
+    )
     // Stable editor handles for the host harness. Only a validated dialog confirmation commits them.
     val node = input("ohmate.settings-node")
+    val cli = input("ohmate.settings-cli")
     val endpoint = input("ohmate.settings-endpoint")
     val model = input("ohmate.settings-model")
     val modelName = input("ohmate.settings-model-name")
@@ -39,9 +61,8 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
         }
     }
     val activeModel = check(text("设为当前模型", "Use as active model"), "ohmate.settings-active-model")
-    val auto = check(text("自动检查编辑文件", "Auto-check files"), "ohmate.settings-auto")
-    val memoryEnabled = check(text("在模型建议中使用记忆", "Use memory"), "ohmate.settings-memory-enabled")
-    val rulesEnabled = check(text("在模型建议中使用规则", "Use rules"), "ohmate.settings-rules-enabled")
+    val auto = WorkbenchSwitch(text("自动检查编辑文件", "Check edited files"), "ohmate.settings-auto")
+    val memoryEnabled = WorkbenchSwitch(text("在模型建议中使用记忆", "Use memory"), "ohmate.settings-memory-enabled")
     val buildMode = JComboBox(arrayOf("debug", "release")).apply {
         name = "ohmate.settings-build-mode"; font = WorkbenchStyles.font(12f)
         accessibleContext.accessibleName = text("构建模式", "Build mode")
@@ -50,53 +71,79 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
         name = "ohmate.settings-kit-request"; font = WorkbenchStyles.font(12f)
         accessibleContext.accessibleName = text("Debug Kit 构建请求", "Debug Kit build request")
     }
+    private val rulesLength = JComboBox(arrayOf(
+        text("效果优先", "Effect first"), text("精简优先", "Compact"))).apply {
+        name = "ohmate.settings-rules-length"; font = WorkbenchStyles.font(12f)
+        accessibleContext.accessibleName = text("规则长度限制", "Rules length")
+    }
     val memory = editor("ohmate.settings-memory", text("工程背景、约定或长期偏好", "Project background, conventions or preferences"))
-    val rules = editor("ohmate.settings-rules", text("模型应遵循的工程规则", "Project rules for model suggestions"))
     val tools = WorkbenchStyles.note("").apply { name = "ohmate.settings-tools" }
+    private val toolsSummary = WorkbenchStyles.note("").apply { name = "ohmate.settings-tools-summary" }
     val error = WorkbenchStyles.note("").apply { name = "ohmate.settings-error" }
     val summary = WorkbenchStyles.note("").apply { name = "ohmate.settings-summary" }
     private val state = SettingsDraft()
     private val modelCards = JPanel().apply {
         name = "ohmate.settings-model-cards"; isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
     }
-    private val nodeSummary = WorkbenchStyles.note("").apply { name = "ohmate.settings-node-summary" }
     private val memorySummary = WorkbenchStyles.note("").apply { name = "ohmate.settings-memory-summary" }
-    private val bundleVersion = WorkbenchStyles.tag(text("资源待核验", "Resources not checked"))
-    private val bundleIdentity = WorkbenchStyles.note("").apply { name = "ohmate.settings-bundle-identity" }
     private val rulesSummary = WorkbenchStyles.note("").apply { name = "ohmate.settings-rules-summary" }
+    private val globalRulesSummary = WorkbenchStyles.note("").apply { name = "ohmate.settings-global-rules-summary" }
+    private val settingsStatus = WorkbenchStyles.note("").apply { name = "ohmate.settings-status"; isVisible = false }
+    private val rulesLengthHint = WorkbenchStyles.note("").apply { name = "ohmate.settings-rules-length-hint" }
+    private val globalRulesHost = JPanel(BorderLayout())
+    private val rulesHost = JPanel(BorderLayout())
+    private val ruleTitle = input("ohmate.settings-rule-title")
+    private val nodePathRow = SettingsPathRow(text("Node 运行路径", "Node runtime path"), "",
+        "ohmate.settings-node-clear", "ohmate.settings-node-edit", { change { nodePath = "" } }, { choosePath("node") })
+    private val cliPathRow = SettingsPathRow(text("DevEco CLI 路径", "DevEco CLI path"), "",
+        "ohmate.settings-cli-clear", "ohmate.settings-cli-edit", { change { cliPath = "" } }, { choosePath("cli") })
+    // 技能与 MCP 直接嵌入设置，不再作为“能力中心”二级页。
+    val skills = SettingsSkillsPanel(request, chooseSkill, importExtension)
+    val mcp = SettingsMcpPanel(request, importExtension, { toolAction("extensions") }, projectRoot,
+        { editPath("node") }, { editPath("cli") }, { change { nodePath = "" } }, { change { cliPath = "" } })
+    private var loading = false
+    private var dialogOpen = false
+    private lateinit var addModelButton: JButton
+    private lateinit var disableModelButton: JButton
     private val sections = linkedMapOf<String, Int>()
-    // DS-261's scrolling wrapper re-enters validation for hidden tab panes.
-    // Wrapping keeps every section reachable at narrow widths without that wrapper.
-    // 原型 subtabs：标签行无边框，选中项浅底加粗，底部一条分隔线。
+    private val sectionScrolls = linkedMapOf<String, JBScrollPane>()
+    var onSectionSelected: ((String) -> Unit)? = null
+    val currentSection: String get() = sections.entries.firstOrNull { it.value == tabs.selectedIndex }?.key ?: "models"
+
+    // 参考图二/图四：纯文字 Tab，选中项蓝色加粗并带 2px 下划线。
     private val tabs = object : JTabbedPane(TOP, WRAP_TAB_LAYOUT) {
         override fun getMinimumSize() = Dimension(0, 0)
         override fun updateUI() {
             setUI(object : javax.swing.plaf.basic.BasicTabbedPaneUI() {
                 override fun installDefaults() {
                     super.installDefaults()
-                    tabInsets = JBUI.insets(6, 10); selectedTabPadInsets = JBUI.emptyInsets()
-                    tabAreaInsets = JBUI.insets(0, 0, 10, 0); contentBorderInsets = JBUI.insetsTop(1)
+                    tabInsets = JBUI.insets(8, 12); selectedTabPadInsets = JBUI.emptyInsets()
+                    tabAreaInsets = JBUI.insets(0, 0, 12, 0); contentBorderInsets = JBUI.insetsTop(1)
                 }
                 override fun paintTabBackground(g: Graphics, placement: Int, index: Int, x: Int, y: Int, w: Int, h: Int, selected: Boolean) {
                     if (!selected && index != getRolloverTab()) return
-                    val copy = g.create() as Graphics2D
-                    copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-                    copy.color = if (selected) WorkbenchStyles.card else WorkbenchStyles.hover
-                    copy.fillRoundRect(x, y + JBUI.scale(2), w - JBUI.scale(4), h - JBUI.scale(4), JBUI.scale(8), JBUI.scale(8)); copy.dispose()
+                    if (index == getRolloverTab() && !selected) {
+                        val copy = g.create() as Graphics2D
+                        copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+                        copy.color = WorkbenchStyles.hover
+                        copy.fillRoundRect(x, y + JBUI.scale(3), w - JBUI.scale(4), h - JBUI.scale(6), JBUI.scale(7), JBUI.scale(7))
+                        copy.dispose()
+                    }
                 }
                 override fun paintTabBorder(g: Graphics, placement: Int, index: Int, x: Int, y: Int, w: Int, h: Int, selected: Boolean) {}
                 override fun paintFocusIndicator(g: Graphics, placement: Int, rects: Array<Rectangle>, index: Int,
                                                  iconRect: Rectangle, textRect: Rectangle, selected: Boolean) {
                     if (!tabPane.isFocusOwner || !selected) return
                     g.color = WorkbenchStyles.accent
-                    rects[index].let { g.drawRoundRect(it.x, it.y + JBUI.scale(2), it.width - JBUI.scale(5), it.height - JBUI.scale(5), JBUI.scale(8), JBUI.scale(8)) }
+                    g.drawRoundRect(rects[index].x, rects[index].y + JBUI.scale(3), rects[index].width - JBUI.scale(5),
+                        rects[index].height - JBUI.scale(7), JBUI.scale(7), JBUI.scale(7))
                 }
                 override fun paintText(g: Graphics, placement: Int, font: Font, metrics: FontMetrics, index: Int, title: String,
                                        textRect: Rectangle, selected: Boolean) {
                     val copy = g.create() as Graphics2D
                     com.intellij.util.ui.UIUtil.applyRenderingHints(copy)
-                    copy.font = WorkbenchStyles.font(12f, selected)
-                    copy.color = if (selected) WorkbenchStyles.text else WorkbenchStyles.muted
+                    copy.font = WorkbenchStyles.font(12.5f, selected)
+                    copy.color = if (selected) WorkbenchStyles.accent else WorkbenchStyles.muted
                     val fm = copy.fontMetrics
                     copy.drawString(title, textRect.x + (textRect.width - fm.stringWidth(title)) / 2,
                         textRect.y + (textRect.height - fm.height) / 2 + fm.ascent)
@@ -104,127 +151,105 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
                 }
                 // 选中项加粗；按加粗字宽计算标签宽度，切换时不挤压相邻标签。
                 override fun calculateTabWidth(placement: Int, index: Int, metrics: FontMetrics) =
-                    super.calculateTabWidth(placement, index, tabPane.getFontMetrics(WorkbenchStyles.font(12f, true)))
+                    super.calculateTabWidth(placement, index, tabPane.getFontMetrics(WorkbenchStyles.font(12.5f, true)))
                 override fun paintContentBorder(g: Graphics, placement: Int, selectedIndex: Int) {
+                    val area = calculateTabAreaHeight(placement, runCount, maxTabHeight)
                     g.color = WorkbenchStyles.line
-                    g.fillRect(0, calculateTabAreaHeight(placement, runCount, maxTabHeight) - JBUI.scale(1), tabPane.width, JBUI.scale(1))
+                    g.fillRect(0, area - JBUI.scale(1), tabPane.width, JBUI.scale(1))
+                    if (selectedIndex < 0 || selectedIndex >= tabPane.tabCount) return
+                    val bounds = getTabBounds(tabPane, selectedIndex) ?: return
+                    g.color = WorkbenchStyles.accent
+                    g.fillRect(bounds.x + JBUI.scale(4), area - JBUI.scale(2), (bounds.width - JBUI.scale(8)).coerceAtLeast(0), JBUI.scale(2))
                 }
                 override fun getTabRunOverlay(placement: Int) = 0
                 override fun shouldRotateTabRuns(placement: Int) = false
             })
-            font = WorkbenchStyles.font(12f); foreground = WorkbenchStyles.muted
+            font = WorkbenchStyles.font(12.5f); foreground = WorkbenchStyles.muted
         }
     }.apply { name = "ohmate.settings-tabs"; isOpaque = false }
-    private var loading = false
-    private var dialogOpen = false
-    private lateinit var addModelButton: JButton
-    private lateinit var disableModelButton: JButton
-    private val coreSummary = WorkbenchStyles.note("").apply { name = "ohmate.settings-core-summary" }
 
     init {
         name = "ohmate.preferences"; background = WorkbenchStyles.canvas
-        val body = JPanel(BorderLayout()).apply { isOpaque = false; border = JBUI.Borders.empty(16, 20, 0, 20) }
-        body.add(WorkbenchStyles.pageIntro(text("设置", "Settings"),
-            text("让 OHMate 适合你的工程与工作方式。", "Make OHMate fit your project and way of working.")), BorderLayout.NORTH)
+        val body = JPanel(BorderLayout()).apply { isOpaque = false; border = JBUI.Borders.empty(14, 20, 0, 20) }
         add(WorkbenchColumn(body, WorkbenchTokens.contentWidth + 40), BorderLayout.CENTER)
         addModelButton = WorkbenchStyles.primary(WorkbenchStyles.button(text("新增模型", "Add model"), "ohmate.settings-model-add") { editModel(null) })
         disableModelButton = WorkbenchStyles.button(text("不使用模型", "No model"), "ohmate.settings-model-disable") { change { activeModelId = "" } }
-        section("models", text("模型", "Models"), text("模型服务", "Model services"), addModelButton) { page ->
+
+        section("models", text("模型", "Models"), "", addModelButton) { page ->
             page.add(summary); gap(page)
             page.add(fullWidth(modelCards)); gap(page)
-            page.add(actions(disableModelButton,
-                WorkbenchStyles.button(text("添加 DeepSeek", "Add DeepSeek"), "ohmate.settings-deepseek-add") { editModel(null, true) })); gap(page)
+            page.add(actions(addModelButton, disableModelButton,
+                WorkbenchStyles.button(text("按 URL 添加", "Add by URL"), "ohmate.settings-model-url-add") { editModel(null, focusUrl = true) },
+                WorkbenchStyles.button(text("添加 DeepSeek", "Add DeepSeek"), "ohmate.settings-deepseek-add") { editModel(null, modelPresets.first()) })); gap(page)
             page.add(WorkbenchStyles.note(text("最多 16 个模型 · 确认后自动保存\n支持本地接口与 DeepSeek；扫描与文档无需模型。选用 DeepSeek 后，脱敏日志、问题、引用及启用的记忆/规则会发送至其官方服务。",
                 "Up to 16 models · Saved on confirmation\nLocal endpoints and DeepSeek. Scans and docs need no model. Selecting DeepSeek sends redacted logs, questions, references and enabled context to its official service.")))
         }
-        section("tools", text("工具", "Tools"), text("工具与检查", "Tools & checks")) { page ->
-            page.add(WorkbenchStyles.note(text("自动识别 DevEco 自带工具，也可指定本机 Node。",
-                "Detect DevEco tools automatically, or choose a local Node executable."))); gap(page)
-            page.add(fullWidth(WorkbenchSurface(8).apply {
-                layout = BoxLayout(this, BoxLayout.Y_AXIS)
-                add(tools); gap(this); add(nodeSummary)
-                components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
+
+        section("tools", text("工具", "Tools"), "") { page ->
+            page.add(SettingsSection(text("运行环境", "Runtime"),
+                text("自动识别 DevEco 自带工具，也可指定本机 Node 与 CLI。", "Detect DevEco tools automatically, or choose a local Node and CLI."))); gap(page)
+            page.add(fullWidth(SettingsCard().apply {
+                addRow(nodePathRow)
+                addRow(cliPathRow)
+                addRow(SettingsRow(text("自动检查编辑文件", "Check edited files automatically"), "", auto))
             })); gap(page)
             page.add(actions(
-                WorkbenchStyles.button(text("编辑 Node 路径", "Edit Node path"), "ohmate.settings-node-edit") { editNode() },
-                WorkbenchStyles.button(text("重新识别", "Detect again"), "ohmate.settings-discover") {
-                    node.text = state.snapshot().nodePath
-                    discover()
-                }
-            ))
-            gap(page)
-            page.add(WorkbenchStyles.note(text("配置诊断环境：缺少Node时先准备22.22.0，再审阅安装DevEco CLI与文档1.3.5（191项依赖）。来自官方固定来源，写入~/.ohmate/toolchains；至少2GiB空间。",
-                "Set up diagnostics: bootstrap Node 22.22.0 if missing, then review CLI and docs 1.3.5 (191 dependencies). Fixed official sources, ~/.ohmate/toolchains, at least 2 GiB free.")))
-            gap(page)
-            page.add(actions(
-                WorkbenchStyles.button(text("配置诊断环境", "Set up environment"), "ohmate.settings-environment-install") { toolAction("environment-install") },
-                WorkbenchStyles.button(text("导入离线依赖", "Use offline dependencies"), "ohmate.settings-environment-offline") { toolAction("environment-offline") }
-            ))
-            gap(page)
-            page.add(actions(
-                WorkbenchStyles.button(text("依赖详情", "Dependency details"), "ohmate.settings-environment-check") { toolAction("environment-check") },
-                WorkbenchStyles.button(text("取消环境引导", "Cancel bootstrap"), "ohmate.settings-environment-cancel") { toolAction("environment-cancel") }
-            ))
-            gap(page); page.add(auto)
-            gap(page); page.add(WorkbenchStyles.note(text("编辑文件时自动检查；本机 Node 需要 22 或以上版本。",
-                "Check edited files automatically. Node 22 or later is required.")))
-            gap(page); gap(page)
-            page.add(actions(
-                WorkbenchStyles.button(text("本地知识", "Local knowledge"), "ohmate.settings-knowledge") { toolAction("knowledge") },
-                WorkbenchStyles.button(text("分析与工具操作", "Analysis & tools"), "ohmate.settings-runtime-tools") { toolAction("runtime-tools") },
-                WorkbenchStyles.button(text("能力中心 · Skill / MCP", "Capabilities · Skill / MCP"), "ohmate.settings-capabilities") { toolAction("capabilities") },
-                WorkbenchStyles.button(text("扩展与 MCP", "Extensions & MCP"), "ohmate.settings-extensions") { toolAction("extensions") }
-            )); gap(page)
-            page.add(WorkbenchStyles.note(text("内置 Skill 与资料随插件提供。扩展安装、启用、MCP 启动独立确认。",
-                "Built-in Skills and references are bundled. Extension installation, enabling and MCP startup are separate actions."))); gap(page)
-            page.add(WorkbenchStyles.label(text("工程操作", "Project actions"), 0, true)); gap(page)
-            page.add(WorkbenchStyles.label(text("构建模式", "Build mode"), -1)); gap(page)
-            page.add(fullWidth(buildMode)); gap(page)
-            page.add(WorkbenchStyles.label(text("Debug Kit · auto 跟随工程", "Debug Kit · auto follows project"), -1)); gap(page)
-            page.add(fullWidth(debugKitRequest)); gap(page)
+                WorkbenchStyles.button(text("重新识别", "Detect"), "ohmate.settings-discover") {
+                    node.text = state.snapshot().nodePath; discover()
+                })); gap(page)
+
+            page.add(SettingsSection(text("诊断依赖", "Diagnostic dependencies"),
+                text("缺少 Node 时先准备 22.22.0，再审阅安装 DevEco CLI 与文档 1.3.5（191 项依赖）。", "Bootstrap Node 22.22.0 if missing, then review the DevEco CLI and docs 1.3.5 (191 dependencies)."))); gap(page)
+            page.add(fullWidth(SettingsCard().apply {
+                addRow(settingsFullWidth(JPanel(BorderLayout(0, JBUI.scale(4))).apply {
+                    isOpaque = false; border = JBUI.Borders.empty(10, 12)
+                    add(QualityText(text("依赖状态", "Dependency status"), 12f).apply { foreground = WorkbenchStyles.text }, BorderLayout.NORTH)
+                    add(toolsSummary, BorderLayout.CENTER)
+                    add(actions(WorkbenchStyles.button(text("查看详情", "View details"), "ohmate.settings-tools-view") { showToolDetails() }), BorderLayout.SOUTH)
+                }))
+                addRow(SettingsRow(text("环境与依赖", "Environment and dependencies"),
+                    text("来自官方固定来源，写入 ~/.ohmate/toolchains；至少 2 GiB 空间。", "Fixed official sources under ~/.ohmate/toolchains; at least 2 GiB free."),
+                    actions(
+                        WorkbenchStyles.button(text("配置诊断环境", "Set up environment"), "ohmate.settings-environment-install") { toolAction("environment-install") },
+                        WorkbenchStyles.button(text("依赖详情", "Dependency details"), "ohmate.settings-environment-check") { toolAction("environment-check") })))
+                addRow(SettingsRow(text("离线与取消", "Offline and cancel"), "",
+                    actions(
+                        WorkbenchStyles.button(text("导入离线依赖", "Use offline dependencies"), "ohmate.settings-environment-offline") { toolAction("environment-offline") },
+                        WorkbenchStyles.button(text("取消环境引导", "Cancel bootstrap"), "ohmate.settings-environment-cancel") { toolAction("environment-cancel") })))
+            })); gap(page)
+
+            page.add(SettingsSection(text("内置能力", "Built-in capabilities"))); gap(page)
+            page.add(fullWidth(SettingsCard().apply {
+                addRow(SettingsRow(text("本地知识", "Local knowledge"), text("随插件提供的 HarmonyOS 与 ArkUI 资料。", "Bundled HarmonyOS and ArkUI references."),
+                    actions(WorkbenchStyles.button(text("打开", "Open"), "ohmate.settings-knowledge") { toolAction("knowledge") })))
+                addRow(SettingsRow(text("分析与工具", "Analysis and tools"), text("深度诊断、治理与设备工具表单。", "Deep diagnostics, governance and device tool forms."),
+                    actions(WorkbenchStyles.button(text("打开", "Open"), "ohmate.settings-runtime-tools") { toolAction("runtime-tools") })))
+            })); gap(page)
+
+            page.add(SettingsSection(text("构建策略", "Build policy"))); gap(page)
+            page.add(fullWidth(SettingsCard().apply {
+                addRow(SettingsRow(text("构建模式", "Build mode"), "", buildMode))
+                addRow(SettingsRow(text("Debug Kit 构建请求", "Debug Kit request"), text("auto 跟随工程；release 独立执行生产排除。", "auto follows the project; release enforces production exclusion."), debugKitRequest))
+            })); gap(page)
             page.add(WorkbenchStyles.note(text("Release 独立执行生产排除；on 无法覆盖生产策略。缺少行为或体积证据时显示未完成。",
                 "Release enforces Kit exclusion independently. on cannot override production policy. Missing runtime or size evidence stays incomplete."))); gap(page)
-            page.add(WorkbenchStyles.note(text("对当前工程执行检查与接入；文件变更先提供预览。",
-                "Inspect and integrate this project. File changes are previewed first."))); gap(page)
-            listOf(
-                Triple("context", text("工程配置", "Project context"), text("核对 SDK、模块与产品", "Inspect SDK, modules and products")),
-                Triple("product", text("选择产品", "Select product"), text("检查工程配置后，选择质量检查与构建使用的产品", "After checking project context, choose a product for quality and build checks")),
-                Triple("integration", text("质量接入", "Quality integration"), text("预览质量检查接入计划", "Preview quality check integration")),
-                Triple("kit", text("接入 Debug Kit", "Integrate Debug Kit"), text("选择业务模块，预览 HAR 与配置变更 · API20+", "Select modules and preview HAR and configuration changes · API20+")),
-                Triple("sync", text("依赖同步", "Sync dependencies"), text("同步已保存的工程依赖", "Sync saved project dependencies")),
-                Triple("build", text("构建检查", "Build checks"), text("执行当前产品的构建检查", "Run checks for the current product"))
-            ).forEach { (id, title, description) ->
-                page.add(fullWidth(JPanel(BorderLayout(0, JBUI.scale(4))).apply {
-                    isOpaque = false; border = JBUI.Borders.empty(8, 0)
-                    add(actions(WorkbenchStyles.button(title, "ohmate.settings-tool-$id") { toolAction(id) }), BorderLayout.NORTH)
-                    add(WorkbenchStyles.note(description), BorderLayout.CENTER)
-                }))
-            }
-            page.add(actions(
-                WorkbenchStyles.button(text("恢复接入", "Recover integration"), "ohmate.settings-tool-recover") { toolAction("recover") },
-                WorkbenchStyles.button(text("撤销接入", "Remove integration"), "ohmate.settings-tool-remove") { toolAction("remove") },
-                WorkbenchStyles.button(text("仅移除 Kit", "Remove Kit only"), "ohmate.settings-tool-kit-remove") { toolAction("kit-remove") },
-                WorkbenchStyles.button(text("导出接入包", "Export bundle"), "ohmate.settings-tool-bundle") { toolAction("bundle") }
-            ))
+
+            page.add(SettingsSection(text("工程", "Project"))); gap(page)
+            page.add(fullWidth(SettingsCard().apply {
+                addRow(SettingsRow(text("选择产品", "Select product"), text("检查工程配置后，选择质量检查与构建使用的产品。", "After checking project context, choose a product for quality and build checks."),
+                    actions(WorkbenchStyles.button(text("选择", "Select"), "ohmate.settings-tool-product") { toolAction("product") })))
+                addRow(SettingsRow(text("接入 Debug Kit", "Integrate Debug Kit"), text("选择业务模块，预览 HAR 与配置变更 · API20+。", "Select modules and preview HAR and configuration changes · API20+."),
+                    actions(WorkbenchStyles.button(text("接入", "Integrate"), "ohmate.settings-tool-kit") { toolAction("kit") })))
+                addRow(SettingsRow(text("仅移除 Kit", "Remove Kit only"), text("保留质量检查接入。", "Keeps quality check integration."),
+                    actions(WorkbenchStyles.button(text("仅移除 Kit", "Remove Kit only"), "ohmate.settings-tool-kit-remove") { toolAction("kit-remove") })))
+            }))
         }
+
         contextSection("memory", text("记忆", "Memory"), text("工程记忆", "Project memory"), memoryEnabled, memorySummary, memory)
-        contextSection("rules", text("规则", "Rules"), text("工程规则", "Project rules"), rulesEnabled, rulesSummary, rules)
-        section("about", text("关于", "About"), text("关于 OHMate", "About OHMate")) { page ->
-            page.add(bundleVersion); gap(page)
-            page.add(WorkbenchStyles.note(text("面向 HarmonyOS 工程的本地质量工作台。",
-                "A local quality workbench for HarmonyOS projects."))); gap(page); gap(page)
-            page.add(WorkbenchStyles.label(text("运行状态", "Runtime"), 0, true)); gap(page)
-            page.add(coreSummary); gap(page)
-            page.add(bundleIdentity); gap(page)
-            page.add(actions(WorkbenchStyles.button(text("重新连接", "Reconnect"), "ohmate.settings-tool-reconnect") { toolAction("reconnect") }))
-            gap(page); gap(page)
-            page.add(WorkbenchStyles.label(text("随插件提供", "Included with the plugin"), 0, true)); gap(page)
-            page.add(WorkbenchStyles.note(text("质量扫描 · 组件文档 · Crash 事实分析\n工程配置 · 质量接入 · 构建检查\nCore 已内置，无需单独安装。",
-                "Quality scans · Component docs · Crash fact analysis\nProject context · Quality integration · Build checks\nCore is embedded; no separate installation."))); gap(page); gap(page)
-            page.add(WorkbenchStyles.label(text("数据与配置", "Data & configuration"), 0, true)); gap(page)
-            page.add(WorkbenchStyles.note(text("报告、规则和记忆保存在本机。支持数字回环模型或显式选择 DeepSeek 官方服务。\n工程策略：ohmate.config.json5\n模型/记忆/规则：.ohmate/agent/config.json\n任务记录：.ohmate/agent/threads\n报告：.ohmate/runs\nSDK 和模型由宿主与本机工具提供。",
-                "Reports and context are saved locally. Choose a loopback model or the official DeepSeek service explicitly.\nProject policy: ohmate.config.json5\nModels/context: .ohmate/agent/config.json\nTask journal: .ohmate/agent/threads\nReports: .ohmate/runs\nSDK and models are supplied by the host and local tools.")))
-        }
+        rulesSection()
+        sectionComponent("skills", text("技能", "Skills"), skills)
+        sectionComponent("mcp", text("MCP", "MCP"), mcp)
+
         body.add(tabs, BorderLayout.CENTER)
         body.add(JPanel(BorderLayout()).apply {
             isOpaque = false; border = JBUI.Borders.empty(8, 0)
@@ -237,8 +262,37 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
         buildMode.addActionListener { if (!loading) change { buildMode = this@PreferencesPanel.buildMode.selectedItem.toString() } }
         debugKitRequest.addActionListener { if (!loading) change { debugKitRequest = this@PreferencesPanel.debugKitRequest.selectedItem.toString() } }
         memoryEnabled.addItemListener { if (!loading) change { memoryEnabled = this@PreferencesPanel.memoryEnabled.isSelected } }
-        rulesEnabled.addItemListener { if (!loading) change { rulesEnabled = this@PreferencesPanel.rulesEnabled.isSelected } }
+        rulesLength.addActionListener {
+            if (!loading) change { rulesLength = if (this@PreferencesPanel.rulesLength.selectedIndex == 1) "compact" else "full" }
+            refreshRulesHint()
+        }
+        tabs.addChangeListener {
+            if (loading) return@addChangeListener
+            val section = currentSection
+            onSectionSelected?.invoke(section)
+            // 进入页签时从顶部开始，避免上一次读取把列表滚动位置留在中间。
+            SwingUtilities.invokeLater { sectionScrolls[section]?.verticalScrollBar?.value = 0 }
+        }
+        tools.document.addDocumentListener(object : javax.swing.event.DocumentListener {
+            override fun insertUpdate(event: javax.swing.event.DocumentEvent) = updateToolsSummary()
+            override fun removeUpdate(event: javax.swing.event.DocumentEvent) = updateToolsSummary()
+            override fun changedUpdate(event: javax.swing.event.DocumentEvent) = updateToolsSummary()
+        })
+        tabs.addComponentListener(object : java.awt.event.ComponentAdapter() {
+            override fun componentResized(event: java.awt.event.ComponentEvent) { updateTabPolicy() }
+        })
+        updateToolsSummary()
+        updateTabPolicy()
         load(OhmatePreferences.Options())
+    }
+    /** 窄宽度改用单行可滚动页签，避免六个页签堆成多行挤压内容。 */
+    private fun updateTabPolicy() {
+        val narrow = tabs.width in 1 until JBUI.scale(420)
+        val next = if (narrow) JTabbedPane.SCROLL_TAB_LAYOUT else JTabbedPane.WRAP_TAB_LAYOUT
+        if (tabs.tabLayoutPolicy != next) {
+            tabs.tabLayoutPolicy = next
+            tabs.revalidate(); tabs.repaint()
+        }
     }
 
     private fun check(label: String, id: String) = object : JCheckBox(label) {
@@ -259,7 +313,7 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
     }.apply {
         isOpaque = false; alignmentX = 0f; add(component)
     }
-    private fun actions(vararg buttons: JButton) = object : JPanel(WrapLayout()) {
+    private fun actions(vararg buttons: JButton) = object : JPanel(WrapLayout().apply { hgap = JBUI.scale(6) }) {
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
     }.apply { isOpaque = false; alignmentX = 0f; buttons.forEach(::add) }
     private fun gap(panel: JPanel) { panel.add(Box.createVerticalStrut(JBUI.scale(8))) }
@@ -267,50 +321,196 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
         val page = WorkbenchScrollPanel().apply {
             name = "ohmate.settings-section-$id"; isOpaque = false
             layout = BoxLayout(this, BoxLayout.Y_AXIS); border = JBUI.Borders.empty(14, 0, 12, 4)
-            add(fullWidth(JPanel(BorderLayout(JBUI.scale(8), 0)).apply {
+            if (heading.isNotEmpty()) add(fullWidth(JPanel(BorderLayout(JBUI.scale(8), 0)).apply {
                 isOpaque = false
                 add(WorkbenchStyles.label(heading, 0, true), BorderLayout.CENTER)
                 action?.let { add(WorkbenchStyles.centered(it), BorderLayout.EAST) }
-            })); gap(this)
+            }))
+            if (heading.isNotEmpty()) gap(this)
             configure(this); add(Box.createVerticalGlue())
             components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
         }
+        addSectionTab(id, tab, page)
+    }
+    private fun sectionComponent(id: String, tab: String, content: JComponent) {
+        val page = WorkbenchScrollPanel().apply {
+            name = "ohmate.settings-section-$id"; isOpaque = false
+            layout = BoxLayout(this, BoxLayout.Y_AXIS); border = JBUI.Borders.empty(14, 0, 12, 4)
+            add(settingsFullWidth(content)); add(Box.createVerticalGlue())
+            components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
+        }
+        addSectionTab(id, tab, page)
+    }
+    private fun addSectionTab(id: String, tab: String, page: JComponent) {
         sections[id] = tabs.tabCount
-        tabs.addTab(tab, JBScrollPane(page).apply {
+        val scroll = JBScrollPane(page).apply {
             name = "ohmate.settings-scroll-$id"; border = JBUI.Borders.empty()
             viewport.isOpaque = false; isOpaque = false
             horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
-        })
+        }
+        sectionScrolls[id] = scroll
+        tabs.addTab(tab, scroll)
     }
-    private fun contextSection(id: String, tab: String, title: String, enabled: JCheckBox, preview: JTextArea, editor: JBTextArea) {
-        section(id, tab, title) { page ->
-            page.add(WorkbenchStyles.note(if (id == "memory")
-                text("记录工程背景、约定与长期偏好，供所选模型参考。",
-                    "Project background, conventions and preferences for the selected model.")
+    private fun contextSection(id: String, tab: String, title: String, enabled: JComponent, preview: JTextArea, editor: JBTextArea) {
+        section(id, tab, "") { page ->
+            page.add(SettingsSection(title, if (id == "memory")
+                text("记录工程背景、约定与长期偏好，供所选模型参考。", "Project background, conventions and preferences for the selected model.")
                 else text("为模型建议补充工程约束，不改变确定性质量检查。",
                     "Project constraints for local suggestions. Deterministic quality checks are unchanged."))); gap(page)
-            page.add(enabled); gap(page)
-            page.add(fullWidth(WorkbenchSurface(8).apply {
-                layout = BoxLayout(this, BoxLayout.Y_AXIS)
-                add(preview); gap(this)
-                add(actions(WorkbenchStyles.button(text("编辑内容", "Edit content"), "ohmate.settings-$id-edit") {
-                    editContext(id, title, editor)
-                }, WorkbenchStyles.button(text("复核版本", "Review version"), "ohmate.settings-$id-review") {
-                    toolAction("$id-review")
+            page.add(fullWidth(SettingsCard().apply {
+                addRow(SettingsRow(title, "", enabled))
+                addRow(settingsFullWidth(JPanel(BorderLayout(0, JBUI.scale(8))).apply {
+                    isOpaque = false; border = JBUI.Borders.empty(10, 12)
+                    add(preview, BorderLayout.CENTER)
+                    add(actions(WorkbenchStyles.button(text("编辑内容", "Edit content"), "ohmate.settings-$id-edit") {
+                        editContext(id, title, editor)
+                    }, WorkbenchStyles.button(text("复核版本", "Review version"), "ohmate.settings-$id-review") {
+                        toolAction("$id-review")
+                    }), BorderLayout.SOUTH)
                 }))
-                components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
-            }))
-            gap(page); page.add(WorkbenchStyles.note(text(
-                "仅保存在当前工程 · 最多 16 KiB · 确认后自动保存",
+            })); gap(page)
+            page.add(WorkbenchStyles.note(text("仅保存在当前工程 · 最多 16 KiB · 确认后自动保存",
                 "This project only · Up to 16 KiB · Saved on confirmation")))
+            page.add(settingsStatus)
             if (id == "memory") page.add(actions(WorkbenchStyles.button(text("改进候选", "Candidates"), "ohmate.settings-evolution") {
                 toolAction("evolution")
             }))
         }
     }
+    private fun rulesSection() {
+        globalRulesHost.isOpaque = false; rulesHost.isOpaque = false
+        section("rules", text("规则", "Rules"), "") { page ->
+            page.add(fullWidth(SettingsCard().apply {
+                addRow(SettingsRow(text("规则长度限制", "Rules length"), "", rulesLength))
+            })); page.add(rulesLengthHint); gap(page)
+
+            page.add(SettingsSection(text("全局规则", "Global rules"),
+                text("在所有工程中生效，仅用于自定义 Agent；逐条启用或停用。",
+                    "Applies to every project and only custom Agents. Enable or disable each rule."),
+                settingsLink(text("新增规则", "Add rule"), "ohmate.settings-global-rules-create") { editRule(true, null) })); gap(page)
+            page.add(fullWidth(SettingsCard().apply {
+                add(settingsFullWidth(globalRulesHost))
+            })); page.add(globalRulesSummary); gap(page)
+
+            page.add(SettingsSection(text("工程规则", "Project rules"),
+                text("在当前工程中生效，仅用于自定义 Agent；逐条启用或停用。",
+                    "Applies to this project and only custom Agents. Enable or disable each rule."),
+                JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(8), 0)).apply {
+                    isOpaque = false
+                    add(settingsLink(text("新增规则", "Add rule"), "ohmate.settings-rules-create") { editRule(false, null) })
+                    add(settingsLink(text("导入规则", "Import rules"), "ohmate.settings-rules-import", ::importRules))
+                })); gap(page)
+            page.add(fullWidth(SettingsCard().apply {
+                add(settingsFullWidth(rulesHost))
+            })); page.add(rulesSummary); gap(page)
+            page.add(WorkbenchStyles.note(text("每条规则最多 16 KiB（UTF-8），每组最多 64 条；保存前会拒绝凭据、联系方式与设备标识。",
+                "Each rule is limited to 16 KiB (UTF-8), up to 64 per group; credentials, contact details and device identifiers are rejected.")))
+            renderRules()
+        }
+    }
+    private fun renderRules() {
+        if (loading) return
+        val options = state.snapshot()
+        renderRuleGroup(globalRulesHost, options.globalRules, true)
+        renderRuleGroup(rulesHost, options.rules, false)
+        rulesSummary.revalidate(); rulesSummary.repaint()
+    }
+    private fun renderRuleGroup(host: JPanel, entries: List<OhmatePreferences.RuleOptions>, global: Boolean) {
+        host.removeAll()
+        if (entries.isEmpty()) {
+            val links = mutableListOf(settingsLink(text("新增规则", "Add rule"),
+                if (global) "ohmate.settings-global-rules-create" else "ohmate.settings-rules-create") { editRule(global, null) })
+            if (!global) links += settingsLink(text("导入规则", "Import rules"), "ohmate.settings-rules-import", ::importRules)
+            host.add(SettingsEmptyState(text("当前暂无规则", "No rules yet"), *links.toTypedArray()))
+        } else {
+            host.add(JPanel().apply {
+                isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
+                entries.forEach { entry ->
+                    add(fullWidth(ruleCard(entry, global))); add(Box.createVerticalStrut(JBUI.scale(8)))
+                }
+            }, BorderLayout.CENTER)
+        }
+        host.revalidate(); host.repaint()
+    }
+    private fun ruleCard(entry: OhmatePreferences.RuleOptions, global: Boolean) = WorkbenchSurface(8).apply {
+        name = "ohmate.settings-rule-${entry.id}"
+        layout = BoxLayout(this, BoxLayout.Y_AXIS)
+        add(JPanel(BorderLayout(JBUI.scale(8), 0)).apply {
+            isOpaque = false
+            add(QualityText(entry.title, 12.5f, true).apply { foreground = WorkbenchStyles.text }, BorderLayout.CENTER)
+            add(JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(6), 0)).apply {
+                isOpaque = false
+                if (entry.builtin) add(WorkbenchStyles.tag(text("内置", "Built-in")))
+                add(WorkbenchSwitch(text("启用", "Enabled"), "ohmate.settings-rule-toggle-${entry.id}").apply {
+                    isSelected = entry.enabled
+                    addItemListener {
+                        if (!loading && it.stateChange != java.awt.event.ItemEvent.ITEM_STATE_CHANGED) return@addItemListener
+                        if (!loading) change { setRuleEnabled(global, entry.id, isSelected) }
+                    }
+                })
+            }, BorderLayout.EAST)
+        })
+        gap(this)
+        add(WorkbenchStyles.note(entry.text.take(280) + if (entry.text.length > 280) "…" else ""))
+        gap(this)
+        val buttons = mutableListOf(
+            WorkbenchStyles.button(text("编辑", "Edit"), "ohmate.settings-rule-edit-${entry.id}") { editRule(global, entry) })
+        if (!entry.builtin) buttons += WorkbenchStyles.button(text("删除", "Delete"),
+            "ohmate.settings-rule-remove-${entry.id}") {
+            change { val list = if (global) globalRules else rules; list.removeIf { it.id == entry.id } }
+        }.apply { foreground = WorkbenchStyles.danger }
+        add(actions(*buttons.toTypedArray()))
+        components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
+    }
+    private fun OhmatePreferences.Options.setRuleEnabled(global: Boolean, id: String, enabled: Boolean) {
+        val list = if (global) globalRules else rules
+        val index = list.indexOfFirst { it.id == id }
+        if (index >= 0) list[index] = list[index].copy(enabled = enabled)
+    }
+    private fun editRule(global: Boolean, entry: OhmatePreferences.RuleOptions?) {
+        if (dialogOpen) return
+        ruleTitle.text = entry?.title ?: text("新规则", "New rule")
+        val body = object : JBTextArea(8, 0) {
+            override fun updateUI() { super.updateUI(); font = WorkbenchStyles.font(12f) }
+        }.apply {
+            name = "ohmate.settings-rule-text"; text = entry?.text ?: ""
+            lineWrap = true; wrapStyleWord = true; font = WorkbenchStyles.font(12f)
+            background = WorkbenchStyles.canvas; foreground = WorkbenchStyles.text
+            border = JBUI.Borders.empty(6, 8)
+        }
+        val form = dialogForm()
+        field(form, text("规则标题", "Rule title"), ruleTitle)
+        form.add(WorkbenchStyles.label(text("规则正文", "Rule content"), -1)); gap(form)
+        form.add(JBScrollPane(body).apply {
+            preferredSize = JBUI.size(420, 200)
+            horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
+        })
+        gap(form); form.add(WorkbenchStyles.note(text("最多 16 KiB（UTF-8），取消不会修改内容。",
+            "Up to 16 KiB (UTF-8). Cancel leaves the content unchanged.")))
+        showEditor("rule", if (entry == null) text("新增规则", "Add rule") else text("编辑规则", "Edit rule"), form, ruleTitle) {
+            state.snapshot().apply {
+                val list = if (global) globalRules else rules
+                val next = OhmatePreferences.RuleOptions(entry?.id ?: java.util.UUID.randomUUID().toString(),
+                    ruleTitle.text.trim(), body.text, entry?.enabled ?: true, entry?.builtin ?: false)
+                val index = list.indexOfFirst { it.id == next.id }
+                if (index >= 0) list[index] = next else list.add(next)
+            }
+        }
+    }
+    private fun refreshRulesHint() {
+        rulesLengthHint.text = if (rulesLength.selectedIndex == 1)
+            text("仅填充必要规则，减少 Token 消耗；复杂工程可能缺少部分约束。", "Only essential rules are injected to reduce tokens; complex projects may miss some constraints.")
+        else text("生成代码时自动填充更多规则内容，帮助 AI 获得更好的回答效果（可能消耗更多 Token）。",
+            "Injects more rule content for better results (may consume more tokens).")
+        rulesLengthHint.revalidate(); rulesLengthHint.repaint()
+    }
     fun focusSection(id: String) {
         val select = { sections[id]?.let { tabs.selectedIndex = it }; Unit }
         if (SwingUtilities.isEventDispatchThread()) select() else SwingUtilities.invokeLater(select)
+    }
+    fun scrollToTop() {
+        val section = currentSection
+        SwingUtilities.invokeLater { sectionScrolls[section]?.verticalScrollBar?.value = 0 }
     }
     private fun selectedModel() = modelChoice.selectedItem as? OhmatePreferences.ModelOptions
 
@@ -344,10 +544,11 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
     private fun restoreEditors() {
         val options = state.snapshot()
         val selected = options.models.firstOrNull { it.id == selectedModel()?.id }
-        node.text = options.nodePath; modelName.text = selected?.name ?: ""
+        node.text = options.nodePath; cli.text = options.cliPath
+        modelName.text = selected?.name ?: ""
         endpoint.text = selected?.endpoint ?: ""; model.text = selected?.model ?: ""
         activeModel.isSelected = selected != null && selected.id == options.activeModelId
-        memory.text = options.memory; rules.text = options.rules
+        memory.text = options.memory
     }
     private fun refresh() {
         val selectedId = selectedModel()?.id
@@ -357,18 +558,14 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
             modelChoice.removeAllItems(); options.models.forEach(modelChoice::addItem)
             modelChoice.selectedItem = options.models.firstOrNull { it.id == selectedId }
                 ?: options.activeModel() ?: options.models.firstOrNull()
-            auto.isSelected = options.automatic; memoryEnabled.isSelected = options.memoryEnabled; rulesEnabled.isSelected = options.rulesEnabled
+            auto.isSelected = options.automatic; memoryEnabled.isSelected = options.memoryEnabled
             buildMode.selectedItem = options.buildMode; debugKitRequest.selectedItem = options.debugKitRequest
+            rulesLength.selectedIndex = if (options.rulesLength == "compact") 1 else 0
             restoreEditors()
         } finally { loading = false }
+        refreshRulesHint()
         refreshSummary()
-    }
-    fun resources(identity: com.google.gson.JsonObject?, failure: String?) {
-        bundleVersion.text = identity?.get("version")?.asString ?: text("资源不可用", "Resources unavailable")
-        bundleIdentity.text = if (identity == null) failure ?: text("资源未核验", "Resources not checked")
-        else text("内嵌资源校验通过", "Embedded resources verified") + "\nManifest SHA256: ${identity.get("manifestHash").asString}\n" +
-            identity.getAsJsonObject("resources").entrySet().joinToString("\n") { "${it.key}\n${it.value.asString}" }
-        revalidate(); repaint()
+        renderRules()
     }
     private fun refreshSummary() {
         val options = state.snapshot()
@@ -377,13 +574,21 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
             "No models. Scans and component docs remain available.")
         else text("${options.models.size}/16 个模型 · 当前：$active", "${options.models.size}/16 models · Active: $active")
         renderModels(options)
-        nodeSummary.text = if (options.nodePath.isEmpty()) text("Node 路径：自动发现", "Node path: Auto-detect")
-            else text("Node 路径：${options.nodePath}", "Node path: ${options.nodePath}")
+        nodePathRow.update(options.nodePath)
+        cliPathRow.update(options.cliPath)
+        mcp.updatePaths(options.nodePath, options.cliPath)
         fun contextSummary(value: String) = if (value.isEmpty()) text("尚未填写内容", "No content yet")
             else value.take(600) + (if (value.length > 600) "…" else "") + "\n\n" +
                 text("${value.toByteArray(Charsets.UTF_8).size} / 16384 字节", "${value.toByteArray(Charsets.UTF_8).size} / 16384 bytes")
         memorySummary.text = contextSummary(options.memory) + contextStatus(options, "memory")
-        rulesSummary.text = contextSummary(options.rules) + contextStatus(options, "rules")
+        val ruleBytes = options.rules.sumOf { it.text.toByteArray(Charsets.UTF_8).size }
+        rulesSummary.text = text("${options.rules.size} 条规则 · ${options.rules.count { it.enabled && it.text.isNotEmpty() }} 条启用 · $ruleBytes / 65536 字节",
+            "${options.rules.size} rules · ${options.rules.count { it.enabled && it.text.isNotEmpty() }} enabled · $ruleBytes / 65536 bytes") +
+            contextStatus(options, "rules")
+        val globalBytes = options.globalRules.sumOf { it.text.toByteArray(Charsets.UTF_8).size }
+        globalRulesSummary.text = text("${options.globalRules.size} 条规则 · ${options.globalRules.count { it.enabled && it.text.isNotEmpty() }} 条启用 · $globalBytes / 65536 字节",
+            "${options.globalRules.size} rules · ${options.globalRules.count { it.enabled && it.text.isNotEmpty() }} enabled · $globalBytes / 65536 bytes")
+        mcp.updatePaths(options.nodePath, options.cliPath)
         addModelButton.isEnabled = options.models.size < 16
         disableModelButton.isVisible = options.activeModelId.isNotEmpty()
         error.isVisible = error.text.isNotEmpty()
@@ -423,7 +628,13 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
                 layout = BoxLayout(this, BoxLayout.Y_AXIS)
                 add(QualityText(item.name, 12.5f, true).apply { foreground = WorkbenchStyles.text })
                 gap(this)
-                if (active) { add(WorkbenchStyles.tag(text("当前模型", "Active"))); gap(this) }
+                add(JPanel(WrapLayout().apply { hgap = JBUI.scale(6); vgap = JBUI.scale(6) }).apply {
+                    isOpaque = false; alignmentX = 0f
+                    add(WorkbenchStyles.tag(if (OhmatePreferences.isDeepSeek(item.endpoint))
+                        text("DeepSeek 官方", "DeepSeek official") else text("OpenAI 兼容 · 本地", "OpenAI-compatible · local")))
+                    if (active) add(WorkbenchStyles.tag(text("当前模型", "Active")))
+                })
+                gap(this)
                 val address = runCatching { OhmatePreferences.validate("", item.endpoint, item.model); item.endpoint }
                     .getOrElse { text("地址无效，请编辑", "Invalid endpoint. Please edit.") }
                 add(WorkbenchStyles.note("${item.model}\n$address"))
@@ -441,9 +652,27 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
             modelCards.add(Box.createVerticalStrut(JBUI.scale(10)))
         }
     }
-    fun runtimeStatus(value: String) {
-        coreSummary.text = "$value\n" + text("Core 随 JAR 分发，首次使用会校验本地资源。",
-            "Core ships in the JAR. Local resources are validated before use.")
+    fun status(value: String) { settingsStatus.text = value; settingsStatus.isVisible = value.isNotEmpty() }
+    private fun updateToolsSummary() {
+        toolsSummary.text = tools.text.lineSequence().firstOrNull { it.isNotBlank() } ?: text("尚未识别工具", "No tools detected")
+        toolsSummary.revalidate(); toolsSummary.repaint()
+    }
+    private fun showToolDetails() {
+        JOptionPane.showMessageDialog(this,
+            JBScrollPane(JBTextArea(tools.text, 20, 60).apply {
+                isEditable = false; lineWrap = true; wrapStyleWord = true
+                caretPosition = 0
+                accessibleContext.accessibleName = text("工具识别详情", "Detected tool details")
+            }), text("工具识别详情", "Detected tool details"), JOptionPane.PLAIN_MESSAGE)
+    }
+    fun showDefaultRules(result: JsonObject) {
+        val name = result.get("name")?.asString ?: "harmonyos-default.md"
+        val content = result.get("text")?.asString.orEmpty()
+        JOptionPane.showMessageDialog(this,
+            JBScrollPane(JBTextArea(content, 20, 60).apply {
+                isEditable = false; lineWrap = true; wrapStyleWord = true
+                accessibleContext.accessibleName = text("默认规则正文", "Default rules content")
+            }), name, JOptionPane.PLAIN_MESSAGE)
     }
 
     private fun field(form: JPanel, label: String, editor: JTextField) {
@@ -456,26 +685,50 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
     private fun dialogForm() = JPanel().apply {
         isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS); border = JBUI.Borders.empty(4)
     }
-    private fun editModel(id: String?, deepSeek: Boolean = false) {
+    private fun editModel(id: String?, preset: ModelPreset? = null, focusUrl: Boolean = false) {
         if (dialogOpen) return
         if (id == null && state.snapshot().models.size >= 16) {
             error.text = text("最多配置 16 个模型", "Up to 16 models"); return
         }
         val options = state.snapshot()
         val item = options.models.firstOrNull { it.id == id }
-        modelName.text = item?.name ?: if (deepSeek) "DeepSeek" else text("模型 ${options.models.size + 1}", "Model ${options.models.size + 1}")
-        endpoint.text = item?.endpoint ?: if (deepSeek) "https://api.deepseek.com" else ""
-        model.text = item?.model ?: if (deepSeek) "deepseek-flash" else ""
+        modelName.text = item?.name ?: preset?.name?.takeIf { it.isNotEmpty() }
+            ?: text("模型 ${options.models.size + 1}", "Model ${options.models.size + 1}")
+        endpoint.text = item?.endpoint ?: preset?.endpoint.orEmpty()
+        model.text = item?.model ?: preset?.model.orEmpty()
         activeModel.isSelected = item?.id == options.activeModelId || options.models.isEmpty()
         val form = dialogForm()
+        if (id == null) {
+            // 新增时先选服务商；选中只填充表单，保存仍走同一校验与确认流程。
+            var applying = true
+            val presets = SettingsSegmented(modelPresets.map { it.label },
+                modelPresets.map { "ohmate.settings-model-preset-${it.id}" }) { index ->
+                if (!applying) {
+                    val next = modelPresets[index]
+                    if (next.name.isNotEmpty()) modelName.text = next.name
+                    endpoint.text = next.endpoint
+                    model.text = next.model
+                    (if (next.endpoint.isNotEmpty()) model else endpoint).requestFocusInWindow()
+                }
+            }
+            form.add(WorkbenchStyles.label(text("服务商", "Provider"), -1).apply { foreground = WorkbenchStyles.muted })
+            form.add(Box.createVerticalStrut(JBUI.scale(4)))
+            form.add(fullWidth(presets)); gap(form)
+            val current = modelPresets.indexOfFirst { it.endpoint.isNotEmpty() && it.endpoint == endpoint.text }
+            presets.select(if (current >= 0) current else modelPresets.lastIndex)
+            applying = false
+        }
         field(form, text("显示名称", "Display name"), modelName)
         field(form, text("模型地址 · 本地 / DeepSeek", "Endpoint · Local / DeepSeek"), endpoint)
         field(form, text("模型 ID", "Model ID"), model)
         form.add(activeModel); gap(form)
-        form.add(WorkbenchStyles.note(text("本地地址使用 127.0.0.1 / ::1。DeepSeek 仅允许 https://api.deepseek.com（可带 /v1）。\n凭据读取 DEEPSEEK_API_KEY，或 macOS 钥匙串 io.ohmate.deepseek / default；不要把 API key 填入此表单。选用后会发送脱敏上下文至 DeepSeek。",
-            "Use 127.0.0.1 / ::1 locally, or https://api.deepseek.com (optional /v1).\nCredentials come from DEEPSEEK_API_KEY or macOS Keychain io.ohmate.deepseek / default. Do not enter an API key here. Selecting DeepSeek sends redacted context to its service.")))
-        showEditor("model", if (id == null) text("添加模型", "Add model") else text("编辑模型", "Edit model"),
-            form, modelName) {
+        form.add(WorkbenchStyles.note(text("OpenAI 兼容服务使用 127.0.0.1 / ::1 的 /v1 地址；DeepSeek 仅允许 https://api.deepseek.com（可带 /v1）。\n凭据读取 DEEPSEEK_API_KEY，或 macOS 钥匙串 io.ohmate.deepseek / default；不要把 API key 填入此表单。选用后会发送脱敏上下文至所选服务。",
+            "OpenAI-compatible servers use a 127.0.0.1 / ::1 /v1 endpoint; DeepSeek must be the official https://api.deepseek.com host (optional /v1).\nCredentials come from DEEPSEEK_API_KEY or macOS Keychain io.ohmate.deepseek / default. Do not enter an API key here. Redacted context is sent to the selected service.")))
+        showEditor("model", when {
+            id != null -> text("编辑模型", "Edit model")
+            focusUrl -> text("按 URL 添加模型", "Add model by URL")
+            else -> text("添加模型", "Add model")
+        }, form, if (focusUrl) endpoint else modelName) {
             state.proposeModel(id, modelName.text, endpoint.text, model.text, activeModel.isSelected)
         }
         val edited = state.snapshot().models.firstOrNull { next ->
@@ -483,21 +736,57 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
         }
         edited?.let { modelChoice.selectedItem = it }
     }
-    private fun editNode() {
+    private fun editPath(kind: String) {
         if (dialogOpen) return
-        node.text = state.snapshot().nodePath
+        val isNode = kind == "node"
+        val editor = if (isNode) node else cli
+        editor.text = if (isNode) state.snapshot().nodePath else state.snapshot().cliPath
         val form = dialogForm()
-        field(form, text("Node 绝对路径", "Absolute Node path"), node)
-        form.add(WorkbenchStyles.note(text("留空自动发现 Node 22+。",
-            "Leave empty to discover Node 22+.")))
-        showEditor("node", text("Node 路径", "Node path"), form, node) {
-            state.snapshot().copy(nodePath = node.text)
+        field(form, if (isNode) text("Node 绝对路径", "Absolute Node path") else text("DevEco CLI 绝对路径", "Absolute DevEco CLI path"), editor)
+        form.add(WorkbenchStyles.note(if (isNode) text("留空自动发现 Node 22+。", "Leave empty to discover Node 22+.")
+        else text("留空使用宿主安装的 DevEco CLI。", "Leave empty to use the host DevEco CLI.")))
+        showEditor(if (isNode) "node" else "cli", if (isNode) text("Node 路径", "Node path") else text("DevEco CLI 路径", "DevEco CLI path"), form, editor) {
+            if (isNode) state.snapshot().copy(nodePath = editor.text) else state.snapshot().copy(cliPath = editor.text)
         }
+    }
+    private fun importRules() {
+        if (dialogOpen) return
+        val chooser = JFileChooser().apply {
+            dialogTitle = text("导入规则文件（Markdown / 文本，≤16 KiB）", "Import a rules file (Markdown / text, ≤16 KiB)")
+            fileFilter = FileNameExtensionFilter(text("规则文本（.md / .txt）", "Rules text (.md / .txt)"), "md", "txt")
+        }
+        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return
+        runCatching {
+            val bytes = Files.readAllBytes(chooser.selectedFile.toPath())
+            require(bytes.size <= 16384) { text("规则文件超过 16 KiB", "Rules file exceeds 16 KiB") }
+            val decoded = Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+            require(!decoded.contains('\u0000')) { text("规则文件包含无效字符", "Rules file contains an invalid character") }
+            decoded
+        }.onSuccess { content ->
+            val title = chooser.selectedFile.nameWithoutExtension.trim().take(100)
+                .ifBlank { text("导入规则", "Imported rule") }
+            change {
+                rules.add(OhmatePreferences.RuleOptions(java.util.UUID.randomUUID().toString(), title, content, true))
+            }
+            status(text("已导入规则文件", "Rules file imported"))
+        }.onFailure { showFailure(it) }
+    }
+    private fun choosePath(kind: String) {
+        val chooser = JFileChooser().apply {
+            dialogTitle = if (kind == "node") text("选择 Node 可执行文件", "Select the Node executable")
+            else text("选择 DevEco CLI 可执行文件", "Select the DevEco CLI executable")
+            fileSelectionMode = JFileChooser.FILES_ONLY
+        }
+        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return
+        val path = chooser.selectedFile.absolutePath
+        change { if (kind == "node") nodePath = path else cliPath = path }
     }
     private fun editContext(id: String, title: String, editor: JBTextArea) {
         if (dialogOpen) return
         val options = state.snapshot()
-        editor.text = if (id == "memory") options.memory else options.rules
+        editor.text = options.memory
         editor.accessibleContext.accessibleName = title
         val form = dialogForm()
         form.add(JBScrollPane(editor).apply {
@@ -506,9 +795,7 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
         })
         gap(form); form.add(WorkbenchStyles.note(text("最多 16 KiB（UTF-8），取消不会修改内容。",
             "Up to 16 KiB (UTF-8). Cancel leaves the content unchanged.")))
-        showEditor(id, title, form, editor) {
-            state.snapshot().let { if (id == "memory") it.copy(memory = editor.text) else it.copy(rules = editor.text) }
-        }
+        showEditor(id, title, form, editor) { state.snapshot().copy(memory = editor.text) }
     }
     private fun showEditor(id: String, title: String, form: JPanel, focus: JComponent, candidate: () -> OhmatePreferences.Options) {
         if (dialogOpen) return
@@ -525,7 +812,7 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
                 }
                 override fun createCenterPanel(): JComponent = form.apply {
                     components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
-                    if (id != "memory" && id != "rules") preferredSize = Dimension(JBUI.scale(420), preferredSize.height)
+                    if (id != "memory") preferredSize = Dimension(JBUI.scale(420), preferredSize.height)
                 }
                 override fun getPreferredFocusedComponent(): JComponent = focus
                 override fun doOKAction() {
@@ -554,10 +841,14 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
             "Settings changed in another window. Your draft is retained; reload and compare.")
         if ("CONFIG_BUSY" in message) return text("配置正在保存，请稍后重试。", "Settings are being saved. Try again shortly.")
         if ("CONFIG_NOT_READY" in message) return text("共享配置尚未加载，请检查 Core 连接。", "Shared settings are not loaded. Check Core.")
+        if ("CONFIG_PRIVATE" in message || "CONTEXT_PRIVATE" in message) return text("规则包含凭据、联系方式或设备标识，请移除后保存。",
+            "Rules contain credentials, contact details or device identifiers. Remove them before saving.")
+        if ("CONFIG_RULES" in message) return text("规则长度设置无效，请重新选择。", "Invalid rules length setting.")
         if ("CONFIG_" in message) return text("配置未保存，草稿已保留。请检查配置文件或 Core 连接。",
             "Settings were not saved. Your draft is retained. Check the config file or Core connection.")
         return when (message) {
         "Node 请填写绝对路径或留空自动发现" -> text("Node 请填写绝对路径或留空自动发现", "Enter an absolute Node path or leave it empty.")
+        "DevEco CLI 请填写绝对路径或留空自动发现" -> text("DevEco CLI 请填写绝对路径或留空自动发现", "Enter an absolute CLI path or leave it empty.")
         "最多配置 16 个模型" -> text("最多配置 16 个模型", "Up to 16 models.")
         "模型标识不能重复" -> text("模型标识不能重复", "Model identifiers must be unique.")
         "请填写模型名称、地址与 ID" -> text("请填写模型名称、地址与 ID", "Enter a model name, endpoint and ID.")
@@ -568,8 +859,14 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
             text("模型地址仅允许数字回环或 DeepSeek 官方 HTTPS，无认证、查询或片段",
                 "Use a numeric loopback address or official DeepSeek HTTPS without credentials, query or fragment.")
         "活动模型不存在，请重新选择" -> text("活动模型不存在，请重新选择", "Select an existing active model.")
-        "记忆和规则每项最多 16 KiB" -> text("记忆和规则每项最多 16 KiB", "Memory and rules are limited to 16 KiB each.")
-        "记忆和规则含无效字符" -> text("记忆和规则含无效字符", "Memory or rules contain an invalid character.")
+        "记忆最多 16 KiB" -> text("记忆最多 16 KiB", "Memory is limited to 16 KiB.")
+        "记忆含无效字符" -> text("记忆含无效字符", "Memory contains an invalid character.")
+        "全局规则最多 64 条", "工程规则最多 64 条" -> text("每组规则最多 64 条", "Up to 64 rules per group.")
+        "全局规则标识不能重复", "工程规则标识不能重复" -> text("规则标识不能重复", "Rule identifiers must be unique.")
+        "全局规则请填写规则标题", "工程规则请填写规则标题" -> text("请填写规则标题", "Enter a rule title.")
+        "每条规则正文最多 16 KiB" -> text("每条规则正文最多 16 KiB", "Each rule is limited to 16 KiB.")
+        "全局规则正文合计最多 64 KiB", "工程规则正文合计最多 64 KiB" ->
+            text("每组规则正文合计最多 64 KiB", "Rules in a group are limited to 64 KiB in total.")
         "模型名称、地址与 ID 不能含控制字符" ->
             text("模型名称、地址与 ID 不能含控制字符", "Model fields must not contain control characters.")
         "模型不存在，请重新选择" -> text("模型不存在，请重新选择", "Select an existing model.")

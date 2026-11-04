@@ -3,6 +3,7 @@ import path from 'node:path';
 import { contentHash, stableHash, CORE_VERSION, type TextSnapshot } from '@ohmate/contracts';
 import { discoverParser, projectContext } from '@ohmate/core';
 import type { ProjectAgentConfig } from '../storage/config.js';
+import { composeRulesText } from '../storage/config.js';
 import { managedDirectory, readBounded } from '../storage/files.js';
 import { sourcePath } from '../tools/source.js';
 import type { MemoryEnvironment } from './metadata.js';
@@ -29,6 +30,6 @@ export async function memoryEnvironment(root: string, config: ProjectAgentConfig
     } catch (error) { if (strict) throw error; }
   }
   return { scope: contentHash(root), sdkHash: stableHash({ parser, products: context.products, status: context.status }),
-    rulesHash: stableHash({ text: config.rules.text, core: CORE_VERSION,
+    rulesHash: stableHash({ text: composeRulesText(config.rules), core: CORE_VERSION,
       policy: context.configuration, policyHash: context.configurationHashes['ohmate.config.json5'] ?? null }), sourceHashes };
 }

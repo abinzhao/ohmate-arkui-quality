@@ -13,7 +13,9 @@ public class ModelMigrationCheck {
         var legacy = new OhmatePreferences.Options();
         legacy.getModels().add(new OhmatePreferences.ModelOptions("local", "本地", "http://127.0.0.1:11434/v1", "local"));
         legacy.setActiveModelId("trae-cli");
-        legacy.setMemory("工程记忆\n原样保留"); legacy.setRules("规则"); legacy.setMemoryEnabled(true);
+        legacy.setMemory("工程记忆\n原样保留");
+        legacy.getRules().add(new OhmatePreferences.RuleOptions("project-rules", "工程规则", "规则", true, false));
+        legacy.setMemoryEnabled(true);
         var xml = XmlSerializer.serialize(legacy);
         xml.addContent(new Element("option").setAttribute("name", "traeEnabled").setAttribute("value", "true"));
         xml.addContent(new Element("option").setAttribute("name", "futureField").setAttribute("value", "retain"));

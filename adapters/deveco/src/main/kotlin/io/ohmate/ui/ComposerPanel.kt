@@ -78,8 +78,12 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     private val tags = JPanel(WrapLayout().apply { hgap = JBUI.scale(4); vgap = JBUI.scale(3) }).apply {
         name = "ohmate.selected-tags"; isOpaque = false; isVisible = false
     }
+    // 图三/需求：命令与正文同一行展示；命令只显示中文描述，原始标识保留在提示中。
     private val commandChip = chip(commandTag, "ohmate.remove-command") {
         draft.removeCommand(); task.selectedIndex = -1; updateTags()
+    }
+    private val commandHost = JPanel(BorderLayout()).apply {
+        isOpaque = false; add(commandChip, BorderLayout.NORTH)
     }
     private val fileChip = chip(reference, "ohmate.remove-reference") { clearReference() }
     var skillKey: String? = null; private set
@@ -161,7 +165,8 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         add(JPanel(BorderLayout(0, 3)).apply {
             isOpaque = false; add(context, BorderLayout.NORTH); add(error, BorderLayout.SOUTH)
         }, BorderLayout.NORTH)
-        inputRow.add(tags, BorderLayout.NORTH); inputRow.add(inputScroll, BorderLayout.CENTER); add(inputRow, BorderLayout.CENTER)
+        inputRow.add(tags, BorderLayout.NORTH); inputRow.add(commandHost, BorderLayout.WEST)
+        inputRow.add(inputScroll, BorderLayout.CENTER); add(inputRow, BorderLayout.CENTER)
         // 原型 composer-toolbar：左侧 + | 范围 | 更多，右侧模型与发送；窄宽度时模型单独占一行，范围标签先收缩。
         val leading = listOf(addContext, divider, scope, more)
         val gap = { JBUI.scale(4) }
@@ -227,7 +232,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         model.toolTipText = WorkbenchText.text("本地模型 · 扫描与文档无需模型", "Local model · scans and docs need no model")
         leading.forEach(bottom::add); bottom.add(stop); bottom.add(model)
         bottom.add(send); add(bottom, BorderLayout.SOUTH)
-        tags.add(commandChip); tags.add(fileChip); tags.add(skillChip); tags.add(attachmentChip); updateTags()
+        tags.add(fileChip); tags.add(skillChip); tags.add(attachmentChip); updateTags()
         model.addActionListener { if (!refreshing) selectModel((model.selectedItem as? OhmatePreferences.ModelOptions)?.id ?: "") }
         val cell = DefaultListCellRenderer().apply { putClientProperty("html.disable", true) }
         model.renderer = ListCellRenderer { list, value, index, selected, focus ->
@@ -344,7 +349,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             if ("/${next.query.trim()}" in choices.values) { popup.isVisible = false; return }
             showSuggestions(choices.entries.filter { it.value.contains(next.query, true) || it.key.contains(next.query, true) ||
                 WorkbenchText.localize(it.key).contains(next.query, true) }
-                .map { Suggestion("${it.value}   ${WorkbenchText.localize(it.key)}", it.value) })
+                .map { Suggestion("${WorkbenchText.localize(it.key)}   ${it.value}", it.value) })
         } else {
             popup.isVisible = false
             files(next.query.trimStart('"')) { paths ->
@@ -391,7 +396,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         override fun paintComponent(g: Graphics) { background = WorkbenchStyles.tint(WorkbenchStyles.accent); super.paintComponent(g) }
         override fun getPreferredSize(): Dimension {
             val size = super.getPreferredSize()
-            val available = (this@ComposerPanel.width - this@ComposerPanel.insets.left - this@ComposerPanel.insets.right) / 2 - JBUI.scale(8)
+            val available = ((this@ComposerPanel.width - this@ComposerPanel.insets.left - this@ComposerPanel.insets.right) * 0.60).toInt() - JBUI.scale(12)
             return Dimension(minOf(size.width, available.coerceAtLeast(JBUI.scale(60))), size.height)
         }
     }.apply {
@@ -403,12 +408,15 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     }
     private fun updateTags() {
         draftRevision++
-        commandTag.text = draft.command.orEmpty()
-        commandTag.toolTipText = choices.entries.firstOrNull { it.value == draft.command }?.key?.let(WorkbenchText::localize)
-        commandChip.isVisible = draft.command != null
+        val command = draft.command
+        val label = command?.let { value -> choices.entries.firstOrNull { it.value == value }?.key?.let(WorkbenchText::localize) ?: value }
+        commandTag.text = label.orEmpty()
+        commandTag.toolTipText = if (command != null) WorkbenchText.text("任务：", "Task: ") + command else null
+        commandTag.accessibleContext.accessibleName = commandTag.toolTipText
+        commandChip.isVisible = command != null
         fileChip.isVisible = reference.text.isNotEmpty()
         skillChip.isVisible = skillKey != null; attachmentChip.isVisible = attachment != null
-        tags.isVisible = commandChip.isVisible || fileChip.isVisible || skillChip.isVisible || attachmentChip.isVisible
+        tags.isVisible = fileChip.isVisible || skillChip.isVisible || attachmentChip.isVisible
         resizeInput(); updateSend(); revalidate(); repaint()
     }
     val selectedFile: String? get() = draft.file

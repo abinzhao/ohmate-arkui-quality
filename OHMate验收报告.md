@@ -31,8 +31,8 @@
 | 新版真机签名运行 | 经显式授权执行`devecocli signature generate --product default`；`devecocli build --modules debugkit entry --build-mode debug`（65任务，含SignHap）；`devecocli run --device "HUAWEI Pura 70 Pro+" --skip-build` | App installed successfully、EntryAbility start ability successfully、Smoke: PASS。验证后工程`build-profile.json5`恢复为签名前用户原状，签名材料仅存于`~/.ohos/config`；签名HAP的设备运行只覆盖API26，不代表API20 |
 | 真机Rawheap链路 | 真机`hidumper --mem-jsheap <pid> --gc --raw`，经hiview取`hidumper-jsheap-*.rawheap`（17,211,571字节）；`heavy rawheap`转换→`heavy heap`单快照聚类 | 转换完成：标准heapsnapshot 15,540,564字节、138,195节点/606,794边；聚类报告堆总大小10.05MB。证明真机Rawheap采集与转换链路可用；单快照聚类不构成泄漏结论或持有链验收 |
 | 真机功耗Trace链路 | 授权后自动执行触控场景（计数10次1→11、往返滑动），采集power/sched/freq/idle/workq及ace/graphic Trace；按pid=61710派生应用Trace并运行`govern power` | 管线跑通：PID与boot时钟锚点绑定成功，输出5项POWER-ACTIVITY-REVIEW静态发现、100个计数点；结果状态为incomplete。缺失：具名仪器/系统能耗读数、bundle级功耗系统事件（hisysevent历史查询为空）、跨线程派生后完整应用帧仅1帧。CPU占用、事件次数不换算电量，**真机能耗仍未验收** |
-| 隔离DevEco工具走查 | `pnpm test:ide validationHostTools pluginZip`，`pnpm test:host --live-host` | 页间读取取消、三轮工具操作、真实Skill目录/正文/选择、真实工程治理、结果/技术详情、历史搜索清除通过 |
-| 实际宿主布局矩阵 | `pnpm test:ide validationHostTools validationHostPresentation`，`pnpm test:host --live-host --presentation` | 18个页面/状态 × 260/460/920px × 浅色/深色/High Contrast × 100/125/150%字号，共486组合通过。覆盖首页、5个设置Tab、3个工具分组、Skill/MCP、知识、扩展、候选、文档、结果/技术详情和历史；截图复核长模型、换行字段和主按钮。使用宿主动作/组件绘制，不等同物理输入或读屏 |
+| 隔离DevEco工具走查 | `pnpm test:ide validationHostTools`，`pnpm test:host --live-host` | 通过：页间跳转立即废弃读取；三轮设置/工具/依赖/分析器状态与真实Bridge终态；真实Skill目录/正文/绑定选择；真实工程治理、可读报告与技术详情；历史搜索/清除保留原任务。前两次失败均由`.ohmate/agent/threads`达到100上限返回`THREAD_LIMIT`，清理本次自产线程后复验通过 |
+| 实际宿主布局矩阵 | `pnpm test:ide validationHostPresentation`，`pnpm test:host --live-host --presentation` | 17个页面/状态 × 260/460/920px × 100/125/150%字号 × 深色/浅色/高对比3套主题，共459组合通过并生成459张截图。宿主安装8套主题（Darcula、IntelliJ、IntelliJ Light、Light、Light with Light Header、Dark、High Contrast、macOS Light），其中3套进入矩阵。覆盖首页、6个设置Tab、3个工具分组、知识、扩展、候选、文档、结果/技术详情和历史；使用宿主动作/组件绘制，不等同物理输入或读屏 |
 
 Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能据此证明真实设备流畅度或功耗达标。Release采集构建在完成ArkTS编译和HAP输出后被既有ReleaseGuard阻断，原因为缺少行为/体积证据；该构建不计为release验收通过。
 
@@ -57,7 +57,7 @@ Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能
 |---|---|---|
 | 深度诊断 | 五类内置分析37项验证通过；真机Rawheap采集→转换→单快照聚类链路已在API26真机跑通 | 双快照增长比较、完整定位链、真实持有链及持锁注释设备格式仍待补 |
 | CAP-01～07、功耗后台 | 八项共享分析51项通过；真机功耗Trace的PID/时钟锚点分析管线跑通并输出静态发现 | 回调/动态分派/跨调用对象副作用仍受限；缺具名能耗读数与bundle级系统事件，同条件能耗未验收 |
-| IDE视觉与交互 | 486组宿主布局通过；新版插件重启激活，人工实测拼音上屏与旁白基础走查通过 | 全部业务输入状态、HarmonyOS设备端无障碍、焦点全量走查及量化对比度仍待补 |
+| IDE视觉与交互 | 459组宿主布局通过；新版插件重启激活，人工实测拼音上屏与旁白基础走查通过 | 全部业务输入状态、HarmonyOS设备端无障碍、焦点全量走查及量化对比度仍待补 |
 | MVP修复边界 | 已移除源码Quick Fix，扫描只返回人工建议；26项回归通过 | 旧报告字段仅供兼容读取；工程接入事务仍保留 |
 | 文档内聚 | 产品设计、技术方案、里程碑、README与FAQ已在项目根维护；构建与运行无外部产品分析目录依赖 | 后续正式验收取得新证据时同步分项状态 |
 
@@ -79,5 +79,7 @@ Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能
 ## 尚未验证
 
 最低API20真机仍缺（本次真机为API26）；具名仪器/系统能耗读数与bundle级功耗事件未取得，真机能耗未验收；Rawheap仅完成单快照转换，缺双快照增长与真实持有链；输入法与旁白仅完成macOS新版实例的人工基础走查，HarmonyOS设备端无障碍与量化对比度未验；release构建仍被ReleaseGuard阻断；其他操作系统安装及Qoder实际宿主仍需补证。跨函数候选、资源事件导入与真实动态持有证明分开验收。独立指标仍无合格冻结集。完整实现与正式指标各有独立出口；任一必需出口未完成均不能标记整体完成。
+
+服务卡片：`entry` 已声明 `type=form` 扩展并解析 `form_config.json`（默认 `2*4`、`supportDimensions` 扩展为 `2*2/2*4/4*4`、`updateEnabled=true`、`updateDuration=1`）。2026-11-04 在模拟器（OpenHarmony 7.0.0.105 / API26）复验：HAP 内含 `ets/widgets.abc`（4136B）、`ets/widget/component_collection.json` 与表单配置，安装后 `bm dump` 可见 form 扩展；添加卡片触发 `onAddForm`，三个尺寸分别收到 `dimension: 2/3/4`，预览出现 3 个尺寸档位，渲染器按 `525×525`、`1146×525`、`1146×1197` 分配布局，**尺寸适配的声明与布局分配通过**；`onAddForm` 返回真实数据后 `formJsInfo.formData.size=57`，**数据传递链路通过**；刷新定时器已注册（`AddFormTimer duration:1800000`），`onUpdateForm` 已补充实现并通过 `formProvider.updateForm` 回写，**30 分钟周期刷新本轮未观测**。但内容区在 V1/V2、动态/静态四种组合下均为纯白：渲染器输出 `FormFrontendDeclarative run page url = ets/widget/pages/WidgetCard` 后无绘制，且 formrendererservice 的 ArkCompiler 在 ArkUI 状态管理脚本初始化时报 `ReferenceError: NativeCustomSpan is not defined` 与 `ReferenceError: NativeGestureStyle is not defined`，判定为**模拟器 ArkTS 卡片渲染环境缺陷**，真机渲染仍未验证。元服务：`AppScope/app.json5` 未设置 `bundleType`，`installationFree=false`，`bm dump` 的 `bundleType` 为 0（普通 app），**免安装分发与上架限制本地不可验证**。
 
 本次真机原始证据保存在仓库外`../OHMate-真机补证-20261103/`（Rawheap原件与转换结果、空闲/活动Trace、功耗记录与分析、界面截图、时间锚点清单MANIFEST.txt）；工程配置已恢复签名前原状，工程内临时证据已清理。

@@ -16,10 +16,16 @@ test('legacy TRAE selection migrates to no model, retaining all other models and
   assert.equal(migrated.activeModelId, '');
   assert.equal(migrated.models.length, 1);
   assert.equal(migrated.memory.text, legacy.memory);
-  assert.equal(migrated.rules.text, legacy.rules);
+  assert.equal(migrated.rules.entries[0].text, legacy.rules);
   assert.equal(migrated.memory.enabled, false);
   assert.equal(migrated.models[0].provider.type, 'local');
   assert.equal(JSON.stringify(migrated).includes('/old/cli'), false);
+});
+test('default global rules are available to the settings UI', async () => {
+  const result = await runtime.configurationRequest(os.tmpdir(), { operation: 'rules.default' });
+  assert.equal(result.name, 'harmonyos-default.md');
+  assert.ok(result.text.includes('ArkTS'));
+  await assert.rejects(runtime.configurationRequest(os.tmpdir(), { operation: 'rules.default', extra: true }), /RUNTIME_ARGUMENT/);
 });
 test('empty and missing active models are not silently replaced', () => {
   assert.equal(typeof runtime.migrateLegacyOptions, 'function');

@@ -15,12 +15,14 @@ internal class SettingsDraft {
     fun commit(candidate: OhmatePreferences.Options) {
         val next = candidate.detached()
         require(next.nodePath.none(Char::isISOControl)) { "Node 请填写绝对路径或留空自动发现" }
+        require(next.cliPath.none(Char::isISOControl)) { "DevEco CLI 请填写绝对路径或留空自动发现" }
         next.models.forEach {
             require(it.name.none(Char::isISOControl) && it.endpoint.none(Char::isISOControl) && it.model.none(Char::isISOControl)) {
                 "模型名称、地址与 ID 不能含控制字符"
             }
         }
         next.nodePath = next.nodePath.trim()
+        next.cliPath = next.cliPath.trim()
         OhmatePreferences.validate(next)
         working = next
     }

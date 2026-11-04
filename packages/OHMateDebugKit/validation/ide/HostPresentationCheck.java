@@ -84,18 +84,15 @@ public class HostPresentationCheck {
             controller.getClass().getMethod("selectTask", task.getClass()).invoke(controller, task);
             ((AbstractButton) named(root, page.equals("result-details") ? "ohmate.show-evidence" : "ohmate.show-result")).doClick(0);
         } else {
-            String destination = page.startsWith("tools-") ? "runtime-tools" : page.startsWith("capabilities-") ? "capabilities" : page;
+            String destination = page.startsWith("tools-") ? "runtime-tools" : page;
             controller.getClass().getMethod("settingsTool", String.class).invoke(controller, destination);
             if (page.startsWith("tools-"))
                 ((JComboBox<?>) named(root, "ohmate.tool-group")).setSelectedIndex(Integer.parseInt(page.substring(6)));
-            if (page.startsWith("capabilities-"))
-                ((JTabbedPane) named(root, "ohmate.capabilities-tabs")).setSelectedIndex(Integer.parseInt(page.substring(13)));
         }
     }
     private static boolean pageReady(Container root, String page) throws Exception {
         String name = page.startsWith("settings-") ? "ohmate.settings-tabs" :
             page.startsWith("tools-") ? "ohmate.tool-run" :
-            page.startsWith("capabilities-") ? "ohmate.capabilities-tabs" :
             page.startsWith("result") ? "ohmate.reader" :
             page.equals("history") ? "ohmate.history-search" : "ohmate." + page;
         var content = named(root, name);
@@ -233,8 +230,8 @@ public class HostPresentationCheck {
                         passed.add(name + "/home font=" + input.getFont().getSize2D());
                         return null;
                     });
-                    for (String page : new String[]{"settings-0", "settings-1", "settings-2", "settings-3", "settings-4",
-                            "tools-0", "tools-1", "tools-2", "capabilities-0", "capabilities-1",
+                    for (String page : new String[]{"settings-0", "settings-1", "settings-2", "settings-3", "settings-4", "settings-5",
+                            "tools-0", "tools-1", "tools-2",
                             "knowledge", "extensions", "evolution", "documents", "result", "result-details", "history"}) {
                         ui(() -> { open(root, page); return null; });
                         settled(() -> pageReady(root, page), page + "/" + name);

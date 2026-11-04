@@ -170,6 +170,28 @@ test('team library file rejects malformed data and symlinks without partial appl
     assert.equal((await core.loadFaultRuleLibrary(root)).counts.team, 1);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
+test('project scan covers service cards and atomic service identity without inventing card behavior', async () => {
+  const context = await core.projectContext(projectRoot, {
+    'AppScope/app.json5': '{ app: { bundleType: "atomicService" } }'
+  });
+  assert.equal(context.status, 'ready');
+  assert.equal(context.bundleType, 'atomicService');
+  const run = await core.scan({ projectRoot, targetApi: 26, files: [], scanScope: 'project' });
+  const dimension = run.data.qualityDimensions.find(d => d.id === 'component-spec');
+  const config = 'entry/src/main/resources/base/profile/form_config.json';
+  assert.ok(dimension.checkedFiles.includes(config));
+  assert.ok(dimension.missing.some(message => /服务卡片/.test(message)));
+  assert.equal(run.findings.some(f => f.ruleId.startsWith('CARD-FORM')), false);
+  const app = JSON.stringify({ app: { bundleType: 'atomicService' } });
+  const invalid = JSON.stringify({ forms: [{ name: 'card', description: 'd', src: 'ets/widget/pages/WidgetCard.ets',
+    uiSyntax: 'arkts', defaultDimension: '4*4', supportDimensions: ['2*4'] }] });
+  const run2 = await core.scan({ projectRoot, targetApi: 26, files: [], scanScope: 'project', qualityFiles: [
+    { file: 'AppScope/app.json5', text: app, revision: 'test', contentHash: contentHash(app) },
+    { file: config, text: invalid, revision: 'test', contentHash: contentHash(invalid) }] });
+  const dimension2 = run2.data.qualityDimensions.find(d => d.id === 'component-spec');
+  assert.ok(dimension2.missing.some(message => /元服务/.test(message)));
+  assert.ok(run2.findings.some(f => f.ruleId === 'CARD-FORM-DIMENSION'));
+});
 const exportAt = process.argv.indexOf('--export');
 if (exportAt >= 0) {
   const output = process.argv[exportAt + 1];

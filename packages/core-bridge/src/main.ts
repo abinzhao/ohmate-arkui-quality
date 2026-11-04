@@ -7,7 +7,7 @@ import { KnowledgeIndex, redact } from '@ohmate/core';
 import { createTextModel, decisionModel, configurationRequest, modelSnapshot, ProjectRuntime, AnalysisPool, runAnalysisWorker,
   type AgentInput, type AnalysisTask } from '@ohmate/agent-runtime';
 import { ToolchainService, SkillLibrary, McpManager, loadProjectSkills, WorkbenchQueries, ProjectMemory, EvolutionService,
-  type EvolutionPlan, type MemoryReviewPlan, type ExtensionControlPlan } from '@ohmate/agent-runtime';
+  MarketService, type EvolutionPlan, type MemoryReviewPlan, type ExtensionControlPlan } from '@ohmate/agent-runtime';
 
 const version = RUNTIME_PROTOCOL_VERSION;
 if (!isMainThread) await runAnalysisWorker(workerData);
@@ -24,6 +24,7 @@ else {
   let knowledge: Promise<KnowledgeIndex> | undefined;
   const loadKnowledge = () => knowledge ??= KnowledgeIndex.load(knowledgePath);
   const workbench = new WorkbenchQueries(process.cwd(), loadKnowledge);
+  const market = new MarketService(process.cwd());
   const memory = new ProjectMemory(process.cwd());
   const evolution = new EvolutionService(process.cwd(), loadKnowledge);
   let skills: Promise<SkillLibrary> | undefined;
@@ -128,6 +129,35 @@ else {
           (registry, signal) => payload.operation === 'mcp.execute' ? mcp.configure(registry, signal) : toolchain.register(registry, toolId, signal),
           { signal, onApproval: approval => event(task, 'running', 'approval',
             { agentEvent: { phase: 'approval-request', text: '请核对本次操作范围', approval } }) });
+        finish(task, { payload: { toolResult } }, toolResult.status === 'requiresApproval' ? 'incomplete' : toolResult.status);
+      } else if (payload.operation === 'market.skills' || payload.operation === 'market.mcps') {
+        if (Object.keys(payload).some(key => !['operation', 'keyword', 'pageNum', 'pageSize'].includes(key)) ||
+          payload.keyword !== undefined && typeof payload.keyword !== 'string' ||
+          payload.pageNum !== undefined && !Number.isSafeInteger(payload.pageNum) ||
+          payload.pageSize !== undefined && !Number.isSafeInteger(payload.pageSize)) throw Error('RUNTIME_ARGUMENT');
+        const query = { keyword: payload.keyword as string | undefined,
+          pageNum: payload.pageNum as number | undefined, pageSize: payload.pageSize as number | undefined };
+        finish(task, { payload: { page: payload.operation === 'market.skills' ? await market.skills(query) : await market.mcps(query) } });
+      } else if (payload.operation === 'market.detail' || payload.operation === 'market.preview') {
+        if (Object.keys(payload).some(key => !['operation', 'kind', 'key'].includes(key)) ||
+          !['skill', 'mcp'].includes(String(payload.kind)) || typeof payload.key !== 'string' || payload.key.length > 128)
+          throw Error('RUNTIME_ARGUMENT');
+        const result = payload.operation === 'market.detail' ?
+          { item: payload.kind === 'skill' ? await market.skillDetail(payload.key) : await market.mcpDetail(payload.key) } :
+          payload.kind === 'skill' ? await market.previewSkill(payload.key) : await market.previewMcp(payload.key);
+        finish(task, { payload: { market: result } });
+      } else if (payload.operation === 'market.apply') {
+        if (Object.keys(payload).some(key => !['operation', 'plan', 'package'].includes(key)) || !payload.plan ||
+          typeof payload.plan !== 'object' || payload.package !== undefined &&
+          (!payload.package || typeof payload.package !== 'object' || typeof (payload.package as Record<string, unknown>).name !== 'string' ||
+            typeof (payload.package as Record<string, unknown>).version !== 'string')) throw Error('RUNTIME_ARGUMENT');
+        const plan = payload.plan as ExtensionControlPlan;
+        const pkg = payload.package as { name: string; version: string } | undefined;
+        const toolResult = await runtime.runTool(request.identity!, 'extensions.install', {}, async registry => {
+          if (await market.register(registry, plan, pkg) !== 'extensions.install') throw Error('RUNTIME_ARGUMENT');
+        }, { signal, onApproval: approval => event(task, 'running', 'approval',
+          { agentEvent: { phase: 'approval-request', text: '确认市场安装来源、版本与目标目录', approval } }) });
+        await mcp.reconcile();
         finish(task, { payload: { toolResult } }, toolResult.status === 'requiresApproval' ? 'incomplete' : toolResult.status);
       } else if (payload.operation === 'thread.read') {
         if (typeof payload.threadId !== 'string' || Object.keys(payload).some(key => !['operation', 'threadId'].includes(key)))
@@ -236,7 +266,7 @@ else {
     for (const task of active.values()) task.controller.abort(Error('CANCELLED'));
     active.clear();
     shutdownPromise = (async () => {
-      try { await runtime.close(); } finally { await Promise.allSettled(transactions); }
+      try { await runtime.close(); } finally { await Promise.allSettled([...transactions, market.close()]); }
     })();
     return shutdownPromise;
   };

@@ -23,10 +23,7 @@ class TaskHomePanel(choose: (String) -> Unit) : JPanel(BorderLayout()) {
             Entry("book", text("生成组件与方法文档", "Generate component and method docs"),
                 text("公开契约、调用示例与 Previewer 渲染", "Public contracts, usage examples and Previewer rendering"), "/docs", "ohmate.home-task-1"),
             Entry("bug", text("根据崩溃现场分析可能的根因", "Analyze likely root causes from a crash"),
-                text("现场事实、候选原因与验证建议", "Facts, candidate causes and verification steps"), "/crash", "ohmate.home-task-2"),
-            Entry("bug", text("深度诊断", "Deep diagnostics"), text("卡死、内存、句柄、符号与帧耗时", "Freeze, heap, descriptors, symbols and frame timing"), "deep", "ohmate.home-deep"),
-            Entry("scan", text("质量治理", "Quality governance"), text("变更、测试、权限、包体与运行健康", "Changes, tests, permissions, size and runtime health"), "governance", "ohmate.home-governance"),
-            Entry("package", text("能力中心", "Capabilities"), text("Skill 工作流与 MCP 接入", "Skill workflows and MCP connections"), "capabilities", "ohmate.home-capabilities"))
+                text("现场事实、候选原因与验证建议", "Facts, candidate causes and verification steps"), "/crash", "ohmate.home-task-2"))
         val guide = listOf(
             Entry("folder", text("确认分析范围", "Confirm the scope"),
                 text("检查工程、产品与当前文件；分析前不会修改源码。", "Check the project, product and current file. Nothing is modified before analysis."),

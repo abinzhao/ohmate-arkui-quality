@@ -7,7 +7,8 @@ export async function memoryCommand(command: Command, host: CliHost, io: CliIO) 
   const memory = new ProjectMemory(host.root);
   if (command.name === 'memory show') {
     const config = await new ConfigStore(host.root).read(), { userContext: _text, ...snapshot } = await memory.resolve([], config);
-    return outcome({ ...snapshot, memory: config.memory, rules: config.rules });
+    return outcome({ ...snapshot, memory: config.memory, globalRules: config.globalRules, rules: config.rules,
+      rulesLength: config.rulesLength });
   }
   const kind = command.args[0];
   if (kind !== 'memory' && kind !== 'rules') throw Error('CLI_ARGUMENT: 请选择memory或rules');

@@ -17,7 +17,7 @@ import javax.swing.event.DocumentEvent
  */
 class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(BorderLayout()) {
     companion object {
-        val SUB_PAGES = setOf("settings", "documents", "knowledge", "extensions", "runtime-tools", "evolution", "capabilities")
+        val SUB_PAGES = setOf("settings", "documents", "knowledge", "extensions", "runtime-tools", "evolution")
     }
     private val backgroundText = WorkbenchStyles.label("", -2)
     private val backgroundTask = WorkbenchStyles.quiet(WorkbenchStyles.button(WorkbenchText.text("返回当前任务", "Return to task"),
@@ -41,14 +41,13 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         controller::projectMenu, controller::supportMenu)
     val result = TaskResultPanel(controller::navigateFinding, controller::retryTask, controller::exportReport,
         controller::applyPlan, controller::crashSource, controller::decide, controller::referenceEvidence, controller::associateCrashSource)
-    val preferences = PreferencesPanel(controller::saveSettings, controller::discoverTools, controller::settingsTool)
+    val preferences = PreferencesPanel(controller::saveSettings, controller::discoverTools, controller::settingsTool,
+        controller::runtimeQuery, controller::chooseSkill, controller::importExtension, controller.projectPath)
     val documents = DocumentPanel(controller::generateDocuments, controller::previewDocument, controller::previewComponent,
         { updateTitle(controller.state.selectedTask) }, controller::exportDocuments)
     val knowledge = KnowledgePanel(controller::runtimeQuery)
     val extensions = ExtensionsPanel(controller::runtimeQuery, controller::importExtension)
     val runtimeTools = RuntimeToolsPanel(controller::runtimeQuery, controller.projectPath)
-    val capabilities: CapabilityPanel = CapabilityPanel(controller::runtimeQuery, controller::chooseSkill,
-        { controller.settingsTool("extensions") }, controller.projectPath)
     val evolution = EvolutionPanel(controller::runtimeQuery)
     val history = JBList(DefaultListModel<QualityTask>()).apply {
         name = "ohmate.history"; selectionMode = ListSelectionModel.SINGLE_SELECTION
@@ -94,14 +93,34 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         name = "ohmate.workbench"; background = WorkbenchStyles.canvas; minimumSize = JBUI.size(WorkbenchTokens.minimumWidth, 360)
         cards.add(TaskHomePanel(controller::homeTask), "home"); cards.add(result, "result")
         chat.add(cards, BorderLayout.CENTER)
-        chat.add(JPanel(BorderLayout(0, JBUI.scale(8))).apply {
-            isOpaque = false; border = JBUI.Borders.empty(8, 16, 10, 16)
+        // 图三标注：深度诊断/质量治理固定到输入区上方，跨任务与结果页始终可见。
+        val quickBar = object : JPanel(WrapLayout().apply { hgap = JBUI.scale(8); vgap = 0 }) {
+            override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+        }.apply {
+            isOpaque = false; name = "ohmate.quick-bar"
+            listOf(
+                Triple("deep", WorkbenchText.text("深度诊断", "Deep diagnostics"), "ohmate.quick-deep"),
+                Triple("governance", WorkbenchText.text("质量治理", "Quality governance"), "ohmate.quick-governance")
+            ).forEach { (command, label, id) ->
+                add(WorkbenchStyles.button(label, id) { controller.homeTask(command) }.apply {
+                    icon = WorkbenchIcons.get(if (command == "deep") "bug" else "scan", 13, WorkbenchStyles.accent)
+                    iconTextGap = JBUI.scale(5)
+                    putClientProperty("ohmate.ghost", true)
+                    foreground = WorkbenchStyles.muted
+                    font = WorkbenchStyles.font(11f)
+                    border = JBUI.Borders.empty(4, 8)
+                    toolTipText = label
+                })
+            }
+        }
+        chat.add(JPanel(BorderLayout(0, JBUI.scale(6))).apply {
+            isOpaque = false; border = JBUI.Borders.empty(6, 16, 10, 16)
+            add(quickBar, BorderLayout.NORTH)
             add(composer, BorderLayout.CENTER)
         }, BorderLayout.SOUTH)
         pages.add(chat, "chat"); pages.add(preferences, "settings"); pages.add(documents, "documents")
         pages.add(knowledge, "knowledge"); pages.add(extensions, "extensions")
         pages.add(runtimeTools, "runtime-tools")
-        pages.add(capabilities, "capabilities")
         pages.add(evolution, "evolution")
         main.add(backgroundBanner, BorderLayout.NORTH)
         main.add(pages, BorderLayout.CENTER)
@@ -245,7 +264,6 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
             "knowledge" -> WorkbenchText.text("本地知识", "Local knowledge")
             "extensions" -> WorkbenchText.text("扩展与 MCP", "Extensions & MCP")
             "runtime-tools" -> WorkbenchText.text("分析与工具", "Analysis & tools")
-            "capabilities" -> WorkbenchText.text("能力中心", "Capabilities")
             "evolution" -> WorkbenchText.text("改进候选", "Improvement candidates")
             "result" -> task?.label?.let(WorkbenchText::localize) ?: "OHMate"
             else -> "OHMate"

@@ -5,6 +5,7 @@ import { contentHash, stableHash, type TextSnapshot } from '@ohmate/contracts';
 
 export interface ProjectContext {
   root: string; projectId: string; inputHash: string; status: 'ready' | 'not-project' | 'incomplete';
+  bundleType?: string;
   products: { name: string; targetApi?: number; compatibleApi?: number }[];
   modules: { name: string; path: string; type: string; targets: { name: string; products: string[] }[] }[];
   buildModes: string[]; productionProducts: string[];
@@ -72,7 +73,9 @@ export async function projectContext(root: string, overrides: Record<string, str
     };
     const profile = await load('build-profile.json5') as BuildProfile;
     await load('oh-package.json5');
-    await load('AppScope/app.json5');
+    const app = await load('AppScope/app.json5') as { app?: { bundleType?: unknown } };
+    // 元服务在 app.json5 声明 bundleType；保留原值，不推断免安装或上架限制。
+    if (typeof app.app?.bundleType === 'string' && app.app.bundleType.trim()) result.bundleType = app.app.bundleType.trim();
     result.configurationHashes['hvigorfile.ts'] = contentHash(overrides['hvigorfile.ts'] ??
       await fs.readFile(await withinRoot(root, 'hvigorfile.ts'), 'utf8'));
     for (const product of profile.app?.products ?? []) {
@@ -120,8 +123,9 @@ export async function projectContext(root: string, overrides: Record<string, str
     }
   } catch (error) { result.errors.push(`工程配置无法解析：${error instanceof Error ? error.message : 'unknown'}`); }
   result.status = result.errors.length || result.missing.length ? 'incomplete' : 'ready';
-  result.inputHash = stableHash({ products: result.products, modules: result.modules, buildModes: result.buildModes,
-    configuration: result.configuration, configurationHashes: result.configurationHashes, productionProducts: result.productionProducts });
+  result.inputHash = stableHash({ bundleType: result.bundleType, products: result.products, modules: result.modules,
+    buildModes: result.buildModes, configuration: result.configuration, configurationHashes: result.configurationHashes,
+    productionProducts: result.productionProducts });
   return result;
 }
 /** 文件发现与磁盘快照有显式上限；任何读取/截断问题保留，消费者不能推断全量通过。 */

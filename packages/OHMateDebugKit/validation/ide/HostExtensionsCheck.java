@@ -96,8 +96,8 @@ public class HostExtensionsCheck {
     private static void openExtensions() throws Exception {
         click("ohmate.open-settings");
         await("settings", () -> control("ohmate.settings-tabs") != null);
-        ui(() -> { ((JTabbedPane) control("ohmate.settings-tabs")).setSelectedIndex(1); return null; });
-        click("ohmate.settings-extensions");
+        ui(() -> { ((JTabbedPane) control("ohmate.settings-tabs")).setSelectedIndex(5); return null; });
+        click("ohmate.mcp-manage");
         await("catalog ready", () -> control("ohmate.extension-install") != null && control("ohmate.extension-install").isEnabled());
     }
     private static JsonObject select(String id) throws Exception {

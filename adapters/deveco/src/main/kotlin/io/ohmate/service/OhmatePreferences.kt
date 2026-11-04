@@ -11,13 +11,24 @@ class OhmatePreferences {
     data class ModelOptions(var id: String = "", var name: String = "", var endpoint: String = "", var model: String = "") {
         override fun toString() = name.ifEmpty { model }
     }
-    data class Options(var nodePath: String = "", var endpoint: String = "", var model: String = "", var automatic: Boolean = true,
+    data class RuleOptions(var id: String = "", var title: String = "", var text: String = "",
+                           var enabled: Boolean = true, var builtin: Boolean = false) {
+        override fun toString() = title.ifEmpty { id }
+    }
+    data class Options(var nodePath: String = "", var cliPath: String = "", var endpoint: String = "", var model: String = "",
+                       var automatic: Boolean = true,
                        var product: String = "", var models: MutableList<ModelOptions> = mutableListOf(),
-                       var activeModelId: String = "", var memory: String = "", var rules: String = "",
-                       var memoryEnabled: Boolean = false, var rulesEnabled: Boolean = false,
+                       var activeModelId: String = "", var memory: String = "",
+                       var globalRules: MutableList<RuleOptions> = mutableListOf(),
+                       var rules: MutableList<RuleOptions> = mutableListOf(),
+                       var memoryEnabled: Boolean = false,
+                       var rulesLength: String = "full",
                        var buildMode: String = "debug", var debugKitRequest: String = "auto",
                        var revision: Long = 0, var shared: JsonObject? = null, var contextStatus: JsonObject? = null) {
-        fun detached() = copy(models = models.map { it.copy() }.toMutableList(), shared = shared?.deepCopy(), contextStatus = contextStatus?.deepCopy())
+        fun detached() = copy(models = models.map { it.copy() }.toMutableList(),
+            globalRules = globalRules.map { it.copy() }.toMutableList(),
+            rules = rules.map { it.copy() }.toMutableList(),
+            shared = shared?.deepCopy(), contextStatus = contextStatus?.deepCopy())
         fun activeModel() = models.firstOrNull { it.id == activeModelId }
     }
     @Volatile private var options = Options()
@@ -50,9 +61,26 @@ class OhmatePreferences {
             require(options.models.none { it.id == "trae-cli" }) { "模型 ID 为保留值" }
             require(options.buildMode in setOf("debug", "release")) { "构建模式必须是 debug 或 release" }
             require(options.debugKitRequest in setOf("auto", "on", "off")) { "Debug Kit 构建请求必须是 auto/on/off" }
-            require(options.memory.toByteArray(Charsets.UTF_8).size <= 16384 &&
-                options.rules.toByteArray(Charsets.UTF_8).size <= 16384) { "记忆和规则每项最多 16 KiB" }
-            require(!options.memory.contains('\u0000') && !options.rules.contains('\u0000')) { "记忆和规则含无效字符" }
+            require(options.rulesLength in setOf("full", "compact")) { "规则长度限制必须是 full 或 compact" }
+            require(options.cliPath.isEmpty() || Path.of(options.cliPath).isAbsolute && !options.cliPath.contains('\u0000')) {
+                "DevEco CLI 请填写绝对路径或留空自动发现"
+            }
+            require(options.memory.toByteArray(Charsets.UTF_8).size <= 16384) { "记忆最多 16 KiB" }
+            require(!options.memory.contains('\u0000')) { "记忆含无效字符" }
+            validateRules("全局规则", options.globalRules)
+            validateRules("工程规则", options.rules)
+        }
+        private fun validateRules(label: String, entries: List<RuleOptions>) {
+            require(entries.size <= 64) { "${label}最多 64 条" }
+            require(entries.map { it.id }.distinct().size == entries.size) { "${label}标识不能重复" }
+            entries.forEach {
+                require(it.id.matches(Regex("[A-Za-z0-9_.:-]{1,128}")) && it.title.isNotBlank() &&
+                    it.title.length <= 100 && it.title.none(Char::isISOControl)) { "${label}请填写规则标题" }
+                require(!it.text.contains('\u0000') && it.text.toByteArray(Charsets.UTF_8).size <= 16384) {
+                    "每条规则正文最多 16 KiB"
+                }
+            }
+            require(entries.sumOf { it.text.toByteArray(Charsets.UTF_8).size } <= 65536) { "${label}正文合计最多 64 KiB" }
         }
         fun isDeepSeek(endpoint: String) =
             endpoint.matches(Regex("https://api\\.deepseek\\.com(?::443)?(?:/v1)?/?"))

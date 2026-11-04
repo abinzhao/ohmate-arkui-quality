@@ -8,9 +8,18 @@ const localizationSource = 'harmonyos-localization-kit/text/14-localization-reso
 const themeSource = 'harmonyos-arkui-theme/text/03-app-color-mode-and-theme-switching.md';
 const dependencySource = 'HarmonyOS oh-package-lock.json5 lockfileVersion 3; local project-patterns dependency graph';
 interface ResourceEntry { name: string; value: unknown }
+interface ExtensionDeclaration {
+  name?: string; type?: string; srcEntry?: string;
+  metadata?: { name?: string; resource?: string }[];
+}
+/** 服务卡片只认 module.json5 的 form 扩展声明；未声明 metadata 时保留缺口，不猜配置文件。 */
+export interface QualityForm {
+  module: string; ability: string; srcEntry?: string; configFile?: string; config?: TextSnapshot;
+}
 export async function readQualityProject(root: string, limits: QualityLimits, overrides: TextSnapshot[], signal?: AbortSignal) {
   const reader = new QualityReader(root, limits, overrides, signal);
   const modules: string[] = [];
+  const forms: QualityForm[] = [];
   const archiveOwners = new Map<string, TextSnapshot>();
   if (await reader.init()) {
     for (const file of ['build-profile.json5', 'oh-package.json5', 'hvigorfile.ts', 'AppScope/app.json5']) await reader.read(file, true);
@@ -27,11 +36,27 @@ export async function readQualityProject(root: string, limits: QualityLimits, ov
         if (modules.includes(relative)) continue;
         await reader.read(`${relative}/src/main/module.json5`, true);
         const declaration = reader.files.find(file => file.file === `${relative}/src/main/module.json5`);
-        if (!declaration || !['entry', 'feature', 'har', 'shared'].includes(JSON5.parse(declaration.text).module?.type)) {
+        const moduleDeclaration = declaration ? JSON5.parse(declaration.text)?.module : undefined;
+        if (!declaration || !['entry', 'feature', 'har', 'shared'].includes(moduleDeclaration?.type)) {
           reader.missingInput(relative, '没有真实 module.json5 类型', 'No valid module.json5 type');
           continue;
         }
         modules.push(relative);
+        for (const extension of (moduleDeclaration.extensionAbilities ?? []) as ExtensionDeclaration[]) {
+          checkCancelled(signal);
+          if (extension?.type !== 'form') continue;
+          const ability = typeof extension.name === 'string' ? extension.name : '';
+          const profile = extension.metadata?.find(item => item?.name === 'ohos.extension.form')?.resource;
+          const name = typeof profile === 'string' ? /^\$profile:([A-Za-z0-9_-]+)$/.exec(profile)?.[1] : undefined;
+          if (!name) {
+            forms.push({ module: relative, ability, srcEntry: extension.srcEntry });
+            continue;
+          }
+          const configFile = `${relative}/src/main/resources/base/profile/${name}.json`;
+          await reader.read(configFile, true);
+          forms.push({ module: relative, ability, srcEntry: extension.srcEntry, configFile,
+            config: reader.files.find(file => file.file === configFile) });
+        }
         await reader.read(`${relative}/oh-package.json5`, true);
         await reader.read(`${relative}/oh-package-lock.json5`);
         await reader.walk(`${relative}/src/main/resources`);
@@ -56,14 +81,21 @@ export async function readQualityProject(root: string, limits: QualityLimits, ov
     for (const override of overrides) if (!reader.identities.some(file => file.file === override.file))
       reader.missingInput(override.file, '质量快照不在已识别扫描范围内', 'Quality snapshot is outside the identified scan scope');
   }
+  let bundleType: string | undefined;
+  const app = reader.files.find(file => file.file === 'AppScope/app.json5');
+  if (app) try {
+    const value = JSON5.parse(app.text)?.app?.bundleType;
+    if (typeof value === 'string' && value.trim()) bundleType = value.trim();
+  } catch { /* 配置无法解析时由上下文/工程分析报告缺口，这里不补造身份。 */ }
   reader.identities.sort((a, b) => a.file.localeCompare(b.file));
-  return { reader, modules, archiveOwners };
+  return { reader, modules, archiveOwners, forms, bundleType };
 }
 export function analyzeQualityProject(analysis: QualityAnalysis, reader: QualityReader, modules: string[], limits: QualityLimits,
-  archiveOwners: Map<string, TextSnapshot>) {
+  archiveOwners: Map<string, TextSnapshot>, forms: QualityForm[] = [], bundleType?: string) {
   analysis.data.qualityInputs = { files: reader.identities, missing: reader.missing, missingEn: reader.missingEn };
   const files = new Map(reader.files.map(file => [file.file, file]));
-  function missing(id: 'dependencies' | 'ohpm-size' | 'localization' | 'color-modes', zh: string, en: string, incomplete = false) {
+  function missing(id: 'dependencies' | 'ohpm-size' | 'localization' | 'color-modes' | 'component-spec',
+    zh: string, en: string, incomplete = false) {
     analysis.missing(id, zh, en);
     if (incomplete) { analysis.run.status = 'incomplete'; analysis.run.missing.push(zh); }
   }
@@ -71,7 +103,7 @@ export function analyzeQualityProject(analysis: QualityAnalysis, reader: Quality
     try { return JSON5.parse(snapshot.text); }
     catch { missing('dependencies', `${snapshot.file}: JSON5 无法解析`, `${snapshot.file}: JSON5 could not be parsed`, true); return; }
   }
-  function add(id: 'dependencies' | 'ohpm-size' | 'localization' | 'color-modes', file: TextSnapshot, rule: string,
+  function add(id: 'dependencies' | 'ohpm-size' | 'localization' | 'color-modes' | 'component-spec', file: TextSnapshot, rule: string,
     zh: string, en: string, suggestion: string, suggestionEn: string, versions: string, confidence = 1) {
     // JSON parsers do not expose source spans. The full document is a truthful, navigable evidence range.
     analysis.add(id, file, { start: 0, end: file.text.length }, rule, id === 'localization' || id === 'color-modes' ? 'attribute' : 'structure',
@@ -251,6 +283,90 @@ export function analyzeQualityProject(analysis: QualityAnalysis, reader: Quality
       `${module}: Only string entries in the default resource root were compared; plurals, media, qualified matching and translation semantics were not verified`);
     missing('color-modes', `${module}: 仅比较默认资源根固定颜色；图片、别名解析和真机对比度未验证`,
       `${module}: Only fixed colors in the default resource root were compared; images, aliases and device contrast were not verified`);
+  }
+  // 服务卡片：只核对 module.json5 声明与 form_config.json 结构；运行时刷新、尺寸与真机渲染未验证。
+  for (const form of forms) {
+    const declaration = reader.files.find(file => file.file === `${form.module}/src/main/module.json5`);
+    if (!form.configFile) {
+      if (declaration) {
+        analysis.checked('component-spec', declaration.file);
+        add('component-spec', declaration, 'CARD-FORM-CONFIG-MISSING',
+          `${form.module}: 服务卡片 ${form.ability || '(未命名)'} 未声明 ohos.extension.form 的 $profile 配置`,
+          `${form.module}: Form extension ${form.ability || '(unnamed)'} declares no ohos.extension.form $profile`,
+          '在 form 扩展的 metadata 中声明 ohos.extension.form 并指向真实 form_config.json；不推断卡片运行时行为。',
+          'Declare ohos.extension.form metadata with a real form_config.json; runtime card behavior is not inferred.',
+          'HarmonyOS form extension metadata', 0.9);
+      }
+      missing('component-spec', `${form.module}: 服务卡片 ${form.ability || '(未命名)'} 的 form_config.json 未能定位`,
+        `${form.module}: form_config.json for ${form.ability || '(unnamed)'} could not be located`);
+      continue;
+    }
+    const config = form.config;
+    if (!config) {
+      missing('component-spec', `${form.module}: 已声明 ${form.configFile}，但文件未读取`,
+        `${form.module}: ${form.configFile} is declared but was not read`, true);
+      continue;
+    }
+    analysis.checked('component-spec', form.configFile);
+    let value: { forms?: unknown };
+    try { value = JSON.parse(config.text); }
+    catch {
+      add('component-spec', config, 'CARD-FORM-CONFIG-INVALID', `${form.configFile}: JSON 无法解析`,
+        `${form.configFile}: JSON could not be parsed`,
+        '按 form_config.json 结构修正后重新扫描；不补造卡片配置。', 'Fix the form_config.json structure and rescan; no card config is inferred.',
+        'HarmonyOS form_config.json', 0.9);
+      continue;
+    }
+    const cards = Array.isArray(value?.forms) ? value.forms : [];
+    if (!cards.length) {
+      add('component-spec', config, 'CARD-FORM-CONFIG-INVALID', `${form.configFile}: 缺少非空 forms 数组`,
+        `${form.configFile}: The forms array is missing or empty`,
+        '为每个服务卡片声明 forms 条目；空配置不能证明卡片可用。', 'Declare one forms entry per card; an empty config does not prove a usable card.',
+        'HarmonyOS form_config.json', 0.9);
+      continue;
+    }
+    for (let index = 0; index < cards.length; index++) {
+      const card = cards[index];
+      if (!card || typeof card !== 'object' || Array.isArray(card)) {
+        add('component-spec', config, 'CARD-FORM-CONFIG-INVALID', `${form.configFile}: forms[${index}] 不是对象`,
+          `${form.configFile}: forms[${index}] is not an object`,
+          '按 form_config.json 结构修正条目。', 'Fix the entry structure in form_config.json.', 'HarmonyOS form_config.json', 0.9);
+        continue;
+      }
+      const entry = card as Record<string, unknown>;
+      const label = typeof entry.name === 'string' && entry.name.trim() ? entry.name : `forms[${index}]`;
+      for (const key of ['name', 'description', 'src', 'uiSyntax', 'defaultDimension'] as const) {
+        if (typeof entry[key] !== 'string' || !(entry[key] as string).trim())
+          add('component-spec', config, 'CARD-FORM-CONFIG-FIELD', `${form.configFile}: ${label} 缺少有效 ${key}`,
+            `${form.configFile}: ${label} lacks a valid ${key}`,
+            '补齐卡片声明字段；不根据缺失字段推断卡片能力。', 'Complete the card declaration; missing fields do not establish card capability.',
+            'HarmonyOS form_config.json', 0.9);
+      }
+      const dimensions = Array.isArray(entry.supportDimensions) ? entry.supportDimensions.filter(item => typeof item === 'string') : [];
+      if (!dimensions.length)
+        add('component-spec', config, 'CARD-FORM-CONFIG-FIELD', `${form.configFile}: ${label} 缺少非空 supportDimensions`,
+          `${form.configFile}: ${label} lacks a non-empty supportDimensions`,
+          '声明卡片支持的尺寸集合。', 'Declare the supported card dimensions.', 'HarmonyOS form_config.json', 0.9);
+      if (typeof entry.src === 'string' && entry.src.trim() && !/\.ets$/.test(entry.src))
+        add('component-spec', config, 'CARD-FORM-SOURCE', `${form.configFile}: ${label} 的 src 不是 ETS 页面`,
+          `${form.configFile}: ${label} src is not an ETS page`,
+          '卡片 UI 必须指向 .ets 页面；相对路径边界需由构建确认。', 'Card UI must reference an .ets page; the build must confirm path resolution.',
+          'HarmonyOS form_config.json', 0.85);
+      if (typeof entry.defaultDimension === 'string' && entry.defaultDimension.trim() && dimensions.length &&
+        !dimensions.includes(entry.defaultDimension))
+        add('component-spec', config, 'CARD-FORM-DIMENSION', `${form.configFile}: ${label} 的 defaultDimension 不在 supportDimensions 中`,
+          `${form.configFile}: ${label} defaultDimension is not listed in supportDimensions`,
+          '保持默认尺寸在支持集合内；真机布局仍需验证。', 'Keep the default dimension inside the supported set; device layout still requires verification.',
+          'HarmonyOS form_config.json', 0.9);
+    }
+  }
+  if (forms.length) missing('component-spec', '服务卡片仅核对声明与表单配置结构；刷新、尺寸适配、预览与真机渲染未验证',
+    'Service cards are limited to declaration and form-config structure; refresh, sizing, preview and device rendering were not verified');
+  if (bundleType === 'atomicService') {
+    const app = reader.files.find(file => file.file === 'AppScope/app.json5');
+    if (app) analysis.checked('component-spec', app.file);
+    missing('component-spec', '元服务按 AppScope/app.json5 的 bundleType 识别；免安装分发、包体预算与上架限制未验证',
+      'Atomic services are identified by bundleType in AppScope/app.json5; install-free distribution, size budgets and store limits were not verified');
   }
   for (const id of ['dependencies', 'ohpm-size', 'localization', 'color-modes'] as const) {
     for (let i = 0; i < reader.missing.length; i++) missing(id, reader.missing[i], reader.missingEn[i]);

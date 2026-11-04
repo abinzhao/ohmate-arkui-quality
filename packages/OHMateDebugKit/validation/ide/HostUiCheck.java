@@ -418,10 +418,11 @@ public class HostUiCheck {
         click("ohmate.open-settings");
         await("settings", () -> named(root, "ohmate.preferences").isShowing());
         title("设置", "Settings");
-        tabs(4);
-        await("bundle identity", () -> text("ohmate.settings-bundle-identity").contains("SHA"));
-        check(!ui(() -> text("ohmate.settings-bundle-identity")).contains("不可用"), "bundle identity failure");
-        passed.add("settings-bundle-identity");
+        tabs(3);
+        await("rules policy", () -> named(root, "ohmate.settings-rules-length") != null);
+        check(((JComboBox<?>) named(root, "ohmate.settings-rules-length")).getItemCount() == 2, "rules length choices");
+        check(named(root, "ohmate.settings-global-rules-create") != null, "global rules can be added");
+        passed.add("settings-rules-policy");
         tabs(1);
         click("ohmate.settings-knowledge");
         title("本地知识", "Local knowledge");
@@ -430,14 +431,13 @@ public class HostUiCheck {
         click("ohmate.knowledge-search");
         await("knowledge search", () -> named(root, "ohmate.knowledge-search").isEnabled() &&
             ((JList<?>) named(root, "ohmate.knowledge-entries")).getModel().getSize() > 0);
-        ui(() -> { ((JList<?>) named(root, "ohmate.knowledge-entries")).setSelectedIndex(0); return null; });
-        click("ohmate.knowledge-read");
         await("knowledge original", () -> !text("ohmate.knowledge-original").isBlank());
         snapshot("knowledge");
         passed.add("bundled-catalog-search-hash-read");
         click("ohmate.back");
         title("设置", "Settings");
-        click("ohmate.settings-extensions");
+        tabs(5);
+        click("ohmate.mcp-manage");
         title("扩展与 MCP", "Extensions & MCP");
         await("extensions", () -> named(root, "ohmate.extensions").isShowing());
         snapshot("extensions");

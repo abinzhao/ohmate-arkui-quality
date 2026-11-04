@@ -11,10 +11,11 @@ import java.nio.file.Path
 /** 原生表单投影保留 Runtime 字段；校验、迁移和写事务只在共享 ConfigStore 中实现。 */
 object AgentConfigCodec {
     fun decode(config: JsonObject): OhmatePreferences.Options {
-        require(config.get("schemaVersion").asInt == 1 && config.get("revision").asLong >= 0)
+        require(config.get("schemaVersion").asInt == 2 && config.get("revision").asLong >= 0)
         val selection = config.getAsJsonObject("selection")
         return OhmatePreferences.Options(
             nodePath = config.getAsJsonObject("tools").get("nodePath").asString,
+            cliPath = config.getAsJsonObject("tools").get("cliPath")?.asString ?: "",
             automatic = selection.get("automatic").asBoolean, product = selection.get("product").asString,
             models = config.getAsJsonArray("models").map { element ->
                 val model = element.asJsonObject; val provider = model.getAsJsonObject("provider")
@@ -24,12 +25,19 @@ object AgentConfigCodec {
             activeModelId = config.get("activeModelId").asString,
             memory = config.getAsJsonObject("memory").get("text").asString,
             memoryEnabled = config.getAsJsonObject("memory").get("enabled").asBoolean,
-            rules = config.getAsJsonObject("rules").get("text").asString,
-            rulesEnabled = config.getAsJsonObject("rules").get("enabled").asBoolean,
+            globalRules = ruleEntries(config.getAsJsonObject("globalRules")),
+            rules = ruleEntries(config.getAsJsonObject("rules")),
+            rulesLength = config.get("rulesLength")?.asString ?: "full",
             buildMode = selection.get("buildMode").asString, debugKitRequest = selection.get("debugKitRequest").asString,
             revision = config.get("revision").asLong, shared = config.deepCopy()
         ).also { OhmatePreferences.validate(it) }
     }
+    private fun ruleEntries(group: JsonObject): MutableList<OhmatePreferences.RuleOptions> =
+        group.getAsJsonArray("entries").map { element ->
+            val entry = element.asJsonObject
+            OhmatePreferences.RuleOptions(entry.get("id").asString, entry.get("title").asString,
+                entry.get("text").asString, entry.get("enabled").asBoolean, entry.get("builtin")?.asBoolean ?: false)
+        }.toMutableList()
     fun encode(options: OhmatePreferences.Options): JsonObject {
         OhmatePreferences.validate(options)
         val config = checkNotNull(options.shared?.deepCopy()) { "CONFIG_NOT_READY: 共享配置尚未加载" }
@@ -45,14 +53,29 @@ object AgentConfigCodec {
             })
         } })
         config.getAsJsonObject("tools").addProperty("nodePath", options.nodePath)
+        config.getAsJsonObject("tools").addProperty("cliPath", options.cliPath)
+        config.addProperty("rulesLength", options.rulesLength)
         config.getAsJsonObject("selection").apply {
             addProperty("automatic", options.automatic); addProperty("product", options.product)
             addProperty("buildMode", options.buildMode); addProperty("debugKitRequest", options.debugKitRequest)
         }
         config.getAsJsonObject("memory").apply { addProperty("text", options.memory); addProperty("enabled", options.memoryEnabled) }
-        config.getAsJsonObject("rules").apply { addProperty("text", options.rules); addProperty("enabled", options.rulesEnabled) }
+        config.add("globalRules", ruleGroup(options.globalRules, config.getAsJsonObject("globalRules")))
+        config.add("rules", ruleGroup(options.rules, config.getAsJsonObject("rules")))
         return config
     }
+    /** 条目数组由表单重建；已有元数据随共享配置保留，保存后由 Runtime 按正文变化重算。 */
+    private fun ruleGroup(entries: List<OhmatePreferences.RuleOptions>, previous: JsonObject?): JsonObject =
+        JsonObject().apply {
+            add("entries", JsonArray().apply { entries.forEach { entry ->
+                add(JsonObject().apply {
+                    addProperty("id", entry.id); addProperty("title", entry.title); addProperty("text", entry.text)
+                    addProperty("enabled", entry.enabled)
+                    if (entry.builtin) addProperty("builtin", true)
+                })
+            } })
+            previous?.get("metadata")?.takeUnless { it.isJsonNull }?.let { add("metadata", it.deepCopy()) }
+        }
 
     /** 启动 Node 之前仅投影路径，避免“需要 Node 才能读取 Node 设置”；不导入其余字段、不写旧文件。 */
     fun bootstrapNode(root: Path): String {

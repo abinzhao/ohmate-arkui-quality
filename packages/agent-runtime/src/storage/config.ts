@@ -7,19 +7,33 @@ import { validateProvider } from '../providers/index.js';
 import { legacyXmlOptions } from './legacy-xml.js';
 import { validateContextMetadata, contextMetadata, privateContext, type ContextSetting, type ContextKind } from '../memory/metadata.js';
 import { memoryEnvironment } from '../memory/environment.js';
+import { DEFAULT_GLOBAL_RULES } from '../memory/default-rules.js';
 export type { ContextSetting } from '../memory/metadata.js';
 
 export interface ModelEntry { id: string; name: string; provider: ProviderConfig }
+export type RulesLength = 'full' | 'compact';
+/** 规则条目是独立可编辑单元；启用与停用只影响注入，不改写原文。 */
+export interface RuleEntry { id: string; title: string; text: string; enabled: boolean; builtin?: boolean }
+export interface RuleGroup { entries: RuleEntry[]; metadata?: import('../memory/metadata.js').ContextMetadata }
 export interface ProjectAgentConfig {
-  schemaVersion: 1; revision: number; models: ModelEntry[]; activeModelId: string;
-  memory: ContextSetting; rules: ContextSetting; tools: { nodePath: string; cliPath: string };
+  schemaVersion: 2; revision: number; models: ModelEntry[]; activeModelId: string;
+  memory: ContextSetting; globalRules: RuleGroup; rules: RuleGroup; tools: { nodePath: string; cliPath: string };
+  rulesLength: RulesLength;
   selection: { automatic: boolean; product: string; buildMode: 'debug' | 'release'; debugKitRequest: 'auto' | 'on' | 'off' };
   enabledSkills: string[]; enabledMcpServers: string[]; enabledExtensions: string[];
   migration?: { source: 'idea/ohmate.xml'; contentHash: string };
 }
+/** 合并启用条目；停用条目保留原文但不进入模型上下文。 */
+export function composeRulesText(group: RuleGroup): string {
+  return group.entries.filter(entry => entry.enabled && entry.text).map(entry => entry.text).join('\n\n');
+}
+export function defaultGlobalEntry(): RuleEntry {
+  return { id: 'global-default', title: 'HarmonyOS 默认规则', text: DEFAULT_GLOBAL_RULES, enabled: true, builtin: true };
+}
 export function defaultConfig(): ProjectAgentConfig {
-  return { schemaVersion: 1, revision: 0, models: [], activeModelId: '', memory: { text: '', enabled: false },
-    rules: { text: '', enabled: false }, tools: { nodePath: '', cliPath: '' },
+  return { schemaVersion: 2, revision: 0, models: [], activeModelId: '', memory: { text: '', enabled: false },
+    globalRules: { entries: [defaultGlobalEntry()] }, rules: { entries: [] },
+    tools: { nodePath: '', cliPath: '' }, rulesLength: 'full',
     selection: { automatic: true, product: '', buildMode: 'debug', debugKitRequest: 'auto' },
     enabledSkills: [], enabledMcpServers: [], enabledExtensions: [] };
 }
@@ -48,6 +62,22 @@ function context(value: unknown): ContextSetting {
   return { text: text(v.text, 16384), enabled: v.enabled,
     ...(v.metadata !== undefined ? { metadata: validateContextMetadata(v.metadata) } : {}) };
 }
+function ruleEntry(value: unknown): RuleEntry {
+  const v = exact(value, ['id', 'title', 'text', 'enabled', 'builtin']);
+  const id = identifier(v.id), title = text(v.title, 100, false), body = text(v.text, 16384);
+  if (/[\x00-\x1f\x7f]/.test(title) || typeof v.enabled !== 'boolean' || (v.builtin !== undefined && typeof v.builtin !== 'boolean'))
+    throw Error('CONFIG_RULE');
+  return { id, title, text: body, enabled: v.enabled, ...(v.builtin === true ? { builtin: true } : {}) };
+}
+/** 规则组最多 64 条、单条 16KiB、原文合计 64KiB；注入时再按 16KiB 预算裁剪。 */
+function ruleGroup(value: unknown): RuleGroup {
+  const v = exact(value, ['entries', 'metadata']);
+  if (!Array.isArray(v.entries) || v.entries.length > 64) throw Error('CONFIG_RULES');
+  const entries = v.entries.map(ruleEntry);
+  if (new Set(entries.map(entry => entry.id)).size !== entries.length) throw Error('CONFIG_DUPLICATE');
+  if (entries.reduce((total, entry) => total + Buffer.byteLength(entry.text), 0) > 65536) throw Error('CONFIG_RULES');
+  return { entries, ...(v.metadata !== undefined ? { metadata: validateContextMetadata(v.metadata) } : {}) };
+}
 function absolute(value: unknown): string {
   const v = text(value, 4096);
   if (v && (!path.isAbsolute(v) || /[\r\n]/.test(v))) throw Error('CONFIG_PATH');
@@ -59,10 +89,24 @@ function identifiers(value: unknown): string[] {
   if (new Set(ids).size !== ids.length) throw Error('CONFIG_DUPLICATE');
   return ids;
 }
+/** schemaVersion 1 只有单个规则文本框；升级时把原文放进一条工程规则，保留元数据与全局开关。 */
+function upgradeV1(raw: Record<string, unknown>): Record<string, unknown> {
+  const oldRules = object(raw.rules ?? { text: '', enabled: false });
+  const enabled = raw.globalRulesEnabled === undefined ? true : raw.globalRulesEnabled === true;
+  const body = typeof oldRules.text === 'string' ? oldRules.text : '';
+  const { globalRulesEnabled: _legacySwitch, ...rest } = raw;
+  return { ...rest, schemaVersion: 2,
+    globalRules: { entries: [{ ...defaultGlobalEntry(), enabled }] },
+    rules: { entries: body ? [{ id: 'project-rules', title: '工程规则', text: body, enabled: oldRules.enabled === true }] : [],
+      ...(oldRules.metadata !== undefined ? { metadata: oldRules.metadata } : {}) } };
+}
 export function validateConfig(value: unknown): ProjectAgentConfig {
-  const v = exact(value, ['schemaVersion', 'revision', 'models', 'activeModelId', 'memory', 'rules', 'tools', 'selection',
-    'enabledSkills', 'enabledMcpServers', 'enabledExtensions', 'migration']);
-  if (v.schemaVersion !== 1 || !Number.isSafeInteger(v.revision) || (v.revision as number) < 0) throw Error('CONFIG_VERSION');
+  const raw = object(value), source = raw.schemaVersion === 1 ? upgradeV1(raw) : raw;
+  const v = exact(source, ['schemaVersion', 'revision', 'models', 'activeModelId', 'memory', 'globalRules', 'rules', 'tools',
+    'selection', 'rulesLength', 'enabledSkills', 'enabledMcpServers', 'enabledExtensions', 'migration']);
+  if (v.schemaVersion !== 2 || !Number.isSafeInteger(v.revision) || (v.revision as number) < 0) throw Error('CONFIG_VERSION');
+  const rulesLength = v.rulesLength === undefined ? 'full' : v.rulesLength;
+  if (!['full', 'compact'].includes(String(rulesLength))) throw Error('CONFIG_RULES');
   if (!Array.isArray(v.models) || v.models.length > 16) throw Error('CONFIG_MODELS');
   const models = v.models.map(value => {
     const m = exact(value, ['id', 'name', 'provider']), id = identifier(m.id), name = text(m.name, 400, false);
@@ -75,8 +119,10 @@ export function validateConfig(value: unknown): ProjectAgentConfig {
   const tools = exact(v.tools, ['nodePath', 'cliPath']), selection = exact(v.selection, ['automatic', 'product', 'buildMode', 'debugKitRequest']);
   if (typeof selection.automatic !== 'boolean' || !['debug', 'release'].includes(String(selection.buildMode)) ||
     !['auto', 'on', 'off'].includes(String(selection.debugKitRequest))) throw Error('CONFIG_SELECTION');
-  const result: ProjectAgentConfig = { schemaVersion: 1, revision: v.revision as number, models, activeModelId,
-    memory: context(v.memory), rules: context(v.rules), tools: { nodePath: absolute(tools.nodePath), cliPath: absolute(tools.cliPath) },
+  const result: ProjectAgentConfig = { schemaVersion: 2, revision: v.revision as number, models, activeModelId,
+    memory: context(v.memory), globalRules: ruleGroup(v.globalRules), rules: ruleGroup(v.rules),
+    tools: { nodePath: absolute(tools.nodePath), cliPath: absolute(tools.cliPath) },
+    rulesLength: rulesLength as RulesLength,
     selection: { automatic: selection.automatic, product: text(selection.product, 200),
       buildMode: selection.buildMode as 'debug' | 'release', debugKitRequest: selection.debugKitRequest as 'auto' | 'on' | 'off' },
     enabledSkills: identifiers(v.enabledSkills), enabledMcpServers: identifiers(v.enabledMcpServers),
@@ -105,7 +151,8 @@ export function migrateLegacyOptions(value: unknown): ProjectAgentConfig {
   });
   result.activeModelId = selected !== 'trae-cli' && result.models.some(m => m.id === selected) ? selected : '';
   result.memory = { text: v.memory === undefined ? '' : v.memory as string, enabled: v.memoryEnabled === true };
-  result.rules = { text: v.rules === undefined ? '' : v.rules as string, enabled: v.rulesEnabled === true };
+  const projectText = v.rules === undefined ? '' : v.rules as string;
+  result.rules = { entries: projectText ? [{ id: 'project-rules', title: '工程规则', text: projectText, enabled: v.rulesEnabled === true }] : [] };
   if (v.nodePath !== undefined) result.tools.nodePath = v.nodePath as string;
   if (v.product !== undefined) result.selection.product = v.product as string;
   if (v.automatic !== undefined) result.selection.automatic = v.automatic as boolean;
@@ -133,33 +180,38 @@ export class ConfigStore {
   async read(): Promise<ProjectAgentConfig> {
     const existing = await this.existing();
     if (existing) {
-      if (!this.needsMetadata(existing)) return existing;
+      if (!this.needsUpgrade(existing.config, existing.raw)) return existing.config;
       return this.locked(async file => {
         const current = await this.readFile(file);
         if (!current) throw Error('CONFIG_CONFLICT');
-        if (!this.needsMetadata(current)) return current;
-        return this.write(file, await this.migrateContext({ ...current, revision: current.revision + 1 }), current);
+        if (!this.needsUpgrade(current.config, current.raw)) return current.config;
+        return this.write(file, await this.migrateContext({ ...current.config, revision: current.config.revision + 1 }), current.config);
       });
     }
     const legacy = await this.legacy();
     if (!legacy) return defaultConfig();
     return this.locked(async file => {
       const current = await this.readFile(file);
-      if (current) return current;
+      if (current) return current.config;
       if ((await this.legacy())?.migration?.contentHash !== legacy.migration!.contentHash) throw Error('CONFIG_CONFLICT');
       return this.write(file, await this.migrateContext({ ...legacy, revision: 1 }), null);
     });
   }
-  private needsMetadata(config: ProjectAgentConfig): boolean {
-    return (['memory', 'rules'] as const).some(key => config[key].text && !config[key].metadata);
+  private needsUpgrade(config: ProjectAgentConfig, raw: unknown): boolean {
+    if (object(raw).schemaVersion !== 2) return true;
+    if (config.memory.text && !config.memory.metadata) return true;
+    return Boolean(composeRulesText(config.rules) && !config.rules.metadata);
   }
   private async migrateContext(config: ProjectAgentConfig): Promise<ProjectAgentConfig> {
     const environment = await memoryEnvironment(this.projectRoot, config);
-    for (const key of ['memory', 'rules'] as const) if (config[key].text && !config[key].metadata)
-      config[key] = { ...config[key], metadata: contextMetadata(config[key], environment, 'legacy-user') };
+    if (config.memory.text && !config.memory.metadata)
+      config.memory = { ...config.memory, metadata: contextMetadata(config.memory, environment, 'legacy-user') };
+    const rules = composeRulesText(config.rules);
+    if (rules && !config.rules.metadata)
+      config.rules = { ...config.rules, metadata: contextMetadata({ text: rules, enabled: true }, environment, 'legacy-user') };
     return config;
   }
-  private async existing(): Promise<ProjectAgentConfig | null> {
+  private async existing(): Promise<{ config: ProjectAgentConfig; raw: unknown } | null> {
     try { return await this.readFile(path.join(await this.folder(), 'config.json')); }
     catch (error) { if (isMissing(error)) return null; throw error; }
   }
@@ -180,7 +232,7 @@ export class ConfigStore {
     } catch { throw Error('CONFIG_XML: 旧配置无法迁移，原 XML 已保留'); }
     finally { await handle.close(); }
   }
-  private async readFile(file: string): Promise<ProjectAgentConfig | null> {
+  private async readFile(file: string): Promise<{ config: ProjectAgentConfig; raw: unknown } | null> {
     let handle: Awaited<ReturnType<typeof fs.open>>;
     try {
       const stat = await fs.lstat(file);
@@ -190,7 +242,8 @@ export class ConfigStore {
     try {
       const stat = await handle.stat();
       if (!stat.isFile() || stat.size > 256 * 1024) throw Error('CONFIG_SIZE');
-      return validateConfig(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await handle.readFile())));
+      const raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await handle.readFile()));
+      return { config: validateConfig(raw), raw };
     } catch { throw Error('CONFIG_CORRUPT: 配置未通过完整性校验，原文件已保留'); }
     finally { await handle.close(); }
   }
@@ -200,20 +253,28 @@ export class ConfigStore {
     if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) throw Error('CONFIG_REVISION');
     await this.read();
     return this.locked(async file => {
-      const stored = await this.readFile(file), current = stored ?? defaultConfig();
+      const stored = await this.readFile(file), current = stored?.config ?? defaultConfig();
       if (current.revision !== expectedRevision) throw Error('CONFIG_CONFLICT');
       const next = validateConfig({ ...candidate, migration: current.migration, revision: expectedRevision + 1 });
       let environment: Awaited<ReturnType<typeof memoryEnvironment>> | undefined;
-      for (const key of ['memory', 'rules'] as const) {
-        const before = current[key], after = next[key];
-        if (after.metadata && stableHash(after.metadata) !== stableHash(before.metadata ?? null)) throw Error('CONTEXT_PROVENANCE');
-        if (after.text !== before.text) {
-          if (privateContext(after.text)) throw Error('CONTEXT_PRIVATE: 请移除凭据、联系方式或设备标识后保存');
-          environment ??= await memoryEnvironment(this.projectRoot, next);
-          after.metadata = contextMetadata(after, environment, 'user', before.metadata);
-        } else if (before.metadata) after.metadata = structuredClone(before.metadata);
-      }
-      return this.write(file, next, stored);
+      const beforeRules = composeRulesText(current.rules), afterRules = composeRulesText(next.rules);
+      if (next.memory.metadata && stableHash(next.memory.metadata) !== stableHash(current.memory.metadata ?? null)) throw Error('CONTEXT_PROVENANCE');
+      if (next.rules.metadata && stableHash(next.rules.metadata) !== stableHash(current.rules.metadata ?? null)) throw Error('CONTEXT_PROVENANCE');
+      if (next.memory.text !== current.memory.text) {
+        if (privateContext(next.memory.text)) throw Error('CONTEXT_PRIVATE: 请移除凭据、联系方式或设备标识后保存');
+        environment ??= await memoryEnvironment(this.projectRoot, next);
+        next.memory.metadata = contextMetadata(next.memory, environment, 'user', current.memory.metadata);
+      } else if (current.memory.metadata) next.memory.metadata = structuredClone(current.memory.metadata);
+      if (afterRules !== beforeRules) {
+        if (privateContext(afterRules)) throw Error('CONTEXT_PRIVATE: 请移除凭据、联系方式或设备标识后保存');
+        environment ??= await memoryEnvironment(this.projectRoot, next);
+        next.rules.metadata = contextMetadata({ text: afterRules, enabled: true }, environment, 'user', current.rules.metadata);
+      } else if (current.rules.metadata) next.rules.metadata = structuredClone(current.rules.metadata);
+      else delete next.rules.metadata;
+      const beforeGlobal = composeRulesText(current.globalRules), afterGlobal = composeRulesText(next.globalRules);
+      if (afterGlobal !== beforeGlobal && privateContext(afterGlobal))
+        throw Error('CONTEXT_PRIVATE: 请移除凭据、联系方式或设备标识后保存');
+      return this.write(file, next, stored?.config ?? null);
     });
   }
   /** Host-only reviewed operation; config.update cannot replace source provenance or rebind stale content. */
@@ -221,18 +282,20 @@ export class ConfigStore {
     if (!['memory', 'rules'].includes(kind) || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0) throw Error('CONFIG_REVISION');
     await this.read();
     return this.locked(async file => {
-      const stored = await this.readFile(file), current = stored ?? defaultConfig();
+      const stored = await this.readFile(file), current = stored?.config ?? defaultConfig();
       if (current.revision !== expectedRevision) throw Error('CONFIG_CONFLICT');
-      if (privateContext(current[kind].text)) throw Error('CONTEXT_PRIVATE');
+      const text = kind === 'memory' ? current.memory.text : composeRulesText(current.rules);
+      if (privateContext(text)) throw Error('CONTEXT_PRIVATE');
       const environment = await memoryEnvironment(this.projectRoot, current, files, [], true);
       if (expectedEnvironment && stableHash(environment) !== expectedEnvironment) throw Error('MEMORY_STALE');
       const next = structuredClone(current);
       next.revision++;
-      next[kind].metadata = contextMetadata(next[kind], environment, 'user', current[kind].metadata);
+      if (kind === 'memory') next.memory.metadata = contextMetadata(next.memory, environment, 'user', current.memory.metadata);
+      else next.rules.metadata = contextMetadata({ text, enabled: true }, environment, 'user', current.rules.metadata);
       // Re-read immediately before the atomic write; a review must not approve a changed file baseline.
       if (stableHash(await memoryEnvironment(this.projectRoot, current, files, [], true)) !== stableHash(environment))
         throw Error('MEMORY_STALE');
-      return this.write(file, next, stored);
+      return this.write(file, next, stored?.config ?? null);
     });
   }
   private async write(file: string, next: ProjectAgentConfig, current: ProjectAgentConfig | null): Promise<ProjectAgentConfig> {
@@ -240,7 +303,7 @@ export class ConfigStore {
     try {
       const output = await fs.open(temp, 'wx', 0o600);
       try { await output.writeFile(JSON.stringify(next, null, 2) + '\n'); await output.sync(); } finally { await output.close(); }
-      if (JSON.stringify(await this.readFile(file)) !== JSON.stringify(current)) throw Error('CONFIG_CONFLICT');
+      if (JSON.stringify((await this.readFile(file))?.config ?? null) !== JSON.stringify(current)) throw Error('CONFIG_CONFLICT');
       await fs.rename(temp, file);
       return next;
     } finally { await fs.rm(temp, { force: true }); }

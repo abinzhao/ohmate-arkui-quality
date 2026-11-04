@@ -38,7 +38,9 @@ class OhmateToolWindowFactory : ToolWindowFactory {
         toolWindow.component.putClientProperty(
             com.intellij.openapi.wm.impl.content.ToolWindowContentUi.DONT_HIDE_TOOLBAR_IN_HEADER, true)
         controller.panel.navigationListener = { title ->
-            if (content.displayName != title) { content.displayName = title; content.description = title.ifEmpty { null } }
+            // 首页标题与工具窗名称相同；重复展示会被宿主渲染成两次“OHMate”。
+            val display = if (title == "OHMate") "" else title
+            if (content.displayName != display) { content.displayName = display; content.description = display.ifEmpty { null } }
             // Title actions read the navigation state in update(); refresh them with the page.
             ActivityTracker.getInstance().inc()
         }

@@ -585,7 +585,11 @@ class OhmateProjectService(private val project: Project) : Disposable {
                 if (task.status == "cancelled" || disposed || Thread.currentThread().isInterrupted) return@submit
                 task.inputEpoch = inputEpoch; task.inputSources = inputSources
                 if (type == "agent") task.conversation = task.conversation?.deepCopy()?.apply {
-                    add("provider", payload.get("provider")?.deepCopy())
+                    // provider 进入 Runtime 时仍是 type/endpoint/model 三字段；展示名只写入本地面板快照。
+                    val provider = payload.get("provider")
+                    if (provider != null && provider.isJsonObject) add("provider", provider.asJsonObject.deepCopy().apply {
+                        requestOptions.activeModel()?.name?.takeIf { it.isNotBlank() }?.let { addProperty("name", it) }
+                    })
                     add("selectedSkills", payload.get("selectedSkills")?.deepCopy() ?: JsonArray())
                     add("references", JsonArray().apply {
                         payload.getAsJsonArray("snapshots")?.forEach { item ->

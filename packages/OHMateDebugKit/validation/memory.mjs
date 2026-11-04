@@ -62,7 +62,7 @@ test('disabled, foreign-project, changed rules and changed source memories do no
   assert.equal((await manager.resolve()).userContext.memory, undefined);
   assert.equal((await store.read()).memory.text, '记录约束');
   config = await store.update(config.revision, { ...config, memory: { ...config.memory, enabled: true },
-    rules: { text: '新规则', enabled: true } });
+    rules: { entries: [{ id: 'project-rules', title: '工程规则', text: '新规则', enabled: true }] } });
   assert.equal((await manager.resolve()).userContext.memory, undefined);
   config = await manager.review('memory', config.revision);
   const metadata = structuredClone(config.memory.metadata);
@@ -84,6 +84,22 @@ test('review binds files and revisions, rejects symlinks and untrusted provenanc
   forged.memory.metadata.sourceRunIds = ['invented-run'];
   await assert.rejects(store.update(config.revision, forged), /CONTEXT_PROVENANCE/);
   assert.deepEqual(await store.read(), config);
+}));
+
+test('global default rules and rules length shape the injected context', async () => fixture(async (root, store) => {
+  const manager = new runtime.ProjectMemory(root);
+  let config = await store.update(0, { ...runtime.defaultConfig(),
+    rules: { entries: [{ id: 'project-rules', title: '工程规则', text: '工程规则', enabled: true }] } });
+  let resolved = await manager.resolve();
+  assert.ok(resolved.userContext.rules.includes(runtime.DEFAULT_GLOBAL_RULES.split('\n')[0]),
+    'default global rules are injected with the saved project rules');
+  assert.ok(resolved.userContext.rules.includes('工程规则'));
+  assert.ok(Buffer.byteLength(resolved.userContext.rules) <= 16384);
+  config = await store.update(config.revision, { ...config, rulesLength: 'compact',
+    globalRules: { entries: config.globalRules.entries.map(entry => ({ ...entry, enabled: false })) } });
+  resolved = await manager.resolve();
+  assert.equal(resolved.userContext.rules, '工程规则', 'compact mode keeps project rules and omits disabled global rules');
+  assert.equal(resolved.contexts.rules.status, 'active');
 }));
 
 test('Runtime loads saved context once and archives the actual metadata; later turns honor disabling', async () => fixture(async (root, store) => {

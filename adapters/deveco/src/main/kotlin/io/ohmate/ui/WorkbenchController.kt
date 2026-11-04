@@ -41,7 +41,6 @@ class WorkbenchController(private val project: Project) : Disposable {
     private var projection: Future<*>? = null
     private var generation = 0L
     private var disposed = false
-    private var bundleRead = false
     private val previews: DocumentPreviewController = DocumentPreviewController(project, service, panel.documents)
     private val runtimePages: RuntimePagesController = RuntimePagesController(service, panel) { label, payload ->
         launch { service.runRuntime(label, payload) }
@@ -108,22 +107,20 @@ class WorkbenchController(private val project: Project) : Disposable {
         panel.toggleHistory()
     }
     fun showSettings() {
-        if (panel.page == "settings") return
+        if (panel.page == "settings") { panel.preferences.scrollToTop(); return }
         panel.preferences.load(OhmatePreferences.get(project).state); panel.showPage("settings")
-        if (!bundleRead) {
-            bundleRead = true
-            ApplicationManager.getApplication().executeOnPooledThread {
-                val identity = runCatching { BundledCore.identity() }
-                ApplicationManager.getApplication().invokeLater {
-                    if (!disposed) {
-                        panel.preferences.resources(identity.getOrNull(), identity.exceptionOrNull()?.message)
-                        if (identity.isFailure) bundleRead = false
-                    }
-                }
-            }
-        }
+        panel.preferences.onSectionSelected = ::settingsSection
+        settingsSection(panel.preferences.currentSection)
+        panel.preferences.scrollToTop()
         service.refreshPreferences().whenComplete { options, failure ->
             if (failure == null && panel.page == "settings" && !panel.preferences.dirty()) panel.preferences.load(options)
+        }
+    }
+    /** 设置内切换 Tab 时按需读取真实目录；离开设置会取消未完成读取。 */
+    private fun settingsSection(section: String) {
+        when (section) {
+            "skills" -> runtimePages.loadSkills()
+            "mcp" -> runtimePages.loadMcp()
         }
     }
     fun saveSettings(options: OhmatePreferences.Options): CompletableFuture<OhmatePreferences.Options> = service.updatePreferences(options)
@@ -164,7 +161,13 @@ class WorkbenchController(private val project: Project) : Disposable {
             }) }
             "environment-install", "environment-offline" -> configureEnvironment(action == "environment-offline")
             "environment-cancel" -> service.cancelEnvironment()
-            "knowledge", "extensions", "runtime-tools", "capabilities" -> if (leaveSettings()) runtimePages.open(action)
+            "knowledge", "extensions", "runtime-tools" -> if (leaveSettings()) runtimePages.open(action)
+            "capabilities", "skills", "mcp" -> {
+                showSettings()
+                val section = if (action == "mcp") "mcp" else "skills"
+                panel.preferences.focusSection(section)
+                settingsSection(section)
+            }
             "evolution" -> if (leaveSettings()) {
                 panel.evolution.sources(service.tasks.filter { it.type == "agent" && it.status == "completed" }.mapNotNull { it.result }.asReversed())
                 runtimePages.open(action)
@@ -444,7 +447,7 @@ class WorkbenchController(private val project: Project) : Disposable {
             evidenceReference = run.get("runId").asString to id; reference = null
             panel.composer.showReference(null, "@ $id"); panel.result.showEvidence()
         }
-        item(WorkbenchText.text("选择 Skill 工作流", "Select a Skill workflow")) { settingsTool("capabilities") }
+        item(WorkbenchText.text("选择 Skill 工作流", "Select a Skill workflow")) { settingsTool("skills") }
         item(WorkbenchText.text("导入文本附件…", "Import a text attachment…")) {
             val chooser = JFileChooser().apply { dialogTitle = WorkbenchText.text("导入 UTF-8 文本 / Markdown / 日志", "Import UTF-8 text / Markdown / log") }
             if (chooser.showOpenDialog(panel) == JFileChooser.APPROVE_OPTION) {
@@ -677,8 +680,8 @@ class WorkbenchController(private val project: Project) : Disposable {
             state.selectedTask?.type == "agent", state.selectedTask?.interaction?.sending == true)
         panel.runtimeTools.loading(service.tasks.any { it.type in setOf("runtime", "mcp") && it.status in setOf("queued", "running") })
         panel.preferences.tools.text = WorkbenchText.localize(service.tools)
-        panel.preferences.runtimeStatus(panel.bridge.text)
-        if (service.configurationError.isNotEmpty()) panel.preferences.runtimeStatus(
+        runtimePages.reloadIfPending()
+        if (service.configurationError.isNotEmpty()) panel.preferences.status(
             WorkbenchText.text("共享配置未就绪：", "Shared settings unavailable: ") + service.configurationError)
         panel.documents.updateTask(service.tasks.lastOrNull { it.type == "docs" })
         evidenceReference?.let { if (state.report?.get("runId")?.asString != it.first || service.lastResult?.get("runId")?.asString != it.first)

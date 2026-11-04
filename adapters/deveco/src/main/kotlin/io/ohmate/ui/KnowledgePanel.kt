@@ -21,16 +21,15 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
     }
     private val message = WorkbenchStyles.note("")
     private val source = WorkbenchStyles.note(WorkbenchText.text("内置资料 · 断网可用 · 引用不是现场事实", "Built-in references · Available offline · Not observed facts"))
-    private val original = JTextArea().apply {
-        name = "ohmate.knowledge-original"; isEditable = false; lineWrap = true; wrapStyleWord = true
-        font = WorkbenchStyles.font(12f); accessibleContext.accessibleName = WorkbenchText.text("资料原文", "Reference text")
-        background = WorkbenchStyles.card; foreground = WorkbenchStyles.text; border = JBUI.Borders.empty(12)
+    private val original = WorkbenchHtmlPane().apply {
+        name = "ohmate.knowledge-original"; isOpaque = true; background = WorkbenchStyles.card
+        border = JBUI.Borders.empty(12); accessibleContext.accessibleName = WorkbenchText.text("资料原文", "Reference text")
     }
     private var offset = 0
     private var total = 0
-    private var doc: JsonObject? = null
     private var busy = false
     private var rulesMode = false
+    private var populating = false
     private val search = WorkbenchStyles.primary(WorkbenchStyles.button(WorkbenchText.text("搜索", "Search"), "ohmate.knowledge-search") {
         if (query.text.isNotBlank()) request(JsonObject().apply {
             addProperty("operation", "knowledge.search"); addProperty("query", query.text)
@@ -38,12 +37,7 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
     })
     private val catalog = WorkbenchStyles.button(WorkbenchText.text("资料目录", "Catalog"), "ohmate.knowledge-catalog") { catalog(0) }
     private val rules = WorkbenchStyles.button(WorkbenchText.text("故障规则", "Fault rules"), "ohmate.knowledge-rules") { catalog(0, true) }
-    private val read = WorkbenchStyles.button(WorkbenchText.text("阅读原文", "Read source"), "ohmate.knowledge-read") { readSelected() }
-    private val previous = WorkbenchStyles.button(WorkbenchText.text("上一页", "Previous"), "ohmate.knowledge-previous") { catalog((offset - 40).coerceAtLeast(0), rulesMode) }
-    private val next = WorkbenchStyles.button(WorkbenchText.text("下一页", "Next"), "ohmate.knowledge-next") { catalog(offset + 40, rulesMode) }
-    private val more = WorkbenchStyles.button(WorkbenchText.text("后续原文", "Next lines"), "ohmate.knowledge-more") {
-        doc?.let { read(it, it.get("endLine").asInt + 1) }
-    }
+    private val entriesScroll = scroll(entries)
     init {
         name = "ohmate.knowledge"; isOpaque = false; border = JBUI.Borders.empty(16, 20, 12, 20)
         add(JPanel(BorderLayout(0, 8)).apply {
@@ -51,7 +45,7 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
             add(WorkbenchStyles.pageIntro(WorkbenchText.text("本地知识", "Local knowledge"),
                 WorkbenchText.text("随插件提供的鸿蒙资料，断网可读；引用不是现场事实。", "HarmonyOS references bundled with the plugin. Readable offline; not observed facts.")), BorderLayout.NORTH)
             add(WorkbenchStyles.searchField(query), BorderLayout.CENTER)
-            add(JPanel(WrapLayout()).apply { isOpaque = false; listOf(search, catalog, rules, previous, next, read, more).forEach(::add) }, BorderLayout.SOUTH)
+            add(JPanel(WrapLayout()).apply { isOpaque = false; listOf(search, catalog, rules).forEach(::add) }, BorderLayout.SOUTH)
         }, BorderLayout.NORTH)
         val renderer = WorkbenchStyles.note("")
         entries.cellRenderer = ListCellRenderer { list, value, _, selected, _ ->
@@ -64,9 +58,10 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
                 setSize(list.width.coerceAtLeast(1), 1)
             }
         }
-        entries.addListSelectionListener { updateButtons() }
+        entries.addListSelectionListener { if (!it.valueIsAdjusting && !populating) readSelected() }
+        entriesScroll.verticalScrollBar.addAdjustmentListener { maybeLoadMore() }
         query.addActionListener { search.doClick() }
-        val split = JSplitPane(JSplitPane.VERTICAL_SPLIT, scroll(entries), scroll(original)).apply {
+        val split = JSplitPane(JSplitPane.VERTICAL_SPLIT, entriesScroll, scroll(original)).apply {
             resizeWeight = .35; dividerLocation = 180; border = JBUI.Borders.empty()
         }
         add(split, BorderLayout.CENTER)
@@ -87,19 +82,39 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
         addProperty("sourceHash", value.get("sourceHash").asString)
         if (!faultRule) { addProperty("startLine", start); addProperty("endLine", start + 119) }
     })
+    /** 目录触底续读下一页；滚动、规则目录与搜索共用同一分批加载。 */
+    private fun maybeLoadMore() {
+        if (busy || populating) return
+        val range = entriesScroll.verticalScrollBar.model
+        if (range.value + range.extent < range.maximum - JBUI.scale(8)) return
+        if ((entries.model as DefaultListModel<JsonObject>).isEmpty() || offset + 40 >= total) return
+        catalog(offset + 40, rulesMode)
+    }
     fun loading(value: Boolean, text: String) { busy = value; message.text = text; updateButtons() }
-    fun failure(text: String) { loading(false, text); doc = null; more.isEnabled = false }
+    fun failure(text: String) { loading(false, text) }
     fun showResult(result: JsonObject) {
         busy = false
         if (result.has("items")) {
-            rulesMode = result.get("ruleCatalog")?.asBoolean == true
+            val faultRules = result.get("ruleCatalog")?.asBoolean == true
+            val start = result.get("offset")?.asInt ?: 0
             val model = entries.model as DefaultListModel<JsonObject>
-            model.clear(); result.getAsJsonArray("items").forEach { model.addElement(it.asJsonObject) }
-            offset = result.get("offset")?.asInt ?: 0; total = result.get("total")?.asInt ?: 0
-            message.text = WorkbenchText.text("找到 ${model.size()} 条 · 内置资料", "${model.size()} entries · Built-in references")
-            doc = null; original.text = ""; source.text = WorkbenchText.text("请选择资料读取原文；检索结果不是现场结论。", "Select a source to read. Search results are not observed facts.")
+            populating = true
+            try {
+                rulesMode = faultRules
+                if (start == 0) model.clear()
+                result.getAsJsonArray("items").forEach { model.addElement(it.asJsonObject) }
+                offset = start; total = result.get("total")?.asInt ?: 0
+                if (start == 0) {
+                    original.text = ""; entries.selectedIndex = if (model.isEmpty) -1 else 0
+                }
+            } finally { populating = false }
+            message.text = if (model.isEmpty) WorkbenchText.text("没有匹配资料", "No matching references")
+                else WorkbenchText.text("${model.size()} / $total 条 · 内置资料", "${model.size()} / $total · Built-in references")
+            if (start == 0) source.text = WorkbenchText.text("已自动打开首条；检索结果不是现场结论。", "First entry opened automatically. Search results are not observed facts.")
+            if (start == 0 && !model.isEmpty) readSelected()
         } else {
-            doc = result.deepCopy(); original.text = result.get("text")?.asString ?: ""; original.caretPosition = 0
+            val body = result.get("text")?.asString.orEmpty()
+            original.text = WorkbenchStyles.html(TaskCommand.markdown(body)); original.caretPosition = 0
             source.text = "${result.get("source")?.asString}\nSHA-256 ${result.get("sourceHash")?.asString}\n" +
                 "${result.get("startLine")}:${result.get("endLine")} / ${result.get("totalLines")} · ${result.get("versionScope")?.asString ?: WorkbenchText.text("版本范围未声明", "Version scope not declared")}"
             message.text = if (result.get("truncated")?.asBoolean == true) WorkbenchText.text("本段已截断，请缩小读取范围", "Text truncated; reduce the line range")
@@ -108,8 +123,6 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
         updateButtons()
     }
     private fun updateButtons() {
-        search.isEnabled = !busy; catalog.isEnabled = !busy; rules.isEnabled = !busy; read.isEnabled = !busy && entries.selectedValue != null
-        previous.isEnabled = !busy && offset > 0; next.isEnabled = !busy && offset + 40 < total
-        more.isEnabled = !busy && doc?.let { it.get("endLine").asInt < it.get("totalLines").asInt } == true
+        search.isEnabled = !busy; catalog.isEnabled = !busy; rules.isEnabled = !busy
     }
 }
