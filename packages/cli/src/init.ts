@@ -12,7 +12,8 @@ export async function initCommand(command: Command, host: CliHost, io: CliIO): P
   const o = command.options, kinds = ['skill', 'mcp', 'plugin'].filter(name => o[name]);
   if (kinds.length !== 1 || o.remove && o.recover) throw Error('CLI_ARGUMENT: init需要且只接受一个 --skill/--mcp/--plugin');
   const kind = kinds[0] as HostIntegrationInput['kind'], agent = String(o.agent ?? (o.path ? 'generic' : ''));
-  if (!['codex', 'qoder', 'generic'].includes(agent)) throw Error('CLI_ARGUMENT: 需要 --agent codex|qoder|generic 或 --path');
+  if (!['codex', 'qoder', 'claude', 'opencode', 'trae', 'generic'].includes(agent))
+    throw Error('CLI_ARGUMENT: 需要 --agent codex|qoder|claude|opencode|trae|generic 或 --path');
   if (agent === 'codex' && (kind === 'plugin' || o.path)) throw Error('HOST_TARGET: Codex只支持当前工程Skill/MCP');
   if ((o.remove || o.recover) && (agent !== 'codex' || kind !== 'mcp'))
     throw Error('CLI_ARGUMENT: 目录包使用 plugins remove/recover；init --remove/--recover用于Codex MCP配置');

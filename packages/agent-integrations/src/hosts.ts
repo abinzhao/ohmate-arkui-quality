@@ -2,10 +2,12 @@ import path from 'node:path';
 import { contentHash, stableHash, type SkillDescriptor, type PluginManifest } from '@ohmate/contracts';
 
 export interface BuiltinSkills { schemaVersion: number; skills: SkillDescriptor[]; files: Record<string, string> }
+export type HostAgent = 'codex' | 'qoder' | 'claude' | 'opencode' | 'trae' | 'generic';
 export interface HostIntegrationInput {
-  agent: 'codex' | 'qoder' | 'generic'; kind: 'skill' | 'mcp' | 'plugin';
+  agent: HostAgent; kind: 'skill' | 'mcp' | 'plugin';
   version: string; projectRoot: string; node: string; cli: string; builtin: BuiltinSkills; output?: string;
 }
+const directoryHosts: HostAgent[] = ['qoder', 'claude', 'opencode', 'trae'];
 const json = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
 const absolute = (value: string): string => {
   if (typeof value !== 'string' || !path.isAbsolute(value) || /[\0\r\n]/.test(value)) throw Error('HOST_PATH');
@@ -19,14 +21,15 @@ export function codexMcpSection(input: Pick<HostIntegrationInput, 'node' | 'cli'
 }
 /** 只生成声明式宿主资源；安装、审批及收据由Runtime承接。 */
 export function buildHostIntegration(input: HostIntegrationInput) {
-  if (!['codex', 'qoder', 'generic'].includes(input.agent) || !['skill', 'mcp', 'plugin'].includes(input.kind) ||
-    input.agent === 'codex' && input.kind !== 'skill' || input.kind === 'plugin' && input.agent !== 'qoder')
-    throw Error('HOST_TARGET');
+  if (!['codex', 'qoder', 'claude', 'opencode', 'trae', 'generic'].includes(input.agent) ||
+    !['skill', 'mcp', 'plugin'].includes(input.kind) ||
+    input.agent === 'codex' && input.kind !== 'skill' ||
+    input.kind === 'plugin' && !directoryHosts.includes(input.agent)) throw Error('HOST_TARGET');
   const projectRoot = absolute(input.projectRoot), node = absolute(input.node), cli = absolute(input.cli);
   if (!/^\d+\.\d+\.\d+$/.test(input.version)) throw Error('HOST_VERSION');
   if (input.agent !== 'codex' && !input.output) throw Error('HOST_PATH_REQUIRED');
   const files: Record<string, string> = {}, skills: SkillDescriptor[] = [];
-  const prefix = input.agent === 'qoder' ? 'skills/' : '';
+  const prefix = input.agent === 'trae' ? '.trae/skills/' : directoryHosts.includes(input.agent) ? 'skills/' : '';
   if (input.kind !== 'mcp') {
     for (const original of input.builtin.skills) {
       const id = `ohmate-${original.id}`, entry = `${prefix}${id}/SKILL.md`;
@@ -56,13 +59,31 @@ export function buildHostIntegration(input: HostIntegrationInput) {
   skills.push({ id: 'ohmate-cli', name: 'ohmate-cli', version: input.version, description: 'OHMate CLI与宿主接入',
     source: 'builtin:ohmate-external', entry, contentHash: contentHash(files[entry]), references: [],
     requiredTools: [], compatibility: { runtime: input.version } });
-  if (input.kind !== 'skill') files['.mcp.json'] = json({ mcpServers: { ohmate: {
+  const mcp = { mcpServers: { ohmate: {
     command: node, args: [cli, 'serve', 'mcp', '--project', projectRoot], cwd: projectRoot
-  } } });
+  } } };
+  if (input.kind !== 'skill') {
+    if (input.agent === 'opencode') files['opencode.json'] = json({
+      $schema: 'https://opencode.ai/config.json', name: 'ohmate', version: input.version, skills: './skills',
+      mcp: { ohmate: { type: 'local', command: [node, cli, 'serve', 'mcp', '--project', projectRoot], enabled: false } }
+    });
+    else if (input.agent === 'trae') files['.trae/mcp.json'] = json(mcp);
+    else files['.mcp.json'] = json(mcp);
+  }
   if (input.agent === 'qoder') files['.qoder-plugin/plugin.json'] = json({
     name: 'ohmate', version: input.version, displayName: 'OHMate', license: 'Apache-2.0',
     description: 'HarmonyOS离线知识、质量检查与受控工具', skills: './skills'
   });
+  if (input.agent === 'claude') files['.claude-plugin/plugin.json'] = json({
+    name: 'ohmate', version: input.version, displayName: 'OHMate', license: 'Apache-2.0',
+    description: 'HarmonyOS offline knowledge, quality checks and controlled tools', skills: './skills'
+  });
+  if (input.agent === 'trae') {
+    files['.trae/plugin.json'] = json({ name: 'ohmate', version: input.version, displayName: 'OHMate',
+      license: 'Apache-2.0', description: 'HarmonyOS离线知识、质量检查与受控工具', skills: './skills', mcp: './mcp.json' });
+    files['.trae/rules/ohmate.md'] = '# OHMate\n\n使用 `.trae/skills/ohmate-*` 中的工作流；MCP 工具见 `.trae/mcp.json`。' +
+      '默认只预览；审批、凭据和宿主权限仍由用户控制。\n';
+  }
   const manifest: PluginManifest = { schemaVersion: 1,
     id: `ohmate-${input.agent}-${input.kind}-${stableHash([projectRoot, node, cli]).slice(0, 12)}`,
     name: 'OHMate Agent Integration', version: input.version, source: 'builtin:ohmate', license: 'Apache-2.0',
@@ -71,6 +92,10 @@ export function buildHostIntegration(input: HostIntegrationInput) {
   const targets = input.agent === 'codex' ? skills.map(skill => ({
     host: 'codex', root: projectRoot, directory: `.agents/skills/${skill.id}`, prefix: skill.id
   })) : [{ host: input.agent, root: path.dirname(absolute(input.output!)), directory: path.basename(input.output!), prefix: '' }];
-  return { bundle, targets, loaded: false, next: input.agent === 'qoder' ?
-    ['qoder', '--plugin-dir', absolute(input.output!)] : ['重新加载宿主Skills；实际加载与调用需要单独验证'] };
+  const output = input.agent === 'codex' ? '' : absolute(input.output!);
+  return { bundle, targets, loaded: false, next: input.agent === 'qoder' ? ['qoder', '--plugin-dir', output] :
+    input.agent === 'claude' ? ['claude', '--plugin-dir', output] :
+      input.agent === 'opencode' ? ['opencode', '--config', path.join(output, 'opencode.json')] :
+        input.agent === 'trae' ? ['在 Trae 中导入插件目录', output] :
+          ['重新加载宿主Skills；实际加载与调用需要单独验证'] };
 }

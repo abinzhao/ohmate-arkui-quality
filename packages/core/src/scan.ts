@@ -245,6 +245,23 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
       result: file.parseDiagnostics.length ? 'incomplete' : 'parsed', missing: [] });
   }
   run.findings = [...new Map(run.findings.map(f => [f.id, f])).values()];
+  // Quick Fix 只生成可预览的局部编辑，不写文件；其它规则保持人工处置。
+  for (const finding of run.findings) {
+    const snapshot = input.files.find(file => file.file === finding.file);
+    if (!snapshot) continue;
+    const before = snapshot.text.slice(finding.range.start, finding.range.end);
+    if (finding.ruleId === 'ARKUI-STATE-SELF-ASSIGN' && before.trim()) {
+      finding.fixCapability = 'safe-local';
+      finding.fixPlan = { file: finding.file, revision: snapshot.revision, contentHash: snapshot.contentHash,
+        edits: [{ start: finding.range.start, end: finding.range.end, expectedText: before, newText: '' }] };
+      finding.suggestion += ' 预览：删除该无效赋值，不修改其它语句。';
+    } else if (finding.ruleId === 'ARKUI-IMAGE-DECODE-SIZE' && before.trim()) {
+      finding.fixCapability = 'safe-local';
+      finding.fixPlan = { file: finding.file, revision: snapshot.revision, contentHash: snapshot.contentHash,
+        edits: [{ start: finding.range.end, end: finding.range.end, expectedText: '', newText: '.autoResize(true)' }] };
+      finding.suggestion += ' 预览：在图片调用后追加 .autoResize(true)。';
+    }
+  }
   for (const finding of run.findings) if (finding.applicableVersions.startsWith('SDK')) finding.evidence.push(
     ...run.evidence.filter(evidence => evidence.source === 'SDK/ets/oh-uni-package.json' ||
       finding.ruleId === 'ARKUI-API-VERSION' && ['SDK/ets/component/common.d.ts', 'SDK/ets/component/select.d.ts'].includes(evidence.source)).map(evidence => evidence.id));
@@ -283,12 +300,15 @@ async function scanBody(input: ScanInput): Promise<QualityRun> {
   const remappedIds = new Map<string, string>();
   run.findings = run.errors.length ? [] : run.findings.filter(f =>
     f.range.start >= prefix.length && f.range.end <= prefix.length + snapshot.text.length).map(f => {
-      const { fixPlan: _discard, ...finding } = f;
+      const { fixPlan, ...finding } = f;
       const range = { start: f.range.start - prefix.length, end: f.range.end - prefix.length };
       const id = stableHash([f.ruleId, snapshot.file, range, 'arkui-body']).slice(0, 24);
       remappedIds.set(f.id, id);
-      return { ...finding, id, range,
-        evidence: f.evidence.map(e => e === oldEvidence ? originalEvidence : e), fixCapability: 'manual' as const };
+      const edits = fixPlan?.edits.map(edit => ({ ...edit, start: edit.start - prefix.length, end: edit.end - prefix.length }));
+      return { ...finding, id, range, ...(edits?.length ? {
+        fixPlan: { ...fixPlan, file: snapshot.file, revision: snapshot.revision, contentHash: snapshot.contentHash, edits } } : {}),
+        evidence: f.evidence.map(e => e === oldEvidence ? originalEvidence : e),
+        fixCapability: edits?.length ? 'safe-local' as const : 'manual' as const };
     });
   run.evidence = run.evidence.map(e => ({ ...e, inputHash: run.inputHash,
     ...(e.id === oldEvidence ? { id: originalEvidence, contentHash: snapshot.contentHash,

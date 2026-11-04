@@ -5,6 +5,7 @@ import { EvidenceLedger } from '../context/evidence.js';
 import { boundedString } from '../context/bounds.js';
 import { SourceReader, sourcePath } from './source.js';
 import { ToolRegistry, type ToolHandler, type ToolOutput, type ToolRegistryOptions } from './registry.js';
+import { defaultCrashModel } from '../providers/index.js';
 
 const stringSchema = (maxLength: number) => ({ type: 'string', minLength: 1, maxLength });
 function completeness(run: QualityRun, data: unknown): ToolOutput {
@@ -107,10 +108,13 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
       coverage: result.data, missing: result.missing, errors: result.errors });
   });
   add('crash.analyze', '解析用户或工具提供的崩溃日志', { text: stringSchema(32000) }, ['text'], async (args, signal) => {
-    const result = await crash({ projectRoot: input.projectRoot, text: ledger.diagnosticText(args.text), signal }, await loadKnowledge());
+    const transport = defaultCrashModel();
+    const result = await crash({ projectRoot: input.projectRoot, text: ledger.diagnosticText(args.text), signal,
+      ...(transport ? { modelTransport: transport } : {}) }, await loadKnowledge());
     const data = result.data;
-    return completeness(result, { facts: data.facts, candidates: data.candidates, problemReferences: data.problemReferences,
-      articleReferences: data.articleReferences, missing: result.missing, errors: result.errors });
+    return completeness(result, { facts: data.facts, candidates: data.candidates, reproduction: data.reproduction,
+      problemReferences: data.problemReferences, articleReferences: data.articleReferences,
+      missing: result.missing, errors: result.errors });
   });
   for (const name of ['diagnostics.analyze', 'build.analyze']) add(name, '提取已知日志中的错误与性能信号',
     { text: stringSchema(32000) }, ['text'], async args => ({ data: analyzeDiagnostics(ledger.diagnosticText(args.text), await loadKnowledge()) }));

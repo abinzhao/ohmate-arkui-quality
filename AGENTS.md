@@ -41,7 +41,12 @@
 - evolution操作统一先预览正文/触发/工具依赖差异，再绑定scope、revision和环境hash审批。回放重新执行内置确定性只读工具，对比原观察hash；不注册工具链、外部MCP或写入工具。通过仅表示来源观察可复现，不证明建议正确或模型准确率提升；启用仍需独立人工判断。撤回保留版本，拒绝后同一内容指纹不再提取；源码/SDK/规则/原报告变化后停止注入，目录标记needs-review。
 - 原生记忆页的“改进候选”入口从已有Agent任务选择来源；CLI提供evolution list/enable/disable/extract/replay/activate/reject/withdraw，变更默认预览，--apply仍需TTY审批。关闭后不提取/注入候选，手写上下文按原开关继续工作。候选存储损坏时隔离候选加载并显示不可用，不把损坏内容注入。
 - Agent输入、工具观察及候选回放在`.ohmate/agent/development-exposure.json`持续记录开发曝光hash，取消/拒绝/撤回不清除；回放前先落盘。独立评测必须核对真实开发工程的持久曝光记录并合并结果附带的hash，输入/来源/contextHash重叠均拒绝；校验不能证明评审人身份或开发历史未被人为清除，仍需外部独立复核。
-- MVP只输出诊断与人工处置建议；扫描不生成源码修复计划，Inspection不提供源码Quick Fix。工程接入与安装仍保留预览、审批及事务恢复。
+- MVP只输出诊断与人工处置建议；扫描可附带`fixPlan`/`safe-local`修复预览，但不写源码；Inspection不提供源码Quick Fix。工程接入与安装仍保留预览、审批及事务恢复。
+- 冻结评测入口为`validation/acceptance/acceptance.mjs`：自建ArkUI/Crash/Harmony三个独立名单，真值来自源标记，冻结后不得改写`truthHash`；双80与双90门禁只在`audit.eligible`为真时生效。当前自建集结果不能替代外部独立复核或API20运行证据。
+- Crash复现报告固定输出“环境/构建/会话/触发路径/预期/实际/证据/下一步”八字段；`reproduction`随`crash.analyze`返回并进入输入身份。存在DeepSeek凭据时默认启用模型，无凭据时保持规则首选，模型失败不得把备用规则升格为模型完成。
+- 组件文档必须同时生成`components.html`、`components.md`、`components.json`及多页静态站`site/`；公共组件示例覆盖率必须为100%，安全示例必须在唯一验证工程真实编译通过，非公共/不支持项单独列出。
+- Agent宿主接入至少覆盖Codex、Claude Code、OpenCode、Trae、Qoder和通用导出；Trae使用工程`.trae/skills`与`.trae/mcp.json`。格式生成不等于宿主已加载，验证需绑定实际工程。
+- 设备开关中心验证使用`validation/device-switch.mjs`，逐项覆盖环境切换、Mock成功/空/错误/超时、stale、`next-launch`重启、日志、性能图、请求抓包/HAR、问题包导入导出、崩溃前会话与恢复默认；截图与JSON作为证据，未执行项不得写成通过。
 - 工程接入先预览；质量检查与 Kit 独立，`kitModules` 未传保留现状、空数组仅移除 Kit。只修改受管理片段，保留用户正文与冲突。
 - 接入不静默保存已有 Document；后台完成磁盘核验和日志落盘，EDT 只核对身份与原文。应用完成不代表依赖同步或构建通过。
 - 同步通过已验证 Node 调用 `pm-cli.js install --all`、`hvigorw.js --sync`；构建使用 `assembleApp`，两者传明确 product/buildMode 及 `--no-daemon`。原生不再拼接命令；用户点击动作绑定当次配置世代、工程及空参数，批准前重验未保存文档，修改源码取消在途构建。Agent有未落盘引用时不注册构建工具。

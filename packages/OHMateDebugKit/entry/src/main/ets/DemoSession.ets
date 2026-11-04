@@ -145,6 +145,13 @@ export class DemoSession {
         error: scenario === 'timeout' ? 'NETWORK_TIMEOUT' : undefined, delayMs: scenario === 'timeout' ? 250 : 0
       });
     }
+    // Slow success mock used to demonstrate that a response landing after a config
+    // version change is marked stale and never written back to the repository.
+    runtime.network.registerMock({
+      interfaceId: 'demo.items', scenario: 'slow',
+      response: { status: 200, headers: [], body: '[{"id":2,"name":"迟到响应"}]' },
+      fallbackErrors: [], delayMs: 600
+    });
     runtime.network.selectScenario('demo.items', 'success');
     const mapping = new CounterMapping(this.state, (value: number) => this.setCount(value));
     runtime.storage.register(kit.createMappedStorageResource('demo.v2', 'appstorage-v2', 'entry', [mapping], true));
@@ -314,6 +321,31 @@ export class DemoSession {
       url: String(runtime.configuration.get('apiBaseUrl')) + '/items', method: 'GET',
       headers: [{ key: 'Accept', value: 'application/json' }], body: '', traceId: 'demo-request'
     });
+    if (!this.disposed) {
+      this.ui.runScopedTask(() => {
+        this.state.status = record.source + ' · ' + record.response.status + (record.stale ? ' · 已过期，未写缓存' : '');
+        if (!record.stale) { this.state.repositoryValue = record.response.body; }
+      });
+    }
+  }
+  async requestStale(): Promise<void> {
+    const runtime = this.runtime;
+    if (!runtime || this.disposed) { return; }
+    await runtime.configuration.setFlag('mock.enabled', true);
+    runtime.network.selectScenario('demo.items', 'slow');
+    // Change the config version while the delayed mock is still in flight.
+    const switching = new Promise<void>((resolve: () => void) => {
+      setTimeout(() => {
+        const fallback: boolean = runtime.configuration.get('mock.fallback') === true;
+        runtime.configuration.setFlag('mock.fallback', !fallback).then(() => resolve(), () => resolve());
+      }, 120);
+    });
+    const record = await runtime.network.request({
+      adapterId: 'demo.http', interfaceId: 'demo.items',
+      url: String(runtime.configuration.get('apiBaseUrl')) + '/items', method: 'GET',
+      headers: [{ key: 'Accept', value: 'application/json' }], body: '', traceId: 'demo-stale'
+    });
+    await switching;
     if (!this.disposed) {
       this.ui.runScopedTask(() => {
         this.state.status = record.source + ' · ' + record.response.status + (record.stale ? ' · 已过期，未写缓存' : '');

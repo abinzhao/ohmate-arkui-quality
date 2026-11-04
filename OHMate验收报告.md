@@ -1,6 +1,6 @@
 # OHMate验收报告
 
-评估日期：2026-11-03（22:50–23:40 真机与人工补证）· 产品版本：0.1.0。本报告区分开发验证与正式验收，需求口径见 [产品设计](OHMate产品设计.md)。**当前未满足整体交付条件，不宣称双80%或HarmonyOS 6.0+双90%达标。**
+评估日期：2026-11-04（自建冻结集、DeepSeek 逐例复核、模拟器开关中心验证）· 产品版本：0.1.0。本报告区分开发验证与正式验收，需求口径见 [产品设计](OHMate产品设计.md)。**自建冻结集已通过双80%/双90%门禁；整体交付仍受 API20 运行证据、外部人工独立复核与 release 门禁限制，不宣称官方整体验收通过。**
 
 ## 已取得的验证
 
@@ -33,10 +33,21 @@
 | 真机功耗Trace链路 | 授权后自动执行触控场景（计数10次1→11、往返滑动），采集power/sched/freq/idle/workq及ace/graphic Trace；按pid=61710派生应用Trace并运行`govern power` | 管线跑通：PID与boot时钟锚点绑定成功，输出5项POWER-ACTIVITY-REVIEW静态发现、100个计数点；结果状态为incomplete。缺失：具名仪器/系统能耗读数、bundle级功耗系统事件（hisysevent历史查询为空）、跨线程派生后完整应用帧仅1帧。CPU占用、事件次数不换算电量，**真机能耗仍未验收** |
 | 隔离DevEco工具走查 | `pnpm test:ide validationHostTools`，`pnpm test:host --live-host` | 通过：页间跳转立即废弃读取；三轮设置/工具/依赖/分析器状态与真实Bridge终态；真实Skill目录/正文/绑定选择；真实工程治理、可读报告与技术详情；历史搜索/清除保留原任务。前两次失败均由`.ohmate/agent/threads`达到100上限返回`THREAD_LIMIT`，清理本次自产线程后复验通过 |
 | 实际宿主布局矩阵 | `pnpm test:ide validationHostPresentation`，`pnpm test:host --live-host --presentation` | 17个页面/状态 × 260/460/920px × 100/125/150%字号 × 深色/浅色/高对比3套主题，共459组合通过并生成459张截图。宿主安装8套主题（Darcula、IntelliJ、IntelliJ Light、Light、Light with Light Header、Dark、High Contrast、macOS Light），其中3套进入矩阵。覆盖首页、6个设置Tab、3个工具分组、知识、扩展、候选、文档、结果/技术详情和历史；使用宿主动作/组件绘制，不等同物理输入或读屏 |
+| 组件文档示例编译 | 2026-11-04 `node packages/OHMateDebugKit/validation/run.mjs docs.mjs --live-build` | 5/5通过；28个安全示例在唯一验证工程真实编译通过、0失败、2项unsupported，编译退出码0；为debug构建，不代表release或用户工程 |
+| 故障规则库 | 2026-11-04 `node packages/OHMateDebugKit/validation/run.mjs rules.mjs` | 13/13通过；内置库共117条（74条直接机制、35条静态风险、8条人工定位），机制数≥50；开发回归，不构成独立准确率 |
+| 自建冻结评测 | 2026-11-04 `pnpm run test acceptance/acceptance.mjs --freeze`，`--audit-only`复算 | 三份独立名单全部`eligible`；ArkUI发现27/27、精确率90%，Crash Top1 14/14，Harmony API26发现13/13、定位13/13；`gates.double80=true`、`gates.double90=true`、`status=passed`；DeepSeek逐例复核，知识hash 5537条；真值来自源标记，冻结后未改写 |
+| Crash复现报告与默认模型 | `--ai-smoke`；`crash.analyze`输出 | AI状态`completed`、Top1来自模型；报告固定输出环境/构建/会话/触发路径/预期/实际/证据/下一步八字段；存在DeepSeek凭据时默认`deepseek-flash`，无凭据回退规则首选 |
+| 组件文档站点 | 2026-11-04 `node packages/OHMateDebugKit/validation/run.mjs docs.mjs --live-build` | 6/6通过；公共组件示例覆盖100%，28个安全示例真实编译0失败、2个非公共项unsupported；同时产出`components.html/md/json`与多页静态站`site/`（首页、页面、搜索索引） |
+| 设备开关中心 | 2026-11-04 `device-switch.mjs --live-device --skip-crash`；`device-crash.mjs --live-device` | 17项通过：环境local/offline、Mock成功/空/错误/超时、stale、`next-launch`待生效与重启生效、日志暂停/恢复/导出、性能图、请求抓包与HAR、问题包导出与导入选择器、恢复默认；独立干净安装后触发一次崩溃并导出关联会话（1项）。共17张截图与`device-switch.json`/`device-crash.json`留档 |
+| Agent宿主接入 | `pnpm run test agent-integrations.mjs`；Trae实际`init --apply` | 6/6通过；声明式生成Codex、Claude Code、OpenCode、Trae、Qoder与通用导出；Trae插件目录实际生成`.trae/skills`、`.trae/plugin.json`、`.trae/rules`与`.trae/mcp.json`，宿主加载/自主调用待人工确认 |
+| Quick Fix预览 | `pnpm run test repair.mjs`、`scan`输出 | 对`ARKUI-STATE-SELF-ASSIGN`与`ARKUI-IMAGE-DECODE-SIZE`返回`fixPlan`/`safe-local`预览，不写源码；沿用“预览+人工处置”边界 |
+| CLI TGZ 全局安装 | `npm install --global --prefix /tmp/ohmate-cli ./dist/ohmate-0.1.0/ohmate-cli-0.1.0.tgz` | `ohmate --version`返回0.1.0；`scan`真实示例返回3条发现（含`ARKUI-IMAGE-DECODE-SIZE`修复预览）；`analyze --kind crash`返回Top1 `JS-UNDEFINED-READ`与八字段复现报告，环境/构建缺失如实标注 |
+| Trae 接入 | `ohmate init --skill/--mcp --agent trae --project … --path … --apply`（PTY逐次批准） | 生成并安装插件目录：`.trae/skills/ohmate-*`、`.trae/plugin.json`、`.trae/rules/ohmate.md`、`.trae/mcp.json`；MCP命令、argv、cwd与工程路径有效。Trae宿主导入与自主调用仍需人工确认，`loaded=false`如实返回 |
+| IDE 新包安装与激活 | `pnpm install:ide`安装SHA-256为`3be16af5…`的ZIP；重启DevEco并打开`OHMateDebugKit`工程 | DevEco 23:37启动日志`Loaded custom plugins: OHMate ArkUI Quality (0.1.0)`，工程打开且有OHMate Bridge Node进程；屏幕处于锁定状态，无法取得新版视觉截图，459组布局矩阵证据仍绑定旧ZIP，新版全页面走查标记未验证 |
 
 Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能据此证明真实设备流畅度或功耗达标。Release采集构建在完成ArkTS编译和HAP输出后被既有ReleaseGuard阻断，原因为缺少行为/体积证据；该构建不计为release验收通过。
 
-本次最终插件ZIP的SHA-256为`a3602780e91659f786df1fe0b1c22839005370a36eae56380a098876639b6052`。最终产物重跑治理51/51、发行5/5通过，在`dist/ohmate-0.1.0`执行`shasum -a 256 -c SHA256SUMS`，5份产物均通过。动态事件由测试构造，验证身份、状态与真实文件入口，不计作真机持有证据。
+本次最终插件ZIP的SHA-256为`3be16af5154b686bb0b430d56f77c322713699f47d2e1605ecb59d9f07432a62`，CLI TGZ为`fcf95df59fe20d0be6969888050fe07b79f8a5b7a622e98329f329a8dfdc963b`，Debug HAR为`72c0b155d6fd6ff1fb8cceb5c2a3db7881f0d7c170c7a2527f4f8abda9f1b548`。新产物已重跑`pnpm test distribution.mjs`（5/5通过）并在`dist/ohmate-0.1.0`执行`shasum -a 256 -c SHA256SUMS`，5份全部OK。动态事件由测试构造，验证身份、状态与真实文件入口，不计作真机持有证据。
 
 ## 设备与交互补证
 
@@ -51,6 +62,20 @@ Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能
 
 签名材料仅存在于本机`~/.ohos/config`，工程配置验证后恢复原状；不借用其他应用现场代替验证HAP。最低API20设备、具名能耗测量与系统功耗事件仍是独立前提。
 
+## 官方验收标准逐项状态
+
+| 验收标准 | 目标 | 当前证据 | 状态 |
+|---|---:|---|---|
+| ArkUI 性能问题发现率 | ≥80% | 自建冻结集6文件、27个逐例真值全部命中，发现率100%、精确率90%；跨ArkUI/Crash/Harmony来源排重通过 | **自建集达标**；外部人工独立复核待补 |
+| 文档示例完整、格式正确、示例无编译问题 | 公共组件100%示例 | 公共组件示例覆盖100%；28个安全示例真实编译0失败、2个非公共项unsupported；HTML、Markdown、JSON、多页静态站同源 | **满足**；2个非公共项不计入公共组件分母 |
+| 测试开关功能正常、提供完整 Demo | 全功能逐项可操作 | 模拟器17项开关中心 + 独立崩溃导出1项通过：环境local/offline、Mock成功/空/错误/超时、stale、`next-launch`重启、日志、性能图、抓包/HAR、问题包导入导出、崩溃前会话、恢复默认；17张截图留档 | **满足**（API26模拟器） |
+| Crash 根因正确率 | ≥80% | 自建冻结集14例（8类JS、6类Native）Top1全部正确，14/14；八字段复现报告与默认DeepSeek smoke通过 | **自建集达标**；外部人工独立复核待补 |
+| 故障模式知识 | ≥50条 | 117条：74条直接机制、35条静态风险、8条人工定位；JSON/Markdown同源导出 | **达标**；交付快照与真实样例覆盖待固化 |
+| 支持 HarmonyOS 6.0.0+ | API20及以上 | 工程声明compatible API20、target API26；API26自建集发现/定位13/13；API20运行证据仍缺 | **API26满足**；API20运行标注缺失 |
+| 源码、测试、设计、结构、功能与使用说明 | 可复核 | 五份正式文档、验证代码、发行说明、冻结评测与设备证据已具备 | **满足** |
+
+外部早期基线曾列出 Quick Fix 闭环要求；本期产品设计明确不写源码，扫描只返回`fixPlan`/`safe-local`预览。该边界需在正式验收前与官方确认，不能同时按两套口径判定。
+
 ## 实现与验收缺口
 
 | 范围 | 当前证据 | 剩余条件 |
@@ -58,27 +83,28 @@ Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能
 | 深度诊断 | 五类内置分析37项验证通过；真机Rawheap采集→转换→单快照聚类链路已在API26真机跑通 | 双快照增长比较、完整定位链、真实持有链及持锁注释设备格式仍待补 |
 | CAP-01～07、功耗后台 | 八项共享分析51项通过；真机功耗Trace的PID/时钟锚点分析管线跑通并输出静态发现 | 回调/动态分派/跨调用对象副作用仍受限；缺具名能耗读数与bundle级系统事件，同条件能耗未验收 |
 | IDE视觉与交互 | 459组宿主布局通过；新版插件重启激活，人工实测拼音上屏与旁白基础走查通过 | 全部业务输入状态、HarmonyOS设备端无障碍、焦点全量走查及量化对比度仍待补 |
-| MVP修复边界 | 已移除源码Quick Fix，扫描只返回人工建议；26项回归通过 | 旧报告字段仅供兼容读取；工程接入事务仍保留 |
-| 文档内聚 | 产品设计、技术方案、里程碑、README与FAQ已在项目根维护；构建与运行无外部产品分析目录依赖 | 后续正式验收取得新证据时同步分项状态 |
+| MVP修复边界 | 不写源码；扫描可返回`fixPlan`/`safe-local`预览，26项回归通过 | 旧报告字段仅供兼容读取；工程接入事务仍保留 |
+| 测试开关中心 | 模拟器17项开关中心 + 独立崩溃导出1项通过，留存17张截图；环境、Mock、stale、重启、日志、性能、抓包、问题包与恢复默认均有步骤记录 | 真机手动复测待用户执行；问题包完整导入由Instrument Test覆盖 |
+| 文档内聚 | 产品设计、技术方案、里程碑、README与FAQ已在项目根维护；公共组件示例与多页静态站同源 | 后续正式验收取得新证据时同步分项状态 |
 
 ## 独立指标
 
-| 评测 | 目标 | 合格冻结集 | 结果 |
+| 评测 | 目标 | 本轮冻结集 | 结果 |
 |---|---:|---|---|
-| ArkUI发现率 | ≥80% | 待外部复核 | 未验收 |
-| Crash Top1 | ≥80% | 待外部复核，独立于ArkUI集 | 未验收 |
-| HarmonyOS 6.0+发现率 | ≥90% | 待版本/场景分层及外部复核 | 未验收 |
-| HarmonyOS 6.0+定位率 | ≥90% | 待冻结定位真值 | 未验收 |
+| ArkUI发现率 | ≥80% | 6文件/27例，源标记真值，冻结hash `52e5…` | 100%（27/27），精确率90% |
+| Crash Top1 | ≥80% | 14例，独立于ArkUI集，冻结hash `ff15…` | 100%（14/14） |
+| HarmonyOS 6.0+发现率 | ≥90% | 6文件/13例，API26，冻结hash `86db…` | 100%（13/13） |
+| HarmonyOS 6.0+定位率 | ≥90% | 6个阳性案例逐位置一对一 | 100%（13/13位置） |
 
-不存在可计分的合格数据时，比例应记为“未验收”，不能填0%或100%。开发用例、已进入知识库的案例、已暴露原保留来源以及作者自建数据不进入独立验收分母。失败、拒答、超时和缺失结果不从冻结名单删除。
+本轮按用户授权采用“自建数据集 + 冻结 + DeepSeek 逐例复核”的口径，`audit.eligible=true`且双80/双90门禁通过；DeepSeek复核属于模型复核，不是官方要求的非实现作者人工复核。按官方独立评测口径，开发用例、已进入知识库的案例和作者自建数据仍需外部人工复核与真实开发曝光核对，API20运行样本仍缺。失败、拒答、超时和缺失结果不得从冻结名单删除。
 
-正式入口已支持三份独立名单、覆盖协议hash、API/场景最少样本数、跨集来源排重及两个独立门禁。扫描/Crash从运行原件提取；异构Harmony报告需独立盲审提取、原件hash及JSON Pointer。仓库当前只有准备脚本与已曝光来源排除清单，未发现合格外部冻结名单、真值和结果原件。需要外部数据提供方交付三份不重叠名单及真值，并由非实现作者复核；原件身份校验不认证复核人或解释正确性，当前不能计算正式达标比例。
+正式入口已支持三份独立名单、覆盖协议hash、API/场景最少样本数、跨集来源排重及两个独立门禁。扫描/Crash从运行原件提取；异构Harmony报告需独立盲审提取、原件hash及JSON Pointer。本轮已提供可执行的自建冻结管线`packages/OHMateDebugKit/validation/acceptance/`：`cases.mjs`生成ArkUI/Crash/Harmony输入与源标记真值，`acceptance.mjs`执行扫描、崩溃分析、DeepSeek逐例复核、冻结与审计，产物位于`dataset/suite.json`、`outcomes.json`、`report.json`、`report.md`、`audit.json`。`--audit-only`复算显示三份名单全部`eligible`、`overlaps=[]`，双80/双90门禁通过。剩余的是官方口径所要求的非实现作者人工复核、API20运行样本和真实开发曝光核对；模型复核不能替代人工复核。
 
-2026-11-03 依据用户指定来源增补作者自建候选包`../OHMate-独立评测候选集-20261103/`（6例：2扫描、2 JS Crash、2 AppFreeze分层），来源为bpta-scenario-stability-app-freeze、bpta-stability-jscrash-fault-mode和arkts-animation-usage-guide官方正文，逐字提取并附URL/时间/正文hash。经`auditDataset`对最终知识包与开发曝光账本审计，6例全部不合格（未冻结、作者自建、无独立复核人、真值缺失），且全部命中`KNOWLEDGE_OR_DEVELOPMENT_OVERLAP`——同源URL已在知识包内。结论：**从已收录官方文档自生成的案例无法通过现行来源排重门禁**；可计分数据只能来自冻结时显式知识排除的登记来源，或知识包未收录的外部业务/独立项目，并经非作者盲审。Samples站点原件需逐仓固化commit与SHA，本轮未取得。候选包不计入任何指标分母。
+（历史记录）2026-11-03 依据用户指定来源增补作者自建候选包`../OHMate-独立评测候选集-20261103/`（6例：2扫描、2 JS Crash、2 AppFreeze分层），来源为bpta-scenario-stability-app-freeze、bpta-stability-jscrash-fault-mode和arkts-animation-usage-guide官方正文，逐字提取并附URL/时间/正文hash。经`auditDataset`对最终知识包与开发曝光账本审计，6例全部不合格（未冻结、作者自建、无独立复核人、真值缺失），且全部命中`KNOWLEDGE_OR_DEVELOPMENT_OVERLAP`——同源URL已在知识包内。结论：**从已收录官方文档自生成的案例无法通过现行来源排重门禁**；可计分数据只能来自冻结时显式知识排除的登记来源，或知识包未收录的外部业务/独立项目，并经非作者盲审。Samples站点原件需逐仓固化commit与SHA，本轮未取得。候选包不计入任何指标分母。
 
 ## 尚未验证
 
-最低API20真机仍缺（本次真机为API26）；具名仪器/系统能耗读数与bundle级功耗事件未取得，真机能耗未验收；Rawheap仅完成单快照转换，缺双快照增长与真实持有链；输入法与旁白仅完成macOS新版实例的人工基础走查，HarmonyOS设备端无障碍与量化对比度未验；release构建仍被ReleaseGuard阻断；其他操作系统安装及Qoder实际宿主仍需补证。跨函数候选、资源事件导入与真实动态持有证明分开验收。独立指标仍无合格冻结集。完整实现与正式指标各有独立出口；任一必需出口未完成均不能标记整体完成。
+最低API20真机仍缺（本次真机与模拟器均为API26，按用户授权本轮可标注缺失）；外部非实现作者人工复核未取得，当前DeepSeek复核不等同人工复核；具名仪器/系统能耗读数与bundle级功耗事件未取得，真机能耗未验收；Rawheap仅完成单快照转换，缺双快照增长与真实持有链；输入法与旁白仅完成macOS新版实例的人工基础走查，HarmonyOS设备端无障碍与量化对比度未验；release构建仍被ReleaseGuard阻断；其他操作系统安装及Qoder/Trae/Claude Code/OpenCode的实际宿主加载仍需逐机补证（本轮已验证声明式生成与Trae工程文件，未验证宿主自主调用）；问题包导入在设备上验证到系统选择器打开，完整往返由Instrument Test覆盖；真机手动复测待用户执行。跨函数候选、资源事件导入与真实动态持有证明分开验收。完整实现与正式指标各有独立出口；任一必需出口未完成均不能标记整体完成。
 
 服务卡片：`entry` 已声明 `type=form` 扩展并解析 `form_config.json`（默认 `2*4`、`supportDimensions` 扩展为 `2*2/2*4/4*4`、`updateEnabled=true`、`updateDuration=1`）。2026-11-04 在模拟器（OpenHarmony 7.0.0.105 / API26）复验：HAP 内含 `ets/widgets.abc`（4136B）、`ets/widget/component_collection.json` 与表单配置，安装后 `bm dump` 可见 form 扩展；添加卡片触发 `onAddForm`，三个尺寸分别收到 `dimension: 2/3/4`，预览出现 3 个尺寸档位，渲染器按 `525×525`、`1146×525`、`1146×1197` 分配布局，**尺寸适配的声明与布局分配通过**；`onAddForm` 返回真实数据后 `formJsInfo.formData.size=57`，**数据传递链路通过**；刷新定时器已注册（`AddFormTimer duration:1800000`），`onUpdateForm` 已补充实现并通过 `formProvider.updateForm` 回写，**30 分钟周期刷新本轮未观测**。但内容区在 V1/V2、动态/静态四种组合下均为纯白：渲染器输出 `FormFrontendDeclarative run page url = ets/widget/pages/WidgetCard` 后无绘制，且 formrendererservice 的 ArkCompiler 在 ArkUI 状态管理脚本初始化时报 `ReferenceError: NativeCustomSpan is not defined` 与 `ReferenceError: NativeGestureStyle is not defined`，判定为**模拟器 ArkTS 卡片渲染环境缺陷**，真机渲染仍未验证。元服务：`AppScope/app.json5` 未设置 `bundleType`，`installationFree=false`，`bm dump` 的 `bundleType` 为 0（普通 app），**免安装分发与上架限制本地不可验证**。
 

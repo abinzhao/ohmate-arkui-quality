@@ -104,6 +104,12 @@ export function ohmateQuality(options: {
           await fs.writeFile(path.join(output, 'components.html'), data.html);
           await fs.writeFile(path.join(output, 'components.md'), data.markdown!);
           await fs.writeFile(path.join(output, 'components.json'), data.json!);
+          for (const [relative, text] of Object.entries(data.site ?? {})) {
+            if (path.isAbsolute(relative) || relative.split('/').includes('..')) throw Error('DOCS_SITE_PATH');
+            const target = path.join(output, 'site', relative);
+            await fs.mkdir(path.dirname(target), { recursive: true });
+            await fs.writeFile(target, text);
+          }
         }
         if (options.required !== false && (run.status !== 'completed' || run.findings.some(f => f.severity === 'high')))
           throw Error(`QUALITY: ${run.status}，${run.findings.length} 条风险，报告 ${output}`);

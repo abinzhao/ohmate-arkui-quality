@@ -58,6 +58,7 @@ demos/
 /.acceptance/
 /.evidence/
 /.tech-proposal/
+packages/OHMateDebugKit/validation/device-evidence/
 *.md
 !/README.md
 !/OHMate技术方案.md

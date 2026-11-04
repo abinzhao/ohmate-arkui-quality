@@ -1,7 +1,7 @@
 import { Worker, parentPort } from 'node:worker_threads';
 import type { QualityRun, TaskType } from '@ohmate/contracts';
 import { executeTask, crash, KnowledgeIndex, type CrashInput } from '@ohmate/core';
-import { createTextModel } from '../providers/index.js';
+import { createTextModel, defaultCrashModel } from '../providers/index.js';
 import { SourceReader } from '../tools/source.js';
 import { ProjectMemory } from '../memory/project.js';
 
@@ -59,6 +59,7 @@ export async function runAnalysisWorker(work: Work): Promise<void> {
     if (work.task === 'crash') {
       const { modelTransport: _untrusted, provider, model: legacy, ...payload } = work.payload;
       const selected = provider ?? (legacy && typeof legacy === 'object' ? { type: 'local', ...legacy } : undefined);
+      const transport = selected ? createTextModel(selected) : defaultCrashModel();
       const input = payload as unknown as CrashInput;
       const sources = new SourceReader(input.projectRoot, input.sourceContext?.map(item => item.snapshot) ?? []);
       for (const entry of input.sourceContext ?? []) await sources.read(entry.snapshot.file);
@@ -67,7 +68,7 @@ export async function runAnalysisWorker(work: Work): Promise<void> {
       result = await crash({ ...input, signal: controller.signal,
         ...(memory ? { userContext: { memory: memory.userContext.memory ?? '', rules: memory.userContext.rules ?? '' },
           contextIdentity: memory.identity } : {}),
-        ...(selected ? { modelTransport: createTextModel(selected) } : {}) }, knowledge);
+        ...(transport ? { modelTransport: transport } : {}) }, knowledge);
       if (memory) {
         const { userContext: _text, ...snapshot } = memory;
         Object.assign(result.data!, { memory: snapshot });

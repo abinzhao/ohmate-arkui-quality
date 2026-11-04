@@ -1,4 +1,5 @@
 import { stableHash, type ModelSnapshot, type ProviderConfig } from '@ohmate/contracts';
+import { execFileSync } from 'node:child_process';
 import { redact, validateLocalEndpoint, type CrashModelTransport } from '@ohmate/core';
 import { deepseekTextModel } from './deepseek.js';
 export { deepseekTextModel };
@@ -64,6 +65,22 @@ export function localTextModel(config: { endpoint: string; model: string }): Cra
 export function createTextModel(value: unknown): CrashModelTransport {
   const { type, ...config } = validateProvider(value);
   return type === 'deepseek' ? deepseekTextModel(config) : localTextModel(config);
+}
+/** Crash 默认 AI：仅在用户显式提供凭据或 OHMATE_AI_DEFAULT=on 时启用；否则保持规则首选。 */
+function hasKeychainCredential(): boolean {
+  if (process.platform !== 'darwin') return false;
+  try {
+    execFileSync('/usr/bin/security',
+      ['find-generic-password', '-s', 'io.ohmate.deepseek', '-a', 'default'],
+      { stdio: 'ignore', timeout: 3000 });
+    return true;
+  } catch { return false; }
+}
+export function defaultCrashModel(): CrashModelTransport | undefined {
+  if (process.env.OHMATE_AI_DEFAULT === 'off') return undefined;
+  if (!process.env.DEEPSEEK_API_KEY && process.env.OHMATE_AI_DEFAULT !== 'on' && !hasKeychainCredential()) return undefined;
+  return deepseekTextModel({ endpoint: 'https://api.deepseek.com',
+    model: process.env.OHMATE_AI_MODEL || 'deepseek-flash' });
 }
 export function modelSnapshot(value: unknown, configRevision: number): ModelSnapshot {
   const config = validateProvider(value);

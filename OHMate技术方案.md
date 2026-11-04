@@ -12,6 +12,36 @@
 
 本期不提供源码自动修复；跨文件修复计划、完整影响图、语义 Diff、源码范围锁和修复失败恢复均排除。应用 UI 设计生成、一多适配生成、上架素材和策略化发布门禁暂不实现。插件自身 UI 优化、安装恢复及既有 Kit 生产排除继续保留。
 
+## 官方核心能力实现映射
+
+### ArkUI 性能风险静态扫描
+
+`executeTask('scan')` 使用真实 ETS AST 和工程 SDK 的 `ets/component/*.d.ts` 声明，输出 `nesting`、`state-granularity`、`common-attributes`、`page-performance`、`component-spec` 五个维度。静态风险目录当前 35 条，覆盖嵌套深度与构建复杂度、状态自赋值/浅复制/扇出/渲染中写入、通用属性不支持、列表懒加载与索引跳转、图片解码、动画布局与动画生命周期、定时器/Emitter 泄漏及 OHPM 依赖风险。
+
+通用属性判断读取真实继承图：只有 SDK 明确声明该组件未继承 `CommonMethod` 时才报 `ARKUI-UNSUPPORTED-COMMON-ATTRIBUTE`；成员带 `@since` 时按工程 target API 报版本不满足。SDK 缺失、组件未解析或 DSL 被截断时返回 missing，不补造“不支持”结论。32vp、500ms 等阈值是内部人工审查阈值，不是 SDK 上限或实测延迟。
+
+### 组件文档与示例
+
+`executeTask('docs')` 默认扫描工程 `components`、`utils`（可由 `docsRoots` 配置），提取组件、函数和公开方法的签名、参数、事件/插槽角色、返回类型、装饰器、JSDoc 描述与版本条件。同一运行结果输出 `components.html`（自包含离线阅读页）、`components.md`、`components.json`（`ohmate.component-docs/1.0`）及多页静态站 `site/`（`index.html`、`pages/`、`search-index.json`）；IDE 文档页、Hvigor 任务和导出物消费同一份内容。公共组件示例覆盖率单独统计并要求100%，非公共/不可生成项保留原因并不计入分母。
+
+示例按独立 `@Entry`/`@Preview` 页面生成，组件直接渲染，方法只在按钮点击后调用。`ohmateVerifyExamples` 将示例临时登记为页面并执行真实编译；只有编译日志点名的失败示例才标记 failed，未被点名的保持 unverified，无法安全生成参数或返回值的标记 unsupported 并保留原因。文档提取成功、示例生成成功、示例编译成功是三种独立状态。
+
+### 应用内测试开关中心
+
+Debug Kit 的 `Configuration` 负责串行事务、配置快照和恢复补偿：环境通过 `switchEnvironment` 切换；开关在注册时声明 `hot`、`restart` 或 `next-launch`，决定立即生效、重启生效或下次启动生效；`mock.enabled` 与 `mock.fallback` 由运行时默认注册。请求发起时冻结配置快照，配置变化后旧结果标记 stale；恢复默认和重新请求均走同一事务入口。
+
+`entry` Demo 注册 `local`/`offline` 两套环境、`demo.banner`/`demo.label` 热开关和 `demo.limit` 下次启动开关，网络实验覆盖真实请求及成功、空、错误、超时 Mock。Debug Kit 面板提供“环境与配置”页和 Mock 区；生产构建通过构建期排除移除 Kit，运行时不提供重新启用入口。
+
+### 崩溃抓取、AI 根因与故障知识
+
+Debug Kit 的 `SystemFaultCollector` 监听 HiAppEvent `APP_CRASH`，采集崩溃类型、时间、bundle、构建与会话标识；会话/构建/时间不匹配时只记录缺失，不推断关联。`SessionJournal` 持久化崩溃前事件，问题包导出只含 schema1 字段和脱敏内容，不在致命崩溃后依赖原进程继续写盘。
+
+IDE/CLI 的 Crash 链路先解析日志事实和 Freeze/JsError/NativeCrash 分类，再用确定性规则匹配候选；配置模型时模型只能在候选和证据内选择 Top1，`top1Source` 区分规则与模型。报告输出日志事实、崩溃前时间线、知识候选、Top1/备选、修复建议和验证方法，缺失项不由模型补造。AI 根因分析在无凭据时按规则完成；检测到 `DEEPSEEK_API_KEY` 或钥匙串凭据时默认启用 `deepseek-flash`，也可用 `OHMATE_AI_DEFAULT` 显式开关。
+
+故障知识库 schema 为 `ohmate.fault-rules/1.0`，版本 1.0.0。当前共 117 条：74 条直接机制（JS 46、Native 28）、35 条静态风险和 8 条人工定位；每条含触发条件（崩溃机制规则额外列出必要字段与排除限制）、根因、定位、修复、代码或日志特征、适用版本、严重级别、参考来源和样例。Hvigor 任务 `ohmateFaultRules` 导出 `.ohmate/reports/fault-rules.json` 与同源 `fault-rules.md`；IDE、CLI、Agent 和 MCP 通过 `knowledge.rules` 读取同一目录 hash。工程根 `ohmate.fault-rules.json` 可追加最多 100 条 `TEAM-*` 人工定位规则，不能覆盖内置规则。
+
+`crash.analyze` 已输出结构化“复现报告”，固定包含环境、构建、会话、触发路径、预期、实际、证据、下一步八字段，`reproduction` 与 `environment` 进入输入身份。存在 `DEEPSEEK_API_KEY` 或钥匙串凭据时默认使用 `deepseek-flash`，无凭据保持规则首选；模型失败不得把规则备用项计为模型完成。剩余差距：知识库真实日志样例覆盖不足；API20 运行与外部人工独立复核未完成。上述差距在验收报告中逐项标记，不因实现存在而视为通过。
+
 ## 模块与依赖
 
 | 模块 | 当前职责 |
@@ -45,7 +75,7 @@ IDE 在安全读锁内获取 Document 快照，后台调用 Bridge；Inspection 
 
 ## 修改、工具与授权
 
-MVP 的问题结果只提供人工处置与验证建议。扫描已停止生成源码修复计划，Inspection 已移除 Quick Fix；旧数据字段只保留兼容读取，不提供执行入口。工程接入按事务记录修改、备份及恢复状态；不静默保存用户草稿，也不覆盖冲突内容。
+MVP 的问题结果只提供人工处置与验证建议。扫描可对确定性规则返回`fixPlan`/`safe-local`预览，但不写源码；Inspection 不提供 Quick Fix 执行入口；旧数据字段只保留兼容读取。工程接入按事务记录修改、备份及恢复状态；不静默保存用户草稿，也不覆盖冲突内容。
 
 工具使用登记 schema、固定参数与能力探测，不开放任意 Shell。批准绑定工程、目标、参数、配置世代、工具版本和可执行文件 hash；任何变化使旧批准失效。Skill 正文、模型回答和 MCP 声明不授予权限。
 

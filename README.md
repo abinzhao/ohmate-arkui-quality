@@ -20,6 +20,18 @@
 
 CAP-01～07、功耗后台治理与IDE能力中心属于本期必需范围，实现与验收进展见验收报告。静态风险、Heap增长、帧耗时和Native栈候选不能独立证明业务根因。本期不提供源码自动修复。
 
+### 官方合作能力与产物
+
+| 官方能力 | 主要入口 | 产物与当前状态 |
+|---|---|---|
+| ArkUI 性能风险静态扫描 | 工作台扫描、`ohmate scan`、Hvigor 质量任务 | 5 个扫描维度、35 条静态风险规则；可返回不写源码的修复预览；冻结集 27/27、精确率 90% |
+| 组件文档与示例 | 工作台组件文档、`ohmateDocs`、`ohmateVerifyExamples` | 公共组件 100% 示例；多页静态站 `site/` 与 `components.html/md/json` 同源；示例 28 通过/0 失败/2 unsupported |
+| 应用内测试开关中心 | Debug Kit 面板与 `entry` Demo | 双环境、`hot/next-launch` 开关、成功/空/错误/超时 Mock、stale、恢复默认；设备脚本逐项验证 |
+| 崩溃抓取与 AI 根因 | Debug Kit 自动采集；工作台/CLI Crash | 八字段复现报告、问题包、规则首选与默认 DeepSeek；冻结集 Top1 14/14 |
+| 故障模式知识 | `ohmateFaultRules`、`ohmate rules catalog/read` | 117 条（74 直接机制、35 静态风险、8 人工定位），JSON/Markdown 同源 |
+
+官方验收标准逐项状态见 [验收报告](OHMate验收报告.md#官方验收标准逐项状态)；未取得合格冻结集或 API20 运行证据时保持未验收。
+
 ## 安装
 
 ### DevEco Studio 插件
@@ -101,6 +113,12 @@ devecocli --help
 标题栏的**任务历史**可搜索当前工程任务。质量报告与工具结果最多保留100份归档，重启后可只读查看、导出；历史不恢复审批或进程，也不作为当前检查通过的依据。归档写入失败会在历史面板提示。离开知识、技能/MCP或设置页面会取消页面读取，已启动的分析任务继续运行，需用“停止”明确取消。
 
 **设置 → 规则**提供规则长度限制（效果优先/精简优先）、全局默认规则（`harmonyos-default.md`，可切换不使用）与工程规则（创建/导入/编辑/复核）。全局与工程规则由 ProjectMemory 合并注入；精简模式限制两段预算。设置不再提供“关于”页，内置资源仍由 BundledCore 在启动时校验。
+
+### 测试开关 Demo
+
+`packages/OHMateDebugKit/entry` 是完整 Demo：启用调试后打开面板，在“环境与配置”切换“本机服务/断网验证”，查看 `hot`、`next-launch` 开关并启用 Mock；Demo 首页“网络实验”提供真实请求及成功、空、错误、超时场景，配置变化后旧结果标记过期。`demo.limit` 为下次启动生效开关，需要重启应用后观察。生产构建通过构建期排除移除 Kit。
+
+组件文档任务输出 `components.html`、`components.md` 和 `components.json`；故障规则库通过 Hvigor 任务 `ohmateFaultRules` 导出 `.ohmate/reports/fault-rules.json` 与 `fault-rules.md`。团队可在工程根 `ohmate.fault-rules.json` 追加最多 100 条 `TEAM-*` 人工定位规则。
 
 ### CLI 命令
 
@@ -218,10 +236,12 @@ Native 栈关联要求八字段 Ark 快照、已有 native hook SQLite DB 和每
 ```sh
 ohmate init --skill --agent codex --project "/path/to/project"
 ohmate init --mcp --agent codex --project "/path/to/project"
+ohmate init --skill --agent trae --path "/path/to/ohmate-trae" --project "/path/to/project"
+ohmate init --mcp --agent trae --path "/path/to/ohmate-trae" --project "/path/to/project"
 ohmate init --plugin --agent qoder --path "/path/to/ohmate-qoder" --project "/path/to/project"
 ```
 
-审阅后添加 `--apply`。Codex 写入工程 `.agents/skills/ohmate-*` 或 `.codex/config.toml` 中的 OHMate 段；Qoder 导出后通过 `qoder --plugin-dir "/path/to/ohmate-qoder"` 加载。通用导出使用 `--path`。Agent ZIP 解包目录也可执行 `npm install --global --ignore-scripts .` 获得相同的 `ohmate` 命令。
+支持的宿主：Codex、Claude Code、OpenCode、Trae、Qoder 和通用导出。审阅后添加 `--apply`。Codex 写入工程 `.agents/skills/ohmate-*` 或 `.codex/config.toml` 中的 OHMate 段；Trae 输出插件目录（`.trae/skills/`、`.trae/plugin.json`、`.trae/rules/`、`.trae/mcp.json`），需在 Trae 中导入该目录；Claude Code/OpenCode 输出各自插件目录；Qoder 导出后通过 `qoder --plugin-dir "/path/to/ohmate-qoder"` 加载。通用导出使用 `--path`。Agent ZIP 解包目录也可执行 `npm install --global --ignore-scripts .` 获得相同的 `ohmate` 命令。
 
 接入时绑定实际 Node、CLI 和工程路径；移动安装目录后需按收据移除旧接入并重新生成。MCP 只支持本地 stdio，以 `tools/list` 的真实工具为准，不提供任意 Shell 或自动批准。DevEco MCP 初始化包含依赖同步，需要批准。外部 Agent 读取磁盘文件，无法读取 IDE 未保存的草稿。宿主格式生成不代表宿主实际加载或模型已自主使用。
 
@@ -233,9 +253,10 @@ ohmate init --plugin --agent qoder --path "/path/to/ohmate-qoder" --project "/pa
 | `DEVECO_CLI_STUDIO_PATH` / `DEVECO_CLI_CLT_PATH` | 显式 Studio / CLT |
 | `OHMATE_NODE` / `OHMATE_DEVECO_CLI` | 显式可执行文件；错误配置需修正或清空 |
 | `OHMATE_ARKTS_PARSER` / `DEVECO_SDK_HOME` | 当前 ETS 解析器 / SDK |
-| `DEEPSEEK_API_KEY` | 可选模型凭据，仅在调用时读取 |
+| `DEEPSEEK_API_KEY` | 可选模型凭据，仅在调用时读取；设置后 Crash 分析默认启用 DeepSeek |
+| `OHMATE_AI_DEFAULT` | 显式设为 `on`/`off` 覆盖默认模型策略 |
 
-默认无模型，支持最多16组数字回环端点或显式 DeepSeek 官方 HTTPS 端点。DeepSeek 只接受 `https://api.deepseek.com` 或其 `/v1`，不跟随重定向；macOS 也可从钥匙串 `io.ohmate.deepseek/default` 读取凭据。远端模型会收到脱敏问题、事实、引用及已启用上下文；仅需本地处理时使用无模型模式或本地端点。
+默认规则首选；存在 `DEEPSEEK_API_KEY` 或钥匙串 `io.ohmate.deepseek/default` 时，Crash 默认启用 `deepseek-flash`，无凭据时保持“规则首选 + 模型可选”。支持最多16组数字回环端点或显式 DeepSeek 官方 HTTPS 端点。DeepSeek 只接受 `https://api.deepseek.com` 或其 `/v1`，不跟随重定向；macOS 也可从钥匙串 `io.ohmate.deepseek/default` 读取凭据。远端模型会收到脱敏问题、事实、引用及已启用上下文；仅需本地处理时使用无模型模式或本地端点。
 
 工程配置、会话、扩展和开发曝光记录在 `.ohmate/agent/`，质量报告在 `.ohmate/runs/`。记忆和规则默认关闭，来源变化后停止注入并要求复核。凭据不进入配置与日志；配置损坏、冲突和副作用状态不明时不会自动覆盖或重放。扩展进程独立运行，但不具备 OS 沙箱隔离。
 
@@ -280,7 +301,11 @@ pnpm test:ide validateModelMigration validateSessionInteraction validateNativeCo
 | 深度分析 | `pnpm run test deep.mjs --bundle`；`--live-map`需唯一工程release编译映射，`--trace <文件>`需指定采集资料 |
 | 质量治理 | `pnpm run test governance.mjs --bundle --live-project`；需已构建CLI和唯一工程的实际HAP，分别验证协议、输入身份、八类分析和输出上限 |
 | 消费工程 | 在 `packages/OHMateDebugKit` 执行 `devecocli build --modules debugkit entry --build-mode debug` |
-| 设备 / 示例 | `pnpm test:device --live-device --output <已存在目录>` / `pnpm run test docs.mjs --live-build --export <已存在目录>` |
+| 设备基础冒烟 | `pnpm test:device --live-device --output <已存在目录>`；已安装并前台运行验证 HAP |
+| 设备开关中心 | `node validation/device-switch.mjs --live-device --output <已存在目录>`；逐项验证环境、Mock、stale、重启待生效、日志、性能图、HAR、问题包导入导出与恢复默认；`--skip-crash`跳过会累积系统崩溃事件的步骤 |
+| 崩溃前会话导出 | `node validation/device-crash.mjs --live-device --output <已存在目录> --hap <HAP>`；干净安装后触发一次崩溃并导出关联会话，避免多次崩溃事件累积 |
+| 文档站点与示例 | `pnpm run test docs.mjs --live-build --export <已存在目录>`；生成多页静态站并真实编译全部安全示例 |
+| 冻结评测门禁 | `pnpm run test acceptance/acceptance.mjs --freeze`；`--audit-only` 复算双80/双90门禁 |
 
 唯一 HarmonyOS 验证工程为 `packages/OHMateDebugKit`；设备脚本要求该消费 HAP 已启动及本机签名/设备就绪。UI 修改需在真实宿主验证，组件几何检查和编译不替代设备体验。独立评测须使用冻结真值、独立复核及真实开发曝光记录，开发 fixture 和内置知识不能充当独立样本。
 
@@ -353,15 +378,19 @@ pnpm clean --keep-dist
 
 **为什么测试参数没有生效？** 使用`pnpm run test deep.mjs --bundle`等完整形式；`pnpm test`快捷入口可能将选项交给pnpm自身解析。
 
-**本期会自动修改业务源码吗？** MVP只交付发现、定位、建议与验证。工程接入和依赖安装会先显示其配置修改计划，与源码自动修复分开。
+**本期会自动修改业务源码吗？** 不会。MVP只交付发现、定位、建议与验证，扫描可返回`fixPlan`/`safe-local`预览但不落盘。工程接入和依赖安装会先显示其配置修改计划，与源码自动修复分开。
 
 **能否删除项目外的产品分析目录？** 当前正式产品合同集中在本项目的产品设计、技术方案和里程碑；运行与构建不依赖该目录。删除历史资料属于单独的文件管理操作。
 
-**双80%和HarmonyOS6.0+的90%通过了吗？** 以验收报告为准。开发回归不能替代独立评测，失败、拒答和超时必须保留在冻结分母。
+**支持 HarmonyOS 6.0.0 吗？** 产品面向 HarmonyOS 6.0.0（API20）及以上，Debug Kit 最低 API20、目标 API26；当前真机与模拟器均为 API26，API26 自建集发现/定位 13/13。API20 运行证据仍缺，按用户授权标注，不据此宣称 API20 已验收。
+
+**组件示例为什么有 2 项标记 unsupported？** 参数或返回值无法安全构造、组件未导出等情况下保留原因，不生成不可编译示例。公共组件示例覆盖率为100%；当前验证工程为 28 项编译通过、0 失败、2 个非公共项 unsupported。
+
+**双80%和HarmonyOS6.0+的90%通过了吗？** 自建冻结集已通过双80%/双90%门禁（ArkUI 27/27、Crash 14/14、Harmony 13/13），详见验收报告。该结果依赖用户授权的自建数据与 DeepSeek 逐例复核，不等同官方要求的非实现作者人工复核；失败、拒答和超时必须保留在冻结分母。
 
 ## 交付时间与当前进度
 
-- **0.1.0本地开发交付基线：2026-11-03**。
-- **本地发行已构建并验证**；深度分析、治理、发行安装和真实DevEco布局的验证结果见[验收报告](OHMate验收报告.md)。
+- **0.1.0本地开发交付基线：2026-11-04**。
+- **本地发行已重新构建并验证**；冻结评测、设备开关中心、CLI/Trae 接入、治理、发行安装和真实DevEco布局的验证结果见[验收报告](OHMate验收报告.md)。
 - **当前进度按验收出口逐项跟踪**；CAP-01～07、功耗后台、深度诊断与IDE改造纳入本期，不沿用旧范围75%的估算。
 - **完整范围正式交付日期待重新排期**。原2026-12-15～2026-12-29窗口对应旧范围；真机、独立样本与必需验收未完成时不能确认交付。分项状态见 [里程碑计划](OHMate里程碑计划.md)。

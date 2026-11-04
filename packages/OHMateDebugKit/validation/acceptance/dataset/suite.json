@@ -1,0 +1,1122 @@
+{
+  "schemaVersion": "ohmate.acceptance/1.0",
+  "id": "ohmate-self-acceptance",
+  "frozenAt": "2026-11-04T13:56:47.797Z",
+  "reviewerId": "deepseek-reviewer",
+  "reviewedAt": "2026-11-04T13:56:46.797Z",
+  "datasets": {
+    "arkui": {
+      "schemaVersion": "1.0",
+      "id": "ohmate-self-arkui",
+      "frozenAt": "2026-11-04T13:56:45.797Z",
+      "cases": [
+        {
+          "id": "arkui-state",
+          "task": "scan",
+          "input": "inputs/arkui-state.ets",
+          "inputHash": "db479aead17a41b70306f3d025ae8ad967cee3457320d0bbee69ebb4f06d0829",
+          "file": "entry/src/main/ets/acceptance/StateCase.ets",
+          "sourceFile": "entry/src/main/ets/acceptance/StateCase.ets",
+          "expectedFindings": [
+            {
+              "ruleId": "ARKUI-STATE-SELF-ASSIGN",
+              "file": "entry/src/main/ets/acceptance/StateCase.ets",
+              "start": 166,
+              "end": 189
+            },
+            {
+              "ruleId": "ARKUI-STATE-COPY-ONLY",
+              "file": "entry/src/main/ets/acceptance/StateCase.ets",
+              "start": 243,
+              "end": 271
+            },
+            {
+              "ruleId": "ARKUI-STATE-RENDER-WRITE",
+              "file": "entry/src/main/ets/acceptance/StateCase.ets",
+              "start": 483,
+              "end": 510
+            },
+            {
+              "ruleId": "ARKUI-RENDER-JSON-PARSE",
+              "file": "entry/src/main/ets/acceptance/StateCase.ets",
+              "start": 568,
+              "end": 591
+            },
+            {
+              "ruleId": "ARKUI-RENDER-SERIALIZATION",
+              "file": "entry/src/main/ets/acceptance/StateCase.ets",
+              "start": 652,
+              "end": 678
+            }
+          ],
+          "annotation": {
+            "markers": [
+              {
+                "rule": "ARKUI-STATE-SELF-ASSIGN",
+                "start": 166,
+                "end": 190
+              },
+              {
+                "rule": "ARKUI-STATE-COPY-ONLY",
+                "start": 243,
+                "end": 272
+              },
+              {
+                "rule": "ARKUI-STATE-RENDER-WRITE",
+                "start": 483,
+                "end": 511
+              },
+              {
+                "rule": "ARKUI-RENDER-JSON-PARSE",
+                "start": 568,
+                "end": 592
+              },
+              {
+                "rule": "ARKUI-RENDER-SERIALIZATION",
+                "start": 652,
+                "end": 679
+              }
+            ]
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/arkui-state",
+            "sourceHash": "db479aead17a41b70306f3d025ae8ad967cee3457320d0bbee69ebb4f06d0829",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:15.731Z",
+            "truthHash": "8efafc2057ef5f504dda879095caf8956dbd32b31143b5fcb044f8e5b5d0839f"
+          }
+        },
+        {
+          "id": "arkui-nesting",
+          "task": "scan",
+          "input": "inputs/arkui-nesting.ets",
+          "inputHash": "d777a43f76d86ab9de875cb4374e251ba2b6bf338f2df539b06f4cf5a7478a8f",
+          "file": "entry/src/main/ets/acceptance/NestingCase.ets",
+          "sourceFile": "entry/src/main/ets/acceptance/NestingCase.ets",
+          "expectedFindings": [
+            {
+              "ruleId": "ARKUI-NESTING-DEPTH",
+              "file": "entry/src/main/ets/acceptance/NestingCase.ets",
+              "start": 215,
+              "end": 221
+            },
+            {
+              "ruleId": "ARKUI-REDUNDANT-CONTAINER",
+              "file": "entry/src/main/ets/acceptance/NestingCase.ets",
+              "start": 377,
+              "end": 380
+            },
+            {
+              "ruleId": "ARKUI-TEXT-OVERLAY-CONTAINER",
+              "file": "entry/src/main/ets/acceptance/NestingCase.ets",
+              "start": 483,
+              "end": 488
+            },
+            {
+              "ruleId": "ARKUI-COLOR-LAYER-NODES",
+              "file": "entry/src/main/ets/acceptance/NestingCase.ets",
+              "start": 608,
+              "end": 613
+            }
+          ],
+          "annotation": {
+            "markers": [
+              {
+                "rule": "ARKUI-NESTING-DEPTH",
+                "start": 110,
+                "end": 320
+              },
+              {
+                "rule": "ARKUI-REDUNDANT-CONTAINER",
+                "start": 377,
+                "end": 423
+              },
+              {
+                "rule": "ARKUI-TEXT-OVERLAY-CONTAINER",
+                "start": 483,
+                "end": 553
+              },
+              {
+                "rule": "ARKUI-COLOR-LAYER-NODES",
+                "start": 608,
+                "end": 750
+              }
+            ]
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/arkui-nesting",
+            "sourceHash": "d777a43f76d86ab9de875cb4374e251ba2b6bf338f2df539b06f4cf5a7478a8f",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:16.953Z",
+            "truthHash": "4d61bcb949ec0306520070d94c3f4b1c4603a503cc6977c8b1885e5e27120c93"
+          }
+        },
+        {
+          "id": "arkui-list",
+          "task": "scan",
+          "input": "inputs/arkui-list.ets",
+          "inputHash": "286753da003fc011a7384bd0b5d2b08e6d6c6eeda77384076a1a58317d15419e",
+          "file": "entry/src/main/ets/acceptance/ListCase.ets",
+          "sourceFile": "entry/src/main/ets/acceptance/ListCase.ets",
+          "expectedFindings": [
+            {
+              "ruleId": "ARKUI-EAGER-DYNAMIC-LIST",
+              "file": "entry/src/main/ets/acceptance/ListCase.ets",
+              "start": 593,
+              "end": 600
+            },
+            {
+              "ruleId": "ARKUI-KEY-SERIALIZATION",
+              "file": "entry/src/main/ets/acceptance/ListCase.ets",
+              "start": 838,
+              "end": 858
+            },
+            {
+              "ruleId": "ARKUI-ITERATION-CONSTANT-KEY",
+              "file": "entry/src/main/ets/acceptance/ListCase.ets",
+              "start": 1015,
+              "end": 1022
+            },
+            {
+              "ruleId": "ARKUI-ITERATION-INDEX-KEY",
+              "file": "entry/src/main/ets/acceptance/ListCase.ets",
+              "start": 1218,
+              "end": 1234
+            },
+            {
+              "ruleId": "ARKUI-GRIDITEM-UNBOUNDED",
+              "file": "entry/src/main/ets/acceptance/ListCase.ets",
+              "start": 1365,
+              "end": 1373
+            },
+            {
+              "ruleId": "ARKUI-WATERFLOW-LATE-LOAD",
+              "file": "entry/src/main/ets/acceptance/ListCase.ets",
+              "start": 1485,
+              "end": 1628
+            }
+          ],
+          "annotation": {
+            "markers": [
+              {
+                "rule": "ARKUI-EAGER-DYNAMIC-LIST",
+                "start": 578,
+                "end": 681
+              },
+              {
+                "rule": "ARKUI-KEY-SERIALIZATION",
+                "start": 736,
+                "end": 865
+              },
+              {
+                "rule": "ARKUI-ITERATION-CONSTANT-KEY",
+                "start": 925,
+                "end": 1029
+              },
+              {
+                "rule": "ARKUI-ITERATION-INDEX-KEY",
+                "start": 1086,
+                "end": 1241
+              },
+              {
+                "rule": "ARKUI-GRIDITEM-UNBOUNDED",
+                "start": 1297,
+                "end": 1428
+              },
+              {
+                "rule": "ARKUI-WATERFLOW-LATE-LOAD",
+                "start": 1485,
+                "end": 1628
+              }
+            ]
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/arkui-list",
+            "sourceHash": "286753da003fc011a7384bd0b5d2b08e6d6c6eeda77384076a1a58317d15419e",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:18.422Z",
+            "truthHash": "427536c71c7158babc8c8da4c8a6daea1aa755e3ba093e5ed07307084e4959f1"
+          }
+        },
+        {
+          "id": "arkui-lifecycle",
+          "task": "scan",
+          "input": "inputs/arkui-lifecycle.ets",
+          "inputHash": "15c325db267cffd32dec5c7b488bc5a069e0d9665ee3e308dfcbe8f3b7a2d6d7",
+          "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
+          "sourceFile": "entry/src/main/ets/acceptance/LifecycleCase.ets",
+          "expectedFindings": [
+            {
+              "ruleId": "ARKUI-LIFECYCLE-ANIMATION",
+              "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
+              "start": 212,
+              "end": 265
+            },
+            {
+              "ruleId": "ARKUI-INTERVAL-NOT-CLEARED",
+              "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
+              "start": 337,
+              "end": 379
+            },
+            {
+              "ruleId": "ARKUI-EMITTER-NOT-RELEASED",
+              "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
+              "start": 438,
+              "end": 487
+            },
+            {
+              "ruleId": "ARKUI-DISAPPEAR-STATE-WRITE",
+              "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
+              "start": 581,
+              "end": 595
+            },
+            {
+              "ruleId": "ARKUI-DISAPPEAR-ASYNC",
+              "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
+              "start": 658,
+              "end": 674
+            }
+          ],
+          "annotation": {
+            "markers": [
+              {
+                "rule": "ARKUI-LIFECYCLE-ANIMATION",
+                "start": 212,
+                "end": 266
+              },
+              {
+                "rule": "ARKUI-INTERVAL-NOT-CLEARED",
+                "start": 324,
+                "end": 380
+              },
+              {
+                "rule": "ARKUI-EMITTER-NOT-RELEASED",
+                "start": 438,
+                "end": 488
+              },
+              {
+                "rule": "ARKUI-DISAPPEAR-STATE-WRITE",
+                "start": 581,
+                "end": 596
+              },
+              {
+                "rule": "ARKUI-DISAPPEAR-ASYNC",
+                "start": 652,
+                "end": 720
+              }
+            ]
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/arkui-lifecycle",
+            "sourceHash": "15c325db267cffd32dec5c7b488bc5a069e0d9665ee3e308dfcbe8f3b7a2d6d7",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:19.725Z",
+            "truthHash": "03943ba5c3395658dbac7564673cf91e9cdb926d3ff914d4d7a9050650f537f2"
+          }
+        },
+        {
+          "id": "arkui-resource",
+          "task": "scan",
+          "input": "inputs/arkui-resource.ets",
+          "inputHash": "9d7735aa388a5cb64564c74c54c12ca82afaf0e6bac5b2ecea605a48b490c30b",
+          "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
+          "sourceFile": "entry/src/main/ets/acceptance/ResourceCase.ets",
+          "expectedFindings": [
+            {
+              "ruleId": "ARKUI-GESTURE-DISTANCE",
+              "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
+              "start": 210,
+              "end": 238
+            },
+            {
+              "ruleId": "ARKUI-IMAGE-DECODE-SIZE",
+              "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
+              "start": 328,
+              "end": 361
+            },
+            {
+              "ruleId": "ARKUI-HARDCODED-COLOR",
+              "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
+              "start": 440,
+              "end": 449
+            },
+            {
+              "ruleId": "ARKUI-LONG-TRANSITION",
+              "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
+              "start": 505,
+              "end": 648
+            },
+            {
+              "ruleId": "ARKUI-ANIMATION-LAYOUT",
+              "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
+              "start": 790,
+              "end": 806
+            }
+          ],
+          "annotation": {
+            "markers": [
+              {
+                "rule": "ARKUI-GESTURE-DISTANCE",
+                "start": 210,
+                "end": 239
+              },
+              {
+                "rule": "ARKUI-IMAGE-DECODE-SIZE",
+                "start": 328,
+                "end": 361
+              },
+              {
+                "rule": "ARKUI-HARDCODED-COLOR",
+                "start": 416,
+                "end": 450
+              },
+              {
+                "rule": "ARKUI-LONG-TRANSITION",
+                "start": 505,
+                "end": 648
+              },
+              {
+                "rule": "ARKUI-ANIMATION-LAYOUT",
+                "start": 753,
+                "end": 811
+              }
+            ]
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/arkui-resource",
+            "sourceHash": "9d7735aa388a5cb64564c74c54c12ca82afaf0e6bac5b2ecea605a48b490c30b",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:20.864Z",
+            "truthHash": "b49f7362c327eeb0343f5cc6192a341596231445704b3da0c2efae528b58c7aa"
+          }
+        },
+        {
+          "id": "arkui-callbacks",
+          "task": "scan",
+          "input": "inputs/arkui-callbacks.ets",
+          "inputHash": "3226116ce04ae9b95922ce15d15bb51581e4827f16a90ac0fc2a7524fd2622ee",
+          "file": "entry/src/main/ets/acceptance/CallbackCase.ets",
+          "sourceFile": "entry/src/main/ets/acceptance/CallbackCase.ets",
+          "expectedFindings": [
+            {
+              "ruleId": "ARKUI-HIGH-FREQUENCY-SYNC-WORK",
+              "file": "entry/src/main/ets/acceptance/CallbackCase.ets",
+              "start": 254,
+              "end": 277
+            },
+            {
+              "ruleId": "ARKUI-EMPTY-HIGH-FREQUENCY-CALLBACK",
+              "file": "entry/src/main/ets/acceptance/CallbackCase.ets",
+              "start": 357,
+              "end": 365
+            }
+          ],
+          "annotation": {
+            "markers": [
+              {
+                "rule": "ARKUI-HIGH-FREQUENCY-SYNC-WORK",
+                "start": 236,
+                "end": 281
+              },
+              {
+                "rule": "ARKUI-EMPTY-HIGH-FREQUENCY-CALLBACK",
+                "start": 348,
+                "end": 366
+              }
+            ]
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/arkui-callbacks",
+            "sourceHash": "3226116ce04ae9b95922ce15d15bb51581e4827f16a90ac0fc2a7524fd2622ee",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:21.753Z",
+            "truthHash": "5daebf49c6102e685b172a6a6efeaeed84b11f58088304e5c8ec7cf1f49ccf64"
+          }
+        }
+      ],
+      "denominatorHash": "52e571f853e7490e6d921a296b3461d19ce80bb8c6fc70505c48757d642cb45f"
+    },
+    "crash": {
+      "schemaVersion": "1.0",
+      "id": "ohmate-self-crash",
+      "frozenAt": "2026-11-04T13:56:45.797Z",
+      "cases": [
+        {
+          "id": "crash-js-undefined-read",
+          "task": "crash",
+          "input": "inputs/crash-js-undefined-read.log",
+          "inputHash": "f258aba06e9e7484f225cc8110b5d932349e318502e77de19c43b47f8e1d53fd",
+          "expectedPattern": "JS-UNDEFINED-READ",
+          "annotation": {
+            "pattern": "JS-UNDEFINED-READ"
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/crash-js-undefined-read",
+            "sourceHash": "f258aba06e9e7484f225cc8110b5d932349e318502e77de19c43b47f8e1d53fd",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:29.967Z",
+            "truthHash": "c989e64b9c9f92eb1795cae45fed10758d967e0f44fcce8e7f5db22898e20619"
+          }
+        },
+        {
+          "id": "crash-js-not-callable",
+          "task": "crash",
+          "input": "inputs/crash-js-not-callable.log",
+          "inputHash": "94e2e8ee36a503c59b3723ac033c7ac3fc0b4915609acecdc01549acc242dd18",
+          "expectedPattern": "JS-NOT-CALLABLE",
+          "annotation": {
+            "pattern": "JS-NOT-CALLABLE"
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/crash-js-not-callable",
+            "sourceHash": "94e2e8ee36a503c59b3723ac033c7ac3fc0b4915609acecdc01549acc242dd18",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:31.325Z",
+            "truthHash": "ad2b46d787f366f34010724eac5239a8b12e3de175f5bf23fd780268992e9d14"
+          }
+        },
+        {
+          "id": "crash-js-circular-json",
+          "task": "crash",
+          "input": "inputs/crash-js-circular-json.log",
+          "inputHash": "03643f1609ce663fa1973620ee9842fbc0b0fdcba031405d131394cf681a0f48",
+          "expectedPattern": "JS-CIRCULAR-JSON",
+          "annotation": {
+            "pattern": "JS-CIRCULAR-JSON"
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/crash-js-circular-json",
+            "sourceHash": "03643f1609ce663fa1973620ee9842fbc0b0fdcba031405d131394cf681a0f48",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:32.906Z",
+            "truthHash": "825904364602890ea6d728471f75782fc6006e5db864c41d130cb96479020f89"
+          }
+        },
+        {
+          "id": "crash-js-json",
+          "task": "crash",
+          "input": "inputs/crash-js-json.log",
+          "inputHash": "104a5e7bcf056f27e9d1d421a4a08cc137ae4f2bd3773d2af4afcd80b6d2bee8",
+          "expectedPattern": "JS-JSON",
+          "annotation": {
+            "pattern": "JS-JSON"
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/crash-js-json",
+            "sourceHash": "104a5e7bcf056f27e9d1d421a4a08cc137ae4f2bd3773d2af4afcd80b6d2bee8",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:34.031Z",
+            "truthHash": "673d893ec71cff8ad2e130cd2c23c2d666637ed3e6c48817c24db509842ceeaf"
+          }
+        },
+        {
+          "id": "crash-js-import-export",
+          "task": "crash",
+          "input": "inputs/crash-js-import-export.log",
+          "inputHash": "c2203d6fbe347122b6db776b55646d9a75ce6957e0bb3c7e81537658035528ff",
+          "expectedPattern": "JS-IMPORT-EXPORT",
+          "annotation": {
+            "pattern": "JS-IMPORT-EXPORT"
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/crash-js-import-export",
+            "sourceHash": "c2203d6fbe347122b6db776b55646d9a75ce6957e0bb3c7e81537658035528ff",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:34.943Z",
+            "truthHash": "9268d5d911453a71df9ea4c940ed7e2107cb45be3dad226150852129aa909d02"
+          }
+        },
+        {
+          "id": "crash-js-stack-overflow",
+          "task": "crash",
+          "input": "inputs/crash-js-stack-overflow.log",
+          "inputHash": "8e0a798b1e69aee545fcf5a5dfc5831f1c51482114501a2f874f3c7d90c07faf",
+          "expectedPattern": "JS-STACK-OVERFLOW",
+          "annotation": {
+            "pattern": "JS-STACK-OVERFLOW"
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/crash-js-stack-overflow",
+            "sourceHash": "8e0a798b1e69aee545fcf5a5dfc5831f1c51482114501a2f874f3c7d90c07faf",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:35.912Z",
+            "truthHash": "f2951c0c2e908f108aed5ee0256c1826771f0d2ff628f287eb2b5a6e77c6247f"
+          }
+        },
+        {
+          "id": "crash-js-not-defined",
+          "task": "crash",
+          "input": "inputs/crash-js-not-defined.log",
+          "inputHash": "425a5481651ca17de7d7fe19add92af466ca7f441fe258bb48eeca2194425230",
+          "expectedPattern": "JS-NOT-DEFINED",
+          "annotation": {
+            "pattern": "JS-NOT-DEFINED"
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/crash-js-not-defined",
+            "sourceHash": "425a5481651ca17de7d7fe19add92af466ca7f441fe258bb48eeca2194425230",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:37.130Z",
+            "truthHash": "e8d779e672d415d12000a406c6e9e7576fae6f78e3a5f3fff603528459a120ab"
+          }
+        },
+        {
+          "id": "crash-js-oom",
+          "task": "crash",
+          "input": "inputs/crash-js-oom.log",
+          "inputHash": "9c91b6d59f5259ae96dc84d452b982bb92904459227ab65e1e5b3b550679287b",
+          "expectedPattern": "JS-OOM",
+          "annotation": {
+            "pattern": "JS-OOM"
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/crash-js-oom",
+            "sourceHash": "9c91b6d59f5259ae96dc84d452b982bb92904459227ab65e1e5b3b550679287b",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:37.990Z",
+            "truthHash": "18970a0c311f26e5b3c3233acb6f23c41c8ed820c908ac280dde5e8470cf9bda"
+          }
+        },
+        {
+          "id": "crash-native-null-address",
+          "task": "crash",
+          "input": "inputs/crash-native-null-address.log",
+          "inputHash": "5af9355c16e212f149b6b4a4864e9ae0df6d13ef2814af9aed59548dfbe44a5a",
+          "expectedPattern": "NATIVE-NULL-ADDRESS",
+          "annotation": {
+            "pattern": "NATIVE-NULL-ADDRESS"
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/crash-native-null-address",
+            "sourceHash": "5af9355c16e212f149b6b4a4864e9ae0df6d13ef2814af9aed59548dfbe44a5a",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:39.598Z",
+            "truthHash": "39423c65cbf2d63e5cc21cb27be6409a877628c3b9a8df7ecdef3622abee345d"
+          }
+        },
+        {
+          "id": "crash-native-heap-uaf",
+          "task": "crash",
+          "input": "inputs/crash-native-heap-uaf.log",
+          "inputHash": "42de34dbe41af8ef81373bac01b2f3283ddf9a8611471fc3b81a381d8038abc8",
+          "expectedPattern": "NATIVE-HEAP-UAF",
+          "annotation": {
+            "pattern": "NATIVE-HEAP-UAF"
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/crash-native-heap-uaf",
+            "sourceHash": "42de34dbe41af8ef81373bac01b2f3283ddf9a8611471fc3b81a381d8038abc8",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:40.696Z",
+            "truthHash": "dbd746d578f2074869481de39edb79d0a222a144b40412b603b5627c6249f889"
+          }
+        },
+        {
+          "id": "crash-native-double-free",
+          "task": "crash",
+          "input": "inputs/crash-native-double-free.log",
+          "inputHash": "f38317912d9ba6adf3bfccf044aef69875e90255a5bc23c5e4f8f50cff9d7384",
+          "expectedPattern": "NATIVE-DOUBLE-FREE",
+          "annotation": {
+            "pattern": "NATIVE-DOUBLE-FREE"
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/crash-native-double-free",
+            "sourceHash": "f38317912d9ba6adf3bfccf044aef69875e90255a5bc23c5e4f8f50cff9d7384",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:42.093Z",
+            "truthHash": "e891ac2acf7c385c817a557e6d4a029f3962ac7232650fef60163514ce4c09c6"
+          }
+        },
+        {
+          "id": "crash-native-vm-thread",
+          "task": "crash",
+          "input": "inputs/crash-native-vm-thread.log",
+          "inputHash": "b627c1a41940c5e689394529becf456be0ffe31c5fcdda2615050ce2ccfe26ea",
+          "expectedPattern": "NATIVE-VM-THREAD",
+          "annotation": {
+            "pattern": "NATIVE-VM-THREAD"
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/crash-native-vm-thread",
+            "sourceHash": "b627c1a41940c5e689394529becf456be0ffe31c5fcdda2615050ce2ccfe26ea",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:42.938Z",
+            "truthHash": "107fee4e714ab85a4ed72dc9040709479341dc6ac38cfcd42a7aebff34bd133e"
+          }
+        },
+        {
+          "id": "crash-native-ill_illopc",
+          "task": "crash",
+          "input": "inputs/crash-native-ill_illopc.log",
+          "inputHash": "b4954e491cfa6a78992520e1ffe19124dc43758b7ba367ce7f25f580a5a7af0c",
+          "expectedPattern": "NATIVE-ILL_ILLOPC",
+          "annotation": {
+            "pattern": "NATIVE-ILL_ILLOPC"
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/crash-native-ill_illopc",
+            "sourceHash": "b4954e491cfa6a78992520e1ffe19124dc43758b7ba367ce7f25f580a5a7af0c",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:43.962Z",
+            "truthHash": "ff4abcc04af4b74497d0f1bd254c881e9ffd4b3e51f5fc04cd535a0071bccdb3"
+          }
+        },
+        {
+          "id": "crash-native-segv_maperr",
+          "task": "crash",
+          "input": "inputs/crash-native-segv_maperr.log",
+          "inputHash": "70b7db8a2fd84456b9f3cde4d4b9ad732b47f5f3bdb4e62fe46f0dcc576f5323",
+          "expectedPattern": "NATIVE-SEGV_MAPERR",
+          "annotation": {
+            "pattern": "NATIVE-SEGV_MAPERR"
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/crash-native-segv_maperr",
+            "sourceHash": "70b7db8a2fd84456b9f3cde4d4b9ad732b47f5f3bdb4e62fe46f0dcc576f5323",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:45.797Z",
+            "truthHash": "5be8e70ef7eb91d8890b3fc4d40ae8c3a23585a83f4a4bd54fd1153d0b4f430b"
+          }
+        }
+      ],
+      "denominatorHash": "ff1544d7a089ebda40d92e1db50312dc10421f2976e0ada7ea527b09147cafee"
+    },
+    "harmony": {
+      "schemaVersion": "1.0",
+      "id": "ohmate-self-harmony",
+      "frozenAt": "2026-11-04T13:56:45.797Z",
+      "cases": [
+        {
+          "id": "harmony-layout-1",
+          "task": "harmony",
+          "input": "inputs/harmony-layout-1.ets",
+          "inputHash": "857267b9033ca553c64b1a3cc53fa18e13d2a6c32679ec984a535e2cb51697d4",
+          "file": "entry/src/main/ets/acceptance/harmony_layout_1.ets",
+          "sourceFile": "entry/src/main/ets/acceptance/harmony_layout_1.ets",
+          "system": {
+            "api": 26,
+            "scenario": "layout"
+          },
+          "expectedIssues": [
+            {
+              "mechanism": "ARKUI-NESTING-DEPTH",
+              "location": {
+                "kind": "source",
+                "identity": "entry/src/main/ets/acceptance/harmony_layout_1.ets",
+                "start": 220,
+                "end": 226
+              }
+            },
+            {
+              "mechanism": "ARKUI-REDUNDANT-CONTAINER",
+              "location": {
+                "kind": "source",
+                "identity": "entry/src/main/ets/acceptance/harmony_layout_1.ets",
+                "start": 352,
+                "end": 355
+              }
+            }
+          ],
+          "annotation": {
+            "markers": [
+              {
+                "rule": "ARKUI-NESTING-DEPTH",
+                "start": 115,
+                "end": 295
+              },
+              {
+                "rule": "ARKUI-REDUNDANT-CONTAINER",
+                "start": 352,
+                "end": 388
+              }
+            ]
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/harmony-layout-1",
+            "sourceHash": "857267b9033ca553c64b1a3cc53fa18e13d2a6c32679ec984a535e2cb51697d4",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:22.880Z",
+            "truthHash": "982f23786ac1c518a995ae15d39a75fcbe4c013bd79cd3e1485fbb7f1e1c18e1"
+          }
+        },
+        {
+          "id": "harmony-layout-2",
+          "task": "harmony",
+          "input": "inputs/harmony-layout-2.ets",
+          "inputHash": "6a97f096880af0d6b54502d690ff78903e895d459efbfadb6895686e7ee3acfe",
+          "file": "entry/src/main/ets/acceptance/harmony_layout_2.ets",
+          "sourceFile": "entry/src/main/ets/acceptance/harmony_layout_2.ets",
+          "system": {
+            "api": 26,
+            "scenario": "layout"
+          },
+          "expectedIssues": [
+            {
+              "mechanism": "ARKUI-NESTING-DEPTH",
+              "location": {
+                "kind": "source",
+                "identity": "entry/src/main/ets/acceptance/harmony_layout_2.ets",
+                "start": 220,
+                "end": 226
+              }
+            },
+            {
+              "mechanism": "ARKUI-TEXT-OVERLAY-CONTAINER",
+              "location": {
+                "kind": "source",
+                "identity": "entry/src/main/ets/acceptance/harmony_layout_2.ets",
+                "start": 355,
+                "end": 360
+              }
+            }
+          ],
+          "annotation": {
+            "markers": [
+              {
+                "rule": "ARKUI-NESTING-DEPTH",
+                "start": 115,
+                "end": 295
+              },
+              {
+                "rule": "ARKUI-TEXT-OVERLAY-CONTAINER",
+                "start": 355,
+                "end": 425
+              }
+            ]
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/harmony-layout-2",
+            "sourceHash": "6a97f096880af0d6b54502d690ff78903e895d459efbfadb6895686e7ee3acfe",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:24.187Z",
+            "truthHash": "fdeaf4ff572b697813bb8099591ec48273290b972d87459868631813af8c85db"
+          }
+        },
+        {
+          "id": "harmony-state-1",
+          "task": "harmony",
+          "input": "inputs/harmony-state-1.ets",
+          "inputHash": "4e9229cb78be776fce55e96bcb3995c7da5a0924a6cf9a6a62805b8102714415",
+          "file": "entry/src/main/ets/acceptance/harmony_state_1.ets",
+          "sourceFile": "entry/src/main/ets/acceptance/harmony_state_1.ets",
+          "system": {
+            "api": 26,
+            "scenario": "state"
+          },
+          "expectedIssues": [
+            {
+              "mechanism": "ARKUI-STATE-SELF-ASSIGN",
+              "location": {
+                "kind": "source",
+                "identity": "entry/src/main/ets/acceptance/harmony_state_1.ets",
+                "start": 167,
+                "end": 190
+              }
+            },
+            {
+              "mechanism": "ARKUI-STATE-COPY-ONLY",
+              "location": {
+                "kind": "source",
+                "identity": "entry/src/main/ets/acceptance/harmony_state_1.ets",
+                "start": 244,
+                "end": 272
+              }
+            },
+            {
+              "mechanism": "ARKUI-STATE-RENDER-WRITE",
+              "location": {
+                "kind": "source",
+                "identity": "entry/src/main/ets/acceptance/harmony_state_1.ets",
+                "start": 484,
+                "end": 511
+              }
+            }
+          ],
+          "annotation": {
+            "markers": [
+              {
+                "rule": "ARKUI-STATE-SELF-ASSIGN",
+                "start": 167,
+                "end": 191
+              },
+              {
+                "rule": "ARKUI-STATE-COPY-ONLY",
+                "start": 244,
+                "end": 273
+              },
+              {
+                "rule": "ARKUI-STATE-RENDER-WRITE",
+                "start": 484,
+                "end": 512
+              }
+            ]
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/harmony-state-1",
+            "sourceHash": "4e9229cb78be776fce55e96bcb3995c7da5a0924a6cf9a6a62805b8102714415",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:25.494Z",
+            "truthHash": "9b4b74d40535b37f5f70e493eacfbb3a98c1b702eb395c4ca271f082a4fbcabe"
+          }
+        },
+        {
+          "id": "harmony-state-2",
+          "task": "harmony",
+          "input": "inputs/harmony-state-2.ets",
+          "inputHash": "0790c016dcebb9ff2fbcf6d78d02134181c2d7f03d3a3f029e034c1c23252127",
+          "file": "entry/src/main/ets/acceptance/harmony_state_2.ets",
+          "sourceFile": "entry/src/main/ets/acceptance/harmony_state_2.ets",
+          "system": {
+            "api": 26,
+            "scenario": "state"
+          },
+          "expectedIssues": [
+            {
+              "mechanism": "ARKUI-RENDER-JSON-PARSE",
+              "location": {
+                "kind": "source",
+                "identity": "entry/src/main/ets/acceptance/harmony_state_2.ets",
+                "start": 153,
+                "end": 176
+              }
+            },
+            {
+              "mechanism": "ARKUI-RENDER-SERIALIZATION",
+              "location": {
+                "kind": "source",
+                "identity": "entry/src/main/ets/acceptance/harmony_state_2.ets",
+                "start": 246,
+                "end": 272
+              }
+            }
+          ],
+          "annotation": {
+            "markers": [
+              {
+                "rule": "ARKUI-RENDER-JSON-PARSE",
+                "start": 141,
+                "end": 181
+              },
+              {
+                "rule": "ARKUI-RENDER-SERIALIZATION",
+                "start": 241,
+                "end": 274
+              }
+            ]
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/harmony-state-2",
+            "sourceHash": "0790c016dcebb9ff2fbcf6d78d02134181c2d7f03d3a3f029e034c1c23252127",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:26.488Z",
+            "truthHash": "7add223982b667eed7ea4890d4d817252ac86579820b3fff6bb34b028fbc790e"
+          }
+        },
+        {
+          "id": "harmony-resource-1",
+          "task": "harmony",
+          "input": "inputs/harmony-resource-1.ets",
+          "inputHash": "765ab006a3a6bcdbb5d165d24695d1f381fd9e3e7b01bfd7c26d07b20ee4a844",
+          "file": "entry/src/main/ets/acceptance/harmony_resource_1.ets",
+          "sourceFile": "entry/src/main/ets/acceptance/harmony_resource_1.ets",
+          "system": {
+            "api": 26,
+            "scenario": "resource"
+          },
+          "expectedIssues": [
+            {
+              "mechanism": "ARKUI-IMAGE-DECODE-SIZE",
+              "location": {
+                "kind": "source",
+                "identity": "entry/src/main/ets/acceptance/harmony_resource_1.ets",
+                "start": 140,
+                "end": 173
+              }
+            },
+            {
+              "mechanism": "ARKUI-HARDCODED-COLOR",
+              "location": {
+                "kind": "source",
+                "identity": "entry/src/main/ets/acceptance/harmony_resource_1.ets",
+                "start": 252,
+                "end": 261
+              }
+            }
+          ],
+          "annotation": {
+            "markers": [
+              {
+                "rule": "ARKUI-IMAGE-DECODE-SIZE",
+                "start": 140,
+                "end": 173
+              },
+              {
+                "rule": "ARKUI-HARDCODED-COLOR",
+                "start": 228,
+                "end": 262
+              }
+            ]
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/harmony-resource-1",
+            "sourceHash": "765ab006a3a6bcdbb5d165d24695d1f381fd9e3e7b01bfd7c26d07b20ee4a844",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:27.557Z",
+            "truthHash": "906f9244adb19eaf86c130cdfb2cdab2ddd87e51f5c29965b726e86a1dd2a0ab"
+          }
+        },
+        {
+          "id": "harmony-resource-2",
+          "task": "harmony",
+          "input": "inputs/harmony-resource-2.ets",
+          "inputHash": "7e7670fee22e556b8af0be9d7cb6d1d75590ebbec894c710704e6ee4b85b2f59",
+          "file": "entry/src/main/ets/acceptance/harmony_resource_2.ets",
+          "sourceFile": "entry/src/main/ets/acceptance/harmony_resource_2.ets",
+          "system": {
+            "api": 26,
+            "scenario": "resource"
+          },
+          "expectedIssues": [
+            {
+              "mechanism": "ARKUI-INTERVAL-NOT-CLEARED",
+              "location": {
+                "kind": "source",
+                "identity": "entry/src/main/ets/acceptance/harmony_resource_2.ets",
+                "start": 181,
+                "end": 223
+              }
+            },
+            {
+              "mechanism": "ARKUI-LIFECYCLE-ANIMATION",
+              "location": {
+                "kind": "source",
+                "identity": "entry/src/main/ets/acceptance/harmony_resource_2.ets",
+                "start": 281,
+                "end": 334
+              }
+            }
+          ],
+          "annotation": {
+            "markers": [
+              {
+                "rule": "ARKUI-INTERVAL-NOT-CLEARED",
+                "start": 168,
+                "end": 224
+              },
+              {
+                "rule": "ARKUI-LIFECYCLE-ANIMATION",
+                "start": 281,
+                "end": 335
+              }
+            ]
+          },
+          "provenance": {
+            "url": "https://ohmate.local/self-built/harmony-resource-2",
+            "sourceHash": "7e7670fee22e556b8af0be9d7cb6d1d75590ebbec894c710704e6ee4b85b2f59",
+            "acquiredAt": "2026-11-04T13:56:13.798Z",
+            "independent": true,
+            "contamination": [],
+            "reviewerId": "deepseek-reviewer",
+            "reviewedAt": "2026-11-04T13:56:28.817Z",
+            "truthHash": "60ae5b5a7e5f598b91cc1ebddd97bd839a78751db9414643f9d23b987817a447"
+          }
+        }
+      ],
+      "denominatorHash": "86db912ad0979d71442eff5b7e17a54389041d02e6dc25b5f662b721199999e3"
+    }
+  },
+  "strata": [
+    {
+      "api": 26,
+      "scenario": "layout",
+      "minCases": 2
+    },
+    {
+      "api": 26,
+      "scenario": "state",
+      "minCases": 2
+    },
+    {
+      "api": 26,
+      "scenario": "resource",
+      "minCases": 2
+    }
+  ],
+  "protocolHash": "4e947e4b58795ba1fa14daedb04e1ed8a2214100dd8a6525ff831d2a47dee293"
+}

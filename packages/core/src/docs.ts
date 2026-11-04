@@ -21,7 +21,8 @@ export interface ArkExample {
   symbolId: string; file: string; text: string; status: 'unverified' | 'passed' | 'failed' | 'unsupported';
   reason?: string; inputHash: string;
 }
-export interface DocsData { symbols: PublicSymbol[]; examples: ArkExample[]; html: string; markdown?: string; json?: string; locale?: 'zh-CN' | 'en' }
+export interface DocsData { symbols: PublicSymbol[]; examples: ArkExample[]; html: string; markdown?: string; json?: string;
+  site?: Record<string, string>; locale?: 'zh-CN' | 'en' }
 /** 机器可消费清单的版本；字段只增不改语义，破坏性变化必须提升主版本。 */
 export const DOCS_MANIFEST_SCHEMA = 'ohmate.component-docs/1.0';
 interface ExampleCompilation { product?: string; buildMode?: string; contextHash?: string; exitCode?: number | null }
@@ -46,6 +47,7 @@ const DOCS_LABELS = {
     defaultOptional: '默认 / 可选', optional: '可选', required: '必需', returns: '返回', example: '示例',
     usageExample: '调用示例', exampleFallback: '未生成可编译示例', back: '返回概览',
     exampleFile: '示例文件', summary: '概览统计', count: '数量', exampleStatus: '示例状态',
+    publicCoverage: '公开组件示例覆盖',
     previewNote: '示例自带 @Entry 与 @Preview，可在 DevEco Previewer 中直接渲染：页面预览支持点击等交互，组件预览为静态渲染。',
     compileNotRun: '尚未运行示例编译；在工程中执行 Hvigor 任务 ohmateVerifyExamples 进行真实编译。',
     compileRun: '示例编译', exitCode: '退出码',
@@ -67,6 +69,7 @@ const DOCS_LABELS = {
     defaultOptional: 'Default / Optional', optional: 'Optional', required: 'Required', returns: 'Returns', example: 'Example',
     usageExample: 'Usage Example', exampleFallback: 'No compilable example generated', back: 'Back to overview',
     exampleFile: 'Example file', summary: 'Summary', count: 'Count', exampleStatus: 'Example status',
+    publicCoverage: 'Public component example coverage',
     previewNote: 'Examples carry @Entry and @Preview and render directly in DevEco Previewer: page preview supports clicks and other interactions; component preview is static.',
     compileNotRun: 'Example compilation has not run. Run the Hvigor task ohmateVerifyExamples in the project for a real compilation.',
     compileRun: 'Example compilation', exitCode: 'Exit code',
@@ -179,10 +182,17 @@ function exampleCounts(data: DocsData): Record<ArkExample['status'], number> {
   for (const sample of data.examples) counts[sample.status]++;
   return counts;
 }
+function publicCoverage(data: DocsData) {
+  const publicComponents = data.symbols.filter(s => s.kind === 'component' && s.exported !== false);
+  const withExample = publicComponents.filter(s => data.examples.some(e => e.symbolId === s.id && !!e.text.trim()));
+  return { publicComponents: publicComponents.length, publicComponentsWithExample: withExample.length,
+    nonPublicComponents: data.symbols.filter(s => s.kind === 'component' && s.exported === false).length };
+}
 /** 同一份运行结果渲染站点、Markdown 与机器清单，状态变化后统一刷新。 */
 export function renderDocsOutputs(run: QualityRun): void {
   const data = run.data as DocsData;
   data.html = renderDocsHtml(run); data.markdown = renderDocsMarkdown(run); data.json = renderDocsJson(run);
+  data.site = renderDocsSite(run);
 }
 /** 版本化机器清单：契约、示例原文、示例编译状态与缺失项，供文档平台或 AI 工具直接消费。 */
 export function renderDocsJson(run: QualityRun): string {
@@ -196,7 +206,7 @@ export function renderDocsJson(run: QualityRun): string {
       parserVersion: run.environment.parserVersion ?? null },
     compilation: compilation(run),
     summary: { symbols: data.symbols.length, components: kinds('component'), functions: kinds('function'), methods: kinds('method'),
-      examples: exampleCounts(data) },
+      examples: exampleCounts(data), ...publicCoverage(data) },
     symbols: data.symbols.map(symbol => {
       const sample = examples.get(symbol.id);
       return { id: symbol.id, kind: symbol.kind, name: symbol.name, exportName: symbol.exportName, file: symbol.file,
@@ -247,7 +257,8 @@ export function renderDocsHtml(run: QualityRun): string {
     `<h3>${labels.summary}</h3><table><tr><th>${labels.exampleStatus}</th><th>${labels.count}</th></tr>` +
     (['passed', 'failed', 'unverified', 'unsupported'] as const).map(status =>
       `<tr><td>${labels.exampleStatuses[status]}</td><td>${counts[status]}</td></tr>`).join('') +
-    `</table><p class="meta">${esc(compilationLine(run, labels))}</p><p class="meta">${labels.previewNote}</p>` +
+    `</table><p class="meta">${labels.publicCoverage}: ${publicCoverage(data).publicComponentsWithExample}/${publicCoverage(data).publicComponents}</p>` +
+    `<p class="meta">${esc(compilationLine(run, labels))}</p><p class="meta">${labels.previewNote}</p>` +
     `<small>${labels.input} ${esc(run.inputHash)}</small></div>` +
     (!data.symbols.length ? `<section><h2>${labels.emptyTitle}</h2><p>${esc(labels.emptyMessage)}</p></section>` : '') +
     (['component', 'utils'] as const).map(group => {
@@ -274,7 +285,8 @@ export function renderDocsMarkdown(run: QualityRun): string {
   return `# ${labels.markdownTitle}\n\n${labels.status}: ${labels.runStatuses[run.status]} · API ${run.environment.targetApi ?? labels.unknownApi}\n\n${labels.input}: ${run.inputHash}\n\n${labels.sourceNote}\n\n` +
     `| ${labels.exampleStatus} | ${labels.count} |\n| --- | --- |\n` +
     (['passed', 'failed', 'unverified', 'unsupported'] as const).map(status => `| ${labels.exampleStatuses[status]} | ${counts[status]} |`).join('\n') +
-    `\n\n${compilationLine(run, labels)}\n\n${labels.previewNote}\n\n` +
+    `\n\n${labels.publicCoverage}: ${publicCoverage(data).publicComponentsWithExample}/${publicCoverage(data).publicComponents}\n\n` +
+    `${compilationLine(run, labels)}\n\n${labels.previewNote}\n\n` +
     (!data.symbols.length ? `## ${labels.emptyTitle}\n\n${labels.emptyMessage}\n\n` : '') +
     data.symbols.map(symbol => {
       const sample = data.examples.find(e => e.symbolId === symbol.id);
@@ -285,6 +297,55 @@ export function renderDocsMarkdown(run: QualityRun): string {
         (sample?.text ? `${labels.exampleFile}: ${sample.file}\n\n` : '') + `\`\`\`arkts\n${sample?.text || labels.exampleFallback}\n\`\`\`\n`;
     }).join('\n') + `\n## ${labels.integrity}\n\n${[...run.missing, ...run.errors].join('\n') || labels.integrityFallback}\n`;
 }
+/** 多页静态站点：索引、每个公开契约一页、机器可读搜索清单；无脚本，可直接托管。 */
+export function renderDocsSite(run: QualityRun): Record<string, string> {
+  const data = run.data as DocsData, labels = DOCS_LABELS[docsLocale(data.locale)];
+  const esc = escapeHtml, coverage = publicCoverage(data);
+  const pageOf = (s: PublicSymbol) => `pages/${s.id.replace(/[^A-Za-z0-9._-]/g, '_')}.html`;
+  const style = `body{margin:0;font:14px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#202735;background:#fff}` +
+    `header{position:sticky;top:0;background:#fff;border-bottom:1px solid #e7e9ef;padding:14px 28px;display:flex;gap:16px;align-items:center}` +
+    `main{max-width:980px;margin:auto;padding:28px}nav{max-width:980px;margin:auto;padding:18px 28px;border-bottom:1px solid #e7e9ef}` +
+    `a{color:#1677ff;text-decoration:none}a:hover{text-decoration:underline}h1{font-size:28px;margin:0 0 8px}h2{font-size:20px;margin:28px 0 8px}` +
+    `p{margin:8px 0 16px}small,.meta{color:#667085;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%;font-size:13px}` +
+    `td,th{border-bottom:1px solid #e7e9ef;text-align:left;padding:9px 10px;overflow-wrap:anywhere}th{background:#f7f8fa}` +
+    `pre{background:#f7f8fa;border:1px solid #e7e9ef;border-radius:9px;white-space:pre-wrap;padding:16px;overflow-wrap:anywhere}` +
+    `@media(prefers-color-scheme:dark){body{background:#1e1f22;color:#e1e4eb}header{background:#1e1f22;border-color:#393d45}` +
+    `nav{border-color:#393d45}pre,th{background:#292b30}td,th{border-color:#393d45}.meta,small{color:#a0a7b5}a{color:#74a9ff}}`;
+  const head = (title: string) => `<!doctype html><html lang="${docsLocale(data.locale)}"><head><meta charset="utf-8">` +
+    `<meta name="viewport" content="width=device-width,initial-scale=1">` +
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">` +
+    `<title>${esc(title)}</title><style>${style}</style></head>`;
+  const symbols = data.symbols;
+  const page = (s: PublicSymbol) => {
+    const sample = data.examples.find(e => e.symbolId === s.id);
+    const params = s.parameters.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.type)}</td><td>${esc(labels.roles[p.role])}</td>` +
+      `<td>${esc(p.defaultValue ?? (p.optional ? labels.optional : labels.required))}</td></tr>`).join('');
+    return head(`${s.name} · ${labels.title}`) + `<body><header><a href="../index.html">← ${labels.back}</a><strong>${labels.title}</strong></header>` +
+      `<main><h1>${esc(s.name)}</h1><p>${esc(s.description || labels.descriptionFallback)}</p>` +
+      `<p class="meta">${esc(s.file)} · ${esc(s.version || labels.versionFallback)}</p>` +
+      `<h2>${labels.contract}</h2><pre class="source"><code>${highlightArkTs(s.signature)}</code></pre>` +
+      `<h2>${labels.parameters}</h2><table><tr><th>${labels.name}</th><th>${labels.type}</th><th>${labels.role}</th>` +
+      `<th>${labels.defaultOptional}</th></tr>${params}</table><p>${labels.returns}: ${esc(s.returnType)}</p>` +
+      `<h2>${labels.usageExample}</h2><p>${labels.exampleStatuses[sample?.status ?? 'unsupported']}${sample?.reason ? ` · ${esc(sample.reason)}` : ''}</p>` +
+      (sample?.text?.trim() ? `<pre class="source"><code>${highlightArkTs(sample.text)}</code></pre>` : `<p class="meta">${labels.exampleFallback}</p>`) +
+      `</main></body></html>`;
+  };
+  const groups = (['component', 'utils'] as const).map(group => {
+    const members = symbols.filter(s => group === 'component' ? s.kind === 'component' : s.kind !== 'component');
+    return `<h2>${group === 'component' ? labels.components : labels.utilities}</h2><ul>` +
+      members.map(s => `<li><a href="${pageOf(s)}">${esc(s.name)}</a> · <span class="meta">${esc(s.description || labels.descriptionFallback)}</span></li>`).join('') +
+      `</ul>`;
+  }).join('');
+  const index = head(labels.title) + `<body><header><strong>${labels.title}</strong>` +
+    `<span class="meta">${labels.total} ${symbols.length} ${labels.items}</span></header><nav>${groups}</nav>` +
+    `<main><h1>${labels.title}</h1><p class="meta">${labels.publicCoverage}: ${coverage.publicComponentsWithExample}/${coverage.publicComponents}` +
+    ` · ${labels.input} ${esc(run.inputHash)}</p><p>${labels.notice}</p></main></body></html>`;
+  const pages = Object.fromEntries(symbols.map(s => [pageOf(s), page(s)]));
+  const search = symbols.map(s => ({ name: s.name, kind: s.kind, file: s.file, description: s.description,
+    version: s.version ?? null, page: pageOf(s), example: data.examples.find(e => e.symbolId === s.id)?.status ?? 'unsupported' }));
+  return { 'index.html': index, 'search-index.json': JSON.stringify(search, null, 2) + '\n', ...pages };
+}
+
 /** 源码 AST 提取只覆盖配置根中的公开契约，错误和不支持项逐项保留。 */
 export async function docs(input: DocsInput): Promise<QualityRun> {
   const locale = docsLocale(input.locale);

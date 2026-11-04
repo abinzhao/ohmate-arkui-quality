@@ -45,7 +45,21 @@ test('external adapters share authored skills and emit host-native formats with 
   const generic = adapters.buildHostIntegration({ ...input, agent: 'generic', kind: 'skill', output: '/export/my-skills' });
   await runtime.validateBundle(generic.bundle);
   assert.equal(generic.targets[0].directory, 'my-skills');
-  assert.throws(() => adapters.buildHostIntegration({ ...input, agent: 'trae', kind: 'plugin' }), /HOST_TARGET/);
+  const claude = adapters.buildHostIntegration({ ...input, agent: 'claude', kind: 'plugin', output: '/export/claude' });
+  await runtime.validateBundle(claude.bundle);
+  assert.ok(claude.bundle.files['.claude-plugin/plugin.json']);
+  assert.ok(claude.bundle.files['.mcp.json']);
+  assert.ok(claude.bundle.files['skills/ohmate-cli/SKILL.md']);
+  const opencode = adapters.buildHostIntegration({ ...input, agent: 'opencode', kind: 'plugin', output: '/export/opencode' });
+  await runtime.validateBundle(opencode.bundle);
+  assert.equal(JSON.parse(opencode.bundle.files['opencode.json']).mcp.ohmate.type, 'local');
+  assert.ok(opencode.bundle.files['skills/ohmate-cli/SKILL.md']);
+  const trae = adapters.buildHostIntegration({ ...input, agent: 'trae', kind: 'plugin', output: '/export/trae' });
+  await runtime.validateBundle(trae.bundle);
+  assert.ok(trae.bundle.files['.trae/plugin.json']);
+  assert.ok(trae.bundle.files['.trae/mcp.json']);
+  assert.ok(trae.bundle.files['.trae/skills/ohmate-cli/SKILL.md']);
+  assert.ok(trae.bundle.files['.trae/rules/ohmate.md']);
   assert.throws(() => adapters.buildHostIntegration({ ...input, agent: 'codex', kind: 'plugin' }), /HOST_TARGET/);
 });
 test('shared TOML preview is read-only and carries only owned diff; uninstall preserves unrelated comments and edits', async () => {

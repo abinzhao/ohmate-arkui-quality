@@ -120,15 +120,21 @@ interface AiResult {
   status: 'not-configured' | 'refused' | 'completed' | 'invalid' | 'failed' | 'cancelled';
   reason?: string; output?: ModelOutput; raw?: string; identity?: CrashModelIdentity & { temperature: number; knowledgeHash: string };
 }
+export interface CrashEnvironment { device?: string; os?: string; appVersion?: string; build?: string }
+export interface CrashReproduction {
+  environment: string; build: string; session: string; triggerPath: string;
+  expected: string; actual: string; evidence: string; next: string;
+}
 export interface CrashInput { projectRoot: string; text?: string; importPath?: string; signal?: AbortSignal;
   modelTransport?: CrashModelTransport;
-  contextIdentity?: string;
+  contextIdentity?: string; environment?: CrashEnvironment;
   expectedImportHash?: string; sourceContext?: CrashSourceInput[];
   userContext?: { memory: string; rules: string } }
 export interface CrashData {
   facts: CrashFacts; candidates: ReturnType<typeof matchPatterns>; top1?: ReturnType<typeof matchPatterns>[number];
   top1Source?: 'rule' | 'model';
   ai: AiResult; markdown: string; html: string; redactedLog: string;
+  reproduction: CrashReproduction;
   issue?: CrashImport['issue'];
   importIdentity: { contentHash: string }; sourceContext: CrashSourceContext[];
   association: { status: 'available' | 'unavailable'; missing: string[] };
@@ -211,9 +217,11 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeIndex): Prom
   const inputHash = stableHash({ contentHash: imported.contentHash, facts, knowledgeHash, diagnosisPolicy: DIAGNOSIS_POLICY,
     model: input.modelTransport?.identity, ...(sourceContext.length ? { sourceContext } : {}),
     ...(input.userContext ? { userContext: input.userContext } : {}),
+    ...(input.environment ? { environment: input.environment } : {}),
     ...(input.contextIdentity ? { contextIdentity: input.contextIdentity } : {}) });
   const data: CrashData = { facts, candidates, top1: candidates[0], top1Source: candidates.length ? 'rule' : undefined,
     redactedLog, ai: { status: 'not-configured' }, markdown: '', html: '',
+    reproduction: { environment: '', build: '', session: '', triggerPath: '', expected: '', actual: '', evidence: '', next: '' },
     association: { status: associationMissing.length ? 'unavailable' : 'available', missing: associationMissing },
     diagnosisScope: 'undetermined', problemReferences, articleReferences, sourceContext,
     importIdentity: { contentHash: imported.contentHash } };
@@ -248,11 +256,29 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeIndex): Prom
     data.top1Source = 'model';
   }
   if (data.top1) data.diagnosisScope = data.top1.pattern.classification === 'mechanism' ? 'direct-mechanism' : 'fault-classification';
+  const environment = input.environment ?? {};
+  const trigger = facts.timeline.length ? facts.timeline.slice(-5).map(e => `${e.at} ${e.event}`).join(' → ') :
+    facts.frames[0]?.raw ?? '缺失';
+  data.reproduction = {
+    environment: [environment.device, environment.os, environment.appVersion].filter(Boolean).join(' · ') ||
+      '日志未提供设备/系统信息',
+    build: environment.build ?? imported.issue?.build ?? '未提供构建标识',
+    session: facts.sessionId ?? imported.issue?.session ?? '缺失',
+    triggerPath: trigger,
+    expected: `相同输入和调用路径应正常完成，不应出现 ${facts.errorName ?? facts.signal ?? '该故障'}`,
+    actual: `${facts.family} · ${facts.errorName ?? facts.signal ?? '未知'} · ${facts.message ?? facts.signalCode ?? facts.fatalMessage ?? '无消息'}`,
+    evidence: `${facts.frames.length} 帧 · ${facts.timeline.length} 条时间线 · ${run.evidence.length} 条证据`,
+    next: data.top1 ? `${data.top1.pattern.verify}；${data.top1.pattern.fix}` :
+      '补充完整堆栈、会话、时间线和构建标识后重新分析'
+  };
   run.environment.model = data.ai.identity ?? null;
   if (input.userContext) run.environment.userContext = { hash: stableHash(input.userContext),
     memory: !!input.userContext.memory, rules: !!input.userContext.rules };
   run.finishedAt = new Date().toISOString();
-  data.markdown = `# OHMate Crash\n\n状态：${run.status}\n\n输入：${inputHash}\n\n# 日志事实\n\n` +
+  data.markdown = `# OHMate Crash\n\n状态：${run.status}\n\n输入：${inputHash}\n\n# 复现报告\n\n` +
+    `- 环境：${data.reproduction.environment}\n- 构建：${data.reproduction.build}\n- 会话：${data.reproduction.session}\n` +
+    `- 触发路径：${data.reproduction.triggerPath}\n- 预期：${data.reproduction.expected}\n- 实际：${data.reproduction.actual}\n` +
+    `- 证据：${data.reproduction.evidence}\n- 下一步：${data.reproduction.next}\n\n# 日志事实\n\n` +
     `知识版本：${KNOWLEDGE_VERSION}\n\n知识内容：${knowledgeHash}\n\n模型身份：${data.ai.identity ? JSON.stringify(data.ai.identity) : '未配置或未调用'}\n\n` +
     `类型：${facts.family}\n\n错误：${facts.errorName ?? facts.signal ?? '缺失'}\n\n消息：${facts.message ?? facts.signalCode ?? '缺失'}\n\n` +
     facts.frames.map(f => `- ${f.raw}`).join('\n') +

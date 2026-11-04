@@ -125,6 +125,23 @@ test('machine manifest is versioned, same-source and lists every contract with i
   assert.deepEqual(JSON.parse(renderDocsJson(run)).compilation.exitCode, 0);
 });
 
+test('multi-page site covers every public contract and reports public component example coverage', async () => {
+  const run = await generate();
+  const site = run.data.site;
+  assert.equal(typeof site?.['index.html'], 'string');
+  assert.equal(typeof site?.['search-index.json'], 'string');
+  assert.doesNotMatch(site['index.html'], /<script/i, 'static site has no script');
+  const manifest = JSON.parse(run.data.json);
+  assert.equal(manifest.summary.publicComponentsWithExample, manifest.summary.publicComponents,
+    'every public component must carry an example');
+  for (const symbol of manifest.symbols) {
+    const page = `pages/${symbol.id.replace(/[^A-Za-z0-9._-]/g, '_')}.html`;
+    assert.equal(typeof site[page], 'string', `${symbol.name} must have its own page`);
+    assert.match(site[page], new RegExp(symbol.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  }
+  assert.match(site['index.html'], /公开组件示例覆盖/);
+});
+
 test('compile plan registers each example as a page; failures are attributed only when the log names the file', async () => {
   const run = await generate();
   const groups = exampleCompilePlan(run);
