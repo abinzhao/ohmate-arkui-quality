@@ -1,6 +1,6 @@
 # OHMate验收报告
 
-评估日期：2026-11-03 · 产品版本：0.1.0。本报告区分开发验证与正式验收，需求口径见 [产品设计](OHMate产品设计.md)。**当前未满足整体交付条件，不宣称双80%或HarmonyOS 6.0+双90%达标。**
+评估日期：2026-11-03（22:50–23:40 真机与人工补证）· 产品版本：0.1.0。本报告区分开发验证与正式验收，需求口径见 [产品设计](OHMate产品设计.md)。**当前未满足整体交付条件，不宣称双80%或HarmonyOS 6.0+双90%达标。**
 
 ## 已取得的验证
 
@@ -27,7 +27,10 @@
 | 原生迁移、会话与资源 | `pnpm test:ide validateModelMigration validateSessionInteraction validateBundleResources` | 通过；真实XML迁移、终态/审批边界、内嵌资源与导出包身份 |
 | 清理保护 | `pnpm run test repository.mjs` | 2/2通过；先复现`.idea/workspace.xml`被误删，再修正清理范围，保留原始配置字节及未提交正式文档 |
 | 发行安装与搬移 | `pnpm run test distribution.mjs` | 5/5通过；npm本地离线安装、真实CLI检索、JAR单份资源、清理构建缓存后的安装与旧版备份、含空格路径搬移及Skill/MCP配置预览 |
-| 个人IDE安装与哈希 | 先前执行`pnpm install:ide`及安装JAR比对 | 先前版本已安装且备份，个人IDE仍运行旧实例；本次跨函数边界修正后的最新ZIP尚未安装和重启验证 |
+| 个人IDE安装与重启激活 | 2026-11-03 晚`pnpm install:ide`安装SHA-256为`a360…6052`的最终ZIP，随后重启DevEco Studio 26.0.0.821 | 新版插件激活：状态栏由“OHMate Core 就绪·失败”变为“就绪·已完成”，OHMate面板出现“深度诊断/质量治理/能力中心”新入口，工具选择器展开正常。旧插件已自动备份 |
+| 新版真机签名运行 | 经显式授权执行`devecocli signature generate --product default`；`devecocli build --modules debugkit entry --build-mode debug`（65任务，含SignHap）；`devecocli run --device "HUAWEI Pura 70 Pro+" --skip-build` | App installed successfully、EntryAbility start ability successfully、Smoke: PASS。验证后工程`build-profile.json5`恢复为签名前用户原状，签名材料仅存于`~/.ohos/config`；签名HAP的设备运行只覆盖API26，不代表API20 |
+| 真机Rawheap链路 | 真机`hidumper --mem-jsheap <pid> --gc --raw`，经hiview取`hidumper-jsheap-*.rawheap`（17,211,571字节）；`heavy rawheap`转换→`heavy heap`单快照聚类 | 转换完成：标准heapsnapshot 15,540,564字节、138,195节点/606,794边；聚类报告堆总大小10.05MB。证明真机Rawheap采集与转换链路可用；单快照聚类不构成泄漏结论或持有链验收 |
+| 真机功耗Trace链路 | 授权后自动执行触控场景（计数10次1→11、往返滑动），采集power/sched/freq/idle/workq及ace/graphic Trace；按pid=61710派生应用Trace并运行`govern power` | 管线跑通：PID与boot时钟锚点绑定成功，输出5项POWER-ACTIVITY-REVIEW静态发现、100个计数点；结果状态为incomplete。缺失：具名仪器/系统能耗读数、bundle级功耗系统事件（hisysevent历史查询为空）、跨线程派生后完整应用帧仅1帧。CPU占用、事件次数不换算电量，**真机能耗仍未验收** |
 | 隔离DevEco工具走查 | `pnpm test:ide validationHostTools pluginZip`，`pnpm test:host --live-host` | 页间读取取消、三轮工具操作、真实Skill目录/正文/选择、真实工程治理、结果/技术详情、历史搜索清除通过 |
 | 实际宿主布局矩阵 | `pnpm test:ide validationHostTools validationHostPresentation`，`pnpm test:host --live-host --presentation` | 18个页面/状态 × 260/460/920px × 浅色/深色/High Contrast × 100/125/150%字号，共486组合通过。覆盖首页、5个设置Tab、3个工具分组、Skill/MCP、知识、扩展、候选、文档、结果/技术详情和历史；截图复核长模型、换行字段和主按钮。使用宿主动作/组件绘制，不等同物理输入或读屏 |
 
@@ -39,22 +42,22 @@ Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能
 
 | 项目 | 实际观察 | 验收状态与下一前提 |
 |---|---|---|
-| 真机连接 | `devecocli device list --format json`确认一台真机及一台模拟器；真机为HUAWEI Pura 70 Pro+，API26，OpenHarmony 7.0.0.111 | 已确认连接；不能替代API20验证 |
-| 应用准备 | `bm dump -n io.ohmate.quality.validation`未查到应用，`pidof`无进程；构建提示`No signingConfig found for product default` | HAP可编译但未签名，设备安装运行未完成 |
-| Rawheap | 真机`hidumper -h`提供`--mem-jsheap`及`--raw`选项；目标应用尚无PID | 未取得该应用Rawheap。签名并启动唯一验证HAP后，按相同场景采集、保留GC/等待条件，再验证转换及持有链 |
-| 真机功耗 | 尚无目标应用的系统功耗事件、同条件基线或能耗测量原件 | 未验收。签名运行后采集应用限定事件/Trace和场景条件；整机USB充电量、CPU或事件次数不换算应用能耗 |
-| macOS拼音输入 | 在个人DevEco旧实例的OHMate输入框逐键输入`nihao`，空格上屏“你好”；另一组合态按Enter后草稿保留，Shift+Enter产生换行。测试草稿清空后发送按钮禁用，未执行模型请求 | 已取得旧实例局部键盘输入证据；新版本激活后复测，不能视为全部IME场景通过 |
-| 旁白/读屏 | 尚无VoiceOver字幕、播报或读屏焦点顺序记录；桌面工具存在窗口路由/操作延迟，AX名称读取不计读屏通过 | 未验收；需在可可靠控制的新版DevEco实例完成实际旁白操作 |
+| 真机连接 | `devecocli device list --format json`确认真机HUAWEI Pura 70 Pro+（HBN-AL80），API26，OpenHarmony 7.0.0；另有一台模拟器 | 已确认；签名运行全程PID 61710稳定。不能替代API20验证 |
+| 应用准备 | 签名Debug HAP构建、安装、启动成功（见上节） | 真机安装运行已完成（API26）；ReleaseGuard下的release验收仍未完成 |
+| Rawheap | 已取得该应用真机Rawheap并完成转换与单快照聚类（见上节） | 链路通过；泄漏结论需双快照增长比较与真实持有链，仍属待补 |
+| 真机功耗 | 已采集同机空闲基线与授权触控活动Trace，govern power完成PID/时钟锚点分析但保持incomplete | **仍未验收**：缺具名能耗读数与bundle级系统功耗事件；需系统功耗测量能力或hisysevent可用窗口，且不得用CPU/事件数换算电量 |
+| macOS拼音输入 | 新版插件重启激活后，由人工在OHMate输入框物理键盘输入`nihao`+空格，确认“你好”正常上屏；草稿已清空、未发送 | 新版实例拼音提交通过（人工实测）；合成事件无法触发系统IME，不覆盖全部候选词/异常组合场景 |
+| 旁白/读屏 | 新版插件下人工开启macOS旁白（Cmd+F5），依次走查首页按钮区、底部输入框、设置页：按钮名称与状态播报完整，焦点顺序与视觉一致；完成后关闭旁白 | 新版实例旁白基础走查通过（人工实测）；未做量化对比度与全页面穷举，不能代表HarmonyOS设备端无障碍 |
 
-签名材料的生成与项目配置写入需显式批准或由工程所有者完成；不借用其他应用的现场代替验证HAP。最低API20设备、签名、应用运行及系统能耗测量是不同前提。
+签名材料仅存在于本机`~/.ohos/config`，工程配置验证后恢复原状；不借用其他应用现场代替验证HAP。最低API20设备、具名能耗测量与系统功耗事件仍是独立前提。
 
 ## 实现与验收缺口
 
 | 范围 | 当前证据 | 剩余条件 |
 |---|---|---|
-| 深度诊断 | 五类内置分析增加系统/任务/资源关联和比较清单，37项含最终发行入口的验证通过 | 持锁注释设备格式、完整定位链、有效设备Rawheap及真机资料复核 |
-| CAP-01～07、功耗后台 | 八项共享分析、跨函数候选追踪与资源事件实例关联；51项含最终发行入口的验证通过 | 回调/动态分派/跨调用对象副作用与真实持有链仍受限，八项IDE完整业务输入与授权/读屏/同条件功耗证据 |
-| IDE视觉与交互 | 主路径与历史搜索通过；工具终态可持久化；最终插件486组实际宿主布局及原生组件回归通过 | 全部业务输入状态、物理输入法、焦点/读屏完整走查及量化对比度 |
+| 深度诊断 | 五类内置分析37项验证通过；真机Rawheap采集→转换→单快照聚类链路已在API26真机跑通 | 双快照增长比较、完整定位链、真实持有链及持锁注释设备格式仍待补 |
+| CAP-01～07、功耗后台 | 八项共享分析51项通过；真机功耗Trace的PID/时钟锚点分析管线跑通并输出静态发现 | 回调/动态分派/跨调用对象副作用仍受限；缺具名能耗读数与bundle级系统事件，同条件能耗未验收 |
+| IDE视觉与交互 | 486组宿主布局通过；新版插件重启激活，人工实测拼音上屏与旁白基础走查通过 | 全部业务输入状态、HarmonyOS设备端无障碍、焦点全量走查及量化对比度仍待补 |
 | MVP修复边界 | 已移除源码Quick Fix，扫描只返回人工建议；26项回归通过 | 旧报告字段仅供兼容读取；工程接入事务仍保留 |
 | 文档内聚 | 产品设计、技术方案、里程碑、README与FAQ已在项目根维护；构建与运行无外部产品分析目录依赖 | 后续正式验收取得新证据时同步分项状态 |
 
@@ -71,6 +74,10 @@ Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能
 
 正式入口已支持三份独立名单、覆盖协议hash、API/场景最少样本数、跨集来源排重及两个独立门禁。扫描/Crash从运行原件提取；异构Harmony报告需独立盲审提取、原件hash及JSON Pointer。仓库当前只有准备脚本与已曝光来源排除清单，未发现合格外部冻结名单、真值和结果原件。需要外部数据提供方交付三份不重叠名单及真值，并由非实现作者复核；原件身份校验不认证复核人或解释正确性，当前不能计算正式达标比例。
 
+2026-11-03 依据用户指定来源增补作者自建候选包`../OHMate-独立评测候选集-20261103/`（6例：2扫描、2 JS Crash、2 AppFreeze分层），来源为bpta-scenario-stability-app-freeze、bpta-stability-jscrash-fault-mode和arkts-animation-usage-guide官方正文，逐字提取并附URL/时间/正文hash。经`auditDataset`对最终知识包与开发曝光账本审计，6例全部不合格（未冻结、作者自建、无独立复核人、真值缺失），且全部命中`KNOWLEDGE_OR_DEVELOPMENT_OVERLAP`——同源URL已在知识包内。结论：**从已收录官方文档自生成的案例无法通过现行来源排重门禁**；可计分数据只能来自冻结时显式知识排除的登记来源，或知识包未收录的外部业务/独立项目，并经非作者盲审。Samples站点原件需逐仓固化commit与SHA，本轮未取得。候选包不计入任何指标分母。
+
 ## 尚未验证
 
-最低API20真机、真实功耗/后台系统事件、有效设备Rawheap、新版输入法与读屏、其他操作系统安装及Qoder实际宿主仍需补证。先前隔离宿主矩阵仍为已有证据；本次最新ZIP尚待个人IDE安装、重启及激活核验。跨函数候选、资源事件导入与真实动态持有证明分开验收。完整实现与正式指标各有独立出口；任一必需出口未完成均不能标记整体完成。
+最低API20真机仍缺（本次真机为API26）；具名仪器/系统能耗读数与bundle级功耗事件未取得，真机能耗未验收；Rawheap仅完成单快照转换，缺双快照增长与真实持有链；输入法与旁白仅完成macOS新版实例的人工基础走查，HarmonyOS设备端无障碍与量化对比度未验；release构建仍被ReleaseGuard阻断；其他操作系统安装及Qoder实际宿主仍需补证。跨函数候选、资源事件导入与真实动态持有证明分开验收。独立指标仍无合格冻结集。完整实现与正式指标各有独立出口；任一必需出口未完成均不能标记整体完成。
+
+本次真机原始证据保存在仓库外`../OHMate-真机补证-20261103/`（Rawheap原件与转换结果、空闲/活动Trace、功耗记录与分析、界面截图、时间锚点清单MANIFEST.txt）；工程配置已恢复签名前原状，工程内临时证据已清理。
