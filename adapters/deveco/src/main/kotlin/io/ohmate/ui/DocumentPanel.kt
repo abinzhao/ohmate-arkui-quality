@@ -37,8 +37,14 @@ class DocumentPanel(generate: () -> Unit, private val preview: (JsonObject) -> U
         toolTipText = text("按名称、文件路径或说明搜索真实契约", "Search real contracts by name, file path or description")
     }
     private var kind = "all"
-    private val kindTabs = WorkbenchStyles.actions().apply {
-        name = "ohmate.document-kind"; (layout as FlowLayout).hgap = JBUI.scale(6)
+    private val kindButtons = LinkedHashMap<String, JToggleButton>()
+    /** 胶囊分段控件：浅底容器托住三个筛选项，选中项用强调色胶囊表示。 */
+    private val kindTabs = object : WorkbenchSurface(20, false) {
+        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+        override fun getMinimumSize() = Dimension(0, preferredSize.height)
+    }.apply {
+        name = "ohmate.document-kind"; background = WorkbenchStyles.card
+        layout = FlowLayout(FlowLayout.LEFT, JBUI.scale(2), 0); border = JBUI.Borders.empty(3)
         accessibleContext.accessibleName = text("按契约类型筛选", "Filter contract type")
     }
     val symbols = JBList(DefaultListModel<JsonObject>()).apply {
@@ -69,7 +75,12 @@ class DocumentPanel(generate: () -> Unit, private val preview: (JsonObject) -> U
         "ohmate.component-preview") {
         selected?.let { symbol -> report?.let { previewComponent(it, symbol.get("id").asString) } }
     })
-    private val footer = WorkbenchStyles.actions(regenerate, previewButton, exportButton).apply { isVisible = false }
+    private val detailSitePreview = WorkbenchStyles.button(text("预览站点", "Preview site"), "ohmate.document-detail-preview") {
+        report?.let(preview)
+    }.apply { toolTipText = text("在独立悬浮窗中打开当前离线 HTML 站点", "Open the offline HTML site in a floating window") }
+    private val detailKind = KindBadge()
+    private val detailActions = WorkbenchStyles.actions(componentPreview, detailSitePreview).apply { name = "ohmate.document-detail-actions" }
+    private val topActions = WorkbenchStyles.actions(regenerate, previewButton, exportButton).apply { name = "ohmate.document-actions" }
     private var previewBusy = false
     private var report: JsonObject? = null
     private var selected: JsonObject? = null
@@ -80,32 +91,45 @@ class DocumentPanel(generate: () -> Unit, private val preview: (JsonObject) -> U
     /** 详情页名称写入宿主标题栏；目录页返回 null 使用页面名称。 */
     val detailName: String? get() = selected?.takeIf { detailOpen }?.get("name")?.asString
     private var catalogPosition = Point()
+    private var hoverIndex = -1
     private val documentScroll: JBScrollPane
     init {
         name = "ohmate.documents"; background = WorkbenchStyles.canvas
         val group = ButtonGroup()
         listOf("all" to text("全部", "All"), "component" to text("组件", "Components"), "function" to text("方法", "Methods"))
             .forEach { (key, label) ->
-                kindTabs.add(WorkbenchStyles.toggle(label, key == "all").apply {
+                val button = WorkbenchStyles.toggle(label, key == "all").apply {
                     name = "ohmate.document-kind-$key"; group.add(this); toolTipText = label
                     accessibleContext.accessibleName = label
                     addActionListener { kind = key; filter() }
-                })
+                }
+                kindButtons[key] = button; kindTabs.add(button)
             }
         cards.add(WorkbenchStyles.emptyState("book", text("还没有组件文档", "No component docs yet"),
             text("从当前工程 components / utils 源码生成目录与调用示例；不需要模型。",
                 "Generate a catalog and examples from components / utils in this project. No model required."),
             generateEmpty).apply { name = "ohmate.document-empty" }, "empty")
-        cards.add(stack(WorkbenchStyles.searchField(search), gap(14),
-            object : JPanel(BorderLayout(JBUI.scale(8), 0)) {
-                override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
-            }.apply { isOpaque = false; add(kindTabs, BorderLayout.CENTER); add(count, BorderLayout.EAST) },
-            gap(6), noMatches, symbols), "catalog")
-        cards.add(stack(detailTitle, gap(4), reader, gap(6), WorkbenchStyles.actions(componentPreview), previewNotice), "detail")
+        val catalogContent = stack(WorkbenchStyles.searchField(search), gap(10), WorkbenchStyles.actions(kindTabs, count),
+            gap(4), noMatches, symbols)
+        val catalogSurface = object : WorkbenchSurface(16) {
+            override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+            override fun getMinimumSize() = Dimension(0, preferredSize.height)
+        }.apply {
+            name = "ohmate.document-catalog"; background = WorkbenchStyles.card
+            border = JBUI.Borders.empty(12); layout = BorderLayout(); add(catalogContent, BorderLayout.CENTER)
+        }
+        cards.add(catalogSurface, "catalog")
+        val detailKindBox = object : JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)) {
+            override fun getMaximumSize() = Dimension(preferredSize.width, preferredSize.height)
+        }.apply { isOpaque = false; add(detailKind) }
+        cards.add(stack(detailActions, gap(6), object : JPanel(BorderLayout(JBUI.scale(8), 0)) {
+            override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+        }.apply { isOpaque = false; add(detailKindBox, BorderLayout.WEST); add(detailTitle, BorderLayout.CENTER) },
+            gap(4), previewNotice, gap(8), reader), "detail")
         val page = stack(WorkbenchStyles.pageIntro(text("组件文档", "Component docs"),
             text("从源码理解公开契约与调用方式。示例可直接在 DevEco Previewer 中渲染。",
                 "Understand public contracts and usage from source. Examples render directly in DevEco Previewer.")),
-            status, gap(6), cards, gap(10), footer).apply { add(Box.createVerticalGlue()) }
+            topActions, gap(8), status, gap(6), cards).apply { add(Box.createVerticalGlue()) }
         documentScroll = JBScrollPane(WorkbenchScrollPanel().apply {
             isOpaque = false; layout = BorderLayout(); border = JBUI.Borders.empty(16, 20, 12, 20)
             add(WorkbenchColumn(page), BorderLayout.CENTER)
@@ -119,6 +143,15 @@ class DocumentPanel(generate: () -> Unit, private val preview: (JsonObject) -> U
         symbols.addListSelectionListener {
             if (!it.valueIsAdjusting && !selecting) symbols.selectedValue?.let(::openDetail)
         }
+        symbols.addMouseMotionListener(object : java.awt.event.MouseAdapter() {
+            override fun mouseMoved(event: java.awt.event.MouseEvent) {
+                val index = symbols.locationToIndex(event.point)
+                trackHover(if (index >= 0 && symbols.getCellBounds(index, index)?.contains(event.point) == true) index else -1)
+            }
+        })
+        symbols.addMouseListener(object : java.awt.event.MouseAdapter() {
+            override fun mouseExited(event: java.awt.event.MouseEvent) = trackHover(-1)
+        })
         search.document.addDocumentListener(object : DocumentListener {
             override fun insertUpdate(e: DocumentEvent) = filter()
             override fun removeUpdate(e: DocumentEvent) = filter()
@@ -134,7 +167,6 @@ class DocumentPanel(generate: () -> Unit, private val preview: (JsonObject) -> U
     }
     private fun show(card: String) {
         (cards.layout as CardLayout).show(cards, card)
-        footer.isVisible = card != "empty"
         cards.revalidate(); revalidate(); repaint()
     }
     private fun selectKind(key: String) {
@@ -195,8 +227,10 @@ class DocumentPanel(generate: () -> Unit, private val preview: (JsonObject) -> U
         val wasOpen = detailOpen
         report = next; selected = null; detailOpen = false; catalogPosition = Point()
         if (!previewBusy) previewNotice.update("")
-        filter(); previewButton.isEnabled = next.getAsJsonObject("data")?.has("html") == true
-        exportButton.isEnabled = previewButton.isEnabled
+        filter()
+        val available = next.getAsJsonObject("data")?.let { it.has("html") || it.has("site") } == true
+        previewButton.isEnabled = available; exportButton.isEnabled = available
+        detailSitePreview.isEnabled = available
         show(if (next.getAsJsonObject("data")?.getAsJsonArray("symbols")?.size() == 0) "empty" else "catalog")
         documentScroll.viewport.viewPosition = Point()
         if (wasOpen) onNavigate()
@@ -212,11 +246,26 @@ class DocumentPanel(generate: () -> Unit, private val preview: (JsonObject) -> U
                 }.contains(query, true))
         }
         selecting = true
+        hoverIndex = -1
         try { (symbols.model as DefaultListModel).apply { clear(); addAll(filtered) } } finally { selecting = false }
         noMatches.isVisible = filtered.isEmpty() && list.isNotEmpty(); symbols.isVisible = filtered.isNotEmpty()
-        count.text = text("${filtered.size} / ${list.size} 个契约", "${filtered.size} / ${list.size} contracts") +
+        count.text = text("${filtered.size} / ${list.size}", "${filtered.size} / ${list.size}") +
             if (report?.get("status")?.asString == "incomplete") text(" · 提取不完整", " · Incomplete") else ""
+        count.foreground = WorkbenchStyles.tertiary
+        updateKindLabels(list)
         symbols.fixedCellHeight = -1; revalidate(); repaint()
+    }
+    /** 分段控件显示每类真实数量，切换筛选后仍能看到全量分布。 */
+    private fun updateKindLabels(list: List<JsonObject>) {
+        fun apply(key: String, zh: String, en: String, value: Int) = kindButtons[key]?.let { button ->
+            val label = text(zh, en)
+            button.text = "$label $value"
+            button.toolTipText = label
+            button.accessibleContext.accessibleName = "$label $value"
+        } ?: Unit
+        apply("all", "全部", "All", list.size)
+        apply("component", "组件", "Components", list.count { QualityPresentation.value(it, "kind") == "component" })
+        apply("function", "方法", "Methods", list.count { QualityPresentation.value(it, "kind") != "component" })
     }
     private fun renderDetail() {
         val symbol = selected ?: return
@@ -231,6 +280,9 @@ class DocumentPanel(generate: () -> Unit, private val preview: (JsonObject) -> U
             "Create a standalone example page (@Entry + @Preview) and render the real component in Previewer; file creation supports Undo")
         else text("创建独立示例页（@Entry + @Preview）；在页面预览中点击“调用”执行真实方法并展示结果。系统能力可能需要工程 Mock；文件创建可 Undo",
             "Create a standalone example page (@Entry + @Preview); click Run in page preview to call the real method and show its result. System APIs may need mocks; file creation supports Undo")
+        detailKind.set(if (component) text("组件", "Component") else text("方法", "Method"),
+            if (component) WorkbenchStyles.accent else WorkbenchStyles.tertiary)
+        detailSitePreview.isEnabled = report?.getAsJsonObject("data")?.let { it.has("html") || it.has("site") } == true
         detailTitle.text = symbol.get("name").asString
         reader.accessibleContext.accessibleName = text("契约详情：", "Contract details: ") + symbol.get("name").asString
         reader.text = QualityPresentation.html(documentContractBody(symbol, data))
@@ -252,42 +304,87 @@ class DocumentPanel(generate: () -> Unit, private val preview: (JsonObject) -> U
         symbols.fixedCellHeight = -1; symbols.revalidate(); symbols.repaint()
         SwingUtilities.invokeLater { viewport.viewPosition = position }
     }
-    /** 原型 f-list-item：名称、类型与来源、首行说明；选中项浅蓝底并以强调色标题。 */
-    private inner class SymbolRenderer : JPanel(), ListCellRenderer<JsonObject> {
+    private fun trackHover(index: Int) {
+        if (index == hoverIndex) return
+        val previous = hoverIndex
+        hoverIndex = index
+        listOf(previous, index).forEach { target ->
+            if (target >= 0) symbols.getCellBounds(target, target)?.let { area -> symbols.repaint(area) }
+        }
+    }
+    /** 卡片式列表项：标题与类型徽标、来源与示例状态、首行说明；选中和悬停使用圆角底色。 */
+    private inner class SymbolRenderer : JPanel(BorderLayout()), ListCellRenderer<JsonObject> {
         private val title = WorkbenchStyles.label("", 0, true)
+        private val badge = KindBadge()
+        private val badgeBox = object : JPanel(FlowLayout(FlowLayout.RIGHT, 0, 0)) {
+            override fun getMaximumSize() = Dimension(preferredSize.width, preferredSize.height)
+        }.apply { isOpaque = false; add(badge) }
         private val meta = WorkbenchStyles.label("", -2)
         private val description = WorkbenchStyles.label("", -2)
+        private val heading = object : JPanel(BorderLayout(JBUI.scale(8), 0)) {
+            override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+        }.apply { isOpaque = false; add(title, BorderLayout.CENTER); add(badgeBox, BorderLayout.EAST) }
+        private val detail = object : JPanel() {
+            init { isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS) }
+        }.apply { add(meta); add(description) }
         private var selectedRow = false
+        private var hoveredRow = false
         init {
-            isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
-            add(title); add(Box.createVerticalStrut(JBUI.scale(4))); add(meta); add(Box.createVerticalStrut(JBUI.scale(3))); add(description)
+            isOpaque = false; border = JBUI.Borders.empty(9, 12); add(heading, BorderLayout.NORTH); add(detail, BorderLayout.CENTER)
         }
         override fun getListCellRendererComponent(list: JList<out JsonObject>, value: JsonObject, index: Int,
                                                   isSelected: Boolean, cellHasFocus: Boolean): Component {
             val name = QualityPresentation.value(value, "name")
-            val kindLabel = QualityPresentation.type(QualityPresentation.value(value, "kind"))
+            val component = QualityPresentation.value(value, "kind") == "component"
+            val kindLabel = if (component) text("组件", "Component") else text("方法", "Method")
             val file = QualityPresentation.value(value, "file")
             val sample = QualityPresentation.status(example(value)?.get("status")?.asString)
             val summary = WorkbenchText.localize(QualityPresentation.value(value, "description")).lineSequence().firstOrNull().orEmpty()
-            selectedRow = isSelected
+            selectedRow = isSelected; hoveredRow = !isSelected && index == hoverIndex
             title.text = name; title.foreground = if (isSelected) WorkbenchStyles.accent else WorkbenchStyles.text
-            meta.text = "$kindLabel · $file · $sample"; meta.foreground = WorkbenchStyles.muted
+            badge.set(kindLabel, if (component) WorkbenchStyles.accent else WorkbenchStyles.tertiary)
+            meta.text = "${file.substringAfterLast('/')} · $sample"; meta.foreground = WorkbenchStyles.muted
             description.text = summary; description.foreground = WorkbenchStyles.muted; description.isVisible = summary.isNotBlank()
-            border = if (cellHasFocus) JBUI.Borders.compound(JBUI.Borders.customLine(WorkbenchStyles.accent, 1), JBUI.Borders.empty(11, 11))
-                else JBUI.Borders.empty(12, 12)
-            toolTipText = text("阅读契约：", "Read contract: ") + name
+            border = if (cellHasFocus) JBUI.Borders.compound(JBUI.Borders.customLine(WorkbenchStyles.accent, 1), JBUI.Borders.empty(8, 11))
+                else JBUI.Borders.empty(9, 12)
+            toolTipText = "$file\n" + text("阅读契约：", "Read contract: ") + name
             getAccessibleContext().accessibleName = "$name $kindLabel $file $sample"
             return this
         }
         override fun paintComponent(g: Graphics) {
             val copy = g.create() as Graphics2D
             copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-            if (selectedRow) {
-                copy.color = WorkbenchStyles.selection
-                copy.fillRoundRect(0, 0, width, height - 1, JBUI.scale(8), JBUI.scale(8))
-                copy.color = WorkbenchStyles.accent; copy.fillRect(0, JBUI.scale(4), JBUI.scale(2), height - JBUI.scale(9))
+            val inset = JBUI.scale(2)
+            if (selectedRow || hoveredRow) {
+                copy.color = if (selectedRow) WorkbenchStyles.selection else WorkbenchStyles.hover
+                copy.fillRoundRect(inset, inset, width - inset * 2, height - inset * 2, JBUI.scale(12), JBUI.scale(12))
+                if (selectedRow) {
+                    copy.color = WorkbenchStyles.accent
+                    copy.fillRoundRect(inset + JBUI.scale(4), inset + JBUI.scale(10),
+                        JBUI.scale(3), height - inset * 2 - JBUI.scale(20), JBUI.scale(2), JBUI.scale(2))
+                }
             }
-            copy.color = WorkbenchStyles.line; copy.fillRect(0, height - 1, width, 1); copy.dispose()
+            copy.dispose()
+            super.paintComponent(g)
+        }
+    }
+    /** 类型徽标在列表和详情共用，颜色随分类变化。 */
+    private class KindBadge : JLabel() {
+        private var tone: Color = WorkbenchStyles.accent
+        init {
+            isOpaque = false; font = WorkbenchStyles.font(10.5f)
+            border = JBUI.Borders.empty(2, 7); alignmentY = Component.CENTER_ALIGNMENT
+        }
+        fun set(label: String, color: Color) {
+            text = label; tone = color; foreground = color
+        }
+        override fun paintComponent(g: Graphics) {
+            val copy = g.create() as Graphics2D
+            copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            copy.color = WorkbenchStyles.tint(tone)
+            copy.fillRoundRect(0, 0, width, height, height, height)
+            copy.dispose()
+            super.paintComponent(g)
         }
     }
 }
@@ -312,41 +409,66 @@ internal fun documentContractBody(symbol: JsonObject, data: JsonObject): String 
     val parameters = symbol.getAsJsonArray("parameters")?.map { it.asJsonObject }.orEmpty()
     val events = parameters.filter { QualityPresentation.value(it, "role") == "event" }
     val muted = WorkbenchStyles.rgb(WorkbenchStyles.muted)
+    val accent = WorkbenchStyles.rgb(WorkbenchStyles.accent)
+    val surface = WorkbenchStyles.rgb(WorkbenchStyles.card)
+    fun escape(value: String) = QualityPresentation.escape(value)
+    fun heading(title: String) = "<hr><h2 style='color:$accent;margin-top:4px'>${escape(title)}</h2>"
     fun row(label: String, content: String) =
-        "<tr><td width='96' style='color:$muted;border-bottom:0'>${QualityPresentation.escape(label)}</td>" +
-            "<td style='border-bottom:0'>$content</td></tr>"
-    val facts = "<table width='100%'>" +
-        row(WorkbenchText.text("类型", "Type"), QualityPresentation.escape(QualityPresentation.type(value("kind")))) +
-        row(WorkbenchText.text("来源", "Source"), "<code>${QualityPresentation.escape(value("file"))}</code>") +
-        (if (component) row(WorkbenchText.text("事件", "Events"), QualityPresentation.escape(
+        "<tr><td width='96' valign='top'><font color='$muted'>${escape(label)}</font></td><td valign='top'>$content</td></tr>"
+    val facts = "<table width='100%' cellspacing='0' cellpadding='7' bgcolor='$surface' style='background-color:$surface'>" +
+        row(WorkbenchText.text("类型", "Type"), QualityPresentation.tag(QualityPresentation.type(value("kind")), WorkbenchStyles.accent)) +
+        row(WorkbenchText.text("来源", "Source"), "<code>${escape(value("file"))}</code>") +
+        (if (component) row(WorkbenchText.text("事件", "Events"), escape(
             events.joinToString("；") { QualityPresentation.value(it, "name") }.ifBlank { WorkbenchText.text("无", "None") }))
-        else row(WorkbenchText.text("返回值", "Returns"), "<code>${QualityPresentation.escape(value("returnType"))}</code>")) +
+        else row(WorkbenchText.text("返回值", "Returns"), "<code>${escape(value("returnType"))}</code>")) +
         row(WorkbenchText.text("示例状态", "Example"), QualityPresentation.tag(sampleStatus, QualityPresentation.color(sampleState))) +
-        value("version").takeIf { it.isNotBlank() }?.let { row(WorkbenchText.text("版本", "Since"), QualityPresentation.escape(it)) }.orEmpty() +
+        value("version").takeIf { it.isNotBlank() }?.let { row(WorkbenchText.text("版本", "Since"), escape(it)) }.orEmpty() +
         "</table>"
-    return QualityPresentation.paragraph(WorkbenchText.localize(value("description")).ifBlank {
+    val usedBy = data.getAsJsonArray("pages")?.mapNotNull { it as? JsonObject }?.filter { page ->
+        page.getAsJsonArray("components")?.any { it.asString == value("id") } == true
+    }.orEmpty()
+    val parameterTable = if (parameters.isEmpty()) QualityPresentation.paragraph(WorkbenchText.text("无参数", "No parameters"))
+    else "<table width='100%' cellspacing='0' cellpadding='6'><tr bgcolor='$surface'>" +
+        "<th align='left'>${escape(WorkbenchText.text("名称", "Name"))}</th><th align='left'>${escape(WorkbenchText.text("类型", "Type"))}</th>" +
+        "<th align='left'>${escape(WorkbenchText.text("角色", "Role"))}</th><th align='left'>${escape(WorkbenchText.text("默认 / 可选", "Default / Optional"))}</th></tr>" +
+        parameters.joinToString("") { parameter ->
+            val optional = parameter.get("optional")?.takeUnless { it.isJsonNull }?.asBoolean == true
+            val required = if (optional) WorkbenchText.text("可选", "Optional") else WorkbenchText.text("必填", "Required")
+            val role = when (QualityPresentation.value(parameter, "role")) {
+                "event" -> WorkbenchText.text("事件", "Event")
+                "slot" -> WorkbenchText.text("插槽", "Slot")
+                else -> WorkbenchText.text("参数", "Parameter")
+            }
+            "<tr><td><b>${escape(QualityPresentation.value(parameter, "name"))}</b></td>" +
+                "<td><code>${escape(QualityPresentation.value(parameter, "type"))}</code></td>" +
+                "<td>${escape(role)}</td>" +
+                "<td>${escape(parameter.get("defaultValue")?.takeUnless { it.isJsonNull }?.asString ?: required)}</td></tr>"
+        } + "</table>"
+    return "<h1 style='margin-top:0;margin-bottom:4px'>${escape(value("name"))}</h1>" +
+        QualityPresentation.paragraph(WorkbenchText.localize(value("description")).ifBlank {
             WorkbenchText.text("源码未提供用途说明", "No description provided in source") }) +
-        ArkTsHighlight.code(value("signature")) + facts +
-        QualityPresentation.section(WorkbenchText.text("参数 / 属性 / 事件", "Parameters / properties / events"),
-            if (parameters.isEmpty()) QualityPresentation.paragraph(WorkbenchText.text("无参数", "No parameters"))
-            else parameters.joinToString("") { v ->
-                val required = if (v.get("optional").asBoolean) WorkbenchText.text("可选", "Optional") else WorkbenchText.text("必填", "Required")
-                "<p><b>${QualityPresentation.escape(QualityPresentation.value(v, "name"))}</b> · ${QualityPresentation.tag(required)}" +
-                    " <code>${QualityPresentation.escape(QualityPresentation.value(v, "type"))}</code></p>" +
-                    v.get("defaultValue")?.takeUnless { it.isJsonNull }?.let {
-                        QualityPresentation.paragraph(WorkbenchText.text("默认值：", "Default: ") + it.asString)
-                    }.orEmpty()
-            }) +
-        QualityPresentation.section(WorkbenchText.text("使用示例", "Usage example"),
-            if (sampleText != null) ArkTsHighlight.code(sampleText) +
-                QualityPresentation.paragraph(WorkbenchText.text(
-                    "示例文件 $sampleFile 自带 @Entry 与 @Preview：页面预览可点击交互，组件预览为静态渲染。" +
-                        "编译状态以真实 Hvigor 构建（ohmateVerifyExamples）记录为准。",
-                    "Example $sampleFile carries @Entry and @Preview: page preview is interactive, component preview is static. " +
-                        "Compilation status comes from a real Hvigor build (ohmateVerifyExamples)."))
-            else QualityPresentation.paragraph(WorkbenchText.localize(sampleReason))) +
+        facts +
+        heading(WorkbenchText.text("契约", "Contract")) + ArkTsHighlight.code(value("signature")) +
+        heading(WorkbenchText.text("参数 / 属性 / 事件", "Parameters / properties / events")) + parameterTable +
+        heading(WorkbenchText.text("使用示例", "Usage example")) +
+        QualityPresentation.paragraph(QualityPresentation.tag(sampleStatus, QualityPresentation.color(sampleState)) +
+            (sample?.get("reason")?.asString?.takeIf { it.isNotBlank() }?.let { " · ${escape(WorkbenchText.localize(it))}" } ?: "")) +
+        (if (sampleText != null) ArkTsHighlight.code(sampleText) +
+            QualityPresentation.paragraph(WorkbenchText.text(
+                "示例文件 $sampleFile 自带 @Entry 与 @Preview：页面预览可点击交互，组件预览为静态渲染。" +
+                    "编译状态以真实 Hvigor 构建（ohmateVerifyExamples）记录为准。",
+                "Example $sampleFile carries @Entry and @Preview: page preview is interactive, component preview is static. " +
+                    "Compilation status comes from a real Hvigor build (ohmateVerifyExamples)."))
+        else QualityPresentation.paragraph(WorkbenchText.localize(sampleReason))) +
+        heading(WorkbenchText.text("使用页面", "Used by pages")) +
+        (if (usedBy.isEmpty()) QualityPresentation.paragraph(WorkbenchText.text("当前工程未读取到引用此契约的页面",
+            "No page referencing this contract was read in this project"))
+        else usedBy.joinToString("") { page ->
+            "<p><b>${escape(QualityPresentation.value(page, "route"))}</b> · <font color='$muted'>" +
+                "${escape(QualityPresentation.value(page, "module"))}</font></p>"
+        }) +
         value("unsupported").takeIf { it.isNotBlank() }?.let {
-            QualityPresentation.section(WorkbenchText.text("限制与缺失", "Limitations and missing information"),
-                QualityPresentation.paragraph(WorkbenchText.localize(it)))
+            heading(WorkbenchText.text("限制与缺失", "Limitations and missing information")) +
+                QualityPresentation.paragraph(WorkbenchText.localize(it))
         }.orEmpty()
 }

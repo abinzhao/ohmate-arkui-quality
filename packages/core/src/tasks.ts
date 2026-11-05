@@ -56,6 +56,7 @@ export async function executeTask(type: string, payload: Record<string, unknown>
       configurationHash: stableHash({ context: context.inputHash, caller: payload.configurationHash }) }) :
       await docs({ ...payload as unknown as DocsInput, targetApi: product?.targetApi ?? null,
         roots: context.configuration.docsRoots, configurationHash: context.inputHash,
+        configurationFiles: configurations,
         ...{ locale: payload.locale === 'zh-CN' || payload.locale === 'en' ? payload.locale : undefined } });
     run.environment.contextHash = context.inputHash;
     run.environment.product = product?.name ?? null;

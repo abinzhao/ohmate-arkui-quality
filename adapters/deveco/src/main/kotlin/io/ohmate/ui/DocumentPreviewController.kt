@@ -6,15 +6,22 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.wm.ToolWindowManager
+import com.intellij.ui.jcef.JBCefApp
+import com.intellij.ui.jcef.JBCefBrowser
 import com.intellij.util.concurrency.AppExecutorUtil
 import io.ohmate.service.ComponentPreviewFiles
 import io.ohmate.service.NativePreview
 import io.ohmate.service.OhmateProjectService
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.Comparator
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
+import javax.swing.JComponent
 
 /** 文档预览独立管理120秒截止、原生进程与迟到结果；工作台只负责路由。 */
 class DocumentPreviewController(private val project: Project, private val service: OhmateProjectService,
@@ -24,19 +31,76 @@ class DocumentPreviewController(private val project: Project, private val servic
     private var generation = 0L
     private var disposed = false
     @Volatile private var nativePreview: NativePreview? = null
+    private var previewWindow: DialogWrapper? = null
+    private var previewDirectory: Path? = null
+    /**
+     * 静态站点写入临时目录后以独立 JCEF 悬浮窗打开；保留相对链接与多页导航。
+     * JCEF 不可用时回退到系统浏览器，报告本身仍是离线可读文件。
+     */
     fun html(run: JsonObject) {
-        val html = run.getAsJsonObject("data")?.get("html")?.asString ?: return
+        val data = run.getAsJsonObject("data") ?: return
+        val site = data.getAsJsonObject("site")?.takeIf { it.size() > 0 }
+        val entries = site?.entrySet()?.map { entry -> entry.key to entry.value.asString }
+            ?: data.get("html")?.takeIf { it.isJsonPrimitive }?.let { listOf("index.html" to it.asString) }
+            ?: return
         ApplicationManager.getApplication().executeOnPooledThread {
-            val file = runCatching {
-                require(html.toByteArray(Charsets.UTF_8).size <= 8 * 1024 * 1024) { "文档超过预览上限" }
-                java.nio.file.Files.createTempFile("ohmate-components-", ".html").also {
-                    java.nio.file.Files.writeString(it, html); it.toFile().deleteOnExit()
+            val prepared = runCatching {
+                require(entries.size <= 600) { "站点文件数量超过预览上限" }
+                var bytes = 0L
+                val directory = Files.createTempDirectory("ohmate-docs-site-")
+                for ((relative, text) in entries) {
+                    require(!relative.startsWith("/") && relative.split('/').none { it == ".." }) { "站点路径越界" }
+                    val target = directory.resolve(relative)
+                    target.parent?.let { Files.createDirectories(it) }
+                    val content = text.toByteArray(Charsets.UTF_8)
+                    bytes += content.size
+                    require(bytes <= 24L * 1024 * 1024) { "站点超过预览上限" }
+                    Files.write(target, content)
                 }
+                directory
             }
             ApplicationManager.getApplication().invokeLater {
-                if (!disposed) file.onSuccess { com.intellij.ide.BrowserUtil.browse(it.toUri()) }
-                    .onFailure { panel.showMessage(it.message ?: "HTML 预览失败") }
+                if (disposed) {
+                    prepared.onSuccess { directory ->
+                        ApplicationManager.getApplication().executeOnPooledThread { deleteSite(directory) }
+                    }
+                    return@invokeLater
+                }
+                prepared.onSuccess { directory ->
+                    previewDirectory?.let { previous ->
+                        ApplicationManager.getApplication().executeOnPooledThread { deleteSite(previous) }
+                    }
+                    previewDirectory = directory
+                    openSite(directory.resolve("index.html"))
+                }.onFailure { panel.showMessage(it.message ?: "HTML 预览失败") }
             }
+        }
+    }
+    private fun openSite(index: Path) {
+        if (!index.toFile().isFile) { panel.showMessage("站点缺少 index.html"); return }
+        if (!JBCefApp.isSupported()) {
+            com.intellij.ide.BrowserUtil.browse(index.toUri()); return
+        }
+        previewWindow?.takeIf { it.isShowing }?.close(DialogWrapper.CANCEL_EXIT_CODE)
+        previewWindow = null
+        val browser = JBCefBrowser()
+        val window = object : DialogWrapper(project, false) {
+            init {
+                title = WorkbenchText.text("OHMate · 组件文档站点预览", "OHMate · Component docs preview")
+                isModal = false; setSize(1240, 860); setResizable(true); init()
+            }
+            override fun createCenterPanel(): JComponent = browser.component
+            override fun getPreferredFocusedComponent(): JComponent = browser.component
+            override fun dispose() { runCatching { browser.dispose() }; super.dispose() }
+        }
+        previewWindow = window
+        browser.loadURL(index.toUri().toString())
+        window.show()
+    }
+    private fun deleteSite(path: Path?) {
+        if (path == null) return
+        runCatching {
+            Files.walk(path).use { stream -> stream.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) } }
         }
     }
     fun component(run: JsonObject, id: String) {
@@ -106,6 +170,9 @@ class DocumentPreviewController(private val project: Project, private val servic
     }
     override fun dispose() {
         if (job?.isDone == false) stop()
+        previewWindow?.takeIf { it.isShowing }?.close(DialogWrapper.CANCEL_EXIT_CODE); previewWindow = null
+        val directory = previewDirectory; previewDirectory = null
+        if (directory != null) ApplicationManager.getApplication().executeOnPooledThread { deleteSite(directory) }
         timeout?.cancel(false); disposed = true; generation++
     }
 }

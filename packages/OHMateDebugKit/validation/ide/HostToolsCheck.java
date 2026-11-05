@@ -170,12 +170,26 @@ public class HostToolsCheck {
             check(eligible(service, run), "lock refresh must not expire a docs report");
             Thread.sleep(2000);
             click("ohmate.component-preview");
-            Thread.sleep(5000);
+            // 先确认第二轮真的开始，避免点击未生效时把初始提示当成终态。
+            long started = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+            while (!previewBusyNow(documents)) {
+                String pending = previewMessage(documents);
+                check(!pending.contains("STALE"), "preview round 2 stale: " + pending);
+                check(System.nanoTime() < started, "preview round 2 did not start: " + pending);
+                Thread.sleep(200);
+            }
+            // 等待 Previewer 到达终态（FINISHED 或失败状态）；控制器自身 120 秒截止，这里留出余量。
+            long terminal = System.nanoTime() + TimeUnit.SECONDS.toNanos(150);
+            while (previewBusyNow(documents)) {
+                String pending = previewMessage(documents);
+                check(!pending.contains("STALE"), "preview round 2 stale: " + pending);
+                check(System.nanoTime() < terminal, "preview round 2 did not reach a terminal state: " + pending);
+                Thread.sleep(500);
+            }
             String message = previewMessage(documents);
             check(!message.contains("STALE"), "preview round 2 stale: " + message);
             check(eligible(service, run), "preview round 2 invalidated the docs report");
-            passed.add("docs-preview-round-2: " + (previewBusyNow(documents) ? "started" : "not started") +
-                " · " + message.replace('\n', ' '));
+            passed.add("docs-preview-round-2 terminal: " + message.replace('\n', ' '));
             // 配置变化仍然使文档报告失效；依赖锁刷新与配置输入已分离。
             ui(() -> { service.getClass().getMethod("configurationChanged").invoke(service); return null; });
             check(!eligible(service, run), "configuration change must expire the docs report");
