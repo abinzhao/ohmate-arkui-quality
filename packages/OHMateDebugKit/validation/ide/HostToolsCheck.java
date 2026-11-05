@@ -81,8 +81,140 @@ public class HostToolsCheck {
         });
     }
     private static void await(String reason, BooleanSupplier test) throws Exception {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(100);
+        awaitFor(reason, 100, test);
+    }
+    private static void awaitFor(String reason, long seconds, BooleanSupplier test) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
         while (!ui(test::getAsBoolean)) { check(System.nanoTime() < deadline, "timeout: " + reason); Thread.sleep(100); }
+    }
+    /** 连续两次原生预览：受管示例写入与 Previewer 启动都不能让当前文档报告失效。 */
+    private static void docsPreview(Path projectPath) throws Exception {
+        // 文档详情是重型 HTML 绘制；隔离窗口被遮挡时 Java2D 可能长时间停住 AWT 锁。
+        ui(() -> {
+            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.APP_REQUEST_FOREGROUND))
+                Desktop.getDesktop().requestForeground(true);
+            var frame = SwingUtilities.getWindowAncestor(root());
+            if (frame != null) { frame.toFront(); frame.requestFocus(); }
+            return null;
+        });
+        var controller = ui(() -> field(root(), "controller"));
+        ui(() -> { controller.getClass().getMethod("showDocuments").invoke(controller); return null; });
+        await("documents page", () -> named(root(), "ohmate.documents", true) != null);
+        String generate = ui(() -> named(root(), "ohmate.document-generate-empty", true) != null
+            ? "ohmate.document-generate-empty" : "ohmate.document-regenerate");
+        Object previous = ui(HostToolsCheck::newest);
+        click(generate);
+        await("docs task", () -> newest() != previous);
+        Object task = ui(HostToolsCheck::newest);
+        await("docs terminal", () -> !Set.of("queued", "running").contains(status(task)));
+        check(Set.of("completed", "incomplete").contains(status(task)), "docs generation: " + status(task));
+        await("docs catalog", () -> {
+            var list = (JList<?>) named(root(), "ohmate.document-symbols", true);
+            return list != null && list.getModel().getSize() > 0;
+        });
+        var state = ui(() -> field(controller, "state"));
+        var run = ui(() -> (com.google.gson.JsonObject) state.getClass().getMethod("getReport").invoke(state));
+        check(run != null && "docs".equals(run.get("taskType").getAsString()), "current docs report");
+        var data = run.getAsJsonObject("data");
+        String id = null, relative = null;
+        for (var element : data.getAsJsonArray("examples")) {
+            var sample = element.getAsJsonObject();
+            if (!Set.of("unverified", "passed").contains(sample.get("status").getAsString()) ||
+                !sample.has("text") || sample.get("text").getAsString().isBlank()) continue;
+            String symbolId = sample.get("symbolId").getAsString(), file = sample.get("file").getAsString();
+            for (var symbol : data.getAsJsonArray("symbols")) {
+                var value = symbol.getAsJsonObject();
+                if (symbolId.equals(value.get("id").getAsString()) &&
+                    Set.of("component", "function", "method").contains(value.get("kind").getAsString()) &&
+                    !Files.exists(projectPath.resolve(file))) { id = symbolId; relative = file; break; }
+            }
+            if (id != null) break;
+        }
+        check(id != null && relative != null, "no unwritten previewable docs example");
+        String chosen = id;
+        int index = ui(() -> {
+            var list = (JList<?>) named(root(), "ohmate.document-symbols", true);
+            for (int i = 0; i < list.getModel().getSize(); i++) {
+                var symbol = (com.google.gson.JsonObject) list.getModel().getElementAt(i);
+                if (chosen.equals(symbol.get("id").getAsString())) return i;
+            }
+            return -1;
+        });
+        check(index >= 0, "docs symbol not in catalog");
+        ui(() -> { ((JList<?>) named(root(), "ohmate.document-symbols", true)).setSelectedIndex(index); return null; });
+        await("docs detail preview", () -> {
+            var button = named(root(), "ohmate.component-preview", true);
+            return button instanceof JButton && button.isEnabled();
+        });
+        var documents = ui(() -> field(root(), "documents"));
+        var previews = ui(() -> field(controller, "previews"));
+        var service = ui(() -> field(controller, "service"));
+        Path target = projectPath.resolve(relative);
+        try {
+            // 第一次预览：等待受管示例真正写入；旧实现会让当前文档报告在此刻失效。
+            click("ohmate.component-preview");
+            long writeDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+            while (!Files.exists(target)) {
+                String pending = previewMessage(documents);
+                check(!pending.contains("STALE"), "preview round 1 stale: " + pending);
+                check(System.nanoTime() < writeDeadline, "preview round 1 did not write the managed example");
+                Thread.sleep(100);
+            }
+            check(!previewMessage(documents).contains("STALE"), "preview round 1 stale: " + previewMessage(documents));
+            check(eligible(service, run), "preview round 1 invalidated the docs report");
+            passed.add("docs-preview-round-1: managed example written without invalidating the report");
+            // Previewer/Hvigor may refresh generated lockfiles after the first run.
+            // That only advances dependency inputs and must not expire a docs report.
+            cancelPreview(previews, documents);
+            ui(() -> { service.getClass().getMethod("dependencyInputsChanged").invoke(service); return null; });
+            check(eligible(service, run), "lock refresh must not expire a docs report");
+            Thread.sleep(2000);
+            click("ohmate.component-preview");
+            Thread.sleep(5000);
+            String message = previewMessage(documents);
+            check(!message.contains("STALE"), "preview round 2 stale: " + message);
+            check(eligible(service, run), "preview round 2 invalidated the docs report");
+            passed.add("docs-preview-round-2: " + (previewBusyNow(documents) ? "started" : "not started") +
+                " · " + message.replace('\n', ' '));
+            // 配置变化仍然使文档报告失效；依赖锁刷新与配置输入已分离。
+            ui(() -> { service.getClass().getMethod("configurationChanged").invoke(service); return null; });
+            check(!eligible(service, run), "configuration change must expire the docs report");
+            passed.add("docs-preview-config-refresh-expires");
+            screenshot("docs-preview");
+        } finally {
+            try { cancelPreview(previews, documents); } catch (Exception ignored) { }
+            Files.deleteIfExists(target);
+            var parent = target.getParent();
+            try {
+                if (parent != null && Files.exists(parent))
+                    try (var entries = Files.list(parent)) { if (entries.findAny().isEmpty()) Files.delete(parent); }
+            } catch (Exception ignored) { }
+        }
+    }
+    private static boolean eligible(Object service, com.google.gson.JsonObject run) throws Exception {
+        return ui(() -> (Boolean) service.getClass()
+            .getMethod("findingEligible", com.google.gson.JsonObject.class).invoke(service, run));
+    }
+    private static boolean previewBusyNow(Object documents) throws Exception {
+        return ui(() -> previewBusy(documents));
+    }
+    private static void cancelPreview(Object previews, Object documents) throws Exception {
+        ui(() -> { previews.getClass().getMethod("cancel").invoke(previews); return null; });
+        await("preview cancelled", () -> {
+            try { return !previewBusy(documents); } catch (Exception failure) { throw new AssertionError(failure); }
+        });
+    }
+    private static boolean previewBusy(Object documents) throws Exception {
+        // awaitFor already evaluates the predicate on EDT; nesting ui() would deadlock the EDT future.
+        var field = documents.getClass().getDeclaredField("previewBusy"); field.setAccessible(true);
+        return field.getBoolean(documents);
+    }
+    private static String previewMessage(Object documents) throws Exception {
+        return ui(() -> {
+            var field = documents.getClass().getDeclaredField("previewNotice"); field.setAccessible(true);
+            var notice = field.get(documents);
+            return (String) notice.getClass().getMethod("getMessage").invoke(notice);
+        });
     }
     private static Object newest() {
         var history = (JList<?>) named(root(), "ohmate.history", false);
@@ -93,6 +225,8 @@ public class HostToolsCheck {
         catch (Exception error) { throw new AssertionError(error); }
     }
     private static void settings() throws Exception {
+        // Native Previewer may take focus and hide this tool window; reactivate it before reading title actions.
+        ui(() -> { window.show(null); window.activate(null, true); return null; });
         await("displayed settings title action", () -> {
             var button = title(((com.intellij.openapi.wm.ex.ToolWindowEx) window).getDecorator(), "ohmate.open-settings");
             if (button == null || !button.isEnabled()) return false;
@@ -193,6 +327,7 @@ public class HostToolsCheck {
                 check(((JComboBox<?>) named(root(), "ohmate.tool-choice", true)).getSelectedIndex() == 0, "status form"); return null;
             });
             Object before = ui(HostToolsCheck::newest);
+            await("runtime tool run enabled", () -> named(root(), "ohmate.tool-run", true).isEnabled());
             click("ohmate.tool-run");
             await("new analyzer task", () -> newest() != before);
             terminal("analyzer status", ui(HostToolsCheck::newest));
@@ -224,6 +359,7 @@ public class HostToolsCheck {
             return null;
         });
         Object beforeGovernance = ui(HostToolsCheck::newest);
+        await("governance run enabled", () -> named(root(), "ohmate.tool-run", true).isEnabled());
         click("ohmate.tool-run");
         await("new governance task", () -> newest() != beforeGovernance);
         var governance = ui(HostToolsCheck::newest);
@@ -262,6 +398,7 @@ public class HostToolsCheck {
             return null;
         });
         passed.add("history: search/clear preserve original tasks");
+        docsPreview(projectPath);
         settings(); click("ohmate.settings-runtime-tools");
         ui(() -> { ((JComboBox<?>) named(root(), "ohmate.tool-group", true)).setSelectedIndex(0); return null; });
         screenshot("tools");
@@ -285,7 +422,7 @@ public class HostToolsCheck {
         try { vm.loadAgent(Path.of(HostToolsCheck.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString(),
             Base64.getEncoder().encodeToString(String.join("\n", Arrays.copyOfRange(args, 1, args.length)).getBytes(java.nio.charset.StandardCharsets.UTF_8))); }
         finally { vm.detach(); }
-        long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(7);
+        long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(12);
         while (!Files.exists(output.resolve("result.txt"))) { check(System.nanoTime() < deadline, "host deadline"); Thread.sleep(200); }
         String result = Files.readString(output.resolve("result.txt")); System.out.println(result);
         check(result.startsWith("PASS\n"), "displayed tools regression failed");

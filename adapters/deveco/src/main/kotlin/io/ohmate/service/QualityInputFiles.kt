@@ -16,11 +16,19 @@ object QualityInputFiles {
     fun savedDocumentMatches(raw: String, editor: String): Boolean =
         raw.replace("\r\n", "\n").replace('\r', '\n') == editor
     private val configurationNames = setOf("ohmate.config.json5", "build-profile.json5", "oh-package.json5",
-        "oh-package-lock.json5", "module.json5", "app.json5", "hvigorfile.ts")
+        "module.json5", "app.json5", "hvigorfile.ts")
+    private val dependencyNames = setOf("oh-package-lock.json5")
+    private val generatedExamples = Regex("(?:^|/)src/main/ets/ohmate_examples(?:/|$)")
     fun configuration(path: String) = path.substringAfterLast('/') in configurationNames
+    /** 依赖锁由构建/同步生成；只有依赖分析使用它，不应使文档、配置或 Crash 报告失效。 */
+    fun dependencies(path: String) = path.substringAfterLast('/') in dependencyNames
     fun relevant(path: String) = configuration(path) ||
         Regex("/src/main/resources/(?:[^/]+/)*element/[^/]+\\.json$").containsMatchIn(path) ||
         path.endsWith(".har") || path.endsWith(".hsp")
+    /** 预览示例由 OHMate 生成并维护，不进入质量输入；其创建/保存不能使当前报告失效。 */
+    fun generatedExample(path: String) = generatedExamples.containsMatchIn(path.replace('\\', '/'))
+    /** 只有 ArkTS/TypeScript 源码内容变化才改变源码输入世代；导出的 HTML/JSON/Markdown 等产物不是输入。 */
+    fun source(path: String) = path.substringAfterLast('.', "").lowercase() in setOf("ets", "ts")
     fun guarded(root: Path, relative: String): Path {
         require(relative.isNotEmpty() && !relative.contains('\\') && !relative.contains('\u0000')) { "PATH" }
         val part = Path.of(relative)

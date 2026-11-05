@@ -100,6 +100,8 @@ class WorkbenchController(private val project: Project) : Disposable {
         state.select(task); panel.showPage("result"); refresh()
     }
     fun showCurrentTask() { service.tasks.lastOrNull { !it.automatic && !it.archived && it.status in setOf("queued", "running") }?.let(::selectTask) }
+    /** 证据引用、源码定位与预览共用同一资格判定，避免按钮状态与实际校验不一致。 */
+    fun reportEligible(run: JsonObject): Boolean = !disposed && service.findingEligible(run)
     fun showHistory() {
         if (!leaveSettings()) return
         panel.historyTasks(service.tasks.asReversed())
@@ -355,7 +357,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     private fun sendConversation(prompt: String) {
         val referencedEvidence = evidenceReference?.let { (runId, id) ->
             val run = state.report ?: error("证据报告已关闭")
-            require(state.selectedTask?.archived == false && run.get("runId").asString == runId && service.findingEligible(run)) {
+            require(state.selectedTask?.archived == false && run.get("runId").asString == runId && reportEligible(run)) {
                 "证据已过期，请重新检查当前输入"
             }
             val evidence = run.getAsJsonArray("evidence").firstOrNull { it.asJsonObject.get("id").asString == id }
@@ -439,7 +441,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         item("@ Evidence") {
             fileLoadGeneration++; fileLoad?.cancel(true)
             val run = state.report ?: error("请先选择当前报告")
-            require(state.selectedTask?.archived == false && service.findingEligible(run)) { "归档或过期报告不能引用，请重新检查" }
+            require(state.selectedTask?.archived == false && reportEligible(run)) { "归档或过期报告不能引用，请重新检查" }
             val ids = run.getAsJsonArray("evidence").map { it.asJsonObject.get("id").asString }
             require(ids.isNotEmpty()) { "当前报告没有 Evidence" }
             val id = JOptionPane.showInputDialog(panel, WorkbenchText.text("选择当前报告证据", "Select Evidence from this report"), "Evidence", JOptionPane.PLAIN_MESSAGE,
@@ -467,7 +469,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun referenceEvidence(id: String) = safe {
         fileLoadGeneration++; fileLoad?.cancel(true)
         val run = state.report ?: error("请先选择当前报告")
-        require(state.selectedTask?.archived == false && service.findingEligible(run)) { "归档或过期报告不能引用，请重新检查" }
+        require(state.selectedTask?.archived == false && reportEligible(run)) { "归档或过期报告不能引用，请重新检查" }
         require(run.getAsJsonArray("evidence").any { it.asJsonObject.get("id").asString == id }) { "证据不存在" }
         evidenceReference = run.get("runId").asString to id; reference = null
         panel.composer.showReference(null, "@ $id"); panel.composer.command.requestFocusInWindow()
@@ -593,7 +595,7 @@ class WorkbenchController(private val project: Project) : Disposable {
                 if (!disposed && state.selectedTask === task && state.report === run) safe {
                     val (file, retainedDocument, text) = prepared.getOrThrow()
                     val document = FileDocumentManager.getInstance().getCachedDocument(file)
-                    require(service.findingEligible(run) && file.isValid && document != null && document === retainedDocument &&
+                    require(reportEligible(run) && file.isValid && document != null && document === retainedDocument &&
                         document.immutableCharSequence.toString() == text) { "输入已变化，请重新扫描后定位" }
                     OpenFileDescriptor(project, file, row.finding.getAsJsonObject("range").get("start").asInt).navigate(true)
                 }

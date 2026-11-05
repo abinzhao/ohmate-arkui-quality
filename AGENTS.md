@@ -105,7 +105,7 @@
 - Bridge 绑定进程启动工程，拒绝 payload 指向另一工程；`approve` 仅接受原任务身份及待批准ID，原生入口不直接签发权限。任务流的审批卡与工具接线须使用该入口。已完成/取消请求身份每连接最多10000份，达到上限须显式重连。
 - Crash 导入仅数据，不执行或落地解压附件；旧格式保持2MiB日志/8MiB ZIP，Kit保持16MiB ZIP/8MiB附件/32MiB解压/32项。会话、构建、bundle 与时间身份一致后才关联。
 - 用户工程报告位于 `.ohmate/runs`，最多100份有效报告，损坏记录排除；历史不恢复为当前 Inspection 或门禁缓存。
-- 组件文档和示例依赖真实源码与 SDK；未知/不支持内容明确标记，HTML 离线且动态文本转义，预览由用户显式触发。
+- 组件文档和示例依赖真实源码与 SDK；未知/不支持内容明确标记，HTML 离线且动态文本转义，预览由用户显式触发。`src/main/ets/ohmate_examples` 的预览示例与报告导出产物是受管输出，不进入扫描或源码输入世代；重复预览、导出不得使当前报告失效，只有 ArkTS/TS 源码变化才推进源码世代。`oh-package-lock.json5` 只推进独立依赖世代：不进入配置或源码世代，使文档、工程配置、Crash 报告及证据引用保持有效；`scan` 与 `govern.*` 的资格同时核对依赖世代，锁变化仍使依赖图结果失效。证据面板可用性、证据引用、源码定位和原生预览共用 `findingEligible`，不得使用仅比较 runId 的独立判定。
 - 文档同源输出 components.html、components.md、components.json（ohmate.component-docs/1.0）。可生成示例同时带 @Entry/@Preview，方法仅点击后调用；Previewer 使用原示例字节。ohmateVerifyExamples 临时登记页面进行实际编译，编译失败仅对日志点名文件判失败，其它保持未验证。
 - 故障库 schema 为 ohmate.fault-rules/1.0、版本1.0.0，直接机制/信号分类/静态风险/人工定位分别计数，JSON 与 Markdown 共享内容hash。样例区分实际日志节选、官方案例与合成fixture，无真实样例时明确待采集。
 - 内置库经 knowledge.rules 供 IDE/CLI/Agent/MCP 查询，读取绑定目录hash；ohmateFaultRules 导出 .ohmate/reports/fault-rules.json/.md。团队可在工程根 ohmate.fault-rules.json 追加最多100条 TEAM-* 人工规则（schema/rules），不能覆盖内置规则或声明自动检测器，符号链接/损坏/超限直接失败。
@@ -129,7 +129,7 @@
 - 最低宿主/API20运行、UI、Heap/Profiler及独立指标不能由类型检查和构建结果代替。
 - Gradle原生验证入口为validateModelMigration、validateBridgeConfig、validateSessionInteraction、validateNativeComponents、validateBundleResources、validateNodeBootstrap。后者通过OHMATE_TEST_ARCHIVES指向官方完整离线归档；BridgeConfig默认使用当前Studio Node及本次build/node/bridge.mjs，可由OHMATE_VALIDATION_NODE/BRIDGE覆盖。NativeComponents是未显示native peer上的组件行为/几何检查，使用宿主JVM开放参数与JNA；不能替代真实宿主AllIcons、滚动条动画、IME候选、读屏和Undo/Redo验证。
 - `validationHostEnvironment`验收JAR只附加到明确PID、隔离配置及隔离用户目录的DevEco，参数为PID/OUTPUT/CONFIG/PROJECT/ISOLATED_HOME/ARCHIVES；操作唯一工程和临时受管依赖，不进入产品分发。
-- `validationHostTools`及`validation/host-tools.mjs --live-host`启动隔离DevEco，复用唯一工程，验证三轮工具页动作与真实Bridge终态。每次定位当前可见控件并重新获取标题动作上下文，不依赖AX窗口缓存；不能宣称物理点击、读屏或外部自动化服务已修复。`VisibleCardPanel`只从无障碍树排除隐藏页，仍保留其草稿。
+- `validationHostTools`及`validation/host-tools.mjs --live-host`启动隔离DevEco，复用唯一工程，验证三轮工具页动作、真实Bridge终态与组件文档连续两次原生预览（受管示例写入后报告仍有效、第二次预览不产生STALE）；测试自产示例在结束时清理。每次定位当前可见控件并重新获取标题动作上下文，不依赖AX窗口缓存；不能宣称物理点击、读屏或外部自动化服务已修复。`VisibleCardPanel`只从无障碍树排除隐藏页，仍保留其草稿。
 - 宿主工具验证同时读取真实内置Skill正文、选择工作流，执行真实工程治理并切换可读结果/技术详情。`--presentation`扩展首页、设置各Tab、工具分组、Skill/MCP、知识、扩展、候选、文档、结果/详情与历史的实际尺寸/字体/已安装主题矩阵，记录主题清单；高对比主题仅在宿主提供时检查。`--inspect`可保留隔离窗口，写入该次输出目录的`inspection.done`结束；最长10分钟，最终仍停止自产IDE并按请求ID清理自产线程。
 - `validationHostAgent`、`validationHostPresentation`及`validationHostExtensions`仅构建验收Agent JAR，不进入发行插件。附加时必须显式指定PID、全新输出目录、隔离IDE配置目录及唯一工程，拒绝个人配置。分别调用真实工作台/Bridge与平台Undo、改变真实浮动工具窗的宽度/主题/字号后恢复、核验无可执行代码扩展包的安装/启停/更新/回退/卸载及模型表单取消。面板绘制截图及可访问名称不证明物理IME或读屏操作。
 - `pnpm test` 运行产品源码的基础回归，`pnpm test <入口.mjs>`选择专项，`pnpm test:ide <任务>`运行Gradle原生验证；`evaluate.mjs` 入口先核对输入/来源/冻结真值和独立复核声明，未满足资格退出2。作者自建回归不能充作双80%独立数据。

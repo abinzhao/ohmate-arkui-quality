@@ -467,6 +467,28 @@ public class NativeComponentsCheck {
                     catch (IllegalArgumentException expected) { rejected = true; }
                     check(rejected, "preview rejects pages without the generated Entry/Preview header or click-only method call");
                 }
+                // 预览示例和报告导出都是产物：重复操作不能使当前报告失效。
+                check(io.ohmate.service.QualityInputFiles.INSTANCE.generatedExample(plan.getRelative()),
+                    "managed preview examples are excluded from project quality inputs");
+                check(!io.ohmate.service.QualityInputFiles.INSTANCE.generatedExample("entry/src/main/ets/components/LabExamples.ets"),
+                    "regular component sources remain project quality inputs");
+                check(io.ohmate.service.QualityInputFiles.INSTANCE.source("entry/src/main/ets/pages/Index.ets") &&
+                    io.ohmate.service.QualityInputFiles.INSTANCE.source("entry/src/main/ets/utils/FaultCases.ts"),
+                    "ArkTS and TypeScript sources advance the source generation");
+                check(!io.ohmate.service.QualityInputFiles.INSTANCE.source("ohmate-components.html") &&
+                    !io.ohmate.service.QualityInputFiles.INSTANCE.source("ohmate-components.json") &&
+                    !io.ohmate.service.QualityInputFiles.INSTANCE.source("ohmate-quality-0.1.0.zip"),
+                    "exported report artifacts do not invalidate the current run");
+                // 依赖锁属于独立输入：只淘汰依赖图结果，不再算配置或源码变化。
+                check(io.ohmate.service.QualityInputFiles.INSTANCE.dependencies("oh-package-lock.json5") &&
+                    io.ohmate.service.QualityInputFiles.INSTANCE.dependencies("entry/oh-package-lock.json5"),
+                    "lockfiles advance only the dependency input generation");
+                check(!io.ohmate.service.QualityInputFiles.INSTANCE.configuration("oh-package-lock.json5") &&
+                    !io.ohmate.service.QualityInputFiles.INSTANCE.relevant("oh-package-lock.json5"),
+                    "lockfiles are not configuration inputs");
+                check(io.ohmate.service.QualityInputFiles.INSTANCE.configuration("build-profile.json5") &&
+                    io.ohmate.service.QualityInputFiles.INSTANCE.relevant("build-profile.json5"),
+                    "project configuration remains a configuration input");
                 for (var page : java.util.List.of(knowledge, extensionPanel, tools, preferences, evolution, documents)) {
                     frame.setContentPane(page);
                     for (boolean dark : new boolean[]{false, true}) for (float scale : new float[]{1f, 1.25f, 1.5f}) for (int width : new int[]{260, 460, 920}) {

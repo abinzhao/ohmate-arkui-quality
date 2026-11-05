@@ -18,7 +18,8 @@ data class ReportView(val report: JsonObject, val rows: List<FindingRow>, val ma
 class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> Unit,
                       export: () -> Unit, apply: () -> Unit, crashSource: () -> Unit,
                       decide: (io.ohmate.service.QualityTask, String, Boolean) -> Unit = { _, _, _ -> },
-                      referenceEvidence: (String) -> Unit = {}, associateCrashSource: () -> Unit = {}) : JPanel(BorderLayout(0, 8)) {
+                      referenceEvidence: (String) -> Unit = {}, associateCrashSource: () -> Unit = {},
+                      private val eligible: (JsonObject) -> Boolean = { false }) : JPanel(BorderLayout(0, 8)) {
     private val approval = ApprovalPanel(decide)
     private val evidenceBrowser = EvidencePanel(referenceEvidence)
     private var canReferenceEvidence = false
@@ -288,7 +289,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         runtimeReport = task?.runtimeReport
         readTab.isVisible = runtimeReport == null
         evidenceTab.text = if (runtimeReport != null) WorkbenchText.text("技术详情", "Technical details") else WorkbenchText.text("证据", "Evidence")
-        canReferenceEvidence = task?.archived == false && run != null && latest?.get("runId") == run.get("runId")
+        canReferenceEvidence = task?.archived == false && run != null && eligible(run)
         evidenceBrowser.eligibility(canReferenceEvidence)
         overview.update(run)
         status.foreground = QualityPresentation.color(task?.status)

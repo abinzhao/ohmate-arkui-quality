@@ -46,6 +46,7 @@ class OhmateProjectService(private val project: Project) : Disposable {
         ThreadFactory { r -> Thread(r, "OHMate-background").apply { isDaemon = true } }, ThreadPoolExecutor.AbortPolicy())
     private val epoch = AtomicLong()
     private val sourceEpoch = AtomicLong()
+    private val dependencyEpoch = AtomicLong()
     private val waiting = ConcurrentHashMap<String, ScheduledFuture<*>>()
     private val running = ConcurrentHashMap<String, QualityTask>()
     @Volatile private var initialized = false
@@ -163,9 +164,11 @@ class OhmateProjectService(private val project: Project) : Disposable {
                 val file = FileDocumentManager.getInstance().getFile(event.document) ?: return
                 // The editor multicaster is application-wide, including other open projects.
                 if (!projectInput(file.path)) return
-                if (configurationFile(file))
-                    configurationChanged(ExternalChangeActionUtil.isExternalDocumentChangeInProgress())
-                else invalidate(file)
+                when {
+                    configurationFile(file) -> configurationChanged(ExternalChangeActionUtil.isExternalDocumentChangeInProgress())
+                    QualityInputFiles.dependencies(file.path) -> dependencyInputsChanged()
+                    QualityInputFiles.source(file.path) -> invalidate(file)
+                }
             }
         }, this)
         project.messageBus.connect(this).subscribe(FileEditorManagerListener.FILE_EDITOR_MANAGER, object : FileEditorManagerListener {
@@ -174,9 +177,13 @@ class OhmateProjectService(private val project: Project) : Disposable {
         project.messageBus.connect(this).subscribe(VirtualFileManager.VFS_CHANGES, object : BulkFileListener {
             override fun before(events: List<VFileEvent>) {
                 val relevant = events.filter { projectInput(it.path) }
+                // 依赖锁只推进依赖世代；文档、工程配置与 Crash 报告不依赖锁内容。
+                if (relevant.any { QualityInputFiles.dependencies(it.path) }) dependencyInputsChanged()
                 if (relevant.any { QualityInputFiles.relevant(it.path) || it.file?.isDirectory == true })
                     configurationChanged(relevant.all { it.isFromRefresh })
-                else relevant.forEach { event -> event.file?.let(::invalidate) ?: sourceEpoch.incrementAndGet() }
+                // 只让源码或无法定位文件的变化失效；导出报告等产物写入工程时不应使当前报告失效。
+                else relevant.filter { it.file == null || QualityInputFiles.source(it.path) }
+                    .forEach { event -> event.file?.let(::invalidate) ?: sourceEpoch.incrementAndGet() }
             }
         })
         FileEditorManager.getInstance(project).openFiles.forEach(::schedule)
@@ -203,7 +210,7 @@ class OhmateProjectService(private val project: Project) : Disposable {
         val root = project.basePath ?: return false
         val base = Path.of(root).normalize()
         val target = Path.of(path).normalize()
-        return target.startsWith(base) && base.relativize(target).none {
+        return target.startsWith(base) && !QualityInputFiles.generatedExample(path) && base.relativize(target).none {
             it.toString() in setOf("build", "oh_modules", "node_modules", ".git", ".idea", ".ohmate", ".preview", ".hvigor")
         }
     }
@@ -222,6 +229,13 @@ class OhmateProjectService(private val project: Project) : Disposable {
         notifyUi(); schedule(file)
     }
     fun configurationChanged() = configurationChanged(false)
+    /** 依赖锁刷新只淘汰依赖图结果；文档、工程配置、Crash 报告与只读引用保持有效。 */
+    fun dependencyInputsChanged() {
+        dependencyEpoch.incrementAndGet()
+        cache.clear()
+        tasks.filter { it.usesDependencyInputs && it.status in setOf("queued", "running") }.forEach(::cancel)
+        notifyUi()
+    }
     private fun configurationChanged(fromRefresh: Boolean, preserveAgent: Boolean = false) {
         epoch.incrementAndGet()
         cache.clear(); projectContext = null; lastResult = null
@@ -266,6 +280,7 @@ class OhmateProjectService(private val project: Project) : Disposable {
         val task = QualityTask(if (type == "docs") "组件与工具文档" else "工程扫描", false, type)
         val inputEpoch = epoch.get()
         val inputSources = sourceEpoch.get()
+        val inputDependencies = dependencyEpoch.get()
         tasks.add(task); notifyUi()
         try { task.job = workers.submit {
             try {
@@ -286,7 +301,7 @@ class OhmateProjectService(private val project: Project) : Disposable {
                 check(files.isNotEmpty()) { "没有可扫描的 ArkTS 文件" }
                 files.forEach { running[it.url] = task }
                 analyzeFiles(task, files, if (truncated) listOf("文件范围达到 5000 上限，工程未全量检查") else emptyList(), type,
-                    "project", inputEpoch, inputSources)
+                    "project", inputEpoch, inputSources, inputDependencies)
             } catch (e: Exception) {
                 task.message = e.message ?: "工程扫描失败"
                 task.transition(if (e is InterruptedException || disposed) "cancelled" else "failed")
@@ -408,11 +423,14 @@ class OhmateProjectService(private val project: Project) : Disposable {
         val task = QualityTask(label, false, if (mcpOperation) "mcp" else "runtime")
         task.usesProjectInputs = toolId !in setOf("toolchain.environment", "toolchain.doctor", "heavy.status", "device.list", "emulator.list",
             "localDocs.catalog", "localDocs.search", "localDocs.read")
-        val inputEpoch = epoch.get(); val inputSources = sourceEpoch.get()
+        task.usesDependencyInputs = toolId.startsWith("govern.")
+        val inputEpoch = epoch.get(); val inputSources = sourceEpoch.get(); val inputDependencies = dependencyEpoch.get()
+        task.inputDependencies = inputDependencies
         if (requiresSaved) {
             val root = Path.of(project.basePath ?: error("CONTEXT")).normalize()
             task.approvalGuard = {
                 epoch.get() == inputEpoch && sourceEpoch.get() == inputSources &&
+                    (!task.usesDependencyInputs || dependencyEpoch.get() == inputDependencies) &&
                     ReadAction.compute<Boolean, RuntimeException> {
                         FileDocumentManager.getInstance().unsavedDocuments.none { document ->
                             FileDocumentManager.getInstance().getFile(document)?.path?.let { Path.of(it).normalize().startsWith(root) } == true
@@ -697,12 +715,14 @@ class OhmateProjectService(private val project: Project) : Disposable {
         return task
     }
     private fun analyzeFiles(task: QualityTask, files: List<VirtualFile>, missing: List<String>, type: String,
-                             scope: String = "current-file", inputEpoch: Long = epoch.get(), inputSources: Long = sourceEpoch.get()) {
+                             scope: String = "current-file", inputEpoch: Long = epoch.get(), inputSources: Long = sourceEpoch.get(),
+                             inputDependencies: Long = dependencyEpoch.get()) {
             val retainedDocuments = ArrayList<com.intellij.openapi.editor.Document>()
             try {
                 if (disposed || task.status == "cancelled") return
                 if (task.status == "queued" && !task.transition("running")) return
                 task.inputEpoch = inputEpoch; task.inputSources = inputSources
+                task.inputDependencies = inputDependencies; task.usesDependencyInputs = type == "scan"
                 var bytes = 0
                 val snapshots = files.mapNotNull { file ->
                     if (disposed || task.status == "cancelled" || Thread.currentThread().isInterrupted) return
@@ -760,7 +780,8 @@ class OhmateProjectService(private val project: Project) : Disposable {
                     missing.forEach { result.getAsJsonArray("missing").add(it) }
                     if (skipped > 0) result.getAsJsonArray("missing").add("$skipped 个文件无法获取有效快照")
                 }
-                var stale = epoch.get() != inputEpoch || (scope == "project" && sourceEpoch.get() != inputSources)
+                var stale = epoch.get() != inputEpoch || (scope == "project" && sourceEpoch.get() != inputSources) ||
+                    (type == "scan" && dependencyEpoch.get() != inputDependencies)
                 val qualityInputs = result.getAsJsonObject("data")?.getAsJsonObject("qualityInputs")?.getAsJsonArray("files")
                 qualityInputs?.forEach { item ->
                     val identity = item.asJsonObject
@@ -778,7 +799,8 @@ class OhmateProjectService(private val project: Project) : Disposable {
                     }
                     synchronized(task) {
                         if (disposed || task.status == "cancelled" || project.isDisposed) return@run
-                        stale = stale || epoch.get() != inputEpoch || scope == "project" && sourceEpoch.get() != inputSources
+                        stale = stale || epoch.get() != inputEpoch || scope == "project" && sourceEpoch.get() != inputSources ||
+                            type == "scan" && dependencyEpoch.get() != inputDependencies
                         if (!stale && type == "scan") snapshots.forEach { s ->
                             cache[s.file.url] = CachedResult(s, result, if (scope == "project") inputSources else null)
                         }
@@ -832,7 +854,8 @@ class OhmateProjectService(private val project: Project) : Disposable {
     /** 后台定位返回当前原文；EDT 导航前仍需重核任务世代与 Document 身份。 */
     fun findingText(run: JsonObject, relative: String): String? {
         val task = tasks.firstOrNull { !it.archived && it.result === run } ?: return null
-        if (task.inputEpoch != epoch.get() || task.inputSources != sourceEpoch.get()) return null
+        if (task.inputEpoch != epoch.get() || task.inputSources != sourceEpoch.get() ||
+            (task.usesDependencyInputs && task.inputDependencies != dependencyEpoch.get())) return null
         cache.values.firstOrNull { it.snapshot.relative == relative && it.run === run }?.let {
             return ReadAction.compute<String?, RuntimeException> { current(it.snapshot.file)?.snapshot?.text }
         }
@@ -847,7 +870,8 @@ class OhmateProjectService(private val project: Project) : Disposable {
         return text.takeIf { qualityInputMatches(identity) }
     }
     fun findingEligible(run: JsonObject): Boolean = tasks.any { !it.archived && it.result === run &&
-        it.inputEpoch == epoch.get() && it.inputSources == sourceEpoch.get() }
+        it.inputEpoch == epoch.get() && it.inputSources == sourceEpoch.get() &&
+        (!it.usesDependencyInputs || it.inputDependencies == dependencyEpoch.get()) }
     fun cancel(task: QualityTask) {
         if (!task.transition("cancelled")) return
         task.stop?.invoke()

@@ -40,7 +40,8 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         controller::clearReference, controller::selectModel, controller::cancelTask, controller::referenceMenu,
         controller::projectMenu, controller::supportMenu)
     val result = TaskResultPanel(controller::navigateFinding, controller::retryTask, controller::exportReport,
-        controller::applyPlan, controller::crashSource, controller::decide, controller::referenceEvidence, controller::associateCrashSource)
+        controller::applyPlan, controller::crashSource, controller::decide, controller::referenceEvidence,
+        controller::associateCrashSource, controller::reportEligible)
     val preferences = PreferencesPanel(controller::saveSettings, controller::discoverTools, controller::settingsTool,
         controller::runtimeQuery, controller::chooseSkill, controller::importExtension, controller.projectPath)
     val documents = DocumentPanel(controller::generateDocuments, controller::previewDocument, controller::previewComponent,
