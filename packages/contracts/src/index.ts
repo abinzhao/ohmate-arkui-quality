@@ -1,10 +1,12 @@
 import { Ajv } from 'ajv';
 import schema from './schema.json' with { type: 'json' };
 import { contentHash, MAX_MESSAGE_BYTES } from './identity.js';
+import type { TaskReport } from './task.js';
 export * from './identity.js';
 export * from './runtime.js';
+export * from './task.js';
 
-export const SCHEMA_VERSION = '1.0';
+export const SCHEMA_VERSION = '1.1';
 export const CORE_VERSION = '0.1.0';
 export type RunStatus = 'queued' | 'running' | 'completed' | 'incomplete' | 'failed' | 'cancelled';
 export type TaskType = 'scan' | 'context' | 'docs' | 'crash' | 'integration' | 'build' | 'agent' | 'deep' | 'governance';
@@ -30,6 +32,12 @@ export interface QualityRun {
   status: RunStatus; startedAt: string; finishedAt: string;
   findings: Finding[]; evidence: Evidence[]; missing: string[]; errors: string[];
   data?: unknown;
+  /** 统一报告投影；旧消费者可继续只读顶层字段。 */
+  report?: TaskReport;
+  /** TaskSpec 身份；用于同输入复用与过期判断。 */
+  specHash?: string;
+  /** 产生本次运行的最小任务合同；不含模型凭据或原始日志正文。 */
+  spec?: import('./task.js').TaskSpec;
 }
 export interface BridgeMessage {
   schemaVersion: string; requestId: string;

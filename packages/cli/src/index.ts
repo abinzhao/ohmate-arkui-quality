@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CORE_VERSION, type QualityRun, type ToolResult } from '@ohmate/contracts';
-import { serveMcp, redactValue, ConfigStore, probeModel } from '@ohmate/agent-runtime';
+import { serveMcp, ConfigStore, probeModel } from '@ohmate/agent-runtime';
 import { parseArguments, commands, commandOptions, required, integer, type Command } from './arguments.js';
 import { CliHost, type CliResources } from './host.js';
 import { TerminalControls, readInput, emit, outcome, failure, exitCode, type CliIO, type CliResult } from './io.js';
@@ -13,6 +13,8 @@ import { runtimeCommand } from './runtime.js';
 import { memoryCommand } from './memory.js';
 import { evolutionCommand } from './evolution.js';
 import { environmentCommand } from './environment.js';
+import { decorate, findDiagnosis, findRun } from './report.js';
+import { renderText } from './render.js';
 export type { CliResources, CliIO, CliResult };
 export { parseArguments };
 
@@ -87,6 +89,16 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
     const probe = await probeModel(active.provider, io.signal);
     return outcome(probe, probe.ok ? 'completed' : 'failed', probe.ok ? 'OK' : 'MODEL_PROBE',
       probe.error ? [probe.error] : []);
+  }
+  if (command.name === 'report summary') {
+    const text = await readInput(required(command, 'input'), io, 8 * 1024 * 1024);
+    let value: unknown;
+    try { value = JSON.parse(text); } catch { throw Error('REPORT_JSON: 输入不是 JSON'); }
+    const source = findRun(value) ?? findDiagnosis(value);
+    if (!source) throw Error('REPORT_INPUT: 未找到 QualityRun 或 ohmate.diagnosis/1 报告');
+    const status = typeof source.status === 'string' ? source.status : 'incomplete';
+    const missing = Array.isArray(source.missing) ? source.missing.filter((item): item is string => typeof item === 'string') : [];
+    return decorate(outcome(source, status, status === 'completed' ? 'OK' : 'INCOMPLETE', missing));
   }
   if (command.name === 'diagnose') {
     const args: Record<string, unknown> = {};
@@ -182,12 +194,12 @@ export async function runCli(argv: string[], io: CliIO, resources: CliResources 
     if (result.status === 'failed') await emit(io.error, result);
     return exitCode(result.status);
   }
+  result = decorate(result);
   if (command?.options.events && agent) {
     if (report) await agent.finish(report); else await agent.fail(result.code, result.status === 'cancelled');
-  } else if (command?.options.format === 'text') {
-    await new Promise<void>((resolve, reject) => io.output.write(
-      `${result.status} · ${result.code}\n${JSON.stringify(redactValue(result.data), null, 2)}\n${String(redactValue(result.missing.join('\n')))}\n`,
-      error => error ? reject(error) : resolve()));
+  } else if (command?.options.format === 'text' || (io.output.isTTY === true && command?.options.format !== 'json')) {
+    const text = renderText(command?.name ?? '', result, CORE_VERSION);
+    await new Promise<void>((resolve, reject) => io.output.write(text, error => error ? reject(error) : resolve()));
   } else await emit(io.output, result);
   return exitCode(result.status);
 }

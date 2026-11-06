@@ -4,6 +4,8 @@ export { sarif, markdownReport, escapeHtml } from './reports.js';
 export { docs, renderDocsHtml, renderDocsMarkdown, renderDocsJson, renderDocsSite, renderDocsOutputs, exampleStruct, DOCS_MANIFEST_SCHEMA,
   type DocsData, type DocsInput, type PublicSymbol, type ArkExample } from './docs.js';
 export { executeTask } from './tasks.js';
+export { projectTaskReport, attachTaskReport, attachTaskSpec, finalizeTask, projectCoverageReport, createTaskSpec, taskSpecHash,
+  type CoverageReportInput, type TaskSpecInput } from './task-spec.js';
 export { govern, analyzeGovernance, governanceOperations, governanceTitles,
   type GovernInput, type GovernanceAnalysisInput, type GovernanceResult, type GovernanceOperation } from './governance/index.js';
 export { deep, deepOperations, analyzeSourceMap, analyzeFreeze, analyzeFd, analyzeHeap, analyzeTrace,

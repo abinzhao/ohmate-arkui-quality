@@ -99,6 +99,39 @@ test('CLI stdin logs retain caller provenance, input bounds and deterministic mi
     assert.equal(model.code, 2); assert.equal(model.value.code, 'MODEL_REQUIRED');
   } finally { await env.close(); }
 });
+test('CLI exposes unified task report projection and text output without changing exit codes', async () => {
+  const env = await environment();
+  try {
+    const log = 'Reason: TypeError\nError message: Cannot read property name of undefined\nStacktrace:\n at render (page.ets:12:1)\n';
+    const crash = await env.command(['analyze', '--input', '-', '--format', 'json'], log);
+    assert.ok(crash.value.report, JSON.stringify(crash.value).slice(0, 1500));
+    assert.equal(crash.value.report.schemaVersion, 'ohmate.task-report/1.0');
+    assert.equal(crash.value.report.kind, 'crash');
+    assert.equal(crash.value.task, crash.value.report.taskId);
+    assert.equal(crash.value.spec.taskId, crash.value.report.taskId);
+    assert.match(crash.value.specHash, /^[a-f0-9]{64}$/);
+    assert.equal(crash.value.spec.kind, 'crash');
+    assert.ok(crash.value.spec.inputs.some(input => input.role === 'log' && input.ref === 'inline-text'));
+    assert.ok(crash.value.spec.scope.projectId);
+    assert.ok(crash.value.coverage && Number.isInteger(crash.value.coverage.checked) && Number.isInteger(crash.value.coverage.total));
+    assert.ok(Array.isArray(crash.value.findings));
+    assert.equal(crash.value.verified, false);
+    assert.equal(crash.value.report.verification.status, 'not-run');
+    const summary = await env.command(['report', 'summary', '--input', '-', '--format', 'json'],
+      JSON.stringify(crash.value.data.data));
+    assert.equal(summary.code, 0);
+    assert.equal(summary.value.report.schemaVersion, 'ohmate.task-report/1.0');
+    assert.equal(summary.value.report.kind, 'crash');
+    assert.match(summary.value.specHash, /^[a-f0-9]{64}$/);
+    const call = env.launch(['analyze', '--input', '-', '--format', 'text']);
+    call.child.stdin.end(log);
+    const text = await call.done;
+    assert.equal(text.code, crash.code);
+    assert.match(text.stdout, /OHMate CLI/);
+    assert.match(text.stdout, /覆盖：/);
+    assert.match(text.stdout, /复验：未复验/);
+  } finally { await env.close(); }
+});
 test('CLI exposes structured fault rules without a corpus or SDK', async () => {
   const env = await environment();
   try {

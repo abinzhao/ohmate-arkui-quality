@@ -47,7 +47,7 @@ public class HostEnvironmentCheck {
     private static Object newest() { return ((JList<?>) named(root, "ohmate.history")).getModel().getElementAt(0); }
     private static String status(Object task) { return (String) call(task, "getStatus"); }
     private static void settings() throws Exception {
-        ui(() -> { call(controller, "showSettings"); return null; });
+        ui(() -> { call(controller, "openFullSettings"); return null; });
         await("settings", () -> named(root, "ohmate.settings-tabs") != null);
         ui(() -> { ((JTabbedPane) named(root, "ohmate.settings-tabs")).setSelectedIndex(1); return null; });
     }

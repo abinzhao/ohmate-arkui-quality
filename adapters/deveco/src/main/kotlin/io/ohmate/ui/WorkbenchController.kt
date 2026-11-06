@@ -13,8 +13,11 @@ import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.openapi.vcs.changes.ChangeListManager
+import com.intellij.openapi.ide.CopyPasteManager
 import io.ohmate.bridge.Protocol
 import io.ohmate.service.*
+import java.awt.datatransfer.StringSelection
 import java.nio.file.Path
 import java.util.IdentityHashMap
 import java.util.concurrent.Future
@@ -54,23 +57,31 @@ class WorkbenchController(private val project: Project) : Disposable {
         launch { service.runTask("Crash 源码关联", "crash", input) }
     }
     private var kitContextTask: QualityTask? = null
+    private var checkScope = "project"
+    private var faultPath: String? = null
+    private var faultKind = ""
+    private var faultSize = 0L
+    private var changedAt = 0L
+    private var changedCache: List<String> = emptyList()
+    private val notifiedTasks = mutableSetOf<String>()
     fun initialize() {
         subscription = service.subscribe(::refresh)
         project.messageBus.connect(this).subscribe(LafManagerListener.TOPIC, LafManagerListener {
-            if (!disposed) { panel.result.themeChanged(); panel.documents.themeChanged(); panel.repaint() }
+            if (!disposed) { panel.themeChanged() }
         })
         project.messageBus.connect(this).subscribe(UISettingsListener.TOPIC, UISettingsListener {
             ApplicationManager.getApplication().invokeLater {
-                if (!disposed) { panel.result.themeChanged(); panel.documents.themeChanged(); panel.revalidate(); panel.repaint() }
+                if (!disposed) { panel.themeChanged(); panel.revalidate(); panel.repaint() }
             }
         })
         refresh()
     }
     private fun showError(message: String) {
-        if (panel.page == "documents") panel.documents.showMessage(message) else panel.composer.showError(message)
+        if (panel.page == "documents") panel.documents.showMessage(message)
+        else if (panel.page == "settings") panel.preferences.status(message)
+        else panel.showError(message)
     }
     private fun safe(action: () -> Unit) {
-        panel.composer.showError(null)
         runCatching(action).onFailure { showError(WorkbenchText.localize(it.message ?: "操作失败")) }
     }
     fun newTask() {
@@ -78,10 +89,15 @@ class WorkbenchController(private val project: Project) : Disposable {
         state.select(null); reference = null; evidenceReference = null
         fileLoadGeneration++; fileLoad?.cancel(true)
         panel.composer.clearDraft()
-        panel.composer.showError(null); panel.showPage("home"); refresh()
+        panel.showError("")
+        panel.showPage("home"); refresh()
     }
     fun homeTask(command: String) {
         when (command) {
+            "check" -> openCheckForm()
+            "fault" -> openFaultForm()
+            "docs" -> showDocuments()
+            "runtime" -> { panel.showPage("runtime"); refresh() }
             "deep", "governance" -> {
                 settingsTool("runtime-tools")
                 panel.runtimeTools.category(if (command == "deep") 0 else 1)
@@ -89,6 +105,17 @@ class WorkbenchController(private val project: Project) : Disposable {
             "capabilities" -> settingsTool("capabilities")
             else -> panel.composer.choose(command)
         }
+    }
+    fun openCheckForm() {
+        if (!leaveSettings()) return
+        checkScope = service.uiState().defaultScope
+        panel.showPage("check-form")
+        refresh()
+    }
+    fun openFaultForm() {
+        if (!leaveSettings()) return
+        panel.showPage("fault-form")
+        refresh()
     }
     fun chooseSkill(key: String, name: String): Unit = safe {
         if (state.active) state.select(null)
@@ -101,7 +128,16 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun selectTask(task: QualityTask) {
         if (!leaveSettings()) return
         runtimePages.cancelRead()
-        state.select(task); panel.showPage("result"); refresh()
+        state.select(task); projected = null; panel.showPage(destination(task)); refresh()
+    }
+    private fun destination(task: QualityTask): String {
+        val running = task.status in setOf("queued", "running")
+        return when (task.type) {
+            "scan", "governance" -> if (running) "check-running" else "check-result"
+            "crash" -> if (running) "fault-running" else "fault-result"
+            "docs" -> if (panel.page == "documents") "documents" else if (running) "docs-running" else "docs"
+            else -> "result"
+        }
     }
     fun showCurrentTask() { service.tasks.lastOrNull { !it.automatic && !it.archived && it.status in setOf("queued", "running") }?.let(::selectTask) }
     /** 证据引用、源码定位与预览共用同一资格判定，避免按钮状态与实际校验不一致。 */
@@ -109,18 +145,74 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun showHistory() {
         if (!leaveSettings()) return
         panel.historyTasks(service.tasks.asReversed())
-        if (panel.page !in setOf("home", "result")) panel.showPage(if (state.selectedTask == null) "home" else "result")
-        panel.toggleHistory()
+        panel.showPage("history")
     }
+    /** 设置概览页；完整设置仍由 openFullSettings 打开。 */
     fun showSettings() {
         if (panel.page == "settings") { panel.preferences.scrollToTop(); return }
-        panel.preferences.load(OhmatePreferences.get(project).state); panel.showPage("settings")
+        panel.showPage("settings-home")
+        refresh()
+    }
+    fun openFullSettings() {
+        if (panel.page == "settings") { panel.preferences.scrollToTop(); return }
+        panel.preferences.load(OhmatePreferences.get(project).state)
+        panel.showPage("settings")
         panel.preferences.onSectionSelected = ::settingsSection
         settingsSection(panel.preferences.currentSection)
         panel.preferences.scrollToTop()
         service.refreshPreferences().whenComplete { options, failure ->
             if (failure == null && panel.page == "settings" && !panel.preferences.dirty()) panel.preferences.load(options)
         }
+    }
+    /** 设置概览中的即时开关：自动检查写回共享配置，其它 UI 偏好写回工程 ui.json。 */
+    fun updateSetting(key: String, value: Boolean) = safe {
+        when (key) {
+            "automatic" -> {
+                val options = OhmatePreferences.get(project).state
+                options.automatic = value
+                service.updatePreferences(options).whenComplete { _, failure ->
+                    if (failure != null) panel.showError("自动检查设置保存失败：${failure.message ?: failure.javaClass.simpleName}")
+                    else refresh()
+                }
+            }
+            "notifyOnDone", "aiAssist" -> {
+                val ui = service.uiState()
+                if (key == "notifyOnDone") ui.notifyOnDone = value else ui.aiAssist = value
+                service.updateUi(ui)
+                refresh()
+            }
+        }
+    }
+    fun setDefaultScope(scope: String) = safe {
+        val ui = service.uiState()
+        ui.defaultScope = scope
+        service.updateUi(ui)
+        checkScope = scope
+        refresh()
+    }
+    fun setReportRetention(days: Int) = safe {
+        val ui = service.uiState()
+        ui.reportRetentionDays = days
+        service.updateUi(ui)
+        refresh()
+    }
+    fun clearLocalRecords() = safe {
+        val removed = service.clearLocalReports()
+        if (state.selectedTask?.archived == true) state.select(null)
+        notifyInfo(WorkbenchText.text("已清理 $removed 份本机报告", "Removed $removed local reports"))
+        refresh()
+    }
+    fun resetUiSettings() = safe {
+        service.resetUi()
+        val options = OhmatePreferences.get(project).state
+        options.automatic = true
+        service.updatePreferences(options)
+        notifyInfo(WorkbenchText.text("已恢复默认设置", "Default settings restored"))
+        refresh()
+    }
+    private fun notifyInfo(message: String) {
+        com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("OHMate")
+            .createNotification("OHMate", message, com.intellij.notification.NotificationType.INFORMATION).notify(project)
     }
     /** 设置内切换 Tab 时按需读取真实目录；离开设置会取消未完成读取。 */
     private fun settingsSection(section: String) {
@@ -151,14 +243,39 @@ class WorkbenchController(private val project: Project) : Disposable {
     /** 所有导航（含标题栏捷径）统一取消页面读取，工程任务仍由服务持有。 */
     fun pageChanging(page: String) {
         runtimePages.cancelRead()
-        if (page == "documents") previews.cancel()
+        if (page in setOf("documents", "docs", "docs-detail")) previews.cancel()
     }
     fun showDocuments() {
+        if (!leaveSettings()) return
+        val latest = service.tasks.lastOrNull { it.type == "docs" && it.result != null }
+        if (latest != null && state.selectedTask?.type != "docs") {
+            state.select(latest); projected = null
+        }
+        panel.showPage("docs")
+        refresh()
+    }
+    fun showAdvancedDocuments() {
         if (panel.page == "documents" || !leaveSettings()) return
         panel.showPage("documents")
     }
     fun generateDocuments() {
-        safe { launch { service.generateDocs() } }; panel.showPage("documents")
+        safe { launch { service.generateDocs() } }
+    }
+    fun startDocs() = safe { launch("docs") { service.generateDocs() } }
+    fun exportDocumentsCurrent() = safe {
+        val run = (state.report?.takeIf { it.get("taskType")?.asString == "docs" }
+            ?: service.tasks.lastOrNull { it.type == "docs" && it.result != null }?.result) ?: error("没有可导出的文档报告")
+        exportDocuments(run)
+    }
+    fun openDoc(symbol: com.google.gson.JsonObject) = safe {
+        val run = (state.report?.takeIf { it.get("taskType")?.asString == "docs" }
+            ?: service.tasks.lastOrNull { it.type == "docs" && it.result != null }?.result) ?: error("请先生成组件文档")
+        panel.showDocDetail(run, symbol)
+        refresh()
+    }
+    fun previewComponentFromReport(run: JsonObject, id: String) = previews.component(run, id)
+    fun copyText(text: String) {
+        if (text.isNotBlank()) CopyPasteManager.getInstance().setContents(StringSelection(text))
     }
     fun discoverTools() { service.discoverTools(panel.preferences.node.text.trim()) }
     fun settingsTool(action: String) = safe {
@@ -170,7 +287,7 @@ class WorkbenchController(private val project: Project) : Disposable {
             "environment-cancel" -> service.cancelEnvironment()
             "knowledge", "extensions", "runtime-tools" -> if (leaveSettings()) runtimePages.open(action)
             "capabilities", "skills", "mcp" -> {
-                showSettings()
+                openFullSettings()
                 val section = if (action == "mcp") "mcp" else "skills"
                 panel.preferences.focusSection(section)
                 settingsSection(section)
@@ -312,6 +429,60 @@ class WorkbenchController(private val project: Project) : Disposable {
     }
     fun previewDocument(run: JsonObject) = previews.html(run)
     fun previewComponent(run: JsonObject, id: String) = previews.component(run, id)
+    fun moreMenu(anchor: JComponent) = supportMenu(anchor)
+
+    /** 未提交的 ArkTS / TS 变更；VCS 不可用或没有变更时返回空。 */
+    fun changedFiles(): List<String> {
+        val now = System.currentTimeMillis()
+        if (now - changedAt < 2_000) return changedCache
+        changedAt = now
+        val root = project.basePath ?: return emptyList()
+        changedCache = runCatching {
+            val base = Path.of(root).toAbsolutePath().normalize()
+            ChangeListManager.getInstance(project).allChanges.mapNotNull { change ->
+                val filePath = change.afterRevision?.file?.path ?: change.beforeRevision?.file?.path
+                    ?: return@mapNotNull null
+                val path = Path.of(filePath).toAbsolutePath().normalize()
+                if (!path.startsWith(base)) return@mapNotNull null
+                val relative = base.relativize(path).toString().replace('\\', '/')
+                relative.takeIf { it.endsWith(".ets") || it.endsWith(".ts") }
+            }.distinct().sorted()
+        }.getOrDefault(emptyList())
+        return changedCache
+    }
+    fun unsavedCount(): Int = runCatching {
+        val root = project.basePath ?: return 0
+        FileDocumentManager.getInstance().unsavedDocuments.count { document ->
+            val file = FileDocumentManager.getInstance().getFile(document) ?: return@count false
+            file.isValid && Path.of(file.path).startsWith(Path.of(root))
+        }
+    }.getOrDefault(0)
+    fun aiConfigured(): Boolean = OhmatePreferences.get(project).state.activeModel() != null && service.uiState().aiAssist
+
+    fun moduleLabel(): String {
+        val modules = service.projectContext?.getAsJsonArray("modules") ?: return project.name
+        return if (modules.size() == 1) modules[0].asJsonObject.get("name")?.asString ?: project.name
+        else WorkbenchText.text("${modules.size()} 个模块", "${modules.size()} modules")
+    }
+    fun sdkLabel(): String {
+        val products = service.projectContext?.getAsJsonArray("products") ?: return ""
+        val selected = OhmatePreferences.get(project).state.product
+        val product = products.map { it.asJsonObject }
+            .firstOrNull { it.get("name")?.asString == selected } ?: products.firstOrNull()?.asJsonObject ?: return ""
+        val target = product.get("targetApi")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+        val compatible = product.get("compatibleApi")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+        return when {
+            target.isNotBlank() && compatible.isNotBlank() -> "API $target · 兼容 $compatible"
+            target.isNotBlank() -> "API $target"
+            compatible.isNotBlank() -> "兼容 API $compatible"
+            else -> ""
+        }
+    }
+    fun bundleName(): String = runCatching {
+        val file = Path.of(project.basePath ?: ".", "AppScope/app.json5").toFile()
+        Regex("\"bundleName\"\\s*:\\s*\"([^\"]+)\"").find(file.readText())?.groupValues?.get(1).orEmpty()
+    }.getOrDefault("")
+
     fun findFiles(query: String, completed: (List<String>) -> Unit) {
         val current = ++fileSearchGeneration; fileSearch?.cancel(true)
         fileSearch = ApplicationManager.getApplication().executeOnPooledThread {
@@ -442,11 +613,135 @@ class WorkbenchController(private val project: Project) : Disposable {
         when (val action = if (parsed.file != null && parsed.action == "scan-project") "scan-current" else parsed.action) {
             "cancel" -> state.selectedTask?.let(service::cancel) ?: error("请选择需要取消的任务")
             "retry" -> retryTask()
-            "agent" -> sendConversation(parsed.prompt)
+            "agent" -> {
+                // 普通描述先进入对应任务表单；显式 /ask 才发起对话分析。
+                val text = parsed.prompt
+                panel.composer.clearDraft()
+                when {
+                    Regex("崩溃|crash|闪退|异常|fault|freeze|卡死|泄漏|heap|fd", RegexOption.IGNORE_CASE).containsMatchIn(text) ->
+                        openFaultForm()
+                    Regex("文档|契约|示例|组件", RegexOption.IGNORE_CASE).containsMatchIn(text) -> showDocuments()
+                    else -> openCheckForm()
+                }
+            }
             else -> dispatch(action)
         }
     }
     fun cancelTask() = safe { state.selectedTask?.let(service::cancel) }
+    fun stopCurrent() = safe { state.selectedTask?.let(service::cancel) }
+
+    /** 检查范围：当前文件 / 全工程 / 未提交变更；三者进入同一结果合同。 */
+    fun startCheck(scope: String) = safe {
+        checkScope = scope
+        when (scope) {
+            "file" -> {
+                val ref = reference ?: captureFile()
+                require(ref.file.extension in setOf("ets", "ts")) { "当前文件扫描支持 .ets / .ts；请重新选择文件" }
+                launch("check") { validateFile(ref); service.scanFiles(listOf(ref.file), false) }
+            }
+            "changed" -> {
+                val files = changedFiles()
+                require(files.isNotEmpty()) { "没有检测到未提交的 ArkTS / TS 变更" }
+                launch("check") {
+                    service.runTask(WorkbenchText.text("变更影响", "Change impact"), "governance", JsonObject().apply {
+                        addProperty("operation", "impact")
+                        add("changedFiles", JsonArray().apply { files.forEach { add(it) } })
+                    })
+                }
+            }
+            else -> launch("check") { service.scanProject() }
+        }
+    }
+    fun recheck() = safe {
+        if (!state.active && retries.containsKey(state.selectedTask)) retryTask()
+        else openCheckForm()
+    }
+    fun openFinding(row: FindingRow) {
+        panel.showFinding(row, state.selectedTask)
+        panel.showPage("check-detail")
+    }
+    /** 完整报告保留 Evidence、审批、阅读版与技术详情，供高级核对。 */
+    fun showFullReport() {
+        panel.showPage("result")
+        refresh()
+    }
+    fun copyFinding(row: FindingRow) {
+        val finding = row.finding
+        copyText(buildString {
+            append("【${row.id}】").append(WorkbenchText.finding(finding, "message")).append("\n")
+            append(WorkbenchText.text("位置：", "Location: ")).append(row.location).append("\n")
+            append(WorkbenchText.text("建议：", "Suggestion: ")).append(WorkbenchText.finding(finding, "suggestion")).append("\n")
+            append(WorkbenchText.text("复验：修改后重扫当前文件，确认规则不再命中。", "Verify: rescan the current file and confirm the rule no longer matches."))
+        })
+    }
+    fun addFindingContext(row: FindingRow) = safe {
+        runCatching { referenceFile(row.finding.get("file").asString) }
+        panel.composer.setDraft(WorkbenchText.text("查看 ${row.id} 的建议与复验", "Review ${row.id} suggestions and verification"))
+        panel.showPage("check-result")
+        panel.composer.command.requestFocusInWindow()
+    }
+    /** 用已配置模型解释单个问题；明确区分本地规则结论与模型解释，不把模型输出写成新证据。 */
+    fun explainFinding(row: FindingRow) = safe {
+        require(service.uiState().aiAssist) { "请先在设置中开启 AI 辅助" }
+        val options = OhmatePreferences.get(project).state
+        require(options.activeModel() != null) { "请先在完整设置中配置模型" }
+        val finding = row.finding
+        val prompt = buildString {
+            append(WorkbenchText.text("请用普通开发者能理解的话解释这个问题，并给出修改和验证建议。只使用下面提供的信息，不要补造事实。\n\n",
+                "Explain this finding for an everyday developer and suggest how to fix and verify it. Use only the information below; do not invent facts.\n\n"))
+            append(WorkbenchText.text("问题：", "Finding: ")).append(WorkbenchText.finding(finding, "message")).append("\n")
+            append(WorkbenchText.text("位置：", "Location: ")).append(row.location).append("\n")
+            append(WorkbenchText.text("建议：", "Suggestion: ")).append(WorkbenchText.finding(finding, "suggestion")).append("\n")
+            val evidence = finding.getAsJsonArray("evidence")?.map { it.asString }.orEmpty()
+            if (evidence.isNotEmpty()) append(WorkbenchText.text("依据：", "Evidence: ")).append(evidence.joinToString("；")).append("\n")
+        }
+        val input = JsonObject().apply {
+            addProperty("prompt", prompt)
+            add("history", JsonArray())
+            add("snapshots", JsonArray())
+        }
+        launch { service.runTask(WorkbenchText.text("AI 解释问题", "Explain with AI"), "agent", input) }
+    }
+
+    fun chooseFaultFile() {
+        val chooser = JFileChooser().apply {
+            dialogTitle = WorkbenchText.text("导入本地 faultlog / Crash Case / ZIP", "Import a local faultlog / Crash Case / ZIP")
+        }
+        if (chooser.showOpenDialog(panel) != JFileChooser.APPROVE_OPTION) return
+        val file = chooser.selectedFile
+        faultPath = file.absolutePath; faultSize = file.length()
+        panel.faultForm.choosePath(faultPath!!, faultSize)
+        refresh()
+    }
+    fun startFault(path: String) = safe {
+        val file = java.io.File(path)
+        require(file.isFile && file.canRead()) { "故障文件不可读" }
+        faultPath = file.absolutePath; faultSize = file.length()
+        panel.beginRun("fault")
+        val input = JsonObject().apply { addProperty("importPath", file.absolutePath) }
+        launch("fault") { service.runTask("Crash 分析", "crash", input) }
+    }
+    fun openHarHint() {
+        JOptionPane.showMessageDialog(panel, WorkbenchText.text(
+            "应用内调试面板需在已连接的设备上通过 Debug Kit 入口打开；当前宿主未连接设备。\n可先在运行与调试中构建工程，或从分析与工具导出日志。",
+            "The in-app debug panel opens from Debug Kit on a connected device; this host has no connected device.\nBuild the project in Run and debug first, or export logs from Analysis & tools."),
+            "OHMate Debug Kit", JOptionPane.INFORMATION_MESSAGE)
+    }
+    fun supplementFault() {
+        panel.showPage("fault-form")
+        panel.showError(WorkbenchText.text(
+            "补证将作为新任务，来源报告保留。请选择补充的日志、Heap 或 Trace 原件。",
+            "Supplementary evidence becomes a new task and keeps the source report. Choose a log, heap or trace."))
+    }
+    fun faultSelected(path: String, kind: String, size: Long) {
+        faultPath = path; faultKind = kind; faultSize = size
+    }
+    fun buildProjectAction() = safe { launch { service.buildProject() } }
+    fun deviceLogs() = safe {
+        panel.showPage("runtime-tools")
+        panel.runtimeTools.select("device.logs")
+        refresh()
+    }
     fun decide(task: QualityTask, approvalId: String, allow: Boolean) = safe {
         service.decide(task, approvalId, allow).whenComplete { _, failure ->
             ApplicationManager.getApplication().invokeLater {
@@ -495,8 +790,9 @@ class WorkbenchController(private val project: Project) : Disposable {
         reference = null; evidenceReference = null; fileLoadGeneration++; fileLoad?.cancel(true)
         panel.composer.clearDraft()
     }
-    private fun launch(action: () -> QualityTask?) {
+    private fun launch(kind: String? = null, action: () -> QualityTask?) {
         val task = action() ?: return
+        if (kind != null) panel.beginRun(kind)
         retries[task] = action; retries.keys.removeIf { it !in service.tasks }
         selectTask(task)
     }
@@ -505,25 +801,26 @@ class WorkbenchController(private val project: Project) : Disposable {
             "scan-current" -> {
                 val ref = reference ?: captureFile()
                 require(ref.file.extension in setOf("ets", "ts")) { "当前文件扫描支持 .ets / .ts；请重新选择文件" }
-                launch { validateFile(ref); service.scanFiles(listOf(ref.file), false) }
+                launch("check") { validateFile(ref); service.scanFiles(listOf(ref.file), false) }
             }
-            "scan-project" -> launch { service.scanProject() }
-            "docs" -> launch { service.generateDocs() }
+            "scan-project" -> launch("check") { service.scanProject() }
+            "docs" -> launch("docs") { service.generateDocs() }
             "context" -> launch { service.inspectContext() }
             "integration" -> launch { service.previewIntegration() }
             "build" -> launch { service.buildProject() }
-            "crash" -> {
-                val chooser = JFileChooser().apply { dialogTitle = WorkbenchText.text("导入本地 faultlog / Crash Case / ZIP", "Import local faultlog / Crash Case / ZIP") }
-                if (chooser.showOpenDialog(panel) != JFileChooser.APPROVE_OPTION) return
-                val input = JsonObject().apply { addProperty("importPath", chooser.selectedFile.absolutePath) }
-                launch { service.runTask("Crash 分析", "crash", input) }
-            }
+            "crash" -> chooseFaultFile()
         }
     }
     fun retryTask() = safe {
         require(!state.active) { "请先等待或取消当前任务" }
         val retry = retries[state.selectedTask] ?: error("该历史任务不含可重试上下文，请重新选择任务与输入")
-        launch(retry)
+        val kind = when (state.selectedTask?.type) {
+            "scan", "governance" -> "check"
+            "crash" -> "fault"
+            "docs" -> "docs"
+            else -> null
+        }
+        launch(kind, retry)
     }
     fun referenceMenu(anchor: JComponent) {
         val menu = JPopupMenu()
@@ -575,11 +872,15 @@ class WorkbenchController(private val project: Project) : Disposable {
         fun item(label: String, id: String, action: () -> Unit) {
             menu.add(JMenuItem(WorkbenchText.localize(label)).apply { name = id; addActionListener { safe(action) } })
         }
-        item("当前文件", "ohmate.scan-current") { panel.composer.choose("/scan current") }
-        item("工程配置", "ohmate.context") { panel.composer.choose("/context") }
-        item(WorkbenchText.text("质量与 Kit 接入", "Quality & Kit integration"), "ohmate.integration") { panel.composer.choose("/integration") }
-        item("构建检查", "ohmate.build") { panel.composer.choose("/build") }
+        item("组件用法（完整页）", "ohmate.documents-advanced") { showAdvancedDocuments() }
+        item("知识查阅", "ohmate.more-knowledge") { settingsTool("knowledge") }
+        item("扩展与 MCP", "ohmate.more-extensions") { settingsTool("extensions") }
+        item("分析与工具", "ohmate.more-tools") { settingsTool("runtime-tools") }
+        item("改进候选", "ohmate.more-evolution") { settingsTool("evolution") }
         menu.addSeparator()
+        item("工程配置", "ohmate.context") { dispatch("context") }
+        item(WorkbenchText.text("质量与 Kit 接入", "Quality & Kit integration"), "ohmate.integration") { dispatch("integration") }
+        item("构建检查", "ohmate.build") { dispatch("build") }
         item("撤销接入", "ohmate.integration-remove") { launch { service.previewIntegration("remove") } }
         item("恢复接入", "ohmate.integration-recover") { launch { service.previewIntegration("recover") } }
         item("依赖同步", "ohmate.sync") { launch { service.syncProject() } }
@@ -770,7 +1071,7 @@ class WorkbenchController(private val project: Project) : Disposable {
                 inlineTask = null; inlineApproval = null; inlineShowResult = false
                 runtimePages.reloadIfPending()
                 if (message.isNotBlank() && panel.page == "settings") panel.preferences.status(message)
-                else if (message.isNotBlank()) panel.composer.showError(message)
+                else if (message.isNotBlank()) showError(message)
                 if (show) showInlineResult(task)
             }
         }
@@ -797,9 +1098,54 @@ class WorkbenchController(private val project: Project) : Disposable {
             panel.composer.showReference(null, WorkbenchText.text("Evidence 已失效 · 请重选", "Stale Evidence · select again")) }
         panel.historyTasks(service.tasks.asReversed())
         panel.historyWarning(service.archiveWarning)
+        panel.updateHome(project.name, moduleLabel(), sdkLabel(), service.bridge.state == "ready", service.tasks.asReversed())
+        if (panel.page == "check-form") panel.updateCheckForm(checkScope, unsavedCount(), changedFiles().size)
+        if (panel.page == "fault-form") panel.updateFaultForm(faultPath, faultKind, faultSize, aiConfigured())
+        if (panel.page == "settings-home") panel.updateSettingsHome(options, sdkLabel(), service.projectContext != null,
+            service.uiState(), project.name)
+        if (panel.page == "runtime") panel.updateRuntime(project.name, bundleName(), options.buildMode)
         panel.updateTitle(state.selectedTask)
+        state.selectedTask?.let { task ->
+            val runningKind = when (task.type) {
+                "scan", "governance" -> "check"
+                "crash" -> "fault"
+                "docs" -> "docs"
+                else -> null
+            }
+            if (runningKind != null && task.status !in setOf("queued", "running")) {
+                panel.finishRun(runningKind)
+                val key = task.result?.get("runId")?.asString ?: task.requestId ?: task.hashCode().toString()
+                if (service.uiState().notifyOnDone && notifiedTasks.add(key)) {
+                    val title = when (runningKind) {
+                        "check" -> WorkbenchText.text("检查完成", "Check complete")
+                        "fault" -> WorkbenchText.text("分析完成", "Analysis complete")
+                        else -> WorkbenchText.text("任务完成", "Task complete")
+                    }
+                    val findings = task.result?.getAsJsonArray("findings")?.size() ?: 0
+                    val body = if (runningKind == "check") WorkbenchText.text("发现 $findings 个可改进点，打开工作台查看结果。",
+                        "$findings improvements found. Open the workbench to review.")
+                    else WorkbenchText.text("结果已保存在本机，打开工作台查看。", "The result is stored locally. Open the workbench to review.")
+                    com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("OHMate")
+                        .createNotification(title, body, com.intellij.notification.NotificationType.INFORMATION).notify(project)
+                }
+            }
+            if (runningKind != null && panel.page.endsWith("-running")) {
+                when (runningKind) {
+                    "check" -> panel.checkRunning.update(task)
+                    "fault" -> panel.faultRunning.update(task)
+                    "docs" -> panel.docsRunning.update(task)
+                }
+            }
+        }
         panel.result.update(state, retries.containsKey(state.selectedTask), service.lastResult)
         val report = state.report
+        if (report == null) {
+            when (state.selectedTask?.type) {
+                "scan", "governance" -> panel.updateCheckReport(state.selectedTask, null)
+                "crash" -> panel.updateFaultReport(state.selectedTask, null)
+                "docs" -> panel.updateDocsReport(state.selectedTask, null)
+            }
+        }
         if (projected === report) return
         projected = report; projection?.cancel(true); val currentGeneration = ++generation
         if (report == null) return
@@ -810,6 +1156,12 @@ class WorkbenchController(private val project: Project) : Disposable {
                 if (!disposed && generation == currentGeneration && state.selectedTask === task && state.report === report) {
                     panel.result.setReport(view)
                     panel.documents.setReport(view)
+                    when (report.get("taskType")?.asString) {
+                        "scan", "governance" -> panel.updateCheckReport(task, view)
+                        "crash" -> panel.updateFaultReport(task, view)
+                        "docs" -> panel.updateDocsReport(task, view)
+                    }
+                    panel.updateTitle(task)
                 }
             }
         }

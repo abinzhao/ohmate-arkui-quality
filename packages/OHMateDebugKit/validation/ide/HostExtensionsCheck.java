@@ -95,6 +95,7 @@ public class HostExtensionsCheck {
     }
     private static void openExtensions() throws Exception {
         click("ohmate.open-settings");
+        if (control("ohmate.settings-full") != null) click("ohmate.settings-full");
         await("settings", () -> control("ohmate.settings-tabs") != null);
         ui(() -> { ((JTabbedPane) control("ohmate.settings-tabs")).setSelectedIndex(5); return null; });
         click("ohmate.mcp-manage");
@@ -139,7 +140,9 @@ public class HostExtensionsCheck {
         var project = ui(() -> Arrays.stream(ProjectManager.getInstance().getOpenProjects()).filter(p -> projectPath.equals(p.getBasePath())).findFirst().orElseThrow());
         toolWindow = ui(() -> ToolWindowManager.getInstance(project).getToolWindow("OHMate"));
         root = ui(() -> toolWindow.getContentManager().getContent(0).getComponent());
-        click("ohmate.open-settings"); await("model settings", () -> control("ohmate.settings-tabs") != null);
+        click("ohmate.open-settings");
+        if (control("ohmate.settings-full") != null) click("ohmate.settings-full");
+        await("model settings", () -> control("ohmate.settings-tabs") != null);
         ui(() -> { ((JTabbedPane) control("ohmate.settings-tabs")).setSelectedIndex(0); return null; });
         int models = ui(() -> ((JComboBox<?>) named(root, "ohmate.model-choice")).getItemCount());
         click("ohmate.settings-model-add"); await("model editor", () -> control("ohmate.settings-dialog-cancel") != null);

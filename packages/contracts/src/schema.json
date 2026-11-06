@@ -76,7 +76,10 @@
         "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
         "evidence": { "type": "array", "items": { "$ref": "#/$defs/evidence" } },
         "missing": { "type": "array", "items": { "type": "string" } },
-        "errors": { "type": "array", "items": { "type": "string" } }
+        "errors": { "type": "array", "items": { "type": "string" } },
+        "report": { "type": "object" },
+        "specHash": { "type": "string" },
+        "spec": { "type": "object" }
       }
     }
   }

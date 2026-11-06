@@ -1,5 +1,5 @@
 import { contentHash, CORE_VERSION, type QualityRun } from '@ohmate/contracts';
-import { executeTask, KnowledgeIndex, analyzeDiagnostics, crash, projectContext, discoverFiles, queryFaultRules } from '@ohmate/core';
+import { executeTask, finalizeTask, KnowledgeIndex, analyzeDiagnostics, crash, projectContext, discoverFiles, queryFaultRules } from '@ohmate/core';
 import type { PreparedInput } from '../session/input.js';
 import { EvidenceLedger } from '../context/evidence.js';
 import { boundedString } from '../context/bounds.js';
@@ -114,11 +114,13 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
   }, ['text'], async (args, signal) => {
     const policy = options.modelPolicy === 'none' || args.modelPolicy === 'none' ? 'none' : undefined;
     const transport = resolveCrashModel(policy);
-    const result = await crash({ projectRoot: input.projectRoot, text: ledger.diagnosticText(args.text), signal,
-      ...(transport ? { modelTransport: transport } : {}) }, await loadKnowledge());
+    const result = finalizeTask(await crash({ projectRoot: input.projectRoot, text: ledger.diagnosticText(args.text), signal,
+      ...(transport ? { modelTransport: transport } : {}) }, await loadKnowledge()),
+      { projectRoot: input.projectRoot, text: args.text, modelPolicy: policy ?? 'default' });
     const data = result.data;
-    return completeness(result, { facts: data.facts, candidates: data.candidates, reproduction: data.reproduction,
-      modelPolicy: policy ?? 'default',
+    // 保留 facts/candidates 兼容字段，同时返回完整 QualityRun 与统一 report。
+    return completeness(result, { ...result, facts: data.facts, candidates: data.candidates,
+      reproduction: data.reproduction, modelPolicy: policy ?? 'default',
       problemReferences: data.problemReferences, articleReferences: data.articleReferences,
       missing: result.missing, errors: result.errors });
   });

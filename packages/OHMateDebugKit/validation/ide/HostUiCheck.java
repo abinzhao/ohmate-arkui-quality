@@ -191,12 +191,25 @@ public class HostUiCheck {
         await("new task after " + control, () -> newest() != null && newest() != before);
         return ui(HostUiCheck::newest);
     }
+    /** 检查、故障与文档由表单按钮直接启动，不经过输入区发送。 */
+    private static Object startTask(String control) throws Exception {
+        Object before = ui(HostUiCheck::newest);
+        click(control);
+        await("new task after " + control, () -> newest() != null && newest() != before);
+        return ui(HostUiCheck::newest);
+    }
+    /** 高级任务仍可通过白名单命令触发，避免把内部工具重新铺回首页。 */
+    private static void command(String text) throws Exception {
+        ui(() -> { ((JTextArea) named(root, "ohmate.command")).setText(text); return null; });
+    }
     private static void terminal(Object task, String expected) throws Exception {
         await("task terminal", () -> !Set.of("queued", "running").contains(status(task)));
         check(expected.equals(status(task)), "task expected " + expected + " but was " + status(task) + ": " + task);
     }
     private static void evolution() throws Exception {
-        click("ohmate.open-settings"); tabs(2); click("ohmate.settings-evolution");
+        click("ohmate.open-settings");
+        if (named(root, "ohmate.settings-tabs") == null) click("ohmate.settings-full");
+        tabs(2); click("ohmate.settings-evolution");
         await("candidate settings loaded", () -> named(root, "ohmate.evolution-toggle").isEnabled());
     }
     private static Object candidateChange() throws Exception {
@@ -248,7 +261,7 @@ public class HostUiCheck {
     private static void integrationFlow(com.intellij.openapi.project.Project project) throws Exception {
         Path sourcePath = Path.of(project.getBasePath(), "hvigorfile.ts");
         byte[] original = Files.readAllBytes(sourcePath);
-        click("ohmate.new-task"); click("ohmate.home-integration");
+        click("ohmate.new-task"); command("/integration");
         Object conflict = newTask("ohmate.execute"); terminal(conflict, "failed");
         check(conflict.toString().contains("已有非管理接入") && Arrays.equals(original, Files.readAllBytes(sourcePath)),
             "existing handwritten integration must remain untouched");
@@ -272,7 +285,7 @@ public class HostUiCheck {
             catch (Exception | AssertionError failure) { if (originalFailure != null) originalFailure.addSuppressed(failure); else throw failure; } }
     }
     private static void integrationTransaction(com.intellij.openapi.project.Project project) throws Exception {
-        click("ohmate.new-task"); click("ohmate.home-integration");
+        click("ohmate.new-task"); command("/integration");
         Object preview = newTask("ohmate.execute"); terminal(preview, "completed");
         JsonObject plan = result(preview).getAsJsonObject("data");
         check(!plan.getAsJsonArray("files").isEmpty(), "integration must exercise a real file transaction");
@@ -316,9 +329,10 @@ public class HostUiCheck {
             FileEditorManager.getInstance(project).openFile(file, true);
             return null;
         });
-        click("ohmate.new-task"); click("ohmate.home-current");
-        Object scan = newTask("ohmate.execute"); terminal(scan, "completed");
+        click("ohmate.new-task"); click("ohmate.home-check");
+        Object scan = startTask("ohmate.check-file-start"); terminal(scan, "completed");
         check(result(scan).get("taskType").getAsString().equals("scan"), "scan report missing");
+        click("ohmate.check-full-report");
         click("ohmate.show-evidence");
         String scanRunId = result(scan).get("runId").getAsString();
         // Projection runs after the terminal event. A previous task's nonempty
@@ -338,31 +352,29 @@ public class HostUiCheck {
         click("ohmate.evidence-reference");
         snapshot("scan-evidence");
         passed.add("current-source-scan-evidence-reference");
-        click("ohmate.new-task"); click("ohmate.home-task-1");
-        Object docs = newTask("ohmate.execute");
+        click("ohmate.new-task"); click("ohmate.home-docs");
+        Object docs = startTask("ohmate.docs-generate");
         await("document extraction", () -> !Set.of("queued", "running").contains(status(docs)));
         check(Set.of("completed", "incomplete").contains(status(docs)) && result(docs) != null, "docs failed: " + docs);
         check(result(docs).getAsJsonObject("data").has("symbols"), "docs must retain real symbol catalog");
-        click("ohmate.open-documents");
-        await("document catalog", () -> ((JList<?>) named(root, "ohmate.document-symbols")).getModel().getSize() > 0);
-        ui(() -> { ((JList<?>) named(root, "ohmate.document-symbols")).setSelectedIndex(0); return null; });
-        await("document detail", () -> named(root, "ohmate.document-reader").isShowing());
-        check(!ui(() -> text("ohmate.document-reader")).isBlank(), "document contract missing");
-        String contract = ui(() -> ((JsonObject) ((JList<?>) named(root, "ohmate.document-symbols")).getSelectedValue()).get("name").getAsString());
+        await("document catalog", () -> ((JList<?>) named(root, "ohmate.docs-list")).getModel().getSize() > 0);
+        ui(() -> { ((JList<?>) named(root, "ohmate.docs-list")).setSelectedIndex(0); return null; });
+        await("document detail", () -> named(root, "ohmate.docs-detail-scroll").isShowing());
+        check(!ui(() -> text("ohmate.doc-signature")).isBlank(), "document contract missing");
+        String contract = ui(() -> ((JsonObject) ((JList<?>) named(root, "ohmate.docs-list")).getSelectedValue()).get("name").getAsString());
         title(contract, contract);
         snapshot("documents"); click("ohmate.back");
-        await("document catalog return", () -> named(root, "ohmate.document-symbols").isShowing());
-        title("组件文档", "Component docs");
+        await("document catalog return", () -> named(root, "ohmate.docs-list").isShowing());
+        title("组件用法", "Component usage");
         passed.add("component-docs-catalog-detail-native-back");
-        click("ohmate.new-task"); click("ohmate.home-task-2");
+        click("ohmate.new-task"); click("ohmate.home-fault");
         Path log = output.resolve("imported-jscrash.log");
         Files.writeString(log, "Reason: TypeError\nError message: Cannot read property name of undefined\nStacktrace:\n at render (page.ets:12:1)\n");
-        Object previous = ui(HostUiCheck::newest);
-        modalClick("ohmate.execute");
+        click("ohmate.fault-import");
         await("crash file chooser", () -> dialog(JFileChooser.class) != null);
         ui(() -> { var chooser = dialog(JFileChooser.class); chooser.setSelectedFile(log.toFile()); chooser.approveSelection(); return null; });
-        await("imported crash task", () -> newest() != previous);
-        Object crash = ui(HostUiCheck::newest);
+        await("crash import selected", () -> named(root, "ohmate.fault-start").isEnabled());
+        Object crash = startTask("ohmate.fault-start");
         await("crash analysis", () -> !Set.of("queued", "running").contains(status(crash)));
         check(Set.of("completed", "incomplete").contains(status(crash)), "crash failed: " + crash);
         var crashData = result(crash).getAsJsonObject("data");
@@ -372,6 +384,7 @@ public class HostUiCheck {
             "mechanism completion cannot erase missing session and timeline");
         check(!status(crash).equals("completed") || crashData.getAsJsonObject("ai").get("status").getAsString().equals("completed"),
             "completed crash requires an actual validated model selection");
+        click("ohmate.fault-full-report");
         click("ohmate.show-evidence");
         await("crash evidence", () -> ((JComboBox<?>) named(root, "ohmate.evidence-entries")).getItemCount() > 1);
         snapshot("crash-evidence");
@@ -411,11 +424,14 @@ public class HostUiCheck {
         });
         await("input focused before opening history", () -> KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner() == named(root, "ohmate.command"));
         click("ohmate.open-history");
-        await("history drawer", () -> named(root, "ohmate.history").isShowing());
-        click("ohmate.history-close");
+        await("history page", () -> named(root, "ohmate.history").isShowing());
+        click("ohmate.back");
         await("history focus return", () -> KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner() == named(root, "ohmate.command"));
         passed.add("draft-newline-history-focus");
         click("ohmate.open-settings");
+        await("settings overview", () -> named(root, "ohmate.settings-home") != null ||
+            named(root, "ohmate.settings-tabs") != null);
+        if (named(root, "ohmate.settings-tabs") == null) click("ohmate.settings-full");
         await("settings", () -> named(root, "ohmate.preferences").isShowing());
         title("设置", "Settings");
         tabs(3);
@@ -458,7 +474,7 @@ public class HostUiCheck {
         passed.add("extensions-evolution-device-navigation");
         click("ohmate.new-task");
         await("new task home", () -> named(root, "ohmate.home").isShowing());
-        click("ohmate.home-context");
+        command("/context");
         terminal(newTask("ohmate.execute"), "completed");
         passed.add("home-command-context");
         snapshot("context");

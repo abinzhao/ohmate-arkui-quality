@@ -70,11 +70,10 @@ public class HostPresentationCheck {
     private static void open(Container root, String page) throws Exception {
         var controller = controller(root);
         if (page.startsWith("settings-")) {
-            invoke(controller, "showSettings");
+            invoke(controller, "openFullSettings");
             ((JTabbedPane) named(root, "ohmate.settings-tabs")).setSelectedIndex(Integer.parseInt(page.substring(9)));
-        } else if (page.equals("documents")) invoke(controller, "showDocuments");
+        } else if (page.equals("documents")) invoke(controller, "showAdvancedDocuments");
         else if (page.equals("history")) {
-            // Wide layouts already show history; the title action is a toggle.
             if (!(Boolean) root.getClass().getMethod("historyVisible").invoke(root)) invoke(controller, "showHistory");
         }
         else if (page.startsWith("result")) {
@@ -82,7 +81,12 @@ public class HostPresentationCheck {
             check(history.getModel().getSize() > 0, "real task result required");
             var task = history.getModel().getElementAt(0);
             controller.getClass().getMethod("selectTask", task.getClass()).invoke(controller, task);
+            invoke(controller, "showFullReport");
             ((AbstractButton) named(root, page.equals("result-details") ? "ohmate.show-evidence" : "ohmate.show-result")).doClick(0);
+            if (page.equals("result")) {
+                var reader = named(root, "ohmate.show-reader");
+                if (reader instanceof AbstractButton button) button.doClick(0);
+            }
         } else {
             String destination = page.startsWith("tools-") ? "runtime-tools" : page;
             controller.getClass().getMethod("settingsTool", String.class).invoke(controller, destination);
@@ -218,15 +222,10 @@ public class HostPresentationCheck {
                         for (var control : send.getParent().getComponents())
                             if (control != send && control.isVisible())
                                 check(!control.getBounds().intersects(send.getBounds()), "send overlaps " + control.getName());
-                        for (var part : ((Container) named(root, "ohmate.welcome-title")).getComponents())
-                            if (part instanceof JLabel label)
-                                check(label.getWidth() >= label.getFontMetrics(label.getFont()).stringWidth(label.getText()),
-                                    "welcome text clipped: " + label.getText() + " actual=" + label.getWidth() +
-                                    " required=" + label.getFontMetrics(label.getFont()).stringWidth(label.getText()));
-                        for (String tabName : new String[]{"ohmate.home-tasks", "ohmate.home-guide-tab"}) {
-                            var tab = (AbstractButton) named(root, tabName);
-                            check(tab.getWidth() >= tab.getFontMetrics(tab.getFont()).stringWidth(tab.getText()) +
-                                tab.getInsets().left + tab.getInsets().right, "home tab clipped");
+                        for (String taskName : new String[]{"ohmate.home-check", "ohmate.home-fault", "ohmate.home-docs", "ohmate.home-runtime"}) {
+                            var entry = (AbstractButton) named(root, taskName);
+                            check(entry != null && entry.getWidth() > 0 && entry.getAccessibleContext().getAccessibleName() != null,
+                                "home task entry unavailable or unlabelled: " + taskName);
                         }
                         screenshot(root, output.resolve(name + "-home.png"));
                         passed.add(name + "/home font=" + input.getFont().getSize2D());

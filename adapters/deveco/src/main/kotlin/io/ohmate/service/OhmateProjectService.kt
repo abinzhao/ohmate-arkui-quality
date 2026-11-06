@@ -56,7 +56,43 @@ class OhmateProjectService(private val project: Project) : Disposable {
     @Volatile var automatic = false
     @Volatile var configurationError = ""; private set
     private val archive = ReportArchive(Path.of(project.basePath ?: "."))
+    private val uiPreferences = UiPreferences(Path.of(project.basePath ?: "."))
     @Volatile var archiveWarning = ""
+    fun uiState(): UiPreferences.Options = uiPreferences.state
+    fun uiWarning(): String = uiPreferences.warning
+    fun updateUi(options: UiPreferences.Options): UiPreferences.Options {
+        val next = uiPreferences.update(options)
+        runCatching {
+            archive.pruneOlderThan(next.reportRetentionDays)
+            val kept = archive.loadTasks().mapNotNull { task ->
+                task.result?.get("runId")?.asString ?: task.requestId
+            }.toSet()
+            tasks.removeAll { task -> task.archived && (task.result?.get("runId")?.asString ?: task.requestId) !in kept }
+        }.onFailure { archiveWarning = "报告清理失败：${it.message ?: it.javaClass.simpleName}" }
+        notifyUi()
+        return next
+    }
+    fun resetUi(): UiPreferences.Options = updateUi(UiPreferences.Options())
+    fun clearLocalReports(): Int {
+        var removed = archive.clear()
+        removed += clearAnalysisCache()
+        tasks.removeAll { it.archived }
+        notifyUi()
+        return removed
+    }
+    /** 只清理受管分析缓存；不删除源码、配置、记忆、规则、线程日志或用户文件。 */
+    private fun clearAnalysisCache(): Int {
+        val directory = Path.of(project.basePath ?: ".").resolve(".ohmate/analysis")
+        if (!java.nio.file.Files.isDirectory(directory, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return 0
+        var removed = 0
+        runCatching {
+            java.nio.file.Files.list(directory).use { files ->
+                files.filter { java.nio.file.Files.isRegularFile(it, java.nio.file.LinkOption.NOFOLLOW_LINKS) }
+                    .forEach { if (java.nio.file.Files.deleteIfExists(it)) removed += 1 }
+            }
+        }
+        return removed
+    }
     @Volatile var projectContext: JsonObject? = null
         private set
     @Volatile var tools = "正在自动识别本机工具…"
@@ -188,6 +224,8 @@ class OhmateProjectService(private val project: Project) : Disposable {
         })
         FileEditorManager.getInstance(project).openFiles.forEach(::schedule)
         workers.submit {
+            runCatching { archive.pruneOlderThan(uiPreferences.state.reportRetentionDays) }
+                .onFailure { archiveWarning = "报告清理失败：${it.message ?: it.javaClass.simpleName}" }
             archive.loadTasks().asReversed().forEach(tasks::add)
             notifyUi()
         }
@@ -606,7 +644,8 @@ class OhmateProjectService(private val project: Project) : Disposable {
                         // 重试保留业务输入，模型与上下文一律使用当前设置快照。
                         remove("model"); remove("provider"); remove("userContext")
                         if (type == "agent") require(options.endpoint.isNotEmpty()) { "请在设置中配置本地模型或 DeepSeek" }
-                        if (options.endpoint.isNotEmpty()) add("provider", JsonObject().apply {
+                        val aiAllowed = type == "agent" || uiPreferences.state.aiAssist
+                        if (aiAllowed && options.endpoint.isNotEmpty()) add("provider", JsonObject().apply {
                                 addProperty("type", if (OhmatePreferences.isDeepSeek(options.endpoint)) "deepseek" else "local")
                                 addProperty("endpoint", options.endpoint); addProperty("model", options.model)
                         })

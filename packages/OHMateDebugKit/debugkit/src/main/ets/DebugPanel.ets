@@ -1,5 +1,6 @@
 import { HdsNavigation, HdsNavDestination } from '@kit.UIDesignKit';
 import { DebugPanelModel, PANEL_MODULES, PanelModule } from './DebugPanelModel';
+import { PanelTheme } from './PanelTheme';
 import { PerformanceChart } from './PerformanceChart';
 import { ComponentRecord } from './ComponentInspector';
 import { WebDescriptor } from './WebDebug';
@@ -27,7 +28,7 @@ function readChoices(value: PanelChoices): string[] { return typeof value === 'f
 function choiceLabel(value: string): string {
   const labels: Record<string, string> = {
     '': '全部', 'system': '跟随系统', 'light': '浅色', 'dark': '深色', 'zh-CN': '中文', 'en': 'English',
-    'resources': '本地资源', 'states': '状态映射', 'components': '组件树', 'database': '数据库',
+    'resources': '本地资源', 'states': '页面数据', 'components': '组件结构', 'database': '数据库',
     'preferences': '首选项', 'appstorage-v1': 'V1 状态', 'appstorage-v2': 'V2 状态', 'cache': '缓存',
     'debug': '调试', 'info': '信息', 'warn': '警告', 'error': '错误',
     'mark': '标记', 'page': '页面', 'log': '日志', 'network': '网络', 'state': '状态', 'frame-gap': '绘制间隔'
@@ -38,9 +39,9 @@ function choiceLabel(value: string): string {
 @Styles
 function groupStyle() {
   .width('100%')
-  .padding(16)
+  .padding(PanelTheme.padding)
   .backgroundColor($r('sys.color.comp_background_primary'))
-  .borderRadius(16)
+  .borderRadius(PanelTheme.cardRadius)
 }
 
 @ComponentV2
@@ -154,43 +155,87 @@ export struct DebugPanel {
         .padding({ left: 20, right: 20 }).id('ohmate.feedback')
     }
   }
+  private moduleBadge(id: string): string {
+    if (id === 'network' && this.model.requests.length) { return String(this.model.requests.length); }
+    if (id === 'logs' && this.model.logs.length) { return String(this.model.logs.length); }
+    if (id === 'timeline' && this.model.crashes.length) { return String(this.model.crashes.length); }
+    if (id === 'plugins' && this.model.plugins.length) { return String(this.model.plugins.length); }
+    return '';
+  }
+  private infoValue(label: string): string {
+    const field = this.model.info.fields.find((item: InfoField) => item.label === label);
+    return field && field.value ? field.value : '—';
+  }
   @Builder
   private moduleGroup(title: string, ids: string[]) {
     Column({ space: 2 }) {
-      Text(title).fontSize(14).fontColor($r('sys.color.font_secondary'))
-        .width('100%').padding({ left: 16, top: 12, bottom: 4 })
+      Text(title).fontSize(PanelTheme.smallSize + 2).fontColor($r('sys.color.font_secondary'))
+        .width('100%').padding({ left: PanelTheme.padding, top: 10, bottom: 4 })
       ForEach(PANEL_MODULES.filter((item: PanelModule) => ids.includes(item.id)), (item: PanelModule) => {
         Button({ type: ButtonType.Normal }) {
-          Row({ space: 12 }) {
-            SymbolGlyph(item.symbol).fontSize(22).fontColor([$r('sys.color.font_emphasize')])
-            Column({ space: 3 }) {
-              Text(item.title).fontSize(16).fontWeight(FontWeight.Medium).fontColor(PANEL_PRIMARY_TEXT).width('100%')
-              this.note(item.subtitle)
-            }.layoutWeight(1)
+          Row({ space: 10 }) {
+            Stack() {
+              SymbolGlyph(item.symbol).fontSize(19).fontColor([$r('sys.color.font_emphasize')])
+            }.width(PanelTheme.tile).height(PanelTheme.tile)
+              .backgroundColor($r('sys.color.comp_background_tertiary')).borderRadius(PanelTheme.tileRadius)
+            Column({ space: 2 }) {
+              Text(item.title).fontSize(PanelTheme.titleSize).fontWeight(FontWeight.Medium)
+                .fontColor(PANEL_PRIMARY_TEXT).width('100%').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+              Text(item.subtitle).fontSize(PanelTheme.subtitleSize).fontColor($r('sys.color.font_secondary'))
+                .width('100%').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+            if (this.moduleBadge(item.id).length > 0) {
+              Text(this.moduleBadge(item.id)).fontSize(PanelTheme.badgeSize)
+                .fontColor($r('sys.color.font_secondary'))
+                .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                .backgroundColor($r('sys.color.comp_background_tertiary')).borderRadius(8)
+            }
             SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([$r('sys.color.font_tertiary')])
-          }.width('100%').padding({ left: 16, right: 16, top: 12, bottom: 12 })
-        }.width('100%').constraintSize({ minHeight: 64 }).backgroundColor(Color.Transparent)
+          }.width('100%').padding({ left: PanelTheme.padding, right: PanelTheme.padding, top: 9, bottom: 9 })
+        }.width('100%').constraintSize({ minHeight: PanelTheme.moduleHeight }).backgroundColor(Color.Transparent)
           .id('ohmate.module.' + item.id).enabled(!this.model.busy)
           .onClick(() => this.model.navigate(item.id)).accessibilityText(item.title + '，' + item.subtitle)
       }, (item: PanelModule) => item.id)
-    }.width('100%').padding({ bottom: 4 }).borderRadius(16)
+    }.width('100%').padding({ bottom: 4 }).borderRadius(PanelTheme.cardRadius)
       .backgroundColor($r('sys.color.comp_background_primary'))
+  }
+  @Builder
+  private statusCell(label: string, value: string) {
+    Column({ space: 3 }) {
+      Text(label).fontSize(PanelTheme.smallSize).fontColor('#D8E4FF').width('100%')
+      Text(value || '—').fontSize(13).fontWeight(FontWeight.Medium).fontColor(Color.White).width('100%')
+        .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+    }.layoutWeight(1).alignItems(HorizontalAlign.Start)
   }
   @Builder
   private home() {
     Scroll(this.model.scroller('home')) {
-      Column({ space: 12 }) {
-        Column({ space: 12 }) {
-          this.heading(() => this.model.runtime.events.collecting ? '正在采集调试现场' : '调试采集已暂停')
-          this.note(() => '当前环境 ' + this.model.config.environment + ' · 配置 v' + this.model.config.version)
-          this.note(() => '已保留 ' + this.model.stats.count + ' 条事件 · ' + sizeText(this.model.stats.bytes))
-          this.note('从异常现象开始排查，记录和导出可在各模块完成。')
-        }.groupStyle()
-        this.moduleGroup('现场排查', ['network', 'logs', 'performance', 'timeline'])
-        this.moduleGroup('检查应用', ['overview', 'data', 'web'])
-        this.moduleGroup('配置与维护', ['environment', 'storage', 'plugins'])
-      }.padding(16).width('100%')
-    }.width('100%').height('100%').scrollBar(BarState.Auto)
+      Column({ space: PanelTheme.gap }) {
+        Column({ space: 10 }) {
+          Row({ space: 6 }) {
+            Row().width(7).height(7).borderRadius(4)
+              .backgroundColor(this.model.runtime.events.collecting ? '#7CE3B1' : '#B8C4D9')
+            Text(this.model.runtime.events.collecting ? '调试会话进行中' : '调试采集已暂停')
+              .fontSize(PanelTheme.smallSize + 1).fontColor('#EAF1FF')
+            Blank()
+            Text('调试面板').fontSize(PanelTheme.smallSize).fontColor('#D8E4FF')
+          }.width('100%')
+          Text(this.model.config.environment || '未选择环境').fontSize(20).fontWeight(FontWeight.Bold)
+            .fontColor(Color.White).width('100%').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text('已保留 ' + String(this.model.stats.count) + ' 条事件 · ' + sizeText(this.model.stats.bytes))
+            .fontSize(PanelTheme.smallSize + 1).fontColor('#D8E4FF').width('100%')
+          Row({ space: PanelTheme.gap }) {
+            this.statusCell('会话', this.infoValue('会话启动'))
+            this.statusCell('构建', this.infoValue('构建'))
+            this.statusCell('设备', this.infoValue('型号'))
+          }.width('100%')
+        }.width('100%').padding(PanelTheme.padding).borderRadius(PanelTheme.cardRadius)
+          .backgroundColor($r('sys.color.background_emphasize'))
+        this.moduleGroup('环境与请求', ['overview', 'environment', 'network', 'data'])
+        this.moduleGroup('运行观察', ['logs', 'performance', 'timeline'])
+        this.moduleGroup('工具与资料', ['web', 'storage', 'plugins'])
+      }.padding(PanelTheme.padding).width('100%')
+    }.width('100%').height('100%').scrollBar(BarState.Auto).id('ohmate.home')
   }
   @Builder
   private overview() {
@@ -214,8 +259,8 @@ export struct DebugPanel {
   @Builder
   private environment() {
     Column({ space: 12 }) {
-      this.heading('运行环境')
-      this.note(() => '当前 ' + this.model.config.environment + ' · v' + this.model.config.version + '；切换会协调已注册资源')
+      this.heading('环境与配置')
+      this.note(() => '当前 ' + this.model.config.environment + '。切换环境会重启应用，正在填写的页面可能会丢失。')
       Flex({ wrap: FlexWrap.Wrap }) {
         ForEach(this.model.runtime.configuration.listEnvironments(), (env: EnvironmentDefinition) => {
           this.action(env.label, () => this.model.run(async () => {
@@ -233,9 +278,9 @@ export struct DebugPanel {
       this.heading('功能开关')
       ForEach(this.model.runtime.configuration.listFlags(), (flag: FlagDefinition) => {
         if (this.isSensitive(flag.key)) {
-          this.note(flag.label + ' · [redacted]')
+          this.note(this.friendlyFlag(flag.label) + ' · [redacted]')
         } else if (typeof flag.defaultValue === 'boolean') {
-          this.switchRow(flag.label, flag.key + ' · ' + flag.effect,
+          this.switchRow(this.friendlyFlag(flag.label), flag.effect,
             () => this.flagValue(flag.key) === 'true', (value: boolean) => this.model.run(async () => {
               await this.model.runtime.configuration.setFlag(flag.key, value);
             }))
@@ -249,7 +294,7 @@ export struct DebugPanel {
       }
     }.groupStyle()
     Column({ space: 12 }) {
-      this.heading('呈现态')
+      this.heading('显示设置')
       this.note(() => this.model.presentationScope)
       this.choices(['system', 'light', 'dark'], () => this.model.config.theme, (theme: string) => this.model.run(async () => {
         await this.model.runtime.configuration.setPresentation(theme, this.model.config.language);
@@ -259,6 +304,9 @@ export struct DebugPanel {
       }))
       this.note(() => this.model.runtime.configuration.notices.join('\n'))
     }.groupStyle()
+  }
+  private friendlyFlag(label: string): string {
+    return label.replace('Mock', '模拟').replace('Heap', '内存');
   }
   private flagValue(key: string): string {
     return String(this.model.config.pending.find((entry: ConfigEntry) => entry.key === key)?.value ??
@@ -317,10 +365,10 @@ export struct DebugPanel {
           ' · 丢弃 ' + this.model.runtime.network.dropped)
       }.groupStyle()
       Column({ space: 10 }) {
-        this.heading('Mock 场景')
-        this.switchRow('全局 Mock', '只作用于登记的接口', () => this.flagValue('mock.enabled') === 'true',
+        this.heading('模拟返回')
+        this.switchRow('全局模拟', '只影响之后的请求', () => this.flagValue('mock.enabled') === 'true',
           (value: boolean) => this.model.run(async () => { await this.model.runtime.configuration.setFlag('mock.enabled', value); }))
-        this.switchRow('网络失败回退', '记录原始失败与 Mock 来源', () => this.flagValue('mock.fallback') === 'true',
+        this.switchRow('失败时使用模拟', '记录原始失败与模拟来源', () => this.flagValue('mock.fallback') === 'true',
           (value: boolean) => this.model.run(async () => { await this.model.runtime.configuration.setFlag('mock.fallback', value); }))
         Flex({ wrap: FlexWrap.Wrap }) {
           ForEach(this.model.runtime.network.listScenarios(), (scenario: string) => {
@@ -430,13 +478,13 @@ export struct DebugPanel {
             '\n影响：' + state.affectedComponents.join('，'))
         }.groupStyle()
       }, (state: StateSample) => JSON.stringify(state))
-      if (!this.model.states.length) { this.note('尚未注册状态映射，不能自动推断依赖关系。') }
+      if (!this.model.states.length) { this.note('尚未注册页面数据，不能自动推断依赖关系。') }
     } else {
       Column({ space: 12 }) {
-        this.heading('实际组件树')
+        this.heading('组件结构')
         this.note('窗口 ' + this.model.windowId + ' · 仅注册根节点')
         Flex({ wrap: FlexWrap.Wrap }) {
-          this.action('读取组件树', () => this.model.run(async () => this.model.inspect()), true)
+          this.action('读取组件结构', () => this.model.run(async () => this.model.inspect()), true)
           this.action('结束观测', () => this.model.run(async () => {
             this.model.runtime.inspector(this.model.windowId).clear(); this.model.inspect();
           }))
@@ -510,7 +558,7 @@ export struct DebugPanel {
           }))
           this.action('导出日志', () => this.model.run(() => this.model.exportText('logs')))
         }
-        this.note(() => (this.model.paused ? '视图暂停，仍在采集。' : '最新记录在前。') + ' 覆盖 ' + this.model.stats.overwritten +
+        this.note(() => (this.model.paused ? '已暂停接收，现有日志保留。' : '最多保留 1000 条或 1 MiB；没有日志不代表没有问题。') + ' 覆盖 ' + this.model.stats.overwritten +
           ' · 丢弃 ' + this.model.stats.dropped + ' · 截断 ' + this.model.stats.truncated)
       }.groupStyle()
       ForEach(this.model.logs.slice().reverse().slice(this.model.logPage * 100, (this.model.logPage + 1) * 100),
@@ -598,14 +646,14 @@ export struct DebugPanel {
         this.model.requests.reduce((sum: number, request: NetworkRecord) => sum + request.durationMs, 0) + 'ms。')
     }.groupStyle()
     Column({ space: 12 }) {
-      this.heading('Heap 快照')
+      this.heading('内存快照')
       this.note('概要适合观察趋势；原始快照用于在 Profiler 中分析对象保留关系。')
       Flex({ wrap: FlexWrap.Wrap }) {
-        this.action('记录 Heap 概要', () => this.model.run(async () => {
+        this.action('记录内存概要', () => this.model.run(async () => {
           this.model.captureDetail = await this.model.runtime.performance.capture('manual', false);
         }))
-        this.action('采集原始 Heap', () => this.model.run(async () => {
-          if (await this.model.confirm('采集原始 Heap', '系统同步采集可能短暂阻塞应用，文件可能含业务值。冷却60秒，每份最多32MiB，最多保留3份。')) {
+        this.action('采集原始内存快照', () => this.model.run(async () => {
+          if (await this.model.confirm('采集原始内存快照', '系统同步采集可能短暂阻塞应用，文件可能含业务值。冷却60秒，每份最多32MiB，最多保留3份。')) {
             this.model.captureDetail = await this.model.runtime.performance.capture('manual-raw', true, true);
           }
         }))
@@ -621,7 +669,7 @@ export struct DebugPanel {
         this.heading('快照详情')
         this.action('收起快照详情', () => { this.model.captureDetail = undefined; })
         if (this.model.captureDetail.raw && !this.model.captureDetail.error) {
-          this.action('另存原始 Heap', () => this.model.run(async () => {
+          this.action('另存原始内存快照', () => this.model.run(async () => {
             const capture = this.model.captureDetail;
             if (capture) { await this.model.saveRawHeap(capture); }
           }))
@@ -641,7 +689,7 @@ export struct DebugPanel {
   }
   @Builder
   private web() {
-    this.note('仅宿主登记的 HTTP(S) 顶层页面。vConsole 支持 system、network、element；不启用 storage 插件。')
+    this.note('仅宿主登记的 HTTP(S) 顶层页面。Web 日志桥接支持 system、network、element；不启用 storage 插件。')
     if (!this.model.webs.length) { this.note('尚未注册 ArkWeb。宿主需转发页面和 SPA 导航边界。') }
     ForEach(this.model.webs, (web: WebDescriptor) => {
       Column({ space: 12 }) {
@@ -705,7 +753,7 @@ export struct DebugPanel {
             this.action('返回当前会话', () => { this.model.replay = undefined; this.model.timelinePage = 0; })
           } else {
             this.action('导出问题包', () => this.model.run(() => this.model.exportIssue()), true)
-            this.action('附原始 Heap 导出', () => this.model.run(() => this.model.exportIssue(true)))
+            this.action('附内存快照导出', () => this.model.run(() => this.model.exportIssue(true)))
           }
         }
         if (!this.model.replay) {
@@ -737,7 +785,7 @@ export struct DebugPanel {
     }
     Column({ space: 10 }) {
       this.heading('恢复出厂调试态')
-      this.note('重置环境、开关与面板选择，并停止调试采集。业务数据只由已注册重置钩子处理。')
+      this.note('重置环境、开关与面板选择，并停止调试采集。业务数据只由已注册的重置钩子处理。')
       this.action('恢复默认', () => this.model.run(async () => {
         if (await this.model.confirm('恢复默认调试态', '恢复宿主定义的安全默认配置，并执行其资源重置钩子。不会删除未授权业务数据。')) {
           await this.model.runtime.configuration.restoreDefaults();
@@ -797,27 +845,32 @@ export struct DebugPanel {
       .bindToScrollable([this.model.scroller(name)])
       .onBackPressed(() => this.model.back())
   }
-  private title(name: string): string { return PANEL_MODULES.find((item: PanelModule) => 'ohmate.' + item.id === name)?.title ?? '调试中心'; }
+  private title(name: string): string { return PANEL_MODULES.find((item: PanelModule) => 'ohmate.' + item.id === name)?.title ?? '调试面板'; }
   build() {
     Column() {
-      Row({ space: 8 }) {
-        Column({ space: 3 }) {
-          Text('调试中心').fontSize(22).fontWeight(FontWeight.Bold).fontColor(PANEL_PRIMARY_TEXT)
-          Text('OHMate · HarmonyOS').fontSize(12).fontColor($r('sys.color.font_secondary'))
+      Row().width(36).height(4).borderRadius(2).backgroundColor($r('sys.color.comp_background_tertiary'))
+        .margin({ top: 8, bottom: 4 }).id('ohmate.grabber')
+      Row({ space: 10 }) {
+        Text('O').width(30).height(30).textAlign(TextAlign.Center)
+          .fontSize(20).fontWeight(FontWeight.Bold).fontColor('#0A59F7').accessibilityText('OHMate')
+        Column({ space: 2 }) {
+          Text('调试面板').fontSize(PanelTheme.headingSize).fontWeight(FontWeight.Medium).fontColor(PANEL_PRIMARY_TEXT)
+          Text('OHMate · ' + (this.model.config.environment || 'HarmonyOS')).fontSize(PanelTheme.smallSize)
+            .fontColor($r('sys.color.font_secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         Button({ type: ButtonType.Circle }) {
           SymbolGlyph($r('sys.symbol.arrow_up_left_and_arrow_down_right')).fontSize(20)
             .fontColor([$r('sys.color.font_emphasize')])
-        }.width(48).height(48).backgroundColor(Color.Transparent)
+        }.width(PanelTheme.touchHeight).height(PanelTheme.touchHeight).backgroundColor(Color.Transparent)
           .id('ohmate.fullscreen')
           .accessibilityText(this.model.fullScreen ? '切为半屏' : '切为全屏')
           .onClick(() => { this.model.fullScreen = !this.model.fullScreen; })
         Button({ type: ButtonType.Circle }) {
           SymbolGlyph($r('sys.symbol.xmark')).fontSize(20).fontColor([$r('sys.color.font_secondary')])
-        }.width(48).height(48).backgroundColor(Color.Transparent)
+        }.width(PanelTheme.touchHeight).height(PanelTheme.touchHeight).backgroundColor(Color.Transparent)
           .id('ohmate.close')
-          .onClick(() => this.model.close()).accessibilityText('关闭调试中心')
-      }.width('100%').padding({ left: 20, right: 12, top: 12, bottom: 8 })
+          .onClick(() => this.model.close()).accessibilityText('关闭调试面板')
+      }.width('100%').padding({ left: PanelTheme.padding + 2, right: 10, bottom: 8 })
       if (this.model.busy) {
         Row({ space: 8 }) {
           LoadingProgress().width(20).height(20)
@@ -835,7 +888,7 @@ export struct DebugPanel {
         .hideTitleBar(true).mode(NavigationMode.Stack).navDestination(this.destination)
         .width('100%').layoutWeight(1).id('ohmate.navigation')
     }.width('100%').height('100%').backgroundColor($r('sys.color.background_secondary'))
-      .borderRadius({ topLeft: 20, topRight: 20 }).clip(true)
+      .borderRadius({ topLeft: PanelTheme.sheetRadius, topRight: PanelTheme.sheetRadius }).clip(true)
   }
 }
 

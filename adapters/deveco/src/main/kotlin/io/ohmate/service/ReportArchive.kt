@@ -83,6 +83,22 @@ class ReportArchive(private val root: Path) {
     @Synchronized fun load(): List<JsonObject> = runCatching {
         entries(directory()).mapNotNull(::read).take(100)
     }.getOrDefault(emptyList())
+
+    /** 只清理本工程归档目录中超过保留期的报告文件，不触碰源码、配置或用户其它资料。 */
+    @Synchronized fun pruneOlderThan(days: Int) {
+        require(days in setOf(7, 30, 90)) { "保留时间无效" }
+        val cutoff = System.currentTimeMillis() - days.toLong() * 24 * 60 * 60 * 1000
+        entries(directory()).forEach { file ->
+            if (Files.getLastModifiedTime(file, LinkOption.NOFOLLOW_LINKS).toMillis() < cutoff) Files.deleteIfExists(file)
+        }
+    }
+
+    /** 清理本工程报告归档；返回删除数量，便于 UI 显示真实结果。 */
+    @Synchronized fun clear(): Int {
+        var removed = 0
+        entries(directory()).forEach { file -> if (Files.deleteIfExists(file)) removed += 1 }
+        return removed
+    }
     fun loadTasks(): List<QualityTask> = load().mapNotNull { report -> runCatching {
         val runtime = report.get("archiveKind")?.asString == "runtime"
         val type = report.get("taskType").asString

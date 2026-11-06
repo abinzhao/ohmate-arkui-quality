@@ -20,7 +20,7 @@ class OverlayState {
   @Trace available: boolean = false;
   @Trace collapsed: boolean = false;
   @Trace x: number = 4;
-  @Trace y: number = 100;
+  @Trace y: number = 240;
   @Trace bounds: SafeBounds = new SafeBounds();
   @Trace selected: ComponentRecord | undefined = undefined;
   readonly panel: DebugPanelModel;
@@ -75,14 +75,24 @@ struct OverlayView {
           .border({ width: 2, color: '#387AF5' }).backgroundColor('#18387AF5')
           .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
       }
+      // Mount on first open, then preserve native scroll positions, drafts and the navigation stack.
+      if (this.state.panel.mounted) {
+        DebugPanel({ model: this.state.panel })
+          .width(Math.max(0, this.state.bounds.width - this.state.bounds.left - this.state.bounds.right))
+          .height(this.state.panelHeight())
+          .position({ x: this.state.bounds.left, y: this.state.bounds.height - this.state.bounds.bottom - this.state.panelHeight() })
+          .visibility(this.state.visible && this.state.panel.opened ? Visibility.Visible : Visibility.None)
+          .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
+      }
+      // Keep the entry after the panel so the overlay clip follows the measured window.
       if ((this.state.visible || (this.state.activationEntry && this.state.available)) && !this.state.panel.opened) {
-        Button({ type: ButtonType.Circle }) {
-          Text(!this.state.visible && this.state.panel.error ? '!' : this.state.collapsed ? '·' : 'O')
-            .fontSize(this.state.collapsed ? 32 : 22)
-            .fontWeight(FontWeight.Bold).fontColor(Color.White)
-        }.width(44).height(44).position({ x: this.state.x, y: this.state.y })
+        Button(!this.state.visible && this.state.panel.error ? '!' : this.state.collapsed ? '·' : 'O',
+          { type: ButtonType.Circle })
+          .width(44).height(44).position({ x: this.state.x, y: this.state.y })
           .id(this.state.visible ? 'ohmate.entry' : 'ohmate.activate').hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
-          .backgroundColor($r('sys.color.background_emphasize'))
+          .backgroundColor(Color.Transparent)
+          .fontSize(this.state.collapsed ? 34 : 26).fontWeight(FontWeight.Bold)
+          .fontColor($r('sys.color.font_emphasize'))
           .opacity(this.state.collapsed || !this.state.visible ? 0.65 : 0.95)
           .enabled(!this.state.panel.busy)
           .accessibilityText(!this.state.visible ? (this.state.panel.error ? '启用失败，点击重试' : '启用调试采集') :
@@ -100,15 +110,6 @@ struct OverlayView {
               .onActionUpdate((event: GestureEvent) => this.state.drag(event.offsetX, event.offsetY, false))
               .onActionEnd((event: GestureEvent) => this.state.drag(event.offsetX, event.offsetY, true))
               .onActionCancel(() => this.state.drag(0, 0, true))))
-      }
-      // Mount on first open, then preserve native scroll positions, drafts and the navigation stack.
-      if (this.state.panel.mounted) {
-        DebugPanel({ model: this.state.panel })
-          .width(Math.max(0, this.state.bounds.width - this.state.bounds.left - this.state.bounds.right))
-          .height(this.state.panelHeight())
-          .position({ x: this.state.bounds.left, y: this.state.bounds.height - this.state.bounds.bottom - this.state.panelHeight() })
-          .visibility(this.state.visible && this.state.panel.opened ? Visibility.Visible : Visibility.None)
-          .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
       }
     }.width('100%').height('100%').hitTestBehavior(HitTestMode.Transparent)
       .onAreaChange((_previous: Area, current: Area) => this.state.measured(current))

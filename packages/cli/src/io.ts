@@ -1,19 +1,36 @@
 import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import type { Readable, Writable } from 'node:stream';
+import type { Finding, TaskReport, TaskSpec } from '@ohmate/contracts';
 import { redactValue, type ApprovalRequest } from '@ohmate/agent-runtime';
 
-export interface CliIO { input: Readable & { isTTY?: boolean }; output: Writable; error: Writable & { isTTY?: boolean }; signal: AbortSignal }
-export interface CliResult { schemaVersion: '1.0'; status: string; code: string; data: unknown; missing: string[] }
+export interface CliIO { input: Readable & { isTTY?: boolean }; output: Writable & { isTTY?: boolean };
+  error: Writable & { isTTY?: boolean }; signal: AbortSignal }
+export interface CliResult {
+  schemaVersion: '1.0'; status: string; code: string; data: unknown; missing: string[];
+  /** 统一报告投影；旧消费者可忽略。 */
+  task?: string;
+  report?: TaskReport;
+  spec?: TaskSpec;
+  specHash?: string;
+  coverage?: { checked: number; total: number; missing: number };
+  findings?: Finding[];
+  verified?: boolean;
+  summary?: string;
+}
 export const outcome = (data: unknown, status = 'completed', code = 'OK', missing: string[] = []): CliResult =>
   ({ schemaVersion: '1.0', status, code, data, missing });
 export const exitCode = (status: string) => status === 'completed' ? 0 : status === 'cancelled' ? 130 :
   status === 'requiresApproval' || status === 'incomplete' ? 2 : 1;
 export function failure(error: unknown, signal: AbortSignal): CliResult {
   if (signal.aborted) return outcome(null, 'cancelled', 'CANCELLED');
-  const message = String(error).slice(0, 2000), code = /^Error: ([A-Z][A-Z0-9_]+)/.exec(message)?.[1] ?? 'CLI_FAILED';
+  const message = String(error).slice(0, 2000);
+  const missing = /ENOENT|no such file/i.test(message) ? ['检查--file/--input路径是否在工程内且可读'] : [];
+  const code = /^Error: ([A-Z][A-Z0-9_]+)/.exec(message)?.[1] ??
+    (/ENOENT|no such file/i.test(message) ? 'SCAN_INPUT' : 'CLI_FAILED');
   const incomplete = /UNAVAILABLE|INCOMPLETE|_REQUIRED$|_NOT_READY$|NOT_IMPLEMENTED/.test(code);
-  return outcome(null, incomplete ? 'incomplete' : 'failed', code, [String(redactValue(message))]);
+  return outcome(null, incomplete ? 'incomplete' : 'failed', code,
+    [String(redactValue(message)), ...missing]);
 }
 export async function emit(output: Writable, value: unknown): Promise<void> {
   const text = JSON.stringify(redactValue(value)) + '\n';
@@ -73,7 +90,18 @@ export class TerminalControls {
   approve = (request: ApprovalRequest, respond: (decision: 'approve' | 'reject') => void): void => {
     if (!this.interactive) throw Error('APPROVAL_TTY_REQUIRED');
     this.start(); this.pending = { request, respond };
-    this.io.error.write(`${JSON.stringify(redactValue(request), null, 2)}\n输入 approve ${request.id} 批准，或 reject ${request.id} 拒绝：\n`);
+    const action = request.action;
+    const expires = Math.max(0, Math.round((request.expiresAt - Date.now()) / 1000));
+    this.io.error.write([
+      '计划待批准',
+      `动作：${action.toolId}`,
+      `对象：${action.targets.length ? action.targets.join(', ') : action.projectRoot}`,
+      `请求 ID：${request.id}`,
+      `有效期：${expires}s`,
+      request.presentation?.description ? `说明：${request.presentation.description}` : '',
+      `输入 approve ${request.id} 批准，或 reject ${request.id} 拒绝：`,
+      ''
+    ].filter(Boolean).join('\n'));
   };
   private data = (chunk: Buffer | string) => {
     this.buffer = Buffer.concat([this.buffer, Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)]);

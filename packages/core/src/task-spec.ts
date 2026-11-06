@@ -1,0 +1,295 @@
+import { randomUUID } from 'node:crypto';
+import { basename } from 'node:path';
+import { stableHash, type Evidence, type Finding, type QualityRun, type RunStatus, type TaskArtifact, type TaskCoverage, type TaskCoverageSummary, type TaskGap, type TaskInputRef, type TaskReport, type TaskReportKind, type TaskSpec } from '@ohmate/contracts';
+
+interface ScanData {
+  scanScope?: string;
+  qualityInputs?: { files?: { file: string }[]; missing?: string[] };
+  qualityDimensions?: { id: string; title: string; status: 'checked' | 'risk' | 'partial' | 'missing';
+    checkedFiles?: string[]; findingIds?: string[]; missing?: string[]; metrics?: Record<string, unknown> }[];
+}
+interface GovernanceData { kind?: string; summary?: string; inputs?: { path: string }[]; markdown?: string }
+interface CrashData {
+  facts?: { family?: string; errorName?: string; message?: string; association?: unknown };
+  candidates?: unknown[];
+  association?: { status?: string; missing?: string[] };
+  reproduction?: Record<string, string>;
+  sourceContext?: unknown[];
+  diagnosisScope?: string;
+}
+interface DocsData {
+  symbols?: unknown[]; examples?: { status?: string; symbolId?: string }[]; html?: string; markdown?: string;
+  json?: string; site?: unknown; pages?: unknown[]; cards?: unknown[]; dependencies?: unknown;
+}
+
+function coverageStatus(value: string | undefined): TaskCoverage['status'] {
+  return value === 'checked' ? 'checked' : value === 'partial' || value === 'risk' ? 'partial' :
+    value === 'failed' ? 'failed' : value === 'skipped' ? 'skipped' : 'missing';
+}
+function summarizeCoverage(items: TaskCoverage[], run: QualityRun, scan: ScanData | undefined): TaskCoverageSummary {
+  if (run.taskType === 'scan') {
+    const total = Math.max(0, new Set(run.scope).size);
+    const checked = Math.min(total, scan?.qualityInputs?.files?.length || total);
+    return { checked, total, missing: Math.max(0, total - checked) };
+  }
+  const checked = items.filter(item => item.status === 'checked').length;
+  return { checked, total: items.length, missing: items.length - checked };
+}
+function scanCoverage(run: QualityRun, data: ScanData): TaskCoverage[] {
+  const total = Math.max(0, new Set(run.scope).size);
+  return (data.qualityDimensions ?? []).map(dimension => ({
+    id: dimension.id,
+    label: dimension.title,
+    status: coverageStatus(dimension.status),
+    checkedFiles: dimension.checkedFiles?.length ?? 0,
+    totalFiles: total,
+    findingIds: dimension.findingIds ?? [],
+    missing: dimension.missing ?? [],
+    metrics: dimension.metrics
+  }));
+}
+function crashCoverage(run: QualityRun, data: CrashData): TaskCoverage[] {
+  const facts = data.facts ?? {};
+  const candidates = data.candidates ?? [];
+  const missing = [
+    ...(data.association?.status === 'unavailable' ? (data.association.missing ?? []) : [])
+  ];
+  return [
+    { id: 'facts', label: '日志事实', status: Object.keys(facts).length ? 'checked' : 'missing',
+      findingIds: [], missing: Object.keys(facts).length ? [] : ['未解析到日志事实'] },
+    { id: 'mechanism', label: '机制候选', status: candidates.length ? 'checked' : 'partial',
+      findingIds: [], missing: candidates.length ? [] : ['没有匹配的机制候选'] },
+    { id: 'association', label: '会话与时间线', status: missing.length ? 'partial' : 'checked',
+      findingIds: [], missing },
+    { id: 'reproduction', label: '八字段复现', status: data.reproduction ? 'checked' : 'missing',
+      findingIds: [], missing: data.reproduction ? [] : ['缺少复现报告'] }
+  ];
+}
+function docsCoverage(run: QualityRun, data: DocsData): TaskCoverage[] {
+  const symbols = data.symbols ?? [];
+  const examples = data.examples ?? [];
+  const passed = examples.filter(item => item.status === 'passed').length;
+  const unverified = examples.filter(item => item.status === 'unverified').length;
+  const unsupported = examples.filter(item => item.status === 'unsupported').length;
+  return [
+    { id: 'contracts', label: '公开契约', status: symbols.length ? 'checked' : 'missing',
+      checkedFiles: symbols.length, totalFiles: symbols.length, missing: symbols.length ? [] : ['没有公开契约'] },
+    { id: 'examples', label: '示例编译', status: examples.length === 0 ? 'missing' : unverified || unsupported ? 'partial' : 'checked',
+      checkedFiles: passed, totalFiles: examples.length,
+      missing: unverified || unsupported ? [`${unverified} 个未验证，${unsupported} 个不支持`] : [] },
+    { id: 'site', label: '离线站点', status: data.html ? 'checked' : 'missing',
+      missing: data.html ? [] : ['没有生成 HTML'] }
+  ];
+}
+function generalCoverage(run: QualityRun, data: Record<string, unknown> | undefined): TaskCoverage[] {
+  const status = run.status === 'completed' ? 'checked' : run.status === 'cancelled' ? 'skipped' : 'partial';
+  return [{ id: 'input', label: run.taskType, status, checkedFiles: run.scope.length,
+    totalFiles: run.scope.length, findingIds: run.findings.map(finding => finding.id), missing: run.missing }];
+}
+function artifacts(run: QualityRun, data: Record<string, unknown> | undefined): TaskArtifact[] {
+  if (run.taskType !== 'docs') return [];
+  const items: TaskArtifact[] = [];
+  for (const [key, role, contentType] of [
+    ['html', 'documentation', 'text/html'], ['markdown', 'documentation', 'text/markdown'],
+    ['json', 'documentation', 'application/json']] as const) {
+    if (typeof data?.[key] === 'string' && data[key]) items.push({
+      id: `docs-${key}`, role: role as TaskArtifact['role'], contentType,
+      contentHash: stableHash(data[key])
+    });
+  }
+  if (data?.site) items.push({ id: 'docs-site', role: 'site', contentType: 'application/zip' });
+  return items;
+}
+function gapsOf(run: QualityRun): TaskGap[] {
+  const gaps: TaskGap[] = [
+    ...run.missing.map(text => ({ kind: 'missing' as const, text })),
+    ...run.errors.map(text => ({ kind: 'error' as const, text }))
+  ];
+  if (run.missing.some(text => /截断|truncat/i.test(text)))
+    gaps.push({ kind: 'truncated', text: '汇总输出已截断；完整内容请在单项任务或技术详情中查看' });
+  return gaps;
+}
+function summaryOf(run: QualityRun, data: Record<string, unknown> | undefined): string {
+  if (typeof data?.summary === 'string' && data.summary) return data.summary;
+  if (typeof data?.markdown === 'string' && data.markdown) {
+    const heading = data.markdown.split('\n').find(line => line.trim().startsWith('#'));
+    if (heading) return heading.replace(/^#+\s*/, '').slice(0, 200);
+  }
+  return `${run.taskType} · ${run.status}`;
+}
+
+/** 统一报告投影：只读取已存在的 run，不改变任务结论或证据边界。 */
+export function projectTaskReport(run: QualityRun): TaskReport {
+  const data = (run.data ?? {}) as Record<string, unknown>;
+  const coverage = run.taskType === 'scan' ? scanCoverage(run, data as ScanData) :
+    run.taskType === 'crash' ? crashCoverage(run, data as CrashData) :
+    run.taskType === 'docs' ? docsCoverage(run, data as DocsData) :
+    generalCoverage(run, data);
+  return {
+    schemaVersion: 'ohmate.task-report/1.0',
+    taskId: run.runId,
+    kind: run.taskType,
+    status: run.status,
+    execution: {
+      startedAt: run.startedAt,
+      finishedAt: run.finishedAt,
+      cancelled: run.status === 'cancelled',
+      truncated: run.missing.some(text => /截断|truncat/i.test(text))
+    },
+    coverage,
+    coverageSummary: summarizeCoverage(coverage, run, run.taskType === 'scan' ? data as ScanData : undefined),
+    findings: run.findings,
+    evidence: run.evidence,
+    verification: {
+      status: 'not-run',
+      method: '本次报告未执行同条件复验；请用新报告比较',
+      note: '完成不代表复验通过'
+    },
+    gaps: gapsOf(run),
+    artifacts: artifacts(run, data),
+    summary: summaryOf(run, data)
+  };
+}
+
+/** 将投影附加到 QualityRun；重复调用保持幂等。 */
+export function attachTaskReport<T extends QualityRun>(run: T): T {
+  run.report = projectTaskReport(run);
+  return run;
+}
+
+/** 聚合诊断等非 QualityRun 结果也可复用同一投影。 */
+export interface CoverageReportInput {
+  taskId: string; kind: TaskReportKind; status: RunStatus; startedAt: string; finishedAt: string;
+  scope: string[]; findings: Finding[]; evidence: Evidence[]; missing: string[]; errors: string[];
+  coverage?: { id: string; title: string; status: string; findings?: number; evidence?: number; missing?: string[] }[];
+  summary?: string; artifacts?: TaskArtifact[];
+}
+export function projectCoverageReport(input: CoverageReportInput): TaskReport {
+  const coverage: TaskCoverage[] = (input.coverage ?? []).map(item => ({
+    id: item.id,
+    label: item.title,
+    status: item.status === 'completed' ? 'checked' : item.status === 'skipped' ? 'skipped' :
+      item.status === 'failed' ? 'failed' : 'partial',
+    findingIds: [],
+    missing: item.missing ?? [],
+    metrics: { findings: item.findings ?? 0, evidence: item.evidence ?? 0 }
+  }));
+  const checked = coverage.filter(item => item.status === 'checked').length;
+  return {
+    schemaVersion: 'ohmate.task-report/1.0',
+    taskId: input.taskId,
+    kind: input.kind,
+    status: input.status,
+    execution: { startedAt: input.startedAt, finishedAt: input.finishedAt,
+      cancelled: input.status === 'cancelled', truncated: input.missing.some(text => /截断|truncat/i.test(text)) },
+    coverage,
+    coverageSummary: { checked, total: coverage.length, missing: coverage.length - checked },
+    findings: input.findings,
+    evidence: input.evidence,
+    verification: { status: 'not-run', method: '聚合诊断未执行同条件复验', note: '完成不代表复验通过' },
+    gaps: [...input.missing.map(text => ({ kind: 'missing' as const, text })),
+      ...input.errors.map(text => ({ kind: 'error' as const, text }))],
+    artifacts: input.artifacts ?? [],
+    summary: input.summary ?? `${input.kind} · ${input.status}`
+  };
+}
+
+export interface TaskSpecInput {
+  kind: TaskSpec['kind']; taskId?: string; createdAt?: string;
+  inputs?: TaskSpec['inputs']; scope: TaskSpec['scope']; source: TaskSpec['source'];
+  approval?: Partial<TaskSpec['approval']>; execution?: Partial<TaskSpec['execution']>;
+  metadata?: Record<string, unknown>;
+}
+export function createTaskSpec(input: TaskSpecInput): TaskSpec {
+  return {
+    schemaVersion: 'ohmate.task-spec/1.0',
+    taskId: input.taskId ?? randomUUID(),
+    kind: input.kind,
+    createdAt: input.createdAt ?? new Date().toISOString(),
+    inputs: input.inputs ?? [],
+    scope: input.scope,
+    source: input.source,
+    approval: { required: false, ...input.approval },
+    execution: { modelPolicy: 'none', ...input.execution },
+    metadata: input.metadata
+  };
+}
+/** 同一输入、范围与执行策略共享 specHash；taskId/createdAt 不参与复用判断。 */
+export function taskSpecHash(spec: TaskSpec): string {
+  return stableHash({ ...spec, taskId: undefined, createdAt: undefined });
+}
+
+function taskInputs(payload: Record<string, unknown>): TaskInputRef[] {
+  const inputs: TaskInputRef[] = [];
+  const add = (input: TaskInputRef) => {
+    if (!inputs.some(item => item.role === input.role && item.ref === input.ref))
+      inputs.push(input);
+  };
+  for (const key of ['files', 'qualityFiles'] as const) {
+    const files = payload[key];
+    if (!Array.isArray(files)) continue;
+    for (const item of files) {
+      if (!item || typeof item !== 'object') continue;
+      const file = item as Record<string, unknown>;
+      if (typeof file.file !== 'string') continue;
+      add({ role: 'source', ref: file.file, origin: 'workspace',
+        ...(typeof file.revision === 'string' ? { revision: file.revision } : {}),
+        ...(typeof file.contentHash === 'string' ? { contentHash: file.contentHash } : {}),
+        ...(typeof file.text === 'string' ? { bytes: Buffer.byteLength(file.text) } : {}) });
+    }
+  }
+  const configurations = payload.configurationFiles;
+  if (configurations && typeof configurations === 'object' && !Array.isArray(configurations))
+    for (const [ref, text] of Object.entries(configurations as Record<string, unknown>))
+      if (typeof text === 'string') add({ role: 'config', ref, origin: 'workspace', contentHash: stableHash(text),
+        bytes: Buffer.byteLength(text) });
+  if (typeof payload.text === 'string')
+    add({ role: 'log', ref: 'inline-text', origin: 'imported', contentHash: stableHash(payload.text),
+      bytes: Buffer.byteLength(payload.text) });
+  for (const [key, role] of [['report', 'report'], ['baseline', 'baseline'], ['archive', 'archive']] as const) {
+    const value = payload[key];
+    if (typeof value === 'string') add({ role, ref: value, origin: 'workspace' });
+  }
+  const artifact = payload.artifact;
+  if (artifact && typeof artifact === 'object' && !Array.isArray(artifact)) {
+    const value = artifact as Record<string, unknown>;
+    if (typeof value.input === 'string') add({ role: 'archive', ref: value.input, origin: 'imported' });
+  }
+  if (typeof payload.importPath === 'string') add({ role: 'log', ref: basename(payload.importPath), origin: 'imported' });
+  return inputs;
+}
+
+/** 将运行实际消费的输入、范围与策略登记为 TaskSpec；不复制原始日志正文。 */
+export function attachTaskSpec<T extends QualityRun>(run: T, payload: Record<string, unknown>): T {
+  const spec = createTaskSpec({
+    kind: run.taskType,
+    taskId: run.runId,
+    createdAt: run.startedAt,
+    inputs: taskInputs(payload),
+    scope: {
+      projectId: run.projectId,
+      ...(typeof payload.product === 'string' ? { product: payload.product } : {}),
+      files: run.scope.slice(0, 5000),
+      ...(Array.isArray(payload.changedFiles) ? { changedFiles: payload.changedFiles.filter((value): value is string => typeof value === 'string') } : {}),
+      ...(typeof payload.scanScope === 'string' && ['current-file', 'project'].includes(payload.scanScope)
+        ? { scanScope: payload.scanScope as 'current-file' | 'project' } : {})
+    },
+    source: {
+      // 不复制本机绝对路径；工程身份由 scope.projectId 与 inputHash 绑定。
+      root: 'workspace',
+      ...(typeof run.environment.configurationHash === 'string' ? { configurationHash: run.environment.configurationHash } : {}),
+      ...(typeof run.environment.sourceEpoch === 'number' ? { sourceEpoch: run.environment.sourceEpoch } : {}),
+      ...(typeof run.environment.dependencyEpoch === 'number' ? { dependencyEpoch: run.environment.dependencyEpoch } : {})
+    },
+    execution: { modelPolicy: payload.modelPolicy === 'none' ? 'none' : 'optional' }
+  });
+  run.spec = spec;
+  run.specHash = taskSpecHash(spec);
+  return run;
+}
+
+/** 统一任务收尾：登记 TaskSpec + 投影 TaskReport。 */
+export function finalizeTask<T extends QualityRun>(run: T, payload: Record<string, unknown>): T {
+  attachTaskSpec(run, payload);
+  return attachTaskReport(run);
+}

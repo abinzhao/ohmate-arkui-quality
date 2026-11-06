@@ -1,5 +1,6 @@
 import io.ohmate.ui.*;
 import io.ohmate.service.OhmatePreferences;
+import io.ohmate.service.QualityTask;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
@@ -42,14 +43,11 @@ public class NativeComponentsCheck {
         });
         SwingUtilities.invokeAndWait(() -> {
             var home = new TaskHomePanel(command -> kotlin.Unit.INSTANCE);
-            var cards = cardPanel(home);
-            check(cards != null && cards.getComponentCount() > 1, "home retains multiple responsive card layouts");
-            var accessibility = cards.getAccessibleContext();
-            for (int step = 0; step < cards.getComponentCount(); step++) {
-                check(accessibility.getAccessibleChildrenCount() == 1, "hidden cards must not enter the accessibility tree");
-                check(((Component) accessibility.getAccessibleChild(0)).isVisible(), "accessible child is the active card");
-                ((CardLayout) cards.getLayout()).next(cards);
-            }
+            // 原型首页不再使用欢迎页/指引标签，四个主任务与最近报告是固定结构。
+            for (String name : new String[]{"ohmate.home-check", "ohmate.home-fault", "ohmate.home-docs", "ohmate.home-runtime"})
+                check(named(home, name) instanceof AbstractButton, "home task entry missing: " + name);
+            check(named(home, "ohmate.home-scroll") instanceof JScrollPane, "home keeps one scrollable content column");
+            check(named(home, "ohmate.home-host-hint") != null, "home explains host-owned header and task lifetime");
             var sends = new AtomicInteger(); var stops = new AtomicInteger(); var scopes = new AtomicInteger();
             var composer = new ComposerPanel(() -> { sends.incrementAndGet(); return kotlin.Unit.INSTANCE; },
                 (query, done) -> { done.invoke(java.util.List.of()); return kotlin.Unit.INSTANCE; },
@@ -121,25 +119,16 @@ public class NativeComponentsCheck {
                     check(model.getToolTipText().contains(model.getSelectedItem().toString()), "full model name available when constrained");
                     check(composer.getHeight() < root.getHeight() / 2, "composer leaves content space at " + width);
                     var scope = composer.getScope();
-                    check(scope.getX() >= 0 && scope.getWidth() > 0 && scope.getX() + scope.getWidth() <= send.getX(),
-                        "scope chip stays left of the send button at " + width + " / " + scale);
-                    check(model.getX() >= scope.getX() + scope.getWidth() || model.getY() + model.getHeight() <= scope.getY(),
-                        "model trigger never overlaps the scope chip at " + width + " / " + scale);
+                    var scopeBounds = SwingUtilities.convertRectangle(scope.getParent(), scope.getBounds(), composer);
+                    var sendBounds = SwingUtilities.convertRectangle(send.getParent(), send.getBounds(), composer);
+                    var modelBounds = SwingUtilities.convertRectangle(model.getParent(), model.getBounds(), composer);
+                    check(scope.isVisible() && scopeBounds.x >= 0 && scopeBounds.width > 0 &&
+                        scopeBounds.x + scopeBounds.width <= composer.getWidth(), "scope chip stays inside the composer at " + width + " / " + scale);
+                    check(!scopeBounds.intersects(sendBounds), "scope chip never overlaps the send button at " + width + " / " + scale);
+                    check(!modelBounds.intersects(scopeBounds), "model trigger never overlaps the scope chip at " + width + " / " + scale);
                     for (var control : send.getParent().getComponents())
                         if (control != send && control.isVisible())
                             check(!control.getBounds().intersects(send.getBounds()), "send overlaps " + control.getName() + " at " + width + "/" + scale);
-                    var welcome = (Container) named(root, "ohmate.welcome-title");
-                    for (var label : welcome.getComponents()) {
-                        check(label.getX() >= 0 && label.getX() + label.getWidth() <= welcome.getWidth(), "welcome title contained at " + width + " / " + scale);
-                        if (label instanceof JLabel text)
-                            check(text.getWidth() >= text.getFontMetrics(text.getFont()).stringWidth(text.getText()),
-                                "welcome title text clipped at " + width + "/" + scale);
-                    }
-                    for (String name : new String[]{"ohmate.home-tasks", "ohmate.home-guide-tab"}) {
-                        var tab = (AbstractButton) named(root, name);
-                        check(tab.getWidth() >= tab.getFontMetrics(tab.getFont()).stringWidth(tab.getText()) +
-                            tab.getInsets().left + tab.getInsets().right, "home tab text clipped at " + width + "/" + scale);
-                    }
                     String output = System.getenv("OHMATE_NATIVE_SNAPSHOTS");
                     if (output != null && ((width == 460 && scale == 1) || (width == 260 && scale == 1.5f))) {
                         var image = new java.awt.image.BufferedImage(root.getWidth(), root.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
@@ -491,13 +480,94 @@ public class NativeComponentsCheck {
                 check(io.ohmate.service.QualityInputFiles.INSTANCE.configuration("build-profile.json5") &&
                     io.ohmate.service.QualityInputFiles.INSTANCE.relevant("build-profile.json5"),
                     "project configuration remains a configuration input");
-                for (var page : java.util.List.of(knowledge, extensionPanel, tools, preferences, evolution, documents)) {
+                var checkForm = new CheckFormPanel(scope -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+                var checkRunning = new RunProgressPanel("check", () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+                var checkResult = new CheckResultPanel(row -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
+                    () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+                var checkDetail = new FindingDetailPanel(() -> kotlin.Unit.INSTANCE,
+                    row -> kotlin.Unit.INSTANCE, row -> kotlin.Unit.INSTANCE, row -> kotlin.Unit.INSTANCE);
+                var faultForm = new FaultFormPanel(() -> kotlin.Unit.INSTANCE, path -> kotlin.Unit.INSTANCE,
+                    () -> kotlin.Unit.INSTANCE, (path, kind, size) -> kotlin.Unit.INSTANCE);
+                var faultRunning = new RunProgressPanel("fault", () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+                var faultResult = new FaultResultPanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
+                    () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+                var docsCatalog = new DocsPanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
+                    symbol -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+                var docDetail = new DocDetailPanel(() -> kotlin.Unit.INSTANCE,
+                    (run, symbolId) -> kotlin.Unit.INSTANCE, text -> kotlin.Unit.INSTANCE);
+                var runtimePanel = new RuntimePanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+                var historyPanel = new HistoryPanel(historyTask -> kotlin.Unit.INSTANCE);
+                var settingsHome = new SettingsHomePanel(() -> kotlin.Unit.INSTANCE);
+                java.nio.file.Path uiDir;
+                try { uiDir = java.nio.file.Files.createTempDirectory("ohmate-ui-preferences"); }
+                catch (java.io.IOException failure) { throw new RuntimeException(failure); }
+                try {
+                    var ui = new io.ohmate.service.UiPreferences(uiDir);
+                    check(ui.getState().getNotifyOnDone(), "UI preferences default notify on");
+                    check(!ui.getState().getAiAssist(), "UI preferences default AI off");
+                    ui.update(new io.ohmate.service.UiPreferences.Options(false, "file", true, 7));
+                    var reloaded = new io.ohmate.service.UiPreferences(uiDir);
+                    check(!reloaded.getState().getNotifyOnDone() && reloaded.getState().getDefaultScope().equals("file") &&
+                        reloaded.getState().getAiAssist() && reloaded.getState().getReportRetentionDays() == 7,
+                        "UI preferences persist atomically");
+                    check(java.nio.file.Files.exists(uiDir.resolve(".ohmate/agent/ui.json")), "UI preferences file exists");
+                } finally {
+                    try (var files = java.nio.file.Files.walk(uiDir)) {
+                        files.sorted(java.util.Comparator.reverseOrder()).forEach(path -> {
+                            try { java.nio.file.Files.deleteIfExists(path); } catch (java.io.IOException ignored) { }
+                        });
+                    } catch (java.io.IOException failure) { throw new RuntimeException(failure); }
+                }
+                docsCatalog.setReport(null, new ReportView(docsRun, java.util.List.of(), "", "", java.util.List.of()));
+                docDetail.show(docsRun, docsRun.getAsJsonObject("data").getAsJsonArray("symbols").get(0).getAsJsonObject());
+                var scanRun = com.google.gson.JsonParser.parseString("{\"runId\":\"fixture-scan-1\",\"taskType\":\"scan\",\"status\":\"completed\"," +
+                    "\"startedAt\":\"2026-11-06T10:16:00+08:00\",\"finishedAt\":\"2026-11-06T10:17:42+08:00\",\"inputHash\":\"hash\"," +
+                    "\"environment\":{},\"scope\":[\"a\",\"b\"],\"missing\":[\"未保存缓冲区\"],\"errors\":[],\"evidence\":[],\"findings\":[{" +
+                    "\"id\":\"ARK-1\",\"ruleId\":\"arkui-test\",\"category\":\"state\",\"severity\":\"high\",\"confidence\":0.96," +
+                    "\"file\":\"entry/src/main/ets/pages/Home.ets\",\"range\":{\"start\":0,\"end\":1},\"message\":\"LazyForEach 缺少 keyGenerator\"," +
+                    "\"suggestion\":\"使用稳定 id\",\"applicableVersions\":\"API 26\",\"fixCapability\":\"safe-local\",\"status\":\"open\"," +
+                    "\"evidence\":[\"Home.ets:124 · LazyForEach 仅两个参数\"],\"fixPlan\":{\"file\":\"entry/src/main/ets/pages/Home.ets\"," +
+                    "\"revision\":\"1\",\"contentHash\":\"h\",\"edits\":[{\"start\":0,\"end\":1,\"expectedText\":\"LazyForEach(items)\"," +
+                    "\"newText\":\"LazyForEach(items, key)\"}]}}]}").getAsJsonObject();
+                var scanTask = new QualityTask("scan", false, "scan", false);
+                scanTask.setStatus("completed"); scanTask.setResult(scanRun);
+                var scanFinding = scanRun.getAsJsonArray("findings").get(0).getAsJsonObject();
+                var scanRow = new FindingRow(scanFinding, 1, "entry/src/main/ets/pages/Home.ets:124:3");
+                checkResult.setReport(scanTask, new ReportView(scanRun, java.util.List.of(scanRow), "", "", java.util.List.of()));
+                checkDetail.show(scanRow, scanTask);
+                var crashRun = com.google.gson.JsonParser.parseString("{\"runId\":\"fixture-crash-1\",\"taskType\":\"crash\",\"status\":\"incomplete\"," +
+                    "\"startedAt\":\"2026-11-06T10:15:00+08:00\",\"finishedAt\":\"2026-11-06T10:15:38+08:00\",\"inputHash\":\"hash\",\"environment\":{},\"scope\":[\"fault\"]," +
+                    "\"missing\":[\"缺少 SourceMap\"],\"errors\":[],\"evidence\":[],\"findings\":[],\"data\":{" +
+                    "\"facts\":{\"family\":\"js\",\"errorName\":\"TypeError\",\"message\":\"Cannot read property length of undefined\",\"sessionId\":\"s1\",\"frames\":[]}," +
+                    "\"candidates\":[{\"pattern\":{\"id\":\"p1\",\"name\":\"异步数据未就绪\",\"cause\":\"缓存尚未 hydrate\",\"fix\":\"补齐空态\"}," +
+                    "\"confidence\":0.85,\"evidenceIds\":[\"fact:message\"]}],\"top1\":{\"pattern\":{\"id\":\"p1\",\"name\":\"异步数据未就绪\"}," +
+                    "\"confidence\":0.85,\"evidenceIds\":[\"fact:message\"]},\"ai\":{\"status\":\"not-configured\"}," +
+                    "\"reproduction\":{\"environment\":\"Pixel 8\",\"build\":\"release\",\"session\":\"s1\",\"triggerPath\":\"冷启动\",\"expected\":\"空态\"," +
+                    "\"actual\":\"TypeError\",\"evidence\":\"3 帧\",\"next\":\"补 SourceMap\"},\"association\":{\"status\":\"unavailable\",\"missing\":[\"会话\"]}}}").getAsJsonObject();
+                var crashTask = new QualityTask("crash", false, "crash", false);
+                crashTask.setStatus("incomplete"); crashTask.setResult(crashRun);
+                faultResult.setReport(crashTask, new ReportView(crashRun, java.util.List.of(), "", "", java.util.List.of()));
+                var layoutPages = new java.util.ArrayList<JComponent>(java.util.List.of(
+                    knowledge, extensionPanel, tools, preferences, evolution, documents,
+                    home, checkForm, checkRunning, checkResult, checkDetail, faultForm, faultRunning, faultResult,
+                    docsCatalog, docDetail, runtimePanel, historyPanel, settingsHome));
+                for (var page : layoutPages) {
                     frame.setContentPane(page);
                     for (boolean dark : new boolean[]{false, true}) for (float scale : new float[]{1f, 1.25f, 1.5f}) for (int width : new int[]{260, 460, 920}) {
-                        com.intellij.ui.JBColor.setDark(dark); UIManager.put("Label.font", baseFont.deriveFont(baseFont.getSize2D() * scale));
+                        com.intellij.ui.JBColor.setDark(dark); com.intellij.ui.scale.JBUIScale.setUserScaleFactor(scale);
+                        UIManager.put("Label.font", baseFont.deriveFont(baseFont.getSize2D() * scale));
                         SwingUtilities.updateComponentTreeUI(page);
                         frame.setSize(width, 860); frame.validate(); layout(page);
                         verifyButtons(page);
+                        String snapshots = System.getenv("OHMATE_NATIVE_SNAPSHOTS");
+                        if (snapshots != null && width == 460 && scale == 1f && !dark) {
+                            var image = new java.awt.image.BufferedImage(page.getWidth(), Math.max(1, page.getHeight()),
+                                java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                            var graphics = image.createGraphics(); page.printAll(graphics); graphics.dispose();
+                            String label = page.getName() == null ? page.getClass().getSimpleName() : page.getName();
+                            try { javax.imageio.ImageIO.write(image, "png", java.nio.file.Path.of(snapshots, "page-" + label + ".png").toFile()); }
+                            catch (java.io.IOException failure) { throw new RuntimeException(failure); }
+                        }
                     }
                 }
             } finally { com.intellij.ui.scale.JBUIScale.setUserScaleFactor(1f); composer.dispose(); frame.dispose(); }

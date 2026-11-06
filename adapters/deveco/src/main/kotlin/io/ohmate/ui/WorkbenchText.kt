@@ -11,7 +11,8 @@ object WorkbenchText {
     fun text(zh: String, en: String): String = if (isChinese) zh else en
     private val labels = mapOf(
         "product / target API 未确定" to "Product / target API is undetermined",
-        "工程扫描" to "Project scan", "当前文件" to "Current file", "组件文档" to "Component docs",
+        "工程扫描" to "Project scan", "当前文件" to "Current file", "组件用法" to "Component usage", "组件文档" to "Component docs",
+        "分析故障" to "Analyze a fault",
         "Crash 分析" to "Crash analysis", "工程配置" to "Project configuration", "质量接入" to "Quality integration",
         "构建检查" to "Build check", "设置" to "Settings", "工程记忆" to "Project memory",
         "工程规则" to "Project rules", "取消任务" to "Cancel task", "重新执行" to "Run again",

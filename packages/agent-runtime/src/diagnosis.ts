@@ -1,8 +1,9 @@
 import { contentHash, stableHash, type Evidence, type Finding, type QualityRun, type RunStatus, type TextSnapshot } from '@ohmate/contracts';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { discoverFiles, projectContext, redact, type ProjectContext } from '@ohmate/core';
+import { discoverFiles, projectContext, projectCoverageReport, redact, type ProjectContext } from '@ohmate/core';
 import type { AnalysisExecutor } from './session/analysis.js';
+import type { TaskReport } from '@ohmate/contracts';
 
 export const DIAGNOSIS_SCHEMA_VERSION = 'ohmate.diagnosis/1';
 export const DIAGNOSIS_POLICY = 'deterministic-only/1';
@@ -38,6 +39,8 @@ export interface DiagnosisReport {
   missing: string[]; errors: string[];
   coverage: DiagnosisCoverage[];
   truncation: { findings: number; evidence: number; evidenceChars: number };
+  /** 与 IDE/CLI 共用的报告投影；coverage/findings 已做同样截断。 */
+  report: TaskReport;
 }
 const DEFAULT_LIMITS: DiagnosisLimits = { maxFindings: 400, maxEvidence: 300, maxEvidenceChars: 2000 };
 const MAX_SOURCE_FILES = 1000;
@@ -189,19 +192,32 @@ export async function runDiagnosis(analyze: AnalysisExecutor, input: DiagnosisIn
   if (signal.aborted) status = 'cancelled';
   else if (!executed.length) status = 'failed';
   else if (executed.some(item => item.status !== 'completed') || missing.length || errors.length) status = 'incomplete';
+  const finishedAt = new Date().toISOString();
+  const boundedFindings = uniqueFindings.slice(0, limits.maxFindings);
+  const boundedEvidence = uniqueEvidence.slice(0, limits.maxEvidence).map(item => ({ ...item,
+    result: item.result.length > limits.maxEvidenceChars ? `${item.result.slice(0, limits.maxEvidenceChars)}…[截断]` : item.result }));
+  const report = projectCoverageReport({
+    taskId: stableHash({ policy: DIAGNOSIS_POLICY, projectId: context?.projectId ?? contentHash(input.projectRoot) }).slice(0, 16),
+    kind: 'diagnosis', status, startedAt, finishedAt,
+    scope: [...new Set([...(context?.modules.map(module => module.path) ?? []),
+      ...uniqueFindings.map(finding => finding.file)])].slice(0, 5000),
+    findings: boundedFindings, evidence: boundedEvidence, missing: bounded(missing), errors: bounded(errors),
+    coverage: coverage.map(item => ({ id: item.id, title: item.title, status: item.status,
+      findings: item.findings, evidence: item.evidence, missing: item.missing })),
+    summary: `聚合诊断 · ${status}`
+  });
   return {
     schemaVersion: DIAGNOSIS_SCHEMA_VERSION, modelPolicy: 'none', policy: DIAGNOSIS_POLICY,
     projectId: context?.projectId ?? contentHash(input.projectRoot),
     inputHash: stableHash({ policy: DIAGNOSIS_POLICY, question: input.question ?? null, product: input.product ?? null,
       changedFiles: input.changedFiles ?? null, modelPolicy: 'none',
       runs: coverage.map(item => [item.id, item.status, item.inputHash]) }),
-    status, startedAt, finishedAt: new Date().toISOString(), product: input.product ?? null,
+    status, startedAt, finishedAt, product: input.product ?? null,
     scope: [...new Set([...(context?.modules.map(module => module.path) ?? []),
       ...uniqueFindings.map(finding => finding.file)])].slice(0, 5000),
-    findings: uniqueFindings.slice(0, limits.maxFindings),
-    evidence: uniqueEvidence.slice(0, limits.maxEvidence).map(item => ({ ...item,
-      result: item.result.length > limits.maxEvidenceChars ? `${item.result.slice(0, limits.maxEvidenceChars)}…[截断]` : item.result })),
-    missing: bounded(missing), errors: bounded(errors), coverage, truncation
+    findings: boundedFindings,
+    evidence: boundedEvidence,
+    missing: bounded(missing), errors: bounded(errors), coverage, truncation, report
   };
 }
 function bounded(values: string[]): string[] {

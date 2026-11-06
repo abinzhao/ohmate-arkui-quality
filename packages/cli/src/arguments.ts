@@ -3,6 +3,7 @@ const definitions: Record<string, { flags?: string; values?: string; min?: numbe
   diagnose: { values: 'product changed input artifact artifact-input baseline' },
   'docs catalog': { values: 'source offset limit' }, 'docs search': { values: 'source', min: 1, max: 1 },
   'docs read': { values: 'source hash start end', min: 1, max: 1 },
+  'report summary': { values: 'input' },
   'rules catalog': { values: 'offset limit' }, 'rules read': { values: 'hash', min: 1, max: 1 },
   analyze: { values: 'input kind', flags: 'no-model' }, probe: {}, agent: { flags: 'events', values: 'prompt model skill thread' },
   build: { values: 'product mode', flags: 'apply' }, sync: { values: 'product mode', flags: 'apply' },

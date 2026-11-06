@@ -17,16 +17,16 @@ import {
 
 export interface PanelModule { id: string; title: string; subtitle: string; symbol: Resource }
 export const PANEL_MODULES: PanelModule[] = [
-  { id: 'overview', title: '设备与应用', subtitle: '构建身份 · 设备信息 · 提单模板', symbol: $r('sys.symbol.info_circle') },
-  { id: 'environment', title: '环境与配置', subtitle: '环境切换 · 功能开关 · 呈现态', symbol: $r('sys.symbol.gearshape') },
-  { id: 'network', title: '网络', subtitle: '请求详情 · Mock · 构造与重放', symbol: $r('sys.symbol.ohos_wifi') },
-  { id: 'data', title: '数据与状态', subtitle: '本地数据 · 状态映射 · 组件树', symbol: $r('sys.symbol.square_stack_3d') },
-  { id: 'logs', title: '日志', subtitle: '实时日志 · 组合过滤 · 导出', symbol: $r('sys.symbol.doc_text') },
-  { id: 'performance', title: '性能与内存', subtitle: '指标曲线 · 耗时 · Heap 快照', symbol: $r('sys.symbol.waveform_path_circle') },
-  { id: 'web', title: 'Web 调试', subtitle: '授权页面 · vConsole · 日志桥接', symbol: $r('sys.symbol.globe_badge_message') },
-  { id: 'timeline', title: '轨迹与问题', subtitle: '事件时间轴 · Crash · 只读回放', symbol: $r('sys.symbol.clock') },
-  { id: 'storage', title: '存储管理', subtitle: '分类清理 · 备份 · 恢复默认', symbol: $r('sys.symbol.trash') },
-  { id: 'plugins', title: '扩展模块', subtitle: '宿主插件 · 权限 · 生命周期', symbol: $r('sys.symbol.puzzle') }
+  { id: 'overview', title: '设备与应用', subtitle: '查看当前设备和应用版本', symbol: $r('sys.symbol.info_circle') },
+  { id: 'environment', title: '环境与配置', subtitle: '切换环境、开关和显示设置', symbol: $r('sys.symbol.gearshape') },
+  { id: 'network', title: '网络与模拟', subtitle: '查看请求、模拟返回', symbol: $r('sys.symbol.ohos_wifi') },
+  { id: 'data', title: '数据与状态', subtitle: '查看页面数据和组件结构', symbol: $r('sys.symbol.square_stack_3d') },
+  { id: 'logs', title: '日志', subtitle: '按级别筛选运行日志', symbol: $r('sys.symbol.doc_text') },
+  { id: 'performance', title: '性能与内存', subtitle: '查看 FPS、卡顿和内存', symbol: $r('sys.symbol.waveform_path_circle') },
+  { id: 'web', title: 'Web 调试', subtitle: '调试已授权的 Web 页面', symbol: $r('sys.symbol.globe_badge_message') },
+  { id: 'timeline', title: '轨迹与问题', subtitle: '回看事件和崩溃', symbol: $r('sys.symbol.clock') },
+  { id: 'storage', title: '存储管理', subtitle: '查看和清理本地存储', symbol: $r('sys.symbol.trash') },
+  { id: 'plugins', title: '扩展模块', subtitle: '管理调试插件', symbol: $r('sys.symbol.puzzle') }
 ];
 
 class PanelFrame extends FrameCallback {

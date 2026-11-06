@@ -74,17 +74,20 @@ try {
   if (locate('ohmate.fullscreen').bounds[1] > height * .25) tap('ohmate.fullscreen');
   for (let i = 0; i < 4 && !read().some(n => n.id?.startsWith('ohmate.module.')); i++) back();
   top();
+  // Let the panel open transition and the floating entry hide animation settle.
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1200);
   screenshot('debug-home');
   for (const [module, expected] of [
     ['network', '构造请求'], ['logs', '搜索日志'], ['performance', '系统性能事件'], ['timeline', '系统 Crash'],
     ['overview', '本次调试会话'], ['data', '本地资源'], ['web', '尚未注册 ArkWeb。宿主需转发页面和 SPA 导航边界。'],
-    ['environment', '运行环境'], ['storage', '全部'], ['plugins', '宿主演示模块']
+    ['environment', '环境与配置'], ['storage', '全部'], ['plugins', '宿主演示模块']
   ]) {
     tap('ohmate.module.' + module, true);
     if (module === 'plugins') {
       assert.ok(read().some(n => n.text?.includes('demo.')), 'Demo extension must be registered');
     } else locate(expected, true);
     record('module-' + module);
+    screenshot('module-' + module);
     if (module === 'network') {
       tap('构造请求', true); locate('适配器 ID');
       back(); locate('构造请求'); record('request-editor-back');
@@ -101,9 +104,6 @@ try {
         record('real-request-replay');
         back(); top();
       }
-    }
-    if (module === 'overview') {
-      tap('导出信息', true); locate('另存文件'); record('device-export');
     }
     if (module === 'performance') screenshot('debug-performance');
     if (operations && module === 'performance') {
@@ -137,6 +137,12 @@ try {
     top();
     locate('ohmate.module.network', true);
   }
+  // Export last so the in-app "save file" banner does not cover module screenshots.
+  tap('ohmate.module.overview', true);
+  locate('本次调试会话', true);
+  tap('导出信息', true);
+  locate('另存文件');
+  record('device-export');
   tap('ohmate.close');
   if (!operations) {
   tap('FaultLab', true);

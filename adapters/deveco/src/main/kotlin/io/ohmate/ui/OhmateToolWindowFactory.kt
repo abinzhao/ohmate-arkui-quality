@@ -49,10 +49,13 @@ class OhmateToolWindowFactory : ToolWindowFactory {
             WorkbenchTitleAction(id, zh, en, icon, selected = selected) { run() }
         toolWindow.setTitleActions(listOf(
             WorkbenchTitleAction("ohmate.back", "返回 · Esc", "Back · Esc", "arrow-left", panel::canGoBack) { panel.back() },
-            action("ohmate.open-history", "任务历史", "Task history", "panel", panel::historyVisible, controller::showHistory),
-            action("ohmate.new-task", "新会话", "New session", "pen", run = controller::newTask),
-            action("ohmate.open-documents", "组件文档", "Component docs", "book", { panel.page == "documents" }, controller::showDocuments),
-            action("ohmate.open-settings", "设置", "Settings", "settings", { panel.page == "settings" }, controller::showSettings)
+            action("ohmate.open-history", "历史报告", "History", "panel", panel::historyVisible, controller::showHistory),
+            action("ohmate.new-task", "新任务", "New task", "pen", run = controller::newTask),
+            action("ohmate.open-documents", "组件用法", "Component usage", "book",
+                { panel.page == "docs" || panel.page == "docs-detail" }, controller::showDocuments),
+            action("ohmate.open-settings", "设置", "Settings", "settings",
+                { panel.page == "settings-home" || panel.page == "settings" }, controller::showSettings),
+            action("ohmate.more", "更多", "More", "more", run = { controller.moreMenu(toolWindow.component) })
         ))
         controller.initialize()
     }

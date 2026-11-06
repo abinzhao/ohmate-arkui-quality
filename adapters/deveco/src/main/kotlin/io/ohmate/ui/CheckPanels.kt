@@ -1,0 +1,712 @@
+package io.ohmate.ui
+
+import com.google.gson.JsonObject
+import com.intellij.ui.components.JBList
+import com.intellij.ui.components.JBScrollPane
+import com.intellij.util.ui.JBUI
+import io.ohmate.service.QualityTask
+import java.awt.*
+import java.awt.event.KeyEvent
+import javax.swing.*
+
+/** 检查代码：先选范围，再运行；未保存内容不会进入磁盘快照。 */
+class CheckFormPanel(private val start: (String) -> Unit, private val back: () -> Unit) :
+    WorkbenchPage("check-form", "ohmate.check-form-scroll") {
+    private var scope = "project"
+    private val segment = object : JPanel(GridLayout(1, 3, JBUI.scale(2), 0)) {
+        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+        override fun paintComponent(g: Graphics) {
+            val copy = g.create() as Graphics2D
+            copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            copy.color = WorkbenchStyles.card
+            copy.fillRoundRect(0, 0, width, height, JBUI.scale(16), JBUI.scale(16))
+            copy.color = WorkbenchStyles.line
+            copy.drawRoundRect(0, 0, width - 1, height - 1, JBUI.scale(16), JBUI.scale(16))
+            copy.dispose(); super.paintComponent(g)
+        }
+    }.apply {
+        isOpaque = false; border = JBUI.Borders.empty(3)
+        val group = ButtonGroup()
+        listOf("file" to WorkbenchKit.text("当前文件", "File"),
+            "project" to WorkbenchKit.text("整个工程", "Project"),
+            "changed" to WorkbenchKit.text("本次修改", "Changes")).forEach { (key, label) ->
+            val button = SegmentButton(label, key == scope).apply {
+                name = "ohmate.check-scope-$key"
+                toolTipText = when (key) {
+                    "file" -> WorkbenchKit.text("仅检查当前编辑器文件", "Check only the current editor file")
+                    "project" -> WorkbenchKit.text("检查工程内全部 ArkTS / TS 文件", "Check all ArkTS / TS files in the project")
+                    else -> WorkbenchKit.text("检查未提交变更", "Check uncommitted changes")
+                }
+                addActionListener { select(key) }
+            }
+            group.add(button); add(button)
+        }
+    }
+    private val scopeLabel = JLabel("").apply {
+        font = WorkbenchStyles.font(9.5f); foreground = WorkbenchStyles.tertiary
+    }
+    private val note = WorkbenchKit.note("alert", "", WorkbenchStyles.warning, "ohmate.check-unsaved").apply { isVisible = false }
+
+    init {
+        val options = WorkbenchKit.vertical().apply {
+            add(WorkbenchKit.option(true, WorkbenchKit.text("常见问题", "Common problems"),
+                WorkbenchKit.text("推荐", "Recommended")))
+            add(WorkbenchKit.option(scope == "changed", WorkbenchKit.text("修改影响", "Change impact"),
+                WorkbenchKit.text("随本次修改自动包含", "Included with changed files")))
+        }
+        val field = WorkbenchKit.vertical().apply {
+            add(object : JPanel(BorderLayout()) {
+                override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+            }.apply {
+                isOpaque = false
+                add(WorkbenchKit.label(WorkbenchKit.text("检查内容", "What to check"), 9.5f, false, WorkbenchStyles.muted), BorderLayout.WEST)
+                add(scopeLabel, BorderLayout.EAST)
+            })
+            add(WorkbenchKit.gap(4))
+            add(options)
+        }
+        val content = WorkbenchKit.vertical().apply {
+            add(WorkbenchKit.breadcrumb(WorkbenchKit.text("检查代码", "Check code")))
+            add(WorkbenchKit.gap(6))
+            add(WorkbenchKit.title(WorkbenchKit.text("选择检查范围", "Choose what to check")))
+            add(WorkbenchKit.gap(3))
+            add(WorkbenchKit.description(WorkbenchKit.text(
+                "选择范围后开始。未保存的文件不会被检查。",
+                "Choose a scope to start. Unsaved files are not checked.")))
+            add(WorkbenchKit.gap(11))
+            add(segment)
+            add(WorkbenchKit.gap(11))
+            add(field)
+            add(note)
+            add(WorkbenchKit.gap(9))
+            add(WorkbenchKit.primary(WorkbenchKit.text("开始检查", "Start check"), "scan", "ohmate.check-start") { start(scope) }
+                .apply { maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height) })
+            add(WorkbenchKit.gap(6))
+            add(WorkbenchKit.soft(WorkbenchKit.text("只检查当前文件", "Check only this file"), "file-code",
+                "ohmate.check-file-start") { start("file") }.apply { maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height) })
+            add(WorkbenchKit.gap(8))
+            add(WorkbenchKit.note("info", WorkbenchKit.text(
+                "不需要配置模型。AI 辅助默认关闭，本地检查也能给出完整结果。",
+                "No model is required. AI assistance is off by default; local checks still give complete results."), WorkbenchStyles.accent))
+        }
+        fill(content)
+    }
+
+    fun update(selected: String, unsavedCount: Int, changedCount: Int) {
+        scope = selected
+        segment.components.filterIsInstance<SegmentButton>().forEach {
+            it.setSegmentSelected(it.name == "ohmate.check-scope-$selected")
+        }
+        scopeLabel.text = when (selected) {
+            "file" -> WorkbenchKit.text("当前文件", "Current file")
+            "changed" -> WorkbenchKit.text("本次修改 · $changedCount 个文件", "Changes · $changedCount files")
+            else -> WorkbenchKit.text("整个工程", "Whole project")
+        }
+        (segment.getComponent(2) as? SegmentButton)?.text =
+            if (changedCount > 0) WorkbenchKit.text("本次修改 $changedCount", "Changes $changedCount")
+            else WorkbenchKit.text("本次修改", "Changes")
+        note.isVisible = unsavedCount > 0
+        (note.getComponent(1) as? QualityText)?.text = WorkbenchKit.text(
+            "$unsavedCount 个文件还没保存，本次会跳过它们的改动。",
+            "$unsavedCount files are unsaved; their changes are skipped.")
+        note.revalidate(); revalidate(); repaint()
+    }
+
+    private fun select(key: String) {
+        scope = key
+        segment.components.filterIsInstance<SegmentButton>().forEach {
+            it.setSegmentSelected(it.name == "ohmate.check-scope-$key")
+        }
+        scopeLabel.text = when (key) {
+            "file" -> WorkbenchKit.text("当前文件", "Current file")
+            "changed" -> WorkbenchKit.text("本次修改", "Changes")
+            else -> WorkbenchKit.text("整个工程", "Whole project")
+        }
+    }
+
+    /** 原型 scope-seg：选中项白底并加轻微投影，未选中项保持透明。 */
+    private class SegmentButton(text: String, selected: Boolean) : JToggleButton(text, selected) {
+        init {
+            isOpaque = false; isContentAreaFilled = false; isBorderPainted = false; isFocusPainted = false
+            font = WorkbenchStyles.font(10.5f, selected); border = JBUI.Borders.empty(6, 4)
+            putClientProperty("ohmate.segment", true)
+        }
+        override fun updateUI() { super.updateUI(); font = WorkbenchStyles.font(10.5f, isSelected) }
+        override fun paintComponent(g: Graphics) {
+            val copy = g.create() as Graphics2D
+            copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            if (isSelected) {
+                copy.color = WorkbenchStyles.surface
+                copy.fillRoundRect(0, 0, width, height, JBUI.scale(12), JBUI.scale(12))
+                copy.color = WorkbenchStyles.line
+                copy.drawRoundRect(0, 0, width - 1, height - 1, JBUI.scale(12), JBUI.scale(12))
+            }
+            if (isFocusOwner) {
+                copy.color = WorkbenchStyles.accent; copy.stroke = BasicStroke(JBUI.scale(1.4f))
+                copy.drawRoundRect(1, 1, width - 3, height - 3, JBUI.scale(12), JBUI.scale(12))
+            }
+            foreground = if (isSelected) WorkbenchStyles.text else WorkbenchStyles.muted
+            copy.dispose(); super.paintComponent(g)
+        }
+        fun setSegmentSelected(value: Boolean) {
+            isSelected = value
+            font = WorkbenchStyles.font(10.5f, value)
+            repaint()
+        }
+    }
+}
+
+/** 检查 / 故障 / 文档共用的运行阶段页；百分比来自任务上报，不显示虚构耗时。 */
+class RunProgressPanel(private val kind: String, private val stop: () -> Unit,
+                       private val back: () -> Unit) : WorkbenchPage("$kind-running", "ohmate.$kind-running-scroll") {
+    private val heading = WorkbenchKit.title("")
+    private val description = WorkbenchKit.description("")
+    private val progressText = WorkbenchKit.label("", 10f, false, WorkbenchStyles.tertiary)
+    private val bar = RunBar()
+    private val stages = WorkbenchKit.vertical()
+    private val stream = QualityText("", 9.5f).apply {
+        foreground = Color(0xC9, 0xD1, 0xDC); background = Color(0x1C, 0x20, 0x28); isOpaque = true
+        border = JBUI.Borders.empty(8, 9); font = Font(Font.MONOSPACED, Font.PLAIN, WorkbenchStyles.font(9.5f).size)
+    }
+    private val stageRows = ArrayList<StageRow>()
+    private val labels = when (kind) {
+        "check" -> listOf(
+            WorkbenchKit.text("读取文件", "Read files") to WorkbenchKit.text("20 个文件", "20 files"),
+            WorkbenchKit.text("检查代码", "Check code") to WorkbenchKit.text("9 类常见问题", "9 common checks"),
+            WorkbenchKit.text("整理结果", "Rank results") to WorkbenchKit.text("按优先级排序", "By priority"),
+            WorkbenchKit.text("生成报告", "Build report") to WorkbenchKit.text("保存在本机", "Stored locally"))
+        "fault" -> listOf(
+            WorkbenchKit.text("识别日志类型", "Identify log type") to "faultlog",
+            WorkbenchKit.text("读取关键调用", "Read key frames") to WorkbenchKit.text("3 个业务帧", "3 app frames"),
+            WorkbenchKit.text("匹配已知原因", "Match known causes") to WorkbenchKit.text("本地知识库", "Local knowledge"),
+            WorkbenchKit.text("生成排查报告", "Build report") to WorkbenchKit.text("保存在本机", "Stored locally"))
+        else -> listOf(
+            WorkbenchKit.text("读取源码与 SDK 声明", "Read source and SDK declarations") to WorkbenchKit.text("本地", "Local"),
+            WorkbenchKit.text("提取公开契约", "Extract public contracts") to WorkbenchKit.text("AST", "AST"),
+            WorkbenchKit.text("编译验证示例", "Compile verification examples") to WorkbenchKit.text("Hvigor", "Hvigor"),
+            WorkbenchKit.text("生成文档站点", "Generate the documentation site") to WorkbenchKit.text("同源", "Same source"))
+    }
+
+    init {
+        heading.text = when (kind) {
+            "check" -> WorkbenchKit.text("正在检查代码", "Checking code")
+            "fault" -> WorkbenchKit.text("正在分析故障", "Analyzing the fault")
+            else -> WorkbenchKit.text("正在生成组件用法", "Generating component usage")
+        }
+        description.text = when (kind) {
+            "check" -> WorkbenchKit.text("检查在后台进行，你可以继续看代码。完成后会通知你。",
+                "The check runs in the background. Keep reading code; you will be notified when it finishes.")
+            "fault" -> WorkbenchKit.text("日志在本机读取，不会自动上传。", "Logs are read locally and are not uploaded automatically.")
+            else -> WorkbenchKit.text("契约与示例来自当前工程源码；编译状态单独记录。",
+                "Contracts and examples come from the current project; compilation status is separate.")
+        }
+        labels.forEach { (label, detail) -> StageRow(label, detail).also { stageRows.add(it); stages.add(it) } }
+        val card = object : JPanel(BorderLayout(0, JBUI.scale(8))) {
+            override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+            override fun paintComponent(g: Graphics) {
+                val copy = g.create() as Graphics2D
+                copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+                copy.color = WorkbenchStyles.surface
+                copy.fillRoundRect(0, 0, width, height, JBUI.scale(18), JBUI.scale(18))
+                copy.color = WorkbenchStyles.line
+                copy.drawRoundRect(0, 0, width - 1, height - 1, JBUI.scale(18), JBUI.scale(18))
+                copy.dispose(); super.paintComponent(g)
+            }
+        }.apply {
+            isOpaque = false; border = JBUI.Borders.empty(11)
+            add(object : JPanel(BorderLayout()) {
+                override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+            }.apply {
+                isOpaque = false
+                add(WorkbenchKit.label(WorkbenchKit.text("阶段", "Stage"), 10f, true, WorkbenchStyles.text), BorderLayout.WEST)
+                add(progressText, BorderLayout.EAST)
+            }, BorderLayout.NORTH)
+            add(object : JPanel(BorderLayout(0, JBUI.scale(10))) {
+                override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+            }.apply {
+                isOpaque = false
+                add(bar, BorderLayout.NORTH); add(stages, BorderLayout.CENTER)
+            }, BorderLayout.CENTER)
+        }
+        val content = WorkbenchKit.vertical().apply {
+            add(WorkbenchKit.breadcrumb(
+                when (kind) {
+                    "check" -> WorkbenchKit.text("检查代码", "Check code")
+                    "fault" -> WorkbenchKit.text("分析故障", "Analyze a fault")
+                    else -> WorkbenchKit.text("组件用法", "Component usage")
+                }, WorkbenchKit.text("进行中", "In progress")))
+            add(WorkbenchKit.gap(6))
+            add(heading)
+            add(WorkbenchKit.gap(3))
+            add(description)
+            add(WorkbenchKit.gap(11))
+            add(card)
+            add(WorkbenchKit.gap(10))
+            add(stream)
+            add(WorkbenchKit.gap(9))
+            add(WorkbenchKit.ghost(WorkbenchKit.text(
+                when (kind) {
+                    "check" -> "停止检查"
+                    "fault" -> "停止分析"
+                    else -> "停止生成"
+                },
+                when (kind) {
+                    "check" -> "Stop check"
+                    "fault" -> "Stop analysis"
+                    else -> "Stop generating"
+                }), "stop", "ohmate.$kind-stop", stop))
+            add(WorkbenchKit.gap(8))
+            add(WorkbenchKit.note("info", WorkbenchKit.text(
+                "停止后不会给出完整结论，已经完成的部分会保留。",
+                "Stopping skips the remaining steps; completed observations are kept.")))
+        }
+        fill(content)
+    }
+
+    fun update(task: QualityTask) {
+        val progress = task.progress.coerceIn(0.0, 1.0)
+        val stage = if (progress <= 0) 0 else minOf(labels.lastIndex, (progress * labels.size).toInt())
+        stageRows.forEachIndexed { index, row ->
+            row.state = when {
+                index < stage -> "done"
+                index == stage -> "active"
+                else -> "pending"
+            }
+            row.repaint()
+        }
+        bar.value = if (progress <= 0) 0.04 else progress
+        progressText.text = if (progress > 0) "${(progress * 100).toInt()}%" else WorkbenchKit.text("进行中", "Running")
+        stream.text = buildString {
+            append(WorkbenchKit.text("当前 · ", "Now · ")).append(stageRows.getOrNull(stage)?.label ?: heading.text)
+            if (task.message.isNotBlank()) append("\n").append(WorkbenchText.localize(task.message))
+            append("\n").append(WorkbenchKit.text("已经完成的部分会保留；结果以最终报告为准。",
+                "Completed parts are kept; the final report is authoritative."))
+        }
+        stream.caretPosition = 0
+    }
+
+    private inner class StageRow(val label: String, val detail: String) : JPanel(BorderLayout(JBUI.scale(7), 0)) {
+        var state = "pending"
+        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+        init {
+            isOpaque = false; border = JBUI.Borders.empty(5, 2)
+            add(object : JComponent() {
+                override fun getPreferredSize() = JBUI.size(14, 14)
+                override fun paintComponent(g: Graphics) {
+                    val copy = g.create() as Graphics2D
+                    copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+                    val size = JBUI.scale(14)
+                    when (state) {
+                        "done" -> {
+                            copy.color = WorkbenchStyles.tint(WorkbenchStyles.success); copy.fillOval(0, 0, size, size)
+                            copy.color = WorkbenchStyles.success; copy.stroke = BasicStroke(JBUI.scale(1.4f))
+                            copy.drawLine(JBUI.scale(3), size / 2, size / 2, size - JBUI.scale(4))
+                            copy.drawLine(size / 2, size - JBUI.scale(4), size - JBUI.scale(3), JBUI.scale(4))
+                        }
+                        "active" -> {
+                            copy.color = WorkbenchStyles.accent; copy.stroke = BasicStroke(JBUI.scale(1.4f))
+                            copy.drawOval(1, 1, size - 2, size - 2)
+                            copy.fillOval(size / 2 - JBUI.scale(2), 0, JBUI.scale(4), JBUI.scale(4))
+                        }
+                        else -> {
+                            copy.color = WorkbenchStyles.strongLine; copy.drawOval(1, 1, size - 2, size - 2)
+                        }
+                    }
+                    copy.dispose()
+                }
+            }, BorderLayout.WEST)
+            add(QualityText(label, 10.5f).apply { name = "ohmate.stage-label" }, BorderLayout.CENTER)
+            add(WorkbenchKit.label(detail, 9f, false, WorkbenchStyles.tertiary), BorderLayout.EAST)
+        }
+        override fun paintComponent(g: Graphics) {
+            super.paintComponent(g)
+            val text = getComponent(1) as? QualityText
+            text?.foreground = when (state) {
+                "done" -> WorkbenchStyles.muted
+                "active" -> WorkbenchStyles.text
+                else -> WorkbenchStyles.tertiary
+            }
+        }
+    }
+}
+
+/** 4px 进度条；数值来自任务上报。 */
+private class RunBar : JComponent() {
+    var value = 0.0
+        set(value) { field = value.coerceIn(0.0, 1.0); repaint() }
+    override fun getPreferredSize() = Dimension(0, JBUI.scale(4))
+    override fun getMaximumSize() = Dimension(Int.MAX_VALUE, JBUI.scale(4))
+    override fun paintComponent(g: Graphics) {
+        val copy = g.create() as Graphics2D
+        copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+        copy.color = WorkbenchStyles.card
+        copy.fillRoundRect(0, 0, width, height, height, height)
+        copy.color = WorkbenchStyles.accent
+        copy.fillRoundRect(0, 0, (width * value).toInt().coerceAtLeast(JBUI.scale(3)), height, height, height)
+        copy.dispose()
+    }
+}
+
+/** 检查结果：执行、覆盖、发现、复验四个事实分开显示，不压成单一绿灯。 */
+class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
+                       private val export: () -> Unit, private val recheck: () -> Unit,
+                       private val back: () -> Unit, private val fullReport: () -> Unit = {}) :
+    WorkbenchPage("check-result", "ohmate.check-result-scroll") {
+    private val heading = WorkbenchKit.title("")
+    private val crumbs = WorkbenchKit.vertical()
+    private val description = WorkbenchKit.description("")
+    private val strip = WorkbenchKit.vertical()
+    private val filters = WorkbenchKit.horizontal()
+    private val list = JBList(DefaultListModel<FindingRow>()).apply {
+        name = "ohmate.check-findings"; selectionMode = ListSelectionModel.SINGLE_SELECTION
+        isOpaque = false; background = WorkbenchStyles.canvas; foreground = WorkbenchStyles.text
+        selectionBackground = WorkbenchStyles.selection
+        accessibleContext.accessibleName = WorkbenchKit.text("检查发现", "Findings")
+    }
+    private val empty = WorkbenchKit.note("info", "", null, "ohmate.check-empty").apply { isVisible = false }
+    private var view: ReportView? = null
+    private var task: QualityTask? = null
+    private var filter = "all"
+    private var changing = false
+
+    init {
+        list.cellRenderer = ListCellRenderer { _, row, _, selected, _ -> findingRow(row, selected) }
+        list.addListSelectionListener {
+            if (!it.valueIsAdjusting && !changing) list.selectedValue?.let(openFinding)
+        }
+        list.inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "ohmate.finding-open")
+        list.actionMap.put("ohmate.finding-open", object : AbstractAction() {
+            override fun actionPerformed(e: java.awt.event.ActionEvent) { list.selectedValue?.let(openFinding) }
+        })
+        val body = WorkbenchKit.vertical().apply {
+            add(crumbs)
+            add(WorkbenchKit.gap(6))
+            add(heading)
+            add(WorkbenchKit.gap(3))
+            add(description)
+            add(WorkbenchKit.gap(10))
+            add(strip)
+            add(WorkbenchKit.gap(9))
+            add(filters)
+            add(WorkbenchKit.gap(6))
+            add(empty)
+            add(JBScrollPane(list).apply {
+                name = "ohmate.check-findings-scroll"; border = JBUI.Borders.empty()
+                viewport.background = WorkbenchStyles.canvas
+                horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
+            })
+            add(WorkbenchKit.gap(9))
+            add(WorkbenchKit.horizontal(
+                WorkbenchKit.smallGhost(WorkbenchKit.text("导出报告", "Export report"), "download", "ohmate.check-export", export),
+                WorkbenchKit.smallGhost(WorkbenchKit.text("重新检查", "Check again"), "refresh", "ohmate.check-recheck", recheck),
+                WorkbenchKit.smallGhost(WorkbenchKit.text("完整报告与证据", "Full report and evidence"), "file-code",
+                    "ohmate.check-full-report", fullReport)))
+        }
+        fill(body)
+    }
+
+    fun setReport(task: QualityTask?, report: ReportView?) {
+        this.task = task; this.view = report
+        crumbs.removeAll()
+        crumbs.add(WorkbenchKit.breadcrumb(WorkbenchKit.text("检查代码", "Check code"),
+            WorkbenchKit.shortId(report?.report?.get("runId")?.asString)))
+        if (report == null) {
+            val status = task?.status
+            heading.text = when (status) {
+                "queued", "running" -> WorkbenchKit.text("正在准备结果", "Preparing results")
+                "failed" -> WorkbenchKit.text("检查失败", "Check failed")
+                "cancelled" -> WorkbenchKit.text("检查已停止", "Check stopped")
+                else -> WorkbenchKit.text("等待检查结果", "Waiting for results")
+            }
+            description.text = task?.message?.let(WorkbenchText::localize).orEmpty()
+            strip.removeAll(); filters.removeAll()
+            (list.model as DefaultListModel<FindingRow>).clear()
+            empty.isVisible = true
+            (empty.getComponent(1) as? QualityText)?.text = when (status) {
+                "queued", "running" -> WorkbenchKit.text("任务仍在执行；完成后会在这里显示结果。",
+                    "The task is still running; results appear here when it finishes.")
+                "failed" -> WorkbenchKit.text("任务失败；原始错误见任务摘要。", "The task failed; see the task summary for the original error.")
+                "cancelled" -> WorkbenchKit.text("任务已停止；已产生的观察不构成完整报告。",
+                    "The task was stopped; observations do not form a complete report.")
+                else -> WorkbenchKit.text("没有可显示的报告。", "No report is available.")
+            }
+            crumbs.revalidate(); revalidate(); return
+        }
+        val findings = report.rows
+        val counts = mapOf("all" to findings.size,
+            "high" to findings.count { it.finding.get("severity")?.asString == "high" },
+            "medium" to findings.count { it.finding.get("severity")?.asString == "medium" },
+            "low" to findings.count { it.finding.get("severity")?.asString == "low" },
+            "info" to findings.count { it.finding.get("severity")?.asString !in setOf("high", "medium", "low") })
+        heading.text = if (findings.size == 1) WorkbenchKit.text("发现 1 个可改进点", "1 improvement found")
+        else WorkbenchKit.text("发现 ${findings.size} 个可改进点", "${findings.size} improvements found")
+        val run = report.report
+        val total = run.getAsJsonArray("scope")?.size() ?: 0
+        val missing = run.getAsJsonArray("missing")?.size() ?: 0
+        description.text = WorkbenchKit.text(
+            "检查了 $total 个文件，$missing 个未纳入。结果尚未验证修复。",
+            "Checked $total files; $missing not covered. The fixes are not verified yet.")
+        strip.removeAll()
+        strip.add(WorkbenchKit.runStrip(listOf(
+            WorkbenchKit.RunCell(WorkbenchKit.text("检查状态", "Status"), "check-circle",
+                QualityPresentation.status(run.get("status")?.asString),
+                listOf(WorkbenchKit.formatDuration(run.get("startedAt")?.asString, run.get("finishedAt")?.asString),
+                    WorkbenchKit.formatClock(run.get("finishedAt")?.asString)).filter { it.isNotBlank() }.joinToString(" · "),
+                WorkbenchStyles.success),
+            WorkbenchKit.RunCell(WorkbenchKit.text("检查范围", "Scope"), "layers",
+                WorkbenchKit.text("$total 个文件", "$total files"),
+                WorkbenchKit.text("$missing 个未纳入", "$missing not covered"), if (missing > 0) WorkbenchStyles.warning else null),
+            WorkbenchKit.RunCell(WorkbenchKit.text("发现", "Findings"), "target",
+                WorkbenchKit.text("${findings.size} 个可改进点", "${findings.size} improvements"),
+                WorkbenchKit.text("优先 ${counts["high"]} · 建议 ${counts["medium"]}", "Priority ${counts["high"]} · Suggested ${counts["medium"]}"),
+                if (counts["high"]!! > 0) WorkbenchStyles.warning else null),
+            WorkbenchKit.RunCell(WorkbenchKit.text("修复验证", "Verification"), "refresh",
+                WorkbenchKit.text("尚未验证", "Not verified"), WorkbenchKit.text("改完后重新检查", "Recheck after fixing")))))
+        filters.removeAll()
+        listOf("all", "high", "medium", "low", "info").forEach { key ->
+            if (key == "info" && counts[key] == 0) return@forEach
+            val label = when (key) {
+                "all" -> WorkbenchKit.text("全部 ${counts[key]}", "All ${counts[key]}")
+                "high" -> WorkbenchKit.text("优先处理 ${counts[key]}", "Priority ${counts[key]}")
+                "medium" -> WorkbenchKit.text("建议处理 ${counts[key]}", "Suggested ${counts[key]}")
+                "low" -> WorkbenchKit.text("可稍后 ${counts[key]}", "Later ${counts[key]}")
+                else -> WorkbenchKit.text("了解 ${counts[key]}", "Info ${counts[key]}")
+            }
+            filters.add(FilterChip(label, key == filter, "ohmate.check-filter-$key") { filter = key; applyFilter() })
+        }
+        applyFilter()
+        empty.isVisible = findings.isEmpty()
+        (empty.getComponent(1) as? QualityText)?.text = if (findings.isEmpty()) WorkbenchKit.text(
+            "本次没有匹配的发现；请同时查看覆盖与缺失说明。", "No findings for this filter. Review coverage and missing information.")
+        else ""
+        revalidate(); repaint()
+    }
+
+    private fun applyFilter() {
+        val rows = view?.rows?.filter { filter == "all" || it.finding.get("severity")?.asString == filter }.orEmpty()
+        val model = list.model as DefaultListModel<FindingRow>
+        changing = true
+        model.clear(); model.addAll(rows); list.clearSelection()
+        changing = false
+        filters.components.filterIsInstance<FilterChip>().forEach { chip ->
+            chip.isSelected = chip.name == "ohmate.check-filter-$filter"
+            chip.repaint()
+        }
+        list.revalidate(); list.repaint(); revalidate()
+    }
+
+    private fun findingRow(row: FindingRow, selected: Boolean) = object : JPanel(BorderLayout(JBUI.scale(8), 0)) {
+        init {
+            isOpaque = false; border = JBUI.Borders.empty(8, 7)
+            add(object : JComponent() {
+                override fun getPreferredSize() = JBUI.size(6, 6)
+                override fun paintComponent(g: Graphics) {
+                    val copy = g.create() as Graphics2D
+                    copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+                    copy.color = WorkbenchKit.severityColor(row.finding.get("severity")?.asString)
+                    copy.fillOval(0, 0, JBUI.scale(6), JBUI.scale(6)); copy.dispose()
+                }
+            }.apply { alignmentY = 0f }, BorderLayout.WEST)
+            add(WorkbenchKit.vertical().apply {
+                add(QualityText(WorkbenchText.finding(row.finding, "message"), 11f).apply { foreground = WorkbenchStyles.text })
+                add(WorkbenchKit.gap(3))
+                add(WorkbenchKit.horizontal(
+                    WorkbenchKit.tag(WorkbenchKit.severity(row.finding.get("severity")?.asString),
+                        WorkbenchKit.severityColor(row.finding.get("severity")?.asString)),
+                    WorkbenchKit.tag(WorkbenchKit.category(row.category), WorkbenchStyles.muted),
+                    WorkbenchKit.label("${row.location}", 9f, false, WorkbenchStyles.tertiary)))
+            }, BorderLayout.CENTER)
+            add(JLabel(WorkbenchIcons.get("chevron-right", 12, WorkbenchStyles.tertiary)), BorderLayout.EAST)
+        }
+        override fun paintComponent(g: Graphics) {
+            val copy = g.create() as Graphics2D
+            copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            if (selected) {
+                copy.color = WorkbenchStyles.selection
+                copy.fillRoundRect(0, 1, width, height - 3, JBUI.scale(14), JBUI.scale(14))
+            }
+            copy.color = WorkbenchStyles.line
+            copy.fillRect(0, height - 1, width, 1)
+            copy.dispose(); super.paintComponent(g)
+        }
+    }
+
+    private class FilterChip(text: String, selected: Boolean, name: String, action: () -> Unit) : JToggleButton(text, selected) {
+        init {
+            this.name = name
+            isOpaque = false; isContentAreaFilled = false; isBorderPainted = false; isFocusPainted = false
+            font = WorkbenchStyles.font(9.5f); border = JBUI.Borders.empty(4, 7)
+            toolTipText = text; getAccessibleContext().accessibleName = text
+            addActionListener { action() }
+        }
+        override fun updateUI() { super.updateUI(); font = WorkbenchStyles.font(9.5f) }
+        override fun paintComponent(g: Graphics) {
+            val copy = g.create() as Graphics2D
+            copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            copy.color = if (isSelected) WorkbenchStyles.accent else WorkbenchStyles.card
+            copy.fillRoundRect(0, 0, width, height, JBUI.scale(10), JBUI.scale(10))
+            if (isFocusOwner) {
+                copy.color = WorkbenchStyles.accent; copy.stroke = BasicStroke(JBUI.scale(1.3f))
+                copy.drawRoundRect(1, 1, width - 3, height - 3, JBUI.scale(10), JBUI.scale(10))
+            }
+            foreground = if (isSelected) Color.WHITE else WorkbenchStyles.muted
+            copy.dispose(); super.paintComponent(g)
+        }
+    }
+}
+
+/** 问题详情：位置、描述、证据、建议、修复预览与复验建议。 */
+class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit, private val jump: (FindingRow) -> Unit,
+                         private val copy: (FindingRow) -> Unit, private val addContext: (FindingRow) -> Unit,
+                         private val explain: (FindingRow) -> Unit = {}) :
+    WorkbenchPage("check-detail", "ohmate.check-detail-scroll") {
+    private var row: FindingRow? = null
+
+    fun show(next: FindingRow, task: QualityTask?) {
+        row = next
+        val finding = next.finding
+        val severity = finding.get("severity")?.asString
+        val confidence = WorkbenchKit.percent(finding.get("confidence")?.asDouble ?: 0.0)
+        val runId = task?.result?.get("runId")?.asString
+        val content = WorkbenchKit.vertical().apply {
+            add(WorkbenchKit.breadcrumb(WorkbenchKit.text("检查代码", "Check code"),
+                WorkbenchKit.shortId(runId), next.id))
+            add(WorkbenchKit.gap(6))
+            add(object : JPanel(BorderLayout(JBUI.scale(7), 0)) {
+                override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+            }.apply {
+                isOpaque = false
+                add(object : JComponent() {
+                    override fun getPreferredSize() = JBUI.size(6, 6)
+                    override fun paintComponent(g: Graphics) {
+                        val copy = g.create() as Graphics2D
+                        copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+                        copy.color = WorkbenchKit.severityColor(severity); copy.fillOval(0, 0, JBUI.scale(6), JBUI.scale(6))
+                        copy.dispose()
+                    }
+                }, BorderLayout.WEST)
+                add(WorkbenchKit.vertical().apply {
+                    add(QualityText(WorkbenchText.finding(finding, "message"), 12.5f, true).apply { foreground = WorkbenchStyles.text })
+                    add(WorkbenchKit.gap(4))
+                    add(WorkbenchKit.horizontal(
+                        WorkbenchKit.tag(WorkbenchKit.severity(severity), WorkbenchKit.severityColor(severity)),
+                        WorkbenchKit.tag(WorkbenchKit.category(next.category), WorkbenchStyles.muted)))
+                }, BorderLayout.CENTER)
+            })
+            add(WorkbenchKit.gap(10))
+            add(section(WorkbenchKit.text("位置", "Location"), code(next.location)))
+            add(section(WorkbenchKit.text("为什么是问题", "Why it matters"), paragraph(WorkbenchText.finding(finding, "message"))))
+            add(section(WorkbenchKit.text("依据", "Evidence"), evidence(finding)))
+            add(section(WorkbenchKit.text("怎么改", "How to fix"), paragraph(WorkbenchText.finding(finding, "suggestion"))))
+            fixPreview(finding)?.let { add(section(WorkbenchKit.text("修改预览", "Fix preview"), it)) }
+            add(section(WorkbenchKit.text("改完怎么确认", "How to verify"), paragraph(WorkbenchKit.text(
+                "修改后重新检查当前文件，确认规则不再命中；同时验证相关页面与列表交互。",
+                "Recheck the current file and confirm the rule no longer matches; also verify the related page and list interactions."))))
+            add(WorkbenchKit.collapsible("ohmate.check-technical", WorkbenchKit.text("技术详情", "Technical details"),
+                WorkbenchKit.vertical(
+                    WorkbenchKit.label(WorkbenchKit.text("规则", "Rule") + " · " + finding.get("ruleId")?.asString.orEmpty(), 9f, false, WorkbenchStyles.tertiary),
+                    WorkbenchKit.label(WorkbenchKit.text("判断把握", "Confidence") + " · $confidence%", 9f, false, WorkbenchStyles.tertiary),
+                    WorkbenchKit.label(WorkbenchKit.text("问题编号", "Finding ID") + " · ${next.id}", 9f, false, WorkbenchStyles.tertiary))))
+            add(WorkbenchKit.gap(9))
+            add(WorkbenchKit.horizontal(
+                WorkbenchKit.primary(WorkbenchKit.text("在代码中打开", "Open in editor"), "file-code", "ohmate.check-jump") { jump(next) },
+                WorkbenchKit.ghost(WorkbenchKit.text("复制修改建议", "Copy suggestion"), "copy", "ohmate.check-copy") { copy(next) }))
+            add(WorkbenchKit.gap(6))
+            add(WorkbenchKit.soft(WorkbenchKit.text("加入输入区引用", "Add to input"), "paperclip", "ohmate.check-add-context") { addContext(next) }
+                .apply { maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height) })
+            add(WorkbenchKit.gap(5))
+            add(WorkbenchKit.soft(WorkbenchKit.text("用 AI 解释这个问题", "Explain with AI"), "spark", "ohmate.check-explain") { explain(next) }
+                .apply { maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height) })
+        }
+        fill(content)
+    }
+
+    private fun section(title: String, body: JComponent) = WorkbenchKit.vertical().apply {
+        add(WorkbenchKit.label(title, 9f, true, WorkbenchStyles.tertiary))
+        add(WorkbenchKit.gap(4))
+        add(body)
+        add(WorkbenchKit.gap(10))
+    }
+
+    private fun paragraph(value: String) = QualityText(value, 10.5f).apply { foreground = WorkbenchStyles.muted }
+
+    private fun code(value: String) = object : JPanel(BorderLayout()) {
+        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+        override fun paintComponent(g: Graphics) {
+            val copy = g.create() as Graphics2D
+            copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            copy.color = WorkbenchStyles.card
+            copy.fillRoundRect(0, 0, width, height, JBUI.scale(12), JBUI.scale(12))
+            copy.dispose(); super.paintComponent(g)
+        }
+    }.apply {
+        isOpaque = false; border = JBUI.Borders.empty(8, 9)
+        add(QualityText(value, 9.5f).apply {
+            font = Font(Font.MONOSPACED, Font.PLAIN, WorkbenchStyles.font(9.5f).size)
+            foreground = WorkbenchStyles.muted
+        }, BorderLayout.CENTER)
+    }
+
+    private fun evidence(finding: JsonObject): JComponent {
+        val values = finding.getAsJsonArray("evidence")?.map { it.asString }.orEmpty()
+        if (values.isEmpty()) return paragraph(WorkbenchKit.text("报告未提供单独证据行。", "No separate evidence rows."))
+        return WorkbenchKit.vertical().apply {
+            values.forEach { value ->
+                val split = value.split(" · ", limit = 2)
+                add(object : JPanel(BorderLayout(JBUI.scale(6), 0)) {
+                    override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+                    override fun paintComponent(g: Graphics) {
+                        val copy = g.create() as Graphics2D
+                        copy.color = WorkbenchStyles.line; copy.fillRect(0, height - 1, width, 1); copy.dispose()
+                        super.paintComponent(g)
+                    }
+                }.apply {
+                    isOpaque = false; border = JBUI.Borders.empty(5, 0)
+                    add(JLabel(WorkbenchIcons.get("file-code", 11, WorkbenchStyles.tertiary)), BorderLayout.WEST)
+                    add(WorkbenchKit.label(split.first(), 9.5f, false, WorkbenchStyles.text), BorderLayout.CENTER)
+                    if (split.size > 1) add(WorkbenchKit.label(split[1], 9f, false, WorkbenchStyles.tertiary), BorderLayout.EAST)
+                })
+            }
+        }
+    }
+
+    private fun fixPreview(finding: JsonObject): JComponent? {
+        val plan = finding.getAsJsonObject("fixPlan") ?: return null
+        val edits = plan.getAsJsonArray("edits") ?: return null
+        if (edits.size() == 0) return null
+        return object : JPanel(BorderLayout()) {
+            override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+            override fun paintComponent(g: Graphics) {
+                val copy = g.create() as Graphics2D
+                copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+                copy.color = WorkbenchStyles.surface
+                copy.fillRoundRect(0, 0, width, height, JBUI.scale(12), JBUI.scale(12))
+                copy.color = WorkbenchStyles.line
+                copy.drawRoundRect(0, 0, width - 1, height - 1, JBUI.scale(12), JBUI.scale(12))
+                copy.dispose(); super.paintComponent(g)
+            }
+        }.apply {
+            isOpaque = false
+            add(WorkbenchKit.vertical().apply {
+                edits.forEach { item ->
+                    val edit = item.asJsonObject
+                    textLines(edit.get("expectedText")?.asString.orEmpty(), "-", WorkbenchStyles.danger, WorkbenchStyles.card).forEach { add(it) }
+                    textLines(edit.get("newText")?.asString.orEmpty(), "+", WorkbenchStyles.success, WorkbenchStyles.card).forEach { add(it) }
+                }
+            }, BorderLayout.CENTER)
+        }
+    }
+
+    private fun textLines(value: String, prefix: String, color: Color, background: Color): List<JComponent> =
+        value.lines().map { line ->
+            object : JPanel(BorderLayout()) {
+                override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+                override fun paintComponent(g: Graphics) {
+                    g.color = background; g.fillRect(0, 0, width, height); super.paintComponent(g)
+                }
+            }.apply {
+                isOpaque = false; border = JBUI.Borders.empty(1, 8)
+                add(WorkbenchKit.label("$prefix $line", 9.5f, false, color), BorderLayout.WEST)
+            }
+        }
+}

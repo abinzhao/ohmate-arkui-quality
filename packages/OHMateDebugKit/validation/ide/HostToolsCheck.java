@@ -98,7 +98,7 @@ public class HostToolsCheck {
             return null;
         });
         var controller = ui(() -> field(root(), "controller"));
-        ui(() -> { controller.getClass().getMethod("showDocuments").invoke(controller); return null; });
+        ui(() -> { controller.getClass().getMethod("showAdvancedDocuments").invoke(controller); return null; });
         await("documents page", () -> named(root(), "ohmate.documents", true) != null);
         String generate = ui(() -> named(root(), "ohmate.document-generate-empty", true) != null
             ? "ohmate.document-generate-empty" : "ohmate.document-regenerate");
@@ -249,6 +249,9 @@ public class HostToolsCheck {
             if (button == null || !button.isEnabled()) return false;
             mouse(button, new Point(button.getWidth() / 2, button.getHeight() / 2)); return true;
         });
+        await("settings overview", () -> named(root(), "ohmate.settings-home-scroll", true) != null ||
+            named(root(), "ohmate.settings-tabs", true) != null);
+        if (named(root(), "ohmate.settings-full", true) != null) click("ohmate.settings-full");
         // The startup host can reparent/hide the tool window between EDT turns.
         // Resolve and act on the same visible tabs in one turn.
         await("settings page and tools tab", () -> {
@@ -384,6 +387,10 @@ public class HostToolsCheck {
         Files.writeString(outputPath.resolve("threads.txt"), "ide-tool-" + governanceId + "\n", StandardOpenOption.APPEND);
         await("governance completion", () -> !Set.of("queued", "running").contains(status(governance)));
         check(Set.of("completed", "incomplete").contains(status(governance)), "governance must return a usable report");
+        // Tool-launched governance opens the shared full report page directly; the check-result
+        // entry is only present when the task is opened from the check flow.
+        if (named(root(), "ohmate.check-full-report", true) != null) click("ohmate.check-full-report");
+        await("governance full report", () -> named(root(), "ohmate.reader", true) != null);
         ui(() -> {
             var report = (JEditorPane) named(root(), "ohmate.reader", true);
             check(report != null && !report.getText().contains("&quot;schemaVersion&quot;"), "report is readable without protocol JSON");

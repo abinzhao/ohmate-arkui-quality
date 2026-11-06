@@ -2,200 +2,179 @@ package io.ohmate.ui
 
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.ui.JBUI
+import io.ohmate.service.QualityTask
 import java.awt.*
 import javax.swing.*
 
-/** 原型 D03 首页：品牌与问候、质量任务 / 使用指引胶囊切换、任务行及工程准备入口。 */
-class TaskHomePanel(choose: (String) -> Unit) : JPanel(BorderLayout()) {
-    private fun text(zh: String, en: String) = WorkbenchText.text(zh, en)
-    private val rows = VisibleCardPanel().apply { isOpaque = false; alignmentX = 0f }
-    private val caption = WorkbenchStyles.label("", -2).apply { foreground = WorkbenchStyles.tertiary; alignmentX = 0f }
-    private val tasksTab = WorkbenchStyles.toggle(text("任务", "Tasks"), true).apply { name = "ohmate.home-tasks" }
-    private val guideTab = WorkbenchStyles.toggle(text("指引", "Guide")).apply { name = "ohmate.home-guide-tab" }
+/**
+ * 原型首页：工程上下文、四个主任务、最近报告与宿主提示。
+ * 页面不预先要求模型或 Kit，也不重复绘制宿主工具窗标题栏。
+ */
+class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Unit,
+                    private val openTask: (QualityTask) -> Unit = {}) : JPanel(BorderLayout()) {
+    private val project = WorkbenchKit.label("", 9.5f, false, WorkbenchStyles.tertiary).apply { name = "ohmate.home-project" }
+    private val readiness = WorkbenchKit.label("", 9.5f, false, WorkbenchStyles.success).apply { name = "ohmate.home-ready" }
+    private val recent = WorkbenchKit.vertical().apply { name = "ohmate.home-recent" }
+    private val recentSection = WorkbenchKit.section(
+        WorkbenchKit.text("最近报告", "Recent reports"), WorkbenchKit.text("自动保存在本机", "Stored locally"))
+    private val column = WorkbenchKit.vertical()
+
     init {
-        name = "ohmate.home"; isOpaque = false
-        data class Entry(val icon: String, val title: String, val detail: String, val command: String, val id: String)
-        val tasks = listOf(
-            Entry("scan", text("检查工程的 ArkUI 质量风险", "Check ArkUI quality risks in the project"),
-                text("结构、状态、通用属性与长列表", "Structure, state, common attributes and long lists"), "/scan project", "ohmate.home-task-0"),
-            Entry("file-code", text("检查当前 ArkTS 文件", "Check the current ArkTS file"),
-                text("聚焦当前文件与未保存修改", "Focus on the current file, including unsaved edits"), "/scan current", "ohmate.home-current"),
-            Entry("book", text("生成组件与方法文档", "Generate component and method docs"),
-                text("公开契约、调用示例与 Previewer 渲染", "Public contracts, usage examples and Previewer rendering"), "/docs", "ohmate.home-task-1"),
-            Entry("bug", text("根据崩溃现场分析可能的根因", "Analyze likely root causes from a crash"),
-                text("现场事实、候选原因与验证建议", "Facts, candidate causes and verification steps"), "/crash", "ohmate.home-task-2"))
-        val guide = listOf(
-            Entry("folder", text("确认分析范围", "Confirm the scope"),
-                text("检查工程、产品与当前文件；分析前不会修改源码。", "Check the project, product and current file. Nothing is modified before analysis."),
-                "/context", "ohmate.home-guide-0"),
-            Entry("scan", text("先运行一次本地检查", "Run a local check first"),
-                text("扫描与组件文档不需要模型，结果可回到对应文件。", "Scans and component docs need no model. Results link back to source."),
-                "/scan project", "ohmate.home-guide-1"),
-            Entry("bug", text("补齐现场，再分析", "Collect evidence, then analyze"),
-                text("导入故障日志，区分事实、候选与模型判断。", "Import a fault log; facts, candidates and model judgments stay separate."),
-                "/crash", "ohmate.home-guide-2"),
-            Entry("package", text("按需接入 Debug Kit", "Integrate Debug Kit when needed"),
-                text("选择消费模块，审阅变更后再同步依赖。", "Choose consumer modules and review changes before syncing."),
-                "/integration", "ohmate.home-guide-3"))
-        fun list(entries: List<Entry>, numbered: Boolean) = JPanel().apply {
-            isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
-            entries.forEachIndexed { index, entry ->
-                add(TaskRow(if (numbered) null else entry.icon, if (numbered) index + 1 else null, entry.title, entry.detail,
-                    last = index == entries.lastIndex).apply {
-                    name = entry.id
-                    accessibleContext.accessibleName = entry.title
-                    toolTipText = entry.detail
-                    addActionListener { choose(entry.command) }
-                })
-            }
+        name = "ohmate.home"; isOpaque = false; background = WorkbenchStyles.canvas
+        val tasks = WorkbenchKit.vertical().apply {
+            add(TaskEntryRow("scan", WorkbenchTokens.blue,
+                WorkbenchKit.text("检查代码", "Check code"),
+                WorkbenchKit.text("找出可能出问题的地方，并给出修改建议", "Find likely problems and suggest fixes"),
+                "ohmate.home-check") { choose("check") })
+            add(TaskEntryRow("bug", WorkbenchTokens.red,
+                WorkbenchKit.text("分析故障", "Analyze a fault"),
+                WorkbenchKit.text("导入崩溃日志或问题包，定位可能原因", "Import a crash log or issue archive to find likely causes"),
+                "ohmate.home-fault") { choose("fault") })
+            add(TaskEntryRow("book", WorkbenchTokens.violet,
+                WorkbenchKit.text("组件用法", "Component usage"),
+                WorkbenchKit.text("查组件参数、事件和可运行示例", "Look up parameters, events and runnable examples"),
+                "ohmate.home-docs") { choose("docs") })
+            add(TaskEntryRow("play", WorkbenchTokens.teal,
+                WorkbenchKit.text("运行与调试", "Run and debug"),
+                WorkbenchKit.text("连接设备，查看应用当前状态", "Connect a device and inspect the running app"),
+                "ohmate.home-runtime") { choose("runtime") })
         }
-        rows.add(list(tasks, false), "tasks"); rows.add(list(guide, true), "guide")
-        // 两个简短标签均保留完整文字，适配窄窗与大字号。
-        val tabs = object : JPanel(GridLayout(1, 2, JBUI.scale(4), 0)) {
-            override fun paintComponent(g: Graphics) {
-                val copy = g.create() as Graphics2D
-                copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-                copy.color = WorkbenchStyles.card; copy.fillRoundRect(0, 0, width - 1, height - 1, height, height)
-                copy.color = WorkbenchStyles.line; copy.drawRoundRect(0, 0, width - 1, height - 1, height, height); copy.dispose()
-            }
-        }.apply {
-            isOpaque = false; border = JBUI.Borders.empty(4)
-            val group = ButtonGroup()
-            listOf(tasksTab to "tasks", guideTab to "guide").forEach { (tab, card) ->
-                group.add(tab); add(tab)
-                tab.border = JBUI.Borders.empty(6, 10)
-                tab.accessibleContext.accessibleName = tab.text; tab.toolTipText = tab.text
-                tab.addActionListener { showRows(card) }
-            }
-        }
-        val tabsRow = object : JPanel(null) {
-            override fun getPreferredSize(): Dimension = tabs.preferredSize
+        val context = object : JPanel(BorderLayout(JBUI.scale(6), 0)) {
             override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
-            override fun doLayout() {
-                val size = tabs.preferredSize; val columnWidth = minOf(size.width, width)
-                tabs.setBounds((width - columnWidth) / 2, 0, columnWidth, size.height)
-            }
-        }.apply { isOpaque = false; add(tabs) }
-        val welcome = JPanel().apply {
-            name = "ohmate.welcome"; isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
-            add(WorkbenchStyles.centered(JLabel(WorkbenchIcons.get("brand", 64))).apply { alignmentX = .5f })
-            add(Box.createVerticalStrut(JBUI.scale(20)))
-            add(object : JPanel(WrapLayout(WorkbenchTokens.contentWidth).apply { alignment = FlowLayout.CENTER; hgap = JBUI.scale(6); vgap = 0 }) {
-                private fun titleFont() {
-                    val available = WorkbenchStyles.viewportSpan(this) ?: width
-                    val size = if (available > 0 && available < JBUI.scale(240)) 19f else 24f
-                    val font = WorkbenchStyles.font(size, true)
-                    components.filterIsInstance<JLabel>().forEach { if (it.font != font) it.font = font }
-                }
-                override fun getPreferredSize(): Dimension { titleFont(); return super.getPreferredSize() }
-                override fun doLayout() { titleFont(); super.doLayout() }
+        }.apply {
+            isOpaque = false; name = "ohmate.home-context-row"
+            add(object : JPanel(WrapLayout().apply { hgap = JBUI.scale(6); vgap = 0 }) {
                 override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
             }.apply {
-                isOpaque = false; name = "ohmate.welcome-title"; alignmentX = .5f
-                if (WorkbenchText.isChinese) {
-                    add(WorkbenchStyles.label("与", 11, true))
-                    add(WorkbenchStyles.label("OHMate", 11, true).apply { foreground = WorkbenchStyles.accent })
-                    add(WorkbenchStyles.label("结伴", 11, true))
-                } else {
-                    add(WorkbenchStyles.label("Build", 11, true))
-                    add(WorkbenchStyles.label("with", 11, true))
-                    add(WorkbenchStyles.label("OHMate", 11, true).apply { foreground = WorkbenchStyles.accent })
-                }
-            })
-            add(Box.createVerticalStrut(JBUI.scale(10)))
-            add(WorkbenchStyles.centeredText(text("看清代码风险，让故障有据可查。", "See code risks clearly. Trace every fault to evidence.")).apply { alignmentX = .5f })
-            add(Box.createVerticalStrut(JBUI.scale(22)))
-            add(tabsRow.apply { alignmentX = .5f })
-            add(Box.createVerticalStrut(JBUI.scale(26)))
+                isOpaque = false
+                add(project); add(WorkbenchKit.label("·", 9.5f, false, WorkbenchStyles.tertiary))
+                add(WorkbenchKit.label(WorkbenchKit.text("本地可用", "Local"), 9.5f, false, WorkbenchStyles.tertiary))
+            }, BorderLayout.WEST)
+            add(readiness, BorderLayout.EAST)
         }
-        val projectActions = JPanel(WrapLayout(WorkbenchTokens.contentWidth).apply { alignment = FlowLayout.CENTER; hgap = JBUI.scale(8) }).apply {
-            isOpaque = false; alignmentX = 0f
-            listOf(Triple(text("工程配置", "Project context"), "/context", "ohmate.home-context"),
-                Triple(text("质量接入", "Quality integration"), "/integration", "ohmate.home-integration"),
-                Triple(text("构建检查", "Build checks"), "/build", "ohmate.home-build")).forEach { (label, command, id) ->
-                add(WorkbenchStyles.button(label, id) { choose(command) }.apply {
-                    putClientProperty("ohmate.ghost", true); foreground = WorkbenchStyles.muted
-                    font = WorkbenchStyles.font(11f); border = JBUI.Borders.empty(4, 8)
-                    toolTipText = text("填入命令：$command", "Insert command: $command")
-                })
-            }
+        val hosting = WorkbenchKit.note("info",
+            WorkbenchKit.text("关闭面板不会中断正在进行的检查，回来后可以继续看结果。",
+                "Closing the panel does not cancel a running check; come back to see the result."),
+            null, "ohmate.home-host-hint")
+        column.apply {
+            add(context)
+            add(WorkbenchKit.gap(10))
+            add(WorkbenchKit.lead(WorkbenchKit.text("从哪里开始？", "Where do you want to start?")))
+            add(WorkbenchKit.gap(3))
+            add(WorkbenchKit.description(WorkbenchKit.text(
+                "选一个任务开始。检查结果可以直接定位到代码行，不需要先配置模型。",
+                "Pick a task. Results jump back to the source line without configuring a model first.")))
+            add(WorkbenchKit.gap(13))
+            add(tasks)
+            add(WorkbenchKit.gap(14))
+            add(recentSection)
+            add(WorkbenchKit.gap(6))
+            add(recent)
+            add(WorkbenchKit.gap(12))
+            add(hosting)
         }
-        val content = JPanel().apply {
-            isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
-            add(welcome.apply { alignmentX = 0f })
-            add(caption); add(Box.createVerticalStrut(JBUI.scale(8)))
-            add(rows)
-            add(Box.createVerticalStrut(JBUI.scale(14)))
-            add(projectActions)
-        }
-        val scrollContent = object : WorkbenchScrollPanel() {
+        val body = object : WorkbenchScrollPanel() {
             override fun getScrollableTracksViewportHeight() = preferredSize.height < (parent?.height ?: 0)
         }.apply {
-            isOpaque = false; layout = BorderLayout(); border = JBUI.Borders.empty(36, 24, 20, 24)
-            add(WorkbenchColumn(content), BorderLayout.NORTH)
+            isOpaque = false; layout = BorderLayout(); border = JBUI.Borders.empty(12, 12, 16, 12)
+            add(column, BorderLayout.NORTH)
         }
-        add(JBScrollPane(scrollContent).apply {
-            name = "ohmate.home-scroll"; border = JBUI.Borders.empty(); isOpaque = false; viewport.isOpaque = false
+        add(JBScrollPane(body).apply {
+            name = "ohmate.home-scroll"; border = JBUI.Borders.empty(); isOpaque = false
+            viewport.background = WorkbenchStyles.canvas
             horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
         }, BorderLayout.CENTER)
-        showRows("tasks")
+        updateRecent(emptyList())
     }
-    private fun showRows(card: String) {
-        (rows.layout as CardLayout).show(rows, card)
-        caption.text = if (card == "tasks") text("你可以从这里开始", "Start here") else text("从检查到解决，一步一步来", "From check to fix, step by step")
-        tasksTab.isSelected = card == "tasks"; guideTab.isSelected = card == "guide"
-        revalidate(); repaint()
-    }
-}
 
-/**
- * 原型 task-row：图标或序号、标题与说明、悬停/聚焦时出现的箭头；整行可聚焦并用 Enter/Space 激活。
- * 图标与箭头绘制在左右留白内，使文字换行测量只需扣除边距。
- */
-private class TaskRow(icon: String?, private val ordinal: Int?, title: String, detail: String, private val last: Boolean) : JButton() {
-    private val mark = icon?.let { WorkbenchIcons.get(it, 17, WorkbenchStyles.accent) }
-    private val arrow = WorkbenchIcons.get("chevron-right", 14, WorkbenchStyles.tertiary)
-    init {
-        layout = BorderLayout(); isContentAreaFilled = false; isBorderPainted = false
-        isFocusPainted = false; isRolloverEnabled = true; isOpaque = false
-        border = JBUI.Borders.empty(14, 8 + 24 + 12, 14, 8 + 14 + 10); alignmentX = 0f
-        add(JPanel().apply {
-            isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
-            add(QualityText(title, 13f, false).apply {
-                foreground = WorkbenchStyles.text; putClientProperty("ohmate.button-label", true); alignmentX = 0f
-            })
-            add(Box.createVerticalStrut(JBUI.scale(3)))
-            add(QualityText(detail, 11f).apply { putClientProperty("ohmate.button-label", true); alignmentX = 0f })
-        }, BorderLayout.CENTER)
-        model.addChangeListener { repaint() }
-        addFocusListener(object : java.awt.event.FocusAdapter() {
-            override fun focusGained(e: java.awt.event.FocusEvent) = repaint()
-            override fun focusLost(e: java.awt.event.FocusEvent) = repaint()
-        })
+    fun update(projectName: String, module: String, sdk: String, ready: Boolean, tasks: List<QualityTask>) {
+        project.text = listOf(projectName, module, sdk).filter { it.isNotBlank() }.joinToString(" · ")
+        project.toolTipText = project.text
+        readiness.text = if (ready) WorkbenchKit.text("本地检查就绪", "Local checks ready")
+            else WorkbenchKit.text("Core 未启动", "Core stopped")
+        readiness.foreground = if (ready) WorkbenchStyles.success else WorkbenchStyles.warning
+        updateRecent(tasks)
     }
-    override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
-    override fun getMinimumSize() = Dimension(0, preferredSize.height)
-    override fun getPreferredSize(): Dimension = layout.preferredLayoutSize(this)
-    override fun paintComponent(g: Graphics) {
-        val copy = g.create() as Graphics2D
-        copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-        com.intellij.util.ui.UIUtil.applyRenderingHints(copy)
-        val active = model.isRollover || model.isPressed
-        if (active) { copy.color = WorkbenchStyles.card; copy.fillRoundRect(0, 0, width, height, JBUI.scale(8), JBUI.scale(8)) }
-        val left = JBUI.scale(8); val top = JBUI.scale(15)
-        if (mark != null) mark.paintIcon(this, copy, left + JBUI.scale(3), top)
-        else {
-            val size = JBUI.scale(24)
-            copy.color = WorkbenchStyles.selection; copy.fillOval(left, top - JBUI.scale(2), size, size)
-            copy.color = WorkbenchStyles.accent; copy.font = Font(Font.MONOSPACED, Font.PLAIN, JBUI.scale(11))
-            val text = (ordinal ?: 1).toString(); val metrics = copy.fontMetrics
-            copy.drawString(text, left + (size - metrics.stringWidth(text)) / 2, top - JBUI.scale(2) + (size - metrics.height) / 2 + metrics.ascent)
+
+    fun updateRecent(tasks: List<QualityTask>) {
+        recent.removeAll()
+        val reports = tasks.filter { !it.automatic }.take(2)
+        recentSection.isVisible = reports.isNotEmpty()
+        if (reports.isEmpty()) {
+            recent.add(WorkbenchKit.note("info", WorkbenchKit.text(
+                "还没有报告。运行一次检查或分析后，这里会保存结果。",
+                "No reports yet. A check or analysis will be kept here."), null, "ohmate.home-recent-empty"))
+        } else {
+            reports.forEach { recent.add(reportRow(it)) }
         }
-        if (active || isFocusOwner) arrow.paintIcon(this, copy, width - JBUI.scale(8) - arrow.iconWidth, top + JBUI.scale(2))
-        if (isFocusOwner) {
-            copy.color = WorkbenchStyles.accent; copy.stroke = BasicStroke(JBUI.scale(1.5f))
-            copy.drawRoundRect(1, 1, width - 3, height - 3, JBUI.scale(8), JBUI.scale(8))
-        } else if (!last) { copy.color = WorkbenchStyles.line; copy.fillRect(0, height - 1, width, 1) }
-        copy.dispose()
+        recent.revalidate(); recent.repaint(); revalidate(); repaint()
+    }
+
+    private fun reportRow(task: QualityTask) = object : JButton() {
+        init {
+            name = "ohmate.home-report-${task.result?.get("runId")?.asString ?: task.hashCode()}"
+            layout = BorderLayout(JBUI.scale(8), 0)
+            isContentAreaFilled = false; isBorderPainted = false; isFocusPainted = false
+            isOpaque = false; isRolloverEnabled = true
+            border = JBUI.Borders.empty(8)
+            add(WorkbenchKit.iconTile(
+                when (task.type) {
+                    "scan", "governance" -> "scan"
+                    "crash" -> "bug"
+                    "docs" -> "book"
+                    "agent" -> "spark"
+                    else -> "activity"
+                }, WorkbenchStyles.muted, WorkbenchStyles.card, 25, 13), BorderLayout.WEST)
+            add(WorkbenchKit.vertical().apply {
+                add(QualityText(reportTitle(task), 11f, true).apply { foreground = WorkbenchStyles.text })
+                add(QualityText(reportMeta(task), 9.5f).apply { foreground = WorkbenchStyles.tertiary })
+            }, BorderLayout.CENTER)
+            add(WorkbenchKit.label(WorkbenchKit.formatClock(task.result?.get("finishedAt")?.asString), 9f, false,
+                WorkbenchStyles.tertiary), BorderLayout.EAST)
+            addActionListener { openTask(task) }
+            getAccessibleContext().accessibleName = "${task.label} ${reportMeta(task)}"
+            toolTipText = reportMeta(task)
+            addMouseListener(object : java.awt.event.MouseAdapter() {
+                override fun mouseEntered(e: java.awt.event.MouseEvent) = repaint()
+                override fun mouseExited(e: java.awt.event.MouseEvent) = repaint()
+            })
+        }
+        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+        override fun getMinimumSize() = Dimension(0, preferredSize.height)
+        override fun paintComponent(g: Graphics) {
+            val copy = g.create() as Graphics2D
+            copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            if (model.isRollover) {
+                copy.color = WorkbenchStyles.surface
+                copy.fillRoundRect(0, 0, width, height, JBUI.scale(16), JBUI.scale(16))
+            }
+            copy.dispose(); super.paintComponent(g)
+        }
+    }
+
+    private fun reportTitle(task: QualityTask): String {
+        val findings = task.result?.getAsJsonArray("findings")?.size() ?: 0
+        return when (task.type) {
+            "scan", "governance" -> WorkbenchKit.text("检查代码 · $findings 个可改进点", "Check code · $findings improvements")
+            "crash" -> WorkbenchKit.text("崩溃分析 · 按可能性排序", "Crash analysis · ranked causes")
+            "docs" -> WorkbenchKit.text("组件用法 · 参数与示例", "Component usage · parameters and examples")
+            else -> task.label.let(WorkbenchText::localize)
+        }
+    }
+
+    private fun reportMeta(task: QualityTask): String {
+        val run = task.result
+        val id = WorkbenchKit.shortId(run?.get("runId")?.asString)
+        val findings = run?.getAsJsonArray("findings")?.size() ?: 0
+        val missing = run?.getAsJsonArray("missing")?.size() ?: 0
+        val state = when (task.status) {
+            "completed" -> WorkbenchKit.text("完成", "Completed")
+            "incomplete" -> WorkbenchKit.text("有缺口", "Incomplete")
+            "failed" -> WorkbenchKit.text("失败", "Failed")
+            "cancelled" -> WorkbenchKit.text("已停止", "Stopped")
+            else -> WorkbenchKit.text("执行中", "Running")
+        }
+        return listOf(id, state, WorkbenchKit.text("$findings 个可改进点", "$findings improvements"),
+            WorkbenchKit.text("$missing 个未纳入", "$missing not covered")).joinToString(" · ")
     }
 }

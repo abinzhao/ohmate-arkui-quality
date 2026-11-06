@@ -27,9 +27,10 @@ object WorkbenchStyles {
     val danger = WorkbenchTokens.danger
     val warning = WorkbenchTokens.warning
     val success = WorkbenchTokens.success
+    val info = WorkbenchTokens.info
     fun font(size: Float = 13f, bold: Boolean = false): Font {
         val base = UIUtil.getLabelFont()
-        return base.deriveFont(if (bold) Font.BOLD else Font.PLAIN, maxOf(JBUI.scale(11f), base.size2D + JBUI.scale(size - 13f)))
+        return base.deriveFont(if (bold) Font.BOLD else Font.PLAIN, maxOf(JBUI.scale(10f), base.size2D + JBUI.scale(size - 13f)))
     }
     fun label(text: String, size: Int = 0, bold: Boolean = false) = object : JLabel(text) {
         override fun updateUI() {

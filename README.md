@@ -4,6 +4,10 @@
 
 安装、使用、配置和FAQ统一在本页；需求见 [产品设计](OHMate产品设计.md)，实现设计见 [技术方案](OHMate技术方案.md)，阶段目标见 [里程碑计划](OHMate里程碑计划.md)，验证结果见 [验收报告](OHMate验收报告.md)。
 
+## 快速导航
+
+[能力](#能力) · [统一任务合同](#统一任务合同) · [安装](#安装) · [使用](#使用) · [配置与数据](#配置与数据) · [开发与验证](#开发与验证) · [FAQ](#faq)
+
 ## 能力
 
 | 能力 | 当前范围 |
@@ -16,7 +20,8 @@
 | 质量治理 | 变更关联、测试结构与覆盖导入、权限关系、实际HAP归因、依赖清单、体验矩阵、资源配对及后台活动；证据不足逐项标明 |
 | 离线知识 | 内置 5,701 份去重资料，支持来源检索、按行读取和正文哈希校验 |
 | 工具与 Agent | 工具发现、构建、日志、审批、取消、历史、可选记忆、7 个工作流及本地 stdio MCP |
-| Debug Kit | 应用内性能、网络、日志、数据与 Heap 采集；Hvigor 管理接入、恢复及生产排除 |
+| Debug Kit | 应用内性能、网络、日志、数据与 Heap 采集；首页三组十模块，显示真实采集状态与模块计数；Hvigor 管理接入、恢复及生产排除 |
+| 统一任务合同 | `TaskSpec` 记录输入、范围、来源与执行策略；`TaskReport` 统一执行状态、覆盖、发现、证据、复验与缺口；IDE、CLI、MCP 与诊断共用 |
 
 CAP-01～07、功耗后台治理与IDE能力中心属于本期必需范围，实现与验收进展见验收报告。静态风险、Heap增长、帧耗时和Native栈候选不能独立证明业务根因。本期不提供源码自动修复。
 
@@ -31,6 +36,16 @@ CAP-01～07、功耗后台治理与IDE能力中心属于本期必需范围，实
 | 故障模式知识 | `ohmateFaultRules`、`ohmate rules catalog/read` | 117 条（74 直接机制、35 静态风险、8 人工定位），JSON/Markdown 同源 |
 
 官方验收标准逐项状态见 [验收报告](OHMate验收报告.md#官方验收标准逐项状态)；未取得合格冻结集或 API20 运行证据时保持未验收。
+
+## 统一任务合同
+
+IDE 工作台、CLI、MCP、统一诊断和 Crash 分析共用同一份任务输入与报告投影，定义在 [`packages/contracts/src/task.ts`](packages/contracts/src/task.ts)。
+
+- **TaskSpec**：记录任务类型、输入角色与来源、工程/模块/文件范围、配置与源码身份、模型策略和输出上限。只登记身份和哈希，不复制原始日志正文或本机绝对路径；审批票据仍由 Runtime 单独管理。
+- **TaskReport**：固定输出执行状态、实际覆盖、`coverageSummary`、发现、证据、复验状态、缺口和产物。`verification` 默认 `not-run`，完成不等于复验通过。
+- **QualityRun**：保留既有顶层字段，新增可选 `spec`、`specHash` 和 `report`；协议版本为 `1.1`，旧 `1.x` 读取方忽略新字段即可继续工作。
+- **消费方式**：CLI 的 JSON 输出在来源为 `QualityRun` 时提供顶层 `task/spec/specHash/report/coverage/findings/verified`；聚合诊断提供 `task/report/coverage/findings`。MCP 与 Agent 直接读取同一 `QualityRun`；原生工作台使用同一报告展示执行、覆盖、发现与复验。
+- **边界**：只有实际运行产生的报告才能进入合同；未执行任务、缺失证据或截断输出必须保留为缺口，不得补造完成或复验结论。
 
 ## 安装
 
@@ -111,28 +126,48 @@ devecocli --help
 
 ### IDE 工作台
 
-首页提供**深度诊断、质量治理**固定快捷入口（位于输入区上方）与四个常用任务；**技能与 MCP 位于设置页签**，首页不再展示能力中心。输入区不再提供“添加上下文”入口，输入 `/` 会同时列出任务命令与已启用来源的 Skill。模型选择展示显示名称与真实模型 ID，窄窗口时独占一行。诊断页按任务显示输入项，资料须位于当前工程，基线可以留空；治理页提供八项工程检查。先保存或放弃未保存文档，再执行依赖磁盘内容的分析。
+首页按 **检查代码、分析故障、组件用法、运行与调试** 四个任务组织，并显示工程/模块/SDK 上下文与最近报告。深度诊断、质量治理、知识、扩展、分析与工具、改进候选从标题栏 **更多** 进入，不再占据首屏。
 
-结果默认展示摘要、发现、分段数据和待核验项；**技术详情**保留原始报告，支持导出。运行时可停止，返回表单保留草稿。**设置 → 技能**按全局/工程来源分组，支持搜索、阅读正文和“用于当前任务”；**设置 → MCP**提供已添加工具、MCP市场空态、启用开关、真实连接状态、可用工具与 Node/DevEco CLI 路径。设置页发起的连接、启停和安装在该页完成并就地确认审批，不切换到对话结果页。复制配置不表示外部 Agent 已连接。
+- **检查代码**：选择当前文件、整个工程或本次修改。变更范围读取未提交的 ArkTS/TS 文件；结果固定展示检查状态、检查范围、发现数量与修复验证。问题详情包含位置、为什么是问题、依据、怎么改、修改预览与改完怎么确认，并可回到完整报告查看 Evidence 与审批。
+- **分析故障**：导入日志、问题包或采样。报告区分日志事实、可能原因、业务判断、排查摘要与还缺什么；无模型时保留规则候选，不把规则首选写成模型结论。
+- **组件用法**：目录展示公开契约、示例状态与编译状态；详情展示签名、参数、事件、示例和限制，DevEco 预览由用户显式触发。
+- **运行与调试**：展示设备/会话信息、运行入口、设备日志和应用内调试面板说明。未连接设备时不伪造采集状态。
 
-标题栏的**任务历史**可搜索当前工程任务。质量报告与工具结果最多保留100份归档，重启后可只读查看、导出；历史不恢复审批或进程，也不作为当前检查通过的依据。归档写入失败会在历史面板提示。离开知识、技能/MCP或设置页面会取消页面读取，已启动的分析任务继续运行，需用“停止”明确取消。
+标题栏的**历史报告**为只读页面，可按标题、状态或摘要搜索；质量报告与工具结果最多保留100份归档，重启后可查看、导出。历史不恢复审批或进程，也不作为当前检查通过的依据。归档写入失败会在历史页提示。
 
-**设置 → 规则**提供规则长度限制（效果优先/精简优先）、全局默认规则（`harmonyos-default.md`，可切换不使用）与工程规则（创建/导入/编辑/复核）。全局与工程规则由 ProjectMemory 合并注入；精简模式限制两段预算。设置不再提供“关于”页，内置资源仍由 BundledCore 在启动时校验。
+输入区支持附件、`/` 任务、`@` 工程文件和模型选择；分析范围位于输入区上方。输入 `/` 会同时列出任务命令与已启用来源的 Skill。设置页未保存草稿离开前会确认，普通页面切换不会取消已启动的工程任务。
+
+**设置**先显示外观、检查偏好、AI 辅助、数据与隐私、关于五组常用设置；“完整设置”进入模型、工具、记忆、规则、技能、MCP 六个页签。提醒、默认检查范围、AI 辅助（默认关闭）与报告保留保存在工程 `.ohmate/agent/ui.json`；自动检查写回共享配置。设置页发起的连接、启停和安装在该页完成并就地确认审批，不切换到对话结果页。复制配置不表示外部 Agent 已连接。
+
+**设置 → 规则**提供规则长度限制（效果优先/精简优先）、全局默认规则（`harmonyos-default.md`，可切换不使用）与工程规则（创建/导入/编辑/复核）。全局与工程规则由 ProjectMemory 合并注入；精简模式限制两段预算。完整设置不提供“关于”页，内置资源仍由 BundledCore 在启动时校验。
 
 ### 测试开关 Demo
 
 `packages/OHMateDebugKit/entry` 是完整 Demo：启用调试后打开面板，在“环境与配置”切换“本机服务/断网验证”，查看 `hot`、`next-launch` 开关并启用 Mock；Demo 首页“网络实验”提供真实请求及成功、空、错误、超时场景，配置变化后旧结果标记过期。`demo.limit` 为下次启动生效开关，需要重启应用后观察。生产构建通过构建期排除移除 Kit。
 
-组件文档任务输出 `components.html`、`components.md` 和 `components.json`；故障规则库通过 Hvigor 任务 `ohmateFaultRules` 导出 `.ohmate/reports/fault-rules.json` 与 `fault-rules.md`。团队可在工程根 `ohmate.fault-rules.json` 追加最多 100 条 `TEAM-*` 人工定位规则。
+面板首页按“环境与请求 / 运行观察 / 工具与资料”三组展示十个模块；顶部状态卡显示真实采集状态、当前环境、事件/体积、会话/构建/设备，模块行显示真实计数 badge。数值缺失显示 `—`，不补造采集事实；重启类开关只声明“下次启动生效”。模块详情继续使用真实数据与既有操作，设备交互仍需按下方设备脚本验证。
+
+组件用法任务输出 `components.html`、`components.md`、`components.json` 与多页静态站 `site/`；故障规则库通过 Hvigor 任务 `ohmateFaultRules` 导出 `.ohmate/reports/fault-rules.json` 与 `fault-rules.md`。团队可在工程根 `ohmate.fault-rules.json` 追加最多 100 条 `TEAM-*` 人工定位规则。
 
 ### CLI 命令
 
-公共参数：`--project <工程绝对路径>`、`--format json|text`；默认当前目录和 JSON。完整参数以 `ohmate --help` 为准。
+公共参数：`--project <工程绝对路径>`、`--format json|text`；默认当前目录。交互终端默认输出人类可读文本；管道、文件重定向或显式 `--format json` 输出稳定 JSON。
+
+JSON 输出保留原 `schemaVersion/status/code/data/missing`。QualityRun 来源还会增加顶层 `task`、`spec`、`specHash`、`report`、`coverage`、`findings`、`verified`、`summary`；聚合诊断增加 `task`、`report`、`coverage`、`findings`、`verified`、`summary`。其中 `report` 为统一 `TaskReport`，可直接用于跨 IDE/CLI/MCP 的报告消费：
+
+```sh
+ohmate analyze --kind crash --input faultlog.txt --format json \
+  | jq '{task,status,coverage,findings:(.findings|length),verified}'
+ohmate report summary --input run.json
+ohmate scan --project "/path/to/project" --format text
+```
 
 | 命令 | 用途 |
 |---|---|
 | `doctor`、`environment check/install/download` | 工具诊断、依赖安装与离线归档下载 |
-| `scan [--file <相对路径>]`、`analyze --kind crash\|diagnostics\|build` | 代码检查、日志及构建输出分析 |
+| `scan [--file <相对路径>]`、`analyze --kind crash\|diagnostics\|build` | 代码检查、日志及构建输出分析；Crash 结果包含八字段复现与机制候选 |
+| `diagnose` | 无模型统一诊断：工程上下文、静态扫描、资源、依赖，按输入追加变更/崩溃/深度分析 |
+| `report summary --input <run.json>` | 读取已有 `QualityRun` 或 `ohmate.diagnosis/1`，输出统一报告投影 |
 | `docs catalog/search/read`、`rules catalog/read` | 资料与故障规则；资料可用 `--source builtin\|deveco` |
 | `sync`、`build` | 同步和构建；`--product`、`--mode debug\|release` 仅影响本次执行 |
 | `device list`、`emulator list/start/stop`、`logs` | 已有设备/模拟器与应用限定日志 |
@@ -144,6 +179,8 @@ devecocli --help
 | `govern impact/tests/privacy/size/dependencies/accessibility/lifecycle/power` | 八类工程治理；只读分析与证据导入 |
 
 退出码：**0** 完成、**1** 失败、**2** 不完整/待批准、**130** 取消。`agent --events` 输出 NDJSON，`serve mcp` 仅输出 JSON-RPC。安装扩展不会自动启用，启用 MCP 不会自动启动服务。
+
+需要审批的命令先展示动作、对象、请求 ID 与有效期；批准必须输入当次请求 ID，管道或外部 Agent 不能自动批准。`--apply` 只开启真实 TTY 确认，不改变审批绑定。
 
 日志需指定 `--device` 和 `--bundle`；默认最近60秒/200条，上限2000条/256 KiB，follow 最多300秒。文本分析上限32000字节，资料每次读取最多200行。缺失解析器、SDK 或证据时返回不完整；空日志不证明无故障。
 
@@ -216,7 +253,7 @@ ohmate govern power --report diagnostics/power-current.json --baseline diagnosti
 
 ### 重型分析
 
-IDE 入口：**设置 → 工具 → 分析与工具操作 → 辅助工具**。先将输入放入当前工程，再使用工程相对路径：
+IDE 入口：**标题栏 → 更多 → 分析与工具**。先将输入放入当前工程，再使用工程相对路径：
 
 ```sh
 ohmate heavy status
@@ -329,6 +366,8 @@ pnpm run test --list
 pnpm test
 pnpm test repository.mjs
 pnpm test distribution.mjs
+pnpm test contracts.mjs
+pnpm test diagnosis.mjs
 pnpm test knowledge.mjs
 pnpm test heavy.mjs
 pnpm test cli.mjs

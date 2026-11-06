@@ -9,16 +9,17 @@ import { qualityTaskContext } from './quality-task-input.js';
 import { validateSnapshots, type QualityOptions } from './quality-inputs.js';
 import { deep, type DeepInput } from './deep/index.js';
 import { govern, type GovernInput } from './governance/index.js';
+import { finalizeTask } from './task-spec.js';
 
 /** 所有消费者共用任务路由与结果形态，缺少消费者功能时明确失败。 */
 export async function executeTask(type: string, payload: Record<string, unknown>): Promise<QualityRun> {
   if (typeof payload.projectRoot !== 'string') throw Error('INPUT: projectRoot');
-  if (type === 'deep') return deep(payload as unknown as DeepInput);
-  if (type === 'governance') return govern(payload as unknown as GovernInput);
+  if (type === 'deep') return finalizeTask(await deep(payload as unknown as DeepInput), payload);
+  if (type === 'governance') return finalizeTask(await govern(payload as unknown as GovernInput), payload);
   if (type === 'crash') {
     // Model transport is a consumer capability, never a serialized caller-supplied callback.
     const { modelTransport: _untrusted, ...input } = payload;
-    return crash(input as unknown as CrashInput);
+    return finalizeTask(await crash(input as unknown as CrashInput), payload);
   }
   if (type === 'integration') {
     const plan = await integrationPlan(payload.projectRoot, {
@@ -29,10 +30,10 @@ export async function executeTask(type: string, payload: Record<string, unknown>
       configurationFiles: payload.configurationFiles as Record<string, string> | undefined
     });
     const now = new Date().toISOString();
-    return { schemaVersion: SCHEMA_VERSION, runId: randomUUID(), taskType: 'integration', producer: `core@${CORE_VERSION}`,
+    return finalizeTask({ schemaVersion: SCHEMA_VERSION, runId: randomUUID(), taskType: 'integration', producer: `core@${CORE_VERSION}`,
       projectId: plan.projectId, inputHash: plan.planHash, scope: plan.files.map(f => f.path),
       environment: { coreVersion: CORE_VERSION, contextHash: plan.contextHash }, status: 'completed',
-      startedAt: now, finishedAt: now, findings: [], evidence: [], missing: [], errors: [], data: plan };
+      startedAt: now, finishedAt: now, findings: [], evidence: [], missing: [], errors: [], data: plan } as QualityRun, payload);
   }
   const qualityFiles = type === 'scan' ? validateSnapshots((payload.qualityFiles ?? []) as ScanInput['files']) : [];
   const configurations = { ...(payload.configurationFiles ?? {}) as Record<string, string> };
@@ -65,15 +66,15 @@ export async function executeTask(type: string, payload: Record<string, unknown>
     run.errors.push(...context.errors);
     if (run.status !== 'cancelled' && (run.missing.length || run.errors.length)) run.status = 'incomplete';
     if (type === 'docs') renderDocsOutputs(run);
-    return run;
+    return finalizeTask(run, payload);
   }
   if (type === 'context') {
     const startedAt = new Date().toISOString();
-    return { schemaVersion: SCHEMA_VERSION, runId: randomUUID(), taskType: 'context', producer: `core@${CORE_VERSION}`,
+    return finalizeTask({ schemaVersion: SCHEMA_VERSION, runId: randomUUID(), taskType: 'context', producer: `core@${CORE_VERSION}`,
       projectId: context.projectId, inputHash: context.inputHash, scope: [context.root],
       environment: { coreVersion: CORE_VERSION }, status: context.status === 'ready' ? 'completed' : 'incomplete',
       startedAt, finishedAt: new Date().toISOString(), findings: [], evidence: [], missing: context.missing,
-      errors: context.errors, data: context };
+      errors: context.errors, data: context } as QualityRun, payload);
   }
   throw Error(`TASK_UNSUPPORTED: ${type}`);
 }

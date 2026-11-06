@@ -5,7 +5,7 @@
 - 本仓库是 OHMate IDE 产品的 Git Monorepo，根目录不是 HarmonyOS APP/HAR 工程，不创建伪工程标记。
 - 插件 ID 为 `io.ohmate.arkui.quality`，版本由根 `package.json` 和 Gradle 配置共同核对。
 - `adapters/deveco` 是 Kotlin 原生 IntelliJ 插件，编译依赖真实 DevEco 261 SDK，不分发平台 JAR；编译目标 JVM21。
-- `packages/contracts` 定义 schema、任务状态、文本范围和输入身份。
+- `packages/contracts` 定义协议 schema、任务状态、文本范围、输入身份，以及跨 IDE/CLI/MCP/HAR 的 TaskSpec 与 TaskReport 投影。
 - `packages/core` 提供确定性分析，不反向依赖 adapter、Bridge、Hvigor 或运行时，不直接修改用户源码。
 - `packages/core-bridge` 提供本地 Node stdio 协议和进程入口；stdout 仅协议，stderr 限量脱敏。
 - `packages/agent-runtime` 提供模型传输、共享配置、工程级会话、Agent 循环、工具/授权、观察产物和持久日志；Bridge 2.1 使用输入身份、单调事件序号与独立流式增量，2.0 客户端显式拒绝。Agent 在工程 Runtime 执行，CPU 分析由最多4个 Worker 执行，连接关闭释放 Runtime 附属资源。
@@ -25,13 +25,16 @@
 - 原生颜色/布局常量集中在WorkbenchTokens；任务交互由QualityTask/SessionInteraction持有，设置草稿与文档预览生命周期独立。SessionInteraction不在状态锁内调用Bridge传输，避免与接收锁反向等待。
 - RuntimePagesController管理知识/扩展页面读取世代和90秒截止，离开或新查询废弃旧结果；RuntimeTaskRunner管理无模型工具任务及480秒截止，结果与质量缓存分开。调用Bridge不持有任务状态锁；取消后不能发布迟到结果。原生MCP连接前及批准前核验未保存工程文档，源码变化取消在途初始化。
 - 原生工具页提供内置知识分段读取、已有设备/模拟器、有界日志、本机DevEco文档、脚手架预览与扩展入口；所有参数送共享用例，不在Kotlin拼接外部命令。Evidence目录区分导入事实、工具观察与资料引用；UI显示截断有标记，归档和过期引用由服务再次拒绝。
-- 首页提供深度诊断、质量治理和固定快捷入口；工具页按三类任务组织，保留表单草稿，支持工程内资料选择、可选基线及已登记的数组/数值类型。深度诊断与质量治理固定在输入区上方，跨首页/结果页可见；能力入口位于设置的技能/MCP页签，首页不再重复展示。运行中禁用重复工具请求。治理/深度任务要求工程文档已保存，输入变化取消在途任务；工具链状态及独立文档查询不因工程文件刷新取消。
+- 首页按原型收敛为“检查代码、分析故障、组件用法、运行与调试”四个任务与最近报告；深度诊断、质量治理、知识、扩展、工具页与改进候选从“更多”菜单进入，不再占据首屏。首页上下文显示工程、模块与 SDK；最近报告只读，点击打开对应结果。
+- 检查代码按“当前文件 / 整个工程 / 本次修改”选择范围，变更范围读取未提交的 ArkTS/TS 文件并以 governance impact 运行；运行页展示任务上报进度，终态自动切换到结果页。结果页固定展示检查状态、检查范围、发现数量与修复验证，问题详情保留位置、为什么是问题、依据、怎么改、修改预览与改完怎么确认，并可回到完整报告查看 Evidence 与审批。
+- 分析故障按“选择日志/问题包/采样 → 本地解析 → 报告”组织；导入只登记路径与大小，控制器再创建受控副本。报告固定区分日志事实、可能原因、业务判断、排查摘要与还缺什么；无模型时保持规则候选，不把规则首选写成模型结论。
+- 组件用法目录展示公开契约、示例状态与编译状态；详情展示签名、参数、事件、示例与限制，DevEco 预览仍由 DocumentPreviewController 管理。完整多页站点与原生预览流程保留在“组件用法（完整页）”高级入口。
+- 工作台历史与草稿保留；新任务不清空或隐式取消服务历史。结果正文单一滚动，输入区固定；历史改为只读页面（搜索、状态与来源条件可见），不再使用抽屉。离开页面不取消工程任务，设置页未保存草稿仍先确认。
+- 工作台返回、历史、新任务、组件用法、设置与“更多”由宿主 ToolWindow 标题栏承载；内容区不重复品牌头，二级页使用面包屑显示当前位置，返回统一走宿主标题栏与 panel.back。运行页终态由控制器切换，用户离开后不强制跳转。
+- 输入区不提供“添加上下文”按钮；分析范围 chip 位于输入区上方，底部为附件、`/`、`@`、模型、AI 状态、停止与发送。`/` 完成项列出白名单任务与已启用来源的 Skill（仅元数据）；`@` 只接受工程内候选并绑定文件身份。模型触发器展示显示名称与真实模型 ID，弹层按最长条目展开；窄宽度时将模型置于独立一行，停止和发送保持可见。AI 状态文案由当前模型配置决定，不伪造模型能力。
 - RuntimeReport在后台把工具结果投影为摘要、发现、分段数据及缺失项；完整协议仅在技术详情显示，工具报告可导出但不进入Inspection/质量缓存。设置技能页使用真实Skill目录与正文hash核对，选择冻结来源key；MCP页签的启用/连接状态来自当前McpManager，启用不表示已连接。
-- 工作台历史与草稿保留；新任务不清空或隐式取消服务历史。结果正文单一滚动，输入区固定；800逻辑px及以下历史收为抽屉，二级页使用统一返回。
-- 工具终态使用ReportArchive的runtime记录，与质量报告共用100份限额、工程身份/hash及原子写入；重启恢复为只读QualityTask，runtimeResult与质量result分开，审批/请求ID/进程/缓存不恢复。历史按标题、状态和摘要过滤，归档写入失败可见。所有实际页面跳转统一取消页面读取与离开的文档预览，不取消工程分析任务。
-- 工作台标题、返回、历史、新会话、组件文档和设置操作交由宿主 ToolWindow 标题栏；内容区不重复绘制头部，子页统一经过 panel.back 返回。
-- 输入区不提供“添加上下文”按钮；输入 `/` 的完成项同时列出任务命令与已启用来源的 Skill（仅元数据），选择 Skill 只登记来源 key。输入区底部按当前字号、按钮及模型名称测量宽度；模型触发器展示显示名称与真实模型 ID，弹层按最长条目展开；一行不足时将模型选择置于独立一行，保持停止和发送独立可见。窄窗使用简短命令占位提示，完整快捷键说明保留在提示文字中。
-- 设置提供模型/工具/记忆/规则/技能/MCP六个 Tab，不提供“关于”页。模型最多16组数字回环或显式 DeepSeek 官方端点配置，表单确认后即时持久化，取消或保存失败不改变配置；开关即时保存。工具页只保留运行环境（Node/DevEco CLI 路径、自动检查）、诊断依赖、内置能力、构建策略与工程接入；工程配置/质量接入/构建检查/恢复/撤销/导出等重复入口由首页、更多菜单与工程范围菜单承载。技能页按全局/工程来源分组，读取正文前核对 hash；导入仅作用于工程扩展库。MCP页签提供已添加工具/MCP市场、启用开关、真实连接状态、可用工具与运行路径，连接失败显示Runtime错误码与处置提示；市场源缺失时明确空态而不伪造条目。设置页发起的连接、启停、扩展/市场安装与复核在该页执行并就地确认审批，不切换对话结果页。
+- 工具终态使用ReportArchive的runtime记录，与质量报告共用100份限额、工程身份/hash及原子写入；重启恢复为只读QualityTask，runtimeResult与质量result分开，审批/请求ID/进程/缓存不恢复。历史页按标题、状态和摘要过滤，归档写入失败可见。所有实际页面跳转统一取消页面读取与离开的文档预览，不取消工程分析任务。
+- 宿主设置动作打开设置概览的五组常用设置（外观、检查偏好、AI 辅助、数据与隐私、关于）；“完整设置”进入六个 Tab 的 PreferencesPanel，完整设置不提供“关于”页。模型最多16组数字回环或显式 DeepSeek 官方端点配置，表单确认后即时持久化，取消或保存失败不改变配置；开关即时保存。工作台 UI 偏好（提醒、默认范围、AI 辅助、报告保留）保存在工程 `.ohmate/agent/ui.json`，由原生 UI 原子写入，不进入共享模型配置。工具页只保留运行环境（Node/DevEco CLI 路径、自动检查）、诊断依赖、内置能力、构建策略与工程接入；工程配置/质量接入/构建检查/恢复/撤销/导出等重复入口由首页、更多菜单与工程范围菜单承载。技能页按全局/工程来源分组，读取正文前核对 hash；导入仅作用于工程扩展库。MCP页签提供已添加工具/MCP市场、启用开关、真实连接状态、可用工具与运行路径，连接失败显示Runtime错误码与处置提示；市场源缺失时明确空态而不伪造条目。设置页发起的连接、启停、扩展/市场安装与复核在该页执行并就地确认审批，不切换对话结果页。
 - 规则页包含规则长度限制（效果优先/精简优先）、全局默认规则（内置 harmonyos-default.md）与工程规则。全局规则默认启用，可切换为不使用；规则注入由 ProjectMemory 合并全局与工程规则，精简模式限制两段预算。规则长度与全局开关不改变工程规则的来源适用性；工程规则正文仍为16KiB上限并拒绝凭据/联系方式/设备标识。
 - 模型、工程记忆/规则和工具设置统一保存在 `.ohmate/agent/config.json`，使用 revision 和独占锁原子保存；原生表单异步等待落盘，失败或冲突保留草稿。旧 `.idea/ohmate.xml` 只读迁移一次并保留原字节/未知字段，不再由 IDE 自动重写；新配置损坏时拒绝默认覆盖。Node 路径仅用于下一次 Bridge 启动，不中断当前任务。
 - 记忆/规则保留各16KiB原文与开关，结构化元数据记录工程scope、版本、来源任务/文件hash、创建/更新时间与SDK/规则适用身份。旧文本按legacy-user一次迁移，不自动提升为事实；新编辑禁止凭据、联系方式和设备标识，旧敏感文本保留但不注入。config.update不能伪造来源元数据。
@@ -43,8 +46,9 @@
 - Agent输入、工具观察及候选回放在`.ohmate/agent/development-exposure.json`持续记录开发曝光hash，取消/拒绝/撤回不清除；回放前先落盘。独立评测必须核对真实开发工程的持久曝光记录并合并结果附带的hash，输入/来源/contextHash重叠均拒绝；校验不能证明评审人身份或开发历史未被人为清除，仍需外部独立复核。
 - MVP只输出诊断与人工处置建议；扫描可附带`fixPlan`/`safe-local`修复预览，但不写源码；Inspection不提供源码Quick Fix。工程接入与安装仍保留预览、审批及事务恢复。
 - 冻结评测入口为`validation/acceptance/acceptance.mjs`：自建ArkUI/Crash/Harmony三个独立名单，真值来自源标记，冻结后不得改写`truthHash`；双80与双90门禁只在`audit.eligible`为真时生效。当前自建集结果不能替代外部独立复核或API20运行证据。
-- Crash复现报告固定输出“环境/构建/会话/触发路径/预期/实际/证据/下一步”八字段；`reproduction`随`crash.analyze`返回并进入输入身份。存在DeepSeek凭据时默认启用模型，无凭据时保持规则首选，模型失败不得把备用规则升格为模型完成。
-- 统一诊断入口为 `diagnosis.run`（CLI `ohmate diagnose`，同一工具可经 Agent/MCP 调用）：固定顺序为工程上下文→静态扫描→资源生命周期→依赖质量，并按显式输入追加变更影响、崩溃日志与 Heap/Trace/Freeze/FD 深度分析；汇总覆盖、发现、证据与缺口。该入口固定 `modelPolicy=none`，不读取 `DEEPSEEK_API_KEY`、钥匙串或默认远端模型，崩溃子任务 `ai.status` 保持 `not-configured`。`ohmate analyze --no-model` 与内置 `crash.analyze` 的可选 `modelPolicy=none` 同义，只允许收窄模型调用。汇总只投影摘要与有界证据（默认 400 发现、300 证据、单条 2000 字符），截断时追加缺失项并标记不完整；不复制原始日志、Heap 或 Trace 正文。
+- Crash复现报告固定输出“环境/构建/会话/触发路径/预期/实际/证据/下一步”八字段；`reproduction`随`crash.analyze`返回并进入输入身份。设置中开启 AI 辅助且存在可用模型时使用模型复核，默认关闭；无模型或未开启时保持规则首选，模型失败不得把备用规则升格为模型完成。
+- 统一任务合同定义在 `contracts/task.ts`：TaskSpec 记录 inputs/scope/source/approval/execution，TaskReport 记录 execution/coverage/coverageSummary/findings/evidence/verification/gaps/artifacts。QualityRun 通过可选 `spec`、`specHash`、`report` 携带投影，SCHEMA_VERSION 升到 1.1；旧 1.x 读取方、Bridge 正则与 ReportArchive 继续兼容。Core `executeTask` 与 `crash.analyze` 的真实任务统一 finalize；仅投影已产生的 run，不给未执行工具伪造 report。verification 默认 not-run，完成不等于复验通过，coverageSummary 只汇总实际报告覆盖。
+- 统一诊断入口为 `diagnosis.run`（CLI `ohmate diagnose`，同一工具可经 Agent/MCP 调用）：固定顺序为工程上下文→静态扫描→资源生命周期→依赖质量，并按显式输入追加变更影响、崩溃日志与 Heap/Trace/Freeze/FD 深度分析；汇总覆盖、发现、证据与缺口，并携带同一 TaskReport 投影。该入口固定 `modelPolicy=none`，不读取 `DEEPSEEK_API_KEY`、钥匙串或默认远端模型，崩溃子任务 `ai.status` 保持 `not-configured`。`ohmate analyze --no-model` 与内置 `crash.analyze` 的可选 `modelPolicy=none` 同义，只允许收窄模型调用。汇总只投影摘要与有界证据（默认 400 发现、300 证据、单条 2000 字符），截断时追加缺失项并标记不完整；不复制原始日志、Heap 或 Trace 正文。
 - 组件文档必须同时生成`components.html`、`components.md`、`components.json`及多页静态站`site/`；公共组件示例覆盖率必须为100%，安全示例必须在唯一验证工程真实编译通过，非公共/不支持项单独列出。
 - Agent宿主接入至少覆盖Codex、Claude Code、OpenCode、Trae、Qoder和通用导出；Trae同时输出IDE格式（`.trae/skills`、`.trae/plugin.json`、`.trae/rules`、`.trae/mcp.json`）与Trae CLI格式（根`skills/`、`.codex-plugin/plugin.json`、`.mcp.json`，`trae-cli plugin install`安装）。格式生成不等于宿主已加载，验证需绑定实际工程。
 - 设备开关中心验证使用`validation/device-switch.mjs`，逐项覆盖环境切换、Mock成功/空/错误/超时、stale、`next-launch`重启、日志、性能图、请求抓包/HAR、问题包导入导出、崩溃前会话与恢复默认；截图与JSON作为证据，未执行项不得写成通过。
@@ -67,7 +71,7 @@
 - Kit 发行物为最低 API20 的 byteCodeHar，metadata.debug=true；选中模块全部消费产品的 target/compatible API 必须>=20，不自动提高工程 API。
 - Hvigor 在内存中设置 runtimeOnly 和 BuildProfile，release/生产产品排除 Kit；不得手工回写官方锁文件或伪造设备证据。
 - ReleaseGuard 在标准 HAP/HSP 打包后、签名前核对有效依赖图、资源与反汇编；行为/体积证据必须绑定 contentHash、policyIdentity 和原件 hash，缺失时阻断。
-- Core 资源仅在发行 JAR 内保留一份，ZIP 不再附带重复 core 目录。BundledCore 校验 manifest/hash 后释放到宿主缓存，修复损坏文件并拒绝符号链接。设置页不再提供“关于”入口，因此不在UI展示资源版本/逐资源hash；资源校验仍由BundledCore在Bridge启动与缓存释放时执行，失败时按原有错误路径阻断。
+- Core 资源仅在发行 JAR 内保留一份，ZIP 不再附带重复 core 目录。BundledCore 校验 manifest/hash 后释放到宿主缓存，修复损坏文件并拒绝符号链接。设置概览的“关于”分组不展示资源版本/逐资源hash；资源校验仍由BundledCore在Bridge启动与缓存释放时执行，失败时按原有错误路径阻断。
 - Node、SDK 与模型由本机提供。Node 需要22+；ArkTS 解析器来自当前工具链，版本与元数据 hash 进入缓存身份，不随插件分发。
 - 默认模型只允许 loopback；显式 DeepSeek 配置仅接受 `https://api.deepseek.com` 或 `/v1`，Anthropic 仅接受 `https://api.anthropic.com` 或数字回环，均禁止重定向。凭据由 Runtime Provider 在调用时从 `DEEPSEEK_API_KEY` / `ANTHROPIC_API_KEY` 或 macOS 钥匙串 `io.ohmate.deepseek/default` 读取，不进入项目设置、协议、身份哈希或日志。脱敏上下文会发送至所选服务。旧 TRAE 活动模型迁为无模型；知识使用仓库内固定快照。
 - 模型能力由适配器表提供，并允许 `provider.capabilities` 显式覆盖 `tools/reasoning/contextTokens`：DeepSeek 与 Anthropic 声明流式和原生工具调用，未知本地端点默认只声明流式；本地端点可用 `tools=true` 显式启用原生工具，未声明时保持 JSON 决策适配器。`provider.reasoning` 支持 `off/low/medium/high/max`，按适配器映射（DeepSeek 为 low/high/max，Anthropic 为 thinking budget）；不支持的档位在配置校验阶段明确失败，不静默忽略。DeepSeek 携带 tools 时必须在后续请求回传 `reasoning_content`；Anthropic thinking 块必须回传签名。协议状态只存在于内存循环，不进入报告、记忆或普通日志，展示用推理增量有界输出。
@@ -93,7 +97,7 @@
 - 扩展事务跨store/目标根加锁；先stage/备份，再以state.json作为提交点。进程中断后显式恢复：提交前还原旧目标，提交后完成清理；部分暂存写入只清理计划内字节，用户新增或修改内容保留并阻断。卸载可指定消费者，不删除其他目标和旧版本store；安装不自动启用。每轮从当前配置读取enabledExtensions，普通ID为工程来源、`user:ID`为用户store来源，内置目录始终独立。
 - ExtensionControl统一原生/CLI配置启停及恢复，变更计划绑定配置revision和扩展状态hash。启用审批等待期间扩展版本变化会使计划失效；持有extensions锁后再次复核，不能启用未审阅的新版本。恢复历史版本仅选择本扩展登记的旧hash，先停用，并预览全部受管消费者。原生JSON导入拒绝敏感路径、符号链接与非法UTF-8，不执行安装脚本。
 - 外部确定性调用复用ApplicationTools/ToolRegistry/ProjectRuntime；显式日志标为caller-supplied，不能冒充设备采集。OHMate MCP服务仅stdio，支持已核对的2024-11-05/2025-03-26/2025-06-18协议；初始化/分页/参数/取消/关闭有界。不会导出审批工具或MCP转发工具；非交互副作用返回requiresApproval，不提供自批参数。
-- CLI普通输出默认schemaVersion1.0 JSON，可选text；两种输出经过相同脱敏。完成/失败/不完整或待批准/取消分别退出0/1/2/130。`agent --events`使用Bridge2.1 NDJSON，`stream`增量与结构化事件分离；stdin仅接受steer/cancel；`serve mcp`的stdout仅JSON-RPC。SIGINT/SIGTERM与EOF按各协议释放本次Runtime资源。
+- CLI普通输出在 pipe 或 `--format json` 下保持 schemaVersion1.0 JSON，并新增顶层 `task/spec/specHash/report/coverage/findings/verified/summary`；TTY 默认输出人类可读文本，`--format text` 强制文本。两种输出经过相同脱敏。完成/失败/不完整或待批准/取消分别退出0/1/2/130。`agent --events`使用Bridge2.1 NDJSON，`stream`增量与结构化事件分离；stdin仅接受steer/cancel；`serve mcp`的stdout仅JSON-RPC。SIGINT/SIGTERM与EOF按各协议释放本次Runtime资源。
 - CLI安装和配置命令默认展示完整计划，`--apply`只开启真实TTY确认；非TTY仍不执行。批准必须输入当次请求ID，参数不能携带自批值。构建product/mode覆盖只作用本次请求，不更改共享ConfigStore。扩展安装不启用，删除已启用扩展要求先停用；MCP启用不启动，check仍须启动审批。
 - `runtime install`仅接受本地已解包发行目录、精确`--release`和`--manifest-hash`；默认用户`~/.ohmate/runtime`，`--home`可选独立安装基目录。不安装Node/DevEcoCLI、不联网、不改PATH、不执行npm生命周期脚本。固定11份资源及manifest逐文件校验，单包48MiB、知识24MiB、重型工具8MiB、其它4MiB、最多16份不可变版本；manifest hash表示明确输入身份，不是官方数字签名。
 - 受管CLI暂存后执行有界`--version`自检，再原子更新state；调用包装每次冻结并核对活动版本，外部宿主可固定版本路径。`runtime use <hash>`切换后续启动，`remove`解除活动版本，完整旧版本及启动包装保留。恢复只清理匹配原包的部分stage，完整版本即使缺收据也不删除；损坏/用户修改阻断。未完成事务使用`runtime recover`显式审批，原包缺失时无法核对的部分字节保持不动。
@@ -132,7 +136,7 @@
 - 修改前读取最近 AGENTS、Git 状态与相关 Diff，保护既有产品改动。修改后按影响范围验证，不以删除测试或降低断言制造通过。
 - IDE、Hvigor、Debug HAR 必须共同使用 `packages/OHMateDebugKit` 这一工程验证；不得在仓库内其它位置、系统临时目录或用户目录创建第二个 HarmonyOS 验证工程。需要 Entry、fixture 或设备验证能力时，只能在该工程内增加真实模块和源码。
 - 最低宿主/API20运行、UI、Heap/Profiler及独立指标不能由类型检查和构建结果代替。
-- Gradle原生验证入口为validateModelMigration、validateBridgeConfig、validateSessionInteraction、validateNativeComponents、validateBundleResources、validateNodeBootstrap。后者通过OHMATE_TEST_ARCHIVES指向官方完整离线归档；BridgeConfig默认使用当前Studio Node及本次build/node/bridge.mjs，可由OHMATE_VALIDATION_NODE/BRIDGE覆盖。NativeComponents是未显示native peer上的组件行为/几何检查，使用宿主JVM开放参数与JNA；不能替代真实宿主AllIcons、滚动条动画、IME候选、读屏和Undo/Redo验证。
+- Gradle原生验证入口为validateModelMigration、validateBridgeConfig、validateSessionInteraction、validateNativeComponents、validateBundleResources、validateNodeBootstrap。后者通过OHMATE_TEST_ARCHIVES指向官方完整离线归档；BridgeConfig默认使用当前Studio Node及本次build/node/bridge.mjs，可由OHMATE_VALIDATION_NODE/BRIDGE覆盖。NativeComponents在未显示native peer上检查首页四任务、检查/故障/文档流程页、历史、运行调试、设置概览与完整设置及旧高级面板，在260/460/920宽度、100/125/150%字号、深浅色下检查按钮几何与可见性；`OHMATE_NATIVE_SNAPSHOTS`输出页面截图。该检查不能替代真实宿主AllIcons、滚动条动画、IME候选、读屏和Undo/Redo验证。
 - `validationHostEnvironment`验收JAR只附加到明确PID、隔离配置及隔离用户目录的DevEco，参数为PID/OUTPUT/CONFIG/PROJECT/ISOLATED_HOME/ARCHIVES；操作唯一工程和临时受管依赖，不进入产品分发。
 - `validationHostTools`及`validation/host-tools.mjs --live-host`启动隔离DevEco，复用唯一工程，验证三轮工具页动作、真实Bridge终态与组件文档连续两次原生预览（受管示例写入后报告仍有效、第二次预览不产生STALE）；测试自产示例在结束时清理。每次定位当前可见控件并重新获取标题动作上下文，不依赖AX窗口缓存；不能宣称物理点击、读屏或外部自动化服务已修复。`VisibleCardPanel`只从无障碍树排除隐藏页，仍保留其草稿。
 - 宿主工具验证同时读取真实内置Skill正文、选择工作流，执行真实工程治理并切换可读结果/技术详情。`--presentation`扩展首页、设置各Tab、工具分组、Skill/MCP、知识、扩展、候选、文档、结果/详情与历史的实际尺寸/字体/已安装主题矩阵，记录主题清单；高对比主题仅在宿主提供时检查。`--inspect`可保留隔离窗口，写入该次输出目录的`inspection.done`结束；最长10分钟，最终仍停止自产IDE并按请求ID清理自产线程。
