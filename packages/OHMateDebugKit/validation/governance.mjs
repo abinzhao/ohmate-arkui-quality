@@ -558,10 +558,9 @@ test('governance task reads the real module graph and source evidence without wr
   assert.ok(run.evidence.every(e => /^[a-f0-9]{64}$/.test(e.contentHash)));
   assert.deepEqual(await fs.readFile(path.join(root, 'entry/src/main/ets/pages/Index.ets')), before);
 });
-test('packaged governance CLI and MCP share the actual project input identity', { skip: !process.argv.includes('--bundle'), timeout: 60000 }, async () => {
+test('packaged governance CLI reads the actual project input identity', { skip: !process.argv.includes('--bundle'), timeout: 60000 }, async () => {
   const root = path.resolve('packages/OHMateDebugKit'), cli = path.resolve('build/node/ohmate.mjs');
   const threads = path.join(root, '.ohmate/agent/threads'), before = new Set(await fs.readdir(threads).catch(() => [])), ids = new Set();
-  let child;
   try {
     const direct = spawnSync(process.execPath, [cli, 'govern', 'impact', '--project', root, '--changed', 'entry/src/main/ets/pages/Index.ets'],
       { encoding: 'utf8', timeout: 20000, maxBuffer: 4 * 1024 * 1024 });
@@ -569,39 +568,7 @@ test('packaged governance CLI and MCP share the actual project input identity', 
     if (value.data?.callId) ids.add(value.data.callId);
     assert.ok([0, 2].includes(direct.status), JSON.stringify(value).slice(0, 2000));
     assert.equal(value.data.data.taskType, 'governance');
-    child = spawn(process.execPath, [cli, 'serve', 'mcp', '--project', root], { stdio: ['pipe', 'pipe', 'pipe'] });
-    child.stderr.resume();
-    const waiters = new Map(); let buffered = '', nextId = 0;
-    child.stdout.on('data', bytes => {
-      buffered += bytes; let end;
-      while ((end = buffered.indexOf('\n')) >= 0) {
-        const message = JSON.parse(buffered.slice(0, end)); buffered = buffered.slice(end + 1);
-        waiters.get(message.id)?.(message); waiters.delete(message.id);
-      }
-    });
-    const request = (method, params) => new Promise((resolve, reject) => {
-      const id = ++nextId, timer = setTimeout(() => { waiters.delete(id); reject(Error(`MCP_TIMEOUT ${method}`)); }, 20000);
-      waiters.set(id, value => { clearTimeout(timer); resolve(value); });
-      child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
-    });
-    assert.ok((await request('initialize', { protocolVersion: '2025-06-18', clientInfo: { name: 'governance-validation', version: '1' }, capabilities: {} })).result);
-    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
-    const tools = []; let cursor;
-    do {
-      const page = await request('tools/list', cursor ? { cursor } : {});
-      assert.ok(page.result, JSON.stringify(page)); tools.push(...page.result.tools); cursor = page.result.nextCursor;
-    } while (cursor);
-    assert.equal(tools.filter(t => t.name.startsWith('ohmate_govern_')).length, 8);
-    const called = await request('tools/call', { name: 'ohmate_govern_impact', arguments: { changedFiles: ['entry/src/main/ets/pages/Index.ets'] } });
-    const result = called.result.structuredContent;
-    ids.add(result.callId);
-    assert.equal(result.data.inputHash, value.data.data.inputHash);
-    const bad = await request('tools/call', { name: 'ohmate_govern_tests', arguments: { approved: true } });
-    if (bad.result?.structuredContent?.callId) ids.add(bad.result.structuredContent.callId);
-    assert.equal(bad.result.isError, true);
-    const closed = once(child, 'close'); child.stdin.end(); assert.equal((await closed)[0], 0);
   } finally {
-    if (child && child.exitCode === null) { child.kill('SIGTERM'); await once(child, 'close'); }
     for (const name of await fs.readdir(threads).catch(() => [])) if (!before.has(name)) {
       const rows = (await fs.readFile(path.join(threads, name, 'events.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
       if (rows.length && rows.every(row => ids.has(`tool-${row.identity.turnId}`))) await fs.rm(path.join(threads, name), { recursive: true, force: true });

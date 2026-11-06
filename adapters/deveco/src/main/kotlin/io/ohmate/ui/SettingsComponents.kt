@@ -140,7 +140,7 @@ internal class SettingsRadio(text: String, id: String) : JRadioButton(text) {
     }
 }
 
-/** 参考图一的分段控件：已添加 / 市场。 */
+/** 参考图一的分段控件：用于模型预设等互斥选项。 */
 internal class SettingsSegmented(labels: List<String>, ids: List<String>, private val change: (Int) -> Unit) : JPanel() {
     private val buttons = labels.mapIndexed { index, label ->
         object : JToggleButton(label) {

@@ -7,7 +7,6 @@ import { once } from 'node:events';
 import { createAgentModel, runAgent, modelSnapshot, ResourceLocks, probeModel } from '../../agent-runtime/src/index.ts';
 import { streamingModel, wireMessage } from '../../agent-runtime/src/providers/streaming.ts';
 import { providerCapabilities } from '../../agent-runtime/src/providers/capabilities.ts';
-import { anthropicStreamingModel, anthropicMessages } from '../../agent-runtime/src/providers/anthropic.ts';
 
 const project = path.resolve('packages/OHMateDebugKit');
 const capabilities = { structuredOutput: true, toolCalling: true, streaming: true, inputModalities: ['text'],
@@ -259,74 +258,10 @@ test('capability overrides select the transport and reject unsupported combinati
     reasoning: 'medium' }, 0), /MODEL_REASONING/);
   assert.throws(() => modelSnapshot({ type: 'local', endpoint: 'http://127.0.0.1:1/v1', model: 'm',
     reasoning: 'high' }, 0), /MODEL_REASONING/);
-  assert.throws(() => createAgentModel({ type: 'anthropic', endpoint: 'https://api.deepseek.com', model: 'm' }),
-    /MODEL_ENDPOINT/);
-  assert.throws(() => createAgentModel({ type: 'anthropic', endpoint: 'https://example.com', model: 'm' }), /MODEL_ENDPOINT/);
   assert.throws(() => createAgentModel({ type: 'local', endpoint: 'http://127.0.0.1:1/v1', model: 'm',
     capabilities: { contextTokens: 0 } }), /MODEL_CAPABILITIES/);
   assert.throws(() => createAgentModel({ type: 'local', endpoint: 'http://127.0.0.1:1/v1', model: 'm',
     capabilities: { tools: 'yes' } }), /MODEL_CAPABILITIES/);
-});
-
-test('Anthropic Messages adapter streams thinking, signature, text and tool args', async () => {
-  const previous = process.env.ANTHROPIC_API_KEY;
-  process.env.ANTHROPIC_API_KEY = 'fixture-anthropic-key-not-real';
-  let received;
-  const server = await sse((request, response) => {
-    let body = '';
-    request.on('data', chunk => { body += chunk; });
-    request.on('end', () => {
-      received = JSON.parse(body);
-      const events = [
-        ['message_start', { type: 'message_start', message: { usage: { input_tokens: 9 } } }],
-        ['content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'thinking' } }],
-        ['content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: '先看依赖' } }],
-        ['content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'sig-1' } }],
-        ['content_block_start', { type: 'content_block_start', index: 1, content_block: { type: 'text' } }],
-        ['content_block_delta', { type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: '我来检查。' } }],
-        ['content_block_start', { type: 'content_block_start', index: 2, content_block: { type: 'tool_use', id: 'toolu_1', name: 'crash.analyze' } }],
-        ['content_block_delta', { type: 'content_block_delta', index: 2, delta: { type: 'input_json_delta', partial_json: '{"text":' } }],
-        ['content_block_delta', { type: 'content_block_delta', index: 2, delta: { type: 'input_json_delta', partial_json: '"x"}' } }],
-        ['message_delta', { type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 7 } }],
-        ['message_stop', { type: 'message_stop' }]
-      ];
-      for (const [name, data] of events) response.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
-      response.end();
-    });
-  });
-  try {
-    const model = anthropicStreamingModel({ type: 'anthropic', endpoint: server.url, model: 'claude-test',
-      reasoning: 'medium' });
-    const events = [];
-    for await (const event of model.stream([{ role: 'system', content: '规则' }, { role: 'user', content: '检查' }],
-      [{ name: 'crash.analyze', description: '崩溃', parameters: { type: 'object', properties: {} } }],
-      new AbortController().signal)) events.push(event);
-    assert.deepEqual(events.filter(event => event.type === 'reasoning-delta').map(event => event.text), ['先看依赖']);
-    assert.deepEqual(events.filter(event => event.type === 'text-delta').map(event => event.text), ['我来检查。']);
-    const end = events.find(event => event.type === 'tool-call-end');
-    assert.equal(end.id, 'toolu_1');
-    assert.equal(end.arguments, '{"text":"x"}');
-    assert.equal(events.at(-1).reason, 'tool-calls');
-    assert.deepEqual(events.find(event => event.type === 'usage'), { type: 'usage', inputTokens: 9, outputTokens: 7 });
-    assert.equal(received.system, '规则');
-    assert.equal(received.thinking.type, 'enabled');
-    assert.equal(received.thinking.budget_tokens, 4096);
-    assert.equal(received.tools[0].input_schema.type, 'object');
-    const state = events.find(event => event.type === 'reasoning-state').state;
-    const projected = anthropicMessages([
-      { role: 'system', content: '规则' },
-      { role: 'assistant', content: '我来检查。', reasoning: state,
-        toolCalls: [{ id: 'toolu_1', name: 'crash.analyze', arguments: '{"text":"x"}' }] },
-      { role: 'tool', toolCallId: 'toolu_1', content: '观察' }
-    ]);
-    assert.deepEqual(projected.messages[0].content[0], { type: 'thinking', thinking: '先看依赖', signature: 'sig-1' });
-    assert.equal(projected.messages[0].content.some(item => item.type === 'tool_use'), true);
-    assert.equal(projected.messages[1].content[0].tool_use_id, 'toolu_1');
-  } finally {
-    await server.close();
-    if (previous === undefined) delete process.env.ANTHROPIC_API_KEY;
-    else process.env.ANTHROPIC_API_KEY = previous;
-  }
 });
 
 test('first-event and idle timeouts fail fast without publishing an answer', async () => {
@@ -362,47 +297,6 @@ test('loop-level model timeout ends incomplete with no answer', async () => {
     { model: driver, ...options(), modelTimeoutMs: 40 });
   assert.equal(run.status, 'incomplete');
   assert.equal(run.data.answer, '');
-});
-
-test('Anthropic adapter drives the same agent loop end to end', async () => {
-  const previous = process.env.ANTHROPIC_API_KEY;
-  process.env.ANTHROPIC_API_KEY = 'fixture-anthropic-key-not-real';
-  const server = await sse((request, response) => {
-    let body = '';
-    request.on('data', chunk => { body += chunk; });
-    request.on('end', () => {
-      const payload = JSON.parse(body), last = payload.messages.at(-1);
-      const toolResult = last.content?.find?.(item => item.type === 'tool_result');
-      const send = data => response.write(`event: ${data.type}\ndata: ${JSON.stringify(data)}\n\n`);
-      send({ type: 'message_start', message: { usage: { input_tokens: 5 } } });
-      if (!toolResult) {
-        send({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'toolu_loop', name: 'crash.analyze' } });
-        send({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta',
-          partial_json: JSON.stringify({ text: crashLog, modelPolicy: 'none' }) } });
-        send({ type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 3 } });
-      } else {
-        const id = /tool-[A-Za-z0-9-]+/.exec(toolResult.content)?.[0];
-        send({ type: 'content_block_start', index: 0, content_block: { type: 'text' } });
-        send({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: `结论：空值读取。引用 ${id}` } });
-        send({ type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 4 } });
-      }
-      send({ type: 'message_stop' });
-      response.end();
-    });
-  });
-  try {
-    const model = anthropicStreamingModel({ type: 'anthropic', endpoint: server.url, model: 'claude-test', reasoning: 'off' });
-    const run = await runAgent({ projectRoot: project, prompt: `分析以下日志：\n${crashLog}` },
-      { model: { capabilities: model.capabilities, stream: (messages, tools, signal) => model.stream(messages, tools, signal) },
-        ...options() });
-    assert.equal(run.status, 'completed', JSON.stringify(run.missing));
-    assert.equal(run.data.modelMode, 'native-tools');
-    assert.deepEqual(run.data.steps.map(step => [step.tool, step.status]), [['crash.analyze', 'completed']]);
-  } finally {
-    await server.close();
-    if (previous === undefined) delete process.env.ANTHROPIC_API_KEY;
-    else process.env.ANTHROPIC_API_KEY = previous;
-  }
 });
 
 function batchDriver(calls) {
@@ -534,23 +428,6 @@ test('truncated streams fail instead of becoming a clean stop', async () => {
       for await (const _event of model.stream([{ role: 'user', content: 'x' }], [], new AbortController().signal)) { /* drain */ }
     }, /MODEL_INCOMPLETE/);
   } finally { await openai.close(); }
-  const previous = process.env.ANTHROPIC_API_KEY;
-  process.env.ANTHROPIC_API_KEY = 'fixture-anthropic-key-not-real';
-  const anthropic = await sse((_request, response) => {
-    response.write(`event: message_start\ndata: ${JSON.stringify({ type: 'message_start', message: { usage: { input_tokens: 1 } } })}\n\n`);
-    response.write(`event: message_delta\ndata: ${JSON.stringify({ type: 'message_delta', delta: { stop_reason: 'end_turn' } })}\n\n`);
-    response.end();
-  });
-  try {
-    const model = anthropicStreamingModel({ type: 'anthropic', endpoint: anthropic.url, model: 'claude-test', reasoning: 'off' });
-    await assert.rejects(async () => {
-      for await (const _event of model.stream([{ role: 'user', content: 'x' }], [], new AbortController().signal)) { /* drain */ }
-    }, /MODEL_INCOMPLETE/);
-  } finally {
-    await anthropic.close();
-    if (previous === undefined) delete process.env.ANTHROPIC_API_KEY;
-    else process.env.ANTHROPIC_API_KEY = previous;
-  }
 });
 
 test('model probe sends one minimal request and reports capabilities', async () => {
@@ -638,31 +515,6 @@ test('live DeepSeek replays reasoning across a tool turn', { skip: !liveDeepseek
   await liveRun('deepseek', async () => {
     const model = streamingModel({ type: 'deepseek', endpoint: 'https://api.deepseek.com',
       model: process.env.OHMATE_LIVE_MODEL || 'deepseek-chat', reasoning: 'low' });
-    const request = [{ role: 'system', content: '必须调用 project.context 工具，不要直接回答。' },
-      { role: 'user', content: '检查工程' }];
-    const first = [];
-    for await (const event of model.stream(request,
-      [{ name: 'project.context', description: '工程上下文', parameters: { type: 'object', properties: {} } }],
-      AbortSignal.timeout(45000))) first.push(event);
-    const call = first.find(event => event.type === 'tool-call-end');
-    const state = first.find(event => event.type === 'reasoning-state');
-    assert.ok(call, 'live model must call the tool');
-    if (!state) return first.some(event => event.type === 'usage');
-    const second = [];
-    for await (const event of model.stream([...request,
-      { role: 'assistant', content: '', reasoning: state.state, toolCalls: [{ id: call.id, name: call.name, arguments: call.arguments }] },
-      { role: 'tool', toolCallId: call.id, content: '工程上下文：ok' }],
-    [], AbortSignal.timeout(45000))) second.push(event);
-    assert.ok(second.some(event => event.type === 'text-delta' || event.type === 'finish'));
-    return second.some(event => event.type === 'usage');
-  });
-});
-
-const liveAnthropic = process.env.OHMATE_LIVE_ANTHROPIC === '1' && Boolean(process.env.ANTHROPIC_API_KEY);
-test('live Anthropic replays thinking signature across a tool turn', { skip: !liveAnthropic && '未设置 OHMATE_LIVE_ANTHROPIC=1 与 ANTHROPIC_API_KEY' }, async () => {
-  await liveRun('anthropic', async () => {
-    const model = anthropicStreamingModel({ type: 'anthropic', endpoint: 'https://api.anthropic.com',
-      model: process.env.OHMATE_LIVE_ANTHROPIC_MODEL || 'claude-sonnet-4-5', reasoning: 'low' });
     const request = [{ role: 'system', content: '必须调用 project.context 工具，不要直接回答。' },
       { role: 'user', content: '检查工程' }];
     const first = [];

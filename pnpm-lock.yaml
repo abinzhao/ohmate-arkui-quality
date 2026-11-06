@@ -24,12 +24,6 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
-  packages/agent-integrations:
-    dependencies:
-      '@ohmate/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-
   packages/agent-runtime:
     dependencies:
       '@ohmate/contracts':
@@ -44,9 +38,6 @@ importers:
 
   packages/cli:
     dependencies:
-      '@ohmate/agent-integrations':
-        specifier: workspace:*
-        version: link:../agent-integrations
       '@ohmate/agent-runtime':
         specifier: workspace:*
         version: link:../agent-runtime

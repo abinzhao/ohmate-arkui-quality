@@ -62,7 +62,6 @@ internal object QualityPresentation {
         "build" -> WorkbenchText.text("构建", "Build")
         "agent" -> WorkbenchText.text("对话分析", "Conversation")
         "runtime" -> WorkbenchText.text("分析任务", "Analysis")
-        "mcp" -> WorkbenchText.text("外部工具", "External tools")
         "deep" -> WorkbenchText.text("深度诊断", "Deep diagnostics")
         "governance" -> WorkbenchText.text("质量治理", "Governance")
         "structure" -> WorkbenchText.text("结构", "Structure")

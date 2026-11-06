@@ -41,7 +41,7 @@
 - DevEco IDE、IDE 插件、Hvigor 插件和 Debug HAR 必须共同使用本工程；禁止在仓库其它目录、系统临时目录或用户目录创建额外的 HarmonyOS 测试工程。需要可运行消费者时，只在本工程中增加 Entry 等真实模块。
 - 持久验证源码、fixture、页面和模块在本工程内维护并复用。一次性脚本、日志、截图、报告、归档、候选副本、HAP/HAR/ZIP 和构建缓存属于中间产物，当前任务完成前必须停止相关进程并清理。
 - 修改前读取本文件与根 AGENTS，核对真实工程标记、模块和 SDK；修改 .ets 前加载 ArkTS 语法及相关 API 技能。
-- 构建前核对 `devecocli --version` 和本工程 build-profile.json5/module.json5；`pnpm build:node` 在仓库根构建依赖，并在本工程直接构建 HAR，统一消费者命令为 `devecocli build --modules debugkit entry --build-mode debug`。不依赖工作区外的 Skill 或 preflight 脚本。
+- 构建前核对 `devecocli --version` 和本工程 build-profile.json5/module.json5；`pnpm build:node` 在仓库根构建依赖，并在本工程直接构建 HAR，统一消费者命令为 `devecocli build --modules debugkit entry --build-mode debug`。不依赖工作区外的 preflight 脚本。
 - Instrument Test 使用 `hmos-instrument-test` 的 `onDeviceTest` 流程；根工程无签名时只能证明测试源码编译到测试 HAP 生成阶段，不得表述为用例已执行。
 - 受影响源码执行 ArkTS/Lint 检查，报告中的 Error 不能由 CLI 退出0掩盖。UI/运行时验证使用本工程内的消费模块完成。
 - 输出 HAR、BuildProfile、构建缓存及临时验证脚本全部忽略，验证完成后清理；不得清理持久验证源码和配置。
@@ -50,9 +50,9 @@
 - `node validation/run.mjs repair.mjs` 覆盖性能静态机会、Crash 直接机制/关联分离和 DeepSeek 传输边界；默认不调用真实远端模型。模型凭据不写入本工程。
 - `node validation/run.mjs quickfix.mjs` 覆盖safe-local预览、应用、重跑、撤销和过期拒绝；`api20.mjs`覆盖多种写法在API20/API26下的解析、扫描和矩阵一致性，不代表API20设备运行；`release-evidence.mjs`生成ReleaseGuard behavior/size证据，behavior为静态产物核对并记录`deviceRun=false`；`protocol-2.0.mjs`用真实`build/node/bridge.mjs`子进程验证2.1拒绝2.0。
 - `validationHostStream`及`validation/host-stream.mjs --live-host`在隔离DevEco中通过真实Workbench/ConversationPanel/ApprovalPanel驱动合成Agent任务，验证流式阈值、result替换、流式期间审批和取消停止增量；证据标记`synthetic-agent-task-host-ui`，不替代真实模型或物理输入。
-- `node validation/run.mjs live-providers.mjs`执行真实提供方探测；DeepSeek读取环境变量或macOS钥匙串，Anthropic仅读取环境变量。至少一个`success`才退出0，无凭据项写明确`reason`并保持`skipped`，不保存提示词、回答、凭据或端点。
+- `node validation/run.mjs live-providers.mjs`执行真实提供方探测；DeepSeek读取环境变量或macOS钥匙串。至少一个`success`才退出0，无凭据项写明确`reason`并保持`skipped`，不保存提示词、回答、凭据或端点。
 - `regression.mjs`覆盖三名单冻结/排重、Harmony分层机制与位置计分、运行原件及独立提取校验，并调用evaluate.mjs验证正式入口；所有构造数据仅为算法回归，不能作为独立达标证据。repair.mjs验证无模型规则可完成及请求模型失败仍不完整。
-- `governance.mjs`覆盖八项治理的AST、锁文件、真实SDK导出/重载、变更测试关联、JUnit/Hvigor解析、跨函数参数/返回值/别名与修改边界、动态资源事件身份/句柄复用、NAPI词法配对、Trace时钟、ZIP和证据身份；`--bundle`测试真实CLI/MCP并仅清理自产线程，`--live-project`读取本工程源码、已有entry HAP和Hvigor报告，并在entry/build内创建/清理JUnit及resources/2原件身份测试资料。构造事件、导入成功不替代实际测试执行、设备交互或功耗验收。
+- `governance.mjs`覆盖八项治理的AST、锁文件、真实SDK导出/重载、变更测试关联、JUnit/Hvigor解析、跨函数参数/返回值/别名与修改边界、动态资源事件身份/句柄复用、NAPI词法配对、Trace时钟、ZIP和证据身份；`--bundle`测试真实CLI并仅清理自产线程，`--live-project`读取本工程源码、已有entry HAP和Hvigor报告，并在entry/build内创建/清理JUnit及resources/2原件身份测试资料。构造事件、导入成功不替代实际测试执行、设备交互或功耗验收。
 - `node validation/run.mjs rules.mjs` 覆盖资源/生命周期静态规则、团队规则输入、IDE共享目录hash和逐规则计分；`--export <已存在目录>`输出同源故障库JSON/Markdown。`docs.mjs --live-build`临时登记所有安全示例页并实际编译，恢复原页面配置；日志点名的失败示例和其它未验证示例分别记录。
 - `panel.mjs`运行真实DebugPanelModel，替换设备服务与装饰器，验证模块返回、资源迟到结果与编辑隔离；不能代替ArkUI渲染。退出资源统一使读取世代失效；切换资源清空旧筛选/编辑，同一资源翻页刷新保留。
 - FaultLab按性能、组件对照、崩溃分区；ResourceLabExamples使用本地图片与有界动画，LifecycleLabControl配对释放订阅。LifecycleStaticExamples的activate默认false，故意错误的销毁时序只供静态/编译验证，不在正常应用或默认Preview中运行。示例与验证入口对应关系见validation/coverage.json的debugKit。
@@ -65,17 +65,13 @@
 - `toolchain.mjs --live-device`仅选择唯一已连接模拟器，验证应用限定日志及follow取消；不启停用户实例。`--live-docs`验证本地已安装文档包的搜索/读取，并清理本次创建的索引缓存。实例启停的真实环境验证独立于命令/审批回归。
 - `toolchain.mjs --live-emulator "<名称>"`只接受明确指定且原本停止的现有实例，验证启动、终态与停止，并核对其他实例状态未变；失败尝试恢复该实例，不创建/下载镜像。官方目录可返回running且serial为空，启停后的终态观察最多60秒且受总执行预算约束，不重复执行动作。
 - `knowledge-search.mjs --corpus`运行固定开发查询、来源校验和冷/热/RSS测量；不能删去未命中查询制造通过。Freeze事实与错误分类回归在`repair.mjs`，不代表真实根因准确率。
-- `extensions.mjs`验证Skill目录、显式选择、正文引用、hash和资源打包；`mcp.mjs`使用真实stdio子进程覆盖协议故障、schema、权限和取消。`mcp.mjs --live-mcp`在本工程验证已安装DevEco MCP的初始化与ArkTS符号查询；上游初始化含依赖同步，不能当作纯只读启动，完成后关闭本次MCP/LSP进程。
-- `extension-install.mjs`覆盖安装预览、精确审批、来源启用、版本冲突、跨消费者卸载、部分写入以及真实子进程中断后的恢复。临时目录仅为普通FS事务，不包含HarmonyOS工程。`mcp-server.mjs`验证对外MCP握手/参数/自环/取消及真实Node子进程stdio往返；这些协议用例不替代Codex/Qoder实际加载验收。
-- `cli.mjs`使用真实Node入口验证命令JSON/退出码、stdin边界、模型补充/取消、MCP EOF/SIGTERM及macOS伪终端精确批准。`--live-cli`单独核验发行知识输入、本机工具链与本工程单文件/模块源码扫描，构建仅检查待批准计划及选择不落盘；按返回callId清理本次线程，不删除其他任务记录。
-- `agent-integrations.mjs`验证Codex/Qoder声明式格式、共享TOML限定片段、过期计划、精确卸载、原权限和真实进程中断恢复。`--live-codex-config`用隔离CODEX_HOME核对已安装Codex的配置解析，不读取个人配置、不启动MCP或调用模型；解析通过不能替代外部Agent加载与调用。临时目录仅普通FS事务，没有第二个HarmonyOS工程。
-- `agent-integrations.mjs --live-codex-host`使用隔离CODEX_HOME和普通FS宿主目录，通过已安装Codex App Server验证真实Skill加载、MCP目录、唯一工程源码读取/hash及CLI调用；不启动模型Turn，不将协议替身计为真实宿主。新命令/字段以本机Codex生成的协议schema为准。
+- `cli.mjs`使用真实Node入口验证命令JSON/退出码、stdin边界、模型补充/取消及macOS伪终端精确批准。`--live-cli`单独核验发行知识输入、本机工具链与本工程单文件/模块源码扫描，构建仅检查待批准计划及选择不落盘；按返回callId清理本次线程，不删除其他任务记录。
 - 外部Agent验证按本次返回callId清理自产线程，不删除运行前已存在的线程。原生验收源码位于`validation/ide/HostUiCheck.java`及`HostPresentationCheck.java`，仅附加到指定隔离DevEco进程，操作本工程；审批测试恢复候选开关，接入测试逐文件核对Undo/Redo后恢复的原文。
 - `runtime-install.mjs`验证离线发行目录、版本/hash、用户级受管安装、启动包装、并发/取消与真实进程中断恢复；`--bundle`使用已构建`build/node`完成真实TTY安装和内置知识读取，安装基目录只用临时普通FS目录并清理。`validateBundleResources`为Gradle原生资源/导出验证，使用此工程`validation/ide/BundleResourcesCheck.java`，不能替代Swing交互或外部Agent验收。
 - `heavy.mjs`验证27原件/17 LFS恢复、实际Heap/比较、八字段Ark+SQLite栈候选、HiLog脱敏及输入/取消/输出/损坏边界；`--live-llvm`编译合成ELF核对符号和BuildID。普通临时FS fixture不是HarmonyOS工程，不代表真实泄漏准确率或有效设备Rawheap转换通过。
 - `host-tools.mjs --live-host`配合`validationHostTools`自动启动隔离IDE，三轮执行设置/工具/依赖/分析器状态并核对真实Bridge终态；新取可见控件与标题动作上下文，不能代替物理点击或外部AX缓存验证。禁止附加个人IDE；退出关闭本次宿主，检查后清理输出目录。
 - 宿主工具回归覆盖页间读取取消与历史搜索；`--presentation`追加实际浮窗主题/字号矩阵，并恢复测试模型设置。自产工具归档按请求ID随线程一并清理。BridgeConfig验证工具归档重开、身份损坏拒绝与质量缓存/审批隔离；NativeComponents检查标题和页签文字宽度、按钮重叠及能力中心布局。
-- `distribution.mjs`使用已构建Core和dist中的插件，验证CLI TGZ的npm离线安装、ohmate命令、知识检索及单份JAR资源；在隔离用户目录验证清理后安装和旧插件备份。Agent ZIP含npm元数据并搬移至含空格路径，验证资源hash、Codex Skill/MCP和Qoder原生格式预览且不写宿主配置。临时解包目录为普通FS，不能计为外部Agent真实加载。
+- `distribution.mjs`使用已构建Core和dist中的插件，验证CLI TGZ的npm离线安装、ohmate命令、知识检索及单份JAR资源；在隔离用户目录验证清理后安装和旧插件备份。Agent ZIP含npm元数据并搬移至含空格路径，验证资源hash。临时解包目录为普通FS，不能计为外部Agent真实加载。
 - `environment.mjs --live-install <已存在归档目录>`校验/下载固定官方归档，在临时用户目录核验安装、取消、互斥、失效进程锁、原版本保留与损坏拒绝；不修改个人环境。`distribution.mjs --offline-archives <目录>`追加完整平台包、无Node的PATH、真实PTY批准安装、受管复用及文件哈希拒绝；只使用普通FS临时目录。
 - `validateNodeBootstrap`使用`OHMATE_TEST_ARCHIVES`验证原生离线Node引导、执行、复用和损坏拒绝。`validateBridgeConfig`需`OHMATE_VALIDATION_NODE/BRIDGE`，验证真实JVM→Node及终态刷新。`validationHostEnvironment`仅附加到指定隔离配置和用户目录，验证设置入口、拒绝、离线批准安装及复用；运行参数见根AGENTS。
 - `memory.mjs`验证旧文迁移、隐私拒绝、来源/SDK/规则失效、关闭不注入、工程隔离及复核审批。`cli.mjs`覆盖memory show/review的真实命令和TTY确认；`bridge.mjs`覆盖来源文件绑定、拒绝/批准、Crash上下文及变化后失效。NativeComponents包含记忆页状态/动作及18组尺寸字号主题检查，仍不代替真实宿主交互。

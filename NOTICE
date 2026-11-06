@@ -44,16 +44,3 @@ retained. Local adapters do not modify the upstream originals.
 Memlab and bundled JavaScript dependencies retain their licenses in the
 generated DEPENDENCY-LICENSES.txt and distribution NOTICE. Browser
 automation is not exposed. See README.md for limitations.
-
-External Agent configuration formats (independently authored adapters):
-- Codex repository skill discovery, commit
-  3026a8e54e0f48c4d8074cd700f35b0697abc329:
-  https://github.com/openai/codex/blob/3026a8e54e0f48c4d8074cd700f35b0697abc329/codex-rs/ext/skills/src/host_roots.rs
-  MCP configuration: https://developers.openai.com/codex/mcp/
-- Qoder native plugin and MCP configuration:
-  https://docs.qoder.com/cli/plugins-reference
-  https://docs.qoder.com/cli/plugins
-  https://docs.qoder.com/cli/mcp-reference
-No Codex or Qoder binary, hook implementation, or source code is bundled.
-Native-format generation and configuration parsing do not establish that
-an external host has loaded the integration or successfully called a tool.

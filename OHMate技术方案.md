@@ -38,7 +38,7 @@ Debug Kit 的 `SystemFaultCollector` 监听 HiAppEvent `APP_CRASH`，采集崩�
 
 IDE/CLI 的 Crash 链路先解析日志事实和 Freeze/JsError/NativeCrash 分类，再用确定性规则匹配候选；配置模型时模型只能在候选和证据内选择 Top1，`top1Source` 区分规则与模型。报告输出日志事实、崩溃前时间线、知识候选、Top1/备选、修复建议和验证方法，缺失项不由模型补造。AI 根因分析在无凭据时按规则完成；检测到 `DEEPSEEK_API_KEY` 或钥匙串凭据时默认启用 `deepseek-flash`，也可用 `OHMATE_AI_DEFAULT` 显式开关。
 
-故障知识库 schema 为 `ohmate.fault-rules/1.0`，版本 1.0.0。当前共 117 条：74 条直接机制（JS 46、Native 28）、35 条静态风险和 8 条人工定位；每条含触发条件（崩溃机制规则额外列出必要字段与排除限制）、根因、定位、修复、代码或日志特征、适用版本、严重级别、参考来源和样例。Hvigor 任务 `ohmateFaultRules` 导出 `.ohmate/reports/fault-rules.json` 与同源 `fault-rules.md`；IDE、CLI、Agent 和 MCP 通过 `knowledge.rules` 读取同一目录 hash。工程根 `ohmate.fault-rules.json` 可追加最多 100 条 `TEAM-*` 人工定位规则，不能覆盖内置规则。
+故障知识库 schema 为 `ohmate.fault-rules/1.0`，版本 1.0.0。当前共 117 条：74 条直接机制（JS 46、Native 28）、35 条静态风险和 8 条人工定位；每条含触发条件（崩溃机制规则额外列出必要字段与排除限制）、根因、定位、修复、代码或日志特征、适用版本、严重级别、参考来源和样例。Hvigor 任务 `ohmateFaultRules` 导出 `.ohmate/reports/fault-rules.json` 与同源 `fault-rules.md`；IDE、CLI、Agent 通过 `knowledge.rules` 读取同一目录 hash。工程根 `ohmate.fault-rules.json` 可追加最多 100 条 `TEAM-*` 人工定位规则，不能覆盖内置规则。
 
 `crash.analyze` 已输出结构化“复现报告”，固定包含环境、构建、会话、触发路径、预期、实际、证据、下一步八字段，`reproduction` 与 `environment` 进入输入身份。存在 `DEEPSEEK_API_KEY` 或钥匙串凭据时默认使用 `deepseek-flash`，无凭据保持规则首选；模型失败不得把规则备用项计为模型完成。剩余差距：知识库真实日志样例覆盖不足；API20 运行与外部人工独立复核未完成。上述差距在验收报告中逐项标记，不因实现存在而视为通过。
 
@@ -49,11 +49,10 @@ IDE/CLI 的 Crash 链路先解析日志事实和 Freeze/JsError/NativeCrash 分�
 | `adapters/deveco` | Kotlin / Swing 工作台、Document 快照、Inspection、宿主审批与 Undo |
 | `packages/cli` | 命令参数、终端审批、共享 Runtime 装配 |
 | `packages/core-bridge` | IDE 与 Node 之间的本地 stdio 协议 |
-| `packages/agent-runtime` | 会话、Provider、工具循环、审批、记忆、MCP、事务与持久化 |
+| `packages/agent-runtime` | 会话、Provider、工具循环、审批、记忆、候选、事务与持久化 |
 | `packages/core` | 确定性扫描、组件文档、故障事实、深度分析、知识、接入计划与评测；治理算法在同层扩展 |
 | `packages/toolchain` | 工具发现、固定命令、进程管理、依赖安装与输出解析 |
 | `packages/contracts` | schema、输入身份、事件、任务和工具契约 |
-| `packages/agent-integrations` | 7 个工作流、外部宿主格式映射及发行接入说明 |
 | `packages/hvigor-plugin` | 质量任务、接入恢复、Debug Kit 排除与发布门禁 |
 | `packages/OHMateDebugKit` | Debug HAR 与唯一 HarmonyOS 消费/验证工程 |
 
@@ -77,9 +76,9 @@ IDE 在安全读锁内获取 Document 快照，后台调用 Bridge；Inspection 
 
 MVP 默认只提供人工处置与验证建议。对`fixCapability=safe-local`的确定性规则，Core返回带revision/contentHash/`expectedText`的`fixPlan`；IDE通过`OhmateQuickFixAction`（IntentionAction）和Inspection的`LocalQuickFix`提供预览，`QuickFixService`在`WriteCommandAction`中按倒序应用编辑并保留全局Undo，撤销前要求当前文本仍等于应用结果，执行/撤销后自动重跑并核对同规则发现数。写入只限当前文件；过期、重叠或原文变化拒绝，不产生部分修改。跨文件修复、语义Diff和自动提交仍不提供；旧数据字段只保留兼容读取。工程接入按事务记录修改、备份及恢复状态；不静默保存用户草稿，也不覆盖冲突内容。
 
-工具使用登记 schema、固定参数与能力探测，不开放任意 Shell。批准绑定工程、目标、参数、配置世代、工具版本和可执行文件 hash；任何变化使旧批准失效。Skill 正文、模型回答和 MCP 声明不授予权限。
+工具使用登记 schema、固定参数与能力探测，不开放任意 Shell。批准绑定工程、目标、参数、配置世代、工具版本和可执行文件 hash；任何变化使旧批准失效。模型回答不授予权限。
 
-扩展安装、启用与 MCP 启动分开批准。MCP 仅本地 stdio；DevEco 初始化包含同步构建副作用，不能当成纯只读调用。第三方进程不进入 Bridge 地址空间，但不宣称具有操作系统沙箱。
+外部确定性调用复用 ApplicationTools/ToolRegistry/ProjectRuntime；显式日志标为 caller-supplied，不能冒充设备采集。非交互副作用返回 requiresApproval，不提供自批参数。
 
 受管诊断依赖按固定归档与完整收据安装到用户 OHMate 目录：互斥锁 → 暂存 → 校验 → 自检 → 原子切换。失败或取消保留旧版本，不改全局工具链。Windows 进程执行尚未开放。
 
@@ -87,7 +86,7 @@ MVP 默认只提供人工处置与验证建议。对`fixCapability=safe-local`�
 
 内置知识由仓库内压缩源快照和官方快照生成，保留路径、原文 hash、来源 URL 和版本边界。正文按 hash 去重，检索使用构建期分块倒排索引及有界正文缓存；损坏返回错误，不伪装成无结果。发行知识压缩上限24 MiB、展开上限100 MiB。
 
-普通构建不访问外部技能目录。非法 UTF-8 原件保留原字节 hash；替换解码正文带警告，不参与结构化问题生成。已用于开发的资料、fixture 和曝光记录不能作为独立验收样本。
+普通构建不访问外部资料目录。非法 UTF-8 原件保留原字节 hash；替换解码正文带警告，不参与结构化问题生成。已用于开发的资料、fixture 和曝光记录不能作为独立验收样本。
 
 重型分析使用固定上游原件、Memlab 离线依赖、按需发现的 Python / SDK LLVM。执行前复制工程内明确选择的输入，结束前复核输入及工具 hash；结果发布到 `.ohmate/analysis/`，包含收据及报告身份。输入、输出、时限和存储均有界，取消后不发布完成报告。
 
@@ -95,7 +94,7 @@ Heap 聚类和增长仅为候选；同名对象聚合的 Native 栈不能等同�
 
 ### 内置深度分析
 
-`executeTask('deep', payload)` 是共同入口；`deep.*` 工具由 Runtime 注册，CLI 的 `ohmate deep` 和 IDE 的工具请求共享实现，MCP 通过同一工具目录导出。IDE/CLI 使用 `AnalysisPool` 执行 CPU 工作，取消后终止 Worker。Core 不启动外部进程。
+`executeTask('deep', payload)` 是共同入口；`deep.*` 工具由 Runtime 注册，CLI 的 `ohmate deep` 和 IDE 的工具请求共享实现。IDE/CLI 使用 `AnalysisPool` 执行 CPU 工作，取消后终止 Worker。Core 不启动外部进程。
 
 | 分析器 | 实现与证据边界 |
 |---|---|
@@ -115,7 +114,7 @@ Heap 聚类和增长仅为候选；同名对象聚合的 Native 栈不能等同�
 
 ### 质量治理设计
 
-治理分析位于`packages/core/src/governance`：`analyzeGovernance`消费有身份的快照，`govern`读取真实模块范围、显式报告并在分析后重核输入。Runtime登记八项`govern.*`只读工具，CLI与MCP通过同一AnalysisPool运行；IDE消费相同QualityRun。每一维度独立返回发现、覆盖、缺证据与结果；任务完成不等于项目质量通过。
+治理分析位于`packages/core/src/governance`：`analyzeGovernance`消费有身份的快照，`govern`读取真实模块范围、显式报告并在分析后重核输入。Runtime登记八项`govern.*`只读工具，CLI与IDE通过同一AnalysisPool运行；IDE消费相同QualityRun。每一维度独立返回发现、覆盖、缺证据与结果；任务完成不等于项目质量通过。
 
 | 能力 | 输入 | 输出与实现出口 |
 |---|---|---|
@@ -148,7 +147,6 @@ ETS原有字段配对区分对象与词法变量；配对只是候选释放位�
 |---|---|
 | `.ohmate/agent/config.json` | 带 revision 的工程配置、记忆和规则 |
 | `.ohmate/agent/threads/` | 有序事件、checkpoint、intent/result 和观察 |
-| `.ohmate/agent/extensions/` | 不可变扩展版本、收据和事务 |
 | `.ohmate/agent/development-exposure.json` | 独立评测排重所需曝光 hash |
 | `.ohmate/runs/` | 质量报告与工具终态历史，不直接恢复为当前门禁缓存 |
 | `.ohmate/analysis/` | 重型分析结果、输入/工具 hash 和收据 |
@@ -157,11 +155,11 @@ ETS原有字段配对区分对象与词法变量；配对只是候选释放位�
 
 IDE 使用宿主组件、语义颜色与统一图标，固定输入区，窄窗口使用历史抽屉。状态明确区分成功、不完整、失败、取消及恢复。Debug Kit 使用 ArkUI V2 / HDS，最低 API20、目标 API26；界面验证分别覆盖几何、实际宿主操作与设备行为。
 
-IDE保持Factory装配、Controller编排、Panel展示的边界。首页提供四个常用任务，深度诊断与质量治理作为固定按钮位于输入区上方；设置提供模型/工具/记忆/规则/技能/MCP六个页签。表单只发送已登记参数，基线可选，切换任务保留草稿。`RuntimeReport`在后台生成结构化摘要和分段阅读内容，技术详情保留有界协议原文，工具结果与质量缓存隔离。治理和深度分析要求先处理未保存文档；工程文件变化取消相关分析，独立工具状态检查不受文件刷新影响。
+IDE保持Factory装配、Controller编排、Panel展示的边界。首页提供四个常用任务，深度诊断与质量治理作为固定按钮位于输入区上方；设置提供模型/工具/记忆/规则四个页签。表单只发送已登记参数，基线可选，切换任务保留草稿。`RuntimeReport`在后台生成结构化摘要和分段阅读内容，技术详情保留有界协议原文，工具结果与质量缓存隔离。治理和深度分析要求先处理未保存文档；工程文件变化取消相关分析，独立工具状态检查不受文件刷新影响。
 
-窄窗任务名和字段说明可换行，文件选择按钮与输入位于同一行，主按钮保留简短动作；下拉框省略时提供完整名称提示。布局验收使用实际浮动DevEco窗口，覆盖首页、设置六个Tab、工具分组及其余阅读页的260/460/920px、100/125/150%字号与已安装浅/深/高对比主题。该矩阵验证显示和操作边界，不代替物理输入、读屏或对比度测量。
+窄窗任务名和字段说明可换行，文件选择按钮与输入位于同一行，主按钮保留简短动作；下拉框省略时提供完整名称提示。布局验收使用实际浮动DevEco窗口，覆盖首页、设置四个Tab、工具分组及其余阅读页的260/460/920px、100/125/150%字号与已安装浅/深/高对比主题。该矩阵验证显示和操作边界，不代替物理输入、读屏或对比度测量。
 
-设置技能页读取真实 `skills.list/read`，支持工作流检索、正文读取、按来源key用于当前任务；MCP页签读取 `extensions.list` 与 `mcp.status`，提供启用开关、真实连接状态、运行路径和扩展管理入口。外部宿主是否连接由实际会话确认；复制配置不显示“已连接”。规则页读取并保存全局默认规则开关、规则长度与工程规则，注入由 ProjectMemory 统一合并。原生回归和隔离DevEco走查覆盖目录、正文、选择、治理结果及技术详情切换，物理输入法与读屏另验。
+规则页读取并保存全局默认规则开关、规则长度与工程规则，注入由 ProjectMemory 统一合并。原生回归和隔离DevEco走查覆盖规则状态、治理结果及技术详情切换，物理输入法与读屏另验。
 
 已识别的收敛项包括固定绿色知识状态、字号/间距未缩放、遮罩/按钮硬编码颜色、重复输入提示、历史选中态不明显、原始JSON输出及工具ID下拉框。每次改造都在隔离DevEco中核对可见状态与真实Bridge结果，再执行窄窗、主题、大字号和取消回归。
 

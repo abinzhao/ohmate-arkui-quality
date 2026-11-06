@@ -11,10 +11,10 @@ public class BundleResourcesCheck {
     public static void main(String[] args) throws Exception {
         var files = BundledCore.INSTANCE.files();
         check(files.containsKey("ohmate.mjs") && files.containsKey("launcher.mjs"), "CLI entries embedded");
-        check(files.containsKey("skills.json") && files.containsKey("NOTICE"), "offline workflows and attribution embedded");
+        check(files.containsKey("NOTICE") && files.containsKey("knowledge.json.gz"), "attribution and offline knowledge embedded");
         var identity = BundledCore.INSTANCE.identity();
         check(identity.get("manifestHash").getAsString().equals(io.ohmate.bridge.Protocol.INSTANCE.hash(files.get("manifest.json"))), "about uses embedded manifest identity");
-        check(identity.getAsJsonObject("resources").get("skills.json").getAsString().equals(io.ohmate.bridge.Protocol.INSTANCE.hash(files.get("skills.json"))), "about uses actual workflow hash");
+        check(identity.getAsJsonObject("resources").get("knowledge.json.gz").getAsString().equals(io.ohmate.bridge.Protocol.INSTANCE.hash(files.get("knowledge.json.gz"))), "about uses actual knowledge hash");
         var corrupt = new HashMap<>(files);
         var bytes = files.get("ohmate.mjs").clone(); bytes[0] ^= 1; corrupt.put("ohmate.mjs", bytes);
         try { BundleExporter.INSTANCE.validateFiles(corrupt); throw new AssertionError("modified CLI accepted"); }

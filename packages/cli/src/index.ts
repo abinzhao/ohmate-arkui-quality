@@ -2,13 +2,11 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CORE_VERSION, type QualityRun, type ToolResult } from '@ohmate/contracts';
-import { serveMcp, ConfigStore, probeModel } from '@ohmate/agent-runtime';
+import { ConfigStore, probeModel, redactValue, registerConfigOperation, validateConfig } from '@ohmate/agent-runtime';
 import { parseArguments, commands, commandOptions, required, integer, type Command } from './arguments.js';
 import { CliHost, type CliResources } from './host.js';
 import { TerminalControls, readInput, emit, outcome, failure, exitCode, type CliIO, type CliResult } from './io.js';
-import { extensionCommand } from './extensions.js';
 import { agentCommand, AgentOutput } from './agent.js';
-import { initCommand } from './init.js';
 import { runtimeCommand } from './runtime.js';
 import { memoryCommand } from './memory.js';
 import { evolutionCommand } from './evolution.js';
@@ -25,7 +23,6 @@ function fromTool(result: ToolResult): CliResult {
 }
 async function deterministic(command: Command, host: CliHost, io: CliIO): Promise<CliResult> {
   const o = command.options;
-  if (command.name === 'init') return initCommand(command, host, io);
   if (command.name.startsWith('runtime ')) return runtimeCommand(command, host, io);
   if (command.name.startsWith('environment ')) return environmentCommand(command, host, io);
   if (command.name.startsWith('memory ')) return memoryCommand(command, host, io);
@@ -134,18 +131,28 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
     apiLevel: integer(command, 'api', 17, 999, 26), deviceType: o['device-type'] ?? 'phone',
     ...(o.bundle ? { bundleName: o.bundle } : {})
   });
-  if (command.name === 'skills list') return call('skills.list');
-  if (command.name === 'skills show') {
-    if (o.path) {
-      const body = await host.call('skills.read', { key: command.args[0] }, io.signal);
-      if (body.status !== 'completed') return fromTool(body);
-    }
-    return call('skills.read', { key: command.args[0], ...(o.path ? { path: o.path } : {}) });
+  if (command.name === 'config show') {
+    const config = await new ConfigStore(host.root).read();
+    return outcome(redactValue(config));
   }
-  return extensionCommand(command, host, io);
+  if (command.name === 'config update') {
+    const current = await new ConfigStore(host.root).read();
+    const candidate = validateConfig(JSON.parse(await readInput(required(command, 'input'), io, 256 * 1024)));
+    const revision = integer(command, 'revision', 0, Number.MAX_SAFE_INTEGER);
+    if (revision === undefined) throw Error('CLI_ARGUMENT: 需要 --revision');
+    if (revision !== current.revision) throw Error('CONFIG_CONFLICT');
+    const plan = { operation: 'config.update', expectedRevision: revision, config: candidate, before: current };
+    if (!(o.apply === true && host.approval)) return outcome({ plan }, 'requiresApproval', 'REQUIRES_APPROVAL');
+    io.error.write(JSON.stringify(redactValue({ plan }), null, 2) + '\n');
+    const result = await host.runTool('config.update', async registry => {
+      await registerConfigOperation(registry, host.root, candidate, revision, '更新当前工程Agent配置');
+    }, io.signal);
+    return fromTool(result);
+  }
+  throw Error('CLI_ARGUMENT: 未知命令');
 }
 
-/** 单条CLI输出与MCP/Agent事件流分开；关闭资源失败时不能输出成功。 */
+/** 单条CLI输出与Agent事件流分开；关闭资源失败时不能输出成功。 */
 export async function runCli(argv: string[], io: CliIO, resources: CliResources = {
   resources: fileURLToPath(new URL('.', import.meta.url)), workerEntry: new URL('./ohmate.mjs', import.meta.url)
 }): Promise<number> {
@@ -153,7 +160,7 @@ export async function runCli(argv: string[], io: CliIO, resources: CliResources 
   io = { ...io, signal: AbortSignal.any([io.signal, controller.signal]) };
   const terminal = new TerminalControls(io, () => controller.abort(Error('CANCELLED')));
   let command: Command | undefined, host: CliHost | undefined, result: CliResult = outcome(null);
-  let agent: AgentOutput | undefined, report: QualityRun | undefined, mcp = false;
+  let agent: AgentOutput | undefined, report: QualityRun | undefined;
   try {
     command = parseArguments(argv);
     io.signal.throwIfAborted();
@@ -162,7 +169,7 @@ export async function runCli(argv: string[], io: CliIO, resources: CliResources 
       approval: '副作用需TTY审阅。安装/配置默认只预览，--apply开启TTY确认；不支持--yes。',
       input: 'analyze --input <file|->；logs必须提供--device与--bundle；agent --events支持stdin JSON steer/cancel。',
       runtime: 'runtime install <已解包目录> --release <精确版本> --manifest-hash <manifest.json的SHA256> [--home <安装基目录>] [--apply]；默认~/.ohmate/runtime。check核验，use <hash>回退，remove解除活动版本，recover恢复未完成事务。',
-      formats: '普通JSON为schemaVersion1.0；agent --events为Bridge2.0 NDJSON；serve mcp仅JSON-RPC。' });
+      formats: '普通JSON为schemaVersion1.0；agent --events为Bridge2.0 NDJSON。' });
     else if (command.name === 'version') result = outcome({ version: CORE_VERSION });
     else {
       const root = await fs.realpath(path.resolve(String(command.options.project ?? process.cwd())));
@@ -172,13 +179,7 @@ export async function runCli(argv: string[], io: CliIO, resources: CliResources 
         ...(command.options.product ? { product: String(command.options.product) } : {}),
         ...(command.options.mode ? { buildMode: command.options.mode as 'debug' | 'release' } : {})
       }, interactive ? terminal.approve : undefined);
-      if (command.name === 'serve mcp') {
-        mcp = true;
-        const abort = () => io.input.destroy();
-        io.signal.addEventListener('abort', abort, { once: true });
-        try { await serveMcp(host.app, io.input, io.output); }
-        finally { io.signal.removeEventListener('abort', abort); }
-      } else if (command.name === 'agent') {
+      if (command.name === 'agent') {
         agent = new AgentOutput(host, command, io);
         report = await agentCommand(command, host, io, terminal, agent);
         result = outcome(report, report.status, report.status === 'completed' ? 'OK' : 'INCOMPLETE', report.missing);
@@ -190,10 +191,6 @@ export async function runCli(argv: string[], io: CliIO, resources: CliResources 
     try { await host?.close(); } catch (error) { report = undefined; result = failure(error, new AbortController().signal); }
   }
   if (io.signal.aborted && result.status !== 'failed') result = outcome(report ?? null, 'cancelled', 'CANCELLED');
-  if (mcp) {
-    if (result.status === 'failed') await emit(io.error, result);
-    return exitCode(result.status);
-  }
   result = decorate(result);
   if (command?.options.events && agent) {
     if (report) await agent.finish(report); else await agent.fail(result.code, result.status === 'cancelled');

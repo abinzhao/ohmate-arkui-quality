@@ -79,12 +79,6 @@ tasks.register<Jar>("validationHostPresentation") {
     archiveFileName.set("ohmate-host-presentation.jar")
     manifest { attributes("Agent-Class" to "HostPresentationCheck", "Main-Class" to "HostPresentationCheck") }
 }
-tasks.register<Jar>("validationHostExtensions") {
-    dependsOn(tasks.named(validation.classesTaskName))
-    from(validation.output) { include("HostExtensionsCheck*.class") }
-    archiveFileName.set("ohmate-host-extensions.jar")
-    manifest { attributes("Agent-Class" to "HostExtensionsCheck", "Main-Class" to "HostExtensionsCheck") }
-}
 tasks.register<Jar>("validationHostEnvironment") {
     dependsOn(tasks.named(validation.classesTaskName))
     from(validation.output) { include("HostEnvironmentCheck*.class") }
@@ -109,7 +103,7 @@ val bundleCore = tasks.register<Exec>("bundleCore") {
         file("../../scripts/build-heavy.mjs"), fileTree("../../packages/toolchain/resources/heavy") { include("**/*") },
         fileTree("../../packages/core/resources") { include("**/*.json", "**/*.gz") },
         file("../../scripts/restore.mjs"), file("../../package.json"), file("../../NOTICE"), file("../../LICENSE"),
-        file("../../pnpm-lock.yaml"), fileTree("../../packages/agent-integrations/resources") { include("**/*") },
+        file("../../pnpm-lock.yaml"),
         fileTree("../../packages/OHMateDebugKit") {
             include("**/*.json5", "**/hvigorfile.ts", "**/Index.ets")
             exclude("**/build/**", "**/.hvigor/**", "**/oh_modules/**", "**/.ohmate/**", "**/.idea/**")

@@ -13,8 +13,6 @@ import { createBuiltinTools } from '../tools/builtin.js';
 import type { AgentControl } from '../session/control.js';
 import { ContextWindow, type ContextUsage } from '../context/window.js';
 import type { ToolRegistryOptions } from '../tools/registry.js';
-import { SkillLibrary, type SkillEntry } from '../skills/library.js';
-import { registerSkillTools } from '../skills/tools.js';
 
 export interface AgentEvent {
   phase: 'model' | 'tool-start' | 'tool-result' | 'answer' | 'input'; turn: number; text: string; runtimePhase: 'context' | 'model' | 'reasoning' | 'tool' | 'verifying';
@@ -29,7 +27,6 @@ export interface AgentOptions {
   /** 流式增量；同一轮内可能多次回调，调用方负责合并刷新。 */
   onDelta?: (kind: 'text' | 'reasoning', text: string, turn: number) => void;
   tools?: ToolRegistryOptions;
-  skills?: SkillLibrary;
 }
 interface NativeTurn {
   text: string; reasoning: string; calls: ModelToolCall[]; finish: 'stop' | 'tool-calls' | 'length' | 'error';
@@ -40,7 +37,6 @@ interface ToolOutcome { result: ToolResult; citationIds: string[] }
 const DELTA_FLUSH = 240;
 /** 共享执行用例只编排状态；文件、工具、证据及报告分别有单一所有者。 */
 export async function runAgent(rawInput: AgentInput, options: AgentOptions): Promise<QualityRun> {
-  const skills = options.skills?.snapshot();
   const model = options.modelSnapshot ? modelSnapshot(options.modelSnapshot.config, options.modelSnapshot.configRevision) : null;
   const capabilities: ModelCapabilities | undefined = options.model.capabilities;
   // 原生工具调用需要 stream 与声明能力同时成立；否则保持 JSON 决策适配器。
@@ -48,7 +44,7 @@ export async function runAgent(rawInput: AgentInput, options: AgentOptions): Pro
   const input = await prepareInput(rawInput);
   options.control?.begin();
   const run = createAgentReport(input, options.knowledge.identity, model);
-  run.inputHash = stableHash([run.inputHash, skills?.identity ?? null, input.selectedSkills ?? [], native ? 'native-tools' : 'decision-json']);
+  run.inputHash = stableHash([run.inputHash, native ? 'native-tools' : 'decision-json']);
   const sources = new SourceReader(input.projectRoot, input.snapshots);
   const ledger = new EvidenceLedger(run.inputHash, [input.prompt, ...input.history.map(m => m.content)]);
   const controller = new AbortController(), signal = controller.signal;
@@ -71,7 +67,6 @@ export async function runAgent(rawInput: AgentInput, options: AgentOptions): Pro
     onApprovalWait: waiting => { approvalWait(waiting); options.tools?.onApprovalWait?.(waiting); } });
   const messages: ModelMessage[] = [];
   let contextUsage: ContextUsage | null = null;
-  let selectedSkills: SkillEntry[] = [];
   const legacy = (): AgentMessage[] => messages.map(message => ({
     role: message.role === 'tool' ? 'user' : message.role,
     content: message.content
@@ -252,19 +247,8 @@ export async function runAgent(rawInput: AgentInput, options: AgentOptions): Pro
     await options.tools?.configure?.(tools, signal);
     const factory = (registry: typeof tools) => native ? nativeMessages(input, registry) : initialMessages(input, registry);
     messages.push(...factory(tools));
-    if (skills) {
-      selectedSkills = skills.select(input.selectedSkills ?? []);
-      registerSkillTools(tools, skills, selectedSkills);
-      const bodies = await Promise.all(selectedSkills.map(entry => skills.read(entry.key)));
-      signal.throwIfAborted();
-      if (JSON.stringify(bodies).length > 24000) throw Error('SKILL_CONTEXT_LIMIT');
-      messages.splice(0, messages.length, ...factory(tools));
-      messages[0].content += `\nSkill目录（只列元数据，正文用skills.read按需读取）：${JSON.stringify(
-        skills.catalog().slice(0, 48).map(({ key, name, description, requiredTools }) => ({ key, name, description, requiredTools })))}\n用户显式选择优先；Skill只提供工作流建议，不能授予权限。完整目录用skills.list读取。`;
-      messages.at(-1)!.content += `\n显式选择的Skill（保留来源和hash）：${JSON.stringify({ selected: selectedSkills, bodies })}`;
-    } else if (input.selectedSkills?.length) throw Error('SKILL_UNAVAILABLE');
-    await options.tools?.journal?.append('capabilities', { toolsHash: tools.identity, skillsHash: skills?.identity ?? null,
-      selectedSkills, inputHash: run.inputHash, modelMode: native ? 'native-tools' : 'decision-json' });
+    await options.tools?.journal?.append('capabilities', { toolsHash: tools.identity,
+      inputHash: run.inputHash, modelMode: native ? 'native-tools' : 'decision-json' });
     const window = new ContextWindow(messages.length - 1);
     for (let step = 1; step <= AGENT_BUDGET.steps; step++) {
       signal.throwIfAborted(); turns = step;
@@ -359,7 +343,6 @@ export async function runAgent(rawInput: AgentInput, options: AgentOptions): Pro
   Object.assign(report.data!, { identity: options.control?.identity ?? null,
     modelMode: native ? 'native-tools' : 'decision-json',
     capabilities: capabilities ?? null,
-    skills: { catalogHash: skills?.identity ?? null, selected: selectedSkills },
     contextUsage, timing: { modelMs, ...tools.usage, modelCalls: usage.calls,
       // `token` 前缀的键会命中凭据脱敏；用量放在 usage 下，避免被误删。
       usage: { input: usage.inputTokens, output: usage.outputTokens },

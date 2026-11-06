@@ -30,7 +30,7 @@ export async function fileIdentity(file: string): Promise<FileIdentity> {
   return { path: file, realPath, hash: hash.digest('hex') };
 }
 export type Capability = 'device.list' | 'emulator.list' | 'emulator.start' | 'emulator.stop' | 'log' | 'log.parse' |
-  'docs.search' | 'docs.read' | 'docs.catalog' | 'serve.mcp' | 'create' | 'check.arkts' | 'check.lint' | 'plugin';
+  'docs.search' | 'docs.read' | 'docs.catalog' | 'create' | 'check.arkts' | 'check.lint' | 'plugin';
 export interface CapabilityResult { available: boolean; command: string[]; flags: string[]; helpHash: string; reason?: string }
 const capabilities: Record<Capability, { command: string[]; flags: string[] }> = {
   'device.list': { command: ['device', 'list'], flags: ['--format'] },
@@ -42,7 +42,6 @@ const capabilities: Record<Capability, { command: string[]; flags: string[] }> =
   'docs.search': { command: ['docs', 'search'], flags: ['--format', '--limit'] },
   'docs.read': { command: ['docs', 'read'], flags: [] },
   'docs.catalog': { command: ['docs', 'catalog'], flags: ['--format'] },
-  'serve.mcp': { command: ['serve', 'mcp'], flags: [] },
   create: { command: ['create'], flags: ['--project-path', '--app-name', '--bundle-name', '--api-level'] },
   'check.arkts': { command: ['check', 'arkts'], flags: [] },
   'check.lint': { command: ['check', 'lint'], flags: ['--format', '--product'] },

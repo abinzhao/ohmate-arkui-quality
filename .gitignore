@@ -68,9 +68,7 @@ packages/OHMateDebugKit/validation/device-evidence/
 !AGENTS.md
 !LICENSE.md
 !NOTICE.md
-!/packages/agent-integrations/resources/skills/*/SKILL.md
-!/packages/agent-integrations/resources/skills/*/references/*.md
-!/packages/agent-integrations/resources/README.md
+!/packages/cli/README.md
 
 # Keep only tools needed to build, check, package and install the product.
 /scripts/*

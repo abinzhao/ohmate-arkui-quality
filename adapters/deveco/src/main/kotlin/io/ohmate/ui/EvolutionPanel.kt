@@ -18,7 +18,7 @@ class EvolutionPanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
     }
     private val sources = JComboBox<String>().apply { name = "ohmate.evolution-source"; minimumSize = Dimension(0, 28) }
     private var sourceReports = emptyList<JsonObject>()
-    private val kind = JComboBox(arrayOf("记忆 / Memory", "Skill"))
+    private val kind = JComboBox(arrayOf("记忆 / Memory"))
     private val title = JBTextField().apply { name = "ohmate.evolution-name" }
     private val trigger = JBTextField().apply { name = "ohmate.evolution-trigger" }
     private val body = JBTextArea(5, 0).apply {
@@ -38,7 +38,7 @@ class EvolutionPanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
             request(JsonObject().apply {
                 addProperty("operation", "evolution.preview"); addProperty("action", "extract")
                 addProperty("threadId", identity.get("threadId").asString); addProperty("turnId", identity.get("turnId").asString)
-                addProperty("kind", if (kind.selectedIndex == 0) "memory" else "skill")
+                addProperty("kind", "memory")
                 addProperty("name", title.text.trim()); addProperty("trigger", trigger.text.trim())
                 if (body.text.isNotBlank()) addProperty("text", body.text)
             })
@@ -51,7 +51,7 @@ class EvolutionPanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
     init {
         name = "ohmate.evolution"; isOpaque = false; border = JBUI.Borders.empty(16, 20, 12, 20)
         add(WorkbenchStyles.pageIntro(WorkbenchText.text("改进候选", "Improvement candidates"),
-            WorkbenchText.text("从已完成的对话中提炼记忆或 Skill；回放通过后才可启用。", "Distill memory or Skills from completed conversations. Activation requires a passing replay.")), BorderLayout.NORTH)
+            WorkbenchText.text("从已完成的对话中提炼记忆；回放通过后才可启用。", "Distill memory from completed conversations. Activation requires a passing replay.")), BorderLayout.NORTH)
         val content = WorkbenchScrollPanel().apply {
             layout = BoxLayout(this, BoxLayout.Y_AXIS); isOpaque = false
             add(actions(toggle, refresh))

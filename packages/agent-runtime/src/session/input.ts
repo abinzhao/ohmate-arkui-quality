@@ -8,7 +8,6 @@ import type { MemorySnapshot } from '../memory/project.js';
 export interface AgentInput {
   projectRoot: string; prompt: string; history?: AgentMessage[]; snapshots?: TextSnapshot[];
   userContext?: { memory?: string; rules?: string }; product?: string;
-  selectedSkills?: string[];
   memorySnapshot?: MemorySnapshot;
 }
 export interface PreparedInput extends AgentInput {
@@ -36,8 +35,6 @@ export async function prepareInput(input: AgentInput): Promise<PreparedInput> {
     Object.entries(userContext).some(([key, value]) => !['memory', 'rules'].includes(key) || typeof value !== 'string' ||
       Buffer.byteLength(value) > 16384)) throw Error('CONTEXT_LIMIT');
   if (accepted.product !== undefined) boundedString(accepted.product, 'product', 200);
-  if (accepted.selectedSkills !== undefined && (!Array.isArray(accepted.selectedSkills) || accepted.selectedSkills.length > 8 ||
-    accepted.selectedSkills.some(key => typeof key !== 'string' || !key || key.length > 128))) throw Error('SKILL_SELECTION');
   accepted.projectRoot = await fs.realpath(accepted.projectRoot);
   return accepted;
 }

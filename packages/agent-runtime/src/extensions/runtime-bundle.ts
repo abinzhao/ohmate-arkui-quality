@@ -2,10 +2,10 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { readBounded } from '../storage/files.js';
-import { exact } from './bundle.js';
+import { exact } from './support.js';
 
 export const runtimeFiles = ['bridge.mjs', 'ohmate.mjs', 'launcher.mjs', 'hvigor-plugin.cjs', 'restore.mjs',
-  'LICENSE', 'NOTICE', 'skills.json', 'knowledge.json.gz', 'heavy-tools.json.gz', 'ohmate-debug-kit.har'];
+  'LICENSE', 'NOTICE', 'knowledge.json.gz', 'heavy-tools.json.gz', 'ohmate-debug-kit.har'];
 export const runtimeHash = /^[a-f0-9]{64}$/;
 export const runtimeDigest = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex');
 export const runtimeVersion = /^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/;

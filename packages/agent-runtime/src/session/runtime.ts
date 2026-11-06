@@ -45,7 +45,6 @@ export class ProjectRuntime {
     const control = new AgentControl(identity), policy = new ApprovalPolicy();
     // Snapshot before the first async operation; caller mutations cannot alter an accepted request.
     const input = structuredClone(raw);
-    const skills = options.skills?.snapshot();
     const done = Promise.resolve().then(async () => {
       const root = await this.assertProject(input.projectRoot);
       const memory = await new ProjectMemory(root).resolve(input.snapshots);
@@ -70,7 +69,7 @@ export class ProjectRuntime {
           model: options.modelSnapshot ?? null, memory: memorySnapshot, policy: 'registered-tools-only-v1' });
         await journal.checkpoint({ status: 'running', phase: 'context' });
         await markDevelopmentExposure(root, developmentHashes({ ...prepared, inputHash: identity.inputHash }));
-        const result = await runAgent(prepared, { ...options, control, skills,
+        const result = await runAgent(prepared, { ...options, control,
           tools: { ...options.tools, artifacts, journal, policy, developmentRoot: root, locks: new ResourceLocks(root) } });
         await markDevelopmentExposure(root, developmentHashes(result));
         await journal.checkpoint({ status: result.status, phase: 'idle', inputHash: result.inputHash,

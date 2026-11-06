@@ -419,10 +419,9 @@ test('captured emulator trace parses actual frame markers', { skip: !process.arg
   assert.ok(result.metrics.periodMs > 0);
   console.log(JSON.stringify({ liveTrace: result.metrics, missing: result.missing }));
 });
-test('packaged CLI and stdio MCP run deep analysis through actual workers', { skip: !process.argv.includes('--bundle'), timeout: 60000 }, async () => {
+test('packaged CLI runs deep analysis through actual workers', { skip: !process.argv.includes('--bundle'), timeout: 60000 }, async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ohmate-deep-host-'));
   const cli = path.resolve('build/node/ohmate.mjs');
-  let child;
   try {
     await fs.writeFile(path.join(root, 'fd.log'), fd(120, '06'));
     const direct = spawnSync(process.execPath, [cli, 'deep', 'fd', '--project', root, '--input', 'fd.log'],
@@ -432,42 +431,7 @@ test('packaged CLI and stdio MCP run deep analysis through actual workers', { sk
     assert.equal(result.data.data.taskType, 'deep');
     assert.equal(result.data.data.status, 'incomplete');
     assert.ok(result.data.data.missing.some(item => item.includes('模块偏移')));
-    child = spawn(process.execPath, [cli, 'serve', 'mcp', '--project', root], { stdio: ['pipe', 'pipe', 'pipe'] });
-    const waiters = new Map(); let pending = '', id = 0;
-    child.stdout.on('data', bytes => {
-      pending += bytes;
-      let newline;
-      while ((newline = pending.indexOf('\n')) >= 0) {
-        const message = JSON.parse(pending.slice(0, newline)); pending = pending.slice(newline + 1);
-        waiters.get(message.id)?.(message); waiters.delete(message.id);
-      }
-    });
-    const request = (method, params) => new Promise((resolve, reject) => {
-      const current = ++id, timer = setTimeout(() => reject(Error(`MCP_TIMEOUT ${method}`)), 30000);
-      waiters.set(current, value => { clearTimeout(timer); resolve(value); });
-      child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: current, method, params }) + '\n');
-    });
-    const initialized = await request('initialize', { protocolVersion: '2025-06-18',
-      clientInfo: { name: 'deep-validation', version: '1' }, capabilities: {} });
-    assert.ok(initialized.result);
-    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
-    const listed = await request('tools/list', {});
-    assert.ok(listed.result.tools.some(t => t.name === 'ohmate_deep_fd'), JSON.stringify(listed));
-    const called = await request('tools/call', { name: 'ohmate_deep_fd', arguments: { input: 'fd.log' } });
-    assert.ok(called.result, JSON.stringify(called));
-    assert.equal(called.result.isError, true, 'MCP preserves an incomplete tool outcome');
-    assert.ok(called.result.structuredContent?.data, JSON.stringify(called));
-    const run = called.result.structuredContent.data;
-    assert.equal(run.taskType, 'deep');
-    assert.equal(run.status, 'incomplete');
-    assert.deepEqual(run.missing, result.data.data.missing);
-    assert.equal(run.inputHash, result.data.data.inputHash);
-    const invalid = await request('tools/call', { name: 'ohmate_deep_fd', arguments: { input: 'fd.log', approved: true } });
-    assert.equal(invalid.result.isError, true);
-    const closed = once(child, 'close'); child.stdin.end();
-    assert.equal((await closed)[0], 0);
   } finally {
-    if (child && child.exitCode === null) { child.kill('SIGTERM'); await once(child, 'close'); }
     await fs.rm(root, { recursive: true, force: true });
   }
 });

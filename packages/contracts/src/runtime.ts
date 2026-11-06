@@ -37,14 +37,14 @@ export type ModelStreamEvent =
   | { type: 'start' }
   | { type: 'text-delta'; text: string }
   | { type: 'reasoning-delta'; text: string }
-  /** Provider 私有续接状态（如 DeepSeek reasoning_content、Anthropic thinking signature），只进入内存消息。 */
+  /** Provider 私有续接状态（如 DeepSeek reasoning_content），只进入内存消息。 */
   | { type: 'reasoning-state'; state: string }
   | { type: 'tool-call-start'; id: string; name: string }
   | { type: 'tool-call-delta'; id: string; arguments: string }
   | { type: 'tool-call-end'; id: string; name: string; arguments: string }
   | { type: 'usage'; inputTokens: number | null; outputTokens: number | null }
   | { type: 'finish'; reason: 'stop' | 'tool-calls' | 'length' | 'error' };
-export type ProviderKind = 'local' | 'deepseek' | 'anthropic';
+export type ProviderKind = 'local' | 'deepseek';
 export type ReasoningLevel = 'off' | 'low' | 'medium' | 'high' | 'max';
 /** 用户显式覆盖适配器默认能力；未声明时沿用适配器表。 */
 export interface ProviderCapabilityOverrides { tools?: boolean; reasoning?: boolean; contextTokens?: number | null }
@@ -74,22 +74,9 @@ export interface AgentThread { schemaVersion: 1; id: string; projectId: string; 
 export interface AgentTurn {
   schemaVersion: 1; id: string; threadId: string; requestId: string; identity: InputIdentity;
   status: RunStatus; phase: AgentPhase; prompt: string; model: ModelSnapshot | null;
-  toolsHash: string; skillsHash: string; policyHash: string; startedAt: string;
+  toolsHash: string; policyHash: string; startedAt: string;
 }
 export interface AgentStep { id: string; turnId: string; sequence: number; toolCallId?: string; observation?: ToolResult }
-export interface SkillDescriptor {
-  id: string; version: string; name: string; description: string; source: string; contentHash: string; entry: string;
-  references: { path: string; contentHash: string }[]; requiredTools: string[];
-  compatibility: { runtime: string; minApi?: number };
-}
-export interface McpServerConfig {
-  id: string; command: string; args: string[]; enabled: boolean; executableHash: string;
-  toolPermissions: Record<string, ToolEffect>;
-}
-export interface PluginManifest {
-  schemaVersion: 1; id: string; version: string; name: string; source: string; license: string;
-  skills: SkillDescriptor[]; mcpServers: McpServerConfig[]; tools: string[];
-}
 
 const id = { type: 'string', minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9_.:-]+$' };
 const object = { type: 'object' };
@@ -159,7 +146,7 @@ export function validateToolDescriptor(value: unknown): ToolDescriptor {
 export function validateToolArguments(tool: ToolDescriptor, value: unknown): void {
   toolValidators(tool).input(value);
 }
-/** Each registered descriptor owns its validators; refreshing MCP catalogs cannot grow a global schema cache. */
+/** Each registered descriptor owns its validators; a global schema cache cannot grow across tool registration. */
 export function toolValidators(tool: ToolDescriptor): { input(value: unknown): void; output(value: unknown): void } {
   const schemas = new Ajv({ strict: false, allErrors: true });
   const input = schemas.compile(tool.inputSchema), output = schemas.compile(tool.outputSchema);

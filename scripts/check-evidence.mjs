@@ -44,7 +44,7 @@ function writeTemplate() {
       evidence: [], reason: '未在隔离 DevEco 执行' }))
   };
   const live = { schemaVersion: 'ohmate.live-evidence/1', generatedAt: new Date().toISOString(),
-    runs: ['deepseek', 'anthropic'].map(provider => ({ provider, status: 'skipped', executedAt: null,
+    runs: ['deepseek'].map(provider => ({ provider, status: 'skipped', executedAt: null,
       durationMs: null, errorCode: null, usageObserved: false, reason: '未配置凭据' })) };
   for (const [file, data] of [[hostFile, host], [liveFile, live]]) {
     if (fs.existsSync(file) && !flag('force')) {
@@ -81,7 +81,7 @@ function checkLive() {
     return ['missing or invalid live evidence', ['missing or invalid live evidence']];
   const runs = Array.isArray(data.runs) ? data.runs : [], issues = [];
   let successes = 0;
-  for (const provider of ['deepseek', 'anthropic']) {
+  for (const provider of ['deepseek']) {
     const run = runs.find(entry => entry?.provider === provider);
     if (!run) { issues.push(`${provider}: missing`); continue; }
     if (run.status === 'success') {

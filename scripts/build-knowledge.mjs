@@ -111,5 +111,5 @@ export async function buildKnowledge(root, out) {
   const data = gzipSync(JSON.stringify({ schemaVersion: '1.0', inventory, sources: records, search }), { level: 9 });
   if (data.length > 24 * 1024 * 1024) throw Error('KNOWLEDGE_BUNDLE_SIZE');
   await fs.writeFile(path.join(out, 'knowledge.json.gz'), data);
-  console.log(`知识资料 ${documents} 份，去重 ${sources.size} 份，压缩 ${data.length} bytes；${inventory.skills.length} 个技能；${exposed} 份原保留来源现已暴露，禁止用于独立验收`);
+  console.log(`知识资料 ${documents} 份，去重 ${sources.size} 份，压缩 ${data.length} bytes；${inventory.skills.length} 个资料目录；${exposed} 份原保留来源现已暴露，禁止用于独立验收`);
 }

@@ -88,12 +88,9 @@ class OhmatePreferences {
         }
         fun isDeepSeek(endpoint: String) =
             endpoint.matches(Regex("https://api\\.deepseek\\.com(?::443)?(?:/v1)?/?"))
-        fun isAnthropic(endpoint: String) =
-            endpoint.matches(Regex("https://api\\.anthropic\\.com(?:/v1)?/?"))
         fun providerType(endpoint: String, explicit: String = ""): String = when {
-            explicit in setOf("local", "deepseek", "anthropic") -> explicit
+            explicit in setOf("local", "deepseek") -> explicit
             isDeepSeek(endpoint) -> "deepseek"
-            isAnthropic(endpoint) -> "anthropic"
             else -> "local"
         }
         fun validate(node: String, endpoint: String, model: String) =
@@ -104,15 +101,14 @@ class OhmatePreferences {
             require(node.isEmpty() || Path.of(node).isAbsolute && !node.contains('\u0000')) { "Node 请填写绝对路径或留空自动发现" }
             if (endpoint.isNotEmpty()) {
                 val uri = URI(endpoint)
-                require((isDeepSeek(endpoint) || isAnthropic(endpoint) ||
+                require((isDeepSeek(endpoint) ||
                     uri.scheme in setOf("http", "https") && uri.host in setOf("127.0.0.1", "[::1]", "::1")) &&
                     uri.userInfo == null && uri.query == null && uri.fragment == null &&
                     (uri.port == -1 || uri.port in 1..65535)) {
-                    "模型地址仅允许数字回环、DeepSeek 或 Anthropic 官方 HTTPS，无认证、查询或片段"
+                    "模型地址仅允许数字回环或 DeepSeek 官方 HTTPS，无认证、查询或片段"
                 }
-                require(type.isEmpty() || type in setOf("local", "deepseek", "anthropic")) { "模型协议无效" }
+                require(type.isEmpty() || type in setOf("local", "deepseek")) { "模型协议无效" }
                 require(!isDeepSeek(endpoint) || type.isEmpty() || type == "deepseek") { "DeepSeek 地址与协议不匹配" }
-                require(!isAnthropic(endpoint) || type.isEmpty() || type == "anthropic") { "Anthropic 地址与协议不匹配" }
                 require(reasoning.isEmpty() || reasoning in setOf("off", "low", "medium", "high", "max")) { "推理档位无效" }
                 require(contextTokens == null || contextTokens in 1..10_000_000) { "上下文上限无效" }
                 require(model.isNotBlank() && model.length <= 200 && model.none { it.isISOControl() || it.isWhitespace() }) { "请填写有效模型 ID" }

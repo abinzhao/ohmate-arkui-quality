@@ -16,10 +16,6 @@ import javax.swing.filechooser.FileNameExtensionFilter
 class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.util.concurrent.CompletableFuture<OhmatePreferences.Options>,
                        discover: () -> Unit,
                        private val toolAction: (String) -> Unit = {},
-                       private val request: (JsonObject) -> Unit = {},
-                       private val chooseSkill: (String, String) -> Unit = { _, _ -> },
-                       private val importExtension: () -> Unit = {},
-                       projectRoot: String = "",
                        private val probe: (JsonObject) -> java.util.concurrent.CompletableFuture<JsonObject> =
                            { java.util.concurrent.CompletableFuture.failedFuture(IllegalStateException("连接测试不可用")) }) : JPanel(BorderLayout()) {
     private fun text(zh: String, en: String) = WorkbenchText.text(zh, en)
@@ -38,7 +34,6 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
                                    val endpoint: String, val model: String)
     private val modelPresets = listOf(
         ModelPreset("deepseek", text("DeepSeek 官方", "DeepSeek"), "DeepSeek", "https://api.deepseek.com", "deepseek-flash"),
-        ModelPreset("anthropic", "Anthropic", "Anthropic", "https://api.anthropic.com", ""),
         ModelPreset("ollama", "Ollama", "Ollama", "http://127.0.0.1:11434/v1", ""),
         ModelPreset("lmstudio", "LM Studio", "LM Studio", "http://127.0.0.1:1234/v1", ""),
         ModelPreset("vllm", "vLLM", "vLLM", "http://127.0.0.1:8000/v1", ""),
@@ -108,10 +103,6 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
         "ohmate.settings-node-clear", "ohmate.settings-node-edit", { change { nodePath = "" } }, { choosePath("node") })
     private val cliPathRow = SettingsPathRow(text("DevEco CLI 路径", "DevEco CLI path"), "",
         "ohmate.settings-cli-clear", "ohmate.settings-cli-edit", { change { cliPath = "" } }, { choosePath("cli") })
-    // 技能与 MCP 直接嵌入设置，不再作为“能力中心”二级页。
-    val skills = SettingsSkillsPanel(request, chooseSkill, importExtension)
-    val mcp = SettingsMcpPanel(request, importExtension, { toolAction("extensions") }, projectRoot,
-        { editPath("node") }, { editPath("cli") }, { change { nodePath = "" } }, { change { cliPath = "" } })
     private var loading = false
     private var dialogOpen = false
     private lateinit var addModelButton: JButton
@@ -258,8 +249,6 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
 
         contextSection("memory", text("记忆", "Memory"), text("工程记忆", "Project memory"), memoryEnabled, memorySummary, memory)
         rulesSection()
-        sectionComponent("skills", text("技能", "Skills"), skills)
-        sectionComponent("mcp", text("MCP", "MCP"), mcp)
 
         body.add(tabs, BorderLayout.CENTER)
         body.add(JPanel(BorderLayout()).apply {
@@ -587,7 +576,6 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
         renderModels(options)
         nodePathRow.update(options.nodePath)
         cliPathRow.update(options.cliPath)
-        mcp.updatePaths(options.nodePath, options.cliPath)
         fun contextSummary(value: String) = if (value.isEmpty()) text("尚未填写内容", "No content yet")
             else value.take(600) + (if (value.length > 600) "…" else "") + "\n\n" +
                 text("${value.toByteArray(Charsets.UTF_8).size} / 16384 字节", "${value.toByteArray(Charsets.UTF_8).size} / 16384 bytes")
@@ -599,7 +587,6 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
         val globalBytes = options.globalRules.sumOf { it.text.toByteArray(Charsets.UTF_8).size }
         globalRulesSummary.text = text("${options.globalRules.size} 条规则 · ${options.globalRules.count { it.enabled && it.text.isNotEmpty() }} 条启用 · $globalBytes / 65536 字节",
             "${options.globalRules.size} rules · ${options.globalRules.count { it.enabled && it.text.isNotEmpty() }} enabled · $globalBytes / 65536 bytes")
-        mcp.updatePaths(options.nodePath, options.cliPath)
         addModelButton.isEnabled = options.models.size < 16
         disableModelButton.isVisible = options.activeModelId.isNotEmpty()
         error.isVisible = error.text.isNotEmpty()
@@ -643,7 +630,6 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
                     isOpaque = false; alignmentX = 0f
                     add(WorkbenchStyles.tag(when {
                         OhmatePreferences.isDeepSeek(item.endpoint) -> text("DeepSeek 官方", "DeepSeek official")
-                        OhmatePreferences.isAnthropic(item.endpoint) -> text("Anthropic 官方", "Anthropic official")
                         else -> text("OpenAI 兼容 · 本地", "OpenAI-compatible · local")
                     }))
                     if (item.tools == true) add(WorkbenchStyles.tag(text("原生工具", "Native tools")))
@@ -763,7 +749,7 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
             applying = false
         }
         field(form, text("显示名称", "Display name"), modelName)
-        field(form, text("模型地址 · 本地 / DeepSeek / Anthropic", "Endpoint · Local / DeepSeek / Anthropic"), endpoint)
+        field(form, text("模型地址 · 本地 / DeepSeek", "Endpoint · Local / DeepSeek"), endpoint)
         field(form, text("模型 ID", "Model ID"), model)
         val toolsChoice = JComboBox(arrayOf(text("默认", "Default"), text("启用", "Enabled"), text("禁用", "Disabled"))).apply {
             name = "ohmate.settings-model-tools"; font = WorkbenchStyles.font(12f)
@@ -807,8 +793,8 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
             }
         }))
         form.add(activeModel); gap(form)
-        form.add(WorkbenchStyles.note(text("OpenAI 兼容服务使用 127.0.0.1 / ::1 的 /v1 地址；DeepSeek 仅允许 https://api.deepseek.com（可带 /v1）；Anthropic 仅允许 https://api.anthropic.com 或数字回环。\n凭据读取 DEEPSEEK_API_KEY / ANTHROPIC_API_KEY，或 macOS 钥匙串 io.ohmate.deepseek / default；不要把 API key 填入此表单。选用后会发送脱敏上下文至所选服务。",
-            "OpenAI-compatible servers use a 127.0.0.1 / ::1 /v1 endpoint; DeepSeek must be the official https://api.deepseek.com host (optional /v1); Anthropic allows the official host or a loopback endpoint.\nCredentials come from DEEPSEEK_API_KEY / ANTHROPIC_API_KEY or macOS Keychain io.ohmate.deepseek / default. Do not enter an API key here. Redacted context is sent to the selected service.")))
+        form.add(WorkbenchStyles.note(text("OpenAI 兼容服务使用 127.0.0.1 / ::1 的 /v1 地址；DeepSeek 仅允许 https://api.deepseek.com（可带 /v1）。\n凭据读取 DEEPSEEK_API_KEY 或 macOS 钥匙串 io.ohmate.deepseek / default；不要把 API key 填入此表单。选用后会发送脱敏上下文至所选服务。",
+            "OpenAI-compatible servers use a 127.0.0.1 / ::1 /v1 endpoint; DeepSeek must be the official https://api.deepseek.com host (optional /v1).\nCredentials come from DEEPSEEK_API_KEY or macOS Keychain io.ohmate.deepseek / default. Do not enter an API key here. Redacted context is sent to the selected service.")))
         showEditor("model", when {
             id != null -> text("编辑模型", "Edit model")
             focusUrl -> text("按 URL 添加模型", "Add model by URL")

@@ -256,7 +256,7 @@ class OhmateProjectService(private val project: Project) : Disposable {
         file.isValid && file.extension in setOf("ets", "ts") && projectInput(file.path)
     fun invalidate(file: VirtualFile) {
         sourceEpoch.incrementAndGet()
-        tasks.filter { it.type in setOf("build", "sync", "mcp") && it.status in setOf("queued", "running") }.forEach(::cancel)
+        tasks.filter { it.type in setOf("build", "sync") && it.status in setOf("queued", "running") }.forEach(::cancel)
         tasks.filter { it.type == "runtime" && it.approvalGuard != null && it.status in setOf("queued", "running") }.forEach(::cancel)
         tasks.filter { it.type == "crash" && it.crashInput?.has("sourceContext") == true &&
             it.status in setOf("queued", "running") }.forEach(::cancel)
@@ -468,11 +468,10 @@ class OhmateProjectService(private val project: Project) : Disposable {
     fun buildProject() = runToolchain(false)
     fun syncProject() = runToolchain(true)
     fun runRuntime(label: String, payload: JsonObject, onApproval: ((QualityTask, JsonObject) -> Unit)? = null): QualityTask {
-        val mcpOperation = payload.get("operation")?.asString == "mcp.execute"
         val toolId = payload.get("toolId")?.asString.orEmpty()
         val usesSource = toolId.startsWith("govern.") || toolId.startsWith("deep.")
-        val requiresSaved = mcpOperation || usesSource
-        val task = QualityTask(label, false, if (mcpOperation) "mcp" else "runtime")
+        val requiresSaved = usesSource
+        val task = QualityTask(label, false, "runtime")
         task.usesProjectInputs = toolId !in setOf("toolchain.environment", "toolchain.doctor", "heavy.status", "device.list", "emulator.list",
             "localDocs.catalog", "localDocs.search", "localDocs.read")
         task.usesDependencyInputs = toolId.startsWith("govern.")
@@ -661,7 +660,6 @@ class OhmateProjectService(private val project: Project) : Disposable {
                     if (provider != null && provider.isJsonObject) add("provider", provider.asJsonObject.deepCopy().apply {
                         requestOptions.activeModel()?.name?.takeIf { it.isNotBlank() }?.let { addProperty("name", it) }
                     })
-                    add("selectedSkills", payload.get("selectedSkills")?.deepCopy() ?: JsonArray())
                     add("references", JsonArray().apply {
                         payload.getAsJsonArray("snapshots")?.forEach { item ->
                             add(item.asJsonObject.deepCopy().apply { remove("text") })
@@ -930,7 +928,7 @@ class OhmateProjectService(private val project: Project) : Disposable {
         task.stop?.invoke()
         task.job?.cancel(true); workers.purge()
         task.requestId?.let(bridge::cancel); notifyUi()
-        if (task.type in setOf("runtime", "mcp") && task.requestId != null) archiveRuntime(task)
+        if (task.type == "runtime" && task.requestId != null) archiveRuntime(task)
     }
     fun supplement(task: QualityTask, text: String): CompletableFuture<Unit> {
         check(!disposed && !task.archived && task.type == "agent" && task.status == "running") { "请选择正在运行的会话" }

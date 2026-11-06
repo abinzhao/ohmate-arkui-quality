@@ -1,8 +1,7 @@
-import { contentHash, stableHash, CORE_VERSION, type TextSnapshot } from '@ohmate/contracts';
+import { stableHash, CORE_VERSION, type TextSnapshot } from '@ohmate/contracts';
 import { ConfigStore, type ProjectAgentConfig } from '../storage/config.js';
 import { memoryEnvironment } from '../memory/environment.js';
 import { contextMetadata, contextReasons } from '../memory/metadata.js';
-import type { SkillSource } from '../skills/library.js';
 import { EvolutionStore } from './store.js';
 import type { Candidate } from './types.js';
 import { candidateSource } from './source.js';
@@ -24,13 +23,6 @@ export async function activeCandidates(root: string, config?: ProjectAgentConfig
 }
 export function candidateText(c: Candidate): string {
   return `用户确认的候选（不是确定性事实） · ${c.name} · v${c.version}\n适用：${c.trigger}\n${c.text}`;
-}
-export function candidateSkill(c: Candidate): SkillSource {
-  const text = candidateText(c), entry = 'SKILL.md';
-  return { scope: 'project', enabled: true, descriptors: [{ id: `learned-${c.family.slice(0, 24)}`, name: c.name,
-    version: `${c.version}.0.0`, description: c.trigger, source: `evolution:${c.id}`, entry,
-    contentHash: contentHash(text), references: [], requiredTools: c.requiredTools, compatibility: { runtime: CORE_VERSION } }],
-  read: async file => { if (file !== entry) throw Error('SKILL_REFERENCE'); return text; } };
 }
 export async function evolutionMemory(root: string, config: ProjectAgentConfig, snapshots: TextSnapshot[]) {
   const active = await activeCandidates(root, config, snapshots);

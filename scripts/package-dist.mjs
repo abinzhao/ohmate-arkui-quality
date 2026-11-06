@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-const coreFiles = ['LICENSE', 'NOTICE', 'skills.json', 'bridge.mjs', 'ohmate.mjs', 'launcher.mjs', 'hvigor-plugin.cjs', 'knowledge.json.gz', 'heavy-tools.json.gz', 'ohmate-debug-kit.har', 'restore.mjs'];
+const coreFiles = ['LICENSE', 'NOTICE', 'bridge.mjs', 'ohmate.mjs', 'launcher.mjs', 'hvigor-plugin.cjs', 'knowledge.json.gz', 'heavy-tools.json.gz', 'ohmate-debug-kit.har', 'restore.mjs'];
 const equalNames = (actual, expected) => JSON.stringify(actual.toSorted()) === JSON.stringify(expected.toSorted());
 async function ordinaryPath(root, relative) {
   let file = root;
@@ -51,7 +51,7 @@ export async function packageCli(root, destination, version) {
       await fs.copyFile(path.join(root, 'build/node', file), path.join(stage, 'runtime', file));
     await fs.chmod(path.join(stage, 'runtime/ohmate.mjs'), 0o755);
     await fs.writeFile(path.join(stage, 'package.json'), cliMetadata(version));
-    await fs.copyFile(path.join(root, 'packages/agent-integrations/resources/README.md'), path.join(stage, 'README.md'));
+    await fs.copyFile(path.join(root, 'packages/cli/README.md'), path.join(stage, 'README.md'));
     const packed = JSON.parse(execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--offline',
       '--cache', path.join(stage, 'cache'), '--pack-destination', destination], { cwd: stage, encoding: 'utf8' }));
     const name = `ohmate-cli-${version}.tgz`;
@@ -72,7 +72,7 @@ export async function packageAgentIntegration(root, destination, version) {
   const stage = await fs.mkdtemp(path.join(destination, 'agent-package-'));
   try {
     await fs.mkdir(path.join(stage, 'runtime'));
-    const inputs = new Map([['README.md', path.join(root, 'packages/agent-integrations/resources/README.md')],
+    const inputs = new Map([['README.md', path.join(root, 'packages/cli/README.md')],
       ...[...coreFiles, 'manifest.json'].map(file => [`runtime/${file}`, path.join(root, 'build/node', file)])]);
     for (const [relative, source] of inputs) {
       await fs.copyFile(source, path.join(stage, relative));
@@ -137,7 +137,7 @@ export async function packageEnvironment(root, destination, version, archiveDire
 
 setup.command 展示计划后要求真实终端确认。安装到 ~/.ohmate/toolchains；至少需要 2GiB 可用空间。
 IDE 中选择“从离线包安装”并选中本包 archives 目录。安装前后均校验哈希，保留旧版本，不修改全局 PATH/npm。
-后续通过 ./ohmate 使用 CLI；Codex/Qoder 接入使用 ./ohmate init 的预览和授权流程。
+后续通过 ./ohmate 使用 CLI。
 DevEco Studio/CLT、SDK、模拟器、设备、签名和模型需分别配置。
 原始归档保留上游许可，Node 许可位于 node/LICENSE，OHMate 及内嵌依赖许可位于 runtime/LICENSE 和 NOTICE。
 分发者应同时提供发行目录的 SHA256SUMS 供接收方校验整个 ZIP。

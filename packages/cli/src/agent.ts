@@ -44,18 +44,17 @@ export async function agentCommand(command: Command, host: CliHost, io: CliIO, t
   const prompt = required(command, 'prompt'), config = await new ConfigStore(host.root).read();
   const model = config.models.find(item => item.id === (command.options.model ?? config.activeModelId));
   if (!model) throw Error('MODEL_REQUIRED: 请先在IDE配置模型，或审阅后使用config update');
-  const snapshot = modelSnapshot(model.provider, config.revision), knowledge = await host.loadKnowledge(), skills = await host.loadSkills();
+  const snapshot = modelSnapshot(model.provider, config.revision), knowledge = await host.loadKnowledge();
   const driver = createAgentModel(snapshot.config);
   io.signal.throwIfAborted();
   output.event('running', 'context', {});
   const run = host.app.runtime.run(output.identity, { projectRoot: host.root, prompt,
-    product: config.selection.product || undefined,
-    selectedSkills: typeof command.options.skill === 'string' ? command.options.skill.split(',') : [] }, {
-    model: driver, modelSnapshot: snapshot, knowledge, skills, signal: io.signal,
+    product: config.selection.product || undefined }, {
+    model: driver, modelSnapshot: snapshot, knowledge, signal: io.signal,
     onDelta: (kind, text, turn) => output.event('running', kind === 'reasoning' ? 'reasoning' : 'model',
       { stream: { kind, text, turn } }),
     tools: { analysis: host.analysis.execute, configure: async (registry, signal) => {
-      await host.toolchain.configure(registry, signal); await host.mcp.configure(registry, signal);
+      await host.toolchain.configure(registry, signal);
     }, onApproval: host.approval ? request => {
       output.event('running', 'approval', { approval: request });
       host.approval!(request, decision => host.app.runtime.approve(output.identity, request.id, decision));

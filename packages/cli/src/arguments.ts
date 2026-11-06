@@ -5,20 +5,16 @@ const definitions: Record<string, { flags?: string; values?: string; min?: numbe
   'docs read': { values: 'source hash start end', min: 1, max: 1 },
   'report summary': { values: 'input' },
   'rules catalog': { values: 'offset limit' }, 'rules read': { values: 'hash', min: 1, max: 1 },
-  analyze: { values: 'input kind', flags: 'no-model' }, probe: {}, agent: { flags: 'events', values: 'prompt model skill thread' },
+  analyze: { values: 'input kind', flags: 'no-model' }, probe: {}, agent: { flags: 'events', values: 'prompt model thread' },
   build: { values: 'product mode', flags: 'apply' }, sync: { values: 'product mode', flags: 'apply' },
   'device list': {}, 'emulator list': {},
   'emulator start': { values: 'name', flags: 'apply' }, 'emulator stop': { values: 'name', flags: 'apply' },
   logs: { values: 'device bundle tail level from to follow', flags: 'apply' },
-  'skills list': {}, 'skills show': { values: 'path', min: 1, max: 1 },
-  'mcp list': {}, 'mcp check': { min: 1, max: 1, flags: 'apply' },
-  'plugins list': {}, 'plugins inspect': { min: 1, max: 1 },
-  'plugins recover': { flags: 'apply' },
-  'serve mcp': {}, 'scaffold preview': { values: 'name target api bundle device-type' },
+  'scaffold preview': { values: 'name target api bundle device-type' },
   'config show': {}, 'config update': { values: 'input revision', flags: 'apply' },
   'memory show': {}, 'memory review': { min: 1, max: 1, values: 'revision sources', flags: 'apply' },
   'evolution list': {}, 'evolution enable': { flags: 'apply' }, 'evolution disable': { flags: 'apply' },
-  'evolution extract': { values: 'thread turn target name trigger input', flags: 'apply' },
+  'evolution extract': { values: 'thread turn name trigger input', flags: 'apply' },
   'evolution replay': { min: 1, max: 1, flags: 'apply' }, 'evolution activate': { min: 1, max: 1, flags: 'apply' },
   'evolution reject': { min: 1, max: 1, flags: 'apply' }, 'evolution withdraw': { min: 1, max: 1, flags: 'apply' },
   'runtime check': { values: 'home' },
@@ -47,14 +43,8 @@ const definitions: Record<string, { flags?: string; values?: string; min?: numbe
   'runtime install': { values: 'home release manifest-hash', flags: 'apply', min: 1, max: 1 },
   'runtime use': { values: 'home', flags: 'apply', min: 1, max: 1 },
   'runtime remove': { values: 'home', flags: 'apply' },
-  'runtime recover': { values: 'home', flags: 'apply' },
-  init: { flags: 'skill mcp plugin apply remove recover', values: 'agent path' }
+  'runtime recover': { values: 'home', flags: 'apply' }
 };
-for (const kind of ['skills', 'mcp', 'plugins']) {
-  definitions[`${kind} install`] = { min: 1, max: 1, values: 'path prefix', flags: 'apply' };
-  definitions[`${kind} remove`] = { min: 1, max: 1, values: 'target-key', flags: 'apply' };
-  definitions[`${kind} enable`] = definitions[`${kind} disable`] = { min: 1, max: 1, flags: 'apply' };
-}
 export const commands = Object.keys(definitions);
 export const commandOptions = Object.fromEntries(Object.entries(definitions).map(([name, definition]) =>
   [name, { flags: (definition.flags ?? '').split(' ').filter(Boolean),
@@ -65,7 +55,7 @@ export function parseArguments(argv: string[]): Command {
   if (argv.length > 64 || argv.some(s => typeof s !== 'string' || s.includes('\0') || s.length > 32000))
     argument('参数超过限制');
   const options: Command['options'] = {}, words: string[] = [];
-  const knownFlags = new Set(['help', 'version', 'apply', 'events', 'skill', 'mcp', 'plugin', 'remove', 'recover', 'no-model']);
+  const knownFlags = new Set(['help', 'version', 'apply', 'events', 'no-model']);
   let positional = false;
   for (let i = 0; i < argv.length; i++) {
     const word = argv[i];

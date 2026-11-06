@@ -16,12 +16,12 @@
 | 组件文档 | 生成 HTML、Markdown、JSON 和可验证示例，支持 DevEco Previewer |
 | 故障分析 | 提取 JS、Native、Freeze 日志事实，关联规则和源码；证据不足明确返回不完整 |
 | 重型分析 | Heap 聚类/版本比较、Rawheap 转换、Native 栈候选、SO BuildID 核对及地址符号化 |
-| 内置深度分析 | SourceMap还原、Freeze同步等待链、FD存量/申请热点、Heap强引用链、hitrace帧耗时；Core/CLI/MCP共用实现 |
+| 内置深度分析 | SourceMap还原、Freeze同步等待链、FD存量/申请热点、Heap强引用链、hitrace帧耗时；Core/CLI共用实现 |
 | 质量治理 | 变更关联、测试结构与覆盖导入、权限关系、实际HAP归因、依赖清单、体验矩阵、资源配对及后台活动；证据不足逐项标明 |
 | 离线知识 | 内置 5,701 份去重资料，支持来源检索、按行读取和正文哈希校验 |
-| 工具与 Agent | 工具发现、构建、日志、审批、取消、历史、可选记忆、7 个工作流及本地 stdio MCP |
+| 工具与 Agent | 工具发现、构建、日志、审批、取消、历史、可选记忆与改进候选 |
 | Debug Kit | 应用内性能、网络、日志、数据与 Heap 采集；首页三组十模块，显示真实采集状态与模块计数；Hvigor 管理接入、恢复及生产排除 |
-| 统一任务合同 | `TaskSpec` 记录输入、范围、来源与执行策略；`TaskReport` 统一执行状态、覆盖、发现、证据、复验与缺口；IDE、CLI、MCP 与诊断共用 |
+| 统一任务合同 | `TaskSpec` 记录输入、范围、来源与执行策略；`TaskReport` 统一执行状态、覆盖、发现、证据、复验与缺口；IDE、CLI 与诊断共用 |
 
 CAP-01～07、功耗后台治理与IDE能力中心属于本期必需范围，实现与验收进展见验收报告。静态风险、Heap增长、帧耗时和Native栈候选不能独立证明业务根因。本期只提供一条受控`safe-local` Quick Fix 闭环，不做跨文件自动修复、语义Diff或状态管理迁移。
 
@@ -39,12 +39,12 @@ CAP-01～07、功耗后台治理与IDE能力中心属于本期必需范围，实
 
 ## 统一任务合同
 
-IDE 工作台、CLI、MCP、统一诊断和 Crash 分析共用同一份任务输入与报告投影，定义在 [`packages/contracts/src/task.ts`](packages/contracts/src/task.ts)。
+IDE 工作台、CLI、统一诊断和 Crash 分析共用同一份任务输入与报告投影，定义在 [`packages/contracts/src/task.ts`](packages/contracts/src/task.ts)。
 
 - **TaskSpec**：记录任务类型、输入角色与来源、工程/模块/文件范围、配置与源码身份、模型策略和输出上限。只登记身份和哈希，不复制原始日志正文或本机绝对路径；审批票据仍由 Runtime 单独管理。
 - **TaskReport**：固定输出执行状态、实际覆盖、`coverageSummary`、发现、证据、复验状态、缺口和产物。`verification` 默认 `not-run`，完成不等于复验通过。
 - **QualityRun**：保留既有顶层字段，新增可选 `spec`、`specHash` 和 `report`；协议版本为 `1.1`，旧 `1.x` 读取方忽略新字段即可继续工作。
-- **消费方式**：CLI 的 JSON 输出在来源为 `QualityRun` 时提供顶层 `task/spec/specHash/report/coverage/findings/verified`；聚合诊断提供 `task/report/coverage/findings`。MCP 与 Agent 直接读取同一 `QualityRun`；原生工作台使用同一报告展示执行、覆盖、发现与复验。
+- **消费方式**：CLI 的 JSON 输出在来源为 `QualityRun` 时提供顶层 `task/spec/specHash/report/coverage/findings/verified`；聚合诊断提供 `task/report/coverage/findings`。Agent 直接读取同一 `QualityRun`；原生工作台使用同一报告展示执行、覆盖、发现与复验。
 - **边界**：只有实际运行产生的报告才能进入合同；未执行任务、缺失证据或截断输出必须保留为缺口，不得补造完成或复验结论。
 
 ## 安装
@@ -136,9 +136,9 @@ devecocli --help
 
 标题栏的**历史报告**为只读页面，可按标题、状态或摘要搜索；质量报告与工具结果最多保留100份归档，重启后可查看、导出。历史不恢复审批或进程，也不作为当前检查通过的依据。归档写入失败会在历史页提示。
 
-输入区支持附件、`/` 任务、`@` 工程文件和模型选择；分析范围位于输入区上方。输入 `/` 会同时列出任务命令与已启用来源的 Skill。设置页未保存草稿离开前会确认，普通页面切换不会取消已启动的工程任务。
+输入区支持附件、`/` 任务、`@` 工程文件和模型选择；分析范围位于输入区上方。设置页未保存草稿离开前会确认，普通页面切换不会取消已启动的工程任务。
 
-**设置**先显示外观、检查偏好、AI 辅助、数据与隐私、关于五组常用设置；“完整设置”进入模型、工具、记忆、规则、技能、MCP 六个页签。提醒、默认检查范围、AI 辅助（默认关闭）与报告保留保存在工程 `.ohmate/agent/ui.json`；自动检查写回共享配置。设置页发起的连接、启停和安装在该页完成并就地确认审批，不切换到对话结果页。复制配置不表示外部 Agent 已连接。
+**设置**先显示外观、检查偏好、AI 辅助、数据与隐私、关于五组常用设置；“完整设置”进入模型、工具、记忆、规则四个页签。提醒、默认检查范围、AI 辅助（默认关闭）与报告保留保存在工程 `.ohmate/agent/ui.json`；自动检查写回共享配置。设置页发起的复核在该页完成并就地确认审批，不切换到对话结果页。
 
 **设置 → 规则**提供规则长度限制（效果优先/精简优先）、全局默认规则（`harmonyos-default.md`，可切换不使用）与工程规则（创建/导入/编辑/复核）。全局与工程规则由 ProjectMemory 合并注入；精简模式限制两段预算。完整设置不提供“关于”页，内置资源仍由 BundledCore 在启动时校验。
 
@@ -154,7 +154,7 @@ devecocli --help
 
 公共参数：`--project <工程绝对路径>`、`--format json|text`；默认当前目录。交互终端默认输出人类可读文本；管道、文件重定向或显式 `--format json` 输出稳定 JSON。
 
-JSON 输出保留原 `schemaVersion/status/code/data/missing`。QualityRun 来源还会增加顶层 `task`、`spec`、`specHash`、`report`、`coverage`、`findings`、`verified`、`summary`；聚合诊断增加 `task`、`report`、`coverage`、`findings`、`verified`、`summary`。其中 `report` 为统一 `TaskReport`，可直接用于跨 IDE/CLI/MCP 的报告消费：
+JSON 输出保留原 `schemaVersion/status/code/data/missing`。QualityRun 来源还会增加顶层 `task`、`spec`、`specHash`、`report`、`coverage`、`findings`、`verified`、`summary`；聚合诊断增加 `task`、`report`、`coverage`、`findings`、`verified`、`summary`。其中 `report` 为统一 `TaskReport`，可直接用于跨 IDE/CLI 的报告消费：
 
 ```sh
 ohmate analyze --kind crash --input faultlog.txt --format json \
@@ -172,14 +172,14 @@ ohmate scan --project "/path/to/project" --format text
 | `docs catalog/search/read`、`rules catalog/read` | 资料与故障规则；资料可用 `--source builtin\|deveco` |
 | `sync`、`build` | 同步和构建；`--product`、`--mode debug\|release` 仅影响本次执行 |
 | `device list`、`emulator list/start/stop`、`logs` | 已有设备/模拟器与应用限定日志 |
-| `agent`、`skills`、`mcp`、`plugins`、`init` | 对话、工作流、MCP、声明式扩展与外部宿主接入 |
+| `agent` | 对话分析；支持 `--events` NDJSON 与终端 steer/cancel |
 | `config show/update`、`memory show/review`、`evolution` | 配置、上下文复核及可选改进候选 |
 | `runtime check/install/use/remove/recover` | 已解包资源的受管版本、切换与恢复 |
 | `scaffold preview` | 工程创建参数预览，尚不执行创建 |
 | `deep sourcemap/freeze/fd/heap/trace` | 本地符号、卡死、句柄、内存及帧耗时分析 |
 | `govern impact/tests/privacy/size/dependencies/accessibility/lifecycle/power` | 八类工程治理；只读分析与证据导入 |
 
-退出码：**0** 完成、**1** 失败、**2** 不完整/待批准、**130** 取消。`agent --events` 输出 NDJSON，`serve mcp` 仅输出 JSON-RPC。安装扩展不会自动启用，启用 MCP 不会自动启动服务。
+退出码：**0** 完成、**1** 失败、**2** 不完整/待批准、**130** 取消。`agent --events` 输出 Bridge 2.1 NDJSON。
 
 需要审批的命令先展示动作、对象、请求 ID 与有效期；批准必须输入当次请求 ID，管道或外部 Agent 不能自动批准。`--apply` 只开启真实 TTY 确认，不改变审批绑定。
 
@@ -209,7 +209,7 @@ SourceMap支持v3映射和Ark规范化路径。`--name-cache`可提供同构建�
 
 ### 质量治理
 
-八项任务共享工程识别、源码与资料身份校验，可从 CLI 或 MCP 调用：
+八项任务共享工程识别、源码与资料身份校验，可从 CLI 调用：
 
 ```sh
 ohmate govern impact --changed entry/src/main/ets/pages/Index.ets
@@ -274,19 +274,7 @@ Native 栈关联要求八字段 Ark 快照、已有 native hook SQLite DB 和每
 
 ### 外部 Agent
 
-安装 CLI 后，为实际工程预览接入：
-
-```sh
-ohmate init --skill --agent codex --project "/path/to/project"
-ohmate init --mcp --agent codex --project "/path/to/project"
-ohmate init --skill --agent trae --path "/path/to/ohmate-trae" --project "/path/to/project"
-ohmate init --mcp --agent trae --path "/path/to/ohmate-trae" --project "/path/to/project"
-ohmate init --plugin --agent qoder --path "/path/to/ohmate-qoder" --project "/path/to/project"
-```
-
-支持的宿主：Codex、Claude Code、OpenCode、Trae、Qoder 和通用导出。审阅后添加 `--apply`。Codex 写入工程 `.agents/skills/ohmate-*` 或 `.codex/config.toml` 中的 OHMate 段；Trae 输出同时兼容 IDE 与 CLI 的插件目录（IDE 使用 `.trae/skills/`、`.trae/plugin.json`、`.trae/rules/`、`.trae/mcp.json`；Trae CLI 使用 `skills/`、`.codex-plugin/plugin.json`、`.mcp.json`，安装命令为 `trae-cli plugin install "/path/to/ohmate-trae"`）；Claude Code/OpenCode 输出各自插件目录；Qoder 导出后通过 `qoder --plugin-dir "/path/to/ohmate-qoder"` 加载。通用导出使用 `--path`。Agent ZIP 解包目录也可执行 `npm install --global --ignore-scripts .` 获得相同的 `ohmate` 命令。
-
-接入时绑定实际 Node、CLI 和工程路径；移动安装目录后需按收据移除旧接入并重新生成。MCP 只支持本地 stdio，以 `tools/list` 的真实工具为准，不提供任意 Shell 或自动批准。DevEco MCP 初始化包含依赖同步，需要批准。外部 Agent 读取磁盘文件，无法读取 IDE 未保存的草稿。宿主格式生成不代表宿主实际加载或模型已自主使用。
+OHMate CLI 可直接由外部 Agent 通过终端调用；安装后使用 `ohmate --help` 查看命令。CLI 只读取磁盘文件，无法读取 IDE 未保存的草稿；资料引用、规则候选与现场事实分别核对。
 
 ## 配置与数据
 
@@ -297,14 +285,13 @@ ohmate init --plugin --agent qoder --path "/path/to/ohmate-qoder" --project "/pa
 | `OHMATE_NODE` / `OHMATE_DEVECO_CLI` | 显式可执行文件；错误配置需修正或清空 |
 | `OHMATE_ARKTS_PARSER` / `DEVECO_SDK_HOME` | 当前 ETS 解析器 / SDK |
 | `DEEPSEEK_API_KEY` | 可选模型凭据，仅在调用时读取；设置后 Crash 分析默认启用 DeepSeek |
-| `ANTHROPIC_API_KEY` | 可选 Anthropic 凭据，仅在显式选择 Anthropic 协议时读取 |
 | `OHMATE_AI_DEFAULT` | 显式设为 `on`/`off` 覆盖默认模型策略 |
 
-默认规则首选；存在 `DEEPSEEK_API_KEY` 或钥匙串 `io.ohmate.deepseek/default` 时，Crash 默认启用 `deepseek-flash`，无凭据时保持“规则首选 + 模型可选”。支持最多16组数字回环端点、显式 DeepSeek 或 Anthropic 官方 HTTPS 端点。DeepSeek 只接受 `https://api.deepseek.com` 或其 `/v1`，Anthropic 只接受 `https://api.anthropic.com` 或数字回环，均不跟随重定向；macOS 也可从钥匙串 `io.ohmate.deepseek/default` 读取凭据。远端模型会收到脱敏问题、事实、引用及已启用上下文；仅需本地处理时使用无模型模式或本地端点。
+默认规则首选；存在 `DEEPSEEK_API_KEY` 或钥匙串 `io.ohmate.deepseek/default` 时，Crash 默认启用 `deepseek-flash`，无凭据时保持“规则首选 + 模型可选”。支持最多16组数字回环端点或显式 DeepSeek 官方 HTTPS 端点。DeepSeek 只接受 `https://api.deepseek.com` 或其 `/v1`，不跟随重定向；macOS 也可从钥匙串 `io.ohmate.deepseek/default` 读取凭据。远端模型会收到脱敏问题、事实、引用及已启用上下文；仅需本地处理时使用无模型模式或本地端点。
 
 统一诊断入口 `ohmate diagnose` 固定按无模型执行：依次运行工程上下文、静态扫描、资源生命周期、依赖质量，并按显式输入追加变更影响、崩溃日志与 Heap/Trace/Freeze/FD 深度分析。它不读取上述凭据，崩溃子任务只使用确定性规则候选（`ai.status=not-configured`）；`ohmate analyze --no-model` 与工具参数 `modelPolicy=none` 提供相同的显式收窄。汇总报告标记覆盖状态、缺口与截断，不复制原始日志、Heap 或 Trace 正文。
 
-启用模型时，DeepSeek 与 Anthropic 使用流式响应与原生工具调用：文本和推理增量按会话展示，工具结果以调用 ID 回传；输出被截断或流中断时本轮工具调用不执行。本地 OpenAI 兼容端点默认只启用流式文本，可在模型配置中显式设置 `capabilities.tools=true` 启用原生工具，未启用时继续使用 JSON 决策适配器。`provider.reasoning` 可设为 `off/low/medium/high/max`，不支持该档位的适配器会在配置校验阶段失败。最终回答必须原样引用本轮真实证据 ID，否则结果标记为不完整。`agent --events` 输出 Bridge 2.1 NDJSON，`stream` 增量与结构化事件分离；2.0 客户端会被显式拒绝。
+启用模型时，DeepSeek 使用流式响应与原生工具调用：文本和推理增量按会话展示，工具结果以调用 ID 回传；输出被截断或流中断时本轮工具调用不执行。本地 OpenAI 兼容端点默认只启用流式文本，可在模型配置中显式设置 `capabilities.tools=true` 启用原生工具，未启用时继续使用 JSON 决策适配器。`provider.reasoning` 可设为 `off/low/medium/high/max`，不支持该档位的适配器会在配置校验阶段失败。最终回答必须原样引用本轮真实证据 ID，否则结果标记为不完整。`agent --events` 输出 Bridge 2.1 NDJSON，`stream` 增量与结构化事件分离；2.0 客户端会被显式拒绝。
 
 模型配置示例（`config update` 或 `.ohmate/agent/config.json`）：
 
@@ -331,18 +318,16 @@ ohmate init --plugin --agent qoder --path "/path/to/ohmate-qoder" --project "/pa
 **阶段 6 验收状态：未通过，发布未冻结。** 本次分发包已构建并绑定身份（插件 ZIP `84e093625cb2e8f4318b80d4dbde5eb1424ee3117295c890683bcbff20be964f`，Debug Kit HAR `3a22b11b02ba120432c72d47ab9100b66d4464a2167cc9a9aa68bf8a41f2944d`），但以下项目均未取得证据：
 
 - 宿主五项：流式文本刷新节流、审批卡片在增量期间可操作、取消后停止增量、`result` 覆盖临时回答、2.1 拒绝 2.0/旧插件。阻塞原因：本环境未启动隔离 DevEco；现有 `HostUiCheck` 只驱动工具页/审批/取消的演化场景，不驱动 Agent 流式与 result 校正。
-- 真实 Provider：`DEEPSEEK_API_KEY` 与 `ANTHROPIC_API_KEY` 均未配置，两个 live 用例保持 skipped。
+- 真实 Provider：`DEEPSEEK_API_KEY` 未配置时 live 用例保持 skipped。
 
 因此 `pnpm check:evidence:strict` 退出 2。复验需在隔离宿主逐项截图/日志并把路径写入证据清单，同时用真实凭据运行 live 用例；不得把 unverified 改成 verified，也不得复用旧包证据。
 
-证据清单位于 `packages/OHMateDebugKit/validation/evidence/`：`host-acceptance.json` 绑定插件 ZIP / Debug Kit HAR 的 SHA-256 与五项状态，`live-providers.json` 记录两个真实 Provider 的运行结果。`node scripts/check-evidence.mjs --write-template --force` 只生成未验证模板；`pnpm check:evidence` 只读汇总且未验证时仍退出 0；`pnpm check:evidence:strict` 要求宿主五项与两个 live 结果全部有证据，否则退出 2。当前模板状态下严格门禁失败是预期行为。
+证据清单位于 `packages/OHMateDebugKit/validation/evidence/`：`host-acceptance.json` 绑定插件 ZIP / Debug Kit HAR 的 SHA-256 与五项状态，`live-providers.json` 记录 DeepSeek 的运行结果。`node scripts/check-evidence.mjs --write-template --force` 只生成未验证模板；`pnpm check:evidence` 只读汇总且未验证时仍退出 0；`pnpm check:evidence:strict` 要求宿主五项与 live 结果全部有证据，否则退出 2。当前模板状态下严格门禁失败是预期行为。
 
 真实 Provider 联调需要显式开关，结果只记录状态、时延、错误码与是否观察到用量：
 
 ```sh
 OHMATE_LIVE_DEEPSEEK=1 DEEPSEEK_API_KEY=<key> OHMATE_LIVE_EVIDENCE=packages/OHMateDebugKit/validation/evidence/live-providers.json \
-  pnpm run test model-stream.mjs
-OHMATE_LIVE_ANTHROPIC=1 ANTHROPIC_API_KEY=<key> OHMATE_LIVE_EVIDENCE=packages/OHMateDebugKit/validation/evidence/live-providers.json \
   pnpm run test model-stream.mjs
 ```
 
@@ -383,7 +368,7 @@ pnpm test:ide validateModelMigration validateSessionInteraction validateNativeCo
 | 真实工具页 | `pnpm test:ide validationHostTools` 后执行 `pnpm test:host --live-host`，只启动隔离 IDE |
 | 宿主主题与字号 | 先构建`validationHostPresentation`，再执行`pnpm test:host --live-host --presentation`；检查260/460/920px、浅深主题与100/125/150%字号，物理输入与读屏另验 |
 | 宿主 Agent UI | 先构建`validationHostStream`，再执行`pnpm test:host-stream --live-host`；用真实Workbench UI驱动合成任务验证流式/审批/取消/result，并执行`pnpm run test protocol-2.0.mjs`验证2.0拒绝 |
-| Live 模型证据 | `pnpm test:live`；至少一个真实提供方成功，DeepSeek 可用`DEEPSEEK_API_KEY`或macOS钥匙串，Anthropic需`ANTHROPIC_API_KEY`；无凭据项明确`skipped`，不伪造成功 |
+| Live 模型证据 | `pnpm test:live`；至少一个真实提供方成功，DeepSeek 可用`DEEPSEEK_API_KEY`或macOS钥匙串；无凭据项明确`skipped`，不伪造成功 |
 | LLVM | `pnpm run test heavy.mjs --live-llvm`，使用 SDK 编译合成 ELF |
 | 依赖安装 / 离线包 | `pnpm run test environment.mjs --live-install <归档目录>` / `pnpm run test distribution.mjs --offline-archives <归档目录>` |
 | 原生 Node 引导 | 设置 `OHMATE_TEST_ARCHIVES` 后运行 `pnpm test:ide validateNodeBootstrap` |
@@ -433,13 +418,13 @@ Harmony异构报告另需独立盲审提取`extraction: {issues, pointers, revie
 维护者更新资料时使用已核验来源：
 
 ```sh
-pnpm knowledge:import "/path/to/reviewed-skills"
+pnpm knowledge:import "/path/to/reviewed-sources"
 pnpm heavy:import "/path/to/verified-recovery"
 pnpm build:node
 pnpm test knowledge-source.mjs
 ```
 
-知识导入同时更新快照与清单，重型原件导入拒绝覆盖；禁止手改生成文件、锁文件及第三方原件。普通构建仅使用仓库内资料，不读取外部技能目录，也不依赖 `OHMATE_SKILLS_ROOT`。
+知识导入同时更新快照与清单，重型原件导入拒绝覆盖；禁止手改生成文件、锁文件及第三方原件。普通构建仅使用仓库内资料，不读取外部资料目录。
 
 在联网机器准备空归档目录，执行 `ohmate environment download <目录> --apply`，再运行 `pnpm package:dist --offline-archives <目录>` 制作当前平台完整离线包。
 
@@ -464,9 +449,7 @@ pnpm clean --keep-dist
 
 **申请热点、强引用链能证明泄漏吗？** FdTrack包含已经关闭的申请；Heap强引用说明快照时仍可达。还需要相同场景的增长、释放时机及持有路径证据。
 
-**MCP启用后为什么没有连接？** 启用只允许发现来源；连接可能启动服务并同步工程，需要单独操作和确认。外部Agent接入OHMate与OHMate连接外部服务是两条不同链路。
-
-**Skill是否能绕过审批？** 不能。Skill只描述工作流，工具仍执行相同的参数、权限、输入身份与取消检查。
+**外部 Agent 如何接入？** OHMate 以 CLI 形式提供能力；外部 Agent 在终端调用 `ohmate`，读取磁盘源码，无法读取 IDE 未保存的草稿。
 
 **“数据不离端”适用于所有模式吗？** 无模型和本地模型模式在本机处理；明确选择DeepSeek等允许的远端配置时，脱敏上下文会发送至所选服务。
 

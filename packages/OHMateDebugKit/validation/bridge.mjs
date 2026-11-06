@@ -8,7 +8,6 @@ import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { gzipSync } from 'node:zlib';
 import { contentHash, validateRuntimeMessage, EventCursor } from '../../contracts/src/index.ts';
-import { buildBuiltinSkills } from '../../agent-integrations/src/skills.mjs';
 const { build } = createRequire(path.resolve('package.json'))('esbuild');
 
 test('real stdio Bridge2 shares config revisions and rejects forged operations', async () => {
@@ -22,7 +21,6 @@ test('real stdio Bridge2 shares config revisions and rejects forged operations',
     await fs.writeFile(path.join(temp, 'knowledge.json.gz'), gzipSync(JSON.stringify({ schemaVersion: '1.0', sources: [
       { paths: ['development.md'], hash: contentHash(sourceText), kind: 'markdown', text: sourceText }
     ] })));
-    await fs.writeFile(path.join(temp, 'skills.json'), JSON.stringify(await buildBuiltinSkills('packages/agent-integrations/resources/skills', '0.1.0')));
     child = spawn(process.execPath, [entry], { cwd: temp, stdio: ['pipe', 'pipe', 'pipe'] });
     const pending = new Map(), buffered = [];
     let buffer = '', approvalDecision;
@@ -65,10 +63,6 @@ test('real stdio Bridge2 shares config revisions and rejects forged operations',
     };
     const read = await send('read', { operation: 'config.read' });
     assert.equal(read.messageType, 'result');
-    const skillList = await send('skill-list', { operation: 'skills.list' });
-    assert.equal(skillList.payload.skills.length, 7);
-    const skill = await send('skill-read', { operation: 'skills.read', key: skillList.payload.skills[0].key });
-    assert.ok(skill.payload.skill.text.startsWith('---'));
     const catalog = await send('knowledge-catalog', { operation: 'knowledge.catalog' });
     assert.equal(catalog.payload.total, 1);
     const document = catalog.payload.items[0];
@@ -76,8 +70,6 @@ test('real stdio Bridge2 shares config revisions and rejects forged operations',
     assert.equal(original.payload.text, sourceText);
     const fakeHash = await send('knowledge-stale', { operation: 'knowledge.read', id: document.id, sourceHash: contentHash('wrong') });
     assert.equal(fakeHash.error.code, 'KNOWLEDGE_STALE');
-    const extensions = await send('extensions-list', { operation: 'extensions.list' });
-    assert.deepEqual(extensions.payload.extensions, []);
     const evolution = await send('evolution-list', { operation: 'evolution.list' });
     assert.equal(evolution.messageType, 'result');
     assert.equal(evolution.payload.enabled, false);
@@ -91,14 +83,6 @@ test('real stdio Bridge2 shares config revisions and rejects forged operations',
     assert.equal((await send('evolution-approved', { operation: 'evolution.apply',
       plan: enableEvolution.payload.plan })).payload.toolResult.status, 'completed');
     assert.equal((await send('evolution-enabled', { operation: 'evolution.list' })).payload.enabled, true);
-    approvalDecision = undefined;
-    const enableMcp = await send('extensions-preview', { operation: 'extensions.preview', action: 'enable', kind: 'mcp', id: 'deveco' });
-    assert.equal(enableMcp.payload.plan.config.enabledMcpServers[0], 'deveco');
-    assert.equal((await send('before-enable', { operation: 'config.read' })).payload.config.revision, 0);
-    approvalDecision = 'reject';
-    const rejectedMcp = await send('extensions-rejected', { operation: 'extensions.apply', plan: enableMcp.payload.plan });
-    assert.equal(rejectedMcp.payload.toolResult.error.code, 'APPROVAL_REJECTED');
-    assert.equal((await send('after-reject', { operation: 'config.read' })).payload.config.revision, 0);
     approvalDecision = undefined;
     const config = read.payload.config;
     assert.equal(config.revision, 0);
@@ -202,7 +186,6 @@ test('real Bridge steers an active Agent and emits an ordered stream for IDE and
     await build({ entryPoints: ['packages/core-bridge/src/main.ts'], outfile: entry, bundle: true, platform: 'node', format: 'esm',
       target: 'node22', banner: { js: 'import { createRequire as __require } from "node:module"; const require = __require(import.meta.url);' } });
     await fs.writeFile(path.join(temp, 'knowledge.json.gz'), gzipSync(JSON.stringify({ schemaVersion: '1.0', sources: [] })));
-    await fs.writeFile(path.join(temp, 'skills.json'), JSON.stringify(await buildBuiltinSkills('packages/agent-integrations/resources/skills', '0.1.0')));
     // This is a steering protocol test; personal SDK/managed-tool probes can consume its entire deadline.
     // Live tool discovery is covered by the toolchain and displayed-host checks.
     child = spawn(process.execPath, [entry], { cwd: temp, stdio: ['pipe', 'pipe', 'pipe'],

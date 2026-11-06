@@ -1,7 +1,7 @@
 import type { Evidence, Finding, RunStatus, TaskType } from './index.js';
 
 /**
- * 跨 IDE / CLI / MCP / HAR 的任务输入与报告投影。
+ * 跨 IDE / CLI / HAR 的任务输入与报告投影。
  * 这些类型是轻量合同，不替代现有 QualityRun；QualityRun.report 可选携带投影。
  */
 export type TaskInputRole = 'source' | 'config' | 'log' | 'report' | 'baseline' | 'archive' | 'snippet' | 'changed';

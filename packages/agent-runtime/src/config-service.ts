@@ -1,6 +1,24 @@
+import { CORE_VERSION, stableHash } from '@ohmate/contracts';
 import { ConfigStore } from './storage/config.js';
 import { ProjectMemory } from './memory/project.js';
 import { DEFAULT_GLOBAL_RULES, DEFAULT_GLOBAL_RULES_NAME } from './memory/default-rules.js';
+import type { ToolRegistry } from './tools/registry.js';
+
+/** 配置写入绑定旧 revision 和候选 hash；审批后再次核对，避免覆盖并发修改。 */
+export async function registerConfigOperation(registry: ToolRegistry, root: string, candidate: unknown,
+  revision: number, description: string): Promise<string> {
+  const store = new ConfigStore(root), id = 'config.update', config = structuredClone(candidate);
+  registry.register({ id, version: CORE_VERSION, description,
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false }, outputSchema: {},
+    effect: 'install', requiredCapabilities: ['config:write'], resourceLocks: ['config-operation'],
+    timeoutMs: 30000, outputLimit: 256 * 1024
+  }, async () => ({ data: await store.update(revision, config) }), {
+    projectRoot: root, targets: [root + '/.ohmate/agent/config.json'], configRevision: revision,
+    executableHash: stableHash({ version: CORE_VERSION, candidate: config }),
+    verify: async () => { if ((await store.read()).revision !== revision) throw Error('CONFIG_CONFLICT'); }
+  });
+  return id;
+}
 
 /** IDE 与 CLI 的配置用例；工程来自宿主绑定，调用参数不能切换工程。 */
 export async function configurationRequest(root: string, payload: Record<string, unknown>): Promise<Record<string, unknown>> {

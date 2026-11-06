@@ -6,8 +6,6 @@ import { prepareInput } from '../session/input.js';
 import type { AnalysisExecutor } from '../session/analysis.js';
 import { EvidenceLedger } from '../context/evidence.js';
 import { boundedString } from '../context/bounds.js';
-import { SkillLibrary } from '../skills/library.js';
-import { registerSkillTools } from '../skills/tools.js';
 import { registerBuiltinTools } from './builtin.js';
 import { SourceReader } from './source.js';
 import { ToolRegistry } from './registry.js';
@@ -15,9 +13,9 @@ import type { ApprovalRequest } from '../policy/approval.js';
 
 export interface ApplicationOptions {
   knowledge: KnowledgeIndex | (() => Promise<KnowledgeIndex>);
-  skills?: SkillLibrary | (() => Promise<SkillLibrary>); analysis?: AnalysisExecutor; product?: string;
+  analysis?: AnalysisExecutor; product?: string;
   configure?: (registry: ToolRegistry, signal: AbortSignal, requestedTool?: string) => Promise<void>;
-  /** 仅宿主装配；MCP请求参数无法提供此回调或取得respond。 */
+  /** 仅宿主装配；外部请求参数无法提供此回调或取得respond。 */
   onApproval?: (request: ApprovalRequest, respond: (decision: 'approve' | 'reject') => void) => void;
 }
 export interface ExternalTools {
@@ -25,11 +23,10 @@ export interface ExternalTools {
   call(id: string, args: Record<string, unknown>, signal: AbortSignal): Promise<ToolResult>;
   close(): Promise<void>;
 }
-/** External hosts get deterministic use cases, not approval authority or a recursive Agent/MCP relay. */
+/** External hosts get deterministic use cases, not approval authority or a recursive Agent relay. */
 export class ApplicationTools implements ExternalTools {
   readonly runtime: ProjectRuntime;
   private readonly threadId = `external-${randomUUID()}`;
-  private readonly loadedSkills = new Set<string>();
   private generation = 0;
   private busy = false;
   constructor(readonly root: string, private readonly options: ApplicationOptions) {
@@ -42,19 +39,17 @@ export class ApplicationTools implements ExternalTools {
     const sources = new SourceReader(input.projectRoot, []);
     const ledger = new EvidenceLedger(stableHash(args ?? {}), supplied ? [supplied] : []);
     registerBuiltinTools(registry, input, this.options.knowledge, sources, ledger, { analysis: this.options.analysis });
-    if (this.options.skills) registerSkillTools(registry, typeof this.options.skills === 'function' ?
-      await this.options.skills() : this.options.skills, [], this.loadedSkills);
     await this.options.configure?.(registry, signal, id);
     return sources;
   }
   async catalog(signal: AbortSignal): Promise<ToolDescriptor[]> {
     const registry = new ToolRegistry();
     await this.configure(registry, signal);
-    return registry.catalog().filter(tool => !tool.id.startsWith('mcp.') && tool.id !== 'evidence.read');
+    return registry.catalog().filter(tool => tool.id !== 'evidence.read');
   }
   async call(id: string, args: Record<string, unknown>, signal: AbortSignal): Promise<ToolResult> {
     if (this.busy) throw Error('TOOL_BUSY: 当前调用尚未结束');
-    if (id.startsWith('mcp.') || id === 'evidence.read') throw Error('TOOL_DENIED');
+    if (id === 'evidence.read') throw Error('TOOL_DENIED');
     const accepted = structuredClone(args);
     const identity = { threadId: this.threadId, turnId: `call-${randomUUID()}`,
       generation: ++this.generation, inputHash: stableHash({ tool: id, arguments: accepted }) };

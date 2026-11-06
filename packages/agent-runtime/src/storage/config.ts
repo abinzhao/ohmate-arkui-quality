@@ -20,7 +20,6 @@ export interface ProjectAgentConfig {
   memory: ContextSetting; globalRules: RuleGroup; rules: RuleGroup; tools: { nodePath: string; cliPath: string };
   rulesLength: RulesLength;
   selection: { automatic: boolean; product: string; buildMode: 'debug' | 'release'; debugKitRequest: 'auto' | 'on' | 'off' };
-  enabledSkills: string[]; enabledMcpServers: string[]; enabledExtensions: string[];
   migration?: { source: 'idea/ohmate.xml'; contentHash: string };
 }
 /** 合并启用条目；停用条目保留原文但不进入模型上下文。 */
@@ -34,8 +33,7 @@ export function defaultConfig(): ProjectAgentConfig {
   return { schemaVersion: 2, revision: 0, models: [], activeModelId: '', memory: { text: '', enabled: false },
     globalRules: { entries: [defaultGlobalEntry()] }, rules: { entries: [] },
     tools: { nodePath: '', cliPath: '' }, rulesLength: 'full',
-    selection: { automatic: true, product: '', buildMode: 'debug', debugKitRequest: 'auto' },
-    enabledSkills: [], enabledMcpServers: [], enabledExtensions: [] };
+    selection: { automatic: true, product: '', buildMode: 'debug', debugKitRequest: 'auto' } };
 }
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('CONFIG_OBJECT');
@@ -83,12 +81,6 @@ function absolute(value: unknown): string {
   if (v && (!path.isAbsolute(v) || /[\r\n]/.test(v))) throw Error('CONFIG_PATH');
   return v;
 }
-function identifiers(value: unknown): string[] {
-  if (!Array.isArray(value) || value.length > 256) throw Error('CONFIG_LIST');
-  const ids = value.map(identifier);
-  if (new Set(ids).size !== ids.length) throw Error('CONFIG_DUPLICATE');
-  return ids;
-}
 /** schemaVersion 1 只有单个规则文本框；升级时把原文放进一条工程规则，保留元数据与全局开关。 */
 function upgradeV1(raw: Record<string, unknown>): Record<string, unknown> {
   const oldRules = object(raw.rules ?? { text: '', enabled: false });
@@ -102,8 +94,10 @@ function upgradeV1(raw: Record<string, unknown>): Record<string, unknown> {
 }
 export function validateConfig(value: unknown): ProjectAgentConfig {
   const raw = object(value), source = raw.schemaVersion === 1 ? upgradeV1(raw) : raw;
-  const v = exact(source, ['schemaVersion', 'revision', 'models', 'activeModelId', 'memory', 'globalRules', 'rules', 'tools',
-    'selection', 'rulesLength', 'enabledSkills', 'enabledMcpServers', 'enabledExtensions', 'migration']);
+  // 旧配置可能仍带有已移除的来源列表；读取时丢弃，不把未知字段带入新配置。
+  const { enabledSkills: _skills, enabledMcpServers: _mcp, enabledExtensions: _extensions, ...current } = source;
+  const v = exact(current, ['schemaVersion', 'revision', 'models', 'activeModelId', 'memory', 'globalRules', 'rules', 'tools',
+    'selection', 'rulesLength', 'migration']);
   if (v.schemaVersion !== 2 || !Number.isSafeInteger(v.revision) || (v.revision as number) < 0) throw Error('CONFIG_VERSION');
   const rulesLength = v.rulesLength === undefined ? 'full' : v.rulesLength;
   if (!['full', 'compact'].includes(String(rulesLength))) throw Error('CONFIG_RULES');
@@ -124,9 +118,7 @@ export function validateConfig(value: unknown): ProjectAgentConfig {
     tools: { nodePath: absolute(tools.nodePath), cliPath: absolute(tools.cliPath) },
     rulesLength: rulesLength as RulesLength,
     selection: { automatic: selection.automatic, product: text(selection.product, 200),
-      buildMode: selection.buildMode as 'debug' | 'release', debugKitRequest: selection.debugKitRequest as 'auto' | 'on' | 'off' },
-    enabledSkills: identifiers(v.enabledSkills), enabledMcpServers: identifiers(v.enabledMcpServers),
-    enabledExtensions: identifiers(v.enabledExtensions) };
+      buildMode: selection.buildMode as 'debug' | 'release', debugKitRequest: selection.debugKitRequest as 'auto' | 'on' | 'off' } };
   if (v.migration !== undefined) {
     const migration = exact(v.migration, ['source', 'contentHash']);
     if (migration.source !== 'idea/ohmate.xml' || !/^[a-f0-9]{64}$/.test(String(migration.contentHash))) throw Error('CONFIG_MIGRATION');

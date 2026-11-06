@@ -14,16 +14,13 @@ import javax.swing.plaf.basic.BasicComboBoxUI
 import javax.swing.plaf.basic.BasicComboPopup
 import javax.swing.plaf.basic.ComboPopup
 
-private data class Suggestion(val label: String, val value: String, val file: Boolean = false, val skill: SkillChoice? = null) {
+private data class Suggestion(val label: String, val value: String, val file: Boolean = false) {
     override fun toString() = label
 }
 
-/** `/` 完成项：任务命令与已启用来源的 Skill 同列展示。 */
-data class SkillChoice(val key: String, val name: String, val description: String, val scope: String)
-
 class ComposerPanel(private val submit: () -> Unit, private val files: (String, (List<String>) -> Unit) -> Unit,
                     private val referenceFile: (String) -> Unit, private val removeReference: () -> Unit,
-                    selectModel: (String) -> Unit, private val loadSkills: (() -> Unit) -> List<SkillChoice>,
+                    selectModel: (String) -> Unit,
                     cancel: () -> Unit = {},
                     projectMenu: (JComponent) -> Unit = {},
                     moreMenu: (JComponent) -> Unit = {}) : WorkbenchSurface(24) {
@@ -94,20 +91,9 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         isOpaque = false; add(commandChip, BorderLayout.NORTH)
     }
     private val fileChip = chip(reference, "ohmate.remove-reference") { clearReference() }
-    var skillKey: String? = null; private set
-    private val skillLabel = WorkbenchStyles.label("", -2)
-    private val skillChip = chip(skillLabel, "ohmate.remove-skill") { chooseSkill(null, "") }
     var attachment: io.ohmate.service.TextAttachment? = null; private set
     private val attachmentLabel = WorkbenchStyles.label("", -2)
     private val attachmentChip = chip(attachmentLabel, "ohmate.remove-attachment") { attach(null) }
-    private fun skillTitle(skill: SkillChoice): String {
-        val scope = when (skill.scope) {
-            "project" -> WorkbenchText.text(" · 工程", " · Project")
-            "user" -> WorkbenchText.text(" · 用户", " · User")
-            else -> WorkbenchText.text(" · 内置", " · Built-in")
-        }
-        return "Skill · ${skill.name}$scope"
-    }
     private fun modelName(item: Any?): String {
         val value = item as? OhmatePreferences.ModelOptions ?: return WorkbenchText.text("本地规则", "Local rules")
         if (value.id.isEmpty()) return WorkbenchText.text("本地规则", "Local rules")
@@ -303,7 +289,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         leading.forEach(bottom::add); bottom.add(stop); bottom.add(model); bottom.add(ai)
         bottom.add(send); add(bottom, BorderLayout.SOUTH)
         attach.addActionListener { moreMenu(attach) }
-        tags.add(fileChip); tags.add(skillChip); tags.add(attachmentChip); updateTags()
+        tags.add(fileChip); tags.add(attachmentChip); updateTags()
         model.addActionListener { if (!refreshing) selectModel((model.selectedItem as? OhmatePreferences.ModelOptions)?.id ?: "") }
         model.renderer = ListCellRenderer { _, value, _, selected, _ -> modelRow(value, selected) }
         popup.add(JBScrollPane(suggestions).apply {
@@ -437,13 +423,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             val commands = choices.entries.filter { it.value.contains(query, true) || it.key.contains(query, true) ||
                 WorkbenchText.localize(it.key).contains(query, true) }
                 .map { Suggestion("${WorkbenchText.localize(it.key)}   ${it.value}", it.value) }
-            // `/` 同时检索已启用来源的 Skill；只列元数据，正文仍由 Runtime 在校验 hash 后读取。
-            val skills = loadSkills {
-                if (token == next && command.isFocusOwner && !completing) { token = null; complete() }
-            }.filter { query.isEmpty() || it.name.contains(query, true) || it.key.contains(query, true) ||
-                it.description.contains(query, true) }
-                .map { Suggestion(skillTitle(it), "", skill = it) }
-            showSuggestions(commands + skills)
+            showSuggestions(commands)
         } else {
             popup.isVisible = false
             files(next.query.trimStart('"')) { paths ->
@@ -472,11 +452,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
                 draft.selectFile(selected.value); inlineFile = null
                 showReference(selected.value, WorkbenchText.text("正在加载文件…", "Loading file…"))
                 referenceFile(selected.value)
-            } else if (selected.skill != null) {
-                draft.removeCommand(); task.selectedIndex = -1
-                chooseSkill(selected.skill.key, selected.skill.name)
             } else {
-                if (skillKey != null) chooseSkill(null, "")
                 draft.selectCommand(selected.value)
                 task.selectedItem = choices.entries.firstOrNull { it.value == selected.value }?.key
             }
@@ -486,7 +462,6 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     fun choose(action: String) {
         val entry = choices.entries.firstOrNull { it.value == action } ?: return
         completing = true; popup.isVisible = false; token = null; completionGeneration++
-        if (skillKey != null) chooseSkill(null, "")
         draft.selectCommand(action); task.selectedItem = entry.key
         updateTags()
         completing = false; command.requestFocusInWindow()
@@ -514,14 +489,11 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         commandTag.accessibleContext.accessibleName = commandTag.toolTipText
         commandChip.isVisible = command != null
         fileChip.isVisible = reference.text.isNotEmpty()
-        skillChip.isVisible = skillKey != null; attachmentChip.isVisible = attachment != null
-        tags.isVisible = fileChip.isVisible || skillChip.isVisible || attachmentChip.isVisible
+        attachmentChip.isVisible = attachment != null
+        tags.isVisible = fileChip.isVisible || attachmentChip.isVisible
         resizeInput(); updateSend(); revalidate(); repaint()
     }
     val selectedFile: String? get() = draft.file
-    fun chooseSkill(key: String?, label: String) {
-        skillKey = key; skillLabel.text = label; skillLabel.toolTipText = key; updateTags()
-    }
     fun attach(value: io.ohmate.service.TextAttachment?) {
         attachment = value; attachmentLabel.text = value?.name.orEmpty()
         attachmentLabel.toolTipText = value?.let { "${it.bytes} bytes · ${it.hash} · 已导入文本副本" }; updateTags()
@@ -551,7 +523,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         try {
             completionGeneration++; token = null; popup.isVisible = false
             draft.clear(); command.text = ""; reference.text = ""; inlineFile = null; task.selectedIndex = -1
-            skillKey = null; attachment = null; updateTags()
+            attachment = null; updateTags()
         }
         finally { completing = false }
     }

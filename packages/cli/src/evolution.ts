@@ -7,7 +7,7 @@ export async function evolutionCommand(command: Command, host: CliHost, io: CliI
   const service = new EvolutionService(host.root, host.loadKnowledge), action = command.name.split(' ')[1];
   if (action === 'list') return outcome(await service.catalog());
   const request: EvolutionRequest = action === 'extract' ? { action, threadId: required(command, 'thread'),
-    turnId: required(command, 'turn'), kind: required(command, 'target') as 'memory' | 'skill',
+    turnId: required(command, 'turn'), kind: 'memory',
     name: required(command, 'name'), trigger: required(command, 'trigger'),
     ...(command.options.input ? { text: await readInput(required(command, 'input'), io, 8000) } : {}) } :
     { action: action as EvolutionRequest['action'], ...(command.args[0] ? { id: command.args[0] } : {}) };

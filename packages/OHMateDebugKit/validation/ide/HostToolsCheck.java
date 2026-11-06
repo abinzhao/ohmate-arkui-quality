@@ -360,25 +360,6 @@ public class HostToolsCheck {
             terminal("analyzer status", ui(HostToolsCheck::newest));
             passed.add("round-" + (round + 1) + ": settings/tools/dependencies/analyzers/current-content-clicks");
         }
-        settings();
-        ui(() -> { ((JTabbedPane) named(root(), "ohmate.settings-tabs", true)).setSelectedIndex(4); return null; });
-        await("real bundled skills", () -> {
-            var list = (JList<?>) named(root(), "ohmate.skill-global-entries", true);
-            return list != null && list.getModel().getSize() >= 7;
-        });
-        ui(() -> { ((JList<?>) named(root(), "ohmate.skill-global-entries", true)).setSelectedIndex(0); return null; });
-        click("ohmate.skill-read");
-        await("verified skill body", () -> !((JTextArea) named(root(), "ohmate.skill-body", true)).getText().isBlank());
-        screenshot("skills");
-        ui(() -> { ((JTabbedPane) named(root(), "ohmate.settings-tabs", true)).setSelectedIndex(5); return null; });
-        click("ohmate.mcp-refresh");
-        await("MCP connection status", () -> !((JTextArea) named(root(), "ohmate.mcp-message", true)).getText().contains("Reading"));
-        screenshot("mcp");
-        ui(() -> { ((JTabbedPane) named(root(), "ohmate.settings-tabs", true)).setSelectedIndex(4); return null; });
-        await("skill selection available", () -> named(root(), "ohmate.skill-use", true).isEnabled());
-        click("ohmate.skill-use");
-        await("workflow chip", () -> named(root(), "ohmate.composer", true) != null);
-        passed.add("capabilities: actual bundled catalog/body/source-bound selection");
         settings(); click("ohmate.settings-runtime-tools");
         ui(() -> {
             ((JComboBox<?>) named(root(), "ohmate.tool-group", true)).setSelectedIndex(1);

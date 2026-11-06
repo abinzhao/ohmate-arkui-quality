@@ -28,7 +28,7 @@ interface PendingCall { id: string; name: string; arguments: string }
 export function streamingModel(config: ProviderConfig, overrides: Partial<ModelCapabilities> = {},
   options: StreamingOptions = {}): StreamingModel {
   const deepseek = config.type === 'deepseek';
-  if (!deepseek && config.type !== 'local') throw new ModelError('MODEL_PROVIDER: 该协议由 Anthropic 适配器处理');
+  if (!deepseek && config.type !== 'local') throw new ModelError('MODEL_PROVIDER');
   const url = deepseek ? deepseekChatUrl(config.endpoint) : localChatUrl(config.endpoint);
   const capabilities = { ...providerCapabilities(config), ...overrides };
   const timeouts = options.timeouts ?? DEFAULT_TIMEOUTS;

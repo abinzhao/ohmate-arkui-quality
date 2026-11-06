@@ -28,7 +28,7 @@ function request(raw: unknown): EvolutionRequest {
     !['enable', 'disable', 'extract', 'replay', 'activate', 'reject', 'withdraw'].includes(v.action))
     throw Error('EVOLUTION_ARGUMENT');
   if (v.action === 'extract') {
-    if (!['memory', 'skill'].includes(String(v.kind))) throw Error('EVOLUTION_ARGUMENT');
+    if (v.kind !== 'memory') throw Error('EVOLUTION_ARGUMENT');
     v.threadId = text(v.threadId, 128); v.turnId = text(v.turnId, 128);
     v.name = text(v.name, 200); v.trigger = text(v.trigger, 1000);
     if (v.text !== undefined) v.text = text(v.text, 8000);
@@ -79,8 +79,8 @@ export class EvolutionService {
       if (stableHash(origin.source) !== stableHash(candidate.source)) throw Error('EVOLUTION_SOURCE');
       environmentHash = stableHash({ environment, knowledgeHash: knowledge.identity });
       const active = state.candidates.filter(c => c.status === 'active' && c.id !== candidate!.id && c.family !== candidate!.family);
-      if (active.length >= 8 || active.filter(c => c.kind === 'memory').reduce((n, c) => n + c.text.length + c.trigger.length + 300, 0) +
-        (candidate.kind === 'memory' ? candidate.text.length + candidate.trigger.length + 300 : 0) > 12000) throw Error('EVOLUTION_LIMIT');
+      if (active.length >= 8 || active.reduce((n, c) => n + c.text.length + c.trigger.length + 300, 0) +
+        candidate.text.length + candidate.trigger.length + 300 > 12000) throw Error('EVOLUTION_LIMIT');
     }
     if (input.action === 'replay' && candidate?.status === 'rejected') throw Error('EVOLUTION_REJECTED');
     if (input.action === 'withdraw' && candidate?.status !== 'active') throw Error('EVOLUTION_NOT_ACTIVE');

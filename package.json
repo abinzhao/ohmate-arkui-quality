@@ -16,7 +16,7 @@
     "test:host-stream": "node packages/OHMateDebugKit/validation/host-stream.mjs",
     "test:live": "node packages/OHMateDebugKit/validation/run.mjs live-providers.mjs",
     "test:device": "node packages/OHMateDebugKit/validation/device.mjs",
-    "knowledge:import": "node scripts/knowledge-sources.mjs --import-skills",
+    "knowledge:import": "node scripts/knowledge-sources.mjs --import-sources",
     "heavy:import": "node scripts/vendor-heavy.mjs",
     "build:node": "node scripts/build.mjs",
     "build:ide": "node scripts/gradle.mjs pluginZip",

@@ -277,7 +277,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         status.accessibleContext.accessibleName = status.text
         request.text = task?.label?.let(WorkbenchText::localize) ?: ""
         // 对话任务由 ConversationPanel 渲染完整往返，这里不重复用户气泡。
-        requestBubble.isVisible = task != null && task.type !in setOf("agent", "runtime", "mcp")
+        requestBubble.isVisible = task != null && task.type !in setOf("agent", "runtime")
         meta.isVisible = requestBubble.isVisible
         meta.text = listOf(QualityPresentation.type(task?.type), QualityPresentation.status(task?.status))
             .filter { it.isNotBlank() }.joinToString(" · ")

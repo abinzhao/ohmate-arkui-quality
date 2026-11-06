@@ -45,7 +45,7 @@ data class TaskCommand(val action: String, val file: String? = null, val prompt:
                 "/crash" -> "crash"
                 "/cancel" -> "cancel"
                 "/retry" -> "retry"
-                else -> error("未知命令；输入 / 选择任务或 Skill，或直接输入问题进行分析")
+                else -> error("未知命令；输入 / 选择任务，或直接输入问题进行分析")
             }
             return TaskCommand(action, file)
         }

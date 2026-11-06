@@ -70,7 +70,6 @@ class ConversationPanel : JPanel(BorderLayout(0, JBUI.scale(10))) {
                     val source = item.asJsonObject
                     append("<p><code>${TaskCommand.escape(source.get("file").asString)} · ${source.get("contentHash").asString.take(12)}</code></p>")
                 }
-                snapshot.getAsJsonArray("selectedSkills")?.forEach { append("<p>Skill · ${TaskCommand.escape(it.asString)}</p>") }
             }
             messages?.toList()?.takeLast(12)?.forEach { entry ->
                 val message = entry.asJsonObject

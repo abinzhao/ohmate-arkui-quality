@@ -28,14 +28,14 @@ class ReportArchive(private val root: Path) {
         require(report.get("status")?.asString in setOf("completed", "incomplete", "failed", "cancelled")) { "只归档终态" }
         if (report.has("archiveKind")) {
             require(report.get("archiveKind")?.asString == "runtime" &&
-                report.get("taskType")?.asString in setOf("runtime", "mcp")) { "未知工具归档类型" }
+                report.get("taskType")?.asString == "runtime") { "未知工具归档类型" }
             require(report.get("label")?.isJsonPrimitive == true && report.get("label").asString.length in 1..160) { "工具归档标题无效" }
             require(!report.has("runtimeResponse") || report.get("runtimeResponse").isJsonObject) { "工具归档结果无效" }
             require(report.get("status").asString in setOf("failed", "cancelled") || report.has("runtimeResponse")) { "工具归档缺少结果" }
         }
     }
     fun save(task: QualityTask) {
-        require(task.type in setOf("runtime", "mcp") && !task.archived) { "仅保存当前工具任务" }
+        require(task.type == "runtime" && !task.archived) { "仅保存当前工具任务" }
         val report = synchronized(task) {
             JsonObject().apply {
                 addProperty("schemaVersion", "1.0"); addProperty("archiveKind", "runtime")

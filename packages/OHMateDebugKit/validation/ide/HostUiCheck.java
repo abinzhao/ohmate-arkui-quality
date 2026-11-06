@@ -452,12 +452,6 @@ public class HostUiCheck {
         passed.add("bundled-catalog-search-hash-read");
         click("ohmate.back");
         title("设置", "Settings");
-        tabs(5);
-        click("ohmate.mcp-manage");
-        title("扩展与 MCP", "Extensions & MCP");
-        await("extensions", () -> named(root, "ohmate.extensions").isShowing());
-        snapshot("extensions");
-        click("ohmate.back");
         tabs(2);
         click("ohmate.settings-evolution");
         title("改进候选", "Improvement candidates");
@@ -471,7 +465,7 @@ public class HostUiCheck {
         await("tool form", () -> named(root, "ohmate.runtime-tools").isShowing());
         Object deviceTask = newTask("ohmate.tool-run");
         terminal(deviceTask, "completed");
-        passed.add("extensions-evolution-device-navigation");
+        passed.add("evolution-device-navigation");
         click("ohmate.new-task");
         await("new task home", () -> named(root, "ohmate.home").isShowing());
         command("/context");

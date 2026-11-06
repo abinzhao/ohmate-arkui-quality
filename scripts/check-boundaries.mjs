@@ -5,9 +5,8 @@ import ts from 'typescript';
 const allowed = {
   contracts: [], core: ['contracts'], toolchain: ['contracts'],
   'agent-runtime': ['contracts', 'core', 'toolchain'],
-  'agent-integrations': ['contracts', 'toolchain'],
   'core-bridge': ['contracts', 'core', 'agent-runtime', 'toolchain'],
-  cli: ['contracts', 'core', 'agent-runtime', 'toolchain', 'agent-integrations'],
+  cli: ['contracts', 'core', 'agent-runtime', 'toolchain'],
   'hvigor-plugin': ['contracts', 'core']
 };
 const shortName = name => name.replace('@ohmate/', '');

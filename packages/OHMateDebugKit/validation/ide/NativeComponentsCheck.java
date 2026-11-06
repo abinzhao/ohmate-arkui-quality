@@ -52,7 +52,6 @@ public class NativeComponentsCheck {
             var composer = new ComposerPanel(() -> { sends.incrementAndGet(); return kotlin.Unit.INSTANCE; },
                 (query, done) -> { done.invoke(java.util.List.of()); return kotlin.Unit.INSTANCE; },
                 file -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, model -> kotlin.Unit.INSTANCE,
-                onLoaded -> java.util.List.of(),
                 () -> { stops.incrementAndGet(); return kotlin.Unit.INSTANCE; },
                 anchor -> { scopes.incrementAndGet(); return kotlin.Unit.INSTANCE; }, anchor -> kotlin.Unit.INSTANCE);
             var frame = new JFrame("OHMate Native Components");
@@ -95,7 +94,6 @@ public class NativeComponentsCheck {
                 var shift = composer.getCommand().getInputMap().get(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, InputEvent.SHIFT_DOWN_MASK));
                 check(!"ohmate.accept".equals(shift), "Shift+Enter retains native line break action");
                 composer.clearDraft();
-                composer.chooseSkill("builtin:quality-scan", "质量扫描");
                 composer.showReference("entry/src/main/ets/pages/VeryLongPageName.ets", "文件", "长文件路径");
                 composer.getCommand().setText("核对当前页面的状态与布局");
                 options.getModels().add(new OhmatePreferences.ModelOptions("local", "DeepSeek 推理模型 · deepseek-reasoner", "http://127.0.0.1:11434/v1", "local"));
@@ -221,15 +219,6 @@ public class NativeComponentsCheck {
                     "catalog paging and read buttons are removed");
                 ((JButton) named(knowledge, "ohmate.knowledge-rules")).doClick(0);
                 check(queries.getLast().get("operation").getAsString().equals("knowledge.rules"), "fault rules use shared catalog");
-                var extensionPanel = new ExtensionsPanel(request -> { queries.add(request); return kotlin.Unit.INSTANCE; },
-                    () -> kotlin.Unit.INSTANCE);
-                extensionPanel.showCatalog(com.google.gson.JsonParser.parseString(
-                    "{\"extensions\":[{\"id\":\"sample\",\"name\":\"Sample\",\"version\":\"0.1.0\",\"hash\":\"abc\",\"enabled\":false,\"versions\":[],\"mcpServers\":[]}],\"enabledMcpServers\":[]}").getAsJsonObject());
-                extensionPanel.getEntries().setSelectedIndex(0);
-                ((JButton) named(extensionPanel, "ohmate.extension-toggle")).doClick(0);
-                check(queries.getLast().get("action").getAsString().equals("enable"), "enable only requests a preview");
-                extensionPanel.loading(true, "pending");
-                check(!((JButton) named(extensionPanel, "ohmate.extension-remove")).isEnabled(), "pending view cannot dispatch duplicate mutation");
                 var references = new java.util.ArrayList<String>();
                 var evidence = new EvidencePanel(id -> { references.add(id); return kotlin.Unit.INSTANCE; });
                 var report = com.google.gson.JsonParser.parseString(
@@ -288,82 +277,10 @@ public class NativeComponentsCheck {
                 tools.loading(true);
                 check(!((JButton) named(tools, "ohmate.tool-run")).isEnabled(), "running tools block duplicate submissions");
                 tools.loading(false);
-                var chosenSkills = new java.util.ArrayList<String>();
-                var skillsPanel = new SettingsSkillsPanel(request -> { queries.add(request); return kotlin.Unit.INSTANCE; },
-                    (key, name) -> { chosenSkills.add(key); return kotlin.Unit.INSTANCE; }, () -> kotlin.Unit.INSTANCE);
-                skillsPanel.showCatalog(com.google.gson.JsonParser.parseString(
-                    "{\"skills\":[{\"key\":\"scan:one\",\"name\":\"质量检查\",\"description\":\"扫描页面\",\"scope\":\"builtin\",\"source\":\"bundle\",\"contentHash\":\"hash\"}," +
-                    "{\"key\":\"scan:two\",\"name\":\"质量检查\",\"description\":\"工程流程\",\"scope\":\"project\",\"source\":\"project\",\"contentHash\":\"other\"}]}").getAsJsonObject());
-                skillsPanel.getProjectEntries().setSelectedIndex(0);
-                ((JButton) named(skillsPanel, "ohmate.skill-read")).doClick(0);
-                check(queries.getLast().get("key").getAsString().equals("scan:two"), "skill read binds source-qualified key");
-                skillsPanel.showBody(com.google.gson.JsonParser.parseString(
-                    "{\"key\":\"scan:one\",\"text\":\"stale body\",\"contentHash\":\"hash\"}").getAsJsonObject());
-                check(!skillsPanel.getBody().getText().contains("stale body"), "late body from another source cannot replace the selection");
-                ((JButton) named(skillsPanel, "ohmate.skill-use")).doClick(0);
-                check(chosenSkills.equals(java.util.List.of("scan:two")), "selected skill keeps exact source identity");
-                skillsPanel.showMarket(com.google.gson.JsonParser.parseString(
-                    "{\"pageNum\":1,\"pageSize\":12,\"total\":2,\"items\":[" +
-                    "{\"enName\":\"skill-one\",\"name\":\"页面检查\",\"version\":\"1.0.0\",\"description\":\"市场技能\"}," +
-                    "{\"enName\":\"skill-two\",\"name\":\"性能检查\",\"version\":\"1.1.0\",\"description\":\"另一技能\"}]}").getAsJsonObject());
-                check(skillsPanel.getMarketEntries().getModel().getSize() == 2, "skill market renders the returned page");
-                var marketInstall = (JButton) named(skillsPanel, "ohmate.skill-market-install");
-                check(!marketInstall.isEnabled(), "market install needs an explicit entry selection");
-                skillsPanel.getMarketEntries().setSelectedIndex(0);
-                check(marketInstall.isEnabled(), "selecting a market entry enables install preview");
-                marketInstall.doClick(0);
-                check(queries.getLast().get("operation").getAsString().equals("market.preview") &&
-                    queries.getLast().get("kind").getAsString().equals("skill") &&
-                    queries.getLast().get("key").getAsString().equals("skill-one"),
-                    "market install binds the entry enName for preview");
-                ((JButton) named(skillsPanel, "ohmate.skill-market-search-button")).doClick(0);
-                check(queries.getLast().get("operation").getAsString().equals("market.skills"),
-                    "market search requests the paged skill catalog");
-                skillsPanel.marketLoading(true, "loading");
-                check(!((JButton) named(skillsPanel, "ohmate.skill-market-search-button")).isEnabled() &&
-                    !marketInstall.isEnabled(), "market loading blocks duplicate requests");
-                skillsPanel.marketLoading(false, "");
-                var manageActions = new java.util.concurrent.atomic.AtomicInteger();
-                var mcpPanel = new SettingsMcpPanel(request -> { queries.add(request); return kotlin.Unit.INSTANCE; },
-                    () -> kotlin.Unit.INSTANCE, () -> { manageActions.incrementAndGet(); return kotlin.Unit.INSTANCE; }, "/project",
-                    () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
-                mcpPanel.showCatalog(com.google.gson.JsonParser.parseString(
-                    "{\"revision\":1,\"extensions\":[{\"id\":\"ext\",\"name\":\"Ext\",\"enabled\":true,\"mcpServers\":[" +
-                    "{\"id\":\"ctx\",\"command\":\"/bin/node\",\"args\":[],\"executableHash\":\"hash\",\"toolPermissions\":{}}]}]," +
-                    "\"enabledMcpServers\":[\"ctx\"],\"builtinMcp\":{\"id\":\"deveco\",\"enabled\":false}}").getAsJsonObject());
-                mcpPanel.showMcp(com.google.gson.JsonParser.parseString(
-                    "{\"servers\":[{\"id\":\"ctx\",\"state\":\"ready\"}],\"failures\":[]}").getAsJsonObject());
-                check(named(mcpPanel, "ohmate.mcp-toggle-ctx") instanceof JToggleButton, "MCP source exposes an enable switch");
-                check(((JToggleButton) named(mcpPanel, "ohmate.mcp-toggle-ctx")).isSelected(), "enabled MCP source reflects saved state");
-                ((JButton) named(mcpPanel, "ohmate.mcp-manage")).doClick(0);
-                check(manageActions.get() == 1, "MCP page exposes the extension management entry");
-                mcpPanel.showMarket(com.google.gson.JsonParser.parseString(
-                    "{\"pageNum\":1,\"pageSize\":12,\"total\":1,\"items\":[" +
-                    "{\"id\":\"abc12345\",\"enName\":\"hmos-mcp\",\"name\":\"鸿蒙工具\",\"deployType\":\"Local\"," +
-                    "\"description\":\"市场 MCP\"}]}").getAsJsonObject());
-                check(mcpPanel.getMarketEntries().getModel().getSize() == 1, "MCP market renders the returned page");
-                var marketMcpInstall = (JButton) named(mcpPanel, "ohmate.mcp-market-install");
-                check(!marketMcpInstall.isEnabled(), "MCP market install needs an explicit entry selection");
-                mcpPanel.getMarketEntries().setSelectedIndex(0);
-                marketMcpInstall.doClick(0);
-                check(queries.getLast().get("operation").getAsString().equals("market.preview") &&
-                    queries.getLast().get("kind").getAsString().equals("mcp") &&
-                    queries.getLast().get("key").getAsString().equals("abc12345"),
-                    "MCP market preview binds the registry id");
-                ((JButton) named(mcpPanel, "ohmate.mcp-market-search-button")).doClick(0);
-                check(queries.getLast().get("operation").getAsString().equals("market.mcps"),
-                    "MCP market search requests the paged MCP catalog");
-                mcpPanel.marketLoading(true, "loading");
-                check(!((JButton) named(mcpPanel, "ohmate.mcp-market-search-button")).isEnabled() &&
-                    !marketMcpInstall.isEnabled(), "MCP market loading blocks duplicate requests");
-                mcpPanel.marketLoading(false, "");
                 var memoryActions = new java.util.ArrayList<String>();
                 var preferences = new PreferencesPanel(value -> java.util.concurrent.CompletableFuture.completedFuture(value),
                     () -> kotlin.Unit.INSTANCE,
                     action -> { memoryActions.add(action); return kotlin.Unit.INSTANCE; },
-                    request -> { queries.add(request); return kotlin.Unit.INSTANCE; },
-                    (key, name) -> { chosenSkills.add(key); return kotlin.Unit.INSTANCE; },
-                    () -> kotlin.Unit.INSTANCE, "/project",
                     modelProvider -> java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException("probe unavailable")));
                 var settings = new OhmatePreferences.Options();
                 settings.setMemory("保留工程记忆"); settings.setMemoryEnabled(true);
@@ -548,7 +465,7 @@ public class NativeComponentsCheck {
                 crashTask.setStatus("incomplete"); crashTask.setResult(crashRun);
                 faultResult.setReport(crashTask, new ReportView(crashRun, java.util.List.of(), "", "", java.util.List.of()));
                 var layoutPages = new java.util.ArrayList<JComponent>(java.util.List.of(
-                    knowledge, extensionPanel, tools, preferences, evolution, documents,
+                    knowledge, tools, preferences, evolution, documents,
                     home, checkForm, checkRunning, checkResult, checkDetail, faultForm, faultRunning, faultResult,
                     docsCatalog, docDetail, runtimePanel, historyPanel, settingsHome));
                 for (var page : layoutPages) {

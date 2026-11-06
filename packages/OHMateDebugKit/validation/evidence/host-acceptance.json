@@ -4,11 +4,11 @@
   "package": {
     "pluginZip": {
       "path": "adapters/deveco/build/distributions/ohmate-deveco-plugin-0.1.0.zip",
-      "sha256": "e4f9ea0adbb885689423721ba39414474bfc2f771aff2677150157bb89804b9c"
+      "sha256": "f1b17d26bb064d38424960da47ae447363d411fd28a9bb550afd2268b622b3a1"
     },
     "debugKitHar": {
       "path": "build/node/ohmate-debug-kit.har",
-      "sha256": "1d35a0c928120db892981f6148f020b43b6df2884f29b64fafaab521df39296a"
+      "sha256": "8c3b61bd5f86fdd02640ce93ad2a45c8a2bc16dac37546c47aae8d8103bff04e"
     }
   },
   "host": {

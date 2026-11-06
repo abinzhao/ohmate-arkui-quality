@@ -99,16 +99,15 @@ public class BridgeConfigCheck {
                 check(deepTask.getRuntimeResult() != null && deepTask.getResult() == null, "deep report stays separate from quality cache");
                 check(!deepTask.getMessage().contains("\"schemaVersion\"") &&
                     deepTask.getMessage().length() < 500, "default result summary is readable, not raw protocol JSON");
-                var preview = new JsonObject(); preview.addProperty("operation", "extensions.preview");
-                preview.addProperty("action", "enable"); preview.addProperty("kind", "mcp"); preview.addProperty("id", "deveco");
+                var preview = new JsonObject(); preview.addProperty("operation", "memory.preview"); preview.addProperty("kind", "memory");
                 var plan = bridge.request("runtime", preview, eventValue -> kotlin.Unit.INSTANCE, progress -> kotlin.Unit.INSTANCE).getResult().get(10, TimeUnit.SECONDS);
-                var cancelled = new io.ohmate.service.QualityTask("extension", false, "runtime", false);
+                var cancelled = new io.ohmate.service.QualityTask("memory", false, "runtime", false);
                 var approvalReady = new CountDownLatch(1);
                 var cancellingRunner = new io.ohmate.service.RuntimeTaskRunner(bridge, () -> {
                     if (cancelled.getInteraction().getApproval() != null) approvalReady.countDown();
                     return kotlin.Unit.INSTANCE;
                 });
-                var apply = new JsonObject(); apply.addProperty("operation", "extensions.apply"); apply.add("plan", plan.getAsJsonObject("plan"));
+                var apply = new JsonObject(); apply.addProperty("operation", "memory.review"); apply.add("plan", plan.getAsJsonObject("plan"));
                 cancellingRunner.start(cancelled, apply);
                 check(approvalReady.await(10, TimeUnit.SECONDS), "native runtime action displays scoped approval");
                 var parallelApproval = new java.util.concurrent.CompletableFuture<Void>();
@@ -119,6 +118,7 @@ public class BridgeConfigCheck {
                 parallel.getResult().whenComplete((value, failure) -> {
                     if (failure != null) parallelApproval.completeExceptionally(failure);
                 });
+                var revisionBefore = request(bridge, read).get("revision").getAsInt();
                 try {
                     parallelApproval.get(10, TimeUnit.SECONDS);
                     check(cancelled.getInteraction().getApproval() != null, "independent runtime request preserves the first approval");
@@ -127,7 +127,7 @@ public class BridgeConfigCheck {
                 request(bridge, read);
                 check(cancelled.getStatus().equals("cancelled") && cancelled.getRuntimeResult() == null && cancelled.getMessage().equals(retained),
                     "cancelled tool does not publish late result");
-                check(request(bridge, read).getAsJsonArray("enabledMcpServers").isEmpty(), "cancelled approval does not enable MCP");
+                check(request(bridge, read).get("revision").getAsInt() == revisionBefore, "cancelled approval does not update config");
                 var identity = new JsonObject();
                 identity.addProperty("threadId", "thread"); identity.addProperty("turnId", "turn");
                 identity.addProperty("generation", 1); identity.addProperty("inputHash", "a".repeat(64));

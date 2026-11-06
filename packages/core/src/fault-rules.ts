@@ -157,7 +157,7 @@ export function renderFaultRulesMarkdown(library: FaultRuleLibrary): string {
         return `样例类型：${e.kind} · ${safe(e.source)} · SHA256 ${e.sourceHash}\n\n${fence}text\n${e.text}\n${fence}\n`;
       }).join('\n') : '真实堆栈/日志样例：待采集；此条未附可发布样例。\n')).join('\n');
 }
-/** Same catalog/read projection for IDE, CLI and MCP. The hash invalidates an opened catalog after local edits. */
+/** Same catalog/read projection for IDE, CLI and Agent. The hash invalidates an opened catalog after local edits. */
 export async function queryFaultRules(root: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<Record<string, unknown>> {
   if (Object.keys(args).some(k => !['id', 'sourceHash', 'offset', 'limit'].includes(k))) throw Error('FAULT_RULE_ARGUMENT');
   const offset = args.offset ?? 0, limit = args.limit ?? 40;

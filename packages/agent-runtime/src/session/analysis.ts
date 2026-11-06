@@ -8,7 +8,7 @@ import { ProjectMemory } from '../memory/project.js';
 export type AnalysisTask = Exclude<TaskType, 'agent'>;
 export type AnalysisExecutor = (task: AnalysisTask, payload: Record<string, unknown>, signal: AbortSignal) => Promise<QualityRun>;
 interface Work { task: AnalysisTask; payload: Record<string, unknown>; knowledgePath: string }
-/** Bounded CPU workers do not own a thread, approval authority, MCP connection, or persistent resource. */
+/** Bounded CPU workers do not own a thread, approval authority, connection, or persistent resource. */
 export class AnalysisPool {
   private readonly workers = new Map<Worker, Promise<QualityRun>>();
   private closed = false;

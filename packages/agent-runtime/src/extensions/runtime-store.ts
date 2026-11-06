@@ -5,8 +5,7 @@ import { stableHash } from '@ohmate/contracts';
 import { ProcessRunner } from '@ohmate/toolchain';
 import { isMissing, managedDirectory, readBounded, atomicText } from '../storage/files.js';
 import { ResourceLocks } from '../storage/locks.js';
-import { exact } from './bundle.js';
-import { syncParent } from './tree.js';
+import { exact, syncParent } from './support.js';
 import { inspectRuntime, runtimeHash, runtimeDigest, runtimeLimit, validateRuntimeReceipt,
   type RuntimeSource, type RuntimeReceipt } from './runtime-bundle.js';
 

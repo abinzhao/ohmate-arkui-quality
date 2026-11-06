@@ -41,10 +41,6 @@ class WorkbenchController(private val project: Project) : Disposable {
     private var fileSearchGeneration = 0L
     private var fileLoad: Future<*>? = null
     private var fileLoadGeneration = 0L
-    private var skillCatalog: List<SkillChoice> = emptyList()
-    private var skillLoad: Future<*>? = null
-    private var skillLoadedAt = 0L
-    private var pendingSkillRefresh: (() -> Unit)? = null
     private var projected: JsonObject? = null
     private var projection: Future<*>? = null
     private var generation = 0L
@@ -117,14 +113,6 @@ class WorkbenchController(private val project: Project) : Disposable {
         panel.showPage("fault-form")
         refresh()
     }
-    fun chooseSkill(key: String, name: String): Unit = safe {
-        if (state.active) state.select(null)
-        panel.composer.chooseSkill(key, name)
-        runtimePages.cancelRead()
-        panel.showPage(if (state.selectedTask == null) "home" else "result")
-        panel.composer.command.requestFocusInWindow()
-        refresh()
-    }
     fun selectTask(task: QualityTask) {
         if (!leaveSettings()) return
         runtimePages.cancelRead()
@@ -157,8 +145,6 @@ class WorkbenchController(private val project: Project) : Disposable {
         if (panel.page == "settings") { panel.preferences.scrollToTop(); return }
         panel.preferences.load(OhmatePreferences.get(project).state)
         panel.showPage("settings")
-        panel.preferences.onSectionSelected = ::settingsSection
-        settingsSection(panel.preferences.currentSection)
         panel.preferences.scrollToTop()
         service.refreshPreferences().whenComplete { options, failure ->
             if (failure == null && panel.page == "settings" && !panel.preferences.dirty()) panel.preferences.load(options)
@@ -213,13 +199,6 @@ class WorkbenchController(private val project: Project) : Disposable {
     private fun notifyInfo(message: String) {
         com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("OHMate")
             .createNotification("OHMate", message, com.intellij.notification.NotificationType.INFORMATION).notify(project)
-    }
-    /** 设置内切换 Tab 时按需读取真实目录；离开设置会取消未完成读取。 */
-    private fun settingsSection(section: String) {
-        when (section) {
-            "skills" -> runtimePages.loadSkills()
-            "mcp" -> runtimePages.loadMcp()
-        }
     }
     fun saveSettings(options: OhmatePreferences.Options): CompletableFuture<OhmatePreferences.Options> = service.updatePreferences(options)
     fun probeModel(provider: com.google.gson.JsonObject): CompletableFuture<com.google.gson.JsonObject> = service.probeModel(provider)
@@ -285,13 +264,7 @@ class WorkbenchController(private val project: Project) : Disposable {
             }) }
             "environment-install", "environment-offline" -> configureEnvironment(action == "environment-offline")
             "environment-cancel" -> service.cancelEnvironment()
-            "knowledge", "extensions", "runtime-tools" -> if (leaveSettings()) runtimePages.open(action)
-            "capabilities", "skills", "mcp" -> {
-                openFullSettings()
-                val section = if (action == "mcp") "mcp" else "skills"
-                panel.preferences.focusSection(section)
-                settingsSection(section)
-            }
+            "knowledge", "runtime-tools" -> if (leaveSettings()) runtimePages.open(action)
             "evolution" -> if (leaveSettings()) {
                 panel.evolution.sources(service.tasks.filter { it.type == "agent" && it.status == "completed" }.mapNotNull { it.result }.asReversed())
                 runtimePages.open(action)
@@ -402,7 +375,6 @@ class WorkbenchController(private val project: Project) : Disposable {
             WorkbenchText.text("工具结果", "Tool result"), JOptionPane.INFORMATION_MESSAGE)
     }
     fun runtimeQuery(payload: JsonObject): Unit = safe { runtimePages.query(payload) }
-    fun importExtension(): Unit = safe { runtimePages.importExtension() }
     fun inspectProject() = safe { dispatch("context") }
     fun selectModel(id: String): Unit = safe { service.selectModel(id).whenComplete { _, failure ->
         if (failure != null) panel.composer.showError(WorkbenchText.text("模型选择未保存，请检查配置后重试。", "Model selection was not saved. Check settings and retry."))
@@ -512,32 +484,6 @@ class WorkbenchController(private val project: Project) : Disposable {
             ApplicationManager.getApplication().invokeLater { if (!disposed && current == fileSearchGeneration) completed(paths) }
         }
     }
-    /**
-     * `/` 完成项的 Skill 目录：首次使用按需读取，30 秒内复用；读取完成后只刷新仍处于命令补全的编辑器。
-     * 这里不选择 Skill、不改配置，正文与权限仍由 Runtime 在提交时核对。
-     */
-    fun skills(onLoaded: () -> Unit): List<SkillChoice> {
-        if (skillLoad == null && System.currentTimeMillis() - skillLoadedAt > 30_000) {
-            pendingSkillRefresh = onLoaded
-            skillLoad = ApplicationManager.getApplication().executeOnPooledThread {
-                val parsed = runCatching {
-                    service.bridge.request("runtime", JsonObject().apply { addProperty("operation", "skills.list") })
-                        .result.get(60, TimeUnit.SECONDS).getAsJsonArray("skills")
-                }.getOrNull()?.map { item ->
-                    val skill = item.asJsonObject
-                    SkillChoice(skill.get("key").asString, skill.get("name").asString,
-                        skill.get("description")?.asString.orEmpty(), skill.get("scope")?.asString.orEmpty())
-                }.orEmpty()
-                ApplicationManager.getApplication().invokeLater {
-                    if (disposed) return@invokeLater
-                    skillLoad = null; skillCatalog = parsed; skillLoadedAt = System.currentTimeMillis()
-                    val refresh = pendingSkillRefresh; pendingSkillRefresh = null
-                    if (parsed.isNotEmpty()) refresh?.invoke()
-                }
-            }
-        } else if (skillLoad != null) pendingSkillRefresh = onLoaded
-        return skillCatalog
-    }
     fun referenceFile(relative: String) {
         clearReference()
         panel.composer.showReference(relative, WorkbenchText.text("正在加载文件…", "Loading file…"))
@@ -585,7 +531,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         if (state.active) {
             val task = state.selectedTask!!
             require(task.type == "agent") { "当前任务仍在执行，可停止后重新发送" }
-            require(panel.composer.selectedFile == null && evidenceReference == null && panel.composer.skillKey == null &&
+            require(panel.composer.selectedFile == null && evidenceReference == null &&
                 panel.composer.attachment == null && !panel.composer.submissionText().startsWith('/')) {
                 "运行中支持文字补充；文件、命令与证据请在下一轮发送"
             }
@@ -774,7 +720,6 @@ class WorkbenchController(private val project: Project) : Disposable {
         while (history.size() > 10 || history.toString().length > 24000) history.remove(0)
         val input = JsonObject().apply {
             addProperty("prompt", completePrompt); add("history", history)
-            panel.composer.skillKey?.let { key -> add("selectedSkills", JsonArray().apply { add(key) }) }
             add("snapshots", JsonArray().apply {
                 reference?.let { ref ->
                     validateFile(ref)
@@ -842,7 +787,6 @@ class WorkbenchController(private val project: Project) : Disposable {
             evidenceReference = run.get("runId").asString to id; reference = null
             panel.composer.showReference(null, "@ $id"); panel.result.showEvidence()
         }
-        item(WorkbenchText.text("选择 Skill 工作流", "Select a Skill workflow")) { settingsTool("skills") }
         item(WorkbenchText.text("导入文本附件…", "Import a text attachment…")) {
             val chooser = JFileChooser().apply { dialogTitle = WorkbenchText.text("导入 UTF-8 文本 / Markdown / 日志", "Import UTF-8 text / Markdown / log") }
             if (chooser.showOpenDialog(panel) == JFileChooser.APPROVE_OPTION) {
@@ -874,7 +818,6 @@ class WorkbenchController(private val project: Project) : Disposable {
         }
         item("组件用法（完整页）", "ohmate.documents-advanced") { showAdvancedDocuments() }
         item("知识查阅", "ohmate.more-knowledge") { settingsTool("knowledge") }
-        item("扩展与 MCP", "ohmate.more-extensions") { settingsTool("extensions") }
         item("分析与工具", "ohmate.more-tools") { settingsTool("runtime-tools") }
         item("改进候选", "ohmate.more-evolution") { settingsTool("evolution") }
         menu.addSeparator()
@@ -1088,7 +1031,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         val file = state.selectedTask?.label?.takeIf { state.active } ?: reference?.file?.name ?: project.name
         panel.composer.update(state.active, WorkbenchText.localize(file), options,
             state.selectedTask?.type == "agent", state.selectedTask?.interaction?.sending == true)
-        panel.runtimeTools.loading(service.tasks.any { it.type in setOf("runtime", "mcp") && it.status in setOf("queued", "running") })
+        panel.runtimeTools.loading(service.tasks.any { it.type == "runtime" && it.status in setOf("queued", "running") })
         panel.preferences.tools.text = WorkbenchText.localize(service.tools)
         runtimePages.reloadIfPending()
         if (service.configurationError.isNotEmpty()) panel.preferences.status(
@@ -1224,7 +1167,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         runtimePages.dispose()
         previews.dispose()
         disposed = true; generation++; subscription?.close(); projection?.cancel(true); retries.clear()
-        fileSearchGeneration++; fileLoadGeneration++; skillLoad?.cancel(true)
+        fileSearchGeneration++; fileLoadGeneration++
         fileSearch?.cancel(true); fileLoad?.cancel(true); panel.composer.dispose()
     }
 }

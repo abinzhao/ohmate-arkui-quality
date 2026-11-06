@@ -35,10 +35,6 @@ test('CLI release installs offline through npm and exposes the ohmate command', 
     const docs = invoke(['docs', 'search', 'ArkUI 状态管理']);
     assert.equal(docs.status, 0, docs.stderr);
     assert.ok(JSON.parse(docs.stdout).data.data.length > 0);
-    const plan = invoke(['init', '--mcp', '--agent', 'codex']);
-    assert.equal(plan.status, 2, plan.stderr);
-    assert.match(plan.stdout, /relocated installation/);
-    await assert.rejects(fs.access(path.join(temp, '.codex')), { code: 'ENOENT' });
   } finally { await fs.rm(temp, { recursive: true, force: true }); }
 });
 test('IDE release carries one Core copy inside its JAR', async () => {
@@ -155,7 +151,7 @@ finally:
     assert.match(corrupt.stderr, /OFFLINE_HASH/);
   } finally { await fs.rm(temp, { recursive: true, force: true }); }
 });
-test('portable Agent package binds Skill and MCP paths only after extraction', async () => {
+test('portable Agent package carries the CLI runtime after extraction', async () => {
   assert.equal(typeof packaging.packageAgentIntegration, 'function', 'Agent distribution must be packaged separately');
   const temp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'ohmate-agent-dist-')));
   try {
@@ -179,18 +175,7 @@ test('portable Agent package binds Skill and MCP paths only after extraction', a
       return { status: result.status, data: JSON.parse(result.stdout), stderr: result.stderr };
     };
     assert.equal(invoke(['--version']).data.data.version, version);
-    const skill = invoke(['init', '--skill', '--agent', 'codex']);
-    assert.equal(skill.status, 2, skill.stderr);
-    assert.equal(skill.data.data.loaded, false);
-    assert.match(JSON.stringify(skill.data.data.plan), /ohmate-quality-scan/);
-    const mcp = invoke(['init', '--mcp', '--agent', 'codex']);
-    assert.equal(mcp.status, 2, mcp.stderr);
-    assert.ok(JSON.stringify(mcp.data.data.plan).includes('relocated package'));
-    const native = invoke(['init', '--plugin', '--agent', 'qoder', '--path', path.join(temp, 'qoder-output')]);
-    assert.equal(native.status, 2, native.stderr);
-    assert.match(JSON.stringify(native.data.data.plan), /\.qoder-plugin/);
     await assert.rejects(fs.stat(path.join(extracted, '.agents')), { code: 'ENOENT' });
     await assert.rejects(fs.stat(path.join(extracted, '.codex')), { code: 'ENOENT' });
-    await assert.rejects(fs.stat(path.join(temp, 'qoder-output')), { code: 'ENOENT' });
   } finally { await fs.rm(temp, { recursive: true, force: true }); }
 });

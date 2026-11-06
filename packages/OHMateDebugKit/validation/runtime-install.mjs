@@ -10,7 +10,7 @@ import { contentHash } from '../../contracts/src/index.ts';
 const { build } = createRequire(path.resolve('package.json'))('esbuild');
 const test = process.argv.includes('--bundle') ? () => {} : nodeTest;
 const files = ['bridge.mjs', 'ohmate.mjs', 'launcher.mjs', 'hvigor-plugin.cjs', 'restore.mjs',
-  'LICENSE', 'NOTICE', 'skills.json', 'knowledge.json.gz', 'heavy-tools.json.gz', 'ohmate-debug-kit.har'];
+  'LICENSE', 'NOTICE', 'knowledge.json.gz', 'heavy-tools.json.gz', 'ohmate-debug-kit.har'];
 const signal = () => AbortSignal.timeout(20000);
 
 async function makeBundle(root, version, script) {

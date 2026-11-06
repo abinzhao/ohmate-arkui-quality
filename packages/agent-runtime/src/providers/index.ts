@@ -5,16 +5,15 @@ import { redact, validateLocalEndpoint, type CrashModelTransport } from '@ohmate
 import { deepseekTextModel, deepseekCredential } from './deepseek.js';
 import { providerCapabilities } from './capabilities.js';
 import { streamingModel, type StreamingModel } from './streaming.js';
-import { anthropicStreamingModel, anthropicCredential } from './anthropic.js';
 import { decisionModel, type AgentDecision, type AgentMessage } from './decision.js';
-import { ANTHROPIC_ENDPOINT, DEEPSEEK_ENDPOINT, isLoopbackEndpoint, anthropicMessagesUrl, deepseekChatUrl, localChatUrl } from './endpoints.js';
+import { DEEPSEEK_ENDPOINT, deepseekChatUrl, localChatUrl } from './endpoints.js';
 import type { StreamTimeouts } from './sse.js';
 
 export { deepseekTextModel, providerCapabilities };
 export type { StreamingModel } from './streaming.js';
 
 class ModelError extends Error {}
-const TYPES: ProviderConfig['type'][] = ['local', 'deepseek', 'anthropic'];
+const TYPES: ProviderConfig['type'][] = ['local', 'deepseek'];
 const REASONING = ['off', 'low', 'medium', 'high', 'max'];
 export function validateProvider(value: unknown): ProviderConfig {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('MODEL_PROVIDER');
@@ -26,10 +25,8 @@ export function validateProvider(value: unknown): ProviderConfig {
     throw Error('MODEL_ID');
   if (typeof config.endpoint !== 'string' || config.endpoint.length > 4096) throw Error('MODEL_ENDPOINT');
   if (config.type === 'local') validateLocalEndpoint(config.endpoint);
-  else if (config.type === 'deepseek') {
-    if (!DEEPSEEK_ENDPOINT.test(config.endpoint)) throw Error('MODEL_ENDPOINT: DeepSeek 仅允许 https://api.deepseek.com 或 /v1');
-  } else if (!ANTHROPIC_ENDPOINT.test(config.endpoint) && !isLoopbackEndpoint(config.endpoint))
-    throw Error('MODEL_ENDPOINT: Anthropic 仅允许 https://api.anthropic.com 或数字回环');
+  else if (!DEEPSEEK_ENDPOINT.test(config.endpoint))
+    throw Error('MODEL_ENDPOINT: DeepSeek 仅允许 https://api.deepseek.com 或 /v1');
   if (config.reasoning !== undefined && !REASONING.includes(config.reasoning)) throw Error('MODEL_REASONING');
   if (config.capabilities !== undefined) {
     const overrides = config.capabilities;
@@ -93,7 +90,6 @@ export function localTextModel(config: { endpoint: string; model: string }): Cra
 }
 export function createTextModel(value: unknown): CrashModelTransport {
   const { type, ...config } = validateProvider(value);
-  if (type === 'anthropic') throw Error('MODEL_TRANSPORT: Crash 仅支持本地或 DeepSeek 传输');
   return type === 'deepseek' ? deepseekTextModel(config) : localTextModel(config);
 }
 /** Crash 默认 AI：仅在用户显式提供凭据或 OHMATE_AI_DEFAULT=on 时启用；否则保持规则首选。 */
@@ -138,17 +134,9 @@ export async function probeModel(value: unknown, signal?: AbortSignal): Promise<
   try {
     let url: URL, body: string;
     const headers: Record<string, string> = { 'content-type': 'application/json' };
-    if (config.type === 'anthropic') {
-      url = anthropicMessagesUrl(config.endpoint);
-      headers['x-api-key'] = anthropicCredential();
-      headers['anthropic-version'] = '2023-06-01';
-      body = JSON.stringify({ model: config.model, max_tokens: 1,
-        messages: [{ role: 'user', content: [{ type: 'text', text: 'ping' }] }] });
-    } else {
-      url = config.type === 'deepseek' ? deepseekChatUrl(config.endpoint) : localChatUrl(config.endpoint);
-      if (config.type === 'deepseek') headers.authorization = `Bearer ${await deepseekCredential(controller.signal)}`;
-      body = JSON.stringify({ model: config.model, messages: [{ role: 'user', content: 'ping' }], max_tokens: 1, stream: false });
-    }
+    url = config.type === 'deepseek' ? deepseekChatUrl(config.endpoint) : localChatUrl(config.endpoint);
+    if (config.type === 'deepseek') headers.authorization = `Bearer ${await deepseekCredential(controller.signal)}`;
+    body = JSON.stringify({ model: config.model, messages: [{ role: 'user', content: 'ping' }], max_tokens: 1, stream: false });
     const response = await fetch(url, { method: 'POST', redirect: 'error', signal: controller.signal, headers, body });
     await response.body?.cancel();
     if (!response.ok) return { ...base, ok: false, status: response.status, latencyMs: latency(),
@@ -173,8 +161,7 @@ export function createAgentModel(value: unknown, overrides: Partial<ModelCapabil
   const config = validateProvider(value);
   const capabilities = { ...providerCapabilities(config), ...overrides };
   if (capabilities.toolCalling && capabilities.streaming) {
-    const model = config.type === 'anthropic' ? anthropicStreamingModel(config, overrides, options)
-      : streamingModel(config, overrides, options);
+    const model = streamingModel(config, overrides, options);
     return { capabilities, stream: (messages, tools, signal) => model.stream(messages, tools, signal) };
   }
   const model = decisionModel(createTextModel(config));

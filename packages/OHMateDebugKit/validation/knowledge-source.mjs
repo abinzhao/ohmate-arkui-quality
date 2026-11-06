@@ -8,14 +8,12 @@ import { gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 
 const { buildKnowledge } = await import(pathToFileURL(path.resolve('scripts/build-knowledge.mjs')).href);
-test('knowledge builds from repository sources without a sibling workspace or environment override', async () => {
+test('knowledge builds from repository sources without a sibling workspace', async () => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'ohmate-knowledge-source-'));
-  const previous = process.env.OHMATE_SKILLS_ROOT;
   try {
     // This is only a source corpus plus pure TypeScript, never a HarmonyOS project.
     for (const relative of ['packages/core/resources', 'packages/core/src', 'packages/contracts/src'])
       await fs.cp(path.resolve(relative), path.join(temp, relative), { recursive: true });
-    process.env.OHMATE_SKILLS_ROOT = path.join(temp, 'nonexistent-external-skills');
     await buildKnowledge(temp, temp);
     const data = JSON.parse(gunzipSync(await fs.readFile(path.join(temp, 'knowledge.json.gz'))));
     assert.equal(data.inventory.skills.length, 200);
@@ -29,8 +27,6 @@ test('knowledge builds from repository sources without a sibling workspace or en
     await fs.appendFile(snapshot, 'corrupt');
     await assert.rejects(buildKnowledge(temp, temp), /KNOWLEDGE_SOURCE_HASH/);
   } finally {
-    if (previous === undefined) delete process.env.OHMATE_SKILLS_ROOT;
-    else process.env.OHMATE_SKILLS_ROOT = previous;
     await fs.rm(temp, { recursive: true, force: true });
   }
 });

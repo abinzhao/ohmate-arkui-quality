@@ -17,7 +17,7 @@ import javax.swing.*
  */
 class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(BorderLayout()) {
     val composer: ComposerPanel = ComposerPanel(controller::submit, controller::findFiles, controller::referenceFile,
-        controller::clearReference, controller::selectModel, controller::skills, controller::cancelTask,
+        controller::clearReference, controller::selectModel, controller::cancelTask,
         controller::projectMenu, controller::moreMenu)
     val home = TaskHomePanel(controller::homeTask, controller::selectTask)
     val checkForm = CheckFormPanel(controller::startCheck, ::back)
@@ -43,11 +43,10 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         controller::applyPlan, controller::crashSource, controller::decide, controller::referenceEvidence,
         controller::associateCrashSource, controller::reportEligible)
     val preferences = PreferencesPanel(controller::saveSettings, controller::discoverTools, controller::settingsTool,
-        controller::runtimeQuery, controller::chooseSkill, controller::importExtension, controller.projectPath, controller::probeModel)
+        controller::probeModel)
     val documents = DocumentPanel(controller::generateDocuments, controller::previewDocument, controller::previewComponent,
         { updateTitle(controller.state.selectedTask) }, controller::exportDocuments)
     val knowledge = KnowledgePanel(controller::runtimeQuery)
-    val extensions = ExtensionsPanel(controller::runtimeQuery, controller::importExtension)
     val runtimeTools = RuntimeToolsPanel(controller::runtimeQuery, controller.projectPath)
     val evolution = EvolutionPanel(controller::runtimeQuery)
     val bridge = WorkbenchStyles.label(WorkbenchText.localize("Core 未启动"), -4).apply {
@@ -93,7 +92,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         pages.add(settingsHome, "settings-home")
         pages.add(result, "result")
         pages.add(preferences, "settings"); pages.add(documents, "documents")
-        pages.add(knowledge, "knowledge"); pages.add(extensions, "extensions")
+        pages.add(knowledge, "knowledge")
         pages.add(runtimeTools, "runtime-tools"); pages.add(evolution, "evolution")
         add(backgroundBanner, BorderLayout.NORTH)
         add(pages, BorderLayout.CENTER)
@@ -228,7 +227,6 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
             "history" -> WorkbenchText.text("历史报告", "History")
             "settings-home", "settings" -> WorkbenchText.text("设置", "Settings")
             "knowledge" -> WorkbenchText.text("本地知识", "Local knowledge")
-            "extensions" -> WorkbenchText.text("扩展与 MCP", "Extensions & MCP")
             "runtime-tools" -> WorkbenchText.text("分析与工具", "Analysis & tools")
             "evolution" -> WorkbenchText.text("改进候选", "Improvement candidates")
             "documents" -> documents.detailName ?: WorkbenchText.text("组件文档", "Component docs")

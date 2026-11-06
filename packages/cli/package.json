@@ -8,7 +8,6 @@
     "@ohmate/contracts": "workspace:*",
     "@ohmate/core": "workspace:*",
     "@ohmate/agent-runtime": "workspace:*",
-    "@ohmate/toolchain": "workspace:*",
-    "@ohmate/agent-integrations": "workspace:*"
+    "@ohmate/toolchain": "workspace:*"
   }
 }

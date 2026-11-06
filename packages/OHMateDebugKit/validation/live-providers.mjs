@@ -46,11 +46,7 @@ async function probe(provider, config, credential) {
 const signal = new AbortController().signal;
 const runs = [
   await probe('deepseek', { type: 'deepseek', endpoint: 'https://api.deepseek.com', model: 'deepseek-flash' },
-    () => deepseekCredential(signal)),
-  process.env.ANTHROPIC_API_KEY
-    ? await probe('anthropic', { type: 'anthropic', endpoint: 'https://api.anthropic.com', model: 'claude-3-5-haiku-latest' },
-      async () => { if (!process.env.ANTHROPIC_API_KEY) throw Error('MODEL_CREDENTIAL'); })
-    : skipped('anthropic', '未配置 ANTHROPIC_API_KEY')
+    () => deepseekCredential(signal))
 ];
 await fs.mkdir(path.dirname(evidenceFile), { recursive: true });
 await fs.writeFile(evidenceFile, JSON.stringify({

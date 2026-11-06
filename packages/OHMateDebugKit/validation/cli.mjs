@@ -13,7 +13,6 @@ import { once } from 'node:events';
 import { ConfigStore, defaultConfig, ProjectRuntime } from '../../agent-runtime/src/index.ts';
 import { KnowledgeIndex } from '../../core/src/index.ts';
 import { contentHash, EventCursor, validateRuntimeMessage } from '../../contracts/src/index.ts';
-import { buildBuiltinSkills } from '../../agent-integrations/src/skills.mjs';
 const { build } = createRequire(path.resolve('package.json'))('esbuild');
 const source = path.resolve('packages/cli/src/main.ts');
 const test = process.argv.includes('--live-cli') ? () => {} : nodeTest;
@@ -32,8 +31,6 @@ async function environment() {
   await fs.writeFile(path.join(assets, 'knowledge.json.gz'), gzipSync(JSON.stringify({
     schemaVersion: '1.0', sources: [{ paths: ['official/offline.md'], kind: 'reference', text, hash: contentHash(text) }]
   })));
-  await fs.writeFile(path.join(assets, 'skills.json'), JSON.stringify(await buildBuiltinSkills(
-    'packages/agent-integrations/resources/skills', '0.1.0')));
   const children = new Set();
   const launch = args => {
     const child = spawn(process.execPath, [entry, ...args], { cwd: root, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -63,7 +60,7 @@ test('CLI help, validation and offline documents do not require a HarmonyOS proj
   const env = await environment();
   try {
     const help = await env.command(['--help', '--format', 'json']);
-    assert.equal(help.code, 0); assert.ok(help.value.data.commands.some(c => c.startsWith('serve mcp')));
+    assert.equal(help.code, 0); assert.ok(help.value.data.commands.includes('diagnose'));
     const version = await env.command(['--version', '--format', 'json']);
     assert.equal(version.value.data.version, '0.1.0');
     for (const args of [['doctor', '--yes'], ['docs', 'search', 'x', '--approved', 'true'],
@@ -148,27 +145,6 @@ test('CLI exposes structured fault rules without a corpus or SDK', async () => {
   } finally { await env.close(); }
 });
 
-function bundle() {
-  return { schemaVersion: 1, manifest: { schemaVersion: 1, id: 'cli-fixture', version: '1.0.0',
-    name: 'CLI fixture', source: 'local validation', license: 'Apache-2.0', skills: [], mcpServers: [], tools: [] },
-  files: { 'README.md': 'Owned extension data.' } };
-}
-test('CLI preview and piped --apply never install or self-approve', async () => {
-  const env = await environment();
-  try {
-    const file = path.join(env.root, 'extension.json');
-    await fs.writeFile(file, JSON.stringify(bundle()));
-    const preview = await env.command(['plugins', 'install', file, '--format', 'json']);
-    assert.equal(preview.code, 2); assert.equal(preview.value.code, 'REQUIRES_APPROVAL');
-    assert.equal(preview.value.data.plan.bundle.manifest.id, 'cli-fixture');
-    assert.equal(await fs.stat(path.join(env.root, '.ohmate')).catch(() => null), null);
-    const piped = await env.command(['plugins', 'install', file, '--apply', '--format', 'json'], 'approve\n');
-    assert.equal(piped.code, 2); assert.equal(piped.value.status, 'requiresApproval');
-    const listing = await env.command(['plugins', 'list', '--format', 'json']);
-    assert.deepEqual(listing.value.data.extensions, {});
-  } finally { await env.close(); }
-});
-
 test('runtime commands inspect empty stores and require a specific offline package before approval', async () => {
   const env = await environment();
   try {
@@ -194,31 +170,7 @@ test('evolution CLI lists local candidates and never enables improvement from pi
     assert.equal(preview.value.data.plan.request.action, 'enable');
     assert.equal((await env.command(['evolution', 'list'])).value.data.enabled, false);
     assert.equal((await env.command(['evolution', 'extract', '--thread', 'x', '--turn', 'y',
-      '--target', 'memory', '--name', 'test', '--trigger', 'test'])).value.code, 'EVOLUTION_DISABLED');
-  } finally { await env.close(); }
-});
-
-test('init previews exactly one selected host and preserves configuration until real approval', async () => {
-  const env = await environment();
-  try {
-    const result = await env.command(['init', '--skill', '--agent', 'codex', '--project', env.root, '--apply']);
-    assert.equal(result.code, 2); assert.equal(result.value.code, 'REQUIRES_APPROVAL');
-    assert.equal(result.value.data.plan.targets.length, 8);
-    assert.equal(await fs.stat(path.join(env.root, '.agents')).catch(() => null), null);
-    const mcp = await env.command(['init', '--mcp', '--agent', 'codex', '--project', env.root]);
-    assert.equal(mcp.code, 2); assert.match(mcp.value.data.plan.inserted, /\[mcp_servers\.ohmate\]/);
-    assert.equal(await fs.stat(path.join(env.root, '.codex')).catch(() => null), null);
-    const qoder = await env.command(['init', '--plugin', '--agent', 'qoder', '--path', path.join(env.root, 'qoder')]);
-    assert.equal(qoder.code, 2);
-    assert.ok(qoder.value.data.plan.bundle.files['.qoder-plugin/plugin.json']);
-    const generic = await env.command(['init', '--mcp', '--path', path.join(env.root, 'generic')]);
-    assert.equal(generic.code, 2);
-    for (const args of [['init', '--mcp', '--skill', '--agent', 'codex'],
-      ['init', '--plugin', '--agent', 'codex']]) {
-      assert.equal((await env.command(args)).code, 1);
-    }
-    const missingPath = await env.command(['init', '--skill', '--agent', 'trae']);
-    assert.equal(missingPath.code, 2); assert.equal(missingPath.value.code, 'HOST_PATH_REQUIRED');
+      '--name', 'test', '--trigger', 'test'])).value.code, 'EVOLUTION_DISABLED');
   } finally { await env.close(); }
 });
 
@@ -264,11 +216,11 @@ test('real CLI exposes current context metadata and never approves a piped revie
 test('real pseudo-terminal can approve a specific action without writing approval on stdout', async () => {
   const env = await environment();
   try {
-    const file = path.join(env.root, 'extension.json');
-    await fs.writeFile(file, JSON.stringify(bundle()));
+    const store = new ConfigStore(env.root), config = await store.read();
+    await store.update(config.revision, { ...config, memory: { text: 'PTY 复核上下文', enabled: true } });
     const script = `import os,pty,subprocess,sys,select,re,time
 master,slave=pty.openpty()
-p=subprocess.Popen([sys.argv[1],sys.argv[2],"plugins","install",sys.argv[3],"--project",sys.argv[4],"--apply","--format","json"],stdin=slave,stderr=slave,stdout=subprocess.PIPE)
+p=subprocess.Popen([sys.argv[1],sys.argv[2],"memory","review","memory","--project",sys.argv[3],"--apply","--format","json"],stdin=slave,stderr=slave,stdout=subprocess.PIPE)
 os.close(slave)
 data=b""
 deadline=time.monotonic()+15
@@ -289,22 +241,21 @@ finally:
  if p.poll() is None: p.terminate();p.wait(timeout=5)
  os.close(master)
 `;
-    const child = spawn('python3', ['-c', script, process.execPath, env.entry, file, env.root], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn('python3', ['-c', script, process.execPath, env.entry, env.root], { stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     child.stdout.on('data', bytes => { stdout += bytes; }); child.stderr.on('data', bytes => { stderr += bytes; });
     const [code] = await once(child, 'close');
     assert.equal(code, 0, stderr);
     const result = JSON.parse(stdout);
-    assert.equal(result.status, 'completed'); assert.ok(result.data.extensions['cli-fixture']);
+    assert.equal(result.status, 'completed');
+    assert.equal((await store.read()).memory.metadata.version, 2);
   } finally { await env.close(); }
 });
 
-test('TTY approval is bound to the pending action; install, enable, disable and remove use shared stores', async () => {
+test('TTY approval is bound to the pending action; memory and evolution use shared stores', async () => {
   const env = await environment();
   try {
     const { runCli } = await import(pathToFileURL(env.api));
-    const file = path.join(env.root, 'extension.json');
-    await fs.writeFile(file, JSON.stringify(bundle()));
     async function interactive(args, approve = true) {
       const input = new PassThrough(), output = new PassThrough(), error = new PassThrough();
       input.isTTY = true; error.isTTY = true;
@@ -324,25 +275,6 @@ test('TTY approval is bound to the pending action; install, enable, disable and 
       input.end();
       return { code, value: JSON.parse(stdout), stderr };
     }
-    const rejected = await interactive(['plugins', 'install', file], false);
-    assert.notEqual(rejected.code, 0);
-    assert.deepEqual((await env.command(['plugins', 'list', '--format', 'json'])).value.data.extensions, {});
-    const installed = await interactive(['plugins', 'install', file]);
-    assert.equal(installed.code, 0);
-    assert.ok(installed.value.data.extensions['cli-fixture']);
-    assert.ok(!(await new ConfigStore(env.root).read()).enabledExtensions.includes('cli-fixture'));
-    assert.equal((await interactive(['plugins', 'enable', 'cli-fixture'])).code, 0);
-    assert.ok((await new ConfigStore(env.root).read()).enabledExtensions.includes('cli-fixture'));
-    assert.equal((await interactive(['plugins', 'disable', 'cli-fixture'])).code, 0);
-    assert.equal((await interactive(['plugins', 'remove', 'cli-fixture'])).code, 0);
-    assert.deepEqual((await env.command(['plugins', 'list', '--format', 'json'])).value.data.extensions, {});
-    assert.equal((await interactive(['init', '--mcp', '--agent', 'codex'])).code, 0);
-    const hostConfig = path.join(env.root, '.codex/config.toml');
-    assert.match(await fs.readFile(hostConfig, 'utf8'), /\[mcp_servers\.ohmate\]/);
-    assert.equal((await interactive(['init', '--mcp', '--agent', 'codex', '--remove'])).code, 0);
-    assert.equal(await fs.stat(hostConfig).catch(() => null), null);
-    assert.equal((await interactive(['init', '--skill', '--agent', 'codex'])).code, 0);
-    assert.equal((await fs.readdir(path.join(env.root, '.agents/skills'))).length, 8);
     const store = new ConfigStore(env.root), config = await store.read();
     await store.update(config.revision, { ...config, memory: { text: 'TTY复核上下文', enabled: true } });
     assert.equal((await interactive(['memory', 'review', 'memory'], false)).code, 1);
@@ -365,7 +297,7 @@ test('TTY approval is bound to the pending action; install, enable, disable and 
       assert.equal(run.status, 'completed');
     } finally { await app.close(); }
     const candidate = await interactive(['evolution', 'extract', '--thread', 'source-task', '--turn', 'origin',
-      '--target', 'memory', '--name', '读取约束', '--trigger', '检查约束时']);
+      '--name', '读取约束', '--trigger', '检查约束时']);
     assert.equal(candidate.code, 0, candidate.stderr);
     const id = candidate.value.data.data.candidates[0].id;
     assert.equal((await interactive(['evolution', 'activate', id])).code, 2);
@@ -376,39 +308,6 @@ test('TTY approval is bound to the pending action; install, enable, disable and 
     assert.equal((await env.command(['evolution', 'list'])).value.data.candidates[0].status, 'active');
     assert.equal((await interactive(['evolution', 'withdraw', id])).code, 0);
     assert.equal((await interactive(['evolution', 'disable'])).code, 0);
-  } finally { await env.close(); }
-});
-
-test('real CLI MCP entry emits only JSON-RPC and closes on EOF or SIGTERM', async () => {
-  const env = await environment();
-  try {
-    for (const termination of ['EOF', 'SIGTERM']) {
-      const { child, done } = env.launch(['serve', 'mcp']);
-      const waiting = new Map();
-      let buffer = '';
-      child.stdout.on('data', bytes => {
-        buffer += bytes;
-        let i;
-        while ((i = buffer.indexOf('\n')) >= 0) {
-          const message = JSON.parse(buffer.slice(0, i)); buffer = buffer.slice(i + 1);
-          assert.equal(message.jsonrpc, '2.0'); waiting.get(message.id)?.(message);
-        }
-      });
-      const request = (id, method, params) => {
-        const response = new Promise(resolve => waiting.set(id, resolve));
-        child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'); return response;
-      };
-      const init = await request(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {},
-        clientInfo: { name: 'validation-client', version: '1' } });
-      assert.equal(init.result.serverInfo.name, 'ohmate-mcp-server');
-      child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
-      const result = await request(2, 'tools/call', { name: 'ohmate_skills_list', arguments: {} });
-      assert.equal(result.result.structuredContent.data.length, 7);
-      if (termination === 'EOF') child.stdin.end(); else child.kill('SIGTERM');
-      const closed = await done;
-      assert.equal(closed.code, termination === 'EOF' ? 0 : 130);
-      assert.equal(closed.stderr, '');
-    }
   } finally { await env.close(); }
 });
 

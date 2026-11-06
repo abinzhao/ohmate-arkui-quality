@@ -1,13 +1,12 @@
 import { isMainThread, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
-import os from 'node:os';
 import { contentHash, stableHash, validateRuntimeMessage, MAX_MESSAGE_BYTES, RUNTIME_PROTOCOL_VERSION, CORE_VERSION,
   type RuntimeMessage, type AgentPhase, type RunStatus, type TextSnapshot } from '@ohmate/contracts';
 import { KnowledgeIndex, redact } from '@ohmate/core';
 import { createAgentModel, configurationRequest, modelSnapshot, probeModel, ProjectRuntime, AnalysisPool, runAnalysisWorker,
   type AgentInput, type AnalysisTask } from '@ohmate/agent-runtime';
-import { ToolchainService, SkillLibrary, McpManager, loadProjectSkills, WorkbenchQueries, ProjectMemory, EvolutionService,
-  MarketService, type EvolutionPlan, type MemoryReviewPlan, type ExtensionControlPlan } from '@ohmate/agent-runtime';
+import { ToolchainService, WorkbenchQueries, ProjectMemory, EvolutionService,
+  type EvolutionPlan, type MemoryReviewPlan } from '@ohmate/agent-runtime';
 
 const version = RUNTIME_PROTOCOL_VERSION;
 if (!isMainThread) await runAnalysisWorker(workerData);
@@ -19,19 +18,11 @@ else {
   runtime.attach('analysis-workers', analysis);
   const toolchain = new ToolchainService(process.cwd(), fileURLToPath(new URL('./hvigor-plugin.cjs', import.meta.url)), {}, analysis.execute);
   runtime.attach('toolchain-processes', toolchain);
-  const mcp = new McpManager(process.cwd());
-  runtime.attach('mcp-clients', mcp);
   let knowledge: Promise<KnowledgeIndex> | undefined;
   const loadKnowledge = () => knowledge ??= KnowledgeIndex.load(knowledgePath);
   const workbench = new WorkbenchQueries(process.cwd(), loadKnowledge);
-  const market = new MarketService(process.cwd());
   const memory = new ProjectMemory(process.cwd());
   const evolution = new EvolutionService(process.cwd(), loadKnowledge);
-  let skills: Promise<SkillLibrary> | undefined;
-  const loadSkills = async () => {
-    skills ??= SkillLibrary.fromBundle(fileURLToPath(new URL('./skills.json', import.meta.url)));
-    return loadProjectSkills(process.cwd(), await skills, os.homedir());
-  };
   const active = new Map<string, Active>(), seen = new Set<string>(), transactions = new Set<Promise<void>>();
   let pending = Buffer.alloc(0), closing = false, agentReserved = false;
   const send = (message: RuntimeMessage) => {
@@ -91,79 +82,21 @@ else {
         }, { signal, onApproval: approval => event(task, 'running', 'approval',
           { agentEvent: { phase: 'approval-request', text: '确认工程记忆来源与适用版本', approval } }) });
         finish(task, { payload: { toolResult } }, toolResult.status === 'requiresApproval' ? 'incomplete' : toolResult.status);
-      } else if (payload.operation === 'skills.list' || payload.operation === 'skills.read') {
-        if (Object.keys(payload).some(key => !['operation', 'key', 'path'].includes(key)) ||
-          payload.operation === 'skills.read' && (typeof payload.key !== 'string' ||
-          payload.path !== undefined && typeof payload.path !== 'string')) throw Error('RUNTIME_ARGUMENT');
-        const library = await loadSkills();
-        finish(task, { payload: payload.operation === 'skills.list' ? { skills: library.catalog() } :
-          { skill: await library.read(payload.key as string, payload.path as string | undefined) } });
-      } else if (payload.operation === 'extensions.apply') {
-        if (Object.keys(payload).some(key => !['operation', 'plan'].includes(key)) || !payload.plan || typeof payload.plan !== 'object')
-          throw Error('RUNTIME_ARGUMENT');
-        const plan = payload.plan as ExtensionControlPlan;
-        const toolId = plan.change ? `extensions.${plan.change.operation}` : plan.config ? 'config.update' : 'extensions.recover';
-        const toolResult = await runtime.runTool(request.identity!, toolId, {}, async registry => {
-          if (await workbench.extensions.register(registry, plan) !== toolId) throw Error('RUNTIME_ARGUMENT');
-        }, { signal, onApproval: approval => event(task, 'running', 'approval',
-          { agentEvent: { phase: 'approval-request', text: '确认扩展变更范围与版本', approval } }) });
-        await mcp.reconcile();
-        finish(task, { payload: { toolResult } }, toolResult.status === 'requiresApproval' ? 'incomplete' : toolResult.status);
-      } else if (payload.operation === 'mcp.status' || payload.operation === 'mcp.stop') {
-        const keys = payload.operation === 'mcp.stop' ? ['operation', 'serverId'] : ['operation'];
-        if (Object.keys(payload).length !== keys.length || keys.some(key => !Object.hasOwn(payload, key))) throw Error('RUNTIME_ARGUMENT');
-        if (payload.operation === 'mcp.stop') {
-          if (typeof payload.serverId !== 'string' || !/^[a-z][a-z0-9_-]{1,47}$/.test(payload.serverId)) throw Error('RUNTIME_ARGUMENT');
-          await mcp.stop(payload.serverId);
-        }
-        await mcp.reconcile();
-        finish(task, { payload: { mcp: mcp.status() } });
-      } else if (payload.operation === 'toolchain.execute' || payload.operation === 'mcp.execute') {
+      } else if (payload.operation === 'toolchain.execute') {
         if (typeof payload.toolId !== 'string' || Object.keys(payload).some(key => !['operation', 'toolId', 'arguments'].includes(key)) ||
           (payload.arguments !== undefined && (!payload.arguments || typeof payload.arguments !== 'object' || Array.isArray(payload.arguments))))
           throw Error('RUNTIME_ARGUMENT');
         const toolId = payload.toolId;
-        if (payload.operation === 'mcp.execute' && !/^mcp\.([a-z][a-z0-9_-]{1,47}\.connect|refresh)$/.test(toolId))
-          throw Error('RUNTIME_ARGUMENT');
         const toolResult = await runtime.runTool(request.identity!, toolId, (payload.arguments ?? {}) as Record<string, unknown>,
-          (registry, signal) => payload.operation === 'mcp.execute' ? mcp.configure(registry, signal) : toolchain.register(registry, toolId, signal),
+          (registry, signal) => toolchain.register(registry, toolId, signal),
           { signal, onApproval: approval => event(task, 'running', 'approval',
             { agentEvent: { phase: 'approval-request', text: '请核对本次操作范围', approval } }) });
-        finish(task, { payload: { toolResult } }, toolResult.status === 'requiresApproval' ? 'incomplete' : toolResult.status);
-      } else if (payload.operation === 'market.skills' || payload.operation === 'market.mcps') {
-        if (Object.keys(payload).some(key => !['operation', 'keyword', 'pageNum', 'pageSize'].includes(key)) ||
-          payload.keyword !== undefined && typeof payload.keyword !== 'string' ||
-          payload.pageNum !== undefined && !Number.isSafeInteger(payload.pageNum) ||
-          payload.pageSize !== undefined && !Number.isSafeInteger(payload.pageSize)) throw Error('RUNTIME_ARGUMENT');
-        const query = { keyword: payload.keyword as string | undefined,
-          pageNum: payload.pageNum as number | undefined, pageSize: payload.pageSize as number | undefined };
-        finish(task, { payload: { page: payload.operation === 'market.skills' ? await market.skills(query) : await market.mcps(query) } });
-      } else if (payload.operation === 'market.detail' || payload.operation === 'market.preview') {
-        if (Object.keys(payload).some(key => !['operation', 'kind', 'key'].includes(key)) ||
-          !['skill', 'mcp'].includes(String(payload.kind)) || typeof payload.key !== 'string' || payload.key.length > 128)
-          throw Error('RUNTIME_ARGUMENT');
-        const result = payload.operation === 'market.detail' ?
-          { item: payload.kind === 'skill' ? await market.skillDetail(payload.key) : await market.mcpDetail(payload.key) } :
-          payload.kind === 'skill' ? await market.previewSkill(payload.key) : await market.previewMcp(payload.key);
-        finish(task, { payload: { market: result } });
-      } else if (payload.operation === 'market.apply') {
-        if (Object.keys(payload).some(key => !['operation', 'plan', 'package'].includes(key)) || !payload.plan ||
-          typeof payload.plan !== 'object' || payload.package !== undefined &&
-          (!payload.package || typeof payload.package !== 'object' || typeof (payload.package as Record<string, unknown>).name !== 'string' ||
-            typeof (payload.package as Record<string, unknown>).version !== 'string')) throw Error('RUNTIME_ARGUMENT');
-        const plan = payload.plan as ExtensionControlPlan;
-        const pkg = payload.package as { name: string; version: string } | undefined;
-        const toolResult = await runtime.runTool(request.identity!, 'extensions.install', {}, async registry => {
-          if (await market.register(registry, plan, pkg) !== 'extensions.install') throw Error('RUNTIME_ARGUMENT');
-        }, { signal, onApproval: approval => event(task, 'running', 'approval',
-          { agentEvent: { phase: 'approval-request', text: '确认市场安装来源、版本与目标目录', approval } }) });
-        await mcp.reconcile();
         finish(task, { payload: { toolResult } }, toolResult.status === 'requiresApproval' ? 'incomplete' : toolResult.status);
       } else if (payload.operation === 'thread.read') {
         if (typeof payload.threadId !== 'string' || Object.keys(payload).some(key => !['operation', 'threadId'].includes(key)))
           throw Error('RUNTIME_ARGUMENT');
         finish(task, { payload: { recovery: await runtime.recover(payload.threadId) } });
-      } else if (typeof payload.operation === 'string' && /^(knowledge|extensions)\./.test(payload.operation)) {
+      } else if (typeof payload.operation === 'string' && /^knowledge\./.test(payload.operation)) {
         finish(task, { payload: await workbench.read(payload) });
       } else if (payload.operation === 'model.probe') {
         if (Object.keys(payload).some(key => !['operation', 'provider'].includes(key))) throw Error('RUNTIME_ARGUMENT');
@@ -171,7 +104,6 @@ else {
         finish(task, { payload: { probe: await probeModel(payload.provider, signal) } });
       } else {
         const configuration = await configurationRequest(process.cwd(), payload);
-        if (payload.operation === 'config.update') await mcp.reconcile();
         finish(task, { payload: configuration });
       }
       return;
@@ -183,16 +115,14 @@ else {
       const snapshot = modelSnapshot(payload.provider, Number(payload.configRevision ?? 0));
       knowledge ??= KnowledgeIndex.load(knowledgePath);
       const loaded = await knowledge;
-      const loadedSkills = await loadSkills();
       signal.throwIfAborted();
       const result = await runtime.run(request.identity!, { ...payload, userContext: undefined, projectRoot: root } as unknown as AgentInput, {
-        model: createAgentModel(snapshot.config), modelSnapshot: snapshot, knowledge: loaded, skills: loadedSkills, signal,
+        model: createAgentModel(snapshot.config), modelSnapshot: snapshot, knowledge: loaded, signal,
         onDelta: (kind, text, turn) => event(task, 'running', kind === 'reasoning' ? 'reasoning' : 'model',
           { stream: { kind, text, turn } }),
         tools: { analysis: analysis.execute,
           configure: async (registry, signal) => {
             await toolchain.configure(registry, signal, payload.snapshots as TextSnapshot[] | undefined);
-            await mcp.configure(registry, signal, payload.snapshots as TextSnapshot[] | undefined);
           },
           onApproval: approval => event(task, 'running', 'approval',
           { agentEvent: { phase: 'approval-request', text: '请核对本次操作范围', approval } }) },
@@ -272,7 +202,7 @@ else {
     for (const task of active.values()) task.controller.abort(Error('CANCELLED'));
     active.clear();
     shutdownPromise = (async () => {
-      try { await runtime.close(); } finally { await Promise.allSettled([...transactions, market.close()]); }
+      try { await runtime.close(); } finally { await Promise.allSettled([...transactions]); }
     })();
     return shutdownPromise;
   };

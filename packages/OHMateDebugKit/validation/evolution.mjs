@@ -120,7 +120,6 @@ test('changed source artifacts stop injection; corrupt candidate state is isolat
     await fs.writeFile(file, bytes);
     await fs.writeFile(path.join(root, '.ohmate/agent/evolution/state.json'), 'corrupt');
     assert.equal((await new runtime.ProjectMemory(root).resolve()).userContext.memory, '基础约定');
-    assert.equal((await runtime.loadProjectSkills(root, new runtime.SkillLibrary())).catalog().length, 0);
     await assert.rejects(service.catalog());
   }));
 
@@ -142,18 +141,15 @@ test('source edits invalidate replay and approvals; forged plans and unknown dep
     await assert.rejects(service.preview({ action: 'activate', id }), /REPLAY_REQUIRED/);
   }));
 
-test('approved skill versions load only while enabled and unmodified; disabling evolution leaves base context intact', async () =>
+test('approved memory candidates load only while enabled and unmodified; disabling evolution leaves base context intact', async () =>
   fixture(async ({ root, service }) => {
     await new runtime.ConfigStore(root).update(0, { ...runtime.defaultConfig(), memory: { text: '基础记忆', enabled: true } });
     await enable(service);
-    const saved = await apply(service, await extract(service, { kind: 'skill' })), id = saved.candidates[0].id;
+    const saved = await apply(service, await extract(service)), id = saved.candidates[0].id;
     await apply(service, await service.preview({ action: 'replay', id }));
     await apply(service, await service.preview({ action: 'activate', id }));
-    const library = await runtime.loadProjectSkills(root, new runtime.SkillLibrary());
-    assert.equal(library.catalog().length, 1);
-    assert.match((await library.read(library.catalog()[0].key)).text, /用户确认的候选/);
+    assert.match((await new runtime.ProjectMemory(root).resolve()).userContext.memory, /用户确认的候选/);
     await apply(service, await service.preview({ action: 'disable' }));
-    assert.equal((await runtime.loadProjectSkills(root, new runtime.SkillLibrary())).catalog().length, 0);
     assert.equal((await new runtime.ProjectMemory(root).resolve()).userContext.memory, '基础记忆');
     assert.equal((await service.catalog()).candidates.length, 1);
   }));

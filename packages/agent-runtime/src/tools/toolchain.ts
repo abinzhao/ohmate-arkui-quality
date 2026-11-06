@@ -121,7 +121,7 @@ export class ToolchainService {
           await verify();
           const result = await this.environment.install(plan, signal, args.offlineDirectory as string | undefined);
           return { data: { identity: result.identity, root: result.root, node: result.node, cli: result.cli,
-            message: '依赖自检完成。后续IDE/CLI/MCP共享受管版本；SDK、设备、签名、模型及工程依赖分别检测。' } };
+            message: '依赖自检完成。后续IDE/CLI共享受管版本；SDK、设备、签名、模型及工程依赖分别检测。' } };
         }
       };
     }
@@ -168,7 +168,7 @@ export class ToolchainService {
       handler: async (_args, signal) => {
         const { resolver } = await this.resolve(), snapshot = await resolver.discover(signal);
         const capabilities: Record<string, unknown> = {};
-        for (const name of ['log', 'log.parse', 'device.list', 'serve.mcp', 'plugin'] as Capability[])
+        for (const name of ['log', 'log.parse', 'device.list', 'plugin'] as Capability[])
           capabilities[name] = await resolver.capability(snapshot, name, signal);
         return { data: { ...snapshot, capabilities } };
       }

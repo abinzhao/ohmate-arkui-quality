@@ -12,7 +12,7 @@ export interface ReplayReceipt {
   missing: string[];
 }
 export interface Candidate {
-  id: string; family: string; kind: 'memory' | 'skill'; name: string; trigger: string; text: string;
+  id: string; family: string; kind: 'memory'; name: string; trigger: string; text: string;
   requiredTools: string[]; source: CandidateSource; environment: MemoryEnvironment;
   status: 'pending' | 'active' | 'rejected' | 'withdrawn'; version: number;
   replay?: ReplayReceipt;
@@ -22,7 +22,7 @@ export interface EvolutionState {
 }
 export interface EvolutionRequest {
   action: 'enable' | 'disable' | 'extract' | 'replay' | 'activate' | 'reject' | 'withdraw';
-  id?: string; threadId?: string; turnId?: string; kind?: 'memory' | 'skill';
+  id?: string; threadId?: string; turnId?: string; kind?: 'memory';
   name?: string; trigger?: string; text?: string;
 }
 export interface EvolutionPlan {

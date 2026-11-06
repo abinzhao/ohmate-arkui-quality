@@ -132,7 +132,7 @@ export async function importKnowledgeSources(root, skills) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
-  if (process.argv.length !== 4 || process.argv[2] !== '--import-skills')
+  if (process.argv.length !== 4 || process.argv[2] !== '--import-sources')
     throw Error('用法：pnpm knowledge:import <资料目录>');
   await importKnowledgeSources(path.resolve(import.meta.dirname, '..'), process.argv[3]);
 }

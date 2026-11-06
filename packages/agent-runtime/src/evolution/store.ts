@@ -4,7 +4,7 @@ import { contentHash, stableHash } from '@ohmate/contracts';
 import { atomicText, managedDirectory, readBounded, isMissing } from '../storage/files.js';
 import type { EvolutionState } from './types.js';
 
-/** One atomic state document: activation never rewrites user-authored memory or installed skills. */
+/** One atomic state document: activation never rewrites user-authored memory or rules. */
 export class EvolutionStore {
   constructor(readonly root: string) {}
   async read(): Promise<EvolutionState> {

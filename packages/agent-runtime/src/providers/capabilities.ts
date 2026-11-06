@@ -3,7 +3,6 @@ import type { ModelCapabilities, ProviderConfig } from '@ohmate/contracts';
 const verification = { method: 'adapter-contract; per-chunk parse and final finish_reason check', verifiedAt: null };
 const DEFAULT_LEVELS: Record<ProviderConfig['type'], ModelCapabilities['reasoningLevels']> = {
   deepseek: ['low', 'high', 'max'],
-  anthropic: ['low', 'medium', 'high', 'max'],
   local: []
 };
 /** 能力来自适配器表并由配置覆盖；显式声明不支持的档位会直接失败，不静默忽略。 */

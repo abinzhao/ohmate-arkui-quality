@@ -32,7 +32,7 @@ function host(f, overrides = {}) {
 function live(f, status) {
   fs.writeFileSync(path.join(f.dir, 'live-providers.json'), JSON.stringify({
     schemaVersion: 'ohmate.live-evidence/1', generatedAt: new Date().toISOString(),
-    runs: ['deepseek', 'anthropic'].map(provider => ({ provider, status,
+    runs: ['deepseek'].map(provider => ({ provider, status,
       executedAt: status === 'success' ? new Date().toISOString() : null,
       durationMs: status === 'success' ? 10 : null, errorCode: null, usageObserved: status === 'success' }))
   }));
