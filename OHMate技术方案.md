@@ -75,7 +75,7 @@ IDE 在安全读锁内获取 Document 快照，后台调用 Bridge；Inspection 
 
 ## 修改、工具与授权
 
-MVP 的问题结果只提供人工处置与验证建议。扫描可对确定性规则返回`fixPlan`/`safe-local`预览，但不写源码；Inspection 不提供 Quick Fix 执行入口；旧数据字段只保留兼容读取。工程接入按事务记录修改、备份及恢复状态；不静默保存用户草稿，也不覆盖冲突内容。
+MVP 默认只提供人工处置与验证建议。对`fixCapability=safe-local`的确定性规则，Core返回带revision/contentHash/`expectedText`的`fixPlan`；IDE通过`OhmateQuickFixAction`（IntentionAction）和Inspection的`LocalQuickFix`提供预览，`QuickFixService`在`WriteCommandAction`中按倒序应用编辑并保留全局Undo，撤销前要求当前文本仍等于应用结果，执行/撤销后自动重跑并核对同规则发现数。写入只限当前文件；过期、重叠或原文变化拒绝，不产生部分修改。跨文件修复、语义Diff和自动提交仍不提供；旧数据字段只保留兼容读取。工程接入按事务记录修改、备份及恢复状态；不静默保存用户草稿，也不覆盖冲突内容。
 
 工具使用登记 schema、固定参数与能力探测，不开放任意 Shell。批准绑定工程、目标、参数、配置世代、工具版本和可执行文件 hash；任何变化使旧批准失效。Skill 正文、模型回答和 MCP 声明不授予权限。
 
@@ -185,8 +185,12 @@ CLI 发行物为本地 npm TGZ，`bin` 注册 `ohmate`；无在线运行依赖�
 
 评测使用冻结名单决定分母，规则/位置一对一匹配，失败、拒答、超时和缺失结果计入分母。ArkUI与Crash名单分离；HarmonyOS6.0+按API、故障类型与治理场景分层，发现和定位分别计算。独立复核必须早于冻结；开发曝光记录、知识URL/hash和上下文重叠均阻断资格。用正式集调参后，必须更换独立集，不能继续沿用“未暴露”声明。
 
+`--self-review`在冻结真值不变的前提下生成`developer-self-review`套件：允许实现开发者作为复核人并记录`developer-review.json`，但审计结果固定`independent=false`、`officialEligible=false`，指标通过时状态为`passed-self-review`；它只关闭内部自审闭环，不能替代官方非实现作者复核。API20矩阵位于`validation/acceptance/api20/`，用多类ArkTS/ArkUI写法和崩溃日志验证解析、扫描、版本声明与场景覆盖；测试明确不启动API20设备，设备运行证据仍单独验收。
+
 `evaluation.ts`提供三名单套件及冻结分层协议。发现按问题实例匹配机制/API，定位按阳性案例的全部真值位置匹配，源码使用UTF-16区间、帧/资源使用精确身份。`evaluate.mjs`校验原始QualityRun文件hash后提取扫描与Crash预测；异构Harmony报告采用绑定原件hash、JSON Pointer与证据ID的独立盲审提取，程序不能代替语义复核。无合格数据输出未验收，单一混合名单不能给出双80%。数据格式和命令集中于README。
 
 Crash使用`top1Source`区分规则与模型首选，`rule-first/1`进入输入身份。无模型且规则所需现场证据完整时，可完成直接机制/故障类别分析；请求模型后失败、输出无效、拒答或取消仍保留相应状态，不能将备用规则候选升格为完成。关联上下文缺失单列，完成不证明业务根因。
+
+ReleaseGuard的behavior/size证据由`validation/release-evidence.mjs`生成：先构建同源码、release、无Kit依赖且`OHMATE_DEBUG_KIT=false`的基线，再构建候选；证据绑定候选`contentHash`、`policyIdentity`、基线/候选解压体积和原件hash。behavior检查`no-entry/no-listener/no-preferences/no-collection/business-smoke`，当前基于产物静态核对并记录`deviceRun=false`；它只能解除构建门禁，不能替代release设备启动。证据目录`.ohmate/release-evidence/`不进入Git，可由命令重建。
 
 已有缺陷修复优先建立失败证据：原生桥接缺环境变量时应输出明确前提；验证资源构建需避免并行删除共享`build/node`；带参数的专项命令统一使用`pnpm run test`。无签名、无设备或缺生产行为/体积证据属于环境/验收前提，不能关闭检查制造通过。

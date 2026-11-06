@@ -17,5 +17,9 @@
     <localInspection language="ExtendTypeScript" shortName="OhmateQuality"
       displayName="OHMate ArkUI 质量风险" groupName="OHMate" enabledByDefault="true"
       level="WARNING" implementationClass="io.ohmate.inspection.OhmateInspection"/>
+    <intentionAction>
+      <className>io.ohmate.quickfix.OhmateQuickFixAction</className>
+      <category>OHMate</category>
+    </intentionAction>
   </extensions>
 </idea-plugin>

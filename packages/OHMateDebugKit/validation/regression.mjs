@@ -54,6 +54,26 @@ test('independent acceptance requires prior frozen truth, separate reviewer and 
   assert.equal(audit.eligible, false);
   assert.ok(audit.blockers.length);
 });
+test('developer self-review is explicit and is never reported as official independent acceptance', () => {
+  const { suite, outcomes } = acceptanceFixture();
+  suite.reviewMode = 'developer-self-review';
+  suite.reviewerId = 'rule-author';
+  for (const dataset of Object.values(suite.datasets)) {
+    dataset.reviewMode = 'developer-self-review';
+    for (const c of dataset.cases) {
+      c.provenance.independent = false;
+      c.provenance.reviewerId = 'rule-author';
+      c.provenance.reviewMode = 'developer-self-review';
+    }
+    dataset.denominatorHash = stableHash(dataset.cases);
+  }
+  suite.protocolHash = evaluation.acceptanceProtocolHash(suite);
+  const result = evaluation.evaluateAcceptance(suite, outcomes, { ...evalContext, authorIds: ['rule-author'] });
+  assert.equal(result.audit.eligible, true);
+  assert.equal(result.audit.independent, false);
+  assert.equal(result.audit.officialEligible, false);
+  assert.equal(result.status, 'passed-self-review');
+});
 test('reviewed truth cannot be changed after review, and known knowledge sources block acceptance', () => {
   const c = scanCase();
   c.provenance = { url: 'https://example.com/independent/case', sourceHash: contentHash('independent-source'),

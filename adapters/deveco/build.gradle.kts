@@ -45,6 +45,11 @@ tasks.register<JavaExec>("validateSessionInteraction") {
     classpath = validation.runtimeClasspath
     mainClass.set("SessionInteractionCheck")
 }
+tasks.register<JavaExec>("validateQuickFix") {
+    dependsOn(tasks.named(validation.classesTaskName), tasks.named("classes"))
+    classpath = validation.runtimeClasspath + sourceSets.main.get().output
+    mainClass.set("QuickFixCheck")
+}
 tasks.register<JavaExec>("validateNativeComponents") {
     dependsOn(tasks.named(validation.classesTaskName))
     classpath = validation.runtimeClasspath + files("src/main/resources")

@@ -347,8 +347,15 @@ public class HostToolsCheck {
                 check(((JComboBox<?>) named(root(), "ohmate.tool-choice", true)).getSelectedIndex() == 0, "status form"); return null;
             });
             Object before = ui(HostToolsCheck::newest);
-            await("runtime tool run enabled", () -> named(root(), "ohmate.tool-run", true).isEnabled());
-            click("ohmate.tool-run");
+            await("runtime tool run enabled", () -> {
+                var run = named(root(), "ohmate.tool-run", false);
+                return run instanceof AbstractButton button && button.isEnabled();
+            });
+            ui(() -> {
+                var run = named(root(), "ohmate.tool-run", false);
+                if (run instanceof JComponent component) component.scrollRectToVisible(new Rectangle(0, 0, 1, 1));
+                ((AbstractButton) run).doClick(); return null;
+            });
             await("new analyzer task", () -> newest() != before);
             terminal("analyzer status", ui(HostToolsCheck::newest));
             passed.add("round-" + (round + 1) + ": settings/tools/dependencies/analyzers/current-content-clicks");

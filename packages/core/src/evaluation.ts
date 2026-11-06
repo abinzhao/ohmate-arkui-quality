@@ -12,6 +12,7 @@ export interface EvaluationCase {
   provenance?: {
     url: string; sourceHash: string; acquiredAt: string; independent: boolean;
     contamination: string[]; reviewerId: string; reviewedAt: string; truthHash: string;
+    reviewMode?: 'independent' | 'developer-self-review';
   };
 }
 export interface EvaluationOutcome {
@@ -70,6 +71,8 @@ export function validateEvaluationCases(cases: EvaluationCase[]): void {
 }
 export interface EvaluationDataset {
   schemaVersion: '1.0'; id: string; frozenAt: string | null; denominatorHash?: string; cases: EvaluationCase[];
+  /** developer-self-review 只能用于内部闭环，不能被表述为官方独立复核。 */
+  reviewMode?: 'independent' | 'developer-self-review';
 }
 export interface EvaluationAuditContext {
   evaluatedAt: string; knowledgeHashes: string[]; knowledgeUrls: string[];
@@ -78,6 +81,7 @@ export interface EvaluationAuditContext {
 /** Eligibility is a metadata/evidence audit, not a claim that a named reviewer actually performed a review. */
 export function auditDataset(dataset: EvaluationDataset, context: EvaluationAuditContext) {
   const blockers: string[] = [];
+  const selfReview = dataset.reviewMode === 'developer-self-review';
   const evaluatedAt = Date.parse(context.evaluatedAt), frozenAt = Date.parse(dataset.frozenAt ?? '');
   if (dataset.schemaVersion !== '1.0' || !present(dataset.id)) blockers.push('DATASET_SCHEMA');
   if (!Number.isFinite(evaluatedAt) || !Number.isFinite(frozenAt) || frozenAt > evaluatedAt) blockers.push('NOT_FROZEN_BEFORE_RUN');
@@ -88,26 +92,35 @@ export function auditDataset(dataset: EvaluationDataset, context: EvaluationAudi
   const knownHashes = new Set([...context.knowledgeHashes, ...context.developmentHashes]);
   if (!context.authorIds.length) blockers.push('RULE_AUTHORS_MISSING');
   const cases = (Array.isArray(dataset.cases) ? dataset.cases.slice(0, 1000) : []).map(c => {
-    const missing: string[] = [], p = c?.provenance;
+    const missing: string[] = [], limitations: string[] = [], p = c?.provenance;
     if (!p) missing.push('PROVENANCE_MISSING');
     else {
       if (!/^https:\/\/[^/]+\/.+/.test(p.url) || !hashPattern.test(p.sourceHash)) missing.push('SOURCE_IDENTITY');
-      if (!p.independent) missing.push('NOT_INDEPENDENT');
+      if (!p.independent) {
+        if (selfReview) limitations.push('SOURCE_NOT_INDEPENDENT');
+        else missing.push('NOT_INDEPENDENT');
+      }
       if (!Array.isArray(p.contamination) || p.contamination.length ||
         knownHashes.has(c.inputHash) || !!c.contextHash && knownHashes.has(c.contextHash) ||
         knownHashes.has(p.sourceHash) || knownUrls.has(normalizedUrl(p.url)))
         missing.push('KNOWLEDGE_OR_DEVELOPMENT_OVERLAP');
-      if (!present(p.reviewerId) || context.authorIds.includes(p.reviewerId)) missing.push('INDEPENDENT_REVIEWER_MISSING');
+      if (!present(p.reviewerId)) missing.push('REVIEWER_MISSING');
+      else if (selfReview) limitations.push('DEVELOPER_SELF_REVIEW_NOT_INDEPENDENT');
+      else if (context.authorIds.includes(p.reviewerId)) missing.push('INDEPENDENT_REVIEWER_MISSING');
       const reviewed = Date.parse(p.reviewedAt), acquired = Date.parse(p.acquiredAt);
       if (!Number.isFinite(reviewed) || !Number.isFinite(acquired) || acquired > reviewed || reviewed > frozenAt)
         missing.push('REVIEW_NOT_BEFORE_FREEZE');
       if (p.truthHash !== truthHash(c)) missing.push('REVIEWED_TRUTH_HASH');
     }
-    return { id: c?.id ?? '', eligible: !missing.length, missing };
+    return { id: c?.id ?? '', eligible: !missing.length, missing, limitations };
   });
   if (cases.some(c => !c.eligible)) blockers.push('CASE_QUALIFICATION');
   return { eligible: !blockers.length, blockers, cases, denominatorHash: stableHash(dataset.cases),
-    qualification: 'Declared provenance and hashes checked; reviewer identity and source independence require external verification.' };
+    reviewMode: selfReview ? 'developer-self-review' : 'independent', independent: !selfReview,
+    limitations: selfReview ? ['DEVELOPER_SELF_REVIEW_NOT_INDEPENDENT'] : [],
+    qualification: selfReview
+      ? 'Developer self-review: truth and source hashes are checked, but the reviewer is an implementer and this is not official independent acceptance.'
+      : 'Declared provenance and hashes checked; reviewer identity and source independence require external verification.' };
 }
 /** 冻结名单决定分母；未返回结果的案例也作为失败逐例保存。 */
 export function evaluateOutcomes(cases: EvaluationCase[], outcomes: EvaluationOutcome[]) {
@@ -236,6 +249,7 @@ export function evaluateOutcomes(cases: EvaluationCase[], outcomes: EvaluationOu
 export interface AcceptanceSuite {
   schemaVersion: 'ohmate.acceptance/1.0'; id: string; frozenAt: string | null;
   reviewerId: string; reviewedAt: string; protocolHash?: string;
+  reviewMode?: 'independent' | 'developer-self-review';
   datasets: Record<'arkui' | 'crash' | 'harmony', EvaluationDataset>;
   strata: { api: number; scenario: string; minCases: number }[];
 }
@@ -249,11 +263,12 @@ export function acceptanceProtocolHash(suite: AcceptanceSuite): string {
 export function evaluateAcceptance(suite: AcceptanceSuite, outcomes: AcceptanceOutcomes | undefined, context: EvaluationAuditContext) {
   const blockers: string[] = [], overlaps: { left: string; right: string; kind: string }[] = [];
   const audits: Partial<Record<typeof roles[number], ReturnType<typeof auditDataset>>> = {};
+  const selfReview = suite?.reviewMode === 'developer-self-review';
   const frozen = Date.parse(suite?.frozenAt ?? ''), reviewed = Date.parse(suite?.reviewedAt ?? '');
   if (!suite || suite.schemaVersion !== 'ohmate.acceptance/1.0' || !present(suite.id)) blockers.push('SUITE_SCHEMA');
   if (!Number.isFinite(frozen) || !Number.isFinite(Date.parse(context.evaluatedAt)) ||
     frozen > Date.parse(context.evaluatedAt)) blockers.push('SUITE_NOT_FROZEN_BEFORE_RUN');
-  if (!present(suite?.reviewerId) || context.authorIds.includes(suite.reviewerId) ||
+  if (!present(suite?.reviewerId) || (!selfReview && context.authorIds.includes(suite.reviewerId)) ||
     !Number.isFinite(reviewed) || reviewed > frozen) blockers.push('PROTOCOL_REVIEW');
   if (suite?.protocolHash !== acceptanceProtocolHash(suite)) blockers.push('PROTOCOL_HASH');
   const ids = new Set<string>(), sources = new Map<string, { role: string; caseId: string }>();
@@ -293,7 +308,10 @@ export function evaluateAcceptance(suite: AcceptanceSuite, outcomes: AcceptanceO
   }
   if (suite?.datasets?.harmony?.cases?.some(c => !stratumKeys.has(`${c?.system?.api}:${c?.system?.scenario}`)))
     blockers.push('UNDECLARED_STRATUM');
-  const audit = { eligible: !blockers.length, blockers: [...new Set(blockers)], datasets: audits, overlaps };
+  const audit = { eligible: !blockers.length, blockers: [...new Set(blockers)], datasets: audits, overlaps,
+    reviewMode: selfReview ? 'developer-self-review' : 'independent', independent: !selfReview,
+    officialEligible: !selfReview && !blockers.length,
+    limitations: selfReview ? ['DEVELOPER_SELF_REVIEW_NOT_INDEPENDENT'] : [] };
   if (!audit.eligible || !outcomes) return { audit, metrics: null,
     gates: { double80: null, double90: null }, status: audit.eligible ? 'awaiting-outcomes' : 'blocked-qualification' };
   if (Object.keys(outcomes).some(key => !roles.includes(key as typeof roles[number]))) throw Error('ACCEPTANCE_OUTCOMES');
@@ -305,7 +323,9 @@ export function evaluateAcceptance(suite: AcceptanceSuite, outcomes: AcceptanceO
   const passes = (rate: number | null, target: number) => rate !== null && rate >= target;
   const gates = { double80: passes(metrics.arkui.scan.discoveryRate, .8) && passes(metrics.crash.crash.top1Rate, .8),
     double90: passes(metrics.harmony.harmony.discoveryRate, .9) && passes(metrics.harmony.harmony.localizationRate, .9) };
-  return { audit, metrics, gates, status: gates.double80 && gates.double90 ? 'passed' : 'failed-threshold' };
+  const passed = gates.double80 && gates.double90;
+  return { audit, metrics, gates, status: passed ? (selfReview ? 'passed-self-review' : 'passed') :
+    (selfReview ? 'failed-threshold-self-review' : 'failed-threshold') };
 }
 
 export interface ReviewedExtraction {

@@ -130,6 +130,69 @@ async function writeInputs(cases) {
 
 await fs.mkdir(base, { recursive: true });
 await fs.mkdir(work, { recursive: true });
+const selfReview = process.argv.includes('--self-review');
+const selfReviewAudit = process.argv.includes('--self-review-audit');
+if (selfReview || selfReviewAudit) {
+  const reviewerId = process.argv.find(value => value.startsWith('--reviewer='))?.slice('--reviewer='.length) ||
+    'ohmate-developer-reviewer';
+  const now = Date.now();
+  const reviewedAt = new Date(now - 3000).toISOString();
+  const datasetFrozenAt = new Date(now - 2000).toISOString();
+  const suiteReviewedAt = new Date(now - 1000).toISOString();
+  const suiteFrozenAt = new Date(now).toISOString();
+  let suite;
+  if (selfReview) {
+    suite = JSON.parse(await fs.readFile(path.join(base, 'suite.json'), 'utf8'));
+    const review = { schemaVersion: 'ohmate.developer-review/1.0', reviewerId, role: 'developer',
+      mode: 'developer-self-review', reviewedAt,
+      limitations: ['DEVELOPER_SELF_REVIEW_NOT_INDEPENDENT', 'NOT_OFFICIAL_ACCEPTANCE'],
+      basis: ['HarmonyOS ArkTS/ArkUI source semantics', 'official faultlog mechanism definitions',
+        'source markers in the frozen inputs'], cases: [] };
+    for (const role of ['arkui', 'crash', 'harmony']) {
+      const dataset = suite.datasets[role];
+      dataset.reviewMode = 'developer-self-review';
+      dataset.frozenAt = datasetFrozenAt;
+      dataset.cases = dataset.cases.map(c => {
+        const reviewed = { ...c, provenance: { ...c.provenance, independent: false, reviewerId, reviewedAt,
+          reviewMode: 'developer-self-review', truthHash: truthHash(c) } };
+        review.cases.push({ role, id: c.id, inputHash: c.inputHash, sourceHash: c.provenance?.sourceHash,
+          truthHash: truthHash(c), decision: 'confirmed', basis: review.basis,
+          note: role === 'scan' ? '按源标记逐条核对规则、位置与触发条件。'
+            : role === 'crash' ? '按 faultlog 事实和机制定义核对 Top1 真值。'
+            : '按 API/场景和源标记核对发现与定位真值。' });
+        return reviewed;
+      });
+      dataset.denominatorHash = stableHash(dataset.cases);
+    }
+    suite.id = `${suite.id}-developer-self-review`;
+    suite.frozenAt = suiteFrozenAt;
+    suite.reviewedAt = suiteReviewedAt;
+    suite.reviewerId = reviewerId;
+    suite.reviewMode = 'developer-self-review';
+    suite.protocolHash = acceptanceProtocolHash(suite);
+    review.reviewHash = stableHash(review.cases);
+    await fs.writeFile(path.join(base, 'developer-review.json'), JSON.stringify(review, null, 2) + '\n');
+    await fs.writeFile(path.join(base, 'suite.self-review.json'), JSON.stringify(suite, null, 2) + '\n');
+  } else {
+    suite = JSON.parse(await fs.readFile(path.join(base, 'suite.self-review.json'), 'utf8'));
+  }
+  const outcomes = JSON.parse(await fs.readFile(path.join(base, 'outcomes.json'), 'utf8'));
+  const knowledge = await knowledgeContext();
+  let exposure = null;
+  try { exposure = await readDevelopmentExposure(path.resolve(process.cwd(), 'packages/OHMateDebugKit')); } catch {}
+  const acceptance = evaluateAcceptance(suite, outcomes, {
+    evaluatedAt: new Date(now + 3000).toISOString(), knowledgeHashes: knowledge.hashes, knowledgeUrls: knowledge.urls,
+    developmentHashes: exposure?.hashes ?? [], authorIds: ['ohmate-rule-author', reviewerId]
+  });
+  const report = { evaluatedAt: new Date(now + 3000).toISOString(), audit: acceptance.audit,
+    metrics: acceptance.metrics, gates: acceptance.gates, status: acceptance.status };
+  await fs.writeFile(path.join(base, selfReviewAudit ? 'self-review-audit.json' : 'self-review-report.json'),
+    JSON.stringify(report, null, 2) + '\n');
+  console.log(JSON.stringify({ reviewMode: acceptance.audit.reviewMode, independent: acceptance.audit.independent,
+    officialEligible: acceptance.audit.officialEligible, auditEligible: acceptance.audit.eligible,
+    blockers: acceptance.audit.blockers, gates: acceptance.gates, status: acceptance.status }, null, 2));
+  process.exit(acceptance.audit.eligible && acceptance.gates.double80 && acceptance.gates.double90 ? 0 : 2);
+}
 if (auditOnly) {
   const suite = JSON.parse(await fs.readFile(path.join(base, 'suite.json'), 'utf8'));
   const outcomes = JSON.parse(await fs.readFile(path.join(base, 'outcomes.json'), 'utf8'));

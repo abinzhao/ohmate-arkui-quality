@@ -23,13 +23,13 @@
 | Debug Kit | 应用内性能、网络、日志、数据与 Heap 采集；首页三组十模块，显示真实采集状态与模块计数；Hvigor 管理接入、恢复及生产排除 |
 | 统一任务合同 | `TaskSpec` 记录输入、范围、来源与执行策略；`TaskReport` 统一执行状态、覆盖、发现、证据、复验与缺口；IDE、CLI、MCP 与诊断共用 |
 
-CAP-01～07、功耗后台治理与IDE能力中心属于本期必需范围，实现与验收进展见验收报告。静态风险、Heap增长、帧耗时和Native栈候选不能独立证明业务根因。本期不提供源码自动修复。
+CAP-01～07、功耗后台治理与IDE能力中心属于本期必需范围，实现与验收进展见验收报告。静态风险、Heap增长、帧耗时和Native栈候选不能独立证明业务根因。本期只提供一条受控`safe-local` Quick Fix 闭环，不做跨文件自动修复、语义Diff或状态管理迁移。
 
 ### 官方合作能力与产物
 
 | 官方能力 | 主要入口 | 产物与当前状态 |
 |---|---|---|
-| ArkUI 性能风险静态扫描 | 工作台扫描、`ohmate scan`、Hvigor 质量任务 | 5 个扫描维度、35 条静态风险规则；可返回不写源码的修复预览；冻结集 27/27、精确率 90% |
+| ArkUI 性能风险静态扫描 | 工作台扫描、`ohmate scan`、Hvigor 质量任务 | 5 个扫描维度、35 条静态风险规则；对确定性规则提供`fixPlan`安全的 Quick Fix 闭环；冻结集 27/27、精确率 90% |
 | 组件文档与示例 | 工作台组件文档、`ohmateDocs`、`ohmateVerifyExamples` | 公共组件 100% 示例；多页静态站 `site/` 与 `components.html/md/json` 同源；示例 28 通过/0 失败/2 unsupported |
 | 应用内测试开关中心 | Debug Kit 面板与 `entry` Demo | 双环境、`hot/next-launch` 开关、成功/空/错误/超时 Mock、stale、恢复默认；设备脚本逐项验证 |
 | 崩溃抓取与 AI 根因 | Debug Kit 自动采集；工作台/CLI Crash | 八字段复现报告、问题包、规则首选与默认 DeepSeek；冻结集 Top1 14/14 |
@@ -129,6 +129,7 @@ devecocli --help
 首页按 **检查代码、分析故障、组件用法、运行与调试** 四个任务组织，并显示工程/模块/SDK 上下文与最近报告。深度诊断、质量治理、知识、扩展、分析与工具、改进候选从标题栏 **更多** 进入，不再占据首屏。
 
 - **检查代码**：选择当前文件、整个工程或本次修改。变更范围读取未提交的 ArkTS/TS 文件；结果固定展示检查状态、检查范围、发现数量与修复验证。问题详情包含位置、为什么是问题、依据、怎么改、修改预览与改完怎么确认，并可回到完整报告查看 Evidence 与审批。
+- **Quick Fix**：对带`fixPlan`的确定性规则，在源码警告处使用 Alt+Enter 或 Inspection 快速修复，先查看修复前后预览；应用后通过通知“撤销本次修复”恢复，自动重跑检查并在通知中给出“已验证/未通过”和“重新检查”。只修改当前文件，源码已变化会拒绝。
 - **分析故障**：导入日志、问题包或采样。报告区分日志事实、可能原因、业务判断、排查摘要与还缺什么；无模型时保留规则候选，不把规则首选写成模型结论。
 - **组件用法**：目录展示公开契约、示例状态与编译状态；详情展示签名、参数、事件、示例和限制，DevEco 预览由用户显式触发。
 - **运行与调试**：展示设备/会话信息、运行入口、设备日志和应用内调试面板说明。未连接设备时不伪造采集状态。
@@ -388,6 +389,10 @@ pnpm test:ide validateModelMigration validateSessionInteraction validateNativeCo
 | 深度分析 | `pnpm run test deep.mjs --bundle`；`--live-map`需唯一工程release编译映射，`--trace <文件>`需指定采集资料 |
 | 质量治理 | `pnpm run test governance.mjs --bundle --live-project`；需已构建CLI和唯一工程的实际HAP，分别验证协议、输入身份、八类分析和输出上限 |
 | 消费工程 | 在 `packages/OHMateDebugKit` 执行 `devecocli build --modules debugkit entry --build-mode debug` |
+| Quick Fix 边界 | `pnpm test:ide validateQuickFix`；`pnpm run test quickfix.mjs` 覆盖预览、应用、重跑、撤销和过期拒绝 |
+| API20 矩阵 | `pnpm run test api20.mjs`；覆盖组件/状态、导航、持久化、网络、图片、并发和崩溃事实，不宣称设备执行 |
+| 开发者自审评测 | `pnpm run test acceptance/acceptance.mjs --self-review`；生成`suite.self-review.json`和`developer-review.json`，明确`officialEligible=false` |
+| ReleaseGuard 证据 | `pnpm run test release-evidence.mjs --candidate <HAP> --baseline <无Kit基线HAP> --output packages/OHMateDebugKit/.ohmate/release-evidence --policy <policyIdentity>` |
 | 设备基础冒烟 | `pnpm test:device --live-device --output <已存在目录>`；已安装并前台运行验证 HAP |
 | 设备开关中心 | `node validation/device-switch.mjs --live-device --output <已存在目录>`；逐项验证环境、Mock、stale、重启待生效、日志、性能图、HAR、问题包导入导出与恢复默认；`--skip-crash`跳过会累积系统崩溃事件的步骤 |
 | 崩溃前会话导出 | `node validation/device-crash.mjs --live-device --output <已存在目录> --hap <HAP>`；干净安装后触发一次崩溃并导出关联会话，避免多次崩溃事件累积 |
@@ -399,6 +404,8 @@ pnpm test:ide validateModelMigration validateSessionInteraction validateNativeCo
 ### 独立评测
 
 维护者入口：`pnpm run test evaluate.mjs <名单或套件.json> <结果.json或-> <knowledge.json.gz> <真实开发工程>`。`-`只审计资格；`--freeze`在资格通过后另存`.frozen.json`，不修改原文件或已复核真值。退出码：0为审计/计分完成，2为资格不足，3为套件指标未过线；0不表示整体产品验收通过。
+
+开发者自审入口：`pnpm run test acceptance/acceptance.mjs --self-review`生成`dataset/suite.self-review.json`、`developer-review.json`和`self-review-report.json`；审核结果明确`reviewMode=developer-self-review`、`independent=false`、`officialEligible=false`，指标通过时状态仅写`passed-self-review`。该结果用于内部回归与交付前自检，不能替代官方要求的非实现作者独立复核。API20写法与兼容矩阵入口为`pnpm run test api20.mjs`，只验证源码解析、扫描和版本声明，不宣称API20设备运行。
 
 单名单沿用`schemaVersion: "1.0"`及`cases`，仅输出该名单指标，不能证明双80%。正式套件为`schemaVersion: "ohmate.acceptance/1.0"`，使用以下字段：
 
@@ -465,7 +472,7 @@ pnpm clean --keep-dist
 
 **为什么测试参数没有生效？** 使用`pnpm run test deep.mjs --bundle`等完整形式；`pnpm test`快捷入口可能将选项交给pnpm自身解析。
 
-**本期会自动修改业务源码吗？** 不会。MVP只交付发现、定位、建议与验证，扫描可返回`fixPlan`/`safe-local`预览但不落盘。工程接入和依赖安装会先显示其配置修改计划，与源码自动修复分开。
+**本期会自动修改业务源码吗？** 只对`fixCapability=safe-local`的确定性规则提供受控 Quick Fix：先在 IDE 预览，再执行当前文件内的局部编辑，可撤销并自动重跑检查；写入前核对文件 revision、contentHash 和原文，源码变化会拒绝。跨文件修复、语义Diff、状态管理迁移和自动提交仍不提供。工程接入和依赖安装继续先显示配置修改计划。
 
 **能否删除项目外的产品分析目录？** 当前正式产品合同集中在本项目的产品设计、技术方案和里程碑；运行与构建不依赖该目录。删除历史资料属于单独的文件管理操作。
 

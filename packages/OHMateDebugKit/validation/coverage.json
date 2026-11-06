@@ -8,6 +8,7 @@
     "validateModelMigration": "Actual host XML serialization and model migration",
     "validateBundleResources": "Classloader and exported ZIP resource identity",
     "validateNodeBootstrap": "Official offline Node archive: native bootstrap, execution without PATH Node, reuse and hash rejection; OHMATE_TEST_ARCHIVES required",
+    "validateQuickFix": "Pure safe-local edit boundaries: stale revision/hash, overlap, deletion and insertion; host Intention/Undo is exercised by host tools and Node quickfix.mjs",
     "validationHostEnvironment": "Opt-in isolated DevEco config and user home: settings action, rejected install, offline approved install, managed refresh and reuse",
     "validationHostTools": "host-tools.mjs --live-host: page-read cancellation, three displayed tool cycles, actual Skill catalog/body/selection, MCP status, project governance/readable output/technical details and history search; fresh host context and screenshots, not physical pointer or screen reader proof",
     "validationHostAgent": "Opt-in attach to explicit isolated DevEco PID: real navigation, input focus, approval, scans, docs, Crash and integration Undo/Redo; not physical IME or screen reader",
@@ -19,7 +20,7 @@
     "CAP-04": ["governance.mjs", "toolchain.mjs"], "CAP-05": ["governance.mjs"],
     "CAP-06": ["governance.mjs", "native", "device"], "CAP-07": ["governance.mjs", "deep.mjs", "device"],
     "POWER": ["governance.mjs", "deep.mjs", "device"],
-    "F01": ["knowledge.mjs", "knowledge-source.mjs", "knowledge-search.mjs", "rules.mjs", "bridge.mjs"], "F02": ["repair.mjs", "rules.mjs", "toolchain.mjs", "device"],
+    "F01": ["knowledge.mjs", "knowledge-source.mjs", "knowledge-search.mjs", "rules.mjs", "bridge.mjs"], "F02": ["repair.mjs", "rules.mjs", "toolchain.mjs", "device", "quickfix.mjs"],
     "F03": ["repair.mjs", "rules.mjs", "knowledge-issues.mjs", "agent-runtime.mjs", "model-stream.mjs", "heavy.mjs", "deep.mjs", "diagnosis.mjs"], "F04": ["toolchain.mjs", "tool-integration"],
     "F05": ["regression.mjs", "docs.mjs", "toolchain.mjs", "tool-integration"], "F06": ["toolchain.mjs", "device"],
     "F07": ["toolchain.mjs", "device"], "F08": ["toolchain.mjs", "device"],
@@ -28,7 +29,7 @@
     "F13": ["config.mjs", "bridge.mjs", "memory.mjs", "native"], "F14": ["extensions.mjs", "extension-install.mjs", "workbench.mjs", "mcp.mjs"],
     "F15": ["evolution.mjs", "memory.mjs", "cli.mjs", "bridge.mjs", "native"], "F16": ["extensions.mjs", "agent-integrations.mjs", "runtime-install.mjs", "external-agent"],
     "F17": ["extensions.mjs", "extension-install.mjs", "agent-integrations.mjs", "mcp.mjs", "cli.mjs", "external-agent"], "F18": ["boundaries.mjs", "native"],
-    "F19": ["native"], "F20": ["providers.mjs", "diagnosis.mjs", "config.mjs", "bridge.mjs", "native"],
+    "F19": ["native", "api20.mjs"], "F20": ["providers.mjs", "diagnosis.mjs", "config.mjs", "bridge.mjs", "native"],
     "F21": ["runtime-install.mjs", "environment.mjs", "distribution.mjs", "repository.mjs", "distribution"], "F22": ["all"]
   },
   "ui": {

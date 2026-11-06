@@ -45,7 +45,20 @@
 | Trae 接入 | `ohmate init --plugin --agent trae --project … --path … --apply`（PTY逐次批准）；`trae-cli plugin install`；`trae-cli exec -s read-only` | 生成IDE与Trae CLI双格式插件目录；Trae CLI `validate`显示8 skills、MCP server config，`install`后`validate ohmate`列出8个Skill与1个MCP Server；`exec` 调用`/ohmate:ohmate-toolchain-doctor`实际执行`toolchain.doctor`和`project.context`，Node v22.22.0与DevEco CLI 1.3.5可用、工程路径识别成功。Trae IDE宿主导入仍待人工确认，`loaded=false`如实返回 |
 | IDE 新包安装与激活 | `pnpm install:ide`安装SHA-256为`3be16af5…`的ZIP；重启DevEco并打开`OHMateDebugKit`工程 | DevEco 23:37启动日志`Loaded custom plugins: OHMate ArkUI Quality (0.1.0)`，工程打开且有OHMate Bridge Node进程；屏幕处于锁定状态，无法取得新版视觉截图，459组布局矩阵证据仍绑定旧ZIP，新版全页面走查标记未验证 |
 
-Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能据此证明真实设备流畅度或功耗达标。Release采集构建在完成ArkTS编译和HAP输出后被既有ReleaseGuard阻断，原因为缺少行为/体积证据；该构建不计为release验收通过。
+Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能据此证明真实设备流畅度或功耗达标。Release构建在补齐behavior/size证据后已通过ReleaseGuard；行为证据来自产物静态核对（`deviceRun=false`），不等于release设备运行验收。
+
+## 2026-11-07 补齐验证
+
+| 项目 | 命令/证据 | 结果与边界 |
+|---|---|---|
+| Quick Fix 闭环 | `pnpm test:ide validateQuickFix`；`pnpm run test quickfix.mjs` | 边界检查PASS；Node回归2/2：预览、应用、重跑后问题消失、恢复原文后问题重现、过期/旧revision拒绝 |
+| 开发者自审评测 | `pnpm run test acceptance/acceptance.mjs --self-review`；`--self-review-audit` | `auditEligible=true`、`double80=true`、`double90=true`、`status=passed-self-review`；`independent=false`、`officialEligible=false`，不冒充官方独立复核 |
+| API20矩阵 | `pnpm run test api20.mjs` | 3/3通过；组件/状态、导航、持久化、网络、图片、并发、API20崩溃事实；只验证解析/扫描/声明，不宣称设备执行 |
+| ReleaseGuard | release HAP构建 + `release-evidence.mjs` | 五层全部`passed`；候选`contentHash=54d736…`、未压缩311751B；无Kit基线312143B，增量-392B；behavior为静态产物核对，`deviceRun=false` |
+| 宿主工具走查 | `pnpm test:host --live-host` | PASS：三轮设置/工具/依赖/分析器、能力目录、治理、历史、组件文档连续预览；不覆盖流式/审批/取消/result/2.1五项 |
+| 严格证据门禁 | `pnpm check:evidence:strict` | 仍退出2：五项宿主UI场景未验证，DeepSeek/Anthropic live均为`skipped`（无凭据） |
+
+当前发行文件：插件ZIP `e4f9ea0a…`、Debug HAR `1d35a0c9…`、CLI TGZ `7498b437…`、接入ZIP `7ad6512e…`、Agent ZIP `d83b17bd…`。`host-acceptance.json`已绑定当前ZIP/HAR。
 
 2026-11-05 最终插件ZIP的SHA-256为`3b99f5c7a0ab363b4ba529707b9d3e9ea8c1c292e631b05cbf8de0ae81190e6c`，CLI TGZ为`e2d0829a48a54ca722e0636683d288ae1632658ba75be2d690b0e5ecc7694882`，Debug HAR为`67bd2b6e72299a5e4c34822458120706f4fbcadeb0fae7fb830610fc507e2881`。新产物已重跑`pnpm test distribution.mjs`（5/5通过），并在隔离DevEco重跑`pnpm test:host --live-host`（PASS，含两轮组件文档预览），`host-acceptance.json`已重新绑定当前ZIP/HAR哈希。动态事件由测试构造，验证身份、状态与真实文件入口，不计作真机持有证据。
 
@@ -54,7 +67,7 @@ Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能
 | 项目 | 实际观察 | 验收状态与下一前提 |
 |---|---|---|
 | 真机连接 | `devecocli device list --format json`确认真机HUAWEI Pura 70 Pro+（HBN-AL80），API26，OpenHarmony 7.0.0；另有一台模拟器 | 已确认；签名运行全程PID 61710稳定。不能替代API20验证 |
-| 应用准备 | 签名Debug HAP构建、安装、启动成功（见上节） | 真机安装运行已完成（API26）；ReleaseGuard下的release验收仍未完成 |
+| 应用准备 | 签名Debug HAP构建、安装、启动成功（见上节）；release HAP构建通过ReleaseGuard | 真机安装运行已完成（API26）；release行为证据为静态核对，未做release设备启动 |
 | Rawheap | 已取得该应用真机Rawheap并完成转换与单快照聚类（见上节） | 链路通过；泄漏结论需双快照增长比较与真实持有链，仍属待补 |
 | 真机功耗 | 已采集同机空闲基线与授权触控活动Trace，govern power完成PID/时钟锚点分析但保持incomplete | **仍未验收**：缺具名能耗读数与bundle级系统功耗事件；需系统功耗测量能力或hisysevent可用窗口，且不得用CPU/事件数换算电量 |
 | macOS拼音输入 | 新版插件重启激活后，由人工在OHMate输入框物理键盘输入`nihao`+空格，确认“你好”正常上屏；草稿已清空、未发送 | 新版实例拼音提交通过（人工实测）；合成事件无法触发系统IME，不覆盖全部候选词/异常组合场景 |
@@ -71,10 +84,10 @@ Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能
 | 测试开关功能正常、提供完整 Demo | 全功能逐项可操作 | 模拟器17项开关中心 + 独立崩溃导出1项通过：环境local/offline、Mock成功/空/错误/超时、stale、`next-launch`重启、日志、性能图、抓包/HAR、问题包导入导出、崩溃前会话、恢复默认；17张截图留档 | **满足**（API26模拟器） |
 | Crash 根因正确率 | ≥80% | 自建冻结集14例（8类JS、6类Native）Top1全部正确，14/14；八字段复现报告与默认DeepSeek smoke通过 | **自建集达标**；外部人工独立复核待补 |
 | 故障模式知识 | ≥50条 | 117条：74条直接机制、35条静态风险、8条人工定位；JSON/Markdown同源导出 | **达标**；交付快照与真实样例覆盖待固化 |
-| 支持 HarmonyOS 6.0.0+ | API20及以上 | 工程声明compatible API20、target API26；API26自建集发现/定位13/13；API20运行证据仍缺 | **API26满足**；API20运行标注缺失 |
+| 支持 HarmonyOS 6.0.0+ | API20及以上 | 工程声明compatible API20、target API26；API26自建集发现/定位13/13；新增API20写法矩阵7个源码样本+崩溃事实，3/3回归通过 | **API26满足**；API20源码矩阵满足，API20设备运行仍标注缺失 |
 | 源码、测试、设计、结构、功能与使用说明 | 可复核 | 五份正式文档、验证代码、发行说明、冻结评测与设备证据已具备 | **满足** |
 
-外部早期基线曾列出 Quick Fix 闭环要求；本期产品设计明确不写源码，扫描只返回`fixPlan`/`safe-local`预览。该边界需在正式验收前与官方确认，不能同时按两套口径判定。
+外部早期基线要求的 Quick Fix 预览、执行、撤销和重跑闭环，已由受控`safe-local`路径覆盖；仅限当前文件、单条确定性编辑，不扩展到跨文件修复或自动提交。官方如要求更广修复范围，仍需单独确认。
 
 ## 实现与验收缺口
 
@@ -104,7 +117,7 @@ Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能
 
 ## 尚未验证
 
-最低API20真机仍缺（本次真机与模拟器均为API26，按用户授权本轮可标注缺失）；外部非实现作者人工复核未取得，当前DeepSeek复核不等同人工复核；具名仪器/系统能耗读数与bundle级功耗事件未取得，真机能耗未验收；Rawheap仅完成单快照转换，缺双快照增长与真实持有链；输入法与旁白仅完成macOS新版实例的人工基础走查，HarmonyOS设备端无障碍与量化对比度未验；release构建仍被ReleaseGuard阻断；其他操作系统安装及Trae IDE/Qoder/Claude Code/OpenCode的实际宿主加载仍需逐机补证（Trae CLI已实际安装并通过`exec`自主调用`toolchain.doctor`与`project.context`；Trae IDE导入未验证）；问题包导入在设备上验证到系统选择器打开，完整往返由Instrument Test覆盖；真机手动复测待用户执行。跨函数候选、资源事件导入与真实动态持有证明分开验收。完整实现与正式指标各有独立出口；任一必需出口未完成均不能标记整体完成。
+最低API20真机仍缺（本次真机与模拟器均为API26，按用户授权本轮可标注缺失）；外部非实现作者人工复核未取得，当前DeepSeek复核和开发者自审不等同人工独立复核；具名仪器/系统能耗读数与bundle级功耗事件未取得，真机能耗未验收；Rawheap仅完成单快照转换，缺双快照增长与真实持有链；输入法与旁白仅完成macOS新版实例的人工基础走查，HarmonyOS设备端无障碍与量化对比度未验；ReleaseGuard已通过，但behavior为静态产物核对（`deviceRun=false`），release设备启动未验证；宿主工具走查PASS，但流式刷新、流式期间审批、取消停止增量、result校正、2.1拒绝旧客户端五项仍为unverified，DeepSeek/Anthropic live因无凭据为skipped，严格证据门禁仍退出2；其他操作系统安装及Trae IDE/Qoder/Claude Code/OpenCode的实际宿主加载仍需逐机补证（Trae CLI已实际安装并通过`exec`自主调用`toolchain.doctor`与`project.context`；Trae IDE导入未验证）；问题包导入在设备上验证到系统选择器打开，完整往返由Instrument Test覆盖；真机手动复测待用户执行。跨函数候选、资源事件导入与真实动态持有证明分开验收。完整实现与正式指标各有独立出口；任一必需出口未完成均不能标记整体完成。
 
 服务卡片：`entry` 已声明 `type=form` 扩展并解析 `form_config.json`（默认 `2*4`、`supportDimensions` 扩展为 `2*2/2*4/4*4`、`updateEnabled=true`、`updateDuration=1`）。2026-11-04 在模拟器（OpenHarmony 7.0.0.105 / API26）复验：HAP 内含 `ets/widgets.abc`（4136B）、`ets/widget/component_collection.json` 与表单配置，安装后 `bm dump` 可见 form 扩展；添加卡片触发 `onAddForm`，三个尺寸分别收到 `dimension: 2/3/4`，预览出现 3 个尺寸档位，渲染器按 `525×525`、`1146×525`、`1146×1197` 分配布局，**尺寸适配的声明与布局分配通过**；`onAddForm` 返回真实数据后 `formJsInfo.formData.size=57`，**数据传递链路通过**；刷新定时器已注册（`AddFormTimer duration:1800000`），`onUpdateForm` 已补充实现并通过 `formProvider.updateForm` 回写，**30 分钟周期刷新本轮未观测**。但内容区在 V1/V2、动态/静态四种组合下均为纯白：渲染器输出 `FormFrontendDeclarative run page url = ets/widget/pages/WidgetCard` 后无绘制，且 formrendererservice 的 ArkCompiler 在 ArkUI 状态管理脚本初始化时报 `ReferenceError: NativeCustomSpan is not defined` 与 `ReferenceError: NativeGestureStyle is not defined`，判定为**模拟器 ArkTS 卡片渲染环境缺陷**，真机渲染仍未验证。元服务：`AppScope/app.json5` 未设置 `bundleType`，`installationFree=false`，`bm dump` 的 `bundleType` 为 0（普通 app），**免安装分发与上架限制本地不可验证**。
 
