@@ -1,0 +1,20 @@
+{
+  "schemaVersion": "ohmate.protocol-evidence/1",
+  "generatedAt": "2026-11-06T17:12:38.789Z",
+  "bridge": {
+    "path": "build/node/bridge.mjs",
+    "sha256": "80dcad538c8680529803b45060b2637b74d44d752a0a9129ca0a295da12afdf0"
+  },
+  "hello": {
+    "schemaVersion": "2.1",
+    "coreVersion": "0.1.0"
+  },
+  "rejected": {
+    "schemaVersion": "2.0",
+    "code": "PROTOCOL_INVALID",
+    "message": "Error: SCHEMA: data must have required property 'identity', data must match \"then\" schema, data/schemaVersion must be equal to constant"
+  },
+  "limitations": [
+    "transport-level rejection only; does not prove every old client UI state"
+  ]
+}

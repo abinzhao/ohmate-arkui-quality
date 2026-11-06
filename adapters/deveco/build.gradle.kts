@@ -97,6 +97,12 @@ tasks.register<Jar>("validationHostTools") {
     archiveFileName.set("ohmate-host-tools.jar")
     manifest { attributes("Agent-Class" to "HostToolsCheck", "Main-Class" to "HostToolsCheck") }
 }
+tasks.register<Jar>("validationHostStream") {
+    dependsOn(tasks.named(validation.classesTaskName))
+    from(validation.output) { include("HostStreamCheck*.class") }
+    archiveFileName.set("ohmate-host-stream.jar")
+    manifest { attributes("Agent-Class" to "HostStreamCheck", "Main-Class" to "HostStreamCheck") }
+}
 val bundleCore = tasks.register<Exec>("bundleCore") {
     inputs.files(fileTree("../../packages") { include("**/src/**") }, file("../../scripts/build.mjs"), file("../../scripts/build-kit.mjs"), file("../../scripts/build-knowledge.mjs"),
         file("../../scripts/knowledge-sources.mjs"),

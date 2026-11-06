@@ -1,0 +1,93 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+
+// Opt-in isolated host: local SSE model fixture, current plugin ZIP, one HarmonyOS project.
+if (!process.argv.includes('--live-host')) throw Error('Use --live-host with a built plugin and validationHostStream JAR');
+const root = path.resolve(import.meta.dirname, '../../..'), project = path.join(root, 'packages/OHMateDebugKit');
+const studio = process.env.DEVECO_HOME || '/Applications/DevEco-Studio.app/Contents';
+const metadata = JSON.parse(await fs.readFile(path.join(studio, 'Resources/product-info.json')));
+const launch = metadata.launch.find(value => value.os === 'macOS');
+const java = path.join(studio, 'jbr/Contents/Home/bin/java');
+const jar = path.join(root, 'adapters/deveco/build/libs/ohmate-host-stream.jar');
+const plugin = path.join(root, 'adapters/deveco/build/distributions/ohmate-deveco-plugin-0.1.0.zip');
+const har = path.join(root, 'build/node/ohmate-debug-kit.har');
+await fs.access(jar); await fs.access(plugin); await fs.access(har);
+const hash = async file => createHash('sha256').update(await fs.readFile(file)).digest('hex');
+const evidence = path.join(root, 'packages/OHMateDebugKit/validation/evidence');
+const evidenceHost = path.join(evidence, 'host-ui');
+await fs.mkdir(evidenceHost, { recursive: true });
+const stage = await fs.mkdtemp(path.join(os.tmpdir(), 'ohmate-stream-host-'));
+const paths = Object.fromEntries(['config', 'system', 'log', 'plugins', 'home', 'output'].map(name => [name, path.join(stage, name)]));
+for (const folder of Object.values(paths)) await fs.mkdir(folder);
+const threadsDir = path.join(project, '.ohmate/agent/threads');
+const previousThreads = new Set(await fs.readdir(threadsDir).catch(() => []));
+const unzip = spawn('/usr/bin/unzip', ['-q', plugin, '-d', paths.plugins]);
+if (await new Promise(resolve => unzip.once('exit', resolve)) !== 0) throw Error('HOST_PLUGIN_UNZIP');
+const options = (await fs.readFile(path.join(studio, 'bin/devecostudio.vmoptions'), 'utf8')).split('\n').filter(line => line && !line.startsWith('#'));
+const vmArgs = [...options, ...launch.additionalJvmArguments.map(value => value.replaceAll('$APP_PACKAGE', path.dirname(studio))),
+  ...['config', 'system', 'log', 'plugins'].map(name => `-Didea.${name}.path=${paths[name]}`),
+  `-Duser.home=${paths.home}`, `-Didea.home.path=${studio}`, '-Didea.initially.ask.config=never',
+  '-Didea.trust.all.projects=true', '-Djb.consents.confirmation.enabled=false',
+  '-Dide.show.tips.on.startup.default.value=false', '-Dide.no.platform.update=true',
+  '-cp', launch.bootClassPathJarNames.map(name => path.join(studio, 'lib', name)).join(path.delimiter),
+  launch.mainClass, project];
+const launchLog = await fs.open(path.join(paths.log, 'launcher.log'), 'w');
+const host = spawn(java, vmArgs, { cwd: project, env: { PATH: process.env.PATH, HOME: paths.home, LANG: 'en_US.UTF-8' },
+  stdio: ['ignore', launchLog.fd, launchLog.fd] });
+const exited = new Promise(resolve => host.once('exit', resolve));
+let status = 'FAIL';
+let result = '';
+try {
+  const deadline = Date.now() + 60000;
+  while (!await fs.access(path.join(paths.log, 'idea.log')).then(() => true, () => false)) {
+    if (host.exitCode !== null || Date.now() > deadline) throw Error(`HOST_STARTUP: ${stage}`);
+    await delay(200);
+  }
+  const agent = spawn(java, ['-cp', `${jar}${path.delimiter}${path.join(studio, 'lib/*')}`,
+    'HostStreamCheck', String(host.pid), paths.output, paths.config, project, '0', jar], { stdio: 'inherit' });
+  const code = await new Promise((resolve, reject) => { agent.once('error', reject); agent.once('exit', resolve); });
+  result = await fs.readFile(path.join(paths.output, 'result.txt'), 'utf8').catch(() => 'missing result.txt');
+  if (code !== 0 || !result.startsWith('PASS\n')) throw Error(`HOST_STREAM_FAILED: ${stage}`);
+  status = 'PASS';
+  for (const file of ['result.txt', 'stream-refresh.png', 'result-replaces-delta.png', 'approval-during-stream.png', 'cancel-stops-delta.png']) {
+    await fs.copyFile(path.join(paths.output, file), path.join(evidenceHost, file)).catch(() => {});
+  }
+  const evidenceValue = { schemaVersion: 'ohmate.host-ui-evidence/1', generatedAt: new Date().toISOString(),
+    result: status, method: 'synthetic-agent-task-host-ui',
+    scenarios: result.split('\n').filter(line => /^(stream-refresh|result-replaces-delta|approval-during-stream|cancel-stops-delta)$/.test(line)),
+    package: { pluginZip: { path: path.relative(root, plugin), sha256: await hash(plugin) },
+      debugKitHar: { path: path.relative(root, har), sha256: await hash(har) } },
+    host: { version: 'DevEco Studio 26.0.0.821 (261.23567.138.36.2600821)',
+      configuration: 'isolated configuration/HOME via validation/host-stream.mjs --live-host', project: 'packages/OHMateDebugKit' },
+    files: ['result.txt', 'stream-refresh.png', 'result-replaces-delta.png', 'approval-during-stream.png', 'cancel-stops-delta.png'],
+    limitations: ['Agent task events are synthesized through the real SessionInteraction/Workbench UI; model transport is covered by model-stream.mjs',
+      'protocol-2.1-rejects-old is verified separately by protocol-2.0.mjs', 'physical IME and screen reader are not covered'] };
+  await fs.writeFile(path.join(evidenceHost, 'host-stream.json'), JSON.stringify(evidenceValue, null, 2) + '\n');
+  const acceptanceFile = path.join(evidence, 'host-acceptance.json');
+  const acceptance = JSON.parse(await fs.readFile(acceptanceFile, 'utf8'));
+  acceptance.package = evidenceValue.package;
+  acceptance.host = evidenceValue.host;
+  for (const item of acceptance.items) {
+    if (['stream-refresh', 'approval-during-stream', 'cancel-stops-delta', 'result-replaces-delta'].includes(item.id)) {
+      item.status = 'verified'; item.evidence = ['host-ui/host-stream.json', 'host-ui/result.txt'];
+      item.reason = 'isolated DevEco host + synthetic Agent task through real Workbench UI';
+    }
+  }
+  await fs.writeFile(acceptanceFile, JSON.stringify(acceptance, null, 2) + '\n');
+} finally {
+  host.kill('SIGTERM');
+  const timer = setTimeout(() => host.kill('SIGKILL'), 10000);
+  await exited; clearTimeout(timer); await launchLog.close();
+  const currentThreads = await fs.readdir(threadsDir).catch(() => []);
+  for (const id of currentThreads) {
+    if (previousThreads.has(id) || !/^(ide|ide-tool-[a-f0-9-]{36})$/.test(id)) continue;
+    await fs.rm(path.join(threadsDir, id), { recursive: true, force: true }).catch(() => {});
+  }
+}
+console.log(result.trim());
+console.log(`Host stream evidence: ${path.join(evidenceHost, 'host-stream.json')}`);
+if (status !== 'PASS') process.exitCode = 1;

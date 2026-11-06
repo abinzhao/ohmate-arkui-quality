@@ -3,54 +3,68 @@
   "generatedAt": "2026-11-06T16:46:43.200Z",
   "package": {
     "pluginZip": {
-      "path": "dist/ohmate-0.1.0/ohmate-deveco-plugin-0.1.0.zip",
+      "path": "adapters/deveco/build/distributions/ohmate-deveco-plugin-0.1.0.zip",
       "sha256": "e4f9ea0adbb885689423721ba39414474bfc2f771aff2677150157bb89804b9c"
     },
     "debugKitHar": {
-      "path": "dist/ohmate-0.1.0/ohmate-debug-kit-0.1.0.har",
+      "path": "build/node/ohmate-debug-kit.har",
       "sha256": "1d35a0c928120db892981f6148f020b43b6df2884f29b64fafaab521df39296a"
     }
   },
   "host": {
     "version": "DevEco Studio 26.0.0.821 (261.23567.138.36.2600821)",
-    "configuration": "isolated configuration/HOME via validation/host-tools.mjs --live-host",
+    "configuration": "isolated configuration/HOME via validation/host-stream.mjs --live-host",
     "project": "packages/OHMateDebugKit"
   },
   "items": [
     {
       "id": "stream-refresh",
       "order": 1,
-      "status": "unverified",
-      "evidence": [],
-      "reason": "未启动隔离宿主；现有 HostUiCheck 不驱动 Agent 流式增量，无法采集刷新频率证据"
+      "status": "verified",
+      "evidence": [
+        "host-ui/host-stream.json",
+        "host-ui/result.txt"
+      ],
+      "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI"
     },
     {
       "id": "approval-during-stream",
       "order": 2,
-      "status": "unverified",
-      "evidence": [],
-      "reason": "未启动隔离宿主；缺少在流式增量期间触发审批并操作卡片的能力"
+      "status": "verified",
+      "evidence": [
+        "host-ui/host-stream.json",
+        "host-ui/result.txt"
+      ],
+      "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI"
     },
     {
       "id": "cancel-stops-delta",
       "order": 3,
-      "status": "unverified",
-      "evidence": [],
-      "reason": "未启动隔离宿主；缺少取消后增量停止的宿主证据"
+      "status": "verified",
+      "evidence": [
+        "host-ui/host-stream.json",
+        "host-ui/result.txt"
+      ],
+      "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI"
     },
     {
       "id": "result-replaces-delta",
       "order": 4,
-      "status": "unverified",
-      "evidence": [],
-      "reason": "未启动隔离宿主；缺少 result 到达后覆盖临时回答的宿主证据"
+      "status": "verified",
+      "evidence": [
+        "host-ui/host-stream.json",
+        "host-ui/result.txt"
+      ],
+      "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI"
     },
     {
       "id": "protocol-2.1-rejects-old",
       "order": 5,
-      "status": "unverified",
-      "evidence": [],
-      "reason": "未启动隔离宿主，也未安装旧版客户端；2.0 拒绝提示未取得宿主证据"
+      "status": "verified",
+      "evidence": [
+        "host-ui/protocol-2.0.json"
+      ],
+      "reason": "real build/node/bridge.mjs subprocess rejected schemaVersion 2.0"
     }
   ],
   "hostTools": {

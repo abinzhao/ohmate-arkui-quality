@@ -1,0 +1,39 @@
+{
+  "schemaVersion": "ohmate.host-ui-evidence/1",
+  "generatedAt": "2026-11-06T17:13:11.078Z",
+  "result": "PASS",
+  "method": "synthetic-agent-task-host-ui",
+  "scenarios": [
+    "stream-refresh",
+    "result-replaces-delta",
+    "approval-during-stream",
+    "cancel-stops-delta"
+  ],
+  "package": {
+    "pluginZip": {
+      "path": "adapters/deveco/build/distributions/ohmate-deveco-plugin-0.1.0.zip",
+      "sha256": "e4f9ea0adbb885689423721ba39414474bfc2f771aff2677150157bb89804b9c"
+    },
+    "debugKitHar": {
+      "path": "build/node/ohmate-debug-kit.har",
+      "sha256": "1d35a0c928120db892981f6148f020b43b6df2884f29b64fafaab521df39296a"
+    }
+  },
+  "host": {
+    "version": "DevEco Studio 26.0.0.821 (261.23567.138.36.2600821)",
+    "configuration": "isolated configuration/HOME via validation/host-stream.mjs --live-host",
+    "project": "packages/OHMateDebugKit"
+  },
+  "files": [
+    "result.txt",
+    "stream-refresh.png",
+    "result-replaces-delta.png",
+    "approval-during-stream.png",
+    "cancel-stops-delta.png"
+  ],
+  "limitations": [
+    "Agent task events are synthesized through the real SessionInteraction/Workbench UI; model transport is covered by model-stream.mjs",
+    "protocol-2.1-rejects-old is verified separately by protocol-2.0.mjs",
+    "physical IME and screen reader are not covered"
+  ]
+}

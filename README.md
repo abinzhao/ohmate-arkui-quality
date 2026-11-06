@@ -382,6 +382,7 @@ pnpm test:ide validateModelMigration validateSessionInteraction validateNativeCo
 |---|---|
 | 真实工具页 | `pnpm test:ide validationHostTools` 后执行 `pnpm test:host --live-host`，只启动隔离 IDE |
 | 宿主主题与字号 | 先构建`validationHostPresentation`，再执行`pnpm test:host --live-host --presentation`；检查260/460/920px、浅深主题与100/125/150%字号，物理输入与读屏另验 |
+| 宿主 Agent UI | 先构建`validationHostStream`，再执行`pnpm test:host-stream --live-host`；用真实Workbench UI驱动合成任务验证流式/审批/取消/result，并执行`pnpm run test protocol-2.0.mjs`验证2.0拒绝 |
 | LLVM | `pnpm run test heavy.mjs --live-llvm`，使用 SDK 编译合成 ELF |
 | 依赖安装 / 离线包 | `pnpm run test environment.mjs --live-install <归档目录>` / `pnpm run test distribution.mjs --offline-archives <归档目录>` |
 | 原生 Node 引导 | 设置 `OHMATE_TEST_ARCHIVES` 后运行 `pnpm test:ide validateNodeBootstrap` |

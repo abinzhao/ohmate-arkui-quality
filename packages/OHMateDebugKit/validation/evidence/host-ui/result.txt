@@ -1,0 +1,5 @@
+PASS
+stream-refresh
+result-replaces-delta
+approval-during-stream
+cancel-stops-delta
