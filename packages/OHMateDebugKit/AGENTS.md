@@ -50,6 +50,7 @@
 - `node validation/run.mjs repair.mjs` 覆盖性能静态机会、Crash 直接机制/关联分离和 DeepSeek 传输边界；默认不调用真实远端模型。模型凭据不写入本工程。
 - `node validation/run.mjs quickfix.mjs` 覆盖safe-local预览、应用、重跑、撤销和过期拒绝；`api20.mjs`覆盖多种写法在API20/API26下的解析、扫描和矩阵一致性，不代表API20设备运行；`release-evidence.mjs`生成ReleaseGuard behavior/size证据，behavior为静态产物核对并记录`deviceRun=false`；`protocol-2.0.mjs`用真实`build/node/bridge.mjs`子进程验证2.1拒绝2.0。
 - `validationHostStream`及`validation/host-stream.mjs --live-host`在隔离DevEco中通过真实Workbench/ConversationPanel/ApprovalPanel驱动合成Agent任务，验证流式阈值、result替换、流式期间审批和取消停止增量；证据标记`synthetic-agent-task-host-ui`，不替代真实模型或物理输入。
+- `node validation/run.mjs live-providers.mjs`执行真实提供方探测；DeepSeek读取环境变量或macOS钥匙串，Anthropic仅读取环境变量。至少一个`success`才退出0，无凭据项写明确`reason`并保持`skipped`，不保存提示词、回答、凭据或端点。
 - `regression.mjs`覆盖三名单冻结/排重、Harmony分层机制与位置计分、运行原件及独立提取校验，并调用evaluate.mjs验证正式入口；所有构造数据仅为算法回归，不能作为独立达标证据。repair.mjs验证无模型规则可完成及请求模型失败仍不完整。
 - `governance.mjs`覆盖八项治理的AST、锁文件、真实SDK导出/重载、变更测试关联、JUnit/Hvigor解析、跨函数参数/返回值/别名与修改边界、动态资源事件身份/句柄复用、NAPI词法配对、Trace时钟、ZIP和证据身份；`--bundle`测试真实CLI/MCP并仅清理自产线程，`--live-project`读取本工程源码、已有entry HAP和Hvigor报告，并在entry/build内创建/清理JUnit及resources/2原件身份测试资料。构造事件、导入成功不替代实际测试执行、设备交互或功耗验收。
 - `node validation/run.mjs rules.mjs` 覆盖资源/生命周期静态规则、团队规则输入、IDE共享目录hash和逐规则计分；`--export <已存在目录>`输出同源故障库JSON/Markdown。`docs.mjs --live-build`临时登记所有安全示例页并实际编译，恢复原页面配置；日志点名的失败示例和其它未验证示例分别记录。

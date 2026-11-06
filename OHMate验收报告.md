@@ -57,7 +57,8 @@ Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能
 | ReleaseGuard | release HAP构建 + `release-evidence.mjs` | 五层全部`passed`；候选`contentHash=54d736…`、未压缩311751B；无Kit基线312143B，增量-392B；behavior为静态产物核对，`deviceRun=false` |
 | 宿主工具走查 | `pnpm test:host --live-host` | PASS：三轮设置/工具/依赖/分析器、能力目录、治理、历史、组件文档连续预览 |
 | 宿主 Agent UI 五项 | `pnpm test:host-stream --live-host`；`pnpm run test protocol-2.0.mjs` | PASS：真实Workbench/ConversationPanel/ApprovalPanel驱动合成任务验证流式阈值、result替换、流式期间审批、取消停止增量；真实Bridge子进程拒绝2.0。证据标记`method=synthetic-agent-task-host-ui`，模型传输由`model-stream.mjs`单独验证 |
-| 严格证据门禁 | `pnpm check:evidence --require-host-evidence`；`pnpm check:evidence:strict` | host已验证；strict仍退出2，仅因DeepSeek/Anthropic live均为`skipped`（无凭据） |
+| Live 模型证据 | `pnpm test:live` | DeepSeek真实调用成功：681ms、`usageObserved=true`、无错误码；Anthropic因未配置`ANTHROPIC_API_KEY`保持`skipped`并写明原因，未伪造成功 |
+| 严格证据门禁 | `pnpm check:evidence:strict` | **PASS，退出0**：host verified、live verified（至少一个真实提供方成功） |
 
 当前发行文件：插件ZIP `e4f9ea0a…`、Debug HAR `1d35a0c9…`、CLI TGZ `7498b437…`、接入ZIP `7ad6512e…`、Agent ZIP `d83b17bd…`。`host-acceptance.json`已绑定当前ZIP/HAR。
 
@@ -118,7 +119,7 @@ Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能
 
 ## 尚未验证
 
-最低API20真机仍缺（本次真机与模拟器均为API26，按用户授权本轮可标注缺失）；外部非实现作者人工复核未取得，当前DeepSeek复核和开发者自审不等同人工独立复核；具名仪器/系统能耗读数与bundle级功耗事件未取得，真机能耗未验收；Rawheap仅完成单快照转换，缺双快照增长与真实持有链；输入法与旁白仅完成macOS新版实例的人工基础走查，HarmonyOS设备端无障碍与量化对比度未验；ReleaseGuard已通过，但behavior为静态产物核对（`deviceRun=false`），release设备启动未验证；宿主工具走查PASS，流式刷新、流式期间审批、取消停止增量、result校正、2.1拒绝旧客户端五项已由真实Workbench UI合成任务和真实Bridge子进程验证，DeepSeek/Anthropic live因无凭据为skipped，严格证据门禁仍退出2（仅live）；其他操作系统安装及Trae IDE/Qoder/Claude Code/OpenCode的实际宿主加载仍需逐机补证（Trae CLI已实际安装并通过`exec`自主调用`toolchain.doctor`与`project.context`；Trae IDE导入未验证）；问题包导入在设备上验证到系统选择器打开，完整往返由Instrument Test覆盖；真机手动复测待用户执行。跨函数候选、资源事件导入与真实动态持有证明分开验收。完整实现与正式指标各有独立出口；任一必需出口未完成均不能标记整体完成。
+最低API20真机仍缺（本次真机与模拟器均为API26，按用户授权本轮可标注缺失）；外部非实现作者人工复核未取得，当前DeepSeek复核和开发者自审不等同人工独立复核；具名仪器/系统能耗读数与bundle级功耗事件未取得，真机能耗未验收；Rawheap仅完成单快照转换，缺双快照增长与真实持有链；输入法与旁白仅完成macOS新版实例的人工基础走查，HarmonyOS设备端无障碍与量化对比度未验；ReleaseGuard已通过，但behavior为静态产物核对（`deviceRun=false`），release设备启动未验证；宿主工具走查PASS，流式刷新、流式期间审批、取消停止增量、result校正、2.1拒绝旧客户端五项已由真实Workbench UI合成任务和真实Bridge子进程验证，DeepSeek live已通过真实调用并观察到用量，Anthropic因无凭据为skipped但已写明原因，严格证据门禁退出0；其他操作系统安装及Trae IDE/Qoder/Claude Code/OpenCode的实际宿主加载仍需逐机补证（Trae CLI已实际安装并通过`exec`自主调用`toolchain.doctor`与`project.context`；Trae IDE导入未验证）；问题包导入在设备上验证到系统选择器打开，完整往返由Instrument Test覆盖；真机手动复测待用户执行。跨函数候选、资源事件导入与真实动态持有证明分开验收。完整实现与正式指标各有独立出口；任一必需出口未完成均不能标记整体完成。
 
 服务卡片：`entry` 已声明 `type=form` 扩展并解析 `form_config.json`（默认 `2*4`、`supportDimensions` 扩展为 `2*2/2*4/4*4`、`updateEnabled=true`、`updateDuration=1`）。2026-11-04 在模拟器（OpenHarmony 7.0.0.105 / API26）复验：HAP 内含 `ets/widgets.abc`（4136B）、`ets/widget/component_collection.json` 与表单配置，安装后 `bm dump` 可见 form 扩展；添加卡片触发 `onAddForm`，三个尺寸分别收到 `dimension: 2/3/4`，预览出现 3 个尺寸档位，渲染器按 `525×525`、`1146×525`、`1146×1197` 分配布局，**尺寸适配的声明与布局分配通过**；`onAddForm` 返回真实数据后 `formJsInfo.formData.size=57`，**数据传递链路通过**；刷新定时器已注册（`AddFormTimer duration:1800000`），`onUpdateForm` 已补充实现并通过 `formProvider.updateForm` 回写，**30 分钟周期刷新本轮未观测**。但内容区在 V1/V2、动态/静态四种组合下均为纯白：渲染器输出 `FormFrontendDeclarative run page url = ets/widget/pages/WidgetCard` 后无绘制，且 formrendererservice 的 ArkCompiler 在 ArkUI 状态管理脚本初始化时报 `ReferenceError: NativeCustomSpan is not defined` 与 `ReferenceError: NativeGestureStyle is not defined`，判定为**模拟器 ArkTS 卡片渲染环境缺陷**，真机渲染仍未验证。元服务：`AppScope/app.json5` 未设置 `bundleType`，`installationFree=false`，`bm dump` 的 `bundleType` 为 0（普通 app），**免安装分发与上架限制本地不可验证**。
 
