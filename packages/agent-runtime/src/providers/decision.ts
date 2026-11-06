@@ -1,10 +1,16 @@
 import { redact, type CrashModelTransport } from '@ohmate/core';
+import type { ModelCapabilities, ModelMessage, ModelStreamEvent, ModelToolSpec } from '@ohmate/contracts';
 
 export interface AgentMessage { role: 'system' | 'user' | 'assistant'; content: string }
 export interface AgentDecision {
   type: 'tool' | 'final'; text: string; tool: string; arguments: Record<string, unknown>; citations: string[];
 }
-export interface AgentModel { complete(messages: AgentMessage[], signal: AbortSignal): Promise<AgentDecision> }
+/** 原生流式模型提供 stream 与能力；JSON 决策适配器只提供 complete，保持向后兼容。 */
+export interface AgentModel {
+  capabilities?: ModelCapabilities;
+  complete?(messages: AgentMessage[], signal: AbortSignal): Promise<AgentDecision>;
+  stream?(messages: ModelMessage[], tools: ModelToolSpec[], signal: AbortSignal): AsyncIterable<ModelStreamEvent>;
+}
 export function redactValue(value: unknown): unknown {
   if (typeof value === 'string') return redact(value);
   if (Array.isArray(value)) return value.map(redactValue);

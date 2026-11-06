@@ -13,6 +13,7 @@ export * from './storage/journal.js';
 export * from './context/window.js';
 export * from './session/runtime.js';
 export * from './session/analysis.js';
+export * from './diagnosis.js';
 export * from './tools/toolchain.js';
 export * from './skills/library.js';
 export * from './skills/tools.js';

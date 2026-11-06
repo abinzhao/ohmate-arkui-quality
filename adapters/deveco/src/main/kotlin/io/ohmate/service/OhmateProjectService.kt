@@ -320,6 +320,20 @@ class OhmateProjectService(private val project: Project) : Disposable {
             addProperty("operation", "config.update"); addProperty("expectedRevision", options.revision)
             add("config", AgentConfigCodec.encode(options))
         })
+    /** 连接测试只发一次最小请求；结果不进入报告、历史或日志。 */
+    fun probeModel(provider: JsonObject): CompletableFuture<JsonObject> {
+        val future = CompletableFuture<JsonObject>()
+        bridge.request("runtime", JsonObject().apply {
+            addProperty("operation", "model.probe"); add("provider", provider)
+        }).result.whenComplete { result, failure ->
+            ApplicationManager.getApplication().invokeLater {
+                if (disposed) { future.cancel(false); return@invokeLater }
+                if (failure != null) future.completeExceptionally(failure)
+                else future.complete(result.getAsJsonObject("probe"))
+            }
+        }
+        return future
+    }
     private fun configuration(payload: JsonObject): CompletableFuture<OhmatePreferences.Options> {
         val future = CompletableFuture<OhmatePreferences.Options>()
         bridge.request("runtime", payload).result.whenComplete { result, failure ->
@@ -415,7 +429,7 @@ class OhmateProjectService(private val project: Project) : Disposable {
     }
     fun buildProject() = runToolchain(false)
     fun syncProject() = runToolchain(true)
-    fun runRuntime(label: String, payload: JsonObject): QualityTask {
+    fun runRuntime(label: String, payload: JsonObject, onApproval: ((QualityTask, JsonObject) -> Unit)? = null): QualityTask {
         val mcpOperation = payload.get("operation")?.asString == "mcp.execute"
         val toolId = payload.get("toolId")?.asString.orEmpty()
         val usesSource = toolId.startsWith("govern.") || toolId.startsWith("deep.")
@@ -440,7 +454,7 @@ class OhmateProjectService(private val project: Project) : Disposable {
             check(task.approvalGuard?.invoke() == true) { "存在未保存的工程文档，请保存或放弃后再执行此任务" }
         }
         tasks.add(task)
-        RuntimeTaskRunner(bridge, ::notifyUi) {
+        RuntimeTaskRunner(bridge, ::notifyUi, onApproval) {
             archiveRuntime(task)
             if (payload.get("toolId")?.asString == "toolchain.install") ApplicationManager.getApplication().invokeLater {
                 if (!disposed) discoverTools()

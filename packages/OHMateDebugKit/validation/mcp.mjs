@@ -49,7 +49,8 @@ if (process.argv.includes('--mcp-fixture')) {
 } else {
   async function registration(mode = 'normal', permissions = { echo: 'read', hang: 'read', change: 'read', mutate: 'build' }) {
     const executable = await fileIdentity(process.execPath), script = await fileIdentity(process.argv[1]);
-    return { projectRoot, configRevision: 1, config: { id: 'test', command: executable.realPath,
+    return { projectRoot, configRevision: 1, environment: { PATH: process.env.PATH ?? '', DEVECO_CLI_CPP_ENABLED: 'false' },
+      config: { id: 'test', command: executable.realPath,
       args: [script.realPath, '--mcp-fixture', mode], enabled: true, executableHash: executable.hash, toolPermissions: permissions },
     files: [script] };
   }
@@ -176,6 +177,11 @@ if (process.argv.includes('--mcp-fixture')) {
       await manager.configure(registry, AbortSignal.timeout(5000));
       const started = await registry.execute('approved', 'mcp.deveco.connect', {}, AbortSignal.timeout(5000));
       assert.equal(started.result.status, 'completed', JSON.stringify(started.result));
+      // The next tool assembly exposes manifest-declared MCP tools directly to the Agent.
+      const next = new runtime.ToolRegistry({ policy, locks });
+      await manager.configure(next, AbortSignal.timeout(5000));
+      assert.ok(next.catalog().some(tool => tool.id === 'mcp.deveco.echo'), 'connected MCP tools are registered');
+      assert.ok(!next.catalog().some(tool => tool.id === 'mcp.deveco.unregistered'), 'undeclared MCP tools stay hidden');
       const identity = started.result.data.catalog.identity;
       const result = await registry.execute('query', 'mcp.call',
         { serverId: 'deveco', tool: 'echo', catalogIdentity: identity, arguments: { text: 'ready' } }, AbortSignal.timeout(5000));

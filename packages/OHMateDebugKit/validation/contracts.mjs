@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as contracts from '../../contracts/src/index.ts';
 
 const identity = { threadId: 'thread-1', turnId: 'turn-1', generation: 1, inputHash: 'a'.repeat(64) };
-const request = { schemaVersion: '2.0', requestId: 'request-1', messageType: 'request',
+const request = { schemaVersion: '2.1', requestId: 'request-1', messageType: 'request',
   taskType: 'agent', identity, payload: { projectRoot: '/project', prompt: '扫描' } };
 
 test('Bridge 2 validates identity and rejects unknown fields, versions and invalid payloads', () => {
@@ -22,7 +22,7 @@ test('Bridge 2 validates identity and rejects unknown fields, versions and inval
 test('event cursor refuses duplicates, gaps, other inputs and all late terminal updates', () => {
   assert.equal(typeof contracts.EventCursor, 'function');
   const cursor = new contracts.EventCursor('request-1', identity);
-  const event = (sequence, status, extra = {}) => ({ schemaVersion: '2.0', messageType: 'event',
+  const event = (sequence, status, extra = {}) => ({ schemaVersion: '2.1', messageType: 'event',
     requestId: 'request-1', identity, sequence, status, phase: 'model', payload: {}, ...extra });
   assert.equal(cursor.accept(event(1, 'running')), true);
   assert.equal(cursor.accept(event(1, 'running')), false);

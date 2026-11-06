@@ -1,0 +1,24 @@
+{
+  "schemaVersion": "ohmate.live-evidence/1",
+  "generatedAt": "2026-11-05T09:31:25.286627+00:00",
+  "runs": [
+    {
+      "provider": "deepseek",
+      "status": "skipped",
+      "executedAt": null,
+      "durationMs": null,
+      "errorCode": null,
+      "usageObserved": false,
+      "reason": "未配置 DEEPSEEK_API_KEY"
+    },
+    {
+      "provider": "anthropic",
+      "status": "skipped",
+      "executedAt": null,
+      "durationMs": null,
+      "errorCode": null,
+      "usageObserved": false,
+      "reason": "未配置 ANTHROPIC_API_KEY"
+    }
+  ]
+}

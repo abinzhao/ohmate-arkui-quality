@@ -91,8 +91,10 @@ public class HostPresentationCheck {
         }
     }
     private static boolean pageReady(Container root, String page) throws Exception {
+        // 非运行时报告的证据页使用独立 EvidencePanel；只有报告正文才落在 reader。
         String name = page.startsWith("settings-") ? "ohmate.settings-tabs" :
             page.startsWith("tools-") ? "ohmate.tool-run" :
+            page.equals("result-details") ? "ohmate.evidence-panel" :
             page.startsWith("result") ? "ohmate.reader" :
             page.equals("history") ? "ohmate.history-search" : "ohmate." + page;
         var content = named(root, name);

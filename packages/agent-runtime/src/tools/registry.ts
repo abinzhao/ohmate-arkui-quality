@@ -21,6 +21,8 @@ export interface ToolRegistryOptions {
   policy?: ApprovalPolicy; locks?: ResourceLocks; onApproval?: (request: ApprovalRequest) => void;
   artifacts?: ArtifactStore; journal?: ThreadJournal;
   analysis?: AnalysisExecutor;
+  /** none 表示本次会话只做确定性分析；内置工具不得读取模型凭据或启用默认远端模型。 */
+  modelPolicy?: 'none' | 'default';
   developmentRoot?: string;
   onApprovalWait?: (waiting: boolean) => void;
   configure?: (registry: ToolRegistry, signal: AbortSignal) => Promise<void>;

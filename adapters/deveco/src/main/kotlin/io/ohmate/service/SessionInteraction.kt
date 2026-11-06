@@ -6,6 +6,7 @@ import java.util.concurrent.CompletableFuture
 /** 宿主侧动作确认。只消费 Bridge 已核对身份和序号的事件，不签发授权票据。 */
 class SessionInteraction {
     private val history = ArrayDeque<JsonObject>()
+    private val streamText = StringBuilder()
     private var terminal = false
     private var pendingInput: CompletableFuture<Unit>? = null
     private var pendingDecision: CompletableFuture<Unit>? = null
@@ -15,7 +16,11 @@ class SessionInteraction {
     val sending: Boolean @Synchronized get() = pendingInput != null
     val deciding: Boolean @Synchronized get() = pendingDecision != null
     @Volatile var revision = 0L; private set
+    /** 流式增量单独计数，避免每个分片都触发完整重绘。 */
+    @Volatile var streamRevision = 0L; private set
+    @Volatile var reasoningChars = 0; private set
     @Volatile var phase = ""; private set
+    @Synchronized fun streamSnapshot(): String = streamText.toString()
 
     fun supplement(text: String, send: (String) -> CompletableFuture<Unit>): CompletableFuture<Unit> {
         require(text.isNotBlank() && text.length <= 16000 && '\u0000' !in text) { "补充需为1–16000字符" }
@@ -55,6 +60,17 @@ class SessionInteraction {
 
     @Synchronized fun accept(event: JsonObject) {
         if (terminal) return
+        event.getAsJsonObject("stream")?.let { stream ->
+            val kind = stream.get("kind")?.asString
+            val text = stream.get("text")?.asString ?: ""
+            when (kind) {
+                "text" -> if (streamText.length < MAX_STREAM_CHARS)
+                    streamText.append(text.take(MAX_STREAM_CHARS - streamText.length))
+                "reasoning" -> reasoningChars += text.length
+            }
+            streamRevision++
+            return
+        }
         history.addLast(event.deepCopy())
         while (history.size > 160) history.removeFirst()
         phase = event.get("runtimePhase")?.asString ?: event.get("phase")?.asString.orEmpty()
@@ -81,4 +97,5 @@ class SessionInteraction {
         val failure = IllegalStateException("TURN_TERMINAL: 任务已结束，未确认的输入仍保留在草稿中")
         input?.completeExceptionally(failure); decision?.completeExceptionally(failure)
     }
+    private companion object { const val MAX_STREAM_CHARS = 65536 }
 }

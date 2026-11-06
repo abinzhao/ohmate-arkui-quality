@@ -132,19 +132,23 @@ public class HostToolsCheck {
         }
         check(id != null && relative != null, "no unwritten previewable docs example");
         String chosen = id;
-        int index = ui(() -> {
+        // 报告投影迟到时会重建列表并退出详情；选择、确认与首次点击必须在同一 EDT 临界区完成，
+        // 否则等待期间出现的按钮会在下一次投影后消失。fired 保证只触发一次预览。
+        var fired = new java.util.concurrent.atomic.AtomicBoolean();
+        await("docs detail preview", () -> {
+            if (fired.get()) return true;
             var list = (JList<?>) named(root(), "ohmate.document-symbols", true);
+            if (list == null) return false;
+            int index = -1;
             for (int i = 0; i < list.getModel().getSize(); i++) {
                 var symbol = (com.google.gson.JsonObject) list.getModel().getElementAt(i);
-                if (chosen.equals(symbol.get("id").getAsString())) return i;
+                if (chosen.equals(symbol.get("id").getAsString())) { index = i; break; }
             }
-            return -1;
-        });
-        check(index >= 0, "docs symbol not in catalog");
-        ui(() -> { ((JList<?>) named(root(), "ohmate.document-symbols", true)).setSelectedIndex(index); return null; });
-        await("docs detail preview", () -> {
+            if (index < 0) return false;
+            if (list.getSelectedIndex() != index) list.setSelectedIndex(index);
             var button = named(root(), "ohmate.component-preview", true);
-            return button instanceof JButton && button.isEnabled();
+            if (!(button instanceof JButton previewButton) || !previewButton.isEnabled()) return false;
+            previewButton.doClick(0); fired.set(true); return true;
         });
         var documents = ui(() -> field(root(), "documents"));
         var previews = ui(() -> field(controller, "previews"));
@@ -152,7 +156,6 @@ public class HostToolsCheck {
         Path target = projectPath.resolve(relative);
         try {
             // 第一次预览：等待受管示例真正写入；旧实现会让当前文档报告在此刻失效。
-            click("ohmate.component-preview");
             long writeDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
             while (!Files.exists(target)) {
                 String pending = previewMessage(documents);

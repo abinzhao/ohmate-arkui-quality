@@ -1,5 +1,5 @@
-import { ConfigStore, createTextModel, decisionModel, modelSnapshot } from '@ohmate/agent-runtime';
-import { EventCursor, type AgentPhase, type QualityRun, type RunStatus, type RuntimeMessage } from '@ohmate/contracts';
+import { ConfigStore, createAgentModel, modelSnapshot } from '@ohmate/agent-runtime';
+import { EventCursor, RUNTIME_PROTOCOL_VERSION, type AgentPhase, type QualityRun, type RunStatus, type RuntimeMessage } from '@ohmate/contracts';
 import type { CliHost } from './host.js';
 import { required, type Command } from './arguments.js';
 import { emit, type CliIO, type TerminalControls } from './io.js';
@@ -19,7 +19,7 @@ export class AgentOutput {
     void this.pending.catch(() => {});
   }
   event(status: RunStatus, phase: AgentPhase, payload: Record<string, unknown>) {
-    const message: RuntimeMessage = { schemaVersion: '2.0', messageType: 'event', requestId: this.identity.turnId,
+    const message: RuntimeMessage = { schemaVersion: RUNTIME_PROTOCOL_VERSION, messageType: 'event', requestId: this.identity.turnId,
       identity: this.identity, sequence: ++this.sequence, status, phase, payload };
     if (!this.cursor.accept(message)) throw Error('CLI_EVENT_IDENTITY');
     this.write(message);
@@ -28,13 +28,13 @@ export class AgentOutput {
   }
   async finish(run: QualityRun): Promise<void> {
     this.event(run.status, 'idle', {});
-    this.write({ schemaVersion: '2.0', messageType: 'result', requestId: this.identity.turnId, identity: this.identity,
+    this.write({ schemaVersion: RUNTIME_PROTOCOL_VERSION, messageType: 'result', requestId: this.identity.turnId, identity: this.identity,
       taskType: 'agent', result: run });
     await this.pending;
   }
   async fail(code: string, cancelled: boolean): Promise<void> {
     this.event(cancelled ? 'cancelled' : 'failed', 'idle', {});
-    this.write({ schemaVersion: '2.0', messageType: 'error', requestId: this.identity.turnId, identity: this.identity,
+    this.write({ schemaVersion: RUNTIME_PROTOCOL_VERSION, messageType: 'error', requestId: this.identity.turnId, identity: this.identity,
       error: { code, message: code } });
     await this.pending;
   }
@@ -45,12 +45,15 @@ export async function agentCommand(command: Command, host: CliHost, io: CliIO, t
   const model = config.models.find(item => item.id === (command.options.model ?? config.activeModelId));
   if (!model) throw Error('MODEL_REQUIRED: 请先在IDE配置模型，或审阅后使用config update');
   const snapshot = modelSnapshot(model.provider, config.revision), knowledge = await host.loadKnowledge(), skills = await host.loadSkills();
+  const driver = createAgentModel(snapshot.config);
   io.signal.throwIfAborted();
   output.event('running', 'context', {});
   const run = host.app.runtime.run(output.identity, { projectRoot: host.root, prompt,
     product: config.selection.product || undefined,
     selectedSkills: typeof command.options.skill === 'string' ? command.options.skill.split(',') : [] }, {
-    model: decisionModel(createTextModel(snapshot.config)), modelSnapshot: snapshot, knowledge, skills, signal: io.signal,
+    model: driver, modelSnapshot: snapshot, knowledge, skills, signal: io.signal,
+    onDelta: (kind, text, turn) => output.event('running', kind === 'reasoning' ? 'reasoning' : 'model',
+      { stream: { kind, text, turn } }),
     tools: { analysis: host.analysis.execute, configure: async (registry, signal) => {
       await host.toolchain.configure(registry, signal); await host.mcp.configure(registry, signal);
     }, onApproval: host.approval ? request => {

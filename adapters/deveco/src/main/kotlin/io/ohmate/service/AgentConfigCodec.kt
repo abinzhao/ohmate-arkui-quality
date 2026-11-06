@@ -19,8 +19,14 @@ object AgentConfigCodec {
             automatic = selection.get("automatic").asBoolean, product = selection.get("product").asString,
             models = config.getAsJsonArray("models").map { element ->
                 val model = element.asJsonObject; val provider = model.getAsJsonObject("provider")
+                val capabilities = provider.getAsJsonObject("capabilities")
                 OhmatePreferences.ModelOptions(model.get("id").asString, model.get("name").asString,
-                    provider.get("endpoint").asString, provider.get("model").asString)
+                    provider.get("endpoint").asString, provider.get("model").asString,
+                    provider.get("type")?.takeUnless { it.isJsonNull }?.asString ?: "",
+                    provider.get("reasoning")?.takeUnless { it.isJsonNull }?.asString ?: "",
+                    capabilities?.get("tools")?.takeUnless { it.isJsonNull }?.asBoolean,
+                    capabilities?.get("reasoning")?.takeUnless { it.isJsonNull }?.asBoolean,
+                    capabilities?.get("contextTokens")?.takeUnless { it.isJsonNull }?.asInt)
             }.toMutableList(),
             activeModelId = config.get("activeModelId").asString,
             memory = config.getAsJsonObject("memory").get("text").asString,
@@ -47,8 +53,15 @@ object AgentConfigCodec {
             add(JsonObject().apply {
                 addProperty("id", model.id); addProperty("name", model.name)
                 add("provider", JsonObject().apply {
-                    addProperty("type", if (OhmatePreferences.isDeepSeek(model.endpoint)) "deepseek" else "local")
+                    addProperty("type", OhmatePreferences.providerType(model.endpoint, model.type))
                     addProperty("endpoint", model.endpoint); addProperty("model", model.model)
+                    if (model.reasoning.isNotBlank()) addProperty("reasoning", model.reasoning)
+                    if (model.tools != null || model.reasoningCapability != null || model.contextTokens != null)
+                        add("capabilities", JsonObject().apply {
+                            model.tools?.let { addProperty("tools", it) }
+                            model.reasoningCapability?.let { addProperty("reasoning", it) }
+                            model.contextTokens?.let { addProperty("contextTokens", it) }
+                        })
                 })
             })
         } })

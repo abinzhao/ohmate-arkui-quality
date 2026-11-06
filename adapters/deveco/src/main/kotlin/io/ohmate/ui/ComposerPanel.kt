@@ -10,15 +10,22 @@ import java.awt.event.*
 import javax.swing.*
 import javax.swing.event.DocumentEvent
 import javax.swing.event.DocumentListener
+import javax.swing.plaf.basic.BasicComboBoxUI
+import javax.swing.plaf.basic.BasicComboPopup
+import javax.swing.plaf.basic.ComboPopup
 
-private data class Suggestion(val label: String, val value: String, val file: Boolean = false) {
+private data class Suggestion(val label: String, val value: String, val file: Boolean = false, val skill: SkillChoice? = null) {
     override fun toString() = label
 }
 
+/** `/` 完成项：任务命令与已启用来源的 Skill 同列展示。 */
+data class SkillChoice(val key: String, val name: String, val description: String, val scope: String)
+
 class ComposerPanel(private val submit: () -> Unit, private val files: (String, (List<String>) -> Unit) -> Unit,
                     private val referenceFile: (String) -> Unit, private val removeReference: () -> Unit,
-                    selectModel: (String) -> Unit, cancel: () -> Unit = {},
-                    contextMenu: (JComponent) -> Unit = {}, projectMenu: (JComponent) -> Unit = {},
+                    selectModel: (String) -> Unit, private val loadSkills: (() -> Unit) -> List<SkillChoice>,
+                    cancel: () -> Unit = {},
+                    projectMenu: (JComponent) -> Unit = {},
                     moreMenu: (JComponent) -> Unit = {}) : WorkbenchSurface(24) {
     private val draft = ComposerDraft()
     private var focusWithin = false
@@ -55,12 +62,6 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         isVisible = false; putClientProperty("ohmate.ghost", false); putClientProperty("ohmate.round", true)
         putClientProperty("ohmate.compact", Dimension(32, 32))
     }
-    private val addContext = WorkbenchStyles.icon(WorkbenchIcons.get("add", 17, WorkbenchStyles.text), WorkbenchText.text("添加上下文", "Add context"),
-        "ohmate.add-context") { contextMenu(this) }.apply { putClientProperty("ohmate.compact", Dimension(30, 30)) }
-    private val divider = object : JComponent() {
-        override fun getPreferredSize() = JBUI.size(9, 16)
-        override fun paintComponent(g: Graphics) { g.color = WorkbenchStyles.line; g.fillRect(width / 2, 0, JBUI.scale(1), height) }
-    }
     /** 原型 scope-chip：显示分析范围（当前工程 / 所选产品），点击打开范围菜单。 */
     val scope = WorkbenchStyles.button(WorkbenchText.text("当前工程", "This project"), "ohmate.project-scope") { projectMenu(scopeAnchor()) }.apply {
         icon = WorkbenchIcons.get("folder", 13, WorkbenchStyles.accent); iconTextGap = JBUI.scale(5)
@@ -92,18 +93,86 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     var attachment: io.ohmate.service.TextAttachment? = null; private set
     private val attachmentLabel = WorkbenchStyles.label("", -2)
     private val attachmentChip = chip(attachmentLabel, "ohmate.remove-attachment") { attach(null) }
+    private fun skillTitle(skill: SkillChoice): String {
+        val scope = when (skill.scope) {
+            "project" -> WorkbenchText.text(" · 工程", " · Project")
+            "user" -> WorkbenchText.text(" · 用户", " · User")
+            else -> WorkbenchText.text(" · 内置", " · Built-in")
+        }
+        return "Skill · ${skill.name}$scope"
+    }
+    private fun modelName(item: Any?): String {
+        val value = item as? OhmatePreferences.ModelOptions ?: return WorkbenchText.text("不使用模型", "No model")
+        if (value.id.isEmpty()) return WorkbenchText.text("不使用模型", "No model")
+        return value.name.ifBlank { value.model }
+    }
+    /** 触发器和弹层都展示完整模型：显示名称 + 真实模型 ID，避免同名条目无法区分。 */
+    private fun modelLabel(item: Any?): String {
+        val value = item as? OhmatePreferences.ModelOptions ?: return modelName(item)
+        if (value.id.isEmpty()) return modelName(item)
+        val name = value.name.ifBlank { value.model }
+        return if (value.model.isNotBlank() && value.model != name) "$name · ${value.model}" else name
+    }
+    private fun modelRow(value: Any?, selected: Boolean): JComponent {
+        val item = value as? OhmatePreferences.ModelOptions
+        val noModel = item == null || item.id.isEmpty()
+        val name = if (noModel) WorkbenchText.text("不使用模型", "No model") else item?.name?.ifBlank { item.model }.orEmpty()
+        val id = item?.model.orEmpty().takeIf { !noModel && it.isNotBlank() && it != item?.name }
+        val line = JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(6), 0)).apply {
+            isOpaque = false
+            add(JLabel(WorkbenchIcons.get(if (noModel) "close" else "brand", 14,
+                if (noModel) WorkbenchStyles.tertiary else if (selected) WorkbenchStyles.accent else WorkbenchStyles.muted)))
+            add(JLabel(name).apply {
+                font = WorkbenchStyles.font(11.5f)
+                foreground = if (noModel) WorkbenchStyles.muted else WorkbenchStyles.text
+            })
+            if (id != null) add(JLabel("· $id").apply {
+                font = WorkbenchStyles.font(10.5f); foreground = WorkbenchStyles.tertiary
+            })
+        }
+        return object : JPanel(BorderLayout()) {
+            override fun getPreferredSize(): Dimension {
+                val size = super.getPreferredSize()
+                return Dimension(size.width + JBUI.scale(4), size.height)
+            }
+        }.apply {
+            isOpaque = false; border = JBUI.Borders.empty(4, 6); add(line, BorderLayout.CENTER)
+        }
+    }
+    /** 弹层宽度按最长模型名展开；宿主默认会把弹层压到触发器宽度并提前省略。 */
+    private inner class ModelPopup(owner: JComboBox<*>) : BasicComboPopup(owner as JComboBox<Any>) {
+        override fun show() {
+            if (!comboBox.isEnabled || comboBox.itemCount == 0) return
+            var width = comboBox.width
+            val renderer = comboBox.renderer
+            for (index in 0 until comboBox.itemCount) {
+                val cell = renderer.getListCellRendererComponent(list, comboBox.getItemAt(index), index, false, false)
+                if (cell is JComponent) width = maxOf(width, cell.preferredSize.width)
+            }
+            val screen = comboBox.graphicsConfiguration?.bounds
+            val target = minOf(width + JBUI.scale(8), (screen?.width ?: width) - JBUI.scale(24)).coerceAtLeast(comboBox.width)
+            super.show()
+            val height = minOf(preferredSize.height, (screen?.height ?: preferredSize.height) - JBUI.scale(24))
+            setPopupSize(target, height)
+            val location = locationOnScreen
+            val right = (screen?.x ?: 0) + (screen?.width ?: target) - target - JBUI.scale(8)
+            setLocation(minOf(location.x, right), location.y)
+            validate()
+        }
+    }
     val model = object : JComboBox<OhmatePreferences.ModelOptions>() {
         override fun updateUI() {
-            setUI(object : javax.swing.plaf.basic.BasicComboBoxUI() {
+            setUI(object : BasicComboBoxUI() {
                 override fun createArrowButton() = WorkbenchStyles.icon(WorkbenchIcons.get("chevron", 10), "", "", {}).apply {
                     isFocusable = false; putClientProperty("ohmate.ghost", true)
                 }
+                override fun createPopup(): ComboPopup = ModelPopup(comboBox as JComboBox<OhmatePreferences.ModelOptions>)
                 override fun paintCurrentValueBackground(g: Graphics, bounds: Rectangle, hasFocus: Boolean) {}
                 override fun paintCurrentValue(g: Graphics, bounds: Rectangle, hasFocus: Boolean) {
                     // 使用与宽度测量相同的字体，避免宿主 renderer 再应用内边距而提前省略。
                     g.font = comboBox.font; g.color = WorkbenchStyles.muted
                     val metrics = g.fontMetrics
-                    val label = comboBox.selectedItem?.toString() ?: WorkbenchText.text("不使用模型", "No model")
+                    val label = modelLabel(comboBox.selectedItem)
                     val available = (bounds.width - JBUI.scale(4)).coerceAtLeast(0)
                     var visible = label
                     if (metrics.stringWidth(visible) > available) {
@@ -130,9 +199,8 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             super.paintComponent(copy); copy.dispose()
         }
         override fun getPreferredSize(): Dimension {
-            val label = selectedItem?.toString() ?: WorkbenchText.text("不使用模型", "No model")
             val height = JBUI.scale(30)
-            return Dimension(maxOf(JBUI.scale(72), getFontMetrics(font).stringWidth(label) + height + JBUI.scale(24)), height)
+            return Dimension(maxOf(JBUI.scale(72), getFontMetrics(font).stringWidth(modelLabel(selectedItem)) + height + JBUI.scale(24)), height)
         }
         override fun getMinimumSize() = JBUI.size(60, 26)
     }.apply {
@@ -167,23 +235,21 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         }, BorderLayout.NORTH)
         inputRow.add(tags, BorderLayout.NORTH); inputRow.add(commandHost, BorderLayout.WEST)
         inputRow.add(inputScroll, BorderLayout.CENTER); add(inputRow, BorderLayout.CENTER)
-        // 原型 composer-toolbar：左侧 + | 范围 | 更多，右侧模型与发送；窄宽度时模型单独占一行，范围标签先收缩。
-        val leading = listOf(addContext, divider, scope, more)
+        // 原型 composer-toolbar：左侧范围与更多，右侧模型与发送；窄宽度时模型单独占一行，范围标签先收缩。
+        val leading = listOf(scope, more)
         val gap = { JBUI.scale(4) }
         val bottom = object : JPanel(null) {
             private fun trailingWidth() = send.preferredSize.width + if (stop.isVisible) stop.preferredSize.width + gap() else 0
             private fun visibleLeading(available: Int): List<JComponent> {
                 scope.text = WorkbenchText.text("当前工程", "This project")
                 val compact = available < leading.sumOf { it.preferredSize.width } + gap() * leading.size + trailingWidth() + JBUI.scale(8)
-                divider.isVisible = !compact; more.isVisible = !compact
+                more.isVisible = !compact
                 if (compact) scope.text = ""
-                addContext.isVisible = !compact || available >= scope.preferredSize.width + addContext.preferredSize.width + trailingWidth() + gap() * 3
                 return leading.filter { it.isVisible }
             }
             private fun separateModelRow(available: Int): Boolean {
-                val label = model.selectedItem?.toString() ?: WorkbenchText.text("不使用模型", "No model")
                 val readable = minOf(model.preferredSize.width,
-                    model.getFontMetrics(model.font).stringWidth(label) + model.preferredSize.height + JBUI.scale(20))
+                    model.getFontMetrics(model.font).stringWidth(modelLabel(model.selectedItem)) + model.preferredSize.height + JBUI.scale(20))
                 val visible = visibleLeading(available)
                 val controls = visible.sumOf { it.preferredSize.width } + gap() * visible.size + trailingWidth() + JBUI.scale(12)
                 return available < readable + controls
@@ -234,14 +300,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         bottom.add(send); add(bottom, BorderLayout.SOUTH)
         tags.add(fileChip); tags.add(skillChip); tags.add(attachmentChip); updateTags()
         model.addActionListener { if (!refreshing) selectModel((model.selectedItem as? OhmatePreferences.ModelOptions)?.id ?: "") }
-        val cell = DefaultListCellRenderer().apply { putClientProperty("html.disable", true) }
-        model.renderer = ListCellRenderer { list, value, index, selected, focus ->
-            cell.getListCellRendererComponent(list, value?.toString() ?: WorkbenchText.text("不使用模型", "No model"), index, selected, focus).apply {
-                font = WorkbenchStyles.font(10.5f); foreground = if (selected) WorkbenchStyles.text else WorkbenchStyles.muted
-                background = if (selected) WorkbenchStyles.selection else WorkbenchStyles.surface
-                if (this is JComponent) { isOpaque = index >= 0; border = JBUI.Borders.empty(3, 3) }
-            }
-        }
+        model.renderer = ListCellRenderer { _, value, _, selected, _ -> modelRow(value, selected) }
         popup.add(JBScrollPane(suggestions).apply {
             border = JBUI.Borders.empty(); horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
         })
@@ -277,7 +336,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
                 repaint()
             }
         }
-        listOf(command, model, send, addContext, scope, more).forEach { it.addFocusListener(focus) }
+        listOf(command, model, send, scope, more).forEach { it.addFocusListener(focus) }
         command.addInputMethodListener(object : InputMethodListener {
             override fun inputMethodTextChanged(event: InputMethodEvent) {
                 composingText = event.text?.let { it.endIndex - it.beginIndex > event.committedCharacterCount } == true
@@ -347,9 +406,17 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         if (next == null) { popup.isVisible = false; return }
         if (next.symbol == '/') {
             if ("/${next.query.trim()}" in choices.values) { popup.isVisible = false; return }
-            showSuggestions(choices.entries.filter { it.value.contains(next.query, true) || it.key.contains(next.query, true) ||
-                WorkbenchText.localize(it.key).contains(next.query, true) }
-                .map { Suggestion("${WorkbenchText.localize(it.key)}   ${it.value}", it.value) })
+            val query = next.query.trim()
+            val commands = choices.entries.filter { it.value.contains(query, true) || it.key.contains(query, true) ||
+                WorkbenchText.localize(it.key).contains(query, true) }
+                .map { Suggestion("${WorkbenchText.localize(it.key)}   ${it.value}", it.value) }
+            // `/` 同时检索已启用来源的 Skill；只列元数据，正文仍由 Runtime 在校验 hash 后读取。
+            val skills = loadSkills {
+                if (token == next && command.isFocusOwner && !completing) { token = null; complete() }
+            }.filter { query.isEmpty() || it.name.contains(query, true) || it.key.contains(query, true) ||
+                it.description.contains(query, true) }
+                .map { Suggestion(skillTitle(it), "", skill = it) }
+            showSuggestions(commands + skills)
         } else {
             popup.isVisible = false
             files(next.query.trimStart('"')) { paths ->
@@ -378,7 +445,11 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
                 draft.selectFile(selected.value); inlineFile = null
                 showReference(selected.value, WorkbenchText.text("正在加载文件…", "Loading file…"))
                 referenceFile(selected.value)
+            } else if (selected.skill != null) {
+                draft.removeCommand(); task.selectedIndex = -1
+                chooseSkill(selected.skill.key, selected.skill.name)
             } else {
+                if (skillKey != null) chooseSkill(null, "")
                 draft.selectCommand(selected.value)
                 task.selectedItem = choices.entries.firstOrNull { it.value == selected.value }?.key
             }
@@ -388,6 +459,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     fun choose(action: String) {
         val entry = choices.entries.firstOrNull { it.value == action } ?: return
         completing = true; popup.isVisible = false; token = null; completionGeneration++
+        if (skillKey != null) chooseSkill(null, "")
         draft.selectCommand(action); task.selectedItem = entry.key
         updateTags()
         completing = false; command.requestFocusInWindow()

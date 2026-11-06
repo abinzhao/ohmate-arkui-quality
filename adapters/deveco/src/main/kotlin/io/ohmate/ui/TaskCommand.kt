@@ -6,8 +6,8 @@ data class TaskCommand(val action: String, val file: String? = null, val prompt:
     companion object {
         val choices = linkedMapOf("工程扫描" to "/scan project", "当前文件" to "/scan current",
             "组件文档" to "/docs", "Crash 分析" to "/crash", "工程配置" to "/context",
-            "质量接入" to "/integration", "构建检查" to "/build", "设置" to "/settings",
-            "工程记忆" to "/memory", "工程规则" to "/rules", "问答分析" to "/ask", "取消任务" to "/cancel", "重新执行" to "/retry")
+            "质量接入" to "/integration", "构建检查" to "/build", "问答分析" to "/ask",
+            "取消任务" to "/cancel", "重新执行" to "/retry")
         fun completion(text: String, caret: Int): CompletionToken? {
             val end = caret.coerceIn(0, text.length)
             val prefix = text.substring(0, end)
@@ -45,10 +45,7 @@ data class TaskCommand(val action: String, val file: String? = null, val prompt:
                 "/crash" -> "crash"
                 "/cancel" -> "cancel"
                 "/retry" -> "retry"
-                "/settings" -> "settings"
-                "/memory" -> "memory"
-                "/rules" -> "rules"
-                else -> error("未知命令；输入 / 选择，或直接输入问题进行分析")
+                else -> error("未知命令；输入 / 选择任务或 Skill，或直接输入问题进行分析")
             }
             return TaskCommand(action, file)
         }

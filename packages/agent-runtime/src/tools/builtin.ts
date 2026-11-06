@@ -5,7 +5,8 @@ import { EvidenceLedger } from '../context/evidence.js';
 import { boundedString } from '../context/bounds.js';
 import { SourceReader, sourcePath } from './source.js';
 import { ToolRegistry, type ToolHandler, type ToolOutput, type ToolRegistryOptions } from './registry.js';
-import { defaultCrashModel } from '../providers/index.js';
+import { resolveCrashModel } from '../providers/index.js';
+import { runDiagnosis } from '../diagnosis.js';
 
 const stringSchema = (maxLength: number) => ({ type: 'string', minLength: 1, maxLength });
 function completeness(run: QualityRun, data: unknown): ToolOutput {
@@ -22,10 +23,11 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
   sources: SourceReader, ledger: EvidenceLedger, options: ToolRegistryOptions = {}): void {
   const loadKnowledge = async () => typeof knowledge === 'function' ? knowledge() : knowledge;
   const analyze = options.analysis ?? ((task, payload, signal) => executeTask(task, { ...payload, signal }));
-  const add = (id: string, description: string, properties: Record<string, unknown>, required: string[], handler: ToolHandler) =>
+  const add = (id: string, description: string, properties: Record<string, unknown>, required: string[], handler: ToolHandler,
+    timeoutMs = 180000) =>
     tools.register({ id, version: CORE_VERSION, description,
       inputSchema: { type: 'object', additionalProperties: false, properties, required }, outputSchema: {},
-      effect: 'read', requiredCapabilities: [], timeoutMs: 180000, outputLimit: 1024 * 1024, resourceLocks: [] }, handler);
+      effect: 'read', requiredCapabilities: [], timeoutMs, outputLimit: 1024 * 1024, resourceLocks: [] }, handler);
   if (options.artifacts) add('evidence.read', '按范围读取本轮观察原文；验证产物hash', { callId: stringSchema(128),
     offset: { type: 'integer', minimum: 0, maximum: 1048576 }, length: { type: 'integer', minimum: 1, maximum: 12000 } },
   ['callId'], async args => {
@@ -107,15 +109,39 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
     return completeness(result, { status: result.status, sourceMode: 'arkui-body', findings: result.findings,
       coverage: result.data, missing: result.missing, errors: result.errors });
   });
-  add('crash.analyze', '解析用户或工具提供的崩溃日志', { text: stringSchema(32000) }, ['text'], async (args, signal) => {
-    const transport = defaultCrashModel();
+  add('crash.analyze', '解析用户或工具提供的崩溃日志；modelPolicy=none 时不读取任何模型凭据', {
+    text: stringSchema(32000), modelPolicy: { enum: ['none'] }
+  }, ['text'], async (args, signal) => {
+    const policy = options.modelPolicy === 'none' || args.modelPolicy === 'none' ? 'none' : undefined;
+    const transport = resolveCrashModel(policy);
     const result = await crash({ projectRoot: input.projectRoot, text: ledger.diagnosticText(args.text), signal,
       ...(transport ? { modelTransport: transport } : {}) }, await loadKnowledge());
     const data = result.data;
     return completeness(result, { facts: data.facts, candidates: data.candidates, reproduction: data.reproduction,
+      modelPolicy: policy ?? 'default',
       problemReferences: data.problemReferences, articleReferences: data.articleReferences,
       missing: result.missing, errors: result.errors });
   });
+  add('diagnosis.run', '无模型统一诊断：工程静态扫描、资源生命周期、依赖质量与显式崩溃日志；返回覆盖、结论与缺口', {
+    product: stringSchema(200),
+    changedFiles: { type: 'array', maxItems: 5000, items: stringSchema(1024) },
+    crashText: { type: 'string', minLength: 1, maxLength: 2097152 },
+    artifact: { type: 'object', additionalProperties: false, required: ['operation', 'input'],
+      properties: { operation: { enum: ['heap', 'trace', 'freeze', 'fd'] }, input: stringSchema(4096), baseline: stringSchema(4096) } }
+  }, [], async (args, signal) => {
+    const report = await runDiagnosis(analyze, {
+      projectRoot: input.projectRoot,
+      product: typeof args.product === 'string' ? args.product : input.product,
+      ...(Array.isArray(args.changedFiles) ? { changedFiles: args.changedFiles as string[] } : {}),
+      ...(typeof args.crashText === 'string' ? { crashText: args.crashText } : {}),
+      ...(args.artifact && typeof args.artifact === 'object' ?
+        { artifact: args.artifact as { operation: 'heap' | 'trace' | 'freeze' | 'fd'; input: string; baseline?: string } } : {}),
+      signal
+    });
+    return { data: report, status: report.status === 'completed' ? 'completed' :
+      report.status === 'cancelled' ? 'cancelled' : report.status === 'failed' ? 'failed' : 'incomplete',
+      missing: report.missing };
+  }, 600000);
   for (const name of ['diagnostics.analyze', 'build.analyze']) add(name, '提取已知日志中的错误与性能信号',
     { text: stringSchema(32000) }, ['text'], async args => ({ data: analyzeDiagnostics(ledger.diagnosticText(args.text), await loadKnowledge()) }));
 }

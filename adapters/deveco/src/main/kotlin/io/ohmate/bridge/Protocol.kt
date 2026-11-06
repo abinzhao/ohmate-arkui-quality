@@ -6,7 +6,7 @@ import java.security.MessageDigest
 
 object Protocol {
     const val MAX_BYTES = 8 * 1024 * 1024
-    const val VERSION = "2.0"
+    const val VERSION = "2.1"
     fun hash(text: String): String = hash(text.toByteArray(Charsets.UTF_8))
     fun hash(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
         .digest(bytes).joinToString("") { "%02x".format(it) }
@@ -47,7 +47,7 @@ object Protocol {
                 require(obj.has("identity") && obj.get("payload")?.isJsonObject == true)
                 require(integer(obj, "sequence") in 1..9007199254740991L)
                 require(string(obj, "status") in setOf("queued", "running", "completed", "incomplete", "failed", "cancelled"))
-                require(string(obj, "phase") in setOf("context", "model", "tool", "approval", "compacting", "verifying", "idle"))
+                require(string(obj, "phase") in setOf("context", "model", "reasoning", "tool", "approval", "compacting", "verifying", "idle"))
             }
             "result" -> {
                 require(obj.has("identity"))

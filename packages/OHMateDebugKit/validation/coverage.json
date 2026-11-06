@@ -20,15 +20,15 @@
     "CAP-06": ["governance.mjs", "native", "device"], "CAP-07": ["governance.mjs", "deep.mjs", "device"],
     "POWER": ["governance.mjs", "deep.mjs", "device"],
     "F01": ["knowledge.mjs", "knowledge-source.mjs", "knowledge-search.mjs", "rules.mjs", "bridge.mjs"], "F02": ["repair.mjs", "rules.mjs", "toolchain.mjs", "device"],
-    "F03": ["repair.mjs", "rules.mjs", "knowledge-issues.mjs", "agent-runtime.mjs", "heavy.mjs", "deep.mjs"], "F04": ["toolchain.mjs", "tool-integration"],
+    "F03": ["repair.mjs", "rules.mjs", "knowledge-issues.mjs", "agent-runtime.mjs", "model-stream.mjs", "heavy.mjs", "deep.mjs", "diagnosis.mjs"], "F04": ["toolchain.mjs", "tool-integration"],
     "F05": ["regression.mjs", "docs.mjs", "toolchain.mjs", "tool-integration"], "F06": ["toolchain.mjs", "device"],
     "F07": ["toolchain.mjs", "device"], "F08": ["toolchain.mjs", "device"],
     "F09": ["extensions.mjs", "extension-install.mjs", "agent-runtime.mjs"], "F10": ["toolchain.mjs"],
-    "F11": ["mcp.mjs", "mcp-server.mjs", "cli.mjs", "external-agent"], "F12": ["contracts.mjs", "bridge.mjs", "agent-runtime.mjs", "cli.mjs"],
+    "F11": ["mcp.mjs", "mcp-server.mjs", "cli.mjs", "external-agent"], "F12": ["contracts.mjs", "bridge.mjs", "agent-runtime.mjs", "model-stream.mjs", "evidence.mjs", "cli.mjs"],
     "F13": ["config.mjs", "bridge.mjs", "memory.mjs", "native"], "F14": ["extensions.mjs", "extension-install.mjs", "workbench.mjs", "mcp.mjs"],
     "F15": ["evolution.mjs", "memory.mjs", "cli.mjs", "bridge.mjs", "native"], "F16": ["extensions.mjs", "agent-integrations.mjs", "runtime-install.mjs", "external-agent"],
     "F17": ["extensions.mjs", "extension-install.mjs", "agent-integrations.mjs", "mcp.mjs", "cli.mjs", "external-agent"], "F18": ["boundaries.mjs", "native"],
-    "F19": ["native"], "F20": ["providers.mjs", "config.mjs", "bridge.mjs", "native"],
+    "F19": ["native"], "F20": ["providers.mjs", "diagnosis.mjs", "config.mjs", "bridge.mjs", "native"],
     "F21": ["runtime-install.mjs", "environment.mjs", "distribution.mjs", "repository.mjs", "distribution"], "F22": ["all"]
   },
   "ui": {

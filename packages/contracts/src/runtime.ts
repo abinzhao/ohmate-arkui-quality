@@ -3,12 +3,12 @@ import legacy from './schema.json' with { type: 'json' };
 import { canTransition, stableHash, MAX_MESSAGE_BYTES } from './identity.js';
 import type { RunStatus, QualityRun, Evidence, TaskType } from './index.js';
 
-export const RUNTIME_PROTOCOL_VERSION = '2.0';
+export const RUNTIME_PROTOCOL_VERSION = '2.1';
 export const AGENT_STORAGE_VERSION = 1;
-export type AgentPhase = 'context' | 'model' | 'tool' | 'approval' | 'compacting' | 'verifying' | 'idle';
+export type AgentPhase = 'context' | 'model' | 'reasoning' | 'tool' | 'approval' | 'compacting' | 'verifying' | 'idle';
 export interface InputIdentity { threadId: string; turnId: string; generation: number; inputHash: string }
 export interface RuntimeMessage {
-  schemaVersion: '2.0'; requestId: string;
+  schemaVersion: '2.1'; requestId: string;
   messageType: 'hello' | 'request' | 'event' | 'result' | 'error' | 'cancel' | 'cancelled' | 'steer' | 'approve';
   taskType?: TaskType | 'runtime'; identity?: InputIdentity; sequence?: number;
   status?: RunStatus; phase?: AgentPhase; payload?: Record<string, unknown>;
@@ -16,10 +16,42 @@ export interface RuntimeMessage {
 }
 export interface ModelCapabilities {
   structuredOutput: boolean; toolCalling: boolean; streaming: boolean; inputModalities: ('text' | 'image' | 'audio' | 'video')[];
-  reasoningLevels: ('auto' | 'low' | 'medium' | 'high')[]; contextTokens: number | null;
+  reasoningLevels: ('auto' | 'low' | 'medium' | 'high' | 'max')[]; contextTokens: number | null;
   verification: { method: string; verifiedAt: string | null };
 }
-export interface ProviderConfig { type: 'local' | 'deepseek'; endpoint: string; model: string }
+/** 工具结果的回传身份；一次响应可包含多个工具调用，按 id 独立累积。 */
+export interface ModelToolCall { id: string; name: string; arguments: string }
+/**
+ * 模型消息只存在于内存循环中。`reasoning` 是 Provider 协议续接状态，不写入报告、日志或记忆；
+ * 展示用推理摘要通过流事件输出，长度有界。
+ */
+export interface ModelMessage {
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  content: string;
+  toolCallId?: string;
+  toolCalls?: ModelToolCall[];
+  reasoning?: string;
+}
+export interface ModelToolSpec { name: string; description: string; parameters: Record<string, unknown> }
+export type ModelStreamEvent =
+  | { type: 'start' }
+  | { type: 'text-delta'; text: string }
+  | { type: 'reasoning-delta'; text: string }
+  /** Provider 私有续接状态（如 DeepSeek reasoning_content、Anthropic thinking signature），只进入内存消息。 */
+  | { type: 'reasoning-state'; state: string }
+  | { type: 'tool-call-start'; id: string; name: string }
+  | { type: 'tool-call-delta'; id: string; arguments: string }
+  | { type: 'tool-call-end'; id: string; name: string; arguments: string }
+  | { type: 'usage'; inputTokens: number | null; outputTokens: number | null }
+  | { type: 'finish'; reason: 'stop' | 'tool-calls' | 'length' | 'error' };
+export type ProviderKind = 'local' | 'deepseek' | 'anthropic';
+export type ReasoningLevel = 'off' | 'low' | 'medium' | 'high' | 'max';
+/** 用户显式覆盖适配器默认能力；未声明时沿用适配器表。 */
+export interface ProviderCapabilityOverrides { tools?: boolean; reasoning?: boolean; contextTokens?: number | null }
+export interface ProviderConfig {
+  type: ProviderKind; endpoint: string; model: string;
+  reasoning?: ReasoningLevel; capabilities?: ProviderCapabilityOverrides;
+}
 export interface ModelSnapshot { config: ProviderConfig; capabilities: ModelCapabilities; configRevision: number; identity: string }
 export type ToolEffect = 'read' | 'build' | 'capture' | 'install' | 'ide-edit';
 export interface ToolDescriptor {
@@ -74,7 +106,7 @@ export const runtimeMessageSchema = {
       properties: { threadId: id, turnId: id, generation: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
         inputHash: { type: 'string', pattern: '^[a-f0-9]{64}$' } } },
     sequence: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER }, status: { enum: statuses },
-    phase: { enum: ['context', 'model', 'tool', 'approval', 'compacting', 'verifying', 'idle'] },
+    phase: { enum: ['context', 'model', 'reasoning', 'tool', 'approval', 'compacting', 'verifying', 'idle'] },
     payload: object, result: { $ref: '#/$defs/qualityRun' },
     error: { type: 'object', additionalProperties: false, required: ['code', 'message'],
       properties: { code: { type: 'string', maxLength: 100 }, message: { type: 'string', maxLength: 2000 } } }

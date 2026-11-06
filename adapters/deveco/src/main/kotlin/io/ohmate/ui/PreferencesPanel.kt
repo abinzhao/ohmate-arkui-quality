@@ -9,6 +9,7 @@ import io.ohmate.service.OhmatePreferences
 import java.awt.*
 import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
+import java.util.UUID
 import javax.swing.*
 import javax.swing.filechooser.FileNameExtensionFilter
 
@@ -18,7 +19,9 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
                        private val request: (JsonObject) -> Unit = {},
                        private val chooseSkill: (String, String) -> Unit = { _, _ -> },
                        private val importExtension: () -> Unit = {},
-                       projectRoot: String = "") : JPanel(BorderLayout()) {
+                       projectRoot: String = "",
+                       private val probe: (JsonObject) -> java.util.concurrent.CompletableFuture<JsonObject> =
+                           { java.util.concurrent.CompletableFuture.failedFuture(IllegalStateException("连接测试不可用")) }) : JPanel(BorderLayout()) {
     private fun text(zh: String, en: String) = WorkbenchText.text(zh, en)
     private fun input(id: String) = object : JTextField() {
         override fun updateUI() { super.updateUI(); font = WorkbenchStyles.font(12f) }
@@ -28,13 +31,14 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
         border = JBUI.Borders.compound(JBUI.Borders.customLine(WorkbenchStyles.line), JBUI.Borders.empty(6, 8))
     }
     /**
-     * 服务商预设只提供数字回环或 DeepSeek 官方地址，沿用模型传输的既有边界；
+     * 服务商预设只提供数字回环或官方 HTTPS 地址，沿用模型传输的既有边界；
      * 本地预设仅填充 OpenAI 兼容的 /v1 地址，模型 ID 由用户按实际服务填写。
      */
     private data class ModelPreset(val id: String, val label: String, val name: String,
                                    val endpoint: String, val model: String)
     private val modelPresets = listOf(
         ModelPreset("deepseek", text("DeepSeek 官方", "DeepSeek"), "DeepSeek", "https://api.deepseek.com", "deepseek-flash"),
+        ModelPreset("anthropic", "Anthropic", "Anthropic", "https://api.anthropic.com", ""),
         ModelPreset("ollama", "Ollama", "Ollama", "http://127.0.0.1:11434/v1", ""),
         ModelPreset("lmstudio", "LM Studio", "LM Studio", "http://127.0.0.1:1234/v1", ""),
         ModelPreset("vllm", "vLLM", "vLLM", "http://127.0.0.1:8000/v1", ""),
@@ -46,6 +50,7 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
     val endpoint = input("ohmate.settings-endpoint")
     val model = input("ohmate.settings-model")
     val modelName = input("ohmate.settings-model-name")
+    private val contextTokens = input("ohmate.settings-model-context")
     val modelChoice = object : JComboBox<OhmatePreferences.ModelOptions>() {
         override fun getMinimumSize() = Dimension(0, preferredSize.height)
     }.apply {
@@ -55,7 +60,13 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
             init { putClientProperty("html.disable", true) }
             override fun getListCellRendererComponent(list: JList<*>?, value: Any?, index: Int, selected: Boolean, focus: Boolean): Component {
                 val label = super.getListCellRendererComponent(list, value, index, selected, focus) as JLabel
-                label.text = (value as? OhmatePreferences.ModelOptions)?.name ?: text("暂无模型", "No models")
+                val item = value as? OhmatePreferences.ModelOptions
+                val name = item?.name?.ifBlank { item.model }.orEmpty()
+                label.text = when {
+                    item == null -> text("暂无模型", "No models")
+                    item.model.isBlank() || item.model == name -> name
+                    else -> "$name · ${item.model}"
+                }
                 return label
             }
         }
@@ -630,13 +641,23 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
                 gap(this)
                 add(JPanel(WrapLayout().apply { hgap = JBUI.scale(6); vgap = JBUI.scale(6) }).apply {
                     isOpaque = false; alignmentX = 0f
-                    add(WorkbenchStyles.tag(if (OhmatePreferences.isDeepSeek(item.endpoint))
-                        text("DeepSeek 官方", "DeepSeek official") else text("OpenAI 兼容 · 本地", "OpenAI-compatible · local")))
+                    add(WorkbenchStyles.tag(when {
+                        OhmatePreferences.isDeepSeek(item.endpoint) -> text("DeepSeek 官方", "DeepSeek official")
+                        OhmatePreferences.isAnthropic(item.endpoint) -> text("Anthropic 官方", "Anthropic official")
+                        else -> text("OpenAI 兼容 · 本地", "OpenAI-compatible · local")
+                    }))
+                    if (item.tools == true) add(WorkbenchStyles.tag(text("原生工具", "Native tools")))
+                    if (item.reasoning.isNotBlank())
+                        add(WorkbenchStyles.tag(text("推理 ${item.reasoning}", "Reasoning ${item.reasoning}")))
+                    if (item.tools != null || item.reasoningCapability != null || item.contextTokens != null)
+                        add(WorkbenchStyles.tag(text("能力覆盖", "Capability override")))
                     if (active) add(WorkbenchStyles.tag(text("当前模型", "Active")))
                 })
                 gap(this)
-                val address = runCatching { OhmatePreferences.validate("", item.endpoint, item.model); item.endpoint }
-                    .getOrElse { text("地址无效，请编辑", "Invalid endpoint. Please edit.") }
+                val address = runCatching {
+                    OhmatePreferences.validate("", item.endpoint, item.model, item.type, item.reasoning,
+                        item.tools, item.reasoningCapability, item.contextTokens); item.endpoint
+                }.getOrElse { text("地址或能力无效，请编辑", "Invalid endpoint or capabilities. Please edit.") }
                 add(WorkbenchStyles.note("${item.model}\n$address"))
                 gap(this)
                 add(actions(
@@ -682,6 +703,29 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
         editor.accessibleContext.accessibleName = label
         gap(form)
     }
+    private fun choice(form: JPanel, label: String, editor: JComboBox<*>) {
+        form.add(WorkbenchStyles.label(label, -1).apply { foreground = WorkbenchStyles.muted })
+        form.add(Box.createVerticalStrut(JBUI.scale(4)))
+        form.add(fullWidth(JPanel(BorderLayout()).apply { isOpaque = false; add(editor) }))
+        editor.accessibleContext.accessibleName = label
+        gap(form)
+    }
+    private fun toolsOf(choice: JComboBox<*>): Boolean? = when (choice.selectedIndex) { 1 -> true; 2 -> false; else -> null }
+    private fun reasoningOf(choice: JComboBox<*>): String = when (choice.selectedIndex) {
+        1 -> "off"; 2 -> "low"; 3 -> "medium"; 4 -> "high"; 5 -> "max"; else -> ""
+    }
+    /** 连接测试只携带表单当前值，不读取或写入已保存配置。 */
+    private fun providerJson(item: OhmatePreferences.ModelOptions?, reasoning: String, tools: Boolean?,
+                             context: Int?): JsonObject = JsonObject().apply {
+        addProperty("type", OhmatePreferences.providerType(endpoint.text.trim(), item?.type ?: ""))
+        addProperty("endpoint", endpoint.text.trim()); addProperty("model", model.text.trim())
+        if (reasoning.isNotBlank()) addProperty("reasoning", reasoning)
+        val capabilities = JsonObject()
+        tools?.let { capabilities.addProperty("tools", it) }
+        item?.reasoningCapability?.let { capabilities.addProperty("reasoning", it) }
+        context?.let { capabilities.addProperty("contextTokens", it) }
+        if (capabilities.size() > 0) add("capabilities", capabilities)
+    }
     private fun dialogForm() = JPanel().apply {
         isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS); border = JBUI.Borders.empty(4)
     }
@@ -719,17 +763,63 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
             applying = false
         }
         field(form, text("显示名称", "Display name"), modelName)
-        field(form, text("模型地址 · 本地 / DeepSeek", "Endpoint · Local / DeepSeek"), endpoint)
+        field(form, text("模型地址 · 本地 / DeepSeek / Anthropic", "Endpoint · Local / DeepSeek / Anthropic"), endpoint)
         field(form, text("模型 ID", "Model ID"), model)
+        val toolsChoice = JComboBox(arrayOf(text("默认", "Default"), text("启用", "Enabled"), text("禁用", "Disabled"))).apply {
+            name = "ohmate.settings-model-tools"; font = WorkbenchStyles.font(12f)
+            selectedIndex = when (item?.tools) { true -> 1; false -> 2; else -> 0 }
+        }
+        val reasoningChoice = JComboBox(arrayOf(text("默认", "Default"), text("关闭", "Off"), "low", "medium", "high", "max")).apply {
+            name = "ohmate.settings-model-reasoning"; font = WorkbenchStyles.font(12f)
+            selectedIndex = when (item?.reasoning) {
+                "off" -> 1; "low" -> 2; "medium" -> 3; "high" -> 4; "max" -> 5; else -> 0
+            }
+        }
+        choice(form, text("原生工具调用", "Native tool calling"), toolsChoice)
+        choice(form, text("推理档位", "Reasoning level"), reasoningChoice)
+        contextTokens.text = item?.contextTokens?.toString().orEmpty()
+        field(form, text("上下文上限（可选）", "Context tokens (optional)"), contextTokens)
+        val explicit = item?.tools != null || item?.reasoningCapability != null || item?.contextTokens != null
+        form.add(WorkbenchStyles.note(text(
+            "能力来源：${if (explicit) "显式覆盖" else "适配器默认"}",
+            "Capability source: ${if (explicit) "explicit override" else "adapter default"}")))
+        form.add(actions(WorkbenchStyles.button(text("测试连接", "Test connection"), "ohmate.settings-model-probe") {
+            val reasoning = reasoningOf(reasoningChoice)
+            val tools = toolsOf(toolsChoice)
+            val rawContext = contextTokens.text.trim()
+            val context = rawContext.toIntOrNull()
+            val invalid = when {
+                rawContext.isNotEmpty() && context == null -> text("上下文上限必须是整数", "Context tokens must be an integer")
+                context != null && context !in 1..10_000_000 -> text("上下文上限需在 1–10000000", "Context tokens must be 1–10000000")
+                model.text.isBlank() -> text("请填写模型 ID", "Model ID is required")
+                else -> null
+            }
+            if (invalid != null) { error.text = invalid } else {
+                error.text = text("正在测试连接…", "Testing connection…")
+                probe(providerJson(item, reasoning, tools, context)).whenComplete { result, failure ->
+                    SwingUtilities.invokeLater {
+                        error.text = if (failure != null)
+                            text("连接测试失败：${failure.message ?: "未知错误"}", "Connection test failed: ${failure.message ?: "unknown"}")
+                        else text("连接成功 · ${result.get("latencyMs")?.asLong ?: 0}ms · 工具=${if (result.get("tools")?.asBoolean == true) "是" else "否"}",
+                            "Connected · ${result.get("latencyMs")?.asLong ?: 0}ms · tools=${if (result.get("tools")?.asBoolean == true) "yes" else "no"}")
+                    }
+                }
+            }
+        }))
         form.add(activeModel); gap(form)
-        form.add(WorkbenchStyles.note(text("OpenAI 兼容服务使用 127.0.0.1 / ::1 的 /v1 地址；DeepSeek 仅允许 https://api.deepseek.com（可带 /v1）。\n凭据读取 DEEPSEEK_API_KEY，或 macOS 钥匙串 io.ohmate.deepseek / default；不要把 API key 填入此表单。选用后会发送脱敏上下文至所选服务。",
-            "OpenAI-compatible servers use a 127.0.0.1 / ::1 /v1 endpoint; DeepSeek must be the official https://api.deepseek.com host (optional /v1).\nCredentials come from DEEPSEEK_API_KEY or macOS Keychain io.ohmate.deepseek / default. Do not enter an API key here. Redacted context is sent to the selected service.")))
+        form.add(WorkbenchStyles.note(text("OpenAI 兼容服务使用 127.0.0.1 / ::1 的 /v1 地址；DeepSeek 仅允许 https://api.deepseek.com（可带 /v1）；Anthropic 仅允许 https://api.anthropic.com 或数字回环。\n凭据读取 DEEPSEEK_API_KEY / ANTHROPIC_API_KEY，或 macOS 钥匙串 io.ohmate.deepseek / default；不要把 API key 填入此表单。选用后会发送脱敏上下文至所选服务。",
+            "OpenAI-compatible servers use a 127.0.0.1 / ::1 /v1 endpoint; DeepSeek must be the official https://api.deepseek.com host (optional /v1); Anthropic allows the official host or a loopback endpoint.\nCredentials come from DEEPSEEK_API_KEY / ANTHROPIC_API_KEY or macOS Keychain io.ohmate.deepseek / default. Do not enter an API key here. Redacted context is sent to the selected service.")))
         showEditor("model", when {
             id != null -> text("编辑模型", "Edit model")
             focusUrl -> text("按 URL 添加模型", "Add model by URL")
             else -> text("添加模型", "Add model")
         }, form, if (focusUrl) endpoint else modelName) {
-            state.proposeModel(id, modelName.text, endpoint.text, model.text, activeModel.isSelected)
+            val rawContext = contextTokens.text.trim()
+            state.proposeModel(OhmatePreferences.ModelOptions(
+                id ?: UUID.randomUUID().toString(), modelName.text, endpoint.text, model.text,
+                item?.type ?: "", reasoningOf(reasoningChoice), toolsOf(toolsChoice),
+                item?.reasoningCapability, if (rawContext.isEmpty()) null else rawContext.toIntOrNull()
+            ), activeModel.isSelected)
         }
         val edited = state.snapshot().models.firstOrNull { next ->
             if (id == null) options.models.none { it.id == next.id } else next.id == id

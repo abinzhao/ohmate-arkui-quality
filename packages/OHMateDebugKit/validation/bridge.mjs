@@ -32,7 +32,7 @@ test('real stdio Bridge2 shares config revisions and rejects forged operations',
       while ((i = buffer.indexOf('\n')) >= 0) {
         const message = JSON.parse(buffer.slice(0, i)); buffer = buffer.slice(i + 1);
         if (message.payload?.agentEvent?.phase === 'approval-request' && approvalDecision) child.stdin.write(JSON.stringify({
-          schemaVersion: '2.0', requestId: message.requestId, identity: message.identity, messageType: 'approve',
+          schemaVersion: '2.1', requestId: message.requestId, identity: message.identity, messageType: 'approve',
           payload: { ticketId: message.payload.agentEvent.approval.id, decision: approvalDecision }
         }) + '\n');
         const callback = pending.get(message.requestId);
@@ -53,11 +53,11 @@ test('real stdio Bridge2 shares config revisions and rejects forged operations',
       messages.slice().forEach(accept);
     });
     const hello = (await wait('hello')).at(-1);
-    assert.equal(hello.schemaVersion, '2.0');
+    assert.equal(hello.schemaVersion, '2.1');
     validateRuntimeMessage(JSON.stringify(hello));
     const send = async (id, payload, taskType = 'runtime') => {
       const response = wait(id);
-      child.stdin.write(JSON.stringify({ schemaVersion: '2.0', requestId: id, messageType: 'request', taskType,
+      child.stdin.write(JSON.stringify({ schemaVersion: '2.1', requestId: id, messageType: 'request', taskType,
         identity: { threadId: 'config', turnId: id, generation: 0, inputHash: contentHash(JSON.stringify(payload)) }, payload }) + '\n');
       const messages = await response;
       messages.forEach(m => validateRuntimeMessage(JSON.stringify(m)));
@@ -228,7 +228,7 @@ test('real Bridge steers an active Agent and emits an ordered stream for IDE and
     });
     await until(e => e.messageType === 'hello');
     const identity = { threadId: 'thread', turnId: 'turn', generation: 4, inputHash: contentHash('bridge-agent') };
-    const send = value => child.stdin.write(JSON.stringify({ schemaVersion: '2.0', requestId: 'agent', identity, ...value }) + '\n');
+    const send = value => child.stdin.write(JSON.stringify({ schemaVersion: '2.1', requestId: 'agent', identity, ...value }) + '\n');
     send({ messageType: 'request', taskType: 'agent', payload: { projectRoot: temp,
       prompt: '分析需求', provider: { type: 'local', endpoint: `http://127.0.0.1:${server.address().port}/v1`, model: 'fixture' },
       configRevision: 4 } });

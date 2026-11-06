@@ -151,8 +151,14 @@ export function migrateLegacyOptions(value: unknown): ProjectAgentConfig {
   });
   result.activeModelId = selected !== 'trae-cli' && result.models.some(m => m.id === selected) ? selected : '';
   result.memory = { text: v.memory === undefined ? '' : v.memory as string, enabled: v.memoryEnabled === true };
-  const projectText = v.rules === undefined ? '' : v.rules as string;
-  result.rules = { entries: projectText ? [{ id: 'project-rules', title: '工程规则', text: projectText, enabled: v.rulesEnabled === true }] : [] };
+  // 新版本 Options 序列化为 RuleOptions 列表；旧文件只有一段 rules 正文。
+  // 空列表通常表示旧版本尚未配置全局规则；保留产品内置默认规则。
+  if (Array.isArray(v.globalRules) && v.globalRules.length) result.globalRules = { entries: v.globalRules as RuleEntry[] };
+  if (Array.isArray(v.rules)) result.rules = { entries: v.rules as RuleEntry[] };
+  else {
+    const projectText = v.rules === undefined ? '' : v.rules as string;
+    result.rules = { entries: projectText ? [{ id: 'project-rules', title: '工程规则', text: projectText, enabled: v.rulesEnabled === true }] : [] };
+  }
   if (v.nodePath !== undefined) result.tools.nodePath = v.nodePath as string;
   if (v.product !== undefined) result.selection.product = v.product as string;
   if (v.automatic !== undefined) result.selection.automatic = v.automatic as boolean;

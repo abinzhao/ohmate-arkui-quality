@@ -1,5 +1,4 @@
-import { contentHash, type ArtifactReference } from '@ohmate/contracts';
-import type { AgentMessage } from '../providers/decision.js';
+import { contentHash, type ArtifactReference, type ModelMessage } from '@ohmate/contracts';
 import { AGENT_BUDGET, limited } from './bounds.js';
 
 interface Observation { id: string; tool: string; status: string; observation: string; artifacts?: ArtifactReference[] }
@@ -8,8 +7,8 @@ export class ContextWindow {
   private compactions = 0;
   private summaries = 0;
   constructor(private readonly goalIndex: number) {}
-  async fit(messages: AgentMessage[], observations: Observation[],
-    summarize?: (messages: AgentMessage[]) => Promise<string>): Promise<ContextUsage> {
+  async fit(messages: ModelMessage[], observations: Observation[],
+    summarize?: (messages: ModelMessage[]) => Promise<string>): Promise<ContextUsage> {
     let text = JSON.stringify(messages), compacted = false;
     if (text.length >= AGENT_BUDGET.contextChars * 0.8) {
       compacted = true; this.compactions++;

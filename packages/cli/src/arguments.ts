@@ -1,9 +1,10 @@
 const definitions: Record<string, { flags?: string; values?: string; min?: number; max?: number }> = {
   doctor: {}, scan: { values: 'file product' },
+  diagnose: { values: 'product changed input artifact artifact-input baseline' },
   'docs catalog': { values: 'source offset limit' }, 'docs search': { values: 'source', min: 1, max: 1 },
   'docs read': { values: 'source hash start end', min: 1, max: 1 },
   'rules catalog': { values: 'offset limit' }, 'rules read': { values: 'hash', min: 1, max: 1 },
-  analyze: { values: 'input kind' }, agent: { flags: 'events', values: 'prompt model skill thread' },
+  analyze: { values: 'input kind', flags: 'no-model' }, probe: {}, agent: { flags: 'events', values: 'prompt model skill thread' },
   build: { values: 'product mode', flags: 'apply' }, sync: { values: 'product mode', flags: 'apply' },
   'device list': {}, 'emulator list': {},
   'emulator start': { values: 'name', flags: 'apply' }, 'emulator stop': { values: 'name', flags: 'apply' },
@@ -63,7 +64,7 @@ export function parseArguments(argv: string[]): Command {
   if (argv.length > 64 || argv.some(s => typeof s !== 'string' || s.includes('\0') || s.length > 32000))
     argument('参数超过限制');
   const options: Command['options'] = {}, words: string[] = [];
-  const knownFlags = new Set(['help', 'version', 'apply', 'events', 'skill', 'mcp', 'plugin', 'remove', 'recover']);
+  const knownFlags = new Set(['help', 'version', 'apply', 'events', 'skill', 'mcp', 'plugin', 'remove', 'recover', 'no-model']);
   let positional = false;
   for (let i = 0; i < argv.length; i++) {
     const word = argv[i];

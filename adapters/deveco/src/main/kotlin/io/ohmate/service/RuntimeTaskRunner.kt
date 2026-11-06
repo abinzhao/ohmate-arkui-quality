@@ -6,6 +6,7 @@ import java.util.concurrent.TimeUnit
 
 /** 无模型工具任务共用Bridge审批；不将工具结果注入源码诊断缓存。 */
 class RuntimeTaskRunner @JvmOverloads constructor(private val bridge: CoreBridgeClient, private val changed: () -> Unit,
+                        private val onApproval: ((QualityTask, JsonObject) -> Unit)? = null,
                         private val settled: () -> Unit = {}) {
     fun start(task: QualityTask, payload: JsonObject) {
         if (!task.transition("running")) return
@@ -13,6 +14,8 @@ class RuntimeTaskRunner @JvmOverloads constructor(private val bridge: CoreBridge
             synchronized(task) {
                 if (task.status == "running") {
                     task.interaction.accept(event); task.message = event.get("text")?.asString.orEmpty()
+                    if (event.get("phase")?.asString == "approval-request")
+                        event.getAsJsonObject("approval")?.let { onApproval?.invoke(task, it) }
                 }
             }
             changed()

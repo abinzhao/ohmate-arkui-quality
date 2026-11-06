@@ -195,6 +195,13 @@ class CoreBridgeClient(
                         message.getAsJsonObject("payload")?.let { payload ->
                             payload.get("progress")?.asDouble?.let { progress[id]?.invoke(it) }
                             payload.getAsJsonObject("agentEvent")?.let { events[id]?.invoke(it) }
+                            // 流式增量与结构化事件分开：只累积文本，不占用160条事件历史。
+                            payload.getAsJsonObject("stream")?.let { stream ->
+                                events[id]?.invoke(JsonObject().apply {
+                                    addProperty("phase", "stream")
+                                    add("stream", stream.deepCopy())
+                                })
+                            }
                         }
                     }
                     "result" -> {

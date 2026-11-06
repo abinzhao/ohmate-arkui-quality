@@ -54,7 +54,8 @@ public class NativeComponentsCheck {
             var composer = new ComposerPanel(() -> { sends.incrementAndGet(); return kotlin.Unit.INSTANCE; },
                 (query, done) -> { done.invoke(java.util.List.of()); return kotlin.Unit.INSTANCE; },
                 file -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, model -> kotlin.Unit.INSTANCE,
-                () -> { stops.incrementAndGet(); return kotlin.Unit.INSTANCE; }, anchor -> kotlin.Unit.INSTANCE,
+                onLoaded -> java.util.List.of(),
+                () -> { stops.incrementAndGet(); return kotlin.Unit.INSTANCE; },
                 anchor -> { scopes.incrementAndGet(); return kotlin.Unit.INSTANCE; }, anchor -> kotlin.Unit.INSTANCE);
             var frame = new JFrame("OHMate Native Components");
             var root = new JPanel(new BorderLayout());
@@ -373,7 +374,8 @@ public class NativeComponentsCheck {
                     action -> { memoryActions.add(action); return kotlin.Unit.INSTANCE; },
                     request -> { queries.add(request); return kotlin.Unit.INSTANCE; },
                     (key, name) -> { chosenSkills.add(key); return kotlin.Unit.INSTANCE; },
-                    () -> kotlin.Unit.INSTANCE, "/project");
+                    () -> kotlin.Unit.INSTANCE, "/project",
+                    modelProvider -> java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException("probe unavailable")));
                 var settings = new OhmatePreferences.Options();
                 settings.setMemory("保留工程记忆"); settings.setMemoryEnabled(true);
                 settings.setContextStatus(com.google.gson.JsonParser.parseString(

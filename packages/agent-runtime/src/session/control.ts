@@ -1,4 +1,5 @@
-import { contentHash, stableHash, canTransition, validateRuntimeMessage, type InputIdentity, type RunStatus } from '@ohmate/contracts';
+import { contentHash, stableHash, canTransition, validateRuntimeMessage, RUNTIME_PROTOCOL_VERSION,
+  type InputIdentity, type RunStatus } from '@ohmate/contracts';
 import { boundedString } from '../context/bounds.js';
 
 export interface Supplement { sequence: number; text: string; contentHash: string }
@@ -12,7 +13,7 @@ export class AgentControl {
   private sequence = 0;
   private current: RunStatus = 'queued';
   constructor(identity: InputIdentity) {
-    validateRuntimeMessage(JSON.stringify({ schemaVersion: '2.0', messageType: 'steer', requestId: 'control',
+    validateRuntimeMessage(JSON.stringify({ schemaVersion: RUNTIME_PROTOCOL_VERSION, messageType: 'steer', requestId: 'control',
       identity, payload: { text: 'validate' } }));
     this.identity = Object.freeze(structuredClone(identity));
   }

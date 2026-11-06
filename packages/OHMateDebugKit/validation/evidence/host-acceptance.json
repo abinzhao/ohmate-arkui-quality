@@ -1,0 +1,56 @@
+{
+  "schemaVersion": "ohmate.host-evidence/1",
+  "generatedAt": "2026-11-05T09:54:02.000000+00:00",
+  "package": {
+    "pluginZip": {
+      "path": "adapters/deveco/build/distributions/ohmate-deveco-plugin-0.1.0.zip",
+      "sha256": "3b99f5c7a0ab363b4ba529707b9d3e9ea8c1c292e631b05cbf8de0ae81190e6c"
+    },
+    "debugKitHar": {
+      "path": "build/node/ohmate-debug-kit.har",
+      "sha256": "67bd2b6e72299a5e4c34822458120706f4fbcadeb0fae7fb830610fc507e2881"
+    }
+  },
+  "host": {
+    "version": "DevEco Studio 26.0.0.821 (261.23567.138.36.2600821)",
+    "configuration": "isolated configuration/HOME not launched in this environment",
+    "project": "packages/OHMateDebugKit"
+  },
+  "items": [
+    {
+      "id": "stream-refresh",
+      "order": 1,
+      "status": "unverified",
+      "evidence": [],
+      "reason": "未启动隔离宿主；现有 HostUiCheck 不驱动 Agent 流式增量，无法采集刷新频率证据"
+    },
+    {
+      "id": "approval-during-stream",
+      "order": 2,
+      "status": "unverified",
+      "evidence": [],
+      "reason": "未启动隔离宿主；缺少在流式增量期间触发审批并操作卡片的能力"
+    },
+    {
+      "id": "cancel-stops-delta",
+      "order": 3,
+      "status": "unverified",
+      "evidence": [],
+      "reason": "未启动隔离宿主；缺少取消后增量停止的宿主证据"
+    },
+    {
+      "id": "result-replaces-delta",
+      "order": 4,
+      "status": "unverified",
+      "evidence": [],
+      "reason": "未启动隔离宿主；缺少 result 到达后覆盖临时回答的宿主证据"
+    },
+    {
+      "id": "protocol-2.1-rejects-old",
+      "order": 5,
+      "status": "unverified",
+      "evidence": [],
+      "reason": "未启动隔离宿主，也未安装旧版客户端；2.0 拒绝提示未取得宿主证据"
+    }
+  ]
+}

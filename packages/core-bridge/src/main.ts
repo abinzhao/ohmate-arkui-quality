@@ -4,7 +4,7 @@ import os from 'node:os';
 import { contentHash, stableHash, validateRuntimeMessage, MAX_MESSAGE_BYTES, RUNTIME_PROTOCOL_VERSION, CORE_VERSION,
   type RuntimeMessage, type AgentPhase, type RunStatus, type TextSnapshot } from '@ohmate/contracts';
 import { KnowledgeIndex, redact } from '@ohmate/core';
-import { createTextModel, decisionModel, configurationRequest, modelSnapshot, ProjectRuntime, AnalysisPool, runAnalysisWorker,
+import { createAgentModel, configurationRequest, modelSnapshot, probeModel, ProjectRuntime, AnalysisPool, runAnalysisWorker,
   type AgentInput, type AnalysisTask } from '@ohmate/agent-runtime';
 import { ToolchainService, SkillLibrary, McpManager, loadProjectSkills, WorkbenchQueries, ProjectMemory, EvolutionService,
   MarketService, type EvolutionPlan, type MemoryReviewPlan, type ExtensionControlPlan } from '@ohmate/agent-runtime';
@@ -165,6 +165,10 @@ else {
         finish(task, { payload: { recovery: await runtime.recover(payload.threadId) } });
       } else if (typeof payload.operation === 'string' && /^(knowledge|extensions)\./.test(payload.operation)) {
         finish(task, { payload: await workbench.read(payload) });
+      } else if (payload.operation === 'model.probe') {
+        if (Object.keys(payload).some(key => !['operation', 'provider'].includes(key))) throw Error('RUNTIME_ARGUMENT');
+        // 连接测试只回传一次结果，不写报告、历史、证据或日志。
+        finish(task, { payload: { probe: await probeModel(payload.provider, signal) } });
       } else {
         const configuration = await configurationRequest(process.cwd(), payload);
         if (payload.operation === 'config.update') await mcp.reconcile();
@@ -182,7 +186,9 @@ else {
       const loadedSkills = await loadSkills();
       signal.throwIfAborted();
       const result = await runtime.run(request.identity!, { ...payload, userContext: undefined, projectRoot: root } as unknown as AgentInput, {
-        model: decisionModel(createTextModel(snapshot.config)), modelSnapshot: snapshot, knowledge: loaded, skills: loadedSkills, signal,
+        model: createAgentModel(snapshot.config), modelSnapshot: snapshot, knowledge: loaded, skills: loadedSkills, signal,
+        onDelta: (kind, text, turn) => event(task, 'running', kind === 'reasoning' ? 'reasoning' : 'model',
+          { stream: { kind, text, turn } }),
         tools: { analysis: analysis.execute,
           configure: async (registry, signal) => {
             await toolchain.configure(registry, signal, payload.snapshots as TextSnapshot[] | undefined);

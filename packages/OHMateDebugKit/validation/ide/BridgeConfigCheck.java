@@ -55,7 +55,7 @@ public class BridgeConfigCheck {
                 var runner = new io.ohmate.service.RuntimeTaskRunner(bridge, () -> {
                     if (!java.util.Set.of("queued", "running").contains(nativeTask.getStatus())) nativeDone.countDown();
                     return kotlin.Unit.INSTANCE;
-                }, () -> {
+                }, null, () -> {
                     settledStatus.set(nativeTask.getStatus()); settled.incrementAndGet();
                     return kotlin.Unit.INSTANCE;
                 });
@@ -132,7 +132,7 @@ public class BridgeConfigCheck {
                 identity.addProperty("threadId", "thread"); identity.addProperty("turnId", "turn");
                 identity.addProperty("generation", 1); identity.addProperty("inputHash", "a".repeat(64));
                 var cursor = new Protocol.EventCursor("r", identity);
-                var event = new JsonObject(); event.addProperty("schemaVersion", "2.0"); event.addProperty("requestId", "r");
+                var event = new JsonObject(); event.addProperty("schemaVersion", Protocol.VERSION); event.addProperty("requestId", "r");
                 event.addProperty("messageType", "event"); event.add("identity", identity);
                 event.addProperty("sequence", 1); event.addProperty("status", "running"); event.addProperty("phase", "context"); event.add("payload", new JsonObject());
                 check(cursor.accept(event) && !cursor.accept(event), "duplicate event rejected");
@@ -141,7 +141,7 @@ public class BridgeConfigCheck {
                 event.addProperty("sequence", 3); event.addProperty("status", "completed"); check(!cursor.accept(event), "late completion rejected");
                 check(CoreBridgeClient.class.getMethod("steer", String.class, String.class) != null, "native steering entry");
                 check(CoreBridgeClient.class.getMethod("approve", String.class, String.class, boolean.class) != null, "native approval entry");
-                var steer = new JsonObject(); steer.addProperty("schemaVersion", "2.0"); steer.addProperty("requestId", "r");
+                var steer = new JsonObject(); steer.addProperty("schemaVersion", Protocol.VERSION); steer.addProperty("requestId", "r");
                 steer.addProperty("messageType", "steer"); steer.add("identity", identity);
                 var supplement = new JsonObject(); supplement.addProperty("text", "请核对最新输入"); steer.add("payload", supplement);
                 Protocol.INSTANCE.parse(steer.toString());

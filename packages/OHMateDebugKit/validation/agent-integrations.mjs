@@ -60,6 +60,18 @@ test('external adapters share authored skills and emit host-native formats with 
   assert.ok(trae.bundle.files['.trae/mcp.json']);
   assert.ok(trae.bundle.files['.trae/skills/ohmate-cli/SKILL.md']);
   assert.ok(trae.bundle.files['.trae/rules/ohmate.md']);
+  assert.equal(trae.bundle.files['skills/ohmate-cli/SKILL.md'], trae.bundle.files['.trae/skills/ohmate-cli/SKILL.md']);
+  const traeManifest = JSON.parse(trae.bundle.files['.codex-plugin/plugin.json']);
+  assert.equal(traeManifest.name, 'ohmate');
+  assert.equal(traeManifest.skills, './skills/');
+  assert.equal(traeManifest.mcpServers, './.mcp.json');
+  assert.equal(JSON.parse(trae.bundle.files['.mcp.json']).mcpServers.ohmate.type, 'stdio');
+  assert.deepEqual(trae.next, ['trae-cli', 'plugin', 'install', '/export/trae']);
+  const traeSkill = adapters.buildHostIntegration({ ...input, agent: 'trae', kind: 'skill', output: '/export/trae-skill' });
+  await runtime.validateBundle(traeSkill.bundle);
+  assert.ok(traeSkill.bundle.files['.codex-plugin/plugin.json']);
+  assert.equal(traeSkill.bundle.files['.mcp.json'], undefined);
+  assert.equal(JSON.parse(traeSkill.bundle.files['.codex-plugin/plugin.json']).mcpServers, undefined);
   assert.throws(() => adapters.buildHostIntegration({ ...input, agent: 'codex', kind: 'plugin' }), /HOST_TARGET/);
 });
 test('shared TOML preview is read-only and carries only owned diff; uninstall preserves unrelated comments and edits', async () => {

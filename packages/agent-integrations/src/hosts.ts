@@ -83,6 +83,18 @@ export function buildHostIntegration(input: HostIntegrationInput) {
       license: 'Apache-2.0', description: 'HarmonyOS离线知识、质量检查与受控工具', skills: './skills', mcp: './mcp.json' });
     files['.trae/rules/ohmate.md'] = '# OHMate\n\n使用 `.trae/skills/ohmate-*` 中的工作流；MCP 工具见 `.trae/mcp.json`。' +
       '默认只预览；审批、凭据和宿主权限仍由用户控制。\n';
+    // Trae CLI 只识别插件根的 skills/ 与 .codex-plugin/plugin.json；镜像 IDE 目录以兼容两种宿主。
+    for (const [file, text] of Object.entries(files))
+      if (file.startsWith('.trae/skills/')) files[`skills/${file.slice('.trae/skills/'.length)}`] = text;
+    const cliManifest: Record<string, unknown> = { name: 'ohmate', version: input.version,
+      description: 'HarmonyOS离线知识、质量检查与受控工具', license: 'Apache-2.0', skills: './skills/' };
+    if (input.kind !== 'skill') {
+      files['.mcp.json'] = json({ mcpServers: { ohmate: { type: 'stdio', command: node,
+        args: [cli, 'serve', 'mcp', '--project', projectRoot], cwd: projectRoot,
+        startup_timeout_sec: 30, tool_timeout_sec: 180 } } });
+      cliManifest.mcpServers = './.mcp.json';
+    }
+    files['.codex-plugin/plugin.json'] = json(cliManifest);
   }
   const manifest: PluginManifest = { schemaVersion: 1,
     id: `ohmate-${input.agent}-${input.kind}-${stableHash([projectRoot, node, cli]).slice(0, 12)}`,
@@ -96,6 +108,6 @@ export function buildHostIntegration(input: HostIntegrationInput) {
   return { bundle, targets, loaded: false, next: input.agent === 'qoder' ? ['qoder', '--plugin-dir', output] :
     input.agent === 'claude' ? ['claude', '--plugin-dir', output] :
       input.agent === 'opencode' ? ['opencode', '--config', path.join(output, 'opencode.json')] :
-        input.agent === 'trae' ? ['在 Trae 中导入插件目录', output] :
+        input.agent === 'trae' ? ['trae-cli', 'plugin', 'install', output] :
           ['重新加载宿主Skills；实际加载与调用需要单独验证'] };
 }

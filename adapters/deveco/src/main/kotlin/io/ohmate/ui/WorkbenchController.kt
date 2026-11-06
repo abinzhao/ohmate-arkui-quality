@@ -19,6 +19,7 @@ import java.nio.file.Path
 import java.util.IdentityHashMap
 import java.util.concurrent.Future
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import javax.swing.*
 
 private data class FileReference(val file: VirtualFile, val identity: InputIdentity)
@@ -37,14 +38,17 @@ class WorkbenchController(private val project: Project) : Disposable {
     private var fileSearchGeneration = 0L
     private var fileLoad: Future<*>? = null
     private var fileLoadGeneration = 0L
+    private var skillCatalog: List<SkillChoice> = emptyList()
+    private var skillLoad: Future<*>? = null
+    private var skillLoadedAt = 0L
+    private var pendingSkillRefresh: (() -> Unit)? = null
     private var projected: JsonObject? = null
     private var projection: Future<*>? = null
     private var generation = 0L
     private var disposed = false
     private val previews: DocumentPreviewController = DocumentPreviewController(project, service, panel.documents)
-    private val runtimePages: RuntimePagesController = RuntimePagesController(service, panel) { label, payload ->
-        launch { service.runRuntime(label, payload) }
-    }
+    private val runtimePages: RuntimePagesController = RuntimePagesController(service, panel,
+        { label, payload -> launch { service.runRuntime(label, payload) } }, ::runRuntimeInline)
     private val crashSources = CrashSourceController(project, service, panel,
         { task, run -> !disposed && state.selectedTask === task && state.report === run }, ::showError) { input ->
         launch { service.runTask("Crash 源码关联", "crash", input) }
@@ -126,6 +130,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         }
     }
     fun saveSettings(options: OhmatePreferences.Options): CompletableFuture<OhmatePreferences.Options> = service.updatePreferences(options)
+    fun probeModel(provider: com.google.gson.JsonObject): CompletableFuture<com.google.gson.JsonObject> = service.probeModel(provider)
     private fun leaveSettings(): Boolean {
         if (panel.page != "settings" || !panel.preferences.dirty()) return true
         val choice = JOptionPane.showOptionDialog(panel, WorkbenchText.text("当前工程设置尚未保存", "Project settings have unsaved changes"),
@@ -210,6 +215,75 @@ class WorkbenchController(private val project: Project) : Disposable {
             }
         }
     }
+    /** 设置页发起的工具动作在设置内完成：不切换页面，审批以当前页对话框确认。 */
+    private var inlineTask: QualityTask? = null
+    private var inlineApproval: String? = null
+    private var inlineShowResult = false
+    fun runRuntimeInline(label: String, payload: JsonObject): Boolean = try {
+        inlineShowResult = payload.get("operation")?.asString == "toolchain.execute"
+        inlineTask = service.runRuntime(label, payload, ::showInlineApproval)
+        true
+    } catch (failure: Exception) {
+        inlineShowResult = false
+        showInlineError(failure.message ?: "操作失败")
+        false
+    }
+    private fun showInlineError(message: String) {
+        if (panel.page == "settings") panel.preferences.status(message) else panel.composer.showError(message)
+    }
+    private fun showInlineApproval(task: QualityTask, approval: JsonObject) {
+        ApplicationManager.getApplication().invokeLater {
+            if (disposed || task.status != "running" || inlineTask != null && inlineTask !== task) return@invokeLater
+            inlineTask = task
+            val id = approval.get("id")?.asString ?: return@invokeLater
+            val key = "${task.requestId ?: ""}:$id"
+            if (inlineApproval == key) return@invokeLater
+            inlineApproval = key
+            val content = com.intellij.ui.components.JBTextArea(approvalText(approval), 16, 64).apply {
+                isEditable = false; lineWrap = true; wrapStyleWord = true
+                getAccessibleContext().setAccessibleName(WorkbenchText.text("操作确认", "Action approval"))
+            }
+            val choice = JOptionPane.showConfirmDialog(panel, com.intellij.ui.components.JBScrollPane(content),
+                WorkbenchText.text("确认操作 · 仅本次有效", "Confirm action · this time only"),
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE)
+            inlineApproval = null
+            if (task.status == "running") runCatching { service.decide(task, id, choice == JOptionPane.OK_OPTION) }
+                .onFailure { showInlineError(it.message ?: "审批未确认") }
+        }
+    }
+    private fun approvalText(ticket: JsonObject): String {
+        val action = ticket.getAsJsonObject("action")
+        val presentation = ticket.getAsJsonObject("presentation")
+        val parameters = presentation?.get("parameters")?.let {
+            com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(it)
+        }.orEmpty()
+        return buildString {
+            append(action?.get("toolId")?.asString.orEmpty())
+            append("\n").append(presentation?.get("description")?.asString
+                ?: WorkbenchText.text("执行已登记工具。", "Run a registered tool."))
+            append("\n\n").append(parameters.take(64000))
+            if (parameters.length > 64000) append("\n").append(WorkbenchText.text(
+                "参数超过可审阅范围，请取消并缩小范围。", "Parameters exceed the reviewable range; cancel and narrow the scope."))
+            append("\n\n").append(action?.get("projectRoot")?.asString.orEmpty())
+            action?.getAsJsonArray("targets")?.forEach { append("\n").append(it.asString) }
+            append("\n").append(WorkbenchText.text("权限：", "Capabilities: ")).append(action?.get("capabilities")?.toString() ?: "[]")
+            append("\n").append(WorkbenchText.text("动作身份：", "Action identity: ")).append(ticket.get("actionHash")?.asString.orEmpty())
+            append("\n").append(WorkbenchText.text("批准仅适用于本次范围；输入或工具变化会再次核验。",
+                "Approval is bound to this scope; inputs and tools are rechecked."))
+        }
+    }
+    /** 依赖与工具结果仍留在设置内查看，不进入对话结果页。 */
+    private fun showInlineResult(task: QualityTask) {
+        val text = task.runtimeReport?.markdown?.takeIf { it.isNotBlank() }
+            ?: runCatching { task.runtimeResult?.getAsJsonObject("toolResult")?.toString() }.getOrNull()?.takeIf { it.isNotBlank() }
+            ?: task.message.takeIf { it.isNotBlank() } ?: return
+        val content = com.intellij.ui.components.JBTextArea(text.take(64000), 18, 72).apply {
+            isEditable = false; lineWrap = true; wrapStyleWord = true
+            getAccessibleContext().setAccessibleName(WorkbenchText.text("工具结果", "Tool result"))
+        }
+        JOptionPane.showMessageDialog(panel, com.intellij.ui.components.JBScrollPane(content),
+            WorkbenchText.text("工具结果", "Tool result"), JOptionPane.INFORMATION_MESSAGE)
+    }
     fun runtimeQuery(payload: JsonObject): Unit = safe { runtimePages.query(payload) }
     fun importExtension(): Unit = safe { runtimePages.importExtension() }
     fun inspectProject() = safe { dispatch("context") }
@@ -266,6 +340,32 @@ class WorkbenchController(private val project: Project) : Disposable {
             }.getOrDefault(emptyList())
             ApplicationManager.getApplication().invokeLater { if (!disposed && current == fileSearchGeneration) completed(paths) }
         }
+    }
+    /**
+     * `/` 完成项的 Skill 目录：首次使用按需读取，30 秒内复用；读取完成后只刷新仍处于命令补全的编辑器。
+     * 这里不选择 Skill、不改配置，正文与权限仍由 Runtime 在提交时核对。
+     */
+    fun skills(onLoaded: () -> Unit): List<SkillChoice> {
+        if (skillLoad == null && System.currentTimeMillis() - skillLoadedAt > 30_000) {
+            pendingSkillRefresh = onLoaded
+            skillLoad = ApplicationManager.getApplication().executeOnPooledThread {
+                val parsed = runCatching {
+                    service.bridge.request("runtime", JsonObject().apply { addProperty("operation", "skills.list") })
+                        .result.get(60, TimeUnit.SECONDS).getAsJsonArray("skills")
+                }.getOrNull()?.map { item ->
+                    val skill = item.asJsonObject
+                    SkillChoice(skill.get("key").asString, skill.get("name").asString,
+                        skill.get("description")?.asString.orEmpty(), skill.get("scope")?.asString.orEmpty())
+                }.orEmpty()
+                ApplicationManager.getApplication().invokeLater {
+                    if (disposed) return@invokeLater
+                    skillLoad = null; skillCatalog = parsed; skillLoadedAt = System.currentTimeMillis()
+                    val refresh = pendingSkillRefresh; pendingSkillRefresh = null
+                    if (parsed.isNotEmpty()) refresh?.invoke()
+                }
+            }
+        } else if (skillLoad != null) pendingSkillRefresh = onLoaded
+        return skillCatalog
     }
     fun referenceFile(relative: String) {
         clearReference()
@@ -412,10 +512,6 @@ class WorkbenchController(private val project: Project) : Disposable {
             "context" -> launch { service.inspectContext() }
             "integration" -> launch { service.previewIntegration() }
             "build" -> launch { service.buildProject() }
-            "settings", "memory", "rules" -> {
-                showSettings()
-                if (action != "settings") panel.preferences.focusSection(action)
-            }
             "crash" -> {
                 val chooser = JFileChooser().apply { dialogTitle = WorkbenchText.text("导入本地 faultlog / Crash Case / ZIP", "Import local faultlog / Crash Case / ZIP") }
                 if (chooser.showOpenDialog(panel) != JFileChooser.APPROVE_OPTION) return
@@ -667,6 +763,17 @@ class WorkbenchController(private val project: Project) : Disposable {
             }
         }
         if (disposed) return
+        inlineTask?.let { task ->
+            if (task.status !in setOf("queued", "running")) {
+                val message = if (task.status == "failed" || task.status == "incomplete") task.message else ""
+                val show = inlineShowResult
+                inlineTask = null; inlineApproval = null; inlineShowResult = false
+                runtimePages.reloadIfPending()
+                if (message.isNotBlank() && panel.page == "settings") panel.preferences.status(message)
+                else if (message.isNotBlank()) panel.composer.showError(message)
+                if (show) showInlineResult(task)
+            }
+        }
         panel.bridge.text = when (service.bridge.state) {
             "stopped" -> "Core 未启动"
             "ready" -> "Core 就绪"
@@ -765,6 +872,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         runtimePages.dispose()
         previews.dispose()
         disposed = true; generation++; subscription?.close(); projection?.cancel(true); retries.clear()
-        fileSearchGeneration++; fileLoadGeneration++; fileSearch?.cancel(true); fileLoad?.cancel(true); panel.composer.dispose()
+        fileSearchGeneration++; fileLoadGeneration++; skillLoad?.cancel(true)
+        fileSearch?.cancel(true); fileLoad?.cancel(true); panel.composer.dispose()
     }
 }

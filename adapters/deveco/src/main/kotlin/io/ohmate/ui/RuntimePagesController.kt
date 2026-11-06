@@ -17,7 +17,8 @@ import javax.swing.JOptionPane
  * 设置页签切换会替换当前读取目标；离开页面仍统一取消。
  */
 class RuntimePagesController(private val service: OhmateProjectService, private val panel: WorkbenchPanel,
-                             private val start: (String, JsonObject) -> Unit) : Disposable {
+                             private val start: (String, JsonObject) -> Unit,
+                             private val runInline: (String, JsonObject) -> Boolean) : Disposable {
     private var request: BridgeRequest? = null
     private var generation = 0L
     private var disposed = false
@@ -41,6 +42,8 @@ class RuntimePagesController(private val service: OhmateProjectService, private 
         if (!pendingReload || disposed) return
         if (service.tasks.any { it.type in setOf("runtime", "mcp") && it.status in setOf("queued", "running") }) return
         pendingReload = false
+        panel.preferences.mcp.loading(false, "")
+        panel.preferences.status("")
         if (panel.page == "settings" && panel.preferences.currentSection == "mcp") loadMcp()
         if (panel.page == "settings" && panel.preferences.currentSection == "skills") loadSkills()
         if (panel.page == "extensions") query(JsonObject().apply { addProperty("operation", "extensions.list") })
@@ -50,19 +53,34 @@ class RuntimePagesController(private val service: OhmateProjectService, private 
         if (chooser.showOpenDialog(panel) == JFileChooser.APPROVE_OPTION)
             query(JsonObject().apply { addProperty("operation", "extensions.import"); addProperty("file", chooser.selectedFile.absolutePath) })
     }
+    /** 设置页内的执行动作不跳转对话结果页；审批由 WorkbenchController 在设置页确认。 */
+    private fun execute(label: String, payload: JsonObject, loading: String) {
+        if (panel.page != "settings") { start(label, payload); return }
+        pendingReload = true
+        val mcpOperation = payload.get("operation")?.asString in setOf("mcp.execute", "mcp.stop")
+        if (mcpOperation) panel.preferences.mcp.loading(true, loading) else panel.preferences.status(loading)
+        if (!runInline(label, payload)) {
+            pendingReload = false
+            if (mcpOperation) panel.preferences.mcp.loading(false, "") else panel.preferences.status("")
+        }
+    }
     fun query(payload: JsonObject) {
         if (disposed) return
         val operation = payload.get("operation").asString
         if (operation in setOf("mcp.execute", "mcp.stop", "toolchain.execute")) {
             require(service.tasks.none { it.type in setOf("runtime", "mcp") && it.status in setOf("queued", "running") }) { "已有工具任务运行中，请等待或停止后再试" }
-            start(if (operation == "mcp.stop") "断开外部工具" else if (operation == "mcp.execute") "连接外部工具"
-                else panel.runtimeTools.title(payload.get("toolId")?.asString.orEmpty()), payload)
+            execute(if (operation == "mcp.stop") WorkbenchText.text("断开外部工具", "Disconnect tool")
+                else if (operation == "mcp.execute") WorkbenchText.text("连接外部工具", "Connect tool")
+                else panel.runtimeTools.title(payload.get("toolId")?.asString.orEmpty()), payload,
+                if (operation == "mcp.stop") WorkbenchText.text("正在断开外部工具…", "Disconnecting the external tool…")
+                else if (operation == "mcp.execute") WorkbenchText.text("正在启动并核验外部工具；审批后继续…", "Starting and verifying the external tool; approval follows…")
+                else WorkbenchText.text("正在执行工具…", "Running the tool…"))
             return
         }
         if (operation == "market.apply") {
             require(service.tasks.none { it.type in setOf("runtime", "mcp") && it.status in setOf("queued", "running") }) { "已有工具任务运行中，请等待或停止后再试" }
-            pendingReload = true
-            start(WorkbenchText.text("市场安装", "Market install"), payload)
+            execute(WorkbenchText.text("市场安装", "Market install"), payload,
+                WorkbenchText.text("正在安装已确认的市场条目…", "Installing the approved market entry…"))
             return
         }
         val next = when (operation) {
@@ -180,8 +198,7 @@ class RuntimePagesController(private val service: OhmateProjectService, private 
         if (JOptionPane.showConfirmDialog(panel, JBScrollPane(content),
                 WorkbenchText.text("核对变更 · 下一步审批执行", "Review changes · Approval follows"),
                 JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) {
-            pendingReload = true
-            start(if (evolution) WorkbenchText.text("候选变更", "Candidate change") else if (memory) WorkbenchText.text("记忆复核", "Context review")
+            execute(if (evolution) WorkbenchText.text("候选变更", "Candidate change") else if (memory) WorkbenchText.text("记忆复核", "Context review")
                 else if (market != null) WorkbenchText.text("市场安装", "Market install") else WorkbenchText.text("扩展变更", "Extension change"),
                 JsonObject().apply {
                     addProperty("operation", if (evolution) "evolution.apply" else if (memory) "memory.review"
@@ -189,7 +206,7 @@ class RuntimePagesController(private val service: OhmateProjectService, private 
                     add("plan", plan.deepCopy())
                     // 远程 MCP 的安装计划绑定精确包版本，审批前保持同一身份。
                     market?.getAsJsonObject("install")?.let { add("package", it.deepCopy()) }
-                })
+                }, WorkbenchText.text("正在执行已确认的变更…", "Applying the approved change…"))
         }
     }
     fun cancelRead() { generation++; request?.let { service.bridge.cancel(it.id) }; request = null; target = null }

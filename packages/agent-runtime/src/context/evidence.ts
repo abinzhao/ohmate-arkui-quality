@@ -14,6 +14,8 @@ export class EvidenceLedger {
   private readonly citations = new Set<string>();
   constructor(private readonly inputHash: string, private readonly textInputs: string[]) {}
   acceptInput(text: string): void { this.textInputs.push(text); }
+  /** 原生工具调用没有独立 citations 字段；最终回答只能引用本轮真实出现过的证据 ID。 */
+  citationIds(): string[] { return [...this.citations]; }
   artifact(callId: string): ArtifactReference {
     const reference = this.steps.find(step => step.id === callId)?.artifacts[0];
     if (!reference) throw Error('ARTIFACT_UNAVAILABLE');

@@ -24,6 +24,8 @@ class ConversationPanel : JPanel(BorderLayout(0, JBUI.scale(10))) {
     private var current: QualityTask? = null
     private var report: JsonObject? = null
     private var eventCount = -1L
+    private var streamCount = -1L
+    private var renderedStream = 0
     private var currentStatus = ""
     private var toolText = ""
     private var stepCount = 0
@@ -35,9 +37,17 @@ class ConversationPanel : JPanel(BorderLayout(0, JBUI.scale(10))) {
         }, BorderLayout.CENTER)
     }
     fun update(task: QualityTask?, force: Boolean = false) {
-        if (!force && task === current && task?.result === report && task?.interaction?.revision == eventCount && task.status == currentStatus) return
+        val interaction = task?.interaction
+        val revision = interaction?.revision ?: 0L
+        val streamRevision = interaction?.streamRevision ?: 0L
+        if (!force && task === current && task?.result === report && revision == eventCount &&
+            task?.status == currentStatus && streamRevision == streamCount) return
+        // 只有流式增量变化时按长度合并刷新，避免每个分片重建整页 HTML。
+        val streamOnly = !force && task === current && task?.result == null && revision == eventCount && task?.status == currentStatus
+        val stream = interaction?.streamSnapshot().orEmpty()
+        if (streamOnly && stream.length - renderedStream < 240) { streamCount = streamRevision; return }
         if (task !== current) expanded = false
-        current = task; report = task?.result; eventCount = task?.interaction?.revision ?: 0; currentStatus = task?.status ?: ""
+        current = task; report = task?.result; eventCount = revision; streamCount = streamRevision; currentStatus = task?.status ?: ""
         val data = report?.getAsJsonObject("data") ?: task?.conversation
         val messages = data?.getAsJsonArray("history")
         val html = buildString {
@@ -71,6 +81,7 @@ class ConversationPanel : JPanel(BorderLayout(0, JBUI.scale(10))) {
         }
         history.text = QualityPresentation.html(html)
         val answer = data?.get("answer")?.asString?.takeIf { it.isNotEmpty() }
+            ?: stream.takeIf { it.isNotEmpty() && currentStatus in setOf("queued", "running") }
             ?: if (currentStatus in setOf("queued", "running")) WorkbenchText.text("正在分析问题…", "Analyzing your question…")
             else task?.message?.takeIf { it.isNotBlank() } ?: WorkbenchText.text("本轮未形成回答。可补充证据或重新执行。", "No answer in this turn. Add evidence or retry.")
         val provider = task?.conversation?.get("provider")?.takeIf { it.isJsonObject }?.asJsonObject
@@ -83,6 +94,7 @@ class ConversationPanel : JPanel(BorderLayout(0, JBUI.scale(10))) {
             "${step.get("id").asString} · ${step.get("tool").asString} · ${step.get("status").asString}\n${step.get("observation").asString}"
         } ?: task?.agentEvents?.joinToString("\n\n") { it.get("text")?.asString ?: "" } ?: ""
         stepCount = steps?.size() ?: task?.agentEvents?.size ?: 0
+        renderedStream = stream.length
         renderTools(); revalidate()
     }
     /** 原型 message-user 右侧浅底气泡；回答为无底色正文，避免与用户输入混淆。 */

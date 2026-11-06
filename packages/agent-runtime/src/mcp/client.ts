@@ -54,7 +54,7 @@ export class McpClient {
     if (Object.keys(permissions).length > 64 || Object.entries(permissions).some(([name, effect]) =>
       !identifier.test(name) || !['read', 'build', 'capture', 'install', 'ide-edit'].includes(String(effect)))) throw Error('MCP_PERMISSIONS');
     if (copy.environment && Object.entries(copy.environment).some(([key, value]) =>
-      !['JAVA_HOME', 'DEVECO_HOME', 'DEVECO_SDK_HOME', 'DEVECO_CLI_STUDIO_PATH', 'DEVECO_CLI_CLT_PATH', 'DEVECO_CLI_CPP_ENABLED'].includes(key) ||
+      !['PATH', 'JAVA_HOME', 'DEVECO_HOME', 'DEVECO_SDK_HOME', 'DEVECO_CLI_STUDIO_PATH', 'DEVECO_CLI_CLT_PATH', 'DEVECO_CLI_CPP_ENABLED'].includes(key) ||
       typeof value !== 'string' || value.length > 4096)) throw Error('MCP_ENVIRONMENT');
     copy.projectRoot = await fs.realpath(copy.projectRoot);
     const client = new McpClient(copy);

@@ -8,7 +8,11 @@ import com.google.gson.JsonObject
 
 @Service(Service.Level.PROJECT)
 class OhmatePreferences {
-    data class ModelOptions(var id: String = "", var name: String = "", var endpoint: String = "", var model: String = "") {
+    data class ModelOptions @JvmOverloads constructor(
+        var id: String = "", var name: String = "", var endpoint: String = "", var model: String = "",
+        var type: String = "", var reasoning: String = "",
+        var tools: Boolean? = null, var reasoningCapability: Boolean? = null,
+        var contextTokens: Int? = null) {
         override fun toString() = name.ifEmpty { model }
     }
     data class RuleOptions(var id: String = "", var title: String = "", var text: String = "",
@@ -55,7 +59,7 @@ class OhmatePreferences {
             options.models.forEach {
                 require(it.id.matches(Regex("[A-Za-z0-9_.:-]{1,128}")) && it.name.isNotBlank() &&
                     it.name.length <= 100 && it.name.none(Char::isISOControl) && it.endpoint.isNotBlank()) { "请填写模型名称、地址与 ID" }
-                validate("", it.endpoint, it.model)
+                validate("", it.endpoint, it.model, it.type, it.reasoning, it.tools, it.reasoningCapability, it.contextTokens)
             }
             require(options.activeModelId.isEmpty() || options.models.any { it.id == options.activeModelId }) { "活动模型不存在，请重新选择" }
             require(options.models.none { it.id == "trae-cli" }) { "模型 ID 为保留值" }
@@ -84,13 +88,33 @@ class OhmatePreferences {
         }
         fun isDeepSeek(endpoint: String) =
             endpoint.matches(Regex("https://api\\.deepseek\\.com(?::443)?(?:/v1)?/?"))
-        fun validate(node: String, endpoint: String, model: String) {
+        fun isAnthropic(endpoint: String) =
+            endpoint.matches(Regex("https://api\\.anthropic\\.com(?:/v1)?/?"))
+        fun providerType(endpoint: String, explicit: String = ""): String = when {
+            explicit in setOf("local", "deepseek", "anthropic") -> explicit
+            isDeepSeek(endpoint) -> "deepseek"
+            isAnthropic(endpoint) -> "anthropic"
+            else -> "local"
+        }
+        fun validate(node: String, endpoint: String, model: String) =
+            validate(node, endpoint, model, "", "", null, null, null)
+        /** 能力覆盖与推理档位在原生表单、CLI 与 Runtime 使用同一组边界。 */
+        fun validate(node: String, endpoint: String, model: String, type: String, reasoning: String,
+                     tools: Boolean?, reasoningCapability: Boolean?, contextTokens: Int?) {
             require(node.isEmpty() || Path.of(node).isAbsolute && !node.contains('\u0000')) { "Node 请填写绝对路径或留空自动发现" }
             if (endpoint.isNotEmpty()) {
                 val uri = URI(endpoint)
-                require((isDeepSeek(endpoint) || uri.scheme in setOf("http", "https") && uri.host in setOf("127.0.0.1", "[::1]", "::1")) &&
+                require((isDeepSeek(endpoint) || isAnthropic(endpoint) ||
+                    uri.scheme in setOf("http", "https") && uri.host in setOf("127.0.0.1", "[::1]", "::1")) &&
                     uri.userInfo == null && uri.query == null && uri.fragment == null &&
-                    (uri.port == -1 || uri.port in 1..65535)) { "模型地址仅允许数字回环或 DeepSeek 官方 HTTPS，无认证、查询或片段" }
+                    (uri.port == -1 || uri.port in 1..65535)) {
+                    "模型地址仅允许数字回环、DeepSeek 或 Anthropic 官方 HTTPS，无认证、查询或片段"
+                }
+                require(type.isEmpty() || type in setOf("local", "deepseek", "anthropic")) { "模型协议无效" }
+                require(!isDeepSeek(endpoint) || type.isEmpty() || type == "deepseek") { "DeepSeek 地址与协议不匹配" }
+                require(!isAnthropic(endpoint) || type.isEmpty() || type == "anthropic") { "Anthropic 地址与协议不匹配" }
+                require(reasoning.isEmpty() || reasoning in setOf("off", "low", "medium", "high", "max")) { "推理档位无效" }
+                require(contextTokens == null || contextTokens in 1..10_000_000) { "上下文上限无效" }
                 require(model.isNotBlank() && model.length <= 200 && model.none { it.isISOControl() || it.isWhitespace() }) { "请填写有效模型 ID" }
             }
         }

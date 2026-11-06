@@ -65,7 +65,7 @@ export function legacyXmlOptions(xml: string): Record<string, unknown> {
   if (components.length > 1) throw Error('CONFIG_XML_DUPLICATE');
   if (!components.length) return {};
   const fields = options(components[0]), result: Record<string, unknown> = {};
-  for (const key of ['nodePath', 'endpoint', 'model', 'product', 'activeModelId', 'memory', 'rules', 'buildMode', 'debugKitRequest']) {
+  for (const key of ['nodePath', 'endpoint', 'model', 'product', 'activeModelId', 'memory', 'buildMode', 'debugKitRequest']) {
     if (fields.has(key)) result[key] = scalar(fields.get(key)!);
   }
   for (const key of ['automatic', 'memoryEnabled', 'rulesEnabled']) {
@@ -81,6 +81,31 @@ export function legacyXmlOptions(xml: string): Record<string, unknown> {
       if (model.name !== 'ModelOptions') throw Error('CONFIG_XML_MODEL');
       const values = options(model), entry: Record<string, string> = {};
       for (const key of ['id', 'name', 'endpoint', 'model']) entry[key] = values.has(key) ? scalar(values.get(key)!) : '';
+      return entry;
+    });
+  }
+  // V1 wrote rules as a scalar body; the current Options shape serializes RuleOptions lists.
+  // Accept both so a file produced by the newer IDE still migrates without discarding rules.
+  for (const key of ['rules', 'globalRules'] as const) {
+    const field = fields.get(key);
+    if (!field) continue;
+    if (field.children.length === 0) {
+      if (key === 'rules') result.rules = scalar(field);
+      continue;
+    }
+    if (field.children.length !== 1 || field.children[0].name !== 'list') throw Error('CONFIG_XML_RULES');
+    const items = field.children[0].children;
+    if (items.length > 64) throw Error('CONFIG_XML_RULES');
+    result[key] = items.map(item => {
+      if (item.name !== 'RuleOptions') throw Error('CONFIG_XML_RULE');
+      const values = options(item), entry: Record<string, unknown> = {};
+      for (const name of ['id', 'title', 'text']) if (values.has(name)) entry[name] = scalar(values.get(name)!);
+      for (const name of ['enabled', 'builtin']) {
+        if (!values.has(name)) continue;
+        const value = scalar(values.get(name)!);
+        if (!['true', 'false'].includes(value)) throw Error('CONFIG_XML_BOOLEAN');
+        entry[name] = value === 'true';
+      }
       return entry;
     });
   }

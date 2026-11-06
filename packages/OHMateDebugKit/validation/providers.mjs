@@ -48,14 +48,17 @@ test('local transport uses bounded JSON, refuses truncation and aborts before se
   assert.equal(calls.length, before);
   await assert.rejects(model.complete([{ role: 'user', content: 'x'.repeat(200 * 1024) }], new AbortController().signal), /MODEL_INPUT_LIMIT/);
 });
-test('model snapshot freezes config and disables unverified multimodal and reasoning choices', () => {
+test('model snapshot freezes config and reports adapter capabilities', () => {
   assert.equal(typeof runtime.modelSnapshot, 'function');
   const config = { type: 'deepseek', endpoint: 'https://api.deepseek.com', model: 'deepseek-chat' };
   const snapshot = runtime.modelSnapshot(config, 3);
   config.model = 'changed';
   assert.equal(snapshot.config.model, 'deepseek-chat');
   assert.deepEqual(snapshot.capabilities.inputModalities, ['text']);
-  assert.equal(snapshot.capabilities.streaming, false);
-  assert.deepEqual(snapshot.capabilities.reasoningLevels, []);
+  assert.equal(snapshot.capabilities.streaming, true);
+  assert.equal(snapshot.capabilities.toolCalling, true);
+  assert.deepEqual(snapshot.capabilities.reasoningLevels, ['low', 'high', 'max']);
   assert.equal(snapshot.configRevision, 3);
+  const local = runtime.modelSnapshot({ type: 'local', endpoint: 'http://127.0.0.1:11434/v1', model: 'local' }, 0);
+  assert.equal(local.capabilities.toolCalling, false, 'unknown local endpoints keep the JSON decision adapter');
 });

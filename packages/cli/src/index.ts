@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CORE_VERSION, type QualityRun, type ToolResult } from '@ohmate/contracts';
-import { serveMcp, redactValue } from '@ohmate/agent-runtime';
+import { serveMcp, redactValue, ConfigStore, probeModel } from '@ohmate/agent-runtime';
 import { parseArguments, commands, commandOptions, required, integer, type Command } from './arguments.js';
 import { CliHost, type CliResources } from './host.js';
 import { TerminalControls, readInput, emit, outcome, failure, exitCode, type CliIO, type CliResult } from './io.js';
@@ -80,9 +80,32 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
     return call('knowledge.read', { id, sourceHash: o.hash ?? embeddedHash, startLine,
       endLine: integer(command, 'end', startLine, startLine + 199, startLine + 119) });
   }
+  if (command.name === 'probe') {
+    const config = await new ConfigStore(host.root).read();
+    const active = config.models.find(model => model.id === config.activeModelId) ?? config.models[0];
+    if (!active) throw Error('MODEL_REQUIRED: 请先配置模型');
+    const probe = await probeModel(active.provider, io.signal);
+    return outcome(probe, probe.ok ? 'completed' : 'failed', probe.ok ? 'OK' : 'MODEL_PROBE',
+      probe.error ? [probe.error] : []);
+  }
+  if (command.name === 'diagnose') {
+    const args: Record<string, unknown> = {};
+    if (o.product !== undefined) args.product = o.product;
+    if (o.changed !== undefined) args.changedFiles = String(o.changed).split(',').map(value => value.trim()).filter(Boolean);
+    if (o.input !== undefined) args.crashText = await readInput(String(o.input), io, 2 * 1024 * 1024);
+    if (o.artifact !== undefined) {
+      const operation = String(o.artifact);
+      if (!['heap', 'trace', 'freeze', 'fd'].includes(operation)) throw Error('CLI_ARGUMENT: --artifact 仅支持 heap/trace/freeze/fd');
+      const input = required(command, 'artifact-input');
+      args.artifact = { operation, input, ...(o.baseline !== undefined ? { baseline: o.baseline } : {}) };
+    } else if (o['artifact-input'] !== undefined || o.baseline !== undefined)
+      throw Error('CLI_ARGUMENT: --artifact-input/--baseline 需要同时提供 --artifact');
+    return call('diagnosis.run', args);
+  }
   if (command.name === 'analyze') {
     const text = await readInput(required(command, 'input'), io, 32000);
-    return call(o.kind === 'diagnostics' ? 'diagnostics.analyze' : o.kind === 'build' ? 'build.analyze' : 'crash.analyze', { text });
+    return call(o.kind === 'diagnostics' ? 'diagnostics.analyze' : o.kind === 'build' ? 'build.analyze' : 'crash.analyze',
+      { text, ...(o['no-model'] ? { modelPolicy: 'none' } : {}) });
   }
   if (command.name === 'sync' || command.name === 'build') return fromTool(await host.runTool(`toolchain.${command.name}`,
     (registry, signal) => host.toolchain.register(registry, `toolchain.${command.name}`, signal), io.signal));

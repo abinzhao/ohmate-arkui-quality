@@ -65,8 +65,13 @@ export class McpManager {
               } catch (error) { await client.close(); throw error; }
             });
             this.connecting.set(id, pending);
-            try { client = await pending; this.clients.set(id, { client, revision: config.revision, identity: registrationHash }); }
-            finally { this.connecting.delete(id); }
+            try {
+              client = await pending;
+              this.clients.set(id, { client, revision: config.revision, identity: registrationHash });
+            } catch (error) {
+              this.failures.set(id, this.failureCode(error));
+              throw error;
+            } finally { this.connecting.delete(id); }
           }
           this.failures.delete(id);
           return { data: { serverId: id, state: client.state, catalog: client.snapshot(),
@@ -83,8 +88,15 @@ export class McpManager {
       } catch (error) {
         signal.throwIfAborted();
         await this.stop(id);
-        this.failures.set(id, /^Error: ([A-Z][A-Z_]+)/.exec(String(error))?.[1] ?? 'MCP_FAILED');
+        this.failures.set(id, this.failureCode(error));
       }
+    }
+    // Connected services expose their manifest-declared tools directly to the Agent.
+    // Undeclared tools stay invisible and keep requiring an explicit mcp.call identity.
+    for (const [id, { client }] of this.clients) {
+      if (client.state !== 'ready') continue;
+      try { client.register(registry); this.failures.delete(id); }
+      catch (error) { this.failures.set(id, this.failureCode(error)); }
     }
     registry.register({ id: 'mcp.status', version: CORE_VERSION, description: '已启用本地MCP服务的状态、目录与未授权工具',
       inputSchema: { type: 'object', additionalProperties: false, properties: {} }, outputSchema: {}, effect: 'read',
@@ -115,6 +127,9 @@ export class McpManager {
       return client.callReadonly(args.tool as string, args.arguments as Record<string, unknown>, args.catalogIdentity as string,
         AbortSignal.any([callSignal, this.owner.signal]));
     });
+  }
+  private failureCode(error: unknown): string {
+    return /^Error: ([A-Z][A-Z_]+)/.exec(String(error))?.[1] ?? 'MCP_FAILED';
   }
   async stop(id: string): Promise<void> {
     this.controllers.get(id)?.abort(Error('MCP_DISABLED'));

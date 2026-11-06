@@ -37,6 +37,19 @@ public class SessionInteractionCheck {
         check(!decided.isDone(), "approval waits for remote receipt");
         session.accept(event("approval-received"));
         check(decided.isDone() && session.getApproval() == null, "approved scope is no longer actionable");
+        var beforeStream = session.getRevision();
+        var streamEvent = new JsonObject(); streamEvent.addProperty("phase", "stream");
+        var streamPayload = new JsonObject(); streamPayload.addProperty("kind", "text"); streamPayload.addProperty("text", "流式");
+        streamEvent.add("stream", streamPayload); session.accept(streamEvent);
+        check(session.streamSnapshot().equals("流式"), "stream deltas accumulate outside bounded history");
+        check(session.getRevision() == beforeStream, "stream deltas do not consume the 160-event history");
+        check(session.getStreamRevision() == 1L, "stream revision tracks deltas for merged rendering");
+        for (int i = 0; i < 100; i++) {
+            var chunk = new JsonObject(); chunk.addProperty("phase", "stream");
+            var payload = new JsonObject(); payload.addProperty("kind", "text"); payload.addProperty("text", "x".repeat(1024));
+            chunk.add("stream", payload); session.accept(chunk);
+        }
+        check(session.streamSnapshot().length() <= 65536, "stream buffer stays bounded");
         var pending = session.supplement("结束前追加", text -> CompletableFuture.completedFuture(kotlin.Unit.INSTANCE));
         session.finish();
         check(pending.isCompletedExceptionally(), "termination rejects unacknowledged input");

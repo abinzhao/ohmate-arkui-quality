@@ -181,9 +181,11 @@ test('init previews exactly one selected host and preserves configuration until 
     const generic = await env.command(['init', '--mcp', '--path', path.join(env.root, 'generic')]);
     assert.equal(generic.code, 2);
     for (const args of [['init', '--mcp', '--skill', '--agent', 'codex'],
-      ['init', '--plugin', '--agent', 'codex'], ['init', '--skill', '--agent', 'trae']]) {
+      ['init', '--plugin', '--agent', 'codex']]) {
       assert.equal((await env.command(args)).code, 1);
     }
+    const missingPath = await env.command(['init', '--skill', '--agent', 'trae']);
+    assert.equal(missingPath.code, 2); assert.equal(missingPath.value.code, 'HOST_PATH_REQUIRED');
   } finally { await env.close(); }
 });
 

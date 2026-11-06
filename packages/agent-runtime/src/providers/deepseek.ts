@@ -4,7 +4,7 @@ import { redact, type CrashModelTransport } from '@ohmate/core';
 
 const execute = promisify(execFile);
 class ModelError extends Error {}
-async function credential(signal: AbortSignal): Promise<string> {
+export async function deepseekCredential(signal: AbortSignal): Promise<string> {
   signal.throwIfAborted();
   let key = process.env.DEEPSEEK_API_KEY;
   if (!key && process.platform === 'darwin') {
@@ -36,7 +36,7 @@ export function deepseekTextModel(config: { endpoint: string; model: string }): 
       const signal = AbortSignal.any([outerSignal, AbortSignal.timeout(45000)]);
       try {
         signal.throwIfAborted();
-        const key = await credential(signal);
+        const key = await deepseekCredential(signal);
         const safeMessages = messages.map(({ role, content }) => ({ role, content: redact(content.split(key).join('[redacted-key]')) }));
         const body = JSON.stringify({ model: config.model, messages: safeMessages, temperature: 0,
           max_tokens: 4096, stream: false, thinking: { type: 'disabled' }, response_format: { type: 'json_object' } });

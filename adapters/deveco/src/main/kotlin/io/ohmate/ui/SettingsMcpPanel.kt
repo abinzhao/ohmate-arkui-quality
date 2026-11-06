@@ -74,9 +74,12 @@ class SettingsMcpPanel(private val request: (JsonObject) -> Unit,
     private var busy = false
     private val configuration = GsonBuilder().setPrettyPrinting().create().toJson(JsonObject().apply {
         add("mcpServers", JsonObject().apply { add("ohmate", JsonObject().apply {
-            addProperty("command", "ohmate"); add("args", com.google.gson.JsonArray().apply {
+            addProperty("type", "stdio"); addProperty("command", "ohmate")
+            add("args", com.google.gson.JsonArray().apply {
                 add("serve"); add("mcp"); add("--project"); add(projectRoot)
             })
+            addProperty("cwd", projectRoot)
+            addProperty("startup_timeout_sec", 30); addProperty("tool_timeout_sec", 180)
         }) })
     })
     init {
@@ -289,6 +292,22 @@ class SettingsMcpPanel(private val request: (JsonObject) -> Unit,
             else -> server.get("state").asString to WorkbenchStyles.accent
         }
     }
+    /** Runtime 返回的错误码保留原样，同时给出可执行的下一步。 */
+    private fun failureText(code: String): String = when (code) {
+        "MCP_ENVIRONMENT" -> t("运行环境变量未通过校验", "Runtime environment check failed")
+        "MCP_DEVECO_VERSION_UNVERIFIED" -> t("未识别到已核对的 DevEco CLI 1.3.5", "Verified DevEco CLI 1.3.5 was not found")
+        "MCP_IDENTITY" -> t("工具文件身份已变化，请重新识别路径", "Tool file identity changed; re-detect its path")
+        "MCP_EXTENSION_CHANGED", "MCP_EXTENSION_ENABLE_REQUIRED" -> t("扩展或配置已变化，请重新启用来源", "Extension or configuration changed; re-enable the source")
+        "MCP_INITIALIZATION_TIMEOUT" -> t("ArkTS 语言服务初始化超时", "The ArkTS language service timed out while initializing")
+        "MCP_INITIALIZATION_FAILED" -> t("ArkTS 语言服务初始化失败", "The ArkTS language service failed to initialize")
+        "MCP_SCRIPT_UNVERIFIED", "MCP_EXECUTABLE_UNVERIFIED" -> t("启动脚本或可执行文件未通过核验", "The launch script or executable could not be verified")
+        else -> code
+    }
+    private fun failure(id: String): String? = status?.getAsJsonArray("failures")?.map { it.asJsonObject }
+        ?.firstOrNull { it.get("id").asString == id }?.get("error")?.asString
+    private fun toolNames(id: String): List<String> = status?.getAsJsonArray("servers")?.map { it.asJsonObject }
+        ?.firstOrNull { it.get("id").asString == id }?.getAsJsonObject("catalog")?.getAsJsonArray("tools")
+        ?.mapNotNull { it.asJsonObject.get("name")?.asString }.orEmpty()
     private fun renderServers() {
         serverHost.removeAll()
         val servers = servers()
@@ -325,7 +344,14 @@ class SettingsMcpPanel(private val request: (JsonObject) -> Unit,
         }
         val detail = JPanel(BorderLayout(0, JBUI.scale(6))).apply {
             isOpaque = false; isVisible = false; border = JBUI.Borders.empty(2, 10, 10, 10)
+            val connected = label == t("已连接", "Connected")
+            val tools = toolNames(server.id)
             val info = QualityText(buildString {
+                append(t("状态：", "State: ")).append(label).append('\n')
+                failure(server.id)?.let { append(t("失败原因：", "Failure: ")).append(failureText(it)).append(" (").append(it).append(")\n") }
+                if (tools.isNotEmpty()) append(t("可用工具：", "Tools: "))
+                    .append(tools.take(16).joinToString(if (WorkbenchText.isChinese) "、" else ", "))
+                    .append(if (tools.size > 16) t(" 等 ${tools.size} 项", " and ${tools.size - 16} more") else "").append('\n')
                 if (server.command.isNotEmpty()) append(t("启动：", "Command: ")).append(server.command).append('\n')
                 if (server.args.isNotEmpty()) append(t("参数：", "Args: ")).append(server.args).append('\n')
                 if (server.hash.isNotEmpty()) append("SHA-256 ").append(server.hash).append('\n')
@@ -338,14 +364,15 @@ class SettingsMcpPanel(private val request: (JsonObject) -> Unit,
                 override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
             }.apply {
                 isOpaque = false
-                add(WorkbenchStyles.button(t("连接检查", "Connect"), "ohmate.mcp-connect-${server.id}") {
+                add(WorkbenchStyles.button(if (connected) t("重新连接", "Reconnect") else t("连接检查", "Connect"),
+                    "ohmate.mcp-connect-${server.id}") {
                     request(JsonObject().apply {
                         addProperty("operation", "mcp.execute"); addProperty("toolId", "mcp.${server.id}.connect")
                     })
                 }.apply { isEnabled = server.enabled })
                 add(WorkbenchStyles.button(t("断开连接", "Disconnect"), "ohmate.mcp-stop-${server.id}") {
                     request(JsonObject().apply { addProperty("operation", "mcp.stop"); addProperty("serverId", server.id) })
-                }.apply { isEnabled = label == t("已连接", "Connected") || label == t("连接中", "Connecting") })
+                }.apply { isEnabled = connected || label == t("连接中", "Connecting") })
             }
             add(actions, BorderLayout.SOUTH)
         }
