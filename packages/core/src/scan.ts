@@ -260,6 +260,12 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
       finding.fixPlan = { file: finding.file, revision: snapshot.revision, contentHash: snapshot.contentHash,
         edits: [{ start: finding.range.end, end: finding.range.end, expectedText: '', newText: '.autoResize(true)' }] };
       finding.suggestion += ' 预览：在图片调用后追加 .autoResize(true)。';
+    } else if (finding.ruleId === 'ARKUI-DUPLICATE-ATTRIBUTE' && before.trim()) {
+      // 规则生成范围已排除注释，且两处字面量相同；删除后一处是确定性局部编辑。
+      finding.fixCapability = 'safe-local';
+      finding.fixPlan = { file: finding.file, revision: snapshot.revision, contentHash: snapshot.contentHash,
+        edits: [{ start: finding.range.start, end: finding.range.end, expectedText: before, newText: '' }] };
+      finding.suggestion += ' 预览：删除后一处重复设置，保留第一次赋值。';
     }
   }
   for (const finding of run.findings) if (finding.applicableVersions.startsWith('SDK')) finding.evidence.push(

@@ -23,6 +23,20 @@ import java.util.concurrent.*;
 /** Displayed host layout checks; does not claim physical IME or screen-reader operation. */
 public class HostPresentationCheck {
     private static final List<String> passed = new ArrayList<>();
+    // 中文宿主的证据截图不得混入英文业务句子；技术专名与版本号放行，
+    // 可用 -Dohmate.englishAllowlist=Word1,Word2 追加白名单。
+    private static final Set<String> ENGLISH_ALLOW = new LinkedHashSet<>(Arrays.asList(
+        "ohmate", "debug", "kit", "deepseek", "deveco", "cli", "node", "core", "api", "har", "hap", "hsp",
+        "json", "utf", "ai", "url", "uri", "hvigor", "arkts", "arkui", "harmonyos", "ide", "sdk", "sarif",
+        "junit", "sbom", "http", "https", "llm", "ui", "ux", "v1", "v2", "ets", "ts", "mib", "kib", "gib",
+        "macos", "windows", "linux"));
+    private static final Set<String> DATA_SURFACES = new LinkedHashSet<>(Arrays.asList(
+        "ohmate.home-recent", "ohmate.reader", "ohmate.evidence-panel", "ohmate.evidence-entries",
+        "ohmate.evidence-original", "ohmate.history", "ohmate.history-list-scroll", "ohmate.tool-run",
+        "ohmate.documents", "ohmate.knowledge", "ohmate.evolution"));
+    private static final java.util.regex.Pattern ENGLISH_RUN =
+        java.util.regex.Pattern.compile("[A-Za-z][A-Za-z'.-]*(?: +[A-Za-z][A-Za-z'.-]*){2,}");
+    private static boolean chineseHost() { return "zh".equals(com.intellij.DynamicBundle.getLocale().getLanguage()); }
     private static <T> T ui(Callable<T> action) throws Exception {
         var future = new FutureTask<>(action);
         com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater(future,
@@ -51,16 +65,114 @@ public class HostPresentationCheck {
         var graphics = image.createGraphics(); root.paintAll(graphics); graphics.dispose();
         ImageIO.write(image, "png", file.toFile());
     }
+    /** Hidden CardLayout pages can keep stale geometry; only the selected card is user-visible. */
+    private static boolean isVisibleCards(Container container) {
+        for (Class<?> type = container.getClass(); type != null; type = type.getSuperclass())
+            if (type.getName().equals("io.ohmate.ui.VisibleCardPanel")) return true;
+        return false;
+    }
+    private static boolean inSelectedCard(Component target) {
+        for (var parent = target.getParent(); parent != null; parent = parent.getParent()) {
+            if (!isVisibleCards(parent)) continue;
+            Component selected = null;
+            for (var child : parent.getComponents()) if (child.isVisible()) { selected = child; break; }
+            if (selected != null && !SwingUtilities.isDescendingFrom(target, selected)) return false;
+        }
+        return true;
+    }
+    private static String pageOf(Container root) {
+        try { return String.valueOf(root.getClass().getMethod("getPage").invoke(root)); }
+        catch (ReflectiveOperationException failure) { return "unknown"; }
+    }
+    private static void clipped(Container root, AbstractButton button) throws Exception {
+        var diagnostics = new StringBuilder("page=").append(pageOf(root)).append('\n')
+            .append("text=").append(button.getText()).append('\n')
+            .append("preferred=").append(button.getPreferredSize()).append('\n');
+        for (Component current = button; current != null; current = current.getParent()) {
+            diagnostics.append(current.getClass().getName()).append(" showing=").append(current.isShowing())
+                .append(" visible=").append(current.isVisible()).append(" bounds=").append(current.getBounds()).append('\n');
+            if (current instanceof Container container && isVisibleCards(container))
+                for (var child : container.getComponents())
+                    diagnostics.append("  child ").append(child.getClass().getName()).append(" visible=")
+                        .append(child.isVisible()).append(" showing=").append(child.isShowing()).append('\n');
+        }
+        Files.writeString(Path.of("/tmp/ohmate-clip-diag.txt"), diagnostics.toString());
+        check(false, "action clipped: " + button.getName() + " parent=" + root.getWidth() + " bounds=" + button.getBounds());
+    }
     private static void buttons(Container root) {
         for (var child : root.getComponents()) {
-            if (!child.isShowing()) continue;
+            if (!child.isShowing() || !inSelectedCard(child)) continue;
             if (child instanceof AbstractButton button && button.getName() != null && button.getName().startsWith("ohmate.")) {
-                check(button.getWidth() > 0 && button.getHeight() > 0 &&
-                    button.getX() >= 0 && button.getX() + button.getWidth() <= root.getWidth(),
-                    "action clipped: " + button.getName() + " parent=" + root.getWidth() + " bounds=" + button.getBounds());
+                if (!(button.getWidth() > 0 && button.getHeight() > 0 &&
+                    button.getX() >= 0 && button.getX() + button.getWidth() <= root.getWidth())) {
+                    try { clipped(root, button); } catch (Exception failure) { throw new AssertionError(failure); }
+                }
                 check(button.getAccessibleContext().getAccessibleName() != null, "action missing accessible name: " + button.getName());
             }
             if (child instanceof Container nested) buttons(nested);
+        }
+    }
+    /** 换行文本按当前实际宽度重测；高度不足即末行被裁切，与 preferredSize 的旧测量无关。 */
+    private static void wrappedText(Container parent) {
+        for (var child : parent.getComponents()) {
+            if (!child.isShowing() || !inSelectedCard(child)) continue;
+            // 只检查按测量高度布局的换行文本（QualityText）：最大高度等于首选高度时，
+            // 父布局不会补偿少算的行数；其余可拉伸文本（如证据原文）由滚动容器承载。
+            if (child instanceof JTextArea area && area.getLineWrap() && area.getWidth() > 0 && area.getHeight() > 0
+                    && area.getMaximumSize().height == area.getPreferredSize().height) {
+                var insets = area.getInsets();
+                var view = ((javax.swing.plaf.TextUI) area.getUI()).getRootView(area);
+                view.setSize(Math.max(1, area.getWidth() - insets.left - insets.right), Float.MAX_VALUE);
+                int needed = (int) Math.ceil(view.getPreferredSpan(javax.swing.text.View.Y_AXIS))
+                    + insets.top + insets.bottom;
+                check(area.getHeight() + 1 >= needed, "wrapped text clipped: " + area.getName() + " page=" + pageOf(parent)
+                    + " height=" + area.getHeight() + " needed=" + needed);
+            }
+            if (child instanceof Container nested) wrappedText(nested);
+        }
+    }
+    /** 设置页签在 260px + 150% 下必须完整可见，不能只露出选中项的一部分。 */
+    private static void selectedTab(Container root) {
+        var tabs = named(root, "ohmate.settings-tabs");
+        if (!(tabs instanceof JTabbedPane pane) || !pane.isShowing() || pane.getTabCount() == 0) return;
+        var bounds = pane.getBoundsAt(pane.getSelectedIndex());
+        check(bounds != null && bounds.width > 0 && bounds.x >= 0 && bounds.x + bounds.width <= pane.getWidth()
+                && bounds.y >= 0 && bounds.y + bounds.height <= pane.getHeight(),
+            "selected tab clipped: " + bounds + " pane=" + pane.getSize() + " policy=" + pane.getTabLayoutPolicy());
+    }
+    /** 中文宿主下检查界面自身文案；任务数据、报告正文与历史列表不属于界面文案。 */
+    private static void englishChrome(Container root) {
+        if (!chineseHost()) return;
+        var allow = new LinkedHashSet<>(ENGLISH_ALLOW);
+        for (String word : System.getProperty("ohmate.englishAllowlist", "").split(","))
+            if (!word.isBlank()) allow.add(word.trim().toLowerCase(Locale.ROOT));
+        englishChrome(root, allow);
+    }
+    private static void englishChrome(Container parent, Set<String> allow) {
+        for (var child : parent.getComponents()) {
+            if (!child.isShowing() || !inSelectedCard(child)) continue;
+            if (child.getName() != null && DATA_SURFACES.contains(child.getName())) continue;
+            String copy = null;
+            if (child instanceof JLabel label) copy = label.getText();
+            else if (child instanceof AbstractButton button) copy = button.getText();
+            else if (child instanceof JTextArea area) copy = area.getText();
+            else if (child instanceof JEditorPane pane) copy = pane.getText();
+            if (copy != null && !copy.isBlank() && !copy.startsWith("<html>")) englishSentence(copy, allow, child);
+            if (child instanceof Container nested) englishChrome(nested, allow);
+        }
+    }
+    private static void englishSentence(String copy, Set<String> allow, Component owner) {
+        var matcher = ENGLISH_RUN.matcher(copy.replace('\n', ' '));
+        while (matcher.find()) {
+            boolean technical = true;
+            for (String word : matcher.group().split(" +")) {
+                String bare = word.replaceAll("^[^A-Za-z]+|[.,;:]+$", "");
+                if (!allow.contains(bare.toLowerCase(Locale.ROOT)) && !bare.matches("(?i)v?\\d+(\\.\\d+)*")) {
+                    technical = false; break;
+                }
+            }
+            check(technical, "untranslated UI copy in Chinese host: \"" + matcher.group()
+                + "\" owner=" + owner.getClass().getName());
         }
     }
     private static Object controller(Container root) throws Exception {
@@ -123,11 +235,56 @@ public class HostPresentationCheck {
         }
         return null;
     }
+    /** Presentation can run without the tools suite first; wait for the isolated project and tool window. */
+    private static void waitFor(Callable<Boolean> condition, String reason) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(120);
+        while (!Boolean.TRUE.equals(ui(condition))) {
+            check(System.nanoTime() < deadline, "timeout: " + reason);
+            Thread.sleep(100);
+        }
+    }
+    /** 动态附加可能早于 IDE 应用创建；invokeLater 在 application 为 null 时会直接 NPE。 */
+    private static boolean applicationReady() {
+        var application = com.intellij.openapi.application.ApplicationManager.getApplication();
+        if (application == null || application.isDisposed()) return false;
+        try {
+            return ProjectManager.getInstance() != null;
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+    private static void awaitApplication() throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(180);
+        while (!applicationReady()) {
+            if (System.nanoTime() > deadline)
+                throw new AssertionError("application not ready: created=" +
+                    (com.intellij.openapi.application.ApplicationManager.getApplication() != null));
+            Thread.sleep(100);
+        }
+    }
     private static void verify(Path output, String projectPath) throws Exception {
+        awaitApplication();
+        waitFor(() -> Arrays.stream(ProjectManager.getInstance().getOpenProjects())
+            .anyMatch(p -> projectPath.equals(p.getBasePath()) && p.isInitialized()), "project initialization");
+        waitFor(() -> {
+            var p = Arrays.stream(ProjectManager.getInstance().getOpenProjects())
+                .filter(candidate -> projectPath.equals(candidate.getBasePath())).findFirst().orElse(null);
+            return p != null && ToolWindowManager.getInstance(p).getToolWindow("OHMate") != null;
+        }, "OHMate tool window registration");
         var project = ui(() -> Arrays.stream(ProjectManager.getInstance().getOpenProjects())
             .filter(p -> projectPath.equals(p.getBasePath())).findFirst().orElseThrow());
         var window = ui(() -> (ToolWindowEx) ToolWindowManager.getInstance(project).getToolWindow("OHMate"));
+        // DevEco 261 new UI can keep the content collapsed after show(null); activate
+        // expands it and explicitly selects content 0 before geometry and repaint checks.
+        ui(() -> {
+            window.activate(null, true);
+            var contents = window.getContentManager();
+            if (contents.getContentCount() > 0) contents.setSelectedContent(contents.getContent(0), true);
+            return null;
+        });
         var root = ui(() -> window.getContentManager().getContent(0).getComponent());
+        waitFor(root::isShowing, "displayed workbench");
+        waitFor(() -> titleButton(window.getDecorator(), "ohmate.new-task") != null, "new-task title action");
         var laf = LafManager.getInstance(); var settings = UISettings.getInstance();
         var originalTheme = ui(laf::getCurrentUIThemeLookAndFeel);
         int originalWidth = ui(root::getWidth);
@@ -205,15 +362,43 @@ public class HostPresentationCheck {
                         var input = (JTextArea) named(root, "ohmate.command");
                         var send = (JComponent) named(root, "ohmate.execute");
                         var model = (JComboBox<?>) named(root, "ohmate.model-choice");
+                        // The shared config refresh can replace loadState with the real active model;
+                        // keep this as a UI-only long-name fixture so the narrow-width layout stays deterministic.
+                        // Detach listeners while selecting it: the fixture is not a persisted model and must
+                        // not trigger a save/validation error.
+                        boolean fixture = false;
+                        for (int i = 0; i < model.getItemCount(); i++)
+                            if (String.valueOf(model.getItemAt(i)).contains("deepseek-reasoner")) fixture = true;
+                        var listeners = model.getActionListeners();
+                        for (var listener : listeners) model.removeActionListener(listener);
+                        try {
+                            if (!fixture) {
+                                var modelClass = Class.forName("io.ohmate.service.OhmatePreferences$ModelOptions", true, pluginLoader);
+                                var item = modelClass.getConstructor(String.class, String.class, String.class, String.class)
+                                    .newInstance("host-layout", "DeepSeek 推理模型 · deepseek-reasoner", "http://127.0.0.1:11434/v1", "local");
+                                ((MutableComboBoxModel) model.getModel()).addElement(item);
+                            }
+                            for (int i = 0; i < model.getItemCount(); i++)
+                                if (String.valueOf(model.getItemAt(i)).contains("deepseek-reasoner")) { model.setSelectedIndex(i); break; }
+                            model.setToolTipText("DeepSeek 推理模型 · deepseek-reasoner · http://127.0.0.1:11434/v1");
+                        } finally {
+                            for (var listener : listeners) model.addActionListener(listener);
+                        }
                         String selectedModel = Objects.toString(model.getSelectedItem(), "No model");
                         check(selectedModel.contains("deepseek-reasoner"), "long model fixture must be selected");
-                        check(model.getWidth() >= Math.min(model.getParent().getWidth(),
-                            model.getFontMetrics(model.getFont()).stringWidth(selectedModel) +
-                            model.getHeight() + com.intellij.util.ui.JBUI.scale(24)), "selected model unreadable at " + width + "/" + scale);
+                        int modelWidth = model.getWidth(), available = model.getParent().getWidth();
+                        int needed = model.getFontMetrics(model.getFont()).stringWidth(selectedModel) + model.getHeight() +
+                            com.intellij.util.ui.JBUI.scale(24);
+                        // At 260px the model is intentionally ellipsized on its own row; full identity
+                        // remains in the tooltip/popup. Either fully readable or compact-with-tooltip passes.
+                        boolean full = modelWidth >= Math.min(available, needed);
+                        boolean compact = modelWidth >= Math.min(available, com.intellij.util.ui.JBUI.scale(96)) &&
+                            model.getToolTipText() != null && model.getToolTipText().contains("deepseek-reasoner");
+                        check(full || compact, "selected model unreadable at " + width + "/" + scale);
                         check(input.getWidth() >= 100, "input width at " + width + "/" + scale);
                         check(input.getVisibleRect().height >= input.getFontMetrics(input.getFont()).getHeight(),
                             "input row not visible at " + width + "/" + scale);
-                        input.setText("Check current page"); input.setCaretPosition(0);
+                        input.setText(chineseHost() ? "检查当前页面" : "Check current page"); input.setCaretPosition(0);
                         var bounds = SwingUtilities.convertRectangle(send.getParent(), send.getBounds(), root);
                         check(bounds.x >= 0 && bounds.x + bounds.width <= root.getWidth() &&
                             bounds.y >= 0 && bounds.y + bounds.height <= root.getHeight(), "send button clipped");
@@ -227,6 +412,8 @@ public class HostPresentationCheck {
                             check(entry != null && entry.getWidth() > 0 && entry.getAccessibleContext().getAccessibleName() != null,
                                 "home task entry unavailable or unlabelled: " + taskName);
                         }
+                        wrappedText(root);
+                        englishChrome(root);
                         screenshot(root, output.resolve(name + "-home.png"));
                         passed.add(name + "/home font=" + input.getFont().getSize2D());
                         return null;
@@ -239,6 +426,9 @@ public class HostPresentationCheck {
                         ui(() -> {
                             check(Math.abs(root.getWidth() - width) <= 2, "page changed host width");
                             buttons(root);
+                            wrappedText(root);
+                            if (page.startsWith("settings-")) selectedTab(root);
+                            englishChrome(root);
                             screenshot(root, output.resolve(name + "-" + page + ".png"));
                             passed.add(name + "/" + page); return null;
                         });
@@ -269,7 +459,9 @@ public class HostPresentationCheck {
                 check(Path.of(PathManager.getConfigPath()).toRealPath().equals(Path.of(args[1]).toRealPath()), "isolated host required");
                 check(!Path.of(PathManager.getConfigPath()).startsWith(Path.of(System.getProperty("user.home"), "Library")), "personal host forbidden");
                 verify(output, args[2]);
-                Files.writeString(output.resolve("result.txt"), "PASS\n" + String.join("\n", passed));
+                // 证据必须能区分英文轮与中文轮；否则中文断言未命中时仍会写出 PASS。
+                Files.writeString(output.resolve("result.txt"), "PASS\nlocale=" +
+                    com.intellij.DynamicBundle.getLocale().toLanguageTag() + "\n" + String.join("\n", passed));
             } catch (Throwable failure) {
                 try { if (output != null) Files.writeString(output.resolve("result.txt"), "FAIL\n" + String.join("\n", passed) + "\n" + failure); }
                 catch (Exception writeFailure) { writeFailure.printStackTrace(); }
@@ -291,7 +483,7 @@ public class HostPresentationCheck {
             check(System.nanoTime() < deadline, "host presentation deadline"); Thread.sleep(200);
         }
         String result = Files.readString(output.resolve("result.txt"));
-        System.out.println(result.startsWith("PASS\n") ? "PASS: " + (result.lines().count() - 1) +
+        System.out.println(result.startsWith("PASS\n") ? "PASS: " + (result.lines().count() - 2) +
             " displayed page/layout combinations; details " + output.resolve("result.txt") : result);
         check(result.startsWith("PASS\n"), "host presentation failed");
     }

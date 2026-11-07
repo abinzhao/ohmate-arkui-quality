@@ -1,9 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { contentHash } from '../../contracts/src/index.ts';
 import { scan } from '../../core/src/scan.ts';
 import { crash, matchPatterns, PATTERNS, redact, validateLocalEndpoint } from '../../core/src/crash.ts';
 import * as providers from '../../agent-runtime/src/index.ts';
+import * as runtime from '../../agent-runtime/src/index.ts';
+import { registerBuiltinTools } from '../../agent-runtime/src/tools/builtin.ts';
+import { EvidenceLedger } from '../../agent-runtime/src/context/evidence.ts';
+import { SourceReader } from '../../agent-runtime/src/tools/source.ts';
 import * as core from '../../core/src/index.ts';
 
 test('explicit Crash source association preserves snapshot identity without proving a fault-build match', async () => {
@@ -29,6 +36,42 @@ test('explicit Crash source association preserves snapshot identity without prov
     { frameIndex: 0, line: 2, snapshot: { ...snapshot, file: '../outside.ets' } },
     { frameIndex: 0, line: 2, snapshot: { ...snapshot, file: 'credentials.ts' } }
   ]) await assert.rejects(crash({ projectRoot: '.', text, sourceContext: [item] }), /CRASH_SOURCE/);
+});
+
+test('Crash analysis reads the controlled copy, survives original removal and rejects a tampered copy', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ohmate-import-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const text = 'Reason: TypeError\nError message: Cannot read property name of undefined\nStacktrace:\n at render (page.ets:12:1)';
+  const original = path.join(root, 'device-a.log');
+  const directory = path.join(root, '.ohmate', 'imports', contentHash(text));
+  const copy = path.join(directory, 'device-a.log');
+  await fs.mkdir(directory, { recursive: true });
+  await fs.writeFile(original, text);
+  await fs.copyFile(original, copy);
+  await fs.unlink(original);
+  const run = await crash({ projectRoot: root, importPath: copy, expectedImportHash: contentHash(text) });
+  assert.equal(run.status, 'completed');
+  assert.deepEqual(run.scope, ['device-a.log']);
+  assert.ok(!JSON.stringify(run).includes(original), '原件的绝对路径不得进入报告');
+  await fs.appendFile(copy, '\nReason: changed');
+  await assert.rejects(crash({ projectRoot: root, importPath: copy, expectedImportHash: contentHash(text) }),
+    /CRASH_IMPORT_CHANGED/);
+});
+
+test('Crash build identity is recorded only from an explicit manifest and never inferred', async () => {
+  const text = 'Reason: TypeError\nError message: Cannot read property name of undefined\nStacktrace:\n at render (page.ets:12:1)';
+  const plain = await crash({ projectRoot: '.', text });
+  assert.deepEqual(plain.data.buildIdentity, { status: 'unverified', reason: '未提供构建身份清单；不推断关联' });
+  assert.match(plain.data.markdown, /# 构建身份\n\n状态：未验证/);
+  const sourceHash = contentHash('source');
+  const manifest = { schema: 'ohmate.build-identity/1', buildId: 'build-42', module: 'entry', sourceHash };
+  const verified = await crash({ projectRoot: '.', text, buildIdentity: manifest });
+  assert.deepEqual(verified.data.buildIdentity, { status: 'verified', buildId: 'build-42', module: 'entry', sourceHash });
+  assert.notEqual(verified.inputHash, plain.inputHash);
+  assert.match(verified.data.markdown, /清单核对不证明故障构建认证，也不生成源码行号映射/);
+  for (const invalid of [{ ...manifest, schema: 'ohmate.build-identity/2' }, { ...manifest, sourceHash: 'not-a-hash' },
+    { ...manifest, module: '../entry' }, { ...manifest, extra: true }])
+    assert.equal((await crash({ projectRoot: '.', text, buildIdentity: invalid })).data.buildIdentity.status, 'unverified');
 });
 
 test('source context sent to the Crash model is redacted and cannot replace required log evidence', async () => {
@@ -98,13 +141,21 @@ async function inspect(text, extra = {}, expectSyntaxError = false) {
   return run;
 }
 const page = body => `@Entry @ComponentV2 struct Page { build() { Column() { ${body} } } }`;
-test('MVP duplicate-attribute findings retain advice without executable source edits', async () => {
+test('duplicate-attribute findings expose only the trailing duplicate as a safe-local preview', async () => {
   for (const sourceMode of ['file', 'arkui-body']) {
     const body = 'Text("label").width(100).width(100)';
-    const run = await inspect(sourceMode === 'file' ? page(body) : body,
-      sourceMode === 'file' ? {} : { sourceMode });
-    assert.ok(run.findings.some(f => f.ruleId === 'ARKUI-DUPLICATE-ATTRIBUTE'));
-    assert.ok(run.findings.every(f => f.fixCapability === 'manual' && !f.fixPlan));
+    const text = sourceMode === 'file' ? page(body) : body;
+    const run = await inspect(text, sourceMode === 'file' ? {} : { sourceMode });
+    const duplicates = run.findings.filter(f => f.ruleId === 'ARKUI-DUPLICATE-ATTRIBUTE');
+    assert.equal(duplicates.length, 1);
+    const [finding] = duplicates;
+    assert.equal(finding.fixCapability, 'safe-local');
+    assert.equal(finding.fixPlan.edits.length, 1);
+    const [edit] = finding.fixPlan.edits;
+    assert.equal(edit.newText, '');
+    assert.equal(text.slice(edit.start, edit.end), edit.expectedText);
+    assert.ok(text.slice(0, edit.start).endsWith('width(100)'));
+    assert.equal(run.findings.some(f => f.ruleId !== 'ARKUI-DUPLICATE-ATTRIBUTE' && f.fixPlan), false);
   }
 });
 async function contains(text, id, expected = true) {
@@ -290,6 +341,48 @@ test('Crash Top1 tracks the validated model selection when candidates overlap', 
     }
   } });
   assert.equal(result.data.top1.pattern.id, result.data.ai.output.patternId);
+});
+test('Crash AI off sends explicit none and never falls back to environment credentials', async t => {
+  const text = 'Reason: TypeError\nError message: Cannot read property name of undefined\nStacktrace:\n at render (page.ets:12:1)';
+  const previousKey = process.env.DEEPSEEK_API_KEY, previousDefault = process.env.OHMATE_AI_DEFAULT;
+  process.env.DEEPSEEK_API_KEY = 'sk-' + 'f'.repeat(32);
+  delete process.env.OHMATE_AI_DEFAULT;
+  t.after(() => {
+    if (previousKey === undefined) delete process.env.DEEPSEEK_API_KEY; else process.env.DEEPSEEK_API_KEY = previousKey;
+    if (previousDefault === undefined) delete process.env.OHMATE_AI_DEFAULT; else process.env.OHMATE_AI_DEFAULT = previousDefault;
+  });
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => { calls++; throw Error('REMOTE_MUST_NOT_BE_CALLED'); });
+  const selected = { type: 'deepseek', endpoint: 'https://api.deepseek.com', model: 'deepseek-flash' };
+  assert.equal(providers.resolveCrashModel('none', selected), undefined);
+  assert.equal(providers.resolveCrashModel('none', undefined), undefined);
+  assert.ok(providers.resolveCrashModel(undefined, selected), 'explicit provider still resolves when policy is unset');
+  const registry = new runtime.ToolRegistry();
+  registerBuiltinTools(registry, { projectRoot: '.', prompt: 'crash', history: [], snapshots: [], userContext: {} },
+    { issues: () => [], search: () => [], identity: 'stub' }, new SourceReader('.', []),
+    new EvidenceLedger('input-hash', [text]), { modelPolicy: 'none' });
+  const { result } = await registry.execute('call-off', 'crash.analyze', { text }, new AbortController().signal);
+  assert.equal(calls, 0, 'AI off must not issue any remote request even with DEEPSEEK_API_KEY set');
+  assert.equal(result.data.modelPolicy, 'none');
+  assert.equal(result.data.data.ai.status, 'not-configured');
+  assert.equal(result.data.data.top1Source, 'rule');
+  assert.equal(result.status, 'completed');
+});
+test('Crash AI on with a valid provider still completes model review', async () => {
+  const text = 'Reason: TypeError\nError message: Cannot read property name of undefined\nStacktrace:\n at render (page.ets:12:1)';
+  let calls = 0;
+  const run = await crash({ projectRoot: '.', text, modelTransport: {
+    identity: { endpoint: 'fixture', model: 'fixture' },
+    async complete(messages) {
+      calls++;
+      const input = JSON.parse(messages[1].content);
+      return JSON.stringify({ patternId: input.candidates[0].pattern.id, confidence: 0.9,
+        evidenceIds: input.candidates[0].evidenceIds, explanation: 'confirmed', suggestions: ['Verify'] });
+    } } });
+  assert.equal(calls, 1);
+  assert.equal(run.data.ai.status, 'completed');
+  assert.equal(run.data.top1Source, 'model');
+  assert.equal(run.status, 'completed');
 });
 test('standalone API credentials are redacted', () => {
   assert.doesNotMatch(redact('example sk-' + 'a'.repeat(32)), /sk-/);

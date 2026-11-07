@@ -8,7 +8,7 @@
 
 当前基础包括 AST/SDK 静态扫描、组件文档、JS/Native/Freeze 事实解析、规则匹配、离线资料、受控工具、Debug Kit 及重型分析。新增 `core/src/deep` 提供 SourceMap v3、同步等待链、FD 申请热点、Heap 强引用链及 hitrace 帧分析；算法回归和实际入口验证分别记入验收报告。
 
-本期必需范围还包括 CAP-01～07、功耗与后台治理、IDE 能力中心和完整用户路径。目标为 ArkUI 发现率≥80%、Crash Top1≥80%，使用两套独立评测集；HarmonyOS 6.0+ 发现率和定位率分别≥90%。未取得合格评测数据时不输出达标结论。
+本期必需范围还包括 CAP-01～07、功耗与后台治理和完整用户路径。目标为 ArkUI 发现率≥80%、Crash Top1≥80%，使用两套独立评测集；HarmonyOS 6.0+ 发现率和定位率分别≥90%。未取得合格评测数据时不输出达标结论。
 
 本期不提供源码自动修复；跨文件修复计划、完整影响图、语义 Diff、源码范围锁和修复失败恢复均排除。应用 UI 设计生成、一多适配生成、上架素材和策略化发布门禁暂不实现。插件自身 UI 优化、安装恢复及既有 Kit 生产排除继续保留。
 
@@ -38,7 +38,7 @@ Debug Kit 的 `SystemFaultCollector` 监听 HiAppEvent `APP_CRASH`，采集崩�
 
 IDE/CLI 的 Crash 链路先解析日志事实和 Freeze/JsError/NativeCrash 分类，再用确定性规则匹配候选；配置模型时模型只能在候选和证据内选择 Top1，`top1Source` 区分规则与模型。报告输出日志事实、崩溃前时间线、知识候选、Top1/备选、修复建议和验证方法，缺失项不由模型补造。AI 根因分析在无凭据时按规则完成；检测到 `DEEPSEEK_API_KEY` 或钥匙串凭据时默认启用 `deepseek-flash`，也可用 `OHMATE_AI_DEFAULT` 显式开关。
 
-故障知识库 schema 为 `ohmate.fault-rules/1.0`，版本 1.0.0。当前共 117 条：74 条直接机制（JS 46、Native 28）、35 条静态风险和 8 条人工定位；每条含触发条件（崩溃机制规则额外列出必要字段与排除限制）、根因、定位、修复、代码或日志特征、适用版本、严重级别、参考来源和样例。Hvigor 任务 `ohmateFaultRules` 导出 `.ohmate/reports/fault-rules.json` 与同源 `fault-rules.md`；IDE、CLI、Agent 通过 `knowledge.rules` 读取同一目录 hash。工程根 `ohmate.fault-rules.json` 可追加最多 100 条 `TEAM-*` 人工定位规则，不能覆盖内置规则。
+故障知识库 schema 为 `ohmate.fault-rules/1.0`，版本 1.0.0。当前共 126 条：54 条直接机制、29 条信号分类、35 条静态风险和 8 条人工定位；每条含触发条件（崩溃机制规则额外列出必要字段与排除限制）、根因、定位、修复、代码或日志特征、适用版本、严重级别、参考来源和样例。Hvigor 任务 `ohmateFaultRules` 导出 `.ohmate/reports/fault-rules.json` 与同源 `fault-rules.md`；IDE、CLI、Agent 通过 `knowledge.rules` 读取同一目录 hash。工程根 `ohmate.fault-rules.json` 可追加最多 100 条 `TEAM-*` 人工定位规则，不能覆盖内置规则。
 
 `crash.analyze` 已输出结构化“复现报告”，固定包含环境、构建、会话、触发路径、预期、实际、证据、下一步八字段，`reproduction` 与 `environment` 进入输入身份。存在 `DEEPSEEK_API_KEY` 或钥匙串凭据时默认使用 `deepseek-flash`，无凭据保持规则首选；模型失败不得把规则备用项计为模型完成。剩余差距：知识库真实日志样例覆盖不足；API20 运行与外部人工独立复核未完成。上述差距在验收报告中逐项标记，不因实现存在而视为通过。
 

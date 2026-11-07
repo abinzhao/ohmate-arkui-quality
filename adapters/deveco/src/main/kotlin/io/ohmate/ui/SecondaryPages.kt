@@ -294,6 +294,17 @@ class SettingsHomePanel @JvmOverloads constructor(
                projectName: String = "") {
         val model = options.activeModel()
         val modelName = model?.name?.ifBlank { model.model } ?: WorkbenchKit.text("未配置", "Not configured")
+        // 已下线能力的旧配置只保留原值；进入设置时明确告知，不提供可执行开关。
+        val retiredKeys = listOf("enabledSkills", "enabledMcpServers", "enabledExtensions").filter { key ->
+            options.shared?.getAsJsonObject("retiredFields")?.has(key) == true || options.shared?.has(key) == true
+        }
+        val retiredLabel = retiredKeys.map { key ->
+            when (key) {
+                "enabledSkills" -> "Skill"
+                "enabledMcpServers" -> "MCP"
+                else -> WorkbenchKit.text("扩展", "Extensions")
+            }
+        }.joinToString(WorkbenchKit.text("、", ", "))
         head.removeAll()
         head.apply {
             add(WorkbenchKit.breadcrumb(WorkbenchKit.text("设置", "Settings")))
@@ -303,6 +314,13 @@ class SettingsHomePanel @JvmOverloads constructor(
             add(WorkbenchKit.description(WorkbenchKit.text(
                 "常用设置会自动保存，不需要配置也能使用。",
                 "Common settings save automatically; configuration is optional.")))
+            if (retiredKeys.isNotEmpty()) {
+                add(WorkbenchKit.gap(10))
+                add(WorkbenchKit.note("alert", WorkbenchKit.text(
+                    "以下能力已下线，配置已保留但不再生效：$retiredLabel。回退旧版本时可恢复。",
+                    "These capabilities are retired; their settings are kept but no longer take effect: $retiredLabel. They return if you roll back."),
+                    WorkbenchStyles.warning, "ohmate.setting-retired"))
+            }
             add(WorkbenchKit.gap(12))
 
             add(groupTitle(WorkbenchKit.text("外观", "Appearance")))

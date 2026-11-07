@@ -113,6 +113,8 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
     val currentSection: String get() = sections.entries.firstOrNull { it.value == tabs.selectedIndex }?.key ?: "models"
 
     // 参考图二/图四：纯文字 Tab，选中项蓝色加粗并带 2px 下划线。
+    // 固定换行布局：SCROLL 布局在窄窗口下不会把程序选中的页签滚入可视区，
+    // 选中态会完全不可见；换行保证任一宽度下选中页签完整可见。
     private val tabs = object : JTabbedPane(TOP, WRAP_TAB_LAYOUT) {
         override fun getMinimumSize() = Dimension(0, 0)
         override fun updateUI() {
@@ -278,21 +280,8 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
             override fun removeUpdate(event: javax.swing.event.DocumentEvent) = updateToolsSummary()
             override fun changedUpdate(event: javax.swing.event.DocumentEvent) = updateToolsSummary()
         })
-        tabs.addComponentListener(object : java.awt.event.ComponentAdapter() {
-            override fun componentResized(event: java.awt.event.ComponentEvent) { updateTabPolicy() }
-        })
         updateToolsSummary()
-        updateTabPolicy()
         load(OhmatePreferences.Options())
-    }
-    /** 窄宽度改用单行可滚动页签，避免六个页签堆成多行挤压内容。 */
-    private fun updateTabPolicy() {
-        val narrow = tabs.width in 1 until JBUI.scale(420)
-        val next = if (narrow) JTabbedPane.SCROLL_TAB_LAYOUT else JTabbedPane.WRAP_TAB_LAYOUT
-        if (tabs.tabLayoutPolicy != next) {
-            tabs.tabLayoutPolicy = next
-            tabs.revalidate(); tabs.repaint()
-        }
     }
 
     private fun check(label: String, id: String) = object : JCheckBox(label) {
@@ -328,15 +317,6 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
             }))
             if (heading.isNotEmpty()) gap(this)
             configure(this); add(Box.createVerticalGlue())
-            components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
-        }
-        addSectionTab(id, tab, page)
-    }
-    private fun sectionComponent(id: String, tab: String, content: JComponent) {
-        val page = WorkbenchScrollPanel().apply {
-            name = "ohmate.settings-section-$id"; isOpaque = false
-            layout = BoxLayout(this, BoxLayout.Y_AXIS); border = JBUI.Borders.empty(14, 0, 12, 4)
-            add(settingsFullWidth(content)); add(Box.createVerticalGlue())
             components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
         }
         addSectionTab(id, tab, page)
@@ -503,10 +483,6 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
         else text("生成代码时自动填充更多规则内容，帮助 AI 获得更好的回答效果（可能消耗更多 Token）。",
             "Injects more rule content for better results (may consume more tokens).")
         rulesLengthHint.revalidate(); rulesLengthHint.repaint()
-    }
-    fun focusSection(id: String) {
-        val select = { sections[id]?.let { tabs.selectedIndex = it }; Unit }
-        if (SwingUtilities.isEventDispatchThread()) select() else SwingUtilities.invokeLater(select)
     }
     fun scrollToTop() {
         val section = currentSection

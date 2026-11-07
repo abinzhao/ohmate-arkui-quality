@@ -1,0 +1,59 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import type { QualityRun, ToolResult } from '@ohmate/contracts';
+import { escapeHtml, markdownReport, sarif } from '@ohmate/core';
+import type { CliHost } from './host.js';
+import type { Command } from './arguments.js';
+import { outcome, type CliIO, type CliResult } from './io.js';
+
+const DEFAULT_OUTPUT = '.ohmate/ci';
+function qualityRun(result: ToolResult): QualityRun | undefined {
+  const data = result.data as Partial<QualityRun> | undefined;
+  return data && typeof data === 'object' && typeof data.runId === 'string' && typeof data.status === 'string' &&
+    Array.isArray(data.findings) && Array.isArray(data.missing) && Array.isArray(data.errors)
+    ? data as QualityRun : undefined;
+}
+/** 报告只落在工程内；最近已存在祖先的真实路径也不得越出工程。 */
+async function outputDirectory(root: string, output: string): Promise<string> {
+  const resolved = path.resolve(root, output), relative = path.relative(root, resolved);
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative))
+    throw Error('CLI_ARGUMENT: --output 必须位于工程内且不能是工程根目录');
+  let ancestor = resolved;
+  while (!(await fs.lstat(ancestor).then(() => true, () => false))) ancestor = path.dirname(ancestor);
+  const real = path.relative(await fs.realpath(root), await fs.realpath(ancestor));
+  if (real.startsWith('..') || path.isAbsolute(real)) throw Error('CLI_ARGUMENT: --output 解析后超出工程目录');
+  return resolved;
+}
+/** 与 Hvigor 门禁同一策略：未完成或存在 high 发现即失败。 */
+function gateFailures(run: QualityRun): string[] {
+  const failures = [...run.errors, ...run.missing,
+    ...run.findings.filter(finding => finding.severity === 'high').map(finding => finding.message)];
+  if (run.status !== 'completed' && !failures.length) failures.push(run.status);
+  return failures;
+}
+function junit(run: QualityRun, failures: string[]): string {
+  return `<?xml version="1.0" encoding="UTF-8"?><testsuite name="OHMate ${run.taskType}" tests="1" failures="${failures.length ? 1 : 0}">` +
+    `<testcase name="${escapeHtml(run.taskType)}" classname="OHMate">${failures.length ?
+      `<failure message="Quality gate">${escapeHtml(failures.join('\n'))}</failure>` : ''}</testcase></testsuite>`;
+}
+/** CI 复用工程扫描用例，只新增报告落盘与门禁退出码，不复制规则。 */
+export async function ciCommand(command: Command, host: CliHost, io: CliIO): Promise<CliResult> {
+  const output = await outputDirectory(host.root, command.options.output === undefined
+    ? DEFAULT_OUTPUT : String(command.options.output));
+  const result = await host.call('quality.projectScan', {}, io.signal);
+  const run = qualityRun(result);
+  if (!run) return outcome({ output: null, written: [] }, 'incomplete', 'CI_PROJECT',
+    [...result.missing, ...(result.error ? [result.error.code] : [])].length
+      ? [...result.missing, ...(result.error ? [result.error.code] : [])]
+      : ['quality.projectScan 未返回 QualityRun：工程缺少 build-profile.json5/oh-package.json5/hvigorfile.ts/AppScope/app.json5 或模块声明']);
+  const failures = gateFailures(run), gate = failures.length === 0;
+  await fs.mkdir(output, { recursive: true });
+  const files = ['scan.json', 'scan.md', 'scan.sarif', 'ohmate.junit.xml'];
+  await fs.writeFile(path.join(output, 'scan.json'), JSON.stringify(run, null, 2));
+  await fs.writeFile(path.join(output, 'scan.md'), markdownReport(run));
+  await fs.writeFile(path.join(output, 'scan.sarif'), JSON.stringify(sarif(run, []), null, 2));
+  await fs.writeFile(path.join(output, 'ohmate.junit.xml'), junit(run, failures));
+  return outcome({ output, files, gate, scanStatus: run.status, runId: run.runId, inputHash: run.inputHash,
+    findings: run.findings.length, high: run.findings.filter(finding => finding.severity === 'high').length },
+  gate ? 'completed' : 'failed', gate ? 'OK' : 'QUALITY_GATE', run.missing);
+}

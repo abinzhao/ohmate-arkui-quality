@@ -190,7 +190,8 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     }
 
     fun updateCheckReport(task: QualityTask?, report: ReportView?) = checkResult.setReport(task, report)
-    fun updateFaultReport(task: QualityTask?, report: ReportView?) = faultResult.setReport(task, report)
+    fun updateFaultReport(task: QualityTask?, report: ReportView?, warning: String = "") =
+        faultResult.setReport(task, report, warning)
     fun updateDocsReport(task: QualityTask?, report: ReportView?) = docs.setReport(task, report)
     fun showFinding(row: FindingRow, task: QualityTask?) = checkDetail.show(row, task)
 

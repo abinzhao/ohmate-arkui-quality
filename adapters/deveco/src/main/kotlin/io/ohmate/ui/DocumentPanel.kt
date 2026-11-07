@@ -96,11 +96,15 @@ class DocumentPanel(generate: () -> Unit, private val preview: (JsonObject) -> U
     init {
         name = "ohmate.documents"; background = WorkbenchStyles.canvas
         val group = ButtonGroup()
-        listOf("all" to text("全部", "All"), "component" to text("组件", "Components"), "function" to text("方法", "Methods"))
-            .forEach { (key, label) ->
+        // At 260px + 150% font the full “Components” label exceeds the filter row;
+        // keep the compact visible label and expose the full name in tooltip/accessibility.
+        listOf(Triple("all", text("全部", "All"), text("全部", "All")),
+            Triple("component", text("组件", "Comp."), text("组件", "Components")),
+            Triple("function", text("方法", "Methods"), text("方法", "Methods")))
+            .forEach { (key, label, full) ->
                 val button = WorkbenchStyles.toggle(label, key == "all").apply {
-                    name = "ohmate.document-kind-$key"; group.add(this); toolTipText = label
-                    accessibleContext.accessibleName = label
+                    name = "ohmate.document-kind-$key"; group.add(this); toolTipText = full
+                    accessibleContext.accessibleName = full
                     addActionListener { kind = key; filter() }
                 }
                 kindButtons[key] = button; kindTabs.add(button)
@@ -257,15 +261,19 @@ class DocumentPanel(generate: () -> Unit, private val preview: (JsonObject) -> U
     }
     /** 分段控件显示每类真实数量，切换筛选后仍能看到全量分布。 */
     private fun updateKindLabels(list: List<JsonObject>) {
-        fun apply(key: String, zh: String, en: String, value: Int) = kindButtons[key]?.let { button ->
-            val label = text(zh, en)
-            button.text = "$label $value"
-            button.toolTipText = label
-            button.accessibleContext.accessibleName = "$label $value"
-        } ?: Unit
-        apply("all", "全部", "All", list.size)
-        apply("component", "组件", "Components", list.count { QualityPresentation.value(it, "kind") == "component" })
-        apply("function", "方法", "Methods", list.count { QualityPresentation.value(it, "kind") != "component" })
+        // Counts lengthen the segment; use the compact visible label so 260px + 150% does not clip.
+        fun apply(key: String, zh: String, en: String, zhCompact: String, enCompact: String, value: Int) =
+            kindButtons[key]?.let { button ->
+                val label = text(zh, en)
+                button.text = "${text(zhCompact, enCompact)} $value"
+                button.toolTipText = label
+                button.accessibleContext.accessibleName = "$label $value"
+            } ?: Unit
+        apply("all", "全部", "All", "全部", "All", list.size)
+        apply("component", "组件", "Components", "组件", "Comp.",
+            list.count { QualityPresentation.value(it, "kind") == "component" })
+        apply("function", "方法", "Methods", "方法", "Methods",
+            list.count { QualityPresentation.value(it, "kind") != "component" })
     }
     private fun renderDetail() {
         val symbol = selected ?: return

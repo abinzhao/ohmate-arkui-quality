@@ -23,6 +23,12 @@ await fs.mkdir(evidenceHost, { recursive: true });
 const stage = await fs.mkdtemp(path.join(os.tmpdir(), 'ohmate-stream-host-'));
 const paths = Object.fromEntries(['config', 'system', 'log', 'plugins', 'home', 'output'].map(name => [name, path.join(stage, name)]));
 for (const folder of Object.values(paths)) await fs.mkdir(folder);
+// 全新隔离配置会被 DevEco 自动判定为海外区域，首次启动弹出最终用户协议模态框，
+// 阻塞工程打开。开发机真实配置的区域是 CN；这里只声明同一区域，不复制个人配置、
+// 不接受任何协议，也不写入用户标识。
+await fs.mkdir(path.join(paths.config, 'options'), { recursive: true });
+await fs.writeFile(path.join(paths.config, 'options/country.region.xml'),
+  '<application>\n    <component name="CountryRegionSetting">\n        <countryregion name="CN"/>\n    </component>\n</application>\n');
 const threadsDir = path.join(project, '.ohmate/agent/threads');
 const previousThreads = new Set(await fs.readdir(threadsDir).catch(() => []));
 const unzip = spawn('/usr/bin/unzip', ['-q', plugin, '-d', paths.plugins]);

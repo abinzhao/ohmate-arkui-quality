@@ -7,11 +7,13 @@ import { parseArguments, commands, commandOptions, required, integer, type Comma
 import { CliHost, type CliResources } from './host.js';
 import { TerminalControls, readInput, emit, outcome, failure, exitCode, type CliIO, type CliResult } from './io.js';
 import { agentCommand, AgentOutput } from './agent.js';
+import { ciCommand } from './ci.js';
 import { runtimeCommand } from './runtime.js';
 import { memoryCommand } from './memory.js';
 import { evolutionCommand } from './evolution.js';
 import { environmentCommand } from './environment.js';
 import { decorate, findDiagnosis, findRun } from './report.js';
+import { trendCommand } from './trend.js';
 import { renderText } from './render.js';
 export type { CliResources, CliIO, CliResult };
 export { parseArguments };
@@ -64,6 +66,7 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
   if (command.name === 'doctor') return fromTool(await host.runTool('toolchain.doctor',
     (registry, signal) => host.toolchain.register(registry, 'toolchain.doctor', signal), io.signal));
   if (command.name === 'scan') return call(o.file ? 'quality.scan' : 'quality.projectScan', o.file ? { path: o.file } : {});
+  if (command.name === 'ci') return ciCommand(command, host, io);
   if (command.name.startsWith('rules ')) return call('knowledge.rules', command.name === 'rules read' ?
     { id: command.args[0], ...(o.hash ? { sourceHash: o.hash } : {}) } :
     { offset: integer(command, 'offset', 0, 10000, 0), limit: integer(command, 'limit', 1, 100, 40) });
@@ -87,6 +90,7 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
     return outcome(probe, probe.ok ? 'completed' : 'failed', probe.ok ? 'OK' : 'MODEL_PROBE',
       probe.error ? [probe.error] : []);
   }
+  if (command.name === 'report trend') return trendCommand(host.root, integer(command, 'limit', 1, 100, 20)!);
   if (command.name === 'report summary') {
     const text = await readInput(required(command, 'input'), io, 8 * 1024 * 1024);
     let value: unknown;

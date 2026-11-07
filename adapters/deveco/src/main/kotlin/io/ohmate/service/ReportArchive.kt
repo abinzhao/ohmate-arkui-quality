@@ -3,6 +3,7 @@ package io.ohmate.service
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import io.ohmate.bridge.Protocol
+import io.ohmate.ui.WorkbenchText
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
@@ -27,11 +28,13 @@ class ReportArchive(private val root: Path) {
         require(report.get("runId")?.asString?.matches(Regex("[a-zA-Z0-9-]{1,128}")) == true) { "非法归档 ID" }
         require(report.get("status")?.asString in setOf("completed", "incomplete", "failed", "cancelled")) { "只归档终态" }
         if (report.has("archiveKind")) {
+            // mcp 为已下线能力的旧归档，只允许读取展示，不再由当前版本写入。
             require(report.get("archiveKind")?.asString == "runtime" &&
-                report.get("taskType")?.asString == "runtime") { "未知工具归档类型" }
+                report.get("taskType")?.asString in setOf("runtime", "mcp")) { "未知工具归档类型" }
             require(report.get("label")?.isJsonPrimitive == true && report.get("label").asString.length in 1..160) { "工具归档标题无效" }
             require(!report.has("runtimeResponse") || report.get("runtimeResponse").isJsonObject) { "工具归档结果无效" }
-            require(report.get("status").asString in setOf("failed", "cancelled") || report.has("runtimeResponse")) { "工具归档缺少结果" }
+            require(report.get("taskType").asString == "mcp" ||
+                report.get("status").asString in setOf("failed", "cancelled") || report.has("runtimeResponse")) { "工具归档缺少结果" }
         }
     }
     fun save(task: QualityTask) {
@@ -102,7 +105,13 @@ class ReportArchive(private val root: Path) {
     fun loadTasks(): List<QualityTask> = load().mapNotNull { report -> runCatching {
         val runtime = report.get("archiveKind")?.asString == "runtime"
         val type = report.get("taskType").asString
-        QualityTask(if (runtime) report.get("label").asString else "历史 $type", false, type, true).apply {
+        val legacyTool = runtime && type == "mcp"
+        val title = report.get("label")?.asString?.takeIf { it.isNotBlank() } ?: report.get("runId").asString
+        QualityTask(when {
+            legacyTool -> WorkbenchText.text("历史外部工具 · $title", "Legacy external tool · $title")
+            runtime -> title
+            else -> "历史 $type"
+        }, false, type, true).apply {
             transition("running"); transition(report.get("status").asString)
             if (runtime) {
                 runtimeResult = report.getAsJsonObject("runtimeResponse")?.deepCopy()
@@ -111,6 +120,9 @@ class ReportArchive(private val root: Path) {
             } else {
                 result = report; message = "归档，仅供阅读，不能满足当前检查"
             }
+            if (legacyTool) message = WorkbenchText.text(
+                "历史外部工具归档：只读；该能力已下线，不进入新任务或检查缓存。",
+                "Legacy external tool archive: read-only; this capability is retired and never enters new tasks or check caches.")
         }
     }.getOrNull() }
 }

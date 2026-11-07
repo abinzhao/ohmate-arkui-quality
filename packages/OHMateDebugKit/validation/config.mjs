@@ -74,6 +74,40 @@ test('failed validation preserves saved bytes, and invalid disk data is never de
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
+test('retired capability switches survive as read-only values and never re-enter config', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ohmate-config-'));
+  try {
+    const store = new runtime.ConfigStore(root);
+    await store.update(0, await store.read());
+    const file = path.join(root, '.ohmate/agent/config.json');
+    const legacy = { enabledSkills: ['legacy-skill'], enabledMcpServers: { legacy: { command: 'npx', args: ['x'] } },
+      enabledExtensions: ['legacy-extension'] };
+    const raw = JSON.parse(await fs.readFile(file, 'utf8'));
+    await fs.writeFile(file, JSON.stringify({ ...raw, ...legacy }));
+    const migrated = await store.read();
+    assert.equal(migrated.revision, 2);
+    assert.deepEqual(migrated.retiredFields, legacy);
+    assert.equal('enabledSkills' in migrated, false);
+    const written = JSON.parse(await fs.readFile(file, 'utf8'));
+    assert.deepEqual(written.retiredFields, legacy);
+    assert.deepEqual(Object.keys(written).filter(key => key.startsWith('enabled')), []);
+    const updated = await store.update(2, { ...migrated, selection: { ...migrated.selection, automatic: false } });
+    assert.deepEqual(updated.retiredFields, legacy);
+    const config = await store.update(3, { ...updated, retiredFields: undefined });
+    assert.deepEqual(config.retiredFields, legacy);
+    assert.equal((await store.read()).revision, 4);
+    await assert.rejects(store.update(4, { ...updated, retiredFields: { other: true } }), /CONFIG_RETIRED/);
+    await assert.rejects(store.update(4, { ...updated, retiredFields: { enabledSkills: 'x'.repeat(70000) } }), /CONFIG_RETIRED/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('retired capability operations are rejected instead of silently degrading', async () => {
+  for (const operation of ['skills.list', 'skills.enable', 'mcp.servers', 'mcp.call',
+    'extensions.list', 'market.search', 'capabilities.list']) {
+    await assert.rejects(runtime.configurationRequest(os.tmpdir(), { operation }), /RUNTIME_ARGUMENT/);
+  }
+});
+
 const legacyXml = `<?xml version="1.0" encoding="UTF-8"?>
 <project version="4"><component name="OhmatePreferences">
   <option name="activeModelId" value="trae-cli"/>

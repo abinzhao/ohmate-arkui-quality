@@ -26,6 +26,7 @@ import java.util.concurrent.TimeUnit
 import javax.swing.*
 
 private data class FileReference(val file: VirtualFile, val identity: InputIdentity)
+private data class FaultImport(val copy: Path, val copyHash: String, val origin: Path, val originHash: String)
 
 /** 编排现有服务动作；所有写入与导航资格仍由当前输入/报告守卫决定。 */
 class WorkbenchController(private val project: Project) : Disposable {
@@ -57,6 +58,9 @@ class WorkbenchController(private val project: Project) : Disposable {
     private var faultPath: String? = null
     private var faultKind = ""
     private var faultSize = 0L
+    private val faultImports = IdentityHashMap<QualityTask, FaultImport>()
+    private val faultWarnings = IdentityHashMap<QualityTask, String>()
+    private val checkedFaults = java.util.Collections.newSetFromMap(IdentityHashMap<QualityTask, Boolean>())
     private var changedAt = 0L
     private var changedCache: List<String> = emptyList()
     private val notifiedTasks = mutableSetOf<String>()
@@ -98,7 +102,6 @@ class WorkbenchController(private val project: Project) : Disposable {
                 settingsTool("runtime-tools")
                 panel.runtimeTools.category(if (command == "deep") 0 else 1)
             }
-            "capabilities" -> settingsTool("capabilities")
             else -> panel.composer.choose(command)
         }
     }
@@ -662,10 +665,40 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun startFault(path: String) = safe {
         val file = java.io.File(path)
         require(file.isFile && file.canRead()) { "故障文件不可读" }
-        faultPath = file.absolutePath; faultSize = file.length()
+        // 任务只读取工程内受控副本；原件绝对路径仅用于本次会话的变化核对。
+        val imported = CrashImportStore.import(Path.of(projectPath), file.toPath())
+        faultPath = file.absolutePath; faultSize = imported.size
         panel.beginRun("fault")
-        val input = JsonObject().apply { addProperty("importPath", file.absolutePath) }
-        launch("fault") { service.runTask("Crash 分析", "crash", input) }
+        val input = JsonObject().apply { addProperty("importPath", imported.copy.toString()) }
+        val origin = FaultImport(imported.copy, imported.contentHash, file.toPath(), imported.contentHash)
+        launch("fault") {
+            service.runTask("Crash 分析", "crash", input)?.also { faultImports[it] = origin }
+        }
+    }
+    /** 分析后核对副本与原件：副本变化使结果不可复核，原件变化只标注并保留副本事实。 */
+    private fun verifyFaultImport(task: QualityTask) {
+        val imported = faultImports[task] ?: return
+        if (!checkedFaults.add(task)) return
+        ApplicationManager.getApplication().executeOnPooledThread {
+            val copyIntact = CrashImportStore.verify(imported.copy, imported.copyHash)
+            val originChanged = runCatching {
+                !java.nio.file.Files.isRegularFile(imported.origin) ||
+                    CrashImportStore.hash(imported.origin) != imported.originHash
+            }.getOrDefault(true)
+            ApplicationManager.getApplication().invokeLater {
+                if (disposed) return@invokeLater
+                if (!copyIntact) faultWarnings[task] = WorkbenchText.text(
+                    "导入副本在分析后发生变化；本次结果不可复核，请重新导入。",
+                    "The imported copy changed after analysis; re-import to verify again.")
+                else if (originChanged) faultWarnings[task] = WorkbenchText.text(
+                    "原件已变化；本次分析使用导入副本，报告保留副本事实。",
+                    "The original changed; this analysis used the imported copy and keeps its facts.")
+                if (!copyIntact) panel.showError(faultWarnings[task].orEmpty())
+                // 报告对象未变时也需重绘，以便显示导入核对提示。
+                projected = null
+                refresh()
+            }
+        }
     }
     fun openHarHint() {
         JOptionPane.showMessageDialog(panel, WorkbenchText.text(
@@ -1057,6 +1090,8 @@ class WorkbenchController(private val project: Project) : Disposable {
             }
             if (runningKind != null && task.status !in setOf("queued", "running")) {
                 panel.finishRun(runningKind)
+                // 终态后复核导入副本与原件；只在后台核对一次。
+                if (task.type == "crash") verifyFaultImport(task)
                 val key = task.result?.get("runId")?.asString ?: task.requestId ?: task.hashCode().toString()
                 if (service.uiState().notifyOnDone && notifiedTasks.add(key)) {
                     val title = when (runningKind) {
@@ -1085,7 +1120,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         if (report == null) {
             when (state.selectedTask?.type) {
                 "scan", "governance" -> panel.updateCheckReport(state.selectedTask, null)
-                "crash" -> panel.updateFaultReport(state.selectedTask, null)
+                "crash" -> panel.updateFaultReport(state.selectedTask, null, faultWarnings[state.selectedTask].orEmpty())
                 "docs" -> panel.updateDocsReport(state.selectedTask, null)
             }
         }
@@ -1101,7 +1136,7 @@ class WorkbenchController(private val project: Project) : Disposable {
                     panel.documents.setReport(view)
                     when (report.get("taskType")?.asString) {
                         "scan", "governance" -> panel.updateCheckReport(task, view)
-                        "crash" -> panel.updateFaultReport(task, view)
+                        "crash" -> panel.updateFaultReport(task, view, faultWarnings[task].orEmpty())
                         "docs" -> panel.updateDocsReport(task, view)
                     }
                     panel.updateTitle(task)

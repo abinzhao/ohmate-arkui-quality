@@ -648,6 +648,8 @@ class OhmateProjectService(private val project: Project) : Disposable {
                                 addProperty("type", if (OhmatePreferences.isDeepSeek(options.endpoint)) "deepseek" else "local")
                                 addProperty("endpoint", options.endpoint); addProperty("model", options.model)
                         })
+                        // 关闭 AI 辅助时必须显式声明 none，Runtime 不得回退到环境变量或钥匙串默认模型。
+                        if (type == "crash" && (!aiAllowed || options.endpoint.isEmpty())) addProperty("modelPolicy", "none")
                         addProperty("configRevision", options.revision)
                         // Runtime reads current enabled context and verifies provenance for Agent and Crash.
                     }

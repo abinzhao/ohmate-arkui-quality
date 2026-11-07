@@ -15,12 +15,16 @@ export type RulesLength = 'full' | 'compact';
 /** 规则条目是独立可编辑单元；启用与停用只影响注入，不改写原文。 */
 export interface RuleEntry { id: string; title: string; text: string; enabled: boolean; builtin?: boolean }
 export interface RuleGroup { entries: RuleEntry[]; metadata?: import('../memory/metadata.js').ContextMetadata }
+/** 已下线能力的旧配置只保留原值供回退核验，不参与校验、注入或任何执行路径。 */
+export type RetiredFields = Partial<Record<'enabledSkills' | 'enabledMcpServers' | 'enabledExtensions', unknown>>;
+export const RETIRED_FIELDS = ['enabledSkills', 'enabledMcpServers', 'enabledExtensions'] as const;
 export interface ProjectAgentConfig {
   schemaVersion: 2; revision: number; models: ModelEntry[]; activeModelId: string;
   memory: ContextSetting; globalRules: RuleGroup; rules: RuleGroup; tools: { nodePath: string; cliPath: string };
   rulesLength: RulesLength;
   selection: { automatic: boolean; product: string; buildMode: 'debug' | 'release'; debugKitRequest: 'auto' | 'on' | 'off' };
   migration?: { source: 'idea/ohmate.xml'; contentHash: string };
+  retiredFields?: RetiredFields;
 }
 /** 合并启用条目；停用条目保留原文但不进入模型上下文。 */
 export function composeRulesText(group: RuleGroup): string {
@@ -81,6 +85,15 @@ function absolute(value: unknown): string {
   if (v && (!path.isAbsolute(v) || /[\r\n]/.test(v))) throw Error('CONFIG_PATH');
   return v;
 }
+/** 旧能力开关只按原值保留；键名白名单与 64KiB 上限避免它成为任意数据通道。 */
+function retired(value: unknown): RetiredFields | undefined {
+  const v = object(value), result: Record<string, unknown> = {};
+  if (Object.keys(v).some(key => !(RETIRED_FIELDS as readonly string[]).includes(key))) throw Error('CONFIG_RETIRED');
+  for (const key of RETIRED_FIELDS) if (Object.prototype.hasOwnProperty.call(v, key)) result[key] = v[key];
+  if (!Object.keys(result).length) return undefined;
+  if (Buffer.byteLength(JSON.stringify(result)) > 65536) throw Error('CONFIG_RETIRED');
+  return result as RetiredFields;
+}
 /** schemaVersion 1 只有单个规则文本框；升级时把原文放进一条工程规则，保留元数据与全局开关。 */
 function upgradeV1(raw: Record<string, unknown>): Record<string, unknown> {
   const oldRules = object(raw.rules ?? { text: '', enabled: false });
@@ -94,10 +107,12 @@ function upgradeV1(raw: Record<string, unknown>): Record<string, unknown> {
 }
 export function validateConfig(value: unknown): ProjectAgentConfig {
   const raw = object(value), source = raw.schemaVersion === 1 ? upgradeV1(raw) : raw;
-  // 旧配置可能仍带有已移除的来源列表；读取时丢弃，不把未知字段带入新配置。
+  // 已下线能力的旧字段不再静默丢弃：原值迁移到 retiredFields 供回退核验，但不参与校验、注入或执行。
+  const carried: Record<string, unknown> = {};
+  for (const key of RETIRED_FIELDS) if (Object.prototype.hasOwnProperty.call(source, key)) carried[key] = source[key];
   const { enabledSkills: _skills, enabledMcpServers: _mcp, enabledExtensions: _extensions, ...current } = source;
   const v = exact(current, ['schemaVersion', 'revision', 'models', 'activeModelId', 'memory', 'globalRules', 'rules', 'tools',
-    'selection', 'rulesLength', 'migration']);
+    'selection', 'rulesLength', 'migration', 'retiredFields']);
   if (v.schemaVersion !== 2 || !Number.isSafeInteger(v.revision) || (v.revision as number) < 0) throw Error('CONFIG_VERSION');
   const rulesLength = v.rulesLength === undefined ? 'full' : v.rulesLength;
   if (!['full', 'compact'].includes(String(rulesLength))) throw Error('CONFIG_RULES');
@@ -119,6 +134,12 @@ export function validateConfig(value: unknown): ProjectAgentConfig {
     rulesLength: rulesLength as RulesLength,
     selection: { automatic: selection.automatic, product: text(selection.product, 200),
       buildMode: selection.buildMode as 'debug' | 'release', debugKitRequest: selection.debugKitRequest as 'auto' | 'on' | 'off' } };
+  // 顶层旧字段（迁移前的写法）优先于已迁移的 retiredFields，避免旧版本回退后再次写入被覆盖丢失。
+  const storedRetired = v.retiredFields === undefined ? undefined : retired(v.retiredFields);
+  const carriedRetired = Object.keys(carried).length ? retired(carried) : undefined;
+  const mergedRetired = storedRetired || carriedRetired
+    ? { ...(storedRetired ?? {}), ...(carriedRetired ?? {}) } : undefined;
+  if (mergedRetired) result.retiredFields = mergedRetired;
   if (v.migration !== undefined) {
     const migration = exact(v.migration, ['source', 'contentHash']);
     if (migration.source !== 'idea/ohmate.xml' || !/^[a-f0-9]{64}$/.test(String(migration.contentHash))) throw Error('CONFIG_MIGRATION');
@@ -196,7 +217,10 @@ export class ConfigStore {
     });
   }
   private needsUpgrade(config: ProjectAgentConfig, raw: unknown): boolean {
-    if (object(raw).schemaVersion !== 2) return true;
+    const source = object(raw);
+    if (source.schemaVersion !== 2) return true;
+    // 顶层旧能力字段需要一次性重写为 retiredFields，避免每次读取都重复迁移。
+    if (RETIRED_FIELDS.some(key => Object.prototype.hasOwnProperty.call(source, key))) return true;
     if (config.memory.text && !config.memory.metadata) return true;
     return Boolean(composeRulesText(config.rules) && !config.rules.metadata);
   }
@@ -253,7 +277,8 @@ export class ConfigStore {
     return this.locked(async file => {
       const stored = await this.readFile(file), current = stored?.config ?? defaultConfig();
       if (current.revision !== expectedRevision) throw Error('CONFIG_CONFLICT');
-      const next = validateConfig({ ...candidate, migration: current.migration, revision: expectedRevision + 1 });
+      const next = validateConfig({ ...candidate, migration: current.migration,
+        retiredFields: candidate.retiredFields ?? current.retiredFields, revision: expectedRevision + 1 });
       let environment: Awaited<ReturnType<typeof memoryEnvironment>> | undefined;
       const beforeRules = composeRulesText(current.rules), afterRules = composeRulesText(next.rules);
       if (next.memory.metadata && stableHash(next.memory.metadata) !== stableHash(current.memory.metadata ?? null)) throw Error('CONTEXT_PROVENANCE');

@@ -8,6 +8,7 @@ import type { KnowledgeIndex, KnowledgeHit } from './knowledge.js';
 import type { KnowledgeIssue } from './knowledge-issues.js';
 import { parseFreeze } from './freeze.js';
 import { crashSourceContext, type CrashSourceInput, type CrashSourceContext } from './crash-source.js';
+import { verifyBuildIdentity, type BuildIdentityResult } from './build-identity.js';
 export { importCrash, PATTERNS, matchPatterns, type CrashFacts };
 
 export const KNOWLEDGE_VERSION = '0.3.0';
@@ -128,7 +129,7 @@ export interface CrashReproduction {
 export interface CrashInput { projectRoot: string; text?: string; importPath?: string; signal?: AbortSignal;
   modelTransport?: CrashModelTransport;
   contextIdentity?: string; environment?: CrashEnvironment;
-  expectedImportHash?: string; sourceContext?: CrashSourceInput[];
+  expectedImportHash?: string; sourceContext?: CrashSourceInput[]; buildIdentity?: unknown;
   userContext?: { memory: string; rules: string } }
 export interface CrashData {
   facts: CrashFacts; candidates: ReturnType<typeof matchPatterns>; top1?: ReturnType<typeof matchPatterns>[number];
@@ -137,6 +138,7 @@ export interface CrashData {
   reproduction: CrashReproduction;
   issue?: CrashImport['issue'];
   importIdentity: { contentHash: string }; sourceContext: CrashSourceContext[];
+  buildIdentity: BuildIdentityResult;
   association: { status: 'available' | 'unavailable'; missing: string[] };
   diagnosisScope: 'direct-mechanism' | 'fault-classification' | 'undetermined';
   problemReferences: KnowledgeIssue[]; articleReferences: KnowledgeHit[];
@@ -208,6 +210,7 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeIndex): Prom
     throw Error('CRASH_IMPORT_CHANGED: 导入原件已变化，请重新导入后关联源码');
   const { facts, missing, associationMissing } = parse(imported), redactedLog = redact(imported.text);
   const sourceContext = crashSourceContext(input.sourceContext, facts.frames.length, redact);
+  const buildIdentity = verifyBuildIdentity(input.buildIdentity);
   const candidates = matchPatterns(facts), knowledgeHash = stableHash({ patterns: PATTERNS, corpus: knowledge?.identity });
   const query = [facts.code ? `code:${facts.code}` : '', facts.errorName, facts.message, facts.signal, facts.signalCode,
     facts.fatalMessage, facts.detectorMessage, ...facts.frames.slice(0, 2).map(frame => frame.raw)].filter(Boolean).join(' ').slice(0, 2000);
@@ -215,7 +218,7 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeIndex): Prom
     excerpt: issue.excerpt.slice(0, 3000), cause: issue.cause?.slice(0, 1500) })) ?? [];
   const articleReferences = knowledge?.search(query, 3).map(hit => ({ ...hit, excerpt: hit.excerpt.slice(0, 3000) })) ?? [];
   const inputHash = stableHash({ contentHash: imported.contentHash, facts, knowledgeHash, diagnosisPolicy: DIAGNOSIS_POLICY,
-    model: input.modelTransport?.identity, ...(sourceContext.length ? { sourceContext } : {}),
+    model: input.modelTransport?.identity, buildIdentity, ...(sourceContext.length ? { sourceContext } : {}),
     ...(input.userContext ? { userContext: input.userContext } : {}),
     ...(input.environment ? { environment: input.environment } : {}),
     ...(input.contextIdentity ? { contextIdentity: input.contextIdentity } : {}) });
@@ -223,7 +226,7 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeIndex): Prom
     redactedLog, ai: { status: 'not-configured' }, markdown: '', html: '',
     reproduction: { environment: '', build: '', session: '', triggerPath: '', expected: '', actual: '', evidence: '', next: '' },
     association: { status: associationMissing.length ? 'unavailable' : 'available', missing: associationMissing },
-    diagnosisScope: 'undetermined', problemReferences, articleReferences, sourceContext,
+    diagnosisScope: 'undetermined', problemReferences, articleReferences, sourceContext, buildIdentity,
     importIdentity: { contentHash: imported.contentHash } };
   if (imported.issue) data.issue = JSON.parse(redact(JSON.stringify(imported.issue)));
   const run: QualityRun & { data: CrashData } = {
@@ -278,7 +281,11 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeIndex): Prom
   data.markdown = `# OHMate Crash\n\n状态：${run.status}\n\n输入：${inputHash}\n\n# 复现报告\n\n` +
     `- 环境：${data.reproduction.environment}\n- 构建：${data.reproduction.build}\n- 会话：${data.reproduction.session}\n` +
     `- 触发路径：${data.reproduction.triggerPath}\n- 预期：${data.reproduction.expected}\n- 实际：${data.reproduction.actual}\n` +
-    `- 证据：${data.reproduction.evidence}\n- 下一步：${data.reproduction.next}\n\n# 日志事实\n\n` +
+    `- 证据：${data.reproduction.evidence}\n- 下一步：${data.reproduction.next}\n\n# 构建身份\n\n` +
+    (buildIdentity.status === 'verified'
+      ? `状态：已验证（用户提供清单）\n\nBuildId：${buildIdentity.buildId}\n模块：${buildIdentity.module}\n源码 hash：${buildIdentity.sourceHash}\n\n清单核对不证明故障构建认证，也不生成源码行号映射。`
+      : `状态：未验证\n\n${buildIdentity.reason}`) +
+    `\n\n# 日志事实\n\n` +
     `知识版本：${KNOWLEDGE_VERSION}\n\n知识内容：${knowledgeHash}\n\n模型身份：${data.ai.identity ? JSON.stringify(data.ai.identity) : '未配置或未调用'}\n\n` +
     `类型：${facts.family}\n\n错误：${facts.errorName ?? facts.signal ?? '缺失'}\n\n消息：${facts.message ?? facts.signalCode ?? '缺失'}\n\n` +
     facts.frames.map(f => `- ${f.raw}`).join('\n') +
@@ -304,7 +311,7 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeIndex): Prom
       (r.versionScope ? `\n  版本范围：${r.versionScope}` : '') +
       (r.sourceWarning ? `\n  资料完整性：${r.sourceWarning}` : '')).join('') +
     `\n\n# 上下文关联\n\n状态：${data.association.status}\n\n${associationMissing.join('\n')}` +
-    `\n\n# 缺失与限制\n\n${run.missing.join('\n')}\n\nNative 信号只确定故障类别；原始业务责任仍需现场证据。当前未执行 SourceMap/BuildId 反解。`;
+    `\n\n# 缺失与限制\n\n${run.missing.join('\n')}\n\nNative 信号只确定故障类别；原始业务责任仍需现场证据。当前未执行 SourceMap 反解；BuildId 仅按显式清单核对，不从日志或文件名推断关联。`;
   data.html = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>OHMate Crash</title><style>body{font:15px/1.6 system-ui;margin:40px;max-width:1000px}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><pre>${escapeHtml(data.markdown)}</pre></html>`;
   return run;
 }

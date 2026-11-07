@@ -28,3 +28,4 @@ export { qualityTaskContext } from './quality-task-input.js';
 export { readZipEntries } from './crash-import.js';
 export { crash, importCrash, PATTERNS, matchPatterns, validateLocalEndpoint, crashModelSchema,
   type CrashData, type CrashFacts, type CrashInput, type CrashModelTransport } from './crash.js';
+export { verifyBuildIdentity, type BuildIdentityManifest, type BuildIdentityResult } from './build-identity.js';

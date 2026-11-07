@@ -81,6 +81,7 @@ packages/OHMateDebugKit/validation/device-evidence/
 !/scripts/check-boundaries.mjs
 !/scripts/check-repository.mjs
 !/scripts/check-evidence.mjs
+!/scripts/ci-gate.mjs
 !/scripts/clean.mjs
 !/scripts/gradle.mjs
 !/scripts/install-ide.mjs

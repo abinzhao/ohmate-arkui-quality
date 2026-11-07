@@ -16,6 +16,12 @@ await fs.access(jar);
 const stage = await fs.mkdtemp(path.join(os.tmpdir(), 'ohmate-tools-host-'));
 const paths = Object.fromEntries(['config', 'system', 'log', 'plugins', 'home', 'output'].map(name => [name, path.join(stage, name)]));
 for (const folder of Object.values(paths)) await fs.mkdir(folder);
+// 全新隔离配置会被 DevEco 自动判定为海外区域，首次启动弹出最终用户协议模态框，
+// 阻塞工程打开并让所有 UI 检查超时。开发机真实配置的区域是 CN；这里只声明同一区域，
+// 不复制个人配置、不接受任何协议，也不写入用户标识。
+await fs.mkdir(path.join(paths.config, 'options'), { recursive: true });
+await fs.writeFile(path.join(paths.config, 'options/country.region.xml'),
+  '<application>\n    <component name="CountryRegionSetting">\n        <countryregion name="CN"/>\n    </component>\n</application>\n');
 const threads = path.join(project, '.ohmate/agent/threads');
 const previousThreads = new Set(await fs.readdir(threads).catch(error => {
   if (error.code === 'ENOENT') return []; throw error;
@@ -23,7 +29,12 @@ const previousThreads = new Set(await fs.readdir(threads).catch(error => {
 const plugin = path.join(root, 'adapters/deveco/build/distributions/ohmate-deveco-plugin-0.1.0.zip');
 if (spawnSync('/usr/bin/unzip', ['-q', plugin, '-d', paths.plugins]).status !== 0) throw Error('HOST_PLUGIN_UNZIP');
 const options = (await fs.readFile(path.join(studio, 'bin/devecostudio.vmoptions'), 'utf8')).split('\n').filter(s => s && !s.startsWith('#'));
-const vmArgs = [...options, ...launch.additionalJvmArguments.map(s => s.replaceAll('$APP_PACKAGE', path.dirname(studio))),
+// 布局矩阵需要同一隔离宿主的英文与中文两轮；中文轮显式切换 JVM 默认区域，
+// 否则 DynamicBundle 回退到 LANG=en_US，中文断言与截图会静默变成英文。
+const locale = process.env.OHMATE_HOST_LOCALE === 'zh' ? 'zh' : 'en';
+const localeArgs = locale === 'zh' ? ['-Duser.language=zh', '-Duser.country=CN'] : ['-Duser.language=en', '-Duser.country=US'];
+console.log(`Host locale ${locale}`);
+const vmArgs = [...options, ...localeArgs, ...launch.additionalJvmArguments.map(s => s.replaceAll('$APP_PACKAGE', path.dirname(studio))),
   ...['config', 'system', 'log', 'plugins'].map(name => `-Didea.${name}.path=${paths[name]}`),
   `-Duser.home=${paths.home}`, `-Didea.home.path=${studio}`, '-Didea.initially.ask.config=never',
   '-Didea.trust.all.projects=true', '-Djb.consents.confirmation.enabled=false',
@@ -31,7 +42,7 @@ const vmArgs = [...options, ...launch.additionalJvmArguments.map(s => s.replaceA
   '-cp', launch.bootClassPathJarNames.map(name => path.join(studio, 'lib', name)).join(path.delimiter),
   launch.mainClass, project];
 const output = await fs.open(path.join(paths.log, 'launcher.log'), 'w');
-const host = spawn(java, vmArgs, { cwd: project, env: { PATH: process.env.PATH, HOME: paths.home, LANG: 'en_US.UTF-8' },
+const host = spawn(java, vmArgs, { cwd: project, env: { PATH: process.env.PATH, HOME: paths.home, LANG: locale === 'zh' ? 'zh_CN.UTF-8' : 'en_US.UTF-8' },
   stdio: ['ignore', output.fd, output.fd] });
 console.log(`Isolated IDE PID ${host.pid}; artifacts ${stage}`);
 const exited = new Promise(resolve => host.once('exit', resolve));

@@ -48,6 +48,27 @@ test('safe-local Quick Fix preview, apply, re-scan and undo are closed and repro
   }
 });
 
+test('duplicate literal attribute Quick Fix removes only the trailing assignment', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ohmate-quickfix-duplicate-'));
+  try {
+    const text = `@ComponentV2\nstruct DuplicateCase {\n  build() {\n    Column() {\n` +
+      `      Text('a').width(100).width(100)\n    }\n  }\n}\n`;
+    const first = await scanText(root, text);
+    const finding = first.findings.find(item => item.ruleId === 'ARKUI-DUPLICATE-ATTRIBUTE');
+    assert.ok(finding, 'duplicate attribute finding is available');
+    assert.equal(finding.fixCapability, 'safe-local');
+    assert.equal(finding.fixPlan?.revision, 'quickfix');
+    const preview = applyEdits(text, finding.fixPlan.revision, finding.fixPlan);
+    assert.equal(preview, text.replace("Text('a').width(100).width(100)", "Text('a').width(100)"));
+    const second = await scanText(root, preview);
+    assert.equal(second.findings.filter(item => item.ruleId === 'ARKUI-DUPLICATE-ATTRIBUTE').length, 0);
+    const restored = await scanText(root, text);
+    assert.equal(restored.findings.filter(item => item.ruleId === 'ARKUI-DUPLICATE-ATTRIBUTE').length, 1);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
 test('stale Quick Fix plan is rejected before any partial edit', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ohmate-quickfix-stale-'));
   try {

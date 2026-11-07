@@ -25,9 +25,32 @@ internal open class QualityText(text: String = "", private val textSize: Float =
         font = WorkbenchStyles.font(textSize, bold)
     }
     override fun updateUI() { super.updateUI(); font = WorkbenchStyles.font(textSize, bold) }
+    /**
+     * 标题与说明按真实可用宽度测量换行高度。BorderLayout 的 CENTER 组件在布局前拿不到
+     * 同级 EAST/WEST 的实际占位，260px + 150% 时按整行测量会少算行数并裁掉末行，
+     * 所以这里沿祖先链扣掉可见的侧边组件与间隔。
+     */
+    private fun siblingSpan(): Int {
+        var span = 0
+        var child: Component = this
+        var container: Container? = child.parent
+        while (container != null) {
+            val layout = container.layout
+            if (layout is BorderLayout && layout.getLayoutComponent(BorderLayout.CENTER) === child) {
+                for (constraint in arrayOf(BorderLayout.EAST, BorderLayout.WEST)) {
+                    val sibling = layout.getLayoutComponent(constraint)
+                    if (sibling != null && sibling.isVisible) span += sibling.preferredSize.width + layout.hgap
+                }
+            }
+            child = container
+            container = container.parent
+        }
+        return span
+    }
     override fun getPreferredSize(): Dimension {
-        val available = WorkbenchStyles.viewportSpan(parent)?.minus(insets.left + insets.right)
-            ?: ((parent?.width?.takeIf { it > 0 } ?: width.takeIf { it > 0 } ?: JBUI.scale(240)) - insets.left - insets.right)
+        val base = WorkbenchStyles.viewportSpan(parent)
+            ?: (parent?.width?.takeIf { it > 0 } ?: width.takeIf { it > 0 } ?: JBUI.scale(240))
+        val available = (base - insets.left - insets.right - siblingSpan()).coerceAtLeast(JBUI.scale(32))
         val measured = preferredWidth?.let { available.coerceAtMost(JBUI.scale(it)) } ?: available
         val root = (ui as? javax.swing.plaf.TextUI)?.getRootView(this) ?: return super.getPreferredSize()
         root.setSize(measured.coerceAtLeast(1).toFloat(), Float.MAX_VALUE)
@@ -62,6 +85,7 @@ internal object QualityPresentation {
         "build" -> WorkbenchText.text("构建", "Build")
         "agent" -> WorkbenchText.text("对话分析", "Conversation")
         "runtime" -> WorkbenchText.text("分析任务", "Analysis")
+        "mcp" -> WorkbenchText.text("历史外部工具", "Legacy external tool")
         "deep" -> WorkbenchText.text("深度诊断", "Deep diagnostics")
         "governance" -> WorkbenchText.text("质量治理", "Governance")
         "structure" -> WorkbenchText.text("结构", "Structure")

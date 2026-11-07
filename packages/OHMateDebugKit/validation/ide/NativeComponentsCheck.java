@@ -37,6 +37,20 @@ public class NativeComponentsCheck {
         }
         return null;
     }
+    /** 由目标控件反查所在页签并选中；设置页不再暴露按分区 id 定位的公开方法。 */
+    static void selectSection(Container root, String componentName) {
+        var found = named(root, "ohmate.settings-tabs");
+        check(found instanceof JTabbedPane, "settings tabs missing");
+        var pane = (JTabbedPane) found;
+        for (int index = 0; index < pane.getTabCount(); index++) {
+            var view = pane.getComponentAt(index);
+            if (view instanceof Container container && named(container, componentName) != null) {
+                pane.setSelectedIndex(index);
+                return;
+            }
+        }
+        throw new AssertionError("settings section not found: " + componentName);
+    }
     public static void main(String[] args) throws Exception {
         Thread.setDefaultUncaughtExceptionHandler((thread, failure) -> {
             failure.printStackTrace(); System.exit(1);
@@ -286,7 +300,7 @@ public class NativeComponentsCheck {
                 settings.setMemory("保留工程记忆"); settings.setMemoryEnabled(true);
                 settings.setContextStatus(com.google.gson.JsonParser.parseString(
                     "{\"contexts\":{\"memory\":{\"status\":\"needs-review\",\"reasons\":[\"sdk\"],\"metadata\":null}}}").getAsJsonObject());
-                preferences.load(settings); preferences.focusSection("memory");
+                preferences.load(settings); selectSection(preferences, "ohmate.settings-memory-summary");
                 var summary = (JTextArea) named(preferences, "ohmate.settings-memory-summary");
                 check(summary.getText().contains("保留工程记忆") && summary.getText().contains("sdk"),
                     "stale memory remains visible with reason");
@@ -301,7 +315,7 @@ public class NativeComponentsCheck {
                 settings.getRules().add(new OhmatePreferences.RuleOptions("project-rules", "工程规则", "工程规则正文", true, false));
                 settings.getGlobalRules().add(new OhmatePreferences.RuleOptions("global-default", "HarmonyOS 默认规则", "默认规则正文", false, true));
                 settings.setRulesLength("compact");
-                preferences.load(settings); preferences.focusSection("rules");
+                preferences.load(settings); selectSection(preferences, "ohmate.settings-rule-project-rules");
                 check(named(preferences, "ohmate.settings-rule-project-rules") != null, "project rules are listed after saving");
                 check(((JToggleButton) named(preferences, "ohmate.settings-rule-toggle-project-rules")).isSelected(),
                     "project rule reflects its own enabled switch");
@@ -463,7 +477,7 @@ public class NativeComponentsCheck {
                     "\"actual\":\"TypeError\",\"evidence\":\"3 帧\",\"next\":\"补 SourceMap\"},\"association\":{\"status\":\"unavailable\",\"missing\":[\"会话\"]}}}").getAsJsonObject();
                 var crashTask = new QualityTask("crash", false, "crash", false);
                 crashTask.setStatus("incomplete"); crashTask.setResult(crashRun);
-                faultResult.setReport(crashTask, new ReportView(crashRun, java.util.List.of(), "", "", java.util.List.of()));
+                faultResult.setReport(crashTask, new ReportView(crashRun, java.util.List.of(), "", "", java.util.List.of()), "");
                 var layoutPages = new java.util.ArrayList<JComponent>(java.util.List.of(
                     knowledge, tools, preferences, evolution, documents,
                     home, checkForm, checkRunning, checkResult, checkDetail, faultForm, faultRunning, faultResult,

@@ -4,9 +4,9 @@ import type { CliResult } from './io.js';
 import { findRun } from './report.js';
 
 const titles: Record<string, string> = {
-  doctor: '环境检查', scan: '检查代码', diagnose: '统一诊断', analyze: '分析故障',
+  doctor: '环境检查', scan: '检查代码', ci: 'CI 质量门禁', diagnose: '统一诊断', analyze: '分析故障',
   'docs catalog': '组件文档目录', 'docs search': '文档检索', 'docs read': '文档正文',
-  'report summary': '报告摘要',
+  'report summary': '报告摘要', 'report trend': '质量趋势',
   build: '构建审批', sync: '依赖同步', logs: '设备日志', version: '版本', help: '帮助'
 };
 function find(value: unknown, key: string): unknown {

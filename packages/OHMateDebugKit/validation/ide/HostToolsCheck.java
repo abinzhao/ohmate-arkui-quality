@@ -269,7 +269,15 @@ public class HostToolsCheck {
         Files.writeString(outputPath.resolve("threads.txt"), "ide-tool-" + requestId + "\n",
             StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         await(reason, () -> !Set.of("queued", "running").contains(status(task)));
-        check(status(task).equals("completed"), reason + ": " + status(task));
+        String state = status(task);
+        if (!state.equals("completed")) {
+            // 失败必须留下任务自身的原因；只报状态无法区分 Bridge 未启动、工具拒绝或环境缺失。
+            var message = ui(() -> (String) task.getClass().getMethod("getMessage").invoke(task));
+            var result = ui(() -> (com.google.gson.JsonObject) task.getClass().getMethod("getResult").invoke(task));
+            Files.writeString(outputPath.resolve("terminal-" + reason.replaceAll("[^a-z0-9]+", "-") + ".txt"),
+                "status=" + state + "\nmessage=" + message + "\nresult=" + result + "\n");
+        }
+        check(state.equals("completed"), reason + ": " + state);
     }
     private static void screenshot(String name) throws Exception {
         var image = ui(() -> {
@@ -303,8 +311,32 @@ public class HostToolsCheck {
         });
         passed.add("navigation: settings/docs/new/history immediately discard pending page reads");
     }
+    /**
+     * 动态附加可能早于 IDE 应用对象创建；此时 ProjectManager 与服务均为 null。
+     * 以“应用存在、未释放、ProjectManager 已注册”为就绪条件，超时报告真实状态，
+     * 而不是让首次轮询抛 NPE。
+     */
+    private static boolean applicationReady() {
+        var application = com.intellij.openapi.application.ApplicationManager.getApplication();
+        if (application == null || application.isDisposed()) return false;
+        try {
+            return ProjectManager.getInstance() != null;
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+    private static void awaitApplication() throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(180);
+        while (!applicationReady()) {
+            if (System.nanoTime() > deadline)
+                throw new AssertionError("application not ready: created=" +
+                    (com.intellij.openapi.application.ApplicationManager.getApplication() != null));
+            Thread.sleep(100);
+        }
+    }
     private static void verify(String[] args) throws Exception {
         outputPath = Path.of(args[0]);
+        awaitApplication();
         Path config = Path.of(args[1]).toRealPath(), projectPath = Path.of(args[2]).toRealPath();
         check(config.equals(Path.of(PathManager.getConfigPath()).toRealPath()), "wrong IDE config");
         check(config.getFileName().toString().equals("config") && config.getParent().getFileName().toString().startsWith("ohmate-tools-host-"),
@@ -322,7 +354,15 @@ public class HostToolsCheck {
             var project = Arrays.stream(ProjectManager.getInstance().getOpenProjects()).filter(p -> projectPath.toString().equals(p.getBasePath())).findFirst().orElseThrow();
             return ToolWindowManager.getInstance(project).getToolWindow("OHMate");
         });
-        ui(() -> { window.show(null); return null; });
+        // DevEco 261 new UI can leave a tool window selected but not expanded when shown
+        // without activation; activate is required before the displayed-workbench check.
+        // Select content 0 explicitly: a hidden secondary content otherwise keeps root() invisible.
+        ui(() -> {
+            window.activate(null, true);
+            var contents = window.getContentManager();
+            if (contents.getContentCount() > 0) contents.setSelectedContent(contents.getContent(0), true);
+            return null;
+        });
         await("tool content", () -> window.getContentManager().getContentCount() > 0);
         await("displayed workbench", () -> root().isShowing());
         pageExit();

@@ -182,7 +182,7 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
     WorkbenchPage("fault-result", "ohmate.fault-result-scroll") {
     private var task: QualityTask? = null
 
-    fun setReport(task: QualityTask?, report: ReportView?) {
+    fun setReport(task: QualityTask?, report: ReportView?, warning: String = "") {
         this.task = task
         val run = report?.report
         if (run == null) {
@@ -320,6 +320,7 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
             ?: WorkbenchKit.text("未配置模型；当前仅有规则候选，业务根因未确认。", "No model configured; only rule candidates are available, so the business root cause is unconfirmed.")
         val body = WorkbenchKit.vertical().apply {
             add(head)
+            if (warning.isNotBlank()) add(WorkbenchKit.note("alert", warning, WorkbenchStyles.warning, "ohmate.fault-import"))
             add(error)
             add(WorkbenchKit.gap(10))
             add(WorkbenchKit.section(WorkbenchKit.text("可能原因", "Likely causes"), WorkbenchKit.text("按把握排序", "Ranked by confidence")))

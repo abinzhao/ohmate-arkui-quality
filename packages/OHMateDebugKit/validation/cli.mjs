@@ -398,3 +398,106 @@ if (process.argv.includes('--live-cli')) nodeTest('real CLI queries bundled corp
     await env.close();
   }
 });
+
+async function ciProject(root, source) {
+  const files = {
+    'build-profile.json5': `{ app: { products: [{ name: 'default', targetSdkVersion: '6.0.0(20)',
+      compatibleSdkVersion: '6.0.0(20)' }] }, modules: [{ name: 'entry', srcPath: './entry',
+      targets: [{ name: 'default', applyToProducts: ['default'] }] }] }`,
+    'oh-package.json5': `{ name: 'ci-fixture', version: '1.0.0' }`,
+    'hvigorfile.ts': 'export default {}',
+    'AppScope/app.json5': `{ app: { bundleName: 'io.ohmate.ci' } }`,
+    'entry/src/main/module.json5': `{ module: { name: 'entry', type: 'entry' } }`,
+    'entry/oh-package.json5': `{ name: 'entry', version: '1.0.0' }`,
+    'entry/src/main/resources/base/element/string.json': `{ "string": [{ "name": "module_desc", "value": "ci" }] }`,
+    'entry/src/main/ets/pages/Index.ets': source
+  };
+  for (const [name, text] of Object.entries(files)) {
+    const target = path.join(root, name);
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.writeFile(target, text);
+  }
+}
+
+test('CI gate writes SARIF and JUnit inside the project and blocks high findings', async () => {
+  const env = await environment();
+  try {
+    const clean = path.join(env.root, 'clean');
+    await ciProject(clean, `@Entry\n@Component\nstruct Index {\n  build() { Column() { Text('ok') } }\n}\n`);
+    const passed = await env.command(['ci', '--project', clean, '--format', 'json']);
+    assert.equal(passed.code, 0, JSON.stringify(passed.value));
+    assert.equal(passed.value.data.gate, true);
+    const output = path.join(clean, '.ohmate/ci');
+    for (const name of ['scan.json', 'scan.md', 'scan.sarif', 'ohmate.junit.xml'])
+      assert.ok(await fs.stat(path.join(output, name)), name);
+    const report = JSON.parse(await fs.readFile(path.join(output, 'scan.json'), 'utf8'));
+    assert.match(report.inputHash, /^[a-f0-9]{64}$/);
+    const document = JSON.parse(await fs.readFile(path.join(output, 'scan.sarif'), 'utf8'));
+    assert.equal(document.version, '2.1.0');
+    assert.equal(document.runs[0].tool.driver.name, 'OHMate');
+    assert.equal(document.runs[0].columnKind, 'utf16CodeUnits');
+    assert.match(await fs.readFile(path.join(output, 'ohmate.junit.xml'), 'utf8'), /tests="1" failures="0"/);
+
+    const bad = path.join(env.root, 'bad');
+    await ciProject(bad, `@Entry\n@Component\nstruct Index {\n  @State count: number = 0;\n` +
+      `  aboutToAppear() { this.count = this.count; }\n  build() { Column() { Text('bad') } }\n}\n`);
+    const failed = await env.command(['ci', '--project', bad, '--format', 'json']);
+    assert.equal(failed.code, 1, JSON.stringify(failed.value));
+    assert.equal(failed.value.code, 'QUALITY_GATE');
+    assert.equal(failed.value.data.gate, false);
+    assert.ok(failed.value.data.high >= 1, JSON.stringify(failed.value));
+    assert.match(await fs.readFile(path.join(bad, '.ohmate/ci/ohmate.junit.xml'), 'utf8'), /failures="1"/);
+
+    const blocked = await env.command(['ci', '--project', clean, '--output', '../outside', '--format', 'json']);
+    assert.equal(blocked.code, 1);
+    assert.equal(blocked.value.code, 'CLI_ARGUMENT');
+    await assert.rejects(fs.stat(path.join(env.root, 'outside')));
+
+    const projectless = await env.command(['ci', '--project', env.root, '--format', 'json']);
+    assert.equal(projectless.code, 2, JSON.stringify(projectless.value));
+    assert.equal(projectless.value.code, 'CI_PROJECT');
+    await assert.rejects(fs.stat(path.join(env.root, '.ohmate/ci')));
+  } finally { await env.close(); }
+});
+
+async function trendArchive(root, runId, findings, time) {
+  const directory = path.join(root, '.ohmate/runs');
+  await fs.mkdir(directory, { recursive: true });
+  const report = { schemaVersion: '1.0', runId, taskType: 'scan', status: 'completed', findings };
+  const file = path.join(directory, `${runId}.json`);
+  await fs.writeFile(file, JSON.stringify({ schemaVersion: '1.0', projectId: 'fixture', contentHash: 'hash', report }));
+  await fs.utimes(file, time, time);
+}
+
+test('report trend aggregates archived runs read-only and never claims a real fix', async () => {
+  const env = await environment();
+  try {
+    const project = path.join(env.root, 'trend');
+    const finding = { ruleId: 'ARKUI-NESTING-DEPTH', severity: 'medium', file: 'entry/src/main/ets/pages/Index.ets',
+      message: 'nesting', start: 0, end: 1 };
+    await trendArchive(project, 'run-1', [finding], 1_700_000_001);
+    await trendArchive(project, 'run-2', [], 1_700_000_002);
+    await trendArchive(project, 'run-3', [finding], 1_700_000_003);
+    const result = await env.command(['report', 'trend', '--project', project, '--format', 'json']);
+    assert.equal(result.code, 0, JSON.stringify(result.value));
+    const data = result.value.data;
+    assert.equal(data.runs, 3);
+    assert.equal(data.rules[0].ruleId, 'ARKUI-NESTING-DEPTH');
+    assert.equal(data.rules[0].runs, 2);
+    assert.equal(data.rules[0].hits, 2);
+    assert.equal(data.fixes.fixed, 1);
+    assert.equal(data.fixes.open, 1);
+    assert.equal(data.fixes.recurred, 1);
+    assert.equal(data.fixes.fixRate, 0.5);
+    assert.equal(data.fixes.recurrenceRate, 1);
+    assert.match(data.boundary, /不证明真实修复或复发/);
+    assert.equal(data.latest.runId, 'run-3');
+    const before = await fs.readFile(path.join(project, '.ohmate/runs/run-1.json'), 'utf8');
+    assert.equal(JSON.parse(before).report.runId, 'run-1');
+
+    const empty = await env.command(['report', 'trend', '--project', env.root, '--format', 'json']);
+    assert.equal(empty.code, 2, JSON.stringify(empty.value));
+    assert.equal(empty.value.code, 'TREND_EMPTY');
+    assert.ok(empty.value.missing.length >= 1);
+  } finally { await env.close(); }
+});
