@@ -120,6 +120,10 @@ struct Index {
                 this.action(() => this.state.enabled ? this.text('停用采集', 'Stop collection') : this.text('启用调试', 'Enable debug'),
                   () => this.run(async () => { await this.session?.enable(); }))
                 this.action(() => this.text('打开面板', 'Open panel'), () => this.session?.open())
+                Button(this.text('重建调试运行时', 'Restart debug runtime')).id('demo-restart-runtime')
+                  .constraintSize({ minHeight: 44 }).fontSize(14).margin({ right: 8, bottom: 8 })
+                  .enabled(this.state.ready && !this.state.busy)
+                  .onClick(() => this.run(async () => { await this.session?.restartRuntime(); }))
               }
             }.padding(20).width('100%').alignItems(HorizontalAlign.Start)
               .backgroundColor($r('sys.color.comp_background_primary')).borderRadius(16)

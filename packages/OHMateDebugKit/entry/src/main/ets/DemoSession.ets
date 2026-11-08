@@ -108,9 +108,21 @@ export class DemoSession {
     this.initialSetup = this.initialize(kit);
     return this.initialSetup;
   }
+  /** 同进程重建调试运行时：restart 队列应在此后应用，next-launch 仍保留。 */
+  async restartRuntime(): Promise<void> {
+    if (!this.kit || this.disposed) { return; }
+    const kit = this.kit;
+    this.unsubscribe?.(); this.unsubscribe = undefined;
+    this.overlay?.dispose(); this.overlay = undefined;
+    const runtime = this.runtime; this.runtime = undefined;
+    if (runtime) { await runtime.dispose(); }
+    this.storageSetup = undefined;
+    await this.initialize(kit);
+  }
   private async initialize(kit: KitModule): Promise<void> {
     const runtime = await kit.createDebugKit(this.context, {
       scope: 'entry', buildMode: 'debug', buildId: 'demo-0.1.0', allowed: true, startedAt: DemoLaunch.wallTime,
+      networkInfoPermission: true,
       defaultEnvironment: 'local',
       environmentAllowlist: ['LANG'],
       environments: [
@@ -120,7 +132,8 @@ export class DemoSession {
       flags: [
         { key: 'demo.banner', label: '演示提示', defaultValue: true, effect: 'hot' },
         { key: 'demo.label', label: '演示标签', defaultValue: 'validation', effect: 'hot' },
-        { key: 'demo.limit', label: '演示阈值', defaultValue: 3, effect: 'next-launch' }
+        { key: 'demo.limit', label: '演示阈值', defaultValue: 3, effect: 'next-launch' },
+        { key: 'demo.restartLimit', label: '重建后阈值', defaultValue: 7, effect: 'restart' }
       ]
     });
     if (!runtime) { this.state.status = '构建策略未允许运行'; return; }
@@ -156,7 +169,8 @@ export class DemoSession {
     const mapping = new CounterMapping(this.state, (value: number) => this.setCount(value));
     runtime.storage.register(kit.createMappedStorageResource('demo.v2', 'appstorage-v2', 'entry', [mapping], true));
     runtime.states.register({ id: 'demo.counter', label: '点击计数（@ObservedV2/@Trace）', componentId: 'demo-counter', model: 'V2',
-      value: String(this.state.counter), affectedComponents: ['demo-counter', 'demo-count-button'] });
+      value: String(this.state.counter), affectedComponents: ['demo-counter', 'demo-count-button'],
+      apply: (value: string) => { const next = Number(value); if (Number.isFinite(next)) { this.setCount(next); } } });
     await runtime.plugins.register(new SummaryPlugin()); await runtime.plugins.register(new FailurePlugin());
     if (runtime.configuration.getCurrentConfig().enabled) { await this.prepareStorage(kit, runtime); }
     if (this.disposed) { return; }
@@ -206,7 +220,6 @@ export class DemoSession {
     this.ui.runScopedTask(() => { this.state.counter = value; });
     this.runtime?.states.update('demo.counter', String(value));
     this.runtime?.events.mark('点击计数=' + value);
-    console.info('Demo counter: ' + value);
   }
   async enable(): Promise<void> {
     if (!this.runtime || !this.kit || this.disposed) { return; }

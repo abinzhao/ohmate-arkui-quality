@@ -67,7 +67,8 @@ public class NativeComponentsCheck {
                 (query, done) -> { done.invoke(java.util.List.of()); return kotlin.Unit.INSTANCE; },
                 file -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, model -> kotlin.Unit.INSTANCE,
                 () -> { stops.incrementAndGet(); return kotlin.Unit.INSTANCE; },
-                anchor -> { scopes.incrementAndGet(); return kotlin.Unit.INSTANCE; }, anchor -> kotlin.Unit.INSTANCE);
+                anchor -> { scopes.incrementAndGet(); return kotlin.Unit.INSTANCE; }, anchor -> kotlin.Unit.INSTANCE,
+                () -> kotlin.Unit.INSTANCE);
             var frame = new JFrame("OHMate Native Components");
             var root = new JPanel(new BorderLayout());
             root.setBackground(WorkbenchStyles.INSTANCE.getCanvas());
@@ -421,7 +422,8 @@ public class NativeComponentsCheck {
                     () -> kotlin.Unit.INSTANCE, (path, kind, size) -> kotlin.Unit.INSTANCE);
                 var faultRunning = new RunProgressPanel("fault", () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
                 var faultResult = new FaultResultPanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
-                    () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+                    () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
+                    () -> kotlin.Unit.INSTANCE);
                 var docsCatalog = new DocsPanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
                     symbol -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
                 var docDetail = new DocDetailPanel(() -> kotlin.Unit.INSTANCE,

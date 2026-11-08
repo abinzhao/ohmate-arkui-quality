@@ -295,7 +295,7 @@ try {
   assert.ok(Number.isFinite(after) && after !== before, 'Flag input must change before applying');
   tapApplyForInput(inputId);
   top();
-  const pending = await waitText('等待重启/下次启动：demo.limit=' + after, 15000, true);
+  const pending = await waitText('等待下次启动：demo.limit=' + after, 15000, true);
   artifact('environment-next-launch');
   record('next-launch-pending', { pending: pending.text, before, after });
 

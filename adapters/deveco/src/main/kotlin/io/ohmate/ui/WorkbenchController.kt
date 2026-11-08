@@ -20,6 +20,7 @@ import io.ohmate.service.*
 import java.awt.datatransfer.StringSelection
 import java.nio.file.Path
 import java.util.IdentityHashMap
+import java.util.LinkedHashMap
 import java.util.concurrent.Future
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -34,6 +35,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     private val service = OhmateProjectService.get(project)
     val state = WorkbenchUiState()
     val panel: WorkbenchPanel = WorkbenchPanel(this)
+    private val exporter = ReportExportController(panel, service)
     private var reference: FileReference? = null
     private var evidenceReference: Pair<String, String>? = null
     private val retries = IdentityHashMap<QualityTask, () -> QualityTask?>()
@@ -58,9 +60,16 @@ class WorkbenchController(private val project: Project) : Disposable {
     private var faultPath: String? = null
     private var faultKind = ""
     private var faultSize = 0L
-    private val faultImports = IdentityHashMap<QualityTask, FaultImport>()
-    private val faultWarnings = IdentityHashMap<QualityTask, String>()
-    private val checkedFaults = java.util.Collections.newSetFromMap(IdentityHashMap<QualityTask, Boolean>())
+    /** 长会话中按任务保留的导入事实必须有界；32 份足以覆盖最近复核范围。 */
+    private fun <V> taskCache(): MutableMap<QualityTask, V> = object : LinkedHashMap<QualityTask, V>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<QualityTask, V>): Boolean = size > 32
+    }
+    private val faultImports: MutableMap<QualityTask, FaultImport> = taskCache()
+    private val faultWarnings: MutableMap<QualityTask, String> = taskCache()
+    private val checkedFaults: MutableSet<QualityTask> = java.util.Collections.newSetFromMap(taskCache())
+    private var faultGeneration = 0
+    private var bundleNameCache: String? = null
+    private var bundleNameLoading = false
     private var changedAt = 0L
     private var changedCache: List<String> = emptyList()
     private val notifiedTasks = mutableSetOf<String>()
@@ -121,11 +130,18 @@ class WorkbenchController(private val project: Project) : Disposable {
         runtimePages.cancelRead()
         state.select(task); projected = null; panel.showPage(destination(task)); refresh()
     }
+    /** 页面、重试与终态处理共用同一类型映射，避免三处漂移。 */
+    private fun taskKind(task: QualityTask?): String? = when (task?.type) {
+        "scan", "governance" -> "check"
+        "crash" -> "fault"
+        "docs" -> "docs"
+        else -> null
+    }
     private fun destination(task: QualityTask): String {
         val running = task.status in setOf("queued", "running")
-        return when (task.type) {
-            "scan", "governance" -> if (running) "check-running" else "check-result"
-            "crash" -> if (running) "fault-running" else "fault-result"
+        return when (taskKind(task)) {
+            "check" -> if (running) "check-running" else "check-result"
+            "fault" -> if (running) "fault-running" else "fault-result"
             "docs" -> if (panel.page == "documents") "documents" else if (running) "docs-running" else "docs"
             else -> "result"
         }
@@ -453,10 +469,27 @@ class WorkbenchController(private val project: Project) : Disposable {
             else -> ""
         }
     }
-    fun bundleName(): String = runCatching {
-        val file = Path.of(project.basePath ?: ".", "AppScope/app.json5").toFile()
-        Regex("\"bundleName\"\\s*:\\s*\"([^\"]+)\"").find(file.readText())?.groupValues?.get(1).orEmpty()
-    }.getOrDefault("")
+    /** bundleName 只读一次；首次在后台读取，避免 refresh 在 EDT 读文件。 */
+    private fun bundleName(): String {
+        bundleNameCache?.let { return it }
+        if (!bundleNameLoading) {
+            bundleNameLoading = true
+            ApplicationManager.getApplication().executeOnPooledThread {
+                val name = runCatching {
+                    val file = Path.of(project.basePath ?: ".", "AppScope/app.json5").toFile()
+                    if (!file.isFile || file.length() > 262144) "" else
+                        Regex("\"bundleName\"\\s*:\\s*\"([^\"]+)\"").find(file.readText())?.groupValues?.get(1).orEmpty()
+                }.getOrDefault("")
+                ApplicationManager.getApplication().invokeLater {
+                    bundleNameLoading = false
+                    if (disposed) return@invokeLater
+                    bundleNameCache = name
+                    if (panel.page == "runtime") refresh()
+                }
+            }
+        }
+        return bundleNameCache ?: ""
+    }
 
     fun findFiles(query: String, completed: (List<String>) -> Unit) {
         val current = ++fileSearchGeneration; fileSearch?.cancel(true)
@@ -665,14 +698,28 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun startFault(path: String) = safe {
         val file = java.io.File(path)
         require(file.isFile && file.canRead()) { "故障文件不可读" }
-        // 任务只读取工程内受控副本；原件绝对路径仅用于本次会话的变化核对。
-        val imported = CrashImportStore.import(Path.of(projectPath), file.toPath())
-        faultPath = file.absolutePath; faultSize = imported.size
-        panel.beginRun("fault")
-        val input = JsonObject().apply { addProperty("importPath", imported.copy.toString()) }
-        val origin = FaultImport(imported.copy, imported.contentHash, file.toPath(), imported.contentHash)
-        launch("fault") {
-            service.runTask("Crash 分析", "crash", input)?.also { faultImports[it] = origin }
+        val generation = ++faultGeneration
+        faultPath = file.absolutePath
+        // 复制与哈希可能读取大文件，放在后台；EDT 只接收结果并核对本次导入世代。
+        ApplicationManager.getApplication().executeOnPooledThread {
+            val imported = runCatching {
+                // 任务只读取工程内受控副本；原件绝对路径仅用于本次会话的变化核对。
+                CrashImportStore.import(Path.of(projectPath), file.toPath())
+            }
+            ApplicationManager.getApplication().invokeLater {
+                if (disposed || generation != faultGeneration) return@invokeLater
+                val result = imported.getOrNull()
+                if (result == null) {
+                    panel.showError(WorkbenchText.localize(imported.exceptionOrNull()?.message ?: "故障文件导入失败"))
+                    return@invokeLater
+                }
+                faultSize = result.size
+                val input = JsonObject().apply { addProperty("importPath", result.copy.toString()) }
+                val origin = FaultImport(result.copy, result.contentHash, file.toPath(), result.contentHash)
+                launch("fault") {
+                    service.runTask("Crash 分析", "crash", input)?.also { faultImports[it] = origin }
+                }
+            }
         }
     }
     /** 分析后核对副本与原件：副本变化使结果不可复核，原件变化只标注并保留副本事实。 */
@@ -712,6 +759,14 @@ class WorkbenchController(private val project: Project) : Disposable {
             "补证将作为新任务，来源报告保留。请选择补充的日志、Heap 或 Trace 原件。",
             "Supplementary evidence becomes a new task and keeps the source report. Choose a log, heap or trace."))
     }
+    /** 失败后重跑同一份已导入日志；没有可用路径时回到表单重新选择。 */
+    fun retryFault() {
+        val path = faultPath
+        if (path.isNullOrBlank() || !java.io.File(path).isFile) { panel.showPage("fault-form"); return }
+        startFault(path)
+    }
+    /** 首页与更多菜单共用同一 Core 重连入口。 */
+    fun reconnectCore() = safe { service.connectCore(); refresh() }
     fun faultSelected(path: String, kind: String, size: Long) {
         faultPath = path; faultKind = kind; faultSize = size
     }
@@ -792,13 +847,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun retryTask() = safe {
         require(!state.active) { "请先等待或取消当前任务" }
         val retry = retries[state.selectedTask] ?: error("该历史任务不含可重试上下文，请重新选择任务与输入")
-        val kind = when (state.selectedTask?.type) {
-            "scan", "governance" -> "check"
-            "crash" -> "fault"
-            "docs" -> "docs"
-            else -> null
-        }
-        launch(kind, retry)
+        launch(taskKind(state.selectedTask), retry)
     }
     fun referenceMenu(anchor: JComponent) {
         val menu = JPopupMenu()
@@ -820,21 +869,24 @@ class WorkbenchController(private val project: Project) : Disposable {
             evidenceReference = run.get("runId").asString to id; reference = null
             panel.composer.showReference(null, "@ $id"); panel.result.showEvidence()
         }
-        item(WorkbenchText.text("导入文本附件…", "Import a text attachment…")) {
-            val chooser = JFileChooser().apply { dialogTitle = WorkbenchText.text("导入 UTF-8 文本 / Markdown / 日志", "Import UTF-8 text / Markdown / log") }
-            if (chooser.showOpenDialog(panel) == JFileChooser.APPROVE_OPTION) {
-                val revision = panel.composer.draftRevision
-                ApplicationManager.getApplication().executeOnPooledThread {
-                    val imported = runCatching { TextAttachment.read(chooser.selectedFile.toPath()) }
-                    ApplicationManager.getApplication().invokeLater {
-                        if (!disposed && revision == panel.composer.draftRevision) safe { panel.composer.attach(imported.getOrThrow()) }
-                    }
-                }
-            }
-        }
+        item(WorkbenchText.text("导入文本附件…", "Import a text attachment…")) { importAttachment() }
         menu.add(JMenuItem(WorkbenchText.text("图片 / PDF / 音视频：尚未验证", "Images / PDF / audio / video: not verified")).apply { isEnabled = false })
         item(WorkbenchText.text("移除引用", "Remove reference")) { panel.composer.clearReference() }
         menu.show(anchor, 0, anchor.height)
+    }
+    /** 附件按钮与 @ 菜单共用同一导入路径：只接受项目内受控文本副本，读盘与哈希在后台执行。 */
+    fun importAttachment() {
+        val chooser = JFileChooser().apply {
+            dialogTitle = WorkbenchText.text("导入 UTF-8 文本 / Markdown / 日志", "Import UTF-8 text / Markdown / log")
+        }
+        if (chooser.showOpenDialog(panel) != JFileChooser.APPROVE_OPTION) return
+        val revision = panel.composer.draftRevision
+        ApplicationManager.getApplication().executeOnPooledThread {
+            val imported = runCatching { TextAttachment.read(chooser.selectedFile.toPath()) }
+            ApplicationManager.getApplication().invokeLater {
+                if (!disposed && revision == panel.composer.draftRevision) safe { panel.composer.attach(imported.getOrThrow()) }
+            }
+        }
     }
     fun referenceEvidence(id: String) = safe {
         fileLoadGeneration++; fileLoad?.cancel(true)
@@ -849,8 +901,8 @@ class WorkbenchController(private val project: Project) : Disposable {
         fun item(label: String, id: String, action: () -> Unit) {
             menu.add(JMenuItem(WorkbenchText.localize(label)).apply { name = id; addActionListener { safe(action) } })
         }
-        item("组件用法（完整页）", "ohmate.documents-advanced") { showAdvancedDocuments() }
-        item("知识查阅", "ohmate.more-knowledge") { settingsTool("knowledge") }
+        item("组件文档（完整页）", "ohmate.documents-advanced") { showAdvancedDocuments() }
+        item("本地知识", "ohmate.more-knowledge") { settingsTool("knowledge") }
         item("分析与工具", "ohmate.more-tools") { settingsTool("runtime-tools") }
         item("改进候选", "ohmate.more-evolution") { settingsTool("evolution") }
         menu.addSeparator()
@@ -996,29 +1048,10 @@ class WorkbenchController(private val project: Project) : Disposable {
             }
         } ?: error("没有可导出的报告")
         val data = run.getAsJsonObject("data")
-        exportRun(run, if (data?.has("html") == true) arrayOf("json", "md", "html") else arrayOf("json", "md"))
+        exporter.exportRun(run, if (data?.has("html") == true) arrayOf("json", "md", "html") else arrayOf("json", "md"))
     }
     /** 文档页导出静态站点、机器清单与 Markdown，三者来自同一份文档报告。 */
-    fun exportDocuments(run: JsonObject) = safe {
-        val data = run.getAsJsonObject("data")
-        exportRun(run, listOf("html" to "html", "manifest" to "json", "md" to "markdown").filter { data?.has(it.second) == true }
-            .map { it.first }.toTypedArray().also { require(it.isNotEmpty()) { "没有可导出的报告" } })
-    }
-    private fun exportRun(run: JsonObject, formats: Array<String>) {
-        val format = JOptionPane.showInputDialog(panel, WorkbenchText.text("选择报告格式", "Select report format"),
-            WorkbenchText.text("导出", "Export"), JOptionPane.PLAIN_MESSAGE,
-            null, formats, formats.first()) as? String ?: return
-        val name = if (format == "manifest") "ohmate-components.json" else if (run.get("taskType").asString == "docs" && format != "json")
-            "ohmate-components.$format" else "ohmate-${run.get("taskType").asString}.$format"
-        val chooser = JFileChooser().apply { selectedFile = java.io.File(name) }
-        if (chooser.showSaveDialog(panel) == JFileChooser.APPROVE_OPTION) {
-            val target = chooser.selectedFile.toPath()
-            if (!java.nio.file.Files.exists(target) || JOptionPane.showConfirmDialog(panel,
-                    WorkbenchText.text("覆盖 ${target.fileName}？", "Overwrite ${target.fileName}?"),
-                    WorkbenchText.text("报告导出", "Export report"), JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION)
-                service.exportResult(run.deepCopy(), target, format)
-        }
-    }
+    fun exportDocuments(run: JsonObject) = safe { exporter.exportDocuments(run) }
     private fun exportBundle() {
         val chooser = JFileChooser().apply { selectedFile = java.io.File("ohmate-quality-0.1.0.zip") }
         if (chooser.showSaveDialog(panel) != JFileChooser.APPROVE_OPTION) return
@@ -1082,12 +1115,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         if (panel.page == "runtime") panel.updateRuntime(project.name, bundleName(), options.buildMode)
         panel.updateTitle(state.selectedTask)
         state.selectedTask?.let { task ->
-            val runningKind = when (task.type) {
-                "scan", "governance" -> "check"
-                "crash" -> "fault"
-                "docs" -> "docs"
-                else -> null
-            }
+            val runningKind = taskKind(task)
             if (runningKind != null && task.status !in setOf("queued", "running")) {
                 panel.finishRun(runningKind)
                 // 终态后复核导入副本与原件；只在后台核对一次。

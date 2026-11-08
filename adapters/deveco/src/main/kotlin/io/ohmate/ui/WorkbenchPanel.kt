@@ -18,8 +18,8 @@ import javax.swing.*
 class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(BorderLayout()) {
     val composer: ComposerPanel = ComposerPanel(controller::submit, controller::findFiles, controller::referenceFile,
         controller::clearReference, controller::selectModel, controller::cancelTask,
-        controller::projectMenu, controller::moreMenu)
-    val home = TaskHomePanel(controller::homeTask, controller::selectTask)
+        controller::projectMenu, controller::moreMenu, controller::importAttachment)
+    val home = TaskHomePanel(controller::homeTask, controller::selectTask, controller::reconnectCore)
     val checkForm = CheckFormPanel(controller::startCheck, ::back)
     val checkRunning = RunProgressPanel("check", controller::stopCurrent, ::back)
     val checkResult = CheckResultPanel(controller::openFinding, controller::exportReport, controller::recheck, ::back,
@@ -30,7 +30,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         { value -> controller.updateSetting("aiAssist", value) })
     val faultRunning = RunProgressPanel("fault", controller::stopCurrent, ::back)
     val faultResult = FaultResultPanel(controller::openHarHint, controller::crashSource, controller::exportReport,
-        controller::supplementFault, ::back, controller::showFullReport)
+        controller::supplementFault, ::back, controller::showFullReport, controller::retryFault)
     val docs = DocsPanel(controller::startDocs, controller::exportDocumentsCurrent, controller::openDoc, ::back)
     val docsRunning = RunProgressPanel("docs", controller::stopCurrent, ::back)
     val docsDetail = DocDetailPanel(::back, controller::previewComponentFromReport, controller::copyText)
@@ -208,7 +208,14 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         pages.components.forEach { it.repaint() }
         pages.revalidate(); pages.repaint(); repaint()
     }
-    fun projectInfo(name: String, product: String) {}
+    private var projectIdentity = ""
+    /** 输入区范围 chip 展示当前工程与产品，避免多工程窗口无法确认归属。 */
+    fun projectInfo(name: String, product: String) {
+        val next = listOf(name, product).filter { it.isNotBlank() }.joinToString(" · ")
+        if (next == projectIdentity) return
+        projectIdentity = next
+        composer.setProjectIdentity(next)
+    }
     fun showError(message: String) {
         if (message.isBlank()) { composer.showError(null); return }
         if (composerHost.isVisible) composer.showError(message)
@@ -221,7 +228,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
             "check-result" -> WorkbenchText.text("检查结果", "Check results")
             "check-detail" -> WorkbenchText.text("问题详情", "Finding details")
             "fault-form", "fault-running" -> WorkbenchText.text("分析故障", "Analyze a fault")
-            "fault-result" -> WorkbenchText.text("分析结果", "Analysis results")
+            "fault-result" -> WorkbenchText.text("故障分析结果", "Fault analysis results")
             "docs", "docs-running" -> WorkbenchText.text("组件用法", "Component usage")
             "docs-detail" -> docName ?: WorkbenchText.text("组件详情", "Component details")
             "runtime" -> WorkbenchText.text("运行与调试", "Run and debug")

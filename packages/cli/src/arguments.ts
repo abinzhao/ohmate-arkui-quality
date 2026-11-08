@@ -1,54 +1,92 @@
-const definitions: Record<string, { flags?: string; values?: string; min?: number; max?: number }> = {
-  doctor: {}, scan: { values: 'file product' }, ci: { values: 'output product' },
-  diagnose: { values: 'product changed input artifact artifact-input baseline' },
-  'docs catalog': { values: 'source offset limit' }, 'docs search': { values: 'source', min: 1, max: 1 },
-  'docs read': { values: 'source hash start end', min: 1, max: 1 },
-  'report summary': { values: 'input' }, 'report trend': { values: 'limit' },
-  'rules catalog': { values: 'offset limit' }, 'rules read': { values: 'hash', min: 1, max: 1 },
-  analyze: { values: 'input kind', flags: 'no-model' }, probe: {}, agent: { flags: 'events', values: 'prompt model thread' },
-  build: { values: 'product mode', flags: 'apply' }, sync: { values: 'product mode', flags: 'apply' },
-  'device list': {}, 'emulator list': {},
-  'emulator start': { values: 'name', flags: 'apply' }, 'emulator stop': { values: 'name', flags: 'apply' },
-  logs: { values: 'device bundle tail level from to follow', flags: 'apply' },
-  'scaffold preview': { values: 'name target api bundle device-type' },
-  'config show': {}, 'config update': { values: 'input revision', flags: 'apply' },
-  'memory show': {}, 'memory review': { min: 1, max: 1, values: 'revision sources', flags: 'apply' },
-  'evolution list': {}, 'evolution enable': { flags: 'apply' }, 'evolution disable': { flags: 'apply' },
-  'evolution extract': { values: 'thread turn name trigger input', flags: 'apply' },
-  'evolution replay': { min: 1, max: 1, flags: 'apply' }, 'evolution activate': { min: 1, max: 1, flags: 'apply' },
-  'evolution reject': { min: 1, max: 1, flags: 'apply' }, 'evolution withdraw': { min: 1, max: 1, flags: 'apply' },
-  'runtime check': { values: 'home' },
-  'environment check': {},
-  'heavy status': {},
-  'deep sourcemap': { values: 'input map identity name-cache' },
-  'deep freeze': { values: 'input' },
-  'deep fd': { values: 'input baseline identity' },
-  'deep heap': { values: 'input baseline identity node-ids' },
-  'deep trace': { values: 'input baseline identity pid frame-budget' },
-  'govern impact': { values: 'changed product' },
-  'govern tests': { values: 'changed report product' },
-  'govern privacy': { values: 'report product' },
-  'govern size': { values: 'archive report baseline baseline-archive product' },
-  'govern dependencies': { values: 'product' },
-  'govern accessibility': { values: 'locales product' },
-  'govern lifecycle': { values: 'report product' },
-  'govern power': { values: 'report baseline product' },
-  'heavy heap': { values: 'input analysis-mode' },
-  'heavy compare': { values: 'input baseline analysis-mode' },
-  'heavy native': { values: 'input' }, 'heavy hilog': { values: 'input' }, 'heavy rawheap': { values: 'input' },
-  'heavy native-stacks': { values: 'input database map node-ids' },
-  'heavy symbolize': { values: 'input offset' }, 'heavy match-so': { values: 'input build-id' },
-  'environment install': { values: 'offline', flags: 'apply' },
-  'environment download': { min: 1, max: 1, flags: 'apply' },
-  'runtime install': { values: 'home release manifest-hash', flags: 'apply', min: 1, max: 1 },
-  'runtime use': { values: 'home', flags: 'apply', min: 1, max: 1 },
-  'runtime remove': { values: 'home', flags: 'apply' },
-  'runtime recover': { values: 'home', flags: 'apply' }
+const definitions: Record<string, { about: string; flags?: string; values?: string; min?: number; max?: number; arg?: string }> = {
+  doctor: { about: '检查 Node、DevEco CLI 与本地依赖可用性' },
+  scan: { about: '扫描当前文件或整个工程', values: 'file product' },
+  'fix preview': { about: '预览安全本地修复计划，不写源码', values: 'file rule' },
+  'fix apply': { about: '应用一条安全本地修复；--apply 需真实 TTY 批准', values: 'file rule', flags: 'apply' },
+  'fix revert': { about: '撤销最近一次 CLI 修复；--apply 需真实 TTY 批准', values: 'file', flags: 'apply' },
+  init: { about: '预览并应用质量接入；--apply 需真实 TTY 批准', values: 'action product kit-modules plan-hash', flags: 'apply' },
+  ci: { about: '生成 CI 质量门禁结果', values: 'output product' },
+  diagnose: { about: '统一诊断：静态、生命周期与依赖，可追加崩溃与深度分析', values: 'product changed input artifact artifact-input baseline' },
+  'docs catalog': { about: '列出内置或 DevEco 文档目录', values: 'source offset limit' },
+  'docs search': { about: '检索文档', values: 'source', min: 1, max: 1, arg: '查询' },
+  'docs read': { about: '读取文档正文，id 来自 catalog/search', values: 'source hash start end', min: 1, max: 1, arg: '文档ID' },
+  'report summary': { about: '汇总已有 QualityRun 或诊断报告', values: 'input' },
+  'report trend': { about: '读取本地质量趋势', values: 'limit' },
+  'rules catalog': { about: '列出内置故障规则', values: 'offset limit' },
+  'rules read': { about: '读取单条内置故障规则', values: 'hash', min: 1, max: 1, arg: '规则ID' },
+  analyze: { about: '分析崩溃日志、诊断文本或构建输出（--kind）', values: 'input kind', flags: 'no-model' },
+  probe: { about: '校验当前模型端点、凭据与能力声明' },
+  agent: { about: '运行一次 Agent 任务；--events 输出 Bridge2.1 NDJSON', flags: 'events', values: 'prompt model thread' },
+  build: { about: '预览并审批构建', values: 'product mode', flags: 'apply' },
+  sync: { about: '预览并审批依赖同步', values: 'product mode', flags: 'apply' },
+  'device list': { about: '列出已连接设备' },
+  'emulator list': { about: '列出已有模拟器' },
+  'emulator start': { about: '启动指定模拟器', values: 'name', flags: 'apply' },
+  'emulator stop': { about: '停止指定模拟器', values: 'name', flags: 'apply' },
+  logs: { about: '采集指定设备与 bundle 的日志', values: 'device bundle tail level from to follow', flags: 'apply' },
+  'scaffold preview': { about: '预览新工程脚手架参数，不创建工程', values: 'name target api bundle device-type' },
+  'config show': { about: '显示当前工程 Agent 配置（脱敏）' },
+  'config update': { about: '预览并审批配置更新', values: 'input revision', flags: 'apply' },
+  'memory show': { about: '显示工程记忆与规则状态' },
+  'memory review': { about: '预览并审批记忆或规则复核', min: 1, max: 1, arg: 'memory|rules', values: 'revision sources', flags: 'apply' },
+  'evolution list': { about: '列出改进候选' },
+  'evolution enable': { about: '开启改进候选', flags: 'apply' },
+  'evolution disable': { about: '关闭改进候选', flags: 'apply' },
+  'evolution extract': { about: '从已完成 Agent 任务提取候选', values: 'thread turn name trigger input', flags: 'apply' },
+  'evolution replay': { about: '回放候选来源观察', min: 1, max: 1, arg: '候选ID', flags: 'apply' },
+  'evolution activate': { about: '采纳候选', min: 1, max: 1, arg: '候选ID', flags: 'apply' },
+  'evolution reject': { about: '拒绝候选', min: 1, max: 1, arg: '候选ID', flags: 'apply' },
+  'evolution withdraw': { about: '撤回候选并保留版本', min: 1, max: 1, arg: '候选ID', flags: 'apply' },
+  'runtime check': { about: '检查受管运行时状态', values: 'home' },
+  'environment check': { about: '检查诊断工具链环境' },
+  'heavy status': { about: '查看重型分析工具状态' },
+  'deep sourcemap': { about: '使用 SourceMap 反解堆栈', values: 'input map identity name-cache' },
+  'deep freeze': { about: '分析 Freeze 日志', values: 'input' },
+  'deep fd': { about: '分析 FD 泄漏日志', values: 'input baseline identity' },
+  'deep heap': { about: '分析 Heap 快照并输出最短强引用链', values: 'input baseline identity node-ids' },
+  'deep trace': { about: '分析 hitrace 文本帧', values: 'input baseline identity pid frame-budget' },
+  'govern impact': { about: '分析变更影响面', values: 'changed product' },
+  'govern tests': { about: '关联变更与测试报告', values: 'changed report product' },
+  'govern privacy': { about: '检查隐私与权限数据流', values: 'report product' },
+  'govern size': { about: '分析包体积', values: 'archive report baseline baseline-archive product' },
+  'govern dependencies': { about: '检查依赖质量', values: 'product' },
+  'govern accessibility': { about: '检查无障碍与本地化', values: 'locales product' },
+  'govern lifecycle': { about: '检查资源生命周期', values: 'report product' },
+  'govern power': { about: '关联功耗时钟与 Trace', values: 'report baseline product' },
+  'heavy heap': { about: '深度解析 Heap 快照', values: 'input analysis-mode' },
+  'heavy compare': { about: '对比两份 Heap 快照', values: 'input baseline analysis-mode' },
+  'heavy native': { about: '解析 Native 崩溃日志', values: 'input' },
+  'heavy hilog': { about: '汇总 HiLog', values: 'input' },
+  'heavy rawheap': { about: '转换 rawheap', values: 'input' },
+  'heavy native-stacks': { about: '结合数据库与映射解析 Native 栈', values: 'input database map node-ids' },
+  'heavy symbolize': { about: '符号化地址', values: 'input offset' },
+  'heavy match-so': { about: '匹配 SO 与 BuildID', values: 'input build-id' },
+  'environment install': { about: '预览并审批离线安装诊断依赖', values: 'offline', flags: 'apply' },
+  'environment download': { about: '下载固定官方归档', min: 1, max: 1, arg: '归档目录', flags: 'apply' },
+  'runtime install': { about: '安装本地已解包发行目录', values: 'home release manifest-hash', flags: 'apply', min: 1, max: 1, arg: '已解包目录' },
+  'runtime use': { about: '切换活动运行时版本', values: 'home', flags: 'apply', min: 1, max: 1, arg: '版本hash' },
+  'runtime remove': { about: '解除活动运行时版本', values: 'home', flags: 'apply' },
+  'runtime recover': { about: '恢复未完成运行时事务', values: 'home', flags: 'apply' }
 };
 export const commands = Object.keys(definitions);
 export const commandOptions = Object.fromEntries(Object.entries(definitions).map(([name, definition]) =>
   [name, { flags: (definition.flags ?? '').split(' ').filter(Boolean),
     values: (definition.values ?? '').split(' ').filter(Boolean), positional: { min: definition.min ?? 0, max: definition.max ?? 0 } }]));
+export const commandAbout = Object.fromEntries(Object.entries(definitions).map(([name, definition]) => [name, definition.about]));
+/** 逐命令 usage；位置参数名称缺失时只用数量表达，不猜测语义。 */
+export function commandUsage(name: string): string {
+  const definition = definitions[name];
+  if (!definition) return `ohmate ${name}`;
+  const parts = [`ohmate ${name}`];
+  for (const value of (definition.values ?? '').split(' ').filter(Boolean)) parts.push(`[--${value} <值>]`);
+  for (const flag of (definition.flags ?? '').split(' ').filter(Boolean)) parts.push(`[--${flag}]`);
+  const min = definition.min ?? 0, max = definition.max ?? 0;
+  if (max > 0) {
+    const label = definition.arg ?? '参数';
+    parts.push(min === max ? `<${label}>`.repeat(min) : `<${label}>×${min}–${max}`);
+  }
+  return parts.join(' ');
+}
 export interface Command { name: string; options: Record<string, string | boolean>; args: string[] }
 const argument = (message: string): never => { throw Error(`CLI_ARGUMENT: ${message}`); };
 export function parseArguments(argv: string[]): Command {
@@ -86,7 +124,7 @@ export function parseArguments(argv: string[]): Command {
   if (options.mode !== undefined && !['debug', 'release'].includes(String(options.mode))) argument('--mode 仅支持 debug/release');
   if (options.source !== undefined && !['builtin', 'deveco'].includes(String(options.source))) argument('--source 仅支持 builtin/deveco');
   if (options.kind !== undefined && !['crash', 'diagnostics', 'build'].includes(String(options.kind))) argument('--kind 仅支持 crash/diagnostics/build');
-  return { name: options.help ? 'help' : options.version ? 'version' : name, options, args: words };
+  return { name: options.version ? 'version' : name, options, args: words };
 }
 export function required(command: Command, key: string): string {
   const value = command.options[key];

@@ -29,7 +29,9 @@ async function bundled(packageRoot?: string) {
     try {
       const manifest = JSON.parse(await fs.readFile(path.join(root, 'manifest.json'), 'utf8'));
       const text = await fs.readFile(path.join(root, 'hvigor-plugin.cjs'), 'utf8');
-      if (manifest.schemaVersion !== SCHEMA_VERSION || manifest.version !== CORE_VERSION ||
+      // 包清单 schemaVersion 表示随附包格式（与 restore.mjs/package-dist 一致），
+      // 不是报告 schema；不能用 SCHEMA_VERSION 绑定，否则接入计划会误拒有效发行包。
+      if (manifest.schemaVersion !== '1.0' || manifest.version !== CORE_VERSION ||
         manifest.files['hvigor-plugin.cjs'] !== contentHash(text)) throw Error('PACKAGE_HASH: 随附包不兼容或被篡改');
       let kit: { text: string; hash: string; minimumApi: number } | undefined;
       if (manifest.kit?.available) {

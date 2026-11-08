@@ -169,15 +169,17 @@ class RunProgressPanel(private val kind: String, private val stop: () -> Unit,
         border = JBUI.Borders.empty(8, 9); font = Font(Font.MONOSPACED, Font.PLAIN, WorkbenchStyles.font(9.5f).size)
     }
     private val stageRows = ArrayList<StageRow>()
-    private val labels = when (kind) {
+    /** 默认阶段仅作兜底；任务上报 stageLabels 时按真实阶段渲染。 */
+    private var labels = when (kind) {
+        // 阶段说明只描述动作，不写死文件数、规则数或帧数；真实计数只能来自任务上报。
         "check" -> listOf(
-            WorkbenchKit.text("读取文件", "Read files") to WorkbenchKit.text("20 个文件", "20 files"),
-            WorkbenchKit.text("检查代码", "Check code") to WorkbenchKit.text("9 类常见问题", "9 common checks"),
+            WorkbenchKit.text("读取文件", "Read files") to WorkbenchKit.text("工程内源码", "Project sources"),
+            WorkbenchKit.text("检查代码", "Check code") to WorkbenchKit.text("常见问题规则", "Common-issue rules"),
             WorkbenchKit.text("整理结果", "Rank results") to WorkbenchKit.text("按优先级排序", "By priority"),
             WorkbenchKit.text("生成报告", "Build report") to WorkbenchKit.text("保存在本机", "Stored locally"))
         "fault" -> listOf(
             WorkbenchKit.text("识别日志类型", "Identify log type") to "faultlog",
-            WorkbenchKit.text("读取关键调用", "Read key frames") to WorkbenchKit.text("3 个业务帧", "3 app frames"),
+            WorkbenchKit.text("读取关键调用", "Read key frames") to WorkbenchKit.text("日志调用栈", "Log stack frames"),
             WorkbenchKit.text("匹配已知原因", "Match known causes") to WorkbenchKit.text("本地知识库", "Local knowledge"),
             WorkbenchKit.text("生成排查报告", "Build report") to WorkbenchKit.text("保存在本机", "Stored locally"))
         else -> listOf(
@@ -200,7 +202,7 @@ class RunProgressPanel(private val kind: String, private val stop: () -> Unit,
             else -> WorkbenchKit.text("契约与示例来自当前工程源码；编译状态单独记录。",
                 "Contracts and examples come from the current project; compilation status is separate.")
         }
-        labels.forEach { (label, detail) -> StageRow(label, detail).also { stageRows.add(it); stages.add(it) } }
+        buildStageRows()
         val card = object : JPanel(BorderLayout(0, JBUI.scale(8))) {
             override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
             override fun paintComponent(g: Graphics) {
@@ -263,7 +265,18 @@ class RunProgressPanel(private val kind: String, private val stop: () -> Unit,
         fill(content)
     }
 
+    private fun buildStageRows() {
+        stages.removeAll(); stageRows.clear()
+        labels.forEach { (label, detail) -> StageRow(label, detail).also { stageRows.add(it); stages.add(it) } }
+        stages.revalidate(); stages.repaint()
+    }
+
     fun update(task: QualityTask) {
+        // 任务上报真实阶段时替换默认阶段；未上报时保持现有兜底，不伪造阶段数。
+        if (task.stageLabels.isNotEmpty() && task.stageLabels != labels) {
+            labels = task.stageLabels
+            buildStageRows()
+        }
         val progress = task.progress.coerceIn(0.0, 1.0)
         val stage = if (progress <= 0) 0 else minOf(labels.lastIndex, (progress * labels.size).toInt())
         stageRows.forEachIndexed { index, row ->
@@ -364,6 +377,9 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
         accessibleContext.accessibleName = WorkbenchKit.text("检查发现", "Findings")
     }
     private val empty = WorkbenchKit.note("info", "", null, "ohmate.check-empty").apply { isVisible = false }
+    /** 无报告时禁用，避免导出空文件。 */
+    private val exportButton = WorkbenchKit.smallGhost(WorkbenchKit.text("导出报告", "Export report"),
+        "download", "ohmate.check-export", export).apply { isEnabled = false }
     private var view: ReportView? = null
     private var task: QualityTask? = null
     private var filter = "all"
@@ -397,7 +413,7 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
             })
             add(WorkbenchKit.gap(9))
             add(WorkbenchKit.horizontal(
-                WorkbenchKit.smallGhost(WorkbenchKit.text("导出报告", "Export report"), "download", "ohmate.check-export", export),
+                exportButton,
                 WorkbenchKit.smallGhost(WorkbenchKit.text("重新检查", "Check again"), "refresh", "ohmate.check-recheck", recheck),
                 WorkbenchKit.smallGhost(WorkbenchKit.text("完整报告与证据", "Full report and evidence"), "file-code",
                     "ohmate.check-full-report", fullReport)))
@@ -407,6 +423,7 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
 
     fun setReport(task: QualityTask?, report: ReportView?) {
         this.task = task; this.view = report
+        exportButton.isEnabled = report != null
         crumbs.removeAll()
         crumbs.add(WorkbenchKit.breadcrumb(WorkbenchKit.text("检查代码", "Check code"),
             WorkbenchKit.shortId(report?.report?.get("runId")?.asString)))

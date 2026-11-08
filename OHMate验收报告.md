@@ -63,7 +63,27 @@ Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能
 | 严格证据门禁 | `pnpm check:evidence:strict` | **PASS，退出0**：host verified、live verified（至少一个真实提供方成功） |
 | 当前页面集布局矩阵补验 | `HostPresentationCheck`（发行包 `27acca99…`） | 英文 378/378、中文 378/378 通过；14 页面 × 27 组合；设置页 4 Tab × 27 × 2 语言；修复 260px/150% 的设置行右侧控件挤压、规则卡片标题挤压与换行文本二次布局。459 为移除前 17 页面口径，不再对应当前包。中英文矩阵各 378 张截图保存在 `../OHMate-真机补证-20261107/layout-final-en|zh/` |
 
-当前发行文件（2026-11-08 完整 `pnpm build:dist`）：插件ZIP `27acca99…`、Debug HAR `1f23cc6f…`、CLI TGZ `e16ad310…`、接入ZIP `a71a2a70…`、Agent ZIP `7d2c8cc2…`（完整哈希见 `dist/ohmate-0.1.0/SHA256SUMS`）。旧包 `3eb0ea56…`、`590e4164…` 的宿主与布局证据均为历史证据，不适用于当前发行。`host-acceptance.json`已绑定当前ZIP/HAR；`pnpm test:host --live-host --presentation`（EN/ZH 各378/378）、`pnpm test:host-stream --live-host`、`protocol-2.0.mjs`、`pnpm test distribution.mjs`（5/5）与 `pnpm check:evidence:strict` 均已重跑通过。
+当前发行文件（2026-11-08 13:52 由 `pnpm build:dist` 重建，覆盖上一版 `b96d1470…`/`fc5998d2…`）：插件 ZIP `a8f15f4d…`、Debug HAR `539b1e32…`、接入 ZIP `80afbd43…`、CLI TGZ `042cc57a…`、Agent ZIP `f50a65e5…`（完整哈希见 `dist/ohmate-0.1.0/SHA256SUMS`）。`host-acceptance.json` 已绑定当前 ZIP/HAR；`pnpm test:host --live-host --presentation`（EN 378/378）、`OHMATE_HOST_LOCALE=zh pnpm test:host --live-host --presentation`（ZH 378/378，首次因隔离宿主未激活失败、重试通过）、`pnpm test:host-stream --live-host`（4 场景）、`node packages/OHMateDebugKit/validation/protocol-2.0.mjs`（1/1）与 `pnpm check:evidence:strict`（退出 0）均已重跑通过。上一版 `b96d1470…`/`fc5998d2…` 的宿主与布局证据自此为历史证据，不适用于当前发行。
+
+## 2026-11-08 纵深补齐验证
+
+| 项目 | 命令/证据 | 结果与边界 |
+|---|---|---|
+| CLI Quick Fix | `fix preview`、`fix apply --apply`、`fix revert --apply`（PTY 批准） | PASS：预览返回 `ARKUI-STATE-SELF-ASSIGN` fixPlan；apply 校验 contentHash/expectedText、写入并生成 `.ohmate/fix-backups` 备份；revert 校验应用后哈希并恢复原字节、删除备份；无 `--apply` 返回 `requiresApproval`，非 TTY `--apply` 返回 `APPROVAL_TTY_REQUIRED` 且文件未变 |
+| CLI 工程接入 | 临时工程副本上 `init`、`init --apply`、`init --action remove --apply`（PTY 批准） | PASS：预览返回 planHash 与文件变更；apply 写入 `hvigorfile.ts` 管理块、`.ohmate/hvigor-plugin.cjs` 与 `integration.json`；remove 恢复 `hvigorfile.ts` 并删除管理文件 |
+| 接入体积/包版本修复 | `integration-files.ts`、`integration.ts` | 单文件接入上限由 1MiB 提升至 2MiB（随附 Hvigor 插件 1,152,638B）；包清单 schemaVersion 与报告 SCHEMA_VERSION 解耦，修复 `PACKAGE_HASH` 误拒 |
+| Debug Kit Mock 编辑 | `Network.upsertMock/removeMock` + 面板表单 | 编译通过；支持新增/覆盖/删除，同 interfaceId+scenario 覆盖，正文≤64KiB、延迟0–10000ms；`panel.mjs` 3/3、`configuration.mjs` 5/5 |
+| Debug Kit 网络条件 | `Network.setCondition/currentCondition` | 支持 normal/slow/offline；只影响已注册适配器，不修改系统网络 |
+| Debug Kit 状态时间旅行 | `StateRegistry.travel/history` + 面板回放 | 每个状态保留最多50条历史；宿主注册 `apply` 后可回放，执行前确认；未注册时保持只读并明确提示 |
+| A-11 真机开关中心 | `device-switch.mjs --live-device --device 33Z0224613063159 --hap …signed.hap --skip-crash` | 16 步全部 passed：启动、Mock 成功/空/错误/超时/stale、环境切换、`next-launch` 待生效与重启生效、日志暂停/恢复/导出、性能图、请求抓包/HAR、问题包导出/导入；证据在 `../OHMate-真机补证-20261108/switch/`，HAP SHA-256 `71f0941e…` |
+| A-11 restart 队列 | 真机 UI：`demo.restartLimit` 改为 9 → 显示“有效/待生效值：9” → 首页“重建调试运行时” → 显示 `demo.restartLimit = 9 · 用户覆盖` | PASS；证据 `../OHMate-真机补证-20261108/restart/`（HAP `bf5fe52b…`）。边界：应用内重建调试运行时，不是系统 UIAbility 重建；`next-launch` 由上一行独立覆盖 |
+| 真机环境 | HUAWEI Pura 70 Pro+（HBN-AL80） | API 26，HarmonyOS 7.0.0.111(SP10C00E111R5P2) |
+| 功耗探测 | `/system/lib64` 权限、`/sys/class/power_supply` | 零售机权限受限，无 bundle 级功耗读数；**真机功耗仍未验收** |
+| FdTrack 探测 | `/system/lib64/libfdtrack.so`、`/system/lib/libfdtrack.so` | 目标文件不存在且 `/system/lib64` 不可读；`deep fd` 继续只记录计数，**申请栈未验收** |
+| 验证工程质量门禁 | 临时开启 `ohmate.config.json5` 的 `qualityChecks.enabled=true`，执行 `devecocli build --modules entry --build-mode debug` | 真实执行 `:ohmateScan`：生成 96 条风险与 `.ohmate/reports/scan.{json,sarif,junit.xml,md}`；门禁按设计以 `QUALITY: completed，96 条风险` 阻断构建。Demo 默认恢复 `false` 以保持验证构建可用；A-12 的能力已验证，配置选择已记录 |
+| 外部独立复核 | `acceptance.mjs --self-review` | 仍为 `independent=false`、`officialEligible=false`；**需第三方执行，未完成** |
+
+三队列覆盖口径：`hot` 由环境/开关即时生效验证；`restart` 由真机“重建调试运行时”验证（同进程重新初始化，不是系统 UIAbility 重建）；`next-launch` 由进程重启验证；模型层三队列语义由 `configuration.mjs` 5/5 覆盖。不得把应用内重建写成系统 Ability 重建通过。
 
 2026-11-05 最终插件ZIP的SHA-256为`3b99f5c7a0ab363b4ba529707b9d3e9ea8c1c292e631b05cbf8de0ae81190e6c`，CLI TGZ为`e2d0829a48a54ca722e0636683d288ae1632658ba75be2d690b0e5ecc7694882`，Debug HAR为`67bd2b6e72299a5e4c34822458120706f4fbcadeb0fae7fb830610fc507e2881`。新产物已重跑`pnpm test distribution.mjs`（5/5通过），并在隔离DevEco重跑`pnpm test:host --live-host`（PASS，含两轮组件文档预览），`host-acceptance.json`已重新绑定当前ZIP/HAR哈希。动态事件由测试构造，验证身份、状态与真实文件入口，不计作真机持有证据。
 

@@ -83,9 +83,18 @@ class ReportArchive(private val root: Path) {
         require(envelope.get("contentHash").asString == Protocol.hash(report.toString()))
         report
     }.getOrNull()
+    private val rejectedFiles = LinkedHashSet<String>()
+    /** 旧版本 schema、损坏或身份不符的报告不进入列表，但必须让用户知道有内容被跳过。 */
+    @Volatile var rejectedCount = 0; private set
+    fun rejectedNotice(): String = if (rejectedCount == 0) "" else WorkbenchText.text(
+        "有 $rejectedCount 份旧版本、损坏或身份不符的报告未显示；请重新生成或清理归档。",
+        "$rejectedCount old, damaged or foreign reports were skipped; regenerate them or clear the archive.")
     @Synchronized fun load(): List<JsonObject> = runCatching {
-        entries(directory()).mapNotNull(::read).take(100)
-    }.getOrDefault(emptyList())
+        rejectedFiles.clear()
+        entries(directory()).mapNotNull { file ->
+            read(file).also { if (it == null) rejectedFiles.add(file.fileName.toString()) }
+        }.take(100)
+    }.getOrDefault(emptyList()).also { rejectedCount = rejectedFiles.size }
 
     /** 只清理本工程归档目录中超过保留期的报告文件，不触碰源码、配置或用户其它资料。 */
     @Synchronized fun pruneOlderThan(days: Int) {

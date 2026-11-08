@@ -4,11 +4,11 @@
   "package": {
     "pluginZip": {
       "path": "adapters/deveco/build/distributions/ohmate-deveco-plugin-0.1.0.zip",
-      "sha256": "27acca99dd40a05e5d36493f2ce88e373f82c61029ab8b0f096f2cd426eee666"
+      "sha256": "a8f15f4db266ef3e5ff0148dc3a933d7327e80197bc6132b2db7bd87be5d72e6"
     },
     "debugKitHar": {
       "path": "build/node/ohmate-debug-kit.har",
-      "sha256": "1f23cc6f51c369baa2c2c5b057e6a5e9427731dc1abd157bf78bb0c7ee0aa6ba"
+      "sha256": "539b1e329e9fbd598fce00942d8ea8aa4a9c045c7a13eed6c1c95102b3a0c162"
     }
   },
   "host": {
@@ -81,8 +81,8 @@
   ],
   "hostTools": {
     "status": "passed",
-    "command": "pnpm test:host --live-host",
-    "generatedAt": "2026-11-07T02:53:47.632Z",
+    "command": "pnpm test:host --live-host --presentation",
+    "generatedAt": "2026-11-08T04:44:57.343Z",
     "scope": "settings/tools/dependencies/analyzers/current-content-clicks, capabilities, governance, history, docs preview, presentation matrix en+zh",
     "limitations": "Presentation matrix checks geometry, wrapped-text height, selected tab visibility and Chinese-host UI copy; it does not prove physical IME, screen reader, screenshot pixel regression or every text truncation"
   }

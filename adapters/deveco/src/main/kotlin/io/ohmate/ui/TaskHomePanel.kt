@@ -11,9 +11,13 @@ import javax.swing.*
  * 页面不预先要求模型或 Kit，也不重复绘制宿主工具窗标题栏。
  */
 class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Unit,
-                    private val openTask: (QualityTask) -> Unit = {}) : JPanel(BorderLayout()) {
+                    private val openTask: (QualityTask) -> Unit = {},
+                    private val reconnect: () -> Unit = {}) : JPanel(BorderLayout()) {
     private val project = WorkbenchKit.label("", 9.5f, false, WorkbenchStyles.tertiary).apply { name = "ohmate.home-project" }
     private val readiness = WorkbenchKit.label("", 9.5f, false, WorkbenchStyles.success).apply { name = "ohmate.home-ready" }
+    /** Core 未启动时就近提供恢复入口，不再要求先进“更多”菜单。 */
+    private val reconnectButton = WorkbenchKit.smallGhost(WorkbenchKit.text("重新连接", "Reconnect"),
+        "refresh", "ohmate.home-reconnect", reconnect).apply { isVisible = false }
     private val recent = WorkbenchKit.vertical().apply { name = "ohmate.home-recent" }
     private val recentSection = WorkbenchKit.section(
         WorkbenchKit.text("最近报告", "Recent reports"), WorkbenchKit.text("自动保存在本机", "Stored locally"))
@@ -50,7 +54,12 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
                 add(project); add(WorkbenchKit.label("·", 9.5f, false, WorkbenchStyles.tertiary))
                 add(WorkbenchKit.label(WorkbenchKit.text("本地可用", "Local"), 9.5f, false, WorkbenchStyles.tertiary))
             }, BorderLayout.WEST)
-            add(readiness, BorderLayout.EAST)
+            add(object : JPanel(WrapLayout().apply { hgap = JBUI.scale(6); vgap = 0 }) {
+                override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+            }.apply {
+                isOpaque = false
+                add(readiness); add(reconnectButton)
+            }, BorderLayout.EAST)
         }
         val hosting = WorkbenchKit.note("info",
             WorkbenchKit.text("关闭面板不会中断正在进行的检查，回来后可以继续看结果。",
@@ -93,6 +102,7 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
         readiness.text = if (ready) WorkbenchKit.text("本地检查就绪", "Local checks ready")
             else WorkbenchKit.text("Core 未启动", "Core stopped")
         readiness.foreground = if (ready) WorkbenchStyles.success else WorkbenchStyles.warning
+        reconnectButton.isVisible = !ready
         updateRecent(tasks)
     }
 
@@ -126,14 +136,14 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
                     else -> "activity"
                 }, WorkbenchStyles.muted, WorkbenchStyles.card, 25, 13), BorderLayout.WEST)
             add(WorkbenchKit.vertical().apply {
-                add(QualityText(reportTitle(task), 11f, true).apply { foreground = WorkbenchStyles.text })
-                add(QualityText(reportMeta(task), 9.5f).apply { foreground = WorkbenchStyles.tertiary })
+                add(QualityText(QualityPresentation.taskTitle(task), 11f, true).apply { foreground = WorkbenchStyles.text })
+                add(QualityText(QualityPresentation.taskMeta(task), 9.5f).apply { foreground = WorkbenchStyles.tertiary })
             }, BorderLayout.CENTER)
             add(WorkbenchKit.label(WorkbenchKit.formatClock(task.result?.get("finishedAt")?.asString), 9f, false,
                 WorkbenchStyles.tertiary), BorderLayout.EAST)
             addActionListener { openTask(task) }
-            getAccessibleContext().accessibleName = "${task.label} ${reportMeta(task)}"
-            toolTipText = reportMeta(task)
+            getAccessibleContext().accessibleName = "${QualityPresentation.taskTitle(task)} ${QualityPresentation.taskMeta(task)}"
+            toolTipText = QualityPresentation.taskMeta(task)
             addMouseListener(object : java.awt.event.MouseAdapter() {
                 override fun mouseEntered(e: java.awt.event.MouseEvent) = repaint()
                 override fun mouseExited(e: java.awt.event.MouseEvent) = repaint()
@@ -150,31 +160,5 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
             }
             copy.dispose(); super.paintComponent(g)
         }
-    }
-
-    private fun reportTitle(task: QualityTask): String {
-        val findings = task.result?.getAsJsonArray("findings")?.size() ?: 0
-        return when (task.type) {
-            "scan", "governance" -> WorkbenchKit.text("检查代码 · $findings 个可改进点", "Check code · $findings improvements")
-            "crash" -> WorkbenchKit.text("崩溃分析 · 按可能性排序", "Crash analysis · ranked causes")
-            "docs" -> WorkbenchKit.text("组件用法 · 参数与示例", "Component usage · parameters and examples")
-            else -> task.label.let(WorkbenchText::localize)
-        }
-    }
-
-    private fun reportMeta(task: QualityTask): String {
-        val run = task.result
-        val id = WorkbenchKit.shortId(run?.get("runId")?.asString)
-        val findings = run?.getAsJsonArray("findings")?.size() ?: 0
-        val missing = run?.getAsJsonArray("missing")?.size() ?: 0
-        val state = when (task.status) {
-            "completed" -> WorkbenchKit.text("完成", "Completed")
-            "incomplete" -> WorkbenchKit.text("有缺口", "Incomplete")
-            "failed" -> WorkbenchKit.text("失败", "Failed")
-            "cancelled" -> WorkbenchKit.text("已停止", "Stopped")
-            else -> WorkbenchKit.text("执行中", "Running")
-        }
-        return listOf(id, state, WorkbenchKit.text("$findings 个可改进点", "$findings improvements"),
-            WorkbenchKit.text("$missing 个未纳入", "$missing not covered")).joinToString(" · ")
     }
 }

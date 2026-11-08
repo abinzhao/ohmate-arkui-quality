@@ -178,7 +178,8 @@ class FaultFormPanel @JvmOverloads constructor(private val chooseFile: () -> Uni
 /** 故障报告：事实、机制与业务假设分层；完成不表示根因已证明。 */
 class FaultResultPanel(private val openHar: () -> Unit, private val source: () -> Unit,
                        private val export: () -> Unit, private val supplement: () -> Unit,
-                       private val back: () -> Unit, private val fullReport: () -> Unit = {}) :
+                       private val back: () -> Unit, private val fullReport: () -> Unit = {},
+                       private val retry: () -> Unit = {}) :
     WorkbenchPage("fault-result", "ohmate.fault-result-scroll") {
     private var task: QualityTask? = null
 
@@ -199,6 +200,15 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
                 add(WorkbenchKit.title(heading))
                 add(WorkbenchKit.gap(3))
                 add(WorkbenchKit.description(task?.message?.let(WorkbenchText::localize).orEmpty()))
+                // 失败/取消不是终局：保留重新分析与补充证据两个恢复入口，避免只能关闭面板重开。
+                if (status == "failed" || status == "cancelled") {
+                    add(WorkbenchKit.gap(10))
+                    add(WorkbenchKit.horizontal(
+                        WorkbenchKit.primary(WorkbenchKit.text("重新分析", "Analyze again"), "refresh",
+                            "ohmate.fault-retry", retry),
+                        WorkbenchKit.ghost(WorkbenchKit.text("补充证据", "Add evidence"), "git-branch",
+                            "ohmate.fault-supplement-empty", supplement)))
+                }
             })
             return
         }

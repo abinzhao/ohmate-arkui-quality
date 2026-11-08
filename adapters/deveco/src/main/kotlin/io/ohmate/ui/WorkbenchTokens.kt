@@ -36,8 +36,8 @@ object WorkbenchTokens {
     /** 原生工具窗标题栏图标色，与宿主新 UI 图标保持同一明度。 */
     val headerIcon = JBColor(Color(0x6C707E), Color(0xCED0D6))
     val shadow = JBColor(Color(0x19, 0x2C, 0x4C, 0x0C), Color(0, 0, 0, 0x22))
-    const val historyBreakpoint = 800
-    const val historyWidth = 180
+    /** 窄宽度断点：低于此值时卡片网格改为单列，避免内容被挤压。 */
+    const val narrowWidth = 320
     const val minimumWidth = 260
     const val contentWidth = 600
 }

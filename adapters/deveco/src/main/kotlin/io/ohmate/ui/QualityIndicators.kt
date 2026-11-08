@@ -11,6 +11,7 @@ import com.intellij.ide.projectView.ProjectViewNodeDecorator
 import com.intellij.ide.projectView.PresentationData
 import com.intellij.util.Consumer
 import io.ohmate.service.OhmateProjectService
+import io.ohmate.service.QualityTask
 import com.intellij.util.ui.JBUI
 import java.awt.*
 import java.awt.event.MouseEvent
@@ -91,7 +92,7 @@ internal object QualityPresentation {
     fun type(value: String?) = when (value) {
         "scan" -> WorkbenchText.text("质量扫描", "Quality scan")
         "docs" -> WorkbenchText.text("文档", "Docs")
-        "crash" -> WorkbenchText.text("Crash 分析", "Crash analysis")
+        "crash" -> WorkbenchText.text("故障分析", "Fault analysis")
         "context" -> WorkbenchText.text("工程配置", "Project context")
         "integration" -> WorkbenchText.text("质量接入", "Integration")
         "build" -> WorkbenchText.text("构建", "Build")
@@ -120,6 +121,32 @@ internal object QualityPresentation {
         "medium", "incomplete", "cancelled", "unsupported", "unverified" -> WorkbenchStyles.warning
         "low", "completed", "passed", "ready" -> WorkbenchStyles.success
         else -> WorkbenchStyles.accent
+    }
+    /**
+     * 首页、历史与结果页共用的任务标题；术语固定为“检查代码 / 故障分析 / 组件用法”，
+     * 不再分别使用“崩溃分析”“检查结果”等第二套叫法。
+     */
+    fun taskTitle(task: QualityTask): String {
+        val findings = task.result?.getAsJsonArray("findings")?.size() ?: 0
+        return when (task.type) {
+            "scan", "governance" -> WorkbenchText.text("检查代码 · $findings 个可改进点", "Check code · $findings improvements")
+            "crash" -> WorkbenchText.text("故障分析 · 按可能性排序", "Fault analysis · ranked causes")
+            "docs" -> WorkbenchText.text("组件用法 · 参数与示例", "Component usage · parameters and examples")
+            else -> WorkbenchText.localize(task.label)
+        }
+    }
+    /** 任务摘要；状态仅在需要时拼入，避免历史列表重复展示同一状态两次。 */
+    fun taskMeta(task: QualityTask, includeState: Boolean = true): String {
+        val run = task.result
+        val id = WorkbenchKit.shortId(run?.get("runId")?.asString)
+        val findings = run?.getAsJsonArray("findings")?.size() ?: 0
+        val missing = run?.getAsJsonArray("missing")?.size() ?: 0
+        return listOfNotNull(
+            id,
+            if (task.archived) WorkbenchText.text("归档 · 只读", "Archive · read-only") else null,
+            if (includeState) status(task.status) else null,
+            WorkbenchText.text("$findings 个可改进点", "$findings improvements"),
+            WorkbenchText.text("$missing 个未纳入", "$missing not covered")).joinToString(" · ")
     }
     fun value(objectValue: JsonObject?, key: String): String {
         val value = objectValue?.get(key)?.takeUnless { it.isJsonNull } ?: return ""

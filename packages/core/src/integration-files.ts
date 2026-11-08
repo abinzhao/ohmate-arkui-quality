@@ -4,6 +4,8 @@ import JSON5 from 'json5';
 
 export const KIT_FILE = '.ohmate/ohmate-debug-kit.har';
 export const PLAN_BYTES = 6 * 1024 * 1024;
+/** 随附 Hvigor 插件会随规则增长；接入单文件上限必须高于当前生成体积。 */
+export const INTEGRATION_BYTES = 2 * 1024 * 1024;
 export interface IntegrationFile {
   path: string; expectedText: string | null; newText: string | null;
   encoding?: 'base64'; expectedDocumentText?: string;
@@ -29,7 +31,8 @@ export function integrationBytes(file: IntegrationFile, text: string | null): Bu
   if (typeof text !== 'string') throw Error('ENCODING: 文件正文必须是字符串或null');
   const bytes = Buffer.from(text, file.encoding ?? 'utf8');
   if (file.encoding === 'base64' && bytes.toString('base64') !== text) throw Error('ENCODING: 非规范base64');
-  if (bytes.length > (file.path === '.ohmate/recovery.json' ? PLAN_BYTES : 1024 * 1024)) throw Error('SIZE: 接入文件超限');
+  if (bytes.length > (file.path === '.ohmate/recovery.json' ? PLAN_BYTES : INTEGRATION_BYTES))
+    throw Error(`SIZE: 接入文件超限: ${file.path}`);
   return bytes;
 }
 /** 新建文件检查每一级目录；模块清单必须属于实际modules，禁止任意扩大恢复范围。 */
@@ -52,7 +55,7 @@ export async function readIntegrationFile(root: string, relative: string, readOn
   const file = await integrationPath(root, relative, readOnly);
   const stat = await fs.stat(file).catch(e => { if (e.code === 'ENOENT') return null; throw e; });
   if (!stat) return null;
-  if (!stat.isFile() || stat.size > (relative === '.ohmate/recovery.json' ? PLAN_BYTES : 1024 * 1024))
-    throw Error('SIZE: 接入文件超限');
+  if (!stat.isFile() || stat.size > (relative === '.ohmate/recovery.json' ? PLAN_BYTES : INTEGRATION_BYTES))
+    throw Error(`SIZE: 接入文件超限: ${relative}`);
   return (await fs.readFile(file)).toString(relative === KIT_FILE ? 'base64' : 'utf8');
 }

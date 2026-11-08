@@ -15,6 +15,9 @@ export class ConfigSnapshot {
   version: number = 0;
   values: ConfigEntry[] = [];
   overrides: ConfigEntry[] = [];
+  /** Ability 重启后生效；初始化时应用。 */
+  restart: ConfigEntry[] = [];
+  /** 进程下次启动才生效；同进程的 Ability 重启保留待生效。 */
   pending: ConfigEntry[] = [];
   enabled: boolean = false;
   panel: string = 'overview';
@@ -78,6 +81,8 @@ export interface MockDefinition {
   error?: string;
   delayMs?: number;
 }
+/** 网络条件只影响显式适配器，不修改系统网络或其它应用。 */
+export type NetworkCondition = 'normal' | 'slow' | 'offline';
 export interface NetworkFilter { query?: string; status?: number; domain?: string; path?: string }
 export class NetworkRecord {
   id: string = '';
@@ -141,6 +146,12 @@ export interface StateDefinition {
   model: 'V1' | 'V2';
   value: string;
   affectedComponents: string[];
+  /** 宿主提供写回能力时才允许时间旅行；缺省时保持只读。 */
+  apply?: (value: string) => void;
+}
+export class StateValue {
+  value: string = '';
+  timestamp: number = 0;
 }
 export class StateSample implements StateDefinition {
   id: string = '';
@@ -153,6 +164,8 @@ export class StateSample implements StateDefinition {
   layouts: number = 0;
   draws: number = 0;
   timestamp: number = 0;
+  history: StateValue[] = [];
+  canApply: boolean = false;
 }
 export interface DebugPluginContext {
   config(): ConfigSnapshot;
@@ -190,6 +203,7 @@ export function copySnapshot(value: ConfigSnapshot): ConfigSnapshot {
   result.version = value.version;
   result.values = copyEntries(value.values);
   result.overrides = copyEntries(value.overrides);
+  result.restart = copyEntries(value.restart);
   result.pending = copyEntries(value.pending);
   result.enabled = value.enabled;
   result.panel = value.panel;

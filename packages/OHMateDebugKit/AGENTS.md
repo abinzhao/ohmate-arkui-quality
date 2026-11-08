@@ -13,15 +13,15 @@
 
 ## 运行时契约
 
-- 新 UI 使用 V2/HDS。`RuntimeTypes` 定义契约，Configuration 负责串行事务、快照和重置补偿；超时拒绝新请求，迟到操作结束后再补偿。
+- 新 UI 使用 V2/HDS。`RuntimeTypes` 定义契约，Configuration 负责串行事务、快照和重置补偿；超时拒绝新请求，迟到操作结束后再补偿。配置生效时机分三路：`hot` 立即写入 `overrides`，`restart` 写入独立 `restart` 队列并在同进程 Ability 重建后应用，`next-launch` 保留到进程下次冷启动；旧快照缺少 `restart` 字段时按空队列兼容，不拒绝整个快照。Demo 注册 `demo.restartLimit`（restart）与 `demo.limit`（next-launch），首页“重建调试运行时”在同一进程内释放并重建调试运行时，用于验证 restart 队列；该入口不替代系统 UIAbility 重建。
 - 服务卡片 `widget/pages/WidgetCard.ets` 是唯一例外：卡片渲染器在初始化 V2 状态管理脚本时缺少 `NativeCustomSpan`/`NativeGestureStyle`，API26 真机与模拟器均白屏；该卡片无状态，已尝试 V1 `@Component`，但 API26 真机复验仍白屏，确认根因在系统卡片渲染器，V1 不是有效修复；不得把白屏写成产品通过。
-- EventStore 默认1000条/1MiB/60秒；Network 默认200条/2MiB、16并发、15秒超时，通过显式适配器采集，旧配置请求结果标记 stale。
-- StorageRegistry 只管理注册资源、100行分页、60秒确认计划；备份超过64KiB拒绝清理。StateRegistry 显式映射 V1/V2，不反射未登记状态。
+- EventStore 默认1000条/1MiB/60秒；Network 默认200条/2MiB、16并发、15秒超时，通过显式适配器采集，旧配置请求结果标记 stale。面板可新增/覆盖/删除 Mock（同 interfaceId+scenario 覆盖，正文≤64KiB，延迟0–10000ms），并支持 normal/slow/offline 条件；条件只影响已注册适配器，不修改系统网络。
+- StorageRegistry 只管理注册资源、100行分页、60秒确认计划；备份超过64KiB拒绝清理。StateRegistry 显式映射 V1/V2，不反射未登记状态；每个状态保留最多50条历史，时间旅行仅在宿主注册 `apply` 写回函数时可用，执行前必须确认，缺写回时保持只读。
 - PluginRegistry 最多32个模块、明确权限、3秒默认超时、16KiB输出；超时撤销上下文后等待钩子结束，注销释放资源，面板移除已注销选择。
 - 失败扩展清理成功仍保留失败状态，只有显式 retry 恢复；清理失败继续释放其它模块并阻止重启，不承诺隔离同步死循环或进程崩溃。
 - 生命周期与初始化串行；未启用采集不查询 RuntimeInfo，首次启用读取，恢复复用快照，显式刷新重新读取，销毁后的迟到结果不发布。
 - PlatformStorage 提供独立 Preferences、原子文件及登记的 RDB/V1/V2 适配器；作用域单运行时拥有，清理只处理自身未提交文件，异常向调用边界传播。
-- HAR 不声明网络权限，消费者负责 INTERNET 和功能所需权限。Native 能力按首次使用 lazy 加载，遵守当前 SDK API/版本边界。
+- HAR 不声明网络权限，消费者负责 INTERNET 和功能所需权限；本工程 `entry` 显式声明 INTERNET 与 `GET_NETWORK_INFO`，并以 `networkInfoPermission: true` 传入 `createDebugKit`。缺少授权时 RuntimeInfo 明确标记网络类型未知，不猜测。`entry` 关闭系统备份（`allowToBackupRestore: false`），调试数据不进入备份或跨设备恢复。Native 能力按首次使用 lazy 加载，遵守当前 SDK API/版本边界。
 - SessionJournal 保存当前/上一会话，默认2秒批量落盘；SystemFaultCollector 交叉匹配真实 APP_CRASH 的 session/build/bundle/time，缺少身份不推断关联。
 - 问题包仅 schema1 字段，拒绝未知/缺失字段、版本/身份/hash错误；ZIP16MiB、单附件8MiB、解压32MiB、最多32项，导入由系统 Picker 显式选择。
 - 原始 Heap 以 HAP 作用域命名，最多3份/每份32MiB，空闲不足64MiB拒绝；API24+使用双参数 dumpJsHeapData，API20–23使用单参数。超限拒绝不等于成功导出。
@@ -30,7 +30,7 @@
 - Performance 保留跨采样窗口的上一绘制回调，忽略重复/倒退时间戳；生命周期切换重置回调基准，成功采样恢复采集状态。系统事件订阅包含启动、卡顿、CPU高负载、功耗和资源超限；展示收到时间和原始字段，不推断会话关联。
 - Overlay 未启用采集不自动打开面板，后台/隐藏页/销毁隐藏入口；全局 Builder 根透明命中，入口与面板使用 BLOCK_HIERARCHY，业务返回需转发给 Overlay。
 - Overlay 按 onAreaChange 的挂载区域换算窗口避让，子页开启 enableComponentSafeArea，Scroll 顶部对齐并保留各页位置；环境回调在原 UIContext 更新，销毁按 ID 注销。
-- HAR 外壳按原型提供 24vp 顶部圆角、抓手、O 标识/标题/副题/关闭与 48vp 触控；首页状态卡显示真实采集状态、当前环境、事件/体积、会话/构建/设备，并按“环境与请求 / 运行观察 / 工具与资料”组织十模块。模块行使用 31vp 图标、标题/副题省略、真实计数 badge 与箭头。数值缺失显示“—”，不补造；重启类操作只声明生效时机。模块详情页仍使用既有真实控件，原型化视觉迁移未覆盖的页面不得写成已完成。
+- HAR 外壳按原型提供 24vp 顶部圆角、抓手、O 标识/标题/副题/关闭与 48vp 触控；首页状态卡显示真实采集状态、当前环境、事件/体积、会话/构建/设备，并按“环境与请求 / 运行观察 / 工具与资料”组织十模块。模块行使用 31vp 图标、标题/副题省略、真实计数 badge 与箭头。数值缺失显示“—”，不补造；重启类操作只声明生效时机。网络、数据、Web 与扩展模块的数据源由宿主适配器/登记/注入/注册提供，模块副标题必须标注该依赖，未接入时保持说明而非伪造成可用。模块详情页仍使用既有真实控件，原型化视觉迁移未覆盖的页面不得写成已完成。
 - PanelSwitch 先更新 V2 draft，仅空闲时对齐外部 value/busy；程序回写和卸载后的事件不发起操作。动态 Builder 使用当前快照身份，不能冻结可变内容。
 - 长 Scroll 内的输入框在未编辑时不直接抢焦点：触摸事件继续冒泡给祖先滚动，超过8vp视为起滑；短按抬起后分两帧完成字段对齐和请求焦点。已编辑输入框保留原生光标、长按与选区，关闭、返回或导航会取消迟到聚焦。
 - WindowProbe 成对监听/注销 navDestinationUpdate 与 navDestinationSwitch，面板自身导航不改变业务页面身份。
@@ -62,7 +62,7 @@
 - Crash源码关联回归覆盖日志原件hash、显式帧/行号、源码hash/路径与脱敏，源码不能代替日志机制证据。`bridge.mjs`在普通FS边界fixture核验真实Worker的源码关联、符号链接拒绝、原件变化以及模型期间源码改变；这些不是另一个HarmonyOS工程，也不能代替真实宿主操作。
 - `node validation/run.mjs knowledge-issues.mjs` 覆盖错误码候选、来源范围、原文保留及 Crash 知识接入；`knowledge.mjs` 校验全量资料哈希与原保留来源暴露标记，可导出可追溯问题目录。片段回归保留原文身份、位置映射与人工修复边界。
 - `node validation/run.mjs agent-runtime.mjs` 验证循环、补充、授权、跨进程锁、产物、压缩和恢复；`bridge.mjs --native` 使用真实 DevEco SDK 做 JVM→Node 协议往返。模型与进程替身用于协议故障注入，不能替代真实模型、外部Agent、原生UI或设备验收。
-- `node validation/run.mjs toolchain.mjs` 覆盖固定命令、进程取消/洪泛、能力探测、授权与失败恢复；`--live-toolchain` 在本工程真实执行发现、同步和构建，使用独立临时线程并清理自身记录。当前`qualityChecks.enabled=false`，构建成功不代表静态质量项全部通过；生产ReleaseGuard不因此关闭。
+- `node validation/run.mjs toolchain.mjs` 覆盖固定命令、进程取消/洪泛、能力探测、授权与失败恢复；`--live-toolchain` 在本工程真实执行发现、同步和构建，使用独立临时线程并清理自身记录。`qualityChecks.enabled=false` 是 Demo 的默认配置：开启后构建会执行真实质量门禁，本次实测生成 96 条风险并依设计阻断构建；需要验证门禁时临时开启，完成后恢复默认，构建成功不代表静态质量项全部通过；生产ReleaseGuard不因此关闭。
 - `toolchain.mjs --live-device`仅选择唯一已连接模拟器，验证应用限定日志及follow取消；不启停用户实例。`--live-docs`验证本地已安装文档包的搜索/读取，并清理本次创建的索引缓存。实例启停的真实环境验证独立于命令/审批回归。
 - `toolchain.mjs --live-emulator "<名称>"`只接受明确指定且原本停止的现有实例，验证启动、终态与停止，并核对其他实例状态未变；失败尝试恢复该实例，不创建/下载镜像。官方目录可返回running且serial为空，启停后的终态观察最多60秒且受总执行预算约束，不重复执行动作。
 - `knowledge-search.mjs --corpus`运行固定开发查询、来源校验和冷/热/RSS测量；不能删去未命中查询制造通过。Freeze事实与错误分类回归在`repair.mjs`，不代表真实根因准确率。

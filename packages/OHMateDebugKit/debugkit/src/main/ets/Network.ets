@@ -1,7 +1,7 @@
 import { Configuration } from './Configuration';
 import { EventStore, redact } from './EventStore';
 import {
-  HeaderEntry, MockDefinition, NetworkAdapter, NetworkFilter, NetworkRecord, NetworkRequest,
+  HeaderEntry, MockDefinition, NetworkAdapter, NetworkCondition, NetworkFilter, NetworkRecord, NetworkRequest,
   NetworkResponse, bounded, byteLength, errorText, validId
 } from './RuntimeTypes';
 
@@ -86,6 +86,7 @@ export class Network {
   private bytes: number = 0;
   private disposed: boolean = false;
   private clock: () => number;
+  private condition: NetworkCondition = 'normal';
   dropped: number = 0;
 
   constructor(configuration: Configuration, events: EventStore, clock: () => number = () => Date.now()) {
@@ -109,19 +110,50 @@ export class Network {
     };
   }
   registerMock(definition: MockDefinition): () => void {
-    if (!validId(definition.interfaceId) || !validId(definition.scenario) || this.mocks.length >= 128 ||
-      byteLength(definition.response.body) > 65536 || definition.fallbackErrors.length > 16 ||
-      (definition.delayMs !== undefined && (definition.delayMs < 0 || definition.delayMs > 10000)) ||
-      this.mocks.some((item: MockDefinition) =>
-        item.interfaceId === definition.interfaceId && item.scenario === definition.scenario)) {
-      throw new Error('MOCK_REGISTRATION');
-    }
-    const copy: MockDefinition = { interfaceId: definition.interfaceId, scenario: definition.scenario,
-      response: copyResponse(definition.response), fallbackErrors: definition.fallbackErrors.slice(),
-      error: definition.error, delayMs: definition.delayMs };
+    this.validateMock(definition, false);
+    const copy = this.mockCopy(definition);
     this.mocks.push(copy);
     return () => { this.mocks = this.mocks.filter((item: MockDefinition) => item !== copy); };
   }
+  /** 面板内新增或覆盖模拟；覆盖只影响同一 interfaceId+scenario，不触碰其它规则。 */
+  upsertMock(definition: MockDefinition): void {
+    this.validateMock(definition, true);
+    const copy = this.mockCopy(definition);
+    const index = this.mocks.findIndex((item: MockDefinition) =>
+      item.interfaceId === definition.interfaceId && item.scenario === definition.scenario);
+    if (index >= 0) { this.mocks[index] = copy; } else { this.mocks.push(copy); }
+    this.events.record('mock', 'upsert ' + definition.interfaceId + ':' + definition.scenario);
+  }
+  removeMock(interfaceId: string, scenario: string): void {
+    const before = this.mocks.length;
+    this.mocks = this.mocks.filter((item: MockDefinition) =>
+      !(item.interfaceId === interfaceId && item.scenario === scenario));
+    if (this.mocks.length === before) { throw new Error('MOCK_SCENARIO'); }
+    this.scenarios.delete(interfaceId);
+    this.events.record('mock', 'remove ' + interfaceId + ':' + scenario);
+  }
+  private mockCopy(definition: MockDefinition): MockDefinition {
+    return { interfaceId: definition.interfaceId, scenario: definition.scenario,
+      response: copyResponse(definition.response), fallbackErrors: definition.fallbackErrors.slice(),
+      error: definition.error, delayMs: definition.delayMs };
+  }
+  private validateMock(definition: MockDefinition, replace: boolean): void {
+    if (!validId(definition.interfaceId) || !validId(definition.scenario) || this.mocks.length >= 128 ||
+      byteLength(definition.response.body) > 65536 || definition.fallbackErrors.length > 16 ||
+      (definition.delayMs !== undefined && (definition.delayMs < 0 || definition.delayMs > 10000)) ||
+      (!replace && this.mocks.some((item: MockDefinition) =>
+        item.interfaceId === definition.interfaceId && item.scenario === definition.scenario))) {
+      throw new Error('MOCK_REGISTRATION');
+    }
+  }
+  setCondition(condition: NetworkCondition): void {
+    if (condition !== 'normal' && condition !== 'slow' && condition !== 'offline') {
+      throw new Error('NETWORK_CONDITION');
+    }
+    this.condition = condition;
+    this.events.record('network', 'condition=' + condition);
+  }
+  currentCondition(): NetworkCondition { return this.condition; }
   listScenarios(): string[] {
     return this.mocks.map((item: MockDefinition) => item.interfaceId + ':' + item.scenario);
   }
@@ -139,7 +171,7 @@ export class Network {
     if (!slot?.active) { throw new Error('NETWORK_ADAPTER_MISSING'); }
     this.validate(request, slot);
     const snapshot = this.configuration.freeze();
-    const generation = this.generation, collecting = this.collecting;
+    const generation = this.generation, collecting = this.collecting, condition = this.condition;
     const enabled = collecting && snapshot.values.find((entry) => entry.key === 'mock.enabled')?.value === true;
     const fallback = collecting && snapshot.values.find((entry) => entry.key === 'mock.fallback')?.value === true;
     const mock = this.mocks.find((item: MockDefinition) =>
@@ -152,6 +184,9 @@ export class Network {
       this.active.set(result.id, new ActiveRequest(slot, reject));
     });
     const operation = async (): Promise<NetworkResponse> => {
+      // 条件只作用于显式适配器链路；不修改系统网络或其它应用。
+      if (condition === 'offline') { throw new Error('NETWORK_OFFLINE'); }
+      if (condition === 'slow') { await new Promise<void>((resolve) => setTimeout(resolve, 800)); }
       if (enabled && mock) {
         result.source = 'mock';
         return this.mockResponse(mock);

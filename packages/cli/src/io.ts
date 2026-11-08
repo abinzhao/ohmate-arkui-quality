@@ -22,12 +22,32 @@ export const outcome = (data: unknown, status = 'completed', code = 'OK', missin
   ({ schemaVersion: '1.0', status, code, data, missing });
 export const exitCode = (status: string) => status === 'completed' ? 0 : status === 'cancelled' ? 130 :
   status === 'requiresApproval' || status === 'incomplete' ? 2 : 1;
-export function failure(error: unknown, signal: AbortSignal): CliResult {
+const INPUT_CODES: Record<string, string> = {
+  scan: 'SCAN_INPUT', analyze: 'ANALYZE_INPUT', diagnose: 'DIAGNOSIS_INPUT', 'report summary': 'REPORT_INPUT',
+  'config update': 'CONFIG_INPUT', 'memory review': 'MEMORY_INPUT', 'runtime install': 'RUNTIME_INPUT'
+};
+/** 输入缺失按命令域映射，避免所有 ENOENT 都伪装成工程扫描错误。 */
+function inputCode(command?: string): string {
+  if (!command) return 'CLI_INPUT';
+  if (command.startsWith('deep ')) return 'DEEP_INPUT';
+  if (command.startsWith('heavy ')) return 'HEAVY_INPUT';
+  if (command.startsWith('govern ')) return 'GOVERN_INPUT';
+  if (command.startsWith('docs ')) return 'DOCS_INPUT';
+  return INPUT_CODES[command] ?? 'CLI_INPUT';
+}
+function inputHint(command?: string): string {
+  if (command === 'scan') return '检查--file路径是否在工程内且可读';
+  if (command === 'runtime install') return '检查安装目录是否存在且包含完整发行文件';
+  return `检查--input路径是否在工程内且可读（命令：${command ?? '未知'}）`;
+}
+export function failure(error: unknown, signal: AbortSignal, command?: string): CliResult {
   if (signal.aborted) return outcome(null, 'cancelled', 'CANCELLED');
   const message = String(error).slice(0, 2000);
-  const missing = /ENOENT|no such file/i.test(message) ? ['检查--file/--input路径是否在工程内且可读'] : [];
-  const code = /^Error: ([A-Z][A-Z0-9_]+)/.exec(message)?.[1] ??
-    (/ENOENT|no such file/i.test(message) ? 'SCAN_INPUT' : 'CLI_FAILED');
+  const missingInput = /ENOENT|no such file/i.test(message);
+  const missing = missingInput ? [inputHint(command)] : [];
+  // Node 的 ENOENT 也符合“大写错误码”形状，必须优先按命令域归因，不能直接透出 fs 码。
+  const declared = /^Error: ([A-Z][A-Z0-9_]+)/.exec(message)?.[1];
+  const code = declared && declared !== 'ENOENT' ? declared : (missingInput ? inputCode(command) : 'CLI_FAILED');
   const incomplete = /UNAVAILABLE|INCOMPLETE|_REQUIRED$|_NOT_READY$|NOT_IMPLEMENTED/.test(code);
   return outcome(null, incomplete ? 'incomplete' : 'failed', code,
     [String(redactValue(message)), ...missing]);

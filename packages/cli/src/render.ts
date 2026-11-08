@@ -4,11 +4,19 @@ import type { CliResult } from './io.js';
 import { findRun } from './report.js';
 
 const titles: Record<string, string> = {
-  doctor: '环境检查', scan: '检查代码', ci: 'CI 质量门禁', diagnose: '统一诊断', analyze: '分析故障',
-  'docs catalog': '组件文档目录', 'docs search': '文档检索', 'docs read': '文档正文',
-  'report summary': '报告摘要', 'report trend': '质量趋势',
-  build: '构建审批', sync: '依赖同步', logs: '设备日志', version: '版本', help: '帮助'
+  doctor: '环境检查', scan: '检查代码', 'fix preview': '修复预览', 'fix apply': '应用修复', 'fix revert': '撤销修复',
+  init: '工程接入', ci: 'CI 质量门禁', diagnose: '统一诊断', analyze: '分析故障',
+  'docs catalog': '组件文档目录', 'docs search': '文档检索', 'docs read': '文档正文', docs: '组件文档',
+  'report summary': '报告摘要', 'report trend': '质量趋势', report: '报告',
+  build: '构建审批', sync: '依赖同步', logs: '设备日志', version: '版本', help: '帮助',
+  probe: '模型探测', agent: 'Agent 任务', device: '设备', emulator: '模拟器', scaffold: '工程脚手架',
+  config: '共享配置', memory: '工程记忆', evolution: '改进候选', runtime: '受管运行时',
+  environment: '诊断环境', rules: '故障规则', heavy: '重型分析', deep: '深度分析', govern: '质量治理'
 };
+function titleOf(command: string): string {
+  // 子命令未单列时回落到父命令标题，避免终端输出退回原始命令名。
+  return titles[command] ?? titles[command.split(' ')[0]] ?? command;
+}
 function find(value: unknown, key: string): unknown {
   if (!value || typeof value !== 'object') return undefined;
   if (Array.isArray(value)) {
@@ -58,6 +66,26 @@ function catalog(lines: string[], data: unknown): boolean {
   if (items.length > 20) lines.push(`… 其余 ${items.length - 20} 项见 JSON`);
   return true;
 }
+function helpInfo(lines: string[], command: string, data: unknown): boolean {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  const item = data as Record<string, unknown>;
+  if (typeof item.usage !== 'string') return false;
+  if (command !== 'help' && item.command !== command) return false;
+  lines.push(`用法：${item.usage}`);
+  if (typeof item.about === 'string' && item.about) lines.push(item.about);
+  if (Array.isArray(item.values) && item.values.length)
+    lines.push(`取值选项：${item.values.map(value => `--${String(value)} <值>`).join('、')}`);
+  if (Array.isArray(item.flags) && item.flags.length)
+    lines.push(`开关：${item.flags.map(value => `--${String(value)}`).join('、')}`);
+  if (Array.isArray(item.global) && item.global.length) lines.push(`通用：${item.global.join('、')}`);
+  if (Array.isArray(item.commands)) {
+    lines.push(`命令 ${item.commands.length} 个；使用 ohmate <command> --help 查看单条用法。`);
+    lines.push(String(item.commands.join(' ')));
+  }
+  for (const key of ['approval', 'input', 'runtime', 'formats'])
+    if (typeof item[key] === 'string') lines.push(`${key}: ${String(item[key])}`);
+  return true;
+}
 function coverageLabel(status: string): string {
   return status === 'checked' ? '已覆盖' : status === 'partial' ? '部分' : status === 'skipped' ? '跳过' :
     status === 'failed' ? '失败' : '缺失';
@@ -65,7 +93,7 @@ function coverageLabel(status: string): string {
 /** TTY 人类可读输出；pipe 仍使用稳定 JSON。 */
 export function renderText(command: string, result: CliResult, version: string): string {
   const lines: string[] = [`OHMate CLI ${version} · 本地优先`];
-  const title = titles[command] ?? command;
+  const title = titleOf(command);
   if (result.status === 'failed' || result.status === 'cancelled') {
     lines.push(`${title} · ${result.status === 'cancelled' ? '已取消' : '失败'}`);
     lines.push(`error ${result.code}: ${result.missing[0] ?? '命令失败'}`);
@@ -116,6 +144,8 @@ export function renderText(command: string, result: CliResult, version: string):
       lines.push('缺口');
       for (const gap of gaps) lines.push(`  - ${gap.text}`);
     }
+  } else if (helpInfo(lines, command, result.data)) {
+    // 帮助正文已展开。
   } else if (command === 'doctor' && doctor(lines, result.data)) {
     // 环境检查已有分区。
   } else if (command.startsWith('docs ') && catalog(lines, result.data)) {

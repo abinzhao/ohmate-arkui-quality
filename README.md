@@ -31,7 +31,7 @@ CAP-01～07 与功耗后台治理属于本期必需范围，实现与验收进�
 |---|---|---|
 | ArkUI 性能风险静态扫描 | 工作台扫描、`ohmate scan`、Hvigor 质量任务 | 5 个扫描维度、35 条静态风险规则；对确定性规则提供`fixPlan`安全的 Quick Fix 闭环；冻结集 27/27、精确率 90% |
 | 组件文档与示例 | 工作台组件文档、`ohmateDocs`、`ohmateVerifyExamples` | 公共组件 100% 示例；多页静态站 `site/` 与 `components.html/md/json` 同源；示例 28 通过/0 失败/2 unsupported |
-| 应用内测试开关中心 | Debug Kit 面板与 `entry` Demo | 双环境、`hot/next-launch` 开关、成功/空/错误/超时 Mock、stale、恢复默认；设备脚本逐项验证 |
+| 应用内测试开关中心 | Debug Kit 面板与 `entry` Demo | 双环境、`hot/restart/next-launch` 开关、成功/空/错误/超时 Mock、Mock 面板内新增/覆盖/删除、正常/慢速/断网条件、stale、状态历史与确认回放、恢复默认；设备脚本验证开关中心主路径与 `next-launch`，`restart` 由真机“重建调试运行时”入口验证；Mock 编辑/网络条件/状态回放由模型回归覆盖，面板交互待真机复验 |
 | 崩溃抓取与 AI 根因 | Debug Kit 自动采集；工作台/CLI Crash | 八字段复现报告、问题包、规则首选与默认 DeepSeek；冻结集 Top1 14/14 |
 | 故障模式知识 | `ohmateFaultRules`、`ohmate rules catalog/read` | 126 条（54 直接机制、29 信号分类、35 静态风险、8 人工定位），JSON/Markdown 同源 |
 
@@ -167,6 +167,8 @@ ohmate scan --project "/path/to/project" --format text
 |---|---|
 | `doctor`、`environment check/install/download` | 工具诊断、依赖安装与离线归档下载 |
 | `scan [--file <相对路径>]`、`analyze --kind crash\|diagnostics\|build` | 代码检查、日志及构建输出分析；Crash 结果包含八字段复现与机制候选 |
+| `fix preview\|apply\|revert --file <相对路径>` | 只处理 safe-local fixPlan：预览、应用、撤销；每次重新扫描并核对 contentHash/expectedText，`--apply` 需真实 TTY 批准，备份最多20份 |
+| `init [--action apply\|remove\|recover]` | 预览并应用工程接入；`--apply` 需真实 TTY 批准，可选 `--plan-hash` 防止计划漂移 |
 | `diagnose` | 无模型统一诊断：工程上下文、静态扫描、资源、依赖，按输入追加变更/崩溃/深度分析 |
 | `report summary --input <run.json>` | 读取已有 `QualityRun` 或 `ohmate.diagnosis/1`，输出统一报告投影 |
 | `docs catalog/search/read`、`rules catalog/read` | 资料与故障规则；资料可用 `--source builtin\|deveco` |
@@ -456,7 +458,7 @@ pnpm clean --keep-dist
 
 **为什么测试参数没有生效？** 使用`pnpm run test deep.mjs --bundle`等完整形式；`pnpm test`快捷入口可能将选项交给pnpm自身解析。
 
-**本期会自动修改业务源码吗？** 只对`fixCapability=safe-local`的确定性规则提供受控 Quick Fix：先在 IDE 预览，再执行当前文件内的局部编辑，可撤销并自动重跑检查；写入前核对文件 revision、contentHash 和原文，源码变化会拒绝。跨文件修复、语义Diff、状态管理迁移和自动提交仍不提供。工程接入和依赖安装继续先显示配置修改计划。
+**本期会自动修改业务源码吗？** 只对`fixCapability=safe-local`的确定性规则提供受控 Quick Fix：先在 IDE 预览，再执行当前文件内的局部编辑，可撤销并自动重跑检查；写入前核对文件 revision、contentHash 和原文，源码变化会拒绝。CLI 提供 `ohmate fix preview|apply|revert`，每次重新扫描，`--apply` 需真实 TTY 批准，备份写入 `.ohmate/fix-backups` 并最多保留 20 份。跨文件修复、语义Diff、状态管理迁移和自动提交仍不提供。工程接入和依赖安装继续先显示配置修改计划。
 
 **能否删除项目外的产品分析目录？** 当前正式产品合同集中在本项目的产品设计、技术方案和里程碑；运行与构建不依赖该目录。删除历史资料属于单独的文件管理操作。
 

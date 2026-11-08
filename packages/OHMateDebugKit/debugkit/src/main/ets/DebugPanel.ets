@@ -48,6 +48,11 @@ function groupStyle() {
 export struct DebugPanel {
   @Require @Param model: DebugPanelModel;
   @Local editingField: string = '';
+  @Local mockInterface: string = '';
+  @Local mockScenario: string = '';
+  @Local mockStatus: string = '200';
+  @Local mockBody: string = '{}';
+  @Local mockDelay: string = '0';
   private focusGesture: FieldFocusGesture = new FieldFocusGesture();
 
   private inputTouch(id: string, event: TouchEvent): void {
@@ -288,8 +293,12 @@ export struct DebugPanel {
           FlagEditor({ model: this.model, flag: flag, value: this.flagValue(flag.key) })
         }
       }, (flag: FlagDefinition) => flag.key)
+      if (this.model.config.restart.length) {
+        this.note(() => '等待重启 Ability：' + this.model.config.restart.map((entry: ConfigEntry) =>
+          entry.key + '=' + this.configValue(entry)).join('，'))
+      }
       if (this.model.config.pending.length) {
-        this.note(() => '等待重启/下次启动：' + this.model.config.pending.map((entry: ConfigEntry) =>
+        this.note(() => '等待下次启动：' + this.model.config.pending.map((entry: ConfigEntry) =>
           entry.key + '=' + this.configValue(entry)).join('，'))
       }
     }.groupStyle()
@@ -310,6 +319,7 @@ export struct DebugPanel {
   }
   private flagValue(key: string): string {
     return String(this.model.config.pending.find((entry: ConfigEntry) => entry.key === key)?.value ??
+      this.model.config.restart.find((entry: ConfigEntry) => entry.key === key)?.value ??
       this.model.config.values.find((entry: ConfigEntry) => entry.key === key)?.value ?? '');
   }
   private configValue(entry: ConfigEntry): string {
@@ -370,6 +380,13 @@ export struct DebugPanel {
           (value: boolean) => this.model.run(async () => { await this.model.runtime.configuration.setFlag('mock.enabled', value); }))
         this.switchRow('失败时使用模拟', '记录原始失败与模拟来源', () => this.flagValue('mock.fallback') === 'true',
           (value: boolean) => this.model.run(async () => { await this.model.runtime.configuration.setFlag('mock.fallback', value); }))
+        this.heading('网络条件')
+        this.note(() => '当前：' + this.model.runtime.network.currentCondition() + '；只影响已注册适配器。')
+        Flex({ wrap: FlexWrap.Wrap }) {
+          this.action('正常', () => this.model.setNetworkCondition('normal'))
+          this.action('慢速 800ms', () => this.model.setNetworkCondition('slow'))
+          this.action('断网', () => this.model.setNetworkCondition('offline'))
+        }
         Flex({ wrap: FlexWrap.Wrap }) {
           ForEach(this.model.runtime.network.listScenarios(), (scenario: string) => {
             this.action(scenario, () => this.model.run(async () => {
@@ -377,6 +394,23 @@ export struct DebugPanel {
               this.model.message = '已选择 ' + scenario;
             }))
           }, (scenario: string) => scenario)
+        }
+        this.heading('新增或覆盖模拟')
+        this.note('同一 interfaceId + scenario 会被替换；正文最多 64KiB，延迟 0–10000ms。')
+        TextInput({ text: this.mockInterface, placeholder: 'interfaceId' }).width('100%')
+          .onChange((value: string) => { this.mockInterface = value; })
+        TextInput({ text: this.mockScenario, placeholder: 'scenario' }).width('100%')
+          .onChange((value: string) => { this.mockScenario = value; })
+        TextInput({ text: this.mockStatus, placeholder: 'HTTP 状态' }).width('100%')
+          .onChange((value: string) => { this.mockStatus = value; })
+        TextInput({ text: this.mockBody, placeholder: '响应正文' }).width('100%')
+          .onChange((value: string) => { this.mockBody = value; })
+        TextInput({ text: this.mockDelay, placeholder: '延迟毫秒（0–10000）' }).width('100%')
+          .onChange((value: string) => { this.mockDelay = value; })
+        Flex({ wrap: FlexWrap.Wrap }) {
+          this.action('保存模拟', () => this.model.saveMock(this.mockInterface, this.mockScenario,
+            this.mockStatus, this.mockBody, this.mockDelay))
+          this.action('删除模拟', () => this.model.removeMock(this.mockInterface, this.mockScenario))
         }
       }.groupStyle()
       if (!this.model.requests.length) { this.note('没有匹配的请求。请通过已注册客户端发起请求。') }
@@ -475,9 +509,16 @@ export struct DebugPanel {
           this.heading(state.label + ' · ' + state.model)
           this.code(state.value)
           this.note('组件 ' + state.componentId + '\n更新 ' + state.updates + ' · 布局 ' + state.layouts + ' · 绘制 ' + state.draws +
+            '\n历史 ' + state.history.length + ' 条' + (state.canApply ? ' · 可回放' : ' · 宿主未提供写回') +
             '\n影响：' + state.affectedComponents.join('，'))
+          if (state.canApply && state.history.length > 1) {
+            Flex({ wrap: FlexWrap.Wrap }) {
+              this.action('回放上一条', () => this.model.travelState(state.id, state.history.length - 2))
+              this.action('回到最初', () => this.model.travelState(state.id, 0))
+            }
+          }
         }.groupStyle()
-      }, (state: StateSample) => JSON.stringify(state))
+      }, (state: StateSample) => state.id + ':' + state.timestamp)
       if (!this.model.states.length) { this.note('尚未注册页面数据，不能自动推断依赖关系。') }
     } else {
       Column({ space: 12 }) {

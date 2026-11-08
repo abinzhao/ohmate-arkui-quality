@@ -1,0 +1,27 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { CORE_VERSION } from '@ohmate/contracts';
+import type { TerminalControls } from './io.js';
+
+const hash = (value: string) => createHash('sha256').update(value).digest('hex');
+
+/** 构造与 TerminalControls 匹配的审批请求；不代表授权，仅用于 TTY 展示与确认。 */
+export function approvalRequest(root: string, targets: string[], toolId: string, description: string, parameters: unknown) {
+  return {
+    id: randomUUID(),
+    actionHash: hash(`${toolId}:${targets.join(',')}:${JSON.stringify(parameters)}`),
+    action: {
+      toolId, toolVersion: CORE_VERSION, argumentsHash: hash(JSON.stringify(parameters)),
+      projectRoot: root, targets, executableHash: hash('ohmate-cli-write'),
+      capabilities: ['write-source'], configRevision: 0
+    },
+    expiresAt: Date.now() + 60000,
+    presentation: { description, parameters }
+  };
+}
+
+export async function confirm(terminal: TerminalControls, request: ReturnType<typeof approvalRequest>): Promise<void> {
+  const decision = await new Promise<'approve' | 'reject'>((resolve, reject) => {
+    try { terminal.approve(request, resolve); } catch (error) { reject(error); }
+  });
+  if (decision !== 'approve') throw Error('APPROVAL_REJECTED');
+}

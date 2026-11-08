@@ -6,6 +6,10 @@ import {
 const PANELS: string[] = ['overview', 'environment', 'network', 'data', 'logs', 'performance',
   'web', 'timeline', 'storage', 'plugins'];
 
+// 进程生命周期标记：区分进程冷启动与同进程内的 Ability 重建。
+// restart 队列在每次重建后应用；next-launch 只在进程启动时应用。
+let processInitialized: boolean = false;
+
 export class Configuration {
   private defaultId: string;
   private persistence: ConfigPersistence;
@@ -65,10 +69,12 @@ export class Configuration {
     this.initialized = true;
     this.current.environment = this.defaultId;
     if (this.allowed) {
+      const processLaunch = !processInitialized;
+      processInitialized = true;
       try {
         const raw = await this.persistence.load();
         if (raw.length > 32768) { throw new Error('CONFIG_SIZE'); }
-        if (raw) { this.restore(JSON.parse(raw) as ConfigSnapshot); }
+        if (raw) { this.restore(JSON.parse(raw) as ConfigSnapshot, processLaunch); }
       } catch (error) {
         this.current = new ConfigSnapshot(); this.current.environment = this.defaultId;
         this.notice('RESTORE_DEFAULT: ' + errorText(error as Error));
@@ -78,11 +84,15 @@ export class Configuration {
     if (this.allowed) { await this.persistence.save(JSON.stringify(this.current)); }
   }
 
-  private restore(saved: ConfigSnapshot): void {
+  private restore(saved: ConfigSnapshot, processLaunch: boolean): void {
     if (!saved || saved.schemaVersion !== 1 || !Number.isSafeInteger(saved.version) || saved.version < 0 ||
       !Array.isArray(saved.overrides) || !Array.isArray(saved.pending) ||
-      saved.overrides.length + saved.pending.length > 256 ||
-      saved.overrides.concat(saved.pending).some((entry: ConfigEntry) =>
+      (saved.restart !== undefined && !Array.isArray(saved.restart))) { throw new Error('CONFIG_SCHEMA'); }
+    // 旧快照没有 restart 队列；按空队列兼容，不拒绝整个快照。
+    const restart: ConfigEntry[] = Array.isArray(saved.restart) ? saved.restart : [];
+    const savedEntries: ConfigEntry[] = saved.overrides.concat(restart, saved.pending);
+    if (savedEntries.length > 256 ||
+      savedEntries.some((entry: ConfigEntry) =>
         !entry || !validId(entry.key) || !validValue(entry.value))) { throw new Error('CONFIG_SCHEMA'); }
     if (this.environments.some((item: EnvironmentDefinition) => item.id === saved.environment)) {
       this.current.environment = saved.environment;
@@ -92,11 +102,18 @@ export class Configuration {
     this.current.panel = PANELS.includes(saved.panel) ? saved.panel : 'overview';
     this.current.theme = ['system', 'light', 'dark'].includes(saved.theme) ? saved.theme : 'system';
     this.current.language = ['system', 'zh-CN', 'en'].includes(saved.language) ? saved.language : 'system';
-    saved.overrides.concat(saved.pending).forEach((entry: ConfigEntry) => {
-      if (entry && this.flags.some((flag: FlagDefinition) =>
-        flag.key === entry.key && typeof flag.defaultValue === typeof entry.value && validValue(entry.value))) {
+    savedEntries.forEach((entry: ConfigEntry) => {
+      const flag = this.flags.find((item: FlagDefinition) => item.key === entry.key);
+      if (!flag || typeof flag.defaultValue !== typeof entry.value || !validValue(entry.value)) {
+        this.notice('RESTORE_FLAG_REJECTED');
+        return;
+      }
+      // next-launch 仅在进程启动时生效；同进程 Ability 重建继续保留待生效。
+      if (flag.effect !== 'next-launch' || processLaunch) {
         this.put(this.current.overrides, entry.key, entry.value);
-      } else { this.notice('RESTORE_FLAG_REJECTED'); }
+      } else {
+        this.put(this.current.pending, entry.key, entry.value);
+      }
     });
   }
 
@@ -139,7 +156,10 @@ export class Configuration {
       if (!flag) { throw new Error('UNKNOWN_FLAG'); }
       if (typeof flag.defaultValue !== typeof value || !validValue(value)) { throw new Error('FLAG_TYPE'); }
       const next = copySnapshot(this.current);
-      this.put(flag.effect === 'hot' ? next.overrides : next.pending, key, value);
+      // hot 立即生效；restart 等待 Ability 重建；next-launch 等待进程下次启动。
+      const target: ConfigEntry[] = flag.effect === 'hot' ? next.overrides
+        : flag.effect === 'restart' ? next.restart : next.pending;
+      this.put(target, key, value);
       await this.commit(next, flag.effect === 'hot');
     });
   }

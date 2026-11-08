@@ -124,11 +124,11 @@ class HistoryPanel(private val openTask: (QualityTask) -> Unit) : WorkbenchPage(
                     else -> "activity"
                 }, WorkbenchStyles.muted, WorkbenchStyles.card, 25, 13), BorderLayout.WEST)
             add(WorkbenchKit.vertical().apply {
-                add(QualityText(historyTitle(task), 10.5f, true).apply { foreground = WorkbenchStyles.text })
-                add(QualityText(meta(task), 9f).apply { foreground = WorkbenchStyles.tertiary })
+                add(QualityText(QualityPresentation.taskTitle(task), 10.5f, true).apply { foreground = WorkbenchStyles.text })
+                add(QualityText(QualityPresentation.taskMeta(task, includeState = false), 9f).apply { foreground = WorkbenchStyles.tertiary })
             }, BorderLayout.CENTER)
             add(JPanel(GridBagLayout()).apply {
-                isOpaque = false; add(WorkbenchKit.tag(state(task), stateColor(task)))
+                isOpaque = false; add(WorkbenchKit.tag(QualityPresentation.status(task.status), QualityPresentation.color(task.status)))
             }, BorderLayout.EAST)
         }
         override fun paintComponent(g: Graphics) {
@@ -142,40 +142,6 @@ class HistoryPanel(private val openTask: (QualityTask) -> Unit) : WorkbenchPage(
             copy.fillRect(0, height - 1, width, 1)
             copy.dispose(); super.paintComponent(g)
         }
-    }
-
-    private fun historyTitle(task: QualityTask): String {
-        val findings = task.result?.getAsJsonArray("findings")?.size() ?: 0
-        return when (task.type) {
-            "scan", "governance" -> WorkbenchKit.text("检查代码 · $findings 个可改进点", "Check code · $findings improvements")
-            "crash" -> WorkbenchKit.text("崩溃分析 · 按可能性排序", "Crash analysis · ranked causes")
-            "docs" -> WorkbenchKit.text("组件用法 · 参数与示例", "Component usage · parameters and examples")
-            else -> task.label.let(WorkbenchText::localize)
-        }
-    }
-
-    private fun meta(task: QualityTask): String {
-        val run = task.result
-        val id = WorkbenchKit.shortId(run?.get("runId")?.asString)
-        val findings = run?.getAsJsonArray("findings")?.size() ?: 0
-        val missing = run?.getAsJsonArray("missing")?.size() ?: 0
-        return listOf(id, WorkbenchKit.text("$findings 个可改进点", "$findings improvements"),
-            WorkbenchKit.text("$missing 个未纳入", "$missing not covered")).joinToString(" · ")
-    }
-
-    private fun state(task: QualityTask) = when (task.status) {
-        "completed" -> WorkbenchKit.text("完成", "Done")
-        "incomplete" -> WorkbenchKit.text("有缺口", "Incomplete")
-        "failed" -> WorkbenchKit.text("失败", "Failed")
-        "cancelled" -> WorkbenchKit.text("已停止", "Stopped")
-        else -> WorkbenchKit.text("执行中", "Running")
-    }
-
-    private fun stateColor(task: QualityTask) = when (task.status) {
-        "completed" -> WorkbenchStyles.success
-        "incomplete", "cancelled" -> WorkbenchStyles.warning
-        "failed" -> WorkbenchStyles.danger
-        else -> WorkbenchStyles.accent
     }
 }
 

@@ -43,9 +43,9 @@
     "D14": ["native"], "D15": ["native"], "D16": ["native"], "D17": ["native", "distribution"]
   },
   "debugKit": {
-    "model": ["panel.mjs", "regression.mjs"],
+    "model": ["panel.mjs", "configuration.mjs", "regression.mjs"],
     "overview": "entry Index: device fields, refresh, template and export",
-    "environment": "DemoSession: local/offline environments, hot/next-launch flags, presentation reset",
+    "environment": "DemoSession: local/offline environments, hot/restart/next-launch flags, presentation reset; configuration.mjs covers queue routing and restore across process launch vs Ability rebuild",
     "network": "entry Index: localhost HTTP and success/empty/error/timeout Mock; panel compose/replay/HAR",
     "data": "DemoSession: registered Preferences, RDB, cache, V2 mapping; counter component tree. V1 adapter remains a separate compatibility test.",
     "logs": "FaultLab logging: 100 bounded messages; level/module/trace filters and export",

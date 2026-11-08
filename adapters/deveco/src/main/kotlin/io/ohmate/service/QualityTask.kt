@@ -12,6 +12,8 @@ class QualityTask(val label: String, val automatic: Boolean, val type: String = 
     @Volatile var result: JsonObject? = null
     @Volatile var job: Future<*>? = null
     @Volatile var progress = 0.0
+    /** 任务可上报真实阶段（名称+说明）；为空时运行页使用默认阶段。 */
+    @Volatile var stageLabels: List<Pair<String, String>> = emptyList()
     @Volatile var stop: (() -> Unit)? = null
     @Volatile var uiMutationMs: Double? = null
     @Volatile var childPid: Long? = null

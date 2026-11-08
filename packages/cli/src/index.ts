@@ -3,11 +3,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CORE_VERSION, type QualityRun, type ToolResult } from '@ohmate/contracts';
 import { ConfigStore, probeModel, redactValue, registerConfigOperation, validateConfig } from '@ohmate/agent-runtime';
-import { parseArguments, commands, commandOptions, required, integer, type Command } from './arguments.js';
+import { parseArguments, commands, commandOptions, commandAbout, commandUsage, required, integer, type Command } from './arguments.js';
 import { CliHost, type CliResources } from './host.js';
 import { TerminalControls, readInput, emit, outcome, failure, exitCode, type CliIO, type CliResult } from './io.js';
 import { agentCommand, AgentOutput } from './agent.js';
 import { ciCommand } from './ci.js';
+import { fixCommand } from './fix.js';
+import { initCommand } from './init.js';
 import { runtimeCommand } from './runtime.js';
 import { memoryCommand } from './memory.js';
 import { evolutionCommand } from './evolution.js';
@@ -22,6 +24,23 @@ function fromTool(result: ToolResult): CliResult {
   const unavailable = result.error && /UNAVAILABLE|INCOMPLETE|_REQUIRED$/.test(result.error.code);
   return outcome(result, unavailable ? 'incomplete' : result.status, result.error?.code ??
     (result.status === 'completed' ? 'OK' : result.status === 'requiresApproval' ? 'REQUIRES_APPROVAL' : 'INCOMPLETE'), result.missing);
+}
+const globalHelp = () => ({
+  version: CORE_VERSION, commands, commandOptions,
+  usage: 'ohmate <command> [--project <root>] [--format json|text]',
+  approval: '副作用需TTY审阅。安装/配置默认只预览，--apply开启TTY确认；不支持--yes。',
+  input: 'analyze --input <file|->；logs必须提供--device与--bundle；agent --events支持stdin JSON steer/cancel。',
+  runtime: 'runtime install <已解包目录> --release <精确版本> --manifest-hash <manifest.json的SHA256> [--home <安装基目录>] [--apply]；默认~/.ohmate/runtime。check核验，use <hash>回退，remove解除活动版本，recover恢复未完成事务。',
+  formats: '普通JSON为schemaVersion1.0；agent --events为Bridge2.1 NDJSON。'
+});
+function commandHelp(name: string) {
+  const option = commandOptions[name];
+  return {
+    version: CORE_VERSION, command: name, about: commandAbout[name], usage: commandUsage(name),
+    flags: option.flags, values: option.values, positional: option.positional,
+    global: ['--project <root>', '--format json|text'],
+    ...(option.flags.includes('apply') ? { approval: '需 --apply 且真实 TTY 确认；不支持 --yes。' } : {})
+  };
 }
 async function deterministic(command: Command, host: CliHost, io: CliIO): Promise<CliResult> {
   const o = command.options;
@@ -168,12 +187,8 @@ export async function runCli(argv: string[], io: CliIO, resources: CliResources 
   try {
     command = parseArguments(argv);
     io.signal.throwIfAborted();
-    if (command.name === 'help') result = outcome({ version: CORE_VERSION, commands, commandOptions,
-      usage: 'ohmate <command> [--project <root>] [--format json|text]',
-      approval: '副作用需TTY审阅。安装/配置默认只预览，--apply开启TTY确认；不支持--yes。',
-      input: 'analyze --input <file|->；logs必须提供--device与--bundle；agent --events支持stdin JSON steer/cancel。',
-      runtime: 'runtime install <已解包目录> --release <精确版本> --manifest-hash <manifest.json的SHA256> [--home <安装基目录>] [--apply]；默认~/.ohmate/runtime。check核验，use <hash>回退，remove解除活动版本，recover恢复未完成事务。',
-      formats: '普通JSON为schemaVersion1.0；agent --events为Bridge2.0 NDJSON。' });
+    if (command.options.help && command.name !== 'help') result = outcome(commandHelp(command.name));
+    else if (command.name === 'help') result = outcome(globalHelp());
     else if (command.name === 'version') result = outcome({ version: CORE_VERSION });
     else {
       const root = await fs.realpath(path.resolve(String(command.options.project ?? process.cwd())));
@@ -187,9 +202,11 @@ export async function runCli(argv: string[], io: CliIO, resources: CliResources 
         agent = new AgentOutput(host, command, io);
         report = await agentCommand(command, host, io, terminal, agent);
         result = outcome(report, report.status, report.status === 'completed' ? 'OK' : 'INCOMPLETE', report.missing);
-      } else result = await deterministic(command, host, io);
+      } else if (command.name.startsWith('fix ')) result = await fixCommand(command, host, terminal, io);
+      else if (command.name === 'init') result = await initCommand(command, host, terminal);
+      else result = await deterministic(command, host, io);
     }
-  } catch (error) { result = failure(error, io.signal); }
+  } catch (error) { result = failure(error, io.signal, command?.name); }
   finally {
     terminal.close();
     try { await host?.close(); } catch (error) { report = undefined; result = failure(error, new AbortController().signal); }

@@ -69,8 +69,15 @@ class OhmateProjectService(private val project: Project) : Disposable {
             }.toSet()
             tasks.removeAll { task -> task.archived && (task.result?.get("runId")?.asString ?: task.requestId) !in kept }
         }.onFailure { archiveWarning = "报告清理失败：${it.message ?: it.javaClass.simpleName}" }
+        noteRejectedArchive()
         notifyUi()
         return next
+    }
+    /** 旧版本/损坏归档被跳过时在历史页给出提示，不静默丢历史。 */
+    private fun noteRejectedArchive() {
+        val notice = archive.rejectedNotice()
+        if (notice.isNotBlank() && !archiveWarning.contains(notice))
+            archiveWarning = listOf(archiveWarning, notice).filter { it.isNotBlank() }.joinToString("；")
     }
     fun resetUi(): UiPreferences.Options = updateUi(UiPreferences.Options())
     fun clearLocalReports(): Int {
@@ -227,6 +234,7 @@ class OhmateProjectService(private val project: Project) : Disposable {
             runCatching { archive.pruneOlderThan(uiPreferences.state.reportRetentionDays) }
                 .onFailure { archiveWarning = "报告清理失败：${it.message ?: it.javaClass.simpleName}" }
             archive.loadTasks().asReversed().forEach(tasks::add)
+            noteRejectedArchive()
             notifyUi()
         }
     }

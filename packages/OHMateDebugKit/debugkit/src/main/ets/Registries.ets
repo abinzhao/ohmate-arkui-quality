@@ -3,7 +3,7 @@ import { Network } from './Network';
 import { EventStore, redact, redactBackup } from './EventStore';
 import {
   ConfigSnapshot, DebugPlugin, DebugPluginContext, PluginDescriptor, RuntimeEvent, NetworkRecord, StateDefinition, StateSample,
-  StorageDescriptor, StorageOperation, StoragePlan, StorageQuery, StorageResource, StorageResult, StorageRow,
+  StateValue, StorageDescriptor, StorageOperation, StoragePlan, StorageQuery, StorageResource, StorageResult, StorageRow,
   bounded, byteLength, errorText, validId
 } from './RuntimeTypes';
 
@@ -153,11 +153,17 @@ function copyState(state: StateSample): StateSample {
   result.id = state.id; result.label = state.label; result.model = state.model; result.componentId = state.componentId;
   result.value = state.value; result.affectedComponents = state.affectedComponents.slice();
   result.updates = state.updates; result.layouts = state.layouts; result.draws = state.draws; result.timestamp = state.timestamp;
+  result.history = state.history.map((entry: StateValue) => {
+    const copy = new StateValue(); copy.value = entry.value; copy.timestamp = entry.timestamp; return copy;
+  });
+  result.canApply = state.canApply;
   return result;
 }
 export class StateRegistry {
   private states: Map<string, StateSample> = new Map();
+  private appliers: Map<string, (value: string) => void> = new Map();
   private events: EventStore;
+  private static readonly HISTORY_LIMIT = 50;
   constructor(events: EventStore) { this.events = events; }
   register(definition: StateDefinition): () => void {
     if (!validId(definition.id) || this.states.has(definition.id) || this.states.size >= 256 ||
@@ -168,8 +174,16 @@ export class StateRegistry {
     state.id = definition.id; state.label = definition.label.slice(0, 128); state.model = definition.model;
     state.componentId = definition.componentId; state.affectedComponents = definition.affectedComponents.slice();
     state.value = redact(definition.value); state.timestamp = Date.now();
+    state.canApply = definition.apply !== undefined;
+    const initial = new StateValue(); initial.value = state.value; initial.timestamp = state.timestamp;
+    state.history.push(initial);
     this.states.set(state.id, state);
-    return () => { if (this.states.get(state.id) === state) { this.states.delete(state.id); } };
+    if (definition.apply) { this.appliers.set(state.id, definition.apply); }
+    return () => {
+      if (this.states.get(state.id) === state) {
+        this.states.delete(state.id); this.appliers.delete(state.id);
+      }
+    };
   }
   update(id: string, value: string): void {
     const state = this.states.get(id);
@@ -177,8 +191,34 @@ export class StateRegistry {
     const sanitized = redact(value);
     if (sanitized !== state.value) {
       state.value = sanitized; state.updates++; state.timestamp = Date.now();
+      this.record(state);
       this.events.record('state', state.id + ' → ' + sanitized);
     }
+  }
+  private record(state: StateSample): void {
+    const entry = new StateValue(); entry.value = state.value; entry.timestamp = state.timestamp;
+    state.history.push(entry);
+    if (state.history.length > StateRegistry.HISTORY_LIMIT) { state.history.shift(); }
+  }
+  history(id: string): StateValue[] {
+    const state = this.states.get(id);
+    if (!state) { throw new Error('STATE_UNKNOWN'); }
+    return state.history.map((entry: StateValue) => {
+      const copy = new StateValue(); copy.value = entry.value; copy.timestamp = entry.timestamp; return copy;
+    });
+  }
+  /** 时间旅行必须显式确认，并且只有宿主提供写回函数时才可用。 */
+  travel(id: string, index: number, confirmed: boolean): void {
+    const state = this.states.get(id);
+    if (!state) { throw new Error('STATE_UNKNOWN'); }
+    const apply = this.appliers.get(id);
+    if (!apply) { throw new Error('STATE_TRAVEL_UNAVAILABLE'); }
+    if (!confirmed) { throw new Error('STATE_TRAVEL_CONFIRMATION_REQUIRED'); }
+    if (!Number.isInteger(index) || index < 0 || index >= state.history.length) throw new Error('STATE_TRAVEL_INDEX');
+    const target = state.history[index];
+    apply(target.value);
+    this.update(id, target.value);
+    this.events.record('state', 'travel ' + id + ' → ' + target.value);
   }
   recordLayout(componentId: string): void {
     this.states.forEach((state: StateSample) => { if (state.componentId === componentId) { state.layouts++; } });
@@ -187,7 +227,7 @@ export class StateRegistry {
     this.states.forEach((state: StateSample) => { if (state.componentId === componentId) { state.draws++; } });
   }
   list(): StateSample[] { return Array.from(this.states.values()).map(copyState); }
-  dispose(): void { this.states.clear(); }
+  dispose(): void { this.states.clear(); this.appliers.clear(); }
 }
 
 class PluginContext implements DebugPluginContext {

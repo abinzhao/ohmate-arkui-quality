@@ -61,6 +61,7 @@ export interface Table {
 export interface StoragePort { register(resource: Resource): () => Promise<void> }
 export interface StateDefinition {
   id: string; label: string; componentId: string; model: 'V1' | 'V2'; value: string; affectedComponents: string[];
+  apply?: (value: string) => void;
 }
 export interface StatePort { register(value: StateDefinition): () => void; update(id: string, value: string): void }
 export interface Event { text: string }
@@ -95,6 +96,8 @@ export interface Overlay { open(): void; close(): void; handleBack(): boolean; d
 export interface Options {
   scope: string; buildMode: string; buildId: string; allowed: boolean; startedAt: number;
   defaultEnvironment: string; environments: Environment[]; flags: Flag[];
+  /** 消费者已声明 GET_NETWORK_INFO 时置 true；否则 RuntimeInfo 标记网络类型未知。 */
+  networkInfoPermission?: boolean;
   environmentAllowlist?: string[];
 }
 export interface Environment { id: string; label: string; values: Entry[] }

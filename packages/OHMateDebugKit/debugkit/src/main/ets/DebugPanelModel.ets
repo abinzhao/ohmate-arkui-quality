@@ -11,7 +11,8 @@ import { RuntimeInfoSnapshot } from './RuntimeInfo';
 import { redact } from './EventStore';
 import { parseRequestHeaders, filterTimeline } from './PanelLogic';
 import {
-  ConfigSnapshot, RuntimeEvent, BufferStats, NetworkRecord, StorageDescriptor, StorageRow, StoragePlan,
+  ConfigSnapshot, RuntimeEvent, BufferStats, NetworkRecord, NetworkCondition, MockDefinition,
+  StorageDescriptor, StorageRow, StoragePlan,
   StorageOperation, StateSample, PluginDescriptor, HeaderEntry, NetworkRequest, errorText
 } from './RuntimeTypes';
 
@@ -19,14 +20,14 @@ export interface PanelModule { id: string; title: string; subtitle: string; symb
 export const PANEL_MODULES: PanelModule[] = [
   { id: 'overview', title: '设备与应用', subtitle: '查看当前设备和应用版本', symbol: $r('sys.symbol.info_circle') },
   { id: 'environment', title: '环境与配置', subtitle: '切换环境、开关和显示设置', symbol: $r('sys.symbol.gearshape') },
-  { id: 'network', title: '网络与模拟', subtitle: '查看请求、模拟返回', symbol: $r('sys.symbol.ohos_wifi') },
-  { id: 'data', title: '数据与状态', subtitle: '查看页面数据和组件结构', symbol: $r('sys.symbol.square_stack_3d') },
+  { id: 'network', title: '网络与模拟', subtitle: '查看请求、模拟返回；需宿主网络适配器', symbol: $r('sys.symbol.ohos_wifi') },
+  { id: 'data', title: '数据与状态', subtitle: '查看页面数据和组件结构；需宿主登记', symbol: $r('sys.symbol.square_stack_3d') },
   { id: 'logs', title: '日志', subtitle: '按级别筛选运行日志', symbol: $r('sys.symbol.doc_text') },
   { id: 'performance', title: '性能与内存', subtitle: '查看 FPS、卡顿和内存', symbol: $r('sys.symbol.waveform_path_circle') },
-  { id: 'web', title: 'Web 调试', subtitle: '调试已授权的 Web 页面', symbol: $r('sys.symbol.globe_badge_message') },
+  { id: 'web', title: 'Web 调试', subtitle: '调试已授权的 Web 页面；需宿主注入', symbol: $r('sys.symbol.globe_badge_message') },
   { id: 'timeline', title: '轨迹与问题', subtitle: '回看事件和崩溃', symbol: $r('sys.symbol.clock') },
   { id: 'storage', title: '存储管理', subtitle: '查看和清理本地存储', symbol: $r('sys.symbol.trash') },
-  { id: 'plugins', title: '扩展模块', subtitle: '管理调试插件', symbol: $r('sys.symbol.puzzle') }
+  { id: 'plugins', title: '扩展模块', subtitle: '管理调试插件；需宿主注册', symbol: $r('sys.symbol.puzzle') }
 ];
 
 class PanelFrame extends FrameCallback {
@@ -203,6 +204,37 @@ export class DebugPanelModel {
     }).finally(() => {
       this.busy = false;
       if (generation === this.generation && this.opened) { this.refresh(); }
+    });
+  }
+  setNetworkCondition(condition: NetworkCondition): void {
+    this.run(async () => {
+      this.runtime.network.setCondition(condition);
+      this.message = '网络条件：' + condition;
+    });
+  }
+  /** 新增或覆盖一条模拟；覆盖只影响同一 interfaceId+scenario。 */
+  saveMock(interfaceId: string, scenario: string, status: string, body: string, delay: string): void {
+    this.run(async () => {
+      const definition: MockDefinition = {
+        interfaceId: interfaceId.trim(), scenario: scenario.trim(),
+        response: { status: Number(status) || 200, headers: [], body: body },
+        fallbackErrors: [], delayMs: Math.max(0, Math.min(10000, Number(delay) || 0))
+      };
+      this.runtime.network.upsertMock(definition);
+      this.message = '已保存模拟：' + definition.interfaceId + ':' + definition.scenario;
+    });
+  }
+  removeMock(interfaceId: string, scenario: string): void {
+    this.run(async () => {
+      this.runtime.network.removeMock(interfaceId.trim(), scenario.trim());
+      this.message = '已删除模拟：' + interfaceId + ':' + scenario;
+    });
+  }
+  /** 时间旅行需要宿主提供写回函数，并且每次执行前确认。 */
+  travelState(id: string, index: number): void {
+    this.run(async () => {
+      const confirmed = await this.confirm('回放状态', '将把历史值写回宿主，并记录一次状态更新。');
+      if (confirmed) { this.runtime.states.travel(id, index, true); }
     });
   }
   async confirm(title: string, message: string): Promise<boolean> {

@@ -275,7 +275,7 @@ internal object WorkbenchKit {
         override fun getMinimumSize() = Dimension(0, preferredSize.height)
         override fun doLayout() {
             val gap = JBUI.scale(5)
-            val columns = if (width < JBUI.scale(320)) 1 else 2
+            val columns = if (width < JBUI.scale(WorkbenchTokens.narrowWidth)) 1 else 2
             val rows = (components.size + columns - 1) / columns
             val cellWidth = ((width - gap * (columns - 1)) / columns).coerceAtLeast(0)
             val cellHeight = ((height - gap * (rows - 1)) / rows).coerceAtLeast(0)
@@ -285,7 +285,7 @@ internal object WorkbenchKit {
             }
         }
         override fun getPreferredSize(): Dimension {
-            val columns = if (width > 0 && width < JBUI.scale(320)) 1 else 2
+            val columns = if (width > 0 && width < JBUI.scale(WorkbenchTokens.narrowWidth)) 1 else 2
             val rows = (components.size + columns - 1) / columns
             val cellHeight = JBUI.scale(58)
             return Dimension(JBUI.scale(280), cellHeight * rows + JBUI.scale(5) * (rows - 1))

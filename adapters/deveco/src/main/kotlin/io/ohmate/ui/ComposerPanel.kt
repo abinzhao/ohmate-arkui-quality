@@ -23,7 +23,8 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
                     selectModel: (String) -> Unit,
                     cancel: () -> Unit = {},
                     projectMenu: (JComponent) -> Unit = {},
-                    moreMenu: (JComponent) -> Unit = {}) : WorkbenchSurface(24) {
+                    moreMenu: (JComponent) -> Unit = {},
+                    importAttachment: () -> Unit = {}) : WorkbenchSurface(24) {
     private val draft = ComposerDraft()
     private var focusWithin = false
     var draftRevision = 0L; private set
@@ -288,7 +289,8 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         model.toolTipText = WorkbenchText.text("本地规则 · 扫描与文档无需模型", "Local rules · scans and docs need no model")
         leading.forEach(bottom::add); bottom.add(stop); bottom.add(model); bottom.add(ai)
         bottom.add(send); add(bottom, BorderLayout.SOUTH)
-        attach.addActionListener { moreMenu(attach) }
+        attach.addActionListener { importAttachment() }
+        attach.accessibleContext.accessibleName = WorkbenchText.text("导入日志或文本副本", "Import a log or text copy")
         tags.add(fileChip); tags.add(attachmentChip); updateTags()
         model.addActionListener { if (!refreshing) selectModel((model.selectedItem as? OhmatePreferences.ModelOptions)?.id ?: "") }
         model.renderer = ListCellRenderer { _, value, _, selected, _ -> modelRow(value, selected) }
@@ -499,6 +501,12 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         attachmentLabel.toolTipText = value?.let { "${it.bytes} bytes · ${it.hash} · 已导入文本副本" }; updateTags()
     }
     fun submissionText(): String = draft.submission(command.text)
+    /** 让范围 chip 能确认当前工程与产品，多工程窗口下不靠标题栏猜测。 */
+    fun setProjectIdentity(value: String) {
+        val label = WorkbenchText.text("分析范围：当前工程", "Scope: this project")
+        scope.toolTipText = if (value.isBlank()) label else "$label · $value"
+        scope.accessibleContext.accessibleName = scope.toolTipText
+    }
     fun showReference(relative: String?, label: String, detail: String? = relative) {
         if (relative != null) draft.selectFile(relative) else draft.removeFile()
         reference.text = if (relative != null) "@ ${relative.substringAfterLast('/')}" else label
