@@ -1,0 +1,10 @@
+PASS
+navigation: settings/docs/new/history immediately discard pending page reads
+round-1: settings/tools/dependencies/analyzers/current-content-clicks
+round-2: settings/tools/dependencies/analyzers/current-content-clicks
+round-3: settings/tools/dependencies/analyzers/current-content-clicks
+governance: real project/terminal status/readable report/technical details
+history: search/clear preserve original tasks
+docs-preview-round-1: managed example written without invalidating the report
+docs-preview-round-2 terminal: 原生预览已加载。请在 Previewer 中查看组件；设备效果仍需单独验证。
+docs-preview-config-refresh-expires

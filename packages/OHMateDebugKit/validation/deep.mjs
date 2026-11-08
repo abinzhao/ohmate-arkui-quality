@@ -305,6 +305,21 @@ test('Heap refuses unknown edge semantics instead of treating them as strong ref
   data.snapshot.meta.edge_types[0][0] = 'unknown-retention';
   assert.throws(() => api('analyzeHeap')(JSON.stringify(data)), /HEAP_EDGE_TYPE/);
 });
+const rootHandles = (duplicateId = 0) => JSON.stringify({ snapshot: { meta: {
+  node_fields: ['type', 'name', 'id', 'self_size', 'edge_count'],
+  node_types: [['synthetic', 'object'], 'string', 'number', 'number', 'number'],
+  edge_fields: ['type', 'name_or_index', 'to_node'],
+  edge_types: [['property'], 'string_or_number', 'node']
+}, node_count: 4, edge_count: 3 },
+nodes: [0, 0, 1, 0, 2, 0, 1, 0, 1, 0, 0, 2, duplicateId, 1, 1, 1, 3, 2, 10, 0],
+edges: [0, 3, 5, 0, 4, 10, 0, 5, 15],
+strings: ['SyntheticRoot', 'LocalHandleRoot', 'GlobalHandleRoot', 'owner', 'global', 'data'] });
+test('Heap accepts HarmonyOS duplicate root-handle ID 0 and rejects other duplicate IDs', () => {
+  const result = api('analyzeHeap')(rootHandles(), { nodeIds: [2] });
+  assert.equal(result.status, 'completed');
+  assert.deepEqual(result.paths[0].nodes.map(n => n.id), [1, 0, 2]);
+  assert.throws(() => api('analyzeHeap')(rootHandles(2)), /HEAP_NODE/);
+});
 const mark = (at, type, name = '', tid = 100, pid = 100) =>
   ` <...>-${tid} (-------) [001] .... ${at}: tracing_mark_write: ${type}|${pid}${name ? '|' + name : ''}|I39`;
 const trace = [

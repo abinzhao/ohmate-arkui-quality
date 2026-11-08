@@ -13,15 +13,10 @@ internal class SettingsSection(title: String, caption: String = "", trailing: JC
     init {
         isOpaque = false
         border = JBUI.Borders.empty(0, 0, 18, 0)
-        add(object : JPanel(BorderLayout(JBUI.scale(8), 0)) {
-            override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
-        }.apply {
-            isOpaque = false; alignmentX = 0f
-            add(QualityText(title, 13.5f, true).apply {
-                foreground = WorkbenchStyles.text; name = "ohmate.settings-heading"; alignmentX = 0f
-            }, BorderLayout.CENTER)
-            trailing?.let { add(WorkbenchStyles.centered(it), BorderLayout.EAST) }
-        }, BorderLayout.NORTH)
+        val heading = if (trailing == null) QualityText(title, 13.5f, true).apply {
+            foreground = WorkbenchStyles.text; name = "ohmate.settings-heading"; alignmentX = 0f
+        } else SettingsHeader(title, WorkbenchStyles.centered(trailing), 13.5f)
+        add(heading, BorderLayout.NORTH)
         if (caption.isNotEmpty()) add(QualityText(caption, 11.5f).apply { alignmentX = 0f }, BorderLayout.CENTER)
     }
     override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
@@ -51,24 +46,90 @@ internal class SettingsCard(radius: Int = 10) : WorkbenchSurface(radius) {
     override fun getMinimumSize() = Dimension(0, preferredSize.height)
 }
 
-/** 标题 + 说明 + 右侧控件的一行；右侧控件不换行。 */
+/** 标题 + 说明 + 右侧控件的一行；窄宽度下右侧控件换到下一行并按可用宽度换行。 */
 internal class SettingsRow(title: String, description: String = "", trailing: JComponent? = null) :
-    JPanel(BorderLayout(JBUI.scale(12), 0)) {
+    JPanel(BorderLayout(JBUI.scale(12), JBUI.scale(6))) {
+    private val copy = object : JPanel() {
+        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+    }.apply {
+        isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS); alignmentX = 0f
+        add(QualityText(title, 12f).apply { foreground = WorkbenchStyles.text; alignmentX = 0f })
+        if (description.isNotEmpty()) {
+            add(Box.createVerticalStrut(JBUI.scale(2)))
+            add(QualityText(description, 11f).apply { alignmentX = 0f })
+        }
+    }
+    private val trailingPanel = trailing?.let { WorkbenchStyles.centered(it) }
+    private var stacked: Boolean? = null
     init {
         isOpaque = false
         border = JBUI.Borders.empty(10, 12)
-        val copy = object : JPanel() {
-            override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
-        }.apply {
-            isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS); alignmentX = 0f
-            add(QualityText(title, 12f).apply { foreground = WorkbenchStyles.text; alignmentX = 0f })
-            if (description.isNotEmpty()) {
-                add(Box.createVerticalStrut(JBUI.scale(2)))
-                add(QualityText(description, 11f).apply { alignmentX = 0f })
-            }
-        }
         add(copy, BorderLayout.CENTER)
-        trailing?.let { add(WorkbenchStyles.centered(it), BorderLayout.EAST) }
+        trailingPanel?.let { add(it, BorderLayout.EAST) }
+    }
+    /** 右侧控件超过行宽一半时改为上下排列；否则说明文字会被压到只剩几个像素。 */
+    private fun stackForWidth(width: Int): Boolean =
+        trailingPanel != null && trailingPanel.preferredSize.width > (width * 55) / 100
+    private fun availableWidth(): Int =
+        WorkbenchStyles.viewportSpan(this) ?: parent?.width?.takeIf { it > 0 } ?: width.takeIf { it > 0 } ?: JBUI.scale(720)
+    override fun getPreferredSize(): Dimension {
+        val available = availableWidth()
+        val stack = stackForWidth((available - insets.left - insets.right).coerceAtLeast(JBUI.scale(80)))
+        val copyHeight = copy.preferredSize.height
+        val trailingHeight = trailingPanel?.preferredSize?.height ?: 0
+        return Dimension(available, (if (stack) copyHeight + JBUI.scale(6) + trailingHeight
+            else maxOf(copyHeight, trailingHeight)) + insets.top + insets.bottom)
+    }
+    override fun doLayout() {
+        val available = (width - insets.left - insets.right).coerceAtLeast(JBUI.scale(80))
+        val stack = stackForWidth(available)
+        if (stack != stacked) {
+            stacked = stack
+            removeAll()
+            add(copy, BorderLayout.CENTER)
+            trailingPanel?.let { add(it, if (stack) BorderLayout.SOUTH else BorderLayout.EAST) }
+            revalidate()
+        }
+        super.doLayout()
+    }
+    override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+    override fun getMinimumSize() = Dimension(0, preferredSize.height)
+}
+
+/** 卡片标题 + 右侧控件；260px/150% 下控件换到标题下方，标题不再被压成窄条。 */
+internal class SettingsHeader(title: String, private val trailing: JComponent, titleSize: Float = 12.5f) :
+    JPanel(BorderLayout(JBUI.scale(8), JBUI.scale(4))) {
+    private val copy = QualityText(title, titleSize, true).apply {
+        foreground = WorkbenchStyles.text; name = "ohmate.settings-heading"; alignmentX = 0f
+    }
+    private var stacked: Boolean? = null
+    init {
+        isOpaque = false
+        add(copy, BorderLayout.CENTER)
+        add(trailing, BorderLayout.EAST)
+    }
+    private fun stackForWidth(width: Int): Boolean = trailing.preferredSize.width > (width * 55) / 100
+    private fun availableWidth(): Int =
+        WorkbenchStyles.viewportSpan(this) ?: parent?.width?.takeIf { it > 0 } ?: width.takeIf { it > 0 } ?: JBUI.scale(720)
+    override fun getPreferredSize(): Dimension {
+        val available = availableWidth()
+        val stack = stackForWidth((available - insets.left - insets.right).coerceAtLeast(JBUI.scale(80)))
+        val copyHeight = copy.preferredSize.height
+        val trailingHeight = trailing.preferredSize.height
+        return Dimension(available, (if (stack) copyHeight + JBUI.scale(4) + trailingHeight
+            else maxOf(copyHeight, trailingHeight)) + insets.top + insets.bottom)
+    }
+    override fun doLayout() {
+        val available = (width - insets.left - insets.right).coerceAtLeast(JBUI.scale(80))
+        val stack = stackForWidth(available)
+        if (stack != stacked) {
+            stacked = stack
+            removeAll()
+            add(copy, BorderLayout.CENTER)
+            add(trailing, if (stack) BorderLayout.SOUTH else BorderLayout.EAST)
+            revalidate()
+        }
+        super.doLayout()
     }
     override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
     override fun getMinimumSize() = Dimension(0, preferredSize.height)

@@ -1,9 +1,9 @@
 {
   "schemaVersion": "ohmate.protocol-evidence/1",
-  "generatedAt": "2026-11-06T17:47:52.439Z",
+  "generatedAt": "2026-11-07T16:25:28.409Z",
   "bridge": {
     "path": "build/node/bridge.mjs",
-    "sha256": "4a86e3917a6b94c6c550a40a4dc6747c071e0b0cdfe60effa49f263e7ff3ab2f"
+    "sha256": "c4bb06c52df70309a09bf676b71021bca234c10a348c55c94bf056d55ada9d65"
   },
   "hello": {
     "schemaVersion": "2.1",

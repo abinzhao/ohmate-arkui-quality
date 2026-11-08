@@ -93,6 +93,10 @@ export struct FaultLab {
   private crashes() {
     this.caption(this.text('选择后仍须系统弹窗确认。先保存标记，再触发崩溃；重启后到「轨迹与问题」查看实际系统事件。',
       'Confirm before triggering. A marker is saved first. Reopen and inspect Timeline for actual system events.'))
+    Button(this.text('阻塞主线程 7 秒（生成系统 Freeze 日志）', 'Block main thread 7s (system freeze log)'))
+      .id('lab-freeze-block').constraintSize({ minHeight: 48 })
+      .enabled(this.state.enabled && !this.state.labRunning)
+      .onClick(() => this.session?.blockMainThread())
     ForEach(LAB_CRASH_IDS, (id: string) => {
       Row({ space: 12 }) {
         Column({ space: 4 }) {

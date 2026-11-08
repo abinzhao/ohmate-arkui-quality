@@ -315,15 +315,13 @@ OHMate CLI 可直接由外部 Agent 通过终端调用；安装后使用 `ohmate
 
 原生工具在同一批调用内只对“无资源锁的只读工具”并行，默认上限 4（可配置至 8）；读写混合、资源冲突、审批等待和工具失败均回到串行或停止后续调度，结果始终按模型调用顺序记录。报告 `timing` 记录模型耗时、工具等待、审批等待、模型调用次数、`timing.parallel`（并行批次数、调用数、最大并发），以及服务返回的 `usage.input` / `usage.output`；未返回用量时保持 `null`，不估算。`ohmate probe` 或设置页的“测试连接”只发送一次最小请求校验端点、凭据、协议与工具声明，不写入报告、历史或日志。
 
-**阶段 6 验收状态：未通过，发布未冻结。** 插件 ZIP `84e093625cb2e8f4318b80d4dbde5eb1424ee3117295c890683bcbff20be964f` 与 Debug Kit HAR `3a22b11b02ba120432c72d47ab9100b66d4464a2167cc9a9aa68bf8a41f2944d` 是 2026-11-04 构建的历史包身份，**不适用于当前源码**，不得作为本迭代证据。本迭代未重新执行完整 `pnpm build:dist`（当前环境缺少 `devecocli`），因此没有可绑定的新包哈希。以下项目均未取得证据：
+**阶段 6 验收状态：未通过，发布未冻结。** 本迭代已用 `devecocli 1.3.10` 和 Node 22.22.0 完整执行 `pnpm build:dist`，发行五件套为：插件 ZIP `27acca99dd40a05e5d36493f2ce88e373f82c61029ab8b0f096f2cd426eee666`、Debug HAR `1f23cc6f51c369baa2c2c5b057e6a5e9427731dc1abd157bf78bb0c7ee0aa6ba`、接入 ZIP `a71a2a70d9cb2edce07d515cc4c9127ed9ab4940de16f58d3e58ba71dafd6dca`、CLI TGZ `e16ad3109904614d4211967e2e1d0ec9cbca0abf1f98166f63f3949d5444d0b0`、Agent ZIP `7d2c8cc296c5752dd9a0599ae83123369909695235219119bf5517802e6b0787`；完整清单见 `dist/ohmate-0.1.0/SHA256SUMS`。旧包 `84e09362…`、`f1b17d26…`、`f8cd46cd…`、`3eb0ea56…`、`590e4164…` 均为历史证据，不适用于当前发行。
 
-- 宿主五项：流式文本刷新节流、审批卡片在增量期间可操作、取消后停止增量、`result` 覆盖临时回答、2.1 拒绝 2.0/旧插件。阻塞原因：本环境未启动隔离 DevEco；现有 `HostUiCheck` 只驱动工具页/审批/取消的演化场景，不驱动 Agent 流式与 result 校正。
-- 真实 Provider：`DEEPSEEK_API_KEY` 未配置时 live 用例保持 skipped。
-- 本迭代修改后的布局矩阵（EN/ZH 各 378）、`HostToolsCheck` 连续复跑、API26 真机补证与功耗读数尚未在本机复验。
+当前新包的验证结果：宿主工具走查连续通过；Agent UI 五项与协议 2.1 拒绝 2.0 通过；布局矩阵英文 378/378、中文 378/378 通过；`distribution.mjs` 5/5 通过；`pnpm check:evidence:strict` 退出 0；`host-acceptance.json` 已绑定本包 ZIP/HAR 与 presentation 项。API26 真机开关中心 17/17、问题包往返、Heap 双快照、Freeze/FD、Release 启动与测速证据保存在 `../OHMate-真机补证-20261107/`；个人 DevEco 已替换为本发行 ZIP 并由日志确认加载。
 
-因此 `pnpm check:evidence:strict` 退出 2。复验需在隔离宿主逐项截图/日志并把路径写入证据清单，同时用真实凭据运行 live 用例；不得把 unverified 改成 verified，也不得复用旧包证据。
+仍未取得：API20 设备运行；可归因的 bundle 级功耗读数（设备充电/满电，HiProfiler `xpower-plugin` 在 shell 身份下无法加载）；FD 同进程 FdTrack 申请栈（零售机无 `libfdtrack`）；服务卡片内容渲染（V1 复验仍空白，根因在系统卡片渲染器）；非作者人工独立评审与真实开发曝光核对；个人 DevEco 工作区截图（macOS 锁屏）。整体验收未通过，不得写“官方验收通过”。
 
-证据清单位于 `packages/OHMateDebugKit/validation/evidence/`：`host-acceptance.json` 绑定插件 ZIP / Debug Kit HAR 的 SHA-256 与五项状态，`live-providers.json` 记录 DeepSeek 的运行结果。`node scripts/check-evidence.mjs --write-template --force` 只生成未验证模板；`pnpm check:evidence` 只读汇总且未验证时仍退出 0；`pnpm check:evidence:strict` 要求宿主五项与 live 结果全部有证据，否则退出 2。当前模板状态下严格门禁失败是预期行为。
+证据清单位于 `packages/OHMateDebugKit/validation/evidence/`：`host-acceptance.json` 绑定插件 ZIP / Debug Kit HAR 的 SHA-256、五项 Agent UI 场景与 presentation 矩阵，`live-providers.json` 记录 DeepSeek 的运行结果。`node scripts/check-evidence.mjs --write-template --force` 只生成未验证模板；`pnpm check:evidence` 只读汇总且未验证时仍退出 0；`pnpm check:evidence:strict` 要求上述宿主项与 live 结果全部有证据，否则退出 2。当前严格门禁已通过；证据只对本节列出的包身份有效。
 
 真实 Provider 联调需要显式开关，结果只记录状态、时延、错误码与是否观察到用量：
 
@@ -470,7 +468,7 @@ pnpm clean --keep-dist
 
 ## 交付时间与当前进度
 
-- **0.1.0本地开发交付基线：2026-11-04**。
+- **0.1.0本地开发交付基线：2026-11-07**。
 - **本地发行已重新构建并验证**；冻结评测、设备开关中心、CLI/Trae 接入、治理、发行安装和真实DevEco布局的验证结果见[验收报告](OHMate验收报告.md)。
 - **当前进度按验收出口逐项跟踪**；CAP-01～07、功耗后台、深度诊断与IDE改造纳入本期，不沿用旧范围75%的估算。
 - **完整范围正式交付日期待重新排期**。原2026-12-15～2026-12-29窗口对应旧范围；真机、独立样本与必需验收未完成时不能确认交付。分项状态见 [里程碑计划](OHMate里程碑计划.md)。

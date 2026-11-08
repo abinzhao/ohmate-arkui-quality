@@ -14,6 +14,7 @@
 ## 运行时契约
 
 - 新 UI 使用 V2/HDS。`RuntimeTypes` 定义契约，Configuration 负责串行事务、快照和重置补偿；超时拒绝新请求，迟到操作结束后再补偿。
+- 服务卡片 `widget/pages/WidgetCard.ets` 是唯一例外：卡片渲染器在初始化 V2 状态管理脚本时缺少 `NativeCustomSpan`/`NativeGestureStyle`，API26 真机与模拟器均白屏；该卡片无状态，已尝试 V1 `@Component`，但 API26 真机复验仍白屏，确认根因在系统卡片渲染器，V1 不是有效修复；不得把白屏写成产品通过。
 - EventStore 默认1000条/1MiB/60秒；Network 默认200条/2MiB、16并发、15秒超时，通过显式适配器采集，旧配置请求结果标记 stale。
 - StorageRegistry 只管理注册资源、100行分页、60秒确认计划；备份超过64KiB拒绝清理。StateRegistry 显式映射 V1/V2，不反射未登记状态。
 - PluginRegistry 最多32个模块、明确权限、3秒默认超时、16KiB输出；超时撤销上下文后等待钩子结束，注销释放资源，面板移除已注销选择。
@@ -55,7 +56,7 @@
 - `governance.mjs`覆盖八项治理的AST、锁文件、真实SDK导出/重载、变更测试关联、JUnit/Hvigor解析、跨函数参数/返回值/别名与修改边界、动态资源事件身份/句柄复用、NAPI词法配对、Trace时钟、ZIP和证据身份；`--bundle`测试真实CLI并仅清理自产线程，`--live-project`读取本工程源码、已有entry HAP和Hvigor报告，并在entry/build内创建/清理JUnit及resources/2原件身份测试资料。构造事件、导入成功不替代实际测试执行、设备交互或功耗验收。
 - `node validation/run.mjs rules.mjs` 覆盖资源/生命周期静态规则、团队规则输入、IDE共享目录hash和逐规则计分；`--export <已存在目录>`输出同源故障库JSON/Markdown。`docs.mjs --live-build`临时登记所有安全示例页并实际编译，恢复原页面配置；日志点名的失败示例和其它未验证示例分别记录。
 - `panel.mjs`运行真实DebugPanelModel，替换设备服务与装饰器，验证模块返回、资源迟到结果与编辑隔离；不能代替ArkUI渲染。退出资源统一使读取世代失效；切换资源清空旧筛选/编辑，同一资源翻页刷新保留。
-- FaultLab按性能、组件对照、崩溃分区；ResourceLabExamples使用本地图片与有界动画，LifecycleLabControl配对释放订阅。LifecycleStaticExamples的activate默认false，故意错误的销毁时序只供静态/编译验证，不在正常应用或默认Preview中运行。示例与验证入口对应关系见validation/coverage.json的debugKit。
+- FaultLab按性能、组件对照、崩溃分区；ResourceLabExamples使用本地图片与有界动画，LifecycleLabControl配对释放订阅。LifecycleStaticExamples的activate默认false，故意错误的销毁时序只供静态/编译验证，不在正常应用或默认Preview中运行。示例与验证入口对应关系见validation/coverage.json的debugKit。崩溃分区的`lab-freeze-block`会阻塞主线程7秒以生成真实`THREAD_BLOCK_6S`日志，仅用于设备Freeze证据，栈中`blockMainThread`是该夹具自身，不能据此推断业务死锁。
 - 仓库根执行`node packages/OHMateDebugKit/validation/device.mjs --live-device --output <已存在目录>`，在已启动的唯一消费HAP上记录模拟器UI关键路径；不启动其它实例。`docs.mjs --live-build --export <已存在目录>`输出同一次实际编译验证的HTML/Markdown/JSON。
 - 文档示例在entry模块内以@Entry/@Preview页面生成，组件直接渲染，方法通过按钮调用；未知或无法安全生成的内容保持unsupported，不能补造可编译证明。Hvigor任务ohmateFaultRules仅导出库，不运行样例或表示准确率通过。
 - Crash源码关联回归覆盖日志原件hash、显式帧/行号、源码hash/路径与脱敏，源码不能代替日志机制证据。`bridge.mjs`在普通FS边界fixture核验真实Worker的源码关联、符号链接拒绝、原件变化以及模型期间源码改变；这些不是另一个HarmonyOS工程，也不能代替真实宿主操作。

@@ -171,8 +171,25 @@ public class HostStreamCheck {
     private static void screenshot(String name) {
         try {
             var window = SwingUtilities.getWindowAncestor(root());
-            ImageIO.write(new Robot().createScreenCapture(window.getBounds()), "png", output.resolve(name + ".png").toFile());
+            var image = new Robot().createScreenCapture(window.getBounds());
+            // 锁屏或无活动显示器时屏幕捕获只有纯色；退回组件树绘制，保留可复核的界面证据。
+            if (uniform(image)) {
+                var workbench = root();
+                image = new java.awt.image.BufferedImage(Math.max(1, workbench.getWidth()), Math.max(1, workbench.getHeight()),
+                    java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                var graphics = image.createGraphics();
+                try { workbench.printAll(graphics); } finally { graphics.dispose(); }
+            }
+            ImageIO.write(image, "png", output.resolve(name + ".png").toFile());
         } catch (Exception ignored) { }
+    }
+    private static boolean uniform(java.awt.image.BufferedImage image) {
+        int first = image.getRGB(0, 0);
+        int stepX = Math.max(1, image.getWidth() / 16), stepY = Math.max(1, image.getHeight() / 16);
+        for (int x = 0; x < image.getWidth(); x += stepX)
+            for (int y = 0; y < image.getHeight(); y += stepY)
+                if (image.getRGB(x, y) != first) return false;
+        return true;
     }
 
     private static void scenarios(Object controller) throws Exception {
@@ -245,7 +262,14 @@ public class HostStreamCheck {
             .filter(value -> projectPath.toString().equals(value.getBasePath())).findFirst().orElseThrow();
         await("OHMate tool window registration", () -> ToolWindowManager.getInstance(project).getToolWindow("OHMate") != null);
         window = ui(() -> ToolWindowManager.getInstance(project).getToolWindow("OHMate"));
-        ui(() -> { window.show(null); return null; });
+        // DevEco 261 新 UI 下 show(null) 可能保留折叠状态；显式激活并选中内容，
+        // 与 HostPresentationCheck 使用同一稳定入口，截图才能看到真实工作台。
+        ui(() -> {
+            window.activate(null, true);
+            var contents = window.getContentManager();
+            if (contents.getContentCount() > 0) contents.setSelectedContent(contents.getContent(0), true);
+            return null;
+        });
         await("tool content", () -> window.getContentManager().getContentCount() > 0);
         await("displayed workbench", () -> root().isShowing());
         await("smart mode", () -> !DumbService.getInstance(project).isDumb());

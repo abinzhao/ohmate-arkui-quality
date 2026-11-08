@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 
 // Live verification of the in-app debug switch centre. The demo HAP must already be
-// installed on exactly one emulator. Every step is driven through the public UI.
+// installed on exactly one device or emulator. Every step is driven through the public UI.
 if (!process.argv.includes('--live-device')) throw Error('Use --live-device with the validation HAP installed');
 const project = path.resolve(import.meta.dirname, '..');
 const output = path.resolve(process.argv[process.argv.indexOf('--output') + 1] ?? '');
@@ -17,12 +18,26 @@ const env = { ...process.env, DEVECO_CLI_DISABLE_UPDATE: 'all', DEVECO_CLI_DISAB
 // carries CRLF line endings, so resolve it and run it through the current Node.
 const DEVECO = fs.realpathSync(execFileSync('/bin/sh', ['-lc', 'command -v devecocli'], { encoding: 'utf8' }).trim());
 const cli = args => execFileSync(process.execPath, [DEVECO, ...args], { cwd: project, env, encoding: 'utf8', timeout: 60000 });
-const devices = cli(['device', 'list']);
-assert.equal((devices.match(/\bemulator\b/g) ?? []).length, 1, 'Exactly one connected emulator is required');
-const serial = devices.match(/(\S+)\s+emulator\b/)?.[1];
-if (!serial) throw Error('Cannot identify the emulator');
+const requestedSerial = process.argv.includes('--device') ? process.argv[process.argv.indexOf('--device') + 1] : undefined;
+const devices = cli(['device', 'list', '--format', 'json']);
+const targets = JSON.parse(devices.slice(devices.indexOf('['), devices.lastIndexOf(']') + 1));
+assert.equal(targets.length, 1, 'Exactly one connected device or emulator is required');
+if (requestedSerial) assert.equal(targets[0].serial, requestedSerial, 'Connected target must match --device');
+const target = targets[0];
+const serial = target.serial;
 const hdcPath = '/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc';
 const hdc = args => execFileSync(hdcPath, ['-t', serial, ...args], { encoding: 'utf8', timeout: 60000 });
+const param = key => hdc(['shell', 'param', 'get', key]).trim();
+const deviceInfo = {
+  name: target.name, serial, kind: target.kind, deviceType: target.deviceType,
+  model: param('const.product.model'), apiVersion: param('const.ohos.apiversion'),
+  osVersion: param('const.product.software.version')
+};
+const hapIndex = process.argv.indexOf('--hap');
+const hap = hapIndex >= 0 ? {
+  file: path.basename(process.argv[hapIndex + 1]),
+  sha256: crypto.createHash('sha256').update(fs.readFileSync(process.argv[hapIndex + 1])).digest('hex')
+} : undefined;
 const input = args => hdc(['shell', 'uitest', 'uiInput', ...args]);
 
 const flatten = nodes => nodes.flatMap(n => [n, ...flatten(n.children ?? [])]);
@@ -105,9 +120,10 @@ function screenshot(name) {
   fs.rmSync(file, { force: true });
   cli(['ui', 'screenshot', '--device', serial, '--path', file]);
 }
-const report = { schemaVersion: 1, createdAt: new Date().toISOString(), serial, bundle,
-  scope: 'Live emulator verification of the in-app switch centre; API20 runtime evidence remains out of scope',
+const report = { schemaVersion: 1, createdAt: new Date().toISOString(), serial, device: deviceInfo, hap, bundle,
+  scope: 'Live device verification of the in-app switch centre; API20 runtime evidence remains out of scope',
   steps: [], artifacts: [] };
+console.log(JSON.stringify({ target: deviceInfo, hap }));
 function record(id, detail = {}) {
   const step = { id, status: 'passed' };
   if (Object.keys(detail).length) { step.observed = detail; }
@@ -191,13 +207,29 @@ async function scrollToId(id) {
   }
   throw Error('Visible id missing after scroll: ' + id);
 }
-async function waitFlagValue(minimum, timeout = 15000) {
+function tapApplyForInput(id) {
+  const nodes = read();
+  const field = nodes.find(n => n.id === id && visible(n));
+  if (!field) throw Error('Visible input id missing: ' + id);
+  const button = nodes
+    .filter(n => n.text === '应用' && visible(n) && n.bounds[1] >= field.bounds[3])
+    .sort((a, b) => a.bounds[1] - b.bounds[1])[0];
+  if (!button) throw Error('Apply button missing for input: ' + id);
+  tapNode(button);
+}
+async function waitFlagValue(expected, timeout = 15000) {
   const until = Date.now() + timeout;
   while (Date.now() < until) {
-    if (flagValue() > minimum) return flagValue();
+    if (flagValue() === expected) return flagValue();
     await new Promise(resolve => setTimeout(resolve, 350));
   }
-  throw Error('Flag value did not change: ' + flagValue());
+  throw Error('Flag value did not become ' + expected + ': ' + flagValue());
+}
+async function ensurePanel() {
+  if (read().some(n => n.id === 'ohmate.close')) return;
+  launch();
+  await waitDemo();
+  await openPanel();
 }
 
 try {
@@ -242,7 +274,7 @@ try {
 
   await openPanel();
   await module('environment');
-  await waitText('运行环境');
+  await waitText('环境与配置');
   await waitText('当前 local');
   tap('断网验证', true);
   await waitText('当前 offline');
@@ -253,13 +285,19 @@ try {
   record('environment-switch-local');
 
   await scrollToId('ohmate.input.flag.demo.limit');
-  cli(['ui', 'text', '5', '--device', serial, '--id', 'ohmate.input.flag.demo.limit']);
+  const inputId = 'ohmate.input.flag.demo.limit';
+  const before = Number(read().find(n => n.id === inputId)?.text);
+  assert.ok(Number.isFinite(before), 'Flag input must expose its current numeric value');
+  cli(['ui', 'text', '5', '--device', serial, '--id', inputId]);
   back();
   await new Promise(resolve => setTimeout(resolve, 500));
-  tap('应用', true);
-  const pending = await waitText('等待重启/下次启动：demo.limit=', 15000, true);
+  const after = Number(read().find(n => n.id === inputId)?.text);
+  assert.ok(Number.isFinite(after) && after !== before, 'Flag input must change before applying');
+  tapApplyForInput(inputId);
+  top();
+  const pending = await waitText('等待重启/下次启动：demo.limit=' + after, 15000, true);
   artifact('environment-next-launch');
-  record('next-launch-pending', { pending: pending.text });
+  record('next-launch-pending', { pending: pending.text, before, after });
 
   closePanel();
   await waitDemo();
@@ -267,10 +305,10 @@ try {
   await waitDemo();
   await openPanel();
   await module('environment');
-  await scrollToId('ohmate.input.flag.demo.limit');
-  await waitFlagValue(3);
+  await scrollToId(inputId);
+  await waitFlagValue(after);
   artifact('next-launch-applied');
-  record('next-launch-restart-applied');
+  record('next-launch-restart-applied', { value: after });
 
   // Request history is per session; create a fresh capture after the restart.
   await closePanel();
@@ -303,7 +341,7 @@ try {
   record('performance-chart');
 
   await module('network');
-  await waitText('Mock 场景');
+  await waitText('模拟返回');
   await waitText('导出 HAR', 8000, true);
   assert.ok(findText('GET · 200', true), 'Recorded mock request must appear in the capture list');
   top();
@@ -326,8 +364,12 @@ try {
   await new Promise(resolve => setTimeout(resolve, 2500));
   artifact('issue-import-picker');
   record('issue-import-picker', { note: 'system archive picker opened; archive round-trip is covered by the instrument test' });
-  for (let i = 0; i < 3 && !read().some(n => n.id === 'ohmate.close'); i++) back();
-  await new Promise(resolve => setTimeout(resolve, 500));
+  // The system picker is a separate ability; one Back returns to the panel, while
+  // repeated Backs would leave the validation app entirely.
+  back();
+  await new Promise(resolve => setTimeout(resolve, 1200));
+  await ensurePanel();
+  await module('timeline');
   const preCrashIds = read().filter(n => typeof n.id === 'string' && n.id.startsWith('ohmate.crash.')).map(n => n.id);
 
   if (!skipCrash) {

@@ -321,6 +321,9 @@ open class WorkbenchScrollPanel : JPanel(), Scrollable {
         measuredWidth = current
         fun clear(container: Container) { container.components.forEach { child -> (child as? Container)?.let(::clear); child.invalidate() } }
         clear(this)
+        // 视口宽度在滚动面板布局末尾才更新；本次 BoxLayout 仍可能按旧宽度读取子项高度，
+        // 长说明会保留旧行数并被纵向裁切。下一轮 EDT 再布局一次，按新宽度重新测量。
+        SwingUtilities.invokeLater { revalidate(); repaint() }
     }
     override fun getPreferredSize(): Dimension { refreshForWidth(); return super.getPreferredSize() }
     override fun doLayout() { refreshForWidth(); super.doLayout() }

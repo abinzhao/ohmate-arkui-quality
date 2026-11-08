@@ -415,21 +415,17 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
     private fun ruleCard(entry: OhmatePreferences.RuleOptions, global: Boolean) = WorkbenchSurface(8).apply {
         name = "ohmate.settings-rule-${entry.id}"
         layout = BoxLayout(this, BoxLayout.Y_AXIS)
-        add(JPanel(BorderLayout(JBUI.scale(8), 0)).apply {
+        add(SettingsHeader(entry.title, JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(6), 0)).apply {
             isOpaque = false
-            add(QualityText(entry.title, 12.5f, true).apply { foreground = WorkbenchStyles.text }, BorderLayout.CENTER)
-            add(JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(6), 0)).apply {
-                isOpaque = false
-                if (entry.builtin) add(WorkbenchStyles.tag(text("内置", "Built-in")))
-                add(WorkbenchSwitch(text("启用", "Enabled"), "ohmate.settings-rule-toggle-${entry.id}").apply {
-                    isSelected = entry.enabled
-                    addItemListener {
-                        if (!loading && it.stateChange != java.awt.event.ItemEvent.ITEM_STATE_CHANGED) return@addItemListener
-                        if (!loading) change { setRuleEnabled(global, entry.id, isSelected) }
-                    }
-                })
-            }, BorderLayout.EAST)
-        })
+            if (entry.builtin) add(WorkbenchStyles.tag(text("内置", "Built-in")))
+            add(WorkbenchSwitch(text("启用", "Enabled"), "ohmate.settings-rule-toggle-${entry.id}").apply {
+                isSelected = entry.enabled
+                addItemListener {
+                    if (!loading && it.stateChange != java.awt.event.ItemEvent.ITEM_STATE_CHANGED) return@addItemListener
+                    if (!loading) change { setRuleEnabled(global, entry.id, isSelected) }
+                }
+            })
+        }))
         gap(this)
         add(WorkbenchStyles.note(entry.text.take(280) + if (entry.text.length > 280) "…" else ""))
         gap(this)

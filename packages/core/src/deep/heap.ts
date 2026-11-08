@@ -19,7 +19,10 @@ function graph(text: string) {
     new Set(meta.node_fields).size !== width || new Set(meta.edge_fields).size !== edgeWidth) throw Error('HEAP_LAYOUT');
   const types: string[] = meta.node_types?.[offsets.type], edgeTypes: string[] = meta.edge_types?.[edgeOffsets.type];
   if (!Array.isArray(types) || !Array.isArray(edgeTypes) || types.some(t => typeof t !== 'string')) throw Error('HEAP_TYPES');
-  if (edgeTypes.some(t => !['context', 'element', 'property', 'internal', 'hidden', 'shortcut', 'weak'].includes(t))) throw Error('HEAP_EDGE_TYPE');
+  // HarmonyOS device snapshots extend the V8 schema with native/native_string/xref edges.
+  const knownEdges = ['context', 'element', 'property', 'internal', 'hidden', 'shortcut', 'weak',
+    'native', 'native_string', 'xref'];
+  if (edgeTypes.some(t => !knownEdges.includes(t))) throw Error('HEAP_EDGE_TYPE');
   const nativeOffset = meta.node_fields.indexOf('native_size');
   const start = new Uint32Array(count + 1), ids = new Map<number, number>();
   const nonnegative = (n: number) => Number.isSafeInteger(n) && n >= 0;
@@ -27,9 +30,11 @@ function graph(text: string) {
   for (let n = 0; n < count; n++) {
     const i = n * width, id = nodes[i + offsets.id], name = nodes[i + offsets.name], type = nodes[i + offsets.type];
     if (![id, name, type, nodes[i + offsets.self_size], nodes[i + offsets.edge_count]].every(nonnegative) ||
-      name >= strings.length || type >= types.length || ids.has(id)) throw Error('HEAP_NODE');
+      name >= strings.length || type >= types.length || (ids.has(id) && id !== 0)) throw Error('HEAP_NODE');
     if (nativeOffset >= 0 && !nonnegative(nodes[i + nativeOffset])) throw Error('HEAP_NATIVE_SIZE');
-    ids.set(id, n); start[n] = offset; offset += nodes[i + offsets.edge_count] * edgeWidth;
+    // HarmonyOS snapshots use id 0 for every root handle; keep the first mapping for lookups.
+    if (!ids.has(id)) ids.set(id, n);
+    start[n] = offset; offset += nodes[i + offsets.edge_count] * edgeWidth;
     if (offset > edges.length) throw Error('HEAP_EDGES');
   }
   start[count] = offset;
@@ -45,7 +50,9 @@ function graph(text: string) {
       name: /string/i.test(type) ? '(string)' : redact(strings[nodes[i + offsets.name]]).slice(0, 200),
       selfBytes: nodes[i + offsets.self_size], nativeBytes: nativeOffset < 0 ? 0 : nodes[i + nativeOffset] };
   };
-  if (describe(0).type !== 'synthetic' || !/\(root\)|GC roots/i.test(describe(0).name)) throw Error('HEAP_ROOT');
+  const root = describe(0);
+  // HarmonyOS names the synthetic root "SyntheticRoot" instead of V8's "(GC roots)".
+  if (root.type !== 'synthetic' || !/\(root\)|GC roots|SyntheticRoot/i.test(root.name)) throw Error('HEAP_ROOT');
   const parents = new Int32Array(count).fill(-1), parentEdges = new Int32Array(count).fill(-1);
   const queue = new Uint32Array(count); let size = 1;
   queue[0] = 0; parents[0] = 0;

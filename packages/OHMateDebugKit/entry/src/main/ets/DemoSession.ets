@@ -257,6 +257,15 @@ export class DemoSession {
       }
     }, 100);
   }
+  blockMainThread(): void {
+    if (!this.runtime || this.disposed || !this.state.enabled || this.state.labRunning) { return; }
+    this.runtime.events.mark('development fault lab: main-thread-block-7s');
+    const until: number = Date.now() + 7000;
+    let checksum: number = 0;
+    while (Date.now() < until) { checksum += Math.sqrt(checksum + 1); }
+    this.state.labStatus = 'main-thread-block: 7000ms (' + Math.floor(checksum) + ')';
+    this.runtime.journal.flush().catch((error: Error) => this.report(error));
+  }
   runLab(id: string): void {
     if (!this.runtime || this.disposed || !this.state.enabled || this.state.labRunning) { return; }
     if (!LAB_WORK_IDS.includes(id)) { this.report(new Error('LAB_UNKNOWN_WORK')); return; }

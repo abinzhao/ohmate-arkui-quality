@@ -1,6 +1,6 @@
 {
   "schemaVersion": "ohmate.host-ui-evidence/1",
-  "generatedAt": "2026-11-06T17:47:50.883Z",
+  "generatedAt": "2026-11-07T16:25:55.120Z",
   "result": "PASS",
   "method": "synthetic-agent-task-host-ui",
   "scenarios": [
@@ -12,11 +12,11 @@
   "package": {
     "pluginZip": {
       "path": "adapters/deveco/build/distributions/ohmate-deveco-plugin-0.1.0.zip",
-      "sha256": "f1b17d26bb064d38424960da47ae447363d411fd28a9bb550afd2268b622b3a1"
+      "sha256": "27acca99dd40a05e5d36493f2ce88e373f82c61029ab8b0f096f2cd426eee666"
     },
     "debugKitHar": {
       "path": "build/node/ohmate-debug-kit.har",
-      "sha256": "8c3b61bd5f86fdd02640ce93ad2a45c8a2bc16dac37546c47aae8d8103bff04e"
+      "sha256": "1f23cc6f51c369baa2c2c5b057e6a5e9427731dc1abd157bf78bb0c7ee0aa6ba"
     }
   },
   "host": {

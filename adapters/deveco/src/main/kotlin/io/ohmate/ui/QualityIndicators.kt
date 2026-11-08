@@ -19,10 +19,20 @@ import javax.swing.*
 /** Measure wrapping against the current viewport, including at host font zoom. */
 internal open class QualityText(text: String = "", private val textSize: Float = 11.5f,
                            private val bold: Boolean = false, private val preferredWidth: Int? = null) : JTextArea(text) {
+    private var laidOutWidth = -1
     init {
         isEditable = false; isFocusable = false; isOpaque = false
         lineWrap = true; wrapStyleWord = true; foreground = WorkbenchStyles.muted
         font = WorkbenchStyles.font(textSize, bold)
+        // 首次布局按估算宽度得到的高度可能少算行数；实际宽度确定后再布局一轮，
+        // 260px/150% 下标题与说明才不会保留旧行高而裁掉末行。
+        addComponentListener(object : java.awt.event.ComponentAdapter() {
+            override fun componentResized(event: java.awt.event.ComponentEvent) {
+                if (width == laidOutWidth) return
+                laidOutWidth = width
+                SwingUtilities.invokeLater { parent?.revalidate() }
+            }
+        })
     }
     override fun updateUI() { super.updateUI(); font = WorkbenchStyles.font(textSize, bold) }
     /**
@@ -49,7 +59,9 @@ internal open class QualityText(text: String = "", private val textSize: Float =
     }
     override fun getPreferredSize(): Dimension {
         val base = WorkbenchStyles.viewportSpan(parent)
-            ?: (parent?.width?.takeIf { it > 0 } ?: width.takeIf { it > 0 } ?: JBUI.scale(240))
+            ?: width.takeIf { it > 0 }
+            ?: parent?.width?.takeIf { it > 0 }?.let { it - parent.insets.left - parent.insets.right }
+            ?: JBUI.scale(240)
         val available = (base - insets.left - insets.right - siblingSpan()).coerceAtLeast(JBUI.scale(32))
         val measured = preferredWidth?.let { available.coerceAtMost(JBUI.scale(it)) } ?: available
         val root = (ui as? javax.swing.plaf.TextUI)?.getRootView(this) ?: return super.getPreferredSize()

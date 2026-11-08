@@ -1,14 +1,14 @@
 {
   "schemaVersion": "ohmate.host-evidence/1",
-  "generatedAt": "2026-11-06T16:46:43.200Z",
+  "generatedAt": "2026-11-07T02:53:47.632Z",
   "package": {
     "pluginZip": {
       "path": "adapters/deveco/build/distributions/ohmate-deveco-plugin-0.1.0.zip",
-      "sha256": "f1b17d26bb064d38424960da47ae447363d411fd28a9bb550afd2268b622b3a1"
+      "sha256": "27acca99dd40a05e5d36493f2ce88e373f82c61029ab8b0f096f2cd426eee666"
     },
     "debugKitHar": {
       "path": "build/node/ohmate-debug-kit.har",
-      "sha256": "8c3b61bd5f86fdd02640ce93ad2a45c8a2bc16dac37546c47aae8d8103bff04e"
+      "sha256": "1f23cc6f51c369baa2c2c5b057e6a5e9427731dc1abd157bf78bb0c7ee0aa6ba"
     }
   },
   "host": {
@@ -65,13 +65,25 @@
         "host-ui/protocol-2.0.json"
       ],
       "reason": "real build/node/bridge.mjs subprocess rejected schemaVersion 2.0"
+    },
+    {
+      "id": "presentation-matrix",
+      "order": 6,
+      "status": "verified",
+      "evidence": [
+        "host-ui/presentation-en.txt",
+        "host-ui/presentation-en.json",
+        "host-ui/presentation-zh.txt",
+        "host-ui/presentation-zh.json"
+      ],
+      "reason": "isolated DevEco host: 3 themes x 3 font scales x 3 widths x 14 pages = 378 combinations per language; en and zh both PASS"
     }
   ],
   "hostTools": {
     "status": "passed",
     "command": "pnpm test:host --live-host",
-    "generatedAt": "2026-11-06T16:46:43.200Z",
-    "scope": "settings/tools/dependencies/analyzers/current-content-clicks, capabilities, governance, history, docs preview",
-    "limitations": "Does not drive Agent streaming, approval during stream, cancel delta, result replacement or protocol 2.0 rejection"
+    "generatedAt": "2026-11-07T02:53:47.632Z",
+    "scope": "settings/tools/dependencies/analyzers/current-content-clicks, capabilities, governance, history, docs preview, presentation matrix en+zh",
+    "limitations": "Presentation matrix checks geometry, wrapped-text height, selected tab visibility and Chinese-host UI copy; it does not prove physical IME, screen reader, screenshot pixel regression or every text truncation"
   }
 }

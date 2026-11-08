@@ -22,6 +22,11 @@ for (const folder of Object.values(paths)) await fs.mkdir(folder);
 await fs.mkdir(path.join(paths.config, 'options'), { recursive: true });
 await fs.writeFile(path.join(paths.config, 'options/country.region.xml'),
   '<application>\n    <component name="CountryRegionSetting">\n        <countryregion name="CN"/>\n    </component>\n</application>\n');
+const locale = process.env.OHMATE_HOST_LOCALE === 'zh' ? 'zh' : 'en';
+// 仅设置 JVM 默认区域不足以切换 DevEco 的 DynamicBundle；语言包由 IDE 自带的
+// LocalizationStateService 选择。中文轮写入隔离配置，英文轮保持缺省。
+if (locale === 'zh') await fs.writeFile(path.join(paths.config, 'options/ide.general.xml'),
+  '<application>\n  <component name="LocalizationStateService">\n    <option name="selectedLocale" value="zh-CN" />\n  </component>\n</application>\n');
 const threads = path.join(project, '.ohmate/agent/threads');
 const previousThreads = new Set(await fs.readdir(threads).catch(error => {
   if (error.code === 'ENOENT') return []; throw error;
@@ -29,9 +34,8 @@ const previousThreads = new Set(await fs.readdir(threads).catch(error => {
 const plugin = path.join(root, 'adapters/deveco/build/distributions/ohmate-deveco-plugin-0.1.0.zip');
 if (spawnSync('/usr/bin/unzip', ['-q', plugin, '-d', paths.plugins]).status !== 0) throw Error('HOST_PLUGIN_UNZIP');
 const options = (await fs.readFile(path.join(studio, 'bin/devecostudio.vmoptions'), 'utf8')).split('\n').filter(s => s && !s.startsWith('#'));
-// 布局矩阵需要同一隔离宿主的英文与中文两轮；中文轮显式切换 JVM 默认区域，
-// 否则 DynamicBundle 回退到 LANG=en_US，中文断言与截图会静默变成英文。
-const locale = process.env.OHMATE_HOST_LOCALE === 'zh' ? 'zh' : 'en';
+// 布局矩阵需要同一隔离宿主的英文与中文两轮；JVM 区域与 LocalizationStateService
+// 同时设置，避免 DynamicBundle 回退到 LANG=en_US 让中文断言静默变成英文。
 const localeArgs = locale === 'zh' ? ['-Duser.language=zh', '-Duser.country=CN'] : ['-Duser.language=en', '-Duser.country=US'];
 console.log(`Host locale ${locale}`);
 const vmArgs = [...options, ...localeArgs, ...launch.additionalJvmArguments.map(s => s.replaceAll('$APP_PACKAGE', path.dirname(studio))),
@@ -65,7 +69,24 @@ try {
     const presentation = spawn(java, ['-cp', `${presentationJar}${path.delimiter}${path.join(studio, 'lib/*')}`,
       'HostPresentationCheck', String(host.pid), screenshots, paths.config, project], { stdio: 'inherit' });
     const status = await new Promise((resolve, reject) => { presentation.once('error', reject); presentation.once('exit', resolve); });
-    if (status !== 0) throw Error(`HOST_PRESENTATION_FAILED: ${stage}`);
+    const resultFile = path.join(screenshots, 'result.txt');
+    const result = await fs.readFile(resultFile, 'utf8').catch(() => '');
+    if (status !== 0 || !result.startsWith('PASS\n')) throw Error(`HOST_PRESENTATION_FAILED: ${stage}`);
+    // 证据只保存计数与结果文本；378 张截图默认留在隔离输出目录，需要交付时由
+    // OHMATE_PRESENTATION_EVIDENCE 指向仓库外目录再复制，避免把大体积矩阵塞进 Git。
+    const evidenceHost = path.join(root, 'packages/OHMateDebugKit/validation/evidence/host-ui');
+    await fs.mkdir(evidenceHost, { recursive: true });
+    const passed = result.split('\n').filter(Boolean).length - 2;
+    await fs.copyFile(resultFile, path.join(evidenceHost, `presentation-${locale}.txt`));
+    await fs.writeFile(path.join(evidenceHost, `presentation-${locale}.json`), JSON.stringify({
+      schemaVersion: 'ohmate.presentation-evidence/1', generatedAt: new Date().toISOString(), locale,
+      passed, screenshots: (await fs.readdir(screenshots)).filter(name => name.endsWith('.png')).length,
+      result: 'PASS' }, null, 2) + '\n');
+    const external = process.env.OHMATE_PRESENTATION_EVIDENCE;
+    if (external) {
+      await fs.mkdir(external, { recursive: true });
+      await fs.cp(screenshots, external, { recursive: true, force: true });
+    }
   }
   if (process.argv.includes('--inspect')) {
     console.log(`Inspection ready; create ${path.join(paths.output, 'inspection.done')} to close the isolated IDE`);

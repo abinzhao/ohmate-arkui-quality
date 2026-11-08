@@ -17,7 +17,7 @@ const harPath = path.resolve(option('har', path.join(root, 'build/node/ohmate-de
 const hostFile = path.join(evidenceDir, 'host-acceptance.json');
 const liveFile = path.join(evidenceDir, 'live-providers.json');
 export const HOST_ITEMS = ['stream-refresh', 'approval-during-stream', 'cancel-stops-delta',
-  'result-replaces-delta', 'protocol-2.1-rejects-old'];
+  'result-replaces-delta', 'protocol-2.1-rejects-old', 'presentation-matrix'];
 const hash = file => {
   try {
     const stat = fs.statSync(file);

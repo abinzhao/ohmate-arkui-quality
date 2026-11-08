@@ -73,6 +73,9 @@ public class HostPresentationCheck {
     }
     private static boolean inSelectedCard(Component target) {
         for (var parent = target.getParent(); parent != null; parent = parent.getParent()) {
+            // 设置页签会保留未选中页的旧几何；只检查当前选中页，避免隐藏页的 2px 宽度被当成裁切。
+            if (parent instanceof JTabbedPane pane && pane.getSelectedComponent() != null &&
+                !SwingUtilities.isDescendingFrom(target, pane.getSelectedComponent())) return false;
             if (!isVisibleCards(parent)) continue;
             Component selected = null;
             for (var child : parent.getComponents()) if (child.isVisible()) { selected = child; break; }
@@ -83,6 +86,14 @@ public class HostPresentationCheck {
     private static String pageOf(Container root) {
         try { return String.valueOf(root.getClass().getMethod("getPage").invoke(root)); }
         catch (ReflectiveOperationException failure) { return "unknown"; }
+    }
+    private static String ancestry(Component component) {
+        var chain = new StringBuilder();
+        for (var current = component; current != null; current = current.getParent()) {
+            chain.append('>').append(current.getClass().getSimpleName()).append('[').append(current.getName())
+                .append(' ').append(current.getWidth()).append('x').append(current.getHeight()).append(']');
+        }
+        return chain.toString();
     }
     private static void clipped(Container root, AbstractButton button) throws Exception {
         var diagnostics = new StringBuilder("page=").append(pageOf(root)).append('\n')
@@ -126,7 +137,9 @@ public class HostPresentationCheck {
                 int needed = (int) Math.ceil(view.getPreferredSpan(javax.swing.text.View.Y_AXIS))
                     + insets.top + insets.bottom;
                 check(area.getHeight() + 1 >= needed, "wrapped text clipped: " + area.getName() + " page=" + pageOf(parent)
-                    + " height=" + area.getHeight() + " needed=" + needed);
+                    + " height=" + area.getHeight() + " needed=" + needed + " width=" + area.getWidth()
+                    + " text=\"" + area.getText().replace('\n', ' ').substring(0, Math.min(60, area.getText().length()))
+                    + "\" ancestry=" + ancestry(area));
             }
             if (child instanceof Container nested) wrappedText(nested);
         }
