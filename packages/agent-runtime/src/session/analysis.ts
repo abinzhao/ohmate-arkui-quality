@@ -4,6 +4,7 @@ import { executeTask, crash, KnowledgeIndex, type CrashInput } from '@ohmate/cor
 import { resolveCrashModel } from '../providers/index.js';
 import { SourceReader } from '../tools/source.js';
 import { ProjectMemory } from '../memory/project.js';
+import { recordProjectLearnings } from '../memory/learnings.js';
 
 export type AnalysisTask = Exclude<TaskType, 'agent'>;
 export type AnalysisExecutor = (task: AnalysisTask, payload: Record<string, unknown>, signal: AbortSignal) => Promise<QualityRun>;
@@ -78,6 +79,11 @@ export async function runAnalysisWorker(work: Work): Promise<void> {
       const changed = await sources.verify();
       if (changed.length) throw Error(`CRASH_SOURCE_CHANGED: ${changed.join('; ')}`);
     } else result = await executeTask(work.task, { ...work.payload, signal: controller.signal });
+    // 工程经验是本地派生缓存：失败不能把成功的分析改成失败，也不进入报告身份。
+    try {
+      const root = typeof work.payload.projectRoot === 'string' ? work.payload.projectRoot : process.cwd();
+      await recordProjectLearnings(root, result);
+    } catch { /* best effort */ }
     parentPort!.postMessage({ result });
   } catch (error) { parentPort!.postMessage({ error: (error instanceof Error ? error.message : String(error)).slice(0, 2000) }); }
   finally { parentPort!.close(); }

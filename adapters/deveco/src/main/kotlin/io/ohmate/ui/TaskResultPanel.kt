@@ -84,7 +84,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     private val crashButton = WorkbenchStyles.button(WorkbenchText.text("Crash 源码", "Crash source"), "ohmate.crash-source", crashSource)
     private val associateButton = WorkbenchStyles.button(WorkbenchText.text("关联当前源码并重试", "Associate current source and retry"),
         "ohmate.crash-associate", associateCrashSource)
-    // 原型 answer-actions：查看依据 / 重新执行 / 导出为低强调文字按钮。
+    // 操作区：查看依据 / 重新执行 / 导出为低强调文字按钮。
     private val retryButton = WorkbenchStyles.quiet(WorkbenchStyles.button(WorkbenchText.text("重新执行", "Retry"), "ohmate.retry-task", retry)).apply {
         icon = WorkbenchIcons.get("refresh", 14, WorkbenchStyles.muted); iconTextGap = JBUI.scale(6); foreground = WorkbenchStyles.muted
     }
@@ -96,7 +96,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     }).apply { isEnabled = false }
     private val integrity = QualityText().apply { name = "ohmate.integrity" }
     private val evidenceInput = QualityText().apply { name = "ohmate.input-context" }
-    // 原型 evidence-panel：浅底圆角卡片，标题 + 说明。
+    // 证据卡片：浅底圆角卡片，标题 + 说明。
     private fun infoCard(id: String, heading: String, body: JComponent) = WorkbenchSurface(6, outlined = false).apply {
         name = id; background = WorkbenchStyles.card; layout = BorderLayout(0, JBUI.scale(5)); border = JBUI.Borders.empty(12, 14)
         add(QualityText(heading, 12f, true).apply { foreground = WorkbenchStyles.text }, BorderLayout.NORTH); add(body, BorderLayout.CENTER)
@@ -118,7 +118,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     }.apply {
         isOpaque = false
         add(object : JPanel(BorderLayout()) {
-            // 原型 message-user：浅底气泡，右下角收小为 4px。
+            // 用户消息气泡：浅底气泡，右下角收小为 4px。
             override fun paintComponent(g: Graphics) {
                 val copy = g.create() as Graphics2D
                 copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
@@ -167,7 +167,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         }
         var selectedFinding = false
         val findingLabel = object : WorkbenchHtmlPane() {
-            // 原型 finding / f-list-item：行间分隔线；选中项浅蓝底并带左侧强调线，文字绘制在其上。
+            // 问题列表行：行间分隔线；选中项浅蓝底并带左侧强调线，文字绘制在其上。
             override fun paintComponent(g: Graphics) {
                 val copy = g.create() as Graphics2D
                 copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
@@ -232,7 +232,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         resultCard.add(JPanel(BorderLayout(0, JBUI.scale(12))).apply {
             isOpaque = false; add(approval, BorderLayout.NORTH); add(content, BorderLayout.CENTER)
         }, BorderLayout.CENTER)
-        // 原型 answer-actions：分隔线上方承载计划/Crash 操作与重试、导出。
+        // 操作区：分隔线上方承载计划/Crash 操作与重试、导出。
         resultCard.add(JPanel(BorderLayout()).apply {
             isOpaque = false; border = JBUI.Borders.compound(JBUI.Borders.customLine(WorkbenchStyles.line, 1, 0, 0, 0), JBUI.Borders.emptyTop(8))
             add(actions)

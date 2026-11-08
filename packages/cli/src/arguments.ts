@@ -28,6 +28,7 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   'config show': { about: '显示当前工程 Agent 配置（脱敏）' },
   'config update': { about: '预览并审批配置更新', values: 'input revision', flags: 'apply' },
   'memory show': { about: '显示工程记忆与规则状态' },
+  'memory learnings': { about: '显示本机历史报告积累的工程经验' },
   'memory review': { about: '预览并审批记忆或规则复核', min: 1, max: 1, arg: 'memory|rules', values: 'revision sources', flags: 'apply' },
   'evolution list': { about: '列出改进候选' },
   'evolution enable': { about: '开启改进候选', flags: 'apply' },

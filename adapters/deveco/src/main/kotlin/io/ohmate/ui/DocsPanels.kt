@@ -271,7 +271,9 @@ class DocDetailPanel(private val back: () -> Unit, private val preview: (JsonObj
                         isOpaque = false; border = JBUI.Borders.empty(4, 0)
                         add(JLabel(WorkbenchIcons.get("zap", 11, WorkbenchStyles.tertiary)), BorderLayout.WEST)
                         add(WorkbenchKit.label(event.get("name")?.asString.orEmpty(), 9.5f, false, WorkbenchStyles.text), BorderLayout.CENTER)
-                        add(WorkbenchKit.label(event.get("type")?.asString.orEmpty(), 9f, false, WorkbenchStyles.tertiary), BorderLayout.EAST)
+                        add(JLabel(event.get("type")?.asString.orEmpty()).apply {
+                            font = WorkbenchStyles.font(9f); foreground = WorkbenchStyles.tertiary
+                        }, BorderLayout.EAST)
                     })
                 }
             }

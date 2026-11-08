@@ -15,7 +15,9 @@
 
 - 新 UI 使用 V2/HDS。`RuntimeTypes` 定义契约，Configuration 负责串行事务、快照和重置补偿；超时拒绝新请求，迟到操作结束后再补偿。配置生效时机分三路：`hot` 立即写入 `overrides`，`restart` 写入独立 `restart` 队列并在同进程 Ability 重建后应用，`next-launch` 保留到进程下次冷启动；旧快照缺少 `restart` 字段时按空队列兼容，不拒绝整个快照。Demo 注册 `demo.restartLimit`（restart）与 `demo.limit`（next-launch），首页“重建调试运行时”在同一进程内释放并重建调试运行时，用于验证 restart 队列；该入口不替代系统 UIAbility 重建。
 - 服务卡片 `widget/pages/WidgetCard.ets` 是唯一例外：卡片渲染器在初始化 V2 状态管理脚本时缺少 `NativeCustomSpan`/`NativeGestureStyle`，API26 真机与模拟器均白屏；该卡片无状态，已尝试 V1 `@Component`，但 API26 真机复验仍白屏，确认根因在系统卡片渲染器，V1 不是有效修复；不得把白屏写成产品通过。
-- EventStore 默认1000条/1MiB/60秒；Network 默认200条/2MiB、16并发、15秒超时，通过显式适配器采集，旧配置请求结果标记 stale。面板可新增/覆盖/删除 Mock（同 interfaceId+scenario 覆盖，正文≤64KiB，延迟0–10000ms），并支持 normal/slow/offline 条件；条件只影响已注册适配器，不修改系统网络。
+- EventStore 默认1000条/1MiB/60秒；Network 默认200条/2MiB、16并发、15秒超时，通过显式适配器采集，旧配置请求结果标记 stale。面板可新增/覆盖/删除 Mock（同 interfaceId+scenario 覆盖，正文≤64KiB，延迟0–10000ms），并支持 normal/slow/offline 条件；条件只影响已注册适配器，不修改系统网络。面板经 `Network.listMockDefinitions()` 只读快照展示规则，修改仍走 upsertMock/removeMock；HAR 导出的 queryString/cookies/bodySize 只从真实 URL、头和正文推导，适配器契约未提供 httpVersion 时保持空，不补造。
+- HAR 导入只接受 2B–8MiB、`log.version` 为 1.x 的文档，最多取前 200 条；逐条校验 URL 协议/长度、方法与 100–599 状态码，非法条目跳过而不是整份失败。导入记录来源标记 `har`，只进入有界历史并同样做凭证脱敏与正文截断，不重放、不注册适配器、不执行文档内任何内容。
+- Web 调试控制台是能力白名单：`WebDebug.console(id, action)` 只接受 show/hide/destroy，注入 API 校验 token 后执行，不接受任意脚本；未注入、未开启页面内控制台、已卸载或能力缺失分别返回 unavailable/unsupported，不伪装成功。`runJavaScript` 结果可能被序列化为带引号的字符串，判定前必须归一化；显隐失败时把页面 `lastError` 原因透传到面板反馈，不能只显示“失败”。页面内 vConsole 由独立开关控制（默认关闭并持久化）；关闭时仍注入轻量 console hook 并转发日志，但完全不加载、不实例化 vConsole 脚本；开启或关闭开关会重新注入已启用页面。
 - StorageRegistry 只管理注册资源、100行分页、60秒确认计划；备份超过64KiB拒绝清理。StateRegistry 显式映射 V1/V2，不反射未登记状态；每个状态保留最多50条历史，时间旅行仅在宿主注册 `apply` 写回函数时可用，执行前必须确认，缺写回时保持只读。
 - PluginRegistry 最多32个模块、明确权限、3秒默认超时、16KiB输出；超时撤销上下文后等待钩子结束，注销释放资源，面板移除已注销选择。
 - 失败扩展清理成功仍保留失败状态，只有显式 retry 恢复；清理失败继续释放其它模块并阻止重启，不承诺隔离同步死循环或进程崩溃。
@@ -29,8 +31,13 @@
 - Performance 定时任务可取消，后台/销毁释放订阅；recordTiming 为明确名称和0–24小时有限耗时，最多100项，不能冒充系统冷启动耗时。
 - Performance 保留跨采样窗口的上一绘制回调，忽略重复/倒退时间戳；生命周期切换重置回调基准，成功采样恢复采集状态。系统事件订阅包含启动、卡顿、CPU高负载、功耗和资源超限；展示收到时间和原始字段，不推断会话关联。
 - Overlay 未启用采集不自动打开面板，后台/隐藏页/销毁隐藏入口；全局 Builder 根透明命中，入口与面板使用 BLOCK_HIERARCHY，业务返回需转发给 Overlay。
-- Overlay 按 onAreaChange 的挂载区域换算窗口避让，子页开启 enableComponentSafeArea，Scroll 顶部对齐并保留各页位置；环境回调在原 UIContext 更新，销毁按 ID 注销。
-- HAR 外壳按原型提供 24vp 顶部圆角、抓手、O 标识/标题/副题/关闭与 48vp 触控；首页状态卡显示真实采集状态、当前环境、事件/体积、会话/构建/设备，并按“环境与请求 / 运行观察 / 工具与资料”组织十模块。模块行使用 31vp 图标、标题/副题省略、真实计数 badge 与箭头。数值缺失显示“—”，不补造；重启类操作只声明生效时机。网络、数据、Web 与扩展模块的数据源由宿主适配器/登记/注入/注册提供，模块副标题必须标注该依赖，未接入时保持说明而非伪造成可用。模块详情页仍使用既有真实控件，原型化视觉迁移未覆盖的页面不得写成已完成。
+- Overlay 按 onAreaChange 的挂载区域换算窗口避让；二级页隐藏系统标题栏、由面板自绘页头，不再依赖 `enableComponentSafeArea`。Scroll 顶部对齐并保留各页位置；环境回调在原 UIContext 更新，销毁按 ID 注销。
+- HAR 外壳默认占满宿主可用高度，提供 24vp 顶部圆角、单一 48vp 页头与 O 标识；不提供抓手、密度切换或全屏按钮。首页页头显示“调试面板”和环境，子页页头左侧变为返回（`ohmate.page.back`）并显示动态标题/副题，页级筛选（`ohmate.page.filter`）与“另存”入口只在适用时出现，关闭按钮 `ohmate.close` 常驻。首页状态卡显示真实采集状态、当前环境、事件/体积、会话/构建/设备，并按“环境与请求 / 运行观察 / 工具与资料”组织十模块。模块行使用 31vp 图标、标题/副题省略、真实计数 badge 与箭头。数值缺失显示“—”，不补造；重启类操作只声明生效时机。网络、数据、Web 与扩展模块的数据源由宿主适配器/登记/注入/注册提供，模块副标题必须标注该依赖，未接入时保持说明而非伪造成可用。模块详情页仍使用既有真实控件，原型化视觉迁移未覆盖的页面不得写成已完成。
+- 面板固定为单一紧凑密度：页内边距 12vp、卡片圆角 14vp、筛选/次级操作为 32vp chip、工具条 36vp、只读表格行 40vp、可交互行不低于 44vp；不再持久化密度。所有成功/失败提示统一走 `UIContext.getPromptAction().showToast()`，不再渲染常驻反馈条或忙碌行；页头仅在忙碌时显示小号进度环，导出文件就绪时显示“另存”按钮。确认、清空、删除、发送和原始 Heap 等决策仍使用系统 Dialog。数据与状态使用固定表头的紧凑表格；行详情使用居中 CustomDialog（顶部对齐、值区域可滚动可复制），编辑与状态详情使用底部 sheet；列表页筛选默认折叠、结果优先。
+- 二级页不再有独立页头：`HdsNavDestination` 隐藏系统标题栏，子页标题、返回和筛选全部由面板 48vp 页头承载；请求详情/构造请求、日志详情、轨迹详情、Crash 详情、性能事件详情、资源详情与插件内容页内不再重复标题、返回按钮或重复说明；列表内容用单卡片多行 + 0.5vp 分隔线，不再一卡一行。页头筛选开关直接读取 `@Local` 状态，不通过嵌套 `@Builder` 值参数传递，否则文案不随展开/收起刷新。窄屏资源详情（数据页与存储页）隐藏页内分段控件与列表，只保留内容与页头返回。
+- 日志页以结果优先：常驻搜索框与暂停/继续、条数统计同排，级别/模块/TraceID 筛选默认折叠；日志行为 56–64vp 两行紧凑样式（时间、级别徽标、模块 + 最多两行正文），缓冲区容量、采集阈值、清空与导出收进“更多”sheet。性能页使用指标与时间窗分段控件、190vp 带坐标轴/面积/峰值点/超预算竖线的图表、当前/均值/峰值/样本统计，以及“系统事件 / 业务计时 / 内存快照”三个紧凑分段；快照详情与原始 Heap 另存放在 sheet。存储页资源列表整行可点、无独立“查看”按钮；行详情使用居中弹窗，可写资源从弹窗进入编辑 sheet；删除/清空/删文件与备份开关收进资源操作 sheet，恢复默认调试态为单行入口而非说明卡。
+- 面板宽度 ≥640vp 时，网络与数据页在选中详情后使用列表 3 : 详情 2 的双栏布局；窄屏保持单栏返回。请求对比只选同方法、同路径（忽略查询串）的上一条已记录请求，并只展示状态、耗时、头数量与正文大小的已记录值，不推断差异原因。
+- 深浅色适配：面板背景、分割线、正文与强调色一律使用 `sys.color.*`，不写死品牌蓝与浅色文字；仅品牌 O 标识、选中框等少数位置用主题强调色。强调色背景上的小号文字必须为纯白（不得用 `#D8E4FF`/`#EAF1FF` 等浅蓝，暗色下对比度不足）。Canvas（性能图表）不解析 `$r`，绘制前用 `resourceManager.getColorSync` 按当前主题取色，网格、折线、告警标记分别取 `comp_background_tertiary`、`background_emphasize`、`warning`。
 - PanelSwitch 先更新 V2 draft，仅空闲时对齐外部 value/busy；程序回写和卸载后的事件不发起操作。动态 Builder 使用当前快照身份，不能冻结可变内容。
 - 长 Scroll 内的输入框在未编辑时不直接抢焦点：触摸事件继续冒泡给祖先滚动，超过8vp视为起滑；短按抬起后分两帧完成字段对齐和请求焦点。已编辑输入框保留原生光标、长按与选区，关闭、返回或导航会取消迟到聚焦。
 - WindowProbe 成对监听/注销 navDestinationUpdate 与 navDestinationSwitch，面板自身导航不改变业务页面身份。
@@ -44,7 +51,7 @@
 - 修改前读取本文件与根 AGENTS，核对真实工程标记、模块和 SDK；修改 .ets 前加载 ArkTS 语法及相关 API 技能。
 - 构建前核对 `devecocli --version` 和本工程 build-profile.json5/module.json5；`pnpm build:node` 在仓库根构建依赖，并在本工程直接构建 HAR，统一消费者命令为 `devecocli build --modules debugkit entry --build-mode debug`。不依赖工作区外的 preflight 脚本。
 - Instrument Test 使用 `hmos-instrument-test` 的 `onDeviceTest` 流程；根工程无签名时只能证明测试源码编译到测试 HAP 生成阶段，不得表述为用例已执行。
-- 受影响源码执行 ArkTS/Lint 检查，报告中的 Error 不能由 CLI 退出0掩盖。UI/运行时验证使用本工程内的消费模块完成。
+- 受影响源码执行 ArkTS/Lint 检查，报告中的 Error 不能由 CLI 退出0掩盖。UI/运行时验证使用本工程内的消费模块完成。无 `devecocli` 时可用 DevEco 自带 CodeLinter：`node /Applications/DevEco-Studio.app/Contents/plugins/codelinter/run/index.js -c code-linter.json5 -e error,warn debugkit/src/main/ets`；该结果不能替代设备运行验证。
 - 输出 HAR、BuildProfile、构建缓存及临时验证脚本全部忽略，验证完成后清理；不得清理持久验证源码和配置。
 - 构建成功不代表设备/UI/性能通过；未取得的 API20运行、Heap/Profiler 与完整功能证据保持未验证。
 - 不手工编辑锁文件、第三方原件或构建产物，不生成签名或修改用户消费工程，未经明确授权不安装/发布。

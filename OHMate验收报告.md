@@ -191,3 +191,16 @@ Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能
 服务卡片：`entry` 已声明 `type=form` 扩展并解析 `form_config.json`（默认 `2*4`、`supportDimensions` 扩展为 `2*2/2*4/4*4`、`updateEnabled=true`、`updateDuration=1`）。2026-11-04 在模拟器（OpenHarmony 7.0.0.105 / API26）复验：HAP 内含 `ets/widgets.abc`（4136B）、`ets/widget/component_collection.json` 与表单配置，安装后 `bm dump` 可见 form 扩展；添加卡片触发 `onAddForm`，三个尺寸分别收到 `dimension: 2/3/4`，预览出现 3 个尺寸档位，渲染器按 `525×525`、`1146×525`、`1146×1197` 分配布局，**尺寸适配的声明与布局分配通过**；`onAddForm` 返回真实数据后 `formJsInfo.formData.size=57`，**数据传递链路通过**；刷新定时器已注册（`AddFormTimer duration:1800000`），`onUpdateForm` 已补充实现并通过 `formProvider.updateForm` 回写，**30 分钟周期刷新本轮未观测**。但内容区在 V1/V2、动态/静态四种组合下均为纯白：渲染器输出 `FormFrontendDeclarative run page url = ets/widget/pages/WidgetCard` 后无绘制，且 formrendererservice 的 ArkCompiler 在 ArkUI 状态管理脚本初始化时报 `ReferenceError: NativeCustomSpan is not defined` 与 `ReferenceError: NativeGestureStyle is not defined`。2026-11-07 在 API26 真机复现同样白屏（`../OHMate-真机补证-20261107/form-card/card-home.jpeg`），确认不是模拟器独有；`WidgetCard.ets` 改为 V1 `@Component` 后重新添加卡片，预览与桌面仍为纯白（`cardfix-preview.jpeg`、`cardfix-home.jpeg`）；2026-11-08 重新构建/签名/安装当前 V1 源码（HAP `1ddf5a20…`）后，「更多卡片」预览与新增桌面实例仍为整块空白（`card-v1-preview-blank-20261108.jpeg`、`card-v1-new-instance-blank-20261108.jpeg`），长按图标菜单无「卡片」入口（`icon-menu-no-card-entry-20261108.jpeg`），`FormMgr` 记录 `formStatus RENDERED`，`hilog` 报 `MessageParcel: WriteRawData: data is null or size:0`。确认根因在系统卡片渲染器，V1 不是有效修复，**卡片内容渲染未通过**。元服务：`AppScope/app.json5` 未设置 `bundleType`，`installationFree=false`，`bm dump` 的 `bundleType` 为 0（普通 app），**免安装分发与上架限制本地不可验证**。
 
 本轮（2026-11-07 采集，2026-11-08 补充）真机原始证据保存在仓库外`../OHMate-真机补证-20261107/`（开关中心截图与JSON、问题包、Heap 双快照与聚类、Freeze/FD 原件与分析、Release 设备启动、功耗与 FdTrack 接口探测、测速 Trace 与截图、服务卡片 V1 复验、EN/ZH 布局矩阵各378张）；历史证据`../OHMate-真机补证-20261103/`仅作历史参考，不绑定当前 HAP。工程签名配置在构建后恢复为签名前原状；工程内临时证据已清理。
+
+## 2026-11-08 产品化收敛（本轮）
+
+| 项 | 结果 | 验证 |
+|---|---|---|
+| 首页 | 工程上下文分两行；任务与最近报告整行可点击；最近报告最多三条、短标题与一行摘要、“查看全部” | `validateNativeComponents` 260/460/920、100/125/150% 字号与深浅色通过；`page-ohmate.home` 截图 |
+| 检查代码 | “检查内容”改为只读说明卡，移除重复的“只检查当前文件”；问题详情操作区等宽分组，技术详情默认收起 | 同上；`page-check-form`、`page-check-detail` 截图 |
+| 设置 | 合并为单一页面：常规/模型/工具/记忆/规则；移除“常用设置 + 完整设置”双入口与假更新/反馈入口 | `compileKotlin`、`compileValidationJava`、`validateNativeComponents` |
+| 工程记忆 | 自动读取 `AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`OHMATE.md`、Copilot 指令、`.cursorrules` 与 `.trae/rules/*.md`，最多 8 份/单份 4 KiB/合计 8 KiB；工程经验最多 100 份、最近 40 份聚合；CLI `memory learnings` | `memory.mjs` 9/9、`config.mjs` 10/10、`evolution.mjs` 9/9、`bridge.mjs` 2/2、`agent-runtime.mjs` 23/23、`cli.mjs` 13/13 |
+| 默认规则 | 扩充 API 兼容、State V2、性能与资源释放、安全隐私、可访问性与验证边界 | TypeScript 类型检查 |
+| 文案与文档 | 移除设置占位/假状态，产品设计、技术方案、README、里程碑与 AGENTS 同步 | 代码审查与文档交叉核对 |
+
+未验证：本轮未重新执行真实 DevEco 宿主全量走查；整行点击通过 `clickThrough` 代码路径与控件树检查，未做物理鼠标点击；工程经验对模型定位质量的实际收益未做独立评测；未重新构建发行 ZIP/HAR，也未重新绑定 `host-acceptance.json`，旧包身份证据不适用于本轮 UI。

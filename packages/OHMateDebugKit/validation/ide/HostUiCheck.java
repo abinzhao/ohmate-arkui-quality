@@ -208,8 +208,8 @@ public class HostUiCheck {
     }
     private static void evolution() throws Exception {
         click("ohmate.open-settings");
-        if (named(root, "ohmate.settings-tabs") == null) click("ohmate.settings-full");
-        tabs(2); click("ohmate.settings-evolution");
+        await("settings tabs", () -> named(root, "ohmate.settings-tabs") != null);
+        tabs(3); click("ohmate.settings-evolution");
         await("candidate settings loaded", () -> named(root, "ohmate.evolution-toggle").isEnabled());
     }
     private static Object candidateChange() throws Exception {
@@ -429,17 +429,15 @@ public class HostUiCheck {
         await("history focus return", () -> KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner() == named(root, "ohmate.command"));
         passed.add("draft-newline-history-focus");
         click("ohmate.open-settings");
-        await("settings overview", () -> named(root, "ohmate.settings-home") != null ||
-            named(root, "ohmate.settings-tabs") != null);
-        if (named(root, "ohmate.settings-tabs") == null) click("ohmate.settings-full");
-        await("settings", () -> named(root, "ohmate.preferences").isShowing());
+        await("settings", () -> named(root, "ohmate.settings-tabs") != null &&
+            named(root, "ohmate.preferences").isShowing());
         title("设置", "Settings");
-        tabs(3);
+        tabs(4);
         await("rules policy", () -> named(root, "ohmate.settings-rules-length") != null);
         check(((JComboBox<?>) named(root, "ohmate.settings-rules-length")).getItemCount() == 2, "rules length choices");
         check(named(root, "ohmate.settings-global-rules-create") != null, "global rules can be added");
         passed.add("settings-rules-policy");
-        tabs(1);
+        tabs(2);
         click("ohmate.settings-knowledge");
         title("本地知识", "Local knowledge");
         await("knowledge catalog", () -> ((JList<?>) named(root, "ohmate.knowledge-entries")).getModel().getSize() > 0);
@@ -452,14 +450,14 @@ public class HostUiCheck {
         passed.add("bundled-catalog-search-hash-read");
         click("ohmate.back");
         title("设置", "Settings");
-        tabs(2);
+        tabs(3);
         click("ohmate.settings-evolution");
         title("改进候选", "Improvement candidates");
         await("evolution", () -> named(root, "ohmate.evolution").isShowing());
         snapshot("evolution");
         click("ohmate.back");
         title("设置", "Settings");
-        tabs(1);
+        tabs(2);
         click("ohmate.settings-runtime-tools");
         title("工具操作", "Tool actions");
         await("tool form", () -> named(root, "ohmate.runtime-tools").isShowing());

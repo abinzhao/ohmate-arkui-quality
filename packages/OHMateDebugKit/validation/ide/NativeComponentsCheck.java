@@ -30,6 +30,19 @@ public class NativeComponentsCheck {
         }
         return null;
     }
+    static JTextArea firstTextArea(Container root) {
+        for (var child : root.getComponents()) {
+            if (child instanceof JTextArea area) return area;
+            if (child instanceof Container container) { var found = firstTextArea(container); if (found != null) return found; }
+        }
+        return null;
+    }
+    static void clickText(JTextArea area) {
+        var x = area.getWidth() / 2;
+        var y = area.getHeight() / 2;
+        area.dispatchEvent(new MouseEvent(area, MouseEvent.MOUSE_PRESSED, System.currentTimeMillis(), 0, x, y, 1, false, MouseEvent.BUTTON1));
+        area.dispatchEvent(new MouseEvent(area, MouseEvent.MOUSE_RELEASED, System.currentTimeMillis(), 0, x, y, 1, false, MouseEvent.BUTTON1));
+    }
     static JPanel cardPanel(Container root) {
         for (var child : root.getComponents()) {
             if (child instanceof JPanel panel && panel.getLayout() instanceof CardLayout) return panel;
@@ -56,8 +69,19 @@ public class NativeComponentsCheck {
             failure.printStackTrace(); System.exit(1);
         });
         SwingUtilities.invokeAndWait(() -> {
-            var home = new TaskHomePanel(command -> kotlin.Unit.INSTANCE);
-            // 原型首页不再使用欢迎页/指引标签，四个主任务与最近报告是固定结构。
+            var chosen = new AtomicInteger();
+            var opened = new AtomicInteger();
+            var home = new TaskHomePanel(command -> { chosen.incrementAndGet(); return kotlin.Unit.INSTANCE; },
+                task -> { opened.incrementAndGet(); return kotlin.Unit.INSTANCE; });
+            var recentRun = com.google.gson.JsonParser.parseString("{\"runId\":\"recent-scan-1\",\"taskType\":\"scan\",\"status\":\"completed\"," +
+                "\"startedAt\":\"2026-11-08T10:00:00+08:00\",\"finishedAt\":\"2026-11-08T10:02:00+08:00\",\"scope\":[\"a\"],\"missing\":[]," +
+                "\"findings\":[{},{}],\"evidence\":[],\"environment\":{}}").getAsJsonObject();
+            var recentTask = new io.ohmate.service.QualityTask("scan", false, "scan", false);
+            recentTask.setStatus("completed"); recentTask.setResult(recentRun);
+            home.update("OHMateDebugKit", "entry", "API 26", true, java.util.List.of(recentTask));
+            check("OHMateDebugKit".equals(((JTextArea) named(home, "ohmate.home-project")).getText()), "home shows the project name");
+            check(named(home, "ohmate.home-report-recent-scan-1") instanceof AbstractButton, "home shows recent report rows");
+            // 首页不使用欢迎页/指引标签，四个主任务与最近报告是固定结构。
             for (String name : new String[]{"ohmate.home-check", "ohmate.home-fault", "ohmate.home-docs", "ohmate.home-runtime"})
                 check(named(home, name) instanceof AbstractButton, "home task entry missing: " + name);
             check(named(home, "ohmate.home-scroll") instanceof JScrollPane, "home keeps one scrollable content column");
@@ -318,6 +342,8 @@ public class NativeComponentsCheck {
                 settings.setRulesLength("compact");
                 preferences.load(settings); selectSection(preferences, "ohmate.settings-rule-project-rules");
                 check(named(preferences, "ohmate.settings-rule-project-rules") != null, "project rules are listed after saving");
+                // 常规页是唯一设置页的首个页签；截图与窄宽检查都覆盖它。
+                selectSection(preferences, "ohmate.settings-general-auto");
                 check(((JToggleButton) named(preferences, "ohmate.settings-rule-toggle-project-rules")).isSelected(),
                     "project rule reflects its own enabled switch");
                 check(!((JToggleButton) named(preferences, "ohmate.settings-rule-toggle-global-default")).isSelected(),
@@ -430,7 +456,6 @@ public class NativeComponentsCheck {
                     (run, symbolId) -> kotlin.Unit.INSTANCE, text -> kotlin.Unit.INSTANCE);
                 var runtimePanel = new RuntimePanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
                 var historyPanel = new HistoryPanel(historyTask -> kotlin.Unit.INSTANCE);
-                var settingsHome = new SettingsHomePanel(() -> kotlin.Unit.INSTANCE);
                 java.nio.file.Path uiDir;
                 try { uiDir = java.nio.file.Files.createTempDirectory("ohmate-ui-preferences"); }
                 catch (java.io.IOException failure) { throw new RuntimeException(failure); }
@@ -483,7 +508,7 @@ public class NativeComponentsCheck {
                 var layoutPages = new java.util.ArrayList<JComponent>(java.util.List.of(
                     knowledge, tools, preferences, evolution, documents,
                     home, checkForm, checkRunning, checkResult, checkDetail, faultForm, faultRunning, faultResult,
-                    docsCatalog, docDetail, runtimePanel, historyPanel, settingsHome));
+                    docsCatalog, docDetail, runtimePanel, historyPanel));
                 for (var page : layoutPages) {
                     frame.setContentPane(page);
                     for (boolean dark : new boolean[]{false, true}) for (float scale : new float[]{1f, 1.25f, 1.5f}) for (int width : new int[]{260, 460, 920}) {
@@ -492,6 +517,18 @@ public class NativeComponentsCheck {
                         SwingUtilities.updateComponentTreeUI(page);
                         frame.setSize(width, 860); frame.validate(); layout(page);
                         verifyButtons(page);
+                        if (page == home && width == 460 && scale == 1f && !dark) {
+                            var checkRow = (JButton) named(home, "ohmate.home-check");
+                            var checkText = firstTextArea(checkRow);
+                            check(checkText != null, "task row exposes clickable text");
+                            clickText(checkText);
+                            check(chosen.get() == 1, "clicking task text starts the task");
+                            var reportRow = (JButton) named(home, "ohmate.home-report-recent-scan-1");
+                            var reportText = firstTextArea(reportRow);
+                            check(reportText != null, "report row exposes clickable text");
+                            clickText(reportText);
+                            check(opened.get() == 1, "clicking report text opens the result");
+                        }
                         String snapshots = System.getenv("OHMATE_NATIVE_SNAPSHOTS");
                         if (snapshots != null && width == 460 && scale == 1f && !dark) {
                             var image = new java.awt.image.BufferedImage(page.getWidth(), Math.max(1, page.getHeight()),

@@ -145,8 +145,9 @@ class FaultFormPanel @JvmOverloads constructor(private val chooseFile: () -> Uni
         isOpaque = false; border = JBUI.Borders.empty(7)
         add(JLabel(WorkbenchIcons.get("file-code", 13, WorkbenchStyles.tertiary)), BorderLayout.WEST)
         add(WorkbenchKit.label(File(value).name, 10.5f, false, WorkbenchStyles.text), BorderLayout.CENTER)
-        add(WorkbenchKit.label("${formatSize(size)} · ${kind.ifBlank { WorkbenchKit.text("待识别", "Detecting") }}",
-            9f, false, WorkbenchStyles.tertiary), BorderLayout.EAST)
+        add(JLabel("${formatSize(size)} · ${kind.ifBlank { WorkbenchKit.text("待识别", "Detecting") }}").apply {
+            font = WorkbenchStyles.font(9f); foreground = WorkbenchStyles.tertiary
+        }, BorderLayout.EAST)
     }
 
     private fun detect(file: File): String {

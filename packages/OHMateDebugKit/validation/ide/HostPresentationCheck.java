@@ -431,7 +431,7 @@ public class HostPresentationCheck {
                         passed.add(name + "/home font=" + input.getFont().getSize2D());
                         return null;
                     });
-                    for (String page : new String[]{"settings-0", "settings-1", "settings-2", "settings-3",
+                    for (String page : new String[]{"settings-0", "settings-1", "settings-2", "settings-3", "settings-4",
                             "tools-0", "tools-1", "tools-2",
                             "knowledge", "evolution", "documents", "result", "result-details", "history"}) {
                         ui(() -> { open(root, page); return null; });

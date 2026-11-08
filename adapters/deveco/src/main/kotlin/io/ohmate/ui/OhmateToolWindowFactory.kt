@@ -54,7 +54,7 @@ class OhmateToolWindowFactory : ToolWindowFactory {
             action("ohmate.open-documents", "组件用法", "Component usage", "book",
                 { panel.page == "docs" || panel.page == "docs-detail" }, controller::showDocuments),
             action("ohmate.open-settings", "设置", "Settings", "settings",
-                { panel.page == "settings-home" || panel.page == "settings" }, controller::showSettings),
+                { panel.page == "settings" }, controller::showSettings),
             action("ohmate.more", "更多", "More", "more", run = { controller.moreMenu(toolWindow.component) })
         ))
         controller.initialize()

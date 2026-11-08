@@ -147,3 +147,34 @@ test('stale memory review is a separately approved action and cannot be silently
     assert.equal((await store.read()).memory.metadata.version, 2);
   } finally { policy.close(); }
 }));
+
+test('project instruction files enter context as bounded, redacted references', async () => fixture(async root => {
+  await fs.writeFile(path.join(root, 'AGENTS.md'), '# 工程约定\n使用 V2 状态管理\npassword=synthetic-private-fixture\n');
+  await fs.mkdir(path.join(root, '.trae/rules'), { recursive: true });
+  await fs.writeFile(path.join(root, '.trae/rules/list.md'), '列表必须提供稳定 key');
+  await fs.symlink(path.join(root, 'AGENTS.md'), path.join(root, '.trae/rules/link.md')).catch(() => undefined);
+  const resolved = await new runtime.ProjectMemory(root).resolve();
+  assert.ok(resolved.userContext.memory.includes('使用 V2 状态管理'));
+  assert.ok(resolved.userContext.memory.includes('列表必须提供稳定 key'));
+  assert.ok(!resolved.userContext.memory.includes('synthetic-private-fixture'));
+  assert.deepEqual(resolved.projectFiles.files.map(file => file.path), ['AGENTS.md', '.trae/rules/list.md']);
+  assert.equal(resolved.projectFiles.injected, true);
+}));
+
+test('completed analysis records bounded local learnings and injects a summary', async () => fixture(async root => {
+  const run = { runId: 'learning-run-1', taskType: 'scan', status: 'completed', inputHash: 'hash',
+    findings: [
+      { ruleId: 'arkui-state-01', category: 'state', severity: 'medium', file: 'entry/src/main/ets/pages/Home.ets', message: '状态刷新范围过大' },
+      { ruleId: 'arkui-state-01', category: 'state', severity: 'medium', file: 'entry/src/main/ets/pages/Home.ets', message: '状态刷新范围过大' }
+    ] };
+  await runtime.recordProjectLearnings(root, run);
+  const summary = await runtime.projectLearnings(root);
+  assert.equal(summary.runs, 1);
+  assert.equal(summary.rules[0].ruleId, 'arkui-state-01');
+  assert.equal(summary.rules[0].count, 2);
+  assert.ok(summary.text.includes('工程经验'));
+  const resolved = await new runtime.ProjectMemory(root).resolve();
+  assert.ok(resolved.userContext.memory.includes('arkui-state-01'));
+  assert.equal(resolved.learnings.injected, true);
+  assert.equal(resolved.learnings.runs, 1);
+}));

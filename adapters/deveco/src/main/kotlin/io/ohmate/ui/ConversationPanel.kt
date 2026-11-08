@@ -11,7 +11,7 @@ class ConversationPanel : JPanel(BorderLayout(0, JBUI.scale(10))) {
     private val history = WorkbenchHtmlPane().apply { name = "ohmate.conversation-history"; isOpaque = false; isEditable = false }
     private val response = WorkbenchHtmlPane().apply { name = "ohmate.conversation-answer"; isOpaque = false; isEditable = false }
     private val observations = WorkbenchHtmlPane().apply { name = "ohmate.conversation-tools"; isOpaque = false; isEditable = false }
-    // 原型 process：折叠的分析过程，默认收起；展开后列出工具观察。
+    // 分析过程：折叠的分析过程，默认收起；展开后列出工具观察。
     private val toggle = WorkbenchStyles.quiet(WorkbenchStyles.button("", "ohmate.conversation-expand") {
         expanded = !expanded; renderTools()
     }).apply { foreground = WorkbenchStyles.muted; font = WorkbenchStyles.font(11f); border = JBUI.Borders.empty(4, 2) }
@@ -96,7 +96,7 @@ class ConversationPanel : JPanel(BorderLayout(0, JBUI.scale(10))) {
         renderedStream = stream.length
         renderTools(); revalidate()
     }
-    /** 原型 message-user 右侧浅底气泡；回答为无底色正文，避免与用户输入混淆。 */
+    /** 用户消息气泡 右侧浅底气泡；回答为无底色正文，避免与用户输入混淆。 */
     private fun bubble(label: String, text: String, user: Boolean): String {
         val body = TaskCommand.markdown(text.take(16000)).removePrefix("<html><body>").removeSuffix("</body></html>")
         if (!user) return "<div style='margin-bottom:12px'><p style='color:${WorkbenchStyles.rgb(WorkbenchStyles.tertiary)}'>" +

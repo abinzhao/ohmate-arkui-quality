@@ -71,7 +71,8 @@ try {
     top();
   }
   tap('打开面板');
-  if (locate('ohmate.fullscreen').bounds[1] > height * .25) tap('ohmate.fullscreen');
+  const full = read().find(n => n.id === 'ohmate.fullscreen' && visible(n));
+  if (full && full.bounds[1] > height * .25) tap('ohmate.fullscreen');
   for (let i = 0; i < 4 && !read().some(n => n.id?.startsWith('ohmate.module.')); i++) back();
   top();
   // Let the panel open transition and the floating entry hide animation settle.

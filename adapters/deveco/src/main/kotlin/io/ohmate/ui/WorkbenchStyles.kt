@@ -60,7 +60,7 @@ object WorkbenchStyles {
         add(QualityText(title, 19f, true).apply { foreground = WorkbenchStyles.text; name = "ohmate.page-title" }, BorderLayout.NORTH)
         add(QualityText(intro, 12f), BorderLayout.CENTER)
     }
-    /** 低强调文字按钮，对应原型 quiet / text-button。 */
+    /** 低强调文字按钮，对应低强调文字按钮。 */
     fun quiet(button: JButton) = button.apply { putClientProperty("ohmate.ghost", true); foreground = accent }
     /** 现场状态提示：左侧强调线 + 浅底，状态色区分信息、警告与通过。 */
     fun notice(title: String, text: String = "", color: Color = accent) = WorkbenchNotice(title, text, color)
@@ -80,7 +80,7 @@ object WorkbenchStyles {
         putClientProperty("ohmate.link", true); foreground = accent
         font = Font(Font.MONOSPACED, Font.PLAIN, WorkbenchStyles.font().size); border = JBUI.Borders.empty(4, 8)
     }
-    /** 原型 f-empty：居中图标、标题、说明与可选主操作。 */
+    /** 空状态：居中图标、标题、说明与可选主操作。 */
     fun emptyState(icon: String, title: String, body: String, action: JButton? = null) = JPanel().apply {
         isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS); border = JBUI.Borders.empty(32, 12)
         add(JLabel(WorkbenchIcons.get(icon, 28, accent)).apply { alignmentX = .5f })
@@ -166,7 +166,7 @@ object WorkbenchStyles {
     }
 }
 
-/** 原型 f-tabs 胶囊：未选中透明，选中浅蓝底与强调色文字。 */
+/** 胶囊页签：未选中透明，选中浅蓝底与强调色文字。 */
 private class WorkbenchToggle(text: String, selected: Boolean) : JToggleButton(text, selected) {
     init {
         font = WorkbenchStyles.font(12f); isOpaque = false; isContentAreaFilled = false
@@ -214,7 +214,7 @@ private class WorkbenchButton(text: String) : JButton(text) {
         val link = getClientProperty("ohmate.link") == true
         val outline = getClientProperty("ohmate.outline") == true
         val radius = JBUI.scale(if (getClientProperty("ohmate.round") == true) 26 else if (link || outline) 8 else 12)
-        // 原型 f-button：默认浅底无描边；primary 蓝底；ghost 仅悬停时出现底色。
+        // 按钮：默认浅底无描边；primary 蓝底；ghost 仅悬停时出现底色。
         val fill = when {
             primary -> if (model.isRollover || model.isPressed) WorkbenchStyles.primaryHover else WorkbenchStyles.primaryFill
             link -> if (model.isRollover || model.isPressed) WorkbenchStyles.tint(WorkbenchStyles.accent) else WorkbenchStyles.selection
@@ -261,7 +261,7 @@ open class WorkbenchSurface(radius: Int = 12, private val outlined: Boolean = tr
     }
 }
 
-/** 原型 f-status：左侧强调线 + 浅底；标题、正文与色调可随任务状态更新，空内容时隐藏。 */
+/** 状态条：左侧强调线 + 浅底；标题、正文与色调可随任务状态更新，空内容时隐藏。 */
 class WorkbenchNotice(title: String = "", text: String = "", tone: Color = WorkbenchStyles.accent) : JPanel(BorderLayout(0, JBUI.scale(3))) {
     private val heading = QualityText("", 12f, true).apply { foreground = WorkbenchStyles.text }
     private val body = QualityText("", 11.5f)
@@ -290,7 +290,7 @@ class WorkbenchNotice(title: String = "", text: String = "", tone: Color = Workb
     }
 }
 
-/** 原型 secondary-page / home-page：内容列限制最大宽度并水平居中，窄工具窗口时铺满。 */
+/** 二级页/首页：内容列限制最大宽度并水平居中，窄工具窗口时铺满。 */
 class WorkbenchColumn(content: JComponent, val limit: Int = WorkbenchTokens.contentWidth) : JPanel(BorderLayout()) {
     init { isOpaque = false; add(content) }
     override fun doLayout() {

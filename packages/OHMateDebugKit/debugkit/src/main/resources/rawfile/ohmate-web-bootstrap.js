@@ -1,12 +1,16 @@
 // Called in the top frame only after the host has checked the exact authorized page.
-(function (token, page, traceId) {
+// withConsole 为 false 时只安装控制台日志桥接，不加载或实例化 vConsole。
+(function (token, page, traceId, withConsole) {
   if (window !== window.top || location.href.split(/[?#]/)[0] !== page) return 'scope-denied';
   if (window.__ohmateWeb) window.__ohmateWeb.destroy();
-  let active = true, port, count = 0, second = 0, sending = false;
+  let active = true, port, count = 0, second = 0, sending = false, lastError = '';
   const hooks = [];
-  const panel = new window.__ohmateVConsole({ defaultPlugins: ['system', 'network', 'element'],
-    maxLogNumber: 200, theme: 'light' });
-  delete window.__ohmateVConsole;
+  let panel = null;
+  if (withConsole === true) {
+    panel = new window.__ohmateVConsole({ defaultPlugins: ['system', 'network', 'element'],
+      maxLogNumber: 200, theme: 'light' });
+    delete window.__ohmateVConsole;
+  }
   function destroy() {
     if (!active) return;
     active = false;
@@ -14,7 +18,7 @@
     window.removeEventListener('pagehide', destroy);
     window.removeEventListener('popstate', scopeChanged);
     for (const hook of hooks) if (console[hook.name] === hook.wrapper) console[hook.name] = hook.original;
-    try { panel.destroy(); } finally {
+    try { if (panel) panel.destroy(); } finally {
       if (port) port.close();
       if (window.__ohmateWeb && window.__ohmateWeb.token === token) delete window.__ohmateWeb;
     }
@@ -56,6 +60,19 @@
   window.addEventListener('message', receive);
   window.addEventListener('pagehide', destroy);
   window.addEventListener('popstate', scopeChanged);
-  window.__ohmateWeb = { token, destroy };
+  window.__ohmateWeb = {
+    token, destroy,
+    lastError: function () { return lastError; },
+    show: function () {
+      if (!panel) { lastError = '页面内控制台未开启'; return false; }
+      try { panel.show(); lastError = ''; return true; }
+      catch (error) { lastError = String((error && error.message) || error).slice(0, 200); return false; }
+    },
+    hide: function () {
+      if (!panel) { lastError = '页面内控制台未开启'; return false; }
+      try { panel.hide(); lastError = ''; return true; }
+      catch (error) { lastError = String((error && error.message) || error).slice(0, 200); return false; }
+    }
+  };
   return 'mounted';
 })

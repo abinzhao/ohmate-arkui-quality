@@ -5,7 +5,7 @@ import { contentHash, stableHash, validateRuntimeMessage, MAX_MESSAGE_BYTES, RUN
 import { KnowledgeIndex, redact } from '@ohmate/core';
 import { createAgentModel, configurationRequest, modelSnapshot, probeModel, ProjectRuntime, AnalysisPool, runAnalysisWorker,
   type AgentInput, type AnalysisTask } from '@ohmate/agent-runtime';
-import { ToolchainService, WorkbenchQueries, ProjectMemory, EvolutionService,
+import { ToolchainService, WorkbenchQueries, ProjectMemory, EvolutionService, projectLearnings,
   type EvolutionPlan, type MemoryReviewPlan } from '@ohmate/agent-runtime';
 
 const version = RUNTIME_PROTOCOL_VERSION;
@@ -66,6 +66,9 @@ else {
           { signal, onApproval: approval => event(task, 'running', 'approval',
             { agentEvent: { phase: 'approval-request', text: '确认候选正文、适用条件和版本变更', approval } }) });
         finish(task, { payload: { toolResult } }, toolResult.status === 'requiresApproval' ? 'incomplete' : toolResult.status);
+      } else if (payload.operation === 'memory.learnings') {
+        if (Object.keys(payload).length !== 1) throw Error('RUNTIME_ARGUMENT');
+        finish(task, { payload: { learnings: await projectLearnings(process.cwd()) } });
       } else if (payload.operation === 'memory.preview') {
         if (Object.keys(payload).some(key => !['operation', 'kind', 'revision', 'files'].includes(key)) ||
           !['memory', 'rules'].includes(String(payload.kind)) ||

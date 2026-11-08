@@ -380,6 +380,19 @@ class OhmateProjectService(private val project: Project) : Disposable {
         }
         return future
     }
+    /** 只读工程经验摘要；学习文件由后台分析任务维护，不参与任务状态或报告归档。 */
+    fun learnings(): CompletableFuture<JsonObject> {
+        val future = CompletableFuture<JsonObject>()
+        bridge.request("runtime", JsonObject().apply { addProperty("operation", "memory.learnings") })
+            .result.whenComplete { result, failure ->
+                ApplicationManager.getApplication().invokeLater {
+                    if (disposed) { future.cancel(false); return@invokeLater }
+                    if (failure != null) future.completeExceptionally(failure)
+                    else future.complete(result.getAsJsonObject("learnings"))
+                }
+            }
+        return future
+    }
     private fun configuration(payload: JsonObject): CompletableFuture<OhmatePreferences.Options> {
         val future = CompletableFuture<OhmatePreferences.Options>()
         bridge.request("runtime", payload).result.whenComplete { result, failure ->

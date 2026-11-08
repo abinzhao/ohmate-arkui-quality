@@ -148,6 +148,48 @@ internal object QualityPresentation {
             WorkbenchText.text("$findings 个可改进点", "$findings improvements"),
             WorkbenchText.text("$missing 个未纳入", "$missing not covered")).joinToString(" · ")
     }
+    /** 首页最近报告使用短标题；结果页标题仍保留数量与排序说明。 */
+    fun reportTitle(task: QualityTask): String = when (task.type) {
+        "scan", "governance" -> WorkbenchText.text("检查代码", "Check code")
+        "crash" -> WorkbenchText.text("故障分析", "Fault analysis")
+        "docs" -> WorkbenchText.text("组件用法", "Component usage")
+        "agent" -> WorkbenchText.text("对话分析", "Conversation")
+        "runtime" -> WorkbenchText.text("分析任务", "Analysis")
+        else -> WorkbenchText.localize(task.label)
+    }
+
+    /** 一行说明结果，不重复标题、不展示 runId 等技术字段。 */
+    fun reportSummary(task: QualityTask): String {
+        val run = task.result
+        val findings = run?.getAsJsonArray("findings")?.size() ?: 0
+        val missing = run?.getAsJsonArray("missing")?.size() ?: 0
+        val data = run?.get("data")?.takeIf { it.isJsonObject }?.asJsonObject
+        val hasTop1 = data?.get("top1")?.takeIf { it.isJsonObject } != null
+        val base = when (task.type) {
+            "scan", "governance" -> if (findings > 0) WorkbenchText.text("$findings 个可改进点", "$findings improvements")
+                else WorkbenchText.text("未发现问题", "No findings")
+            "crash" -> if (hasTop1) WorkbenchText.text("按可能性排序", "Ranked by likelihood")
+                else WorkbenchText.text("未形成明确原因", "No ranked cause")
+            "docs" -> WorkbenchText.text("参数、事件与示例", "Parameters, events and examples")
+            "agent" -> WorkbenchText.text("对话与工具结论", "Conversation and tool results")
+            "runtime" -> if (data?.get("markdown") != null) WorkbenchText.text("工具分析结论", "Tool result")
+                else WorkbenchText.localize(task.label)
+            else -> WorkbenchText.localize(task.label)
+        }
+        val state = when (task.status) {
+            "queued", "running" -> if (task.progress > 0)
+                WorkbenchText.text("执行中 ${(task.progress.coerceIn(0.0, 1.0) * 100).toInt()}%",
+                    "Running ${(task.progress.coerceIn(0.0, 1.0) * 100).toInt()}%")
+                else WorkbenchText.text("执行中", "Running")
+            "incomplete" -> if (missing > 0) WorkbenchText.text("$missing 项未纳入", "$missing not covered")
+                else WorkbenchText.text("结果不完整", "Incomplete")
+            "failed" -> WorkbenchText.text("任务失败", "Failed")
+            "cancelled" -> WorkbenchText.text("已停止", "Stopped")
+            else -> status(task.status)
+        }
+        return "$base · $state"
+    }
+
     fun value(objectValue: JsonObject?, key: String): String {
         val value = objectValue?.get(key)?.takeUnless { it.isJsonNull } ?: return ""
         return if (value.isJsonPrimitive) value.asString else value.toString()

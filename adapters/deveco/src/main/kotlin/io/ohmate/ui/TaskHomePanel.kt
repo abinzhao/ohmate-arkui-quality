@@ -7,20 +7,32 @@ import java.awt.*
 import javax.swing.*
 
 /**
- * 原型首页：工程上下文、四个主任务、最近报告与宿主提示。
+ * 首页：工程上下文、四个主任务、最近报告与宿主提示。
  * 页面不预先要求模型或 Kit，也不重复绘制宿主工具窗标题栏。
  */
 class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Unit,
                     private val openTask: (QualityTask) -> Unit = {},
-                    private val reconnect: () -> Unit = {}) : JPanel(BorderLayout()) {
-    private val project = WorkbenchKit.label("", 9.5f, false, WorkbenchStyles.tertiary).apply { name = "ohmate.home-project" }
-    private val readiness = WorkbenchKit.label("", 9.5f, false, WorkbenchStyles.success).apply { name = "ohmate.home-ready" }
+                    private val reconnect: () -> Unit = {},
+                    private val openHistory: () -> Unit = {}) : JPanel(BorderLayout()) {
+    private val project = WorkbenchKit.label("", 11f, true, WorkbenchStyles.text).apply { name = "ohmate.home-project" }
+    private val projectMeta = WorkbenchKit.label("", 9.5f, false, WorkbenchStyles.tertiary)
+    private val readiness = JLabel("").apply {
+        font = WorkbenchStyles.font(9.5f); foreground = WorkbenchStyles.success; name = "ohmate.home-ready"
+    }
     /** Core 未启动时就近提供恢复入口，不再要求先进“更多”菜单。 */
     private val reconnectButton = WorkbenchKit.smallGhost(WorkbenchKit.text("重新连接", "Reconnect"),
         "refresh", "ohmate.home-reconnect", reconnect).apply { isVisible = false }
     private val recent = WorkbenchKit.vertical().apply { name = "ohmate.home-recent" }
-    private val recentSection = WorkbenchKit.section(
-        WorkbenchKit.text("最近报告", "Recent reports"), WorkbenchKit.text("自动保存在本机", "Stored locally"))
+    private val recentAll = WorkbenchKit.link(WorkbenchKit.text("查看全部", "View all"), "ohmate.home-recent-all", openHistory)
+    private val recentSection = object : JPanel(BorderLayout(JBUI.scale(8), 0)) {
+        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+        override fun getMinimumSize() = Dimension(0, preferredSize.height)
+    }.apply {
+        isOpaque = false; name = "ohmate.home-recent-header"
+        add(WorkbenchKit.label(WorkbenchKit.text("最近报告", "Recent reports"), 9.5f, true, WorkbenchStyles.tertiary),
+            BorderLayout.WEST)
+        add(recentAll, BorderLayout.EAST)
+    }
     private val column = WorkbenchKit.vertical()
 
     init {
@@ -43,17 +55,11 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
                 WorkbenchKit.text("连接设备，查看应用当前状态", "Connect a device and inspect the running app"),
                 "ohmate.home-runtime") { choose("runtime") })
         }
-        val context = object : JPanel(BorderLayout(JBUI.scale(6), 0)) {
+        val context = object : JPanel(BorderLayout(JBUI.scale(8), 0)) {
             override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
         }.apply {
             isOpaque = false; name = "ohmate.home-context-row"
-            add(object : JPanel(WrapLayout().apply { hgap = JBUI.scale(6); vgap = 0 }) {
-                override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
-            }.apply {
-                isOpaque = false
-                add(project); add(WorkbenchKit.label("·", 9.5f, false, WorkbenchStyles.tertiary))
-                add(WorkbenchKit.label(WorkbenchKit.text("本地可用", "Local"), 9.5f, false, WorkbenchStyles.tertiary))
-            }, BorderLayout.WEST)
+            add(WorkbenchKit.vertical(project, projectMeta), BorderLayout.CENTER)
             add(object : JPanel(WrapLayout().apply { hgap = JBUI.scale(6); vgap = 0 }) {
                 override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
             }.apply {
@@ -67,7 +73,7 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
             null, "ohmate.home-host-hint")
         column.apply {
             add(context)
-            add(WorkbenchKit.gap(10))
+            add(WorkbenchKit.gap(12))
             add(WorkbenchKit.lead(WorkbenchKit.text("从哪里开始？", "Where do you want to start?")))
             add(WorkbenchKit.gap(3))
             add(WorkbenchKit.description(WorkbenchKit.text(
@@ -75,9 +81,9 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
                 "Pick a task. Results jump back to the source line without configuring a model first.")))
             add(WorkbenchKit.gap(13))
             add(tasks)
-            add(WorkbenchKit.gap(14))
+            add(WorkbenchKit.gap(16))
             add(recentSection)
-            add(WorkbenchKit.gap(6))
+            add(WorkbenchKit.gap(5))
             add(recent)
             add(WorkbenchKit.gap(12))
             add(hosting)
@@ -97,8 +103,10 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
     }
 
     fun update(projectName: String, module: String, sdk: String, ready: Boolean, tasks: List<QualityTask>) {
-        project.text = listOf(projectName, module, sdk).filter { it.isNotBlank() }.joinToString(" · ")
+        project.text = projectName.ifBlank { WorkbenchKit.text("当前工程", "Current project") }
         project.toolTipText = project.text
+        projectMeta.text = listOf(module, sdk).filter { it.isNotBlank() }.joinToString(" · ")
+        projectMeta.isVisible = projectMeta.text.isNotBlank()
         readiness.text = if (ready) WorkbenchKit.text("本地检查就绪", "Local checks ready")
             else WorkbenchKit.text("Core 未启动", "Core stopped")
         readiness.foreground = if (ready) WorkbenchStyles.success else WorkbenchStyles.warning
@@ -108,12 +116,12 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
 
     fun updateRecent(tasks: List<QualityTask>) {
         recent.removeAll()
-        val reports = tasks.filter { !it.automatic }.take(2)
-        recentSection.isVisible = reports.isNotEmpty()
+        val reports = tasks.filter { !it.automatic && !it.archived }.take(3)
+        recentAll.isVisible = reports.isNotEmpty()
         if (reports.isEmpty()) {
             recent.add(WorkbenchKit.note("info", WorkbenchKit.text(
-                "还没有报告。运行一次检查或分析后，这里会保存结果。",
-                "No reports yet. A check or analysis will be kept here."), null, "ohmate.home-recent-empty"))
+                "运行一次检查或分析后，报告会自动保存在这里。",
+                "Run a check or analysis; the report is kept here automatically."), null, "ohmate.home-recent-empty"))
         } else {
             reports.forEach { recent.add(reportRow(it)) }
         }
@@ -121,12 +129,15 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
     }
 
     private fun reportRow(task: QualityTask) = object : JButton() {
+        private val chevron = JLabel(WorkbenchIcons.get("chevron-right", 12, WorkbenchStyles.tertiary))
         init {
             name = "ohmate.home-report-${task.result?.get("runId")?.asString ?: task.hashCode()}"
-            layout = BorderLayout(JBUI.scale(8), 0)
+            layout = BorderLayout(JBUI.scale(10), 0)
             isContentAreaFilled = false; isBorderPainted = false; isFocusPainted = false
             isOpaque = false; isRolloverEnabled = true
-            border = JBUI.Borders.empty(8)
+            border = JBUI.Borders.empty(9, 9)
+            cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+            val tone = QualityPresentation.color(task.status)
             add(WorkbenchKit.iconTile(
                 when (task.type) {
                     "scan", "governance" -> "scan"
@@ -134,20 +145,25 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
                     "docs" -> "book"
                     "agent" -> "spark"
                     else -> "activity"
-                }, WorkbenchStyles.muted, WorkbenchStyles.card, 25, 13), BorderLayout.WEST)
-            add(WorkbenchKit.vertical().apply {
-                add(QualityText(QualityPresentation.taskTitle(task), 11f, true).apply { foreground = WorkbenchStyles.text })
-                add(QualityText(QualityPresentation.taskMeta(task), 9.5f).apply { foreground = WorkbenchStyles.tertiary })
-            }, BorderLayout.CENTER)
-            add(WorkbenchKit.label(WorkbenchKit.formatClock(task.result?.get("finishedAt")?.asString), 9f, false,
-                WorkbenchStyles.tertiary), BorderLayout.EAST)
+                }, tone, WorkbenchStyles.card, 28, 14), BorderLayout.WEST)
+            add(WorkbenchKit.vertical(
+                QualityText(QualityPresentation.reportTitle(task), 11f, true).apply { foreground = WorkbenchStyles.text },
+                WorkbenchKit.gap(2),
+                QualityText(QualityPresentation.reportSummary(task), 9.5f).apply { foreground = WorkbenchStyles.tertiary }
+            ), BorderLayout.CENTER)
+            add(object : JPanel(BorderLayout(JBUI.scale(5), 0)) {
+                override fun getMaximumSize() = preferredSize
+            }.apply {
+                isOpaque = false
+                add(JLabel(WorkbenchKit.formatRecentTime(task.result?.get("finishedAt")?.asString)).apply {
+                    font = WorkbenchStyles.font(9f); foreground = WorkbenchStyles.tertiary
+                }, BorderLayout.CENTER)
+                add(chevron, BorderLayout.EAST)
+            }, BorderLayout.EAST)
             addActionListener { openTask(task) }
-            getAccessibleContext().accessibleName = "${QualityPresentation.taskTitle(task)} ${QualityPresentation.taskMeta(task)}"
-            toolTipText = QualityPresentation.taskMeta(task)
-            addMouseListener(object : java.awt.event.MouseAdapter() {
-                override fun mouseEntered(e: java.awt.event.MouseEvent) = repaint()
-                override fun mouseExited(e: java.awt.event.MouseEvent) = repaint()
-            })
+            getAccessibleContext().accessibleName = "${QualityPresentation.reportTitle(task)} ${QualityPresentation.reportSummary(task)}"
+            toolTipText = QualityPresentation.reportSummary(task)
+            WorkbenchKit.clickThrough(this)
         }
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
         override fun getMinimumSize() = Dimension(0, preferredSize.height)
@@ -156,7 +172,9 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
             copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
             if (model.isRollover) {
                 copy.color = WorkbenchStyles.surface
-                copy.fillRoundRect(0, 0, width, height, JBUI.scale(16), JBUI.scale(16))
+                copy.fillRoundRect(0, 0, width, height, JBUI.scale(14), JBUI.scale(14))
+                copy.color = WorkbenchStyles.line
+                copy.drawRoundRect(0, 0, width - 1, height - 1, JBUI.scale(14), JBUI.scale(14))
             }
             copy.dispose(); super.paintComponent(g)
         }

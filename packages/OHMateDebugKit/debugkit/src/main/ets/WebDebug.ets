@@ -17,6 +17,12 @@ export class WebDescriptor {
   page: string = '';
   selectedPage: string = '';
   enabled: boolean = false;
+  /** 仅控制 vConsole 是否随注入加载；关闭时仍转发页面控制台日志。 */
+  consoleEnabled: boolean = false;
+  /** 页面是否已通过 pageEnd 或启用补记进入可注入状态。 */
+  ready: boolean = false;
+  /** 调试采集生命周期是否已激活。 */
+  active: boolean = false;
   status: string = 'waiting';
   error: string = '';
 }
@@ -26,6 +32,7 @@ class WebSlot {
   descriptor: WebDescriptor = new WebDescriptor();
   ports: webview.WebMessagePort[] = [];
   generation: number = 0;
+  consoleEnabled: boolean = false;
   token: string = '';
   ready: boolean = false;
   tail: Promise<void> = Promise.resolve();
@@ -69,20 +76,55 @@ export class WebDebug {
     return Array.from(this.slots.values()).map((slot: WebSlot): WebDescriptor => {
       const result = new WebDescriptor(), d = slot.descriptor;
       result.id = d.id; result.label = d.label; result.page = d.page; result.selectedPage = d.selectedPage;
-      result.enabled = d.enabled; result.status = d.status; result.error = d.error;
+      result.enabled = d.enabled; result.consoleEnabled = d.consoleEnabled;
+      result.ready = slot.ready; result.active = this.active;
+      result.status = d.status; result.error = d.error;
       return result;
     });
   }
   pages(id: string): string[] { return this.slot(id).registration.authorizedPages.slice(); }
-  async configure(id: string, enabled: boolean, page: string = ''): Promise<void> {
+  async configure(id: string, enabled: boolean, page: string = '', consoleEnabled: boolean = false): Promise<void> {
     const slot = this.slot(id);
     if (page && !slot.registration.authorizedPages.includes(page)) { throw new Error('WEB_PAGE_NOT_AUTHORIZED'); }
     this.revoke(slot); slot.descriptor.enabled = enabled; slot.descriptor.selectedPage = page;
+    slot.consoleEnabled = consoleEnabled; slot.descriptor.consoleEnabled = consoleEnabled;
+    // 注册可能晚于首次 pageEnd；启用时按控制器当前 URL 补记就绪状态，避免一直停在 stopped。
+    if (enabled && !slot.ready) {
+      try {
+        const current: string = pageUrl(slot.registration.controller.getUrl());
+        if (current) { slot.descriptor.page = current; slot.ready = true; }
+      } catch (_) { /* 控制器未附着时保持未就绪，由下一次 pageEnd 恢复。 */ }
+    }
     await this.refresh(slot);
   }
   async setActive(active: boolean): Promise<void> {
     this.active = active;
     for (const slot of this.slots.values()) { this.revoke(slot); await this.refresh(slot); }
+  }
+  /** 页面内 vConsole 只做能力探测后的显隐/卸载，不执行任意脚本。 */
+  async console(id: string, action: string): Promise<string> {
+    if (action !== 'show' && action !== 'hide' && action !== 'destroy') { return 'unsupported'; }
+    const slot = this.slot(id);
+    if (!this.active || slot.descriptor.status !== 'mounted' || !slot.token || !slot.consoleEnabled) {
+      return 'unavailable';
+    }
+    try {
+      const result = await slot.registration.controller.runJavaScript(
+        '(function(){var api=window.__ohmateWeb;if(!api||api.token!==' + JSON.stringify(slot.token) +
+        '||typeof api.' + action + '!=="function")return "unsupported";' +
+        'try{var ok=api.' + action + '();if(ok===false)return "rejected:"+' +
+        '(typeof api.lastError==="function"?(api.lastError()||"unknown"):"unknown");return "ok";}' +
+        'catch(e){return "error:"+String((e&&e.message)||e).slice(0,120);}})()');
+      const text: string = typeof result === 'string' ? result : '';
+      // Some ArkWeb versions serialize the string result with surrounding JSON quotes.
+      const normalized: string = text.length > 1 && text.startsWith('"') && text.endsWith('"') ?
+        text.slice(1, -1) : text;
+      if (normalized !== 'ok') { slot.descriptor.error = (normalized || 'empty-result').slice(0, 512); }
+      return normalized || 'error';
+    } catch (error) {
+      slot.descriptor.error = errorText(error as Error).slice(0, 512);
+      return 'error';
+    }
   }
   /** Forward Web.onPageBegin and the host's SPA route boundary here before allowing the next page. */
   pageBegin(id: string): void {
@@ -140,17 +182,23 @@ export class WebDebug {
       (slot.descriptor.selectedPage && slot.descriptor.selectedPage !== page)) {
       slot.descriptor.status = 'out-of-scope'; return;
     }
-    if (!this.script) {
-      const decoder = util.TextDecoder.create('utf-8');
-      this.script = decoder.decodeToString(await this.context.resourceManager.getRawFileContent('ohmate-vconsole.js'));
+    const decoder = util.TextDecoder.create('utf-8');
+    if (!this.bootstrap) {
       this.bootstrap = decoder.decodeToString(await this.context.resourceManager.getRawFileContent('ohmate-web-bootstrap.js'));
+    }
+    // vConsole 只在开关打开时加载，关闭时保留轻量日志桥接。
+    if (slot.consoleEnabled && !this.script) {
+      this.script = decoder.decodeToString(await this.context.resourceManager.getRawFileContent('ohmate-vconsole.js'));
     }
     if (generation !== slot.generation || pageUrl(controller.getUrl()) !== page) { return; }
     const token = 'ohmate-' + util.generateRandomUUID(true);
-    const script = '(function(){if(window!==window.top||location.href.split(/[?#]/)[0]!==' + JSON.stringify(page) +
-      ')return "scope-denied";var prior=window.VConsole;var module=undefined,exports=undefined,define=undefined;' + this.script +
-      ';window.__ohmateVConsole=window.VConsole;window.VConsole=prior;return (' + this.bootstrap + ')(' +
-      JSON.stringify(token) + ',' + JSON.stringify(page) + ',' + JSON.stringify(slot.registration.traceId) + ');})()';
+    const scope = '(function(){if(window!==window.top||location.href.split(/[?#]/)[0]!==' + JSON.stringify(page) +
+      ')return "scope-denied";';
+    const vconsole = slot.consoleEnabled ? 'var prior=window.VConsole;var module=undefined,exports=undefined,define=undefined;' +
+      this.script + ';window.__ohmateVConsole=window.VConsole;window.VConsole=prior;' : '';
+    const script = scope + vconsole + 'return (' + this.bootstrap + ')(' +
+      JSON.stringify(token) + ',' + JSON.stringify(page) + ',' + JSON.stringify(slot.registration.traceId) +
+      ',' + (slot.consoleEnabled ? 'true' : 'false') + ');})()';
     const result = await controller.runJavaScript(script);
     if (generation !== slot.generation || pageUrl(controller.getUrl()) !== page) { return; }
     if (!result.includes('mounted')) { throw new Error('WEB_INJECTION_' + result.slice(0, 80)); }

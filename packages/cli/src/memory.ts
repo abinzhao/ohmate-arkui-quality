@@ -1,10 +1,11 @@
-import { ConfigStore, ProjectMemory, redactValue } from '@ohmate/agent-runtime';
+import { ConfigStore, ProjectMemory, projectLearnings, redactValue } from '@ohmate/agent-runtime';
 import type { CliHost } from './host.js';
 import { integer, type Command } from './arguments.js';
 import { outcome, type CliIO } from './io.js';
 
 export async function memoryCommand(command: Command, host: CliHost, io: CliIO) {
   const memory = new ProjectMemory(host.root);
+  if (command.name === 'memory learnings') return outcome({ learnings: await projectLearnings(host.root) });
   if (command.name === 'memory show') {
     const config = await new ConfigStore(host.root).read(), { userContext: _text, ...snapshot } = await memory.resolve([], config);
     return outcome({ ...snapshot, memory: config.memory, globalRules: config.globalRules, rules: config.rules,

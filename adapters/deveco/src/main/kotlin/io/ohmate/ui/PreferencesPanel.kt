@@ -6,6 +6,7 @@ import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextArea
 import com.intellij.util.ui.JBUI
 import io.ohmate.service.OhmatePreferences
+import io.ohmate.service.UiPreferences
 import java.awt.*
 import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
@@ -13,11 +14,17 @@ import java.util.UUID
 import javax.swing.*
 import javax.swing.filechooser.FileNameExtensionFilter
 
-class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.util.concurrent.CompletableFuture<OhmatePreferences.Options>,
+class PreferencesPanel @JvmOverloads constructor(private val save: (OhmatePreferences.Options) -> java.util.concurrent.CompletableFuture<OhmatePreferences.Options>,
                        discover: () -> Unit,
                        private val toolAction: (String) -> Unit = {},
                        private val probe: (JsonObject) -> java.util.concurrent.CompletableFuture<JsonObject> =
-                           { java.util.concurrent.CompletableFuture.failedFuture(IllegalStateException("连接测试不可用")) }) : JPanel(BorderLayout()) {
+                           { java.util.concurrent.CompletableFuture.failedFuture(IllegalStateException("连接测试不可用")) },
+                       private val onToggleUi: (String, Boolean) -> Unit = { _, _ -> },
+                       private val onDefaultScope: (String) -> Unit = {},
+                       private val onRetention: (Int) -> Unit = {},
+                       private val onClearRecords: () -> Unit = {},
+                       private val onResetSettings: () -> Unit = {},
+                       private val onReloadLearnings: () -> Unit = {}) : JPanel(BorderLayout()) {
     private fun text(zh: String, en: String) = WorkbenchText.text(zh, en)
     private fun input(id: String) = object : JTextField() {
         override fun updateUI() { super.updateUI(); font = WorkbenchStyles.font(12f) }
@@ -99,6 +106,23 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
     private val globalRulesHost = JPanel(BorderLayout())
     private val rulesHost = JPanel(BorderLayout())
     private val ruleTitle = input("ohmate.settings-rule-title")
+    /** 单一设置页的“常规”页签：外观、检查、AI、数据与关于。 */
+    private val generalAuto = WorkbenchSwitch(text("保存文件时自动检查", "Check on save"), "ohmate.settings-general-auto")
+    private val generalNotify = WorkbenchSwitch(text("检查完成后提醒", "Notify when finished"), "ohmate.settings-general-notify")
+    private val generalAi = WorkbenchSwitch(text("使用 AI 解释与复核", "Use AI for explanations"), "ohmate.settings-general-ai")
+    private val generalScope = WorkbenchKit.segment(
+        listOf("file" to text("当前文件", "Current file"), "project" to text("整个工程", "Whole project"),
+            "changed" to text("本次修改", "Recent changes")),
+        "project", "ohmate.settings-general-scope") { onDefaultScope(it) }
+    private val generalRetention = WorkbenchKit.segment(
+        listOf("7" to text("7 天", "7 days"), "30" to text("30 天", "30 days"), "90" to text("90 天", "90 days")),
+        "30", "ohmate.settings-general-retention") { onRetention(it.toIntOrNull() ?: 30) }
+    private val generalModel = QualityText("", 10.5f).apply { foreground = WorkbenchStyles.muted; name = "ohmate.settings-general-model" }
+    private val generalProject = QualityText("", 9.5f).apply { foreground = WorkbenchStyles.tertiary; name = "ohmate.settings-general-project" }
+    private val generalVersion = QualityText("", 10.5f).apply { foreground = WorkbenchStyles.muted }
+    private val learningsSummary = WorkbenchStyles.note("").apply { name = "ohmate.settings-learnings" }
+    private var generalUi = UiPreferences.Options()
+    private var syncingSwitch = false
     private val nodePathRow = SettingsPathRow(text("Node 运行路径", "Node runtime path"), "",
         "ohmate.settings-node-clear", "ohmate.settings-node-edit", { change { nodePath = "" } }, { choosePath("node") })
     private val cliPathRow = SettingsPathRow(text("DevEco CLI 路径", "DevEco CLI path"), "",
@@ -178,6 +202,87 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
         add(WorkbenchColumn(body, WorkbenchTokens.contentWidth + 40), BorderLayout.CENTER)
         addModelButton = WorkbenchStyles.primary(WorkbenchStyles.button(text("新增模型", "Add model"), "ohmate.settings-model-add") { editModel(null) })
         disableModelButton = WorkbenchStyles.button(text("不使用模型", "No model"), "ohmate.settings-model-disable") { change { activeModelId = "" } }
+
+        section("general", text("常规", "General"), "") { page ->
+            page.add(SettingsSection(text("外观", "Appearance"),
+                text("跟随 DevEco 的主题、字号与界面语言。", "Follows the DevEco theme, font size and language."))); gap(page)
+            page.add(fullWidth(SettingsCard().apply {
+                addRow(SettingsRow(text("主题", "Theme"),
+                    text("由 DevEco 统一管理，不单独保存主题。", "Managed by DevEco; no separate theme is stored."),
+                    WorkbenchStyles.tag(text("跟随 DevEco", "Follow DevEco"), WorkbenchStyles.tertiary)))
+            })); gap(page)
+
+            page.add(SettingsSection(text("检查", "Checks"),
+                text("常用选项会自动保存，不需要手动确认。", "Common options save automatically."))); gap(page)
+            page.add(fullWidth(SettingsCard().apply {
+                addRow(SettingsRow(text("保存文件时自动检查", "Check automatically on save"),
+                    text("保存后检查当前文件，不打断编辑。", "Check the current file after save without interrupting editing."),
+                    generalAuto))
+                addRow(SettingsRow(text("检查完成后提醒", "Notify when a check finishes"),
+                    text("完成后在右下角提示结果，不弹窗。", "Show a result notification without a dialog."),
+                    generalNotify))
+                addRow(SettingsRow(text("默认检查范围", "Default check scope"),
+                    text("打开检查页时默认选中的范围。", "Scope selected when the check page opens."),
+                    generalScope))
+            })); gap(page)
+
+            page.add(SettingsSection(text("AI 辅助", "AI assistance"),
+                text("可选能力；未配置模型时仍使用本地规则。", "Optional; local rules work without a model."))); gap(page)
+            page.add(fullWidth(SettingsCard().apply {
+                addRow(SettingsRow(text("使用 AI 解释与复核", "Use AI for explanations"),
+                    text("只发送你确认的内容；默认关闭。", "Sends only confirmed content; off by default."),
+                    generalAi))
+                addRow(SettingsRow(text("模型服务", "Model service"), "", JPanel(BorderLayout(0, JBUI.scale(4))).apply {
+                    isOpaque = false
+                    add(generalModel, BorderLayout.CENTER)
+                    add(WorkbenchKit.smallGhost(text("管理", "Manage"), "settings", "ohmate.settings-general-models") {
+                        sections["models"]?.let { tabs.selectedIndex = it }
+                    }, BorderLayout.EAST)
+                }))
+            })); gap(page)
+
+            page.add(SettingsSection(text("数据与隐私", "Data and privacy"),
+                text("报告与分析记录默认只保存在本机。", "Reports and analysis records stay on this machine by default."))); gap(page)
+            page.add(fullWidth(SettingsCard().apply {
+                addRow(SettingsRow(text("报告保留时间", "Report retention"),
+                    text("超过时间的本地报告会自动清理。", "Older local reports are removed automatically."),
+                    generalRetention))
+                addRow(SettingsRow(text("清理本地记录", "Clear local records"),
+                    text("删除检查报告和分析缓存，不影响工程代码。", "Remove check reports and analysis caches without touching project code."),
+                    WorkbenchStyles.button(text("清理", "Clear"), "ohmate.settings-general-clear") {
+                        val confirmed = JOptionPane.showConfirmDialog(this@PreferencesPanel,
+                            text("确定清理本机检查报告和分析缓存？此操作不可撤销。", "Remove local check reports and analysis caches? This cannot be undone."),
+                            text("清理本地记录", "Clear local records"), JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION
+                        if (confirmed) onClearRecords()
+                    }))
+                addRow(SettingsRow(text("恢复默认", "Restore defaults"),
+                    text("恢复自动检查、提醒、检查范围与 AI 辅助设置。", "Restore automatic checks, notifications, scope and AI assistance."),
+                    WorkbenchStyles.button(text("恢复", "Restore"), "ohmate.settings-general-reset") {
+                        val confirmed = JOptionPane.showConfirmDialog(this@PreferencesPanel,
+                            text("确定恢复所有设置为默认值？", "Restore all settings to defaults?"),
+                            text("恢复默认设置", "Restore defaults"), JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION
+                        if (confirmed) onResetSettings()
+                    }))
+            })); gap(page)
+            page.add(WorkbenchStyles.note(text("检查报告和调试数据默认只保存在本机，不会上传。",
+                "Reports and debug data stay on this machine and are not uploaded."))); gap(page)
+
+            page.add(SettingsSection(text("关于", "About"), "")); gap(page)
+            generalVersion.text = "OHMate " + (com.intellij.ide.plugins.PluginManagerCore.getPlugin(
+                com.intellij.openapi.extensions.PluginId.getId("io.ohmate.arkui.quality"))?.version ?: "0.1.0")
+            page.add(fullWidth(SettingsCard().apply {
+                addRow(SettingsRow("OHMate", text("本地代码检查与调试助手。", "Local code checking and debugging assistant."),
+                    WorkbenchStyles.tag(text("本地运行", "Local"), WorkbenchStyles.success)))
+                addRow(settingsFullWidth(JPanel(BorderLayout(0, JBUI.scale(3))).apply {
+                    isOpaque = false; border = JBUI.Borders.empty(10, 12)
+                    add(QualityText(text("当前工程", "Current project"), 12f).apply { foreground = WorkbenchStyles.text }, BorderLayout.NORTH)
+                    add(generalProject, BorderLayout.CENTER)
+                }))
+                addRow(SettingsRow(text("版本", "Version"), "", generalVersion))
+            })); gap(page)
+            page.add(WorkbenchStyles.note(text("设置会自动保存，下次打开继续生效。",
+                "Settings save automatically and apply next time.")))
+        }
 
         section("models", text("模型", "Models"), "", addModelButton) { page ->
             page.add(summary); gap(page)
@@ -260,7 +365,28 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
         modelChoice.addActionListener {
             if (!loading) { restoreEditors(); refreshSummary() }
         }
-        auto.addItemListener { if (!loading) change { automatic = auto.isSelected } }
+        auto.addItemListener {
+            if (loading || syncingSwitch) return@addItemListener
+            syncingSwitch = true
+            generalAuto.isSelected = auto.isSelected
+            syncingSwitch = false
+            change { automatic = auto.isSelected }
+        }
+        generalAuto.addItemListener {
+            if (loading || syncingSwitch) return@addItemListener
+            syncingSwitch = true
+            auto.isSelected = generalAuto.isSelected
+            syncingSwitch = false
+            change { automatic = generalAuto.isSelected }
+        }
+        generalNotify.addItemListener {
+            if (!loading && it.stateChange == java.awt.event.ItemEvent.ITEM_STATE_CHANGED)
+                onToggleUi("notifyOnDone", generalNotify.isSelected)
+        }
+        generalAi.addItemListener {
+            if (!loading && it.stateChange == java.awt.event.ItemEvent.ITEM_STATE_CHANGED)
+                onToggleUi("aiAssist", generalAi.isSelected)
+        }
         buildMode.addActionListener { if (!loading) change { buildMode = this@PreferencesPanel.buildMode.selectedItem.toString() } }
         debugKitRequest.addActionListener { if (!loading) change { debugKitRequest = this@PreferencesPanel.debugKitRequest.selectedItem.toString() } }
         memoryEnabled.addItemListener { if (!loading) change { memoryEnabled = this@PreferencesPanel.memoryEnabled.isSelected } }
@@ -352,9 +478,22 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
             page.add(WorkbenchStyles.note(text("仅保存在当前工程 · 最多 16 KiB · 确认后自动保存",
                 "This project only · Up to 16 KiB · Saved on confirmation")))
             page.add(settingsStatus)
-            if (id == "memory") page.add(actions(WorkbenchStyles.button(text("改进候选", "Candidates"), "ohmate.settings-evolution") {
-                toolAction("evolution")
-            }))
+            if (id == "memory") {
+                page.add(SettingsSection(text("工程经验", "Project learnings"),
+                    text("从本机历史报告自动积累，用于问题定位与解释；不会改变确定性规则，也不会上传。",
+                        "Learned locally from past reports for localization and explanations; deterministic rules and uploads are unchanged."))); gap(page)
+                page.add(fullWidth(SettingsCard().apply {
+                    add(SettingsRow(text("已积累的经验", "Learned locally"), "", WorkbenchStyles.button(text("刷新", "Refresh"),
+                        "ohmate.settings-learnings-refresh") { onReloadLearnings() }))
+                    add(settingsFullWidth(JPanel(BorderLayout()).apply {
+                        isOpaque = false; border = JBUI.Borders.empty(10, 12)
+                        add(learningsSummary, BorderLayout.CENTER)
+                    }))
+                })); gap(page)
+                page.add(actions(WorkbenchStyles.button(text("改进候选", "Candidates"), "ohmate.settings-evolution") {
+                    toolAction("evolution")
+                }))
+            }
         }
     }
     private fun rulesSection() {
@@ -531,6 +670,13 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
             modelChoice.selectedItem = options.models.firstOrNull { it.id == selectedId }
                 ?: options.activeModel() ?: options.models.firstOrNull()
             auto.isSelected = options.automatic; memoryEnabled.isSelected = options.memoryEnabled
+            generalAuto.isSelected = options.automatic
+            generalNotify.isSelected = generalUi.notifyOnDone; generalAi.isSelected = generalUi.aiAssist
+            selectSegment(generalScope, generalUi.defaultScope)
+            selectSegment(generalRetention, generalUi.reportRetentionDays.toString())
+            val active = options.activeModel()
+            generalModel.text = if (active == null) text("未配置模型；本地检查仍可使用。", "No model configured; local checks still work.")
+                else text("当前使用 ${active.name.ifBlank { active.model }}", "Using ${active.name.ifBlank { active.model }}")
             buildMode.selectedItem = options.buildMode; debugKitRequest.selectedItem = options.debugKitRequest
             rulesLength.selectedIndex = if (options.rulesLength == "compact") 1 else 0
             restoreEditors()
@@ -919,6 +1065,58 @@ class PreferencesPanel(private val save: (OhmatePreferences.Options) -> java.uti
             text("模型名称、地址与 ID 不能含控制字符", "Model fields must not contain control characters.")
         "模型不存在，请重新选择" -> text("模型不存在，请重新选择", "Select an existing model.")
         else -> WorkbenchText.localize(text("配置无效或保存失败，草稿已保留", "Invalid settings or save failed. Your draft is retained."))
+        }
+    }
+
+    /** 常规页签由控制器在刷新时同步；不覆盖未保存的表单草稿。 */
+    fun updateGeneral(options: OhmatePreferences.Options, sdk: String, configured: Boolean,
+                      ui: UiPreferences.Options, projectName: String) {
+        if (state.dirty()) return
+        generalUi = ui
+        loading = true
+        try {
+            generalAuto.isSelected = options.automatic
+            auto.isSelected = options.automatic
+            generalNotify.isSelected = ui.notifyOnDone
+            generalAi.isSelected = ui.aiAssist
+            memoryEnabled.isSelected = options.memoryEnabled
+            selectSegment(generalScope, ui.defaultScope)
+            selectSegment(generalRetention, ui.reportRetentionDays.toString())
+            val model = options.activeModel()
+            generalModel.text = if (model == null) text("未配置模型；本地检查仍可使用。", "No model configured; local checks still work.")
+                else text("当前使用 ${model.name.ifBlank { model.model }}", "Using ${model.name.ifBlank { model.model }}")
+            generalProject.text = listOf(projectName, sdk,
+                if (configured) "" else text("工程配置待检查", "Project configuration not inspected"))
+                .filter { it.isNotBlank() }.joinToString(" · ")
+                .ifBlank { text("未读取工程信息", "Project information unavailable") }
+        } finally { loading = false }
+        revalidate(); repaint()
+    }
+
+    /** 工程经验摘要只读展示；学习记录由后台分析任务维护。 */
+    fun updateLearnings(value: JsonObject?) {
+        val runs = value?.get("runs")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0
+        if (runs <= 0) {
+            learningsSummary.text = text(
+                "尚未积累工程经验。完成一次检查或故障分析后，这里会自动汇总常见规则与文件。",
+                "No project learnings yet. A completed check or fault analysis builds this summary automatically.")
+            return
+        }
+        val rules = value?.getAsJsonArray("rules")?.mapNotNull { item ->
+            val rule = item.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+            val id = rule.get("ruleId")?.takeIf { it.isJsonPrimitive }?.asString ?: return@mapNotNull null
+            id to (rule.get("count")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0)
+        }.orEmpty().take(3)
+        val top = rules.joinToString(text("、", ", ")) { "${it.first} ×${it.second}" }
+        learningsSummary.text = text(
+            "已从 $runs 份本机报告积累经验${if (top.isBlank()) "" else "；常见规则：$top"}。仅用于解释和定位参考，不改变扫描结论。",
+            "Learned from $runs local reports${if (top.isBlank()) "" else "; common rules: $top"}. Used only for explanations and localization, not scan results.")
+    }
+
+    private fun selectSegment(panel: JComponent, key: String) {
+        panel.components.filterIsInstance<SegmentChoice>().forEach {
+            it.isSelected = it.name?.endsWith("-$key") == true
+            it.repaint()
         }
     }
 

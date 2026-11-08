@@ -60,7 +60,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         isVisible = false; putClientProperty("ohmate.ghost", false); putClientProperty("ohmate.round", true)
         putClientProperty("ohmate.compact", Dimension(30, 30))
     }
-    /** 原型 composer-toolbar：附件、/ 任务、@ 文件在左侧；模型、AI 与发送在右侧。 */
+    /** 输入区工具条：附件、/ 任务、@ 文件在左侧；模型、AI 与发送在右侧。 */
     private val attach = WorkbenchStyles.icon(WorkbenchIcons.get("attachment", 14, WorkbenchStyles.muted),
         WorkbenchText.text("导入日志或文本副本", "Import a log or text copy"), "ohmate.attach") {}
     private val slash = glyphButton("/", WorkbenchText.text("任务命令", "Task commands"), "ohmate.slash")
@@ -70,7 +70,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         toolTipText = WorkbenchText.text("AI 复核由模型配置决定；未配置时保持本地规则",
             "AI review follows the model configuration; local rules stay in effect when none is configured")
     }
-    /** 原型 scope-chip：显示分析范围（当前工程 / 所选产品），点击打开范围菜单。 */
+    /** 范围 chip：显示分析范围（当前工程 / 所选产品），点击打开范围菜单。 */
     val scope = WorkbenchStyles.button(WorkbenchText.text("当前工程", "This project"), "ohmate.project-scope") { projectMenu(scopeAnchor()) }.apply {
         icon = WorkbenchIcons.get("folder", 13, WorkbenchStyles.accent); iconTextGap = JBUI.scale(5)
         putClientProperty("ohmate.link", true); putClientProperty("ohmate.round", true)
@@ -179,7 +179,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             font = WorkbenchStyles.font(10.5f)
         }
         override fun paintComponent(g: Graphics) {
-            // 原型 model-trigger：平时为文字样式，展开时浅蓝底；键盘焦点保留可见描边。
+            // 模型触发器：平时为文字样式，展开时浅蓝底；键盘焦点保留可见描边。
             val copy = g.create() as Graphics2D
             copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
             if (isPopupVisible) {
@@ -235,12 +235,13 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         }, BorderLayout.NORTH)
         inputRow.add(tags, BorderLayout.NORTH); inputRow.add(commandHost, BorderLayout.WEST)
         inputRow.add(inputScroll, BorderLayout.CENTER); add(inputRow, BorderLayout.CENTER)
-        // 原型 composer-toolbar：左侧附件 / 命令 / 文件，右侧模型、AI 与发送；窄宽度时模型单独占一行。
+        // 输入区工具条：左侧附件 / 命令 / 文件，右侧模型、AI 与发送；窄宽度时模型单独占一行。
         val leading = listOf<JComponent>(attach, slash, mention)
         val gap = { JBUI.scale(4) }
         val bottom = object : JPanel(null) {
-            private fun trailingWidth() = send.preferredSize.width + ai.preferredSize.width + gap() +
-                if (stop.isVisible) stop.preferredSize.width + gap() else 0
+            private fun trailingWidth() = send.preferredSize.width + gap() +
+                (if (stop.isVisible) stop.preferredSize.width + gap() else 0) +
+                (if (ai.isVisible) ai.preferredSize.width + gap() else 0)
             private fun visibleLeading(): List<JComponent> = leading.filter { it.isVisible }
             private fun separateModelRow(available: Int): Boolean {
                 val readable = minOf(model.preferredSize.width,
@@ -261,8 +262,13 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             override fun doLayout() {
                 val padding = insets
                 val right = width - padding.right
-                val separate = separateModelRow(right - padding.left)
                 val visible = visibleLeading()
+                val availableWidth = right - padding.left
+                // 极窄窗口优先保留附件、命令、文件与发送；AI 状态chip 可隐藏，避免与发送区重叠。
+                val essential = visible.sumOf { it.preferredSize.width } + gap() * visible.size +
+                    send.preferredSize.width + JBUI.scale(12)
+                ai.isVisible = availableWidth >= essential + ai.preferredSize.width + gap()
+                val separate = separateModelRow(availableWidth)
                 val rowTop = padding.top + if (separate) model.preferredSize.height + JBUI.scale(6) else 0
                 val rowHeight = height - rowTop - padding.bottom
                 fun place(component: JComponent, x: Int, width: Int = component.preferredSize.width) = component.setBounds(
@@ -368,7 +374,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         val copy = g.create() as Graphics2D
         copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
         val arc = JBUI.scale(48)
-        // 原型 input-shadow：输入卡片下方一层柔和投影，深色主题下更淡。
+        // 输入卡片投影：输入卡片下方一层柔和投影，深色主题下更淡。
         copy.color = WorkbenchTokens.shadow
         copy.fillRoundRect(1, JBUI.scale(3), width - 2, height - JBUI.scale(3), arc, arc)
         copy.color = WorkbenchStyles.input

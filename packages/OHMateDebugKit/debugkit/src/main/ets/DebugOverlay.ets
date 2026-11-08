@@ -58,8 +58,8 @@ class OverlayState {
     this.x = point.x; this.y = point.y;
   }
   panelHeight(): number {
-    const available = Math.max(0, this.bounds.height - this.bounds.top - this.bounds.bottom);
-    return this.panel.fullScreen ? available : Math.min(available, Math.max(320, available * 0.7));
+    // 面板默认占满宿主可用高度；键盘弹出时由 avoidAreaChange 重新收敛。
+    return Math.max(0, this.bounds.height - this.bounds.top - this.bounds.bottom);
   }
 }
 
@@ -72,7 +72,7 @@ struct OverlayView {
         Column()
           .width(this.state.selected.width).height(this.state.selected.height)
           .position({ x: this.state.selected.x, y: this.state.selected.y })
-          .border({ width: 2, color: '#387AF5' }).backgroundColor('#18387AF5')
+          .border({ width: 2, color: $r('sys.color.background_emphasize') }).backgroundColor('#1A387AF5')
           .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
       }
       // Mount on first open, then preserve native scroll positions, drafts and the navigation stack.

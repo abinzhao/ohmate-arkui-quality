@@ -7,6 +7,8 @@ import type { ToolRegistry } from '../tools/registry.js';
 import { contextReasons, privateContext, type ContextKind, type ContextMetadata, type ContextSetting } from './metadata.js';
 import { memoryEnvironment } from './environment.js';
 import { evolutionMemory } from '../evolution/active.js';
+import { projectInstructions, type ProjectInstructionFile } from './project-files.js';
+import { projectLearnings, type ProjectLearnings } from './learnings.js';
 
 const RULES_BUDGET = 16384;
 const COMPACT_GLOBAL_LIMIT = 2048;
@@ -39,6 +41,8 @@ export interface ContextView {
 }
 export interface MemorySnapshot {
   identity: string; configRevision: number; contexts: Record<ContextKind, ContextView>;
+  projectFiles: { files: ProjectInstructionFile[]; injected: boolean; truncated: boolean };
+  learnings: ProjectLearnings & { injected: boolean };
   evolution?: Awaited<ReturnType<typeof evolutionMemory>>['snapshot'];
 }
 export interface MemoryReviewPlan {
@@ -69,6 +73,18 @@ export class ProjectMemory {
     const rules = contexts.rules.status === 'active' ? redact(composeRulesText(config.rules)) : '';
     const composed = composeRules(config, rules);
     if (composed) userContext.rules = composed;
+    // 对齐成熟 Agent 产品：工程约定文件与本地历史经验都进入参考上下文，
+    // 但只作为数据，不授予权限，也不替换确定性扫描结论。
+    const instructions = await projectInstructions(this.root);
+    const learned = await projectLearnings(this.root);
+    if (instructions.text || learned.text) {
+      const combined = [userContext.memory, instructions.text, learned.text].filter(Boolean).join('\n\n');
+      userContext.memory = Buffer.byteLength(combined) <= 16384 ? combined : clipBytes([
+        userContext.memory ? clipBytes(userContext.memory, 8192) : '',
+        instructions.text ? clipBytes(instructions.text, 6144) : '',
+        learned.text ? clipBytes(learned.text, 2048) : ''
+      ].filter(Boolean).join('\n\n'), 16384);
+    }
     const evolution = await evolutionMemory(this.root, config, snapshots);
     if (evolution.text) {
       const combined = [userContext.memory, evolution.text].filter(Boolean).join('\n\n');
@@ -77,8 +93,14 @@ export class ProjectMemory {
       else evolution.snapshot.candidates = evolution.snapshot.candidates.filter(c => c.kind !== 'memory');
     }
     evolution.snapshot.identity = stableHash({ ...evolution.snapshot, identity: undefined });
-    return { configRevision: config.revision, contexts, userContext, evolution: evolution.snapshot,
-      identity: stableHash({ configRevision: config.revision, contexts, environment, userContext, evolution: evolution.snapshot }) };
+    const projectFiles = { files: instructions.files, injected: Boolean(instructions.text), truncated: instructions.truncated };
+    const learnings = { ...learned, injected: Boolean(learned.text) };
+    return { configRevision: config.revision, contexts, userContext, projectFiles, learnings,
+      evolution: evolution.snapshot,
+      identity: stableHash({ configRevision: config.revision, contexts, environment, userContext,
+        projectFiles: instructions.files,
+        learnings: { runs: learned.runs, updatedAt: learned.updatedAt, rules: learned.rules },
+        evolution: evolution.snapshot }) };
   }
   async review(kind: ContextKind, revision: number, files?: string[]) {
     if (!['memory', 'rules'].includes(kind)) throw Error('CONTEXT_KIND');

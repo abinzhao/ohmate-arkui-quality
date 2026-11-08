@@ -37,6 +37,18 @@ interface HarCreator { name: string; version: string }
 interface HarLog { version: string; creator: HarCreator; entries: HarEntry[] }
 interface HarFile { log: HarLog }
 
+/** 导入侧只做字段存在性与范围校验，缺失字段按空处理，不补造协议信息。 */
+interface HarImportNameValue { name?: string; value?: string }
+interface HarImportPostData { text?: string }
+interface HarImportContent { text?: string }
+interface HarImportRequest { method?: string; url?: string; headers?: HarImportNameValue[]; postData?: HarImportPostData }
+interface HarImportResponse { status?: number; headers?: HarImportNameValue[]; content?: HarImportContent }
+interface HarImportEntry {
+  startedDateTime?: string; time?: number; request?: HarImportRequest; response?: HarImportResponse;
+}
+interface HarImportLog { version?: string; entries?: HarImportEntry[] }
+interface HarImportFile { log?: HarImportLog }
+
 function headers(input: HeaderEntry[], sanitize: boolean): HeaderEntry[] {
   return input.slice(0, 64).map((entry: HeaderEntry): HeaderEntry => {
     return { key: entry.key.slice(0, 128), value: sanitize &&
@@ -60,6 +72,54 @@ function harHeaders(input: HeaderEntry[]): HarNameValue[] {
 }
 function mimeType(input: HeaderEntry[]): string {
   return input.find((header: HeaderEntry) => header.key.toLowerCase() === 'content-type')?.value ?? '';
+}
+function decodePart(value: string): string {
+  try { return decodeURIComponent(value); } catch (_) { return value; }
+}
+// HAR 1.2 queryString 只从真实 URL 推导，不补造缺失参数。
+function queryPairs(url: string): HarNameValue[] {
+  const start = url.indexOf('?');
+  if (start < 0) { return []; }
+  const end = url.indexOf('#', start);
+  const query = url.slice(start + 1, end < 0 ? url.length : end);
+  const pairs: HarNameValue[] = [];
+  for (const part of query.split('&')) {
+    if (pairs.length >= 64) { break; }
+    if (!part) { continue; }
+    const split = part.indexOf('=');
+    pairs.push({ name: decodePart(split < 0 ? part : part.slice(0, split)),
+      value: decodePart(split < 0 ? '' : part.slice(split + 1)) });
+  }
+  return pairs;
+}
+// 敏感头已脱敏为 [redacted]，此时不把它解析成伪造的 Cookie 键值。
+function cookiePairs(input: HeaderEntry[], headerName: string): HarNameValue[] {
+  const pairs: HarNameValue[] = [];
+  for (const header of input) {
+    if (header.key.toLowerCase() !== headerName || pairs.length >= 32) { continue; }
+    if (header.value === '[redacted]') { continue; }
+    for (const part of header.value.split(';')) {
+      if (pairs.length >= 32) { break; }
+      const entry = part.trim();
+      const split = entry.indexOf('=');
+      if (split <= 0) { continue; }
+      pairs.push({ name: entry.slice(0, split), value: entry.slice(split + 1) });
+    }
+  }
+  return pairs;
+}
+function bodyBytes(body: string): number { return body ? byteLength(body) : 0; }
+/** 导入头只保留合法名值，超限截断，非法行丢弃而不是整份失败。 */
+function importHeaders(input: HarImportNameValue[] | undefined): HeaderEntry[] {
+  const result: HeaderEntry[] = [];
+  if (!input || !Array.isArray(input)) { return result; }
+  for (const entry of input) {
+    if (result.length >= 64) { break; }
+    if (!entry || typeof entry.name !== 'string' || typeof entry.value !== 'string') { continue; }
+    if (!/^[A-Za-z0-9-]{1,128}$/.test(entry.name) || /[\r\n]/.test(entry.value)) { continue; }
+    result.push({ key: entry.name, value: entry.value.slice(0, 8192) });
+  }
+  return result;
 }
 function copyRecord(input: NetworkRecord, sanitize: boolean = false): NetworkRecord {
   const copy = new NetworkRecord();
@@ -252,8 +312,56 @@ export class Network {
       (!filter?.path || record.request.url.includes(filter.path))).map((record: NetworkRecord) => copyRecord(record));
   }
   setCollecting(collecting: boolean): void { this.generation++; this.collecting = collecting; }
+  /** 导入外部 HAR 1.x：只登记为历史记录，来源标记 har，不重放、不注册适配器。 */
+  importHar(text: string): number {
+    if (this.disposed) { throw new Error('NETWORK_DISPOSED'); }
+    if (byteLength(text) > 8388608) { throw new Error('HAR_LIMIT'); }
+    let file: HarImportFile;
+    try { file = JSON.parse(text) as HarImportFile; } catch (_) { throw new Error('HAR_FORMAT'); }
+    const log = file.log;
+    const entries = log?.entries;
+    if (!log || typeof log.version !== 'string' || !log.version.startsWith('1.') || !Array.isArray(entries)) {
+      throw new Error('HAR_FORMAT');
+    }
+    const snapshot = this.configuration.getCurrentConfig();
+    const limit = Math.min(entries.length, 200);
+    let imported = 0;
+    for (let index = 0; index < limit; index++) {
+      const entry = entries[index];
+      if (!entry || !entry.request || !entry.response) { continue; }
+      const url = entry.request.url, method = entry.request.method, status = entry.response.status;
+      if (typeof url !== 'string' || typeof method !== 'string' || typeof status !== 'number') { continue; }
+      if (url.length > 4096 || /[\r\n]/.test(url) ||
+        !/^https?:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?(?=\/|\?|$)/.test(url)) { continue; }
+      if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].includes(method)) { continue; }
+      if (!Number.isInteger(status) || status < 100 || status > 599) { continue; }
+      const record = new NetworkRecord();
+      record.id = 'har-' + ++this.sequence;
+      record.timestamp = typeof entry.startedDateTime === 'string' ? Date.parse(entry.startedDateTime) : NaN;
+      if (!Number.isFinite(record.timestamp)) { record.timestamp = this.clock(); }
+      record.durationMs = typeof entry.time === 'number' && Number.isFinite(entry.time) ? Math.max(0, entry.time) : 0;
+      record.source = 'har';
+      record.configVersion = snapshot.version;
+      record.environment = snapshot.environment;
+      record.request = {
+        adapterId: '', interfaceId: '', url: url, method: method,
+        headers: importHeaders(entry.request.headers),
+        body: (entry.request.postData?.text ?? '').slice(0, 65536), traceId: ''
+      };
+      record.response = {
+        status: status, headers: importHeaders(entry.response.headers),
+        body: (entry.response.content?.text ?? '').slice(0, 2097152)
+      };
+      this.store(record);
+      imported++;
+    }
+    this.events.record('network', 'import har ' + imported + ' entries');
+    return imported;
+  }
   adapterIds(): string[] { return Array.from(this.adapters.keys()); }
   mockScenarios(): string[] { return this.mocks.map((mock: MockDefinition) => mock.interfaceId + ':' + mock.scenario); }
+  /** 面板只读快照；修改仍走 upsertMock/removeMock。 */
+  listMockDefinitions(): MockDefinition[] { return this.mocks.slice(); }
   private store(record: NetworkRecord): void {
     if (this.disposed) { return; }
     const copy = copyRecord(record, true);
@@ -273,11 +381,16 @@ export class Network {
       entries: this.history.map((record: NetworkRecord): HarEntry => {
         return { startedDateTime: new Date(record.timestamp).toISOString(), time: record.durationMs,
           request: { method: record.request.method, url: record.request.url, httpVersion: '',
-            headers: harHeaders(record.request.headers), queryString: [], cookies: [], headersSize: -1, bodySize: -1,
+            headers: harHeaders(record.request.headers), queryString: queryPairs(record.request.url),
+            cookies: cookiePairs(record.request.headers, 'cookie'),
+            headersSize: -1, bodySize: bodyBytes(record.request.body),
             postData: { mimeType: mimeType(record.request.headers), text: record.request.body } },
-          response: { status: record.response.status, statusText: '', httpVersion: '', headers: harHeaders(record.response.headers),
-            cookies: [], content: { size: -1, mimeType: mimeType(record.response.headers), text: record.response.body },
-            redirectURL: '', headersSize: -1, bodySize: -1 },
+          response: { status: record.response.status, statusText: '', httpVersion: '',
+            headers: harHeaders(record.response.headers),
+            cookies: cookiePairs(record.response.headers, 'set-cookie'),
+            content: { size: bodyBytes(record.response.body), mimeType: mimeType(record.response.headers),
+              text: record.response.body },
+            redirectURL: '', headersSize: -1, bodySize: bodyBytes(record.response.body) },
           timings: { send: 0, wait: record.durationMs, receive: 0 }, cache: {},
           _source: record.source, _stale: record.stale, _truncated: record.truncated,
           _originalError: record.originalError, _id: record.id, _parentId: record.parentId };

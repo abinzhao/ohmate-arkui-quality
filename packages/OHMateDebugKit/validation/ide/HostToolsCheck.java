@@ -249,17 +249,15 @@ public class HostToolsCheck {
             if (button == null || !button.isEnabled()) return false;
             mouse(button, new Point(button.getWidth() / 2, button.getHeight() / 2)); return true;
         });
-        await("settings overview", () -> named(root(), "ohmate.settings-home-scroll", true) != null ||
-            named(root(), "ohmate.settings-tabs", true) != null);
-        if (named(root(), "ohmate.settings-full", true) != null) click("ohmate.settings-full");
+        await("settings page", () -> named(root(), "ohmate.settings-tabs", true) != null);
         // The startup host can reparent/hide the tool window between EDT turns.
-        // Resolve and act on the same visible tabs in one turn.
+        // Resolve and act on the same visible tabs in one turn. Tab order: general, models, tools, memory, rules.
         await("settings page and tools tab", () -> {
             var tabs = (JTabbedPane) named(root(), "ohmate.settings-tabs", true);
             if (tabs == null || tabs.getWidth() <= 0) return false;
-            var bounds = tabs.getBoundsAt(1);
+            var bounds = tabs.getBoundsAt(2);
             mouse(tabs, new Point(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2));
-            check(tabs.getSelectedIndex() == 1, "tools tab click"); return true;
+            check(tabs.getSelectedIndex() == 2, "tools tab click"); return true;
         });
         await("tools tab content displayed", () -> named(root(), "ohmate.settings-environment-check", true) != null);
     }

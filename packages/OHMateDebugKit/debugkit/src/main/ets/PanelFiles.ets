@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
 import lazy { picker } from '@kit.CoreFileKit';
+import { util } from '@kit.ArkTS';
 import { validId } from './RuntimeTypes';
 
 /** User-selected URIs only; archives remain bounded and are never extracted to disk. */
@@ -29,6 +30,27 @@ export class PanelFiles {
   }
   async save(path: string): Promise<boolean> {
     return this.saveBounded(path, 16777216);
+  }
+  /** 导入用户选定的 HAR 文本；只读大小上限 8MiB，不落盘解压、不执行内容。 */
+  async readHar(): Promise<string | undefined> {
+    const paths = await new picker.DocumentViewPicker(this.context).select({
+      maxSelectNumber: 1, fileSuffixFilters: ['HAR 抓包|.har']
+    });
+    if (!paths.length) { return undefined; }
+    const file = await fileIo.open(paths[0], fileIo.OpenMode.READ_ONLY);
+    try {
+      const stat = await fileIo.stat(file.fd);
+      if (!stat.isFile() || stat.size < 2 || stat.size > 8388608) { throw new Error('HAR 大小须为2B–8MiB'); }
+      const bytes = new Uint8Array(stat.size);
+      let offset = 0;
+      while (offset < bytes.length) {
+        const buffer = new ArrayBuffer(Math.min(65536, bytes.length - offset));
+        const count = await fileIo.read(file.fd, buffer);
+        if (count <= 0) { throw new Error('HAR 读取不完整'); }
+        bytes.set(new Uint8Array(buffer, 0, count), offset); offset += count;
+      }
+      return util.TextDecoder.create('utf-8', { fatal: false }).decodeToString(bytes);
+    } finally { await fileIo.close(file); }
   }
   async saveRawHeap(path: string, scope: string, confirmed: boolean): Promise<boolean> {
     if (!confirmed) { throw new Error('RAW_HEAP_EXPORT_CONFIRMATION_REQUIRED'); }

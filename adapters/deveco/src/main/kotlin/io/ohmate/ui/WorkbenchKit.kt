@@ -12,7 +12,7 @@ import javax.swing.*
 import kotlin.math.roundToInt
 
 /**
- * 原型页面的共享控件：标题、说明、分区、提示、选项行、按钮、结果条与滚动页。
+ * 工作台页面的共享控件：标题、说明、分区、提示、选项行、按钮、结果条与滚动页。
  * 页面只组合这些控件，不各自复制颜色、间距与状态文案。
  */
 internal object WorkbenchKit {
@@ -108,7 +108,7 @@ internal object WorkbenchKit {
             control?.let { add(it, BorderLayout.EAST) }
         }
 
-    /** 设置页开关行：整行可点击，右侧为原型式轨道开关。 */
+    /** 设置页开关行：整行可点击，右侧为轨道开关。 */
     fun switchRow(title: String, subtitle: String, checked: Boolean, id: String, action: (Boolean) -> Unit): JPanel =
         SwitchSettingRow(title, subtitle, checked, id, action)
 
@@ -139,17 +139,10 @@ internal object WorkbenchKit {
     }
 
     /** 折叠技术详情；默认收起，保持主文案简洁。 */
-    fun collapsible(id: String, title: String, content: JComponent): JPanel = VerticalPanel().apply {
-        name = "ohmate.collapsible"
-        val body = VerticalPanel().apply { isVisible = false; add(gap(5)); add(content) }
-        add(link("› $title", id) {
-            body.isVisible = !body.isVisible
-            revalidate(); repaint()
-        }.apply { foreground = WorkbenchStyles.tertiary; font = WorkbenchStyles.font(9.5f) })
-        add(body)
-    }
+    fun collapsible(id: String, title: String, content: JComponent): JPanel =
+        disclosure(title, "", id, content)
 
-    fun gap(size: Int) = Box.createVerticalStrut(JBUI.scale(size))
+    fun gap(size: Int): JComponent = Box.createVerticalStrut(JBUI.scale(size)) as JComponent
 
     fun vertical(vararg content: JComponent) = VerticalPanel().apply {
         name = "ohmate.vertical"
@@ -164,6 +157,136 @@ internal object WorkbenchKit {
     }.apply {
         isOpaque = false
         content.forEach { add(it) }
+    }
+
+    /** 操作按钮等宽排列；窄宽度自动改为纵向堆叠，避免按钮被压成不可读的窄条。 */
+    fun actionGrid(vararg buttons: JButton) = ActionGrid(buttons.toList())
+
+    /** 只读信息行：静态对勾 + 主副文案 + 右侧状态，不使用会让人误以为可切换的复选框。 */
+    fun infoRow(title: String, subtitle: String = "", meta: String = ""): JPanel {
+        val copyPanel = object : JPanel() {
+            init {
+                isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS); alignmentX = 0f
+                add(JLabel(title).apply {
+                    font = WorkbenchStyles.font(10.5f, true); foreground = WorkbenchStyles.text; alignmentX = 0f
+                })
+                if (subtitle.isNotBlank()) add(JLabel(subtitle).apply {
+                    font = WorkbenchStyles.font(9f); foreground = WorkbenchStyles.tertiary; alignmentX = 0f
+                })
+            }
+        }
+        val metaLabel = if (meta.isBlank()) null else JLabel(meta).apply {
+            font = WorkbenchStyles.font(9f); foreground = WorkbenchStyles.tertiary
+        }
+        return object : JPanel(BorderLayout(JBUI.scale(9), 0)) {
+            override fun getPreferredSize(): Dimension {
+                val copyHeight = copyPanel.preferredSize.height
+                val metaHeight = metaLabel?.preferredSize?.height ?: 0
+                return Dimension(JBUI.scale(200), maxOf(copyHeight, metaHeight) + insets.top + insets.bottom)
+            }
+            override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+            override fun getMinimumSize() = Dimension(0, preferredSize.height)
+            override fun paintComponent(g: Graphics) {
+                g.color = WorkbenchStyles.line
+                g.fillRect(0, height - 1, width, 1)
+                super.paintComponent(g)
+            }
+        }.apply {
+            isOpaque = false; border = JBUI.Borders.empty(9, 9)
+            add(JLabel(WorkbenchIcons.get("check-circle", 14, WorkbenchStyles.success)).apply {
+                verticalAlignment = SwingConstants.CENTER
+            }, BorderLayout.WEST)
+            add(copyPanel, BorderLayout.CENTER)
+            metaLabel?.let { add(it, BorderLayout.EAST) }
+            getAccessibleContext().accessibleName = listOf(title, subtitle, meta).filter { it.isNotBlank() }.joinToString(" ")
+        }
+    }
+
+    /** 折叠区头：轻量行，不使用会被拉伸成整条分段控件的文字按钮。 */
+    fun disclosure(title: String, meta: String = "", id: String, content: JComponent) = VerticalPanel().apply {
+        name = "ohmate.disclosure"
+        val body = VerticalPanel().apply { isVisible = false; add(gap(4)); add(content) }
+        val chevron = JLabel(WorkbenchIcons.get("chevron-right", 11, WorkbenchStyles.tertiary))
+        val header = object : JPanel(BorderLayout(JBUI.scale(7), 0)) {
+            override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+            override fun getMinimumSize() = Dimension(0, preferredSize.height)
+            override fun paintComponent(g: Graphics) {
+                val copy = g.create() as Graphics2D
+                copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+                if (modelRollover) {
+                    copy.color = WorkbenchStyles.hover
+                    copy.fillRoundRect(0, 0, width, height, JBUI.scale(9), JBUI.scale(9))
+                }
+                copy.dispose(); super.paintComponent(g)
+            }
+            var modelRollover = false
+        }.apply {
+            isOpaque = false; name = id; border = JBUI.Borders.empty(6, 4)
+            cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR); isFocusable = true
+            add(chevron, BorderLayout.WEST)
+            add(QualityText(title, 10f).apply { foreground = WorkbenchStyles.tertiary }, BorderLayout.CENTER)
+            if (meta.isNotBlank()) add(JLabel(meta).apply {
+                font = WorkbenchStyles.font(9f); foreground = WorkbenchStyles.tertiary
+            }, BorderLayout.EAST)
+            fun toggle() {
+                body.isVisible = !body.isVisible
+                chevron.icon = WorkbenchIcons.get(if (body.isVisible) "chevron" else "chevron-right", 11, WorkbenchStyles.tertiary)
+                revalidate(); repaint()
+            }
+            addMouseListener(object : MouseAdapter() {
+                override fun mouseEntered(e: MouseEvent) { modelRollover = true; repaint() }
+                override fun mouseExited(e: MouseEvent) { modelRollover = false; repaint() }
+                override fun mouseClicked(e: MouseEvent) { toggle() }
+            })
+            inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_SPACE, 0), "ohmate.disclosure")
+            actionMap.put("ohmate.disclosure", object : AbstractAction() {
+                override fun actionPerformed(e: java.awt.event.ActionEvent) = toggle()
+            })
+            getAccessibleContext().accessibleName = title
+        }
+        add(header); add(body)
+    }
+
+    /**
+     * 子控件不拦截父按钮的点击：标题、说明和图标区域都应触发整行动作。
+     * Swing 默认把这些事件交给文本组件处理，导致只有行内空白处可点。
+     */
+    fun clickThrough(button: JButton) {
+        fun attach(component: Component) {
+            if (component === button) return
+            (component as? JComponent)?.apply { isFocusable = false; isRequestFocusEnabled = false }
+            component.cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+            component.addMouseListener(object : MouseAdapter() {
+                override fun mouseEntered(e: MouseEvent) { button.model.isRollover = true }
+                override fun mouseExited(e: MouseEvent) {
+                    if (!button.contains(SwingUtilities.convertPoint(component, e.point, button)))
+                        button.model.isRollover = false
+                }
+                override fun mousePressed(e: MouseEvent) {
+                    if (SwingUtilities.isLeftMouseButton(e)) { button.model.isArmed = true; button.model.isPressed = true }
+                }
+                override fun mouseReleased(e: MouseEvent) {
+                    if (!SwingUtilities.isLeftMouseButton(e)) return
+                    val inside = button.contains(SwingUtilities.convertPoint(component, e.point, button))
+                    // 先解除 armed，再清除 pressed，避免按钮模型自己触发一次动作。
+                    button.model.isArmed = false
+                    button.model.isPressed = false
+                    if (inside) {
+                        // 直接触发已注册动作，避免子控件点击后还要等待按钮默认的按压定时器。
+                        val action = java.awt.event.ActionEvent(button, java.awt.event.ActionEvent.ACTION_PERFORMED, button.actionCommand)
+                        button.actionListeners.toList().forEach { it.actionPerformed(action) }
+                    }
+                }
+            })
+            if (component is Container) component.components.forEach(::attach)
+        }
+        button.components.forEach(::attach)
+    }
+
+    fun formatRecentTime(value: String?): String {
+        val time = parseTime(value) ?: return ""
+        return if (time.toLocalDate().isEqual(java.time.LocalDate.now())) time.format(DateTimeFormatter.ofPattern("HH:mm"))
+        else time.format(DateTimeFormatter.ofPattern("MM-dd"))
     }
 
     fun divider() = object : JPanel() {
@@ -210,9 +333,6 @@ internal object WorkbenchKit {
             }, BorderLayout.WEST)
             add(body, BorderLayout.CENTER)
         }
-
-    fun option(checked: Boolean, title: String, meta: String = "", action: (() -> Unit)? = null) =
-        OptionRow(checked, title, meta, action)
 
     fun primary(value: String, icon: String? = null, id: String, action: () -> Unit) =
         WorkbenchStyles.primary(WorkbenchStyles.button(value, id, action)).apply {
@@ -337,10 +457,12 @@ internal object WorkbenchKit {
             override fun paintComponent(g: Graphics) {
                 val copy = g.create() as Graphics2D
                 copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+                val side = minOf(width, height, preferredSize.width)
+                val x = (width - side) / 2; val y = (height - side) / 2
                 copy.color = if (tinted) WorkbenchStyles.tint(background) else background
-                copy.fillRoundRect(0, 0, width, height, JBUI.scale(8), JBUI.scale(8))
+                copy.fillRoundRect(x, y, side, side, JBUI.scale(8), JBUI.scale(8))
                 copy.color = WorkbenchStyles.line
-                copy.drawRoundRect(0, 0, width - 1, height - 1, JBUI.scale(8), JBUI.scale(8))
+                copy.drawRoundRect(x, y, side - 1, side - 1, JBUI.scale(8), JBUI.scale(8))
                 copy.dispose(); super.paintComponent(g)
             }
         }.apply {
@@ -401,60 +523,6 @@ internal object WorkbenchKit {
         if (value.length <= limit) value else value.take(limit) + "…"
 }
 
-/** 原型 option-row：复选框、主文案与右侧状态；有动作时可点击或按空格切换。 */
-internal class OptionRow(checked: Boolean, private val title: String, meta: String,
-                         private val action: (() -> Unit)? = null) : JPanel(BorderLayout(JBUI.scale(8), 0)) {
-    private var active = checked
-    private var hovered = false
-    override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
-    override fun getMinimumSize() = Dimension(0, preferredSize.height)
-    override fun paintComponent(g: Graphics) {
-        val copy = g.create() as Graphics2D
-        copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-        if (hovered) {
-            copy.color = WorkbenchStyles.hover
-            copy.fillRoundRect(0, 0, width, height, JBUI.scale(14), JBUI.scale(14))
-        }
-        copy.dispose(); super.paintComponent(g)
-        val check = g.create() as Graphics2D
-        check.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-        val box = JBUI.scale(14); val x = JBUI.scale(7); val y = (height - box) / 2
-        check.color = if (active) WorkbenchStyles.accent else WorkbenchStyles.surface
-        check.fillRoundRect(x, y, box, box, JBUI.scale(8), JBUI.scale(8))
-        check.color = if (active) WorkbenchStyles.accent else WorkbenchStyles.strongLine
-        check.drawRoundRect(x, y, box, box, JBUI.scale(8), JBUI.scale(8))
-        if (active) {
-            check.color = Color.WHITE
-            check.stroke = BasicStroke(JBUI.scale(1.6f), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
-            check.drawLine(x + JBUI.scale(3), y + box / 2, x + box / 2 - JBUI.scale(1), y + box - JBUI.scale(4))
-            check.drawLine(x + box / 2 - JBUI.scale(1), y + box - JBUI.scale(4), x + box - JBUI.scale(3), y + JBUI.scale(4))
-        }
-        check.dispose()
-    }
-    init {
-        isOpaque = false; border = JBUI.Borders.empty(7, 28, 7, 34)
-        add(JLabel(title).apply { font = WorkbenchStyles.font(11f); foreground = WorkbenchStyles.text }, BorderLayout.CENTER)
-        if (meta.isNotBlank()) add(JLabel(meta).apply {
-            font = WorkbenchStyles.font(9f); foreground = WorkbenchStyles.tertiary
-        }, BorderLayout.EAST)
-        if (action != null) {
-            isFocusable = true
-            cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
-            addMouseListener(object : MouseAdapter() {
-                override fun mouseEntered(e: MouseEvent) { hovered = true; repaint() }
-                override fun mouseExited(e: MouseEvent) { hovered = false; repaint() }
-                override fun mouseClicked(e: MouseEvent) { active = !active; repaint(); action() }
-            })
-            inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_SPACE, 0), "ohmate.toggle")
-            actionMap.put("ohmate.toggle", object : AbstractAction() {
-                override fun actionPerformed(e: java.awt.event.ActionEvent) { active = !active; repaint(); action() }
-            })
-        }
-        getAccessibleContext().accessibleName = "$title ${if (checked) WorkbenchKit.text("已选", "checked") else WorkbenchKit.text("未选", "unchecked")}"
-    }
-    fun setActive(value: Boolean) { active = value; repaint() }
-}
-
 /** 设置页开关行：标题/说明在左，轨道开关在右；整行可点击、键盘空格可切换。 */
 internal class SwitchSettingRow(title: String, subtitle: String, checked: Boolean,
                                 private val id: String, private val action: (Boolean) -> Unit) :
@@ -510,7 +578,7 @@ internal class SwitchSettingRow(title: String, subtitle: String, checked: Boolea
     }
 }
 
-/** 设置页分段按钮；选中项白底描边，与原型 scope-seg 一致。 */
+/** 设置页分段按钮；选中项白底描边，与分段控件一致。 */
 internal class SegmentChoice(text: String, selected: Boolean) : JToggleButton(text, selected) {
     init {
         isOpaque = false; isContentAreaFilled = false; isBorderPainted = false; isFocusPainted = false
@@ -532,6 +600,38 @@ internal class SegmentChoice(text: String, selected: Boolean) : JToggleButton(te
     }
 }
 
+/** 等宽操作行；宽度不足时自动改为纵向堆叠。 */
+internal class ActionGrid(private val buttons: List<JButton>) : JPanel() {
+    private val gap = JBUI.scale(6)
+    init {
+        isOpaque = false; alignmentX = 0f
+        buttons.forEach {
+            it.maximumSize = Dimension(Int.MAX_VALUE, it.preferredSize.height)
+            it.minimumSize = Dimension(0, it.preferredSize.height)
+            add(it)
+        }
+    }
+    private fun columns() = if (width > 0 && width < JBUI.scale(340)) 1 else buttons.size.coerceAtLeast(1)
+    override fun doLayout() {
+        val columns = columns()
+        val rows = (buttons.size + columns - 1) / columns
+        val cellWidth = ((width - gap * (columns - 1)) / columns).coerceAtLeast(0)
+        val cellHeight = ((height - gap * (rows - 1)) / rows).coerceAtLeast(0)
+        buttons.forEachIndexed { index, button ->
+            val row = index / columns; val column = index % columns
+            button.setBounds(column * (cellWidth + gap), row * (cellHeight + gap), cellWidth, cellHeight)
+        }
+    }
+    override fun getPreferredSize(): Dimension {
+        val columns = columns()
+        val rows = (buttons.size + columns - 1) / columns
+        val buttonHeight = buttons.maxOfOrNull { it.preferredSize.height } ?: 0
+        return Dimension(JBUI.scale(240), buttonHeight * rows + gap * (rows - 1))
+    }
+    override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+    override fun getMinimumSize() = Dimension(0, preferredSize.height)
+}
+
 class VerticalPanel : JPanel() {
     init { isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS); alignmentX = 0f }
     override fun doLayout() {
@@ -545,7 +645,7 @@ class VerticalPanel : JPanel() {
     }
 }
 
-/** 原型内容区：单一纵向滚动，内容列跟随工具窗宽度。 */
+/** 工作台内容区：单一纵向滚动，内容列跟随工具窗宽度。 */
 open class WorkbenchPage(name: String, scrollName: String = "$name-scroll") : JPanel(BorderLayout()) {
     protected val column = VerticalPanel().apply { border = JBUI.Borders.empty(12, 12, 16, 12) }
     private val body = object : WorkbenchScrollPanel() {
@@ -572,7 +672,7 @@ open class WorkbenchPage(name: String, scrollName: String = "$name-scroll") : JP
     protected fun clear() { column.removeAll(); column.revalidate(); column.repaint() }
 }
 
-/** 原型首页任务行：整行可聚焦，悬停出现浅底、描边与右侧箭头。 */
+/** 首页任务行：整行可聚焦，悬停出现浅底、描边与右侧箭头。 */
 internal class TaskEntryRow(icon: String, iconColor: Color,
                             private val title: String, private val detail: String,
                             name: String, action: () -> Unit) : JButton() {
@@ -603,6 +703,7 @@ internal class TaskEntryRow(icon: String, iconColor: Color,
         addActionListener { action() }
         getAccessibleContext().accessibleName = "$title $detail"
         toolTipText = detail
+        WorkbenchKit.clickThrough(this)
     }
     private fun findArrow(): JLabel? = (getComponent(getComponentCount() - 1) as? JLabel)
     override fun getPreferredSize(): Dimension {

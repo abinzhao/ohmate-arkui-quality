@@ -20,6 +20,8 @@ export * from './workbench.js';
 export * from './memory/metadata.js';
 export * from './memory/default-rules.js';
 export * from './memory/environment.js';
+export * from './memory/project-files.js';
+export * from './memory/learnings.js';
 export * from './memory/project.js';
 export * from './evolution/service.js';
 export * from './evolution/types.js';

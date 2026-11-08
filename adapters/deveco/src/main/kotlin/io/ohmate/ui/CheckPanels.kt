@@ -48,22 +48,37 @@ class CheckFormPanel(private val start: (String) -> Unit, private val back: () -
     private val note = WorkbenchKit.note("alert", "", WorkbenchStyles.warning, "ohmate.check-unsaved").apply { isVisible = false }
 
     init {
-        val options = WorkbenchKit.vertical().apply {
-            add(WorkbenchKit.option(true, WorkbenchKit.text("常见问题", "Common problems"),
-                WorkbenchKit.text("推荐", "Recommended")))
-            add(WorkbenchKit.option(scope == "changed", WorkbenchKit.text("修改影响", "Change impact"),
-                WorkbenchKit.text("随本次修改自动包含", "Included with changed files")))
+        val scopeSummary = object : JPanel(BorderLayout()) {
+            override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+        }.apply {
+            isOpaque = false; border = JBUI.Borders.empty(9, 9)
+            add(WorkbenchKit.label(WorkbenchKit.text("检查内容", "What to check"), 10.5f, true, WorkbenchStyles.text),
+                BorderLayout.WEST)
+            add(scopeLabel, BorderLayout.EAST)
         }
-        val field = WorkbenchKit.vertical().apply {
-            add(object : JPanel(BorderLayout()) {
-                override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
-            }.apply {
-                isOpaque = false
-                add(WorkbenchKit.label(WorkbenchKit.text("检查内容", "What to check"), 9.5f, false, WorkbenchStyles.muted), BorderLayout.WEST)
-                add(scopeLabel, BorderLayout.EAST)
-            })
-            add(WorkbenchKit.gap(4))
-            add(options)
+        val contents = object : JPanel(BorderLayout()) {
+            override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+            override fun getMinimumSize() = Dimension(0, preferredSize.height)
+            override fun paintComponent(g: Graphics) {
+                val copy = g.create() as Graphics2D
+                copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+                copy.color = WorkbenchStyles.surface
+                copy.fillRoundRect(0, 0, width, height, JBUI.scale(16), JBUI.scale(16))
+                copy.color = WorkbenchStyles.line
+                copy.drawRoundRect(0, 0, width - 1, height - 1, JBUI.scale(16), JBUI.scale(16))
+                copy.dispose(); super.paintComponent(g)
+            }
+        }.apply {
+            isOpaque = false
+            add(WorkbenchKit.vertical(
+                scopeSummary,
+                WorkbenchKit.infoRow(WorkbenchKit.text("常见问题", "Common problems"),
+                    WorkbenchKit.text("结构、状态与性能规则", "Key ArkUI static rules"),
+                    WorkbenchKit.text("始终包含", "Always")),
+                WorkbenchKit.infoRow(WorkbenchKit.text("修改影响", "Change impact"),
+                    WorkbenchKit.text("选择本次修改时自动纳入", "Changed files included"),
+                    WorkbenchKit.text("自动", "Automatic"))
+            ), BorderLayout.CENTER)
         }
         val content = WorkbenchKit.vertical().apply {
             add(WorkbenchKit.breadcrumb(WorkbenchKit.text("检查代码", "Check code")))
@@ -76,14 +91,11 @@ class CheckFormPanel(private val start: (String) -> Unit, private val back: () -
             add(WorkbenchKit.gap(11))
             add(segment)
             add(WorkbenchKit.gap(11))
-            add(field)
+            add(contents)
             add(note)
-            add(WorkbenchKit.gap(9))
+            add(WorkbenchKit.gap(10))
             add(WorkbenchKit.primary(WorkbenchKit.text("开始检查", "Start check"), "scan", "ohmate.check-start") { start(scope) }
                 .apply { maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height) })
-            add(WorkbenchKit.gap(6))
-            add(WorkbenchKit.soft(WorkbenchKit.text("只检查当前文件", "Check only this file"), "file-code",
-                "ohmate.check-file-start") { start("file") }.apply { maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height) })
             add(WorkbenchKit.gap(8))
             add(WorkbenchKit.note("info", WorkbenchKit.text(
                 "不需要配置模型。AI 辅助默认关闭，本地检查也能给出完整结果。",
@@ -124,7 +136,7 @@ class CheckFormPanel(private val start: (String) -> Unit, private val back: () -
         }
     }
 
-    /** 原型 scope-seg：选中项白底并加轻微投影，未选中项保持透明。 */
+    /** 范围分段：选中项白底并加轻微投影，未选中项保持透明。 */
     private class SegmentButton(text: String, selected: Boolean) : JToggleButton(text, selected) {
         init {
             isOpaque = false; isContentAreaFilled = false; isBorderPainted = false; isFocusPainted = false
@@ -161,12 +173,15 @@ class RunProgressPanel(private val kind: String, private val stop: () -> Unit,
                        private val back: () -> Unit) : WorkbenchPage("$kind-running", "ohmate.$kind-running-scroll") {
     private val heading = WorkbenchKit.title("")
     private val description = WorkbenchKit.description("")
-    private val progressText = WorkbenchKit.label("", 10f, false, WorkbenchStyles.tertiary)
+    private val progressText = JLabel("").apply {
+        font = WorkbenchStyles.font(10f); foreground = WorkbenchStyles.tertiary
+    }
     private val bar = RunBar()
     private val stages = WorkbenchKit.vertical()
     private val stream = QualityText("", 9.5f).apply {
-        foreground = Color(0xC9, 0xD1, 0xDC); background = Color(0x1C, 0x20, 0x28); isOpaque = true
+        foreground = WorkbenchStyles.muted; background = WorkbenchStyles.card; isOpaque = true
         border = JBUI.Borders.empty(8, 9); font = Font(Font.MONOSPACED, Font.PLAIN, WorkbenchStyles.font(9.5f).size)
+        text = WorkbenchKit.text("等待任务上报阶段…", "Waiting for stage updates…")
     }
     private val stageRows = ArrayList<StageRow>()
     /** 默认阶段仅作兜底；任务上报 stageLabels 时按真实阶段渲染。 */
@@ -329,7 +344,9 @@ class RunProgressPanel(private val kind: String, private val stop: () -> Unit,
                 }
             }, BorderLayout.WEST)
             add(QualityText(label, 10.5f).apply { name = "ohmate.stage-label" }, BorderLayout.CENTER)
-            add(WorkbenchKit.label(detail, 9f, false, WorkbenchStyles.tertiary), BorderLayout.EAST)
+            add(JLabel(detail).apply {
+                font = WorkbenchStyles.font(9f); foreground = WorkbenchStyles.tertiary
+            }, BorderLayout.EAST)
         }
         override fun paintComponent(g: Graphics) {
             super.paintComponent(g)
@@ -619,21 +636,22 @@ class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit,
             add(section(WorkbenchKit.text("改完怎么确认", "How to verify"), paragraph(WorkbenchKit.text(
                 "修改后重新检查当前文件，确认规则不再命中；同时验证相关页面与列表交互。",
                 "Recheck the current file and confirm the rule no longer matches; also verify the related page and list interactions."))))
-            add(WorkbenchKit.collapsible("ohmate.check-technical", WorkbenchKit.text("技术详情", "Technical details"),
+            add(WorkbenchKit.divider())
+            add(WorkbenchKit.gap(9))
+            add(WorkbenchKit.actionGrid(
+                WorkbenchKit.primary(WorkbenchKit.text("在代码中打开", "Open in editor"), "file-code", "ohmate.check-jump") { jump(next) },
+                WorkbenchKit.ghost(WorkbenchKit.text("复制建议", "Copy suggestion"), "copy", "ohmate.check-copy") { copy(next) }))
+            add(WorkbenchKit.gap(6))
+            add(WorkbenchKit.actionGrid(
+                WorkbenchKit.soft(WorkbenchKit.text("加入输入区引用", "Add to input"), "paperclip", "ohmate.check-add-context") { addContext(next) },
+                WorkbenchKit.soft(WorkbenchKit.text("用 AI 解释", "Explain with AI"), "spark", "ohmate.check-explain") { explain(next) }))
+            add(WorkbenchKit.gap(6))
+            add(WorkbenchKit.disclosure(WorkbenchKit.text("技术详情", "Technical details"),
+                WorkbenchKit.text("规则与问题编号", "Rule and finding ID"), "ohmate.check-technical",
                 WorkbenchKit.vertical(
                     WorkbenchKit.label(WorkbenchKit.text("规则", "Rule") + " · " + finding.get("ruleId")?.asString.orEmpty(), 9f, false, WorkbenchStyles.tertiary),
                     WorkbenchKit.label(WorkbenchKit.text("判断把握", "Confidence") + " · $confidence%", 9f, false, WorkbenchStyles.tertiary),
                     WorkbenchKit.label(WorkbenchKit.text("问题编号", "Finding ID") + " · ${next.id}", 9f, false, WorkbenchStyles.tertiary))))
-            add(WorkbenchKit.gap(9))
-            add(WorkbenchKit.horizontal(
-                WorkbenchKit.primary(WorkbenchKit.text("在代码中打开", "Open in editor"), "file-code", "ohmate.check-jump") { jump(next) },
-                WorkbenchKit.ghost(WorkbenchKit.text("复制修改建议", "Copy suggestion"), "copy", "ohmate.check-copy") { copy(next) }))
-            add(WorkbenchKit.gap(6))
-            add(WorkbenchKit.soft(WorkbenchKit.text("加入输入区引用", "Add to input"), "paperclip", "ohmate.check-add-context") { addContext(next) }
-                .apply { maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height) })
-            add(WorkbenchKit.gap(5))
-            add(WorkbenchKit.soft(WorkbenchKit.text("用 AI 解释这个问题", "Explain with AI"), "spark", "ohmate.check-explain") { explain(next) }
-                .apply { maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height) })
         }
         fill(content)
     }
@@ -681,7 +699,9 @@ class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit,
                     isOpaque = false; border = JBUI.Borders.empty(5, 0)
                     add(JLabel(WorkbenchIcons.get("file-code", 11, WorkbenchStyles.tertiary)), BorderLayout.WEST)
                     add(WorkbenchKit.label(split.first(), 9.5f, false, WorkbenchStyles.text), BorderLayout.CENTER)
-                    if (split.size > 1) add(WorkbenchKit.label(split[1], 9f, false, WorkbenchStyles.tertiary), BorderLayout.EAST)
+                    if (split.size > 1) add(JLabel(split[1]).apply {
+                        font = WorkbenchStyles.font(9f); foreground = WorkbenchStyles.tertiary
+                    }, BorderLayout.EAST)
                 })
             }
         }

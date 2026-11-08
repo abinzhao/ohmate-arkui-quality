@@ -81,3 +81,63 @@ test('switching resources discards the previous query and edit but refreshing pr
   assert.equal(reads[1].filter, 'current');
   assert.equal(value.editKey, 'current-key');
 });
+test('request comparison picks the previous same method and path, ignoring the query', () => {
+  const value = model();
+  value.runtime.network = { records: () => [
+    { id: 'a', request: { method: 'GET', url: 'https://api.test/items?a=1' } },
+    { id: 'b', request: { method: 'POST', url: 'https://api.test/items?a=1' } },
+    { id: 'c', request: { method: 'GET', url: 'https://api.test/items?b=2' } }
+  ] };
+  const current = { id: 'c', request: { method: 'GET', url: 'https://api.test/items?b=2' } };
+  assert.equal(value.previousRequest(current).id, 'a');
+  assert.equal(value.previousRequest({ id: 'a', request: { method: 'GET', url: 'https://api.test/items?x=9' } }), undefined,
+    'the first recorded request has no baseline');
+  assert.equal(value.previousRequest({ id: 'b', request: { method: 'DELETE', url: 'https://api.test/items' } }), undefined,
+    'different methods are not comparable');
+});
+
+const networkBundle = await build({
+  entryPoints: [path.resolve('packages/OHMateDebugKit/debugkit/src/main/ets/Network.ets')],
+  bundle: true, write: false, platform: 'node', format: 'cjs', target: 'node22',
+  loader: { '.ets': 'ts' }, resolveExtensions: ['.ets', '.ts'],
+  tsconfigRaw: { compilerOptions: { experimentalDecorators: true } },
+  plugins: [{ name: 'network-services', setup(builder) {
+    builder.onResolve({ filter: /^\.\/(Configuration|EventStore)$/ }, args =>
+      ({ path: args.path, namespace: 'network-service' }));
+    builder.onLoad({ filter: /.*/, namespace: 'network-service' }, args => ({ contents: args.path === './Configuration' ?
+      'export class Configuration {}' : 'export class EventStore {}\nexport function redact(text) { return text; }' }));
+  } }]
+});
+const networkSandbox = { module: { exports: {} }, console, setTimeout, clearTimeout };
+vm.runInNewContext(networkBundle.outputFiles[0].text, networkSandbox);
+const { Network } = networkSandbox.module.exports;
+function network() {
+  const events = { record() {} };
+  const configuration = { getCurrentConfig: () => ({ version: 7, environment: 'test' }) };
+  return new Network(configuration, events);
+}
+const har = entries => JSON.stringify({ log: { version: '1.2', creator: { name: 'devtools', version: '1' }, entries } });
+test('HAR import keeps valid entries, redacts credentials and skips invalid ones', () => {
+  const value = network();
+  const count = value.importHar(har([
+    { startedDateTime: '2026-01-01T00:00:00.000Z', time: 42,
+      request: { method: 'GET', url: 'https://api.test/items?id=7', headers: [{ name: 'Authorization', value: 'Bearer secret' }] },
+      response: { status: 200, content: { text: '{"ok":true}' } } },
+    { request: { method: 'GET', url: 'ftp://api.test/file' }, response: { status: 200 } },
+    { request: { method: 'GET', url: 'https://api.test/items' }, response: { status: 999 } },
+    { request: { method: 'TRACE', url: 'https://api.test/items' }, response: { status: 200 } }
+  ]));
+  assert.equal(count, 1);
+  const [record] = value.records();
+  assert.equal(record.source, 'har');
+  assert.equal(record.durationMs, 42);
+  assert.equal(record.environment, 'test');
+  assert.equal(record.request.headers[0].value, '[redacted]', 'imported credentials must not be kept verbatim');
+  assert.equal(value.importHar(har([])), 0, 'an empty HAR imports nothing instead of failing');
+});
+test('HAR import rejects malformed documents and oversized input', () => {
+  const value = network();
+  assert.throws(() => value.importHar('{"log":{}}'), /HAR_FORMAT/);
+  assert.throws(() => value.importHar('not json'), /HAR_FORMAT/);
+  assert.throws(() => value.importHar('x'.repeat(8388609)), /HAR_LIMIT/);
+});

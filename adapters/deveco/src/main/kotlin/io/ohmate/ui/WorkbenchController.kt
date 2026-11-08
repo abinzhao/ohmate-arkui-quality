@@ -154,22 +154,42 @@ class WorkbenchController(private val project: Project) : Disposable {
         panel.historyTasks(service.tasks.asReversed())
         panel.showPage("history")
     }
-    /** 设置概览页；完整设置仍由 openFullSettings 打开。 */
+    /** 唯一设置页：常规、模型、工具、记忆与规则在同一个页签容器内展示。 */
     fun showSettings() {
-        if (panel.page == "settings") { panel.preferences.scrollToTop(); return }
-        panel.showPage("settings-home")
-        refresh()
-    }
-    fun openFullSettings() {
-        if (panel.page == "settings") { panel.preferences.scrollToTop(); return }
+        if (panel.page == "settings") {
+            panel.preferences.scrollToTop()
+            loadLearnings()
+            return
+        }
+        if (!leaveSettings()) return
         panel.preferences.load(OhmatePreferences.get(project).state)
         panel.showPage("settings")
         panel.preferences.scrollToTop()
         service.refreshPreferences().whenComplete { options, failure ->
-            if (failure == null && panel.page == "settings" && !panel.preferences.dirty()) panel.preferences.load(options)
+            if (failure == null && panel.page == "settings" && !panel.preferences.dirty()) {
+                panel.preferences.load(options)
+                panel.preferences.updateGeneral(options, sdkLabel(), service.projectContext != null,
+                    service.uiState(), project.name)
+            }
+        }
+        loadLearnings()
+    }
+    /** 兼容旧入口：不再存在独立的“完整设置”页面。 */
+    fun openFullSettings() = showSettings()
+    /** 只读工程经验摘要；分析任务完成后由后台自动更新。Core 不可用时保持空态，不显示额外错误。 */
+    fun loadLearnings() {
+        val request = runCatching { service.learnings() }.getOrElse {
+            panel.preferences.updateLearnings(null)
+            return
+        }
+        request.whenComplete { value, failure ->
+            ApplicationManager.getApplication().invokeLater {
+                if (!disposed && panel.page == "settings")
+                    panel.preferences.updateLearnings(if (failure == null) value else null)
+            }
         }
     }
-    /** 设置概览中的即时开关：自动检查写回共享配置，其它 UI 偏好写回工程 ui.json。 */
+    /** 设置页中的即时开关：自动检查写回共享配置，其它 UI 偏好写回工程 ui.json。 */
     fun updateSetting(key: String, value: Boolean) = safe {
         when (key) {
             "automatic" -> {
@@ -749,8 +769,8 @@ class WorkbenchController(private val project: Project) : Disposable {
     }
     fun openHarHint() {
         JOptionPane.showMessageDialog(panel, WorkbenchText.text(
-            "应用内调试面板需在已连接的设备上通过 Debug Kit 入口打开；当前宿主未连接设备。\n可先在运行与调试中构建工程，或从分析与工具导出日志。",
-            "The in-app debug panel opens from Debug Kit on a connected device; this host has no connected device.\nBuild the project in Run and debug first, or export logs from Analysis & tools."),
+            "应用内调试面板需在已连接的设备上通过 Debug Kit 入口打开。\n请先接入 Debug Kit 并运行 debug 构建，或从分析与工具导出日志。",
+            "The in-app debug panel opens from Debug Kit on a connected device.\nIntegrate Debug Kit and run a debug build first, or export logs from Analysis & tools."),
             "OHMate Debug Kit", JOptionPane.INFORMATION_MESSAGE)
     }
     fun supplementFault() {
@@ -1110,7 +1130,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         panel.updateHome(project.name, moduleLabel(), sdkLabel(), service.bridge.state == "ready", service.tasks.asReversed())
         if (panel.page == "check-form") panel.updateCheckForm(checkScope, unsavedCount(), changedFiles().size)
         if (panel.page == "fault-form") panel.updateFaultForm(faultPath, faultKind, faultSize, aiConfigured())
-        if (panel.page == "settings-home") panel.updateSettingsHome(options, sdkLabel(), service.projectContext != null,
+        if (panel.page == "settings") panel.updateSettingsGeneral(options, sdkLabel(), service.projectContext != null,
             service.uiState(), project.name)
         if (panel.page == "runtime") panel.updateRuntime(project.name, bundleName(), options.buildMode)
         panel.updateTitle(state.selectedTask)

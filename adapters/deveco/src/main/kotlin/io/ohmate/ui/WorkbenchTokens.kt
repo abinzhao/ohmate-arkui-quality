@@ -4,7 +4,7 @@ import com.intellij.ui.JBColor
 import java.awt.Color
 
 /**
- * 原型冷白/石墨语义色；JBColor 跟随宿主深浅色，尺寸由 JBUI 随宿主缩放。
+ * 冷白/石墨语义色；JBColor 跟随宿主深浅色，尺寸由 JBUI 随宿主缩放。
  * 颜色只在 WorkbenchTokens 维护，页面不得散落硬编码色值。
  */
 object WorkbenchTokens {
@@ -28,7 +28,7 @@ object WorkbenchTokens {
     val warning = JBColor(Color(0xC58A25), Color(0xE0B56D))
     val success = JBColor(Color(0x2A9D8F), Color(0x6FC9A1))
     val info = JBColor(Color(0x8792A5), Color(0x9AA4B5))
-    /** 取值为原型首页四个任务卡片的图标底色，深色主题保持同色相。 */
+    /** 取值为首页四个任务卡片的图标底色，深色主题保持同色相。 */
     val blue = JBColor(Color(0x2F6DF6), Color(0x8AB2FF))
     val red = JBColor(Color(0xD95F5F), Color(0xF08B8B))
     val violet = JBColor(Color(0x7757E8), Color(0xB3A1FF))

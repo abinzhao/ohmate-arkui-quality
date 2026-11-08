@@ -19,7 +19,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     val composer: ComposerPanel = ComposerPanel(controller::submit, controller::findFiles, controller::referenceFile,
         controller::clearReference, controller::selectModel, controller::cancelTask,
         controller::projectMenu, controller::moreMenu, controller::importAttachment)
-    val home = TaskHomePanel(controller::homeTask, controller::selectTask, controller::reconnectCore)
+    val home = TaskHomePanel(controller::homeTask, controller::selectTask, controller::reconnectCore, controller::showHistory)
     val checkForm = CheckFormPanel(controller::startCheck, ::back)
     val checkRunning = RunProgressPanel("check", controller::stopCurrent, ::back)
     val checkResult = CheckResultPanel(controller::openFinding, controller::exportReport, controller::recheck, ::back,
@@ -36,14 +36,13 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     val docsDetail = DocDetailPanel(::back, controller::previewComponentFromReport, controller::copyText)
     val runtime = RuntimePanel(controller::openHarHint, controller::buildProjectAction, controller::deviceLogs)
     val history = HistoryPanel(controller::selectTask)
-    val settingsHome = SettingsHomePanel(controller::openFullSettings, controller::updateSetting,
-        controller::setDefaultScope, controller::setReportRetention, controller::clearLocalRecords, controller::resetUiSettings)
     /** 高级结果页：对话、工程配置、接入、构建与工具任务继续复用完整报告与审批能力。 */
     val result = TaskResultPanel(controller::navigateFinding, controller::retryTask, controller::exportReport,
         controller::applyPlan, controller::crashSource, controller::decide, controller::referenceEvidence,
         controller::associateCrashSource, controller::reportEligible)
     val preferences = PreferencesPanel(controller::saveSettings, controller::discoverTools, controller::settingsTool,
-        controller::probeModel)
+        controller::probeModel, controller::updateSetting, controller::setDefaultScope, controller::setReportRetention,
+        controller::clearLocalRecords, controller::resetUiSettings, controller::loadLearnings)
     val documents = DocumentPanel(controller::generateDocuments, controller::previewDocument, controller::previewComponent,
         { updateTitle(controller.state.selectedTask) }, controller::exportDocuments)
     val knowledge = KnowledgePanel(controller::runtimeQuery)
@@ -89,7 +88,6 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         pages.add(faultResult, "fault-result")
         pages.add(docs, "docs"); pages.add(docsRunning, "docs-running"); pages.add(docsDetail, "docs-detail")
         pages.add(runtime, "runtime"); pages.add(history, "history")
-        pages.add(settingsHome, "settings-home")
         pages.add(result, "result")
         pages.add(preferences, "settings"); pages.add(documents, "documents")
         pages.add(knowledge, "knowledge")
@@ -170,9 +168,9 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         checkForm.update(scope, unsaved, changed)
     }
 
-    fun updateSettingsHome(options: io.ohmate.service.OhmatePreferences.Options, sdk: String, configured: Boolean,
-                           ui: io.ohmate.service.UiPreferences.Options, projectName: String) {
-        settingsHome.update(options, sdk, configured, ui, projectName)
+    fun updateSettingsGeneral(options: io.ohmate.service.OhmatePreferences.Options, sdk: String, configured: Boolean,
+                              ui: io.ohmate.service.UiPreferences.Options, projectName: String) {
+        preferences.updateGeneral(options, sdk, configured, ui, projectName)
     }
 
     fun updateRuntime(projectName: String, bundle: String, buildMode: String) {
@@ -233,7 +231,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
             "docs-detail" -> docName ?: WorkbenchText.text("组件详情", "Component details")
             "runtime" -> WorkbenchText.text("运行与调试", "Run and debug")
             "history" -> WorkbenchText.text("历史报告", "History")
-            "settings-home", "settings" -> WorkbenchText.text("设置", "Settings")
+            "settings" -> WorkbenchText.text("设置", "Settings")
             "knowledge" -> WorkbenchText.text("本地知识", "Local knowledge")
             "runtime-tools" -> WorkbenchText.text("分析与工具", "Analysis & tools")
             "evolution" -> WorkbenchText.text("改进候选", "Improvement candidates")
