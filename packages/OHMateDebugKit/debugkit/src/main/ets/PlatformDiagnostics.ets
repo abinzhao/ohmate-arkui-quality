@@ -4,23 +4,59 @@ import lazy { deviceInfo } from '@kit.BasicServicesKit';
 import { fileIo } from '@kit.CoreFileKit';
 import lazy { statfs } from '@kit.CoreFileKit';
 import { sampleProcess } from './ProcessProbe';
-import { MemoryCapture, PerformanceAdapter, ProcessMetrics } from './Performance';
+import { MemoryCapture, PerformanceAdapter, PerformanceOptions, ProcessMetrics } from './Performance';
 import { EventStore, redact } from './EventStore';
 import { JournalStorage, SessionIdentity, SessionJournal } from './SessionJournal';
 import { errorText, validId } from './RuntimeTypes';
 
 export class SystemPerformanceAdapter implements PerformanceAdapter {
+  /** hidebug 采样在 TaskPool 中执行；墙钟耗时不能作为主线程预算。 */
+  readonly blocking: boolean = false;
   private filesDir: string;
   private prefix: string;
+  private options: PerformanceOptions = { heavy: true, gc: true, graphics: true, battery: true };
+  private cache: number[] = new Array<number>(17).fill(-1);
+  private heavyAt: number = 0;
+  private pssAt: number = 0;
+  private gcAt: number = 0;
+  private graphicsAt: number = 0;
+  private batteryAt: number = 0;
   constructor(filesDir: string, scope: string = 'entry') {
     if (!validId(scope)) { throw new Error('HEAP_SCOPE'); }
     this.filesDir = filesDir; this.prefix = 'ohmate-heap-' + scope + '-';
   }
+  configure(options: PerformanceOptions): void { this.options = options; }
+  private flags(now: number): number {
+    let flags = 0;
+    if (now - this.pssAt >= 5000) { flags |= 16; }
+    // 重指标在真机上可达数十到上百毫秒；独立 30 秒节拍，避免持续把核心采样拖入降频。
+    if (this.options.heavy && now - this.heavyAt >= 30000) { flags |= 1; }
+    if (this.options.gc && now - this.gcAt >= 5000) { flags |= 2; }
+    if (this.options.graphics && now - this.graphicsAt >= 30000) { flags |= 4; }
+    if (this.options.battery && now - this.batteryAt >= 30000) { flags |= 8; }
+    return flags;
+  }
   async sample(): Promise<ProcessMetrics> {
-    const metrics = await taskpool.execute(sampleProcess) as number[];
-    // VM measurements must stay in the application's VM, not the worker VM.
-    const memory = hidebug.getAppVMMemoryInfo();
-    return { cpuPercent: metrics[0], pssBytes: metrics[1], heapBytes: Number(memory.heapUsed) * 1024 };
+    const now = Date.now();
+    const flags = this.flags(now);
+    const metrics = await taskpool.execute(sampleProcess, flags) as number[];
+    // 未请求或临时失败的指标保留上一次有效值，避免内存构成在相邻样本间闪成 0。
+    for (let index = 0; index < Math.min(metrics.length, this.cache.length); index++) {
+      if (metrics[index] >= 0) { this.cache[index] = metrics[index]; }
+    }
+    if ((flags & 1) !== 0) { this.heavyAt = now; }
+    if ((flags & 16) !== 0) { this.pssAt = now; }
+    if ((flags & 2) !== 0) { this.gcAt = now; }
+    if ((flags & 4) !== 0) { this.graphicsAt = now; }
+    if ((flags & 8) !== 0) { this.batteryAt = now; }
+    return {
+      cpuPercent: this.cache[0], pssBytes: this.cache[1], heapBytes: this.cache[2],
+      vssBytes: this.cache[3], nativePssBytes: this.cache[4], nativeRssBytes: this.cache[5],
+      sharedDirtyBytes: this.cache[6], privateDirtyBytes: this.cache[7], vmHeapTotalBytes: this.cache[8],
+      nativeHeapSizeBytes: this.cache[9], nativeHeapAllocatedBytes: this.cache[10],
+      graphicsBytes: this.cache[11], gcCount: this.cache[12], gcTimeMs: this.cache[13],
+      systemFreeBytes: this.cache[14], appMemoryLimitBytes: this.cache[15], batteryPercent: this.cache[16]
+    };
   }
   async capture(reason: string, raw: boolean): Promise<MemoryCapture> {
     if (raw) {

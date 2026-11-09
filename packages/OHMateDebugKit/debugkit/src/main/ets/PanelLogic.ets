@@ -51,6 +51,18 @@ export function sizeText(bytes: number): string {
   return bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MiB' :
     bytes >= 1024 ? (bytes / 1024).toFixed(1) + ' KiB' : bytes + ' B';
 }
+/** 未知状态显示为 —，不把 0 当成真实 HTTP 状态。 */
+export function statusText(status: number): string {
+  return Number.isInteger(status) && status >= 100 && status <= 599 ? String(status) : '—';
+}
+/** 未知耗时显示为 —；负数或非有限值不参与展示。 */
+export function durationText(ms: number): string {
+  return Number.isFinite(ms) && ms >= 0 ? ms + 'ms' : '—';
+}
+/** 字节数未知时显示 —，0 仍是有效的零字节。 */
+export function bytesText(bytes: number): string {
+  return Number.isFinite(bytes) && bytes >= 0 ? sizeText(bytes) : '—';
+}
 export function timeText(timestamp: number): string {
   return timestamp > 0 ? new Date(timestamp).toLocaleTimeString() : '尚无记录';
 }

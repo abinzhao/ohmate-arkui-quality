@@ -1,20 +1,42 @@
 export type ConfigValue = string | number | boolean;
 export type FlagEffect = 'hot' | 'restart' | 'next-launch';
+export type EnvironmentKind = 'test' | 'staging' | 'prod' | 'custom';
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
 export interface ConfigEntry { key: string; value: ConfigValue }
-export interface EnvironmentDefinition { id: string; label: string; values: ConfigEntry[] }
+export interface EnvironmentDefinition {
+  id: string;
+  label: string;
+  values: ConfigEntry[];
+  /** 测试/预发/线上/自定义；仅用于面板分组与标识。 */
+  kind?: EnvironmentKind;
+  description?: string;
+  /** 仅这些 key 允许面板编辑；缺省时允许所有非敏感 key。 */
+  editableKeys?: string[];
+}
+/** 环境级用户覆盖；与全局 overrides 分开保存，切换环境时随环境生效。 */
+export class EnvironmentOverride {
+  environmentId: string = '';
+  values: ConfigEntry[] = [];
+}
 export interface FlagDefinition { key: string; label: string; defaultValue: ConfigValue; effect: FlagEffect }
 export interface ConfigPersistence {
   load(): Promise<string>;
   save(value: string): Promise<void>;
 }
+/** Mock 规则持久化只依赖有界文件读写，不暴露任意路径。 */
+export interface MockStorage {
+  read(name: string): Promise<string>;
+  write(name: string, value: string): Promise<void>;
+}
 export class ConfigSnapshot {
-  schemaVersion: number = 1;
+  schemaVersion: number = 2;
   environment: string = '';
   version: number = 0;
   values: ConfigEntry[] = [];
   overrides: ConfigEntry[] = [];
+  /** 环境级覆盖：只影响对应环境，不改变全局 overrides。 */
+  environmentOverrides: EnvironmentOverride[] = [];
   /** Ability 重启后生效；初始化时应用。 */
   restart: ConfigEntry[] = [];
   /** 进程下次启动才生效；同进程的 Ability 重启保留待生效。 */
@@ -93,6 +115,8 @@ export class NetworkRecord {
   environment: string = '';
   source: string = 'network';
   scenario: string = '';
+  mockRuleId: string = '';
+  mockName: string = '';
   originalError: string = '';
   stale: boolean = false;
   truncated: boolean = false;
@@ -100,6 +124,18 @@ export class NetworkRecord {
     adapterId: '', interfaceId: '', url: '', method: 'GET', headers: [], body: '', traceId: ''
   };
   response: NetworkResponse = { status: 0, headers: [], body: '' };
+}
+/** Web 页面信息；放在契约层，避免面板模型在 Node 回归中拉入 ArkWeb。 */
+export class WebPageInfo {
+  url: string = '';
+  title: string = '';
+  pageHeight: number = 0;
+  scrollY: number = 0;
+  securityLevel: string = '';
+  userAgent: string = '';
+  customUserAgent: string = '';
+  webId: number = -1;
+  missing: string[] = [];
 }
 export type StorageKind = 'database' | 'preferences' | 'appstorage-v1' | 'appstorage-v2' | 'cache';
 export type StorageOperation = 'set' | 'delete' | 'clear' | 'delete-resource';
@@ -197,12 +233,21 @@ export class PluginDescriptor {
 export function copyEntries(values: ConfigEntry[]): ConfigEntry[] {
   return values.map((item: ConfigEntry): ConfigEntry => { return { key: item.key, value: item.value }; });
 }
+export function copyEnvironmentOverrides(values: EnvironmentOverride[]): EnvironmentOverride[] {
+  return values.map((item: EnvironmentOverride): EnvironmentOverride => {
+    const copy = new EnvironmentOverride();
+    copy.environmentId = item.environmentId;
+    copy.values = copyEntries(item.values);
+    return copy;
+  });
+}
 export function copySnapshot(value: ConfigSnapshot): ConfigSnapshot {
   const result = new ConfigSnapshot();
   result.environment = value.environment;
   result.version = value.version;
   result.values = copyEntries(value.values);
   result.overrides = copyEntries(value.overrides);
+  result.environmentOverrides = copyEnvironmentOverrides(value.environmentOverrides);
   result.restart = copyEntries(value.restart);
   result.pending = copyEntries(value.pending);
   result.enabled = value.enabled;

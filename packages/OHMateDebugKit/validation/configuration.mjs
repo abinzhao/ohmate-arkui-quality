@@ -131,3 +131,39 @@ test('combined queues beyond the 256 entry limit reset to defaults', async () =>
   assert.deepEqual(plain(snapshot.overrides), []);
   assert.deepEqual(plain(snapshot.pending), []);
 });
+
+test('environment overrides are scoped, validated and persisted as schema v2', async () => {
+  const store = persistence();
+  const value = new Configuration('test', store, true, 500);
+  value.registerEnvironment({ id: 'test', label: '测试', values: [{ key: 'apiBaseUrl', value: 'https://test' }],
+    editableKeys: ['apiBaseUrl'] });
+  value.registerEnvironment({ id: 'prod', label: '线上', values: [{ key: 'apiBaseUrl', value: 'https://prod' }],
+    editableKeys: [] });
+  await value.initialize();
+  await value.setEnvironmentValue('test', 'apiBaseUrl', 'https://test-2');
+  assert.equal(value.get('apiBaseUrl'), 'https://test-2');
+  await assert.rejects(() => value.setEnvironmentValue('test', 'apiBaseUrl', 1), /ENVIRONMENT_VALUE_TYPE/);
+  await value.switchEnvironment('prod');
+  assert.equal(value.get('apiBaseUrl'), 'https://prod');
+  await assert.rejects(() => value.setEnvironmentValue('prod', 'apiBaseUrl', 'x'), /ENVIRONMENT_READ_ONLY/);
+  await value.switchEnvironment('test');
+  assert.equal(value.get('apiBaseUrl'), 'https://test-2');
+  const stored = JSON.parse(store.current());
+  assert.equal(stored.schemaVersion, 2);
+  assert.deepEqual(plain(stored.environmentOverrides),
+    [{ environmentId: 'test', values: [{ key: 'apiBaseUrl', value: 'https://test-2' }] }]);
+  await value.resetEnvironmentValues('test');
+  assert.equal(value.get('apiBaseUrl'), 'https://test');
+});
+
+test('extension panel ids are accepted while unknown panels fall back', async () => {
+  const store = persistence();
+  const value = config(store);
+  await value.initialize();
+  await value.setPanel('ext:demo.panel');
+  assert.equal(value.getCurrentConfig().panel, 'ext:demo.panel');
+  await assert.rejects(() => value.setPanel('not a panel'), /UNKNOWN_PANEL/);
+  const restored = config(persistence(saved({ overrides: [] })));
+  await restored.initialize();
+  assert.equal(restored.getCurrentConfig().panel, 'overview');
+});

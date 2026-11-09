@@ -89,8 +89,9 @@ export class IssueExport {
   async open(bytes: Uint8Array): Promise<ImportedIssue> { return this.archive.open(bytes); }
   async openLast(): Promise<ImportedIssue> { return this.open(await this.files.readBytes('last-issue.zip')); }
   async writeText(kind: string, content: string): Promise<string> {
-    if (!['logs', 'network', 'device', 'backup'].includes(kind)) { throw new Error('EXPORT_KIND'); }
-    const name = 'last-' + kind + (kind === 'network' ? '.har' : '.txt');
+    if (!['logs', 'network', 'device', 'backup', 'mock', 'performance'].includes(kind)) { throw new Error('EXPORT_KIND'); }
+    const suffix = kind === 'network' ? '.har' : kind === 'mock' || kind === 'performance' ? '.json' : '.txt';
+    const name = 'last-' + kind + suffix;
     await this.files.write(name, content);
     return this.files.path(name);
   }

@@ -1,5 +1,5 @@
 import { ComponentContent, UIContext, window } from '@kit.ArkUI';
-import { common } from '@kit.AbilityKit';
+import { AbilityConstant, common } from '@kit.AbilityKit';
 import { DebugRuntime, RuntimeSurface } from './DebugRuntime';
 import { ComponentRecord } from './ComponentInspector';
 import { DebugPanelModel } from './DebugPanelModel';
@@ -154,7 +154,7 @@ export class DebugOverlay implements RuntimeSurface {
       hostWindow.on('avoidAreaChange', overlay.avoidListener);
       overlay.environmentListener = overlay.appContext.on('environment', {
         onConfigurationUpdated: () => overlay.updateEnvironment(),
-        onMemoryLevel: () => {}
+        onMemoryLevel: (level: AbilityConstant.MemoryLevel) => runtime.recordMemoryLevel(level)
       });
       overlay.unregister = runtime.registerWindow(options.windowId, ui, options.rootId, overlay, options.hiddenPages ?? []);
       return overlay;

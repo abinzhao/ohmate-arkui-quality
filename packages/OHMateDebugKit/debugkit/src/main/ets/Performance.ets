@@ -1,11 +1,38 @@
 import { EventStore, redact } from './EventStore';
 import { byteLength, errorText } from './RuntimeTypes';
 
-export interface ProcessMetrics { cpuPercent: number; pssBytes: number; heapBytes: number }
+export interface ProcessMetrics {
+  cpuPercent: number;
+  pssBytes: number;
+  heapBytes: number;
+  vssBytes?: number;
+  nativePssBytes?: number;
+  nativeRssBytes?: number;
+  sharedDirtyBytes?: number;
+  privateDirtyBytes?: number;
+  vmHeapTotalBytes?: number;
+  nativeHeapSizeBytes?: number;
+  nativeHeapAllocatedBytes?: number;
+  graphicsBytes?: number;
+  gcCount?: number;
+  gcTimeMs?: number;
+  systemFreeBytes?: number;
+  appMemoryLimitBytes?: number;
+  batteryPercent?: number;
+}
+export interface PerformanceOptions {
+  heavy: boolean;
+  gc: boolean;
+  graphics: boolean;
+  battery: boolean;
+}
 export interface MemoryCapture { format: string; content: string; path: string; reason: string; raw: boolean }
 export interface PerformanceAdapter {
+  /** false 表示采样在 TaskPool/Worker 中执行，不阻塞主线程；预算只约束主线程工作。 */
+  blocking?: boolean;
   sample(): Promise<ProcessMetrics>;
   capture(reason: string, raw: boolean): Promise<MemoryCapture>;
+  configure?(options: PerformanceOptions): void;
 }
 export interface PerformanceBudget {
   intervalMs: number; maxSamples: number; maxBytes: number; maxWorkPercent: number; heapThresholdBytes: number;
@@ -15,6 +42,20 @@ export class PerformanceSample {
   cpuPercent: number = 0;
   pssBytes: number = 0;
   heapBytes: number = 0;
+  vssBytes: number = -1;
+  nativePssBytes: number = -1;
+  nativeRssBytes: number = -1;
+  sharedDirtyBytes: number = -1;
+  privateDirtyBytes: number = -1;
+  vmHeapTotalBytes: number = -1;
+  nativeHeapSizeBytes: number = -1;
+  nativeHeapAllocatedBytes: number = -1;
+  graphicsBytes: number = -1;
+  gcCount: number = -1;
+  gcTimeMs: number = -1;
+  systemFreeBytes: number = -1;
+  appMemoryLimitBytes: number = -1;
+  batteryPercent: number = -1;
   fps: number = -1;
   frameWindowMs: number = 0;
   maxFrameGapMs: number = 0;
@@ -43,6 +84,7 @@ export class PerformanceMonitor {
   private budget: PerformanceBudget = {
     intervalMs: 1000, maxSamples: 300, maxBytes: 131072, maxWorkPercent: 5, heapThresholdBytes: 0
   };
+  options: PerformanceOptions = { heavy: true, gc: true, graphics: true, battery: true };
   private active: boolean = false;
   private automatic: boolean = false;
   private disposed: boolean = false;
@@ -87,6 +129,14 @@ export class PerformanceMonitor {
     if (!Number.isFinite(bytes) || bytes < 0 || bytes > 17179869184) { throw new Error('HEAP_THRESHOLD'); }
     this.budget.heapThresholdBytes = bytes;
   }
+  setOptions(options: PerformanceOptions): void {
+    this.options = { heavy: options.heavy === true, gc: options.gc === true,
+      graphics: options.graphics === true, battery: options.battery === true };
+    if (this.adapter.configure) { this.adapter.configure(this.options); }
+  }
+  private optional(value: number | undefined): number {
+    return value === undefined || !Number.isFinite(value) || value < 0 ? -1 : value;
+  }
   recordTiming(name: string, durationMs: number, start: string, end: string): void {
     if (!this.active || this.disposed) { return; }
     if (!Number.isFinite(durationMs) || durationMs < 0 || durationMs > 86400000 ||
@@ -128,6 +178,20 @@ export class PerformanceMonitor {
       const sample = new PerformanceSample();
       sample.timestamp = this.clock(); sample.cpuPercent = metrics.cpuPercent;
       sample.pssBytes = metrics.pssBytes; sample.heapBytes = metrics.heapBytes;
+      sample.vssBytes = this.optional(metrics.vssBytes);
+      sample.nativePssBytes = this.optional(metrics.nativePssBytes);
+      sample.nativeRssBytes = this.optional(metrics.nativeRssBytes);
+      sample.sharedDirtyBytes = this.optional(metrics.sharedDirtyBytes);
+      sample.privateDirtyBytes = this.optional(metrics.privateDirtyBytes);
+      sample.vmHeapTotalBytes = this.optional(metrics.vmHeapTotalBytes);
+      sample.nativeHeapSizeBytes = this.optional(metrics.nativeHeapSizeBytes);
+      sample.nativeHeapAllocatedBytes = this.optional(metrics.nativeHeapAllocatedBytes);
+      sample.graphicsBytes = this.optional(metrics.graphicsBytes);
+      sample.gcCount = this.optional(metrics.gcCount);
+      sample.gcTimeMs = this.optional(metrics.gcTimeMs);
+      sample.systemFreeBytes = this.optional(metrics.systemFreeBytes);
+      sample.appMemoryLimitBytes = this.optional(metrics.appMemoryLimitBytes);
+      sample.batteryPercent = this.optional(metrics.batteryPercent);
       sample.sampleCostMs = Math.max(0, sample.timestamp - started);
       sample.frameWindowMs = Math.max(0, sample.timestamp - this.frameStartedAt);
       sample.fps = this.frameCount && sample.frameWindowMs > 0 ? this.frameCount * 1000 / sample.frameWindowMs : -1;
@@ -142,7 +206,8 @@ export class PerformanceMonitor {
         this.events.record('frame-gap', '窗口绘制回调间隔 ' + sample.maxFrameGapMs + 'ms；非系统掉帧结论');
       }
       this.status = this.heavyPaused ? 'degraded' : 'collecting';
-      if (sample.sampleCostMs / this.intervalMs * 100 > this.budget.maxWorkPercent) {
+      if (this.adapter.blocking !== false &&
+        sample.sampleCostMs / this.intervalMs * 100 > this.budget.maxWorkPercent) {
         this.healthySamples = 0;
         this.intervalMs = Math.min(10000, this.intervalMs * 2); this.heavyPaused = true;
         this.events.reduceBudget(); this.status = 'degraded';
@@ -193,6 +258,14 @@ export class PerformanceMonitor {
       copy.timestamp = sample.timestamp; copy.cpuPercent = sample.cpuPercent; copy.pssBytes = sample.pssBytes;
       copy.heapBytes = sample.heapBytes; copy.fps = sample.fps; copy.frameWindowMs = sample.frameWindowMs;
       copy.maxFrameGapMs = sample.maxFrameGapMs; copy.sampleCostMs = sample.sampleCostMs;
+      copy.vssBytes = sample.vssBytes; copy.nativePssBytes = sample.nativePssBytes;
+      copy.nativeRssBytes = sample.nativeRssBytes; copy.sharedDirtyBytes = sample.sharedDirtyBytes;
+      copy.privateDirtyBytes = sample.privateDirtyBytes; copy.vmHeapTotalBytes = sample.vmHeapTotalBytes;
+      copy.nativeHeapSizeBytes = sample.nativeHeapSizeBytes;
+      copy.nativeHeapAllocatedBytes = sample.nativeHeapAllocatedBytes;
+      copy.graphicsBytes = sample.graphicsBytes; copy.gcCount = sample.gcCount; copy.gcTimeMs = sample.gcTimeMs;
+      copy.systemFreeBytes = sample.systemFreeBytes; copy.appMemoryLimitBytes = sample.appMemoryLimitBytes;
+      copy.batteryPercent = sample.batteryPercent;
       return copy;
     });
   }

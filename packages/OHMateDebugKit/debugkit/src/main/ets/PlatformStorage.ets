@@ -6,7 +6,7 @@ import { fileIo } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
 import { JournalStorage } from './SessionJournal';
 import {
-  ConfigPersistence, ConfigValue, StorageKind, StorageOperation, StorageQuery, StorageResource, StorageRow, byteLength
+  ConfigPersistence, ConfigValue, MockStorage, StorageKind, StorageOperation, StorageQuery, StorageResource, StorageRow, byteLength
 } from './RuntimeTypes';
 
 export class PreferencesPersistence implements ConfigPersistence {
@@ -27,14 +27,14 @@ export class PreferencesPersistence implements ConfigPersistence {
     return value;
   }
   async save(value: string): Promise<void> {
-    if (byteLength(value) > 32768) { throw new Error('CONFIG_STORAGE_LIMIT'); }
+    if (byteLength(value) > 65536) { throw new Error('CONFIG_STORAGE_LIMIT'); }
     const store = await this.getStore();
     await store.put('configuration', value); await store.flush();
   }
 }
 
 /** Owns only a dedicated directory below the caller's filesDir; accepts leaf names, never arbitrary paths. */
-export class SandboxFiles implements JournalStorage {
+export class SandboxFiles implements JournalStorage, MockStorage {
   readonly root: string;
   private ready: boolean = false;
   private busy: Set<string> = new Set();

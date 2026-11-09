@@ -2,13 +2,14 @@ import { FrameNode, UIContext, inspector } from '@kit.ArkUI';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { EventStore, redact } from './EventStore';
 import { StateRegistry } from './Registries';
-import { errorText } from './RuntimeTypes';
+import { HeaderEntry, errorText } from './RuntimeTypes';
 
 export class ComponentRecord {
   uniqueId: number = 0;
   componentId: string = '';
   windowId: string = '';
   parentId: number = 0;
+  parentUniqueId: number = 0;
   depth: number = 0;
   type: string = '';
   x: number = 0;
@@ -18,15 +19,23 @@ export class ComponentRecord {
   opacity: number = 1;
   visible: boolean = false;
   clipped: boolean = false;
+  childrenCount: number = 0;
+  watched: boolean = false;
   layouts: number = 0;
   draws: number = 0;
   lastDrawAt: number = 0;
+  attributes: HeaderEntry[] = [];
+  styles: HeaderEntry[] = [];
+  customProperties: HeaderEntry[] = [];
 }
 export class ComponentTree {
   windowId: string = '';
   capturedAt: number = 0;
   nodes: ComponentRecord[] = [];
   missing: string[] = [];
+  rootCount: number = 0;
+  truncated: boolean = false;
+  profile: string = 'fast';
 }
 class NodeWatch {
   uniqueId: number;
@@ -45,7 +54,7 @@ class NodeWatch {
 export class ComponentInspector {
   readonly windowId: string;
   private ui: UIContext;
-  private rootId: string;
+  private roots: string[];
   private events: EventStore;
   private states: StateRegistry;
   private watches: Map<number, NodeWatch> = new Map();
@@ -53,30 +62,47 @@ export class ComponentInspector {
   private active: boolean = false;
   private known: Set<number> = new Set();
   private selection: (value: ComponentRecord | undefined) => void;
+  private maxNodes: number = 256;
+  private maxDepth: number = 32;
+  private budgetMs: number = 12;
   constructor(ui: UIContext, windowId: string, rootId: string, events: EventStore, states: StateRegistry,
-    selection: (value: ComponentRecord | undefined) => void) {
-    this.ui = ui; this.windowId = windowId; this.rootId = rootId; this.events = events;
+    selection: (value: ComponentRecord | undefined) => void, rootIds?: string[]) {
+    this.ui = ui; this.windowId = windowId; this.events = events;
     this.states = states; this.selection = selection;
+    const roots = rootIds && rootIds.length ? rootIds : [rootId];
+    this.roots = roots.slice(0, 4);
   }
   setActive(active: boolean): void {
     this.active = active;
     if (!active) { this.clear(); }
   }
-  snapshot(): ComponentTree {
+  snapshot(profile: string = 'fast'): ComponentTree {
     const tree = new ComponentTree();
-    tree.windowId = this.windowId; tree.capturedAt = Date.now();
+    tree.windowId = this.windowId; tree.capturedAt = Date.now(); tree.profile = profile === 'full' ? 'full' : 'fast';
+    this.maxNodes = profile === 'full' ? 2000 : 256;
+    this.maxDepth = profile === 'full' ? 64 : 32;
+    this.budgetMs = profile === 'full' ? 50 : 12;
     if (!this.active) { tree.missing.push('组件检查已停止'); return tree; }
-    const root = this.ui.getFrameNodeById(this.rootId);
-    if (!root || !root.isAttached()) { tree.missing.push('已注册根节点未挂树: ' + this.rootId); return tree; }
     this.known.clear();
-    this.visit(root, 0, 0, tree);
+    tree.rootCount = this.roots.length;
+    for (const rootId of this.roots) {
+      if (tree.nodes.length >= this.maxNodes) { tree.truncated = true; break; }
+      const root = this.ui.getFrameNodeById(rootId);
+      if (!root || !root.isAttached()) { tree.missing.push('已注册根节点未挂树: ' + rootId); continue; }
+      this.visit(root, 0, 0, tree);
+    }
     if (this.selected && !this.known.has(this.selected)) { this.select(0); }
+    tree.truncated = tree.truncated || tree.nodes.length >= this.maxNodes;
+    if (tree.truncated) { tree.missing.push('已按 ' + this.maxNodes + ' 节点上限截断'); }
     tree.missing.push('尺寸为布局测量值(vp)，位置含绘制变换；旋转/缩放节点的框不等于完整绘制边界');
     return tree;
   }
   private visit(node: FrameNode, parentId: number, depth: number, tree: ComponentTree): void {
-    if (tree.nodes.length >= 256 || depth > 32 || Date.now() - tree.capturedAt > 12) {
-      if (!tree.missing.includes('节点/深度/12ms预算已截断')) { tree.missing.push('节点/深度/12ms预算已截断'); }
+    if (tree.nodes.length >= this.maxNodes || depth > this.maxDepth || Date.now() - tree.capturedAt > this.budgetMs) {
+      tree.truncated = true;
+      const message = '节点/深度/耗时预算已截断（' + this.maxNodes + ' 节点 / ' + this.maxDepth + ' 层 / ' +
+        this.budgetMs + 'ms）';
+      if (!tree.missing.includes(message)) { tree.missing.push(message); }
       return;
     }
     if (node.isDisposed() || !node.isAttached()) { return; }
@@ -85,8 +111,10 @@ export class ComponentInspector {
     this.known.add(id);
     try {
       const record = this.describe(node);
-      record.parentId = parentId; record.depth = depth; tree.nodes.push(record);
-      for (let i = 0; i < Math.min(node.getChildrenCount(), 256); i++) {
+      record.parentId = parentId; record.parentUniqueId = parentId; record.depth = depth;
+      record.childrenCount = node.getChildrenCount();
+      tree.nodes.push(record);
+      for (let i = 0; i < Math.min(node.getChildrenCount(), 300); i++) {
         const child = node.getChild(i);
         if (child) { this.visit(child, id, depth + 1, tree); }
       }
@@ -100,9 +128,52 @@ export class ComponentInspector {
     result.x = position.x; result.y = position.y;
     result.width = this.ui.px2vp(size.width); result.height = this.ui.px2vp(size.height);
     result.opacity = node.getOpacity(); result.visible = node.isVisible(); result.clipped = node.isClipToFrame();
+    result.watched = this.watches.has(result.uniqueId);
     const watch = this.watches.get(result.uniqueId);
     if (watch) { result.layouts = watch.layouts; result.draws = watch.draws; result.lastDrawAt = watch.lastDrawAt; }
     return result;
+  }
+  /** 只对选中节点读取 getInspectorInfo；结果归一化为属性/样式键值行。 */
+  detail(uniqueId: number): ComponentRecord {
+    if (!this.active || !uniqueId) { throw new Error('COMPONENT_OUT_OF_SCOPE'); }
+    const node = this.ui.getFrameNodeByUniqueId(uniqueId);
+    if (!node || !node.isAttached()) { throw new Error('COMPONENT_MISSING'); }
+    const record = this.describe(node);
+    record.attributes = []; record.styles = [];
+    try {
+      this.flattenInfo(node.getInspectorInfo() as Object | null, '$', record.attributes, record.styles, 0);
+    } catch (error) { throw new Error('COMPONENT_INSPECTOR: ' + redact(errorText(error as Error)).slice(0, 256)); }
+    return record;
+  }
+  private flattenInfo(value: Object | null, path: string, attrs: HeaderEntry[], styles: HeaderEntry[],
+    depth: number): void {
+    if (attrs.length + styles.length >= 256 || depth > 8) { return; }
+    if (value === null) {
+      attrs.push({ key: path, value: 'null' }); return;
+    }
+    if (Array.isArray(value)) {
+      const items = value as Object[];
+      for (let i = 0; i < Math.min(items.length, 64); i++) {
+        this.flattenInfo(items[i], path + '[' + i + ']', attrs, styles, depth + 1);
+        if (attrs.length + styles.length >= 256) { return; }
+      }
+      return;
+    }
+    if (typeof value === 'object') {
+      const record = value as Record<string, Object | null>;
+      const keys = Object.keys(record).slice(0, 64);
+      for (const key of keys) {
+        this.flattenInfo(record[key], path + '.' + key, attrs, styles, depth + 1);
+        if (attrs.length + styles.length >= 256) { return; }
+      }
+      return;
+    }
+    const row: HeaderEntry = { key: path.slice(0, 256), value: redact(String(value)).slice(0, 2048) };
+    if (/style|color|font|padding|margin|border|background|opacity|shadow|radius|align/i.test(path)) {
+      styles.push(row);
+    } else {
+      attrs.push(row);
+    }
   }
   select(id: number): void {
     if (!id) { this.selected = 0; this.selection(undefined); return; }

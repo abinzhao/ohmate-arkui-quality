@@ -5,7 +5,7 @@ import { HdsNavigation, HdsNavDestination } from '@kit.UIDesignKit';
 import { webview } from '@kit.ArkWeb';
 import { DemoState } from '../DemoState';
 import { DemoSession, DEMO_WEB } from '../DemoSession';
-import { KitModule } from '../HostContract';
+import { KitModule, WebResourceSample } from '../HostContract';
 import { FaultLab } from './FaultLab';
 
 @Entry
@@ -201,6 +201,51 @@ struct DemoWeb {
       .javaScriptAccess(true)
       .onPageBegin(() => this.session.webBegin())
       .onPageEnd(() => this.session.webEnd().catch((error: Error) => this.session.report(error)))
+      // 返回 false 表示不接管页面自身的控制台输出，仅旁路采样。
+      .onConsole((event) => {
+        this.session.webConsole(event.message.getMessage());
+        return false;
+      })
+      .onErrorReceive((event) => this.session.webError(event.request.getRequestUrl(),
+        event.error.getErrorCode(), event.error.getErrorInfo()))
+      .onHttpErrorReceive((event) => this.session.webHttpError(event.request.getRequestUrl(),
+        event.response.getResponseCode()))
+      // 仅记录证书错误，不替用户放行，并显式取消以结束请求，避免加载悬置。
+      .onSslErrorEventReceive((event) => {
+        this.session.webSslError(this.controller.getUrl(), event.error);
+        event.handler.handleCancel();
+      })
+      // onResourceLoad 只提供 URL；状态/耗时/字节未知，传 -1 由面板显示 —。
+      .onResourceLoad((event) => {
+        const sample: WebResourceSample = {
+          url: event.url, method: 'GET', status: 0, durationMs: -1, bytes: -1
+        };
+        this.session.webResource(sample);
+      })
+      .onInterceptRequest((event) => {
+        const url = event.request.getRequestUrl();
+        const method = event.request.getRequestMethod();
+        const mock = this.session.webIntercept(url, method);
+        if (!mock) {
+          return null;
+        }
+        const response = new WebResourceResponse();
+        response.setResponseCode(mock.status);
+        response.setReasonMessage(mock.error ? mock.error : 'OK');
+        response.setResponseMimeType('application/json');
+        response.setResponseEncoding('utf-8');
+        const headers: Header[] = mock.headers.map((entry): Header => {
+          return { headerKey: entry.key, headerValue: entry.value };
+        });
+        response.setResponseHeader(headers);
+        response.setResponseData(mock.body);
+        response.setResponseIsReady(true);
+        const sample: WebResourceSample = {
+          url: url, method: method, status: mock.status, durationMs: -1, bytes: -1
+        };
+        this.session.webResource(sample);
+        return response;
+      })
       .width('100%').height('100%')
   }
 }

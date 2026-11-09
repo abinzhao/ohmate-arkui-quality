@@ -1,7 +1,9 @@
 import { Configuration } from './Configuration';
 import { EventStore, redact } from './EventStore';
+import { MockRule, MockRuleEngine } from './MockRules';
+import { bytesText, statusText } from './PanelLogic';
 import {
-  HeaderEntry, MockDefinition, NetworkAdapter, NetworkCondition, NetworkFilter, NetworkRecord, NetworkRequest,
+  HeaderEntry, MockDefinition, MockStorage, NetworkAdapter, NetworkCondition, NetworkFilter, NetworkRecord, NetworkRequest,
   NetworkResponse, bounded, byteLength, errorText, validId
 } from './RuntimeTypes';
 
@@ -32,6 +34,7 @@ interface HarEntry {
   startedDateTime: string; time: number; request: HarRequest; response: HarResponse;
   timings: HarTimings; cache: Record<string, string>; _source: string; _stale: boolean;
   _truncated: boolean; _originalError: string; _id: string; _parentId: string;
+  _mockRuleId: string; _mockName: string;
 }
 interface HarCreator { name: string; version: string }
 interface HarLog { version: string; creator: HarCreator; entries: HarEntry[] }
@@ -126,6 +129,7 @@ function copyRecord(input: NetworkRecord, sanitize: boolean = false): NetworkRec
   copy.id = input.id; copy.parentId = input.parentId; copy.timestamp = input.timestamp;
   copy.durationMs = input.durationMs; copy.configVersion = input.configVersion; copy.environment = input.environment;
   copy.source = input.source; copy.scenario = input.scenario; copy.originalError = redact(input.originalError);
+  copy.mockRuleId = input.mockRuleId; copy.mockName = redact(input.mockName);
   copy.stale = input.stale; copy.truncated = input.truncated;
   copy.request = copyRequest(input.request, sanitize); copy.response = copyResponse(input.response, sanitize);
   return copy;
@@ -147,10 +151,14 @@ export class Network {
   private disposed: boolean = false;
   private clock: () => number;
   private condition: NetworkCondition = 'normal';
+  private storage: MockStorage | undefined;
+  private saveTimer: number = -1;
+  readonly rules: MockRuleEngine = new MockRuleEngine();
   dropped: number = 0;
 
-  constructor(configuration: Configuration, events: EventStore, clock: () => number = () => Date.now()) {
-    this.configuration = configuration; this.events = events; this.clock = clock;
+  constructor(configuration: Configuration, events: EventStore, clock: () => number = () => Date.now(),
+    storage?: MockStorage) {
+    this.configuration = configuration; this.events = events; this.clock = clock; this.storage = storage;
   }
   registerAdapter(adapter: NetworkAdapter): () => void {
     if (this.disposed || !validId(adapter.id) || this.adapters.has(adapter.id) || this.adapters.size >= 32 ||
@@ -191,6 +199,65 @@ export class Network {
     if (this.mocks.length === before) { throw new Error('MOCK_SCENARIO'); }
     this.scenarios.delete(interfaceId);
     this.events.record('mock', 'remove ' + interfaceId + ':' + scenario);
+  }
+  /** 从持久化文件恢复面板规则；失败只记录，不阻断调试运行时。 */
+  async initializeMocks(): Promise<void> {
+    if (!this.storage || this.disposed) { return; }
+    try {
+      const raw = await this.storage.read('mocks.json');
+      if (raw && this.rules.load(raw, true) > 0) { this.ensureMockEnabled(); }
+    } catch (error) {
+      this.events.log('warn', 'mock', '规则恢复失败：' + redact(errorText(error as Error)));
+    }
+  }
+  listMockRules(): MockRule[] { return this.rules.list(); }
+  upsertMockRule(rule: MockRule): void {
+    this.rules.upsert(rule);
+    this.events.record('mock', 'upsert rule ' + rule.id + ' ' + rule.name);
+    this.ensureMockEnabled();
+    this.scheduleMockSave();
+  }
+  removeMockRule(id: string): void {
+    this.rules.remove(id);
+    this.events.record('mock', 'remove rule ' + id);
+    this.scheduleMockSave();
+  }
+  setMockRuleEnabled(id: string, enabled: boolean): void {
+    this.rules.setEnabled(id, enabled);
+    this.events.record('mock', 'rule ' + id + ' enabled=' + enabled);
+    this.scheduleMockSave();
+  }
+  importMockRules(text: string): number {
+    const count = this.rules.load(text, false);
+    this.ensureMockEnabled();
+    this.scheduleMockSave();
+    this.events.record('mock', 'import rules ' + count);
+    return count;
+  }
+  /** 用户主动保存/导入规则即视为启用 Mock，不要求再手动打开全局开关。 */
+  private ensureMockEnabled(): void {
+    if (this.configuration.get('mock.enabled') === true) { return; }
+    this.configuration.setFlag('mock.enabled', true).catch((error: Error) =>
+      this.events.log('warn', 'mock', '自动启用 Mock 失败：' + redact(errorText(error))));
+  }
+  exportMockRules(): string { return this.rules.export(); }
+  clearPanelMockRules(): void {
+    this.rules.clearPanelRules();
+    this.scheduleMockSave();
+    this.events.record('mock', 'clear panel rules');
+  }
+  private scheduleMockSave(): void {
+    if (!this.storage || this.disposed) { return; }
+    if (this.saveTimer >= 0) { clearTimeout(this.saveTimer); }
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = -1;
+      this.persistMocks().catch((error: Error) =>
+        this.events.log('warn', 'mock', '规则保存失败：' + redact(errorText(error))));
+    }, 300);
+  }
+  private async persistMocks(): Promise<void> {
+    if (!this.storage || this.disposed) { return; }
+    await this.storage.write('mocks.json', this.rules.export());
   }
   private mockCopy(definition: MockDefinition): MockDefinition {
     return { interfaceId: definition.interfaceId, scenario: definition.scenario,
@@ -236,6 +303,7 @@ export class Network {
     const fallback = collecting && snapshot.values.find((entry) => entry.key === 'mock.fallback')?.value === true;
     const mock = this.mocks.find((item: MockDefinition) =>
       item.interfaceId === request.interfaceId && item.scenario === this.scenarios.get(request.interfaceId));
+    const rule: MockRule | undefined = enabled && !mock ? this.rules.match(request) : undefined;
     const result = new NetworkRecord();
     result.id = 'request-' + ++this.sequence; result.parentId = parentId; result.timestamp = this.clock();
     result.configVersion = snapshot.version; result.environment = snapshot.environment;
@@ -251,12 +319,24 @@ export class Network {
         result.source = 'mock';
         return this.mockResponse(mock);
       }
+      if (enabled && rule) {
+        result.source = 'rule'; result.mockRuleId = rule.id; result.mockName = rule.name;
+        this.rules.hit(rule);
+        return this.ruleResponse(rule);
+      }
       try { return await slot.adapter.send(copyRequest(request), result.id); } catch (error) {
         const reason = errorText(error as Error);
         result.originalError = reason;
         if (fallback && mock && mock.fallbackErrors.includes(reason) && !/AUTH|BUSINESS|401|403/.test(reason)) {
           result.source = 'fallback';
           return this.mockResponse(mock);
+        }
+        const fallbackRule = fallback && !/AUTH|BUSINESS|401|403/.test(reason) ?
+          this.rules.matchFallback(request, reason) : undefined;
+        if (fallbackRule) {
+          result.source = 'fallback'; result.mockRuleId = fallbackRule.id; result.mockName = fallbackRule.name;
+          this.rules.hit(fallbackRule);
+          return this.ruleResponse(fallbackRule);
         }
         throw new Error(errorText(error as Error));
       }
@@ -288,6 +368,11 @@ export class Network {
     if (mock.delayMs) { await new Promise<void>((resolve) => setTimeout(resolve, mock.delayMs)); }
     if (mock.error) { throw new Error(mock.error); }
     return copyResponse(mock.response);
+  }
+  private async ruleResponse(rule: MockRule): Promise<NetworkResponse> {
+    if (rule.response.delayMs) { await new Promise<void>((resolve) => setTimeout(resolve, rule.response.delayMs)); }
+    if (rule.response.error) { throw new Error(rule.response.error); }
+    return copyResponse({ status: rule.response.status, headers: rule.response.headers, body: rule.response.body });
   }
   private validate(request: NetworkRequest, slot: AdapterSlot): void {
     const match = /^https?:\/\/[a-zA-Z0-9.-]+(?::\d{1,5})?(?=\/|\?|$)/.exec(request.url);
@@ -359,6 +444,23 @@ export class Network {
     return imported;
   }
   adapterIds(): string[] { return Array.from(this.adapters.keys()); }
+  /** 宿主转发的 Web 资源摘要；只记录 URL/方法/状态/耗时，不含头与正文。 */
+  ingestWebResource(url: string, method: string, status: number, durationMs: number, bytes: number): void {
+    if (this.disposed || !/^https?:\/\//.test(url) || url.length > 4096) { return; }
+    const record = new NetworkRecord();
+    record.id = 'web-' + ++this.sequence; record.timestamp = this.clock();
+    record.durationMs = Number.isFinite(durationMs) ? Math.max(0, durationMs) : -1;
+    record.source = 'web'; record.environment = this.configuration.getCurrentConfig().environment;
+    record.configVersion = this.configuration.getCurrentConfig().version;
+    record.request = { adapterId: 'web', interfaceId: '', url: url, method: method.slice(0, 16),
+      headers: [], body: '', traceId: '' };
+    record.response = { status: Number.isInteger(status) && status >= 100 && status <= 599 ? status : 0,
+      headers: [], body: '' };
+    record.truncated = false;
+    this.store(record);
+    this.events.record('network', 'web ' + method + ' ' + redact(url) + ' → ' + statusText(record.response.status) +
+      ' (' + bytesText(bytes) + ')');
+  }
   mockScenarios(): string[] { return this.mocks.map((mock: MockDefinition) => mock.interfaceId + ':' + mock.scenario); }
   /** 面板只读快照；修改仍走 upsertMock/removeMock。 */
   listMockDefinitions(): MockDefinition[] { return this.mocks.slice(); }
@@ -393,17 +495,20 @@ export class Network {
             redirectURL: '', headersSize: -1, bodySize: bodyBytes(record.response.body) },
           timings: { send: 0, wait: record.durationMs, receive: 0 }, cache: {},
           _source: record.source, _stale: record.stale, _truncated: record.truncated,
-          _originalError: record.originalError, _id: record.id, _parentId: record.parentId };
+          _originalError: record.originalError, _id: record.id, _parentId: record.parentId,
+          _mockRuleId: record.mockRuleId, _mockName: record.mockName };
       }) } };
     return JSON.stringify(file);
   }
   dispose(): void {
     this.disposed = true;
+    if (this.saveTimer >= 0) { clearTimeout(this.saveTimer); this.saveTimer = -1; }
     this.active.forEach((request: ActiveRequest) => request.reject(new Error('NETWORK_CANCELLED')));
     this.adapters.forEach((slot: AdapterSlot) => {
       slot.active = false;
       try { slot.adapter.cancel(); } catch (_) { /* Cancellation continues for other adapters. */ }
     });
     this.adapters.clear(); this.mocks = []; this.scenarios.clear(); this.history = []; this.bytes = 0;
+    this.rules.clearAll();
   }
 }

@@ -1,10 +1,14 @@
 import {
-  ConfigEntry, ConfigPersistence, ConfigSnapshot, ConfigValue, EnvironmentDefinition, FlagDefinition,
-  ResetParticipant, bounded, copyEntries, copySnapshot, errorText, validId, validValue
+  ConfigEntry, ConfigPersistence, ConfigSnapshot, ConfigValue, EnvironmentDefinition, EnvironmentOverride,
+  FlagDefinition, ResetParticipant, bounded, copyEntries, copySnapshot, errorText,
+  validId, validValue
 } from './RuntimeTypes';
 
-const PANELS: string[] = ['overview', 'environment', 'network', 'data', 'logs', 'performance',
-  'web', 'timeline', 'storage', 'plugins'];
+const PANEL_PATTERN: RegExp =
+  /^(overview|environment|network|data|logs|performance|web|timeline|storage|plugins|ext:[a-zA-Z][a-zA-Z0-9._-]{0,63})$/;
+const MAX_SNAPSHOT_BYTES: number = 65536;
+const MAX_ENVIRONMENT_OVERRIDES: number = 64;
+const MAX_ENVIRONMENT_OVERRIDE_ENTRIES: number = 512;
 
 // 进程生命周期标记：区分进程冷启动与同进程内的 Ability 重建。
 // restart 队列在每次重建后应用；next-launch 只在进程启动时应用。
@@ -49,8 +53,14 @@ export class Configuration {
       }
       keys.add(entry.key);
     });
+    const editable = definition.editableKeys?.slice();
+    if (editable !== undefined &&
+      (editable.length > 128 || editable.some((key: string) => !validId(key) || !keys.has(key)))) {
+      throw new Error('ENVIRONMENT_EDITABLE_KEYS');
+    }
     this.environments.push({ id: definition.id, label: definition.label.slice(0, 128),
-      values: copyEntries(definition.values) });
+      values: copyEntries(definition.values), kind: definition.kind ?? 'custom',
+      description: (definition.description ?? '').slice(0, 256), editableKeys: editable });
   }
 
   registerFlag(definition: FlagDefinition): void {
@@ -73,7 +83,7 @@ export class Configuration {
       processInitialized = true;
       try {
         const raw = await this.persistence.load();
-        if (raw.length > 32768) { throw new Error('CONFIG_SIZE'); }
+        if (raw.length > MAX_SNAPSHOT_BYTES) { throw new Error('CONFIG_SIZE'); }
         if (raw) { this.restore(JSON.parse(raw) as ConfigSnapshot, processLaunch); }
       } catch (error) {
         this.current = new ConfigSnapshot(); this.current.environment = this.defaultId;
@@ -85,21 +95,59 @@ export class Configuration {
   }
 
   private restore(saved: ConfigSnapshot, processLaunch: boolean): void {
-    if (!saved || saved.schemaVersion !== 1 || !Number.isSafeInteger(saved.version) || saved.version < 0 ||
+    if (!saved || (saved.schemaVersion !== 1 && saved.schemaVersion !== 2) ||
+      !Number.isSafeInteger(saved.version) || saved.version < 0 ||
       !Array.isArray(saved.overrides) || !Array.isArray(saved.pending) ||
-      (saved.restart !== undefined && !Array.isArray(saved.restart))) { throw new Error('CONFIG_SCHEMA'); }
+      (saved.restart !== undefined && !Array.isArray(saved.restart)) ||
+      (saved.environmentOverrides !== undefined && !Array.isArray(saved.environmentOverrides))) {
+      throw new Error('CONFIG_SCHEMA');
+    }
     // 旧快照没有 restart 队列；按空队列兼容，不拒绝整个快照。
     const restart: ConfigEntry[] = Array.isArray(saved.restart) ? saved.restart : [];
     const savedEntries: ConfigEntry[] = saved.overrides.concat(restart, saved.pending);
     if (savedEntries.length > 256 ||
       savedEntries.some((entry: ConfigEntry) =>
         !entry || !validId(entry.key) || !validValue(entry.value))) { throw new Error('CONFIG_SCHEMA'); }
+    const environmentOverrides: EnvironmentOverride[] = [];
+    let overrideCount: number = 0;
+    if (Array.isArray(saved.environmentOverrides)) {
+      if (saved.environmentOverrides.length > MAX_ENVIRONMENT_OVERRIDES) { throw new Error('CONFIG_SCHEMA'); }
+      for (const item of saved.environmentOverrides) {
+        const environment = this.environments.find((entry: EnvironmentDefinition) =>
+          entry.id === item?.environmentId);
+        if (!environment || !Array.isArray(item.values) || item.values.length > MAX_ENVIRONMENT_OVERRIDES) {
+          this.notice('RESTORE_ENVIRONMENT_REJECTED'); continue;
+        }
+        const seen: Set<string> = new Set();
+        const values: ConfigEntry[] = [];
+        for (const entry of item.values) {
+          if (!entry || !validId(entry.key) || !validValue(entry.value) || seen.has(entry.key)) {
+            this.notice('RESTORE_ENVIRONMENT_VALUE_REJECTED'); continue;
+          }
+          const flag = this.flags.find((value: FlagDefinition) => value.key === entry.key);
+          const base = environment.values.find((value: ConfigEntry) => value.key === entry.key);
+          const expected: ConfigValue | undefined = flag?.defaultValue ?? base?.value;
+          // 未知 key 或类型不一致不恢复；环境值必须仍属于当前注册定义。
+          if (expected === undefined || typeof expected !== typeof entry.value) {
+            this.notice('RESTORE_ENVIRONMENT_VALUE_REJECTED'); continue;
+          }
+          seen.add(entry.key); values.push({ key: entry.key, value: entry.value });
+        }
+        if (values.length) {
+          const copy = new EnvironmentOverride();
+          copy.environmentId = environment.id; copy.values = values;
+          environmentOverrides.push(copy); overrideCount += values.length;
+        }
+      }
+    }
+    if (overrideCount > MAX_ENVIRONMENT_OVERRIDE_ENTRIES) { throw new Error('CONFIG_SCHEMA'); }
+    this.current.environmentOverrides = environmentOverrides;
     if (this.environments.some((item: EnvironmentDefinition) => item.id === saved.environment)) {
       this.current.environment = saved.environment;
     } else { this.notice('ENVIRONMENT_REMOVED'); }
     this.current.version = saved.version;
     this.current.enabled = saved.enabled === true;
-    this.current.panel = PANELS.includes(saved.panel) ? saved.panel : 'overview';
+    this.current.panel = typeof saved.panel === 'string' && PANEL_PATTERN.test(saved.panel) ? saved.panel : 'overview';
     this.current.theme = ['system', 'light', 'dark'].includes(saved.theme) ? saved.theme : 'system';
     this.current.language = ['system', 'zh-CN', 'en'].includes(saved.language) ? saved.language : 'system';
     savedEntries.forEach((entry: ConfigEntry) => {
@@ -119,7 +167,8 @@ export class Configuration {
 
   listEnvironments(): EnvironmentDefinition[] {
     return this.environments.map((item: EnvironmentDefinition): EnvironmentDefinition => {
-      return { id: item.id, label: item.label, values: copyEntries(item.values) };
+      return { id: item.id, label: item.label, values: copyEntries(item.values), kind: item.kind,
+        description: item.description, editableKeys: item.editableKeys?.slice() };
     });
   }
 
@@ -150,6 +199,49 @@ export class Configuration {
     });
   }
 
+  /** 写入环境级覆盖；只影响指定环境，切换环境后仍保留。 */
+  setEnvironmentValue(environmentId: string, key: string, value: ConfigValue): Promise<void> {
+    return this.enqueue(async () => {
+      const environment = this.environments.find((item: EnvironmentDefinition) => item.id === environmentId);
+      if (!environment) { throw new Error('UNKNOWN_ENVIRONMENT'); }
+      if (!validId(key) || !validValue(value)) { throw new Error('ENVIRONMENT_VALUE'); }
+      if (environment.editableKeys !== undefined && !environment.editableKeys.includes(key)) {
+        throw new Error('ENVIRONMENT_READ_ONLY');
+      }
+      const flag = this.flags.find((item: FlagDefinition) => item.key === key);
+      const base = environment.values.find((item: ConfigEntry) => item.key === key);
+      const expected: ConfigValue | undefined = flag?.defaultValue ?? base?.value;
+      if (expected === undefined) { throw new Error('UNKNOWN_ENVIRONMENT_KEY'); }
+      if (typeof expected !== typeof value) { throw new Error('ENVIRONMENT_VALUE_TYPE'); }
+      const next = copySnapshot(this.current);
+      let bucket = next.environmentOverrides.find((item: EnvironmentOverride) =>
+        item.environmentId === environmentId);
+      if (!bucket) {
+        bucket = new EnvironmentOverride(); bucket.environmentId = environmentId;
+        next.environmentOverrides.push(bucket);
+      }
+      if (bucket.values.length >= MAX_ENVIRONMENT_OVERRIDES && !bucket.values.some((item: ConfigEntry) =>
+        item.key === key)) { throw new Error('ENVIRONMENT_OVERRIDE_LIMIT'); }
+      this.put(bucket.values, key, value);
+      await this.commit(next, true);
+    });
+  }
+
+  /** 移除指定环境的全部用户覆盖，回到宿主注册值。 */
+  resetEnvironmentValues(environmentId: string): Promise<void> {
+    return this.enqueue(async () => {
+      if (!this.environments.some((item: EnvironmentDefinition) => item.id === environmentId)) {
+        throw new Error('UNKNOWN_ENVIRONMENT');
+      }
+      const next = copySnapshot(this.current);
+      const before = next.environmentOverrides.length;
+      next.environmentOverrides = next.environmentOverrides.filter((item: EnvironmentOverride) =>
+        item.environmentId !== environmentId);
+      if (next.environmentOverrides.length === before) { return; }
+      await this.commit(next, true);
+    });
+  }
+
   setFlag(key: string, value: ConfigValue): Promise<void> {
     return this.enqueue(async () => {
       const flag = this.flags.find((item: FlagDefinition) => item.key === key);
@@ -172,7 +264,7 @@ export class Configuration {
   }
   setPanel(panel: string): Promise<void> {
     return this.enqueue(async () => {
-      if (!PANELS.includes(panel)) { throw new Error('UNKNOWN_PANEL'); }
+      if (!PANEL_PATTERN.test(panel)) { throw new Error('UNKNOWN_PANEL'); }
       const next = copySnapshot(this.current); next.panel = panel;
       await this.commit(next, false);
     });
@@ -288,6 +380,16 @@ export class Configuration {
         if (flag && typeof flag.defaultValue !== typeof entry.value) { throw new Error('ENVIRONMENT_FLAG_TYPE'); }
         this.put(result, entry.key, entry.value);
       });
+      // 环境级覆盖只作用于当前环境；未知 key 已由 set/restore 过滤。
+      const overrides = snapshot.environmentOverrides.find((item: EnvironmentOverride) =>
+        item.environmentId === environment.id);
+      if (overrides) {
+        overrides.values.forEach((entry: ConfigEntry) => {
+          const flag = this.flags.find((item: FlagDefinition) => item.key === entry.key);
+          if (flag && typeof flag.defaultValue !== typeof entry.value) { throw new Error('ENVIRONMENT_FLAG_TYPE'); }
+          this.put(result, entry.key, entry.value);
+        });
+      }
     }
     snapshot.overrides.forEach((entry: ConfigEntry) => this.put(result, entry.key, entry.value));
     return result;

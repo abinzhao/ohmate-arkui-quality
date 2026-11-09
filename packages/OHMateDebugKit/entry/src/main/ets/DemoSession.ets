@@ -7,11 +7,82 @@ import { systemDateTime } from '@kit.BasicServicesKit';
 import { process } from '@kit.ArkTS';
 import { DemoState, DemoLaunch } from './DemoState';
 import { triggerLabCrash, LAB_CRASH_IDS, LAB_WORK_IDS, createLabItems, durationLabel } from './utils/FaultCases';
-import { KitModule, Runtime, Overlay, Snapshot, ResetHook, Value, Mapping, Plugin, PluginContext } from './HostContract';
+import { KitModule, Runtime, Overlay, Snapshot, ResetHook, Value, Mapping, Plugin, PluginContext, Extension,
+  ExtensionContextPort, ExtensionSnapshotData, ExtensionSectionData,
+  WebResourceSample, WebMockRequest, WebMockResponse } from './HostContract';
 
 const ORIGIN: string = 'http://127.0.0.1:18765';
 export const DEMO_WEB: string = ORIGIN + '/web';
 function uptime(): number { return systemDateTime.getUptime(systemDateTime.TimeType.STARTUP); }
+
+/** 宿主自定义面板：由 entry 的 ArkUI Builder 渲染，验证任意 Builder 接入。 */
+@Builder
+function demoExtensionBuilder() {
+  Column({ space: 8 }) {
+    Text('宿主自定义面板').fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_primary'))
+    Text('此内容由 entry 模块的 @Builder 渲染；Kit 只提供固定容器与导航。')
+      .fontSize(12).fontColor($r('sys.color.font_secondary')).width('100%')
+    Row({ space: 8 }) {
+      Text('状态').fontSize(11).fontColor($r('sys.color.font_secondary'))
+      Text('自定义 UI 已挂载').fontSize(11).fontColor($r('sys.color.font_emphasize'))
+    }.width('100%')
+  }.width('100%').padding(12).backgroundColor($r('sys.color.comp_background_primary')).borderRadius(12)
+}
+class DemoExtension implements Extension {
+  id: string = 'demo.custom'; version: number = 1; title: string = '自定义面板';
+  subtitle: string = '宿主 ArkUI Builder 示例'; group: 'custom' = 'custom'; order: number = 10;
+  permissions: string[] = ['config', 'logs', 'network', 'record'];
+  render: WrappedBuilder<[]> = wrapBuilder(demoExtensionBuilder);
+}
+
+/** 失败恢复演示：首次快照失败并被隔离，显式重试后恢复；失败演示记录持久化，重启后不再残留失败状态。 */
+class DemoRetryExtension implements Extension {
+  id: string = 'demo.retry'; version: number = 1; title: string = '失败恢复演示';
+  subtitle: string = '首次快照失败，重试后恢复'; group: 'tools' = 'tools'; order: number = 20;
+  permissions: string[] = ['record'];
+  private context: common.UIAbilityContext;
+  private prefs: preferences.Preferences | undefined;
+  private failureShown: boolean = false;
+  private attempts: number = 0;
+  constructor(context: common.UIAbilityContext) { this.context = context; }
+  async initialize(context: ExtensionContextPort): Promise<void> {
+    this.attempts = 0;
+    try {
+      this.prefs = await preferences.getPreferences(this.context, { name: 'demo_preferences' });
+      this.failureShown = this.prefs.getSync('extensionFailureShown', false) === true;
+    } catch (_) {
+      // 持久化不可用时仍允许本次进程演示失败与重试。
+      this.failureShown = false;
+    }
+    context.record('失败恢复扩展已初始化；失败演示' + (this.failureShown ? '已' : '未') + '执行');
+  }
+  async snapshot(): Promise<ExtensionSnapshotData> {
+    this.attempts++;
+    if (!this.failureShown) {
+      // 先落盘再抛错：重启后失败状态不残留，下一次启动直接返回正常快照。
+      this.failureShown = true;
+      await this.markShown();
+      throw new Error('DEMO_EXPECTED_EXTENSION_FAILURE');
+    }
+    const sections: ExtensionSectionData[] = [
+      { id: 'status', title: '恢复状态', kind: 'status', text: '扩展已恢复：第 ' + this.attempts + ' 次快照成功' },
+      { id: 'detail', title: '验证信息', kind: 'fields', fields: [
+        { key: 'failure', label: '失败注入', value: '仅首次快照抛错，之后保持可用' },
+        { key: 'persist', label: '持久化键', value: 'extensionFailureShown' },
+        { key: 'snapshot', label: '当前快照', value: '第 ' + this.attempts + ' 次调用' }
+      ] }
+    ];
+    return { status: 'ready', subtitle: '失败隔离与显式重试', sections: sections, updatedAt: Date.now() };
+  }
+  private async markShown(): Promise<void> {
+    try {
+      if (!this.prefs) { this.prefs = await preferences.getPreferences(this.context, { name: 'demo_preferences' }); }
+      await this.prefs.put('extensionFailureShown', true);
+      await this.prefs.flush();
+    } catch (_) { /* 持久化失败不阻断失败演示本身。 */ }
+  }
+  async dispose(): Promise<void> { this.attempts = 0; }
+}
 
 class CounterMapping implements Mapping {
   key: string = 'counter';
@@ -123,11 +194,15 @@ export class DemoSession {
     const runtime = await kit.createDebugKit(this.context, {
       scope: 'entry', buildMode: 'debug', buildId: 'demo-0.1.0', allowed: true, startedAt: DemoLaunch.wallTime,
       networkInfoPermission: true,
-      defaultEnvironment: 'local',
+      defaultEnvironment: 'test',
       environmentAllowlist: ['LANG'],
       environments: [
-        { id: 'local', label: '本机服务', values: [{ key: 'apiBaseUrl', value: ORIGIN }] },
-        { id: 'offline', label: '断网验证', values: [{ key: 'apiBaseUrl', value: 'http://127.0.0.1:18766' }] }
+        { id: 'test', label: '测试', kind: 'test', description: '本地测试服务',
+          values: [{ key: 'apiBaseUrl', value: ORIGIN }], editableKeys: ['apiBaseUrl'] },
+        { id: 'staging', label: '预发', kind: 'staging', description: '预发验证地址',
+          values: [{ key: 'apiBaseUrl', value: 'http://127.0.0.1:18766' }], editableKeys: ['apiBaseUrl'] },
+        { id: 'prod', label: '线上', kind: 'prod', description: '线上地址，只读展示',
+          values: [{ key: 'apiBaseUrl', value: 'https://example.com' }], editableKeys: [] }
       ],
       flags: [
         { key: 'demo.banner', label: '演示提示', defaultValue: true, effect: 'hot' },
@@ -172,6 +247,8 @@ export class DemoSession {
       value: String(this.state.counter), affectedComponents: ['demo-counter', 'demo-count-button'],
       apply: (value: string) => { const next = Number(value); if (Number.isFinite(next)) { this.setCount(next); } } });
     await runtime.plugins.register(new SummaryPlugin()); await runtime.plugins.register(new FailurePlugin());
+    await runtime.extensions.register(new DemoExtension());
+    await runtime.extensions.register(new DemoRetryExtension(this.context));
     if (runtime.configuration.getCurrentConfig().enabled) { await this.prepareStorage(kit, runtime); }
     if (this.disposed) { return; }
     this.overlay = await kit.attachDebugOverlay(runtime, this.ui, this.context, {
@@ -381,6 +458,23 @@ export class DemoSession {
   }
   webBegin(): void { this.runtime?.web.pageBegin('demo.web'); }
   async webEnd(): Promise<void> { await this.runtime?.web.pageEnd('demo.web'); }
+  webConsole(message: string): void { this.runtime?.web.ingestPageEvent('demo.web', 'console', message); }
+  webError(url: string, code: number, description: string): void {
+    this.runtime?.web.ingestPageEvent('demo.web', 'error', url + ' · ' + code + ' · ' + description);
+  }
+  webHttpError(url: string, status: number): void {
+    this.runtime?.web.ingestPageEvent('demo.web', 'http-error', url + ' · HTTP ' + status);
+  }
+  webSslError(url: string, error: number): void {
+    this.runtime?.web.ingestPageEvent('demo.web', 'ssl-error', url + ' · SSL ' + error);
+  }
+  webResource(sample: WebResourceSample): void { this.runtime?.web.ingestResource('demo.web', sample); }
+  webIntercept(url: string, method: string): WebMockResponse | undefined {
+    const runtime = this.runtime;
+    if (!runtime) { return undefined; }
+    const request: WebMockRequest = { url: url, method: method };
+    return runtime.web.intercept('demo.web', request);
+  }
   pageStart(): void { this.pageStarted = uptime(); }
   pageReady(): void {
     this.runtime?.performance.recordTiming('详情页构建', uptime() - this.pageStarted,

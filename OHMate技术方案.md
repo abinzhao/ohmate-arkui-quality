@@ -30,7 +30,9 @@
 
 Debug Kit 的 `Configuration` 负责串行事务、配置快照和恢复补偿：环境通过 `switchEnvironment` 切换；开关在注册时声明 `hot`、`restart` 或 `next-launch`，决定立即生效、重启生效或下次启动生效；`mock.enabled` 与 `mock.fallback` 由运行时默认注册。请求发起时冻结配置快照，配置变化后旧结果标记 stale；恢复默认和重新请求均走同一事务入口。
 
-`entry` 示例应用注册 `local`/`offline` 两套环境、`demo.banner`/`demo.label` 热开关和 `demo.limit` 下次启动开关，网络实验覆盖真实请求及成功、空、错误、超时 Mock。Debug Kit 面板提供“环境与配置”页和 Mock 区；生产构建通过构建期排除移除 Kit，运行时不提供重新启用入口。
+`entry` 示例应用注册 `test`/`staging`/`prod` 三套环境、`demo.banner`/`demo.label` 热开关和 `demo.limit` 下次启动开关，网络实验覆盖真实请求及成功、空、错误、超时 Mock。Debug Kit 面板提供“环境与配置”页和 Mock 区；生产构建通过构建期排除移除 Kit，运行时不提供重新启用入口。
+
+Debug Kit 七项优化后的运行时契约：配置快照升级为 schemaVersion=2，新增环境级 `environmentOverrides`，解析顺序为 flag 默认值→环境注册值→环境覆盖→全局 overrides；环境 `editableKeys=[]` 表示只读，缺省表示不限制。面板扩展 `PanelExtensionRegistry` 支持声明式 section 和宿主 `WrappedBuilder` 自定义 UI，最多 16 个、3 秒超时、16KiB 输出。网络新增 `MockRuleEngine`：支持 interfaceId/method/URL 通配/query/body/header/maxHits，按 priority 排序，面板规则持久化到 `mocks.json`（≤256KiB），旧 scenario Mock 优先；所有进入 `Network.request` 的请求生效，ArkWeb 由宿主转发 `onInterceptRequest` 到 `WebDebug.intercept`，HAR 不全局 Hook 系统 HTTP。Web 新增 info/snapshot/cookies/storage/dom 只读能力与 `evaluate`（默认关闭、宿主开启、逐次确认、4KiB/16KiB 限制），宿主通过 `ingestPageEvent/ingestResource` 转发事件。组件检查快速 256 节点/12ms、完整 2000 节点/50ms，按需读取 `getInspectorInfo`，支持最多 4 个根节点；数据流只展示宿主登记映射。性能新增总 PSS/VSS/Native/图形/GC/系统内存等指标，按 API 门控并分级采样（PSS/GC 5 秒，重指标/图形/电池 30 秒），TaskPool 采样的墙钟耗时不作为主线程 5% 预算，内存压力只记录事件。面板详情统一使用 JSON 树形/格式化/原始三态，时间线与 Web 详情使用页内 Tab。
 
 ### 崩溃抓取、AI 根因与故障知识
 

@@ -74,6 +74,36 @@ export interface Plugin {
   dispose(): Promise<void>; content(): Promise<string>;
 }
 export interface PluginPort { register(plugin: Plugin): Promise<void> }
+/** 扩展快照的宿主侧结构；Kit 只按 JSON 字段消费，不依赖宿主类型。 */
+export interface ExtensionFieldData { key: string; label: string; value: string; kind?: 'text' | 'code' }
+export interface ExtensionRowData { key: string; value: string; type?: string }
+export interface ExtensionActionData {
+  id: string; label: string; danger?: boolean; primary?: boolean; confirm?: string;
+}
+export interface ExtensionSectionData {
+  id: string; title: string;
+  kind: 'status' | 'fields' | 'table' | 'code' | 'json' | 'notice' | 'actions';
+  text?: string; fields?: ExtensionFieldData[]; columns?: string[]; rows?: ExtensionRowData[];
+  actions?: ExtensionActionData[]; collapsed?: boolean;
+}
+export interface ExtensionSnapshotData {
+  status?: string; subtitle?: string; sections: ExtensionSectionData[]; updatedAt?: number;
+}
+export interface ExtensionContextPort {
+  config(): Snapshot; logs(limit: number): Event[]; network(limit: number): Record[];
+  performance(): string; record(text: string): void;
+}
+/** 宿主自定义面板：render 由宿主 ArkUI Builder 提供，Kit 只负责固定容器承载。 */
+export interface Extension {
+  id: string; version: number; title: string; subtitle: string;
+  group: 'request' | 'observe' | 'tools' | 'custom'; order: number; permissions: string[];
+  render?: WrappedBuilder<[]>;
+  initialize?(context: ExtensionContextPort): Promise<void>;
+  snapshot?(): Promise<ExtensionSnapshotData>;
+  action?(actionId: string, payload: string): Promise<ExtensionSnapshotData | void>;
+  dispose?(): Promise<void>;
+}
+export interface ExtensionPort { register(extension: Extension): Promise<void> }
 export interface EventsPort {
   mark(text: string): void;
   log(level: 'debug' | 'info' | 'warn' | 'error', module: string, text: string): void;
@@ -83,13 +113,24 @@ export interface JournalPort { flush(): Promise<void> }
 export interface WebRegistration {
   id: string; label: string; controller: webview.WebviewController; authorizedPages: string[]; traceId: string;
 }
+/** 宿主转发的资源摘要；未知字段用 -1，不伪造 0。 */
+export interface WebResourceSample {
+  url: string; method: string; status: number; durationMs: number; bytes: number;
+}
+export interface WebMockRequest { url: string; method: string }
+export interface WebMockResponse {
+  status: number; headers: EntryHeader[]; body: string; delayMs?: number; error?: string;
+}
 export interface WebPort {
   register(value: WebRegistration): () => Promise<void>;
   pageBegin(id: string): void; pageEnd(id: string): Promise<void>;
+  ingestPageEvent(id: string, kind: string, payload: string): void;
+  ingestResource(id: string, sample: WebResourceSample): void;
+  intercept(id: string, request: WebMockRequest): WebMockResponse | undefined;
 }
 export interface Runtime {
   configuration: ConfigPort; network: NetworkPort; storage: StoragePort; states: StatePort;
-  plugins: PluginPort; events: EventsPort; performance: PerformancePort; web: WebPort; journal: JournalPort;
+  plugins: PluginPort; extensions: ExtensionPort; events: EventsPort; performance: PerformancePort; web: WebPort; journal: JournalPort;
   setEnabled(enabled: boolean): Promise<void>; report(error: Error): void; dispose(): Promise<void>;
 }
 export interface Overlay { open(): void; close(): void; handleBack(): boolean; dispose(): void }
@@ -100,7 +141,10 @@ export interface Options {
   networkInfoPermission?: boolean;
   environmentAllowlist?: string[];
 }
-export interface Environment { id: string; label: string; values: Entry[] }
+export interface Environment {
+  id: string; label: string; values: Entry[];
+  kind?: 'test' | 'staging' | 'prod' | 'custom'; description?: string; editableKeys?: string[];
+}
 export interface Flag { key: string; label: string; defaultValue: Value; effect: 'hot' | 'restart' | 'next-launch' }
 export interface OverlayOptions { windowId: string; rootId: string; hiddenPages: string[]; presentationScope: string }
 export interface KitModule {

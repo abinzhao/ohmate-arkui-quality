@@ -31,6 +31,27 @@ export class PanelFiles {
   async save(path: string): Promise<boolean> {
     return this.saveBounded(path, 16777216);
   }
+  /** 导入用户选定的 JSON 文本（Mock 规则等）；上限 256KiB，不执行内容。 */
+  async readTextFile(suffixFilters: string[]): Promise<string | undefined> {
+    const paths = await new picker.DocumentViewPicker(this.context).select({
+      maxSelectNumber: 1, fileSuffixFilters: suffixFilters
+    });
+    if (!paths.length) { return undefined; }
+    const file = await fileIo.open(paths[0], fileIo.OpenMode.READ_ONLY);
+    try {
+      const stat = await fileIo.stat(file.fd);
+      if (!stat.isFile() || stat.size < 2 || stat.size > 262144) { throw new Error('文件大小须为2B–256KiB'); }
+      const bytes = new Uint8Array(stat.size);
+      let offset = 0;
+      while (offset < bytes.length) {
+        const buffer = new ArrayBuffer(Math.min(65536, bytes.length - offset));
+        const count = await fileIo.read(file.fd, buffer);
+        if (count <= 0) { throw new Error('文件读取不完整'); }
+        bytes.set(new Uint8Array(buffer, 0, count), offset); offset += count;
+      }
+      return util.TextDecoder.create('utf-8', { fatal: false }).decodeToString(bytes);
+    } finally { await fileIo.close(file); }
+  }
   /** 导入用户选定的 HAR 文本；只读大小上限 8MiB，不落盘解压、不执行内容。 */
   async readHar(): Promise<string | undefined> {
     const paths = await new picker.DocumentViewPicker(this.context).select({

@@ -17,7 +17,8 @@ export struct PerformanceChart {
   changed(): void { this.draw(); }
   private value(sample: PerformanceSample): number {
     return this.metric === 'cpu' ? sample.cpuPercent : this.metric === 'pss' ? sample.pssBytes :
-      this.metric === 'heap' ? sample.heapBytes : sample.fps;
+      this.metric === 'heap' ? sample.heapBytes : this.metric === 'native' ? sample.nativeHeapAllocatedBytes :
+        this.metric === 'gfx' ? sample.graphicsBytes : this.metric === 'vss' ? sample.vssBytes : sample.fps;
   }
   private label(value: number, compact: boolean = false): string {
     if (this.metric === 'cpu') { return value.toFixed(compact ? 0 : 1) + '%'; }

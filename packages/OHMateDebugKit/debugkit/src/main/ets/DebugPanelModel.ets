@@ -1,8 +1,9 @@
 import { FrameCallback, UIContext } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
+import { image } from '@kit.ImageKit';
 import { DebugRuntime } from './DebugRuntime';
 import { PanelFiles } from './PanelFiles';
-import { ComponentTree } from './ComponentInspector';
+import { ComponentRecord, ComponentTree } from './ComponentInspector';
 import { ImportedIssue } from './IssueArchive';
 import { PerformanceSample, CaptureRecord, TimingRecord } from './Performance';
 import { CrashCase } from './PlatformDiagnostics';
@@ -10,10 +11,12 @@ import { WebDescriptor } from './WebDebug';
 import { RuntimeInfoSnapshot } from './RuntimeInfo';
 import { redact } from './EventStore';
 import { parseRequestHeaders, filterTimeline } from './PanelLogic';
+import { MockRule } from './MockRules';
+import { ExtensionDescriptor } from './PanelExtensions';
 import {
-  ConfigSnapshot, RuntimeEvent, BufferStats, NetworkRecord, NetworkCondition, MockDefinition,
-  StorageDescriptor, StorageRow, StoragePlan,
-  StorageOperation, StateSample, PluginDescriptor, HeaderEntry, NetworkRequest, errorText
+  ConfigSnapshot, ConfigEntry, ConfigValue, EnvironmentDefinition, FlagDefinition, RuntimeEvent, BufferStats, NetworkRecord, NetworkCondition, MockDefinition,
+  StorageDescriptor, StorageRow, StoragePlan, HeaderEntry, WebPageInfo,
+  StorageOperation, StateSample, PluginDescriptor, NetworkRequest, errorText
 } from './RuntimeTypes';
 
 export interface PanelModule { id: string; title: string; subtitle: string; symbol: Resource }
@@ -120,6 +123,62 @@ export class DebugPanelModel {
   @Trace bufferBytes: string = '1048576';
   @Trace captureThreshold: string = '0';
   @Trace presentationScope: string = '由宿主提供主题与语言重置钩子；未注册时仅保存选择';
+  // 扩展面板
+  @Trace extensionList: ExtensionDescriptor[] = [];
+  @Trace extensionId: string = '';
+  // 轨迹/问题页
+  @Trace timelineTab: string = 'trace';
+  // 网络页分段与 Mock 规则
+  @Trace networkTab: string = 'requests';
+  @Trace mockRules: MockRule[] = [];
+  @Trace mockSearch: string = '';
+  @Trace mockEditorOpen: boolean = false;
+  @Trace mockRuleId: string = '';
+  @Trace mockRuleName: string = '';
+  @Trace mockRulePriority: string = '0';
+  @Trace mockRuleEnabled: boolean = true;
+  @Trace mockRuleInterface: string = '';
+  @Trace mockRuleMethod: string = '';
+  @Trace mockRuleUrl: string = '';
+  @Trace mockRuleQuery: string = '';
+  @Trace mockRuleBody: string = '';
+  @Trace mockRuleStatus: string = '200';
+  @Trace mockRuleHeaders: string = '';
+  @Trace mockRuleResponseBody: string = '{}';
+  @Trace mockRuleDelay: string = '0';
+  @Trace mockRuleError: string = '';
+  @Trace mockRuleMaxHits: string = '';
+  @Trace mockRuleFallback: string = '';
+  // 环境配置编辑
+  @Trace envEditorOpen: boolean = false;
+  @Trace envEditEnvironment: string = '';
+  @Trace envEditKey: string = '';
+  @Trace envEditValue: string = '';
+  // 组件结构
+  @Trace componentProfile: string = 'fast';
+  @Trace componentQuery: string = '';
+  @Trace componentOnlyVisible: boolean = false;
+  @Trace componentExpanded: number[] = [];
+  @Trace componentDetail: ComponentRecord | undefined = undefined;
+  @Trace componentDetailTab: string = 'attrs';
+  @Trace componentWatched: number[] = [];
+  // 性能与内存
+  @Trace perfTab: string = 'events';
+  @Trace memoryTab: string = 'composition';
+  @Trace perfHeavyMetrics: boolean = true;
+  @Trace perfGcMetrics: boolean = true;
+  @Trace perfGraphicsMetrics: boolean = true;
+  @Trace perfBatteryMetrics: boolean = true;
+  // Web 详情
+  @Trace webId: string = '';
+  @Trace webTab: string = 'overview';
+  @Trace webInfo: WebPageInfo = new WebPageInfo();
+  @Trace webDom: StorageRow[] = [];
+  @Trace webStorage: StorageRow[] = [];
+  @Trace webCookies: HeaderEntry[] = [];
+  @Trace webEvalScript: string = '';
+  @Trace webEvalResult: string = '';
+  @Trace webSnapshot: image.PixelMap | undefined = undefined;
 
   constructor(runtime: DebugRuntime, ui: UIContext, context: common.UIAbilityContext, windowId: string) {
     this.runtime = runtime; this.ui = ui; this.files = new PanelFiles(context); this.windowId = windowId;
@@ -168,29 +227,43 @@ export class DebugPanelModel {
     this.unsubscribe?.(); this.unsubscribe = undefined;
     this.runtime.panelClosed(); this.storagePlan = undefined;
     this.requestHeaders = ''; this.requestBody = ''; this.requestUrl = redact(this.requestUrl);
+    this.mockEditorOpen = false; this.envEditorOpen = false;
+    this.componentDetail = undefined; this.closeWeb();
     this.closePlugin();
   }
   dispose(): void { this.close(); this.disposed = true; this.cancelFieldFocus(); this.scrollers.clear(); }
   navigate(id: string): void {
-    if (this.busy || !PANEL_MODULES.some((item: PanelModule) => item.id === id)) { return; }
+    const isExtension: boolean = id.startsWith('ext:') &&
+      this.extensionList.some((item: ExtensionDescriptor) => 'ext:' + item.id === id);
+    if (this.busy || (!isExtension && !PANEL_MODULES.some((item: PanelModule) => item.id === id))) { return; }
     this.cancelFieldFocus();
     this.closePlugin(); this.module = id; this.message = ''; this.error = ''; this.detail = undefined; this.crashDetail = undefined;
     this.requestEditor = false; this.selectedRequest = undefined; this.captureDetail = undefined;
     this.requestHeaders = ''; this.requestBody = ''; this.closeResource();
+    this.mockEditorOpen = false; this.envEditorOpen = false; this.closeWeb(); this.extensionId = isExtension ? id.slice(4) : '';
     this.paths.clear(); this.paths.pushPath({ name: 'ohmate.' + id });
     this.run(async () => { await this.runtime.configuration.setPanel(id); });
   }
   back(): boolean {
     if (!this.opened) { return false; }
     this.cancelFieldFocus();
+    if (this.mockEditorOpen) { this.mockEditorOpen = false; return true; }
+    if (this.envEditorOpen) { this.envEditorOpen = false; return true; }
     if (this.requestEditor) { this.requestEditor = false; return true; }
     if (this.selectedRequest) { this.selectedRequest = undefined; return true; }
-    if (this.detail) { this.detail = undefined; return true; }
-    if (this.crashDetail) { this.showCrash(undefined); return true; }
+    if (this.detail) {
+      this.detail = undefined;
+      if (this.module === 'timeline') { this.timelineTab = 'trace'; }
+      return true;
+    }
+    if (this.crashDetail) { this.showCrash(undefined); this.timelineTab = 'crash'; return true; }
+    if (this.componentDetail) { this.componentDetail = undefined; return true; }
+    if (this.webId) { this.closeWeb(); return true; }
+    if (this.module === 'timeline' && this.timelineTab === 'crash') { this.timelineTab = 'trace'; return true; }
     if (this.captureDetail) { this.captureDetail = undefined; return true; }
     if (this.resourceId) { this.closeResource(); return true; }
     if (this.selectedPlugin) { this.closePlugin(); return true; }
-    if (this.module) { this.module = ''; this.paths.clear(); return true; }
+    if (this.module) { this.module = ''; this.extensionId = ''; this.paths.clear(); return true; }
     this.close(); return true;
   }
   run(work: () => Promise<void>): void {
@@ -230,24 +303,6 @@ export class DebugPanelModel {
       this.notify('网络条件：' + condition);
     });
   }
-  /** 新增或覆盖一条模拟；覆盖只影响同一 interfaceId+scenario。 */
-  saveMock(interfaceId: string, scenario: string, status: string, body: string, delay: string): void {
-    this.run(async () => {
-      const definition: MockDefinition = {
-        interfaceId: interfaceId.trim(), scenario: scenario.trim(),
-        response: { status: Number(status) || 200, headers: [], body: body },
-        fallbackErrors: [], delayMs: Math.max(0, Math.min(10000, Number(delay) || 0))
-      };
-      this.runtime.network.upsertMock(definition);
-      this.notify('已保存模拟：' + definition.interfaceId + ':' + definition.scenario);
-    });
-  }
-  removeMock(interfaceId: string, scenario: string): void {
-    this.run(async () => {
-      this.runtime.network.removeMock(interfaceId.trim(), scenario.trim());
-      this.notify('已删除模拟：' + interfaceId + ':' + scenario);
-    });
-  }
   /** 时间旅行需要宿主提供写回函数，并且每次执行前确认。 */
   travelState(id: string, index: number): void {
     this.run(async () => {
@@ -275,6 +330,8 @@ export class DebugPanelModel {
     this.timings = this.runtime.performance.timings();
     this.resources = this.runtime.storage.list(); this.states = this.runtime.states.list();
     this.webs = this.runtime.web.list(); this.plugins = this.runtime.plugins.list();
+    this.extensionList = this.runtime.extensions.list();
+    this.mockRules = this.runtime.network.listMockRules();
     if (this.activePlugin && !this.plugins.some((plugin: PluginDescriptor) => plugin.id === this.activePlugin)) {
       // Unregister already releases the plugin; only discard the panel's stale presentation.
       this.activePlugin = ''; this.selectedPlugin = ''; this.pluginContent = '';
@@ -289,6 +346,172 @@ export class DebugPanelModel {
       path: this.requestPath, status: this.status.trim() ? Number(this.status) : undefined });
   }
   mocks(): MockDefinition[] { return this.runtime.network.listMockDefinitions(); }
+  mockRuleList(): MockRule[] {
+    const term = this.mockSearch.trim().toLowerCase();
+    return this.mockRules.filter((rule: MockRule) => !term ||
+      (rule.name + ' ' + rule.id + ' ' + (rule.match.interfaceId ?? '') + ' ' +
+        (rule.match.urlPattern ?? '')).toLowerCase().includes(term));
+  }
+  mockRuleSummary(rule: MockRule): string {
+    const method = rule.match.method || 'ANY';
+    const target = rule.match.urlPattern || (rule.match.interfaceId ? 'interface=' + rule.match.interfaceId : '全部请求');
+    return method + ' ' + target + ' · ' + rule.response.status +
+      (rule.response.delayMs ? ' · ' + rule.response.delayMs + 'ms' : '') +
+      ' · 命中 ' + rule.hits + (rule.maxHits ? '/' + rule.maxHits : '');
+  }
+  openMockRule(rule?: MockRule): void {
+    if (rule) {
+      this.mockRuleId = rule.id; this.mockRuleName = rule.name;
+      this.mockRulePriority = String(rule.priority); this.mockRuleEnabled = rule.enabled;
+      this.mockRuleInterface = rule.match.interfaceId ?? ''; this.mockRuleMethod = rule.match.method ?? '';
+      this.mockRuleUrl = rule.match.urlPattern ?? ''; this.mockRuleQuery = rule.match.queryContains ?? '';
+      this.mockRuleBody = rule.match.bodyContains ?? '';
+      this.mockRuleStatus = String(rule.response.status);
+      this.mockRuleHeaders = rule.response.headers.map((entry: HeaderEntry) => entry.key + ': ' + entry.value).join('\n');
+      this.mockRuleResponseBody = rule.response.body; this.mockRuleDelay = String(rule.response.delayMs ?? 0);
+      this.mockRuleError = rule.response.error ?? ''; this.mockRuleMaxHits = rule.maxHits ? String(rule.maxHits) : '';
+      this.mockRuleFallback = rule.fallbackErrors.join(',');
+    } else {
+      this.mockRuleId = ''; this.mockRuleName = ''; this.mockRulePriority = '0'; this.mockRuleEnabled = true;
+      this.mockRuleInterface = ''; this.mockRuleMethod = ''; this.mockRuleUrl = ''; this.mockRuleQuery = '';
+      this.mockRuleBody = ''; this.mockRuleStatus = '200'; this.mockRuleHeaders = '';
+      this.mockRuleResponseBody = '{}'; this.mockRuleDelay = '0'; this.mockRuleError = '';
+      this.mockRuleMaxHits = ''; this.mockRuleFallback = '';
+    }
+    this.mockEditorOpen = true;
+  }
+  closeMockRule(): void { this.mockEditorOpen = false; }
+  saveMockRule(): void {
+    this.run(async () => {
+      const headers = this.mockRuleHeaders.trim() ? parseRequestHeaders(this.mockRuleHeaders) : [];
+      const rule = new MockRule();
+      rule.id = this.mockRuleId || 'mock-' + Date.now();
+      rule.name = this.mockRuleName.trim() || ((this.mockRuleMethod || 'ANY') + ' ' + (this.mockRuleUrl || '全部请求'));
+      rule.enabled = this.mockRuleEnabled;
+      rule.priority = Number(this.mockRulePriority) || 0;
+      rule.match = {
+        interfaceId: this.mockRuleInterface.trim() || undefined,
+        method: this.mockRuleMethod.trim().toUpperCase() || undefined,
+        urlPattern: this.mockRuleUrl.trim() || undefined,
+        queryContains: this.mockRuleQuery.trim() || undefined,
+        bodyContains: this.mockRuleBody.trim() || undefined
+      };
+      rule.response = {
+        status: Number(this.mockRuleStatus) || 200, headers: headers,
+        body: this.mockRuleResponseBody,
+        delayMs: Math.max(0, Math.min(10000, Number(this.mockRuleDelay) || 0)),
+        error: this.mockRuleError.trim() || undefined
+      };
+      rule.maxHits = this.mockRuleMaxHits.trim() ? Number(this.mockRuleMaxHits) : undefined;
+      rule.fallbackErrors = this.mockRuleFallback.split(',').map((value: string) => value.trim())
+        .filter((value: string) => value.length > 0).slice(0, 16);
+      rule.source = 'panel';
+      this.runtime.network.upsertMockRule(rule);
+      this.mockEditorOpen = false;
+      this.mockRules = this.runtime.network.listMockRules();
+      this.notify('已保存模拟规则：' + rule.name);
+    });
+  }
+  removeMockRule(id?: string): void {
+    this.run(async () => {
+      const target = id || this.mockRuleId;
+      if (!target) { throw new Error('未选择规则'); }
+      this.runtime.network.removeMockRule(target);
+      this.mockEditorOpen = false;
+      this.mockRules = this.runtime.network.listMockRules();
+      this.notify('已删除模拟规则');
+    });
+  }
+  toggleMockRule(id: string, enabled: boolean): void {
+    this.run(async () => {
+      this.runtime.network.setMockRuleEnabled(id, enabled);
+      this.mockRules = this.runtime.network.listMockRules();
+    });
+  }
+  draftMockFromRequest(record: NetworkRecord): void {
+    this.openMockRule();
+    this.mockRuleName = record.request.method + ' ' + this.pathOf(record.request.url);
+    this.mockRuleInterface = record.request.interfaceId;
+    this.mockRuleMethod = record.request.method;
+    this.mockRuleUrl = this.pathOf(record.request.url);
+    this.mockRuleStatus = '200';
+    this.mockRuleResponseBody = record.response.body || '{}';
+  }
+  async importMockRules(): Promise<void> {
+    const text = await this.files.readTextFile(['JSON|.json']);
+    if (text === undefined) { this.notify('已取消导入'); return; }
+    const count = this.runtime.network.importMockRules(text);
+    this.mockRules = this.runtime.network.listMockRules();
+    this.notify('已导入 ' + count + ' 条规则');
+  }
+  async exportMockRules(): Promise<void> {
+    this.exportPath = await this.runtime.exporter.writeText('mock', this.runtime.network.exportMockRules());
+    this.notify('规则文件已生成，可点页头“另存”保存');
+  }
+  extensionDescriptor(): ExtensionDescriptor | undefined {
+    return this.extensionList.find((item: ExtensionDescriptor) => 'ext:' + item.id === this.module);
+  }
+  extensionDescriptorOrEmpty(): ExtensionDescriptor {
+    return this.extensionDescriptor() ?? new ExtensionDescriptor();
+  }
+  currentEnvironment(): EnvironmentDefinition | undefined {
+    return this.runtime.configuration.listEnvironments().find((item: EnvironmentDefinition) =>
+      item.id === this.config.environment);
+  }
+  configSource(key: string): string {
+    const environment = this.currentEnvironment();
+    const override = this.config.environmentOverrides.find((item) =>
+      item.environmentId === this.config.environment && item.values.some((entry: ConfigEntry) => entry.key === key));
+    if (override) { return '环境覆盖'; }
+    if (environment?.values.some((entry: ConfigEntry) => entry.key === key)) { return '环境'; }
+    if (this.config.overrides.some((entry: ConfigEntry) => entry.key === key)) { return '全局覆盖'; }
+    return '默认';
+  }
+  sensitiveKey(key: string): boolean {
+    return /token|secret|password|cookie|authorization|api[_-]?key/i.test(key);
+  }
+  openEnvEditor(environmentId: string, key: string, value: ConfigValue): void {
+    if (this.sensitiveKey(key)) { this.notify('敏感配置只读，不在面板编辑'); return; }
+    this.envEditEnvironment = environmentId; this.envEditKey = key; this.envEditValue = String(value);
+    this.envEditorOpen = true;
+  }
+  closeEnvEditor(): void { this.envEditorOpen = false; }
+  saveEnvValue(): void {
+    this.run(async () => {
+      const environmentId = this.envEditEnvironment, key = this.envEditKey;
+      const environment = this.runtime.configuration.listEnvironments().find((item: EnvironmentDefinition) =>
+        item.id === environmentId);
+      if (!environment) { throw new Error('环境不存在'); }
+      const flag = this.runtime.configuration.listFlags().find((item: FlagDefinition) => item.key === key);
+      const base = environment.values.find((entry: ConfigEntry) => entry.key === key);
+      const expected: ConfigValue | undefined = flag?.defaultValue ?? base?.value;
+      if (expected === undefined) { throw new Error('配置项不存在'); }
+      let parsed: ConfigValue = this.envEditValue;
+      if (typeof expected === 'number') {
+        const numberValue = Number(this.envEditValue);
+        if (!this.envEditValue.trim() || !Number.isFinite(numberValue)) { throw new Error('请输入有效数字'); }
+        parsed = numberValue;
+      } else if (typeof expected === 'boolean') {
+        if (!['true', 'false'].includes(this.envEditValue)) { throw new Error('请输入 true 或 false'); }
+        parsed = this.envEditValue === 'true';
+      }
+      if (!await this.confirm('保存环境配置', '将重建调试运行时以应用新的数据源/域名。未保存的输入可能丢失。')) { return; }
+      await this.runtime.configuration.setEnvironmentValue(environmentId, key, parsed);
+      this.envEditorOpen = false;
+      this.notify('环境配置已保存');
+    });
+  }
+  resetEnvValues(): void {
+    this.run(async () => {
+      if (!await this.confirm('恢复环境默认值', '只清除当前环境的用户覆盖，恢复宿主注册值。')) { return; }
+      await this.runtime.configuration.resetEnvironmentValues(this.config.environment);
+      this.notify('已恢复当前环境默认值');
+    });
+  }
+  private pathOf(url: string): string {
+    const match: RegExpMatchArray | null = url.match(/^https?:\/\/[^/]+(\/[^?#]*)?/);
+    return match && match[1] ? match[1] : '/';
+  }
   /** 同方法同路径（忽略查询串）的上一条记录，用于请求对比。 */
   previousRequest(record: NetworkRecord): NetworkRecord | undefined {
     const endpoint = this.endpointOf(record.request.url);
@@ -322,6 +545,58 @@ export class DebugPanelModel {
       this.notify(result === 'ok' ? '已' + label :
         result === 'unavailable' ? label + '失败：页面尚未注入，或页面内控制台未开启' :
         result === 'unsupported' ? label + '失败：当前 vConsole 不支持该操作，可尝试重新注入' : label + '失败' + reason);
+    });
+  }
+  openWeb(id: string): void {
+    this.webId = id; this.webTab = 'overview'; this.webEvalResult = '';
+    this.webDom = []; this.webStorage = []; this.webCookies = [];
+    this.releaseWebSnapshot();
+    this.refreshWebInfo();
+  }
+  closeWeb(): void {
+    this.webId = ''; this.webTab = 'overview'; this.webEvalResult = '';
+    this.webDom = []; this.webStorage = []; this.webCookies = [];
+    this.releaseWebSnapshot();
+  }
+  private releaseWebSnapshot(): void {
+    const snapshot = this.webSnapshot;
+    this.webSnapshot = undefined;
+    if (snapshot) { snapshot.release().catch(() => {}); }
+  }
+  refreshWebInfo(): void {
+    if (!this.webId) { return; }
+    this.run(async () => { this.webInfo = await this.runtime.web.info(this.webId); });
+  }
+  loadWebDom(): void {
+    if (!this.webId) { return; }
+    this.run(async () => { this.webDom = await this.runtime.web.dom(this.webId); });
+  }
+  loadWebStorage(kind: string): void {
+    if (!this.webId) { return; }
+    this.run(async () => { this.webStorage = await this.runtime.web.storage(this.webId, kind); });
+  }
+  loadWebCookies(): void {
+    if (!this.webId) { return; }
+    this.run(async () => { this.webCookies = await this.runtime.web.cookies(this.webId); });
+  }
+  evaluateWeb(): void {
+    if (!this.webId) { return; }
+    this.run(async () => {
+      if (!this.webEvalScript.trim()) { throw new Error('脚本为空'); }
+      if (!await this.confirm('执行页面脚本', '脚本将在已授权页面上下文执行，可能修改页面状态。仅限本地调试。')) { return; }
+      this.webEvalResult = await this.runtime.web.evaluate(this.webId, this.webEvalScript, true);
+      this.notify(this.webEvalResult.startsWith('rejected:') || this.webEvalResult.startsWith('error:') ||
+        this.webEvalResult === 'unsupported' || this.webEvalResult === 'unavailable' ?
+        '脚本未执行：' + this.webEvalResult : '脚本已执行');
+    });
+  }
+  snapshotWeb(): void {
+    if (!this.webId) { return; }
+    this.run(async () => {
+      if (!await this.confirm('页面快照', '页面截图可能包含敏感信息，仅在本地调试使用。')) { return; }
+      this.releaseWebSnapshot();
+      this.webSnapshot = await this.runtime.web.snapshot(this.webId);
+      this.notify('页面快照已生成');
     });
   }
   timeline(): RuntimeEvent[] {
@@ -421,9 +696,17 @@ export class DebugPanelModel {
   }
   async exportText(kind: string): Promise<void> {
     const text = kind === 'logs' ? this.runtime.events.exportLogs() : kind === 'network' ? this.runtime.network.exportHar() :
+      kind === 'mock' ? this.runtime.network.exportMockRules() :
+      kind === 'performance' ? JSON.stringify({ samples: this.runtime.performance.samples(),
+        timings: this.runtime.performance.timings(), captures: this.runtime.performance.snapshots() }) :
       kind === 'backup' ? this.backupText : this.runtime.info.template(this.runtime.infoSnapshot);
     this.exportPath = await this.runtime.exporter.writeText(kind, text);
     this.notify('文件已生成，可点页头“另存”保存');
+  }
+  setPerformanceOptions(): void {
+    this.runtime.performance.setOptions({ heavy: this.perfHeavyMetrics, gc: this.perfGcMetrics,
+      graphics: this.perfGraphicsMetrics, battery: this.perfBatteryMetrics });
+    this.notify('性能指标选项已更新');
   }
   async saveExport(): Promise<void> {
     const saved: boolean = await this.files.save(this.exportPath);
@@ -446,7 +729,77 @@ export class DebugPanelModel {
     if (!bytes || generation !== this.generation || !this.opened) { return; }
     const value = await this.runtime.exporter.open(bytes);
     if (generation !== this.generation || !this.opened) { return; }
-    this.replay = value; this.detail = undefined; this.notify('已校验：只读回放');
+    this.replay = value; this.detail = undefined; this.timelineTab = 'trace'; this.notify('已校验：只读回放');
   }
-  inspect(): void { this.tree = this.runtime.inspector(this.windowId).snapshot(); }
+  inspect(): void {
+    this.tree = this.runtime.inspector(this.windowId).snapshot(this.componentProfile);
+    this.componentExpanded = this.tree.nodes.filter((node: ComponentRecord) => node.depth <= 1)
+      .map((node: ComponentRecord) => node.uniqueId);
+    this.componentDetail = undefined;
+    this.componentWatched = this.tree.nodes.filter((node: ComponentRecord) => node.watched)
+      .map((node: ComponentRecord) => node.uniqueId);
+  }
+  componentRows(): ComponentRecord[] {
+    const query = this.componentQuery.trim().toLowerCase();
+    if (query) {
+      const visible: Set<number> = new Set();
+      for (const node of this.tree.nodes) {
+        if (!(node.type + ' ' + node.componentId + ' ' + node.uniqueId).toLowerCase().includes(query)) { continue; }
+        let current: ComponentRecord | undefined = node;
+        let guard = 0;
+        while (current && guard++ < 64) {
+          visible.add(current.uniqueId);
+          const parentId: number = current.parentUniqueId;
+          current = parentId ? this.tree.nodes.find((item: ComponentRecord) => item.uniqueId === parentId) : undefined;
+        }
+      }
+      return this.tree.nodes.filter((node: ComponentRecord) => visible.has(node.uniqueId));
+    }
+    const expanded = new Set(this.componentExpanded);
+    const result: ComponentRecord[] = [];
+    for (const node of this.tree.nodes) {
+      if (node.depth > 0 && !expanded.has(node.parentUniqueId)) { continue; }
+      if (this.componentOnlyVisible && !node.visible) { continue; }
+      result.push(node);
+    }
+    return result;
+  }
+  toggleComponent(id: number): void {
+    this.componentExpanded = this.componentExpanded.includes(id) ?
+      this.componentExpanded.filter((value: number) => value !== id) : this.componentExpanded.concat([id]);
+  }
+  openComponentDetail(id: number): void {
+    this.run(async () => {
+      this.componentDetail = this.runtime.inspector(this.windowId).detail(id);
+      this.componentDetailTab = 'attrs';
+    });
+  }
+  closeComponentDetail(): void { this.componentDetail = undefined; }
+  toggleComponentWatch(id: number, enabled: boolean): void {
+    this.run(async () => {
+      this.runtime.inspector(this.windowId).watch(id, enabled);
+      this.componentWatched = enabled ? this.componentWatched.concat([id]).filter((value: number, index: number, all: number[]) =>
+        all.indexOf(value) === index) : this.componentWatched.filter((value: number) => value !== id);
+      this.tree = this.runtime.inspector(this.windowId).snapshot(this.componentProfile);
+    });
+  }
+  highlightComponent(id: number): void {
+    this.runtime.inspector(this.windowId).select(id);
+    this.close();
+  }
+  statesForComponent(node: ComponentRecord): StateSample[] {
+    return this.states.filter((state: StateSample) => state.componentId === node.componentId ||
+      state.affectedComponents.includes(node.componentId));
+  }
+  parentChain(node: ComponentRecord): ComponentRecord[] {
+    const result: ComponentRecord[] = [];
+    let parentId = node.parentUniqueId;
+    let guard = 0;
+    while (parentId && guard++ < 64) {
+      const parent = this.tree.nodes.find((item: ComponentRecord) => item.uniqueId === parentId);
+      if (!parent) { break; }
+      result.push(parent); parentId = parent.parentUniqueId;
+    }
+    return result;
+  }
 }

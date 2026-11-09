@@ -10,12 +10,21 @@ const page = `<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 button{font:inherit;min-height:48px;padding:8px 20px;margin:8px 8px 8px 0}
 pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
 <h1>Web 调试实验</h1><p>页面、日志和请求均来自本机。</p>
+<p id="storage">Storage：读取中</p>
 <button id="log">输出日志</button><button id="request">请求本地数据</button>
+<button id="missing">触发 404</button><button id="netfail">触发资源错误</button>
 <pre id="result">等待操作</pre>
 <script>
+localStorage.setItem('demo.greeting','Hello OHMate');
+localStorage.setItem('demo.token','fixture-token-should-redact');
+sessionStorage.setItem('demo.session','active');
+const stored=Object.keys(localStorage).map(k=>k+'='+localStorage.getItem(k)).join(' | ');
+document.getElementById('storage').textContent='Storage：'+stored+' | sessionStorage.demo.session='+sessionStorage.getItem('demo.session');
 const result=document.getElementById('result');
 document.getElementById('log').onclick=()=>{console.info('OHMATE_WEB_FIXTURE_LOG');result.textContent='已输出测试日志'};
 document.getElementById('request').onclick=async()=>{try{const r=await fetch('/items');result.textContent=JSON.stringify(await r.json(),null,2)}catch(e){result.textContent=String(e)}};
+document.getElementById('missing').onclick=()=>{const img=new Image();img.onerror=()=>{result.textContent='缺失资源已返回 404'};img.src='/missing.png?t='+Date.now()};
+document.getElementById('netfail').onclick=()=>{const img=new Image();img.onerror=()=>{result.textContent='资源加载失败（连接被拒绝）'};img.src='http://127.0.0.1:18766/missing.png?t='+Date.now()};
 console.info('OHMATE_WEB_FIXTURE_READY');
 </script></html>`;
 const server = http.createServer((request, response) => {

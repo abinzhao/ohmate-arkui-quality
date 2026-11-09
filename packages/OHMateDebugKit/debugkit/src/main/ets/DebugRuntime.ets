@@ -13,11 +13,14 @@ import { SessionIdentity, SessionJournal } from './SessionJournal';
 import { RuntimeInfo, RuntimeInfoSnapshot } from './RuntimeInfo';
 import { ComponentInspector, ComponentRecord } from './ComponentInspector';
 import { WindowProbe } from './WindowProbe';
-import { WebDebug } from './WebDebug';
+import { WebDebug, WebResourceSample } from './WebDebug';
 import { IssueExport } from './IssueExport';
 import { RuntimeLifecycle, RuntimeWork } from './RuntimeLifecycle';
 import { attachConsole } from './ConsoleHook';
-import { EnvironmentDefinition, FlagDefinition, ConfigSnapshot, errorText, validId } from './RuntimeTypes';
+import { PanelExtensionRegistry, ExtensionDataSources } from './PanelExtensions';
+import {
+  ConfigSnapshot, EnvironmentDefinition, FlagDefinition, NetworkRecord, RuntimeEvent, StorageDescriptor, errorText, validId
+} from './RuntimeTypes';
 
 export interface DebugRuntimeOptions {
   scope: string;
@@ -69,6 +72,19 @@ class RuntimeCallbacks implements RuntimeWork {
   async stop(): Promise<void> { await this.end(); }
   async dispose(): Promise<void> { await this.release(); }
 }
+/** 扩展面板只读数据源；对象字面量在 ArkTS 中不作为接口实现，使用显式类。 */
+class RuntimeExtensionSources implements ExtensionDataSources {
+  private runtime: DebugRuntime;
+  constructor(runtime: DebugRuntime) { this.runtime = runtime; }
+  config(): ConfigSnapshot { return this.runtime.configuration.getCurrentConfig(); }
+  logs(limit: number): RuntimeEvent[] { return this.runtime.events.logs().slice(-limit); }
+  network(limit: number): NetworkRecord[] { return this.runtime.network.records().slice(-limit); }
+  storage(): StorageDescriptor[] { return this.runtime.storage.list(); }
+  performance(): string {
+    return this.runtime.performance.status + ' · ' + this.runtime.performance.samples().length + ' 样本';
+  }
+  record(text: string): void { this.runtime.events.log('info', 'extension', text); }
+}
 
 export class DebugRuntime {
   readonly configuration: Configuration;
@@ -83,6 +99,7 @@ export class DebugRuntime {
   readonly web: WebDebug;
   readonly info: RuntimeInfo;
   readonly exporter: IssueExport;
+  readonly extensions: PanelExtensionRegistry;
   readonly identity: SessionIdentity;
   readonly lifecycle: RuntimeLifecycle;
   private context: common.UIAbilityContext;
@@ -118,18 +135,22 @@ export class DebugRuntime {
           defaultValue: false, effect: 'hot' });
       }
     }
-    this.network = new Network(this.configuration, this.events); this.network.setCollecting(false);
+    this.files = new SandboxFiles(context.filesDir, options.scope);
+    this.network = new Network(this.configuration, this.events, () => Date.now(), this.files);
+    this.network.setCollecting(false);
     this.storage = new StorageRegistry(this.events); this.states = new StateRegistry(this.events);
     this.plugins = new PluginRegistry(this.configuration, this.events, 3000, this.network, false);
-    this.files = new SandboxFiles(context.filesDir, options.scope);
     this.journal = new SessionJournal(this.files, this.events, this.identity);
     // HiDebug writes to application files, whereas the journal belongs to this HAP's files.
     const heapFilesDir: string = context.getApplicationContext().filesDir;
     this.performance = new PerformanceMonitor(new SystemPerformanceAdapter(heapFilesDir, options.scope), this.events);
     this.faults = new SystemFaultCollector(this.journal, this.files, this.events, this.identity);
-    this.web = new WebDebug(context, this.events);
+    this.web = new WebDebug(context, this.events, this.network.rules,
+      (sample: WebResourceSample) => this.network.ingestWebResource(sample.url, sample.method, sample.status,
+        sample.durationMs, sample.bytes));
     this.info = new RuntimeInfo(context, this.identity, options.environmentAllowlist ?? []);
     this.exporter = new IssueExport(this.files, heapFilesDir, options.scope);
+    this.extensions = new PanelExtensionRegistry(new RuntimeExtensionSources(this), 3000, false);
     this.lifecycle = new RuntimeLifecycle(true, this.events);
     this.appProbe = new ApplicationProbe(this);
     this.installWork();
@@ -166,6 +187,10 @@ export class DebugRuntime {
       async (): Promise<void> => { await this.web.setActive(false); }, async (): Promise<void> => { await this.web.dispose(); }));
     this.lifecycle.register(new RuntimeCallbacks('plugins', async (): Promise<void> => { await this.plugins.setActive(true); },
       async (): Promise<void> => { await this.plugins.setActive(false); }, async (): Promise<void> => { await this.plugins.dispose(); }));
+    this.lifecycle.register(new RuntimeCallbacks('extensions', async (): Promise<void> => {
+      await this.extensions.setActive(true);
+    }, async (): Promise<void> => { await this.extensions.setActive(false); },
+      async (): Promise<void> => { await this.extensions.dispose(); }));
     this.lifecycle.register(new RuntimeCallbacks('windows', async (): Promise<void> => {
       let frames = true;
       this.windows.forEach((slot: RuntimeWindow) => { slot.inspector.setActive(true); slot.probe.start(frames); frames = false; });
@@ -194,6 +219,7 @@ export class DebugRuntime {
     if (this.ready || this.disposed) { throw new Error('RUNTIME_LIFECYCLE'); }
     await this.configuration.initialize();
     await this.files.initialize();
+    await this.network.initializeMocks();
     this.context.getApplicationContext().on('applicationStateChange', this.appProbe);
     this.unsubscribe = this.configuration.subscribe((snapshot: ConfigSnapshot) => {
       this.events.configVersion = snapshot.version;
@@ -230,12 +256,12 @@ export class DebugRuntime {
     this.notify();
   }
   registerWindow(id: string, ui: UIContext, rootId: string, surface: RuntimeSurface,
-    hiddenPages: string[] = []): () => void {
+    hiddenPages: string[] = [], rootIds?: string[]): () => void {
     if (!this.ready || this.disposed || !validId(id) || this.windows.has(id) || this.windows.size >= 4) {
       throw new Error('WINDOW_REGISTRATION');
     }
     const inspector = new ComponentInspector(ui, id, rootId, this.events, this.states,
-      (selected: ComponentRecord | undefined) => surface.highlight(selected));
+      (selected: ComponentRecord | undefined) => surface.highlight(selected), rootIds);
     const probe = new WindowProbe(ui, id, this.events, this.performance, (page: string) => this.pageChanged(id, page));
     const slot = new RuntimeWindow(surface, inspector, probe, hiddenPages);
     this.windows.set(id, slot);
@@ -265,6 +291,12 @@ export class DebugRuntime {
     this.events.record('page', page);
     const available = this.foreground && !slot.hiddenPages.includes(page);
     slot.surface.visible(available && this.configuration.getCurrentConfig().enabled, available);
+  }
+  /** 系统内存压力只记录回调事实，不自动触发 Heap dump 或泄漏判断。 */
+  recordMemoryLevel(level: number): void {
+    if (this.disposed) { return; }
+    const names: string[] = ['MODERATE', 'LOW', 'CRITICAL', 'UI_HIDDEN'];
+    this.events.record('memory-pressure', 'level=' + (names[level] ?? String(level)) + ' (' + level + ')');
   }
   panelOpened(): void {
     if (++this.panelCount === 1) { this.timer = setInterval(() => this.notify(), 1000); }
