@@ -78,7 +78,7 @@ public class NativeComponentsCheck {
                 "\"findings\":[{},{}],\"evidence\":[],\"environment\":{}}").getAsJsonObject();
             var recentTask = new io.quallens.service.QualityTask("scan", false, "scan", false);
             recentTask.setStatus("completed"); recentTask.setResult(recentRun);
-            home.update("QualLensDebugKit", "entry", "API 26", true, java.util.List.of(recentTask));
+            home.update("QualLensDebugKit", "entry", "API 26", "ready", java.util.List.of(recentTask));
             check("QualLensDebugKit".equals(((JTextArea) named(home, "quallens.home-project")).getText()), "home shows the project name");
             check(named(home, "quallens.home-report-recent-scan-1") instanceof AbstractButton, "home shows recent report rows");
             // 首页不使用欢迎页/指引标签，四个主任务与最近报告是固定结构。
@@ -451,7 +451,7 @@ public class NativeComponentsCheck {
                     () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
                     () -> kotlin.Unit.INSTANCE);
                 var docsCatalog = new DocsPanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
-                    symbol -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+                    symbol -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
                 var docDetail = new DocDetailPanel(() -> kotlin.Unit.INSTANCE,
                     (run, symbolId) -> kotlin.Unit.INSTANCE, text -> kotlin.Unit.INSTANCE);
                 var runtimePanel = new RuntimePanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
@@ -505,6 +505,29 @@ public class NativeComponentsCheck {
                 var crashTask = new QualityTask("crash", false, "crash", false);
                 crashTask.setStatus("incomplete"); crashTask.setResult(crashRun);
                 faultResult.setReport(crashTask, new ReportView(crashRun, java.util.List.of(), "", "", java.util.List.of()), "");
+                // 异步页面必须显示行内加载态，完成后隐藏；隐藏时不占布局高度。
+                home.update("QualLensDebugKit", "entry", "API 26", "starting", java.util.List.of(recentTask));
+                check(named(home, "quallens.home-loading").isVisible(), "home shows a loading state while Core is connecting");
+                home.update("QualLensDebugKit", "entry", "API 26", "ready", java.util.List.of(recentTask));
+                check(!named(home, "quallens.home-loading").isVisible(), "home hides the loading state when Core is ready");
+                knowledge.loading(true, "读取中");
+                check(named(knowledge, "quallens.knowledge-loading").isVisible(), "knowledge shows a loading state while reading");
+                knowledge.loading(false, "");
+                check(!named(knowledge, "quallens.knowledge-loading").isVisible(), "knowledge hides the loading state after reading");
+                evolution.loading(true, "核验中");
+                check(named(evolution, "quallens.evolution-loading").isVisible(), "evolution shows a loading state while checking");
+                evolution.loading(false, "");
+                check(!named(evolution, "quallens.evolution-loading").isVisible(), "evolution hides the loading state after checking");
+                var runningDocs = new QualityTask("docs", false, "docs", false);
+                runningDocs.setStatus("running");
+                documents.updateTask(runningDocs);
+                check(named(documents, "quallens.document-loading").isVisible(), "documents shows a loading state while generating");
+                documents.updateTask(null);
+                check(!named(documents, "quallens.document-loading").isVisible(), "documents hides the loading state when idle");
+                preferences.busy("读取中");
+                check(named(preferences, "quallens.settings-loading").isVisible(), "settings shows a loading state while reading");
+                preferences.idle();
+                check(!named(preferences, "quallens.settings-loading").isVisible(), "settings hides the loading state when idle");
                 var layoutPages = new java.util.ArrayList<JComponent>(java.util.List.of(
                     knowledge, tools, preferences, evolution, documents,
                     home, checkForm, checkRunning, checkResult, checkDetail, faultForm, faultRunning, faultResult,

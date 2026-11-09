@@ -52,7 +52,9 @@ class QualLensToolWindowFactory : ToolWindowFactory {
             action("quallens.open-history", "历史报告", "History", "panel", panel::historyVisible, controller::showHistory),
             action("quallens.new-task", "新任务", "New task", "pen", run = controller::newTask),
             action("quallens.open-documents", "组件用法", "Component usage", "book",
-                { panel.page == "docs" || panel.page == "docs-detail" }, controller::showDocuments),
+                { panel.page in setOf("docs", "docs-detail", "documents") }, controller::showDocuments),
+            action("quallens.open-knowledge", "知识库", "Knowledge", "layers",
+                { panel.page == "knowledge" }, { controller.settingsTool("knowledge") }),
             action("quallens.open-settings", "设置", "Settings", "settings",
                 { panel.page == "settings" }, controller::showSettings),
             action("quallens.more", "更多", "More", "more", run = { controller.moreMenu(toolWindow.component) })

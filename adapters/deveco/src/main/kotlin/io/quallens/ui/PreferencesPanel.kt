@@ -102,6 +102,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     private val rulesSummary = WorkbenchStyles.note("").apply { name = "quallens.settings-rules-summary" }
     private val globalRulesSummary = WorkbenchStyles.note("").apply { name = "quallens.settings-global-rules-summary" }
     private val settingsStatus = WorkbenchStyles.note("").apply { name = "quallens.settings-status"; isVisible = false }
+    private val progress = WorkbenchLoading().apply { name = "quallens.settings-loading" }
     private val rulesLengthHint = WorkbenchStyles.note("").apply { name = "quallens.settings-rules-length-hint" }
     private val globalRulesHost = JPanel(BorderLayout())
     private val rulesHost = JPanel(BorderLayout())
@@ -356,7 +357,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         body.add(tabs, BorderLayout.CENTER)
         body.add(JPanel(BorderLayout()).apply {
             isOpaque = false; border = JBUI.Borders.empty(8, 0)
-            add(error)
+            add(progress, BorderLayout.NORTH); add(error, BorderLayout.CENTER)
         }, BorderLayout.SOUTH)
         modelChoice.addActionListener {
             if (!loading) { restoreEditors(); refreshSummary() }
@@ -625,6 +626,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         runCatching { persist(state.snapshot().apply(update)) }.onFailure { showFailure(it) }
     }
     private var saving = false
+    private var busyCount = 0
     private fun showFailure(failure: Throwable) {
         error.text = validationMessage(failure); error.isVisible = true; revalidate()
     }
@@ -632,18 +634,19 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         check(!saving) { "CONFIG_BUSY" }
         state.commit(candidate)
         saving = true
+        busy(text("正在保存设置…", "Saving settings…"))
         val completion = java.util.concurrent.CompletableFuture<QualLensPreferences.Options>()
         try {
             save(state.snapshot()).whenComplete { saved, failure ->
                 SwingUtilities.invokeLater {
-                    saving = false
+                    saving = false; idle()
                     if (failure == null) { state.load(saved); error.text = ""; completion.complete(saved) }
                     else { showFailure(failure); completion.completeExceptionally(failure) }
                     refresh()
                 }
             }
         } catch (failure: Throwable) {
-            saving = false; showFailure(failure); completion.completeExceptionally(failure)
+            saving = false; idle(); showFailure(failure); completion.completeExceptionally(failure)
         }
         return completion
     }
@@ -774,6 +777,8 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         }
     }
     fun status(value: String) { settingsStatus.text = value; settingsStatus.isVisible = value.isNotEmpty() }
+    fun busy(message: String) { busyCount++; progress.start(message) }
+    fun idle() { busyCount = (busyCount - 1).coerceAtLeast(0); if (busyCount == 0) progress.stop() }
     private fun updateToolsSummary() {
         toolsSummary.text = tools.text.lineSequence().firstOrNull { it.isNotBlank() } ?: text("尚未识别工具", "No tools detected")
         toolsSummary.revalidate(); toolsSummary.repaint()
@@ -1090,6 +1095,10 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     }
 
     /** 工程经验摘要只读展示；学习记录由后台分析任务维护。 */
+    fun learningsLoading() {
+        learningsSummary.text = text("正在读取工程经验…", "Loading project learnings…")
+    }
+
     fun updateLearnings(value: JsonObject?) {
         val runs = value?.get("runs")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0
         if (runs <= 0) {

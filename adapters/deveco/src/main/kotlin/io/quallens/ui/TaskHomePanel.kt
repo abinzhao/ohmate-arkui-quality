@@ -23,6 +23,7 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
     private val reconnectButton = WorkbenchKit.smallGhost(WorkbenchKit.text("重新连接", "Reconnect"),
         "refresh", "quallens.home-reconnect", reconnect).apply { isVisible = false }
     private val recent = WorkbenchKit.vertical().apply { name = "quallens.home-recent" }
+    private val connectionLoading = WorkbenchLoading().apply { name = "quallens.home-loading" }
     private val recentAll = WorkbenchKit.link(WorkbenchKit.text("查看全部", "View all"), "quallens.home-recent-all", openHistory)
     private val recentSection = object : JPanel(BorderLayout(JBUI.scale(8), 0)) {
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
@@ -73,6 +74,7 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
             null, "quallens.home-host-hint")
         column.apply {
             add(context)
+            add(connectionLoading)
             add(WorkbenchKit.gap(12))
             add(WorkbenchKit.lead(WorkbenchKit.text("从哪里开始？", "Where do you want to start?")))
             add(WorkbenchKit.gap(3))
@@ -102,15 +104,26 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
         updateRecent(emptyList())
     }
 
-    fun update(projectName: String, module: String, sdk: String, ready: Boolean, tasks: List<QualityTask>) {
+    fun update(projectName: String, module: String, sdk: String, bridgeState: String, tasks: List<QualityTask>) {
         project.text = projectName.ifBlank { WorkbenchKit.text("当前工程", "Current project") }
         project.toolTipText = project.text
         projectMeta.text = listOf(module, sdk).filter { it.isNotBlank() }.joinToString(" · ")
         projectMeta.isVisible = projectMeta.text.isNotBlank()
-        readiness.text = if (ready) WorkbenchKit.text("本地检查就绪", "Local checks ready")
-            else WorkbenchKit.text("Core 未启动", "Core stopped")
-        readiness.foreground = if (ready) WorkbenchStyles.success else WorkbenchStyles.warning
-        reconnectButton.isVisible = !ready
+        val ready = bridgeState == "ready"
+        val connecting = bridgeState == "starting"
+        readiness.text = when {
+            ready -> WorkbenchKit.text("本地检查就绪", "Local checks ready")
+            connecting -> WorkbenchKit.text("Core 连接中…", "Connecting to Core…")
+            bridgeState in setOf("unavailable", "failed") -> WorkbenchKit.text("Core 不可用", "Core unavailable")
+            else -> WorkbenchKit.text("Core 未启动", "Core stopped")
+        }
+        readiness.foreground = when {
+            ready -> WorkbenchStyles.success
+            connecting -> WorkbenchStyles.accent
+            else -> WorkbenchStyles.warning
+        }
+        if (connecting) connectionLoading.start() else connectionLoading.stop()
+        reconnectButton.isVisible = !ready && !connecting
         updateRecent(tasks)
     }
 

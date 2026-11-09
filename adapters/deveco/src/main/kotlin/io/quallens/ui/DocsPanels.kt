@@ -13,7 +13,8 @@ import javax.swing.event.DocumentListener
 
 /** 组件目录：契约、示例与编译状态同源；编译通过不等于交互通过。 */
 class DocsPanel(private val generate: () -> Unit, private val export: () -> Unit,
-                private val openDoc: (JsonObject) -> Unit, private val back: () -> Unit) :
+                private val openDoc: (JsonObject) -> Unit, private val back: () -> Unit,
+                private val openFull: () -> Unit = {}) :
     WorkbenchPage("docs", "quallens.docs-scroll") {
     private val generated = WorkbenchKit.label("", 9f, false, WorkbenchStyles.tertiary)
     private val stats = object : JPanel(GridLayout(1, 4, JBUI.scale(4), 0)) {
@@ -93,7 +94,9 @@ class DocsPanel(private val generate: () -> Unit, private val export: () -> Unit
                 WorkbenchKit.smallGhost(WorkbenchKit.text("生成 / 重新生成", "Generate / regenerate"), "refresh",
                     "quallens.docs-generate", generate),
                 WorkbenchKit.smallGhost(WorkbenchKit.text("导出全部文档", "Export all docs"), "download",
-                    "quallens.docs-export", export)))
+                    "quallens.docs-export", export),
+                WorkbenchKit.smallGhost(WorkbenchKit.text("完整文档", "Full docs"), "book",
+                    "quallens.docs-full", openFull)))
             add(WorkbenchKit.gap(7))
             add(WorkbenchKit.note("info", WorkbenchKit.text(
                 "示例只有编译通过才标记为可用；暂不支持的组件会说明原因。",

@@ -38,16 +38,17 @@ class RuntimePagesController(private val service: QualLensProjectService, privat
         if (!pendingReload || disposed) return
         if (service.tasks.any { it.type == "runtime" && it.status in setOf("queued", "running") }) return
         pendingReload = false
+        panel.preferences.idle()
         panel.preferences.status("")
     }
     /** 设置页内的执行动作不跳转对话结果页；审批由 WorkbenchController 在设置页确认。 */
     private fun execute(label: String, payload: JsonObject, loading: String) {
         if (panel.page != "settings") { start(label, payload); return }
         pendingReload = true
-        panel.preferences.status(loading)
+        panel.preferences.busy(loading)
         if (!runInline(label, payload)) {
             pendingReload = false
-            panel.preferences.status("")
+            panel.preferences.idle()
         }
     }
     fun query(payload: JsonObject) {
@@ -68,9 +69,21 @@ class RuntimePagesController(private val service: QualLensProjectService, privat
         when (next) {
             Target.KNOWLEDGE -> panel.knowledge.loading(true, WorkbenchText.text("正在读取…", "Reading…"))
             Target.EVOLUTION -> panel.evolution.loading(true, WorkbenchText.text("正在核验…", "Checking…"))
-            Target.RULES -> Unit
+            Target.RULES -> panel.preferences.busy(WorkbenchText.text("正在读取全局规则…", "Loading global rules…"))
         }
-        val pending = service.bridge.request("runtime", payload); request = pending
+        val pending = try {
+            service.bridge.request("runtime", payload)
+        } catch (failure: Throwable) {
+            val message = failure.message ?: "Runtime failed"
+            when (next) {
+                Target.KNOWLEDGE -> panel.knowledge.failure(message)
+                Target.EVOLUTION -> panel.evolution.loading(false, message)
+                Target.RULES -> { panel.preferences.idle(); panel.preferences.status(message) }
+            }
+            target = null
+            return
+        }
+        request = pending
         pending.result.orTimeout(90, TimeUnit.SECONDS).whenCompleteAsync { result, failure ->
             // 格式化大计划在回调线程完成，EDT只展示已准备好的内容。
             val preview = result?.getAsJsonObject("plan")
@@ -84,7 +97,7 @@ class RuntimePagesController(private val service: QualLensProjectService, privat
                     when (next) {
                         Target.KNOWLEDGE -> panel.knowledge.failure(message)
                         Target.EVOLUTION -> panel.evolution.loading(false, message)
-                        Target.RULES -> panel.preferences.status(message)
+                        Target.RULES -> { panel.preferences.idle(); panel.preferences.status(message) }
                     }
                 } else when (next) {
                     Target.KNOWLEDGE -> panel.knowledge.showResult(result)
@@ -92,9 +105,10 @@ class RuntimePagesController(private val service: QualLensProjectService, privat
                         panel.evolution.loading(false, "")
                         if (result.has("candidates")) panel.evolution.showCatalog(result)
                     }
-                    Target.RULES -> panel.preferences.showDefaultRules(result)
+                    Target.RULES -> { panel.preferences.idle(); panel.preferences.showDefaultRules(result) }
                 }
                 if (preview != null) showPlan(operation, result, preview)
+                target = null
             }
         }
     }
@@ -120,6 +134,9 @@ class RuntimePagesController(private val service: QualLensProjectService, privat
                 }, WorkbenchText.text("正在执行已确认的变更…", "Applying the approved change…"))
         }
     }
-    fun cancelRead() { generation++; request?.let { service.bridge.cancel(it.id) }; request = null; target = null }
+    fun cancelRead() {
+        if (target == Target.RULES) panel.preferences.idle()
+        generation++; request?.let { service.bridge.cancel(it.id) }; request = null; target = null
+    }
     override fun dispose() { disposed = true; cancelRead() }
 }

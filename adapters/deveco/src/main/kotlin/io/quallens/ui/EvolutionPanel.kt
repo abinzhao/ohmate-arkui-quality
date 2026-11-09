@@ -27,6 +27,7 @@ class EvolutionPanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
     }
     private val detail = WorkbenchStyles.note("")
     private val message = WorkbenchStyles.note("")
+    private val loadingRow = WorkbenchLoading().apply { name = "quallens.evolution-loading" }
     private var enabled = false
     private var busy = false
     private val toggle = WorkbenchStyles.button("", "quallens.evolution-toggle") { preview(if (enabled) "disable" else "enable") }
@@ -76,7 +77,10 @@ class EvolutionPanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
         add(JBScrollPane(content).apply {
             border = JBUI.Borders.empty(); horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
         }, BorderLayout.CENTER)
-        add(message, BorderLayout.SOUTH)
+        add(JPanel(BorderLayout(0, 4)).apply {
+            isOpaque = false
+            add(loadingRow, BorderLayout.NORTH); add(message, BorderLayout.CENTER)
+        }, BorderLayout.SOUTH)
         val label = WorkbenchStyles.note("")
         entries.cellRenderer = ListCellRenderer { list, value, _, selected, _ -> label.apply {
             text = "${value.get("name").asString} · v${value.get("version").asInt}\n${value.get("effective")?.asString ?: value.get("status").asString}"
@@ -120,7 +124,12 @@ class EvolutionPanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
         sourceReports.forEach { sources.addItem(it.getAsJsonObject("data").get("prompt")?.asString?.take(50) ?: it.get("runId").asString) }
         updateButtons()
     }
-    fun loading(value: Boolean, text: String) { busy = value; message.text = text; updateButtons() }
+    fun loading(value: Boolean, text: String) {
+        busy = value
+        if (value) { message.text = ""; loadingRow.start(text) }
+        else { message.text = text; loadingRow.stop() }
+        updateButtons()
+    }
     fun showCatalog(value: JsonObject) {
         enabled = value.get("enabled").asBoolean
         val selected = entries.selectedValue?.get("id")?.asString

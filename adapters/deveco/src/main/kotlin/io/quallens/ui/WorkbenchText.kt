@@ -28,6 +28,8 @@ object WorkbenchText {
         "API 能力由实际任务解析核验" to "API support is verified by the actual analysis",
         "重连 Core" to "Reconnect Core", "当前结果" to "Current result", "导出接入包" to "Export integration bundle",
         "撤销接入" to "Remove integration", "恢复接入" to "Recover integration", "依赖同步" to "Sync dependencies", "产品" to "Product",
+        "查看" to "View", "工程接入" to "Project integration", "会话" to "Session", "知识库" to "Knowledge",
+        "完整文档" to "Full docs", "分析与工具" to "Analysis & tools", "改进候选" to "Improvement candidates",
         "尚未检查" to "Not checked", "任务已排队" to "Queued", "正在执行" to "Running",
         "已完成" to "Completed", "结果不完整" to "Incomplete", "任务失败" to "Failed",
         "已取消" to "Cancelled", "未知状态" to "Unknown", "历史归档，仅供阅读" to "Archived · read only",

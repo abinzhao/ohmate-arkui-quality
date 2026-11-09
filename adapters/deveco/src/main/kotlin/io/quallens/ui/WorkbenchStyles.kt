@@ -290,6 +290,35 @@ class WorkbenchNotice(title: String = "", text: String = "", tone: Color = Workb
     }
 }
 
+/** 统一行内加载态：不定进度条 + 文案；由 EDT 启停，隐藏时不占布局高度。 */
+class WorkbenchLoading : JPanel(BorderLayout(JBUI.scale(8), 0)) {
+    private val bar = JProgressBar().apply {
+        isIndeterminate = false; isBorderPainted = false; isStringPainted = false
+        foreground = WorkbenchStyles.accent; background = WorkbenchStyles.line
+        preferredSize = Dimension(JBUI.scale(64), JBUI.scale(4))
+        minimumSize = preferredSize
+    }
+    private val label = QualityText("", 11.5f).apply { foreground = WorkbenchStyles.muted; isVisible = false }
+    init {
+        isOpaque = false; alignmentX = 0f; border = JBUI.Borders.empty(2, 0)
+        add(bar, BorderLayout.WEST); add(label, BorderLayout.CENTER)
+        isVisible = false
+    }
+    fun start(message: String = "") {
+        label.text = message; label.isVisible = message.isNotBlank()
+        getAccessibleContext().accessibleName = message
+        bar.isIndeterminate = true; isVisible = true
+        revalidate(); repaint()
+    }
+    fun stop() {
+        bar.isIndeterminate = false; isVisible = false
+        getAccessibleContext().accessibleName = ""
+        revalidate(); repaint()
+    }
+    override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+    override fun getMinimumSize() = Dimension(0, preferredSize.height)
+}
+
 /** 二级页/首页：内容列限制最大宽度并水平居中，窄工具窗口时铺满。 */
 class WorkbenchColumn(content: JComponent, val limit: Int = WorkbenchTokens.contentWidth) : JPanel(BorderLayout()) {
     init { isOpaque = false; add(content) }

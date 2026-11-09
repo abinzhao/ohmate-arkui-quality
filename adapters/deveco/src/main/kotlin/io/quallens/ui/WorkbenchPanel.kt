@@ -31,7 +31,8 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     val faultRunning = RunProgressPanel("fault", controller::stopCurrent, ::back)
     val faultResult = FaultResultPanel(controller::openHarHint, controller::crashSource, controller::exportReport,
         controller::supplementFault, ::back, controller::showFullReport, controller::retryFault)
-    val docs = DocsPanel(controller::startDocs, controller::exportDocumentsCurrent, controller::openDoc, ::back)
+    val docs = DocsPanel(controller::startDocs, controller::exportDocumentsCurrent, controller::openDoc, ::back,
+        controller::showAdvancedDocuments)
     val docsRunning = RunProgressPanel("docs", controller::stopCurrent, ::back)
     val docsDetail = DocDetailPanel(::back, controller::previewComponentFromReport, controller::copyText)
     val runtime = RuntimePanel(controller::openHarHint, controller::buildProjectAction, controller::deviceLogs)
@@ -159,8 +160,8 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         // 页面首屏显示最新报告；保留用户在页内的滚动位置。
     }
 
-    fun updateHome(projectName: String, module: String, sdk: String, ready: Boolean, tasks: List<QualityTask>) {
-        home.update(projectName, module, sdk, ready, tasks)
+    fun updateHome(projectName: String, module: String, sdk: String, bridgeState: String, tasks: List<QualityTask>) {
+        home.update(projectName, module, sdk, bridgeState, tasks)
         history.update(tasks)
     }
 

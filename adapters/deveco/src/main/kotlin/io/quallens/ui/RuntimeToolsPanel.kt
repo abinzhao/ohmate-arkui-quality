@@ -28,6 +28,7 @@ class RuntimeToolsPanel @JvmOverloads constructor(private val request: (JsonObje
     private var switching = false
     private val form = WorkbenchScrollPanel().apply { isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS) }
     private val message = WorkbenchStyles.note("")
+    private val loadingRow = WorkbenchLoading().apply { name = "quallens.tools-loading" }
     private val run = WorkbenchStyles.primary(WorkbenchStyles.button(t("执行", "Run"), "quallens.tool-run") { submit() })
     init {
         name = "quallens.runtime-tools"; isOpaque = false; border = JBUI.Borders.empty(16, 20, 12, 20)
@@ -38,8 +39,11 @@ class RuntimeToolsPanel @JvmOverloads constructor(private val request: (JsonObje
         }, BorderLayout.NORTH)
         add(JBScrollPane(form).apply { border = JBUI.Borders.empty(); viewport.background = WorkbenchStyles.canvas
             horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER }, BorderLayout.CENTER)
-        add(JPanel(BorderLayout()).apply { isOpaque = false; add(message, BorderLayout.CENTER)
-            add(JPanel(WrapLayout()).apply { isOpaque = false; add(run) }, BorderLayout.SOUTH) }, BorderLayout.SOUTH)
+        add(JPanel(BorderLayout()).apply {
+            isOpaque = false
+            add(loadingRow, BorderLayout.NORTH); add(message, BorderLayout.CENTER)
+            add(JPanel(WrapLayout()).apply { isOpaque = false; add(run) }, BorderLayout.SOUTH)
+        }, BorderLayout.SOUTH)
         choice.addActionListener { if (!switching && choice.selectedItem != null) render() }
         group.addActionListener { changeGroup() }; changeGroup()
     }
@@ -50,7 +54,11 @@ class RuntimeToolsPanel @JvmOverloads constructor(private val request: (JsonObje
     fun category(index: Int) { group.selectedIndex = index }
     private fun category(id: String) = forms.firstOrNull { it.id == id }?.group?.ordinal ?: ToolGroup.SUPPORT.ordinal
     fun title(id: String): String = forms.firstOrNull { it.id == id }?.label ?: t("工具操作", "Tool action")
-    fun loading(value: Boolean) { busy = value; updateRun() }
+    fun loading(value: Boolean) {
+        busy = value
+        if (value) loadingRow.start(t("正在执行工具…", "Running the tool…")) else loadingRow.stop()
+        updateRun()
+    }
     private fun saveDraft() { previous?.let { drafts[it.id] = fields.map { (field, input) -> field.id to value(input) }.toMap() } }
     private fun changeGroup() {
         saveDraft(); previous = null; switching = true

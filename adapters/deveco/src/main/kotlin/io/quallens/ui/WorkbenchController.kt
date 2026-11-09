@@ -10,6 +10,9 @@ import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
+import com.intellij.openapi.progress.ProgressIndicator
+import com.intellij.openapi.progress.ProgressManager
+import com.intellij.openapi.progress.Task
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
@@ -165,11 +168,22 @@ class WorkbenchController(private val project: Project) : Disposable {
         panel.preferences.load(QualLensPreferences.get(project).state)
         panel.showPage("settings")
         panel.preferences.scrollToTop()
-        service.refreshPreferences().whenComplete { options, failure ->
-            if (failure == null && panel.page == "settings" && !panel.preferences.dirty()) {
-                panel.preferences.load(options)
-                panel.preferences.updateGeneral(options, sdkLabel(), service.projectContext != null,
-                    service.uiState(), project.name)
+        panel.preferences.busy(WorkbenchText.text("正在读取设置…", "Loading settings…"))
+        val request = runCatching { service.refreshPreferences() }.getOrElse { failure ->
+            panel.preferences.idle()
+            panel.preferences.status(WorkbenchText.localize(failure.message ?: "读取设置失败"))
+            loadLearnings()
+            return
+        }
+        request.whenComplete { options, failure ->
+            ApplicationManager.getApplication().invokeLater {
+                if (disposed) return@invokeLater
+                panel.preferences.idle()
+                if (failure == null && panel.page == "settings" && !panel.preferences.dirty()) {
+                    panel.preferences.load(options)
+                    panel.preferences.updateGeneral(options, sdkLabel(), service.projectContext != null,
+                        service.uiState(), project.name)
+                }
             }
         }
         loadLearnings()
@@ -178,6 +192,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun openFullSettings() = showSettings()
     /** 只读工程经验摘要；分析任务完成后由后台自动更新。Core 不可用时保持空态，不显示额外错误。 */
     fun loadLearnings() {
+        panel.preferences.learningsLoading()
         val request = runCatching { service.learnings() }.getOrElse {
             panel.preferences.updateLearnings(null)
             return
@@ -921,11 +936,14 @@ class WorkbenchController(private val project: Project) : Disposable {
         fun item(label: String, id: String, action: () -> Unit) {
             menu.add(JMenuItem(WorkbenchText.localize(label)).apply { name = id; addActionListener { safe(action) } })
         }
-        item("组件文档（完整页）", "quallens.documents-advanced") { showAdvancedDocuments() }
-        item("本地知识", "quallens.more-knowledge") { settingsTool("knowledge") }
+        fun group(label: String) {
+            menu.add(JMenuItem(WorkbenchText.localize(label)).apply { isEnabled = false })
+        }
+        group("查看")
         item("分析与工具", "quallens.more-tools") { settingsTool("runtime-tools") }
         item("改进候选", "quallens.more-evolution") { settingsTool("evolution") }
         menu.addSeparator()
+        group("工程接入")
         item("工程配置", "quallens.context") { dispatch("context") }
         item(WorkbenchText.text("质量与 Kit 接入", "Quality & Kit integration"), "quallens.integration") { dispatch("integration") }
         item("构建检查", "quallens.build") { dispatch("build") }
@@ -934,6 +952,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         item("依赖同步", "quallens.sync") { launch { service.syncProject() } }
         item("导出接入包", "quallens.bundle") { exportBundle() }
         menu.addSeparator()
+        group("会话")
         item("当前结果", "quallens.current-result") {
             service.tasks.lastOrNull { !it.automatic && !it.archived }?.let(::selectTask) ?: newTask()
         }
@@ -1075,13 +1094,19 @@ class WorkbenchController(private val project: Project) : Disposable {
     private fun exportBundle() {
         val chooser = JFileChooser().apply { selectedFile = java.io.File("quallens-quality-0.1.0.zip") }
         if (chooser.showSaveDialog(panel) != JFileChooser.APPROVE_OPTION) return
-        ApplicationManager.getApplication().executeOnPooledThread {
-            val result = runCatching { BundleExporter.export(chooser.selectedFile.toPath()) }
-            ApplicationManager.getApplication().invokeLater {
-                if (!disposed) JOptionPane.showMessageDialog(panel, result.exceptionOrNull()?.message
-                    ?: WorkbenchText.text("已导出质量接入包；解包运行 node restore.mjs 预览接入", "Integration bundle exported. Extract and run node restore.mjs to preview"))
+        val target = chooser.selectedFile.toPath()
+        ProgressManager.getInstance().run(object : Task.Backgroundable(project,
+            WorkbenchText.text("正在导出接入包…", "Exporting integration bundle…"), false) {
+            override fun run(indicator: ProgressIndicator) {
+                indicator.isIndeterminate = true
+                indicator.text = WorkbenchText.text("正在写入压缩包…", "Writing the archive…")
+                val result = runCatching { BundleExporter.export(target) }
+                ApplicationManager.getApplication().invokeLater {
+                    if (!disposed) JOptionPane.showMessageDialog(panel, result.exceptionOrNull()?.message
+                        ?: WorkbenchText.text("已导出质量接入包；解包运行 node restore.mjs 预览接入", "Integration bundle exported. Extract and run node restore.mjs to preview"))
+                }
             }
-        }
+        })
     }
     private fun refresh() {
         kitContextTask?.let { task ->
@@ -1127,7 +1152,7 @@ class WorkbenchController(private val project: Project) : Disposable {
             panel.composer.showReference(null, WorkbenchText.text("Evidence 已失效 · 请重选", "Stale Evidence · select again")) }
         panel.historyTasks(service.tasks.asReversed())
         panel.historyWarning(service.archiveWarning)
-        panel.updateHome(project.name, moduleLabel(), sdkLabel(), service.bridge.state == "ready", service.tasks.asReversed())
+        panel.updateHome(project.name, moduleLabel(), sdkLabel(), service.bridge.state, service.tasks.asReversed())
         if (panel.page == "check-form") panel.updateCheckForm(checkScope, unsavedCount(), changedFiles().size)
         if (panel.page == "fault-form") panel.updateFaultForm(faultPath, faultKind, faultSize, aiConfigured())
         if (panel.page == "settings") panel.updateSettingsGeneral(options, sdkLabel(), service.projectContext != null,

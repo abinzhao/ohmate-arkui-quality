@@ -61,6 +61,8 @@ class DocumentPanel(generate: () -> Unit, private val preview: (JsonObject) -> U
         }).apply { name = "quallens.document-no-matches"; isVisible = false }
     val status = WorkbenchNotice().apply { name = "quallens.document-status" }
     private val previewNotice = WorkbenchNotice().apply { name = "quallens.document-preview-status" }
+    private val generationLoading = WorkbenchLoading().apply { name = "quallens.document-loading" }
+    private val previewLoading = WorkbenchLoading().apply { name = "quallens.document-preview-loading" }
     private val generateEmpty = WorkbenchStyles.primary(WorkbenchStyles.button(text("生成文档", "Generate docs"),
         "quallens.document-generate-empty", generate))
     private val regenerate = WorkbenchStyles.button(text("重新生成", "Regenerate"), "quallens.document-regenerate", generate)
@@ -129,11 +131,11 @@ class DocumentPanel(generate: () -> Unit, private val preview: (JsonObject) -> U
         cards.add(stack(detailActions, gap(6), object : JPanel(BorderLayout(JBUI.scale(8), 0)) {
             override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
         }.apply { isOpaque = false; add(detailKindBox, BorderLayout.WEST); add(detailTitle, BorderLayout.CENTER) },
-            gap(4), previewNotice, gap(8), reader), "detail")
+            gap(4), previewLoading, previewNotice, gap(8), reader), "detail")
         val page = stack(WorkbenchStyles.pageIntro(text("组件文档", "Component docs"),
             text("从源码理解公开契约与调用方式。示例可直接在 DevEco Previewer 中渲染。",
                 "Understand public contracts and usage from source. Examples render directly in DevEco Previewer.")),
-            topActions, gap(8), status, gap(6), cards).apply { add(Box.createVerticalGlue()) }
+            topActions, gap(8), status, gap(4), generationLoading, gap(6), cards).apply { add(Box.createVerticalGlue()) }
         documentScroll = JBScrollPane(WorkbenchScrollPanel().apply {
             isOpaque = false; layout = BorderLayout(); border = JBUI.Borders.empty(16, 20, 12, 20)
             add(WorkbenchColumn(page), BorderLayout.CENTER)
@@ -199,6 +201,7 @@ class DocumentPanel(generate: () -> Unit, private val preview: (JsonObject) -> U
     }
     fun updateTask(task: QualityTask?) {
         val active = task?.status in setOf("queued", "running")
+        if (active) generationLoading.start() else generationLoading.stop()
         generateEmpty.isEnabled = !active; regenerate.isEnabled = !active
         generateEmpty.text = if (active) text("正在生成…", "Generating…") else text("生成文档", "Generate docs")
         regenerate.text = if (active) text("正在生成…", "Generating…") else text("重新生成", "Regenerate")
@@ -298,6 +301,7 @@ class DocumentPanel(generate: () -> Unit, private val preview: (JsonObject) -> U
     }
     fun previewState(busy: Boolean, message: String) {
         previewBusy = busy
+        if (busy) previewLoading.start() else previewLoading.stop()
         componentPreview.text = if (busy) text("取消预览", "Cancel preview") else text("DevEco 预览", "Preview in DevEco")
         componentPreview.accessibleContext.accessibleName = componentPreview.text
         previewNotice.update(if (busy) text("正在启动原生 Previewer", "Starting native Previewer") else "",

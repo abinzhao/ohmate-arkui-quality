@@ -307,12 +307,121 @@ public class HostToolsCheck {
         check(state.equals("completed"), reason + ": " + state);
     }
     private static void screenshot(String name) throws Exception {
+        screenshot(root(), name);
+    }
+    private static void screenshot(Component component, String name) throws Exception {
         var image = ui(() -> {
-            var component = root();
             var result = new java.awt.image.BufferedImage(component.getWidth(), component.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
             var graphics = result.createGraphics(); component.paintAll(graphics); graphics.dispose(); return result;
         });
         javax.imageio.ImageIO.write(image, "png", outputPath.resolve(name + ".png").toFile());
+    }
+    private static JPopupMenu visibleMenu() throws Exception {
+        return ui(() -> {
+            for (var element : MenuSelectionManager.defaultManager().getSelectedPath())
+                if (element instanceof JPopupMenu menu && menu.isShowing()) return menu;
+            for (var window : Window.getWindows()) {
+                if (!window.isVisible()) continue;
+                var found = findPopup(window);
+                if (found != null && found.isShowing()) return found;
+            }
+            return null;
+        });
+    }
+    private static JPopupMenu findPopup(Component component) {
+        if (component instanceof JPopupMenu menu) return menu;
+        if (component instanceof Container container)
+            for (var child : container.getComponents()) {
+                var found = findPopup(child);
+                if (found != null) return found;
+            }
+        return null;
+    }
+    private static JMenuItem menuItem(Container menu, String name) {
+        for (var child : menu.getComponents()) {
+            if (child instanceof JMenuItem item && name.equals(item.getName())) return item;
+            if (child instanceof Container nested) {
+                var found = menuItem(nested, name);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+    private static JPopupMenu awaitMenu() throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        JPopupMenu menu;
+        while ((menu = visibleMenu()) == null) {
+            check(System.nanoTime() < deadline, "more menu did not open");
+            Thread.sleep(100);
+        }
+        return menu;
+    }
+    /** 标题栏入口、组件文档唯一入口与更多菜单分组必须由真实宿主点击验证。 */
+    private static void entryPoints() throws Exception {
+        ui(() -> { window.show(null); window.activate(null, true); return null; });
+        awaitFor("knowledge title action", 30,
+            () -> title(((com.intellij.openapi.wm.ex.ToolWindowEx) window).getDecorator(), "quallens.open-knowledge") != null);
+        ui(() -> {
+            var button = title(((com.intellij.openapi.wm.ex.ToolWindowEx) window).getDecorator(), "quallens.open-knowledge");
+            mouse(button, new Point(button.getWidth() / 2, button.getHeight() / 2)); return null;
+        });
+        awaitFor("knowledge page", 30, () -> named(root(), "quallens.knowledge", true) != null);
+        awaitFor("knowledge catalog", 90, () -> {
+            var list = (JList<?>) named(root(), "quallens.knowledge-entries", true);
+            return list != null && list.getModel().getSize() > 0;
+        });
+        var knowledgeLoading = named(root(), "quallens.knowledge-loading", false);
+        check(knowledgeLoading != null && !knowledgeLoading.isVisible(), "knowledge loading state must stop after the catalog loads");
+        screenshot("knowledge-entry");
+        passed.add("knowledge: title action opens the catalog directly");
+
+        awaitFor("documents title action", 30,
+            () -> title(((com.intellij.openapi.wm.ex.ToolWindowEx) window).getDecorator(), "quallens.open-documents") != null);
+        ui(() -> {
+            var button = title(((com.intellij.openapi.wm.ex.ToolWindowEx) window).getDecorator(), "quallens.open-documents");
+            mouse(button, new Point(button.getWidth() / 2, button.getHeight() / 2)); return null;
+        });
+        awaitFor("component usage page", 30, () -> named(root(), "quallens.docs-scroll", true) != null);
+        click("quallens.docs-full");
+        awaitFor("full documents page", 30, () -> named(root(), "quallens.document-scroll", true) != null);
+        screenshot("documents-full");
+        passed.add("documents: one title entry; full docs opened from the page");
+
+        ui(() -> {
+            var button = title(((com.intellij.openapi.wm.ex.ToolWindowEx) window).getDecorator(), "quallens.more");
+            mouse(button, new Point(button.getWidth() / 2, button.getHeight() / 2)); return null;
+        });
+        var menu = awaitMenu();
+        for (String id : new String[]{"quallens.more-tools", "quallens.more-evolution", "quallens.context",
+            "quallens.integration", "quallens.build", "quallens.integration-remove", "quallens.integration-recover",
+            "quallens.sync", "quallens.bundle", "quallens.current-result", "quallens.reconnect"})
+            check(menuItem(menu, id) != null, "missing more-menu item: " + id);
+        check(menuItem(menu, "quallens.more-knowledge") == null, "legacy knowledge menu item must be removed");
+        check(menuItem(menu, "quallens.documents-advanced") == null, "legacy full-docs menu item must be removed");
+        long groups = Arrays.stream(menu.getComponents()).filter(child -> child instanceof JMenuItem item && !item.isEnabled()).count();
+        check(groups == 3, "more menu must show three group headers: " + groups);
+        screenshot(menu, "more-menu");
+        ui(() -> {
+            ((JMenuItem) menuItem(menu, "quallens.more-tools")).doClick(0);
+            MenuSelectionManager.defaultManager().clearSelectedPath(); return null;
+        });
+        awaitFor("analysis tools page", 30, () -> named(root(), "quallens.runtime-tools", true) != null);
+        screenshot("tools-from-menu");
+        passed.add("menu: view/integration/session groups; legacy knowledge/docs entries removed");
+
+        ui(() -> {
+            window.activate(null, true);
+            var button = title(((com.intellij.openapi.wm.ex.ToolWindowEx) window).getDecorator(), "quallens.more");
+            mouse(button, new Point(button.getWidth() / 2, button.getHeight() / 2)); return null;
+        });
+        var evolutionMenu = awaitMenu();
+        ui(() -> {
+            ((JMenuItem) menuItem(evolutionMenu, "quallens.more-evolution")).doClick(0);
+            MenuSelectionManager.defaultManager().clearSelectedPath(); return null;
+        });
+        awaitFor("evolution page", 30, () -> named(root(), "quallens.evolution", true) != null);
+        screenshot("evolution");
+        passed.add("menu: improvement candidates opens from the view group");
     }
     private static Object field(Object owner, String name) throws Exception {
         var field = owner.getClass().getDeclaredField(name); field.setAccessible(true); return field.get(owner);
@@ -479,6 +588,7 @@ public class HostToolsCheck {
         });
         passed.add("history: search/clear preserve original tasks");
         docsPreview(projectPath);
+        entryPoints();
         settings(); click("quallens.settings-runtime-tools");
         ui(() -> { ((JComboBox<?>) named(root(), "quallens.tool-group", true)).setSelectedIndex(0); return null; });
         screenshot("tools");

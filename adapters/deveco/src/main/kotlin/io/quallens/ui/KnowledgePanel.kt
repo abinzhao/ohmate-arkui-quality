@@ -20,6 +20,7 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
         accessibleContext.accessibleName = WorkbenchText.text("资料目录", "Reference catalog")
     }
     private val message = WorkbenchStyles.note("")
+    private val loadingRow = WorkbenchLoading().apply { name = "quallens.knowledge-loading" }
     private val source = WorkbenchStyles.note(WorkbenchText.text("内置资料 · 断网可用 · 引用不是现场事实", "Built-in references · Available offline · Not observed facts"))
     private val original = WorkbenchHtmlPane().apply {
         name = "quallens.knowledge-original"; isOpaque = true; background = WorkbenchStyles.card
@@ -65,7 +66,10 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
             resizeWeight = .35; dividerLocation = 180; border = JBUI.Borders.empty()
         }
         add(split, BorderLayout.CENTER)
-        add(JPanel(BorderLayout(0, 5)).apply { isOpaque = false; add(source, BorderLayout.CENTER); add(message, BorderLayout.SOUTH) }, BorderLayout.SOUTH)
+        add(JPanel(BorderLayout(0, 5)).apply {
+            isOpaque = false
+            add(loadingRow, BorderLayout.NORTH); add(source, BorderLayout.CENTER); add(message, BorderLayout.SOUTH)
+        }, BorderLayout.SOUTH)
         updateButtons()
     }
     private fun scroll(component: JComponent) = JBScrollPane(component).apply {
@@ -90,10 +94,16 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
         if ((entries.model as DefaultListModel<JsonObject>).isEmpty() || offset + 40 >= total) return
         catalog(offset + 40, rulesMode)
     }
-    fun loading(value: Boolean, text: String) { busy = value; message.text = text; updateButtons() }
+    fun loading(value: Boolean, text: String) {
+        busy = value
+        if (value) { message.text = ""; loadingRow.start(text) }
+        else { message.text = text; loadingRow.stop() }
+        updateButtons()
+    }
     fun failure(text: String) { loading(false, text) }
     fun showResult(result: JsonObject) {
         busy = false
+        loadingRow.stop()
         if (result.has("items")) {
             val faultRules = result.get("ruleCatalog")?.asBoolean == true
             val start = result.get("offset")?.asInt ?: 0
