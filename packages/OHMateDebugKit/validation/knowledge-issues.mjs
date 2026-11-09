@@ -144,6 +144,21 @@ test('official RDB snapshot supplies all 33 code chapters with verifiable causes
   const run = await crash({ projectRoot: '.', text: 'Error name:BusinessError\nError code:14800014\nError message:The target instance is already closed.\nStacktrace:\n at query (Page.ets:4:2)' }, index);
   assert.ok(run.data.markdown.includes(capture.versionScope));
 });
+test('verified OpenHarmony core Kit error-code supplements keep chapters, causes and scope', async () => {
+  const catalog = JSON.parse(await fs.readFile('packages/core/resources/official/openharmony/sources.json', 'utf8'));
+  assert.ok(catalog.length >= 8);
+  for (const item of catalog) {
+    const capture = JSON.parse(await fs.readFile(`packages/core/resources/official/openharmony/${item.slug}.json`, 'utf8'));
+    const reference = { ...source(`official/openharmony/${item.slug}.md`, capture.text), kind: 'openharmony-reference',
+      url: capture.url, acquiredAt: capture.acquiredAt, versionScope: capture.versionScope };
+    const index = new KnowledgeIndex({ schemaVersion: '1.0', sources: [reference] });
+    assert.ok(index.coverage().issues > 0, item.slug);
+    const issues = index.issueCatalog();
+    assert.ok(issues.every(issue => issue.sourceHash === capture.textHash && issue.url === capture.url &&
+      issue.versionScope === capture.versionScope && issue.confidence === 'candidate'), item.slug);
+    assert.ok(issues.filter(issue => issue.detection === 'error-code-candidate').length > 0, item.slug);
+  }
+});
 test('OpenHarmony references reject unapproved URLs, missing scope and changed bodies', () => {
   const text = '# RDB\n## 14800014 目标实例已关闭\n**可能原因**\n对象已调用close方法。';
   const reference = { ...source('official/openharmony/errorcode-data-rdb.md', text), kind: 'openharmony-reference',

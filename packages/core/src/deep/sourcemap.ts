@@ -99,7 +99,7 @@ export function analyzeSourceMap(log: string, mapText: string, options: { identi
   const entries = value.version === 3 ? [[value.file ?? '', value] as const] : Object.entries(value);
   if (!entries.length || entries.length > 5000) throw Error('SOURCEMAP_LIMIT');
   const maps = entries.map(([key, map]) => decode(key, map));
-  const missing: string[] = verified ? [] : ['缺少可核对的故障构建与符号归档清单；映射仅为候选位置'];
+  const missing: string[] = verified ? [] : ['缺少可核对的故障构建与符号归档清单；映射仅为参考位置'];
   const frames: { raw: string; generated: Position; original?: Position; verified: boolean; reason?: string }[] = [];
   for (const match of log.matchAll(/\bat\s+(\S+)(?:\s+[^()\r\n]+)?\s+\(([^()\r\n]+):(\d+):(\d+)\)/g)) {
     if (frames.length >= 200) { missing.push('栈帧超过200项'); break; }

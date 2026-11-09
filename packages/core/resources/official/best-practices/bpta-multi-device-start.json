@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-multi-device-start",
+  "title": "从一个例子开始",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-start",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-start.md",
+  "textHash": "373d90b12a8d52321233afd2c07dd8003cdc43eeb41b55f87bd0aee9342b391e",
+  "acquiredAt": "2026-11-09T03:51:51.377Z",
+  "depth": 3,
+  "parent": null,
+  "text": "# 从一个例子开始\n\n参考[基于一多能力实现天气应用](https://developer.huawei.com/consumer/cn/codelabsPortal/carddetails/tutorials_MultiWeather)，通过开发一款天气应用，带开发者按步骤掌握UX设计、工程管理、页面与功能开发等一多应用的整体开发过程。\n"
+}

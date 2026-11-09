@@ -193,6 +193,11 @@ public class HostPresentationCheck {
     }
     private static void invoke(Object target, String method) throws Exception { target.getClass().getMethod(method).invoke(target); }
     private static void open(Container root, String page) throws Exception {
+        // The resized floating tool window can lose activation between matrix iterations.
+        // Reactivate the displayed window before asking the controller to switch pages.
+        var project = ProjectManager.getInstance().getOpenProjects()[0];
+        var window = ToolWindowManager.getInstance(project).getToolWindow("OHMate");
+        if (window != null) { window.show(null); window.activate(null, true); }
         var controller = controller(root);
         if (page.startsWith("settings-")) {
             invoke(controller, "openFullSettings");
@@ -227,7 +232,7 @@ public class HostPresentationCheck {
             page.startsWith("result") ? "ohmate.reader" :
             page.equals("history") ? "ohmate.history-search" : "ohmate." + page;
         var content = named(root, name);
-        if (content == null || !content.isShowing() || content.getWidth() <= 0) return false;
+        if (content == null || !content.isShowing() || content.getWidth() <= 0 || !inSelectedCard(content)) return false;
         var controller = controller(root);
         var pagesField = controller.getClass().getDeclaredField("runtimePages"); pagesField.setAccessible(true);
         var pages = pagesField.get(controller);

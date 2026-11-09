@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-runtime-crash-detection",
+  "title": "应用崩溃问题检测方法",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-runtime-crash-detection",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-runtime-crash-detection.md",
+  "textHash": "dc289c5616e10e4dc0ea8e131128131894543d23bf4fa87cc600ae0025994d9e",
+  "acquiredAt": "2026-11-09T03:19:20.273Z",
+  "depth": 3,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-scenario-stability-cppcrash",
+  "text": "# 应用崩溃问题检测方法\n\n应用崩溃是指应用进程在运行过程中发生不可恢复的异常，最终导致进程非预期的退出。目前有以下两类场景应用会发生崩溃：\n\n1. Native代码未处理崩溃异常信号会生成CPP Crash日志。检测方法详见[Cpp Crash（进程崩溃）检测](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/cppcrash-guidelines)，崩溃异常信号详见[系统处理的崩溃信号](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/cppcrash-guidelines#系统处理的崩溃信号)。\n2. ArkTS/JS代码未处理异常会生成JS Crash日志，检测方法详见[JS Crash（进程崩溃）检测](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/jscrash-guidelines)。\n"
+}

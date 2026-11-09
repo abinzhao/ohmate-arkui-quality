@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-wear",
+  "title": "穿戴",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-wear",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-wear.md",
+  "textHash": "be848a89eae770555283f2e22ede6d84889ba320c49d576388d18acb0a270507",
+  "acquiredAt": "2026-11-09T03:51:49.912Z",
+  "depth": 3,
+  "parent": null,
+  "text": "# 穿戴\n\n* **[智能穿戴应用开发](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-smartwatch)**   \n* **[轻量级智能穿戴应用开发](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-lite-wearable-guide)**\n"
+}

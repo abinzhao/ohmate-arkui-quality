@@ -560,7 +560,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         model.selectedItem = models.firstOrNull { it.id == options.activeModelId }
         val configured = options.activeModel() != null
         ai.text = if (configured) WorkbenchText.text("AI 自动", "AI auto") else WorkbenchText.text("AI 关闭", "AI off")
-        model.toolTipText = options.activeModel()?.let { "${it.name} · ${it.model} · " + WorkbenchText.text("仅文本；思考强度和多模态尚未验证", "Text only; reasoning levels and multimodal input are not verified") }
+        model.toolTipText = options.activeModel()?.let { "${it.name} · ${it.model} · " + WorkbenchText.text("当前仅支持文本输入", "Text input only") }
             ?: WorkbenchText.text("本地规则；在设置中添加模型", "Local rules; add models in Settings")
         model.isEnabled = !active
         scope.toolTipText = WorkbenchText.text("分析范围：当前工程", "Scope: this project") +

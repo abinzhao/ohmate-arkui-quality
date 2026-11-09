@@ -13,8 +13,8 @@
 - `packages/cli` 提供命令解析、终端交互和共享Runtime装配；知识、扫描、日志与工具链操作复用已有用例，不增加通用Shell。CLI构建与离线接入说明由发行流程组装。
 - `packages/hvigor-plugin` 提供质量任务、构建门禁、缓存、生产排除、接入与恢复。
 - `packages/OHMateDebugKit` 是仓库内唯一的 HarmonyOS 集成验证工程，target API26、compatible API20；包含 `debugkit` HAR、`entry` HAP 消费模块和 `debugkit` Instrument Test。IDE、Hvigor、Debug HAR 的持久验证代码均在该工程内维护。具体约束见 [工程基线](./packages/OHMateDebugKit/AGENTS.md)。
-- 知识源快照位于 `packages/core/resources/knowledge`，官方快照位于 `packages/core/resources/official`；普通构建只读仓库内资源。来源 URL 与正文哈希必须保持可校验。`holdout-exclusions.json` 仅用于标记已暴露的原保留来源与重复片段；这些内容不能用于独立验收，原冻结数据不得改写。
-- `official/openharmony` 保存 OpenHarmony 官方补充原文；只接收已列明 URL、正文哈希、采集时间及版本范围均可核验的快照。查询和 Crash 报告保留版本边界，不能将 master 文档当作已核对 HarmonyOS 目标 SDK 的依据。
+- 知识源快照位于 `packages/core/resources/knowledge`，官方快照位于 `packages/core/resources/official`（best-practices、deveco、capabilities、openharmony）；普通构建只读仓库内资源。来源 URL 与正文哈希必须保持可校验。`holdout-exclusions.json` 仅用于标记已暴露的原保留来源与重复片段；这些内容不能用于独立验收，原冻结数据不得改写。
+- `official/openharmony` 保存 OpenHarmony 官方补充原文；只接收已列明 URL、正文哈希、采集时间及版本范围均可核验的 errorcode-*.md 快照。查询和 Crash 报告保留版本边界，不能将 master 文档当作已核对 HarmonyOS 目标 SDK 的依据。
 
 ## 产品行为约束
 
@@ -88,7 +88,7 @@
 - Agent 同一工程跨进程同时一个，最多10轮/180秒自动执行/100000字符上下文、12条且总计32000字符历史；单次模型45秒（测试可注入 `modelTimeoutMs`），流式适配器另有首响应与空闲超时（默认15秒，可注入），分别计入预算。原生化模型按响应批量执行工具，工具结果以带 `toolCallId` 的 tool 消息回传并按模型顺序记录；`finish_reason=length` 或断流的工具调用一律不执行。审批等待有独立到期和计时，不占自动执行计时；模型不能执行任意 Shell、写源码、自批副作用或改变权限。无模型的独立工具同样使用宿主审批、资源锁和intent/result日志。
 - 原生工具批处理只在“整批都是无资源锁的只读工具”时并行，默认上限4、最大8（宿主可配置）；读写混合、带资源锁、参数非法或重复请求都回到串行，审批等待不占并行槽位。任一调用失败或取消后停止调度后续调用，已执行观察仍需按调用顺序记录并可追溯。报告 `timing` 记录 `modelMs`、`toolWaitMs`、`approvalWaitMs`、`modelCalls`、`parallel`（并行批次数/调用数/最大并发）与 `usage.input`/`usage.output`；服务未提供用量时前者为 `null`，`modelCalls` 为实际返回用量的轮次，不估算。
 - `model.probe` 与 CLI `ohmate probe` 只发送一次最小请求校验端点、凭据、协议与能力声明，不声明工具、不写报告、历史、证据或日志；设置页“测试连接”使用表单当前值，不读取或写入已保存配置。
-- 宿主工具走查（设置/工具/依赖/分析器、能力目录、治理、历史、组件文档连续预览）由`pnpm test:host --live-host`在隔离DevEco复跑；Agent五项由`pnpm test:host-stream --live-host`用真实Workbench/ConversationPanel/ApprovalPanel驱动合成任务验证流式刷新、流式期间审批、取消停止增量和result校正，`protocol-2.0.mjs`用真实`build/node/bridge.mjs`子进程验证2.1拒绝2.0。合成任务证据必须标`method=synthetic-agent-task-host-ui`，模型传输由`model-stream.mjs`单独验证，不得写成真实模型或物理输入。证据清单在 `OHMateDebugKit/validation/evidence/`，`host-acceptance.json` 必须绑定当前插件 ZIP 与 Debug Kit HAR 的 SHA-256、宿主版本及五项证据文件；`pnpm check:evidence` 只读汇总且缺证据时退出0，`pnpm check:evidence:strict`（或 `--require-host-evidence`/`--require-live`）缺证据退出2。live 记录只写状态/时延/错误码/是否观察到用量；`live-providers.mjs` 至少需要一个真实提供方`success`，无凭据提供方必须写明确`reason`并保持`skipped`，不得伪造成功；DeepSeek 可通过 `DEEPSEEK_API_KEY` 或 macOS 钥匙串 `io.ohmate.deepseek/default` 执行。
+- 宿主工具走查（设置/工具/依赖/分析器、能力目录、治理、历史、组件文档连续预览）由`pnpm test:host --live-host`在隔离DevEco复跑；Agent五项由`pnpm test:host-stream --live-host`用真实Workbench/ConversationPanel/ApprovalPanel驱动合成任务验证流式刷新、流式期间审批、取消停止增量和result校正，`protocol-2.0.mjs`用真实`build/node/bridge.mjs`子进程验证2.1拒绝2.0。合成任务证据必须标`method=synthetic-agent-task-host-ui`，模型传输由`model-stream.mjs`单独验证，不得写成真实模型或物理输入。证据清单在 `OHMateDebugKit/validation/evidence/`，`host-acceptance.json`（schema `ohmate.host-evidence/2`）必须绑定当前插件 ZIP、Debug Kit HAR 与 CLI TGZ 的 SHA-256、宿主版本及六项证据文件（含 presentation 矩阵）；身份重绑只更新产物身份，不表示 host-ui 证据已重新捕获；`pnpm check:evidence` 只读汇总且缺证据时退出0，`pnpm check:evidence:strict`（或 `--require-host-evidence`/`--require-live`）缺证据退出2。live 记录只写状态/时延/错误码/是否观察到用量；`live-providers.mjs` 至少需要一个真实提供方`success`，无凭据提供方必须写明确`reason`并保持`skipped`，不得伪造成功；DeepSeek 可通过 `DEEPSEEK_API_KEY` 或 macOS 钥匙串 `io.ohmate.deepseek/default` 执行。
 - 工具参数和结果按登记 schema 核对；副作用必须有宿主动作绑定和同范围批准。签名票据绑定工程/目标/参数/工具版本/可执行文件hash/能力/配置世代，取消与过期票据不可用。资源锁保留至实际执行及清理结束；仅确认持有者本地进程不存在时回收，损坏锁、占用锁不自动移除。
 - 上下文80%时确定性裁剪，必要时至多一次派生摘要；用户目标和证据身份保持。报告区分字符、UTF-8字节和估算token。完整可发布观察保存在受管hash产物，`evidence.read`只能读取本轮已登记观察并重验hash。
 - `.ohmate/agent/threads` 最多100个线程；每线程日志8MiB、单记录1MiB；观察产物每份1MiB、总计16MiB/128份。日志记录输入、intent、result、checkpoint及终态，不保存隐藏思维链。恢复不改原字节，尾部不完整只读；取消任务不重启，未确定副作用必须先核验；只读观察只有经宿主重新验证才可复用，不直接恢复为质量缓存。
@@ -109,7 +109,7 @@
 - 用户工程报告位于 `.ohmate/runs`，最多100份有效报告，损坏记录排除；历史不恢复为当前 Inspection 或门禁缓存。
 - 组件文档和示例依赖真实源码与 SDK；未知/不支持内容明确标记，HTML 离线且动态文本转义，预览由用户显式触发。`src/main/ets/ohmate_examples` 的预览示例与报告导出产物是受管输出，不进入扫描或源码输入世代；重复预览、导出不得使当前报告失效，只有 ArkTS/TS 源码变化才推进源码世代。`oh-package-lock.json5` 只推进独立依赖世代：不进入配置或源码世代，使文档、工程配置、Crash 报告及证据引用保持有效；`scan` 与 `govern.*` 的资格同时核对依赖世代，锁变化仍使依赖图结果失效。证据面板可用性、证据引用、源码定位和原生预览共用 `findingEligible`，不得使用仅比较 runId 的独立判定。
 - 文档同源输出 components.html、components.md、components.json（ohmate.component-docs/1.0）。可生成示例同时带 @Entry/@Preview，方法仅点击后调用；Previewer 使用原示例字节。ohmateVerifyExamples 临时登记页面进行实际编译，编译失败仅对日志点名文件判失败，其它保持未验证。
-- 故障库 schema 为 ohmate.fault-rules/1.0、版本1.0.0，直接机制/信号分类/静态风险/人工定位分别计数，JSON 与 Markdown 共享内容hash。样例区分实际日志节选、官方案例与合成fixture，无真实样例时明确待采集。
+- 故障库 schema 为 ohmate.fault-rules/1.0、版本1.1.0，直接机制/信号分类/静态风险/人工定位分别计数，JSON 与 Markdown 共享内容hash。规则新增 reproduce/impactScope：只写入官方原文明确给出的复现步骤和影响范围，空数组表示官方未提供，不以经验补写；团队 TEAM-* 规则可省略这两个字段。样例区分实际日志节选、官方案例与合成fixture，无真实样例时明确待采集。
 - 内置库经 knowledge.rules 供 IDE/CLI/Agent 查询，读取绑定目录hash；ohmateFaultRules 导出 .ohmate/reports/fault-rules.json/.md。团队可在工程根 ohmate.fault-rules.json 追加最多100条 TEAM-* 人工规则（schema/rules），不能覆盖内置规则或声明自动检测器，符号链接/损坏/超限直接失败。
 - 静态规则0.6.0新增位图解码、动画布局、创建/销毁动画、销毁状态写入与async、定时器/Emitter清理线索。仅分析本组件和直接清理方法，配对出现不证明所有分支释放；图片未测尺寸，不能判定实际超限。评测 byRule 保留各规则分母、命中和误报，不能用开发回归宣称独立达标。
 - 工程扫描解析 `extensionAbilities` 中 `type=form` 的扩展及 `$profile` 指向的 `form_config.json`，并从 `AppScope/app.json5` 的 `bundleType` 识别元服务，结果归入 `component-spec`。只核对声明与配置结构；模拟器已补证多尺寸声明、尺寸布局分配与表单数据传递，刷新定时器与 `onUpdateForm` 已接入但未观测完整周期；ArkTS 卡片内容渲染受模拟器 formrendererservice 缺陷阻塞，预览、真机渲染与免安装分发仍列为未验证。
@@ -123,9 +123,9 @@
 - `scripts/build-kit.mjs` 在唯一工程 `packages/OHMateDebugKit` 用官方 CLI 构建 debugkit HAR，缓存核对源码/工具/插件身份及 HAR hash；不复制第二个 HarmonyOS 工程。
 - `scripts/package-dist.mjs` 校验实际文件、manifest、内嵌资源与包身份，拒绝缺失、过期或多余内容。
 - `pnpm install:ide`优先安装dist中的最终插件ZIP；仅无发行包时回退单独build:ide生成的ZIP。清理中间缓存不影响已保留发行包的安装，旧插件备份与失败恢复保持有效。
-- `build/node`含CLI入口`ohmate.mjs`及受管启动包装`launcher.mjs`；IDE、无IDE接入ZIP及CLI TGZ使用同一份10文件资源manifest。CLI TGZ的package.json通过bin注册ohmate，运行资源位于runtime/，无在线依赖及安装hook，使用npm从本地产物安装。构建依据实际esbuild输入收集第三方JS依赖许可原文并追加到随包NOTICE；标准包不内嵌Node/外部CLI，SDK不分发。Memlab只开放离线分析，安装使用`pnpm install --frozen-lockfile --ignore-scripts`。
+- `build/node`含CLI入口`ohmate.mjs`及受管启动包装`launcher.mjs`；IDE 与 CLI TGZ 使用同一份 10 文件资源 manifest；显式生成的 Agent 接入包复用同一资源。CLI TGZ的package.json通过bin注册ohmate，运行资源位于runtime/，无在线依赖及安装hook，使用npm从本地产物安装。构建依据实际esbuild输入收集第三方JS依赖许可原文并追加到随包NOTICE；标准包不内嵌Node/外部CLI，SDK不分发。Memlab只开放离线分析，安装使用`pnpm install --frozen-lockfile --ignore-scripts`。
 - `package:dist --offline-archives <目录>`额外生成当前macOS/Linux平台完整离线ZIP，保留原始固定依赖归档、Node二进制/许可、同源runtime、校验清单和无Node启动脚本；仍要求TTY批准。维护依赖清单使用`packages/toolchain/refresh-manifest.mjs <npm生成的lockfile-v3>`，拒绝安装脚本、非官方源及未核验平台依赖差异，不在用户安装时解析浮动版本。
-- 发行目录包含IDE ZIP、HAR、无IDE接入ZIP、CLI TGZ、Agent接入ZIP及两种校验清单。Agent接入包包含`README.md`、npm安装元数据及相同资源的`runtime/`，不是已绑定工程的宿主插件。`distribution.mjs`验证npm本地离线安装、命令启动、检索、单份JAR资源及搬移至含空格路径。
+- 默认发行目录只包含三类产品：IDE ZIP、CLI TGZ、Debug Kit HAR，以及`checksums.json`/`SHA256SUMS`校验清单；完整离线包为可选补充。Agent接入和接入 ZIP 不再作为默认产物，相关打包函数仅保留给显式验证或独立需求。`distribution.mjs`验证npm本地离线安装、命令启动、检索、单份JAR资源及搬移至含空格路径。
 - 修改前读取最近 AGENTS、Git 状态与相关 Diff，保护既有产品改动。修改后按影响范围验证，不以删除测试或降低断言制造通过。
 - IDE、Hvigor、Debug HAR 必须共同使用 `packages/OHMateDebugKit` 这一工程验证；不得在仓库内其它位置、系统临时目录或用户目录创建第二个 HarmonyOS 验证工程。需要 Entry、fixture 或设备验证能力时，只能在该工程内增加真实模块和源码。
 - 最低宿主/API20运行、UI、Heap/Profiler及独立指标不能由类型检查和构建结果代替。
@@ -149,7 +149,7 @@
 
 ## Git 与清理边界
 
-- Git 保留产品源码、固定知识资源、许可证、依赖锁文件、必要构建工具和正式文档。README.md 末尾必须维护“交付时间 / 当前进度 / 进度描述”三段；范围、里程碑或验收结论变化时同步更新，百分比按验收出口估算并注明未验证项，不得把估算写成验收通过。根目录必须存在`README.md`、`OHMate技术方案.md`、`OHMate里程碑计划.md`、`OHMate产品设计.md`和`OHMate验收报告.md`；安装、使用、配置、FAQ、验证和贡献说明统一在README，不拆分到docs。README底部和里程碑计划保持交付日期、进度口径及前提一致，范围扩大后不沿用旧权重，不能将估算当验收。正式合同与构建不依赖工作区外产品分析目录。
+- Git 保留产品源码、固定知识资源、许可证、依赖锁文件、必要构建工具和正式文档。README.md 末尾必须维护“交付时间 / 当前进度 / 进度描述”三段；范围、里程碑或验收结论变化时同步更新，百分比按验收出口估算并注明未验证项，不得把估算写成验收通过。根目录必须存在`README.md`、`OHMate技术方案.md`、`OHMate里程碑计划.md`、`OHMate产品设计.md`和`OHMate验收报告.md`；FAQ、维护、验证和贡献说明保留在 README，三个最终用户操作文档位于 `docs/user/`（IDE 插件、CLI、Debug Kit HAR）并由 README 链接。README底部和里程碑计划保持交付日期、进度口径及前提一致，范围扩大后不沿用旧权重，不能将估算当验收。正式合同与构建不依赖工作区外产品分析目录。
 - `packages/OHMateDebugKit` 内用于 IDE、Hvigor、Debug HAR 的持久验证源码、fixture、消费页面和必要配置可以进入 Git；其它位置不得新增第二套验证工程或重复 fixture。
 - 一次性验收资料、临时计划、日志、截图、HAR/HAP/HSP/ZIP、临时脚本和候选源码副本不进入 Git；当前任务完成后删除。根目录技术方案、里程碑计划、产品设计和验收报告是长期文档，不属于临时计划；验收报告只记录脱敏结论及验证命令，不复制原始现场。
 - `.gitignore` 显式允许根级产品构建/维护脚本；统一工程内的 Entry、Instrument Test 和验证 fixture 是持久源码。`pnpm check:repo` 检查已跟踪及未提交源码的文档链接，拒绝失效/仓库外本地链接及 Git 中仍跟踪的被忽略文件。

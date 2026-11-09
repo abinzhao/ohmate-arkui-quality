@@ -3,6 +3,10 @@ export interface FaultRule {
   classification: 'mechanism' | 'signal' | 'static-risk' | 'procedure';
   detector: string | null; tags: string[];
   phenomenon: string; triggerConditions: string[]; rootCause: string; locate: string[]; fix: string[];
+  /** Official reproduction/construction steps. Empty means the official source does not provide them. */
+  reproduce: string[];
+  /** Official impact scope, e.g. process, memory, latency. Empty means the source does not state it. */
+  impactScope: string[];
   codeFeatures: { kind: 'ast' | 'log' | 'text' | 'manual'; pattern: string }[];
   osVersions: string; severity: 'high' | 'medium' | 'low';
   references: { source: string; section: string; contentHash: string }[];

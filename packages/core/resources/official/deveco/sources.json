@@ -47,5 +47,96 @@
     "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-previewer-mock",
     "textHash": "19e8e3e66300bfdc0473d1495a18e49ffdfdd5e3986cec87aba21fc3b29b5b0c",
     "acquiredAt": "2026-10-31T14:10:07.601Z"
+  },
+  {
+    "slug": "ide-app-analyzer",
+    "title": "应用与元服务体检",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-app-analyzer",
+    "textHash": "52de2ae77b38246f41bf0d90bbd19e84fb953ab9ee2cb990a41f4fb5dfe4a707",
+    "acquiredAt": "2026-11-09T03:21:37.061Z"
+  },
+  {
+    "slug": "ide-arkui-inspector",
+    "title": "布局分析",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-arkui-inspector",
+    "textHash": "0f802de238f4a2c3cf72de6f0df2066f6e6a8283e1e71629ad1fb0725eab8295",
+    "acquiredAt": "2026-11-09T03:21:38.084Z"
+  },
+  {
+    "slug": "ide-asan",
+    "title": "使用ASan检测内存错误",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-asan",
+    "textHash": "cbc3ed53a670cc75c39c5bc52ab4d5269258b5272dd0e44741d1b6f87204de62",
+    "acquiredAt": "2026-11-09T03:21:34.745Z"
+  },
+  {
+    "slug": "ide-code-linter",
+    "title": "Code Linter代码检查",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-code-linter",
+    "textHash": "3d14a1d3a41462461324e3f225881a7edaadfbf04d6eec9c7e258f71bef50f03",
+    "acquiredAt": "2026-11-09T03:21:37.389Z"
+  },
+  {
+    "slug": "ide-exception-stack-parsing-principle",
+    "title": "异常堆栈解析原理",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-exception-stack-parsing-principle",
+    "textHash": "e3b58b135c89aa48c2f0cc5d50d8b0284b11b3874206cf244cfb480909379012",
+    "acquiredAt": "2026-11-09T03:21:34.450Z"
+  },
+  {
+    "slug": "ide-fault-log",
+    "title": "FaultLog",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-fault-log",
+    "textHash": "6c53eb4643ca5a77b8cdbe914a44f7c9cb089c21349e3fffb95c7a660aad672d",
+    "acquiredAt": "2026-11-09T03:21:33.596Z"
+  },
+  {
+    "slug": "ide-faultlog-appfreeze",
+    "title": "查看AppFreeze（应用冻屏）日志",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-faultlog-appfreeze",
+    "textHash": "e433136530073ac0a4562d4627ef734c576fef8981c52db1e4faa982b5159f7c",
+    "acquiredAt": "2026-11-09T03:21:36.359Z"
+  },
+  {
+    "slug": "ide-hvigor-cpp",
+    "title": "配置CPP",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-hvigor-cpp",
+    "textHash": "6bf2393d62ffce16c0c37395e94e2ecefab7f84b8144a0e6ac95f20c3d8c382d",
+    "acquiredAt": "2026-11-09T03:21:36.702Z"
+  },
+  {
+    "slug": "ide-hwasan",
+    "title": "使用HWASan检测内存错误",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-hwasan",
+    "textHash": "b4433ecb71c37ca4a48b165a2e2efdda7be01675ef5563b1601cc6cff3d7cbc2",
+    "acquiredAt": "2026-11-09T03:21:35.121Z"
+  },
+  {
+    "slug": "ide-profiler",
+    "title": "DevEco Profiler调优工具简介",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-profiler",
+    "textHash": "b3b0f2b661c69a7d6470da15db0549ff91c83f1a77152193904a55babae2b461",
+    "acquiredAt": "2026-11-09T03:21:37.729Z"
+  },
+  {
+    "slug": "ide-release-app-stack-analysis",
+    "title": "堆栈轨迹分析",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-release-app-stack-analysis",
+    "textHash": "4d035d81075ac19f2f604d7c3c96bd7881efec3c96414b262089cdf9a541e3b8",
+    "acquiredAt": "2026-11-09T03:21:34.084Z"
+  },
+  {
+    "slug": "ide-tsan",
+    "title": "使用TSan检测线程错误",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-tsan",
+    "textHash": "b76aeae014c21ffbaa17d93407fff974d94fc54ac5aa0c3ac309c2f07689d9f6",
+    "acquiredAt": "2026-11-09T03:21:35.424Z"
+  },
+  {
+    "slug": "ide-ubsan",
+    "title": "使用UBSan检测未定义行为",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-ubsan",
+    "textHash": "c7a6560875e6d16486527397ed98acf00070341a06b5222c8b8d7c75d551c595",
+    "acquiredAt": "2026-11-09T03:21:35.772Z"
   }
 ]

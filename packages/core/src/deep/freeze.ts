@@ -200,7 +200,7 @@ export function analyzeFreeze(text: string) {
   if (systemAssessment === 'not-excluded') missing.push('整机内存/CPU/热状态未全部核对；过期或无采集时间的测量不用于排除系统压力');
   if (/LOCK|FFRT/.test(code) && !waitChain.some(e => e.kind === 'lock'))
     missing.push('缺少锁所有者或任务依赖记录；同库线程栈不能证明持锁关系');
-  if (certainty === 'candidate') missing.push('只有候选线索，尚未确认阻塞机制');
+  if (certainty === 'candidate') missing.push('只有参考线索，尚未确认阻塞机制');
   return { status: missing.length ? 'incomplete' as const : 'completed' as const, missing: [...new Set(missing)], summary: title,
     event, target, diagnosis: { code, title, certainty }, stackComparison, elapsedMs,
     waitChain, cycles, lockOwners: waitChain.filter(e => e.kind === 'lock'), samples: targets.slice(0, 32), observations,

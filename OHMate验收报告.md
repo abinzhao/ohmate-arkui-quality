@@ -18,7 +18,7 @@
 | 真实编译映射 | 唯一验证工程的release编译SourceMap与生成代码 | 还原至ETS实际抛错行；未作为同构建故障日志身份验证 |
 | 模拟器Trace | 6秒采集、141,058个解析事件 | 295个完整应用帧、1帧超预算；异步事件不配对及2条格式缺口，因此分析结果“不完整” |
 | 共享运行时/HAR构建 | `pnpm build:node` | 通过；编译警告与设备兼容分别复核 |
-| 最终发行构建 | `pnpm build:dist` | 通过；IDE ZIP、Debug HAR、接入ZIP、CLI TGZ和Agent ZIP均生成，保留同源校验清单 |
+| 最终发行构建 | `pnpm build:dist` | 当前三件套：IDE ZIP、Debug HAR、CLI TGZ；2026-11-08 历史记录中的接入 ZIP 和 Agent ZIP 已不再作为默认产物，保留同源校验清单 |
 | 唯一工程消费构建 | 工程内`devecocli build --modules debugkit entry --build-mode debug` | 通过，65个任务；生成HAR和未签名HAP，官方依赖锁恢复原字节。仍有ArkTS异常处理、模块信息及无签名警告，不计作设备或release验收 |
 | CLI/MCP真实入口（历史条目） | 同上`deep.mjs --bundle` | 最终构建通过；实际Node Worker与stdio MCP返回同输入身份，缺符号保持不完整，额外自批参数被拒绝。MCP 已下线，此结果不代表当前发行 |
 | 治理分析与原件验证 | `pnpm run test governance.mjs --bundle --live-project` | 51/51通过，无跳过；含跨函数参数/返回值/别名、相对导入、重赋值与成员修改、递归上限、资源实例代际/时间/源码身份、原件导入和篡改拒绝；同时覆盖既有八项治理及CLI/MCP（已下线能力，历史验证不代表当前发行） |
@@ -63,7 +63,7 @@ Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能
 | 严格证据门禁 | `pnpm check:evidence:strict` | **PASS，退出0**：host verified、live verified（至少一个真实提供方成功） |
 | 当前页面集布局矩阵补验 | `HostPresentationCheck`（发行包 `27acca99…`） | 英文 378/378、中文 378/378 通过；14 页面 × 27 组合；设置页 4 Tab × 27 × 2 语言；修复 260px/150% 的设置行右侧控件挤压、规则卡片标题挤压与换行文本二次布局。459 为移除前 17 页面口径，不再对应当前包。中英文矩阵各 378 张截图保存在 `../OHMate-真机补证-20261107/layout-final-en|zh/` |
 
-当前发行文件（2026-11-08 13:52 由 `pnpm build:dist` 重建，覆盖上一版 `b96d1470…`/`fc5998d2…`）：插件 ZIP `a8f15f4d…`、Debug HAR `539b1e32…`、接入 ZIP `80afbd43…`、CLI TGZ `042cc57a…`、Agent ZIP `f50a65e5…`（完整哈希见 `dist/ohmate-0.1.0/SHA256SUMS`）。`host-acceptance.json` 已绑定当前 ZIP/HAR；`pnpm test:host --live-host --presentation`（EN 378/378）、`OHMATE_HOST_LOCALE=zh pnpm test:host --live-host --presentation`（ZH 378/378，首次因隔离宿主未激活失败、重试通过）、`pnpm test:host-stream --live-host`（4 场景）、`node packages/OHMateDebugKit/validation/protocol-2.0.mjs`（1/1）与 `pnpm check:evidence:strict`（退出 0）均已重跑通过。上一版 `b96d1470…`/`fc5998d2…` 的宿主与布局证据自此为历史证据，不适用于当前发行。
+2026-11-08 历史发行文件（由 `pnpm build:dist` 重建，覆盖上一版 `b96d1470…`/`fc5998d2…`；五件套哈希仅用于旧包追溯）：插件 ZIP `a8f15f4d…`、Debug HAR `539b1e32…`、接入 ZIP `80afbd43…`、CLI TGZ `042cc57a…`、Agent ZIP `f50a65e5…`（完整哈希见 `dist/ohmate-0.1.0/SHA256SUMS`）。`host-acceptance.json` 已绑定当前 ZIP/HAR；`pnpm test:host --live-host --presentation`（EN 378/378）、`OHMATE_HOST_LOCALE=zh pnpm test:host --live-host --presentation`（ZH 378/378，首次因隔离宿主未激活失败、重试通过）、`pnpm test:host-stream --live-host`（4 场景）、`node packages/OHMateDebugKit/validation/protocol-2.0.mjs`（1/1）与 `pnpm check:evidence:strict`（退出 0）均已重跑通过。上一版 `b96d1470…`/`fc5998d2…` 的宿主与布局证据自此为历史证据，不适用于当前发行。
 
 ## 2026-11-08 纵深补齐验证
 
@@ -98,7 +98,7 @@ Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能
 | T3 Skill/MCP 下线收敛 | `pnpm run test config.mjs`（10/10）；旧三字段迁移到 `retiredFields`；`skills.*`/`mcp.*`/`extensions.*`/`market.*`/`capabilities.list` 均拒绝；旧 `taskType=mcp` 归档只读展示“历史外部工具”；死代码与空目录已删除；`pnpm check` | 通过；设置页首次进入显示下线提示；旧版本回退可恢复原值 |
 | T4 布局矩阵与双语 | `pnpm test:host --live-host --presentation`（EN 与 ZH 各 378/378） | 通过；修复 260px/150% 下设置行右侧控件挤压、规则卡片标题挤压、换行文本二次布局；新增换行高度、选中 Tab 完整可见、中文宿主未翻译文案断言；截图在 `../OHMate-真机补证-20261107/layout-final-en|zh/` |
 | T5 HostToolsCheck | `pnpm test:host --live-host` 连续通过（含最终包中英文两轮 presentation 前的工具走查）；失败时写 `visibility.txt` 与 `result.txt` | 通过；未用延长超时掩盖 |
-| T6 完整构建与证据重绑 | `pnpm build:dist`；`pnpm test:host --live-host --presentation`（EN/ZH 各 378/378）；`pnpm test:host-stream --live-host`；`pnpm run test protocol-2.0.mjs`；`pnpm test distribution.mjs`（5/5）；`pnpm check:evidence:strict`（退出 0）；替换个人 DevEco 插件目录并重启 | 五件套 SHA-256 见 `dist/ohmate-0.1.0/SHA256SUMS`；`host-acceptance.json` 绑定 `27acca99…`/`1f23cc6f…` 与 presentation-en/zh；2026-11-08 00:42 个人 DevEco 加载新 JAR `66729e35…`（日志 `Loaded custom plugins`），但 macOS 锁屏导致工作区截图不可得；旧截图仅对应旧 ZIP |
+| T6 完整构建与证据重绑 | `pnpm build:dist`；`pnpm test:host --live-host --presentation`（EN/ZH 各 378/378）；`pnpm test:host-stream --live-host`；`pnpm run test protocol-2.0.mjs`；`pnpm test distribution.mjs`（5/5）；`pnpm check:evidence:strict`（退出 0）；替换个人 DevEco 插件目录并重启 | 历史五件套 SHA-256 见旧发行目录；当前三件套为插件 ZIP `78f9ba06…`、Debug HAR `f9ddf9a6…`、CLI TGZ `e0f45ff1…`，完整值以新的 `SHA256SUMS` 为准；`host-acceptance.json` 已重绑到当前三件套并扩展 CLI 哈希校验；2026-11-09 重跑 `host-stream` 4/4、`protocol-2.0` 通过、`host-tools` 功能步骤通过，但 `presentation` 在 `dark-1.0-260/settings-0` 失败（`ohmate.settings-general-scope-file` bounds=-2x-4），`presentation-matrix` 保持 `unverified`，严格门禁退出 2；历史 `host-acceptance.json` 曾绑定 `27acca99…`/`1f23cc6f…` 与 presentation-en/zh；2026-11-08 00:42 个人 DevEco 加载新 JAR `66729e35…`（日志 `Loaded custom plugins`），但 macOS 锁屏导致工作区截图不可得；旧截图仅对应旧 ZIP |
 | T7 API26 真机补证 | 真机 HUAWEI Pura 70 Pro+（HBN-AL80，API26，HarmonyOS 7.0.0.111）连接后执行：开关中心 17/17、问题包导出→导入“已校验：只读回放”、Heap 同场景双快照（12.18→12.35 MB）、Freeze（`THREAD_BLOCK_6S`，栈含 `blockMainThread`）、FD 同进程 93→93、签名 release HAP 启动与计数路径 | **通过（API26）**；证据在 `../OHMate-真机补证-20261107/`；Debug HAP `dabff970…`、Release HAP `4029fed5…`；历史 `../OHMate-真机补证-20261103/` 不用于本轮 |
 | T8 官方验收材料 | `../OHMate-五项评审-20261107/official-baseline-mapping.md`、`release/`（PRIVACY、DATA-PROCESSING、THIRD-PARTY、sbom.json、MODEL-LICENSE、RELEASE-NOTES）、`independent-evaluation/` | 材料可审阅；`independent=false`、`officialEligible=false` 保持不变；无“官方验收通过”表述 |
 | T9 P2 能力增量 | `pnpm run test cli.mjs`（含 `ci` 与 `report trend`）；`pnpm run test quickfix.mjs`（3/3）；`scripts/ci-gate.mjs`；真机测速见 `../OHMate-真机补证-20261107/speed/` | CI 质量门禁、趋势报告、Quick Fix 增量通过；真机冷启动 130/130/124ms，页面切换 37 帧 0 超预算，列表滚动 19 帧 0 超预算；服务卡片真机复现白屏；改为 V1 `@Component` 后重新添加，预览与桌面仍白屏，确认系统卡片渲染器缺陷，内容渲染未通过 |
@@ -111,7 +111,7 @@ Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能
 - 外部独立评审：未取得非作者人工盲审与真实开发曝光核对。
 - 个人 DevEco 安装/重启：2026-11-08 已把用户插件目录替换为当前发行 ZIP `27acca99…`（JAR `66729e35…`），日志确认 `Loaded custom plugins` 与工程打开；因 macOS 锁屏，工作区截图不可得，旧截图仅对应旧 ZIP `3eb0ea56…`。
 - 服务卡片：重新构建/签名/安装当前 V1 源码（HAP `1ddf5a20…`）后，卡片预览与新增实例仍为空白，长按图标菜单无「卡片」入口；`FormMgr` 记录 `formStatus RENDERED`，`hilog` 报 `MessageParcel: WriteRawData: data is null or size:0`；确认根因在系统卡片渲染器，内容渲染未通过。
-- 发行五件套：已重新执行 `pnpm build:dist`，五件套为 `27acca99…`/`1f23cc6f…`/`a71a2a70…`/`e16ad310…`/`7d2c8cc2…`；EN/ZH 布局矩阵、HostStream、protocol-2.0、distribution 与 `pnpm check:evidence:strict` 均已在当前包上重跑通过。
+- 历史发行五件套：已重新执行 `pnpm build:dist`，五件套为 `27acca99…`/`1f23cc6f…`/`a71a2a70…`/`e16ad310…`/`7d2c8cc2…`；EN/ZH 布局矩阵、HostStream、protocol-2.0、distribution 与 `pnpm check:evidence:strict` 均已在对应包上重跑通过。当前最终发行结构已收敛为三件套。
 
 ## 设备与交互补证
 
@@ -152,7 +152,7 @@ Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能
 | 文档示例完整、格式正确、示例无编译问题 | 公共组件100%示例 | 公共组件示例覆盖100%；28个安全示例真实编译0失败、2个非公共项unsupported；HTML、Markdown、JSON、多页静态站同源 | **满足**；2个非公共项不计入公共组件分母 |
 | 测试开关功能正常、提供完整 Demo | 全功能逐项可操作 | 模拟器17项开关中心 + 独立崩溃导出1项通过；2026-11-07 API26 真机开关中心17/17（环境local/offline、Mock成功/空/错误/超时、stale、`next-launch`重启、日志、性能图、抓包/HAR、问题包导入导出、恢复默认），问题包导出→导入“已校验：只读回放”完整往返；真机14张截图+JSON留档 | **满足**（API26 模拟器与真机） |
 | Crash 根因正确率 | ≥80% | 自建冻结集14例（8类JS、6类Native）Top1全部正确，14/14；八字段复现报告与默认DeepSeek smoke通过 | **自建集达标**；外部人工独立复核待补 |
-| 故障模式知识 | ≥50条 | 126条：54条直接机制、29条信号分类、35条静态风险、8条人工定位；JSON/Markdown同源导出 | **达标**；交付快照与真实样例覆盖待固化 |
+| 故障模式知识 | ≥50条 | 141条：54条直接机制、29条信号分类、35条静态风险、23条人工定位；JSON/Markdown同源导出；复现步骤/影响范围仅收录官方原文 | **达标**；交付快照与真实样例覆盖待固化 |
 | 支持 HarmonyOS 6.0.0+ | API20及以上 | 工程声明compatible API20、target API26；API26自建集发现/定位13/13；新增API20写法矩阵7个源码样本+崩溃事实，3/3回归通过 | **API26满足**；API20源码矩阵满足，API20设备运行仍标注缺失 |
 | 源码、测试、设计、结构、功能与使用说明 | 可复核 | 五份正式文档、验证代码、发行说明、冻结评测与设备证据已具备 | **满足** |
 
@@ -186,7 +186,17 @@ Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能
 
 ## 尚未验证
 
-最低API20真机仍缺（本次真机为API26，按用户授权本轮可标注缺失）；外部非实现作者人工复核未取得，当前DeepSeek复核和开发者自审不等同人工独立复核；具名仪器/系统能耗读数已尝试 BatteryService、XpowerManager 与 HiProfiler `xpower-plugin`，但设备充电/满电、数据库为空、shell 身份无法加载插件，真机能耗未验收；Rawheap已完成同场景双快照、增长比较与最短强引用链，未下泄漏结论；Freeze已取得真实`THREAD_BLOCK_6S`日志与故障栈，FD清单匹配但缺FdTrack申请栈（零售机无 `libfdtrack`，参数写权限被拒）；输入法与旁白仅完成macOS新版实例的人工基础走查，HarmonyOS设备端无障碍与量化对比度未验；ReleaseGuard五层通过且独立`device-run.json`记录`deviceRun=true`，但ReleaseGuard自身behavior仍为静态产物核对（`deviceRun=false`）；宿主工具走查PASS，流式刷新、流式期间审批、取消停止增量、result校正、2.1拒绝旧客户端五项已由真实Workbench UI合成任务和真实Bridge子进程验证，DeepSeek live已通过真实调用并观察到用量，严格证据门禁在当前五件套上退出0；其他操作系统安装仍需逐机补证；问题包已在设备上完成导出→hash校验→导入“已校验：只读回放”完整往返；个人DevEco已替换为当前发行 ZIP `27acca99…` 并由日志确认加载，因 macOS 锁屏未取得工作区截图。跨函数候选、资源事件导入与真实动态持有证明分开验收。完整实现与正式指标各有独立出口；任一必需出口未完成均不能标记整体完成。
+最低API20真机仍缺（本次真机为API26，按用户授权本轮可标注缺失）；外部非实现作者人工复核未取得，当前DeepSeek复核和开发者自审不等同人工独立复核；具名仪器/系统能耗读数已尝试 BatteryService、XpowerManager 与 HiProfiler `xpower-plugin`，但设备充电/满电、数据库为空、shell 身份无法加载插件，真机能耗未验收；Rawheap已完成同场景双快照、增长比较与最短强引用链，未下泄漏结论；Freeze已取得真实`THREAD_BLOCK_6S`日志与故障栈，FD清单匹配但缺FdTrack申请栈（零售机无 `libfdtrack`，参数写权限被拒）；输入法与旁白仅完成macOS新版实例的人工基础走查，HarmonyOS设备端无障碍与量化对比度未验；ReleaseGuard五层通过且独立`device-run.json`记录`deviceRun=true`，但ReleaseGuard自身behavior仍为静态产物核对（`deviceRun=false`）；宿主工具走查PASS，流式刷新、流式期间审批、取消停止增量、result校正、2.1拒绝旧客户端五项已由真实Workbench UI合成任务和真实Bridge子进程验证，DeepSeek live已通过真实调用并观察到用量，严格证据门禁在历史五件套上退出0；当前三件套需以新的发行身份重新绑定证据；其他操作系统安装仍需逐机补证；问题包已在设备上完成导出→hash校验→导入“已校验：只读回放”完整往返；个人DevEco已替换为当前发行 ZIP `27acca99…` 并由日志确认加载，因 macOS 锁屏未取得工作区截图。跨函数候选、资源事件导入与真实动态持有证明分开验收。完整实现与正式指标各有独立出口；任一必需出口未完成均不能标记整体完成。
+
+### 剩余风险与下一步
+
+| 项目 | 当前证据 | 仍未完成/下一步 | 边界 |
+|---|---|---|---|
+| 宿主 presentation 矩阵 | 2026-11-09 重跑 `host-stream` 4/4、`protocol-2.0` 通过、`host-tools` 功能步骤通过；presentation 在 `dark-1.0-260/settings-0` 失败：`ohmate.settings-general-scope-file` bounds=-2x-4 | 修复 260px 设置常规页布局/可见性后重跑 EN/ZH 矩阵；`presentation-matrix` 保持 `unverified`，`check:evidence:strict` 退出 2 | 不把旧 378/378 证据写成当前 UI 通过 |
+| 可归因功耗 | 设备未连接且当前 PATH 无 `hdc`；历史 HiProfiler `xpower-plugin` 在 shell 身份下无法加载 | 连接 API26 设备，使用 DevEco/HiProfiler 采集同场景 bundle 级功耗与 Trace，或提供具名仪器读数 | 单次 CPU/事件数不能换算功耗 |
+| FD 申请栈 | 历史 FD 清单可解析，但零售机无 `libfdtrack`，缺申请栈 | 使用工程版/可授权设备采集 FdTrack，或导入已有 FdTrack 日志并用 `deep fd` 分析 | FD 数量/清单不证明泄漏 |
+| 服务卡片系统渲染 | `form_config.json` 已改为 `./ets/...`；模拟器卡面通过，真机系统渲染仍可能白屏 | 在 API26 真机按当前 fixture 复验；若仍白屏，保留系统 `formrendererservice` 证据 | 系统渲染缺陷不由应用侧修复 |
+| 19 条官方旧链接 | `redirects.json` 已标记 `retired`，知识链接校验 unresolved=0 | 产品内暂不自动跳转；按标题检索或使用官方文档中心；如需可增加链接解析提示 | 不修改官方原文哈希，不伪造替代内容 |
 
 服务卡片：`entry` 已声明 `type=form` 扩展并解析 `form_config.json`（默认 `2*4`、`supportDimensions` 扩展为 `2*2/2*4/4*4`、`updateEnabled=true`、`updateDuration=1`）。2026-11-04 在模拟器（OpenHarmony 7.0.0.105 / API26）复验：HAP 内含 `ets/widgets.abc`（4136B）、`ets/widget/component_collection.json` 与表单配置，安装后 `bm dump` 可见 form 扩展；添加卡片触发 `onAddForm`，三个尺寸分别收到 `dimension: 2/3/4`，预览出现 3 个尺寸档位，渲染器按 `525×525`、`1146×525`、`1146×1197` 分配布局，**尺寸适配的声明与布局分配通过**；`onAddForm` 返回真实数据后 `formJsInfo.formData.size=57`，**数据传递链路通过**；刷新定时器已注册（`AddFormTimer duration:1800000`），`onUpdateForm` 已补充实现并通过 `formProvider.updateForm` 回写，**30 分钟周期刷新本轮未观测**。但内容区在 V1/V2、动态/静态四种组合下均为纯白：渲染器输出 `FormFrontendDeclarative run page url = ets/widget/pages/WidgetCard` 后无绘制，且 formrendererservice 的 ArkCompiler 在 ArkUI 状态管理脚本初始化时报 `ReferenceError: NativeCustomSpan is not defined` 与 `ReferenceError: NativeGestureStyle is not defined`。2026-11-07 在 API26 真机复现同样白屏（`../OHMate-真机补证-20261107/form-card/card-home.jpeg`），确认不是模拟器独有；`WidgetCard.ets` 改为 V1 `@Component` 后重新添加卡片，预览与桌面仍为纯白（`cardfix-preview.jpeg`、`cardfix-home.jpeg`）；2026-11-08 重新构建/签名/安装当前 V1 源码（HAP `1ddf5a20…`）后，「更多卡片」预览与新增桌面实例仍为整块空白（`card-v1-preview-blank-20261108.jpeg`、`card-v1-new-instance-blank-20261108.jpeg`），长按图标菜单无「卡片」入口（`icon-menu-no-card-entry-20261108.jpeg`），`FormMgr` 记录 `formStatus RENDERED`，`hilog` 报 `MessageParcel: WriteRawData: data is null or size:0`。确认根因在系统卡片渲染器，V1 不是有效修复，**卡片内容渲染未通过**。元服务：`AppScope/app.json5` 未设置 `bundleType`，`installationFree=false`，`bm dump` 的 `bundleType` 为 0（普通 app），**免安装分发与上架限制本地不可验证**。
 

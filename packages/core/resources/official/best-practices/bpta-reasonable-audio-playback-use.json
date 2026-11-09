@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-reasonable-audio-playback-use",
+  "title": "后台音频播放合理使用",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-audio-playback-use",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-audio-playback-use.md",
+  "textHash": "22a49ec8d3e721238433a51d81ce7690397918c5c6011e8fddeba06043ce4cc8",
+  "acquiredAt": "2026-11-09T03:19:39.064Z",
+  "depth": 3,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-use-of-background-software-resources",
+  "text": "# 后台音频播放合理使用\n\n申请音频播放长时任务的应用退到后台后，禁止不写入数据或写入静音数据等恶意行为。\n\n## 约束\n\n系统检测到应用后台行为时，将挂起或清理应用。\n\n## 示例\n\n```screen\nimport { fileIo } from '@kit.CoreFileKit';\n// ...\n\nconst uiContext: UIContext | undefined = AppStorage.get('uiContext');\nlet context = uiContext!.getHostContext()!;\n\nasync function read() {\n  const bufferSize: number = await audioRenderer.getBufferSize();\n  let path = context.filesDir; // Path of the file\n\n  const filePath = path + '/voice_call_data.wav'; // Prohibit the file from being played silently\n  try {\n    let file: fileIo.File = fileIo.openSync(filePath, fileIo.OpenMode.READ_ONLY); // Open the file\n    let buf = new ArrayBuffer(bufferSize);\n    let readSize: number = await fileIo.read(file.fd, buf); // Read the file content\n  } catch (error) {\n    let err = error as BusinessError;\n    hilog.warn(0x000, 'testTag', `openSync or read failed, code=${err.code}, message=${err.message}`);\n  }\n}\n```\n\n有关AudioRenderer开发相关接口的使用，详情可以参考[使用AudioRenderer开发音频播放功能(ArkTS)](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/using-audiorenderer-for-playback)。\n"
+}

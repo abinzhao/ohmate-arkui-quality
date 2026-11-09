@@ -890,7 +890,7 @@ class WorkbenchController(private val project: Project) : Disposable {
             panel.composer.showReference(null, "@ $id"); panel.result.showEvidence()
         }
         item(WorkbenchText.text("导入文本附件…", "Import a text attachment…")) { importAttachment() }
-        menu.add(JMenuItem(WorkbenchText.text("图片 / PDF / 音视频：尚未验证", "Images / PDF / audio / video: not verified")).apply { isEnabled = false })
+        menu.add(JMenuItem(WorkbenchText.text("图片 / PDF / 音视频：暂不支持", "Images / PDF / audio / video: not supported")).apply { isEnabled = false })
         item(WorkbenchText.text("移除引用", "Remove reference")) { panel.composer.clearReference() }
         menu.show(anchor, 0, anchor.height)
     }

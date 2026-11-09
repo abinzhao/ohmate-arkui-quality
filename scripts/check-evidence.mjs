@@ -14,8 +14,10 @@ const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf
 const evidenceDir = path.resolve(option('evidence', path.join(root, 'packages/OHMateDebugKit/validation/evidence')));
 const pluginPath = path.resolve(option('plugin', path.join(root, `adapters/deveco/build/distributions/ohmate-deveco-plugin-${version}.zip`)));
 const harPath = path.resolve(option('har', path.join(root, 'build/node/ohmate-debug-kit.har')));
+const cliPath = path.resolve(option('cli', path.join(root, `dist/ohmate-${version}/ohmate-cli-${version}.tgz`)));
 const hostFile = path.join(evidenceDir, 'host-acceptance.json');
 const liveFile = path.join(evidenceDir, 'live-providers.json');
+export const HOST_EVIDENCE_SCHEMA = 'ohmate.host-evidence/2';
 export const HOST_ITEMS = ['stream-refresh', 'approval-during-stream', 'cancel-stops-delta',
   'result-replaces-delta', 'protocol-2.1-rejects-old', 'presentation-matrix'];
 const hash = file => {
@@ -36,9 +38,10 @@ const relative = file => {
 function writeTemplate() {
   fs.mkdirSync(evidenceDir, { recursive: true });
   const host = {
-    schemaVersion: 'ohmate.host-evidence/1', generatedAt: new Date().toISOString(),
+    schemaVersion: HOST_EVIDENCE_SCHEMA, generatedAt: new Date().toISOString(),
     package: { pluginZip: { path: relative(pluginPath), sha256: hash(pluginPath) },
-      debugKitHar: { path: relative(harPath), sha256: hash(harPath) } },
+      debugKitHar: { path: relative(harPath), sha256: hash(harPath) },
+      cliTgz: { path: relative(cliPath), sha256: hash(cliPath) } },
     host: { version: '', configuration: '', project: '' },
     items: HOST_ITEMS.map((id, index) => ({ id, order: index + 1, status: 'unverified',
       evidence: [], reason: '未在隔离 DevEco 执行' }))
@@ -57,14 +60,15 @@ function writeTemplate() {
 }
 function checkHost() {
   const data = readJson(hostFile);
-  if (!data || data.schemaVersion !== 'ohmate.host-evidence/1')
+  if (!data || data.schemaVersion !== HOST_EVIDENCE_SCHEMA)
     return ['missing or invalid host evidence', ['missing or invalid host evidence']];
   const issues = [];
   if (typeof data.host?.version !== 'string' || !data.host.version.trim()) issues.push('host version is empty');
-  const currentPlugin = hash(pluginPath), currentHar = hash(harPath);
-  if (!currentPlugin || !currentHar) issues.push('current package artifacts are missing');
+  const currentPlugin = hash(pluginPath), currentHar = hash(harPath), currentCli = hash(cliPath);
+  if (!currentPlugin || !currentHar || !currentCli) issues.push('current package artifacts are missing');
   if (data.package?.pluginZip?.sha256 !== currentPlugin) issues.push('plugin ZIP hash does not match the current build');
   if (data.package?.debugKitHar?.sha256 !== currentHar) issues.push('Debug Kit HAR hash does not match the current build');
+  if (data.package?.cliTgz?.sha256 !== currentCli) issues.push('CLI TGZ hash does not match the current build');
   const items = Array.isArray(data.items) ? data.items : [];
   for (const id of HOST_ITEMS) {
     const item = items.find(entry => entry?.id === id);

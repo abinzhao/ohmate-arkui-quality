@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-ark-exception-detection",
+  "title": "使用方舟异常信息增强检测",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-ark-exception-detection",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-ark-exception-detection.md",
+  "textHash": "dc4a20fc9aeca586a3b71327d59ad09693c6deab013b58129150107ca76743e0",
+  "acquiredAt": "2026-11-09T03:19:21.123Z",
+  "depth": 3,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-ark-detection",
+  "text": "# 使用方舟异常信息增强检测\n\n## 概述\n\n在进行ArkTS项目开发中可能存在需要加载native模块的场景，开启方舟native模块加载异常信息增强功能后，可以丰富ArkTS项目中因加载native模块导致的报错信息，以便更准确地进行native问题定位。\n\n## 启用方舟native模块加载异常信息增强\n\n可以通过以下两种方式启用方舟native模块加载异常信息增强：\n\n* 方式一 点击**Run > Edit Configurations >** **Diagnostics** ，勾选**Enhanced Error Info**。\n\n  ![](https://contentcenter-vali-drcn.dbankcdn.cn/pvt_2/DeveloperAlliance_scene_100_1/18/v3/WOkSGW8zSYGUOhfdqzWOMg/zh-cn_image_0000002404125161.png?HW-CC-KV=V1&HW-CC-Date=20261102T125903Z&HW-CC-Expire=31536000000&HW-CC-Sign=86710ABEDE16C19C6E8DB5708ACFB7B2B06BDE7E7CAC1909920B6489A7B6462E)\n\n\n* 方式二 通过命令行开启。\n\n  ```screen\n  aa start {abilityName} {bundleName} -E\n  ```\n\n## 启用方舟native模块加载异常信息增强后报错信息显示\n\n1. 运行或调试当前应用。\n2. 当程序出现因native模块加载导致的报错信息时，会显示更详细准确的错误信息。 ![](https://contentcenter-vali-drcn.dbankcdn.cn/pvt_2/DeveloperAlliance_scene_100_1/5d/v3/xUnNrebaTuCdkRVaS0PRVQ/zh-cn_image_0000002370405608.png?HW-CC-KV=V1&HW-CC-Date=20261102T125903Z&HW-CC-Expire=31536000000&HW-CC-Sign=8B4E2DFE6AE564F9DBA5ADD112E7B367AF02F3813D96E8C8778A7C2769919D38)\n"
+}

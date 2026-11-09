@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-multi-device-page",
+  "title": "多设备界面开发",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-page",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-page.md",
+  "textHash": "4b2d95a4d9f3c9d98f837d778d390cdb6b441f3bff0c31d8cb54b19d56497f30",
+  "acquiredAt": "2026-11-09T03:51:51.040Z",
+  "depth": 3,
+  "parent": null,
+  "text": "# 多设备界面开发\n\n* **[多设备窗口形态](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-multi-device-window)**   \n* **[布局概述](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-multi-device-layout-overview)**   \n* **[界面布局响应式变化](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-multi-device-responsive)**   \n* **[界面元素自适应变化](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-multi-device-adaptive)**   \n* **[特殊界面布局场景](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-multi-device-hardware)**   \n* **[兼容方案](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-compatible-scheme)**   \n* **[多设备交互](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-multi-device-interaction)**   \n* **[多设备资源文件](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-multi-device-resource)**   \n* **[多设备界面开发案例](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-multi-device-ui-development)**\n"
+}

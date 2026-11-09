@@ -7,7 +7,7 @@ import type { AnalysisSection } from '../deep/index.js';
 export const governanceOperations = ['impact', 'tests', 'privacy', 'size', 'dependencies', 'accessibility', 'lifecycle', 'power'] as const;
 export type GovernanceOperation = typeof governanceOperations[number];
 export const governanceTitles: Record<GovernanceOperation, string> = {
-  impact: '变更影响与回归', tests: '测试质量', privacy: '隐私与权限', size: '构建与包体',
+  impact: '变更影响与测试关联', tests: '测试质量', privacy: '隐私与权限', size: '构建与包体',
   dependencies: '依赖与 API', accessibility: '无障碍与本地化', lifecycle: '资源生命周期', power: '功耗与后台'
 };
 export interface GovernanceAnalysisInput {
@@ -57,7 +57,7 @@ export class GovernanceAnalysis {
     const range = { start: node?.getStart() ?? 0, end: node?.getEnd() ?? snapshot.text.length };
     this.result.findings.push({ id: stableHash([ruleId, snapshot.file, range, message]).slice(0, 24), ruleId,
       file: snapshot.file, range, category: 'structure', severity: 'medium', confidence, message, suggestion,
-      applicableVersions: '当前工程与已核对 SDK；静态候选需复验', fixCapability: 'manual', status: 'open',
+      applicableVersions: '当前工程与已核对 SDK；静态结果需复核', fixCapability: 'manual', status: 'open',
       evidence: [`source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`] });
   }
   json(file: TextSnapshot): Record<string, unknown> | undefined {

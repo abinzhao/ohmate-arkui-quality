@@ -84,7 +84,7 @@ internal object QualityPresentation {
         "incomplete" -> WorkbenchText.text("不完整", "Incomplete")
         "failed" -> WorkbenchText.text("失败", "Failed")
         "cancelled" -> WorkbenchText.text("已取消", "Cancelled")
-        "unverified" -> WorkbenchText.text("未验证", "Unverified")
+        "unverified" -> WorkbenchText.text("待确认", "Pending confirmation")
         "unsupported" -> WorkbenchText.text("不支持", "Unsupported")
         null, "" -> WorkbenchText.text("尚未检查", "Not checked")
         else -> WorkbenchText.localize(value)

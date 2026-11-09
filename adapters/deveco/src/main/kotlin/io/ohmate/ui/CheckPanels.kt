@@ -200,7 +200,7 @@ class RunProgressPanel(private val kind: String, private val stop: () -> Unit,
         else -> listOf(
             WorkbenchKit.text("读取源码与 SDK 声明", "Read source and SDK declarations") to WorkbenchKit.text("本地", "Local"),
             WorkbenchKit.text("提取公开契约", "Extract public contracts") to WorkbenchKit.text("AST", "AST"),
-            WorkbenchKit.text("编译验证示例", "Compile verification examples") to WorkbenchKit.text("Hvigor", "Hvigor"),
+            WorkbenchKit.text("编译检查示例", "Compile-check examples") to WorkbenchKit.text("Hvigor", "Hvigor"),
             WorkbenchKit.text("生成文档站点", "Generate the documentation site") to WorkbenchKit.text("同源", "Same source"))
     }
 
@@ -478,8 +478,8 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
         val total = run.getAsJsonArray("scope")?.size() ?: 0
         val missing = run.getAsJsonArray("missing")?.size() ?: 0
         description.text = WorkbenchKit.text(
-            "检查了 $total 个文件，$missing 个未纳入。结果尚未验证修复。",
-            "Checked $total files; $missing not covered. The fixes are not verified yet.")
+            "检查了 $total 个文件，$missing 个未纳入。修复结果待确认。",
+            "Checked $total files; $missing not covered. The fixes are pending confirmation.")
         strip.removeAll()
         strip.add(WorkbenchKit.runStrip(listOf(
             WorkbenchKit.RunCell(WorkbenchKit.text("检查状态", "Status"), "check-circle",
@@ -494,8 +494,8 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
                 WorkbenchKit.text("${findings.size} 个可改进点", "${findings.size} improvements"),
                 WorkbenchKit.text("优先 ${counts["high"]} · 建议 ${counts["medium"]}", "Priority ${counts["high"]} · Suggested ${counts["medium"]}"),
                 if (counts["high"]!! > 0) WorkbenchStyles.warning else null),
-            WorkbenchKit.RunCell(WorkbenchKit.text("修复验证", "Verification"), "refresh",
-                WorkbenchKit.text("尚未验证", "Not verified"), WorkbenchKit.text("改完后重新检查", "Recheck after fixing")))))
+            WorkbenchKit.RunCell(WorkbenchKit.text("修复确认", "Verification"), "refresh",
+                WorkbenchKit.text("待确认", "Pending confirmation"), WorkbenchKit.text("改完后重新检查", "Recheck after fixing")))))
         filters.removeAll()
         listOf("all", "high", "medium", "low", "info").forEach { key ->
             if (key == "info" && counts[key] == 0) return@forEach
@@ -633,9 +633,9 @@ class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit,
             add(section(WorkbenchKit.text("依据", "Evidence"), evidence(finding)))
             add(section(WorkbenchKit.text("怎么改", "How to fix"), paragraph(WorkbenchText.finding(finding, "suggestion"))))
             fixPreview(finding)?.let { add(section(WorkbenchKit.text("修改预览", "Fix preview"), it)) }
-            add(section(WorkbenchKit.text("改完怎么确认", "How to verify"), paragraph(WorkbenchKit.text(
-                "修改后重新检查当前文件，确认规则不再命中；同时验证相关页面与列表交互。",
-                "Recheck the current file and confirm the rule no longer matches; also verify the related page and list interactions."))))
+            add(section(WorkbenchKit.text("改完怎么确认", "How to confirm"), paragraph(WorkbenchKit.text(
+                "修改后重新检查当前文件，确认规则不再命中；同时检查相关页面与列表交互。",
+                "Recheck the current file and confirm the rule no longer matches; also check the related page and list interactions."))))
             add(WorkbenchKit.divider())
             add(WorkbenchKit.gap(9))
             add(WorkbenchKit.actionGrid(

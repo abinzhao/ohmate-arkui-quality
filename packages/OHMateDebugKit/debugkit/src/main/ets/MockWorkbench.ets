@@ -140,7 +140,7 @@ export struct MockWorkbench {
           .fontColor($r('sys.color.font_secondary')).width('100%')
         this.editorField('规则名称', this.model.mockRuleName, 'GET /api/items',
           (value: string) => { this.model.mockRuleName = value; }, 128)
-        this.editorField('interfaceId（可选）', this.model.mockRuleInterface, 'demo.items',
+        this.editorField('interfaceId（可选）', this.model.mockRuleInterface, 'api.items',
           (value: string) => { this.model.mockRuleInterface = value; }, 96)
         Text('方法').fontSize(10).fontColor($r('sys.color.font_secondary')).width('100%')
         this.methodChoices()

@@ -236,25 +236,12 @@ export async function packageDistribution(root, offlineArchives) {
       assert.deepEqual(contents(jar, `core/${name}`), await fs.readFile(path.join(root, 'build/node', name)), `DIST_JAR_HASH: ${name}`);
     await fs.unlink(jar);
     await fs.copyFile(plugin, path.join(stage, pluginName));
-    const harName = `ohmate-debug-kit-${version}.har`, bundleName = `ohmate-integration-${version}.zip`;
+    const harName = `ohmate-debug-kit-${version}.har`;
     await fs.copyFile(path.join(root, 'build/node/ohmate-debug-kit.har'), path.join(stage, harName));
-    const bundle = path.join(stage, 'integration');
-    await fs.mkdir(bundle);
-    for (const name of [...coreFiles, 'manifest.json']) {
-      await fs.copyFile(path.join(root, 'build/node', name), path.join(bundle, name));
-      await fs.utimes(path.join(bundle, name), new Date('2000-01-01T00:00:00Z'), new Date('2000-01-01T00:00:00Z'));
-    }
-    execFileSync('/usr/bin/zip', ['-Xq', path.join(stage, bundleName), ...[...coreFiles, 'manifest.json'].toSorted()], { cwd: bundle });
-    unzip(path.join(stage, bundleName), ['-tq']);
-    assert.ok(equalNames(unzip(path.join(stage, bundleName), ['-Z1']).toString().trim().split('\n'), [...coreFiles, 'manifest.json']));
-    for (const name of [...coreFiles, 'manifest.json'])
-      assert.deepEqual(contents(path.join(stage, bundleName), name), await fs.readFile(path.join(bundle, name)));
     const cliName = await packageCli(root, stage, version);
-    await fs.rm(bundle, { recursive: true });
-    const agentName = await packageAgentIntegration(root, stage, version);
     const offlineName = offlineArchives ? await packageEnvironment(root, stage, version, offlineArchives) : undefined;
     const checksums = {};
-    for (const name of [pluginName, harName, bundleName, cliName, agentName, ...(offlineName ? [offlineName] : [])]) {
+    for (const name of [pluginName, harName, cliName, ...(offlineName ? [offlineName] : [])]) {
       const bytes = await fs.readFile(path.join(stage, name));
       checksums[name] = { sha256: hash(bytes), bytes: bytes.length };
     }

@@ -13,9 +13,11 @@ const metadata = JSON.parse(await fs.readFile(path.join(studio, 'Resources/produ
 const launch = metadata.launch.find(value => value.os === 'macOS');
 const java = path.join(studio, 'jbr/Contents/Home/bin/java');
 const jar = path.join(root, 'adapters/deveco/build/libs/ohmate-host-stream.jar');
-const plugin = path.join(root, 'adapters/deveco/build/distributions/ohmate-deveco-plugin-0.1.0.zip');
+const version = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8')).version;
+const plugin = path.join(root, `adapters/deveco/build/distributions/ohmate-deveco-plugin-${version}.zip`);
 const har = path.join(root, 'build/node/ohmate-debug-kit.har');
-await fs.access(jar); await fs.access(plugin); await fs.access(har);
+const cli = path.join(root, `dist/ohmate-${version}/ohmate-cli-${version}.tgz`);
+await fs.access(jar); await fs.access(plugin); await fs.access(har); await fs.access(cli);
 const hash = async file => createHash('sha256').update(await fs.readFile(file)).digest('hex');
 const evidence = path.join(root, 'packages/OHMateDebugKit/validation/evidence');
 const evidenceHost = path.join(evidence, 'host-ui');
@@ -66,7 +68,8 @@ try {
     result: status, method: 'synthetic-agent-task-host-ui',
     scenarios: result.split('\n').filter(line => /^(stream-refresh|result-replaces-delta|approval-during-stream|cancel-stops-delta)$/.test(line)),
     package: { pluginZip: { path: path.relative(root, plugin), sha256: await hash(plugin) },
-      debugKitHar: { path: path.relative(root, har), sha256: await hash(har) } },
+      debugKitHar: { path: path.relative(root, har), sha256: await hash(har) },
+      cliTgz: { path: path.relative(root, cli), sha256: await hash(cli) } },
     host: { version: 'DevEco Studio 26.0.0.821 (261.23567.138.36.2600821)',
       configuration: 'isolated configuration/HOME via validation/host-stream.mjs --live-host', project: 'packages/OHMateDebugKit' },
     files: ['result.txt', 'stream-refresh.png', 'result-replaces-delta.png', 'approval-during-stream.png', 'cancel-stops-delta.png'],

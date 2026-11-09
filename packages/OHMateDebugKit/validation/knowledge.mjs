@@ -55,8 +55,28 @@ for (const [, code] of rdbCapture.text.matchAll(/^##\s+(\d{8})\s/gm)) {
   assert.equal(issue.url, rdb.url);
   assert.equal(issue.versionScope, rdb.versionScope);
 }
+const capability = corpus.sources.find(source => source.kind === 'official-capability-reference');
+assert.ok(capability, 'Missing verified HarmonyOS capability reference');
+assert.ok(capability.versionScope, 'Missing capability version scope');
+const redirects = JSON.parse(await fs.readFile('packages/core/resources/official/redirects.json', 'utf8'));
+assert.equal(redirects.schemaVersion, '1.0');
+const capturedSlugs = new Set(corpus.sources.map(source => source.url?.split('/').at(-1)).filter(Boolean));
+const redirectSlugs = new Set([...Object.keys(redirects.redirects), ...Object.values(redirects.redirects)]
+  .map(url => url.split('/').at(-1)));
+const retiredSlugs = new Set(redirects.retired.map(url => url.split('/').at(-1)));
+for (const source of corpus.sources) {
+  const text = source.text ?? gunzipSync(Buffer.from(source.body, 'base64')).toString('utf8');
+  for (const match of text.matchAll(/https:\/\/developer\.huawei\.com\/consumer\/cn\/doc\/[a-z0-9_-]+\/(bpta-[a-z0-9_-]+)/g)) {
+    const slug = match[1];
+    assert.ok(capturedSlugs.has(slug) || redirectSlugs.has(slug) || retiredSlugs.has(slug),
+      `${source.paths[0]}: unresolved official link ${match[0]}`);
+  }
+}
+for (const target of Object.values(redirects.redirects))
+  assert.ok(capturedSlugs.has(target.split('/').at(-1)), `redirect target not captured: ${target}`);
 const examples = [];
-for (const query of ['高性能JSON解析', '主线程超时', 'ArkWeb组件安全', '多目标产物构建']) {
+for (const query of ['高性能JSON解析', '主线程超时', 'ArkWeb组件安全', '多目标产物构建',
+  '应用冻屏日志', 'CppCrash SIGSEGV', 'FD 句柄泄漏', 'ArkTS 内存泄漏']) {
   const hits = index.search(query);
   assert.ok(hits.length, query);
   examples.push({ query, sources: hits.map(hit => ({ source: hit.source, url: hit.url, sourceHash: hit.sourceHash })) });

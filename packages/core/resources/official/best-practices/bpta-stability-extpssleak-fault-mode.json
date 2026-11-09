@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-extpssleak-fault-mode",
+  "title": "泛PSS内存泄漏故障模式说明",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-extpssleak-fault-mode",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-extpssleak-fault-mode.md",
+  "textHash": "8241f0e5281a208a20be76d9287b897decacff1a790fe77fa167eb1097c1177e",
+  "acquiredAt": "2026-11-09T03:19:27.727Z",
+  "depth": 3,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-fault-mode",
+  "text": "# 泛PSS内存泄漏故障模式说明\n\n* **[泛PSS内存泄漏故障模式概述](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-extpssleak-fault-mode-overreview)**   \n* **[应用泛PSS内存泄漏故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-app-extpssleak-fault-mode)**\n"
+}

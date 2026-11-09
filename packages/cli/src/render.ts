@@ -128,7 +128,7 @@ export function renderText(command: string, result: CliResult, version: string):
     if (result.report.kind === 'crash') {
       const candidates = data?.candidates as { pattern?: { name?: string }; confidence?: number }[] | undefined;
       if (candidates?.length) {
-        lines.push('机制候选');
+        lines.push('可能机制');
         for (const [index, candidate] of candidates.slice(0, 3).entries())
           lines.push(`  ${index + 1}. ${candidate.pattern?.name ?? '未命名'} · ${Math.round((candidate.confidence ?? 0) * 100)}%`);
       }

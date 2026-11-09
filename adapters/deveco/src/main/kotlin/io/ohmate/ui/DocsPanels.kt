@@ -117,7 +117,7 @@ class DocsPanel(private val generate: () -> Unit, private val export: () -> Unit
         listOf(
             Triple("${symbols.size}", WorkbenchKit.text("组件", "Components"), WorkbenchStyles.text),
             Triple("$passed", WorkbenchKit.text("示例可用", "Ready"), WorkbenchStyles.success),
-            Triple("$unverified", WorkbenchKit.text("待验证", "Unverified"), WorkbenchStyles.warning),
+            Triple("$unverified", WorkbenchKit.text("待确认", "Pending confirmation"), WorkbenchStyles.warning),
             Triple("$unsupported", WorkbenchKit.text("暂不支持", "Unsupported"), WorkbenchStyles.danger)
         ).forEach { (value, label, color) ->
             stats.add(object : JPanel(BorderLayout()) {
@@ -188,7 +188,7 @@ class DocsPanel(private val generate: () -> Unit, private val export: () -> Unit
                 add(WorkbenchKit.tag(
                     when (status) {
                         "passed" -> WorkbenchKit.text("示例可用", "Example ready")
-                        "unverified" -> WorkbenchKit.text("待验证", "Unverified")
+                        "unverified" -> WorkbenchKit.text("待确认", "Pending confirmation")
                         "failed" -> WorkbenchKit.text("示例不可用", "Example failed")
                         else -> WorkbenchKit.text("暂不支持", "Unsupported")
                     },
@@ -231,7 +231,7 @@ class DocDetailPanel(private val back: () -> Unit, private val preview: (JsonObj
         val statusText = when (status) {
             "passed" -> WorkbenchKit.text("示例已编译", "Example compiled")
             "failed" -> WorkbenchKit.text("示例编译失败", "Example failed")
-            "unverified" -> WorkbenchKit.text("示例未验证", "Example unverified")
+            "unverified" -> WorkbenchKit.text("示例未编译", "Example not compiled")
             else -> WorkbenchKit.text("暂不支持安全示例", "No safe example")
         }
         val statusColor = when (status) {

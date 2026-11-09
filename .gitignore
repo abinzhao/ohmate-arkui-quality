@@ -69,6 +69,7 @@ packages/OHMateDebugKit/validation/device-evidence/
 !LICENSE.md
 !NOTICE.md
 !/packages/cli/README.md
+!/docs/user/*.md
 
 # Keep only tools needed to build, check, package and install the product.
 /scripts/*

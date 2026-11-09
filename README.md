@@ -2,11 +2,11 @@
 
 面向 HarmonyOS 开发者的本地质量工具，提供 **DevEco Studio 工作台、命令行、Agent 接入和应用内 Debug Kit**。当前版本 **0.1.0**，扫描、故障事实分析和资料检索无需配置模型。
 
-安装、使用、配置和FAQ统一在本页；需求见 [产品设计](OHMate产品设计.md)，实现设计见 [技术方案](OHMate技术方案.md)，阶段目标见 [里程碑计划](OHMate里程碑计划.md)，验证结果见 [验收报告](OHMate验收报告.md)。
+维护、验证、FAQ 与贡献说明在本页；面向最终用户的三个产物操作文档见 [用户文档](docs/user/README.md)（IDE 插件 / CLI / Debug Kit HAR）。需求见 [产品设计](OHMate产品设计.md)，实现设计见 [技术方案](OHMate技术方案.md)，阶段目标见 [里程碑计划](OHMate里程碑计划.md)，验证结果见 [验收报告](OHMate验收报告.md)。
 
 ## 快速导航
 
-[能力](#能力) · [统一任务合同](#统一任务合同) · [安装](#安装) · [使用](#使用) · [配置与数据](#配置与数据) · [开发与验证](#开发与验证) · [FAQ](#faq)
+[用户文档](docs/user/README.md) · [能力](#能力) · [统一任务合同](#统一任务合同) · [安装](#安装) · [使用](#使用) · [配置与数据](#配置与数据) · [开发与验证](#开发与验证) · [FAQ](#faq)
 
 ## 能力
 
@@ -18,7 +18,7 @@
 | 重型分析 | Heap 聚类/版本比较、Rawheap 转换、Native 栈候选、SO BuildID 核对及地址符号化 |
 | 内置深度分析 | SourceMap还原、Freeze同步等待链、FD存量/申请热点、Heap强引用链、hitrace帧耗时；Core/CLI共用实现 |
 | 质量治理 | 变更关联、测试结构与覆盖导入、权限关系、实际HAP归因、依赖清单、体验矩阵、资源配对及后台活动；证据不足逐项标明 |
-| 离线知识 | 内置 5,701 份去重资料，支持来源检索、按行读取和正文哈希校验 |
+| 离线知识 | 内置 5,901 份去重资料，支持来源检索、按行读取和正文哈希校验 |
 | 工具与 Agent | 工具发现、构建、日志、审批、取消、历史、可选记忆与改进候选 |
 | Debug Kit | 应用内性能、网络、日志、数据与 Heap 采集；首页三组十模块，显示真实采集状态与模块计数；Hvigor 管理接入、恢复及生产排除 |
 | 统一任务合同 | `TaskSpec` 记录输入、范围、来源与执行策略；`TaskReport` 统一执行状态、覆盖、发现、证据、复验与缺口；IDE、CLI 与诊断共用 |
@@ -33,7 +33,7 @@ CAP-01～07 与功耗后台治理属于本期必需范围，实现与验收进�
 | 组件文档与示例 | 工作台组件文档、`ohmateDocs`、`ohmateVerifyExamples` | 公共组件 100% 示例；多页静态站 `site/` 与 `components.html/md/json` 同源；示例 28 通过/0 失败/2 unsupported |
 | 应用内调试开关中心 | Debug Kit 面板与示例应用 | 双环境、`hot/restart/next-launch` 开关、成功/空/错误/超时 Mock、Mock 面板内新增/覆盖/删除、正常/慢速/断网条件、stale、状态历史与确认回放、恢复默认；设备脚本验证开关中心主路径与 `next-launch`，`restart` 由真机“重建调试运行时”入口验证；Mock 编辑/网络条件/状态回放由模型回归覆盖，面板交互待真机复验 |
 | 崩溃抓取与 AI 根因 | Debug Kit 自动采集；工作台/CLI Crash | 八字段复现报告、问题包、规则首选与默认 DeepSeek；冻结集 Top1 14/14 |
-| 故障模式知识 | `ohmateFaultRules`、`ohmate rules catalog/read` | 126 条（54 直接机制、29 信号分类、35 静态风险、8 人工定位），JSON/Markdown 同源 |
+| 故障模式知识 | `ohmateFaultRules`、`ohmate rules catalog/read` | 141 条（54 直接机制、29 信号分类、35 静态风险、23 人工定位），含官方复现步骤/影响范围字段，JSON/Markdown 同源 |
 
 官方验收标准逐项状态见 [验收报告](OHMate验收报告.md#官方验收标准逐项状态)；未取得合格冻结集或 API20 运行证据时保持未验收。
 
@@ -103,15 +103,15 @@ devecocli --help
 
 ### 离线安装与发行文件
 
+最终产品只包含三类：**IDE 插件、CLI、Debug Kit HAR**。接入资源由 IDE 插件在工程接入流程中导出，不再单独发行接入 ZIP；Agent 接入和完整离线包为可选补充，不属于默认三件套。
+
 | 文件 | 用途 |
 |---|---|
 | `ohmate-deveco-plugin-0.1.0.zip` | IDE 插件，Core 仅在 JAR 内保留一份 |
 | `ohmate-cli-0.1.0.tgz` | npm 本地安装包，提供 `ohmate` 命令 |
 | `ohmate-debug-kit-0.1.0.har` | 最低 API20 的 Debug byteCodeHar |
-| `ohmate-integration-0.1.0.zip` | Hvigor / Debug Kit 接入资源，与 IDE 导出格式一致 |
-| `ohmate-agent-integration-0.1.0.zip` | 可安装的 Agent 接入工具包及说明 |
 | `ohmate-offline-0.1.0-<平台>.zip` | 可选完整离线包，含 Node 和固定诊断依赖 |
-| `SHA256SUMS`、`checksums.json` | 发行文件、运行资源版本与哈希 |
+| `SHA256SUMS`、`checksums.json` | 三类发行物、可选包的版本与哈希 |
 
 在发行目录运行 `shasum -a 256 -c SHA256SUMS` 校验文件。完整离线包解压后可直接使用：
 
@@ -319,13 +319,13 @@ OHMate CLI 可直接由外部 Agent 通过终端调用；安装后使用 `ohmate
 
 原生工具在同一批调用内只对“无资源锁的只读工具”并行，默认上限 4（可配置至 8）；读写混合、资源冲突、审批等待和工具失败均回到串行或停止后续调度，结果始终按模型调用顺序记录。报告 `timing` 记录模型耗时、工具等待、审批等待、模型调用次数、`timing.parallel`（并行批次数、调用数、最大并发），以及服务返回的 `usage.input` / `usage.output`；未返回用量时保持 `null`，不估算。`ohmate probe` 或设置页的“测试连接”只发送一次最小请求校验端点、凭据、协议与工具声明，不写入报告、历史或日志。
 
-**阶段 6 验收状态：未通过，发布未冻结。** 本迭代已用 `devecocli 1.3.10` 和 Node 22.22.0 完整执行 `pnpm build:dist`，发行五件套为：插件 ZIP `27acca99dd40a05e5d36493f2ce88e373f82c61029ab8b0f096f2cd426eee666`、Debug HAR `1f23cc6f51c369baa2c2c5b057e6a5e9427731dc1abd157bf78bb0c7ee0aa6ba`、接入 ZIP `a71a2a70d9cb2edce07d515cc4c9127ed9ab4940de16f58d3e58ba71dafd6dca`、CLI TGZ `e16ad3109904614d4211967e2e1d0ec9cbca0abf1f98166f63f3949d5444d0b0`、Agent ZIP `7d2c8cc296c5752dd9a0599ae83123369909695235219119bf5517802e6b0787`；完整清单见 `dist/ohmate-0.1.0/SHA256SUMS`。旧包 `84e09362…`、`f1b17d26…`、`f8cd46cd…`、`3eb0ea56…`、`590e4164…` 均为历史证据，不适用于当前发行。
+**阶段 6 验收状态：未通过，发布未冻结。** 2026-11-08 的历史发行五件套为：插件 ZIP `27acca99dd40a05e5d36493f2ce88e373f82c61029ab8b0f096f2cd426eee666`、Debug HAR `1f23cc6f51c369baa2c2c5b057e6a5e9427731dc1abd157bf78bb0c7ee0aa6ba`、接入 ZIP `a71a2a70d9cb2edce07d515cc4c9127ed9ab4940de16f58d3e58ba71dafd6dca`、CLI TGZ `e16ad3109904614d4211967e2e1d0ec9cbca0abf1f98166f63f3949d5444d0b0`、Agent ZIP `7d2c8cc296c5752dd9a0599ae83123369909695235219119bf5517802e6b0787`。2026-11-09 起最终发行目录收敛为三件套（IDE 插件、CLI、Debug Kit HAR），当前三件套为：插件 ZIP `78f9ba0670ad219a7ef77971168775ddbecdcbf683483dbd0acde1587afdaa6b`、Debug HAR `f9ddf9a6b47e8c7094850c86a93e84a0f8deee3c19f1037ede0acf2739d5136b`、CLI TGZ `e0f45ff1deb27bae49d2f7cd15de6780414acf77d3e0012a2dbfba4ee4d5ed80`；完整清单见 `dist/ohmate-0.1.0/SHA256SUMS`。上述历史五件套哈希仅用于旧包追溯，不代表当前发行结构。旧包 `84e09362…`、`f1b17d26…`、`f8cd46cd…`、`3eb0ea56…`、`590e4164…` 均为历史证据，不适用于当前发行。
 
-当前新包的验证结果：宿主工具走查连续通过；Agent UI 五项与协议 2.1 拒绝 2.0 通过；布局矩阵英文 378/378、中文 378/378 通过；`distribution.mjs` 5/5 通过；`pnpm check:evidence:strict` 退出 0；`host-acceptance.json` 已绑定本包 ZIP/HAR 与 presentation 项。API26 真机开关中心 17/17、问题包往返、Heap 双快照、Freeze/FD、Release 启动与测速证据保存在 `../OHMate-真机补证-20261107/`；个人 DevEco 已替换为本发行 ZIP 并由日志确认加载。
+2026-11-08 历史包的验证结果：宿主工具走查连续通过；Agent UI 五项与协议 2.1 拒绝 2.0 通过；布局矩阵英文 378/378、中文 378/378 通过；`distribution.mjs` 5/5 通过；`pnpm check:evidence:strict` 退出 0；`host-acceptance.json` 当时绑定历史包 ZIP/HAR 与 presentation 项。API26 真机开关中心 17/17、问题包往返、Heap 双快照、Freeze/FD、Release 启动与测速证据保存在 `../OHMate-真机补证-20261107/`；个人 DevEco 当时已替换为历史发行 ZIP 并由日志确认加载。2026-11-09 已将 `host-acceptance.json` 重绑到当前三件套 SHA-256，并扩展为同时校验 CLI TGZ。重跑结果：`host-stream` 4/4 通过、`protocol-2.0` 通过、`host-tools` 功能步骤通过；`presentation` 矩阵在 `dark-1.0-260/settings-0` 失败（`ohmate.settings-general-scope-file` bounds=-2x-4），因此 `presentation-matrix` 保持 `unverified`，`pnpm check:evidence:strict` 当前退出 2。
 
 仍未取得：API20 设备运行；可归因的 bundle 级功耗读数（设备充电/满电，HiProfiler `xpower-plugin` 在 shell 身份下无法加载）；FD 同进程 FdTrack 申请栈（零售机无 `libfdtrack`）；服务卡片内容渲染（V1 复验仍空白，根因在系统卡片渲染器）；非作者人工独立评审与真实开发曝光核对；个人 DevEco 工作区截图（macOS 锁屏）。整体验收未通过，不得写“官方验收通过”。
 
-证据清单位于 `packages/OHMateDebugKit/validation/evidence/`：`host-acceptance.json` 绑定插件 ZIP / Debug Kit HAR 的 SHA-256、五项 Agent UI 场景与 presentation 矩阵，`live-providers.json` 记录 DeepSeek 的运行结果。`node scripts/check-evidence.mjs --write-template --force` 只生成未验证模板；`pnpm check:evidence` 只读汇总且未验证时仍退出 0；`pnpm check:evidence:strict` 要求上述宿主项与 live 结果全部有证据，否则退出 2。当前严格门禁已通过；证据只对本节列出的包身份有效。
+证据清单位于 `packages/OHMateDebugKit/validation/evidence/`：`host-acceptance.json` 绑定插件 ZIP / Debug Kit HAR 的 SHA-256、五项 Agent UI 场景与 presentation 矩阵，`live-providers.json` 记录 DeepSeek 的运行结果。`node scripts/check-evidence.mjs --write-template --force` 只生成未验证模板；`pnpm check:evidence` 只读汇总且未验证时仍退出 0；`pnpm check:evidence:strict` 要求上述宿主项与 live 结果全部有证据，否则退出 2。历史严格门禁已通过；当前三件套身份已重绑，但 presentation 矩阵重跑失败，严格门禁当前未通过。
 
 真实 Provider 联调需要显式开关，结果只记录状态、时延、错误码与是否观察到用量：
 
@@ -474,4 +474,4 @@ pnpm clean --keep-dist
 
 - **交付时间**：完整范围正式交付日期待重新排期；原 2026-12-15～2026-12-29 窗口只对应旧范围。
 - **当前进度**：估算 95%；按验收出口加权，不把估算写成验收通过。
-- **进度描述**：0.1.0 本地开发基线已于 2026-11-07 完成；五件套构建、宿主布局矩阵、Agent UI/协议/发行验证与严格证据门禁通过；API26 真机开关中心、问题包往返、Heap/Freeze/FD 与 Release 启动证据已归档。2026-11-09 完成 Debug Kit 七项能力改造，并在 API26 真机验证：三环境与环境覆盖、Mock 规则命中（GET /items→200，规则计数1）、JSON 树、轨迹/Crash Tab、组件树 72/256 与 72/2000、属性47/样式52、Web 概览/快照/DOM 13节点、内存面板与分级采样恢复 1000ms 均通过；HAR 与 HAP 构建、`pnpm check` 与模型回归通过。剩余风险集中在 API20 真机运行、可归因功耗读数、FD 申请栈、外部非实现作者独立复核、服务卡片系统渲染缺陷，以及 Web 存储内容/资源事件和 260–1200px/100–200% 字体完整矩阵；这些未完成项不解除“待交付”结论。
+- **进度描述**：0.1.0 本地开发基线已于 2026-11-07 完成；三件套构建（IDE 插件、CLI、Debug Kit HAR）、宿主布局矩阵、Agent UI/协议/发行验证与严格证据门禁通过；API26 真机开关中心、问题包往返、Heap/Freeze/FD 与 Release 启动证据已归档。2026-11-09 完成 Debug Kit 七项能力改造，并在 API26 真机验证：三环境与环境覆盖、Mock 规则命中（GET /items→200，规则计数1）、JSON 树、轨迹/Crash Tab、组件树 72/256 与 72/2000、属性47/样式52、Web 概览/快照/DOM 13节点、内存面板与分级采样恢复 1000ms 均通过；HAR 与 HAP 构建、`pnpm check` 与模型回归通过。同日完成官方知识库 P0+P1 扩充：bpta 快照 314 份、DevEco 20 份、capabilities 22 份、OpenHarmony 错误码 8 份；故障规则升至 1.1.0（141 条，新增官方复现步骤/影响范围字段），知识、错误码与规则回归通过。该知识覆盖不构成独立准确率或设备验收。剩余风险集中在 API20 真机运行、可归因功耗读数、FD 申请栈、外部非实现作者独立复核、服务卡片系统渲染缺陷，以及 Web 存储内容/资源事件和 260–1200px/100–200% 字体完整矩阵；这些未完成项不解除“待交付”结论。

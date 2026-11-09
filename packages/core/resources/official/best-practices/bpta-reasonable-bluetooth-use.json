@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-reasonable-bluetooth-use",
+  "title": "蓝牙资源合理使用",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-bluetooth-use",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-bluetooth-use.md",
+  "textHash": "49417c706a57bd4af1325362690584e5a5a86abd458fcc9ee58c84156231e738",
+  "acquiredAt": "2026-11-09T03:19:36.717Z",
+  "depth": 3,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-use-of-background-hardware-resources",
+  "text": "# 蓝牙资源合理使用\n\n无长时任务的应用退到后台时，不允许进行蓝牙扫描。\n\n## 约束\n\n应用退到后台时，系统会强制停止扫描；回到前台后，系统将恢复扫描。\n\n## 示例\n\n```screen\nimport { UIAbility } from '@kit.AbilityKit';\nimport { ble } from '@kit.ConnectivityKit';\nimport { hilog } from '@kit.PerformanceAnalysisKit';\nimport { BusinessError } from '@kit.BasicServicesKit';\n\n// ...\nexport default class EntryAbility extends UIAbility {\n  // ...\n  onForeground(): void {\n    try {\n      // Initiate BLE scan and broadcast as required by the service at the foreground\n      ble.startBLEScan([scanFilter], scanOptions);\n      ble.startAdvertising(setting, advData, advResponse);\n    } catch (error) {\n      let err = error as BusinessError;\n      hilog.error(0x000, 'BLE', `startBLEScan or startAdvertising failed, code=${err.code}, message=${err.message}`);\n    }\n  }\n\n  onBackground(): void {\n    try {\n      // Return to the background to stop the BLE scanning and broadcast\n      ble.stopBLEScan();\n      ble.stopAdvertising();\n    } catch (error) {\n      let err = error as BusinessError;\n      hilog.error(0x000, 'BLE', `stopBLEScan or stopAdvertising failed, code=${err.code}, message=${err.message}`);\n    }\n  }\n}\n```\n\n有关蓝牙相关接口的使用，详情可以参考[查找设备](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ble-development-guide)。\n"
+}

@@ -172,7 +172,26 @@ public class HostToolsCheck {
             ui(() -> { service.getClass().getMethod("dependencyInputsChanged").invoke(service); return null; });
             check(eligible(service, run), "lock refresh must not expire a docs report");
             Thread.sleep(2000);
-            click("ohmate.component-preview");
+            // 取消预览后详情可能重建，窄窗下列表也可能被详情替换。优先点击当前可见的
+            // 预览按钮；按钮缺失时再在仍可见的列表中选择同一符号。仍然要求真实点击。
+            var secondFired = new java.util.concurrent.atomic.AtomicBoolean();
+            await("docs detail preview round 2", () -> {
+                if (secondFired.get()) return true;
+                var button = named(root(), "ohmate.component-preview", true);
+                if (button instanceof JButton previewButton && previewButton.isEnabled()) {
+                    previewButton.doClick(0); secondFired.set(true); return true;
+                }
+                var list = (JList<?>) named(root(), "ohmate.document-symbols", true);
+                if (list == null) return false;
+                int index = -1;
+                for (int i = 0; i < list.getModel().getSize(); i++) {
+                    var symbol = (com.google.gson.JsonObject) list.getModel().getElementAt(i);
+                    if (chosen.equals(symbol.get("id").getAsString())) { index = i; break; }
+                }
+                if (index < 0) return false;
+                if (list.getSelectedIndex() != index) list.setSelectedIndex(index);
+                return false;
+            });
             // 先确认第二轮真的开始，避免点击未生效时把初始提示当成终态。
             long started = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
             while (!previewBusyNow(documents)) {
@@ -259,7 +278,17 @@ public class HostToolsCheck {
             mouse(tabs, new Point(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2));
             check(tabs.getSelectedIndex() == 2, "tools tab click"); return true;
         });
-        await("tools tab content displayed", () -> named(root(), "ohmate.settings-environment-check", true) != null);
+        // A delayed settings refresh can restore the previously selected tab after the first click.
+        // Re-click the visible Tools tab and still require its content before continuing.
+        await("tools tab content displayed", () -> {
+            if (named(root(), "ohmate.settings-environment-check", true) != null) return true;
+            var tabs = (JTabbedPane) named(root(), "ohmate.settings-tabs", true);
+            if (tabs != null && tabs.getWidth() > 0 && tabs.getSelectedIndex() != 2) {
+                var bounds = tabs.getBoundsAt(2);
+                mouse(tabs, new Point(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2));
+            }
+            return named(root(), "ohmate.settings-environment-check", true) != null;
+        });
     }
     private static void terminal(String reason, Object task) throws Exception {
         String requestId = ui(() -> (String) task.getClass().getMethod("getRequestId").invoke(task));

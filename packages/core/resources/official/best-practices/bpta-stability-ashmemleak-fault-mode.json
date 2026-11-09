@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-ashmemleak-fault-mode",
+  "title": "ASHMEM内存泄漏故障模式说明",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-ashmemleak-fault-mode",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-ashmemleak-fault-mode.md",
+  "textHash": "5fa27e98e53d9ef9b9718f525f516c96a096144d20759376cb4e33dd7bae0393",
+  "acquiredAt": "2026-11-09T03:19:28.228Z",
+  "depth": 3,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-fault-mode",
+  "text": "# ASHMEM内存泄漏故障模式说明\n\n* **[ASHMEM内存泄漏故障模式概述](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-ashmemleak-fault-mode-overreview)**   \n* **[应用ASHMEM内存泄漏故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-app-ashmemleak-fault-mode)**\n"
+}

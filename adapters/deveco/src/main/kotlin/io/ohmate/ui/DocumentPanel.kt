@@ -406,7 +406,7 @@ internal fun documentContractBody(symbol: JsonObject, data: JsonObject): String 
     val sampleStatus = when (sampleState) {
         "passed" -> WorkbenchText.text("编译通过", "Compilation passed")
         "failed" -> WorkbenchText.text("编译失败", "Compilation failed")
-        "unverified" -> WorkbenchText.text("尚未编译验证", "Not compiled yet")
+        "unverified" -> WorkbenchText.text("尚未编译", "Not compiled")
         else -> WorkbenchText.text("暂无安全调用示例", "No safe invocation example")
     }
     val sampleText = sample?.get("text")?.asString?.takeIf { it.isNotBlank() }

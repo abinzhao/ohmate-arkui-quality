@@ -91,5 +91,5 @@ export function analyzeSize(a: GovernanceAnalysis) {
       if (!comparable) a.missing('构建基线的 product、mode、API、工具版本或归档身份不一致，仅提供描述性差值');
     }
   }
-  a.missing('未验证产物签名、设备安装占用和生产排除行为；不绕过 ReleaseGuard');
+  a.missing('尚未确认产物签名、设备安装占用和生产排除行为；不绕过 ReleaseGuard');
 }

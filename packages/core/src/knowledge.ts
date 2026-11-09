@@ -43,12 +43,21 @@ export class KnowledgeIndex {
       bytes += raw.length;
       if (bytes > 100 * 1024 * 1024) throw Error('KNOWLEDGE_SIZE');
       if (contentHash(raw.toString('utf8')) !== source.hash) throw Error('KNOWLEDGE_HASH');
-      const openHarmony = source.url === 'https://gitee.com/openharmony/docs/raw/master/zh-cn/application-dev/reference/apis-arkdata/errorcode-data-rdb.md';
+      const openHarmony = source.url !== undefined &&
+        /^https:\/\/gitee\.com\/openharmony\/docs\/raw\/master\/zh-cn\/application-dev\/reference\/apis-[a-z0-9-]+\/errorcode-[a-z0-9-]+\.md$/.test(source.url);
       if (source.url !== undefined && !openHarmony && !/^https:\/\/developer\.huawei\.com\/consumer\/cn\/doc\/[a-z0-9/_-]+$/.test(source.url))
         throw Error('KNOWLEDGE_URL');
       if ((openHarmony || source.kind === 'openharmony-reference') &&
         (!openHarmony || source.kind !== 'openharmony-reference' ||
           typeof source.versionScope !== 'string' || !source.versionScope.trim() || source.versionScope.length > 500 ||
+          typeof source.acquiredAt !== 'string' || !Number.isFinite(Date.parse(source.acquiredAt))))
+        throw Error('KNOWLEDGE_SCOPE');
+      if (source.kind === 'official-capability-reference' &&
+        (source.url === undefined ||
+          !/^https:\/\/developer\.huawei\.com\/consumer\/cn\/doc\/doccenter-capabilities\/[a-z0-9_-]+$/.test(source.url)))
+        throw Error('KNOWLEDGE_URL');
+      if (source.kind === 'official-capability-reference' &&
+        (typeof source.versionScope !== 'string' || !source.versionScope.trim() || source.versionScope.length > 500 ||
           typeof source.acquiredAt !== 'string' || !Number.isFinite(Date.parse(source.acquiredAt))))
         throw Error('KNOWLEDGE_SCOPE');
       if (source.decodingIssues !== undefined && (!Array.isArray(source.decodingIssues) ||

@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-dmaleak-fault-mode",
+  "title": "DMA内存泄漏故障模式说明",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-dmaleak-fault-mode",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-dmaleak-fault-mode.md",
+  "textHash": "04e70b7258955999f61cfea127d58e716559df2efbfdafefadde5812f9253021",
+  "acquiredAt": "2026-11-09T03:19:27.977Z",
+  "depth": 3,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-fault-mode",
+  "text": "# DMA内存泄漏故障模式说明\n\n* **[DMA内存泄漏故障模式概述](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-dmaleak-fault-mode-overreview)**   \n* **[应用DMA内存泄漏故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-app-dmaleak-fault-mode)**\n"
+}

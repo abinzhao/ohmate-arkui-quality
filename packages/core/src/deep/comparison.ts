@@ -7,7 +7,7 @@ export interface CaptureComparison {
 /** Compares caller declarations and byte identities, not device authenticity or causal equivalence. */
 export function compareCaptures(operation: 'fd' | 'heap' | 'trace', current: string, baseline: string, identity?: string): CaptureComparison {
   if (identity === undefined) return { status: 'unverified', basis: 'caller-manifest', conditions: [],
-    reasons: ['未提供采集条件清单；前后差异仅作描述统计，不能判断回归或改善'] };
+    reasons: ['未提供采集条件清单；前后差异仅作描述统计，不能判断变差或改善'] };
   const value = JSON.parse(identity);
   const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
   if (!object(value) || value.schema !== 'ohmate.capture-comparison/1' ||

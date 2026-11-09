@@ -279,9 +279,9 @@ export function analyzeQualityProject(analysis: QualityAnalysis, reader: Quality
         `不变色可保留；系统/别名颜色不强制重复，需验证切换与对比度。来源：${themeSource}。`,
         `Invariant colors may remain. System or aliased colors need not be duplicated; verify switching and contrast. Source: ${themeSource}.`,
         'HarmonyOS base/dark color resources; static review risk', 0.75);
-    missing('localization', `${module}: 仅比较默认资源根的 string；复数、媒体、限定词匹配和翻译语义未验证`,
+    missing('localization', `${module}: 仅比较默认资源根的 string；复数、媒体、限定词匹配和翻译语义待确认`,
       `${module}: Only string entries in the default resource root were compared; plurals, media, qualified matching and translation semantics were not verified`);
-    missing('color-modes', `${module}: 仅比较默认资源根固定颜色；图片、别名解析和真机对比度未验证`,
+    missing('color-modes', `${module}: 仅比较默认资源根固定颜色；图片、别名解析和真机对比度待确认`,
       `${module}: Only fixed colors in the default resource root were compared; images, aliases and device contrast were not verified`);
   }
   // 服务卡片：只核对 module.json5 声明与 form_config.json 结构；运行时刷新、尺寸与真机渲染未验证。
@@ -360,12 +360,12 @@ export function analyzeQualityProject(analysis: QualityAnalysis, reader: Quality
           'HarmonyOS form_config.json', 0.9);
     }
   }
-  if (forms.length) missing('component-spec', '服务卡片仅核对声明与表单配置结构；刷新、尺寸适配、预览与真机渲染未验证',
+  if (forms.length) missing('component-spec', '服务卡片仅核对声明与表单配置结构；刷新、尺寸适配、预览与真机渲染待确认',
     'Service cards are limited to declaration and form-config structure; refresh, sizing, preview and device rendering were not verified');
   if (bundleType === 'atomicService') {
     const app = reader.files.find(file => file.file === 'AppScope/app.json5');
     if (app) analysis.checked('component-spec', app.file);
-    missing('component-spec', '元服务按 AppScope/app.json5 的 bundleType 识别；免安装分发、包体预算与上架限制未验证',
+    missing('component-spec', '元服务按 AppScope/app.json5 的 bundleType 识别；免安装分发、包体预算与上架限制待确认',
       'Atomic services are identified by bundleType in AppScope/app.json5; install-free distribution, size budgets and store limits were not verified');
   }
   for (const id of ['dependencies', 'ohpm-size', 'localization', 'color-modes'] as const) {

@@ -80,7 +80,7 @@ export function analyzePrivacy(a: GovernanceAnalysis) {
   }
   for (const d of declarations.filter(d => d.grantMode === 'user_grant')) {
     const snapshot = a.files.find(f => f.file === d.file)!;
-    a.add(snapshot, 'PRIVACY-GRANT-UNVERIFIED', `${d.name} 的授权检查与拒绝/撤回路径尚未验证`,
+    a.add(snapshot, 'PRIVACY-GRANT-UNVERIFIED', `${d.name} 的授权检查与拒绝/撤回路径尚未确认`,
       '逐项验证允许、拒绝、撤回及再次进入；创建授权管理对象不等于处理了授权结果。', undefined, 0.65);
   }
   const disclosed = new Set<string>();

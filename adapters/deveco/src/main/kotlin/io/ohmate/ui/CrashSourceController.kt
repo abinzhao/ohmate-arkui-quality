@@ -78,8 +78,8 @@ class CrashSourceController(private val project: Project, private val service: O
         require(text.toByteArray(Charsets.UTF_8).size <= 512 * 1024) { "源码超过 512 KiB 上限" }
         val line = editor.caretModel.logicalPosition.line + 1
         if (JOptionPane.showConfirmDialog(parent, WorkbenchText.text(
-                "帧 #$frameIndex → $relative:$line\n本次使用所选帧与当前编辑器文本（含未保存修改）重新分析，替换此前源码关联。故障构建匹配仍未验证；模型使用当前设置。",
-                "Frame #$frameIndex → $relative:$line\nReanalyze this frame with the current editor text, including unsaved edits, replacing earlier source associations. Fault-build matching remains unverified; current model settings apply."),
+                "帧 #$frameIndex → $relative:$line\n本次使用所选帧与当前编辑器文本（含未保存修改）重新分析，替换此前源码关联。故障构建对应关系尚待确认；模型使用当前设置。",
+                "Frame #$frameIndex → $relative:$line\nReanalyze this frame with the current editor text, including unsaved edits, replacing earlier source associations. Fault-build correspondence is pending confirmation; current model settings apply."),
                 WorkbenchText.text("关联当前源码并重试", "Associate current source and retry"), JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return
         verify(task, run, false)
         require(document.immutableCharSequence.toString() == text && file.isValid) { "源码已变化，请重新关联" }

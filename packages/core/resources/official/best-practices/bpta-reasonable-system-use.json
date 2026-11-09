@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-reasonable-system-use",
+  "title": "后台系统资源合理使用",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-system-use",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-system-use.md",
+  "textHash": "50c1dd06e78a705b3c25ac0c36390a64f954a05e26f667b9d54bf484462c4f72",
+  "acquiredAt": "2026-11-09T03:19:39.611Z",
+  "depth": 3,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-use-of-background-software-resources",
+  "text": "# 后台系统资源合理使用\n\n无长时任务的应用退至后台后，应释放对应资源，避免阻止系统休眠。\n\n## 约束\n\n接口runningLock.create的type参数BACKGROUND类型已废弃，不建议使用。如果确实需要使用，后台运行时必须主动释放锁。\n\n## 示例\n\n### 应用直接持锁\n\n```screen\nimport { runningLock } from '@kit.BasicServicesKit';\nimport { hilog } from '@kit.PerformanceAnalysisKit';\nimport { BusinessError } from '@kit.BasicServicesKit';\n\n// Return to the background to release the lock\nrunningLock.create('running_lock_test', runningLock.RunningLockType.BACKGROUND_USER_IDLE)\n  .then((lock: runningLock.RunningLock) => {\n    try {\n      lock.unhold();\n    } catch (error) {\n      let err = error as BusinessError;\n      hilog.warn(0x0000, 'testTag', `setColorMode failed, code=${err.code}, message=${err.message}`);\n    }\n  })\n  .catch((err: Error) => {\n    console.error('create running lock failed, err: ' + err);\n  });\n```\n\n有关RunningLock开发相关接口的使用，详情可以参考[RunningLock锁](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/js-apis-runninglock)。\n\n### 系统帮助应用持锁\n\n使用音频资源时，系统会为应用持锁。如果不释放音频资源，会导致系统持锁不释放。因此，应用在后台应主动释放音频资源。\n\n可参考[合理使用音频资源](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-reasonable-audio-use)。\n\n```screen\nimport { UIAbility } from '@kit.AbilityKit';\nimport { audio } from '@kit.AudioKit';\nimport { BusinessError } from '@kit.BasicServicesKit';\n// ...\nlet audioRenderer: audio.AudioRenderer;\n// ...\nexport default class EntryAbility extends UIAbility {\n  // ...\n\n  onForeground(): void {\n    //Apply for the resources required by the system, or reapply for the resources released in onBackground ()\n    audio.createAudioRenderer(audioRendererOptions,(err: BusinessError) => {});\n  }\n\n  onBackground(): void {\n    //Release resources when the UI is invisible\n    audioRenderer.stop((err: BusinessError) => {});\n  }\n}\n```\n"
+}

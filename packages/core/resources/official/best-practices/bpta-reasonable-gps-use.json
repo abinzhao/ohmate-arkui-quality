@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-reasonable-gps-use",
+  "title": "GPS资源合理使用",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-gps-use",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-gps-use.md",
+  "textHash": "3e7efceef42f204b4adfe853e9197acda7d7c41eb9c1d7f7725f999dfe7460ba",
+  "acquiredAt": "2026-11-09T03:19:37.591Z",
+  "depth": 3,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-use-of-background-hardware-resources",
+  "text": "# GPS资源合理使用\n\n未申请长时任务的应用退到后台时，禁止使用定位服务。\n\n## 约束\n\n未申请长时任务的应用退到后台后，系统会强制停止其定位请求。\n\n## 示例\n\n```typescript\nimport { UIAbility } from '@kit.AbilityKit';\nimport { geoLocationManager } from '@kit.LocationKit';\nimport { hilog } from '@kit.PerformanceAnalysisKit';\nimport { BusinessError } from '@kit.BasicServicesKit';\n\n// ...\n\nexport default class EntryAbility extends UIAbility {\n  // ...\n  onForeground(): void {\n    // Create a location request based on service requirements at the foreground\n    let requestInfo: geoLocationManager.LocationRequest = {\n      'priority': geoLocationManager.LocationRequestPriority.ACCURACY,\n      'timeInterval': 0,\n      'distanceInterval': 0,\n      'maxAccuracy': 0\n    };\n    let locationChange = (location: geoLocationManager.Location): void => {\n      console.log('locationChanger:data:' + JSON.stringify(location));\n    };\n    try {\n      //The change of the listening position\n      geoLocationManager.on('locationChange', requestInfo, locationChange);\n    } catch (error) {\n      let err = error as BusinessError;\n      hilog.warn(0x000, 'testTag', `geoLocationManager on failed, code=${err.code}, message=${err.message}`);\n    }\n  }\n\n  onBackground(): void {\n    try {\n      //The backstage cancels the listening\n      geoLocationManager.off('locationChange', locationChange);\n    } catch (error) {\n      let err = error as BusinessError;\n      hilog.warn(0x000, 'testTag', `geoLocationManager off failed, code=${err.code}, message=${err.message}`);\n    }\n  }\n}\n```\n"
+}

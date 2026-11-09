@@ -13,11 +13,11 @@ export interface EnvironmentPresetValues {
 export function createDefaultEnvironments(values: EnvironmentPresetValues): EnvironmentDefinition[] {
   return [
     {
-      id: 'test', label: '测试', kind: 'test', description: '本地或测试集群',
+      id: 'test', label: '测试环境', kind: 'test', description: '本地或测试集群',
       values: values.test.slice(), editableKeys: values.test.map((entry: ConfigEntry) => entry.key)
     },
     {
-      id: 'staging', label: '预发', kind: 'staging', description: '预发验证环境',
+      id: 'staging', label: '预发环境', kind: 'staging', description: '预发环境',
       values: values.staging.slice(), editableKeys: values.staging.map((entry: ConfigEntry) => entry.key)
     },
     {

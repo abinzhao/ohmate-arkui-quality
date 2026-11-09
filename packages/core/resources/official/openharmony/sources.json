@@ -6,5 +6,61 @@
     "acquiredAt": "2026-11-02T07:03:42.852Z",
     "textHash": "43dfbb99e642ac744e5794dcb7916f92811c6953344a47bd89b6e5e568bfcf99",
     "versionScope": "OpenHarmony docs master 文档快照；未声明固定发布版本，未逐项核对 HarmonyOS API26；使用前核对目标 SDK。"
+  },
+  {
+    "slug": "errorcode-ability",
+    "title": "元能力子系统错误码",
+    "url": "https://gitee.com/openharmony/docs/raw/master/zh-cn/application-dev/reference/apis-ability-kit/errorcode-ability.md",
+    "acquiredAt": "2026-11-09T03:21:50.552Z",
+    "textHash": "7a3e8189e9fe45835645d71065c6d35e051d633a5a352f162ab1ad38b5aba666",
+    "versionScope": "OpenHarmony docs master 文档快照；未声明固定发布版本，未逐项核对 HarmonyOS API26；使用前核对目标 SDK。"
+  },
+  {
+    "slug": "errorcode-filemanagement",
+    "title": "文件管理错误码",
+    "url": "https://gitee.com/openharmony/docs/raw/master/zh-cn/application-dev/reference/apis-core-file-kit/errorcode-filemanagement.md",
+    "acquiredAt": "2026-11-09T03:21:50.092Z",
+    "textHash": "77adc6ded54c61bc518859bb66715ca3da7aef2670c58a5fe1e5dcfbaeb8ec4a",
+    "versionScope": "OpenHarmony docs master 文档快照；未声明固定发布版本，未逐项核对 HarmonyOS API26；使用前核对目标 SDK。"
+  },
+  {
+    "slug": "errorcode-net-connection",
+    "title": "网络连接管理错误码",
+    "url": "https://gitee.com/openharmony/docs/raw/master/zh-cn/application-dev/reference/apis-network-kit/errorcode-net-connection.md",
+    "acquiredAt": "2026-11-09T03:21:49.533Z",
+    "textHash": "2ac00cc06dfc2a0d5245a65ad621a28a096c58b68e85ab2ff596fad073cc5ed6",
+    "versionScope": "OpenHarmony docs master 文档快照；未声明固定发布版本，未逐项核对 HarmonyOS API26；使用前核对目标 SDK。"
+  },
+  {
+    "slug": "errorcode-net-http",
+    "title": "HTTP错误码",
+    "url": "https://gitee.com/openharmony/docs/raw/master/zh-cn/application-dev/reference/apis-network-kit/errorcode-net-http.md",
+    "acquiredAt": "2026-11-09T03:21:48.817Z",
+    "textHash": "4fab656d4eef51a28f66ac07a982dc02c657bfb67b10ab85b368825aff37ae11",
+    "versionScope": "OpenHarmony docs master 文档快照；未声明固定发布版本，未逐项核对 HarmonyOS API26；使用前核对目标 SDK。"
+  },
+  {
+    "slug": "errorcode-net-socket",
+    "title": "Socket错误码",
+    "url": "https://gitee.com/openharmony/docs/raw/master/zh-cn/application-dev/reference/apis-network-kit/errorcode-net-socket.md",
+    "acquiredAt": "2026-11-09T03:21:49.185Z",
+    "textHash": "3098e07b11a6ea9b1b674022ab9db951c6e56580d6f6a6c2ad5e5352f308cf5a",
+    "versionScope": "OpenHarmony docs master 文档快照；未声明固定发布版本，未逐项核对 HarmonyOS API26；使用前核对目标 SDK。"
+  },
+  {
+    "slug": "errorcode-preferences",
+    "title": "用户首选项错误码",
+    "url": "https://gitee.com/openharmony/docs/raw/master/zh-cn/application-dev/reference/apis-arkdata/errorcode-preferences.md",
+    "acquiredAt": "2026-11-09T03:21:50.923Z",
+    "textHash": "e5f0a922236f801d5463d0a611614249599e8da6b157cb2aacfe55347f514f49",
+    "versionScope": "OpenHarmony docs master 文档快照；未声明固定发布版本，未逐项核对 HarmonyOS API26；使用前核对目标 SDK。"
+  },
+  {
+    "slug": "errorcode-webview",
+    "title": "Webview错误码",
+    "url": "https://gitee.com/openharmony/docs/raw/master/zh-cn/application-dev/reference/apis-arkweb/errorcode-webview.md",
+    "acquiredAt": "2026-11-09T03:21:51.311Z",
+    "textHash": "2f6bc798978a18883b21b72b843aed67b11ddd7951be0a80312fda3798cb2142",
+    "versionScope": "OpenHarmony docs master 文档快照；未声明固定发布版本，未逐项核对 HarmonyOS API26；使用前核对目标 SDK。"
   }
 ]

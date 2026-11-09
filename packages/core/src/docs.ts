@@ -82,7 +82,7 @@ const DOCS_LABELS = {
     pageRoute: '路由', pageModule: '模块', pageEntry: '入口组件', pageComponents: '使用组件', pageFile: '页面文件',
     pageMissing: '缺失项', noPages: '未在 main_pages 或 @Entry 中发现页面', noCards: '未发现服务卡片声明',
     cardName: '名称', cardSrc: '卡片页面', cardDimensions: '尺寸', cardDefault: '默认尺寸', cardUi: 'UI 语法',
-    cardConfig: '卡片配置', cardIssues: '结构检查', cardScope: '仅核对声明、配置字段与源码存在性；刷新、尺寸适配、预览与真机渲染未验证。',
+    cardConfig: '卡片配置', cardIssues: '结构检查', cardScope: '仅核对声明、配置字段与源码存在性；刷新、尺寸适配、预览与真机渲染待确认。',
     moduleGraph: '模块依赖图', packageDistribution: '依赖来源分布', packageList: '锁定依赖', dependencyIssues: '依赖风险',
     dependencyScope: '依赖分析只读取工程声明与已读锁文件；未查询远端漏洞库，也未执行 ohpm。',
     modulesCount: '模块', localEdges: '本地依赖', packagesCount: '锁定包', issuesCount: '待核对',

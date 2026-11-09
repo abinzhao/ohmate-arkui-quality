@@ -3,7 +3,7 @@
     {
       "name": "OhmateValidationForm",
       "description": "$string:module_desc",
-      "src": "ets/widget/pages/WidgetCard.ets",
+      "src": "./ets/widget/pages/WidgetCard.ets",
       "uiSyntax": "arkts",
       "window": {
         "designWidth": 720,

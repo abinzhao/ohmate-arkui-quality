@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-reasonable-position-navigation-use",
+  "title": "后台定位导航服务合理使用",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-position-navigation-use",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-position-navigation-use.md",
+  "textHash": "56342c28eaf011b78ec4b51b1901afb856a1a75c706ee03f1e2362f46f2ff2df",
+  "acquiredAt": "2026-11-09T03:19:39.348Z",
+  "depth": 3,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-use-of-background-software-resources",
+  "text": "# 后台定位导航服务合理使用\n\n使用定位导航服务时，申请长时任务的应用需设置正确应用场景。\n\n## 约束\n\n不涉及\n\n## 示例\n\n应用可以使用被动定位：\n\n方式1：\n\n```typescript\nimport { geoLocationManager } from '@kit.LocationKit';\n\nlet requestInfo: geoLocationManager.LocationRequest = {\n  'scenario': geoLocationManager.LocationRequestScenario.NO_POWER,\n  'timeInterval': 0,\n  'distanceInterval': 0,\n  'maxAccuracy': 0\n};\n```\n\n方式2：\n\n```typescript\nimport { geoLocationManager } from '@kit.LocationKit';\n\nlet requestInfo: geoLocationManager.LocationRequest = {\n  'priority': geoLocationManager.LocationRequestPriority.LOW_POWER,\n  'timeInterval': 0,\n  'distanceInterval': 0,\n  'maxAccuracy': 0\n};\n```\n\n有关定位服务开发相关接口的使用，详情可以参考[Location Kit（位置服务）](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/location-kit)。\n"
+}

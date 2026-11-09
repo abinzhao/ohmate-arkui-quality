@@ -112,6 +112,31 @@ test('rule library has 50+ distinct mechanisms, complete fields and reproducible
   assert.ok(library.rules.filter(r => r.examples.some(e => e.kind === 'official-case')).length >= 7,
     'published official log excerpts must retain source identity separately from synthetic examples');
 });
+test('official procedure references bind to current official snapshot hashes', async () => {
+  const library = core.faultRuleLibrary();
+  const catalogs = [];
+  for (const directory of ['best-practices', 'deveco', 'capabilities', 'openharmony']) {
+    const catalog = JSON.parse(await fs.readFile(`packages/core/resources/official/${directory}/sources.json`, 'utf8'));
+    for (const item of catalog) catalogs.push(item);
+  }
+  const byUrl = new Map(catalogs.map(item => [item.url, item.textHash]));
+  const officialRules = library.rules.filter(rule => rule.tags.includes('official'));
+  assert.ok(officialRules.length >= 10);
+  for (const rule of officialRules) {
+    assert.ok(Array.isArray(rule.reproduce), rule.id);
+    assert.ok(Array.isArray(rule.impactScope), rule.id);
+    assert.ok(rule.references.length, rule.id);
+    for (const reference of rule.references) {
+      if (!reference.source.startsWith('https://developer.huawei.com/consumer/cn/doc/')) continue;
+      assert.ok(byUrl.has(reference.source), `${rule.id}: ${reference.source}`);
+      assert.equal(reference.contentHash, byUrl.get(reference.source), `${rule.id}: ${reference.source}`);
+    }
+  }
+  const markdown = core.renderFaultRulesMarkdown(library);
+  assert.match(markdown, /复现步骤：/);
+  assert.match(markdown, /影响范围：/);
+  assert.match(markdown, /官方来源未提供复现步骤/);
+});
 test('team rules are validated and cannot replace built-ins or claim an automatic detector', () => {
   assert.equal(typeof core.faultRuleLibrary, 'function');
   const base = core.faultRuleLibrary();

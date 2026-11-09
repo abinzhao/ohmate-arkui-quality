@@ -154,7 +154,7 @@ export function analyzePower(a: GovernanceAnalysis) {
     }).filter(e => e.bundle === c.bundle && (!Number.isFinite(start) ||
       Date.parse(e.at) >= start && Date.parse(e.at) <= start + Number(c.durationSeconds) * 1000));
     if (!Number.isFinite(start)) a.missing('未提供采集窗口 startedAt，事件时间范围未核验');
-    if (c.emulator) a.missing('模拟器事件不能替代真机功耗验收');
+    if (c.emulator) a.missing('模拟器事件不能替代真机功耗确认');
     return { conditions: c, events, trace: r.trace, energyMwh: r.energyMwh === undefined ? undefined : count(r.energyMwh),
       measurement: r.measurement === undefined ? undefined : string(r.measurement) };
   };

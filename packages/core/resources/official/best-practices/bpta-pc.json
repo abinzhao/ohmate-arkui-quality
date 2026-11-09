@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-pc",
+  "title": "电脑",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-pc",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-pc.md",
+  "textHash": "f70618590126781fef8bdd5fc3d40b448da760436e8b0d88bf2e43935e291263",
+  "acquiredAt": "2026-11-09T03:51:49.245Z",
+  "depth": 3,
+  "parent": null,
+  "text": "# 电脑\n\n* **[电脑应用开发](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-pc-guide)**   \n* **[折叠电脑应用开发](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-mate-book-fold)**\n"
+}

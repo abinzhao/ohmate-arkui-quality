@@ -87,6 +87,6 @@ export function analyzeAccessibility(a: GovernanceAnalysis) {
   if (matrix.length > 10000) a.missing('体验矩阵超过10000组合，仅输出前10000项');
   a.result.details = { matrix: matrix.slice(0, 10000) };
   a.section('体验核对矩阵', ['页面', '语言', '主题', '字体', '输入', '状态'],
-    matrix.map(m => [m.page, m.locale, m.theme, m.font, m.input, '未验证']));
+    matrix.map(m => [m.page, m.locale, m.theme, m.font, m.input, '待确认']));
   a.missing('静态检查不能证明读屏顺序、焦点移动、真实对比度和RTL布局；需要在 DevEco/设备执行体验矩阵');
 }

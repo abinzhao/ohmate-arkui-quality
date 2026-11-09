@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-jsvm-oom-fault-mode-description",
+  "title": "JSVM OOM故障模式说明",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-jsvm-oom-fault-mode-description",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-jsvm-oom-fault-mode-description.md",
+  "textHash": "064a808cfc22fe9606bdd2c4c4e26d6ba7d98ac128ec7f8935a105ec24ef9d09",
+  "acquiredAt": "2026-11-09T03:19:29.363Z",
+  "depth": 3,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-fault-mode",
+  "text": "# JSVM OOM故障模式说明\n\n* **[JSVM OOM故障模式概述](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-overview-of-jsvm-oom-fault-modes)**   \n* **[JS对象被Native持有导致内存泄漏故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-jsvm-oom-js-object-held-by-native)**   \n* **[JS对象长期被JS持有导致内存泄漏故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-jsvm-oom-js-object-held-by-js-object)**\n"
+}

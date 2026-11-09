@@ -37,7 +37,7 @@ const rows: [string, string, string, string, string, string, string][] = [
   ['ARKUI-DISAPPEAR-ASYNC', '异步销毁延长组件存活', 'lifecycle', 'aboutToDisappear 声明 async', 'Promise 闭包可能保留组件直至异步操作结束', '异步任务归属可取消的服务，销毁同步断开引用', 'bpta-stability-leak-opt'],
   ['ARKUI-UNSUPPORTED-COMMON-ATTRIBUTE', '通用属性不被组件支持', 'attributes', '属性在 CommonMethod 存在，但实际 SDK 组件继承图明确不支持', '组件属性契约不兼容', '移到支持属性的子组件，编译并验证实际效果', 'bpta-ui-component-performance-optimization'],
   ['OHPM-DUPLICATE-VERSIONS', '同依赖多个锁定版本', 'ohpm', '已读 oh-package-lock 的同名包存在不同 version', '重复打包和运行时契约不一致的可能性增加', '核对兼容性后统一版本，不据此认定已发生 Crash', 'bpta-memory-optimization'],
-  ['OHPM-LOCAL-CYCLE', '本地模块循环依赖', 'ohpm', 'file: 模块有向图存在回到起点的路径', '初始化顺序与模块职责耦合', '按公共接口解除循环，补充初始化回归', 'bpta-scenario-stability-jscrash']
+  ['OHPM-LOCAL-CYCLE', '本地模块循环依赖', 'ohpm', 'file: 模块有向图存在回到起点的路径', '初始化顺序与模块职责耦合', '按公共接口解除循环，补充初始化检查', 'bpta-scenario-stability-jscrash']
 ];
 export const STATIC_FAULT_RULES: FaultRule[] = rows.map(([id, title, tag, pattern, rootCause, fix, slug]) => {
   const src = sources.find(s => s.slug === slug);
@@ -46,7 +46,8 @@ export const STATIC_FAULT_RULES: FaultRule[] = rows.map(([id, title, tag, patter
     classification: 'static-risk', detector: id, tags: [tag], phenomenon: title,
     triggerConditions: [pattern], rootCause, locate: ['定位报告中的原始源码范围，核对实际 SDK 和完整调用上下文',
       '同场景采集 Trace/堆快照或编译诊断；静态线索不等于实际性能或根因已确认'],
-    fix: [fix], codeFeatures: [{ kind: 'ast', pattern }],
+    fix: [fix], reproduce: [], impactScope: [],
+    codeFeatures: [{ kind: 'ast', pattern }],
     osVersions: 'HarmonyOS ArkUI V1/V2；SDK 依赖项以扫描报告读取的声明版本为准，API20 真机兼容需单独验证',
     severity: 'medium', references: [{ source: src.url, contentHash: src.textHash, section: src.title }],
     examples: [] };

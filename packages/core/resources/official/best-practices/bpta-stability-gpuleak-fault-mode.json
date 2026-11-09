@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-gpuleak-fault-mode",
+  "title": "GPU内存泄漏故障模式说明",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-gpuleak-fault-mode",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-gpuleak-fault-mode.md",
+  "textHash": "21beaec4a3fa42f8620f179fbc5ab8ae5af8ca378a2a7aed0387a774d29d365f",
+  "acquiredAt": "2026-11-09T03:19:28.529Z",
+  "depth": 3,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-fault-mode",
+  "text": "# GPU内存泄漏故障模式说明\n\n* **[GPU内存泄漏故障模式概述](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-gpuleak-fault-mode-overreview)**   \n* **[单应用自渲染GPU内存泄漏故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-gpuleak-self-rendering-fault-mode)**\n"
+}

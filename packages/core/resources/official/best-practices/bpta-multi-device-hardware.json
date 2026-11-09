@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-multi-device-hardware",
+  "title": "特殊界面布局场景",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-hardware",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-hardware.md",
+  "textHash": "dcfcdb03d134555f1168dcfc5a2cbd6d654c8d3274163ef578c18e7fcecc5a94",
+  "acquiredAt": "2026-11-09T04:05:33.024Z",
+  "depth": 3,
+  "parent": null,
+  "text": "# 特殊界面布局场景\n\n* **[折叠屏悬停态](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-folded-hover)**   \n* **[Web响应式布局](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-web-adaptation)**\n"
+}

@@ -51,6 +51,35 @@ export async function buildKnowledge(root, out) {
       url: item.url, acquiredAt: item.acquiredAt, body: gzipSync(text, { level: 9 }).toString('base64') });
     documents++;
   }
+  // HarmonyOS capability guides are official detection and log-specification references.
+  const capabilities = path.join(root, 'packages/core/resources/official/capabilities');
+  const capabilityCatalog = JSON.parse(await fs.readFile(path.join(capabilities, 'sources.json'), 'utf8'));
+  if (!Array.isArray(capabilityCatalog)) throw Error('KNOWLEDGE_OFFICIAL_PATH');
+  const capabilitySeen = new Set();
+  for (const item of capabilityCatalog) {
+    if (!/^[a-z0-9_-]+$/.test(item.slug) || capabilitySeen.has(item.slug) ||
+      item.url !== `https://developer.huawei.com/consumer/cn/doc/doccenter-capabilities/${item.slug}`)
+      throw Error('KNOWLEDGE_OFFICIAL_PATH');
+    capabilitySeen.add(item.slug);
+    const file = path.join(capabilities, `${item.slug}.json`);
+    if (!(await fs.lstat(file)).isFile()) throw Error('KNOWLEDGE_OFFICIAL_FILE');
+    const capture = JSON.parse(await fs.readFile(file, 'utf8')), text = capture.text;
+    if (typeof text !== 'string' || text.includes('\uFFFD')) throw Error('KNOWLEDGE_OFFICIAL_BODY');
+    const hash = digest(text);
+    if (capture.url !== item.url || capture.title !== item.title || capture.textHash !== hash || item.textHash !== hash ||
+      capture.acquiredAt !== item.acquiredAt || !Number.isFinite(Date.parse(item.acquiredAt)) ||
+      typeof item.versionScope !== 'string' || !item.versionScope.trim() || item.versionScope.length > 500 ||
+      capture.versionScope !== item.versionScope) throw Error('KNOWLEDGE_OFFICIAL_HASH');
+    const evaluationExposure = holdout.urls.includes(item.url) || heldOut(text, hash);
+    if (evaluationExposure) exposed++;
+    bytes += Buffer.byteLength(text);
+    if (Buffer.byteLength(text) > 4 * 1024 * 1024 || bytes > 100 * 1024 * 1024) throw Error('KNOWLEDGE_SIZE');
+    const relative = `official/capabilities/${item.slug}.md`;
+    sources.set(`official:${hash}`, { paths: [relative], hash, kind: 'official-capability-reference',
+      url: item.url, acquiredAt: item.acquiredAt, versionScope: item.versionScope,
+      evaluationExposure, body: gzipSync(text, { level: 9 }).toString('base64') });
+    documents++;
+  }
   const practiceCatalog = JSON.parse(await fs.readFile(path.join(bestPractices, 'sources.json'), 'utf8'));
   const seen = new Set();
   for (const item of practiceCatalog) {
@@ -62,15 +91,19 @@ export async function buildKnowledge(root, out) {
     if (!(await fs.lstat(file)).isFile()) throw Error('KNOWLEDGE_OFFICIAL_FILE');
     const capture = JSON.parse(await fs.readFile(file, 'utf8')), text = capture.text;
     if (typeof text !== 'string') throw Error('KNOWLEDGE_OFFICIAL_BODY');
-    const hash = digest(text);
+    const hash = digest(text), relative = `official/best-practices/${item.slug}.md`;
     if (capture.url !== item.url || capture.title !== item.title || capture.textHash !== hash || item.textHash !== hash ||
       !Number.isFinite(Date.parse(item.acquiredAt))) throw Error('KNOWLEDGE_OFFICIAL_HASH');
+    const decodingIssues = Array.isArray(capture.decodingIssues) ? capture.decodingIssues : undefined;
+    if (decodingIssues && (!decodingIssues.length || decodingIssues.some(issue =>
+      !issue || issue.path !== relative || !/^[a-f0-9]{64}$/.test(issue.rawHash)))) throw Error('KNOWLEDGE_OFFICIAL_BODY');
     const evaluationExposure = holdout.urls.includes(item.url) || heldOut(text, hash);
     if (evaluationExposure) exposed++;
     bytes += Buffer.byteLength(text);
     if (Buffer.byteLength(text) > 4 * 1024 * 1024 || bytes > 100 * 1024 * 1024) throw Error('KNOWLEDGE_SIZE');
-    sources.set(`official:${hash}`, { paths: [`official/best-practices/${item.slug}.md`], hash,
-      kind: 'official-reference', url: item.url, acquiredAt: item.acquiredAt, evaluationExposure, body: gzipSync(text, { level: 9 }).toString('base64') });
+    sources.set(`official:${hash}`, { paths: [relative], hash,
+      kind: 'official-reference', url: item.url, acquiredAt: item.acquiredAt, evaluationExposure,
+      ...(decodingIssues ? { decodingIssues } : {}), body: gzipSync(text, { level: 9 }).toString('base64') });
     documents++;
   }
   // OpenHarmony captures are supplements, not version-verified HarmonyOS SDK documentation.
@@ -78,8 +111,9 @@ export async function buildKnowledge(root, out) {
   const supplementCatalog = JSON.parse(await fs.readFile(path.join(openHarmony, 'sources.json'), 'utf8'));
   if (!Array.isArray(supplementCatalog)) throw Error('KNOWLEDGE_OFFICIAL_PATH');
   for (const item of supplementCatalog) {
-    if (item.slug !== 'errorcode-data-rdb' || seen.has(item.slug) ||
-      item.url !== 'https://gitee.com/openharmony/docs/raw/master/zh-cn/application-dev/reference/apis-arkdata/errorcode-data-rdb.md')
+    if (!/^errorcode-[a-z0-9-]+$/.test(item.slug) || seen.has(item.slug) ||
+      !/^https:\/\/gitee\.com\/openharmony\/docs\/raw\/master\/zh-cn\/application-dev\/reference\/apis-[a-z0-9-]+\/errorcode-[a-z0-9-]+\.md$/.test(item.url) ||
+      item.url.split('/').at(-1) !== `${item.slug}.md`)
       throw Error('KNOWLEDGE_OFFICIAL_PATH');
     seen.add(item.slug);
     const file = path.join(openHarmony, `${item.slug}.json`);

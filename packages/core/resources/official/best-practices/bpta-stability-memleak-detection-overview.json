@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-memleak-detection-overview",
+  "title": "内存泄漏类问题检测方法",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-detection-overview",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-detection-overview.md",
+  "textHash": "5be254aea0c6580b439fadf83f2766baae0215624594e54295493b25531c7c4a",
+  "acquiredAt": "2026-11-09T03:19:26.063Z",
+  "depth": 3,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-leak-detection",
+  "text": "# 内存泄漏类问题检测方法\n\n* **[内存泄漏类问题检测方法概述](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-mem-leak-detection-overview)**   \n* **[JS内存泄漏问题检测方法](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-js-memleak-detection)**   \n* **[Native内存泄漏问题检测方法](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-native-memleak-detection)**   \n* **[JsLeakWatcher开发实践](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-js-leak-watcher)**   \n* **[内存泄漏定制能力开放使用指导](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-malloc-dispatch-table)**\n"
+}

@@ -353,8 +353,8 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         val counts = when (type) {
             "scan" -> run?.getAsJsonArray("findings")?.let { WorkbenchText.text("${it.size()} 条风险线索", "${it.size()} findings") }
             "docs" -> data?.getAsJsonArray("symbols")?.let { WorkbenchText.text("${it.size()} 个契约", "${it.size()} contracts") }
-            "crash" -> data?.getAsJsonArray("candidates")?.let { WorkbenchText.text("${it.size()} 个规则候选，非已验证根因",
-                "${it.size()} rule candidates, not verified root causes") }
+            "crash" -> data?.getAsJsonArray("candidates")?.let { WorkbenchText.text("${it.size()} 条规则建议，需结合现场确认",
+                "${it.size()} rule suggestions; on-site confirmation required") }
             "context" -> data?.getAsJsonArray("modules")?.let { WorkbenchText.text("${it.size()} 个模块", "${it.size()} modules") }
             "integration" -> data?.getAsJsonArray("files")?.let { WorkbenchText.text("${it.size()} 个计划文件变更", "${it.size()} planned file changes") }
             else -> null
@@ -498,7 +498,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
                         "规则匹配置信度：${QualityPresentation.value(candidate, "confidence")}（未校准概率）",
                         "Rule-match confidence: ${QualityPresentation.value(candidate, "confidence")} (not a calibrated probability)")) +
                         listOf("cause" to WorkbenchText.text("原因", "Cause"), "fix" to WorkbenchText.text("建议", "Suggestion"),
-                            "verify" to WorkbenchText.text("验证", "Verification")).joinToString("") { (key, label) ->
+                            "verify" to WorkbenchText.text("确认", "Confirmation")).joinToString("") { (key, label) ->
                             QualityPresentation.paragraph("$label: ${WorkbenchText.localize(QualityPresentation.value(pattern, key))}")
                         } +
                         QualityPresentation.paragraph("${WorkbenchText.text("Evidence 引用", "Evidence references")}: ${QualityPresentation.value(candidate, "evidenceIds")}") +
@@ -537,8 +537,8 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         val top = data.get("top1")?.takeIf { it.isJsonObject }?.asJsonObject?.getAsJsonObject("pattern")
         val topBody = top?.let {
             QualityPresentation.section(if (QualityPresentation.value(ai, "status") == "completed")
-                WorkbenchText.text("模型 Top1 · 待现场验证", "Model Top1 · Pending on-site verification")
-                else WorkbenchText.text("规则首选候选 · 无模型 Top1", "Preferred rule candidate · No model Top1"),
+                WorkbenchText.text("模型建议 · 需现场确认", "Model suggestion · On-site confirmation required")
+                else WorkbenchText.text("规则建议 · 未使用模型", "Rule suggestion · Model not used"),
                 QualityPresentation.paragraph(WorkbenchText.localize(QualityPresentation.value(it, "name"))) +
                     QualityPresentation.paragraph("${WorkbenchText.text("判断范围", "Assessment scope")}: ${QualityPresentation.value(data, "diagnosisScope")}"))
         }.orEmpty()
@@ -551,11 +551,11 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         return QualityPresentation.section(WorkbenchText.text("日志事实 · 原文", "Log facts · Original"), factsBody) +
             freezeBody + topBody +
             (if (sourceBody.isBlank()) "" else QualityPresentation.section(WorkbenchText.text(
-                "用户关联的当前源码 · 故障构建匹配未验证", "User-associated current source · Fault-build match unverified"), sourceBody)) +
+                "用户关联的当前源码 · 故障构建对应关系待确认", "User-associated current source · Fault-build correspondence pending confirmation"), sourceBody)) +
             (if (issue == null) "" else QualityPresentation.section(WorkbenchText.text("Debug Kit 问题包", "Debug Kit issue archive"), issueBody)) +
             (if (timeline.isBlank()) "" else QualityPresentation.section(WorkbenchText.text("崩溃前时间线", "Pre-crash timeline"), QualityPresentation.code(timeline))) +
-            QualityPresentation.section(WorkbenchText.text("知识候选", "Knowledge candidates"), candidates.ifBlank {
-                QualityPresentation.paragraph(WorkbenchText.text("没有确定的知识候选；请检查缺失说明。", "No confirmed knowledge candidate. Review the missing evidence.")) }) +
+            QualityPresentation.section(WorkbenchText.text("相关知识", "Related knowledge"), candidates.ifBlank {
+                QualityPresentation.paragraph(WorkbenchText.text("没有匹配的知识资料；请检查缺失说明。", "No matching knowledge. Review the missing evidence.")) }) +
             QualityPresentation.section(WorkbenchText.text("模型判断", "Model assessment"),
                 QualityPresentation.paragraph(WorkbenchText.localize(QualityPresentation.value(ai, "status"))) +
                     QualityPresentation.paragraph(WorkbenchText.localize(QualityPresentation.value(output, "explanation").ifBlank {
@@ -564,8 +564,8 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
                 QualityPresentation.paragraph(QualityPresentation.value(association, "status")) +
                     QualityPresentation.code(QualityPresentation.value(association, "missing"))) +
             QualityPresentation.paragraph(WorkbenchText.text(
-                "规则候选与模型建议不是已验证根因；Native 信号只确定故障类别，业务责任仍需现场证据。",
-                "Rule candidates and model suggestions are not verified root causes. Native signals identify fault categories, not business responsibility."))
+                "规则建议与模型建议均需结合现场证据确认；Native 信号只确定故障类别，业务责任仍需现场证据。",
+                "Rule and model suggestions require on-site confirmation. Native signals identify fault categories, not business responsibility."))
     }
     private fun localizeMarkdown(text: String): String {
         var code = false

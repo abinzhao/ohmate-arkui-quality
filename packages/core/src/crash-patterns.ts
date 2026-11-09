@@ -113,7 +113,7 @@ export const PATTERNS: FaultPattern[] = [
     name, version: 'HarmonyOS 6.0.0+; 具体 API 版本需结合调用核对',
     trigger: { errorName, message }, required: ['errorName', 'message', 'frames'], exclusions: ['错误类型不一致', '完整消息未匹配', '缺少崩溃帧'],
     ...(id === 'JS-PROTOTYPE' ? { acceptedErrorNames: ['TypeError', 'ReferenceError'] } : {}),
-    cause: name, fix, verify: '复现相同输入和调用路径，加入有效/无效边界回归，确认无同类 faultlog；不吞掉异常制造通过',
+    cause: name, fix, verify: '复现相同输入和调用路径，加入有效/无效边界复测，确认无同类 faultlog；不吞掉异常制造通过',
     source: { ...(id === 'JS-PROTOTYPE' ? JS_CASE_SOURCE : JS_SOURCE), section: `${errorName} / ${name}` },
     positive: { family: 'js' as const, errorName, message: sample, frames: [{ raw: 'at example (entry/src/main/ets/pages/Index.ets:12:4)' }], timeline: [] },
     negative: { family: 'js' as const, errorName: 'UnmatchedError', message: sample, frames: [{ raw: 'at example' }], timeline: [] }
@@ -161,7 +161,7 @@ export const PATTERNS: FaultPattern[] = [
     required: ['detector', 'detectorMessage', 'frames'],
     exclusions: ['缺少检测器头', '问题概述不匹配', '缺少违规访问栈', '不以申请/释放栈替代违规访问栈'],
     cause: name, fix,
-    verify: '保留违规访问/申请/释放栈和对应符号，修复后复跑触发路径；采样未命中不能证明已消除，增加ASan/HWASan边界回归',
+    verify: '保留违规访问/申请/释放栈和对应符号，修复后复跑触发路径；采样未命中不能证明已消除，增加ASan/HWASan边界复测',
     source: { ...GWP_SOURCE, section: `1 / 5 / 7 · ${label}` },
     positive: { family: 'native' as const, detector: 'GWP-ASan', detectorMessage: `${label} at 0x1234 by thread 7 here:`,
       frames: [{ raw: '#0 0x5678 (/data/libsample.so+0x20)' }], timeline: [] },
@@ -196,7 +196,7 @@ export const PATTERNS: FaultPattern[] = [
     trigger: { signal, signalCode }, required: ['signal', 'signalCode', 'frames'],
     exclusions: ['信号或 si_code 不一致', '缺少故障线程帧', '仅模块名不能确定原始责任'],
     cause: `${name}；这是操作系统故障分类，原始业务责任需要现场证据`, fix,
-    verify: '用匹配 BuildId 的符号和现场指令复核；修复后复跑触发路径和边界场景，内存问题增加检测器回归',
+    verify: '用匹配 BuildId 的符号和现场指令复核；修复后复跑触发路径和边界场景，内存问题增加检测器复测',
     source: { ...NATIVE_SOURCE, section: `${signal}/${signalCode}` },
     positive: { family: 'native' as const, signal, signalCode, frames: [{ raw: '#00 pc 000000 libexample.so' }], timeline: [] },
     negative: { family: 'native' as const, signal, signalCode: 'SI_UNKNOWN', frames: [{ raw: '#00 pc 000000 libexample.so' }], timeline: [] }

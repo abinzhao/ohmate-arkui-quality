@@ -57,8 +57,8 @@ function crashCoverage(run: QualityRun, data: CrashData): TaskCoverage[] {
   return [
     { id: 'facts', label: '日志事实', status: Object.keys(facts).length ? 'checked' : 'missing',
       findingIds: [], missing: Object.keys(facts).length ? [] : ['未解析到日志事实'] },
-    { id: 'mechanism', label: '机制候选', status: candidates.length ? 'checked' : 'partial',
-      findingIds: [], missing: candidates.length ? [] : ['没有匹配的机制候选'] },
+    { id: 'mechanism', label: '可能机制', status: candidates.length ? 'checked' : 'partial',
+      findingIds: [], missing: candidates.length ? [] : ['没有匹配的可能机制'] },
     { id: 'association', label: '会话与时间线', status: missing.length ? 'partial' : 'checked',
       findingIds: [], missing },
     { id: 'reproduction', label: '八字段复现', status: data.reproduction ? 'checked' : 'missing',
@@ -76,7 +76,7 @@ function docsCoverage(run: QualityRun, data: DocsData): TaskCoverage[] {
       checkedFiles: symbols.length, totalFiles: symbols.length, missing: symbols.length ? [] : ['没有公开契约'] },
     { id: 'examples', label: '示例编译', status: examples.length === 0 ? 'missing' : unverified || unsupported ? 'partial' : 'checked',
       checkedFiles: passed, totalFiles: examples.length,
-      missing: unverified || unsupported ? [`${unverified} 个未验证，${unsupported} 个不支持`] : [] },
+      missing: unverified || unsupported ? [`${unverified} 个待确认，${unsupported} 个不支持`] : [] },
     { id: 'site', label: '离线站点', status: data.html ? 'checked' : 'missing',
       missing: data.html ? [] : ['没有生成 HTML'] }
   ];

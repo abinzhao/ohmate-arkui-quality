@@ -1,0 +1,12 @@
+{
+  "slug": "arkts-state-management",
+  "title": "学习UI范式状态管理",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-capabilities/arkts-state-management",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-capabilities/arkts-state-management.md",
+  "textHash": "3fabadd2df61e3da9fc9cdb1189948b9a1a2c1b7ab34191d01c1a113ad0f59d6",
+  "acquiredAt": "2026-11-09T03:50:38.087Z",
+  "depth": 0,
+  "parent": null,
+  "versionScope": "HarmonyOS 能力指南快照；未声明固定发布版本，使用前按目标 SDK 与 API 级别核对。",
+  "text": "# 学习UI范式状态管理\n\n* **[状态管理概述](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-state-management-overview)**   \n* **[状态管理原理介绍](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-state-management-introduce)**   \n* **[状态管理V1和V2更新机制差异](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-v1-v2-update-difference)**   \n* **[MVVM模式（V1）](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-mvvm)**   \n* **[MVVM模式（V2）](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-mvvm-v2)**   \n* **[状态管理（V1）](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-state-management-v1)**   \n* **[状态管理（V2）](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-state-management-v2)**   \n* **[辅助接口](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-state-management-uiutils)**   \n* **[语法糖](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-state-management-syntactic-sugar)**   \n* **[状态管理V1-V2迁移指导](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-v1-v2-guide)**   \n* **[状态管理常见问题](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-state-management-faq)**   \n* **[状态管理术语](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-state-management-glossary)**\n"
+}

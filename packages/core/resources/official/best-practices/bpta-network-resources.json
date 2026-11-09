@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-network-resources",
+  "title": "网络资源低功耗建议",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-network-resources",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-network-resources.md",
+  "textHash": "62b8593e314026a250cf7b04724b30ca302069c26b19f9555d94bf7c26d03770",
+  "acquiredAt": "2026-11-09T03:19:19.987Z",
+  "depth": 3,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-properly-use-foreground-resources",
+  "text": "# 网络资源低功耗建议\n\n## 建议\n\n应用资源预缓存时，建议不要提前下载过多资源，以免SOC功耗和Wi-Fi功耗劣化。以小视频播放场景为例，如果提前加载前后视频片源数量过多，会导致功耗增加。\n\n## 开发步骤\n\n提前下载视频资源可使用有prefetch前缀的预加载接口。例如，网页加载资源使用的示例如下：\n\n```typescript\n// Load web resources in advance\nthis.webviewController.prefetchPage('url');\n```\n\n在小视频场景中，也有类似的预加载接口，用于加载当前片源的后续片源。建议预加载的片源数量不超过5个以优化功耗。\n"
+}

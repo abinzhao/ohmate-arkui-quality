@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-multi-device-responsive",
+  "title": "界面布局响应式变化",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-responsive",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-responsive.md",
+  "textHash": "5dd1ee9e6aa9db1ac86ecb5ca0c8103c11069e8e53060b08de6b960ae8a4e1b5",
+  "acquiredAt": "2026-11-09T04:05:33.782Z",
+  "depth": 3,
+  "parent": null,
+  "text": "# 界面布局响应式变化\n\n* **[响应式布局](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-multi-device-responsive-layout)**   \n* **[页面布局场景](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-multi-device-page-layout)**   \n* **[组件布局场景](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-multi-device-component-layout)**   \n* **[屏幕类型布局场景](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-multi-device-screen-layout)**\n"
+}

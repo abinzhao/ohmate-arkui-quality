@@ -78,8 +78,8 @@ class FaultFormPanel @JvmOverloads constructor(private val chooseFile: () -> Uni
             add(WorkbenchKit.title(WorkbenchKit.text("分析故障", "Analyze a fault")))
             add(WorkbenchKit.gap(3))
             add(WorkbenchKit.description(WorkbenchKit.text(
-                "拖入崩溃日志、问题包或采样文件，先给出可能原因，再告诉你怎么验证。",
-                "Drop a crash log, issue archive or sample; get likely causes and how to verify them.")))
+                "拖入崩溃日志、问题包或采样文件，先给出可能原因，再告诉你怎么确认。",
+                "Drop a crash log, issue archive or sample; get likely causes and how to confirm them.")))
             add(WorkbenchKit.gap(10))
             add(drop)
             add(WorkbenchKit.gap(9))
@@ -274,8 +274,8 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
         val error = WorkbenchKit.noteView("alert", errorBody, WorkbenchStyles.warning, "ohmate.fault-error")
         val mechanisms = WorkbenchKit.vertical().apply {
             if (candidates.isEmpty()) {
-                add(WorkbenchKit.note("info", WorkbenchKit.text("没有匹配的机制候选；请补充完整堆栈、会话与构建标识。",
-                    "No mechanism candidates matched; add a complete stack, session and build identity.")))
+                add(WorkbenchKit.note("info", WorkbenchKit.text("没有匹配的可能机制；请补充完整堆栈、会话与构建标识。",
+                    "No matching mechanism; add a complete stack, session and build identity.")))
             } else {
                 candidates.forEachIndexed { index, item ->
                     val pattern = item.getAsJsonObject("pattern")
@@ -309,7 +309,7 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
                             })
                         }, BorderLayout.WEST)
                         val name = pattern?.get("name")?.asString?.let(WorkbenchText::localize)
-                            ?: WorkbenchKit.text("未命名候选", "Unnamed candidate")
+                            ?: WorkbenchKit.text("未命名项", "Unnamed item")
                         val cause = pattern?.get("cause")?.asString?.let(WorkbenchText::localize).orEmpty()
                         add(JLabel("<html><b>${TaskCommand.escape(name)}</b>" +
                             (if (cause.isBlank()) "" else "<br><span style='color:#8C95A3'>${TaskCommand.escape(cause)}</span>") +
@@ -328,7 +328,7 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
         }
         val business = ai?.getAsJsonObject("output")?.get("explanation")?.asString?.takeIf { it.isNotBlank() }
             ?: top?.get("cause")?.asString?.let(WorkbenchText::localize)
-            ?: WorkbenchKit.text("未配置模型；当前仅有规则候选，业务根因未确认。", "No model configured; only rule candidates are available, so the business root cause is unconfirmed.")
+            ?: WorkbenchKit.text("未配置模型；当前仅有规则建议，业务根因待确认。", "No model configured; only rule suggestions are available, so the business root cause is pending confirmation.")
         val body = WorkbenchKit.vertical().apply {
             add(head)
             if (warning.isNotBlank()) add(WorkbenchKit.note("alert", warning, WorkbenchStyles.warning, "ohmate.fault-import"))

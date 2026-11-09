@@ -1558,5 +1558,1591 @@
     "acquiredAt": "2026-11-02T04:37:50.145964+00:00",
     "depth": 1,
     "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-developing-high-performance-ui"
+  },
+  {
+    "slug": "bpta-arkts-leak-in-develop",
+    "title": "开发态快速定位ArkTS泄漏",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-arkts-leak-in-develop",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-arkts-leak-in-develop.md",
+    "textHash": "ccc07f18e546cfc5df56d82d36e92db27b2ec8e4347f62c9047f2389efc3ba92",
+    "acquiredAt": "2026-11-09T03:19:03.445Z",
+    "depth": 2,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-scenario-stability-leak"
+  },
+  {
+    "slug": "bpta-folded-hover",
+    "title": "折叠屏悬停态",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-folded-hover",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-folded-hover.md",
+    "textHash": "e9a23f335591a9bbfbfb43c42ad494ab107c368ffe767cbbb9b0dc8b9b708d82",
+    "acquiredAt": "2026-11-09T03:20:56.884Z",
+    "depth": 2,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-foldable-guide"
+  },
+  {
+    "slug": "bpta-multi-device-adaptive-layout",
+    "title": "自适应布局",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-adaptive-layout",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-adaptive-layout.md",
+    "textHash": "8ce98d7fc6861c1992c1df9d1dfc7df115e8d329aa900ef225098fa7e71cf118",
+    "acquiredAt": "2026-11-09T03:21:03.159Z",
+    "depth": 2,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-purax-guide"
+  },
+  {
+    "slug": "bpta-multi-device-camera",
+    "title": "相机硬件差异",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-camera",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-camera.md",
+    "textHash": "293eb0655dc95bc7cb52edb469f1e20dae9cf41bb9aa14ac1e94fd7c0ee00e75",
+    "acquiredAt": "2026-11-09T03:20:58.346Z",
+    "depth": 2,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-foldable-guide"
+  },
+  {
+    "slug": "bpta-multi-device-overview",
+    "title": "一次开发，多端部署概览",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-overview",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-overview.md",
+    "textHash": "22a96b3bf6d778d4f635d2058c4ae4448015d81900553765002a29ec29b829c6",
+    "acquiredAt": "2026-11-09T03:20:56.102Z",
+    "depth": 2,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-foldable-guide"
+  },
+  {
+    "slug": "bpta-multi-device-responsive-layout",
+    "title": "响应式布局",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-responsive-layout",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-responsive-layout.md",
+    "textHash": "4b2736f0325e38d8211804866e38d737f7e0d9bdedda8f9b505681d33ebf9903",
+    "acquiredAt": "2026-11-09T03:20:59.945Z",
+    "depth": 2,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-foldable-guide"
+  },
+  {
+    "slug": "bpta-multi-device-screen-diff",
+    "title": "多设备适配屏幕差异",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-screen-diff",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-screen-diff.md",
+    "textHash": "9d8461049b1af17c6f126cd9cf4d99850161f878bf7c7862fe57cae2fee55df5",
+    "acquiredAt": "2026-11-09T03:20:58.909Z",
+    "depth": 2,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-foldable-guide"
+  },
+  {
+    "slug": "bpta-multi-device-screen-layout",
+    "title": "屏幕类型布局场景",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-screen-layout",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-screen-layout.md",
+    "textHash": "1540ad970f2acae81abb256d04fc69f128fd3119c9e4c052610a8b7b779769c6",
+    "acquiredAt": "2026-11-09T03:21:02.570Z",
+    "depth": 2,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-purax-guide"
+  },
+  {
+    "slug": "bpta-multi-device-window-direction",
+    "title": "窗口方向",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-window-direction",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-window-direction.md",
+    "textHash": "e78c5aecbc20becb79917f2582a84ac77d149529a76387c8652541e52502e7e3",
+    "acquiredAt": "2026-11-09T03:20:57.727Z",
+    "depth": 2,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-foldable-guide"
+  },
+  {
+    "slug": "bpta-multi-device-window-immersive",
+    "title": "窗口沉浸式",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-window-immersive",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-window-immersive.md",
+    "textHash": "d6a772648d751353e7efa4829b9e015e368608944d6be127d6671844e8851160",
+    "acquiredAt": "2026-11-09T03:21:03.757Z",
+    "depth": 2,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-purax-guide"
+  },
+  {
+    "slug": "bpta-multi-interaction",
+    "title": "多设备交互",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-interaction",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-interaction.md",
+    "textHash": "5a06fbb649627e8134d42c36ff6bca7d62ec2b8f9e5d467ba32d8d29b23203af",
+    "acquiredAt": "2026-11-09T03:21:01.509Z",
+    "depth": 2,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-matext-guide"
+  },
+  {
+    "slug": "bpta-native-leak-in-develop",
+    "title": "开发态快速定位Native泄漏",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-native-leak-in-develop",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-native-leak-in-develop.md",
+    "textHash": "34d94a9335a7230fa6bd7ce0d737a57bcf6089f55320158b0c85508fc67700a0",
+    "acquiredAt": "2026-11-09T03:19:03.935Z",
+    "depth": 2,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-scenario-stability-leak"
+  },
+  {
+    "slug": "bpta-redundancy-refresh-guide",
+    "title": "组件冗余刷新解决方案",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-redundancy-refresh-guide",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-redundancy-refresh-guide.md",
+    "textHash": "0b8479f618daeef3171706f9b979f46edbea95ea1cb12674aec2abbf54e4ea4c",
+    "acquiredAt": "2026-11-09T03:19:07.014Z",
+    "depth": 2,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-state-refresh"
+  },
+  {
+    "slug": "bpta-stability-address-illegal-way",
+    "title": "地址越界类问题分析方法",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-address-illegal-way",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-address-illegal-way.md",
+    "textHash": "837ecfa5fa5bfb1ebf6738025ce44541b034aaedd7aaec2126fb0aad33987f48",
+    "acquiredAt": "2026-11-09T03:19:03.120Z",
+    "depth": 2,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-scenario-stability-address-sanitizer"
+  },
+  {
+    "slug": "bpta-stability-app-crash-cpp-way",
+    "title": "CppCrash类问题分析方法",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-app-crash-cpp-way",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-app-crash-cpp-way.md",
+    "textHash": "130099382cfd0241f29404ef0a3faa80028a7410877b6cf736e0f6514c4e06fc",
+    "acquiredAt": "2026-11-09T03:18:29.925Z",
+    "depth": 2,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-crash-monitor-practice"
+  },
+  {
+    "slug": "bpta-stability-app-freeze-way",
+    "title": "应用冻屏问题排查方法",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-app-freeze-way",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-app-freeze-way.md",
+    "textHash": "f990468c505793e8ae7b9dc701d9e0636cce2e21c8410529b990e13682851505",
+    "acquiredAt": "2026-11-09T03:18:53.966Z",
+    "depth": 2,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-permission-timeout-analysis"
+  },
+  {
+    "slug": "bpta-stability-leak-way",
+    "title": "其他资源泄漏问题分析方法",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-leak-way",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-leak-way.md",
+    "textHash": "30b7654fe2aa1723d39dacb45d5b1b060c1a06bfc7a65b8c4a1010ab6b44a6d0",
+    "acquiredAt": "2026-11-09T03:18:50.881Z",
+    "depth": 2,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-kernel-memory-analysis"
+  },
+  {
+    "slug": "bpta-app-crash-in-operation",
+    "title": "运维态高效处理应用崩溃",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-app-crash-in-operation",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-app-crash-in-operation.md",
+    "textHash": "a22f36b727cb163442b4ecf15e05178355cc26f02cc0d72ff7840ec978ac5d95",
+    "acquiredAt": "2026-11-09T03:19:14.100Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analysis-of-app-crash-in-operation"
+  },
+  {
+    "slug": "bpta-app-freeze-in-develop",
+    "title": "开发态快速定位AppFreeze冻屏",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-app-freeze-in-develop",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-app-freeze-in-develop.md",
+    "textHash": "6d95175981241172452b7e56540192cbb2aa05ed385bd9c22c3e3f00cef22488",
+    "acquiredAt": "2026-11-09T03:19:14.660Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analysis-of-app-freeze-in-develop"
+  },
+  {
+    "slug": "bpta-app-freeze-in-operation",
+    "title": "运维态高效处理应用冻屏",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-app-freeze-in-operation",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-app-freeze-in-operation.md",
+    "textHash": "ce2f03c7f673f080ea1844ede4c7046c76f92d2161258fd75086e16b8f8b8751",
+    "acquiredAt": "2026-11-09T03:19:14.965Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analysis-of-app-freeze-in-operation"
+  },
+  {
+    "slug": "bpta-app-main-thread-block",
+    "title": "应用主线程阻塞故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-app-main-thread-block",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-app-main-thread-block.md",
+    "textHash": "959b205fd163277556c49ac09d250980fb497c20488b8013877c083e17b807cc",
+    "acquiredAt": "2026-11-09T03:19:24.881Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-freeze-fault-mode"
+  },
+  {
+    "slug": "bpta-app-main-thread-busy",
+    "title": "应用主线程繁忙故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-app-main-thread-busy",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-app-main-thread-busy.md",
+    "textHash": "8ded1cd14da3e994033ec8fca5dfdb1f01989eac01c92d4b8e6d5aafcd7590bc",
+    "acquiredAt": "2026-11-09T03:19:25.217Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-freeze-fault-mode"
+  },
+  {
+    "slug": "bpta-arkts-leak-in-operation",
+    "title": "运维态高效处理ArkTS泄漏",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-arkts-leak-in-operation",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-arkts-leak-in-operation.md",
+    "textHash": "a0132fd87ad31c0335d7c2c515e794f014d65aa42bddc67f767599da27ea5a16",
+    "acquiredAt": "2026-11-09T03:19:15.760Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analysis-of-resource-leak-in-operation"
+  },
+  {
+    "slug": "bpta-arkweb-gpu-freeze",
+    "title": "ArkWeb GPU进程卡死故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-arkweb-gpu-freeze",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-arkweb-gpu-freeze.md",
+    "textHash": "4e374562e4c7c6088478b3fc655f2bdc5c9258bfb20c13f6921489f1ae2c86c8",
+    "acquiredAt": "2026-11-09T03:19:25.513Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-freeze-fault-mode"
+  },
+  {
+    "slug": "bpta-arkweb-oom-fault-mode-description",
+    "title": "ArkWeb OOM故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-arkweb-oom-fault-mode-description",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-arkweb-oom-fault-mode-description.md",
+    "textHash": "f5295d816a2a54fcb8a34ebdf89eae0d1043598884d1a4d698aab6f1037c61cb",
+    "acquiredAt": "2026-11-09T03:19:29.077Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-fault-mode"
+  },
+  {
+    "slug": "bpta-arkweb-render-freeze",
+    "title": "ArkWeb Render进程卡死故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-arkweb-render-freeze",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-arkweb-render-freeze.md",
+    "textHash": "ac6285d3e432ef965f77391d15d7b2d845a7aea0f9cb8f820d4ff163952dceae",
+    "acquiredAt": "2026-11-09T03:19:25.815Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-freeze-fault-mode"
+  },
+  {
+    "slug": "bpta-controlling-background-process-cpu",
+    "title": "控制后台进程CPU使用率",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-controlling-background-process-cpu",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-controlling-background-process-cpu.md",
+    "textHash": "c40494bbc8e116f58b142e1cd99f28cbe31a2454876f5b4b1da1276a89240c29",
+    "acquiredAt": "2026-11-09T03:19:36.460Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-use-of-background-hardware-resources"
+  },
+  {
+    "slug": "bpta-dma-leak-in-develop",
+    "title": "开发态快速定位DMA泄漏",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-dma-leak-in-develop",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-dma-leak-in-develop.md",
+    "textHash": "4385f788b373cad98a221d518ff08dab85c4715ecb71eb9165973caf9f707dd3",
+    "acquiredAt": "2026-11-09T03:19:15.451Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analysis-of-resource-leak-in-develop"
+  },
+  {
+    "slug": "bpta-efficiently-handle-fd-leaks",
+    "title": "运维态高效处理FD资源泄漏",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-efficiently-handle-fd-leaks",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-efficiently-handle-fd-leaks.md",
+    "textHash": "595e86e2ac8bba3f6402cbb6ffd1c6672f7b21cbb1ca81bb0ca3fb88cf6e04ee",
+    "acquiredAt": "2026-11-09T03:19:16.672Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analysis-of-resource-leak-in-operation"
+  },
+  {
+    "slug": "bpta-handling-dma-resource-leaks",
+    "title": "运维态高效处理DMA资源泄漏",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-handling-dma-resource-leaks",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-handling-dma-resource-leaks.md",
+    "textHash": "2267e387b8de64afeed4d4349aaabf45588de87a1a9277f0084d67a10df3d91c",
+    "acquiredAt": "2026-11-09T03:19:16.929Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analysis-of-resource-leak-in-operation"
+  },
+  {
+    "slug": "bpta-handling-gpu-kernel-leaks",
+    "title": "运维态高效处理GPU内核泄漏",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-handling-gpu-kernel-leaks",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-handling-gpu-kernel-leaks.md",
+    "textHash": "21338b6118eb6641fb2dede71b29fb25937ae8cfaa988c5af78b09367b7f85a5",
+    "acquiredAt": "2026-11-09T03:19:16.386Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analysis-of-resource-leak-in-operation"
+  },
+  {
+    "slug": "bpta-handling-thread-leaks",
+    "title": "运维态高效处理线程泄漏",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-handling-thread-leaks",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-handling-thread-leaks.md",
+    "textHash": "b0a1d82e8b78ea2b0eda39ac4be9453f4dba0f4b967088903a7aa6e1f45cabc8",
+    "acquiredAt": "2026-11-09T03:19:17.211Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analysis-of-resource-leak-in-operation"
+  },
+  {
+    "slug": "bpta-hidebug-resource-profiler",
+    "title": "HiDebug资源采集API使用指导",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-hidebug-resource-profiler",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-hidebug-resource-profiler.md",
+    "textHash": "692d66b1210d12e7693246d70f38ba7883e811f9298b26725ce18e7bd23a5e80",
+    "acquiredAt": "2026-11-09T03:19:32.215Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-runtime-leak-detection"
+  },
+  {
+    "slug": "bpta-jsvm-oom-fault-mode-description",
+    "title": "JSVM OOM故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-jsvm-oom-fault-mode-description",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-jsvm-oom-fault-mode-description.md",
+    "textHash": "064a808cfc22fe9606bdd2c4c4e26d6ba7d98ac128ec7f8935a105ec24ef9d09",
+    "acquiredAt": "2026-11-09T03:19:29.363Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-fault-mode"
+  },
+  {
+    "slug": "bpta-locate-application-crashes",
+    "title": "开发态快速定位应用崩溃",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-locate-application-crashes",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-locate-application-crashes.md",
+    "textHash": "a64a765bbda8bb65d501f5ca60ed6a38e372310c25422c55c2cf2b9155fda472",
+    "acquiredAt": "2026-11-09T03:19:13.764Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analysis-of-app-crash-in-develop"
+  },
+  {
+    "slug": "bpta-music-playback-scenarios",
+    "title": "音乐播放场景低功耗规则",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-music-playback-scenarios",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-music-playback-scenarios.md",
+    "textHash": "a1739983e721fc995bf8b48bc99a41efce5feadb8383e225edce04d3c3342e01",
+    "acquiredAt": "2026-11-09T03:19:17.738Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-properly-use-foreground-resources"
+  },
+  {
+    "slug": "bpta-native-leak-in-operation",
+    "title": "运维态高效处理Native泄漏",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-native-leak-in-operation",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-native-leak-in-operation.md",
+    "textHash": "a8bdeb83ef74dab590893833804c76a98a634d7a8cbcc77c0015b49d7d5e92cf",
+    "acquiredAt": "2026-11-09T03:19:16.067Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analysis-of-resource-leak-in-operation"
+  },
+  {
+    "slug": "bpta-navigation-scenarios",
+    "title": "导航定位场景低功耗规则",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-navigation-scenarios",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-navigation-scenarios.md",
+    "textHash": "4a8bbea82795c4401adaf0cb3af377ebcb96c0fa282d49a653e537fd46f1c5a2",
+    "acquiredAt": "2026-11-09T03:19:18.018Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-properly-use-foreground-resources"
+  },
+  {
+    "slug": "bpta-network-resources",
+    "title": "网络资源低功耗建议",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-network-resources",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-network-resources.md",
+    "textHash": "62b8593e314026a250cf7b04724b30ca302069c26b19f9555d94bf7c26d03770",
+    "acquiredAt": "2026-11-09T03:19:19.987Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-properly-use-foreground-resources"
+  },
+  {
+    "slug": "bpta-reasonable-audio-playback-use",
+    "title": "后台音频播放合理使用",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-audio-playback-use",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-audio-playback-use.md",
+    "textHash": "22a49ec8d3e721238433a51d81ce7690397918c5c6011e8fddeba06043ce4cc8",
+    "acquiredAt": "2026-11-09T03:19:39.064Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-use-of-background-software-resources"
+  },
+  {
+    "slug": "bpta-reasonable-audio-use",
+    "title": "音频资源合理使用",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-audio-use",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-audio-use.md",
+    "textHash": "ab0c7291c0b813ab5eeadb4442325c53da6e71700ec089dab30c801f07fbb934",
+    "acquiredAt": "2026-11-09T03:19:37.292Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-use-of-background-hardware-resources"
+  },
+  {
+    "slug": "bpta-reasonable-bluetooth-use",
+    "title": "蓝牙资源合理使用",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-bluetooth-use",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-bluetooth-use.md",
+    "textHash": "49417c706a57bd4af1325362690584e5a5a86abd458fcc9ee58c84156231e738",
+    "acquiredAt": "2026-11-09T03:19:36.717Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-use-of-background-hardware-resources"
+  },
+  {
+    "slug": "bpta-reasonable-gps-use",
+    "title": "GPS资源合理使用",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-gps-use",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-gps-use.md",
+    "textHash": "3e7efceef42f204b4adfe853e9197acda7d7c41eb9c1d7f7725f999dfe7460ba",
+    "acquiredAt": "2026-11-09T03:19:37.591Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-use-of-background-hardware-resources"
+  },
+  {
+    "slug": "bpta-reasonable-network-use",
+    "title": "网络资源合理使用",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-network-use",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-network-use.md",
+    "textHash": "ec760603990b9af8c58d803b989e9505457a0695b5ac9b3ed1e3dc98541d73a9",
+    "acquiredAt": "2026-11-09T03:19:37.027Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-use-of-background-hardware-resources"
+  },
+  {
+    "slug": "bpta-reasonable-position-navigation-use",
+    "title": "后台定位导航服务合理使用",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-position-navigation-use",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-position-navigation-use.md",
+    "textHash": "56342c28eaf011b78ec4b51b1901afb856a1a75c706ee03f1e2362f46f2ff2df",
+    "acquiredAt": "2026-11-09T03:19:39.348Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-use-of-background-software-resources"
+  },
+  {
+    "slug": "bpta-reasonable-request-use",
+    "title": "后台上传下载合理使用",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-request-use",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-request-use.md",
+    "textHash": "044acda3c5a87b2b349096896dfc69d40cbc2dd5e1153dc02987af146c6b4fb9",
+    "acquiredAt": "2026-11-09T03:19:38.782Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-use-of-background-software-resources"
+  },
+  {
+    "slug": "bpta-reasonable-sensor-use",
+    "title": "传感器资源合理使用",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-sensor-use",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-sensor-use.md",
+    "textHash": "9ff81de4ebe0e8d81291449a2593aced8cbe3b503d890e228f3b044033c8972c",
+    "acquiredAt": "2026-11-09T03:19:38.149Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-use-of-background-hardware-resources"
+  },
+  {
+    "slug": "bpta-reasonable-system-use",
+    "title": "后台系统资源合理使用",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-system-use",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-system-use.md",
+    "textHash": "50c1dd06e78a705b3c25ac0c36390a64f954a05e26f667b9d54bf484462c4f72",
+    "acquiredAt": "2026-11-09T03:19:39.611Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-use-of-background-software-resources"
+  },
+  {
+    "slug": "bpta-stability-address-sanitizer-category",
+    "title": "地址越界经典问题类型",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-address-sanitizer-category",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-address-sanitizer-category.md",
+    "textHash": "82df2f3831670ba704f8a1c178ed11d45a894e446adff4b9af2abc6f8d32d4c2",
+    "acquiredAt": "2026-11-09T03:19:29.936Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-ram-detection"
+  },
+  {
+    "slug": "bpta-stability-address-sanitizer-faq",
+    "title": "适配常见问题",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-address-sanitizer-faq",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-address-sanitizer-faq.md",
+    "textHash": "f41c6b6d6d53a9e8ababefa33313bfeeadc8dbfbe58215488ca448883772efdb",
+    "acquiredAt": "2026-11-09T03:19:31.374Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-ram-detection"
+  },
+  {
+    "slug": "bpta-stability-address-sanitizer-overview",
+    "title": "地址越界检测能力概述",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-address-sanitizer-overview",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-address-sanitizer-overview.md",
+    "textHash": "0ba2b39fedd71dbad914042d1802dc27a9137e673264d9587e950219bf0f7791",
+    "acquiredAt": "2026-11-09T03:19:29.651Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-ram-detection"
+  },
+  {
+    "slug": "bpta-stability-address-sanitizer-principle",
+    "title": "地址越界检测工具原理",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-address-sanitizer-principle",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-address-sanitizer-principle.md",
+    "textHash": "c9d8fa9402b5ae299aaca3878ba4e4d5cea71e34807cc2ffe66acf5027358e6f",
+    "acquiredAt": "2026-11-09T03:19:30.221Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-ram-detection"
+  },
+  {
+    "slug": "bpta-stability-app-crash-js-way",
+    "title": "JS Crash类问题分析方法",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-app-crash-js-way",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-app-crash-js-way.md",
+    "textHash": "51033527d3cefeeff860f331643508bf9ca1f44092ba165ea8010bb9f2628369",
+    "acquiredAt": "2026-11-09T03:19:13.191Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analysis-of-app-crash-in-develop"
+  },
+  {
+    "slug": "bpta-stability-app-fdleak-fault-mode",
+    "title": "应用句柄泄漏故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-app-fdleak-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-app-fdleak-fault-mode.md",
+    "textHash": "f0034ba7d67e7b76835ca290d60d0d2a0f6f04602d6601198e611592e7d9f0ce",
+    "acquiredAt": "2026-11-09T03:19:24.030Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-fdleak-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-app-freeze-ark-runtime",
+    "title": "栈顶在方舟运行时的应用冻屏问题定位实践",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-app-freeze-ark-runtime",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-app-freeze-ark-runtime.md",
+    "textHash": "7978d5bfa04f29249f98ec0f5e5abef563ef843918e7a72de730c10619350ec6",
+    "acquiredAt": "2026-11-09T03:19:14.398Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analysis-of-app-freeze-in-develop"
+  },
+  {
+    "slug": "bpta-stability-app-killed-way",
+    "title": "应用被查杀类问题分析方法",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-app-killed-way",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-app-killed-way.md",
+    "textHash": "b22fe0ea8b12f222c0a5f54f22bd86178883893c56f6f2eeb7fa9a77cf9359da",
+    "acquiredAt": "2026-11-09T03:19:13.490Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-analysis-of-app-crash-in-develop"
+  },
+  {
+    "slug": "bpta-stability-app-threadleak-fault-mode",
+    "title": "应用线程泄漏故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-app-threadleak-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-app-threadleak-fault-mode.md",
+    "textHash": "533ae277aded7b3052c88b6d4b3b343480a788d0af1927e675b2ed7a01666cf6",
+    "acquiredAt": "2026-11-09T03:19:36.194Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-threadleak-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-appfreeze-fault-detection-mechanism",
+    "title": "应用冻屏故障检测机制及规格说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-appfreeze-fault-detection-mechanism",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-appfreeze-fault-detection-mechanism.md",
+    "textHash": "85b43f958c376b21953929c6326685a34f9710c37b40e0db0db1af4c57a3d437",
+    "acquiredAt": "2026-11-09T03:19:24.579Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-freeze-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-ark-exception-detection",
+    "title": "使用方舟异常信息增强检测",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-ark-exception-detection",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-ark-exception-detection.md",
+    "textHash": "dc4a20fc9aeca586a3b71327d59ad09693c6deab013b58129150107ca76743e0",
+    "acquiredAt": "2026-11-09T03:19:21.123Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-ark-detection"
+  },
+  {
+    "slug": "bpta-stability-ark-runtime-detection",
+    "title": "方舟多线程检测",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-ark-runtime-detection",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-ark-runtime-detection.md",
+    "textHash": "66b1cac3c7b9a45cf47aedfa7fba94be8c5f94635fbf03b3ee7af1f7a356aeb7",
+    "acquiredAt": "2026-11-09T03:19:20.832Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-ark-detection"
+  },
+  {
+    "slug": "bpta-stability-asan-detection",
+    "title": "使用ASan检测内存错误",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-asan-detection",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-asan-detection.md",
+    "textHash": "03256a42408bf05083e8538965c1798433f8727fc12af860c3aa07110ca316c1",
+    "acquiredAt": "2026-11-09T03:19:21.392Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-coding-standard-libuv"
+  },
+  {
+    "slug": "bpta-stability-ashmemleak-fault-mode",
+    "title": "ASHMEM内存泄漏故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-ashmemleak-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-ashmemleak-fault-mode.md",
+    "textHash": "5fa27e98e53d9ef9b9718f525f516c96a096144d20759376cb4e33dd7bae0393",
+    "acquiredAt": "2026-11-09T03:19:28.228Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-cppcrash-fault-detection-mechanism",
+    "title": "CppCrash故障检测机制及规格说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-cppcrash-fault-detection-mechanism",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-cppcrash-fault-detection-mechanism.md",
+    "textHash": "6daaa5d81f2845b817f3c03f8f87fd6a902db7f73246ccc3ece3adc167523093",
+    "acquiredAt": "2026-11-09T03:19:21.655Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-cppcrash-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-cppcrash-sigabrt-fault-mode",
+    "title": "SIGABRT进程主动终止故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-cppcrash-sigabrt-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-cppcrash-sigabrt-fault-mode.md",
+    "textHash": "b00831ca51c29df56051edee7cdf858ff1bff12b160a4bb305502e93aa9bbb14",
+    "acquiredAt": "2026-11-09T03:19:22.607Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-cppcrash-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-cppcrash-sigbus-fault-mode",
+    "title": "SIGBUS非法内存访问故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-cppcrash-sigbus-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-cppcrash-sigbus-fault-mode.md",
+    "textHash": "929c7dc6ad0cb7fa136f6993e29a4ac6c2a69721f35f227f998edf1a0cb8d1a2",
+    "acquiredAt": "2026-11-09T03:19:22.941Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-cppcrash-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-cppcrash-sigill-fault-mode",
+    "title": "SIGILL非法指令故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-cppcrash-sigill-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-cppcrash-sigill-fault-mode.md",
+    "textHash": "2bb4956e6fdaa2429ea4ab21483e879208b8f81698b01d068bb79ca65db17066",
+    "acquiredAt": "2026-11-09T03:19:23.208Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-cppcrash-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-cppcrash-sigsegv-fault-mode",
+    "title": "SIGSEGV无效内存访问故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-cppcrash-sigsegv-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-cppcrash-sigsegv-fault-mode.md",
+    "textHash": "cc5f44037d68f219048a558debb278d90abe8d079bbc91209efb63471f500989",
+    "acquiredAt": "2026-11-09T03:21:07.949Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-cppcrash-fault-mode",
+    "decodingIssues": [
+      {
+        "path": "official/best-practices/bpta-stability-cppcrash-sigsegv-fault-mode.md",
+        "rawHash": "cb265794c50f2fb7961ce4889289cea5206385d493235265962fa3098f1950b1"
+      }
+    ]
+  },
+  {
+    "slug": "bpta-stability-cppcrash-sigtrap-fault-mode",
+    "title": "SIGTRAP断点或陷阱异常故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-cppcrash-sigtrap-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-cppcrash-sigtrap-fault-mode.md",
+    "textHash": "5426f52a1d7c066f833341442be6fb335f5786668a6c74b41f6d9870dee74c32",
+    "acquiredAt": "2026-11-09T03:19:23.445Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-cppcrash-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-data-race-fault-mode",
+    "title": "数据竞争异常访问故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-data-race-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-data-race-fault-mode.md",
+    "textHash": "fb3565bb4f7bb1c637b1caf8e1863e84f7ddcbd72046ca1ecd08bff7a7016ecc",
+    "acquiredAt": "2026-11-09T03:19:34.943Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-sanitizer-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-deveco-testing",
+    "title": "使用DevEco Testing进行稳定性测试",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-deveco-testing",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-deveco-testing.md",
+    "textHash": "584f3fd2b17e47b3b3ebd56b2e06654a6a7c6d428d1da6e97850856ecc69e971",
+    "acquiredAt": "2026-11-09T03:19:35.190Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-testing"
+  },
+  {
+    "slug": "bpta-stability-dmaleak-fault-mode",
+    "title": "DMA内存泄漏故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-dmaleak-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-dmaleak-fault-mode.md",
+    "textHash": "04e70b7258955999f61cfea127d58e716559df2efbfdafefadde5812f9253021",
+    "acquiredAt": "2026-11-09T03:19:27.977Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-extpssleak-fault-mode",
+    "title": "泛PSS内存泄漏故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-extpssleak-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-extpssleak-fault-mode.md",
+    "textHash": "8241f0e5281a208a20be76d9287b897decacff1a790fe77fa167eb1097c1177e",
+    "acquiredAt": "2026-11-09T03:19:27.727Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-fd-invalid-close-fault-mode",
+    "title": "文件句柄非法关闭故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-fd-invalid-close-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-fd-invalid-close-fault-mode.md",
+    "textHash": "e83ad7fad6d629e787a8379ce1ebdd390a3eab974d43e3c104945bab38c3698c",
+    "acquiredAt": "2026-11-09T03:19:34.289Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-sanitizer-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-fdleak-fault-mode-overreview",
+    "title": "句柄泄漏故障模式概述",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-fdleak-fault-mode-overreview",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-fdleak-fault-mode-overreview.md",
+    "textHash": "ca657add6fa1c4e8ce1a33d7e7c0ba14fadfb38443890b8f274ac3d24aa89269",
+    "acquiredAt": "2026-11-09T03:19:23.726Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-fdleak-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-file-handle-detection",
+    "title": "文件句柄泄漏类问题检测方法",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-file-handle-detection",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-file-handle-detection.md",
+    "textHash": "f12db195e46a04544f9a2e269891b06ba05a12b3d7b2323b1d66b6a57e5a998e",
+    "acquiredAt": "2026-11-09T03:19:26.317Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-leak-detection"
+  },
+  {
+    "slug": "bpta-stability-gpuleak-fault-mode",
+    "title": "GPU内存泄漏故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-gpuleak-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-gpuleak-fault-mode.md",
+    "textHash": "21beaec4a3fa42f8620f179fbc5ab8ae5af8ca378a2a7aed0387a774d29d365f",
+    "acquiredAt": "2026-11-09T03:19:28.529Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-gwpasan-detection",
+    "title": "使用GWP-ASan检测内存错误",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-gwpasan-detection",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-gwpasan-detection.md",
+    "textHash": "9297800b75835131e51a834381dc0975bb08d08e11d0672fc5887409fa335cf1",
+    "acquiredAt": "2026-11-09T03:19:30.827Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-ram-detection"
+  },
+  {
+    "slug": "bpta-stability-hwasan-detection",
+    "title": "使用HWASan检测内存错误",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-hwasan-detection",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-hwasan-detection.md",
+    "textHash": "e464fe498ce88efdf3e159c7aeb822b2f4adaa26e870cae5804ad4828e0e8f5d",
+    "acquiredAt": "2026-11-09T03:19:30.493Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-ram-detection"
+  },
+  {
+    "slug": "bpta-stability-js-memleak-detection",
+    "title": "JS内存泄漏问题检测方法",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-js-memleak-detection",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-js-memleak-detection.md",
+    "textHash": "76942419e51650e0fb97f2cd3cbf79f6d1a257ee9e5428fc0b48d4fa70dc2949",
+    "acquiredAt": "2026-11-09T03:19:20.568Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-scenario-stability-jscrash"
+  },
+  {
+    "slug": "bpta-stability-memleak-arkts-fault-mode",
+    "title": "ArkTS内存泄漏故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-arkts-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-arkts-fault-mode.md",
+    "textHash": "4b5014af5307963adac7d38273f8b83129f12d2dd635508edbeec3355a6eb6e8",
+    "acquiredAt": "2026-11-09T03:19:27.162Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-memleak-detection-overview",
+    "title": "内存泄漏类问题检测方法",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-detection-overview",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-detection-overview.md",
+    "textHash": "5be254aea0c6580b439fadf83f2766baae0215624594e54295493b25531c7c4a",
+    "acquiredAt": "2026-11-09T03:19:26.063Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-leak-detection"
+  },
+  {
+    "slug": "bpta-stability-memory-double-free-fault-mode",
+    "title": "内存重复释放故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memory-double-free-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memory-double-free-fault-mode.md",
+    "textHash": "43f9e2d8ae37c965ed19792768ebbe344a3962ca62345c60081f77bbe6e976dd",
+    "acquiredAt": "2026-11-09T03:19:33.685Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-sanitizer-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-memory-invalid-free-fault-mode",
+    "title": "内存释放地址异常故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memory-invalid-free-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memory-invalid-free-fault-mode.md",
+    "textHash": "ef8399f92860222c1e1fcbc190e389d7ca6d81ae5ce74da3551327996e690cb2",
+    "acquiredAt": "2026-11-09T03:19:33.995Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-sanitizer-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-memory-overflow-fault-mode",
+    "title": "内存越界访问故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memory-overflow-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memory-overflow-fault-mode.md",
+    "textHash": "2c94384a4501f3484246d97f555e62f314e907efab8020fbc90a85e70ee5549e",
+    "acquiredAt": "2026-11-09T03:19:32.845Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-sanitizer-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-memory-uaf-fault-mode",
+    "title": "内存释放后访问故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memory-uaf-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memory-uaf-fault-mode.md",
+    "textHash": "0f05f99377bd3c4415e890dd208e6a3d19ba5f77bd565bff8e32ff5f925504d1",
+    "acquiredAt": "2026-11-09T03:19:33.212Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-sanitizer-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-rssleak-fault-mode",
+    "title": "RSS内存泄漏故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-rssleak-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-rssleak-fault-mode.md",
+    "textHash": "45d584d4847b16266e801745aeafc41ef00d936f2ab53c13373612734dbb6954",
+    "acquiredAt": "2026-11-09T03:19:27.446Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-runtime-appkilled-detection",
+    "title": "应用被终止问题检测方法",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-runtime-appkilled-detection",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-runtime-appkilled-detection.md",
+    "textHash": "caa8213aa10b59b30a121f29fc0c8726361265743d9a1bae855237ba2912fef6",
+    "acquiredAt": "2026-11-09T03:19:31.660Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-runtime-exception-exit-detection"
+  },
+  {
+    "slug": "bpta-stability-runtime-crash-detection",
+    "title": "应用崩溃问题检测方法",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-runtime-crash-detection",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-runtime-crash-detection.md",
+    "textHash": "dc289c5616e10e4dc0ea8e131128131894543d23bf4fa87cc600ae0025994d9e",
+    "acquiredAt": "2026-11-09T03:19:20.273Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-scenario-stability-cppcrash"
+  },
+  {
+    "slug": "bpta-stability-runtime-leak-detection-overview",
+    "title": "资源泄漏类问题检测方法概述",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-runtime-leak-detection-overview",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-runtime-leak-detection-overview.md",
+    "textHash": "8d63595440d8a2dface3c4b553bfc989378a850a253faf9813a5ea545f510904",
+    "acquiredAt": "2026-11-09T03:19:31.935Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-runtime-leak-detection"
+  },
+  {
+    "slug": "bpta-stability-sanitizer-overview-fault-mode",
+    "title": "地址越界故障模式概述",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-sanitizer-overview-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-sanitizer-overview-fault-mode.md",
+    "textHash": "b054750c8c3f7f6dcb8e1e7a3fcaf8e3914ac3ae1c67fd82d28fa29a69df0b16",
+    "acquiredAt": "2026-11-09T03:19:32.502Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-sanitizer-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-thread-leak-detection",
+    "title": "线程泄漏类问题检测方法",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-thread-leak-detection",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-thread-leak-detection.md",
+    "textHash": "5d0e8c5d458159a1d2ec7f76aa42d5666e5c004a09ac0838b45e1ba18368585b",
+    "acquiredAt": "2026-11-09T03:19:26.858Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-leak-detection"
+  },
+  {
+    "slug": "bpta-stability-threadleak-fault-mode-overreview",
+    "title": "线程泄漏故障模式概述",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-threadleak-fault-mode-overreview",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-threadleak-fault-mode-overreview.md",
+    "textHash": "6d83065a665e07497c33f9bde7d6985c986306074544e2c0410ae28bb56821a8",
+    "acquiredAt": "2026-11-09T03:19:35.922Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-threadleak-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-tsan-detection",
+    "title": "使用TSan检测线程问题",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-tsan-detection",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-tsan-detection.md",
+    "textHash": "9a5ed34cdec46fdffd608c1ba5aad256796dbd2738d9726df4f0b499dad49817",
+    "acquiredAt": "2026-11-09T03:19:35.490Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-thread-detection"
+  },
+  {
+    "slug": "bpta-stability-undefined-behavior-fault-mode",
+    "title": "未定义异常访问故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-undefined-behavior-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-undefined-behavior-fault-mode.md",
+    "textHash": "f1b396dfe3b873e83c1008e2368d49c84ffd9e1823588ca14e5fae70e1cb8c58",
+    "acquiredAt": "2026-11-09T03:19:34.615Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-sanitizer-fault-mode"
+  },
+  {
+    "slug": "bpta-static-scenarios",
+    "title": "静态场景低功耗规则",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-static-scenarios",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-static-scenarios.md",
+    "textHash": "d5319e77c983ccb1b04041d8a847998e03516bb4cc176558f1c9d92c3578809c",
+    "acquiredAt": "2026-11-09T03:19:18.257Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-properly-use-foreground-resources"
+  },
+  {
+    "slug": "bpta-video-barrage",
+    "title": "视频场景弹幕绘制低功耗规则",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-video-barrage",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-video-barrage.md",
+    "textHash": "a41d00ef8877fe3cef717823138c1bd549c820f33547214673a03e5d6d94ff57",
+    "acquiredAt": "2026-11-09T03:19:18.824Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-properly-use-foreground-resources"
+  },
+  {
+    "slug": "bpta-video-codec",
+    "title": "视频场景编解码低功耗规则",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-video-codec",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-video-codec.md",
+    "textHash": "b9ee867acbf665aca83e558797729e93898a3e31b9772db76cc575604c667045",
+    "acquiredAt": "2026-11-09T03:19:18.538Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-properly-use-foreground-resources"
+  },
+  {
+    "slug": "bpta-video-layer",
+    "title": "视频场景图层低功耗建议",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-video-layer",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-video-layer.md",
+    "textHash": "6734267e405424e2c6582270696cfff946b822503f91ebac199c8ab434fba9d7",
+    "acquiredAt": "2026-11-09T03:19:19.368Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-properly-use-foreground-resources"
+  },
+  {
+    "slug": "bpta-video-rom",
+    "title": "视频场景ROM低功耗建议",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-video-rom",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-video-rom.md",
+    "textHash": "703fcc47fa3f7c6c91a0ae8bf2dcd912bd7e5f8a5a5b60caa13bfa12c5247917",
+    "acquiredAt": "2026-11-09T03:19:19.112Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-properly-use-foreground-resources"
+  },
+  {
+    "slug": "bpta-video-wifi",
+    "title": "视频场景Wi-Fi加载低功耗建议",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-video-wifi",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-video-wifi.md",
+    "textHash": "7b3c806d6984553eab791ca04d5fe8fa0ee47cf59c5200f9f0a6955e3f4d0de5",
+    "acquiredAt": "2026-11-09T03:19:19.615Z",
+    "depth": 3,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-properly-use-foreground-resources"
+  },
+  {
+    "slug": "bpta-arkweb-oom-js-object-held-by-js-object",
+    "title": "JS对象长期被JS持有导致内存泄漏故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-arkweb-oom-js-object-held-by-js-object",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-arkweb-oom-js-object-held-by-js-object.md",
+    "textHash": "1476aa96d91797d8f2a46a8ab626a6d5a9fa3197eb8f581ece1c9510867b1784",
+    "acquiredAt": "2026-11-09T03:19:50.207Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-arkweb-oom-fault-mode-description"
+  },
+  {
+    "slug": "bpta-js-leak-watcher",
+    "title": "JsLeakWatcher开发实践",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-js-leak-watcher",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-js-leak-watcher.md",
+    "textHash": "395b6c04d0e6e738fea0f76fc8fcb6a5463d9748f29c8f3dd03790e4e41a52fe",
+    "acquiredAt": "2026-11-09T03:19:44.115Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-detection-overview"
+  },
+  {
+    "slug": "bpta-jsvm-oom-js-object-held-by-js-object",
+    "title": "JS对象长期被JS持有导致内存泄漏故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-jsvm-oom-js-object-held-by-js-object",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-jsvm-oom-js-object-held-by-js-object.md",
+    "textHash": "4ab5c16138d5b3f852f3a8551979941abe7b570d1926c9f13f9ff05a00221c43",
+    "acquiredAt": "2026-11-09T03:19:51.038Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-jsvm-oom-fault-mode-description"
+  },
+  {
+    "slug": "bpta-jsvm-oom-js-object-held-by-native",
+    "title": "JS对象被Native持有导致内存泄漏故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-jsvm-oom-js-object-held-by-native",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-jsvm-oom-js-object-held-by-native.md",
+    "textHash": "68ce3d02a00f6a058dc65da10cae0aad8eb9e80298f6790239e8efaa05a4c539",
+    "acquiredAt": "2026-11-09T03:19:50.764Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-jsvm-oom-fault-mode-description"
+  },
+  {
+    "slug": "bpta-malloc-dispatch-table",
+    "title": "内存泄漏定制能力开放使用指导",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-malloc-dispatch-table",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-malloc-dispatch-table.md",
+    "textHash": "d3540d6b79693b3919623170b36f8c73c0d274bb6c67225bd4d3813c4ea43852",
+    "acquiredAt": "2026-11-09T03:19:44.382Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-detection-overview"
+  },
+  {
+    "slug": "bpta-mem-leak-detection-overview",
+    "title": "内存泄漏类问题检测方法概述",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-mem-leak-detection-overview",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-mem-leak-detection-overview.md",
+    "textHash": "3bd7c94e6c8c1dbc8107689a2703c38e6999b81681a17754cd82f96cb4e9a6bf",
+    "acquiredAt": "2026-11-09T03:19:43.596Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-detection-overview"
+  },
+  {
+    "slug": "bpta-overview-of-arkts-memory-leaks-overview",
+    "title": "ArkTS内存泄漏故障模式概述",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-overview-of-arkts-memory-leaks-overview",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-overview-of-arkts-memory-leaks-overview.md",
+    "textHash": "6c8fd162bde87de564bd94acb77ee9c179ff8067c6cc39b202610b66b16ffc2f",
+    "acquiredAt": "2026-11-09T03:19:44.679Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-arkts-fault-mode"
+  },
+  {
+    "slug": "bpta-overview-of-arkweb-oom-fault-modes",
+    "title": "ArkWeb V8 OOM故障模式概述",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-overview-of-arkweb-oom-fault-modes",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-overview-of-arkweb-oom-fault-modes.md",
+    "textHash": "a952f16169408e905cca94928f2cf5b05449026ad6496840a141dd1f56cf6a05",
+    "acquiredAt": "2026-11-09T03:19:49.917Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-arkweb-oom-fault-mode-description"
+  },
+  {
+    "slug": "bpta-overview-of-jsvm-oom-fault-modes",
+    "title": "JSVM OOM故障模式概述",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-overview-of-jsvm-oom-fault-modes",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-overview-of-jsvm-oom-fault-modes.md",
+    "textHash": "9799d41c65056331cdf7c56bdd41f6541f56529a4f27c59bd05e38221e4df31e",
+    "acquiredAt": "2026-11-09T03:19:50.486Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-jsvm-oom-fault-mode-description"
+  },
+  {
+    "slug": "bpta-stability-anon-fault-mode",
+    "title": "匿名映射过大导致内存泄漏故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-anon-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-anon-fault-mode.md",
+    "textHash": "c07e31d79000ba36d5a77a164b87067a8ef080fe3c516438ed6c467f6c840971",
+    "acquiredAt": "2026-11-09T03:19:46.750Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-rssleak-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-app-ashmemleak-fault-mode",
+    "title": "应用ASHMEM内存泄漏故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-app-ashmemleak-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-app-ashmemleak-fault-mode.md",
+    "textHash": "b24b2eeb396b22038265ce6c4ef432ea7e10cf3e25a4ba10036fc04ecc84eb4f",
+    "acquiredAt": "2026-11-09T03:19:48.873Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-ashmemleak-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-app-dmaleak-fault-mode",
+    "title": "应用DMA内存泄漏故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-app-dmaleak-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-app-dmaleak-fault-mode.md",
+    "textHash": "0a5974ef1c8298e0684e79b9b7cfb93048649de12d6120d4c9ffdb40915826ee",
+    "acquiredAt": "2026-11-09T03:19:42.763Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-dma-leak-in-develop"
+  },
+  {
+    "slug": "bpta-stability-app-extpssleak-fault-mode",
+    "title": "应用泛PSS内存泄漏故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-app-extpssleak-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-app-extpssleak-fault-mode.md",
+    "textHash": "00fb7d638cdcd27f388f09549350c2973f998e2af4220b95ae4a347a63e9207e",
+    "acquiredAt": "2026-11-09T03:19:48.623Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-extpssleak-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-ashmemleak-fault-mode-overreview",
+    "title": "ASHMEM内存泄漏故障模式概述",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-ashmemleak-fault-mode-overreview",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-ashmemleak-fault-mode-overreview.md",
+    "textHash": "163c6549b6208dd27be19a0e2f87026b5646200179a8e188e8bbef1d663166b4",
+    "acquiredAt": "2026-11-09T03:19:43.070Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-app-fdleak-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-association-fault-mode",
+    "title": "组合使用过大导致内存泄漏故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-association-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-association-fault-mode.md",
+    "textHash": "27e49b285b4bdcf2e4ee8810abe654ba2bc12bbae56e4df535a9292d95b78ba9",
+    "acquiredAt": "2026-11-09T03:19:47.831Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-rssleak-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-dmaleak-fault-mode-overreview",
+    "title": "DMA内存泄漏故障模式概述",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-dmaleak-fault-mode-overreview",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-dmaleak-fault-mode-overreview.md",
+    "textHash": "b88edfaaa0536a599db5067bc8b8e2dee17ab240ca7df52eb9c0342d495b6ad8",
+    "acquiredAt": "2026-11-09T03:19:43.350Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-app-fdleak-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-extpssleak-fault-mode-overreview",
+    "title": "泛PSS内存泄漏故障模式概述",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-extpssleak-fault-mode-overreview",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-extpssleak-fault-mode-overreview.md",
+    "textHash": "49ef9a6d8b367e22ce05d3ef6aa843526b58fd364db7e09897e0dd9ce4f0e736",
+    "acquiredAt": "2026-11-09T03:19:48.196Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-extpssleak-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-filepage-fault-mode",
+    "title": "文件映射过大导致内存泄漏故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-filepage-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-filepage-fault-mode.md",
+    "textHash": "dcd9d0b02b7b548fc960f624d91683a4f36ccb22d646807e7e699df1f6c99c9e",
+    "acquiredAt": "2026-11-09T03:19:47.232Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-rssleak-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-gpuleak-fault-mode-overreview",
+    "title": "GPU内存泄漏故障模式概述",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-gpuleak-fault-mode-overreview",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-gpuleak-fault-mode-overreview.md",
+    "textHash": "483f9f78e93712802cf5152a84bb88c52b846a778a28cd07be36fe47961a2953",
+    "acquiredAt": "2026-11-09T03:19:49.142Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-gpuleak-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-gpuleak-self-rendering-fault-mode",
+    "title": "单应用自渲染GPU内存泄漏故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-gpuleak-self-rendering-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-gpuleak-self-rendering-fault-mode.md",
+    "textHash": "2ffee1459a7408d7bb6f39c92eae33b7a1496e60c0bfa285a95380707ddc97da",
+    "acquiredAt": "2026-11-09T03:19:49.630Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-gpuleak-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-memleak-arkts-globalhandle-mode",
+    "title": "GlobalHandle类型内存泄漏故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-arkts-globalhandle-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-arkts-globalhandle-mode.md",
+    "textHash": "332cc215d9ec5db40d438f0c58ffd7ca8b3959ee56e4c4d941330d7b42727090",
+    "acquiredAt": "2026-11-09T03:19:45.041Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-arkts-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-memleak-arkts-huge-mode",
+    "title": "申请超大对象导致OOM故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-arkts-huge-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-arkts-huge-mode.md",
+    "textHash": "b19dcfb53595a2ea1d55f93a84f7c0bcfb27b326b190278dcdfc03b6f41c405c",
+    "acquiredAt": "2026-11-09T03:19:45.876Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-arkts-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-memleak-arkts-localhandle-mode",
+    "title": "LocalHandle类型内存泄漏故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-arkts-localhandle-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-arkts-localhandle-mode.md",
+    "textHash": "ce3a7494c7ce9748bf28b503ff1aff50c0fb9ea59ad663b9f2c0d911b97433ab",
+    "acquiredAt": "2026-11-09T03:19:45.337Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-arkts-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-memleak-arkts-vmroot-mode",
+    "title": "VMRoot类型内存泄漏故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-arkts-vmroot-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-arkts-vmroot-mode.md",
+    "textHash": "3d860023c44d6e5034e177372ee10038597bc1e08fc78490ba4e22cd19974c06",
+    "acquiredAt": "2026-11-09T03:19:45.575Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-arkts-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-native-memleak-detection",
+    "title": "Native内存泄漏问题检测方法",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-native-memleak-detection",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-native-memleak-detection.md",
+    "textHash": "4c119fe6a04cdba431a289e9f3a3c124c583dcd5db3c5a372db23a272bd772b3",
+    "acquiredAt": "2026-11-09T03:19:43.847Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-detection-overview"
+  },
+  {
+    "slug": "bpta-stability-nativeheap-fault-mode",
+    "title": "NativeHeap堆过大导致内存泄漏故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-nativeheap-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-nativeheap-fault-mode.md",
+    "textHash": "5322662040aae0c03bc9961020f6522ae982b6dddfcca3ff4eab2ef88f1e44a8",
+    "acquiredAt": "2026-11-09T03:19:46.464Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-rssleak-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-rssleak-fault-mode-overreview",
+    "title": "RSS内存泄漏故障模式概述",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-rssleak-fault-mode-overreview",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-rssleak-fault-mode-overreview.md",
+    "textHash": "292529b501aa9adf5b6f2eeb1c046d422ab2d0107f376207ec6a2eaf001fb453",
+    "acquiredAt": "2026-11-09T03:19:46.196Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-rssleak-fault-mode"
+  },
+  {
+    "slug": "bpta-stability-stack-fault-mode",
+    "title": "栈内存过大导致内存泄漏故障模式说明",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-stack-fault-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-stack-fault-mode.md",
+    "textHash": "545d2e2193707bbe504f08aeb9e9f1e2822682599d1d8a35ee64dc4abb63583e",
+    "acquiredAt": "2026-11-09T03:19:47.528Z",
+    "depth": 4,
+    "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-rssleak-fault-mode"
+  },
+  {
+    "slug": "bpta-pad-guide",
+    "title": "平板应用开发",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-pad-guide",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-pad-guide.md",
+    "textHash": "b38226ef0fdc268a00fad9a0dfeee38f159ef88dc4758bed5966ca240d94ab24",
+    "acquiredAt": "2026-11-09T03:51:49.111Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-pc",
+    "title": "电脑",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-pc",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-pc.md",
+    "textHash": "f70618590126781fef8bdd5fc3d40b448da760436e8b0d88bf2e43935e291263",
+    "acquiredAt": "2026-11-09T03:51:49.245Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-pc-guide",
+    "title": "电脑应用开发",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-pc-guide",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-pc-guide.md",
+    "textHash": "0d16013aca2027f34472023c6b3c4ec76fddc132af7bad19c37d54d474834d05",
+    "acquiredAt": "2026-11-09T03:51:49.425Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-smartwatch",
+    "title": "智能穿戴应用开发",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-smartwatch",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-smartwatch.md",
+    "textHash": "028c0dd264212f38bb42be07b8ede1d670d1b3bce205fbdff8d745b74ffc8ad6",
+    "acquiredAt": "2026-11-09T03:51:49.610Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-tablet-pc",
+    "title": "平板",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-tablet-pc",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-tablet-pc.md",
+    "textHash": "73ca06e06bf3bd0bc1f68c093b6aec7fce028aae59c86c03a820c36b2ba20a30",
+    "acquiredAt": "2026-11-09T03:51:49.750Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-wear",
+    "title": "穿戴",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-wear",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-wear.md",
+    "textHash": "be848a89eae770555283f2e22ede6d84889ba320c49d576388d18acb0a270507",
+    "acquiredAt": "2026-11-09T03:51:49.912Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-matetv-guide",
+    "title": "智慧屏应用开发",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-matetv-guide",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-matetv-guide.md",
+    "textHash": "6cec3a9ffc63c34babb54487c68b7556272a9538b83ebed1813dc9976ce79c88",
+    "acquiredAt": "2026-11-09T03:51:50.063Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-multi-device-component-layout",
+    "title": "组件布局场景",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-component-layout",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-component-layout.md",
+    "textHash": "cf7a573c5f04e11800b14f0639881c9301a2c7330067c0f4ce91f9f1da314bdf",
+    "acquiredAt": "2026-11-09T03:51:50.232Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-multi-device-design-principles",
+    "title": "多设备体验设计",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-design-principles",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-design-principles.md",
+    "textHash": "32e9da934e8038700e62cbba784736d7150a295c86cd063f33ee5bb7326fc229",
+    "acquiredAt": "2026-11-09T03:51:50.369Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-multi-device-function",
+    "title": "多设备功能开发",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-function",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-function.md",
+    "textHash": "d12f163a3013611912cb94dbd6a6ea7a057978a7aa8045e049d6db2138995e48",
+    "acquiredAt": "2026-11-09T03:51:50.504Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-multi-device-ide",
+    "title": "多设备工程部署与发布",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-ide",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-ide.md",
+    "textHash": "fb2a21c50ecae6978dc6c9a73e5f19d0f45ae721e17fcd656261b40d1d9c2181",
+    "acquiredAt": "2026-11-09T03:51:50.649Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-multi-device-page",
+    "title": "多设备界面开发",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-page",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-page.md",
+    "textHash": "4b2d95a4d9f3c9d98f837d778d390cdb6b441f3bff0c31d8cb54b19d56497f30",
+    "acquiredAt": "2026-11-09T03:51:51.040Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-multi-device-page-layout",
+    "title": "页面布局场景",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-page-layout",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-page-layout.md",
+    "textHash": "a5cb19e4cfb97550d9e0288a7f04f9763fd7a9e7c5e7b7858bb03399e7d952d2",
+    "acquiredAt": "2026-11-09T03:51:51.232Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-multi-device-start",
+    "title": "从一个例子开始",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-start",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-start.md",
+    "textHash": "373d90b12a8d52321233afd2c07dd8003cdc43eeb41b55f87bd0aee9342b391e",
+    "acquiredAt": "2026-11-09T03:51:51.377Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-multi-device-ui-development",
+    "title": "多设备界面开发案例",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-ui-development",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-ui-development.md",
+    "textHash": "67d5cfc8a0ade2dc56c0568fd89b6a0e3280a3faf4168f913e76f94c5eb8d2b8",
+    "acquiredAt": "2026-11-09T03:51:51.504Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-multi-device-window",
+    "title": "多设备窗口形态",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-window",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-window.md",
+    "textHash": "36737c5e0e8c50231635380f8ad2c8ef678f105c90948f8904a6f2daf3d1a91e",
+    "acquiredAt": "2026-11-09T03:51:51.640Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-compatible-scheme",
+    "title": "兼容方案",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-compatible-scheme",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-compatible-scheme.md",
+    "textHash": "10a46220921477fa3be6f17b7e0cff702d26235a3a1b92059b96fc7d33efa8eb",
+    "acquiredAt": "2026-11-09T04:05:32.077Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-lite-wearable-guide",
+    "title": "轻量级智能穿戴应用开发",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-lite-wearable-guide",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-lite-wearable-guide.md",
+    "textHash": "7ebcfb3ecccced1a833539414c7ff206657aaad747dfa5164309abc92bae1ec7",
+    "acquiredAt": "2026-11-09T04:05:32.424Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-mate-book-fold",
+    "title": "折叠电脑应用开发",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-mate-book-fold",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-mate-book-fold.md",
+    "textHash": "eabc081062054ab75f450cd8c01f17782782a74949f0ced832fbe70691a3596a",
+    "acquiredAt": "2026-11-09T04:05:32.653Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-multi-device-adaptive",
+    "title": "界面元素自适应变化",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-adaptive",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-adaptive.md",
+    "textHash": "66d7a8cc799444369a5df08d45fe9a59e858729161decd770c72ae896a3eefd6",
+    "acquiredAt": "2026-11-09T04:05:32.838Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-multi-device-hardware",
+    "title": "特殊界面布局场景",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-hardware",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-hardware.md",
+    "textHash": "dcfcdb03d134555f1168dcfc5a2cbd6d654c8d3274163ef578c18e7fcecc5a94",
+    "acquiredAt": "2026-11-09T04:05:33.024Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-multi-device-interaction",
+    "title": "多设备交互",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-interaction",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-interaction.md",
+    "textHash": "ad2ecdc44d450f05f213e1d81afb156f35365ea193d2799fd444a79bade62120",
+    "acquiredAt": "2026-11-09T04:05:33.203Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-multi-device-layout-overview",
+    "title": "布局概述",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-layout-overview",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-layout-overview.md",
+    "textHash": "2dd1dcc71cf6adb3f2145a72d140b1623dabb9fbddb6ef4bef719cc56f049ed6",
+    "acquiredAt": "2026-11-09T04:05:33.425Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-multi-device-resource",
+    "title": "多设备资源文件",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-resource",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-resource.md",
+    "textHash": "08e38ad520a90e0588e2fa1102b3a61f2c530d156499a1947fda14d585646d84",
+    "acquiredAt": "2026-11-09T04:05:33.605Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-multi-device-responsive",
+    "title": "界面布局响应式变化",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-responsive",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-responsive.md",
+    "textHash": "5dd1ee9e6aa9db1ac86ecb5ca0c8103c11069e8e53060b08de6b960ae8a4e1b5",
+    "acquiredAt": "2026-11-09T04:05:33.782Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-multi-device-window-mode",
+    "title": "窗口模式",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-window-mode",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-device-window-mode.md",
+    "textHash": "c0384d3090c31eece580b065776c9fecd93b0a2ecb6f69d3522241d5a718c23b",
+    "acquiredAt": "2026-11-09T04:05:34.024Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-multi-mobile-payment",
+    "title": "多设备移动支付界面",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-mobile-payment",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-mobile-payment.md",
+    "textHash": "31b6825aac78cf1a2c489eaeeafb8b50822edd761cf0c1481944b1e6b05b2d29",
+    "acquiredAt": "2026-11-09T04:05:34.257Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-multi-music-app-overview",
+    "title": "多设备音乐界面",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-music-app-overview",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-music-app-overview.md",
+    "textHash": "d925d5244eac3fb7dac898f0239517bad2caa2e27f344ce368c081788041b5c5",
+    "acquiredAt": "2026-11-09T04:05:34.663Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-multi-settings-application-page",
+    "title": "多设备设置界面",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-settings-application-page",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi-settings-application-page.md",
+    "textHash": "e528e3c95844489b5d3979bb7ccdbad05913f1e547d07b21d203bd25b5d2edc1",
+    "acquiredAt": "2026-11-09T04:05:34.881Z",
+    "depth": 3,
+    "parent": null
+  },
+  {
+    "slug": "bpta-multi_game",
+    "title": "多设备游戏界面",
+    "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi_game",
+    "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-multi-device/bpta-multi_game.md",
+    "textHash": "ccc603d78af3015e753ad4798558f6040a33d5ba92da68a2a3e36c61716fa63b",
+    "acquiredAt": "2026-11-09T04:05:35.164Z",
+    "depth": 3,
+    "parent": null
   }
 ]

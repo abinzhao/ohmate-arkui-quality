@@ -1,0 +1,9 @@
+{
+  "slug": "errorcode-preferences",
+  "title": "用户首选项错误码",
+  "url": "https://gitee.com/openharmony/docs/raw/master/zh-cn/application-dev/reference/apis-arkdata/errorcode-preferences.md",
+  "acquiredAt": "2026-11-09T03:21:50.923Z",
+  "textHash": "e5f0a922236f801d5463d0a611614249599e8da6b157cb2aacfe55347f514f49",
+  "versionScope": "OpenHarmony docs master 文档快照；未声明固定发布版本，未逐项核对 HarmonyOS API26；使用前核对目标 SDK。",
+  "text": "# 用户首选项错误码\n<!--Kit: ArkData-->\n<!--Subsystem: DistributedDataManager-->\n<!--Owner: @ding_dong_dong-->\n<!--Designer: @ding_dong_dong-->\n<!--Tester: @yippo; @logic42-->\n<!--Adviser: @ge-yafang-->\n\n> **说明：**\n>\n> 以下仅介绍本模块特有错误码，通用错误码请参考[通用错误码说明文档](../errorcode-universal.md)。\n\n## 15500000 内部错误\n**错误信息**\n\nInner error.\n\n**错误描述**\n\n用户首选项内部发生错误。\n\n**可能原因**\n\n优先查看错误日志，通过日志可以详细了解错误原因，主要有以下几种：\n1. 内部状态异常。\n2. 错误地使用接口。\n3. 系统错误，如内存不足、I/O错误、JS引擎异常等。\n\n**处理步骤**\n\n1. 开发者排查是否存在对象关闭后再使用。\n2. 开发者排查是否按接口文档正确使用接口。\n3. 尝试重试，如果依然无法解决，可以提示用户重启应用、升级应用或升级设备版本。\n\n## 15500010 删除用户首选项持久化文件失败\n**错误信息**\n\nFailed to delete the user preferences persistence file.\n\n**错误描述**\n\n删除用户首选项持久化文件失败。\n\n**可能原因**\n\n系统错误导致文件删除失败，可能原因如下：\n1. 文件名称不正确。\n2. 文件路径不正确。\n\n**处理步骤**\n\n1. 检查文件名称是否正确。\n2. 检查文件路径是否正确。\n\n## 15500019 获取订阅服务失败\n\n**错误信息**\n\nFailed to obtain the subscription service.\n\n**错误描述**\n\n进行进程间订阅时，获取订阅服务失败。\n\n**可能原因**\n\n当前平台不支持订阅服务。\n\n**处理步骤**\n\n需要在当前平台部署订阅服务。\n\n## 15501001 上下文环境非Stage模型\n\n**错误信息**\n\nThe operations is supported in stage mode only.\n\n**错误描述**\n\n该操作仅支持Stage模型。\n\n**可能原因**\n\n当前上下文环境非Stage模型。\n\n**处理步骤**\n\n请切换当前上下文环境，使用Stage模型。\n\n## 15501002 Options中传入的dataGroupId参数非法\n\n**错误信息**\n\nInvalid dataGroupId.\n\n**错误描述**\n\n使用非法dataGroupId参数。\n\n**可能原因**\n\n使用的dataGroupId不是从应用市场正常申请的。\n\n**处理步骤**\n\n应用从应用市场申请dataGroupId，并正确传入该参数。\n"
+}

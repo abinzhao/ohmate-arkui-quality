@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-stability-memleak-arkts-fault-mode",
+  "title": "ArkTS内存泄漏故障模式说明",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-arkts-fault-mode",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-arkts-fault-mode.md",
+  "textHash": "4b5014af5307963adac7d38273f8b83129f12d2dd635508edbeec3355a6eb6e8",
+  "acquiredAt": "2026-11-09T03:19:27.162Z",
+  "depth": 3,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-memleak-fault-mode",
+  "text": "# ArkTS内存泄漏故障模式说明\n\n* **[ArkTS内存泄漏故障模式概述](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-overview-of-arkts-memory-leaks-overview)**   \n* **[GlobalHandle类型内存泄漏故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-memleak-arkts-globalhandle-mode)**   \n* **[LocalHandle类型内存泄漏故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-memleak-arkts-localhandle-mode)**   \n* **[VMRoot类型内存泄漏故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-memleak-arkts-vmroot-mode)**   \n* **[申请超大对象导致OOM故障模式说明](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-stability-memleak-arkts-huge-mode)**\n"
+}

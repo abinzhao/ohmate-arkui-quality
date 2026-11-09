@@ -40,7 +40,7 @@ Debug Kit 的 `SystemFaultCollector` 监听 HiAppEvent `APP_CRASH`，采集崩�
 
 IDE/CLI 的 Crash 链路先解析日志事实和 Freeze/JsError/NativeCrash 分类，再用确定性规则匹配候选；配置模型时模型只能在候选和证据内选择 Top1，`top1Source` 区分规则与模型。报告输出日志事实、崩溃前时间线、知识候选、Top1/备选、修复建议和验证方法，缺失项不由模型补造。AI 根因分析在无凭据时按规则完成；检测到 `DEEPSEEK_API_KEY` 或钥匙串凭据时默认启用 `deepseek-flash`，也可用 `OHMATE_AI_DEFAULT` 显式开关。
 
-故障知识库 schema 为 `ohmate.fault-rules/1.0`，版本 1.0.0。当前共 126 条：54 条直接机制、29 条信号分类、35 条静态风险和 8 条人工定位；每条含触发条件（崩溃机制规则额外列出必要字段与排除限制）、根因、定位、修复、代码或日志特征、适用版本、严重级别、参考来源和样例。Hvigor 任务 `ohmateFaultRules` 导出 `.ohmate/reports/fault-rules.json` 与同源 `fault-rules.md`；IDE、CLI、Agent 通过 `knowledge.rules` 读取同一目录 hash。工程根 `ohmate.fault-rules.json` 可追加最多 100 条 `TEAM-*` 人工定位规则，不能覆盖内置规则。
+故障知识库 schema 为 `ohmate.fault-rules/1.0`，版本 1.1.0。当前共 141 条：54 条直接机制、29 条信号分类、35 条静态风险和 23 条人工定位；每条含触发条件（崩溃机制规则额外列出必要字段与排除限制）、根因、定位、修复、复现步骤、影响范围、代码或日志特征、适用版本、严重级别、参考来源和样例。复现步骤与影响范围只收录官方原文明确给出的内容，空数组表示官方未提供。Hvigor 任务 `ohmateFaultRules` 导出 `.ohmate/reports/fault-rules.json` 与同源 `fault-rules.md`；IDE、CLI、Agent 通过 `knowledge.rules` 读取同一目录 hash。工程根 `ohmate.fault-rules.json` 可追加最多 100 条 `TEAM-*` 人工定位规则，不能覆盖内置规则。
 
 `crash.analyze` 已输出结构化“复现报告”，固定包含环境、构建、会话、触发路径、预期、实际、证据、下一步八字段，`reproduction` 与 `environment` 进入输入身份。存在 `DEEPSEEK_API_KEY` 或钥匙串凭据时默认使用 `deepseek-flash`，无凭据保持规则首选；模型失败不得把规则备用项计为模型完成。剩余差距：知识库真实日志样例覆盖不足；API20 运行与外部人工独立复核未完成。上述差距在验收报告中逐项标记，不因实现存在而视为通过。
 
@@ -169,11 +169,11 @@ IDE保持Factory装配、Controller编排、Panel展示的边界。首页提供�
 
 采用**不改变资源身份的打包去重**。IDE 仅在 JAR 内保留 Core；运行时仍由 `BundledCore` 校验并释放到缓存，修复损坏文件。移除 ZIP 外层重复 `core/`，不改变 JAR 资源名或缓存协议。
 
-CLI 发行物为本地 npm TGZ，`bin` 注册 `ohmate`；无在线运行依赖、无安装生命周期脚本，包含完整 `runtime/` 和原始 manifest。Agent ZIP 使用相同 npm 元数据，接入资源在目标机器执行 `init` 时才绑定实际路径。原有 Hvigor 接入 ZIP 和 HAR 保留，分别支持已有消费者。
+最终发行目录只包含三类产品：IDE 插件 ZIP、CLI 本地 npm TGZ、Debug Kit HAR。CLI `bin` 注册 `ohmate`，无在线运行依赖、无安装生命周期脚本，包含完整 `runtime/` 和原始 manifest。Hvigor / Debug Kit 接入资源由 IDE 插件在工程接入流程中导出；完整离线包为可选补充；Agent 接入和接入 ZIP 不再作为默认发行物。
 
 所有渠道共用11份 Core 资源及 manifest，逐文件校验 hash、版本和 HAR 身份。CLI 压缩格式由 ZIP 改为 TGZ，但运行资源集合不变；已有受管安装、IDE 导出和离线包格式不变。标准包不分发 Node、DevEco CLI、SDK；完整离线包是可选产物。
 
-清理只处理可再生缓存和生成产物。`pnpm clean --keep-dist` 保留发行文件、依赖、源码、知识、会话和正式文档；下一次源码运行需重新构建。根目录永久保留 README、本文、里程碑计划、产品设计、验收报告及 AGENTS，未提交时也不能被清理。FAQ与安装使用文档集中于 README，不维护 `docs/` 副本；运行与构建不依赖工作区外产品分析目录。
+清理只处理可再生缓存和生成产物。`pnpm clean --keep-dist` 保留发行文件、依赖、源码、知识、会话和正式文档；下一次源码运行需重新构建。根目录永久保留 README、本文、里程碑计划、产品设计、验收报告及 AGENTS，未提交时也不能被清理。FAQ与维护说明集中在 README；三个最终用户操作文档位于 `docs/user/`，由 README 链接；运行与构建不依赖工作区外产品分析目录。
 
 未选择裁剪知识、移除平台原件、替换 Memlab 或合并业务模块：这些变化会影响离线覆盖、兼容边界或回归范围，应以独立需求和证据评估。Git 历史与当前依赖不属于本次可删除内容。
 

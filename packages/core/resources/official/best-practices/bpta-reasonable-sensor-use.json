@@ -1,0 +1,11 @@
+{
+  "slug": "bpta-reasonable-sensor-use",
+  "title": "传感器资源合理使用",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-sensor-use",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-reasonable-sensor-use.md",
+  "textHash": "9ff81de4ebe0e8d81291449a2593aced8cbe3b503d890e228f3b044033c8972c",
+  "acquiredAt": "2026-11-09T03:19:38.149Z",
+  "depth": 3,
+  "parent": "https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-use-of-background-hardware-resources",
+  "text": "# 传感器资源合理使用\n\n应用退至后台时，禁止使用传感器资源。若有正常业务需求，申请后台长时任务后，可在锁屏状态下获取传感器信息。\n\n## 约束\n\n应用退至后台时，禁止使用传感器资源。若有正常业务需求，申请后台长时任务后，可在锁屏状态下获取传感器信息。\n\n## 示例\n\n```typescript\nimport { UIAbility } from '@kit.AbilityKit';\nimport { sensor } from '@kit.SensorServiceKit';\nimport { BusinessError } from '@kit.BasicServicesKit';\nimport { hilog } from '@kit.PerformanceAnalysisKit';\n\nexport default class EntryAbility extends UIAbility {\n  // ...\n  onForeground(): void {\n    try {\n      //In the foreground, listen to the required type of sensor based on the service requirements\n      sensor.on(sensor.SensorId.ACCELEROMETER, (data: sensor.AccelerometerResponse) => {\n        console.info(\"Succeeded in obtaining data.x:\" + data.x + \"y:\" + data.y + \"z:\" + data.z);\n      }, {\n        interval: 100000000\n      });\n    } catch (error) {\n      let err = error as BusinessError;\n      hilog.warn(0x000, 'testTag', `sensor on failed, code=${err.code}, message=${err.message}`);\n    }\n  }\n\n  onBackground(): void {\n    try {\n      //The backstage cancels the listening\n      sensor.off(sensor.SensorId.ACCELEROMETER);\n    } catch (error) {\n      let err = error as BusinessError;\n      hilog.warn(0x000, 'testTag', `sensor off failed, code=${err.code}, message=${err.message}`);\n    }\n  }\n}\n```\n\n有关传感器开发相关接口的使用，详情可以参考[传感器开发指导(ArkTS)](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/sensor-guidelines)。\n"
+}

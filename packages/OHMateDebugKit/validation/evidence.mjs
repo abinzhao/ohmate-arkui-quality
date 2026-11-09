@@ -8,23 +8,24 @@ import { spawnSync } from 'node:child_process';
 
 const script = path.resolve('scripts/check-evidence.mjs');
 const items = ['stream-refresh', 'approval-during-stream', 'cancel-stops-delta', 'result-replaces-delta',
-  'protocol-2.1-rejects-old'];
+  'protocol-2.1-rejects-old', 'presentation-matrix'];
 const sha = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 function fixture() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ohmate-evidence-'));
-  const plugin = path.join(dir, 'plugin.zip'), har = path.join(dir, 'kit.har');
-  fs.writeFileSync(plugin, 'plugin'); fs.writeFileSync(har, 'har');
-  return { dir, plugin, har };
+  const plugin = path.join(dir, 'plugin.zip'), har = path.join(dir, 'kit.har'), cli = path.join(dir, 'cli.tgz');
+  fs.writeFileSync(plugin, 'plugin'); fs.writeFileSync(har, 'har'); fs.writeFileSync(cli, 'cli');
+  return { dir, plugin, har, cli };
 }
 function run(f, extra = []) {
-  return spawnSync(process.execPath, [script, '--evidence', f.dir, '--plugin', f.plugin, '--har', f.har, ...extra],
-    { cwd: process.cwd(), encoding: 'utf8' });
+  return spawnSync(process.execPath, [script, '--evidence', f.dir, '--plugin', f.plugin, '--har', f.har,
+    '--cli', f.cli, ...extra], { cwd: process.cwd(), encoding: 'utf8' });
 }
 function host(f, overrides = {}) {
   fs.writeFileSync(path.join(f.dir, 'shot.txt'), 'screenshot');
   fs.writeFileSync(path.join(f.dir, 'host-acceptance.json'), JSON.stringify({
-    schemaVersion: 'ohmate.host-evidence/1', generatedAt: new Date().toISOString(),
-    package: { pluginZip: { path: f.plugin, sha256: sha(f.plugin) }, debugKitHar: { path: f.har, sha256: sha(f.har) } },
+    schemaVersion: 'ohmate.host-evidence/2', generatedAt: new Date().toISOString(),
+    package: { pluginZip: { path: f.plugin, sha256: sha(f.plugin) }, debugKitHar: { path: f.har, sha256: sha(f.har) },
+      cliTgz: { path: f.cli, sha256: sha(f.cli) } },
     host: { version: 'DevEco 6.0', configuration: 'isolated', project: 'packages/OHMateDebugKit' },
     items: items.map(id => ({ id, status: 'verified', evidence: ['shot.txt'] })), ...overrides
   }));

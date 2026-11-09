@@ -1,26 +1,74 @@
-# OHMate CLI 接入包
+# OHMate CLI
 
-需要 Node.js 22+。CLI TGZ 在安装包所在目录执行：
+OHMate 本地 HarmonyOS 质量工具，提供代码检查、故障分析、资料检索、深度分析和构建辅助。
+
+## 安装
+
+需要 Node.js 22 或更高版本。在发行文件所在目录执行：
 
 ```sh
 npm install --global --ignore-scripts ./ohmate-cli-0.1.0.tgz
-```
-
-Agent ZIP 完整解压后，在解包目录执行：
-
-```sh
-npm install --global --ignore-scripts .
-```
-
-两种方式均安装同一 `ohmate` 命令，包含完整离线资源，无在线运行依赖和安装 hook。npm 的全局 bin 目录需在 PATH 中。
-
-```sh
 ohmate --version
 ohmate --help
+```
+
+安装包包含完整运行资源，不依赖在线 npm 包，也不执行安装生命周期脚本。确保 npm 全局 bin 目录在 `PATH` 中。
+
+## 快速开始
+
+```sh
 ohmate doctor --project "/path/to/project"
+ohmate environment check --project "/path/to/project"
+ohmate scan --project "/path/to/project"
+ohmate diagnose --project "/path/to/project"
 ohmate docs search "ArkUI 状态管理"
 ```
 
-退出码为0完成、1失败、2不完整/待批准、130取消；普通输出为 JSON，`agent --events` 为 NDJSON。模型可选，扫描、资料和工具诊断不要求模型。资料引用、规则候选与现场事实分别核对。
+扫描、资料检索和故障事实分析不需要模型。需要对话分析时，在 `.ohmate/agent/config.json` 中配置本地或远程模型。
 
-`runtime/manifest.json` 保存资源 SHA-256；许可及第三方归属在 `runtime/LICENSE`、`runtime/NOTICE`。标准包不包含 Node、DevEco CLI 或 SDK。完整配置、能力边界、验证和交付计划见产品仓库根 README。
+## 常用命令
+
+| 命令 | 用途 |
+|---|---|
+| `doctor`、`environment check/install` | 检查工具链、安装受管依赖 |
+| `scan [--file <相对路径>]` | 检查当前文件或整个工程 |
+| `analyze --kind crash\|diagnostics\|build` | 分析崩溃日志、诊断日志或构建输出 |
+| `diagnose [--input <日志>]` | 无模型统一诊断 |
+| `fix preview\|apply\|revert` | 安全修复预览、应用、撤销 |
+| `docs catalog/search/read`、`rules catalog/read` | 资料与故障规则 |
+| `deep sourcemap/freeze/fd/heap/trace` | 深度分析 |
+| `govern impact/tests/privacy/size/dependencies/accessibility/lifecycle/power` | 八类只读治理 |
+| `init`、`sync`、`build` | 工程接入、同步与构建 |
+| `device list`、`emulator list/start/stop`、`logs` | 设备与日志 |
+| `report summary --input <run.json>` | 汇总已有报告 |
+| `agent` | 可选模型对话分析 |
+
+公共参数：
+
+```text
+--project <工程绝对路径>
+--format json|text
+--apply
+--help
+```
+
+退出码：`0` 完成，`1` 失败，`2` 不完整或待批准，`130` 取消。
+
+## 审批与安全
+
+带副作用的命令先展示动作、对象、请求 ID 和有效期。批准必须输入当次请求 ID；管道、重定向和外部 Agent 不能自动批准。
+
+OHMate 不提供任意 Shell，不自动写业务源码（安全修复除外），不跨文件修复，不自动提交或推送。
+
+## 配置与数据
+
+工程配置、记忆和规则保存在 `.ohmate/agent/`；质量报告保存在 `.ohmate/runs/`；深度分析输出保存在 `.ohmate/analysis/`；修复备份保存在 `.ohmate/fix-backups/`。
+
+默认不上传源码、日志或报告。配置远程模型后，脱敏上下文会发送到所选服务。凭据不进入配置、报告或日志。
+
+## 说明
+
+- 完整用户指南见产品发行目录中的 CLI 文档，或仓库 `docs/user/cli.md`。
+- 当前支持 macOS/Linux；Windows 尚未验证。
+- 模型凭据可通过 `DEEPSEEK_API_KEY` 或 macOS 钥匙串提供。
+- `runtime/manifest.json` 保存资源 SHA-256；许可与第三方归属见 `runtime/LICENSE` 和 `runtime/NOTICE`。

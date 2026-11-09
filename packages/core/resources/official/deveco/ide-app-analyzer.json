@@ -1,0 +1,9 @@
+{
+  "slug": "ide-app-analyzer",
+  "title": "应用与元服务体检",
+  "url": "https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-app-analyzer",
+  "retrievalUrl": "https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-app-analyzer.md",
+  "textHash": "52de2ae77b38246f41bf0d90bbd19e84fb953ab9ee2cb990a41f4fb5dfe4a707",
+  "acquiredAt": "2026-11-09T03:21:37.061Z",
+  "text": "# 应用与元服务体检\n\n* **[体检概述](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-app-analyzer-overview)**   \n* **[场景化体检](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-app-analyzer-scenes)**   \n* **[规则体检](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-app-analyzer-rules)**   \n* **[上架前体检](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-app-analyzer-before-appgallery)**   \n* **[上架合规体检](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-app-analyzer-ag-policy)**   \n* **[导入DevEco Testing的检测报告进行诊断](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-app-analyzer-testing)**   \n* **[导入上架检测报告进行诊断](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-release-check-report)**   \n* **[管理体检报告](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-app-analyzer-history-reports)**   \n* **[附录](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-app-analyzer-appendix)**\n"
+}
