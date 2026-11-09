@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { contentHash } from '@ohmate/contracts';
+import { contentHash } from '@quallens/contracts';
 import { diagnosticCodes, extractIssues, issueModule, parseKnowledgeJson, type KnowledgeIssue } from './knowledge-issues.js';
 import { buildKnowledgeSearch, validateKnowledgeSearch, unpackKnowledgeSearch, postingValues, knowledgeTerms as terms,
   type KnowledgeSearchData, type PackedKnowledgeSearch } from './knowledge-search.js';

@@ -9,7 +9,7 @@ const allowed = {
   cli: ['contracts', 'core', 'agent-runtime', 'toolchain'],
   'hvigor-plugin': ['contracts', 'core']
 };
-const shortName = name => name.replace('@ohmate/', '');
+const shortName = name => name.replace('@quallens/', '');
 function imports(text, file) {
   const result = [];
   const ast = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
@@ -57,7 +57,7 @@ export function checkImportGraph(packages, files) {
         if (!target.startsWith(owner.directory + path.sep)) errors.push(`RELATIVE_ESCAPE ${file} → ${specifier}`);
         continue;
       }
-      if (!specifier.startsWith('@ohmate/')) continue;
+      if (!specifier.startsWith('@quallens/')) continue;
       const name = specifier.split('/').slice(0, 2).join('/');
       const target = byName.get(name);
       if (!target) { errors.push(`PACKAGE_MISSING ${file} → ${name}`); continue; }
@@ -81,7 +81,7 @@ export function checkImportGraph(packages, files) {
 if (path.basename(process.argv[1] ?? '') === 'check-boundaries.mjs') {
   const root = path.resolve(import.meta.dirname, '..'), packages = [], files = [];
   for (const dir of fs.readdirSync(path.join(root, 'packages'), { withFileTypes: true })) {
-    if (!dir.isDirectory() || dir.name === 'OHMateDebugKit') continue;
+    if (!dir.isDirectory() || dir.name === 'QualLensDebugKit') continue;
     const directory = path.join(root, 'packages', dir.name);
     packages.push({ ...JSON.parse(fs.readFileSync(path.join(directory, 'package.json'), 'utf8')), directory });
     function walk(folder) {

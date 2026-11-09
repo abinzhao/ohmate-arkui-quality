@@ -2,8 +2,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
-import { contentHash, type QualityRun } from '@ohmate/contracts';
-import { type DocsData, type ArkExample, projectContext, withinRoot, renderDocsOutputs, integrationPlan } from '@ohmate/core';
+import { contentHash, type QualityRun } from '@quallens/contracts';
+import { type DocsData, type ArkExample, projectContext, withinRoot, renderDocsOutputs, integrationPlan } from '@quallens/core';
 import { applyIntegration } from './integration.js';
 
 export interface CompileGroup { modulePath: string; examples: ArkExample[]; pages: string[] }
@@ -11,18 +11,18 @@ export interface CompileGroup { modulePath: string; examples: ArkExample[]; page
 export async function copyExampleBuildDependency(root: string, scratch: string): Promise<void> {
   const script = path.join(scratch, 'hvigorfile.ts');
   const text = await fs.readFile(script, 'utf8');
-  const imported = /import\s*\{\s*ohmateQuality\s*\}\s*from\s*(['"])([^'"]+\/hvigor-plugin\.cjs)\1/.exec(text);
+  const imported = /import\s*\{\s*quallensQuality\s*\}\s*from\s*(['"])([^'"]+\/hvigor-plugin\.cjs)\1/.exec(text);
   if (!imported || !imported[2].startsWith('.')) return;
   const source = path.resolve(root, imported[2]);
   if (source.startsWith(path.resolve(root) + path.sep)) return;
   const stat = await fs.lstat(source);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 4 * 1024 * 1024) throw Error('BUILD_DEPENDENCY');
-  const bundle = await fs.readFile(source), directory = path.join(scratch, '.ohmate-example-build');
+  const bundle = await fs.readFile(source), directory = path.join(scratch, '.quallens-example-build');
   await fs.mkdir(directory);
   await fs.writeFile(path.join(directory, 'hvigor-plugin.cjs'), bundle, { flag: 'wx' });
   // Only the temporary build import changes. User source and the plugin bytes remain untouched.
   await fs.writeFile(script, text.slice(0, imported.index) +
-    imported[0].replace(imported[2], './.ohmate-example-build/hvigor-plugin.cjs') +
+    imported[0].replace(imported[2], './.quallens-example-build/hvigor-plugin.cjs') +
     text.slice(imported.index + imported[0].length));
 }
 /** 示例本身是 @Entry 页面；临时副本把每个示例登记为页面，确保全部参与真实编译。 */
@@ -31,13 +31,13 @@ export function exampleCompilePlan(run: QualityRun): CompileGroup[] {
   const data = run.data as DocsData, groups = new Map<string, ArkExample[]>();
   for (const example of data.examples.filter(e => e.status !== 'unsupported')) {
     if (path.isAbsolute(example.file) || example.file.split(/[\\/]/).includes('..') ||
-      !example.file.includes('/src/main/ets/ohmate_examples/')) throw Error('PATH: 示例路径不在模块内');
+      !example.file.includes('/src/main/ets/quallens_examples/')) throw Error('PATH: 示例路径不在模块内');
     const modulePath = example.file.split('/src/main/ets/')[0];
     if (!groups.has(modulePath)) groups.set(modulePath, []);
     groups.get(modulePath)!.push(example);
   }
   return [...groups.entries()].map(([modulePath, examples]) => ({
-    modulePath, examples, pages: examples.map(e => `ohmate_examples/${path.posix.basename(e.file, '.ets')}`)
+    modulePath, examples, pages: examples.map(e => `quallens_examples/${path.posix.basename(e.file, '.ets')}`)
   }));
 }
 /** 构建失败时只把日志点名的示例记为失败；未点名示例无法确认，保持未验证。 */
@@ -59,16 +59,16 @@ export async function verifyExamples(root: string, run: QualityRun, options: {
   const product = options.product ?? context.products[0]?.name;
   if (!context.products.some(p => p.name === product)) throw Error('PRODUCT');
   const data = run.data as DocsData;
-  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'ohmate-verify-'));
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-verify-'));
   const scratch = path.join(temp, 'project');
   let log = '', exitCode: number | null = null;
   try {
     await fs.cp(root, scratch, { recursive: true, dereference: false, filter: source =>
       path.relative(root, source).split(path.sep).every(p => !['build', '.git', '.idea', '.hvigor', '.preview'].includes(p)) &&
-      (!path.relative(root, source).startsWith('.ohmate' + path.sep) ||
+      (!path.relative(root, source).startsWith('.quallens' + path.sep) ||
         ['hvigor-plugin.cjs', 'integration.json'].includes(path.relative(root, source).split(path.sep)[1])) });
     // 临时副本仅编译示例；移除已验证的受管理接入，避免 verifyExamples 构建递归调用自身。
-    if (await fs.stat(path.join(scratch, '.ohmate/integration.json')).then(() => true, () => false))
+    if (await fs.stat(path.join(scratch, '.quallens/integration.json')).then(() => true, () => false))
       await applyIntegration(scratch, await integrationPlan(scratch, { product, action: 'remove' }));
     await copyExampleBuildDependency(root, scratch);
     for (const evidence of run.evidence) {

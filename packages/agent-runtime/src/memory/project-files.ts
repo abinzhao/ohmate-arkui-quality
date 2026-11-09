@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { contentHash } from '@ohmate/contracts';
-import { redact } from '@ohmate/core';
+import { contentHash } from '@quallens/contracts';
+import { redact } from '@quallens/core';
 
 const MAX_FILES = 8;
 const MAX_READ_BYTES = 64 * 1024;
@@ -9,7 +9,7 @@ const MAX_FILE_BYTES = 4096;
 const MAX_TOTAL_BYTES = 8192;
 const MAX_RULE_FILES = 4;
 const RULE_DIRECTORY = '.trae/rules';
-const CANDIDATES = ['AGENTS.md', 'CLAUDE.md', 'OHMATE.md', 'GEMINI.md',
+const CANDIDATES = ['AGENTS.md', 'CLAUDE.md', 'QUALLENS.md', 'GEMINI.md',
   '.github/copilot-instructions.md', '.cursorrules'];
 
 export interface ProjectInstructionFile { path: string; hash: string; bytes: number }

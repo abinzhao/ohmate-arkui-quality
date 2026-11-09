@@ -1,5 +1,5 @@
-import { redact, type CrashModelTransport } from '@ohmate/core';
-import type { ModelCapabilities, ModelMessage, ModelStreamEvent, ModelToolSpec } from '@ohmate/contracts';
+import { redact, type CrashModelTransport } from '@quallens/core';
+import type { ModelCapabilities, ModelMessage, ModelStreamEvent, ModelToolSpec } from '@quallens/contracts';
 
 export interface AgentMessage { role: 'system' | 'user' | 'assistant'; content: string }
 export interface AgentDecision {

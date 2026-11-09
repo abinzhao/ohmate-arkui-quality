@@ -120,7 +120,7 @@ export function analyzeTests(a: GovernanceAnalysis) {
   if (a.input.report === undefined) a.missing('未导入测试执行结果，静态断言不代表测试通过');
   else {
     const report = record(a.input.report);
-    if (report.schema !== 'ohmate.tests/1') throw Error('GOVERNANCE_TEST_SCHEMA');
+    if (report.schema !== 'quallens.tests/1') throw Error('GOVERNANCE_TEST_SCHEMA');
     const hashes = record(report.sourceHashes), files = new Map(a.files.map(f => [f.file, f]));
     const native = report.native === undefined ? undefined : nativeTestReport(report.native);
     if (native && report.cases !== undefined) throw Error('GOVERNANCE_TEST_AMBIGUOUS');

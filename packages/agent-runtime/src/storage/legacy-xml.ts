@@ -61,7 +61,7 @@ function scalar(option: Node): string {
   return option.attributes.value;
 }
 export function legacyXmlOptions(xml: string): Record<string, unknown> {
-  const components = parse(xml).children.filter(node => node.name === 'component' && node.attributes.name === 'OhmatePreferences');
+  const components = parse(xml).children.filter(node => node.name === 'component' && node.attributes.name === 'QualLensPreferences');
   if (components.length > 1) throw Error('CONFIG_XML_DUPLICATE');
   if (!components.length) return {};
   const fields = options(components[0]), result: Record<string, unknown> = {};

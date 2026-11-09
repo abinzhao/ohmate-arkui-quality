@@ -1,0 +1,19 @@
+{
+  "name": "vconsole",
+  "version": "3.15.1",
+  "license": "MIT",
+  "source": "https://registry.npmjs.org/vconsole/-/vconsole-3.15.1.tgz",
+  "integrity": "sha512-KH8XLdrq9T5YHJO/ixrjivHfmF2PC2CdVoK6RWZB4yftMykYIaXY1mxZYAic70vADM54kpMQF+dYmvl5NRNy1g==",
+  "files": [
+    {
+      "file": "quallens-vconsole.js",
+      "bytes": 286369,
+      "sha256": "341885ebd1db9f578514e86279a449c0a698be8826d94941808d6b556283ea16"
+    },
+    {
+      "file": "quallens-vconsole.LICENSE.txt",
+      "bytes": 792,
+      "sha256": "272588ba6d7c09d6c3bedf3601e37b2ede6d4539d28a9052fcc3038df99cf683"
+    }
+  ]
+}

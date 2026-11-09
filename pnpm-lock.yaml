@@ -26,28 +26,28 @@ importers:
 
   packages/agent-runtime:
     dependencies:
-      '@ohmate/contracts':
+      '@quallens/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@ohmate/core':
+      '@quallens/core':
         specifier: workspace:*
         version: link:../core
-      '@ohmate/toolchain':
+      '@quallens/toolchain':
         specifier: workspace:*
         version: link:../toolchain
 
   packages/cli:
     dependencies:
-      '@ohmate/agent-runtime':
+      '@quallens/agent-runtime':
         specifier: workspace:*
         version: link:../agent-runtime
-      '@ohmate/contracts':
+      '@quallens/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@ohmate/core':
+      '@quallens/core':
         specifier: workspace:*
         version: link:../core
-      '@ohmate/toolchain':
+      '@quallens/toolchain':
         specifier: workspace:*
         version: link:../toolchain
 
@@ -59,7 +59,7 @@ importers:
 
   packages/core:
     dependencies:
-      '@ohmate/contracts':
+      '@quallens/contracts':
         specifier: workspace:*
         version: link:../contracts
       json5:
@@ -68,28 +68,28 @@ importers:
 
   packages/core-bridge:
     dependencies:
-      '@ohmate/agent-runtime':
+      '@quallens/agent-runtime':
         specifier: workspace:*
         version: link:../agent-runtime
-      '@ohmate/contracts':
+      '@quallens/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@ohmate/core':
+      '@quallens/core':
         specifier: workspace:*
         version: link:../core
 
   packages/hvigor-plugin:
     dependencies:
-      '@ohmate/contracts':
+      '@quallens/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@ohmate/core':
+      '@quallens/core':
         specifier: workspace:*
         version: link:../core
 
   packages/toolchain:
     dependencies:
-      '@ohmate/contracts':
+      '@quallens/contracts':
         specifier: workspace:*
         version: link:../contracts
       json5:

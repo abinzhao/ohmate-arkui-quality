@@ -1,2 +1,2 @@
 pluginManagement { repositories { gradlePluginPortal(); mavenCentral() } }
-rootProject.name = "ohmate-deveco-plugin"
+rootProject.name = "quallens-deveco-plugin"

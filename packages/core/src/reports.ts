@@ -1,4 +1,4 @@
-import { type QualityRun, type TextSnapshot } from '@ohmate/contracts';
+import { type QualityRun, type TextSnapshot } from '@quallens/contracts';
 
 export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -12,7 +12,7 @@ export function sarif(run: QualityRun, snapshots: TextSnapshot[]) {
     return { charOffset: offset, startLine: prefix.split('\n').length, startColumn: offset - prefix.lastIndexOf('\n') };
   };
   return { version: '2.1.0', $schema: 'https://json.schemastore.org/sarif-2.1.0.json', runs: [{
-    tool: { driver: { name: 'OHMate', version: String(run.environment.coreVersion),
+    tool: { driver: { name: 'QualLens', version: String(run.environment.coreVersion),
       rules: [...new Map(run.findings.map(f => [f.ruleId, { id: f.ruleId, shortDescription: { text: f.message } }])).values()] } },
     columnKind: 'utf16CodeUnits',
     invocations: [{ executionSuccessful: run.status === 'completed',
@@ -21,12 +21,12 @@ export function sarif(run: QualityRun, snapshots: TextSnapshot[]) {
       message: { text: `${f.message}\n${f.suggestion}` },
       locations: [{ physicalLocation: { artifactLocation: { uri: f.file.split('/').map(encodeURIComponent).join('/') },
         region: { ...positions(f.file, f.range.start), charLength: f.range.end - f.range.start } } }],
-      partialFingerprints: { ohmateFindingId: f.id }, properties: { evidence: f.evidence, inputHash: run.inputHash } })),
+      partialFingerprints: { quallensFindingId: f.id }, properties: { evidence: f.evidence, inputHash: run.inputHash } })),
     properties: { runId: run.runId, inputHash: run.inputHash, status: run.status, environment: run.environment }
   }] };
 }
 export function markdownReport(run: QualityRun): string {
-  return `# OHMate ${run.taskType}\n\n状态：${run.status}\n\n输入：${run.inputHash}\n\n` +
+  return `# QualLens ${run.taskType}\n\n状态：${run.status}\n\n输入：${run.inputHash}\n\n` +
     run.findings.map(f => `- ${f.ruleId} · ${f.file}:${f.range.start} · ${f.message}\n  ${f.suggestion}`).join('\n') +
     `\n\n缺失：\n${run.missing.join('\n') || '无'}\n\n错误：\n${run.errors.join('\n') || '无'}\n`;
 }

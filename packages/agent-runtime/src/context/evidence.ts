@@ -1,4 +1,4 @@
-import { contentHash, CORE_VERSION, type Evidence, type ToolResult, type ArtifactReference } from '@ohmate/contracts';
+import { contentHash, CORE_VERSION, type Evidence, type ToolResult, type ArtifactReference } from '@quallens/contracts';
 import { redactValue } from '../providers/decision.js';
 import { boundedString, limited } from './bounds.js';
 

@@ -1,5 +1,5 @@
-import { CORE_VERSION } from '@ohmate/contracts';
-import { governanceOperations, governanceTitles, type GovernanceOperation } from '@ohmate/core';
+import { CORE_VERSION } from '@quallens/contracts';
+import { governanceOperations, governanceTitles, type GovernanceOperation } from '@quallens/core';
 import type { AnalysisExecutor } from '../session/analysis.js';
 import type { RegisteredTool } from './toolchain.js';
 
@@ -19,7 +19,26 @@ export function prepareGovernanceTool(id: string, root: string, analyze: Analysi
     inputSchema: { type: 'object', additionalProperties: false, properties }, outputSchema: {} },
     handler: async (args, signal) => {
       const run = await analyze('governance', { ...args, projectRoot: root, operation }, signal);
-      return { data: run, status: run.status === 'completed' ? 'completed' : run.status === 'cancelled' ? 'cancelled' : 'incomplete',
-        missing: [...run.missing, ...run.errors], evidence: run.evidence };
+      const findings = run.findings.slice(0, 50);
+      const evidence = run.evidence.slice(0, 20);
+      const scope = run.scope.slice(0, 200);
+      const missing = run.missing.slice(0, 20);
+      if (run.findings.length > findings.length) {
+        missing.push(`发现 ${run.findings.length} 项，超过工具输出上限；已保留前 ${findings.length} 项`);
+        run.status = 'incomplete';
+      }
+      if (run.scope.length > scope.length) {
+        missing.push(`治理范围 ${run.scope.length} 个文件，超过单次输出上限；已保留前 ${scope.length} 个路径`);
+        run.status = 'incomplete';
+      }
+      const compact = {
+        schemaVersion: run.schemaVersion, runId: run.runId, taskType: run.taskType, producer: run.producer,
+        projectId: run.projectId, scope, inputHash: run.inputHash, environment: run.environment,
+        status: run.status, startedAt: run.startedAt, finishedAt: run.finishedAt,
+        findings, evidence, missing, errors: run.errors,
+        ...(run.specHash ? { specHash: run.specHash } : {}),
+      };
+      return { data: compact, status: run.status === 'completed' ? 'completed' : run.status === 'cancelled' ? 'cancelled' : 'incomplete',
+        missing: [...missing, ...run.errors], evidence };
     } };
 }

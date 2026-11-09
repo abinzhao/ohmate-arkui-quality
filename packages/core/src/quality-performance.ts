@@ -1,4 +1,4 @@
-import type { TextSnapshot } from '@ohmate/contracts';
+import type { TextSnapshot } from '@quallens/contracts';
 import type { ArkParser, AstNode } from './parser.js';
 import type { QualityAnalysis } from './quality-analysis.js';
 import { rootUiCall, sourceNames, type QualitySdk } from './quality-sdk.js';

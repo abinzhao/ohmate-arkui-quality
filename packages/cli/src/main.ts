@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { isMainThread, workerData } from 'node:worker_threads';
-import { runAnalysisWorker } from '@ohmate/agent-runtime';
+import { runAnalysisWorker } from '@quallens/agent-runtime';
 import { runCli } from './index.js';
 
 // 版本检查必须早于 CLI 主体，并保留明确错误，不落入通用启动失败。

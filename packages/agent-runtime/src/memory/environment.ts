@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { contentHash, stableHash, CORE_VERSION, type TextSnapshot } from '@ohmate/contracts';
-import { discoverParser, projectContext } from '@ohmate/core';
+import { contentHash, stableHash, CORE_VERSION, type TextSnapshot } from '@quallens/contracts';
+import { discoverParser, projectContext } from '@quallens/core';
 import type { ProjectAgentConfig } from '../storage/config.js';
 import { composeRulesText } from '../storage/config.js';
 import { managedDirectory, readBounded } from '../storage/files.js';
@@ -31,5 +31,5 @@ export async function memoryEnvironment(root: string, config: ProjectAgentConfig
   }
   return { scope: contentHash(root), sdkHash: stableHash({ parser, products: context.products, status: context.status }),
     rulesHash: stableHash({ text: composeRulesText(config.rules), core: CORE_VERSION,
-      policy: context.configuration, policyHash: context.configurationHashes['ohmate.config.json5'] ?? null }), sourceHashes };
+      policy: context.configuration, policyHash: context.configurationHashes['quallens.config.json5'] ?? null }), sourceHashes };
 }

@@ -69,7 +69,7 @@ export async function analyzeDependencies(a: GovernanceAnalysis) {
     if (cycle) a.add(manifests.find(f => path.posix.dirname(f.file) === owner)!, 'DEPENDENCY-CYCLE',
       `${owner} 参与本地依赖循环`, '通过公开契约调整依赖方向，复验所有受影响模块。');
   }
-  a.result.details = { declarations, sbom: { schema: 'ohmate.sbom/1', components }, edges: [...graph].map(([from, to]) => ({ from, to: [...to] })) };
+  a.result.details = { declarations, sbom: { schema: 'quallens.sbom/1', components }, edges: [...graph].map(([from, to]) => ({ from, to: [...to] })) };
   a.section('锁定依赖', ['名称', '版本', '来源', '完整性', '所属锁文件'], components.map(c => [c.name, c.version, c.source, c.integrity ? '已记录' : '缺失', c.owner]));
   await analyzeSdkApis(a);
   a.missing('未取得漏洞数据库；不能宣称依赖无漏洞');

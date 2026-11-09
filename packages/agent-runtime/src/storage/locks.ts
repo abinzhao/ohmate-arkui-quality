@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { stableHash } from '@ohmate/contracts';
+import { stableHash } from '@quallens/contracts';
 import { isMissing, managedDirectory, readBounded } from './files.js';
 
 export interface ResourceLease { paths: string[]; release(): Promise<void> }
@@ -29,7 +29,7 @@ export class ResourceLocks {
   async acquire(resources: string[], signal?: AbortSignal): Promise<ResourceLease> {
     signal?.throwIfAborted();
     if (resources.length > 64 || resources.some(key => !key || key.length > 4096)) throw Error('RESOURCE_SCOPE');
-    const folder = await managedDirectory(this.projectRoot, ['.ohmate', 'agent', 'locks'], true);
+    const folder = await managedDirectory(this.projectRoot, ['.quallens', 'agent', 'locks'], true);
     const owned: { file: string; text: string }[] = [];
     let released = false;
     const release = async () => {

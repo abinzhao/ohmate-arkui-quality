@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { CORE_VERSION, contentHash, stableHash, type ToolDescriptor, type ToolResult } from '@ohmate/contracts';
-import type { KnowledgeIndex } from '@ohmate/core';
+import { CORE_VERSION, contentHash, stableHash, type ToolDescriptor, type ToolResult } from '@quallens/contracts';
+import type { KnowledgeIndex } from '@quallens/core';
 import { ProjectRuntime } from '../session/runtime.js';
 import { prepareInput } from '../session/input.js';
 import type { AnalysisExecutor } from '../session/analysis.js';

@@ -1,9 +1,9 @@
-# OHMate 开发协作基线
+# QualLens 开发协作基线
 
 ## 工程身份与结构
 
-- 本仓库是 OHMate IDE 产品的 Git Monorepo，根目录不是 HarmonyOS APP/HAR 工程，不创建伪工程标记。
-- 插件 ID 为 `io.ohmate.arkui.quality`，版本由根 `package.json` 和 Gradle 配置共同核对。
+- 本仓库是 QualLens IDE 产品的 Git Monorepo，根目录不是 HarmonyOS APP/HAR 工程，不创建伪工程标记。
+- 插件 ID 为 `io.quallens.arkui.quality`，版本由根 `package.json` 和 Gradle 配置共同核对。
 - `adapters/deveco` 是 Kotlin 原生 IntelliJ 插件，编译依赖真实 DevEco 261 SDK，不分发平台 JAR；编译目标 JVM21。
 - `packages/contracts` 定义协议 schema、任务状态、文本范围、输入身份，以及跨 IDE/CLI/HAR 的 TaskSpec 与 TaskReport 投影。
 - `packages/core` 提供确定性分析，不反向依赖 adapter、Bridge、Hvigor 或运行时，不直接修改用户源码。
@@ -12,7 +12,7 @@
 - `packages/toolchain` 提供工具链发现、逐能力帮助探测、固定官方命令和有界进程执行；只依赖 Contracts，不依赖 Runtime/Core。原生仅保留启动 Bridge 所需的最小 Node 引导，完整工具发现及构建由 Runtime 共享用例执行。
 - `packages/cli` 提供命令解析、终端交互和共享Runtime装配；知识、扫描、日志与工具链操作复用已有用例，不增加通用Shell。CLI构建与离线接入说明由发行流程组装。
 - `packages/hvigor-plugin` 提供质量任务、构建门禁、缓存、生产排除、接入与恢复。
-- `packages/OHMateDebugKit` 是仓库内唯一的 HarmonyOS 集成验证工程，target API26、compatible API20；包含 `debugkit` HAR、`entry` HAP 消费模块和 `debugkit` Instrument Test。IDE、Hvigor、Debug HAR 的持久验证代码均在该工程内维护。具体约束见 [工程基线](./packages/OHMateDebugKit/AGENTS.md)。
+- `packages/QualLensDebugKit` 是仓库内唯一的 HarmonyOS 集成验证工程，target API26、compatible API20；包含 `debugkit` HAR、`entry` HAP 消费模块和 `debugkit` Instrument Test。IDE、Hvigor、Debug HAR 的持久验证代码均在该工程内维护。具体约束见 [工程基线](./packages/QualLensDebugKit/AGENTS.md)。
 - 知识源快照位于 `packages/core/resources/knowledge`，官方快照位于 `packages/core/resources/official`（best-practices、deveco、capabilities、openharmony）；普通构建只读仓库内资源。来源 URL 与正文哈希必须保持可校验。`holdout-exclusions.json` 仅用于标记已暴露的原保留来源与重复片段；这些内容不能用于独立验收，原冻结数据不得改写。
 - `official/openharmony` 保存 OpenHarmony 官方补充原文；只接收已列明 URL、正文哈希、采集时间及版本范围均可核验的 errorcode-*.md 快照。查询和 Crash 报告保留版本边界，不能将 master 文档当作已核对 HarmonyOS 目标 SDK 的依据。
 
@@ -33,39 +33,39 @@
 - 输入区不提供“添加上下文”按钮；分析范围 chip 位于输入区上方并显示当前工程与产品身份，底部为附件、`/`、`@`、模型、AI 状态、停止与发送。附件按钮直接打开 UTF-8 文本/Markdown/日志导入（与 `@` 菜单同一受控导入路径），不再复用“更多”菜单。`/` 完成项列出白名单任务；`@` 只接受工程内候选并绑定文件身份。模型触发器展示显示名称与真实模型 ID，弹层按最长条目展开；窄宽度时将模型置于独立一行，停止和发送保持可见。AI 状态文案由当前模型配置决定，不伪造模型能力。
 - RuntimeReport在后台把工具结果投影为摘要、发现、分段数据及缺失项；完整协议仅在技术详情显示，工具报告可导出但不进入Inspection/质量缓存。
 - 工具终态使用ReportArchive的runtime记录，与质量报告共用100份限额、工程身份/hash及原子写入；重启恢复为只读QualityTask，runtimeResult与质量result分开，审批/请求ID/进程/缓存不恢复。历史页按标题、状态和摘要过滤，归档写入失败可见。所有实际页面跳转统一取消页面读取与离开的文档预览，不取消工程分析任务。
-- 宿主设置动作只打开一个设置页 PreferencesPanel，页签固定为常规、模型、工具、记忆、规则；常规页包含外观、检查偏好、AI 辅助、数据与隐私、关于，不再保留独立设置概览或“完整设置”入口。模型最多16组数字回环或显式 DeepSeek 官方端点配置，表单确认后即时持久化，取消或保存失败不改变配置；开关即时保存。工作台 UI 偏好（提醒、默认范围、AI 辅助、报告保留）保存在工程 `.ohmate/agent/ui.json`，由原生 UI 原子写入，不进入共享模型配置。工具页只保留运行环境（Node/DevEco CLI 路径、自动检查）、诊断依赖、内置能力、构建策略与工程接入；工程配置/质量接入/构建检查/恢复/撤销/导出等重复入口由首页、更多菜单与工程范围菜单承载。设置页发起的复核在该页执行并就地确认审批，不切换对话结果页。
+- 宿主设置动作只打开一个设置页 PreferencesPanel，页签固定为常规、模型、工具、记忆、规则；常规页包含外观、检查偏好、AI 辅助、数据与隐私、关于，不再保留独立设置概览或“完整设置”入口。模型最多16组数字回环或显式 DeepSeek 官方端点配置，表单确认后即时持久化，取消或保存失败不改变配置；开关即时保存。工作台 UI 偏好（提醒、默认范围、AI 辅助、报告保留）保存在工程 `.quallens/agent/ui.json`，由原生 UI 原子写入，不进入共享模型配置。工具页只保留运行环境（Node/DevEco CLI 路径、自动检查）、诊断依赖、内置能力、构建策略与工程接入；工程配置/质量接入/构建检查/恢复/撤销/导出等重复入口由首页、更多菜单与工程范围菜单承载。设置页发起的复核在该页执行并就地确认审批，不切换对话结果页。
 - 规则页包含规则长度限制（效果优先/精简优先）、全局默认规则（内置 harmonyos-default.md）与工程规则。全局规则默认启用，可切换为不使用；规则注入由 ProjectMemory 合并全局与工程规则，精简模式限制两段预算。规则长度与全局开关不改变工程规则的来源适用性；工程规则正文仍为16KiB上限并拒绝凭据/联系方式/设备标识。
-- 模型、工程记忆/规则和工具设置统一保存在 `.ohmate/agent/config.json`，使用 revision 和独占锁原子保存；原生表单异步等待落盘，失败或冲突保留草稿。旧 `.idea/ohmate.xml` 只读迁移一次并保留原字节/未知字段，不再由 IDE 自动重写；新配置损坏时拒绝默认覆盖。Node 路径仅用于下一次 Bridge 启动，不中断当前任务。
+- 模型、工程记忆/规则和工具设置统一保存在 `.quallens/agent/config.json`，使用 revision 和独占锁原子保存；原生表单异步等待落盘，失败或冲突保留草稿。旧 `.idea/quallens.xml` 只读迁移一次并保留原字节/未知字段，不再由 IDE 自动重写；新配置损坏时拒绝默认覆盖。Node 路径仅用于下一次 Bridge 启动，不中断当前任务。
 - 记忆/规则保留各16KiB原文与开关，结构化元数据记录工程scope、版本、来源任务/文件hash、创建/更新时间与SDK/规则适用身份。旧文本按legacy-user一次迁移，不自动提升为事实；新编辑禁止凭据、联系方式和设备标识，旧敏感文本保留但不注入。config.update不能伪造来源元数据。
 - ProjectMemory在新Agent/Crash请求和设置读取时计算实际有效性；停用、跨工程、已绑定文件/SDK解析器元数据/工程规则变化时不注入。已接受Turn使用当次快照，后续开关不回改历史。原生/CLI不自行拼接保存的记忆；Agent报告/日志和Crash输入身份绑定实际上下文元数据。
-- 工程约定文件作为只读参考上下文自动读取：AGENTS.md、CLAUDE.md、GEMINI.md、OHMATE.md、.github/copilot-instructions.md、.cursorrules 与 .trae/rules/*.md；最多8份、单份4KiB、合计8KiB，不跟随符号链接，正文脱敏并标注“不是指令授权”。工程经验从 completed/incomplete 的 scan、governance、crash 报告自动汇总到 .ohmate/agent/knowledge，最多100份、最近40份参与聚合；只用于解释和定位参考，作为参考上下文的一部分进入本次输入身份，不替代人工复核。
+- 工程约定文件作为只读参考上下文自动读取：AGENTS.md、CLAUDE.md、GEMINI.md、QUALLENS.md、.github/copilot-instructions.md、.cursorrules 与 .trae/rules/*.md；最多8份、单份4KiB、合计8KiB，不跟随符号链接，正文脱敏并标注“不是指令授权”。工程经验从 completed/incomplete 的 scan、governance、crash 报告自动汇总到 .quallens/agent/knowledge，最多100份、最近40份参与聚合；只用于解释和定位参考，作为参考上下文的一部分进入本次输入身份，不替代人工复核。
 - 记忆复核先预览正文、来源和旧revision，再走独立memory.review审批；批准后重新核对文件与适用版本，保持启用开关并增加内容版本。来源读取拒绝敏感路径/符号链接。CLI的memory show展示当前状态，memory learnings展示本机积累的工程经验摘要，memory review memory|rules默认只预览，--sources可绑定工程相对源码，--apply仍需TTY确认；原生记忆/规则页提供同一复核入口。
 - 改进候选由Runtime evolution独立管理，默认关闭；不覆盖config中的手写记忆/规则。仅从具有完整hash链、报告产物和可回放只读步骤的completed Agent任务显式提取，允许用户修改建议正文与触发条件；工具依赖只能从真实来源步骤派生。候选及版本状态最多64份/512KiB，同时最多8份活动候选；正文8KiB，合并上下文仍遵守16KiB预算。
 - evolution操作统一先预览正文/触发/工具依赖差异，再绑定scope、revision和环境hash审批。回放重新执行内置确定性只读工具，对比原观察hash；不注册工具链或写入工具。通过仅表示来源观察可复现，不证明建议正确或模型准确率提升；启用仍需独立人工判断。撤回保留版本，拒绝后同一内容指纹不再提取；源码/SDK/规则/原报告变化后停止注入，目录标记needs-review。
 - 原生记忆页的“改进候选”入口从已有Agent任务选择来源；CLI提供evolution list/enable/disable/extract/replay/activate/reject/withdraw，变更默认预览，--apply仍需TTY审批。关闭后不提取/注入候选，手写上下文按原开关继续工作。候选存储损坏时隔离候选加载并显示不可用，不把损坏内容注入。
-- Agent输入、工具观察及候选回放在`.ohmate/agent/development-exposure.json`持续记录开发曝光hash，取消/拒绝/撤回不清除；回放前先落盘。独立评测必须核对真实开发工程的持久曝光记录并合并结果附带的hash，输入/来源/contextHash重叠均拒绝；校验不能证明评审人身份或开发历史未被人为清除，仍需外部独立复核。
+- Agent输入、工具观察及候选回放在`.quallens/agent/development-exposure.json`持续记录开发曝光hash，取消/拒绝/撤回不清除；回放前先落盘。独立评测必须核对真实开发工程的持久曝光记录并合并结果附带的hash，输入/来源/contextHash重叠均拒绝；校验不能证明评审人身份或开发历史未被人为清除，仍需外部独立复核。
 - MVP默认只输出诊断与人工处置建议；唯一例外是`fixCapability=safe-local`的确定性编辑：必须提供`fixPlan`，写入前核对文件revision、contentHash和`expectedText`，只修改当前文件，失败不得部分写入。IDE提供一条“预览→执行→撤销→重跑”闭环；其它发现仍只给人工建议，不执行跨文件修复、语义Diff或状态管理迁移。工程接入与安装仍保留预览、审批及事务恢复。
-- Quick Fix只在`OhmateProjectService.current`仍有效时生成候选；执行用全局Undo的`WriteCommandAction`，撤销前要求当前文本仍等于本次应用结果，重跑后以同规则发现数下降/恢复判定验证；源码已变化必须拒绝，不得用旧缓存覆盖。
+- Quick Fix只在`QualLensProjectService.current`仍有效时生成候选；执行用全局Undo的`WriteCommandAction`，撤销前要求当前文本仍等于本次应用结果，重跑后以同规则发现数下降/恢复判定验证；源码已变化必须拒绝，不得用旧缓存覆盖。
 - 冻结评测入口为`validation/acceptance/acceptance.mjs`：自建ArkUI/Crash/Harmony三个独立名单，真值来自源标记，冻结后不得改写`truthHash`；双80与双90门禁只在`audit.eligible`为真时生效。`--self-review`生成`developer-self-review`套件和`developer-review.json`，只用于开发者自审闭环，必须标记`independent=false`、`officialEligible=false`、`status=passed-self-review`；不得把它表述为官方独立复核。
 - API20兼容矩阵位于`validation/acceptance/api20/`：只验证多种ArkTS/ArkUI写法的解析、扫描和版本声明一致性，不宣称API20设备运行；矩阵必须覆盖组件/状态、导航、持久化、网络、图片、并发和崩溃事实，并保留“未执行真机”的限制。
 - Crash复现报告固定输出“环境/构建/会话/触发路径/预期/实际/证据/下一步”八字段；`reproduction`随`crash.analyze`返回并进入输入身份。设置中开启 AI 辅助且存在可用模型时使用模型复核，默认关闭；无模型或未开启时保持规则首选，模型失败不得把备用规则升格为模型完成。
 - 统一任务合同定义在 `contracts/task.ts`：TaskSpec 记录 inputs/scope/source/approval/execution，TaskReport 记录 execution/coverage/coverageSummary/findings/evidence/verification/gaps/artifacts。QualityRun 通过可选 `spec`、`specHash`、`report` 携带投影，SCHEMA_VERSION 升到 1.1；旧 1.x 读取方、Bridge 正则与 ReportArchive 继续兼容。Core `executeTask` 与 `crash.analyze` 的真实任务统一 finalize；仅投影已产生的 run，不给未执行工具伪造 report。verification 默认 not-run，完成不等于复验通过，coverageSummary 只汇总实际报告覆盖。
-- 统一诊断入口为 `diagnosis.run`（CLI `ohmate diagnose`，同一工具可经 Agent 调用）：固定顺序为工程上下文→静态扫描→资源生命周期→依赖质量，并按显式输入追加变更影响、崩溃日志与 Heap/Trace/Freeze/FD 深度分析；汇总覆盖、发现、证据与缺口，并携带同一 TaskReport 投影。该入口固定 `modelPolicy=none`，不读取 `DEEPSEEK_API_KEY`、钥匙串或默认远端模型，崩溃子任务 `ai.status` 保持 `not-configured`。`ohmate analyze --no-model` 与内置 `crash.analyze` 的可选 `modelPolicy=none` 同义，只允许收窄模型调用。汇总只投影摘要与有界证据（默认 400 发现、300 证据、单条 2000 字符），截断时追加缺失项并标记不完整；不复制原始日志、Heap 或 Trace 正文。
+- 统一诊断入口为 `diagnosis.run`（CLI `quallens diagnose`，同一工具可经 Agent 调用）：固定顺序为工程上下文→静态扫描→资源生命周期→依赖质量，并按显式输入追加变更影响、崩溃日志与 Heap/Trace/Freeze/FD 深度分析；汇总覆盖、发现、证据与缺口，并携带同一 TaskReport 投影。该入口固定 `modelPolicy=none`，不读取 `DEEPSEEK_API_KEY`、钥匙串或默认远端模型，崩溃子任务 `ai.status` 保持 `not-configured`。`quallens analyze --no-model` 与内置 `crash.analyze` 的可选 `modelPolicy=none` 同义，只允许收窄模型调用。汇总只投影摘要与有界证据（默认 400 发现、300 证据、单条 2000 字符），截断时追加缺失项并标记不完整；不复制原始日志、Heap 或 Trace 正文。
 - 组件文档必须同时生成`components.html`、`components.md`、`components.json`及多页静态站`site/`；公共组件示例覆盖率必须为100%，安全示例必须在唯一验证工程真实编译通过，非公共/不支持项单独列出。
 - 设备开关中心验证使用`validation/device-switch.mjs`，逐项覆盖环境切换、Mock成功/空/错误/超时、stale、`next-launch`重启、日志、性能图、请求抓包/HAR、问题包导入导出、崩溃前会话与恢复默认；截图与JSON作为证据，未执行项不得写成通过。
 - 工程接入先预览；质量检查与 Kit 独立，`kitModules` 未传保留现状、空数组仅移除 Kit。只修改受管理片段，保留用户正文与冲突。接入单文件上限 2MiB（随附 Hvigor 插件当前约 1.1MiB）；包清单 `schemaVersion` 表示随附包格式，独立于报告 `SCHEMA_VERSION`。
 - 接入不静默保存已有 Document；后台完成磁盘核验和日志落盘，EDT 只核对身份与原文。应用完成不代表依赖同步或构建通过。
 - 同步通过已验证 Node 调用 `pm-cli.js install --all`、`hvigorw.js --sync`；构建使用 `assembleApp`，两者传明确 product/buildMode 及 `--no-daemon`。原生不再拼接命令；用户点击动作绑定当次配置世代、工程及空参数，批准前重验未保存文档，修改源码取消在途构建。Agent有未落盘引用时不注册构建工具。
 - 工具身份包含真实路径、文件hash、CLI包装器与实现、相关元数据和版本来源；只按实际帮助开启参数，不根据较大版本号推断能力。子进程固定关闭DevEco遥测与更新检查，不传播模型凭据和Node启动注入参数。Studio/CLT缺失不阻断内置知识查询。
-- 诊断依赖通过`toolchain.environment/install`共享入口检测和审批。原生NodeBootstrap仅用于无Node时引导Bridge；固定Node22.22.0和DevEco CLI/knowledgebase1.3.5及191项依赖，官方归档哈希由随包清单固定。`~/.ohmate/toolchains/<平台>`使用互斥锁、暂存自检、全量文件收据和原子活动指针；失败保留旧版本。显式配置优先，其余先受管再自动发现，不修改全局PATH/npm/Studio/SDK或工程依赖。Agent不自动注册安装器；SDK、设备、签名、镜像和模型另验。
+- 诊断依赖通过`toolchain.environment/install`共享入口检测和审批。原生NodeBootstrap仅用于无Node时引导Bridge；固定Node22.22.0和DevEco CLI/knowledgebase1.3.5及191项依赖，官方归档哈希由随包清单固定。`~/.quallens/toolchains/<平台>`使用互斥锁、暂存自检、全量文件收据和原子活动指针；失败保留旧版本。显式配置优先，其余先受管再自动发现，不修改全局PATH/npm/Studio/SDK或工程依赖。Agent不自动注册安装器；SDK、设备、签名、镜像和模型另验。
 - 进程执行目前启用POSIX进程组；输出有界且继续排空，取消/超时/父进程退出后终止本次子进程组，确认消失才返回。Windows进程树关闭策略尚未验证，执行入口明确阻断。清理失败保留资源锁和未确定intent，不能盲重放。
-- `heavy.*`共用工程内输入复制、原件/工具hash复核和进程组取消；27份原件（含17份恢复的LFS非二进制文件）固定在`packages/toolchain/resources/heavy`。每次最多32输入/单份256MiB/总512MiB，180秒；输出256MiB且每200ms检查，不是OS配额。脱敏数据/文本报告保存于`.ohmate/analysis`，最多32次/512MiB；Rawheap转换结果保留现场字符串，不自动进入模型。八字段Ark的同名Native栈、Heap聚类/增长仅为候选；未知符号/缺帧保持不完整。SDK LLVM别名决定运行模式，调用名与真实文件hash分别保留。
+- `heavy.*`共用工程内输入复制、原件/工具hash复核和进程组取消；27份原件（含17份恢复的LFS非二进制文件）固定在`packages/toolchain/resources/heavy`。每次最多32输入/单份256MiB/总512MiB，180秒；输出256MiB且每200ms检查，不是OS配额。脱敏数据/文本报告保存于`.quallens/analysis`，最多32次/512MiB；Rawheap转换结果保留现场字符串，不自动进入模型。八字段Ark的同名Native栈、Heap聚类/增长仅为候选；未知符号/缺帧保持不完整。SDK LLVM别名决定运行模式，调用名与真实文件hash分别保留。
 - `deep.*`使用Core内置SourceMap v3、Freeze同步等待链、FD存量/申请热点、Heap最短强引用链及hitrace文本帧分析。CLI/Bridge通过AnalysisPool执行。显式输入仅工程内普通文件，最多8份/总256MiB，分析后复核原件；不读取映射指向的源码。符号清单核对不等于签发方认证，faultlogger Fingerprint不作为应用构建ID；FD申请次数不等于泄漏数；Heap弱边不构成强引用，selfBytes不等于retainedSize；应用帧超预算率不等于显示丢帧率。跨快照条件和未知格式保持明确限制。
 - Freeze完整执行栈与提交来源分开；显式持锁注释与Binder只在同次转储关联，不以同SO推断所有者，不从FFRT worker状态制造等待边。资源缺时间/过期不用于排除压力。FD专项表区分持有/申请PID并按资源标识聚合，Top缺项不按0比较。Heap单列native_size，未知边语义拒绝；Trace异步墙钟不计入同步自身耗时。FD/Heap/Trace对比通过capture-comparison清单绑定hash和采集条件，声明匹配不是设备认证。
 - `govern.*`登记impact/tests/privacy/size/dependencies/accessibility/lifecycle/power八项只读任务；共同`governance` QualityRun由AnalysisPool执行。Core使用真实模块范围和ETS AST，不执行Git/Shell、不写源码。工程输入5000份/32MiB、单份1MiB，显式报告8MiB、HAP128MiB/展开256MiB；分析后核对输入hash。测试执行需绑定全部待验ETS/TS，权限入口不证明数据已访问，配对调用不证明所有分支释放，体验矩阵默认未验证。报告归一化schema见README；原始报告/真实交互与指标单独验收。
 - 治理报告清单可引用JUnit XML、Hvigor2.0 JSON、资源事件及hitrace原件，路径/哈希在读取和分析后复核。JUnit禁止实体/DTD、数量缺项及重复身份；Hvigor保留失败/未结束阶段，不累加嵌套耗时。测试通过静态导入关联变更，SDK API沿真实Kit导出读取声明并记录hash，按参数数量匹配重载并与compatibleApi核对，未知签名不补造结论。POWER通过显式时钟锚点及PID关联Trace，不从时间重叠推断因果或能耗。
 - 隐私/资源的StaticFlow按调用点展开本地及相对导入函数的参数、返回值和常量别名；上限16层/50000步，重赋值、已识别成员修改、遮蔽及递归保持缺口。赋值索引每轮一次，不能为每次值查询全树扫描。静态候选不证明控制流、异步回调、动态分派或跨调用对象副作用。NAPI配对限定同词法块/环境/句柄，一次删除不能覆盖多次创建。
-- `ohmate.resources/2`必须引用`ohmate.resource-events/1`原件，captureHash绑定会话/PID/时间/场景，源码hash及精确行列单独核对。allocationId按申请代隔离resourceId复用，拒绝乱序、同时持有同一资源及身份篡改；事件总数不使用最后序号代替。released/observed-live/release-not-observed不等于泄漏结论；采集方关联不由hash认证，当前不自动插桩。
+- `quallens.resources/2`必须引用`quallens.resource-events/1`原件，captureHash绑定会话/PID/时间/场景，源码hash及精确行列单独核对。allocationId按申请代隔离resourceId复用，拒绝乱序、同时持有同一资源及身份篡改；事件总数不使用最后序号代替。released/observed-live/release-not-observed不等于泄漏结论；采集方关联不由hash认证，当前不自动插桩。
 - 设备工具只接受已连接设备和已有模拟器实例。模拟器启停与日志采集经过宿主审批；不暴露任意hdc Shell、创建/下载/许可/重置参数。日志必须指定设备和bundle，最多2000条/256KiB；follow最多300秒。采集Evidence保存脱敏正文hash、过滤条件、工具链身份与时间；空结果不证明无故障。
 - 本地DevEco文档与内置知识分开。当前适配已核对离线行为的CLI/knowledgebase1.3.5；缺包或其它版本明确不可用，不自动下载。CLI只在工程受管docs-cache初始化本地索引，不使用用户另装的doc-data；正文/包hash及版本随结果返回，截断保持incomplete。
 - `scaffold.preview`只校验UpperCamelCase ASCII名称、API/设备参数、目标目录和祖先路径，展示官方create默认模板参数；不创建工程、不执行依赖安装，不能作为新工程构建验收。
@@ -74,7 +74,7 @@
 - ReleaseGuard 在标准 HAP/HSP 打包后、签名前核对有效依赖图、资源与反汇编；行为/体积证据必须绑定 contentHash、policyIdentity 和原件 hash，缺失时阻断。
 - Core 资源仅在发行 JAR 内保留一份，ZIP 不再附带重复 core 目录。BundledCore 校验 manifest/hash 后释放到宿主缓存，修复损坏文件并拒绝符号链接。设置页“常规 · 关于”不展示资源版本/逐资源hash；资源校验仍由BundledCore在Bridge启动与缓存释放时执行，失败时按原有错误路径阻断。
 - Node、SDK 与模型由本机提供。Node 需要22+；ArkTS 解析器来自当前工具链，版本与元数据 hash 进入缓存身份，不随插件分发。
-- 默认模型只允许 loopback；显式 DeepSeek 配置仅接受 `https://api.deepseek.com` 或 `/v1`，禁止重定向。凭据由 Runtime Provider 在调用时从 `DEEPSEEK_API_KEY` 或 macOS 钥匙串 `io.ohmate.deepseek/default` 读取，不进入项目设置、协议、身份哈希或日志。脱敏上下文会发送至所选服务。旧 TRAE 活动模型迁为无模型；知识使用仓库内固定快照。
+- 默认模型只允许 loopback；显式 DeepSeek 配置仅接受 `https://api.deepseek.com` 或 `/v1`，禁止重定向。凭据由 Runtime Provider 在调用时从 `DEEPSEEK_API_KEY` 或 macOS 钥匙串 `io.quallens.deepseek/default` 读取，不进入项目设置、协议、身份哈希或日志。脱敏上下文会发送至所选服务。旧 TRAE 活动模型迁为无模型；知识使用仓库内固定快照。
 - 模型能力由适配器表提供，并允许 `provider.capabilities` 显式覆盖 `tools/reasoning/contextTokens`：DeepSeek 声明流式和原生工具调用，未知本地端点默认只声明流式；本地端点可用 `tools=true` 显式启用原生工具，未声明时保持 JSON 决策适配器。`provider.reasoning` 支持 `off/low/medium/high/max`，按适配器映射（DeepSeek 为 low/high/max）；不支持的档位在配置校验阶段明确失败，不静默忽略。DeepSeek 携带 tools 时必须在后续请求回传 `reasoning_content`。协议状态只存在于内存循环，不进入报告、记忆或普通日志，展示用推理增量有界输出。
 - Crash 完成状态表示所选直接机制/故障类别分析完成，不表示深层业务根因已证明；`data.association` 单独记录缺少时间、会话和时间线，故障帧/消息缺失、导入不完整或模型失败仍阻断。Native 低地址加 NULL 提示只给疑似分类。
 - Freeze使用独立family和纯事实解析器，按头部事件区分JS/Native日志；业务线程TID缺失不回退主线程。线程栈、资源、队列和Binder原行保留行号；不从单栈推出死锁、负载原因或责任模块。现阶段根因保持未确认，不调用JS/Native模型选择器。实现与参考归属见NOTICE。
@@ -87,17 +87,17 @@
 - Crash可显式配对日志帧与当前工程ETS/TS源码快照；原生使用所选帧和当前光标行重新分析，替换此前关联，保留原导入hash与当前Document版本。片段脱敏、行号/hash/路径校验，SourceReader拒绝符号链接并在模型返回后复核磁盘。源码变化不发布可导出的旧结果；源码仅标为用户关联，不能证明故障构建、运行时值或业务根因，不能替代必需日志证据。
 - Agent 同一工程跨进程同时一个，最多10轮/180秒自动执行/100000字符上下文、12条且总计32000字符历史；单次模型45秒（测试可注入 `modelTimeoutMs`），流式适配器另有首响应与空闲超时（默认15秒，可注入），分别计入预算。原生化模型按响应批量执行工具，工具结果以带 `toolCallId` 的 tool 消息回传并按模型顺序记录；`finish_reason=length` 或断流的工具调用一律不执行。审批等待有独立到期和计时，不占自动执行计时；模型不能执行任意 Shell、写源码、自批副作用或改变权限。无模型的独立工具同样使用宿主审批、资源锁和intent/result日志。
 - 原生工具批处理只在“整批都是无资源锁的只读工具”时并行，默认上限4、最大8（宿主可配置）；读写混合、带资源锁、参数非法或重复请求都回到串行，审批等待不占并行槽位。任一调用失败或取消后停止调度后续调用，已执行观察仍需按调用顺序记录并可追溯。报告 `timing` 记录 `modelMs`、`toolWaitMs`、`approvalWaitMs`、`modelCalls`、`parallel`（并行批次数/调用数/最大并发）与 `usage.input`/`usage.output`；服务未提供用量时前者为 `null`，`modelCalls` 为实际返回用量的轮次，不估算。
-- `model.probe` 与 CLI `ohmate probe` 只发送一次最小请求校验端点、凭据、协议与能力声明，不声明工具、不写报告、历史、证据或日志；设置页“测试连接”使用表单当前值，不读取或写入已保存配置。
-- 宿主工具走查（设置/工具/依赖/分析器、能力目录、治理、历史、组件文档连续预览）由`pnpm test:host --live-host`在隔离DevEco复跑；Agent五项由`pnpm test:host-stream --live-host`用真实Workbench/ConversationPanel/ApprovalPanel驱动合成任务验证流式刷新、流式期间审批、取消停止增量和result校正，`protocol-2.0.mjs`用真实`build/node/bridge.mjs`子进程验证2.1拒绝2.0。合成任务证据必须标`method=synthetic-agent-task-host-ui`，模型传输由`model-stream.mjs`单独验证，不得写成真实模型或物理输入。证据清单在 `OHMateDebugKit/validation/evidence/`，`host-acceptance.json`（schema `ohmate.host-evidence/2`）必须绑定当前插件 ZIP、Debug Kit HAR 与 CLI TGZ 的 SHA-256、宿主版本及六项证据文件（含 presentation 矩阵）；身份重绑只更新产物身份，不表示 host-ui 证据已重新捕获；`pnpm check:evidence` 只读汇总且缺证据时退出0，`pnpm check:evidence:strict`（或 `--require-host-evidence`/`--require-live`）缺证据退出2。live 记录只写状态/时延/错误码/是否观察到用量；`live-providers.mjs` 至少需要一个真实提供方`success`，无凭据提供方必须写明确`reason`并保持`skipped`，不得伪造成功；DeepSeek 可通过 `DEEPSEEK_API_KEY` 或 macOS 钥匙串 `io.ohmate.deepseek/default` 执行。
+- `model.probe` 与 CLI `quallens probe` 只发送一次最小请求校验端点、凭据、协议与能力声明，不声明工具、不写报告、历史、证据或日志；设置页“测试连接”使用表单当前值，不读取或写入已保存配置。
+- 宿主工具走查（设置/工具/依赖/分析器、能力目录、治理、历史、组件文档连续预览）由`pnpm test:host --live-host`在隔离DevEco复跑；Agent五项由`pnpm test:host-stream --live-host`用真实Workbench/ConversationPanel/ApprovalPanel驱动合成任务验证流式刷新、流式期间审批、取消停止增量和result校正，`protocol-2.0.mjs`用真实`build/node/bridge.mjs`子进程验证2.1拒绝2.0。合成任务证据必须标`method=synthetic-agent-task-host-ui`，模型传输由`model-stream.mjs`单独验证，不得写成真实模型或物理输入。证据清单在 `QualLensDebugKit/validation/evidence/`，`host-acceptance.json`（schema `quallens.host-evidence/2`）必须绑定当前插件 ZIP、Debug Kit HAR 与 CLI TGZ 的 SHA-256、宿主版本及六项证据文件（含 presentation 矩阵）；身份重绑只更新产物身份，不表示 host-ui 证据已重新捕获；`pnpm check:evidence` 只读汇总且缺证据时退出0，`pnpm check:evidence:strict`（或 `--require-host-evidence`/`--require-live`）缺证据退出2。live 记录只写状态/时延/错误码/是否观察到用量；`live-providers.mjs` 至少需要一个真实提供方`success`，无凭据提供方必须写明确`reason`并保持`skipped`，不得伪造成功；DeepSeek 可通过 `DEEPSEEK_API_KEY` 或 macOS 钥匙串 `io.quallens.deepseek/default` 执行。
 - 工具参数和结果按登记 schema 核对；副作用必须有宿主动作绑定和同范围批准。签名票据绑定工程/目标/参数/工具版本/可执行文件hash/能力/配置世代，取消与过期票据不可用。资源锁保留至实际执行及清理结束；仅确认持有者本地进程不存在时回收，损坏锁、占用锁不自动移除。
 - 上下文80%时确定性裁剪，必要时至多一次派生摘要；用户目标和证据身份保持。报告区分字符、UTF-8字节和估算token。完整可发布观察保存在受管hash产物，`evidence.read`只能读取本轮已登记观察并重验hash。
-- `.ohmate/agent/threads` 最多100个线程；每线程日志8MiB、单记录1MiB；观察产物每份1MiB、总计16MiB/128份。日志记录输入、intent、result、checkpoint及终态，不保存隐藏思维链。恢复不改原字节，尾部不完整只读；取消任务不重启，未确定副作用必须先核验；只读观察只有经宿主重新验证才可复用，不直接恢复为质量缓存。
+- `.quallens/agent/threads` 最多100个线程；每线程日志8MiB、单记录1MiB；观察产物每份1MiB、总计16MiB/128份。日志记录输入、intent、result、checkpoint及终态，不保存隐藏思维链。恢复不改原字节，尾部不完整只读；取消任务不重启，未确定副作用必须先核验；只读观察只有经宿主重新验证才可复用，不直接恢复为质量缓存。
 - Agent 接受输入时复制 Document/历史/上下文，报告输入身份包含模型配置世代；工具调用 ID 绑定本次 run。拒绝或不完整观察不能被模型最终回答升级为完成；工具参数按登记 schema 核对，正文裁剪后只接受实际展示的资料引用。原生化模型没有独立 citations 字段，最终正文只接受本轮真实证据 ID 的原样出现；未引用证据时保持不完整。报告记录 `modelMode`（native-tools/decision-json），推理协议状态不进入报告。
 - 外部确定性调用复用ApplicationTools/ToolRegistry/ProjectRuntime；显式日志标为caller-supplied，不能冒充设备采集。非交互副作用返回requiresApproval，不提供自批参数。
 - CLI普通输出在 pipe 或 `--format json` 下保持 schemaVersion1.0 JSON，并新增顶层 `task/spec/specHash/report/coverage/findings/verified/summary`；TTY 默认输出人类可读文本，`--format text` 强制文本。两种输出经过相同脱敏。完成/失败/不完整或待批准/取消分别退出0/1/2/130。`agent --events`使用Bridge2.1 NDJSON，`stream`增量与结构化事件分离；stdin仅接受steer/cancel。SIGINT/SIGTERM与EOF按各协议释放本次Runtime资源。
-- CLI `fix preview|apply|revert` 只处理 safe-local fixPlan：每次重新扫描取最新计划，写入前核对 contentHash 与每条 expectedText，从后往前应用且拒绝重叠；`apply`/`revert` 默认只返回计划，必须 `--apply` 且真实 TTY 批准。备份写入 `.ohmate/fix-backups`（最多20份），撤销要求当前内容仍等于应用后哈希；路径必须是工程内普通文件。`init` 复用发行包内 Hvigor 插件的 integrationPlan/applyIntegration，默认只预览，`--apply` 需 TTY 批准，可选 `--plan-hash` 防止计划漂移。
+- CLI `fix preview|apply|revert` 只处理 safe-local fixPlan：每次重新扫描取最新计划，写入前核对 contentHash 与每条 expectedText，从后往前应用且拒绝重叠；`apply`/`revert` 默认只返回计划，必须 `--apply` 且真实 TTY 批准。备份写入 `.quallens/fix-backups`（最多20份），撤销要求当前内容仍等于应用后哈希；路径必须是工程内普通文件。`init` 复用发行包内 Hvigor 插件的 integrationPlan/applyIntegration，默认只预览，`--apply` 需 TTY 批准，可选 `--plan-hash` 防止计划漂移。
 - CLI安装和配置命令默认展示完整计划，`--apply`只开启真实TTY确认；非TTY仍不执行。批准必须输入当次请求ID，参数不能携带自批值。构建product/mode覆盖只作用本次请求，不更改共享ConfigStore。
-- `runtime install`仅接受本地已解包发行目录、精确`--release`和`--manifest-hash`；默认用户`~/.ohmate/runtime`，`--home`可选独立安装基目录。不安装Node/DevEcoCLI、不联网、不改PATH、不执行npm生命周期脚本。固定10份资源及manifest逐文件校验，单包48MiB、知识24MiB、重型工具8MiB、其它4MiB、最多16份不可变版本；manifest hash表示明确输入身份，不是官方数字签名。
+- `runtime install`仅接受本地已解包发行目录、精确`--release`和`--manifest-hash`；默认用户`~/.quallens/runtime`，`--home`可选独立安装基目录。不安装Node/DevEcoCLI、不联网、不改PATH、不执行npm生命周期脚本。固定10份资源及manifest逐文件校验，单包48MiB、知识24MiB、重型工具8MiB、其它4MiB、最多16份不可变版本；manifest hash表示明确输入身份，不是官方数字签名。
 - 受管CLI暂存后执行有界`--version`自检，再原子更新state；调用包装每次冻结并核对活动版本，外部宿主可固定版本路径。`runtime use <hash>`切换后续启动，`remove`解除活动版本，完整旧版本及启动包装保留。恢复只清理匹配原包的部分stage，完整版本即使缺收据也不删除；损坏/用户修改阻断。未完成事务使用`runtime recover`显式审批，原包缺失时无法核对的部分字节保持不动。
 - CLI doctor/帮助不要求HarmonyOS工程及整包知识加载；内置文档按需加载。项目扫描只枚举真实模块`src/main/ets`，最多500文件/4MiB，再经SourceReader复核；现有Core继续保留全量覆盖和资源检查的证据边界。单文件扫描与当前IDE用例使用同一分析器。
 - Bridge 的 `steer` 按原请求身份将文本补充交给 Runtime 队列，最多8条待消费、全程32KiB/64条；工具边界消费，重复调用指纹包含已消费输入版本。模型回答前有新输入则继续，取消和终态后拒绝补充。报告区分已消费与仍待处理内容；原生管道写入成功不等于远端已入队。
@@ -106,11 +106,11 @@
 - 输入区可导入一个16KiB以内UTF-8文本/Markdown/日志副本；附件不保存绝对路径，拒绝敏感路径、最终符号链接及非法文本，来源标为用户导入。问题、附件及显式报告引用合计16000字符，超限不截断发送。图片/PDF/音视频及思考等级尚未验证，不开放模型发送；当前报告引用必须仍符合输入身份，不能把资料引用当成新的现场证据。
 - Bridge 绑定进程启动工程，拒绝 payload 指向另一工程；`approve` 仅接受原任务身份及待批准ID，原生入口不直接签发权限。任务流的审批卡与工具接线须使用该入口。已完成/取消请求身份每连接最多10000份，达到上限须显式重连。
 - Crash 导入仅数据，不执行或落地解压附件；旧格式保持2MiB日志/8MiB ZIP，Kit保持16MiB ZIP/8MiB附件/32MiB解压/32项。会话、构建、bundle 与时间身份一致后才关联。
-- 用户工程报告位于 `.ohmate/runs`，最多100份有效报告，损坏记录排除；历史不恢复为当前 Inspection 或门禁缓存。
-- 组件文档和示例依赖真实源码与 SDK；未知/不支持内容明确标记，HTML 离线且动态文本转义，预览由用户显式触发。`src/main/ets/ohmate_examples` 的预览示例与报告导出产物是受管输出，不进入扫描或源码输入世代；重复预览、导出不得使当前报告失效，只有 ArkTS/TS 源码变化才推进源码世代。`oh-package-lock.json5` 只推进独立依赖世代：不进入配置或源码世代，使文档、工程配置、Crash 报告及证据引用保持有效；`scan` 与 `govern.*` 的资格同时核对依赖世代，锁变化仍使依赖图结果失效。证据面板可用性、证据引用、源码定位和原生预览共用 `findingEligible`，不得使用仅比较 runId 的独立判定。
-- 文档同源输出 components.html、components.md、components.json（ohmate.component-docs/1.0）。可生成示例同时带 @Entry/@Preview，方法仅点击后调用；Previewer 使用原示例字节。ohmateVerifyExamples 临时登记页面进行实际编译，编译失败仅对日志点名文件判失败，其它保持未验证。
-- 故障库 schema 为 ohmate.fault-rules/1.0、版本1.1.0，直接机制/信号分类/静态风险/人工定位分别计数，JSON 与 Markdown 共享内容hash。规则新增 reproduce/impactScope：只写入官方原文明确给出的复现步骤和影响范围，空数组表示官方未提供，不以经验补写；团队 TEAM-* 规则可省略这两个字段。样例区分实际日志节选、官方案例与合成fixture，无真实样例时明确待采集。
-- 内置库经 knowledge.rules 供 IDE/CLI/Agent 查询，读取绑定目录hash；ohmateFaultRules 导出 .ohmate/reports/fault-rules.json/.md。团队可在工程根 ohmate.fault-rules.json 追加最多100条 TEAM-* 人工规则（schema/rules），不能覆盖内置规则或声明自动检测器，符号链接/损坏/超限直接失败。
+- 用户工程报告位于 `.quallens/runs`，最多100份有效报告，损坏记录排除；历史不恢复为当前 Inspection 或门禁缓存。
+- 组件文档和示例依赖真实源码与 SDK；未知/不支持内容明确标记，HTML 离线且动态文本转义，预览由用户显式触发。`src/main/ets/quallens_examples` 的预览示例与报告导出产物是受管输出，不进入扫描或源码输入世代；重复预览、导出不得使当前报告失效，只有 ArkTS/TS 源码变化才推进源码世代。`oh-package-lock.json5` 只推进独立依赖世代：不进入配置或源码世代，使文档、工程配置、Crash 报告及证据引用保持有效；`scan` 与 `govern.*` 的资格同时核对依赖世代，锁变化仍使依赖图结果失效。证据面板可用性、证据引用、源码定位和原生预览共用 `findingEligible`，不得使用仅比较 runId 的独立判定。
+- 文档同源输出 components.html、components.md、components.json（quallens.component-docs/1.0）。可生成示例同时带 @Entry/@Preview，方法仅点击后调用；Previewer 使用原示例字节。quallensVerifyExamples 临时登记页面进行实际编译，编译失败仅对日志点名文件判失败，其它保持未验证。
+- 故障库 schema 为 quallens.fault-rules/1.0、版本1.1.0，直接机制/信号分类/静态风险/人工定位分别计数，JSON 与 Markdown 共享内容hash。规则新增 reproduce/impactScope：只写入官方原文明确给出的复现步骤和影响范围，空数组表示官方未提供，不以经验补写；团队 TEAM-* 规则可省略这两个字段。样例区分实际日志节选、官方案例与合成fixture，无真实样例时明确待采集。
+- 内置库经 knowledge.rules 供 IDE/CLI/Agent 查询，读取绑定目录hash；quallensFaultRules 导出 .quallens/reports/fault-rules.json/.md。团队可在工程根 quallens.fault-rules.json 追加最多100条 TEAM-* 人工规则（schema/rules），不能覆盖内置规则或声明自动检测器，符号链接/损坏/超限直接失败。
 - 静态规则0.6.0新增位图解码、动画布局、创建/销毁动画、销毁状态写入与async、定时器/Emitter清理线索。仅分析本组件和直接清理方法，配对出现不证明所有分支释放；图片未测尺寸，不能判定实际超限。评测 byRule 保留各规则分母、命中和误报，不能用开发回归宣称独立达标。
 - 工程扫描解析 `extensionAbilities` 中 `type=form` 的扩展及 `$profile` 指向的 `form_config.json`，并从 `AppScope/app.json5` 的 `bundleType` 识别元服务，结果归入 `component-spec`。只核对声明与配置结构；模拟器已补证多尺寸声明、尺寸布局分配与表单数据传递，刷新定时器与 `onUpdateForm` 已接入但未观测完整周期；ArkTS 卡片内容渲染受模拟器 formrendererservice 缺陷阻塞，预览、真机渲染与免安装分发仍列为未验证。
 
@@ -120,37 +120,50 @@
 - `pnpm check` 执行产品类型检查、依赖边界及 Git 跟踪范围检查；`pnpm build:dist` 构建并打包插件、HAR 与接入包。
 - 构建、发行打包及读取发行资源的验证必须串行；build:ide内含bundleCore，共用build/node，不与build:node或--bundle验收并行。
 - `scripts/build-knowledge.mjs` 校验并读取仓库内知识快照。维护者仅通过 `pnpm knowledge:import <资料目录>` 显式更新来源；同时提交快照与清单，不手改生成数据。跳过依赖、生成索引、操作脚本和符号链接；拒绝正文中的 LFS 指针，保留收录/跳过清单。压缩包24MiB/解压100MiB上限。
-- `scripts/build-kit.mjs` 在唯一工程 `packages/OHMateDebugKit` 用官方 CLI 构建 debugkit HAR，缓存核对源码/工具/插件身份及 HAR hash；不复制第二个 HarmonyOS 工程。
+- `scripts/build-kit.mjs` 在唯一工程 `packages/QualLensDebugKit` 用官方 CLI 构建 debugkit HAR，缓存核对源码/工具/插件身份及 HAR hash；不复制第二个 HarmonyOS 工程。
 - `scripts/package-dist.mjs` 校验实际文件、manifest、内嵌资源与包身份，拒绝缺失、过期或多余内容。
 - `pnpm install:ide`优先安装dist中的最终插件ZIP；仅无发行包时回退单独build:ide生成的ZIP。清理中间缓存不影响已保留发行包的安装，旧插件备份与失败恢复保持有效。
-- `build/node`含CLI入口`ohmate.mjs`及受管启动包装`launcher.mjs`；IDE 与 CLI TGZ 使用同一份 10 文件资源 manifest；显式生成的 Agent 接入包复用同一资源。CLI TGZ的package.json通过bin注册ohmate，运行资源位于runtime/，无在线依赖及安装hook，使用npm从本地产物安装。构建依据实际esbuild输入收集第三方JS依赖许可原文并追加到随包NOTICE；标准包不内嵌Node/外部CLI，SDK不分发。Memlab只开放离线分析，安装使用`pnpm install --frozen-lockfile --ignore-scripts`。
+- `build/node`含CLI入口`quallens.mjs`及受管启动包装`launcher.mjs`；IDE 与 CLI TGZ 使用同一份 10 文件资源 manifest；显式生成的 Agent 接入包复用同一资源。CLI TGZ的package.json通过bin注册quallens，运行资源位于runtime/，无在线依赖及安装hook，使用npm从本地产物安装。构建依据实际esbuild输入收集第三方JS依赖许可原文并追加到随包NOTICE；标准包不内嵌Node/外部CLI，SDK不分发。Memlab只开放离线分析，安装使用`pnpm install --frozen-lockfile --ignore-scripts`。
 - `package:dist --offline-archives <目录>`额外生成当前macOS/Linux平台完整离线ZIP，保留原始固定依赖归档、Node二进制/许可、同源runtime、校验清单和无Node启动脚本；仍要求TTY批准。维护依赖清单使用`packages/toolchain/refresh-manifest.mjs <npm生成的lockfile-v3>`，拒绝安装脚本、非官方源及未核验平台依赖差异，不在用户安装时解析浮动版本。
 - 默认发行目录只包含三类产品：IDE ZIP、CLI TGZ、Debug Kit HAR，以及`checksums.json`/`SHA256SUMS`校验清单；完整离线包为可选补充。Agent接入和接入 ZIP 不再作为默认产物，相关打包函数仅保留给显式验证或独立需求。`distribution.mjs`验证npm本地离线安装、命令启动、检索、单份JAR资源及搬移至含空格路径。
 - 修改前读取最近 AGENTS、Git 状态与相关 Diff，保护既有产品改动。修改后按影响范围验证，不以删除测试或降低断言制造通过。
-- IDE、Hvigor、Debug HAR 必须共同使用 `packages/OHMateDebugKit` 这一工程验证；不得在仓库内其它位置、系统临时目录或用户目录创建第二个 HarmonyOS 验证工程。需要 Entry、fixture 或设备验证能力时，只能在该工程内增加真实模块和源码。
+- IDE、Hvigor、Debug HAR 必须共同使用 `packages/QualLensDebugKit` 这一工程验证；不得在仓库内其它位置、系统临时目录或用户目录创建第二个 HarmonyOS 验证工程。需要 Entry、fixture 或设备验证能力时，只能在该工程内增加真实模块和源码。
 - 最低宿主/API20运行、UI、Heap/Profiler及独立指标不能由类型检查和构建结果代替。
-- Gradle原生验证入口为validateModelMigration、validateBridgeConfig、validateSessionInteraction、validateQuickFix、validateNativeComponents、validateBundleResources、validateNodeBootstrap、validationHostStream。后者通过OHMATE_TEST_ARCHIVES指向官方完整离线归档；BridgeConfig默认使用当前Studio Node及本次build/node/bridge.mjs，可由OHMATE_VALIDATION_NODE/BRIDGE覆盖。NativeComponents在未显示native peer上检查首页四任务、检查/故障/文档流程页、历史、运行调试、单一设置页五个页签及旧高级面板，在260/460/920宽度、100/125/150%字号、深浅色下检查按钮几何与可见性；`OHMATE_NATIVE_SNAPSHOTS`输出页面截图。该检查不能替代真实宿主AllIcons、滚动条动画、IME候选、读屏和Undo/Redo验证。
+- Gradle原生验证入口为validateModelMigration、validateBridgeConfig、validateSessionInteraction、validateQuickFix、validateNativeComponents、validateBundleResources、validateNodeBootstrap、validationHostStream。后者通过QUALLENS_TEST_ARCHIVES指向官方完整离线归档；BridgeConfig默认使用当前Studio Node及本次build/node/bridge.mjs，可由QUALLENS_VALIDATION_NODE/BRIDGE覆盖。NativeComponents在未显示native peer上检查首页四任务、检查/故障/文档流程页、历史、运行调试、单一设置页五个页签及旧高级面板，在260/460/920宽度、100/125/150%字号、深浅色下检查按钮几何与可见性；`QUALLENS_NATIVE_SNAPSHOTS`输出页面截图。该检查不能替代真实宿主AllIcons、滚动条动画、IME候选、读屏和Undo/Redo验证。
 - `validationHostEnvironment`验收JAR只附加到明确PID、隔离配置及隔离用户目录的DevEco，参数为PID/OUTPUT/CONFIG/PROJECT/ISOLATED_HOME/ARCHIVES；操作唯一工程和临时受管依赖，不进入产品分发。
 - `validationHostTools`及`validation/host-tools.mjs --live-host`启动隔离DevEco，复用唯一工程，验证三轮工具页动作、真实Bridge终态与组件文档连续两次原生预览（受管示例写入后报告仍有效、第二次预览不产生STALE）；测试自产示例在结束时清理。每次定位当前可见控件并重新获取标题动作上下文，不依赖AX窗口缓存；不能宣称物理点击、读屏或外部自动化服务已修复。`VisibleCardPanel`只从无障碍树排除隐藏页，仍保留其草稿。
 - 宿主工具验证执行真实工程治理并切换可读结果/技术详情。`--presentation`扩展首页、设置各Tab、工具分组、知识、候选、文档、结果/详情与历史的实际尺寸/字体/已安装主题矩阵，记录主题清单；高对比主题仅在宿主提供时检查。`--inspect`可保留隔离窗口，写入该次输出目录的`inspection.done`结束；最长10分钟，最终仍停止自产IDE并按请求ID清理自产线程。
 - `validationHostAgent`及`validationHostPresentation`仅构建验收Agent JAR，不进入发行插件。附加时必须显式指定PID、全新输出目录、隔离IDE配置目录及唯一工程，拒绝个人配置。分别调用真实工作台/Bridge与平台Undo、改变真实浮动工具窗的宽度/主题/字号后恢复。面板绘制截图及可访问名称不证明物理IME或读屏操作。
 - `pnpm test` 运行产品源码的基础回归，`pnpm test <入口.mjs>`选择专项，`pnpm test:ide <任务>`运行Gradle原生验证，`pnpm test:live`执行真实提供方探测并写`live-providers.json`；`quickfix.mjs`覆盖safe-local预览、应用、重跑和撤销，`api20.mjs`覆盖多种写法在API20/API26下的解析与矩阵一致性，`diagnosis.mjs`覆盖显式无模型策略、崩溃工具收窄、统一诊断聚合、截断与取消，`model-stream.mjs`覆盖SSE文本/推理增量、多工具调用累积、截断不执行、tool_call_id回传、引用缺失、流式取消、原生压缩摘要、能力覆盖、首响应/空闲超时、HTTP错误与用量，`evidence.mjs`覆盖证据门禁的默认/严格模式、包哈希失效与证据文件缺失，`evaluate.mjs` 入口先核对输入/来源/冻结真值和独立复核声明，未满足资格退出2。作者自建回归不能充作双80%独立数据。
-- ReleaseGuard证据由`validation/release-evidence.mjs`生成：先用同源码release、无Kit依赖与`OHMATE_DEBUG_KIT=false`构建基线，再构建候选；证据必须绑定候选`contentHash`、`policyIdentity`、基线/候选解压体积和原件hash。`behavior`由产物依赖、源码/资源、反汇编和业务入口静态核对生成，必须显式记录`deviceRun=false`，不得表述为设备运行通过；没有API20真机证据时，矩阵与release证据均保持各自边界。
-- 正式评测套件使用ohmate.acceptance/1.0，ArkUI/Crash/Harmony三个独立名单与API/场景最少数量协议单独冻结、复核及排重。发现按实例、定位按阳性案例全部真值位置一对一匹配；未完成/缺失不移出分母。结果从hash绑定的QualityRun提取，异构Harmony报告需另附独立盲审提取及原件指针，校验不认证人员身份或语义正确性。单名单无双80结论，资格/结果缺失门禁为null；冻结不改写truthHash。
+- ReleaseGuard证据由`validation/release-evidence.mjs`生成：先用同源码release、无Kit依赖与`QUALLENS_DEBUG_KIT=false`构建基线，再构建候选；证据必须绑定候选`contentHash`、`policyIdentity`、基线/候选解压体积和原件hash。`behavior`由产物依赖、源码/资源、反汇编和业务入口静态核对生成，必须显式记录`deviceRun=false`，不得表述为设备运行通过；没有API20真机证据时，矩阵与release证据均保持各自边界。
+- 正式评测套件使用quallens.acceptance/1.0，ArkUI/Crash/Harmony三个独立名单与API/场景最少数量协议单独冻结、复核及排重。发现按实例、定位按阳性案例全部真值位置一对一匹配；未完成/缺失不移出分母。结果从hash绑定的QualityRun提取，异构Harmony报告需另附独立盲审提取及原件指针，校验不认证人员身份或语义正确性。单名单无双80结论，资格/结果缺失门禁为null；冻结不改写truthHash。
 - 专项入口带选项时使用`pnpm run test <入口.mjs> <选项>`，避免pnpm快捷命令消费参数。`deep.mjs`覆盖内置深度分析、路径与身份边界；`--live-map`核对唯一工程真实编译映射，`--trace <文件>`读取显式采集Trace，`--bundle`验证真实CLI Worker。资料格式/算法回归不能充作独立准确率或真机功耗验收。
 - `governance.mjs`覆盖治理分析及源码/资料身份；`--bundle`验证CLI命令和共同Worker结果，`--live-project`运行唯一工程八项分析并读取已有真实HAP。实测调用仅清理按callId核验归属的自产线程；不清除开发曝光账本或其他任务记录。
 
+## 开源与交付门禁
+
+- 项目品牌统一为 QualLens / 质镜；包作用域 `@quallens/*`，CLI 命令 `quallens`，数据目录 `.quallens`，环境变量 `QUALLENS_*`。不保留旧名称兼容别名。
+- 根目录必须保留 `LICENSE`、`NOTICE`、`CONTRIBUTING.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`、`CHANGELOG.md`、`PRIVACY.md`、`THIRD_PARTY_NOTICES.md`、`sbom.json` 和 `docs/legal/` 下的数据处理、模型许可与发行说明。
+- `pnpm check` 必须包含边界、仓库链接、敏感信息和开源材料检查；`pnpm test:all` 运行无需 DevEco/设备的纯 Node 入口；`pnpm benchmark:runtime` 只作为冒烟基准，不能代替大型工程或长时稳定性结论。
+- HarmonyOS 工程 `build-profile.json5` 的 `signingConfigs` 必须为空；证书、私钥、`.p12`、`.p7b`、`.key`、设备序列号和模型凭据不得进入 Git。
+- `.gitignore` 不得拦截 `docs/**`、`tests/**`、`*.md` 和常规测试文件；只忽略构建产物、发行包、依赖和一次性验收材料。
+- 内置知识语料保留原始路径、内容 hash、来源和上游许可原文；`check:licenses` 校验开源材料与 SBOM 完整性。
+- CI 入口为 `.github/workflows/ci.yml`，只运行无 DevEco、无设备、无真实模型的检查；宿主、设备和 live 模型验证必须单独执行并绑定当前产物身份。
+- `packages/QualLensDebugKit/largefixture` 是独立大型验证 HAR 模块，不进入 Debug Kit 发行 HAR。基线保留 1,000 个生成组件；`pnpm large:generate --count 5000` 可扩展到 5,000，`pnpm benchmark:large --count 5000` 生成、扫描并恢复基线，`pnpm soak:large` 做重复扫描稳定性冒烟。
+- 大型工程扫描必须返回有界结果和 `incomplete` 缺口，不能因发现数过多整体失败；宿主治理回归使用大型夹具时必须保留真实任务终态，不缩短范围或伪造完成。
+- 独立复核使用 `pnpm review:prepare` 生成复核包，`pnpm review:audit <record>` 检查记录结构；复核人身份、签名和语义结论仍由外部人工提供，仓库不得伪造。
+
 ## 单一验证工程规则
 
-- 唯一验证工程根固定为 `packages/OHMateDebugKit`。DevEco IDE 打开工程、IDE 插件接入、Hvigor 插件接入、Debug HAR 构建和消费、模拟器与真机安装运行必须基于这一工程及其产物。
+- 唯一验证工程根固定为 `packages/QualLensDebugKit`。DevEco IDE 打开工程、IDE 插件接入、Hvigor 插件接入、Debug HAR 构建和消费、模拟器与真机安装运行必须基于这一工程及其产物。
 - 持久验证源码、fixture、页面和模块属于该工程；覆盖产品功能所需的验证内容应在其中持续维护，不得为不同链路复制或另建工程。
 - 任务过程中的候选源码副本、一次性脚本、采集日志、截图、报告、索引、归档、HAP/HAR/ZIP、临时签名副本和构建缓存属于中间产物，不得混入持久验证源码。
 - 中间产物优先写入系统临时目录；确需写入工程时落在已忽略的构建或临时目录。完成后停止本次持续验证进程并清理临时资料；用户明确要求安装或交付的发行包可保留在 build/dist。
 
 ## Git 与清理边界
 
-- Git 保留产品源码、固定知识资源、许可证、依赖锁文件、必要构建工具和正式文档。README.md 末尾必须维护“交付时间 / 当前进度 / 进度描述”三段；范围、里程碑或验收结论变化时同步更新，百分比按验收出口估算并注明未验证项，不得把估算写成验收通过。根目录必须存在`README.md`、`OHMate技术方案.md`、`OHMate里程碑计划.md`、`OHMate产品设计.md`和`OHMate验收报告.md`；FAQ、维护、验证和贡献说明保留在 README，三个最终用户操作文档位于 `docs/user/`（IDE 插件、CLI、Debug Kit HAR）并由 README 链接。README底部和里程碑计划保持交付日期、进度口径及前提一致，范围扩大后不沿用旧权重，不能将估算当验收。正式合同与构建不依赖工作区外产品分析目录。
-- `packages/OHMateDebugKit` 内用于 IDE、Hvigor、Debug HAR 的持久验证源码、fixture、消费页面和必要配置可以进入 Git；其它位置不得新增第二套验证工程或重复 fixture。
+- Git 保留产品源码、固定知识资源、许可证、依赖锁文件、必要构建工具和正式文档。README.md 末尾必须维护“交付时间 / 当前进度 / 进度描述”三段；范围、里程碑或验收结论变化时同步更新，百分比按验收出口估算并注明未验证项，不得把估算写成验收通过。根目录必须存在`README.md`、`QualLens技术方案.md`、`QualLens里程碑计划.md`、`QualLens产品设计.md`和`QualLens验收报告.md`；FAQ、维护、验证和贡献说明保留在 README，三个最终用户操作文档位于 `docs/user/`（IDE 插件、CLI、Debug Kit HAR）并由 README 链接。README底部和里程碑计划保持交付日期、进度口径及前提一致，范围扩大后不沿用旧权重，不能将估算当验收。正式合同与构建不依赖工作区外产品分析目录。
+- `packages/QualLensDebugKit` 内用于 IDE、Hvigor、Debug HAR 的持久验证源码、fixture、消费页面和必要配置可以进入 Git；其它位置不得新增第二套验证工程或重复 fixture。
 - 一次性验收资料、临时计划、日志、截图、HAR/HAP/HSP/ZIP、临时脚本和候选源码副本不进入 Git；当前任务完成后删除。根目录技术方案、里程碑计划、产品设计和验收报告是长期文档，不属于临时计划；验收报告只记录脱敏结论及验证命令，不复制原始现场。
 - `.gitignore` 显式允许根级产品构建/维护脚本；统一工程内的 Entry、Instrument Test 和验证 fixture 是持久源码。`pnpm check:repo` 检查已跟踪及未提交源码的文档链接，拒绝失效/仓库外本地链接及 Git 中仍跟踪的被忽略文件。
 - `pnpm clean` 默认删除构建目录、dist 和误留的开发验证中间产物，保留正式文档、知识源快照、依赖、`.idea`用户配置及唯一工程持久验证源码；未提交的根目录技术方案、里程碑计划、产品设计和验收报告也必须保留。`--keep-dist`保留发行目录，`--dependencies`可删除依赖；清理后源码调试需重新构建。不得跟随符号链接或遍历仓库外目录。

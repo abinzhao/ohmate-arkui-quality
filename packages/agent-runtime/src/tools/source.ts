@@ -1,9 +1,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { contentHash, type TextSnapshot } from '@ohmate/contracts';
+import { contentHash, type TextSnapshot } from '@quallens/contracts';
 import { boundedString } from '../context/bounds.js';
 
-const SKIP = new Set(['node_modules', 'oh_modules', 'build', '.git', '.idea', '.hvigor', '.ohmate', '.preview']);
+const SKIP = new Set(['node_modules', 'oh_modules', 'build', '.git', '.idea', '.hvigor', '.quallens', '.preview']);
 export function sourcePath(relative: unknown): string {
   const value = boundedString(relative, 'path', 1024);
   if (path.isAbsolute(value) || value.includes('\\') ||

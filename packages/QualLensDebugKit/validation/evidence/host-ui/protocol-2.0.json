@@ -1,0 +1,20 @@
+{
+  "schemaVersion": "quallens.protocol-evidence/1",
+  "generatedAt": "2026-11-09T08:16:33.706Z",
+  "bridge": {
+    "path": "build/node/bridge.mjs",
+    "sha256": "3c0b50dbcdd84947962bbe92150934056a436d0e8a72f459f284f7f188610e6a"
+  },
+  "hello": {
+    "schemaVersion": "2.1",
+    "coreVersion": "0.1.0"
+  },
+  "rejected": {
+    "schemaVersion": "2.0",
+    "code": "PROTOCOL_INVALID",
+    "message": "Error: SCHEMA: data must have required property 'identity', data must match \"then\" schema, data/schemaVersion must be equal to constant"
+  },
+  "limitations": [
+    "transport-level rejection only; does not prove every old client UI state"
+  ]
+}

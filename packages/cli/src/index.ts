@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CORE_VERSION, type QualityRun, type ToolResult } from '@ohmate/contracts';
-import { ConfigStore, probeModel, redactValue, registerConfigOperation, validateConfig } from '@ohmate/agent-runtime';
+import { CORE_VERSION, type QualityRun, type ToolResult } from '@quallens/contracts';
+import { ConfigStore, probeModel, redactValue, registerConfigOperation, validateConfig } from '@quallens/agent-runtime';
 import { parseArguments, commands, commandOptions, commandAbout, commandUsage, required, integer, type Command } from './arguments.js';
 import { CliHost, type CliResources } from './host.js';
 import { TerminalControls, readInput, emit, outcome, failure, exitCode, type CliIO, type CliResult } from './io.js';
@@ -27,10 +27,10 @@ function fromTool(result: ToolResult): CliResult {
 }
 const globalHelp = () => ({
   version: CORE_VERSION, commands, commandOptions,
-  usage: 'ohmate <command> [--project <root>] [--format json|text]',
+  usage: 'quallens <command> [--project <root>] [--format json|text]',
   approval: '副作用需TTY审阅。安装/配置默认只预览，--apply开启TTY确认；不支持--yes。',
   input: 'analyze --input <file|->；logs必须提供--device与--bundle；agent --events支持stdin JSON steer/cancel。',
-  runtime: 'runtime install <已解包目录> --release <精确版本> --manifest-hash <manifest.json的SHA256> [--home <安装基目录>] [--apply]；默认~/.ohmate/runtime。check核验，use <hash>回退，remove解除活动版本，recover恢复未完成事务。',
+  runtime: 'runtime install <已解包目录> --release <精确版本> --manifest-hash <manifest.json的SHA256> [--home <安装基目录>] [--apply]；默认~/.quallens/runtime。check核验，use <hash>回退，remove解除活动版本，recover恢复未完成事务。',
   formats: '普通JSON为schemaVersion1.0；agent --events为Bridge2.1 NDJSON。'
 });
 function commandHelp(name: string) {
@@ -115,7 +115,7 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
     let value: unknown;
     try { value = JSON.parse(text); } catch { throw Error('REPORT_JSON: 输入不是 JSON'); }
     const source = findRun(value) ?? findDiagnosis(value);
-    if (!source) throw Error('REPORT_INPUT: 未找到 QualityRun 或 ohmate.diagnosis/1 报告');
+    if (!source) throw Error('REPORT_INPUT: 未找到 QualityRun 或 quallens.diagnosis/1 报告');
     const status = typeof source.status === 'string' ? source.status : 'incomplete';
     const missing = Array.isArray(source.missing) ? source.missing.filter((item): item is string => typeof item === 'string') : [];
     return decorate(outcome(source, status, status === 'completed' ? 'OK' : 'INCOMPLETE', missing));
@@ -177,7 +177,7 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
 
 /** 单条CLI输出与Agent事件流分开；关闭资源失败时不能输出成功。 */
 export async function runCli(argv: string[], io: CliIO, resources: CliResources = {
-  resources: fileURLToPath(new URL('.', import.meta.url)), workerEntry: new URL('./ohmate.mjs', import.meta.url)
+  resources: fileURLToPath(new URL('.', import.meta.url)), workerEntry: new URL('./quallens.mjs', import.meta.url)
 }): Promise<number> {
   const controller = new AbortController();
   io = { ...io, signal: AbortSignal.any([io.signal, controller.signal]) };

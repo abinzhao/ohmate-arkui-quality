@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { CORE_VERSION } from '@ohmate/contracts';
+import { CORE_VERSION } from '@quallens/contracts';
 import type { TerminalControls } from './io.js';
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -11,7 +11,7 @@ export function approvalRequest(root: string, targets: string[], toolId: string,
     actionHash: hash(`${toolId}:${targets.join(',')}:${JSON.stringify(parameters)}`),
     action: {
       toolId, toolVersion: CORE_VERSION, argumentsHash: hash(JSON.stringify(parameters)),
-      projectRoot: root, targets, executableHash: hash('ohmate-cli-write'),
+      projectRoot: root, targets, executableHash: hash('quallens-cli-write'),
       capabilities: ['write-source'], configRevision: 0
     },
     expiresAt: Date.now() + 60000,

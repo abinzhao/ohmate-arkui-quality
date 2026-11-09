@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { contentHash, stableHash, SCHEMA_VERSION, CORE_VERSION, type TextSnapshot, type QualityRun, type Finding } from '@ohmate/contracts';
+import { contentHash, stableHash, SCHEMA_VERSION, CORE_VERSION, type TextSnapshot, type QualityRun, type Finding } from '@quallens/contracts';
 import { discoverParser, type ArkParser, type AstNode } from './parser.js';
 import { QualityAnalysis, type ScanQualityData } from './quality-analysis.js';
 import { checkCancelled, qualityLimits, validateSnapshots, type QualityOptions } from './quality-inputs.js';
@@ -285,7 +285,7 @@ async function scanBody(input: ScanInput): Promise<QualityRun> {
   const snapshots = validateSnapshots(input.files);
   if (snapshots.length !== 1 || !snapshots[0].file.endsWith('.ets') || input.scanScope === 'project' || input.qualityFiles?.length)
     throw Error('INPUT: arkui-body requires one ETS snippet without project scope');
-  const snapshot = snapshots[0], prefix = '@ComponentV2 struct __OHMateSnippet { build() {\n';
+  const snapshot = snapshots[0], prefix = '@ComponentV2 struct __QualLensSnippet { build() {\n';
   const text = `${prefix}${snapshot.text}\n} }`;
   const run = await scan({ ...input, sourceMode: 'file', files: [{ ...snapshot, text, contentHash: contentHash(text) }] });
   // Closing the supplied context and injecting declarations must not manufacture a valid snippet.

@@ -1,5 +1,5 @@
 import { contentHash, stableHash, canTransition, validateRuntimeMessage, RUNTIME_PROTOCOL_VERSION,
-  type InputIdentity, type RunStatus } from '@ohmate/contracts';
+  type InputIdentity, type RunStatus } from '@quallens/contracts';
 import { boundedString } from '../context/bounds.js';
 
 export interface Supplement { sequence: number; text: string; contentHash: string }

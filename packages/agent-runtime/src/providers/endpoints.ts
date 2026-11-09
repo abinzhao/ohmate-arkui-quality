@@ -1,4 +1,4 @@
-import { validateLocalEndpoint } from '@ohmate/core';
+import { validateLocalEndpoint } from '@quallens/core';
 
 export const DEEPSEEK_ENDPOINT = /^https:\/\/api\.deepseek\.com(?::443)?(?:\/v1)?\/?$/;
 export function localChatUrl(endpoint: string): URL { return validateLocalEndpoint(endpoint); }

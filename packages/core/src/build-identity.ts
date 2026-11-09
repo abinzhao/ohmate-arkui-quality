@@ -3,7 +3,7 @@
  * 缺清单或字段不完整时显式返回未验证，不从文件名、ZIP 名称或堆栈行号推断关联。
  */
 export interface BuildIdentityManifest {
-  schema: 'ohmate.build-identity/1'; buildId: string; module: string; sourceHash: string;
+  schema: 'quallens.build-identity/1'; buildId: string; module: string; sourceHash: string;
 }
 export type BuildIdentityResult =
   | { status: 'verified'; buildId: string; module: string; sourceHash: string }
@@ -18,7 +18,7 @@ export function verifyBuildIdentity(value: unknown): BuildIdentityResult {
     return { status: 'unverified', reason: '构建身份清单格式不支持；不推断关联' };
   const manifest = value as Record<string, unknown>;
   const keys = Object.keys(manifest).sort().join(',');
-  if (keys !== 'buildId,module,schema,sourceHash' || manifest.schema !== 'ohmate.build-identity/1')
+  if (keys !== 'buildId,module,schema,sourceHash' || manifest.schema !== 'quallens.build-identity/1')
     return { status: 'unverified', reason: '构建身份清单字段或版本不支持；不推断关联' };
   const { buildId, module, sourceHash } = manifest;
   if (typeof buildId !== 'string' || !buildId.trim() || buildId.length > 200 || /[\0\r\n]/.test(buildId))

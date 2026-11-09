@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { contentHash, stableHash, CORE_VERSION, SCHEMA_VERSION, type QualityRun, type ModelSnapshot } from '@ohmate/contracts';
+import { contentHash, stableHash, CORE_VERSION, SCHEMA_VERSION, type QualityRun, type ModelSnapshot } from '@quallens/contracts';
 import type { PreparedInput } from './input.js';
 import type { EvidenceLedger } from '../context/evidence.js';
 import type { SourceReader } from '../tools/source.js';

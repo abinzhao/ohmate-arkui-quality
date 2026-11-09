@@ -1,6 +1,6 @@
 import { GovernanceAnalysis, record, list, string, count } from './model.js';
 import type { AstNode } from '../parser.js';
-import { stableHash, contentHash } from '@ohmate/contracts';
+import { stableHash, contentHash } from '@quallens/contracts';
 import { analyzeTrace } from '../deep/trace.js';
 import { nativeLifecycle } from './native-lifecycle.js';
 import { StaticFlow, type FlowSite } from './static-flow.js';
@@ -103,8 +103,8 @@ export function analyzeLifecycle(a: GovernanceAnalysis) {
   if (a.input.report === undefined) a.missing('未提供同场景 Heap/FD/运行记录，无法验证动态持有及释放效果');
   else {
     const r = record(a.input.report);
-    if (r.schema === 'ohmate.resources/2') { resourceEvents(a, r, resources); return; }
-    if (r.schema !== 'ohmate.resources/1') throw Error('GOVERNANCE_RESOURCE_SCHEMA');
+    if (r.schema === 'quallens.resources/2') { resourceEvents(a, r, resources); return; }
+    if (r.schema !== 'quallens.resources/1') throw Error('GOVERNANCE_RESOURCE_SCHEMA');
     const hashes = record(r.sourceHashes), observations = list(r.observations).map(raw => {
       const item = record(raw), file = string(item.file), source = a.files.find(f => f.file === file);
       if (!source || source.contentHash !== hashes[file]) throw Error('GOVERNANCE_RESOURCE_STALE');
@@ -139,7 +139,7 @@ export function analyzePower(a: GovernanceAnalysis) {
   if (a.input.report === undefined) { a.missing('未导入真机系统功耗/高负载事件；静态调用不能证明实测能耗'); return; }
   const parse = (value: unknown) => {
     const r = record(value);
-    if (r.schema !== 'ohmate.power/1') throw Error('GOVERNANCE_POWER_SCHEMA');
+    if (r.schema !== 'quallens.power/1') throw Error('GOVERNANCE_POWER_SCHEMA');
     const c = record(r.conditions);
     for (const key of ['device', 'os', 'scenario', 'bundle']) string(c[key]);
     for (const key of ['durationSeconds', 'temperatureC', 'batteryPercent']) count(c[key]);

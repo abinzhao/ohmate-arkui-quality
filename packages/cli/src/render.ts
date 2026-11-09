@@ -1,5 +1,5 @@
-import { redactValue } from '@ohmate/agent-runtime';
-import type { Finding } from '@ohmate/contracts';
+import { redactValue } from '@quallens/agent-runtime';
+import type { Finding } from '@quallens/contracts';
 import type { CliResult } from './io.js';
 import { findRun } from './report.js';
 
@@ -79,7 +79,7 @@ function helpInfo(lines: string[], command: string, data: unknown): boolean {
     lines.push(`开关：${item.flags.map(value => `--${String(value)}`).join('、')}`);
   if (Array.isArray(item.global) && item.global.length) lines.push(`通用：${item.global.join('、')}`);
   if (Array.isArray(item.commands)) {
-    lines.push(`命令 ${item.commands.length} 个；使用 ohmate <command> --help 查看单条用法。`);
+    lines.push(`命令 ${item.commands.length} 个；使用 quallens <command> --help 查看单条用法。`);
     lines.push(String(item.commands.join(' ')));
   }
   for (const key of ['approval', 'input', 'runtime', 'formats'])
@@ -92,7 +92,7 @@ function coverageLabel(status: string): string {
 }
 /** TTY 人类可读输出；pipe 仍使用稳定 JSON。 */
 export function renderText(command: string, result: CliResult, version: string): string {
-  const lines: string[] = [`OHMate CLI ${version} · 本地优先`];
+  const lines: string[] = [`QualLens CLI ${version} · 本地优先`];
   const title = titleOf(command);
   if (result.status === 'failed' || result.status === 'cancelled') {
     lines.push(`${title} · ${result.status === 'cancelled' ? '已取消' : '失败'}`);

@@ -1,6 +1,6 @@
 import type { CliResult } from './io.js';
-import { projectCoverageReport, projectTaskReport } from '@ohmate/core';
-import type { QualityRun, TaskReport } from '@ohmate/contracts';
+import { projectCoverageReport, projectTaskReport } from '@quallens/core';
+import type { QualityRun, TaskReport } from '@quallens/contracts';
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
@@ -21,7 +21,7 @@ export function findRun(value: unknown): QualityRun | undefined {
   return item as QualityRun | undefined;
 }
 export function findDiagnosis(value: unknown): Record<string, unknown> | undefined {
-  return find(value, candidate => candidate.schemaVersion === 'ohmate.diagnosis/1' &&
+  return find(value, candidate => candidate.schemaVersion === 'quallens.diagnosis/1' &&
     Array.isArray(candidate.coverage) && Array.isArray(candidate.findings));
 }
 

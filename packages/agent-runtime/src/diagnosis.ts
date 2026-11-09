@@ -1,11 +1,11 @@
-import { contentHash, stableHash, type Evidence, type Finding, type QualityRun, type RunStatus, type TextSnapshot } from '@ohmate/contracts';
+import { contentHash, stableHash, type Evidence, type Finding, type QualityRun, type RunStatus, type TextSnapshot } from '@quallens/contracts';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { discoverFiles, projectContext, projectCoverageReport, redact, type ProjectContext } from '@ohmate/core';
+import { discoverFiles, projectContext, projectCoverageReport, redact, type ProjectContext } from '@quallens/core';
 import type { AnalysisExecutor } from './session/analysis.js';
-import type { TaskReport } from '@ohmate/contracts';
+import type { TaskReport } from '@quallens/contracts';
 
-export const DIAGNOSIS_SCHEMA_VERSION = 'ohmate.diagnosis/1';
+export const DIAGNOSIS_SCHEMA_VERSION = 'quallens.diagnosis/1';
 export const DIAGNOSIS_POLICY = 'deterministic-only/1';
 export type DiagnosisArtifactOperation = 'heap' | 'trace' | 'freeze' | 'fd';
 export interface DiagnosisLimits { maxFindings: number; maxEvidence: number; maxEvidenceChars: number }

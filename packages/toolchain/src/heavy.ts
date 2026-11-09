@@ -62,7 +62,7 @@ export class HeavyAnalysis {
   async execute(operation: Exclude<HeavyOperation, 'status'>, args: Record<string, unknown>, signal: AbortSignal): Promise<HeavyResult> {
     signal.throwIfAborted();
     const { bundle, identity } = await readHeavyBundle(this.resources);
-    const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'ohmate-heavy-'));
+    const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-heavy-'));
     let cleanup = true;
     const inputs: HeavyInput[] = [];
     try {
@@ -134,7 +134,7 @@ export class HeavyAnalysis {
           const file = await llvmExecutable(operation === 'symbolize' ? 'llvm-addr2line' : 'llvm-readelf');
           const realPath = await fs.realpath(file);
           llvm = { file, realPath, hash: await hashFile(realPath) };
-          // Resolve/hash once in OHMate, then pin the upstream helper to that exact executable.
+          // Resolve/hash once in QualLens, then pin the upstream helper to that exact executable.
           const script = cmd.args[2], argv = cmd.args.slice(3);
           cmd.args = ['-I', '-B', '-c', [
             'import importlib.util,sys,pathlib',
@@ -233,7 +233,7 @@ export class HeavyAnalysis {
       };
       await collect(output);
       // Persist only bounded reports and their identities; never retain copied raw inputs or runtime code.
-      const store = await directory(this.root, ['.ohmate', 'analysis'], true);
+      const store = await directory(this.root, ['.quallens', 'analysis'], true);
       if ((await fs.readdir(store)).length >= 32) throw Error('HEAVY_STORE_LIMIT: 请归档旧分析报告');
       let storedBytes = 0;
       const measure = async (folder: string): Promise<void> => {
@@ -256,7 +256,7 @@ export class HeavyAnalysis {
         const preview = collected.find(f => /comparison.*\.md$|multi-snapshot.*\.md$/.test(f.name)) ??
           collected.find(f => /\.(md|txt)$/.test(f.name));
         if (status !== 'failed' && preview?.bytes.toString('utf8').trim()) result.data.preview = preview.bytes.toString('utf8').slice(0, 48000);
-        result.data.outputDirectory = `.ohmate/analysis/${id}`;
+        result.data.outputDirectory = `.quallens/analysis/${id}`;
         await fs.writeFile(path.join(stage, 'receipt.json'), JSON.stringify(result, null, 2), { flag: 'wx', mode: 0o600 });
         signal.throwIfAborted();
         await fs.rename(stage, path.join(store, id));

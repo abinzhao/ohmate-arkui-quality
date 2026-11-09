@@ -1,0 +1,43 @@
+{
+  "schemaVersion": "quallens.host-ui-evidence/1",
+  "generatedAt": "2026-11-09T08:16:10.270Z",
+  "result": "PASS",
+  "method": "synthetic-agent-task-host-ui",
+  "scenarios": [
+    "stream-refresh",
+    "result-replaces-delta",
+    "approval-during-stream",
+    "cancel-stops-delta"
+  ],
+  "package": {
+    "pluginZip": {
+      "path": "adapters/deveco/build/distributions/quallens-deveco-plugin-0.1.0.zip",
+      "sha256": "1580eaea1dcf3b7d06f82754dc007aa1460dba5ece0d4c084a437582ae77556a"
+    },
+    "debugKitHar": {
+      "path": "build/node/quallens-debug-kit.har",
+      "sha256": "941d00b44ab8fba752e31649c4b7f7d83c48a54483ff5bea5f5da89608539d11"
+    },
+    "cliTgz": {
+      "path": "dist/quallens-0.1.0/quallens-cli-0.1.0.tgz",
+      "sha256": "1a758a5f34bd767d92b5780c1bab0f500ff4324a3f342b33dc053e6386ed56c6"
+    }
+  },
+  "host": {
+    "version": "DevEco Studio 26.0.0.821 (261.23567.138.36.2600821)",
+    "configuration": "isolated configuration/HOME via validation/host-stream.mjs --live-host",
+    "project": "packages/QualLensDebugKit"
+  },
+  "files": [
+    "result.txt",
+    "stream-refresh.png",
+    "result-replaces-delta.png",
+    "approval-during-stream.png",
+    "cancel-stops-delta.png"
+  ],
+  "limitations": [
+    "Agent task events are synthesized through the real SessionInteraction/Workbench UI; model transport is covered by model-stream.mjs",
+    "protocol-2.1-rejects-old is verified separately by protocol-2.0.mjs",
+    "physical IME and screen reader are not covered"
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "quallens.large-benchmark/1",
+  "generatedAt": "2026-11-09T08:09:14.476Z",
+  "command": "quallens scan --project packages/QualLensDebugKit --format json",
+  "fileCount": 5000,
+  "status": "incomplete",
+  "exitCode": 2,
+  "durationMs": 5949,
+  "maxRssMb": 362,
+  "findings": 50,
+  "coverage": {
+    "checked": 200,
+    "total": 200,
+    "missing": 0
+  },
+  "missing": [
+    "风险数量达到 2000 上限，结果未全量输出",
+    "扫描范围达到数量/大小上限",
+    "发现 2000 项，超过工具输出上限；已保留前 50 项，其余请使用按文件扫描或 CI 报告",
+    "扫描范围 5016 个文件，超过单次输出上限；已保留前 200 个路径"
+  ]
+}

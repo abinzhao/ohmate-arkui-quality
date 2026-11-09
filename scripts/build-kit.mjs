@@ -6,10 +6,10 @@ import { execFileSync } from 'node:child_process';
 /** Core先构建出本地Hvigor消费者，再由官方CLI产出HAR，避免干净检出依赖旧二进制。 */
 export function ensureKit(root) {
   const env = { ...process.env, DEVECO_CLI_DISABLE_TELEMETRY: '1', DEVECO_CLI_DISABLE_UPDATE: 'all' };
-  const project = path.join(root, 'packages/OHMateDebugKit');
+  const project = path.join(root, 'packages/QualLensDebugKit');
   const har = path.join(root, 'build/kit-distribution.har');
   const stamp = path.join(root, 'build/kit-input.json');
-  const omitted = new Set(['build', '.hvigor', 'oh_modules', '.ohmate', '.idea', '.git', '.preview', '.test',
+  const omitted = new Set(['build', '.hvigor', 'oh_modules', '.quallens', '.idea', '.git', '.preview', '.test',
     'entry', 'ohosTest', 'BuildProfile.ets', '.DS_Store']);
   const files = [];
   function collect(directory) {

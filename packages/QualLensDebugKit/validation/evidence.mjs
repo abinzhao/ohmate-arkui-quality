@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+
+const script = path.resolve('scripts/check-evidence.mjs');
+const items = ['stream-refresh', 'approval-during-stream', 'cancel-stops-delta', 'result-replaces-delta',
+  'protocol-2.1-rejects-old', 'presentation-matrix'];
+const sha = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+function fixture() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'quallens-evidence-'));
+  const plugin = path.join(dir, 'plugin.zip'), har = path.join(dir, 'kit.har'), cli = path.join(dir, 'cli.tgz');
+  fs.writeFileSync(plugin, 'plugin'); fs.writeFileSync(har, 'har'); fs.writeFileSync(cli, 'cli');
+  return { dir, plugin, har, cli };
+}
+function run(f, extra = []) {
+  return spawnSync(process.execPath, [script, '--evidence', f.dir, '--plugin', f.plugin, '--har', f.har,
+    '--cli', f.cli, ...extra], { cwd: process.cwd(), encoding: 'utf8' });
+}
+function host(f, overrides = {}) {
+  fs.writeFileSync(path.join(f.dir, 'shot.txt'), 'screenshot');
+  fs.writeFileSync(path.join(f.dir, 'host-acceptance.json'), JSON.stringify({
+    schemaVersion: 'quallens.host-evidence/2', generatedAt: new Date().toISOString(),
+    package: { pluginZip: { path: f.plugin, sha256: sha(f.plugin) }, debugKitHar: { path: f.har, sha256: sha(f.har) },
+      cliTgz: { path: f.cli, sha256: sha(f.cli) } },
+    host: { version: 'DevEco 6.0', configuration: 'isolated', project: 'packages/QualLensDebugKit' },
+    items: items.map(id => ({ id, status: 'verified', evidence: ['shot.txt'] })), ...overrides
+  }));
+}
+function live(f, status) {
+  fs.writeFileSync(path.join(f.dir, 'live-providers.json'), JSON.stringify({
+    schemaVersion: 'quallens.live-evidence/1', generatedAt: new Date().toISOString(),
+    runs: ['deepseek'].map(provider => ({ provider, status,
+      executedAt: status === 'success' ? new Date().toISOString() : null,
+      durationMs: status === 'success' ? 10 : null, errorCode: null, usageObserved: status === 'success' }))
+  }));
+}
+
+test('default evidence check reports unverified without failing development', () => {
+  const f = fixture();
+  try {
+    const result = run(f);
+    assert.equal(result.status, 0);
+    assert.match(result.stdout, /host: unverified/);
+    assert.match(result.stdout, /live: unverified/);
+  } finally { fs.rmSync(f.dir, { recursive: true, force: true }); }
+});
+
+test('strict host evidence fails when missing and passes with bound evidence', () => {
+  const f = fixture();
+  try {
+    assert.equal(run(f, ['--require-host-evidence']).status, 2);
+    host(f);
+    const passed = run(f, ['--require-host-evidence']);
+    assert.equal(passed.status, 0, passed.stderr);
+    assert.match(passed.stdout, /host: verified/);
+    host(f, { host: { version: '', configuration: 'isolated', project: 'p' } });
+    assert.equal(run(f, ['--require-host-evidence']).status, 2, 'empty host version must fail');
+  } finally { fs.rmSync(f.dir, { recursive: true, force: true }); }
+});
+
+test('stale package hash or missing screenshot invalidates host evidence', () => {
+  const f = fixture();
+  try {
+    host(f);
+    fs.writeFileSync(f.plugin, 'rebuilt');
+    assert.equal(run(f, ['--require-host-evidence']).status, 2, 'hash mismatch must invalidate');
+    host(f);
+    fs.rmSync(path.join(f.dir, 'shot.txt'));
+    assert.equal(run(f, ['--require-host-evidence']).status, 2, 'missing evidence file must invalidate');
+  } finally { fs.rmSync(f.dir, { recursive: true, force: true }); }
+});
+
+test('strict live evidence requires both providers to succeed', () => {
+  const f = fixture();
+  try {
+    assert.equal(run(f, ['--require-live']).status, 2);
+    live(f, 'skipped');
+    assert.equal(run(f, ['--require-live']).status, 2);
+    live(f, 'success');
+    const passed = run(f, ['--require-live']);
+    assert.equal(passed.status, 0, passed.stderr);
+    assert.match(passed.stdout, /live: verified/);
+  } finally { fs.rmSync(f.dir, { recursive: true, force: true }); }
+});

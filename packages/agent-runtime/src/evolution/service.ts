@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { contentHash, stableHash, CORE_VERSION } from '@ohmate/contracts';
-import type { KnowledgeIndex } from '@ohmate/core';
+import { contentHash, stableHash, CORE_VERSION } from '@quallens/contracts';
+import type { KnowledgeIndex } from '@quallens/core';
 import { ConfigStore } from '../storage/config.js';
 import { privateContext } from '../memory/metadata.js';
 import { memoryEnvironment } from '../memory/environment.js';
@@ -131,7 +131,7 @@ export class EvolutionService {
       if (action !== 'replay') await verify();
       await store.write(state, next);
       return { data: await this.catalog() };
-    }, { projectRoot: root, targets: [path.join(root, '.ohmate/agent/evolution/state.json')],
+    }, { projectRoot: root, targets: [path.join(root, '.quallens/agent/evolution/state.json')],
       configRevision: plan.revision, executableHash: stableHash({ version: CORE_VERSION, identity }), verify });
   }
 }

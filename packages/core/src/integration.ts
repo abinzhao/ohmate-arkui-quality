@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { CORE_VERSION, SCHEMA_VERSION, contentHash, stableHash } from '@ohmate/contracts';
+import { CORE_VERSION, SCHEMA_VERSION, contentHash, stableHash } from '@quallens/contracts';
 import { projectContext } from './context.js';
 import { discoverParser } from './parser.js';
 import { KIT_FILE, PLAN_BYTES, managedPath, integrationBytes, readIntegrationFile } from './integration-files.js';
@@ -35,10 +35,10 @@ async function bundled(packageRoot?: string) {
         manifest.files['hvigor-plugin.cjs'] !== contentHash(text)) throw Error('PACKAGE_HASH: 随附包不兼容或被篡改');
       let kit: { text: string; hash: string; minimumApi: number } | undefined;
       if (manifest.kit?.available) {
-        const bytes = await fs.readFile(path.join(root, 'ohmate-debug-kit.har'));
+        const bytes = await fs.readFile(path.join(root, 'quallens-debug-kit.har'));
         const hash = byteHash(bytes);
-        if (bytes.length > 1024 * 1024 || manifest.kit.name !== '@ohmate/debug-kit' ||
-          manifest.kit.minimumApi !== 20 || manifest.files['ohmate-debug-kit.har'] !== hash)
+        if (bytes.length > 1024 * 1024 || manifest.kit.name !== '@quallens/debug-kit' ||
+          manifest.kit.minimumApi !== 20 || manifest.files['quallens-debug-kit.har'] !== hash)
           throw Error('PACKAGE_HASH: HAR随附包不兼容或被篡改');
         kit = { text: bytes.toString('base64'), hash, minimumApi: manifest.kit.minimumApi };
       }
@@ -73,15 +73,15 @@ export async function integrationPlan(root: string, options: {
   let kitInfo: IntegrationPlan['kit'] = { available: false, reason: '本计划不新增Kit' };
   const current = await read(root, 'hvigorfile.ts');
   if (!current) throw Error('CONTEXT: 缺少 hvigorfile.ts');
-  const recordText = await read(root, '.ohmate/integration.json');
-  const recovery = await read(root, '.ohmate/recovery.json');
+  const recordText = await read(root, '.quallens/integration.json');
+  const recovery = await read(root, '.quallens/recovery.json');
   if (recovery && action !== 'recover') throw Error('RECOVERY: 存在未完成事务，先预览恢复');
   if (action === 'recover') {
     if (!recovery) throw Error('RECOVERY: 无待恢复事务');
     const pending = JSON.parse(recovery) as IntegrationPlan;
     if (pending.schemaVersion !== SCHEMA_VERSION || pending.version !== CORE_VERSION ||
       pending.projectId !== context.projectId || !Array.isArray(pending.files) ||
-      pending.files.some(f => !managedPath(f.path) || f.path === '.ohmate/recovery.json') ||
+      pending.files.some(f => !managedPath(f.path) || f.path === '.quallens/recovery.json') ||
       new Set(pending.files.map(f => f.path)).size !== pending.files.length ||
       pending.planHash !== integrationPlanHash(pending)) throw Error('RECOVERY: 无效日志');
     for (const f of pending.files) {
@@ -90,7 +90,7 @@ export async function integrationPlan(root: string, options: {
       if (actual !== f.expectedText && actual !== f.newText) throw Error(`CONFLICT: ${f.path}`);
       if (actual !== f.expectedText) files.push({ path: f.path, expectedText: actual, newText: f.expectedText, ...(f.encoding ? { encoding: f.encoding } : {}) });
     }
-    files.push({ path: '.ohmate/recovery.json', expectedText: recovery, newText: null });
+    files.push({ path: '.quallens/recovery.json', expectedText: recovery, newText: null });
   } else {
     let next = options.configurationFiles?.['hvigorfile.ts'] ?? current;
     let record: { schemaVersion: string; version: string; packageHash: string; importBlock: string; entryBlock: string;
@@ -98,7 +98,7 @@ export async function integrationPlan(root: string, options: {
     if (recordText) {
       record = JSON.parse(recordText);
       if (record!.schemaVersion !== SCHEMA_VERSION || !record!.importBlock || !record!.entryBlock) throw Error('CONFLICT: 接入记录不兼容');
-      const installed = await read(root, '.ohmate/hvigor-plugin.cjs');
+      const installed = await read(root, '.quallens/hvigor-plugin.cjs');
       if (!installed || contentHash(installed) !== record!.packageHash) throw Error('CONFLICT: 随附包被用户修改');
       // 编辑器 Document 的 LF 与磁盘 CRLF 分别保留 hash；仅片段识别对齐当前输入的换行。
       const lineBreak = next.includes('\r\n') ? '\r\n' : '\n';
@@ -126,8 +126,8 @@ export async function integrationPlan(root: string, options: {
         jsonFiles.set(edit.path, removeManagedJson(source, edit));
       }
       // 新建配置被用户补充时保留其正文，仅移除本工具的字段。
-      if (record.kit.createdConfig && jsonFiles.get('ohmate.config.json5') === '{}')
-        jsonFiles.set('ohmate.config.json5', null);
+      if (record.kit.createdConfig && jsonFiles.get('quallens.config.json5') === '{}')
+        jsonFiles.set('quallens.config.json5', null);
     }
     let newKit: NonNullable<typeof record>['kit'];
     const modules = action === 'remove' ? [] : options.kitModules ?? record?.kit?.modules ?? [];
@@ -147,7 +147,7 @@ export async function integrationPlan(root: string, options: {
       }
       if (!record?.kit && await read(root, KIT_FILE) !== null) throw Error('CONFLICT: 未管理的同名HAR');
       const edits: ManagedJsonEdit[] = [];
-      const configPath = 'ohmate.config.json5';
+      const configPath = 'quallens.config.json5';
       const config = jsonFiles.has(configPath) ? jsonFiles.get(configPath)! : options.configurationFiles?.[configPath] ?? await read(root, configPath);
       const patched = insertManagedJson(config ?? '{}', ['debugKit', 'enabled'], true, configPath);
       jsonFiles.set(configPath, patched.text); edits.push(patched.edit);
@@ -156,7 +156,7 @@ export async function integrationPlan(root: string, options: {
         const source = jsonFiles.get(file) ?? options.configurationFiles?.[file] ?? await read(root, file);
         if (source === null) throw Error(`KIT_MODULE: 缺少 ${file}`);
         const relative = path.posix.relative(module!.path, KIT_FILE);
-        const result = insertManagedJson(source, ['dependencies', '@ohmate/debug-kit'], `file:${relative}`, file);
+        const result = insertManagedJson(source, ['dependencies', '@quallens/debug-kit'], `file:${relative}`, file);
         jsonFiles.set(file, result.text); edits.push(result.edit);
       }
       newKit = { hash: bundle.kit.hash, modules, edits, createdConfig: config === null };
@@ -181,28 +181,28 @@ export async function integrationPlan(root: string, options: {
     }
     if (action === 'remove') {
       if (record) files.push({ path: 'hvigorfile.ts', expectedText: current, newText: next },
-        { path: '.ohmate/hvigor-plugin.cjs', expectedText: await read(root, '.ohmate/hvigor-plugin.cjs'), newText: null },
-        { path: '.ohmate/integration.json', expectedText: recordText, newText: null });
+        { path: '.quallens/hvigor-plugin.cjs', expectedText: await read(root, '.quallens/hvigor-plugin.cjs'), newText: null },
+        { path: '.quallens/integration.json', expectedText: recordText, newText: null });
     } else {
       const bundle = await bundled(options.packageRoot);
       if (!modules.length) kitInfo = { available: !!bundle.kit, minimumApi: bundle.kit?.minimumApi, modules: [],
         ...(!bundle.kit ? { reason: '未随附真实HAR' } : {}) };
-      if (!record && await read(root, '.ohmate/hvigor-plugin.cjs') !== null) throw Error('CONFLICT: 未管理的同名包');
+      if (!record && await read(root, '.quallens/hvigor-plugin.cjs') !== null) throw Error('CONFLICT: 未管理的同名包');
       const parser = discoverParser(), ast = parser.parse('hvigorfile.ts', next), k = parser.SyntaxKind;
       if (ast.parseDiagnostics.length) throw Error('CONFIG: hvigorfile.ts 无法解析');
       const declaration = ast.statements.find((s: any) => s.kind === k.ExportAssignment)?.expression;
       const plugins = declaration?.properties?.find((p: any) => p.name?.getText(ast) === 'plugins')?.initializer;
       if (declaration?.kind !== k.ObjectLiteralExpression || plugins?.kind !== k.ArrayLiteralExpression)
         throw Error('CONFIG: 仅支持明确 export default 对象及 plugins 数组；保留其他形态供人工接入');
-      if (next.includes('ohmateQuality') || next.includes('.ohmate/hvigor-plugin.cjs')) throw Error('CONFLICT: 已有非管理接入');
+      if (next.includes('quallensQuality') || next.includes('.quallens/hvigor-plugin.cjs')) throw Error('CONFLICT: 已有非管理接入');
       const eol = next.includes('\r\n') ? '\r\n' : '\n';
-      const importBlock = `// OHMate managed import ${CORE_VERSION}${eol}import { ohmateQuality as ohmateQuality } from './.ohmate/hvigor-plugin.cjs';${eol}`;
-      const entryBlock = `${eol}    /* OHMate managed ${CORE_VERSION} */ ohmateQuality({ product: ${JSON.stringify(product.name)} }),`;
+      const importBlock = `// QualLens managed import ${CORE_VERSION}${eol}import { quallensQuality as quallensQuality } from './.quallens/hvigor-plugin.cjs';${eol}`;
+      const entryBlock = `${eol}    /* QualLens managed ${CORE_VERSION} */ quallensQuality({ product: ${JSON.stringify(product.name)} }),`;
       next = importBlock + next.slice(0, plugins.getStart(ast) + 1) + entryBlock + next.slice(plugins.getStart(ast) + 1);
       const newRecord = JSON.stringify({ schemaVersion: SCHEMA_VERSION, version: CORE_VERSION, packageHash: bundle.hash,
         importBlock, entryBlock, ...(newKit ? { kit: newKit } : {}) }, null, 2);
-      for (const file of [{ path: 'hvigorfile.ts', text: next }, { path: '.ohmate/hvigor-plugin.cjs', text: bundle.text },
-        { path: '.ohmate/integration.json', text: newRecord }]) {
+      for (const file of [{ path: 'hvigorfile.ts', text: next }, { path: '.quallens/hvigor-plugin.cjs', text: bundle.text },
+        { path: '.quallens/integration.json', text: newRecord }]) {
         const expectedText = await read(root, file.path);
         if (expectedText !== file.text) files.push({ path: file.path, expectedText, newText: file.text });
       }

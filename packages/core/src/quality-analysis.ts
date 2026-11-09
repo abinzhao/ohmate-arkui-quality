@@ -1,4 +1,4 @@
-import { stableHash, type Finding, type QualityRun, type TextSnapshot } from '@ohmate/contracts';
+import { stableHash, type Finding, type QualityRun, type TextSnapshot } from '@quallens/contracts';
 import type { AstNode } from './parser.js';
 import { type QualityInputFile } from './quality-inputs.js';
 

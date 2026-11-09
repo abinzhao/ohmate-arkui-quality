@@ -1,15 +1,15 @@
-# OHMate CLI
+# QualLens CLI
 
-OHMate 本地 HarmonyOS 质量工具，提供代码检查、故障分析、资料检索、深度分析和构建辅助。
+QualLens 本地 HarmonyOS 质量工具，提供代码检查、故障分析、资料检索、深度分析和构建辅助。
 
 ## 安装
 
 需要 Node.js 22 或更高版本。在发行文件所在目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./ohmate-cli-0.1.0.tgz
-ohmate --version
-ohmate --help
+npm install --global --ignore-scripts ./quallens-cli-0.1.0.tgz
+quallens --version
+quallens --help
 ```
 
 安装包包含完整运行资源，不依赖在线 npm 包，也不执行安装生命周期脚本。确保 npm 全局 bin 目录在 `PATH` 中。
@@ -17,14 +17,14 @@ ohmate --help
 ## 快速开始
 
 ```sh
-ohmate doctor --project "/path/to/project"
-ohmate environment check --project "/path/to/project"
-ohmate scan --project "/path/to/project"
-ohmate diagnose --project "/path/to/project"
-ohmate docs search "ArkUI 状态管理"
+quallens doctor --project "/path/to/project"
+quallens environment check --project "/path/to/project"
+quallens scan --project "/path/to/project"
+quallens diagnose --project "/path/to/project"
+quallens docs search "ArkUI 状态管理"
 ```
 
-扫描、资料检索和故障事实分析不需要模型。需要对话分析时，在 `.ohmate/agent/config.json` 中配置本地或远程模型。
+扫描、资料检索和故障事实分析不需要模型。需要对话分析时，在 `.quallens/agent/config.json` 中配置本地或远程模型。
 
 ## 常用命令
 
@@ -58,11 +58,11 @@ ohmate docs search "ArkUI 状态管理"
 
 带副作用的命令先展示动作、对象、请求 ID 和有效期。批准必须输入当次请求 ID；管道、重定向和外部 Agent 不能自动批准。
 
-OHMate 不提供任意 Shell，不自动写业务源码（安全修复除外），不跨文件修复，不自动提交或推送。
+QualLens 不提供任意 Shell，不自动写业务源码（安全修复除外），不跨文件修复，不自动提交或推送。
 
 ## 配置与数据
 
-工程配置、记忆和规则保存在 `.ohmate/agent/`；质量报告保存在 `.ohmate/runs/`；深度分析输出保存在 `.ohmate/analysis/`；修复备份保存在 `.ohmate/fix-backups/`。
+工程配置、记忆和规则保存在 `.quallens/agent/`；质量报告保存在 `.quallens/runs/`；深度分析输出保存在 `.quallens/analysis/`；修复备份保存在 `.quallens/fix-backups/`。
 
 默认不上传源码、日志或报告。配置远程模型后，脱敏上下文会发送到所选服务。凭据不进入配置、报告或日志。
 

@@ -37,7 +37,7 @@ export async function heavyInputPath(root: string, relative: string): Promise<st
   if (typeof relative !== 'string' || !relative || relative.length > 4096 || path.isAbsolute(relative) ||
       relative.includes('\\') || /[\u0000-\u001f]/.test(relative) ||
       relative.split('/').some(p => !p || p === '.' || p === '..' ||
-        /^(?:\.git|\.idea|\.ohmate|node_modules|oh_modules|\.env.*)$/i.test(p)) ||
+        /^(?:\.git|\.idea|\.quallens|node_modules|oh_modules|\.env.*)$/i.test(p)) ||
       /(?:^|[/_.-])(?:credentials?|secrets?|tokens?|passwords?|signing|keystore|auth)(?:[/_.-]|$)/i.test(relative) ||
       /\.(?:pem|key|p12|pfx|cer)$/i.test(relative)) throw Error('HEAVY_INPUT_PATH');
   let file = await fs.realpath(root);

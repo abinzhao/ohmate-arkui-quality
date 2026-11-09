@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { CORE_VERSION, SCHEMA_VERSION, stableHash, type QualityRun } from '@ohmate/contracts';
+import { CORE_VERSION, SCHEMA_VERSION, stableHash, type QualityRun } from '@quallens/contracts';
 import { projectContext } from './context.js';
 import { docs, renderDocsOutputs, type DocsInput } from './docs.js';
 import { scan, type ScanInput } from './scan.js';
@@ -39,7 +39,7 @@ export async function executeTask(type: string, payload: Record<string, unknown>
   const configurations = { ...(payload.configurationFiles ?? {}) as Record<string, string> };
   for (const file of qualityFiles) {
     if (Object.hasOwn(configurations, file.file) && configurations[file.file] !== file.text) throw Error('IDENTITY: 配置与质量快照冲突');
-    if (['build-profile.json5', 'oh-package.json5', 'hvigorfile.ts', 'AppScope/app.json5', 'ohmate.config.json5'].includes(file.file) ||
+    if (['build-profile.json5', 'oh-package.json5', 'hvigorfile.ts', 'AppScope/app.json5', 'quallens.config.json5'].includes(file.file) ||
       /\/src\/main\/module\.json5$/.test(file.file)) configurations[file.file] = file.text;
   }
   const scanContext = type === 'scan' ? await qualityTaskContext(payload.projectRoot, configurations) : undefined;

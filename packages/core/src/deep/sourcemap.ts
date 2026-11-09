@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { contentHash, stableHash } from '@ohmate/contracts';
+import { contentHash, stableHash } from '@quallens/contracts';
 import { redact } from '../crash.js';
 
 export interface SymbolBuild {
@@ -7,7 +7,7 @@ export interface SymbolBuild {
   product: string; mode: string; buildId: string;
 }
 export interface SymbolIdentity {
-  schema: 'ohmate.symbols/1'; fault: SymbolBuild; symbols: SymbolBuild;
+  schema: 'quallens.symbols/1'; fault: SymbolBuild; symbols: SymbolBuild;
   logHash: string; mapHash: string; nameCacheHash?: string;
 }
 interface Position { file: string; line: number; column: number; name?: string }
@@ -62,7 +62,7 @@ function verifyIdentity(log: string, map: string, identity?: SymbolIdentity, nam
   const fields = ['bundleName', 'versionName', 'module', 'product', 'mode', 'buildId'] as const;
   const valid = (build: SymbolBuild) => build && fields.every(k => typeof build[k] === 'string' &&
     build[k].length > 0 && build[k].length < 512) && Number.isSafeInteger(build.versionCode) && build.versionCode >= 0;
-  if (identity.schema !== 'ohmate.symbols/1' || !valid(identity.fault) || !valid(identity.symbols) ||
+  if (identity.schema !== 'quallens.symbols/1' || !valid(identity.fault) || !valid(identity.symbols) ||
     stableHash(identity.fault) !== stableHash(identity.symbols) ||
     identity.logHash !== contentHash(log) || identity.mapHash !== contentHash(map) ||
     names !== undefined && identity.nameCacheHash !== contentHash(names)) throw Error('SYMBOL_IDENTITY: 构建或资料不匹配');

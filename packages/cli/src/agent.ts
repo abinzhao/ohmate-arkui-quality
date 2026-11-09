@@ -1,5 +1,5 @@
-import { ConfigStore, createAgentModel, modelSnapshot } from '@ohmate/agent-runtime';
-import { EventCursor, RUNTIME_PROTOCOL_VERSION, type AgentPhase, type QualityRun, type RunStatus, type RuntimeMessage } from '@ohmate/contracts';
+import { ConfigStore, createAgentModel, modelSnapshot } from '@quallens/agent-runtime';
+import { EventCursor, RUNTIME_PROTOCOL_VERSION, type AgentPhase, type QualityRun, type RunStatus, type RuntimeMessage } from '@quallens/contracts';
 import type { CliHost } from './host.js';
 import { required, type Command } from './arguments.js';
 import { emit, type CliIO, type TerminalControls } from './io.js';

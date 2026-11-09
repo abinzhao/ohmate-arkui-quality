@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { contentHash, type TextSnapshot } from '@ohmate/contracts';
+import { contentHash, type TextSnapshot } from '@quallens/contracts';
 
 export interface QualityOptions {
   maxStateConsumers?: number;
@@ -192,7 +192,7 @@ export class QualityReader {
         }
         const child = `${relative}/${entry.name}`;
         if (entry.isSymbolicLink()) this.missingInput(child, '符号链接已排除', 'Symbolic link excluded');
-        else if (entry.isDirectory() && !['node_modules', 'oh_modules', 'build', '.git', '.ohmate', '.hvigor', '.idea'].includes(entry.name))
+        else if (entry.isDirectory() && !['node_modules', 'oh_modules', 'build', '.git', '.quallens', '.hvigor', '.idea'].includes(entry.name))
           await this.walk(child, kind);
         else if (entry.isFile() && (kind === 'resources' ? /\/element\/[^/]+\.json$/.test(child) :
           (kind === 'native' ? /\.(cpp|cc|cxx|c|hpp|h)$/.test(child) : /\.(ets|ts)$/.test(child)) &&

@@ -1,10 +1,10 @@
-import type { ModelMessage } from '@ohmate/contracts';
+import type { ModelMessage } from '@quallens/contracts';
 import type { PreparedInput } from '../session/input.js';
 import type { ToolRegistry } from '../tools/registry.js';
 import { redactValue } from '../providers/decision.js';
 import { limited } from './bounds.js';
 
-const AGENT_CORE = `你是OHMate HarmonyOS开发助手。用用户语言回答，区分事实、推断、缺失证据与修复建议。
+const AGENT_CORE = `你是QualLens HarmonyOS开发助手。用用户语言回答，区分事实、推断、缺失证据与修复建议。
 只使用下面的登记工具及参数。先取得足够证据再回答。
 错误码候选只表示资料匹配，须用API/模块/版本及工程上下文消歧；缺少日志、源码或版本时列出缺口，不把资料当作已证实根因。
 quality.snippet只分析用户明确提供的build内部ArkUI片段，不补造字段或组件定义，不提供自动修复。

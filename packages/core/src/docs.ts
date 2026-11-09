@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import JSON5 from 'json5';
-import { CORE_VERSION, SCHEMA_VERSION, contentHash, stableHash, type QualityRun, type TextSnapshot } from '@ohmate/contracts';
+import { CORE_VERSION, SCHEMA_VERSION, contentHash, stableHash, type QualityRun, type TextSnapshot } from '@quallens/contracts';
 import { discoverParser, type AstNode } from './parser.js';
 import { escapeHtml } from './reports.js';
 import { highlightArkTs } from './syntax.js';
@@ -46,7 +46,7 @@ export interface DocsData { symbols: PublicSymbol[]; examples: ArkExample[]; htm
   site?: Record<string, string>; locale?: 'zh-CN' | 'en';
   pages?: DocsPage[]; cards?: DocsCard[]; dependencies?: DocsDependency }
 /** 机器可消费清单的版本；字段只增不改语义，破坏性变化必须提升主版本。 */
-export const DOCS_MANIFEST_SCHEMA = 'ohmate.component-docs/1.0';
+export const DOCS_MANIFEST_SCHEMA = 'quallens.component-docs/1.0';
 interface ExampleCompilation { product?: string; buildMode?: string; contextHash?: string; exitCode?: number | null }
 export interface DocsInput { projectRoot: string; files: TextSnapshot[]; roots?: string[]; targetApi?: number | null; parserPath?: string;
   configurationHash?: string; configurationFiles?: Record<string, string>; locale?: 'zh-CN' | 'en' }
@@ -64,7 +64,7 @@ const DOCS_LABELS = {
     total: '共', items: '项', extractionStatus: '提取状态', status: '状态', input: '输入', source: '来源',
     notice: '文档提取与示例编译分别记录。此页面不运行组件或方法；调用示例需通过真实工程编译。',
     sourceNote: '源码描述、代码和示例原因保留来源原文。',
-    emptyTitle: '尚无组件文档', emptyMessage: '在工程 components / utils 中添加源码，然后在 OHMate 文档页点击“生成文档”。',
+    emptyTitle: '尚无组件文档', emptyMessage: '在工程 components / utils 中添加源码，然后在 QualLens 文档页点击“生成文档”。',
     descriptionFallback: '源码未提供用途说明', versionFallback: '源码未声明版本条件',
     contract: '契约', parameters: '参数、事件与插槽', name: '名称', type: '类型', role: '角色',
     defaultOptional: '默认 / 可选', optional: '可选', required: '必需', returns: '返回', example: '示例',
@@ -72,7 +72,7 @@ const DOCS_LABELS = {
     exampleFile: '示例文件', summary: '概览统计', count: '数量', exampleStatus: '示例状态',
     publicCoverage: '公开组件示例覆盖',
     previewNote: '示例自带 @Entry 与 @Preview，可在 DevEco Previewer 中直接渲染：页面预览支持点击等交互，组件预览为静态渲染。',
-    compileNotRun: '尚未运行示例编译；在工程中执行 Hvigor 任务 ohmateVerifyExamples 进行真实编译。',
+    compileNotRun: '尚未运行示例编译；在工程中执行 Hvigor 任务 quallensVerifyExamples 进行真实编译。',
     compileRun: '示例编译', exitCode: '退出码',
     integrityFallback: '声明支持范围内提取完成；示例尚需编译', unknownApi: '未确定', undeclaredReturnType: '未显式声明',
     runStatuses: { queued: '排队中', running: '运行中', completed: '完成', incomplete: '尚不完整', failed: '失败', cancelled: '已取消' },
@@ -100,7 +100,7 @@ const DOCS_LABELS = {
     extractionStatus: 'Extraction status', status: 'Status', input: 'Input', source: 'Source',
     notice: 'Documentation extraction and example compilation are recorded separately. This page does not run components or methods; usage examples require compilation in a real project.',
     sourceNote: 'Source descriptions, code, and example reasons are preserved in their original language.',
-    emptyTitle: 'No component docs yet', emptyMessage: 'Add source files under components / utils in your project, then click "Generate Docs" on the OHMate documentation page.',
+    emptyTitle: 'No component docs yet', emptyMessage: 'Add source files under components / utils in your project, then click "Generate Docs" on the QualLens documentation page.',
     descriptionFallback: 'No description provided in source', versionFallback: 'No version requirements declared in source',
     contract: 'Contract', parameters: 'Parameters, Events and Slots', name: 'Name', type: 'Type', role: 'Role',
     defaultOptional: 'Default / Optional', optional: 'Optional', required: 'Required', returns: 'Returns', example: 'Example',
@@ -108,7 +108,7 @@ const DOCS_LABELS = {
     exampleFile: 'Example file', summary: 'Summary', count: 'Count', exampleStatus: 'Example status',
     publicCoverage: 'Public component example coverage',
     previewNote: 'Examples carry @Entry and @Preview and render directly in DevEco Previewer: page preview supports clicks and other interactions; component preview is static.',
-    compileNotRun: 'Example compilation has not run. Run the Hvigor task ohmateVerifyExamples in the project for a real compilation.',
+    compileNotRun: 'Example compilation has not run. Run the Hvigor task quallensVerifyExamples in the project for a real compilation.',
     compileRun: 'Example compilation', exitCode: 'Exit code',
     integrityFallback: 'Extraction completed within the declared scope; examples still require compilation',
     unknownApi: 'Unknown', undeclaredReturnType: 'Not explicitly declared',
@@ -234,7 +234,7 @@ async function readDocsProject(root: string, overrides: Record<string, string>, 
     const routes = Array.isArray(pageConfig?.src) ? pageConfig.src.map(stringOf).filter(Boolean) : [];
     const seenRoutes = new Set<string>();
     const addPage = (route: string, declared: boolean) => {
-      if (!route || seenRoutes.has(route) || route.includes('ohmate_examples')) return;
+      if (!route || seenRoutes.has(route) || route.includes('quallens_examples')) return;
       seenRoutes.add(route);
       const file = `${module.path}/src/main/ets/${route}.ets`;
       const exists = known.has(file);
@@ -251,7 +251,7 @@ async function readDocsProject(root: string, overrides: Record<string, string>, 
     else {
       const prefix = `${module.path}/src/main/ets/`;
       for (const file of [...known].sort()) {
-        if (!file.startsWith(prefix) || !file.endsWith('.ets') || file.includes('/ohmate_examples/')) continue;
+        if (!file.startsWith(prefix) || !file.endsWith('.ets') || file.includes('/quallens_examples/')) continue;
         if (!/@Entry\b/.test(texts.get(file) ?? '')) continue;
         addPage(file.slice(prefix.length).replace(/\.ets$/, ''), false);
       }
@@ -379,10 +379,10 @@ async function readDocsProject(root: string, overrides: Record<string, string>, 
 
 function primitive(type: string): string | undefined {
   const t = type.replace(/\s/g, '');
-  if (t === 'string') return "'OHMate example'";
+  if (t === 'string') return "'QualLens example'";
   if (t === 'number') return '1';
   if (t === 'boolean') return 'true';
-  if (t === 'string[]' || t === 'Array<string>') return "['OHMate example']";
+  if (t === 'string[]' || t === 'Array<string>') return "['QualLens example']";
   if (t === 'number[]' || t === 'Array<number>') return '[1]';
   if (t === 'boolean[]' || t === 'Array<boolean>') return '[true]';
   if (t === 'undefined') return 'undefined';
@@ -399,8 +399,8 @@ function arrayType(type: string): boolean {
 function example(symbol: PublicSymbol, inputHash: string): ArkExample {
   const marker = '/src/main/ets/';
   const index = symbol.file.indexOf(marker);
-  const directory = index >= 0 ? symbol.file.slice(0, index) + marker + 'ohmate_examples' : 'ohmate_examples';
-  const file = `${directory}/OHMate_${symbol.id.slice(0, 12)}.ets`;
+  const directory = index >= 0 ? symbol.file.slice(0, index) + marker + 'quallens_examples' : 'quallens_examples';
+  const file = `${directory}/QualLens_${symbol.id.slice(0, 12)}.ets`;
   let relative = path.posix.relative(directory, symbol.file).replace(/\.(ets|ts)$/, '');
   if (!relative.startsWith('.')) relative = './' + relative;
   const result: ArkExample = { symbolId: symbol.id, file, text: '', status: 'unverified', inputHash };
@@ -453,17 +453,17 @@ function example(symbol: PublicSymbol, inputHash: string): ArkExample {
   result.text = (symbol.defaultExport ? `import Subject from '${relative}';` :
     `import { ${symbol.exportName} as Subject } from '${relative}';`) +
     `\n\n@Entry\n@Preview({ title: '${title}' })\n@ComponentV2\nstruct ${exampleStruct(symbol.id)} {\n` +
-    (slot ? "  @Builder\n  sampleContent() {\n    Text('OHMate slot example')\n  }\n" : '') +
+    (slot ? "  @Builder\n  sampleContent() {\n    Text('QualLens slot example')\n  }\n" : '') +
     invocation +
     `  build() {\n    Column({ space: 12 }) {\n      ${symbol.kind === 'component' ? call :
       `Text('点击调用真实方法；系统能力可能需要工程 Mock。 / Click to call; system APIs may require project mocks.')\n` +
-      `      Button('调用 / Run')\n        .id('ohmate-example-run')\n        .enabled(!this.exampleRunning)\n` +
-      `        .onClick((): void => { this.invokeExample(); })\n      Text(this.exampleOutput)\n        .id('ohmate-example-output')`}\n` +
+      `      Button('调用 / Run')\n        .id('quallens-example-run')\n        .enabled(!this.exampleRunning)\n` +
+      `        .onClick((): void => { this.invokeExample(); })\n      Text(this.exampleOutput)\n        .id('quallens-example-output')`}\n` +
     `    }\n    .width('100%')\n    .padding(16)\n    .alignItems(HorizontalAlign.Start)\n  }\n}\n`;
   return result;
 }
 /** 示例页面名由契约 ID 派生；IDE 预览与编译验证按同一名称核对。 */
-export function exampleStruct(symbolId: string): string { return `OHMate_${symbolId.slice(0, 12)}`; }
+export function exampleStruct(symbolId: string): string { return `QualLens_${symbolId.slice(0, 12)}`; }
 function compilation(run: QualityRun): ExampleCompilation | null {
   const value = run.environment.exampleCompilation;
   return value && typeof value === 'object' ? value as ExampleCompilation : null;
@@ -528,7 +528,7 @@ export function renderDocsHtml(run: QualityRun): string {
   const counts = exampleCounts(data);
   return `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">` +
-    `<title>OHMate · ${labels.title}</title><style>
+    `<title>QualLens · ${labels.title}</title><style>
     :root{color-scheme:light dark;--bg:#fff;--panel:#f7f8fa;--text:#202735;--muted:#667085;--line:#e7e9ef;--accent:#1677ff;--keyword:#7b3eb9;--string:#276b45;--number:#a45117}
     *{box-sizing:border-box}html{scroll-padding-top:84px}body{margin:0;font:14px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--text)}
     header{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);padding:16px 28px;z-index:1;display:flex;gap:20px;align-items:center}
@@ -547,7 +547,7 @@ export function renderDocsHtml(run: QualityRun): string {
     .notice{background:var(--panel);border-left:3px solid var(--accent);padding:12px 16px;color:var(--muted);margin:20px 0}.back{display:inline-block;margin-top:20px}
     @media(prefers-color-scheme:dark){:root{--bg:#1e1f22;--panel:#292b30;--text:#e1e4eb;--muted:#a0a7b5;--line:#393d45;--accent:#74a9ff;--keyword:#c3a2ed;--string:#93c9a1;--number:#e9b37c}}
     @media(max-width:760px){header{padding:14px 18px;flex-wrap:wrap;gap:4px 16px}.layout{display:block}nav{position:static;height:auto;border:0;border-bottom:1px solid var(--line);padding:12px 18px}nav a{display:inline-block}nav h3{margin:12px 8px 4px}main{padding:24px 20px}h1{font-size:26px}td,th{padding:8px 5px}}
-    </style></head><body><header><strong>OHMate</strong><span>${labels.title}</span></header><div class="layout"><nav aria-label="${labels.navigation}"><a href="#overview">${labels.overview}</a>` +
+    </style></head><body><header><strong>QualLens</strong><span>${labels.title}</span></header><div class="layout"><nav aria-label="${labels.navigation}"><a href="#overview">${labels.overview}</a>` +
     (['component', 'utils'] as const).map(group => `<h3>${group === 'component' ? labels.components : labels.utilities}</h3>` +
       data.symbols.filter(s => group === 'component' ? s.kind === 'component' : s.kind !== 'component')
         .map(s => `<a href="#${esc(s.id)}">${esc(s.name)}</a>`).join('')).join('') +
@@ -684,7 +684,7 @@ export function renderDocsSite(run: QualityRun): Record<string, string> {
       (items.length ? `<div class="drop">` +
         items.slice(0, 10).map(item => `<a href="${prefix}${item.href}">${esc(item.name)}</a>`).join('') +
         `<a class="all" href="${prefix}${href}">${esc(labels.all)} · ${items.length}</a></div>` : '') + `</div>`;
-    return `<header class="top"><div class="top-inner"><a class="brand" href="${prefix}index.html">OHMate<small>${esc(labels.title)}</small></a>` +
+    return `<header class="top"><div class="top-inner"><a class="brand" href="${prefix}index.html">QualLens<small>${esc(labels.title)}</small></a>` +
       `<nav class="main" aria-label="${esc(labels.navigation)}">` +
       `<a class="${active === 'overview' ? 'active' : ''}" href="${prefix}index.html">${esc(labels.overview)}</a>` +
       menu('components', labels.components, 'components.html', components.map(symbol => ({ name: symbol.name, href: pageOf(symbol) }))) +

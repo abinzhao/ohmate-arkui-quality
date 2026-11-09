@@ -1,6 +1,6 @@
 import { Worker, parentPort } from 'node:worker_threads';
-import type { QualityRun, TaskType } from '@ohmate/contracts';
-import { executeTask, crash, KnowledgeIndex, type CrashInput } from '@ohmate/core';
+import type { QualityRun, TaskType } from '@quallens/contracts';
+import { executeTask, crash, KnowledgeIndex, type CrashInput } from '@quallens/core';
 import { resolveCrashModel } from '../providers/index.js';
 import { SourceReader } from '../tools/source.js';
 import { ProjectMemory } from '../memory/project.js';

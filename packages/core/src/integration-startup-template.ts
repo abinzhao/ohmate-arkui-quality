@@ -3,33 +3,33 @@ export const startupTemplate = `import { common } from '@kit.AbilityKit';
 import { UIContext, window } from '@kit.ArkUI';
 import { bundleManager } from '@kit.AbilityKit';
 
-interface OhmateRuntime {
+interface QualLensRuntime {
   dispose(): Promise<void>;
 }
-interface OhmateOverlay { handleBack(): boolean; dispose(): void }
-interface OhmateEnvironment { id: string; label: string; values: OhmateValue[] }
-interface OhmateValue { key: string; value: string | number | boolean }
-interface OhmateFlag {
+interface QualLensOverlay { handleBack(): boolean; dispose(): void }
+interface QualLensEnvironment { id: string; label: string; values: QualLensValue[] }
+interface QualLensValue { key: string; value: string | number | boolean }
+interface QualLensFlag {
   key: string; label: string; defaultValue: string | number | boolean;
   effect: 'hot' | 'restart' | 'next-launch';
 }
-interface OhmateOptions {
+interface QualLensOptions {
   scope: string; buildMode: string; buildId: string; allowed: boolean; startedAt: number;
-  defaultEnvironment: string; environments: OhmateEnvironment[]; flags: OhmateFlag[];
+  defaultEnvironment: string; environments: QualLensEnvironment[]; flags: QualLensFlag[];
 }
-interface OhmateOverlayOptions {
+interface QualLensOverlayOptions {
   windowId: string; rootId: string; hiddenPages: string[]; activationEntry: boolean;
 }
-export interface OhmateKitModule {
-  createDebugKit(context: common.UIAbilityContext, options: OhmateOptions): Promise<OhmateRuntime | undefined>;
-  attachDebugOverlay(runtime: OhmateRuntime, ui: UIContext, context: common.UIAbilityContext,
-    options: OhmateOverlayOptions): Promise<OhmateOverlay>;
+export interface QualLensKitModule {
+  createDebugKit(context: common.UIAbilityContext, options: QualLensOptions): Promise<QualLensRuntime | undefined>;
+  attachDebugOverlay(runtime: QualLensRuntime, ui: UIContext, context: common.UIAbilityContext,
+    options: QualLensOverlayOptions): Promise<QualLensOverlay>;
 }
 
 // Each page owns its pending load. Leaving before import/attach completes still releases the runtime.
-export class OhmateStartup {
-  private runtime: OhmateRuntime | undefined;
-  private overlay: OhmateOverlay | undefined;
+export class QualLensStartup {
+  private runtime: QualLensRuntime | undefined;
+  private overlay: QualLensOverlay | undefined;
   private disposed: boolean = false;
   private setup: Promise<void> = Promise.resolve();
   private cleanup: Promise<void> | undefined;
@@ -39,13 +39,13 @@ export class OhmateStartup {
   constructor(ui: UIContext, scope: string, rootId: string) {
     this.ui = ui; this.scope = scope; this.rootId = rootId;
   }
-  start(loading: Promise<OhmateKitModule>): void {
+  start(loading: Promise<QualLensKitModule>): void {
     this.setup = this.initialize(loading).catch((error: Error) => {
-      console.error('OHMate startup failed: ' + error.message);
+      console.error('QualLens startup failed: ' + error.message);
       return this.release();
     });
   }
-  private async initialize(loading: Promise<OhmateKitModule>): Promise<void> {
+  private async initialize(loading: Promise<QualLensKitModule>): Promise<void> {
     const kit = await loading;
     if (this.disposed) { return; }
     const context = this.ui.getHostContext() as common.UIAbilityContext;

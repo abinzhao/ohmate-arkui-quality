@@ -1,4 +1,4 @@
-import { contentHash, type ArtifactReference, type ModelMessage } from '@ohmate/contracts';
+import { contentHash, type ArtifactReference, type ModelMessage } from '@quallens/contracts';
 import { AGENT_BUDGET, limited } from './bounds.js';
 
 interface Observation { id: string; tool: string; status: string; observation: string; artifacts?: ArtifactReference[] }

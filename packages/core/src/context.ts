@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import JSON5 from 'json5';
-import { contentHash, stableHash, type TextSnapshot } from '@ohmate/contracts';
+import { contentHash, stableHash, type TextSnapshot } from '@quallens/contracts';
 
 export interface ProjectContext {
   root: string; projectId: string; inputHash: string; status: 'ready' | 'not-project' | 'incomplete';
@@ -18,7 +18,7 @@ interface BuildProfile {
     buildModeSet?: { name?: string }[] };
   modules?: { name?: string; srcPath?: string; targets?: { name?: string; applyToProducts?: string[] }[] }[];
 }
-const excluded = new Set(['build', 'oh_modules', 'node_modules', '.git', '.idea', '.ohmate', '.preview']);
+const excluded = new Set(['build', 'oh_modules', 'node_modules', '.git', '.idea', '.quallens', '.preview']);
 /** 必须同时满足逻辑路径和实际路径边界；导出计划复用此校验。 */
 export async function withinRoot(root: string, relative: string): Promise<string> {
   if (path.isAbsolute(relative) || relative.split(/[\\/]/).includes('..') || relative.includes('\0'))
@@ -32,7 +32,7 @@ export async function withinRoot(root: string, relative: string): Promise<string
 async function readConfig(root: string, relative: string, overrides: Record<string, string> = {}): Promise<unknown> {
   if (Object.hasOwn(overrides, relative)) {
     if (Buffer.byteLength(overrides[relative]) > 1024 * 1024) throw Error(`CONFIG_SIZE: ${relative}`);
-    if (relative !== 'ohmate.config.json5') await withinRoot(root, relative);
+    if (relative !== 'quallens.config.json5') await withinRoot(root, relative);
     return JSON5.parse(overrides[relative]);
   }
   const file = await withinRoot(root, relative);
@@ -98,9 +98,9 @@ export async function projectContext(root: string, overrides: Record<string, str
       } catch { result.errors.push(`${module.name}: 模块路径或 module.json5 无效`); }
     }
     if (!result.products.length || !result.modules.length) result.missing.push('没有有效 product/module');
-    const configFile = path.join(root, 'ohmate.config.json5');
-    if (Object.hasOwn(overrides, 'ohmate.config.json5') || await fs.lstat(configFile).then(() => true, () => false)) {
-      const config = await load('ohmate.config.json5') as Record<string, unknown>;
+    const configFile = path.join(root, 'quallens.config.json5');
+    if (Object.hasOwn(overrides, 'quallens.config.json5') || await fs.lstat(configFile).then(() => true, () => false)) {
+      const config = await load('quallens.config.json5') as Record<string, unknown>;
       for (const key of ['maxDepth', 'maxBuildComponents'] as const)
         if (config[key] !== undefined) {
           if (!Number.isInteger(config[key]) || Number(config[key]) < 1 || Number(config[key]) > 10000) throw Error(`CONFIG: ${key}`);

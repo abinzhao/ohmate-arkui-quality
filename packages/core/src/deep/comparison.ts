@@ -1,4 +1,4 @@
-import { contentHash } from '@ohmate/contracts';
+import { contentHash } from '@quallens/contracts';
 
 export interface CaptureComparison {
   status: 'matched' | 'mismatch' | 'unverified';
@@ -10,7 +10,7 @@ export function compareCaptures(operation: 'fd' | 'heap' | 'trace', current: str
     reasons: ['未提供采集条件清单；前后差异仅作描述统计，不能判断变差或改善'] };
   const value = JSON.parse(identity);
   const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-  if (!object(value) || value.schema !== 'ohmate.capture-comparison/1' ||
+  if (!object(value) || value.schema !== 'quallens.capture-comparison/1' ||
     !['same-build', 'version-comparison'].includes(String(value.mode)) || !object(value.current) || !object(value.baseline))
     throw Error('CAPTURE_IDENTITY: 无效采集条件清单');
   const now = value.current, before = value.baseline;

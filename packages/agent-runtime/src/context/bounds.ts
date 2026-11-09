@@ -1,4 +1,4 @@
-import { redact } from '@ohmate/core';
+import { redact } from '@quallens/core';
 
 export const AGENT_BUDGET = Object.freeze({ steps: 10, timeMs: 180000, contextChars: 100000, history: 12 });
 export function limited(text: string, max = 12000): string {

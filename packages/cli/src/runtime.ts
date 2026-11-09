@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { CORE_VERSION, stableHash } from '@ohmate/contracts';
-import { RuntimeStore, redactValue } from '@ohmate/agent-runtime';
+import { CORE_VERSION, stableHash } from '@quallens/contracts';
+import { RuntimeStore, redactValue } from '@quallens/agent-runtime';
 import { required, type Command } from './arguments.js';
 import type { CliHost } from './host.js';
 import { outcome, type CliIO, type CliResult } from './io.js';
@@ -39,7 +39,7 @@ export async function runtimeCommand(command: Command, host: CliHost, io: CliIO)
       await verify();
       if (plan) return { data: await store.apply(plan, signal) };
       await store.recover(signal); return { data: await store.check() };
-    }, { projectRoot: host.root, targets: [path.join(home, '.ohmate/runtime')],
+    }, { projectRoot: host.root, targets: [path.join(home, '.quallens/runtime')],
       configRevision: plan?.revision ?? pending!.before.revision,
       executableHash: stableHash({ version: CORE_VERSION, identity }), verify });
   }, io.signal);

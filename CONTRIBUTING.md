@@ -1,0 +1,57 @@
+# 贡献指南
+
+QualLens（质镜）面向 HarmonyOS ArkUI 开发质量场景。提交前请先阅读本文件、根目录 [AGENTS.md](AGENTS.md) 和目标模块的 `AGENTS.md`。
+
+## 开发环境
+
+- Node.js 22+（仓库提供 `.nvmrc` / `.node-version`）
+- pnpm 8.15.9
+- 源码构建与宿主验证需要 DevEco Studio 261 SDK、JVM 21 和 HarmonyOS API26 工具链
+- 设备、签名、模拟器镜像和模型凭据由贡献者自行准备
+
+## 本地验证
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm check
+pnpm test
+pnpm test:all
+```
+
+- `pnpm check`：类型检查、依赖边界、仓库链接和敏感信息扫描。
+- `pnpm test`：默认基础回归。
+- `pnpm test:all`：无需 DevEco、设备或构建产物的纯 Node 验证集合。
+- `pnpm test:host`、`pnpm test:host-stream`、`pnpm test:device` 和 `pnpm test:live` 需要额外环境，不属于默认 CI 范围。
+
+设备、宿主和真实模型验证必须绑定当前源码或发行包身份；不能把历史截图、旧包证据或构造数据写成当前通过。
+
+## 提交要求
+
+1. 每个提交只做一件可解释的事，提交信息说明“为什么改”而不是只列文件。
+2. 不提交凭据、证书、私钥、设备序列号、真实用户日志、`.env` 或本机绝对路径。
+3. 修改共享契约时同步 IDE、CLI、Bridge、Hvigor 插件和验证代码。
+4. 新增规则时附正例、反例、适用版本和证据不足场景。
+5. 修改 UI 时说明受影响的宽度、字号、主题和验证方式；编译通过不等于 UI 通过。
+6. 不删除测试、不放宽断言、不关闭检查来制造通过。
+
+## 提交签名
+
+本项目采用 Developer Certificate of Origin（DCO）式签名。提交信息末尾请添加：
+
+```text
+Signed-off-by: Your Name <your-email@example.com>
+```
+
+表示你有权提交该贡献并同意按仓库 [LICENSE](LICENSE) 分发。
+
+## 文档
+
+- 面向用户的安装与操作：`docs/user/`
+- 架构与模块边界：`docs/architecture.md`
+- 设计理念与取舍：`docs/design.md`
+- 评审快速路径：`docs/quickstart.md`
+- 第三方许可与再分发边界：`THIRD_PARTY_NOTICES.md`
+
+## 行为规范
+
+参与本项目即表示同意遵守 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)。安全问题请按 [SECURITY.md](SECURITY.md) 私下报告。

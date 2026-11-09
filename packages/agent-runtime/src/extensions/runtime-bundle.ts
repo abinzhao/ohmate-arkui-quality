@@ -4,8 +4,8 @@ import { createHash } from 'node:crypto';
 import { readBounded } from '../storage/files.js';
 import { exact } from './support.js';
 
-export const runtimeFiles = ['bridge.mjs', 'ohmate.mjs', 'launcher.mjs', 'hvigor-plugin.cjs', 'restore.mjs',
-  'LICENSE', 'NOTICE', 'knowledge.json.gz', 'heavy-tools.json.gz', 'ohmate-debug-kit.har'];
+export const runtimeFiles = ['bridge.mjs', 'quallens.mjs', 'launcher.mjs', 'hvigor-plugin.cjs', 'restore.mjs',
+  'LICENSE', 'NOTICE', 'knowledge.json.gz', 'heavy-tools.json.gz', 'quallens-debug-kit.har'];
 export const runtimeHash = /^[a-f0-9]{64}$/;
 export const runtimeDigest = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex');
 export const runtimeVersion = /^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/;
@@ -56,7 +56,7 @@ export async function inspectRuntime(input: RuntimeSource): Promise<RuntimeRecei
   exact(manifest, ['schemaVersion', 'version', 'kit', 'files']);
   if (manifest.schemaVersion !== '1.0' || manifest.version !== input.version) throw Error('RUNTIME_VERSION');
   exact(manifest.kit, ['available', 'name', 'minimumApi', 'byteCodeHar']);
-  if (manifest.kit.available !== true || manifest.kit.name !== '@ohmate/debug-kit' ||
+  if (manifest.kit.available !== true || manifest.kit.name !== '@quallens/debug-kit' ||
     manifest.kit.minimumApi !== 20 || manifest.kit.byteCodeHar !== true) throw Error('RUNTIME_KIT');
   exact(manifest.files, runtimeFiles);
   if (Object.keys(manifest.files).length !== runtimeFiles.length) throw Error('RUNTIME_FILES');

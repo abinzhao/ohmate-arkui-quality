@@ -1,12 +1,12 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { QualityRun, ToolResult } from '@ohmate/contracts';
-import { escapeHtml, markdownReport, sarif } from '@ohmate/core';
+import type { QualityRun, ToolResult } from '@quallens/contracts';
+import { escapeHtml, markdownReport, sarif } from '@quallens/core';
 import type { CliHost } from './host.js';
 import type { Command } from './arguments.js';
 import { outcome, type CliIO, type CliResult } from './io.js';
 
-const DEFAULT_OUTPUT = '.ohmate/ci';
+const DEFAULT_OUTPUT = '.quallens/ci';
 function qualityRun(result: ToolResult): QualityRun | undefined {
   const data = result.data as Partial<QualityRun> | undefined;
   return data && typeof data === 'object' && typeof data.runId === 'string' && typeof data.status === 'string' &&
@@ -32,8 +32,8 @@ function gateFailures(run: QualityRun): string[] {
   return failures;
 }
 function junit(run: QualityRun, failures: string[]): string {
-  return `<?xml version="1.0" encoding="UTF-8"?><testsuite name="OHMate ${run.taskType}" tests="1" failures="${failures.length ? 1 : 0}">` +
-    `<testcase name="${escapeHtml(run.taskType)}" classname="OHMate">${failures.length ?
+  return `<?xml version="1.0" encoding="UTF-8"?><testsuite name="QualLens ${run.taskType}" tests="1" failures="${failures.length ? 1 : 0}">` +
+    `<testcase name="${escapeHtml(run.taskType)}" classname="QualLens">${failures.length ?
       `<failure message="Quality gate">${escapeHtml(failures.join('\n'))}</failure>` : ''}</testcase></testsuite>`;
 }
 /** CI 复用工程扫描用例，只新增报告落盘与门禁退出码，不复制规则。 */
@@ -48,11 +48,11 @@ export async function ciCommand(command: Command, host: CliHost, io: CliIO): Pro
       : ['quality.projectScan 未返回 QualityRun：工程缺少 build-profile.json5/oh-package.json5/hvigorfile.ts/AppScope/app.json5 或模块声明']);
   const failures = gateFailures(run), gate = failures.length === 0;
   await fs.mkdir(output, { recursive: true });
-  const files = ['scan.json', 'scan.md', 'scan.sarif', 'ohmate.junit.xml'];
+  const files = ['scan.json', 'scan.md', 'scan.sarif', 'quallens.junit.xml'];
   await fs.writeFile(path.join(output, 'scan.json'), JSON.stringify(run, null, 2));
   await fs.writeFile(path.join(output, 'scan.md'), markdownReport(run));
   await fs.writeFile(path.join(output, 'scan.sarif'), JSON.stringify(sarif(run, []), null, 2));
-  await fs.writeFile(path.join(output, 'ohmate.junit.xml'), junit(run, failures));
+  await fs.writeFile(path.join(output, 'quallens.junit.xml'), junit(run, failures));
   return outcome({ output, files, gate, scanStatus: run.status, runId: run.runId, inputHash: run.inputHash,
     findings: run.findings.length, high: run.findings.filter(finding => finding.severity === 'high').length },
   gate ? 'completed' : 'failed', gate ? 'OK' : 'QUALITY_GATE', run.missing);

@@ -40,7 +40,7 @@ export interface TaskExecution {
   maxEvidence?: number;
 }
 export interface TaskSpec {
-  schemaVersion: 'ohmate.task-spec/1.0';
+  schemaVersion: 'quallens.task-spec/1.0';
   taskId: string;
   kind: TaskReportKind;
   createdAt: string;
@@ -82,7 +82,7 @@ export interface TaskArtifact {
   bytes?: number;
 }
 export interface TaskReport {
-  schemaVersion: 'ohmate.task-report/1.0';
+  schemaVersion: 'quallens.task-report/1.0';
   taskId: string;
   kind: TaskReportKind;
   status: RunStatus;

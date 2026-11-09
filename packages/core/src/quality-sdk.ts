@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { stableHash, type TextSnapshot } from '@ohmate/contracts';
+import { stableHash, type TextSnapshot } from '@quallens/contracts';
 import { type ArkParser, type AstNode } from './parser.js';
 import { QualityReader, qualityLimits, checkCancelled } from './quality-inputs.js';
 

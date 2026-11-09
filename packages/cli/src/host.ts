@@ -1,10 +1,10 @@
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { stableHash, type InputIdentity, type ToolResult } from '@ohmate/contracts';
-import { KnowledgeIndex } from '@ohmate/core';
+import { stableHash, type InputIdentity, type ToolResult } from '@quallens/contracts';
+import { KnowledgeIndex } from '@quallens/core';
 import { ApplicationTools, AnalysisPool, ToolchainService,
-  type ToolRegistry, type ApprovalRequest } from '@ohmate/agent-runtime';
-import type { BuildSelection } from '@ohmate/toolchain';
+  type ToolRegistry, type ApprovalRequest } from '@quallens/agent-runtime';
+import type { BuildSelection } from '@quallens/toolchain';
 
 export interface CliResources { resources: string; workerEntry: URL }
 /** 所有命令共用一套项目资源所有者；知识只在真正查询时加载。 */

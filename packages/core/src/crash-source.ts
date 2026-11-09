@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { contentHash, type TextSnapshot } from '@ohmate/contracts';
+import { contentHash, type TextSnapshot } from '@quallens/contracts';
 
 export interface CrashSourceInput { frameIndex: number; line: number; snapshot: TextSnapshot }
 export interface CrashSourceContext {

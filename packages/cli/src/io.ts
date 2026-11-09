@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import type { Readable, Writable } from 'node:stream';
-import type { Finding, TaskReport, TaskSpec } from '@ohmate/contracts';
-import { redactValue, type ApprovalRequest } from '@ohmate/agent-runtime';
+import type { Finding, TaskReport, TaskSpec } from '@quallens/contracts';
+import { redactValue, type ApprovalRequest } from '@quallens/agent-runtime';
 
 export interface CliIO { input: Readable & { isTTY?: boolean }; output: Writable & { isTTY?: boolean };
   error: Writable & { isTTY?: boolean }; signal: AbortSignal }

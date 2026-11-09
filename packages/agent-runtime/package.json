@@ -1,8 +1,8 @@
 {
-  "name": "@ohmate/agent-runtime",
+  "name": "@quallens/agent-runtime",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "exports": "./src/index.ts",
-  "dependencies": { "@ohmate/contracts": "workspace:*", "@ohmate/core": "workspace:*", "@ohmate/toolchain": "workspace:*" }
+  "dependencies": { "@quallens/contracts": "workspace:*", "@quallens/core": "workspace:*", "@quallens/toolchain": "workspace:*" }
 }

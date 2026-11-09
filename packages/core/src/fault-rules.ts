@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { contentHash, stableHash } from '@ohmate/contracts';
+import { contentHash, stableHash } from '@quallens/contracts';
 import { PATTERNS, type FaultPattern } from './crash-patterns.js';
 import { STATIC_FAULT_RULES } from './fault-static-rules.js';
 import { QualityReader, qualityLimits } from './quality-inputs.js';
@@ -8,17 +8,17 @@ import jsCases from '../resources/official/best-practices/bpta-scenario-stabilit
 import cppCases from '../resources/official/best-practices/bpta-scenario-stability-cppcrash.json' with { type: 'json' };
 export type { FaultRule } from './fault-rule-types.js';
 
-export const FAULT_RULE_SCHEMA = 'ohmate.fault-rules/1.0';
+export const FAULT_RULE_SCHEMA = 'quallens.fault-rules/1.0';
 export const FAULT_RULE_VERSION = '1.1.0';
 const libraryNotes = [
   '机制、信号分类、静态风险和人工定位分别计数；知识条目数不代表诊断准确率。',
   '样例会标注来源类型；没有可公开的真实日志时明确说明。',
   '复现步骤与影响范围只收录官方原文明确给出的内容；未提供时不作推断。',
   '代码/日志特征用于检索和人工核对，不会执行来源中的脚本或正则。',
-  '团队可在工程根 ohmate.fault-rules.json 追加最多 100 条 TEAM-* 人工定位规则；不能覆盖内置规则或伪装为自动检测器。'
+  '团队可在工程根 quallens.fault-rules.json 追加最多 100 条 TEAM-* 人工定位规则；不能覆盖内置规则或伪装为自动检测器。'
 ];
 const observedJson = 'Error name:SyntaxError\nError message:Unexpected Text in JSON: Invalid Token at position 0, O*M*t* i*v*l*d \nStacktrace:\n    at anonymous entry (entry/src/main/ets/pages/Index.ets:25:16)';
-const observedSource = 'HiviewDFX emulator 7.0.0.106; jscrash-io.ohmate.ide.crash.verification-20020081-20261030033007644.log; 原日志字段节选，移除设备/进程标识';
+const observedSource = 'HiviewDFX emulator 7.0.0.106; jscrash-io.quallens.ide.crash.verification-20020081-20261030033007644.log; 原日志字段节选，移除设备/进程标识';
 for (const capture of [jsCases, cppCases]) if (contentHash(capture.text) !== capture.textHash) throw Error('FAULT_RULE_SOURCE_HASH');
 function officialExamples(p: FaultPattern): FaultRule['examples'] {
   if (p.family !== 'js' || !p.trigger.message) return [];
@@ -397,7 +397,7 @@ export function faultRuleLibrary(additions: unknown[] = []) {
 export type FaultRuleLibrary = ReturnType<typeof faultRuleLibrary>;
 export async function loadFaultRuleLibrary(root: string, signal?: AbortSignal): Promise<FaultRuleLibrary> {
   const reader = new QualityReader(path.resolve(root), qualityLimits({ maxFiles: 1, maxBytes: 1024 * 1024 }), [], signal);
-  if (await reader.init()) await reader.read('ohmate.fault-rules.json');
+  if (await reader.init()) await reader.read('quallens.fault-rules.json');
   if (reader.missing.length) throw Error(`FAULT_RULE_READ: ${reader.missing.join('; ')}`);
   if (!reader.files.length) return faultRuleLibrary();
   const value = JSON.parse(reader.files[0].text);
@@ -419,7 +419,7 @@ export function renderFaultRulesMarkdown(library: FaultRuleLibrary): string {
     synthetic: '示例', 'observed-log': '实际日志节选', 'official-case': '官方案例'
   });
   const featureKind = (value: string) => label(value, { ast: '代码结构', log: '日志', text: '文本', manual: '人工核对' });
-  return `# OHMate 故障模式知识库\n\n版本：${library.version} · Schema：${library.schema}\n\n内容 SHA256：${library.contentHash}\n\n` +
+  return `# QualLens 故障模式知识库\n\n版本：${library.version} · Schema：${library.schema}\n\n内容 SHA256：${library.contentHash}\n\n` +
     `共 ${library.counts.total} 条：直接机制 ${library.counts.mechanisms}、信号分类 ${library.counts.signals}、静态风险 ${library.counts.staticRisks}、人工定位 ${library.counts.procedures}。\n\n` +
     list(library.limitations) + '\n\n' + library.rules.map(r =>
       `## ${r.id} · ${safe(r.title)}\n\n类型：${domain(r.domain)} / ${classification(r.classification)} · 严重度：${r.severity} · 检测器：${r.detector ?? '人工定位'}\n\n` +
@@ -446,13 +446,13 @@ export async function queryFaultRules(root: string, args: Record<string, unknown
   if (args.id === undefined) return { ruleCatalog: true, version: library.version, sourceHash: library.contentHash,
     counts: library.counts, offset, total: library.rules.length,
     items: library.rules.slice(Number(offset), Number(offset) + Number(limit)).map(r => ({
-      id: r.id, heading: `${r.id} · ${r.title}`, source: 'OHMate 故障模式知识库',
+      id: r.id, heading: `${r.id} · ${r.title}`, source: 'QualLens 故障模式知识库',
       sourceHash: library.contentHash, faultRule: true, classification: r.classification, detector: r.detector })) };
   const rule = library.rules.find(r => r.id === args.id);
   if (!rule) throw Error('FAULT_RULE_NOT_FOUND');
   const document = renderFaultRulesMarkdown(library), start = document.indexOf(`## ${rule.id} ·`),
     end = document.indexOf('\n## ', start + 1), text = document.slice(start, end < 0 ? undefined : end).trim();
   const lines = text.split('\n').length;
-  return { rule, text, source: 'OHMate 故障模式知识库', sourceHash: library.contentHash,
+  return { rule, text, source: 'QualLens 故障模式知识库', sourceHash: library.contentHash,
     startLine: 1, endLine: lines, totalLines: lines, versionScope: rule.osVersions };
 }

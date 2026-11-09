@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { contentHash, stableHash } from '@ohmate/contracts';
+import { contentHash, stableHash } from '@quallens/contracts';
 import { ResourceLocks } from '../storage/locks.js';
 import { atomicText, managedDirectory, readBounded, isMissing } from '../storage/files.js';
 
@@ -22,7 +22,7 @@ export function developmentHashes(value: unknown): string[] {
 export async function readDevelopmentExposure(root: string): Promise<Exposure> {
   const scope = contentHash(await fs.realpath(root));
   try {
-    const folder = await managedDirectory(root, ['.ohmate', 'agent']);
+    const folder = await managedDirectory(root, ['.quallens', 'agent']);
     const raw: Exposure = JSON.parse((await readBounded(path.join(folder, 'development-exposure.json'), 2 * 1024 * 1024)).toString('utf8'));
     const { hash, ...body } = raw;
     if (body.schemaVersion !== 1 || body.scope !== scope || !Array.isArray(body.hashes) ||
@@ -43,7 +43,7 @@ export async function markDevelopmentExposure(root: string, hashes: string[]): P
     const current = await readDevelopmentExposure(root);
     const body = { schemaVersion: 1 as const, scope: current.scope, hashes: [...new Set([...current.hashes, ...hashes])].sort() };
     if (body.hashes.length > 20000) throw Error('EXPOSURE_LIMIT');
-    const folder = await managedDirectory(root, ['.ohmate', 'agent'], true);
+    const folder = await managedDirectory(root, ['.quallens', 'agent'], true);
     await atomicText(path.join(folder, 'development-exposure.json'), JSON.stringify({ ...body, hash: stableHash(body) }) + '\n');
   } finally { await lease.release(); }
 }

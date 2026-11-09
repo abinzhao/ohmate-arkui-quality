@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
-import { stableHash, type ActionIdentity, type ApprovalTicket } from '@ohmate/contracts';
+import { stableHash, type ActionIdentity, type ApprovalTicket } from '@quallens/contracts';
 import { cancellable } from '../context/bounds.js';
 
 export interface ApprovalRequest {

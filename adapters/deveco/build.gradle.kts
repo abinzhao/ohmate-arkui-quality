@@ -2,7 +2,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins { kotlin("jvm") version "2.2.0" }
 version = "0.1.0"
-group = "io.ohmate"
+group = "io.quallens"
 repositories { mavenCentral() }
 val devecoHome = providers.environmentVariable("DEVECO_HOME").orElse("/Applications/DevEco-Studio.app/Contents")
 val sdk = fileTree("${devecoHome.get()}/lib") { include("*.jar") }
@@ -17,7 +17,7 @@ java {
     targetCompatibility = JavaVersion.VERSION_21
 }
 val validation = sourceSets.create("validation") {
-    java.setSrcDirs(listOf("../../packages/OHMateDebugKit/validation/ide"))
+    java.setSrcDirs(listOf("../../packages/QualLensDebugKit/validation/ide"))
     compileClasspath += sourceSets.main.get().output.classesDirs + sdk
     runtimeClasspath += output + compileClasspath
 }
@@ -35,9 +35,9 @@ tasks.register<JavaExec>("validateBridgeConfig") {
     dependsOn(tasks.named(validation.classesTaskName), tasks.processResources)
     classpath = validation.runtimeClasspath + sourceSets.main.get().output
     mainClass.set("BridgeConfigCheck")
-    environment("OHMATE_VALIDATION_NODE", providers.environmentVariable("OHMATE_VALIDATION_NODE")
+    environment("QUALLENS_VALIDATION_NODE", providers.environmentVariable("QUALLENS_VALIDATION_NODE")
         .orElse("${devecoHome.get()}/tools/node/bin/node").get())
-    environment("OHMATE_VALIDATION_BRIDGE", providers.environmentVariable("OHMATE_VALIDATION_BRIDGE")
+    environment("QUALLENS_VALIDATION_BRIDGE", providers.environmentVariable("QUALLENS_VALIDATION_BRIDGE")
         .orElse(file("../../build/node/bridge.mjs").absolutePath).get())
 }
 tasks.register<JavaExec>("validateSessionInteraction") {
@@ -70,31 +70,31 @@ tasks.register<JavaExec>("validateBundleResources") {
 tasks.register<Jar>("validationHostAgent") {
     dependsOn(tasks.named(validation.classesTaskName))
     from(validation.output) { include("HostUiCheck*.class") }
-    archiveFileName.set("ohmate-host-validation.jar")
+    archiveFileName.set("quallens-host-validation.jar")
     manifest { attributes("Agent-Class" to "HostUiCheck", "Main-Class" to "HostUiCheck") }
 }
 tasks.register<Jar>("validationHostPresentation") {
     dependsOn(tasks.named(validation.classesTaskName))
     from(validation.output) { include("HostPresentationCheck*.class") }
-    archiveFileName.set("ohmate-host-presentation.jar")
+    archiveFileName.set("quallens-host-presentation.jar")
     manifest { attributes("Agent-Class" to "HostPresentationCheck", "Main-Class" to "HostPresentationCheck") }
 }
 tasks.register<Jar>("validationHostEnvironment") {
     dependsOn(tasks.named(validation.classesTaskName))
     from(validation.output) { include("HostEnvironmentCheck*.class") }
-    archiveFileName.set("ohmate-host-environment.jar")
+    archiveFileName.set("quallens-host-environment.jar")
     manifest { attributes("Agent-Class" to "HostEnvironmentCheck", "Main-Class" to "HostEnvironmentCheck") }
 }
 tasks.register<Jar>("validationHostTools") {
     dependsOn(tasks.named(validation.classesTaskName))
     from(validation.output) { include("HostToolsCheck*.class") }
-    archiveFileName.set("ohmate-host-tools.jar")
+    archiveFileName.set("quallens-host-tools.jar")
     manifest { attributes("Agent-Class" to "HostToolsCheck", "Main-Class" to "HostToolsCheck") }
 }
 tasks.register<Jar>("validationHostStream") {
     dependsOn(tasks.named(validation.classesTaskName))
     from(validation.output) { include("HostStreamCheck*.class") }
-    archiveFileName.set("ohmate-host-stream.jar")
+    archiveFileName.set("quallens-host-stream.jar")
     manifest { attributes("Agent-Class" to "HostStreamCheck", "Main-Class" to "HostStreamCheck") }
 }
 val bundleCore = tasks.register<Exec>("bundleCore") {
@@ -104,9 +104,9 @@ val bundleCore = tasks.register<Exec>("bundleCore") {
         fileTree("../../packages/core/resources") { include("**/*.json", "**/*.gz") },
         file("../../scripts/restore.mjs"), file("../../package.json"), file("../../NOTICE"), file("../../LICENSE"),
         file("../../pnpm-lock.yaml"),
-        fileTree("../../packages/OHMateDebugKit") {
+        fileTree("../../packages/QualLensDebugKit") {
             include("**/*.json5", "**/hvigorfile.ts", "**/Index.ets")
-            exclude("**/build/**", "**/.hvigor/**", "**/oh_modules/**", "**/.ohmate/**", "**/.idea/**")
+            exclude("**/build/**", "**/.hvigor/**", "**/oh_modules/**", "**/.quallens/**", "**/.idea/**")
         })
     outputs.dir("../../build/node")
     workingDir("../..")
@@ -123,10 +123,10 @@ tasks.jar {
 }
 tasks.register<Zip>("pluginZip") {
     dependsOn(tasks.jar)
-    archiveFileName.set("ohmate-deveco-plugin-${project.version}.zip")
+    archiveFileName.set("quallens-deveco-plugin-${project.version}.zip")
     destinationDirectory.set(layout.buildDirectory.dir("distributions"))
     isPreserveFileTimestamps = false
     isReproducibleFileOrder = true
-    into("ohmate/lib") { from(tasks.jar) }
-    into("ohmate") { from("../../LICENSE") }
+    into("quallens/lib") { from(tasks.jar) }
+    into("quallens") { from("../../LICENSE") }
 }

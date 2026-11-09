@@ -1,8 +1,8 @@
 {
-  "name": "@ohmate/toolchain",
+  "name": "@quallens/toolchain",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "exports": "./src/index.ts",
-  "dependencies": { "@ohmate/contracts": "workspace:*", "json5": "2.2.3" }
+  "dependencies": { "@quallens/contracts": "workspace:*", "json5": "2.2.3" }
 }

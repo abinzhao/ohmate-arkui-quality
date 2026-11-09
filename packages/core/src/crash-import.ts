@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { constants } from 'node:fs';
-import { contentHash } from '@ohmate/contracts';
+import { contentHash } from '@quallens/contracts';
 import { decodeIssue, type IssueContext } from './issue-import.js';
 
 export const MAX_LOG_BYTES = 2 * 1024 * 1024;
@@ -110,7 +110,7 @@ function decode(data: Buffer, name: string): CrashImport {
   const text = new TextDecoder('utf-8', { fatal: true }).decode(data);
   if (name.endsWith('.json')) {
     const value = JSON.parse(text);
-    if (!value || value.schemaVersion !== '1.0' || value.kind !== 'ohmate-crash-case' ||
+    if (!value || value.schemaVersion !== '1.0' || value.kind !== 'quallens-crash-case' ||
       Object.keys(value).some(k => !['schemaVersion', 'kind', 'log', 'sessionId', 'timeline'].includes(k)) ||
       !value.log || Object.keys(value.log).some(k => !['text', 'contentHash'].includes(k)) ||
       typeof value.log.text !== 'string' || Buffer.byteLength(value.log.text) > MAX_LOG_BYTES ||

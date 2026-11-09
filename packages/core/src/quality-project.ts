@@ -1,6 +1,6 @@
 import path from 'node:path';
 import JSON5 from 'json5';
-import type { TextSnapshot } from '@ohmate/contracts';
+import type { TextSnapshot } from '@quallens/contracts';
 import { QualityAnalysis } from './quality-analysis.js';
 import { QualityReader, relativePath, type QualityLimits, checkCancelled } from './quality-inputs.js';
 
@@ -23,7 +23,7 @@ export async function readQualityProject(root: string, limits: QualityLimits, ov
   const archiveOwners = new Map<string, TextSnapshot>();
   if (await reader.init()) {
     for (const file of ['build-profile.json5', 'oh-package.json5', 'hvigorfile.ts', 'AppScope/app.json5']) await reader.read(file, true);
-    await reader.read('ohmate.config.json5');
+    await reader.read('quallens.config.json5');
     const profile = reader.files.find(file => file.file === 'build-profile.json5');
     if (profile) try {
       const value = JSON5.parse(profile.text);

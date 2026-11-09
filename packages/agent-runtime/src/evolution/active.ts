@@ -1,4 +1,4 @@
-import { stableHash, CORE_VERSION, type TextSnapshot } from '@ohmate/contracts';
+import { stableHash, CORE_VERSION, type TextSnapshot } from '@quallens/contracts';
 import { ConfigStore, type ProjectAgentConfig } from '../storage/config.js';
 import { memoryEnvironment } from '../memory/environment.js';
 import { contextMetadata, contextReasons } from '../memory/metadata.js';

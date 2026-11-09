@@ -1,0 +1,25 @@
+@ComponentV2
+struct HarmonyStateOne {
+  @Local count: number = 0;
+  @Local items: string[] = ['a'];
+
+  private mutate(): void {
+    /*QUALLENS:ARKUI-STATE-SELF-ASSIGN*/
+this.count = this.count;
+/*QUALLENS:END*/
+    /*QUALLENS:ARKUI-STATE-COPY-ONLY*/
+this.items = [...this.items];
+/*QUALLENS:END*/
+  }
+
+  build() {
+    Column() {
+      Button('mutate').onClick(() => { this.mutate(); })
+      Text(String(this.count))
+      Text(this.items.join(','))
+      /*QUALLENS:ARKUI-STATE-RENDER-WRITE*/
+this.count = this.count + 1;
+/*QUALLENS:END*/
+    }
+  }
+}

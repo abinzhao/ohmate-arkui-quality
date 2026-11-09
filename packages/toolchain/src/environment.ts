@@ -26,7 +26,7 @@ export class EnvironmentInstaller {
   private readonly runner = new ProcessRunner();
   constructor(options: { home?: string } = {}) { this.home = path.resolve(options.home ?? os.homedir()); }
   close(): Promise<void> { return this.runner.close(); }
-  private async folder(create = false) { return directory(this.home, ['.ohmate', 'toolchains', platformKey()], create); }
+  private async folder(create = false) { return directory(this.home, ['.quallens', 'toolchains', platformKey()], create); }
   private async state(): Promise<Buffer | null> {
     try { return await readFile(path.join(await this.folder(), 'active.json'), 8192); }
     catch (error) { if (absent(error)) return null; throw error; }
@@ -36,7 +36,7 @@ export class EnvironmentInstaller {
     if (!packages.platforms.includes(platform) || !(platform in node.platforms)) throw Error('ENVIRONMENT_PLATFORM_UNSUPPORTED');
     const name = `node-v${node.version}-${platform}.tar.gz`, before = sha256(await this.state() ?? '');
     const value: EnvironmentPlan = { schemaVersion: 1, platform,
-      target: path.join(await fs.realpath(this.home), '.ohmate/toolchains', platform),
+      target: path.join(await fs.realpath(this.home), '.quallens/toolchains', platform),
       identity: '', before, node: { version: node.version, file: name,
         url: `https://nodejs.org/dist/v${node.version}/${name}`, hash: node.platforms[platform as keyof typeof node.platforms] },
       packages: packages.packages, source: 'official-fixed-release',

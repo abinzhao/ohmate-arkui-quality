@@ -1,26 +1,26 @@
-# OHMate IDE 插件使用指南
+# QualLens IDE 插件使用指南
 
-适用于 DevEco Studio 261.* 和 OHMate 0.1.0。
+适用于 DevEco Studio 261.* 和 QualLens 0.1.0。
 
 ## 1. 安装与升级
 
 1. 打开 DevEco Studio。
 2. 进入 **Settings → Plugins → Install Plugin from Disk**。
-3. 选择发行文件 `ohmate-deveco-plugin-0.1.0.zip`。
+3. 选择发行文件 `quallens-deveco-plugin-0.1.0.zip`。
 4. 重启 DevEco Studio。
-5. 打开一个 HarmonyOS 工程，在右侧或底部工具窗口中找到 **OHMate**。
+5. 打开一个 HarmonyOS 工程，在右侧或底部工具窗口中找到 **QualLens**。
 
 升级时重复以上步骤，选择新版本 ZIP 并重启。已有工程配置、历史报告和记忆会保留。
 
-卸载：进入 **Settings → Plugins → Installed**，找到 OHMate 并选择 Uninstall，重启 DevEco Studio。
+卸载：进入 **Settings → Plugins → Installed**，找到 QualLens 并选择 Uninstall，重启 DevEco Studio。
 
 ## 2. 首次启动
 
-打开工程后，OHMate 会启动本地 Core 并显示工程名称、模块和 SDK 信息。
+打开工程后，QualLens 会启动本地 Core 并显示工程名称、模块和 SDK 信息。
 
 - 如果显示 **重新连接**，点击后等待 Core 就绪。
 - 如果提示缺少 Node 或 DevEco CLI，进入 **设置 → 工具 → 运行环境**，选择本机 Node/DevEco CLI 路径，或使用“配置诊断环境”查看安装计划。
-- OHMate 不修改全局 PATH、npm、Studio 或 SDK；安装依赖前会展示计划和审批。
+- QualLens 不修改全局 PATH、npm、Studio 或 SDK；安装依赖前会展示计划和审批。
 
 ## 3. 首页
 
@@ -69,7 +69,7 @@
 1. 查看修复前后预览；
 2. 应用后，通过通知“撤销本次修复”可以恢复；
 3. 应用或撤销后会自动重新检查当前文件；
-4. 如果源码已经变化，OHMate 会拒绝使用旧结果。
+4. 如果源码已经变化，QualLens 会拒绝使用旧结果。
 
 Quick Fix 只修改当前文件，不执行跨文件修复、语义 Diff 或状态管理迁移。
 
@@ -84,7 +84,7 @@ Quick Fix 只修改当前文件，不执行跨文件修复、语义 Diff 或状�
 支持导入：
 
 - JS Crash、CppCrash、AppFreeze 日志；
-- OHMate 问题包；
+- QualLens 问题包；
 - Heap、Trace、Freeze、FD 等采样文件（按页面提示选择对应类型）。
 
 导入只登记文件路径和大小，随后创建受控副本。原件不会被修改。
@@ -132,7 +132,7 @@ DevEco Previewer 由用户显式触发。完整多页站点和原生预览流程
 - 应用限定日志；
 - Debug Kit 面板接入说明。
 
-未连接设备时，OHMate 不会伪造采集状态或设备数据。
+未连接设备时，QualLens 不会伪造采集状态或设备数据。
 
 ## 8. 更多入口
 
@@ -170,12 +170,12 @@ DevEco Previewer 由用户显式触发。完整多页站点和原生预览流程
 | 记忆 | 手写工程记忆、工程经验摘要、改进候选 |
 | 规则 | 规则长度、全局默认规则、工程规则 |
 
-设置页未保存草稿在离开前会确认。模型、记忆和规则保存在 `.ohmate/agent/config.json`，使用原子写入；配置损坏或冲突时不会自动覆盖。
+设置页未保存草稿在离开前会确认。模型、记忆和规则保存在 `.quallens/agent/config.json`，使用原子写入；配置损坏或冲突时不会自动覆盖。
 
 ## 10. 数据与隐私
 
-- 工程配置、会话和工程经验保存在工程 `.ohmate/agent/`。
-- 质量报告保存在 `.ohmate/runs/`，最多 100 份。
+- 工程配置、会话和工程经验保存在工程 `.quallens/agent/`。
+- 质量报告保存在 `.quallens/runs/`，最多 100 份。
 - 默认不上传源码、日志或报告。
 - 模型凭据从 `DEEPSEEK_API_KEY` 或 macOS 钥匙串读取，不进入工程配置、报告、协议或日志。
 - 配置远程模型后，脱敏后的上下文会发送到所选服务；只需要本地处理时使用无模型模式或本地回环端点。
@@ -184,7 +184,7 @@ DevEco Previewer 由用户显式触发。完整多页站点和原生预览流程
 
 **工具窗口没有出现？**
 
-确认插件已安装并重启 DevEco Studio；检查 **Settings → Plugins → Installed** 中 OHMate 是否启用。
+确认插件已安装并重启 DevEco Studio；检查 **Settings → Plugins → Installed** 中 QualLens 是否启用。
 
 **显示“重新连接”？**
 

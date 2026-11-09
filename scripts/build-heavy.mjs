@@ -23,7 +23,7 @@ export async function buildHeavy(root, out) {
   add('LICENSE-APACHE-2.0.txt', apache);
   // Keep CommonJS __dirname semantics; no browser launch or TypeScript config loading is exposed.
   const result = await build({ stdin: { contents: 'exports.core = require("@memlab/core"); exports.heap = require("@memlab/heap-analysis");',
-    resolveDir: root, sourcefile: 'ohmate-memlab.cjs' }, bundle: true, platform: 'node', format: 'cjs',
+    resolveDir: root, sourcefile: 'quallens-memlab.cjs' }, bundle: true, platform: 'node', format: 'cjs',
     target: 'node22', minify: true, metafile: true, write: false,
     plugins: [{ name: 'unsupported-browser-features', setup(api) {
       api.onResolve({ filter: /^(sleep|typescript)$/ }, args => ({ path: args.path, namespace: 'unsupported' }));

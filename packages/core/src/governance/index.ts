@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import JSON5 from 'json5';
 import { randomUUID } from 'node:crypto';
-import { CORE_VERSION, SCHEMA_VERSION, stableHash, contentHash, type QualityRun } from '@ohmate/contracts';
+import { CORE_VERSION, SCHEMA_VERSION, stableHash, contentHash, type QualityRun } from '@quallens/contracts';
 import { GovernanceAnalysis, governanceTitles, record, string, type GovernanceAnalysisInput, type GovernanceOperation } from './model.js';
 import { analyzeImpact, analyzeTests } from './impact-tests.js';
 import { analyzeDependencies } from './dependencies.js';

@@ -1,0 +1,106 @@
+{
+  "schemaVersion": "quallens.host-evidence/2",
+  "generatedAt": "2026-11-07T02:53:47.632Z",
+  "reboundAt": "2026-11-09T08:28:28.938Z",
+  "rebindFrom": {
+    "pluginZip": "a8f15f4db266ef3e5ff0148dc3a933d7327e80197bc6132b2db7bd87be5d72e6",
+    "debugKitHar": "539b1e329e9fbd598fce00942d8ea8aa4a9c045c7a13eed6c1c95102b3a0c162"
+  },
+  "rebindNote": "2026-11-09 重命名后重建三件套并重跑：host-stream 4/4、protocol-2.0、host-tools（含治理）、presentation EN/ZH 各 405/405 全部通过。",
+  "lastRun": {
+    "at": "2026-11-09T08:28:28.938Z",
+    "hostStream": "passed",
+    "protocol": "passed",
+    "hostToolsFunctional": "passed",
+    "presentation": "passed: EN 405/405, ZH 405/405"
+  },
+  "package": {
+    "pluginZip": {
+      "path": "adapters/deveco/build/distributions/quallens-deveco-plugin-0.1.0.zip",
+      "sha256": "360b37079d236db0a4f3b2e4706c9d96ddcd6f11be764d95ac536b07708dcbc3"
+    },
+    "debugKitHar": {
+      "path": "build/node/quallens-debug-kit.har",
+      "sha256": "f4221177afc3e6fff775a7b47dea8ac96ed1e97e2333e6942728ad5d41571e0b"
+    },
+    "cliTgz": {
+      "path": "dist/quallens-0.1.0/quallens-cli-0.1.0.tgz",
+      "sha256": "eb97587389bfd078cbfd1946472f7387a21f487b3205998576b4052ecf727036"
+    }
+  },
+  "host": {
+    "version": "DevEco Studio 26.0.0.821 (261.23567.138.36.2600821)",
+    "configuration": "isolated configuration/HOME via validation/host-stream.mjs --live-host",
+    "project": "packages/QualLensDebugKit"
+  },
+  "items": [
+    {
+      "id": "stream-refresh",
+      "order": 1,
+      "status": "verified",
+      "evidence": [
+        "host-ui/host-stream.json",
+        "host-ui/result.txt"
+      ],
+      "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI"
+    },
+    {
+      "id": "approval-during-stream",
+      "order": 2,
+      "status": "verified",
+      "evidence": [
+        "host-ui/host-stream.json",
+        "host-ui/result.txt"
+      ],
+      "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI"
+    },
+    {
+      "id": "cancel-stops-delta",
+      "order": 3,
+      "status": "verified",
+      "evidence": [
+        "host-ui/host-stream.json",
+        "host-ui/result.txt"
+      ],
+      "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI"
+    },
+    {
+      "id": "result-replaces-delta",
+      "order": 4,
+      "status": "verified",
+      "evidence": [
+        "host-ui/host-stream.json",
+        "host-ui/result.txt"
+      ],
+      "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI"
+    },
+    {
+      "id": "protocol-2.1-rejects-old",
+      "order": 5,
+      "status": "verified",
+      "evidence": [
+        "host-ui/protocol-2.0.json"
+      ],
+      "reason": "real build/node/bridge.mjs subprocess rejected schemaVersion 2.0"
+    },
+    {
+      "id": "presentation-matrix",
+      "order": 6,
+      "status": "verified",
+      "evidence": [
+        "host-ui/presentation-en.txt",
+        "host-ui/presentation-en.json",
+        "host-ui/presentation-zh.txt",
+        "host-ui/presentation-zh.json"
+      ],
+      "reason": "2026-11-09 QualLens 插件包 EN 405/405、ZH 405/405；截图与 result.txt 已更新"
+    }
+  ],
+  "hostTools": {
+    "status": "passed",
+    "command": "pnpm test:host --live-host --presentation",
+    "generatedAt": "2026-11-09T08:28:28.938Z",
+    "scope": "settings/tools/dependencies/analyzers/current-content-clicks, governance, history, docs preview, presentation matrix en+zh",
+    "limitations": "Presentation matrix checks geometry, wrapped-text height, selected tab visibility and Chinese-host UI copy; it does not prove physical IME, screen reader, screenshot pixel regression or every text truncation"
+  }
+}

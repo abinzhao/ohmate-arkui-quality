@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { redact, type CrashModelTransport } from '@ohmate/core';
+import { redact, type CrashModelTransport } from '@quallens/core';
 
 const execute = promisify(execFile);
 class ModelError extends Error {}
@@ -10,12 +10,12 @@ export async function deepseekCredential(signal: AbortSignal): Promise<string> {
   if (!key && process.platform === 'darwin') {
     try {
       const result = await execute('/usr/bin/security',
-        ['find-generic-password', '-s', 'io.ohmate.deepseek', '-a', 'default', '-w'],
+        ['find-generic-password', '-s', 'io.quallens.deepseek', '-a', 'default', '-w'],
         { encoding: 'utf8', timeout: 5000, maxBuffer: 8192, signal });
       key = result.stdout.trim();
     } catch {
       if (signal.aborted) signal.throwIfAborted();
-      throw new ModelError('MODEL_CREDENTIAL: 请配置 DEEPSEEK_API_KEY 或 macOS 钥匙串 io.ohmate.deepseek/default');
+      throw new ModelError('MODEL_CREDENTIAL: 请配置 DEEPSEEK_API_KEY 或 macOS 钥匙串 io.quallens.deepseek/default');
     }
   }
   if (!key || key.length > 4096 || /[\s\0]/.test(key))

@@ -1,5 +1,5 @@
-import { CORE_VERSION, stableHash } from '@ohmate/contracts';
-import type { KnowledgeIndex } from '@ohmate/core';
+import { CORE_VERSION, stableHash } from '@quallens/contracts';
+import type { KnowledgeIndex } from '@quallens/core';
 import { prepareInput } from '../session/input.js';
 import { ConfigStore } from '../storage/config.js';
 import { memoryEnvironment } from '../memory/environment.js';

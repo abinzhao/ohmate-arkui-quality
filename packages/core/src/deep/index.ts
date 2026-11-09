@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { CORE_VERSION, SCHEMA_VERSION, contentHash, stableHash, type QualityRun } from '@ohmate/contracts';
+import { CORE_VERSION, SCHEMA_VERSION, contentHash, stableHash, type QualityRun } from '@quallens/contracts';
 import { redact } from '../crash.js';
 import { AnalysisInputs } from './input.js';
 import { analyzeSourceMap } from './sourcemap.js';

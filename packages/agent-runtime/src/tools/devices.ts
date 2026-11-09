@@ -1,9 +1,9 @@
 import fs from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
-import { contentHash, stableHash, CORE_VERSION, type ToolDescriptor, type Evidence } from '@ohmate/contracts';
-import { redact } from '@ohmate/core';
+import { contentHash, stableHash, CORE_VERSION, type ToolDescriptor, type Evidence } from '@quallens/contracts';
+import { redact } from '@quallens/core';
 import { ToolchainResolver, parseDeviceList, selectDevice, parseEmulatorList, emulatorArguments,
-  logArguments, type ToolchainSnapshot, type LogOptions, type Capability } from '@ohmate/toolchain';
+  logArguments, type ToolchainSnapshot, type LogOptions, type Capability } from '@quallens/toolchain';
 import type { RegisteredTool } from './toolchain.js';
 
 const number = (minimum: number, maximum: number) => ({ type: 'integer', minimum, maximum });

@@ -28,7 +28,7 @@ export async function listCleanTargets(root, { dependencies = false, dist = true
     'adapters/deveco/src/test']) await add(name);
   for (const entry of await fs.readdir(root, { withFileTypes: true }))
     if (entry.isFile() && /\.(?:md|har|hap|hsp|app|abc|zip|tgz|tar|gz|log|sarif|junit\.xml|rawheap|heapsnapshot|htrace|cpuprofile|class)$/.test(entry.name) &&
-      !['AGENTS.md', 'README.md', 'CONTRIBUTING.md', 'OHMate技术方案.md', 'OHMate里程碑计划.md', 'OHMate产品设计.md', 'OHMate验收报告.md',
+      !['AGENTS.md', 'README.md', 'CONTRIBUTING.md', 'QualLens技术方案.md', 'QualLens里程碑计划.md', 'QualLens产品设计.md', 'QualLens验收报告.md',
         'LICENSE.md', 'NOTICE.md'].includes(entry.name))
       await add(entry.name);
   const scripts = (await fs.readdir(path.join(root, 'scripts'))).map(name => `scripts/${name}`);
@@ -51,13 +51,13 @@ export async function listCleanTargets(root, { dependencies = false, dist = true
       if (entry.isSymbolicLink()) continue;
       const candidate = `${relative}/${entry.name}`;
       if (generated.has(entry.name)) await add(candidate);
-      else if (entry.isDirectory() && !['.git', '.idea', '.ohmate', 'node_modules', 'oh_modules'].includes(entry.name))
+      else if (entry.isDirectory() && !['.git', '.idea', '.quallens', 'node_modules', 'oh_modules'].includes(entry.name))
         await walk(candidate);
     }
   }
-  for (const project of ['packages/OHMateDebugKit']) {
+  for (const project of ['packages/QualLensDebugKit']) {
     await walk(project);
-    await add(`${project}/.ohmate/reports`);
+    await add(`${project}/.quallens/reports`);
   }
   // 根目录清理已覆盖其嵌套路径，避免重复删除。
   return targets.filter(target => !targets.some(parent => target.startsWith(`${parent}/`))).sort();

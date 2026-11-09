@@ -1,0 +1,50 @@
+{
+  "schemaVersion": "quallens.large-soak/1",
+  "generatedAt": "2026-11-09T08:10:06.001Z",
+  "iterations": 5,
+  "runs": [
+    {
+      "iteration": 1,
+      "exitCode": 2,
+      "durationMs": 2192,
+      "maxRssMb": 271,
+      "status": "incomplete",
+      "findings": 50
+    },
+    {
+      "iteration": 2,
+      "exitCode": 2,
+      "durationMs": 1947,
+      "maxRssMb": 270,
+      "status": "incomplete",
+      "findings": 50
+    },
+    {
+      "iteration": 3,
+      "exitCode": 2,
+      "durationMs": 2009,
+      "maxRssMb": 272,
+      "status": "incomplete",
+      "findings": 50
+    },
+    {
+      "iteration": 4,
+      "exitCode": 2,
+      "durationMs": 2131,
+      "maxRssMb": 272,
+      "status": "incomplete",
+      "findings": 50
+    },
+    {
+      "iteration": 5,
+      "exitCode": 2,
+      "durationMs": 1993,
+      "maxRssMb": 270,
+      "status": "incomplete",
+      "findings": 50
+    }
+  ],
+  "maxRssMb": 272,
+  "rssGrowth": -0.0036900369003690036,
+  "failures": 0
+}

@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { stableHash } from '@ohmate/contracts';
-import { ProcessRunner } from '@ohmate/toolchain';
+import { stableHash } from '@quallens/contracts';
+import { ProcessRunner } from '@quallens/toolchain';
 import { isMissing, managedDirectory, readBounded, atomicText } from '../storage/files.js';
 import { ResourceLocks } from '../storage/locks.js';
 import { exact, syncParent } from './support.js';
@@ -40,7 +40,7 @@ function validateState(raw: RuntimeState): RuntimeState {
 /** 版本目录不可变；state.json是唯一启用点，现有进程/外部宿主可继续使用固定版本入口。 */
 export class RuntimeStore {
   constructor(readonly home: string, private readonly options: { checkpoint?: (point: string) => void | Promise<void> } = {}) {}
-  private folder(create = false): Promise<string> { return managedDirectory(this.home, ['.ohmate', 'runtime'], create); }
+  private folder(create = false): Promise<string> { return managedDirectory(this.home, ['.quallens', 'runtime'], create); }
   async list(): Promise<RuntimeState> {
     try { return validateState(JSON.parse((await readBounded(path.join(await this.folder(), 'state.json'), 100 * 1024)).toString('utf8'))); }
     catch (error) { if (isMissing(error)) return empty(); throw error; }
@@ -57,10 +57,10 @@ export class RuntimeStore {
   private async verifyVersion(hash: string, receipt: RuntimeReceipt): Promise<string> {
     const source = await this.version(hash), actual = await inspectRuntime({ source, version: receipt.version, manifestHash: hash });
     if (stableHash(actual.files) !== stableHash(receipt.files)) throw Error('RUNTIME_HASH');
-    return path.join(source, 'ohmate.mjs');
+    return path.join(source, 'quallens.mjs');
   }
   private async verifyLauncher(state: RuntimeState): Promise<string> {
-    const launcher = path.join(await this.folder(), 'ohmate.mjs');
+    const launcher = path.join(await this.folder(), 'quallens.mjs');
     if (state.launcherHash) {
       if (runtimeDigest(await readBounded(launcher, 4 * 1024 * 1024)) !== state.launcherHash) throw Error('RUNTIME_LAUNCHER_CHANGED');
     } else {
@@ -73,7 +73,7 @@ export class RuntimeStore {
   /** 不执行未知包。调用包装会先冻结一份state，再核对所选版本的全部资源。 */
   async check(): Promise<RuntimeState & { entry: string | null; launcher: string }> {
     const state = await this.list();
-    const launcher = state.launcherHash ? await this.verifyLauncher(state) : path.join(path.resolve(this.home), '.ohmate/runtime/ohmate.mjs');
+    const launcher = state.launcherHash ? await this.verifyLauncher(state) : path.join(path.resolve(this.home), '.quallens/runtime/quallens.mjs');
     const entry = state.active ? await this.verifyVersion(state.active, state.versions[state.active]) : null;
     return { ...state, entry, launcher };
   }
@@ -131,7 +131,7 @@ export class RuntimeStore {
   private async selfCheck(source: string, version: string, signal: AbortSignal): Promise<void> {
     const runner = new ProcessRunner();
     try {
-      const result = await runner.run({ executable: process.execPath, args: [path.join(source, 'ohmate.mjs'), '--version'],
+      const result = await runner.run({ executable: process.execPath, args: [path.join(source, 'quallens.mjs'), '--version'],
         cwd: source, timeoutMs: 5000, outputLimit: 8192 }, signal);
       signal.throwIfAborted();
       let value;
@@ -190,7 +190,7 @@ export class RuntimeStore {
       }
       if (!before.launcherHash && after.launcherHash) {
         const source = await this.version(after.active!);
-        await this.write(path.join(folder, 'ohmate.mjs'), await readBounded(path.join(source, 'launcher.mjs'), 4 * 1024 * 1024));
+        await this.write(path.join(folder, 'quallens.mjs'), await readBounded(path.join(source, 'launcher.mjs'), 4 * 1024 * 1024));
       }
       signal.throwIfAborted();
       if (after.active) await this.verifyVersion(after.active, after.versions[after.active]);
@@ -234,7 +234,7 @@ export class RuntimeStore {
       if (state.active) await this.verifyVersion(state.active, state.versions[state.active]);
       await this.verifyLauncher(state);
     } else if (!journal.before.launcherHash && journal.after.launcherHash) {
-      const launcher = path.join(folder, 'ohmate.mjs');
+      const launcher = path.join(folder, 'quallens.mjs');
       try {
         await this.verifyPartial(launcher, 'launcher.mjs', journal.after.versions[journal.after.active!]);
         await fs.unlink(launcher); await syncParent(launcher);

@@ -1,5 +1,5 @@
 {
-  "$id": "https://ohmate.local/schema/bridge-1.json",
+  "$id": "https://quallens.local/schema/bridge-1.json",
   "type": "object",
   "required": ["schemaVersion", "requestId", "messageType"],
   "properties": {

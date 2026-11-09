@@ -1,4 +1,4 @@
-import { EvolutionService, redactValue, type EvolutionRequest } from '@ohmate/agent-runtime';
+import { EvolutionService, redactValue, type EvolutionRequest } from '@quallens/agent-runtime';
 import type { CliHost } from './host.js';
 import { required, type Command } from './arguments.js';
 import { outcome, readInput, type CliIO } from './io.js';

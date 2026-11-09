@@ -1,4 +1,4 @@
-import { contentHash } from '@ohmate/contracts';
+import { contentHash } from '@quallens/contracts';
 
 export type ContextKind = 'memory' | 'rules';
 export interface ContextMetadata {

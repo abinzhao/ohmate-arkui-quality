@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import os from 'node:os';
-import { stableHash } from '@ohmate/contracts';
+import { stableHash } from '@quallens/contracts';
 import { ProcessRunner, type ProcessResult, type ProcessCommand } from '../process/runner.js';
 import { EnvironmentInstaller } from '../environment.js';
 
@@ -70,9 +70,9 @@ export class ToolchainResolver {
     }
     const home = snapshot.home, prefix = home && (snapshot.kind === 'studio' ? path.join(home, 'tools') : home);
     const bin = process.platform === 'win32' ? '.exe' : '';
-    const explicitNode = this.options.node ?? process.env.OHMATE_NODE;
+    const explicitNode = this.options.node ?? process.env.QUALLENS_NODE;
     const installer = new EnvironmentInstaller({ home: this.options.managedHome });
-    const explicitCli = this.options.cli ?? process.env.OHMATE_DEVECO_CLI;
+    const explicitCli = this.options.cli ?? process.env.QUALLENS_DEVECO_CLI;
     const managed = explicitNode && explicitCli ? null : await installer.active(signal);
     const nodeCandidates = explicitNode ? [explicitNode] : managed ? [managed.node] : [process.execPath,
       ...(prefix ? [path.join(prefix, `node/bin/node${bin}`)] : [])];

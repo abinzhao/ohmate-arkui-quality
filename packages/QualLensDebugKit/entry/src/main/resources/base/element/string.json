@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "QualLens Debug Kit 示例与验证模块"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "QualLens Debug Kit 调试面板示例"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "QualLens 调试面板"
+    }
+  ]
+}

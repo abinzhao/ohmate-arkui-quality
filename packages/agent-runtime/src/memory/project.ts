@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { contentHash, stableHash, CORE_VERSION, type TextSnapshot } from '@ohmate/contracts';
-import { redact } from '@ohmate/core';
+import { contentHash, stableHash, CORE_VERSION, type TextSnapshot } from '@quallens/contracts';
+import { redact } from '@quallens/core';
 import { composeRulesText, ConfigStore, type ProjectAgentConfig } from '../storage/config.js';
 import type { ToolRegistry } from '../tools/registry.js';
 import { contextReasons, privateContext, type ContextKind, type ContextMetadata, type ContextSetting } from './metadata.js';
@@ -137,7 +137,7 @@ export class ProjectMemory {
       signal.throwIfAborted(); await verify();
       const config = await new ConfigStore(root).reviewContext(plan.kind, plan.revision, Object.keys(plan.sourceHashes), plan.environmentHash);
       return { data: { config, memory: await this.resolve() } };
-    }, { projectRoot: root, targets: [path.join(root, '.ohmate/agent/config.json')], configRevision: plan.revision,
+    }, { projectRoot: root, targets: [path.join(root, '.quallens/agent/config.json')], configRevision: plan.revision,
       executableHash: stableHash({ version: CORE_VERSION, plan: plan.identity }), verify });
     return 'memory.review';
   }

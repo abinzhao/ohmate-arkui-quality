@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { contentHash, stableHash, type ArtifactReference, type QualityRun } from '@ohmate/contracts';
+import { contentHash, stableHash, type ArtifactReference, type QualityRun } from '@quallens/contracts';
 import { ArtifactStore } from '../storage/artifacts.js';
 import { ThreadJournal } from '../storage/journal.js';
 import { storageId } from '../storage/files.js';

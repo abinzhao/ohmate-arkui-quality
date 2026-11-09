@@ -1,0 +1,599 @@
+package io.quallens.ui
+
+import com.google.gson.JsonObject
+import com.intellij.ui.components.JBList
+import com.intellij.ui.components.JBScrollPane
+import com.intellij.util.ui.JBUI
+import java.awt.*
+import java.awt.event.*
+import javax.swing.*
+
+data class FindingRow(val finding: JsonObject, val ordinal: Int, val location: String) {
+    val id: String get() = finding.get("id").asString
+    val category: String get() = finding.get("category").asString
+}
+data class ReportView(val report: JsonObject, val rows: List<FindingRow>, val markdown: String, val evidence: String,
+                      val evidenceEntries: List<EvidenceEntry> = emptyList())
+
+class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> Unit,
+                      export: () -> Unit, apply: () -> Unit, crashSource: () -> Unit,
+                      decide: (io.quallens.service.QualityTask, String, Boolean) -> Unit = { _, _, _ -> },
+                      referenceEvidence: (String) -> Unit = {}, associateCrashSource: () -> Unit = {},
+                      private val eligible: (JsonObject) -> Boolean = { false }) : JPanel(BorderLayout(0, 8)) {
+    private val approval = ApprovalPanel(decide)
+    private val evidenceBrowser = EvidencePanel(referenceEvidence)
+    private var canReferenceEvidence = false
+    private var runtimeReport: io.quallens.service.RuntimeReport? = null
+    val title: JTextArea = QualityText(WorkbenchText.text("质量任务", "Quality task"), 17f, true).apply { foreground = WorkbenchStyles.text }
+    val status: JTextArea = QualityText(WorkbenchText.text("尚未检查", "Not checked"), 10.5f).apply { name = "quallens.task-status"; foreground = WorkbenchStyles.muted }
+    val summary: JTextArea = QualityText("", 12.5f).apply { name = "quallens.task-summary" }
+    val progress = JProgressBar().apply { name = "quallens.progress"; isVisible = false }
+    val findings = JBList(DefaultListModel<FindingRow>()).apply {
+        name = "quallens.findings"; selectionMode = ListSelectionModel.SINGLE_SELECTION
+        accessibleContext.accessibleName = WorkbenchText.text("风险线索", "Findings"); background = WorkbenchStyles.canvas
+        selectionBackground = WorkbenchStyles.selection; foreground = WorkbenchStyles.text
+    }
+    val reader = WorkbenchHtmlPane().apply {
+        name = "quallens.reader"; isEditable = false; background = WorkbenchStyles.canvas
+        putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, true)
+        putClientProperty(JEditorPane.W3C_LENGTH_UNITS, true)
+    }
+    private val detail = WorkbenchHtmlPane().apply {
+        name = "quallens.finding-detail"; isEditable = false; background = WorkbenchStyles.card
+        putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, true)
+        putClientProperty(JEditorPane.W3C_LENGTH_UNITS, true)
+    }
+    private val content = object : VisibleCardPanel() {
+        override fun getPreferredSize(): Dimension {
+            val visible = components.firstOrNull { it.isVisible }?.preferredSize ?: return super.getPreferredSize()
+            return Dimension(visible.width + insets.left + insets.right, visible.height + insets.top + insets.bottom)
+        }
+    }.apply { isOpaque = false }
+    private val resultCard = JPanel(BorderLayout(0, 10)).apply { isOpaque = false }
+    private val request = object : QualityText("", 13f) {
+        // 用户气泡贴合文字宽度，最长占内容列的 92%，长文本按该宽度换行。
+        override fun getPreferredSize(): Dimension {
+            val full = super.getPreferredSize()
+            val metrics = getFontMetrics(font)
+            val natural = text.lines().maxOfOrNull { metrics.stringWidth(it) } ?: 0
+            val width = minOf(natural + insets.left + insets.right + JBUI.scale(2), (full.width * .92).toInt())
+                .coerceAtLeast(JBUI.scale(24))
+            if (width >= full.width) return full
+            val root = (ui as? javax.swing.plaf.TextUI)?.getRootView(this) ?: return full
+            root.setSize(width.toFloat(), Float.MAX_VALUE)
+            return Dimension(width, kotlin.math.ceil(root.getPreferredSpan(javax.swing.text.View.Y_AXIS).toDouble()).toInt() +
+                insets.top + insets.bottom)
+        }
+    }.apply {
+        name = "quallens.task-request"; foreground = WorkbenchStyles.text
+    }
+    private val badge = WorkbenchStyles.tag("")
+    private val filters = JPanel(WrapLayout()).apply { isOpaque = false; name = "quallens.filters" }
+    private val actions = JPanel(WrapLayout()).apply { isOpaque = false }
+    private val resultTab = WorkbenchStyles.toggle(WorkbenchText.text("结果", "Results"), true).apply {
+        name = "quallens.show-result"; addActionListener { showReport() }
+    }
+    private val readTab = WorkbenchStyles.toggle(WorkbenchText.text("阅读", "Read")).apply {
+        name = "quallens.show-reader"; addActionListener { reading = "report"; renderReader(); showReader() }
+    }
+    private val evidenceTab = WorkbenchStyles.toggle(WorkbenchText.text("Evidence", "Evidence")).apply {
+        name = "quallens.show-evidence"; addActionListener { showEvidence() }
+    }
+    private val overview = QualityCoveragePanel()
+    private val applyButton = WorkbenchStyles.primary(WorkbenchStyles.button(WorkbenchText.text("应用计划", "Apply plan"), "quallens.apply-plan", apply))
+    private val crashButton = WorkbenchStyles.button(WorkbenchText.text("Crash 源码", "Crash source"), "quallens.crash-source", crashSource)
+    private val associateButton = WorkbenchStyles.button(WorkbenchText.text("关联当前源码并重试", "Associate current source and retry"),
+        "quallens.crash-associate", associateCrashSource)
+    // 操作区：查看依据 / 重新执行 / 导出为低强调文字按钮。
+    private val retryButton = WorkbenchStyles.quiet(WorkbenchStyles.button(WorkbenchText.text("重新执行", "Retry"), "quallens.retry-task", retry)).apply {
+        icon = WorkbenchIcons.get("refresh", 14, WorkbenchStyles.muted); iconTextGap = JBUI.scale(6); foreground = WorkbenchStyles.muted
+    }
+    private val exportButton = WorkbenchStyles.quiet(WorkbenchStyles.button(WorkbenchText.text("导出", "Export"), "quallens.export", export)).apply {
+        icon = WorkbenchIcons.get("export", 14, WorkbenchStyles.muted); iconTextGap = JBUI.scale(6); foreground = WorkbenchStyles.muted
+    }
+    private val navigateButton = WorkbenchStyles.primary(WorkbenchStyles.button(WorkbenchText.text("打开源码", "Open source"), "quallens.finding-navigate") {
+        findings.selectedValue?.let(navigate)
+    }).apply { isEnabled = false }
+    private val integrity = QualityText().apply { name = "quallens.integrity" }
+    private val evidenceInput = QualityText().apply { name = "quallens.input-context" }
+    // 证据卡片：浅底圆角卡片，标题 + 说明。
+    private fun infoCard(id: String, heading: String, body: JComponent) = WorkbenchSurface(6, outlined = false).apply {
+        name = id; background = WorkbenchStyles.card; layout = BorderLayout(0, JBUI.scale(5)); border = JBUI.Borders.empty(12, 14)
+        add(QualityText(heading, 12f, true).apply { foreground = WorkbenchStyles.text }, BorderLayout.NORTH); add(body, BorderLayout.CENTER)
+    }
+    private val integrityCard = infoCard("quallens.integrity-card", WorkbenchText.text("完整性与下一步", "Integrity and next steps"), integrity)
+    private val inputCard = infoCard("quallens.input-card", WorkbenchText.text("分析依据", "Analysis inputs"), evidenceInput)
+    private var view: ReportView? = null
+    private var category = "all"
+    private var reading = "report"
+    private var changing = false
+    private var pendingText: String? = null
+    private val conversation = ConversationPanel()
+    private var conversationTask: io.quallens.service.QualityTask? = null
+    private val meta = WorkbenchStyles.label("", -3).apply {
+        name = "quallens.task-meta"; foreground = WorkbenchStyles.tertiary; horizontalAlignment = SwingConstants.RIGHT
+    }
+    private val requestBubble = object : JPanel(BorderLayout()) {
+        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+    }.apply {
+        isOpaque = false
+        add(object : JPanel(BorderLayout()) {
+            // 用户消息气泡：浅底气泡，右下角收小为 4px。
+            override fun paintComponent(g: Graphics) {
+                val copy = g.create() as Graphics2D
+                copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+                copy.color = WorkbenchStyles.card
+                copy.fillRoundRect(0, 0, width, height, JBUI.scale(32), JBUI.scale(32))
+                copy.fillRoundRect(width - JBUI.scale(16), height - JBUI.scale(16), JBUI.scale(16), JBUI.scale(16), JBUI.scale(8), JBUI.scale(8))
+                copy.dispose()
+            }
+        }.apply { isOpaque = false; border = JBUI.Borders.empty(10, 14); add(request) }, BorderLayout.EAST)
+    }
+    init {
+        name = "quallens.result"; isOpaque = false; border = JBUI.Borders.empty()
+        resultCard.add(JPanel(BorderLayout(0, 6)).apply {
+            isOpaque = false
+            add(JPanel().apply {
+                isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
+                add(JPanel(WrapLayout()).apply { isOpaque = false; (layout as FlowLayout).hgap = 0; add(badge) })
+                add(Box.createVerticalStrut(JBUI.scale(2))); add(title)
+                add(Box.createVerticalStrut(JBUI.scale(4))); add(status)
+                add(Box.createVerticalStrut(JBUI.scale(8))); add(summary)
+                add(Box.createVerticalStrut(JBUI.scale(10))); add(overview)
+                add(Box.createVerticalStrut(JBUI.scale(6))); add(progress)
+                components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
+            }, BorderLayout.NORTH)
+            add(JPanel(BorderLayout()).apply {
+                isOpaque = false
+                add(JPanel(WrapLayout()).apply {
+                    isOpaque = false; (layout as FlowLayout).hgap = JBUI.scale(6)
+                    val group = ButtonGroup()
+                    listOf(resultTab, readTab, evidenceTab).forEach {
+                        group.add(it); it.toolTipText = it.text; it.accessibleContext.accessibleName = it.text; add(it)
+                    }
+                }, BorderLayout.NORTH)
+            }, BorderLayout.CENTER); add(filters, BorderLayout.SOUTH)
+        }, BorderLayout.NORTH)
+        actions.add(applyButton); actions.add(crashButton); actions.add(associateButton)
+        actions.add(retryButton); actions.add(exportButton)
+        val group = ButtonGroup()
+        listOf(WorkbenchText.text("全部", "All") to "all", QualityPresentation.type("structure") to "structure",
+            QualityPresentation.type("state") to "state", QualityPresentation.type("attribute") to "attribute").forEach { (label, key) ->
+            filters.add(WorkbenchStyles.toggle(label, key == "all").apply {
+                name = "quallens.filter-$key"; group.add(this)
+                toolTipText = label; accessibleContext.accessibleName = label
+                addActionListener { category = key; filter() }
+            })
+        }
+        var selectedFinding = false
+        val findingLabel = object : WorkbenchHtmlPane() {
+            // 问题列表行：行间分隔线；选中项浅蓝底并带左侧强调线，文字绘制在其上。
+            override fun paintComponent(g: Graphics) {
+                val copy = g.create() as Graphics2D
+                copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+                if (selectedFinding) {
+                    copy.color = WorkbenchStyles.selection; copy.fillRoundRect(0, 0, width, height - 1, JBUI.scale(8), JBUI.scale(8))
+                    copy.color = WorkbenchStyles.accent; copy.fillRect(0, JBUI.scale(4), JBUI.scale(2), height - JBUI.scale(9))
+                }
+                copy.color = WorkbenchStyles.line; copy.fillRect(0, height - 1, width, 1); copy.dispose()
+                super.paintComponent(g)
+            }
+        }.apply { isOpaque = false }
+        findings.cellRenderer = ListCellRenderer { list, row, index, selected, focused ->
+            val f = row.finding
+            val severity = QualityPresentation.severity(f.get("severity").asString)
+            val color = QualityPresentation.color(f.get("severity").asString)
+            val message = WorkbenchText.finding(f, "message")
+            val muted = WorkbenchStyles.rgb(WorkbenchStyles.tertiary)
+            findingLabel.text = QualityPresentation.html(
+                "<p><span style='color:$muted'>${"%02d".format(row.ordinal)}</span>&nbsp; <b>${TaskCommand.escape(message)}</b></p>" +
+                "<p>${QualityPresentation.tag(severity, color)} · ${QualityPresentation.tag(QualityPresentation.type(row.category))}" +
+                " &nbsp;<span style='color:$muted'>${TaskCommand.escape(f.get("ruleId").asString)}</span></p>" +
+                "<p><code>${TaskCommand.escape(WorkbenchText.localize(row.location))}</code></p>")
+            selectedFinding = selected
+            findingLabel.apply {
+                setSize(list.width.coerceAtLeast(1), height)
+                border = if (focused) JBUI.Borders.customLine(WorkbenchStyles.accent, 1) else JBUI.Borders.empty(1)
+                foreground = WorkbenchStyles.text
+                accessibleContext.accessibleName = "${row.ordinal} $message $severity ${QualityPresentation.type(row.category)} ${WorkbenchText.localize(row.location)}"
+                toolTipText = if (index >= 0) WorkbenchText.text("双击或按 Enter 定位：", "Double-click or press Enter to locate: ") +
+                    WorkbenchText.localize(row.location) else null
+            }
+        }
+        findings.addComponentListener(object : ComponentAdapter() {
+            override fun componentResized(e: ComponentEvent) { findings.fixedCellHeight = -1; findings.revalidate() }
+        })
+        findings.addListSelectionListener {
+            if (!changing) renderDetail()
+        }
+        findings.inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "quallens.navigate")
+        findings.actionMap.put("quallens.navigate", object : AbstractAction() {
+            override fun actionPerformed(e: ActionEvent) { findings.selectedValue?.let(navigate) }
+        })
+        findings.addMouseListener(object : MouseAdapter() {
+            override fun mouseClicked(e: MouseEvent) {
+                if (e.clickCount == 2 && findings.locationToIndex(e.point).let { it >= 0 && findings.getCellBounds(it, it).contains(e.point) })
+                    findings.selectedValue?.let(navigate)
+            }
+        })
+        val scan = WorkbenchScrollPanel().apply {
+            name = "quallens.scan-content"; isOpaque = false; layout = BorderLayout(0, 10)
+            add(findings, BorderLayout.NORTH)
+            add(JPanel(BorderLayout(0, 8)).apply {
+                isOpaque = false
+                add(WorkbenchSurface(5, outlined = false).apply {
+                    background = WorkbenchStyles.card; layout = BorderLayout(); border = JBUI.Borders.empty(4, 6)
+                    add(detail)
+                }, BorderLayout.CENTER)
+                add(JPanel(WrapLayout()).apply { isOpaque = false; (layout as FlowLayout).hgap = 0; add(navigateButton) }, BorderLayout.SOUTH)
+            }, BorderLayout.CENTER)
+        }
+        content.add(scan, "scan"); content.add(reader, "reader"); content.add(conversation, "conversation"); content.add(evidenceBrowser, "evidence")
+        resultCard.add(JPanel(BorderLayout(0, JBUI.scale(12))).apply {
+            isOpaque = false; add(approval, BorderLayout.NORTH); add(content, BorderLayout.CENTER)
+        }, BorderLayout.CENTER)
+        // 操作区：分隔线上方承载计划/Crash 操作与重试、导出。
+        resultCard.add(JPanel(BorderLayout()).apply {
+            isOpaque = false; border = JBUI.Borders.compound(JBUI.Borders.customLine(WorkbenchStyles.line, 1, 0, 0, 0), JBUI.Borders.emptyTop(8))
+            add(actions)
+        }, BorderLayout.SOUTH)
+        val column = JPanel().apply {
+            isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
+            add(requestBubble); add(Box.createVerticalStrut(JBUI.scale(8)))
+            add(object : JPanel(BorderLayout()) {
+                override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+            }.apply { isOpaque = false; add(meta, BorderLayout.EAST) })
+            add(Box.createVerticalStrut(JBUI.scale(22)))
+            add(resultCard)
+            add(Box.createVerticalStrut(JBUI.scale(16)))
+            add(JPanel(BorderLayout(0, JBUI.scale(10))).apply {
+                isOpaque = false; add(inputCard, BorderLayout.NORTH); add(integrityCard, BorderLayout.SOUTH)
+            })
+            components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
+        }
+        add(scroll(object : WorkbenchScrollPanel() {
+            override fun getScrollableTracksViewportHeight() = false
+        }.apply {
+            isOpaque = false; layout = BorderLayout(); border = JBUI.Borders.empty(24, 24, 20, 24)
+            add(WorkbenchColumn(column, WorkbenchTokens.contentWidth + 40), BorderLayout.CENTER)
+        }).apply { viewport.background = WorkbenchStyles.canvas }, BorderLayout.CENTER)
+    }
+    private fun scroll(component: JComponent) = JBScrollPane(component).apply {
+        border = JBUI.Borders.empty(); viewport.background = WorkbenchStyles.canvas
+        name = "quallens.result-scroll"
+        horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
+    }
+    fun update(state: WorkbenchUiState, canRetry: Boolean, latest: JsonObject?) {
+        val task = state.selectedTask
+        approval.update(task)
+        conversationTask = task?.takeIf { it.type == "agent" }
+        title.text = task?.label?.let(WorkbenchText::localize) ?: WorkbenchText.text("质量任务", "Quality task")
+        status.text = buildString {
+            append(QualityPresentation.status(task?.status))
+            if (task?.status == "running" && task.progress > 0 && task.progress < 1)
+                append(" · ${(task.progress * 100).toInt()}%")
+            if (task?.archived == true) append(WorkbenchText.text(" · 历史归档，仅供阅读", " · Archived, read-only"))
+        }
+        status.accessibleContext.accessibleName = status.text
+        request.text = task?.label?.let(WorkbenchText::localize) ?: ""
+        // 对话任务由 ConversationPanel 渲染完整往返，这里不重复用户气泡。
+        requestBubble.isVisible = task != null && task.type !in setOf("agent", "runtime")
+        meta.isVisible = requestBubble.isVisible
+        meta.text = listOf(QualityPresentation.type(task?.type), QualityPresentation.status(task?.status))
+            .filter { it.isNotBlank() }.joinToString(" · ")
+        request.toolTipText = request.text
+        badge.text = QualityPresentation.type(task?.type)
+        badge.accessibleContext.accessibleName = badge.text
+        val run = state.report
+        if (runtimeReport !== task?.runtimeReport) { pendingText = null; reading = "report" }
+        runtimeReport = task?.runtimeReport
+        readTab.isVisible = runtimeReport == null
+        evidenceTab.text = if (runtimeReport != null) WorkbenchText.text("技术详情", "Technical details") else WorkbenchText.text("证据", "Evidence")
+        canReferenceEvidence = task?.archived == false && run != null && eligible(run)
+        evidenceBrowser.eligibility(canReferenceEvidence)
+        overview.update(run)
+        status.foreground = QualityPresentation.color(task?.status)
+        summary.text = if (task == null) "" else if (task.runtimeResult != null) task.message
+        else if (!WorkbenchText.isChinese)
+            englishSummary(task.type, task.status, run)
+        else buildString {
+            if (run?.get("taskType")?.asString == "scan") append(WorkbenchText.text(
+                "已整理 ${run.getAsJsonArray("findings").size()} 条风险线索\n",
+                "${run.getAsJsonArray("findings").size()} findings collected\n"))
+            append(WorkbenchText.localize(task.message))
+        }
+        inputCard.isVisible = run != null; integrityCard.isVisible = run != null || task?.status == "failed"
+        evidenceInput.text = run?.let {
+            WorkbenchText.text(
+                "${it.getAsJsonArray("evidence").size()} 条 Evidence · 输入 ${it.get("inputHash").asString.take(12)}\n结果对应本次输入快照，输入变化后需重新检查。",
+                "${it.getAsJsonArray("evidence").size()} Evidence entries · Input ${it.get("inputHash").asString.take(12)}\nThis result belongs to this input snapshot. Recheck after input changes.")
+        } ?: ""
+        val gaps = run?.let { (it.getAsJsonArray("missing") + it.getAsJsonArray("errors")).map { value -> value.asString } } ?: emptyList()
+        integrity.text = if (gaps.isNotEmpty()) gaps.joinToString("\n") { WorkbenchText.localize(it) }
+            else if (task?.status == "failed") WorkbenchText.text("服务错误 · 原文：\n", "Service error · Source Evidence:\n") + task.message
+            else if (run?.get("taskType")?.asString == "docs") WorkbenchText.text(
+                "文档已生成；示例状态单独记录，可进入组件文档预览 HTML。",
+                "Docs generated. Example verification is recorded separately. Open component docs to preview HTML.")
+            else WorkbenchText.text("查看报告与 Evidence，必要时重新检查当前输入。",
+                "Review the report and Evidence; recheck the current input when needed.")
+        progress.isVisible = state.active
+        progress.accessibleContext.accessibleName = WorkbenchText.text("任务进度", "Task progress")
+        progress.toolTipText = status.text
+        progress.isIndeterminate = state.active && (task!!.progress <= 0 || task.progress >= 1)
+        if (state.active && !progress.isIndeterminate) progress.value = (task!!.progress * 100).toInt()
+        retryButton.isEnabled = canRetry && !state.active
+        exportButton.isEnabled = run != null || task?.runtimeResult != null
+        applyButton.isVisible = run?.get("taskType")?.asString == "integration"; applyButton.isEnabled = state.canApply(latest)
+        crashButton.isVisible = run?.get("taskType")?.asString == "crash"
+        crashButton.isEnabled = crashButton.isVisible && !state.active && task?.archived == false
+        associateButton.isVisible = crashButton.isVisible
+        associateButton.isEnabled = crashButton.isEnabled && task?.crashInput != null
+        filters.isVisible = run?.get("taskType")?.asString == "scan"
+        if (run == null) {
+            view = null; (findings.model as DefaultListModel).clear()
+            val text = if (task == null) WorkbenchText.text("等待任务结果", "Waiting for results")
+                else if (!WorkbenchText.isChinese) englishSummary(task.type, task.status, null)
+                else WorkbenchText.localize(task.message)
+            if (pendingText != text) {
+                pendingText = text
+                reader.text = if (runtimeReport != null) WorkbenchStyles.html(TaskCommand.markdown(runtimeReport!!.markdown))
+                    else WorkbenchStyles.html(TaskCommand.markdown(text))
+                reader.caretPosition = 0
+            }
+            showReader()
+        }
+        if (task?.type == "agent") {
+            overview.isVisible = false
+            conversation.update(task)
+            if (run == null || resultTab.isSelected) (content.layout as CardLayout).show(content, "conversation")
+        }
+    }
+    private fun englishSummary(type: String, taskStatus: String, run: JsonObject?): String {
+        val data = run?.getAsJsonObject("data")
+        val counts = when (type) {
+            "scan" -> run?.getAsJsonArray("findings")?.let { WorkbenchText.text("${it.size()} 条风险线索", "${it.size()} findings") }
+            "docs" -> data?.getAsJsonArray("symbols")?.let { WorkbenchText.text("${it.size()} 个契约", "${it.size()} contracts") }
+            "crash" -> data?.getAsJsonArray("candidates")?.let { WorkbenchText.text("${it.size()} 条规则建议，需结合现场确认",
+                "${it.size()} rule suggestions; on-site confirmation required") }
+            "context" -> data?.getAsJsonArray("modules")?.let { WorkbenchText.text("${it.size()} 个模块", "${it.size()} modules") }
+            "integration" -> data?.getAsJsonArray("files")?.let { WorkbenchText.text("${it.size()} 个计划文件变更", "${it.size()} planned file changes") }
+            else -> null
+        }
+        return listOf(QualityPresentation.type(type) + " · " + QualityPresentation.status(taskStatus), counts,
+            when (taskStatus) {
+                "queued" -> WorkbenchText.text("等待执行", "Waiting to start")
+                "running" -> WorkbenchText.text("正在准备或分析本地输入", "Preparing or analyzing local inputs")
+                "incomplete" -> WorkbenchText.text("请查看缺失与限制", "Review missing information and limitations")
+                "failed" -> WorkbenchText.text("任务失败，可重新执行", "Task failed. Retry is available.")
+                "cancelled" -> WorkbenchText.text("任务已取消", "Task cancelled")
+                else -> null
+            }).filterNotNull().joinToString("\n")
+    }
+    fun setReport(next: ReportView) {
+        val changed = view?.report !== next.report
+        pendingText = null; view = next; filter(); evidenceBrowser.showEntries(next.evidenceEntries, canReferenceEvidence)
+        if (changed) { reading = "report"; renderReader(); showReport() }
+    }
+    private fun filter() {
+        val selected = findings.selectedValue?.id
+        val scroll = SwingUtilities.getAncestorOfClass(JViewport::class.java, findings) as? JViewport
+        val position = scroll?.viewPosition
+        changing = true
+        val model = findings.model as DefaultListModel<FindingRow>
+        model.clear(); model.addAll(view?.rows?.filter { category == "all" || it.category == category } ?: emptyList())
+        findings.selectedIndex = (0 until model.size).firstOrNull { model[it].id == selected } ?: -1
+        changing = false
+        renderDetail()
+        if (position != null) scroll.viewPosition = position
+    }
+    private fun showReader() {
+        if (reading == "evidence") evidenceTab.isSelected = true else readTab.isSelected = true
+        (content.layout as CardLayout).show(content, "reader"); revalidate()
+    }
+    fun showReport() {
+        resultTab.isSelected = true
+        if (runtimeReport != null) { reading = "report"; renderReader(); showReader(); return }
+        if (conversationTask != null) {
+            conversation.update(conversationTask)
+            (content.layout as CardLayout).show(content, "conversation"); revalidate(); return
+        }
+        if (view?.report?.get("taskType")?.asString != "scan" && view != null) {
+            reading = "report"; renderReader()
+        }
+        (content.layout as CardLayout).show(content, if (view?.report?.get("taskType")?.asString == "scan") "scan" else "reader")
+        revalidate()
+    }
+    fun showEvidence() {
+        reading = "evidence"; evidenceTab.isSelected = true
+        if (runtimeReport != null) { renderReader(); showReader(); return }
+        (content.layout as CardLayout).show(content, "evidence"); revalidate()
+    }
+    private fun renderReader() {
+        val run = view?.report
+        reader.accessibleContext.accessibleName = if (reading == "evidence")
+            WorkbenchText.text("Evidence 原文", "Source Evidence") else WorkbenchText.text("任务报告", "Task report")
+        reader.text = if (runtimeReport != null) {
+            if (reading == "evidence") QualityPresentation.html(QualityPresentation.code(runtimeReport!!.details))
+            else WorkbenchStyles.html(TaskCommand.markdown(runtimeReport!!.markdown))
+        } else if (run == null) WorkbenchStyles.html(TaskCommand.markdown(WorkbenchText.text("报告准备中", "Preparing report")))
+            else if (reading == "evidence") QualityPresentation.html(
+                QualityPresentation.section(WorkbenchText.text("输入与环境", "Input and environment"),
+                    QualityPresentation.code(QualityPresentation.value(run, "inputHash")) +
+                        QualityPresentation.code(QualityPresentation.value(run, "environment"))) +
+                    QualityPresentation.section(WorkbenchText.text("Evidence 原文", "Source Evidence"),
+                        run.getAsJsonArray("evidence").joinToString("") { QualityPresentation.code(it.toString()) }))
+            else renderReport(run)
+        reader.caretPosition = 0
+    }
+    private fun renderReport(run: JsonObject): String {
+        val data = run.getAsJsonObject("data")
+        fun items(key: String) = data?.get(key)?.takeIf { it.isJsonArray }?.asJsonArray
+            ?.mapNotNull { it.takeIf { it.isJsonObject }?.asJsonObject }.orEmpty()
+        fun field(label: String, value: String) = if (value.isBlank()) "" else
+            QualityPresentation.paragraph("$label: $value")
+        val body = when (run.get("taskType").asString) {
+            "scan" -> view?.rows?.joinToString("") { row ->
+                val finding = row.finding
+                QualityPresentation.section("${row.ordinal}. ${WorkbenchText.finding(finding, "message")}",
+                    "<p>${QualityPresentation.tag(QualityPresentation.severity(QualityPresentation.value(finding, "severity")),
+                        QualityPresentation.color(QualityPresentation.value(finding, "severity")))} · " +
+                        "${QualityPresentation.tag(QualityPresentation.type(row.category))}</p>" +
+                        QualityPresentation.paragraph(WorkbenchText.localize(row.location)) +
+                        QualityPresentation.paragraph(WorkbenchText.finding(finding, "suggestion")) +
+                        QualityPresentation.paragraph("${WorkbenchText.text("规则", "Rule")}: ${row.id} / ${QualityPresentation.value(finding, "ruleId")}") +
+                        QualityPresentation.code(QualityPresentation.value(finding, "evidence")))
+            }?.ifBlank { QualityPresentation.paragraph(WorkbenchText.text("未发现风险线索；请同时查看范围与缺失说明。",
+                "No findings. Also review scope and missing information.")) }.orEmpty()
+            "docs" -> items("symbols").joinToString("") { symbol ->
+                QualityPresentation.section(QualityPresentation.value(symbol, "name"),
+                    documentContractBody(symbol, data!!))
+            }
+            "context" -> QualityPresentation.section(WorkbenchText.text("产品与 API", "Products and APIs"),
+                items("products").joinToString("") { product ->
+                    field(WorkbenchText.text("产品", "Product"), QualityPresentation.value(product, "name")) +
+                        field(WorkbenchText.text("目标 API", "Target API"), QualityPresentation.value(product, "targetApi").ifBlank {
+                            WorkbenchText.text("未确定", "Unknown") }) +
+                        field(WorkbenchText.text("兼容 API", "Compatible API"), QualityPresentation.value(product, "compatibleApi").ifBlank {
+                            WorkbenchText.text("未确定", "Unknown") })
+                }) +
+                QualityPresentation.section(WorkbenchText.text("模块", "Modules"), items("modules").joinToString("") { module ->
+                    "<p><b>${QualityPresentation.escape(QualityPresentation.value(module, "name"))}</b> · " +
+                        "${QualityPresentation.tag(QualityPresentation.value(module, "type"))}</p>" +
+                        QualityPresentation.paragraph(QualityPresentation.value(module, "path"))
+                }) +
+                QualityPresentation.section(WorkbenchText.text("检查配置", "Check configuration"),
+                    data?.get("configuration")?.takeIf { it.isJsonObject }?.asJsonObject?.let { config ->
+                        listOf("maxDepth" to WorkbenchText.text("最大嵌套", "Maximum nesting"),
+                            "maxBuildComponents" to WorkbenchText.text("最大组件数", "Maximum components"),
+                            "docsRoots" to WorkbenchText.text("文档范围", "Documentation roots"),
+                            "commitPolicy" to WorkbenchText.text("提交策略", "Commit policy"))
+                            .joinToString("") { (key, label) -> field(label, QualityPresentation.value(config, key)) }
+                    }.orEmpty())
+"integration" -> return WorkbenchStyles.html(TaskCommand.markdown(localizeMarkdown(view?.markdown.orEmpty())))
+            "crash" -> renderCrash(data)
+            else -> ""
+        }
+        if (body.isBlank()) return WorkbenchStyles.html(TaskCommand.markdown(localizeMarkdown(view?.markdown.orEmpty())))
+        return QualityPresentation.html("<p>${QualityPresentation.tag(QualityPresentation.type(run.get("taskType").asString))} · " +
+            "${QualityPresentation.tag(QualityPresentation.status(run.get("status").asString), QualityPresentation.color(run.get("status").asString))}</p>" + body)
+    }
+    private fun renderCrash(data: JsonObject?): String {
+        if (data == null) return ""
+        val facts = data.get("facts")?.takeIf { it.isJsonObject }?.asJsonObject
+        val factsBody = facts?.let {
+            listOf("family" to WorkbenchText.text("类型", "Type"), "errorName" to WorkbenchText.text("错误", "Error"),
+                "signal" to WorkbenchText.text("信号", "Signal"), "message" to WorkbenchText.text("原始消息", "Original message"),
+                "signalCode" to WorkbenchText.text("信号代码", "Signal code")).joinToString("") { (key, label) ->
+                val value = QualityPresentation.value(it, key)
+                if (value.isBlank()) "" else QualityPresentation.paragraph("$label: $value")
+            } + QualityPresentation.code(it.get("frames")?.takeIf { frames -> frames.isJsonArray }?.asJsonArray
+                ?.joinToString("\n") { frame -> if (frame.isJsonObject) QualityPresentation.value(frame.asJsonObject, "raw") else frame.toString() }.orEmpty())
+        }.orEmpty()
+        val candidates = data.get("candidates")?.takeIf { it.isJsonArray }?.asJsonArray
+            ?.joinToString("") { element ->
+                val candidate = element.asJsonObject
+                val pattern = candidate.get("pattern")?.takeIf { it.isJsonObject }?.asJsonObject
+                QualityPresentation.section(WorkbenchText.localize(QualityPresentation.value(pattern, "name")),
+                    QualityPresentation.paragraph(WorkbenchText.text(
+                        "规则匹配置信度：${QualityPresentation.value(candidate, "confidence")}（未校准概率）",
+                        "Rule-match confidence: ${QualityPresentation.value(candidate, "confidence")} (not a calibrated probability)")) +
+                        listOf("cause" to WorkbenchText.text("原因", "Cause"), "fix" to WorkbenchText.text("建议", "Suggestion"),
+                            "verify" to WorkbenchText.text("确认", "Confirmation")).joinToString("") { (key, label) ->
+                            QualityPresentation.paragraph("$label: ${WorkbenchText.localize(QualityPresentation.value(pattern, key))}")
+                        } +
+                        QualityPresentation.paragraph("${WorkbenchText.text("Evidence 引用", "Evidence references")}: ${QualityPresentation.value(candidate, "evidenceIds")}") +
+                        QualityPresentation.code(QualityPresentation.value(pattern, "source")))
+            }.orEmpty()
+        val ai = data.get("ai")?.takeIf { it.isJsonObject }?.asJsonObject
+        val output = ai?.get("output")?.takeIf { it.isJsonObject }?.asJsonObject
+        val suggestions = output?.get("suggestions")?.takeIf { it.isJsonArray }?.asJsonArray
+            ?.joinToString("") { QualityPresentation.paragraph(WorkbenchText.localize(it.asString)) }.orEmpty()
+        val issue = data.get("issue")?.takeIf { it.isJsonObject }?.asJsonObject
+        val issueBody = issue?.let {
+            listOf("session" to WorkbenchText.text("会话", "Session"),
+                "bundle" to WorkbenchText.text("应用", "Bundle"), "module" to WorkbenchText.text("模块", "Module"),
+                "build" to WorkbenchText.text("构建", "Build"), "flushedAt" to WorkbenchText.text("最后落盘", "Last flush"))
+                .joinToString("") { (key, label) -> QualityPresentation.paragraph("$label: ${QualityPresentation.value(it, key)}") } +
+                QualityPresentation.code(it.get("attachments")?.takeIf { items -> items.isJsonArray }?.asJsonArray
+                    ?.joinToString("\n") { element ->
+                        val attachment = element.asJsonObject
+                        "${QualityPresentation.value(attachment, "name")} · ${QualityPresentation.value(attachment, "bytes")} bytes · ${QualityPresentation.value(attachment, "sha256")}"
+                    }.orEmpty())
+        }.orEmpty()
+        val timeline = data.getAsJsonObject("facts")?.get("timeline")?.takeIf { it.isJsonArray }?.asJsonArray
+            ?.joinToString("\n") { element ->
+                val event = element.asJsonObject
+                "${QualityPresentation.value(event, "at")} ${QualityPresentation.value(event, "event")}"
+            }.orEmpty()
+        val freeze = facts?.get("freeze")?.takeIf { it.isJsonObject }?.asJsonObject
+        val freezeBody = freeze?.let {
+            QualityPresentation.section(WorkbenchText.text("Freeze 线程与现场观察", "Freeze threads and observations"),
+                QualityPresentation.paragraph("${QualityPresentation.value(it, "event")} · TID ${QualityPresentation.value(it, "targetTid")} · ${QualityPresentation.value(it, "targetBasis")}") +
+                    QualityPresentation.code(QualityPresentation.value(it, "stacks")) +
+                    QualityPresentation.code(QualityPresentation.value(it, "observations")) +
+                    QualityPresentation.paragraph(WorkbenchText.text("单份栈不能证明死锁或责任模块；需核对同时间资源与等待关系。",
+                        "One stack does not prove a deadlock or responsible module. Correlate resource state and waits from the same time.")))
+        }.orEmpty()
+        val top = data.get("top1")?.takeIf { it.isJsonObject }?.asJsonObject?.getAsJsonObject("pattern")
+        val topBody = top?.let {
+            QualityPresentation.section(if (QualityPresentation.value(ai, "status") == "completed")
+                WorkbenchText.text("模型建议 · 需现场确认", "Model suggestion · On-site confirmation required")
+                else WorkbenchText.text("规则建议 · 未使用模型", "Rule suggestion · Model not used"),
+                QualityPresentation.paragraph(WorkbenchText.localize(QualityPresentation.value(it, "name"))) +
+                    QualityPresentation.paragraph("${WorkbenchText.text("判断范围", "Assessment scope")}: ${QualityPresentation.value(data, "diagnosisScope")}"))
+        }.orEmpty()
+        val association = data.get("association")?.takeIf { it.isJsonObject }?.asJsonObject
+        val sourceBody = data.get("sourceContext")?.takeIf { it.isJsonArray }?.asJsonArray?.joinToString("") {
+            val source = it.asJsonObject
+            QualityPresentation.paragraph("#${QualityPresentation.value(source, "frameIndex")} → ${QualityPresentation.value(source, "file")}:${QualityPresentation.value(source, "line")}") +
+                QualityPresentation.code("${QualityPresentation.value(source, "contentHash")}\n${QualityPresentation.value(source, "excerpt")}")
+        }.orEmpty()
+        return QualityPresentation.section(WorkbenchText.text("日志事实 · 原文", "Log facts · Original"), factsBody) +
+            freezeBody + topBody +
+            (if (sourceBody.isBlank()) "" else QualityPresentation.section(WorkbenchText.text(
+                "用户关联的当前源码 · 故障构建对应关系待确认", "User-associated current source · Fault-build correspondence pending confirmation"), sourceBody)) +
+            (if (issue == null) "" else QualityPresentation.section(WorkbenchText.text("Debug Kit 问题包", "Debug Kit issue archive"), issueBody)) +
+            (if (timeline.isBlank()) "" else QualityPresentation.section(WorkbenchText.text("崩溃前时间线", "Pre-crash timeline"), QualityPresentation.code(timeline))) +
+            QualityPresentation.section(WorkbenchText.text("相关知识", "Related knowledge"), candidates.ifBlank {
+                QualityPresentation.paragraph(WorkbenchText.text("没有匹配的知识资料；请检查缺失说明。", "No matching knowledge. Review the missing evidence.")) }) +
+            QualityPresentation.section(WorkbenchText.text("模型判断", "Model assessment"),
+                QualityPresentation.paragraph(WorkbenchText.localize(QualityPresentation.value(ai, "status"))) +
+                    QualityPresentation.paragraph(WorkbenchText.localize(QualityPresentation.value(output, "explanation").ifBlank {
+                        QualityPresentation.value(ai, "reason") })) + suggestions) +
+            QualityPresentation.section(WorkbenchText.text("上下文关联", "Context association"),
+                QualityPresentation.paragraph(QualityPresentation.value(association, "status")) +
+                    QualityPresentation.code(QualityPresentation.value(association, "missing"))) +
+            QualityPresentation.paragraph(WorkbenchText.text(
+                "规则建议与模型建议均需结合现场证据确认；Native 信号只确定故障类别，业务责任仍需现场证据。",
+                "Rule and model suggestions require on-site confirmation. Native signals identify fault categories, not business responsibility."))
+    }
+    private fun localizeMarkdown(text: String): String {
+        var code = false
+        return text.lines().joinToString("\n") { line ->
+            if (line.startsWith("```")) { code = !code; line }
+            else if (code || line.trimStart().startsWith("{") || line.trimStart().startsWith("[")) line
+            else WorkbenchText.localize(line)
+        }
+    }
+    private fun renderDetail() {
+        val row = findings.selectedValue
+        navigateButton.isEnabled = row != null
+        detail.accessibleContext.accessibleName = WorkbenchText.text("风险详情", "Finding details")
+        detail.text = if (row == null) "" else {
+            val f = row.finding
+            WorkbenchStyles.html(TaskCommand.markdown(
+                "${WorkbenchText.finding(f, "message")}\n\n${WorkbenchText.text("建议", "Suggestion")}：${WorkbenchText.finding(f, "suggestion")}\n\n${WorkbenchText.localize(row.location)}\n\n" +
+                    "${WorkbenchText.text("规则", "Rule")}：${f.get("ruleId").asString}\n${WorkbenchText.text("版本", "Versions")}：${f.get("applicableVersions")}\n${WorkbenchText.text("Evidence", "Evidence")}：${f.get("evidence")}"))
+        }
+        detail.caretPosition = 0
+    }
+    fun themeChanged() {
+        conversation.update(conversationTask, true)
+        val caret = reader.caretPosition; val viewport = SwingUtilities.getAncestorOfClass(JViewport::class.java, reader) as? JViewport
+        val position = viewport?.viewPosition
+        if (view == null && runtimeReport == null) reader.text = WorkbenchStyles.html(TaskCommand.markdown(pendingText ?: WorkbenchText.text("等待任务结果", "Waiting for results"))) else renderReader()
+        reader.caretPosition = minOf(caret, reader.document.length)
+        if (position != null) viewport.viewPosition = position
+        overview.themeChanged(); renderDetail(); findings.fixedCellHeight = -1; findings.revalidate(); findings.repaint()
+    }
+}

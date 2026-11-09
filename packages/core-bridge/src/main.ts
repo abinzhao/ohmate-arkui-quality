@@ -1,12 +1,12 @@
 import { isMainThread, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { contentHash, stableHash, validateRuntimeMessage, MAX_MESSAGE_BYTES, RUNTIME_PROTOCOL_VERSION, CORE_VERSION,
-  type RuntimeMessage, type AgentPhase, type RunStatus, type TextSnapshot } from '@ohmate/contracts';
-import { KnowledgeIndex, redact } from '@ohmate/core';
+  type RuntimeMessage, type AgentPhase, type RunStatus, type TextSnapshot } from '@quallens/contracts';
+import { KnowledgeIndex, redact } from '@quallens/core';
 import { createAgentModel, configurationRequest, modelSnapshot, probeModel, ProjectRuntime, AnalysisPool, runAnalysisWorker,
-  type AgentInput, type AnalysisTask } from '@ohmate/agent-runtime';
+  type AgentInput, type AnalysisTask } from '@quallens/agent-runtime';
 import { ToolchainService, WorkbenchQueries, ProjectMemory, EvolutionService, projectLearnings,
-  type EvolutionPlan, type MemoryReviewPlan } from '@ohmate/agent-runtime';
+  type EvolutionPlan, type MemoryReviewPlan } from '@quallens/agent-runtime';
 
 const version = RUNTIME_PROTOCOL_VERSION;
 if (!isMainThread) await runAnalysisWorker(workerData);

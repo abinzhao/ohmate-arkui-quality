@@ -1,4 +1,4 @@
-import type { ModelCapabilities, ProviderConfig } from '@ohmate/contracts';
+import type { ModelCapabilities, ProviderConfig } from '@quallens/contracts';
 
 const verification = { method: 'adapter-contract; per-chunk parse and final finish_reason check', verifiedAt: null };
 const DEFAULT_LEVELS: Record<ProviderConfig['type'], ModelCapabilities['reasoningLevels']> = {

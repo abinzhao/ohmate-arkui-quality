@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { stableHash, type ProviderConfig } from '@ohmate/contracts';
+import { stableHash, type ProviderConfig } from '@quallens/contracts';
 import { validateProvider } from '../providers/index.js';
 import { legacyXmlOptions } from './legacy-xml.js';
 import { validateContextMetadata, contextMetadata, privateContext, type ContextSetting, type ContextKind } from '../memory/metadata.js';
@@ -23,7 +23,7 @@ export interface ProjectAgentConfig {
   memory: ContextSetting; globalRules: RuleGroup; rules: RuleGroup; tools: { nodePath: string; cliPath: string };
   rulesLength: RulesLength;
   selection: { automatic: boolean; product: string; buildMode: 'debug' | 'release'; debugKitRequest: 'auto' | 'on' | 'off' };
-  migration?: { source: 'idea/ohmate.xml'; contentHash: string };
+  migration?: { source: 'idea/quallens.xml'; contentHash: string };
   retiredFields?: RetiredFields;
 }
 /** 合并启用条目；停用条目保留原文但不进入模型上下文。 */
@@ -142,7 +142,7 @@ export function validateConfig(value: unknown): ProjectAgentConfig {
   if (mergedRetired) result.retiredFields = mergedRetired;
   if (v.migration !== undefined) {
     const migration = exact(v.migration, ['source', 'contentHash']);
-    if (migration.source !== 'idea/ohmate.xml' || !/^[a-f0-9]{64}$/.test(String(migration.contentHash))) throw Error('CONFIG_MIGRATION');
+    if (migration.source !== 'idea/quallens.xml' || !/^[a-f0-9]{64}$/.test(String(migration.contentHash))) throw Error('CONFIG_MIGRATION');
     result.migration = { source: migration.source, contentHash: migration.contentHash as string };
   }
   return result;
@@ -194,7 +194,7 @@ export class ConfigStore {
   constructor(private readonly projectRoot: string) {}
   private async folder(create = false): Promise<string> {
     const root = await fs.realpath(this.projectRoot);
-    return directory(await directory(root, '.ohmate', create), 'agent', create);
+    return directory(await directory(root, '.quallens', create), 'agent', create);
   }
   async read(): Promise<ProjectAgentConfig> {
     const existing = await this.existing();
@@ -241,7 +241,7 @@ export class ConfigStore {
     let handle: Awaited<ReturnType<typeof fs.open>>;
     try {
       const folder = await directory(await fs.realpath(this.projectRoot), '.idea', false);
-      const file = path.join(folder, 'ohmate.xml'), stat = await fs.lstat(file);
+      const file = path.join(folder, 'quallens.xml'), stat = await fs.lstat(file);
       if (stat.isSymbolicLink()) throw Error('CONFIG_SYMLINK');
       if (!stat.isFile() || stat.size > 256 * 1024) throw Error('CONFIG_XML_SIZE');
       handle = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
@@ -250,7 +250,7 @@ export class ConfigStore {
       const bytes = await handle.readFile();
       if (bytes.length > 256 * 1024) throw Error('CONFIG_XML_SIZE');
       const legacy = migrateLegacyOptions(legacyXmlOptions(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
-      return { ...legacy, migration: { source: 'idea/ohmate.xml', contentHash: createHash('sha256').update(bytes).digest('hex') } };
+      return { ...legacy, migration: { source: 'idea/quallens.xml', contentHash: createHash('sha256').update(bytes).digest('hex') } };
     } catch { throw Error('CONFIG_XML: 旧配置无法迁移，原 XML 已保留'); }
     finally { await handle.close(); }
   }

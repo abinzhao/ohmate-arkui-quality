@@ -17,7 +17,7 @@ export interface ArkParser {
 export function discoverParser(explicit?: string): ArkParser {
   const studio = process.env.DEVECO_HOME || (process.platform === 'darwin' ? '/Applications/DevEco-Studio.app/Contents' : '');
   const candidates = [
-    explicit, process.env.OHMATE_ARKTS_PARSER,
+    explicit, process.env.QUALLENS_ARKTS_PARSER,
     process.env.DEVECO_SDK_HOME && path.join(process.env.DEVECO_SDK_HOME, 'default/openharmony/ets/build-tools/ets-loader/node_modules/typescript'),
     studio && path.join(studio, 'sdk/default/openharmony/ets/build-tools/ets-loader/node_modules/typescript'),
     studio && path.join(studio, 'tools/arktsdoc/node_modules/typescript'),

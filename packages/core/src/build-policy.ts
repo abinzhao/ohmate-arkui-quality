@@ -1,7 +1,7 @@
 import JSON5 from 'json5';
-import { stableHash } from '@ohmate/contracts';
+import { stableHash } from '@quallens/contracts';
 
-export const DEBUG_KIT_PACKAGE = '@ohmate/debug-kit';
+export const DEBUG_KIT_PACKAGE = '@quallens/debug-kit';
 export interface BuildPolicy {
   schemaVersion: '1.0'; product: string; buildMode: string; request: 'auto' | 'on' | 'off';
   qualityEnabled: boolean; integrated: boolean; production: boolean; kitEnabled: boolean;
@@ -22,7 +22,7 @@ export function buildPolicy(text: string, product: string, buildMode: string, re
   const products = kit.productionProducts ?? config.productionProducts ?? [];
   if (!Array.isArray(products) || products.length > 64 || products.some(p => typeof p !== 'string' || !p.trim()))
     throw Error('CONFIG: productionProducts');
-  if (!['auto', 'on', 'off'].includes(request)) throw Error('ENVIRONMENT: OHMATE_DEBUG_KIT 仅接受 auto/on/off');
+  if (!['auto', 'on', 'off'].includes(request)) throw Error('ENVIRONMENT: QUALLENS_DEBUG_KIT 仅接受 auto/on/off');
   if (!['debug', 'release', 'test'].includes(buildMode))
     throw Error('BUILD_MODE: Kit仅支持明确debug/release/test模式');
   const production = buildMode === 'release' || products.includes(product);
@@ -45,7 +45,7 @@ export function transformKitModule(policy: BuildPolicy, profile: Record<string, 
   function patch(option: Record<string, any>) {
     option.arkOptions ??= {};
     const ark = option.arkOptions;
-    ark.buildProfileFields = { ...ark.buildProfileFields, OHMATE_DEBUG_KIT: policy.kitEnabled };
+    ark.buildProfileFields = { ...ark.buildProfileFields, QUALLENS_DEBUG_KIT: policy.kitEnabled };
     if (!policy.kitEnabled) {
       ark.branchElimination = true;
       if (ark.runtimeOnly?.packages)

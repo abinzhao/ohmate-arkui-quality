@@ -1,4 +1,4 @@
-import { queryFaultRules, type KnowledgeIndex } from '@ohmate/core';
+import { queryFaultRules, type KnowledgeIndex } from '@quallens/core';
 
 /** 工作台只读查询；执行仍由ProjectRuntime及其宿主审批完成。 */
 export class WorkbenchQueries {

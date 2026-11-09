@@ -1,6 +1,6 @@
-# OHMate CLI 使用指南
+# QualLens CLI 使用指南
 
-适用于 OHMate 0.1.0。
+适用于 QualLens 0.1.0。
 
 ## 1. 环境要求
 
@@ -14,9 +14,9 @@
 在发行文件所在目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./ohmate-cli-0.1.0.tgz
-ohmate --version
-ohmate --help
+npm install --global --ignore-scripts ./quallens-cli-0.1.0.tgz
+quallens --version
+quallens --help
 ```
 
 安装包包含完整运行资源，不需要检出源码，也不会在安装时联网下载其他依赖。确保 npm 全局 bin 目录在 `PATH` 中。
@@ -24,20 +24,20 @@ ohmate --help
 升级时安装新的 TGZ 覆盖旧版本。卸载：
 
 ```sh
-npm uninstall --global @ohmate/cli
+npm uninstall --global @quallens/cli
 ```
 
 ## 3. 快速开始
 
 ```sh
-ohmate doctor --project "/path/to/project"
-ohmate environment check --project "/path/to/project"
-ohmate scan --project "/path/to/project"
-ohmate diagnose --project "/path/to/project"
-ohmate docs search "ArkUI 状态管理"
+quallens doctor --project "/path/to/project"
+quallens environment check --project "/path/to/project"
+quallens scan --project "/path/to/project"
+quallens diagnose --project "/path/to/project"
+quallens docs search "ArkUI 状态管理"
 ```
 
-`ohmate doctor` 检查 Node、DevEco CLI、SDK 和工程识别状态。缺少依赖时按提示安装；OHMate 不修改全局 PATH、npm、Studio 或 SDK。
+`quallens doctor` 检查 Node、DevEco CLI、SDK 和工程识别状态。缺少依赖时按提示安装；QualLens 不修改全局 PATH、npm、Studio 或 SDK。
 
 ## 4. 公共参数
 
@@ -64,9 +64,9 @@ ohmate docs search "ArkUI 状态管理"
 ### 5.1 代码检查
 
 ```sh
-ohmate scan --project "/path/to/project"
-ohmate scan --project "/path/to/project" --file "entry/src/main/ets/pages/Index.ets"
-ohmate scan --project "/path/to/project" --format json
+quallens scan --project "/path/to/project"
+quallens scan --project "/path/to/project" --file "entry/src/main/ets/pages/Index.ets"
+quallens scan --project "/path/to/project" --format json
 ```
 
 结果包含文件、范围、规则、说明、建议和证据。支持安全修复的规则会附带修复计划。
@@ -74,9 +74,9 @@ ohmate scan --project "/path/to/project" --format json
 ### 5.2 修复预览与应用
 
 ```sh
-ohmate fix preview --project "/path/to/project" --file "entry/src/main/ets/pages/Index.ets"
-ohmate fix apply --project "/path/to/project" --file "entry/src/main/ets/pages/Index.ets"
-ohmate fix revert --project "/path/to/project" --file "entry/src/main/ets/pages/Index.ets"
+quallens fix preview --project "/path/to/project" --file "entry/src/main/ets/pages/Index.ets"
+quallens fix apply --project "/path/to/project" --file "entry/src/main/ets/pages/Index.ets"
+quallens fix revert --project "/path/to/project" --file "entry/src/main/ets/pages/Index.ets"
 ```
 
 `fix` 只处理当前文件中的安全修复计划：
@@ -84,16 +84,16 @@ ohmate fix revert --project "/path/to/project" --file "entry/src/main/ets/pages/
 - 每次执行前重新扫描并核对文件内容哈希；
 - 按从后往前应用，拒绝重叠修改；
 - `apply` / `revert` 默认只返回计划，必须加 `--apply` 并在真实终端批准；
-- 备份写入 `.ohmate/fix-backups`，最多保留 20 份；
+- 备份写入 `.quallens/fix-backups`，最多保留 20 份；
 - 源码已经变化时拒绝执行。
 
 ### 5.3 故障分析
 
 ```sh
-ohmate analyze --kind crash --input "/path/to/faultlog.txt"
-ohmate analyze --kind crash --input "/path/to/faultlog.txt" --no-model
-ohmate analyze --kind diagnostics --input "/path/to/log.txt"
-ohmate analyze --kind build --input "/path/to/build.log"
+quallens analyze --kind crash --input "/path/to/faultlog.txt"
+quallens analyze --kind crash --input "/path/to/faultlog.txt" --no-model
+quallens analyze --kind diagnostics --input "/path/to/log.txt"
+quallens analyze --kind build --input "/path/to/build.log"
 ```
 
 Crash 结果包含日志事实、可能机制、八字段复现报告和证据缺口。`--no-model` 只使用确定性规则。
@@ -101,9 +101,9 @@ Crash 结果包含日志事实、可能机制、八字段复现报告和证据�
 ### 5.4 统一诊断
 
 ```sh
-ohmate diagnose --project "/path/to/project"
-ohmate diagnose --project "/path/to/project" --input "/path/to/faultlog.txt"
-ohmate diagnose --project "/path/to/project" --artifact trace --artifact-input "diagnostics/app.htrace"
+quallens diagnose --project "/path/to/project"
+quallens diagnose --project "/path/to/project" --input "/path/to/faultlog.txt"
+quallens diagnose --project "/path/to/project" --artifact trace --artifact-input "diagnostics/app.htrace"
 ```
 
 `diagnose` 固定按无模型执行：工程上下文、静态扫描、资源生命周期、依赖质量，并按输入追加变更影响、崩溃日志或深度分析。结果标记覆盖、发现、证据和缺口。
@@ -111,11 +111,11 @@ ohmate diagnose --project "/path/to/project" --artifact trace --artifact-input "
 ### 5.5 深度分析
 
 ```sh
-ohmate deep sourcemap --project "/path/to/project" --input "diagnostics/crash.log" --map "build/default/intermediates/sourceMap.json"
-ohmate deep freeze --project "/path/to/project" --input "diagnostics/appfreeze.txt"
-ohmate deep fd --project "/path/to/project" --input "diagnostics/fd.txt"
-ohmate deep heap --project "/path/to/project" --input "diagnostics/heap.rawheap"
-ohmate deep trace --project "/path/to/project" --input "diagnostics/app.htrace"
+quallens deep sourcemap --project "/path/to/project" --input "diagnostics/crash.log" --map "build/default/intermediates/sourceMap.json"
+quallens deep freeze --project "/path/to/project" --input "diagnostics/appfreeze.txt"
+quallens deep fd --project "/path/to/project" --input "diagnostics/fd.txt"
+quallens deep heap --project "/path/to/project" --input "diagnostics/heap.rawheap"
+quallens deep trace --project "/path/to/project" --input "diagnostics/app.htrace"
 ```
 
 输入文件必须是工程内的普通文件。缺失符号、映射、采样或时间信息时，结果会明确标记为不完整。
@@ -123,11 +123,11 @@ ohmate deep trace --project "/path/to/project" --input "diagnostics/app.htrace"
 ### 5.6 资料与规则
 
 ```sh
-ohmate docs search "AppFreeze 日志规格"
-ohmate docs catalog --source builtin
-ohmate docs read <文档ID> --source builtin
-ohmate rules catalog
-ohmate rules read <规则ID>
+quallens docs search "AppFreeze 日志规格"
+quallens docs catalog --source builtin
+quallens docs read <文档ID> --source builtin
+quallens rules catalog
+quallens rules read <规则ID>
 ```
 
 资料和规则结果带来源、版本范围和内容哈希。
@@ -135,14 +135,14 @@ ohmate rules read <规则ID>
 ### 5.7 质量治理
 
 ```sh
-ohmate govern impact --project "/path/to/project" --changed "entry/src/main/ets/pages/Index.ets"
-ohmate govern tests --project "/path/to/project" --changed "entry/src/main/ets/pages/Index.ets" --report "reports/junit.xml"
-ohmate govern privacy --project "/path/to/project"
-ohmate govern size --project "/path/to/project"
-ohmate govern dependencies --project "/path/to/project"
-ohmate govern accessibility --project "/path/to/project"
-ohmate govern lifecycle --project "/path/to/project"
-ohmate govern power --project "/path/to/project"
+quallens govern impact --project "/path/to/project" --changed "entry/src/main/ets/pages/Index.ets"
+quallens govern tests --project "/path/to/project" --changed "entry/src/main/ets/pages/Index.ets" --report "reports/junit.xml"
+quallens govern privacy --project "/path/to/project"
+quallens govern size --project "/path/to/project"
+quallens govern dependencies --project "/path/to/project"
+quallens govern accessibility --project "/path/to/project"
+quallens govern lifecycle --project "/path/to/project"
+quallens govern power --project "/path/to/project"
 ```
 
 八类治理均为只读分析。报告只给出静态证据和缺口，不替代真实测试、设备交互或功耗测量。
@@ -150,10 +150,10 @@ ohmate govern power --project "/path/to/project"
 ### 5.8 工程接入、同步与构建
 
 ```sh
-ohmate init --project "/path/to/project"
-ohmate init --project "/path/to/project" --apply
-ohmate sync --project "/path/to/project" --product default --mode debug
-ohmate build --project "/path/to/project" --product default --mode debug
+quallens init --project "/path/to/project"
+quallens init --project "/path/to/project" --apply
+quallens sync --project "/path/to/project" --product default --mode debug
+quallens build --project "/path/to/project" --product default --mode debug
 ```
 
 `init` 默认只展示计划；`--apply` 需要真实终端批准。可用 `--plan-hash` 防止计划漂移。同步和构建只影响本次请求的产品与构建模式。
@@ -161,11 +161,11 @@ ohmate build --project "/path/to/project" --product default --mode debug
 ### 5.9 设备与日志
 
 ```sh
-ohmate device list
-ohmate emulator list
-ohmate emulator start --name "设备名称"
-ohmate emulator stop --name "设备名称"
-ohmate logs --device "<设备ID>" --bundle "com.example.app"
+quallens device list
+quallens emulator list
+quallens emulator start --name "设备名称"
+quallens emulator stop --name "设备名称"
+quallens logs --device "<设备ID>" --bundle "com.example.app"
 ```
 
 只接受已连接设备或已有模拟器实例。日志默认最近 60 秒、最多 200 条；上限 2000 条 / 256 KiB；`follow` 最多 300 秒。空日志不证明没有故障。
@@ -173,9 +173,9 @@ ohmate logs --device "<设备ID>" --bundle "com.example.app"
 ### 5.10 报告与 Agent
 
 ```sh
-ohmate report summary --input "run.json"
-ohmate agent --project "/path/to/project" --prompt "分析当前检查结果"
-ohmate agent --project "/path/to/project" --events
+quallens report summary --input "run.json"
+quallens agent --project "/path/to/project" --prompt "分析当前检查结果"
+quallens agent --project "/path/to/project" --events
 ```
 
 Agent 需要模型配置。没有模型时仍可使用 `scan`、`diagnose`、`docs`、`rules` 和 `deep`。
@@ -184,20 +184,20 @@ Agent 需要模型配置。没有模型时仍可使用 `scan`、`diagnose`、`do
 
 带副作用的命令先展示动作、对象、请求 ID 和有效期。批准必须输入当次请求 ID；管道、重定向和外部 Agent 不能自动批准。
 
-OHMate 不提供任意 Shell 执行，不自动写业务源码（安全修复除外），不跨文件修复，不自动提交或推送。
+QualLens 不提供任意 Shell 执行，不自动写业务源码（安全修复除外），不跨文件修复，不自动提交或推送。
 
 ## 7. 配置
 
-共享配置位于工程 `.ohmate/agent/config.json`。常用环境变量：
+共享配置位于工程 `.quallens/agent/config.json`。常用环境变量：
 
 | 环境变量 | 用途 |
 |---|---|
-| `OHMATE_NODE` | 显式 Node 可执行文件 |
-| `OHMATE_DEVECO_CLI` | 显式 DevEco CLI |
+| `QUALLENS_NODE` | 显式 Node 可执行文件 |
+| `QUALLENS_DEVECO_CLI` | 显式 DevEco CLI |
 | `DEVECO_HOME` | DevEco 宿主目录 |
 | `DEVECO_SDK_HOME` | HarmonyOS SDK |
 | `DEEPSEEK_API_KEY` | 可选 DeepSeek 凭据，仅在调用时读取 |
-| `OHMATE_AI_DEFAULT` | 设置 `on` / `off` 覆盖默认模型策略 |
+| `QUALLENS_AI_DEFAULT` | 设置 `on` / `off` 覆盖默认模型策略 |
 
 模型配置示例：
 
@@ -220,10 +220,10 @@ OHMate 不提供任意 Shell 执行，不自动写业务源码（安全修复除
 
 ## 8. 数据与隐私
 
-- 质量报告：`.ohmate/runs/`，最多 100 份。
-- 深度分析输出：`.ohmate/analysis/`，最多 32 次 / 512 MiB。
-- 修复备份：`.ohmate/fix-backups/`，最多 20 份。
-- 工程记忆与规则：`.ohmate/agent/`。
+- 质量报告：`.quallens/runs/`，最多 100 份。
+- 深度分析输出：`.quallens/analysis/`，最多 32 次 / 512 MiB。
+- 修复备份：`.quallens/fix-backups/`，最多 20 份。
+- 工程记忆与规则：`.quallens/agent/`。
 - 默认不上传源码、日志或报告；配置远程模型后，脱敏上下文会发送到所选服务。
 
 ## 9. 故障排查
@@ -234,7 +234,7 @@ OHMate 不提供任意 Shell 执行，不自动写业务源码（安全修复除
 
 **找不到 DevEco CLI 或 SDK**
 
-执行 `ohmate doctor`，按提示设置 `OHMATE_DEVECO_CLI`、`DEVECO_HOME` 或 `DEVECO_SDK_HOME`。
+执行 `quallens doctor`，按提示设置 `QUALLENS_DEVECO_CLI`、`DEVECO_HOME` 或 `DEVECO_SDK_HOME`。
 
 **工程未被识别**
 
@@ -242,7 +242,7 @@ OHMate 不提供任意 Shell 执行，不自动写业务源码（安全修复除
 
 **结果不完整**
 
-查看 `missing`、`coverage` 和 `gaps`。缺失解析器、SDK、符号、设备或证据时，OHMate 不会补造结论。
+查看 `missing`、`coverage` 和 `gaps`。缺失解析器、SDK、符号、设备或证据时，QualLens 不会补造结论。
 
 **无法批准**
 

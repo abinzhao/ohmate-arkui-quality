@@ -1,14 +1,14 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { contentHash, type ArtifactReference } from '@ohmate/contracts';
-import { redact } from '@ohmate/core';
+import { contentHash, type ArtifactReference } from '@quallens/contracts';
+import { redact } from '@quallens/core';
 import { isMissing, managedDirectory, readBounded, storageId } from './files.js';
 import { ResourceLocks } from './locks.js';
 
 export class ArtifactStore {
   private readonly segments: string[];
   constructor(private readonly projectRoot: string, threadId: string) {
-    this.segments = ['.ohmate', 'agent', 'threads', storageId(threadId), 'artifacts'];
+    this.segments = ['.quallens', 'agent', 'threads', storageId(threadId), 'artifacts'];
   }
   async put(text: string): Promise<ArtifactReference> {
     // Store the complete publishable observation, never credentials or hidden model reasoning.

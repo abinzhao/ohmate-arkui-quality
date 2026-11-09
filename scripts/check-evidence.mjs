@@ -11,13 +11,13 @@ const option = (name, fallback) => {
   return index >= 0 && args[index + 1] ? args[index + 1] : fallback;
 };
 const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
-const evidenceDir = path.resolve(option('evidence', path.join(root, 'packages/OHMateDebugKit/validation/evidence')));
-const pluginPath = path.resolve(option('plugin', path.join(root, `adapters/deveco/build/distributions/ohmate-deveco-plugin-${version}.zip`)));
-const harPath = path.resolve(option('har', path.join(root, 'build/node/ohmate-debug-kit.har')));
-const cliPath = path.resolve(option('cli', path.join(root, `dist/ohmate-${version}/ohmate-cli-${version}.tgz`)));
+const evidenceDir = path.resolve(option('evidence', path.join(root, 'packages/QualLensDebugKit/validation/evidence')));
+const pluginPath = path.resolve(option('plugin', path.join(root, `adapters/deveco/build/distributions/quallens-deveco-plugin-${version}.zip`)));
+const harPath = path.resolve(option('har', path.join(root, 'build/node/quallens-debug-kit.har')));
+const cliPath = path.resolve(option('cli', path.join(root, `dist/quallens-${version}/quallens-cli-${version}.tgz`)));
 const hostFile = path.join(evidenceDir, 'host-acceptance.json');
 const liveFile = path.join(evidenceDir, 'live-providers.json');
-export const HOST_EVIDENCE_SCHEMA = 'ohmate.host-evidence/2';
+export const HOST_EVIDENCE_SCHEMA = 'quallens.host-evidence/2';
 export const HOST_ITEMS = ['stream-refresh', 'approval-during-stream', 'cancel-stops-delta',
   'result-replaces-delta', 'protocol-2.1-rejects-old', 'presentation-matrix'];
 const hash = file => {
@@ -46,7 +46,7 @@ function writeTemplate() {
     items: HOST_ITEMS.map((id, index) => ({ id, order: index + 1, status: 'unverified',
       evidence: [], reason: '未在隔离 DevEco 执行' }))
   };
-  const live = { schemaVersion: 'ohmate.live-evidence/1', generatedAt: new Date().toISOString(),
+  const live = { schemaVersion: 'quallens.live-evidence/1', generatedAt: new Date().toISOString(),
     runs: ['deepseek'].map(provider => ({ provider, status: 'skipped', executedAt: null,
       durationMs: null, errorCode: null, usageObserved: false, reason: '未配置凭据' })) };
   for (const [file, data] of [[hostFile, host], [liveFile, live]]) {
@@ -81,7 +81,7 @@ function checkHost() {
 }
 function checkLive() {
   const data = readJson(liveFile);
-  if (!data || data.schemaVersion !== 'ohmate.live-evidence/1')
+  if (!data || data.schemaVersion !== 'quallens.live-evidence/1')
     return ['missing or invalid live evidence', ['missing or invalid live evidence']];
   const runs = Array.isArray(data.runs) ? data.runs : [], issues = [];
   let successes = 0;

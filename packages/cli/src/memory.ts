@@ -1,4 +1,4 @@
-import { ConfigStore, ProjectMemory, projectLearnings, redactValue } from '@ohmate/agent-runtime';
+import { ConfigStore, ProjectMemory, projectLearnings, redactValue } from '@quallens/agent-runtime';
 import type { CliHost } from './host.js';
 import { integer, type Command } from './arguments.js';
 import { outcome, type CliIO } from './io.js';

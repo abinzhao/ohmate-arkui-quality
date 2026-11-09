@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "quallens.reviewer-record/1",
+  "suiteId": "quallens-self-acceptance",
+  "suiteHash": "807752697e21c038cf3e7a0530441a799e53531f2095d03b95df1d9e2a188110",
+  "reviewerId": "",
+  "reviewerRole": "",
+  "independent": false,
+  "reviewMode": "independent",
+  "reviewedAt": "",
+  "conflictOfInterest": "",
+  "method": "",
+  "datasets": [
+    {
+      "id": "arkui",
+      "reviewedCases": 0,
+      "totalCases": 6,
+      "findingsVerified": 0,
+      "falsePositives": 0,
+      "disagreements": []
+    },
+    {
+      "id": "crash",
+      "reviewedCases": 0,
+      "totalCases": 14,
+      "findingsVerified": 0,
+      "falsePositives": 0,
+      "disagreements": []
+    },
+    {
+      "id": "harmony",
+      "reviewedCases": 0,
+      "totalCases": 6,
+      "findingsVerified": 0,
+      "falsePositives": 0,
+      "disagreements": []
+    }
+  ],
+  "truthHash": "",
+  "officialEligible": false,
+  "signature": ""
+}

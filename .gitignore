@@ -4,7 +4,7 @@
 .hvigor/
 .gradle/
 .kotlin/
-.ohmate/
+.quallens/
 .test/
 .preview/
 build/
@@ -42,34 +42,26 @@ coverage/
 test-results/
 playwright-report/
 
-# One-off tests and acceptance evidence. The persistent Harmony verification
-# consumer and instrument tests live in packages/OHMateDebugKit.
-tests/
-__tests__/
-fixtures/
-demo/
-demos/
-**/src/test/
-*.test.*
-*.spec.*
-!/packages/OHMateDebugKit/debugkit/src/ohosTest/**/*.test.ets
+# One-off acceptance scratch data. Persistent tests live in tests/ and
+# packages/QualLensDebugKit/validation/; docs live in docs/.
 /acceptance/
 /evidence/
 /.acceptance/
 /.evidence/
 /.tech-proposal/
-packages/OHMateDebugKit/validation/device-evidence/
-*.md
-!/README.md
-!/OHMate技术方案.md
-!/OHMate里程碑计划.md
-!/OHMate产品设计.md
-!/OHMate验收报告.md
-!AGENTS.md
-!LICENSE.md
-!NOTICE.md
-!/packages/cli/README.md
-!/docs/user/*.md
+packages/QualLensDebugKit/validation/device-evidence/
+packages/QualLensDebugKit/validation/acceptance/dataset/report.md
+
+# Signing and credential material must never be committed.
+*.p12
+*.cer
+*.p7b
+*.jks
+*.keystore
+*.key
+*.pem
+.env
+.env.*
 
 # Keep only tools needed to build, check, package and install the product.
 /scripts/*
@@ -82,6 +74,15 @@ packages/OHMateDebugKit/validation/device-evidence/
 !/scripts/check-boundaries.mjs
 !/scripts/check-repository.mjs
 !/scripts/check-evidence.mjs
+!/scripts/check-secrets.mjs
+!/scripts/check-licenses.mjs
+!/scripts/test-all.mjs
+!/scripts/benchmark-runtime.mjs
+!/scripts/generate-large-fixture.mjs
+!/scripts/benchmark-large.mjs
+!/scripts/soak-large.mjs
+!/scripts/prepare-independent-review.mjs
+!/scripts/audit-independent-review.mjs
 !/scripts/ci-gate.mjs
 !/scripts/clean.mjs
 !/scripts/gradle.mjs

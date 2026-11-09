@@ -1,10 +1,10 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { contentHash, type QualityRun } from '@ohmate/contracts';
-import { redact } from '@ohmate/core';
+import { contentHash, type QualityRun } from '@quallens/contracts';
+import { redact } from '@quallens/core';
 import { atomicText, managedDirectory, readBounded } from '../storage/files.js';
 
-const DIRECTORY = ['.ohmate', 'agent', 'knowledge'];
+const DIRECTORY = ['.quallens', 'agent', 'knowledge'];
 const MAX_RECORDS = 100;
 const MAX_ANALYZE_RECORDS = 40;
 const MAX_RECORD_BYTES = 128 * 1024;

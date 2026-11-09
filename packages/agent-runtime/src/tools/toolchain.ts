@@ -1,11 +1,11 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { CORE_VERSION, contentHash, stableHash, type ToolDescriptor, type TextSnapshot } from '@ohmate/contracts';
-import { projectContext, readIntegrationFile, redact, executeTask, deepOperations, governanceOperations } from '@ohmate/core';
+import { CORE_VERSION, contentHash, stableHash, type ToolDescriptor, type TextSnapshot } from '@quallens/contracts';
+import { projectContext, readIntegrationFile, redact, executeTask, deepOperations, governanceOperations } from '@quallens/core';
 import { redactValue } from '../providers/decision.js';
 import { ProcessRunner, ToolchainResolver, EnvironmentInstaller, prepareBuild, verifyBuild, executeBuild, fileIdentity,
   parseDeviceList, discoverLocalDocs, executeLocalDocs, scaffoldPreview, HeavyAnalysis, heavyOperations,
-  type HeavyOperation, type ScaffoldOptions, type Capability, type BuildSelection } from '@ohmate/toolchain';
+  type HeavyOperation, type ScaffoldOptions, type Capability, type BuildSelection } from '@quallens/toolchain';
 import { ConfigStore } from '../storage/config.js';
 import { ToolRegistry, type ToolBinding, type ToolHandler } from './registry.js';
 import { SourceReader, sourcePath } from './source.js';
@@ -213,11 +213,11 @@ export class ToolchainService {
   }
   private async integrationIdentity(): Promise<string> {
     const source = await readIntegrationFile(this.root, 'hvigorfile.ts');
-    const receipt = await readIntegrationFile(this.root, '.ohmate/integration.json');
+    const receipt = await readIntegrationFile(this.root, '.quallens/integration.json');
     if (!source) throw Error('INTEGRATION_REQUIRED');
     if (receipt) {
       const record = JSON.parse(receipt);
-      const installed = await readIntegrationFile(this.root, '.ohmate/hvigor-plugin.cjs');
+      const installed = await readIntegrationFile(this.root, '.quallens/hvigor-plugin.cjs');
       if (!installed || record.schemaVersion !== '1.0' || record.version !== CORE_VERSION ||
         record.packageHash !== contentHash(installed) || typeof record.importBlock !== 'string' || !record.importBlock ||
         typeof record.entryBlock !== 'string' || !record.entryBlock || !source.includes(record.importBlock) || !source.includes(record.entryBlock))
@@ -225,8 +225,8 @@ export class ToolchainService {
       return stableHash([source, receipt, contentHash(installed)]);
     }
     // The product's own consumer uses a source-controlled direct import, with no managed receipt.
-    const match = /import\s*\{\s*ohmateQuality\s*\}\s*from\s*['"]([^'"]+)['"]/.exec(source);
-    if (!this.bundledPlugin || !match || !/plugins\s*:\s*\[\s*ohmateQuality\(\)\s*\]/.test(source))
+    const match = /import\s*\{\s*quallensQuality\s*\}\s*from\s*['"]([^'"]+)['"]/.exec(source);
+    if (!this.bundledPlugin || !match || !/plugins\s*:\s*\[\s*quallensQuality\(\)\s*\]/.test(source))
       throw Error('INTEGRATION_REQUIRED: 请先应用质量接入计划');
     const imported = await fs.realpath(path.resolve(this.root, match[1]));
     const actual = await fileIdentity(imported), bundled = await fileIdentity(this.bundledPlugin);

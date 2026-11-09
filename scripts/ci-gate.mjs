@@ -7,13 +7,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const entry = path.join(root, 'build/node/ohmate.mjs');
+const entry = path.join(root, 'build/node/quallens.mjs');
 if (!existsSync(entry)) {
-  console.error('CI_GATE: 缺少 build/node/ohmate.mjs；请先执行 pnpm build:node，或使用发行 TGZ 的 runtime 入口。');
+  console.error('CI_GATE: 缺少 build/node/quallens.mjs；请先执行 pnpm build:node，或使用发行 TGZ 的 runtime 入口。');
   process.exit(1);
 }
 const project = path.resolve(process.argv[2] ?? process.cwd());
-const output = process.argv[3] ?? path.join(project, '.ohmate/ci');
+const output = process.argv[3] ?? path.join(project, '.quallens/ci');
 const result = spawnSync(process.execPath,
   [entry, 'ci', '--project', project, '--output', output, '--format', 'json'], { stdio: 'inherit' });
 process.exit(result.status ?? 1);

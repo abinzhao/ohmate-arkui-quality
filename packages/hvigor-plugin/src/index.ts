@@ -1,13 +1,13 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { executeTask, discoverFiles, projectContext, sarif, markdownReport, escapeHtml, RULE_VERSION, renderDocsOutputs, type DocsData } from '@ohmate/core';
-import { CORE_VERSION, SCHEMA_VERSION, stableHash, contentHash, type QualityRun } from '@ohmate/contracts';
-import { discoverParser, qualityTaskContext, loadFaultRuleLibrary, renderFaultRulesMarkdown } from '@ohmate/core';
+import { executeTask, discoverFiles, projectContext, sarif, markdownReport, escapeHtml, RULE_VERSION, renderDocsOutputs, type DocsData } from '@quallens/core';
+import { CORE_VERSION, SCHEMA_VERSION, stableHash, contentHash, type QualityRun } from '@quallens/contracts';
+import { discoverParser, qualityTaskContext, loadFaultRuleLibrary, renderFaultRulesMarkdown } from '@quallens/core';
 import { verifyExamples } from './examples.js';
 import { registerKitPolicy } from './kit-policy.js';
 export { verifyExamples, exampleCompilePlan, attributeExampleBuild } from './examples.js';
-export { integrationPlan } from '@ohmate/core';
+export { integrationPlan } from '@quallens/core';
 export { applyIntegration } from './integration.js';
 
 /** 仅列出已核对的 Hvigor 公开接口；发行包不捆绑或复制 SDK 类型。 */
@@ -27,11 +27,11 @@ interface BuildContext {
   getCurrentProduct(): { getProductName(): string }; getBuildMode(): string;
   targets?(callback: (target: { getTargetName(): string }) => void): void;
 }
-export function ohmateQuality(options: {
+export function quallensQuality(options: {
   required?: boolean; verifyExamples?: boolean; product?: string; buildMode?: string; targetApi?: number;
 } = {}) {
   return {
-    pluginId: 'io.ohmate.quality.build',
+    pluginId: 'io.quallens.quality.build',
     apply(node: QualityNode) {
       const root = node.getNodeDir().filePath;
       // 注册在扫描之后以保留已有消费者任务顺序，配置回调仍早于依赖收集。
@@ -47,7 +47,7 @@ export function ohmateQuality(options: {
         if (!product) throw Error('PRODUCT: 请明确选择产品');
         if (!context.buildModes.includes(buildMode)) throw Error('BUILD_MODE: 不在真实工程支持范围');
         const snapshots = await discoverFiles(root);
-        const output = path.join(root, '.ohmate/reports');
+        const output = path.join(root, '.quallens/reports');
         await fs.mkdir(output, { recursive: true });
         const parser = discoverParser();
         // Source hashes alone cannot validate resource/dependency reports. Recollect all static inputs before reuse.
@@ -73,7 +73,7 @@ export function ohmateQuality(options: {
               previous.projectId === context.projectId) run = previous;
           }
         } catch { /* 不存在或损坏的缓存重查。 */ }
-        if (run) console.log(`OHMate UP-TO-DATE ${type} ${key}`);
+        if (run) console.log(`QualLens UP-TO-DATE ${type} ${key}`);
         else {
           run = scanCandidate ?? await executeTask(type, { projectRoot: root, files: snapshots.files, product: product.name });
           run.environment.buildMode = buildMode;
@@ -93,8 +93,8 @@ export function ohmateQuality(options: {
         const failures = [...run.errors, ...run.missing, ...run.findings.filter(f => f.severity === 'high').map(f => f.message)];
         if (run.status !== 'completed' && !failures.length) failures.push(run.status);
         await fs.writeFile(path.join(output, `${type}.junit.xml`),
-          `<?xml version="1.0" encoding="UTF-8"?><testsuite name="OHMate ${type}" tests="1" failures="${failures.length ? 1 : 0}">` +
-          `<testcase name="${type}" classname="OHMate">${failures.length ?
+          `<?xml version="1.0" encoding="UTF-8"?><testsuite name="QualLens ${type}" tests="1" failures="${failures.length ? 1 : 0}">` +
+          `<testcase name="${type}" classname="QualLens">${failures.length ?
             `<failure message="Quality gate">${escapeHtml(failures.join('\n'))}</failure>` : ''}</testcase></testsuite>`);
         if (type === 'scan') await fs.writeFile(path.join(output, 'scan.sarif'), JSON.stringify(sarif(run, snapshots.files), null, 2));
         if (type === 'docs') {
@@ -114,18 +114,18 @@ export function ohmateQuality(options: {
         if (options.required !== false && (run.status !== 'completed' || run.findings.some(f => f.severity === 'high')))
           throw Error(`QUALITY: ${run.status}，${run.findings.length} 条风险，报告 ${output}`);
       }
-      node.registerTask({ name: 'ohmateScan', run: () => execute('scan') });
-      node.registerTask({ name: 'ohmateDocs', run: () => execute('docs') });
-      node.registerTask({ name: 'ohmateVerifyExamples', run: () => execute('docs', true) });
-      node.registerTask({ name: 'ohmateFaultRules', run: async () => {
-        const library = await loadFaultRuleLibrary(root), output = path.join(root, '.ohmate/reports');
+      node.registerTask({ name: 'quallensScan', run: () => execute('scan') });
+      node.registerTask({ name: 'quallensDocs', run: () => execute('docs') });
+      node.registerTask({ name: 'quallensVerifyExamples', run: () => execute('docs', true) });
+      node.registerTask({ name: 'quallensFaultRules', run: async () => {
+        const library = await loadFaultRuleLibrary(root), output = path.join(root, '.quallens/reports');
         await fs.mkdir(output, { recursive: true });
         await fs.writeFile(path.join(output, 'fault-rules.json'), JSON.stringify(library, null, 2) + '\n');
         await fs.writeFile(path.join(output, 'fault-rules.md'), renderFaultRulesMarkdown(library));
       } });
       const kit = registerKitPolicy(node);
       qualityEnabled = kit.qualityEnabled;
-      node.registerTask({ name: 'ohmateQuality', dependencies: ['ohmateScan', options.verifyExamples ? 'ohmateVerifyExamples' : 'ohmateDocs'],
+      node.registerTask({ name: 'quallensQuality', dependencies: ['quallensScan', options.verifyExamples ? 'quallensVerifyExamples' : 'quallensDocs'],
         // 当前 Hvigor 声明允许函数，但实现只处理数组；挂到编译链最前端的公开根任务。
         postDependencies: options.required === false || !qualityEnabled ? [] : ['PreBuildApp'],
         run: async () => {} });
@@ -139,7 +139,7 @@ export function ohmateQuality(options: {
         // Hvigor target 任务延迟注册；公开 context 的 targets 在此刻已可用。
         for (const id of ['com.ohos.hap', 'com.ohos.har', 'com.ohos.hsp'])
           evaluated.getContext?.(id)?.targets?.(target => prebuild.push(`${target.getTargetName()}@PreBuild`));
-        if (prebuild.length) evaluated.registerTask({ name: 'ohmateQualityGate', dependencies: ['::ohmateQuality'],
+        if (prebuild.length) evaluated.registerTask({ name: 'quallensQualityGate', dependencies: ['::quallensQuality'],
           postDependencies: prebuild, run: async () => {} });
         }));
       }

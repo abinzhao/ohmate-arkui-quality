@@ -1,6 +1,6 @@
 import { stableHash, type ModelMessage, type ModelSnapshot, type ModelToolCall, type ModelToolSpec,
-  type QualityRun, type ModelCapabilities, type ToolResult } from '@ohmate/contracts';
-import { KnowledgeIndex } from '@ohmate/core';
+  type QualityRun, type ModelCapabilities, type ToolResult } from '@quallens/contracts';
+import { KnowledgeIndex } from '@quallens/core';
 import { validateDecision, redactValue, type AgentMessage, type AgentModel } from '../providers/decision.js';
 import { modelSnapshot } from '../providers/index.js';
 import { prepareInput, type AgentInput } from '../session/input.js';

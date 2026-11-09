@@ -3,12 +3,12 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { stableHash } from '@ohmate/contracts';
-import { readZipEntries, discoverParser } from '@ohmate/core';
+import { stableHash } from '@quallens/contracts';
+import { readZipEntries, discoverParser } from '@quallens/core';
 import type { KitBuildState, KitModuleState } from './kit-policy.js';
 
-const signatures = ['@ohmate/debug-kit', 'OHMATE_DEBUG_KIT_RUNTIME', 'OHMATE_DEBUG_KIT_RESOURCE',
-  'ohmate-issue-package', 'ohmate_debug_session', 'ohmate_vconsole'];
+const signatures = ['@quallens/debug-kit', 'QUALLENS_DEBUG_KIT_RUNTIME', 'QUALLENS_DEBUG_KIT_RESOURCE',
+  'quallens-issue-package', 'quallens_debug_session', 'quallens_vconsole'];
 const hash = (data: Buffer | string) => createHash('sha256').update(data).digest('hex');
 const behaviorChecks = ['no-entry', 'no-listener', 'no-preferences', 'no-collection', 'business-smoke'];
 export interface ArtifactFacts { contentHash: string; uncompressedBytes: number; policyIdentity: string }
@@ -18,7 +18,7 @@ export function inspectReleaseEntries(entries: { name: string; data: Buffer }[])
   if (!module || JSON.parse(module.data.toString('utf8')).app?.debug !== false) errors.push('产物debug字段不是false');
   if (!entries.some(e => e.name.endsWith('.abc'))) errors.push('缺少字节码');
   for (const entry of entries)
-    if (/ohmate[-_]runtime|ohmate[-_]vconsole/i.test(entry.name) ||
+    if (/quallens[-_]runtime|quallens[-_]vconsole/i.test(entry.name) ||
       signatures.some(s => entry.data.includes(Buffer.from(s)))) errors.push(`Kit残留: ${entry.name}`);
   return errors;
 }
@@ -56,12 +56,12 @@ async function checkedFile(root: string, relative: string, limit: number): Promi
 async function disassemble(abc: Buffer, output: string): Promise<string> {
   const home = process.env.DEVECO_SDK_HOME;
   const studio = process.env.DEVECO_HOME ?? (process.platform === 'darwin' ? '/Applications/DevEco-Studio.app/Contents' : undefined);
-  const candidates = [process.env.OHMATE_ARK_DISASM,
+  const candidates = [process.env.QUALLENS_ARK_DISASM,
     home ? path.join(home, 'default/openharmony/toolchains/ark_disasm') : undefined,
     studio ? path.join(studio, 'sdk/default/openharmony/toolchains/ark_disasm') : undefined];
   const tool = (await Promise.all(candidates.map(async p => p && await fs.stat(p).then(s => s.isFile(), () => false) ? p : undefined))).find(Boolean);
   if (!tool) throw Error('GUARD_DISASSEMBLER: 未发现当前SDK的ark_disasm');
-  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'ohmate-disasm-'));
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-disasm-'));
   try {
     const input = path.join(temp, 'input.abc'), target = path.join(temp, 'output.pa');
     await fs.writeFile(input, abc);
@@ -99,7 +99,7 @@ export async function verifyKitSources(state: KitBuildState): Promise<void> {
           if (ast.parseDiagnostics.length) throw Error(`GUARD_SOURCE_PARSE: ${path.relative(module.root, file)}`);
           for (const statement of ast.statements)
             if ([k.ImportDeclaration, k.ExportDeclaration].includes(statement.kind) &&
-              statement.moduleSpecifier?.text === '@ohmate/debug-kit')
+              statement.moduleSpecifier?.text === '@quallens/debug-kit')
               throw Error(`GUARD_STATIC_IMPORT: ${path.relative(module.root, file)}，只允许受控动态加载`);
         }
       }
@@ -108,15 +108,15 @@ export async function verifyKitSources(state: KitBuildState): Promise<void> {
 }
 export async function verifyRelease(root: string, state: KitBuildState, module: KitModuleState, target: string, outputDir: string) {
   if (!state.policy?.production) return;
-  const reportDir = path.join(root, '.ohmate/reports');
+  const reportDir = path.join(root, '.quallens/reports');
   await fs.mkdir(reportDir, { recursive: true });
   const report: any = { schemaVersion: '1.0', status: 'incomplete', policy: state.policy, module: module.name, target,
     layers: { dependencies: 'missing', sourceResources: 'missing', artifact: 'missing', behavior: 'missing', size: 'missing' },
     errors: [], missing: [] };
   try {
     const graph = module.context.getAllDependencyInfo();
-    if (Object.entries(graph).some(([key, value]) => key.includes('@ohmate/debug-kit') ||
-      value.name === '@ohmate/debug-kit' || Object.keys(value.dependencies ?? {}).includes('@ohmate/debug-kit')))
+    if (Object.entries(graph).some(([key, value]) => key.includes('@quallens/debug-kit') ||
+      value.name === '@quallens/debug-kit' || Object.keys(value.dependencies ?? {}).includes('@quallens/debug-kit')))
       throw Error('GUARD_DEPENDENCY: 有效依赖图仍包含Kit');
     report.layers.dependencies = 'passed';
     const names = (await fs.readdir(outputDir)).filter(n => /\.(hap|hsp)$/.test(n) && !n.includes('-signed.'));
@@ -135,7 +135,7 @@ export async function verifyRelease(root: string, state: KitBuildState, module: 
       if (signatures.some(signature => assembly.includes(signature))) throw Error('GUARD_BYTECODE: 反汇编含Kit加载或运行时');
     }
     report.layers.sourceResources = 'passed'; report.layers.artifact = 'passed';
-    const evidenceRoot = path.join(root, '.ohmate/release-evidence');
+    const evidenceRoot = path.join(root, '.quallens/release-evidence');
     const evidenceText = await checkedFile(evidenceRoot, `${facts.contentHash}.json`, 1024 * 1024).catch(error => {
       if (error.code === 'ENOENT') return undefined;
       throw error;

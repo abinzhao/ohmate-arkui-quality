@@ -83,7 +83,7 @@ const object = { type: 'object' };
 const boundedStrings = { type: 'array', maxItems: 64, items: { type: 'string', maxLength: 4096 } };
 const statuses = ['queued', 'running', 'completed', 'incomplete', 'failed', 'cancelled'];
 export const runtimeMessageSchema = {
-  $id: 'https://ohmate.local/schema/bridge-2.json', type: 'object', additionalProperties: false,
+  $id: 'https://quallens.local/schema/bridge-2.json', type: 'object', additionalProperties: false,
   required: ['schemaVersion', 'requestId', 'messageType'],
   properties: {
     schemaVersion: { const: RUNTIME_PROTOCOL_VERSION }, requestId: id,

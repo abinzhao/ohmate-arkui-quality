@@ -1,5 +1,5 @@
-import { CORE_VERSION } from '@ohmate/contracts';
-import { deepOperations } from '@ohmate/core';
+import { CORE_VERSION } from '@quallens/contracts';
+import { deepOperations } from '@quallens/core';
 import type { AnalysisExecutor } from '../session/analysis.js';
 import type { RegisteredTool } from './toolchain.js';
 

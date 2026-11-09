@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import type { Finding, FixPlan } from '@ohmate/contracts';
+import type { Finding, FixPlan } from '@quallens/contracts';
 import type { Command } from './arguments.js';
 import { required } from './arguments.js';
 import type { CliHost } from './host.js';
@@ -58,7 +58,7 @@ function applyEdits(text: string, plan: FixPlan): string {
 }
 
 async function writeAtomic(file: string, text: string): Promise<void> {
-  const temporary = `${file}.ohmate-${process.pid}.tmp`;
+  const temporary = `${file}.quallens-${process.pid}.tmp`;
   try {
     await fs.writeFile(temporary, text, { flag: 'wx' });
     await fs.rename(temporary, file);
@@ -66,11 +66,11 @@ async function writeAtomic(file: string, text: string): Promise<void> {
 }
 
 async function backup(file: string, root: string, record: Record<string, unknown>): Promise<string> {
-  const directory = path.join(root, '.ohmate/fix-backups');
+  const directory = path.join(root, '.quallens/fix-backups');
   await fs.mkdir(directory, { recursive: true });
   const name = `${Date.now()}-${String(record.appliedHash).slice(0, 8)}.json`;
   const target = path.join(directory, name);
-  await fs.writeFile(target, JSON.stringify({ schemaVersion: 'ohmate.fix-backup/1', ...record }, null, 2) + '\n',
+  await fs.writeFile(target, JSON.stringify({ schemaVersion: 'quallens.fix-backup/1', ...record }, null, 2) + '\n',
     { flag: 'wx' });
   const entries = (await fs.readdir(directory)).filter(value => value.endsWith('.json')).sort().reverse();
   for (const stale of entries.slice(BACKUP_LIMIT)) await fs.rm(path.join(directory, stale), { force: true });
@@ -78,7 +78,7 @@ async function backup(file: string, root: string, record: Record<string, unknown
 }
 
 async function latestBackup(root: string, file: string): Promise<{ path: string; data: Record<string, unknown> } | null> {
-  const directory = path.join(root, '.ohmate/fix-backups');
+  const directory = path.join(root, '.quallens/fix-backups');
   let entries: string[];
   try { entries = await fs.readdir(directory); } catch { return null; }
   for (const name of entries.filter(value => value.endsWith('.json')).sort().reverse()) {

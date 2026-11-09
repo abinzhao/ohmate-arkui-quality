@@ -1,6 +1,6 @@
-# OHMate 用户文档
+# QualLens 质镜 用户文档
 
-OHMate 0.1.0 面向 HarmonyOS 开发者提供三个独立产物：
+QualLens（质镜）0.1.0 面向 HarmonyOS 开发者提供三个独立产物：
 
 | 产物 | 适用场景 | 文档 |
 |---|---|---|
@@ -14,6 +14,7 @@ OHMate 0.1.0 面向 HarmonyOS 开发者提供三个独立产物：
 - 需要在 CI、脚本、远程终端或外部 Agent 中执行：使用 **CLI**。
 - 需要在应用运行过程中查看真实请求、日志、存储、Web 页面或性能数据：接入 **Debug Kit HAR**。
 - 三个产物可以独立使用，也可以组合使用。IDE 插件的工程接入流程可以帮助添加 Debug Kit 依赖。
+- 评审者先看 [10 分钟快速路径](../quickstart.md)；隐私和数据处理见 [PRIVACY.md](../../PRIVACY.md) 与 [数据处理声明](../legal/DATA-PROCESSING.md)。
 
 ## 安装前准备
 
@@ -27,9 +28,9 @@ OHMate 0.1.0 面向 HarmonyOS 开发者提供三个独立产物：
 发行目录包含：
 
 ```text
-ohmate-deveco-plugin-0.1.0.zip
-ohmate-cli-0.1.0.tgz
-ohmate-debug-kit-0.1.0.har
+quallens-deveco-plugin-0.1.0.zip
+quallens-cli-0.1.0.tgz
+quallens-debug-kit-0.1.0.har
 SHA256SUMS
 checksums.json
 ```
@@ -44,7 +45,7 @@ shasum -a 256 -c SHA256SUMS
 
 ## 数据与隐私
 
-OHMate 默认在本机处理工程源码、日志和知识资料。模型为可选能力：未配置模型时，扫描、规则匹配和资料检索仍可工作；配置远程模型后，脱敏后的上下文会发送到所选服务。凭据不写入工程配置、报告或日志。
+QualLens 默认在本机处理工程源码、日志和知识资料。模型为可选能力：未配置模型时，扫描、规则匹配和资料检索仍可工作；配置远程模型后，脱敏后的上下文会发送到所选服务。凭据不写入工程配置、报告或日志。
 
 各产物的数据目录、网络行为和权限说明分别见对应文档。
 

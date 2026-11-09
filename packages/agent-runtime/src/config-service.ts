@@ -1,4 +1,4 @@
-import { CORE_VERSION, stableHash } from '@ohmate/contracts';
+import { CORE_VERSION, stableHash } from '@quallens/contracts';
 import { ConfigStore } from './storage/config.js';
 import { ProjectMemory } from './memory/project.js';
 import { DEFAULT_GLOBAL_RULES, DEFAULT_GLOBAL_RULES_NAME } from './memory/default-rules.js';
@@ -13,7 +13,7 @@ export async function registerConfigOperation(registry: ToolRegistry, root: stri
     effect: 'install', requiredCapabilities: ['config:write'], resourceLocks: ['config-operation'],
     timeoutMs: 30000, outputLimit: 256 * 1024
   }, async () => ({ data: await store.update(revision, config) }), {
-    projectRoot: root, targets: [root + '/.ohmate/agent/config.json'], configRevision: revision,
+    projectRoot: root, targets: [root + '/.quallens/agent/config.json'], configRevision: revision,
     executableHash: stableHash({ version: CORE_VERSION, candidate: config }),
     verify: async () => { if ((await store.read()).revision !== revision) throw Error('CONFIG_CONFLICT'); }
   });

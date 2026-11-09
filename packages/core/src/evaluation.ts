@@ -1,4 +1,4 @@
-import { stableHash, type QualityRun } from '@ohmate/contracts';
+import { stableHash, type QualityRun } from '@quallens/contracts';
 import { matchPatterns } from './crash-patterns.js';
 import type { CrashData } from './crash.js';
 export interface ExpectedFinding { ruleId: string; file: string; start: number; end: number }
@@ -247,7 +247,7 @@ export function evaluateOutcomes(cases: EvaluationCase[], outcomes: EvaluationOu
 }
 
 export interface AcceptanceSuite {
-  schemaVersion: 'ohmate.acceptance/1.0'; id: string; frozenAt: string | null;
+  schemaVersion: 'quallens.acceptance/1.0'; id: string; frozenAt: string | null;
   reviewerId: string; reviewedAt: string; protocolHash?: string;
   reviewMode?: 'independent' | 'developer-self-review';
   datasets: Record<'arkui' | 'crash' | 'harmony', EvaluationDataset>;
@@ -265,7 +265,7 @@ export function evaluateAcceptance(suite: AcceptanceSuite, outcomes: AcceptanceO
   const audits: Partial<Record<typeof roles[number], ReturnType<typeof auditDataset>>> = {};
   const selfReview = suite?.reviewMode === 'developer-self-review';
   const frozen = Date.parse(suite?.frozenAt ?? ''), reviewed = Date.parse(suite?.reviewedAt ?? '');
-  if (!suite || suite.schemaVersion !== 'ohmate.acceptance/1.0' || !present(suite.id)) blockers.push('SUITE_SCHEMA');
+  if (!suite || suite.schemaVersion !== 'quallens.acceptance/1.0' || !present(suite.id)) blockers.push('SUITE_SCHEMA');
   if (!Number.isFinite(frozen) || !Number.isFinite(Date.parse(context.evaluatedAt)) ||
     frozen > Date.parse(context.evaluatedAt)) blockers.push('SUITE_NOT_FROZEN_BEFORE_RUN');
   if (!present(suite?.reviewerId) || (!selfReview && context.authorIds.includes(suite.reviewerId)) ||

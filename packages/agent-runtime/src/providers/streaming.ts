@@ -1,5 +1,5 @@
-import type { ModelCapabilities, ModelMessage, ModelStreamEvent, ModelToolSpec, ProviderConfig } from '@ohmate/contracts';
-import { redact } from '@ohmate/core';
+import type { ModelCapabilities, ModelMessage, ModelStreamEvent, ModelToolSpec, ProviderConfig } from '@quallens/contracts';
+import { redact } from '@quallens/core';
 import { deepseekCredential } from './deepseek.js';
 import { providerCapabilities, deepseekEffort } from './capabilities.js';
 import { deepseekChatUrl, localChatUrl } from './endpoints.js';

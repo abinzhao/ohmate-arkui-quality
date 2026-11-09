@@ -1,11 +1,11 @@
 {
-  "name": "@ohmate/core-bridge",
+  "name": "@quallens/core-bridge",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "dependencies": {
-    "@ohmate/agent-runtime": "workspace:*",
-    "@ohmate/core": "workspace:*",
-    "@ohmate/contracts": "workspace:*"
+    "@quallens/agent-runtime": "workspace:*",
+    "@quallens/core": "workspace:*",
+    "@quallens/contracts": "workspace:*"
   }
 }

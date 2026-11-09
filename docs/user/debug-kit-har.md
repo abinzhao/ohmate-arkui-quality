@@ -1,10 +1,10 @@
-# OHMate Debug Kit HAR 接入指南
+# QualLens Debug Kit HAR 接入指南
 
-适用于 OHMate Debug Kit 0.1.0，最低兼容 API20，推荐使用 API26 工具链。
+适用于 QualLens Debug Kit 0.1.0，最低兼容 API20，推荐使用 API26 工具链。
 
 ## 1. 产物说明
 
-`ohmate-debug-kit-0.1.0.har` 是 HarmonyOS byteCodeHar，包含：
+`quallens-debug-kit-0.1.0.har` 是 HarmonyOS byteCodeHar，包含：
 
 - 应用内调试面板与悬浮入口；
 - 网络请求记录、Mock 规则和 HAR 导出；
@@ -24,12 +24,12 @@ Debug Kit 是应用内调试工具，不替代 DevEco Profiler、FaultLog 或系
 
 ## 3. 添加依赖
 
-把 HAR 放到工程内，例如 `entry/libs/ohmate-debug-kit-0.1.0.har`，然后在消费模块的 `oh-package.json5` 中声明：
+把 HAR 放到工程内，例如 `entry/libs/quallens-debug-kit-0.1.0.har`，然后在消费模块的 `oh-package.json5` 中声明：
 
 ```json5
 {
   "dependencies": {
-    "@ohmate/debug-kit": "file:./libs/ohmate-debug-kit-0.1.0.har"
+    "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.1.0.har"
   }
 }
 ```
@@ -45,7 +45,7 @@ import { common } from '@kit.AbilityKit';
 import { UIContext } from '@kit.ArkUI';
 import {
   createDebugKit, attachDebugOverlay, createDefaultEnvironments
-} from '@ohmate/debug-kit';
+} from '@quallens/debug-kit';
 
 export async function startDebugKit(context: common.UIAbilityContext, ui: UIContext) {
   const environments = createDefaultEnvironments({
@@ -161,7 +161,7 @@ export async function startDebugKit(context: common.UIAbilityContext, ui: UICont
 ### 6.1 网络适配器
 
 ```ts
-import { createHttpNetworkAdapter } from '@ohmate/debug-kit';
+import { createHttpNetworkAdapter } from '@quallens/debug-kit';
 
 runtime.network.registerAdapter(
   createHttpNetworkAdapter('app.http', ['https://api.example.com'])
@@ -207,7 +207,7 @@ runtime.states.register({
 
 Debug Kit 只用于调试。发布前请确认：
 
-1. release 构建不包含 `@ohmate/debug-kit` 依赖，或通过构建策略排除；
+1. release 构建不包含 `@quallens/debug-kit` 依赖，或通过构建策略排除；
 2. `createDebugKit` 在 release 中不会被调用；
 3. 业务权限只保留实际需要的权限；
 4. 不把调试面板、Mock 规则或测试地址带入生产包。

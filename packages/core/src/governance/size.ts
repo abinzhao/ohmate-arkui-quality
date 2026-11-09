@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { stableHash, contentHash } from '@ohmate/contracts';
+import { stableHash, contentHash } from '@quallens/contracts';
 import { readZipEntries } from '../crash-import.js';
 import { GovernanceAnalysis, record, list, string, count } from './model.js';
 
@@ -57,7 +57,7 @@ export function analyzeSize(a: GovernanceAnalysis) {
   }
   const parse = (raw: unknown, expected?: ReturnType<typeof archiveReport>) => {
     const r = record(raw);
-    if (r.schema !== 'ohmate.build/1') throw Error('GOVERNANCE_BUILD_SCHEMA');
+    if (r.schema !== 'quallens.build/1') throw Error('GOVERNANCE_BUILD_SCHEMA');
     const identity = { product: string(r.product), mode: string(r.mode), targetApi: count(r.targetApi), tools: record(r.tools) };
     if (!['debug', 'release'].includes(identity.mode) || !Object.keys(identity.tools).length ||
       Object.values(identity.tools).some(v => typeof v !== 'string' || !v)) throw Error('GOVERNANCE_BUILD_IDENTITY');

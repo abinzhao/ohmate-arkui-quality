@@ -1,4 +1,4 @@
-import { contentHash } from '@ohmate/contracts';
+import { contentHash } from '@quallens/contracts';
 import { record, string } from './model.js';
 import { relativePath } from '../quality-inputs.js';
 

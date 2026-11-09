@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { stableHash, contentHash } from '@ohmate/contracts';
+import { stableHash, contentHash } from '@quallens/contracts';
 import { fileIdentity, ToolchainResolver, type ToolchainSnapshot, type FileIdentity } from '../discovery/resolver.js';
 
 export interface LocalDocsSnapshot {
@@ -51,7 +51,7 @@ export async function executeLocalDocs(resolver: ToolchainResolver, snapshot: To
   }
   // A private cache avoids selecting an unrelated user-installed doc-data version or changing that cache.
   let cache = await fs.realpath(root);
-  for (const part of ['.ohmate', 'agent', 'docs-cache']) {
+  for (const part of ['.quallens', 'agent', 'docs-cache']) {
     cache = path.join(cache, part);
     try { await fs.mkdir(cache); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; }
     if (!(await fs.lstat(cache)).isDirectory() || await fs.realpath(cache) !== cache) throw Error('LOCAL_DOCS_CACHE');

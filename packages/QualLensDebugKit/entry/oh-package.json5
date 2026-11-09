@@ -1,0 +1,10 @@
+{
+  "name": "entry",
+  "version": "0.1.0",
+  "description": "QualLens Debug Kit 示例与验证入口",
+  "main": "",
+  "author": "QualLens",
+  "license": "Apache-2.0",
+  "dependencies": { "@quallens/debug-kit": "file:../debugkit" }
+}
+

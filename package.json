@@ -1,22 +1,40 @@
 {
-  "name": "ohmate-arkui-quality",
+  "name": "quallens-arkui-quality",
   "version": "0.1.0",
   "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://atomgit.com/qq_44924880/quallens-arkui-quality.git"
+  },
+  "homepage": "https://atomgit.com/qq_44924880/quallens-arkui-quality",
+  "bugs": {
+    "url": "https://atomgit.com/qq_44924880/quallens-arkui-quality/issues"
+  },
   "packageManager": "pnpm@8.15.9",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "preflight": "node scripts/node-version.mjs",
-    "check": "pnpm preflight && tsc --noEmit && node scripts/check-boundaries.mjs && node scripts/check-repository.mjs",
+    "check": "pnpm preflight && tsc --noEmit && node scripts/check-boundaries.mjs && node scripts/check-repository.mjs && node scripts/check-secrets.mjs && node scripts/check-licenses.mjs",
     "check:repo": "pnpm preflight && node scripts/check-repository.mjs",
+    "check:secrets": "pnpm preflight && node scripts/check-secrets.mjs",
+    "check:licenses": "pnpm preflight && node scripts/check-licenses.mjs",
+    "benchmark:runtime": "pnpm preflight && node scripts/benchmark-runtime.mjs",
+    "large:generate": "pnpm preflight && node scripts/generate-large-fixture.mjs",
+    "benchmark:large": "pnpm preflight && node scripts/benchmark-large.mjs",
+    "soak:large": "pnpm preflight && node scripts/soak-large.mjs",
+    "review:prepare": "pnpm preflight && node scripts/prepare-independent-review.mjs",
+    "review:audit": "pnpm preflight && node scripts/audit-independent-review.mjs",
     "clean": "pnpm preflight && node scripts/clean.mjs",
-    "test": "pnpm preflight && node packages/OHMateDebugKit/validation/run.mjs",
+    "test": "pnpm preflight && node packages/QualLensDebugKit/validation/run.mjs",
+    "test:all": "pnpm preflight && node scripts/test-all.mjs",
     "test:ide": "pnpm preflight && node scripts/gradle.mjs",
-    "test:host": "pnpm preflight && node packages/OHMateDebugKit/validation/host-tools.mjs",
-    "test:host-stream": "pnpm preflight && node packages/OHMateDebugKit/validation/host-stream.mjs",
-    "test:live": "pnpm preflight && node packages/OHMateDebugKit/validation/run.mjs live-providers.mjs",
-    "test:device": "pnpm preflight && node packages/OHMateDebugKit/validation/device.mjs",
+    "test:host": "pnpm preflight && node packages/QualLensDebugKit/validation/host-tools.mjs",
+    "test:host-stream": "pnpm preflight && node packages/QualLensDebugKit/validation/host-stream.mjs",
+    "test:live": "pnpm preflight && node packages/QualLensDebugKit/validation/run.mjs live-providers.mjs",
+    "test:device": "pnpm preflight && node packages/QualLensDebugKit/validation/device.mjs",
     "knowledge:import": "pnpm preflight && node scripts/knowledge-sources.mjs --import-sources",
     "heavy:import": "pnpm preflight && node scripts/vendor-heavy.mjs",
     "build:node": "pnpm preflight && node scripts/build.mjs",

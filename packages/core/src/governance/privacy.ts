@@ -86,7 +86,7 @@ export function analyzePrivacy(a: GovernanceAnalysis) {
   const disclosed = new Set<string>();
   if (a.input.report !== undefined) {
     const report = record(a.input.report);
-    if (report.schema !== 'ohmate.privacy/1') throw Error('GOVERNANCE_PRIVACY_SCHEMA');
+    if (report.schema !== 'quallens.privacy/1') throw Error('GOVERNANCE_PRIVACY_SCHEMA');
     for (const raw of list(report.disclosures)) {
       const item = record(raw); disclosed.add(string(item.permission)); string(item.purpose);
     }

@@ -58,8 +58,8 @@ export async function planStartup(context: ProjectContext, modules: string[],
   const decorators = [...(struct?.decorators ?? []), ...(struct?.modifiers ?? [])]
     .filter((d: AstNode) => d.kind === k.Decorator).map((d: AstNode) => d.expression?.getText(pageAst));
   if (pageAst.parseDiagnostics.length || structs.length !== 1 || !decorators?.includes('Entry') ||
-    !decorators.includes('ComponentV2') || /\b(?:ohmateStartup|OhmateStartup|OHMATE_BUILD_DEBUG|OHMATE_BUILD_KIT)\b/.test(source))
-    return manual('需要手动接入：需要单一 @Entry / @ComponentV2，且不能与已有 OHMate 启动代码冲突。', page);
+    !decorators.includes('ComponentV2') || /\b(?:quallensStartup|QualLensStartup|QUALLENS_BUILD_DEBUG|QUALLENS_BUILD_KIT)\b/.test(source))
+    return manual('需要手动接入：需要单一 @Entry / @ComponentV2，且不能与已有 QualLens 启动代码冲突。', page);
   const build = struct.members.find((m: AstNode) => m.name?.text === 'build');
   if (build?.body?.statements?.length !== 1 || build.body.statements[0].kind !== k.ExpressionStatement)
     return manual('需要手动接入：无法确定唯一页面根组件。', page);
@@ -87,36 +87,36 @@ export async function planStartup(context: ProjectContext, modules: string[],
     if (method && hook !== 'onBackPress' && /\b(?:return|throw)\b/.test(method.body.getText(pageAst)))
       return manual(`需要手动接入：${hook} 含提前退出，保留业务控制流。`, page);
   }
-  const helper = `${base}/ets/ohmate/DebugKitStartup.ets`;
+  const helper = `${base}/ets/quallens/DebugKitStartup.ets`;
   if (await read(helper) !== null) throw Error('CONFLICT: 已有非管理启动辅助文件');
   const eol = source.includes('\r\n') ? '\r\n' : '\n';
   const insertions: { at: number; text: string }[] = [];
   const add = (at: number, text: string) => insertions.push({ at, text: text.replace(/\n/g, eol) });
   const relative = path.posix.relative(path.posix.dirname(page), helper).replace(/\.ets$/, '');
-  add(0, `// OHMate managed startup imports\nimport { DEBUG as OHMATE_BUILD_DEBUG, OHMATE_DEBUG_KIT as OHMATE_BUILD_KIT } from 'BuildProfile';\nimport { OhmateStartup } from '${relative.startsWith('.') ? relative : './' + relative}';\n`);
-  const id = rootId ?? `ohmate.${module.name}.root`;
-  if (!rootId) add(expression.end, `\n    /* OHMate managed root */ .id(${JSON.stringify(id)})`);
+  add(0, `// QualLens managed startup imports\nimport { DEBUG as QUALLENS_BUILD_DEBUG, QUALLENS_DEBUG_KIT as QUALLENS_BUILD_KIT } from 'BuildProfile';\nimport { QualLensStartup } from '${relative.startsWith('.') ? relative : './' + relative}';\n`);
+  const id = rootId ?? `quallens.${module.name}.root`;
+  if (!rootId) add(expression.end, `\n    /* QualLens managed root */ .id(${JSON.stringify(id)})`);
   const start = `
-    // OHMate managed start: keep the dynamic import inside the synchronous build-profile branch.
-    if (OHMATE_BUILD_DEBUG) {
-      if (OHMATE_BUILD_KIT) {
-        const session = new OhmateStartup(this.getUIContext(), ${JSON.stringify(module.name)}, ${JSON.stringify(id)});
-        this.ohmateStartup = session;
-        const kitName: string = '@ohmate/debug-kit';
+    // QualLens managed start: keep the dynamic import inside the synchronous build-profile branch.
+    if (QUALLENS_BUILD_DEBUG) {
+      if (QUALLENS_BUILD_KIT) {
+        const session = new QualLensStartup(this.getUIContext(), ${JSON.stringify(module.name)}, ${JSON.stringify(id)});
+        this.quallensStartup = session;
+        const kitName: string = '@quallens/debug-kit';
         session.start(import(kitName));
       }
     }
 `;
   const stop = `
-    // OHMate managed stop
-    this.ohmateStartup?.dispose().catch((error: Error) => console.error('OHMate cleanup failed: ' + error.message));
-    this.ohmateStartup = undefined;
+    // QualLens managed stop
+    this.quallensStartup?.dispose().catch((error: Error) => console.error('QualLens cleanup failed: ' + error.message));
+    this.quallensStartup = undefined;
 `;
   const back = `
-    // OHMate managed back
-    if (this.ohmateStartup?.back()) { return true; }
+    // QualLens managed back
+    if (this.quallensStartup?.back()) { return true; }
 `;
-  let members = '\n  // OHMate managed session\n  private ohmateStartup: OhmateStartup | undefined;\n';
+  let members = '\n  // QualLens managed session\n  private quallensStartup: QualLensStartup | undefined;\n';
   for (const [name, code] of [['aboutToAppear', start], ['aboutToDisappear', stop], ['onBackPress', back]]) {
     const method = struct.members.find((m: AstNode) => m.name?.text === name);
     if (method) add(name === 'aboutToAppear' ? method.body.end - 1 : method.body.getStart(pageAst) + 1, code);

@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
-import { stableHash, type InputIdentity, type RunStatus } from '@ohmate/contracts';
+import { stableHash, type InputIdentity, type RunStatus } from '@quallens/contracts';
 import { redactValue } from '../providers/decision.js';
 import { AgentControl } from '../session/control.js';
 import { atomicText, isMissing, managedDirectory, readBounded, storageId } from './files.js';
@@ -62,10 +62,10 @@ export class ThreadJournal {
       const catalogLease = await locks.acquire(['thread-catalog']);
       let folder: string;
       try {
-        const parent = await managedDirectory(root, ['.ohmate', 'agent', 'threads'], true);
+        const parent = await managedDirectory(root, ['.quallens', 'agent', 'threads'], true);
         const children = await fs.readdir(parent);
         if (!children.includes(identity.threadId) && children.length >= 100) throw Error('THREAD_LIMIT');
-        folder = await managedDirectory(root, ['.ohmate', 'agent', 'threads', storageId(identity.threadId)], true);
+        folder = await managedDirectory(root, ['.quallens', 'agent', 'threads', storageId(identity.threadId)], true);
       } finally { await catalogLease.release(); }
       const file = path.join(folder, 'events.jsonl'), previous = await records(file);
       if (previous.partialTail) throw Error('JOURNAL_PARTIAL: 仅可只读恢复；继续请创建新线程');
@@ -112,7 +112,7 @@ export class ThreadJournal {
   }
   static async recover(root: string, threadId: string, expected?: InputIdentity,
     verifyObservation?: (observation: Record<string, unknown>) => Promise<boolean>): Promise<Recovery> {
-    const folder = await managedDirectory(root, ['.ohmate', 'agent', 'threads', storageId(threadId)]);
+    const folder = await managedDirectory(root, ['.quallens', 'agent', 'threads', storageId(threadId)]);
     const log = await records(path.join(folder, 'events.jsonl')), last = log.records.at(-1);
     const current = last ? log.records.filter(item => item.identity.turnId === last.identity.turnId) : [];
     const identityMatches = Boolean(expected && last && stableHash(expected) === stableHash(last.identity));

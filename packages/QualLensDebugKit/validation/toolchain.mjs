@@ -1,0 +1,406 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { ProcessRunner, ToolchainResolver, commandEnvironment, parseDeviceList, selectDevice,
+  prepareBuild, executeBuild } from '../../toolchain/src/index.ts';
+import * as runtime from '../../agent-runtime/src/index.ts';
+import { contentHash } from '../../contracts/src/index.ts';
+import { randomUUID } from 'node:crypto';
+import * as toolchain from '../../toolchain/src/index.ts';
+import { prepareDeviceTool } from '../../agent-runtime/src/tools/devices.ts';
+
+const signal = () => new AbortController().signal;
+const projectRoot = path.resolve('packages/QualLensDebugKit');
+
+test('process execution drains bounded output, preserves exit codes and never interprets shell arguments', async () => {
+  const runner = new ProcessRunner();
+  try {
+    const result = await runner.run({ executable: process.execPath,
+      args: ['-e', 'process.stdout.write(process.argv[1]); process.stderr.write("E".repeat(50000)); process.exitCode=17', '$(exit 99);*'],
+      cwd: projectRoot, outputLimit: 4096, timeoutMs: 3000 }, signal());
+    assert.equal(result.exitCode, 17);
+    assert.equal(result.stdout, '$(exit 99);*');
+    assert.equal(result.truncated, true);
+    assert.ok(Buffer.byteLength(result.stdout + result.stderr) <= 4096);
+    assert.equal(runner.activeCount, 0);
+  } finally { await runner.close(); }
+});
+
+test('cancellation kills the entire owned process group, including a child ignoring SIGTERM', async () => {
+  const runner = new ProcessRunner(), abort = new AbortController();
+  let descendant, started;
+  const ready = new Promise(resolve => { started = resolve; });
+  const done = runner.run({ executable: process.execPath, cwd: projectRoot, timeoutMs: 5000, outputLimit: 4096,
+    args: ['-e', `const {spawn}=require("node:child_process");
+      const child=spawn(process.execPath,["-e",'process.on("SIGTERM",()=>{}); console.log("ready"); setInterval(()=>{},1000)']);
+      child.stdout.once("data",()=>console.log(child.pid)); setInterval(()=>{},1000)`],
+    onOutput: text => { descendant = Number(text.trim()); if (descendant) started(); } }, abort.signal);
+  await ready; abort.abort();
+  const result = await done;
+  assert.equal(result.status, 'cancelled');
+  assert.equal(runner.activeCount, 0);
+  assert.throws(() => process.kill(descendant, 0), { code: 'ESRCH' });
+  await runner.close();
+});
+
+test('timeout and owner close settle execution before releasing resources', async () => {
+  const runner = new ProcessRunner();
+  const timed = await runner.run({ executable: process.execPath, args: ['-e', 'setInterval(()=>{},1000)'],
+    cwd: projectRoot, timeoutMs: 40, outputLimit: 4096 }, signal());
+  assert.equal(timed.status, 'timedOut');
+  const running = runner.run({ executable: process.execPath, args: ['-e', 'setInterval(()=>{},1000)'],
+    cwd: projectRoot, timeoutMs: 5000, outputLimit: 4096 }, signal());
+  await runner.close();
+  assert.equal((await running).status, 'cancelled');
+  assert.equal(runner.activeCount, 0);
+  await assert.rejects(runner.run({ executable: process.execPath, args: [], cwd: projectRoot,
+    timeoutMs: 100, outputLimit: 100 }, signal()), /PROCESS_CLOSED/);
+});
+
+test('Darwin reaping EPERM is accepted only after the owned group is proved absent', async () => {
+  const runner = new ProcessRunner(), kill = process.kill;
+  let injected = false;
+  process.kill = function(pid, signal) {
+    if (pid < 0 && signal === 'SIGKILL' && !injected) {
+      injected = true;
+      throw Object.assign(Error('reaping fixture'), { code: 'EPERM' });
+    }
+    return kill.call(process, pid, signal);
+  };
+  try {
+    const result = await runner.run({ executable: process.execPath, args: ['-e', 'process.exit(0)'],
+      cwd: projectRoot, timeoutMs: 3000, outputLimit: 1024 }, signal());
+    assert.ok(injected); assert.equal(result.status, 'completed');
+  } finally { process.kill = kill; await runner.close(); }
+});
+
+test('discovery honors explicit paths, probes actual flags and invalidates changed executables', async () => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-tools-')), runner = new ProcessRunner();
+  try {
+    const cli = path.join(temp, 'cli.mjs');
+    await fs.writeFile(cli, `const a=process.argv.slice(2);
+      if(a[0]==="--version") console.log("99.0.0");
+      else if(a[0]==="log") console.log("Usage: devecocli log [options]\\n --device <device>\\n --tail <num>\\n --level <level>\\n --bundle-name <bundle-name>\\n --from <start>\\n --to <end>");
+      else console.log("Usage: devecocli [options]\\nCommands:\\n  log [options]   Logs");`);
+    const resolver = new ToolchainResolver(runner, { node: process.execPath, cli, studio: '', clt: '', sdk: '' });
+    const snapshot = await resolver.discover(signal());
+    assert.equal(snapshot.tools.cli.version, '99.0.0');
+    assert.equal((await resolver.capability(snapshot, 'log', signal())).available, true);
+    assert.equal((await resolver.capability(snapshot, 'log.parse', signal())).available, false,
+      'a larger version must not invent --path or --stack');
+    await fs.appendFile(cli, '\n// changed');
+    await assert.rejects(resolver.verify(snapshot), /TOOLCHAIN_CHANGED/);
+    await assert.rejects(new ToolchainResolver(runner, { node: '/missing-node' }).discover(signal()), /EXPLICIT_TOOL/);
+  } finally { await runner.close(); await fs.rm(temp, { recursive: true, force: true }); }
+});
+
+test('child environment excludes model credentials and forces telemetry off', () => {
+  const env = commandEnvironment({ PATH: '/bin', HOME: '/home/example', DEEPSEEK_API_KEY: 'DO_NOT_FORWARD',
+    NODE_OPTIONS: '--require unknown', DEVECO_CLI_DISABLE_TELEMETRY: '0' });
+  assert.equal(env.DEEPSEEK_API_KEY, undefined);
+  assert.equal(env.NODE_OPTIONS, undefined);
+  assert.equal(env.DEVECO_CLI_DISABLE_TELEMETRY, '1');
+});
+
+test('device selection distinguishes empty, multiple and physical devices', () => {
+  const one = parseDeviceList('[{"name":"Phone","serial":"127.0.0.1:5555","kind":"emulator","deviceType":"phone"}]');
+  assert.equal(selectDevice(one).name, 'Phone');
+  assert.throws(() => selectDevice([]), /NO_DEVICE/);
+  assert.throws(() => selectDevice([...one, { ...one[0], name: 'Tablet', serial: '127.0.0.1:5556' }]), /DEVICE_SELECTION/);
+  assert.throws(() => selectDevice([{ ...one[0], kind: 'device' }]), /PHYSICAL_DEVICE/);
+  assert.throws(() => parseDeviceList('[{"name":"Incomplete"}]'), /DEVICE_FORMAT/);
+  assert.throws(() => parseDeviceList('[{"name":"P","serial":"x","kind":"emulator"}]\nFull output saved to: /tmp/a'), /DEVICE_FORMAT/);
+});
+
+test('emulator parsing and actions require an existing unique instance and never accept reset options', () => {
+  const devices = toolchain.parseEmulatorList(JSON.stringify([
+    { name: 'Phone 26', status: 'stopped', serial: null, deviceType: 'phone', osVersion: '26' }
+  ]));
+  assert.deepEqual(toolchain.emulatorArguments(devices, 'start', 'Phone 26'), ['emulator', 'start', 'Phone 26']);
+  assert.throws(() => toolchain.emulatorArguments(devices, 'start', '--boot-mode=reset'), /EMULATOR_SELECTION/);
+  assert.throws(() => toolchain.emulatorArguments(devices, 'stop', 'Phone 26'), /EMULATOR_STATE/);
+  assert.throws(() => toolchain.parseEmulatorList('[{"name":"P","status":"broken","serial":null}]'), /EMULATOR_FORMAT/);
+});
+
+test('official emulator transitions can be running before or after the device transport is connected', () => {
+  const pending = toolchain.parseEmulatorList('[{"name":"Phone 26","status":"running","serial":null}]');
+  assert.equal(pending[0].serial, null);
+  assert.deepEqual(toolchain.emulatorArguments(pending, 'stop', 'Phone 26'), ['emulator', 'stop', 'Phone 26']);
+  assert.throws(() => toolchain.emulatorArguments(pending, 'start', 'Phone 26'), /EMULATOR_STATE/);
+});
+
+test('emulator stop confirms an asynchronous terminal state without replaying the stop command', async () => {
+  let calls = 0, stops = 0;
+  const resolver = {
+    capability: async () => ({ available: true }),
+    cli: async (_snapshot, args) => {
+      if (args[1] === 'stop') { stops++; return { status: 'completed', exitCode: 0, stdout: 'stopped', stderr: '', truncated: false }; }
+      calls++;
+      return { status: 'completed', exitCode: 0, truncated: false, stdout: JSON.stringify([
+        { name: 'Phone 26', status: calls >= 3 ? 'stopped' : 'running', serial: calls === 1 ? '127.0.0.1:5555' : null }
+      ]) };
+    }
+  };
+  const tool = await prepareDeviceTool('emulator.stop', projectRoot, resolver, { identity: 'fixture' }, 1, async () => {}, signal());
+  const result = await tool.handler({ name: 'Phone 26' }, signal());
+  assert.equal(result.status, 'completed');
+  assert.equal(result.data.statusAfter, 'stopped');
+  assert.equal(stops, 1);
+  assert.equal(calls, 3);
+});
+
+test('cancelling emulator terminal observation does not repeat the side effect', async () => {
+  const abort = new AbortController();
+  let calls = 0, stops = 0;
+  const resolver = {
+    capability: async () => ({ available: true }),
+    cli: async (_snapshot, args) => {
+      if (args[1] === 'stop') { stops++; return { status: 'completed', exitCode: 0, stdout: '', stderr: '', truncated: false }; }
+      if (++calls === 2) abort.abort();
+      return { status: 'completed', exitCode: 0, truncated: false,
+        stdout: '[{"name":"Phone 26","status":"running","serial":null}]' };
+    }
+  };
+  const tool = await prepareDeviceTool('emulator.stop', projectRoot, resolver, { identity: 'fixture' }, 1, async () => {}, signal());
+  await assert.rejects(tool.handler({ name: 'Phone 26' }, abort.signal), { name: 'AbortError' });
+  assert.equal(stops, 1); assert.equal(calls, 2);
+});
+
+test('log capture enforces a bundle, ordered bounded time range and distinct follow semantics', () => {
+  const options = { device: '127.0.0.1:5555', bundleName: 'io.quallens.validation', level: 'E',
+    fromSeconds: 300, toSeconds: 10, tail: 200 };
+  assert.deepEqual(toolchain.logArguments(options), ['log', '--device', options.device,
+    '--bundle-name', options.bundleName, '--level', 'E', '--tail', '200', '--from', '300s', '--to', '10s']);
+  const followed = toolchain.logArguments({ ...options, toSeconds: 0, followSeconds: 5 });
+  assert.ok(followed.includes('--follow')); assert.ok(!followed.includes('--to'));
+  for (const change of [{ bundleName: '' }, { fromSeconds: 1 }, { tail: 50001 }, { followSeconds: 301 },
+    { level: '--crash' }, { device: '--all' }, { arbitrary: 'shell' }])
+    assert.throws(() => toolchain.logArguments({ ...options, ...change }), /LOG_OPTIONS/);
+});
+
+test('scaffold preview validates name/path/content and creates no files', async () => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-preview-'));
+  try {
+    const target = path.join(temp, 'SampleApp');
+    const preview = await toolchain.scaffoldPreview({ target, name: 'SampleApp', apiLevel: 26 }, false);
+    assert.equal(preview.mode, 'preview-only'); assert.equal(preview.available, false);
+    assert.ok(preview.arguments.includes('SampleApp'));
+    assert.equal(await fs.access(target).then(() => true, () => false), false);
+    await assert.rejects(toolchain.scaffoldPreview({ target, name: '中文名称', apiLevel: 26 }, true), /SCAFFOLD_NAME/);
+    await fs.mkdir(target); await fs.writeFile(path.join(target, 'keep.txt'), 'keep');
+    await assert.rejects(toolchain.scaffoldPreview({ target, name: 'SampleApp', apiLevel: 26 }, true), /SCAFFOLD_NOT_EMPTY/);
+    await fs.symlink(target, path.join(temp, 'linked'));
+    await assert.rejects(toolchain.scaffoldPreview({ target: path.join(temp, 'linked', 'Child'), name: 'Child', apiLevel: 26 }, true), /SCAFFOLD_SYMLINK/);
+  } finally { await fs.rm(temp, { recursive: true, force: true }); }
+});
+
+test('optional local documentation absence returns before invoking any CLI command', async () => {
+  const runner = { run() { throw Error('MUST_NOT_EXECUTE'); } }, resolver = new ToolchainResolver(runner);
+  const result = await toolchain.discoverLocalDocs({ tools: {}, identity: 'missing' });
+  assert.equal(result.available, false);
+  await assert.rejects(toolchain.executeLocalDocs(resolver, { tools: {} }, result, projectRoot,
+    'search', { query: 'List' }, signal()), /LOCAL_DOCS_UNAVAILABLE/);
+});
+
+test('fixed build uses real project selection and stops on a failed dependency install', async () => {
+  const calls = [], runner = { async run(command) {
+    calls.push(command);
+    return { status: 'failed', exitCode: 19, stdout: '', stderr: 'install failed', truncated: false, durationMs: 1 };
+  } };
+  const resolver = new ToolchainResolver(runner);
+  const snapshot = { schemaVersion: 1, identity: 'fixture', tools: Object.fromEntries(['node', 'hvigor', 'ohpm', 'java'].map(name =>
+    [name, { path: process.execPath, realPath: process.execPath, hash: '', files: [] }])), home: null, sdk: '/fixture/sdk',
+    kind: 'none', metadata: [], missing: [] };
+  resolver.verify = async () => {};
+  const plan = await prepareBuild(resolver, snapshot, projectRoot, 'sync',
+    { product: 'default', buildMode: 'release', debugKitRequest: 'on' });
+  assert.deepEqual(plan.steps[0].args.slice(1), ['install', '--all']);
+  assert.deepEqual(plan.steps[1].args.slice(1), ['--sync', '--mode', 'project', '-p', 'product=default',
+    '-p', 'buildMode=release', '--no-daemon']);
+  const result = await executeBuild(resolver, plan, signal());
+  assert.equal(result.status, 'failed'); assert.equal(result.exitCode, 19); assert.equal(calls.length, 1);
+  runner.run = async () => ({ status: 'failed', exitCode: 1, stdout: 'RELEASE_GUARD: incomplete; missing proof',
+    stderr: '', truncated: false, durationMs: 1 });
+  assert.equal((await executeBuild(resolver, plan, signal())).status, 'incomplete', 'missing production proof must stay blocked');
+  await assert.rejects(prepareBuild(resolver, snapshot, projectRoot, 'build',
+    { product: '--bad', buildMode: 'debug', debugKitRequest: 'auto' }), /BUILD_SELECTION/);
+  await assert.rejects(prepareBuild(resolver, snapshot, os.tmpdir(), 'build',
+    { product: 'default', buildMode: 'debug', debugKitRequest: 'auto' }), /ENOENT/);
+});
+
+test('uncertain process cleanup preserves the resource lock and prevents blind replay', async () => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-cleanup-')), project = new runtime.ProjectRuntime(temp);
+  const identity = { threadId: 'cleanup', turnId: 'turn-1', generation: 0, inputHash: contentHash('cleanup') };
+  const configure = async registry => registry.register({
+    id: 'fixture.cleanup', version: '1', description: 'cleanup', inputSchema: {}, outputSchema: {}, effect: 'build',
+    requiredCapabilities: [], timeoutMs: 5000, outputLimit: 4096, resourceLocks: ['toolchain']
+  }, () => { throw Error('PROCESS_CLEANUP: injected failure'); },
+  { projectRoot: await fs.realpath(temp), targets: [await fs.realpath(temp)], executableHash: contentHash('fixture'), configRevision: 0 });
+  try {
+    await project.runTool(identity, 'fixture.cleanup', {}, configure,
+      { onApproval: request => project.approve(identity, request.id, 'approve') });
+    assert.equal((await project.recover('cleanup')).uncertainActions.length, 1);
+    await assert.rejects(new runtime.ResourceLocks(await fs.realpath(temp)).acquire(['toolchain']), /RESOURCE_BUSY/);
+    await assert.rejects(project.runTool({ ...identity, turnId: 'turn-2' }, 'fixture.cleanup', {}, configure, {}), /RECOVERY_REQUIRED/);
+  } finally { await project.close(); await fs.rm(temp, { recursive: true, force: true }); }
+});
+
+test('standalone tools require a host approval, bind input identity and journal the real result', async () => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-tool-turn-'));
+  const project = new runtime.ProjectRuntime(temp);
+  let calls = 0;
+  const identity = { threadId: 'tool-turn', turnId: 'turn-1', generation: 1, inputHash: contentHash('build') };
+  const configure = async registry => registry.register({ id: 'fixture.build', version: '1', description: 'fixture build',
+    inputSchema: { type: 'object', additionalProperties: false }, outputSchema: {}, effect: 'build',
+    requiredCapabilities: ['build'], resourceLocks: ['toolchain'], timeoutMs: 1000, outputLimit: 4096 },
+    () => { calls++; return { status: 'failed', exitCode: 23, data: { message: 'build failed' } }; },
+    { projectRoot: await fs.realpath(temp), targets: [await fs.realpath(temp)], executableHash: contentHash('fixture'), configRevision: 1 });
+  try {
+    assert.equal(typeof project.runTool, 'function');
+    const pending = await project.runTool(identity, 'fixture.build', {}, configure, {});
+    assert.equal(pending.status, 'requiresApproval'); assert.equal(calls, 0);
+    const next = { ...identity, turnId: 'turn-2' };
+    const result = await project.runTool(next, 'fixture.build', {}, configure, { onApproval: request => {
+      assert.throws(() => project.approve({ ...next, generation: 2 }, request.id, 'approve'), /INPUT_IDENTITY/);
+      project.approve(next, request.id, 'approve');
+    } });
+    assert.equal(calls, 1); assert.equal(result.status, 'failed'); assert.equal(result.exitCode, 23);
+    const recovery = await project.recover(identity.threadId);
+    assert.equal(recovery.uncertainActions.length, 0);
+  } finally { await project.close(); await fs.rm(temp, { recursive: true, force: true }); }
+});
+
+if (process.argv.includes('--live-toolchain')) test('live local toolchain sync and build use the sole validation project', async () => {
+  const project = new runtime.ProjectRuntime(projectRoot);
+  const service = new runtime.ToolchainService(projectRoot, path.resolve('build/node/hvigor-plugin.cjs'));
+  project.attach('toolchain', service);
+  const threadId = `validation-toolchain-${randomUUID()}`;
+  try {
+    for (const toolId of ['toolchain.doctor', 'toolchain.sync', 'toolchain.build']) {
+      const identity = { threadId, turnId: randomUUID(), generation: 0, inputHash: contentHash(toolId) };
+      const result = await project.runTool(identity, toolId, {}, (registry, signal) => service.register(registry, toolId, signal),
+        { onApproval: request => project.approve(identity, request.id, 'approve') });
+      console.log(JSON.stringify({ toolId, status: result.status, exitCode: result.exitCode, error: result.error,
+        data: toolId === 'toolchain.doctor' ? { versions: Object.fromEntries(Object.entries(result.data?.tools ?? {}).map(([k, t]) => [k, t.version])),
+          identity: result.data?.identity, capabilities: result.data?.capabilities } :
+          { ...result.data, steps: result.data?.steps?.map(s => ({ ...s, stdout: s.stdout.slice(-1200), stderr: s.stderr.slice(-1200) })) } }));
+      assert.equal(result.status, 'completed', `${toolId}: ${JSON.stringify(result.error ?? result.data)}`);
+    }
+  } finally {
+    await project.close();
+    await fs.rm(path.join(projectRoot, '.quallens/agent/threads', threadId), { recursive: true, force: true });
+  }
+});
+
+if (process.argv.includes('--live-device')) test('live simulator logs preserve scope and evidence; follow cancellation drains processes', async () => {
+  const project = new runtime.ProjectRuntime(projectRoot), service = new runtime.ToolchainService(projectRoot);
+  project.attach('toolchain', service);
+  const threadId = `validation-device-${randomUUID()}`;
+  const invoke = (toolId, args) => {
+    const identity = { threadId, turnId: randomUUID(), generation: 0, inputHash: contentHash(JSON.stringify(args)) };
+    return project.runTool(identity, toolId, args, (registry, signal) => service.register(registry, toolId, signal),
+      { onApproval: request => project.approve(identity, request.id, 'approve') });
+  };
+  try {
+    const listed = await invoke('device.list', {});
+    const device = selectDevice(listed.data.devices);
+    assert.equal(device.kind, 'emulator');
+    const result = await invoke('device.logs', { device: device.serial, bundleName: 'io.quallens.quality.validation',
+      level: 'E', fromSeconds: 300, tail: 30 });
+    console.log(JSON.stringify({ tool: 'device.logs', status: result.status, exitCode: result.exitCode,
+      bytes: Buffer.byteLength(result.data?.evidence?.result ?? ''), missing: result.missing, error: result.error,
+      stderr: result.data?.stderr }));
+    assert.equal(result.status, 'completed');
+    assert.equal(result.evidence[0].contentHash, contentHash(result.evidence[0].result));
+    assert.equal(result.evidence[0].environment.bundleName, 'io.quallens.quality.validation');
+    const runner = new ProcessRunner(), resolver = new ToolchainResolver(runner);
+    try {
+      const snapshot = await resolver.discover(signal()), abort = new AbortController();
+      const command = toolchain.logArguments({ device: device.serial, bundleName: 'io.quallens.quality.validation',
+        level: 'E', followSeconds: 30 });
+      const timer = setTimeout(() => abort.abort(), 1800);
+      const followed = await resolver.cli(snapshot, command, projectRoot, abort.signal, { timeoutMs: 5000 });
+      clearTimeout(timer);
+      assert.equal(followed.status, 'cancelled');
+      assert.equal(runner.activeCount, 0);
+    } finally { await runner.close(); }
+  } finally {
+    await project.close();
+    await fs.rm(path.join(projectRoot, '.quallens/agent/threads', threadId), { recursive: true, force: true });
+  }
+});
+
+if (process.argv.includes('--live-emulator')) test('explicit stopped emulator starts and stops without changing other instances', { timeout: 240000 }, async () => {
+  const name = process.argv[process.argv.indexOf('--live-emulator') + 1];
+  assert.ok(name && !name.startsWith('--'), 'pass an existing stopped emulator name');
+  const project = new runtime.ProjectRuntime(projectRoot), service = new runtime.ToolchainService(projectRoot);
+  project.attach('toolchain', service);
+  const threadId = `validation-emulator-${randomUUID()}`;
+  const invoke = async (toolId, args) => {
+    const identity = { threadId, turnId: randomUUID(), generation: 0, inputHash: contentHash(JSON.stringify(args)) };
+    return project.runTool(identity, toolId, args, (registry, signal) => service.register(registry, toolId, signal),
+      { onApproval: request => project.approve(identity, request.id, 'approve') });
+  };
+  let attempted = false;
+  try {
+    const before = await invoke('emulator.list', {});
+    assert.equal(before.status, 'completed');
+    assert.equal(before.data.instances.find(instance => instance.name === name)?.status, 'stopped');
+    const others = before.data.instances.filter(instance => instance.name !== name).map(({ name, status }) => ({ name, status }));
+    attempted = true;
+    const started = await invoke('emulator.start', { name });
+    assert.equal(started.status, 'completed', 'start: ' + JSON.stringify(started.error ?? started.data));
+    const during = await invoke('emulator.list', {});
+    assert.equal(during.data.instances.find(instance => instance.name === name)?.status, 'running');
+    const stopped = await invoke('emulator.stop', { name });
+    assert.equal(stopped.status, 'completed', 'stop: ' + JSON.stringify(stopped.error ?? stopped.data));
+    const after = await invoke('emulator.list', {});
+    assert.equal(after.data.instances.find(instance => instance.name === name)?.status, 'stopped');
+    assert.deepEqual(after.data.instances.filter(instance => instance.name !== name).map(({ name, status }) => ({ name, status })), others);
+    attempted = false;
+    console.log(JSON.stringify({ tool: 'emulator.lifecycle', started: true, stopped: true, otherInstancesUnchanged: true }));
+  } finally {
+    try {
+      if (attempted) {
+        const current = await invoke('emulator.list', {});
+        assert.equal(current.status, 'completed', 'restoration needs a readable current catalog');
+        if (current.data?.instances?.find(instance => instance.name === name)?.status === 'running') {
+          const restored = await invoke('emulator.stop', { name });
+          assert.equal(restored.status, 'completed', 'restore the explicitly selected emulator');
+        }
+      }
+    } finally {
+      await project.close();
+      await fs.rm(path.join(projectRoot, '.quallens/agent/threads', threadId), { recursive: true, force: true });
+    }
+  }
+});
+
+if (process.argv.includes('--live-docs')) test('installed local DevEco docs search/read preserve the package and content identity', async () => {
+  const runner = new ProcessRunner(), resolver = new ToolchainResolver(runner);
+  const cache = path.join(projectRoot, '.quallens/agent/docs-cache');
+  const existed = await fs.access(cache).then(() => true, () => false);
+  try {
+    const snapshot = await resolver.discover(signal()), docs = await toolchain.discoverLocalDocs(snapshot);
+    assert.equal(docs.available, true, docs.reason);
+    const result = await toolchain.executeLocalDocs(resolver, snapshot, docs, projectRoot,
+      'search', { query: 'LazyForEach', limit: 1 }, signal());
+    console.log(JSON.stringify({ operation: 'docs.search', status: result.status, truncated: result.truncated,
+      bytes: Buffer.byteLength(result.stdout), sourceVersion: result.sourceVersion, contentHash: result.contentHash,
+      stderr: result.stderr.slice(-500) }));
+    assert.equal(result.status, 'completed');
+    assert.equal(result.truncated, false);
+    const hits = JSON.parse(result.stdout);
+    assert.ok(hits.length && hits[0].documentId);
+    const read = await toolchain.executeLocalDocs(resolver, snapshot, docs, projectRoot,
+      'read', { id: hits[0].documentId }, signal());
+    assert.equal(read.status, 'completed');
+    assert.ok(read.stdout.includes('LazyForEach'));
+    assert.equal(read.contentHash, contentHash(read.stdout));
+  } finally {
+    await runner.close();
+    if (!existed) await fs.rm(cache, { recursive: true, force: true });
+  }
+});

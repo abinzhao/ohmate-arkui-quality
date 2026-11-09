@@ -1,4 +1,4 @@
-import type { ArtifactReference } from '@ohmate/contracts';
+import type { ArtifactReference } from '@quallens/contracts';
 import type { MemoryEnvironment } from '../memory/metadata.js';
 
 export interface CandidateSource {

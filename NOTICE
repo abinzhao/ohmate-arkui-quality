@@ -1,7 +1,8 @@
-OHMate diagnostic and toolchain implementation
+QualLens diagnostic and toolchain implementation
+Copyright (c) 2026 QualLens contributors
 
 The bounded Freeze fact parser in packages/core/src/freeze.ts and the
-toolchain adapters are independently authored OHMate code, licensed under
+toolchain adapters are independently authored QualLens code, licensed under
 the repository's Apache-2.0 LICENSE. No upstream Python/TypeScript parser
 implementation is copied into these modules.
 
@@ -20,7 +21,7 @@ package.json; its entrypoint identifies Copyright (c) 2026 Huawei Device
 Co., Ltd. Standard packages invoke an installed or managed CLI. Optional
 platform offline packages redistribute the pinned original dependency
 archives with their upstream licenses intact. Documentation retains its
-upstream source and version boundaries, separately from OHMate's code
+upstream source and version boundaries, separately from QualLens's code
 license and bundled knowledge.
 
 Bundled reference corpus:
@@ -29,10 +30,11 @@ text and examples from 200 skill directories. Original paths, content
 hashes and copyright notices are retained. The adjacent manifest records
 license files supplied with those sources. Official document captures in
 packages/core/resources/official retain their URLs and text hashes.
-Third-party references are not relicensed under OHMate's Apache-2.0
+Third-party references are not relicensed under QualLens's Apache-2.0
 license. Redistribution permission has not been established for every
-document and example; see README.md before public distribution.
-Executable tools are packaged separately from this reference snapshot.
+document and example; see THIRD_PARTY_NOTICES.md for the current
+attribution and terms. Executable tools are packaged separately from
+this reference snapshot.
 
 Bundled heavy diagnostic tools:
 packages/toolchain/resources/heavy contains 27 hash-verified original files
@@ -43,4 +45,5 @@ The upstream repository MIT license and Python Apache-2.0 notices are
 retained. Local adapters do not modify the upstream originals.
 Memlab and bundled JavaScript dependencies retain their licenses in the
 generated DEPENDENCY-LICENSES.txt and distribution NOTICE. Browser
-automation is not exposed. See README.md for limitations.
+automation is not exposed. See THIRD_PARTY_NOTICES.md and README.md for
+limitations.

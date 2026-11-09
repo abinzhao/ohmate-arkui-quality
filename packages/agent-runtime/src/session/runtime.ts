@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { stableHash, type InputIdentity, type QualityRun, type ToolResult } from '@ohmate/contracts';
+import { stableHash, type InputIdentity, type QualityRun, type ToolResult } from '@quallens/contracts';
 import { AgentControl } from './control.js';
 import { prepareInput, type AgentInput } from './input.js';
 import { runAgent, type AgentOptions } from '../loop/run.js';

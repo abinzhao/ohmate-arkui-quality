@@ -77,8 +77,8 @@ export const commandAbout = Object.fromEntries(Object.entries(definitions).map((
 /** 逐命令 usage；位置参数名称缺失时只用数量表达，不猜测语义。 */
 export function commandUsage(name: string): string {
   const definition = definitions[name];
-  if (!definition) return `ohmate ${name}`;
-  const parts = [`ohmate ${name}`];
+  if (!definition) return `quallens ${name}`;
+  const parts = [`quallens ${name}`];
   for (const value of (definition.values ?? '').split(' ').filter(Boolean)) parts.push(`[--${value} <值>]`);
   for (const flag of (definition.flags ?? '').split(' ').filter(Boolean)) parts.push(`[--${flag}]`);
   const min = definition.min ?? 0, max = definition.max ?? 0;

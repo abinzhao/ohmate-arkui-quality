@@ -1,5 +1,5 @@
-import { contentHash, CORE_VERSION, type QualityRun } from '@ohmate/contracts';
-import { executeTask, finalizeTask, KnowledgeIndex, analyzeDiagnostics, crash, projectContext, discoverFiles, queryFaultRules } from '@ohmate/core';
+import { contentHash, CORE_VERSION, type QualityRun } from '@quallens/contracts';
+import { executeTask, finalizeTask, KnowledgeIndex, analyzeDiagnostics, crash, projectContext, discoverFiles, queryFaultRules } from '@quallens/core';
 import type { PreparedInput } from '../session/input.js';
 import { EvidenceLedger } from '../context/evidence.js';
 import { boundedString } from '../context/bounds.js';
@@ -90,7 +90,7 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
     if (context.status !== 'ready') return { data: { findings: [] }, status: 'incomplete',
       missing: [...context.missing, ...context.errors] };
     const found = await discoverFiles(input.projectRoot, { roots: context.modules.map(module => `${module.path}/src/main/ets`),
-      maxFiles: 500, maxBytes: 4 * 1024 * 1024 });
+      maxFiles: 5000, maxBytes: 32 * 1024 * 1024 });
     const files = [];
     for (const file of found.files) {
       signal.throwIfAborted();
@@ -100,7 +100,32 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
     const result = await analyze('scan', { projectRoot: input.projectRoot, product: input.product, files, scanScope: 'project' }, signal);
     result.missing.push(...found.missing);
     if (found.missing.length && result.status === 'completed') result.status = 'incomplete';
-    return completeness(result, result);
+    // 大型工程可能产生数千条发现；工具输出必须保持有界，不能因 TOOL_OUTPUT_LIMIT 整体失败。
+    // 截断后保留总数与前 250 条，剩余项可通过 CI 报告或按文件扫描获取。
+    const maxFindings = 50;
+    if (result.findings.length > maxFindings) {
+      const total = result.findings.length;
+      result.findings = result.findings.slice(0, maxFindings);
+      if (result.report) result.report.findings = result.report.findings.slice(0, maxFindings);
+      result.missing.push(`发现 ${total} 项，超过工具输出上限；已保留前 ${maxFindings} 项，其余请使用按文件扫描或 CI 报告`);
+      result.status = 'incomplete';
+    }
+    if (result.scope.length > 200) {
+      const total = result.scope.length;
+      result.scope = result.scope.slice(0, 200);
+      result.missing.push(`扫描范围 ${total} 个文件，超过单次输出上限；已保留前 200 个路径`);
+      result.status = 'incomplete';
+    }
+    // 工具输出只保留一次 QualityRun 投影，避免 data 与顶层重复导致大型工程超过 1MiB。
+    const compact = {
+      schemaVersion: result.schemaVersion, runId: result.runId, taskType: result.taskType, producer: result.producer,
+      projectId: result.projectId, scope: result.scope, inputHash: result.inputHash, environment: result.environment,
+      status: result.status, startedAt: result.startedAt, finishedAt: result.finishedAt,
+      findings: result.findings, evidence: result.evidence.slice(0, 20),
+      missing: result.missing.slice(0, 20), errors: result.errors,
+      ...(result.specHash ? { specHash: result.specHash } : {}),
+    };
+    return completeness(result, compact);
   });
   add('quality.snippet', '扫描用户提供的 ArkUI build 片段', { text: stringSchema(32000) }, ['text'], async (args, signal) => {
     const text = ledger.diagnosticText(args.text);

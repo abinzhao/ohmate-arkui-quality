@@ -1,6 +1,6 @@
 import { GovernanceAnalysis, record, list } from './model.js';
 import type { AstNode } from '../parser.js';
-import type { TextSnapshot } from '@ohmate/contracts';
+import type { TextSnapshot } from '@quallens/contracts';
 
 export function analyzeAccessibility(a: GovernanceAnalysis) {
   const pages = new Set<string>();

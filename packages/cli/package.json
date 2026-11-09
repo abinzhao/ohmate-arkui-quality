@@ -1,13 +1,19 @@
 {
-  "name": "@ohmate/cli",
+  "name": "@quallens/cli",
   "version": "0.1.0",
   "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://atomgit.com/qq_44924880/quallens-arkui-quality.git",
+    "directory": "packages/cli"
+  },
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {
-    "@ohmate/contracts": "workspace:*",
-    "@ohmate/core": "workspace:*",
-    "@ohmate/agent-runtime": "workspace:*",
-    "@ohmate/toolchain": "workspace:*"
+    "@quallens/contracts": "workspace:*",
+    "@quallens/core": "workspace:*",
+    "@quallens/agent-runtime": "workspace:*",
+    "@quallens/toolchain": "workspace:*"
   }
 }

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
-import { stableHash, type Evidence, type Finding, type QualityRun, type RunStatus, type TaskArtifact, type TaskCoverage, type TaskCoverageSummary, type TaskGap, type TaskInputRef, type TaskReport, type TaskReportKind, type TaskSpec } from '@ohmate/contracts';
+import { stableHash, type Evidence, type Finding, type QualityRun, type RunStatus, type TaskArtifact, type TaskCoverage, type TaskCoverageSummary, type TaskGap, type TaskInputRef, type TaskReport, type TaskReportKind, type TaskSpec } from '@quallens/contracts';
 
 interface ScanData {
   scanScope?: string;
@@ -126,7 +126,7 @@ export function projectTaskReport(run: QualityRun): TaskReport {
     run.taskType === 'docs' ? docsCoverage(run, data as DocsData) :
     generalCoverage(run, data);
   return {
-    schemaVersion: 'ohmate.task-report/1.0',
+    schemaVersion: 'quallens.task-report/1.0',
     taskId: run.runId,
     kind: run.taskType,
     status: run.status,
@@ -176,7 +176,7 @@ export function projectCoverageReport(input: CoverageReportInput): TaskReport {
   }));
   const checked = coverage.filter(item => item.status === 'checked').length;
   return {
-    schemaVersion: 'ohmate.task-report/1.0',
+    schemaVersion: 'quallens.task-report/1.0',
     taskId: input.taskId,
     kind: input.kind,
     status: input.status,
@@ -202,7 +202,7 @@ export interface TaskSpecInput {
 }
 export function createTaskSpec(input: TaskSpecInput): TaskSpec {
   return {
-    schemaVersion: 'ohmate.task-spec/1.0',
+    schemaVersion: 'quallens.task-spec/1.0',
     taskId: input.taskId ?? randomUUID(),
     kind: input.kind,
     createdAt: input.createdAt ?? new Date().toISOString(),

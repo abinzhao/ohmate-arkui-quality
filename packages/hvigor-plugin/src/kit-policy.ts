@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { buildPolicy, transformKitModule, DEBUG_KIT_PACKAGE, type BuildPolicy } from '@ohmate/core';
+import { buildPolicy, transformKitModule, DEBUG_KIT_PACKAGE, type BuildPolicy } from '@quallens/core';
 import type { QualityNode } from './index.js';
 import { verifyKitSources, verifyRelease } from './release-guard.js';
 
@@ -28,7 +28,7 @@ export interface KitBuildState { policy?: BuildPolicy; modules: KitModuleState[]
 /** 配置回调只做有界读取和内存变换；所有报告和源码检查留在任务执行阶段。 */
 export function registerKitPolicy(node: QualityNode): KitBuildState {
   const root = node.getNodeDir().filePath;
-  const file = path.join(root, 'ohmate.config.json5');
+  const file = path.join(root, 'quallens.config.json5');
   let text = '{}';
   if (fs.existsSync(file)) {
     const stat = fs.lstatSync(file);
@@ -39,10 +39,10 @@ export function registerKitPolicy(node: QualityNode): KitBuildState {
   // 提前校验开关字段，实际产品身份必须来自配置后的公开context。
   const preliminary = buildPolicy(text, '', 'debug', 'auto');
   state.qualityEnabled = preliminary.qualityEnabled;
-  node.registerTask({ name: 'ohmateBuildPolicy', run: async () => {
+  node.registerTask({ name: 'quallensBuildPolicy', run: async () => {
     if (!state.policy && preliminary.integrated) throw Error('KIT_CONTEXT: 缺少真实Hvigor上下文');
     if (state.policy?.integrated) await verifyKitSources(state);
-    const output = path.join(root, '.ohmate/reports');
+    const output = path.join(root, '.quallens/reports');
     fs.mkdirSync(output, { recursive: true });
     fs.writeFileSync(path.join(output, 'build-policy.json'), JSON.stringify({ policy: state.policy ?? preliminary,
       modules: state.modules.map(m => ({ name: m.name, type: m.type,
@@ -53,7 +53,7 @@ export function registerKitPolicy(node: QualityNode): KitBuildState {
   node.afterNodeEvaluate(() => {
     const app = node.getContext?.('com.ohos.app') as unknown as KitContext | undefined;
     if (!app) throw Error('KIT_CONTEXT: 仅支持真实工程根接入');
-    state.policy = buildPolicy(text, app.getCurrentProduct!().getProductName(), app.getBuildMode(), process.env.OHMATE_DEBUG_KIT);
+    state.policy = buildPolicy(text, app.getCurrentProduct!().getProductName(), app.getBuildMode(), process.env.QUALLENS_DEBUG_KIT);
     node.subNodes!(child => child.afterNodeEvaluate?.(() => {
       const context = ['com.ohos.hap', 'com.ohos.har', 'com.ohos.hsp'].map(id =>
         child.getContext?.(id) as unknown as KitContext | undefined).find(Boolean);
@@ -89,22 +89,22 @@ export function registerKitPolicy(node: QualityNode): KitBuildState {
         const name = target.getTargetName();
         prebuild.push(`${name}@PreBuild`);
         if (state.policy?.guardRequired && module.type !== 'har') {
-          const guard = `${name}@OhmateReleaseGuard`;
+          const guard = `${name}@QualLensReleaseGuard`;
           guards.push(`${module.name}:${guard}`);
           child.registerTask({ name: guard, dependencies: [`${name}@Package${module.type === 'shared' ? 'Hsp' : 'Hap'}`],
             postDependencies: [`${name}@Sign${module.type === 'shared' ? 'Hsp' : 'Hap'}`],
             run: () => verifyRelease(root, state, module, name, target.getBuildTargetOutputPath()) });
         }
       });
-      if (prebuild.length) child.registerTask({ name: 'ohmatePolicyGate', dependencies: ['::ohmateBuildPolicy'],
+      if (prebuild.length) child.registerTask({ name: 'quallensPolicyGate', dependencies: ['::quallensBuildPolicy'],
         postDependencies: prebuild, run: async () => {} });
     });
-    node.registerTask({ name: 'ohmateReleaseGuard', dependencies: guards, run: async () => {
+    node.registerTask({ name: 'quallensReleaseGuard', dependencies: guards, run: async () => {
       if (state.policy?.guardRequired && !guards.length) throw Error('RELEASE_GUARD: 缺少可验证的HAP/HSP target');
     } });
-    node.registerTask({ name: 'ohmateGate', dependencies: [...(state.qualityEnabled ? ['ohmateQuality'] : []), 'ohmateReleaseGuard'],
+    node.registerTask({ name: 'quallensGate', dependencies: [...(state.qualityEnabled ? ['quallensQuality'] : []), 'quallensReleaseGuard'],
       run: async () => {
-        const output = path.join(root, '.ohmate/reports');
+        const output = path.join(root, '.quallens/reports');
         fs.mkdirSync(output, { recursive: true });
         fs.writeFileSync(path.join(output, 'gate.json'), JSON.stringify({ schemaVersion: '1.0', status: 'completed',
           policyIdentity: state.policy?.identity, quality: state.qualityEnabled ? 'completed' : 'disabled',

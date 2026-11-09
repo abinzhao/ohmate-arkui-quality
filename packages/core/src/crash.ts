@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { CORE_VERSION, SCHEMA_VERSION, contentHash, stableHash, type QualityRun } from '@ohmate/contracts';
+import { CORE_VERSION, SCHEMA_VERSION, contentHash, stableHash, type QualityRun } from '@quallens/contracts';
 import { importCrash, MAX_LOG_BYTES, type CrashImport } from './crash-import.js';
 import { PATTERNS, matchPatterns, type CrashFacts, type CrashFrame } from './crash-patterns.js';
 import { escapeHtml } from './reports.js';
@@ -278,18 +278,18 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeIndex): Prom
   if (input.userContext) run.environment.userContext = { hash: stableHash(input.userContext),
     memory: !!input.userContext.memory, rules: !!input.userContext.rules };
   run.finishedAt = new Date().toISOString();
-  data.markdown = `# OHMate Crash\n\n状态：${run.status}\n\n输入：${inputHash}\n\n# 复现报告\n\n` +
+  data.markdown = `# QualLens Crash\n\n状态：${run.status}\n\n输入：${inputHash}\n\n# 复现报告\n\n` +
     `- 环境：${data.reproduction.environment}\n- 构建：${data.reproduction.build}\n- 会话：${data.reproduction.session}\n` +
     `- 触发路径：${data.reproduction.triggerPath}\n- 预期：${data.reproduction.expected}\n- 实际：${data.reproduction.actual}\n` +
     `- 证据：${data.reproduction.evidence}\n- 下一步：${data.reproduction.next}\n\n# 构建身份\n\n` +
     (buildIdentity.status === 'verified'
       ? `状态：已验证（用户提供清单）\n\nBuildId：${buildIdentity.buildId}\n模块：${buildIdentity.module}\n源码 hash：${buildIdentity.sourceHash}\n\n清单核对不证明故障构建认证，也不生成源码行号映射。`
-      : `状态：待确认\n\n${buildIdentity.reason}`) +
+      : `状态：未验证\n\n${buildIdentity.reason}`) +
     `\n\n# 日志事实\n\n` +
     `知识版本：${KNOWLEDGE_VERSION}\n\n知识内容：${knowledgeHash}\n\n模型身份：${data.ai.identity ? JSON.stringify(data.ai.identity) : '未配置或未调用'}\n\n` +
     `类型：${facts.family}\n\n错误：${facts.errorName ?? facts.signal ?? '缺失'}\n\n消息：${facts.message ?? facts.signalCode ?? '缺失'}\n\n` +
     facts.frames.map(f => `- ${f.raw}`).join('\n') +
-    (sourceContext.length ? '\n\n# 显式关联源码 · 故障构建对应关系待确认\n\n' + sourceContext.map(s =>
+    (sourceContext.length ? '\n\n# 显式关联源码 · 故障构建对应关系未验证\n\n' + sourceContext.map(s =>
       `帧 ${s.frameIndex} → ${s.file}:${s.line} · revision ${s.revision} · hash ${s.contentHash}\n\n${s.excerpt}`).join('\n\n') : '') +
     (facts.freeze ? `\n\n# Freeze 事实\n\n事件：${facts.freeze.event}\n\n目标：${facts.freeze.targetKind} / TID ${facts.freeze.targetTid ?? '缺失'}（${facts.freeze.targetBasis}）\n\n` +
       facts.freeze.stacks.map(s => `线程 ${s.tid} ${s.name ?? ''}${s.target ? ' · 故障目标' : ' · 上下文'}\n` +
@@ -312,6 +312,6 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeIndex): Prom
       (r.sourceWarning ? `\n  资料完整性：${r.sourceWarning}` : '')).join('') +
     `\n\n# 上下文关联\n\n状态：${data.association.status}\n\n${associationMissing.join('\n')}` +
     `\n\n# 缺失与限制\n\n${run.missing.join('\n')}\n\nNative 信号只确定故障类别；原始业务责任仍需现场证据。当前未执行 SourceMap 反解；BuildId 仅按显式清单核对，不从日志或文件名推断关联。`;
-  data.html = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>OHMate Crash</title><style>body{font:15px/1.6 system-ui;margin:40px;max-width:1000px}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><pre>${escapeHtml(data.markdown)}</pre></html>`;
+  data.html = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>QualLens Crash</title><style>body{font:15px/1.6 system-ui;margin:40px;max-width:1000px}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><pre>${escapeHtml(data.markdown)}</pre></html>`;
   return run;
 }

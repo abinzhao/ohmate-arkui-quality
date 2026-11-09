@@ -17,31 +17,31 @@ const bundles = [];
 bundles.push(await build({
   entryPoints: [path.join(root, 'packages/core-bridge/src/main.ts')], outfile: path.join(out, 'bridge.mjs'),
   bundle: true, platform: 'node', format: 'esm', target: 'node22', metafile: true,
-  banner: { js: "import { createRequire as __ohmateRequire } from 'node:module'; const require = __ohmateRequire(import.meta.url);" }
+  banner: { js: "import { createRequire as __quallensRequire } from 'node:module'; const require = __quallensRequire(import.meta.url);" }
 }));
-for (const [source, name] of [['main.ts', 'ohmate.mjs'], ['launcher.ts', 'launcher.mjs']]) {
+for (const [source, name] of [['main.ts', 'quallens.mjs'], ['launcher.ts', 'launcher.mjs']]) {
   bundles.push(await build({
     entryPoints: [path.join(root, 'packages/cli/src', source)], outfile: path.join(out, name),
     bundle: true, platform: 'node', format: 'esm', target: 'node22', metafile: true,
-    banner: { js: "import { createRequire as __ohmateRequire } from 'node:module'; const require = __ohmateRequire(import.meta.url);" }
+    banner: { js: "import { createRequire as __quallensRequire } from 'node:module'; const require = __quallensRequire(import.meta.url);" }
   }));
 }
 bundles.push(await build({
   entryPoints: [path.join(root, 'packages/hvigor-plugin/src/index.ts')], outfile: path.join(out, 'hvigor-plugin.cjs'),
   bundle: true, platform: 'node', format: 'cjs', target: 'node22', metafile: true,
-  define: { 'import.meta.url': '__ohmateUrl' },
-  banner: { js: 'const __ohmateUrl = require("node:url").pathToFileURL(__filename).href;' },
+  define: { 'import.meta.url': '__quallensUrl' },
+  banner: { js: 'const __quallensUrl = require("node:url").pathToFileURL(__filename).href;' },
   // Hvigor daemon保留外部CJS缓存；升级后在下一次配置时只重新载入本工具拥有的整包。
   footer: { js: `
-const __ohmateFileHash = () => require("node:crypto").createHash("sha256").update(require("node:fs").readFileSync(__filename)).digest("hex");
-const __ohmateLoadedHash = __ohmateFileHash();
-const __ohmateOriginalFactory = module.exports.ohmateQuality;
-module.exports = { ...module.exports, ohmateQuality: (...args) => {
-  if (__ohmateFileHash() !== __ohmateLoadedHash) {
+const __quallensFileHash = () => require("node:crypto").createHash("sha256").update(require("node:fs").readFileSync(__filename)).digest("hex");
+const __quallensLoadedHash = __quallensFileHash();
+const __quallensOriginalFactory = module.exports.quallensQuality;
+module.exports = { ...module.exports, quallensQuality: (...args) => {
+  if (__quallensFileHash() !== __quallensLoadedHash) {
     delete require.cache[__filename];
-    return require(__filename).ohmateQuality(...args);
+    return require(__filename).quallensQuality(...args);
   }
-  return __ohmateOriginalFactory(...args);
+  return __quallensOriginalFactory(...args);
 } };
 ` }
 }));
@@ -74,12 +74,12 @@ fs.copyFileSync(path.join(root, 'scripts/restore.mjs'), path.join(out, 'restore.
 const meta = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const har = ensureKit(root);
 const kitMeta = JSON.parse(execFileSync('tar', ['-xOzf', har, 'package/oh-package.json5'], { encoding: 'utf8', maxBuffer: 65536 }));
-if (kitMeta.name !== '@ohmate/debug-kit' || kitMeta.version !== meta.version || kitMeta.compatibleSdkVersion !== 20 ||
+if (kitMeta.name !== '@quallens/debug-kit' || kitMeta.version !== meta.version || kitMeta.compatibleSdkVersion !== 20 ||
   kitMeta.metadata?.byteCodeHar !== true || kitMeta.metadata?.debug !== true || fs.statSync(har).size > 1024 * 1024)
   throw Error('KIT_IDENTITY: HAR身份与发行版本不一致');
-fs.copyFileSync(har, path.join(out, 'ohmate-debug-kit.har'));
+fs.copyFileSync(har, path.join(out, 'quallens-debug-kit.har'));
 fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify({ schemaVersion: '1.0', version: meta.version,
   kit: { available: true, name: kitMeta.name, minimumApi: kitMeta.compatibleSdkVersion, byteCodeHar: true },
-  files: Object.fromEntries(['bridge.mjs', 'ohmate.mjs', 'launcher.mjs', 'hvigor-plugin.cjs', 'LICENSE', 'NOTICE', 'restore.mjs', 'knowledge.json.gz', 'heavy-tools.json.gz', 'ohmate-debug-kit.har'].map(name =>
+  files: Object.fromEntries(['bridge.mjs', 'quallens.mjs', 'launcher.mjs', 'hvigor-plugin.cjs', 'LICENSE', 'NOTICE', 'restore.mjs', 'knowledge.json.gz', 'heavy-tools.json.gz', 'quallens-debug-kit.har'].map(name =>
     [name, createHash('sha256').update(fs.readFileSync(path.join(out, name))).digest('hex')])) }, null, 2));
 console.log(`随附 Bridge/Core/CLI 构建完成；${dependencies.size}项依赖许可原文已收录`);

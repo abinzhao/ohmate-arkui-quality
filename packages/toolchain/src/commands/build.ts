@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import JSON5 from 'json5';
-import { stableHash } from '@ohmate/contracts';
+import { stableHash } from '@quallens/contracts';
 import { fileIdentity, type FileIdentity, type ToolchainSnapshot, ToolchainResolver } from '../discovery/resolver.js';
 import type { ProcessCommand, ProcessResult } from '../process/runner.js';
 
@@ -39,11 +39,11 @@ export async function prepareBuild(resolver: ToolchainResolver, snapshot: Toolch
     for (const file of ['build-profile.json5', 'oh-package.json5', 'hvigorfile.ts', 'src/main/module.json5'])
       await read(path.relative(projectRoot, path.join(folder, file)));
   }
-  for (const file of ['ohmate.config.json5', '.ohmate/integration.json'])
+  for (const file of ['quallens.config.json5', '.quallens/integration.json'])
     if (await fs.lstat(path.join(projectRoot, file)).then(() => true, error => {
       if (error.code === 'ENOENT') return false; throw error;
     })) await read(file);
-  const env = { ...resolver.environment(snapshot), OHMATE_DEBUG_KIT: selection.debugKitRequest };
+  const env = { ...resolver.environment(snapshot), QUALLENS_DEBUG_KIT: selection.debugKitRequest };
   const common = ['--mode', 'project', '-p', `product=${selection.product}`, '-p', `buildMode=${selection.buildMode}`, '--no-daemon'];
   const step = (label: string, script: string, args: string[]): ProcessCommand & { label: string } => ({
     label, executable: snapshot.tools.node!.realPath, args: [script, ...args], cwd: projectRoot,

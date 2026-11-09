@@ -1,4 +1,4 @@
-import { stableHash, contentHash } from '@ohmate/contracts';
+import { stableHash, contentHash } from '@quallens/contracts';
 import { relativePath } from '../quality-inputs.js';
 import { GovernanceAnalysis, record, list, string, count } from './model.js';
 import type { FlowSite } from './static-flow.js';
@@ -36,7 +36,7 @@ export function resourceEvents(a: GovernanceAnalysis, r: Record<string, unknown>
     Buffer.byteLength(native.text) > 8 * 1024 * 1024 || contentHash(native.text) !== native.contentHash)
     throw Error('GOVERNANCE_RESOURCE_ORIGIN');
   const raw = record(JSON.parse(native.text));
-  if (raw.schema !== 'ohmate.resource-events/1' || raw.captureHash !== stableHash(capture))
+  if (raw.schema !== 'quallens.resource-events/1' || raw.captureHash !== stableHash(capture))
     throw Error('GOVERNANCE_RESOURCE_CAPTURE');
   const allocations = new Map<string, Association>(), active = new Map<string, string>();
   let sequence = 0, time = start;

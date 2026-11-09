@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { contentHash, type TextSnapshot } from '@ohmate/contracts';
+import { contentHash, type TextSnapshot } from '@quallens/contracts';
 import type { AgentMessage } from '../providers/decision.js';
 import { sourcePath } from '../tools/source.js';
 import { AGENT_BUDGET, boundedString } from '../context/bounds.js';

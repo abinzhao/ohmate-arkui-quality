@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { CORE_VERSION, stableHash } from '@ohmate/contracts';
-import { EnvironmentInstaller } from '@ohmate/toolchain';
-import { redactValue } from '@ohmate/agent-runtime';
+import { CORE_VERSION, stableHash } from '@quallens/contracts';
+import { EnvironmentInstaller } from '@quallens/toolchain';
+import { redactValue } from '@quallens/agent-runtime';
 import type { Command } from './arguments.js';
 import type { CliHost } from './host.js';
 import { outcome, type CliIO, type CliResult } from './io.js';

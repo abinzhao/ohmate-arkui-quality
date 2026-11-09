@@ -6,7 +6,7 @@ import path from 'node:path';
 export interface AnalysisInputIdentity { path: string; contentHash: string; bytes: number }
 export function analysisInputName(value: unknown): string {
   if (typeof value !== 'string' || !value || value.length > 4096 || path.isAbsolute(value) || /[\\\x00-\x1f]/.test(value) ||
-    value.split('/').some(p => !p || p === '.' || p === '..' || /^(?:\.git|\.idea|\.ohmate|node_modules|oh_modules|\.env.*)$/i.test(p)) ||
+    value.split('/').some(p => !p || p === '.' || p === '..' || /^(?:\.git|\.idea|\.quallens|node_modules|oh_modules|\.env.*)$/i.test(p)) ||
     /(?:^|[/_.-])(?:credentials?|secrets?|tokens?|passwords?|signing|keystore|auth)(?:[/_.-]|$)/i.test(value) ||
     /\.(?:pem|key|p12|pfx|cer|p7b|csr)$/i.test(value)) throw Error('ANALYSIS_INPUT_PATH');
   return value;

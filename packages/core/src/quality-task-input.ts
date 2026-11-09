@@ -1,6 +1,6 @@
 import path from 'node:path';
 import JSON5 from 'json5';
-import { contentHash, stableHash } from '@ohmate/contracts';
+import { contentHash, stableHash } from '@quallens/contracts';
 import { projectContext, type ProjectContext } from './context.js';
 import { QualityReader, qualityLimits, validateSnapshots, type QualityOptions } from './quality-inputs.js';
 
@@ -16,7 +16,7 @@ export async function qualityTaskContext(root: string, configurationFiles: Recor
     missing: [], errors: [] };
   if (await reader.init()) {
     for (const name of ['build-profile.json5', 'oh-package.json5', 'hvigorfile.ts', 'AppScope/app.json5']) await reader.read(name, true);
-    await reader.read('ohmate.config.json5');
+    await reader.read('quallens.config.json5');
     const profile = reader.files.find(file => file.file === 'build-profile.json5');
     if (profile) try {
       const value = JSON5.parse(profile.text);
@@ -33,7 +33,7 @@ export async function qualityTaskContext(root: string, configurationFiles: Recor
     return { context: empty, qualityOptions: undefined, overrides };
   }
   const context = await projectContext(root, Object.fromEntries(reader.files.map(file => [file.file, file.text])));
-  const config = reader.files.find(file => file.file === 'ohmate.config.json5');
+  const config = reader.files.find(file => file.file === 'quallens.config.json5');
   let qualityOptions: QualityOptions | undefined;
   if (config) try {
     const value = JSON5.parse(config.text);
@@ -43,7 +43,7 @@ export async function qualityTaskContext(root: string, configurationFiles: Recor
       qualityOptions = value.quality;
     }
   } catch {
-    context.missing.push('ohmate.config.json5: 质量配置无效'); context.status = 'incomplete';
+    context.missing.push('quallens.config.json5: 质量配置无效'); context.status = 'incomplete';
   }
   return { context, qualityOptions, overrides };
 }

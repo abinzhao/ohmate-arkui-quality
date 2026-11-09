@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { QualityRun } from '@ohmate/contracts';
+import type { QualityRun } from '@quallens/contracts';
 import { outcome, type CliResult } from './io.js';
 
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -12,10 +12,10 @@ function qualityRun(value: unknown): QualityRun | undefined {
     Array.isArray(run.findings) ? run as QualityRun : undefined;
 }
 async function load(root: string, limit: number): Promise<{ entries: Entry[]; missing: string[] }> {
-  const directory = path.join(root, '.ohmate/runs'), missing: string[] = [];
+  const directory = path.join(root, '.quallens/runs'), missing: string[] = [];
   const stat = await fs.lstat(directory).catch(() => undefined);
   if (!stat || !stat.isDirectory() || stat.isSymbolicLink()) {
-    missing.push('缺少 .ohmate/runs：仅聚合 IDE/CLI 已归档的终态报告，不读取其它目录');
+    missing.push('缺少 .quallens/runs：仅聚合 IDE/CLI 已归档的终态报告，不读取其它目录');
     return { entries: [], missing };
   }
   const entries: Entry[] = [];
@@ -72,6 +72,6 @@ export async function trendCommand(root: string, limit: number): Promise<CliResu
     fixes: { fixed, open, recurred,
       fixRate: fixed + open ? Math.round((fixed / (fixed + open)) * 1000) / 1000 : null,
       recurrenceRate: fixed ? Math.round((recurred / fixed) * 1000) / 1000 : null },
-    boundary: '仅聚合 .ohmate/runs 中的终态报告；消失/重现按同文件同规则的相邻报告推断，文件删除、改名或范围变化不区分，不证明真实修复或复发。' },
+    boundary: '仅聚合 .quallens/runs 中的终态报告；消失/重现按同文件同规则的相邻报告推断，文件删除、改名或范围变化不区分，不证明真实修复或复发。' },
   'completed', 'OK', missing);
 }

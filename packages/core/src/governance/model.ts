@@ -1,5 +1,5 @@
 import JSON5 from 'json5';
-import { stableHash, type Finding, type TextSnapshot } from '@ohmate/contracts';
+import { stableHash, type Finding, type TextSnapshot } from '@quallens/contracts';
 import { discoverParser, type ArkParser, type AstNode } from '../parser.js';
 import { validateSnapshots } from '../quality-inputs.js';
 import type { AnalysisSection } from '../deep/index.js';

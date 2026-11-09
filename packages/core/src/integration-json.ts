@@ -6,10 +6,10 @@ export interface ManagedJsonEdit { path: string; before: string; after: string }
 export function insertManagedJson(text: string, keys: string[], value: unknown, file: string) {
   JSON5.parse(text);
   const parser = discoverParser(), prefix = 'const config = (';
-  const ast = parser.parse('ohmate-config.ts', prefix + text + '\n);'), k = parser.SyntaxKind;
+  const ast = parser.parse('quallens-config.ts', prefix + text + '\n);'), k = parser.SyntaxKind;
   if (ast.parseDiagnostics.length) throw Error(`CONFIG: 无法安全编辑 ${file}`);
   let node = ast.statements[0]?.declarationList?.declarations[0]?.initializer?.expression;
-  const marker = `/* OHMate managed ${keys.join('.')} */`;
+  const marker = `/* QualLens managed ${keys.join('.')} */`;
   if (text.includes(marker)) throw Error(`CONFLICT: 未管理的配置片段 ${file}`);
   for (let index = 0; index < keys.length; index++) {
     if (node?.kind !== k.ObjectLiteralExpression) throw Error(`CONFIG: ${file} 的 ${keys[index]} 父字段不是对象`);
@@ -29,7 +29,7 @@ export function insertManagedJson(text: string, keys: string[], value: unknown, 
       const before = text.slice(start, end);
       // 现有同名HAR依赖属于用户，不接管；debugKit.enabled则保留并恢复原值。
       if (keys[0] === 'dependencies') throw Error(`CONFLICT: 已有非管理Kit依赖 ${file}`);
-      const after = `${marker} ${JSON.stringify(value)} /* OHMate end */`;
+      const after = `${marker} ${JSON.stringify(value)} /* QualLens end */`;
       return { text: text.slice(0, start) + after + text.slice(end), edit: { path: file, before, after } };
     }
     node = property.initializer;

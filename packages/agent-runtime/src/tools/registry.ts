@@ -1,4 +1,4 @@
-import { stableHash, validateToolDescriptor, toolValidators, type ToolDescriptor, type ToolResult, type ActionIdentity, type Evidence } from '@ohmate/contracts';
+import { stableHash, validateToolDescriptor, toolValidators, type ToolDescriptor, type ToolResult, type ActionIdentity, type Evidence } from '@quallens/contracts';
 import { redactValue } from '../providers/decision.js';
 import { cancellable, limited } from '../context/bounds.js';
 import type { ApprovalPolicy, ApprovalRequest } from '../policy/approval.js';
