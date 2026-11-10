@@ -163,13 +163,14 @@ public class NativeComponentsCheck {
                 var item = template.deepCopy(); item.addProperty("checkId", "review-" + index); missingItems.add(item);
             }
             reviewResult.setReport(null, new ReportView(directedData, java.util.List.of(), "", "", java.util.List.of()));
-            check(reviewResult.getFindings().getModel().getSize() == 5, "long review starts with a short batch beside its explanation");
-            ((AbstractButton) named(reviewResult, "quallens.appgallery-more")).doClick();
-            check(reviewResult.getFindings().getModel().getSize() == 25, "show more reveals the next batch");
-            ((AbstractButton) named(reviewResult, "quallens.appgallery-more")).doClick();
-            check(reviewResult.getFindings().getModel().getSize() == 27, "show more retains all result categories");
+            check(reviewResult.getFindings().getModel().getSize() == 12, "long review starts with a scrollable batch");
+            check(named(reviewResult, "quallens.appgallery-more") == null, "review list has no extra show-more button");
+            reviewResult.setSize(460, 900); layout(reviewResult);
+            var findingsScroll = (JScrollPane) named(reviewResult, "quallens.appgallery-findings-scroll");
+            findingsScroll.getVerticalScrollBar().setValue(findingsScroll.getVerticalScrollBar().getMaximum());
+            check(reviewResult.getFindings().getModel().getSize() == 27, "reaching the list end loads the next batch");
             reviewCategory.setSelectedIndex(2);
-            check(reviewResult.getFindings().getModel().getSize() == 5, "changing category resets the batch");
+            check(reviewResult.getFindings().getModel().getSize() == 12, "changing category resets the batch");
             for (String textName : new String[]{"quallens.appgallery-summary", "quallens.appgallery-item-title", "quallens.appgallery-item-detail"}) {
                 var text = (JTextArea) named(reviewResult, textName);
                 check(((javax.swing.text.DefaultCaret) text.getCaret()).getUpdatePolicy() ==

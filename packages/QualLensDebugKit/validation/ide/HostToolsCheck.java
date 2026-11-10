@@ -1087,31 +1087,35 @@ public class HostToolsCheck {
         click("quallens.appgallery-tab-" + firstTab);
         ui(() -> {
             var list = (JList<?>) named(root(), "quallens.appgallery-findings", true);
-            check(list.getModel().getSize() == Math.min(5, firstTotal), "initial review uses a short batch");
+            check(list.getModel().getSize() == Math.min(12, firstTotal), "initial review uses a scrollable batch");
             return null;
         });
-        if (firstTotal > 5) {
-            click("quallens.appgallery-more");
+        if (firstTotal > 12) {
+            ui(() -> {
+                var scroll = (JScrollPane) named(root(), "quallens.appgallery-findings-scroll", true);
+                scroll.getVerticalScrollBar().setValue(scroll.getVerticalScrollBar().getMaximum());
+                return null;
+            });
             check(ui(() -> ((JList<?>) named(root(), "quallens.appgallery-findings", true)).getModel().getSize()) ==
-                Math.min(25, firstTotal), "show more reveals the next batch");
+                Math.min(32, firstTotal), "scrolling to the list end loads the next batch");
         }
         click("quallens.appgallery-filters");
         ui(() -> {
             var category = (JComboBox<?>) named(root(), "quallens.appgallery-category", true);
             category.setSelectedIndex(2);
             var list = (JList<?>) named(root(), "quallens.appgallery-findings", true);
-            check(list.getModel().getSize() == Math.min(5, results.getAsJsonArray("missing").size()), "missing category includes independent checks");
+            check(list.getModel().getSize() == Math.min(12, results.getAsJsonArray("missing").size()), "missing category includes independent checks");
             var item = (com.google.gson.JsonObject) list.getSelectedValue();
             check(((JTextArea) named(root(), "quallens.appgallery-item-detail", true)).getText()
                 .contains(item.get("suggestion").getAsString()), "missing item shows its actual suggested action");
             category.setSelectedIndex(3);
-            check(list.getModel().getSize() == Math.min(5, results.getAsJsonArray("compliant").size()), "matched category shows only matched checks");
+            check(list.getModel().getSize() == Math.min(12, results.getAsJsonArray("compliant").size()), "matched category shows only matched checks");
             category.setSelectedIndex(1);
             var search = (JTextField) named(root(), "quallens.appgallery-search", true);
             search.setText("no-matching-review-481516");
             check(list.getModel().getSize() == 0, "live review search filters unrelated results");
             search.setText("");
-            check(list.getModel().getSize() == Math.min(5, results.getAsJsonArray("nonCompliant").size()), "clearing search restores the active category batch");
+            check(list.getModel().getSize() == Math.min(12, results.getAsJsonArray("nonCompliant").size()), "clearing search restores the active category batch");
             return null;
         });
         var sourceFinding = reviewRun.getAsJsonArray("findings").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject)

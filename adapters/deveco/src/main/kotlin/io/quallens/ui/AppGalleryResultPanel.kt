@@ -45,7 +45,6 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
         name = "quallens.appgallery-findings-scroll"; isOpaque = false
         border = JBUI.Borders.empty(); viewport.background = WorkbenchStyles.surface
         horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
-        preferredSize = Dimension(0, JBUI.scale(292)); minimumSize = Dimension(0, JBUI.scale(180))
     }
     private val overviewTab = tab("概览", "quallens.appgallery-tab-overview") { setMode("overview") }
     private val fixTab = tab("需整改", "quallens.appgallery-tab-fix") { setMode("fix") }
@@ -59,15 +58,23 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
         background = WorkbenchStyles.card; border = JBUI.Borders.empty(2)
         listOf(overviewTab, fixTab, candidateTab, manualTab, gapTab, passTab, rulesTab).forEach(::add)
     }
-    private val card = JPanel(CardLayout()).apply { isOpaque = false }
+    private val card = object : JPanel(CardLayout()) {
+        override fun getPreferredSize(): Dimension {
+            val visible = components.firstOrNull { it.isVisible } ?: return super.getPreferredSize()
+            return Dimension(super.getPreferredSize().width, visible.preferredSize.height)
+        }
+        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+        override fun getMinimumSize() = Dimension(0, preferredSize.height)
+    }.apply { isOpaque = false }
     private val tabs = mutableMapOf("overview" to overviewTab, "fix" to fixTab, "candidate" to candidateTab,
         "manual" to manualTab, "materialGap" to gapTab, "pass" to passTab, "rules" to rulesTab)
     private var rows: List<FindingRow> = emptyList()
     private var items: List<JsonObject> = emptyList()
     private var reportIdentity: String? = null
-    private var shown = 5
+    private var shown = 12
+    private var filteredCount = 0
+    private var updatingList = false
     private var mode = "overview"
-    private val more = WorkbenchKit.link(WorkbenchKit.text("显示更多", "Show more"), "quallens.appgallery-more") { shown += 20; filter(false) }
     private val jump = WorkbenchStyles.button(WorkbenchKit.text("查看代码与完整证据", "Open code and evidence"), "quallens.appgallery-detail") {
         selectedFinding()?.let(open)
     }
@@ -118,7 +125,7 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
         WorkbenchStyles.searchField(search), WorkbenchKit.gap(5),
         WorkbenchKit.disclosure(WorkbenchKit.text("筛选与证据范围", "Filters and evidence scope"), "",
             "quallens.appgallery-filters", WorkbenchStyles.actions(category, dimension, detector)),
-        WorkbenchKit.gap(5), count, findingsScroll, empty, more, WorkbenchKit.gap(8),
+        WorkbenchKit.gap(5), count, findingsScroll, empty, WorkbenchKit.gap(8),
         WorkbenchKit.card(WorkbenchKit.vertical(itemTitle, WorkbenchKit.gap(5), itemDetail, jump).apply { border = JBUI.Borders.empty(10, 12) })
     ).apply { name = "quallens.appgallery-list-panel" }
     private val overviewPanel = WorkbenchKit.card(WorkbenchKit.vertical(overview, WorkbenchKit.gap(8), coverage, details).apply {
@@ -178,6 +185,7 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
         findings.actionMap.put("open-evidence", object : AbstractAction() {
             override fun actionPerformed(e: java.awt.event.ActionEvent) { selectedFinding()?.let(open) }
         })
+        findingsScroll.verticalScrollBar.addAdjustmentListener { maybeLoadMore() }
         updateTabLabels()
         setMode("overview")
         selection()
@@ -198,9 +206,8 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
         revalidate(); repaint()
     }
     private fun filter(reset: Boolean = true) {
-        if (reset) shown = 5
+        if (reset) shown = 12
         val list = findings.model as DefaultListModel<JsonObject>
-        list.clear()
         val query = search.text.trim()
         val filtered = items.filter { item ->
             (category.selectedIndex != 0 || mode == "overview" || mode == "rules" ||
@@ -212,21 +219,41 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
                 (detector.selectedIndex == 0 || string(item, "detector") == detector.selectedItem) &&
                 (query.isEmpty() || item.toString().contains(query, ignoreCase = true))
         }
-        filtered.take(shown).forEach(list::addElement)
+        filteredCount = filtered.size
+        updatingList = true
+        try {
+            list.clear(); filtered.take(shown).forEach(list::addElement)
+        } finally { updatingList = false }
         if (!list.isEmpty) findings.selectedIndex = 0
         empty.text = WorkbenchKit.text("当前分类没有结果。", "No results in this category.")
-        empty.isVisible = filtered.isEmpty(); more.isVisible = filtered.size > shown
+        empty.isVisible = filtered.isEmpty()
         count.text = WorkbenchKit.text("显示 ${list.size()} / ${filtered.size} 项", "Showing ${list.size()} / ${filtered.size} items")
         findings.isVisible = !list.isEmpty; findingsScroll.isVisible = !list.isEmpty
+        resizeFindings()
         selection()
     }
+    private fun resizeFindings() {
+        val rows = (findings.model as DefaultListModel<JsonObject>).size()
+        val height = if (rows == 0) 0 else minOf(JBUI.scale(292), rows * findings.fixedCellHeight)
+        findingsScroll.preferredSize = Dimension(0, height)
+        findingsScroll.minimumSize = Dimension(0, height)
+        findingsScroll.revalidate(); findingsScroll.parent?.revalidate()
+    }
+    private fun maybeLoadMore() {
+        if (updatingList || shown >= filteredCount) return
+        val range = findingsScroll.verticalScrollBar.model
+        if (range.value + range.extent < range.maximum - JBUI.scale(16)) return
+        shown += 20
+        filter(false)
+    }
     private fun setMode(value: String) {
-        mode = value; shown = 8
+        mode = value; shown = 12
         tabs.forEach { (key, button) ->
             button.isSelected = key == value
             button.font = WorkbenchStyles.font(9.5f, key == value)
         }
         (card.layout as CardLayout).show(card, when (value) { "overview" -> "overview"; "rules" -> "rules"; else -> "list" })
+        card.revalidate(); card.parent?.revalidate()
         filter()
     }
     private fun updateTabLabels() {
