@@ -22,7 +22,7 @@
     "CAP-04": ["governance.mjs", "toolchain.mjs"], "CAP-05": ["governance.mjs"],
     "CAP-06": ["governance.mjs", "native", "device"], "CAP-07": ["governance.mjs", "deep.mjs", "device"],
     "POWER": ["governance.mjs", "deep.mjs", "device"],
-    "F01": ["knowledge.mjs", "knowledge-source.mjs", "knowledge-search.mjs", "rules.mjs", "bridge.mjs"], "F02": ["repair.mjs", "rules.mjs", "toolchain.mjs", "device", "quickfix.mjs"],
+    "F01": ["knowledge.mjs", "knowledge-source.mjs", "knowledge-search.mjs", "rules.mjs", "module-scope.mjs", "bridge.mjs"], "F02": ["repair.mjs", "rules.mjs", "toolchain.mjs", "device", "quickfix.mjs"],
     "F03": ["repair.mjs", "rules.mjs", "knowledge-issues.mjs", "agent-runtime.mjs", "model-stream.mjs", "heavy.mjs", "deep.mjs", "diagnosis.mjs"], "F04": ["toolchain.mjs", "tool-integration"],
     "F05": ["regression.mjs", "docs.mjs", "toolchain.mjs", "tool-integration"], "F06": ["toolchain.mjs", "device"],
     "F08": ["toolchain.mjs", "device"],

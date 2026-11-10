@@ -7,6 +7,7 @@ import { checkCancelled, qualityLimits, validateSnapshots, type QualityOptions }
 import { qualitySdk, sourceNames } from './quality-sdk.js';
 import { analyzeQualityAst } from './quality-ast.js';
 import { analyzeQualityProject, readQualityProject } from './quality-project.js';
+import type { ModuleScope } from './module-scope.js';
 
 export type { ScanQualityData, QualityOptions };
 
@@ -16,6 +17,7 @@ export interface ScanInput {
   scanScope?: 'current-file' | 'project'; qualityFiles?: TextSnapshot[]; qualityOptions?: QualityOptions;
   sdkDeclarationsPath?: string; signal?: AbortSignal;
   sourceMode?: 'file' | 'arkui-body';
+  moduleScope?: ModuleScope; selectedModules?: string[];
 }
 const components = new Set(['Column', 'Row', 'Stack', 'Flex', 'Text', 'Button', 'Image', 'List', 'ListItem',
   'Grid', 'GridItem', 'Scroll', 'Swiper', 'Tabs', 'TabContent', 'Navigation', 'NavDestination',
@@ -54,6 +56,7 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
     maxDepth: input.maxDepth ?? 5, maxBuildComponents: input.maxBuildComponents ?? 80,
     targetApi: input.targetApi === undefined ? 20 : input.targetApi, rules: RULE_VERSION,
     scanScope: input.scanScope ?? 'current-file', qualityFiles: input.qualityFiles, limits,
+    moduleScope: input.moduleScope?.inputHash, selectedModules: input.selectedModules,
     parserPath: input.parserPath, sdkDeclarationsPath: input.sdkDeclarationsPath });
   const run: QualityRun = {
     schemaVersion: SCHEMA_VERSION, runId: randomUUID(), taskType: 'scan', producer: `core@${CORE_VERSION}`,
@@ -62,6 +65,7 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
     status: 'completed', startedAt, finishedAt: '', findings: [], evidence: [], missing: [], errors: []
   };
   const quality = new QualityAnalysis(run, input.scanScope ?? 'current-file');
+  if (input.moduleScope) quality.data.moduleScope = input.moduleScope;
   const finish = () => { quality.finish(); run.finishedAt = new Date().toISOString(); return run; };
   if (input.signal?.aborted) { run.status = 'cancelled'; return finish(); }
   if (!input.files.length) { run.status = 'incomplete'; run.missing.push('没有待检查输入'); }
@@ -91,7 +95,8 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
   for (let i = 0; i < sdk.missing.length; i++) quality.missing('common-attributes', sdk.missing[i], sdk.missingEn[i]);
   if (sdk.missing.length) run.missing.push(...sdk.missing.map(message => `SDK: ${message}`));
   if (input.scanScope === 'project') {
-    const project = await readQualityProject(path.resolve(input.projectRoot), limits, input.qualityFiles!, input.signal);
+    const project = await readQualityProject(path.resolve(input.projectRoot), limits, input.qualityFiles!, input.signal,
+      true, false, input.selectedModules ?? input.moduleScope?.selectedModules.map(module => module.path));
     analyzeQualityProject(quality, project.reader, project.modules, limits, project.archiveOwners, project.forms, project.bundleType);
     run.missing.push(...project.reader.missing);
     for (const id of ['nesting', 'state-granularity', 'component-spec'] as const)

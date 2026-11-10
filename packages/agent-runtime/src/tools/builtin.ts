@@ -1,5 +1,6 @@
 import { contentHash, CORE_VERSION, type QualityRun } from '@quallens/contracts';
-import { executeTask, finalizeTask, projectTaskReport, KnowledgeIndex, analyzeDiagnostics, crash, projectContext, discoverFiles, queryFaultRules, queryAppGalleryRules, type AppGalleryData } from '@quallens/core';
+import { executeTask, finalizeTask, projectTaskReport, KnowledgeIndex, analyzeDiagnostics, crash, projectContext, discoverFiles,
+  resolveQualityScope, queryFaultRules, queryAppGalleryRules, type AppGalleryData } from '@quallens/core';
 import { redactValue } from '../providers/decision.js';
 import type { PreparedInput } from '../session/input.js';
 import { EvidenceLedger } from '../context/evidence.js';
@@ -126,7 +127,8 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
     const context = await projectContext(input.projectRoot);
     if (context.status !== 'ready') return { data: { findings: [] }, status: 'incomplete',
       missing: [...context.missing, ...context.errors] };
-    const found = await discoverFiles(input.projectRoot, { roots: context.modules.map(module => `${module.path}/src/main/ets`),
+    const scope = await resolveQualityScope(input.projectRoot, { context, product: input.product, mode: 'product', signal });
+    const found = await discoverFiles(input.projectRoot, { roots: scope.sourceRoots,
       maxFiles: 5000, maxBytes: 32 * 1024 * 1024 });
     const files = [];
     for (const file of found.files) {
@@ -134,9 +136,16 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
       try { files.push(await sources.read(sourcePath(file.file))); }
       catch { found.missing.push(`${file.file}: 超出安全源码读取范围`); }
     }
-    const result = await analyze('scan', { projectRoot: input.projectRoot, product: input.product, files, scanScope: 'project' }, signal);
+    const result = await analyze('scan', { projectRoot: input.projectRoot, product: input.product, files, scanScope: 'project',
+      moduleScope: scope, selectedModules: scope.selectedModules.map(module => module.path) }, signal);
     result.missing.push(...found.missing);
+    if (scope.productRequired) result.missing.push('SCOPE: 多产品工程未选择 product，未证明当前产品范围');
+    if (!scope.selectedModules.length) result.missing.push('SCOPE: 没有可扫描的 entry/HAR 模块');
+    for (const item of scope.unresolvedDependencies)
+      result.missing.push(`SCOPE: ${item.from} 的 ${item.name}=${item.spec} 无法解析（${item.reason}）`);
     if (found.missing.length && result.status === 'completed') result.status = 'incomplete';
+    if ((scope.productRequired || !scope.selectedModules.length || scope.unresolvedDependencies.length) && result.status === 'completed')
+      result.status = 'incomplete';
     // 大型工程可能产生数千条发现；工具输出必须保持有界，不能因 TOOL_OUTPUT_LIMIT 整体失败。
     // 截断后保留总数与前 50 条，剩余项可通过 CI 报告或按文件扫描获取。
     const maxFindings = 50, maxScope = 500;
@@ -162,6 +171,7 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
       status: result.status, startedAt: result.startedAt, finishedAt: result.finishedAt,
       findings: result.findings, evidence: result.evidence.slice(0, 20),
       missing: result.missing.slice(0, 20), errors: result.errors,
+      data: { moduleScope: scope },
       ...(result.specHash ? { specHash: result.specHash } : {}),
       report: { ...report, findings: result.findings,
         coverage: report.coverage.map(item => ({ ...item, checkedFiles: [] })),

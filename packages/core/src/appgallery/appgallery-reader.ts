@@ -4,6 +4,7 @@ import JSON5 from 'json5';
 import { contentHash } from '@quallens/contracts';
 import { projectContext } from '../context.js';
 import { QualityReader, qualityLimits, validateSnapshots } from '../quality-inputs.js';
+import { selectModulePaths, type ModuleDependencyEdge } from '../module-scope.js';
 import { readQualityProject } from '../quality-project.js';
 import { readZipEntries } from '../crash-import.js';
 import { appGalleryConfiguration, appGalleryPath } from './appgallery-config.js';
@@ -84,15 +85,6 @@ interface ModuleInfo {
   name: string; path: string; type: string; targets: { name: string; products: string[] }[];
 }
 
-function moduleApplies(module: ModuleInfo, product: string | undefined) {
-  return !product || !module.targets.length || module.targets.some(target => target.products.includes(product));
-}
-
-function developmentModule(module: ModuleInfo) {
-  const value = `${module.path}/${module.name}`.toLowerCase();
-  return /(^|[/_.-])(debugkit|debug-tools?|fixtures?|mocks?|tests?|demo)([/_.-]|$)/.test(value) || value.includes('largefixture');
-}
-
 function moduleDependencies(reader: QualityReader, modulePath: string): string[] {
   const manifest = reader.files.find(file => file.file === `${modulePath}/oh-package.json5`);
   if (!manifest) return [];
@@ -112,27 +104,15 @@ function selectScanModules(reader: QualityReader, modules: string[], context: Aw
   const source: ModuleInfo[] = context.modules.length ? context.modules.map(item => ({
     name: item.name, path: item.path, type: item.type, targets: item.targets
   })) : modules.map(value => ({ name: path.posix.basename(value), path: value, type: 'unknown', targets: [] }));
-  const byPath = new Map(source.map(item => [item.path, item]));
-  const excluded = new Map<string, string>();
-  const selected = new Set<string>();
-  const roots = source.filter(item => item.type === 'entry' && moduleApplies(item, product));
-  const starts = roots.length ? roots : source.filter(item => moduleApplies(item, product));
-  const queue = starts.map(item => item.path);
-  while (queue.length) {
-    const current = queue.shift()!;
-    if (selected.has(current) || excluded.has(current)) continue;
-    const module = byPath.get(current);
-    if (!module) continue;
-    if (!includeDevelopmentModules && developmentModule(module)) {
-      excluded.set(current, '开发、测试或 fixture 模块，默认不进入提审范围');
-      continue;
-    }
-    selected.add(current);
-    queue.push(...moduleDependencies(reader, current));
-  }
-  if (!selected.size) for (const item of source) if (!developmentModule(item) || includeDevelopmentModules) selected.add(item.path);
-  for (const item of source) if (!selected.has(item.path) && !excluded.has(item.path)) excluded.set(item.path, '不属于当前产品入口依赖链');
-  return { selected: [...selected].sort(), excluded: [...excluded].map(([value, reason]) => ({ path: value, reason })) };
+  const edges: ModuleDependencyEdge[] = source.flatMap(module => moduleDependencies(reader, module.path)
+    .map(to => ({ from: module.path, to, name: to, spec: `file:${to}` })));
+  const selection = selectModulePaths(source, edges, { product, mode: 'product',
+    includeDevelopmentModules, excludeDevelopment: !includeDevelopmentModules });
+  return {
+    selected: selection.selected,
+    excluded: selection.excluded.map(item => ({ path: item.path,
+      reason: item.reason === 'development-module' ? '开发、测试或 fixture 模块，默认不进入提审范围' : '不属于当前产品入口依赖链' }))
+  };
 }
 
 function filterReader(reader: QualityReader, excluded: { path: string; reason: string }[]) {

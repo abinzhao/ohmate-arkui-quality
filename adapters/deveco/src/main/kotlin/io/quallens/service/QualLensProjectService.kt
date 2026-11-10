@@ -105,6 +105,8 @@ class QualLensProjectService(private val project: Project) : Disposable {
     }
     @Volatile var projectContext: JsonObject? = null
         private set
+    @Volatile var moduleScope: JsonObject? = null
+        private set
     @Volatile var tools = "正在自动识别本机工具…"
         private set
     private var discovery: Future<*>? = null
@@ -301,7 +303,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
     }
     private fun configurationChanged(fromRefresh: Boolean, preserveAgent: Boolean = false) {
         epoch.incrementAndGet()
-        cache.clear(); projectContext = null; lastResult = null
+        cache.clear(); projectContext = null; moduleScope = null; lastResult = null
         tasks.filter { it.usesProjectInputs && it !== applyingIntegration && !(fromRefresh && it.refreshingInputs) && !(preserveAgent && it.type == "agent") &&
             it.status in setOf("queued", "running") }.forEach(::cancel)
         waiting.values.forEach { it.cancel(false) }; waiting.clear()
@@ -309,7 +311,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
         FileEditorManager.getInstance(project).openFiles.forEach(::schedule)
     }
     private fun configurationFile(file: VirtualFile): Boolean = QualityInputFiles.relevant(file.path)
-    private fun configurationSnapshots(sourceFiles: Boolean = false): JsonObject = ReadAction.compute<JsonObject, RuntimeException> {
+    private fun configurationSnapshots(sourceFiles: Boolean = false, moduleScope: JsonObject? = null): JsonObject = ReadAction.compute<JsonObject, RuntimeException> {
         val root = Path.of(project.basePath ?: ".").normalize()
         JsonObject().apply {
             FileDocumentManager.getInstance().unsavedDocuments.forEach { document ->
@@ -317,13 +319,27 @@ class QualLensProjectService(private val project: Project) : Disposable {
                 if (file != null && (if (sourceFiles) file.path.endsWith(".ets") ||
                     Regex("/src/main/resources/base/profile/[^/]+\\.json$").containsMatchIn(file.path)
                     else QualityInputFiles.configuration(file.path)) && projectInput(file.path)) {
+                    val relative = root.relativize(Path.of(file.path)).toString().replace('\\', '/')
+                    if (!inScope(relative, moduleScope)) return@forEach
                     val text = document.immutableCharSequence.toString()
                     require(text.toByteArray(Charsets.UTF_8).size <= 1024 * 1024) { "配置快照超过 1 MiB" }
-                    addProperty(root.relativize(Path.of(file.path)).toString().replace('\\', '/'), text)
+                    addProperty(relative, text)
                 }
             }
         }
     }
+    /** Root configuration is always part of the scope; module configuration follows selected modules. */
+    private fun inScope(relative: String, moduleScope: JsonObject?): Boolean {
+        if (moduleScope == null) return true
+        if (relative in setOf("build-profile.json5", "oh-package.json5", "hvigorfile.ts", "quallens.config.json5") ||
+            relative.startsWith("AppScope/") || !relative.contains('/')) return true
+        val selected = moduleScope.getAsJsonArray("selectedModules") ?: return true
+        return selected.any { item ->
+            val path = item.asJsonObject.get("path")?.asString ?: return@any false
+            relative == path || relative.startsWith("$path/")
+        }
+    }
+    fun inModuleScope(relative: String): Boolean = inScope(relative, moduleScope)
     private fun schedule(file: VirtualFile) {
         if (!automatic || disposed || !belongs(file)) return
         waiting.remove(file.url)?.cancel(false)
@@ -350,21 +366,41 @@ class QualLensProjectService(private val project: Project) : Disposable {
                 if (!task.transition("running")) return@submit
                 task.message = "发现工程文件"; notifyUi()
                 val root = project.basePath ?: error("工程路径不可用")
+                val scope = if (type == "scan") resolveModuleScope() else null
+                moduleScope = scope
                 val files = ArrayList<VirtualFile>()
+                val missing = ArrayList<String>()
                 var truncated = false
                 fun walk(file: VirtualFile) {
                     if (disposed || task.status == "cancelled" || Thread.currentThread().isInterrupted ||
                         file.`is`(VFileProperty.SYMLINK)) return
-                    if (file.name in setOf("build", "oh_modules", "node_modules", ".git", ".idea", ".preview")) return
+                    if (file.name in setOf("build", "oh_modules", "node_modules", ".git", ".idea", ".quallens", ".hvigor", ".preview")) return
                     if (files.size >= 5000) { truncated = true; return }
                     if (file.isDirectory) file.children.forEach(::walk) else if (belongs(file)) files.add(file)
                 }
-                com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByPath(root)?.let(::walk)
+                if (scope != null) {
+                    scope.getAsJsonArray("sourceRoots")?.forEach { item ->
+                        val relative = item.asString
+                        val target = Path.of(root).resolve(relative).normalize().toString()
+                        val file = com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByPath(target)
+                        if (file == null) missing.add("$relative: 无法定位")
+                        else walk(file)
+                    }
+                    scope.getAsJsonArray("unresolvedDependencies")?.forEach { item ->
+                        val dependency = item.asJsonObject
+                        missing.add("${dependency.get("from")?.asString ?: "?"} 的 ${dependency.get("name")?.asString ?: "?"}" +
+                            "=${dependency.get("spec")?.asString ?: "?"} 无法解析（${dependency.get("reason")?.asString ?: "?"}）")
+                    }
+                    if (scope.get("productRequired")?.asBoolean == true)
+                        missing.add("多产品工程未选择 product，未证明当前产品范围")
+                } else {
+                    com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByPath(root)?.let(::walk)
+                }
                 if (disposed || task.status == "cancelled" || Thread.currentThread().isInterrupted) return@submit
                 check(files.isNotEmpty()) { "没有可扫描的 ArkTS 文件" }
                 files.forEach { running[it.url] = task }
-                analyzeFiles(task, files, if (truncated) listOf("文件范围达到 5000 上限，工程未全量检查") else emptyList(), type,
-                    "project", inputEpoch, inputSources, inputDependencies)
+                if (truncated) missing.add("文件范围达到 5000 上限，工程未全量检查")
+                analyzeFiles(task, files, missing, type, "project", scope, inputEpoch, inputSources, inputDependencies)
             } catch (e: Exception) {
                 task.message = e.message ?: "工程扫描失败"
                 task.transition(if (e is InterruptedException || disposed) "cancelled" else "failed")
@@ -373,6 +409,23 @@ class QualLensProjectService(private val project: Project) : Disposable {
             task.message = "后台任务队列已满，请稍后重试"; task.transition("failed"); notifyUi()
         }
         return task
+    }
+
+    private fun resolveModuleScope(): JsonObject {
+        val root = project.basePath ?: error("工程路径不可用")
+        val product = QualLensPreferences.get(project).state.product
+        val request = bridge.request("runtime", JsonObject().apply {
+            addProperty("operation", "quality.scope")
+            addProperty("projectRoot", root)
+            addProperty("mode", "product")
+            add("configurationFiles", configurationSnapshots())
+            product.takeIf { it.isNotEmpty() }?.let { addProperty("product", it) }
+        })
+        try {
+            return request.result.get(30, TimeUnit.SECONDS).getAsJsonObject("scope")
+        } finally {
+            if (!request.result.isDone) bridge.cancel(request.id)
+        }
     }
     fun generateDocs() = scanProject("docs")
     fun refreshPreferences(): CompletableFuture<QualLensPreferences.Options> = configuration(JsonObject().apply {
@@ -839,7 +892,8 @@ class QualLensProjectService(private val project: Project) : Disposable {
         return task
     }
     private fun analyzeFiles(task: QualityTask, files: List<VirtualFile>, missing: List<String>, type: String,
-                             scope: String = "current-file", inputEpoch: Long = epoch.get(), inputSources: Long = sourceEpoch.get(),
+                             scope: String = "current-file", moduleScope: JsonObject? = null,
+                             inputEpoch: Long = epoch.get(), inputSources: Long = sourceEpoch.get(),
                              inputDependencies: Long = dependencyEpoch.get()) {
             val retainedDocuments = ArrayList<com.intellij.openapi.editor.Document>()
             try {
@@ -864,11 +918,12 @@ class QualLensProjectService(private val project: Project) : Disposable {
                             !Path.of(file.path).normalize().startsWith(Path.of(project.basePath!!).normalize()) ||
                             file.path.split('/').any { it in setOf("build", "oh_modules", "node_modules", ".git", ".idea", ".quallens", ".preview") })
                             return@mapNotNull null
+                        val relative = Path.of(project.basePath!!).relativize(Path.of(file.path)).toString().replace('\\', '/')
+                        if (!inScope(relative, moduleScope)) return@mapNotNull null
                         val text = document.immutableCharSequence.toString()
                         qualityBytes += text.toByteArray(Charsets.UTF_8).size
                         require(qualityBytes <= 1024 * 1024) { "未保存质量输入超过 1 MiB" }
                         retainedDocuments.add(document)
-                        val relative = Path.of(project.basePath!!).relativize(Path.of(file.path)).toString().replace('\\', '/')
                         Snapshot(file, relative, document.modificationStamp, text, Protocol.hash(text),
                             InputIdentity(file.url, relative, document.modificationStamp, Protocol.hash(text), inputEpoch))
                     }
@@ -877,10 +932,14 @@ class QualLensProjectService(private val project: Project) : Disposable {
                 val payload = JsonObject().apply {
                     addProperty("projectRoot", project.basePath)
                     addProperty("configurationHash", epoch.get().toString())
-                    add("configurationFiles", configurationSnapshots())
+                    add("configurationFiles", configurationSnapshots(moduleScope = moduleScope))
                     if (type == "docs") addProperty("locale", io.quallens.ui.WorkbenchText.contentLocale)
                     if (type == "scan") {
                         addProperty("scanScope", scope)
+                        if (scope == "project") {
+                            addProperty("scopeMode", "product")
+                            moduleScope?.let { add("moduleScope", it) }
+                        }
                         if (scope == "project") add("qualityFiles", JsonArray().apply { qualitySnapshots.forEach { s ->
                             add(JsonObject().apply {
                                 addProperty("file", s.relative); addProperty("text", s.text)

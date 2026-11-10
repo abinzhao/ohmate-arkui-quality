@@ -97,7 +97,7 @@ sequenceDiagram
 
 | 能力 | 入口 | 主要实现 | 输出 |
 |---|---|---|---|
-| ArkUI 静态扫描 | 工作台、`quallens scan`、Hvigor | `core/src/scan.ts`、`quality-*.ts` | Finding、Evidence、fixPlan、SARIF/Markdown |
+| ArkUI 静态扫描 | 工作台、`quallens scan`、Hvigor | `core/src/module-scope.ts`、`core/src/scan.ts`、`quality-*.ts` | Finding、Evidence、fixPlan、模块范围、SARIF/Markdown |
 | 组件文档 | 工作台、`quallensDocs` | `core/src/docs.ts` | HTML/Markdown/JSON、`site/`、示例编译状态 |
 | Debug Kit | 应用内 HAR | `debugkit/src/main/ets/*` | 面板、事件、问题包、日志、性能、Web、组件树 |
 | Crash/深度分析 | 工作台、`quallens analyze/diagnose/deep` | `core/src/crash*.ts`、`core/src/deep/*` | 八字段复现报告、规则候选、证据缺口 |

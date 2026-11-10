@@ -19,6 +19,7 @@ interface BuildProfile {
   modules?: { name?: string; srcPath?: string; targets?: { name?: string; applyToProducts?: string[] }[] }[];
 }
 const excluded = new Set(['build', 'oh_modules', 'node_modules', '.git', '.idea', '.quallens', '.preview']);
+const generatedExamples = /(^|\/)src\/main\/ets\/quallens_examples(\/|$)/;
 /** 必须同时满足逻辑路径和实际路径边界；导出计划复用此校验。 */
 export async function withinRoot(root: string, relative: string): Promise<string> {
   if (path.isAbsolute(relative) || relative.split(/[\\/]/).includes('..') || relative.includes('\0'))
@@ -139,6 +140,7 @@ export async function discoverFiles(root: string, options: { maxFiles?: number; 
   if (!Number.isInteger(maxFiles) || maxFiles < 1 || maxBytes < 1) throw Error('LIMIT');
   async function walk(relative: string) {
     if (stopped) return;
+    if (generatedExamples.test(relative.replace(/\\/g, '/'))) return;
     const target = path.join(root, relative);
     try {
       const stat = await fs.lstat(target);

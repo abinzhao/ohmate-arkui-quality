@@ -126,7 +126,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     private val generalNotify = WorkbenchSwitch(text("检查完成后提醒", "Notify when finished"), "quallens.settings-general-notify")
     private val generalAi = WorkbenchSwitch(text("使用 AI 解释与复核", "Use AI for explanations"), "quallens.settings-general-ai")
     private val generalScope = WorkbenchKit.segment(
-        listOf("file" to text("当前文件", "Current file"), "project" to text("整个工程", "Whole project"),
+        listOf("file" to text("当前文件", "Current file"), "project" to text("当前产品", "Current product"),
             "changed" to text("本次修改", "Recent changes")),
         "project", "quallens.settings-general-scope") { onDefaultScope(it) }
     private val generalRetention = WorkbenchKit.segment(

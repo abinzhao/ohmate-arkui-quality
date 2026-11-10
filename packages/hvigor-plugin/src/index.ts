@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { executeTask, discoverFiles, projectContext, sarif, markdownReport, escapeHtml, RULE_VERSION, renderDocsOutputs, type DocsData } from '@quallens/core';
+import { executeTask, discoverFiles, projectContext, resolveQualityScope, sarif, markdownReport, escapeHtml, RULE_VERSION, renderDocsOutputs, type DocsData } from '@quallens/core';
 import { CORE_VERSION, SCHEMA_VERSION, stableHash, contentHash, type QualityRun } from '@quallens/contracts';
 import { discoverParser, qualityTaskContext, loadFaultRuleLibrary, renderFaultRulesMarkdown } from '@quallens/core';
 import { verifyExamples } from './examples.js';
@@ -47,19 +47,22 @@ export function quallensQuality(options: {
           (context.products.length === 1 ? context.products[0] : undefined);
         if (!product) throw Error('PRODUCT: 请明确选择产品');
         if (!context.buildModes.includes(buildMode)) throw Error('BUILD_MODE: 不在真实工程支持范围');
-        const snapshots = await discoverFiles(root);
+        const moduleScope = type === 'scan' ? await resolveQualityScope(root, { context, product: product.name, mode: 'product' }) : undefined;
+        const snapshots = await discoverFiles(root, moduleScope ? { roots: moduleScope.sourceRoots } : {});
         const output = path.join(root, '.quallens/reports');
         await fs.mkdir(output, { recursive: true });
         const parser = discoverParser();
         // Source hashes alone cannot validate resource/dependency reports. Recollect all static inputs before reuse.
         const scanCandidate = type === 'scan' ? await executeTask('scan', {
-          projectRoot: root, files: snapshots.files, product: product.name, scanScope: 'project'
+          projectRoot: root, files: snapshots.files, product: product.name, scanScope: 'project',
+          moduleScope, selectedModules: moduleScope?.selectedModules.map(module => module.path)
         }) : undefined;
         const key = stableHash({ context: context.inputHash, product: product.name, targetApi: product.targetApi,
           buildMode, targets: context.modules.map(m => m.targets),
           files: snapshots.files.map(f => [f.file, f.contentHash]), missing: snapshots.missing,
           core: CORE_VERSION, rules: RULE_VERSION, schema: SCHEMA_VERSION,
           parser: { languageVersion: parser.version, sdkVersion: parser.sdkVersion }, options,
+          moduleScope: moduleScope?.inputHash,
           scanInputHash: scanCandidate?.inputHash });
         const cacheFile = path.join(output, `${type}.cache.json`);
         const reportFile = path.join(output, `${type}.json`);
@@ -76,7 +79,9 @@ export function quallensQuality(options: {
         } catch { /* 不存在或损坏的缓存重查。 */ }
         if (run) console.log(`QualLens UP-TO-DATE ${type} ${key}`);
         else {
-          run = scanCandidate ?? await executeTask(type, { projectRoot: root, files: snapshots.files, product: product.name });
+          run = scanCandidate ?? await executeTask(type, { projectRoot: root, files: snapshots.files, product: product.name,
+            scanScope: type === 'scan' ? 'project' : undefined, moduleScope,
+            selectedModules: moduleScope?.selectedModules.map(module => module.path) });
           run.environment.buildMode = buildMode;
           run.missing.push(...snapshots.missing);
           if (run.missing.length) run.status = 'incomplete';
@@ -127,7 +132,8 @@ export function quallensQuality(options: {
       const kit = registerKitPolicy(node);
       qualityEnabled = kit.qualityEnabled;
       const reviewEnabled = registerAppGallery(node, options.product);
-      node.registerTask({ name: 'quallensQuality', dependencies: ['quallensScan', options.verifyExamples ? 'quallensVerifyExamples' : 'quallensDocs',
+      // 默认质量门禁只阻断代码扫描；文档与示例验证由 verifyExamples 显式开启，避免文档缺口掩盖源码门禁。
+      node.registerTask({ name: 'quallensQuality', dependencies: ['quallensScan', ...(options.verifyExamples ? ['quallensVerifyExamples'] : []),
         ...(reviewEnabled ? ['quallensAppGallery'] : [])],
         // 当前 Hvigor 声明允许函数，但实现只处理数组；挂到编译链最前端的公开根任务。
         postDependencies: options.required === false || !qualityEnabled ? [] : ['PreBuildApp'],

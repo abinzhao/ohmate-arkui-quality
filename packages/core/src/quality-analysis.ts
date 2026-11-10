@@ -1,6 +1,7 @@
 import { stableHash, type Finding, type QualityRun, type TextSnapshot } from '@quallens/contracts';
 import type { AstNode } from './parser.js';
 import { type QualityInputFile } from './quality-inputs.js';
+import type { ModuleScope } from './module-scope.js';
 
 export type QualityDimensionId = 'nesting' | 'state-granularity' | 'common-attributes' | 'page-performance' |
   'component-spec' | 'dependencies' | 'ohpm-size' | 'localization' | 'color-modes';
@@ -12,6 +13,7 @@ export interface QualityDimension {
 export interface ScanQualityData {
   qualitySchemaVersion: '1.0'; scanScope: 'current-file' | 'project'; qualityDimensions: QualityDimension[];
   qualityInputs: { files: QualityInputFile[]; missing: string[]; missingEn: string[] };
+  moduleScope?: ModuleScope;
 }
 export const MAX_QUALITY_FINDINGS = 2000;
 const titles: [QualityDimensionId, string, string][] = [

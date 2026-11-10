@@ -28,7 +28,7 @@ class CheckFormPanel(private val start: (String) -> Unit, private val back: () -
         isOpaque = false; border = JBUI.Borders.empty(3)
         val group = ButtonGroup()
         listOf("file" to WorkbenchKit.text("当前文件", "File"),
-            "project" to WorkbenchKit.text("整个工程", "Project"),
+            "project" to WorkbenchKit.text("当前产品", "Product"),
             "changed" to WorkbenchKit.text("本次修改", "Changes")).forEach { (key, label) ->
             val button = SegmentButton(label, key == scope).apply {
                 name = "quallens.check-scope-$key"
@@ -112,7 +112,7 @@ class CheckFormPanel(private val start: (String) -> Unit, private val back: () -
         scopeLabel.text = when (selected) {
             "file" -> WorkbenchKit.text("当前文件", "Current file")
             "changed" -> WorkbenchKit.text("本次修改 · $changedCount 个文件", "Changes · $changedCount files")
-            else -> WorkbenchKit.text("整个工程", "Whole project")
+            else -> WorkbenchKit.text("当前产品", "Current product")
         }
         (segment.getComponent(2) as? SegmentButton)?.text =
             if (changedCount > 0) WorkbenchKit.text("本次修改 $changedCount", "Changes $changedCount")
@@ -132,7 +132,7 @@ class CheckFormPanel(private val start: (String) -> Unit, private val back: () -
         scopeLabel.text = when (key) {
             "file" -> WorkbenchKit.text("当前文件", "Current file")
             "changed" -> WorkbenchKit.text("本次修改", "Changes")
-            else -> WorkbenchKit.text("整个工程", "Whole project")
+            else -> WorkbenchKit.text("当前产品", "Current product")
         }
     }
 
@@ -485,9 +485,13 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
         val run = report.report
         val total = run.getAsJsonArray("scope")?.size() ?: 0
         val missing = run.getAsJsonArray("missing")?.size() ?: 0
-        description.text = WorkbenchKit.text(
+        val moduleNames = run.getAsJsonObject("data")?.getAsJsonObject("moduleScope")?.getAsJsonArray("selectedModules")
+            ?.mapNotNull { it.asJsonObject.get("path")?.asString }.orEmpty()
+        description.text = if (moduleNames.isEmpty()) WorkbenchKit.text(
             "检查了 $total 个文件，$missing 个未纳入。修复结果待确认。",
-            "Checked $total files; $missing not covered. The fixes are pending confirmation.")
+            "Checked $total files; $missing not covered. The fixes are pending confirmation.") else WorkbenchKit.text(
+            "范围：${moduleNames.joinToString("、")}。检查了 $total 个文件，$missing 个未纳入。修复结果待确认。",
+            "Scope: ${moduleNames.joinToString(", ")}. Checked $total files; $missing not covered. The fixes are pending confirmation.")
         strip.removeAll()
         strip.add(WorkbenchKit.runStrip(listOf(
             WorkbenchKit.RunCell(WorkbenchKit.text("检查状态", "Status"), "check-circle",

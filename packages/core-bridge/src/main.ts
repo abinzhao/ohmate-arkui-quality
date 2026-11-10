@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { contentHash, stableHash, validateRuntimeMessage, MAX_MESSAGE_BYTES, RUNTIME_PROTOCOL_VERSION, CORE_VERSION,
   type RuntimeMessage, type AgentPhase, type RunStatus, type TextSnapshot, type QualityRun } from '@quallens/contracts';
 import { KnowledgeIndex, redact, appGalleryMarkdown, appGalleryChecklist, queryAppGalleryRules, sarif, verifyAppGalleryInputs,
+  resolveQualityScope,
   type AppGalleryCheckInput } from '@quallens/core';
 import { createAgentModel, configurationRequest, modelSnapshot, probeModel, ProjectRuntime, AnalysisPool, runAnalysisWorker,
   type AgentInput, type AnalysisTask } from '@quallens/agent-runtime';
@@ -123,6 +124,19 @@ else {
         const text = payload.format === 'json' ? JSON.stringify(run, null, 2) : payload.format === 'md' ? appGalleryMarkdown(run) :
           payload.format === 'sarif' ? JSON.stringify(sarif(run, []), null, 2) : appGalleryChecklist(run);
         finish(task, { payload: { text } });
+      } else if (payload.operation === 'quality.scope') {
+        if (Object.keys(payload).some(key => !['operation', 'projectRoot', 'product', 'mode', 'configurationFiles'].includes(key)) ||
+          typeof payload.projectRoot !== 'string' ||
+          payload.product !== undefined && typeof payload.product !== 'string' ||
+          payload.mode !== undefined && !['product', 'project'].includes(String(payload.mode)) ||
+          payload.configurationFiles !== undefined && (!payload.configurationFiles || typeof payload.configurationFiles !== 'object' ||
+            Array.isArray(payload.configurationFiles) || Object.values(payload.configurationFiles as Record<string, unknown>).some(value => typeof value !== 'string')))
+          throw Error('RUNTIME_ARGUMENT');
+        const root = await runtime.assertProject(payload.projectRoot);
+        const scope = await resolveQualityScope(root, { product: payload.product as string | undefined,
+          mode: payload.mode === 'project' ? 'project' : 'product',
+          configurationFiles: payload.configurationFiles as Record<string, string> | undefined, signal });
+        finish(task, { payload: { scope } });
       } else {
         const configuration = await configurationRequest(process.cwd(), payload);
         finish(task, { payload: configuration });

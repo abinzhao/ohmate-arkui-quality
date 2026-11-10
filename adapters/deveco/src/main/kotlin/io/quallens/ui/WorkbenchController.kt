@@ -508,7 +508,8 @@ class WorkbenchController(private val project: Project) : Disposable {
                 val path = Path.of(filePath).toAbsolutePath().normalize()
                 if (!path.startsWith(base)) return@mapNotNull null
                 val relative = base.relativize(path).toString().replace('\\', '/')
-                relative.takeIf { it.endsWith(".ets") || it.endsWith(".ts") }
+                relative.takeIf { (it.endsWith(".ets") || it.endsWith(".ts")) &&
+                    !QualityInputFiles.generatedExample(it) && service.inModuleScope(it) }
             }.distinct().sorted()
         }.getOrDefault(emptyList())
         return changedCache

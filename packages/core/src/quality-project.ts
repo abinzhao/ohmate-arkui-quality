@@ -17,9 +17,10 @@ export interface QualityForm {
   module: string; ability: string; srcEntry?: string; configFile?: string; config?: TextSnapshot;
 }
 export async function readQualityProject(root: string, limits: QualityLimits, overrides: TextSnapshot[], signal?: AbortSignal,
-  readArchives = true, deferOverrides = false) {
+  readArchives = true, deferOverrides = false, selectedModules?: string[]) {
   const reader = new QualityReader(root, limits, overrides, signal);
-  const modules: string[] = [];
+  const declaredModules: string[] = [];
+  const selected = selectedModules ? new Set(selectedModules) : undefined;
   const forms: QualityForm[] = [];
   const archiveOwners = new Map<string, TextSnapshot>();
   if (await reader.init()) {
@@ -34,7 +35,7 @@ export async function readQualityProject(root: string, limits: QualityLimits, ov
         if (typeof module.srcPath !== 'string' || !module.srcPath.trim() || path.isAbsolute(module.srcPath)) throw Error('PATH');
         const relative = path.posix.normalize(module.srcPath);
         relativePath(relative);
-        if (modules.includes(relative)) continue;
+        if (declaredModules.includes(relative)) continue;
         await reader.read(`${relative}/src/main/module.json5`, true);
         const declaration = reader.files.find(file => file.file === `${relative}/src/main/module.json5`);
         const moduleDeclaration = declaration ? JSON5.parse(declaration.text)?.module : undefined;
@@ -42,7 +43,8 @@ export async function readQualityProject(root: string, limits: QualityLimits, ov
           reader.missingInput(relative, '没有真实 module.json5 类型', 'No valid module.json5 type');
           continue;
         }
-        modules.push(relative);
+        declaredModules.push(relative);
+        if (selected && !selected.has(relative)) continue;
         for (const extension of (moduleDeclaration.extensionAbilities ?? []) as ExtensionDeclaration[]) {
           checkCancelled(signal);
           if (extension?.type !== 'form') continue;
@@ -60,7 +62,8 @@ export async function readQualityProject(root: string, limits: QualityLimits, ov
         }
         await reader.read(`${relative}/oh-package.json5`, true);
         await reader.read(`${relative}/oh-package-lock.json5`);
-        await reader.walk(`${relative}/src/main/resources`);
+        // A HAR without resources is valid; only an unreadable existing directory is a gap.
+        await reader.walk(`${relative}/src/main/resources`, 'resources', true);
       }
     } catch {
       reader.missingInput('build-profile.json5', '模块声明无效或越界', 'Module declarations are invalid or outside the project');
@@ -88,6 +91,17 @@ export async function readQualityProject(root: string, limits: QualityLimits, ov
     const value = JSON5.parse(app.text)?.app?.bundleType;
     if (typeof value === 'string' && value.trim()) bundleType = value.trim();
   } catch { /* 配置无法解析时由上下文/工程分析报告缺口，这里不补造身份。 */ }
+  const modules = selected ? declaredModules.filter(module => selected.has(module)) : declaredModules;
+  if (selected) {
+    const excluded = declaredModules.filter(module => !selected.has(module));
+    const blocked = (file: string) => excluded.some(prefix => file === prefix || file.startsWith(`${prefix}/`));
+    reader.files.splice(0, reader.files.length, ...reader.files.filter(file => !blocked(file.file)));
+    reader.identities.splice(0, reader.identities.length, ...reader.identities.filter(file => !blocked(file.file)));
+    reader.missing.splice(0, reader.missing.length, ...reader.missing.filter(text =>
+      !excluded.some(prefix => text.startsWith(`${prefix}:`) || text.startsWith(`${prefix}/`))));
+    reader.missingEn.splice(0, reader.missingEn.length, ...reader.missingEn.filter(text =>
+      !excluded.some(prefix => text.startsWith(`${prefix}:`) || text.startsWith(`${prefix}/`))));
+  }
   reader.identities.sort((a, b) => a.file.localeCompare(b.file));
   return { reader, modules, archiveOwners, forms, bundleType };
 }

@@ -6,6 +6,7 @@ import { scan, type ScanInput } from './scan.js';
 import { crash, type CrashInput } from './crash.js';
 import { integrationPlan } from './integration.js';
 import { qualityTaskContext } from './quality-task-input.js';
+import { resolveQualityScope } from './module-scope.js';
 import { validateSnapshots, type QualityOptions } from './quality-inputs.js';
 import { deep, type DeepInput } from './deep/index.js';
 import { govern, type GovernInput } from './governance/index.js';
@@ -54,9 +55,17 @@ export async function executeTask(type: string, payload: Record<string, unknown>
   if (type === 'scan' || type === 'docs') {
     const product = typeof payload.product === 'string' ? context.products.find(p => p.name === payload.product) :
       context.products.length === 1 ? context.products[0] : undefined;
+    const moduleScope = type === 'scan' && payload.scanScope === 'project' ? await resolveQualityScope(payload.projectRoot, {
+      product: typeof payload.product === 'string' ? payload.product : undefined,
+      mode: payload.scopeMode === 'project' ? 'project' : 'product',
+      context,
+      configurationFiles: configurations,
+      signal: payload.signal as AbortSignal | undefined
+    }) : undefined;
     const run = type === 'scan' ? await scan({ ...payload as unknown as ScanInput,
       targetApi: product?.targetApi ?? null, maxDepth: context.configuration.maxDepth,
       maxBuildComponents: context.configuration.maxBuildComponents,
+      moduleScope, selectedModules: moduleScope?.selectedModules.map(module => module.path),
       qualityFiles: payload.scanScope === 'project' ? [...qualityFiles,
         ...(scanContext?.overrides ?? []).filter(override => !qualityFiles.some(file => file.file === override.file))] : qualityFiles,
       qualityOptions: { ...scanContext?.qualityOptions, ...payload.qualityOptions as QualityOptions },
@@ -68,7 +77,14 @@ export async function executeTask(type: string, payload: Record<string, unknown>
     run.environment.contextHash = context.inputHash;
     run.environment.product = product?.name ?? null;
     run.environment.targetApi = product?.targetApi ?? null;
+    if (moduleScope) run.environment.moduleScopeHash = moduleScope.inputHash;
     run.missing.push(...context.missing, ...(!product?.targetApi ? ['product / target API 未确定'] : []));
+    if (moduleScope) {
+      if (moduleScope.productRequired) run.missing.push('SCOPE: 多产品工程未选择 product，未证明当前产品范围');
+      if (!moduleScope.selectedModules.length) run.missing.push('SCOPE: 没有可扫描的 entry/HAR 模块');
+      for (const item of moduleScope.unresolvedDependencies)
+        run.missing.push(`SCOPE: ${item.from} 的 ${item.name}=${item.spec} 无法解析（${item.reason}）`);
+    }
     run.errors.push(...context.errors);
     if (run.status !== 'cancelled' && (run.missing.length || run.errors.length)) run.status = 'incomplete';
     if (type === 'docs') renderDocsOutputs(run);

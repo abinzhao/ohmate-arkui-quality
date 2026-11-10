@@ -176,8 +176,9 @@ export class QualityReader {
         code === 'SYMLINK' || code === 'ELOOP' ? 'Symbolic link excluded' : `Input unavailable (${code})`);
     }
   }
-  async walk(relative: string, kind: 'resources' | 'sources' | 'native' = 'resources'): Promise<void> {
+  async walk(relative: string, kind: 'resources' | 'sources' | 'native' = 'resources', optional = false): Promise<void> {
     checkCancelled(this.signal);
+    if (/(^|\/)src\/main\/ets\/quallens_examples(\/|$)/.test(relative.replace(/\\/g, '/'))) return;
     if (this.stopped) return;
     try {
       const target = await this.guarded(relative);
@@ -203,6 +204,7 @@ export class QualityReader {
       }
     } catch (e) {
       checkCancelled(this.signal);
+      if (optional && e instanceof Error && 'code' in e && e.code === 'ENOENT') return;
       this.missingInput(relative, '资源目录无法读取或为符号链接', 'Resource directory is unavailable or is a symbolic link');
     }
   }

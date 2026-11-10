@@ -1,5 +1,7 @@
 export { scan, RULE_VERSION, type ScanInput } from './scan.js';
 export { projectContext, discoverFiles, withinRoot, type ProjectContext } from './context.js';
+export { resolveQualityScope, selectModulePaths, type ModuleScope, type ModuleScopeModule, type ModuleScopeMode,
+  type ModuleScopeOptions, type ExcludedModule, type UnresolvedDependency, type ModuleDependencyEdge } from './module-scope.js';
 export { sarif, markdownReport, escapeHtml } from './reports.js';
 export { docs, renderDocsHtml, renderDocsMarkdown, renderDocsJson, renderDocsSite, renderDocsOutputs, exampleStruct, DOCS_MANIFEST_SCHEMA,
   type DocsData, type DocsInput, type PublicSymbol, type ArkExample } from './docs.js';

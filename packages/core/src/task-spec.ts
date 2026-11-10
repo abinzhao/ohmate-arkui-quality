@@ -6,6 +6,7 @@ import type { AppGalleryData } from './appgallery/appgallery-types.js';
 interface ScanData {
   scanScope?: string;
   qualityInputs?: { files?: { file: string }[]; missing?: string[] };
+  moduleScope?: { selectedModules: { path: string }[] };
   qualityDimensions?: { id: string; title: string; status: 'checked' | 'risk' | 'partial' | 'missing';
     checkedFiles?: string[]; findingIds?: string[]; missing?: string[]; metrics?: Record<string, unknown> }[];
 }
@@ -281,6 +282,8 @@ export function attachTaskSpec<T extends QualityRun>(run: T, payload: Record<str
     scope: {
       projectId: run.projectId,
       ...(typeof payload.product === 'string' ? { product: payload.product } : {}),
+      ...(run.taskType === 'scan' && (run.data as ScanData | undefined)?.moduleScope
+        ? { modules: (run.data as ScanData).moduleScope!.selectedModules.map(module => module.path) } : {}),
       files: run.scope.slice(0, 5000),
       ...(Array.isArray(payload.changedFiles) ? { changedFiles: payload.changedFiles.filter((value): value is string => typeof value === 'string') } : {}),
       ...(typeof payload.scanScope === 'string' && ['current-file', 'project'].includes(payload.scanScope)

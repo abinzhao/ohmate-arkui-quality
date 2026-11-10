@@ -18,6 +18,8 @@
 
 `executeTask('scan')` 使用真实 ETS AST 和工程 SDK 的 `ets/component/*.d.ts` 声明，输出 `nesting`、`state-granularity`、`common-attributes`、`page-performance`、`component-spec` 五个维度。静态风险目录当前 35 条，覆盖嵌套深度与构建复杂度、状态自赋值/浅复制/扇出/渲染中写入、通用属性不支持、列表懒加载与索引跳转、图片解码、动画布局与动画生命周期、定时器/Emitter 泄漏及 OHPM 依赖风险。
 
+工程扫描的模块范围由 `packages/core/src/module-scope.ts` 统一解析：以根 `build-profile.json5` 的 `modules[].srcPath` 和真实 `module.json5.type` 为事实源，从当前产品 `entry` 沿本地 `file:` 依赖（支持 `parameterFile`/`@param:` 解引用）遍历 HAR，纳入模块根 `Index.ets`，并记录被排除模块与未解析依赖。默认 `product` 模式不扫描未进入当前产品链的 fixture、validation、测试或生成示例；官方 `products/features/common` 三层架构不依赖固定目录名。IDE、CLI/Agent 与 Hvigor 共用同一范围结果和 `moduleScopeHash`。
+
 通用属性判断读取真实继承图：只有 SDK 明确声明该组件未继承 `CommonMethod` 时才报 `ARKUI-UNSUPPORTED-COMMON-ATTRIBUTE`；成员带 `@since` 时按工程 target API 报版本不满足。SDK 缺失、组件未解析或 DSL 被截断时返回 missing，不补造“不支持”结论。32vp、500ms 等阈值是内部人工审查阈值，不是 SDK 上限或实测延迟。
 
 ### 组件文档与示例
