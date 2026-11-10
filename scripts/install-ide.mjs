@@ -42,4 +42,8 @@ try {
 } finally {
   fs.rmSync(staging, { recursive: true, force: true });
 }
+// DevEco may load the cached plugin ZIP instead of the expanded user-plugin directory.
+// Keep both locations on the same release so restarting cannot resurrect an older build.
+const cachedPlugins = path.join(os.homedir(), 'Library/Caches/Huawei', meta.dataDirectoryName, 'plugins');
+if (fs.existsSync(cachedPlugins)) fs.copyFileSync(zip, path.join(cachedPlugins, 'quallens.zip'));
 console.log(`已安装 QualLens 到 ${meta.name} ${meta.version} 用户插件目录。重启宿主生效。\nZIP SHA-256: ${zipSha256}`);
