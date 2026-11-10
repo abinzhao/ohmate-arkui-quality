@@ -431,6 +431,55 @@ test('AI bundle is bounded before transport and records unavailable inputs witho
       } } });
   assert.ok(['partial', 'completed'].includes(r.ai.status), r.ai.status);
 });
+test('deterministic checks cover name length, screenshot count and debug HAP artifacts', async () => {
+  const input = files();
+  input[1] = json('AppScope/resources/base/element/string.json', { string: [{ name: 'app_name', value: '这是一个超过十五个汉字的应用名称示例' }] });
+  const r = await analyze({ files: input, artifact: { file: 'entry.hap', contentHash: 'a'.repeat(64), bytes: 100,
+    module: { app: { buildMode: 'debug', debug: true, bundleName: 'com.example.review', versionName: '0.1.0' } }, entries: ['module.json'] } });
+  assert.ok(r.findings.some(f => f.compliance.checkId === 'AG-INFO-03:name-length'));
+  assert.ok(r.findings.some(f => f.compliance.checkId === 'AG-FL-08:artifact'));
+  assert.ok(r.missing.some(item => item.includes('AG-INFO-02:image-count')));
+  assert.ok(r.review.groups.fix.some(item => item.checkId === 'AG-FL-08:artifact'));
+});
+test('domain install methods are not reported as app self-update capability', async () => {
+  const r = await analyze({ files: [...files(),
+    snapshot('entry/src/main/ets/common/config/GameConfigRegistry.ets',
+      'export class GameConfigRegistry { static install(bundle: string): void { this.current = bundle; } }'),
+    snapshot('entry/src/main/ets/services/GameRuntimeService.ets',
+      'export class GameRuntimeService { static boot(): void { GameConfigRegistry.install("bundle"); } }')] });
+  assert.equal(r.checks.some(c => c.checkId === 'AG-FL-08:auto-update'), false);
+  assert.equal(r.results.nonCompliant.some(c => c.checkId === 'AG-FL-08:auto-update'), false);
+});
+test('bundle installer calls remain an explicit update candidate', async () => {
+  const r = await analyze({ files: [...files(), snapshot('entry/src/main/ets/Update.ets',
+    'import bundleManager from "@ohos.bundle.bundleManager"; export function update(): void { bundleManager.install("bundle"); }')] });
+  const item = r.results.nonCompliant.find(c => c.checkId === 'AG-FL-08:auto-update');
+  assert.ok(item);
+  assert.equal(item.certainty, 'candidate');
+});
+test('project scan follows the entry dependency chain and excludes development/fixture modules', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-review-scope-'));
+  try {
+    const extra = [
+      json('build-profile.json5', { app: { products: [{ name: 'default', targetSdkVersion: 26, compatibleSdkVersion: 20 }] },
+        modules: [{ name: 'entry', srcPath: './entry' }, { name: 'debugkit', srcPath: './debugkit' }, { name: 'largefixture', srcPath: './largefixture' }] }),
+      json('oh-package.json5', {}), snapshot('hvigorfile.ts', 'export default {};'),
+      json('entry/oh-package.json5', { dependencies: { '@example/debug': 'file:../debugkit' } }),
+      json('debugkit/src/main/module.json5', { module: { name: 'debugkit', type: 'har' } }),
+      snapshot('debugkit/src/main/ets/Debug.ets', 'export const text = "订阅状态 业务计时";'),
+      json('largefixture/src/main/module.json5', { module: { name: 'largefixture', type: 'har' } }),
+      snapshot('largefixture/src/main/ets/Fixture.ets', 'export const text = "计算器 免费";')
+    ];
+    for (const f of [...files(), ...extra]) {
+      const target = path.join(root, f.file); await fs.mkdir(path.dirname(target), { recursive: true }); await fs.writeFile(target, f.text);
+    }
+    const run = await core.executeTask('appgallery', { projectRoot: root });
+    assert.deepEqual(run.data.scanScope.modules, ['entry']);
+    assert.ok(run.data.scanScope.excludedModules.some(item => item.path === 'debugkit'));
+    assert.ok(run.data.scanScope.excludedModules.some(item => item.path === 'largefixture'));
+    assert.equal(run.findings.some(f => f.file.startsWith('debugkit/') || f.file.startsWith('largefixture/')), false);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
 test('optional Hvigor review is inert by default and enabled task exports local reports without blocking manual gaps', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-review-hvigor-'));
   const register = () => {

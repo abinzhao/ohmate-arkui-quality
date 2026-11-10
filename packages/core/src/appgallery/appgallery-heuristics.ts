@@ -4,7 +4,7 @@ export function checkAppGalleryHeuristics(a: AppGalleryAnalysis) {
   const f = a.data.features, corpus = a.corpus(), appFile = a.file('AppScope/app.json5'), app = a.json(appFile)?.app;
   const atomicLogin = app?.bundleType === 'atomicService' && f.hasLogin === true;
   const candidates: [string, boolean, RegExp][] = [
-    ['AG-35-01:keywords', f.singlePage === true, /计算器|时钟|天气|手电筒|指南针|镜子|日历|计时|备忘录/],
+    ['AG-35-01:keywords', f.singlePage === true, /计算器|桌面时钟|手电筒|指南针|镜子|日历|计时器|倒计时|备忘录/],
     ['AG-35-02:static-content', f.singlePage === true, /信息介绍|生活指南|法律案例|书籍推荐|诗词|菜谱/],
     ['AG-35-03:prank', f.singlePage === true, /恶作剧|屏幕破裂|屏幕鬼魂|模拟打嗝/],
     ['AG-35-05:directory', f.singlePage === true, /企业黄页|公司介绍|企业介绍/],
@@ -12,9 +12,9 @@ export function checkAppGalleryHeuristics(a: AppGalleryAnalysis) {
     ['AG-35-07:reservation', f.singlePage === true, /预约/],
     ['AG-35-08:notes', f.singlePage === true, /对自己说|自我话语/],
     ['AG-35-09:fiction', f.singlePage === true, /虚构|幻想/],
-    ['AG-37-01:category-keywords', true, /敲木鱼|大小写转换|随机选择|简易记账|简易记事本|智能遥控|助眠|证件照|色彩助手|手持弹幕|播放器/],
+    ['AG-37-01:category-keywords', f.singlePage === true, /敲木鱼|大小写转换|随机选择|简易记账|简易记事本|智能遥控|助眠|证件照|色彩助手|手持弹幕|播放器/],
     ['AG-UR-05:invite-text', true, /邀请码|推荐码/],
-    ['AG-UR-04:renewal-text', true, /自动续费|订阅/],
+    ['AG-UR-04:renewal-text', true, /自动续费|会员订阅|订阅服务|购买会员|会员套餐/i],
     ['AG-PR-04:consent-text', true, /登录即同意|默认同意|默认勾选/]
   ];
   for (const [id, applicable, pattern] of candidates) {
@@ -78,23 +78,10 @@ export function checkAppGalleryHeuristics(a: AppGalleryAnalysis) {
     if (dates.length && dates.every(date => Date.parse(reference) - Date.parse(date) > 180 * 86400000))
       a.add('AG-35-10:dates', file, '资讯日期线索距参考日超过内部 180 天复核阈值；此阈值不是审核标准');
   }
-  for (const { snapshot, ast } of a.ast.sources) {
-    const imports = a.ast.imports(ast), k = a.ast.parser!.SyntaxKind;
-    a.ast.walk(ast, node => {
-      if (node.kind !== k.CallExpression) return;
-      const api = a.ast.api(node, imports);
-      if (!api || !/LocationKit|CameraKit|deviceInfo|requestPermissions/.test(api)) return;
-      let parent = node.parent, startup = false;
-      while (parent) { if (['onCreate', 'aboutToAppear', 'onWindowStageCreate'].includes(parent.name?.text)) startup = true; parent = parent.parent; }
-      if (startup) a.add('AG-PR-01:startup-call', snapshot, '启动生命周期发现敏感能力调用入口；同意前后的实际时序未证明',
-        'heuristic', { start: node.getStart(), end: node.getEnd() });
-      if (startup && /requestPermissions/.test(api)) a.add('AG-PR-08:startup-request', snapshot, '启动路径存在权限请求线索，拒绝后重启行为需设备复验');
-    });
-  }
   if (f.hasNetwork === true || f.webOnly === true) a.add('AG-FL-02:network',
     a.ast.files.find(file => a.featureRefs('hasNetwork').includes(a.ref(file))) ?? a.file(f.pageFiles[0]),
     '发现联网能力线索；广告、账号验证、政策托管例外及实际联网用途需复核');
-  if (typeof app?.icon === 'string' && /app_icon|startIcon|layered_image|default/i.test(app.icon))
+  if (typeof app?.icon === 'string' && /app_icon|default_icon|system_icon|template/i.test(app.icon))
     a.add('AG-INFO-07:template-icon', a.file('AppScope/app.json5'), '应用图标引用存在模板名称线索；不能证明图像相似');
   const portfolio = a.input.portfolio as { apps?: { name?: string; developerName?: string; features?: string[] }[] } | undefined;
   if (portfolio?.apps) {

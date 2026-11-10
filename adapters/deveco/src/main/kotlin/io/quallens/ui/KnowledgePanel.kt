@@ -6,89 +6,178 @@ import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.ui.JBUI
 import java.awt.BorderLayout
 import java.awt.Dimension
+import java.awt.FlowLayout
+import java.awt.event.ComponentAdapter
+import java.awt.event.ComponentEvent
 import javax.swing.*
+import javax.swing.event.DocumentEvent
+import javax.swing.event.DocumentListener
+import kotlin.math.max
 
-/** 资料来源始终独立显示；读取请求携带目录hash，不把检索片段升级为现场事实。 */
+/** 知识库以资料与故障规则两个页签共享同一全局检索；详情和目录使用同一来源 hash。 */
 class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderLayout(0, 8)) {
     val query = JTextField().apply {
         name = "quallens.knowledge-query"; minimumSize = Dimension(0, 28)
-        accessibleContext.accessibleName = WorkbenchText.text("搜索内置资料", "Search built-in references")
-        toolTipText = WorkbenchText.text("输入关键词后按 Enter 搜索", "Type a keyword and press Enter")
+        accessibleContext.accessibleName = WorkbenchText.text("全局搜索资料和故障规则", "Search references and fault rules")
+        toolTipText = WorkbenchText.text("输入关键词、规则 ID 或错误码后按 Enter 搜索", "Search by keyword, rule ID or error code, then press Enter")
     }
     val entries = JBList(DefaultListModel<JsonObject>()).apply {
         name = "quallens.knowledge-entries"; selectionMode = ListSelectionModel.SINGLE_SELECTION
-        accessibleContext.accessibleName = WorkbenchText.text("资料目录", "Reference catalog")
+        accessibleContext.accessibleName = WorkbenchText.text("资料和故障规则结果", "Reference and fault-rule results")
     }
     private val message = WorkbenchStyles.note("")
     private val loadingRow = WorkbenchLoading().apply { name = "quallens.knowledge-loading" }
-    private val source = WorkbenchStyles.note(WorkbenchText.text("内置资料 · 断网可用 · 引用不是现场事实", "Built-in references · Available offline · Not observed facts"))
+    private val source = WorkbenchStyles.note(WorkbenchText.text("内置资料与故障规则 · 断网可用 · 引用不是现场事实", "Built-in references and fault rules · Available offline · Not observed facts"))
+    private val detailTitle = WorkbenchKit.label("", 12f, true, WorkbenchStyles.text).apply { name = "quallens.knowledge-detail-title" }
+    private val detailMeta = WorkbenchKit.description("").apply { name = "quallens.knowledge-detail-meta" }
     private val original = WorkbenchHtmlPane().apply {
         name = "quallens.knowledge-original"; isOpaque = true; background = WorkbenchStyles.card
         border = JBUI.Borders.empty(12); accessibleContext.accessibleName = WorkbenchText.text("资料原文", "Reference text")
+    }
+    private val previous = WorkbenchStyles.button(WorkbenchText.text("上一段", "Previous"), "quallens.knowledge-previous") { readPage(max(1, currentStart - 120)) }
+    private val next = WorkbenchStyles.button(WorkbenchText.text("下一段", "Next"), "quallens.knowledge-next") { readPage(currentEnd + 1) }
+    private val detailActions = JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(6), 0)).apply {
+        isOpaque = false; isVisible = false; add(previous); add(next)
+    }
+    private val search = WorkbenchStyles.button(WorkbenchText.text("搜索", "Search"), "quallens.knowledge-search") { searchGlobal() }
+    private val catalog = tabButton(WorkbenchText.text("资料目录", "Catalog"), "quallens.knowledge-catalog") { selectMode(false) }
+    private val rules = tabButton(WorkbenchText.text("故障规则", "Fault rules"), "quallens.knowledge-rules") { selectMode(true) }
+    private val tabBar = JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
+        isOpaque = false; name = "quallens.knowledge-tabs"; add(catalog); add(rules)
+    }
+    private val entriesScroll = scroll(entries)
+    private val detailScroll = scroll(JPanel(BorderLayout()).apply {
+        isOpaque = false; border = JBUI.Borders.empty(0, 10, 0, 0)
+        add(JPanel(BorderLayout(0, 4)).apply {
+            isOpaque = false; add(detailTitle, BorderLayout.NORTH); add(detailMeta, BorderLayout.CENTER); add(detailActions, BorderLayout.SOUTH)
+        }, BorderLayout.NORTH)
+        add(original, BorderLayout.CENTER)
+    })
+    private val split = JSplitPane(JSplitPane.HORIZONTAL_SPLIT, entriesScroll, detailScroll).apply {
+        resizeWeight = .35; dividerLocation = JBUI.scale(320); border = JBUI.Borders.empty()
     }
     private var offset = 0
     private var total = 0
     private var busy = false
     private var rulesMode = false
     private var populating = false
-    private val search = WorkbenchStyles.primary(WorkbenchStyles.button(WorkbenchText.text("搜索", "Search"), "quallens.knowledge-search") {
-        if (query.text.isNotBlank()) request(JsonObject().apply {
-            addProperty("operation", "knowledge.search"); addProperty("query", query.text)
-        })
-    })
-    private val catalog = WorkbenchStyles.button(WorkbenchText.text("资料目录", "Catalog"), "quallens.knowledge-catalog") { catalog(0) }
-    private val rules = WorkbenchStyles.button(WorkbenchText.text("故障规则", "Fault rules"), "quallens.knowledge-rules") { catalog(0, true) }
-    private val entriesScroll = scroll(entries)
+    private var searchActive = false
+    private var globalItems: List<JsonObject> = emptyList()
+    private var documentCount = 0
+    private var ruleCount = 0
+    private var currentStart = 1
+    private var currentEnd = 0
+    private var currentTotal = 0
+    private var currentRule = false
+
     init {
         name = "quallens.knowledge"; isOpaque = false; border = JBUI.Borders.empty(16, 20, 12, 20)
-        add(JPanel(BorderLayout(0, 8)).apply {
+        val summary = WorkbenchKit.label(WorkbenchText.text(
+            "资料目录与故障规则共享全局搜索；来源和 hash 保留在详情中。",
+            "Catalog and fault rules share one search; source and hash stay in the detail view."), 10.5f, false, WorkbenchStyles.muted)
+        val searchRow = JPanel(BorderLayout(JBUI.scale(6), 0)).apply {
+            isOpaque = false; add(WorkbenchStyles.searchField(query), BorderLayout.CENTER); add(search, BorderLayout.EAST)
+        }
+        val header = JPanel(BorderLayout(0, 7)).apply {
             isOpaque = false
-            add(WorkbenchStyles.pageIntro(WorkbenchText.text("本地知识", "Local knowledge"),
-                WorkbenchText.text("随插件提供的鸿蒙资料，断网可读；引用不是现场事实。", "HarmonyOS references bundled with the plugin. Readable offline; not observed facts.")), BorderLayout.NORTH)
-            add(WorkbenchStyles.searchField(query), BorderLayout.CENTER)
-            add(JPanel(WrapLayout()).apply { isOpaque = false; listOf(search, catalog, rules).forEach(::add) }, BorderLayout.SOUTH)
+            add(summary, BorderLayout.NORTH); add(searchRow, BorderLayout.CENTER); add(tabBar, BorderLayout.SOUTH)
+        }
+        val status = JPanel(BorderLayout(0, 4)).apply {
+            isOpaque = false; add(loadingRow, BorderLayout.NORTH); add(message, BorderLayout.CENTER)
+        }
+        add(JPanel(BorderLayout(0, 7)).apply {
+            isOpaque = false; add(header, BorderLayout.NORTH); add(status, BorderLayout.SOUTH)
         }, BorderLayout.NORTH)
+
         val renderer = WorkbenchStyles.note("")
         entries.cellRenderer = ListCellRenderer { list, value, _, selected, _ ->
+            val heading = value.get("heading")?.asString ?: value.get("source")?.asString ?: ""
+            val snippet = value.get("snippet")?.asString ?: value.get("excerpt")?.asString?.take(180) ?: value.get("source")?.asString.orEmpty()
             renderer.apply {
-                text = value.get("heading")?.asString ?: value.get("source")?.asString ?: ""
+                text = "$heading\n$snippet"
                 toolTipText = value.get("source")?.asString
                 foreground = if (selected) WorkbenchStyles.accent else WorkbenchStyles.text
                 background = if (selected) WorkbenchStyles.selection else WorkbenchStyles.canvas
-                isOpaque = true; border = JBUI.Borders.compound(JBUI.Borders.customLine(WorkbenchStyles.line, 0, 0, 1, 0), JBUI.Borders.empty(10, 8))
+                isOpaque = true; rows = 2; lineWrap = true; wrapStyleWord = true
+                border = JBUI.Borders.compound(JBUI.Borders.customLine(WorkbenchStyles.line, 0, 0, 1, 0), JBUI.Borders.empty(8, 8))
                 setSize(list.width.coerceAtLeast(1), 1)
             }
         }
         entries.addListSelectionListener { if (!it.valueIsAdjusting && !populating) readSelected() }
         entriesScroll.verticalScrollBar.addAdjustmentListener { maybeLoadMore() }
         query.addActionListener { search.doClick() }
-        val split = JSplitPane(JSplitPane.VERTICAL_SPLIT, entriesScroll, scroll(original)).apply {
-            resizeWeight = .35; dividerLocation = 180; border = JBUI.Borders.empty()
-        }
+        query.document.addDocumentListener(object : DocumentListener {
+            override fun insertUpdate(e: DocumentEvent) = updateButtons()
+            override fun removeUpdate(e: DocumentEvent) = updateButtons()
+            override fun changedUpdate(e: DocumentEvent) = updateButtons()
+        })
         add(split, BorderLayout.CENTER)
-        add(JPanel(BorderLayout(0, 5)).apply {
-            isOpaque = false
-            add(loadingRow, BorderLayout.NORTH); add(source, BorderLayout.CENTER); add(message, BorderLayout.SOUTH)
-        }, BorderLayout.SOUTH)
+        add(source, BorderLayout.SOUTH)
+        addComponentListener(object : ComponentAdapter() {
+            override fun componentResized(e: ComponentEvent) = updateOrientation()
+        })
+        updateTabs()
         updateButtons()
+        SwingUtilities.invokeLater { updateOrientation() }
+    }
+
+    private fun tabButton(text: String, id: String, action: () -> Unit) = WorkbenchStyles.button(text, id, action).apply {
+        font = WorkbenchStyles.font(11f, true); isOpaque = false; isContentAreaFilled = false
+        border = JBUI.Borders.empty(7, 12); foreground = WorkbenchStyles.tertiary
     }
     private fun scroll(component: JComponent) = JBScrollPane(component).apply {
-        minimumSize = Dimension(0, 60); horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
+        minimumSize = Dimension(0, 80); horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
         border = JBUI.Borders.customLine(WorkbenchStyles.line, 1, 0, 0, 0); viewport.background = WorkbenchStyles.canvas
     }
-    fun catalog(start: Int = 0, faultRules: Boolean = false) = request(JsonObject().apply {
-        addProperty("operation", if (faultRules) "knowledge.rules" else "knowledge.catalog"); addProperty("offset", start); addProperty("limit", 40)
-    })
-    private fun readSelected() { entries.selectedValue?.let { read(it, it.get("startLine")?.asInt ?: 1) } }
+    private fun selectMode(value: Boolean) {
+        if (rulesMode == value && searchActive && globalItems.isNotEmpty()) { renderGlobal(); return }
+        rulesMode = value
+        updateTabs()
+        if (query.text.isNotBlank() && globalItems.isNotEmpty()) renderGlobal() else catalog(0, value)
+    }
+    private fun updateTabs() {
+        val documentLabel = WorkbenchText.text("资料目录", "Catalog") + if (searchActive && documentCount > 0) " ($documentCount)" else ""
+        val ruleLabel = WorkbenchText.text("故障规则", "Fault rules") + if (searchActive && ruleCount > 0) " ($ruleCount)" else ""
+        catalog.text = documentLabel; rules.text = ruleLabel
+        catalog.foreground = if (!rulesMode) WorkbenchStyles.accent else WorkbenchStyles.tertiary
+        rules.foreground = if (rulesMode) WorkbenchStyles.accent else WorkbenchStyles.tertiary
+        catalog.border = JBUI.Borders.customLine(if (!rulesMode) WorkbenchStyles.accent else WorkbenchStyles.line, 0, 0, 2, 0)
+        rules.border = JBUI.Borders.customLine(if (rulesMode) WorkbenchStyles.accent else WorkbenchStyles.line, 0, 0, 2, 0)
+    }
+    private fun searchGlobal() {
+        if (query.text.isBlank()) return
+        request(JsonObject().apply {
+            addProperty("operation", "knowledge.searchGlobal"); addProperty("query", query.text.trim())
+            addProperty("type", "all"); addProperty("offset", 0); addProperty("limit", 100)
+        })
+    }
+    fun catalog(start: Int = 0, faultRules: Boolean = false) {
+        searchActive = false; globalItems = emptyList(); updateTabs()
+        request(JsonObject().apply {
+            addProperty("operation", if (faultRules) "knowledge.rules" else "knowledge.catalog"); addProperty("offset", start); addProperty("limit", 40)
+        })
+    }
+    private fun readSelected() {
+        entries.selectedValue?.let { value ->
+            detailTitle.text = value.get("heading")?.asString ?: value.get("source")?.asString.orEmpty()
+            read(value, value.get("startLine")?.asInt ?: 1)
+        }
+    }
+    private fun readFirst() { if (entries.selectedIndex == 0) readSelected() }
     private fun read(value: JsonObject, start: Int) = request(JsonObject().apply {
         val faultRule = value.get("faultRule")?.asBoolean == true
-        addProperty("operation", if (faultRule) "knowledge.rules" else "knowledge.read"); addProperty("id", (value.get("documentId") ?: value.get("id")).asString)
+        currentRule = faultRule
+        addProperty("operation", if (faultRule) "knowledge.rules" else "knowledge.read")
+        addProperty("id", (value.get("documentId") ?: value.get("id")).asString)
         addProperty("sourceHash", value.get("sourceHash").asString)
         if (!faultRule) { addProperty("startLine", start); addProperty("endLine", start + 119) }
     })
-    /** 目录触底续读下一页；滚动、规则目录与搜索共用同一分批加载。 */
+    private fun readPage(start: Int) {
+        entries.selectedValue?.let { read(it, start) }
+    }
+    /** 目录触底续读下一页；搜索状态只使用服务端排序结果，不混入目录分页。 */
     private fun maybeLoadMore() {
-        if (busy || populating) return
+        if (busy || populating || searchActive) return
         val range = entriesScroll.verticalScrollBar.model
         if (range.value + range.extent < range.maximum - JBUI.scale(8)) return
         if ((entries.model as DefaultListModel<JsonObject>).isEmpty() || offset + 40 >= total) return
@@ -96,43 +185,99 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
     }
     fun loading(value: Boolean, text: String) {
         busy = value
-        if (value) { message.text = ""; loadingRow.start(text) }
-        else { message.text = text; loadingRow.stop() }
+        if (value) { message.text = text; loadingRow.start(text) } else { loadingRow.stop() }
         updateButtons()
     }
-    fun failure(text: String) { loading(false, text) }
+    fun failure(text: String) {
+        val friendly = when {
+            text.contains("KNOWLEDGE_STALE") -> WorkbenchText.text("资料版本已更新，请重新搜索", "References changed; search again")
+            text.contains("KNOWLEDGE_RANGE") -> WorkbenchText.text("读取范围无效，请重新选择条目", "Invalid read range; select an item again")
+            else -> text
+        }
+        loading(false, friendly)
+        original.text = WorkbenchStyles.html("<h2>${WorkbenchText.text("暂时无法读取", "Unable to read")}</h2><p>${friendly.replace("<", "&lt;")}</p>")
+        source.text = WorkbenchText.text("请求失败，查询内容已保留，可重试。", "Request failed; the query is preserved and can be retried.")
+    }
     fun showResult(result: JsonObject) {
-        busy = false
-        loadingRow.stop()
-        if (result.has("items")) {
-            val faultRules = result.get("ruleCatalog")?.asBoolean == true
-            val start = result.get("offset")?.asInt ?: 0
-            val model = entries.model as DefaultListModel<JsonObject>
-            populating = true
-            try {
-                rulesMode = faultRules
-                if (start == 0) model.clear()
-                result.getAsJsonArray("items").forEach { model.addElement(it.asJsonObject) }
-                offset = start; total = result.get("total")?.asInt ?: 0
-                if (start == 0) {
-                    original.text = ""; entries.selectedIndex = if (model.isEmpty) -1 else 0
-                }
-            } finally { populating = false }
-            message.text = if (model.isEmpty) WorkbenchText.text("没有匹配资料", "No matching references")
-                else WorkbenchText.text("${model.size()} / $total 条 · 内置资料", "${model.size()} / $total · Built-in references")
-            if (start == 0) source.text = WorkbenchText.text("已自动打开首条；检索结果不是现场结论。", "First entry opened automatically. Search results are not observed facts.")
-            if (start == 0 && !model.isEmpty) readSelected()
-        } else {
-            val body = result.get("text")?.asString.orEmpty()
-            original.text = WorkbenchStyles.html(TaskCommand.markdown(body)); original.caretPosition = 0
-            source.text = "${result.get("source")?.asString}\nSHA-256 ${result.get("sourceHash")?.asString}\n" +
-                "${result.get("startLine")}:${result.get("endLine")} / ${result.get("totalLines")} · ${result.get("versionScope")?.asString ?: WorkbenchText.text("版本范围未声明", "Version scope not declared")}"
-            message.text = if (result.get("truncated")?.asBoolean == true) WorkbenchText.text("本段已截断，请缩小读取范围", "Text truncated; reduce the line range")
-                else WorkbenchText.text("原文hash已核验", "Source hash verified")
+        busy = false; loadingRow.stop()
+        when {
+            result.get("kind")?.asString == "global-search" -> showGlobal(result)
+            result.has("items") -> showCatalog(result)
+            else -> showRead(result)
         }
         updateButtons()
     }
+    private fun showGlobal(result: JsonObject) {
+        searchActive = true
+        documentCount = result.getAsJsonObject("counts")?.get("documents")?.asInt ?: 0
+        ruleCount = result.getAsJsonObject("counts")?.get("rules")?.asInt ?: 0
+        globalItems = result.getAsJsonArray("items")?.map { it.asJsonObject } ?: emptyList()
+        updateTabs()
+        renderGlobal()
+    }
+    private fun renderGlobal() {
+        val filtered = globalItems.filter { if (rulesMode) it.get("type")?.asString == "fault-rule" else it.get("type")?.asString != "fault-rule" }
+        val model = entries.model as DefaultListModel<JsonObject>
+        populating = true
+        try {
+            model.clear(); filtered.forEach(model::addElement)
+            offset = 0; total = filtered.size
+            entries.selectedIndex = if (model.isEmpty) -1 else 0
+        } finally { populating = false }
+        if (filtered.isEmpty()) {
+            original.text = WorkbenchStyles.html("<h2>${WorkbenchText.text("没有匹配结果", "No matching results")}</h2><p>${WorkbenchText.text("当前页签没有命中项，可切换页签或清除搜索。", "No hits in this tab; switch tabs or clear the search.")}</p>")
+            source.text = WorkbenchText.text("检索范围：内置资料与故障规则。", "Search scope: built-in references and fault rules.")
+            message.text = WorkbenchText.text("资料 $documentCount · 故障规则 $ruleCount", "References $documentCount · Fault rules $ruleCount")
+        } else {
+            message.text = WorkbenchText.text("找到 $documentCount 篇资料 · $ruleCount 条规则", "Found $documentCount references · $ruleCount fault rules")
+            source.text = WorkbenchText.text("已打开当前页签首条；检索结果不是现场结论。", "First item opened; search results are not observed facts.")
+            readFirst()
+        }
+    }
+    private fun showCatalog(result: JsonObject) {
+        searchActive = false
+        val faultRules = result.get("ruleCatalog")?.asBoolean == true
+        val start = result.get("offset")?.asInt ?: 0
+        val model = entries.model as DefaultListModel<JsonObject>
+        populating = true
+        try {
+            rulesMode = faultRules; updateTabs()
+            if (start == 0) model.clear()
+            result.getAsJsonArray("items")?.forEach { model.addElement(it.asJsonObject) }
+            offset = start; total = result.get("total")?.asInt ?: 0
+            if (start == 0) { original.text = ""; entries.selectedIndex = if (model.isEmpty) -1 else 0 }
+        } finally { populating = false }
+        message.text = if (model.isEmpty) WorkbenchText.text("暂无资料", "No references")
+            else WorkbenchText.text("${model.size()} / $total 条 · ${if (rulesMode) "故障规则" else "资料目录"}", "${model.size()} / $total · ${if (rulesMode) "Fault rules" else "Catalog"}")
+        if (start == 0) source.text = WorkbenchText.text("已自动打开首条；引用不是现场结论。", "First entry opened; references are not observed facts.")
+        if (start == 0 && !model.isEmpty) readFirst()
+    }
+    private fun showRead(result: JsonObject) {
+        val body = result.get("text")?.asString.orEmpty()
+        original.text = WorkbenchStyles.html(TaskCommand.markdown(body)); original.caretPosition = 0
+        currentStart = result.get("startLine")?.asInt ?: 1
+        currentEnd = result.get("endLine")?.asInt ?: currentStart
+        currentTotal = result.get("totalLines")?.asInt ?: currentEnd
+        val truncated = result.get("truncated")?.asBoolean == true || currentEnd < currentTotal
+        val version = result.get("versionScope")?.asString?.takeIf { it.isNotBlank() }
+            ?: WorkbenchText.text("版本范围未声明", "Version scope not declared")
+        source.text = "${result.get("source")?.asString.orEmpty()} · $version"
+        source.toolTipText = "SHA-256 ${result.get("sourceHash")?.asString.orEmpty()} · $currentStart:$currentEnd / $currentTotal"
+        detailMeta.text = "${result.get("source")?.asString.orEmpty()} · $version · $currentStart:$currentEnd / $currentTotal"
+        previous.isEnabled = !currentRule && currentStart > 1
+        next.isEnabled = !currentRule && currentEnd < currentTotal
+        detailActions.isVisible = !currentRule && (previous.isEnabled || next.isEnabled)
+        message.text = if (truncated) WorkbenchText.text("本段已截断，可继续读取后续内容", "Section truncated; continue to the next range")
+            else WorkbenchText.text("原文 hash 已核验", "Source hash verified")
+    }
+    private fun updateOrientation() {
+        val narrow = width in 1..JBUI.scale(620)
+        split.orientation = if (narrow) JSplitPane.VERTICAL_SPLIT else JSplitPane.HORIZONTAL_SPLIT
+        split.resizeWeight = if (narrow) .40 else .35
+        split.dividerLocation = if (narrow) JBUI.scale(210) else JBUI.scale(320)
+    }
     private fun updateButtons() {
-        search.isEnabled = !busy; catalog.isEnabled = !busy; rules.isEnabled = !busy
+        search.isEnabled = !busy && query.text.isNotBlank()
+        catalog.isEnabled = !busy; rules.isEnabled = !busy
     }
 }

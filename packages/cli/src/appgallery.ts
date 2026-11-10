@@ -42,13 +42,14 @@ export async function appgalleryCommand(command: Command, host: CliHost, io: Cli
     return outcome(result, result.status, result.error?.code ?? (result.status === 'completed' ? 'OK' : 'INCOMPLETE'), result.missing);
   }
   const o = command.options, args: Record<string, unknown> = {};
-  for (const [flag, key] of [['metadata', 'metadata'], ['privacy-policy', 'privacyPolicy'], ['portfolio', 'portfolio']])
+  for (const [flag, key] of [['metadata', 'metadata'], ['privacy-policy', 'privacyPolicy'], ['portfolio', 'portfolio'], ['artifact', 'artifact']])
     if (o[flag] !== undefined) { appGalleryPath(String(o[flag])); args[key] = o[flag]; }
   if (o.screenshots !== undefined) {
     const paths = String(o.screenshots).split(',').map(s => s.trim());
     if (!paths.length || paths.length > 20 || paths.some(s => !s)) throw Error('CLI_ARGUMENT: 截图路径为1–20项，不能含空项');
     paths.forEach(appGalleryPath); args.screenshots = paths;
   }
+  args.includeDevelopmentModules = o['include-development-modules'] === true;
   const context: AppGalleryExecutionContext = { modelPolicy: o.ai === true ? 'required' : 'none' };
   if (o.ai === true) {
     const config = await new ConfigStore(host.root).read();

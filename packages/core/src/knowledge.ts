@@ -133,7 +133,12 @@ export class KnowledgeIndex {
     return new KnowledgeIndex(JSON.parse(gunzipSync(await fs.readFile(file), { maxOutputLength: 100 * 1024 * 1024 }).toString('utf8')));
   }
   search(query: string, limit = 5): KnowledgeHit[] {
+    return this.searchPage(query, 0, limit).items;
+  }
+  /** Paginated form used by the workbench; total is computed before slicing so the UI never displays a fake 0. */
+  searchPage(query: string, offset = 0, limit = 5): { total: number; offset: number; limit: number; items: KnowledgeHit[] } {
     if (typeof query !== 'string' || query.length > 2000) throw Error('KNOWLEDGE_QUERY');
+    if (!Number.isInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 200) throw Error('KNOWLEDGE_RANGE');
     const words = terms(query).slice(0, 64);
     const phrase = query.toLowerCase().replace(/\s+/g, '');
     const scores = new Map<number, number>(), { chunks } = this.searchData;
@@ -152,7 +157,7 @@ export class KnowledgeIndex {
       return { id, score: (base + boost * totalWeight) *
         (this.documents[chunk.document].source.kind === 'skill-guidance' ? 0.25 : 1) };
     }).sort((a, b) => b.score - a.score || a.id - b.id);
-    return ranked.slice(0, Math.max(1, Math.min(8, limit))).map(({ id, score }) => {
+    const items = ranked.slice(offset, offset + limit).map(({ id, score }) => {
       const chunk = chunks[id], source = this.documents[chunk.document].source;
       const full = this.lines(chunk.document).slice(chunk.start - 1, chunk.end).join('\n'), excerpt = full.slice(0, 6000);
       return {
@@ -166,6 +171,7 @@ export class KnowledgeIndex {
             sourceWarning: '原文含非法 UTF-8；此处为替换解码正文，不能用作完整、可靠的错误原因。原始字节哈希见 decodingIssues。' } : {})
       };
     });
+    return { total: ranked.length, offset, limit, items };
   }
   searchStats() {
     return { chunks: this.searchData.chunks.length, terms: Object.keys(this.searchData.postings).length,

@@ -19,7 +19,8 @@ export function registerAppGallery(node: QualityNode, product?: string): boolean
     if (!config.enabled) return;
     const input = { projectRoot: root, product: node.getContext?.('com.ohos.app')?.getCurrentProduct().getProductName() ?? product,
       metadata: config.metadata, privacyPolicy: config.privacyPolicy, portfolio: config.portfolio,
-      screenshots: config.screenshots, modelPolicy: 'none' as const };
+      screenshots: config.screenshots, artifact: config.artifact, includeDevelopmentModules: config.includeDevelopmentModules,
+      modelPolicy: 'none' as const };
     const run = await executeTask('appgallery', input);
     await verifyAppGalleryInputs(run, input);
     if (((run.data as AppGalleryData).inputs ?? []).some(i =>

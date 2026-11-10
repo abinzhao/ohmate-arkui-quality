@@ -8,7 +8,7 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   ci: { about: '生成 CI 质量门禁结果', values: 'output product' },
   diagnose: { about: '统一诊断：静态、生命周期与依赖，可追加崩溃与深度分析', values: 'product changed input artifact artifact-input baseline' },
   'appgallery check': { about: '上架审核自查；默认不使用模型，completed不代表审核通过',
-    values: 'metadata privacy-policy screenshots portfolio output product', flags: 'ai' },
+    values: 'metadata privacy-policy screenshots portfolio artifact output product', flags: 'ai include-development-modules' },
   'appgallery rules': { about: '列出上架审核规则与官方来源', values: 'offset limit' },
   'appgallery rule': { about: '读取单条上架审核规则', min: 1, max: 1, arg: '规则ID' },
   'docs catalog': { about: '列出内置或 DevEco 文档目录', values: 'source offset limit' },

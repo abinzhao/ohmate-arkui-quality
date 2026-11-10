@@ -102,7 +102,7 @@ public class NativeComponentsCheck {
                 named(docs, "quallens.docs-preview-format") != null, "type filter shows only methods");
             ((JToggleButton) named(docs, "quallens.docs-kind-all")).doClick(0);
             check(named(docs, "quallens.docs-copy-card") != null, "clearing type filter restores both types");
-            var reviewForm = new AppGalleryFormPanel(input -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+            var reviewForm = new AppGalleryFormPanel(input -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
             check(!reviewForm.getAiReview().isSelected(), "review does not implicitly enable AI");
             reviewForm.getMetadata().setText("../outside.json");
             try { reviewForm.input(); throw new AssertionError("external material accepted"); }
@@ -343,7 +343,8 @@ public class NativeComponentsCheck {
                 var knowledge = new KnowledgePanel(request -> { queries.add(request); return kotlin.Unit.INSTANCE; });
                 knowledge.getQuery().setText("ArkTS");
                 ((JButton) named(knowledge, "quallens.knowledge-search")).doClick(0);
-                check(queries.getLast().get("query").getAsString().equals("ArkTS"), "knowledge uses explicit search");
+                check(queries.getLast().get("operation").getAsString().equals("knowledge.searchGlobal") &&
+                    queries.getLast().get("query").getAsString().equals("ArkTS"), "knowledge uses global search");
                 knowledge.loading(true, "loading");
                 knowledge.failure("KNOWLEDGE_STALE");
                 check(knowledge.getQuery().getText().equals("ArkTS"), "failed search preserves query");
@@ -352,11 +353,20 @@ public class NativeComponentsCheck {
                 check(knowledge.getEntries().getSelectedIndex() == 0, "first catalog entry is selected by default");
                 check(queries.getLast().get("operation").getAsString().equals("knowledge.read") &&
                     queries.getLast().get("sourceHash").getAsString().equals("hash"), "default selection auto-reads with bound hash");
-                check(named(knowledge, "quallens.knowledge-read") == null && named(knowledge, "quallens.knowledge-next") == null &&
-                    named(knowledge, "quallens.knowledge-previous") == null && named(knowledge, "quallens.knowledge-more") == null,
-                    "catalog paging and read buttons are removed");
+                check(named(knowledge, "quallens.knowledge-tabs") != null && named(knowledge, "quallens.knowledge-next") != null &&
+                    named(knowledge, "quallens.knowledge-previous") != null && named(knowledge, "quallens.knowledge-more") == null,
+                    "knowledge exposes tabs and long-document navigation");
                 ((JButton) named(knowledge, "quallens.knowledge-rules")).doClick(0);
                 check(queries.getLast().get("operation").getAsString().equals("knowledge.rules"), "fault rules use shared catalog");
+                var global = com.google.gson.JsonParser.parseString("{\"kind\":\"global-search\",\"counts\":{\"documents\":1,\"rules\":1}," +
+                    "\"items\":[{\"type\":\"document\",\"documentId\":\"doc\",\"heading\":\"ArkTS 文档\",\"source\":\"doc.md\",\"sourceHash\":\"hash\",\"startLine\":1,\"snippet\":\"文档命中\"}," +
+                    "{\"type\":\"fault-rule\",\"id\":\"PROC-TEST\",\"heading\":\"PROC-TEST · 故障规则\",\"source\":\"规则库\",\"sourceHash\":\"hash\",\"faultRule\":true,\"snippet\":\"规则命中\"}]}").getAsJsonObject();
+                knowledge.showResult(global);
+                check(knowledge.getEntries().getModel().getSize() == 1 && knowledge.getEntries().getModel().getElementAt(0).get("type").getAsString().equals("fault-rule"),
+                    "global search respects the active fault-rule tab");
+                ((JButton) named(knowledge, "quallens.knowledge-catalog")).doClick(0);
+                check(knowledge.getEntries().getModel().getSize() == 1 && knowledge.getEntries().getModel().getElementAt(0).get("type").getAsString().equals("document"),
+                    "global search shows document hits on the catalog tab");
                 var references = new java.util.ArrayList<String>();
                 var evidence = new EvidencePanel(id -> { references.add(id); return kotlin.Unit.INSTANCE; });
                 var report = com.google.gson.JsonParser.parseString(

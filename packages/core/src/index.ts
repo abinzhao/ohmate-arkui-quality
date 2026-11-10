@@ -18,7 +18,7 @@ export { deep, deepOperations, analyzeSourceMap, analyzeFreeze, analyzeFd, analy
   type DeepInput, type DeepData, type DeepOperation, type AnalysisSection } from './deep/index.js';
 export { KnowledgeIndex, type KnowledgeHit } from './knowledge.js';
 export { buildKnowledgeSearch } from './knowledge-search.js';
-export { faultRuleLibrary, loadFaultRuleLibrary, queryFaultRules, renderFaultRulesMarkdown, FAULT_RULE_SCHEMA, FAULT_RULE_VERSION,
+export { faultRuleLibrary, loadFaultRuleLibrary, queryFaultRules, searchFaultRules, renderFaultRulesMarkdown, FAULT_RULE_SCHEMA, FAULT_RULE_VERSION,
   type FaultRule, type FaultRuleLibrary } from './fault-rules.js';
 export { analyzeDiagnostics } from './diagnostics.js';
 export { parseFreeze, type FreezeFacts } from './freeze.js';

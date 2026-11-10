@@ -5,9 +5,10 @@ import { contentHash } from '@quallens/contracts';
 import { projectContext } from '../context.js';
 import { QualityReader, qualityLimits, validateSnapshots } from '../quality-inputs.js';
 import { readQualityProject } from '../quality-project.js';
+import { readZipEntries } from '../crash-import.js';
 import { appGalleryConfiguration, appGalleryPath } from './appgallery-config.js';
 export { appGalleryPath } from './appgallery-config.js';
-import type { AppGalleryCheckInput, AppGalleryAnalysisInput, AppGalleryIcon } from './appgallery-types.js';
+import type { AppGalleryCheckInput, AppGalleryAnalysisInput, AppGalleryArtifact, AppGalleryIcon, AppGalleryScanScope } from './appgallery-types.js';
 
 export function appGalleryImageHeader(buffer: Buffer) {
   if (buffer.length >= 24 && buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) &&
@@ -78,6 +79,114 @@ function material(value: unknown): Record<string, unknown> {
   }
   return value as Record<string, unknown>;
 }
+
+interface ModuleInfo {
+  name: string; path: string; type: string; targets: { name: string; products: string[] }[];
+}
+
+function moduleApplies(module: ModuleInfo, product: string | undefined) {
+  return !product || !module.targets.length || module.targets.some(target => target.products.includes(product));
+}
+
+function developmentModule(module: ModuleInfo) {
+  const value = `${module.path}/${module.name}`.toLowerCase();
+  return /(^|[/_.-])(debugkit|debug-tools?|fixtures?|mocks?|tests?|demo)([/_.-]|$)/.test(value) || value.includes('largefixture');
+}
+
+function moduleDependencies(reader: QualityReader, modulePath: string): string[] {
+  const manifest = reader.files.find(file => file.file === `${modulePath}/oh-package.json5`);
+  if (!manifest) return [];
+  try {
+    const value = JSON5.parse(manifest.text), result: string[] = [];
+    for (const spec of Object.values({ ...value.dependencies, ...value.devDependencies })) {
+      if (typeof spec !== 'string' || !spec.startsWith('file:')) continue;
+      const target = path.posix.normalize(path.posix.join(modulePath, spec.slice(5)));
+      if (target && !target.split('/').includes('..')) result.push(target);
+    }
+    return result;
+  } catch { return []; }
+}
+
+function selectScanModules(reader: QualityReader, modules: string[], context: Awaited<ReturnType<typeof projectContext>>,
+                           product: string | undefined, includeDevelopmentModules: boolean) {
+  const source: ModuleInfo[] = context.modules.length ? context.modules.map(item => ({
+    name: item.name, path: item.path, type: item.type, targets: item.targets
+  })) : modules.map(value => ({ name: path.posix.basename(value), path: value, type: 'unknown', targets: [] }));
+  const byPath = new Map(source.map(item => [item.path, item]));
+  const excluded = new Map<string, string>();
+  const selected = new Set<string>();
+  const roots = source.filter(item => item.type === 'entry' && moduleApplies(item, product));
+  const starts = roots.length ? roots : source.filter(item => moduleApplies(item, product));
+  const queue = starts.map(item => item.path);
+  while (queue.length) {
+    const current = queue.shift()!;
+    if (selected.has(current) || excluded.has(current)) continue;
+    const module = byPath.get(current);
+    if (!module) continue;
+    if (!includeDevelopmentModules && developmentModule(module)) {
+      excluded.set(current, '开发、测试或 fixture 模块，默认不进入提审范围');
+      continue;
+    }
+    selected.add(current);
+    queue.push(...moduleDependencies(reader, current));
+  }
+  if (!selected.size) for (const item of source) if (!developmentModule(item) || includeDevelopmentModules) selected.add(item.path);
+  for (const item of source) if (!selected.has(item.path) && !excluded.has(item.path)) excluded.set(item.path, '不属于当前产品入口依赖链');
+  return { selected: [...selected].sort(), excluded: [...excluded].map(([value, reason]) => ({ path: value, reason })) };
+}
+
+function filterReader(reader: QualityReader, excluded: { path: string; reason: string }[]) {
+  const prefixes = excluded.map(item => item.path);
+  const blocked = (file: string) => prefixes.some(prefix => file === prefix || file.startsWith(`${prefix}/`));
+  reader.files.splice(0, reader.files.length, ...reader.files.filter(file => !blocked(file.file)));
+  reader.identities.splice(0, reader.identities.length, ...reader.identities.filter(file => !blocked(file.file)));
+  reader.missing.splice(0, reader.missing.length, ...reader.missing.filter(text => !prefixes.some(prefix =>
+    text.startsWith(`${prefix}:`) || text.startsWith(`${prefix}/`))));
+  reader.missingEn.splice(0, reader.missingEn.length, ...reader.missingEn.filter(text => !prefixes.some(prefix =>
+    text.startsWith(`${prefix}:`) || text.startsWith(`${prefix}/`))));
+}
+
+async function readArtifact(reader: QualityReader, root: string, requested?: string): Promise<AppGalleryArtifact | undefined> {
+  const candidates: string[] = [];
+  if (requested) candidates.push(appGalleryPath(requested));
+  else {
+    const output = 'entry/build/default/outputs/default';
+    try {
+      const entries = await fs.readdir(path.join(root, output), { withFileTypes: true });
+      candidates.push(...entries.filter(entry => entry.isFile() && /\.hap$/i.test(entry.name))
+        .sort((a, b) => Number(b.name.includes('signed')) - Number(a.name.includes('signed')))
+        .slice(0, 20).map(entry => `${output}/${entry.name}`));
+    } catch { /* No default build output is a normal material gap. */ }
+  }
+  for (const file of [...new Set(candidates)]) {
+    const buffer = await reader.read(file, requested !== undefined, true, 32 * 1024 * 1024);
+    const identity = reader.identities.find(item => item.file === file);
+    if (!buffer || !identity) continue;
+    try {
+      const entries = readZipEntries(buffer, { count: 20000, entryBytes: 16 * 1024 * 1024,
+        totalBytes: 32 * 1024 * 1024, zipBytes: 32 * 1024 * 1024, ratio: 1000, dataOnly: false });
+      const moduleEntry = entries.find(entry => entry.name === 'module.json');
+      if (!moduleEntry) continue;
+      const module = JSON.parse(moduleEntry.data.toString('utf8')) as Record<string, unknown>;
+      const packEntry = entries.find(entry => entry.name === 'pack.info');
+      let packInfo: Record<string, unknown> | undefined;
+      if (packEntry) try { packInfo = JSON.parse(packEntry.data.toString('utf8')) as Record<string, unknown>; } catch { /* optional */ }
+      return { file, contentHash: identity.contentHash, bytes: identity.bytes, module, packInfo,
+        entries: entries.map(entry => entry.name) };
+    } catch { /* Invalid archives are reported as a material gap by the analyzer. */ }
+  }
+  return undefined;
+}
+
+function scanScope(reader: QualityReader, product: string | undefined, modules: string[],
+                   excludedModules: { path: string; reason: string }[], artifact?: AppGalleryArtifact): AppGalleryScanScope {
+  return {
+    ...(product ? { product } : {}), modules, files: reader.identities.filter(item => item.kind !== 'directory').length,
+    bytes: reader.identities.reduce((sum, item) => sum + item.bytes, 0), excludedModules,
+    ...(artifact ? { artifact: artifact.file } : {}),
+    truncated: reader.missing.some(text => /上限|截断|truncat/i.test(text))
+  };
+}
 export async function readAppGallery(input: AppGalleryCheckInput) {
   for (const value of [input.metadata, input.privacyPolicy, input.portfolio, ...(input.screenshots ?? [])])
     if (value !== undefined) appGalleryPath(value);
@@ -89,8 +198,19 @@ export async function readAppGallery(input: AppGalleryCheckInput) {
   const root = path.resolve(input.projectRoot), stat = await fs.lstat(root);
   if (stat.isSymbolicLink() || !stat.isDirectory()) throw Error('APPGALLERY_ROOT');
   const { reader, modules } = await readQualityProject(root, limits, overrides, input.signal, false, true);
+  const context = await projectContext(root, Object.fromEntries(reader.files.filter(f =>
+    f.file.endsWith('.json5') || f.file === 'hvigorfile.ts').map(f => [f.file, f.text])), true);
+  const product = input.product ? context.products.find(p => p.name === input.product) :
+    context.products.length === 1 ? context.products[0] : undefined;
+  if (!product) reader.missingInput('build-profile.json5', '未确定实际构建产品', 'Build product is not resolved');
+  const config = reader.files.find(f => f.file === 'quallens.config.json5');
+  let configured: ReturnType<typeof appGalleryConfiguration> | undefined;
+  if (config) try { configured = appGalleryConfiguration(config.text); }
+  catch { reader.missingInput('quallens.config.json5', '审核配置无效，不能静默采用默认值', 'Invalid review configuration'); }
+  const selection = selectScanModules(reader, modules, context, product?.name,
+    input.includeDevelopmentModules ?? configured?.includeDevelopmentModules === true);
   await reader.walk('AppScope/resources');
-  for (const module of modules) {
+  for (const module of selection.selected) {
     await reader.walk(`${module}/src/main/ets`, 'sources');
     const declaration = reader.files.find(f => f.file === `${module}/src/main/module.json5`);
     try {
@@ -99,21 +219,16 @@ export async function readAppGallery(input: AppGalleryCheckInput) {
         await reader.read(`${module}/src/main/resources/base/profile/${pages.slice(9)}.json`, true);
     } catch { reader.missingInput(module, '页面配置无效', 'Invalid page configuration'); }
   }
-  const context = await projectContext(root, Object.fromEntries(reader.files.filter(f =>
-    f.file.endsWith('.json5') || f.file === 'hvigorfile.ts').map(f => [f.file, f.text])), true);
-  const product = input.product ? context.products.find(p => p.name === input.product) :
-    context.products.length === 1 ? context.products[0] : undefined;
-  if (!product) reader.missingInput('build-profile.json5', '未确定实际构建产品', 'Build product is not resolved');
   // 配置只能提供默认材料路径，不能使普通检查隐式调用模型。
-  let effective = { metadata: input.metadata, privacyPolicy: input.privacyPolicy, portfolio: input.portfolio, screenshots: input.screenshots };
-  const config = reader.files.find(f => f.file === 'quallens.config.json5');
-  if (config) try {
-    const c = appGalleryConfiguration(config.text);
-      for (const key of ['metadata', 'privacyPolicy', 'portfolio'] as const) if (c[key] !== undefined) {
-        if (effective[key] === undefined) effective[key] = c[key];
+  let effective = { metadata: input.metadata, privacyPolicy: input.privacyPolicy, portfolio: input.portfolio,
+    screenshots: input.screenshots, artifact: input.artifact, includeDevelopmentModules: input.includeDevelopmentModules };
+  if (configured) {
+      for (const key of ['metadata', 'privacyPolicy', 'portfolio', 'artifact'] as const) if (configured[key] !== undefined) {
+        if (effective[key] === undefined) effective[key] = configured[key];
       }
-      effective.screenshots ??= c.screenshots;
-  } catch { reader.missingInput('quallens.config.json5', '审核配置无效，不能静默采用默认值', 'Invalid review configuration'); }
+      effective.screenshots ??= configured.screenshots;
+      effective.includeDevelopmentModules ??= configured.includeDevelopmentModules;
+  }
   const load = async (name: string | undefined, size: number) => {
     if (!name) return;
     const buffer = await reader.read(appGalleryPath(name), true, false, size);
@@ -172,7 +287,7 @@ export async function readAppGallery(input: AppGalleryCheckInput) {
   const app = reader.files.find(f => f.file === 'AppScope/app.json5');
   if (app) try {
     icons.app = await resolveIcon(JSON5.parse(app.text).app?.icon, ['AppScope']);
-    for (const module of modules) {
+    for (const module of selection.selected) {
       const declaration = reader.files.find(f => f.file === `${module}/src/main/module.json5`);
       const value = JSON5.parse(declaration?.text ?? '{}')?.module;
       if (!['entry', 'feature'].includes(value?.type)) continue;
@@ -197,6 +312,9 @@ export async function readAppGallery(input: AppGalleryCheckInput) {
   }
   for (const override of overrides) if (!reader.identities.some(file => file.file === override.file))
     reader.missingInput(override.file, '审核快照不在实际读取范围内', 'Review snapshot was not consumed');
+  const artifact = await readArtifact(reader, root, effective.artifact);
+  filterReader(reader, selection.excluded);
+  const scope = scanScope(reader, product?.name, selection.selected, selection.excluded, artifact);
   return { reader, root, context, product, metadata, portfolio, screenshots, icons, directories, effective,
-    permissionDefinitions, permissionHash, sdkReader };
+    permissionDefinitions, permissionHash, sdkReader, artifact, scanScope: scope };
 }

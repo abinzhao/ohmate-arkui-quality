@@ -22,12 +22,17 @@ export interface AppGalleryCheck {
   outcome?: 'compliant' | 'non-compliant' | 'missing';
   certainty?: 'confirmed' | 'candidate' | 'unverified';
   reason?: string; suggestion?: string;
+  verdict?: AppGalleryVerdict; severity?: 'high' | 'medium' | 'low'; confidence?: number;
+  impact?: string; verification?: string; sourceClause?: string; requiredEvidence?: string[];
 }
+export type AppGalleryVerdict = 'pass' | 'fail' | 'candidate' | 'manual' | 'material-gap' | 'not-applicable' | 'unsupported';
 /** 匹配结论仅适用于 reason 描述的本地校验点，不能扩展为整条规则或市场审核通过。 */
 export interface AppGalleryResultItem {
   ruleId: string; checkId: string; title: string; dimension: AppGalleryDimension; detector: AppGalleryDetector;
   certainty: 'confirmed' | 'candidate' | 'unverified'; reason: string; suggestion: string;
   evidenceRefs: string[]; findingIds: string[]; sourceUrl: string; evidenceBoundary: string;
+  verdict?: AppGalleryVerdict; severity?: 'high' | 'medium' | 'low'; confidence?: number;
+  impact?: string; verification?: string; sourceClause?: string; requiredEvidence?: string[];
 }
 export interface AppGalleryModelTransport {
   identity: { provider: string; endpoint: string; model: string; configuration?: ProviderConfig; configRevision?: number };
@@ -40,13 +45,23 @@ export interface AppGalleryAnalysisInput {
   icons?: { app?: AppGalleryIcon; submission?: AppGalleryIcon; recent: AppGalleryIcon[] };
   permissionDefinitions?: unknown; permissionHash?: string; referenceDate?: string;
   modelPolicy?: 'none' | 'optional' | 'required'; modelTransport?: AppGalleryModelTransport;
+  scanScope?: AppGalleryScanScope; artifact?: AppGalleryArtifact;
   limits?: { maxFiles?: number; maxBytes?: number; maxFindings?: number; maxScreenshots?: number };
   signal?: AbortSignal;
 }
 export interface AppGalleryIcon { file: string; contentHash: string; format: string }
-export interface AppGalleryCheckInput extends Omit<AppGalleryAnalysisInput, 'files' | 'metadata' | 'portfolio' | 'screenshots'> {
+export interface AppGalleryScanScope {
+  product?: string; modules: string[]; files: number; bytes: number;
+  excludedModules: { path: string; reason: string }[]; artifact?: string; truncated: boolean;
+}
+export interface AppGalleryArtifact {
+  file: string; contentHash: string; bytes: number; module: Record<string, unknown>;
+  packInfo?: Record<string, unknown>; entries: string[];
+}
+export interface AppGalleryCheckInput extends Omit<AppGalleryAnalysisInput, 'files' | 'metadata' | 'portfolio' | 'screenshots' | 'artifact'> {
   projectRoot: string; metadata?: string; portfolio?: string; screenshots?: string[];
   configurationFiles?: Record<string, string>;
+  artifact?: string; includeDevelopmentModules?: boolean;
 }
 export interface AppGalleryFeatureInventory {
   pages: number; pageFiles: string[]; rootComponents: string[]; dependencies: string[]; importedKits: string[]; sensitiveApis: string[];
@@ -63,13 +78,24 @@ export interface AppGalleryData {
   disclaimer: string; features: AppGalleryFeatureInventory; checks: AppGalleryCheck[];
   dimensions: { id: AppGalleryDimension; title: string; status: 'checked' | 'partial' | 'missing' | 'skipped';
     risk: boolean; findingIds: string[]; checkedInputs: string[]; missing: string[]; metrics: Record<string, unknown> }[];
-  findings: Finding[]; evidence: Evidence[]; missing: string[];
+  findings: Finding[]; evidence: Evidence[]; missing: string[]; scanGaps?: string[];
   results: { compliant: AppGalleryResultItem[]; nonCompliant: AppGalleryResultItem[]; missing: AppGalleryResultItem[] };
+  review?: {
+    state: 'clear' | 'needs-fix' | 'needs-review' | 'needs-evidence';
+    groups: {
+      fix: AppGalleryResultItem[]; candidate: AppGalleryResultItem[]; manual: AppGalleryResultItem[];
+      materialGap: AppGalleryResultItem[]; pass: AppGalleryResultItem[]; notApplicable: AppGalleryResultItem[];
+      unsupported: AppGalleryResultItem[];
+    };
+  };
+  scanScope?: AppGalleryScanScope;
+  capabilities?: { ruleId: string; title: string; dimension: AppGalleryDimension; status: string; checks: string[] }[];
   analysisBasis: 'project-evidence';
   ai: { status: 'disabled' | 'unavailable' | 'completed' | 'partial' | 'invalid' | 'failed' | 'timeout' | 'cancelled';
     assessments: AppGalleryAssessment[]; requested: string[]; model?: AppGalleryModelTransport['identity'] };
   summary: { high: number; medium: number; low: number; manual: number; blockers: number; gaps: number;
-    compliant: number; nonCompliant: number; missing: number; triggeredRules: number };
+    compliant: number; nonCompliant: number; missing: number; triggeredRules: number;
+    confirmed?: number; candidates?: number; materialGaps?: number; passed?: number; scanGaps?: number };
   parserVersion?: string;
   qualityInputs?: { files: QualityInputFile[] };
   inputs?: { path: string; contentHash: string; bytes: number; origin?: string; kind?: string }[];

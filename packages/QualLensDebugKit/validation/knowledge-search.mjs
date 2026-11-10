@@ -40,6 +40,20 @@ test('exact titles and error codes retain source scope without substring code ma
   assert.equal(index.search('BUSINESS_THREAD_BLOCK_6S')[0].source, sources[4].paths[0]);
 });
 
+test('paginated search reports the true total and structured fault rules are searchable', async () => {
+  const sources = Array.from({ length: 12 }, (_, i) => source(`permission-${i}`, `# 权限 ${i}\n申请权限前说明用途`));
+  const index = new KnowledgeIndex({ schemaVersion: '1.0', sources });
+  const page = index.searchPage('权限', 0, 5);
+  assert.equal(page.total, 12);
+  assert.equal(page.items.length, 5);
+  const next = index.searchPage('权限', 5, 5);
+  assert.equal(next.items.length, 5);
+  assert.notEqual(next.items[0].id, page.items[0].id);
+  const rules = await core.searchFaultRules(process.cwd(), { query: '主线程', limit: 10 });
+  assert.ok(rules.total > 0);
+  assert.ok(rules.items.some(item => item.type === 'fault-rule' && item.matchedFields.length));
+});
+
 if (process.argv.includes('--corpus')) test('fixed development queries report cold/hot timings, memory and source identities', async () => {
   const start = performance.now();
   const index = await KnowledgeIndex.load('build/node/knowledge.json.gz');

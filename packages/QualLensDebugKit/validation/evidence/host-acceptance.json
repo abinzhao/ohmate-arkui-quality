@@ -1,14 +1,14 @@
 {
   "schemaVersion": "quallens.host-evidence/2",
   "generatedAt": "2026-11-07T02:53:47.632Z",
-  "reboundAt": "2026-11-10T07:53:00.276Z",
+  "reboundAt": "2026-11-10T12:41:50.024Z",
   "rebindFrom": {
     "pluginZip": "1529f6dc78c5afb181339874d4ff6dc94ffcda0862f274709a01ed6ab1777e75",
     "debugKitHar": "f86ba5a070541f7f2cda4664d9ad7466f3d74daa362c4493a42e498e2eb0022d"
   },
-  "rebindNote": "2026-11-10 窄窗文本高度修复包：当前三件套 ZIP 16723cf3… / HAR edbab10a… / CLI 84748155… 重跑 host-tools（EN 完整 --appgallery --ui-refinement）、host-stream 4/4、protocol-2.1 拒绝旧客户端和 presentation EN/ZH 各 405/405 全部 PASS；260px/150% 学习摘要裁切已修复，证据按当前包哈希绑定。",
+  "rebindNote": "2026-11-10 知识库全局检索与工程化上架审核包：当前三件套 ZIP 139c4e1f… / HAR 1170118a… / CLI 0f666925… 重跑 host-stream 4/4、protocol-2.1 拒绝旧客户端、host-tools EN/ZH 与 presentation EN/ZH 各 405/405 全部 PASS；真实 DevEco 安装后复验知识库、上架审核表单和当前工程扫描，证据按当前包哈希绑定。",
   "lastRun": {
-    "at": "2026-11-10T09:58:50.006Z",
+    "at": "2026-11-10T12:41:50.024Z",
     "hostStream": "passed",
     "protocol": "passed",
     "hostToolsFunctional": "passed",
@@ -17,15 +17,15 @@
   "package": {
     "pluginZip": {
       "path": "adapters/deveco/build/distributions/quallens-deveco-plugin-0.1.0.zip",
-      "sha256": "16723cf3dd506a0af82a1660daf4f504483b3ae6787da16d75954d11c5a89bbe"
+      "sha256": "139c4e1f7380d2c7e779dbd6d1aebbbf36623f2157ac3865017f241c0f0dd45e"
     },
     "debugKitHar": {
       "path": "build/node/quallens-debug-kit.har",
-      "sha256": "edbab10a83b446fe622d380baf84a6c1b7857ac4d85eb204cf743bfb337db94f"
+      "sha256": "1170118ad80a7f7b18c41cdb8a76a820b84a8f6a0c95e8bcb21f74cd1e97e4b1"
     },
     "cliTgz": {
       "path": "dist/quallens-0.1.0/quallens-cli-0.1.0.tgz",
-      "sha256": "84748155d2755cec416d5df079103547d63a811f49b93e9b9183062b4bc50ebd"
+      "sha256": "0f666925b6fe74f6ce0ed17129349da1c02baefcf66407e69d1ff82cd0b85635"
     }
   },
   "host": {
@@ -44,7 +44,7 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-10T09:57:33.212Z"
+      "verifiedAt": "2026-11-10T12:27:33.414Z"
     },
     {
       "id": "approval-during-stream",
@@ -56,7 +56,7 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-10T09:57:33.212Z"
+      "verifiedAt": "2026-11-10T12:27:33.414Z"
     },
     {
       "id": "cancel-stops-delta",
@@ -68,7 +68,7 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-10T09:57:33.212Z"
+      "verifiedAt": "2026-11-10T12:27:33.414Z"
     },
     {
       "id": "result-replaces-delta",
@@ -80,7 +80,7 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-10T09:57:33.212Z"
+      "verifiedAt": "2026-11-10T12:27:33.414Z"
     },
     {
       "id": "protocol-2.1-rejects-old",
@@ -91,7 +91,7 @@
       ],
       "reason": "real build/node/bridge.mjs subprocess rejected schemaVersion 2.0",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-10T09:57:11.660Z"
+      "verifiedAt": "2026-11-10T12:27:41.027Z"
     },
     {
       "id": "presentation-matrix",
@@ -105,13 +105,13 @@
       ],
       "reason": "current package presentation matrix EN/ZH passed",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-10T09:56:52.756Z"
+      "verifiedAt": "2026-11-10T12:41:50.024Z"
     }
   ],
   "hostTools": {
     "status": "passed",
     "command": "pnpm test:host --live-host --appgallery --ui-refinement",
-    "generatedAt": "2026-11-10T09:58:50.006Z",
+    "generatedAt": "2026-11-10T12:40:19.508Z",
     "scope": "isolated DevEco host: navigation, settings/tools/dependencies/analyzers, knowledge first body, docs catalog preview/copy, appgallery review/exports, conversation no-model preflight/ACK/history and plain-chat context",
     "limitations": "native Previewer rendering, physical IME, screen reader and pixel-level regression are separate checks"
   }

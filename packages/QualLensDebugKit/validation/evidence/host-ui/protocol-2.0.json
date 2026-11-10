@@ -1,9 +1,9 @@
 {
   "schemaVersion": "quallens.protocol-evidence/1",
-  "generatedAt": "2026-11-10T09:57:11.655Z",
+  "generatedAt": "2026-11-10T12:27:41.022Z",
   "bridge": {
     "path": "build/node/bridge.mjs",
-    "sha256": "6df0b1ed4293c03d321da9238437ae71a074634dc35eae00e4f84fa2a122f546"
+    "sha256": "f01f4cfc4e20c47c88d112d8a4e5f5bc92a406b688183de9a7ae7437388d3143"
   },
   "hello": {
     "schemaVersion": "2.1",

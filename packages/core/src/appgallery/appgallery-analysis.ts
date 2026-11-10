@@ -14,7 +14,7 @@ export class AppGalleryAnalysis {
     this.ast = new GovernanceAnalysis({ operation: 'privacy', files: input.files, signal: input.signal });
     this.data = { schemaVersion: 'quallens.appgallery/1.0', status: 'incomplete',
       disclaimer: '本检查不替代华为审核，结果仅供上架前自查；completed 仅表示本地检查执行完成。',
-      checks: [], dimensions: [], findings: [], evidence: [], missing: [],
+      checks: [], dimensions: [], findings: [], evidence: [], missing: [], scanGaps: [], scanScope: input.scanScope,
       results: { compliant: [], nonCompliant: [], missing: [] }, analysisBasis: 'project-evidence',
       features: { pages: 0, pageFiles: [], rootComponents: [], dependencies: [], importedKits: [], sensitiveApis: [],
         webOnly: null, singlePage: null, featureEvidence: {} },
@@ -37,8 +37,13 @@ export class AppGalleryAnalysis {
         inputHash: asset.contentHash, contentHash: asset.contentHash, createdAt: new Date().toISOString(),
         environment: { origin: 'workspace', ...asset }, result: `素材身份和文件头：${asset.format}；渲染内容未验证`, missing: [] });
     }
+    if (input.artifact) this.data.evidence.push({ id: `artifact:${input.artifact.file}`, source: input.artifact.file,
+      sourceVersion: 'workspace', inputHash: input.artifact.contentHash, contentHash: input.artifact.contentHash,
+      createdAt: new Date().toISOString(), environment: { origin: 'workspace', kind: 'hap' },
+      result: 'HAP 内 module.json 已解析；签名、安装与运行行为未验证', missing: [] });
   }
   ref(file: TextSnapshot) { return `file:${file.file}:${file.contentHash.slice(0, 12)}`; }
+  artifactRef() { return this.input.artifact ? `artifact:${this.input.artifact.file}` : undefined; }
   file(name: string) { return this.ast.files.find(f => f.file === name); }
   json(file: TextSnapshot | undefined): Record<string, any> | undefined { return file ? this.ast.json(file) : undefined; }
   gap(text: string) { if (!this.data.missing.includes(text)) this.data.missing.push(text); }
@@ -50,29 +55,35 @@ export class AppGalleryAnalysis {
     const detector = APPGALLERY_AUTO_CHECKS[ruleId].find(c => c[0] === name)?.[1];
     if (!detector) throw Error('APPGALLERY_CHECK_NOT_FOUND');
     const check: AppGalleryCheck = { ruleId, checkId: id, label: rule.title, detector,
-      applicability: 'applicable', status: 'missing', risk: false, evidenceRefs: [], missing: [] };
+      applicability: 'applicable', status: 'missing', risk: false, evidenceRefs: [], missing: [],
+      verdict: 'material-gap', severity: rule.severity, confidence: 0, sourceClause: rule.clause };
     this.data.checks.push(check); return check;
   }
   checked(id: string, refs: string[], risk = false, reason = '已核对本次输入中的配置或文本线索；范围以证据为准') {
     const check = this.check(id);
     Object.assign(check, { applicability: 'applicable', risk: check.risk || risk,
       evidenceRefs: [...new Set([...check.evidenceRefs, ...refs])] });
-    if (!check.risk && check.outcome !== 'missing')
-      Object.assign(check, { status: 'checked', outcome: 'compliant', certainty: 'confirmed', reason, missing: [] });
+      if (!check.risk && check.outcome !== 'missing')
+        Object.assign(check, { status: 'checked', outcome: 'compliant', certainty: 'confirmed', verdict: 'pass', reason, missing: [] });
   }
   needed(id: string, refs: string[], reason: string, suggestion?: string) {
     const check = this.check(id);
     check.evidenceRefs = [...new Set([...check.evidenceRefs, ...refs])];
     if (!check.missing.includes(reason)) check.missing.push(reason);
     if (!check.risk) Object.assign(check, { status: 'missing', outcome: 'missing', certainty: 'unverified',
-      reason: check.missing.join('；'), suggestion: suggestion ?? appGalleryRule(check.ruleId).suggestion });
+      verdict: check.detector === 'manual' ? 'manual' : 'material-gap', confidence: 0,
+      reason: check.missing.join('；'), suggestion: suggestion ?? appGalleryRule(check.ruleId).suggestion,
+      requiredEvidence: [...check.missing] });
   }
-  add(id: string, file: TextSnapshot | undefined, message: string, detector?: AppGalleryDetector, range?: { start: number; end: number }) {
+  add(id: string, file: TextSnapshot | undefined, message: string, detector?: AppGalleryDetector,
+      range?: { start: number; end: number }, extraRefs?: string[]) {
     const check = this.check(id), rule = appGalleryRule(check.ruleId);
-    const refs = file ? [this.ref(file)] : check.evidenceRefs;
+    const refs = extraRefs?.length ? extraRefs : file ? [this.ref(file)] : check.evidenceRefs;
     this.checked(id, refs, true);
     const method = detector ?? check.detector, candidate = method === 'heuristic' || method === 'ai';
     Object.assign(check, { status: 'checked', outcome: 'non-compliant', certainty: candidate ? 'candidate' : 'confirmed',
+      verdict: candidate ? 'candidate' : 'fail', severity: rule.severity, confidence: method === 'static' ? 1 : method === 'metadata' ? 0.8 : 0.65,
+      sourceClause: rule.clause, impact: rule.evidenceBoundary, verification: rule.suggestion,
       reason: check.reason && check.outcome === 'non-compliant' ? `${check.reason}；${message}` : message,
       suggestion: rule.suggestion });
     if (this.data.findings.length >= (this.input.limits?.maxFindings ?? 1000)) {
@@ -126,6 +137,7 @@ export class AppGalleryAnalysis {
   }
   finish() {
     this.data.missing.push(...this.ast.result.missing);
+    this.data.scanGaps!.push(...this.ast.result.missing);
     const f = this.data.features, submission = this.input.metadata?.submission as Record<string, any> | undefined;
     const materials = this.input.metadata?.materials as Record<string, any> | undefined;
     const atomic = this.json(this.file('AppScope/app.json5'))?.app?.bundleType === 'atomicService';
@@ -168,7 +180,8 @@ export class AppGalleryAnalysis {
         this.data.checks.push({ ruleId: rule.id, checkId: `${rule.id}:manual-${i + 1}`, label, detector: 'manual',
           applicability: 'applicable', status: 'missing', risk: false, evidenceRefs: refs, missing: [reason],
           outcome: 'missing', certainty: 'unverified', reason,
-          suggestion: `${rule.suggestion}；针对“${label}”补充实际操作、配置或材料核验记录` });
+          verdict: 'manual', severity: rule.severity, confidence: 0, sourceClause: rule.clause,
+          requiredEvidence: [label], suggestion: `${rule.suggestion}；针对“${label}”补充实际操作、配置或材料核验记录` });
       }
     }
     for (const check of this.data.checks) {
@@ -178,8 +191,38 @@ export class AppGalleryAnalysis {
         dimension: rule.dimension, detector: check.detector, certainty: check.certainty ?? 'unverified',
         reason: check.reason ?? check.missing.join('；'), suggestion: check.suggestion ?? rule.suggestion,
         evidenceRefs: check.evidenceRefs, findingIds: this.data.findings.filter(f => f.compliance?.checkId === check.checkId).map(f => f.id),
-        sourceUrl: rule.source.url, evidenceBoundary: rule.evidenceBoundary });
+        sourceUrl: rule.source.url, evidenceBoundary: rule.evidenceBoundary,
+        verdict: check.verdict, severity: check.severity ?? rule.severity, confidence: check.confidence,
+        impact: check.impact ?? rule.evidenceBoundary, verification: check.verification,
+        sourceClause: check.sourceClause ?? rule.clause, requiredEvidence: check.requiredEvidence ?? check.missing });
     }
+    const groups = { fix: [] as AppGalleryData['results']['nonCompliant'], candidate: [] as AppGalleryData['results']['nonCompliant'],
+      manual: [] as AppGalleryData['results']['nonCompliant'], materialGap: [] as AppGalleryData['results']['nonCompliant'],
+      pass: [] as AppGalleryData['results']['nonCompliant'], notApplicable: [] as AppGalleryData['results']['nonCompliant'],
+      unsupported: [] as AppGalleryData['results']['nonCompliant'] };
+    const all = [...this.data.results.compliant, ...this.data.results.nonCompliant, ...this.data.results.missing];
+    for (const item of all) switch (item.verdict) {
+      case 'fail': groups.fix.push(item); break;
+      case 'candidate': groups.candidate.push(item); break;
+      case 'manual': groups.manual.push(item); break;
+      case 'material-gap': groups.materialGap.push(item); break;
+      case 'pass': groups.pass.push(item); break;
+      case 'not-applicable': groups.notApplicable.push(item); break;
+      case 'unsupported': groups.unsupported.push(item); break;
+      default: groups.materialGap.push(item);
+    }
+    this.data.review = {
+      state: groups.fix.length ? 'needs-fix' : groups.candidate.length || groups.manual.length ? 'needs-review' :
+        groups.materialGap.length ? 'needs-evidence' : 'clear', groups
+    };
+    this.data.capabilities = APPGALLERY_RULES.map(rule => ({
+      ruleId: rule.id, title: rule.title, dimension: rule.dimension,
+      status: this.data.checks.some(check => check.ruleId === rule.id && check.verdict === 'fail') ? 'detected' :
+        this.data.checks.some(check => check.ruleId === rule.id && check.verdict === 'candidate') ? 'candidate' :
+        this.data.checks.some(check => check.ruleId === rule.id && check.verdict === 'pass') ? 'partial' :
+        this.data.checks.some(check => check.ruleId === rule.id) ? 'manual-or-gap' : 'not-triggered',
+      checks: rule.checks
+    }));
     for (const check of this.data.checks) for (const gap of check.missing) this.gap(`${check.checkId} · ${gap}`);
     for (const [id, title] of Object.entries(APPGALLERY_DIMENSIONS)) {
       const rules = APPGALLERY_RULES.filter(r => r.dimension === id), checks = this.data.checks.filter(c => rules.some(r => r.id === c.ruleId));
@@ -191,14 +234,17 @@ export class AppGalleryAnalysis {
         missing: checks.flatMap(c => c.missing), metrics: { checked: checks.filter(c => c.status === 'checked').length, total: checks.length, risks: findings.length } });
     }
     this.data.missing = [...new Set(this.data.missing)];
+    this.data.scanGaps = [...new Set(this.data.scanGaps ?? [])];
     this.data.summary = { high: this.data.findings.filter(f => f.severity === 'high').length,
       medium: this.data.findings.filter(f => f.severity === 'medium').length, low: this.data.findings.filter(f => f.severity === 'low').length,
       manual: this.data.checks.filter(c => c.detector === 'manual' && c.status !== 'skipped').length,
       blockers: this.data.findings.filter(f => f.compliance?.detector === 'static' && f.compliance.blocking && f.severity === 'high').length,
       gaps: this.data.missing.length, compliant: this.data.results.compliant.length,
       nonCompliant: this.data.results.nonCompliant.length, missing: this.data.results.missing.length,
-      triggeredRules: new Set(this.data.checks.map(c => c.ruleId)).size };
-    if (this.data.status !== 'cancelled') this.data.status = this.data.missing.length ? 'incomplete' : 'completed';
+      triggeredRules: new Set(this.data.checks.map(c => c.ruleId)).size,
+      confirmed: groups.fix.length, candidates: groups.candidate.length, materialGaps: groups.materialGap.length,
+      passed: groups.pass.length, scanGaps: this.data.scanGaps!.length };
+    if (this.data.status !== 'cancelled') this.data.status = this.data.scanGaps!.length ? 'incomplete' : 'completed';
     return this.data;
   }
 }

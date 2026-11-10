@@ -394,7 +394,8 @@ public class HostToolsCheck {
         ui(() -> {
             var dialog = modelDialog();
             ((Window) dialog).setSize(420, 440);
-            ((JTextField) named(dialog, "quallens.settings-model-name", true)).setText("UI transaction fixture");
+            ((JTextField) named(dialog, "quallens.settings-model-name", true)).setText(
+                "zh".equals(com.intellij.DynamicBundle.getLocale().getLanguage()) ? "界面事务测试模型" : "UI transaction fixture");
             ((JTextField) named(dialog, "quallens.settings-endpoint", true)).setText("http://127.0.0.1:11434/v1");
             ((JTextField) named(dialog, "quallens.settings-model", true)).setText("ui-fixture");
             ((JTextField) named(dialog, "quallens.settings-model-context", true)).setText("4096");
@@ -1031,11 +1032,14 @@ public class HostToolsCheck {
         var service = ui(() -> field(controller, "service"));
         var state = ui(() -> field(controller, "state"));
         ui(() -> { controller.getClass().getMethod("newTask").invoke(controller); return null; });
+        awaitFor("home page after new task", 20, () -> named(root(), "quallens.home-check", true) != null);
         for (String id : new String[]{"check", "fault", "docs", "runtime", "appgallery"})
             check(ui(() -> named(root(), "quallens.home-" + id, true) instanceof AbstractButton), "five visible home tasks: " + id);
         screenshot("appgallery-home");
         click("quallens.home-appgallery");
         await("review form", () -> named(root(), "quallens.appgallery-start", true) != null);
+        check(ui(() -> named(root(), "quallens.appgallery-include-development", true) != null &&
+            named(root(), "quallens.appgallery-materials", true) != null), "project-aware review form is visible");
         screenshot("appgallery-form");
         click("quallens.appgallery-start");
         check(ui(() -> Set.of("appgallery-running", "appgallery-result").contains(
@@ -1047,12 +1051,21 @@ public class HostToolsCheck {
         check(reviewRun != null && reviewRun.get("taskType").getAsString().equals("appgallery"), "actual review task");
         check(reviewRun.getAsJsonObject("environment").get("modelPolicy").getAsString().equals("none"), "default review stays none");
         check(reviewRun.getAsJsonObject("data").getAsJsonArray("dimensions").size() == 7, "seven dimensions");
-        check(reviewRun.getAsJsonArray("missing").size() > 0 && status(reviewTask).equals("incomplete"), "missing evidence never passes");
+        var summaryData = reviewRun.getAsJsonObject("data").getAsJsonObject("summary");
+        int scanGaps = summaryData.has("scanGaps") ? summaryData.get("scanGaps").getAsInt() : 0;
+        check(reviewRun.getAsJsonArray("missing").size() > 0 &&
+            (scanGaps == 0 ? status(reviewTask).equals("completed") : status(reviewTask).equals("incomplete")),
+            "manual evidence is separate from scan completeness");
         check(ui(() -> ((JTextArea) named(root(), "quallens.appgallery-summary", true)).getVisibleRect().height > 0),
             "new review shows the summary before the long manual checklist");
         screenshot("appgallery-result-overview");
         var results = reviewRun.getAsJsonObject("data").getAsJsonObject("results");
         check(results != null, "current plugin publishes project-based result categories");
+        var groups = reviewRun.getAsJsonObject("data").getAsJsonObject("review").getAsJsonObject("groups");
+        String firstGroup = groups.getAsJsonArray("fix").size() > 0 ? "fix" : groups.getAsJsonArray("candidate").size() > 0 ? "candidate" :
+            groups.getAsJsonArray("manual").size() > 0 ? "manual" : groups.getAsJsonArray("materialGap").size() > 0 ? "materialGap" : "pass";
+        int firstTotal = groups.getAsJsonArray(firstGroup).size();
+        String firstTab = firstGroup.equals("materialGap") ? "gap" : firstGroup;
         var checkIds = new HashSet<String>();
         int total = 0;
         for (String category : new String[]{"compliant", "nonCompliant", "missing"}) {
@@ -1067,17 +1080,18 @@ public class HostToolsCheck {
             }
         }
         check(total == reviewRun.getAsJsonObject("data").getAsJsonArray("checks").size(), "all triggered checks are classified");
-        final int totalResults = total;
+        click("quallens.appgallery-tab-" + firstTab);
         ui(() -> {
             var list = (JList<?>) named(root(), "quallens.appgallery-findings", true);
-            check(list.getModel().getSize() == Math.min(5, totalResults), "initial review uses a short batch");
+            check(list.getModel().getSize() == Math.min(5, firstTotal), "initial review uses a short batch");
             return null;
         });
-        if (totalResults > 5) {
+        if (firstTotal > 5) {
             click("quallens.appgallery-more");
             check(ui(() -> ((JList<?>) named(root(), "quallens.appgallery-findings", true)).getModel().getSize()) ==
-                Math.min(25, totalResults), "show more reveals the next batch");
+                Math.min(25, firstTotal), "show more reveals the next batch");
         }
+        click("quallens.appgallery-filters");
         ui(() -> {
             var category = (JComboBox<?>) named(root(), "quallens.appgallery-category", true);
             category.setSelectedIndex(2);
@@ -1088,12 +1102,12 @@ public class HostToolsCheck {
                 .contains(item.get("suggestion").getAsString()), "missing item shows its actual suggested action");
             category.setSelectedIndex(3);
             check(list.getModel().getSize() == Math.min(5, results.getAsJsonArray("compliant").size()), "matched category shows only matched checks");
-            category.setSelectedIndex(0);
+            category.setSelectedIndex(1);
             var search = (JTextField) named(root(), "quallens.appgallery-search", true);
             search.setText("no-matching-review-481516");
             check(list.getModel().getSize() == 0, "live review search filters unrelated results");
             search.setText("");
-            check(list.getModel().getSize() == Math.min(5, totalResults), "clearing search restores the initial batch");
+            check(list.getModel().getSize() == Math.min(5, results.getAsJsonArray("nonCompliant").size()), "clearing search restores the active category batch");
             return null;
         });
         var sourceFinding = reviewRun.getAsJsonArray("findings").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject)
@@ -1328,7 +1342,7 @@ public class HostToolsCheck {
             check(ui(() -> !named(root(), "quallens.input-card", false).isVisible() &&
                 !named(root(), "quallens.integrity-card", false).isVisible()), "conversation keeps report metadata inside expandable context");
             screenshot("conversation-final");
-            passed.add("appgallery: five entries, project-based offline review, three categories, seven dimensions, missing fixes, search, batches, filters, source navigation, four exports");
+            passed.add("appgallery: five entries, project-aware offline review, grouped result tabs, coverage, missing fixes, search, batches, filters, source navigation, four exports");
             passed.add("conversation: selected-only model, preflight no-model validation, real ACK, keywords, background task, new draft, whole history");
             click("quallens.conversation-expand");
             check(ui(() -> ((JEditorPane) named(root(), "quallens.conversation-context", true)).getText().contains("16384")),
@@ -1343,6 +1357,11 @@ public class HostToolsCheck {
             for (boolean invalid : new boolean[]{false, true}) {
                 invalidReview.set(invalid);
                 ui(() -> { controller.getClass().getMethod("openAppGalleryForm").invoke(controller); return null; });
+                awaitFor("appgallery form before AI opt-in", 20, () -> named(root(), "quallens.appgallery-start", true) != null);
+                if (ui(() -> named(root(), "quallens.appgallery-ai", true) == null)) {
+                    awaitFor("appgallery advanced disclosure", 20, () -> named(root(), "quallens.appgallery-advanced", true) != null);
+                    click("quallens.appgallery-advanced");
+                }
                 await("AI review opt-in available", () -> named(root(), "quallens.appgallery-ai", true).isEnabled());
                 if (!ui(() -> ((JCheckBox) named(root(), "quallens.appgallery-ai", true)).isSelected()))
                     click("quallens.appgallery-ai");

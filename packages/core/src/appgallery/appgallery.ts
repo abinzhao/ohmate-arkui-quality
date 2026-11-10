@@ -4,6 +4,8 @@ import { AppGalleryAnalysis } from './appgallery-analysis.js';
 import { inventoryAppGallery } from './appgallery-features.js';
 import { checkAppGalleryStatic } from './appgallery-static.js';
 import { checkAppGalleryHeuristics } from './appgallery-heuristics.js';
+import { checkAppGalleryDetectors } from './appgallery-detectors.js';
+import { checkAppGalleryDataFlow } from './appgallery-dataflow.js';
 import { reviewAppGalleryAi } from './appgallery-ai.js';
 import { readAppGallery } from './appgallery-reader.js';
 import { APPGALLERY_RULES, APPGALLERY_RULE_VERSION } from './appgallery-rules.js';
@@ -14,7 +16,7 @@ export async function analyzeAppGallery(input: AppGalleryAnalysisInput): Promise
   try {
     input.signal?.throwIfAborted();
     await a.parse(); inventoryAppGallery(a);
-    checkAppGalleryStatic(a); checkAppGalleryHeuristics(a);
+    checkAppGalleryStatic(a); checkAppGalleryDetectors(a); checkAppGalleryDataFlow(a); checkAppGalleryHeuristics(a);
     await reviewAppGalleryAi(a);
   } catch (error) {
     if (input.signal?.aborted) a.data.status = 'cancelled';
@@ -44,10 +46,13 @@ export async function appGallery(input: AppGalleryCheckInput): Promise<QualityRu
   const data = await analyzeAppGallery({ ...input, files: read.reader.files, metadata: read.metadata, portfolio: read.portfolio,
     privacyPolicy: read.effective.privacyPolicy, screenshots: read.screenshots, icons: read.icons, targetApi: read.product?.targetApi,
     compatibleApi: read.product?.compatibleApi, product: read.product?.name, referenceDate,
-    permissionDefinitions: read.permissionDefinitions, permissionHash: read.permissionHash });
+    permissionDefinitions: read.permissionDefinitions, permissionHash: read.permissionHash,
+    scanScope: read.scanScope, artifact: read.artifact });
   data.inputs = read.reader.identities.map(f => ({ path: f.file, contentHash: f.contentHash, bytes: f.bytes, origin: f.origin, kind: f.kind }));
   // IDE 复用已有导航守卫，必须保留原始 revision/kind/origin，不能只用审核目录的路径摘要。
   data.qualityInputs = { files: read.reader.identities.map(f => ({ ...f })) };
+  data.scanScope = read.scanScope;
+  data.scanGaps = [...(data.scanGaps ?? []), ...read.reader.missing, ...read.context.missing, ...read.context.errors];
   data.missing.push(...read.reader.missing, ...read.context.missing, ...read.context.errors);
   if (!input.signal?.aborted) {
     // 再读取相同边界，新增/删除文件与目录成员均进入输入身份，而非只核对已有文件。
@@ -57,8 +62,10 @@ export async function appGallery(input: AppGalleryCheckInput): Promise<QualityRu
       data.missing.push('分析期间工程或 SDK 输入发生变化，结果已过期');
   }
   data.missing = [...new Set(data.missing)];
+  data.scanGaps = [...new Set(data.scanGaps)];
   data.summary.gaps = data.missing.length;
-  if (data.status !== 'cancelled') data.status = data.missing.length ? 'incomplete' : 'completed';
+  data.summary.scanGaps = data.scanGaps.length;
+  if (data.status !== 'cancelled') data.status = data.scanGaps.length ? 'incomplete' : 'completed';
   const inputHash = stableHash({ inputs: data.inputs, context: read.context.inputHash, product: read.product,
     sourceVersion: APPGALLERY_RULES.map(r => r.source.textHash), rulesVersion: APPGALLERY_RULE_VERSION,
     parser: data.parserVersion, permissionHash: read.permissionHash, limits: input.limits, policy, referenceDate,
@@ -68,7 +75,7 @@ export async function appGallery(input: AppGalleryCheckInput): Promise<QualityRu
     environment: { coreVersion: CORE_VERSION, rulesVersion: APPGALLERY_RULE_VERSION, targetApi: read.product?.targetApi ?? null,
       compatibleApi: read.product?.compatibleApi ?? null, product: read.product?.name ?? null, parserVersion: data.parserVersion,
       configurationHash: read.context.inputHash, modelPolicy: policy, referenceDate, permissionHash: read.permissionHash },
-    status: input.signal?.aborted || data.status === 'cancelled' ? 'cancelled' : data.missing.length ? 'incomplete' : 'completed',
+    status: input.signal?.aborted || data.status === 'cancelled' ? 'cancelled' : data.scanGaps.length ? 'incomplete' : 'completed',
     startedAt, finishedAt: new Date().toISOString(), findings: data.findings, evidence: data.evidence,
     missing: data.missing, errors: [], data };
 }

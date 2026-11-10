@@ -4,6 +4,7 @@ import { PATTERNS, type FaultPattern } from './crash-patterns.js';
 import { STATIC_FAULT_RULES } from './fault-static-rules.js';
 import { QualityReader, qualityLimits } from './quality-inputs.js';
 import type { FaultRule } from './fault-rule-types.js';
+import { knowledgeTerms } from './knowledge-search.js';
 import jsCases from '../resources/official/best-practices/bpta-scenario-stability-jscrash.json' with { type: 'json' };
 import cppCases from '../resources/official/best-practices/bpta-scenario-stability-cppcrash.json' with { type: 'json' };
 export type { FaultRule } from './fault-rule-types.js';
@@ -455,4 +456,45 @@ export async function queryFaultRules(root: string, args: Record<string, unknown
   const lines = text.split('\n').length;
   return { rule, text, source: 'QualLens 故障模式知识库', sourceHash: library.contentHash,
     startLine: 1, endLine: lines, totalLines: lines, versionScope: rule.osVersions };
+}
+
+/** Full-text search over structured fault-rule fields; the returned id is accepted by knowledge.rules read. */
+export async function searchFaultRules(root: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<Record<string, unknown>> {
+  if (Object.keys(args).some(k => !['query', 'offset', 'limit'].includes(k))) throw Error('FAULT_RULE_ARGUMENT');
+  const query = args.query, offset = args.offset ?? 0, limit = args.limit ?? 40;
+  if (typeof query !== 'string' || !query.trim() || query.length > 2000 || query.includes('\0') ||
+    !Number.isSafeInteger(offset) || Number(offset) < 0 || !Number.isSafeInteger(limit) || Number(limit) < 1 || Number(limit) > 100)
+    throw Error('FAULT_RULE_ARGUMENT');
+  const library = await loadFaultRuleLibrary(root, signal);
+  const terms = knowledgeTerms(query).filter(term => term.length > 1).slice(0, 64);
+  const phrase = query.toLowerCase().replace(/\s+/g, '');
+  const fields = (rule: FaultRule) => [
+    ['规则 ID', rule.id], ['标题', rule.title], ['现象', rule.phenomenon], ['触发条件', rule.triggerConditions.join('\n')],
+    ['根因', rule.rootCause], ['定位方法', rule.locate.join('\n')], ['修复建议', rule.fix.join('\n')],
+    ['代码/日志特征', rule.codeFeatures.map(item => item.pattern).join('\n')], ['标签', rule.tags.join(' ')]
+  ] as const;
+  const ranked = library.rules.flatMap(rule => {
+    const values = fields(rule), matched = values.filter(([, value]) => {
+      const lower = value.toLowerCase();
+      return lower.includes(phrase) || terms.some(term => lower.includes(term));
+    });
+    if (!matched.length) return [];
+    const title = rule.title.toLowerCase(), id = rule.id.toLowerCase();
+    const score = (id.includes(phrase) ? 8 : 0) + (title.includes(phrase) ? 5 : 0) +
+      matched.length * 2 + terms.reduce((sum, term) => sum + (title.includes(term) ? 2 : 0), 0);
+    const sourceField = matched.find(([label]) => label === '现象') ?? matched[0];
+    const raw = sourceField[1].replace(/\s+/g, ' ').trim(), at = raw.toLowerCase().indexOf(phrase);
+    const start = Math.max(0, at > 60 ? at - 40 : 0), snippet = raw.slice(start, start + 240) +
+      (raw.length > start + 240 ? '…' : '');
+    return [{ rule, score, matchedFields: matched.map(([label]) => label), snippet }];
+  }).sort((a, b) => b.score - a.score || a.rule.id.localeCompare(b.rule.id));
+  return {
+    kind: 'fault-rule-search', sourceHash: library.contentHash, total: ranked.length, offset, limit,
+    items: ranked.slice(Number(offset), Number(offset) + Number(limit)).map(({ rule, score, matchedFields, snippet }) => ({
+      type: 'fault-rule', id: rule.id, ruleId: rule.id, heading: `${rule.id} · ${rule.title}`,
+      source: 'QualLens 故障模式知识库', sourceHash: library.contentHash, faultRule: true,
+      classification: rule.classification, detector: rule.detector, domain: rule.domain,
+      severity: rule.severity, snippet, matchedFields, score
+    }))
+  };
 }

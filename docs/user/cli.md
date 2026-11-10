@@ -198,15 +198,16 @@ quallens threads prune --project "/path/to/project" --older-than 7
 quallens appgallery rules --limit 49
 quallens appgallery rule AG-PR-02
 quallens appgallery check --project "/path/to/project" --output ".quallens/reports/review"
+quallens appgallery check --artifact "entry/build/default/outputs/default/entry-default-signed.hap"
 quallens appgallery check --metadata "quallens.appgallery.json5" --privacy-policy "docs/privacy.md" --screenshots "docs/screenshots" --portfolio "quallens.apps.json5"
 quallens appgallery check --ai
 ```
 
-审核包含 49 条来源可定位的规则，按应用价值、同质化、用户权益、应用信息、隐私、发布流程和素材七个维度展示。默认只做本地分析；缺少 SDK、提审材料或现场证据时保持不完整，`completed` 仅代表执行完成，不代表通过华为审核。
+审核包含 49 条来源可定位的规则，按应用价值、同质化、用户权益、应用信息、隐私、发布流程和素材七个维度展示。扫描从当前产品入口沿模块依赖链进行，默认排除开发、测试和 fixture 模块；自动发现 `entry/build/default/outputs/default` 下的 HAP。默认只做本地分析；`completed` 仅表示扫描执行完成，人工项和材料缺口单独展示，不代表通过华为审核。
 
 `--ai` 只使用已选择的活动模型，不自动选择列表中的第一个模型。未选择模型时仍生成本地结果，返回 `MODEL_REQUIRED` 和退出码 2。凭据不会写入配置或报告。
 
-材料路径必须是工程内的规范相对路径，拒绝符号链接和凭据文件。元数据与应用清单各最多 256 KiB，隐私政策最多 1 MiB；截图路径最多 20 项，每个目录最多列出 200 项、单张最多 10 MiB。当前仅核对图片头和图标字节，视觉内容、交互、市场状态和材料真实性需人工核验。元数据格式见 [上架审核材料指南](appgallery.md)。
+材料路径必须是工程内的规范相对路径，拒绝符号链接和凭据文件。元数据与应用清单各最多 256 KiB，隐私政策最多 1 MiB；截图路径最多 20 项，每个目录最多列出 200 项、单张最多 10 MiB。当前核对图片头、截图数量/重复、图标引用和 HAP `module.json` 发布标记；视觉内容、交互、市场状态和材料真实性需人工核验。元数据格式见 [上架审核材料指南](appgallery.md)。
 
 `--output` 输出同源的 `appgallery.json`、`appgallery.md`、`appgallery.sarif` 和 `appgallery-checklist.md`，导出前重新核对输入身份。导出目录不能覆盖输入材料或位于截图目录中。完整报告受管产物最多 8 MiB；超过终端观察上限时明确标记截断，使用导出文件读取全量发现。
 

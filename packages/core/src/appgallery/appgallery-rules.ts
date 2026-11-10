@@ -1,7 +1,7 @@
 import sources from '../../resources/official/appgallery/sources.json' with { type: 'json' };
 import type { AppGalleryRule, AppGalleryDimension } from './appgallery-types.js';
 
-export const APPGALLERY_RULE_VERSION = '2026-11-10.1';
+export const APPGALLERY_RULE_VERSION = '2026-11-10.2';
 // 每个专题项保留逐条人工核对点。自动子检查独立登记，避免把目录完整度当作判定准确率。
 const groups: [string, string, AppGalleryDimension, string, string, string, string[]][] = [
   ['AG-35-01', '系统功能重复', 'value', 'value', 'System feature duplication', '提供专业能力与可感知的独特价值', ['系统功能差异', '垂直场景', '交互价值']],
@@ -52,7 +52,7 @@ const groups: [string, string, AppGalleryDimension, string, string, string, stri
   ['AG-FL-05', '广告权益', 'user-rights', 'release', 'Advertising rights', '不频繁、不强装捆绑、一键明显关闭、不强制误导诱导点击', ['频率', '强制安装', '捆绑下载', '一键关闭', '明显标志', '误导点击']],
   ['AG-FL-06', '生成合成 AI 资质', 'release', 'release', 'Generative AI qualifications', '核对显式标识截图或说明函、算法备案、合作协议、安全评估报告及提交结果', ['显式标识', '算法备案截图', '合作协议', '安全评估', '提交结果']],
   ['AG-FL-07', '提交桌面最近任务图标', 'assets', 'release', 'Store desktop and mission icons', '三者完全一致；启动页图标不能代替最近任务图标', ['桌面渲染', '最近任务渲染', '非默认图标']],
-  ['AG-FL-08', '发布可搜索条件', 'release', 'release', 'Store search availability', '核对 HarmonyOS 5+、设备 API 范围、发布类型与定时上架', ['系统版本', 'API范围', '发布设备', '上架时间']]
+  ['AG-FL-08', '发布可搜索条件', 'release', 'release', 'Store search availability', '核对 HarmonyOS 5+、设备 API 范围、发布类型与定时上架', ['系统版本', 'API范围', '发布设备', '上架时间', 'IPv6']]
 ];
 export const APPGALLERY_AUTO_CHECKS: Record<string, [string, AppGalleryRule['detector']][]> = {
   'AG-35-01': [['keywords', 'heuristic']], 'AG-35-02': [['static-content', 'heuristic']],
@@ -67,28 +67,33 @@ export const APPGALLERY_AUTO_CHECKS: Record<string, [string, AppGalleryRule['det
   'AG-UR-06': [['identity-text', 'metadata']], 'AG-UR-07': [['support-text', 'heuristic']],
   'AG-UR-08': [['submission-identity', 'metadata']], 'AG-UR-09': [['claims', 'heuristic']],
   'AG-UR-10': [['real-name', 'heuristic']], 'AG-INFO-01': [['claims', 'heuristic']],
-  'AG-INFO-02': [['image-header', 'static']], 'AG-INFO-03': [['generic-name', 'heuristic']],
+  'AG-INFO-02': [['image-header', 'static'], ['image-count', 'static'], ['image-duplicate', 'static']],
+  'AG-INFO-03': [['generic-name', 'heuristic'], ['name-length', 'static'], ['name-special', 'static'], ['name-price', 'heuristic']],
   'AG-INFO-04': [['category', 'metadata']], 'AG-INFO-05': [['disclaimer', 'heuristic']],
-  'AG-INFO-06': [['atomic-category', 'metadata']], 'AG-INFO-07': [['template-icon', 'heuristic']],
+  'AG-INFO-06': [['atomic-category', 'metadata']], 'AG-INFO-07': [['template-icon', 'heuristic'], ['icon-reference', 'static']],
   'AG-INFO-08': [['pii-text', 'heuristic']], 'AG-INFO-09': [['provider', 'metadata']],
-  'AG-PR-01': [['startup-call', 'heuristic']], 'AG-PR-02': [['declaration', 'static']],
+  'AG-PR-01': [['startup-call', 'heuristic'], ['consent-gate', 'heuristic']], 'AG-PR-02': [['declaration', 'static'], ['permission-scene', 'static']],
   'AG-PR-03': [['labels', 'metadata']], 'AG-PR-04': [['consent-text', 'heuristic']],
   'AG-PR-05': [['policy-sections', 'heuristic']], 'AG-PR-06': [['identity', 'metadata']],
   'AG-PR-07': [['notice-text', 'heuristic']], 'AG-PR-08': [['startup-request', 'heuristic']],
   'AG-FL-01': [['filing-identity', 'metadata']], 'AG-FL-02': [['network', 'heuristic']],
   'AG-FL-03': [['account', 'heuristic']], 'AG-FL-04': [['name', 'heuristic']],
-  'AG-FL-05': [['ad-close', 'heuristic']], 'AG-FL-06': [['qualification-list', 'metadata']],
-  'AG-FL-07': [['icon-bytes', 'metadata']], 'AG-FL-08': [['release-info', 'metadata']]
+  'AG-FL-05': [['ad-close', 'heuristic'], ['ad-label', 'heuristic']], 'AG-FL-06': [['qualification-list', 'metadata']],
+  'AG-FL-07': [['icon-bytes', 'metadata'], ['icon-reference', 'static']],
+  'AG-FL-08': [['release-info', 'metadata'], ['artifact', 'static'], ['api-range', 'static'], ['auto-update', 'heuristic']]
 };
 export const APPGALLERY_RULES: AppGalleryRule[] = groups.map(([id, title, dimension, name, titleEn, suggestion, manual]) => {
   const source = sources.find(s => s.name === name);
   if (!source || !source.url || !source.acquiredAt || !/^[a-f0-9]{64}$/.test(source.textHash)) throw Error(`APPGALLERY_SOURCE: ${name}`);
   const automatic = APPGALLERY_AUTO_CHECKS[id];
+  const high = new Set(['AG-PR-01', 'AG-PR-02', 'AG-PR-03', 'AG-PR-04', 'AG-PR-05', 'AG-UR-03', 'AG-UR-04', 'AG-UR-07',
+    'AG-UR-10', 'AG-FL-02', 'AG-FL-03', 'AG-FL-06', 'AG-INFO-03', 'AG-FL-08']);
   return { id, title, titleEn, dimension, clause: id.startsWith('AG-35') ? '3.5' : id.startsWith('AG-36') ? '3.6' :
     id.startsWith('AG-37') ? '3.7' : name, detector: automatic[0][1],
     aiEligible: automatic.some(c => c[1] === 'heuristic'), applicability: `涉及“${title}”的实际业务或提审材料；未找到线索不证明不适用`,
     checks: [...automatic.map(c => `${id}:${c[0]}`), ...manual.map((_, i) => `${id}:manual-${i + 1}`)],
-    severity: 'high', blocking: id.startsWith('AG-35') && id !== 'AG-35-10' || id.startsWith('AG-36') || id.startsWith('AG-37'),
+    severity: high.has(id) ? 'high' : id.startsWith('AG-35') || id.startsWith('AG-36') || id.startsWith('AG-37') ? 'medium' : 'low',
+    blocking: ['AG-PR-01', 'AG-PR-02', 'AG-PR-04', 'AG-PR-05', 'AG-UR-10', 'AG-FL-02', 'AG-FL-03', 'AG-FL-06', 'AG-INFO-03', 'AG-FL-08'].includes(id),
     inputs: ['app-json', 'module-json', 'resources', 'ets', 'metadata', ...(name === 'privacy' ? ['privacy-policy'] : []),
       ...(dimension === 'assets' ? ['screenshots'] : []), ...(name === 'homogeneity' ? ['portfolio'] : [])],
     source: { ...source, section: `${source.title} / ${title}` },

@@ -28,8 +28,8 @@ export function inventoryAppGallery(a: AppGalleryAnalysis) {
   const routes: Record<string, RegExp> = {
     hasNetwork: /@kit\.(NetworkKit|RemoteCommunicationKit|ArkWeb)|@ohos\.net\./,
     hasLocalOnlyStorage: /@kit\.ArkData|@ohos\.data\./, hasHuaweiAccount: /@kit\.AccountKit/,
-    hasPayment: /@kit\.(PaymentKit|IAPKit)|支付|购买|提现/, hasSubscription: /自动续费|订阅/,
-    hasLogin: /登录|login/i, hasRegister: /注册|register/i, hasInviteCode: /邀请码|推荐码/,
+    hasPayment: /@kit\.(PaymentKit|IAPKit)|支付|购买|提现/, hasSubscription: /自动续费|会员订阅|订阅服务|购买会员|会员套餐/i,
+    hasLogin: /登录|login/i, hasRegister: /注册账号|账号注册|用户注册|registerUser|registerAccount/i, hasInviteCode: /邀请码|推荐码/,
     hasCustomerService: /在线客服|客服电话|客服邮箱|客服微信|客服QQ|客服微博/i,
     hasReportEntry: /举报|投诉/, hasIm: /即时通讯|聊天|婚恋|陪玩|求职|招聘/,
     hasLive: /直播/, hasUgC: /发布内容|发表|上传内容/, hasGenerativeAi: /生成式|深度合成|AI生成|文生图|文生视频|生成内容/i,
@@ -37,7 +37,7 @@ export function inventoryAppGallery(a: AppGalleryAnalysis) {
     hasRealNameVerification: /实名认证|实名核验|手机号认证/, hasThirdPartyLogin: /微信登录|QQ登录|支付宝登录/i,
     hasAds: /@kit\.AdsKit|广告/, hasAdCloseEntry: /关闭广告|跳过广告/,
     hasHealthMeasurement: /血压|血氧|心率/, hasDisclaimer: /仅供参考|勿用于自行诊断|适用范围|硬件前提/,
-    hasAccelerator: /加速器|网络加速/, hasPluginOrWifiOrRemote: /插件|WiFi|遥控器/i, hasGameEngine: /游戏|cocos|unity|godot/i,
+    hasAccelerator: /加速器|网络加速/, hasPluginOrWifiOrRemote: /插件应用|WiFi遥控|遥控器|红外遥控|硬件插件/i, hasGameEngine: /游戏|cocos|unity|godot/i,
     hasStaticContent: /生活指南|诗词|法律案例|书籍推荐|菜谱/
   };
   for (const [name, pattern] of Object.entries(routes)) a.feature(name, a.ast.files.filter(file =>

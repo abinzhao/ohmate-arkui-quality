@@ -143,13 +143,6 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun startAppGallery(input: JsonObject) = safe {
         launch("appgallery") { service.runTask(WorkbenchText.text("上架审核", "AppGallery review"), "appgallery", input) }
     }
-    fun appGalleryRules() = safe {
-        // 审核规则不是知识条目；先切到知识页，再把规则目录投影为可读内容。
-        panel.showPage("knowledge")
-        runtimePages.query(JsonObject().apply {
-            addProperty("operation", "appgallery.rules"); addProperty("offset", 0); addProperty("limit", 49)
-        })
-    }
     fun selectTask(task: QualityTask) {
         if (!leaveSettings()) return
         runtimePages.cancelRead()
