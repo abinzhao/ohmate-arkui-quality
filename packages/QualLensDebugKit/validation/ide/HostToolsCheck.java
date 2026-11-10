@@ -23,7 +23,19 @@ public class HostToolsCheck {
     private static final java.util.List<String> passed = new ArrayList<>();
     private static void check(boolean value, String reason) { if (!value) throw new AssertionError(reason); }
     private static <T> T ui(Callable<T> action) throws Exception {
-        var task = new FutureTask<>(action); EventQueue.invokeLater(task); return task.get(20, TimeUnit.SECONDS);
+        var task = new FutureTask<>(action); EventQueue.invokeLater(task);
+        try { return task.get(20, TimeUnit.SECONDS); }
+        catch (java.util.concurrent.TimeoutException timeout) {
+            try {
+                var trace = new java.io.StringWriter();
+                for (var entry : Thread.getAllStackTraces().entrySet()) {
+                    trace.write(entry.getKey().getName() + " state=" + entry.getKey().getState() + "\n");
+                    for (var frame : entry.getValue()) trace.write("  at " + frame + "\n");
+                }
+                if (outputPath != null) Files.writeString(outputPath.resolve("edt-timeout.txt"), trace.toString());
+            } catch (Exception ignored) { }
+            throw timeout;
+        }
     }
     private static Container root() { return window.getContentManager().getContent(0).getComponent(); }
     private static Component named(Container parent, String name, boolean visible) {
@@ -46,6 +58,15 @@ public class HostToolsCheck {
         }
         return null;
     }
+    private static ActionButton options(Container parent) {
+        for (var child : parent.getComponents()) {
+            if (child instanceof ActionButton button && button.isShowing() &&
+                button.getAction().getClass().getName().equals("com.intellij.toolWindow.ToolWindowHeader$ShowOptionsAction"))
+                return button;
+            if (child instanceof Container nested) { var found = options(nested); if (found != null) return found; }
+        }
+        return null;
+    }
     private static void mouse(Component target, Point point) {
         check(target != null && target.isShowing() && target.isEnabled(), "click target unavailable");
         if (target instanceof JComponent component) component.scrollRectToVisible(new Rectangle(point.x, point.y, 1, 1));
@@ -53,7 +74,9 @@ public class HostToolsCheck {
         // Dispatch the visible title action with a newly acquired context; this checks action flow,
         // not physical pointer hit testing.
         if (target instanceof ActionButton button) {
-            var event = AnActionEvent.createFromAnAction(button.getAction(), null,
+            var input = new MouseEvent(button, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0,
+                point.x, point.y, 1, false, MouseEvent.BUTTON1);
+            var event = AnActionEvent.createFromAnAction(button.getAction(), input,
                 ActionPlaces.TOOLWINDOW_TITLE, DataManager.getInstance().getDataContext(button));
             button.getAction().update(event);
             check(event.getPresentation().isEnabledAndVisible(), "title action unavailable");
@@ -306,6 +329,150 @@ public class HostToolsCheck {
         }
         check(state.equals("completed"), reason + ": " + state);
     }
+    /** 输入区可能按页面折叠；草稿断言直接读组件状态，避免依赖可见性时序。 */
+    private static JTextArea composerCommand(Object controller) throws Exception {
+        var panel = controller.getClass().getMethod("getPanel").invoke(controller);
+        var composer = panel.getClass().getMethod("getComposer").invoke(panel);
+        return (JTextArea) composer.getClass().getMethod("getCommand").invoke(composer);
+    }
+    private static Container modelDialog() {
+        for (var candidate : Window.getWindows()) if (candidate.isShowing() &&
+            named(candidate, "quallens.settings-model-dialog", true) != null) return candidate;
+        return null;
+    }
+    /** Displayed modal checks exercise scrolling and the actual transactional save, without a provider call. */
+    private static void memoryModelUi() throws Exception {
+        settings();
+        ui(() -> { ((JTabbedPane) named(root(), "quallens.settings-tabs", true)).setSelectedIndex(3); return null; });
+        await("memory sources loaded", () -> {
+            var text = (JTextArea) named(root(), "quallens.settings-context-sources", true);
+            return text != null && text.getText().contains("AGENTS.md");
+        });
+        check(ui(() -> named(root(), "quallens.settings-learnings-search", true) instanceof JTextField), "memory source search is displayed");
+        screenshot("memory-context");
+        click("quallens.settings-evolution");
+        await("candidate guidance page", () -> named(root(), "quallens.evolution", true) != null);
+        screenshot("memory-candidates");
+        settings();
+        ui(() -> { ((JTabbedPane) named(root(), "quallens.settings-tabs", true)).setSelectedIndex(1); return null; });
+        await("model add available", () -> {
+            var button = named(root(), "quallens.settings-model-add", true);
+            return button != null && button.isEnabled();
+        });
+        check(ui(() -> named(root(), "quallens.settings-deepseek-add", false) == null), "no separate provider add action");
+        var initial = ui(() -> {
+            var panel = field(root(), "preferences");
+            return panel.getClass().getMethod("draft").invoke(panel);
+        });
+        EventQueue.invokeLater(() -> ((JButton) named(root(), "quallens.settings-model-add", true)).doClick(0));
+        await("model dialog opens", () -> modelDialog() != null);
+        ui(() -> {
+            var dialog = modelDialog();
+            ((Window) dialog).setSize(560, 640);
+            var provider = (JComboBox<?>) named(dialog, "quallens.settings-model-provider", false);
+            check(provider.getItemCount() == 6, "provider dropdown contains local, DeepSeek, OpenAI and Anthropic catalog entries");
+            provider.setSelectedIndex(0);
+            check(((JTextField) named(dialog, "quallens.settings-endpoint", true)).getText().startsWith("https://api.deepseek.com"),
+                "DeepSeek uses the shared provider flow");
+            var auth = (JTextArea) named(dialog, "quallens.settings-model-auth", true);
+            check(auth.getText().contains("DEEPSEEK_API_KEY"), "authentication sources are explained without reading a key");
+            ((JScrollPane) named(dialog, "quallens.settings-model-scroll", true)).getVerticalScrollBar().setValue(0);
+            return null;
+        });
+        screenshot(modelDialog(), "model-provider");
+        ui(() -> {
+            var dialog = modelDialog();
+            ((JButton) named(dialog, "quallens.settings-dialog-cancel", true)).doClick(0); return null;
+        });
+        await("cancelled model dialog closes", () -> modelDialog() == null);
+        check(ui(() -> {
+            var panel = field(root(), "preferences");
+            return panel.getClass().getMethod("draft").invoke(panel).equals(initial);
+        }), "cancel preserves the saved configuration");
+        EventQueue.invokeLater(() -> ((JButton) named(root(), "quallens.settings-model-url-add", true)).doClick(0));
+        await("custom model dialog opens", () -> modelDialog() != null);
+        ui(() -> {
+            var dialog = modelDialog();
+            ((Window) dialog).setSize(420, 440);
+            ((JTextField) named(dialog, "quallens.settings-model-name", true)).setText("UI transaction fixture");
+            ((JTextField) named(dialog, "quallens.settings-endpoint", true)).setText("http://127.0.0.1:11434/v1");
+            ((JTextField) named(dialog, "quallens.settings-model", true)).setText("ui-fixture");
+            ((JTextField) named(dialog, "quallens.settings-model-context", true)).setText("4096");
+            ((JTextField) named(dialog, "quallens.settings-model-output", true)).setText("2048");
+            ((JCheckBox) named(dialog, "quallens.settings-active-model", false)).setSelected(false);
+            return null;
+        });
+        await("dialog has scrollable content", () -> {
+            var scroll = (JScrollPane) named(modelDialog(), "quallens.settings-model-scroll", true);
+            return scroll != null && scroll.getVerticalScrollBar().getMaximum() > scroll.getVerticalScrollBar().getVisibleAmount();
+        });
+        ui(() -> {
+            var scroll = (JScrollPane) named(modelDialog(), "quallens.settings-model-scroll", true);
+            int before = scroll.getVerticalScrollBar().getValue();
+            scroll.dispatchEvent(new java.awt.event.MouseWheelEvent(scroll, MouseEvent.MOUSE_WHEEL,
+                System.currentTimeMillis(), 0, 100, 100, 0, false, java.awt.event.MouseWheelEvent.WHEEL_UNIT_SCROLL, 3, 5));
+            check(scroll.getVerticalScrollBar().getValue() > before, "model form responds to wheel input");
+            scroll.getVerticalScrollBar().setValue(scroll.getVerticalScrollBar().getMaximum());
+            check(named(modelDialog(), "quallens.settings-active-model", true) != null, "lower model options remain accessible");
+            return null;
+        });
+        screenshot(modelDialog(), "model-custom-scrolled");
+        var probes = new java.util.concurrent.atomic.AtomicInteger();
+        var probeServer = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        var rejectProbe = new java.util.concurrent.atomic.AtomicBoolean(false);
+        probeServer.createContext("/v1/chat/completions", exchange -> {
+            probes.incrementAndGet();
+            var request = com.google.gson.JsonParser.parseString(
+                new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+            check(!request.has("tools"), "probe must not declare tools");
+            byte[] bytes = "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":\"OK\"}}]}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(rejectProbe.get() ? 401 : 200, bytes.length);
+            exchange.getResponseBody().write(bytes); exchange.close();
+        });
+        probeServer.start();
+        try {
+            ui(() -> {
+                var dialog = modelDialog();
+                ((JTextField) named(dialog, "quallens.settings-endpoint", true)).setText(
+                    "http://127.0.0.1:" + probeServer.getAddress().getPort() + "/v1");
+                ((JButton) named(dialog, "quallens.settings-model-probe", true)).doClick(0); return null;
+            });
+            awaitFor("probe completes inside the open modal", 20, () -> {
+                var status = (JTextArea) named(modelDialog(), "quallens.settings-model-probe-status", true);
+                return status != null && (status.getText().contains("Connected") || status.getText().contains("连接成功"));
+            });
+            check(probes.get() == 1 && modelDialog() != null, "one probe completes without closing or saving the dialog");
+            screenshot(modelDialog(), "model-probe");
+            rejectProbe.set(true);
+            ui(() -> { ((JButton) named(modelDialog(), "quallens.settings-model-probe", true)).doClick(0); return null; });
+            awaitFor("HTTP failure is displayed as failure", 20, () -> {
+                var status = (JTextArea) named(modelDialog(), "quallens.settings-model-probe-status", true);
+                return status != null && status.getText().contains("MODEL_HTTP: 401") &&
+                    !status.getText().contains("Connected") && !status.getText().contains("连接成功");
+            });
+            check(probes.get() == 2, "HTTP failures do not retry");
+            screenshot(modelDialog(), "model-probe-failure");
+        } finally { probeServer.stop(0); }
+        ui(() -> { ((JButton) named(modelDialog(), "quallens.settings-dialog-confirm", true)).doClick(0); return null; });
+        try { await("saved model dialog closes", () -> modelDialog() == null); }
+        catch (Throwable failure) {
+            if (modelDialog() != null) screenshot(modelDialog(), "model-save-failure");
+            throw failure;
+        }
+        check(ui(() -> {
+            var panel = field(root(), "preferences");
+            var draft = panel.getClass().getMethod("draft").invoke(panel);
+            var entries = (java.util.List<?>) draft.getClass().getMethod("getModels").invoke(draft);
+            return entries.stream().anyMatch(entry -> {
+                try { return entry.getClass().getMethod("getModel").invoke(entry).equals("ui-fixture") &&
+                    entry.getClass().getMethod("getContextTokens").invoke(entry).equals(4096) &&
+                    entry.getClass().getMethod("getMaxOutputTokens").invoke(entry).equals(2048); }
+                catch (Exception failure) { throw new AssertionError(failure); }
+            });
+        }), "model dialog commits the actual validated model and context window");
+        screenshot("model-catalog");
+        passed.add("memory/models: convention provenance, source search, candidate page, shared provider dropdown, cancel preserves config, wheel scrolling, single modal probe, saved model capabilities");
+    }
     private static void screenshot(String name) throws Exception {
         screenshot(root(), name);
     }
@@ -315,6 +482,69 @@ public class HostToolsCheck {
             var graphics = result.createGraphics(); component.paintAll(graphics); graphics.dispose(); return result;
         });
         javax.imageio.ImageIO.write(image, "png", outputPath.resolve(name + ".png").toFile());
+    }
+    /** Capture the live browser surface; desktop cropping can include unrelated windows or use a different display scale. */
+    private static void screenshotNative(Component component, String name) throws Exception {
+        var browser = ui(() -> {
+            check(component.isShowing(), "native surface is not showing");
+            var jcef = ((Optional<?>) hostClass("com.huawei.deveco.previewer.ohos.ui.JcefManager")
+                .getMethod("getInstance", com.intellij.openapi.project.Project.class).invoke(null, window.getProject())).orElseThrow();
+            return (com.intellij.ui.jcef.JBCefBrowser) field(jcef, "browser");
+        });
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        while (true) {
+            String result = browser.getCefBrowser().getDevToolsClient().executeDevToolsMethod("Page.captureScreenshot",
+                "{\"format\":\"png\",\"fromSurface\":true,\"captureBeyondViewport\":false}").get(15, TimeUnit.SECONDS);
+            var data = com.google.gson.JsonParser.parseString(result).getAsJsonObject().get("data").getAsString();
+            byte[] bytes = Base64.getDecoder().decode(data);
+            check(bytes.length > 100 && bytes.length < 8 * 1024 * 1024, "invalid browser capture");
+            Files.write(outputPath.resolve(name + ".png"), bytes);
+            if (previewHasContent(bytes)) return;
+            check(System.nanoTime() < deadline, "native Previewer captured an empty page: " + name);
+            Thread.sleep(400);
+        }
+    }
+    /** The chosen fixture pages contain text. FINISHED can precede the first painted content frame. */
+    static boolean previewHasContent(byte[] bytes) throws Exception {
+        var image = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(bytes));
+        if (image == null) return false;
+        int step = 4, width = image.getWidth() / step, height = image.getHeight() / step;
+        boolean[] light = new boolean[width * height];
+        for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
+            int rgb = image.getRGB(x * step, y * step);
+            light[y * width + x] = ((rgb >> 16) & 255) > 240 && ((rgb >> 8) & 255) > 240 && (rgb & 255) > 240;
+        }
+        int[] queue = new int[light.length];
+        int largest = 0, left = 0, right = 0, top = 0, bottom = 0;
+        for (int start = 0; start < light.length; start++) {
+            if (!light[start]) continue;
+            int head = 0, tail = 0, minX = width, maxX = 0, minY = height, maxY = 0;
+            queue[tail++] = start; light[start] = false;
+            while (head < tail) {
+                int index = queue[head++], x = index % width, y = index / width;
+                minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+                minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+                for (int next : new int[]{x > 0 ? index - 1 : -1, x + 1 < width ? index + 1 : -1,
+                    y > 0 ? index - width : -1, y + 1 < height ? index + width : -1}) {
+                    if (next >= 0 && light[next]) { light[next] = false; queue[tail++] = next; }
+                }
+            }
+            if (tail > largest) {
+                largest = tail; left = minX * step; right = maxX * step;
+                top = minY * step; bottom = maxY * step;
+            }
+        }
+        if (largest < light.length / 10 || right - left < 100 || bottom - top < 200) return false;
+        int marginX = Math.max(10, (right - left) * 3 / 100);
+        int marginY = Math.max(10, (bottom - top) * 4 / 100), foreground = 0;
+        // Exclude the rounded frame and bottom controls; inspect the fixture's upper content region.
+        for (int y = top + marginY; y < top + (bottom - top) * 55 / 100; y++)
+            for (int x = left + marginX; x < right - marginX; x++) {
+                int rgb = image.getRGB(x, y);
+                if (((rgb >> 16) & 255) < 180 && ((rgb >> 8) & 255) < 180 && (rgb & 255) < 180 && ++foreground >= 40)
+                    return true;
+            }
+        return false;
     }
     private static JPopupMenu visibleMenu() throws Exception {
         return ui(() -> {
@@ -356,7 +586,48 @@ public class HostToolsCheck {
         }
         return menu;
     }
-    /** 标题栏入口、组件文档唯一入口与更多菜单分组必须由真实宿主点击验证。 */
+    private static JPopupMenu openOptions(String label) throws Exception {
+        // 原生 PopupState 在菜单关闭后短暂拒绝重开；等待其真实状态，避免盲目补点。
+        awaitFor("native options debounce", 5, () -> {
+            var button = options(((com.intellij.openapi.wm.ex.ToolWindowEx) window).getDecorator());
+            if (button == null) return false;
+            try {
+                var popup = field(button.getAction(), "myPopupState");
+                return !(boolean) popup.getClass().getMethod("isRecentlyHidden").invoke(popup);
+            } catch (Exception failure) { throw new AssertionError(failure); }
+        });
+        ui(() -> {
+            window.activate(null, true);
+            var decorator = ((com.intellij.openapi.wm.ex.ToolWindowEx) window).getDecorator();
+            check(title(decorator, "quallens.more") == null, "duplicate custom more action must be absent");
+            var button = options(decorator);
+            mouse(button, new Point(button.getWidth() / 2, button.getHeight() / 2)); return null;
+        });
+        var menu = awaitMenu();
+        check(ui(() -> Arrays.stream(menu.getComponents())
+            .anyMatch(c -> c instanceof JMenuItem item && label.equals(item.getText()))), "native popup contains " + label);
+        return menu;
+    }
+    private static void chooseOption(JPopupMenu menu, String label) throws Exception {
+        ui(() -> {
+            for (var child : menu.getComponents())
+                if (child instanceof JMenuItem item && label.equals(item.getText())) {
+                    item.doClick(0); MenuSelectionManager.defaultManager().clearSelectedPath(); return null;
+                }
+            throw new AssertionError("missing native menu option " + label);
+        });
+    }
+    private static void firstKnowledge(String reason) throws Exception {
+        awaitFor(reason, 90, () -> {
+            var list = (JList<?>) named(root(), "quallens.knowledge-entries", true);
+            var original = (JEditorPane) named(root(), "quallens.knowledge-original", true);
+            var spinner = named(root(), "quallens.knowledge-loading", false);
+            return list != null && list.getModel().getSize() > 0 && list.getSelectedIndex() == 0 &&
+                original != null && original.getDocument().getLength() > 30 &&
+                spinner != null && !spinner.isVisible();
+        });
+    }
+    /** 标题入口、默认首条正文与宿主唯一选项菜单均在当前包的真实宿主验证。 */
     private static void entryPoints() throws Exception {
         ui(() -> { window.show(null); window.activate(null, true); return null; });
         awaitFor("knowledge title action", 30,
@@ -366,14 +637,14 @@ public class HostToolsCheck {
             mouse(button, new Point(button.getWidth() / 2, button.getHeight() / 2)); return null;
         });
         awaitFor("knowledge page", 30, () -> named(root(), "quallens.knowledge", true) != null);
-        awaitFor("knowledge catalog", 90, () -> {
-            var list = (JList<?>) named(root(), "quallens.knowledge-entries", true);
-            return list != null && list.getModel().getSize() > 0;
-        });
-        var knowledgeLoading = named(root(), "quallens.knowledge-loading", false);
-        check(knowledgeLoading != null && !knowledgeLoading.isVisible(), "knowledge loading state must stop after the catalog loads");
+        firstKnowledge("knowledge first body without changing selection");
         screenshot("knowledge-entry");
-        passed.add("knowledge: title action opens the catalog directly");
+        click("quallens.knowledge-rules");
+        firstKnowledge("fault rule first body without changing selection");
+        check(ui(() -> ((JEditorPane) named(root(), "quallens.knowledge-original", true)).getText().contains("<h")),
+            "fault rule Markdown headings are rendered");
+        screenshot("knowledge-first-rule");
+        passed.add("knowledge: catalog and fault rules automatically load first body, render Markdown, and stop spinner");
 
         awaitFor("documents title action", 30,
             () -> title(((com.intellij.openapi.wm.ex.ToolWindowEx) window).getDecorator(), "quallens.open-documents") != null);
@@ -387,38 +658,33 @@ public class HostToolsCheck {
         screenshot("documents-full");
         passed.add("documents: one title entry; full docs opened from the page");
 
-        ui(() -> {
-            var button = title(((com.intellij.openapi.wm.ex.ToolWindowEx) window).getDecorator(), "quallens.more");
-            mouse(button, new Point(button.getWidth() / 2, button.getHeight() / 2)); return null;
+        boolean zh = ui(() -> ((JButton) named(root(), "quallens.document-regenerate", false)).getText().contains("生成"));
+        String tools = zh ? "分析与工具" : "Analysis & tools";
+        var menu = openOptions(tools);
+        var labels = ui(() -> {
+            var values = new ArrayList<String>();
+            for (var child : menu.getComponents()) if (child instanceof JMenuItem item) values.add(item.getText());
+            return values;
         });
-        var menu = awaitMenu();
-        for (String id : new String[]{"quallens.more-tools", "quallens.more-evolution", "quallens.context",
-            "quallens.integration", "quallens.build", "quallens.integration-remove", "quallens.integration-recover",
-            "quallens.sync", "quallens.bundle", "quallens.current-result", "quallens.reconnect"})
-            check(menuItem(menu, id) != null, "missing more-menu item: " + id);
-        check(menuItem(menu, "quallens.more-knowledge") == null, "legacy knowledge menu item must be removed");
-        check(menuItem(menu, "quallens.documents-advanced") == null, "legacy full-docs menu item must be removed");
-        long groups = Arrays.stream(menu.getComponents()).filter(child -> child instanceof JMenuItem item && !item.isEnabled()).count();
-        check(groups == 3, "more menu must show three group headers: " + groups);
+        var expected = new String[]{"分析与工具", "改进候选", "工程配置", "质量与 Kit 接入", "构建检查", "撤销接入",
+            "恢复接入", "依赖同步", "导出接入包", "当前结果", "重连 Core"};
+        var controller = ui(() -> field(root(), "controller"));
+        var group = ui(() -> (com.intellij.openapi.actionSystem.DefaultActionGroup)
+            controller.getClass().getMethod("supportActions").invoke(controller));
+        var actions = ui(() -> group.getChildren(com.intellij.openapi.actionSystem.ActionManager.getInstance()));
+        for (var action : actions) if (!(action instanceof com.intellij.openapi.actionSystem.Separator))
+            check(labels.contains(action.getTemplatePresentation().getText()), "supporting action missing from native popup");
+        check(actions.length == expected.length + 3, "supporting menu retains eleven actions and three groups");
+        check(labels.size() > expected.length, "native popup retains host docking/move/display options");
         screenshot(menu, "more-menu");
-        ui(() -> {
-            ((JMenuItem) menuItem(menu, "quallens.more-tools")).doClick(0);
-            MenuSelectionManager.defaultManager().clearSelectedPath(); return null;
-        });
+        chooseOption(menu, tools);
         awaitFor("analysis tools page", 30, () -> named(root(), "quallens.runtime-tools", true) != null);
         screenshot("tools-from-menu");
-        passed.add("menu: view/integration/session groups; legacy knowledge/docs entries removed");
+        passed.add("menu: one native options button, eleven supporting actions, host options retained, actual tools navigation");
 
-        ui(() -> {
-            window.activate(null, true);
-            var button = title(((com.intellij.openapi.wm.ex.ToolWindowEx) window).getDecorator(), "quallens.more");
-            mouse(button, new Point(button.getWidth() / 2, button.getHeight() / 2)); return null;
-        });
-        var evolutionMenu = awaitMenu();
-        ui(() -> {
-            ((JMenuItem) menuItem(evolutionMenu, "quallens.more-evolution")).doClick(0);
-            MenuSelectionManager.defaultManager().clearSelectedPath(); return null;
-        });
+        String evolution = zh ? "改进候选" : "Improvement candidates";
+        var evolutionMenu = openOptions(evolution);
+        chooseOption(evolutionMenu, evolution);
         awaitFor("evolution page", 30, () -> named(root(), "quallens.evolution", true) != null);
         screenshot("evolution");
         passed.add("menu: improvement candidates opens from the view group");
@@ -508,6 +774,10 @@ public class HostToolsCheck {
             var frame = SwingUtilities.getWindowAncestor(root());
             frame.toFront(); frame.requestFocus(); return null;
         });
+        if (args.length > 3 && Set.of("appgallery", "appgallery-ui").contains(args[3])) {
+            entryPoints(); catalogActions(projectPath, args[3].equals("appgallery")); memoryModelUi(); appGalleryFlow(projectPath);
+            searchableOptions(); return;
+        }
         for (int round = 0; round < 3; round++) {
             settings();
             Object previous = ui(HostToolsCheck::newest);
@@ -593,19 +863,541 @@ public class HostToolsCheck {
         ui(() -> { ((JComboBox<?>) named(root(), "quallens.tool-group", true)).setSelectedIndex(0); return null; });
         screenshot("tools");
     }
+    private static void catalogActions(Path projectPath, boolean render) throws Exception {
+        var controller = ui(() -> field(root(), "controller"));
+        var state = ui(() -> field(controller, "state"));
+        ui(() -> { controller.getClass().getMethod("showDocuments").invoke(controller); return null; });
+        Object previous = ui(HostToolsCheck::newest);
+        click("quallens.docs-generate");
+        await("new component usage report", () -> newest() != previous);
+        var task = ui(HostToolsCheck::newest);
+        awaitFor("component usage generation", 180, () -> !Set.of("queued", "running").contains(status(task)));
+        check(Set.of("completed", "incomplete").contains(status(task)), "component usage usable status");
+        ui(() -> { controller.getClass().getMethod("showDocuments").invoke(controller); return null; });
+        await("primary component usage list", () -> named(root(), "quallens.docs-list", true) != null &&
+            ((Container) named(root(), "quallens.docs-list", true)).getComponentCount() > 0);
+        var run = ui(() -> (com.google.gson.JsonObject) state.getClass().getMethod("getReport").invoke(state));
+        check(run != null && run.get("taskType").getAsString().equals("docs"), "current generated report");
+        var data = run.getAsJsonObject("data");
+        var clipboard = com.intellij.openapi.ide.CopyPasteManager.getInstance();
+        var priorClipboard = ui(clipboard::getContents);
+        for (String kind : new String[]{"component", "function"}) {
+            var symbol = data.getAsJsonArray("symbols").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject)
+                .filter(s -> kind.equals(s.get("kind").getAsString()))
+                .filter(s -> data.getAsJsonArray("examples").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject)
+                    .anyMatch(e -> s.get("id").equals(e.get("symbolId")) && e.has("text") && !e.get("text").getAsString().isBlank() &&
+                        Set.of("passed", "unverified").contains(e.get("status").getAsString()) &&
+                        !Files.exists(projectPath.resolve(e.get("file").getAsString()))))
+                .findFirst().orElseThrow();
+            String id = symbol.get("id").getAsString();
+            var sample = data.getAsJsonArray("examples").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject)
+                .filter(e -> id.equals(e.get("symbolId").getAsString())).findFirst().orElseThrow();
+            click("quallens.docs-kind-" + kind);
+            ui(() -> {
+                check(named(root(), "quallens.docs-copy-" + id, true) instanceof JButton, "real row copy button for " + kind);
+                check(named(root(), "quallens.docs-preview-" + id, true) instanceof JButton, "real row preview button for " + kind);
+                var search = (JTextField) named(root(), "quallens.docs-search", true);
+                search.setText("no-matching-catalog-481516");
+                check(((Container) named(root(), "quallens.docs-list", true)).getComponentCount() == 0, "search filters the primary catalog");
+                search.setText(symbol.get("name").getAsString()); return null;
+            });
+            try {
+                click("quallens.docs-copy-" + id);
+                check(ui(() -> sample.get("text").getAsString().equals(clipboard.getContents(java.awt.datatransfer.DataFlavor.stringFlavor))),
+                    "copies actual generated " + kind + " example");
+            } finally { if (priorClipboard != null) ui(() -> { clipboard.setContents(priorClipboard); return null; }); }
+            screenshot("catalog-" + kind);
+            if (render) {
+            var documents = ui(() -> field(root(), "documents"));
+            var previews = ui(() -> field(controller, "previews"));
+            Path target = projectPath.resolve(sample.get("file").getAsString());
+            try {
+                var observedProject = ui(() -> Arrays.stream(ProjectManager.getInstance().getOpenProjects())
+                    .filter(p -> projectPath.toString().equals(p.getBasePath())).findFirst().orElseThrow());
+                previewEvents(observedProject);
+                click("quallens.docs-preview-" + id);
+                awaitFor("row preview writes " + kind + " example", 60, () -> Files.isRegularFile(target) || !previewBusyUnchecked(documents));
+                check(Files.isRegularFile(target), "row preview did not prepare its example: " + previewMessage(documents));
+                check(Files.readString(target).equals(sample.get("text").getAsString()), "row preview uses exact generated example");
+                var project = ui(() -> Arrays.stream(ProjectManager.getInstance().getOpenProjects())
+                    .filter(p -> projectPath.toString().equals(p.getBasePath())).findFirst().orElseThrow());
+                var previewer = ui(() -> ToolWindowManager.getInstance(project).getToolWindow("Previewer"));
+                awaitFor("native frontend starts", 90, () -> {
+                    try {
+                        return !previewBusyUnchecked(documents) ||
+                            "LOADING_FRONTEND".equals(previewManager(project).getClass().getMethod("getPreviewStateEnum").invoke(previewManager(project)).toString());
+                    } catch (Exception failure) { throw new AssertionError(failure); }
+                });
+                previewDiagnostic(project, previewer, "preview-loading-" + kind);
+                awaitFor("row preview reaches terminal " + kind, 150, () -> !previewBusyUnchecked(documents));
+                String message = previewMessage(documents);
+                previewDiagnostic(project, previewer, "preview-terminal-" + kind);
+                check(message.contains("已加载") || message.contains("preview loaded"), "native row preview failed: " + message);
+                screenshotNative(previewer.getComponent(), "catalog-preview-" + kind);
+                // Previewer and QualLens share the right docking area. Return to the catalog
+                // before asserting its feedback, after capturing the displayed native page.
+                ui(() -> { window.activate(null, true); return null; });
+                awaitFor("return to primary catalog", 15, () -> root().isShowing());
+                check(ui(() -> named(root(), "quallens.docs-preview-status", true) != null), "preview feedback is visible in primary catalog");
+                screenshot("catalog-preview-feedback-" + kind);
+                passed.add("catalog-preview-" + kind + ": exact generated page, native Previewer loaded, primary feedback visible");
+            } finally {
+                cancelPreview(previews, documents);
+                Files.deleteIfExists(target);
+                ui(() -> { window.activate(null, true); return null; });
+            }
+            }
+            ui(() -> { ((JTextField) named(root(), "quallens.docs-search", true)).setText(""); return null; });
+        }
+        click("quallens.docs-kind-all");
+        screenshot("catalog-actions");
+        passed.add("catalog: component/method type filters, live search, real preview/copy buttons, exact generated clipboard examples");
+        if (!render) passed.add("UNVERIFIED: native Previewer rendering excluded from UI scope; strict appgallery mode retains its render assertions");
+    }
+    private static boolean previewBusyUnchecked(Object documents) {
+        try { return previewBusy(documents); } catch (Exception error) { throw new AssertionError(error); }
+    }
+    private static Class<?> hostClass(String name) {
+        return com.intellij.ide.plugins.PluginManagerCore.getLoadedPlugins().stream()
+            .map(plugin -> {
+                try { return plugin.getPluginClassLoader().loadClass(name); }
+                catch (ClassNotFoundException ignored) { return null; }
+            }).filter(Objects::nonNull).findFirst().orElseThrow();
+    }
+    private static Object previewManager(com.intellij.openapi.project.Project project) throws Exception {
+        return ((Optional<?>) hostClass("com.huawei.deveco.previewer.ohos.core.preview.PreviewManager")
+            .getMethod("getInstance", com.intellij.openapi.project.Project.class).invoke(null, project)).orElseThrow();
+    }
+    private static boolean observingPreview;
+    private static void previewEvents(com.intellij.openapi.project.Project project) throws Exception {
+        if (observingPreview) return;
+        observingPreview = true;
+        ui(() -> {
+            var manager = ToolWindowManager.getInstance(project);
+            var previewer = manager.getToolWindow("Previewer");
+            java.util.function.Consumer<String> record = reason -> {
+                try {
+                    String state = "\n" + java.time.Instant.now() + " " + reason +
+                        " available=" + previewer.isAvailable() + " visible=" + previewer.isVisible() +
+                        " showing=" + previewer.getComponent().isShowing() +
+                        " contents=" + previewer.getContentManager().getContentCount() +
+                        " selected=" + previewer.getContentManager().getSelectedContent();
+                    String trace = Arrays.stream(Thread.currentThread().getStackTrace()).limit(36)
+                        .map(StackTraceElement::toString).collect(java.util.stream.Collectors.joining("\n"));
+                    Files.writeString(outputPath.resolve("preview-events.txt"), state + "\n" + trace + "\n",
+                        StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+                } catch (Exception error) { throw new AssertionError(error); }
+            };
+            project.getMessageBus().connect(project).subscribe(com.intellij.openapi.wm.ex.ToolWindowManagerListener.TOPIC,
+                new com.intellij.openapi.wm.ex.ToolWindowManagerListener() {
+                    @Override public void stateChanged(com.intellij.openapi.wm.ToolWindowManager current,
+                        ToolWindow changed, ToolWindowManagerEventType type) {
+                        if (changed == previewer) record.accept("window:" + type);
+                    }
+                    @Override public void toolWindowShown(ToolWindow changed) {
+                        if (changed == previewer) record.accept("shown");
+                    }
+                });
+            previewer.getComponent().addHierarchyListener(event -> {
+                if ((event.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) != 0)
+                    record.accept("hierarchy");
+            });
+            record.accept("attached");
+            return null;
+        });
+    }
+    /** Diagnostic host state is kept outside the product; it never substitutes for a FINISHED assertion. */
+    private static void previewDiagnostic(com.intellij.openapi.project.Project project, ToolWindow previewer, String name) throws Exception {
+        String details = ui(() -> {
+            var manager = previewManager(project);
+            var jcef = ((Optional<?>) hostClass("com.huawei.deveco.previewer.ohos.ui.JcefManager")
+                .getMethod("getInstance", com.intellij.openapi.project.Project.class).invoke(null, project)).orElseThrow();
+            var browser = (com.intellij.ui.jcef.JBCefBrowser) field(jcef, "browser");
+            String url = browser == null ? "uninitialized" : browser.getCefBrowser().getURL()
+                .replaceAll("([?&](?:sid|token|key|authorization)=)[^&#]*", "$1[redacted]");
+            return "state=" + manager.getClass().getMethod("getPreviewStateEnum").invoke(manager) +
+                "\navailable=" + previewer.isAvailable() + "\nvisible=" + previewer.isVisible() + "\nshowing=" + previewer.getComponent().isShowing() +
+                "\nsize=" + previewer.getComponent().getSize() + "\nurl=" + url;
+        });
+        Files.writeString(outputPath.resolve(name + ".txt"), details);
+        if (ui(() -> previewer.getComponent().getWidth() > 0 && previewer.getComponent().getHeight() > 0))
+            screenshot(previewer.getComponent(), name);
+    }
+    /** 当前包、真实控制器和本地 HTTP 模型；不访问远端模型或个人 IDE 配置。 */
+    private static void appGalleryFlow(Path projectPath) throws Exception {
+        var controller = ui(() -> field(root(), "controller"));
+        var service = ui(() -> field(controller, "service"));
+        var state = ui(() -> field(controller, "state"));
+        ui(() -> { controller.getClass().getMethod("newTask").invoke(controller); return null; });
+        for (String id : new String[]{"check", "fault", "docs", "runtime", "appgallery"})
+            check(ui(() -> named(root(), "quallens.home-" + id, true) instanceof AbstractButton), "five visible home tasks: " + id);
+        screenshot("appgallery-home");
+        click("quallens.home-appgallery");
+        await("review form", () -> named(root(), "quallens.appgallery-start", true) != null);
+        screenshot("appgallery-form");
+        click("quallens.appgallery-start");
+        check(ui(() -> Set.of("appgallery-running", "appgallery-result").contains(
+            root().getClass().getMethod("getPage").invoke(root()))), "review stays in its task pages");
+        awaitFor("review result", 180, () -> named(root(), "quallens.appgallery-summary", true) != null &&
+            ((JTextArea) named(root(), "quallens.appgallery-summary", true)).getText().contains("AI"));
+        var reviewTask = ui(() -> state.getClass().getMethod("getSelectedTask").invoke(state));
+        var reviewRun = ui(() -> (com.google.gson.JsonObject) reviewTask.getClass().getMethod("getResult").invoke(reviewTask));
+        check(reviewRun != null && reviewRun.get("taskType").getAsString().equals("appgallery"), "actual review task");
+        check(reviewRun.getAsJsonObject("environment").get("modelPolicy").getAsString().equals("none"), "default review stays none");
+        check(reviewRun.getAsJsonObject("data").getAsJsonArray("dimensions").size() == 7, "seven dimensions");
+        check(reviewRun.getAsJsonArray("missing").size() > 0 && status(reviewTask).equals("incomplete"), "missing evidence never passes");
+        check(ui(() -> ((JTextArea) named(root(), "quallens.appgallery-summary", true)).getVisibleRect().height > 0),
+            "new review shows the summary before the long manual checklist");
+        screenshot("appgallery-result-overview");
+        var results = reviewRun.getAsJsonObject("data").getAsJsonObject("results");
+        check(results != null, "current plugin publishes project-based result categories");
+        var checkIds = new HashSet<String>();
+        int total = 0;
+        for (String category : new String[]{"compliant", "nonCompliant", "missing"}) {
+            var items = results.getAsJsonArray(category); check(items != null, "result category " + category);
+            total += items.size();
+            for (var element : items) {
+                var item = element.getAsJsonObject();
+                check(checkIds.add(item.get("checkId").getAsString()), "each check belongs to exactly one result category");
+                check(!item.get("reason").getAsString().isBlank() && !item.get("suggestion").getAsString().isBlank(),
+                    "result has an explanation and suggested action");
+                check(item.getAsJsonArray("evidenceRefs").size() > 0, "triggered result is bound to actual input");
+            }
+        }
+        check(total == reviewRun.getAsJsonObject("data").getAsJsonArray("checks").size(), "all triggered checks are classified");
+        final int totalResults = total;
+        ui(() -> {
+            var list = (JList<?>) named(root(), "quallens.appgallery-findings", true);
+            check(list.getModel().getSize() == Math.min(5, totalResults), "initial review uses a short batch");
+            return null;
+        });
+        if (totalResults > 5) {
+            click("quallens.appgallery-more");
+            check(ui(() -> ((JList<?>) named(root(), "quallens.appgallery-findings", true)).getModel().getSize()) ==
+                Math.min(25, totalResults), "show more reveals the next batch");
+        }
+        ui(() -> {
+            var category = (JComboBox<?>) named(root(), "quallens.appgallery-category", true);
+            category.setSelectedIndex(2);
+            var list = (JList<?>) named(root(), "quallens.appgallery-findings", true);
+            check(list.getModel().getSize() == Math.min(5, results.getAsJsonArray("missing").size()), "missing category includes independent checks");
+            var item = (com.google.gson.JsonObject) list.getSelectedValue();
+            check(((JTextArea) named(root(), "quallens.appgallery-item-detail", true)).getText()
+                .contains(item.get("suggestion").getAsString()), "missing item shows its actual suggested action");
+            category.setSelectedIndex(3);
+            check(list.getModel().getSize() == Math.min(5, results.getAsJsonArray("compliant").size()), "matched category shows only matched checks");
+            category.setSelectedIndex(0);
+            var search = (JTextField) named(root(), "quallens.appgallery-search", true);
+            search.setText("no-matching-review-481516");
+            check(list.getModel().getSize() == 0, "live review search filters unrelated results");
+            search.setText("");
+            check(list.getModel().getSize() == Math.min(5, totalResults), "clearing search restores the initial batch");
+            return null;
+        });
+        var sourceFinding = reviewRun.getAsJsonArray("findings").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject)
+            .filter(f -> f.get("file").getAsString().endsWith(".ets")).findFirst().orElseThrow();
+        String sourcePath = sourceFinding.get("file").getAsString();
+        var sourceText = service.getClass().getMethod("findingText", com.google.gson.JsonObject.class, String.class)
+            .invoke(service, reviewRun, sourcePath);
+        check(sourceText instanceof String && !((String) sourceText).isBlank(), "review source identity resolves in the real IDE");
+        ui(() -> {
+            ((JTextField) named(root(), "quallens.appgallery-search", true))
+                .setText(sourceFinding.getAsJsonObject("compliance").get("checkId").getAsString());
+            check(((JList<?>) named(root(), "quallens.appgallery-findings", true)).getModel().getSize() == 1,
+                "specific source check is selected before navigation");
+            return null;
+        });
+        click("quallens.appgallery-detail");
+        await("review finding detail", () -> named(root(), "quallens.check-jump", true) != null);
+        click("quallens.check-jump");
+        await("review source navigation", () -> {
+            var project = Arrays.stream(ProjectManager.getInstance().getOpenProjects())
+                .filter(p -> projectPath.toString().equals(p.getBasePath())).findFirst().orElseThrow();
+            return Arrays.stream(com.intellij.openapi.fileEditor.FileEditorManager.getInstance(project).getSelectedFiles())
+                .anyMatch(f -> f.getPath().equals(projectPath.resolve(sourcePath).toString()));
+        });
+        screenshot("appgallery-detail");
+        ui(() -> { root().getClass().getMethod("back").invoke(root()); return null; });
+        await("review detail return", () -> named(root(), "quallens.appgallery-summary", true) != null);
+        ui(() -> {
+            ((JTextField) named(root(), "quallens.appgallery-search", true)).setText("");
+            ((JComboBox<?>) named(root(), "quallens.appgallery-detector", true)).setSelectedIndex(1);
+            ((JComboBox<?>) named(root(), "quallens.appgallery-dimension", true)).setSelectedIndex(5);
+            return null;
+        });
+        screenshot("appgallery-result");
+        for (String format : new String[]{"json", "md", "sarif", "checklist"}) {
+            var target = outputPath.resolve("review." + format);
+            service.getClass().getMethod("exportResult", com.google.gson.JsonObject.class, Path.class, String.class)
+                .invoke(service, reviewRun.deepCopy(), target, format);
+            awaitFor("review export " + format, 120, () -> Files.isRegularFile(target));
+            check(Files.size(target) > 100, "nonempty review export " + format);
+        }
+        var markdown = Files.readString(outputPath.resolve("review.md"));
+        for (String category : new String[]{"符合项", "不符合项", "缺失项", "整改建议", "证据"})
+            check(markdown.contains(category), "live export preserves structured category and details " + category);
+        var original = ((CompletableFuture<?>) service.getClass().getMethod("refreshPreferences").invoke(service)).get(20, TimeUnit.SECONDS);
+        var optionsClass = original.getClass();
+        var local = optionsClass.getMethod("detached").invoke(original);
+        var uiOptions = service.getClass().getMethod("uiState").invoke(service);
+        boolean previousAi = (boolean) uiOptions.getClass().getMethod("getAiAssist").invoke(uiOptions);
+        var started = new CountDownLatch(1); var release = new CountDownLatch(1);
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var reviews = new CopyOnWriteArrayList<com.google.gson.JsonObject>();
+        var invalidReview = new java.util.concurrent.atomic.AtomicBoolean();
+        var received = new CopyOnWriteArrayList<String>();
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/chat/completions", exchange -> {
+            try {
+            int call = calls.incrementAndGet();
+            received.add(new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            if (call == 1) {
+                started.countDown();
+                try { release.await(20, TimeUnit.SECONDS); } catch (InterruptedException failure) { Thread.currentThread().interrupt(); }
+            }
+            var request = com.google.gson.JsonParser.parseString(received.getLast()).getAsJsonObject();
+            var messages = request.getAsJsonArray("messages");
+            var decision = new com.google.gson.JsonObject();
+            if (messages.toString().contains("quallens.appgallery-ai/1.0")) {
+                var bundle = com.google.gson.JsonParser.parseString(messages.get(messages.size() - 1).getAsJsonObject()
+                    .get("content").getAsString()).getAsJsonObject();
+                reviews.add(bundle);
+                decision.addProperty("schemaVersion", invalidReview.get() ? "invalid-fixture" : "quallens.appgallery-ai/1.0");
+                var assessments = new com.google.gson.JsonArray();
+                for (var element : bundle.getAsJsonArray("checks")) {
+                    var check = element.getAsJsonObject();
+                    var assessment = new com.google.gson.JsonObject();
+                    assessment.add("ruleId", check.get("ruleId")); assessment.add("checkId", check.get("checkId"));
+                    assessment.addProperty("verdict", "risk"); assessment.addProperty("confidence", 0.7);
+                    assessment.addProperty("reason", "本地 HTTP 验证候选；需人工复核");
+                    assessment.addProperty("suggestion", "核验实际流程");
+                    assessment.add("evidenceRefs", check.getAsJsonArray("evidenceRefs").deepCopy());
+                    assessments.add(assessment);
+                }
+                decision.add("assessments", assessments); decision.add("missing", new com.google.gson.JsonArray());
+            } else {
+                decision.addProperty("type", "final");
+                decision.addProperty("text", "## 本地模型回复 " + call + "\n\n**核验结果**\n\n| 项目 | 状态 |\n| --- | --- |\n| 输入 | 已收到 |\n\n```text\n本地 HTTP 验证\n```");
+                decision.addProperty("tool", ""); decision.add("arguments", new com.google.gson.JsonObject());
+                decision.add("citations", new com.google.gson.JsonArray());
+            }
+            var message = new com.google.gson.JsonObject(); message.addProperty("content", decision.toString());
+            var choice = new com.google.gson.JsonObject(); choice.addProperty("finish_reason", "stop"); choice.add("message", message);
+            var choices = new com.google.gson.JsonArray(); choices.add(choice);
+            var response = new com.google.gson.JsonObject(); response.add("choices", choices);
+            byte[] bytes = response.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, bytes.length); exchange.getResponseBody().write(bytes); exchange.close();
+            } catch (Exception failure) {
+                Files.writeString(outputPath.resolve("fixture-response-error.txt"), failure.getClass().getName() + ": " + failure.getMessage());
+                exchange.sendResponseHeaders(500, -1); exchange.close();
+            }
+        });
+        server.start();
+        try {
+            var models = (java.util.List<Object>) optionsClass.getMethod("getModels").invoke(local);
+            var modelClass = Class.forName("io.quallens.service.QualLensPreferences$ModelOptions", true, root().getClass().getClassLoader());
+            var fixture = modelClass.getConstructor(String.class, String.class, String.class, String.class).newInstance(
+                "host-appgallery", "Local acceptance fixture", "http://127.0.0.1:" + server.getAddress().getPort() + "/v1", "fixture");
+            modelClass.getMethod("setTools", Boolean.class).invoke(fixture, false);
+            modelClass.getMethod("setReasoningCapability", Boolean.class).invoke(fixture, true);
+            modelClass.getMethod("setReasoning", String.class).invoke(fixture, "low");
+            modelClass.getMethod("setContextTokens", Integer.class).invoke(fixture, 8192);
+            models.clear(); models.add(fixture);
+            optionsClass.getMethod("setActiveModelId", String.class).invoke(local, "");
+            var ruleClass = Class.forName("io.quallens.service.QualLensPreferences$RuleOptions", true, root().getClass().getClassLoader());
+            var rules = (java.util.List<Object>) optionsClass.getMethod("getRules").invoke(local);
+            rules.add(ruleClass.getConstructor(String.class, String.class, String.class, boolean.class, boolean.class)
+                .newInstance("host-memory-rule", "核对工程证据", "先核对鸿蒙工程证据", true, false));
+            optionsClass.getMethod("setMemory", String.class).invoke(local, "偏好先给结论、再列证据");
+            optionsClass.getMethod("setMemoryEnabled", boolean.class).invoke(local, true);
+            ((CompletableFuture<?>) service.getClass().getMethod("updatePreferences", optionsClass).invoke(service, local)).get(20, TimeUnit.SECONDS);
+            ui(() -> {
+                controller.getClass().getMethod("updateSetting", String.class, boolean.class).invoke(controller, "aiAssist", false);
+                controller.getClass().getMethod("newTask").invoke(controller);
+                return null;
+            });
+            ui(() -> { composerCommand(controller).setText("解释崩溃与组件概念"); return null; });
+            click("quallens.execute");
+            await("unselected model failure", () -> status(stateTask(state)).equals("failed"));
+            await("no model retains draft", () -> {
+                try { return composerCommand(controller).getText().contains("崩溃"); }
+                catch (Exception error) { throw new AssertionError(error); }
+            });
+            check(calls.get() == 0, "saved but unselected model makes zero calls");
+            ui(() -> {
+                var combo = (JComboBox<?>) named(root(), "quallens.model-choice", true);
+                combo.setSelectedIndex(1);
+                return null;
+            });
+            await("model selection save", () -> {
+                try { return !(boolean) service.getClass().getMethod("modelSelectionPending").invoke(service) &&
+                    named(root(), "quallens.execute", true).isEnabled(); }
+                catch (Exception error) { throw new AssertionError(error); }
+            });
+            click("quallens.execute");
+            if (!started.await(15, TimeUnit.SECONDS)) {
+                var diagnostics = ui(() -> {
+                    var value = new com.google.gson.JsonObject();
+                    var current = stateTask(state);
+                    value.addProperty("status", status(current));
+                    value.addProperty("message", (String) current.getClass().getMethod("getMessage").invoke(current));
+                    value.addProperty("calls", calls.get());
+                    var combo = (JComboBox<?>) named(root(), "quallens.model-choice", true);
+                    var selected = combo == null ? null : combo.getSelectedItem();
+                    value.addProperty("selectedId", selected == null ? null :
+                        (String) selected.getClass().getMethod("getId").invoke(selected));
+                    return value;
+                });
+                var saved = ((CompletableFuture<?>) service.getClass().getMethod("refreshPreferences").invoke(service)).get(20, TimeUnit.SECONDS);
+                diagnostics.addProperty("activeModelId", (String) optionsClass.getMethod("getActiveModelId").invoke(saved));
+                diagnostics.addProperty("revision", (Number) optionsClass.getMethod("getRevision").invoke(saved));
+                Files.writeString(outputPath.resolve("chat-failure.json"), diagnostics.toString());
+                throw new AssertionError("plain text actually calls selected model: " + diagnostics);
+            }
+            var chat = ui(() -> state.getClass().getMethod("getSelectedTask").invoke(state));
+            check(chat.getClass().getMethod("getType").invoke(chat).equals("agent"), "keywords do not route text to form");
+            await("ACK clears only original draft", () -> {
+                try { return composerCommand(controller).getText().isEmpty(); }
+                catch (Exception error) { throw new AssertionError(error); }
+            });
+            ui(() -> {
+                controller.getClass().getMethod("selectTask", reviewTask.getClass()).invoke(controller, reviewTask);
+                return null;
+            });
+            ui(() -> { composerCommand(controller).setText("新的草稿"); return null; });
+            click("quallens.execute");
+            await("background agent recovered before new turn", () -> {
+                // 谓词本身已在 EDT 执行，不能再调用 ui() 嵌套等待。
+                try { return state.getClass().getMethod("getSelectedTask").invoke(state) == chat; }
+                catch (Exception error) { throw new AssertionError(error); }
+            });
+            release.countDown();
+            await("chat final", () -> !Set.of("queued", "running").contains(status(chat)));
+            check(status(chat).equals("completed"), "no-tool conversation completes with AI assistance off");
+            await("terminal result preserves new draft", () -> {
+                try { return composerCommand(controller).getText().equals("新的草稿"); }
+                catch (Exception error) { throw new AssertionError(error); }
+            });
+            screenshot("conversation-draft");
+            click("quallens.execute");
+            await("second chat", () -> stateTask(state) != chat && status(stateTask(state)).equals("completed"));
+            var next = ui(() -> stateTask(state));
+            var run = (com.google.gson.JsonObject) next.getClass().getMethod("getResult").invoke(next);
+            check(run.getAsJsonObject("data").getAsJsonArray("history").size() == 2, "history survives report navigation");
+            check(received.size() == 2 && received.get(1).contains("解释崩溃与组件概念"), "whole prior turn reaches next model");
+            var firstMessages = com.google.gson.JsonParser.parseString(received.get(0)).getAsJsonObject().getAsJsonArray("messages");
+            check(firstMessages.get(0).getAsJsonObject().get("content").getAsString().contains("先核对鸿蒙工程证据"),
+                "plain chat sends the enabled project rule through system context");
+            check(firstMessages.toString().contains("偏好先给结论") && firstMessages.toString().contains("AGENTS.md"),
+                "plain chat loads authored memory and project conventions");
+            var actualMemory = run.getAsJsonObject("data").getAsJsonObject("memory");
+            check(actualMemory.getAsJsonObject("contexts").getAsJsonObject("memory").get("injected").getAsBoolean() &&
+                actualMemory.getAsJsonObject("rulesUsage").getAsJsonObject("project").get("bytes").getAsInt() > 0,
+                "report records the actually adopted memory and rules");
+            check(run.getAsJsonObject("data").getAsJsonObject("model").getAsJsonObject("config")
+                .get("reasoning").getAsString().equals("low"), "selected reasoning reaches Runtime");
+            // Worker终态早于Workbench的EDT投影；等待用户实际看到最终Markdown，再截取证据。
+            awaitFor("conversation Markdown renders table and fenced result", 20, () -> {
+                var answer = (JEditorPane) named(root(), "quallens.conversation-answer", true);
+                var context = (JEditorPane) named(root(), "quallens.conversation-context", false);
+                return answer != null && answer.getText().contains("<table") && answer.getText().contains("<pre") &&
+                    context != null && context.getText().contains(run.get("inputHash").getAsString().substring(0, 12));
+            });
+            check(ui(() -> !named(root(), "quallens.input-card", false).isVisible() &&
+                !named(root(), "quallens.integrity-card", false).isVisible()), "conversation keeps report metadata inside expandable context");
+            screenshot("conversation-final");
+            passed.add("appgallery: five entries, project-based offline review, three categories, seven dimensions, missing fixes, search, batches, filters, source navigation, four exports");
+            passed.add("conversation: selected-only model, no-model draft, real ACK, keywords, background task, new draft, whole history");
+            click("quallens.conversation-expand");
+            check(ui(() -> ((JEditorPane) named(root(), "quallens.conversation-context", true)).getText().contains("16384")),
+                "conversation exposes the adopted context budget");
+            screenshot("conversation-context");
+            click("quallens.conversation-expand");
+            passed.add("plain-chat-context: enabled project rules in system message, authored memory and AGENTS reference, adopted snapshot and expandable budget");
+            ui(() -> {
+                controller.getClass().getMethod("updateSetting", String.class, boolean.class).invoke(controller, "aiAssist", true);
+                return null;
+            });
+            for (boolean invalid : new boolean[]{false, true}) {
+                invalidReview.set(invalid);
+                ui(() -> { controller.getClass().getMethod("openAppGalleryForm").invoke(controller); return null; });
+                await("AI review opt-in available", () -> named(root(), "quallens.appgallery-ai", true).isEnabled());
+                if (!ui(() -> ((JCheckBox) named(root(), "quallens.appgallery-ai", true)).isSelected()))
+                    click("quallens.appgallery-ai");
+                check(ui(() -> ((JButton) named(root(), "quallens.appgallery-start", true)).getText().contains("AI")),
+                    "selected AI changes the submit label");
+                var beforeReview = ui(() -> stateTask(state));
+                click("quallens.appgallery-start");
+                awaitFor("AI review terminal", 180, () -> stateTask(state) != beforeReview &&
+                    !Set.of("queued", "running").contains(status(stateTask(state))));
+                var aiRun = ui(() -> (com.google.gson.JsonObject) stateTask(state).getClass().getMethod("getResult").invoke(stateTask(state)));
+                check(aiRun != null, "AI review retains usable result");
+                var ai = aiRun.getAsJsonObject("data").getAsJsonObject("ai");
+                Files.writeString(outputPath.resolve(invalid ? "ai-invalid.json" : "ai-completed.json"), ai.toString());
+                check(ai.get("status").getAsString().equals(invalid ? "invalid" : "completed"),
+                    "AI response validation status: " + ai.get("status").getAsString());
+                check(aiRun.getAsJsonObject("data").getAsJsonArray("checks").size() >=
+                    reviewRun.getAsJsonObject("data").getAsJsonArray("checks").size(), "local review preserved after model outcome");
+                screenshot(invalid ? "appgallery-ai-invalid" : "appgallery-ai-completed");
+            }
+            check(reviews.size() == 2, "opted-in precheck uses actual local HTTP transport");
+            check(reviews.get(0).getAsJsonArray("evidence").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject)
+                .anyMatch(e -> e.has("excerpt") && e.get("excerpt").getAsString().length() <= 1600 && e.has("contentHash")),
+                "AI receives bounded candidate text with input identity");
+            passed.add("appgallery-ai: explicit opt-in, real local HTTP, bounded candidate evidence, completed assessments, invalid output preserves local results");
+        } finally {
+            release.countDown(); server.stop(0);
+            var current = ((CompletableFuture<?>) service.getClass().getMethod("refreshPreferences").invoke(service)).get(20, TimeUnit.SECONDS);
+            optionsClass.getMethod("setRevision", long.class).invoke(original, optionsClass.getMethod("getRevision").invoke(current));
+            optionsClass.getMethod("setShared", com.google.gson.JsonObject.class).invoke(original, optionsClass.getMethod("getShared").invoke(current));
+            ((CompletableFuture<?>) service.getClass().getMethod("updatePreferences", optionsClass).invoke(service, original)).get(20, TimeUnit.SECONDS);
+            ui(() -> { controller.getClass().getMethod("updateSetting", String.class, boolean.class).invoke(controller, "aiAssist", previousAi); return null; });
+        }
+    }
+    /** SearchEverywhere 会触发 intention 描述索引；缺少 description.html 时平台会记录插件 SEVERE。 */
+    private static void searchableOptions() throws Exception {
+        ui(() -> {
+            var action = com.intellij.openapi.actionSystem.ActionManager.getInstance().getAction("SearchEverywhere");
+            check(action != null, "SearchEverywhere action");
+            action.actionPerformed(AnActionEvent.createFromAnAction(action, null, ActionPlaces.UNKNOWN,
+                DataManager.getInstance().getDataContext(root())));
+            return null;
+        });
+        awaitFor("SearchEverywhere opened", 10, () -> {
+            for (var candidate : Window.getWindows())
+                if (candidate.isShowing() && hasClass(candidate, "SearchEverywhereUI")) return true;
+            return false;
+        });
+        Thread.sleep(5000);
+        passed.add("searchable options: intention descriptions indexed without missing-resource exceptions");
+    }
+    private static boolean hasClass(Component component, String name) {
+        if (component.getClass().getName().contains(name)) return true;
+        if (component instanceof Container container)
+            for (var child : container.getComponents()) if (hasClass(child, name)) return true;
+        return false;
+    }
+    private static Object stateTask(Object state) {
+        try { return state.getClass().getMethod("getSelectedTask").invoke(state); }
+        catch (Exception error) { throw new AssertionError(error); }
+    }
     public static void agentmain(String argument, Instrumentation instrumentation) {
         new Thread(() -> {
             var args = new String(Base64.getDecoder().decode(argument), java.nio.charset.StandardCharsets.UTF_8).split("\n");
             try { verify(args); Files.writeString(Path.of(args[0], "result.txt"), "PASS\n" + String.join("\n", passed)); }
             catch (Throwable failure) {
                 try { screenshot("failure"); } catch (Exception ignored) { }
-                try { Files.writeString(Path.of(args[0], "result.txt"), "FAIL\n" + String.join("\n", passed) + "\n" + failure); } catch (Exception ignored) { }
+                try {
+                    var trace = new java.io.StringWriter();
+                    failure.printStackTrace(new java.io.PrintWriter(trace));
+                    Files.writeString(Path.of(args[0], "result.txt"), "FAIL\n" + String.join("\n", passed) + "\n" + trace);
+                } catch (Exception ignored) { }
                 failure.printStackTrace();
             }
         }, "quallens-host-tools-check").start();
     }
     public static void main(String[] args) throws Exception {
-        check(args.length == 4, "PID OUTPUT CONFIG PROJECT");
+        check(args.length == 4 || args.length == 5, "PID OUTPUT CONFIG PROJECT [appgallery|appgallery-ui]");
         Path output = Path.of(args[1]); Files.createDirectories(output);
         check(!Files.exists(output.resolve("result.txt")), "fresh output required");
         var vm = VirtualMachine.attach(args[0]);

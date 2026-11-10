@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import { stableHash, type Evidence, type Finding, type QualityRun, type RunStatus, type TaskArtifact, type TaskCoverage, type TaskCoverageSummary, type TaskGap, type TaskInputRef, type TaskReport, type TaskReportKind, type TaskSpec } from '@quallens/contracts';
+import type { AppGalleryData } from './appgallery/appgallery-types.js';
 
 interface ScanData {
   scanScope?: string;
@@ -26,14 +27,15 @@ function coverageStatus(value: string | undefined): TaskCoverage['status'] {
   return value === 'checked' ? 'checked' : value === 'partial' || value === 'risk' ? 'partial' :
     value === 'failed' ? 'failed' : value === 'skipped' ? 'skipped' : 'missing';
 }
-function summarizeCoverage(items: TaskCoverage[], run: QualityRun, scan: ScanData | undefined): TaskCoverageSummary {
+function summarizeCoverage(items: TaskCoverage[], run: QualityRun): TaskCoverageSummary {
   if (run.taskType === 'scan') {
+    // scope 可能因工具输出上限被截断；报告应在截断前生成，checked 表示已分析的范围文件数。
     const total = Math.max(0, new Set(run.scope).size);
-    const checked = Math.min(total, scan?.qualityInputs?.files?.length || total);
-    return { checked, total, missing: Math.max(0, total - checked) };
+    return { checked: total, total, missing: 0 };
   }
-  const checked = items.filter(item => item.status === 'checked').length;
-  return { checked, total: items.length, missing: items.length - checked };
+  const applicable = run.taskType === 'appgallery' ? items.filter(item => item.status !== 'skipped') : items;
+  const checked = applicable.filter(item => item.status === 'checked').length;
+  return { checked, total: applicable.length, missing: applicable.length - checked };
 }
 function scanCoverage(run: QualityRun, data: ScanData): TaskCoverage[] {
   const total = Math.max(0, new Set(run.scope).size);
@@ -110,6 +112,11 @@ function gapsOf(run: QualityRun): TaskGap[] {
   return gaps;
 }
 function summaryOf(run: QualityRun, data: Record<string, unknown> | undefined): string {
+  if (run.taskType === 'appgallery' && data?.summary) {
+    const s = data.summary as AppGalleryData['summary'];
+    return s.triggeredRules === undefined ? `上架审核 · 阻断 ${s.blockers} / 高风险 ${s.high} / 待人工 ${s.manual} / 缺口 ${s.gaps}` :
+      `上架审核 · 符合 ${s.compliant} / 不符合及候选 ${s.nonCompliant} / 缺失 ${s.missing} · 已触发 ${s.triggeredRules} 条规则`;
+  }
   if (typeof data?.summary === 'string' && data.summary) return data.summary;
   if (typeof data?.markdown === 'string' && data.markdown) {
     const heading = data.markdown.split('\n').find(line => line.trim().startsWith('#'));
@@ -124,6 +131,8 @@ export function projectTaskReport(run: QualityRun): TaskReport {
   const coverage = run.taskType === 'scan' ? scanCoverage(run, data as ScanData) :
     run.taskType === 'crash' ? crashCoverage(run, data as CrashData) :
     run.taskType === 'docs' ? docsCoverage(run, data as DocsData) :
+    run.taskType === 'appgallery' ? ((data as unknown as AppGalleryData).dimensions ?? []).map(d => ({
+      id: d.id, label: d.title, status: d.status, findingIds: d.findingIds, missing: d.missing, metrics: d.metrics })) :
     generalCoverage(run, data);
   return {
     schemaVersion: 'quallens.task-report/1.0',
@@ -137,7 +146,7 @@ export function projectTaskReport(run: QualityRun): TaskReport {
       truncated: run.missing.some(text => /截断|truncat/i.test(text))
     },
     coverage,
-    coverageSummary: summarizeCoverage(coverage, run, run.taskType === 'scan' ? data as ScanData : undefined),
+    coverageSummary: summarizeCoverage(coverage, run),
     findings: run.findings,
     evidence: run.evidence,
     verification: {
@@ -265,7 +274,10 @@ export function attachTaskSpec<T extends QualityRun>(run: T, payload: Record<str
     kind: run.taskType,
     taskId: run.runId,
     createdAt: run.startedAt,
-    inputs: taskInputs(payload),
+    inputs: run.taskType === 'appgallery' ? ((run.data as AppGalleryData).inputs ?? []).map(i => ({
+      ref: i.path, contentHash: i.contentHash, bytes: i.bytes,
+      role: i.kind === 'directory' || /\.(png|jpe?g|svg)$/i.test(i.path) ? 'report' : /\.(ets|ts)$/i.test(i.path) ? 'source' : 'config', origin: 'workspace'
+    })) : taskInputs(payload),
     scope: {
       projectId: run.projectId,
       ...(typeof payload.product === 'string' ? { product: payload.product } : {}),
@@ -281,7 +293,9 @@ export function attachTaskSpec<T extends QualityRun>(run: T, payload: Record<str
       ...(typeof run.environment.sourceEpoch === 'number' ? { sourceEpoch: run.environment.sourceEpoch } : {}),
       ...(typeof run.environment.dependencyEpoch === 'number' ? { dependencyEpoch: run.environment.dependencyEpoch } : {})
     },
-    execution: { modelPolicy: payload.modelPolicy === 'none' ? 'none' : 'optional' }
+    execution: { modelPolicy: payload.modelPolicy === 'required' ? 'required' :
+      payload.modelPolicy === 'none' || run.taskType === 'appgallery' && payload.modelPolicy === undefined ? 'none' : 'optional' },
+    ...(run.taskType === 'appgallery' ? { metadata: { inputHash: run.inputHash, environment: run.environment } } : {})
   });
   run.spec = spec;
   run.specHash = taskSpecHash(spec);

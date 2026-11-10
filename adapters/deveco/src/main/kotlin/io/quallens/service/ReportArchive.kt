@@ -86,9 +86,13 @@ class ReportArchive(private val root: Path) {
     private val rejectedFiles = LinkedHashSet<String>()
     /** 旧版本 schema、损坏或身份不符的报告不进入列表，但必须让用户知道有内容被跳过。 */
     @Volatile var rejectedCount = 0; private set
-    fun rejectedNotice(): String = if (rejectedCount == 0) "" else WorkbenchText.text(
-        "有 $rejectedCount 份旧版本、损坏或身份不符的报告未显示；请重新生成或清理归档。",
-        "$rejectedCount old, damaged or foreign reports were skipped; regenerate them or clear the archive.")
+    fun rejectedNotice(): String = if (rejectedCount == 0) "" else {
+        val names = rejectedFiles.take(3).joinToString("、")
+        val suffix = if (rejectedFiles.size > 3) " 等" else ""
+        WorkbenchText.text(
+            "有 $rejectedCount 份旧版本、损坏或身份不符的报告未显示（$names$suffix）；请重新生成或清理归档。",
+            "$rejectedCount old, damaged or foreign reports were skipped ($names$suffix); regenerate them or clear the archive.")
+    }
     @Synchronized fun load(): List<JsonObject> = runCatching {
         rejectedFiles.clear()
         entries(directory()).mapNotNull { file ->

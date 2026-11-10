@@ -449,7 +449,7 @@ export class Network {
     if (this.disposed || !/^https?:\/\//.test(url) || url.length > 4096) { return; }
     const record = new NetworkRecord();
     record.id = 'web-' + ++this.sequence; record.timestamp = this.clock();
-    record.durationMs = Number.isFinite(durationMs) ? Math.max(0, durationMs) : -1;
+    record.durationMs = Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : -1;
     record.source = 'web'; record.environment = this.configuration.getCurrentConfig().environment;
     record.configVersion = this.configuration.getCurrentConfig().version;
     record.request = { adapterId: 'web', interfaceId: '', url: url, method: method.slice(0, 16),

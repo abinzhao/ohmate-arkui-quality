@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { CORE_VERSION, contentHash, stableHash, type ToolDescriptor, type ToolResult } from '@quallens/contracts';
+import { CORE_VERSION, contentHash, stableHash, type ToolDescriptor, type ToolResult, type ArtifactReference } from '@quallens/contracts';
 import type { KnowledgeIndex } from '@quallens/core';
 import { ProjectRuntime } from '../session/runtime.js';
 import { prepareInput } from '../session/input.js';
@@ -8,7 +8,8 @@ import { EvidenceLedger } from '../context/evidence.js';
 import { boundedString } from '../context/bounds.js';
 import { registerBuiltinTools } from './builtin.js';
 import { SourceReader } from './source.js';
-import { ToolRegistry } from './registry.js';
+import { ToolRegistry, type AppGalleryExecutionContext } from './registry.js';
+import { ArtifactStore } from '../storage/artifacts.js';
 import type { ApprovalRequest } from '../policy/approval.js';
 
 export interface ApplicationOptions {
@@ -32,13 +33,15 @@ export class ApplicationTools implements ExternalTools {
   constructor(readonly root: string, private readonly options: ApplicationOptions) {
     this.runtime = new ProjectRuntime(root);
   }
-  private async configure(registry: ToolRegistry, signal: AbortSignal, id?: string, args?: Record<string, unknown>) {
+  private async configure(registry: ToolRegistry, signal: AbortSignal, id?: string, args?: Record<string, unknown>,
+    appgallery?: AppGalleryExecutionContext) {
     const input = await prepareInput({ projectRoot: this.root, prompt: 'External deterministic tool invocation', product: this.options.product });
     signal.throwIfAborted();
     const supplied = typeof args?.text === 'string' ? boundedString(args.text, 'text', 32000) : '';
     const sources = new SourceReader(input.projectRoot, []);
     const ledger = new EvidenceLedger(stableHash(args ?? {}), supplied ? [supplied] : []);
-    registerBuiltinTools(registry, input, this.options.knowledge, sources, ledger, { analysis: this.options.analysis });
+    registerBuiltinTools(registry, input, this.options.knowledge, sources, ledger, { analysis: this.options.analysis,
+      artifacts: new ArtifactStore(this.root, this.threadId), appgallery });
     await this.options.configure?.(registry, signal, id);
     return sources;
   }
@@ -47,17 +50,19 @@ export class ApplicationTools implements ExternalTools {
     await this.configure(registry, signal);
     return registry.catalog().filter(tool => tool.id !== 'evidence.read');
   }
-  async call(id: string, args: Record<string, unknown>, signal: AbortSignal): Promise<ToolResult> {
+  async call(id: string, args: Record<string, unknown>, signal: AbortSignal,
+    context?: AppGalleryExecutionContext): Promise<ToolResult> {
     if (this.busy) throw Error('TOOL_BUSY: 当前调用尚未结束');
     if (id === 'evidence.read') throw Error('TOOL_DENIED');
     const accepted = structuredClone(args);
+    const trusted = context ? structuredClone(context) : undefined;
     const identity = { threadId: this.threadId, turnId: `call-${randomUUID()}`,
-      generation: ++this.generation, inputHash: stableHash({ tool: id, arguments: accepted }) };
+      generation: ++this.generation, inputHash: stableHash({ tool: id, arguments: accepted, execution: trusted ?? null }) };
     this.busy = true;
     let sources: SourceReader | undefined;
     try {
       const result = await this.runtime.runTool(identity, id, accepted, async (registry, bounded) => {
-        sources = await this.configure(registry, bounded, id, accepted);
+        sources = await this.configure(registry, bounded, id, accepted, trusted);
       }, { signal, onApproval: this.options.onApproval ? request => this.options.onApproval!(request,
         decision => this.runtime.approve(identity, request.id, decision)) : undefined });
       const changed = await sources?.verify() ?? [];
@@ -71,6 +76,9 @@ export class ApplicationTools implements ExternalTools {
       }
       return result;
     } finally { this.busy = false; }
+  }
+  readArtifact(reference: ArtifactReference): Promise<string> {
+    return new ArtifactStore(this.root, this.threadId).read(reference);
   }
   close(): Promise<void> { return this.runtime.close(); }
 }

@@ -30,7 +30,7 @@ pnpm test:all
 ```
 
 - `pnpm test`：默认基础回归。
-- `pnpm test:all`：23 个无需 DevEco、设备或构建产物的验证入口，覆盖规则、协议、知识、CLI、治理、深分析和 Debug Kit 模型。
+- `pnpm test:all`：24 个无需 DevEco、设备或构建产物的验证入口，覆盖规则、协议、知识、CLI、治理、深分析和 Debug Kit 模型。
 
 如果只想跑一个入口：
 

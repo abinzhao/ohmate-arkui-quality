@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { stableHash, type InputIdentity, type ToolResult } from '@quallens/contracts';
 import { KnowledgeIndex } from '@quallens/core';
 import { ApplicationTools, AnalysisPool, ToolchainService,
-  type ToolRegistry, type ApprovalRequest } from '@quallens/agent-runtime';
+  type ToolRegistry, type ApprovalRequest, type AppGalleryExecutionContext } from '@quallens/agent-runtime';
 import type { BuildSelection } from '@quallens/toolchain';
 
 export interface CliResources { resources: string; workerEntry: URL }
@@ -32,8 +32,8 @@ export class CliHost {
     return { threadId: thread ?? `cli-${randomUUID()}`, turnId: `turn-${randomUUID()}`,
       generation: 1, inputHash: stableHash(input) };
   }
-  call(id: string, args: Record<string, unknown>, signal: AbortSignal): Promise<ToolResult> {
-    return this.app.call(id, args, signal);
+  call(id: string, args: Record<string, unknown>, signal: AbortSignal, context?: AppGalleryExecutionContext): Promise<ToolResult> {
+    return this.app.call(id, args, signal, context);
   }
   runTool(id: string, configure: (registry: ToolRegistry, signal: AbortSignal) => Promise<void>, signal: AbortSignal): Promise<ToolResult> {
     const identity = this.identity({ id });

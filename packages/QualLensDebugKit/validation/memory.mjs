@@ -6,6 +6,8 @@ import path from 'node:path';
 import * as runtime from '../../agent-runtime/src/index.ts';
 import { contentHash, stableHash } from '../../contracts/src/index.ts';
 import { KnowledgeIndex } from '../../core/src/index.ts';
+import { initialMessages, nativeMessages } from '../../agent-runtime/src/context/messages.ts';
+import { DEFAULT_GLOBAL_RULES, LEGACY_DEFAULT_GLOBAL_RULES } from '../../agent-runtime/src/memory/default-rules.ts';
 
 async function fixture(action) {
   // Ordinary FS fixtures only; never scaffold another HarmonyOS project.
@@ -178,3 +180,127 @@ test('completed analysis records bounded local learnings and injects a summary',
   assert.equal(resolved.learnings.injected, true);
   assert.equal(resolved.learnings.runs, 1);
 }));
+
+test('plain chat applies saved development rules in system context while references remain data', async () =>
+  fixture(async (root, store) => {
+    await store.update(0, { ...runtime.defaultConfig(), memory: { text: '项目使用观察摘要甲', enabled: true },
+      rules: { entries: [{ id: 'answer-style', title: '回答约定', text: '回答先列出缺失的版本信息', enabled: true }] } });
+    const app = new runtime.ProjectRuntime(root);
+    try {
+      const run = await app.run({ threadId: 'plain-rules', turnId: 'one', generation: 1, inputHash: contentHash('plain') },
+        { projectRoot: root, prompt: '请解释错误处理' },
+        { knowledge: new KnowledgeIndex({ schemaVersion: '1.0', sources: [] }), model: {
+          async complete(messages) {
+            assert.match(messages[0].content, /回答先列出缺失的版本信息/);
+            assert.match(messages[0].content, /不能.*权限/);
+            assert.ok(!messages[0].content.includes('项目使用观察摘要甲'));
+            assert.ok(messages.at(-1).content.includes('项目使用观察摘要甲'));
+            return { type: 'final', text: '缺少目标版本信息。', tool: '', arguments: {}, citations: [] };
+          }
+        } });
+      assert.equal(run.status, 'completed', JSON.stringify(run.errors));
+    } finally { await app.close(); }
+  }));
+
+test('both model transports separate enabled rules from reference memory', async () => {
+  const input = { projectRoot: '/unused', prompt: '解释', history: [], snapshots: [],
+    userContext: { rules: '回答先列出缺失的版本信息', memory: '只读历史参考' } };
+  for (const build of [initialMessages, nativeMessages]) {
+    const messages = build(input, new runtime.ToolRegistry());
+    assert.ok(messages[0].content.includes('回答先列出缺失的版本信息'));
+    assert.ok(!messages[0].content.includes('只读历史参考'));
+    assert.ok(!messages.at(-1).content.includes('回答先列出缺失的版本信息'));
+    assert.ok(messages.at(-1).content.includes('只读历史参考'));
+  }
+});
+
+test('local experience matches the question and bound files and exposes report provenance', async () => fixture(async root => {
+  for (const [id, ruleId, file, message] of [
+    ['state-report', 'arkui-state-01', 'entry/Home.ets', '状态刷新范围过大'],
+    ['network-report', 'network-timeout-01', 'entry/Request.ets', '网络请求需要超时取消']
+  ]) await runtime.recordProjectLearnings(root, { runId: id, taskType: 'scan', status: 'completed', inputHash: contentHash(id),
+    findings: [{ ruleId, file, category: 'state', severity: 'medium', message }] });
+  const memory = await new runtime.ProjectMemory(root).resolve([], undefined, { prompt: '状态刷新如何优化', files: ['entry/Home.ets'] });
+  assert.match(memory.userContext.memory, /arkui-state-01/);
+  assert.ok(!memory.userContext.memory.includes('network-timeout-01'));
+  assert.equal(memory.learnings.selection.selected[0].runId, 'state-report');
+  assert.equal(memory.learnings.selection.selected[0].inputHash, contentHash('state-report'));
+  assert.equal(memory.learnings.selection.skipped, 1);
+  await runtime.recordProjectLearnings(root, { runId: 'state-report', taskType: 'scan', status: 'completed',
+    inputHash: contentHash('state-report'), findings: [{ ruleId: 'arkui-state-01', file: 'entry/Home.ets',
+      category: 'state', severity: 'medium', message: '状态刷新范围过大' }] });
+  const summary = await runtime.projectLearnings(root);
+  assert.equal(summary.runs, 2);
+  assert.equal(summary.rules.find(rule => rule.ruleId === 'arkui-state-01').reports, 1);
+}));
+
+test('Chinese rule names are supported and reference budgets never sacrifice saved memory', async () => fixture(async (root, store) => {
+  const body = '手写长期约定。'.repeat(700);
+  await store.update(0, { ...runtime.defaultConfig(), memory: { text: body, enabled: true } });
+  await fs.writeFile(path.join(root, 'AGENTS.md'), '工程补充约定。'.repeat(400));
+  await fs.mkdir(path.join(root, '.trae/rules'), { recursive: true });
+  await fs.writeFile(path.join(root, '.trae/rules/鸿蒙工程规则.md'), '这是中文文件名约定');
+  const manager = new runtime.ProjectMemory(root), snapshot = await manager.resolve();
+  assert.ok(snapshot.userContext.memory.startsWith(body));
+  assert.ok(snapshot.projectFiles.files.some(file => file.path.endsWith('鸿蒙工程规则.md')));
+  assert.ok(Buffer.byteLength(snapshot.userContext.memory) <= 16384);
+  assert.equal(snapshot.budget.limitBytes, 16384);
+  assert.equal(snapshot.budget.usedBytes, Buffer.byteLength(snapshot.userContext.memory));
+}));
+
+test('project-specific rules retain their full budget ahead of default guidance', async () => fixture(async (root, store) => {
+  const body = '这是工程专属约定。'.repeat(500);
+  const config = await store.update(0, { ...runtime.defaultConfig(),
+    globalRules: { entries: [{ id: 'global', title: '默认', text: '全局指导说明。'.repeat(600), enabled: true }] },
+    rules: { entries: [{ id: 'project', title: '工程', text: body, enabled: true }] } });
+  const snapshot = await new runtime.ProjectMemory(root).resolve([], config);
+  assert.ok(snapshot.userContext.rules.includes(body));
+  assert.ok(Buffer.byteLength(snapshot.userContext.rules) <= 16384);
+  assert.equal(snapshot.rulesUsage.project.bytes, Buffer.byteLength(body));
+  assert.equal(snapshot.rulesUsage.global.truncated, true);
+}));
+
+test('default rules apply HarmonyOS guidance only to the current platform and prioritize verified context', () => {
+  assert.match(DEFAULT_GLOBAL_RULES, /普通对话/);
+  assert.match(DEFAULT_GLOBAL_RULES, /工程规则.*优先/);
+  assert.match(DEFAULT_GLOBAL_RULES, /宿主插件/);
+  assert.ok(!DEFAULT_GLOBAL_RULES.includes('必须做 `canIUse`'));
+});
+
+test('untouched builtin rule upgrades once while disabled state and custom text remain intact', async () =>
+  fixture(async (root, store) => {
+    const config = runtime.defaultConfig();
+    config.globalRules.entries = [
+      { id: 'global-default', title: '原默认标题', text: LEGACY_DEFAULT_GLOBAL_RULES, enabled: false, builtin: true },
+      { id: 'custom', title: '用户规则', text: '保留用户原文', enabled: true }
+    ];
+    await fs.mkdir(path.join(root, '.quallens/agent'), { recursive: true });
+    await fs.writeFile(path.join(root, '.quallens/agent/config.json'), JSON.stringify(config));
+    const updated = await store.read();
+    assert.equal(updated.globalRules.entries[0].text, DEFAULT_GLOBAL_RULES);
+    assert.equal(updated.globalRules.entries[0].enabled, false);
+    assert.equal(updated.globalRules.entries[0].title, '原默认标题');
+    assert.deepEqual(updated.globalRules.entries[1], config.globalRules.entries[1]);
+    assert.equal(updated.revision, 1);
+    assert.deepEqual(await store.read(), updated);
+  }));
+
+test('source-bound learnings stop injection after source changes and reject foreign project records', async () =>
+  fixture(async root => {
+    const file = 'source.ts', body = 'export const limit = 1;';
+    await fs.writeFile(path.join(root, file), body);
+    await runtime.recordProjectLearnings(root, { runId: 'bound-source', taskType: 'scan', status: 'completed',
+      inputHash: contentHash(body), findings: [{ ruleId: 'limit-rule', file, category: 'structure',
+        severity: 'medium', message: '限制值需要核对' }],
+      spec: { inputs: [{ role: 'source', ref: file, origin: 'workspace', contentHash: contentHash(body) }] } });
+    const manager = new runtime.ProjectMemory(root);
+    assert.ok((await manager.resolve([], undefined, { prompt: '核对限制值' })).learnings.injected);
+    await fs.writeFile(path.join(root, file), 'export const limit = 2;');
+    const stale = await manager.resolve([], undefined, { prompt: '核对限制值' });
+    assert.equal(stale.learnings.injected, false);
+    assert.equal(stale.learnings.sources[0].stale, true);
+    const recordFile = path.join(root, '.quallens/agent/knowledge/run-bound-source.json');
+    const record = JSON.parse(await fs.readFile(recordFile, 'utf8'));
+    await fs.writeFile(recordFile, JSON.stringify({ ...record, scope: contentHash('other-project') }));
+    assert.equal((await runtime.projectLearnings(root)).runs, 0);
+  }));

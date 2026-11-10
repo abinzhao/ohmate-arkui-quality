@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import type { Readable, Writable } from 'node:stream';
 import type { Finding, TaskReport, TaskSpec } from '@quallens/contracts';
-import { redactValue, type ApprovalRequest } from '@quallens/agent-runtime';
+import { redactSecretsValue, type ApprovalRequest } from '@quallens/agent-runtime';
 
 export interface CliIO { input: Readable & { isTTY?: boolean }; output: Writable & { isTTY?: boolean };
   error: Writable & { isTTY?: boolean }; signal: AbortSignal }
@@ -26,6 +26,18 @@ const INPUT_CODES: Record<string, string> = {
   scan: 'SCAN_INPUT', analyze: 'ANALYZE_INPUT', diagnose: 'DIAGNOSIS_INPUT', 'report summary': 'REPORT_INPUT',
   'config update': 'CONFIG_INPUT', 'memory review': 'MEMORY_INPUT', 'runtime install': 'RUNTIME_INPUT'
 };
+/** 高频错误码给出下一步，不只返回代号。 */
+const HINTS: Record<string, string> = {
+  THREAD_LIMIT: '清理 .quallens/agent/threads 中不再需要的会话目录后重试',
+  RESOURCE_BUSY: '另一任务正在使用同一资源；等待其结束后重试',
+  TOOL_BUSY: '当前工具调用尚未结束；等待后重试',
+  MODEL_REQUIRED: '在设置→模型中选择活动模型，或先执行 config update',
+  DEVICE_CAPABILITY_UNAVAILABLE: '检查 DevEco CLI、hdc 与设备连接',
+  APPROVAL_TTY_REQUIRED: '在真实终端执行并输入请求 ID；管道和重定向不能批准',
+  FIX_NOT_APPLICABLE: '先运行 fix preview 确认该文件存在安全修复计划',
+  PROJECT_PATH: '检查 --project 指向的目录是否存在且可读'
+};
+export function codeHint(code: string): string | undefined { return HINTS[code]; }
 /** 输入缺失按命令域映射，避免所有 ENOENT 都伪装成工程扫描错误。 */
 function inputCode(command?: string): string {
   if (!command) return 'CLI_INPUT';
@@ -49,11 +61,12 @@ export function failure(error: unknown, signal: AbortSignal, command?: string): 
   const declared = /^Error: ([A-Z][A-Z0-9_]+)/.exec(message)?.[1];
   const code = declared && declared !== 'ENOENT' ? declared : (missingInput ? inputCode(command) : 'CLI_FAILED');
   const incomplete = /UNAVAILABLE|INCOMPLETE|_REQUIRED$|_NOT_READY$|NOT_IMPLEMENTED/.test(code);
+  const hint = HINTS[code];
   return outcome(null, incomplete ? 'incomplete' : 'failed', code,
-    [String(redactValue(message)), ...missing]);
+    [String(redactSecretsValue(message)), ...missing, ...(hint && !missing.includes(hint) ? [hint] : [])]);
 }
 export async function emit(output: Writable, value: unknown): Promise<void> {
-  const text = JSON.stringify(redactValue(value)) + '\n';
+  const text = JSON.stringify(redactSecretsValue(value)) + '\n';
   if (Buffer.byteLength(text) > 8 * 1024 * 1024) throw Error('CLI_OUTPUT_LIMIT');
   await new Promise<void>((resolve, reject) => output.write(text, error => error ? reject(error) : resolve()));
 }
@@ -102,13 +115,20 @@ export class TerminalControls {
   onSteer?: (text: string) => void;
   constructor(private readonly io: CliIO, private readonly cancel: () => void) {}
   get interactive(): boolean { return this.io.input.isTTY === true && this.io.error.isTTY === true; }
+  private readonly onAbort = () => {
+    const pending = this.pending; this.pending = undefined;
+    try { pending?.respond('reject'); } catch { /* 请求可能已到期。 */ }
+  };
   start(): void {
     if (this.listening) return;
     this.listening = true;
     this.io.input.on('data', this.data); this.io.input.on('end', this.end); this.io.input.on('error', this.end);
+    // Ctrl-C 只中止信号，stdin 不会自动结束；审批等待必须随信号一起释放。
+    this.io.signal.addEventListener('abort', this.onAbort, { once: true });
   }
   approve = (request: ApprovalRequest, respond: (decision: 'approve' | 'reject') => void): void => {
     if (!this.interactive) throw Error('APPROVAL_TTY_REQUIRED');
+    if (this.io.signal.aborted) { respond('reject'); return; }
     this.start(); this.pending = { request, respond };
     const action = request.action;
     const expires = Math.max(0, Math.round((request.expiresAt - Date.now()) / 1000));
@@ -160,6 +180,7 @@ export class TerminalControls {
   };
   close(): void {
     this.end(); this.io.input.off('data', this.data); this.io.input.off('end', this.end); this.io.input.off('error', this.end);
+    this.io.signal.removeEventListener('abort', this.onAbort);
     if (this.listening) this.io.input.pause();
   }
 }

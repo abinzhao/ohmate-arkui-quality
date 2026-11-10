@@ -1,31 +1,31 @@
 {
   "schemaVersion": "quallens.host-evidence/2",
   "generatedAt": "2026-11-07T02:53:47.632Z",
-  "reboundAt": "2026-11-09T08:28:28.938Z",
+  "reboundAt": "2026-11-10T07:53:00.276Z",
   "rebindFrom": {
-    "pluginZip": "a8f15f4db266ef3e5ff0148dc3a933d7327e80197bc6132b2db7bd87be5d72e6",
-    "debugKitHar": "539b1e329e9fbd598fce00942d8ea8aa4a9c045c7a13eed6c1c95102b3a0c162"
+    "pluginZip": "1529f6dc78c5afb181339874d4ff6dc94ffcda0862f274709a01ed6ab1777e75",
+    "debugKitHar": "f86ba5a070541f7f2cda4664d9ad7466f3d74daa362c4493a42e498e2eb0022d"
   },
-  "rebindNote": "2026-11-09 重命名后重建三件套并重跑：host-stream 4/4、protocol-2.0、host-tools（含治理）、presentation EN/ZH 各 405/405 全部通过。",
+  "rebindNote": "2026-11-10 第五轮 N-01/N-02：当前三件套重跑 host-tools（EN 关键路径，含 SearchEverywhere 触发 intention 描述索引）与 host-stream 4/4 PASS，宿主日志无 missing-resource SEVERE；protocol-2.0 与 presentation EN/ZH 405/405 仍为 2026-11-09 证据，本次仅随包身份重绑。",
   "lastRun": {
-    "at": "2026-11-09T08:28:28.938Z",
+    "at": "2026-11-10T07:53:00.276Z",
     "hostStream": "passed",
-    "protocol": "passed",
+    "protocol": "not-rerun: 2026-11-09 evidence, identity rebound only",
     "hostToolsFunctional": "passed",
-    "presentation": "passed: EN 405/405, ZH 405/405"
+    "presentation": "not-rerun: 2026-11-09 EN 405/405, ZH 405/405, identity rebound only"
   },
   "package": {
     "pluginZip": {
       "path": "adapters/deveco/build/distributions/quallens-deveco-plugin-0.1.0.zip",
-      "sha256": "360b37079d236db0a4f3b2e4706c9d96ddcd6f11be764d95ac536b07708dcbc3"
+      "sha256": "5f3710cbe630b24b4e1db35f884aa3cb4765038be466a5589402aac08d0cf280"
     },
     "debugKitHar": {
       "path": "build/node/quallens-debug-kit.har",
-      "sha256": "f4221177afc3e6fff775a7b47dea8ac96ed1e97e2333e6942728ad5d41571e0b"
+      "sha256": "7d82f9a454775684414249b72dc9d112545af4d3b99e992524ce1c9475c3777f"
     },
     "cliTgz": {
       "path": "dist/quallens-0.1.0/quallens-cli-0.1.0.tgz",
-      "sha256": "eb97587389bfd078cbfd1946472f7387a21f487b3205998576b4052ecf727036"
+      "sha256": "65816fb1303578a88ba3ff8ac50c5d8ee0921d78b6a1b2418413c81ec6105c78"
     }
   },
   "host": {
@@ -98,9 +98,9 @@
   ],
   "hostTools": {
     "status": "passed",
-    "command": "pnpm test:host --live-host --presentation",
-    "generatedAt": "2026-11-09T08:28:28.938Z",
-    "scope": "settings/tools/dependencies/analyzers/current-content-clicks, governance, history, docs preview, presentation matrix en+zh",
-    "limitations": "Presentation matrix checks geometry, wrapped-text height, selected tab visibility and Chinese-host UI copy; it does not prove physical IME, screen reader, screenshot pixel regression or every text truncation"
+    "command": "pnpm test:host --live-host --appgallery --ui-refinement",
+    "generatedAt": "2026-11-10T07:51:03.000Z",
+    "scope": "EN host: settings/tools/dependencies/analyzers, knowledge first body, unified menu, docs catalog preview/copy, appgallery review/exports, conversation draft/ACK/background task/history, plain-chat context, appgallery AI local HTTP, SearchEverywhere intention description indexing",
+    "limitations": "Native Previewer rendering excluded from this UI scope; no physical IME, screen reader or pixel-level regression. Presentation matrix was not re-run for this package."
   }
 }

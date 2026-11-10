@@ -26,7 +26,10 @@ object AgentConfigCodec {
                     provider.get("reasoning")?.takeUnless { it.isJsonNull }?.asString ?: "",
                     capabilities?.get("tools")?.takeUnless { it.isJsonNull }?.asBoolean,
                     capabilities?.get("reasoning")?.takeUnless { it.isJsonNull }?.asBoolean,
-                    capabilities?.get("contextTokens")?.takeUnless { it.isJsonNull }?.asInt)
+                    capabilities?.get("contextTokens")?.takeUnless { it.isJsonNull }?.asInt,
+                    provider.get("maxOutputTokens")?.takeUnless { it.isJsonNull }?.asInt,
+                    provider.getAsJsonObject("credential")?.get("source")?.asString ?: "",
+                    provider.getAsJsonObject("credential")?.get("name")?.asString ?: "")
             }.toMutableList(),
             activeModelId = config.get("activeModelId").asString,
             memory = config.getAsJsonObject("memory").get("text").asString,
@@ -52,17 +55,7 @@ object AgentConfigCodec {
         config.add("models", JsonArray().apply { options.models.forEach { model ->
             add(JsonObject().apply {
                 addProperty("id", model.id); addProperty("name", model.name)
-                add("provider", JsonObject().apply {
-                    addProperty("type", QualLensPreferences.providerType(model.endpoint, model.type))
-                    addProperty("endpoint", model.endpoint); addProperty("model", model.model)
-                    if (model.reasoning.isNotBlank()) addProperty("reasoning", model.reasoning)
-                    if (model.tools != null || model.reasoningCapability != null || model.contextTokens != null)
-                        add("capabilities", JsonObject().apply {
-                            model.tools?.let { addProperty("tools", it) }
-                            model.reasoningCapability?.let { addProperty("reasoning", it) }
-                            model.contextTokens?.let { addProperty("contextTokens", it) }
-                        })
-                })
+                add("provider", provider(model))
             })
         } })
         config.getAsJsonObject("tools").addProperty("nodePath", options.nodePath)
@@ -76,6 +69,21 @@ object AgentConfigCodec {
         config.add("globalRules", ruleGroup(options.globalRules, config.getAsJsonObject("globalRules")))
         config.add("rules", ruleGroup(options.rules, config.getAsJsonObject("rules")))
         return config
+    }
+    fun provider(model: QualLensPreferences.ModelOptions): JsonObject = JsonObject().apply {
+        addProperty("type", QualLensPreferences.providerType(model.endpoint, model.type))
+        addProperty("endpoint", model.endpoint); addProperty("model", model.model)
+        if (model.reasoning.isNotBlank()) addProperty("reasoning", model.reasoning)
+        model.maxOutputTokens?.let { addProperty("maxOutputTokens", it) }
+        if (model.credentialSource.isNotEmpty()) add("credential", JsonObject().apply {
+            addProperty("source", model.credentialSource); addProperty("name", model.credentialName)
+        })
+        if (model.tools != null || model.reasoningCapability != null || model.contextTokens != null)
+            add("capabilities", JsonObject().apply {
+                model.tools?.let { addProperty("tools", it) }
+                model.reasoningCapability?.let { addProperty("reasoning", it) }
+                model.contextTokens?.let { addProperty("contextTokens", it) }
+            })
     }
     /** 条目数组由表单重建；已有元数据随共享配置保留，保存后由 Runtime 按正文变化重算。 */
     private fun ruleGroup(entries: List<QualLensPreferences.RuleOptions>, previous: JsonObject?): JsonObject =

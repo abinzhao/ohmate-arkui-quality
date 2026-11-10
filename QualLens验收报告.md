@@ -214,3 +214,72 @@ Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能
 | 文案与文档 | 移除设置占位/假状态，产品设计、技术方案、README、里程碑与 AGENTS 同步 | 代码审查与文档交叉核对 |
 
 未验证：本轮未重新执行真实 DevEco 宿主全量走查；整行点击通过 `clickThrough` 代码路径与控件树检查，未做物理鼠标点击；工程经验对模型定位质量的实际收益未做独立评测；未重新构建发行 ZIP/HAR，也未重新绑定 `host-acceptance.json`，旧包身份证据不适用于本轮 UI。
+
+## 2026-11-09 上架审核与默认 AI 对话增量
+
+本节为 21:55 阶段历史证据，绑定 IDE ZIP `a6fab5fda30c32cf05aa94c2b3d6a74aa9612e9152f2fc23dfacf2c19bec6053`；当时 HAR `8d4ade361446ddd543171c87a93850e0b876cfde7d1ab46b29e7b4841138be60`、CLI `a72f693074a4cdc5bc5ca6bd158adddf4ffebda889b9b7215639d310d24bda4b`。证据保存在仓库外 `../appgallery-validation-20261109/`，每个中英文宿主输出的 `package.json` 记录 ZIP、验证 JAR 和真实 DevEco 身份；不验证后续最终包。
+
+| 项 | 结果与边界 |
+|---|---|
+| 审核实现 | 六篇官方全文快照、49项目录及自动/人工子检查，七维覆盖/风险分离；默认 `none`；材料与素材身份、受限 AI、四导出、静态 Hvigor 门禁 |
+| IDE 与对话 | 第五任务、`/appgallery`、材料/运行/结果/筛选/详情/源码跳转/返回；普通文本按当前活动模型发送，未选模型零请求，固定任务 AI 开关不阻断对话，ACK、背景恢复、后续草稿与完整历史通过 |
+| 真实宿主 | `pnpm test:host --live-host --appgallery` 中英文均 PASS；真实控制器/Bridge/本地 HTTP 模型，首屏摘要与源码定位实走；宿主日志未见插件异常 |
+| 原生与 Bridge | `validateConversation`、`validateNativeComponents`、`validateBridgeConfig`、`validateSessionInteraction`、`validateBundleResources` 通过；260/460/920、100/125/150% 和深浅色原生验证 |
+| Node / 发行 | 最终 `pnpm test:all` 24个入口全部通过；审核20/20、CLI15/15、Runtime24/24、Bridge2/2；distribution5/5，含离线安装与搬移后的审核规则命令；`pnpm check`、构建、打包和最终Diff格式检查通过 |
+
+限制：宿主操作通过 SDK 控件事件，不证明物理输入法、读屏或鼠标命中；未重跑历史全部405组合，未重新绑定全产品 `host-acceptance.json`。远端实测跳过，`QUALLENS_TEST_ARCHIVES` 缺失，无 Node 的完整离线环境未验证。原验证工程的旧迁移配置/异路径曝光台账保持原件，本次测试使用临时有效配置与隔离台账；本轮真实曝光另存为开发记录，不计独立评测。截至21:55阶段，论坛再分发与实际业务/提审材料尚待确认；2026-11-10项目负责人已确认官方同意论坛公开再分发，实际提审材料仍待核验。本节不解除 API20运行、独立指标、真机功耗、服务卡片及其他既有未验项。
+
+## 2026-11-09 最终安装与 Debug Kit 增量复验
+
+最终三件套：IDE ZIP `5bd4aec5860d81f2b0ce81c2b5d66ef15045dc068b493281f9565480d3fdd434`、HAR `a53ffcf185f3ec20a0e03652c69ca6af362c727156f94c805dc0e4afe218c451`、CLI `dcf555fd3c7c1b40383c972a83794fece5c3132762fe6a111273d66221c9a1f9`。仓库外 `../install-debugkit-validation-20261109/` 保存最终包身份、中英文宿主结果、安装收据、设备源码/HAP 身份与分代证据索引。
+
+| 项 | 结果与边界 |
+|---|---|
+| 旧状态迁移 | 对唯一工程完成一次性更名迁移；来源与 revision、scope 按已核实身份修改，原 11 条开发曝光全部保留，原件私有备份。长期自动兼容仍未实现，曝光不转为独立评测 |
+| 最小修复 | 验证页开启 DOM Storage；Web 未测量耗时保持 -1；RSS 上限转换为字节后仅接受安全正整数；上架审核进度页补齐标题映射 |
+| 源码/发行 | 最终串行 `pnpm test:all` 24个入口全部通过，面板8/8；`distribution.mjs`5/5；`pnpm check`、`build:dist`与Diff格式检查通过。并行时知识归档重生成造成的一次 ENOENT 已以串行重跑排除 |
+| ArkTS检查 | CodeLinter实际检查三份修改文件，退出0且无缺陷。独立 `check arkts` 虽退出0，仍报生成模块 `BuildProfile` 无法解析，不能记为通过；实际 Hvigor 编译/签名构建通过，既有警告保留 |
+| 最终宿主 | 原生五项检查通过；`test:host --live-host --appgallery` EN/ZH均PASS，两份 package 收据绑定最终ZIP；真实控制器/Bridge/本地模型模拟，不代表远端模型或物理输入 |
+| 个人安装 | `pnpm install:ide`退出0；安装JAR与ZIP内JAR均为`0cfcf9c45d7ecc59cfba926458607266dde29bc48debb39e69b61e9711fa67bf`。旧插件已在plugins外备份；解锁后正常重启，23:50:52启动日志确认加载QualLens；五任务首页、审核命令/进度/离线结果、普通文本进入对话及无模型草稿保护通过 |
+| 个人宿主补验边界 | 2026-11-10补齐 `/` 弹层、`/sc`筛选、方向键高亮、滚动到上架审核、Enter确认、Esc保留草稿及 `@`真实工程文件候选绑定；Computer Use输入/按键与桌面合成截图取证，未附加个人IDE验收Agent。原DeepSeek选择恢复，revision13→15，其它配置字段hash一致；候选补验未更改模型，测试标签/草稿已清空；当前启动日志ERROR与QualLens异常栈均为0，不代替真机日志或长时稳定性 |
+| 签名真机 | 经用户授权生成本机调试签名，build/run均退出0；HAP`25dbf02cd940dd61680eed8937e22ac2aa326f114cbc2ce292921759ff5cd8c6`在HBN-AL80/API26安装启动；原工程签名配置字节恢复一致 |
+| 最终HAP关键路径 | Web local/sessionStorage假值与token脱敏、16节点DOM、真实网页日志及HTTP404/连接拒绝转发、6条Web资源摘要、冷启动后扩展首个快照成功、1000ms性能采样及内存缺失显示均有截图/布局 |
+| 设备身份边界 | 最终HAP消费构建的HAR为`a1ea7624f309931fed990d97869a76df231f5676514259c37bb4261eb9643070`，与最终发行HAR归档不同；设备证据绑定HAP/消费HAR/源码，不声称加载相同归档字节。早期175%字体/横屏、首次扩展失败重试属于各自旧HAP |
+| 日志 | crash查询明确未找到当前bundle故障；E级有界查询仅返回准备请求，无正文，不能声明零错误。早期有重复AceStateMgmt及Chromium错误，当前完整错误日志仍需补齐 |
+| 论坛再分发 | 2026-11-10项目负责人确认官方已同意公开再分发；保留六篇全文、来源/hash及版权说明，不再要求书面授权或列为阻断项。文档与补验收据记录确认来源；既有发行物未重打包，本轮未对外发布 |
+
+候选补验另存 `personal-host-completion-20261110.json` 与10份成功路径截图；原156份证据文件hash复核一致，保留旧收据的当时状态。仅主窗口截图不含独立弹层，桌面合成截图已补齐显示证据；本轮无需修改插件源码。`pnpm check`与`git diff --check`复核通过。
+
+剩余：完整尺寸/字体/主题与IME/读屏、API20运行、可归因功耗、FD申请栈、服务卡片真机内容渲染、rawheap/Profiler及8MiB因果预算、独立复核和真实提审材料。本节仅补齐所列开发验证，不重绑历史全量UI证据，不解除官方整体验收缺口。
+
+## 2026-11-10 项目定向上架检测优化
+
+判定依据改为本次实际读取的代码、配置与材料：未触发规则不生成符合或缺失结论，也不进入覆盖分母；人工子项按具体业务分支筛选。三类结果保留问题说明、整改建议、证据与来源，候选和未核验分别标记。原IDE入口、`/appgallery`、CLI与Hvigor调用保留，旧报告仍可阅读和导出。
+
+| 验证项 | 命令/证据 | 结果与边界 |
+| --- | --- | --- |
+| 上架专项 | `pnpm test appgallery.mjs`，随最终`pnpm test:all`执行 | 33/33；新增13个场景，覆盖实际触发、三类分区、权限、多模块、材料、评论/语法失败、具体人工分支、元服务账号、分母与旧报告 |
+| 全量回归 | `pnpm test:all` | 24入口全部退出0；深度分析/治理各3个条件用例因未提供额外实测参数跳过，不计作通过。CLI15/15，空目录旧断言适配为零业务触发并保留真实工程读取缺口 |
+| 原生UI与构建 | `node scripts/gradle.mjs validateNativeComponents pluginZip validationHostTools validateBundleResources` | 通过；三类筛选、搜索/空状态/分批、整改详情、260/460/920与100/125/150%双主题布局。修复动态文本光标自动滚离摘要；保留既有宿主API废弃和原生访问警告 |
+| 当前包宿主 | `pnpm test:host --live-host --appgallery`；`QUALLENS_HOST_LOCALE=zh pnpm test:host --live-host --appgallery` | EN/ZH均PASS；三类结果、必要缺失说明、筛选/搜索/展开、真实源码定位与JSON/Markdown/SARIF/清单导出；两轮idea.log ERROR均0。用原生组件动作与绘制取证，不等于物理输入/读屏 |
+| 当前包身份 | 两轮`package.json`与`evidence.json` | ZIP `03f065aa4ee5e6b3bbe20225d14f4cfd5eba958b03a46eb28b3accc641c8cc4b`；验证JAR `b2ede7d13d18669a5e830655162a9948293a32011dc4c66581b7e3e4e6f9cefb`；DevEco26.0.0.821 / build261.23567.138.36.2600821 |
+| 工程规范 | `pnpm check`、`git diff --check` | 通过；宿主临时Agent配置/曝光台账由验证脚本恢复；仅恢复已核对的ohpm锁文件副作用，不覆盖用户已有改动 |
+
+工作区证据目录：`../appgallery-targeted-validation-20261110/`。唯一工程的本轮快照触发9条规则，符合2项、不符合及候选5项、缺失26项；5项均为启发式候选，不能写成确认违规。报告中的锁文件身份保留测试当时状态，锁文件恢复后归档只读，不复用为新的工程输入身份。
+
+本轮只验证定向检测与原生报告交互，未执行真实AGC提审、现场人工合规核验、个人IDE新包安装或设备复验。既有设备、独立评测和整体交付缺口保持原结论。
+
+## 2026-11-10 记忆、规则、模型与对话优化
+
+工程记忆增加来源、问题/显式文件匹配与分层预算；历史报告按任务去重、区分发现和报告频次，源码变化停止采用。普通对话与 Agent 共用系统开发约定，参考记忆保持数据语义。记忆页分区重构，模型采用统一提供商下拉与滚动表单，保存及连接测试回调绑定模态状态；对话为右侧浅蓝圆角输入与无底色回答，身份/步骤/缺口折叠，词内下划线保持原文。
+
+| 验证项 | 结果与边界 |
+| --- | --- |
+| 当前 ZIP | `05f2174631642e5ccc6e17a8884fa49755e09b27cd0635dec236bdf995ae344d`；DevEco26.0.0.821 / build261.23567.138.36.2600821 |
+| 源码与回归 | `pnpm check`、`pnpm test:all`通过，24入口；记忆17/17、候选10/10、Runtime24/24、CLI15/15、提供商6/6；流式19项通过、1项真实DeepSeek跳过 |
+| 原生与构建 | `validateConversation validateNativeComponents validateModelMigration validateBridgeConfig pluginZip`通过；260/460/920与100/125/150%双主题源码布局，配置事务和兼容保留 |
+| EN/ZH宿主 | `host-tools.mjs --live-host --appgallery --ui-refinement`各一轮PASS，取消/保存/滚轮/单次modal probe及普通对话实际上下文通过，两轮ERROR/SEVERE/FATAL均0 |
+| 宿主流式 | `host-stream.mjs --live-host`刷新、结果替换、审批、取消4/4；四张当前组件树截图成功保存，ERROR/SEVERE/FATAL为0。方法为合成Agent任务，不证明真实远端模型 |
+| 证据 | 工作区 `../memory-refinement-validation-20261110/`，63份文件及其哈希、当前ZIP身份单独登记；旧截图不重绑此包 |
+
+验证工程既有候选缓存返回EVOLUTION_CORRUPT，原件保留且停止采用；专项回归验证新候选流程。匹配为本地词项与文件身份，不能宣称语义召回或模型准确率提升。任意远端服务商、Anthropic、表单密钥、图片及可配置最大输出token未开放；个人安装、API20设备、真实远端模型与Previewer最终渲染未验。既有官方验收和整体交付缺口不由本次开发回归解除。

@@ -1,5 +1,5 @@
-import { stableHash, validateToolDescriptor, toolValidators, type ToolDescriptor, type ToolResult, type ActionIdentity, type Evidence } from '@quallens/contracts';
-import { redactValue } from '../providers/decision.js';
+import { stableHash, validateToolDescriptor, toolValidators, type ToolDescriptor, type ToolResult, type ActionIdentity, type Evidence, type ArtifactReference, type ProviderConfig } from '@quallens/contracts';
+import { redactSecretsValue, redactValue } from '../providers/decision.js';
 import { cancellable, limited } from '../context/bounds.js';
 import type { ApprovalPolicy, ApprovalRequest } from '../policy/approval.js';
 import type { ResourceLocks, ResourceLease } from '../storage/locks.js';
@@ -12,6 +12,11 @@ export interface ToolOutput {
   data: unknown; status?: 'completed' | 'incomplete' | 'failed' | 'cancelled'; missing?: string[]; citationIds?: string[];
   exitCode?: number | null; truncated?: boolean;
   evidence?: Evidence[];
+  artifacts?: ArtifactReference[];
+}
+/** 仅宿主提供；不属于公共工具参数或模型工具 schema。 */
+export interface AppGalleryExecutionContext {
+  modelPolicy: 'none' | 'optional' | 'required'; provider?: ProviderConfig; configRevision?: number;
 }
 export type ToolHandler = (args: Record<string, unknown>, signal: AbortSignal) => Promise<ToolOutput> | ToolOutput;
 export type ToolBinding = Pick<ActionIdentity, 'projectRoot' | 'targets' | 'executableHash' | 'configRevision'> & {
@@ -21,6 +26,7 @@ export interface ToolRegistryOptions {
   policy?: ApprovalPolicy; locks?: ResourceLocks; onApproval?: (request: ApprovalRequest) => void;
   artifacts?: ArtifactStore; journal?: ThreadJournal;
   analysis?: AnalysisExecutor;
+  appgallery?: AppGalleryExecutionContext;
   /** none 表示本次会话只做确定性分析；内置工具不得读取模型凭据或启用默认远端模型。 */
   modelPolicy?: 'none' | 'default';
   developmentRoot?: string;
@@ -97,11 +103,11 @@ export class ToolRegistry {
         bounded.throwIfAborted();
         const output = await tool.handler(accepted, bounded);
         tool.validate.output(output.data);
-        const data = redactValue(output.data);
+        const data = redactSecretsValue(output.data);
         if (this.options.developmentRoot) await markDevelopmentExposure(this.options.developmentRoot, developmentHashes(output.data));
         const text = JSON.stringify(data);
         if (typeof text !== 'string' || Buffer.byteLength(text) > tool.descriptor.outputLimit) throw Error('TOOL_OUTPUT_LIMIT');
-        const artifacts = this.options.artifacts ? [await this.options.artifacts.put(text)] : [];
+        const artifacts = [...(this.options.artifacts ? [await this.options.artifacts.put(text)] : []), ...(output.artifacts ?? [])];
         const finished = { ...result, data, artifacts, evidence: output.evidence ?? [],
           exitCode: output.exitCode ?? null, truncated: output.truncated ?? text.length > 12000,
           status: output.status ?? 'completed', missing: output.missing ?? [] } satisfies ToolResult;

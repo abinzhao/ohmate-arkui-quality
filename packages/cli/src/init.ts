@@ -28,6 +28,9 @@ export async function initCommand(command: Command, host: CliHost, terminal: Ter
   const modules = command.options['kit-modules'];
   const kitModules = typeof modules === 'string'
     ? String(modules).split(',').map(value => value.trim()).filter(Boolean) : undefined;
+  // 空列表在接入语义里表示“仅移除 Kit”；避免分隔符误输入触发破坏性计划。
+  if (kitModules !== undefined && kitModules.length === 0)
+    throw Error('CLI_ARGUMENT: --kit-modules 需要模块名；仅移除 Kit 请使用 --action remove');
   const api = plugin(host);
   const plan = await api.integrationPlan(host.root, {
     action, product, kitModules, packageRoot: host.resources.resources
@@ -43,6 +46,8 @@ export async function initCommand(command: Command, host: CliHost, terminal: Ter
   };
   if (command.options.apply !== true)
     return outcome(summary, 'requiresApproval', 'REQUIRES_APPROVAL', ['需要 --apply 并在真实 TTY 中批准']);
+  if (!terminal.interactive)
+    return outcome(summary, 'requiresApproval', 'REQUIRES_APPROVAL', ['需要真实 TTY 才能执行；计划已返回，未修改工程']);
   const expected = typeof command.options['plan-hash'] === 'string' ? String(command.options['plan-hash']) : undefined;
   if (expected && expected !== plan.planHash) throw Error('INIT_PLAN_CHANGED');
   await confirm(terminal, approvalRequest(host.root, plan.files.map(file => path.resolve(host.root, file.path)),

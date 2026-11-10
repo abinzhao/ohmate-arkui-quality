@@ -7,6 +7,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextArea
 import io.quallens.bridge.BridgeRequest
+import io.quallens.bridge.Protocol
 import io.quallens.service.QualLensProjectService
 import java.util.concurrent.TimeUnit
 import javax.swing.JOptionPane
@@ -91,6 +92,8 @@ class RuntimePagesController(private val service: QualLensProjectService, privat
             ApplicationManager.getApplication().invokeLater {
                 if (disposed || current != generation || target != next) return@invokeLater
                 request = null
+                // 展示目录会同步请求首条详情；先释放当前目标，避免清掉新一代读取。
+                target = null
                 if (failure != null) {
                     service.bridge.cancel(pending.id)
                     val message = failure.cause?.message ?: failure.message ?: "Runtime failed"
@@ -100,7 +103,7 @@ class RuntimePagesController(private val service: QualLensProjectService, privat
                         Target.RULES -> { panel.preferences.idle(); panel.preferences.status(message) }
                     }
                 } else when (next) {
-                    Target.KNOWLEDGE -> panel.knowledge.showResult(result)
+                    Target.KNOWLEDGE -> panel.knowledge.showResult(display(result))
                     Target.EVOLUTION -> {
                         panel.evolution.loading(false, "")
                         if (result.has("candidates")) panel.evolution.showCatalog(result)
@@ -108,8 +111,35 @@ class RuntimePagesController(private val service: QualLensProjectService, privat
                     Target.RULES -> { panel.preferences.idle(); panel.preferences.showDefaultRules(result) }
                 }
                 if (preview != null) showPlan(operation, result, preview)
-                target = null
             }
+        }
+    }
+    /** 审核规则目录不是知识文档；投影为同一只读 Markdown 页面。 */
+    private fun display(result: JsonObject): JsonObject {
+        val data = result.getAsJsonObject("toolResult")?.getAsJsonObject("data")
+            ?: result.takeIf { it.has("rules") }
+            ?: return result
+        val rules = data.getAsJsonArray("rules") ?: return result
+        val text = buildString {
+            append("# 上架审核规则\n\n")
+            append("共 ").append(data.get("total")?.asInt ?: rules.size()).append(" 项；仅本地线索，不替代华为审核。\n\n")
+            rules.forEach { item ->
+                val rule = item.asJsonObject
+                append("## ").append(rule.get("id")?.asString ?: "").append(" · ")
+                    .append(rule.get("title")?.asString ?: "").append("\n\n")
+                rule.get("clause")?.asString?.takeIf { it.isNotBlank() }?.let { append("- 条款：").append(it).append("\n") }
+                rule.get("severity")?.asString?.takeIf { it.isNotBlank() }?.let { append("- 严重度：").append(it).append("\n") }
+                rule.get("applicability")?.asString?.takeIf { it.isNotBlank() }?.let { append("- 适用：").append(it).append("\n") }
+                append("\n")
+            }
+        }
+        val lines = text.count { it == '\n' } + 1
+        return JsonObject().apply {
+            addProperty("text", text)
+            addProperty("source", WorkbenchText.text("上架审核规则目录", "AppGallery review rules"))
+            addProperty("sourceHash", Protocol.hash(text))
+            addProperty("startLine", 1); addProperty("endLine", lines); addProperty("totalLines", lines)
+            addProperty("versionScope", data.get("version")?.asString ?: "")
         }
     }
     private fun showPlan(operation: String, result: JsonObject, preview: String) {

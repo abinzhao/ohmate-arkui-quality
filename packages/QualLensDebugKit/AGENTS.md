@@ -4,6 +4,7 @@
 
 - 本目录是仓库内唯一的 HarmonyOS 集成验证工程，采用 Stage 模型；产品 HAR 为 `@quallens/debug-kit`、版本0.1.0、公开入口 `debugkit/Index.ets`。
 - 工程标记为 `build-profile.json5`、`oh-package.json5`、`hvigorfile.ts`、`AppScope/app.json5`；`debugkit` 的 srcPath 为 `./debugkit`、类型 har，`entry` 的 srcPath 为 `./entry`、类型 entry，目标均为 default。
+- 根配置另登记 `largefixture`（`./largefixture`，HAR），由 `large:generate` 维护，用于大型工程分析与构建夹具；无三方依赖，不作为可运行产品入口。
 - default 产品 target API26、compatible API20（6.0.0(20)）、HarmonyOS，debug/release 两种构建模式；模块采用 Stage。根工程没有签名配置。
 - AppScope bundleName 为 `io.quallens.quality.validation`，与历史临时 Demo 隔离。`entry` 是仅面向 phone 的持久消费与故障实验 HAP，启动 Ability 为 `EntryAbility`，首屏 `pages/Index`，使用 HDS Navigation 管理详情、Web、隐藏入口和 FaultLab。
 - 根 Hvigor 使用仓库生成的 `build/node/hvigor-plugin.cjs`；`debugkit` 使用 harTasks，`entry` 使用 hapTasks。`entry` 通过 `file:../debugkit` 消费 HAR。
@@ -26,13 +27,14 @@
 - 生命周期与初始化串行；未启用采集不查询 RuntimeInfo，首次启用读取，恢复复用快照，显式刷新重新读取，销毁后的迟到结果不发布。
 - PlatformStorage 提供独立 Preferences、原子文件及登记的 RDB/V1/V2 适配器；作用域单运行时拥有，清理只处理自身未提交文件，异常向调用边界传播。
 - HAR 不声明网络权限，消费者负责 INTERNET 和功能所需权限；本工程 `entry` 显式声明 INTERNET 与 `GET_NETWORK_INFO`，并以 `networkInfoPermission: true` 传入 `createDebugKit`。缺少授权时 RuntimeInfo 明确标记网络类型未知，不猜测。`entry` 关闭系统备份（`allowToBackupRestore: false`），调试数据不进入备份或跨设备恢复。Native 能力按首次使用 lazy 加载，遵守当前 SDK API/版本边界。
+- `entry` 的本机 Web 验证页显式开启 `domStorageAccess(true)`，用于 localStorage/sessionStorage 假数据与脱敏验证；Web 调试转发仍由用户在面板启用，不自动授权任意脚本。
 - SessionJournal 保存当前/上一会话，默认2秒批量落盘；SystemFaultCollector 交叉匹配真实 APP_CRASH 的 session/build/bundle/time，缺少身份不推断关联。
 - 问题包仅 schema1 字段，拒绝未知/缺失字段、版本/身份/hash错误；ZIP16MiB、单附件8MiB、解压32MiB、最多32项，导入由系统 Picker 显式选择。
 - 原始 Heap 以 HAP 作用域命名，最多3份/每份32MiB，空闲不足64MiB拒绝；API24+使用双参数 dumpJsHeapData，API20–23使用单参数。超限拒绝不等于成功导出。
 - Heap 另存仅接受本作用域自产有效快照，确认后通过系统 Picker 以64KiB块复制最多32MiB，取消/失败关闭文件；普通问题包限额不扩大。
 - Performance 定时任务可取消，后台/销毁释放订阅；recordTiming 为明确名称和0–24小时有限耗时，最多100项，不能冒充系统冷启动耗时。
 - Performance 保留跨采样窗口的上一绘制回调，忽略重复/倒退时间戳；生命周期切换重置回调基准，成功采样恢复采集状态。系统事件订阅包含启动、卡顿、CPU高负载、功耗和资源超限；展示收到时间和原始字段，不推断会话关联。
-- Performance 新增总 PSS/VSS/Native PSS/RSS/Shared/Private/VM总量/Native heap/图形/系统可用/应用上限/电池/GC；按 API 级别门控，缺失为 -1；PSS 5 秒、GC 5 秒、重指标/图形/电池 30 秒独立节拍；TaskPool 采样的墙钟耗时不作为主线程 5% 预算（`PerformanceAdapter.blocking=false`），主线程阻塞型适配器仍按预算降频；`onMemoryLevel` 只记录 memory-pressure 事件，不自动 dump 或判定泄漏。
+- Performance 新增总 PSS/VSS/Native PSS/RSS/Shared/Private/VM总量/Native heap/图形/系统可用/应用上限/电池/GC；按 API 级别门控，缺失为 -1；应用 RSS 上限只接受转换为字节后可精确表示的正整数，非正值或超出安全整数范围保持未知；PSS 5 秒、GC 5 秒、重指标/图形/电池 30 秒独立节拍；TaskPool 采样的墙钟耗时不作为主线程 5% 预算（`PerformanceAdapter.blocking=false`），主线程阻塞型适配器仍按预算降频；`onMemoryLevel` 只记录 memory-pressure 事件，不自动 dump 或判定泄漏。
 - Overlay 未启用采集不自动打开面板，后台/隐藏页/销毁隐藏入口；全局 Builder 根透明命中，入口与面板使用 BLOCK_HIERARCHY，业务返回需转发给 Overlay。
 - Overlay 按 onAreaChange 的挂载区域换算窗口避让；二级页隐藏系统标题栏、由面板自绘页头，不再依赖 `enableComponentSafeArea`。Scroll 顶部对齐并保留各页位置；环境回调在原 UIContext 更新，销毁按 ID 注销。
 - HAR 外壳默认占满宿主可用高度，提供 24vp 顶部圆角、单一 48vp 页头与 O 标识；不提供抓手、密度切换或全屏按钮。首页页头显示“调试面板”和环境，子页页头左侧变为返回（`quallens.page.back`）并显示动态标题/副题，页级筛选（`quallens.page.filter`）与“另存”入口只在适用时出现，关闭按钮 `quallens.close` 常驻。首页状态卡显示真实采集状态、当前环境、事件/体积、会话/构建/设备，并按“环境与请求 / 运行观察 / 工具与资料”组织十模块；有扩展时追加“自定义”组。模块行使用 31vp 图标、标题/副题省略、真实计数 badge 与箭头。数值缺失显示“—”，不补造；重启类操作只声明生效时机。网络、数据、Web 与扩展模块的数据源由宿主适配器/登记/注入/注册提供，模块副标题必须标注该依赖，未接入时保持说明而非伪造成可用。模块详情页仍使用既有真实控件，原型化视觉迁移未覆盖的页面不得写成已完成。

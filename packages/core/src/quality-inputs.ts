@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { contentHash, type TextSnapshot } from '@quallens/contracts';
+import { contentHash, stableHash, type TextSnapshot } from '@quallens/contracts';
 
 export interface QualityOptions {
   maxStateConsumers?: number;
@@ -11,16 +11,17 @@ export interface QualityOptions {
   maxFiles?: number;
   maxEntries?: number;
   maxBytes?: number;
+  maxTextBytes?: number;
 }
 export interface QualityLimits {
   maxStateConsumers: number; maxArchiveBytes: number; requiredLocales: string[];
-  maxFiles: number; maxEntries: number; maxBytes: number;
+  maxFiles: number; maxEntries: number; maxBytes: number; maxTextBytes: number;
 }
 export function qualityLimits(options: QualityOptions = {}): QualityLimits {
   const limits: QualityLimits = { maxStateConsumers: 8, maxArchiveBytes: 10 * 1024 * 1024,
-    requiredLocales: [], maxFiles: 5000, maxEntries: 20000, maxBytes: 32 * 1024 * 1024, ...options };
+    requiredLocales: [], maxFiles: 5000, maxEntries: 20000, maxBytes: 32 * 1024 * 1024, maxTextBytes: 1024 * 1024, ...options };
   for (const [key, ceiling] of Object.entries({ maxStateConsumers: 10000, maxArchiveBytes: 1024 * 1024 * 1024,
-    maxFiles: 5000, maxEntries: 20000, maxBytes: 32 * 1024 * 1024 })) {
+    maxFiles: 5000, maxEntries: 20000, maxBytes: 32 * 1024 * 1024, maxTextBytes: 4 * 1024 * 1024 })) {
     const value = limits[key as keyof QualityLimits];
     if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > ceiling) throw Error(`LIMIT: ${key}`);
   }
@@ -59,7 +60,7 @@ export function validateSnapshots(files: TextSnapshot[], maxBytes = 32 * 1024 * 
 }
 export interface QualityInputFile {
   file: string; revision: string; contentHash: string; bytes: number;
-  kind: 'text' | 'archive'; origin: 'snapshot' | 'disk';
+  kind: 'text' | 'archive' | 'directory'; origin: 'snapshot' | 'disk';
 }
 /** No traversal through symlinks; directory handles bound enumeration even for very large directories. */
 export class QualityReader {
@@ -111,7 +112,9 @@ export class QualityReader {
     }
     return true;
   }
-  async read(relative: string, required = false, archive = false): Promise<Buffer | undefined> {
+  async read(relative: string, required = false, archive = false,
+    maxFileBytes = archive ? this.limits.maxBytes : this.limits.maxTextBytes): Promise<Buffer | undefined> {
+    if (!Number.isSafeInteger(maxFileBytes) || maxFileBytes < 1 || maxFileBytes > 32 * 1024 * 1024) throw Error('LIMIT: maxFileBytes');
     checkCancelled(this.signal);
     if (this.stopped || this.seen.has(relative)) return;
     this.seen.add(relative);
@@ -128,7 +131,7 @@ export class QualityReader {
       } else await this.guarded(relative);
       if (override) {
         const buffer = Buffer.from(override.text);
-        if (buffer.length > 1024 * 1024) throw Error('SIZE');
+        if (buffer.length > maxFileBytes) throw Error('SIZE');
         if (!this.reserve(relative, buffer.length)) return;
         this.bytes += buffer.length;
         this.files.push(override);
@@ -139,7 +142,7 @@ export class QualityReader {
       const handle = await fs.open(path.join(this.root, relative), constants.O_RDONLY | constants.O_NOFOLLOW);
       try {
         const before = await handle.stat();
-        if (!before.isFile() || before.size > (archive ? this.limits.maxBytes : 1024 * 1024)) throw Error('SIZE');
+        if (!before.isFile() || before.size > maxFileBytes) throw Error('SIZE');
         if (!this.reserve(relative, before.size)) return;
         // Read a bounded buffer rather than readFile, which can grow with a concurrently appended file.
         const buffer = Buffer.alloc(before.size + 1);
@@ -201,6 +204,32 @@ export class QualityReader {
     } catch (e) {
       checkCancelled(this.signal);
       this.missingInput(relative, '资源目录无法读取或为符号链接', 'Resource directory is unavailable or is a symbolic link');
+    }
+  }
+  /** 显式素材目录只列一层；目录成员身份也进入重验，不递归扫描未知内容。 */
+  async directoryEntries(relative: string, limit = 200): Promise<{ name: string; type: 'file' | 'other' }[] | undefined> {
+    checkCancelled(this.signal);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) throw Error('LIMIT: directoryEntries');
+    try {
+      const target = await this.guarded(relative);
+      if (!(await fs.lstat(target)).isDirectory()) return;
+      const entries: { name: string; type: 'file' | 'other' }[] = [];
+      const directory = await fs.opendir(target);
+      for await (const entry of directory) {
+        checkCancelled(this.signal);
+        if (entries.length >= limit) {
+          this.missingInput(relative, `素材目录超过${limit}项，截断`, 'Material directory truncated'); break;
+        }
+        entries.push({ name: entry.name, type: entry.isFile() ? 'file' : 'other' });
+      }
+      entries.sort((a, b) => a.name.localeCompare(b.name));
+      this.directories.add(relative);
+      if (this.reserve(relative, 0)) this.identities.push({ file: relative, revision: 'directory-members',
+        contentHash: stableHash(entries), bytes: 0, kind: 'directory', origin: 'disk' });
+      return entries;
+    } catch {
+      checkCancelled(this.signal);
+      this.missingInput(relative, '素材目录或文件无法读取，符号链接已排除', 'Material directory unavailable or symbolic link');
     }
   }
 }

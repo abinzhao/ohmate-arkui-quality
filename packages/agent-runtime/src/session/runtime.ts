@@ -47,12 +47,14 @@ export class ProjectRuntime {
     const input = structuredClone(raw);
     const done = Promise.resolve().then(async () => {
       const root = await this.assertProject(input.projectRoot);
-      const memory = await new ProjectMemory(root).resolve(input.snapshots);
+      const memory = await new ProjectMemory(root).resolve(input.snapshots, undefined,
+        { prompt: input.prompt, files: input.snapshots?.map(s => s.file) });
       const { userContext, ...memorySnapshot } = memory;
       // A saved-context adapter passes no text. Direct callers may still supply explicit per-request context.
       input.userContext = { ...userContext, ...input.userContext };
       input.memorySnapshot = memorySnapshot;
       const prepared = await prepareInput(input);
+      options.signal?.throwIfAborted(); control.signal.throwIfAborted();
       const lease = await new ResourceLocks(root).acquire(['agent-turn'], control.signal);
       let journal: ThreadJournal | undefined;
       try {
@@ -68,6 +70,8 @@ export class ProjectRuntime {
         await journal.append('turn-start', { inputHash: identity.inputHash, inputArtifact,
           model: options.modelSnapshot ?? null, memory: memorySnapshot, policy: 'registered-tools-only-v1' });
         await journal.checkpoint({ status: 'running', phase: 'context' });
+        options.signal?.throwIfAborted(); control.signal.throwIfAborted();
+        options.onAccepted?.(structuredClone(control.identity));
         await markDevelopmentExposure(root, developmentHashes({ ...prepared, inputHash: identity.inputHash }));
         const result = await runAgent(prepared, { ...options, control,
           tools: { ...options.tools, artifacts, journal, policy, developmentRoot: root, locks: new ResourceLocks(root) } });

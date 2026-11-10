@@ -516,6 +516,7 @@ internal object WorkbenchKit {
         "structure" -> text("结构", "Structure")
         "state" -> text("状态", "State")
         "attribute" -> text("属性", "Attribute")
+        "compliance" -> text("合规", "Compliance")
         "component" -> text("组件", "Component")
         "function", "method" -> text("方法", "Method")
         "page" -> text("页面", "Page")

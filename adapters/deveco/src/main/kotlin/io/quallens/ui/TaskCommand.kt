@@ -6,7 +6,7 @@ data class TaskCommand(val action: String, val file: String? = null, val prompt:
     companion object {
         val choices = linkedMapOf("工程扫描" to "/scan project", "当前文件" to "/scan current",
             "组件用法" to "/docs", "分析故障" to "/crash", "工程配置" to "/context",
-            "质量接入" to "/integration", "构建检查" to "/build", "问答分析" to "/ask",
+            "质量接入" to "/integration", "构建检查" to "/build", "上架审核" to "/appgallery",
             "取消任务" to "/cancel", "重新执行" to "/retry")
         fun completion(text: String, caret: Int): CompletionToken? {
             val end = caret.coerceIn(0, text.length)
@@ -43,34 +43,135 @@ data class TaskCommand(val action: String, val file: String? = null, val prompt:
                 "/integration" -> "integration"
                 "/build" -> "build"
                 "/crash" -> "crash"
+                "/appgallery" -> "appgallery"
                 "/cancel" -> "cancel"
                 "/retry" -> "retry"
                 else -> error("未知命令；输入 / 选择任务，或直接输入问题进行分析")
             }
             return TaskCommand(action, file)
         }
+        /** 仅候选选择的文件才有引用语义；聊天中的邮箱与 @ 提及保持原文。 */
+        fun parseDraft(text: String, boundFile: String?): TaskCommand {
+            val trimmed = text.trim()
+            val command = if (boundFile != null) {
+                require(validReference(boundFile)) { "引用文件路径无效" }
+                val suffix = " @\"$boundFile\""
+                require(trimmed.endsWith(suffix)) { "请选择 @ 文件并等待引用加载完成" }
+                trimmed.removeSuffix(suffix).trim()
+            } else trimmed
+            val parsed = if (!command.startsWith('/') || command.startsWith("/ask ")) {
+                val prompt = command.removePrefix("/ask ").trim()
+                require(prompt.isNotEmpty() && prompt.length <= 16000 && '\u0000' !in prompt) { "请输入问题，最多16000字符" }
+                TaskCommand("agent", prompt = prompt)
+            } else {
+                require(!Regex("""(?:^|\s)@""").containsMatchIn(command)) { "请通过 @ 候选绑定文件" }
+                parse(command)
+            }
+            return parsed.copy(file = boundFile)
+        }
         fun escape(text: String) = text.replace("&", "&amp;").replace("<", "&lt;")
             .replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")
         /** 原生只读子集：不加载图片、不激活链接、不执行原始 HTML。 */
         fun markdown(text: String): String {
-            var code = false
-            val body = buildString {
-                val paragraph = ArrayList<String>()
-                fun flush() {
-                    if (paragraph.isNotEmpty()) { append("<p>${paragraph.joinToString("<br>")}</p>"); paragraph.clear() }
+            val lines = text.lines()
+            val body = StringBuilder()
+            val paragraph = ArrayList<String>()
+            var listTag: String? = null
+            var fence: String? = null
+            var quoted = false
+            fun flush() {
+                if (paragraph.isNotEmpty()) {
+                    body.append("<p>${paragraph.joinToString("<br>") { markdownInline(it) }}</p>")
+                    paragraph.clear()
                 }
-                text.lines().forEach { line ->
-                    if (line.startsWith("```")) { flush(); append(if (code) "</pre>" else "<pre>"); code = !code }
-                    else if (code) append(escape(line) + "\n")
-                    else if (line.isBlank()) flush()
-                    else if (line.startsWith("#")) { flush(); append("<h2>${escape(line.trimStart('#', ' '))}</h2>") }
-                    else if (line.startsWith("- ")) { flush(); append("<p>• ${escape(line.removePrefix("- "))}</p>") }
-                    else paragraph.add(escape(line))
-                }
-                flush()
-                if (code) append("</pre>")
             }
+            fun closeList() { listTag?.let { body.append("</$it>") }; listTag = null }
+            fun closeQuote() { if (quoted) body.append("</blockquote>"); quoted = false }
+            fun cells(line: String) = line.trim().removePrefix("|").removeSuffix("|")
+                .split(Regex("(?<!\\\\)\\|")).map { it.trim().replace("\\|", "|") }
+            var index = 0
+            while (index < lines.size) {
+                val line = lines[index++]
+                val trimmed = line.trimStart()
+                val marker = Regex("^(`{3,}|~{3,})(.*)$").find(trimmed)
+                if (fence != null) {
+                    if (marker != null && marker.groupValues[1].first() == fence.first() &&
+                        marker.groupValues[1].length >= fence.length && marker.groupValues[2].isBlank()) {
+                        body.append("</pre>"); fence = null
+                    } else body.append(escape(line)).append('\n')
+                    continue
+                }
+                if (marker != null) {
+                    flush(); closeList(); closeQuote()
+                    fence = marker.groupValues[1]; body.append("<pre>"); continue
+                }
+                if (line.isBlank()) { flush(); closeList(); closeQuote(); continue }
+                if (index < lines.size && line.contains('|') && cells(lines[index]).all { Regex(":?-{3,}:?").matches(it) }) {
+                    flush(); closeList(); closeQuote()
+                    body.append("<table><tr>")
+                    val headers = cells(line)
+                    headers.forEach { body.append("<th>${markdownInline(it)}</th>") }
+                    body.append("</tr>"); index++
+                    while (index < lines.size && lines[index].contains('|') && lines[index].isNotBlank()) {
+                        val values = cells(lines[index++]); body.append("<tr>")
+                        headers.indices.forEach { body.append("<td>${markdownInline(values.getOrElse(it) { "" })}</td>") }
+                        body.append("</tr>")
+                    }
+                    body.append("</table>"); continue
+                }
+                if (trimmed.startsWith(">")) {
+                    flush(); closeList()
+                    if (!quoted) { body.append("<blockquote>"); quoted = true }
+                    body.append("<p>${markdownInline(trimmed.removePrefix(">").trimStart())}</p>"); continue
+                }
+                closeQuote()
+                val heading = Regex("^(#{1,6})\\s+(.+?)\\s*#*\\s*$").find(trimmed)
+                val item = Regex("^(?:([-+*])\\s+|\\d+[.)]\\s+)(.*)$").find(trimmed)
+                when {
+                    heading != null -> {
+                        flush(); closeList()
+                        val level = heading.groupValues[1].length
+                        body.append("<h$level>${markdownInline(heading.groupValues[2])}</h$level>")
+                    }
+                    Regex("^(?:-{3,}|\\*{3,}|_{3,})$").matches(trimmed) -> {
+                        flush(); closeList(); body.append("<hr>")
+                    }
+                    item != null -> {
+                        flush()
+                        val tag = if (item.groupValues[1].isEmpty()) "ol" else "ul"
+                        if (listTag != tag) { closeList(); body.append("<$tag>"); listTag = tag }
+                        val value = item.groupValues[2].replace(Regex("^\\[ \\] "), "☐ ")
+                            .replace(Regex("^\\[[xX]\\] "), "☑ ")
+                        body.append("<li>${markdownInline(value)}</li>")
+                    }
+                    else -> { closeList(); paragraph.add(line) }
+                }
+            }
+            flush(); closeList(); closeQuote()
+            if (fence != null) body.append("</pre>")
             return "<html><body>$body</body></html>"
+        }
+        private fun markdownInline(text: String, depth: Int = 0): String {
+            if (depth > 3) return escape(text)
+            val tokens = Regex("`([^`]+)`|\\*\\*(.+?)\\*\\*|(?<![\\p{L}\\p{N}_])__(.+?)__(?![\\p{L}\\p{N}_])|" +
+                "\\*([^*]+)\\*|(?<![\\p{L}\\p{N}_])_([^_]+)_(?![\\p{L}\\p{N}_])|!?\\[([^\\]]*)\\]\\([^)]*\\)")
+            return buildString {
+                var offset = 0
+                tokens.findAll(text).forEach { match ->
+                    append(escape(text.substring(offset, match.range.first)))
+                    val groups = match.groupValues
+                    when {
+                        groups[1].isNotEmpty() -> append("<code>${escape(groups[1])}</code>")
+                        groups[2].isNotEmpty() || groups[3].isNotEmpty() ->
+                            append("<strong>${markdownInline(groups[2].ifEmpty { groups[3] }, depth + 1)}</strong>")
+                        groups[4].isNotEmpty() || groups[5].isNotEmpty() ->
+                            append("<em>${markdownInline(groups[4].ifEmpty { groups[5] }, depth + 1)}</em>")
+                        else -> append(escape(groups[6]))
+                    }
+                    offset = match.range.last + 1
+                }
+                append(escape(text.substring(offset)))
+            }
         }
     }
 }

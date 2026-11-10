@@ -1,5 +1,6 @@
 import { contentHash, CORE_VERSION, type QualityRun } from '@quallens/contracts';
-import { executeTask, finalizeTask, KnowledgeIndex, analyzeDiagnostics, crash, projectContext, discoverFiles, queryFaultRules } from '@quallens/core';
+import { executeTask, finalizeTask, projectTaskReport, KnowledgeIndex, analyzeDiagnostics, crash, projectContext, discoverFiles, queryFaultRules, queryAppGalleryRules, type AppGalleryData } from '@quallens/core';
+import { redactValue } from '../providers/decision.js';
 import type { PreparedInput } from '../session/input.js';
 import { EvidenceLedger } from '../context/evidence.js';
 import { boundedString } from '../context/bounds.js';
@@ -29,10 +30,11 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
       inputSchema: { type: 'object', additionalProperties: false, properties, required }, outputSchema: {},
       effect: 'read', requiredCapabilities: [], timeoutMs, outputLimit: 1024 * 1024, resourceLocks: [] }, handler);
   if (options.artifacts) add('evidence.read', '按范围读取本轮观察原文；验证产物hash', { callId: stringSchema(128),
-    offset: { type: 'integer', minimum: 0, maximum: 1048576 }, length: { type: 'integer', minimum: 1, maximum: 12000 } },
+    index: { type: 'integer', minimum: 0, maximum: 7 },
+    offset: { type: 'integer', minimum: 0, maximum: 8388608 }, length: { type: 'integer', minimum: 1, maximum: 12000 } },
   ['callId'], async args => {
     if (!options.artifacts) throw Error('ARTIFACT_UNAVAILABLE');
-    const reference = ledger.artifact(args.callId as string), text = await options.artifacts.read(reference);
+    const reference = ledger.artifact(args.callId as string, Number(args.index ?? 0)), text = await options.artifacts.read(reference);
     const offset = Number(args.offset ?? 0), length = Number(args.length ?? 12000);
     if (offset > text.length) throw Error('ARTIFACT_RANGE');
     return { data: { reference, offset, text: text.slice(offset, offset + length), totalCharacters: text.length },
@@ -60,6 +62,40 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
     id: stringSchema(128), sourceHash: stringSchema(64), offset: { type: 'integer', minimum: 0 },
     limit: { type: 'integer', minimum: 1, maximum: 100 }
   }, [], async (args, signal) => ({ data: await queryFaultRules(input.projectRoot, args, signal) }));
+  add('appgallery.rules', '读取上架审核规则、子检查和官方来源；人工项不代表自动检测', {
+    id: stringSchema(64), offset: { type: 'integer', minimum: 0, maximum: 10000 },
+    limit: { type: 'integer', minimum: 1, maximum: 100 }
+  }, [], args => ({ data: queryAppGalleryRules(args) }));
+  add('appgallery.check', '检查上架高频驳回风险与待人工清单；默认仅本地分析，completed不代表审核通过', {
+    metadata: stringSchema(1024), privacyPolicy: stringSchema(1024), portfolio: stringSchema(1024),
+    screenshots: { type: 'array', maxItems: 20, items: stringSchema(1024) }
+  }, [], async (args, signal) => {
+    const trusted = options.appgallery ?? { modelPolicy: 'none' as const };
+    const run = await analyze('appgallery', { ...args, projectRoot: input.projectRoot, product: input.product, ...trusted }, signal);
+    const data = run.data as AppGalleryData;
+    if (!options.artifacts) throw Error('ARTIFACT_REQUIRED: 完整审核报告需要受管产物存储');
+    const reference = await options.artifacts.put(JSON.stringify(redactValue(run)), 8 * 1024 * 1024);
+    const artifacts = [reference];
+    if (Buffer.byteLength(JSON.stringify(run)) < 768 * 1024) {
+      return { ...completeness(run, { ...run, data: { ...data, reportArtifact: reference } }), artifacts };
+    }
+    // 保留完整产物，摘要自身明确为 incomplete；不冒充全量 TaskSpec 或全量报告。
+    const originalTotals = { findings: run.findings.length, evidence: run.evidence.length, scope: run.scope.length,
+      missing: run.missing.length };
+    const findings = run.findings.slice(0, 20);
+    const refs = new Set(findings.flatMap(f => f.evidence));
+    const compact: QualityRun = { ...run, status: 'incomplete', spec: undefined, specHash: undefined, report: undefined,
+      scope: run.scope.slice(0, 40), findings,
+      evidence: run.evidence.filter(e => refs.has(e.id)), missing: [
+        '审核工具观察已截断；完整报告由 reportArtifact 保存，导出与门禁必须读取完整产物', ...run.missing.slice(0, 10)],
+      data: { schemaVersion: 'quallens.appgallery/1.0', reportArtifact: reference, originalTotals,
+        summary: data.summary, dimensions: data.dimensions.map(d => ({
+          id: d.id, title: d.title, status: d.status, risk: d.risk, metrics: d.metrics,
+          findingIds: findings.filter(f => (d.findingIds as string[]).includes(f.id)).map(f => f.id),
+          missing: d.missing.slice(0, 3), checkedInputs: [] })), ai: { status: data.ai.status } } };
+    compact.report = projectTaskReport(compact);
+    return { ...completeness(compact, compact), artifacts, truncated: true };
+  });
   add('source.read', '读取非敏感源码行', { path: stringSchema(1024),
     startLine: { type: 'integer', minimum: 1 }, endLine: { type: 'integer', minimum: 1 } }, ['path'], async args => {
     const start = Number(args.startLine ?? 1), end = Number(args.endLine ?? start + 119);
@@ -101,8 +137,8 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
     result.missing.push(...found.missing);
     if (found.missing.length && result.status === 'completed') result.status = 'incomplete';
     // 大型工程可能产生数千条发现；工具输出必须保持有界，不能因 TOOL_OUTPUT_LIMIT 整体失败。
-    // 截断后保留总数与前 250 条，剩余项可通过 CI 报告或按文件扫描获取。
-    const maxFindings = 50;
+    // 截断后保留总数与前 50 条，剩余项可通过 CI 报告或按文件扫描获取。
+    const maxFindings = 50, maxScope = 500;
     if (result.findings.length > maxFindings) {
       const total = result.findings.length;
       result.findings = result.findings.slice(0, maxFindings);
@@ -110,13 +146,15 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
       result.missing.push(`发现 ${total} 项，超过工具输出上限；已保留前 ${maxFindings} 项，其余请使用按文件扫描或 CI 报告`);
       result.status = 'incomplete';
     }
-    if (result.scope.length > 200) {
+    if (result.scope.length > maxScope) {
       const total = result.scope.length;
-      result.scope = result.scope.slice(0, 200);
-      result.missing.push(`扫描范围 ${total} 个文件，超过单次输出上限；已保留前 200 个路径`);
+      result.scope = result.scope.slice(0, maxScope);
+      result.missing.push(`扫描范围 ${total} 个文件，超过单次输出上限；已保留前 ${maxScope} 个路径`);
       result.status = 'incomplete';
     }
     // 工具输出只保留一次 QualityRun 投影，避免 data 与顶层重复导致大型工程超过 1MiB。
+    // report 先于 scope 截断生成，coverageSummary 才能保留真实总数；其余字段保持有界。
+    const report = result.report ?? projectTaskReport(result);
     const compact = {
       schemaVersion: result.schemaVersion, runId: result.runId, taskType: result.taskType, producer: result.producer,
       projectId: result.projectId, scope: result.scope, inputHash: result.inputHash, environment: result.environment,
@@ -124,6 +162,9 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
       findings: result.findings, evidence: result.evidence.slice(0, 20),
       missing: result.missing.slice(0, 20), errors: result.errors,
       ...(result.specHash ? { specHash: result.specHash } : {}),
+      report: { ...report, findings: result.findings,
+        coverage: report.coverage.map(item => ({ ...item, checkedFiles: [] })),
+        evidence: report.evidence.slice(0, 20), gaps: report.gaps.slice(0, 20) },
     };
     return completeness(result, compact);
   });

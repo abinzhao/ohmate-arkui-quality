@@ -21,7 +21,7 @@ class ComposerDraft {
     fun submission(text: String): String {
         val typed = text.trim()
         val base = if (typed.startsWith('/')) typed else listOfNotNull(command, typed.takeIf { it.isNotEmpty() }).joinToString(" ")
-        return if (file != null && !Regex("""(?:^|\s)@(?:"[^"]+"|\S+)""").containsMatchIn(base))
+        return if (file != null && !base.endsWith(" @\"$file\""))
             "$base @\"$file\"" else base
     }
 }

@@ -1,0 +1,459 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import * as core from '../../core/src/index.ts';
+import { contentHash, validateRuntimeMessage } from '../../contracts/src/index.ts';
+import { ApplicationTools, ArtifactStore } from '../../agent-runtime/src/index.ts';
+import { quallensQuality } from '../../hvigor-plugin/src/index.ts';
+
+const snapshot = (file, text) => ({ file, text, revision: 'fixture', contentHash: contentHash(text) });
+const json = (file, value) => snapshot(file, JSON.stringify(value));
+const files = () => [
+  json('AppScope/app.json5', { app: { bundleName: 'com.example.review', label: '$string:app_name', icon: '$media:brand' } }),
+  json('AppScope/resources/base/element/string.json', { string: [{ name: 'app_name', value: '山河专业指南' }] }),
+  json('entry/src/main/module.json5', { module: { type: 'entry', pages: '$profile:main_pages', deviceTypes: ['phone'], requestPermissions: [] } }),
+  json('entry/src/main/resources/base/profile/main_pages.json', { src: ['pages/Index'] }),
+  snapshot('entry/src/main/ets/pages/Index.ets', '@Entry @ComponentV2 struct Index { build() { Column() { Text("欢迎") } } }')
+];
+const analyze = async (extra = {}) => {
+  assert.equal(typeof core.analyzeAppGallery, 'function', '审核子检查应实现，而非将目录项当作检测器');
+  return core.analyzeAppGallery({ files: files(), targetApi: 26, ...extra });
+};
+
+test('blank permission abilities do not pass the local declaration check', async () => {
+  const input = files();
+  input[2] = json('entry/src/main/module.json5', { module: { requestPermissions: [{
+    name: 'ohos.permission.CAMERA', reason: '拍摄用户选择的照片', usedScene: { abilities: [''], when: 'inuse' }
+  }] } });
+  const r = await analyze({ files: input, permissionDefinitions: { definePermissions: [{
+    name: 'ohos.permission.CAMERA', grantMode: 'user_grant', since: 12
+  }] } });
+  assert.ok(r.results.nonCompliant.some(c => c.checkId === 'AG-PR-02:declaration'));
+  assert.equal(r.results.compliant.some(c => c.checkId === 'AG-PR-02:declaration'), false);
+});
+
+test('AI receives bounded contextual evidence for the exact requested candidates', async () => {
+  const r = await analyze({ files: [...files(), snapshot('entry/src/main/ets/Candidate.ts',
+    'export const label = "必须使用邀请码才能登录";')],
+    modelPolicy: 'optional', modelTransport: {
+      identity: { provider: 'test', endpoint: 'http://127.0.0.1', model: 'fixture' },
+      complete: async messages => {
+        const bundle = JSON.parse(messages[1].content);
+        const evidence = bundle.evidence.find(e => e.source.endsWith('Candidate.ts'));
+        assert.ok(evidence?.excerpt?.includes('邀请码'), 'file identity alone cannot support semantic review');
+        assert.ok(evidence.excerpt.length <= 1600 && evidence.contentHash);
+        return JSON.stringify({ schemaVersion: 'quallens.appgallery-ai/1.0', assessments: [], missing: [] });
+      }
+    } });
+  assert.notEqual(r.ai.status, 'failed');
+  assert.ok(r.ai.requested.length > 0);
+});
+
+test('AI skips transport when no eligible candidate is present', async () => {
+  const r = await analyze({ files: [], modelPolicy: 'optional', modelTransport: {
+    identity: { provider: 'test', endpoint: 'http://127.0.0.1', model: 'fixture' },
+    complete: async () => { assert.fail('empty candidate set must not call model'); }
+  } });
+  assert.equal(r.ai.status, 'completed');
+  assert.deepEqual(r.ai.requested, []);
+});
+
+test('Runtime exposes bounded review tools, rejects model arguments and preserves full report artifacts', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-review-tool-'));
+  const payloads = [];
+  const report = await core.executeTask('appgallery', { projectRoot: root });
+  // Large findings exercise the distinction between an observation and the full report.
+  report.findings = Array.from({ length: 200 }, (_, i) => ({ id: `finding-${i}`, ruleId: 'AG-35-04',
+    file: 'entry/src/main/ets/pages/Index.ets', category: 'compliance', severity: 'medium', confidence: 0.6,
+    range: { start: 0, end: 0 }, message: '候选'.repeat(3000), messageEn: 'candidate', suggestion: '人工核验',
+    suggestionEn: 'Review manually', evidence: [], fixCapability: 'manual', status: 'open' }));
+  const app = new ApplicationTools(root, { knowledge: () => { assert.fail('review needs no knowledge load'); },
+    analysis: async (task, payload) => { assert.equal(task, 'appgallery'); payloads.push(payload); return structuredClone(report); } });
+  try {
+    const catalog = await app.catalog(new AbortController().signal);
+    assert.ok(catalog.some(t => t.id === 'appgallery.check'));
+    const rules = await app.call('appgallery.rules', { id: 'AG-PR-02' }, new AbortController().signal);
+    assert.equal(rules.status, 'completed');
+    assert.equal(rules.data.rules[0].id, 'AG-PR-02');
+    for (const args of [{ provider: {} }, { modelPolicy: 'optional' }]) {
+      const denied = await app.call('appgallery.check', args, new AbortController().signal);
+      assert.equal(denied.status, 'failed');
+    }
+    const result = await app.call('appgallery.check', {}, new AbortController().signal);
+    assert.equal(payloads.length, 1);
+    assert.equal(payloads[0].modelPolicy, 'none');
+    assert.equal(result.data.taskType, 'appgallery');
+    assert.equal(result.truncated, true);
+    assert.equal(result.status, 'incomplete');
+    const full = JSON.parse(await app.readArtifact(result.data.data.reportArtifact));
+    assert.equal(full.findings.length, 200);
+    assert.equal(full.findings[199].id, 'finding-199');
+    assert.equal(full.runId, report.runId);
+  } finally { await app.close(); await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('large artifact reads remain hash checked and default observation limit remains one MiB', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-review-artifact-'));
+  try {
+    const store = new ArtifactStore(root, 'review');
+    const text = 'x'.repeat(1024 * 1024 + 1);
+    await assert.rejects(() => store.put(text), /ARTIFACT_SIZE/);
+    const ref = await store.put(text, 8 * 1024 * 1024);
+    assert.equal(await store.read(ref), text);
+    await fs.appendFile(path.join(root, ref.path), 'changed');
+    await assert.rejects(() => store.read(ref), /ARTIFACT_HASH/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('actual Bridge 2.1 accepts appgallery requests', () => {
+  const value = { schemaVersion: '2.1', messageType: 'request', requestId: 'review-1', taskType: 'appgallery',
+    identity: { threadId: 't', turnId: 'review-1', generation: 1,
+      inputHash: 'a'.repeat(64) }, payload: { projectRoot: '/fixture' } };
+  assert.equal(validateRuntimeMessage(JSON.stringify(value)).taskType, 'appgallery');
+});
+test('49 parent rules have verifiable sources and concrete subchecks', async () => {
+  assert.equal(core.APPGALLERY_RULES?.length, 49);
+  assert.equal(new Set(core.APPGALLERY_RULES.map(r => r.id)).size, 49);
+  for (const r of core.APPGALLERY_RULES) {
+    assert.ok(r.title && r.titleEn && r.suggestion && r.suggestionEn && r.evidenceBoundary && r.applicability);
+    assert.ok(r.checks.length && r.source.section && r.source.acquiredAt && /^https:/.test(r.source.url));
+    const text = await fs.readFile(path.resolve('packages/core/resources/official/appgallery/text', r.source.slug + '.md'), 'utf8');
+    assert.equal(contentHash(text), r.source.textHash);
+  }
+});
+test('plain local project does not require unrelated submission materials', async () => {
+  const r = await analyze();
+  assert.equal(r.features.hasHuaweiAccount, null);
+  for (const id of ['AG-UR-01', 'AG-UR-03', 'AG-UR-07', 'AG-FL-03', 'AG-FL-06', 'AG-PR-06', 'AG-36-01'])
+    assert.equal(r.checks.some(c => c.ruleId === id), false, `${id} needs actual project evidence`);
+  assert.ok(r.results.compliant.some(c => c.checkId === 'AG-PR-02:declaration'));
+  assert.ok(r.results.missing.every(c => c.evidenceRefs.length && c.reason && c.suggestion));
+  assert.equal(r.dimensions.length, 7);
+  assert.equal(r.dimensions.find(d => d.id === 'homogeneity').metrics.total, 0);
+  assert.equal(r.dimensions.find(d => d.id === 'homogeneity').status, 'skipped');
+});
+
+test('a module without declared permissions has no invented permission behavior gaps', async () => {
+  const r = await analyze();
+  assert.ok(r.results.compliant.some(c => c.checkId === 'AG-PR-02:declaration'));
+  assert.equal(r.results.missing.some(c => c.ruleId === 'AG-PR-02'), false);
+});
+
+test('manual validations follow the specific feature or supplied material, not the whole parent checklist', async () => {
+  const r = await analyze({ files: [...files(), snapshot('entry/src/main/ets/Health.ts',
+    'export const text = "登录 微信登录 心率 仅供参考";')], metadata: { submission: { description: '查看健康记录', category: '健康' } } });
+  const manual = r.checks.filter(c => c.detector === 'manual');
+  for (const label of ['VIP覆盖', '设备内网录屏', '加速提示', '硬件前提', '元服务账号', '游戏归类',
+    '截图视频', '语言分级', '版本特性', '恢复范围', '申诉', '退款'])
+    assert.equal(manual.some(c => c.label === label), false, label);
+  for (const label of ['注册通道', '医疗提示', '华为账号可用', '能力实现'])
+    assert.ok(manual.some(c => c.label === label), label);
+});
+
+test('atomic service login triggers its actual account requirement without ordinary third party login', async () => {
+  const input = files();
+  input[0] = json('AppScope/app.json5', { app: { bundleName: 'com.example.review',
+    bundleType: 'atomicService', label: '$string:app_name' } });
+  const r = await analyze({ files: [...input, snapshot('entry/src/main/ets/Login.ts', 'export const text = "登录";')] });
+  assert.ok(r.results.missing.some(c => c.checkId === 'AG-FL-03:account' && c.evidenceRefs.length));
+  assert.ok(r.checks.some(c => c.ruleId === 'AG-FL-03' && c.label === '元服务账号'));
+  assert.equal(r.checks.some(c => c.ruleId === 'AG-FL-03' && c.label === '第三方登录'), false);
+});
+
+test('three result categories partition triggered checks and keep candidates explicit', async () => {
+  const r = await analyze({ files: [...files(), snapshot('entry/src/main/ets/Payment.ts', 'export const text = "购买会员";')] });
+  const items = [...r.results.compliant, ...r.results.nonCompliant, ...r.results.missing];
+  assert.equal(new Set(items.map(i => i.checkId)).size, r.checks.length);
+  assert.equal(items.length, r.checks.length);
+  for (const id of ['AG-UR-03:trial-text', 'AG-UR-07:support-text']) {
+    const item = r.results.missing.find(i => i.checkId === id);
+    assert.ok(item, `${id} is required only after payment evidence`);
+    assert.equal(item.certainty, 'unverified');
+    assert.ok(item.evidenceRefs.some(ref => ref.includes('Payment.ts')));
+    assert.ok(item.reason && item.suggestion && item.sourceUrl);
+    assert.equal(r.results.compliant.some(i => i.checkId === id), false);
+  }
+  const noMatch = r.checks.find(c => c.checkId === 'AG-35-03:prank');
+  assert.equal(noMatch, undefined, 'lack of a keyword is not a passed prank review');
+});
+
+test('existing support and trial text only establish scoped text compliance', async () => {
+  const r = await analyze({ files: [...files(), snapshot('entry/src/main/ets/Payment.ts',
+    'export const text = "购买会员 免费预览 客服邮箱";')] });
+  for (const id of ['AG-UR-03:trial-text', 'AG-UR-07:support-text']) {
+    const item = r.results.compliant.find(i => i.checkId === id);
+    assert.ok(item);
+    assert.match(item.reason, /文本|字样|线索/);
+    assert.ok(r.results.missing.some(i => i.ruleId === item.ruleId && i.detector === 'manual'));
+  }
+});
+
+test('login, ads and third party login activate only their conditional validations', async () => {
+  for (const [text, checkId] of [['登录', 'AG-PR-07:notice-text'], ['广告', 'AG-FL-05:ad-close'],
+    ['微信登录', 'AG-FL-03:account']]) {
+    const r = await analyze({ files: [...files(), snapshot('entry/src/main/ets/Feature.ts', `export const text = "${text}";`)] });
+    assert.ok(r.results.missing.some(c => c.checkId === checkId), text);
+    assert.equal(r.checks.some(c => c.checkId === 'AG-UR-03:trial-text'), false);
+  }
+});
+
+test('comments and invalid source never fabricate business requirements', async () => {
+  const comments = await analyze({ files: [...files(), snapshot('entry/src/main/ets/Comment.ts',
+    '// 支付 微信登录 广告\nexport const text = "欢迎";')] });
+  assert.equal(comments.checks.some(c => c.checkId === 'AG-UR-03:trial-text'), false);
+  const invalid = await analyze({ files: [...files(), snapshot('entry/src/main/ets/Broken.ts', 'export const text = "购买会员') ] });
+  assert.ok(invalid.missing.some(m => /语法/.test(m)));
+  assert.equal(invalid.results.compliant.some(i => i.evidenceRefs.some(ref => ref.includes('Broken.ts'))), false);
+});
+
+test('multi module payment evidence is bound to the actual nested source', async () => {
+  const r = await analyze({ files: [...files(), json('features/shop/oh-package.json5', { dependencies: { '@example/shop': '1.0.0' } }),
+    snapshot('features/shop/src/main/ets/Shop.ets', 'export const text = "支付";')] });
+  assert.ok(r.features.dependencies.includes('@example/shop'));
+  assert.ok(r.results.missing.find(i => i.checkId === 'AG-UR-07:support-text').evidenceRefs
+    .some(ref => ref.includes('features/shop/src/main/ets/Shop.ets')));
+});
+
+test('metadata only checks supplied fields and does not invent other submission requirements', async () => {
+  const r = await analyze({ metadata: { submission: { category: '工具' } } });
+  assert.ok(r.checks.some(c => c.checkId === 'AG-INFO-04:category'));
+  for (const id of ['AG-UR-08:submission-identity', 'AG-FL-01:filing-identity', 'AG-FL-06:qualification-list',
+    'AG-INFO-06:atomic-category']) assert.equal(r.checks.some(c => c.checkId === id), false, id);
+});
+
+test('portfolio activates only categories actually present in the supplied applications', async () => {
+  for (const apps of [[], [{ name: '山河专业指南', developerName: '山河公司' }]]) {
+    const r = await analyze({ portfolio: { apps } });
+    assert.equal(r.checks.some(c => c.ruleId.startsWith('AG-36-')), false);
+  }
+  const r = await analyze({ portfolio: { apps: [{ name: '春节倒计时', developerName: '山河公司' },
+    { name: '中秋倒计时', developerName: '山河公司' }] } });
+  assert.ok(r.results.nonCompliant.some(c => c.checkId === 'AG-36-01:portfolio' && c.reason && c.suggestion));
+  assert.equal(r.checks.some(c => ['AG-36-02', 'AG-36-03'].includes(c.ruleId)), false);
+});
+
+test('structured exports show only triggered results with reasons, fixes and evidence', async () => {
+  const data = await analyze({ files: [...files(), snapshot('entry/src/main/ets/Pay.ts', 'export const text = "支付";')] });
+  const run = { taskType: 'appgallery', findings: data.findings, evidence: data.evidence, missing: data.missing,
+    data, inputHash: 'a'.repeat(64), status: data.status, scope: [], environment: {}, errors: [] };
+  for (const text of [core.appGalleryMarkdown(run), core.appGalleryChecklist(run)]) {
+    for (const label of ['符合项', '不符合项', '缺失项', '整改建议', '证据']) assert.ok(text.includes(label), label);
+    assert.equal(text.includes('AG-36-01'), false, 'unrelated portfolio checks should not be exported');
+    assert.ok(text.includes('AG-UR-07'));
+  }
+});
+test('a Web container is a candidate and never a deterministic blocker', async () => {
+  const r = await analyze({ files: [...files().slice(0, -1),
+    snapshot('entry/src/main/ets/pages/Index.ets', '@Entry @ComponentV2 struct Index { build() { Web({ src: "https://example.com", controller: this.web }) } }')] });
+  const finding = r.findings.find(f => f.ruleId === 'AG-35-04');
+  assert.ok(finding);
+  assert.equal(finding.compliance.detector, 'heuristic');
+  assert.match(finding.message, /人工确认/);
+  assert.equal(core.appGalleryBlockers({ findings: [finding] }).length, 0);
+});
+test('permission requirements follow SDK grantMode and retain unknown registry gaps', async () => {
+  const fsnap = [...files(), json('feature/src/main/module.json5', { module: { requestPermissions: [
+    { name: 'ohos.permission.INTERNET' }, { name: 'ohos.permission.CAMERA' }, { name: 'ohos.permission.SETTINGS' }
+  ] } })];
+  const r = await analyze({ files: fsnap, permissionDefinitions: { definePermissions: [
+    { name: 'ohos.permission.INTERNET', grantMode: 'system_grant', since: 9 },
+    { name: 'ohos.permission.CAMERA', grantMode: 'user_grant', since: 9 },
+    { name: 'ohos.permission.SETTINGS', grantMode: 'manual_settings', since: 26 }
+  ] } });
+  const declarations = r.findings.filter(f => f.compliance.checkId === 'AG-PR-02:declaration');
+  assert.equal(declarations.length, 2);
+  assert.ok(declarations.every(f => !f.message.includes('INTERNET')));
+  const unknown = await analyze({ files: fsnap });
+  assert.equal(unknown.findings.filter(f => f.compliance.detector === 'static' && f.ruleId === 'AG-PR-02').length, 0);
+  assert.ok(unknown.missing.some(m => /SDK.*权限/.test(m)));
+});
+test('valid permission reason and scene avoid missing declaration findings', async () => {
+  const r = await analyze({ files: [...files().filter(f => f.file !== 'entry/src/main/module.json5'),
+    json('entry/src/main/module.json5', { module: { requestPermissions: [{ name: 'ohos.permission.CAMERA',
+      reason: '$string:camera_reason', usedScene: { abilities: ['EntryAbility'], when: 'inuse' } }] } }),
+    json('entry/src/main/resources/base/element/string.json', { string: [{ name: 'camera_reason', value: '拍摄订单照片' }] })],
+    permissionDefinitions: { definePermissions: [{ name: 'ohos.permission.CAMERA', grantMode: 'user_grant', since: 9 }] } });
+  assert.equal(r.findings.filter(f => f.compliance.checkId === 'AG-PR-02:declaration').length, 0);
+  assert.ok(r.results.compliant.find(i => i.checkId === 'AG-PR-02:declaration').evidenceRefs
+    .some(ref => ref.includes('element/string.json')), 'resolved permission reason belongs to the evidence');
+});
+
+test('old archived reports export their checks without inventing compliant verdicts', async () => {
+  const data = await analyze();
+  const archived = structuredClone(data); delete archived.results;
+  const text = core.appGalleryChecklist({ data: archived, inputHash: 'a'.repeat(64) });
+  assert.ok(text.includes('AG-PR-02:declaration'));
+  assert.ok(text.includes('历史'));
+});
+test('privacy identity uses supplied developer identity, never vendor as a legal entity', async () => {
+  const r = await analyze({ files: [...files(), snapshot('docs/privacy.md', '山河专业指南隐私政策。开发者：山河公司。信息类型、收集目的、处理方式、处理范围。')],
+    privacyPolicy: 'docs/privacy.md', metadata: { schemaVersion: 'quallens.appgallery-metadata/1.0',
+      submission: { developerName: '山河公司', appName: '山河专业指南' } } });
+  assert.equal(r.findings.filter(f => f.ruleId === 'AG-PR-06').length, 0);
+  assert.ok(r.checks.some(c => c.checkId === 'AG-PR-06:identity' && c.status === 'checked'));
+  const mismatch = await analyze({ files: [...files(), snapshot('docs/privacy.md', '其他应用。其他主体。')],
+    privacyPolicy: 'docs/privacy.md', metadata: { submission: { developerName: '山河公司', appName: '山河专业指南' } } });
+  assert.ok(mismatch.findings.some(f => f.ruleId === 'AG-PR-06'));
+});
+test('customer email is not classified as verified personal data', async () => {
+  const r = await analyze({ metadata: { submission: { description: '客服邮箱 support@example.com' } } });
+  assert.equal(r.findings.filter(f => f.ruleId === 'AG-INFO-08').length, 0);
+});
+test('finding cap records truncation and keeps risk separate from coverage', async () => {
+  const r = await analyze({ limits: { maxFindings: 1 }, files: [...files(),
+    snapshot('entry/src/main/ets/Claims.ts', 'export const name = "天气预报 计算器 敲木鱼 邀请码 自动续费";')] });
+  assert.equal(r.findings.length, 1);
+  assert.ok(r.missing.some(m => /截断/.test(m)));
+  assert.ok(r.dimensions.some(d => d.risk && d.status !== 'checked'));
+  for (const check of r.checks.filter(c => c.risk))
+    assert.ok(r.results.nonCompliant.some(i => i.checkId === check.checkId), 'truncated findings retain their known classification');
+});
+
+test('unknown permission evidence cannot be overwritten by another valid module', async () => {
+  const unknown = json('features/unknown/src/main/module.json5', { module: { requestPermissions: [{ name: 'ohos.permission.UNKNOWN' }] } });
+  for (const inputs of [[unknown, ...files()], [...files(), unknown]]) {
+    const r = await analyze({ files: inputs, permissionDefinitions: { definePermissions: [] } });
+    assert.equal(r.results.compliant.some(c => c.checkId === 'AG-PR-02:declaration'), false);
+    assert.ok(r.results.missing.some(c => c.checkId === 'AG-PR-02:declaration'));
+  }
+});
+test('none ignores supplied model transport; required model missing retains local analysis', async () => {
+  const noAi = await analyze({ modelPolicy: 'none', modelTransport: { identity: { provider: 'test', endpoint: 'http://127.0.0.1', model: 'fixture' },
+    complete: () => { assert.fail('none must not call a model'); } } });
+  assert.equal(noAi.ai.status, 'disabled');
+  const required = await analyze({ modelPolicy: 'required' });
+  assert.equal(required.ai.status, 'unavailable');
+  assert.ok(required.missing.some(m => m.includes('MODEL_REQUIRED')));
+  assert.ok(required.checks.length);
+});
+test('untrusted AI assessments cannot alter static results or fabricate evidence', async () => {
+  for (const response of ['not json', '{"assessments":[{"ruleId":"AG-NOT-REAL","checkId":"fake","risk":true,"evidenceRefs":["fake"]}]}']) {
+    const r = await analyze({ modelPolicy: 'optional', modelTransport: {
+      identity: { provider: 'test', endpoint: 'http://127.0.0.1', model: 'fixture' }, complete: async () => response } });
+    assert.equal(r.ai.status, 'invalid');
+    assert.equal(r.ai.assessments.length, 0);
+    assert.equal(r.findings.filter(f => f.compliance.detector === 'ai').length, 0);
+  }
+});
+test('cancelled analysis cannot publish a completed result', async () => {
+  const controller = new AbortController(); controller.abort();
+  const r = await analyze({ signal: controller.signal });
+  assert.equal(r.status, 'cancelled');
+});
+test('AI accepts only versioned evidence bound assessments and retains omitted gaps', async () => {
+  const r = await analyze({ files: [...files(), snapshot('entry/src/main/ets/Candidate.ts', 'export const label = "邀请码";')],
+    modelPolicy: 'optional', modelTransport: {
+    identity: { provider: 'test', endpoint: 'http://127.0.0.1', model: 'fixture' },
+    complete: async messages => {
+      const bundle = JSON.parse(messages[1].content), check = bundle.checks[0];
+      return JSON.stringify({ schemaVersion: 'quallens.appgallery-ai/1.0', assessments: [{
+        ruleId: check.ruleId, checkId: check.checkId, verdict: 'risk', confidence: 0.7,
+        reason: '请核对专业场景差异', suggestion: '补充使用场景', evidenceRefs: check.evidenceRefs
+      }], missing: [] });
+    } } });
+  assert.equal(r.ai.status, 'partial');
+  assert.equal(r.ai.assessments.length, 1);
+  assert.equal(r.ai.assessments[0].verdict, 'risk');
+  assert.ok(r.findings.some(f => f.compliance.detector === 'ai'));
+  assert.ok(r.missing.some(m => /AI 未返回/.test(m)));
+});
+test('disk task binds actual input hashes and rejects symlink materials', async () => {
+  assert.equal(typeof core.appGallery, 'function');
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-appgallery-'));
+  try {
+    for (const f of [...files(), json('build-profile.json5', { app: { products: [{ name: 'default', targetSdkVersion: 26, compatibleSdkVersion: 20 }] },
+      modules: [{ name: 'entry', srcPath: './entry' }] }), json('oh-package.json5', {}), snapshot('hvigorfile.ts', 'export default {};')]) {
+      await fs.mkdir(path.dirname(path.join(root, f.file)), { recursive: true }); await fs.writeFile(path.join(root, f.file), f.text);
+    }
+    const run = await core.executeTask('appgallery', { projectRoot: root });
+    const rerun = await core.executeTask('appgallery', { projectRoot: root });
+    assert.equal(run.inputHash, rerun.inputHash);
+    assert.equal(run.spec.execution.modelPolicy, 'none');
+    assert.equal(run.report.coverage.length, 7);
+    const triggered = run.report.coverage.filter(d => d.status !== 'skipped');
+    assert.ok(triggered.length < 7, 'unrelated dimensions remain untriggered');
+    assert.deepEqual(run.report.coverageSummary, {
+      checked: triggered.filter(d => d.status === 'checked').length, total: triggered.length,
+      missing: triggered.filter(d => d.status !== 'checked').length
+    }, 'untriggered dimensions must not inflate the coverage denominator or missing count');
+    assert.equal(run.report.verification.status, 'not-run');
+    assert.ok(run.spec.inputs.some(i => i.ref === 'AppScope/app.json5' && i.contentHash));
+    const source = run.data.qualityInputs?.files.find(i => i.file === 'entry/src/main/ets/pages/Index.ets');
+    assert.ok(source && source.kind === 'text' && source.origin === 'disk' && source.revision,
+      'IDE navigation needs the full original QualityInputFile identity');
+    assert.equal(source.contentHash, contentHash(await fs.readFile(path.join(root, source.file), 'utf8')));
+    await fs.symlink('AppScope/app.json5', path.join(root, 'linked.json5'));
+    const bad = await core.executeTask('appgallery', { projectRoot: root, metadata: 'linked.json5' });
+    assert.ok(bad.missing.some(m => /符号链接/.test(m)));
+    await assert.rejects(() => core.appGallery({ projectRoot: root, metadata: '../outside.json5' }), /PATH/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+test('image evidence exists for pure analysis and icon equality only verifies bytes, not market acceptance', async () => {
+  const r = await analyze({ screenshots: [{ file: 'docs/screenshot.png', contentHash: 'a'.repeat(64),
+    bytes: 24, format: 'png', width: 1080, height: 1920 }],
+    icons: { app: { file: 'AppScope/resources/base/media/brand.png', contentHash: 'a'.repeat(64), format: 'png' },
+      submission: { file: 'docs/icon.png', contentHash: 'b'.repeat(64), format: 'png' },
+      recent: [{ file: 'entry/src/main/resources/base/media/recent.png', contentHash: 'a'.repeat(64), format: 'png' }] } });
+  for (const f of r.findings) for (const id of f.evidence) assert.ok(r.evidence.some(e => e.id === id), id);
+  assert.ok(r.evidence.some(e => e.id === 'asset:docs/screenshot.png'));
+  assert.ok(r.findings.some(f => f.compliance.checkId === 'AG-FL-07:icon-bytes'));
+  assert.ok(r.missing.some(m => /渲染|图标.*人工/.test(m)));
+});
+test('revalidation detects material and screenshot membership changes without reusing prior AI', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-review-identity-'));
+  try {
+    await fs.mkdir(path.join(root, 'docs'));
+    const image = Buffer.alloc(24); Buffer.from([137,80,78,71,13,10,26,10]).copy(image);
+    image.write('IHDR', 12); image.writeUInt32BE(1080, 16); image.writeUInt32BE(1920, 20);
+    await fs.writeFile(path.join(root, 'docs/one.png'), image);
+    const run = await core.executeTask('appgallery', { projectRoot: root, screenshots: ['docs'] });
+    await core.verifyAppGalleryInputs(run, { projectRoot: root, screenshots: ['docs'] });
+    await fs.writeFile(path.join(root, 'docs/two.png'), image);
+    await assert.rejects(() => core.verifyAppGalleryInputs(run, { projectRoot: root, screenshots: ['docs'] }), /INPUT_CHANGED/);
+    await fs.writeFile(path.join(root, 'metadata.json5'), '{submission:{testAccount:{provided:"yes"}}}');
+    const invalid = await core.executeTask('appgallery', { projectRoot: root, metadata: 'metadata.json5' });
+    assert.ok(invalid.missing.some(m => /结构无效/.test(m)));
+    const linked = path.join(root, 'root-link');
+    await fs.symlink(root, linked);
+    await assert.rejects(() => core.appGallery({ projectRoot: linked }), /ROOT/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+test('AI bundle is bounded before transport and records unavailable inputs without full source upload', async () => {
+  const r = await analyze({ files: [...files(), ...Array.from({ length: 600 }, (_, i) =>
+    snapshot(`entry/src/main/ets/Long${i}.ts`, 'export const text = "欢迎";'))],
+    modelPolicy: 'optional', modelTransport: { identity: { provider: 'fixture', model: 'fixture', endpoint: 'http://127.0.0.1' },
+      complete: async messages => {
+        assert.ok(Buffer.byteLength(messages[1].content) < 160 * 1024);
+        assert.ok(!messages[1].content.includes('export const'));
+        return '{"schemaVersion":"quallens.appgallery-ai/1.0","assessments":[],"missing":[]}';
+      } } });
+  assert.ok(['partial', 'completed'].includes(r.ai.status), r.ai.status);
+});
+test('optional Hvigor review is inert by default and enabled task exports local reports without blocking manual gaps', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-review-hvigor-'));
+  const register = () => {
+    const tasks = [];
+    quallensQuality({ required: false }).apply({ getNodeDir: () => ({ filePath: root }),
+      registerTask: t => tasks.push(t) });
+    return tasks;
+  };
+  try {
+    let tasks = register();
+    assert.ok(tasks.some(t => t.name === 'quallensAppGallery'));
+    assert.ok(!tasks.find(t => t.name === 'quallensQuality').dependencies.includes('quallensAppGallery'));
+    await tasks.find(t => t.name === 'quallensAppGallery').run();
+    await assert.rejects(() => fs.stat(path.join(root, '.quallens/reports/appgallery.json')), /ENOENT/);
+    await fs.writeFile(path.join(root, 'quallens.config.json5'), '{appgallery:{enabled:true,failOn:"blocker",ai:"none"}}');
+    tasks = register();
+    assert.ok(tasks.find(t => t.name === 'quallensQuality').dependencies.includes('quallensAppGallery'));
+    await tasks.find(t => t.name === 'quallensAppGallery').run();
+    const run = JSON.parse(await fs.readFile(path.join(root, '.quallens/reports/appgallery.json'), 'utf8'));
+    assert.equal(run.taskType, 'appgallery'); assert.equal(run.spec.execution.modelPolicy, 'none');
+    assert.equal(run.status, 'incomplete');
+    assert.ok((await fs.stat(path.join(root, '.quallens/reports/appgallery.md'))).size);
+    await fs.writeFile(path.join(root, 'quallens.config.json5'), '{appgallery:{enabled:true,metadata:"../outside"}}');
+    assert.throws(register, /PATH/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});

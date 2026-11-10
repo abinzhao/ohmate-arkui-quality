@@ -1,32 +1,39 @@
 import { stableHash, type ModelCapabilities, type ModelMessage, type ModelSnapshot, type ModelStreamEvent,
   type ModelToolSpec, type ProviderConfig } from '@quallens/contracts';
 import { execFileSync } from 'node:child_process';
-import { redact, validateLocalEndpoint, type CrashModelTransport } from '@quallens/core';
-import { deepseekTextModel, deepseekCredential } from './deepseek.js';
+import { validateLocalEndpoint, type CrashModelTransport } from '@quallens/core';
+import { deepseekTextModel } from './deepseek.js';
 import { providerCapabilities } from './capabilities.js';
 import { streamingModel, type StreamingModel } from './streaming.js';
 import { decisionModel, type AgentDecision, type AgentMessage } from './decision.js';
-import { DEEPSEEK_ENDPOINT, deepseekChatUrl, localChatUrl } from './endpoints.js';
+import { DEEPSEEK_ENDPOINT, remoteBase, providerUrl, outputTokens } from './endpoints.js';
+import { modelHeaders, providerCredential, validateCredential } from './credentials.js';
+import { anthropicTextModel } from './anthropic.js';
 import type { StreamTimeouts } from './sse.js';
+import { redactModelContent } from './content.js';
 
 export { deepseekTextModel, providerCapabilities };
 export type { StreamingModel } from './streaming.js';
 
 class ModelError extends Error {}
-const TYPES: ProviderConfig['type'][] = ['local', 'deepseek'];
+const TYPES: ProviderConfig['type'][] = ['local', 'deepseek', 'openai', 'anthropic'];
 const REASONING = ['off', 'low', 'medium', 'high', 'max'];
 export function validateProvider(value: unknown): ProviderConfig {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('MODEL_PROVIDER');
   const config = value as ProviderConfig;
   if (!TYPES.includes(config.type)) throw Error('MODEL_PROVIDER');
-  if (Object.keys(value).some(key => !['type', 'endpoint', 'model', 'reasoning', 'capabilities'].includes(key)))
+  if (Object.keys(value).some(key => !['type', 'endpoint', 'model', 'reasoning', 'capabilities', 'credential', 'maxOutputTokens'].includes(key)))
     throw Error('MODEL_CONFIG');
   if (typeof config.model !== 'string' || !config.model.trim() || config.model.length > 200 || /[\s\0]/.test(config.model))
     throw Error('MODEL_ID');
   if (typeof config.endpoint !== 'string' || config.endpoint.length > 4096) throw Error('MODEL_ENDPOINT');
   if (config.type === 'local') validateLocalEndpoint(config.endpoint);
-  else if (!DEEPSEEK_ENDPOINT.test(config.endpoint))
+  else if (config.type === 'deepseek' && !DEEPSEEK_ENDPOINT.test(config.endpoint))
     throw Error('MODEL_ENDPOINT: DeepSeek 仅允许 https://api.deepseek.com 或 /v1');
+  else if (config.type !== 'deepseek') remoteBase(config.endpoint);
+  if (config.credential !== undefined) validateCredential(config.credential);
+  if (config.maxOutputTokens !== undefined && (!Number.isSafeInteger(config.maxOutputTokens) ||
+    config.maxOutputTokens < 1 || config.maxOutputTokens > 1_000_000)) throw Error('MODEL_OUTPUT_TOKENS');
   if (config.reasoning !== undefined && !REASONING.includes(config.reasoning)) throw Error('MODEL_REASONING');
   if (config.capabilities !== undefined) {
     const overrides = config.capabilities;
@@ -41,22 +48,30 @@ export function validateProvider(value: unknown): ProviderConfig {
   }
   // 档位与能力覆盖必须自洽；不支持的组合在此明确失败。
   providerCapabilities(config);
-  return { ...config, ...(config.capabilities ? { capabilities: { ...config.capabilities } } : {}) };
+  return { ...config, ...(config.capabilities ? { capabilities: { ...config.capabilities } } : {}),
+    ...(config.credential ? { credential: { ...config.credential } } : {}) };
 }
-export function localTextModel(config: { endpoint: string; model: string }): CrashModelTransport {
-  validateProvider({ type: 'local', ...config });
-  const url = validateLocalEndpoint(config.endpoint), model = config.model;
+export function localTextModel(config: Omit<ProviderConfig, 'type'>): CrashModelTransport {
+  return chatTextModel(validateProvider({ type: 'local', ...config }));
+}
+function chatTextModel(provider: ProviderConfig): CrashModelTransport {
+  const config = provider;
+  const capabilities = providerCapabilities(provider);
+  const url = providerUrl(provider), model = config.model;
   return {
-    identity: { provider: 'local', endpoint: config.endpoint, model },
+    identity: { provider: provider.type, endpoint: config.endpoint, model },
     async complete(messages, outerSignal) {
       const signal = AbortSignal.any([outerSignal, AbortSignal.timeout(45000)]);
       try {
         signal.throwIfAborted();
-        const body = JSON.stringify({ model, messages: messages.map(({ role, content }) => ({ role, content: redact(content) })),
-          temperature: 0, max_tokens: 4096, stream: false, response_format: { type: 'json_object' } });
+        const key = await providerCredential(provider, signal);
+        const body = JSON.stringify({ model, messages: messages.map(({ role, content }) => ({ role, content: redactModelContent(content, key) })),
+          ...(config.type === 'local' ? { temperature: 0 } : {}), ...outputTokens(config), stream: false, response_format: { type: 'json_object' },
+          ...(config.reasoning && config.reasoning !== 'off' && capabilities.reasoningLevels.length
+            ? { reasoning_effort: config.reasoning } : {}) });
         if (Buffer.byteLength(body) > 192 * 1024) throw new ModelError('MODEL_INPUT_LIMIT');
         const response = await fetch(url, { method: 'POST', redirect: 'error', signal,
-          headers: { 'content-type': 'application/json' }, body });
+          headers: modelHeaders(provider, key), body });
         if (!response.ok || !response.body) {
           await response.body?.cancel();
           throw new ModelError(`MODEL_HTTP: ${response.status}`);
@@ -78,10 +93,11 @@ export function localTextModel(config: { endpoint: string; model: string }): Cra
           !choice.message.content.trim() || choice.message.tool_calls?.length)
           throw new ModelError('MODEL_INCOMPLETE: 模型未完整返回正文');
         if (Buffer.byteLength(choice.message.content) > 64000) throw new ModelError('MODEL_OUTPUT_LIMIT');
-        return redact(choice.message.content);
+        return redactModelContent(choice.message.content, key);
       } catch (error) {
         if (outerSignal.aborted) throw new ModelError('CANCELLED');
         if (signal.aborted) throw new ModelError('MODEL_TIMEOUT');
+        if (error instanceof Error && error.message.startsWith('MODEL_CREDENTIAL')) throw new ModelError('MODEL_CREDENTIAL');
         if (error instanceof ModelError) throw error;
         throw new ModelError('MODEL_TRANSPORT: 本地模型连接、重定向或响应格式错误');
       }
@@ -89,8 +105,10 @@ export function localTextModel(config: { endpoint: string; model: string }): Cra
   };
 }
 export function createTextModel(value: unknown): CrashModelTransport {
-  const { type, ...config } = validateProvider(value);
-  return type === 'deepseek' ? deepseekTextModel(config) : localTextModel(config);
+  const config = validateProvider(value);
+  if (config.type === 'deepseek') return deepseekTextModel(config);
+  if (config.type === 'anthropic') return anthropicTextModel(config);
+  return chatTextModel(config);
 }
 /** Crash 默认 AI：仅在用户显式提供凭据或 QUALLENS_AI_DEFAULT=on 时启用；否则保持规则首选。 */
 function hasKeychainCredential(): boolean {
@@ -133,17 +151,20 @@ export async function probeModel(value: unknown, signal?: AbortSignal): Promise<
   const latency = () => Math.round(performance.now() - started);
   try {
     let url: URL, body: string;
-    const headers: Record<string, string> = { 'content-type': 'application/json' };
-    url = config.type === 'deepseek' ? deepseekChatUrl(config.endpoint) : localChatUrl(config.endpoint);
-    if (config.type === 'deepseek') headers.authorization = `Bearer ${await deepseekCredential(controller.signal)}`;
-    body = JSON.stringify({ model: config.model, messages: [{ role: 'user', content: 'ping' }], max_tokens: 1, stream: false });
+    bounded.throwIfAborted();
+    url = providerUrl(config);
+    const key = await providerCredential(config, bounded);
+    const headers = modelHeaders(config, key);
+    body = JSON.stringify({ model: config.model, messages: [{ role: 'user', content: 'ping' }], ...outputTokens(config, true), stream: false });
     const response = await fetch(url, { method: 'POST', redirect: 'error', signal: controller.signal, headers, body });
     await response.body?.cancel();
     if (!response.ok) return { ...base, ok: false, status: response.status, latencyMs: latency(),
       error: `MODEL_HTTP: ${response.status}` };
     return { ...base, ok: true, status: response.status, latencyMs: latency() };
   } catch (error) {
-    const message = bounded.aborted ? 'MODEL_TIMEOUT' : redact(String(error)).slice(0, 300);
+    const message = bounded.aborted ? (signal?.aborted ? 'CANCELLED' : 'MODEL_TIMEOUT')
+      : error instanceof Error && /^MODEL_[A-Z_]+/.test(error.message)
+        ? error.message.match(/^MODEL_[A-Z_]+/)![0] : 'MODEL_TRANSPORT';
     return { ...base, ok: false, status: null, latencyMs: latency(), error: message };
   } finally {
     bounded.removeEventListener('abort', abort);
@@ -172,6 +193,8 @@ export function modelSnapshot(value: unknown, configRevision: number): ModelSnap
   if (!Number.isSafeInteger(configRevision) || configRevision < 0) throw Error('CONFIG_REVISION');
   const capabilities = providerCapabilities(config);
   const snapshot: ModelSnapshot = { config, configRevision, identity: stableHash({ config, configRevision }), capabilities };
+  if (config.credential) Object.freeze(config.credential);
+  if (config.capabilities) Object.freeze(config.capabilities);
   Object.freeze(config); Object.freeze(capabilities.inputModalities);
   Object.freeze(capabilities.reasoningLevels); Object.freeze(capabilities.verification);
   Object.freeze(capabilities);

@@ -5,6 +5,7 @@ import { contextMetadata, contextReasons } from '../memory/metadata.js';
 import { EvolutionStore } from './store.js';
 import type { Candidate } from './types.js';
 import { candidateSource } from './source.js';
+import { matchContext, queryIdentity, type MemoryQuery } from '../memory/relevance.js';
 
 export async function activeCandidates(root: string, config?: ProjectAgentConfig, snapshots: TextSnapshot[] = []) {
   const state = await new EvolutionStore(root).read().catch(() => null);
@@ -24,11 +25,22 @@ export async function activeCandidates(root: string, config?: ProjectAgentConfig
 export function candidateText(c: Candidate): string {
   return `用户确认的候选（不是确定性事实） · ${c.name} · v${c.version}\n适用：${c.trigger}\n${c.text}`;
 }
-export async function evolutionMemory(root: string, config: ProjectAgentConfig, snapshots: TextSnapshot[]) {
+export async function evolutionMemory(root: string, config: ProjectAgentConfig, snapshots: TextSnapshot[], query?: MemoryQuery) {
   const active = await activeCandidates(root, config, snapshots);
-  const candidates = active.candidates.map(c => ({ id: c.id, version: c.version, kind: c.kind,
+  const matches = active.candidates.map(c => ({ id: c.id,
+    ...matchContext(query, `${c.name}\n${c.trigger}`, Object.keys(c.source.sourceHashes)), selected: false,
+    reason: '' })).sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+  const chosen = matches.filter(m => m.score > 0);
+  for (const match of matches) {
+    match.selected = chosen.includes(match);
+    match.reason = match.selected ? 'matched' : 'unrelated';
+  }
+  const selected = chosen.map(m => active.candidates.find(c => c.id === m.id)!);
+  const candidates = selected.map(c => ({ id: c.id, version: c.version, kind: c.kind,
     sourceRunId: c.source.runId, sourceHash: c.source.reportHash }));
-  return { text: active.candidates.filter(c => c.kind === 'memory').map(candidateText).join('\n\n'),
+  return { text: selected.filter(c => c.kind === 'memory').map(candidateText).join('\n\n'),
+    blocks: selected.map(c => ({ id: c.id, text: candidateText(c) })),
     snapshot: { revision: active.revision, enabled: active.enabled, unavailable: active.unavailable === true, candidates,
+      matches, queryHash: queryIdentity(query),
       identity: stableHash({ revision: active.revision, enabled: active.enabled, candidates }) } };
 }

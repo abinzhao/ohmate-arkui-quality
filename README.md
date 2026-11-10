@@ -41,7 +41,7 @@
 
 ### DevEco Studio 插件
 
-在 DevEco Studio 中打开 **Settings → Plugins → Install Plugin from Disk**，选择插件 ZIP 后重启，打开 HarmonyOS 工程与 **QualLens** 工作台。插件适配 **DevEco 261.\***；在 **设置 → 工具 → 配置诊断环境** 检查依赖，缺少 Node 时可使用原生引导器安装。
+在 DevEco Studio 中打开 **Settings → Plugins → Install Plugin from Disk**，选择插件 ZIP 后重启，打开 HarmonyOS 工程与 **QualLens** 工作台。插件适配 **DevEco 261.\***；在 **设置 → 工具 → 诊断依赖 → 配置诊断环境** 检查依赖，缺少 Node 时可使用原生引导器安装。
 
 ### 命令行
 
@@ -66,14 +66,17 @@ quallens environment check
 
 ### IDE 工作台
 
-首页按四个任务组织：
+首页按五个任务组织：
 
 - **检查代码**：检查当前文件、整个工程或本次修改；结果区分检查状态、范围、发现与修复验证，详情包含位置、原因、依据、修改建议与确认方式。
 - **分析故障**：导入日志、问题包或采样，报告区分日志事实、可能原因、业务判断与缺失证据；无模型时保留规则候选。
-- **组件用法**：查看组件签名、参数、事件、示例与限制，DevEco 预览由用户显式触发。
+- **组件用法**：搜索并按类型或示例状态筛选，Tag 区分组件和方法；每项可直接预览或复制示例，并查看签名、参数、事件与限制。
 - **运行与调试**：查看设备、会话、运行入口、设备日志和 Debug Kit 面板说明；未连接设备时不伪造采集状态。
+- **上架审核**：以 49 项来源目录为参考，仅分析当前项目实际代码、配置与材料触发的校验点，按符合、不符合及候选、缺失三类展示说明、整改建议与证据；报告支持搜索、筛选和分批展开。详见[上架审核材料指南](docs/user/appgallery.md)。
 
-标题栏 **更多** 可进入深度诊断、质量治理、知识、分析与工具和历史报告；历史报告只读，不恢复审批或进程。设置页统一为 **常规 / 模型 / 工具 / 记忆 / 规则** 五个页签。输入区支持附件、`/` 任务、`@` 工程文件和模型选择。
+标题栏可直接进入知识、组件用法、历史报告与设置；附加能力统一放入 DevEco 原生 **选项** 菜单，保留宿主停靠与显示选项。历史报告只读，不恢复审批或进程。设置页统一为 **常规 / 模型 / 工具 / 记忆 / 规则** 五个页签。输入区支持附件、`/` 任务、`@` 工程文件和模型选择。
+
+普通文本使用当前已选择的模型直接对话；不需要 `/ask`。未选择模型时保留草稿并提示配置。固定任务默认保持本地检查，`aiAssist` 仅控制附加 AI 复核；上架审核另需本轮显式勾选。发送在 Runtime 确认接收后清理对应草稿，新输入和未消费的补充保留。
 
 ### CLI
 
@@ -82,18 +85,22 @@ quallens scan --project "/path/to/project"
 quallens diagnose --project "/path/to/project"
 quallens analyze --kind crash --input "/path/to/faultlog.txt"
 quallens docs search "ArkUI 状态管理"
+quallens appgallery check --project "/path/to/project"
+quallens appgallery rules
 ```
 
 | 命令组 | 用途 |
 |---|---|
 | `doctor`、`environment check/install` | 工具诊断与依赖安装 |
 | `scan`、`analyze`、`diagnose` | 代码检查、日志分析、无模型统一诊断 |
+| `appgallery check/rules/rule` | 本地上架预检、规则来源与人工清单；`--ai` 仅使用活动模型 |
 | `fix preview/apply/revert` | 对 `safe-local` 规则预览、应用和撤销修复 |
 | `deep sourcemap/freeze/fd/heap/trace` | 内置深度分析 |
 | `govern impact/tests/privacy/size/dependencies/accessibility/lifecycle/power` | 八类质量治理 |
 | `docs catalog/search/read`、`rules catalog/read` | 资料与故障规则检索 |
 | `init`、`sync`、`build`、`device`、`emulator`、`logs` | 工程接入、构建与设备操作 |
 | `report summary`、`config`、`memory`、`agent` | 报告投影、配置、工程经验与对话分析 |
+| `threads list/prune` | 查看并清理过期临时线程记录（会话保留） |
 
 `--format json` 输出稳定 JSON；退出码 **0** 完成、**1** 失败、**2** 不完整/待批准、**130** 取消。产生副作用或修改工程的命令先展示计划，默认不执行；`--apply` 需要真实终端批准，管道或外部 Agent 不能自动批准。完整命令与参数见 [CLI 使用指南](docs/user/cli.md)。
 
@@ -182,10 +189,30 @@ quallens govern dependencies
 
 **支持 HarmonyOS 6.0.0 吗？** 产品面向 HarmonyOS 6.0.0（API20）及以上，Debug Kit 最低 API20、目标 API26；当前真机与模拟器均为 API26，API20 运行证据仍缺，不据此宣称 API20 已验收。
 
+**支持哪些平台和宿主版本？** IDE 插件适配 DevEco Studio 261.\*；CLI 支持 macOS/Linux（Node 22+），Windows 的进程型命令（构建、同步、设备、日志）当前明确阻断。API20 设备运行证据仍缺，最低 API 承诺以验收报告为准。
+
 **双 80% 和 HarmonyOS 6.0+ 的 90% 通过了吗？** 自建冻结集已通过双 80%/双 90% 门禁（ArkUI 27/27、Crash 14/14、Harmony 13/13），详见[验收报告](QualLens验收报告.md)。该结果依赖自建数据与模型逐例复核，不等同官方要求的非实现作者人工复核。
 
 ## 交付时间与当前进度
 
 - **交付时间**：完整范围正式交付日期待重新排期；原 2026-12-15～2026-12-29 窗口只对应旧范围。
-- **当前进度**：实现范围估算 95%；官方验收尚未通过，不把估算写成验收通过。
-- **进度描述**：0.1.0 本地开发基线于 2026-11-07 完成，三件套（IDE 插件、CLI、Debug Kit HAR）构建与发行验证通过。2026-11-09 完成 Debug Kit 七项能力改造并在 API26 真机验证：环境覆盖、Mock 规则命中、JSON 树、轨迹/Crash Tab、组件树与属性检查、ArkWeb DOM 读取、内存面板与分级采样恢复均通过；同日扩充官方知识库，故障规则升至 1.1.0（141 条）。剩余风险集中在 API20 真机运行、可归因功耗读数、FD 申请栈、外部非实现作者独立复核、服务卡片系统渲染缺陷，以及 Web 存储内容、资源事件和完整布局/字体矩阵；这些未完成项不解除“待交付”结论。
+- **当前进度**：扩展范围按验收出口估算 95%；当前插件 ZIP `5f3710cb…` 的本地回归、真实 DeepSeek、个人安装字节身份、GlobalLord 真实工程扫描与 CLI 覆盖统计修复已通过，当前 ZIP 的宿主工具页（EN，含 SearchEverywhere 索引）与流式 4/4 重跑通过；API20/Windows/DevEco 262+/2 h soak 未验证，个人 IDE 需重启加载新包，presentation/protocol 旧包证据未重捕。官方验收尚未完成，不把估算写成验收通过。
+- **进度描述**：0.1.0 本地开发基线于 2026-11-07 完成。2026-11-09 扩充 141 条故障规则与 49 项上架审核目录、IDE 第五任务和默认 AI 对话、CLI 四类导出及可选 Hvigor 预检；七项 Debug Kit 改造的早期设备证据保持原包身份。后续完成唯一工程的旧状态更名迁移，保留原 11 条开发曝光；修复验证页 DOM Storage、未知请求耗时和超大 RSS 上限。最终三件套 ZIP `5bd4aec5…` / HAR `a53ffcf1…` / CLI `dcf555fd…` 构建、24 个源码回归入口、发行回归 5/5、中英文上架/对话宿主关键路径通过；2026-11-10 补齐个人插件正常重启、安装字节与加载日志、五任务首页、审核命令/结果、无模型草稿保护，以及 `/` 候选显示/筛选、方向键/Enter/Esc 和 `@` 文件绑定。最终签名 HAP `25dbf02c…` 的 API26 Web 存储脱敏、DOM、资源/控制台转发、扩展持久恢复及内存缺失显示通过；该 HAP 消费构建的 HAR 与最终发行 HAR 归档 hash 不同，分别登记。论坛公开再分发由项目负责人确认官方同意，已移除许可阻断项并保留来源/版权说明。仍缺 API20 运行、可归因功耗、FD 申请栈、rawheap/Profiler 与 8MiB 因果预算、独立复核、服务卡片真机渲染、完整布局/字体、当前真机错误日志正文及实际提审材料。这些缺口不解除“待交付”结论，详见验收报告。
+
+  2026-11-10 上架检测改为按实际代码、配置和材料触发，输出符合/不符合及候选/缺失三类；具体人工场景与未触发维度也遵循定向判定。报告新增分类搜索、分批展开与内联整改详情，并修复生成结果时自动滚离摘要的问题。上架专项 33/33、全量 24 个回归入口、原生布局与资源校验通过；当前优化 ZIP `03f065aa…` 的 EN/ZH 隔离宿主关键路径与四类导出通过，错误日志均为 0。本轮未重绑旧个人安装和设备证据，未对外发布。
+
+  2026-11-10 后续交互优化 ZIP `74d80298…` 增加组件/方法筛选、类型 Tag 与逐项预览/复制，统一宿主选项菜单，优化预检表单、结果和对话排版，修复知识首条读取及 Markdown 展示。AI 复核增加限长证据线索，并修复 JSON 脱敏破坏转义的问题；成功发送清理旧输入提示。预检 36/36、传输 6/6、Runtime 24/24、流式模型 19 项通过（1 项远端用例跳过），原生源码布局和最终包 EN/ZH UI 专项通过，两轮 ERROR/SEVERE/FATAL 日志均为 0。中间包原生预览编译成功后停在前端加载并超时；最终包的 Previewer 渲染、个人安装、远端模型及完整宿主矩阵未验，未对外发布。
+
+  2026-11-10 记忆与规则优化 ZIP `05f21746…` 增加问题/显式文件匹配、经验溯源去重、候选选择与预算，普通对话共用开发规则；重构记忆页、统一模型表单与对话气泡，修复模态保存/连接测试回调互相等待和词内下划线解析。记忆17/17、候选10/10、Runtime24/24、全量24个本地入口、原生布局和配置兼容通过；当前ZIP的EN/ZH关键路径及宿主流式4/4通过，三轮错误日志为0，63份证据文件绑定当前包。旧候选缓存不可验证，保留原件并停止采用；未验证远端模型、个人安装、API20设备与Previewer渲染，现有协议/图片输入限制和整体交付缺口保持。
+
+  2026-11-10 后续插件 ZIP `991b9638…` 清空并禁用旧 scope 候选，revision 18 → 19，更名前的11条曝光原件保留，当前活动台账56个开发曝光hash不进入独立评测；模型管理统一支持 Local、DeepSeek、OpenAI Chat Completions 与 Anthropic Messages，配置最大输出 token，修复远端工具别名与续接、OpenAI temperature 和 Anthropic 参数校验。Previewer 等待宿主工具窗可用后激活。全量24个本地入口、Provider 12/12、模型流式20/20通过；真实 DeepSeek 最小流式938 ms、两轮工具续接3268 ms，个人安装 JAR 身份一致，连接测试281 ms，知识首条与表单滚动通过。个人 Previewer 的 EagerLabRows 显示五条数据，boundedValue 实际点击调用后输出 `1`，当前启动错误日志为0。当前包 EN/ZH 完整宿主各13项、流式交互4/4通过，三轮错误日志为0，组件画面经实际截图复核。验证新增空白内容帧检查，3/3样本通过；早期 ENOSPC、截图超时和空白帧轮不计通过。完整复验记录见工作区《OHMate-远端模型个人安装与Previewer验证-20261110.md》。OpenAI/Anthropic 真实服务、多模态、签名 thinking、API20设备与整体验收仍缺证据，未对外发布。
+
+  2026-11-10 走查修复：线程账本分离会话与临时线程额度并回收最旧临时线程；CLI 结构化输出只脱敏凭据并保留来源 URL 与工程路径；文档生成超时提升至 600 秒并展示失败原因；CI 区分门禁失败与不完整；上架 AI 未配置模型按不完整退出；设置保存失败回滚显示值；首页增加诊断入口；流式 UI 合并刷新；项目树仅在校验版本变化时计算哈希。`pnpm check`、24 个本地回归入口、Kotlin 重编译与原生布局检查通过；宿主交互、真实模型、API20 与 Windows 未复验。
+
+  2026-11-10 第二轮走查修复：运行页查询真实设备；上架规则目录与内置规则入口可读；Bridge stderr 失败原因、设置内联依赖检查、Quick Fix 验证边界、非 TTY 计划返回、`threads list/prune` 与首页首次使用提示。`pnpm check`、24 个本地入口、`cli.mjs` 18/18、Kotlin 编译与原生布局检查通过；Windows、API20、DevEco 262+ 与宿主真实交互未复验。
+
+  2026-11-10 第三轮：新增 `docs generate`、Bridge 强杀任务可取消、结果失效原因细分；`build:dist` 生成三件套。打包 ZIP 在隔离 DevEco 的宿主 UI 与流式交互通过，真实 DeepSeek 模型 992 ms 返回并观察到 usage。首次宿主运行在后台对话时序检查失败，原样重跑通过，保留抖动风险；Windows、API20、DevEco 262+ 与 2 小时 soak 仍未验证。
+
+  2026-11-10 第四轮：定位“后台对话恢复”抖动来自验证谓词在 EDT 内嵌套 `ui()` 的自我等待，改为直接读取任务与输入区组件状态并保留显式等待条件；当前 ZIP `1529f6dc…` / HAR `f86ba5a0…` / CLI `f8731cff…` 的宿主工具页（EN）与流式 4/4 重跑通过，DeepSeek 真实调用 1343 ms。个人 DevEco 26.0.0.821 安装 JAR `af91cbb4…` 与 ZIP 内 JAR 一致；GlobalLord 真实工程 Core 就绪、五任务可见、`.quallens/agent/threads` 生成 `external-*` 与两个 `ide-tool-*`。发行 CLI 扫描该工程 207 个模块内 ETS、45 条发现、1.16 s；因 200 路径输出上限标记 `incomplete` 且 `coverageSummary` 回算为 200/200（N-01）。个人 IDE 日志复现 `QualLensQuickFixAction` 缺少 intention 描述资源的 SEVERE（N-02）。两项未在本包修复，个人 IDE 内整工程 UI 扫描、API20/Windows/DevEco 262+/2 h soak 仍未验证。
+
+  2026-11-10 第五轮：修复 N-01/N-02 并重出 ZIP `5f3710cb…` / HAR `7d82f9a4…` / CLI `65816fb1…`。`quality.projectScan` 的 scope 输出上限 200 → 500，报告先于截断生成并保留真实 `coverageSummary`；501 文件夹具显示 500 路径、覆盖 501/501，GlobalLord 实扫 207 文件完成（exit 0、45 发现、2.4 s）。新增 `intentionDescriptions/QualLensQuickFixAction/description.html`；隔离宿主执行 SearchEverywhere 后日志无 `Intention Description Dir URL is null`、SEVERE 为 0，`host-tools` 与流式 4/4 PASS。`pnpm check`、`test-all` 24/24、`cli.mjs` 19/19、`check:evidence`、`check:repo` 通过；个人安装 JAR `3fd68273…` 与 ZIP 内 JAR 一致，需重启宿主加载。API20/Windows/DevEco 262+/2 h soak 及个人 IDE 整工程 UI 扫描仍未验证。

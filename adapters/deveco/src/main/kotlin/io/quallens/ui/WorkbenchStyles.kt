@@ -158,9 +158,12 @@ object WorkbenchStyles {
             "font-size: ${font.size}px; color: ${rgb(text)}; margin: 8px; } " +
             "h1 { font-size: ${font.size + 2}px; margin-top: 8px; margin-bottom: 8px; } " +
             "h2 { font-size: ${font.size + 1}px; margin-top: 14px; margin-bottom: 7px; } " +
+            "h3, h4, h5, h6 { font-size: ${font.size}px; margin-top: 12px; margin-bottom: 6px; } " +
+            "ul, ol { margin-top: 4px; margin-bottom: 10px; margin-left: 22px; } li { margin-bottom: 4px; } " +
+            "blockquote { margin: 8px 12px; padding: 6px 10px; color: ${rgb(muted)}; background: ${rgb(card)}; } " +
             "p { margin-top: 0; margin-bottom: 8px; } pre { font-family: monospace; " +
             "font-size: ${font.size - 1}px; background: ${rgb(elevated)}; padding: 8px; } " +
-            "code { color: ${rgb(accent)}; } table { border-spacing: 0; } " +
+            "code { font-family: monospace; color: ${rgb(accent)}; } table { border-spacing: 0; margin-bottom: 10px; } " +
             "td, th { padding: 5px; border-bottom: 1px solid ${rgb(line)}; } $extraCss</style></head>" +
             body.substringAfter("<html>").substringBeforeLast("</html>") + "</html>"
     }

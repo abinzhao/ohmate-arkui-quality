@@ -1,11 +1,14 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 
 // Explicit opt-in: a second IDE process, but always the repository's single HarmonyOS fixture.
 if (!process.argv.includes('--live-host')) throw Error('Use --live-host with a built plugin and validationHostTools JAR');
+if (process.argv.includes('--ui-refinement') && !process.argv.includes('--appgallery'))
+  throw Error('--ui-refinement requires --appgallery; native rendering remains a separate strict check');
 const root = path.resolve(import.meta.dirname, '../../..'), project = path.join(root, 'packages/QualLensDebugKit');
 const studio = process.env.DEVECO_HOME || '/Applications/DevEco-Studio.app/Contents';
 const metadata = JSON.parse(await fs.readFile(path.join(studio, 'Resources/product-info.json')));
@@ -32,6 +35,12 @@ const previousThreads = new Set(await fs.readdir(threads).catch(error => {
   if (error.code === 'ENOENT') return []; throw error;
 }));
 const plugin = path.join(root, 'adapters/deveco/build/distributions/quallens-deveco-plugin-0.1.0.zip');
+const sha256 = file => fs.readFile(file).then(bytes => createHash('sha256').update(bytes).digest('hex'));
+await fs.writeFile(path.join(paths.output, 'package.json'), JSON.stringify({
+  schemaVersion: 'quallens.host-package/1', generatedAt: new Date().toISOString(),
+  plugin: { path: plugin, sha256: await sha256(plugin) }, validation: { path: jar, sha256: await sha256(jar) },
+  host: { buildNumber: metadata.buildNumber, version: metadata.version }, project
+}, null, 2));
 if (spawnSync('/usr/bin/unzip', ['-q', plugin, '-d', paths.plugins]).status !== 0) throw Error('HOST_PLUGIN_UNZIP');
 const options = (await fs.readFile(path.join(studio, 'bin/devecostudio.vmoptions'), 'utf8')).split('\n').filter(s => s && !s.startsWith('#'));
 // 布局矩阵需要同一隔离宿主的英文与中文两轮；JVM 区域与 LocalizationStateService
@@ -46,21 +55,53 @@ const vmArgs = [...options, ...localeArgs, ...launch.additionalJvmArguments.map(
   '-cp', launch.bootClassPathJarNames.map(name => path.join(studio, 'lib', name)).join(path.delimiter),
   launch.mainClass, project];
 const output = await fs.open(path.join(paths.log, 'launcher.log'), 'w');
-const host = spawn(java, vmArgs, { cwd: project, env: { PATH: process.env.PATH, HOME: paths.home, LANG: locale === 'zh' ? 'zh_CN.UTF-8' : 'en_US.UTF-8' },
-  stdio: ['ignore', output.fd, output.fd] });
-console.log(`Isolated IDE PID ${host.pid}; artifacts ${stage}`);
-const exited = new Promise(resolve => host.once('exit', resolve));
+const projectConfig = path.join(project, '.quallens/agent/config.json');
+const exposureFile = path.join(project, '.quallens/agent/development-exposure.json');
+let configBackup, configOwned = false, exposureBackup, exposureOwned = false, host, exited;
 try {
+  if (process.argv.includes('--appgallery')) {
+    // 新能力验收使用临时有效配置；工程历史配置可能仍带旧产品迁移标记。
+    // 原字节仅留在内存，并在宿主退出后恢复，不放进日志或截图证据。
+    const stat = await fs.lstat(projectConfig).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    if (stat && (!stat.isFile() || stat.isSymbolicLink() || stat.size > 256 * 1024)) throw Error('HOST_PROJECT_CONFIG_PATH');
+    if (stat) configBackup = await fs.readFile(projectConfig);
+    await fs.mkdir(path.dirname(projectConfig), { recursive: true });
+    // 复制或重命名过的验证工程可能保留另一根目录的曝光 scope。只隔离测试前置状态，
+    // 不修补旧台账签名、不丢弃原记录；本轮真实曝光另存为开发证据，不能计入独立评测。
+    const exposure = await fs.lstat(exposureFile).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    if (exposure && (!exposure.isFile() || exposure.isSymbolicLink() || exposure.size > 2 * 1024 * 1024))
+      throw Error('HOST_PROJECT_EXPOSURE_PATH');
+    if (exposure) {
+      exposureBackup = path.join(stage, 'project-exposure.original');
+      await fs.rename(exposureFile, exposureBackup);
+    }
+    exposureOwned = true;
+    configOwned = true;
+    await fs.writeFile(projectConfig, JSON.stringify({
+      schemaVersion: 2, revision: 0, models: [], activeModelId: '',
+      memory: { text: '', enabled: false }, globalRules: { entries: [] }, rules: { entries: [] },
+      tools: { nodePath: '', cliPath: '' }, rulesLength: 'full',
+      selection: { automatic: false, product: '', buildMode: 'debug', debugKitRequest: 'auto' }
+    }), { mode: 0o600 });
+  }
+  host = spawn(java, vmArgs, { cwd: project,
+    env: { PATH: process.env.PATH, HOME: paths.home, SHELL: process.env.SHELL || '/bin/zsh',
+      LANG: locale === 'zh' ? 'zh_CN.UTF-8' : 'en_US.UTF-8' },
+    stdio: ['ignore', output.fd, output.fd] });
+  console.log(`Isolated IDE PID ${host.pid}; artifacts ${stage}`);
+  exited = new Promise(resolve => { host.once('exit', resolve); host.once('error', resolve); });
   const deadline = Date.now() + 60000;
   while (!await fs.access(path.join(paths.log, 'idea.log')).then(() => true, () => false)) {
     if (host.exitCode !== null || Date.now() > deadline) throw Error(`HOST_STARTUP: ${stage}`);
     await delay(200);
   }
   const agent = spawn(java, ['-cp', `${jar}${path.delimiter}${path.join(studio, 'lib/*')}`,
-    'HostToolsCheck', String(host.pid), paths.output, paths.config, project], { stdio: 'inherit' });
+    'HostToolsCheck', String(host.pid), paths.output, paths.config, project,
+    ...(process.argv.includes('--appgallery') ? [process.argv.includes('--ui-refinement') ? 'appgallery-ui' : 'appgallery'] : [])], { stdio: 'inherit' });
   const code = await new Promise((resolve, reject) => { agent.once('error', reject); agent.once('exit', resolve); });
   if (code !== 0) throw Error(`HOST_TOOLS_FAILED: ${stage}`);
-  console.log(`Displayed tools regression passed; screenshot ${path.join(paths.output, 'tools.png')}`);
+  console.log(`${process.argv.includes('--ui-refinement') ? 'Displayed UI scope passed; native rendering excluded' :
+    'Displayed tools regression passed'}; screenshots ${paths.output}`);
   if (process.argv.includes('--presentation')) {
     const presentationJar = path.join(root, 'adapters/deveco/build/libs/quallens-host-presentation.jar');
     await fs.access(presentationJar);
@@ -97,9 +138,27 @@ try {
     }
   }
 } finally {
-  host.kill('SIGTERM');
-  const timer = setTimeout(() => host.kill('SIGKILL'), 10000);
-  await exited; clearTimeout(timer); await output.close();
+  if (host) {
+    host.kill('SIGTERM');
+    const timer = setTimeout(() => host.kill('SIGKILL'), 10000);
+    await exited; clearTimeout(timer);
+  }
+  await output.close();
+  if (exposureOwned) {
+    const created = await fs.lstat(exposureFile).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    if (created) {
+      if (!created.isFile() || created.isSymbolicLink()) throw Error('HOST_PROJECT_EXPOSURE_PATH');
+      await fs.copyFile(exposureFile, path.join(paths.output, 'development-exposure.fixture.json'));
+      await fs.rm(exposureFile);
+    }
+    if (exposureBackup) await fs.rename(exposureBackup, exposureFile);
+    console.log('Temporary exposure ledger restored; fixture exposure retained as development evidence');
+  }
+  if (configOwned) {
+    if (configBackup) await fs.writeFile(projectConfig, configBackup);
+    else await fs.rm(projectConfig, { force: true });
+    console.log('Temporary project Agent config restored');
+  }
   const owned = await fs.readFile(path.join(paths.output, 'threads.txt'), 'utf8').catch(error => {
     if (error.code === 'ENOENT') return ''; throw error;
   });

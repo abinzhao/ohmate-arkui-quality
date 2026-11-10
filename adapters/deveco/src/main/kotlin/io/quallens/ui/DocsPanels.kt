@@ -1,8 +1,6 @@
 package io.quallens.ui
 
 import com.google.gson.JsonObject
-import com.intellij.ui.components.JBList
-import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextField
 import com.intellij.util.ui.JBUI
 import io.quallens.service.QualityTask
@@ -12,9 +10,11 @@ import javax.swing.event.DocumentEvent
 import javax.swing.event.DocumentListener
 
 /** 组件目录：契约、示例与编译状态同源；编译通过不等于交互通过。 */
-class DocsPanel(private val generate: () -> Unit, private val export: () -> Unit,
+class DocsPanel @JvmOverloads constructor(private val generate: () -> Unit, private val export: () -> Unit,
                 private val openDoc: (JsonObject) -> Unit, private val back: () -> Unit,
-                private val openFull: () -> Unit = {}) :
+                private val openFull: () -> Unit = {},
+                private val preview: (JsonObject, String) -> Unit = { _, _ -> },
+                private val copyExample: (String) -> Unit = {}) :
     WorkbenchPage("docs", "quallens.docs-scroll") {
     private val generated = WorkbenchKit.label("", 9f, false, WorkbenchStyles.tertiary)
     private val stats = object : JPanel(GridLayout(1, 4, JBUI.scale(4), 0)) {
@@ -25,43 +25,48 @@ class DocsPanel(private val generate: () -> Unit, private val export: () -> Unit
         emptyText.text = WorkbenchKit.text("搜索组件或方法", "Search components or methods")
         accessibleContext.accessibleName = emptyText.text
     }
-    private val list = JBList(DefaultListModel<JsonObject>()).apply {
-        name = "quallens.docs-list"; selectionMode = ListSelectionModel.SINGLE_SELECTION
-        isOpaque = false; background = WorkbenchStyles.canvas; foreground = WorkbenchStyles.text
-        selectionBackground = WorkbenchStyles.selection
-        accessibleContext.accessibleName = WorkbenchKit.text("组件目录", "Component catalog")
-    }
+    private val list = WorkbenchKit.vertical().apply { name = "quallens.docs-list" }
+    private val filters = WorkbenchStyles.actions().apply { name = "quallens.docs-filters" }
+    private val count = WorkbenchKit.label("", 9.5f).apply { name = "quallens.docs-count" }
+    private val previewNotice = WorkbenchNotice().apply { name = "quallens.docs-preview-status" }
+    private val failure = WorkbenchNotice().apply { name = "quallens.docs-failure" }
+    private val noMatches = WorkbenchKit.label(WorkbenchKit.text("没有匹配结果，请调整筛选。", "No matches. Adjust the filters."))
+    private var kind = "all"
+    private var sampleStatus = "all"
     private val empty = WorkbenchKit.vertical()
     private val content = WorkbenchKit.vertical()
-    private val listScroll = JBScrollPane(list).apply {
-        name = "quallens.docs-list-scroll"; border = JBUI.Borders.empty()
-        viewport.background = WorkbenchStyles.canvas
-        horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
-    }
     private var task: QualityTask? = null
+    private var run: JsonObject? = null
     private var data: JsonObject? = null
     private var symbols: List<JsonObject> = emptyList()
-    private var changing = false
+    private var examples: Map<String, JsonObject> = emptyMap()
 
     init {
+        val group = ButtonGroup()
+        listOf("all" to WorkbenchKit.text("全部", "All"), "component" to WorkbenchKit.text("组件", "Components"),
+            "function" to WorkbenchKit.text("方法", "Methods")).forEach { (key, label) ->
+            filters.add(WorkbenchStyles.toggle(label, key == "all").apply {
+                name = "quallens.docs-kind-$key"; accessibleContext.accessibleName = label; group.add(this)
+                addActionListener { kind = key; filter() }
+            })
+        }
+        val statuses = JComboBox(arrayOf("all", "passed", "unverified", "failed", "unsupported")).apply {
+            name = "quallens.docs-status-filter"
+            accessibleContext.accessibleName = WorkbenchKit.text("筛选示例状态", "Filter example status")
+            renderer = ListCellRenderer { _, value, _, selected, _ ->
+                JLabel(if (value == "all") WorkbenchKit.text("全部状态", "All statuses") else statusLabel(value)).apply {
+                    font = WorkbenchStyles.font(10f); foreground = WorkbenchStyles.text
+                    isOpaque = true; background = if (selected) WorkbenchStyles.selection else WorkbenchStyles.card
+                    border = JBUI.Borders.empty(4, 6)
+                }
+            }
+            addActionListener { sampleStatus = selectedItem as String; filter() }
+        }
+        filters.add(statuses)
         search.document.addDocumentListener(object : DocumentListener {
             override fun insertUpdate(e: DocumentEvent) = filter()
             override fun removeUpdate(e: DocumentEvent) = filter()
             override fun changedUpdate(e: DocumentEvent) = filter()
-        })
-        list.cellRenderer = ListCellRenderer { _, symbol, _, selected, _ -> docRow(symbol, selected) }
-        list.addListSelectionListener {
-            if (!it.valueIsAdjusting && !changing && list.selectedValue != null) openDoc(list.selectedValue)
-        }
-        list.inputMap.put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ENTER, 0), "quallens.doc-open")
-        list.actionMap.put("quallens.doc-open", object : AbstractAction() {
-            override fun actionPerformed(e: java.awt.event.ActionEvent) { list.selectedValue?.let(openDoc) }
-        })
-        list.addMouseListener(object : java.awt.event.MouseAdapter() {
-            override fun mouseClicked(e: java.awt.event.MouseEvent) {
-                val index = list.locationToIndex(e.point)
-                if (index >= 0 && list.getCellBounds(index, index).contains(e.point)) openDoc(list.model.getElementAt(index))
-            }
         })
         empty.apply {
             add(WorkbenchKit.note("book", WorkbenchKit.text(
@@ -80,15 +85,18 @@ class DocsPanel(private val generate: () -> Unit, private val export: () -> Unit
             add(WorkbenchKit.title(WorkbenchKit.text("组件用法", "Component usage")))
             add(WorkbenchKit.gap(3))
             add(WorkbenchKit.description(WorkbenchKit.text(
-                "查组件参数、事件和示例。示例经过编译检查，复制即可用。",
-                "Look up parameters, events and examples. Examples are compile-checked and ready to copy.")))
+                "查组件和方法的参数、事件与示例。编译状态逐项标注，预览和复制可直接操作。",
+                "Look up component and method contracts. Compilation status is shown per example; preview or copy directly.")))
             add(WorkbenchKit.gap(9))
             add(stats)
             add(WorkbenchKit.gap(8))
             add(WorkbenchStyles.searchField(search))
+            add(filters); add(count)
+            add(previewNotice)
+            add(failure)
             add(WorkbenchKit.gap(6))
             add(empty)
-            add(listScroll)
+            add(noMatches); add(list)
             add(WorkbenchKit.gap(8))
             add(WorkbenchKit.horizontal(
                 WorkbenchKit.smallGhost(WorkbenchKit.text("生成 / 重新生成", "Generate / regenerate"), "refresh",
@@ -108,6 +116,7 @@ class DocsPanel(private val generate: () -> Unit, private val export: () -> Unit
 
     fun setReport(task: QualityTask?, report: ReportView?) {
         this.task = task
+        run = report?.report
         data = report?.report?.getAsJsonObject("data")
         symbols = data?.getAsJsonArray("symbols")?.mapNotNull { it as? JsonObject }.orEmpty()
         generated.text = report?.report?.get("finishedAt")?.asString?.let(WorkbenchKit::formatClock).orEmpty()
@@ -118,7 +127,7 @@ class DocsPanel(private val generate: () -> Unit, private val export: () -> Unit
         val unsupported = examples.count { it.get("status")?.asString == "unsupported" }
         stats.removeAll()
         listOf(
-            Triple("${symbols.size}", WorkbenchKit.text("组件", "Components"), WorkbenchStyles.text),
+            Triple("${symbols.size}", WorkbenchKit.text("组件与方法", "Contracts"), WorkbenchStyles.text),
             Triple("$passed", WorkbenchKit.text("示例可用", "Ready"), WorkbenchStyles.success),
             Triple("$unverified", WorkbenchKit.text("待确认", "Pending confirmation"), WorkbenchStyles.warning),
             Triple("$unsupported", WorkbenchKit.text("暂不支持", "Unsupported"), WorkbenchStyles.danger)
@@ -145,71 +154,95 @@ class DocsPanel(private val generate: () -> Unit, private val export: () -> Unit
                 }, BorderLayout.SOUTH)
             })
         }
-        list.putClientProperty("quallens.examples", bySymbol)
+        this.examples = bySymbol
+        val status = task?.status
+        val unfinished = status in setOf("failed", "incomplete", "cancelled")
+        failure.update(
+            if (unfinished) when (status) {
+                "cancelled" -> WorkbenchKit.text("生成已取消", "Generation cancelled")
+                "failed" -> WorkbenchKit.text("生成失败", "Generation failed")
+                else -> WorkbenchKit.text("生成未完成", "Generation did not finish")
+            } else "",
+            if (unfinished) task?.message?.takeIf { it.isNotBlank() }
+                ?: WorkbenchKit.text("请重试；若持续失败，请查看设置 · 工具中的依赖状态。",
+                    "Try again; if it keeps failing, check dependencies in Settings · Tools.") else "",
+            if (status == "failed") WorkbenchStyles.danger else WorkbenchStyles.warning)
         empty.isVisible = symbols.isEmpty()
         list.isVisible = symbols.isNotEmpty()
-        listScroll.isVisible = symbols.isNotEmpty()
         filter()
         revalidate(); repaint()
+    }
+
+    fun previewState(busy: Boolean, message: String) {
+        previewNotice.update(if (busy) WorkbenchKit.text("正在启动原生 Previewer", "Starting native Previewer") else "",
+            WorkbenchText.localize(message), WorkbenchStyles.accent)
     }
 
     private fun filter() {
         val query = search.text.trim().lowercase()
         val shown = symbols.filter {
-            query.isEmpty() || listOf(it.get("name")?.asString, it.get("file")?.asString,
+            (kind == "all" || it.get("kind")?.asString == kind) &&
+            (sampleStatus == "all" || (exampleOf(it)?.get("status")?.asString ?: "unsupported") == sampleStatus) &&
+            (query.isEmpty() || listOf(it.get("name")?.asString, it.get("file")?.asString,
                 it.get("description")?.asString, it.get("kind")?.asString)
-                .any { value -> value?.lowercase()?.contains(query) == true }
+                .any { value -> value?.lowercase()?.contains(query) == true })
         }
-        val model = list.model as DefaultListModel<JsonObject>
-        changing = true
-        model.clear(); model.addAll(shown); list.clearSelection()
-        changing = false
+        list.removeAll(); shown.forEach { list.add(docRow(it)) }
+        count.text = WorkbenchKit.text("${shown.size} / ${symbols.size} 项", "${shown.size} / ${symbols.size} items")
+        noMatches.isVisible = shown.isEmpty() && symbols.isNotEmpty()
         revalidate(); repaint()
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun exampleOf(symbol: JsonObject): JsonObject? =
-        (list.getClientProperty("quallens.examples") as? Map<String, JsonObject>)?.get(symbol.get("id")?.asString.orEmpty())
+    private fun exampleOf(symbol: JsonObject): JsonObject? = examples[symbol.get("id")?.asString.orEmpty()]
+    private fun statusLabel(status: String?) = when (status) {
+        "passed" -> WorkbenchKit.text("编译通过", "Compiled")
+        "unverified" -> WorkbenchKit.text("未编译", "Not compiled")
+        "failed" -> WorkbenchKit.text("编译失败", "Compilation failed")
+        else -> WorkbenchKit.text("暂不支持", "Unsupported")
+    }
 
-    private fun docRow(symbol: JsonObject, selected: Boolean) = object : JPanel(BorderLayout(JBUI.scale(7), 0)) {
+    private fun docRow(symbol: JsonObject) = object : JPanel(BorderLayout(0, JBUI.scale(6))) {
+        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+        override fun getMinimumSize() = Dimension(0, preferredSize.height)
         init {
-            isOpaque = false; border = JBUI.Borders.empty(7)
+            isOpaque = false; border = JBUI.Borders.empty(10, 7)
             val example = exampleOf(symbol)
             val status = example?.get("status")?.asString ?: "unsupported"
+            val id = symbol.get("id")?.asString.orEmpty()
+            val sample = example?.get("text")?.asString?.takeIf { it.isNotBlank() }
+            val component = symbol.get("kind")?.asString == "component"
             add(WorkbenchKit.vertical().apply {
-                add(WorkbenchKit.label(symbol.get("name")?.asString.orEmpty(), 10.5f, true, WorkbenchStyles.text).apply {
+                add(WorkbenchStyles.actions(
+                    WorkbenchKit.link(symbol.get("name")?.asString.orEmpty(), "quallens.docs-open-$id") { openDoc(symbol) }.apply {
                     font = Font(Font.MONOSPACED, Font.BOLD, WorkbenchStyles.font(10.5f).size)
-                })
+                    },
+                    WorkbenchKit.tag(if (component) WorkbenchKit.text("组件", "Component") else WorkbenchKit.text("方法", "Method"),
+                        if (component) WorkbenchStyles.accent else WorkbenchStyles.info),
+                    WorkbenchKit.tag(statusLabel(status), when (status) {
+                        "passed" -> WorkbenchStyles.success; "failed" -> WorkbenchStyles.danger
+                        "unverified" -> WorkbenchStyles.warning; else -> WorkbenchStyles.tertiary
+                    })))
                 add(WorkbenchKit.gap(2))
                 val params = symbol.getAsJsonArray("parameters")?.size() ?: 0
-                add(WorkbenchKit.label(listOf(WorkbenchKit.category(symbol.get("kind")?.asString),
-                    symbol.get("file")?.asString.orEmpty(), WorkbenchKit.text("$params 个参数", "$params params"))
+                add(WorkbenchKit.label(listOf(symbol.get("file")?.asString.orEmpty(), WorkbenchKit.text("$params 个参数", "$params params"))
                     .filter { it.isNotBlank() }.joinToString(" · "), 9f, false, WorkbenchStyles.tertiary))
             }, BorderLayout.CENTER)
-            add(JPanel(GridBagLayout()).apply {
-                isOpaque = false
-                add(WorkbenchKit.tag(
-                    when (status) {
-                        "passed" -> WorkbenchKit.text("示例可用", "Example ready")
-                        "unverified" -> WorkbenchKit.text("待确认", "Pending confirmation")
-                        "failed" -> WorkbenchKit.text("示例不可用", "Example failed")
-                        else -> WorkbenchKit.text("暂不支持", "Unsupported")
-                    },
-                    when (status) {
-                        "passed" -> WorkbenchStyles.success
-                        "unverified" -> WorkbenchStyles.warning
-                        "failed" -> WorkbenchStyles.danger
-                        else -> WorkbenchStyles.tertiary
-                    }))
-            }, BorderLayout.EAST)
+            add(WorkbenchStyles.actions(
+                WorkbenchKit.smallGhost(WorkbenchKit.text("预览", "Preview"), "eye", "quallens.docs-preview-$id") {
+                    run?.let { preview(it, id) }
+                }.apply {
+                    isEnabled = sample != null && status in setOf("passed", "unverified")
+                    toolTipText = if (isEnabled) WorkbenchKit.text("在 DevEco 中预览示例", "Preview the example in DevEco")
+                        else example?.get("reason")?.asString ?: statusLabel(status)
+                },
+                WorkbenchKit.smallGhost(WorkbenchKit.text("复制示例", "Copy example"), "copy", "quallens.docs-copy-$id") {
+                    sample?.let(copyExample)
+                }.apply { isEnabled = sample != null }
+            ), BorderLayout.SOUTH)
         }
         override fun paintComponent(g: Graphics) {
             val copy = g.create() as Graphics2D
             copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-            if (selected) {
-                copy.color = WorkbenchStyles.selection
-                copy.fillRoundRect(0, 1, width, height - 3, JBUI.scale(14), JBUI.scale(14))
-            }
             copy.color = WorkbenchStyles.line
             copy.fillRect(0, height - 1, width, 1)
             copy.dispose(); super.paintComponent(g)

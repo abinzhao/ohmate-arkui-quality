@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "purpose": "Development verification routing; presence is not acceptance evidence",
   "jvmChecks": {
+    "validateConversation": "Full composer intent, bound file identity, independent conversation pointer, whole turns, consumed supplements and preaccept failure",
     "validateSessionInteraction": "Remote queue acknowledgement, scoped approval, terminal guards, lock ordering, text input boundaries",
     "validateNativeComponents": "Undisplayed Swing peer: drafts, synthetic IME, approval, Evidence eligibility, typed deep/governance forms, optional inputs and geometry/theme/font combinations; not host acceptance",
     "validateBridgeConfig": "Actual JVM/Node transport, config, steering, deep result projection/cache isolation, overlapping independent Runtime approvals and cancellation; terminal tool archive reopen, hash rejection and approval isolation",
@@ -16,6 +17,7 @@
     "validationHostPresentation": "Opt-in displayed floating DevEco: 260/460/920 widths, installed light/dark and available high-contrast themes, 100/125/150% font settings; home, settings tabs, three tool groups, knowledge, evolution, documents, real result/details and history; stable displayed layout, action containment and screenshots; settings restored afterward"
   },
   "requirements": {
+    "APPGALLERY": ["appgallery.mjs", "cli.mjs", "native", "bridge.mjs", "distribution"],
     "CAP-01": ["governance.mjs"], "CAP-02": ["governance.mjs"], "CAP-03": ["governance.mjs", "device"],
     "CAP-04": ["governance.mjs", "toolchain.mjs"], "CAP-05": ["governance.mjs"],
     "CAP-06": ["governance.mjs", "native", "device"], "CAP-07": ["governance.mjs", "deep.mjs", "device"],

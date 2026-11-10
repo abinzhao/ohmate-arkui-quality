@@ -7,7 +7,7 @@ import { validateProvider } from '../providers/index.js';
 import { legacyXmlOptions } from './legacy-xml.js';
 import { validateContextMetadata, contextMetadata, privateContext, type ContextSetting, type ContextKind } from '../memory/metadata.js';
 import { memoryEnvironment } from '../memory/environment.js';
-import { DEFAULT_GLOBAL_RULES } from '../memory/default-rules.js';
+import { DEFAULT_GLOBAL_RULES, LEGACY_DEFAULT_GLOBAL_RULES } from '../memory/default-rules.js';
 export type { ContextSetting } from '../memory/metadata.js';
 
 export interface ModelEntry { id: string; name: string; provider: ProviderConfig }
@@ -222,9 +222,14 @@ export class ConfigStore {
     // 顶层旧能力字段需要一次性重写为 retiredFields，避免每次读取都重复迁移。
     if (RETIRED_FIELDS.some(key => Object.prototype.hasOwnProperty.call(source, key))) return true;
     if (config.memory.text && !config.memory.metadata) return true;
+    if (config.globalRules.entries.some(entry => entry.builtin && entry.id === 'global-default' &&
+      entry.text === LEGACY_DEFAULT_GLOBAL_RULES)) return true;
     return Boolean(composeRulesText(config.rules) && !config.rules.metadata);
   }
   private async migrateContext(config: ProjectAgentConfig): Promise<ProjectAgentConfig> {
+    config.globalRules = { ...config.globalRules, entries: config.globalRules.entries.map(entry =>
+      entry.builtin && entry.id === 'global-default' && entry.text === LEGACY_DEFAULT_GLOBAL_RULES
+        ? { ...entry, text: DEFAULT_GLOBAL_RULES } : entry) };
     const environment = await memoryEnvironment(this.projectRoot, config);
     if (config.memory.text && !config.memory.metadata)
       config.memory = { ...config.memory, metadata: contextMetadata(config.memory, environment, 'legacy-user') };

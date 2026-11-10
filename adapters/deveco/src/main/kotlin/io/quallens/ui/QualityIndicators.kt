@@ -101,9 +101,11 @@ internal object QualityPresentation {
         "mcp" -> WorkbenchText.text("历史外部工具", "Legacy external tool")
         "deep" -> WorkbenchText.text("深度诊断", "Deep diagnostics")
         "governance" -> WorkbenchText.text("质量治理", "Governance")
+        "appgallery" -> WorkbenchText.text("上架审核", "AppGallery review")
         "structure" -> WorkbenchText.text("结构", "Structure")
         "state" -> WorkbenchText.text("状态", "State")
         "attribute" -> WorkbenchText.text("属性", "Attribute")
+        "compliance" -> WorkbenchText.text("上架合规", "AppGallery compliance")
         "component" -> WorkbenchText.text("组件", "Component")
         "function" -> WorkbenchText.text("方法", "Function")
         "method" -> WorkbenchText.text("方法", "Method")
@@ -132,6 +134,7 @@ internal object QualityPresentation {
             "scan", "governance" -> WorkbenchText.text("检查代码 · $findings 个可改进点", "Check code · $findings improvements")
             "crash" -> WorkbenchText.text("故障分析 · 按可能性排序", "Fault analysis · ranked causes")
             "docs" -> WorkbenchText.text("组件用法 · 参数与示例", "Component usage · parameters and examples")
+            "appgallery" -> WorkbenchText.text("上架审核 · $findings 个审核风险", "AppGallery · $findings review risks")
             else -> WorkbenchText.localize(task.label)
         }
     }
@@ -145,7 +148,8 @@ internal object QualityPresentation {
             id,
             if (task.archived) WorkbenchText.text("归档 · 只读", "Archive · read-only") else null,
             if (includeState) status(task.status) else null,
-            WorkbenchText.text("$findings 个可改进点", "$findings improvements"),
+            if (task.type == "appgallery") WorkbenchText.text("$findings 个审核风险", "$findings review risks")
+                else WorkbenchText.text("$findings 个可改进点", "$findings improvements"),
             WorkbenchText.text("$missing 个未纳入", "$missing not covered")).joinToString(" · ")
     }
     /** 首页最近报告使用短标题；结果页标题仍保留数量与排序说明。 */
@@ -155,6 +159,7 @@ internal object QualityPresentation {
         "docs" -> WorkbenchText.text("组件用法", "Component usage")
         "agent" -> WorkbenchText.text("对话分析", "Conversation")
         "runtime" -> WorkbenchText.text("分析任务", "Analysis")
+        "appgallery" -> WorkbenchText.text("上架审核", "AppGallery review")
         else -> WorkbenchText.localize(task.label)
     }
 
@@ -171,6 +176,10 @@ internal object QualityPresentation {
             "crash" -> if (hasTop1) WorkbenchText.text("按可能性排序", "Ranked by likelihood")
                 else WorkbenchText.text("未形成明确原因", "No ranked cause")
             "docs" -> WorkbenchText.text("参数、事件与示例", "Parameters, events and examples")
+            "appgallery" -> data?.getAsJsonObject("summary")?.let { s ->
+                WorkbenchText.text("阻断 ${s.get("blockers")} · 高风险 ${s.get("high")} · 待人工 ${s.get("manual")} · 缺口 ${s.get("gaps")}",
+                    "Blockers ${s.get("blockers")} · High ${s.get("high")} · Manual ${s.get("manual")} · Gaps ${s.get("gaps")}")
+            } ?: WorkbenchText.text("审核结果待生成", "Review pending")
             "agent" -> WorkbenchText.text("对话与工具结论", "Conversation and tool results")
             "runtime" -> if (data?.get("markdown") != null) WorkbenchText.text("工具分析结论", "Tool result")
                 else WorkbenchText.localize(task.label)

@@ -113,6 +113,8 @@ export async function fixCommand(command: Command, host: CliHost, terminal: Term
       edits: planned.plan.edits };
     if (command.options.apply !== true)
       return outcome(plan, 'requiresApproval', 'REQUIRES_APPROVAL', ['需要 --apply 并在真实 TTY 中批准']);
+    if (!terminal.interactive)
+      return outcome(plan, 'requiresApproval', 'REQUIRES_APPROVAL', ['需要真实 TTY 才能执行；计划已返回，未写入源码']);
     await confirm(terminal, approvalRequest(host.root, [file], 'quality.fix.apply',
       `应用 ${planned.ruleId} 到 ${path.basename(file)}`, plan));
     await writeAtomic(file, next);
@@ -132,6 +134,8 @@ export async function fixCommand(command: Command, host: CliHost, terminal: Term
   const plan = { file: path.relative(host.root, file), appliedHash: saved.data.appliedHash, backup: path.relative(host.root, saved.path) };
   if (command.options.apply !== true)
     return outcome(plan, 'requiresApproval', 'REQUIRES_APPROVAL', ['需要 --apply 并在真实 TTY 中批准']);
+  if (!terminal.interactive)
+    return outcome(plan, 'requiresApproval', 'REQUIRES_APPROVAL', ['需要真实 TTY 才能执行；计划已返回，未修改源码']);
   await confirm(terminal, approvalRequest(host.root, [file], 'quality.fix.revert',
     `撤销 ${path.basename(file)} 的最近一次 CLI 修复`, plan));
   await writeAtomic(file, String(saved.data.original));

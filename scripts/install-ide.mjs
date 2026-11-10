@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 const root = path.resolve(import.meta.dirname, '..');
 const home = process.env.DEVECO_HOME || '/Applications/DevEco-Studio.app/Contents';
@@ -10,9 +11,13 @@ if (!fs.existsSync(parent)) throw Error('找不到当前宿主用户插件目录
 const target = path.join(parent, 'quallens');
 const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
 const release = path.join(root, `dist/quallens-${version}/quallens-deveco-plugin-${version}.zip`);
-const zip = fs.existsSync(release) ? release :
+const args = process.argv.slice(2);
+if (args.length && (args.length !== 2 || args[0] !== '--zip' || !path.isAbsolute(args[1])))
+  throw Error('用法：pnpm install:ide [--zip <插件 ZIP 绝对路径>]');
+const zip = args.length ? args[1] : fs.existsSync(release) ? release :
   path.join(root, `adapters/deveco/build/distributions/quallens-deveco-plugin-${version}.zip`);
 if (!fs.existsSync(zip)) throw Error('请先运行 pnpm build:dist 生成发行包');
+const zipSha256 = createHash('sha256').update(fs.readFileSync(zip)).digest('hex');
 const backups = path.join(path.dirname(parent), 'quallens-backups');
 const staging = fs.mkdtempSync(path.join(path.dirname(parent), 'quallens-install-'));
 try {
@@ -37,4 +42,4 @@ try {
 } finally {
   fs.rmSync(staging, { recursive: true, force: true });
 }
-console.log(`已安装 QualLens 到 ${meta.name} ${meta.version} 用户插件目录。重启宿主生效。`);
+console.log(`已安装 QualLens 到 ${meta.name} ${meta.version} 用户插件目录。重启宿主生效。\nZIP SHA-256: ${zipSha256}`);

@@ -16,8 +16,9 @@ export class EvidenceLedger {
   acceptInput(text: string): void { this.textInputs.push(text); }
   /** 原生工具调用没有独立 citations 字段；最终回答只能引用本轮真实出现过的证据 ID。 */
   citationIds(): string[] { return [...this.citations]; }
-  artifact(callId: string): ArtifactReference {
-    const reference = this.steps.find(step => step.id === callId)?.artifacts[0];
+  artifact(callId: string, index = 0): ArtifactReference {
+    if (!Number.isSafeInteger(index) || index < 0 || index > 7) throw Error('ARTIFACT_RANGE');
+    const reference = this.steps.find(step => step.id === callId)?.artifacts[index];
     if (!reference) throw Error('ARTIFACT_UNAVAILABLE');
     return { ...reference };
   }

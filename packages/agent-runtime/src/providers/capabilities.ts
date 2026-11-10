@@ -3,7 +3,9 @@ import type { ModelCapabilities, ProviderConfig } from '@quallens/contracts';
 const verification = { method: 'adapter-contract; per-chunk parse and final finish_reason check', verifiedAt: null };
 const DEFAULT_LEVELS: Record<ProviderConfig['type'], ModelCapabilities['reasoningLevels']> = {
   deepseek: ['low', 'high', 'max'],
-  local: []
+  local: [],
+  openai: [],
+  anthropic: []
 };
 /** 能力来自适配器表并由配置覆盖；显式声明不支持的档位会直接失败，不静默忽略。 */
 export function providerCapabilities(config: ProviderConfig): ModelCapabilities {
@@ -12,8 +14,10 @@ export function providerCapabilities(config: ProviderConfig): ModelCapabilities 
   let contextTokens: number | null = null;
   if (config.capabilities?.tools !== undefined) toolCalling = config.capabilities.tools;
   if (config.capabilities?.reasoning === false) reasoningLevels = [];
-  else if (config.capabilities?.reasoning === true && reasoningLevels.length === 0)
+  else if (config.capabilities?.reasoning === true && reasoningLevels.length === 0 && config.type !== 'anthropic')
     reasoningLevels = ['low', 'medium', 'high'];
+  if (config.type === 'anthropic' && config.capabilities?.reasoning === true)
+    throw Error('MODEL_REASONING: Anthropic 签名推理续接尚未支持');
   if (config.capabilities?.contextTokens !== undefined) contextTokens = config.capabilities.contextTokens;
   if (config.reasoning && config.reasoning !== 'off' && !reasoningLevels.includes(config.reasoning))
     throw Error('MODEL_REASONING: 当前适配器不支持所选推理档位');

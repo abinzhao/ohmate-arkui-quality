@@ -1,8 +1,9 @@
 import { isMainThread, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { contentHash, stableHash, validateRuntimeMessage, MAX_MESSAGE_BYTES, RUNTIME_PROTOCOL_VERSION, CORE_VERSION,
-  type RuntimeMessage, type AgentPhase, type RunStatus, type TextSnapshot } from '@quallens/contracts';
-import { KnowledgeIndex, redact } from '@quallens/core';
+  type RuntimeMessage, type AgentPhase, type RunStatus, type TextSnapshot, type QualityRun } from '@quallens/contracts';
+import { KnowledgeIndex, redact, appGalleryMarkdown, appGalleryChecklist, queryAppGalleryRules, sarif, verifyAppGalleryInputs,
+  type AppGalleryCheckInput } from '@quallens/core';
 import { createAgentModel, configurationRequest, modelSnapshot, probeModel, ProjectRuntime, AnalysisPool, runAnalysisWorker,
   type AgentInput, type AnalysisTask } from '@quallens/agent-runtime';
 import { ToolchainService, WorkbenchQueries, ProjectMemory, EvolutionService, projectLearnings,
@@ -95,6 +96,10 @@ else {
           { signal, onApproval: approval => event(task, 'running', 'approval',
             { agentEvent: { phase: 'approval-request', text: '请核对本次操作范围', approval } }) });
         finish(task, { payload: { toolResult } }, toolResult.status === 'requiresApproval' ? 'incomplete' : toolResult.status);
+      } else if (payload.operation === 'appgallery.rules') {
+        if (Object.keys(payload).some(key => !['operation', 'offset', 'limit'].includes(key))) throw Error('RUNTIME_ARGUMENT');
+        finish(task, { payload: queryAppGalleryRules({ offset: payload.offset as number | undefined,
+          limit: payload.limit as number | undefined }) });
       } else if (payload.operation === 'thread.read') {
         if (typeof payload.threadId !== 'string' || Object.keys(payload).some(key => !['operation', 'threadId'].includes(key)))
           throw Error('RUNTIME_ARGUMENT');
@@ -105,6 +110,19 @@ else {
         if (Object.keys(payload).some(key => !['operation', 'provider'].includes(key))) throw Error('RUNTIME_ARGUMENT');
         // 连接测试只回传一次结果，不写报告、历史、证据或日志。
         finish(task, { payload: { probe: await probeModel(payload.provider, signal) } });
+      } else if (payload.operation === 'appgallery.render') {
+        if (Object.keys(payload).some(key => !['operation', 'projectRoot', 'run', 'input', 'format'].includes(key)) ||
+          !['json', 'md', 'sarif', 'checklist'].includes(String(payload.format))) throw Error('APPGALLERY_RENDER_ARGUMENT');
+        const root = await runtime.assertProject(payload.projectRoot), run = payload.run as QualityRun;
+        if (run?.taskType !== 'appgallery' || !Array.isArray(run.findings) || !Array.isArray(run.missing) ||
+          (run.data as Record<string, unknown>)?.schemaVersion !== 'quallens.appgallery/1.0') throw Error('APPGALLERY_REPORT');
+        const input = { ...(payload.input as AppGalleryCheckInput), projectRoot: root, signal,
+          modelPolicy: 'none' as const, modelTransport: undefined };
+        await verifyAppGalleryInputs(run, input);
+        signal.throwIfAborted();
+        const text = payload.format === 'json' ? JSON.stringify(run, null, 2) : payload.format === 'md' ? appGalleryMarkdown(run) :
+          payload.format === 'sarif' ? JSON.stringify(sarif(run, []), null, 2) : appGalleryChecklist(run);
+        finish(task, { payload: { text } });
       } else {
         const configuration = await configurationRequest(process.cwd(), payload);
         finish(task, { payload: configuration });
@@ -121,6 +139,8 @@ else {
       signal.throwIfAborted();
       const result = await runtime.run(request.identity!, { ...payload, userContext: undefined, projectRoot: root } as unknown as AgentInput, {
         model: createAgentModel(snapshot.config), modelSnapshot: snapshot, knowledge: loaded, signal,
+        onAccepted: identity => event(task, 'running', 'context',
+          { agentEvent: { phase: 'turn-accepted', text: '输入已确认接收', identity } }),
         onDelta: (kind, text, turn) => event(task, 'running', kind === 'reasoning' ? 'reasoning' : 'model',
           { stream: { kind, text, turn } }),
         tools: { analysis: analysis.execute,

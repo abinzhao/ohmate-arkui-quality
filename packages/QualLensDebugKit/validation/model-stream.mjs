@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createAgentModel, runAgent, modelSnapshot, ResourceLocks, probeModel } from '../../agent-runtime/src/index.ts';
 import { streamingModel, wireMessage } from '../../agent-runtime/src/providers/streaming.ts';
@@ -499,9 +500,11 @@ function recordLive(provider, record) {
 async function liveRun(provider, body) {
   const started = Date.now();
   try {
-    const usageObserved = await body();
+    const observed = await body();
+    const pluginSha256 = createHash('sha256').update(fs.readFileSync(
+      path.resolve('adapters/deveco/build/distributions/quallens-deveco-plugin-0.1.0.zip'))).digest('hex');
     recordLive(provider, { status: 'success', executedAt: new Date().toISOString(),
-      durationMs: Date.now() - started, errorCode: null, usageObserved });
+      durationMs: Date.now() - started, errorCode: null, pluginSha256, ...observed });
   } catch (error) {
     recordLive(provider, { status: 'failure', executedAt: new Date().toISOString(),
       durationMs: Date.now() - started,
@@ -510,6 +513,16 @@ async function liveRun(provider, body) {
   }
 }
 
+if (process.argv.includes('--credential-file')) {
+  const fd = fs.openSync(path.resolve('.local-model-key'), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.size > 4096 || (stat.mode & 0o077)) throw Error('MODEL_CREDENTIAL_FILE_PERMISSIONS');
+    const key = fs.readFileSync(fd, 'utf8').trim();
+    if (!key || /[\s\0]/.test(key)) throw Error('MODEL_CREDENTIAL_FILE_FORMAT');
+    process.env.DEEPSEEK_API_KEY = key;
+  } finally { fs.closeSync(fd); }
+}
 const liveDeepseek = process.env.QUALLENS_LIVE_DEEPSEEK === '1' && Boolean(process.env.DEEPSEEK_API_KEY);
 test('live DeepSeek replays reasoning across a tool turn', { skip: !liveDeepseek && '未设置 QUALLENS_LIVE_DEEPSEEK=1 与 DEEPSEEK_API_KEY' }, async () => {
   await liveRun('deepseek', async () => {
@@ -524,14 +537,19 @@ test('live DeepSeek replays reasoning across a tool turn', { skip: !liveDeepseek
     const call = first.find(event => event.type === 'tool-call-end');
     const state = first.find(event => event.type === 'reasoning-state');
     assert.ok(call, 'live model must call the tool');
-    if (!state) return first.some(event => event.type === 'usage');
+    assert.equal(call.name, 'project.context');
+    assert.equal(first.at(-1)?.reason, 'tool-calls');
+    assert.deepEqual(JSON.parse(call.arguments), {});
     const second = [];
     for await (const event of model.stream([...request,
-      { role: 'assistant', content: '', reasoning: state.state, toolCalls: [{ id: call.id, name: call.name, arguments: call.arguments }] },
+      { role: 'assistant', content: '', ...(state ? { reasoning: state.state } : {}),
+        toolCalls: [{ id: call.id, name: call.name, arguments: call.arguments }] },
       { role: 'tool', toolCallId: call.id, content: '工程上下文：ok' }],
     [], AbortSignal.timeout(45000))) second.push(event);
-    assert.ok(second.some(event => event.type === 'text-delta' || event.type === 'finish'));
-    return second.some(event => event.type === 'usage');
+    assert.ok(second.filter(event => event.type === 'text-delta').map(event => event.text).join('').trim());
+    assert.equal(second.at(-1)?.reason, 'stop');
+    return { usageObserved: second.some(event => event.type === 'usage'), toolTurns: 2, toolResultReplayed: true,
+      reasoningReplayed: Boolean(state) };
   });
 });
 

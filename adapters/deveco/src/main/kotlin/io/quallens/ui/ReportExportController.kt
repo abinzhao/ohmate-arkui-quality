@@ -19,7 +19,7 @@ internal class ReportExportController(private val parent: Component, private val
         val type = run.get("taskType")?.asString.orEmpty()
         val name = if (format == "manifest") "quallens-components.json"
         else if (type == "docs" && format != "json") "quallens-components.$format"
-        else "quallens-$type.$format"
+        else "quallens-$type.${if (format == "checklist") "checklist.md" else format}"
         val chooser = JFileChooser().apply { selectedFile = File(name) }
         if (chooser.showSaveDialog(parent) != JFileChooser.APPROVE_OPTION) return
         val target = chooser.selectedFile.toPath()

@@ -26,6 +26,8 @@ export interface AgentOptions {
   control?: AgentControl; onEvent?: (event: AgentEvent) => void; onPhase?: (phase: 'context' | 'model' | 'tool' | 'approval' | 'compacting' | 'verifying' | 'idle') => void;
   /** 流式增量；同一轮内可能多次回调，调用方负责合并刷新。 */
   onDelta?: (kind: 'text' | 'reasoning', text: string, turn: number) => void;
+  /** Runtime 在校验、锁与输入日志均完成后确认；初始 running 不代表接收。 */
+  onAccepted?: (identity: import('@quallens/contracts').InputIdentity) => void;
   tools?: ToolRegistryOptions;
 }
 interface NativeTurn {

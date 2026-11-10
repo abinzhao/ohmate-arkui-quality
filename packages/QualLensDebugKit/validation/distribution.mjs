@@ -35,6 +35,15 @@ test('CLI release installs offline through npm and exposes the quallens command'
     const docs = invoke(['docs', 'search', 'ArkUI 状态管理']);
     assert.equal(docs.status, 0, docs.stderr);
     assert.ok(JSON.parse(docs.stdout).data.data.length > 0);
+    // 搬移安装后仍由发行包内的相同规则快照响应，不依赖开发工作区。
+    const review = invoke(['appgallery', 'rules', '--limit', '49', '--format', 'json']);
+    assert.equal(review.status, 0, review.stderr);
+    const catalog = JSON.parse(review.stdout).data.data;
+    assert.equal(catalog.rules.length, 49);
+    assert.equal(catalog.rules[0].id, 'AG-35-01');
+    const clause = invoke(['appgallery', 'rule', 'AG-PR-02', '--format', 'json']);
+    assert.equal(clause.status, 0, clause.stderr);
+    assert.equal(JSON.parse(clause.stdout).data.data.rules[0].id, 'AG-PR-02');
   } finally { await fs.rm(temp, { recursive: true, force: true }); }
 });
 test('IDE release carries one Core copy inside its JAR', async () => {

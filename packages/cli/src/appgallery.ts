@@ -1,0 +1,82 @@
+import fs from 'node:fs/promises';
+import { constants } from 'node:fs';
+import path from 'node:path';
+import { ConfigStore, modelSnapshot, type AppGalleryExecutionContext } from '@quallens/agent-runtime';
+import { appGalleryPath, appGalleryMarkdown, appGalleryChecklist, verifyAppGalleryInputs, sarif, type AppGalleryData } from '@quallens/core';
+import type { QualityRun, ArtifactReference } from '@quallens/contracts';
+import type { CliHost } from './host.js';
+import { integer, type Command } from './arguments.js';
+import { outcome, type CliIO, type CliResult } from './io.js';
+
+async function exportReports(root: string, output: string, run: QualityRun, signal: AbortSignal) {
+  appGalleryPath(output);
+  const inputs = (run.data as AppGalleryData).inputs ?? [];
+  if (inputs.some(i => i.kind === 'directory' && (output === i.path || output.startsWith(i.path + '/'))) ||
+    ['appgallery.json', 'appgallery.md', 'appgallery.sarif', 'appgallery-checklist.md']
+      .some(name => inputs.some(i => i.path === `${output}/${name}`))) throw Error('APPGALLERY_OUTPUT_INPUT_COLLISION');
+  let folder = root;
+  for (const part of output.split('/')) {
+    folder = path.join(folder, part);
+    await fs.mkdir(folder, { mode: 0o700 }).catch(error => { if (error.code !== 'EEXIST') throw error; });
+    const stat = await fs.lstat(folder);
+    if (stat.isSymbolicLink() || !stat.isDirectory()) throw Error('APPGALLERY_OUTPUT_PATH');
+  }
+  const documents = { 'appgallery.json': JSON.stringify(run, null, 2), 'appgallery.md': appGalleryMarkdown(run),
+    'appgallery.sarif': JSON.stringify(sarif(run, []), null, 2), 'appgallery-checklist.md': appGalleryChecklist(run) };
+  for (const name of Object.keys(documents)) {
+    const stat = await fs.lstat(path.join(folder, name)).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    if (stat && (stat.isSymbolicLink() || !stat.isFile())) throw Error('APPGALLERY_OUTPUT_PATH');
+  }
+  for (const [name, text] of Object.entries(documents)) {
+    signal.throwIfAborted();
+    const handle = await fs.open(path.join(folder, name), constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o600);
+    try { await handle.writeFile(text); await handle.sync(); } finally { await handle.close(); }
+  }
+  return Object.keys(documents).map(name => `${output}/${name}`);
+}
+export async function appgalleryCommand(command: Command, host: CliHost, io: CliIO): Promise<CliResult> {
+  if (command.name !== 'appgallery check') {
+    const args = command.name === 'appgallery rule' ? { id: command.args[0] } :
+      { offset: integer(command, 'offset', 0, 10000, 0), limit: integer(command, 'limit', 1, 100, 40) };
+    const result = await host.call('appgallery.rules', args, io.signal);
+    return outcome(result, result.status, result.error?.code ?? (result.status === 'completed' ? 'OK' : 'INCOMPLETE'), result.missing);
+  }
+  const o = command.options, args: Record<string, unknown> = {};
+  for (const [flag, key] of [['metadata', 'metadata'], ['privacy-policy', 'privacyPolicy'], ['portfolio', 'portfolio']])
+    if (o[flag] !== undefined) { appGalleryPath(String(o[flag])); args[key] = o[flag]; }
+  if (o.screenshots !== undefined) {
+    const paths = String(o.screenshots).split(',').map(s => s.trim());
+    if (!paths.length || paths.length > 20 || paths.some(s => !s)) throw Error('CLI_ARGUMENT: 截图路径为1–20项，不能含空项');
+    paths.forEach(appGalleryPath); args.screenshots = paths;
+  }
+  const context: AppGalleryExecutionContext = { modelPolicy: o.ai === true ? 'required' : 'none' };
+  if (o.ai === true) {
+    const config = await new ConfigStore(host.root).read();
+    const selected = config.models.find(m => m.id === config.activeModelId);
+    if (selected) {
+      const frozen = modelSnapshot(selected.provider, config.revision);
+      context.provider = frozen.config; context.configRevision = frozen.configRevision;
+    }
+  }
+  const result = await host.call('appgallery.check', args, io.signal, context);
+  if (result.error) return outcome(result, result.status, result.error.code, result.missing);
+  const observation = result.data as QualityRun;
+  const ref = (observation.data as { reportArtifact: ArtifactReference }).reportArtifact;
+  const run = JSON.parse(await host.app.readArtifact(ref)) as QualityRun;
+  if (run.runId !== observation.runId || run.inputHash !== observation.inputHash || run.taskType !== 'appgallery') throw Error('APPGALLERY_REPORT_IDENTITY');
+  io.signal.throwIfAborted();
+  let exported: string[] = [];
+  if (o.output !== undefined) {
+    await verifyAppGalleryInputs(run, { projectRoot: host.root, ...args, signal: io.signal,
+      product: typeof o.product === 'string' ? o.product : undefined });
+    exported = await exportReports(host.root, String(o.output), run, io.signal);
+  }
+  const missingModel = o.ai === true && !context.provider;
+  const truncated = Buffer.byteLength(JSON.stringify(run)) > 2 * 1024 * 1024;
+  const shown = truncated ? observation : run;
+  // 未配置模型时本轮 AI 复核未执行，不能按 completed 退出 0。
+  const status = run.status === 'failed' ? 'failed' : truncated || missingModel ? 'incomplete' : run.status;
+  return outcome({ ...result, status, truncated, data: shown, exported }, status,
+    missingModel ? 'MODEL_REQUIRED' : status === 'completed' ? 'OK' : 'INCOMPLETE',
+    truncated ? [...run.missing, '终端观察已截断；完整报告请读取受管产物或使用 --output 导出'] : run.missing);
+}

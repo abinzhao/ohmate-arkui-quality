@@ -28,11 +28,12 @@ object WorkbenchTokens {
     val warning = JBColor(Color(0xC58A25), Color(0xE0B56D))
     val success = JBColor(Color(0x2A9D8F), Color(0x6FC9A1))
     val info = JBColor(Color(0x8792A5), Color(0x9AA4B5))
-    /** 取值为首页四个任务卡片的图标底色，深色主题保持同色相。 */
+    /** 首页五个任务图标底色，深色主题保持同色相。 */
     val blue = JBColor(Color(0x2F6DF6), Color(0x8AB2FF))
     val red = JBColor(Color(0xD95F5F), Color(0xF08B8B))
     val violet = JBColor(Color(0x7757E8), Color(0xB3A1FF))
     val teal = JBColor(Color(0x1A8F7D), Color(0x71C9B0))
+    val amber = JBColor(Color(0xB7791F), Color(0xE0B56D))
     /** 原生工具窗标题栏图标色，与宿主新 UI 图标保持同一明度。 */
     val headerIcon = JBColor(Color(0x6C707E), Color(0xCED0D6))
     val shadow = JBColor(Color(0x19, 0x2C, 0x4C, 0x0C), Color(0, 0, 0, 0x22))

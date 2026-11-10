@@ -126,9 +126,12 @@ quallens deep trace --project "/path/to/project" --input "diagnostics/app.htrace
 quallens docs search "AppFreeze 日志规格"
 quallens docs catalog --source builtin
 quallens docs read <文档ID> --source builtin
+quallens docs generate --file "entry/src/main/ets/components/Foo.ets"
 quallens rules catalog
 quallens rules read <规则ID>
 ```
+
+`docs generate` 只提取单个文件的组件与方法契约，不生成多页站点；未包含的页面会作为缺口返回 `incomplete`。完整站点仍由 IDE 的组件用法页导出。
 
 资料和规则结果带来源、版本范围和内容哈希。
 
@@ -175,10 +178,37 @@ quallens logs --device "<设备ID>" --bundle "com.example.app"
 ```sh
 quallens report summary --input "run.json"
 quallens agent --project "/path/to/project" --prompt "分析当前检查结果"
-quallens agent --project "/path/to/project" --events
+quallens agent --project "/path/to/project" --prompt "分析当前检查结果" --events
 ```
 
 Agent 需要模型配置。没有模型时仍可使用 `scan`、`diagnose`、`docs`、`rules` 和 `deep`。
+
+### 5.11 线程记录
+
+```sh
+quallens threads list --project "/path/to/project"
+quallens threads prune --project "/path/to/project" --older-than 7
+```
+
+`threads list` 区分会话线程与临时线程（`external-*`、`ide-tool-*`）并返回数量与体积；`threads prune` 只清理超过保留期的临时线程，默认只返回计划，`--apply` 需真实终端批准，会话目录不会被自动删除。
+
+### 5.12 上架审核自查
+
+```sh
+quallens appgallery rules --limit 49
+quallens appgallery rule AG-PR-02
+quallens appgallery check --project "/path/to/project" --output ".quallens/reports/review"
+quallens appgallery check --metadata "quallens.appgallery.json5" --privacy-policy "docs/privacy.md" --screenshots "docs/screenshots" --portfolio "quallens.apps.json5"
+quallens appgallery check --ai
+```
+
+审核包含 49 条来源可定位的规则，按应用价值、同质化、用户权益、应用信息、隐私、发布流程和素材七个维度展示。默认只做本地分析；缺少 SDK、提审材料或现场证据时保持不完整，`completed` 仅代表执行完成，不代表通过华为审核。
+
+`--ai` 只使用已选择的活动模型，不自动选择列表中的第一个模型。未选择模型时仍生成本地结果，返回 `MODEL_REQUIRED` 和退出码 2。凭据不会写入配置或报告。
+
+材料路径必须是工程内的规范相对路径，拒绝符号链接和凭据文件。元数据与应用清单各最多 256 KiB，隐私政策最多 1 MiB；截图路径最多 20 项，每个目录最多列出 200 项、单张最多 10 MiB。当前仅核对图片头和图标字节，视觉内容、交互、市场状态和材料真实性需人工核验。元数据格式见 [上架审核材料指南](appgallery.md)。
+
+`--output` 输出同源的 `appgallery.json`、`appgallery.md`、`appgallery.sarif` 和 `appgallery-checklist.md`，导出前重新核对输入身份。导出目录不能覆盖输入材料或位于截图目录中。完整报告受管产物最多 8 MiB；超过终端观察上限时明确标记截断，使用导出文件读取全量发现。
 
 ## 6. 审批与安全
 
@@ -216,7 +246,20 @@ QualLens 不提供任意 Shell 执行，不自动写业务源码（安全修复�
 }
 ```
 
-远程模型只接受显式 DeepSeek 官方 HTTPS 端点或本地回环端点。凭据不进入配置、报告、协议和日志。
+远端模型可显式选择 `deepseek`（官方 HTTPS）、`openai`（Chat Completions）或 `anthropic`（Messages）；后两者接受自定义 HTTPS 基础地址。本地 `local` 使用数字回环地址。Provider 可配置 `maxOutputTokens`（1–1000000，默认 4096）及 `credential: { "source": "env", "name": "MY_MODEL_API_KEY" }`；`source=keychain` 时 `name` 为 macOS 钥匙串服务名，账号固定 `default`。未配置引用时使用各服务默认环境变量，DeepSeek 保留既有钥匙串回退。配置保存引用，实际密钥不进入配置、报告、Bridge 协议或日志。Anthropic 签名推理续接尚未开放。
+
+### 7.1 工程记忆与候选
+
+```sh
+quallens memory show --project "/path/to/project"
+quallens memory learnings --project "/path/to/project"
+quallens memory review memory --project "/path/to/project"
+quallens evolution list --project "/path/to/project"
+```
+
+`memory show` 展示配置预览与有效性，`memory learnings` 展示本机报告经验及来源。复核默认仅预览，应用仍需真实终端确认。IDE 与 CLI 对话共用规则加载与记忆匹配：按问题和显式文件选择经验及已启用候选，并在报告中保留实际采用的版本、来源、排除原因与字节预算。
+
+工程约定只读加载，包括中文规则文件名；手写内容优先保留，参考记忆总预算 16 KiB，经验最多 6 份 / 2 KiB。来源变化后停止采用，旧记录仍作历史参考。候选默认关闭，提取、回放和启用独立审批，不授予工具权限。
 
 ## 8. 数据与隐私
 

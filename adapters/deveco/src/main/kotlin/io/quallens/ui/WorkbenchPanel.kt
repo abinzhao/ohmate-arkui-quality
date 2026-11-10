@@ -13,14 +13,19 @@ import javax.swing.*
 
 /**
  * 原生工作台：宿主标题栏承载页面名称与返回；内容区只保留一个页面栈和固定输入区。
- * 四个主任务的结果进入各自页面，历史与设置作为只读/配置页；高级能力仍从更多菜单进入。
+ * 五个主任务的结果进入各自页面，历史与设置作为只读/配置页；高级能力仍从更多菜单进入。
  */
 class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(BorderLayout()) {
     val composer: ComposerPanel = ComposerPanel(controller::submit, controller::findFiles, controller::referenceFile,
         controller::clearReference, controller::selectModel, controller::cancelTask,
         controller::projectMenu, controller::moreMenu, controller::importAttachment)
-    val home = TaskHomePanel(controller::homeTask, controller::selectTask, controller::reconnectCore, controller::showHistory)
+    val home = TaskHomePanel(controller::homeTask, controller::selectTask, controller::reconnectCore, controller::showHistory,
+        controller::openDiagnostics)
     val checkForm = CheckFormPanel(controller::startCheck, ::back)
+    val appGalleryForm = AppGalleryFormPanel(controller::startAppGallery, ::back, controller::appGalleryRules, controller.projectPath)
+    val appGalleryRunning = RunProgressPanel("appgallery", controller::stopCurrent, ::back)
+    val appGalleryResult = AppGalleryResultPanel(controller::openFinding, controller::exportReport,
+        controller::openAppGalleryForm, controller::showFullReport, ::back)
     val checkRunning = RunProgressPanel("check", controller::stopCurrent, ::back)
     val checkResult = CheckResultPanel(controller::openFinding, controller::exportReport, controller::recheck, ::back,
         controller::showFullReport)
@@ -32,10 +37,11 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     val faultResult = FaultResultPanel(controller::openHarHint, controller::crashSource, controller::exportReport,
         controller::supplementFault, ::back, controller::showFullReport, controller::retryFault)
     val docs = DocsPanel(controller::startDocs, controller::exportDocumentsCurrent, controller::openDoc, ::back,
-        controller::showAdvancedDocuments)
+        controller::showAdvancedDocuments, controller::previewComponentFromReport, controller::copyText)
     val docsRunning = RunProgressPanel("docs", controller::stopCurrent, ::back)
     val docsDetail = DocDetailPanel(::back, controller::previewComponentFromReport, controller::copyText)
-    val runtime = RuntimePanel(controller::openHarHint, controller::buildProjectAction, controller::deviceLogs)
+    val runtime = RuntimePanel(controller::openHarHint, controller::buildProjectAction, controller::deviceLogs,
+        controller::refreshRuntimeDevices)
     val history = HistoryPanel(controller::selectTask)
     /** 高级结果页：对话、工程配置、接入、构建与工具任务继续复用完整报告与审批能力。 */
     val result = TaskResultPanel(controller::navigateFinding, controller::retryTask, controller::exportReport,
@@ -84,6 +90,8 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         minimumSize = JBUI.size(WorkbenchTokens.minimumWidth, 360)
         pages.add(home, "home")
         pages.add(checkForm, "check-form"); pages.add(checkRunning, "check-running")
+        pages.add(appGalleryForm, "appgallery-form"); pages.add(appGalleryRunning, "appgallery-running")
+        pages.add(appGalleryResult, "appgallery-result")
         pages.add(checkResult, "check-result"); pages.add(checkDetail, "check-detail")
         pages.add(faultForm, "fault-form"); pages.add(faultRunning, "fault-running")
         pages.add(faultResult, "fault-result")
@@ -150,7 +158,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         composer.dispose()
         page = next
         (pages.layout as CardLayout).show(pages, next)
-        composerHost.isVisible = next in setOf("home", "check-result", "fault-result", "history", "result")
+        composerHost.isVisible = next in setOf("home", "check-result", "fault-result", "appgallery-result", "history", "result")
         if (next == "history") historyScrolled()
         updateTitle(controller.state.selectedTask)
         refreshLayout()
@@ -160,8 +168,9 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         // 页面首屏显示最新报告；保留用户在页内的滚动位置。
     }
 
-    fun updateHome(projectName: String, module: String, sdk: String, bridgeState: String, tasks: List<QualityTask>) {
-        home.update(projectName, module, sdk, bridgeState, tasks)
+    fun updateHome(projectName: String, module: String, sdk: String, bridgeState: String, tasks: List<QualityTask>,
+                   detail: String = "") {
+        home.update(projectName, module, sdk, bridgeState, tasks, detail)
         history.update(tasks)
     }
 
@@ -224,6 +233,8 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     fun updateTitle(task: QualityTask?) {
         title = when (page) {
             "check-form", "check-running" -> WorkbenchText.text("检查代码", "Check code")
+            "appgallery-form", "appgallery-running" -> WorkbenchText.text("上架审核", "AppGallery review")
+            "appgallery-result" -> WorkbenchText.text("审核预检结果", "Review results")
             "check-result" -> WorkbenchText.text("检查结果", "Check results")
             "check-detail" -> WorkbenchText.text("问题详情", "Finding details")
             "fault-form", "fault-running" -> WorkbenchText.text("分析故障", "Analyze a fault")

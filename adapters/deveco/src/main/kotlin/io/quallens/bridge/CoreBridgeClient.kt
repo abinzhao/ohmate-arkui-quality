@@ -29,7 +29,13 @@ class CoreBridgeClient(
     private val readers = Executors.newFixedThreadPool(4) { r -> Thread(r, "QualLens-stdio").apply { isDaemon = true } }
     private val writer = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(32),
         ThreadFactory { r -> Thread(r, "QualLens-bridge-writer").apply { isDaemon = true } }, ThreadPoolExecutor.AbortPolicy())
+    private val killer = Executors.newSingleThreadScheduledExecutor { r ->
+        Thread(r, "QualLens-bridge-kill").apply { isDaemon = true }
+    }
+    private val pendingKills = ConcurrentHashMap<Process, ScheduledFuture<*>>()
     @Volatile var configuredNode: String = ""
+    /** 失败时附带有限 stderr，避免“Bridge 已退出”这类无信息错误。 */
+    @Volatile var stderrTail: String = ""; private set
 
     fun connect(): CompletableFuture<Unit> {
         val result = CompletableFuture<Unit>()
@@ -57,6 +63,7 @@ class CoreBridgeClient(
             val node = nodeProvider?.invoke() ?: io.quallens.service.ToolDiscovery.node(configuredNode).path
             val entry = entryProvider?.invoke() ?: io.quallens.service.BundledCore.directory().resolve("bridge.mjs")
             check(Files.isRegularFile(entry)) { "随附 Core 缺失" }
+            stderrTail = ""
             val builder = ProcessBuilder(node, entry.toString()).directory(java.io.File(root))
             if (nodeProvider == null) builder.environment()["DEVECO_HOME"] = com.intellij.openapi.application.PathManager.getHomePath()
             builder.environment()["DEVECO_CLI_DISABLE_TELEMETRY"] = "1"
@@ -86,7 +93,17 @@ class CoreBridgeClient(
                 } catch (e: Exception) { fail(created, "Bridge 协议异常：${e.javaClass.simpleName}") }
             }
             readers.submit { runCatching { created.process.errorStream.use { stream ->
-                val bytes = ByteArray(4096); while (stream.read(bytes) >= 0) Unit
+                val bytes = ByteArray(4096)
+                val tail = StringBuilder()
+                while (true) {
+                    val read = stream.read(bytes)
+                    if (read < 0) break
+                    if (read > 0) {
+                        tail.append(String(bytes, 0, read, Charsets.UTF_8))
+                        if (tail.length > 8192) tail.delete(0, tail.length - 8192)
+                    }
+                }
+                if (tail.isNotBlank()) stderrTail = tail.toString()
             } } }
             created
         }
@@ -239,15 +256,21 @@ class CoreBridgeClient(
         }
     }
     private fun terminate(owned: Session) {
-        owned.process.destroy()
-        CompletableFuture.delayedExecutor(5, TimeUnit.SECONDS).execute {
-            if (owned.process.isAlive) owned.process.destroyForcibly()
-        }
+        val process = owned.process
+        pendingKills.remove(process)?.cancel(false)
+        process.destroy()
+        if (!process.isAlive) return
+        pendingKills[process] = killer.schedule({
+            pendingKills.remove(process)
+            if (process.isAlive) process.destroyForcibly()
+        }, 5, TimeUnit.SECONDS)
     }
     private fun fail(owned: Session, message: String) = synchronized(lock) {
         if (session !== owned || closed) return@synchronized
-        state = "failed"; owned.hello.completeExceptionally(IllegalStateException(message))
-        pending.values.forEach { it.result.completeExceptionally(IllegalStateException(message)) }
+        val tail = stderrTail.takeLast(1200).trim()
+        val detail = if (tail.isEmpty()) message else "$message：$tail"
+        state = "failed"; owned.hello.completeExceptionally(IllegalStateException(detail))
+        pending.values.forEach { it.result.completeExceptionally(IllegalStateException(detail)) }
         pending.clear(); progress.clear(); events.clear(); session = null; pid = null; terminate(owned)
     }
     fun retry() = synchronized(lock) {
@@ -263,6 +286,7 @@ class CoreBridgeClient(
         pending.values.forEach { it.result.cancel(false) }; pending.clear(); progress.clear(); events.clear(); cancelled.clear(); finished.clear()
         val old = session; session = null; pid = null
         old?.let { it.hello.completeExceptionally(CancellationException()); terminate(it) }
-        writer.shutdownNow(); readers.shutdown(); state = "stopped"
+        // 保留已排期的强杀任务，确保关闭后仍能回收不响应 destroy 的子进程。
+        killer.shutdown(); writer.shutdownNow(); readers.shutdown(); state = "stopped"
     }
 }

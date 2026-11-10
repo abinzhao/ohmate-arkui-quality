@@ -16,7 +16,8 @@ interface ExtensionDeclaration {
 export interface QualityForm {
   module: string; ability: string; srcEntry?: string; configFile?: string; config?: TextSnapshot;
 }
-export async function readQualityProject(root: string, limits: QualityLimits, overrides: TextSnapshot[], signal?: AbortSignal) {
+export async function readQualityProject(root: string, limits: QualityLimits, overrides: TextSnapshot[], signal?: AbortSignal,
+  readArchives = true, deferOverrides = false) {
   const reader = new QualityReader(root, limits, overrides, signal);
   const modules: string[] = [];
   const forms: QualityForm[] = [];
@@ -66,7 +67,7 @@ export async function readQualityProject(root: string, limits: QualityLimits, ov
     }
     await reader.read('oh-package-lock.json5');
     // Read only archives explicitly referenced by a manifest. Never walk installed dependencies.
-    for (const snapshot of [...reader.files].filter(file => file.file.endsWith('oh-package.json5'))) try {
+    for (const snapshot of readArchives ? [...reader.files].filter(file => file.file.endsWith('oh-package.json5')) : []) try {
       const value = JSON5.parse(snapshot.text);
       for (const spec of Object.values({ ...value.dependencies, ...value.devDependencies })) {
         if (typeof spec !== 'string' || !spec.startsWith('file:')) continue;
@@ -78,7 +79,7 @@ export async function readQualityProject(root: string, limits: QualityLimits, ov
         }
       }
     } catch { reader.missingInput(snapshot.file, '依赖声明无效或本地路径越界', 'Dependency declarations are invalid or local paths escape the project'); }
-    for (const override of overrides) if (!reader.identities.some(file => file.file === override.file))
+    for (const override of deferOverrides ? [] : overrides) if (!reader.identities.some(file => file.file === override.file))
       reader.missingInput(override.file, '质量快照不在已识别扫描范围内', 'Quality snapshot is outside the identified scan scope');
   }
   let bundleType: string | undefined;

@@ -18,7 +18,32 @@ export interface Recovery {
   checkpointValid: boolean;
 }
 const LIMIT = 8 * 1024 * 1024, RECORD_LIMIT = 1024 * 1024;
+const DURABLE_THREADS = 100, EPHEMERAL_THREADS = 500;
 const types: EventType[] = ['turn-start', 'capabilities', 'intent', 'result', 'input', 'compaction', 'checkpoint', 'turn-end'];
+/** 每次 CLI 调用或 IDE 工具请求都会产生临时线程；它们不应占用会话线程额度。 */
+const ephemeralThread = (id: string) => id.startsWith('external-') || id.startsWith('ide-tool-');
+/** 临时线程超过独立上限时按最旧回收；持锁的线程说明仍在执行，跳过。 */
+async function evictOldestEphemeral(parent: string, locks: ResourceLocks): Promise<boolean> {
+  const candidates: { name: string; mtime: number }[] = [];
+  for (const entry of await fs.readdir(parent, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !ephemeralThread(entry.name)) continue;
+    try {
+      const stat = await fs.lstat(path.join(parent, entry.name));
+      if (stat.isDirectory() && !stat.isSymbolicLink()) candidates.push({ name: entry.name, mtime: stat.mtimeMs });
+    } catch { /* 已被其它进程回收。 */ }
+  }
+  candidates.sort((left, right) => left.mtime - right.mtime);
+  for (const item of candidates) {
+    let lease: ResourceLease | undefined;
+    try { lease = await locks.acquire([`thread:${item.name}`]); }
+    catch { continue; }
+    try {
+      await fs.rm(path.join(parent, item.name), { recursive: true, force: true });
+      return true;
+    } finally { await lease.release().catch(() => {}); }
+  }
+  return false;
+}
 async function records(file: string): Promise<{ records: JournalRecord[]; partialTail: boolean; bytes: number }> {
   let bytes: Buffer;
   try { bytes = await readBounded(file, LIMIT); }
@@ -63,8 +88,15 @@ export class ThreadJournal {
       let folder: string;
       try {
         const parent = await managedDirectory(root, ['.quallens', 'agent', 'threads'], true);
-        const children = await fs.readdir(parent);
-        if (!children.includes(identity.threadId) && children.length >= 100) throw Error('THREAD_LIMIT');
+        let children = await fs.readdir(parent);
+        if (!children.includes(identity.threadId)) {
+          if (ephemeralThread(identity.threadId)) {
+            if (children.filter(ephemeralThread).length >= EPHEMERAL_THREADS && await evictOldestEphemeral(parent, locks))
+              children = await fs.readdir(parent);
+          } else if (children.filter(name => !ephemeralThread(name)).length >= DURABLE_THREADS) {
+            throw Error(`THREAD_LIMIT: 会话线程已达 ${DURABLE_THREADS} 份；请清理 ${path.join(parent)} 中不再需要的会话后重试`);
+          }
+        }
         folder = await managedDirectory(root, ['.quallens', 'agent', 'threads', storageId(identity.threadId)], true);
       } finally { await catalogLease.release(); }
       const file = path.join(folder, 'events.jsonl'), previous = await records(file);

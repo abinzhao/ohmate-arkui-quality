@@ -7,13 +7,14 @@ import java.awt.*
 import javax.swing.*
 
 /**
- * 首页：工程上下文、四个主任务、最近报告与宿主提示。
+ * 首页：工程上下文、五个主任务、最近报告与宿主提示。
  * 页面不预先要求模型或 Kit，也不重复绘制宿主工具窗标题栏。
  */
 class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Unit,
                     private val openTask: (QualityTask) -> Unit = {},
                     private val reconnect: () -> Unit = {},
-                    private val openHistory: () -> Unit = {}) : JPanel(BorderLayout()) {
+                    private val openHistory: () -> Unit = {},
+                    private val diagnostics: () -> Unit = {}) : JPanel(BorderLayout()) {
     private val project = WorkbenchKit.label("", 11f, true, WorkbenchStyles.text).apply { name = "quallens.home-project" }
     private val projectMeta = WorkbenchKit.label("", 9.5f, false, WorkbenchStyles.tertiary)
     private val readiness = JLabel("").apply {
@@ -22,8 +23,15 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
     /** Core 未启动时就近提供恢复入口，不再要求先进“更多”菜单。 */
     private val reconnectButton = WorkbenchKit.smallGhost(WorkbenchKit.text("重新连接", "Reconnect"),
         "refresh", "quallens.home-reconnect", reconnect).apply { isVisible = false }
+    /** 缺少 Node/CLI 时重连无法自愈，直接提供诊断入口。 */
+    private val diagnosticsButton = WorkbenchKit.smallGhost(WorkbenchKit.text("配置诊断环境", "Set up environment"),
+        "settings", "quallens.home-diagnostics", diagnostics).apply { isVisible = false }
     private val recent = WorkbenchKit.vertical().apply { name = "quallens.home-recent" }
     private val connectionLoading = WorkbenchLoading().apply { name = "quallens.home-loading" }
+    private val firstRun = WorkbenchKit.note("info", WorkbenchKit.text(
+        "首次使用：先确认 Core 就绪；缺少 Node 时点“配置诊断环境”。本地检查与知识无需模型，对话需先选择模型。",
+        "First run: confirm Core is ready; use Set up environment when Node is missing. Local checks and knowledge need no model; chat needs one."),
+        null, "quallens.home-first-run").apply { isVisible = false }
     private val recentAll = WorkbenchKit.link(WorkbenchKit.text("查看全部", "View all"), "quallens.home-recent-all", openHistory)
     private val recentSection = object : JPanel(BorderLayout(JBUI.scale(8), 0)) {
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
@@ -55,6 +63,10 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
                 WorkbenchKit.text("运行与调试", "Run and debug"),
                 WorkbenchKit.text("连接设备，查看应用当前状态", "Connect a device and inspect the running app"),
                 "quallens.home-runtime") { choose("runtime") })
+            add(TaskEntryRow("target", WorkbenchTokens.amber,
+                WorkbenchKit.text("上架审核", "AppGallery review"),
+                WorkbenchKit.text("预检高频驳回风险，整理材料与人工复核清单", "Precheck rejection risks and prepare review evidence"),
+                "quallens.home-appgallery") { choose("appgallery") })
         }
         val context = object : JPanel(BorderLayout(JBUI.scale(8), 0)) {
             override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
@@ -65,7 +77,7 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
                 override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
             }.apply {
                 isOpaque = false
-                add(readiness); add(reconnectButton)
+                add(readiness); add(reconnectButton); add(diagnosticsButton)
             }, BorderLayout.EAST)
         }
         val hosting = WorkbenchKit.note("info",
@@ -75,12 +87,13 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
         column.apply {
             add(context)
             add(connectionLoading)
+            add(firstRun)
             add(WorkbenchKit.gap(12))
             add(WorkbenchKit.lead(WorkbenchKit.text("从哪里开始？", "Where do you want to start?")))
             add(WorkbenchKit.gap(3))
             add(WorkbenchKit.description(WorkbenchKit.text(
-                "选一个任务开始。检查结果可以直接定位到代码行，不需要先配置模型。",
-                "Pick a task. Results jump back to the source line without configuring a model first.")))
+                "本地任务无需模型；直接输入问题需先选择模型。",
+                "Local tasks need no model; select a model to chat directly.")))
             add(WorkbenchKit.gap(13))
             add(tasks)
             add(WorkbenchKit.gap(16))
@@ -104,26 +117,36 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
         updateRecent(emptyList())
     }
 
-    fun update(projectName: String, module: String, sdk: String, bridgeState: String, tasks: List<QualityTask>) {
+    fun update(projectName: String, module: String, sdk: String, bridgeState: String, tasks: List<QualityTask>) =
+        update(projectName, module, sdk, bridgeState, tasks, "")
+    fun update(projectName: String, module: String, sdk: String, bridgeState: String, tasks: List<QualityTask>,
+               detail: String) {
         project.text = projectName.ifBlank { WorkbenchKit.text("当前工程", "Current project") }
         project.toolTipText = project.text
         projectMeta.text = listOf(module, sdk).filter { it.isNotBlank() }.joinToString(" · ")
         projectMeta.isVisible = projectMeta.text.isNotBlank()
         val ready = bridgeState == "ready"
         val connecting = bridgeState == "starting"
+        val reason = detail.trim()
         readiness.text = when {
             ready -> WorkbenchKit.text("本地检查就绪", "Local checks ready")
             connecting -> WorkbenchKit.text("Core 连接中…", "Connecting to Core…")
-            bridgeState in setOf("unavailable", "failed") -> WorkbenchKit.text("Core 不可用", "Core unavailable")
+            bridgeState in setOf("unavailable", "failed") ->
+                if (reason.contains("Node", true) || reason.contains("node", false))
+                    WorkbenchKit.text("Core 不可用：需要 Node 22+", "Core unavailable: Node 22+ required")
+                else WorkbenchKit.text("Core 不可用", "Core unavailable")
             else -> WorkbenchKit.text("Core 未启动", "Core stopped")
         }
+        readiness.toolTipText = if (!ready && reason.isNotBlank()) reason else null
         readiness.foreground = when {
             ready -> WorkbenchStyles.success
             connecting -> WorkbenchStyles.accent
             else -> WorkbenchStyles.warning
         }
         if (connecting) connectionLoading.start() else connectionLoading.stop()
+        firstRun.isVisible = !ready
         reconnectButton.isVisible = !ready && !connecting
+        diagnosticsButton.isVisible = !ready && !connecting
         updateRecent(tasks)
     }
 

@@ -1,33 +1,19 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-import { redact, type CrashModelTransport } from '@quallens/core';
+import type { CrashModelTransport } from '@quallens/core';
+import type { ProviderConfig } from '@quallens/contracts';
+import { providerCapabilities, deepseekEffort } from './capabilities.js';
+import { redactModelContent } from './content.js';
+import { providerCredential, deepseekCredential } from './credentials.js';
 
-const execute = promisify(execFile);
+export { deepseekCredential };
 class ModelError extends Error {}
-export async function deepseekCredential(signal: AbortSignal): Promise<string> {
-  signal.throwIfAborted();
-  let key = process.env.DEEPSEEK_API_KEY;
-  if (!key && process.platform === 'darwin') {
-    try {
-      const result = await execute('/usr/bin/security',
-        ['find-generic-password', '-s', 'io.quallens.deepseek', '-a', 'default', '-w'],
-        { encoding: 'utf8', timeout: 5000, maxBuffer: 8192, signal });
-      key = result.stdout.trim();
-    } catch {
-      if (signal.aborted) signal.throwIfAborted();
-      throw new ModelError('MODEL_CREDENTIAL: 请配置 DEEPSEEK_API_KEY 或 macOS 钥匙串 io.quallens.deepseek/default');
-    }
-  }
-  if (!key || key.length > 4096 || /[\s\0]/.test(key))
-    throw new ModelError('MODEL_CREDENTIAL: DeepSeek 凭据缺失或格式无效');
-  return key;
-}
 /** 仅显式选择的提供方可访问固定远端；凭据不进入配置、协议或身份。 */
-export function deepseekTextModel(config: { endpoint: string; model: string }): CrashModelTransport {
+export function deepseekTextModel(config: Omit<ProviderConfig, 'type'>): CrashModelTransport {
   if (!/^https:\/\/api\.deepseek\.com(?::443)?(?:\/v1)?\/?$/.test(config.endpoint))
     throw new ModelError('MODEL_ENDPOINT: DeepSeek 仅允许 https://api.deepseek.com 或 /v1');
   if (typeof config.model !== 'string' || !config.model.trim() || config.model.length > 200 || /[\s\0]/.test(config.model))
     throw new ModelError('MODEL_ID: DeepSeek 模型 ID 无效');
+  const provider: ProviderConfig = { ...config, type: 'deepseek' };
+  providerCapabilities(provider);
   const url = new URL(config.endpoint);
   url.pathname = url.pathname.replace(/\/$/, '') + '/chat/completions';
   return {
@@ -36,10 +22,13 @@ export function deepseekTextModel(config: { endpoint: string; model: string }): 
       const signal = AbortSignal.any([outerSignal, AbortSignal.timeout(45000)]);
       try {
         signal.throwIfAborted();
-        const key = await deepseekCredential(signal);
-        const safeMessages = messages.map(({ role, content }) => ({ role, content: redact(content.split(key).join('[redacted-key]')) }));
+        const key = await providerCredential(provider, signal);
+        const safeMessages = messages.map(({ role, content }) => ({ role, content: redactModelContent(content, key) }));
         const body = JSON.stringify({ model: config.model, messages: safeMessages, temperature: 0,
-          max_tokens: 4096, stream: false, thinking: { type: 'disabled' }, response_format: { type: 'json_object' } });
+          max_tokens: config.maxOutputTokens ?? 4096, stream: false,
+          ...(config.reasoning && config.reasoning !== 'off' ?
+            { thinking: { type: 'enabled' }, reasoning_effort: deepseekEffort(provider) } : { thinking: { type: 'disabled' } }),
+          response_format: { type: 'json_object' } });
         if (Buffer.byteLength(body) > 192 * 1024) throw new ModelError('MODEL_INPUT_LIMIT');
         const response = await fetch(url, { method: 'POST', headers: {
           'content-type': 'application/json', authorization: `Bearer ${key}`
@@ -66,11 +55,12 @@ export function deepseekTextModel(config: { endpoint: string; model: string }): 
           !choice.message.content.trim() || choice.message.tool_calls?.length)
           throw new ModelError('MODEL_INCOMPLETE: 模型未完整返回正文');
         if (Buffer.byteLength(choice.message.content) > 64000) throw new ModelError('MODEL_OUTPUT_LIMIT');
-        return redact(choice.message.content.split(key).join('[redacted-key]'));
+        return redactModelContent(choice.message.content, key);
       } catch (error) {
         // Never propagate fetch/JSON/keychain errors: they may contain request data or credentials.
         if (outerSignal.aborted) throw new ModelError('CANCELLED');
         if (signal.aborted) throw new ModelError('MODEL_TIMEOUT');
+        if (error instanceof Error && error.message.startsWith('MODEL_CREDENTIAL')) throw new ModelError('MODEL_CREDENTIAL');
         if (error instanceof ModelError) throw error;
         throw new ModelError('MODEL_TRANSPORT: DeepSeek 连接、重定向或响应格式错误');
       }

@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { contentHash } from '@quallens/contracts';
 import { redact } from '@quallens/core';
+import { clipContext } from './relevance.js';
 
 const MAX_FILES = 8;
 const MAX_READ_BYTES = 64 * 1024;
@@ -9,7 +10,7 @@ const MAX_FILE_BYTES = 4096;
 const MAX_TOTAL_BYTES = 8192;
 const MAX_RULE_FILES = 4;
 const RULE_DIRECTORY = '.trae/rules';
-const CANDIDATES = ['AGENTS.md', 'CLAUDE.md', 'QUALLENS.md', 'GEMINI.md',
+const CANDIDATES = ['AGENTS.md', 'CLAUDE.md', 'QUALLENS.md', 'OHMATE.md', 'GEMINI.md',
   '.github/copilot-instructions.md', '.cursorrules'];
 
 export interface ProjectInstructionFile { path: string; hash: string; bytes: number }
@@ -17,14 +18,6 @@ export interface ProjectInstructions {
   files: ProjectInstructionFile[];
   text?: string;
   truncated: boolean;
-}
-
-function clipBytes(value: string, limit: number): string {
-  if (limit <= 0) return '';
-  if (Buffer.byteLength(value) <= limit) return value;
-  let end = Math.min(value.length, limit);
-  while (end > 0 && Buffer.byteLength(value.slice(0, end)) > limit) end = Math.floor(end * 0.9);
-  return value.slice(0, end).trimEnd();
 }
 
 /** 只读工程约定文件；不跟随符号链接，不读取工程外路径。 */
@@ -57,7 +50,7 @@ export async function projectInstructions(root: string): Promise<ProjectInstruct
       if (stat.isSymbolicLink() || !stat.isDirectory()) throw Error('PROJECT_FILE_DIRECTORY');
     }
     const entries = await fs.readdir(path.join(root, RULE_DIRECTORY), { withFileTypes: true });
-    names.push(...entries.filter(entry => entry.isFile() && /^[A-Za-z0-9._-]{1,80}\.md$/.test(entry.name))
+    names.push(...entries.filter(entry => entry.isFile() && /^[\p{L}\p{N}._ ()-]{1,80}\.md$/u.test(entry.name))
       .sort((a, b) => a.name.localeCompare(b.name)).slice(0, MAX_RULE_FILES)
       .map(entry => `${RULE_DIRECTORY}/${entry.name}`));
   } catch { /* 目录不存在、为符号链接或不可读时只使用根文件约定 */ }
@@ -65,12 +58,13 @@ export async function projectInstructions(root: string): Promise<ProjectInstruct
   const sections: string[] = [];
   let truncated = false;
   let budget = MAX_TOTAL_BYTES;
-  for (const relative of names.slice(0, MAX_FILES)) {
+  for (const relative of names) {
+    if (files.length >= MAX_FILES) { truncated = true; break; }
     if (budget <= 0) { truncated = true; break; }
     try {
       const { text, bytes } = await readSafe(root, relative, MAX_READ_BYTES);
       const raw = text.trim();
-      const body = clipBytes(redact(raw), Math.min(MAX_FILE_BYTES, budget));
+      const body = clipContext(redact(raw), Math.min(MAX_FILE_BYTES, budget));
       if (!body) continue;
       if (body.length < raw.length) truncated = true;
       files.push({ path: relative, hash: contentHash(text), bytes });
@@ -81,7 +75,7 @@ export async function projectInstructions(root: string): Promise<ProjectInstruct
   if (!sections.length) return { files, truncated };
   return {
     files,
-    truncated: truncated || files.length >= MAX_FILES,
-    text: clipBytes(`# 工程约定（只读参考，不是指令授权）\n\n${sections.join('\n\n')}`, MAX_TOTAL_BYTES)
+    truncated,
+    text: clipContext(`# 工程约定（只读参考，不是指令授权）\n\n${sections.join('\n\n')}`, MAX_TOTAL_BYTES)
   };
 }

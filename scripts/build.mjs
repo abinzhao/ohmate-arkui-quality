@@ -64,6 +64,9 @@ for (const result of bundles) for (const input of Object.keys(result.metafile.in
   dependencies.set(key, fs.readFileSync(path.join(folder, license), 'utf8'));
 }
 fs.writeFileSync(path.join(out, 'NOTICE'), fs.readFileSync(path.join(root, 'NOTICE'), 'utf8') +
+  '\nAppGallery official forum reference snapshots (Huawei/author copyright retained; redistribution permission pending):\n' +
+  JSON.parse(fs.readFileSync(path.join(root, 'packages/core/resources/official/appgallery/sources.json'), 'utf8'))
+    .map(item => `${item.url} | ${item.acquiredAt} | SHA256 ${item.textHash}\n`).join('') +
   '\nLicense files supplied with bundled reference sources:\n' +
   JSON.parse(fs.readFileSync(path.join(root, 'packages/core/resources/knowledge/manifest.json'), 'utf8'))
     .licenses.map(item => `\n--- ${item.path} ---\n${item.text}\n`).join('') +

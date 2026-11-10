@@ -199,6 +199,8 @@ struct DemoWeb {
   build() {
     Web({ src: DEMO_WEB, controller: this.controller })
       .javaScriptAccess(true)
+      // 本地验证页写入 local/sessionStorage；ArkWeb 默认关闭 DOM Storage。
+      .domStorageAccess(true)
       .onPageBegin(() => this.session.webBegin())
       .onPageEnd(() => this.session.webEnd().catch((error: Error) => this.session.report(error)))
       // 返回 false 表示不接管页面自身的控制台输出，仅旁路采样。

@@ -1,7 +1,7 @@
 import { Worker, parentPort } from 'node:worker_threads';
 import type { QualityRun, TaskType } from '@quallens/contracts';
-import { executeTask, crash, KnowledgeIndex, type CrashInput } from '@quallens/core';
-import { resolveCrashModel } from '../providers/index.js';
+import { executeTask, crash, appGallery, finalizeTask, KnowledgeIndex, type CrashInput, type AppGalleryCheckInput } from '@quallens/core';
+import { resolveCrashModel, createTextModel, modelSnapshot } from '../providers/index.js';
 import { SourceReader } from '../tools/source.js';
 import { ProjectMemory } from '../memory/project.js';
 import { recordProjectLearnings } from '../memory/learnings.js';
@@ -66,7 +66,8 @@ export async function runAnalysisWorker(work: Work): Promise<void> {
       const sources = new SourceReader(input.projectRoot, input.sourceContext?.map(item => item.snapshot) ?? []);
       for (const entry of input.sourceContext ?? []) await sources.read(entry.snapshot.file);
       const knowledge = await KnowledgeIndex.load(work.knowledgePath);
-      const memory = selected ? await new ProjectMemory(input.projectRoot).resolve(input.sourceContext?.map(item => item.snapshot)) : undefined;
+      const memory = selected ? await new ProjectMemory(input.projectRoot).resolve(input.sourceContext?.map(item => item.snapshot),
+        undefined, { files: input.sourceContext?.map(item => item.snapshot.file) }) : undefined;
       result = await crash({ ...input, signal: controller.signal,
         ...(memory ? { userContext: { memory: memory.userContext.memory ?? '', rules: memory.userContext.rules ?? '' },
           contextIdentity: memory.identity } : {}),
@@ -78,6 +79,19 @@ export async function runAnalysisWorker(work: Work): Promise<void> {
       }
       const changed = await sources.verify();
       if (changed.length) throw Error(`CRASH_SOURCE_CHANGED: ${changed.join('; ')}`);
+    } else if (work.task === 'appgallery') {
+      const { modelTransport: _untrusted, provider, configRevision, modelPolicy = 'none', ...payload } = work.payload;
+      if (!['none', 'optional', 'required'].includes(String(modelPolicy))) throw Error('APPGALLERY_MODEL_POLICY');
+      // none 分支不得验证/读取模型配置或凭据。传输函数只能在 Worker 内创建。
+      let transport;
+      if (modelPolicy !== 'none' && provider) {
+        const frozen = modelSnapshot(provider, Number(configRevision ?? 0));
+        const model = createTextModel(frozen.config);
+        transport = { ...model, identity: { ...model.identity, configuration: frozen.config, configRevision: frozen.configRevision } };
+      }
+      const input = { ...payload, modelPolicy, ...(transport ? { modelTransport: transport } : {}),
+        signal: controller.signal } as AppGalleryCheckInput;
+      result = finalizeTask(await appGallery(input), { ...payload, modelPolicy });
     } else result = await executeTask(work.task, { ...work.payload, signal: controller.signal });
     // 工程经验是本地派生缓存：失败不能把成功的分析改成失败，也不进入报告身份。
     try {

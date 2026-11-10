@@ -158,19 +158,25 @@ class QuickFixService(private val project: Project) {
     }
 
     fun verify(record: QuickFixRecord, task: QualityTask?): QuickFixVerification {
-        val waited = runCatching { task?.job?.get(60, TimeUnit.SECONDS) }.isSuccess
+        if (task == null) return QuickFixVerification(false, -1, "缺少重新检查任务，请重新检查后再验证")
+        val waited = runCatching { task.job?.get(60, TimeUnit.SECONDS) }.isSuccess
         val remaining = countRule(record.file, record.ruleId)
-        val passed = waited && remaining >= 0 && remaining < record.beforeCount
+        if (!waited) return QuickFixVerification(false, remaining, "重新检查未完成，请稍后重试")
+        if (remaining < 0) return QuickFixVerification(false, remaining, "重新检查结果不可用，请稍后重新检查")
+        val passed = remaining < record.beforeCount
         return QuickFixVerification(passed, remaining,
-            if (passed) "修复已验证：该问题已消失" else if (!waited) "重新检查未完成，请稍后重试" else "修复未通过验证：仍检测到该问题")
+            if (passed) "修复已验证：该问题已消失" else "修复未通过验证：仍检测到该问题")
     }
 
     fun verifyUndo(record: QuickFixRecord, task: QualityTask?): QuickFixVerification {
-        val waited = runCatching { task?.job?.get(60, TimeUnit.SECONDS) }.isSuccess
+        if (task == null) return QuickFixVerification(false, -1, "缺少重新检查任务，请重新检查后再验证")
+        val waited = runCatching { task.job?.get(60, TimeUnit.SECONDS) }.isSuccess
         val remaining = countRule(record.file, record.ruleId)
-        val passed = waited && remaining >= record.beforeCount
+        if (!waited) return QuickFixVerification(false, remaining, "重新检查未完成，请稍后重试")
+        if (remaining < 0) return QuickFixVerification(false, remaining, "重新检查结果不可用，请稍后重新检查")
+        val passed = remaining >= record.beforeCount
         return QuickFixVerification(passed, remaining,
-            if (passed) "撤销已验证：问题重新出现" else if (!waited) "重新检查未完成，请稍后重试" else "撤销后未恢复原问题，请人工复核")
+            if (passed) "撤销已验证：问题重新出现" else "撤销后未恢复原问题，请人工复核")
     }
 
     private fun countRule(file: VirtualFile, ruleId: String): Int {

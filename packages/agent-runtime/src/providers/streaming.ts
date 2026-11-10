@@ -1,9 +1,12 @@
 import type { ModelCapabilities, ModelMessage, ModelStreamEvent, ModelToolSpec, ProviderConfig } from '@quallens/contracts';
 import { redact } from '@quallens/core';
-import { deepseekCredential } from './deepseek.js';
+import { modelHeaders, providerCredential } from './credentials.js';
 import { providerCapabilities, deepseekEffort } from './capabilities.js';
-import { deepseekChatUrl, localChatUrl } from './endpoints.js';
+import { providerUrl, outputTokens } from './endpoints.js';
+import { anthropicStream } from './anthropic.js';
+import { redactModelContent } from './content.js';
 import { jsonEvents, DEFAULT_TIMEOUTS, type StreamTimeouts } from './sse.js';
+import { toolNames } from './tool-names.js';
 
 class ModelError extends Error {}
 export interface StreamingOptions { timeouts?: StreamTimeouts }
@@ -28,8 +31,7 @@ interface PendingCall { id: string; name: string; arguments: string }
 export function streamingModel(config: ProviderConfig, overrides: Partial<ModelCapabilities> = {},
   options: StreamingOptions = {}): StreamingModel {
   const deepseek = config.type === 'deepseek';
-  if (!deepseek && config.type !== 'local') throw new ModelError('MODEL_PROVIDER');
-  const url = deepseek ? deepseekChatUrl(config.endpoint) : localChatUrl(config.endpoint);
+  const url = providerUrl(config);
   const capabilities = { ...providerCapabilities(config), ...overrides };
   const timeouts = options.timeouts ?? DEFAULT_TIMEOUTS;
   return {
@@ -37,7 +39,11 @@ export function streamingModel(config: ProviderConfig, overrides: Partial<ModelC
     capabilities,
     async *stream(messages, tools, outer) {
       outer.throwIfAborted();
-      const key = deepseek ? await deepseekCredential(outer) : undefined;
+      if (config.type === 'anthropic') {
+        yield* anthropicStream(config, messages, tools, outer, timeouts); return;
+      }
+      const key = await providerCredential(config, outer);
+      const names = toolNames(config.type, messages, tools);
       const reasoning = deepseek
         ? (config.reasoning === 'off' ? { thinking: { type: 'disabled' } }
           : { thinking: { type: 'enabled' }, reasoning_effort: deepseekEffort(config) })
@@ -45,11 +51,14 @@ export function streamingModel(config: ProviderConfig, overrides: Partial<ModelC
           ? { reasoning_effort: config.reasoning } : {});
       const body = JSON.stringify({
         model: config.model,
-        messages: messages.map(message => wireMessage(message, config.type)),
-        stream: true, max_tokens: 4096,
-        ...(deepseek ? { ...reasoning, stream_options: { include_usage: true } } : { temperature: 0, ...reasoning }),
+        messages: messages.map(message => wireMessage({ ...message, content: redactModelContent(message.content, key),
+          ...(message.toolCalls ? { toolCalls: message.toolCalls.map(call =>
+            ({ ...call, name: names.encode(call.name), arguments: redactModelContent(call.arguments, key) })) } : {}) }, config.type)),
+        stream: true, ...outputTokens(config),
+        ...(deepseek ? { ...reasoning, stream_options: { include_usage: true } }
+          : { ...(config.type === 'local' ? { temperature: 0 } : {}), ...reasoning }),
         ...(tools.length ? { tools: tools.map(tool => ({ type: 'function',
-          function: { name: tool.name, description: tool.description, parameters: tool.parameters } })), tool_choice: 'auto' } : {})
+          function: { name: names.encode(tool.name), description: tool.description, parameters: tool.parameters } })), tool_choice: 'auto' } : {})
       });
       if (Buffer.byteLength(body) > 192 * 1024) throw new ModelError('MODEL_INPUT_LIMIT');
       yield { type: 'start' } as ModelStreamEvent;
@@ -57,7 +66,7 @@ export function streamingModel(config: ProviderConfig, overrides: Partial<ModelC
       let reasoningText = '', reason = '', usage: { inputTokens: number | null; outputTokens: number | null } | undefined;
       try {
         for await (const chunk of jsonEvents(url, { method: 'POST',
-          headers: { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) }, body },
+          headers: modelHeaders(config, key), body },
         outer, timeouts, true)) {
           const choice = chunk.choices?.[0], delta = choice?.delta ?? {};
           if (typeof delta.reasoning_content === 'string' && delta.reasoning_content) {
@@ -84,11 +93,12 @@ export function streamingModel(config: ProviderConfig, overrides: Partial<ModelC
         if (error instanceof ModelError) throw error;
         throw new ModelError((error as Error).message);
       }
-      for (const [index, pending] of [...calls.entries()].sort((left, right) => left[0] - right[0])) {
-        const id = pending.id || `call-${index}`, name = pending.name || `tool-${index}`;
+      const completed = [...calls.entries()].sort((left, right) => left[0] - right[0]).map(([index, pending]) =>
+        ({ ...pending, id: pending.id || `call-${index}`, name: names.decode(pending.name || `tool-${index}`) }));
+      for (const { id, name, arguments: args } of completed) {
         yield { type: 'tool-call-start', id, name } as ModelStreamEvent;
-        yield { type: 'tool-call-delta', id, arguments: pending.arguments } as ModelStreamEvent;
-        yield { type: 'tool-call-end', id, name, arguments: pending.arguments } as ModelStreamEvent;
+        yield { type: 'tool-call-delta', id, arguments: args } as ModelStreamEvent;
+        yield { type: 'tool-call-end', id, name, arguments: args } as ModelStreamEvent;
       }
       if (reasoningText) yield { type: 'reasoning-state', state: reasoningText } as ModelStreamEvent;
       if (usage) yield { type: 'usage', ...usage } as ModelStreamEvent;

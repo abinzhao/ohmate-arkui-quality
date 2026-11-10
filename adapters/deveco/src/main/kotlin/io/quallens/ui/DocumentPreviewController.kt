@@ -25,7 +25,8 @@ import javax.swing.JComponent
 
 /** 文档预览独立管理120秒截止、原生进程与迟到结果；工作台只负责路由。 */
 class DocumentPreviewController(private val project: Project, private val service: QualLensProjectService,
-                                private val panel: DocumentPanel) : Disposable {
+                                private val panel: DocumentPanel,
+                                private val status: (Boolean, String) -> Unit = { _, _ -> }) : Disposable {
     private var job: Future<*>? = null
     private var timeout: Future<*>? = null
     private var generation = 0L
@@ -44,6 +45,7 @@ class DocumentPreviewController(private val project: Project, private val servic
             ?: data.get("html")?.takeIf { it.isJsonPrimitive }?.let { listOf("index.html" to it.asString) }
             ?: return
         ApplicationManager.getApplication().executeOnPooledThread {
+            cleanStaleSites()
             val prepared = runCatching {
                 require(entries.size <= 600) { "站点文件数量超过预览上限" }
                 var bytes = 0L
@@ -103,12 +105,24 @@ class DocumentPreviewController(private val project: Project, private val servic
             Files.walk(path).use { stream -> stream.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) } }
         }
     }
+    /** IDE 强制退出会留下临时站点；只清理超过 24 小时的自有目录。 */
+    private fun cleanStaleSites() {
+        val base = Path.of(System.getProperty("java.io.tmpdir"))
+        val cutoff = System.currentTimeMillis() - 24L * 60 * 60 * 1000
+        runCatching {
+            Files.list(base).use { stream ->
+                stream.filter { it.fileName.toString().startsWith("quallens-docs-site-") }.forEach { path ->
+                    runCatching { if (Files.getLastModifiedTime(path).toMillis() < cutoff) deleteSite(path) }
+                }
+            }
+        }
+    }
     fun component(run: JsonObject, id: String) {
         if (job?.isDone == false) {
-            stop(); panel.previewState(false, WorkbenchText.text("原生预览已取消", "Native preview cancelled")); return
+            stop(); previewState(false, WorkbenchText.text("原生预览已取消", "Native preview cancelled")); return
         }
         val current = ++generation
-        panel.previewState(true, WorkbenchText.text("正在核对源码并准备原生预览…", "Checking source and preparing native preview…"))
+        previewState(true, WorkbenchText.text("正在核对源码并准备原生预览…", "Checking source and preparing native preview…"))
         job = ApplicationManager.getApplication().executeOnPooledThread {
             val result = runCatching {
                 require(service.findingEligible(run)) { "STALE: 文档已失效，请重新生成" }
@@ -127,9 +141,29 @@ class DocumentPreviewController(private val project: Project, private val servic
                         }
                         val file = ComponentPreviewFiles.apply(project, prepared) { service.findingEligible(run) }
                         val hostStarts = !window.isVisible || file !in FileEditorManager.getInstance(project).selectedFiles
-                        FileEditorManager.getInstance(project).openFile(file, true); window.show()
+                        FileEditorManager.getInstance(project).openFile(file, true)
+                        // DevEco resets availability asynchronously on editor selection.
+                        // Activating an unavailable window silently does nothing, leaving JCEF without a peer.
+                        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(14)
+                        fun activateWhenReady() {
+                            if (disposed || current != generation) { opened.cancel(false); return }
+                            if (window.isDisposed || System.nanoTime() >= deadline) {
+                                opened.completeExceptionally(IllegalStateException("PREVIEW_WINDOW_NOT_READY")); return
+                            }
+                            if (!window.isAvailable) {
+                                AppExecutorUtil.getAppScheduledExecutorService().schedule({
+                                    ApplicationManager.getApplication().invokeLater { activateWhenReady() }
+                                }, 50, TimeUnit.MILLISECONDS)
+                                return
+                            }
+                            window.activate({
+                                if (window.isVisible) opened.complete(file to hostStarts)
+                                else opened.completeExceptionally(IllegalStateException("PREVIEW_WINDOW_NOT_VISIBLE"))
+                            }, true)
+                        }
+                        activateWhenReady()
                         file to hostStarts
-                    }.onSuccess(opened::complete).onFailure(opened::completeExceptionally)
+                    }.onFailure(opened::completeExceptionally)
                 }
                 val (file, hostStarts) = opened.get(15, TimeUnit.SECONDS)
                 if (Thread.currentThread().isInterrupted) error("CANCELLED")
@@ -144,18 +178,21 @@ class DocumentPreviewController(private val project: Project, private val servic
                         else WorkbenchText.text("DevEco 预览状态：$status。请查看 Previewer 与预览日志。",
                             "DevEco preview state: $status. See Previewer and its logs.")
                     }, { error -> error.cause?.message ?: error.message ?: "原生预览失败" })
-                    panel.previewState(false, message)
+                    previewState(false, message)
                 }
             }
         }
         timeout = AppExecutorUtil.getAppScheduledExecutorService().schedule({
             ApplicationManager.getApplication().invokeLater {
                 if (!disposed && current == generation && job?.isDone == false) {
-                    stop(); panel.previewState(false, WorkbenchText.text("原生预览超过 120 秒，已取消。请查看 Previewer 日志。",
+                    stop(); previewState(false, WorkbenchText.text("原生预览超过 120 秒，已取消。请查看 Previewer 日志。",
                         "Native preview exceeded 120 seconds and was cancelled. See Previewer logs."))
                 }
             }
         }, 120, TimeUnit.SECONDS)
+    }
+    private fun previewState(busy: Boolean, message: String) {
+        panel.previewState(busy, message); status(busy, message)
     }
     private fun stop() {
         generation++; timeout?.cancel(false); job?.cancel(true)
@@ -165,7 +202,7 @@ class DocumentPreviewController(private val project: Project, private val servic
     fun cancel() {
         if (job?.isDone == false) {
             stop()
-            panel.previewState(false, WorkbenchText.text("原生预览已取消", "Native preview cancelled"))
+            previewState(false, WorkbenchText.text("原生预览已取消", "Native preview cancelled"))
         }
     }
     override fun dispose() {

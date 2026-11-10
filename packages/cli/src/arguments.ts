@@ -7,9 +7,14 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   init: { about: '预览并应用质量接入；--apply 需真实 TTY 批准', values: 'action product kit-modules plan-hash', flags: 'apply' },
   ci: { about: '生成 CI 质量门禁结果', values: 'output product' },
   diagnose: { about: '统一诊断：静态、生命周期与依赖，可追加崩溃与深度分析', values: 'product changed input artifact artifact-input baseline' },
+  'appgallery check': { about: '上架审核自查；默认不使用模型，completed不代表审核通过',
+    values: 'metadata privacy-policy screenshots portfolio output product', flags: 'ai' },
+  'appgallery rules': { about: '列出上架审核规则与官方来源', values: 'offset limit' },
+  'appgallery rule': { about: '读取单条上架审核规则', min: 1, max: 1, arg: '规则ID' },
   'docs catalog': { about: '列出内置或 DevEco 文档目录', values: 'source offset limit' },
   'docs search': { about: '检索文档', values: 'source', min: 1, max: 1, arg: '查询' },
   'docs read': { about: '读取文档正文，id 来自 catalog/search', values: 'source hash start end', min: 1, max: 1, arg: '文档ID' },
+  'docs generate': { about: '提取单个文件的组件与方法契约；不生成多页站点', values: 'file' },
   'report summary': { about: '汇总已有 QualityRun 或诊断报告', values: 'input' },
   'report trend': { about: '读取本地质量趋势', values: 'limit' },
   'rules catalog': { about: '列出内置故障规则', values: 'offset limit' },
@@ -67,7 +72,9 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   'runtime install': { about: '安装本地已解包发行目录', values: 'home release manifest-hash', flags: 'apply', min: 1, max: 1, arg: '已解包目录' },
   'runtime use': { about: '切换活动运行时版本', values: 'home', flags: 'apply', min: 1, max: 1, arg: '版本hash' },
   'runtime remove': { about: '解除活动运行时版本', values: 'home', flags: 'apply' },
-  'runtime recover': { about: '恢复未完成运行时事务', values: 'home', flags: 'apply' }
+  'runtime recover': { about: '恢复未完成运行时事务', values: 'home', flags: 'apply' },
+  'threads list': { about: '列出会话与临时线程记录' },
+  'threads prune': { about: '删除过期临时线程并保留会话；--apply 需真实 TTY 批准', values: 'older-than', flags: 'apply' }
 };
 export const commands = Object.keys(definitions);
 export const commandOptions = Object.fromEntries(Object.entries(definitions).map(([name, definition]) =>
@@ -94,7 +101,7 @@ export function parseArguments(argv: string[]): Command {
   if (argv.length > 64 || argv.some(s => typeof s !== 'string' || s.includes('\0') || s.length > 32000))
     argument('参数超过限制');
   const options: Command['options'] = {}, words: string[] = [];
-  const knownFlags = new Set(['help', 'version', 'apply', 'events', 'no-model']);
+  const knownFlags = new Set(['help', 'version', 'apply', 'events', 'no-model', 'ai']);
   let positional = false;
   for (let i = 0; i < argv.length; i++) {
     const word = argv[i];
@@ -113,8 +120,12 @@ export function parseArguments(argv: string[]): Command {
       options[name] = value;
     }
   }
-  const name = definitions[words.slice(0, 2).join(' ')] ? words.splice(0, 2).join(' ') :
-    definitions[words[0]] ? words.shift()! : options.help ? 'help' : options.version ? 'version' : '';
+  let name = definitions[words.slice(0, 2).join(' ')] ? words.splice(0, 2).join(' ') :
+    definitions[words[0]] ? words.shift()! : '';
+  if (!name) {
+    if (words.length) argument(`未知命令：${words[0]}；使用 --help 查看入口`);
+    name = options.help ? 'help' : options.version ? 'version' : '';
+  }
   if (!name) argument('未知命令；使用 --help 查看入口');
   const definition = definitions[name] ?? {};
   const allowed = new Set(['format', 'project', 'help', 'version',

@@ -16,6 +16,34 @@ const tool = (name, args = {}) => ({ type: 'tool', text: '读取证据', tool: n
 const final = (citations = [], text = '根据所列证据回答。') => ({ type: 'final', text, tool: '', arguments: {}, citations });
 const lastCitation = messages => /工具观察 ([^\s]+) /.exec(messages.at(-1).content)?.[1];
 const snapshot = runtime.modelSnapshot({ type: 'local', endpoint: 'http://127.0.0.1:11434/v1', model: 'fixture' }, 7);
+test('Runtime acknowledges only validated, locked and journaled turns before calling model', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-accept-'));
+  const host = new runtime.ProjectRuntime(root);
+  const identity = { threadId: 'chat', turnId: 'first', generation: 0, inputHash: contentHash('input') };
+  let accepted = 0;
+  try {
+    const result = await host.run(identity, { projectRoot: root, prompt: 'hello' }, { knowledge,
+      onAccepted: value => { assert.deepEqual(value, identity); accepted++; },
+      model: { async complete(messages) {
+        assert.equal(accepted, 1);
+        assert.match(messages[0].content, /常识|普通对话/);
+        return final([], '你好');
+      } } });
+    assert.equal(result.status, 'completed'); assert.equal(result.data.steps.length, 0);
+    const recovery = await host.recover('chat');
+    assert.ok(recovery);
+    await assert.rejects(host.run({ ...identity, turnId: 'bad' },
+      { projectRoot: root, prompt: '', snapshots: [] }, { knowledge,
+        onAccepted: () => accepted++, model: { complete: async () => final() } }));
+    assert.equal(accepted, 1, 'invalid input never acknowledged');
+    const lease = await new runtime.ResourceLocks(root).acquire(['agent-turn']);
+    try {
+      await assert.rejects(host.run({ ...identity, turnId: 'locked' }, { projectRoot: root, prompt: 'hello' },
+        { knowledge, onAccepted: () => accepted++, model: { complete: async () => final() } }), /RESOURCE_BUSY/);
+      assert.equal(accepted, 1, 'locked input never acknowledged');
+    } finally { await lease.release(); }
+  } finally { await host.close(); await fs.rm(root, { recursive: true, force: true }); }
+});
 async function run(decisions, input = {}, options = {}) {
   assert.equal(typeof runtime.runAgent, 'function', 'Agent execution must be available from the shared Runtime');
   let calls = 0;

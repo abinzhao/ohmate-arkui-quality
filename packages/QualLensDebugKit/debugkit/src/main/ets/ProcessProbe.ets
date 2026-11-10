@@ -32,7 +32,11 @@ export async function sampleProcess(flags: number): Promise<number[]> {
       result[10] = Number(hidebug.getNativeHeapAllocatedSize());
     } catch (_) {}
     try { result[14] = Number(hidebug.getSystemMemInfo().freeMem) * 1024; } catch (_) {}
-    try { result[15] = Number(hidebug.getAppMemoryLimit().rssLimit) * 1024; } catch (_) {}
+    try {
+      const bytes = Number(hidebug.getAppMemoryLimit().rssLimit) * 1024;
+      // 系统可能返回无可用限制的超大值；不能把精度丢失后的值用作内存预算。
+      if (bytes > 0 && Number.isSafeInteger(bytes)) { result[15] = bytes; }
+    } catch (_) {}
   }
   if ((flags & 4) !== 0) {
     try {

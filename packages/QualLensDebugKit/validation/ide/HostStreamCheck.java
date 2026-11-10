@@ -74,7 +74,10 @@ public class HostStreamCheck {
         });
     }
     private static void await(String reason, Callable<Boolean> condition) throws Exception {
-        var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        awaitFor(reason, 20, condition);
+    }
+    private static void awaitFor(String reason, long seconds, Callable<Boolean> condition) throws Exception {
+        var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
         while (System.nanoTime() < deadline) {
             if (Boolean.TRUE.equals(ui(condition))) return;
             Thread.sleep(100);
@@ -147,7 +150,16 @@ public class HostStreamCheck {
         return result;
     }
     private static void select(Object controller, Object task) throws Exception {
-        ui(() -> { controller.getClass().getMethod("selectTask", task.getClass()).invoke(controller, task); return null; });
+        ui(() -> {
+            window.show(null); window.activate(null, true);
+            var contents = window.getContentManager();
+            contents.setSelectedContent(contents.getContent(0), true);
+            controller.getClass().getMethod("selectTask", task.getClass()).invoke(controller, task);
+            var frame = SwingUtilities.getWindowAncestor(root());
+            if (frame != null) { frame.toFront(); frame.requestFocus(); }
+            return null;
+        });
+        await("selected conversation is displayed", () -> root().isShowing());
     }
     private static void setStop(Object task) throws Exception {
         var type = task.getClass();
@@ -170,26 +182,18 @@ public class HostStreamCheck {
     }
     private static void screenshot(String name) {
         try {
-            var window = SwingUtilities.getWindowAncestor(root());
-            var image = new Robot().createScreenCapture(window.getBounds());
-            // 锁屏或无活动显示器时屏幕捕获只有纯色；退回组件树绘制，保留可复核的界面证据。
-            if (uniform(image)) {
+            // 截取本次宿主组件树，避免非前台窗口的区域落成桌面或其他应用画面。
+            var image = ui(() -> {
                 var workbench = root();
-                image = new java.awt.image.BufferedImage(Math.max(1, workbench.getWidth()), Math.max(1, workbench.getHeight()),
+                check(workbench.isShowing(), "stream screenshot requires a displayed workbench");
+                var capture = new java.awt.image.BufferedImage(Math.max(1, workbench.getWidth()), Math.max(1, workbench.getHeight()),
                     java.awt.image.BufferedImage.TYPE_INT_ARGB);
-                var graphics = image.createGraphics();
-                try { workbench.printAll(graphics); } finally { graphics.dispose(); }
-            }
-            ImageIO.write(image, "png", output.resolve(name + ".png").toFile());
-        } catch (Exception ignored) { }
-    }
-    private static boolean uniform(java.awt.image.BufferedImage image) {
-        int first = image.getRGB(0, 0);
-        int stepX = Math.max(1, image.getWidth() / 16), stepY = Math.max(1, image.getHeight() / 16);
-        for (int x = 0; x < image.getWidth(); x += stepX)
-            for (int y = 0; y < image.getHeight(); y += stepY)
-                if (image.getRGB(x, y) != first) return false;
-        return true;
+                var graphics = capture.createGraphics();
+                try { workbench.paintAll(graphics); } finally { graphics.dispose(); }
+                return capture;
+            });
+            check(ImageIO.write(image, "png", output.resolve(name + ".png").toFile()), "PNG writer unavailable");
+        } catch (Exception failure) { throw new AssertionError("stream screenshot failed: " + name, failure); }
     }
 
     private static void scenarios(Object controller) throws Exception {
@@ -260,6 +264,8 @@ public class HostStreamCheck {
             .anyMatch(value -> projectPath.toString().equals(value.getBasePath())));
         project = Arrays.stream(ProjectManager.getInstance().getOpenProjects())
             .filter(value -> projectPath.toString().equals(value.getBasePath())).findFirst().orElseThrow();
+        awaitFor("project startup activities", 100, () -> project.isInitialized() &&
+            com.intellij.openapi.startup.StartupManager.getInstance(project).postStartupActivityPassed());
         await("QualLens tool window registration", () -> ToolWindowManager.getInstance(project).getToolWindow("QualLens") != null);
         window = ui(() -> ToolWindowManager.getInstance(project).getToolWindow("QualLens"));
         // DevEco 261 新 UI 下 show(null) 可能保留折叠状态；显式激活并选中内容，
@@ -287,7 +293,7 @@ public class HostStreamCheck {
                 verify(args);
                 Files.writeString(Path.of(args[0], "result.txt"), "PASS\n" + String.join("\n", passed));
             } catch (Throwable failure) {
-                try { screenshot("failure"); } catch (Exception ignored) { }
+                try { screenshot("failure"); } catch (Throwable ignored) { }
                 try { Files.writeString(Path.of(args[0], "result.txt"), "FAIL\n" + String.join("\n", passed) + "\n" + failure); }
                 catch (Exception ignored) { }
                 failure.printStackTrace();

@@ -2,12 +2,14 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CORE_VERSION, type QualityRun, type ToolResult } from '@quallens/contracts';
-import { ConfigStore, probeModel, redactValue, registerConfigOperation, validateConfig } from '@quallens/agent-runtime';
+import { ConfigStore, probeModel, redactSecretsValue, registerConfigOperation, validateConfig } from '@quallens/agent-runtime';
 import { parseArguments, commands, commandOptions, commandAbout, commandUsage, required, integer, type Command } from './arguments.js';
 import { CliHost, type CliResources } from './host.js';
-import { TerminalControls, readInput, emit, outcome, failure, exitCode, type CliIO, type CliResult } from './io.js';
+import { TerminalControls, readInput, emit, outcome, failure, exitCode, codeHint, type CliIO, type CliResult } from './io.js';
 import { agentCommand, AgentOutput } from './agent.js';
 import { ciCommand } from './ci.js';
+import { threadsCommand } from './threads.js';
+import { appgalleryCommand } from './appgallery.js';
 import { fixCommand } from './fix.js';
 import { initCommand } from './init.js';
 import { runtimeCommand } from './runtime.js';
@@ -22,14 +24,17 @@ export { parseArguments };
 
 function fromTool(result: ToolResult): CliResult {
   const unavailable = result.error && /UNAVAILABLE|INCOMPLETE|_REQUIRED$/.test(result.error.code);
-  return outcome(result, unavailable ? 'incomplete' : result.status, result.error?.code ??
-    (result.status === 'completed' ? 'OK' : result.status === 'requiresApproval' ? 'REQUIRES_APPROVAL' : 'INCOMPLETE'), result.missing);
+  const code = result.error?.code ??
+    (result.status === 'completed' ? 'OK' : result.status === 'requiresApproval' ? 'REQUIRES_APPROVAL' : 'INCOMPLETE');
+  const hint = codeHint(code);
+  return outcome(result, unavailable ? 'incomplete' : result.status, code,
+    hint && !result.missing.includes(hint) ? [...result.missing, hint] : result.missing);
 }
 const globalHelp = () => ({
   version: CORE_VERSION, commands, commandOptions,
   usage: 'quallens <command> [--project <root>] [--format json|text]',
   approval: '副作用需TTY审阅。安装/配置默认只预览，--apply开启TTY确认；不支持--yes。',
-  input: 'analyze --input <file|->；logs必须提供--device与--bundle；agent --events支持stdin JSON steer/cancel。',
+  input: 'analyze --input <file|->；logs必须提供--device与--bundle；agent --events支持stdin JSON steer/cancel；docs --source deveco 不支持 --offset/--limit/--hash。',
   runtime: 'runtime install <已解包目录> --release <精确版本> --manifest-hash <manifest.json的SHA256> [--home <安装基目录>] [--apply]；默认~/.quallens/runtime。check核验，use <hash>回退，remove解除活动版本，recover恢复未完成事务。',
   formats: '普通JSON为schemaVersion1.0；agent --events为Bridge2.1 NDJSON。'
 });
@@ -48,6 +53,7 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
   if (command.name.startsWith('environment ')) return environmentCommand(command, host, io);
   if (command.name.startsWith('memory ')) return memoryCommand(command, host, io);
   if (command.name.startsWith('evolution ')) return evolutionCommand(command, host, io);
+  if (command.name.startsWith('appgallery ')) return appgalleryCommand(command, host, io);
   const call = async (id: string, args: Record<string, unknown> = {}) => fromTool(await host.call(id, args, io.signal));
   if (command.name.startsWith('govern ')) {
     const args: Record<string, unknown> = {};
@@ -92,9 +98,17 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
   if (command.name.startsWith('docs ')) {
     const operation = command.name.split(' ')[1], local = o.source === 'deveco', prefix = local ? 'localDocs' : 'knowledge';
     if (operation === 'search') return call(`${prefix}.search`, { query: command.args[0] });
-    if (operation === 'catalog') return call(`${prefix}.catalog`, local ? {} : {
-      offset: integer(command, 'offset', 0, 12000, 0), limit: integer(command, 'limit', 1, 100, 40) });
-    if (local) return call(`${prefix}.read`, { id: command.args[0] });
+    if (operation === 'generate') return call('quality.docs', { path: required(command, 'file') });
+    if (operation === 'catalog') {
+      if (local && (o.offset !== undefined || o.limit !== undefined))
+        throw Error('CLI_ARGUMENT: 本机 DevEco 文档目录不支持 --offset/--limit');
+      return call(`${prefix}.catalog`, local ? {} : {
+        offset: integer(command, 'offset', 0, 12000, 0), limit: integer(command, 'limit', 1, 100, 40) });
+    }
+    if (local) {
+      if (o.hash !== undefined) throw Error('CLI_ARGUMENT: 本机 DevEco 文档读取不支持 --hash');
+      return call(`${prefix}.read`, { id: command.args[0] });
+    }
     const id = command.args[0], embeddedHash = /^kbdoc-\d+-([a-f0-9]{64})$/.exec(id)?.[1];
     if (!embeddedHash) throw Error('CLI_ARGUMENT: 请使用docs catalog/search返回的document id');
     const startLine = integer(command, 'start', 1, Number.MAX_SAFE_INTEGER, 1)!;
@@ -144,11 +158,15 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
   if (command.name === 'device list' || command.name === 'emulator list') return call(command.name.replace(' ', '.'));
   if (command.name === 'emulator start' || command.name === 'emulator stop')
     return call(command.name.replace(' ', '.'), { name: required(command, 'name') });
-  if (command.name === 'logs') return call('device.logs', {
-    device: required(command, 'device'), bundleName: required(command, 'bundle'), level: o.level ?? 'I',
-    tail: integer(command, 'tail', 1, 2000, 200), followSeconds: integer(command, 'follow', 0, 300, 0),
-    fromSeconds: integer(command, 'from', 1, 86400, 60), toSeconds: integer(command, 'to', 0, 86399, 0)
-  });
+  if (command.name === 'logs') {
+    if (o.level !== undefined && !['D', 'I', 'W', 'E', 'F'].includes(String(o.level)))
+      throw Error('CLI_ARGUMENT: --level 仅支持 D/I/W/E/F');
+    return call('device.logs', {
+      device: required(command, 'device'), bundleName: required(command, 'bundle'), level: o.level ?? 'I',
+      tail: integer(command, 'tail', 1, 2000, 200), followSeconds: integer(command, 'follow', 0, 300, 0),
+      fromSeconds: integer(command, 'from', 1, 86400, 60), toSeconds: integer(command, 'to', 0, 86399, 0)
+    });
+  }
   if (command.name === 'scaffold preview') return call('scaffold.preview', {
     name: required(command, 'name'), target: path.resolve(required(command, 'target')),
     apiLevel: integer(command, 'api', 17, 999, 26), deviceType: o['device-type'] ?? 'phone',
@@ -156,7 +174,7 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
   });
   if (command.name === 'config show') {
     const config = await new ConfigStore(host.root).read();
-    return outcome(redactValue(config));
+    return outcome(redactSecretsValue(config));
   }
   if (command.name === 'config update') {
     const current = await new ConfigStore(host.root).read();
@@ -166,7 +184,7 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
     if (revision !== current.revision) throw Error('CONFIG_CONFLICT');
     const plan = { operation: 'config.update', expectedRevision: revision, config: candidate, before: current };
     if (!(o.apply === true && host.approval)) return outcome({ plan }, 'requiresApproval', 'REQUIRES_APPROVAL');
-    io.error.write(JSON.stringify(redactValue({ plan }), null, 2) + '\n');
+    io.error.write(JSON.stringify(redactSecretsValue({ plan }), null, 2) + '\n');
     const result = await host.runTool('config.update', async registry => {
       await registerConfigOperation(registry, host.root, candidate, revision, '更新当前工程Agent配置');
     }, io.signal);
@@ -191,8 +209,11 @@ export async function runCli(argv: string[], io: CliIO, resources: CliResources 
     else if (command.name === 'help') result = outcome(globalHelp());
     else if (command.name === 'version') result = outcome({ version: CORE_VERSION });
     else {
-      const root = await fs.realpath(path.resolve(String(command.options.project ?? process.cwd())));
-      if (!(await fs.stat(root)).isDirectory()) throw Error('PROJECT_DIRECTORY');
+      const requested = path.resolve(String(command.options.project ?? process.cwd()));
+      let root: string;
+      try { root = await fs.realpath(requested); }
+      catch { throw Error(`PROJECT_PATH: --project 路径不存在或不可读：${requested}`); }
+      if (!(await fs.stat(root)).isDirectory()) throw Error(`PROJECT_PATH: --project 必须指向目录：${requested}`);
       const interactive = terminal.interactive && (command.options.apply === true || command.name === 'agent');
       host = new CliHost(root, resources, {
         ...(command.options.product ? { product: String(command.options.product) } : {}),
@@ -204,6 +225,7 @@ export async function runCli(argv: string[], io: CliIO, resources: CliResources 
         result = outcome(report, report.status, report.status === 'completed' ? 'OK' : 'INCOMPLETE', report.missing);
       } else if (command.name.startsWith('fix ')) result = await fixCommand(command, host, terminal, io);
       else if (command.name === 'init') result = await initCommand(command, host, terminal);
+      else if (command.name.startsWith('threads ')) result = await threadsCommand(command, host, terminal);
       else result = await deterministic(command, host, io);
     }
   } catch (error) { result = failure(error, io.signal, command?.name); }
@@ -213,11 +235,20 @@ export async function runCli(argv: string[], io: CliIO, resources: CliResources 
   }
   if (io.signal.aborted && result.status !== 'failed') result = outcome(report ?? null, 'cancelled', 'CANCELLED');
   result = decorate(result);
-  if (command?.options.events && agent) {
-    if (report) await agent.finish(report); else await agent.fail(result.code, result.status === 'cancelled');
-  } else if (command?.options.format === 'text' || (io.output.isTTY === true && command?.options.format !== 'json')) {
-    const text = renderText(command?.name ?? '', result, CORE_VERSION);
-    await new Promise<void>((resolve, reject) => io.output.write(text, error => error ? reject(error) : resolve()));
-  } else await emit(io.output, result);
+  try {
+    if (command?.options.events && agent) {
+      if (report) await agent.finish(report); else await agent.fail(result.code, result.status === 'cancelled');
+    } else if (command?.options.format === 'text' || (io.output.isTTY === true && command?.options.format !== 'json')) {
+      const text = renderText(command?.name ?? '', result, CORE_VERSION);
+      await new Promise<void>((resolve, reject) => io.output.write(text, error => error ? reject(error) : resolve()));
+    } else await emit(io.output, result);
+  } catch (error) {
+    // 输出失败时仍要让调用方拿到任务终态；不能只剩通用启动失败。
+    try {
+      io.error.write(JSON.stringify({ schemaVersion: '1.0', status: result.status, code: 'CLI_OUTPUT_FAILED',
+        data: null, missing: [String(error).slice(0, 200)] }) + '\n');
+    } catch { /* stderr 也失败时保持原退出码。 */ }
+    return 1;
+  }
   return exitCode(result.status);
 }

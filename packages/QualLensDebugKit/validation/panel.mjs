@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import fs from 'node:fs/promises';
 
 const { build } = createRequire(path.resolve('package.json'))('esbuild');
 
@@ -117,6 +118,20 @@ function network() {
   return new Network(configuration, events);
 }
 const har = entries => JSON.stringify({ log: { version: '1.2', creator: { name: 'devtools', version: '1' }, entries } });
+test('Web summaries preserve unknown timing while keeping measured zero and export identity', () => {
+  const value = network();
+  for (const [name, duration] of [['unknown', -1], ['invalid', Number.NaN], ['zero', 0], ['measured', 12.5]]) {
+    value.ingestWebResource('http://127.0.0.1:18765/' + name, 'GET', 0, duration, -1);
+  }
+  const records = value.records();
+  assert.equal(records.find(r => r.request.url.endsWith('/unknown')).durationMs, -1);
+  assert.equal(records.find(r => r.request.url.endsWith('/invalid')).durationMs, -1);
+  assert.equal(records.find(r => r.request.url.endsWith('/zero')).durationMs, 0);
+  assert.equal(records.find(r => r.request.url.endsWith('/measured')).durationMs, 12.5);
+  const exported = JSON.parse(value.exportHar()).log.entries;
+  assert.equal(exported.find(r => r.request.url.endsWith('/unknown')).time, -1);
+  assert.ok(records.every(r => r.source === 'web' && r.request.headers.length === 0 && r.response.body === ''));
+});
 test('HAR import keeps valid entries, redacts credentials and skips invalid ones', () => {
   const value = network();
   const count = value.importHar(har([
@@ -140,4 +155,38 @@ test('HAR import rejects malformed documents and oversized input', () => {
   assert.throws(() => value.importHar('{"log":{}}'), /HAR_FORMAT/);
   assert.throws(() => value.importHar('not json'), /HAR_FORMAT/);
   assert.throws(() => value.importHar('x'.repeat(8388609)), /HAR_LIMIT/);
+});
+
+// Execute the sampler with only native services replaced. esbuild does not parse
+// ArkTS lazy imports or @Concurrent; their device scheduling is verified separately.
+const probeSource = await fs.readFile(path.resolve('packages/QualLensDebugKit/debugkit/src/main/ets/ProcessProbe.ets'), 'utf8');
+const probeBundle = await build({
+  stdin: { contents: probeSource.replace(/import lazy /g, 'import ').replace(/^@Concurrent$/m, ''),
+    loader: 'ts', resolveDir: path.resolve('packages/QualLensDebugKit/debugkit/src/main/ets') },
+  bundle: true, write: false, platform: 'node', format: 'cjs', target: 'node22',
+  plugins: [{ name: 'process-native-services', setup(builder) {
+    builder.onResolve({ filter: /^@kit\./ }, args => ({ path: args.path, namespace: 'process-native' }));
+    builder.onLoad({ filter: /.*/, namespace: 'process-native' }, args => ({ contents:
+      args.path === '@kit.PerformanceAnalysisKit' ? 'export const hidebug = globalThis.nativeDebug;' :
+        'export const batteryInfo = {}; export const deviceInfo = { sdkApiVersion: 26 };' }));
+  } }]
+});
+test('process memory limits reject unrepresentable and nonpositive values without inventing a budget', async () => {
+  let limit = 0n, calls = 0;
+  const scope = { module: { exports: {} }, nativeDebug: {
+    getAppMemoryLimit() { calls++; return { rssLimit: limit }; }
+  } };
+  vm.runInNewContext(probeBundle.outputFiles[0].text, scope);
+  const { sampleProcess } = scope.module.exports;
+  for (const [raw, expected] of [
+    [18446744073709551615n, -1], [-1n, -1], [0n, -1],
+    [8796093022208n, -1], [8796093022207n, 8796093022207 * 1024],
+    [262144n, 268435456]
+  ]) {
+    limit = raw;
+    assert.equal((await sampleProcess(1))[15], expected, 'RSS limit in KiB: ' + raw);
+  }
+  const before = calls;
+  assert.equal((await sampleProcess(0))[15], -1);
+  assert.equal(calls, before, 'light samples must not query heavy memory limits');
 });

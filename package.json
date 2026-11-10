@@ -36,6 +36,7 @@
     "test:live": "pnpm preflight && node packages/QualLensDebugKit/validation/run.mjs live-providers.mjs",
     "test:device": "pnpm preflight && node packages/QualLensDebugKit/validation/device.mjs",
     "knowledge:import": "pnpm preflight && node scripts/knowledge-sources.mjs --import-sources",
+    "knowledge:import-appgallery": "pnpm preflight && node scripts/import-appgallery.mjs",
     "heavy:import": "pnpm preflight && node scripts/vendor-heavy.mjs",
     "build:node": "pnpm preflight && node scripts/build.mjs",
     "build:ide": "pnpm preflight && node scripts/gradle.mjs pluginZip",

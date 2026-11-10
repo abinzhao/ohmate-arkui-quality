@@ -45,7 +45,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         name = "quallens.command"; lineWrap = true; wrapStyleWord = true
         accessibleContext.accessibleName = WorkbenchText.text("质量任务命令", "Quality task command")
         toolTipText = WorkbenchText.text("/ 选择命令 · @ 选择文件 · Enter 发送 · Shift+Enter 换行", "/ commands · @ files · Enter sends · Shift+Enter new line")
-        emptyText.text = WorkbenchText.text("描述问题，/ 选择任务，@ 引用文件…", "Describe the issue, / for tasks, @ for files…")
+        emptyText.text = WorkbenchText.text("直接与当前模型对话，/ 选择任务，@ 引用文件…", "Chat with the selected model, / for tasks, @ for files…")
         isOpaque = false; foreground = WorkbenchStyles.text; caretColor = WorkbenchStyles.accent
         font = WorkbenchStyles.font(13f); border = JBUI.Borders.empty(2, 4)
     }
@@ -62,13 +62,14 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     }
     /** 输入区工具条：附件、/ 任务、@ 文件在左侧；模型、AI 与发送在右侧。 */
     private val attach = WorkbenchStyles.icon(WorkbenchIcons.get("attachment", 14, WorkbenchStyles.muted),
-        WorkbenchText.text("导入日志或文本副本", "Import a log or text copy"), "quallens.attach") {}
+        WorkbenchText.text("导入 UTF-8 文本/Markdown/日志副本（≤16 KiB）；不支持图片、PDF、音视频",
+            "Import a UTF-8 text, Markdown or log copy (≤16 KiB); images, PDFs and media are not supported"), "quallens.attach") {}
     private val slash = glyphButton("/", WorkbenchText.text("任务命令", "Task commands"), "quallens.slash")
     private val mention = glyphButton("@", WorkbenchText.text("引用工程文件", "Reference a project file"), "quallens.mention")
     private val ai = WorkbenchStyles.tag(WorkbenchText.text("AI 关闭", "AI off"), WorkbenchStyles.tertiary).apply {
         name = "quallens.ai"; font = WorkbenchStyles.font(9.5f)
-        toolTipText = WorkbenchText.text("AI 复核由模型配置决定；未配置时保持本地规则",
-            "AI review follows the model configuration; local rules stay in effect when none is configured")
+        toolTipText = WorkbenchText.text("普通文字使用当前模型；固定任务的 AI 复核由任务与 AI 辅助设置决定",
+            "Plain text uses the selected model; task AI review follows task and assistance settings")
     }
     /** 范围 chip：显示分析范围（当前工程 / 所选产品），点击打开范围菜单。 */
     val scope = WorkbenchStyles.button(WorkbenchText.text("当前工程", "This project"), "quallens.project-scope") { projectMenu(scopeAnchor()) }.apply {
@@ -96,8 +97,8 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     private val attachmentLabel = WorkbenchStyles.label("", -2)
     private val attachmentChip = chip(attachmentLabel, "quallens.remove-attachment") { attach(null) }
     private fun modelName(item: Any?): String {
-        val value = item as? QualLensPreferences.ModelOptions ?: return WorkbenchText.text("本地规则", "Local rules")
-        if (value.id.isEmpty()) return WorkbenchText.text("本地规则", "Local rules")
+        val value = item as? QualLensPreferences.ModelOptions ?: return WorkbenchText.text("不使用模型", "No model")
+        if (value.id.isEmpty()) return WorkbenchText.text("不使用模型", "No model")
         return value.name.ifBlank { value.model }
     }
     /** 触发器和弹层都展示完整模型：显示名称 + 真实模型 ID，避免同名条目无法区分。 */
@@ -110,7 +111,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     private fun modelRow(value: Any?, selected: Boolean): JComponent {
         val item = value as? QualLensPreferences.ModelOptions
         val noModel = item == null || item.id.isEmpty()
-        val name = if (noModel) WorkbenchText.text("本地规则", "Local rules") else item?.name?.ifBlank { item.model }.orEmpty()
+        val name = if (noModel) WorkbenchText.text("不使用模型", "No model") else item?.name?.ifBlank { item.model }.orEmpty()
         val id = item?.model.orEmpty().takeIf { !noModel && it.isNotBlank() && it != item?.name }
         val line = JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(6), 0)).apply {
             isOpaque = false
@@ -218,7 +219,6 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     private var completing = false
     private var refreshing = false
     private var completionGeneration = 0L
-    private var inlineFile: String? = null
     private var composingText = false
     private var committedAt = 0L
     init {
@@ -315,11 +315,6 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             override fun changedUpdate(e: DocumentEvent) = changed()
             private fun changed() {
                 draftRevision++
-                if (!completing) {
-                    val nextFile = TaskCommand.referencePath(command.text)
-                    if (inlineFile != null && inlineFile != nextFile) clearReference(false)
-                    inlineFile = nextFile
-                }
                 resizeInput(); updateSend(); SwingUtilities.invokeLater { if (!completing) complete() }
             }
         })
@@ -413,9 +408,9 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     private fun resizeInput() {
         val metrics = command.getFontMetrics(command.font)
         val available = (width - insets.left - insets.right - JBUI.scale(5)).coerceAtLeast(JBUI.scale(60))
-        val fullHint = WorkbenchText.text("描述问题，/ 选择任务，@ 引用文件…", "Describe the issue, / for tasks, @ for files…")
+        val fullHint = WorkbenchText.text("与当前模型对话，/ 选择任务，@ 引用文件…", "Chat with this model, / for tasks, @ for files…")
         command.emptyText.text = if (metrics.stringWidth(fullHint) <= available) fullHint
-            else WorkbenchText.text("输入 / 或 @", "Type / or @")
+            else WorkbenchText.text("输入问题，/ 选任务…", "Ask, or / for tasks…")
         val lines = command.text.lines().sumOf { (metrics.stringWidth(it) / available + 1).coerceAtLeast(1) }.coerceIn(2, 6)
         inputScroll.preferredSize = Dimension(0, metrics.height * lines + command.insets.top + command.insets.bottom); revalidate()
     }
@@ -457,7 +452,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             if (selected.file) {
                 val typed = command.text.trim()
                 if (typed in choices.values) { draft.selectCommand(typed); command.text = "" }
-                draft.selectFile(selected.value); inlineFile = null
+                draft.selectFile(selected.value)
                 showReference(selected.value, WorkbenchText.text("正在加载文件…", "Loading file…"))
                 referenceFile(selected.value)
             } else {
@@ -519,16 +514,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         reference.toolTipText = detail ?: label; reference.accessibleContext.accessibleName = detail ?: label
         updateTags()
     }
-    fun clearReference(stripInline: Boolean = true) {
-        if (stripInline) {
-            val stripped = TaskCommand.withoutReference(command.text)
-            if (stripped != command.text) {
-                completing = true
-                try { command.text = stripped }
-                finally { completing = false }
-            }
-            inlineFile = null
-        }
+    fun clearReference() {
         draft.removeFile(); reference.text = ""; reference.toolTipText = null
         removeReference(); updateTags()
     }
@@ -536,8 +522,8 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         completing = true
         try {
             completionGeneration++; token = null; popup.isVisible = false
-            draft.clear(); command.text = ""; reference.text = ""; inlineFile = null; task.selectedIndex = -1
-            attachment = null; updateTags()
+            draft.clear(); command.text = ""; reference.text = ""; task.selectedIndex = -1
+            attachment = null; showError(null); updateTags()
         }
         finally { completing = false }
     }
@@ -553,16 +539,16 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             WorkbenchText.text("Enter 发送；Shift+Enter 换行", "Enter sends; Shift+Enter for a new line")
         context.isVisible = active; context.text = contextText.take(32); context.toolTipText = contextText
         refreshing = true
-        val models = listOf(QualLensPreferences.ModelOptions("", WorkbenchText.text("本地规则", "Local rules"))) + options.models
+        val models = listOf(QualLensPreferences.ModelOptions("", WorkbenchText.text("不使用模型", "No model"))) + options.models
         if ((0 until model.itemCount).map { model.getItemAt(it) } != models) {
             model.removeAllItems(); models.forEach(model::addItem)
         }
         model.selectedItem = models.firstOrNull { it.id == options.activeModelId }
         val configured = options.activeModel() != null
-        ai.text = if (configured) WorkbenchText.text("AI 自动", "AI auto") else WorkbenchText.text("AI 关闭", "AI off")
+        ai.text = if (configured) WorkbenchText.text("对话可用", "Chat ready") else WorkbenchText.text("未选模型", "No model")
         model.toolTipText = options.activeModel()?.let { "${it.name} · ${it.model} · " + WorkbenchText.text("当前仅支持文本输入", "Text input only") }
             ?: WorkbenchText.text("本地规则；在设置中添加模型", "Local rules; add models in Settings")
-        model.isEnabled = !active
+        model.isEnabled = !sending
         scope.toolTipText = WorkbenchText.text("分析范围：当前工程", "Scope: this project") +
             (options.product.takeIf { it.isNotBlank() }?.let { " · $it" } ?: WorkbenchText.text(" · 产品未选择", " · No product"))
         scope.accessibleContext.accessibleName = scope.toolTipText

@@ -1,5 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { constants } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { streamingModel } from '../../agent-runtime/src/providers/streaming.ts';
 import { deepseekCredential } from '../../agent-runtime/src/providers/deepseek.ts';
 
@@ -32,6 +34,7 @@ async function probe(provider, config, credential) {
     } finally { clearTimeout(timer); }
     const text = events.filter(event => event.type === 'text-delta').map(event => event.text).join('');
     if (!text.trim()) throw Error('MODEL_EMPTY');
+    if (events.at(-1)?.type !== 'finish' || events.at(-1)?.reason !== 'stop') throw Error('MODEL_INCOMPLETE');
     return { provider, status: 'success', executedAt: new Date().toISOString(),
       durationMs: Date.now() - started, errorCode: null,
       usageObserved: events.some(event => event.type === 'usage'), reason: null };
@@ -44,13 +47,27 @@ async function probe(provider, config, credential) {
 }
 
 const signal = new AbortController().signal;
+// 测试专用文件只在显式 opt-in 下读取；不进入 Runtime 配置或分发包。
+if (process.argv.includes('--credential-file')) {
+  const file = path.join(process.cwd(), '.local-model-key');
+  const handle = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.size > 4096 || (stat.mode & 0o077)) throw Error('MODEL_CREDENTIAL_FILE_PERMISSIONS');
+    const key = (await handle.readFile('utf8')).trim();
+    if (!key || /[\s\0]/.test(key)) throw Error('MODEL_CREDENTIAL_FILE_FORMAT');
+    process.env.DEEPSEEK_API_KEY = key;
+  } finally { await handle.close(); }
+}
 const runs = [
   await probe('deepseek', { type: 'deepseek', endpoint: 'https://api.deepseek.com', model: 'deepseek-flash' },
     () => deepseekCredential(signal))
 ];
+const plugin = path.resolve(process.cwd(), 'adapters/deveco/build/distributions/quallens-deveco-plugin-0.1.0.zip');
+const pluginSha256 = await fs.readFile(plugin).then(bytes => createHash('sha256').update(bytes).digest('hex'), () => null);
 await fs.mkdir(path.dirname(evidenceFile), { recursive: true });
 await fs.writeFile(evidenceFile, JSON.stringify({
-  schemaVersion: 'quallens.live-evidence/1', generatedAt: new Date().toISOString(), runs
+  schemaVersion: 'quallens.live-evidence/1', generatedAt: new Date().toISOString(), pluginSha256, runs
 }, null, 2) + '\n');
 console.log(JSON.stringify({ runs }, null, 2));
 if (!runs.some(run => run.status === 'success')) process.exitCode = 2;

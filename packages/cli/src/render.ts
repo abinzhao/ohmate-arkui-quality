@@ -1,4 +1,4 @@
-import { redactValue } from '@quallens/agent-runtime';
+import { redactSecretsValue } from '@quallens/agent-runtime';
 import type { Finding } from '@quallens/contracts';
 import type { CliResult } from './io.js';
 import { findRun } from './report.js';
@@ -11,7 +11,7 @@ const titles: Record<string, string> = {
   build: '构建审批', sync: '依赖同步', logs: '设备日志', version: '版本', help: '帮助',
   probe: '模型探测', agent: 'Agent 任务', device: '设备', emulator: '模拟器', scaffold: '工程脚手架',
   config: '共享配置', memory: '工程记忆', evolution: '改进候选', runtime: '受管运行时',
-  environment: '诊断环境', rules: '故障规则', heavy: '重型分析', deep: '深度分析', govern: '质量治理'
+  environment: '诊断环境', rules: '故障规则', heavy: '重型分析', deep: '深度分析', govern: '质量治理', appgallery: '上架审核'
 };
 function titleOf(command: string): string {
   // 子命令未单列时回落到父命令标题，避免终端输出退回原始命令名。
@@ -105,8 +105,8 @@ export function renderText(command: string, result: CliResult, version: string):
     const request = find(result.data, 'requestId') ?? find(result.data, 'id');
     if (typeof request === 'string') lines.push(`请求 ID：${request} · 需在 TTY 中批准`);
     for (const text of result.missing) lines.push(`  ${text}`);
-    const plan = redactValue(result.data);
-    lines.push(JSON.stringify(plan, null, 2).slice(0, 4000));
+    const plan = redactSecretsValue(result.data), planText = JSON.stringify(plan, null, 2);
+    lines.push(planText.length > 4000 ? `${planText.slice(0, 4000)}\n… 已截断，使用 --format json 查看完整计划` : planText);
     return lines.join('\n') + '\n';
   }
   lines.push(`${title} · ${result.status === 'completed' ? '完成' : result.status === 'incomplete' ? '不完整' : result.status}`);
@@ -118,6 +118,13 @@ export function renderText(command: string, result: CliResult, version: string):
     lines.push(result.verified ? '复验：已复验' : '复验：未复验 · 完成不等于通过');
     const run = findRun(result.data);
     const data = run?.data as Record<string, unknown> | undefined;
+    if (result.report.kind === 'appgallery') {
+      const summary = data?.summary as Record<string, number> | undefined;
+      if (summary) lines.push(summary.triggeredRules === undefined ?
+        `阻断：${summary.blockers} · 高风险：${summary.high} · 待人工：${summary.manual} · 缺口：${summary.gaps}` :
+        `符合项：${summary.compliant} · 不符合项（含候选）：${summary.nonCompliant} · 缺失项：${summary.missing} · 已触发规则：${summary.triggeredRules}`);
+      lines.push('本检查不替代华为审核；静态线索、材料声明与运行行为分别核验。');
+    }
     if (result.report.kind === 'diagnosis') {
       const coverage = result.report.coverage;
       if (coverage.length) {
@@ -143,6 +150,8 @@ export function renderText(command: string, result: CliResult, version: string):
     if (gaps.length) {
       lines.push('缺口');
       for (const gap of gaps) lines.push(`  - ${gap.text}`);
+      if (result.report.gaps.length > gaps.length)
+        lines.push(`  … 其余 ${result.report.gaps.length - gaps.length} 项见 JSON 报告`);
     }
   } else if (helpInfo(lines, command, result.data)) {
     // 帮助正文已展开。
@@ -151,8 +160,11 @@ export function renderText(command: string, result: CliResult, version: string):
   } else if (command.startsWith('docs ') && catalog(lines, result.data)) {
     // 目录/检索结果。
   } else {
-    const data = redactValue(result.data);
-    if (data !== null && data !== undefined) lines.push(JSON.stringify(data, null, 2).slice(0, 4000));
+    const data = redactSecretsValue(result.data);
+    if (data !== null && data !== undefined) {
+      const text = JSON.stringify(data, null, 2);
+      lines.push(text.length > 4000 ? `${text.slice(0, 4000)}\n… 已截断，使用 --format json 查看完整内容` : text);
+    }
   }
   for (const text of result.missing.slice(0, 8)) lines.push(`  - ${text}`);
   return lines.join('\n') + '\n';

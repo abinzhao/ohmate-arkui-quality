@@ -24,12 +24,9 @@ async function outputDirectory(root: string, output: string): Promise<string> {
   if (real.startsWith('..') || path.isAbsolute(real)) throw Error('CLI_ARGUMENT: --output 解析后超出工程目录');
   return resolved;
 }
-/** 与 Hvigor 门禁同一策略：未完成或存在 high 发现即失败。 */
+/** 与 Hvigor 门禁同一策略：执行错误或存在 high 发现即失败；仅缺证/触达上限保持不完整。 */
 function gateFailures(run: QualityRun): string[] {
-  const failures = [...run.errors, ...run.missing,
-    ...run.findings.filter(finding => finding.severity === 'high').map(finding => finding.message)];
-  if (run.status !== 'completed' && !failures.length) failures.push(run.status);
-  return failures;
+  return [...run.errors, ...run.findings.filter(finding => finding.severity === 'high').map(finding => finding.message)];
 }
 function junit(run: QualityRun, failures: string[]): string {
   return `<?xml version="1.0" encoding="UTF-8"?><testsuite name="QualLens ${run.taskType}" tests="1" failures="${failures.length ? 1 : 0}">` +
@@ -47,6 +44,7 @@ export async function ciCommand(command: Command, host: CliHost, io: CliIO): Pro
       ? [...result.missing, ...(result.error ? [result.error.code] : [])]
       : ['quality.projectScan 未返回 QualityRun：工程缺少 build-profile.json5/oh-package.json5/hvigorfile.ts/AppScope/app.json5 或模块声明']);
   const failures = gateFailures(run), gate = failures.length === 0;
+  const incomplete = run.status !== 'completed' || run.missing.length > 0;
   await fs.mkdir(output, { recursive: true });
   const files = ['scan.json', 'scan.md', 'scan.sarif', 'quallens.junit.xml'];
   await fs.writeFile(path.join(output, 'scan.json'), JSON.stringify(run, null, 2));
@@ -55,5 +53,6 @@ export async function ciCommand(command: Command, host: CliHost, io: CliIO): Pro
   await fs.writeFile(path.join(output, 'quallens.junit.xml'), junit(run, failures));
   return outcome({ output, files, gate, scanStatus: run.status, runId: run.runId, inputHash: run.inputHash,
     findings: run.findings.length, high: run.findings.filter(finding => finding.severity === 'high').length },
-  gate ? 'completed' : 'failed', gate ? 'OK' : 'QUALITY_GATE', run.missing);
+  gate ? (incomplete ? 'incomplete' : 'completed') : 'failed',
+  gate ? (incomplete ? 'QUALITY_INCOMPLETE' : 'OK') : 'QUALITY_GATE', run.missing);
 }

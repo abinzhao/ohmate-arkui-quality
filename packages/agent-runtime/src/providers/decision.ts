@@ -1,4 +1,4 @@
-import { redact, type CrashModelTransport } from '@quallens/core';
+import { redact, redactSecrets, type CrashModelTransport } from '@quallens/core';
 import type { ModelCapabilities, ModelMessage, ModelStreamEvent, ModelToolSpec } from '@quallens/contracts';
 
 export interface AgentMessage { role: 'system' | 'user' | 'assistant'; content: string }
@@ -11,12 +11,19 @@ export interface AgentModel {
   complete?(messages: AgentMessage[], signal: AbortSignal): Promise<AgentDecision>;
   stream?(messages: ModelMessage[], tools: ModelToolSpec[], signal: AbortSignal): AsyncIterable<ModelStreamEvent>;
 }
-export function redactValue(value: unknown): unknown {
-  if (typeof value === 'string') return redact(value);
-  if (Array.isArray(value)) return value.map(redactValue);
+function mapValue(value: unknown, apply: (text: string) => string): unknown {
+  if (typeof value === 'string') return apply(value);
+  if (Array.isArray(value)) return value.map(item => mapValue(item, apply));
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) =>
-    [key, /password|secret|token|authorization|cookie|api[_-]?key/i.test(key) ? '[redacted]' : redactValue(item)]));
+    [key, /password|secret|token|authorization|cookie|api[_-]?key/i.test(key) ? '[redacted]' : mapValue(item, apply)]));
   return value;
+}
+export function redactValue(value: unknown): unknown {
+  return mapValue(value, redact);
+}
+/** 结构化输出只屏蔽凭据与联系方式，保留来源 URL、工程路径等可用字段。 */
+export function redactSecretsValue(value: unknown): unknown {
+  return mapValue(value, redactSecrets);
 }
 export function validateDecision(value: unknown): AgentDecision {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('MODEL_SCHEMA');

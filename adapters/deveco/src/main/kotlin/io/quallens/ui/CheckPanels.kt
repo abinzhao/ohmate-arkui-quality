@@ -197,6 +197,11 @@ class RunProgressPanel(private val kind: String, private val stop: () -> Unit,
             WorkbenchKit.text("读取关键调用", "Read key frames") to WorkbenchKit.text("日志调用栈", "Log stack frames"),
             WorkbenchKit.text("匹配已知原因", "Match known causes") to WorkbenchKit.text("本地知识库", "Local knowledge"),
             WorkbenchKit.text("生成排查报告", "Build report") to WorkbenchKit.text("保存在本机", "Stored locally"))
+        "appgallery" -> listOf(
+            "冻结工程与审核材料" to "本地输入",
+            "执行审核子检查" to "配置、资源与源码事实",
+            "整理风险与覆盖缺口" to "七个审核维度",
+            "生成复核清单" to "保存在本机")
         else -> listOf(
             WorkbenchKit.text("读取源码与 SDK 声明", "Read source and SDK declarations") to WorkbenchKit.text("本地", "Local"),
             WorkbenchKit.text("提取公开契约", "Extract public contracts") to WorkbenchKit.text("AST", "AST"),
@@ -208,12 +213,14 @@ class RunProgressPanel(private val kind: String, private val stop: () -> Unit,
         heading.text = when (kind) {
             "check" -> WorkbenchKit.text("正在检查代码", "Checking code")
             "fault" -> WorkbenchKit.text("正在分析故障", "Analyzing the fault")
+            "appgallery" -> "正在进行上架预检"
             else -> WorkbenchKit.text("正在生成组件用法", "Generating component usage")
         }
         description.text = when (kind) {
             "check" -> WorkbenchKit.text("检查在后台进行，你可以继续看代码。完成后会通知你。",
                 "The check runs in the background. Keep reading code; you will be notified when it finishes.")
             "fault" -> WorkbenchKit.text("日志在本机读取，不会自动上传。", "Logs are read locally and are not uploaded automatically.")
+            "appgallery" -> "默认仅执行本地检查；语义与实际行为需单独复核。"
             else -> WorkbenchKit.text("契约与示例来自当前工程源码；编译状态单独记录。",
                 "Contracts and examples come from the current project; compilation status is separate.")
         }
@@ -250,6 +257,7 @@ class RunProgressPanel(private val kind: String, private val stop: () -> Unit,
                 when (kind) {
                     "check" -> WorkbenchKit.text("检查代码", "Check code")
                     "fault" -> WorkbenchKit.text("分析故障", "Analyze a fault")
+                    "appgallery" -> WorkbenchKit.text("上架审核", "AppGallery review")
                     else -> WorkbenchKit.text("组件用法", "Component usage")
                 }, WorkbenchKit.text("进行中", "In progress")))
             add(WorkbenchKit.gap(6))
@@ -601,9 +609,10 @@ class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit,
         val finding = next.finding
         val severity = finding.get("severity")?.asString
         val confidence = WorkbenchKit.percent(finding.get("confidence")?.asDouble ?: 0.0)
+        val compliance = finding.getAsJsonObject("compliance")
         val runId = task?.result?.get("runId")?.asString
         val content = WorkbenchKit.vertical().apply {
-            add(WorkbenchKit.breadcrumb(WorkbenchKit.text("检查代码", "Check code"),
+            add(WorkbenchKit.breadcrumb(if (compliance != null) WorkbenchKit.text("上架审核", "AppGallery review") else WorkbenchKit.text("检查代码", "Check code"),
                 WorkbenchKit.shortId(runId), next.id))
             add(WorkbenchKit.gap(6))
             add(object : JPanel(BorderLayout(JBUI.scale(7), 0)) {
@@ -631,9 +640,18 @@ class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit,
             add(section(WorkbenchKit.text("位置", "Location"), code(next.location)))
             add(section(WorkbenchKit.text("为什么是问题", "Why it matters"), paragraph(WorkbenchText.finding(finding, "message"))))
             add(section(WorkbenchKit.text("依据", "Evidence"), evidence(finding)))
+            compliance?.let { c ->
+                add(section(WorkbenchKit.text("审核条款与来源", "Review source"), paragraph(
+                    "${c.get("ruleId").asString} · ${c.get("clause").asString} · ${c.get("detector").asString}\n" +
+                        "${c.get("sourceUrl").asString}\n${c.get("sourceSection").asString}\n${c.get("evidenceBoundary").asString}" +
+                        if (c.get("detector").asString == "ai") "\nAI 辅助（需人工复核）" else "")))
+            }
             add(section(WorkbenchKit.text("怎么改", "How to fix"), paragraph(WorkbenchText.finding(finding, "suggestion"))))
             fixPreview(finding)?.let { add(section(WorkbenchKit.text("修改预览", "Fix preview"), it)) }
-            add(section(WorkbenchKit.text("改完怎么确认", "How to confirm"), paragraph(WorkbenchKit.text(
+            add(section(WorkbenchKit.text("改完怎么确认", "How to confirm"), paragraph(if (compliance != null) WorkbenchKit.text(
+                "更新工程或材料后重新执行上架审核，再以真机和 AGC 实际信息完成对应人工检查点。",
+                "Rerun the review after updating inputs, then verify manual checks on device and in AGC.")
+                else WorkbenchKit.text(
                 "修改后重新检查当前文件，确认规则不再命中；同时检查相关页面与列表交互。",
                 "Recheck the current file and confirm the rule no longer matches; also check the related page and list interactions."))))
             add(WorkbenchKit.divider())

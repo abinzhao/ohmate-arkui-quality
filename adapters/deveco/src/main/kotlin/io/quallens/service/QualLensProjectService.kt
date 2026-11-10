@@ -4,6 +4,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.editor.EditorFactory
@@ -51,6 +52,8 @@ class QualLensProjectService(private val project: Project) : Disposable {
     private val running = ConcurrentHashMap<String, QualityTask>()
     @Volatile private var initialized = false
     @Volatile private var disposed = false
+    @Volatile private var modelSelection: CompletableFuture<QualLensPreferences.Options>? = null
+    fun modelSelectionPending(): Boolean = modelSelection?.isDone == false
     private var applyingIntegration: QualityTask? = null
     @Volatile var lastResult: JsonObject? = null
     @Volatile var automatic = false
@@ -242,15 +245,29 @@ class QualLensProjectService(private val project: Project) : Disposable {
         listeners.add(listener)
         return AutoCloseable { listeners.remove(listener) }
     }
+    private val notifyPending = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val projectRefreshPending = java.util.concurrent.atomic.AtomicBoolean(false)
     private fun notifyUi() {
         tasks.trim()
         if (disposed || project.isDisposed) return
+        // 流式增量可能每秒数十次；合并为至多一个待处理的 EDT 投影，避免事件队列堆积。
+        if (!notifyPending.compareAndSet(false, true)) return
         ApplicationManager.getApplication().invokeLater {
-            if (!disposed && !project.isDisposed) {
-                listeners.forEach { it() }
-                com.intellij.ide.projectView.ProjectView.getInstance(project).refresh()
-            }
+            notifyPending.set(false)
+            if (!disposed && !project.isDisposed) listeners.forEach { it() }
         }
+    }
+    /** 项目树只在结果落盘后延迟刷新；逐事件刷新会长时间占用 EDT。 */
+    fun refreshProjectView() {
+        if (disposed || project.isDisposed) return
+        if (!projectRefreshPending.compareAndSet(false, true)) return
+        scheduler.schedule({
+            ApplicationManager.getApplication().invokeLater {
+                projectRefreshPending.set(false)
+                if (!disposed && !project.isDisposed)
+                    com.intellij.ide.projectView.ProjectView.getInstance(project).refresh()
+            }
+        }, 800, TimeUnit.MILLISECONDS)
     }
     private fun projectInput(path: String): Boolean {
         val root = project.basePath ?: return false
@@ -369,14 +386,15 @@ class QualLensProjectService(private val project: Project) : Disposable {
     /** 连接测试只发一次最小请求；结果不进入报告、历史或日志。 */
     fun probeModel(provider: JsonObject): CompletableFuture<JsonObject> {
         val future = CompletableFuture<JsonObject>()
+        val modality = ModalityState.defaultModalityState()
         bridge.request("runtime", JsonObject().apply {
             addProperty("operation", "model.probe"); add("provider", provider)
         }).result.whenComplete { result, failure ->
-            ApplicationManager.getApplication().invokeLater {
+            ApplicationManager.getApplication().invokeLater({
                 if (disposed) { future.cancel(false); return@invokeLater }
                 if (failure != null) future.completeExceptionally(failure)
                 else future.complete(result.getAsJsonObject("probe"))
-            }
+            }, modality)
         }
         return future
     }
@@ -395,11 +413,13 @@ class QualLensProjectService(private val project: Project) : Disposable {
     }
     private fun configuration(payload: JsonObject): CompletableFuture<QualLensPreferences.Options> {
         val future = CompletableFuture<QualLensPreferences.Options>()
+        // 模态表单等待这个结果关闭；不能把完成回调排到该表单关闭之后。
+        val modality = ModalityState.defaultModalityState()
         bridge.request("runtime", payload).result.whenComplete { result, failure ->
             val decoded = if (failure == null) runCatching {
                 AgentConfigCodec.decode(result.getAsJsonObject("config")).copy(contextStatus = result.getAsJsonObject("memory")?.deepCopy())
             } else Result.failure(failure)
-            ApplicationManager.getApplication().invokeLater {
+            ApplicationManager.getApplication().invokeLater({
                 if (disposed) { future.cancel(false); return@invokeLater }
                 decoded.onSuccess { options ->
                     val previous = QualLensPreferences.get(project).state
@@ -415,14 +435,21 @@ class QualLensProjectService(private val project: Project) : Disposable {
                     future.completeExceptionally(it)
                 }
                 notifyUi()
-            }
+            }, modality)
         }
         return future
     }
-    fun selectModel(id: String): CompletableFuture<QualLensPreferences.Options> {
-        val options = QualLensPreferences.get(project).state.detached()
-        require(id.isEmpty() || options.models.any { it.id == id }) { "模型不存在" }
-        return updatePreferences(options.copy(activeModelId = id))
+    @Synchronized fun selectModel(id: String): CompletableFuture<QualLensPreferences.Options> {
+        val previous = modelSelection ?: CompletableFuture.completedFuture(QualLensPreferences.get(project).state.detached())
+        val request = previous.handle { _, _ -> Unit }.thenCompose {
+            val options = QualLensPreferences.get(project).state.detached()
+            require(id.isEmpty() || options.models.any { it.id == id }) { "模型不存在" }
+            updatePreferences(options.copy(activeModelId = id))
+        }
+        modelSelection = request
+        request.whenComplete { _, _ -> notifyUi() }
+        notifyUi()
+        return request
     }
     fun inspectContext() = runTask("工程配置", "context", JsonObject())
     fun selectProduct(name: String): QualityTask? {
@@ -582,6 +609,10 @@ class QualLensProjectService(private val project: Project) : Disposable {
     }
     fun runTask(label: String, type: String, input: JsonObject): QualityTask? {
         if (disposed) return null
+        val frozenInput = input.deepCopy()
+        val selectedModel = modelSelection?.takeIf { !it.isDone || it.isCompletedExceptionally }
+            ?: CompletableFuture.completedFuture(QualLensPreferences.get(project).state.detached())
+        val taskAi = uiPreferences.state.aiAssist
         val task = QualityTask(label, false, type)
         if (type == "crash") task.crashInput = input.deepCopy()
         if (type == "agent") task.conversation = JsonObject().apply {
@@ -595,7 +626,14 @@ class QualLensProjectService(private val project: Project) : Disposable {
             try {
                 if (!task.transition("running")) return@submit
                 task.refreshingInputs = true
-                val requestOptions = try { refreshPreferences().get(15, TimeUnit.SECONDS) } finally { task.refreshingInputs = false }
+                val requestOptions = try {
+                    val selected = if (type == "agent") selectedModel.get(15, TimeUnit.SECONDS) else null
+                    val current = refreshPreferences().get(15, TimeUnit.SECONDS)
+                    if (selected != null) require(current.revision == selected.revision && current.activeModelId == selected.activeModelId) {
+                        "模型配置已变化，请重新发送；草稿已保留"
+                    }
+                    current
+                } finally { task.refreshingInputs = false }
                 if (disposed || task.status == "cancelled") return@submit
                 inputEpoch = epoch.get(); inputSources = sourceEpoch.get()
                 if (type in setOf("context", "integration")) {
@@ -610,7 +648,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
                     if (disposed || task.status == "cancelled" || Thread.currentThread().isInterrupted) return@submit
                     inputEpoch = epoch.get(); inputSources = sourceEpoch.get()
                 }
-                val payload = input.deepCopy().apply {
+                val payload = frozenInput.deepCopy().apply {
                     addProperty("projectRoot", project.basePath)
                     if (type == "crash") ReadAction.run<RuntimeException> {
                         input.getAsJsonArray("sourceContext")?.forEach { item ->
@@ -629,7 +667,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
                     if (type == "integration") add("sourceFiles", configurationSnapshots(true))
                     if (type != "agent") add("configurationFiles", configurationSnapshots())
                     else add("snapshots", ReadAction.compute<JsonArray, RuntimeException> {
-                        val snapshots = (input.getAsJsonArray("snapshots") ?: JsonArray()).deepCopy()
+                        val snapshots = (frozenInput.getAsJsonArray("snapshots") ?: JsonArray()).deepCopy()
                         val root = Path.of(project.basePath ?: ".").normalize()
                         snapshots.forEach { entry ->
                             val snapshot = entry.asJsonObject
@@ -642,43 +680,32 @@ class QualLensProjectService(private val project: Project) : Disposable {
                                 "引用文件已变化；请重新选择文件后发送，不能重试旧快照"
                             }
                         }
-                        FileDocumentManager.getInstance().unsavedDocuments.forEach { document ->
-                            val file = FileDocumentManager.getInstance().getFile(document)
-                            if (file != null && belongs(file)) {
-                                val relative = root.relativize(Path.of(file.path)).toString().replace('\\', '/')
-                                if (snapshots.none { it.asJsonObject.get("file")?.asString == relative }) {
-                                    val text = document.immutableCharSequence.toString()
-                                    require(text.toByteArray(Charsets.UTF_8).size <= 512 * 1024) { "未保存源码超过单文件快照上限" }
-                                    snapshots.add(JsonObject().apply {
-                                        addProperty("file", relative); addProperty("text", text)
-                                        addProperty("revision", document.modificationStamp.toString()); addProperty("contentHash", Protocol.hash(text))
-                                    })
-                                }
-                            }
-                        }
                         require(snapshots.size() <= 64 && snapshots.toString().toByteArray(Charsets.UTF_8).size <= 4 * 1024 * 1024) { "未保存源码超过会话快照上限" }
                         snapshots
                     })
                     requestOptions.product.takeIf { it.isNotEmpty() }?.let { addProperty("product", it) }
-                    if (type in setOf("crash", "agent")) requestOptions.let { options ->
+                    if (type in setOf("crash", "agent", "appgallery")) requestOptions.let { options ->
                         // 重试保留业务输入，模型与上下文一律使用当前设置快照。
                         remove("model"); remove("provider"); remove("userContext")
-                        if (type == "agent") require(options.endpoint.isNotEmpty()) { "请在设置中配置本地模型或 DeepSeek" }
-                        val aiAllowed = type == "agent" || uiPreferences.state.aiAssist
-                        if (aiAllowed && options.endpoint.isNotEmpty()) add("provider", JsonObject().apply {
-                                addProperty("type", if (QualLensPreferences.isDeepSeek(options.endpoint)) "deepseek" else "local")
-                                addProperty("endpoint", options.endpoint); addProperty("model", options.model)
-                        })
+                        val model = options.activeModel()
+                        if (type == "agent") require(model != null) { "请选择已配置的模型；可在设置 > 模型中添加，草稿已保留" }
+                        val aiAllowed = type == "agent" || taskAi && (type != "appgallery" || frozenInput.get("aiReview")?.asBoolean == true)
+                        remove("aiReview")
+                        if (aiAllowed && model != null) add("provider", AgentConfigCodec.provider(model))
                         // 关闭 AI 辅助时必须显式声明 none，Runtime 不得回退到环境变量或钥匙串默认模型。
-                        if (type == "crash" && (!aiAllowed || options.endpoint.isEmpty())) addProperty("modelPolicy", "none")
+                        if (type != "agent") addProperty("modelPolicy", if (aiAllowed && model != null) "required" else "none")
+                        addProperty("activeModelId", options.activeModelId)
                         addProperty("configRevision", options.revision)
                         // Runtime reads current enabled context and verifies provenance for Agent and Crash.
                     }
                 }
                 if (task.status == "cancelled" || disposed || Thread.currentThread().isInterrupted) return@submit
                 task.inputEpoch = inputEpoch; task.inputSources = inputSources
+                if (type == "appgallery") task.appGalleryInput = payload.deepCopy().apply {
+                    remove("provider"); remove("configRevision"); remove("activeModelId"); addProperty("modelPolicy", "none")
+                }
                 if (type == "agent") task.conversation = task.conversation?.deepCopy()?.apply {
-                    // provider 进入 Runtime 时仍是 type/endpoint/model 三字段；展示名只写入本地面板快照。
+                    // 完整 Provider 冻结在本轮；展示名只写入面板快照。
                     val provider = payload.get("provider")
                     if (provider != null && provider.isJsonObject) add("provider", provider.asJsonObject.deepCopy().apply {
                         requestOptions.activeModel()?.name?.takeIf { it.isNotBlank() }?.let { addProperty("name", it) }
@@ -692,6 +719,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
                 }
                 val request = bridge.request(type, payload, onEvent = { event ->
                     if (task.status == "running") {
+                        if (type == "agent" && event.get("phase")?.asString == "turn-accepted") task.acceptedInput.complete(Unit)
                         task.interaction.accept(event); task.message = event.get("text")?.asString?.take(200) ?: ""
                         notifyUi()
                     }
@@ -705,7 +733,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
                     if (disposed || task.status == "cancelled") return@submit
                     if (type == "crash" && sourceEpoch.get() != inputSources)
                         error("CRASH_SOURCE_CHANGED: 分析期间源码发生变化，请重新关联")
-                    if (epoch.get() != inputEpoch || type in setOf("agent", "crash") && sourceEpoch.get() != inputSources) {
+                    if (epoch.get() != inputEpoch || type in setOf("agent", "crash", "appgallery") && sourceEpoch.get() != inputSources) {
                         result.addProperty("status", "incomplete"); result.getAsJsonArray("missing").add("工程配置已变化，结果失效")
                     }
                     task.result = result; task.transition(result.get("status").asString); lastResult = result
@@ -734,7 +762,25 @@ class QualLensProjectService(private val project: Project) : Disposable {
     fun exportResult(result: JsonObject, target: Path, format: String) {
         try { workers.submit {
             try {
-                val content = when (format) {
+                val content = if (result.get("taskType")?.asString == "appgallery") {
+                    val owner = tasks.firstOrNull { !it.archived && it.result?.get("runId") == result.get("runId") }
+                        ?: error("归档审核结果不能重新核验当前输入，请重新检查")
+                    require(owner.inputEpoch == epoch.get() && owner.inputSources == sourceEpoch.get()) { "审核输入已变化，请重新检查" }
+                    val reviewInput = owner.appGalleryInput?.deepCopy() ?: error("审核输入不可用")
+                    val root = Path.of(project.basePath!!).toRealPath()
+                    val output = target.toAbsolutePath().normalize()
+                    require(result.getAsJsonObject("data").getAsJsonArray("inputs").none { item ->
+                        root.resolve(item.asJsonObject.get("path").asString).normalize() == output
+                    } && !output.startsWith(root.resolve(".quallens")) && !output.startsWith(root.resolve(".git"))) {
+                        "导出目标不能覆盖审核输入或工程内部状态"
+                    }
+                    val rendered = bridge.request("runtime", JsonObject().apply {
+                        addProperty("operation", "appgallery.render"); addProperty("projectRoot", project.basePath)
+                        add("run", result); add("input", reviewInput); addProperty("format", format)
+                    }).result.get(120, TimeUnit.SECONDS).get("text").asString
+                    require(owner.inputEpoch == epoch.get() && owner.inputSources == sourceEpoch.get()) { "导出前审核输入已变化，请重新检查" }
+                    rendered
+                } else when (format) {
                     "html" -> result.getAsJsonObject("data")?.get("html")?.asString ?: error("当前结果不含 HTML")
                     "manifest" -> result.getAsJsonObject("data")?.get("json")?.asString ?: error("当前结果不含机器清单")
                     "md" -> result.getAsJsonObject("data")?.get("markdown")?.asString ?: buildString {
@@ -772,9 +818,13 @@ class QualLensProjectService(private val project: Project) : Disposable {
         val result = cache[file.url] ?: return null
         val document = FileDocumentManager.getInstance().getCachedDocument(file) ?: return null
         val relative = project.basePath?.let { Path.of(it).relativize(Path.of(file.path)).toString().replace('\\', '/') } ?: return null
-        return result.takeIf { file.isValid && it.snapshot.identity.matches(file.url, relative, document.modificationStamp,
-            document.immutableCharSequence.toString(), epoch.get()) &&
-            (it.projectSources == null || it.projectSources == sourceEpoch.get()) }
+        if (!file.isValid) return null
+        val identity = result.snapshot.identity
+        // 项目树装饰按节点调用本方法；先比较文档版本与世代，只有可能有效时才计算正文哈希。
+        if (identity.url != file.url || identity.relative != relative ||
+            identity.revision != document.modificationStamp || identity.epoch != epoch.get()) return null
+        if (result.projectSources != null && result.projectSources != sourceEpoch.get()) return null
+        return result.takeIf { identity.hash == Protocol.hash(document.immutableCharSequence.toString()) }
     }
     fun scanFiles(files: List<VirtualFile>, auto: Boolean, missing: List<String> = emptyList(), type: String = "scan"): QualityTask? {
         if (disposed || files.isEmpty()) return null
@@ -846,7 +896,8 @@ class QualLensProjectService(private val project: Project) : Disposable {
                 val request = bridge.request(type, payload) { task.progress = it; notifyUi() }
                 task.requestId = request.id
                 if (task.status == "cancelled" || disposed) { bridge.cancel(request.id); return }
-                val result = request.result.get(60, TimeUnit.SECONDS)
+                // 文档生成会真实编译示例，耗时远高于静态扫描，不能共用 60 秒预算。
+                val result = request.result.get(if (type == "docs") 600 else 60, TimeUnit.SECONDS)
                 if (task.status == "cancelled" || disposed || project.isDisposed) return
                 val skipped = files.size - snapshots.size
                 if (skipped > 0 || missing.isNotEmpty()) {
@@ -879,8 +930,14 @@ class QualLensProjectService(private val project: Project) : Disposable {
                             cache[s.file.url] = CachedResult(s, result, if (scope == "project") inputSources else null)
                         }
                         if (stale) {
+                            val reasons = buildList {
+                                if (epoch.get() != inputEpoch) add("工程配置已变化")
+                                if (scope == "project" && sourceEpoch.get() != inputSources) add("工程源码已变化")
+                                if (type == "scan" && dependencyEpoch.get() != inputDependencies) add("依赖锁已变化")
+                                if (isEmpty()) add("扫描期间文件被修改")
+                            }
                             result.addProperty("status", "incomplete")
-                            result.getAsJsonArray("missing").add("输入已变化，旧结果失效，请重新扫描")
+                            result.getAsJsonArray("missing").add("输入已变化（${reasons.joinToString("、")}），旧结果失效，请重新扫描")
                         }
                         task.result = result
                         task.message = if (stale) "部分输入已变化，旧结果失效" else "${result.getAsJsonArray("findings").size()} 条风险"
@@ -903,7 +960,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
                 // 缓存结果只保存文本身份，不永久占用全部工程 Document。
                 java.lang.ref.Reference.reachabilityFence(retainedDocuments)
                 files.forEach { running.remove(it.url, task) }
-                notifyUi()
+                notifyUi(); refreshProjectView()
             }
     }
     /** Core 工程资源身份由后台读取重核；未保存文档优先原文，不用磁盘覆盖编辑器内容。 */

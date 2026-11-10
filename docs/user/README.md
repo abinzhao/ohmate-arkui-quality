@@ -4,13 +4,14 @@ QualLens（质镜）0.1.0 面向 HarmonyOS 开发者提供三个独立产物：
 
 | 产物 | 适用场景 | 文档 |
 |---|---|---|
-| IDE 插件 | 在 DevEco Studio 内检查代码、分析故障、查看组件用法和运行调试 | [IDE 插件使用指南](ide-plugin.md) |
+| IDE 插件 | 在 DevEco Studio 内检查代码、分析故障、查看组件用法、运行调试和上架预检 | [IDE 插件使用指南](ide-plugin.md) |
 | CLI | 在终端、脚本或外部 Agent 中执行检查、诊断、资料检索和构建操作 | [CLI 使用指南](cli.md) |
 | Debug Kit HAR | 在应用内查看网络、日志、存储、ArkWeb、组件树和性能数据 | [Debug Kit HAR 接入指南](debug-kit-har.md) |
 
 ## 选择指南
 
-- 日常在 DevEco Studio 内开发：优先使用 **IDE 插件**，工作台会把检查、故障分析、组件文档和运行调试放在同一入口。
+- 日常在 DevEco Studio 内开发：优先使用 **IDE 插件**，首页提供检查、故障分析、组件文档、运行调试和上架审核五个任务。
+- 准备应用市场材料：查看 [上架审核材料指南](appgallery.md)，未配置模型也可运行本地预检。
 - 需要在 CI、脚本、远程终端或外部 Agent 中执行：使用 **CLI**。
 - 需要在应用运行过程中查看真实请求、日志、存储、Web 页面或性能数据：接入 **Debug Kit HAR**。
 - 三个产物可以独立使用，也可以组合使用。IDE 插件的工程接入流程可以帮助添加 Debug Kit 依赖。

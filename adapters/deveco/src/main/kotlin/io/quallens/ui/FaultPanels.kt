@@ -118,6 +118,9 @@ class FaultFormPanel @JvmOverloads constructor(private val chooseFile: () -> Uni
         }
         recognized.isVisible = path != null && kind.isNotBlank()
         (recognized.getComponent(1) as? QualityText)?.text = if (kind.isBlank()) ""
+        else if (kind == WorkbenchKit.text("未知类型", "Unknown") || kind == WorkbenchKit.text("不可读", "Unreadable"))
+            WorkbenchKit.text("未能识别文件类型；仍可尝试分析，结果可能不完整。",
+                "File type not recognized; analysis may be incomplete.")
         else WorkbenchKit.text("已识别为 $kind，把握较大。缺少 SourceMap 时源码行号可能不完整。",
             "Detected $kind with high confidence. Source lines may be incomplete without a SourceMap.")
         startButton.isEnabled = !path.isNullOrBlank() && kind != "不支持"
@@ -127,11 +130,20 @@ class FaultFormPanel @JvmOverloads constructor(private val chooseFile: () -> Uni
     /** 拖入文件时只登记路径与大小；控制器会在创建受控副本前再次核验。 */
     fun choosePath(value: String, length: Long) {
         path = value
-        val file = File(value)
-        kind = detect(file)
         size = length
-        onSelected(value, kind, length)
-        update(value, kind, length, aiConfigured)
+        kind = ""
+        onSelected(value, "", length)
+        update(value, "", length, aiConfigured)
+        // 文件头探测可能遇到大文件或网络盘，不能在 EDT 读取。
+        com.intellij.openapi.application.ApplicationManager.getApplication().executeOnPooledThread {
+            val detected = detect(File(value))
+            com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater {
+                if (path != value) return@invokeLater
+                kind = detected
+                onSelected(value, detected, length)
+                update(value, detected, length, aiConfigured)
+            }
+        }
     }
 
     private fun sampleRow(value: String, kind: String, size: Long) = object : JPanel(BorderLayout(JBUI.scale(7), 0)) {

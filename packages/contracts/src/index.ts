@@ -9,17 +9,23 @@ export * from './task.js';
 export const SCHEMA_VERSION = '1.1';
 export const CORE_VERSION = '0.1.0';
 export type RunStatus = 'queued' | 'running' | 'completed' | 'incomplete' | 'failed' | 'cancelled';
-export type TaskType = 'scan' | 'context' | 'docs' | 'crash' | 'integration' | 'build' | 'agent' | 'deep' | 'governance';
+export type TaskType = 'scan' | 'context' | 'docs' | 'crash' | 'integration' | 'build' | 'agent' | 'deep' | 'governance' | 'appgallery';
 export interface TextSnapshot { file: string; text: string; revision: string; contentHash: string }
 export interface TextEdit { start: number; end: number; expectedText: string; newText: string }
 export interface FixPlan { file: string; revision: string; contentHash: string; edits: TextEdit[] }
+export interface FindingCompliance {
+  clause: string; ruleId: string; checkId: string;
+  dimension?: 'value' | 'homogeneity' | 'user-rights' | 'app-info' | 'privacy' | 'release' | 'assets';
+  detector: 'static' | 'heuristic' | 'metadata' | 'ai' | 'manual';
+  blocking: boolean; sourceUrl: string; sourceSection: string; evidenceBoundary: string;
+}
 export interface Finding {
-  id: string; ruleId: string; category: 'structure' | 'state' | 'attribute';
+  id: string; ruleId: string; category: 'structure' | 'state' | 'attribute' | 'compliance';
   severity: 'high' | 'medium' | 'low'; confidence: number; file: string;
   range: { start: number; end: number }; message: string; messageEn?: string; evidence: string[];
   applicableVersions: string; suggestion: string; suggestionEn?: string;
   fixCapability: 'none' | 'manual' | 'safe-local' | 'planned-cross-file';
-  status: 'open'; fixPlan?: FixPlan;
+  status: 'open'; fixPlan?: FixPlan; compliance?: FindingCompliance;
 }
 export interface Evidence {
   id: string; source: string; sourceVersion: string; inputHash: string;

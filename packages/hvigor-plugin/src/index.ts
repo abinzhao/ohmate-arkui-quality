@@ -6,6 +6,7 @@ import { CORE_VERSION, SCHEMA_VERSION, stableHash, contentHash, type QualityRun 
 import { discoverParser, qualityTaskContext, loadFaultRuleLibrary, renderFaultRulesMarkdown } from '@quallens/core';
 import { verifyExamples } from './examples.js';
 import { registerKitPolicy } from './kit-policy.js';
+import { registerAppGallery } from './appgallery.js';
 export { verifyExamples, exampleCompilePlan, attributeExampleBuild } from './examples.js';
 export { integrationPlan } from '@quallens/core';
 export { applyIntegration } from './integration.js';
@@ -125,7 +126,9 @@ export function quallensQuality(options: {
       } });
       const kit = registerKitPolicy(node);
       qualityEnabled = kit.qualityEnabled;
-      node.registerTask({ name: 'quallensQuality', dependencies: ['quallensScan', options.verifyExamples ? 'quallensVerifyExamples' : 'quallensDocs'],
+      const reviewEnabled = registerAppGallery(node, options.product);
+      node.registerTask({ name: 'quallensQuality', dependencies: ['quallensScan', options.verifyExamples ? 'quallensVerifyExamples' : 'quallensDocs',
+        ...(reviewEnabled ? ['quallensAppGallery'] : [])],
         // 当前 Hvigor 声明允许函数，但实现只处理数组；挂到编译链最前端的公开根任务。
         postDependencies: options.required === false || !qualityEnabled ? [] : ['PreBuildApp'],
         run: async () => {} });

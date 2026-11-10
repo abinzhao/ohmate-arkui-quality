@@ -1,0 +1,50 @@
+[
+  {
+    "slug": "value-20261109",
+    "name": "value",
+    "url": "https://developer.huawei.com/consumer/cn/forum/topic/0201206192415036916",
+    "title": "【划重点】HarmonyOS 应用市场审核 3.5 驳回“十大高频问题”全解析",
+    "acquiredAt": "2026-11-09T12:47:09.404Z",
+    "textHash": "ed6f1eb3873bb05301c7aa50d58a1aaed9a719f44a4e137ea1a41dc3d7d34f0f"
+  },
+  {
+    "slug": "homogeneity-20261109",
+    "name": "homogeneity",
+    "url": "https://developer.huawei.com/consumer/cn/forum/topic/0203208799677262255",
+    "title": "【划重点】HarmonyOS 应用市场审核 3.6&3.7 驳回“四大场景”全解析",
+    "acquiredAt": "2026-11-09T12:47:09.404Z",
+    "textHash": "d5ad9aaae72fd64963c942629604eb95c984ae9bd29fa39fdaadeab4a5528430"
+  },
+  {
+    "slug": "user-rights-20261109",
+    "name": "user-rights",
+    "url": "https://developer.huawei.com/consumer/cn/forum/topic/0201211195735638814",
+    "title": "【划重点】HarmonyOS 应用市场审核“用户权益 TOP10” 驳回问题全解析",
+    "acquiredAt": "2026-11-09T12:47:09.404Z",
+    "textHash": "5b506e1113a017d448730f1d6400b9186bef2675353430a9b479a6755ad53dab"
+  },
+  {
+    "slug": "app-info-20261109",
+    "name": "app-info",
+    "url": "https://developer.huawei.com/consumer/cn/forum/topic/0208214242209847008",
+    "title": "【划重点】HarmonyOS 应用市场审核“应用信息违规 TOP9” 驳回问题全解析",
+    "acquiredAt": "2026-11-09T12:47:09.404Z",
+    "textHash": "0e62b9ce6fefdd3ffe97d7b09a8ff7b77cbb038fab36959c96e9c47a99faa271"
+  },
+  {
+    "slug": "privacy-20261109",
+    "name": "privacy",
+    "url": "https://developer.huawei.com/consumer/cn/forum/topic/0203216472487348064",
+    "title": "【划重点】HarmonyOS 应用市场审核“隐私合规 TOP8” 驳回问题全解析",
+    "acquiredAt": "2026-11-09T12:47:09.404Z",
+    "textHash": "4d83a570076ee46d8a219b447976e63a6a4f5229bda67a3bb1b50335253a7388"
+  },
+  {
+    "slug": "release-20261109",
+    "name": "release",
+    "url": "https://developer.huawei.com/consumer/cn/forum/topic/0201218124295377819",
+    "title": "【划重点】2026年HarmonyOS应用市场应用上架审核高频问题速通攻略",
+    "acquiredAt": "2026-11-09T12:47:09.404Z",
+    "textHash": "c55fac93cf61a0e09ae5d1046ef6dbd0dc0945bb44a0de4b0e7f21909da2d033"
+  }
+]

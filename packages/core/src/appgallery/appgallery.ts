@@ -1,0 +1,74 @@
+import { randomUUID } from 'node:crypto';
+import { contentHash, stableHash, CORE_VERSION, SCHEMA_VERSION, type QualityRun } from '@quallens/contracts';
+import { AppGalleryAnalysis } from './appgallery-analysis.js';
+import { inventoryAppGallery } from './appgallery-features.js';
+import { checkAppGalleryStatic } from './appgallery-static.js';
+import { checkAppGalleryHeuristics } from './appgallery-heuristics.js';
+import { reviewAppGalleryAi } from './appgallery-ai.js';
+import { readAppGallery } from './appgallery-reader.js';
+import { APPGALLERY_RULES, APPGALLERY_RULE_VERSION } from './appgallery-rules.js';
+import type { AppGalleryAnalysisInput, AppGalleryCheckInput, AppGalleryData } from './appgallery-types.js';
+
+export async function analyzeAppGallery(input: AppGalleryAnalysisInput): Promise<AppGalleryData> {
+  const a = new AppGalleryAnalysis(input);
+  try {
+    input.signal?.throwIfAborted();
+    await a.parse(); inventoryAppGallery(a);
+    checkAppGalleryStatic(a); checkAppGalleryHeuristics(a);
+    await reviewAppGalleryAi(a);
+  } catch (error) {
+    if (input.signal?.aborted) a.data.status = 'cancelled';
+    else throw error;
+  }
+  return a.finish();
+}
+/** 门禁只接受可定位且有证据的静态阻断子检查，AI/关键词/材料声明永不单独阻断。 */
+export function appGalleryBlockers(run: Pick<QualityRun, 'findings'>) {
+  return run.findings.filter(f => f.compliance?.detector === 'static' && f.compliance.blocking &&
+    f.severity === 'high' && f.confidence === 1 && f.evidence.length > 0);
+}
+/** 导出前只重新读取确定性输入，不再次调用模型；包含新增与删除的文件身份。 */
+export async function verifyAppGalleryInputs(run: QualityRun, input: AppGalleryCheckInput): Promise<void> {
+  const read = await readAppGallery({ ...input, modelPolicy: 'none', modelTransport: undefined });
+  const identities = read.reader.identities.map(f => ({ path: f.file, contentHash: f.contentHash, bytes: f.bytes, origin: f.origin, kind: f.kind }));
+  if (stableHash(identities) !== stableHash((run.data as AppGalleryData).inputs) ||
+    read.context.inputHash !== run.environment.configurationHash || (read.permissionHash ?? null) !== (run.environment.permissionHash ?? null))
+    throw Error('APPGALLERY_INPUT_CHANGED: 审核输入已变化，请重新检查后导出');
+}
+export async function appGallery(input: AppGalleryCheckInput): Promise<QualityRun> {
+  const startedAt = new Date().toISOString(), policy = input.modelPolicy ?? 'none';
+  if (!['none', 'optional', 'required'].includes(policy)) throw Error('APPGALLERY_MODEL_POLICY');
+  const referenceDate = input.referenceDate ?? startedAt.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(referenceDate) || !Number.isFinite(Date.parse(referenceDate))) throw Error('APPGALLERY_REFERENCE_DATE');
+  const read = await readAppGallery(input);
+  const data = await analyzeAppGallery({ ...input, files: read.reader.files, metadata: read.metadata, portfolio: read.portfolio,
+    privacyPolicy: read.effective.privacyPolicy, screenshots: read.screenshots, icons: read.icons, targetApi: read.product?.targetApi,
+    compatibleApi: read.product?.compatibleApi, product: read.product?.name, referenceDate,
+    permissionDefinitions: read.permissionDefinitions, permissionHash: read.permissionHash });
+  data.inputs = read.reader.identities.map(f => ({ path: f.file, contentHash: f.contentHash, bytes: f.bytes, origin: f.origin, kind: f.kind }));
+  // IDE 复用已有导航守卫，必须保留原始 revision/kind/origin，不能只用审核目录的路径摘要。
+  data.qualityInputs = { files: read.reader.identities.map(f => ({ ...f })) };
+  data.missing.push(...read.reader.missing, ...read.context.missing, ...read.context.errors);
+  if (!input.signal?.aborted) {
+    // 再读取相同边界，新增/删除文件与目录成员均进入输入身份，而非只核对已有文件。
+    const check = await readAppGallery({ ...input, modelPolicy: 'none' });
+    if (stableHash(read.reader.identities.map(f => [f.file, f.contentHash]).sort()) !==
+        stableHash(check.reader.identities.map(f => [f.file, f.contentHash]).sort()) || read.permissionHash !== check.permissionHash)
+      data.missing.push('分析期间工程或 SDK 输入发生变化，结果已过期');
+  }
+  data.missing = [...new Set(data.missing)];
+  data.summary.gaps = data.missing.length;
+  if (data.status !== 'cancelled') data.status = data.missing.length ? 'incomplete' : 'completed';
+  const inputHash = stableHash({ inputs: data.inputs, context: read.context.inputHash, product: read.product,
+    sourceVersion: APPGALLERY_RULES.map(r => r.source.textHash), rulesVersion: APPGALLERY_RULE_VERSION,
+    parser: data.parserVersion, permissionHash: read.permissionHash, limits: input.limits, policy, referenceDate,
+    model: policy === 'none' ? null : input.modelTransport?.identity ?? null });
+  return { schemaVersion: SCHEMA_VERSION, runId: randomUUID(), taskType: 'appgallery', producer: `core@${CORE_VERSION}`,
+    projectId: contentHash(read.root), inputHash, scope: data.inputs.map(i => i.path),
+    environment: { coreVersion: CORE_VERSION, rulesVersion: APPGALLERY_RULE_VERSION, targetApi: read.product?.targetApi ?? null,
+      compatibleApi: read.product?.compatibleApi ?? null, product: read.product?.name ?? null, parserVersion: data.parserVersion,
+      configurationHash: read.context.inputHash, modelPolicy: policy, referenceDate, permissionHash: read.permissionHash },
+    status: input.signal?.aborted || data.status === 'cancelled' ? 'cancelled' : data.missing.length ? 'incomplete' : 'completed',
+    startedAt, finishedAt: new Date().toISOString(), findings: data.findings, evidence: data.evidence,
+    missing: data.missing, errors: [], data };
+}

@@ -79,6 +79,84 @@ test('CLI help, validation and offline documents do not require a HarmonyOS proj
   } finally { await env.close(); }
 });
 
+test('CLI review rules work offline and explicit AI without an active model retains local report and four exports', async () => {
+  const env = await environment();
+  try {
+    const rules = await env.command(['appgallery', 'rules', '--limit', '49', '--format', 'json']);
+    assert.equal(rules.code, 0);
+    assert.equal(rules.value.data.data.rules.length, 49);
+    const rule = await env.command(['appgallery', 'rule', 'AG-PR-02', '--format', 'json']);
+    assert.equal(rule.value.data.data.rules[0].id, 'AG-PR-02');
+    const local = await env.command(['appgallery', 'check', '--format', 'json']);
+    assert.equal(local.code, 2);
+    assert.equal(local.value.report.kind, 'appgallery');
+    assert.equal(local.value.spec.execution.modelPolicy, 'none');
+    const ai = await env.command(['appgallery', 'check', '--ai', '--output', 'review', '--format', 'json']);
+    assert.equal(ai.code, 2); assert.equal(ai.value.code, 'MODEL_REQUIRED');
+    assert.equal(ai.value.spec.execution.modelPolicy, 'required');
+    assert.ok(ai.value.report.coverage.length === 7);
+    const full = JSON.parse(await fs.readFile(path.join(env.root, 'review/appgallery.json'), 'utf8'));
+    assert.equal(full.data.ai.status, 'unavailable');
+    assert.equal(full.inputHash, ai.value.data.data.inputHash);
+    assert.deepEqual(full.data.results, { compliant: [], nonCompliant: [], missing: [] },
+      'an empty directory cannot trigger invented business or manual checks');
+    assert.deepEqual(full.report.coverageSummary, { checked: 0, total: 0, missing: 0 });
+    assert.ok(full.missing.some(item => item.includes('build-profile.json5')), 'unread project inputs remain explicit gaps');
+    for (const file of ['appgallery.md', 'appgallery.sarif', 'appgallery-checklist.md'])
+      assert.ok((await fs.stat(path.join(env.root, 'review', file))).size);
+    const bad = await env.command(['appgallery', 'check', '--metadata', '../outside.json', '--format', 'json']);
+    assert.equal(bad.code, 1);
+    await fs.symlink(env.assets, path.join(env.root, 'output-link'));
+    const linked = await env.command(['appgallery', 'check', '--output', 'output-link', '--format', 'json']);
+    assert.equal(linked.code, 1);
+    const text = await env.launch(['appgallery', 'check', '--format', 'text']).done;
+    assert.match(text.stdout, /上架审核/);
+    assert.match(text.stdout, /已触发 0 条规则/);
+    assert.match(text.stdout, /build-profile\.json5.*ENOENT/);
+  } finally { await env.close(); }
+});
+test('CLI review never selects a saved inactive model and preserves active model reasoning and configuration revision', async () => {
+  const requests = [];
+  const server = createServer(async (req, res) => {
+    let text = '';
+    for await (const chunk of req) text += chunk;
+    requests.push(JSON.parse(text));
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: {
+      content: '{"schemaVersion":"quallens.appgallery-ai/1.0","assessments":[],"missing":[]}' } }] }));
+  });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const env = await environment();
+  try {
+    // 当前 AI 预检仅发送实际触发的候选；空目录不能验证模型选择与推理配置。
+    // 仅提供可解析资源，不创建另一份 HarmonyOS 工程标记。
+    const resource = path.join(env.root, 'AppScope/resources/base/element');
+    await fs.mkdir(resource, { recursive: true });
+    await fs.writeFile(path.join(resource, 'string.json'), JSON.stringify({
+      string: [{ name: 'invite_notice', value: '必须使用邀请码才能登录' }]
+    }));
+    const config = defaultConfig();
+    config.models = [{ id: 'saved', name: '已保存模型', provider: { type: 'local', model: 'fixture',
+      endpoint: `http://127.0.0.1:${server.address().port}`, reasoning: 'high', capabilities: { reasoning: true } } }];
+    const store = new ConfigStore(env.root);
+    await store.update(0, config);
+    const inactive = await env.command(['appgallery', 'check', '--ai', '--format', 'json']);
+    assert.equal(inactive.value.code, 'MODEL_REQUIRED'); assert.equal(requests.length, 0);
+    const selected = await store.read(); selected.activeModelId = 'saved';
+    const active = await store.update(selected.revision, selected);
+    const local = await env.command(['appgallery', 'check', '--format', 'json']);
+    assert.equal(local.value.spec.execution.modelPolicy, 'none'); assert.equal(requests.length, 0);
+    const ai = await env.command(['appgallery', 'check', '--ai', '--format', 'json']);
+    assert.ok(ai.value.data.data.data.ai.requested.includes('AG-UR-05:invite-text'), 'resource input must actually trigger the reviewed candidate');
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].reasoning_effort, 'high');
+    const model = ai.value.data.data.data.ai.model;
+    assert.equal(model.configuration.reasoning, 'high');
+    assert.equal(model.configuration.capabilities.reasoning, true);
+    assert.equal(model.configRevision, active.revision);
+  } finally { await env.close(); await new Promise(resolve => server.close(resolve)); }
+});
+
 test('CLI stdin logs retain caller provenance, input bounds and deterministic missing evidence', async () => {
   const env = await environment();
   try {
@@ -419,6 +497,27 @@ async function ciProject(root, source) {
   }
 }
 
+test('project scan keeps the real coverage total when the scope list exceeds the output cap', async () => {
+  const env = await environment();
+  try {
+    const project = path.join(env.root, 'wide');
+    await ciProject(project, `@Entry\n@Component\nstruct Index {\n  build() { Column() { Text('ok') } }\n}\n`);
+    for (let index = 0; index < 500; index += 1)
+      await fs.writeFile(path.join(project, `entry/src/main/ets/pages/Page${index}.ets`),
+        `@Component\nstruct Page${index} {\n  build() { Text('${index}') }\n}\n`);
+    const scan = await env.command(['scan', '--project', project, '--format', 'json']);
+    assert.equal(scan.code, 2, JSON.stringify(scan.value));
+    assert.equal(scan.value.status, 'incomplete');
+    assert.equal(scan.value.data.data.scope.length, 500);
+    const gap = scan.value.missing.find(item => item.includes('超过单次输出上限'));
+    assert.ok(gap, 'scope truncation must be reported');
+    const total = Number(/扫描范围 (\d+) 个文件/.exec(gap)[1]);
+    assert.ok(total > 500, gap);
+    assert.deepEqual(scan.value.report.coverageSummary, { checked: total, total, missing: 0 },
+      'coverage must keep the real analyzed total after the scope list is truncated');
+  } finally { await env.close(); }
+});
+
 test('CI gate writes SARIF and JUnit inside the project and blocks high findings', async () => {
   const env = await environment();
   try {
@@ -499,5 +598,75 @@ test('report trend aggregates archived runs read-only and never claims a real fi
     assert.equal(empty.code, 2, JSON.stringify(empty.value));
     assert.equal(empty.value.code, 'TREND_EMPTY');
     assert.ok(empty.value.missing.length >= 1);
+  } finally { await env.close(); }
+});
+
+test('CLI rejects ambiguous input and keeps structured URLs and paths usable', async () => {
+  const env = await environment();
+  try {
+    const typo = await env.command(['scanx', '--version', '--format', 'json']);
+    assert.equal(typo.code, 1, JSON.stringify(typo.value));
+    assert.match(typo.value.missing[0], /未知命令：scanx/);
+
+    const missing = await env.command(['scan', '--project', path.join(env.root, 'missing-project'), '--format', 'json']);
+    assert.equal(missing.code, 1, JSON.stringify(missing.value));
+    assert.equal(missing.value.code, 'PROJECT_PATH');
+    assert.match(missing.value.missing[0], /--project/);
+
+    const localDocs = await env.command(['docs', 'catalog', '--source', 'deveco', '--offset', '2', '--format', 'json']);
+    assert.equal(localDocs.code, 1, JSON.stringify(localDocs.value));
+    assert.match(localDocs.value.missing[0], /不支持 --offset/);
+
+    const level = await env.command(['logs', '--device', 'x', '--bundle', 'y', '--level', 'X', '--format', 'json']);
+    assert.equal(level.code, 1, JSON.stringify(level.value));
+    assert.match(level.value.missing[0], /--level/);
+
+    const modules = await env.command(['init', '--kit-modules', ',', '--format', 'json']);
+    assert.equal(modules.code, 1, JSON.stringify(modules.value));
+    assert.match(modules.value.missing[0], /--kit-modules/);
+
+    const target = path.join(env.root, 'scaffold');
+    const scaffold = await env.command(['scaffold', 'preview', '--name', 'DemoApp', '--target', target, '--format', 'json']);
+    assert.equal(scaffold.code, 0, JSON.stringify(scaffold.value));
+    assert.equal(scaffold.value.data.data.target, target);
+    assert.ok(scaffold.value.data.data.arguments.includes(target), scaffold.value.data.data.arguments.join(' '));
+
+    const rules = await env.command(['appgallery', 'rules', '--limit', '1', '--format', 'json']);
+    assert.equal(rules.code, 0, JSON.stringify(rules.value));
+    assert.match(rules.stdout, /https:\/\//, 'structured source URLs must not be redacted');
+  } finally { await env.close(); }
+});
+
+test('ephemeral tool threads do not exhaust the conversation thread budget', async () => {
+  const env = await environment();
+  try {
+    const threads = path.join(env.root, '.quallens/agent/threads');
+    await fs.mkdir(threads, { recursive: true });
+    for (let index = 0; index < 120; index += 1)
+      await fs.mkdir(path.join(threads, `external-fixture-${String(index).padStart(3, '0')}`));
+    const result = await env.command(['docs', 'catalog', '--project', env.root, '--format', 'json']);
+    assert.equal(result.code, 0, JSON.stringify(result.value));
+    assert.equal(result.value.data.toolId, 'knowledge.catalog');
+  } finally { await env.close(); }
+});
+
+test('threads list and prune keep sessions and only plan ephemeral cleanup', async () => {
+  const env = await environment();
+  try {
+    const folder = path.join(env.root, '.quallens/agent/threads');
+    await fs.mkdir(path.join(folder, 'external-old'), { recursive: true });
+    await fs.mkdir(path.join(folder, 'cli-session'), { recursive: true });
+    const old = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    await fs.utimes(path.join(folder, 'external-old'), old, old);
+    const list = await env.command(['threads', 'list', '--project', env.root, '--format', 'json']);
+    assert.equal(list.code, 0, JSON.stringify(list.value));
+    assert.equal(list.value.data.sessions, 1);
+    assert.equal(list.value.data.ephemeral, 1);
+    const plan = await env.command(['threads', 'prune', '--project', env.root, '--older-than', '7', '--format', 'json']);
+    assert.equal(plan.code, 2, JSON.stringify(plan.value));
+    assert.equal(plan.value.code, 'REQUIRES_APPROVAL');
+    assert.deepEqual(plan.value.data.remove, ['external-old']);
+    assert.ok(await fs.stat(path.join(folder, 'external-old')), 'preview must not delete');
+    assert.ok(await fs.stat(path.join(folder, 'cli-session')), 'sessions must be kept');
   } finally { await env.close(); }
 });

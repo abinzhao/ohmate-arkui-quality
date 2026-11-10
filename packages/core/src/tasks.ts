@@ -10,6 +10,8 @@ import { validateSnapshots, type QualityOptions } from './quality-inputs.js';
 import { deep, type DeepInput } from './deep/index.js';
 import { govern, type GovernInput } from './governance/index.js';
 import { finalizeTask } from './task-spec.js';
+import { appGallery } from './appgallery/appgallery.js';
+import type { AppGalleryCheckInput } from './appgallery/appgallery-types.js';
 
 /** 所有消费者共用任务路由与结果形态，缺少消费者功能时明确失败。 */
 export async function executeTask(type: string, payload: Record<string, unknown>): Promise<QualityRun> {
@@ -20,6 +22,10 @@ export async function executeTask(type: string, payload: Record<string, unknown>
     // Model transport is a consumer capability, never a serialized caller-supplied callback.
     const { modelTransport: _untrusted, ...input } = payload;
     return finalizeTask(await crash(input as unknown as CrashInput), payload);
+  }
+  if (type === 'appgallery') {
+    const { modelTransport: _untrusted, provider: _provider, ...input } = payload;
+    return finalizeTask(await appGallery(input as unknown as AppGalleryCheckInput), payload);
   }
   if (type === 'integration') {
     const plan = await integrationPlan(payload.projectRoot, {

@@ -47,10 +47,12 @@ export async function agentCommand(command: Command, host: CliHost, io: CliIO, t
   const snapshot = modelSnapshot(model.provider, config.revision), knowledge = await host.loadKnowledge();
   const driver = createAgentModel(snapshot.config);
   io.signal.throwIfAborted();
-  output.event('running', 'context', {});
+  output.event('running', 'context', { preparing: true });
   const run = host.app.runtime.run(output.identity, { projectRoot: host.root, prompt,
     product: config.selection.product || undefined }, {
     model: driver, modelSnapshot: snapshot, knowledge, signal: io.signal,
+    onAccepted: identity => output.event('running', 'context',
+      { agentEvent: { phase: 'turn-accepted', identity } }),
     onDelta: (kind, text, turn) => output.event('running', kind === 'reasoning' ? 'reasoning' : 'model',
       { stream: { kind, text, turn } }),
     tools: { analysis: host.analysis.execute, configure: async (registry, signal) => {

@@ -1,6 +1,6 @@
 {
   "schemaVersion": "quallens.host-ui-evidence/1",
-  "generatedAt": "2026-11-09T08:16:10.270Z",
+  "generatedAt": "2026-11-10T07:53:00.276Z",
   "result": "PASS",
   "method": "synthetic-agent-task-host-ui",
   "scenarios": [
@@ -12,15 +12,15 @@
   "package": {
     "pluginZip": {
       "path": "adapters/deveco/build/distributions/quallens-deveco-plugin-0.1.0.zip",
-      "sha256": "1580eaea1dcf3b7d06f82754dc007aa1460dba5ece0d4c084a437582ae77556a"
+      "sha256": "5f3710cbe630b24b4e1db35f884aa3cb4765038be466a5589402aac08d0cf280"
     },
     "debugKitHar": {
       "path": "build/node/quallens-debug-kit.har",
-      "sha256": "941d00b44ab8fba752e31649c4b7f7d83c48a54483ff5bea5f5da89608539d11"
+      "sha256": "7d82f9a454775684414249b72dc9d112545af4d3b99e992524ce1c9475c3777f"
     },
     "cliTgz": {
       "path": "dist/quallens-0.1.0/quallens-cli-0.1.0.tgz",
-      "sha256": "1a758a5f34bd767d92b5780c1bab0f500ff4324a3f342b33dc053e6386ed56c6"
+      "sha256": "65816fb1303578a88ba3ff8ac50c5d8ee0921d78b6a1b2418413c81ec6105c78"
     }
   },
   "host": {

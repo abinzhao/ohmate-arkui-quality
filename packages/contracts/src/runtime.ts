@@ -44,13 +44,16 @@ export type ModelStreamEvent =
   | { type: 'tool-call-end'; id: string; name: string; arguments: string }
   | { type: 'usage'; inputTokens: number | null; outputTokens: number | null }
   | { type: 'finish'; reason: 'stop' | 'tool-calls' | 'length' | 'error' };
-export type ProviderKind = 'local' | 'deepseek';
+export type ProviderKind = 'local' | 'deepseek' | 'openai' | 'anthropic';
 export type ReasoningLevel = 'off' | 'low' | 'medium' | 'high' | 'max';
 /** 用户显式覆盖适配器默认能力；未声明时沿用适配器表。 */
 export interface ProviderCapabilityOverrides { tools?: boolean; reasoning?: boolean; contextTokens?: number | null }
+/** 只保存凭据引用；keychain 的 name 为服务名，账号固定为 default。 */
+export interface ModelCredentialReference { source: 'env' | 'keychain'; name: string }
 export interface ProviderConfig {
   type: ProviderKind; endpoint: string; model: string;
   reasoning?: ReasoningLevel; capabilities?: ProviderCapabilityOverrides;
+  credential?: ModelCredentialReference; maxOutputTokens?: number;
 }
 export interface ModelSnapshot { config: ProviderConfig; capabilities: ModelCapabilities; configRevision: number; identity: string }
 export type ToolEffect = 'read' | 'build' | 'capture' | 'install' | 'ide-edit';
@@ -88,7 +91,7 @@ export const runtimeMessageSchema = {
   properties: {
     schemaVersion: { const: RUNTIME_PROTOCOL_VERSION }, requestId: id,
     messageType: { enum: ['hello', 'request', 'event', 'result', 'error', 'cancel', 'cancelled', 'steer', 'approve'] },
-    taskType: { enum: ['scan', 'context', 'docs', 'crash', 'integration', 'build', 'agent', 'runtime', 'deep', 'governance'] },
+    taskType: { enum: ['scan', 'context', 'docs', 'crash', 'integration', 'build', 'agent', 'runtime', 'deep', 'governance', 'appgallery'] },
     identity: { type: 'object', additionalProperties: false, required: ['threadId', 'turnId', 'generation', 'inputHash'],
       properties: { threadId: id, turnId: id, generation: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
         inputHash: { type: 'string', pattern: '^[a-f0-9]{64}$' } } },

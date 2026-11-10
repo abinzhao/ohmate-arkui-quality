@@ -50,7 +50,7 @@ function api(value: unknown): number | undefined {
   return Number.isInteger(major) && major >= 10 ? major : undefined;
 }
 /** 只返回构建身份，不传播 signingConfigs、权限凭据等无关原始配置。 */
-export async function projectContext(root: string, overrides: Record<string, string> = {}): Promise<ProjectContext> {
+export async function projectContext(root: string, overrides: Record<string, string> = {}, snapshotsOnly = false): Promise<ProjectContext> {
   root = path.resolve(root);
   const result: ProjectContext = { root, projectId: contentHash(root), inputHash: '', status: 'ready',
     products: [], modules: [], buildModes: [], productionProducts: [], configurationHashes: {}, missing: [], errors: [],
@@ -66,6 +66,8 @@ export async function projectContext(root: string, overrides: Record<string, str
       path.isAbsolute(name) || name.split(/[\\/]/).includes('..') || !/\.(json5|ts)$/.test(name)))
       throw Error('CONFIG: 非法配置快照');
     const load = async (relative: string) => {
+      // 有界读取器的消费者不能绕过其排除的链接/超限文件，再从磁盘偷偷补读。
+      if (snapshotsOnly && !Object.hasOwn(overrides, relative)) throw Error(`CONFIG_UNREAD: ${relative}`);
       const value = await readConfig(root, relative, overrides);
       result.configurationHashes[relative] = contentHash(Object.hasOwn(overrides, relative) ? overrides[relative] :
         await fs.readFile(await withinRoot(root, relative), 'utf8'));
@@ -76,6 +78,7 @@ export async function projectContext(root: string, overrides: Record<string, str
     const app = await load('AppScope/app.json5') as { app?: { bundleType?: unknown } };
     // 元服务在 app.json5 声明 bundleType；保留原值，不推断免安装或上架限制。
     if (typeof app.app?.bundleType === 'string' && app.app.bundleType.trim()) result.bundleType = app.app.bundleType.trim();
+    if (snapshotsOnly && !Object.hasOwn(overrides, 'hvigorfile.ts')) throw Error('CONFIG_UNREAD: hvigorfile.ts');
     result.configurationHashes['hvigorfile.ts'] = contentHash(overrides['hvigorfile.ts'] ??
       await fs.readFile(await withinRoot(root, 'hvigorfile.ts'), 'utf8'));
     for (const product of profile.app?.products ?? []) {

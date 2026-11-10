@@ -146,8 +146,8 @@ class HistoryPanel(private val openTask: (QualityTask) -> Unit) : WorkbenchPage(
 }
 
 /** 运行调试：设备、应用会话与 Debug Kit 入口；未连接时明确说明边界。 */
-class RuntimePanel(private val openHar: () -> Unit, private val build: () -> Unit,
-                   private val logs: () -> Unit) : WorkbenchPage("runtime", "quallens.runtime-scroll") {
+class RuntimePanel @JvmOverloads constructor(private val openHar: () -> Unit, private val build: () -> Unit,
+                   private val logs: () -> Unit, private val refreshDevices: () -> Unit = {}) : WorkbenchPage("runtime", "quallens.runtime-scroll") {
     private val device = WorkbenchKit.label("", 11f, true, WorkbenchStyles.text)
     private val deviceDetail = WorkbenchKit.label("", 9f, false, WorkbenchStyles.tertiary)
     private val session = WorkbenchKit.vertical()
@@ -155,6 +155,9 @@ class RuntimePanel(private val openHar: () -> Unit, private val build: () -> Uni
     private var projectName = ""
     private var bundle = ""
     private var buildMode = "debug"
+    private var devices: List<String> = emptyList()
+    private var deviceError = ""
+    private var deviceLoading = false
 
     init {
         val card = object : JPanel(BorderLayout(JBUI.scale(8), 0)) {
@@ -172,6 +175,8 @@ class RuntimePanel(private val openHar: () -> Unit, private val build: () -> Uni
             isOpaque = false; border = JBUI.Borders.empty(9)
             add(WorkbenchKit.iconTile("smartphone", WorkbenchStyles.muted, WorkbenchStyles.card, 30, 16), BorderLayout.WEST)
             add(WorkbenchKit.vertical().apply { add(device); add(WorkbenchKit.gap(1)); add(deviceDetail) }, BorderLayout.CENTER)
+            add(WorkbenchKit.smallGhost(WorkbenchKit.text("刷新设备", "Refresh"), "refresh",
+                "quallens.runtime-refresh", refreshDevices), BorderLayout.EAST)
         }
         val actions = WorkbenchKit.vertical().apply {
             add(WorkbenchKit.primary(WorkbenchKit.text("打开应用内调试面板", "Open the in-app debug panel"),
@@ -209,11 +214,34 @@ class RuntimePanel(private val openHar: () -> Unit, private val build: () -> Uni
 
     fun update(name: String, appBundle: String, mode: String) {
         projectName = name; bundle = appBundle; buildMode = mode
-        device.text = WorkbenchKit.text("设备未连接", "No device connected")
-        deviceDetail.text = WorkbenchKit.text("在分析与工具中选择已连接设备 · 真机或模拟器", "Select a connected device or emulator in Analysis & tools")
+        renderDevice()
+        renderSession()
+    }
+    fun setDevices(list: List<String>, error: String = "", loading: Boolean = false) {
+        devices = list; deviceError = error; deviceLoading = loading
+        renderDevice(); renderSession(); head.revalidate(); head.repaint()
+    }
+    private fun renderDevice() {
+        device.text = when {
+            deviceLoading -> WorkbenchKit.text("正在查询设备…", "Checking devices…")
+            devices.isNotEmpty() -> WorkbenchKit.text("${devices.size} 台设备已连接", "${devices.size} device(s) connected")
+            deviceError.isNotBlank() -> WorkbenchKit.text("设备查询不可用", "Devices unavailable")
+            else -> WorkbenchKit.text("尚未查询设备", "Devices not checked")
+        }
+        deviceDetail.text = when {
+            deviceLoading -> WorkbenchKit.text("读取本机已连接设备与模拟器", "Reading connected devices and emulators")
+            deviceError.isNotBlank() -> deviceError
+            devices.isNotEmpty() -> devices.take(3).joinToString(" · ") + if (devices.size > 3) " …" else ""
+            else -> WorkbenchKit.text("点击刷新设备；支持真机与模拟器", "Refresh to list devices; phones and emulators supported")
+        }
+        deviceDetail.toolTipText = deviceDetail.text
+    }
+    private fun renderSession() {
         session.removeAll()
         session.add(settingRow(WorkbenchStyles.tertiary, WorkbenchKit.text("应用", "App"), bundle.ifBlank { projectName }))
-        session.add(settingRow(WorkbenchStyles.tertiary, WorkbenchKit.text("构建", "Build"), mode))
+        session.add(settingRow(WorkbenchStyles.tertiary, WorkbenchKit.text("设备", "Device"),
+            devices.firstOrNull() ?: WorkbenchKit.text("未连接", "Not connected")))
+        session.add(settingRow(WorkbenchStyles.tertiary, WorkbenchKit.text("构建", "Build"), buildMode))
         session.add(settingRow(WorkbenchStyles.tertiary, WorkbenchKit.text("调试面板", "Debug panel"),
             WorkbenchKit.text("仅在 debug 构建中显示", "Shown in debug builds only")))
         session.add(settingRow(WorkbenchStyles.tertiary, WorkbenchKit.text("调试数据", "Debug data"),

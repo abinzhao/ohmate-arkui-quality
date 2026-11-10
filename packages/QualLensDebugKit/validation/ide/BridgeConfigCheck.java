@@ -21,6 +21,7 @@ public class BridgeConfigCheck {
     }
     public static void main(String[] args) throws Exception {
         var root = Files.createTempDirectory("quallens-native-config-");
+        ProcessHandle ownedProcess = null;
         try {
             var old = new QualLensPreferences.Options();
             old.getModels().add(new QualLensPreferences.ModelOptions("local", "本地", "http://127.0.0.1:11434/v1", "local"));
@@ -33,15 +34,28 @@ public class BridgeConfigCheck {
             try (var bridge = new CoreBridgeClient(root.toString(), () -> System.getenv("QUALLENS_VALIDATION_NODE"),
                     () -> Path.of(System.getenv("QUALLENS_VALIDATION_BRIDGE")))) {
                 bridge.connect().get(10, TimeUnit.SECONDS);
+                ownedProcess = ProcessHandle.of(bridge.getPid()).orElseThrow();
                 var read = new JsonObject(); read.addProperty("operation", "config.read");
                 var config = request(bridge, read);
                 var options = AgentConfigCodec.INSTANCE.decode(config);
                 check(options.getRevision() == 1 && options.getMemory().equals(old.getMemory()), "real XmlSerializer migration");
                 check(options.getActiveModelId().isEmpty() && options.getModels().size() == 1, "TRAE removal");
+                for (String protocol : java.util.List.of("openai", "anthropic")) {
+                    var remote = new QualLensPreferences.ModelOptions(protocol, protocol,
+                        "https://models.example.org/v1", "fixture");
+                    remote.setType(protocol); remote.setMaxOutputTokens(8192);
+                    remote.setCredentialSource("env"); remote.setCredentialName("QUALLENS_FIXTURE_MODEL_KEY");
+                    options.getModels().add(remote);
+                }
                 options.setMemory("new");
                 var update = new JsonObject(); update.addProperty("operation", "config.update");
                 update.addProperty("expectedRevision", options.getRevision()); update.add("config", AgentConfigCodec.INSTANCE.encode(options));
-                check(request(bridge, update).get("revision").getAsInt() == 2, "save acknowledged");
+                var saved = request(bridge, update);
+                check(saved.get("revision").getAsInt() == 2, "save acknowledged");
+                var roundTrip = AgentConfigCodec.INSTANCE.decode(saved);
+                check(roundTrip.getModels().stream().filter(model -> java.util.Set.of("openai", "anthropic").contains(model.getType()))
+                    .allMatch(model -> model.getMaxOutputTokens() == 8192 && model.getCredentialSource().equals("env") &&
+                        model.getCredentialName().equals("QUALLENS_FIXTURE_MODEL_KEY")), "native protocol/reference/output fields round trip");
                 try { request(bridge, update); throw new AssertionError("stale save accepted"); }
                 catch (java.util.concurrent.ExecutionException expected) {
                     check(expected.getCause().getMessage().contains("CONFIG_CONFLICT"), "stable failure code");
@@ -175,13 +189,16 @@ public class BridgeConfigCheck {
                     var input = new JsonObject(); input.addProperty("projectRoot", root.toString()); input.addProperty("prompt", "question");
                     var provider = new JsonObject(); provider.addProperty("type", "local"); provider.addProperty("model", "fixture");
                     provider.addProperty("endpoint", "http://127.0.0.1:" + model.getAddress().getPort() + "/v1"); input.add("provider", provider);
+                    var accepted = new java.util.concurrent.atomic.AtomicBoolean();
                     var agent = bridge.request("agent", input, updateEvent -> {
                         interaction.accept(updateEvent);
+                        if ("turn-accepted".equals(updateEvent.get("phase").getAsString())) accepted.set(true);
                         if ("input-queued".equals(updateEvent.get("phase").getAsString())) queued.countDown();
                         if ("approval-rejected".equals(updateEvent.get("phase").getAsString())) approvalRejected.countDown();
                         return kotlin.Unit.INSTANCE;
                     }, progress -> kotlin.Unit.INSTANCE);
                     check(started.await(10, TimeUnit.SECONDS), "real model transport started");
+                    check(accepted.get(), "native Bridge receives Runtime acknowledgement before model");
                     bridge.approve(agent.getId(), "forged-ticket", true).get(5, TimeUnit.SECONDS);
                     check(approvalRejected.await(5, TimeUnit.SECONDS), "forged native approval rejected without ending the turn");
                     interaction.supplement("extra requirement", text -> bridge.steer(agent.getId(), text)).get(5, TimeUnit.SECONDS);
@@ -196,6 +213,8 @@ public class BridgeConfigCheck {
             }
             System.out.println("Native Bridge2: XML migration, config transactions, cursor and JVM-to-Node steering passed");
         } finally {
+            // close 发起异步终止；等待本测试拥有的 Node 退出后再删除其产物，避免目录清理竞争。
+            if (ownedProcess != null && ownedProcess.isAlive()) ownedProcess.onExit().get(10, TimeUnit.SECONDS);
             try (var files = Files.walk(root)) {
                 for (var file : files.sorted(java.util.Comparator.reverseOrder()).toList()) Files.deleteIfExists(file);
             }

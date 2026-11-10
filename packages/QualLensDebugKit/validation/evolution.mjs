@@ -47,6 +47,29 @@ async function apply(service, plan, approve = true) {
 }
 async function enable(service) { await apply(service, await service.preview({ action: 'enable' })); }
 
+test('approved candidates are selected by the current question instead of injected into unrelated chat', async () =>
+  fixture(async ({ root, service, app }) => {
+    await enable(service);
+    const saved = await apply(service, await extract(service)), id = saved.candidates[0].id;
+    await apply(service, await service.preview({ action: 'replay', id }));
+    await apply(service, await service.preview({ action: 'activate', id }));
+    let seen;
+    const model = { async complete(messages) {
+      seen = JSON.stringify(messages);
+      return { type: 'final', text: '回答。', tool: '', arguments: {}, citations: [] };
+    } };
+    const run = prompt => app.run({ threadId: 'matching', turnId: contentHash(prompt), generation: 1, inputHash: contentHash(prompt) },
+      { projectRoot: root, prompt }, { knowledge, model });
+    const unrelated = await run('网络请求超时如何处理');
+    assert.ok(!seen.includes('检查限制前先读取来源源码'));
+    assert.equal(unrelated.data.memory.evolution.matches[0].selected, false);
+    const related = await run('源码限制检查有什么约定');
+    assert.ok(seen.includes('检查限制前先读取来源源码'));
+    assert.equal(related.data.memory.evolution.matches[0].selected, true);
+    assert.ok(related.data.memory.evolution.matches[0].terms.length > 0);
+    assert.ok(Buffer.byteLength(seen) < 64 * 1024);
+  }));
+
 test('candidate extraction is source-bound, preview-only, deduplicated and rejected suggestions stay suppressed', async () =>
   fixture(async ({ root, service, report }) => {
     await assert.rejects(extract(service), /EVOLUTION_DISABLED/);

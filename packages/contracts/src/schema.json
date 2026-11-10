@@ -6,7 +6,7 @@
     "schemaVersion": { "type": "string", "pattern": "^1\\.\\d+$" },
     "requestId": { "type": "string", "minLength": 1, "maxLength": 128 },
     "messageType": { "enum": ["hello", "request", "progress", "result", "error", "cancel", "cancelled"] },
-    "taskType": { "enum": ["scan", "context", "docs", "crash", "integration", "build", "agent", "deep", "governance"] },
+    "taskType": { "enum": ["scan", "context", "docs", "crash", "integration", "build", "agent", "deep", "governance", "appgallery"] },
     "payload": { "type": "object" },
     "result": { "$ref": "#/$defs/qualityRun" },
     "progress": { "type": "number", "minimum": 0, "maximum": 1 },
@@ -42,7 +42,7 @@
       "required": ["id", "ruleId", "category", "severity", "confidence", "file", "range", "message", "evidence", "applicableVersions", "suggestion", "fixCapability", "status"],
       "properties": {
         "id": { "type": "string" }, "ruleId": { "type": "string" }, "file": { "type": "string" },
-        "category": { "enum": ["structure", "state", "attribute"] },
+        "category": { "enum": ["structure", "state", "attribute", "compliance"] },
         "severity": { "enum": ["high", "medium", "low"] },
         "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
         "range": { "$ref": "#/$defs/range" }, "message": { "type": "string" }, "messageEn": { "type": "string" },

@@ -12,7 +12,8 @@ class QualLensPreferences {
         var id: String = "", var name: String = "", var endpoint: String = "", var model: String = "",
         var type: String = "", var reasoning: String = "",
         var tools: Boolean? = null, var reasoningCapability: Boolean? = null,
-        var contextTokens: Int? = null) {
+        var contextTokens: Int? = null, var maxOutputTokens: Int? = null,
+        var credentialSource: String = "", var credentialName: String = "") {
         override fun toString() = name.ifEmpty { model }
     }
     data class RuleOptions(var id: String = "", var title: String = "", var text: String = "",
@@ -59,7 +60,8 @@ class QualLensPreferences {
             options.models.forEach {
                 require(it.id.matches(Regex("[A-Za-z0-9_.:-]{1,128}")) && it.name.isNotBlank() &&
                     it.name.length <= 100 && it.name.none(Char::isISOControl) && it.endpoint.isNotBlank()) { "请填写模型名称、地址与 ID" }
-                validate("", it.endpoint, it.model, it.type, it.reasoning, it.tools, it.reasoningCapability, it.contextTokens)
+                validate("", it.endpoint, it.model, it.type, it.reasoning, it.tools, it.reasoningCapability,
+                    it.contextTokens, it.maxOutputTokens, it.credentialSource, it.credentialName)
             }
             require(options.activeModelId.isEmpty() || options.models.any { it.id == options.activeModelId }) { "活动模型不存在，请重新选择" }
             require(options.models.none { it.id == "trae-cli" }) { "模型 ID 为保留值" }
@@ -89,7 +91,7 @@ class QualLensPreferences {
         fun isDeepSeek(endpoint: String) =
             endpoint.matches(Regex("https://api\\.deepseek\\.com(?::443)?(?:/v1)?/?"))
         fun providerType(endpoint: String, explicit: String = ""): String = when {
-            explicit in setOf("local", "deepseek") -> explicit
+            explicit in setOf("local", "deepseek", "openai", "anthropic") -> explicit
             isDeepSeek(endpoint) -> "deepseek"
             else -> "local"
         }
@@ -97,20 +99,37 @@ class QualLensPreferences {
             validate(node, endpoint, model, "", "", null, null, null)
         /** 能力覆盖与推理档位在原生表单、CLI 与 Runtime 使用同一组边界。 */
         fun validate(node: String, endpoint: String, model: String, type: String, reasoning: String,
-                     tools: Boolean?, reasoningCapability: Boolean?, contextTokens: Int?) {
+                     tools: Boolean?, reasoningCapability: Boolean?, contextTokens: Int?,
+                     maxOutputTokens: Int? = null, credentialSource: String = "", credentialName: String = "") {
             require(node.isEmpty() || Path.of(node).isAbsolute && !node.contains('\u0000')) { "Node 请填写绝对路径或留空自动发现" }
             if (endpoint.isNotEmpty()) {
                 val uri = URI(endpoint)
-                require((isDeepSeek(endpoint) ||
-                    uri.scheme in setOf("http", "https") && uri.host in setOf("127.0.0.1", "[::1]", "::1")) &&
+                val protocol = providerType(endpoint, type)
+                require((when (protocol) {
+                    "deepseek" -> isDeepSeek(endpoint)
+                    "local" -> uri.scheme in setOf("http", "https") && uri.host in setOf("127.0.0.1", "[::1]", "::1")
+                    else -> uri.scheme == "https" && !uri.host.isNullOrEmpty()
+                }) &&
                     uri.userInfo == null && uri.query == null && uri.fragment == null &&
                     (uri.port == -1 || uri.port in 1..65535)) {
-                    "模型地址仅允许数字回环或 DeepSeek 官方 HTTPS，无认证、查询或片段"
+                    "本地协议使用数字回环；远端协议使用 HTTPS，地址不含认证、查询或片段"
                 }
-                require(type.isEmpty() || type in setOf("local", "deepseek")) { "模型协议无效" }
-                require(!isDeepSeek(endpoint) || type.isEmpty() || type == "deepseek") { "DeepSeek 地址与协议不匹配" }
+                require(type.isEmpty() || type in setOf("local", "deepseek", "openai", "anthropic")) { "模型协议无效" }
                 require(reasoning.isEmpty() || reasoning in setOf("off", "low", "medium", "high", "max")) { "推理档位无效" }
+                val levels = when {
+                    reasoningCapability == false || protocol == "anthropic" -> emptySet()
+                    protocol == "deepseek" -> setOf("low", "high", "max")
+                    reasoningCapability == true -> setOf("low", "medium", "high")
+                    else -> emptySet()
+                }
+                require(reasoning in setOf("", "off") || reasoning in levels) { "当前协议不支持所选推理档位" }
+                require(protocol != "anthropic" || reasoningCapability != true) { "Anthropic 签名推理续接尚未支持" }
                 require(contextTokens == null || contextTokens in 1..10_000_000) { "上下文上限无效" }
+                require(maxOutputTokens == null || maxOutputTokens in 1..1_000_000) { "最大输出 token 数需在 1–1000000" }
+                require(credentialSource.isEmpty() && credentialName.isEmpty() ||
+                    credentialSource in setOf("env", "keychain") &&
+                    credentialName.matches(if (credentialSource == "env") Regex("[A-Za-z_][A-Za-z0-9_]{0,127}")
+                        else Regex("[A-Za-z0-9_.:-]{1,128}"))) { "凭据引用无效；仅填写环境变量名或钥匙串服务名" }
                 require(model.isNotBlank() && model.length <= 200 && model.none { it.isISOControl() || it.isWhitespace() }) { "请填写有效模型 ID" }
             }
         }

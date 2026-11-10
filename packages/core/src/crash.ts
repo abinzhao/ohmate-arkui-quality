@@ -13,7 +13,8 @@ export { importCrash, PATTERNS, matchPatterns, type CrashFacts };
 
 export const KNOWLEDGE_VERSION = '0.3.0';
 const DIAGNOSIS_POLICY = 'rule-first/1';
-export function redact(text: string): string {
+/** 只处理凭据与联系方式；结构化输出需要保留 URL 和工程路径。 */
+export function redactSecrets(text: string): string {
   return text.replace(/-----BEGIN [^-]*(?:PRIVATE KEY|CERTIFICATE)-----[\s\S]*?-----END [^-]+-----/g, '[redacted-key]')
     .replace(/\bsk-[A-Za-z0-9_-]{16,}\b/g, '[redacted-key]')
     .replace(/^(\s*(?:set-cookie|cookie|authorization)\s*[:=]).*$/gim, '$1[redacted]')
@@ -22,7 +23,10 @@ export function redact(text: string): string {
     .replace(/\b(?:Bearer|Basic)\s+[A-Za-z0-9+/._=-]+/gi, '[redacted-auth]')
     .replace(/((?:password|passwd|token|secret|api[_-]?key|authorization|cookie)\s*["']?\s*[:=]\s*["']?)[^"'\s,;}]+/gi, '$1[redacted]')
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[redacted-email]')
-    .replace(/\b1[3-9]\d{9}\b/g, '[redacted-phone]')
+    .replace(/\b1[3-9]\d{9}\b/g, '[redacted-phone]');
+}
+export function redact(text: string): string {
+  return redactSecrets(text)
     .replace(/(?:\/Users\/|\/home\/)[^/\s]+/g, '/home/[redacted-user]')
     .replace(/(?:https?:\/\/)[^\s"'<>]+/g, '[redacted-url]');
 }

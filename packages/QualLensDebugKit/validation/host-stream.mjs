@@ -44,7 +44,8 @@ const vmArgs = [...options, ...launch.additionalJvmArguments.map(value => value.
   '-cp', launch.bootClassPathJarNames.map(name => path.join(studio, 'lib', name)).join(path.delimiter),
   launch.mainClass, project];
 const launchLog = await fs.open(path.join(paths.log, 'launcher.log'), 'w');
-const host = spawn(java, vmArgs, { cwd: project, env: { PATH: process.env.PATH, HOME: paths.home, LANG: 'en_US.UTF-8' },
+const host = spawn(java, vmArgs, { cwd: project, env: { PATH: process.env.PATH, HOME: paths.home,
+  SHELL: process.env.SHELL || '/bin/zsh', LANG: 'en_US.UTF-8' },
   stdio: ['ignore', launchLog.fd, launchLog.fd] });
 const exited = new Promise(resolve => host.once('exit', resolve));
 let status = 'FAIL';
@@ -62,7 +63,7 @@ try {
   if (code !== 0 || !result.startsWith('PASS\n')) throw Error(`HOST_STREAM_FAILED: ${stage}`);
   status = 'PASS';
   for (const file of ['result.txt', 'stream-refresh.png', 'result-replaces-delta.png', 'approval-during-stream.png', 'cancel-stops-delta.png']) {
-    await fs.copyFile(path.join(paths.output, file), path.join(evidenceHost, file)).catch(() => {});
+    await fs.copyFile(path.join(paths.output, file), path.join(evidenceHost, file));
   }
   const evidenceValue = { schemaVersion: 'quallens.host-ui-evidence/1', generatedAt: new Date().toISOString(),
     result: status, method: 'synthetic-agent-task-host-ui',

@@ -3,6 +3,7 @@ import path from 'node:path';
 
 const root = process.cwd();
 const entries = [
+  'appgallery.mjs',
   'regression.mjs',
   'contracts.mjs',
   'repair.mjs',

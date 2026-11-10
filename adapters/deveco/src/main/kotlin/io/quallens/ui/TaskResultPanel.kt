@@ -69,6 +69,9 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     }
     private val badge = WorkbenchStyles.tag("")
     private val filters = JPanel(WrapLayout()).apply { isOpaque = false; name = "quallens.filters" }
+    private val noMatches = WorkbenchKit.label(WorkbenchText.text(
+        "当前筛选没有匹配项；切换到“全部”查看。", "No matches for this filter; switch to All."), 9.5f, false, WorkbenchStyles.tertiary)
+        .apply { isVisible = false; name = "quallens.result-no-match" }
     private val actions = JPanel(WrapLayout()).apply { isOpaque = false }
     private val resultTab = WorkbenchStyles.toggle(WorkbenchText.text("结果", "Results"), true).apply {
         name = "quallens.show-result"; addActionListener { showReport() }
@@ -218,7 +221,9 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         })
         val scan = WorkbenchScrollPanel().apply {
             name = "quallens.scan-content"; isOpaque = false; layout = BorderLayout(0, 10)
-            add(findings, BorderLayout.NORTH)
+            add(JPanel(BorderLayout(0, JBUI.scale(6))).apply {
+                isOpaque = false; add(findings, BorderLayout.NORTH); add(noMatches, BorderLayout.SOUTH)
+            }, BorderLayout.NORTH)
             add(JPanel(BorderLayout(0, 8)).apply {
                 isOpaque = false
                 add(WorkbenchSurface(5, outlined = false).apply {
@@ -302,7 +307,8 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
                 "${run.getAsJsonArray("findings").size()} findings collected\n"))
             append(WorkbenchText.localize(task.message))
         }
-        inputCard.isVisible = run != null; integrityCard.isVisible = run != null || task?.status == "failed"
+        inputCard.isVisible = task?.type != "agent" && run != null
+        integrityCard.isVisible = task?.type != "agent" && (run != null || task?.status == "failed")
         evidenceInput.text = run?.let {
             WorkbenchText.text(
                 "${it.getAsJsonArray("evidence").size()} 条 Evidence · 输入 ${it.get("inputHash").asString.take(12)}\n结果对应本次输入快照，输入变化后需重新检查。",
@@ -381,6 +387,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         changing = true
         val model = findings.model as DefaultListModel<FindingRow>
         model.clear(); model.addAll(view?.rows?.filter { category == "all" || it.category == category } ?: emptyList())
+        noMatches.isVisible = model.isEmpty() && !view?.rows.isNullOrEmpty()
         findings.selectedIndex = (0 until model.size).firstOrNull { model[it].id == selected } ?: -1
         changing = false
         renderDetail()

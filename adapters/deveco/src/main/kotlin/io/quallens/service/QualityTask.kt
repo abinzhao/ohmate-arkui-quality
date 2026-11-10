@@ -3,6 +3,7 @@ package io.quallens.service
 import com.google.gson.JsonObject
 import io.quallens.bridge.Protocol
 import java.util.concurrent.Future
+import java.util.concurrent.CompletableFuture
 
 /** 任务终态和交互状态由同一个任务持有，页面切换不影响其生命周期。 */
 class QualityTask(val label: String, val automatic: Boolean, val type: String = "scan", val archived: Boolean = false) {
@@ -25,15 +26,20 @@ class QualityTask(val label: String, val automatic: Boolean, val type: String = 
     @Volatile var usesProjectInputs = true
     @Volatile var conversation: JsonObject? = null
     @Volatile var crashInput: JsonObject? = null
+    @Volatile var appGalleryInput: JsonObject? = null
     @Volatile var runtimeResult: JsonObject? = null
     @Volatile var runtimeReport: RuntimeReport? = null
     @Volatile var approvalGuard: (() -> Boolean)? = null
     val interaction = SessionInteraction()
+    val acceptedInput = CompletableFuture<Unit>()
     val agentEvents: List<JsonObject> get() = interaction.events
     @Synchronized fun transition(next: String): Boolean {
         if (!Protocol.canTransition(status, next)) return false
         status = next
-        if (next !in setOf("queued", "running")) interaction.finish()
+        if (next !in setOf("queued", "running")) {
+            interaction.finish()
+            if (!acceptedInput.isDone) acceptedInput.completeExceptionally(IllegalStateException(message.ifBlank { "输入未确认接收，草稿已保留" }))
+        }
         return true
     }
     override fun toString() = "$label · $status${if (message.isEmpty()) "" else " · $message"}"

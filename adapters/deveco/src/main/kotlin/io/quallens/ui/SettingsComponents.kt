@@ -234,7 +234,7 @@ internal class SettingsSegmented(labels: List<String>, ids: List<String>, privat
     }
     init {
         isOpaque = false
-        layout = BoxLayout(this, BoxLayout.X_AXIS)
+        layout = GridLayout(1, labels.size.coerceAtLeast(1), JBUI.scale(4), 0)
         border = JBUI.Borders.empty(1)
         buttons.forEach(::add)
         buttons.firstOrNull()?.isSelected = true

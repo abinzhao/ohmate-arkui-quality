@@ -18,14 +18,13 @@ class EvolutionPanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
     }
     private val sources = JComboBox<String>().apply { name = "quallens.evolution-source"; minimumSize = Dimension(0, 28) }
     private var sourceReports = emptyList<JsonObject>()
-    private val kind = JComboBox(arrayOf("记忆 / Memory"))
     private val title = JBTextField().apply { name = "quallens.evolution-name" }
     private val trigger = JBTextField().apply { name = "quallens.evolution-trigger" }
     private val body = JBTextArea(5, 0).apply {
         name = "quallens.evolution-text"; lineWrap = true; wrapStyleWord = true
         accessibleContext.accessibleName = WorkbenchText.text("候选正文，留空使用原任务结论", "Candidate text, empty uses the source answer")
     }
-    private val detail = WorkbenchStyles.note("")
+    private val detail = WorkbenchStyles.note("").apply { name = "quallens.evolution-detail" }
     private val message = WorkbenchStyles.note("")
     private val loadingRow = WorkbenchLoading().apply { name = "quallens.evolution-loading" }
     private var enabled = false
@@ -59,23 +58,37 @@ class EvolutionPanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
             add(WorkbenchStyles.note(WorkbenchText.text(
                 "关闭后停止提取和使用候选，保留手写记忆。回放验证只读步骤能否复现；建议仍需人工判断。",
                 "Disabling stops candidate extraction and use; authored memory remains. Replay checks read-only reproducibility; advice still needs review.")))
-            add(field(WorkbenchText.text("来源任务", "Source task"), sources))
-            add(field(WorkbenchText.text("保存为", "Save as"), kind))
-            add(field(WorkbenchText.text("名称", "Name"), title))
-            add(field(WorkbenchText.text("何时使用", "When to use"), trigger))
-            add(field(WorkbenchText.text("建议正文 · 留空沿用结论", "Suggested text · Empty uses source answer"), JBScrollPane(body).apply {
-                preferredSize = Dimension(0, 100); horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
-            }))
+            add(Box.createVerticalStrut(JBUI.scale(16)))
+            add(SettingsSection(WorkbenchText.text("提炼工程经验", "Distill project guidance"),
+                WorkbenchText.text("明确适用问题，再预览候选内容与来源。", "Define the applicable question, then preview the candidate and its source.")))
+            add(SettingsCard().apply {
+                addRow(field(WorkbenchText.text("来源任务", "Source task"), sources))
+                addRow(field(WorkbenchText.text("名称", "Name"), title))
+                addRow(field(WorkbenchText.text("何时使用", "When to use"), trigger))
+                addRow(field(WorkbenchText.text("建议正文 · 留空沿用结论", "Suggested text · Empty uses source answer"), JBScrollPane(body).apply {
+                    preferredSize = Dimension(0, 100); horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
+                }))
+            })
             add(actions(extract))
+            add(Box.createVerticalStrut(JBUI.scale(16)))
+            add(SettingsSection(WorkbenchText.text("候选与版本", "Candidates and versions"),
+                WorkbenchText.text("仅采用来源有效且匹配本轮问题的启用版本；不会改变工具授权。",
+                    "Only active versions with valid sources matching the current question are used. Tool approvals stay unchanged.")))
             add(JBScrollPane(entries).apply {
                 preferredSize = Dimension(0, 150); minimumSize = Dimension(0, 80)
                 horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
             })
-            add(detail); add(actions(replay, activate, reject, withdraw))
+            add(SettingsCard().apply {
+                addRow(object : JPanel(BorderLayout()) {
+                    override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+                }.apply { isOpaque = false; border = JBUI.Borders.empty(12); add(detail) })
+            })
+            add(actions(replay, activate, reject, withdraw))
             components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
         }
         add(JBScrollPane(content).apply {
-            border = JBUI.Borders.empty(); horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
+            border = JBUI.Borders.empty(); isOpaque = false; viewport.isOpaque = false
+            horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
         }, BorderLayout.CENTER)
         add(JPanel(BorderLayout(0, 4)).apply {
             isOpaque = false
@@ -95,8 +108,9 @@ class EvolutionPanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
                 "${it.get("trigger").asString}\n${it.get("text").asString}\n" +
                     WorkbenchText.text("工具：", "Tools: ") + it.getAsJsonArray("requiredTools").joinToString { tool -> tool.asString } +
                     "\n" + WorkbenchText.text("回放：", "Replay: ") + (it.getAsJsonObject("replay")?.get("status")?.asString ?: "—") +
-                    "\n${it.getAsJsonObject("source").get("runId").asString}"
-            }.orEmpty()
+                    "\n" + WorkbenchText.text("来源任务：", "Source run: ") + it.getAsJsonObject("source").get("runId").asString +
+                    "\n" + WorkbenchText.text("工程身份：", "Project identity: ") + it.getAsJsonObject("environment")?.get("scope")?.asString.orEmpty()
+            } ?: WorkbenchText.text("暂无候选；从已完成对话预览一条工程经验。", "No candidates yet. Preview guidance from a completed conversation.")
             updateButtons()
         }
         sources.addActionListener { updateButtons() }
@@ -106,7 +120,7 @@ class EvolutionPanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
         override fun getMinimumSize() = Dimension(0, preferredSize.height)
     }.apply {
-        isOpaque = false; border = JBUI.Borders.empty(5, 0)
+        isOpaque = false; border = JBUI.Borders.empty(10, 12)
         add(WorkbenchStyles.note(label), BorderLayout.NORTH); add(component, BorderLayout.CENTER)
         component.accessibleContext.accessibleName = label
     }
@@ -135,7 +149,8 @@ class EvolutionPanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
         val selected = entries.selectedValue?.get("id")?.asString
         val model = entries.model as DefaultListModel<JsonObject>; model.clear()
         value.getAsJsonArray("candidates").forEach { model.addElement(it.asJsonObject) }
-        entries.selectedIndex = (0 until model.size()).firstOrNull { model[it].get("id").asString == selected } ?: -1
+        entries.selectedIndex = (0 until model.size()).firstOrNull { model[it].get("id").asString == selected }
+            ?: if (model.size() > 0) 0 else -1
         loading(false, WorkbenchText.text("${model.size()} 个候选 · 拒绝后相同建议不再提取", "${model.size()} candidates · Rejected suggestions remain suppressed"))
     }
     private fun updateButtons() {

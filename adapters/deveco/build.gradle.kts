@@ -21,6 +21,11 @@ val validation = sourceSets.create("validation") {
     compileClasspath += sourceSets.main.get().output.classesDirs + sdk
     runtimeClasspath += output + compileClasspath
 }
+tasks.register<JavaExec>("validateConversation") {
+    dependsOn(tasks.named(validation.classesTaskName))
+    classpath = validation.runtimeClasspath
+    mainClass.set("ConversationCheck")
+}
 tasks.register<JavaExec>("validateModelMigration") {
     dependsOn(tasks.named(validation.classesTaskName))
     classpath = validation.runtimeClasspath
@@ -101,7 +106,7 @@ val bundleCore = tasks.register<Exec>("bundleCore") {
     inputs.files(fileTree("../../packages") { include("**/src/**") }, file("../../scripts/build.mjs"), file("../../scripts/build-kit.mjs"), file("../../scripts/build-knowledge.mjs"),
         file("../../scripts/knowledge-sources.mjs"),
         file("../../scripts/build-heavy.mjs"), fileTree("../../packages/toolchain/resources/heavy") { include("**/*") },
-        fileTree("../../packages/core/resources") { include("**/*.json", "**/*.gz") },
+        fileTree("../../packages/core/resources") { include("**/*.json", "**/*.gz", "**/*.md") },
         file("../../scripts/restore.mjs"), file("../../package.json"), file("../../NOTICE"), file("../../LICENSE"),
         file("../../pnpm-lock.yaml"),
         fileTree("../../packages/QualLensDebugKit") {

@@ -81,11 +81,103 @@ public class NativeComponentsCheck {
             home.update("QualLensDebugKit", "entry", "API 26", "ready", java.util.List.of(recentTask));
             check("QualLensDebugKit".equals(((JTextArea) named(home, "quallens.home-project")).getText()), "home shows the project name");
             check(named(home, "quallens.home-report-recent-scan-1") instanceof AbstractButton, "home shows recent report rows");
-            // 首页不使用欢迎页/指引标签，四个主任务与最近报告是固定结构。
-            for (String name : new String[]{"quallens.home-check", "quallens.home-fault", "quallens.home-docs", "quallens.home-runtime"})
+            // 五个主任务与最近报告是固定结构。
+            for (String name : new String[]{"quallens.home-check", "quallens.home-fault", "quallens.home-docs", "quallens.home-runtime", "quallens.home-appgallery"})
                 check(named(home, name) instanceof AbstractButton, "home task entry missing: " + name);
             check(named(home, "quallens.home-scroll") instanceof JScrollPane, "home keeps one scrollable content column");
             check(named(home, "quallens.home-host-hint") != null, "home explains host-owned header and task lifetime");
+            var docs = new DocsPanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
+                symbol -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+            var catalogRun = com.google.gson.JsonParser.parseString("{\"taskType\":\"docs\",\"data\":{\"symbols\":[" +
+                "{\"id\":\"card\",\"name\":\"Card\",\"kind\":\"component\",\"file\":\"Card.ets\",\"parameters\":[]}," +
+                "{\"id\":\"format\",\"name\":\"format\",\"kind\":\"function\",\"file\":\"utils.ets\",\"parameters\":[]}]," +
+                "\"examples\":[{\"symbolId\":\"card\",\"status\":\"unverified\",\"text\":\"Card()\"}," +
+                "{\"symbolId\":\"format\",\"status\":\"passed\",\"text\":\"format()\"}]}}").getAsJsonObject();
+            docs.setReport(null, new ReportView(catalogRun, java.util.List.of(), "", "", java.util.List.of()));
+            check(named(docs, "quallens.docs-preview-card") instanceof JButton &&
+                named(docs, "quallens.docs-copy-format") instanceof JButton,
+                "component and method rows expose real preview and copy controls");
+            ((JToggleButton) named(docs, "quallens.docs-kind-function")).doClick(0);
+            check(named(docs, "quallens.docs-preview-card") == null &&
+                named(docs, "quallens.docs-preview-format") != null, "type filter shows only methods");
+            ((JToggleButton) named(docs, "quallens.docs-kind-all")).doClick(0);
+            check(named(docs, "quallens.docs-copy-card") != null, "clearing type filter restores both types");
+            var reviewForm = new AppGalleryFormPanel(input -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+            check(!reviewForm.getAiReview().isSelected(), "review does not implicitly enable AI");
+            reviewForm.getMetadata().setText("../outside.json");
+            try { reviewForm.input(); throw new AssertionError("external material accepted"); }
+            catch (IllegalArgumentException expected) { }
+            reviewForm.getMetadata().setText("review/metadata.json");
+            reviewForm.getScreenshots().setText("review/screens\nreview/one.png");
+            check(reviewForm.input().getAsJsonArray("screenshots").size() == 2, "material paths remain explicit");
+            reviewForm.update(false, false);
+            check(!reviewForm.getAiReview().isEnabled(), "unselected model cannot trigger AI review");
+            var reviewResult = new AppGalleryResultPanel(row -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
+                () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+            var riskJson = com.google.gson.JsonParser.parseString(
+                "{\"id\":\"privacy-risk\",\"ruleId\":\"AG-PR-02\",\"category\":\"compliance\",\"message\":\"权限缺场景\",\"confidence\":1," +
+                "\"compliance\":{\"dimension\":\"privacy\",\"clause\":\"隐私\",\"detector\":\"static\"}}").getAsJsonObject();
+            var reviewData = com.google.gson.JsonParser.parseString(
+                "{\"findings\":[],\"missing\":[\"人工待补\"],\"data\":{\"disclaimer\":\"仅供预检\",\"summary\":{\"blockers\":1,\"gaps\":1}," +
+                "\"ai\":{\"status\":\"disabled\"},\"dimensions\":[],\"checks\":[]}}").getAsJsonObject();
+            var riskRow = new FindingRow(riskJson, 1, "entry/module.json5:1");
+            reviewResult.setReport(null, new ReportView(reviewData, java.util.List.of(riskRow), "", "", java.util.List.of()));
+            reviewResult.getDimension().setSelectedIndex(5); reviewResult.getDetector().setSelectedIndex(1);
+            check(reviewResult.getFindings().getModel().getSize() == 1, "dimension and detector filters retain applicable risk");
+            reviewResult.getDimension().setSelectedIndex(1);
+            check(reviewResult.getFindings().getModel().getSize() == 0, "other dimension hides privacy risk");
+            check(named(reviewResult, "quallens.appgallery-category") instanceof JComboBox,
+                "review exposes three result categories");
+            var directedData = com.google.gson.JsonParser.parseString(
+                "{\"findings\":[],\"missing\":[],\"data\":{\"disclaimer\":\"仅供预检\",\"summary\":{\"triggeredRules\":3}," +
+                "\"ai\":{\"status\":\"disabled\"},\"dimensions\":[],\"checks\":[],\"results\":{" +
+                "\"compliant\":[{\"checkId\":\"AG-PR-02:declaration\",\"ruleId\":\"AG-PR-02\",\"title\":\"权限声明\"," +
+                "\"dimension\":\"privacy\",\"detector\":\"static\",\"certainty\":\"confirmed\",\"reason\":\"权限配置匹配\"," +
+                "\"suggestion\":\"继续核验实际使用\",\"evidenceRefs\":[\"module.json5\"],\"findingIds\":[]}]," +
+                "\"nonCompliant\":[{\"checkId\":\"AG-PR-04:consent-text\",\"ruleId\":\"AG-PR-04\",\"title\":\"默认同意候选\"," +
+                "\"dimension\":\"privacy\",\"detector\":\"heuristic\",\"certainty\":\"candidate\",\"reason\":\"登录即同意\"," +
+                "\"suggestion\":\"复核同意操作\",\"evidenceRefs\":[\"Login.ets\"],\"findingIds\":[]}]," +
+                "\"missing\":[{\"checkId\":\"AG-UR-07:support-text\",\"ruleId\":\"AG-UR-07\",\"title\":\"客服方式\"," +
+                "\"dimension\":\"user-rights\",\"detector\":\"heuristic\",\"certainty\":\"unverified\",\"reason\":\"支付缺少客服线索\"," +
+                "\"suggestion\":\"补充客服方式\",\"evidenceRefs\":[\"Pay.ets\"],\"findingIds\":[]}]}}}").getAsJsonObject();
+            reviewResult.getDimension().setSelectedIndex(0); reviewResult.getDetector().setSelectedIndex(0);
+            reviewResult.setReport(null, new ReportView(directedData, java.util.List.of(), "", "", java.util.List.of()));
+            var reviewCategory = (JComboBox<?>) named(reviewResult, "quallens.appgallery-category");
+            check(reviewResult.getFindings().getModel().getSize() == 3, "all triggered items visible");
+            reviewCategory.setSelectedIndex(2);
+            check(reviewResult.getFindings().getModel().getSize() == 1, "missing category is independent from findings");
+            check(((JTextArea) named(reviewResult, "quallens.appgallery-item-detail")).getText().contains("补充客服方式"),
+                "selected missing item shows a concrete fix");
+            reviewCategory.setSelectedIndex(3);
+            check(reviewResult.getFindings().getModel().getSize() == 1, "compliant category retains scoped checks");
+            reviewCategory.setSelectedIndex(0);
+            reviewResult.getSearch().setText("Pay.ets");
+            check(reviewResult.getFindings().getModel().getSize() == 1, "search resolves evidence files");
+            reviewResult.getSearch().setText("no-matching-review-item");
+            check(reviewResult.getFindings().getModel().getSize() == 0, "search has an explicit empty state");
+            reviewResult.getSearch().setText("");
+            check(reviewResult.getFindings().getModel().getSize() == 3, "clearing search restores results");
+            var missingItems = directedData.getAsJsonObject("data").getAsJsonObject("results").getAsJsonArray("missing");
+            var template = missingItems.get(0).getAsJsonObject().deepCopy();
+            for (int index = 1; index < 25; index++) {
+                var item = template.deepCopy(); item.addProperty("checkId", "review-" + index); missingItems.add(item);
+            }
+            reviewResult.setReport(null, new ReportView(directedData, java.util.List.of(), "", "", java.util.List.of()));
+            check(reviewResult.getFindings().getModel().getSize() == 5, "long review starts with a short batch beside its explanation");
+            ((AbstractButton) named(reviewResult, "quallens.appgallery-more")).doClick();
+            check(reviewResult.getFindings().getModel().getSize() == 25, "show more reveals the next batch");
+            ((AbstractButton) named(reviewResult, "quallens.appgallery-more")).doClick();
+            check(reviewResult.getFindings().getModel().getSize() == 27, "show more retains all result categories");
+            reviewCategory.setSelectedIndex(2);
+            check(reviewResult.getFindings().getModel().getSize() == 5, "changing category resets the batch");
+            for (String textName : new String[]{"quallens.appgallery-summary", "quallens.appgallery-item-title", "quallens.appgallery-item-detail"}) {
+                var text = (JTextArea) named(reviewResult, textName);
+                check(((javax.swing.text.DefaultCaret) text.getCaret()).getUpdatePolicy() ==
+                    javax.swing.text.DefaultCaret.NEVER_UPDATE, "report text does not move the viewport automatically");
+            }
+            missingItems.asList().subList(1, missingItems.size()).clear();
+            reviewResult.setReport(null, new ReportView(directedData, java.util.List.of(), "", "", java.util.List.of()));
+            reviewCategory.setSelectedIndex(0);
             var sends = new AtomicInteger(); var stops = new AtomicInteger(); var scopes = new AtomicInteger();
             var composer = new ComposerPanel(() -> { sends.incrementAndGet(); return kotlin.Unit.INSTANCE; },
                 (query, done) -> { done.invoke(java.util.List.of()); return kotlin.Unit.INSTANCE; },
@@ -111,10 +203,13 @@ public class NativeComponentsCheck {
                 composer.update(false, "", options, false, false);
                 check(!composer.getSend().isEnabled(), "empty draft cannot send");
                 composer.getCommand().setText("用户问题");
-                composer.choose("/ask");
+                composer.choose("/appgallery");
                 check(composer.getCommand().getText().equals("用户问题"), "choosing task preserves typed draft");
-                check(composer.submissionText().equals("/ask 用户问题"), "command chip belongs to draft");
-                composer.clearDraft(); composer.update(true, "running", options, true, false);
+                check(composer.submissionText().equals("/appgallery 用户问题"), "command chip belongs to draft");
+                composer.showError("已有对话在后台运行");
+                composer.clearDraft();
+                check(!named(composer, "quallens.command-error").isVisible(), "successful draft reset clears obsolete input warnings");
+                composer.update(true, "running", options, true, false);
                 composer.getCommand().setText("补充要求"); composer.getSend().doClick(0);
                 check(sends.get() == 1 && stops.get() == 0, "send supplements rather than cancelling");
                 composer.getStop().doClick(0); check(stops.get() == 1, "stop remains independently available");
@@ -134,6 +229,10 @@ public class NativeComponentsCheck {
                 check(!"quallens.accept".equals(shift), "Shift+Enter retains native line break action");
                 composer.clearDraft();
                 composer.showReference("entry/src/main/ets/pages/VeryLongPageName.ets", "文件", "长文件路径");
+                composer.getCommand().setText("询问 @同事");
+                composer.getCommand().append(" 的事情");
+                check("entry/src/main/ets/pages/VeryLongPageName.ets".equals(composer.getSelectedFile()),
+                    "unbound mention edits must not remove an explicitly selected file");
                 composer.getCommand().setText("核对当前页面的状态与布局");
                 options.getModels().add(new QualLensPreferences.ModelOptions("local", "DeepSeek 推理模型 · deepseek-reasoner", "http://127.0.0.1:11434/v1", "local"));
                 options.setActiveModelId("local");
@@ -223,13 +322,13 @@ public class NativeComponentsCheck {
                 snapshot.addProperty("prompt", "检查页面");
                 chat.setConversation(snapshot);
                 conversation.update(chat, true);
-                var chatHistory = readable(((JEditorPane) named(conversation, "quallens.conversation-history")).getText());
+                var chatHistory = readable(((JEditorPane) named(conversation, "quallens.conversation-context")).getText());
                 check(chatHistory.contains("本地模型 A") &&
                     chatHistory.contains(WorkbenchText.INSTANCE.text("OpenAI 兼容 · 本地", "OpenAI-compatible · local")) &&
                     chatHistory.contains(WorkbenchText.INSTANCE.text("配置版本 7", "Config revision 7")),
-                    "conversation header shows the active model, provider kind and config revision");
+                    "expandable context keeps the active model, provider kind and config revision");
                 var chatAnswer = readable(((JEditorPane) named(conversation, "quallens.conversation-answer")).getText());
-                check(chatAnswer.contains("QualLens · 本地模型 A"), "answer bubble is attributed to the active model");
+                check(!chatAnswer.contains("QualLens · 本地模型 A"), "answer follows the reference without an author label");
                 var ruleTask = new io.quallens.service.QualityTask("rules", false, "agent", false);
                 ruleTask.transition("running");
                 var ruleSnapshot = new com.google.gson.JsonObject();
@@ -237,9 +336,9 @@ public class NativeComponentsCheck {
                 ruleSnapshot.addProperty("prompt", "检查页面");
                 ruleTask.setConversation(ruleSnapshot);
                 conversation.update(ruleTask, true);
-                check(readable(((JEditorPane) named(conversation, "quallens.conversation-history")).getText()).contains(
-                    WorkbenchText.INSTANCE.text("未配置模型 · 规则分析", "No model · rule analysis")),
-                    "conversation without a provider states the rule-analysis fallback");
+                check(readable(((JEditorPane) named(conversation, "quallens.conversation-context")).getText()).contains(
+                    WorkbenchText.INSTANCE.text("未配置模型", "No model configured")),
+                    "conversation without a provider does not imply a model reply");
                 var queries = new java.util.ArrayList<com.google.gson.JsonObject>();
                 var knowledge = new KnowledgePanel(request -> { queries.add(request); return kotlin.Unit.INSTANCE; });
                 knowledge.getQuery().setText("ArkTS");
@@ -326,6 +425,17 @@ public class NativeComponentsCheck {
                 settings.setContextStatus(com.google.gson.JsonParser.parseString(
                     "{\"contexts\":{\"memory\":{\"status\":\"needs-review\",\"reasons\":[\"sdk\"],\"metadata\":null}}}").getAsJsonObject());
                 preferences.load(settings); selectSection(preferences, "quallens.settings-memory-summary");
+                check(named(preferences, "quallens.settings-deepseek-add") == null, "all providers use the same model management entry");
+                check(named(preferences, "quallens.settings-context-sources") instanceof JTextArea,
+                    "memory exposes bounded project context sources");
+                preferences.updateLearnings(com.google.gson.JsonParser.parseString(
+                    "{\"runs\":1,\"rules\":[{\"ruleId\":\"RULE-1\",\"count\":2,\"reports\":1,\"message\":\"先检查来源\"}]," +
+                    "\"sources\":[{\"runId\":\"observed-run\",\"createdAt\":\"2026-11-10\",\"taskType\":\"scan\"," +
+                    "\"historical\":false,\"stale\":true,\"files\":[\"Page.ets\"],\"ruleIds\":[\"RULE-1\"]}]}").getAsJsonObject());
+                check(named(preferences, "quallens.settings-learning-observed-run") != null, "each learning preserves its source identity");
+                ((JTextField) named(preferences, "quallens.settings-learnings-search")).setText("unrelated");
+                check(named(preferences, "quallens.settings-learning-observed-run") == null, "learning search filters the visible source records");
+                ((JTextField) named(preferences, "quallens.settings-learnings-search")).setText("");
                 var summary = (JTextArea) named(preferences, "quallens.settings-memory-summary");
                 check(summary.getText().contains("保留工程记忆") && summary.getText().contains("sdk"),
                     "stale memory remains visible with reason");
@@ -354,6 +464,22 @@ public class NativeComponentsCheck {
                 check(rulesSummary.contains("1 条规则") || rulesSummary.contains("1 rules"),
                     "project rule count remains visible after saving");
                 check(named(preferences, "quallens.settings-evolution") instanceof JButton, "memory offers candidate lifecycle entry");
+                var referenceConversation = new ConversationPanel();
+                var conversationTask = new QualityTask("chat", false, "agent", false);
+                conversationTask.setStatus("completed");
+                conversationTask.setResult(com.google.gson.JsonParser.parseString(
+                    "{\"startedAt\":\"2026-11-10T10:00:00Z\",\"finishedAt\":\"2026-11-10T10:00:05Z\"," +
+                    "\"data\":{\"history\":[],\"prompt\":\"测试圆角气泡\",\"answer\":\"# 结论先行\\n\\n正文与 `code`\\n\\n> 引用\"}}").getAsJsonObject());
+                referenceConversation.update(conversationTask, true);
+                check(named(referenceConversation, "quallens.conversation-user-bubble") instanceof WorkbenchSurface,
+                    "user bubble is a native rounded surface");
+                check(!(named(referenceConversation, "quallens.conversation-answer-surface") instanceof WorkbenchSurface),
+                    "assistant answer has no card background");
+                check(((JButton) named(referenceConversation, "quallens.conversation-expand")).getText().contains("5"),
+                    "completion status uses actual report timing");
+                referenceConversation.setSize(460, 500); layout(referenceConversation);
+                var bubble = named(referenceConversation, "quallens.conversation-user-bubble");
+                check(bubble.getWidth() > 0 && bubble.getWidth() <= 340, "user bubble fits the reference width ratio: " + bubble.getWidth());
                 var evolution = new EvolutionPanel(request -> { queries.add(request); return kotlin.Unit.INSTANCE; });
                 evolution.showCatalog(com.google.gson.JsonParser.parseString(
                     "{\"enabled\":true,\"candidates\":[{\"id\":\"candidate\",\"name\":\"检查来源\",\"version\":0,\"status\":\"pending\"," +
@@ -529,7 +655,7 @@ public class NativeComponentsCheck {
                 preferences.idle();
                 check(!named(preferences, "quallens.settings-loading").isVisible(), "settings hides the loading state when idle");
                 var layoutPages = new java.util.ArrayList<JComponent>(java.util.List.of(
-                    knowledge, tools, preferences, evolution, documents,
+                    knowledge, tools, preferences, evolution, documents, reviewForm, reviewResult,
                     home, checkForm, checkRunning, checkResult, checkDetail, faultForm, faultRunning, faultResult,
                     docsCatalog, docDetail, runtimePanel, historyPanel));
                 for (var page : layoutPages) {

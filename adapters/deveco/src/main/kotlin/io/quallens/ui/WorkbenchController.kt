@@ -51,7 +51,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     private var projection: Future<*>? = null
     private var generation = 0L
     private var disposed = false
-    private val previews: DocumentPreviewController = DocumentPreviewController(project, service, panel.documents)
+    private val previews: DocumentPreviewController = DocumentPreviewController(project, service, panel.documents, panel.docs::previewState)
     private val runtimePages: RuntimePagesController = RuntimePagesController(service, panel,
         { label, payload -> launch { service.runRuntime(label, payload) } }, ::runRuntimeInline)
     private val crashSources = CrashSourceController(project, service, panel,
@@ -60,6 +60,8 @@ class WorkbenchController(private val project: Project) : Disposable {
     }
     private var kitContextTask: QualityTask? = null
     private var checkScope = "project"
+    /** 会话内保留用户上次选择的范围；仅首次进入或修改默认值时回到偏好。 */
+    private var checkScopeExplicit = false
     private var faultPath: String? = null
     private var faultKind = ""
     private var faultSize = 0L
@@ -78,6 +80,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     private val notifiedTasks = mutableSetOf<String>()
     fun initialize() {
         subscription = service.subscribe(::refresh)
+        panel.preferences.onViewDefaultRules = { runtimePages.loadRulesDefault() }
         project.messageBus.connect(this).subscribe(LafManagerListener.TOPIC, LafManagerListener {
             if (!disposed) { panel.themeChanged() }
         })
@@ -94,11 +97,15 @@ class WorkbenchController(private val project: Project) : Disposable {
         else panel.showError(message)
     }
     private fun safe(action: () -> Unit) {
-        runCatching(action).onFailure { showError(WorkbenchText.localize(it.message ?: "操作失败")) }
+        runCatching(action).onFailure {
+            // 用户主动取消不是失败；避免把取消显示成“操作失败”。
+            if (it is java.util.concurrent.CancellationException || it is InterruptedException) return@onFailure
+            showError(WorkbenchText.localize(it.message ?: "操作失败"))
+        }
     }
     fun newTask() {
         if (!leaveSettings()) return
-        state.select(null); reference = null; evidenceReference = null
+        state.select(null); state.selectConversation(null); reference = null; evidenceReference = null
         fileLoadGeneration++; fileLoad?.cancel(true)
         panel.composer.clearDraft()
         panel.showError("")
@@ -108,8 +115,9 @@ class WorkbenchController(private val project: Project) : Disposable {
         when (command) {
             "check" -> openCheckForm()
             "fault" -> openFaultForm()
+            "appgallery" -> openAppGalleryForm()
             "docs" -> showDocuments()
-            "runtime" -> { panel.showPage("runtime"); refresh() }
+            "runtime" -> { panel.showPage("runtime"); refresh(); refreshRuntimeDevices() }
             "deep", "governance" -> {
                 settingsTool("runtime-tools")
                 panel.runtimeTools.category(if (command == "deep") 0 else 1)
@@ -119,7 +127,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     }
     fun openCheckForm() {
         if (!leaveSettings()) return
-        checkScope = service.uiState().defaultScope
+        if (!checkScopeExplicit) checkScope = service.uiState().defaultScope
         panel.showPage("check-form")
         refresh()
     }
@@ -127,6 +135,20 @@ class WorkbenchController(private val project: Project) : Disposable {
         if (!leaveSettings()) return
         panel.showPage("fault-form")
         refresh()
+    }
+    fun openAppGalleryForm() {
+        if (!leaveSettings()) return
+        panel.showPage("appgallery-form"); refresh()
+    }
+    fun startAppGallery(input: JsonObject) = safe {
+        launch("appgallery") { service.runTask(WorkbenchText.text("上架审核", "AppGallery review"), "appgallery", input) }
+    }
+    fun appGalleryRules() = safe {
+        // 审核规则不是知识条目；先切到知识页，再把规则目录投影为可读内容。
+        panel.showPage("knowledge")
+        runtimePages.query(JsonObject().apply {
+            addProperty("operation", "appgallery.rules"); addProperty("offset", 0); addProperty("limit", 49)
+        })
     }
     fun selectTask(task: QualityTask) {
         if (!leaveSettings()) return
@@ -137,6 +159,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     private fun taskKind(task: QualityTask?): String? = when (task?.type) {
         "scan", "governance" -> "check"
         "crash" -> "fault"
+            "appgallery" -> "appgallery"
         "docs" -> "docs"
         else -> null
     }
@@ -145,6 +168,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         return when (taskKind(task)) {
             "check" -> if (running) "check-running" else "check-result"
             "fault" -> if (running) "fault-running" else "fault-result"
+            "appgallery" -> if (running) "appgallery-running" else "appgallery-result"
             "docs" -> if (panel.page == "documents") "documents" else if (running) "docs-running" else "docs"
             else -> "result"
         }
@@ -190,6 +214,11 @@ class WorkbenchController(private val project: Project) : Disposable {
     }
     /** 兼容旧入口：不再存在独立的“完整设置”页面。 */
     fun openFullSettings() = showSettings()
+    /** 首页恢复入口：直接打开设置·工具，定位 Node/CLI 与依赖状态。 */
+    fun openDiagnostics() = safe {
+        showSettings()
+        if (panel.page == "settings") panel.preferences.showSection("tools")
+    }
     /** 只读工程经验摘要；分析任务完成后由后台自动更新。Core 不可用时保持空态，不显示额外错误。 */
     fun loadLearnings() {
         panel.preferences.learningsLoading()
@@ -228,6 +257,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         ui.defaultScope = scope
         service.updateUi(ui)
         checkScope = scope
+        checkScopeExplicit = false
         refresh()
     }
     fun setReportRetention(days: Int) = safe {
@@ -313,9 +343,9 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun discoverTools() { service.discoverTools(panel.preferences.node.text.trim()) }
     fun settingsTool(action: String) = safe {
         when (action) {
-            "environment-check" -> launch { service.runRuntime("诊断依赖详情", JsonObject().apply {
+            "environment-check" -> runRuntimeInline("诊断依赖详情", JsonObject().apply {
                 addProperty("operation", "toolchain.execute"); addProperty("toolId", "toolchain.environment")
-            }) }
+            })
             "environment-install", "environment-offline" -> configureEnvironment(action == "environment-offline")
             "environment-cancel" -> service.cancelEnvironment()
             "knowledge", "runtime-tools" -> if (leaveSettings()) runtimePages.open(action)
@@ -328,6 +358,11 @@ class WorkbenchController(private val project: Project) : Disposable {
                 addProperty("revision", QualLensPreferences.get(project).state.revision)
             })
             "context", "integration", "build" -> dispatch(action)
+            "appgallery-config" -> {
+                val file = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(Path.of(projectPath, "quallens.config.json5"))
+                    ?: error("请在工程根创建 quallens.config.json5 的 appgallery 配置；本轮材料也可直接在上架审核表单选择")
+                FileEditorManager.getInstance(project).openFile(file, true)
+            }
             "product" -> chooseProduct()
             "sync" -> launch { service.syncProject() }
             "recover", "remove" -> launch { service.previewIntegration(action) }
@@ -431,8 +466,12 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun runtimeQuery(payload: JsonObject): Unit = safe { runtimePages.query(payload) }
     fun inspectProject() = safe { dispatch("context") }
     fun selectModel(id: String): Unit = safe { service.selectModel(id).whenComplete { _, failure ->
-        if (failure != null) panel.composer.showError(WorkbenchText.text("模型选择未保存，请检查配置后重试。", "Model selection was not saved. Check settings and retry."))
-        refresh()
+        ApplicationManager.getApplication().invokeLater {
+            if (!disposed) {
+                panel.composer.showError(if (failure != null) WorkbenchText.text("模型选择未保存，请检查配置后重试。", "Model selection was not saved. Check settings and retry.") else null)
+                refresh()
+            }
+        }
     } }
     fun selectProduct(name: String) = safe {
         when (name) {
@@ -599,9 +638,16 @@ class WorkbenchController(private val project: Project) : Disposable {
         }
     }
     fun submit() = safe {
+        require(!service.modelSelectionPending()) { "模型选择正在保存，请稍后发送；草稿已保留" }
+        val backgroundAgent = service.tasks.firstOrNull { !it.archived && it.type == "agent" && it.status in setOf("queued", "running") }
+        if (backgroundAgent != null && backgroundAgent !== state.selectedTask) {
+            selectTask(backgroundAgent)
+            error("已有对话在后台运行，已返回当前对话；可补充文字或停止后重发，草稿已保留")
+        }
         if (state.active) {
             val task = state.selectedTask!!
             require(task.type == "agent") { "当前任务仍在执行，可停止后重新发送" }
+            require(task.acceptedInput.isDone && !task.acceptedInput.isCompletedExceptionally) { "正在准备输入，请等待接收确认；草稿已保留" }
             require(panel.composer.selectedFile == null && evidenceReference == null &&
                 panel.composer.attachment == null && !panel.composer.submissionText().startsWith('/')) {
                 "运行中支持文字补充；文件、命令与证据请在下一轮发送"
@@ -622,7 +668,7 @@ class WorkbenchController(private val project: Project) : Disposable {
                 service.lastResult?.get("runId")?.asString == ref.first) { "Evidence 引用已失效，请重新选择或移除引用" }
         }
         val command = panel.composer.submissionText()
-        val parsed = TaskCommand.parse(command)
+        val parsed = TaskCommand.parseDraft(command, panel.composer.selectedFile)
         if (parsed.file != null) {
             require(reference?.identity?.relative == parsed.file) { "请用 @ 候选选择文件，等待引用加载完成" }
             validateFile(reference!!)
@@ -631,15 +677,7 @@ class WorkbenchController(private val project: Project) : Disposable {
             "cancel" -> state.selectedTask?.let(service::cancel) ?: error("请选择需要取消的任务")
             "retry" -> retryTask()
             "agent" -> {
-                // 普通描述先进入对应任务表单；显式 /ask 才发起对话分析。
-                val text = parsed.prompt
-                panel.composer.clearDraft()
-                when {
-                    Regex("崩溃|crash|闪退|异常|fault|freeze|卡死|泄漏|heap|fd", RegexOption.IGNORE_CASE).containsMatchIn(text) ->
-                        openFaultForm()
-                    Regex("文档|契约|示例|组件", RegexOption.IGNORE_CASE).containsMatchIn(text) -> showDocuments()
-                    else -> openCheckForm()
-                }
+                sendConversation(parsed.prompt)
             }
             else -> dispatch(action)
         }
@@ -650,6 +688,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     /** 检查范围：当前文件 / 全工程 / 未提交变更；三者进入同一结果合同。 */
     fun startCheck(scope: String) = safe {
         checkScope = scope
+        checkScopeExplicit = true
         when (scope) {
             "file" -> {
                 val ref = reference ?: captureFile()
@@ -688,13 +727,14 @@ class WorkbenchController(private val project: Project) : Disposable {
             append("【${row.id}】").append(WorkbenchText.finding(finding, "message")).append("\n")
             append(WorkbenchText.text("位置：", "Location: ")).append(row.location).append("\n")
             append(WorkbenchText.text("建议：", "Suggestion: ")).append(WorkbenchText.finding(finding, "suggestion")).append("\n")
+            finding.getAsJsonObject("compliance")?.let { append("来源：${it.get("sourceUrl").asString}\n证据边界：${it.get("evidenceBoundary").asString}\n") }
             append(WorkbenchText.text("复验：修改后重扫当前文件，确认规则不再命中。", "Verify: rescan the current file and confirm the rule no longer matches."))
         })
     }
     fun addFindingContext(row: FindingRow) = safe {
         runCatching { referenceFile(row.finding.get("file").asString) }
         panel.composer.setDraft(WorkbenchText.text("查看 ${row.id} 的建议与复验", "Review ${row.id} suggestions and verification"))
-        panel.showPage("check-result")
+        panel.showPage(if (row.category == "compliance") "appgallery-result" else "check-result")
         panel.composer.command.requestFocusInWindow()
     }
     /** 用已配置模型解释单个问题；明确区分本地规则结论与模型解释，不把模型输出写成新证据。 */
@@ -811,6 +851,41 @@ class WorkbenchController(private val project: Project) : Disposable {
         panel.runtimeTools.select("device.logs")
         refresh()
     }
+    private var deviceRequest: io.quallens.bridge.BridgeRequest? = null
+    private var deviceLoading = false
+    /** 运行页按需查询真实设备；不创建任务历史，也不伪造连接状态。 */
+    fun refreshRuntimeDevices() = safe {
+        if (deviceLoading) return@safe
+        deviceLoading = true
+        panel.runtime.setDevices(emptyList(), loading = true)
+        deviceRequest?.let { service.bridge.cancel(it.id) }
+        val request = service.bridge.request("runtime", JsonObject().apply {
+            addProperty("operation", "toolchain.execute"); addProperty("toolId", "device.list")
+        })
+        deviceRequest = request
+        request.result.orTimeout(45, TimeUnit.SECONDS).whenComplete { result, failure ->
+            ApplicationManager.getApplication().invokeLater {
+                if (disposed) return@invokeLater
+                deviceLoading = false; deviceRequest = null
+                val tool = result?.getAsJsonObject("toolResult")
+                val devices = tool?.getAsJsonObject("data")?.getAsJsonArray("devices")
+                if (failure != null || tool == null || tool.get("status")?.asString == "failed") {
+                    val message = tool?.getAsJsonObject("error")?.get("message")?.asString
+                        ?: failure?.cause?.message ?: failure?.message ?: WorkbenchText.text("设备查询失败", "Device query failed")
+                    panel.runtime.setDevices(emptyList(), message.take(200))
+                } else {
+                    panel.runtime.setDevices(devices?.mapNotNull { item ->
+                        val device = item.asJsonObject
+                        val name = device.get("name")?.asString ?: return@mapNotNull null
+                        val kind = if (device.get("kind")?.asString == "emulator")
+                            WorkbenchText.text("模拟器", "Emulator") else WorkbenchText.text("真机", "Phone")
+                        "$name · $kind"
+                    }.orEmpty())
+                }
+                refresh()
+            }
+        }
+    }
     fun decide(task: QualityTask, approvalId: String, allow: Boolean) = safe {
         service.decide(task, approvalId, allow).whenComplete { _, failure ->
             ApplicationManager.getApplication().invokeLater {
@@ -830,21 +905,11 @@ class WorkbenchController(private val project: Project) : Disposable {
         }.orEmpty()
         val completePrompt = prompt + referencedEvidence + panel.composer.attachment?.prompt().orEmpty()
         require(completePrompt.length <= 16000) { "问题和所选上下文合计超过16000字符，请缩小范围；草稿已保留" }
-        val previous = state.report?.takeIf { it.get("taskType")?.asString == "agent" }?.getAsJsonObject("data")
-        val history = JsonArray()
-        previous?.getAsJsonArray("history")?.forEach { history.add(it.deepCopy()) }
-        if (previous != null) {
-            listOf("user" to "prompt", "assistant" to "answer").forEach { (role, key) ->
-                previous.get(key)?.asString?.takeIf { it.isNotBlank() }?.let { text ->
-                    history.add(JsonObject().apply { addProperty("role", role); addProperty("content", text.take(8000)) })
-                }
-            }
-        }
-        while (history.size() > 10 || history.toString().length > 24000) history.remove(0)
+        val history = state.conversationHistory()
         val input = JsonObject().apply {
             addProperty("prompt", completePrompt); add("history", history)
             add("snapshots", JsonArray().apply {
-                reference?.let { ref ->
+                reference?.takeIf { panel.composer.selectedFile == it.identity.relative }?.let { ref ->
                     validateFile(ref)
                     val document = FileDocumentManager.getInstance().getCachedDocument(ref.file) ?: error("引用文档已关闭")
                     add(JsonObject().apply {
@@ -854,9 +919,20 @@ class WorkbenchController(private val project: Project) : Disposable {
                 }
             })
         }
-        launch { service.runTask(WorkbenchText.text("对话分析", "Conversation"), "agent", input) }
-        reference = null; evidenceReference = null; fileLoadGeneration++; fileLoad?.cancel(true)
-        panel.composer.clearDraft()
+        val revision = panel.composer.draftRevision
+        val task = service.runTask(WorkbenchText.text("对话分析", "Conversation"), "agent", input) ?: return
+        retries[task] = { service.runTask(WorkbenchText.text("对话分析", "Conversation"), "agent", input) }
+        selectTask(task)
+        task.acceptedInput.whenComplete { _, failure ->
+            ApplicationManager.getApplication().invokeLater {
+                if (disposed) return@invokeLater
+                if (failure == null && state.conversationTask === task && panel.composer.draftRevision == revision) {
+                    reference = null; evidenceReference = null; fileLoadGeneration++; fileLoad?.cancel(true)
+                    panel.composer.clearDraft()
+                } else if (failure != null) panel.composer.showError(failure.message ?: "输入未接收，草稿已保留")
+                refresh()
+            }
+        }
     }
     private fun launch(kind: String? = null, action: () -> QualityTask?) {
         val task = action() ?: return
@@ -866,6 +942,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     }
     private fun dispatch(action: String) {
         when (action) {
+            "appgallery" -> openAppGalleryForm()
             "scan-current" -> {
                 val ref = reference ?: captureFile()
                 require(ref.file.extension in setOf("ets", "ts")) { "当前文件扫描支持 .ets / .ts；请重新选择文件" }
@@ -933,16 +1010,29 @@ class WorkbenchController(private val project: Project) : Disposable {
     }
     fun supportMenu(anchor: JComponent) {
         val menu = JPopupMenu()
-        fun item(label: String, id: String, action: () -> Unit) {
+        supportItems({ label, id, action ->
             menu.add(JMenuItem(WorkbenchText.localize(label)).apply { name = id; addActionListener { safe(action) } })
-        }
-        fun group(label: String) {
+        }, { label ->
+            if (menu.componentCount > 0) menu.addSeparator()
             menu.add(JMenuItem(WorkbenchText.localize(label)).apply { isEnabled = false })
-        }
+        })
+        menu.show(anchor, 0, -menu.preferredSize.height)
+    }
+    /** 更多能力并入宿主唯一选项菜单，保留宿主停靠、移动与显示选项。 */
+    fun supportActions() = com.intellij.openapi.actionSystem.DefaultActionGroup().apply {
+        supportItems({ label, _, action ->
+            add(object : com.intellij.openapi.project.DumbAwareAction(WorkbenchText.localize(label)) {
+                override fun actionPerformed(e: com.intellij.openapi.actionSystem.AnActionEvent) = safe(action)
+            }.apply {
+                // 英文连接词 & 是正文，不能被宿主解释为菜单助记键。
+                templatePresentation.setText(WorkbenchText.localize(label), false)
+            })
+        }, { label -> addSeparator(WorkbenchText.localize(label)) })
+    }
+    private fun supportItems(item: (String, String, () -> Unit) -> Unit, group: (String) -> Unit) {
         group("查看")
         item("分析与工具", "quallens.more-tools") { settingsTool("runtime-tools") }
         item("改进候选", "quallens.more-evolution") { settingsTool("evolution") }
-        menu.addSeparator()
         group("工程接入")
         item("工程配置", "quallens.context") { dispatch("context") }
         item(WorkbenchText.text("质量与 Kit 接入", "Quality & Kit integration"), "quallens.integration") { dispatch("integration") }
@@ -951,13 +1041,11 @@ class WorkbenchController(private val project: Project) : Disposable {
         item("恢复接入", "quallens.integration-recover") { launch { service.previewIntegration("recover") } }
         item("依赖同步", "quallens.sync") { launch { service.syncProject() } }
         item("导出接入包", "quallens.bundle") { exportBundle() }
-        menu.addSeparator()
         group("会话")
         item("当前结果", "quallens.current-result") {
             service.tasks.lastOrNull { !it.automatic && !it.archived }?.let(::selectTask) ?: newTask()
         }
         item("重连 Core", "quallens.reconnect") { service.bridge.retry(); refresh() }
-        menu.show(anchor, 0, -menu.preferredSize.height)
     }
     /** 分析范围菜单：当前工程与产品，检查工程配置后才能切换产品。 */
     fun projectMenu(anchor: JComponent) {
@@ -1087,7 +1175,11 @@ class WorkbenchController(private val project: Project) : Disposable {
             }
         } ?: error("没有可导出的报告")
         val data = run.getAsJsonObject("data")
-        exporter.exportRun(run, if (data?.has("html") == true) arrayOf("json", "md", "html") else arrayOf("json", "md"))
+        exporter.exportRun(run, when {
+            run.get("taskType")?.asString == "appgallery" -> arrayOf("json", "md", "sarif", "checklist")
+            data?.has("html") == true -> arrayOf("json", "md", "html")
+            else -> arrayOf("json", "md")
+        })
     }
     /** 文档页导出静态站点、机器清单与 Markdown，三者来自同一份文档报告。 */
     fun exportDocuments(run: JsonObject) = safe { exporter.exportDocuments(run) }
@@ -1141,7 +1233,8 @@ class WorkbenchController(private val project: Project) : Disposable {
         panel.projectInfo(project.name, options.product)
         val file = state.selectedTask?.label?.takeIf { state.active } ?: reference?.file?.name ?: project.name
         panel.composer.update(state.active, WorkbenchText.localize(file), options,
-            state.selectedTask?.type == "agent", state.selectedTask?.interaction?.sending == true)
+            state.selectedTask?.type == "agent", service.modelSelectionPending() || state.selectedTask?.interaction?.sending == true ||
+                state.active && state.selectedTask?.type == "agent" && state.selectedTask?.acceptedInput?.isDone == false)
         panel.runtimeTools.loading(service.tasks.any { it.type == "runtime" && it.status in setOf("queued", "running") })
         panel.preferences.tools.text = WorkbenchText.localize(service.tools)
         runtimePages.reloadIfPending()
@@ -1152,9 +1245,11 @@ class WorkbenchController(private val project: Project) : Disposable {
             panel.composer.showReference(null, WorkbenchText.text("Evidence 已失效 · 请重选", "Stale Evidence · select again")) }
         panel.historyTasks(service.tasks.asReversed())
         panel.historyWarning(service.archiveWarning)
-        panel.updateHome(project.name, moduleLabel(), sdkLabel(), service.bridge.state, service.tasks.asReversed())
+        panel.updateHome(project.name, moduleLabel(), sdkLabel(), service.bridge.state, service.tasks.asReversed(),
+            if (service.bridge.state in setOf("failed", "unavailable")) service.tools else "")
         if (panel.page == "check-form") panel.updateCheckForm(checkScope, unsavedCount(), changedFiles().size)
         if (panel.page == "fault-form") panel.updateFaultForm(faultPath, faultKind, faultSize, aiConfigured())
+        if (panel.page == "appgallery-form") panel.appGalleryForm.update(options.activeModel() != null, service.uiState().aiAssist)
         if (panel.page == "settings") panel.updateSettingsGeneral(options, sdkLabel(), service.projectContext != null,
             service.uiState(), project.name)
         if (panel.page == "runtime") panel.updateRuntime(project.name, bundleName(), options.buildMode)
@@ -1185,6 +1280,7 @@ class WorkbenchController(private val project: Project) : Disposable {
                     "check" -> panel.checkRunning.update(task)
                     "fault" -> panel.faultRunning.update(task)
                     "docs" -> panel.docsRunning.update(task)
+                    "appgallery" -> panel.appGalleryRunning.update(task)
                 }
             }
         }
@@ -1193,6 +1289,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         if (report == null) {
             when (state.selectedTask?.type) {
                 "scan", "governance" -> panel.updateCheckReport(state.selectedTask, null)
+                "appgallery" -> panel.appGalleryResult.setReport(state.selectedTask, null)
                 "crash" -> panel.updateFaultReport(state.selectedTask, null, faultWarnings[state.selectedTask].orEmpty())
                 "docs" -> panel.updateDocsReport(state.selectedTask, null)
             }
@@ -1211,6 +1308,7 @@ class WorkbenchController(private val project: Project) : Disposable {
                         "scan", "governance" -> panel.updateCheckReport(task, view)
                         "crash" -> panel.updateFaultReport(task, view, faultWarnings[task].orEmpty())
                         "docs" -> panel.updateDocsReport(task, view)
+                        "appgallery" -> panel.appGalleryResult.setReport(task, view)
                     }
                     panel.updateTitle(task)
                 }
@@ -1274,6 +1372,8 @@ class WorkbenchController(private val project: Project) : Disposable {
     override fun dispose() {
         runtimePages.dispose()
         previews.dispose()
+        deviceRequest?.let { service.bridge.cancel(it.id) }
+        deviceRequest = null; deviceLoading = false
         disposed = true; generation++; subscription?.close(); projection?.cancel(true); retries.clear()
         fileSearchGeneration++; fileLoadGeneration++
         fileSearch?.cancel(true); fileLoad?.cancel(true); panel.composer.dispose()

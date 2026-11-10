@@ -10,10 +10,10 @@ export class ArtifactStore {
   constructor(private readonly projectRoot: string, threadId: string) {
     this.segments = ['.quallens', 'agent', 'threads', storageId(threadId), 'artifacts'];
   }
-  async put(text: string): Promise<ArtifactReference> {
+  async put(text: string, maxBytes = 1024 * 1024): Promise<ArtifactReference> {
     // Store the complete publishable observation, never credentials or hidden model reasoning.
     const safe = redact(text), hash = contentHash(safe), bytes = Buffer.byteLength(safe);
-    if (bytes > 1024 * 1024) throw Error('ARTIFACT_SIZE');
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 8 * 1024 * 1024 || bytes > maxBytes) throw Error('ARTIFACT_SIZE');
     const folder = await managedDirectory(this.projectRoot, this.segments, true);
     const reference = { id: `artifact-${hash}`, path: [...this.segments, `${hash}.txt`].join('/'),
       contentHash: hash, bytes, mediaType: 'text/plain; charset=utf-8' };
@@ -29,7 +29,7 @@ export class ArtifactStore {
         if (stat.isSymbolicLink() || !stat.isFile()) throw Error('ARTIFACT_PATH');
         total += stat.size;
       }
-      if (total > 16 * 1024 * 1024) throw Error('ARTIFACT_LIMIT');
+      if (total > 32 * 1024 * 1024) throw Error('ARTIFACT_LIMIT');
       const handle = await fs.open(file, 'wx', 0o600);
       try { await handle.writeFile(safe); await handle.sync(); } finally { await handle.close(); }
       return reference;
@@ -40,7 +40,8 @@ export class ArtifactStore {
       reference.path !== [...this.segments, `${reference.contentHash}.txt`].join('/') ||
       reference.id !== `artifact-${reference.contentHash}`) throw Error('ARTIFACT_PATH');
     const folder = await managedDirectory(this.projectRoot, this.segments);
-    const bytes = await readBounded(path.join(folder, `${reference.contentHash}.txt`), 1024 * 1024);
+    if (!Number.isSafeInteger(reference.bytes) || reference.bytes < 0 || reference.bytes > 8 * 1024 * 1024) throw Error('ARTIFACT_SIZE');
+    const bytes = await readBounded(path.join(folder, `${reference.contentHash}.txt`), 8 * 1024 * 1024);
     const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     if (contentHash(text) !== reference.contentHash || bytes.length !== reference.bytes) throw Error('ARTIFACT_HASH');
     return text;

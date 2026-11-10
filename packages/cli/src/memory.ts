@@ -14,7 +14,8 @@ export async function memoryCommand(command: Command, host: CliHost, io: CliIO) 
   const kind = command.args[0];
   if (kind !== 'memory' && kind !== 'rules') throw Error('CLI_ARGUMENT: 请选择memory或rules');
   const revision = integer(command, 'revision', 0, Number.MAX_SAFE_INTEGER);
-  const files = typeof command.options.sources === 'string' ? command.options.sources.split(',') : undefined;
+  const files = typeof command.options.sources === 'string'
+    ? command.options.sources.split(',').map(value => value.trim()).filter(Boolean) : undefined;
   const plan = await memory.previewReview(kind, revision, files);
   if (!command.options.apply || !host.approval) return outcome({ plan }, 'requiresApproval', 'REQUIRES_APPROVAL');
   io.error.write(JSON.stringify(redactValue({ plan }), null, 2) + '\n');
