@@ -29,6 +29,7 @@ object WorkbenchText {
         "重连 Core" to "Reconnect Core", "当前结果" to "Current result", "导出接入包" to "Export integration bundle",
         "撤销接入" to "Remove integration", "恢复接入" to "Recover integration", "依赖同步" to "Sync dependencies", "产品" to "Product",
         "查看" to "View", "工程接入" to "Project integration", "会话" to "Session", "知识库" to "Knowledge",
+        "历史报告" to "History",
         "完整文档" to "Full docs", "分析与工具" to "Analysis & tools", "改进候选" to "Improvement candidates",
         "尚未检查" to "Not checked", "任务已排队" to "Queued", "正在执行" to "Running",
         "已完成" to "Completed", "结果不完整" to "Incomplete", "任务失败" to "Failed",
@@ -36,6 +37,10 @@ object WorkbenchText {
         "Core 未启动" to "Core stopped", "Core 就绪" to "Core ready", "Core 连接中" to "Connecting to Core",
         "Core 不可用" to "Core unavailable", "未检查" to "Not checked", "不使用模型" to "No model",
         "操作失败" to "Action failed", "配置无效" to "Invalid configuration",
+        "请选择已配置的模型；可在设置 > 模型中添加，草稿已保留" to
+            "Select a configured model in Settings > Models; your draft is retained",
+        "模型配置已变化，请重新发送；草稿已保留" to
+            "Model configuration changed. Send again; your draft is retained",
         "已保存当前工程设置" to "Project settings saved", "输入 / 选择命令：扫描、文档、Crash、工程检查、设置、记忆或规则" to
             "Type / to select a scan, docs, crash, project, settings, memory or rules command",
         "请选择工程内的相对文件路径" to "Select a relative path inside the project",

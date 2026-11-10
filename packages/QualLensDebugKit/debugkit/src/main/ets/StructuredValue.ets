@@ -72,7 +72,7 @@ export struct StructuredValue {
   }
   @Builder
   private segment(label: string, value: string) {
-    Text(label).fontSize(11).textAlign(TextAlign.Center).layoutWeight(1).height(26).borderRadius(6)
+    Text(label).fontSize(11).textAlign(TextAlign.Center).layoutWeight(1).height(36).borderRadius(6)
       .fontColor(this.mode === value ? Color.White : $r('sys.color.font_primary'))
       .backgroundColor(this.mode === value ? $r('sys.color.background_emphasize') : Color.Transparent)
       .onClick(() => { this.mode = value; }).accessibilityText(label)
@@ -104,7 +104,7 @@ export struct StructuredValue {
   private tree() {
     Row({ space: 6 }) {
       TextInput({ text: this.query, placeholder: '搜索 key / value' })
-        .maxLength(256).layoutWeight(1).constraintSize({ minHeight: 32 }).fontSize(12)
+        .maxLength(256).layoutWeight(1).constraintSize({ minHeight: 44 }).fontSize(12)
         .backgroundColor($r('sys.color.comp_background_tertiary')).borderRadius(8)
         .onChange((value: string) => { this.query = value; this.refreshRows(); })
         .accessibilityText('搜索 JSON')

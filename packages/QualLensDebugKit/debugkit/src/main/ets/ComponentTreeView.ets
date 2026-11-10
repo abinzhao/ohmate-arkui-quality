@@ -53,7 +53,7 @@ export struct ComponentTreeView {
       }
       Row().width(6).height(6).borderRadius(3)
         .backgroundColor(node.visible ? $r('sys.color.font_emphasize') : $r('sys.color.font_tertiary'))
-    }.width('100%').height(32).padding({ left: 6, right: 8 })
+    }.width('100%').height(44).padding({ left: 6, right: 8 })
       .backgroundColor(this.model.componentDetail?.uniqueId === node.uniqueId ?
         $r('sys.color.comp_background_tertiary') : Color.Transparent)
       .onClick(() => this.model.openComponentDetail(node.uniqueId))
@@ -72,7 +72,7 @@ export struct ComponentTreeView {
           Text(row.value).fontSize(10).fontColor($r('sys.color.font_primary')).layoutWeight(1)
             .maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis }).fontFamily('monospace')
             .copyOption(CopyOptions.LocalDevice)
-        }.width('100%').constraintSize({ minHeight: 32 }).padding({ left: 6, right: 6 })
+        }.width('100%').constraintSize({ minHeight: 44 }).padding({ left: 6, right: 6 })
         Divider().strokeWidth(0.5).color($r('sys.color.comp_background_tertiary')).width('100%')
       }, (row: HeaderEntry) => row.key + ':' + row.value)
     }
@@ -132,13 +132,13 @@ export struct ComponentTreeView {
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
           Button({ type: ButtonType.Normal }) {
             Text('高亮').fontSize(12).fontColor(Color.White)
-          }.height(32).padding({ left: 10, right: 10 }).borderRadius(8)
+          }.height(44).padding({ left: 10, right: 10 }).borderRadius(8)
             .backgroundColor($r('sys.color.background_emphasize'))
             .onClick(() => this.model.highlightComponent(detail.uniqueId))
           Button({ type: ButtonType.Normal }) {
             Text(this.model.componentWatched.includes(detail.uniqueId) ? '停止观测' : '观测')
               .fontSize(12).fontColor($r('sys.color.font_emphasize'))
-          }.height(32).padding({ left: 10, right: 10 }).borderRadius(8)
+          }.height(44).padding({ left: 10, right: 10 }).borderRadius(8)
             .backgroundColor($r('sys.color.comp_background_tertiary'))
             .onClick(() => this.model.toggleComponentWatch(detail.uniqueId,
               !this.model.componentWatched.includes(detail.uniqueId)))
@@ -157,7 +157,7 @@ export struct ComponentTreeView {
           this.flowTab(detail)
         }
         Text('关闭').fontSize(12).fontColor($r('sys.color.font_emphasize')).width('100%')
-          .textAlign(TextAlign.Center).height(36).onClick(() => this.model.closeComponentDetail())
+          .textAlign(TextAlign.Center).height(44).onClick(() => this.model.closeComponentDetail())
       }.padding(16).width('100%')
     }.width('100%').height('100%').align(Alignment.TopStart).scrollBar(BarState.Auto)
   }
@@ -185,7 +185,7 @@ export struct ComponentTreeView {
       }.width('100%')
       Row({ space: 6 }) {
         TextInput({ text: this.model.componentQuery, placeholder: '搜索类型/组件 ID' })
-          .maxLength(128).layoutWeight(1).constraintSize({ minHeight: 34 }).fontSize(12)
+          .maxLength(128).layoutWeight(1).constraintSize({ minHeight: 44 }).fontSize(12)
           .backgroundColor($r('sys.color.comp_background_tertiary')).borderRadius(8)
           .onChange((value: string) => { this.model.componentQuery = value; })
         Text(this.model.componentOnlyVisible ? '仅可见' : '全部').fontSize(11)

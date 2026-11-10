@@ -50,7 +50,9 @@ test('Bridge 2.1 rejects a 2.0 client with a protocol error and no result', asyn
     const acceptance = JSON.parse(await fs.readFile(acceptanceFile, 'utf8'));
     const item = acceptance.items.find(value => value.id === 'protocol-2.1-rejects-old');
     if (item) { item.status = 'verified'; item.evidence = ['host-ui/protocol-2.0.json'];
-      item.reason = 'real build/node/bridge.mjs subprocess rejected schemaVersion 2.0'; }
+      item.reason = 'real build/node/bridge.mjs subprocess rejected schemaVersion 2.0';
+      item.verification = 'current-package-rerun'; item.verifiedAt = new Date().toISOString(); }
+    acceptance.lastRun = { ...(acceptance.lastRun ?? {}), at: new Date().toISOString(), protocol: 'passed' };
     await fs.writeFile(acceptanceFile, JSON.stringify(acceptance, null, 2) + '\n');
   } finally {
     child.kill('SIGTERM');

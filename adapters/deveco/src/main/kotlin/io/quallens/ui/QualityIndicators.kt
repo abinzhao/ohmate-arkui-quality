@@ -59,9 +59,11 @@ internal open class QualityText(text: String = "", private val textSize: Float =
         return span
     }
     override fun getPreferredSize(): Dimension {
-        val base = WorkbenchStyles.viewportSpan(parent)
-            ?: width.takeIf { it > 0 }
+        // 实际布局宽度优先于视口宽度：卡片/滚动区的内边距会让文本真实可用宽度更窄，
+        // 只用 viewportSpan 会在 260px/150% 下少算行数，导致末行被裁切。
+        val base = width.takeIf { it > 0 }
             ?: parent?.width?.takeIf { it > 0 }?.let { it - parent.insets.left - parent.insets.right }
+            ?: WorkbenchStyles.viewportSpan(parent)
             ?: JBUI.scale(240)
         val available = (base - insets.left - insets.right - siblingSpan()).coerceAtLeast(JBUI.scale(32))
         val measured = preferredWidth?.let { available.coerceAtMost(JBUI.scale(it)) } ?: available
@@ -323,7 +325,8 @@ private class QualityStatus(private val project: Project) : StatusBarWidget, Sta
             "stopped" -> WorkbenchText.text("Core 未启动", "Core stopped")
             else -> WorkbenchText.localize(service.bridge.state)
         }
-        return "QualLens $core · ${QualityPresentation.status(service.tasks.lastOrNull()?.status)}"
+        // 状态栏只表达 Core 健康度；任务状态在工作台内显示，避免出现“Core 就绪 · 失败”的歧义。
+        return "QualLens $core"
     }
     override fun getTooltipText() = WorkbenchText.text("打开本地质量工作台 · Debug Kit 可从工程接入中启用",
         "Open the local quality workbench · Enable Debug Kit through project integration")

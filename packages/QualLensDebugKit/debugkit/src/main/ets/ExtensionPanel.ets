@@ -68,7 +68,7 @@ export struct ExtensionPanel {
     Button({ type: ButtonType.Normal }) {
       Text(action.label).fontSize(12).fontColor(action.danger ? $r('sys.color.warning') :
         action.primary ? Color.White : $r('sys.color.font_emphasize'))
-    }.constraintSize({ minHeight: 32, maxWidth: '100%' }).padding({ left: 12, right: 12 }).borderRadius(8)
+    }.constraintSize({ minHeight: 44, maxWidth: '100%' }).padding({ left: 12, right: 12 }).borderRadius(8)
       .backgroundColor(action.danger ? $r('sys.color.comp_background_tertiary') :
         action.primary ? $r('sys.color.background_emphasize') : $r('sys.color.comp_background_tertiary'))
       .enabled(!this.busy).onClick(() => this.runAction(action)).margin({ right: 6, bottom: 6 })
@@ -138,16 +138,16 @@ export struct ExtensionPanel {
         if (this.retryRequired) {
           Button({ type: ButtonType.Normal }) {
             Text('重试').fontSize(12).fontColor(Color.White)
-          }.constraintSize({ minHeight: 32 }).padding({ left: 10, right: 10, top: 4, bottom: 4 })
+          }.constraintSize({ minHeight: 44 }).padding({ left: 10, right: 10, top: 4, bottom: 4 })
             .borderRadius(8).backgroundColor($r('sys.color.background_emphasize'))
             .enabled(!this.busy).onClick(() => this.retry()).accessibilityText('重试扩展')
         }
         Button({ type: ButtonType.Normal }) {
           Text('刷新').fontSize(12).fontColor($r('sys.color.font_emphasize'))
-        }.constraintSize({ minHeight: 32 }).padding({ left: 10, right: 10, top: 4, bottom: 4 }).borderRadius(8)
+        }.constraintSize({ minHeight: 44 }).padding({ left: 10, right: 10, top: 4, bottom: 4 }).borderRadius(8)
           .backgroundColor($r('sys.color.comp_background_tertiary'))
           .enabled(!this.busy).onClick(() => this.refresh()).accessibilityText('刷新扩展面板')
-      }.width('100%').constraintSize({ minHeight: 36 })
+      }.width('100%').constraintSize({ minHeight: 44 })
       if (this.error) {
         Text((this.retryRequired ? '扩展失败，可重试：' : '扩展未完成：') + this.error)
           .fontSize(11).fontColor($r('sys.color.warning')).width('100%')

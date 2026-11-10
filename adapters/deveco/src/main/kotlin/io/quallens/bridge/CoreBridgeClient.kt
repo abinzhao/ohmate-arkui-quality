@@ -120,7 +120,9 @@ class CoreBridgeClient(
         val id = UUID.randomUUID().toString()
         val identity = JsonObject().apply {
             // Discovery and standalone tools can overlap a conversation or another pending approval.
-            addProperty("threadId", if (task == "runtime") "ide-tool-$id" else "ide")
+            // 每次 IDE 请求使用独立临时线程；会话历史由请求 payload 显式携带，
+            // 避免所有对话和 Crash/审核共享一个无限增长的 artifacts 目录。
+            addProperty("threadId", if (task == "runtime") "ide-tool-$id" else "ide-turn-$id")
             addProperty("turnId", id); addProperty("generation", generation)
             addProperty("inputHash", Protocol.hash(payload.toString()))
         }

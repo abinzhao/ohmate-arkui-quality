@@ -475,11 +475,49 @@ public class NativeComponentsCheck {
                     "user bubble is a native rounded surface");
                 check(!(named(referenceConversation, "quallens.conversation-answer-surface") instanceof WorkbenchSurface),
                     "assistant answer has no card background");
-                check(((JButton) named(referenceConversation, "quallens.conversation-expand")).getText().contains("5"),
+                check(((JLabel) named(referenceConversation, "quallens.conversation-status")).getText().contains("5"),
                     "completion status uses actual report timing");
+                var contextToggle = ((JButton) named(referenceConversation, "quallens.conversation-expand")).getText();
+                check(contextToggle.contains("上下文") || contextToggle.contains("Context"),
+                    "completed turn without steps exposes context without an empty process status");
                 referenceConversation.setSize(460, 500); layout(referenceConversation);
                 var bubble = named(referenceConversation, "quallens.conversation-user-bubble");
-                check(bubble.getWidth() > 0 && bubble.getWidth() <= 340, "user bubble fits the reference width ratio: " + bubble.getWidth());
+                check(bubble.getWidth() > 0 && bubble.getWidth() < 300 && bubble.getWidth() <= 340,
+                    "short user bubble follows content width: " + bubble.getWidth());
+                var failedConversation = new ConversationPanel();
+                var failedChat = new QualityTask("failed chat", false, "agent", false);
+                failedChat.setStatus("failed"); failedChat.setMessage("请选择已配置的模型；可在设置 > 模型中添加，草稿已保留");
+                failedConversation.update(failedChat, true);
+                check(named(failedConversation, "quallens.conversation-error").isVisible(),
+                    "failed conversation renders one system error notice");
+                check(!named(failedConversation, "quallens.conversation-answer").isVisible(),
+                    "failed conversation does not render the system error as an assistant answer");
+                var failedStatus = ((JLabel) named(failedConversation, "quallens.conversation-status")).getText();
+                check(failedStatus.contains("失败") || failedStatus.contains("Failed"),
+                    "failed conversation uses the unified failed status");
+                var resultPanel = new TaskResultPanel(
+                    row -> kotlin.Unit.INSTANCE,
+                    () -> kotlin.Unit.INSTANCE,
+                    () -> kotlin.Unit.INSTANCE,
+                    () -> kotlin.Unit.INSTANCE,
+                    () -> kotlin.Unit.INSTANCE,
+                    (taskValue, id, allow) -> kotlin.Unit.INSTANCE,
+                    id -> kotlin.Unit.INSTANCE,
+                    () -> kotlin.Unit.INSTANCE,
+                    reportObject -> false,
+                    () -> kotlin.Unit.INSTANCE);
+                var agentTask = new QualityTask("agent", false, "agent", false);
+                agentTask.setStatus("failed"); agentTask.setMessage("请选择已配置的模型；可在设置 > 模型中添加，草稿已保留");
+                var agentState = new WorkbenchUiState(); agentState.select(agentTask);
+                resultPanel.update(agentState, true, null);
+                check(!named(resultPanel, "quallens.task-header").isVisible(),
+                    "agent result hides the generic task status header");
+                check(!named(resultPanel, "quallens.task-tabs").isVisible(),
+                    "agent result hides generic result tabs");
+                check(!named(resultPanel, "quallens.task-actions").isVisible(),
+                    "agent result hides the generic task action bar");
+                check(named(resultPanel, "quallens.conversation-error").isVisible(),
+                    "agent result keeps one inline error notice");
                 var evolution = new EvolutionPanel(request -> { queries.add(request); return kotlin.Unit.INSTANCE; });
                 evolution.showCatalog(com.google.gson.JsonParser.parseString(
                     "{\"enabled\":true,\"candidates\":[{\"id\":\"candidate\",\"name\":\"检查来源\",\"version\":0,\"status\":\"pending\"," +

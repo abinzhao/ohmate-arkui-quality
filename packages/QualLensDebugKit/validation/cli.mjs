@@ -655,17 +655,19 @@ test('threads list and prune keep sessions and only plan ephemeral cleanup', asy
   try {
     const folder = path.join(env.root, '.quallens/agent/threads');
     await fs.mkdir(path.join(folder, 'external-old'), { recursive: true });
+    await fs.mkdir(path.join(folder, 'ide-turn-old'), { recursive: true });
     await fs.mkdir(path.join(folder, 'cli-session'), { recursive: true });
     const old = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     await fs.utimes(path.join(folder, 'external-old'), old, old);
+    await fs.utimes(path.join(folder, 'ide-turn-old'), old, old);
     const list = await env.command(['threads', 'list', '--project', env.root, '--format', 'json']);
     assert.equal(list.code, 0, JSON.stringify(list.value));
     assert.equal(list.value.data.sessions, 1);
-    assert.equal(list.value.data.ephemeral, 1);
+    assert.equal(list.value.data.ephemeral, 2);
     const plan = await env.command(['threads', 'prune', '--project', env.root, '--older-than', '7', '--format', 'json']);
     assert.equal(plan.code, 2, JSON.stringify(plan.value));
     assert.equal(plan.value.code, 'REQUIRES_APPROVAL');
-    assert.deepEqual(plan.value.data.remove, ['external-old']);
+    assert.deepEqual(plan.value.data.remove, ['external-old', 'ide-turn-old']);
     assert.ok(await fs.stat(path.join(folder, 'external-old')), 'preview must not delete');
     assert.ok(await fs.stat(path.join(folder, 'cli-session')), 'sessions must be kept');
   } finally { await env.close(); }

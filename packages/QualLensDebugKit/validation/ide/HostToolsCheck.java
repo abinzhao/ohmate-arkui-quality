@@ -666,21 +666,21 @@ public class HostToolsCheck {
             for (var child : menu.getComponents()) if (child instanceof JMenuItem item) values.add(item.getText());
             return values;
         });
-        var expected = new String[]{"分析与工具", "改进候选", "工程配置", "质量与 Kit 接入", "构建检查", "撤销接入",
-            "恢复接入", "依赖同步", "导出接入包", "当前结果", "重连 Core"};
+        var expected = new String[]{"分析与工具", "改进候选", "历史报告", "组件用法", "知识库", "设置", "工程配置",
+            "质量与 Kit 接入", "构建检查", "撤销接入", "恢复接入", "依赖同步", "导出接入包", "当前结果", "重连 Core"};
         var controller = ui(() -> field(root(), "controller"));
         var group = ui(() -> (com.intellij.openapi.actionSystem.DefaultActionGroup)
             controller.getClass().getMethod("supportActions").invoke(controller));
         var actions = ui(() -> group.getChildren(com.intellij.openapi.actionSystem.ActionManager.getInstance()));
         for (var action : actions) if (!(action instanceof com.intellij.openapi.actionSystem.Separator))
             check(labels.contains(action.getTemplatePresentation().getText()), "supporting action missing from native popup");
-        check(actions.length == expected.length + 3, "supporting menu retains eleven actions and three groups");
+        check(actions.length == expected.length + 3, "supporting menu retains fifteen actions and three groups");
         check(labels.size() > expected.length, "native popup retains host docking/move/display options");
         screenshot(menu, "more-menu");
         chooseOption(menu, tools);
         awaitFor("analysis tools page", 30, () -> named(root(), "quallens.runtime-tools", true) != null);
         screenshot("tools-from-menu");
-        passed.add("menu: one native options button, eleven supporting actions, host options retained, actual tools navigation");
+        passed.add("menu: one native options button, fifteen supporting actions, host options retained, actual tools navigation");
 
         String evolution = zh ? "改进候选" : "Improvement candidates";
         var evolutionMenu = openOptions(evolution);
@@ -947,6 +947,8 @@ public class HostToolsCheck {
                 ui(() -> { window.activate(null, true); return null; });
             }
             }
+            ui(() -> { controller.getClass().getMethod("showDocuments").invoke(controller); return null; });
+            awaitFor("catalog restored after preview", 30, () -> named(root(), "quallens.docs-search", true) != null);
             ui(() -> { ((JTextField) named(root(), "quallens.docs-search", true)).setText(""); return null; });
         }
         click("quallens.docs-kind-all");
@@ -1217,23 +1219,43 @@ public class HostToolsCheck {
                 return null;
             });
             ui(() -> { composerCommand(controller).setText("解释崩溃与组件概念"); return null; });
+            var beforeTasks = (java.util.List<?>) service.getClass().getMethod("getTasks").invoke(service);
+            int beforeTaskCount = beforeTasks.size();
             click("quallens.execute");
-            await("unselected model failure", () -> status(stateTask(state)).equals("failed"));
-            await("no model retains draft", () -> {
+            await("no model shows one actionable validation", () -> {
                 try { return composerCommand(controller).getText().contains("崩溃"); }
                 catch (Exception error) { throw new AssertionError(error); }
             });
+            check(stateTask(state) == null, "no-model precondition does not create a failed task");
+            check(((java.util.List<?>) service.getClass().getMethod("getTasks").invoke(service)).size() == beforeTaskCount,
+                "no-model precondition leaves the task ledger unchanged");
+            var errorAction = named(root(), "quallens.command-error-action", true);
+            var errorLabel = errorAction instanceof JButton ? ((JButton) errorAction).getText() : "";
+            check(errorAction instanceof JButton && (errorLabel.contains("选择模型") || errorLabel.contains("Select model")),
+                "no-model validation offers a direct model action");
             check(calls.get() == 0, "saved but unselected model makes zero calls");
+            await("model choice available", () -> {
+                var combo = (JComboBox<?>) named(root(), "quallens.model-choice", true);
+                return combo != null && combo.isEnabled() && combo.getItemCount() > 1;
+            });
             ui(() -> {
                 var combo = (JComboBox<?>) named(root(), "quallens.model-choice", true);
                 combo.setSelectedIndex(1);
                 return null;
             });
             await("model selection save", () -> {
-                try { return !(boolean) service.getClass().getMethod("modelSelectionPending").invoke(service) &&
-                    named(root(), "quallens.execute", true).isEnabled(); }
+                try {
+                    if ((boolean) service.getClass().getMethod("modelSelectionPending").invoke(service)) return false;
+                    var combo = (JComboBox<?>) named(root(), "quallens.model-choice", true);
+                    if (combo == null || combo.getSelectedIndex() != 1) return false;
+                    return named(root(), "quallens.execute", true).isEnabled();
+                }
                 catch (Exception error) { throw new AssertionError(error); }
             });
+            var savedSelection = (Object) ((CompletableFuture<?>) service.getClass().getMethod("refreshPreferences").invoke(service))
+                .get(20, TimeUnit.SECONDS);
+            check("host-appgallery".equals(optionsClass.getMethod("getActiveModelId").invoke(savedSelection)),
+                "selected model persisted before conversation send");
             click("quallens.execute");
             if (!started.await(15, TimeUnit.SECONDS)) {
                 var diagnostics = ui(() -> {
@@ -1307,7 +1329,7 @@ public class HostToolsCheck {
                 !named(root(), "quallens.integrity-card", false).isVisible()), "conversation keeps report metadata inside expandable context");
             screenshot("conversation-final");
             passed.add("appgallery: five entries, project-based offline review, three categories, seven dimensions, missing fixes, search, batches, filters, source navigation, four exports");
-            passed.add("conversation: selected-only model, no-model draft, real ACK, keywords, background task, new draft, whole history");
+            passed.add("conversation: selected-only model, preflight no-model validation, real ACK, keywords, background task, new draft, whole history");
             click("quallens.conversation-expand");
             check(ui(() -> ((JEditorPane) named(root(), "quallens.conversation-context", true)).getText().contains("16384")),
                 "conversation exposes the adopted context budget");

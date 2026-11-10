@@ -51,7 +51,7 @@ export struct MemoryPanel {
       if (source) {
         Text(source).fontSize(9).fontColor($r('sys.color.font_tertiary')).maxLines(1)
       }
-    }.width('100%').constraintSize({ minHeight: 36 }).padding({ left: 6, right: 6 })
+    }.width('100%').constraintSize({ minHeight: 44 }).padding({ left: 6, right: 6 })
   }
   @Builder
   private composition(latest: PerformanceSample) {
@@ -166,7 +166,7 @@ export struct MemoryPanel {
         Toggle({ type: ToggleType.Switch, isOn: this.model.perfBatteryMetrics }).width(44).height(28)
           .onChange((value: boolean) => { this.model.perfBatteryMetrics = value; this.model.setPerformanceOptions(); })
       }.width('100%').constraintSize({ minHeight: 40 })
-      Text('导出指标').fontSize(11).fontColor($r('sys.color.font_emphasize')).height(32)
+      Text('导出指标').fontSize(11).fontColor($r('sys.color.font_emphasize')).height(44)
         .onClick(() => this.model.run(() => this.model.exportText('performance')))
     }.width('100%').padding(10).backgroundColor($r('sys.color.comp_background_primary')).borderRadius(12)
   }

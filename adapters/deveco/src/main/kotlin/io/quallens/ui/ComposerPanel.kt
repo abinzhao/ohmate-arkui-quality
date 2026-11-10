@@ -24,7 +24,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
                     cancel: () -> Unit = {},
                     projectMenu: (JComponent) -> Unit = {},
                     moreMenu: (JComponent) -> Unit = {},
-                    importAttachment: () -> Unit = {}) : WorkbenchSurface(24) {
+                    importAttachment: () -> Unit = {}) : WorkbenchSurface(12) {
     private val draft = ComposerDraft()
     private var focusWithin = false
     var draftRevision = 0L; private set
@@ -97,8 +97,8 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     private val attachmentLabel = WorkbenchStyles.label("", -2)
     private val attachmentChip = chip(attachmentLabel, "quallens.remove-attachment") { attach(null) }
     private fun modelName(item: Any?): String {
-        val value = item as? QualLensPreferences.ModelOptions ?: return WorkbenchText.text("不使用模型", "No model")
-        if (value.id.isEmpty()) return WorkbenchText.text("不使用模型", "No model")
+        val value = item as? QualLensPreferences.ModelOptions ?: return WorkbenchText.text("未选择模型", "Select a model")
+        if (value.id.isEmpty()) return WorkbenchText.text("未选择模型", "Select a model")
         return value.name.ifBlank { value.model }
     }
     /** 触发器和弹层都展示完整模型：显示名称 + 真实模型 ID，避免同名条目无法区分。 */
@@ -111,7 +111,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     private fun modelRow(value: Any?, selected: Boolean): JComponent {
         val item = value as? QualLensPreferences.ModelOptions
         val noModel = item == null || item.id.isEmpty()
-        val name = if (noModel) WorkbenchText.text("不使用模型", "No model") else item?.name?.ifBlank { item.model }.orEmpty()
+        val name = if (noModel) WorkbenchText.text("未选择模型", "Select a model") else item?.name?.ifBlank { item.model }.orEmpty()
         val id = item?.model.orEmpty().takeIf { !noModel && it.isNotBlank() && it != item?.name }
         val line = JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(6), 0)).apply {
             isOpaque = false
@@ -203,6 +203,15 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         font = WorkbenchStyles.font(10.5f); isOpaque = false; border = JBUI.Borders.empty(0, 7, 0, 2)
     }
     val error = WorkbenchStyles.note("").apply { name = "quallens.command-error"; isVisible = false; foreground = WorkbenchStyles.danger }
+    private var errorAction: (() -> Unit)? = null
+    private val errorActionButton = WorkbenchStyles.quiet(WorkbenchStyles.button(
+        "", "quallens.command-error-action") { errorAction?.invoke() }).apply {
+        isVisible = false; font = WorkbenchStyles.font(10.5f)
+    }
+    private val errorRow = JPanel(BorderLayout(JBUI.scale(6), 0)).apply {
+        isOpaque = false; isVisible = false
+        add(error, BorderLayout.CENTER); add(errorActionButton, BorderLayout.EAST)
+    }
     private val inputScroll = JBScrollPane(command).apply {
         border = JBUI.Borders.empty(); isOpaque = false; viewport.isOpaque = false
         horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
@@ -231,7 +240,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             }.apply {
                 isOpaque = false; add(context); add(scope)
             }, BorderLayout.NORTH)
-            add(error, BorderLayout.SOUTH)
+            add(errorRow, BorderLayout.SOUTH)
         }, BorderLayout.NORTH)
         inputRow.add(tags, BorderLayout.NORTH); inputRow.add(commandHost, BorderLayout.WEST)
         inputRow.add(inputScroll, BorderLayout.CENTER); add(inputRow, BorderLayout.CENTER)
@@ -368,7 +377,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     override fun paintComponent(g: Graphics) {
         val copy = g.create() as Graphics2D
         copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-        val arc = JBUI.scale(48)
+        val arc = JBUI.scale(24)
         // 输入卡片投影：输入卡片下方一层柔和投影，深色主题下更淡。
         copy.color = WorkbenchTokens.shadow
         copy.fillRoundRect(1, JBUI.scale(3), width - 2, height - JBUI.scale(3), arc, arc)
@@ -527,7 +536,18 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         }
         finally { completing = false }
     }
-    fun showError(message: String?) { error.text = message ?: ""; error.isVisible = !message.isNullOrEmpty(); revalidate() }
+    @JvmOverloads
+    fun showError(message: String?, actionLabel: String? = null, action: (() -> Unit)? = null) {
+        error.text = message ?: ""
+        error.isVisible = !message.isNullOrEmpty()
+        errorAction = action
+        errorActionButton.text = actionLabel.orEmpty()
+        errorActionButton.isVisible = !message.isNullOrEmpty() && !actionLabel.isNullOrEmpty() && action != null
+        errorActionButton.toolTipText = actionLabel
+        errorActionButton.accessibleContext.accessibleName = actionLabel
+        errorRow.isVisible = error.isVisible || errorActionButton.isVisible
+        revalidate()
+    }
     private fun updateSend() {
         send.isEnabled = !sending && (!active || activeAgent) && submissionText().isNotBlank()
         send.accessibleContext.accessibleName = if (activeAgent && active) WorkbenchText.text("补充当前任务", "Supplement current task") else WorkbenchText.text("发送", "Send")
@@ -546,6 +566,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         model.selectedItem = models.firstOrNull { it.id == options.activeModelId }
         val configured = options.activeModel() != null
         ai.text = if (configured) WorkbenchText.text("对话可用", "Chat ready") else WorkbenchText.text("未选模型", "No model")
+        ai.isVisible = configured
         model.toolTipText = options.activeModel()?.let { "${it.name} · ${it.model} · " + WorkbenchText.text("当前仅支持文本输入", "Text input only") }
             ?: WorkbenchText.text("本地规则；在设置中添加模型", "Local rules; add models in Settings")
         model.isEnabled = !sending

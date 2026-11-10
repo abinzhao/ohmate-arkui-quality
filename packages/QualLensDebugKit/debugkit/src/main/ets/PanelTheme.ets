@@ -29,7 +29,7 @@ export class PanelMetrics {
   readonly bodySize: number = 13;
   readonly titleSize: number = 16;
   readonly controlHeight: number = 44;
-  readonly toolbarHeight: number = 36;
+  readonly toolbarHeight: number = 44;
 }
 
 export class PanelTheme {
@@ -47,9 +47,9 @@ export class PanelTheme {
   static readonly smallSize: number = 11;
   static readonly badgeSize: number = 11;
   static readonly actionHeight: number = 44;
-  static readonly chipHeight: number = 32;
-  static readonly toolbarHeight: number = 36;
-  static readonly iconButton: number = 36;
+  static readonly chipHeight: number = 44;
+  static readonly toolbarHeight: number = 44;
+  static readonly iconButton: number = 44;
   static readonly touchHeight: number = 44;
   static readonly divider: number = 0.5;
 }

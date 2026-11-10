@@ -19,7 +19,8 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
                       export: () -> Unit, apply: () -> Unit, crashSource: () -> Unit,
                       decide: (io.quallens.service.QualityTask, String, Boolean) -> Unit = { _, _, _ -> },
                       referenceEvidence: (String) -> Unit = {}, associateCrashSource: () -> Unit = {},
-                      private val eligible: (JsonObject) -> Boolean = { false }) : JPanel(BorderLayout(0, 8)) {
+                      private val eligible: (JsonObject) -> Boolean = { false },
+                      private val openModelSettings: () -> Unit = {}) : JPanel(BorderLayout(0, 8)) {
     private val approval = ApprovalPanel(decide)
     private val evidenceBrowser = EvidencePanel(referenceEvidence)
     private var canReferenceEvidence = false
@@ -111,10 +112,40 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     private var reading = "report"
     private var changing = false
     private var pendingText: String? = null
-    private val conversation = ConversationPanel()
+    private val conversation = ConversationPanel(retry, openModelSettings)
     private var conversationTask: io.quallens.service.QualityTask? = null
     private val meta = WorkbenchStyles.label("", -3).apply {
         name = "quallens.task-meta"; foreground = WorkbenchStyles.tertiary; horizontalAlignment = SwingConstants.RIGHT
+    }
+    private val tabBarHost = JPanel(BorderLayout()).apply {
+        isOpaque = false; name = "quallens.task-tabs"
+        add(JPanel(WrapLayout()).apply {
+            isOpaque = false; (layout as FlowLayout).hgap = JBUI.scale(6)
+            val group = ButtonGroup()
+            listOf(resultTab, readTab, evidenceTab).forEach {
+                group.add(it); it.toolTipText = it.text; it.accessibleContext.accessibleName = it.text; add(it)
+            }
+        }, BorderLayout.NORTH)
+        add(filters, BorderLayout.SOUTH)
+    }
+    private val actionBar = JPanel(BorderLayout()).apply {
+        isOpaque = false; name = "quallens.task-actions"; border = JBUI.Borders.compound(
+            JBUI.Borders.customLine(WorkbenchStyles.line, 1, 0, 0, 0), JBUI.Borders.emptyTop(8))
+        add(actions)
+    }
+    private val taskHeader = JPanel(BorderLayout(0, 6)).apply {
+        isOpaque = false; name = "quallens.task-header"
+        add(JPanel().apply {
+            isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
+            add(JPanel(WrapLayout()).apply { isOpaque = false; (layout as FlowLayout).hgap = 0; add(badge) })
+            add(Box.createVerticalStrut(JBUI.scale(2))); add(title)
+            add(Box.createVerticalStrut(JBUI.scale(4))); add(status)
+            add(Box.createVerticalStrut(JBUI.scale(8))); add(summary)
+            add(Box.createVerticalStrut(JBUI.scale(10))); add(overview)
+            add(Box.createVerticalStrut(JBUI.scale(6))); add(progress)
+            components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
+        }, BorderLayout.NORTH)
+        add(tabBarHost, BorderLayout.CENTER)
     }
     private val requestBubble = object : JPanel(BorderLayout()) {
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
@@ -134,29 +165,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     }
     init {
         name = "quallens.result"; isOpaque = false; border = JBUI.Borders.empty()
-        resultCard.add(JPanel(BorderLayout(0, 6)).apply {
-            isOpaque = false
-            add(JPanel().apply {
-                isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
-                add(JPanel(WrapLayout()).apply { isOpaque = false; (layout as FlowLayout).hgap = 0; add(badge) })
-                add(Box.createVerticalStrut(JBUI.scale(2))); add(title)
-                add(Box.createVerticalStrut(JBUI.scale(4))); add(status)
-                add(Box.createVerticalStrut(JBUI.scale(8))); add(summary)
-                add(Box.createVerticalStrut(JBUI.scale(10))); add(overview)
-                add(Box.createVerticalStrut(JBUI.scale(6))); add(progress)
-                components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
-            }, BorderLayout.NORTH)
-            add(JPanel(BorderLayout()).apply {
-                isOpaque = false
-                add(JPanel(WrapLayout()).apply {
-                    isOpaque = false; (layout as FlowLayout).hgap = JBUI.scale(6)
-                    val group = ButtonGroup()
-                    listOf(resultTab, readTab, evidenceTab).forEach {
-                        group.add(it); it.toolTipText = it.text; it.accessibleContext.accessibleName = it.text; add(it)
-                    }
-                }, BorderLayout.NORTH)
-            }, BorderLayout.CENTER); add(filters, BorderLayout.SOUTH)
-        }, BorderLayout.NORTH)
+        resultCard.add(taskHeader, BorderLayout.NORTH)
         actions.add(applyButton); actions.add(crashButton); actions.add(associateButton)
         actions.add(retryButton); actions.add(exportButton)
         val group = ButtonGroup()
@@ -238,10 +247,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
             isOpaque = false; add(approval, BorderLayout.NORTH); add(content, BorderLayout.CENTER)
         }, BorderLayout.CENTER)
         // 操作区：分隔线上方承载计划/Crash 操作与重试、导出。
-        resultCard.add(JPanel(BorderLayout()).apply {
-            isOpaque = false; border = JBUI.Borders.compound(JBUI.Borders.customLine(WorkbenchStyles.line, 1, 0, 0, 0), JBUI.Borders.emptyTop(8))
-            add(actions)
-        }, BorderLayout.SOUTH)
+        resultCard.add(actionBar, BorderLayout.SOUTH)
         val column = JPanel().apply {
             isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
             add(requestBubble); add(Box.createVerticalStrut(JBUI.scale(8)))
@@ -270,6 +276,10 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     }
     fun update(state: WorkbenchUiState, canRetry: Boolean, latest: JsonObject?) {
         val task = state.selectedTask
+        val agent = task?.type == "agent"
+        taskHeader.isVisible = !agent
+        tabBarHost.isVisible = !agent
+        actionBar.isVisible = !agent
         approval.update(task)
         conversationTask = task?.takeIf { it.type == "agent" }
         title.text = task?.label?.let(WorkbenchText::localize) ?: WorkbenchText.text("质量任务", "Quality task")
@@ -322,7 +332,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
                 "Docs generated. Example verification is recorded separately. Open component docs to preview HTML.")
             else WorkbenchText.text("查看报告与 Evidence，必要时重新检查当前输入。",
                 "Review the report and Evidence; recheck the current input when needed.")
-        progress.isVisible = state.active
+        progress.isVisible = state.active && !agent
         progress.accessibleContext.accessibleName = WorkbenchText.text("任务进度", "Task progress")
         progress.toolTipText = status.text
         progress.isIndeterminate = state.active && (task!!.progress <= 0 || task.progress >= 1)
@@ -348,7 +358,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
             }
             showReader()
         }
-        if (task?.type == "agent") {
+        if (agent) {
             overview.isVisible = false
             conversation.update(task)
             if (run == null || resultTab.isSelected) (content.layout as CardLayout).show(content, "conversation")

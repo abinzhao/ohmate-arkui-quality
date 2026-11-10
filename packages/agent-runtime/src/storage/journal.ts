@@ -21,7 +21,8 @@ const LIMIT = 8 * 1024 * 1024, RECORD_LIMIT = 1024 * 1024;
 const DURABLE_THREADS = 100, EPHEMERAL_THREADS = 500;
 const types: EventType[] = ['turn-start', 'capabilities', 'intent', 'result', 'input', 'compaction', 'checkpoint', 'turn-end'];
 /** 每次 CLI 调用或 IDE 工具请求都会产生临时线程；它们不应占用会话线程额度。 */
-const ephemeralThread = (id: string) => id.startsWith('external-') || id.startsWith('ide-tool-');
+const ephemeralThread = (id: string) =>
+  id.startsWith('external-') || id.startsWith('ide-tool-') || id.startsWith('ide-turn-');
 /** 临时线程超过独立上限时按最旧回收；持锁的线程说明仍在执行，跳过。 */
 async function evictOldestEphemeral(parent: string, locks: ResourceLocks): Promise<boolean> {
   const candidates: { name: string; mtime: number }[] = [];

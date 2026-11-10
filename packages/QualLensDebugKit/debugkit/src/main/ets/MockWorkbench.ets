@@ -178,19 +178,19 @@ export struct MockWorkbench {
         Flex({ wrap: FlexWrap.Wrap }) {
           Button({ type: ButtonType.Normal }) {
             Text('保存').fontSize(12).fontColor(Color.White)
-          }.constraintSize({ minHeight: 36 }).padding({ left: 14, right: 14 }).borderRadius(8)
+          }.constraintSize({ minHeight: 44 }).padding({ left: 14, right: 14 }).borderRadius(8)
             .backgroundColor($r('sys.color.background_emphasize')).enabled(!this.model.busy)
             .onClick(() => this.model.saveMockRule()).margin({ right: 6, bottom: 6 })
           if (this.model.mockRuleId) {
             Button({ type: ButtonType.Normal }) {
               Text('删除').fontSize(12).fontColor($r('sys.color.warning'))
-            }.constraintSize({ minHeight: 36 }).padding({ left: 14, right: 14 }).borderRadius(8)
+            }.constraintSize({ minHeight: 44 }).padding({ left: 14, right: 14 }).borderRadius(8)
               .backgroundColor($r('sys.color.comp_background_tertiary')).enabled(!this.model.busy)
               .onClick(() => this.model.removeMockRule()).margin({ right: 6, bottom: 6 })
           }
           Button({ type: ButtonType.Normal }) {
             Text('取消').fontSize(12).fontColor($r('sys.color.font_emphasize'))
-          }.constraintSize({ minHeight: 36 }).padding({ left: 14, right: 14 }).borderRadius(8)
+          }.constraintSize({ minHeight: 44 }).padding({ left: 14, right: 14 }).borderRadius(8)
             .backgroundColor($r('sys.color.comp_background_tertiary'))
             .onClick(() => this.model.closeMockRule()).margin({ right: 6, bottom: 6 })
         }.width('100%')
@@ -201,16 +201,16 @@ export struct MockWorkbench {
     Column({ space: 8 }) {
       Row({ space: 6 }) {
         TextInput({ text: this.model.mockSearch, placeholder: '搜索规则名称/URL/interface' })
-          .maxLength(256).layoutWeight(1).constraintSize({ minHeight: 36 }).fontSize(13)
+          .maxLength(256).layoutWeight(1).constraintSize({ minHeight: 44 }).fontSize(13)
           .backgroundColor($r('sys.color.comp_background_tertiary')).borderRadius(8)
           .onChange((value: string) => { this.model.mockSearch = value; })
           .accessibilityText('搜索模拟规则')
         Button({ type: ButtonType.Normal }) {
           Text('新建').fontSize(12).fontColor(Color.White)
-        }.height(36).padding({ left: 12, right: 12 }).borderRadius(8)
+        }.height(44).padding({ left: 12, right: 12 }).borderRadius(8)
           .backgroundColor($r('sys.color.background_emphasize')).enabled(!this.model.busy)
           .onClick(() => this.model.openMockRule())
-        Text('更多').fontSize(12).fontColor($r('sys.color.font_emphasize')).height(36)
+        Text('更多').fontSize(12).fontColor($r('sys.color.font_emphasize')).height(44)
           .padding({ left: 10, right: 10 }).borderRadius(8)
           .backgroundColor($r('sys.color.comp_background_tertiary'))
           .bindMenu(this.moreMenu())

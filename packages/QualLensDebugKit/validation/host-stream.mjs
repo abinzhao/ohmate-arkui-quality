@@ -85,8 +85,10 @@ try {
     if (['stream-refresh', 'approval-during-stream', 'cancel-stops-delta', 'result-replaces-delta'].includes(item.id)) {
       item.status = 'verified'; item.evidence = ['host-ui/host-stream.json', 'host-ui/result.txt'];
       item.reason = 'isolated DevEco host + synthetic Agent task through real Workbench UI';
+      item.verification = 'current-package-rerun'; item.verifiedAt = new Date().toISOString();
     }
   }
+  acceptance.lastRun = { ...(acceptance.lastRun ?? {}), at: new Date().toISOString(), hostStream: 'passed' };
   await fs.writeFile(acceptanceFile, JSON.stringify(acceptance, null, 2) + '\n');
 } finally {
   host.kill('SIGTERM');
@@ -94,7 +96,7 @@ try {
   await exited; clearTimeout(timer); await launchLog.close();
   const currentThreads = await fs.readdir(threadsDir).catch(() => []);
   for (const id of currentThreads) {
-    if (previousThreads.has(id) || !/^(ide|ide-tool-[a-f0-9-]{36})$/.test(id)) continue;
+    if (previousThreads.has(id) || !/^(ide|ide-turn-[a-f0-9-]{36}|ide-tool-[a-f0-9-]{36})$/.test(id)) continue;
     await fs.rm(path.join(threadsDir, id), { recursive: true, force: true }).catch(() => {});
   }
 }

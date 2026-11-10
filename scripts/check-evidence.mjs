@@ -74,6 +74,10 @@ function checkHost() {
     const item = items.find(entry => entry?.id === id);
     if (!item) { issues.push(`${id}: missing`); continue; }
     if (item.status !== 'verified') { issues.push(`${id}: ${item.status ?? 'unverified'}`); continue; }
+    if (item.verification !== 'current-package-rerun')
+      issues.push(`${id}: ${item.verification ?? 'missing verification provenance'}`);
+    if (typeof item.verifiedAt !== 'string' || !Number.isFinite(Date.parse(item.verifiedAt)))
+      issues.push(`${id}: verifiedAt is missing or invalid`);
     const files = Array.isArray(item.evidence) ? item.evidence.filter(evidenceFile) : [];
     if (!files.length) issues.push(`${id}: no readable evidence file`);
   }

@@ -1,6 +1,6 @@
 # QualLens验收报告
 
-评估日期：2026-11-04（自建冻结集、DeepSeek 逐例复核、模拟器开关中心验证）· 产品版本：0.1.0。本报告区分开发验证与正式验收，需求口径见 [产品设计](QualLens产品设计.md)。**自建冻结集已通过双80%/双90%门禁；三件套重建、宿主 presentation EN/ZH 各 405/405、host-stream/protocol/host-tools 与严格证据门禁已通过。整体交付仍受 API20 运行证据与外部人工独立复核限制，不宣称官方整体验收通过。**
+评估日期：2026-11-04（自建冻结集、DeepSeek 逐例复核、模拟器开关中心验证）· 产品版本：0.1.0。本报告区分开发验证与正式验收，需求口径见 [产品设计](QualLens产品设计.md)。**自建冻结集已通过双80%/双90%门禁；三件套重建、当前最终包宿主 presentation EN/ZH 各 405/405、host-stream/protocol/host-tools 与严格证据门禁已通过。整体交付仍受 API20 运行证据与外部人工独立复核限制，不宣称官方整体验收通过。**
 
 > 2026-11-07 产品收敛：移除 Anthropic 模型 Provider、Skill 配置、MCP 客户端/服务与扩展市场。本报告中标注 Skill/MCP/扩展/Anthropic 的历史条目仅记录当时验证，不代表当前发行仍包含这些能力；当前入口以 README 与产品设计为准。
 
@@ -34,7 +34,7 @@
 | 真机Rawheap链路 | 真机`hidumper --mem-jsheap <pid> --gc --raw`，经hiview取`hidumper-jsheap-*.rawheap`（17,211,571字节）；`heavy rawheap`转换→`heavy heap`单快照聚类 | 转换完成：标准heapsnapshot 15,540,564字节、138,195节点/606,794边；聚类报告堆总大小10.05MB。证明真机Rawheap采集与转换链路可用；单快照聚类不构成泄漏结论或持有链验收 |
 | 真机功耗Trace链路 | 授权后自动执行触控场景（计数10次1→11、往返滑动），采集power/sched/freq/idle/workq及ace/graphic Trace；按pid=61710派生应用Trace并运行`govern power` | 管线跑通：PID与boot时钟锚点绑定成功，输出5项POWER-ACTIVITY-REVIEW静态发现、100个计数点；结果状态为incomplete。缺失：具名仪器/系统能耗读数、bundle级功耗系统事件（hisysevent历史查询为空）、跨线程派生后完整应用帧仅1帧。CPU占用、事件次数不换算电量，**真机能耗仍未验收** |
 | 隔离DevEco工具走查 | `pnpm test:ide validationHostTools`，`pnpm test:host --live-host` | 通过：页间跳转立即废弃读取；三轮设置/工具/依赖/分析器状态与真实Bridge终态；真实Skill目录/正文/绑定选择（已下线能力，历史验证不代表当前发行）；真实工程治理、可读报告与技术详情；历史搜索/清除保留原任务。前两次失败均由`.quallens/agent/threads`达到100上限返回`THREAD_LIMIT`，清理本次自产线程后复验通过 |
-| 实际宿主布局矩阵 | `pnpm test:ide validationHostPresentation`，`pnpm test:host --live-host --presentation` | 17个页面/状态 × 260/460/920px × 100/125/150%字号 × 深色/浅色/高对比3套主题，共459组合通过并生成459张截图。宿主安装8套主题（Darcula、IntelliJ、IntelliJ Light、Light、Light with Light Header、Dark、High Contrast、macOS Light），其中3套进入矩阵。覆盖首页、6个设置Tab、3个工具分组、知识、扩展、候选、文档、结果/技术详情和历史；使用宿主动作/组件绘制，不等同物理输入或读屏 |
+| 实际宿主布局矩阵 | `pnpm test:ide validationHostPresentation`，`pnpm test:host --live-host --presentation` | 当前最终包 15个页面/状态 × 260/460/920px × 100/125/150%字号 × 深色/浅色/高对比3套主题，EN/ZH 各 405 组合通过并生成对应截图；2026-11-09 历史迭代曾覆盖 459 组合。宿主安装8套主题（Darcula、IntelliJ、IntelliJ Light、Light、Light with Light Header、Dark、High Contrast、macOS Light），其中3套进入矩阵。覆盖首页、6个设置Tab、3个工具分组、知识、扩展、候选、文档、结果/技术详情和历史；使用宿主动作/组件绘制，不等同物理输入或读屏 |
 | 组件文档示例编译 | 2026-11-04 `node packages/QualLensDebugKit/validation/run.mjs docs.mjs --live-build` | 5/5通过；28个安全示例在唯一验证工程真实编译通过、0失败、2项unsupported，编译退出码0；为debug构建，不代表release或用户工程 |
 | 故障规则库 | 2026-11-04 `node packages/QualLensDebugKit/validation/run.mjs rules.mjs` | 13/13通过；当次构建内置库为117条（74条直接机制、35条静态风险、8条人工定位）；当前源码已增至141条（54直接机制、29信号分类、35静态风险、23人工定位，见“下一迭代补齐验证”）；开发回归，不构成独立准确率 |
 | 自建冻结评测 | 2026-11-04 `pnpm run test acceptance/acceptance.mjs --freeze`，`--audit-only`复算 | 三份独立名单全部`eligible`；ArkUI发现27/27、精确率90%，Crash Top1 14/14，Harmony API26发现13/13、定位13/13；`gates.double80=true`、`gates.double90=true`、`status=passed`；DeepSeek逐例复核，知识hash 5537条；真值来自源标记，冻结后未改写 |
@@ -96,9 +96,9 @@ Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能
 | T1 Crash AI 隐私门禁 | `pnpm run test repair.mjs`（30/30）；`QualLensProjectService.kt` 仅在 `aiAssist=true` 且 endpoint 非空时附 provider，否则写 `modelPolicy=none`；`repair.mjs` 用假 `DEEPSEEK_API_KEY` 断言 `fetch` 调用为 0、`ai.status=not-configured`、`top1Source=rule` | 通过；模型开启路径仍以显式 provider 完成复核（1 次调用） |
 | T2 Crash 受控副本与构建身份 | `repair.mjs` 受控副本用例（原件删除后仍分析、副本篡改拒绝）；构建身份 manifest 用例（无清单时 `unverified`、非法清单不生成映射）；`pnpm test:ide validateNativeComponents validateBridgeConfig` | 全部通过；IDE 导入写入 `.quallens/imports/<contentHash>/` 并记录 identity.json；报告不含原件绝对路径 |
 | T3 Skill/MCP 下线收敛 | `pnpm run test config.mjs`（10/10）；旧三字段迁移到 `retiredFields`；`skills.*`/`mcp.*`/`extensions.*`/`market.*`/`capabilities.list` 均拒绝；旧 `taskType=mcp` 归档只读展示“历史外部工具”；死代码与空目录已删除；`pnpm check` | 通过；设置页首次进入显示下线提示；旧版本回退可恢复原值 |
-| T4 布局矩阵与双语 | `pnpm test:host --live-host --presentation`（EN 与 ZH 各 405/405） | 通过；修复 260px/150% 下设置行右侧控件挤压、模型服务行换行与分段控件零宽问题；新增换行高度、选中 Tab 完整可见、中文宿主未翻译文案断言；截图在 `docs/evidence/host/` |
+| T4 布局矩阵与双语 | `pnpm test:host --live-host --presentation`（当前最终包 EN 与 ZH 各 405/405） | 通过；修复 260px/150% 下设置行右侧控件挤压、模型服务行换行、分段控件零宽和学习摘要高度少算问题；新增换行高度、选中 Tab 完整可见、中文宿主未翻译文案断言；结果 JSON 在 `packages/QualLensDebugKit/validation/evidence/host-ui/` |
 | T5 HostToolsCheck | `pnpm test:host --live-host` 连续通过（含最终包中英文两轮 presentation 前的工具走查）；失败时写 `visibility.txt` 与 `result.txt` | 通过；未用延长超时掩盖 |
-| T6 完整构建与证据重绑 | `pnpm build:dist`；`pnpm test:host --live-host --presentation`（EN/ZH 各 405/405）；`pnpm test:host-stream --live-host`；`pnpm run test protocol-2.0.mjs`；`pnpm test distribution.mjs`（5/5）；`pnpm check:evidence:strict`（退出 0）；替换个人 DevEco 插件目录并重启 | 历史五件套 SHA-256 见旧发行目录；当前三件套为插件 ZIP `360b3707…`、Debug HAR `f4221177…`、CLI TGZ `eb975873…`，完整值以新的 `SHA256SUMS` 为准；`host-acceptance.json` 已重绑到当前三件套并扩展 CLI 哈希校验；2026-11-09 重命名后重建并重跑 `host-stream` 4/4、`protocol-2.0`、`host-tools`（含大型验证夹具治理）和 `presentation` EN/ZH 各 405/405 全部通过；`host-acceptance.json` 已绑定当前三件套，严格门禁退出 0；历史 `host-acceptance.json` 曾绑定 `27acca99…`/`1f23cc6f…` 与 presentation-en/zh；2026-11-08 00:42 个人 DevEco 加载新 JAR `66729e35…`（日志 `Loaded custom plugins`），但 macOS 锁屏导致工作区截图不可得；旧截图仅对应旧 ZIP |
+| T6 完整构建与证据重绑 | `pnpm build:dist`；`pnpm test:host --live-host --presentation`（当前最终包 EN/ZH 各 405/405）；`pnpm test:host-stream --live-host`；`pnpm run test protocol-2.0.mjs`；`pnpm test distribution.mjs`（5/5）；`pnpm check:evidence:strict`（退出 0）；替换个人 DevEco 插件目录并重启 | 历史五件套 SHA-256 见旧发行目录；该轮三件套为插件 ZIP `360b3707…`、Debug HAR `f4221177…`、CLI TGZ `eb975873…`，完整值以对应 `SHA256SUMS` 为准；2026-11-10 窄窗修复包 ZIP `16723cf3…` / HAR `edbab10a…` / CLI `84748155…` 已重跑 host-stream 4/4、protocol 2.1、host-tools 完整 `--appgallery --ui-refinement` 和 presentation EN/ZH 各 405/405；`host-acceptance.json` 已按当前包哈希绑定，`check:evidence` 显示 host/live 均 verified |
 | T7 API26 真机补证 | 真机 HUAWEI Pura 70 Pro+（HBN-AL80，API26，HarmonyOS 7.0.0.111）连接后执行：开关中心 17/17、问题包导出→导入“已校验：只读回放”、Heap 同场景双快照（12.18→12.35 MB）、Freeze（`THREAD_BLOCK_6S`，栈含 `blockMainThread`）、FD 同进程 93→93、签名 release HAP 启动与计数路径 | **通过（API26）**；证据在 `<外部真机证据目录>/`；Debug HAP `dabff970…`、Release HAP `4029fed5…`；历史 `<外部真机证据目录>/` 不用于本轮 |
 | T8 官方验收材料 | `<外部评审材料目录>/official-baseline-mapping.md`、`release/`（PRIVACY、DATA-PROCESSING、THIRD-PARTY、sbom.json、MODEL-LICENSE、RELEASE-NOTES）、`independent-evaluation/` | 材料可审阅；`independent=false`、`officialEligible=false` 保持不变；无“官方验收通过”表述 |
 | T9 P2 能力增量 | `pnpm run test cli.mjs`（含 `ci` 与 `report trend`）；`pnpm run test quickfix.mjs`（3/3）；`scripts/ci-gate.mjs`；真机测速见 `<外部真机证据目录>/speed/` | CI 质量门禁、趋势报告、Quick Fix 增量通过；真机冷启动 130/130/124ms，页面切换 37 帧 0 超预算，列表滚动 19 帧 0 超预算；服务卡片真机复现白屏；改为 V1 `@Component` 后重新添加，预览与桌面仍白屏，确认系统卡片渲染器缺陷，内容渲染未通过 |
@@ -192,7 +192,7 @@ Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能
 
 | 项目 | 当前证据 | 仍未完成/下一步 | 边界 |
 |---|---|---|---|
-| 宿主 presentation 矩阵 | 2026-11-09 重建并重跑 `host-stream` 4/4、`protocol-2.0`、`host-tools`（含治理）与 presentation EN/ZH 各 405/405 通过；`check:evidence:strict` 退出 0 | 绑定最终发行包再复跑一次 | 不把旧 378/378 证据写成当前 UI 通过 |
+| 宿主 presentation 矩阵 | 2026-11-09 历史迭代通过 EN/ZH 各 405/405；2026-11-10 当前最终包重新通过 EN/ZH 各 405/405，`check:evidence` host/live 均 verified | 物理输入、读屏、量化对比度仍需单独验证 | 不把组件绘制矩阵写成物理输入或设备验收 |
 | 可归因功耗 | 设备未连接且当前 PATH 无 `hdc`；历史 HiProfiler `xpower-plugin` 在 shell 身份下无法加载 | 连接 API26 设备，使用 DevEco/HiProfiler 采集同场景 bundle 级功耗与 Trace，或提供具名仪器读数 | 单次 CPU/事件数不能换算功耗 |
 | FD 申请栈 | 历史 FD 清单可解析，但零售机无 `libfdtrack`，缺申请栈 | 使用工程版/可授权设备采集 FdTrack，或导入已有 FdTrack 日志并用 `deep fd` 分析 | FD 数量/清单不证明泄漏 |
 | 服务卡片系统渲染 | `form_config.json` 已改为 `./ets/...`；模拟器卡面通过，真机系统渲染仍可能白屏 | 在 API26 真机按当前 fixture 复验；若仍白屏，保留系统 `formrendererservice` 证据 | 系统渲染缺陷不由应用侧修复 |
@@ -227,7 +227,7 @@ Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能
 | 原生与 Bridge | `validateConversation`、`validateNativeComponents`、`validateBridgeConfig`、`validateSessionInteraction`、`validateBundleResources` 通过；260/460/920、100/125/150% 和深浅色原生验证 |
 | Node / 发行 | 最终 `pnpm test:all` 24个入口全部通过；审核20/20、CLI15/15、Runtime24/24、Bridge2/2；distribution5/5，含离线安装与搬移后的审核规则命令；`pnpm check`、构建、打包和最终Diff格式检查通过 |
 
-限制：宿主操作通过 SDK 控件事件，不证明物理输入法、读屏或鼠标命中；未重跑历史全部405组合，未重新绑定全产品 `host-acceptance.json`。远端实测跳过，`QUALLENS_TEST_ARCHIVES` 缺失，无 Node 的完整离线环境未验证。原验证工程的旧迁移配置/异路径曝光台账保持原件，本次测试使用临时有效配置与隔离台账；本轮真实曝光另存为开发记录，不计独立评测。截至21:55阶段，论坛再分发与实际业务/提审材料尚待确认；2026-11-10项目负责人已确认官方同意论坛公开再分发，实际提审材料仍待核验。本节不解除 API20运行、独立指标、真机功耗、服务卡片及其他既有未验项。
+限制：宿主操作通过 SDK 控件事件，不证明物理输入法、读屏或鼠标命中；该轮未重跑历史全部405组合，最终窄窗修复包已在后节按当前包重跑。远端实测跳过，`QUALLENS_TEST_ARCHIVES` 缺失，无 Node 的完整离线环境未验证。原验证工程的旧迁移配置/异路径曝光台账保持原件，本次测试使用临时有效配置与隔离台账；本轮真实曝光另存为开发记录，不计独立评测。截至21:55阶段，论坛再分发与实际业务/提审材料尚待确认；2026-11-10项目负责人已确认官方同意论坛公开再分发，实际提审材料仍待核验。本节不解除 API20运行、独立指标、真机功耗、服务卡片及其他既有未验项。
 
 ## 2026-11-09 最终安装与 Debug Kit 增量复验
 
@@ -283,3 +283,21 @@ Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能
 | 证据 | 工作区 `../memory-refinement-validation-20261110/`，63份文件及其哈希、当前ZIP身份单独登记；旧截图不重绑此包 |
 
 验证工程既有候选缓存返回EVOLUTION_CORRUPT，原件保留且停止采用；专项回归验证新候选流程。匹配为本地词项与文件身份，不能宣称语义召回或模型准确率提升。任意远端服务商、Anthropic、表单密钥、图片及可配置最大输出token未开放；个人安装、API20设备、真实远端模型与Previewer最终渲染未验。既有官方验收和整体交付缺口不由本次开发回归解除。
+
+## 2026-11-10 对话与 UI 收敛复验
+
+最终三件套：IDE ZIP `16723cf3dd506a0af82a1660daf4f504483b3ae6787da16d75954d11c5a89bbe`、Debug HAR `edbab10a83b446fe622d380baf84a6c1b7857ac4d85eb204cf743bfb337db94f`、CLI `84748155d2755cec416d5df079103547d63a811f49b93e9b9183062b4bc50ebd`。
+
+| 验证项 | 结果与边界 |
+| --- | --- |
+| 对话前置校验 | 未选择模型时不创建 `QualityTask`，任务台账不增长；草稿保留，错误只出现一次，并提供“选择模型”直达设置·模型页 |
+| Agent 页面结构 | 通用标题、状态摘要、“结果/阅读/证据”页签和通用操作条对 Agent 隐藏；系统错误不再作为助手回答 |
+| 流式与布局 | 用户气泡按内容收缩，结果内容自然结束，流式跟随、回到最新、截断提示和过程/上下文折叠通过原生组件检查 |
+| 线程与 artifacts | IDE 请求改用 `ide-turn-*` 独立临时线程，并纳入 ephemeral 回收；避免共享 `ide` 线程 artifacts 达 128 份后阻断对话 |
+| 宿主功能 | 最终包 `host-tools --live-host --appgallery --ui-refinement` PASS：无模型前置校验、真实 ACK、历史、设置/工具、审核和对话上下文通过 |
+| 流式与协议 | `host-stream --live-host` 4/4 PASS；Bridge 2.1 拒绝 2.0 客户端 PASS |
+| 个人 DevEco | 最终 ZIP 安装后 JAR `0a66c8cd…` 与 ZIP 内一致；DevEco 26.0.0.821 日志确认 `Loaded custom plugins: QualLens ArkUI Quality (0.1.0)`；无模型错误只出现一次、选择模型直达设置·模型、返回后草稿保留、状态栏只显示 `QualLens Core 就绪` 均通过 Computer Use 实测 |
+| 布局矩阵 | 当前最终包 EN/ZH 各 405/405 通过；260px/150% 设置·记忆页学习摘要裁切已修复 |
+| 工程门禁 | `pnpm check`、最终 `node scripts/test-all.mjs` 24/24、Kotlin/验证 Java 编译、Debug Kit HAR 构建、`git diff --check` 通过 |
+
+本轮不改变以下外部缺口：非实现作者独立复核、真实开发曝光、API20 运行、可归因功耗、FD 申请栈、服务卡片真机内容渲染、Windows、DevEco 262+ 和 2 小时 soak。中文 260px presentation 已在当前包通过；物理输入、读屏和量化对比度仍需补证。

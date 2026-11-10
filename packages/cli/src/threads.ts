@@ -5,7 +5,8 @@ import type { CliHost } from './host.js';
 import { outcome, type CliResult, type TerminalControls } from './io.js';
 import { approvalRequest, confirm } from './approval.js';
 
-const ephemeral = (name: string) => name.startsWith('external-') || name.startsWith('ide-tool-');
+const ephemeral = (name: string) =>
+  name.startsWith('external-') || name.startsWith('ide-tool-') || name.startsWith('ide-turn-');
 const directory = (root: string) => path.join(root, '.quallens/agent/threads');
 async function bytes(folder: string): Promise<number> {
   try {

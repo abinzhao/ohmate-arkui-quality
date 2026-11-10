@@ -27,7 +27,8 @@ function host(f, overrides = {}) {
     package: { pluginZip: { path: f.plugin, sha256: sha(f.plugin) }, debugKitHar: { path: f.har, sha256: sha(f.har) },
       cliTgz: { path: f.cli, sha256: sha(f.cli) } },
     host: { version: 'DevEco 6.0', configuration: 'isolated', project: 'packages/QualLensDebugKit' },
-    items: items.map(id => ({ id, status: 'verified', evidence: ['shot.txt'] })), ...overrides
+    items: items.map(id => ({ id, status: 'verified', evidence: ['shot.txt'],
+      verification: 'current-package-rerun', verifiedAt: new Date().toISOString() })), ...overrides
   }));
 }
 function live(f, status) {
@@ -71,6 +72,20 @@ test('stale package hash or missing screenshot invalidates host evidence', () =>
     host(f);
     fs.rmSync(path.join(f.dir, 'shot.txt'));
     assert.equal(run(f, ['--require-host-evidence']).status, 2, 'missing evidence file must invalidate');
+  } finally { fs.rmSync(f.dir, { recursive: true, force: true }); }
+});
+
+test('identity rebound evidence is not accepted as a current package rerun', () => {
+  const f = fixture();
+  try {
+    host(f);
+    const file = path.join(f.dir, 'host-acceptance.json');
+    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+    data.items[0].verification = 'identity-rebound-only';
+    fs.writeFileSync(file, JSON.stringify(data));
+    const result = run(f, ['--require-host-evidence']);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /HOST_EVIDENCE_REQUIRED/);
   } finally { fs.rmSync(f.dir, { recursive: true, force: true }); }
 });
 

@@ -21,13 +21,13 @@ export struct PanelTabs {
                 .padding({ left: 4, right: 4, top: 1, bottom: 1 })
                 .backgroundColor($r('sys.color.comp_background_tertiary')).borderRadius(6)
             }
-          }.height(38).justifyContent(FlexAlign.Center)
+          }.height(40).justifyContent(FlexAlign.Center)
           Divider().strokeWidth(2).width('100%')
             .color(this.active === this.values[index] ? $r('sys.color.background_emphasize') : Color.Transparent)
         }.layoutWeight(1).onClick(() => this.change(this.values[index]))
           .accessibilityText(label + (this.counts[index] ? '，' + this.counts[index] + ' 条' : ''))
           .accessibilitySelected(this.active === this.values[index])
       }, (value: string, index: number) => value + ':' + String(index))
-    }.width('100%').height(40)
+    }.width('100%').height(44)
   }
 }

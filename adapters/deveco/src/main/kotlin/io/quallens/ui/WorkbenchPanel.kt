@@ -46,7 +46,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     /** 高级结果页：对话、工程配置、接入、构建与工具任务继续复用完整报告与审批能力。 */
     val result = TaskResultPanel(controller::navigateFinding, controller::retryTask, controller::exportReport,
         controller::applyPlan, controller::crashSource, controller::decide, controller::referenceEvidence,
-        controller::associateCrashSource, controller::reportEligible)
+        controller::associateCrashSource, controller::reportEligible, controller::showModelSettings)
     val preferences = PreferencesPanel(controller::saveSettings, controller::discoverTools, controller::settingsTool,
         controller::probeModel, controller::updateSetting, controller::setDefaultScope, controller::setReportRetention,
         controller::clearLocalRecords, controller::resetUiSettings, controller::loadLearnings)

@@ -10,6 +10,7 @@ import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.Toggleable
 import com.intellij.openapi.project.DumbAwareAction
+import com.intellij.util.ui.JBUI
 
 class WorkbenchTitleAction(val actionId: String, zh: String, en: String, icon: String,
                            private val visible: () -> Boolean = { true }, private val selected: () -> Boolean = { false },
@@ -45,18 +46,24 @@ class QualLensToolWindowFactory : ToolWindowFactory {
             ActivityTracker.getInstance().inc()
         }
         val panel = controller.panel
-        fun action(id: String, zh: String, en: String, icon: String, selected: () -> Boolean = { false }, run: () -> Unit) =
-            WorkbenchTitleAction(id, zh, en, icon, selected = selected) { run() }
+        fun action(id: String, zh: String, en: String, icon: String, visible: () -> Boolean = { true },
+                   selected: () -> Boolean = { false }, run: () -> Unit) =
+            WorkbenchTitleAction(id, zh, en, icon, visible = visible, selected = selected) { run() }
+        // 窄窗把低频入口收进宿主选项菜单，避免标题栏动作撑大工具窗最小宽度。
+        val narrow = { panel.width > 0 && panel.width < JBUI.scale(420) }
         toolWindow.setTitleActions(listOf(
             WorkbenchTitleAction("quallens.back", "返回 · Esc", "Back · Esc", "arrow-left", panel::canGoBack) { panel.back() },
-            action("quallens.open-history", "历史报告", "History", "panel", panel::historyVisible, controller::showHistory),
+            action("quallens.open-history", "历史报告", "History", "panel",
+                { !narrow() || panel.historyVisible() }, panel::historyVisible, controller::showHistory),
             action("quallens.new-task", "新任务", "New task", "pen", run = controller::newTask),
             action("quallens.open-documents", "组件用法", "Component usage", "book",
+                { !narrow() || panel.page in setOf("docs", "docs-detail", "documents") },
                 { panel.page in setOf("docs", "docs-detail", "documents") }, controller::showDocuments),
             action("quallens.open-knowledge", "知识库", "Knowledge", "layers",
+                { !narrow() || panel.page == "knowledge" },
                 { panel.page == "knowledge" }, { controller.settingsTool("knowledge") }),
             action("quallens.open-settings", "设置", "Settings", "settings",
-                { panel.page == "settings" }, controller::showSettings)
+                { true }, { panel.page == "settings" }, controller::showSettings)
         ))
         toolWindow.setAdditionalGearActions(controller.supportActions())
         controller.initialize()

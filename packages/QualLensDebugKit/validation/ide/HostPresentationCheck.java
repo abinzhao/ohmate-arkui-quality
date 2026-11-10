@@ -123,6 +123,16 @@ public class HostPresentationCheck {
             if (child instanceof Container nested) buttons(nested);
         }
     }
+    /** Wait for visible actions to receive their first non-zero bounds after an async page refresh. */
+    private static boolean actionsSized(Container root) {
+        for (var child : root.getComponents()) {
+            if (!child.isShowing() || !inSelectedCard(child)) continue;
+            if (child instanceof AbstractButton button && button.getName() != null &&
+                button.getName().startsWith("quallens.") && (button.getWidth() <= 0 || button.getHeight() <= 0)) return false;
+            if (child instanceof Container nested && !actionsSized(nested)) return false;
+        }
+        return true;
+    }
     /** 换行文本按当前实际宽度重测；高度不足即末行被裁切，与 preferredSize 的旧测量无关。 */
     private static void wrappedText(Container parent) {
         for (var child : parent.getComponents()) {
@@ -335,9 +345,16 @@ public class HostPresentationCheck {
         });
         // Docked panes are capped by the main frame; a real floating tool window can cover all requested widths.
         var floated = new CompletableFuture<Void>();
-        ui(() -> { window.setType(ToolWindowType.FLOATING, () -> floated.complete(null)); return null; });
+        ui(() -> { window.setAutoHide(false); window.setType(ToolWindowType.FLOATING, () -> floated.complete(null)); return null; });
         floated.get(30, TimeUnit.SECONDS);
         var frame = ui(() -> SwingUtilities.getWindowAncestor(root));
+        // 浮动工具窗默认最小尺寸可能来自宿主内容首选宽度；矩阵需要真实 260px 内容列，
+        // 因此只放开宿主窗口约束，产品自身的 WorkbenchPanel.minimumSize=260 仍保留。
+        ui(() -> {
+            frame.setMinimumSize(new Dimension(1, 1));
+            window.getComponent().setMinimumSize(new Dimension(1, 1));
+            return null;
+        });
         var pluginLoader = root.getClass().getClassLoader();
         var preferencesClass = Class.forName("io.quallens.service.QualLensPreferences", true, pluginLoader);
         var preferences = ui(() -> project.getService(preferencesClass));
@@ -367,8 +384,12 @@ public class HostPresentationCheck {
                     ui(() -> {
                         preferencesClass.getMethod("loadState", layoutOptions.getClass()).invoke(preferences, layoutOptions);
                         invoke(controller(root), "newTask");
+                        window.setAutoHide(false); window.show(null); window.activate(null, true);
+                        window.stretchWidth(width - root.getWidth());
                         frame.setSize(frame.getWidth() + width - root.getWidth(), Math.max(frame.getHeight(), 860)); return null;
                     });
+                    Files.writeString(output.resolve("layout-debug.txt"), "root=" + ui(root::getSize) +
+                        " frame=" + ui(frame::getSize) + " tool=" + ui(() -> window.getComponent().getSize()));
                     // IntelliJ may keep a repaint/validation pending while the displayed
                     // geometry is stable; isValid() is not a native layout completion signal.
                     settled(() -> root.isShowing() && Math.abs(root.getWidth() - width) <= 2, "home width=" + width);
@@ -440,7 +461,7 @@ public class HostPresentationCheck {
                             "tools-0", "tools-1", "tools-2",
                             "knowledge", "evolution", "documents", "result", "result-details", "history"}) {
                         ui(() -> { open(root, page); return null; });
-                        settled(() -> pageReady(root, page), page + "/" + name);
+                        settled(() -> pageReady(root, page) && actionsSized(root), page + "/" + name);
                         ui(() -> {
                             check(Math.abs(root.getWidth() - width) <= 2, "page changed host width");
                             buttons(root);

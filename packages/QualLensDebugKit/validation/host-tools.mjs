@@ -100,6 +100,16 @@ try {
     ...(process.argv.includes('--appgallery') ? [process.argv.includes('--ui-refinement') ? 'appgallery-ui' : 'appgallery'] : [])], { stdio: 'inherit' });
   const code = await new Promise((resolve, reject) => { agent.once('error', reject); agent.once('exit', resolve); });
   if (code !== 0) throw Error(`HOST_TOOLS_FAILED: ${stage}`);
+  const acceptanceFile = path.join(root, 'packages/QualLensDebugKit/validation/evidence/host-acceptance.json');
+  const acceptance = JSON.parse(await fs.readFile(acceptanceFile, 'utf8'));
+  const stamp = new Date().toISOString();
+  acceptance.lastRun = { ...(acceptance.lastRun ?? {}), at: stamp, hostToolsFunctional: 'passed' };
+  acceptance.hostTools = {
+    status: 'passed', command: 'pnpm test:host --live-host --appgallery --ui-refinement', generatedAt: stamp,
+    scope: 'isolated DevEco host: navigation, settings/tools/dependencies/analyzers, knowledge first body, docs catalog preview/copy, appgallery review/exports, conversation no-model preflight/ACK/history and plain-chat context',
+    limitations: 'native Previewer rendering, physical IME, screen reader and pixel-level regression are separate checks'
+  };
+  await fs.writeFile(acceptanceFile, JSON.stringify(acceptance, null, 2) + '\n');
   console.log(`${process.argv.includes('--ui-refinement') ? 'Displayed UI scope passed; native rendering excluded' :
     'Displayed tools regression passed'}; screenshots ${paths.output}`);
   if (process.argv.includes('--presentation')) {
@@ -118,11 +128,39 @@ try {
     const evidenceHost = path.join(root, 'packages/QualLensDebugKit/validation/evidence/host-ui');
     await fs.mkdir(evidenceHost, { recursive: true });
     const passed = result.split('\n').filter(Boolean).length - 2;
+    const currentPackage = JSON.parse(await fs.readFile(acceptanceFile, 'utf8')).package?.pluginZip?.sha256;
     await fs.copyFile(resultFile, path.join(evidenceHost, `presentation-${locale}.txt`));
     await fs.writeFile(path.join(evidenceHost, `presentation-${locale}.json`), JSON.stringify({
       schemaVersion: 'quallens.presentation-evidence/1', generatedAt: new Date().toISOString(), locale,
       passed, screenshots: (await fs.readdir(screenshots)).filter(name => name.endsWith('.png')).length,
-      result: 'PASS' }, null, 2) + '\n');
+      packageSha256: currentPackage, result: 'PASS' }, null, 2) + '\n');
+    const presentationAcceptance = JSON.parse(await fs.readFile(acceptanceFile, 'utf8'));
+    const presentationItem = presentationAcceptance.items.find(item => item.id === 'presentation-matrix');
+    const currentLocale = async code => {
+      try {
+        const data = JSON.parse(await fs.readFile(path.join(evidenceHost, `presentation-${code}.json`), 'utf8'));
+        return data.result === 'PASS' && data.packageSha256 === currentPackage;
+      } catch { return false; }
+    };
+    const enCurrent = await currentLocale('en');
+    const zhCurrent = await currentLocale('zh');
+    const complete = enCurrent && zhCurrent;
+    const passedLocales = [enCurrent && 'EN', zhCurrent && 'ZH'].filter(Boolean);
+    const pendingLocales = [!enCurrent && 'EN', !zhCurrent && 'ZH'].filter(Boolean);
+    if (presentationItem) {
+      presentationItem.status = complete ? 'verified' : 'partial';
+      const previous = Array.isArray(presentationItem.evidence) ? presentationItem.evidence : [];
+      presentationItem.evidence = [...new Set([...previous.filter(value => value.startsWith('host-ui/presentation-')),
+        `host-ui/presentation-${locale}.txt`, `host-ui/presentation-${locale}.json`])];
+      presentationItem.reason = complete
+        ? 'current package presentation matrix EN/ZH passed'
+        : `current package presentation matrix ${passedLocales.join('/') || 'none'} passed; ${pendingLocales.join('/')} pending`;
+      presentationItem.verification = 'current-package-rerun'; presentationItem.verifiedAt = new Date().toISOString();
+    }
+    presentationAcceptance.lastRun = { ...(presentationAcceptance.lastRun ?? {}), at: new Date().toISOString(),
+      presentation: complete ? 'passed:en+zh'
+        : `partial:${passedLocales.map(value => value.toLowerCase()).join('+') || 'none'}:current-package` };
+    await fs.writeFile(acceptanceFile, JSON.stringify(presentationAcceptance, null, 2) + '\n');
     const external = process.env.QUALLENS_PRESENTATION_EVIDENCE;
     if (external) {
       await fs.mkdir(external, { recursive: true });
@@ -168,6 +206,11 @@ try {
     if (await fs.lstat(target).then(stat => stat.isSymbolicLink(), () => false)) throw Error('HOST_THREAD_SYMLINK');
     await fs.rm(target, { recursive: true, force: true });
     await fs.rm(path.join(project, '.quallens/runs', `runtime-${id.slice('ide-tool-'.length)}.json`), { force: true });
+  }
+  for (const name of await fs.readdir(threads).catch(() => [])) {
+    if (!previousThreads.has(name) && /^ide-turn-[a-f0-9-]{36}$/.test(name)) {
+      await fs.rm(path.join(threads, name), { recursive: true, force: true });
+    }
   }
   // Preserve diagnostics for inspection; this task's caller cleans the printed owned directory.
 }

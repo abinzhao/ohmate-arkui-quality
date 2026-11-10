@@ -326,10 +326,10 @@ export struct DebugPanel {
         Button({ type: ButtonType.Circle }) {
           SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(20)
             .fontColor([$r('sys.color.font_emphasize')]).rotate({ angle: 180 })
-        }.width(40).height(40).backgroundColor(Color.Transparent)
+        }.width(44).height(44).backgroundColor(Color.Transparent)
           .id('quallens.page.back').onClick(() => this.model.back()).accessibilityText('返回')
       } else {
-        Text('O').width(32).height(32).textAlign(TextAlign.Center).fontSize(20).fontWeight(FontWeight.Bold)
+        Text('O').width(36).height(36).textAlign(TextAlign.Center).fontSize(20).fontWeight(FontWeight.Bold)
           .fontColor($r('sys.color.font_emphasize')).accessibilityText('QualLens')
       }
       Column({ space: 1 }) {
@@ -345,7 +345,7 @@ export struct DebugPanel {
         Button({ type: ButtonType.Normal }) {
           Text(this.filterOpen(this.moduleName()) ? '收起' : '筛选').fontSize(12)
             .fontColor($r('sys.color.font_emphasize'))
-        }.constraintSize({ minHeight: 32 }).padding({ left: 10, right: 10, top: 4, bottom: 4 }).borderRadius(8)
+        }.constraintSize({ minHeight: 44 }).padding({ left: 10, right: 10, top: 4, bottom: 4 }).borderRadius(8)
           .backgroundColor(Color.Transparent)
           .id('quallens.page.filter')
           .onClick(() => this.flipFilter(this.moduleName()))
@@ -354,7 +354,7 @@ export struct DebugPanel {
       if (this.model.exportPath.length > 0) {
         Button({ type: ButtonType.Normal }) {
           Text('另存').fontSize(12).fontColor($r('sys.color.font_emphasize'))
-        }.constraintSize({ minHeight: 32 }).padding({ left: 10, right: 10, top: 4, bottom: 4 }).borderRadius(8)
+        }.constraintSize({ minHeight: 44 }).padding({ left: 10, right: 10, top: 4, bottom: 4 }).borderRadius(8)
           .backgroundColor($r('sys.color.comp_background_tertiary'))
           .enabled(!this.model.busy)
           .onClick(() => this.model.run(() => this.model.saveExport()))
@@ -362,7 +362,7 @@ export struct DebugPanel {
       }
       Button({ type: ButtonType.Circle }) {
         SymbolGlyph($r('sys.symbol.xmark')).fontSize(20).fontColor([$r('sys.color.font_secondary')])
-      }.width(40).height(40).backgroundColor(Color.Transparent)
+      }.width(44).height(44).backgroundColor(Color.Transparent)
         .id('quallens.close').onClick(() => this.model.close()).accessibilityText('关闭调试面板')
     }.width('100%').constraintSize({ minHeight: PanelTheme.headerHeight })
       .padding({ left: 4, right: 4, top: 4, bottom: 4 })
@@ -1290,7 +1290,7 @@ export struct DebugPanel {
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         Button({ type: ButtonType.Normal }) {
           Text('复制').fontSize(12).fontColor($r('sys.color.font_emphasize'))
-        }.height(32).padding({ left: 10, right: 10 }).borderRadius(8)
+        }.height(44).padding({ left: 10, right: 10 }).borderRadius(8)
           .backgroundColor($r('sys.color.comp_background_tertiary'))
           .onClick(() => { if (this.dialogRow) { this.copyText(this.dialogRow.value); } })
           .accessibilityText('复制记录值')

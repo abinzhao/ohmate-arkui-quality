@@ -72,7 +72,7 @@ pnpm benchmark:runtime
 | IDE 插件长时运行 | 连续扫描/诊断/切换页面 2 小时，观察 RSS、线程和 UI 卡顿 | 未执行 |
 | CLI 批处理 | 连续运行 100 次 scan/diagnose，检查进程退出和临时目录 | 未执行 |
 | 设备开关中心 | `device-switch.mjs --live-device` | API26 历史证据存在；当前包需重跑 |
-| 宿主布局矩阵 | `pnpm test:host --live-host --presentation` | 2026-11-09 EN/ZH 各 405 组合通过；需绑定最终发行包重跑 |
+| 宿主布局矩阵 | `pnpm test:host --live-host --presentation` | 当前最终包 2026-11-10 EN/ZH 各 405 组合通过；260px/150% 设置·记忆页学习摘要裁切已修复 |
 | 资源上限 | 8 份输入/256 MiB、Heap 单份 128 MiB、Trace/SourceMap 单份 64 MiB | 有实现与回归，缺长时压力数据 |
 
 ## 5. 已知性能与稳定性缺口
@@ -81,5 +81,5 @@ pnpm benchmark:runtime
 - 已有 5 次 CLI 稳定性冒烟，仍无 2 小时 IDE 插件 soak test。
 - Heap 预算门禁未通过。
 - 功耗、FD 申请栈和服务卡片渲染仍未验收。
-- presentation 矩阵已在 2026-11-09 的 QualLens 包上通过 EN/ZH 各 405 组合；仍需绑定最终发行包重跑。
+- presentation 矩阵已在当前最终包上通过 EN/ZH 各 405 组合；仍需物理输入、读屏和量化对比度补证。
 - 以上缺口不因冒烟基准通过而解除。

@@ -212,6 +212,11 @@ class WorkbenchController(private val project: Project) : Disposable {
         }
         loadLearnings()
     }
+    /** 对话前置校验失败时就近打开模型页；草稿由输入区持有，不创建失败任务。 */
+    fun showModelSettings() = safe {
+        showSettings()
+        if (panel.page == "settings") panel.preferences.showSection("models")
+    }
     /** 兼容旧入口：不再存在独立的“完整设置”页面。 */
     fun openFullSettings() = showSettings()
     /** 首页恢复入口：直接打开设置·工具，定位 Node/CLI 与依赖状态。 */
@@ -894,6 +899,13 @@ class WorkbenchController(private val project: Project) : Disposable {
         }
     }
     private fun sendConversation(prompt: String) {
+        val options = QualLensPreferences.get(project).state
+        if (options.activeModel() == null) {
+            panel.composer.showError(
+                WorkbenchText.text("请先选择模型；草稿已保留", "Select a model first; your draft is retained"),
+                WorkbenchText.text("选择模型", "Select model")) { showModelSettings() }
+            return
+        }
         val referencedEvidence = evidenceReference?.let { (runId, id) ->
             val run = state.report ?: error("证据报告已关闭")
             require(state.selectedTask?.archived == false && run.get("runId").asString == runId && reportEligible(run)) {
@@ -1033,6 +1045,10 @@ class WorkbenchController(private val project: Project) : Disposable {
         group("查看")
         item("分析与工具", "quallens.more-tools") { settingsTool("runtime-tools") }
         item("改进候选", "quallens.more-evolution") { settingsTool("evolution") }
+        item("历史报告", "quallens.more-history") { showHistory() }
+        item("组件用法", "quallens.more-documents") { showDocuments() }
+        item("知识库", "quallens.more-knowledge") { settingsTool("knowledge") }
+        item("设置", "quallens.more-settings") { showSettings() }
         group("工程接入")
         item("工程配置", "quallens.context") { dispatch("context") }
         item(WorkbenchText.text("质量与 Kit 接入", "Quality & Kit integration"), "quallens.integration") { dispatch("integration") }
