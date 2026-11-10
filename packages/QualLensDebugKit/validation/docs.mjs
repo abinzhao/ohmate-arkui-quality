@@ -89,6 +89,8 @@ test('every safe example is a standalone page carrying both @Entry and @Preview'
     assert.equal(sample.file.endsWith(`/quallens_examples/${page}.ets`), true, sample.file);
     assert.equal(sample.text.match(/^@Entry$/gm)?.length, 1, `${page} must have exactly one @Entry`);
     assert.match(sample.text, new RegExp(`\\n\\n@Entry\\n@Preview\\(\\{ title: '[^\\n]*' \\}\\)\\n@ComponentV2\\nstruct ${page} \\{\\n`));
+    assert.match(sample.text, /Text\('QualLens preview · /, `${page} must always render a visible preview header`);
+    assert.match(sample.text, /Generated example · default data where available/, `${page} must explain its sample data scope`);
     // Exported @Entry triggers an SDK component-preview warning; examples are never imported elsewhere.
     assert.doesNotMatch(sample.text, /export struct/);
     if (symbol.kind !== 'component') {

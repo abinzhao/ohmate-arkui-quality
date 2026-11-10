@@ -21,6 +21,16 @@ struct QualLens_48c19e873f54 {
   }
   build() {
     Column({ space: 12 }) {
+      Text('QualLens preview · boundedValue')
+        .width('100%')
+        .fontSize(16)
+        .fontWeight(FontWeight.Bold)
+        .fontColor('#1F2329')
+      Text('Generated example · default data where available')
+        .width('100%')
+        .fontSize(11)
+        .fontColor('#646A73')
+      Divider().color('#E5E6EB')
       Text('点击调用真实方法；系统能力可能需要工程 Mock。 / Click to call; system APIs may require project mocks.')
       Button('调用 / Run')
         .id('quallens-example-run')
@@ -30,7 +40,9 @@ struct QualLens_48c19e873f54 {
         .id('quallens-example-output')
     }
     .width('100%')
+    .height('100%')
     .padding(16)
+    .backgroundColor('#F7F8FA')
     .alignItems(HorizontalAlign.Start)
   }
 }

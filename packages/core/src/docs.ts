@@ -392,11 +392,107 @@ function arrayType(type: string): boolean {
   const t = type.replace(/\s/g, '');
   return /^(?:[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\[\]|Array<[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*>)$/.test(t);
 }
+
+interface DocsTypeField { name: string; type: string; optional: boolean }
+interface DocsTypeDefinition {
+  file: string; kind: 'interface' | 'type' | 'class' | 'enum';
+  fields?: DocsTypeField[]; ctor?: DocsTypeField[]; members?: string[];
+}
+interface SampleValue { expression: string; imports: Set<string> }
+
+function typeFields(body: string): DocsTypeField[] {
+  const clean = body.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  return [...clean.matchAll(/^\s*(?:readonly\s+)?([A-Za-z_$][\w$]*)\??\s*:\s*([^;]+);/gm)]
+    .map(match => ({ name: match[1], type: match[2].trim(), optional: /\?\s*:/.test(match[0]) }));
+}
+
+function typeConstructor(body: string): DocsTypeField[] | undefined {
+  const clean = body.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  const match = /constructor\s*\(([\s\S]*?)\)\s*\{/.exec(clean);
+  if (!match) return undefined;
+  const params: DocsTypeField[] = [];
+  for (const raw of match[1].split(',')) {
+    const value = /^\s*([A-Za-z_$][\w$]*)\??\s*:\s*(.+?)\s*$/.exec(raw);
+    if (value) params.push({ name: value[1], type: value[2], optional: raw.includes('?') });
+  }
+  return params;
+}
+
+/** Project-local types only build bounded preview data; they never infer runtime behavior. */
+function discoverTypeDefinitions(files: TextSnapshot[]): Map<string, DocsTypeDefinition> {
+  const result = new Map<string, DocsTypeDefinition>();
+  for (const snapshot of files) {
+    if (!/\.(ets|ts)$/.test(snapshot.file) || snapshot.text.length > 512 * 1024) continue;
+    const text = snapshot.text;
+    for (const match of text.matchAll(/export\s+interface\s+([A-Za-z_$][\w$]*)\s*(?:extends\s+[^\{]+)?\{([\s\S]*?)\n\}/g))
+      result.set(match[1], { file: snapshot.file, kind: 'interface', fields: typeFields(match[2]) });
+    for (const match of text.matchAll(/export\s+type\s+([A-Za-z_$][\w$]*)\s*=\s*\{([\s\S]*?)\n\}/g))
+      result.set(match[1], { file: snapshot.file, kind: 'type', fields: typeFields(match[2]) });
+    for (const match of text.matchAll(/export\s+class\s+([A-Za-z_$][\w$]*)\s*(?:extends\s+[^\{]+)?\{([\s\S]*?)\n\}/g))
+      result.set(match[1], { file: snapshot.file, kind: 'class', fields: typeFields(match[2]), ctor: typeConstructor(match[2]) });
+    for (const match of text.matchAll(/export\s+enum\s+([A-Za-z_$][\w$]*)\s*\{([\s\S]*?)\n\}/g)) {
+      const members = match[2].split(',').map(value => value.trim().split('=')[0].trim())
+        .filter(value => /^[A-Za-z_$][\w$]*$/.test(value));
+      if (members.length) result.set(match[1], { file: snapshot.file, kind: 'enum', members });
+    }
+  }
+  return result;
+}
+
+function samplePrimitive(type: string): string | undefined {
+  const value = type.replace(/\s/g, '');
+  if (value === 'string' || value === 'ResourceStr') return "'QualLens example'";
+  if (value === 'number') return '1';
+  if (value === 'boolean') return 'true';
+  return undefined;
+}
+
+function sampleType(type: string, definitions: Map<string, DocsTypeDefinition>, seen = new Set<string>(), depth = 0): SampleValue | undefined {
+  if (depth > 4) return undefined;
+  let value = type.trim().replace(/^readonly\s+/, '');
+  const union = value.split('|').map(part => part.trim()).filter(part => part && part !== 'null' && part !== 'undefined');
+  if (union.length > 1) value = union[0];
+  const primitive = samplePrimitive(value);
+  if (primitive !== undefined) return { expression: primitive, imports: new Set() };
+  const array = /^(?:Array|ReadonlyArray)<(.+)>$/.exec(value) ?? /^(.+)\[\]$/.exec(value);
+  if (array) {
+    const element = sampleType(array[1], definitions, seen, depth + 1);
+    return element ? { expression: `[${element.expression}]`, imports: element.imports } : { expression: '[]', imports: new Set() };
+  }
+  const name = /^([A-Za-z_$][\w$]*)/.exec(value)?.[1];
+  if (!name || seen.has(name)) return undefined;
+  const definition = definitions.get(name);
+  if (!definition) return undefined;
+  if (definition.kind === 'enum') return { expression: `${name}.${definition.members![0]}`, imports: new Set([name]) };
+  const imports = new Set<string>([name]);
+  if (definition.kind === 'class') {
+    const args: string[] = [];
+    for (const parameter of definition.ctor ?? []) {
+      const sample = sampleType(parameter.type, definitions, new Set([...seen, name]), depth + 1);
+      if (!sample && !parameter.optional) return undefined;
+      if (sample) { args.push(sample.expression); sample.imports.forEach(item => imports.add(item)); }
+      else args.push('undefined');
+    }
+    return { expression: `new ${name}(${args.join(', ')})`, imports };
+  }
+  const fields: string[] = [];
+  for (const field of definition.fields ?? []) {
+    const sample = sampleType(field.type, definitions, new Set([...seen, name]), depth + 1);
+    if (!sample) {
+      if (field.optional) continue;
+      return undefined;
+    }
+    sample.imports.forEach(item => imports.add(item));
+    fields.push(`${field.name}: ${sample.expression}`);
+  }
+  return { expression: `{ ${fields.join(', ')} }`, imports };
+}
+
 /**
  * 每个示例是独立页面：@Entry 页面预览支持点击等交互，@Preview 提供静态组件预览。
  * struct 不导出：SDK 对导出的 @Entry 组件给出组件预览模式告警。编译不执行业务方法，调用必须由用户点击触发。
  */
-function example(symbol: PublicSymbol, inputHash: string): ArkExample {
+function example(symbol: PublicSymbol, inputHash: string, definitions: Map<string, DocsTypeDefinition>): ArkExample {
   const marker = '/src/main/ets/';
   const index = symbol.file.indexOf(marker);
   const directory = index >= 0 ? symbol.file.slice(0, index) + marker + 'quallens_examples' : 'quallens_examples';
@@ -404,10 +500,17 @@ function example(symbol: PublicSymbol, inputHash: string): ArkExample {
   let relative = path.posix.relative(directory, symbol.file).replace(/\.(ets|ts)$/, '');
   if (!relative.startsWith('.')) relative = './' + relative;
   const result: ArkExample = { symbolId: symbol.id, file, text: '', status: 'unverified', inputHash };
-  const args: string[] = []; let slot = false;
+  const args: string[] = [], typeImports = new Set<string>(); let slot = false;
   const unsupported: string[] = symbol.unsupported ? [symbol.unsupported] : [];
+  function sample(type: string): string | undefined {
+    const value = sampleType(type, definitions);
+    value?.imports.forEach(item => typeImports.add(item));
+    return value?.expression;
+  }
   function value(p: PublicParameter): string {
     if (p.role === 'slot' && p.type.replace(/\s/g, '') === '()=>void') { slot = true; return 'this.sampleContent'; }
+    const projectSample = sample(p.type);
+    if (projectSample !== undefined) return projectSample;
     const literal = primitive(p.type);
     if (literal !== undefined) return literal;
     // An empty array needs no invented constructor or private-type import.
@@ -419,7 +522,13 @@ function example(symbol: PublicSymbol, inputHash: string): ArkExample {
     return '';
   }
   for (const p of symbol.parameters) {
-    if (symbol.kind === 'component' && (p.defaultValue !== undefined || p.optional)) continue;
+    if (symbol.kind === 'component') {
+      if (p.role === 'event') continue;
+      if (p.role === 'slot') { slot = true; args.push(`${p.name}: this.sampleContent`); continue; }
+      const projectSample = sample(p.type);
+      if (projectSample !== undefined) { args.push(`${p.name}: ${projectSample}`); continue; }
+      if (p.defaultValue !== undefined || p.optional) continue;
+    }
     if (symbol.kind !== 'component' && p.optional) { args.push('undefined'); continue; }
     args.push(symbol.kind === 'component' ? `${p.name}: ${value(p)}` : value(p));
   }
@@ -430,7 +539,7 @@ function example(symbol: PublicSymbol, inputHash: string): ArkExample {
   } else if (symbol.kind === 'function') call = `Subject(${args.join(', ')})`;
   else if (symbol.static) call = `Subject.${(symbol.memberPath ?? [symbol.name.split('.').at(-1)!]).join('.')}(${args.join(', ')})`;
   else {
-    const constructorArgs = (symbol.constructorParameters ?? []).map(p => value(p));
+    const constructorArgs = (symbol.constructorParameters ?? []).map(p => sample(p.type) ?? value(p));
     setup = `      const subject: Subject = new Subject(${constructorArgs.join(', ')});\n`;
     call = `subject.${symbol.name.split('.').at(-1)}(${args.join(', ')})`;
   }
@@ -450,16 +559,26 @@ function example(symbol: PublicSymbol, inputHash: string): ArkExample {
     `    } catch (error) {\n      this.exampleOutput = error instanceof Error ? error.message : '调用失败 / Call failed';\n` +
     `    } finally {\n      this.exampleRunning = false;\n    }\n  }\n`;
   const title = symbol.name.replace(/[\\']/g, '\\$&').replace(/[\u0000-\u001f\u2028\u2029]/g, ' ');
-  result.text = (symbol.defaultExport ? `import Subject from '${relative}';` :
-    `import { ${symbol.exportName} as Subject } from '${relative}';`) +
+  const typeImportLines = [...typeImports].sort().map(name => {
+    const definition = definitions.get(name);
+    if (!definition) return '';
+    let specifier = path.posix.relative(path.posix.dirname(file), definition.file).replace(/\.(ets|ts)$/, '');
+    if (!specifier.startsWith('.')) specifier = './' + specifier;
+    return `import { ${name} } from '${specifier}';`;
+  }).filter(Boolean);
+  result.text = [symbol.defaultExport ? `import Subject from '${relative}';` :
+    `import { ${symbol.exportName} as Subject } from '${relative}';`, ...typeImportLines].join('\n') +
     `\n\n@Entry\n@Preview({ title: '${title}' })\n@ComponentV2\nstruct ${exampleStruct(symbol.id)} {\n` +
     (slot ? "  @Builder\n  sampleContent() {\n    Text('QualLens slot example')\n  }\n" : '') +
     invocation +
-    `  build() {\n    Column({ space: 12 }) {\n      ${symbol.kind === 'component' ? call :
+    `  build() {\n    Column({ space: 12 }) {\n` +
+    `      Text('QualLens preview · ${title}')\n        .width('100%')\n        .fontSize(16)\n        .fontWeight(FontWeight.Bold)\n        .fontColor('#1F2329')\n` +
+    `      Text('Generated example · default data where available')\n        .width('100%')\n        .fontSize(11)\n        .fontColor('#646A73')\n` +
+    `      Divider().color('#E5E6EB')\n      ${symbol.kind === 'component' ? call :
       `Text('点击调用真实方法；系统能力可能需要工程 Mock。 / Click to call; system APIs may require project mocks.')\n` +
       `      Button('调用 / Run')\n        .id('quallens-example-run')\n        .enabled(!this.exampleRunning)\n` +
       `        .onClick((): void => { this.invokeExample(); })\n      Text(this.exampleOutput)\n        .id('quallens-example-output')`}\n` +
-    `    }\n    .width('100%')\n    .padding(16)\n    .alignItems(HorizontalAlign.Start)\n  }\n}\n`;
+    `    }\n    .width('100%')\n    .height('100%')\n    .padding(16)\n    .backgroundColor('#F7F8FA')\n    .alignItems(HorizontalAlign.Start)\n  }\n}\n`;
   return result;
 }
 /** 示例页面名由契约 ID 派生；IDE 预览与编译验证按同一名称核对。 */
@@ -1048,7 +1167,8 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
         environment: run.environment, result: 'extracted', missing: [] });
     }
   } catch (error) { run.errors.push(error instanceof Error ? error.message : '文档提取失败'); }
-  data.examples = data.symbols.map(s => example(s, inputHash));
+  const typeDefinitions = discoverTypeDefinitions(allFiles);
+  data.examples = data.symbols.map(s => example(s, inputHash, typeDefinitions));
   for (const sample of data.examples.filter(e => e.status === 'unsupported')) run.missing.push(`${sample.symbolId}: ${sample.reason}`);
   // 页面使用关系只来自同次读取的源码 import，不根据命名或目录推断组件归属。
   const symbolIdsByFile = new Map<string, string[]>();
