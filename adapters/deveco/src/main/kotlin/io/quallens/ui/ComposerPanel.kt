@@ -21,7 +21,7 @@ private data class Suggestion(val label: String, val value: String, val file: Bo
 class ComposerPanel(private val submit: () -> Unit, private val files: (String, (List<String>) -> Unit) -> Unit,
                     private val referenceFile: (String) -> Unit, private val removeReference: () -> Unit,
                     selectModel: (String) -> Unit,
-                    cancel: () -> Unit = {},
+                    private val cancel: () -> Unit = {},
                     projectMenu: (JComponent) -> Unit = {},
                     moreMenu: (JComponent) -> Unit = {},
                     importAttachment: () -> Unit = {}) : WorkbenchSurface(12) {
@@ -52,14 +52,12 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     val choices = TaskCommand.choices
     val task = JComboBox(choices.keys.toTypedArray()).apply { name = "quallens.task-choice" }
     val send = WorkbenchStyles.primary(WorkbenchStyles.icon(WorkbenchIcons.get("arrow-up", 16, java.awt.Color.WHITE),
-        WorkbenchText.text("发送 · Enter", "Send · Enter"), "quallens.execute", submit)).apply {
+        WorkbenchText.text("发送 · Enter", "Send · Enter"), "quallens.execute") { primaryAction() }).apply {
         putClientProperty("quallens.round", true); putClientProperty("quallens.compact", Dimension(32, 32))
     }
-    val stop = WorkbenchStyles.icon(WorkbenchIcons.get("stop", 15, WorkbenchStyles.text), WorkbenchText.text("停止当前任务", "Stop current task"),
-        "quallens.stop", cancel).apply {
-        isVisible = false; putClientProperty("quallens.ghost", false); putClientProperty("quallens.round", true)
-        putClientProperty("quallens.compact", Dimension(30, 30))
-    }
+    /** 发送与停止共用一个主操作按钮；运行中只切换图标、名称和动作。 */
+    val stop: JButton get() = send
+    private fun primaryAction() { if (active) cancel() else submit() }
     /** 输入区工具条：附件、/ 任务、@ 文件在左侧；模型、AI 与发送在右侧。 */
     private val attach = WorkbenchStyles.icon(WorkbenchIcons.get("attachment", 14, WorkbenchStyles.muted),
         WorkbenchText.text("导入 UTF-8 文本/Markdown/日志副本（≤16 KiB）；不支持图片、PDF、音视频",
@@ -249,7 +247,6 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         val gap = { JBUI.scale(4) }
         val bottom = object : JPanel(null) {
             private fun trailingWidth() = send.preferredSize.width + gap() +
-                (if (stop.isVisible) stop.preferredSize.width + gap() else 0) +
                 (if (ai.isVisible) ai.preferredSize.width + gap() else 0)
             private fun visibleLeading(): List<JComponent> = leading.filter { it.isVisible }
             private fun separateModelRow(available: Int): Boolean {
@@ -263,7 +260,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
                 val owner = parent
                 val available = (owner?.width ?: width) - (owner?.insets?.left ?: 0) -
                     (owner?.insets?.right ?: 0) - insets.left - insets.right
-                val actionsHeight = (leading + send + stop + ai).filter { it.isVisible }.maxOfOrNull { it.preferredSize.height } ?: 0
+                val actionsHeight = (leading + send + ai).filter { it.isVisible }.maxOfOrNull { it.preferredSize.height } ?: 0
                 val height = if (separateModelRow(available)) actionsHeight + model.preferredSize.height + JBUI.scale(6)
                     else maxOf(model.preferredSize.height, actionsHeight)
                 return Dimension(0, height + insets.top + insets.bottom)
@@ -284,7 +281,6 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
                     x, rowTop + (rowHeight - component.preferredSize.height) / 2, width.coerceAtLeast(0), component.preferredSize.height)
                 var trailing = right - send.preferredSize.width
                 place(send, trailing)
-                if (stop.isVisible) { trailing -= gap() + stop.preferredSize.width; place(stop, trailing) }
                 trailing -= gap() + ai.preferredSize.width
                 place(ai, trailing)
                 var x = padding.left
@@ -302,7 +298,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         model.background = WorkbenchStyles.input
         model.foreground = WorkbenchStyles.muted
         model.toolTipText = WorkbenchText.text("本地规则 · 扫描与文档无需模型", "Local rules · scans and docs need no model")
-        leading.forEach(bottom::add); bottom.add(stop); bottom.add(model); bottom.add(ai)
+        leading.forEach(bottom::add); bottom.add(model); bottom.add(ai)
         bottom.add(send); add(bottom, BorderLayout.SOUTH)
         attach.addActionListener { importAttachment() }
         attach.accessibleContext.accessibleName = WorkbenchText.text("导入日志或文本副本", "Import a log or text copy")
@@ -413,7 +409,8 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     private fun bind(id: String, action: () -> Unit) {
         command.actionMap.put(id, object : AbstractAction() { override fun actionPerformed(e: ActionEvent) = action() })
     }
-    private fun canSend() = send.isEnabled && !composingText && (committedAt == 0L || System.nanoTime() - committedAt > 100_000_000)
+    private fun canSend() = !sending && (!active || activeAgent) && submissionText().isNotBlank() &&
+        !composingText && (committedAt == 0L || System.nanoTime() - committedAt > 100_000_000)
     private fun resizeInput() {
         val metrics = command.getFontMetrics(command.font)
         val available = (width - insets.left - insets.right - JBUI.scale(5)).coerceAtLeast(JBUI.scale(60))
@@ -549,14 +546,17 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         revalidate()
     }
     private fun updateSend() {
-        send.isEnabled = !sending && (!active || activeAgent) && submissionText().isNotBlank()
-        send.accessibleContext.accessibleName = if (activeAgent && active) WorkbenchText.text("补充当前任务", "Supplement current task") else WorkbenchText.text("发送", "Send")
+        val stopping = active
+        send.isEnabled = if (stopping) true else !sending && submissionText().isNotBlank()
+        send.name = if (stopping) "quallens.stop" else "quallens.execute"
+        send.icon = WorkbenchIcons.get(if (stopping) "stop" else "arrow-up", if (stopping) 15 else 16,
+            if (stopping) WorkbenchStyles.text else java.awt.Color.WHITE)
+        send.toolTipText = if (stopping) WorkbenchText.text("停止当前任务", "Stop current task")
+            else WorkbenchText.text("Enter 发送；Shift+Enter 换行", "Enter sends; Shift+Enter for a new line")
+        send.accessibleContext.accessibleName = if (stopping) WorkbenchText.text("停止当前任务", "Stop current task") else WorkbenchText.text("发送", "Send")
     }
     fun update(active: Boolean, contextText: String, options: QualLensPreferences.Options, agent: Boolean = false, pending: Boolean = false) {
         this.active = active; activeAgent = agent; sending = pending
-        stop.isVisible = active
-        send.toolTipText = if (active && agent) WorkbenchText.text("在工具边界处理补充；停止按钮可取消任务", "Supplement at the next tool boundary; Stop cancels the task") else
-            WorkbenchText.text("Enter 发送；Shift+Enter 换行", "Enter sends; Shift+Enter for a new line")
         context.isVisible = active; context.text = contextText.take(32); context.toolTipText = contextText
         refreshing = true
         val models = listOf(QualLensPreferences.ModelOptions("", WorkbenchText.text("不使用模型", "No model"))) + options.models

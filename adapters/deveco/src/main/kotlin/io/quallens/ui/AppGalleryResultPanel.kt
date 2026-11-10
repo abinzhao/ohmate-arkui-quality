@@ -2,11 +2,13 @@ package io.quallens.ui
 
 import com.google.gson.JsonObject
 import com.intellij.ui.components.JBList
+import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextField
 import com.intellij.util.ui.JBUI
 import io.quallens.service.QualityTask
 import java.awt.BorderLayout
 import java.awt.CardLayout
+import java.awt.Dimension
 import java.awt.FlowLayout
 import javax.swing.*
 import javax.swing.event.DocumentEvent
@@ -37,6 +39,13 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
         .apply { name = "quallens.appgallery-detector" }
     val findings = JBList(DefaultListModel<JsonObject>()).apply {
         name = "quallens.appgallery-findings"; selectionMode = ListSelectionModel.SINGLE_SELECTION
+        fixedCellHeight = JBUI.scale(34)
+    }
+    private val findingsScroll = JBScrollPane(findings).apply {
+        name = "quallens.appgallery-findings-scroll"; isOpaque = false
+        border = JBUI.Borders.empty(); viewport.background = WorkbenchStyles.surface
+        horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
+        preferredSize = Dimension(0, JBUI.scale(292)); minimumSize = Dimension(0, JBUI.scale(180))
     }
     private val overviewTab = tab("概览", "quallens.appgallery-tab-overview") { setMode("overview") }
     private val fixTab = tab("需整改", "quallens.appgallery-tab-fix") { setMode("fix") }
@@ -45,8 +54,9 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
     private val gapTab = tab("材料缺口", "quallens.appgallery-tab-gap") { setMode("materialGap") }
     private val passTab = tab("已通过", "quallens.appgallery-tab-pass") { setMode("pass") }
     private val rulesTab = tab("规则与能力", "quallens.appgallery-tab-rules") { setMode("rules") }
-    private val tabBar = JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
-        isOpaque = false; name = "quallens.appgallery-tabs"
+    private val tabBar = WorkbenchSurface(10).apply {
+        name = "quallens.appgallery-tabs"; layout = WrapLayout().apply { hgap = JBUI.scale(2); vgap = 0 }
+        background = WorkbenchStyles.card; border = JBUI.Borders.empty(2)
         listOf(overviewTab, fixTab, candidateTab, manualTab, gapTab, passTab, rulesTab).forEach(::add)
     }
     private val card = JPanel(CardLayout()).apply { isOpaque = false }
@@ -101,15 +111,14 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
         "all" -> WorkbenchKit.text("全部结果", "All results"); "nonCompliant" -> WorkbenchKit.text("不符合项", "Mismatches")
         "compliant" -> WorkbenchKit.text("符合项", "Matched"); else -> value.orEmpty()
     }
-    private fun tab(text: String, id: String, action: () -> Unit) = WorkbenchStyles.button(text, id, action).apply {
-        font = WorkbenchStyles.font(10.5f, true); isOpaque = false; isContentAreaFilled = false
-        border = JBUI.Borders.empty(7, 10); foreground = WorkbenchStyles.tertiary
+    private fun tab(text: String, id: String, action: () -> Unit) = SegmentChoice(text, false).apply {
+        name = id; addActionListener { action() }
     }
     private val listPanel = WorkbenchKit.vertical(
         WorkbenchStyles.searchField(search), WorkbenchKit.gap(5),
         WorkbenchKit.disclosure(WorkbenchKit.text("筛选与证据范围", "Filters and evidence scope"), "",
             "quallens.appgallery-filters", WorkbenchStyles.actions(category, dimension, detector)),
-        WorkbenchKit.gap(5), count, findings, empty, more, WorkbenchKit.gap(8),
+        WorkbenchKit.gap(5), count, findingsScroll, empty, more, WorkbenchKit.gap(8),
         WorkbenchKit.card(WorkbenchKit.vertical(itemTitle, WorkbenchKit.gap(5), itemDetail, jump).apply { border = JBUI.Borders.empty(10, 12) })
     ).apply { name = "quallens.appgallery-list-panel" }
     private val overviewPanel = WorkbenchKit.card(WorkbenchKit.vertical(overview, WorkbenchKit.gap(8), coverage, details).apply {
@@ -121,8 +130,7 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
             (it.caret as? DefaultCaret)?.updatePolicy = DefaultCaret.NEVER_UPDATE
         }
         card.add(overviewPanel, "overview"); card.add(listPanel, "list"); card.add(rulesPanel, "rules")
-        fill(WorkbenchKit.breadcrumb(WorkbenchKit.text("上架审核", "AppGallery review")),
-            WorkbenchKit.title(WorkbenchKit.text("当前工程审核结果", "Project review results")),
+        fill(WorkbenchKit.title(WorkbenchKit.text("当前工程审核结果", "Project review results")),
             WorkbenchKit.gap(4), summary, WorkbenchKit.gap(8), tabBar, WorkbenchKit.gap(8), card,
             WorkbenchKit.gap(10), WorkbenchKit.actionGrid(
                 WorkbenchStyles.primary(WorkbenchStyles.button(WorkbenchKit.text("导出报告", "Export report"), "quallens.appgallery-export", export)),
@@ -170,6 +178,7 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
         findings.actionMap.put("open-evidence", object : AbstractAction() {
             override fun actionPerformed(e: java.awt.event.ActionEvent) { selectedFinding()?.let(open) }
         })
+        updateTabLabels()
         setMode("overview")
         selection()
     }
@@ -208,17 +217,34 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
         empty.text = WorkbenchKit.text("当前分类没有结果。", "No results in this category.")
         empty.isVisible = filtered.isEmpty(); more.isVisible = filtered.size > shown
         count.text = WorkbenchKit.text("显示 ${list.size()} / ${filtered.size} 项", "Showing ${list.size()} / ${filtered.size} items")
-        findings.isVisible = !list.isEmpty
+        findings.isVisible = !list.isEmpty; findingsScroll.isVisible = !list.isEmpty
         selection()
     }
     private fun setMode(value: String) {
         mode = value; shown = 8
         tabs.forEach { (key, button) ->
-            button.foreground = if (key == value) WorkbenchStyles.accent else WorkbenchStyles.tertiary
-            button.border = JBUI.Borders.customLine(if (key == value) WorkbenchStyles.accent else WorkbenchStyles.line, 0, 0, 2, 0)
+            button.isSelected = key == value
+            button.font = WorkbenchStyles.font(9.5f, key == value)
         }
         (card.layout as CardLayout).show(card, when (value) { "overview" -> "overview"; "rules" -> "rules"; else -> "list" })
         filter()
+    }
+    private fun updateTabLabels() {
+        fun count(target: String) = items.count { verdict(it) == target }
+        overviewTab.text = WorkbenchKit.text("概览", "Overview")
+        fixTab.text = WorkbenchKit.text("需整改 ${count("fail")}", "Fix ${count("fail")}")
+        candidateTab.text = WorkbenchKit.text("待确认 ${count("candidate")}", "Review ${count("candidate")}")
+        manualTab.text = WorkbenchKit.text("待人工 ${count("manual")}", "Manual ${count("manual")}")
+        gapTab.text = WorkbenchKit.text("材料缺口 ${count("material-gap")}", "Evidence ${count("material-gap")}")
+        passTab.text = WorkbenchKit.text("已通过 ${count("pass")}", "Passed ${count("pass")}")
+        rulesTab.text = WorkbenchKit.text("规则与能力", "Rules")
+    }
+    private fun capabilityStatus(value: String?) = when (value) {
+        "detected" -> WorkbenchKit.text("发现确定问题", "Confirmed issue")
+        "candidate" -> WorkbenchKit.text("发现候选", "Candidate")
+        "partial" -> WorkbenchKit.text("部分通过", "Partially passed")
+        "manual-or-gap" -> WorkbenchKit.text("待人工或补材料", "Manual review or evidence needed")
+        else -> WorkbenchKit.text("未触发", "Not triggered")
     }
     private fun overviewText(data: JsonObject?, run: JsonObject?): String {
         if (data == null) return run?.get("message")?.asString ?: WorkbenchKit.text("尚无审核结果", "No review result yet")
@@ -250,7 +276,7 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
         val capabilities = data?.getAsJsonArray("capabilities") ?: return WorkbenchKit.text("当前报告没有规则能力记录。", "No rule capability record in this report.")
         return capabilities.joinToString("\n\n") { element ->
             val item = element.asJsonObject
-            "${item.get("ruleId")?.asString} · ${item.get("title")?.asString}\n${WorkbenchKit.text("状态", "Status")}: ${item.get("status")?.asString}\n" +
+            "${item.get("ruleId")?.asString} · ${item.get("title")?.asString}\n${WorkbenchKit.text("状态", "Status")}: ${capabilityStatus(item.get("status")?.asString)}\n" +
                 "${WorkbenchKit.text("子检查", "Checks")}: ${item.getAsJsonArray("checks")?.joinToString("、") { it.asString }.orEmpty()}"
         }
     }
@@ -287,6 +313,7 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
         reportIdentity = identity
         val data = run?.getAsJsonObject("data")
         rows = view?.rows.orEmpty(); items = buildItems(data, rows)
+        updateTabLabels()
         overview.text = overviewText(data, run); rulesText.text = rulesView(data)
         summary.text = if (data == null) task?.message?.ifBlank { WorkbenchKit.text("尚无审核结果", "No review result yet") }
             ?: WorkbenchKit.text("尚无审核结果", "No review result yet") else {

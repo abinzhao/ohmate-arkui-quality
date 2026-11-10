@@ -210,13 +210,21 @@ public class NativeComponentsCheck {
                 composer.clearDraft();
                 check(!named(composer, "quallens.command-error").isVisible(), "successful draft reset clears obsolete input warnings");
                 composer.update(true, "running", options, true, false);
-                composer.getCommand().setText("补充要求"); composer.getSend().doClick(0);
-                check(sends.get() == 1 && stops.get() == 0, "send supplements rather than cancelling");
-                composer.getStop().doClick(0); check(stops.get() == 1, "stop remains independently available");
+                composer.getCommand().setText("补充要求");
+                check(composer.getSend() == composer.getStop(), "send and stop share one action button");
+                composer.getCommand().getActionMap().get("quallens.accept").actionPerformed(new ActionEvent(composer, 0, ""));
+                check(sends.get() == 1 && stops.get() == 0, "Enter supplements an active agent");
+                composer.getSend().doClick(0); check(stops.get() == 1 && sends.get() == 1, "the single action button stops an active task");
                 composer.update(true, "waiting", options, true, true);
-                check(!composer.getSend().isEnabled() && composer.getStop().isEnabled(), "pending acknowledgement blocks duplicate send");
+                check(composer.getSend().isEnabled() && "quallens.stop".equals(composer.getSend().getName()),
+                    "pending acknowledgement keeps the stop action available");
+                composer.getCommand().getActionMap().get("quallens.accept").actionPerformed(new ActionEvent(composer, 0, ""));
+                check(sends.get() == 1, "pending acknowledgement blocks duplicate steering");
                 composer.update(true, "scan", options, false, false);
-                check(!composer.getSend().isEnabled(), "deterministic task does not accept agent steering");
+                check(composer.getSend().isEnabled() && "quallens.stop".equals(composer.getSend().getName()),
+                    "deterministic task keeps the same stop action");
+                composer.getCommand().getActionMap().get("quallens.accept").actionPerformed(new ActionEvent(composer, 0, ""));
+                check(sends.get() == 1, "deterministic task does not accept agent steering");
                 composer.update(false, "", options, false, false);
                 var ime = new java.text.AttributedString("拼音");
                 composer.getCommand().dispatchEvent(new InputMethodEvent(composer.getCommand(),
@@ -351,12 +359,15 @@ public class NativeComponentsCheck {
                 var entries = com.google.gson.JsonParser.parseString("{\"items\":[{\"id\":\"doc\",\"source\":\"source.md\",\"sourceHash\":\"hash\"}],\"total\":1,\"offset\":0}").getAsJsonObject();
                 knowledge.showResult(entries);
                 check(knowledge.getEntries().getSelectedIndex() == 0, "first catalog entry is selected by default");
+                var renderedEntry = (JTextArea) knowledge.getEntries().getCellRenderer().getListCellRendererComponent(
+                    knowledge.getEntries(), knowledge.getEntries().getModel().getElementAt(0), 0, false, false);
+                check(renderedEntry.getText().equals("source.md"), "catalog item does not repeat the source as title and snippet");
                 check(queries.getLast().get("operation").getAsString().equals("knowledge.read") &&
                     queries.getLast().get("sourceHash").getAsString().equals("hash"), "default selection auto-reads with bound hash");
                 check(named(knowledge, "quallens.knowledge-tabs") != null && named(knowledge, "quallens.knowledge-next") != null &&
                     named(knowledge, "quallens.knowledge-previous") != null && named(knowledge, "quallens.knowledge-more") == null,
                     "knowledge exposes tabs and long-document navigation");
-                ((JButton) named(knowledge, "quallens.knowledge-rules")).doClick(0);
+                ((AbstractButton) named(knowledge, "quallens.knowledge-rules")).doClick(0);
                 check(queries.getLast().get("operation").getAsString().equals("knowledge.rules"), "fault rules use shared catalog");
                 var global = com.google.gson.JsonParser.parseString("{\"kind\":\"global-search\",\"counts\":{\"documents\":1,\"rules\":1}," +
                     "\"items\":[{\"type\":\"document\",\"documentId\":\"doc\",\"heading\":\"ArkTS 文档\",\"source\":\"doc.md\",\"sourceHash\":\"hash\",\"startLine\":1,\"snippet\":\"文档命中\"}," +
@@ -364,7 +375,7 @@ public class NativeComponentsCheck {
                 knowledge.showResult(global);
                 check(knowledge.getEntries().getModel().getSize() == 1 && knowledge.getEntries().getModel().getElementAt(0).get("type").getAsString().equals("fault-rule"),
                     "global search respects the active fault-rule tab");
-                ((JButton) named(knowledge, "quallens.knowledge-catalog")).doClick(0);
+                ((AbstractButton) named(knowledge, "quallens.knowledge-catalog")).doClick(0);
                 check(knowledge.getEntries().getModel().getSize() == 1 && knowledge.getEntries().getModel().getElementAt(0).get("type").getAsString().equals("document"),
                     "global search shows document hits on the catalog tab");
                 var references = new java.util.ArrayList<String>();

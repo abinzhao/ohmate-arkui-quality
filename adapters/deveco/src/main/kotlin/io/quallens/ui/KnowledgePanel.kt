@@ -39,11 +39,16 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
     private val detailActions = JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(6), 0)).apply {
         isOpaque = false; isVisible = false; add(previous); add(next)
     }
-    private val search = WorkbenchStyles.button(WorkbenchText.text("搜索", "Search"), "quallens.knowledge-search") { searchGlobal() }
+    private val search = WorkbenchStyles.primary(WorkbenchStyles.icon(
+        WorkbenchIcons.get("search", 14, java.awt.Color.WHITE), WorkbenchText.text("搜索", "Search"),
+        "quallens.knowledge-search") { searchGlobal() }).apply {
+        putClientProperty("quallens.round", true); putClientProperty("quallens.compact", Dimension(32, 32))
+    }
     private val catalog = tabButton(WorkbenchText.text("资料目录", "Catalog"), "quallens.knowledge-catalog") { selectMode(false) }
     private val rules = tabButton(WorkbenchText.text("故障规则", "Fault rules"), "quallens.knowledge-rules") { selectMode(true) }
-    private val tabBar = JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
-        isOpaque = false; name = "quallens.knowledge-tabs"; add(catalog); add(rules)
+    private val tabBar = WorkbenchSurface(10).apply {
+        name = "quallens.knowledge-tabs"; layout = FlowLayout(FlowLayout.LEFT, JBUI.scale(2), 0)
+        background = WorkbenchStyles.card; border = JBUI.Borders.empty(2); add(catalog); add(rules)
     }
     private val entriesScroll = scroll(entries)
     private val detailScroll = scroll(JPanel(BorderLayout()).apply {
@@ -72,15 +77,40 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
 
     init {
         name = "quallens.knowledge"; isOpaque = false; border = JBUI.Borders.empty(16, 20, 12, 20)
-        val summary = WorkbenchKit.label(WorkbenchText.text(
-            "资料目录与故障规则共享全局搜索；来源和 hash 保留在详情中。",
-            "Catalog and fault rules share one search; source and hash stay in the detail view."), 10.5f, false, WorkbenchStyles.muted)
         val searchRow = JPanel(BorderLayout(JBUI.scale(6), 0)).apply {
             isOpaque = false; add(WorkbenchStyles.searchField(query), BorderLayout.CENTER); add(search, BorderLayout.EAST)
         }
-        val header = JPanel(BorderLayout(0, 7)).apply {
-            isOpaque = false
-            add(summary, BorderLayout.NORTH); add(searchRow, BorderLayout.CENTER); add(tabBar, BorderLayout.SOUTH)
+        val headerRow = object : JPanel(null) {
+            override fun getPreferredSize(): Dimension {
+                val searchHeight = searchRow.preferredSize.height
+                val tabHeight = tabBar.preferredSize.height
+                val inline = width <= 0 || width >= JBUI.scale(560)
+                return Dimension(0, if (inline) maxOf(searchHeight, tabHeight) else searchHeight + JBUI.scale(4) + tabHeight)
+            }
+            override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+            override fun getMinimumSize() = Dimension(0, preferredSize.height)
+            override fun doLayout() {
+                val searchHeight = searchRow.preferredSize.height
+                val tabHeight = tabBar.preferredSize.height
+                val tabWidth = minOf(tabBar.preferredSize.width, width / 2)
+                val inline = width >= JBUI.scale(560) && width - tabWidth - JBUI.scale(8) >= JBUI.scale(220)
+                if (inline) {
+                    searchRow.setBounds(0, 0, width - tabWidth - JBUI.scale(8), height)
+                    tabBar.setBounds(width - tabWidth, (height - tabHeight) / 2, tabWidth, tabHeight)
+                } else {
+                    searchRow.setBounds(0, 0, width, searchHeight)
+                    tabBar.setBounds(0, searchHeight + JBUI.scale(4), width, tabHeight)
+                }
+            }
+        }.apply {
+            isOpaque = false; name = "quallens.knowledge-header"
+            add(searchRow); add(tabBar)
+            addComponentListener(object : ComponentAdapter() {
+                override fun componentResized(e: ComponentEvent) { revalidate(); repaint() }
+            })
+        }
+        val header = JPanel(BorderLayout(0, 4)).apply {
+            isOpaque = false; add(headerRow, BorderLayout.NORTH)
         }
         val status = JPanel(BorderLayout(0, 4)).apply {
             isOpaque = false; add(loadingRow, BorderLayout.NORTH); add(message, BorderLayout.CENTER)
@@ -91,14 +121,19 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
 
         val renderer = WorkbenchStyles.note("")
         entries.cellRenderer = ListCellRenderer { list, value, _, selected, _ ->
-            val heading = value.get("heading")?.asString ?: value.get("source")?.asString ?: ""
-            val snippet = value.get("snippet")?.asString ?: value.get("excerpt")?.asString?.take(180) ?: value.get("source")?.asString.orEmpty()
+            val sourcePath = value.get("source")?.asString.orEmpty()
+            val explicitHeading = value.get("heading")?.asString?.takeIf { it.isNotBlank() }
+            val heading = explicitHeading ?: sourcePath.substringAfterLast('/').ifBlank { sourcePath }
+            val snippet = value.get("snippet")?.asString?.takeIf { it.isNotBlank() }
+                ?: value.get("excerpt")?.asString?.take(180)?.takeIf { it.isNotBlank() }
+                ?: sourcePath.takeIf { it.isNotBlank() && it != heading && it != explicitHeading }
+            val body = snippet.orEmpty()
             renderer.apply {
-                text = "$heading\n$snippet"
-                toolTipText = value.get("source")?.asString
+                text = if (body.isBlank() || body == heading) heading else "$heading\n$body"
+                toolTipText = sourcePath.ifBlank { explicitHeading }
                 foreground = if (selected) WorkbenchStyles.accent else WorkbenchStyles.text
                 background = if (selected) WorkbenchStyles.selection else WorkbenchStyles.canvas
-                isOpaque = true; rows = 2; lineWrap = true; wrapStyleWord = true
+                isOpaque = true; rows = if (body.isBlank() || body == heading) 1 else 2; lineWrap = true; wrapStyleWord = true
                 border = JBUI.Borders.compound(JBUI.Borders.customLine(WorkbenchStyles.line, 0, 0, 1, 0), JBUI.Borders.empty(8, 8))
                 setSize(list.width.coerceAtLeast(1), 1)
             }
@@ -121,9 +156,8 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
         SwingUtilities.invokeLater { updateOrientation() }
     }
 
-    private fun tabButton(text: String, id: String, action: () -> Unit) = WorkbenchStyles.button(text, id, action).apply {
-        font = WorkbenchStyles.font(11f, true); isOpaque = false; isContentAreaFilled = false
-        border = JBUI.Borders.empty(7, 12); foreground = WorkbenchStyles.tertiary
+    private fun tabButton(text: String, id: String, action: () -> Unit) = SegmentChoice(text, false).apply {
+        name = id; addActionListener { action() }
     }
     private fun scroll(component: JComponent) = JBScrollPane(component).apply {
         minimumSize = Dimension(0, 80); horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
@@ -139,10 +173,8 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
         val documentLabel = WorkbenchText.text("资料目录", "Catalog") + if (searchActive && documentCount > 0) " ($documentCount)" else ""
         val ruleLabel = WorkbenchText.text("故障规则", "Fault rules") + if (searchActive && ruleCount > 0) " ($ruleCount)" else ""
         catalog.text = documentLabel; rules.text = ruleLabel
-        catalog.foreground = if (!rulesMode) WorkbenchStyles.accent else WorkbenchStyles.tertiary
-        rules.foreground = if (rulesMode) WorkbenchStyles.accent else WorkbenchStyles.tertiary
-        catalog.border = JBUI.Borders.customLine(if (!rulesMode) WorkbenchStyles.accent else WorkbenchStyles.line, 0, 0, 2, 0)
-        rules.border = JBUI.Borders.customLine(if (rulesMode) WorkbenchStyles.accent else WorkbenchStyles.line, 0, 0, 2, 0)
+        catalog.isSelected = !rulesMode; rules.isSelected = rulesMode
+        catalog.font = WorkbenchStyles.font(10f, !rulesMode); rules.font = WorkbenchStyles.font(10f, rulesMode)
     }
     private fun searchGlobal() {
         if (query.text.isBlank()) return

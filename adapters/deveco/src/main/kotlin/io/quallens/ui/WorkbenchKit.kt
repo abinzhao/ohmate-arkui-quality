@@ -69,7 +69,12 @@ internal object WorkbenchKit {
     }.apply {
         isOpaque = false; name = "quallens.breadcrumb"
         val trail = (listOf("QualLens") + parts.filter { it.isNotBlank() }).joinToString(" / ")
-        add(label(trail, 9.5f, false, WorkbenchStyles.tertiary), BorderLayout.WEST)
+        add(JLabel(trail).apply {
+            font = WorkbenchStyles.font(9.5f)
+            foreground = WorkbenchStyles.tertiary
+            toolTipText = trail
+            border = JBUI.Borders.empty(1, 0)
+        }, BorderLayout.CENTER)
     }
 
     /** 设置页卡片：浅色底、圆角描边；行之间由 SettingRow 自己画分隔线。 */

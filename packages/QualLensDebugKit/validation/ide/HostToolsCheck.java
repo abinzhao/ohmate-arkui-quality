@@ -1058,6 +1058,10 @@ public class HostToolsCheck {
             "manual evidence is separate from scan completeness");
         check(ui(() -> ((JTextArea) named(root(), "quallens.appgallery-summary", true)).getVisibleRect().height > 0),
             "new review shows the summary before the long manual checklist");
+        check(ui(() -> {
+            var scroll = (JScrollPane) named(root(), "quallens.appgallery-findings-scroll", true);
+            return scroll != null && scroll.getPreferredSize().height <= com.intellij.util.ui.JBUI.scale(320);
+        }), "review list uses a bounded scroll viewport");
         screenshot("appgallery-result-overview");
         var results = reviewRun.getAsJsonObject("data").getAsJsonObject("results");
         check(results != null, "current plugin publishes project-based result categories");
@@ -1314,6 +1318,7 @@ public class HostToolsCheck {
                 try { return composerCommand(controller).getText().equals("新的草稿"); }
                 catch (Exception error) { throw new AssertionError(error); }
             });
+            await("single action returns from stop to send", () -> named(root(), "quallens.execute", true) != null);
             screenshot("conversation-draft");
             click("quallens.execute");
             await("second chat", () -> stateTask(state) != chat && status(stateTask(state)).equals("completed"));
