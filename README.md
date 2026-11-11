@@ -196,25 +196,14 @@ quallens govern dependencies
 ## 交付时间与当前进度
 
 - **交付时间**：完整范围正式交付日期待重新排期；原 2026-12-15～2026-12-29 窗口只对应旧范围。
-- **当前进度**：扩展范围按验收出口估算 95%；当前插件 ZIP `16723cf3…` 的 `pnpm check`、`test-all` 24/24、Kotlin/验证 Java 编译、宿主工具页、流式 4/4、protocol 2.1 拒绝旧客户端、presentation EN/ZH 各 405/405 和个人 DevEco 无模型对话已通过；真实 DeepSeek、GlobalLord 实扫与 CLI 覆盖统计修复仍是前序包证据。API20/Windows/DevEco 262+/2 h soak 未验证。官方验收尚未完成，不把估算写成验收通过。
-- **进度描述**：0.1.0 本地开发基线于 2026-11-07 完成。2026-11-09 扩充 141 条故障规则与 49 项上架审核目录、IDE 第五任务和默认 AI 对话、CLI 四类导出及可选 Hvigor 预检；七项 Debug Kit 改造的早期设备证据保持原包身份。后续完成唯一工程的旧状态更名迁移，保留原 11 条开发曝光；修复验证页 DOM Storage、未知请求耗时和超大 RSS 上限。最终三件套 ZIP `5bd4aec5…` / HAR `a53ffcf1…` / CLI `dcf555fd…` 构建、24 个源码回归入口、发行回归 5/5、中英文上架/对话宿主关键路径通过；2026-11-10 补齐个人插件正常重启、安装字节与加载日志、五任务首页、审核命令/结果、无模型草稿保护，以及 `/` 候选显示/筛选、方向键/Enter/Esc 和 `@` 文件绑定。最终签名 HAP `25dbf02c…` 的 API26 Web 存储脱敏、DOM、资源/控制台转发、扩展持久恢复及内存缺失显示通过；该 HAP 消费构建的 HAR 与最终发行 HAR 归档 hash 不同，分别登记。论坛公开再分发由项目负责人确认官方同意，已移除许可阻断项并保留来源/版权说明。仍缺 API20 运行、可归因功耗、FD 申请栈、rawheap/Profiler 与 8MiB 因果预算、独立复核、服务卡片真机渲染、完整布局/字体、当前真机错误日志正文及实际提审材料。这些缺口不解除“待交付”结论，详见验收报告。
+- **当前进度**：核心能力已实现并进入验证收口阶段，按扩展范围验收出口估算约 95%。本地静态回归、Kotlin/验证 Java 编译、Hvigor 质量门禁构建和 API26 设备证据已具备；官方独立验收尚未完成，不把估算写成验收通过。
+- **进度描述**：以下按预期能力和当前实现维护，不记录每次提交。
 
-  2026-11-10 上架检测改为按实际代码、配置和材料触发，输出符合/不符合及候选/缺失三类；具体人工场景与未触发维度也遵循定向判定。报告新增分类搜索、分批展开与内联整改详情，并修复生成结果时自动滚离摘要的问题。上架专项 33/33、全量 24 个回归入口、原生布局与资源校验通过；当前优化 ZIP `03f065aa…` 的 EN/ZH 隔离宿主关键路径与四类导出通过，错误日志均为 0。本轮未重绑旧个人安装和设备证据，未对外发布。
-
-  2026-11-10 后续交互优化 ZIP `74d80298…` 增加组件/方法筛选、类型 Tag 与逐项预览/复制，统一宿主选项菜单，优化预检表单、结果和对话排版，修复知识首条读取及 Markdown 展示。AI 复核增加限长证据线索，并修复 JSON 脱敏破坏转义的问题；成功发送清理旧输入提示。预检 36/36、传输 6/6、Runtime 24/24、流式模型 19 项通过（1 项远端用例跳过），原生源码布局和最终包 EN/ZH UI 专项通过，两轮 ERROR/SEVERE/FATAL 日志均为 0。中间包原生预览编译成功后停在前端加载并超时；最终包的 Previewer 渲染、个人安装、远端模型及完整宿主矩阵未验，未对外发布。
-
-  2026-11-10 记忆与规则优化 ZIP `05f21746…` 增加问题/显式文件匹配、经验溯源去重、候选选择与预算，普通对话共用开发规则；重构记忆页、统一模型表单与对话气泡，修复模态保存/连接测试回调互相等待和词内下划线解析。记忆17/17、候选10/10、Runtime24/24、全量24个本地入口、原生布局和配置兼容通过；当前ZIP的EN/ZH关键路径及宿主流式4/4通过，三轮错误日志为0，63份证据文件绑定当前包。旧候选缓存不可验证，保留原件并停止采用；未验证远端模型、个人安装、API20设备与Previewer渲染，现有协议/图片输入限制和整体交付缺口保持。
-
-  2026-11-10 后续插件 ZIP `991b9638…` 清空并禁用旧 scope 候选，revision 18 → 19，更名前的11条曝光原件保留，当前活动台账56个开发曝光hash不进入独立评测；模型管理统一支持 Local、DeepSeek、OpenAI Chat Completions 与 Anthropic Messages，配置最大输出 token，修复远端工具别名与续接、OpenAI temperature 和 Anthropic 参数校验。Previewer 等待宿主工具窗可用后激活。全量24个本地入口、Provider 12/12、模型流式20/20通过；真实 DeepSeek 最小流式938 ms、两轮工具续接3268 ms，个人安装 JAR 身份一致，连接测试281 ms，知识首条与表单滚动通过。个人 Previewer 的 EagerLabRows 显示五条数据，boundedValue 实际点击调用后输出 `1`，当前启动错误日志为0。当前包 EN/ZH 完整宿主各13项、流式交互4/4通过，三轮错误日志为0，组件画面经实际截图复核。验证新增空白内容帧检查，3/3样本通过；早期 ENOSPC、截图超时和空白帧轮不计通过。完整复验记录见工作区《OHMate-远端模型个人安装与Previewer验证-20261110.md》。OpenAI/Anthropic 真实服务、多模态、签名 thinking、API20设备与整体验收仍缺证据，未对外发布。
-
-  2026-11-10 走查修复：线程账本分离会话与临时线程额度并回收最旧临时线程；CLI 结构化输出只脱敏凭据并保留来源 URL 与工程路径；文档生成超时提升至 600 秒并展示失败原因；CI 区分门禁失败与不完整；上架 AI 未配置模型按不完整退出；设置保存失败回滚显示值；首页增加诊断入口；流式 UI 合并刷新；项目树仅在校验版本变化时计算哈希。`pnpm check`、24 个本地回归入口、Kotlin 重编译与原生布局检查通过；宿主交互、真实模型、API20 与 Windows 未复验。
-
-  2026-11-10 第二轮走查修复：运行页查询真实设备；上架规则目录与内置规则入口可读；Bridge stderr 失败原因、设置内联依赖检查、Quick Fix 验证边界、非 TTY 计划返回、`threads list/prune` 与首页首次使用提示。`pnpm check`、24 个本地入口、`cli.mjs` 18/18、Kotlin 编译与原生布局检查通过；Windows、API20、DevEco 262+ 与宿主真实交互未复验。
-
-  2026-11-10 第三轮：新增 `docs generate`、Bridge 强杀任务可取消、结果失效原因细分；`build:dist` 生成三件套。打包 ZIP 在隔离 DevEco 的宿主 UI 与流式交互通过，真实 DeepSeek 模型 992 ms 返回并观察到 usage。首次宿主运行在后台对话时序检查失败，原样重跑通过，保留抖动风险；Windows、API20、DevEco 262+ 与 2 小时 soak 仍未验证。
-
-  2026-11-10 第四轮：定位“后台对话恢复”抖动来自验证谓词在 EDT 内嵌套 `ui()` 的自我等待，改为直接读取任务与输入区组件状态并保留显式等待条件；当前 ZIP `1529f6dc…` / HAR `f86ba5a0…` / CLI `f8731cff…` 的宿主工具页（EN）与流式 4/4 重跑通过，DeepSeek 真实调用 1343 ms。个人 DevEco 26.0.0.821 安装 JAR `af91cbb4…` 与 ZIP 内 JAR 一致；GlobalLord 真实工程 Core 就绪、五任务可见、`.quallens/agent/threads` 生成 `external-*` 与两个 `ide-tool-*`。发行 CLI 扫描该工程 207 个模块内 ETS、45 条发现、1.16 s；因 200 路径输出上限标记 `incomplete` 且 `coverageSummary` 回算为 200/200（N-01）。个人 IDE 日志复现 `QualLensQuickFixAction` 缺少 intention 描述资源的 SEVERE（N-02）。两项未在本包修复，个人 IDE 内整工程 UI 扫描、API20/Windows/DevEco 262+/2 h soak 仍未验证。
-
-  2026-11-10 第五轮：修复 N-01/N-02 并重出 ZIP `5f3710cb…` / HAR `7d82f9a4…` / CLI `65816fb1…`。`quality.projectScan` 的 scope 输出上限 200 → 500，报告先于截断生成并保留真实 `coverageSummary`；501 文件夹具显示 500 路径、覆盖 501/501，GlobalLord 实扫 207 文件完成（exit 0、45 发现、2.4 s）。新增 `intentionDescriptions/QualLensQuickFixAction/description.html`；隔离宿主执行 SearchEverywhere 后日志无 `Intention Description Dir URL is null`、SEVERE 为 0，`host-tools` 与流式 4/4 PASS。`pnpm check`、`test-all` 24/24、`cli.mjs` 19/19、`check:evidence`、`check:repo` 通过；个人安装 JAR `3fd68273…` 与 ZIP 内 JAR 一致，需重启宿主加载。API20/Windows/DevEco 262+/2 h soak 及个人 IDE 整工程 UI 扫描仍未验证。
-
-  2026-11-10 对话与 UI 收敛：当前三件套 ZIP `16723cf3…` / HAR `edbab10a…` / CLI `84748155…`。无模型发送改为发送前校验，不创建失败任务；Agent 页移除通用标题/页签/操作条，系统错误改为单条通知，用户气泡按内容收缩，新增流式跟随、回到最新、截断提示和上下文折叠。IDE 请求改用独立 `ide-turn-*` 临时线程并纳入回收，修复共享 `ide` artifacts 达上限后阻断对话。Debug Kit 关键交互统一 44vp；修复 260px/150% 下设置·记忆页学习摘要高度少算导致的裁切。最终包 `pnpm check`、`test-all` 24/24、Kotlin/验证 Java 编译、host tools、stream 4/4、protocol 2.1 拒绝旧客户端、presentation EN/ZH 各 405/405 通过；个人 DevEco 重启加载最终 ZIP 后，无模型错误、选择模型直达、返回草稿保留和状态栏 Core-only 已用 Computer Use 验证。
+| 能力 | 预期交付 | 当前实现与边界 |
+|---|---|---|
+| 检查代码 | 当前产品 `entry` 与依赖链 HAR，兼容官方 `products/features/common`；排除 fixture、validation、测试和生成示例 | 共享范围解析器已接入 IDE/CLI/Hvigor；Hvigor 实测 `entry + debugkit`，72 个文件、50 条产品代码发现，fixture/validation/生成示例为 0；独立复核和真实用户工程覆盖仍待补 |
+| 分析故障 | 日志事实、规则候选、可选 AI 根因、八字段复现报告与故障知识库 | 141 条故障规则；自建 Crash 集 Top1 14/14；无模型仍可用规则分析；外部人工复核、真实日志覆盖仍待补 |
+| 组件文档与示例 | 公共组件文档、示例生成、真实编译与离线站点 | HTML/Markdown/JSON/站点同源；28 个安全示例真实编译 0 失败，2 个非公共项 unsupported；用户工程覆盖仍待扩大 |
+| 运行与调试 | 设备、应用、进程、日志、环境/Mock/网络/性能/问题包闭环 | API26 Debug Kit 开关中心 17/17；API20 运行、物理输入和完整设备矩阵仍未验证 |
+| IDE/CLI/Hvigor | 工作台、CLI、CI 门禁复用同一分析合同 | IDE 五任务、CLI 四类导出、Hvigor 质量扫描和完整构建已通过；Windows、DevEco 262+、2 小时 soak 未验证 |
+| 验收与交付 | 可复核证据、独立指标和正式材料 | `pnpm check`、`test:all` 25/25、原生验证和开启门禁的 Hvigor 构建通过；官方独立复核、API20 运行、真机功耗/FD/rawheap、服务卡片、无障碍及实际提审材料仍缺 |
