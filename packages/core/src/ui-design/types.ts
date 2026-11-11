@@ -1,20 +1,25 @@
 import type { ManagedArtifact } from '../artifacts.js';
+import type { HarmonyDevice, HarmonyLocale, HarmonyPageType, HarmonyStyle, HarmonyTheme } from '../design-system/index.js';
 
-export type UiDesignPalette = 'sea-blue' | 'teal' | 'amber' | 'coral' | 'jade' | 'custom';
-export type UiDesignTheme = 'system' | 'light' | 'dark';
-export type UiDesignStyle = 'native' | 'spatial' | 'professional' | 'immersive';
-export type UiDesignDevice = 'phone' | 'tablet' | 'desktop';
-export type UiDesignPageType = 'home' | 'list' | 'detail' | 'form' | 'dashboard' | 'settings' | 'onboarding';
-export type UiDesignLocale = 'zh-CN' | 'en';
+export type UiDesignPalette = 'harmony' | 'sea-blue' | 'teal' | 'amber' | 'coral' | 'jade' | 'custom';
+export type UiDesignTheme = HarmonyTheme;
+export type UiDesignStyle = HarmonyStyle;
+export type UiDesignDevice = HarmonyDevice;
+export type UiDesignPageType = HarmonyPageType;
+export type UiDesignLocale = HarmonyLocale;
+export type UiDesignScope = 'auto' | 'single' | 'suite';
 
 export interface UiDesignOptions {
   palette: UiDesignPalette;
   accent?: string;
   theme: UiDesignTheme;
   style: UiDesignStyle;
-  device: UiDesignDevice;
+  devices: UiDesignDevice[];
+  scope: UiDesignScope;
   pageType: UiDesignPageType | 'auto';
   locale: UiDesignLocale;
+  /** @deprecated use devices; kept so existing callers can still read the first device. */
+  device?: UiDesignDevice;
 }
 
 export interface UiDesignAction {
@@ -83,6 +88,30 @@ export interface UiDesignSpec {
   modal?: UiDesignModal;
 }
 
+export interface UiDesignPageSpec extends UiDesignSpec {
+  id: string;
+  primaryTask?: string;
+  states?: string[];
+  componentHints?: string[];
+}
+
+export interface UiDesignFlowStep {
+  from: string;
+  to: string;
+  trigger: string;
+}
+
+export interface UiDesignDocumentSpec {
+  title: string;
+  summary?: string;
+  targetUsers?: string;
+  coreTasks?: string[];
+  constraints?: string[];
+  pages: UiDesignPageSpec[];
+  flow?: UiDesignFlowStep[];
+  assumptions?: string[];
+}
+
 export interface UiDesignTokens {
   accent: string;
   accentStrong: string;
@@ -96,11 +125,34 @@ export interface UiDesignTokens {
   success: string;
   warning: string;
   danger: string;
+  onAccent: string;
+}
+
+export type UiDesignComplianceStatus = 'covered' | 'gap' | 'needs-device-verification' | 'not-applicable';
+
+export interface UiDesignComplianceItem {
+  id: string;
+  title: string;
+  dimension: string;
+  status: UiDesignComplianceStatus;
+  h7Rules: string[];
+  evidence: string;
+  suggestion?: string;
+}
+
+export interface UiDesignBriefAssessment {
+  complete: boolean;
+  mode: 'template' | 'freeform';
+  missing: ('product' | 'target' | 'devices' | 'pageType' | 'task' | 'content' | 'pages' | 'style' | 'constraints')[];
+  guidance: string;
+  template: string;
+  inferredScope: 'single' | 'suite';
 }
 
 export interface UiDesignInput {
   projectRoot: string;
-  spec: UiDesignSpec;
+  spec?: UiDesignSpec;
+  document?: UiDesignDocumentSpec;
   options: UiDesignOptions;
   parentDesignId?: string;
   signal?: AbortSignal;
@@ -113,19 +165,18 @@ export interface UiDesignData {
   parentDesignId?: string;
   title: string;
   summary: string;
+  /** First page, retained for existing callers and old artifacts. */
   spec: UiDesignSpec;
+  document: UiDesignDocumentSpec;
+  pages: UiDesignPageSpec[];
   options: UiDesignOptions;
   tokens: UiDesignTokens;
   assumptions: string[];
+  compliance: UiDesignComplianceItem[];
   html: string;
   markdown: string;
+  docHtml: string;
   json: string;
   artifactsRoot: string;
   artifacts: ManagedArtifact[];
-}
-
-export interface UiDesignBriefAssessment {
-  complete: boolean;
-  missing: ('target' | 'pageType' | 'task' | 'content')[];
-  guidance: string;
 }

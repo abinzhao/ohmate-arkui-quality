@@ -752,11 +752,16 @@ class QualLensProjectService(private val project: Project) : Disposable {
                         remove("aiReview")
                         if (aiAllowed && model != null) {
                             val provider = AgentConfigCodec.provider(model)
-                            // UI 设计只需要结构化规格；关闭长推理并给出足够但受控的输出预算，
+                            // UI 设计只需要结构化规格；关闭长推理并按单页/整套分配输出预算，
                             // 避免模型把 HTML 正文塞进回复或产生超大工具参数。
-                            if (type == "agent" && frozenInput.get("design")?.isJsonObject == true) {
+                            // 用户显式配置更大值时保留用户值，不反向压低。
+                            val design = frozenInput.get("design")?.takeIf { it.isJsonObject }?.asJsonObject
+                            if (type == "agent" && design != null) {
                                 provider.addProperty("reasoning", "off")
-                                provider.addProperty("maxOutputTokens", 8192)
+                                val scope = design.getAsJsonObject("options")?.get("scope")
+                                    ?.takeIf { it.isJsonPrimitive }?.asString
+                                val floor = if (scope == "suite") 12288 else 8192
+                                provider.addProperty("maxOutputTokens", maxOf(model.maxOutputTokens ?: 0, floor))
                             }
                             add("provider", provider)
                         }

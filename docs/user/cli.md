@@ -217,9 +217,9 @@ quallens appgallery check --ai
 quallens design preview --project "/path/to/project" --output design-review
 ```
 
-设计审阅不需要模型。`--output` 输出 `design-review.html`、`design-review.md` 和 `design-review.json`，同时写入 `.quallens/artifacts/design-review/<runId>`。报告覆盖配色、主题、语义角色、页面组件和设计发现；不生成设计板、合同、handoff 或 ArkTS 提案。设计审阅读取当前产品入口依赖链，默认排除 fixture、测试和生成示例；静态报告不替代真机、读屏、对比度或 ATS 验收。
+设计审阅不需要模型。`--output` 输出 `design-review.html`、`design-review.md` 和 `design-review.json`，同时写入 `.quallens/artifacts/design-review/<runId>`。报告覆盖主题与对比度、Token、排版、热区、无障碍、本地化、响应式、安全区、弹窗、列表、返回路径和页面状态；同一规则的多处发现聚合为问题组，并给出 H7 依据、影响、整改建议、复检方法和运行验证清单。设计审阅读取当前产品入口依赖链，默认排除 fixture、测试和生成示例；静态报告不替代真机、读屏、焦点、对比度、字体缩放、RTL、性能或 ATS 验收。
 
-对话式 UI 设计在 DevEco 工作台中使用 `/design` 完成，不属于 CLI 固定任务；生成 HTML 受管产物位于 `.quallens/artifacts/ui-design/<designId>`。
+对话式 UI 设计在 DevEco 工作台中使用 `/design` 完成，不属于 CLI 固定任务；生成预览 HTML、说明文档 HTML、说明文档 Markdown 与规格 JSON，受管产物位于 `.quallens/artifacts/ui-design/<designId>`。
 
 ### 5.14 发布素材
 
@@ -276,7 +276,7 @@ QualLens 不提供任意 Shell 执行，不自动写业务源码（安全修复�
 }
 ```
 
-远端模型可显式选择 `deepseek`（官方 HTTPS）、`openai`（Chat Completions）或 `anthropic`（Messages）；后两者接受自定义 HTTPS 基础地址。本地 `local` 使用数字回环地址。Provider 可配置 `maxOutputTokens`（1–1000000，默认 4096）及 `credential: { "source": "env", "name": "MY_MODEL_API_KEY" }`；`source=keychain` 时 `name` 为 macOS 钥匙串服务名，账号固定 `default`。未配置引用时使用各服务默认环境变量，DeepSeek 保留既有钥匙串回退。配置保存引用，实际密钥不进入配置、报告、Bridge 协议或日志。Anthropic 签名推理续接尚未开放。
+远端模型可显式选择 `deepseek`（官方 HTTPS）、`openai`（Chat Completions）或 `anthropic`（Messages）；后两者接受自定义 HTTPS 基础地址。本地 `local` 使用数字回环地址。Provider 可配置 `maxOutputTokens`（1–1000000；留空按任务分配：普通对话 4096、Agent 8192、UI 设计单页或自动 8192 / 整套 12288，思考模式至少 32768）及 `credential: { "source": "env", "name": "MY_MODEL_API_KEY" }`；`source=keychain` 时 `name` 为 macOS 钥匙串服务名，账号固定 `default`。未配置引用时使用各服务默认环境变量，DeepSeek 保留既有钥匙串回退。配置保存引用，实际密钥不进入配置、报告、Bridge 协议或日志。Anthropic 签名推理续接尚未开放。
 
 ### 7.1 工程记忆与候选
 

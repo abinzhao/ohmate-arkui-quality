@@ -6,10 +6,11 @@ import { providerUrl, outputTokens } from './endpoints.js';
 import { anthropicStream } from './anthropic.js';
 import { redactModelContent } from './content.js';
 import { jsonEvents, DEFAULT_TIMEOUTS, type StreamTimeouts } from './sse.js';
+import { estimateInputTokens, type OutputProfile } from './budget.js';
 import { toolNames } from './tool-names.js';
 
 class ModelError extends Error {}
-export interface StreamingOptions { timeouts?: StreamTimeouts }
+export interface StreamingOptions { timeouts?: StreamTimeouts; outputProfile?: OutputProfile }
 export interface StreamingModel {
   identity: { provider: string; endpoint: string; model: string };
   capabilities: ModelCapabilities;
@@ -39,8 +40,9 @@ export function streamingModel(config: ProviderConfig, overrides: Partial<ModelC
     capabilities,
     async *stream(messages, tools, outer) {
       outer.throwIfAborted();
+      const profile = options.outputProfile ?? 'agent';
       if (config.type === 'anthropic') {
-        yield* anthropicStream(config, messages, tools, outer, timeouts); return;
+        yield* anthropicStream(config, messages, tools, outer, timeouts, profile); return;
       }
       const key = await providerCredential(config, outer);
       const names = toolNames(config.type, messages, tools);
@@ -54,7 +56,7 @@ export function streamingModel(config: ProviderConfig, overrides: Partial<ModelC
         messages: messages.map(message => wireMessage({ ...message, content: redactModelContent(message.content, key),
           ...(message.toolCalls ? { toolCalls: message.toolCalls.map(call =>
             ({ ...call, name: names.encode(call.name), arguments: redactModelContent(call.arguments, key) })) } : {}) }, config.type)),
-        stream: true, ...outputTokens(config),
+        stream: true, ...outputTokens(config, profile, estimateInputTokens(messages)),
         ...(deepseek ? { ...reasoning, stream_options: { include_usage: true } }
           : { ...(config.type === 'local' ? { temperature: 0 } : {}), ...reasoning }),
         ...(tools.length ? { tools: tools.map(tool => ({ type: 'function',

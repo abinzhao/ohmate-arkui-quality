@@ -46,10 +46,31 @@ public class HostEnvironmentCheck {
     }
     private static Object newest() { return ((JList<?>) named(root, "quallens.history")).getModel().getElementAt(0); }
     private static String status(Object task) { return (String) call(task, "getStatus"); }
-    private static void settings() throws Exception {
-        ui(() -> { call(controller, "openFullSettings"); return null; });
-        await("settings", () -> named(root, "quallens.settings-tabs") != null);
-        ui(() -> { ((JTabbedPane) named(root, "quallens.settings-tabs")).setSelectedIndex(1); return null; });
+    private static Component dialogNamed(String name) {
+        for (var window : Window.getWindows()) {
+            if (!window.isShowing()) continue;
+            var found = named(window, name);
+            if (found != null) return found;
+        }
+        return null;
+    }
+    private static void clickDialog(String name) throws Exception {
+        ui(() -> {
+            var button = (AbstractButton) dialogNamed(name);
+            check(button != null && button.isShowing() && button.isEnabled(), "missing displayed dialog button " + name);
+            button.doClick(); return null;
+        });
+    }
+    private static void diagnostics() throws Exception {
+        EventQueue.invokeLater(() -> {
+            try { call(controller, "openDiagnostics"); }
+            catch (Exception failure) { throw new RuntimeException(failure); }
+        });
+        await("diagnostics dialog", () -> dialogNamed("quallens.settings-environment-install") != null);
+    }
+    private static void closeDiagnostics() throws Exception {
+        clickDialog("quallens.diagnostics-close");
+        await("diagnostics dialog closed", () -> dialogNamed("quallens.settings-environment-install") == null);
     }
     private static void verify(String[] args) throws Exception {
         Path config = Path.of(args[1]).toRealPath(), home = Path.of(args[3]).toRealPath();
@@ -66,13 +87,14 @@ public class HostEnvironmentCheck {
         root = ui(() -> window.getContentManager().getContent(0).getComponent());
         var field = root.getClass().getDeclaredField("controller"); field.setAccessible(true); controller = field.get(root);
         field = controller.getClass().getDeclaredField("service"); field.setAccessible(true); service = field.get(controller);
-        settings();
-        click("quallens.settings-environment-install");
+        diagnostics();
+        clickDialog("quallens.settings-environment-install");
         await("installation approval", () -> named(root, "quallens.approval-deny") instanceof AbstractButton b && b.isShowing() && b.isEnabled());
         var rejected = ui(HostEnvironmentCheck::newest);
         click("quallens.approval-deny");
         await("rejection", () -> !Set.of("queued", "running").contains(status(rejected)));
         check(!Files.exists(home.resolve(".quallens/toolchains")), "rejection installed dependencies");
+        closeDiagnostics();
         var prepared = ui(() -> (CompletableFuture<?>) call(service, "prepareEnvironment", Path.of(args[4])));
         check(Boolean.FALSE.equals(prepared.get(90, TimeUnit.SECONDS)), "unexpected local CLI readiness");
         var payload = new JsonObject(); payload.addProperty("operation", "toolchain.execute");
@@ -95,9 +117,9 @@ public class HostEnvironmentCheck {
             String tools = call(service, "getTools").toString();
             return tools.contains("/" + release + "/node/bin/node") && tools.contains("node v22.22.0") && tools.contains("cli 1.3.5");
         });
-        settings();
+        diagnostics();
         int count = ui(() -> ((JList<?>) named(root, "quallens.history")).getModel().getSize());
-        click("quallens.settings-environment-install");
+        clickDialog("quallens.settings-environment-install");
         var reused = ui(() -> {
             var f = service.getClass().getDeclaredField("environmentResult"); f.setAccessible(true);
             return (CompletableFuture<?>) f.get(service);

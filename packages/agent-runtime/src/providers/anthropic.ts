@@ -5,6 +5,7 @@ import { providerUrl } from './endpoints.js';
 import { modelHeaders, providerCredential } from './credentials.js';
 import { jsonEvents, DEFAULT_TIMEOUTS, type StreamTimeouts } from './sse.js';
 import { toolNames } from './tool-names.js';
+import { estimateInputTokens, outputBudget, type OutputProfile } from './budget.js';
 
 function toolInput(text: string): Record<string, unknown> {
   let input: unknown;
@@ -38,8 +39,11 @@ function messageBody(messages: { role: string; content: string; toolCallId?: str
   return { ...(system.length ? { system: system.join('\n\n') } : {}), messages: wire };
 }
 function body(config: ProviderConfig, messages: Parameters<typeof messageBody>[0], tools: ModelToolSpec[], stream: boolean,
-  encode: (name: string) => string, key?: string) {
-  const encoded = JSON.stringify({ model: config.model, max_tokens: config.maxOutputTokens ?? 4096, stream,
+  encode: (name: string) => string, key?: string, profile: OutputProfile = 'chat') {
+  const maxTokens = outputBudget({ profile, requested: config.maxOutputTokens,
+    reasoning: config.reasoning !== undefined && config.reasoning !== 'off',
+    contextTokens: config.capabilities?.contextTokens, estimatedInputTokens: estimateInputTokens(messages) });
+  const encoded = JSON.stringify({ model: config.model, max_tokens: maxTokens, stream,
     ...messageBody(messages, encode, key),
     ...(tools.length ? { tools: tools.map(tool => ({ name: encode(tool.name), description: tool.description,
       input_schema: tool.parameters })) } : {}) });
@@ -48,11 +52,12 @@ function body(config: ProviderConfig, messages: Parameters<typeof messageBody>[0
 }
 /** Anthropic 以 message_stop 为完成标记；截流、工具参数不完整时不发可执行调用。 */
 export async function* anthropicStream(config: ProviderConfig, messages: ModelMessage[], tools: ModelToolSpec[],
-  outer: AbortSignal, timeouts: StreamTimeouts = DEFAULT_TIMEOUTS): AsyncIterable<ModelStreamEvent> {
+  outer: AbortSignal, timeouts: StreamTimeouts = DEFAULT_TIMEOUTS,
+  profile: OutputProfile = 'agent'): AsyncIterable<ModelStreamEvent> {
   outer.throwIfAborted();
   const key = await providerCredential(config, outer);
   const names = toolNames(config.type, messages, tools);
-  const encoded = body(config, messages, tools, true, names.encode, key);
+  const encoded = body(config, messages, tools, true, names.encode, key, profile);
   yield { type: 'start' };
   const calls = new Map<number, { id: string; name: string; arguments: string; input: unknown; stopped: boolean }>();
   let stopped = false, reason = '', inputTokens: number | null = null, outputTokens: number | null = null;
@@ -110,7 +115,7 @@ export async function* anthropicStream(config: ProviderConfig, messages: ModelMe
   yield { type: 'usage', inputTokens, outputTokens };
   yield { type: 'finish', reason: reason === 'tool_use' ? 'tool-calls' : reason === 'max_tokens' ? 'length' : 'stop' };
 }
-export function anthropicTextModel(config: ProviderConfig): CrashModelTransport {
+export function anthropicTextModel(config: ProviderConfig, profile: OutputProfile = 'chat'): CrashModelTransport {
   return { identity: { provider: config.type, endpoint: config.endpoint, model: config.model },
     async complete(messages, outer) {
       const signal = AbortSignal.any([outer, AbortSignal.timeout(45000)]);
@@ -118,7 +123,7 @@ export function anthropicTextModel(config: ProviderConfig): CrashModelTransport 
         signal.throwIfAborted();
         const key = await providerCredential(config, signal);
         const response = await fetch(providerUrl(config), { method: 'POST', redirect: 'error', signal,
-          headers: modelHeaders(config, key), body: body(config, messages, [], false, name => name, key) });
+          headers: modelHeaders(config, key), body: body(config, messages, [], false, name => name, key, profile) });
         if (!response.ok || !response.body) { await response.body?.cancel(); throw Error(`MODEL_HTTP: ${response.status}`); }
         const reader = response.body.getReader(), parts: Uint8Array[] = [];
         let bytes = 0;

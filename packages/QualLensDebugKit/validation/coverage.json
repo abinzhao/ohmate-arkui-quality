@@ -4,7 +4,7 @@
   "jvmChecks": {
     "validateConversation": "Full composer intent, bound file identity, independent conversation pointer, whole turns, consumed supplements and preaccept failure",
     "validateSessionInteraction": "Remote queue acknowledgement, scoped approval, terminal guards, lock ordering, text input boundaries",
-    "validateNativeComponents": "Undisplayed Swing peer: drafts, synthetic IME, approval, Evidence eligibility, typed deep/governance forms, optional inputs and geometry/theme/font combinations; not host acceptance",
+    "validateNativeComponents": "Undisplayed Swing peer: drafts, synthetic IME, approval, Evidence eligibility, typed deep/governance forms, optional inputs, grouped design findings with H7 evidence and geometry/theme/font combinations; not host acceptance",
     "validateBridgeConfig": "Actual JVM/Node transport, config, steering, deep result projection/cache isolation, overlapping independent Runtime approvals and cancellation; terminal tool archive reopen, hash rejection and approval isolation",
     "validateModelMigration": "Actual host XML serialization and model migration",
     "validateBundleResources": "Classloader and exported ZIP resource identity",
@@ -12,7 +12,7 @@
     "validateQuickFix": "Pure safe-local edit boundaries: stale revision/hash, overlap, deletion and insertion; host Intention/Undo is exercised by host tools and Node quickfix.mjs",
     "validationHostStream": "Isolated DevEco + local SSE fixture: stream refresh throttle, approval during stream, cancel stops delta, result replaces delta; protocol 2.0 rejection is a separate real Bridge subprocess test",
     "validationHostEnvironment": "Opt-in isolated DevEco config and user home: settings action, rejected install, offline approved install, managed refresh and reuse",
-    "validationHostTools": "host-tools.mjs --live-host --appgallery --ui-refinement: page reads, tools, governance, AppGallery local/HTTP AI, conversation, design review command/report/export, UI design parameter bar and requirement guidance; --live-model additionally verifies configured DeepSeek Flash chat and AppGallery AI",
+    "validationHostTools": "host-tools.mjs --live-host --appgallery --ui-refinement: page reads, tools, governance, AppGallery local/HTTP AI, conversation, grouped design review report/export, UI design parameter bar and requirement guidance; --live-model additionally verifies configured DeepSeek Flash chat and AppGallery AI",
     "validationHostAgent": "Opt-in attach to explicit isolated DevEco PID: real navigation, input focus, approval, scans, docs, Crash and integration Undo/Redo; not physical IME or screen reader",
     "validationHostPresentation": "Opt-in displayed floating DevEco: 260/460/920 widths, installed light/dark and available high-contrast themes, 100/125/150% font settings; home, settings tabs, three tool groups, knowledge, evolution, component/method docs, real result/details and history; stable displayed layout, action containment and screenshots; settings restored afterward"
   },

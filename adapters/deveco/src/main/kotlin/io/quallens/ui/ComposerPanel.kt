@@ -30,6 +30,8 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
                     moreMenu: (JComponent) -> Unit = {},
                     importAttachment: () -> Unit = {}) : WorkbenchSurface(12) {
     private val draft = ComposerDraft()
+    private var modelDuplicates: Set<String> = emptySet()
+    private var designTemplate: String? = null
     private var focusWithin = false
     var draftRevision = 0L; private set
     private var active = false
@@ -97,6 +99,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         name = "quallens.selected-tags"; isOpaque = false; isVisible = false
     }
     private val designPalette = designChoice("quallens.design-palette", listOf(
+        WorkbenchKit.text("鸿蒙蓝", "Harmony blue") to "harmony",
         WorkbenchKit.text("海盐蓝", "Sea blue") to "sea-blue", WorkbenchKit.text("青黛", "Teal") to "teal",
         WorkbenchKit.text("琥珀", "Amber") to "amber", WorkbenchKit.text("珊瑚", "Coral") to "coral",
         WorkbenchKit.text("翡翠", "Jade") to "jade"))
@@ -106,9 +109,32 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     private val designStyle = designChoice("quallens.design-style", listOf(
         WorkbenchKit.text("原生简洁", "Native") to "native", WorkbenchKit.text("空间层次", "Spatial") to "spatial",
         WorkbenchKit.text("专业工具", "Professional") to "professional", WorkbenchKit.text("沉浸深色", "Immersive") to "immersive"))
-    private val designDevice = designChoice("quallens.design-device", listOf(
-        WorkbenchKit.text("手机", "Phone") to "phone", WorkbenchKit.text("平板", "Tablet") to "tablet",
-        WorkbenchKit.text("桌面", "Desktop") to "desktop"))
+    private val designDeviceToggles = linkedMapOf<String, JToggleButton>()
+    private val designDevices = JPanel(WrapLayout().apply { hgap = JBUI.scale(4); vgap = JBUI.scale(3) }).apply {
+        name = "quallens.design-devices"; isOpaque = false
+        listOf("phone" to WorkbenchKit.text("手机", "Phone"), "foldable" to WorkbenchKit.text("折叠", "Fold"),
+            "tablet" to WorkbenchKit.text("平板", "Tablet"), "pc" to WorkbenchKit.text("电脑", "PC")).forEach { (id, label) ->
+            val toggle = WorkbenchStyles.toggle(label, id == "phone").apply {
+                name = "quallens.design-device-$id"
+                toolTipText = WorkbenchText.text("可同时选择多个设备", "Select one or more devices")
+                addActionListener {
+                    if (!refreshing) {
+                        if (designDeviceToggles.values.none { it.isSelected }) isSelected = true
+                        applyDesignOptions()
+                    }
+                }
+            }
+            designDeviceToggles[id] = toggle; add(toggle)
+        }
+    }
+    private val designScope = designChoice("quallens.design-scope", listOf(
+        WorkbenchKit.text("自动识别", "Auto") to "auto", WorkbenchKit.text("单页", "Single") to "single",
+        WorkbenchKit.text("整套", "Suite") to "suite"))
+    private val designTemplateButton = WorkbenchStyles.quiet(WorkbenchStyles.button(
+        WorkbenchKit.text("填入模板", "Use template"), "quallens.design-template") { insertDesignTemplate() }).apply {
+        putClientProperty("quallens.compact", Dimension(96, 30))
+        toolTipText = WorkbenchText.text("按当前选择填入设计需求模板", "Fill the design brief template for the current selection")
+    }
     private val designPageType = designChoice("quallens.design-page-type", listOf(
         WorkbenchKit.text("自动识别", "Auto") to "auto", WorkbenchKit.text("首页", "Home") to "home",
         WorkbenchKit.text("列表", "List") to "list", WorkbenchKit.text("详情", "Detail") to "detail",
@@ -122,8 +148,10 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         add(designLabel(WorkbenchKit.text("配色", "Palette"))); add(designPalette)
         add(designLabel(WorkbenchKit.text("主题", "Theme"))); add(designTheme)
         add(designLabel(WorkbenchKit.text("风格", "Style"))); add(designStyle)
-        add(designLabel(WorkbenchKit.text("设备", "Device"))); add(designDevice)
+        add(designLabel(WorkbenchKit.text("设备", "Device"))); add(designDevices)
+        add(designLabel(WorkbenchKit.text("范围", "Scope"))); add(designScope)
         add(designLabel(WorkbenchKit.text("页面", "Page"))); add(designPageType)
+        add(designTemplateButton)
     }
     // 图三/需求：命令与正文同一行展示；命令只显示中文描述，原始标识保留在提示中。
     private val commandChip = chip(commandTag, "quallens.remove-command") {
@@ -136,23 +164,13 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     var attachment: io.quallens.service.TextAttachment? = null; private set
     private val attachmentLabel = WorkbenchStyles.label("", -2)
     private val attachmentChip = chip(attachmentLabel, "quallens.remove-attachment") { attach(null) }
-    private fun modelName(item: Any?): String {
-        val value = item as? QualLensPreferences.ModelOptions ?: return WorkbenchText.text("未选择模型", "Select a model")
-        if (value.id.isEmpty()) return WorkbenchText.text("未选择模型", "Select a model")
-        return value.name.ifBlank { value.model }
-    }
-    /** 触发器和弹层都展示完整模型：显示名称 + 真实模型 ID，避免同名条目无法区分。 */
-    private fun modelLabel(item: Any?): String {
-        val value = item as? QualLensPreferences.ModelOptions ?: return modelName(item)
-        if (value.id.isEmpty()) return modelName(item)
-        val name = value.name.ifBlank { value.model }
-        return if (value.model.isNotBlank() && value.model != name) "$name · ${value.model}" else name
-    }
+    private fun modelLabel(item: Any?): String =
+        ModelDisplay.trigger(item as? QualLensPreferences.ModelOptions, modelDuplicates)
     private fun modelRow(value: Any?, selected: Boolean): JComponent {
         val item = value as? QualLensPreferences.ModelOptions
         val noModel = item == null || item.id.isEmpty()
-        val name = if (noModel) WorkbenchText.text("未选择模型", "Select a model") else item?.name?.ifBlank { item.model }.orEmpty()
-        val id = item?.model.orEmpty().takeIf { !noModel && it.isNotBlank() && it != item?.name }
+        val name = if (noModel) WorkbenchText.text("未选择模型", "Select a model") else ModelDisplay.primary(item)
+        val id = if (noModel) null else ModelDisplay.secondary(item)
         val line = JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(6), 0)).apply {
             isOpaque = false
             add(JLabel(WorkbenchIcons.get(if (noModel) "close" else "brand", 14,
@@ -163,6 +181,9 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             })
             if (id != null) add(JLabel("· $id").apply {
                 font = WorkbenchStyles.font(10.5f); foreground = WorkbenchStyles.tertiary
+            })
+            if (!noModel) add(JLabel(ModelDisplay.provider(item!!)).apply {
+                font = WorkbenchStyles.font(9.5f); foreground = WorkbenchStyles.tertiary
             })
         }
         return object : JPanel(BorderLayout()) {
@@ -185,7 +206,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
                 if (cell is JComponent) width = maxOf(width, cell.preferredSize.width)
             }
             val screen = comboBox.graphicsConfiguration?.bounds
-            val target = minOf(width + JBUI.scale(8), (screen?.width ?: width) - JBUI.scale(24)).coerceAtLeast(comboBox.width)
+            val target = minOf(width + JBUI.scale(8), JBUI.scale(380), (screen?.width ?: width) - JBUI.scale(24)).coerceAtLeast(comboBox.width)
             super.show()
             val height = minOf(preferredSize.height, (screen?.height ?: preferredSize.height) - JBUI.scale(24))
             setPopupSize(target, height)
@@ -234,7 +255,8 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         }
         override fun getPreferredSize(): Dimension {
             val height = JBUI.scale(30)
-            return Dimension(maxOf(JBUI.scale(72), getFontMetrics(font).stringWidth(modelLabel(selectedItem)) + height + JBUI.scale(24)), height)
+            val natural = maxOf(JBUI.scale(72), getFontMetrics(font).stringWidth(modelLabel(selectedItem)) + height + JBUI.scale(24))
+            return Dimension(minOf(JBUI.scale(180), natural), height)
         }
         override fun getMinimumSize() = JBUI.size(60, 26)
     }.apply {
@@ -342,7 +364,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         attach.accessibleContext.accessibleName = WorkbenchText.text("导入日志或文本副本", "Import a log or text copy")
         tags.add(fileChip); tags.add(attachmentChip); updateTags()
         model.addActionListener { if (!refreshing) selectModel((model.selectedItem as? QualLensPreferences.ModelOptions)?.id ?: "") }
-        listOf(designPalette, designTheme, designStyle, designDevice, designPageType).forEach { combo ->
+        listOf(designPalette, designTheme, designStyle, designScope, designPageType).forEach { combo ->
             combo.addActionListener { if (!refreshing) applyDesignOptions() }
         }
         model.renderer = ListCellRenderer { _, value, _, selected, _ -> modelRow(value, selected) }
@@ -453,13 +475,44 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             it.palette = selectedDesign(designPalette, it.palette)
             it.theme = selectedDesign(designTheme, it.theme)
             it.style = selectedDesign(designStyle, it.style)
-            it.device = selectedDesign(designDevice, it.device)
-            it.pageType = selectedDesign(designPageType, it.pageType)
+            it.devices = designDeviceToggles.filterValues { toggle -> toggle.isSelected }.keys.toMutableList()
+                .ifEmpty { mutableListOf("phone") }
+            it.scope = selectedDesign(designScope, it.scope)
+            it.pageType = if (it.scope == "suite") "auto" else selectedDesign(designPageType, it.pageType)
         }
+        designPageType.isEnabled = draft.designOptions.scope != "suite"
+        designPageType.toolTipText = if (designPageType.isEnabled) null
+            else WorkbenchText.text("整套页面由模板逐页描述", "Describe page types per page in the brief")
+        val next = DesignBriefGuide.template(draft.designOptions)
+        if (designTemplate != null && command.text == designTemplate) setTemplateText(next)
         resizeInput()
     }
     fun designMode(): Boolean = draft.command == "/design"
-    fun designOptions(): DesignComposerOptions = draft.designOptions.copy()
+    fun designOptions(): DesignComposerOptions = draft.designOptions.copy(
+        devices = draft.designOptions.devices.toMutableList())
+    private fun insertDesignTemplate() {
+        val next = DesignBriefGuide.template(draft.designOptions)
+        if (command.text.isNotBlank() && command.text != designTemplate) {
+            val choice = JOptionPane.showConfirmDialog(this,
+                WorkbenchText.text("替换当前输入为设计模板？", "Replace current input with the design template?"),
+                WorkbenchText.text("填入模板", "Use template"), JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE)
+            if (choice != JOptionPane.OK_OPTION) return
+        }
+        setTemplateText(next)
+    }
+    private fun setTemplateText(value: String) {
+        completing = true
+        try {
+            command.text = value; command.caretPosition = command.document.length
+        } finally { completing = false }
+        designTemplate = value
+        updatePlaceholder(); updateSend(); resizeInput()
+    }
+    fun clearDraftText() {
+        completing = true
+        try { command.text = ""; designTemplate = null } finally { completing = false }
+        updatePlaceholder(); updateSend(); resizeInput()
+    }
     fun setDesignParent(designId: String?) {
         draft.updateDesignOptions { it.parentDesignId = designId }
     }
@@ -553,10 +606,37 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             command.caretPosition = command.document.length; updateTags()
         } finally { completing = false }
     }
+    private fun selectDesign(combo: JComboBox<DesignChoice>, value: String) {
+        (0 until combo.itemCount).firstOrNull { (combo.getItemAt(it) as? DesignChoice)?.value == value }
+            ?.let { combo.selectedIndex = it }
+    }
+    private fun syncDesignControls() {
+        refreshing = true
+        try {
+            val options = draft.designOptions
+            selectDesign(designPalette, options.palette)
+            selectDesign(designTheme, options.theme)
+            selectDesign(designStyle, options.style)
+            selectDesign(designScope, options.scope)
+            selectDesign(designPageType, options.pageType)
+            designDeviceToggles.forEach { (id, toggle) -> toggle.isSelected = id in options.devices }
+            if (designDeviceToggles.values.none { it.isSelected }) designDeviceToggles["phone"]?.isSelected = true
+            designPageType.isEnabled = options.scope != "suite"
+        } finally { refreshing = false }
+    }
     fun choose(action: String) {
         val entry = choices.entries.firstOrNull { it.value == action } ?: return
         completing = true; popup.isVisible = false; token = null; completionGeneration++
         draft.selectCommand(action); task.selectedItem = entry.key
+        if (action == "/design") {
+            syncDesignControls()
+            designTemplate = null
+            if (command.text.isBlank()) {
+                val value = DesignBriefGuide.template(draft.designOptions)
+                command.text = value; command.caretPosition = command.document.length
+                designTemplate = value
+            }
+        }
         updateTags()
         completing = false; command.requestFocusInWindow()
     }
@@ -654,12 +734,13 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         this.active = active; activeAgent = agent; sending = pending
         context.isVisible = active; context.text = contextText.take(32); context.toolTipText = contextText
         refreshing = true
+        modelDuplicates = ModelDisplay.duplicateNames(options.models)
         val models = listOf(QualLensPreferences.ModelOptions("", WorkbenchText.text("不使用模型", "No model"))) + options.models
         if ((0 until model.itemCount).map { model.getItemAt(it) } != models) {
             model.removeAllItems(); models.forEach(model::addItem)
         }
         model.selectedItem = models.firstOrNull { it.id == options.activeModelId }
-        model.toolTipText = options.activeModel()?.let { "${it.name} · ${it.model} · " + WorkbenchText.text("当前仅支持文本输入", "Text input only") }
+        model.toolTipText = options.activeModel()?.let { ModelDisplay.full(it) + " · " + WorkbenchText.text("当前仅支持文本输入", "Text input only") }
             ?: WorkbenchText.text("本地规则；在设置中添加模型", "Local rules; add models in Settings")
         model.isEnabled = !sending
         scope.toolTipText = WorkbenchText.text("分析范围：当前工程", "Scope: this project") +

@@ -12,13 +12,17 @@ export { appGalleryConfiguration } from './appgallery/appgallery-config.js';
 export { APPGALLERY_RULES, APPGALLERY_RULE_VERSION, appGalleryRule, queryAppGalleryRules } from './appgallery/appgallery-rules.js';
 export { appGalleryPath, appGalleryImageHeader } from './appgallery/appgallery-reader.js';
 export type { AppGalleryCheckInput, AppGalleryAnalysisInput, AppGalleryData, AppGalleryModelTransport } from './appgallery/appgallery-types.js';
-export { designReview, DESIGN_RULES, DESIGN_RULE_VERSION, DESIGN_STYLE_BASELINE } from './design/design.js';
+export { designReview, DESIGN_RULES, DESIGN_RULE_VERSION, DESIGN_STYLE_BASELINE, DESIGN_VERIFICATION_MATRIX } from './design/design.js';
 export type { DesignReviewInput, DesignDevice, DesignReviewData, DesignProfile, DesignAudit, DesignThemeAnalysis,
-  DesignStyleBaseline, DesignThemeRole } from './design/design-types.js';
-export { uiDesign, assessUiDesignBrief, normalizeUiDesignSpec, renderUiDesignHtml, renderUiDesignMarkdown,
-  uiDesignTokens, validateUiDesignOptions } from './ui-design/ui-design.js';
+  DesignStyleBaseline, DesignThemeRole, DesignIssueGroup, DesignIssueOccurrence, DesignRecommendation, DesignCoverageItem,
+  DesignVerificationCheck, DesignAuditSummary } from './design/design-types.js';
+export { uiDesign, assessUiDesignBrief, normalizeUiDesignSpec, normalizeUiDesignDocument, renderUiDesignHtml,
+  renderUiDesignDocHtml, renderUiDesignMarkdown, uiDesignTokens, validateUiDesignOptions, assessUiDesignCompliance } from './ui-design/ui-design.js';
 export type { UiDesignInput, UiDesignData, UiDesignSpec, UiDesignOptions, UiDesignBriefAssessment, UiDesignPalette,
-  UiDesignTheme, UiDesignStyle, UiDesignDevice, UiDesignPageType, UiDesignLocale } from './ui-design/types.js';
+  UiDesignTheme, UiDesignStyle, UiDesignDevice, UiDesignPageType, UiDesignLocale, UiDesignScope, UiDesignDocumentSpec,
+  UiDesignPageSpec, UiDesignFlowStep, UiDesignComplianceItem, UiDesignComplianceStatus } from './ui-design/types.js';
+export { HARMONY_DESIGN_SYSTEM, harmonyDevice, harmonyPagePattern, harmonyCheck } from './design-system/index.js';
+export type { HarmonyDevice, HarmonyPageType, HarmonyDesignSystem, HarmonyDesignCheck, HarmonyPagePattern } from './design-system/index.js';
 export { assets } from './assets/assets.js';
 export type { PosterInput, PosterPreset, PosterTheme, PosterDevice, PosterRatio, PosterAssetKind,
   PosterSpec, PosterLogo, PosterVariant, AssetsData } from './assets/assets-types.js';

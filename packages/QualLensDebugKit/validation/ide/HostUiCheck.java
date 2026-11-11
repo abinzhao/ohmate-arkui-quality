@@ -170,6 +170,13 @@ public class HostUiCheck {
     private static void tabs(int index) throws Exception {
         ui(() -> { ((JTabbedPane) named(root, "quallens.settings-tabs")).setSelectedIndex(index); return null; });
     }
+    private static void settingsTool(String action) throws Exception {
+        ui(() -> {
+            var controller = field(root, "controller");
+            controller.getClass().getMethod("settingsTool", String.class).invoke(controller, action);
+            return null;
+        });
+    }
     private static void title(String chinese, String english) throws Exception {
         await("host title " + chinese, () -> {
             var content = toolWindow.getContentManager().getContent(0);
@@ -210,9 +217,7 @@ public class HostUiCheck {
         check(expected.equals(status(task)), "task expected " + expected + " but was " + status(task) + ": " + task);
     }
     private static void evolution() throws Exception {
-        click("quallens.open-settings");
-        await("settings tabs", () -> named(root, "quallens.settings-tabs") != null);
-        tabs(3); click("quallens.settings-evolution");
+        settingsTool("evolution");
         await("candidate settings loaded", () -> named(root, "quallens.evolution-toggle").isEnabled());
     }
     private static Object candidateChange() throws Exception {
@@ -437,13 +442,12 @@ public class HostUiCheck {
         await("settings", () -> named(root, "quallens.settings-tabs") != null &&
             named(root, "quallens.preferences").isShowing());
         title("设置", "Settings");
-        tabs(4);
+        tabs(3);
         await("rules policy", () -> named(root, "quallens.settings-rules-length") != null);
         check(((JComboBox<?>) named(root, "quallens.settings-rules-length")).getItemCount() == 2, "rules length choices");
         check(named(root, "quallens.settings-global-rules-create") != null, "global rules can be added");
         passed.add("settings-rules-policy");
-        tabs(2);
-        click("quallens.settings-knowledge");
+        settingsTool("knowledge");
         title("本地知识", "Local knowledge");
         await("knowledge catalog", () -> ((JList<?>) named(root, "quallens.knowledge-entries")).getModel().getSize() > 0);
         ui(() -> { ((JTextField) named(root, "quallens.knowledge-query")).setText("LazyForEach"); return null; });
@@ -455,15 +459,13 @@ public class HostUiCheck {
         passed.add("bundled-catalog-search-hash-read");
         click("quallens.back");
         title("设置", "Settings");
-        tabs(3);
-        click("quallens.settings-evolution");
+        evolution();
         title("改进候选", "Improvement candidates");
         await("evolution", () -> named(root, "quallens.evolution").isShowing());
         snapshot("evolution");
         click("quallens.back");
         title("设置", "Settings");
-        tabs(2);
-        click("quallens.settings-runtime-tools");
+        settingsTool("runtime-tools");
         title("工具操作", "Tool actions");
         await("tool form", () -> named(root, "quallens.runtime-tools").isShowing());
         Object deviceTask = newTask("quallens.tool-run");

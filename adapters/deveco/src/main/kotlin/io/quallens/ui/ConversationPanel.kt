@@ -169,8 +169,15 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
             val options = design.getAsJsonObject("options")
             val assumptions = design.getAsJsonArray("assumptions")?.joinToString("；") { it.asString }.orEmpty()
             val html = design.getAsJsonObject("htmlArtifact")
+            val doc = design.getAsJsonObject("docArtifact")
+            val markdown = design.getAsJsonObject("markdownArtifact")
             val title = design.get("title")?.asString ?: WorkbenchText.text("UI 设计", "UI design")
             val version = design.get("version")?.asInt ?: 1
+            val pageCount = design.getAsJsonArray("pages")?.size() ?: 1
+            val compliance = design.getAsJsonArray("compliance")
+            val covered = compliance?.count { it.asJsonObject.get("status")?.asString == "covered" } ?: 0
+            val gaps = compliance?.count { it.asJsonObject.get("status")?.asString == "gap" } ?: 0
+            val pending = compliance?.count { it.asJsonObject.get("status")?.asString == "needs-device-verification" } ?: 0
             val actions = object : JPanel(WrapLayout().apply { hgap = JBUI.scale(6); vgap = JBUI.scale(4) }) {
                 override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
             }.apply {
@@ -183,6 +190,14 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
                     "quallens.design-export-${design.get("designId")?.asString ?: version}") {
                     html?.let(exportDesign)
                 }.apply { isEnabled = html != null })
+                add(WorkbenchKit.ghost(WorkbenchKit.text("说明文档", "Spec doc"), "eye",
+                    "quallens.design-doc-${design.get("designId")?.asString ?: version}") {
+                    doc?.let(previewDesign)
+                }.apply { isEnabled = doc != null })
+                add(WorkbenchKit.ghost(WorkbenchKit.text("导出 MD", "Export MD"), "download",
+                    "quallens.design-export-md-${design.get("designId")?.asString ?: version}") {
+                    markdown?.let(exportDesign)
+                }.apply { isEnabled = markdown != null })
                 add(WorkbenchKit.ghost(WorkbenchKit.text("继续修改", "Continue editing"), "spark",
                     "quallens.design-continue-${design.get("designId")?.asString ?: version}") {
                     design.get("designId")?.asString?.let(continueDesign)
@@ -192,13 +207,16 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
                 WorkbenchKit.horizontal(
                     WorkbenchKit.vertical(
                         WorkbenchKit.label("$title · ${WorkbenchText.text("第 $version 版", "Version $version")}", 12f, true, WorkbenchStyles.text),
-                        WorkbenchKit.description(designOptionSummary(options))
+                        WorkbenchKit.description(designOptionSummary(options, pageCount))
                     ),
                     WorkbenchKit.label(design.get("designId")?.asString?.take(8).orEmpty(), 9f, false, WorkbenchStyles.tertiary)
                 ),
                 WorkbenchKit.gap(5),
                 if (assumptions.isBlank()) WorkbenchKit.gap(0) else WorkbenchKit.description(
                     WorkbenchText.text("设计假设：", "Assumptions: ") + assumptions),
+                if (compliance == null || compliance.size() == 0) WorkbenchKit.gap(0) else WorkbenchKit.description(
+                    WorkbenchText.text("规范：已覆盖 $covered · 待补齐 $gaps · 待真机 $pending",
+                        "Checks: covered $covered · gaps $gaps · device pending $pending")),
                 WorkbenchKit.gap(7), actions
             )).apply { name = "quallens.design-card-${design.get("designId")?.asString ?: version}" }
             designGallery.add(card); designGallery.add(WorkbenchKit.gap(8))
@@ -206,29 +224,40 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
         designGallery.revalidate(); designGallery.repaint()
     }
 
-    private fun designOptionSummary(options: JsonObject?): String {
+    private fun designOptionSummary(options: JsonObject?, pageCount: Int): String {
         return listOfNotNull(
             designOptionLabel(options, "palette")?.let {
                 WorkbenchText.text("配色 ", "Palette ") + it },
             designOptionLabel(options, "theme")?.let { WorkbenchText.text("主题 ", "Theme ") + it },
             designOptionLabel(options, "style")?.let {
                 WorkbenchText.text("风格 ", "Style ") + it },
-            designOptionLabel(options, "device")?.let { WorkbenchText.text("设备 ", "Device ") + it }
+            designDeviceSummary(options)?.let { WorkbenchText.text("设备 ", "Device ") + it },
+            designOptionLabel(options, "scope")?.let { WorkbenchText.text("范围 ", "Scope ") + it },
+            WorkbenchText.text("$pageCount 页", "$pageCount pages")
         ).joinToString(" · ")
+    }
+
+    private fun designDeviceSummary(options: JsonObject?): String? {
+        val values = options?.getAsJsonArray("devices")?.mapNotNull { element ->
+            designOptionLabel(JsonObject().apply { addProperty("device", element.asString) }, "device")
+        } ?: listOfNotNull(designOptionLabel(options, "device"))
+        return values.takeIf { it.isNotEmpty() }?.joinToString(" + ")
     }
 
     private fun designOptionLabel(options: JsonObject?, key: String): String? {
         val value = options?.get(key)?.takeIf { it.isJsonPrimitive }?.asString ?: return null
         val labels = when (key) {
-            "palette" -> mapOf("sea-blue" to ("海盐蓝" to "Sea blue"), "teal" to ("青黛" to "Teal"),
+            "palette" -> mapOf("harmony" to ("鸿蒙蓝" to "Harmony blue"), "sea-blue" to ("海盐蓝" to "Sea blue"), "teal" to ("青黛" to "Teal"),
                 "amber" to ("琥珀" to "Amber"), "coral" to ("珊瑚" to "Coral"), "jade" to ("翡翠" to "Jade"),
                 "custom" to ("自定义" to "Custom"))
             "theme" -> mapOf("system" to ("跟随系统" to "System"), "light" to ("浅色" to "Light"),
                 "dark" to ("深色" to "Dark"))
             "style" -> mapOf("native" to ("原生简洁" to "Native"), "spatial" to ("空间层次" to "Spatial"),
                 "professional" to ("专业工具" to "Professional"), "immersive" to ("沉浸深色" to "Immersive"))
-            "device" -> mapOf("phone" to ("手机" to "Phone"), "tablet" to ("平板" to "Tablet"),
-                "desktop" to ("桌面" to "Desktop"))
+            "device" -> mapOf("phone" to ("手机" to "Phone"), "foldable" to ("折叠屏" to "Foldable"),
+                "tablet" to ("平板" to "Tablet"), "pc" to ("电脑" to "PC"), "desktop" to ("桌面" to "PC"))
+            "scope" -> mapOf("auto" to ("自动识别" to "Auto"), "single" to ("单页" to "Single"),
+                "suite" to ("整套" to "Suite"))
             "pageType" -> mapOf("auto" to ("自动识别" to "Auto"), "home" to ("首页" to "Home"),
                 "list" to ("列表" to "List"), "detail" to ("详情" to "Detail"), "form" to ("表单" to "Form"),
                 "dashboard" to ("仪表盘" to "Dashboard"), "settings" to ("设置" to "Settings"),

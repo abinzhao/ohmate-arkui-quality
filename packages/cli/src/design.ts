@@ -55,7 +55,10 @@ export async function designCommand(command: Command, host: CliHost, io: CliIO):
     profile: { product: data.profile.product, devices: data.profile.devices, pages: data.profile.pages.length,
       components: data.profile.components.length, visualSystem: data.profile.visualSystem.colors.length },
     audit: { checkedFiles: data.audit.checkedFiles, dimensions: data.audit.dimensions,
-      findings: data.audit.findings.length, missing: data.audit.missing.slice(0, 20) },
+      findings: data.audit.findings.length, missing: data.audit.missing.slice(0, 20),
+      summary: data.audit.summary, groups: data.audit.groups.slice(0, 20),
+      recommendations: data.audit.recommendations.slice(0, 12), coverage: data.audit.coverage,
+      verification: data.audit.verification },
     theme: data.theme, artifactsRoot: data.artifactsRoot, artifacts: data.artifacts,
     ...(compactReport ? { report: compactReport } : {}) };
   return outcome(compact, status, status === 'completed' ? 'OK' : 'INCOMPLETE', run.missing);

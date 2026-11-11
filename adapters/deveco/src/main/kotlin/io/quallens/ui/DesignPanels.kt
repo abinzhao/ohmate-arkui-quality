@@ -56,7 +56,7 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
             profile?.get("product")?.asString,
             profile?.getAsJsonArray("devices")?.joinToString(" · ") { it.asString },
             WorkbenchKit.text("${profile?.getAsJsonArray("pages")?.size() ?: 0} 个页面", "${profile?.getAsJsonArray("pages")?.size() ?: 0} pages"),
-            WorkbenchKit.text("${audit?.getAsJsonArray("findings")?.size() ?: 0} 项发现", "${audit?.getAsJsonArray("findings")?.size() ?: 0} findings")
+            WorkbenchKit.text("${audit?.getAsJsonArray("groups")?.size() ?: audit?.getAsJsonArray("findings")?.size() ?: 0} 组问题", "${audit?.getAsJsonArray("groups")?.size() ?: audit?.getAsJsonArray("findings")?.size() ?: 0} issue groups")
         ).joinToString(" · ")
         previewButton.isEnabled = currentRun != null
         content.removeAll()
@@ -67,6 +67,11 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
             val pages = profile?.getAsJsonArray("pages")
             val findings = audit?.getAsJsonArray("findings")
             val dimensions = audit?.getAsJsonArray("dimensions")
+            val groups = audit?.getAsJsonArray("groups")
+            val recommendations = audit?.getAsJsonArray("recommendations")
+            val coverage = audit?.getAsJsonArray("coverage")
+            val verification = audit?.getAsJsonArray("verification")
+            val auditSummary = audit?.getAsJsonObject("summary")
             val metrics = WorkbenchKit.card(WorkbenchKit.vertical(
                 WorkbenchKit.label(WorkbenchKit.text("审阅概览", "Review overview"), 11f, true, WorkbenchStyles.text),
                 WorkbenchKit.gap(6),
@@ -74,14 +79,22 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
                     metric("${profile?.getAsJsonArray("pages")?.size() ?: 0}", WorkbenchKit.text("页面", "Pages")),
                     metric("${colors?.size() ?: 0}", WorkbenchKit.text("颜色 Token", "Color tokens")),
                     metric("${theme?.get("darkColors")?.asInt ?: 0}", WorkbenchKit.text("深色覆盖", "Dark overrides")),
-                    metric("${findings?.size() ?: 0}", WorkbenchKit.text("设计发现", "Findings"))
+                    metric("${groups?.size() ?: findings?.size() ?: 0}", WorkbenchKit.text("问题组", "Issue groups"))
                 ),
                 WorkbenchKit.gap(6),
                 WorkbenchKit.description(WorkbenchKit.text(
-                    "报告只描述当前工程源码、资源与声明中可复核的事实和候选；真机、读屏、对比度与 ATS 仍需独立验收。",
-                    "The report only covers verifiable project facts and candidates. Device, screen-reader, contrast and ATS checks remain separate."))
+                    "高危 ${auditSummary?.get("high")?.asInt ?: 0} · 中危 ${auditSummary?.get("medium")?.asInt ?: 0} · 低危 ${auditSummary?.get("low")?.asInt ?: 0}。报告只描述当前工程源码、资源与声明中可复核的事实和候选；真机、读屏、对比度与 ATS 仍需独立验收。",
+                    "High ${auditSummary?.get("high")?.asInt ?: 0} · medium ${auditSummary?.get("medium")?.asInt ?: 0} · low ${auditSummary?.get("low")?.asInt ?: 0}. The report only covers verifiable project facts and candidates. Device, screen-reader, contrast and ATS checks remain separate."))
             )).apply { border = JBUI.Borders.empty(12) }
             content.add(metrics)
+            if (recommendations != null && recommendations.size() > 0) {
+                content.add(WorkbenchKit.gap(10))
+                content.add(WorkbenchKit.card(WorkbenchKit.vertical(
+                    WorkbenchKit.label(WorkbenchKit.text("优先整改", "Priority actions"), 11f, true, WorkbenchStyles.text),
+                    WorkbenchKit.gap(6),
+                    WorkbenchKit.description(recommendationsText(recommendations))
+                )).apply { border = JBUI.Borders.empty(12) })
+            }
             content.add(WorkbenchKit.gap(10))
             palette.setData(colors, theme)
             palette.alignmentX = 0f
@@ -111,9 +124,11 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
             }
             content.add(WorkbenchKit.gap(10))
             content.add(WorkbenchKit.card(WorkbenchKit.vertical(
-                WorkbenchKit.label(WorkbenchKit.text("设计发现", "Findings"), 11f, true, WorkbenchStyles.text),
+                WorkbenchKit.label(WorkbenchKit.text("问题分组", "Issue groups"), 11f, true, WorkbenchStyles.text),
                 WorkbenchKit.gap(6),
-                WorkbenchKit.description(findingsText(findings, dimensions))
+                WorkbenchKit.description(findingsText(groups, coverage, verification, findings, dimensions)).apply {
+                    name = "quallens.design-review-groups"
+                }
             )).apply { border = JBUI.Borders.empty(12) })
         }
         content.revalidate(); content.repaint(); revalidate(); repaint()
@@ -126,7 +141,49 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
         WorkbenchKit.description(label)
     )
 
-    private fun findingsText(findings: com.google.gson.JsonArray?, dimensions: com.google.gson.JsonArray?): String {
+    private fun recommendationsText(recommendations: com.google.gson.JsonArray): String =
+        recommendations.take(8).joinToString("\n\n") { element ->
+            val item = element.asJsonObject
+            "[${item.get("priority")?.asString.orEmpty()}] ${item.get("title")?.asString.orEmpty()}\n" +
+                item.get("detail")?.asString.orEmpty() + "\n" +
+                WorkbenchText.text("复检：", "Verify: ") + item.get("verification")?.asString.orEmpty()
+        }
+
+    private fun findingsText(groups: com.google.gson.JsonArray?, coverage: com.google.gson.JsonArray?,
+                             verification: com.google.gson.JsonArray?,
+                             findings: com.google.gson.JsonArray?, dimensions: com.google.gson.JsonArray?): String {
+        if (groups == null || groups.size() == 0) return legacyFindingsText(findings, dimensions)
+        val checked = coverage?.count { it.asJsonObject.get("status")?.asString == "checked" } ?: 0
+        val partial = coverage?.count { it.asJsonObject.get("status")?.asString == "partial" } ?: 0
+        val unverified = coverage?.count { it.asJsonObject.get("status")?.asString == "unverified" } ?: 0
+        val details = groups.take(12).joinToString("\n\n") { element ->
+            val group = element.asJsonObject
+            val severity = when (group.get("severity")?.asString) {
+                "high" -> WorkbenchText.text("高", "HIGH")
+                "medium" -> WorkbenchText.text("中", "MEDIUM")
+                else -> WorkbenchText.text("低", "LOW")
+            }
+            val h7 = group.getAsJsonArray("h7Rules")?.joinToString(" · ") { it.asString }.orEmpty()
+            val files = group.getAsJsonArray("files")?.take(3)?.joinToString(" · ") { it.asString }.orEmpty()
+            listOfNotNull(
+                "[$severity] ${group.get("title")?.asString.orEmpty()} · ${group.get("count")?.asInt ?: 0} 处",
+                h7.takeIf { it.isNotBlank() },
+                WorkbenchText.text("影响：", "Impact: ") + group.get("impact")?.asString.orEmpty(),
+                WorkbenchText.text("建议：", "Fix: ") + group.get("suggestion")?.asString.orEmpty(),
+                WorkbenchText.text("复检：", "Verify: ") + group.get("verification")?.asString.orEmpty(),
+                files.takeIf { it.isNotBlank() }
+            ).joinToString("\n")
+        }
+        val coverageText = WorkbenchText.text(
+            "覆盖：已检查 $checked · 启发式 $partial · 待运行验证 $unverified",
+            "Coverage: checked $checked · heuristic $partial · runtime pending $unverified")
+        val verificationText = verification?.take(5)?.joinToString("\n") { "- ${it.asJsonObject.get("title")?.asString.orEmpty()}" }.orEmpty()
+        return listOf(coverageText, details,
+            if (verificationText.isBlank()) "" else WorkbenchText.text("运行验证清单", "Runtime verification") + "\n" + verificationText
+        ).filter { it.isNotBlank() }.joinToString("\n\n")
+    }
+
+    private fun legacyFindingsText(findings: com.google.gson.JsonArray?, dimensions: com.google.gson.JsonArray?): String {
         if (findings == null || findings.size() == 0) return WorkbenchKit.text(
             "当前规则集未发现可确定的设计问题；这不代表真机体验已通过。",
             "No deterministic findings. This does not mean device experience passed.")

@@ -1,4 +1,5 @@
 import type { ModelMessage } from '@quallens/contracts';
+import { HARMONY_DESIGN_SYSTEM } from '@quallens/core';
 import type { PreparedInput } from '../session/input.js';
 import type { ToolRegistry } from '../tools/registry.js';
 import { redactValue } from '../providers/decision.js';
@@ -29,7 +30,13 @@ function developmentRules(input: PreparedInput): string {
 }
 function designRules(input: PreparedInput): string {
   if (!input.design) return '';
-  return `\n当前处于 UI 设计模式。用户已经选择：${JSON.stringify(redactValue(input.design.options))}。本模式只允许调用 ui-design.generate，不读取工程源码或调用其它工具。\n生成前必须检查需求是否包含：目标用户或使用场景、页面类型、核心任务、关键内容或数据。若缺少任一项且无法从本轮对话确认，不要调用 ui-design.generate；先用最多 3 个简短问题引导用户补充，并明确列出缺失项。\n信息足够时调用 ui-design.generate，把紧凑的结构化页面规格放在 spec 参数中：最多 8 个 section，每节最多 12 个 item，文案保持简短。禁止在参数或回答中生成 HTML、CSS、JavaScript、SVG 或长段页面代码。可以基于合理假设生成，但必须在 spec.assumptions 中逐条列出。生成后说明设计假设、页面结构和下一步可修改点。页面文案和回答必须使用用户本轮需求的语言；中文需求必须输出中文界面文案。\n`;
+  const devices = HARMONY_DESIGN_SYSTEM.devices.map(device =>
+    `${device.id} ${device.frame.width}x${device.frame.height} margin${device.content.margin}`).join('；');
+  return `\n当前处于 UI 设计模式。项目已内置鸿蒙设计系统 ${HARMONY_DESIGN_SYSTEM.version}，不要读取或引用外部 skill 文件。用户选择：${JSON.stringify(redactValue(input.design.options))}。
+设备：${devices}。字阶 12/14/16/18/20/24；间距 4/8/12/16/24/32；圆角 16/20/32；触控推荐 48vp、底线 40vp；断点 320/600/840。
+页面骨架：导航 + 内容滚动 + 底部页签或操作条；列表用 HdsListItemCard，详情/表单用 HdsNavDestination，宽屏用侧栏/分栏。必须遵守：语义色与深浅色、48vp 热区、正文对比度 4.5:1、安全区、状态覆盖、HDS 优先、无障碍名称、本地化、200–300ms 动效、材质能力降级。
+模板字段：产品/场景、目标用户、支持设备、页面描述、风格/主题、约束。用户直接描述应用时自行解析并规划页面；信息不足时最多问 3 个简短问题。
+输出：单页请求使用 spec（sections 最多 4 节，每节 items 最多 6 个）；只有用户明确要求整套页面时才使用 document（pages 2–6，每页 sections 最多 4 节）。每页给 id、title、pageType、primaryTask、states、componentHints。调用一次 ui-design.generate 后立即结束，不要重复调用。禁止输出设计系统说明、HTML/CSS/JS/SVG 或长段页面代码；最终回答不超过 60 字，只给设计 ID、1 条假设和 1 条下一步，不要复述页面结构、状态或检查项；assumptions 不超过 3 条。`;
 }
 export function initialMessages(input: PreparedInput, tools: ToolRegistry): ModelMessage[] {
   const catalog = tools.catalog().map(({ id, description, inputSchema }) => ({ id, description, inputSchema }));

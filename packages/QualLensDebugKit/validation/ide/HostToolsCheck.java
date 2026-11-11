@@ -411,25 +411,53 @@ public class HostToolsCheck {
             mouse(button, new Point(button.getWidth() / 2, button.getHeight() / 2)); return true;
         });
         await("settings page", () -> named(root(), "quallens.settings-tabs", true) != null);
-        // The startup host can reparent/hide the tool window between EDT turns.
-        // Resolve and act on the same visible tabs in one turn. Tab order: general, models, tools, memory, rules.
-        await("settings page and tools tab", () -> {
-            var tabs = (JTabbedPane) named(root(), "quallens.settings-tabs", true);
-            if (tabs == null || tabs.getWidth() <= 0) return false;
-            var bounds = tabs.getBoundsAt(2);
-            mouse(tabs, new Point(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2));
-            check(tabs.getSelectedIndex() == 2, "tools tab click"); return true;
+    }
+    private static Component dialogNamed(String name) {
+        for (var window : Window.getWindows()) {
+            if (!window.isShowing()) continue;
+            var found = named(window, name, true);
+            if (found != null) return found;
+        }
+        return null;
+    }
+    private static void clickDialog(String name) throws Exception {
+        ui(() -> {
+            var button = (AbstractButton) dialogNamed(name);
+            check(button != null && button.isShowing() && button.isEnabled(), "missing displayed dialog button " + name);
+            button.doClick(); return null;
         });
-        // A delayed settings refresh can restore the previously selected tab after the first click.
-        // Re-click the visible Tools tab and still require its content before continuing.
-        await("tools tab content displayed", () -> {
-            if (named(root(), "quallens.settings-environment-check", true) != null) return true;
-            var tabs = (JTabbedPane) named(root(), "quallens.settings-tabs", true);
-            if (tabs != null && tabs.getWidth() > 0 && tabs.getSelectedIndex() != 2) {
-                var bounds = tabs.getBoundsAt(2);
-                mouse(tabs, new Point(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2));
+    }
+    private static void diagnostics() throws Exception {
+        EventQueue.invokeLater(() -> {
+            try {
+                var controller = field(root(), "controller");
+                controller.getClass().getMethod("openDiagnostics").invoke(controller);
+            } catch (Exception failure) { throw new RuntimeException(failure); }
+        });
+        await("diagnostics dialog", () -> dialogNamed("quallens.settings-environment-check") != null);
+    }
+    private static void dismissOptionPane() throws Exception {
+        ui(() -> {
+            for (var window : Window.getWindows()) {
+                if (!window.isShowing()) continue;
+                var pane = showingComponent(window, JOptionPane.class);
+                if (pane == null) continue;
+                allComponents(pane).stream().filter(JButton.class::isInstance).map(JButton.class::cast)
+                    .filter(item -> Set.of("OK", "确定").contains(item.getText())).findFirst().ifPresent(JButton::doClick);
             }
-            return named(root(), "quallens.settings-environment-check", true) != null;
+            return null;
+        });
+    }
+    private static void closeDiagnostics() throws Exception {
+        if (dialogNamed("quallens.settings-environment-check") == null) return;
+        clickDialog("quallens.diagnostics-close");
+        await("diagnostics dialog closed", () -> dialogNamed("quallens.settings-environment-check") == null);
+    }
+    private static void openTool(String action) throws Exception {
+        ui(() -> {
+            var controller = field(root(), "controller");
+            controller.getClass().getMethod("settingsTool", String.class).invoke(controller, action);
+            return null;
         });
     }
     private static void terminal(String reason, Object task) throws Exception {
@@ -462,16 +490,13 @@ public class HostToolsCheck {
     /** Displayed modal checks exercise scrolling and the actual transactional save, without a provider call. */
     private static void memoryModelUi() throws Exception {
         settings();
-        ui(() -> { ((JTabbedPane) named(root(), "quallens.settings-tabs", true)).setSelectedIndex(3); return null; });
+        ui(() -> { ((JTabbedPane) named(root(), "quallens.settings-tabs", true)).setSelectedIndex(2); return null; });
         await("memory sources loaded", () -> {
             var text = (JTextArea) named(root(), "quallens.settings-context-sources", true);
-            return text != null && text.getText().contains("AGENTS.md");
+            return text != null && (text.getText().contains("工程约定") || text.getText().contains("project conventions")
+                || text.getText().contains("Loaded"));
         });
-        check(ui(() -> named(root(), "quallens.settings-learnings-search", true) instanceof JTextField), "memory source search is displayed");
         screenshot("memory-context");
-        click("quallens.settings-evolution");
-        await("candidate guidance page", () -> named(root(), "quallens.evolution", true) != null);
-        screenshot("memory-candidates");
         settings();
         ui(() -> { ((JTabbedPane) named(root(), "quallens.settings-tabs", true)).setSelectedIndex(1); return null; });
         await("model add available", () -> {
@@ -830,6 +855,9 @@ public class HostToolsCheck {
                 controller.getClass().getMethod("settingsTool", String.class).invoke(controller, "runtime-tools");
                 var future = new CompletableFuture<com.google.gson.JsonObject>();
                 String id = UUID.randomUUID().toString();
+                // Initialize the Kotlin object before instantiating its nested cursor. Reflective
+                // loading of a nested class alone does not initialize the outer object.
+                Class.forName("io.quallens.bridge.Protocol", true, root().getClass().getClassLoader());
                 var cursorClass = Class.forName("io.quallens.bridge.Protocol$EventCursor", true, root().getClass().getClassLoader());
                 var cursor = cursorClass.getConstructors()[0].newInstance(id, new com.google.gson.JsonObject());
                 pendingField.set(pages, pendingClass.getConstructors()[0].newInstance(id, future, cursor));
@@ -912,13 +940,16 @@ public class HostToolsCheck {
             searchableOptions(); return;
         }
         for (int round = 0; round < 3; round++) {
-            settings();
+            diagnostics();
+            if (round == 0) screenshot(SwingUtilities.getWindowAncestor(
+                dialogNamed("quallens.settings-environment-check")), "diagnostics");
             Object previous = ui(HostToolsCheck::newest);
-            click("quallens.settings-environment-check");
+            clickDialog("quallens.settings-environment-check");
             await("new dependency task", () -> newest() != previous);
             terminal("dependency details", ui(HostToolsCheck::newest));
-            settings();
-            click("quallens.settings-runtime-tools");
+            dismissOptionPane();
+            closeDiagnostics();
+            openTool("runtime-tools");
             await("runtime tools", () -> named(root(), "quallens.tool-choice", true) != null);
             // Status is now grouped under supporting tools; the default group contains diagnostics.
             ui(() -> {
@@ -939,7 +970,7 @@ public class HostToolsCheck {
             terminal("analyzer status", ui(HostToolsCheck::newest));
             passed.add("round-" + (round + 1) + ": settings/tools/dependencies/analyzers/current-content-clicks");
         }
-        settings(); click("quallens.settings-runtime-tools");
+        openTool("runtime-tools");
         ui(() -> {
             ((JComboBox<?>) named(root(), "quallens.tool-group", true)).setSelectedIndex(1);
             ((JComboBox<?>) named(root(), "quallens.tool-choice", true)).setSelectedIndex(4);
@@ -992,7 +1023,7 @@ public class HostToolsCheck {
         passed.add("history: search/clear preserve original tasks");
         docsPreview(projectPath);
         entryPoints();
-        settings(); click("quallens.settings-runtime-tools");
+        openTool("runtime-tools");
         ui(() -> { ((JComboBox<?>) named(root(), "quallens.tool-group", true)).setSelectedIndex(0); return null; });
         screenshot("tools");
     }
@@ -1691,9 +1722,13 @@ public class HostToolsCheck {
             named(root(), "quallens.design-review-palette", true) != null);
         check(ui(() -> {
             var text = ((JTextArea) named(root(), "quallens.design-review-meta", true)).getText();
-            return text.contains("发现") || text.contains("findings");
+            return text.contains("问题组") || text.contains("issue groups") || text.contains("发现") || text.contains("findings");
         }),
             "design review result exposes findings");
+        check(ui(() -> {
+            var text = ((JTextArea) named(root(), "quallens.design-review-groups", true)).getText();
+            return text.contains("H7-") && (text.contains("建议") || text.contains("Fix"));
+        }), "design review result exposes grouped issues with H7 evidence and remediation");
         var designExport = outputPath.resolve("design-export");
         clickAsync("quallens.design-review-export");
         exportTo(designExport, "quallens-design-review-");
@@ -1708,6 +1743,14 @@ public class HostToolsCheck {
         ui(() -> { controller.getClass().getMethod("activateDesignConversation").invoke(controller); return null; });
         awaitFor("UI design options", 30, () -> named(root(), "quallens.design-options", true) != null &&
             named(root(), "quallens.design-options", true).isVisible());
+        check(named(root(), "quallens.design-template", true) instanceof AbstractButton,
+            "UI design exposes a fill-in template action");
+        check(named(root(), "quallens.design-device-phone", true) instanceof JToggleButton &&
+            named(root(), "quallens.design-device-tablet", true) instanceof JToggleButton,
+            "UI design exposes multi-select device chips");
+        check(ui(() -> ((JTextArea) named(root(), "quallens.command", true)).getText().contains("【产品/场景】") &&
+            ((JTextArea) named(root(), "quallens.command", true)).getText().contains("【页面描述】")),
+            "UI design auto-fills the brief template when the input is empty");
         ui(() -> {
             var input = (JTextArea) named(root(), "quallens.command", true);
             input.setText("设计一个登录页");

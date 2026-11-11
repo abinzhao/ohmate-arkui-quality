@@ -33,6 +33,6 @@ object ToolDiscovery {
                 check(name != explicit) { "显式 Node 配置不满足 22+" }
             } finally { if (process.isAlive) process.destroyForcibly() }
         }
-        error("找不到 Node 22+；请在设置→工具点击“配置诊断环境”，或指定已有Node路径")
+        error("找不到 Node 22+；请在首页点击“配置诊断环境”，或指定已有Node路径")
     }
 }

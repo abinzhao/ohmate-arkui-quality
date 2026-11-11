@@ -269,3 +269,36 @@ test('Anthropic rejects malformed text blocks and tool JSON using safe error cod
     else process.env.QUALLENS_FIXTURE_MODEL_KEY = previous;
   }
 });
+
+test('task profiles replace the single global 4096 output cap', () => {
+  assert.deepEqual(runtime.OUTPUT_BUDGETS, { probe: 1, chat: 4096, agent: 8192,
+    'design-single': 8192, 'design-suite': 12288, review: 8192 });
+  assert.equal(runtime.outputBudget({ profile: 'chat' }), 4096);
+  assert.equal(runtime.outputBudget({ profile: 'agent' }), 8192);
+  assert.equal(runtime.outputBudget({ profile: 'agent', requested: 3000 }), 3000,
+    'explicit user configuration wins over the task default');
+  assert.equal(runtime.outputBudget({ profile: 'agent', reasoning: true }), 32768,
+    'thinking tokens share the output budget');
+  assert.equal(runtime.outputBudget({ profile: 'probe', requested: 100000 }), 1,
+    'probe stays a one-token request');
+  assert.equal(runtime.outputBudget({ profile: 'design-suite', contextTokens: 100000, estimatedInputTokens: 4000 }), 12288);
+  assert.equal(runtime.outputBudget({ profile: 'agent', contextTokens: 9000, estimatedInputTokens: 4000 }), 3976);
+  assert.throws(() => runtime.outputBudget({ profile: 'agent', contextTokens: 4000, estimatedInputTokens: 3500 }),
+    /MODEL_CONTEXT_EXCEEDED/);
+});
+
+test('chat, agent and design transports send their own default max_tokens', async t => {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    const body = JSON.parse(options.body); calls.push(body);
+    if (body.stream) return new Response('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: '{"answer":"ok"}' } }] });
+  });
+  const config = { type: 'local', endpoint: 'http://127.0.0.1:11434/v1', model: 'fixture' };
+  await runtime.createTextModel(config).complete([{ role: 'user', content: 'hello' }], new AbortController().signal);
+  for await (const _event of runtime.createAgentModel(config, { toolCalling: true })
+    .stream([{ role: 'user', content: 'hello' }], [], new AbortController().signal)) { }
+  for await (const _event of runtime.createAgentModel(config, { toolCalling: true }, { outputProfile: 'design-suite' })
+    .stream([{ role: 'user', content: 'hello' }], [], new AbortController().signal)) { }
+  assert.deepEqual(calls.map(body => body.max_tokens), [4096, 8192, 12288]);
+});

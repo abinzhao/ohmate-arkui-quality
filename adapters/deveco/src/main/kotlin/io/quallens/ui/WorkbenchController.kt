@@ -14,6 +14,7 @@ import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.Task
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vcs.changes.ChangeListManager
@@ -63,6 +64,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         launch { service.runTask("Crash 源码关联", "crash", input) }
     }
     private var kitContextTask: QualityTask? = null
+    private var diagnosticsDialog: DiagnosticsDialog? = null
     private var checkScope = "project"
     /** 会话内保留用户上次选择的范围；仅首次进入或修改默认值时回到偏好。 */
     private var checkScopeExplicit = false
@@ -214,11 +216,10 @@ class WorkbenchController(private val project: Project) : Disposable {
         panel.historyTasks(service.tasks.asReversed())
         panel.showPage("history")
     }
-    /** 唯一设置页：常规、模型、工具、记忆与规则在同一个页签容器内展示。 */
+    /** 唯一设置页：常规、模型、记忆与规则在同一个页签容器内展示。 */
     fun showSettings() {
         if (panel.page == "settings") {
             panel.preferences.scrollToTop()
-            loadLearnings()
             return
         }
         if (!leaveSettings()) return
@@ -229,7 +230,6 @@ class WorkbenchController(private val project: Project) : Disposable {
         val request = runCatching { service.refreshPreferences() }.getOrElse { failure ->
             panel.preferences.idle()
             panel.preferences.status(WorkbenchText.localize(failure.message ?: "读取设置失败"))
-            loadLearnings()
             return
         }
         request.whenComplete { options, failure ->
@@ -243,7 +243,6 @@ class WorkbenchController(private val project: Project) : Disposable {
                 }
             }
         }
-        loadLearnings()
     }
     /** 对话前置校验失败时就近打开模型页；草稿由输入区持有，不创建失败任务。 */
     fun showModelSettings() = safe {
@@ -252,23 +251,21 @@ class WorkbenchController(private val project: Project) : Disposable {
     }
     /** 兼容旧入口：不再存在独立的“完整设置”页面。 */
     fun openFullSettings() = showSettings()
-    /** 首页恢复入口：直接打开设置·工具，定位 Node/CLI 与依赖状态。 */
+    /** 首页恢复入口：打开运行环境诊断，不再进入设置页签。 */
     fun openDiagnostics() = safe {
-        showSettings()
-        if (panel.page == "settings") panel.preferences.showSection("tools")
-    }
-    /** 只读工程经验摘要；分析任务完成后由后台自动更新。Core 不可用时保持空态，不显示额外错误。 */
-    fun loadLearnings() {
-        panel.preferences.learningsLoading()
-        val request = runCatching { service.learnings() }.getOrElse {
-            panel.preferences.updateLearnings(null)
-            return
-        }
-        request.whenComplete { value, failure ->
-            ApplicationManager.getApplication().invokeLater {
-                if (!disposed && panel.page == "settings")
-                    panel.preferences.updateLearnings(if (failure == null) value else null)
-            }
+        if (diagnosticsDialog != null) return@safe
+        val dialog = DiagnosticsDialog(
+            panel,
+            QualLensPreferences.get(project).state,
+            WorkbenchText.localize(service.tools),
+            ::saveSettings,
+            { path -> discoverTools(path) },
+            ::settingsTool)
+        diagnosticsDialog = dialog
+        try {
+            dialog.show()
+        } finally {
+            diagnosticsDialog = null
         }
     }
     /** 设置页中的即时开关：自动检查写回共享配置，其它 UI 偏好写回工程 ui.json。 */
@@ -318,6 +315,20 @@ class WorkbenchController(private val project: Project) : Disposable {
         notifyInfo(WorkbenchText.text("已恢复默认设置", "Default settings restored"))
         refresh()
     }
+    fun updateBuildMode(value: String) = updateBuildSetting { buildMode = value }
+    fun updateDebugKitRequest(value: String) = updateBuildSetting { debugKitRequest = value }
+    private fun updateBuildSetting(update: QualLensPreferences.Options.() -> Unit) = safe {
+        val options = QualLensPreferences.get(project).state
+        options.update()
+        service.updatePreferences(options).whenComplete { _, failure ->
+            ApplicationManager.getApplication().invokeLater {
+                if (disposed) return@invokeLater
+                if (failure != null) showError(WorkbenchText.text("构建设置保存失败：", "Failed to save build setting: ") +
+                    (failure.message ?: failure.javaClass.simpleName))
+                refresh()
+            }
+        }
+    }
     private fun notifyInfo(message: String) {
         com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("QualLens")
             .createNotification("QualLens", message, com.intellij.notification.NotificationType.INFORMATION).notify(project)
@@ -360,7 +371,9 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun copyText(text: String) {
         if (text.isNotBlank()) CopyPasteManager.getInstance().setContents(StringSelection(text))
     }
-    fun discoverTools() { service.discoverTools(panel.preferences.node.text.trim()) }
+    fun discoverTools(path: String = QualLensPreferences.get(project).state.nodePath) {
+        service.discoverTools(path)
+    }
     fun settingsTool(action: String) = safe {
         when (action) {
             "environment-check" -> runRuntimeInline("诊断依赖详情", JsonObject().apply {
@@ -414,7 +427,7 @@ class WorkbenchController(private val project: Project) : Disposable {
             }
         }
     }
-    /** 设置页发起的工具动作在设置内完成：不切换页面，审批以当前页对话框确认。 */
+    /** 诊断弹窗发起的工具动作留在当前对话框：不切换页面，审批以当前对话框确认。 */
     private var inlineTask: QualityTask? = null
     private var inlineApproval: String? = null
     private var inlineShowResult = false
@@ -428,7 +441,9 @@ class WorkbenchController(private val project: Project) : Disposable {
         false
     }
     private fun showInlineError(message: String) {
-        if (panel.page == "settings") panel.preferences.status(message) else panel.composer.showError(message)
+        if (diagnosticsDialog != null) diagnosticsDialog?.showStatus(message)
+        else if (panel.page == "settings") panel.preferences.status(message)
+        else panel.composer.showError(message)
     }
     private fun showInlineApproval(task: QualityTask, approval: JsonObject) {
         ApplicationManager.getApplication().invokeLater {
@@ -471,7 +486,7 @@ class WorkbenchController(private val project: Project) : Disposable {
                 "Approval is bound to this scope; inputs and tools are rechecked."))
         }
     }
-    /** 依赖与工具结果仍留在设置内查看，不进入对话结果页。 */
+    /** 依赖与工具结果以对话框查看，不进入对话结果页。 */
     private fun showInlineResult(task: QualityTask) {
         val text = task.runtimeReport?.markdown?.takeIf { it.isNotBlank() }
             ?: runCatching { task.runtimeResult?.getAsJsonObject("toolResult")?.toString() }.getOrNull()?.takeIf { it.isNotBlank() }
@@ -1274,14 +1289,20 @@ class WorkbenchController(private val project: Project) : Disposable {
         require(MessageDigest.getInstance("SHA-256").digest(content).joinToString("") { "%02x".format(it) } == hash) {
             "设计产物哈希不匹配，请重新生成"
         }
-        val chooser = JFileChooser().apply { selectedFile = java.io.File("ui-design.html") }
+        val suggested = when {
+            relative.endsWith(".md") -> "ui-design.md"
+            relative.endsWith("-doc.html") -> "ui-design-doc.html"
+            else -> "ui-design.html"
+        }
+        val chooser = JFileChooser().apply { selectedFile = java.io.File(suggested) }
         if (chooser.showSaveDialog(panel) != JFileChooser.APPROVE_OPTION) return@safe
         val target = chooser.selectedFile.toPath()
         Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING)
-        JOptionPane.showMessageDialog(panel, WorkbenchText.text("HTML 已导出到：$target", "HTML exported to: $target"))
+        JOptionPane.showMessageDialog(panel, WorkbenchText.text("已导出到：$target", "Exported to: $target"))
     }
     fun continueDesign(designId: String) {
         panel.composer.choose("/design")
+        panel.composer.clearDraftText()
         panel.composer.setDesignParent(designId)
         panel.composer.command.requestFocusInWindow()
     }
@@ -1345,10 +1366,13 @@ class WorkbenchController(private val project: Project) : Disposable {
             state.selectedTask?.type == "agent", service.modelSelectionPending() || state.selectedTask?.interaction?.sending == true ||
                 state.active && state.selectedTask?.type == "agent" && state.selectedTask?.acceptedInput?.isDone == false)
         panel.runtimeTools.loading(service.tasks.any { it.type == "runtime" && it.status in setOf("queued", "running") })
-        panel.preferences.tools.text = WorkbenchText.localize(service.tools)
+        diagnosticsDialog?.updateTools(WorkbenchText.localize(service.tools))
         runtimePages.reloadIfPending()
-        if (service.configurationError.isNotEmpty()) panel.preferences.status(
-            WorkbenchText.text("共享配置未就绪：", "Shared settings unavailable: ") + service.configurationError)
+        if (service.configurationError.isNotEmpty()) {
+            val message = WorkbenchText.text("共享配置未就绪：", "Shared settings unavailable: ") + service.configurationError
+            if (panel.page == "settings") panel.preferences.status(message)
+            diagnosticsDialog?.showStatus(message)
+        }
         panel.docs.updateTask(service.tasks.lastOrNull { it.type == "docs" })
         evidenceReference?.let { if (state.report?.get("runId")?.asString != it.first || service.lastResult?.get("runId")?.asString != it.first)
             panel.composer.showReference(null, WorkbenchText.text("Evidence 已失效 · 请重选", "Stale Evidence · select again")) }
@@ -1361,7 +1385,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         if (panel.page == "appgallery-form") panel.appGalleryForm.update(options.activeModel() != null, service.uiState().aiAssist)
         if (panel.page == "settings") panel.updateSettingsGeneral(options, sdkLabel(), service.projectContext != null,
             service.uiState(), project.name)
-        if (panel.page == "runtime") panel.updateRuntime(project.name, bundleName(), options.buildMode)
+        if (panel.page == "runtime") panel.updateRuntime(project.name, bundleName(), options.buildMode, options.debugKitRequest)
         panel.updateTitle(state.selectedTask)
         state.selectedTask?.let { task ->
             val runningKind = taskKind(task)
@@ -1485,6 +1509,8 @@ class WorkbenchController(private val project: Project) : Disposable {
         return ReportView(report, rows, markdown, evidence, EvidenceIndex.entries(report))
     }
     override fun dispose() {
+        diagnosticsDialog?.close(DialogWrapper.CANCEL_EXIT_CODE)
+        diagnosticsDialog = null
         runtimePages.dispose()
         previews.dispose()
         designHtmlPreview.dispose()

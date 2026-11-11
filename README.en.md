@@ -11,7 +11,7 @@ QualLens (质镜) is a local-first quality toolchain for HarmonyOS ArkUI develop
 | ArkUI static scan | 5 dimensions and 35 rules using real ETS AST and SDK declarations, with locations, rationale, and manual remediation guidance |
 | Component docs and examples | HTML, Markdown, JSON, static site, and examples verified by real compilation |
 | Design review | Project-derived UI, theme, palette, token, page/component and design-finding report |
-| UI design | `/design` conversation generates a previewable, exportable, responsive HarmonyOS-style HTML page |
+| UI design | `/design` supports multi-device, single-page or full-flow UI, previewable HTML and HTML/Markdown specification documents |
 | Crash analysis | JS/Native/Freeze facts linked to rules and source; returns incomplete when evidence is missing instead of fabricating findings |
 | Deep analysis | SourceMap, Freeze wait chain, FD, Heap cluster/version comparison, hitrace frame analysis |
 | Quality governance | Impact, tests, privacy, size, dependencies, accessibility, resource lifecycle, and power |
@@ -44,7 +44,7 @@ The release directory contains three products. Verify with `shasum -a 256 -c SHA
 
 ### DevEco Studio plugin
 
-Open **Settings → Plugins → Install Plugin from Disk**, select the ZIP, restart, then open a HarmonyOS project and the **QualLens** workbench. The plugin targets **DevEco 261.\***. Check dependencies under **Settings → Tools → Configure diagnostic environment**; a native bootstrapper is available when Node is missing.
+Open **Settings → Plugins → Install Plugin from Disk**, select the ZIP, restart, then open a HarmonyOS project and the **QualLens** workbench. The plugin targets **DevEco 261.\***. Check dependencies with **Set up environment** on the home page; a native bootstrapper is available when Node is missing.
 
 ### CLI
 
@@ -76,7 +76,9 @@ The home page is organized around four tasks:
 - **Component usage**: signatures, parameters, events, examples, and limits; DevEco preview is triggered explicitly by the user.
 - **Run and debug**: devices, sessions, run entry, device logs, and Debug Kit panel guidance; no fabricated state when no device is connected.
 
-**More** in the title bar opens deep diagnostics, governance, knowledge, tools, and history. History is read-only and does not resume approvals or processes. Settings has five tabs: **General / Model / Tools / Memory / Rules**.
+**More** in the title bar opens deep diagnostics, governance, knowledge, tools, and history. History is read-only and does not resume approvals or processes. Settings has four tabs: **General / Model / Memory / Rules**. Runtime diagnostics open from **Set up environment** on the home page.
+
+`/design-preview` performs a model-free HarmonyOS design review across theme and contrast, typography, touch targets, accessibility, localization, responsive layout, safe areas, dialogs, lists, and state coverage. Findings are grouped by rule with H7 references, impact, remediation, verification steps, a coverage matrix, and runtime checks; it does not generate a design board or ArkTS proposal.
 
 ### CLI
 

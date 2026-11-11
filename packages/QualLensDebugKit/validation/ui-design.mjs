@@ -6,7 +6,7 @@ import path from 'node:path';
 import * as core from '../../core/src/index.ts';
 
 const options = {
-  palette: 'teal', theme: 'dark', style: 'spatial', device: 'phone', pageType: 'home', locale: 'zh-CN'
+  palette: 'teal', theme: 'dark', style: 'spatial', devices: ['phone'], scope: 'single', pageType: 'home', locale: 'zh-CN'
 };
 const spec = {
   title: '设备管理首页',
@@ -27,30 +27,54 @@ const spec = {
   assumptions: ['使用演示设备数据']
 };
 
-test('UI design brief assessment guides incomplete requirements before generation', () => {
+test('UI design brief assessment supports template and free-form app descriptions', () => {
   const incomplete = core.assessUiDesignBrief('设计一个登录页', { ...options, pageType: 'auto' });
   assert.equal(incomplete.complete, false);
   assert.ok(incomplete.missing.includes('target'));
   assert.ok(incomplete.guidance.includes('还需要补充'));
+  assert.equal(incomplete.mode, 'freeform');
   const complete = core.assessUiDesignBrief('为门店店长设计设备管理首页，展示在线状态、告警和处理入口。', options);
   assert.equal(complete.complete, true);
   assert.equal(complete.guidance, '');
+  const app = core.assessUiDesignBrief('做一个门店运营应用，店长可以看首页概览、设备列表、告警详情和设置页。', { ...options, scope: 'auto' });
+  assert.equal(app.complete, true);
+  assert.equal(app.inferredScope, 'suite');
+  const template = core.assessUiDesignBrief('【产品/场景】\n【目标用户】\n【支持设备】手机\n【页面描述】\n【风格/主题】\n【约束】', options);
+  assert.equal(template.complete, false);
+  assert.equal(template.mode, 'template');
+  assert.ok(template.missing.includes('product'));
+  assert.ok(template.missing.includes('target'));
+  assert.ok(template.template.includes('产品/场景'));
+  assert.ok(template.template.includes('页面描述'));
+  const englishTemplate = core.assessUiDesignBrief('[Product/Scenario]\n[Target users]\n[Supported devices] Phone\n[Page description]\n[Style/Theme]\n[Constraints]',
+    { ...options, locale: 'en' });
+  assert.equal(englishTemplate.mode, 'template');
+  assert.ok(englishTemplate.missing.includes('product'));
+  assert.ok(englishTemplate.guidance.includes('Still needed'));
+  assert.ok(englishTemplate.template.includes('[Product/Scenario]'));
 });
 
-test('UI design renders standalone HTML and keeps a version chain', async () => {
+test('UI design renders standalone HTML, document HTML and Markdown with a version chain', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-ui-design-'));
   try {
     const first = await core.uiDesign({ projectRoot: root, spec, options });
     assert.equal(first.version, 1);
     assert.equal(first.options.palette, 'teal');
+    assert.equal(first.pages.length, 1);
     assert.ok(first.html.startsWith('<!doctype html>'));
     assert.ok(first.html.includes('设备管理首页'));
     assert.ok(first.html.includes('--accent:#187F78'));
     assert.ok(first.html.includes('data-theme="dark"'));
-    assert.ok(first.html.includes('data-style="spatial"'));
+    assert.ok(first.html.includes('data-device="phone"'));
+    assert.ok(first.html.includes('device-frame'));
+    assert.ok(first.docHtml.includes('HarmonyOS 规范对照'));
+    assert.ok(first.markdown.includes('## 5. 逐页说明'));
+    assert.ok(first.markdown.includes('## 8. HarmonyOS 规范对照'));
     assert.ok(!/https?:\/\//.test(first.html), 'generated UI must not depend on remote assets');
     assert.ok(first.artifacts.some(artifact => artifact.name === 'ui-design.html'));
+    assert.ok(first.artifacts.some(artifact => artifact.name === 'ui-design-doc.html'));
     assert.ok(first.artifacts.some(artifact => artifact.name === 'ui-design-spec.json'));
+    assert.ok(first.artifacts.some(artifact => artifact.name === 'ui-design.md'));
 
     const second = await core.uiDesign({ projectRoot: root, parentDesignId: first.designId,
       spec: { ...spec, title: '设备管理首页 · 第二版', assumptions: ['保留第一版结构'] }, options: { ...options, theme: 'light' } });
@@ -58,6 +82,69 @@ test('UI design renders standalone HTML and keeps a version chain', async () => 
     assert.equal(second.parentDesignId, first.designId);
     assert.ok(second.html.includes('第二版'));
     assert.ok(second.html.includes('data-theme="light"'));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('UI design supports multiple devices and a page suite with a project UI specification', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-ui-design-suite-'));
+  try {
+    const document = {
+      title: '门店运营',
+      summary: '首页、列表、详情和设置组成完整门店运营流程',
+      targetUsers: '门店店长',
+      coreTasks: ['查看概览', '处理告警', '配置设备'],
+      constraints: ['数据仅作示例'],
+      pages: [
+        { ...spec, id: 'home', title: '门店首页', primaryTask: '查看今日概览', states: ['正常', '加载', '空态'] },
+        { id: 'devices', title: '设备列表', pageType: 'list', primaryTask: '筛选与查看设备', sections: [
+          { type: 'list', title: '设备', items: [{ title: '收银机 01', description: '在线' }, { title: '冷柜 A', description: '温度异常' }] }
+        ], states: ['正常', '筛选无结果', '加载'] },
+        { id: 'detail', title: '告警详情', pageType: 'detail', primaryTask: '处理单条告警', navigation: { back: true, title: '告警详情' },
+          sections: [{ type: 'notice', title: '处理建议', items: [{ title: '检查电源与网络', description: '重启后重新接入' }] }], states: ['正常', '处理中', '失败'] },
+        { id: 'settings', title: '设置', pageType: 'settings', primaryTask: '配置设备与通知', navigation: { back: true },
+          sections: [{ type: 'list', title: '偏好', items: [{ title: '告警通知', description: '已开启' }] }], states: ['正常', '保存中'] }
+      ],
+      flow: [{ from: 'home', to: 'devices', trigger: '点击全部设备' }, { from: 'devices', to: 'detail', trigger: '点击告警' }],
+      assumptions: ['示例数据']
+    };
+    const suiteOptions = { ...options, devices: ['phone', 'tablet'], scope: 'suite', palette: 'harmony' };
+    const data = await core.uiDesign({ projectRoot: root, document, options: suiteOptions });
+    assert.equal(data.pages.length, 4);
+    assert.equal(data.options.devices.length, 2);
+    assert.equal(data.options.scope, 'suite');
+    assert.ok(data.html.includes('data-scope="suite"'));
+    assert.ok(data.html.includes('page-rail'));
+    assert.ok(data.html.includes('data-device="phone"'));
+    assert.ok(data.html.includes('data-device="tablet"'));
+    assert.ok(data.html.includes('--accent:#0A59F7'));
+    assert.ok(data.html.includes('data-page-id="home"'));
+    assert.ok(data.html.includes('data-page-id="devices"'));
+    assert.ok(data.markdown.includes('| 手机 | 360×780 |'));
+    assert.ok(data.markdown.includes('| 平板 | 800×1280 |'));
+    assert.ok(data.markdown.includes('## 4. 页面清单与导航'));
+    assert.ok(data.markdown.includes('## 8. HarmonyOS 规范对照'));
+    assert.ok(data.markdown.includes('DS-TOUCH'));
+    assert.ok(data.docHtml.includes('门店运营'));
+    assert.ok(data.docHtml.includes('设备列表'));
+    assert.ok(data.compliance.some(item => item.id === 'DS-MULTIDEVICE' && item.status === 'needs-device-verification'));
+    assert.ok(data.compliance.some(item => item.id === 'DS-STATES' && item.status === 'covered'));
+    assert.ok(data.compliance.some(item => item.id === 'DS-TOUCH' && item.status === 'covered'));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('single-page template states and entry navigation are not reported as gaps', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-ui-design-template-'));
+  try {
+    const dashboard = { ...spec, title: '门店设备看板', pageType: 'dashboard' };
+    const data = await core.uiDesign({ projectRoot: root, spec: dashboard,
+      options: { ...options, pageType: 'auto', scope: 'auto' } });
+    assert.equal(data.pages.length, 1);
+    assert.equal(data.pages[0].states, undefined, 'model did not declare explicit states');
+    assert.ok(data.compliance.some(item => item.id === 'DS-STATES' && item.status === 'covered'),
+      'page template states count as a state definition');
+    assert.ok(data.compliance.some(item => item.id === 'DS-NAVIGATION' && item.status === 'covered'),
+      'a single entry page does not need a back target');
+    assert.ok(data.markdown.includes('数据过期'), 'template states remain visible in the specification');
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
@@ -70,5 +157,20 @@ test('UI design escapes model text and rejects invalid options', async () => {
     assert.ok(data.html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
     assert.ok(!data.html.includes('<img src=x'));
     await assert.rejects(() => core.uiDesign({ projectRoot: root, spec, options: { ...options, palette: 'unknown' } }), /UI_DESIGN_PALETTE/);
+    await assert.rejects(() => core.uiDesign({ projectRoot: root, spec, options: { ...options, devices: ['phone', 'unknown'] } }), /UI_DESIGN_DEVICES/);
+    const normalized = core.validateUiDesignOptions({ ...options, devices: undefined, device: 'desktop', scope: undefined });
+    assert.deepEqual(normalized.devices, ['pc']);
+    assert.equal(normalized.scope, 'auto');
   } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('productized HarmonyOS design system is the runtime source of truth', () => {
+  assert.equal(core.DESIGN_STYLE_BASELINE.version, core.HARMONY_DESIGN_SYSTEM.version);
+  assert.equal(core.DESIGN_STYLE_BASELINE.minimumTouchTargetVp, 40);
+  assert.equal(core.DESIGN_STYLE_BASELINE.recommendedTouchTargetVp, 48);
+  assert.ok(core.HARMONY_DESIGN_SYSTEM.devices.some(device => device.id === 'foldable'));
+  assert.ok(core.HARMONY_DESIGN_SYSTEM.checks.some(check => check.id === 'DS-IMMERSIVE'));
+  assert.ok(core.HARMONY_DESIGN_SYSTEM.checks.some(check => check.id === 'DS-MULTIDEVICE'));
+  assert.ok(core.DESIGN_RULES.every(rule => !rule.source.startsWith('harmonyos-')),
+    'runtime rules must use productized source IDs, not external skill paths');
 });

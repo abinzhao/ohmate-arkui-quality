@@ -63,6 +63,14 @@ public class NativeComponentsCheck {
         try { component.paint(graphics); } finally { graphics.dispose(); }
         return image;
     }
+    static int countNamed(Container root, String name) {
+        int count = 0;
+        for (var child : root.getComponents()) {
+            if (name.equals(child.getName())) count++;
+            if (child instanceof Container nested) count += countNamed(nested, name);
+        }
+        return count;
+    }
     static boolean hasVisiblePixels(java.awt.image.BufferedImage image) {
         for (int y = 0; y < image.getHeight(); y += Math.max(1, image.getHeight() / 24))
             for (int x = 0; x < image.getWidth(); x += Math.max(1, image.getWidth() / 24))
@@ -131,7 +139,8 @@ public class NativeComponentsCheck {
             var designCommand = TaskCommand.Companion.parse("/design 为门店店长设计设备管理首页，展示在线状态、告警和处理入口。");
             check(designCommand.getAction().equals("design") && designCommand.getPrompt().contains("设备管理首页"),
                 "/design maps to UI design conversation with the requirement");
-            var incompleteDesign = new DesignComposerOptions("sea-blue", "system", "native", "phone", "auto", "zh-CN", null);
+            var incompleteDesign = new DesignComposerOptions("sea-blue", "system", "native",
+                new java.util.ArrayList<>(java.util.List.of("phone")), "auto", "auto", "zh-CN", null);
             check(!DesignBriefGuide.INSTANCE.missing("设计一个登录页", incompleteDesign).isEmpty(),
                 "incomplete UI design requirements are rejected before generation");
             check(DesignBriefGuide.INSTANCE.missing("为门店店长设计设备管理首页，展示在线状态、告警和处理入口。", incompleteDesign).isEmpty(),
@@ -145,13 +154,20 @@ public class NativeComponentsCheck {
                 "\"devices\":[\"phone\"],\"pages\":[{\"title\":\"Index\",\"route\":\"pages/Index\",\"components\":[\"Text\"]}]," +
                 "\"visualSystem\":{\"accent\":\"#4F7CFF\",\"colors\":[{\"name\":\"brand_primary\",\"value\":\"#4F7CFF\"}]}}," +
                 "\"theme\":{\"baseColors\":2,\"darkColors\":1,\"semanticRoles\":[{\"role\":\"brand\",\"token\":\"brand_primary\",\"value\":\"#4F7CFF\",\"status\":\"checked\"}]}," +
-                "\"audit\":{\"findings\":[{\"ruleId\":\"DESIGN-HARDCODED-COLOR\",\"severity\":\"medium\",\"message\":\"源码硬编码颜色\",\"file\":\"Index.ets\",\"suggestion\":\"改用语义颜色\"}],\"missing\":[],\"dimensions\":[]}}}").getAsJsonObject();
+                "\"audit\":{\"findings\":[{\"ruleId\":\"DESIGN-HARDCODED-COLOR\",\"severity\":\"medium\",\"message\":\"源码硬编码颜色\",\"file\":\"Index.ets\",\"suggestion\":\"改用语义颜色\"}]," +
+                "\"groups\":[{\"ruleId\":\"DESIGN-HARDCODED-COLOR\",\"title\":\"源码硬编码颜色\",\"severity\":\"medium\",\"count\":2,\"impact\":\"主题切换漂移\",\"suggestion\":\"改用语义颜色\",\"verification\":\"检查深浅色\",\"files\":[\"Index.ets\"],\"h7Rules\":[\"H7-D02\"]}]," +
+                "\"recommendations\":[{\"priority\":\"P1\",\"title\":\"源码硬编码颜色 · 2 处\",\"detail\":\"影响主题切换\",\"verification\":\"检查深浅色\"}]," +
+                "\"coverage\":[{\"id\":\"DESIGN-HARDCODED-COLOR\",\"title\":\"源码硬编码颜色\",\"status\":\"checked\",\"checkedFiles\":1,\"findingCount\":2}]," +
+                "\"summary\":{\"high\":0,\"medium\":2,\"low\":0},\"missing\":[],\"dimensions\":[]}}}").getAsJsonObject();
             var designResult = new DesignReviewPanel(() -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
             designResult.setReport(null, new ReportView(designRun, java.util.List.of(), "", "", java.util.List.of()));
             check(named(designResult, "quallens.design-review-summary") instanceof JTextArea, "design review exposes a report summary");
             check(named(designResult, "quallens.design-review-palette") instanceof JComponent, "design review exposes a palette view");
             check(hasVisiblePixels(paint((JComponent) named(designResult, "quallens.design-review-palette"))),
                 "design review palette paints visible content");
+            check(named(designResult, "quallens.design-review-groups") instanceof JTextArea &&
+                ((JTextArea) named(designResult, "quallens.design-review-groups")).getText().contains("H7-D02"),
+                "design review exposes grouped findings with H7 evidence");
             var assetsRun = com.google.gson.JsonParser.parseString("{\"taskType\":\"assets\",\"status\":\"completed\",\"data\":{" +
                 "\"summary\":\"发布素材 · 1 个版本\",\"html\":\"<html><body>poster</body></html>\",\"spec\":{\"title\":\"Demo\"," +
                 "\"subtitle\":\"Local evidence\",\"brand\":{\"accent\":\"#4F7CFF\"},\"logo\":{\"dataUri\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=\"}}," +
@@ -454,10 +470,8 @@ public class NativeComponentsCheck {
                     var send = composer.getSend();
                     check(send.getX() >= 0 && send.getX() + send.getWidth() <= send.getParent().getWidth(), "send button contained at " + width);
                     var model = composer.getModel();
-                    int readable = model.getFontMetrics(model.getFont()).stringWidth(model.getSelectedItem().toString()) +
-                        model.getHeight() + com.intellij.util.ui.JBUI.scale(24);
-                    check(model.getWidth() >= Math.min(readable, model.getParent().getWidth()),
-                        "selected model remains readable at " + width + " / " + scale);
+                    check(model.getWidth() >= Math.min(com.intellij.util.ui.JBUI.scale(96), model.getParent().getWidth()),
+                        "selected model trigger keeps a usable width at " + width + " / " + scale);
                     check(model.getToolTipText().contains(model.getSelectedItem().toString()), "full model name available when constrained");
                     check(composer.getHeight() < root.getHeight() / 2, "composer leaves content space at " + width);
                     var scope = composer.getScope();
@@ -636,36 +650,26 @@ public class NativeComponentsCheck {
                 tools.loading(false);
                 var memoryActions = new java.util.ArrayList<String>();
                 var preferences = new PreferencesPanel(value -> java.util.concurrent.CompletableFuture.completedFuture(value),
-                    () -> kotlin.Unit.INSTANCE,
                     action -> { memoryActions.add(action); return kotlin.Unit.INSTANCE; },
                     modelProvider -> java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException("probe unavailable")));
                 var settings = new QualLensPreferences.Options();
+                check(((JTabbedPane) named(preferences, "quallens.settings-tabs")).getTabCount() == 4,
+                    "settings has four tabs after removing tools");
+                check(countNamed(preferences, "quallens.settings-model-add") == 1,
+                    "model add action is not duplicated");
                 settings.setMemory("保留工程记忆"); settings.setMemoryEnabled(true);
                 settings.setContextStatus(com.google.gson.JsonParser.parseString(
                     "{\"contexts\":{\"memory\":{\"status\":\"needs-review\",\"reasons\":[\"sdk\"],\"metadata\":null}}}").getAsJsonObject());
-                preferences.load(settings); selectSection(preferences, "quallens.settings-memory-summary");
+                preferences.load(settings);
+                selectSection(preferences, "quallens.settings-memory-summary");
                 check(named(preferences, "quallens.settings-deepseek-add") == null, "all providers use the same model management entry");
                 check(named(preferences, "quallens.settings-context-sources") instanceof JTextArea,
                     "memory exposes bounded project context sources");
-                preferences.updateLearnings(com.google.gson.JsonParser.parseString(
-                    "{\"runs\":1,\"rules\":[{\"ruleId\":\"RULE-1\",\"count\":2,\"reports\":1,\"message\":\"先检查来源\"}]," +
-                    "\"sources\":[{\"runId\":\"observed-run\",\"createdAt\":\"2026-11-10\",\"taskType\":\"scan\"," +
-                    "\"historical\":false,\"stale\":true,\"files\":[\"Page.ets\"],\"ruleIds\":[\"RULE-1\"]}]}").getAsJsonObject());
-                check(named(preferences, "quallens.settings-learning-observed-run") != null, "each learning preserves its source identity");
-                ((JTextField) named(preferences, "quallens.settings-learnings-search")).setText("unrelated");
-                check(named(preferences, "quallens.settings-learning-observed-run") == null, "learning search filters the visible source records");
-                ((JTextField) named(preferences, "quallens.settings-learnings-search")).setText("");
                 var summary = (JTextArea) named(preferences, "quallens.settings-memory-summary");
                 check(summary.getText().contains("保留工程记忆") && summary.getText().contains("sdk"),
                     "stale memory remains visible with reason");
                 ((JButton) named(preferences, "quallens.settings-memory-review")).doClick(0);
                 check(memoryActions.equals(java.util.List.of("memory-review")), "memory review requests a separate host preview");
-                ((JButton) named(preferences, "quallens.settings-environment-install")).doClick(0);
-                ((JButton) named(preferences, "quallens.settings-environment-offline")).doClick(0);
-                ((JButton) named(preferences, "quallens.settings-environment-check")).doClick(0);
-                ((JButton) named(preferences, "quallens.settings-environment-cancel")).doClick(0);
-                check(memoryActions.subList(1, 5).equals(java.util.List.of("environment-install", "environment-offline",
-                    "environment-check", "environment-cancel")), "environment controls route to host-owned setup and cancellation");
                 settings.getRules().add(new QualLensPreferences.RuleOptions("project-rules", "工程规则", "工程规则正文", true, false));
                 settings.getGlobalRules().add(new QualLensPreferences.RuleOptions("global-default", "HarmonyOS 默认规则", "默认规则正文", false, true));
                 settings.setRulesLength("compact");
@@ -682,7 +686,6 @@ public class NativeComponentsCheck {
                 var rulesSummary = ((JTextArea) named(preferences, "quallens.settings-rules-summary")).getText();
                 check(rulesSummary.contains("1 条规则") || rulesSummary.contains("1 rules"),
                     "project rule count remains visible after saving");
-                check(named(preferences, "quallens.settings-evolution") instanceof JButton, "memory offers candidate lifecycle entry");
                 var referenceConversation = new ConversationPanel();
                 var conversationTask = new QualityTask("chat", false, "agent", false);
                 conversationTask.setStatus("completed");

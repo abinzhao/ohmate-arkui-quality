@@ -1,12 +1,14 @@
 package io.quallens.ui
 
+import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 
 data class DesignComposerOptions(
-    var palette: String = "sea-blue",
+    var palette: String = "harmony",
     var theme: String = "system",
     var style: String = "native",
-    var device: String = "phone",
+    var devices: MutableList<String> = mutableListOf("phone"),
+    var scope: String = "auto",
     var pageType: String = "auto",
     var locale: String = "zh-CN",
     var parentDesignId: String? = null
@@ -15,7 +17,8 @@ data class DesignComposerOptions(
         addProperty("palette", palette)
         addProperty("theme", theme)
         addProperty("style", style)
-        addProperty("device", device)
+        add("devices", JsonArray().apply { devices.forEach(::add) })
+        addProperty("scope", scope)
         addProperty("pageType", pageType)
         addProperty("locale", locale)
         parentDesignId?.let { addProperty("parentDesignId", it) }

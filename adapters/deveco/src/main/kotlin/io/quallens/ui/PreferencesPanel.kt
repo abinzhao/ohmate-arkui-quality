@@ -16,7 +16,6 @@ import javax.swing.*
 import javax.swing.filechooser.FileNameExtensionFilter
 
 class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPreferences.Options) -> java.util.concurrent.CompletableFuture<QualLensPreferences.Options>,
-                       discover: () -> Unit,
                        private val toolAction: (String) -> Unit = {},
                        private val probe: (JsonObject) -> java.util.concurrent.CompletableFuture<JsonObject> =
                            { java.util.concurrent.CompletableFuture.failedFuture(IllegalStateException("连接测试不可用")) },
@@ -24,8 +23,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                        private val onDefaultScope: (String) -> Unit = {},
                        private val onRetention: (Int) -> Unit = {},
                        private val onClearRecords: () -> Unit = {},
-                       private val onResetSettings: () -> Unit = {},
-                       private val onReloadLearnings: () -> Unit = {}) : JPanel(BorderLayout()) {
+                       private val onResetSettings: () -> Unit = {}) : JPanel(BorderLayout()) {
     private fun text(zh: String, en: String) = WorkbenchText.text(zh, en)
     private fun input(id: String) = object : JTextField() {
         override fun updateUI() { super.updateUI(); font = WorkbenchStyles.font(12f) }
@@ -61,12 +59,11 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         ModelPreset("custom", text("自定义 URL", "Custom URL"), "", "", "")
     )
     // Stable editor handles for the host harness. Only a validated dialog confirmation commits them.
-    val node = input("quallens.settings-node")
-    val cli = input("quallens.settings-cli")
     val endpoint = input("quallens.settings-endpoint")
     val model = input("quallens.settings-model")
     val modelName = input("quallens.settings-model-name")
     private val contextTokens = input("quallens.settings-model-context")
+    private var modelDuplicates: Set<String> = emptySet()
     val modelChoice = object : JComboBox<QualLensPreferences.ModelOptions>() {
         override fun getMinimumSize() = Dimension(0, preferredSize.height)
     }.apply {
@@ -77,35 +74,20 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             override fun getListCellRendererComponent(list: JList<*>?, value: Any?, index: Int, selected: Boolean, focus: Boolean): Component {
                 val label = super.getListCellRendererComponent(list, value, index, selected, focus) as JLabel
                 val item = value as? QualLensPreferences.ModelOptions
-                val name = item?.name?.ifBlank { item.model }.orEmpty()
-                label.text = when {
-                    item == null -> text("暂无模型", "No models")
-                    item.model.isBlank() || item.model == name -> name
-                    else -> "$name · ${item.model}"
-                }
+                label.text = if (item == null) text("暂无模型", "No models") else ModelDisplay.trigger(item, modelDuplicates)
+                label.toolTipText = item?.let(ModelDisplay::full)
                 return label
             }
         }
     }
     val activeModel = check(text("设为当前模型", "Use as active model"), "quallens.settings-active-model")
-    val auto = WorkbenchSwitch(text("自动检查编辑文件", "Check edited files"), "quallens.settings-auto")
     val memoryEnabled = WorkbenchSwitch(text("在模型建议中使用记忆", "Use memory"), "quallens.settings-memory-enabled")
-    val buildMode = JComboBox(arrayOf("debug", "release")).apply {
-        name = "quallens.settings-build-mode"; font = WorkbenchStyles.font(12f)
-        accessibleContext.accessibleName = text("构建模式", "Build mode")
-    }
-    val debugKitRequest = JComboBox(arrayOf("auto", "on", "off")).apply {
-        name = "quallens.settings-kit-request"; font = WorkbenchStyles.font(12f)
-        accessibleContext.accessibleName = text("Debug Kit 构建请求", "Debug Kit build request")
-    }
     private val rulesLength = JComboBox(arrayOf(
         text("效果优先", "Effect first"), text("精简优先", "Compact"))).apply {
         name = "quallens.settings-rules-length"; font = WorkbenchStyles.font(12f)
         accessibleContext.accessibleName = text("规则长度限制", "Rules length")
     }
     val memory = editor("quallens.settings-memory", text("工程背景、约定或长期偏好", "Project background, conventions or preferences"))
-    val tools = WorkbenchStyles.note("").apply { name = "quallens.settings-tools" }
-    private val toolsSummary = WorkbenchStyles.note("").apply { name = "quallens.settings-tools-summary" }
     val error = WorkbenchStyles.note("").apply { name = "quallens.settings-error" }
     val summary = WorkbenchStyles.note("").apply { name = "quallens.settings-summary" }
     private val state = SettingsDraft()
@@ -121,7 +103,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     private val globalRulesHost = JPanel(BorderLayout())
     private val rulesHost = JPanel(BorderLayout())
     private val ruleTitle = input("quallens.settings-rule-title")
-    /** 单一设置页的“常规”页签：外观、检查、AI、数据与关于。 */
+    /** 单一设置页的“常规”页签：检查、AI、数据与页脚。 */
     private val generalAuto = WorkbenchSwitch(text("保存文件时自动检查", "Check on save"), "quallens.settings-general-auto")
     private val generalNotify = WorkbenchSwitch(text("检查完成后提醒", "Notify when finished"), "quallens.settings-general-notify")
     private val generalAi = WorkbenchSwitch(text("使用 AI 解释与复核", "Use AI for explanations"), "quallens.settings-general-ai")
@@ -135,21 +117,8 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     private val generalModel = QualityText("", 10.5f).apply { foreground = WorkbenchStyles.muted; name = "quallens.settings-general-model" }
     private val generalProject = QualityText("", 9.5f).apply { foreground = WorkbenchStyles.tertiary; name = "quallens.settings-general-project" }
     private val generalVersion = QualityText("", 10.5f).apply { foreground = WorkbenchStyles.muted }
-    private val learningsSummary = WorkbenchStyles.note("").apply { name = "quallens.settings-learnings" }
     private val contextSources = WorkbenchStyles.note("").apply { name = "quallens.settings-context-sources" }
-    private val candidateMatches = WorkbenchStyles.note("").apply { name = "quallens.settings-candidate-matches" }
-    private val learningSearch = input("quallens.settings-learnings-search").apply {
-        accessibleContext.accessibleName = text("搜索经验规则、文件或报告", "Search rules, files or reports")
-        putClientProperty("JTextField.placeholderText", text("搜索规则、文件或报告", "Search rules, files or reports"))
-    }
-    private val learningCards = JPanel().apply { isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS) }
-    private var learned: JsonObject? = null
     private var generalUi = UiPreferences.Options()
-    private var syncingSwitch = false
-    private val nodePathRow = SettingsPathRow(text("Node 运行路径", "Node runtime path"), "",
-        "quallens.settings-node-clear", "quallens.settings-node-edit", { change { nodePath = "" } }, { choosePath("node") })
-    private val cliPathRow = SettingsPathRow(text("DevEco CLI 路径", "DevEco CLI path"), "",
-        "quallens.settings-cli-clear", "quallens.settings-cli-edit", { change { cliPath = "" } }, { choosePath("cli") })
     private var loading = false
     private var dialogOpen = false
     private lateinit var addModelButton: JButton
@@ -159,7 +128,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     var onSectionSelected: ((String) -> Unit)? = null
     /** 由控制器注入：读取内置默认规则并在本页展示。 */
     var onViewDefaultRules: (() -> Unit)? = null
-    val currentSection: String get() = sections.entries.firstOrNull { it.value == tabs.selectedIndex }?.key ?: "models"
+    val currentSection: String get() = sections.entries.firstOrNull { it.value == tabs.selectedIndex }?.key ?: "general"
 
     // 参考图二/图四：纯文字 Tab，选中项蓝色加粗并带 2px 下划线。
     // 固定换行布局：SCROLL 布局在窄窗口下不会把程序选中的页签滚入可视区，
@@ -226,19 +195,11 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         val body = JPanel(BorderLayout()).apply { isOpaque = false; border = JBUI.Borders.empty(14, 20, 0, 20) }
         add(WorkbenchColumn(body, WorkbenchTokens.contentWidth + 40), BorderLayout.CENTER)
         addModelButton = WorkbenchStyles.primary(WorkbenchStyles.button(text("新增模型", "Add model"), "quallens.settings-model-add") { editModel(null) })
-        disableModelButton = WorkbenchStyles.button(text("不使用模型", "No model"), "quallens.settings-model-disable") { change { activeModelId = "" } }
+        disableModelButton = WorkbenchStyles.quiet(WorkbenchStyles.button(text("不使用模型", "No model"), "quallens.settings-model-disable") { change { activeModelId = "" } })
 
         section("general", text("常规", "General"), "") { page ->
-            page.add(SettingsSection(text("外观", "Appearance"),
-                text("跟随 DevEco 的主题、字号与界面语言。", "Follows the DevEco theme, font size and language."))); gap(page)
-            page.add(fullWidth(SettingsCard().apply {
-                addRow(SettingsRow(text("主题", "Theme"),
-                    text("由 DevEco 统一管理，不单独保存主题。", "Managed by DevEco; no separate theme is stored."),
-                    WorkbenchStyles.tag(text("跟随 DevEco", "Follow DevEco"), WorkbenchStyles.tertiary)))
-            })); gap(page)
-
-            page.add(SettingsSection(text("检查", "Checks"),
-                text("常用选项会自动保存，不需要手动确认。", "Common options save automatically."))); gap(page)
+            page.add(SettingsSection(text("检查与提醒", "Checks & notifications"),
+                text("保存后立即生效。", "Applies immediately."))); gap(page)
             page.add(fullWidth(SettingsCard().apply {
                 addRow(SettingsRow(text("保存文件时自动检查", "Check automatically on save"),
                     text("保存后检查当前文件，不打断编辑。", "Check the current file after save without interrupting editing."),
@@ -251,133 +212,54 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                     generalScope))
             })); gap(page)
 
-            page.add(SettingsSection(text("AI 辅助", "AI assistance"),
-                text("仅控制固定任务的附加 AI 复核；普通文字对话使用当前已选择模型。", "Controls task AI review; plain text uses the selected model."))); gap(page)
+            page.add(SettingsSection(text("AI 与模型", "AI & model"), "")); gap(page)
             page.add(fullWidth(SettingsCard().apply {
                 addRow(SettingsRow(text("使用 AI 解释与复核", "Use AI for explanations"),
-                    text("任务复核默认关闭；上架审核还需在本轮勾选 AI 复核。", "Off by default; AppGallery also requires per-run AI review."),
+                    text("默认关闭；上架审核仍需在任务中单独勾选。", "Off by default; AppGallery review still requires a per-run choice."),
                     generalAi))
-                addRow(SettingsRow(text("模型服务", "Model service"), "",
+                addRow(SettingsRow(text("当前模型", "Current model"), "",
                     WorkbenchKit.vertical(generalModel, WorkbenchKit.smallGhost(text("管理", "Manage"), "settings",
                         "quallens.settings-general-models") { sections["models"]?.let { tabs.selectedIndex = it } })))
             })); gap(page)
 
-            page.add(SettingsSection(text("数据与隐私", "Data and privacy"),
-                text("报告与分析记录默认只保存在本机。", "Reports and analysis records stay on this machine by default."))); gap(page)
+            page.add(SettingsSection(text("数据", "Data"),
+                text("报告和分析记录只保存在本机。", "Reports and analysis records stay on this machine."))); gap(page)
             page.add(fullWidth(SettingsCard().apply {
                 addRow(SettingsRow(text("报告保留时间", "Report retention"),
                     text("超过时间的本地报告会自动清理。", "Older local reports are removed automatically."),
                     generalRetention))
                 addRow(SettingsRow(text("清理本地记录", "Clear local records"),
-                    text("删除检查报告和分析缓存，不影响工程代码。", "Remove check reports and analysis caches without touching project code."),
+                    text("删除本机报告与分析缓存，不改动工程代码。", "Remove local reports and analysis caches without touching project code."),
                     WorkbenchStyles.button(text("清理", "Clear"), "quallens.settings-general-clear") {
                         val confirmed = JOptionPane.showConfirmDialog(this@PreferencesPanel,
                             text("确定清理本机检查报告和分析缓存？此操作不可撤销。", "Remove local check reports and analysis caches? This cannot be undone."),
                             text("清理本地记录", "Clear local records"), JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION
                         if (confirmed) onClearRecords()
-                    }))
-                addRow(SettingsRow(text("恢复默认", "Restore defaults"),
-                    text("恢复自动检查、提醒、检查范围与 AI 辅助设置。", "Restore automatic checks, notifications, scope and AI assistance."),
-                    WorkbenchStyles.button(text("恢复", "Restore"), "quallens.settings-general-reset") {
-                        val confirmed = JOptionPane.showConfirmDialog(this@PreferencesPanel,
-                            text("确定恢复所有设置为默认值？", "Restore all settings to defaults?"),
-                            text("恢复默认设置", "Restore defaults"), JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION
-                        if (confirmed) onResetSettings()
-                    }))
+                    }.apply { foreground = WorkbenchStyles.danger }))
             })); gap(page)
-            page.add(WorkbenchStyles.note(text("检查报告和调试数据默认只保存在本机，不会上传。",
-                "Reports and debug data stay on this machine and are not uploaded."))); gap(page)
 
-            page.add(SettingsSection(text("关于", "About"), "")); gap(page)
             generalVersion.text = "QualLens " + (com.intellij.ide.plugins.PluginManagerCore.getPlugin(
                 com.intellij.openapi.extensions.PluginId.getId("io.quallens.arkui.quality"))?.version ?: "0.1.0")
-            page.add(fullWidth(SettingsCard().apply {
-                addRow(SettingsRow("QualLens", text("本地代码检查与调试助手。", "Local code checking and debugging assistant."),
-                    WorkbenchStyles.tag(text("本地运行", "Local"), WorkbenchStyles.success)))
-                addRow(settingsFullWidth(JPanel(BorderLayout(0, JBUI.scale(3))).apply {
-                    isOpaque = false; border = JBUI.Borders.empty(10, 12)
-                    add(QualityText(text("当前工程", "Current project"), 12f).apply { foreground = WorkbenchStyles.text }, BorderLayout.NORTH)
-                    add(generalProject, BorderLayout.CENTER)
-                }))
-                addRow(SettingsRow(text("版本", "Version"), "", generalVersion))
-            })); gap(page)
-            page.add(WorkbenchStyles.note(text("设置会自动保存，下次打开继续生效。",
-                "Settings save automatically and apply next time.")))
+            page.add(actions(
+                WorkbenchStyles.quiet(WorkbenchStyles.button(text("恢复默认设置", "Restore defaults"),
+                    "quallens.settings-general-reset") {
+                    val confirmed = JOptionPane.showConfirmDialog(this@PreferencesPanel,
+                        text("确定恢复所有设置为默认值？", "Restore all settings to defaults?"),
+                        text("恢复默认设置", "Restore defaults"), JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION
+                    if (confirmed) onResetSettings()
+                })))
+            page.add(WorkbenchStyles.note(text("设置自动保存。", "Settings save automatically.")))
+            page.add(generalProject)
+            page.add(generalVersion)
         }
 
-        section("models", text("模型", "Models"), "", addModelButton) { page ->
+        section("models", text("模型", "Models"), "") { page ->
             page.add(summary); gap(page)
             page.add(fullWidth(modelCards)); gap(page)
             page.add(actions(addModelButton, disableModelButton,
-                WorkbenchStyles.button(text("按 URL 添加", "Add by URL"), "quallens.settings-model-url-add") { editModel(null, focusUrl = true) })); gap(page)
-            page.add(WorkbenchStyles.note(text("最多 16 个模型 · 确认后自动保存\n支持本地接口、DeepSeek、OpenAI 与 Anthropic；扫描与文档无需模型。选用远端模型后，脱敏日志、问题、引用及启用的记忆/规则会发送至所选服务。",
-                "Up to 16 models · Saved on confirmation\nLocal endpoints, DeepSeek, OpenAI and Anthropic. Scans and docs need no model. Remote models receive redacted logs, questions, references and enabled context.")))
-        }
-
-        section("tools", text("工具", "Tools"), "") { page ->
-            page.add(SettingsSection(text("运行环境", "Runtime"),
-                text("自动识别 DevEco 自带工具，也可指定本机 Node 与 CLI。", "Detect DevEco tools automatically, or choose a local Node and CLI."))); gap(page)
-            page.add(fullWidth(SettingsCard().apply {
-                addRow(nodePathRow)
-                addRow(cliPathRow)
-                addRow(SettingsRow(text("自动检查编辑文件", "Check edited files automatically"), "", auto))
-            })); gap(page)
-            page.add(actions(
-                WorkbenchStyles.button(text("重新识别", "Detect"), "quallens.settings-discover") {
-                    node.text = state.snapshot().nodePath; discover()
-                })); gap(page)
-
-            page.add(SettingsSection(text("诊断依赖", "Diagnostic dependencies"),
-                text("缺少 Node 时先准备 22.22.0，再审阅安装 DevEco CLI 与文档 1.3.5（191 项依赖）。", "Bootstrap Node 22.22.0 if missing, then review the DevEco CLI and docs 1.3.5 (191 dependencies)."))); gap(page)
-            page.add(fullWidth(SettingsCard().apply {
-                addRow(settingsFullWidth(JPanel(BorderLayout(0, JBUI.scale(4))).apply {
-                    isOpaque = false; border = JBUI.Borders.empty(10, 12)
-                    add(QualityText(text("依赖状态", "Dependency status"), 12f).apply { foreground = WorkbenchStyles.text }, BorderLayout.NORTH)
-                    add(toolsSummary, BorderLayout.CENTER)
-                    add(actions(WorkbenchStyles.button(text("查看详情", "View details"), "quallens.settings-tools-view") { showToolDetails() }), BorderLayout.SOUTH)
-                }))
-                addRow(SettingsRow(text("环境与依赖", "Environment and dependencies"),
-                    text("来自官方固定来源，写入 ~/.quallens/toolchains；至少 2 GiB 空间。", "Fixed official sources under ~/.quallens/toolchains; at least 2 GiB free."),
-                    actions(
-                        WorkbenchStyles.button(text("配置诊断环境", "Set up environment"), "quallens.settings-environment-install") { toolAction("environment-install") },
-                        WorkbenchStyles.button(text("依赖详情", "Dependency details"), "quallens.settings-environment-check") { toolAction("environment-check") })))
-                addRow(SettingsRow(text("离线与取消", "Offline and cancel"), "",
-                    actions(
-                        WorkbenchStyles.button(text("导入离线依赖", "Use offline dependencies"), "quallens.settings-environment-offline") { toolAction("environment-offline") },
-                        WorkbenchStyles.button(text("取消环境引导", "Cancel bootstrap"), "quallens.settings-environment-cancel") { toolAction("environment-cancel") })))
-            })); gap(page)
-
-            page.add(SettingsSection(text("内置能力", "Built-in capabilities"))); gap(page)
-            page.add(fullWidth(SettingsCard().apply {
-                addRow(SettingsRow(text("本地知识", "Local knowledge"), text("随插件提供的 HarmonyOS 与 ArkUI 资料。", "Bundled HarmonyOS and ArkUI references."),
-                    actions(WorkbenchStyles.button(text("打开", "Open"), "quallens.settings-knowledge") { toolAction("knowledge") })))
-                addRow(SettingsRow(text("分析与工具", "Analysis and tools"), text("深度诊断、治理与设备工具表单。", "Deep diagnostics, governance and device tool forms."),
-                    actions(WorkbenchStyles.button(text("打开", "Open"), "quallens.settings-runtime-tools") { toolAction("runtime-tools") })))
-            })); gap(page)
-
-            page.add(SettingsSection(text("构建策略", "Build policy"))); gap(page)
-            page.add(fullWidth(SettingsCard().apply {
-                addRow(SettingsRow(text("上架审核默认材料", "AppGallery defaults"),
-                    text("工程配置 appgallery.metadata / privacyPolicy / screenshots / portfolio。CLI、IDE 与 Hvigor 共用；路径为空时显示待补充。",
-                        "Shared project defaults: metadata, privacyPolicy, screenshots and portfolio; missing inputs stay incomplete."),
-                    actions(WorkbenchStyles.button(text("编辑工程配置", "Edit project config"), "quallens.settings-appgallery-config") { toolAction("appgallery-config") })))
-            })); gap(page)
-            page.add(fullWidth(SettingsCard().apply {
-                addRow(SettingsRow(text("构建模式", "Build mode"), "", buildMode))
-                addRow(SettingsRow(text("Debug Kit 构建请求", "Debug Kit request"), text("auto 跟随工程；release 独立执行生产排除。", "auto follows the project; release enforces production exclusion."), debugKitRequest))
-            })); gap(page)
-            page.add(WorkbenchStyles.note(text("Release 独立执行生产排除；on 无法覆盖生产策略。缺少行为或体积证据时显示未完成。",
-                "Release enforces Kit exclusion independently. on cannot override production policy. Missing runtime or size evidence stays incomplete."))); gap(page)
-
-            page.add(SettingsSection(text("工程", "Project"))); gap(page)
-            page.add(fullWidth(SettingsCard().apply {
-                addRow(SettingsRow(text("选择产品", "Select product"), text("检查工程配置后，选择质量检查与构建使用的产品。", "After checking project context, choose a product for quality and build checks."),
-                    actions(WorkbenchStyles.button(text("选择", "Select"), "quallens.settings-tool-product") { toolAction("product") })))
-                addRow(SettingsRow(text("接入 Debug Kit", "Integrate Debug Kit"), text("选择业务模块，预览 HAR 与配置变更 · API20+。", "Select modules and preview HAR and configuration changes · API20+."),
-                    actions(WorkbenchStyles.button(text("接入", "Integrate"), "quallens.settings-tool-kit") { toolAction("kit") })))
-                addRow(SettingsRow(text("仅移除 Kit", "Remove Kit only"), text("保留质量检查接入。", "Keeps quality check integration."),
-                    actions(WorkbenchStyles.button(text("仅移除 Kit", "Remove Kit only"), "quallens.settings-tool-kit-remove") { toolAction("kit-remove") })))
-            }))
+                WorkbenchStyles.quiet(WorkbenchStyles.button(text("按 URL 添加", "Add by URL"), "quallens.settings-model-url-add") { editModel(null, focusUrl = true) }))); gap(page)
+            page.add(WorkbenchStyles.note(text("最多 16 个模型。远端模型会接收脱敏上下文。",
+                "Up to 16 models. Remote models receive redacted context.")))
         }
 
         contextSection("memory", text("记忆", "Memory"), text("工程记忆", "Project memory"), memoryEnabled, memorySummary, memory)
@@ -391,19 +273,9 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         modelChoice.addActionListener {
             if (!loading) { restoreEditors(); refreshSummary() }
         }
-        auto.addItemListener {
-            if (loading || syncingSwitch) return@addItemListener
-            syncingSwitch = true
-            generalAuto.isSelected = auto.isSelected
-            syncingSwitch = false
-            change { automatic = auto.isSelected }
-        }
         generalAuto.addItemListener {
-            if (loading || syncingSwitch) return@addItemListener
-            syncingSwitch = true
-            auto.isSelected = generalAuto.isSelected
-            syncingSwitch = false
-            change { automatic = generalAuto.isSelected }
+            if (!loading && it.stateChange == java.awt.event.ItemEvent.ITEM_STATE_CHANGED)
+                change { automatic = generalAuto.isSelected }
         }
         generalNotify.addItemListener {
             if (!loading && it.stateChange == java.awt.event.ItemEvent.ITEM_STATE_CHANGED)
@@ -413,8 +285,6 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             if (!loading && it.stateChange == java.awt.event.ItemEvent.ITEM_STATE_CHANGED)
                 onToggleUi("aiAssist", generalAi.isSelected)
         }
-        buildMode.addActionListener { if (!loading) change { buildMode = this@PreferencesPanel.buildMode.selectedItem.toString() } }
-        debugKitRequest.addActionListener { if (!loading) change { debugKitRequest = this@PreferencesPanel.debugKitRequest.selectedItem.toString() } }
         memoryEnabled.addItemListener { if (!loading) change { memoryEnabled = this@PreferencesPanel.memoryEnabled.isSelected } }
         rulesLength.addActionListener {
             if (!loading) change { rulesLength = if (this@PreferencesPanel.rulesLength.selectedIndex == 1) "compact" else "full" }
@@ -427,12 +297,6 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             // 进入页签时从顶部开始，避免上一次读取把列表滚动位置留在中间。
             SwingUtilities.invokeLater { sectionScrolls[section]?.verticalScrollBar?.value = 0 }
         }
-        tools.document.addDocumentListener(object : javax.swing.event.DocumentListener {
-            override fun insertUpdate(event: javax.swing.event.DocumentEvent) = updateToolsSummary()
-            override fun removeUpdate(event: javax.swing.event.DocumentEvent) = updateToolsSummary()
-            override fun changedUpdate(event: javax.swing.event.DocumentEvent) = updateToolsSummary()
-        })
-        updateToolsSummary()
         load(QualLensPreferences.Options())
     }
 
@@ -485,20 +349,17 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     }
     private fun contextSection(id: String, tab: String, title: String, enabled: JComponent, preview: JTextArea, editor: JBTextArea) {
         section(id, tab, "") { page ->
-            page.add(SettingsSection(title, if (id == "memory")
-                text("记录工程背景、约定与长期偏好，供所选模型参考。", "Project background, conventions and preferences for the selected model.")
-                else text("为模型建议补充工程约束，不改变确定性质量检查。",
-                    "Project constraints for local suggestions. Deterministic quality checks are unchanged."))); gap(page)
+            page.add(SettingsSection(title, "")); gap(page)
             page.add(fullWidth(SettingsCard().apply {
-                addRow(SettingsRow(title, "", enabled))
+                addRow(SettingsRow(text("启用记忆", "Enable memory"), "", enabled))
                 addRow(settingsFullWidth(JPanel(BorderLayout(0, JBUI.scale(8))).apply {
                     isOpaque = false; border = JBUI.Borders.empty(10, 12)
                     add(preview, BorderLayout.CENTER)
                     add(actions(WorkbenchStyles.button(text("编辑内容", "Edit content"), "quallens.settings-$id-edit") {
                         editContext(id, title, editor)
-                    }, WorkbenchStyles.button(text("复核版本", "Review version"), "quallens.settings-$id-review") {
+                    }, WorkbenchStyles.quiet(WorkbenchStyles.button(text("复核版本", "Review version"), "quallens.settings-$id-review") {
                         toolAction("$id-review")
-                    }), BorderLayout.SOUTH)
+                    })), BorderLayout.SOUTH)
                 }))
             })); gap(page)
             page.add(WorkbenchStyles.note(text("仅保存在当前工程 · 最多 16 KiB · 确认后自动保存",
@@ -506,43 +367,15 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             page.add(settingsStatus)
             if (id == "memory") {
                 page.add(SettingsSection(text("工程上下文", "Project context"),
-                    text("只读加载工程约定；按问题匹配经验与已启用候选。下方为配置预览，具体采用情况在每轮对话中查看。",
-                        "Read project conventions and match learnings and active candidates to the question. This is a configuration preview; each conversation records actual use."))); gap(page)
+                    text("只读加载工程约定；具体采用情况在对话中查看。",
+                        "Read-only project conventions; actual use appears in conversations."))); gap(page)
                 page.add(fullWidth(SettingsCard().apply {
                     addRow(settingsFullWidth(JPanel(BorderLayout()).apply {
                         isOpaque = false; border = JBUI.Borders.empty(12); add(contextSources)
                     }))
                 })); gap(page)
-                page.add(SettingsSection(text("工程经验", "Project learnings"),
-                    text("按报告去重并保留来源；文件变化后保留记录、停止采用。经验仅作参考。",
-                        "Deduplicated reports retain their sources. Changed files keep the record but stop its use. Learnings remain reference material."))); gap(page)
-                page.add(fullWidth(SettingsCard().apply {
-                    addRow(SettingsRow(text("已积累的经验", "Learned locally"), "", WorkbenchStyles.button(text("刷新", "Refresh"),
-                        "quallens.settings-learnings-refresh") { onReloadLearnings() }))
-                    addRow(settingsFullWidth(JPanel(BorderLayout()).apply {
-                        isOpaque = false; border = JBUI.Borders.empty(10, 12)
-                        add(learningsSummary, BorderLayout.CENTER)
-                    }))
-                    addRow(settingsFullWidth(JPanel(BorderLayout()).apply {
-                        isOpaque = false; border = JBUI.Borders.empty(10, 12); add(learningSearch)
-                    }))
-                    addRow(settingsFullWidth(learningCards))
-                })); gap(page)
-                learningSearch.document.addDocumentListener(object : javax.swing.event.DocumentListener {
-                    override fun insertUpdate(e: javax.swing.event.DocumentEvent) = renderLearnings()
-                    override fun removeUpdate(e: javax.swing.event.DocumentEvent) = renderLearnings()
-                    override fun changedUpdate(e: javax.swing.event.DocumentEvent) = renderLearnings()
-                })
-                page.add(SettingsSection(text("候选方案", "Candidate guidance"),
-                    text("按名称、触发条件与来源文件匹配；提取、回放和启用分别确认。",
-                        "Match names, triggers and source files. Extraction, replay and activation are confirmed separately."))); gap(page)
-                page.add(fullWidth(SettingsCard().apply {
-                    addRow(SettingsRow(text("管理候选与版本", "Manage candidates and versions"), "",
-                        WorkbenchStyles.button(text("改进候选", "Candidates"), "quallens.settings-evolution") { toolAction("evolution") }))
-                    addRow(settingsFullWidth(JPanel(BorderLayout()).apply {
-                        isOpaque = false; border = JBUI.Borders.empty(10, 12); add(candidateMatches)
-                    }))
-                }))
+                page.add(WorkbenchStyles.note(text("工程经验与候选方案在“改进候选”中管理。",
+                    "Project learnings and candidates are managed in Improvement candidates.")))
             }
         }
     }
@@ -554,8 +387,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             })); page.add(rulesLengthHint); gap(page)
 
             page.add(SettingsSection(text("全局规则", "Global rules"),
-                text("普通对话与 Agent 共用；逐条启用或停用，不改变工具权限与扫描结论。",
-                    "Shared by conversations and Agents. Toggle each rule; tool permissions and scan results stay unchanged."),
+                text("普通对话与 Agent 共用。", "Shared by conversations and Agents."),
                 JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(8), 0)).apply {
                     isOpaque = false
                     add(settingsLink(text("查看内置默认规则", "View built-in rules"), "quallens.settings-rules-default") {
@@ -568,8 +400,8 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             })); page.add(globalRulesSummary); gap(page)
 
             page.add(SettingsSection(text("工程规则", "Project rules"),
-                text("仅当前工程；有效规则优先保留，SDK 或来源变化后需复核。",
-                    "This project only. Valid project rules keep budget priority; SDK or source changes require review."),
+                text("仅当前工程；SDK 或来源变化后需复核。",
+                    "This project only; review after SDK or source changes."),
                 JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(8), 0)).apply {
                     isOpaque = false
                     add(settingsLink(text("新增规则", "Add rule"), "quallens.settings-rules-create") { editRule(false, null) })
@@ -578,8 +410,8 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             page.add(fullWidth(SettingsCard().apply {
                 add(settingsFullWidth(rulesHost))
             })); page.add(rulesSummary); gap(page)
-            page.add(WorkbenchStyles.note(text("每条规则最多 16 KiB（UTF-8），每组最多 64 条；保存前会拒绝凭据、联系方式与设备标识。",
-                "Each rule is limited to 16 KiB (UTF-8), up to 64 per group; credentials, contact details and device identifiers are rejected.")))
+            page.add(WorkbenchStyles.note(text("每条最多 16 KiB，每组最多 64 条；不会保存凭据或设备标识。",
+                "Up to 16 KiB each and 64 per group; credentials and device identifiers are rejected.")))
             renderRules()
         }
     }
@@ -593,10 +425,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     private fun renderRuleGroup(host: JPanel, entries: List<QualLensPreferences.RuleOptions>, global: Boolean) {
         host.removeAll()
         if (entries.isEmpty()) {
-            val links = mutableListOf(settingsLink(text("新增规则", "Add rule"),
-                if (global) "quallens.settings-global-rules-create" else "quallens.settings-rules-create") { editRule(global, null) })
-            if (!global) links += settingsLink(text("导入规则", "Import rules"), "quallens.settings-rules-import", ::importRules)
-            host.add(SettingsEmptyState(text("当前暂无规则", "No rules yet"), *links.toTypedArray()))
+            host.add(SettingsEmptyState(text("当前暂无规则", "No rules yet")))
         } else {
             host.add(JPanel().apply {
                 isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
@@ -622,7 +451,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             })
         }))
         gap(this)
-        add(WorkbenchStyles.note(entry.text.take(280) + if (entry.text.length > 280) "…" else ""))
+        add(WorkbenchStyles.note(entry.text.take(80).replace('\n', ' ') + if (entry.text.length > 80) "…" else ""))
         gap(this)
         val buttons = mutableListOf(
             WorkbenchStyles.button(text("编辑", "Edit"), "quallens.settings-rule-edit-${entry.id}") { editRule(global, entry) })
@@ -670,16 +499,16 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     }
     private fun refreshRulesHint() {
         rulesLengthHint.text = if (rulesLength.selectedIndex == 1)
-            text("仅填充必要规则，减少 Token 消耗；复杂工程可能缺少部分约束。", "Only essential rules are injected to reduce tokens; complex projects may miss some constraints.")
-        else text("生成代码时自动填充更多规则内容，帮助 AI 获得更好的回答效果（可能消耗更多 Token）。",
-            "Injects more rule content for better results (may consume more tokens).")
+            text("仅注入必要规则，减少 Token；复杂工程可能缺少部分约束。", "Only essential rules are injected to reduce tokens; complex projects may miss some constraints.")
+        else text("注入更多规则以提升效果；可能消耗更多 Token。",
+            "Injects more rules for better results; may consume more tokens.")
         rulesLengthHint.revalidate(); rulesLengthHint.repaint()
     }
     fun scrollToTop() {
         val section = currentSection
         SwingUtilities.invokeLater { sectionScrolls[section]?.verticalScrollBar?.value = 0 }
     }
-    /** 从首页诊断入口直达工具页签。 */
+    /** 设置页内的分区跳转。 */
     fun showSection(section: String) {
         sections[section]?.let { tabs.selectedIndex = it; scrollToTop() }
     }
@@ -723,7 +552,6 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     private fun restoreEditors() {
         val options = state.snapshot()
         val selected = options.models.firstOrNull { it.id == selectedModel()?.id }
-        node.text = options.nodePath; cli.text = options.cliPath
         modelName.text = selected?.name ?: ""
         endpoint.text = selected?.endpoint ?: ""; model.text = selected?.model ?: ""
         activeModel.isSelected = selected != null && selected.id == options.activeModelId
@@ -737,7 +565,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             modelChoice.removeAllItems(); options.models.forEach(modelChoice::addItem)
             modelChoice.selectedItem = options.models.firstOrNull { it.id == selectedId }
                 ?: options.activeModel() ?: options.models.firstOrNull()
-            auto.isSelected = options.automatic; memoryEnabled.isSelected = options.memoryEnabled
+            memoryEnabled.isSelected = options.memoryEnabled
             generalAuto.isSelected = options.automatic
             generalNotify.isSelected = generalUi.notifyOnDone; generalAi.isSelected = generalUi.aiAssist
             selectSegment(generalScope, generalUi.defaultScope)
@@ -745,7 +573,6 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             val active = options.activeModel()
             generalModel.text = if (active == null) text("未配置模型；本地检查仍可使用。", "No model configured; local checks still work.")
                 else text("当前使用 ${active.name.ifBlank { active.model }}", "Using ${active.name.ifBlank { active.model }}")
-            buildMode.selectedItem = options.buildMode; debugKitRequest.selectedItem = options.debugKitRequest
             rulesLength.selectedIndex = if (options.rulesLength == "compact") 1 else 0
             restoreEditors()
         } finally { loading = false }
@@ -760,12 +587,12 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             "No models. Scans and component/method docs remain available.")
         else text("${options.models.size}/16 个模型 · 当前：$active", "${options.models.size}/16 models · Active: $active")
         renderModels(options)
-        nodePathRow.update(options.nodePath)
-        cliPathRow.update(options.cliPath)
         fun contextSummary(value: String) = if (value.isEmpty()) text("尚未填写内容", "No content yet")
-            else value.take(600) + (if (value.length > 600) "…" else "") + "\n\n" +
-                text("${value.toByteArray(Charsets.UTF_8).size} / 16384 字节", "${value.toByteArray(Charsets.UTF_8).size} / 16384 bytes")
-        memorySummary.text = contextSummary(options.memory) + contextStatus(options, "memory")
+            else value.lineSequence().take(3).joinToString("\n").take(240) + (if (value.length > 240) "…" else "") +
+                "\n" + text("${value.toByteArray(Charsets.UTF_8).size} / 16384 字节",
+                    "${value.toByteArray(Charsets.UTF_8).size} / 16384 bytes")
+        memorySummary.text = contextSummary(options.memory) +
+            if (options.memory.isNotEmpty()) contextStatus(options, "memory") else ""
         renderContextSources(options.contextStatus)
         val ruleBytes = options.rules.sumOf { it.text.toByteArray(Charsets.UTF_8).size }
         rulesSummary.text = text("${options.rules.size} 条规则 · ${options.rules.count { it.enabled && it.text.isNotEmpty() }} 条启用 · $ruleBytes / 65536 字节",
@@ -787,20 +614,11 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             "needs-review" -> text("需要复核 · 暂不注入", "Needs review · Not injected")
             else -> text("未填写", "Empty")
         }
-        val metadata = view.get("metadata")?.takeUnless { it.isJsonNull }?.asJsonObject
-        val details = metadata?.let { m ->
-            "\n" + text("版本：", "Version: ") + m.get("version").asInt +
-                "\n" + text("来源：", "Origin: ") + m.get("origin").asString +
-                "\n" + text("工程身份：", "Project identity: ") + m.get("scope").asString +
-                "\n" + text("更新：", "Updated: ") + m.get("updatedAt").asString +
-                "\n" + text("来源任务：", "Source runs: ") + m.get("sourceRunIds").toString() +
-                "\n" + text("适用版本：", "Applicability: ") + m.get("validFor").toString() +
-                "\n" + text("来源文件：", "Source files: ") + m.get("sourceHashes").toString()
-        } ?: ""
         val reasons = view.getAsJsonArray("reasons")?.joinToString(" / ") { it.asString } ?: ""
-        return "\n\n$label" + (if (reasons.isNotEmpty()) "\n$reasons" else "") + details
+        return "\n$label" + (if (reasons.isNotEmpty()) "\n$reasons" else "")
     }
     private fun renderModels(options: QualLensPreferences.Options) {
+        modelDuplicates = ModelDisplay.duplicateNames(options.models)
         modelCards.removeAll()
         if (options.models.isEmpty()) {
             modelCards.add(WorkbenchStyles.note(text("还没有模型\n可新增本地或远端模型，之后在输入区切换。",
@@ -811,7 +629,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             modelCards.add(fullWidth(WorkbenchSurface(8).apply {
                 name = "quallens.settings-model-card-${item.id}"
                 layout = BoxLayout(this, BoxLayout.Y_AXIS)
-                add(QualityText(item.name, 12.5f, true).apply { foreground = WorkbenchStyles.text })
+                add(QualityText(ModelDisplay.primary(item), 12.5f, true).apply { foreground = WorkbenchStyles.text })
                 gap(this)
                 add(JPanel(WrapLayout().apply { hgap = JBUI.scale(6); vgap = JBUI.scale(6) }).apply {
                     isOpaque = false; alignmentX = 0f
@@ -821,11 +639,6 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                         "anthropic" -> "Anthropic"
                         else -> text("OpenAI 兼容 · 本地", "OpenAI-compatible · local")
                     }))
-                    if (item.tools == true) add(WorkbenchStyles.tag(text("原生工具", "Native tools")))
-                    if (item.reasoning.isNotBlank())
-                        add(WorkbenchStyles.tag(text("推理 ${item.reasoning}", "Reasoning ${item.reasoning}")))
-                    if (item.tools != null || item.reasoningCapability != null || item.contextTokens != null)
-                        add(WorkbenchStyles.tag(text("能力覆盖", "Capability override")))
                     if (active) add(WorkbenchStyles.tag(text("当前模型", "Active")))
                 })
                 gap(this)
@@ -833,16 +646,17 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                     QualLensPreferences.validate("", item.endpoint, item.model, item.type, item.reasoning,
                         item.tools, item.reasoningCapability, item.contextTokens); item.endpoint
                 }.getOrElse { text("地址或能力无效，请编辑", "Invalid endpoint or capabilities. Please edit.") }
-                add(WorkbenchStyles.note("${item.model}\n$address"))
+                val modelLine = ModelDisplay.secondary(item)
+                add(WorkbenchStyles.note(listOfNotNull(modelLine, address).joinToString("\n")))
                 gap(this)
-                add(actions(
-                    WorkbenchStyles.button(if (active) text("使用中", "In use") else text("使用模型", "Use model"),
-                        "quallens.settings-model-use-${item.id}") { change { activeModelId = item.id } }.apply { isEnabled = !active },
-                    WorkbenchStyles.button(text("编辑", "Edit"), "quallens.settings-model-edit-${item.id}") { editModel(item.id) },
-                    WorkbenchStyles.button(text("删除", "Delete"), "quallens.settings-model-remove-${item.id}") {
-                        change { models.removeIf { it.id == item.id }; if (activeModelId == item.id) activeModelId = "" }
-                    }.apply { foreground = WorkbenchStyles.danger }
-                ))
+                val buttons = mutableListOf<JButton>()
+                if (!active) buttons += WorkbenchStyles.button(text("使用模型", "Use model"),
+                    "quallens.settings-model-use-${item.id}") { change { activeModelId = item.id } }
+                buttons += WorkbenchStyles.button(text("编辑", "Edit"), "quallens.settings-model-edit-${item.id}") { editModel(item.id) }
+                buttons += WorkbenchStyles.button(text("删除", "Delete"), "quallens.settings-model-remove-${item.id}") {
+                    change { models.removeIf { it.id == item.id }; if (activeModelId == item.id) activeModelId = "" }
+                }.apply { foreground = WorkbenchStyles.danger }
+                add(actions(*buttons.toTypedArray()))
                 components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
             }))
             modelCards.add(Box.createVerticalStrut(JBUI.scale(10)))
@@ -851,18 +665,6 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     fun status(value: String) { settingsStatus.text = value; settingsStatus.isVisible = value.isNotEmpty() }
     fun busy(message: String) { busyCount++; progress.start(message) }
     fun idle() { busyCount = (busyCount - 1).coerceAtLeast(0); if (busyCount == 0) progress.stop() }
-    private fun updateToolsSummary() {
-        toolsSummary.text = tools.text.lineSequence().firstOrNull { it.isNotBlank() } ?: text("尚未识别工具", "No tools detected")
-        toolsSummary.revalidate(); toolsSummary.repaint()
-    }
-    private fun showToolDetails() {
-        JOptionPane.showMessageDialog(this,
-            JBScrollPane(JBTextArea(tools.text, 20, 60).apply {
-                isEditable = false; lineWrap = true; wrapStyleWord = true
-                caretPosition = 0
-                accessibleContext.accessibleName = text("工具识别详情", "Detected tool details")
-            }), text("工具识别详情", "Detected tool details"), JOptionPane.PLAIN_MESSAGE)
-    }
     fun showDefaultRules(result: JsonObject) {
         val name = result.get("name")?.asString ?: "harmonyos-default.md"
         val content = result.get("text")?.asString.orEmpty()
@@ -1008,8 +810,9 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         contextTokens.text = item?.contextTokens?.toString().orEmpty()
         field(advanced, text("上下文窗口（可选）", "Context window (optional)"), contextTokens)
         field(advanced, text("最大输出 token 数（可选）", "Maximum output tokens (optional)"), output)
-        advanced.add(WorkbenchStyles.note(text("留空使用 4096。实际可用上限取决于所选服务与模型。",
-            "Defaults to 4096. The usable limit depends on the selected service and model.")))
+        advanced.add(WorkbenchStyles.note(text(
+            "留空使用任务默认值：对话 4096、Agent 8192、UI 设计单页或自动 8192 / 整套 12288；思考模式至少 32768。实际可用上限取决于所选服务与模型。",
+            "Leave empty for task defaults: chat 4096, agent 8192, UI design 8192 single or auto / 12288 suite, thinking at least 32768. The usable limit depends on the selected service and model.")))
         advanced.add(fullWidth(JPanel(WrapLayout()).apply {
             isOpaque = false
             add(check(text("文本", "Text"), "quallens.settings-model-input-text").apply { isSelected = true; isEnabled = false })
@@ -1083,19 +886,6 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         }
         edited?.let { modelChoice.selectedItem = it }
     }
-    private fun editPath(kind: String) {
-        if (dialogOpen) return
-        val isNode = kind == "node"
-        val editor = if (isNode) node else cli
-        editor.text = if (isNode) state.snapshot().nodePath else state.snapshot().cliPath
-        val form = dialogForm()
-        field(form, if (isNode) text("Node 绝对路径", "Absolute Node path") else text("DevEco CLI 绝对路径", "Absolute DevEco CLI path"), editor)
-        form.add(WorkbenchStyles.note(if (isNode) text("留空自动发现 Node 22+。", "Leave empty to discover Node 22+.")
-        else text("留空使用宿主安装的 DevEco CLI。", "Leave empty to use the host DevEco CLI.")))
-        showEditor(if (isNode) "node" else "cli", if (isNode) text("Node 路径", "Node path") else text("DevEco CLI 路径", "DevEco CLI path"), form, editor) {
-            if (isNode) state.snapshot().copy(nodePath = editor.text) else state.snapshot().copy(cliPath = editor.text)
-        }
-    }
     private fun importRules() {
         if (dialogOpen) return
         val chooser = JFileChooser().apply {
@@ -1119,16 +909,6 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             }
             status(text("已导入规则文件", "Rules file imported"))
         }.onFailure { showFailure(it) }
-    }
-    private fun choosePath(kind: String) {
-        val chooser = JFileChooser().apply {
-            dialogTitle = if (kind == "node") text("选择 Node 可执行文件", "Select the Node executable")
-            else text("选择 DevEco CLI 可执行文件", "Select the DevEco CLI executable")
-            fileSelectionMode = JFileChooser.FILES_ONLY
-        }
-        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return
-        val path = chooser.selectedFile.absolutePath
-        change { if (kind == "node") nodePath = path else cliPath = path }
     }
     private fun editContext(id: String, title: String, editor: JBTextArea) {
         if (dialogOpen) return
@@ -1263,7 +1043,6 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         loading = true
         try {
             generalAuto.isSelected = options.automatic
-            auto.isSelected = options.automatic
             generalNotify.isSelected = ui.notifyOnDone
             generalAi.isSelected = ui.aiAssist
             memoryEnabled.isSelected = options.memoryEnabled
@@ -1280,96 +1059,18 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         revalidate(); repaint()
     }
 
-    /** 工程经验摘要只读展示；学习记录由后台分析任务维护。 */
-    fun learningsLoading() {
-        learningsSummary.text = text("正在读取工程经验…", "Loading project learnings…")
-    }
-
-    fun updateLearnings(value: JsonObject?) {
-        learned = value?.deepCopy()
-        val runs = value?.get("runs")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0
-        if (runs <= 0) {
-            learningsSummary.text = text(
-                "尚未积累工程经验。完成一次检查或故障分析后，这里会自动汇总常见规则与文件。",
-                "No project learnings yet. A completed check or fault analysis builds this summary automatically.")
-            renderLearnings()
-            return
-        }
-        val rules = value?.getAsJsonArray("rules")?.mapNotNull { item ->
-            val rule = item.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
-            val id = rule.get("ruleId")?.takeIf { it.isJsonPrimitive }?.asString ?: return@mapNotNull null
-            id to (rule.get("count")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0)
-        }.orEmpty().take(5)
-        val top = rules.joinToString(text("、", ", ")) { "${it.first} ×${it.second}" }
-        learningsSummary.text = text(
-            "已从 $runs 份本机报告积累经验${if (top.isBlank()) "" else "；常见规则：$top"}。仅用于解释和定位参考，不改变扫描结论。",
-            "Learned from $runs local reports${if (top.isBlank()) "" else "; common rules: $top"}. Used only for explanations and localization, not scan results.")
-        renderLearnings()
-    }
-
-    private fun renderLearnings() {
-        learningCards.removeAll()
-        val query = learningSearch.text.trim().lowercase()
-        val sources = learned?.getAsJsonArray("sources")?.mapNotNull { it.takeIf { it.isJsonObject }?.asJsonObject }.orEmpty()
-        val visible = sources.filter { source ->
-            query.isEmpty() || listOf("runId", "files", "ruleIds").any { key ->
-                source.get(key)?.toString()?.lowercase()?.contains(query) == true
-            }
-        }.sortedByDescending { it.get("createdAt")?.asString.orEmpty() }.take(40)
-        visible.forEach { source ->
-            val stale = source.get("stale")?.asBoolean == true
-            val historical = source.get("historical")?.asBoolean == true
-            val status = when {
-                stale -> text("来源已变化", "Source changed")
-                historical -> text("历史参考", "Historical")
-                else -> text("来源已绑定", "Source bound")
-            }
-            learningCards.add(fullWidth(SettingsCard().apply {
-                name = "quallens.settings-learning-${source.get("runId")?.asString.orEmpty()}"
-                border = JBUI.Borders.empty(0, 0, 8, 0)
-                addRow(SettingsRow(source.get("runId")?.asString.orEmpty(),
-                    "${source.get("taskType")?.asString.orEmpty()} · ${source.get("createdAt")?.asString.orEmpty()}",
-                    WorkbenchStyles.tag(status, if (stale) WorkbenchStyles.warning else WorkbenchStyles.muted)))
-                addRow(settingsFullWidth(JPanel(BorderLayout()).apply {
-                    isOpaque = false; border = JBUI.Borders.empty(0, 12, 10, 12)
-                    add(WorkbenchStyles.note(listOf("files", "ruleIds").mapNotNull { key ->
-                        source.getAsJsonArray(key)?.joinToString(" · ") { it.asString }?.takeIf { it.isNotBlank() }
-                    }.joinToString("\n") + if (stale) text("\n暂不进入对话上下文。", "\nExcluded from conversation context.") else ""))
-                }))
-            }))
-        }
-        if (visible.isEmpty()) learningCards.add(WorkbenchStyles.note(if (query.isNotEmpty())
-            text("没有匹配的经验记录", "No matching learning records") else text("暂无来源记录", "No source records yet")))
-        learningCards.revalidate(); learningCards.repaint()
-    }
-
     private fun renderContextSources(snapshot: JsonObject?) {
         val files = snapshot?.getAsJsonObject("projectFiles")
         val budget = snapshot?.getAsJsonObject("budget")
-        contextSources.text = buildString {
-            append(text("参考上下文预算：", "Reference context budget: "))
-            append("${budget?.get("usedBytes")?.asInt ?: 0} / ${budget?.get("limitBytes")?.asInt ?: 16384} ")
-            append(text("字节（配置预览）", "bytes (configuration preview)"))
-            if (budget?.get("truncated")?.asBoolean == true) append(text(" · 已按预算裁剪", " · Budget applied"))
-            val entries = files?.getAsJsonArray("files")?.toList().orEmpty()
-            if (entries.isEmpty()) append(text("\n未发现工程约定文件。", "\nNo project convention files found."))
-            entries.take(8).forEach { raw ->
-                val file = raw.asJsonObject
-                append("\n${file.get("path")?.asString.orEmpty()} · ${file.get("hash")?.asString.orEmpty().take(12)}")
-                append(if (file.get("injected")?.asBoolean == true) text(" · 预览可用", " · Available in preview")
-                    else text(" · 未采用", " · Not included"))
-            }
-            append(text("\n约定最多 8 份 / 8 KiB；经验按问题选最多 6 份 / 2 KiB。",
-                "\nConventions: up to 8 files / 8 KiB. Matched learnings: up to 6 reports / 2 KiB."))
+        val entries = files?.getAsJsonArray("files")?.toList().orEmpty()
+        contextSources.text = if (entries.isEmpty()) {
+            text("未发现工程约定文件。", "No project convention files found.")
+        } else {
+            text("已加载 ${entries.size} 项工程约定", "Loaded ${entries.size} project conventions") +
+                " · ${budget?.get("usedBytes")?.asInt ?: 0} / ${budget?.get("limitBytes")?.asInt ?: 16384} " +
+                text("字节", "bytes") +
+                if (budget?.get("truncated")?.asBoolean == true) text(" · 已按预算裁剪", " · Budget applied") else ""
         }
-        val evolution = snapshot?.getAsJsonObject("evolution")
-        candidateMatches.text = if (evolution?.get("unavailable")?.asBoolean == true)
-            text("候选缓存无法验证 · 已停止采用并保留原件，请在候选页面核对来源与工程身份。",
-                "Candidate cache cannot be verified. Use is stopped and original records are retained; review source and project identity in the candidate page.")
-        else if (evolution?.get("enabled")?.asBoolean == true)
-            text("已开启 · 仅匹配来源有效的已启用版本；每轮对话可查看采用或排除原因。",
-                "Enabled · Only active versions with valid sources are matched. Each conversation shows inclusion or exclusion reasons.")
-        else text("已关闭 · 既有候选与手写记忆仍保留。", "Disabled · Existing candidates and authored memory are retained.")
     }
 
     private fun selectSegment(panel: JComponent, key: String) {

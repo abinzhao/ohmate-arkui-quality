@@ -3,11 +3,12 @@ import type { ProviderConfig } from '@quallens/contracts';
 import { providerCapabilities, deepseekEffort } from './capabilities.js';
 import { redactModelContent } from './content.js';
 import { providerCredential, deepseekCredential } from './credentials.js';
+import { estimateInputTokens, outputBudget, type OutputProfile } from './budget.js';
 
 export { deepseekCredential };
 class ModelError extends Error {}
 /** 仅显式选择的提供方可访问固定远端；凭据不进入配置、协议或身份。 */
-export function deepseekTextModel(config: Omit<ProviderConfig, 'type'>): CrashModelTransport {
+export function deepseekTextModel(config: Omit<ProviderConfig, 'type'>, profile: OutputProfile = 'chat'): CrashModelTransport {
   if (!/^https:\/\/api\.deepseek\.com(?::443)?(?:\/v1)?\/?$/.test(config.endpoint))
     throw new ModelError('MODEL_ENDPOINT: DeepSeek 仅允许 https://api.deepseek.com 或 /v1');
   if (typeof config.model !== 'string' || !config.model.trim() || config.model.length > 200 || /[\s\0]/.test(config.model))
@@ -24,8 +25,11 @@ export function deepseekTextModel(config: Omit<ProviderConfig, 'type'>): CrashMo
         signal.throwIfAborted();
         const key = await providerCredential(provider, signal);
         const safeMessages = messages.map(({ role, content }) => ({ role, content: redactModelContent(content, key) }));
+        const maxTokens = outputBudget({ profile, requested: config.maxOutputTokens,
+          reasoning: config.reasoning !== undefined && config.reasoning !== 'off',
+          contextTokens: config.capabilities?.contextTokens, estimatedInputTokens: estimateInputTokens(safeMessages) });
         const body = JSON.stringify({ model: config.model, messages: safeMessages, temperature: 0,
-          max_tokens: config.maxOutputTokens ?? 4096, stream: false,
+          max_tokens: maxTokens, stream: false,
           ...(config.reasoning && config.reasoning !== 'off' ?
             { thinking: { type: 'enabled' }, reasoning_effort: deepseekEffort(provider) } : { thinking: { type: 'disabled' } }),
           response_format: { type: 'json_object' } });

@@ -45,16 +45,16 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         controller::previewDocument, controller::copyText) { updateTitle(controller.state.selectedTask) }
     val docsRunning = RunProgressPanel("docs", controller::stopCurrent, ::back)
     val runtime = RuntimePanel(controller::openHarHint, controller::buildProjectAction, controller::deviceLogs,
-        controller::refreshRuntimeDevices)
+        controller::refreshRuntimeDevices, controller::updateBuildMode, controller::updateDebugKitRequest)
     val history = HistoryPanel(controller::selectTask)
     /** 高级结果页：对话、工程配置、接入、构建与工具任务继续复用完整报告与审批能力。 */
     val result = TaskResultPanel(controller::navigateFinding, controller::retryTask, controller::exportReport,
         controller::applyPlan, controller::crashSource, controller::decide, controller::referenceEvidence,
         controller::associateCrashSource, controller::reportEligible, controller::showModelSettings,
         controller::previewDesignArtifact, controller::continueDesign, controller::exportDesignArtifact)
-    val preferences = PreferencesPanel(controller::saveSettings, controller::discoverTools, controller::settingsTool,
+    val preferences = PreferencesPanel(controller::saveSettings, controller::settingsTool,
         controller::probeModel, controller::updateSetting, controller::setDefaultScope, controller::setReportRetention,
-        controller::clearLocalRecords, controller::resetUiSettings, controller::loadLearnings)
+        controller::clearLocalRecords, controller::resetUiSettings)
     val knowledge = KnowledgePanel(controller::runtimeQuery)
     val runtimeTools = RuntimeToolsPanel(controller::runtimeQuery, controller.projectPath)
     val evolution = EvolutionPanel(controller::runtimeQuery)
@@ -188,8 +188,8 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         preferences.updateGeneral(options, sdk, configured, ui, projectName)
     }
 
-    fun updateRuntime(projectName: String, bundle: String, buildMode: String) {
-        runtime.update(projectName, bundle, buildMode)
+    fun updateRuntime(projectName: String, bundle: String, buildMode: String, debugKitRequest: String) {
+        runtime.update(projectName, bundle, buildMode, debugKitRequest)
     }
 
     fun updateFaultForm(path: String?, kind: String, size: Long, aiConfigured: Boolean) {

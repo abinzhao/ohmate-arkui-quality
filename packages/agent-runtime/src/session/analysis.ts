@@ -86,7 +86,7 @@ export async function runAnalysisWorker(work: Work): Promise<void> {
       let transport;
       if (modelPolicy !== 'none' && provider) {
         const frozen = modelSnapshot(provider, Number(configRevision ?? 0));
-        const model = createTextModel(frozen.config);
+        const model = createTextModel(frozen.config, 'review');
         transport = { ...model, identity: { ...model.identity, configuration: frozen.config, configRevision: frozen.configRevision } };
       }
       const input = { ...payload, modelPolicy, ...(transport ? { modelTransport: transport } : {}),

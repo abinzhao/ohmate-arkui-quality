@@ -7,12 +7,16 @@ import { providerCapabilities } from './capabilities.js';
 import { streamingModel, type StreamingModel } from './streaming.js';
 import { decisionModel, type AgentDecision, type AgentMessage } from './decision.js';
 import { DEEPSEEK_ENDPOINT, remoteBase, providerUrl, outputTokens } from './endpoints.js';
+import { estimateInputTokens, type OutputProfile } from './budget.js';
 import { modelHeaders, providerCredential, validateCredential } from './credentials.js';
 import { anthropicTextModel } from './anthropic.js';
 import type { StreamTimeouts } from './sse.js';
 import { redactModelContent } from './content.js';
 
 export { deepseekTextModel, providerCapabilities };
+export { OUTPUT_BUDGETS, REASONING_OUTPUT_FLOOR, CONTEXT_RESERVE_TOKENS, MIN_OUTPUT_TOKENS,
+  outputBudget, estimateInputTokens } from './budget.js';
+export type { OutputProfile, OutputBudgetInput } from './budget.js';
 export type { StreamingModel } from './streaming.js';
 
 class ModelError extends Error {}
@@ -54,7 +58,7 @@ export function validateProvider(value: unknown): ProviderConfig {
 export function localTextModel(config: Omit<ProviderConfig, 'type'>): CrashModelTransport {
   return chatTextModel(validateProvider({ type: 'local', ...config }));
 }
-function chatTextModel(provider: ProviderConfig): CrashModelTransport {
+function chatTextModel(provider: ProviderConfig, profile: OutputProfile = 'chat'): CrashModelTransport {
   const config = provider;
   const capabilities = providerCapabilities(provider);
   const url = providerUrl(provider), model = config.model;
@@ -65,8 +69,10 @@ function chatTextModel(provider: ProviderConfig): CrashModelTransport {
       try {
         signal.throwIfAborted();
         const key = await providerCredential(provider, signal);
-        const body = JSON.stringify({ model, messages: messages.map(({ role, content }) => ({ role, content: redactModelContent(content, key) })),
-          ...(config.type === 'local' ? { temperature: 0 } : {}), ...outputTokens(config), stream: false, response_format: { type: 'json_object' },
+        const safeMessages = messages.map(({ role, content }) => ({ role, content: redactModelContent(content, key) }));
+        const body = JSON.stringify({ model, messages: safeMessages,
+          ...(config.type === 'local' ? { temperature: 0 } : {}), ...outputTokens(config, profile, estimateInputTokens(safeMessages)),
+          stream: false, response_format: { type: 'json_object' },
           ...(config.reasoning && config.reasoning !== 'off' && capabilities.reasoningLevels.length
             ? { reasoning_effort: config.reasoning } : {}) });
         if (Buffer.byteLength(body) > 192 * 1024) throw new ModelError('MODEL_INPUT_LIMIT');
@@ -104,11 +110,11 @@ function chatTextModel(provider: ProviderConfig): CrashModelTransport {
     }
   };
 }
-export function createTextModel(value: unknown): CrashModelTransport {
+export function createTextModel(value: unknown, profile: OutputProfile = 'chat'): CrashModelTransport {
   const config = validateProvider(value);
-  if (config.type === 'deepseek') return deepseekTextModel(config);
-  if (config.type === 'anthropic') return anthropicTextModel(config);
-  return chatTextModel(config);
+  if (config.type === 'deepseek') return deepseekTextModel(config, profile);
+  if (config.type === 'anthropic') return anthropicTextModel(config, profile);
+  return chatTextModel(config, profile);
 }
 /** Crash 默认 AI：仅在用户显式提供凭据或 QUALLENS_AI_DEFAULT=on 时启用；否则保持规则首选。 */
 function hasKeychainCredential(): boolean {
@@ -155,7 +161,7 @@ export async function probeModel(value: unknown, signal?: AbortSignal): Promise<
     url = providerUrl(config);
     const key = await providerCredential(config, bounded);
     const headers = modelHeaders(config, key);
-    body = JSON.stringify({ model: config.model, messages: [{ role: 'user', content: 'ping' }], ...outputTokens(config, true), stream: false });
+    body = JSON.stringify({ model: config.model, messages: [{ role: 'user', content: 'ping' }], ...outputTokens(config, 'probe'), stream: false });
     const response = await fetch(url, { method: 'POST', redirect: 'error', signal: controller.signal, headers, body });
     await response.body?.cancel();
     if (!response.ok) return { ...base, ok: false, status: response.status, latencyMs: latency(),
@@ -178,14 +184,15 @@ export interface AgentModelDriver {
   stream?: (messages: ModelMessage[], tools: ModelToolSpec[], signal: AbortSignal) => AsyncIterable<ModelStreamEvent>;
 }
 export function createAgentModel(value: unknown, overrides: Partial<ModelCapabilities> = {},
-  options: { timeouts?: StreamTimeouts } = {}): AgentModelDriver {
+  options: { timeouts?: StreamTimeouts; outputProfile?: OutputProfile } = {}): AgentModelDriver {
   const config = validateProvider(value);
   const capabilities = { ...providerCapabilities(config), ...overrides };
+  const profile = options.outputProfile ?? 'agent';
   if (capabilities.toolCalling && capabilities.streaming) {
-    const model = streamingModel(config, overrides, options);
+    const model = streamingModel(config, overrides, { ...options, outputProfile: profile });
     return { capabilities, stream: (messages, tools, signal) => model.stream(messages, tools, signal) };
   }
-  const model = decisionModel(createTextModel(config));
+  const model = decisionModel(createTextModel(config, profile));
   return { capabilities, complete: (messages, signal) => model.complete!(messages, signal) };
 }
 export function modelSnapshot(value: unknown, configRevision: number): ModelSnapshot {

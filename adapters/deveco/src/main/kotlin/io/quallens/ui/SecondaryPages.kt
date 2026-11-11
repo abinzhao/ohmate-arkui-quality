@@ -147,7 +147,9 @@ class HistoryPanel(private val openTask: (QualityTask) -> Unit) : WorkbenchPage(
 
 /** 运行调试：设备、应用会话与 Debug Kit 入口；未连接时明确说明边界。 */
 class RuntimePanel @JvmOverloads constructor(private val openHar: () -> Unit, private val build: () -> Unit,
-                   private val logs: () -> Unit, private val refreshDevices: () -> Unit = {}) : WorkbenchPage("runtime", "quallens.runtime-scroll") {
+                   private val logs: () -> Unit, private val refreshDevices: () -> Unit = {},
+                   private val onBuildMode: (String) -> Unit = {},
+                   private val onDebugKitRequest: (String) -> Unit = {}) : WorkbenchPage("runtime", "quallens.runtime-scroll") {
     private val device = WorkbenchKit.label("", 11f, true, WorkbenchStyles.text)
     private val deviceDetail = WorkbenchKit.label("", 9f, false, WorkbenchStyles.tertiary)
     private val session = WorkbenchKit.vertical()
@@ -155,6 +157,15 @@ class RuntimePanel @JvmOverloads constructor(private val openHar: () -> Unit, pr
     private var projectName = ""
     private var bundle = ""
     private var buildMode = "debug"
+    private val buildModeChoice = JComboBox(arrayOf("debug", "release")).apply {
+        name = "quallens.runtime-build-mode"; font = WorkbenchStyles.font(12f)
+        accessibleContext.accessibleName = WorkbenchKit.text("构建模式", "Build mode")
+    }
+    private val debugKitChoice = JComboBox(arrayOf("auto", "on", "off")).apply {
+        name = "quallens.runtime-kit-request"; font = WorkbenchStyles.font(12f)
+        accessibleContext.accessibleName = WorkbenchKit.text("Debug Kit 构建请求", "Debug Kit build request")
+    }
+    private var loading = false
     private var devices: List<String> = emptyList()
     private var deviceError = ""
     private var deviceLoading = false
@@ -203,17 +214,33 @@ class RuntimePanel @JvmOverloads constructor(private val openHar: () -> Unit, pr
             add(WorkbenchKit.gap(3))
             add(session)
             add(WorkbenchKit.gap(10))
+            add(WorkbenchKit.section(WorkbenchKit.text("构建", "Build")))
+            add(SettingsCard().apply {
+                addRow(SettingsRow(WorkbenchKit.text("构建模式", "Build mode"),
+                    WorkbenchKit.text("debug 显示调试入口；release 不显示。", "Debug exposes the debug entry; release does not."),
+                    buildModeChoice))
+                addRow(SettingsRow(WorkbenchKit.text("Debug Kit 构建请求", "Debug Kit request"),
+                    WorkbenchKit.text("auto 跟随工程；release 强制生产排除。", "auto follows the project; release enforces production exclusion."),
+                    debugKitChoice))
+            })
+            add(WorkbenchKit.gap(10))
             add(actions)
             add(WorkbenchKit.gap(9))
             add(WorkbenchKit.note("info", WorkbenchKit.text(
                 "Release / 生产构建默认不包含调试入口，只有本地 debug 构建会显示。",
                 "Release and production builds do not expose the debug entry; only local debug builds show it."), WorkbenchStyles.accent))
         }
+        buildModeChoice.addActionListener { if (!loading) onBuildMode(buildModeChoice.selectedItem.toString()) }
+        debugKitChoice.addActionListener { if (!loading) onDebugKitRequest(debugKitChoice.selectedItem.toString()) }
         fill(head)
     }
 
-    fun update(name: String, appBundle: String, mode: String) {
+    fun update(name: String, appBundle: String, mode: String, kitRequest: String = "auto") {
         projectName = name; bundle = appBundle; buildMode = mode
+        loading = true
+        buildModeChoice.selectedItem = mode
+        debugKitChoice.selectedItem = kitRequest
+        loading = false
         renderDevice()
         renderSession()
     }
@@ -241,7 +268,8 @@ class RuntimePanel @JvmOverloads constructor(private val openHar: () -> Unit, pr
         session.add(settingRow(WorkbenchStyles.tertiary, WorkbenchKit.text("应用", "App"), bundle.ifBlank { projectName }))
         session.add(settingRow(WorkbenchStyles.tertiary, WorkbenchKit.text("设备", "Device"),
             devices.firstOrNull() ?: WorkbenchKit.text("未连接", "Not connected")))
-        session.add(settingRow(WorkbenchStyles.tertiary, WorkbenchKit.text("构建", "Build"), buildMode))
+        session.add(settingRow(WorkbenchStyles.tertiary, WorkbenchKit.text("构建", "Build"),
+            buildModeChoice.selectedItem?.toString() ?: buildMode))
         session.add(settingRow(WorkbenchStyles.tertiary, WorkbenchKit.text("调试面板", "Debug panel"),
             WorkbenchKit.text("仅在 debug 构建中显示", "Shown in debug builds only")))
         session.add(settingRow(WorkbenchStyles.tertiary, WorkbenchKit.text("调试数据", "Debug data"),

@@ -98,6 +98,39 @@ test('UI design mode can ask for missing requirements or generate a structured H
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
+test('UI design mode accepts a multi-device page suite and projects document artifacts', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-design-suite-'));
+  const design = { options: { palette: 'harmony', theme: 'light', style: 'native', devices: ['phone', 'tablet'],
+    scope: 'suite', pageType: 'auto', locale: 'zh-CN' } };
+  try {
+    const generated = await runtime.runAgent({ projectRoot: root, prompt: '做一个门店运营应用，店长可以看首页概览、设备列表、告警详情和设置页。', design },
+      { knowledge, modelSnapshot: snapshot, model: { async complete(messages) {
+        if (!/^工具观察 /.test(messages.at(-1).content)) return tool('ui-design.generate', { document: {
+          title: '门店运营', targetUsers: '门店店长', coreTasks: ['查看概览', '处理告警'], constraints: ['数据仅作示例'],
+          pages: [
+            { id: 'home', title: '门店首页', pageType: 'home', primaryTask: '查看今日概览', states: ['正常', '加载'],
+              sections: [{ type: 'metrics', title: '概览', items: [{ title: '在线设备', value: '8' }] }] },
+            { id: 'devices', title: '设备列表', pageType: 'list', primaryTask: '查看与筛选设备', states: ['正常', '空态'],
+              sections: [{ type: 'list', title: '设备', items: [{ title: '收银机 01', description: '在线' }] }] }
+          ],
+          flow: [{ from: 'home', to: 'devices', trigger: '点击全部设备' }], assumptions: ['示例数据']
+        } });
+        return final([lastCitation(messages)]);
+      } } });
+    assert.equal(generated.status, 'completed', JSON.stringify({ missing: generated.missing, steps: generated.data.steps }));
+    const record = generated.data.designs[0];
+    assert.equal(record.pages.length, 2);
+    assert.ok(record.docArtifact.path.endsWith('/ui-design-doc.html'));
+    assert.ok(record.markdownArtifact.path.endsWith('/ui-design.md'));
+    assert.ok(record.compliance.some(item => item.id === 'DS-MULTIDEVICE'));
+    const doc = await fs.readFile(path.join(root, record.docArtifact.path), 'utf8');
+    const markdown = await fs.readFile(path.join(root, record.markdownArtifact.path), 'utf8');
+    assert.ok(doc.includes('HarmonyOS 规范对照') && doc.includes('设备列表'));
+    assert.ok(markdown.includes('## 5. 逐页说明') && markdown.includes('DS-TOUCH'));
+    assert.ok(generated.data.steps[0].artifacts.length >= 4);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
 test('invalid model output, uncited observations, invented and previous-turn citations stay incomplete', async () => {
   assert.equal((await run([{ type: 'not-a-decision' }])).status, 'incomplete');
   const read = tool('source.read', { path: 'oh-package.json5' });

@@ -8,7 +8,7 @@
   },
   "rebindNote": "2026-11-10 知识库全局检索与工程化上架审核包：当前三件套 ZIP 139c4e1f… / HAR 1170118a… / CLI 0f666925… 重跑 host-stream 4/4、protocol-2.1 拒绝旧客户端、host-tools EN/ZH 与 presentation EN/ZH 各 405/405 全部 PASS；真实 DevEco 安装后复验知识库、上架审核表单和当前工程扫描，证据按当前包哈希绑定。",
   "lastRun": {
-    "at": "2026-11-11T10:33:04.852Z",
+    "at": "2026-11-11T17:27:58.155Z",
     "hostStream": "passed",
     "protocol": "passed",
     "hostToolsFunctional": "passed",
@@ -105,13 +105,13 @@
       ],
       "reason": "current package presentation matrix EN/ZH passed",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-10T12:41:50.024Z"
+      "verifiedAt": "2026-11-11T17:27:58.155Z"
     }
   ],
   "hostTools": {
     "status": "passed",
     "command": "pnpm test:host --live-host --appgallery --ui-refinement",
-    "generatedAt": "2026-11-11T10:33:04.852Z",
+    "generatedAt": "2026-11-11T17:25:58.674Z",
     "scope": "isolated DevEco host: navigation, settings/tools/dependencies/analyzers, knowledge first body, docs catalog preview/copy, appgallery review/exports, conversation no-model preflight/ACK/history and plain-chat context",
     "limitations": "native Previewer rendering, physical IME, screen reader and pixel-level regression are separate checks"
   },

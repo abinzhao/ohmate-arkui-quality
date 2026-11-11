@@ -32,7 +32,7 @@
 
 `executeTask('design-review')` 以当前产品入口为范围读取真实页面、组件、资源、主题和设备声明，输出 `quallens.design-review/1.0`、配色/主题分析、语义角色覆盖、设计发现和 HTML/Markdown/JSON 报告。受管产物写入 `.quallens/artifacts/design-review/<runId>`。审阅是确定性本地任务，不需要模型，也不生成设计板、handoff 或 ArkTS 提案。
 
-`/design` 在 Agent 对话中进入 UI 设计模式。模型只生成结构化 `UiDesignSpec`，`ui-design.generate` 工具校验后调用 `core/src/ui-design/*` 固定渲染器生成单文件 HTML；模型不得直接输出 HTML/CSS。需求缺少目标用户、页面类型、核心任务或关键内容时，输入区先做完整性检查，Agent 提示再追问。HTML、规格 JSON 和 Markdown 写入 `.quallens/artifacts/ui-design/<designId>`，对话结果保留版本、假设、预览和导出入口。
+`/design` 在 Agent 对话中进入 UI 设计模式。项目内置 HarmonyOS 设计系统（`core/src/design-system`）承载 Token、设备矩阵、页面模板、HDS 组件映射与 H7 检查，设计审阅和 UI 设计共用，不在运行时读取外部 skill 规则文件。模型只生成结构化 `UiDesignDocumentSpec`（或单页 `UiDesignSpec` 兼容），`ui-design.generate` 工具校验后调用 `core/src/ui-design/*` 固定渲染器生成多设备/多页面 HTML；模型不得直接输出 HTML/CSS。输入区提供“产品/场景、目标用户、支持设备、页面描述、风格/主题、约束”模板，用户直接描述应用时由 Agent 规划页面；信息不足时先追问。预览 HTML、说明文档 HTML、说明文档 Markdown 与规格 JSON 写入 `.quallens/artifacts/ui-design/<designId>`，对话结果保留版本、假设、预览和 HTML/MD 导出入口。
 
 `executeTask('assets')` 生成 `quallens.poster-spec/1.0` 与 AppGallery/宣传海报/品牌素材变体。AppGallery 固定手机 1080×1920、平板 1920×1280、PC 1920×1080；宣传海报支持 1:1、4:5、9:16、16:9、3:2。前三张截图与最多 3 条标注组成设备簇叙事，长标题按安全区自动缩字号。工程内 PNG/JPEG Logo 经路径、格式、大小与图片头校验后嵌入每个 SVG/HTML 版本。截图、Logo、SVG、HTML 和文档写入 `.quallens/artifacts/assets/<runId>`，Bridge 只传产物引用与哈希，规格 JSON 和 manifest 不内联 Base64。CLI 与 IDE 在 macOS 使用 `sips`、Linux 使用 `rsvg-convert`/ImageMagick、Windows 使用 Edge/Chrome 无头栅格化 PNG；缺少栅格器时保持 `incomplete`。IDE 按运行 ID 导出目录级多文件包，支持 ZIP、打开目录和同名文件清单，重复截图、格式不支持、文案超长和 AppGallery 少于 3 张截图都形成明确缺口，不自动上传或发布。
 
@@ -167,11 +167,11 @@ ETS原有字段配对区分对象与词法变量；配对只是候选释放位�
 
 IDE 使用宿主组件、语义颜色与统一图标，固定输入区，窄窗口使用历史抽屉。状态明确区分成功、不完整、失败、取消及恢复。Debug Kit 使用 ArkUI V2 / HDS，最低 API20、目标 API26；界面验证分别覆盖几何、实际宿主操作与设备行为。
 
-IDE保持Factory装配、Controller编排、Panel展示的边界。首页提供七个任务（设计审阅、UI设计与上架审核等），发布素材从上架审核结果进入；深度诊断与质量治理从更多菜单进入；设置只保留常规/模型/工具/记忆/规则五个页签。设计审阅使用 `design-review` 任务类型复用 TaskSpec/TaskReport；UI 设计复用 Agent 对话和 `ui-design.generate` 工具，不新增顶层任务类型；素材使用 `assets` 任务类型。审核以独立 appgallery 任务复用 TaskSpec/TaskReport，Core 使用49项来源目录作为规则资料，以真实源码/配置/材料触发检查并派生对应人工核验，不预置全目录缺口。`analysisBasis=project-evidence`，新增 `results.compliant/nonCompliant/missing` 与确定性标记，保留原有 checks/findings/missing；未触发维度 skipped，覆盖分母为已触发项。Runtime/CLI共享工具，Hvigor默认关闭且仅静态阻断。审核四类导出复用Core渲染并重验材料/源码/SDK输入身份，历史报告不补造符合判定。原生结果使用分类与搜索、条件筛选、分批列表和内联说明/建议/证据，输入限制与覆盖折叠。`RuntimeReport`在后台生成结构化摘要和分段阅读内容，技术详情保留有界协议原文，工具结果与质量缓存隔离。
+IDE保持Factory装配、Controller编排、Panel展示的边界。首页提供七个任务（设计审阅、UI设计与上架审核等），发布素材从上架审核结果进入；深度诊断与质量治理从更多菜单进入；设置只保留常规/模型/记忆/规则四个页签；运行环境诊断从首页进入。设计审阅使用 `design-review` 任务类型复用 TaskSpec/TaskReport；UI 设计复用 Agent 对话和 `ui-design.generate` 工具，不新增顶层任务类型；素材使用 `assets` 任务类型。审核以独立 appgallery 任务复用 TaskSpec/TaskReport，Core 使用49项来源目录作为规则资料，以真实源码/配置/材料触发检查并派生对应人工核验，不预置全目录缺口。`analysisBasis=project-evidence`，新增 `results.compliant/nonCompliant/missing` 与确定性标记，保留原有 checks/findings/missing；未触发维度 skipped，覆盖分母为已触发项。Runtime/CLI共享工具，Hvigor默认关闭且仅静态阻断。审核四类导出复用Core渲染并重验材料/源码/SDK输入身份，历史报告不补造符合判定。原生结果使用分类与搜索、条件筛选、分批列表和内联说明/建议/证据，输入限制与覆盖折叠。`RuntimeReport`在后台生成结构化摘要和分段阅读内容，技术详情保留有界协议原文，工具结果与质量缓存隔离。
 
 普通文字按ComposerDraft合并意图进入Agent；仅绑定候选有文件语义。ProviderConfig编码由配置保存与发送共用，模型选择串行保存并冻结完整revision。ProjectRuntime在prepareInput、资源锁、journal/checkpoint完成后发turn-accepted；IDE同会话且草稿版本相同才清理，CLI输出相同事件。会话指针与页面分离，历史按完整轮次裁剪，仅纳入已消费补充。普通对话不预先复制全部未保存源码；工程事实继续通过登记工具及证据核验。
 
-窄窗任务名和字段说明可换行，文件选择按钮与输入位于同一行，主按钮保留简短动作；下拉框省略时提供完整名称提示。布局验收使用实际浮动DevEco窗口，覆盖首页、设置五个Tab、工具分组及其余阅读页的260/460/920px、100/125/150%字号与已安装浅/深/高对比主题。该矩阵验证显示和操作边界，不代替物理输入、读屏或对比度测量。
+窄窗任务名和字段说明可换行，文件选择按钮与输入位于同一行，主按钮保留简短动作；下拉框省略时提供完整名称提示。布局验收使用实际浮动DevEco窗口，覆盖首页、设置四个Tab及其余阅读页的260/460/920px、100/125/150%字号与已安装浅/深/高对比主题。该矩阵验证显示和操作边界，不代替物理输入、读屏或对比度测量。
 
 规则页读取并保存全局默认规则开关、规则长度与工程规则，ProjectMemory 统一合并，并在原生工具和 JSON 模型的 system 消息中提供独立开发约定；参考记忆保留 user 数据语义。16KiB规则预算优先保留有效工程正文，rulesUsage记录实际字节及截断；旧内置正文仅在未编辑时迁移。ProjectMemory按当前问题/显式文件计算本地词项相关性，读取工程约定（含中文规则文件）及 `.quallens/agent/knowledge` 报告经验；经验schema2绑定工程scope、输入和来源hash，源码变化停止注入，按报告去重，最多匹配6份/2KiB。手写、约定、整经验块与整候选块共用16KiB参考预算，候选匹配名称/触发/来源文件，超预算整块排除。MemorySnapshot包含queryHash、来源、选择与预算，并进入本轮输入身份；不改变扫描结论或授予权限。设置展示配置预览，对话展示当次实际采用。原生配置与probe完成回调绑定发起时ModalityState，避免模态保存互相等待；对话输入身份及缺口移入展开区域。物理输入法与读屏另验。
 

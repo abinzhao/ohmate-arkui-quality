@@ -1,6 +1,6 @@
 import { contentHash, CORE_VERSION, type QualityRun } from '@quallens/contracts';
 import { executeTask, finalizeTask, projectTaskReport, KnowledgeIndex, analyzeDiagnostics, crash, projectContext, discoverFiles,
-  resolveQualityScope, queryFaultRules, queryAppGalleryRules, uiDesign, type AppGalleryData, type UiDesignSpec } from '@quallens/core';
+  resolveQualityScope, queryFaultRules, queryAppGalleryRules, uiDesign, type AppGalleryData, type UiDesignDocumentSpec, type UiDesignSpec } from '@quallens/core';
 import { redactValue } from '../providers/decision.js';
 import type { PreparedInput } from '../session/input.js';
 import { EvidenceLedger } from '../context/evidence.js';
@@ -24,7 +24,7 @@ const uiItemSchema = { type: 'object', additionalProperties: false, required: ['
 const uiSectionSchema = { type: 'object', additionalProperties: false, required: ['type'], properties: {
   type: { enum: ['metrics', 'cards', 'list', 'timeline', 'form', 'notice', 'empty'] },
   title: { type: 'string', maxLength: 120 }, description: { type: 'string', maxLength: 500 },
-  items: { type: 'array', maxItems: 12, items: uiItemSchema },
+  items: { type: 'array', maxItems: 6, items: uiItemSchema },
   actions: { type: 'array', maxItems: 4, items: uiActionSchema }
 } };
 const uiSpecSchema = { type: 'object', additionalProperties: false, required: ['title', 'pageType', 'sections'], properties: {
@@ -36,7 +36,7 @@ const uiSpecSchema = { type: 'object', additionalProperties: false, required: ['
     eyebrow: { type: 'string', maxLength: 80 }, badge: { type: 'string', maxLength: 80 },
     actions: { type: 'array', maxItems: 3, items: uiActionSchema }
   } },
-  sections: { type: 'array', minItems: 1, maxItems: 8, items: uiSectionSchema },
+  sections: { type: 'array', minItems: 1, maxItems: 4, items: uiSectionSchema },
   primaryAction: uiActionSchema, secondaryAction: uiActionSchema,
   assumptions: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 300 } },
   modal: { type: 'object', additionalProperties: false, required: ['title'], properties: {
@@ -47,6 +47,25 @@ const uiSpecSchema = { type: 'object', additionalProperties: false, required: ['
     } } },
     actions: { type: 'array', maxItems: 4, items: uiActionSchema }
   } }
+} };
+const uiPageSchema = { ...uiSpecSchema, required: ['title', 'sections'], properties: {
+  ...uiSpecSchema.properties,
+  id: { type: 'string', minLength: 1, maxLength: 80, pattern: '^[A-Za-z0-9_-]+$' },
+  primaryTask: { type: 'string', maxLength: 300 },
+  states: { type: 'array', maxItems: 12, items: { type: 'string', maxLength: 80 } },
+  componentHints: { type: 'array', maxItems: 20, items: { type: 'string', maxLength: 80 } }
+} };
+const uiDocumentSchema = { type: 'object', additionalProperties: false, required: ['title', 'pages'], properties: {
+  title: { type: 'string', minLength: 1, maxLength: 120 }, summary: { type: 'string', maxLength: 500 },
+  targetUsers: { type: 'string', maxLength: 300 },
+  coreTasks: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 160 } },
+  constraints: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 300 } },
+  assumptions: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 300 } },
+  pages: { type: 'array', minItems: 1, maxItems: 6, items: uiPageSchema },
+  flow: { type: 'array', maxItems: 12, items: { type: 'object', additionalProperties: false, required: ['from', 'to', 'trigger'], properties: {
+    from: { type: 'string', minLength: 1, maxLength: 80 }, to: { type: 'string', minLength: 1, maxLength: 80 },
+    trigger: { type: 'string', minLength: 1, maxLength: 160 }
+  } } }
 } };
 function completeness(run: QualityRun, data: unknown): ToolOutput {
   return { data, status: run.status === 'completed' ? 'completed' : 'incomplete',
@@ -70,23 +89,31 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
   if (input.design) {
     // 设计模式只暴露一个结构化工具，避免模型读取工程上下文或把 HTML/CSS 塞进工具参数。
     let designParent = input.design.parentDesignId;
-    add('ui-design.generate', '根据用户需求生成紧凑的 HarmonyOS UI 设计规格；只返回 title、hero、sections、actions、assumptions 等结构化字段，禁止返回 HTML/CSS/JS。信息不足时不要调用，应先向用户提问。', {
+    add('ui-design.generate', '使用项目内置的 HarmonyOS 设计系统生成结构化 UI 文档：支持多设备、单页或整套页面、每页状态与组件映射；只返回结构化字段，禁止返回 HTML/CSS/JS/SVG，禁止引用外部 skill 文件。信息不足时先提问；用户已描述应用时自行规划页面。', {
       spec: uiSpecSchema,
+      document: uiDocumentSchema,
       parentDesignId: { type: 'string', minLength: 8, maxLength: 128, pattern: '^[A-Za-z0-9-]+$' }
-    }, ['spec'], async (args, signal) => {
+    }, [], async (args, signal) => {
       if (!input.design) throw Error('DESIGN_MODE');
+      if (!args.spec && !args.document) throw Error('UI_DESIGN_SPEC');
       const result = await uiDesign({ projectRoot: input.projectRoot, spec: args.spec as unknown as UiDesignSpec,
-        options: input.design.options, parentDesignId: typeof args.parentDesignId === 'string' ? args.parentDesignId : designParent,
-        signal });
+        document: args.document as unknown as UiDesignDocumentSpec, options: input.design.options,
+        parentDesignId: typeof args.parentDesignId === 'string' ? args.parentDesignId : designParent, signal });
       designParent = result.designId;
-      const html = result.artifacts.find(artifact => artifact.role === 'html');
-      const htmlArtifact = html ? { id: html.id, path: html.path, contentHash: html.contentHash, bytes: html.bytes,
-        mediaType: html.contentType } : undefined;
+      const artifact = (suffix: string) => result.artifacts.find(item => item.path.endsWith(suffix));
+      const reference = (item: typeof result.artifacts[number] | undefined) => item ? { id: item.id, path: item.path,
+        contentHash: item.contentHash, bytes: item.bytes, mediaType: item.contentType } : undefined;
+      const htmlArtifact = reference(artifact('/ui-design.html'));
+      const docArtifact = reference(artifact('/ui-design-doc.html'));
+      const markdownArtifact = reference(artifact('/ui-design.md'));
       return { data: { designId: result.designId, version: result.version,
         ...(result.parentDesignId ? { parentDesignId: result.parentDesignId } : {}), title: result.title, summary: result.summary,
-        options: result.options, assumptions: result.assumptions, spec: result.spec, htmlArtifact, artifactsRoot: result.artifactsRoot },
-        artifacts: result.artifacts.map(artifact => ({ id: artifact.id, path: artifact.path, contentHash: artifact.contentHash,
-          bytes: artifact.bytes, mediaType: artifact.contentType })), status: 'completed' };
+        options: result.options, assumptions: result.assumptions, spec: result.spec,
+        pages: result.pages.map(page => ({ id: page.id, title: page.title, pageType: page.pageType,
+          primaryTask: page.primaryTask ?? '', states: page.states ?? [] })),
+        compliance: result.compliance, htmlArtifact, docArtifact, markdownArtifact, artifactsRoot: result.artifactsRoot },
+        artifacts: result.artifacts.map(item => ({ id: item.id, path: item.path, contentHash: item.contentHash,
+          bytes: item.bytes, mediaType: item.contentType })), status: 'completed' };
     }, 180000);
     return;
   }
@@ -158,7 +185,7 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
     compact.report = projectTaskReport(compact);
     return { ...completeness(compact, compact), artifacts, truncated: true };
   });
-  add('design.review', '审阅当前工程 UI、主题、配色、组件与无障碍设计风险；不生成设计稿', {
+  add('design.review', '按 H7 设计基线审阅当前工程的主题、对比度、排版、热区、无障碍、本地化、响应式、安全区、弹窗、列表和状态风险；同类问题聚合，给出整改与复检建议；不生成设计稿', {
     product: stringSchema(200), pages: { type: 'array', maxItems: 64, items: stringSchema(1024) },
     devices: { type: 'array', maxItems: 6, items: { enum: ['phone', 'foldable', 'tablet', 'pc', 'wearable', 'tv'] } }
   }, [], async (args, signal) => {

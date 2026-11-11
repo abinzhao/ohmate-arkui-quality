@@ -1,4 +1,5 @@
 import { validateLocalEndpoint } from '@quallens/core';
+import { outputBudget, type OutputProfile } from './budget.js';
 
 export const DEEPSEEK_ENDPOINT = /^https:\/\/api\.deepseek\.com(?::443)?(?:\/v1)?\/?$/;
 export function localChatUrl(endpoint: string): URL { return validateLocalEndpoint(endpoint); }
@@ -23,8 +24,12 @@ export function providerUrl(config: { type: string; endpoint: string }): URL {
   return url;
 }
 /** 官方 OpenAI 使用新参数名；兼容协议保持常见 max_tokens。 */
-export function outputTokens(config: { type: string; endpoint: string; maxOutputTokens?: number }, probe = false) {
-  const count = probe ? 1 : config.maxOutputTokens ?? 4096;
+export function outputTokens(config: { type: string; endpoint: string; maxOutputTokens?: number;
+  reasoning?: string; capabilities?: { contextTokens?: number | null } },
+  profile: OutputProfile = 'chat', estimatedInputTokens?: number) {
+  const count = outputBudget({ profile, requested: config.maxOutputTokens,
+    reasoning: config.reasoning !== undefined && config.reasoning !== 'off',
+    contextTokens: config.capabilities?.contextTokens, estimatedInputTokens });
   return config.type === 'openai' && remoteBase(config.endpoint).hostname === 'api.openai.com'
     ? { max_completion_tokens: count } : { max_tokens: count };
 }

@@ -89,12 +89,19 @@ function docsCoverage(run: QualityRun, data: DocsData): TaskCoverage[] {
 function designCoverage(run: QualityRun, data: DesignReviewData): TaskCoverage[] {
   const pages = data.profile?.pages ?? [];
   const dimensions = data.audit?.dimensions ?? [];
+  const ruleCoverage = data.audit?.coverage ?? [];
   const artifacts = data.artifacts ?? [];
   return [
     { id: 'pages', label: '页面与组件', status: pages.length ? 'checked' : 'missing', checkedFiles: pages.length,
       totalFiles: pages.length, missing: pages.length ? [] : ['没有读取到页面或入口组件'] },
-    ...dimensions.map(dimension => ({ id: `design-review-${dimension.id}`, label: dimension.title, status: dimension.status,
-      findingIds: dimension.findingIds, missing: dimension.missing })),
+    ...(ruleCoverage.length ? ruleCoverage.map(item => ({
+      id: `design-review-${item.id}`, label: item.title,
+      status: item.status === 'checked' ? 'checked' as const : item.status === 'not-applicable' ? 'skipped' as const : 'partial' as const,
+      checkedFiles: item.checkedFiles, totalFiles: item.checkedFiles, findingIds: [],
+      missing: item.missing, metrics: { groups: item.groupCount, findings: item.findingCount, h7Rules: item.h7Rules,
+        detector: item.detector, sourceLevel: item.sourceLevel }
+    })) : dimensions.map(dimension => ({ id: `design-review-${dimension.id}`, label: dimension.title, status: dimension.status,
+      findingIds: dimension.findingIds, missing: dimension.missing, metrics: { groups: dimension.groupCount ?? 0 } }))),
     { id: 'report', label: '审阅报告', status: artifacts.length ? 'checked' : 'missing',
       checkedFiles: artifacts.length, totalFiles: artifacts.length,
       missing: artifacts.length ? [] : ['没有生成设计审阅报告'] },
