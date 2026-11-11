@@ -104,6 +104,8 @@ internal object QualityPresentation {
         "deep" -> WorkbenchText.text("深度诊断", "Deep diagnostics")
         "governance" -> WorkbenchText.text("质量治理", "Governance")
         "appgallery" -> WorkbenchText.text("上架审核", "AppGallery review")
+        "design" -> WorkbenchText.text("设计审阅", "Design review")
+        "assets" -> WorkbenchText.text("发布素材", "Release assets")
         "structure" -> WorkbenchText.text("结构", "Structure")
         "state" -> WorkbenchText.text("状态", "State")
         "attribute" -> WorkbenchText.text("属性", "Attribute")
@@ -137,6 +139,8 @@ internal object QualityPresentation {
             "crash" -> WorkbenchText.text("故障分析 · 按可能性排序", "Fault analysis · ranked causes")
             "docs" -> WorkbenchText.text("组件/方法文档 · 参数与示例", "Component/method docs · parameters and examples")
             "appgallery" -> WorkbenchText.text("上架审核 · $findings 个审核风险", "AppGallery · $findings review risks")
+            "design" -> WorkbenchText.text("设计审阅 · $findings 项发现", "Design review · $findings findings")
+            "assets" -> WorkbenchText.text("发布素材 · 海报与 manifest", "Release assets · posters and manifest")
             else -> WorkbenchText.localize(task.label)
         }
     }
@@ -151,6 +155,8 @@ internal object QualityPresentation {
             if (task.archived) WorkbenchText.text("归档 · 只读", "Archive · read-only") else null,
             if (includeState) status(task.status) else null,
             if (task.type == "appgallery") WorkbenchText.text("$findings 个审核风险", "$findings review risks")
+                else if (task.type == "design") WorkbenchText.text("$findings 项设计发现", "$findings design findings")
+                else if (task.type == "assets") WorkbenchText.text("海报与 manifest", "Posters and manifest")
                 else WorkbenchText.text("$findings 个可改进点", "$findings improvements"),
             WorkbenchText.text("$missing 个未纳入", "$missing not covered")).joinToString(" · ")
     }
@@ -162,6 +168,8 @@ internal object QualityPresentation {
         "agent" -> WorkbenchText.text("对话分析", "Conversation")
         "runtime" -> WorkbenchText.text("分析任务", "Analysis")
         "appgallery" -> WorkbenchText.text("上架审核", "AppGallery review")
+        "design" -> WorkbenchText.text("设计审阅", "Design review")
+        "assets" -> WorkbenchText.text("发布素材", "Release assets")
         else -> WorkbenchText.localize(task.label)
     }
 
@@ -182,6 +190,8 @@ internal object QualityPresentation {
                 WorkbenchText.text("阻断 ${s.get("blockers")} · 高风险 ${s.get("high")} · 待人工 ${s.get("manual")} · 缺口 ${s.get("gaps")}",
                     "Blockers ${s.get("blockers")} · High ${s.get("high")} · Manual ${s.get("manual")} · Gaps ${s.get("gaps")}")
             } ?: WorkbenchText.text("审核结果待生成", "Review pending")
+            "design" -> data?.get("summary")?.asString ?: WorkbenchText.text("设计结果待生成", "Design result pending")
+            "assets" -> data?.get("summary")?.asString ?: WorkbenchText.text("发布素材待生成", "Release assets pending")
             "agent" -> WorkbenchText.text("对话与工具结论", "Conversation and tool results")
             "runtime" -> if (data?.get("markdown") != null) WorkbenchText.text("工具分析结论", "Tool result")
                 else WorkbenchText.localize(task.label)

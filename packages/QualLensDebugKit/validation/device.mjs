@@ -81,7 +81,7 @@ try {
   for (const [module, expected] of [
     ['network', '构造请求'], ['logs', '搜索日志'], ['performance', '系统性能事件'], ['timeline', '系统 Crash'],
     ['overview', '本次调试会话'], ['data', '本地资源'], ['web', '尚未注册 ArkWeb。宿主需转发页面和 SPA 导航边界。'],
-    ['environment', '环境与配置'], ['storage', '全部'], ['plugins', '宿主演示模块']
+    ['environment', '环境与配置'], ['design', '窗口尺寸'], ['storage', '全部'], ['plugins', '宿主演示模块']
   ]) {
     tap('quallens.module.' + module, true);
     if (module === 'plugins') {

@@ -354,7 +354,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
         if (file == null) return failedTask("当前文件", "请先打开 ArkTS 文件")
         return scanFiles(listOf(file), false)
     }
-    fun scanProject(type: String = "scan"): QualityTask? {
+    fun scanProject(type: String = "scan", regenerateExamples: Boolean = false): QualityTask? {
         if (disposed) return null
         val task = QualityTask(if (type == "docs") "组件与工具文档" else "工程扫描", false, type)
         val inputEpoch = epoch.get()
@@ -364,6 +364,10 @@ class QualLensProjectService(private val project: Project) : Disposable {
         try { task.job = workers.submit {
             try {
                 if (!task.transition("running")) return@submit
+                if (regenerateExamples && type == "docs") {
+                    task.message = "清理旧示例"; notifyUi()
+                    ComponentPreviewFiles.removeManagedExamples(project)
+                }
                 task.message = "发现工程文件"; notifyUi()
                 val root = project.basePath ?: error("工程路径不可用")
                 val scope = if (type == "scan") resolveModuleScope() else null
@@ -427,7 +431,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
             if (!request.result.isDone) bridge.cancel(request.id)
         }
     }
-    fun generateDocs() = scanProject("docs")
+    fun generateDocs(regenerateExamples: Boolean = false) = scanProject("docs", regenerateExamples)
     fun refreshPreferences(): CompletableFuture<QualLensPreferences.Options> = configuration(JsonObject().apply {
         addProperty("operation", "config.read")
     })
@@ -848,6 +852,22 @@ class QualLensProjectService(private val project: Project) : Disposable {
                 failedOrMessage("报告导出", "已导出 ${target.fileName}", false)
             } catch (e: Exception) { failedTask("报告导出", e.message ?: "导出失败") }
         } } catch (_: RejectedExecutionException) { failedTask("报告导出", "后台队列已满") }
+    }
+    fun exportBundle(result: JsonObject, parent: Path, kind: ResultBundleKind) {
+        try { workers.submit {
+            try {
+                val exported = ResultBundleExporter.export(result, parent, kind)
+                val message = if (exported.missing.isEmpty())
+                    "已导出 ${exported.files.size} 个文件到 ${exported.directory}"
+                else "已导出 ${exported.files.size} 个文件到 ${exported.directory}；${exported.missing.size} 个 PNG 未生成"
+                exportNotice(if (kind == ResultBundleKind.DESIGN) "设计包导出" else "素材包导出", message,
+                    exported.missing.isNotEmpty())
+            } catch (e: Exception) { failedTask("文件包导出", e.message ?: "导出失败") }
+        } } catch (_: RejectedExecutionException) { failedTask("文件包导出", "后台队列已满") }
+    }
+    private fun exportNotice(label: String, message: String, incomplete: Boolean) {
+        val task = QualityTask(label, false, "export"); task.transition("running")
+        task.transition(if (incomplete) "incomplete" else "completed"); task.message = message; tasks.add(task); notifyUi()
     }
     private fun failedOrMessage(label: String, message: String, failed: Boolean) {
         val task = QualityTask(label, false, "export"); task.transition("running")

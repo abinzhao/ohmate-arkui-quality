@@ -125,11 +125,11 @@ class DocumentPreviewController(private val project: Project, private val servic
         previewState(true, WorkbenchText.text("正在核对源码并准备原生预览…", "Checking source and preparing native preview…"))
         job = ApplicationManager.getApplication().executeOnPooledThread {
             val result = runCatching {
-                require(service.findingEligible(run)) { "STALE: 文档已失效，请重新生成" }
+                val currentRun = refreshStaleDocs(run)
                 val native = NativePreview.connect(project)
                 if (Thread.currentThread().isInterrupted) error("CANCELLED")
                 nativePreview = native
-                val prepared = ComponentPreviewFiles.prepare(project, run, id)
+                val prepared = ComponentPreviewFiles.prepare(project, currentRun, id)
                 val opened = CompletableFuture<Pair<VirtualFile, Boolean>>()
                 ApplicationManager.getApplication().invokeLater {
                     if (disposed || current != generation) { opened.cancel(false); return@invokeLater }
@@ -139,7 +139,7 @@ class DocumentPreviewController(private val project: Project, private val servic
                         require(FileDocumentManager.getInstance().unsavedDocuments.isEmpty()) {
                             "请先保存或放弃所有编辑器中的未保存修改；DevEco 原生预览会保存打开的文档"
                         }
-                        val file = ComponentPreviewFiles.apply(project, prepared) { service.findingEligible(run) }
+                        val file = ComponentPreviewFiles.apply(project, prepared) { service.findingEligible(currentRun) }
                         val hostStarts = !window.isVisible || file !in FileEditorManager.getInstance(project).selectedFiles
                         FileEditorManager.getInstance(project).openFile(file, true)
                         // DevEco resets availability asynchronously on editor selection.
@@ -190,6 +190,25 @@ class DocumentPreviewController(private val project: Project, private val servic
                 }
             }
         }, 120, TimeUnit.SECONDS)
+    }
+
+    /** 文档源码变化后先重建当前报告，再使用新报告预览，避免把过期快照交给 Previewer。 */
+    private fun refreshStaleDocs(run: JsonObject): JsonObject {
+        if (service.findingEligible(run)) return run
+        ApplicationManager.getApplication().invokeLater {
+            if (!disposed) previewState(true, WorkbenchText.text("文档已失效，正在重新生成后预览…",
+                "Docs are stale; regenerating before preview…"))
+        }
+        val task = service.generateDocs(regenerateExamples = true) ?: error("无法重新生成组件/方法文档")
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(180)
+        while (task.status in setOf("queued", "running")) {
+            if (disposed || Thread.currentThread().isInterrupted) error("CANCELLED")
+            check(System.nanoTime() < deadline) { "文档重新生成超时，请稍后重试" }
+            Thread.sleep(150)
+        }
+        val refreshed = task.result ?: error(task.message.ifBlank { "文档重新生成失败" })
+        require(service.findingEligible(refreshed)) { "STALE: 文档重新生成后仍失效，请检查工程变化" }
+        return refreshed
     }
     private fun previewState(busy: Boolean, message: String) {
         panel.previewState(busy, message); status(busy, message)

@@ -17,7 +17,7 @@ import javax.swing.text.DefaultCaret
 
 /** 审核结果按用户行动分组，候选、材料缺口和确定性不符合不再混在同一列表。 */
 class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -> Unit, retry: () -> Unit,
-                            full: () -> Unit, back: () -> Unit) :
+                            full: () -> Unit, back: () -> Unit, assets: () -> Unit = {}) :
     WorkbenchPage("appgallery-result", "quallens.appgallery-result-scroll") {
     val summary: JTextArea = WorkbenchKit.label("", 11f, false, WorkbenchStyles.text).apply { name = "quallens.appgallery-summary" }
     private val coverage = QualityText("", 10.5f).apply { name = "quallens.appgallery-coverage" }
@@ -141,6 +141,7 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
             WorkbenchKit.gap(4), summary, WorkbenchKit.gap(8), tabBar, WorkbenchKit.gap(8), card,
             WorkbenchKit.gap(10), WorkbenchKit.actionGrid(
                 WorkbenchStyles.primary(WorkbenchStyles.button(WorkbenchKit.text("导出报告", "Export report"), "quallens.appgallery-export", export)),
+                WorkbenchStyles.button(WorkbenchKit.text("生成发布素材", "Generate release assets"), "quallens.appgallery-assets", assets),
                 WorkbenchStyles.button(WorkbenchKit.text("补充材料", "Add materials"), "quallens.appgallery-add-materials", retry),
                 WorkbenchStyles.button(WorkbenchKit.text("重新审核当前工程", "Review current project again"), "quallens.appgallery-retry", retry)),
             WorkbenchKit.link(WorkbenchKit.text("完整报告与证据", "Full report and evidence"), "quallens.appgallery-full", full),

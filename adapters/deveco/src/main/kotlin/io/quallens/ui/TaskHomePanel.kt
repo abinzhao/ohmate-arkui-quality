@@ -7,7 +7,7 @@ import java.awt.*
 import javax.swing.*
 
 /**
- * 首页：工程上下文、五个主任务、最近报告与宿主提示。
+ * 首页：工程上下文、六个主任务、最近报告与宿主提示。
  * 页面不预先要求模型或 Kit，也不重复绘制宿主工具窗标题栏。
  */
 class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Unit,
@@ -33,13 +33,16 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
         "First run: confirm Core is ready; use Set up environment when Node is missing. Local checks and knowledge need no model; chat needs one."),
         null, "quallens.home-first-run").apply { isVisible = false }
     private val recentAll = WorkbenchKit.link(WorkbenchKit.text("查看全部", "View all"), "quallens.home-recent-all", openHistory)
+    private val recentTitle = JLabel(WorkbenchKit.text("最近报告", "Recent reports")).apply {
+        name = "quallens.home-recent-title"
+        font = WorkbenchStyles.font(9.5f, true); foreground = WorkbenchStyles.tertiary
+    }
     private val recentSection = object : JPanel(BorderLayout(JBUI.scale(8), 0)) {
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
         override fun getMinimumSize() = Dimension(0, preferredSize.height)
     }.apply {
         isOpaque = false; name = "quallens.home-recent-header"
-        add(WorkbenchKit.label(WorkbenchKit.text("最近报告", "Recent reports"), 9.5f, true, WorkbenchStyles.tertiary),
-            BorderLayout.WEST)
+        add(recentTitle, BorderLayout.WEST)
         add(recentAll, BorderLayout.EAST)
     }
     private val column = WorkbenchKit.vertical()
@@ -59,6 +62,10 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
                 WorkbenchKit.text("组件/方法文档", "Component/method docs"),
                 WorkbenchKit.text("查组件和方法的参数、事件、示例与完整站点", "Look up component and method contracts, examples and the full site"),
                 "quallens.home-docs") { choose("docs") })
+            add(TaskEntryRow("spark", WorkbenchTokens.violet,
+                WorkbenchKit.text("设计", "Design"),
+                WorkbenchKit.text("审阅鸿蒙界面，生成设计合同、Token 与页面蓝图", "Review HarmonyOS UI and generate a design contract, tokens and page blueprints"),
+                "quallens.home-design") { choose("design") })
             add(TaskEntryRow("play", WorkbenchTokens.teal,
                 WorkbenchKit.text("运行与调试", "Run and debug"),
                 WorkbenchKit.text("连接设备，查看应用当前状态", "Connect a device and inspect the running app"),
@@ -179,6 +186,8 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
                     "scan", "governance" -> "scan"
                     "crash" -> "bug"
                     "docs" -> "book"
+                    "design" -> "spark"
+                    "assets" -> "preview"
                     "agent" -> "spark"
                     else -> "activity"
                 }, tone, WorkbenchStyles.card, 28, 14), BorderLayout.WEST)

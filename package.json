@@ -34,6 +34,7 @@
     "test:host": "pnpm preflight && node packages/QualLensDebugKit/validation/host-tools.mjs",
     "test:host-stream": "pnpm preflight && node packages/QualLensDebugKit/validation/host-stream.mjs",
     "test:live": "pnpm preflight && node packages/QualLensDebugKit/validation/run.mjs live-providers.mjs",
+    "test:live-product": "pnpm preflight && node packages/QualLensDebugKit/validation/run.mjs live-product.mjs --live-deepseek",
     "test:device": "pnpm preflight && node packages/QualLensDebugKit/validation/device.mjs",
     "knowledge:import": "pnpm preflight && node scripts/knowledge-sources.mjs --import-sources",
     "knowledge:import-appgallery": "pnpm preflight && node scripts/import-appgallery.mjs",

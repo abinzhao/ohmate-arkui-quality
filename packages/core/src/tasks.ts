@@ -13,6 +13,10 @@ import { govern, type GovernInput } from './governance/index.js';
 import { finalizeTask } from './task-spec.js';
 import { appGallery } from './appgallery/appgallery.js';
 import type { AppGalleryCheckInput } from './appgallery/appgallery-types.js';
+import { design } from './design/design.js';
+import type { DesignInput } from './design/design-types.js';
+import { assets } from './assets/assets.js';
+import type { PosterInput } from './assets/assets-types.js';
 
 /** 所有消费者共用任务路由与结果形态，缺少消费者功能时明确失败。 */
 export async function executeTask(type: string, payload: Record<string, unknown>): Promise<QualityRun> {
@@ -28,6 +32,8 @@ export async function executeTask(type: string, payload: Record<string, unknown>
     const { modelTransport: _untrusted, provider: _provider, ...input } = payload;
     return finalizeTask(await appGallery(input as unknown as AppGalleryCheckInput), payload);
   }
+  if (type === 'design') return finalizeTask(await design(payload as unknown as DesignInput), payload);
+  if (type === 'assets') return finalizeTask(await assets(payload as unknown as PosterInput), payload);
   if (type === 'integration') {
     const plan = await integrationPlan(payload.projectRoot, {
       product: typeof payload.product === 'string' ? payload.product : undefined,

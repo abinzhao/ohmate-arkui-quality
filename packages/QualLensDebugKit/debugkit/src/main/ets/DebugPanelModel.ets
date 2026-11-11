@@ -9,6 +9,7 @@ import { PerformanceSample, CaptureRecord, TimingRecord } from './Performance';
 import { CrashCase } from './PlatformDiagnostics';
 import { WebDescriptor } from './WebDebug';
 import { RuntimeInfoSnapshot } from './RuntimeInfo';
+import { DesignProbe, DesignSnapshot } from './DesignProbe';
 import { redact } from './EventStore';
 import { parseRequestHeaders, filterTimeline } from './PanelLogic';
 import { MockRule } from './MockRules';
@@ -23,6 +24,7 @@ export interface PanelModule { id: string; title: string; subtitle: string; symb
 export const PANEL_MODULES: PanelModule[] = [
   { id: 'overview', title: '设备与应用', subtitle: '查看当前设备和应用版本', symbol: $r('sys.symbol.info_circle') },
   { id: 'environment', title: '环境与配置', subtitle: '切换环境、开关和显示设置', symbol: $r('sys.symbol.gearshape') },
+  { id: 'design', title: '设计核验', subtitle: '窗口、断点、安全区与字体证据', symbol: $r('sys.symbol.info_circle') },
   { id: 'network', title: '网络与模拟', subtitle: '查看请求、模拟返回；需宿主网络适配器', symbol: $r('sys.symbol.ohos_wifi') },
   { id: 'data', title: '数据与状态', subtitle: '查看页面数据和组件结构；需宿主登记', symbol: $r('sys.symbol.square_stack_3d') },
   { id: 'logs', title: '日志', subtitle: '按级别筛选运行日志', symbol: $r('sys.symbol.doc_text') },
@@ -46,6 +48,7 @@ export class DebugPanelModel {
   readonly paths: NavPathStack = new NavPathStack();
   private files: PanelFiles;
   private ui: UIContext;
+  private context: common.UIAbilityContext;
   private unsubscribe: (() => void) | undefined;
   private generation: number = 0;
   private resourceGeneration: number = 0;
@@ -54,6 +57,7 @@ export class DebugPanelModel {
   private scrollers: Map<string, Scroller> = new Map();
   private focusGeneration: number = 0;
   private disposed: boolean = false;
+  private designLoading: boolean = false;
   @Trace opened: boolean = false;
   @Trace mounted: boolean = false;
   @Trace module: string = '';
@@ -78,6 +82,7 @@ export class DebugPanelModel {
   @Trace crashes: CrashCase[] = [];
   @Trace crashDetail: CrashCase | undefined = undefined;
   @Trace info: RuntimeInfoSnapshot = new RuntimeInfoSnapshot();
+  @Trace design: DesignSnapshot = new DesignSnapshot();
   @Trace logQuery: string = '';
   @Trace logLevel: string = '';
   @Trace logModule: string = '';
@@ -181,7 +186,7 @@ export class DebugPanelModel {
   @Trace webSnapshot: image.PixelMap | undefined = undefined;
 
   constructor(runtime: DebugRuntime, ui: UIContext, context: common.UIAbilityContext, windowId: string) {
-    this.runtime = runtime; this.ui = ui; this.files = new PanelFiles(context); this.windowId = windowId;
+    this.runtime = runtime; this.ui = ui; this.context = context; this.files = new PanelFiles(context); this.windowId = windowId;
     this.config = runtime.configuration.getCurrentConfig();
     this.module = this.config.panel === 'overview' ? '' : this.config.panel;
     if (this.module) { this.paths.pushPath({ name: 'quallens.' + this.module }); }
@@ -218,7 +223,7 @@ export class DebugPanelModel {
     if (this.disposed || this.opened) { return; }
     this.mounted = true; this.opened = true; this.generation++;
     this.unsubscribe = this.runtime.subscribe(() => this.ui.runScopedTask(() => this.refresh()));
-    this.runtime.panelOpened(); this.refresh();
+    this.runtime.panelOpened(); this.refresh(); this.captureDesign();
   }
   close(): void {
     if (!this.opened) { return; }
@@ -243,6 +248,7 @@ export class DebugPanelModel {
     this.mockEditorOpen = false; this.envEditorOpen = false; this.closeWeb(); this.extensionId = isExtension ? id.slice(4) : '';
     this.paths.clear(); this.paths.pushPath({ name: 'quallens.' + id });
     this.run(async () => { await this.runtime.configuration.setPanel(id); });
+    if (id === 'design') { this.captureDesign(); }
   }
   back(): boolean {
     if (!this.opened) { return false; }
@@ -337,6 +343,16 @@ export class DebugPanelModel {
       this.activePlugin = ''; this.selectedPlugin = ''; this.pluginContent = '';
     }
     this.crashes = this.runtime.faults.list(); this.info = this.runtime.infoSnapshot;
+    if (this.module === 'design' && this.design.timestamp === 0) { this.captureDesign(); }
+  }
+  captureDesign(): void {
+    if (this.designLoading || this.disposed) { return; }
+    this.designLoading = true;
+    new DesignProbe().capture(this.context, this.ui).then((snapshot: DesignSnapshot) => {
+      if (this.opened && !this.disposed) { this.design = snapshot; }
+    }).catch((error: Error) => {
+      if (this.opened && !this.disposed) { this.notifyError('设计证据采集失败：' + errorText(error)); }
+    }).finally(() => { this.designLoading = false; });
   }
   refreshLogs(): void {
     this.logs = this.runtime.events.logs({ query: this.logQuery, level: this.logLevel, module: this.logModule, traceId: this.traceId });

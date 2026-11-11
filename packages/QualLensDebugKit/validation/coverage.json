@@ -18,6 +18,8 @@
   },
   "requirements": {
     "APPGALLERY": ["appgallery.mjs", "cli.mjs", "native", "bridge.mjs", "distribution"],
+    "DESIGN": ["design.mjs", "assets.mjs", "cli.mjs", "native", "device"],
+    "ASSETS": ["assets.mjs", "cli.mjs", "native", "distribution"],
     "CAP-01": ["governance.mjs"], "CAP-02": ["governance.mjs"], "CAP-03": ["governance.mjs", "device"],
     "CAP-04": ["governance.mjs", "toolchain.mjs"], "CAP-05": ["governance.mjs"],
     "CAP-06": ["governance.mjs", "native", "device"], "CAP-07": ["governance.mjs", "deep.mjs", "device"],
@@ -56,9 +58,10 @@
     "timeline": "FaultLab: nine JS cases plus Index JS/Native abort; marker, crash, archive import/export; trace/crash tabs",
     "storage": "DemoSession: owned resources with confirmation, bounded backup and reset hooks",
     "plugins": "DemoSession: registered plugin open/hide/retry/unregister lifecycle; custom panel extension rendered from the host ArkUI Builder",
+    "design": "DesignProbe: current window, drawable rect, avoid areas, width/height breakpoints, font scale and color mode; no contrast or screen-reader inference",
     "staticRules": "ResourceLabExamples + LifecycleLabExamples: seven rules and matching safe controls; rules.mjs",
     "preview": "docs.mjs --live-build: standalone component/function pages; unsafe lifecycle wrapper defaults inactive",
-    "deviceSmoke": "node packages/QualLensDebugKit/validation/device.mjs --live-device --output EXISTING_DIRECTORY (repo root): connected emulator, ten modules, Back, export, bounded workload, lifecycle subscription and crash cancellation; --operations adds loopback replay, Heap summary, owned V2 storage backup and plugin content",
+    "deviceSmoke": "node packages/QualLensDebugKit/validation/device.mjs --live-device --output EXISTING_DIRECTORY (repo root): connected emulator, eleven modules including design evidence, Back, export, bounded workload, lifecycle subscription and crash cancellation; --operations adds loopback replay, Heap summary, owned V2 storage backup and plugin content",
     "limits": "Model substitutes are not device proof. Real-device system events, API20, raw Heap/Profiler and independent metrics require separate evidence."
   },
   "environmentGates": {

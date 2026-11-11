@@ -19,7 +19,7 @@ try {
   const entry = process.argv[2] ?? 'regression.mjs';
   if (!['appgallery.mjs', 'governance.mjs', 'deep.mjs', 'regression.mjs', 'repository.mjs', 'repair.mjs', 'evaluate.mjs', 'knowledge.mjs', 'knowledge-issues.mjs', 'knowledge-source.mjs',
     'contracts.mjs', 'providers.mjs', 'diagnosis.mjs', 'model-stream.mjs', 'evidence.mjs', 'config.mjs', 'bridge.mjs', 'agent-runtime.mjs', 'toolchain.mjs', 'quickfix.mjs', 'api20.mjs', 'release-evidence.mjs', 'protocol-2.0.mjs', 'live-providers.mjs',
-    'acceptance/acceptance.mjs', 'module-scope.mjs',
+    'acceptance/acceptance.mjs', 'module-scope.mjs', 'design.mjs', 'assets.mjs', 'live-product.mjs',
     'environment.mjs', 'heavy.mjs', 'runtime-install.mjs', 'distribution.mjs', 'cli.mjs', 'memory.mjs', 'evolution.mjs', 'knowledge-search.mjs', 'boundaries.mjs', 'docs.mjs', 'rules.mjs', 'panel.mjs', 'configuration.mjs', 'mock-rules.mjs', 'structured.mjs'].includes(entry)) throw Error('VALIDATION_ENTRY');
   const output = path.join(temp, 'run.mjs');
   await build({ entryPoints: [path.join(import.meta.dirname, entry)], outfile: output,
@@ -28,7 +28,8 @@ try {
     banner: { js: 'import { createRequire as __require } from "node:module"; const require = __require(import.meta.url);' } });
   const result = spawnSync(process.execPath, [output, ...process.argv.slice(3)], { stdio: 'inherit',
     cwd: path.resolve(import.meta.dirname, '../../..'),
-    timeout: process.argv.includes('--live-toolchain') || process.argv.includes('--live-build') || process.argv.includes('--live-install') ? 600000 : 120000 });
+    timeout: process.argv.includes('--live-toolchain') || process.argv.includes('--live-build') || process.argv.includes('--live-install') ||
+      process.argv.includes('--live-deepseek') ? 600000 : 120000 });
   if (result.error) throw result.error;
   process.exitCode = result.status ?? 1;
 } finally { await fs.rm(temp, { recursive: true, force: true }); }

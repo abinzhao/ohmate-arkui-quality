@@ -2,6 +2,7 @@ package io.quallens.service
 
 import com.google.gson.JsonObject
 import com.intellij.ide.plugins.PluginManagerCore
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.editor.Document
@@ -11,8 +12,12 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VFileProperty
 import com.intellij.openapi.vfs.VirtualFile
 import io.quallens.bridge.Protocol
+import java.nio.file.FileVisitResult
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 import java.util.Optional
 import javax.swing.SwingUtilities
 
@@ -46,7 +51,7 @@ data class ComponentPreviewPlan(val relative: String, val text: String) {
 
 data class PreviewSource(val file: VirtualFile, val document: Document, val stamp: Long, val text: String)
 data class PreparedPreview(val plan: ComponentPreviewPlan, val root: VirtualFile, val sources: List<PreviewSource>,
-                           val existing: VirtualFile?, val existingStamp: Long?)
+                           val existing: VirtualFile?, val existingStamp: Long?, val existingMatches: Boolean)
 
 /** All source/disk reads happen in the worker; the write command creates only a dedicated example. */
 object ComponentPreviewFiles {
@@ -84,17 +89,23 @@ object ComponentPreviewFiles {
             target = target.resolve(it)
             require(!Files.isSymbolicLink(target)) { "PREVIEW_SYMLINK" }
         }
-        if (Files.exists(target)) {
+        var existingMatches = false
+        if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+            require(Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) { "PREVIEW_PATH" }
             val (raw, _) = QualityInputFiles.text(root, plan.relative, Files.size(target))
-            require(raw == plan.text) { "CONFLICT: 示例文件已有其他内容，请保留或移走后重试" }
+            existingMatches = raw == plan.text
         }
         val existing = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(target)
         ReadAction.run<RuntimeException> {
             existing?.let { file ->
-                manager.getDocument(file)?.let { require(it.text == plan.text) { "CONFLICT: 示例有未保存修改" } }
+                manager.getDocument(file)?.let {
+                    require(!manager.isDocumentUnsaved(it) || it.text == plan.text) {
+                        "示例文件有未保存修改，请先保存或关闭：${plan.relative}"
+                    }
+                }
             }
         }
-        return PreparedPreview(plan, vfs, sources, existing, existing?.modificationStamp)
+        return PreparedPreview(plan, vfs, sources, existing, existing?.modificationStamp, existingMatches)
     }
     fun apply(project: Project, prepared: PreparedPreview, eligible: () -> Boolean): VirtualFile {
         check(SwingUtilities.isEventDispatchThread())
@@ -114,15 +125,68 @@ object ComponentPreviewFiles {
             }
             require(candidate == prepared.existing && candidate?.modificationStamp == prepared.existingStamp) { "CONFLICT: 示例路径已变化" }
             candidate?.let { file ->
-                FileDocumentManager.getInstance().getCachedDocument(file)?.let {
-                    require(it.text == prepared.plan.text) { "CONFLICT: 示例有未保存修改" }
+                val manager = FileDocumentManager.getInstance()
+                manager.getCachedDocument(file)?.let {
+                    require(!manager.isDocumentUnsaved(it) || it.text == prepared.plan.text) {
+                        "示例文件有未保存修改，请先保存或关闭：${prepared.plan.relative}"
+                    }
                 }
+                if (prepared.existingMatches) { result = file; return@run }
+                // 受管示例随文档报告更新；内容不同时先删除旧文件，再创建同名新文件。
+                file.delete(this)
             }
-            if (candidate != null) { result = candidate; return@run }
             parts.dropLast(1).forEach { parent = parent.findChild(it) ?: parent.createChildDirectory(this, it) }
             result = parent.createChildData(this, parts.last()).also { it.setBinaryContent(prepared.plan.text.toByteArray()) }
         }
         return result ?: error("PREVIEW_FILE")
+    }
+
+    /** 重新生成文档前清理旧受管示例；同目录内其它文件保持不动。 */
+    fun removeManagedExamples(project: Project): Int {
+        check(!SwingUtilities.isEventDispatchThread())
+        val root = Path.of(project.basePath ?: error("PREVIEW_PROJECT")).toRealPath()
+        val excluded = setOf("build", "oh_modules", "node_modules", ".git", ".idea", ".quallens", ".preview", ".hvigor")
+        val directories = mutableListOf<Path>()
+        Files.walkFileTree(root, emptySet(), 12, object : SimpleFileVisitor<Path>() {
+            override fun preVisitDirectory(directory: Path, attributes: BasicFileAttributes): FileVisitResult {
+                val name = directory.fileName?.toString().orEmpty()
+                if (directory != root && name in excluded) return FileVisitResult.SKIP_SUBTREE
+                if (name == "quallens_examples" && directory.parent?.endsWith(Path.of("src", "main", "ets")) == true) {
+                    directories.add(directory)
+                    return FileVisitResult.SKIP_SUBTREE
+                }
+                return FileVisitResult.CONTINUE
+            }
+        })
+        val generated = mutableListOf<Path>()
+        directories.forEach { directory ->
+            Files.list(directory).use { files ->
+                files.filter { file ->
+                    Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(file) &&
+                        file.fileName.toString().matches(Regex("QualLens_[a-f0-9]{12}\\.ets"))
+                }.forEach(generated::add)
+            }
+        }
+        if (generated.isEmpty()) return 0
+        var removed = 0
+        ApplicationManager.getApplication().invokeAndWait {
+            WriteCommandAction.writeCommandAction(project).withName("QualLens 清理旧示例").run<RuntimeException> {
+                generated.forEach { path ->
+                    val file = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path)
+                    if (file == null) {
+                        if (Files.deleteIfExists(path)) removed += 1
+                    } else {
+                        val manager = FileDocumentManager.getInstance()
+                        manager.getCachedDocument(file)?.let {
+                            require(!manager.isDocumentUnsaved(it)) { "示例文件有未保存修改，请先保存或关闭：$path" }
+                        }
+                        file.delete(this)
+                        removed += 1
+                    }
+                }
+            }
+        }
+        return removed
     }
 }
 

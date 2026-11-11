@@ -12,6 +12,10 @@ export { appGalleryConfiguration } from './appgallery/appgallery-config.js';
 export { APPGALLERY_RULES, APPGALLERY_RULE_VERSION, appGalleryRule, queryAppGalleryRules } from './appgallery/appgallery-rules.js';
 export { appGalleryPath, appGalleryImageHeader } from './appgallery/appgallery-reader.js';
 export type { AppGalleryCheckInput, AppGalleryAnalysisInput, AppGalleryData, AppGalleryModelTransport } from './appgallery/appgallery-types.js';
+export { design, DESIGN_RULES, DESIGN_RULE_VERSION } from './design/design.js';
+export type { DesignInput, DesignMode, DesignDevice, DesignData, DesignProfile, DesignContract, DesignAudit } from './design/design-types.js';
+export { assets } from './assets/assets.js';
+export type { PosterInput, PosterPreset, PosterTheme, PosterDevice, PosterRatio, PosterSpec, PosterLogo, PosterVariant, AssetsData } from './assets/assets-types.js';
 export { projectTaskReport, attachTaskReport, attachTaskSpec, finalizeTask, projectCoverageReport, createTaskSpec, taskSpecHash,
   type CoverageReportInput, type TaskSpecInput } from './task-spec.js';
 export { govern, analyzeGovernance, governanceOperations, governanceTitles,

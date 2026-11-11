@@ -202,6 +202,16 @@ class RunProgressPanel(private val kind: String, private val stop: () -> Unit,
             "执行审核子检查" to "配置、资源与源码事实",
             "整理风险与覆盖缺口" to "七个审核维度",
             "生成复核清单" to "保存在本机")
+        "design" -> listOf(
+            WorkbenchKit.text("读取页面与资源", "Read pages and resources") to WorkbenchKit.text("工程事实", "Project facts"),
+            WorkbenchKit.text("检查设计规则", "Check design rules") to WorkbenchKit.text("HarmonyOS 7", "HarmonyOS 7"),
+            WorkbenchKit.text("生成设计合同", "Build design contract") to WorkbenchKit.text("Token 与页面蓝图", "Tokens and page blueprints"),
+            WorkbenchKit.text("整理设计板", "Build design board") to WorkbenchKit.text("本地预览", "Local preview"))
+        "assets" -> listOf(
+            WorkbenchKit.text("读取截图", "Read screenshots") to WorkbenchKit.text("工程内素材", "Project assets"),
+            WorkbenchKit.text("校验规格", "Validate specification") to WorkbenchKit.text("尺寸、格式与文案", "Size, format and copy"),
+            WorkbenchKit.text("生成海报", "Generate posters") to WorkbenchKit.text("SVG / HTML / PNG", "SVG / HTML / PNG"),
+            WorkbenchKit.text("写入 manifest", "Write manifest") to WorkbenchKit.text("本地导出", "Local export"))
         else -> listOf(
             WorkbenchKit.text("读取源码与 SDK 声明", "Read source and SDK declarations") to WorkbenchKit.text("本地", "Local"),
             WorkbenchKit.text("提取公开契约", "Extract public contracts") to WorkbenchKit.text("AST", "AST"),
@@ -214,6 +224,8 @@ class RunProgressPanel(private val kind: String, private val stop: () -> Unit,
             "check" -> WorkbenchKit.text("正在检查代码", "Checking code")
             "fault" -> WorkbenchKit.text("正在分析故障", "Analyzing the fault")
             "appgallery" -> "正在进行上架预检"
+            "design" -> WorkbenchKit.text("正在生成设计审阅", "Generating design review")
+            "assets" -> WorkbenchKit.text("正在生成发布素材", "Generating release assets")
             else -> WorkbenchKit.text("正在生成组件/方法文档", "Generating component/method docs")
         }
         description.text = when (kind) {
@@ -221,6 +233,9 @@ class RunProgressPanel(private val kind: String, private val stop: () -> Unit,
                 "The check runs in the background. Keep reading code; you will be notified when it finishes.")
             "fault" -> WorkbenchKit.text("日志在本机读取，不会自动上传。", "Logs are read locally and are not uploaded automatically.")
             "appgallery" -> "默认仅执行本地检查；语义与实际行为需单独复核。"
+            "design" -> WorkbenchKit.text("设计板来自真实工程与规则；预览不代表真机体验通过。",
+                "The design board uses project facts and rules; preview is not device acceptance.")
+            "assets" -> WorkbenchKit.text("海报在本地生成；不会上传或发布。", "Posters are generated locally; nothing is uploaded or published.")
             else -> WorkbenchKit.text("契约与示例来自当前工程源码；编译状态单独记录。",
                 "Contracts and examples come from the current project; compilation status is separate.")
         }
@@ -258,6 +273,8 @@ class RunProgressPanel(private val kind: String, private val stop: () -> Unit,
                     "check" -> WorkbenchKit.text("检查代码", "Check code")
                     "fault" -> WorkbenchKit.text("分析故障", "Analyze a fault")
                     "appgallery" -> WorkbenchKit.text("上架审核", "AppGallery review")
+                    "design" -> WorkbenchKit.text("设计", "Design")
+                    "assets" -> WorkbenchKit.text("发布素材", "Release assets")
                     else -> WorkbenchKit.text("组件/方法文档", "Component/method docs")
                 }, WorkbenchKit.text("进行中", "In progress")))
             add(WorkbenchKit.gap(6))

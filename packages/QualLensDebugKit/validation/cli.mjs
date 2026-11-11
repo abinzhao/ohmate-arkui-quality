@@ -115,6 +115,42 @@ test('CLI review rules work offline and explicit AI without an active model reta
     assert.match(text.stdout, /build-profile\.json5.*ENOENT/);
   } finally { await env.close(); }
 });
+test('CLI design and release assets use the same analysis worker and export reviewable artifacts', async () => {
+  const env = await environment();
+  try {
+    const project = path.join(env.root, 'design-project');
+    const write = async (relative, content) => {
+      const target = path.join(project, relative); await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.writeFile(target, content);
+    };
+    const json = value => JSON.stringify(value, null, 2);
+    await write('build-profile.json5', json({ app: { products: [{ name: 'default', targetSdkVersion: '26', compatibleSdkVersion: '20' }] },
+      modules: [{ name: 'entry', srcPath: './entry', targets: [{ name: 'default', applyToProducts: ['default'] }] }] }));
+    await write('oh-package.json5', json({ name: 'design-cli', version: '1.0.0' }));
+    await write('hvigorfile.ts', 'export default { plugins: [] };\n');
+    await write('AppScope/app.json5', json({ app: { bundleName: 'com.example.designcli', label: '$string:app_name' } }));
+    await write('entry/oh-package.json5', json({ name: 'entry', version: '1.0.0' }));
+    await write('entry/src/main/module.json5', json({ module: { name: 'entry', type: 'entry', deviceTypes: ['phone'], pages: '$profile:main_pages' } }));
+    await write('entry/src/main/resources/base/profile/main_pages.json', json({ src: ['pages/Index'] }));
+    await write('entry/src/main/resources/base/element/string.json', json({ string: [{ name: 'app_name', value: 'Design CLI' }] }));
+    await write('entry/src/main/ets/pages/Index.ets', `@Entry\n@ComponentV2\nstruct Index { build() { Column() { Text('Hello') } } }\n`);
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+    await fs.writeFile(path.join(project, 'shot.png'), png);
+    const design = await env.command(['design', 'audit', '--project', project, '--output', 'design-out', '--format', 'json']);
+    assert.equal(design.code, 0);
+    assert.equal(design.value.data.taskType, 'design');
+    assert.ok((await fs.stat(path.join(project, 'design-out/design-contract.md'))).size);
+    assert.ok((await fs.stat(path.join(project, 'design-out/design-board.html'))).size);
+    const assets = await env.command(['assets', 'poster', '--project', project, '--preset', 'promo', '--shots', 'shot.png',
+      '--title', 'Clear quality', '--subtitle', 'Local evidence for HarmonyOS', '--ratios', '1:1', '--theme', 'light',
+      '--output', 'assets-out', '--format', 'json']);
+    assert.ok([0, 2].includes(assets.code));
+    assert.ok((await fs.stat(path.join(project, 'assets-out/poster-manifest.json'))).size);
+    assert.ok((await fs.stat(path.join(project, 'assets-out/promo-1x1-light.svg'))).size);
+    assert.ok((await fs.stat(path.join(project, 'assets-out/promo-1x1-light.html'))).size);
+    if (process.platform === 'darwin') assert.equal(assets.code, 0, 'macOS sips must produce PNG');
+  } finally { await env.close(); }
+});
 test('CLI review never selects a saved inactive model and preserves active model reasoning and configuration revision', async () => {
   const requests = [];
   const server = createServer(async (req, res) => {

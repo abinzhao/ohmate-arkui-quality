@@ -10,11 +10,13 @@ QualLens (质镜) is a local-first quality toolchain for HarmonyOS ArkUI develop
 |---|---|
 | ArkUI static scan | 5 dimensions and 35 rules using real ETS AST and SDK declarations, with locations, rationale, and manual remediation guidance |
 | Component docs and examples | HTML, Markdown, JSON, static site, and examples verified by real compilation |
+| Design review and generation | Project-derived HarmonyOS design contract, tokens, page blueprints, review board, and design findings |
 | Crash analysis | JS/Native/Freeze facts linked to rules and source; returns incomplete when evidence is missing instead of fabricating findings |
 | Deep analysis | SourceMap, Freeze wait chain, FD, Heap cluster/version comparison, hitrace frame analysis |
 | Quality governance | Impact, tests, privacy, size, dependencies, accessibility, resource lifecycle, and power |
 | Knowledge | Hashed offline references and 141 fault rules with source lookup and hash verification |
-| Debug Kit | Environments and flags, Mock rules, network, logs, storage, ArkWeb, component inspection, performance, memory |
+| Release assets | AppGallery or promotional posters from screenshots and copy, with SVG/HTML/PNG, validation, and manifest |
+| Debug Kit | Environments and flags, Mock rules, network, logs, storage, ArkWeb, component inspection, performance, memory, and design evidence |
 | Task contract | Shared `TaskSpec` and `TaskReport` across IDE, CLI, and diagnostics |
 
 Static risks, Heap growth, and frame time cannot prove a business root cause on their own. Automated edits are limited to `safe-local` Quick Fix for deterministic rules—no cross-file fixes, semantic diff, or state-management migration.
@@ -27,7 +29,7 @@ Static risks, Heap growth, and frame time cannot prove a business root cause on 
 - **Unified task contract**: task inputs record scope, origin, configuration, and source identity; reports always expose status, coverage, findings, evidence, verification, and gaps.
 - **Bounded resources**: scanning, logs, Heap, Trace, knowledge reads, and model context are size-, count-, and time-bounded; truncation is marked incomplete.
 - **Minimal edit**: diagnosis and manual guidance by default; `safe-local` fixes touch only the current file, support preview/undo, and reject changed source.
-- **Non-goals**: no UI generation, cross-file auto-fix, or state-management migration; static risks or fixtures are never presented as business root causes or independent evaluation results.
+- **Non-goals**: no cross-file auto-fix or state-management migration. Design boards and poster previews are never presented as device acceptance, store approval, or business root causes.
 
 ## Install
 

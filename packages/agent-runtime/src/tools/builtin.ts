@@ -98,6 +98,27 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
     compact.report = projectTaskReport(compact);
     return { ...completeness(compact, compact), artifacts, truncated: true };
   });
+  add('design.run', '审阅或生成 HarmonyOS 设计合同、页面蓝图、Token 与设计发现；预览不等于真机验收', {
+    mode: { enum: ['audit', 'brief', 'generate'] }, product: stringSchema(200), brief: { type: 'string', maxLength: 16000 },
+    targetUsers: { type: 'string', maxLength: 2000 }, pages: { type: 'array', maxItems: 64, items: stringSchema(1024) },
+    devices: { type: 'array', maxItems: 6, items: { enum: ['phone', 'foldable', 'tablet', 'pc', 'wearable', 'tv'] } },
+    locale: { enum: ['zh-CN', 'en'] }, brand: { type: 'object', additionalProperties: false,
+      properties: { accent: stringSchema(9), surface: stringSchema(9), text: stringSchema(9), fontFamily: stringSchema(200) } }
+  }, [], async (args, signal) => {
+    const run = await analyze('design', { ...args, projectRoot: input.projectRoot, product: input.product ?? args.product }, signal);
+    return completeness(run, run);
+  });
+  add('assets.generate', '生成 AppGallery 或宣传海报规格、SVG/HTML 预览与 manifest；不把预览当作商店审核通过', {
+    preset: { enum: ['appgallery', 'promo'] }, shots: { type: 'array', maxItems: 20, items: stringSchema(1024) },
+    title: { type: 'string', maxLength: 400 }, subtitle: { type: 'string', maxLength: 1200 }, cta: { type: 'string', maxLength: 200 },
+    theme: { enum: ['light', 'dark', 'both'] }, devices: { type: 'array', maxItems: 3, items: { enum: ['phone', 'tablet', 'pc'] } },
+    ratios: { type: 'array', maxItems: 5, items: { enum: ['1:1', '4:5', '9:16', '16:9', '3:2'] } },
+    locale: { enum: ['zh-CN', 'en'] }, brand: { type: 'object', additionalProperties: false,
+      properties: { accent: stringSchema(9), surface: stringSchema(9), text: stringSchema(9), fontFamily: stringSchema(200), logo: stringSchema(1024) } }
+  }, [], async (args, signal) => {
+    const run = await analyze('assets', { ...args, projectRoot: input.projectRoot }, signal);
+    return completeness(run, run);
+  }, 240000);
   add('source.read', '读取非敏感源码行', { path: stringSchema(1024),
     startLine: { type: 'integer', minimum: 1 }, endLine: { type: 'integer', minimum: 1 } }, ['path'], async args => {
     const start = Number(args.startLine ?? 1), end = Number(args.endLine ?? start + 119);

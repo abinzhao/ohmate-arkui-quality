@@ -123,56 +123,83 @@ public class HostToolsCheck {
         var controller = ui(() -> field(root(), "controller"));
         ui(() -> { controller.getClass().getMethod("showDocuments").invoke(controller); return null; });
         await("documents page", () -> named(root(), "quallens.docs-scroll", true) != null);
-        String generate = ui(() -> named(root(), "quallens.docs-generate-empty", true) != null
-            ? "quallens.docs-generate-empty" : "quallens.docs-generate");
+        String generate = "quallens.docs-generate";
         Object previous = ui(HostToolsCheck::newest);
-        click(generate);
-        await("docs task", () -> newest() != previous);
-        Object task = ui(HostToolsCheck::newest);
-        await("docs terminal", () -> !Set.of("queued", "running").contains(status(task)));
-        check(Set.of("completed", "incomplete").contains(status(task)), "docs generation: " + status(task));
-        await("docs catalog", () -> {
-            var list = named(root(), "quallens.docs-list", true);
-            return list instanceof Container container && container.getComponentCount() > 0;
-        });
-        var state = ui(() -> field(controller, "state"));
-        var run = ui(() -> (com.google.gson.JsonObject) state.getClass().getMethod("getReport").invoke(state));
-        check(run != null && "docs".equals(run.get("taskType").getAsString()), "current docs report");
-        var data = run.getAsJsonObject("data");
-        String id = null, relative = null;
-        for (var element : data.getAsJsonArray("examples")) {
-            var sample = element.getAsJsonObject();
-            if (!Set.of("unverified", "passed").contains(sample.get("status").getAsString()) ||
-                !sample.has("text") || sample.get("text").getAsString().isBlank()) continue;
-            String symbolId = sample.get("symbolId").getAsString(), file = sample.get("file").getAsString();
-            for (var symbol : data.getAsJsonArray("symbols")) {
-                var value = symbol.getAsJsonObject();
-                if (symbolId.equals(value.get("id").getAsString()) &&
-                    Set.of("component", "function", "method").contains(value.get("kind").getAsString()) &&
-                    !Files.exists(projectPath.resolve(file))) { id = symbolId; relative = file; break; }
+        Path examples = projectPath.resolve("entry/src/main/ets/quallens_examples");
+        Path staleBeforeGenerate = examples.resolve("QualLens_deadbeefcafe.ets");
+        Path userExample = examples.resolve("keep-user-note.ets");
+        String id = null, relative = null, expectedText = null;
+        com.google.gson.JsonObject run = null;
+        com.google.gson.JsonObject data = null;
+        try {
+            Files.createDirectories(examples);
+            Files.writeString(staleBeforeGenerate, "// stale managed example\n");
+            Files.writeString(userExample, "// user-owned example\n");
+            click(generate);
+            await("docs task", () -> newest() != previous);
+            Object task = ui(HostToolsCheck::newest);
+            await("docs terminal", () -> !Set.of("queued", "running").contains(status(task)));
+            check(Set.of("completed", "incomplete").contains(status(task)), "docs generation: " + status(task));
+            check(!Files.exists(staleBeforeGenerate), "regeneration must delete old managed examples");
+            check(Files.exists(userExample), "regeneration must preserve non-QualLens files in the example directory");
+            await("docs catalog", () -> {
+                var list = named(root(), "quallens.docs-list", true);
+                return list instanceof Container container && container.getComponentCount() > 0;
+            });
+            var state = ui(() -> field(controller, "state"));
+            run = ui(() -> (com.google.gson.JsonObject) state.getClass().getMethod("getReport").invoke(state));
+            check(run != null && "docs".equals(run.get("taskType").getAsString()), "current docs report");
+            data = run.getAsJsonObject("data");
+            for (var element : data.getAsJsonArray("examples")) {
+                var sample = element.getAsJsonObject();
+                if (!Set.of("unverified", "passed").contains(sample.get("status").getAsString()) ||
+                    !sample.has("text") || sample.get("text").getAsString().isBlank()) continue;
+                String symbolId = sample.get("symbolId").getAsString(), file = sample.get("file").getAsString();
+                for (var symbol : data.getAsJsonArray("symbols")) {
+                    var value = symbol.getAsJsonObject();
+                    if (symbolId.equals(value.get("id").getAsString()) &&
+                        Set.of("component", "function", "method").contains(value.get("kind").getAsString()) &&
+                        !Files.exists(projectPath.resolve(file))) {
+                        id = symbolId; relative = file; expectedText = sample.get("text").getAsString(); break;
+                    }
+                }
+                if (id != null) break;
             }
-            if (id != null) break;
+            check(id != null && relative != null && expectedText != null, "no unwritten previewable docs example");
+        } finally {
+            Files.deleteIfExists(staleBeforeGenerate);
+            Files.deleteIfExists(userExample);
         }
-        check(id != null && relative != null, "no unwritten previewable docs example");
         String chosen = id;
+        String expected = Objects.requireNonNull(expectedText);
         var docsPanel = ui(() -> field(root(), "docs"));
         var selectedSymbol = data.getAsJsonArray("symbols").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject)
             .filter(value -> chosen.equals(value.get("id").getAsString())).findFirst().orElseThrow();
         ui(() -> { docsPanel.getClass().getMethod("openDetail", com.google.gson.JsonObject.class).invoke(docsPanel, selectedSymbol); return null; });
         await("docs detail preview", () -> named(root(), "quallens.docs-detail-reader", true) != null &&
             named(root(), "quallens.docs-detail-preview", true) instanceof JButton button && button.isEnabled());
+        Path target = projectPath.resolve(relative);
+        // 模拟旧版本或旧报告已经写过的同名示例；预览必须替换而不是报 CONFLICT。
+        Files.createDirectories(target.getParent());
+        Files.writeString(target, "// stale preview example\n");
         click("quallens.docs-detail-preview");
         var documents = ui(() -> field(root(), "docs"));
         var previews = ui(() -> field(controller, "previews"));
         var service = ui(() -> field(controller, "service"));
-        Path target = projectPath.resolve(relative);
         try {
             // 第一次预览：等待受管示例真正写入；旧实现会让当前文档报告在此刻失效。
             long writeDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
-            while (!Files.exists(target)) {
+            while (!Files.exists(target) || !expected.equals(Files.readString(target))) {
                 String pending = previewMessage(documents);
                 check(!pending.contains("STALE"), "preview round 1 stale: " + pending);
-                check(System.nanoTime() < writeDeadline, "preview round 1 did not write the managed example");
+                check(!pending.contains("CONFLICT"), "preview round 1 conflict: " + pending);
+                if (System.nanoTime() >= writeDeadline) {
+                    String actual = Files.exists(target) ? Files.readString(target) : "<missing>";
+                    Files.writeString(outputPath.resolve("preview-round1-expected.ets"), expected);
+                    Files.writeString(outputPath.resolve("preview-round1-actual.ets"), actual);
+                }
+                check(System.nanoTime() < writeDeadline, "preview round 1 did not replace the managed example: expected=" +
+                    expected.length() + " actual=" + (Files.exists(target) ? Files.size(target) : -1) + " message=" + pending);
                 Thread.sleep(100);
             }
             check(!previewMessage(documents).contains("STALE"), "preview round 1 stale: " + previewMessage(documents));
@@ -228,6 +255,7 @@ public class HostToolsCheck {
             screenshot("docs-preview");
         } finally {
             try { cancelPreview(previews, documents); } catch (Exception ignored) { }
+            if (Files.exists(target)) Files.copy(target, outputPath.resolve("docs-preview-last-example.ets"), StandardCopyOption.REPLACE_EXISTING);
             Files.deleteIfExists(target);
             var parent = target.getParent();
             try {
@@ -651,16 +679,16 @@ public class HostToolsCheck {
         var docsPanel = ui(() -> field(root(), "docs"));
         var docsRun = ui(() -> (com.google.gson.JsonObject) field(docsPanel, "run"));
         boolean hasSite = hasPreviewableSite(docsRun);
-        check(named(root(), "quallens.docs-full", false) instanceof JButton fullButton &&
-            fullButton.isEnabled() == hasSite, "full site preview must follow site availability: hasSite=" + hasSite +
-            " enabled=" + ((JButton) named(root(), "quallens.docs-full", false)).isEnabled() + " run=" + docsRun);
+        check(named(root(), "quallens.docs-site", false) instanceof JButton siteButton &&
+            siteButton.isEnabled() == hasSite, "static site preview must follow site availability: hasSite=" + hasSite +
+            " enabled=" + ((JButton) named(root(), "quallens.docs-site", false)).isEnabled() + " run=" + docsRun);
         check(named(root(), "quallens.docs-export", false) instanceof JButton exportButton &&
             exportButton.isEnabled() == (docsRun != null), "site/JSON export must follow report availability");
         check(named(root(), "quallens.document-scroll", true) == null, "full docs must not open a second page");
         screenshot("documents-unified");
         passed.add("documents: one unified component/method page; full site is an in-page preview action");
 
-        boolean zh = ui(() -> ((JButton) named(root(), "quallens.docs-generate", false)).getText().contains("生成"));
+        boolean zh = ui(() -> String.valueOf(((JButton) named(root(), "quallens.docs-generate", false)).getToolTipText()).contains("生成"));
         String tools = zh ? "分析与工具" : "Analysis & tools";
         var menu = openOptions(tools);
         var labels = ui(() -> {
@@ -883,8 +911,8 @@ public class HostToolsCheck {
         var run = ui(() -> (com.google.gson.JsonObject) state.getClass().getMethod("getReport").invoke(state));
         check(run != null && run.get("taskType").getAsString().equals("docs"), "current generated report");
         var data = run.getAsJsonObject("data");
-        check(named(root(), "quallens.docs-full", false) instanceof JButton fullButton &&
-            fullButton.isEnabled() == hasPreviewableSite(run), "full site preview must follow generated site availability");
+        check(named(root(), "quallens.docs-site", false) instanceof JButton siteButton &&
+            siteButton.isEnabled() == hasPreviewableSite(run), "static site preview must follow generated site availability");
         var clipboard = com.intellij.openapi.ide.CopyPasteManager.getInstance();
         var priorClipboard = ui(clipboard::getContents);
         for (String kind : new String[]{"component", "function"}) {
@@ -898,15 +926,22 @@ public class HostToolsCheck {
             String id = symbol.get("id").getAsString();
             var sample = data.getAsJsonArray("examples").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject)
                 .filter(e -> id.equals(e.get("symbolId").getAsString())).findFirst().orElseThrow();
-            click("quallens.docs-kind-" + kind);
+            ui(() -> {
+                ((JComboBox<?>) named(root(), "quallens.docs-kind-filter", true)).setSelectedItem(kind);
+                return null;
+            });
             ui(() -> {
                 check(named(root(), "quallens.docs-copy-" + id, true) instanceof JButton, "real row copy button for " + kind);
                 check(named(root(), "quallens.docs-preview-" + id, true) instanceof JButton, "real row preview button for " + kind);
                 var search = (JTextField) named(root(), "quallens.docs-search", true);
                 search.setText("no-matching-catalog-481516");
-                check(((Container) named(root(), "quallens.docs-list", true)).getComponentCount() == 0, "search filters the primary catalog");
-                search.setText(symbol.get("name").getAsString()); return null;
+                return null;
             });
+            await("search filters the primary catalog", () ->
+                ((Container) named(root(), "quallens.docs-list", true)).getComponentCount() == 0);
+            ui(() -> { ((JTextField) named(root(), "quallens.docs-search", true)).setText(symbol.get("name").getAsString()); return null; });
+            await("search restores the selected contract", () ->
+                named(root(), "quallens.docs-copy-" + id, true) instanceof JButton);
             try {
                 click("quallens.docs-copy-" + id);
                 check(ui(() -> sample.get("text").getAsString().equals(clipboard.getContents(java.awt.datatransfer.DataFlavor.stringFlavor))),
@@ -957,7 +992,7 @@ public class HostToolsCheck {
             awaitFor("catalog restored after preview", 30, () -> named(root(), "quallens.docs-search", true) != null);
             ui(() -> { ((JTextField) named(root(), "quallens.docs-search", true)).setText(""); return null; });
         }
-        click("quallens.docs-kind-all");
+        ui(() -> { ((JComboBox<?>) named(root(), "quallens.docs-kind-filter", true)).setSelectedItem("all"); return null; });
         screenshot("catalog-actions");
         passed.add("catalog: component/method type filters, live search, real preview/copy buttons, exact generated clipboard examples");
         if (!render) passed.add("UNVERIFIED: native Previewer rendering excluded from UI scope; strict appgallery mode retains its render assertions");

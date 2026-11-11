@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import { stableHash, type Evidence, type Finding, type QualityRun, type RunStatus, type TaskArtifact, type TaskCoverage, type TaskCoverageSummary, type TaskGap, type TaskInputRef, type TaskReport, type TaskReportKind, type TaskSpec } from '@quallens/contracts';
 import type { AppGalleryData } from './appgallery/appgallery-types.js';
+import type { DesignData } from './design/design-types.js';
+import type { AssetsData } from './assets/assets-types.js';
 
 interface ScanData {
   scanScope?: string;
@@ -84,12 +86,51 @@ function docsCoverage(run: QualityRun, data: DocsData): TaskCoverage[] {
       missing: data.html ? [] : ['没有生成 HTML'] }
   ];
 }
+function designCoverage(run: QualityRun, data: DesignData): TaskCoverage[] {
+  const pages = data.contract?.pages ?? [];
+  const dimensions = data.audit?.dimensions ?? [];
+  return [
+    { id: 'pages', label: '页面与组件', status: pages.length ? 'checked' : 'missing', checkedFiles: pages.length,
+      totalFiles: pages.length, missing: pages.length ? [] : ['没有读取到页面或入口组件'] },
+    ...dimensions.map(dimension => ({ id: `design-${dimension.id}`, label: dimension.title, status: dimension.status,
+      findingIds: dimension.findingIds, missing: dimension.missing })),
+    { id: 'handoff', label: '设计交接', status: data.html && data.markdown ? 'checked' : 'missing',
+      missing: data.html && data.markdown ? [] : ['没有生成设计交接产物'] }
+  ];
+}
+function assetsCoverage(run: QualityRun, data: AssetsData): TaskCoverage[] {
+  const validation = data.validation;
+  return [
+    { id: 'poster-spec', label: '海报规格', status: data.spec ? 'checked' : 'missing', missing: data.spec ? [] : ['没有海报规格'] },
+    { id: 'variants', label: '输出变体', status: data.variants?.length ? 'checked' : 'missing', checkedFiles: data.variants?.length ?? 0,
+      totalFiles: data.variants?.length ?? 0, missing: data.variants?.length ? [] : ['没有输出变体'] },
+    { id: 'validation', label: '素材校验', status: validation?.dimensions === 'failed' || validation?.shotFormat === 'failed' ? 'partial' : 'checked',
+      missing: validation?.missing ?? [] }
+  ];
+}
 function generalCoverage(run: QualityRun, data: Record<string, unknown> | undefined): TaskCoverage[] {
   const status = run.status === 'completed' ? 'checked' : run.status === 'cancelled' ? 'skipped' : 'partial';
   return [{ id: 'input', label: run.taskType, status, checkedFiles: run.scope.length,
     totalFiles: run.scope.length, findingIds: run.findings.map(finding => finding.id), missing: run.missing }];
 }
 function artifacts(run: QualityRun, data: Record<string, unknown> | undefined): TaskArtifact[] {
+  if (run.taskType === 'design') {
+    const items: TaskArtifact[] = [];
+    for (const [key, role, contentType] of [['markdown', 'design', 'text/markdown'], ['html', 'design', 'text/html'],
+      ['json', 'manifest', 'application/json'], ['svg', 'design', 'image/svg+xml']] as const)
+      if (typeof data?.[key] === 'string' && data[key]) items.push({ id: `design-${key}`, role, contentType, contentHash: stableHash(data[key]) });
+    return items;
+  }
+  if (run.taskType === 'assets') {
+    const items: TaskArtifact[] = [{ id: 'assets-manifest', role: 'manifest', contentType: 'application/json',
+      contentHash: stableHash((data as unknown as AssetsData)?.manifest ?? '') }];
+    for (const [key, role, contentType] of [['html', 'poster', 'text/html'], ['json', 'manifest', 'application/json'],
+      ['markdown', 'documentation', 'text/markdown']] as const)
+      if (typeof data?.[key] === 'string' && data[key]) items.push({ id: `assets-${key}`, role, contentType, contentHash: stableHash(data[key]) });
+    for (const variant of (data as unknown as AssetsData)?.variants ?? []) items.push({ id: `poster-${variant.id}`,
+      role: 'poster', contentType: 'image/svg+xml', contentHash: stableHash(variant.svg) });
+    return items;
+  }
   if (run.taskType !== 'docs') return [];
   const items: TaskArtifact[] = [];
   for (const [key, role, contentType] of [
@@ -113,6 +154,8 @@ function gapsOf(run: QualityRun): TaskGap[] {
   return gaps;
 }
 function summaryOf(run: QualityRun, data: Record<string, unknown> | undefined): string {
+  if (run.taskType === 'design') return (data as unknown as DesignData)?.summary ?? `设计 · ${run.status}`;
+  if (run.taskType === 'assets') return (data as unknown as AssetsData)?.summary ?? `发布素材 · ${run.status}`;
   if (run.taskType === 'appgallery' && data?.summary) {
     const s = data.summary as AppGalleryData['summary'];
     return s.triggeredRules === undefined ? `上架审核 · 阻断 ${s.blockers} / 高风险 ${s.high} / 待人工 ${s.manual} / 缺口 ${s.gaps}` :
@@ -134,6 +177,8 @@ export function projectTaskReport(run: QualityRun): TaskReport {
     run.taskType === 'docs' ? docsCoverage(run, data as DocsData) :
     run.taskType === 'appgallery' ? ((data as unknown as AppGalleryData).dimensions ?? []).map(d => ({
       id: d.id, label: d.title, status: d.status, findingIds: d.findingIds, missing: d.missing, metrics: d.metrics })) :
+    run.taskType === 'design' ? designCoverage(run, data as unknown as DesignData) :
+    run.taskType === 'assets' ? assetsCoverage(run, data as unknown as AssetsData) :
     generalCoverage(run, data);
   return {
     schemaVersion: 'quallens.task-report/1.0',

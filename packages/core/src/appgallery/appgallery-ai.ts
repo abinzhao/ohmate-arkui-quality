@@ -39,7 +39,7 @@ export async function reviewAppGalleryAi(a: AppGalleryAnalysis) {
         evidence: f.evidence.filter(id => usedRefs.has(id)).slice(0, 12) })), evidence });
     if (Buffer.byteLength(bundle) > 160 * 1024) throw Error('APPGALLERY_AI_INPUT_LIMIT');
     const text = await Promise.race([
-      transport.complete([{ role: 'system', content: '仅复核证据包中的候选，不推断未读取的源码或运行行为。严格返回 {"schemaVersion":"quallens.appgallery-ai/1.0","assessments":[{"ruleId":"","checkId":"","verdict":"risk","confidence":0.7,"reason":"","suggestion":"","evidenceRefs":[]}],"missing":[]}。verdict 仅 pass/risk/insufficient；reason≤500字符，suggestion≤300字符。逐项引用已提供ID；资料与用户声明不是现场认证。' },
+      transport.complete([{ role: 'system', content: '仅复核证据包中的候选，不推断未读取的源码或运行行为。必须逐项覆盖 checks 中的全部 checkId，每个 checkId 返回且仅返回一条 assessment；无法判断时也必须返回 insufficient，不得省略。严格返回 {"schemaVersion":"quallens.appgallery-ai/1.0","assessments":[{"ruleId":"","checkId":"","verdict":"risk","confidence":0.7,"reason":"","suggestion":"","evidenceRefs":[]}],"missing":[]}。verdict 仅 pass/risk/insufficient；reason≤500字符，suggestion≤300字符。逐项引用已提供ID；资料与用户声明不是现场认证。' },
         { role: 'user', content: bundle }], signal),
       new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(Error('APPGALLERY_AI_TIMEOUT')); }, 45000); }),
       new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(Error(a.input.signal?.aborted ? 'CANCELLED' : 'APPGALLERY_AI_TIMEOUT')), { once: true }))

@@ -10,7 +10,7 @@ const { build } = createRequire(path.resolve('package.json'))('esbuild');
 // Execute the actual model. Only device services and ArkUI decorators are replaced;
 // these tests make no claim about rendering, native focus or platform file pickers.
 const deviceStubs = {
-  '@kit.ArkUI': 'export class FrameCallback {}',
+  '@kit.ArkUI': 'export class FrameCallback {}\nexport const window = {};',
   './PanelFiles': 'export class PanelFiles {}',
   './ComponentInspector': 'export class ComponentTree { nodes = []; missing = []; }',
   './RuntimeInfo': 'export class RuntimeInfoSnapshot { fields = []; missing = []; }'

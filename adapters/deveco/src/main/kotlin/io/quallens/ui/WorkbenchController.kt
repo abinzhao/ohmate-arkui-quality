@@ -22,6 +22,7 @@ import io.quallens.bridge.Protocol
 import io.quallens.service.*
 import java.awt.datatransfer.StringSelection
 import java.nio.file.Path
+import java.nio.file.Files
 import java.util.IdentityHashMap
 import java.util.LinkedHashMap
 import java.util.concurrent.Future
@@ -116,6 +117,7 @@ class WorkbenchController(private val project: Project) : Disposable {
             "check" -> openCheckForm()
             "fault" -> openFaultForm()
             "appgallery" -> openAppGalleryForm()
+            "design" -> openDesignForm()
             "docs" -> showDocuments()
             "runtime" -> { panel.showPage("runtime"); refresh(); refreshRuntimeDevices() }
             "deep", "governance" -> {
@@ -143,6 +145,33 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun startAppGallery(input: JsonObject) = safe {
         launch("appgallery") { service.runTask(WorkbenchText.text("上架审核", "AppGallery review"), "appgallery", input) }
     }
+    fun openDesignForm() {
+        if (!leaveSettings()) return
+        panel.designForm.update(QualLensPreferences.get(project).state.product)
+        panel.showPage("design-form"); refresh()
+    }
+    fun startDesign(input: JsonObject) = safe {
+        launch("design") { service.runTask(WorkbenchText.text("设计审阅", "Design review"), "design", input) }
+    }
+    fun openAssetsFormFromAppGallery() = safe {
+        val task = state.selectedTask ?: error("请选择当前上架审核结果")
+        require(task.type == "appgallery") { "发布素材需要从上架审核结果进入" }
+        val root = Path.of(project.basePath ?: error("工程路径不可用"))
+        val screenshots = task.appGalleryInput?.getAsJsonArray("screenshots")?.flatMap { element ->
+            val relative = element.asString
+            val target = root.resolve(relative).normalize()
+            if (!target.startsWith(root) || Files.isSymbolicLink(target)) emptyList()
+            else if (Files.isDirectory(target)) Files.list(target).use { entries ->
+                entries.filter { file -> !Files.isSymbolicLink(file) && file.fileName.toString().lowercase().matches(Regex(".+\\.(png|jpe?g)")) }
+                    .limit(20).map { root.relativize(it).toString().replace('\\', '/') }.toList()
+            } else listOf(relative)
+        }.orEmpty().distinct().take(20)
+        panel.assetsForm.prefill(screenshots)
+        panel.showPage("assets-form"); refresh()
+    }
+    fun startAssets(input: JsonObject) = safe {
+        launch("assets") { service.runTask(WorkbenchText.text("发布素材", "Release assets"), "assets", input) }
+    }
     fun selectTask(task: QualityTask) {
         if (!leaveSettings()) return
         runtimePages.cancelRead()
@@ -153,6 +182,8 @@ class WorkbenchController(private val project: Project) : Disposable {
         "scan", "governance" -> "check"
         "crash" -> "fault"
             "appgallery" -> "appgallery"
+        "design" -> "design"
+        "assets" -> "assets"
         "docs" -> "docs"
         else -> null
     }
@@ -162,6 +193,8 @@ class WorkbenchController(private val project: Project) : Disposable {
             "check" -> if (running) "check-running" else "check-result"
             "fault" -> if (running) "fault-running" else "fault-result"
             "appgallery" -> if (running) "appgallery-running" else "appgallery-result"
+            "design" -> if (running) "design-running" else "design-result"
+            "assets" -> if (running) "assets-running" else "assets-result"
             "docs" -> if (running) "docs-running" else "docs"
             else -> "result"
         }
@@ -315,7 +348,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         panel.showPage("docs")
         refresh()
     }
-    fun startDocs() = safe { launch("docs") { service.generateDocs() } }
+    fun startDocs() = safe { launch("docs") { service.generateDocs(regenerateExamples = true) } }
     fun previewComponentFromReport(run: JsonObject, id: String) = previews.component(run, id)
     fun copyText(text: String) {
         if (text.isNotBlank()) CopyPasteManager.getInstance().setContents(StringSelection(text))
@@ -931,13 +964,14 @@ class WorkbenchController(private val project: Project) : Disposable {
     private fun dispatch(action: String) {
         when (action) {
             "appgallery" -> openAppGalleryForm()
+            "design" -> openDesignForm()
             "scan-current" -> {
                 val ref = reference ?: captureFile()
                 require(ref.file.extension in setOf("ets", "ts")) { "当前文件扫描支持 .ets / .ts；请重新选择文件" }
                 launch("check") { validateFile(ref); service.scanFiles(listOf(ref.file), false) }
             }
             "scan-project" -> launch("check") { service.scanProject() }
-            "docs" -> launch("docs") { service.generateDocs() }
+            "docs" -> launch("docs") { service.generateDocs(regenerateExamples = true) }
             "context" -> launch { service.inspectContext() }
             "integration" -> launch { service.previewIntegration() }
             "build" -> launch { service.buildProject() }
@@ -1023,6 +1057,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         item("改进候选", "quallens.more-evolution") { settingsTool("evolution") }
         item("历史报告", "quallens.more-history") { showHistory() }
         item("组件/方法文档", "quallens.more-documents") { showDocuments() }
+        item("设计", "quallens.more-design") { openDesignForm() }
         item("知识库", "quallens.more-knowledge") { settingsTool("knowledge") }
         item("设置", "quallens.more-settings") { showSettings() }
         group("工程接入")
@@ -1173,6 +1208,16 @@ class WorkbenchController(private val project: Project) : Disposable {
             else -> arrayOf("json", "md")
         })
     }
+    fun exportDesign() = safe {
+        val run = state.report ?: error("没有可导出的设计结果")
+        require(run.get("taskType")?.asString == "design") { "当前结果不是设计任务" }
+        exporter.exportDesign(run)
+    }
+    fun exportAssets() = safe {
+        val run = state.report ?: error("没有可导出的发布素材")
+        require(run.get("taskType")?.asString == "assets") { "当前结果不是发布素材任务" }
+        exporter.exportAssets(run)
+    }
     /** 文档页导出静态站点、机器清单与 Markdown，三者来自同一份文档报告。 */
     fun exportDocuments(run: JsonObject) = safe { exporter.exportDocuments(run) }
     private fun exportBundle() {
@@ -1242,6 +1287,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         if (panel.page == "check-form") panel.updateCheckForm(checkScope, unsavedCount(), changedFiles().size)
         if (panel.page == "fault-form") panel.updateFaultForm(faultPath, faultKind, faultSize, aiConfigured())
         if (panel.page == "appgallery-form") panel.appGalleryForm.update(options.activeModel() != null, service.uiState().aiAssist)
+        if (panel.page == "design-form") panel.designForm.update(options.product)
         if (panel.page == "settings") panel.updateSettingsGeneral(options, sdkLabel(), service.projectContext != null,
             service.uiState(), project.name)
         if (panel.page == "runtime") panel.updateRuntime(project.name, bundleName(), options.buildMode)
@@ -1273,6 +1319,8 @@ class WorkbenchController(private val project: Project) : Disposable {
                     "fault" -> panel.faultRunning.update(task)
                     "docs" -> panel.docsRunning.update(task)
                     "appgallery" -> panel.appGalleryRunning.update(task)
+                    "design" -> panel.designRunning.update(task)
+                    "assets" -> panel.assetsRunning.update(task)
                 }
             }
         }
@@ -1284,6 +1332,8 @@ class WorkbenchController(private val project: Project) : Disposable {
                 "appgallery" -> panel.appGalleryResult.setReport(state.selectedTask, null)
                 "crash" -> panel.updateFaultReport(state.selectedTask, null, faultWarnings[state.selectedTask].orEmpty())
                 "docs" -> panel.updateDocsReport(state.selectedTask, null)
+                "design" -> panel.updateDesignReport(state.selectedTask, null)
+                "assets" -> panel.updateAssetsReport(state.selectedTask, null)
             }
         }
         if (projected === report) return
@@ -1301,6 +1351,8 @@ class WorkbenchController(private val project: Project) : Disposable {
                         "crash" -> panel.updateFaultReport(task, view, faultWarnings[task].orEmpty())
                         "docs" -> panel.updateDocsReport(task, view)
                         "appgallery" -> panel.appGalleryResult.setReport(task, view)
+                        "design" -> panel.updateDesignReport(task, view)
+                        "assets" -> panel.updateAssetsReport(task, view)
                     }
                     panel.updateTitle(task)
                 }

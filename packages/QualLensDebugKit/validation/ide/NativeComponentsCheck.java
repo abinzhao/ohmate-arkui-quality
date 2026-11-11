@@ -1,6 +1,8 @@
 import io.quallens.ui.*;
 import io.quallens.service.QualLensPreferences;
 import io.quallens.service.QualityTask;
+import io.quallens.service.ResultBundleExporter;
+import io.quallens.service.ResultBundleKind;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
@@ -50,6 +52,31 @@ public class NativeComponentsCheck {
         }
         return null;
     }
+    static java.awt.image.BufferedImage paint(JComponent component) {
+        var size = component.getPreferredSize();
+        component.setSize(size);
+        component.doLayout();
+        var image = new java.awt.image.BufferedImage(Math.max(1, size.width), Math.max(1, size.height),
+            java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        var graphics = image.createGraphics();
+        try { component.paint(graphics); } finally { graphics.dispose(); }
+        return image;
+    }
+    static boolean hasVisiblePixels(java.awt.image.BufferedImage image) {
+        for (int y = 0; y < image.getHeight(); y += Math.max(1, image.getHeight() / 24))
+            for (int x = 0; x < image.getWidth(); x += Math.max(1, image.getWidth() / 24))
+                if ((image.getRGB(x, y) >>> 24) != 0) return true;
+        return false;
+    }
+    static java.nio.file.Path temporaryBundleRoot() {
+        try { return java.nio.file.Files.createTempDirectory("quallens-native-bundle-"); }
+        catch (java.io.IOException error) { throw new RuntimeException(error); }
+    }
+    static void deleteTree(java.nio.file.Path root) {
+        try (var paths = java.nio.file.Files.walk(root)) {
+            paths.sorted(java.util.Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
+        } catch (java.io.IOException error) { throw new RuntimeException(error); }
+    }
     /** 由目标控件反查所在页签并选中；设置页不再暴露按分区 id 定位的公开方法。 */
     static void selectSection(Container root, String componentName) {
         var found = named(root, "quallens.settings-tabs");
@@ -81,26 +108,88 @@ public class NativeComponentsCheck {
             home.update("QualLensDebugKit", "entry", "API 26", "ready", java.util.List.of(recentTask));
             check("QualLensDebugKit".equals(((JTextArea) named(home, "quallens.home-project")).getText()), "home shows the project name");
             check(named(home, "quallens.home-report-recent-scan-1") instanceof AbstractButton, "home shows recent report rows");
-            // 五个主任务与最近报告是固定结构。
-            for (String name : new String[]{"quallens.home-check", "quallens.home-fault", "quallens.home-docs", "quallens.home-runtime", "quallens.home-appgallery"})
+            // 六个主任务与最近报告是固定结构。
+            for (String name : new String[]{"quallens.home-check", "quallens.home-fault", "quallens.home-docs", "quallens.home-design", "quallens.home-runtime", "quallens.home-appgallery"})
                 check(named(home, name) instanceof AbstractButton, "home task entry missing: " + name);
             check(named(home, "quallens.home-scroll") instanceof JScrollPane, "home keeps one scrollable content column");
             check(named(home, "quallens.home-host-hint") != null, "home explains host-owned header and task lifetime");
+            var designForm = new DesignFormPanel(input -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+            check(named(designForm, "quallens.design-brief") instanceof JTextArea, "design form exposes a product brief");
+            check(named(designForm, "quallens.design-start") instanceof AbstractButton, "design form exposes one primary action");
+            var assetsForm = new AssetsFormPanel(input -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+            check(named(assetsForm, "quallens.assets-shots") instanceof JTextArea, "release assets form exposes screenshot paths");
+            check(named(assetsForm, "quallens.assets-logo") instanceof JTextField, "release assets form exposes the project logo path");
+            check(named(assetsForm, "quallens.assets-start") instanceof AbstractButton, "release assets form exposes one primary action");
+            var designRun = com.google.gson.JsonParser.parseString("{\"taskType\":\"design\",\"status\":\"completed\",\"data\":{" +
+                "\"summary\":\"设计生成 · 1 个页面\",\"html\":\"<html><body>board</body></html>\",\"profile\":{\"product\":\"Demo\"," +
+                "\"devices\":[\"phone\"],\"pages\":[{\"title\":\"Index\",\"route\":\"pages/Index\",\"components\":[\"Text\"]}]," +
+                "\"visualSystem\":{\"accent\":\"#4F7CFF\",\"colors\":[{\"name\":\"brand_primary\",\"value\":\"#4F7CFF\"}]}}," +
+                "\"audit\":{\"findings\":[],\"missing\":[],\"dimensions\":[]}}}").getAsJsonObject();
+            var designResult = new DesignResultPanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+            designResult.setReport(null, new ReportView(designRun, java.util.List.of(), "", "", java.util.List.of()));
+            check(named(designResult, "quallens.design-board") instanceof JComponent, "design result exposes the native design board");
+            check(named(designResult, "quallens.design-board").getPreferredSize().height > 0, "design board has measurable content");
+            check(hasVisiblePixels(paint((JComponent) named(designResult, "quallens.design-board"))),
+                "design board paints visible native content");
+            var assetsRun = com.google.gson.JsonParser.parseString("{\"taskType\":\"assets\",\"status\":\"completed\",\"data\":{" +
+                "\"summary\":\"发布素材 · 1 个版本\",\"html\":\"<html><body>poster</body></html>\",\"spec\":{\"title\":\"Demo\"," +
+                "\"subtitle\":\"Local evidence\",\"brand\":{\"accent\":\"#4F7CFF\"},\"logo\":{\"dataUri\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=\"}}," +
+                "\"variants\":[{\"id\":\"phone-light\"," +
+                "\"fileName\":\"poster.svg\",\"width\":1080,\"height\":1920,\"theme\":\"light\"}]," +
+                "\"validation\":{\"dimensions\":\"passed\",\"shotFormat\":\"passed\"}}}").getAsJsonObject();
+            var assetsResult = new AssetsResultPanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+            assetsResult.setReport(null, new ReportView(assetsRun, java.util.List.of(), "", "", java.util.List.of()));
+            check(named(assetsResult, "quallens.assets-preview") instanceof JComponent, "release assets result exposes the native poster board");
+            check(named(assetsResult, "quallens.assets-preview").getPreferredSize().height > 0, "poster board has measurable content");
+            check(hasVisiblePixels(paint((JComponent) named(assetsResult, "quallens.assets-preview"))),
+                "poster board paints visible native content with an embedded logo");
+            var bundleRoot = temporaryBundleRoot();
+            try {
+                var bundleRun = com.google.gson.JsonParser.parseString("{\"runId\":\"design-bundle-1\",\"taskType\":\"design\"," +
+                    "\"status\":\"completed\",\"data\":{\"markdown\":\"# Contract\",\"html\":\"<html><body>Board</body></html>\"," +
+                    "\"json\":\"{\\\"schema\\\":\\\"design\\\"}\",\"svg\":\"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\"></svg>\"}}").getAsJsonObject();
+                check(ResultBundleExporter.INSTANCE.expectedFiles(bundleRun, ResultBundleKind.DESIGN).size() == 4,
+                    "design bundle advertises four reviewable files");
+                var bundle = ResultBundleExporter.INSTANCE.export(bundleRun, bundleRoot, ResultBundleKind.DESIGN);
+                check(bundle.getFiles().size() == 4 && java.nio.file.Files.isRegularFile(bundle.getDirectory().resolve("design-board.html")),
+                    "design bundle writes contract, board, spec and cover into one run directory");
+                var posterRun = com.google.gson.JsonParser.parseString("{\"runId\":\"assets-bundle-1\",\"taskType\":\"assets\"," +
+                    "\"status\":\"completed\",\"data\":{\"manifest\":\"{}\",\"markdown\":\"# Poster\",\"html\":\"<html></html>\"," +
+                    "\"json\":\"{}\",\"variants\":[{\"fileName\":\"promo-1x1-light.svg\",\"svg\":\"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\" width=\\\"8\\\" height=\\\"8\\\"><rect width=\\\"8\\\" height=\\\"8\\\" fill=\\\"#4F7CFF\\\"/></svg>\"," +
+                    "\"html\":\"<html><body>variant</body></html>\"}]}}").getAsJsonObject();
+                var posterFiles = ResultBundleExporter.INSTANCE.expectedFiles(posterRun, ResultBundleKind.ASSETS);
+                check(posterFiles.containsAll(java.util.List.of("poster-manifest.json", "poster.md", "poster.html", "poster-spec.json",
+                    "promo-1x1-light.svg", "promo-1x1-light.html", "promo-1x1-light.png")), "asset bundle advertises all derived files");
+                var posterBundle = ResultBundleExporter.INSTANCE.export(posterRun, bundleRoot, ResultBundleKind.ASSETS);
+                check(java.nio.file.Files.isRegularFile(posterBundle.getDirectory().resolve("promo-1x1-light.svg")) &&
+                    java.nio.file.Files.isRegularFile(posterBundle.getDirectory().resolve("promo-1x1-light.html")),
+                    "asset bundle writes variant SVG and standalone HTML");
+                if (System.getProperty("os.name").toLowerCase().contains("mac"))
+                    check(posterBundle.getMissing().isEmpty() && java.nio.file.Files.isRegularFile(posterBundle.getDirectory().resolve("promo-1x1-light.png")),
+                        "macOS bundle export rasterizes PNG through sips");
+            } finally { deleteTree(bundleRoot); }
             var docs = new DocsPanel(() -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE,
                 (run, id) -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE, text -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+            check("生成".equals(((JButton) named(docs, "quallens.docs-generate")).getToolTipText()) ||
+                "Generate".equals(((JButton) named(docs, "quallens.docs-generate")).getToolTipText()), "empty docs offer Generate");
             var catalogRun = com.google.gson.JsonParser.parseString("{\"taskType\":\"docs\",\"data\":{\"symbols\":[" +
                 "{\"id\":\"card\",\"name\":\"Card\",\"kind\":\"component\",\"file\":\"Card.ets\",\"parameters\":[]}," +
                 "{\"id\":\"format\",\"name\":\"format\",\"kind\":\"function\",\"file\":\"utils.ets\",\"parameters\":[]}]," +
                 "\"examples\":[{\"symbolId\":\"card\",\"status\":\"unverified\",\"text\":\"Card()\"}," +
                 "{\"symbolId\":\"format\",\"status\":\"passed\",\"text\":\"format()\"}]}}").getAsJsonObject();
             docs.setReport(null, new ReportView(catalogRun, java.util.List.of(), "", "", java.util.List.of()));
+            check("重新生成".equals(((JButton) named(docs, "quallens.docs-generate")).getToolTipText()) ||
+                "Regenerate".equals(((JButton) named(docs, "quallens.docs-generate")).getToolTipText()), "generated docs offer Regenerate");
             check(named(docs, "quallens.docs-preview-card") instanceof JButton &&
                 named(docs, "quallens.docs-copy-format") instanceof JButton,
                 "component and method rows expose real preview and copy controls");
-            ((JToggleButton) named(docs, "quallens.docs-kind-function")).doClick(0);
+            check(named(docs, "quallens.docs-description-card") instanceof JLabel &&
+                named(docs, "quallens.docs-row-actions-card") instanceof JPanel,
+                "row description and right-side action group are present");
+            ((JComboBox<?>) named(docs, "quallens.docs-kind-filter")).setSelectedItem("function");
             check(named(docs, "quallens.docs-preview-card") == null &&
                 named(docs, "quallens.docs-preview-format") != null, "type filter shows only methods");
-            ((JToggleButton) named(docs, "quallens.docs-kind-all")).doClick(0);
+            ((JComboBox<?>) named(docs, "quallens.docs-kind-filter")).setSelectedItem("all");
             check(named(docs, "quallens.docs-copy-card") != null, "clearing type filter restores both types");
             var reviewForm = new AppGalleryFormPanel(input -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
             check(!reviewForm.getAiReview().isSelected(), "review does not implicitly enable AI");
@@ -113,7 +202,7 @@ public class NativeComponentsCheck {
             reviewForm.update(false, false);
             check(!reviewForm.getAiReview().isEnabled(), "unselected model cannot trigger AI review");
             var reviewResult = new AppGalleryResultPanel(row -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
-                () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+                () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
             var riskJson = com.google.gson.JsonParser.parseString(
                 "{\"id\":\"privacy-risk\",\"ruleId\":\"AG-PR-02\",\"category\":\"compliance\",\"message\":\"权限缺场景\",\"confidence\":1," +
                 "\"compliance\":{\"dimension\":\"privacy\",\"clause\":\"隐私\",\"detector\":\"static\"}}").getAsJsonObject();
@@ -186,6 +275,8 @@ public class NativeComponentsCheck {
                 () -> { stops.incrementAndGet(); return kotlin.Unit.INSTANCE; },
                 anchor -> { scopes.incrementAndGet(); return kotlin.Unit.INSTANCE; }, anchor -> kotlin.Unit.INSTANCE,
                 () -> kotlin.Unit.INSTANCE);
+            check(named(composer, "quallens.ai") == null,
+                "composer exposes one model dropdown without a duplicate status chip");
             var frame = new JFrame("QualLens Native Components");
             var root = new JPanel(new BorderLayout());
             root.setBackground(WorkbenchStyles.INSTANCE.getCanvas());
@@ -203,7 +294,23 @@ public class NativeComponentsCheck {
                 var options = new QualLensPreferences.Options();
                 composer.update(false, "", options, false, false);
                 check(!composer.getSend().isEnabled(), "empty draft cannot send");
+                var command = composer.getCommand();
+                var placeholder = named(composer, "quallens.placeholder");
+                check(placeholder instanceof JLabel && placeholder.isVisible() &&
+                    !((JLabel) placeholder).getText().isEmpty(),
+                    "empty composer shows its placeholder before any input");
+                String composerSnapshots = System.getenv("QUALLENS_NATIVE_SNAPSHOTS");
+                if (composerSnapshots != null) {
+                    var image = new java.awt.image.BufferedImage(Math.max(1, composer.getWidth()),
+                        Math.max(1, composer.getHeight()), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                    var graphics = image.createGraphics(); composer.printAll(graphics); graphics.dispose();
+                    try { javax.imageio.ImageIO.write(image, "png", java.nio.file.Path.of(composerSnapshots, "composer-empty.png").toFile()); }
+                    catch (java.io.IOException failure) { throw new RuntimeException(failure); }
+                }
+                command.requestFocus();
+                check(placeholder.isVisible(), "empty focused composer keeps its placeholder visible");
                 composer.getCommand().setText("用户问题");
+                check(!placeholder.isVisible(), "composer hides its placeholder after input");
                 composer.choose("/appgallery");
                 check(composer.getCommand().getText().equals("用户问题"), "choosing task preserves typed draft");
                 check(composer.submissionText().equals("/appgallery 用户问题"), "command chip belongs to draft");
@@ -562,7 +669,7 @@ public class NativeComponentsCheck {
                     () -> { navigations.incrementAndGet(); return kotlin.Unit.INSTANCE; });
                 check(!((JButton) named(documents, "quallens.docs-export")).isEnabled(),
                     "empty documents cannot export a missing report");
-                check(!((JButton) named(documents, "quallens.docs-full")).isEnabled(),
+                check(!((JButton) named(documents, "quallens.docs-site")).isEnabled(),
                     "empty documents cannot preview a missing site");
                 var docsRun = com.google.gson.JsonParser.parseString(
                     "{\"taskType\":\"docs\",\"status\":\"completed\",\"inputHash\":\"h\",\"findings\":[],\"evidence\":[],\"missing\":[],\"errors\":[]," +
@@ -579,24 +686,37 @@ public class NativeComponentsCheck {
                 check(export.isEnabled(), "a generated report can export the site and manifest");
                 export.doClick(0);
                 check(exports.get() == 1, "export hands the current report to the shared export flow");
-                var full = (JButton) named(documents, "quallens.docs-full");
-                check(full.isEnabled(), "a generated report can preview the complete site in place");
-                full.doClick(0);
+                var site = (JButton) named(documents, "quallens.docs-site");
+                check(site.isEnabled(), "a generated report can preview the static site in place");
+                site.doClick(0);
                 check(sitePreviews.get() == 1, "full site preview stays in the unified documents page");
                 var scanView = new ReportView(com.google.gson.JsonParser.parseString("{\"taskType\":\"scan\",\"data\":{}}").getAsJsonObject(),
                     java.util.List.of(), "", "", java.util.List.of());
                 documents.setReport(new QualityTask("scan", false, "scan", false), scanView);
                 check(((Container) named(documents, "quallens.docs-list")).getComponentCount() == 2 && export.isEnabled(),
                     "a non-docs report must not erase the existing documents catalog");
-                ((JToggleButton) named(documents, "quallens.docs-kind-function")).doClick(0);
+                ((JComboBox<?>) named(documents, "quallens.docs-kind-filter")).setSelectedItem("function");
                 check(named(documents, "quallens.docs-open-bbbbbbbbbbbbbbbbbbbbbbbb") != null &&
                     named(documents, "quallens.docs-open-aaaaaaaaaaaaaaaaaaaaaaaa") == null, "method filter keeps only methods");
                 ((AbstractButton) named(documents, "quallens.docs-open-bbbbbbbbbbbbbbbbbbbbbbbb")).doClick(0);
                 check("boundedValue".equals(documents.getDetailName()) && navigations.get() == 1,
                     "selecting a contract opens its detail and renames the host title");
                 check(((JButton) named(documents, "quallens.docs-detail-preview")).isEnabled(), "methods also offer native Previewer rendering");
-                check(((JButton) named(documents, "quallens.docs-detail-site")).isEnabled(), "details keep the complete-site preview action");
-                ((JButton) named(documents, "quallens.docs-detail-site")).doClick(0);
+                check(((JButton) named(documents, "quallens.docs-site")).isEnabled(), "details keep the header static-site action");
+                var previousContent = frame.getContentPane();
+                frame.setContentPane(documents); frame.setSize(460, 860); frame.validate(); layout(documents);
+                var detailTitle = named(documents, "quallens.docs-detail-title");
+                var detailTags = named(documents, "quallens.docs-detail-tag");
+                check(detailTitle != null && detailTags != null && detailTags.isVisible(), "detail tags remain visible beside the title");
+                int tagGap = detailTags.getX() - detailTitle.getX() - detailTitle.getWidth();
+                check(tagGap >= 0 && tagGap <= com.intellij.util.ui.JBUI.scale(8),
+                    "detail tags follow the title with a normal gap: " + tagGap);
+                frame.setContentPane(previousContent); frame.validate();
+                var detailHtml = ((JEditorPane) named(documents, "quallens.docs-detail-reader")).getText();
+                int usedBy = Math.max(detailHtml.indexOf("使用页面"), detailHtml.indexOf("Used by pages"));
+                int contract = Math.max(detailHtml.indexOf("契约"), detailHtml.indexOf("Contract"));
+                check(usedBy >= 0 && contract >= 0 && usedBy < contract, "used-by section precedes the contract section");
+                ((JButton) named(documents, "quallens.docs-site")).doClick(0);
                 check(sitePreviews.get() == 2, "detail site preview uses the shared floating preview");
                 check(documents.closeDetail() && documents.getDetailName() == null && navigations.get() == 2,
                     "the single host back action returns from detail to catalog");
@@ -605,7 +725,7 @@ public class NativeComponentsCheck {
                 noSite.getAsJsonObject("data").remove("html");
                 noSite.getAsJsonObject("data").add("site", new com.google.gson.JsonObject());
                 documents.setReport(null, new ReportView(noSite, java.util.List.of(), "", "", java.util.List.of()));
-                check(export.isEnabled() && !((JButton) named(documents, "quallens.docs-full")).isEnabled(),
+                check(export.isEnabled() && !((JButton) named(documents, "quallens.docs-site")).isEnabled(),
                     "an empty site object keeps JSON export but disables site preview");
                 // Preview plan accepts only Core's standalone page (one @Entry + @Preview) and keeps the bytes unchanged.
                 var id = "48c19e873f54aaaaaaaaaaaa";
@@ -742,6 +862,7 @@ public class NativeComponentsCheck {
                 var layoutPages = new java.util.ArrayList<JComponent>();
                 java.util.Collections.addAll(layoutPages,
                     knowledge, tools, preferences, evolution, documents, reviewForm, reviewResult,
+                    designForm, designResult, assetsForm, assetsResult,
                     home, checkForm, checkRunning, checkResult, checkDetail, faultForm, faultRunning, faultResult,
                     docsCatalog, runtimePanel, historyPanel);
                 for (var page : layoutPages) {
@@ -752,6 +873,38 @@ public class NativeComponentsCheck {
                         SwingUtilities.updateComponentTreeUI(page);
                         frame.setSize(width, 860); frame.validate(); layout(page);
                         verifyButtons(page);
+                        if (page == home) {
+                            var title = named(home, "quallens.home-recent-title");
+                            check(title instanceof JLabel, "recent reports use a single-line title label at " + width + "/" + scale);
+                            var titleLabel = (JLabel) title;
+                            check(titleLabel.getWidth() >= titleLabel.getFontMetrics(titleLabel.getFont()).stringWidth(titleLabel.getText()),
+                                "recent report title is not wrapped or clipped at " + width + "/" + scale);
+                        }
+                        if (page == documents && width == 460 && scale == 1f) {
+                            var searchBar = named(documents, "quallens.docs-search-bar");
+                            var filters = named(documents, "quallens.docs-filters");
+                            check(searchBar != null && filters != null &&
+                                searchBar.getY() + searchBar.getHeight() / 2 == filters.getY() + filters.getHeight() / 2,
+                                "docs search and filters are vertically centered on one row at 460px: search=" +
+                                    (searchBar == null ? "null" : searchBar.getBounds()) + " filters=" +
+                                    (filters == null ? "null" : filters.getBounds()));
+                            var preview = named(documents, "quallens.docs-preview-bbbbbbbbbbbbbbbbbbbbbbbb");
+                            var copy = named(documents, "quallens.docs-copy-bbbbbbbbbbbbbbbbbbbbbbbb");
+                            check(preview != null && copy != null && preview.getY() == copy.getY(),
+                                "row preview and copy icons share the right-side action line");
+                            check(((JButton) named(documents, "quallens.docs-generate")).getText().isEmpty() &&
+                                ((JButton) named(documents, "quallens.docs-export")).getText().isEmpty() &&
+                                ((JButton) named(documents, "quallens.docs-site")).getText().isEmpty(),
+                                "page actions are icon-only");
+                            check(((JButton) named(documents, "quallens.docs-open-bbbbbbbbbbbbbbbbbbbbbbbb")).getHorizontalAlignment() ==
+                                SwingConstants.LEFT, "catalog names are left aligned");
+                        }
+                        if (page == documents && width == 260 && scale == 1.5f) {
+                            var header = named(documents, "quallens.docs-header");
+                            var actions = named(documents, "quallens.docs-header-actions");
+                            check(header != null && actions != null && actions.getY() + actions.getHeight() <= header.getHeight(),
+                                "docs actions remain contained in the narrow header");
+                        }
                         if (page == home && width == 460 && scale == 1f && !dark) {
                             var checkRow = (JButton) named(home, "quallens.home-check");
                             var checkText = firstTextArea(checkRow);
@@ -766,12 +919,28 @@ public class NativeComponentsCheck {
                         }
                         String snapshots = System.getenv("QUALLENS_NATIVE_SNAPSHOTS");
                         if (snapshots != null && width == 460 && scale == 1f && !dark) {
+                            if (page == documents) {
+                                var scroll = (JScrollPane) named(documents, "quallens.docs-scroll");
+                                scroll.getViewport().setViewPosition(new Point(0, 0));
+                                layout(page);
+                            }
                             var image = new java.awt.image.BufferedImage(page.getWidth(), Math.max(1, page.getHeight()),
                                 java.awt.image.BufferedImage.TYPE_INT_ARGB);
                             var graphics = image.createGraphics(); page.printAll(graphics); graphics.dispose();
-                            String label = page.getName() == null ? page.getClass().getSimpleName() : page.getName();
+                            String label = page == documents ? "docs-main" :
+                                page.getName() == null ? page.getClass().getSimpleName() : page.getName();
                             try { javax.imageio.ImageIO.write(image, "png", java.nio.file.Path.of(snapshots, "page-" + label + ".png").toFile()); }
                             catch (java.io.IOException failure) { throw new RuntimeException(failure); }
+                            if (page == documents) {
+                                var scroll = (JScrollPane) named(documents, "quallens.docs-scroll");
+                                scroll.getViewport().setViewPosition(new Point(0, com.intellij.util.ui.JBUI.scale(220)));
+                                layout(page);
+                                var listImage = new java.awt.image.BufferedImage(page.getWidth(), Math.max(1, page.getHeight()),
+                                    java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                                var listGraphics = listImage.createGraphics(); page.printAll(listGraphics); listGraphics.dispose();
+                                try { javax.imageio.ImageIO.write(listImage, "png", java.nio.file.Path.of(snapshots, "page-docs-list.png").toFile()); }
+                                catch (java.io.IOException failure) { throw new RuntimeException(failure); }
+                            }
                         }
                     }
                 }

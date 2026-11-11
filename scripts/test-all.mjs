@@ -4,6 +4,8 @@ import path from 'node:path';
 const root = process.cwd();
 const entries = [
   'appgallery.mjs',
+  'design.mjs',
+  'assets.mjs',
   'module-scope.mjs',
   'regression.mjs',
   'contracts.mjs',

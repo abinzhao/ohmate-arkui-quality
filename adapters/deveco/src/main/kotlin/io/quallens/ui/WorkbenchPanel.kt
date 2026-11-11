@@ -25,7 +25,13 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     val appGalleryForm = AppGalleryFormPanel(controller::startAppGallery, ::back, controller.projectPath)
     val appGalleryRunning = RunProgressPanel("appgallery", controller::stopCurrent, ::back)
     val appGalleryResult = AppGalleryResultPanel(controller::openFinding, controller::exportReport,
-        controller::openAppGalleryForm, controller::showFullReport, ::back)
+        controller::openAppGalleryForm, controller::showFullReport, ::back, controller::openAssetsFormFromAppGallery)
+    val designForm = DesignFormPanel(controller::startDesign, ::back)
+    val designRunning = RunProgressPanel("design", controller::stopCurrent, ::back)
+    val designResult = DesignResultPanel(controller::exportDesign, ::back)
+    val assetsForm = AssetsFormPanel(controller::startAssets, ::back)
+    val assetsRunning = RunProgressPanel("assets", controller::stopCurrent, ::back)
+    val assetsResult = AssetsResultPanel(controller::exportAssets, ::back)
     val checkRunning = RunProgressPanel("check", controller::stopCurrent, ::back)
     val checkResult = CheckResultPanel(controller::openFinding, controller::exportReport, controller::recheck, ::back,
         controller::showFullReport)
@@ -88,6 +94,10 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         pages.add(checkForm, "check-form"); pages.add(checkRunning, "check-running")
         pages.add(appGalleryForm, "appgallery-form"); pages.add(appGalleryRunning, "appgallery-running")
         pages.add(appGalleryResult, "appgallery-result")
+        pages.add(designForm, "design-form"); pages.add(designRunning, "design-running")
+        pages.add(designResult, "design-result")
+        pages.add(assetsForm, "assets-form"); pages.add(assetsRunning, "assets-running")
+        pages.add(assetsResult, "assets-result")
         pages.add(checkResult, "check-result"); pages.add(checkDetail, "check-detail")
         pages.add(faultForm, "fault-form"); pages.add(faultRunning, "fault-running")
         pages.add(faultResult, "fault-result")
@@ -154,7 +164,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         composer.dispose()
         page = next
         (pages.layout as CardLayout).show(pages, next)
-        composerHost.isVisible = next in setOf("home", "check-result", "fault-result", "appgallery-result", "history", "result")
+        composerHost.isVisible = next in setOf("home", "check-result", "fault-result", "appgallery-result", "design-result", "assets-result", "history", "result")
         if (next == "history") historyScrolled()
         updateTitle(controller.state.selectedTask)
         refreshLayout()
@@ -191,6 +201,8 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     fun updateFaultReport(task: QualityTask?, report: ReportView?, warning: String = "") =
         faultResult.setReport(task, report, warning)
     fun updateDocsReport(task: QualityTask?, report: ReportView?) = docs.setReport(task, report)
+    fun updateDesignReport(task: QualityTask?, report: ReportView?) = designResult.setReport(task, report)
+    fun updateAssetsReport(task: QualityTask?, report: ReportView?) = assetsResult.setReport(task, report)
     fun showFinding(row: FindingRow, task: QualityTask?) = checkDetail.show(row, task)
 
     fun historyTasks(tasks: List<QualityTask>) {
@@ -202,7 +214,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     }
     fun historyWarning(message: String) = history.warning(message)
     fun themeChanged() {
-        result.themeChanged(); docs.themeChanged()
+        result.themeChanged(); docs.themeChanged(); designResult.themeChanged(); assetsResult.themeChanged()
         pages.components.forEach { it.repaint() }
         pages.revalidate(); pages.repaint(); repaint()
     }
@@ -225,6 +237,10 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
             "check-form", "check-running" -> WorkbenchText.text("检查代码", "Check code")
             "appgallery-form", "appgallery-running" -> WorkbenchText.text("上架审核", "AppGallery review")
             "appgallery-result" -> WorkbenchText.text("审核预检结果", "Review results")
+            "design-form", "design-running" -> WorkbenchText.text("设计", "Design")
+            "design-result" -> WorkbenchText.text("设计结果", "Design results")
+            "assets-form", "assets-running" -> WorkbenchText.text("发布素材", "Release assets")
+            "assets-result" -> WorkbenchText.text("发布素材", "Release assets")
             "check-result" -> WorkbenchText.text("检查结果", "Check results")
             "check-detail" -> WorkbenchText.text("问题详情", "Finding details")
             "fault-form", "fault-running" -> WorkbenchText.text("分析故障", "Analyze a fault")

@@ -10,11 +10,13 @@
 |---|---|
 | ArkTS / ArkUI 检查 | 使用真实 ETS AST、SDK 声明和工程上下文；5 个维度、35 条规则，提供问题位置、依据和人工处置建议 |
 | 组件/方法文档与示例 | 生成 HTML、Markdown、JSON 和多页静态站，公共组件示例经真实编译验证 |
+| 设计审阅与生成 | 从真实工程读取页面、组件和资源，输出 HarmonyOS 设计合同、Token、页面蓝图、设计板与设计发现 |
 | 故障分析 | 提取 JS、Native、Freeze 日志事实，关联规则和源码；证据不足时明确返回不完整，不编造结论 |
 | 深度分析 | SourceMap 还原、Freeze 等待链、FD 存量与申请热点、Heap 聚类/版本比较、hitrace 帧耗时 |
 | 质量治理 | 变更影响、测试、隐私、包体、依赖、无障碍、资源生命周期和功耗八类只读分析 |
 | 离线知识 | 内置去重资料与 141 条故障规则，支持来源检索、按行读取和正文哈希校验 |
-| Debug Kit | 应用内查看环境与开关、Mock 规则、网络、日志、存储、ArkWeb、组件树、性能和内存 |
+| 发布素材 | 从真机截图和品牌文案生成 AppGallery 或宣传海报，输出 SVG/HTML/PNG、规格校验和 manifest |
+| Debug Kit | 应用内查看环境与开关、Mock 规则、网络、日志、存储、ArkWeb、组件树、性能、内存和设计证据 |
 | 统一任务合同 | IDE、CLI 与诊断共用 `TaskSpec` 与 `TaskReport`，统一执行状态、覆盖、发现、证据与缺口 |
 
 静态风险、Heap 增长、帧耗时和 Native 栈候选不能独立证明业务根因。自动修改只覆盖确定性规则的 `safe-local` Quick Fix，不提供跨文件修复、语义 Diff 或状态管理迁移。
@@ -27,7 +29,7 @@
 - **统一任务合同**：任务输入记录范围、来源、配置和源码身份，报告固定输出状态、覆盖、发现、证据、复验与缺口，同一份结果可被 IDE、CLI 和外部 Agent 消费。
 - **有界资源**：扫描、日志、Heap、Trace、知识读取和模型上下文都有大小、数量、时间或输出上限；超限时截断并标记不完整。
 - **最小修改**：默认只给诊断和人工处置建议；`safe-local` 修复只改当前文件，先预览、可撤销、改后自动重跑检查，源码变化时拒绝。
-- **非目标**：不做 UI 生成、跨文件自动修复、状态管理迁移，也不把静态风险或构造数据写成业务根因或独立评测结论。
+- **非目标**：不做跨文件自动修复、状态管理迁移，也不把静态风险、设计预览、海报预览或构造数据写成真机验收、审核通过或业务根因。
 
 ## 安装
 
@@ -66,13 +68,14 @@ quallens environment check
 
 ### IDE 工作台
 
-首页按五个任务组织：
+首页按六个任务组织：
 
 - **检查代码**：检查当前文件、当前产品（`entry` 及依赖链上的 HAR）或本次修改；结果区分检查状态、范围、发现与修复验证，详情包含位置、原因、依据、修改建议与确认方式。
 - **分析故障**：导入日志、问题包或采样，报告区分日志事实、可能原因、业务判断与缺失证据；无模型时保留规则候选。
 - **组件/方法文档**：搜索并按类型或示例状态筛选，Tag 区分组件和方法；目录与详情同页，每项可直接预览或复制示例，并可打开完整站点。
 - **运行与调试**：查看设备、会话、运行入口、设备日志和 Debug Kit 面板说明；未连接设备时不伪造采集状态。
-- **上架审核**：从当前产品入口沿依赖链扫描代码、配置、资源和 HAP，默认排除开发/测试模块；结果区分确定问题、候选、待人工、材料缺口和已通过，每条附工程证据、整改建议、验证方式与官方依据。材料为可选增强项，报告支持搜索、筛选、分批和规则能力查看。详见[上架审核材料指南](docs/user/appgallery.md)。
+- **设计**：审阅当前工程或从产品简报生成设计合同、Token、页面蓝图、可滚动设计板和设计发现；预览不等于真机体验通过。
+- **上架审核**：从当前产品入口沿依赖链扫描代码、配置、资源和 HAP，默认排除开发/测试模块；结果区分确定问题、候选、待人工、材料缺口和已通过，每条附工程证据、整改建议、验证方式与官方依据。材料为可选增强项，报告支持搜索、筛选、分批和规则能力查看。详见[上架审核材料指南](docs/user/appgallery.md)。审核结果可直接进入“发布素材”生成海报。
 
 标题栏可直接进入知识、组件/方法文档、历史报告与设置；附加能力统一放入 DevEco 原生 **选项** 菜单，保留宿主停靠与显示选项。历史报告只读，不恢复审批或进程。设置页统一为 **常规 / 模型 / 工具 / 记忆 / 规则** 五个页签。输入区支持附件、`/` 任务、`@` 工程文件和模型选择。
 
@@ -87,6 +90,8 @@ quallens analyze --kind crash --input "/path/to/faultlog.txt"
 quallens docs search "ArkUI 状态管理"
 quallens appgallery check --project "/path/to/project"
 quallens appgallery rules
+quallens design audit --project "/path/to/project" --output design
+quallens assets poster --project "/path/to/project" --shots shots/home.png --preset promo --output assets
 ```
 
 | 命令组 | 用途 |
@@ -94,6 +99,8 @@ quallens appgallery rules
 | `doctor`、`environment check/install` | 工具诊断与依赖安装 |
 | `scan`、`analyze`、`diagnose` | 代码检查、日志分析、无模型统一诊断 |
 | `appgallery check/rules/rule` | 本地上架预检、规则来源与人工清单；`--ai` 仅使用活动模型 |
+| `design audit/generate` | 设计合同、Token、页面蓝图、设计板和设计发现；不需要模型 |
+| `assets poster/validate` | AppGallery 或宣传海报、规格校验和 manifest；PNG 依赖本机 sips/rsvg-convert |
 | `fix preview/apply/revert` | 对 `safe-local` 规则预览、应用和撤销修复 |
 | `deep sourcemap/freeze/fd/heap/trace` | 内置深度分析 |
 | `govern impact/tests/privacy/size/dependencies/accessibility/lifecycle/power` | 八类质量治理 |
@@ -106,7 +113,7 @@ quallens appgallery rules
 
 ### Debug Kit
 
-`packages/QualLensDebugKit/entry` 是随仓库提供的示例应用：启用调试后打开面板，可切换环境、查看 `hot`/`next-launch` 开关、启用 Mock 并观察真实请求、日志、存储、ArkWeb、组件树、性能与内存数据。数值缺失显示 `—`，不补造采集事实；重启类开关明确“下次启动生效”。
+`packages/QualLensDebugKit/entry` 是随仓库提供的示例应用：启用调试后打开面板，可切换环境、查看 `hot`/`next-launch` 开关、启用 Mock 并观察真实请求、日志、存储、ArkWeb、组件树、性能、内存和设计证据。数值缺失显示 `—`，不补造采集事实；重启类开关明确“下次启动生效”。
 
 ### 深度分析与质量治理
 
@@ -204,6 +211,8 @@ quallens govern dependencies
 | 检查代码 | 当前产品 `entry` 与依赖链 HAR，兼容官方 `products/features/common`；排除 fixture、validation、测试和生成示例 | 共享范围解析器已接入 IDE/CLI/Hvigor；Hvigor 实测 `entry + debugkit`，72 个文件、50 条产品代码发现，fixture/validation/生成示例为 0；独立复核和真实用户工程覆盖仍待补 |
 | 分析故障 | 日志事实、规则候选、可选 AI 根因、八字段复现报告与故障知识库 | 141 条故障规则；自建 Crash 集 Top1 14/14；无模型仍可用规则分析；外部人工复核、真实日志覆盖仍待补 |
 | 组件/方法文档与示例 | 公共组件/方法文档、示例生成、真实编译与离线站点 | HTML/Markdown/JSON/站点同源；28 个安全示例真实编译 0 失败，2 个非公共项 unsupported；用户工程覆盖仍待扩大 |
+| 设计审阅与生成 | 设计合同、Token、页面蓝图、设计板、设计发现 | 从当前产品入口读取页面、组件与资源；设计板为静态预览，真机、读屏、对比度和 ATS 仍需独立验收 |
+| 发布素材 | AppGallery/宣传海报、规格校验、SVG/HTML/PNG 与 manifest | 当前 macOS 已验证 sips PNG；Linux 需要 rsvg-convert；不自动上传或发布 |
 | 运行与调试 | 设备、应用、进程、日志、环境/Mock/网络/性能/问题包闭环 | API26 Debug Kit 开关中心 17/17；API20 运行、物理输入和完整设备矩阵仍未验证 |
-| IDE/CLI/Hvigor | 工作台、CLI、CI 门禁复用同一分析合同 | IDE 五任务、CLI 四类导出、Hvigor 质量扫描和完整构建已通过；Windows、DevEco 262+、2 小时 soak 未验证 |
+| IDE/CLI/Hvigor | 工作台、CLI、CI 门禁复用同一分析合同 | IDE 六任务、CLI 新增设计/素材导出、Hvigor 质量扫描和完整构建已通过；Windows、DevEco 262+、2 小时 soak 未验证 |
 | 验收与交付 | 可复核证据、独立指标和正式材料 | `pnpm check`、`test:all` 25/25、原生验证和开启门禁的 Hvigor 构建通过；官方独立复核、API20 运行、真机功耗/FD/rawheap、服务卡片、无障碍及实际提审材料仍缺 |

@@ -75,7 +75,7 @@ export interface TaskGap {
 }
 export interface TaskArtifact {
   id: string;
-  role: 'report' | 'documentation' | 'site' | 'har' | 'trace' | 'heap' | 'sample' | 'other';
+  role: 'report' | 'documentation' | 'site' | 'har' | 'trace' | 'heap' | 'sample' | 'design' | 'poster' | 'manifest' | 'other';
   path?: string;
   contentType?: string;
   contentHash?: string;

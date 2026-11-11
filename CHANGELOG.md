@@ -1,5 +1,16 @@
 # 变更记录
 
+## Unreleased - 设计、发布素材与运行时设计证据
+
+- 新增 `design` 任务：从当前产品读取页面、组件、主题资源和设备声明，生成设计合同、Token、页面蓝图、设计板与设计发现。
+- 新增 `assets` 任务：生成 AppGallery 或宣传海报规格、SVG/HTML/PNG、规格校验和 manifest；不自动上传或发布。
+- IDE 首页新增“设计”，上架审核结果可进入“发布素材”；两页使用原生 Swing 设计板/海报板，不依赖宿主 HTML/SVG 渲染。
+- IDE 的“导出设计包/素材包”改为带运行 ID 的目录级多文件导出；素材逐版本输出 SVG/HTML/PNG，并支持工程内 PNG/JPEG 品牌 Logo 嵌入。
+- Debug Kit 新增“设计核验”：读取窗口尺寸、避让区、断点、字体缩放和颜色模式。
+- CLI 新增 `design audit/generate`、`assets poster/validate`；设计/素材共用 Analysis Worker 和 TaskSpec/TaskReport。
+- 新增设计与素材回归、CLI/IDE 多文件导出、Logo 路径与格式校验、产品范围排除 fixture、截图数量/重复/格式和 PNG 栅格化验证。
+- 新增 `test:live-product` 远端全链路入口：确认实际模型 ID 后验证探测、Agent、Crash、AppGallery AI、设计和素材；证据不保存密钥、提示词或模型原文。
+
 ## 0.1.0 - 2026-11-10 对话与 UI 收敛
 
 - 对话发送前校验活动模型；未选择模型时不再创建失败任务，草稿、引用和附件保留，并提供“选择模型”直达动作。

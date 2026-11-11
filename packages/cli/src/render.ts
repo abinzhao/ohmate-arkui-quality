@@ -11,7 +11,8 @@ const titles: Record<string, string> = {
   build: '构建审批', sync: '依赖同步', logs: '设备日志', version: '版本', help: '帮助',
   probe: '模型探测', agent: 'Agent 任务', device: '设备', emulator: '模拟器', scaffold: '工程脚手架',
   config: '共享配置', memory: '工程记忆', evolution: '改进候选', runtime: '受管运行时',
-  environment: '诊断环境', rules: '故障规则', heavy: '重型分析', deep: '深度分析', govern: '质量治理', appgallery: '上架审核'
+  environment: '诊断环境', rules: '故障规则', heavy: '重型分析', deep: '深度分析', govern: '质量治理', appgallery: '上架审核',
+  design: '设计审阅', assets: '发布素材'
 };
 function titleOf(command: string): string {
   // 子命令未单列时回落到父命令标题，避免终端输出退回原始命令名。

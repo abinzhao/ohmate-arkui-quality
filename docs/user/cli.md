@@ -211,6 +211,27 @@ quallens appgallery check --ai
 
 `--output` 输出同源的 `appgallery.json`、`appgallery.md`、`appgallery.sarif` 和 `appgallery-checklist.md`，导出前重新核对输入身份。导出目录不能覆盖输入材料或位于截图目录中。完整报告受管产物最多 8 MiB；超过终端观察上限时明确标记截断，使用导出文件读取全量发现。
 
+### 5.13 设计审阅与生成
+
+```sh
+quallens design audit --project "/path/to/project" --output design
+quallens design generate --project "/path/to/project" --brief "帮助用户快速完成任务" --devices phone,tablet --output design
+```
+
+设计命令不需要模型。`--output` 输出 `design-contract.md`、`design-board.html`、`design-spec.json` 和 `design-cover.svg`。设计审阅读取当前产品入口依赖链，默认排除 fixture、测试和生成示例；设计预览不替代真机、读屏、对比度或 ATS 验收。
+
+### 5.14 发布素材
+
+```sh
+quallens assets poster --project "/path/to/project" --preset appgallery \
+  --shots "shots/home.png,shots/detail.png,shots/settings.png" --theme both --output assets
+quallens assets poster --project "/path/to/project" --preset promo --shots "shots/home.png" \
+  --title "更快找到问题" --subtitle "本地优先的鸿蒙质量证据" --logo "brand/logo.png" --ratios 1:1,9:16 --output assets
+quallens assets validate --project "/path/to/project" --preset appgallery --shots "shots/home.png"
+```
+
+`--preset appgallery` 输出手机、平板、PC 规格；`--preset promo` 输出 1:1、4:5、9:16、16:9、3:2 变体。`--logo` 接受工程内 PNG/JPEG 相对路径，最多 5 MiB，Logo 会嵌入每个 SVG/HTML 版本；规格 JSON 和 manifest 只保留路径、尺寸与内容哈希，不重复写入 Base64。导出包含 SVG、HTML、PNG（macOS 使用 `sips`，Linux 需要 `rsvg-convert`）、Markdown 和 manifest。AppGallery 每种设备至少 3 张不同内容截图；命令不会自动上传或发布。
+
 ## 6. 审批与安全
 
 带副作用的命令先展示动作、对象、请求 ID 和有效期。批准必须输入当次请求 ID；管道、重定向和外部 Agent 不能自动批准。

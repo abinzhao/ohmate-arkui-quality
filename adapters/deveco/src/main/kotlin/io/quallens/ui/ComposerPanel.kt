@@ -31,6 +31,15 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     private var active = false
     private var activeAgent = false
     private var sending = false
+    private var placeholderText = WorkbenchText.text(
+        "直接与当前模型对话，/ 选择任务，@ 引用文件…",
+        "Chat with the selected model, / for tasks, @ for files…")
+    private val placeholder = object : JLabel() {
+        override fun updateUI() { super.updateUI(); font = WorkbenchStyles.font(13f) }
+    }.apply {
+        name = "quallens.placeholder"; font = WorkbenchStyles.font(13f); foreground = WorkbenchStyles.tertiary
+        isOpaque = false; isFocusable = false; isRequestFocusEnabled = false
+    }
     val command = object : JBTextArea(2, 0) {
         override fun updateUI() {
             super.updateUI(); font = WorkbenchStyles.font(13f)
@@ -45,9 +54,14 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         name = "quallens.command"; lineWrap = true; wrapStyleWord = true
         accessibleContext.accessibleName = WorkbenchText.text("质量任务命令", "Quality task command")
         toolTipText = WorkbenchText.text("/ 选择命令 · @ 选择文件 · Enter 发送 · Shift+Enter 换行", "/ commands · @ files · Enter sends · Shift+Enter new line")
-        emptyText.text = WorkbenchText.text("直接与当前模型对话，/ 选择任务，@ 引用文件…", "Chat with the selected model, / for tasks, @ for files…")
+        emptyText.text = ""
+        accessibleContext.accessibleDescription = placeholderText
         isOpaque = false; foreground = WorkbenchStyles.text; caretColor = WorkbenchStyles.accent
         font = WorkbenchStyles.font(13f); border = JBUI.Borders.empty(2, 4)
+        add(placeholder)
+        placeholder.addMouseListener(object : MouseAdapter() {
+            override fun mousePressed(e: MouseEvent) { requestFocusInWindow() }
+        })
     }
     val choices = TaskCommand.choices
     val task = JComboBox(choices.keys.toTypedArray()).apply { name = "quallens.task-choice" }
@@ -58,17 +72,12 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     /** 发送与停止共用一个主操作按钮；运行中只切换图标、名称和动作。 */
     val stop: JButton get() = send
     private fun primaryAction() { if (active) cancel() else submit() }
-    /** 输入区工具条：附件、/ 任务、@ 文件在左侧；模型、AI 与发送在右侧。 */
+    /** 输入区工具条：附件、/ 任务、@ 文件在左侧；模型下拉与发送在右侧。 */
     private val attach = WorkbenchStyles.icon(WorkbenchIcons.get("attachment", 14, WorkbenchStyles.muted),
         WorkbenchText.text("导入 UTF-8 文本/Markdown/日志副本（≤16 KiB）；不支持图片、PDF、音视频",
             "Import a UTF-8 text, Markdown or log copy (≤16 KiB); images, PDFs and media are not supported"), "quallens.attach") {}
     private val slash = glyphButton("/", WorkbenchText.text("任务命令", "Task commands"), "quallens.slash")
     private val mention = glyphButton("@", WorkbenchText.text("引用工程文件", "Reference a project file"), "quallens.mention")
-    private val ai = WorkbenchStyles.tag(WorkbenchText.text("AI 关闭", "AI off"), WorkbenchStyles.tertiary).apply {
-        name = "quallens.ai"; font = WorkbenchStyles.font(9.5f)
-        toolTipText = WorkbenchText.text("普通文字使用当前模型；固定任务的 AI 复核由任务与 AI 辅助设置决定",
-            "Plain text uses the selected model; task AI review follows task and assistance settings")
-    }
     /** 范围 chip：显示分析范围（当前工程 / 所选产品），点击打开范围菜单。 */
     val scope = WorkbenchStyles.button(WorkbenchText.text("当前工程", "This project"), "quallens.project-scope") { projectMenu(scopeAnchor()) }.apply {
         icon = WorkbenchIcons.get("folder", 13, WorkbenchStyles.accent); iconTextGap = JBUI.scale(5)
@@ -156,14 +165,16 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     val model = object : JComboBox<QualLensPreferences.ModelOptions>() {
         override fun updateUI() {
             setUI(object : BasicComboBoxUI() {
-                override fun createArrowButton() = WorkbenchStyles.icon(WorkbenchIcons.get("chevron", 10), "", "", {}).apply {
+                override fun createArrowButton() = WorkbenchStyles.icon(WorkbenchIcons.get("chevron", 10, WorkbenchStyles.accent), "", "", {}).apply {
                     isFocusable = false; putClientProperty("quallens.ghost", true)
                 }
                 override fun createPopup(): ComboPopup = ModelPopup(comboBox as JComboBox<QualLensPreferences.ModelOptions>)
                 override fun paintCurrentValueBackground(g: Graphics, bounds: Rectangle, hasFocus: Boolean) {}
                 override fun paintCurrentValue(g: Graphics, bounds: Rectangle, hasFocus: Boolean) {
                     // 使用与宽度测量相同的字体，避免宿主 renderer 再应用内边距而提前省略。
-                    g.font = comboBox.font; g.color = WorkbenchStyles.muted
+                    g.font = comboBox.font
+                    g.color = if ((comboBox.selectedItem as? QualLensPreferences.ModelOptions)?.id.isNullOrEmpty())
+                        WorkbenchStyles.tertiary else WorkbenchStyles.accent
                     val metrics = g.fontMetrics
                     val label = modelLabel(comboBox.selectedItem)
                     val available = (bounds.width - JBUI.scale(4)).coerceAtLeast(0)
@@ -178,17 +189,14 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             font = WorkbenchStyles.font(10.5f)
         }
         override fun paintComponent(g: Graphics) {
-            // 模型触发器：平时为文字样式，展开时浅蓝底；键盘焦点保留可见描边。
+            // 模型触发器是唯一的模型选择入口：浅蓝底、蓝色文字与下拉箭头。
             val copy = g.create() as Graphics2D
             copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-            if (isPopupVisible) {
-                copy.color = WorkbenchStyles.selection
-                copy.fillRoundRect(0, 0, width, height, JBUI.scale(12), JBUI.scale(12))
-            }
-            if (isFocusOwner) {
-                copy.color = WorkbenchStyles.accent; copy.stroke = BasicStroke(JBUI.scale(1.5f))
-                copy.drawRoundRect(1, 1, width - 3, height - 3, JBUI.scale(12), JBUI.scale(12))
-            }
+            copy.color = if (isPopupVisible) WorkbenchStyles.tint(WorkbenchStyles.accent) else WorkbenchStyles.selection
+            copy.fillRoundRect(0, 0, width, height, JBUI.scale(12), JBUI.scale(12))
+            copy.color = if (isFocusOwner) WorkbenchStyles.accent else WorkbenchStyles.tint(WorkbenchStyles.accent)
+            copy.stroke = BasicStroke(JBUI.scale(if (isFocusOwner) 1.5f else 1f))
+            copy.drawRoundRect(1, 1, width - 3, height - 3, JBUI.scale(12), JBUI.scale(12))
             super.paintComponent(copy); copy.dispose()
         }
         override fun getPreferredSize(): Dimension {
@@ -242,12 +250,11 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         }, BorderLayout.NORTH)
         inputRow.add(tags, BorderLayout.NORTH); inputRow.add(commandHost, BorderLayout.WEST)
         inputRow.add(inputScroll, BorderLayout.CENTER); add(inputRow, BorderLayout.CENTER)
-        // 输入区工具条：左侧附件 / 命令 / 文件，右侧模型、AI 与发送；窄宽度时模型单独占一行。
+        // 输入区工具条：左侧附件 / 命令 / 文件，右侧模型下拉与发送；窄宽度时模型单独占一行。
         val leading = listOf<JComponent>(attach, slash, mention)
         val gap = { JBUI.scale(4) }
         val bottom = object : JPanel(null) {
-            private fun trailingWidth() = send.preferredSize.width + gap() +
-                (if (ai.isVisible) ai.preferredSize.width + gap() else 0)
+            private fun trailingWidth() = send.preferredSize.width + gap()
             private fun visibleLeading(): List<JComponent> = leading.filter { it.isVisible }
             private fun separateModelRow(available: Int): Boolean {
                 val readable = minOf(model.preferredSize.width,
@@ -260,7 +267,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
                 val owner = parent
                 val available = (owner?.width ?: width) - (owner?.insets?.left ?: 0) -
                     (owner?.insets?.right ?: 0) - insets.left - insets.right
-                val actionsHeight = (leading + send + ai).filter { it.isVisible }.maxOfOrNull { it.preferredSize.height } ?: 0
+                val actionsHeight = (leading + send).filter { it.isVisible }.maxOfOrNull { it.preferredSize.height } ?: 0
                 val height = if (separateModelRow(available)) actionsHeight + model.preferredSize.height + JBUI.scale(6)
                     else maxOf(model.preferredSize.height, actionsHeight)
                 return Dimension(0, height + insets.top + insets.bottom)
@@ -270,10 +277,6 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
                 val right = width - padding.right
                 val visible = visibleLeading()
                 val availableWidth = right - padding.left
-                // 极窄窗口优先保留附件、命令、文件与发送；AI 状态chip 可隐藏，避免与发送区重叠。
-                val essential = visible.sumOf { it.preferredSize.width } + gap() * visible.size +
-                    send.preferredSize.width + JBUI.scale(12)
-                ai.isVisible = availableWidth >= essential + ai.preferredSize.width + gap()
                 val separate = separateModelRow(availableWidth)
                 val rowTop = padding.top + if (separate) model.preferredSize.height + JBUI.scale(6) else 0
                 val rowHeight = height - rowTop - padding.bottom
@@ -281,8 +284,6 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
                     x, rowTop + (rowHeight - component.preferredSize.height) / 2, width.coerceAtLeast(0), component.preferredSize.height)
                 var trailing = right - send.preferredSize.width
                 place(send, trailing)
-                trailing -= gap() + ai.preferredSize.width
-                place(ai, trailing)
                 var x = padding.left
                 visible.forEach { component -> place(component, x); x += component.preferredSize.width + gap() }
                 val modelRight = if (separate) right else trailing - gap()
@@ -298,7 +299,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         model.background = WorkbenchStyles.input
         model.foreground = WorkbenchStyles.muted
         model.toolTipText = WorkbenchText.text("本地规则 · 扫描与文档无需模型", "Local rules · scans and docs need no model")
-        leading.forEach(bottom::add); bottom.add(model); bottom.add(ai)
+        leading.forEach(bottom::add); bottom.add(model)
         bottom.add(send); add(bottom, BorderLayout.SOUTH)
         attach.addActionListener { importAttachment() }
         attach.accessibleContext.accessibleName = WorkbenchText.text("导入日志或文本副本", "Import a log or text copy")
@@ -320,7 +321,8 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             override fun changedUpdate(e: DocumentEvent) = changed()
             private fun changed() {
                 draftRevision++
-                resizeInput(); updateSend(); SwingUtilities.invokeLater { if (!completing) complete() }
+                resizeInput(); updatePlaceholder(); updateSend()
+                SwingUtilities.invokeLater { if (!completing) complete() }
             }
         })
         command.addCaretListener { if (!completing) SwingUtilities.invokeLater { complete() } }
@@ -341,6 +343,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
                 composingText = event.text?.let { it.endIndex - it.beginIndex > event.committedCharacterCount } == true
                 // Some IMEs commit before Swing dispatches the Enter that selected a candidate.
                 if (event.committedCharacterCount > 0) committedAt = System.nanoTime()
+                updatePlaceholder()
             }
             override fun caretPositionChanged(event: InputMethodEvent) {}
         })
@@ -415,10 +418,20 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         val metrics = command.getFontMetrics(command.font)
         val available = (width - insets.left - insets.right - JBUI.scale(5)).coerceAtLeast(JBUI.scale(60))
         val fullHint = WorkbenchText.text("与当前模型对话，/ 选择任务，@ 引用文件…", "Chat with this model, / for tasks, @ for files…")
-        command.emptyText.text = if (metrics.stringWidth(fullHint) <= available) fullHint
+        placeholderText = if (metrics.stringWidth(fullHint) <= available) fullHint
             else WorkbenchText.text("输入问题，/ 选任务…", "Ask, or / for tasks…")
+        command.accessibleContext.accessibleDescription = placeholderText
+        updatePlaceholder()
         val lines = command.text.lines().sumOf { (metrics.stringWidth(it) / available + 1).coerceAtLeast(1) }.coerceIn(2, 6)
         inputScroll.preferredSize = Dimension(0, metrics.height * lines + command.insets.top + command.insets.bottom); revalidate()
+    }
+    private fun updatePlaceholder() {
+        placeholder.text = placeholderText
+        val insets = command.insets
+        placeholder.bounds = Rectangle(insets.left, insets.top,
+            (command.width - insets.left - insets.right).coerceAtLeast(0),
+            command.getFontMetrics(command.font).height)
+        placeholder.isVisible = command.text.isEmpty() && !composingText
     }
     private fun complete() {
         if (!command.isFocusOwner) { popup.isVisible = false; token = null; return }
@@ -564,9 +577,6 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             model.removeAllItems(); models.forEach(model::addItem)
         }
         model.selectedItem = models.firstOrNull { it.id == options.activeModelId }
-        val configured = options.activeModel() != null
-        ai.text = if (configured) WorkbenchText.text("对话可用", "Chat ready") else WorkbenchText.text("未选模型", "No model")
-        ai.isVisible = configured
         model.toolTipText = options.activeModel()?.let { "${it.name} · ${it.model} · " + WorkbenchText.text("当前仅支持文本输入", "Text input only") }
             ?: WorkbenchText.text("本地规则；在设置中添加模型", "Local rules; add models in Settings")
         model.isEnabled = !sending

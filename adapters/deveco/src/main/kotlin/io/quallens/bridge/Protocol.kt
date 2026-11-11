@@ -26,7 +26,7 @@ object Protocol {
         when (obj.get("messageType")?.asString) {
             "hello" -> require(obj.getAsJsonObject("payload")?.get("coreVersion")?.asString == "0.1.0") { "CORE_VERSION" }
             "request" -> {
-                require(obj.get("taskType")?.asString in setOf("scan", "context", "docs", "crash", "integration", "build", "agent", "runtime", "deep", "governance", "appgallery"))
+                require(obj.get("taskType")?.asString in setOf("scan", "context", "docs", "crash", "integration", "build", "agent", "runtime", "deep", "governance", "appgallery", "design", "assets"))
                 require(obj.get("payload")?.isJsonObject == true); require(obj.has("identity"))
             }
             "steer" -> {

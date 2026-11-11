@@ -7,6 +7,7 @@ import { WebDescriptor } from './WebDebug';
 import { CaptureRecord, PerformanceSample, TimingRecord } from './Performance';
 import { CrashCase } from './PlatformDiagnostics';
 import { InfoField } from './RuntimeInfo';
+import { DesignField } from './DesignProbe';
 import { timeText, sizeText, statusText, durationText } from './PanelLogic';
 import { redact } from './EventStore';
 import { FieldFocusGesture } from './InputFocus';
@@ -296,6 +297,7 @@ export struct DebugPanel {
       return descriptor ? descriptor.subtitle + ' · ' + descriptor.status : '扩展面板';
     }
     if (this.model.module.length === 0) { return 'QualLens · ' + (this.model.config.environment || 'HarmonyOS'); }
+    if (this.model.module === 'design') { return this.model.design.fields.length + ' 项证据'; }
     if (this.model.module === 'logs') {
       return this.model.logs.length + ' 条 · ' + (this.model.paused ? '已暂停' : '实时');
     }
@@ -491,7 +493,7 @@ export struct DebugPanel {
           this.quickEntry('performance', '性能', $r('sys.symbol.waveform_path_circle'), () => this.model.navigate('performance'))
           this.quickEntry('timeline', '轨迹', $r('sys.symbol.clock'), () => this.model.navigate('timeline'))
         }.width('100%')
-        this.moduleGroup('环境与请求', ['overview', 'environment', 'network', 'data'])
+        this.moduleGroup('环境与请求', ['overview', 'environment', 'design', 'network', 'data'])
         this.moduleGroup('运行观察', ['logs', 'performance', 'timeline'])
         this.moduleGroup('工具与资料', ['web', 'storage', 'plugins'])
         if (this.model.extensionList.length) { this.extensionGroup() }
@@ -637,6 +639,35 @@ export struct DebugPanel {
         await this.model.runtime.configuration.setPresentation(this.model.config.theme, language);
       }))
       this.note(() => this.model.runtime.configuration.notices.join('\n'))
+    }.groupStyle()
+  }
+  @Builder
+  private design() {
+    Column({ space: 8 }) {
+      Row({ space: 8 }) {
+        Column({ space: 1 }) {
+          this.heading('运行时设计证据')
+          this.note('只读取当前窗口和 UIContext；对比度、读屏顺序和真实渲染仍需在目标设备复核。')
+        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+        this.action('刷新', () => this.model.captureDesign())
+      }.width('100%')
+      Column() {
+        ForEach(this.model.design.fields, (field: DesignField, index: number) => {
+          Column({ space: 2 }) {
+            Row({ space: 10 }) {
+              Text(field.label).fontSize(this.metrics().bodySize).fontColor($r('sys.color.font_secondary'))
+                .width(96).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+              Text(field.value || '—').fontSize(this.metrics().bodySize).fontColor(PANEL_PRIMARY_TEXT)
+                .layoutWeight(1).maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })
+                .copyOption(CopyOptions.LocalDevice)
+            }.width('100%').alignItems(VerticalAlign.Top)
+            Text(field.source).fontSize(10).fontColor($r('sys.color.font_tertiary'))
+              .width('100%').padding({ left: 106 })
+          }.width('100%').padding({ top: 6, bottom: 6 })
+          if (index < this.model.design.fields.length - 1) { this.rowDivider() }
+        }, (field: DesignField) => field.label + field.value)
+      }.width('100%')
+      this.note(() => this.model.design.missing.join('\n'))
     }.groupStyle()
   }
   private environmentHost(env: EnvironmentDefinition): string {
@@ -1883,6 +1914,7 @@ export struct DebugPanel {
         Column({ space: this.metrics().itemGap }) {
           if (name === 'quallens.overview') { this.overview() }
           else if (name === 'quallens.environment') { this.environment() }
+          else if (name === 'quallens.design') { this.design() }
           else if (name === 'quallens.network') { this.network() }
           else if (name === 'quallens.data') { this.data() }
           else if (name === 'quallens.logs') { this.logs() }

@@ -10,6 +10,8 @@ import { agentCommand, AgentOutput } from './agent.js';
 import { ciCommand } from './ci.js';
 import { threadsCommand } from './threads.js';
 import { appgalleryCommand } from './appgallery.js';
+import { designCommand } from './design.js';
+import { assetsCommand } from './assets.js';
 import { fixCommand } from './fix.js';
 import { initCommand } from './init.js';
 import { runtimeCommand } from './runtime.js';
@@ -54,6 +56,8 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
   if (command.name.startsWith('memory ')) return memoryCommand(command, host, io);
   if (command.name.startsWith('evolution ')) return evolutionCommand(command, host, io);
   if (command.name.startsWith('appgallery ')) return appgalleryCommand(command, host, io);
+  if (command.name.startsWith('design ')) return designCommand(command, host, io);
+  if (command.name.startsWith('assets ')) return assetsCommand(command, host, io);
   const call = async (id: string, args: Record<string, unknown> = {}) => fromTool(await host.call(id, args, io.signal));
   if (command.name.startsWith('govern ')) {
     const args: Record<string, unknown> = {};

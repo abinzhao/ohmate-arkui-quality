@@ -25,6 +25,7 @@
 - PluginRegistry 最多32个模块、明确权限、3秒默认超时、16KiB输出；超时撤销上下文后等待钩子结束，注销释放资源，面板移除已注销选择。
 - 失败插件清理成功仍保留失败状态，只有显式 retry 恢复；清理失败继续释放其它模块并阻止重启，不承诺隔离同步死循环或进程崩溃。
 - 生命周期与初始化串行；未启用采集不查询 RuntimeInfo，首次启用读取，恢复复用快照，显式刷新重新读取，销毁后的迟到结果不发布。
+- DesignProbe 只读取当前 UIAbilityContext、UIContext 与窗口：字体缩放、颜色模式、窗口/可绘制矩形、系统/挖孔/导航条/键盘避让区和横纵断点；不截图、不改宿主样式，不推断对比度、读屏顺序或真机视觉通过。
 - PlatformStorage 提供独立 Preferences、原子文件及登记的 RDB/V1/V2 适配器；作用域单运行时拥有，清理只处理自身未提交文件，异常向调用边界传播。
 - HAR 不声明网络权限，消费者负责 INTERNET 和功能所需权限；本工程 `entry` 显式声明 INTERNET 与 `GET_NETWORK_INFO`，并以 `networkInfoPermission: true` 传入 `createDebugKit`。缺少授权时 RuntimeInfo 明确标记网络类型未知，不猜测。`entry` 关闭系统备份（`allowToBackupRestore: false`），调试数据不进入备份或跨设备恢复。Native 能力按首次使用 lazy 加载，遵守当前 SDK API/版本边界。
 - `entry` 的本机 Web 验证页显式开启 `domStorageAccess(true)`，用于 localStorage/sessionStorage 假数据与脱敏验证；Web 调试转发仍由用户在面板启用，不自动授权任意脚本。
@@ -37,7 +38,7 @@
 - Performance 新增总 PSS/VSS/Native PSS/RSS/Shared/Private/VM总量/Native heap/图形/系统可用/应用上限/电池/GC；按 API 级别门控，缺失为 -1；应用 RSS 上限只接受转换为字节后可精确表示的正整数，非正值或超出安全整数范围保持未知；PSS 5 秒、GC 5 秒、重指标/图形/电池 30 秒独立节拍；TaskPool 采样的墙钟耗时不作为主线程 5% 预算（`PerformanceAdapter.blocking=false`），主线程阻塞型适配器仍按预算降频；`onMemoryLevel` 只记录 memory-pressure 事件，不自动 dump 或判定泄漏。
 - Overlay 未启用采集不自动打开面板，后台/隐藏页/销毁隐藏入口；全局 Builder 根透明命中，入口与面板使用 BLOCK_HIERARCHY，业务返回需转发给 Overlay。
 - Overlay 按 onAreaChange 的挂载区域换算窗口避让；二级页隐藏系统标题栏、由面板自绘页头，不再依赖 `enableComponentSafeArea`。Scroll 顶部对齐并保留各页位置；环境回调在原 UIContext 更新，销毁按 ID 注销。
-- HAR 外壳默认占满宿主可用高度，提供 24vp 顶部圆角、单一 48vp 页头与 O 标识；不提供抓手、密度切换或全屏按钮。首页页头显示“调试面板”和环境，子页页头左侧变为返回（`quallens.page.back`）并显示动态标题/副题，页级筛选（`quallens.page.filter`）与“另存”入口只在适用时出现，关闭按钮 `quallens.close` 常驻。首页状态卡显示真实采集状态、当前环境、事件/体积、会话/构建/设备，并按“环境与请求 / 运行观察 / 工具与资料”组织十模块；有扩展时追加“自定义”组。模块行使用 31vp 图标、标题/副题省略、真实计数 badge 与箭头。数值缺失显示“—”，不补造；重启类操作只声明生效时机。网络、数据、Web 与扩展模块的数据源由宿主适配器/登记/注入/注册提供，模块副标题必须标注该依赖，未接入时保持说明而非伪造成可用。模块详情页仍使用既有真实控件，原型化视觉迁移未覆盖的页面不得写成已完成。
+- HAR 外壳默认占满宿主可用高度，提供 24vp 顶部圆角、单一 48vp 页头与 O 标识；不提供抓手、密度切换或全屏按钮。首页页头显示“调试面板”和环境，子页页头左侧变为返回（`quallens.page.back`）并显示动态标题/副题，页级筛选（`quallens.page.filter`）与“另存”入口只在适用时出现，关闭按钮 `quallens.close` 常驻。首页状态卡显示真实采集状态、当前环境、事件/体积、会话/构建/设备，并按“环境与请求 / 运行观察 / 工具与资料”组织十一模块（含设计核验）；有扩展时追加“自定义”组。模块行使用 31vp 图标、标题/副题省略、真实计数 badge 与箭头。数值缺失显示“—”，不补造；重启类操作只声明生效时机。网络、数据、Web 与扩展模块的数据源由宿主适配器/登记/注入/注册提供，模块副标题必须标注该依赖，未接入时保持说明而非伪造成可用。模块详情页仍使用既有真实控件，原型化视觉迁移未覆盖的页面不得写成已完成。
 - 面板固定为单一紧凑密度：页内边距 12vp、卡片圆角 14vp、筛选/次级操作为 32vp chip、工具条 36vp、只读表格行 40vp、可交互行不低于 44vp；不再持久化密度。所有成功/失败提示统一走 `UIContext.getPromptAction().showToast()`，不再渲染常驻反馈条或忙碌行；页头仅在忙碌时显示小号进度环，导出文件就绪时显示“另存”按钮。确认、清空、删除、发送和原始 Heap 等决策仍使用系统 Dialog。数据与状态使用固定表头的紧凑表格；行详情使用居中 CustomDialog（顶部对齐、值区域可滚动可复制），编辑与状态详情使用底部 sheet；列表页筛选默认折叠、结果优先。时间线与 Web 详情使用页内 Tab；JSON/对象详情使用树形/格式化/原始三态，节点上限3000；组件结构使用折叠树，完整模式需手动触发。
 - 二级页不再有独立页头：`HdsNavDestination` 隐藏系统标题栏，子页标题、返回和筛选全部由面板 48vp 页头承载；请求详情/构造请求、日志详情、轨迹详情、Crash 详情、性能事件详情、资源详情与插件内容页内不再重复标题、返回按钮或重复说明；列表内容用单卡片多行 + 0.5vp 分隔线，不再一卡一行。页头筛选开关直接读取 `@Local` 状态，不通过嵌套 `@Builder` 值参数传递，否则文案不随展开/收起刷新。窄屏资源详情（数据页与存储页）隐藏页内分段控件与列表，只保留内容与页头返回。
 - 日志页以结果优先：常驻搜索框与暂停/继续、条数统计同排，级别/模块/TraceID 筛选默认折叠；日志行为 56–64vp 两行紧凑样式（时间、级别徽标、模块 + 最多两行正文），缓冲区容量、采集阈值、清空与导出收进“更多”sheet。性能页使用指标与时间窗分段控件、190vp 带坐标轴/面积/峰值点/超预算竖线的图表、当前/均值/峰值/样本统计，以及“系统事件 / 业务计时 / 内存快照 / 内存”四个紧凑分段；快照详情与原始 Heap 另存放在 sheet。存储页资源列表整行可点、无独立“查看”按钮；行详情使用居中弹窗，可写资源从弹窗进入编辑 sheet；删除/清空/删文件与备份开关收进资源操作 sheet，恢复默认调试态为单行入口而非说明卡。
@@ -64,6 +65,7 @@
 - `node validation/run.mjs quickfix.mjs` 覆盖safe-local预览、应用、重跑、撤销和过期拒绝；`api20.mjs`覆盖多种写法在API20/API26下的解析、扫描和矩阵一致性，不代表API20设备运行；`release-evidence.mjs`生成ReleaseGuard behavior/size证据，behavior为静态产物核对并记录`deviceRun=false`；`protocol-2.0.mjs`用真实`build/node/bridge.mjs`子进程验证2.1拒绝2.0。
 - `validationHostStream`及`validation/host-stream.mjs --live-host`在隔离DevEco中通过真实Workbench/ConversationPanel/ApprovalPanel驱动合成Agent任务，验证流式阈值、result替换、流式期间审批和取消停止增量；证据标记`synthetic-agent-task-host-ui`，不替代真实模型或物理输入。
 - `node validation/run.mjs live-providers.mjs`执行真实提供方探测；DeepSeek读取环境变量或macOS钥匙串。至少一个`success`才退出0，无凭据项写明确`reason`并保持`skipped`，不保存提示词、回答、凭据或端点。
+- `node validation/run.mjs live-product.mjs --live-deepseek [--cli <最终CLI>] [--output <已存在目录>]`执行远端全链路：安全读取凭据、核对实际模型ID，并验证probe、Agent、Crash、AppGallery AI、design与assets。证据只含状态、计数和产物hash，不保存密钥、提示词或模型原文；该入口不进入默认`test:all`。
 - `regression.mjs`覆盖三名单冻结/排重、Harmony分层机制与位置计分、运行原件及独立提取校验，并调用evaluate.mjs验证正式入口；所有构造数据仅为算法回归，不能作为独立达标证据。repair.mjs验证无模型规则可完成及请求模型失败仍不完整。
 - `governance.mjs`覆盖八项治理的AST、锁文件、真实SDK导出/重载、变更测试关联、JUnit/Hvigor解析、跨函数参数/返回值/别名与修改边界、动态资源事件身份/句柄复用、NAPI词法配对、Trace时钟、ZIP和证据身份；`--bundle`测试真实CLI并仅清理自产线程，`--live-project`读取本工程源码、已有entry HAP和Hvigor报告，并在entry/build内创建/清理JUnit及resources/2原件身份测试资料。构造事件、导入成功不替代实际测试执行、设备交互或功耗验收。
 - `node validation/run.mjs rules.mjs` 覆盖资源/生命周期静态规则、团队规则输入、IDE共享目录hash和逐规则计分；`--export <已存在目录>`输出同源故障库JSON/Markdown。`docs.mjs --live-build`临时登记所有安全示例页并实际编译，恢复原页面配置；日志点名的失败示例和其它未验证示例分别记录。
