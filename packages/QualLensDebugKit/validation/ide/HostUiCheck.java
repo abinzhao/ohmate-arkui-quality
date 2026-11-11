@@ -98,6 +98,9 @@ public class HostUiCheck {
         }
         return null;
     }
+    private static Object field(Object target, String name) throws ReflectiveOperationException {
+        var field = target.getClass().getDeclaredField(name); field.setAccessible(true); return field.get(target);
+    }
     private static AbstractButton button(String name) {
         var component = named(root, name);
         check(component instanceof AbstractButton && component.isShowing() && component.isEnabled(), "button unavailable: " + name);
@@ -357,15 +360,17 @@ public class HostUiCheck {
         await("document extraction", () -> !Set.of("queued", "running").contains(status(docs)));
         check(Set.of("completed", "incomplete").contains(status(docs)) && result(docs) != null, "docs failed: " + docs);
         check(result(docs).getAsJsonObject("data").has("symbols"), "docs must retain real symbol catalog");
-        await("document catalog", () -> ((JList<?>) named(root, "quallens.docs-list")).getModel().getSize() > 0);
-        ui(() -> { ((JList<?>) named(root, "quallens.docs-list")).setSelectedIndex(0); return null; });
-        await("document detail", () -> named(root, "quallens.docs-detail-scroll").isShowing());
-        check(!ui(() -> text("quallens.doc-signature")).isBlank(), "document contract missing");
-        String contract = ui(() -> ((JsonObject) ((JList<?>) named(root, "quallens.docs-list")).getSelectedValue()).get("name").getAsString());
+        await("document catalog", () -> ((Container) named(root, "quallens.docs-list")).getComponentCount() > 0);
+        var symbol = result(docs).getAsJsonObject("data").getAsJsonArray("symbols").get(0).getAsJsonObject();
+        ui(() -> { field(root, "docs").getClass().getMethod("openDetail", JsonObject.class).invoke(field(root, "docs"), symbol); return null; });
+        await("document detail", () -> named(root, "quallens.docs-detail-reader").isShowing());
+        check(ui(() -> ((JEditorPane) named(root, "quallens.docs-detail-reader")).getText().contains(symbol.get("name").getAsString())),
+            "document contract missing");
+        String contract = symbol.get("name").getAsString();
         title(contract, contract);
         snapshot("documents"); click("quallens.back");
         await("document catalog return", () -> named(root, "quallens.docs-list").isShowing());
-        title("组件用法", "Component usage");
+        title("组件/方法文档", "Component/method docs");
         passed.add("component-docs-catalog-detail-native-back");
         click("quallens.new-task"); click("quallens.home-fault");
         Path log = output.resolve("imported-jscrash.log");

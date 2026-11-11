@@ -214,7 +214,7 @@ class RunProgressPanel(private val kind: String, private val stop: () -> Unit,
             "check" -> WorkbenchKit.text("正在检查代码", "Checking code")
             "fault" -> WorkbenchKit.text("正在分析故障", "Analyzing the fault")
             "appgallery" -> "正在进行上架预检"
-            else -> WorkbenchKit.text("正在生成组件用法", "Generating component usage")
+            else -> WorkbenchKit.text("正在生成组件/方法文档", "Generating component/method docs")
         }
         description.text = when (kind) {
             "check" -> WorkbenchKit.text("检查在后台进行，你可以继续看代码。完成后会通知你。",
@@ -258,7 +258,7 @@ class RunProgressPanel(private val kind: String, private val stop: () -> Unit,
                     "check" -> WorkbenchKit.text("检查代码", "Check code")
                     "fault" -> WorkbenchKit.text("分析故障", "Analyze a fault")
                     "appgallery" -> WorkbenchKit.text("上架审核", "AppGallery review")
-                    else -> WorkbenchKit.text("组件用法", "Component usage")
+                    else -> WorkbenchKit.text("组件/方法文档", "Component/method docs")
                 }, WorkbenchKit.text("进行中", "In progress")))
             add(WorkbenchKit.gap(6))
             add(heading)

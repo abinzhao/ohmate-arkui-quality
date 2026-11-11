@@ -36,10 +36,9 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     val faultRunning = RunProgressPanel("fault", controller::stopCurrent, ::back)
     val faultResult = FaultResultPanel(controller::openHarHint, controller::crashSource, controller::exportReport,
         controller::supplementFault, ::back, controller::showFullReport, controller::retryFault)
-    val docs = DocsPanel(controller::startDocs, controller::exportDocumentsCurrent, controller::openDoc, ::back,
-        controller::showAdvancedDocuments, controller::previewComponentFromReport, controller::copyText)
+    val docs = DocsPanel(controller::startDocs, controller::exportDocuments, controller::previewComponentFromReport,
+        controller::previewDocument, controller::copyText) { updateTitle(controller.state.selectedTask) }
     val docsRunning = RunProgressPanel("docs", controller::stopCurrent, ::back)
-    val docsDetail = DocDetailPanel(::back, controller::previewComponentFromReport, controller::copyText)
     val runtime = RuntimePanel(controller::openHarHint, controller::buildProjectAction, controller::deviceLogs,
         controller::refreshRuntimeDevices)
     val history = HistoryPanel(controller::selectTask)
@@ -50,8 +49,6 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     val preferences = PreferencesPanel(controller::saveSettings, controller::discoverTools, controller::settingsTool,
         controller::probeModel, controller::updateSetting, controller::setDefaultScope, controller::setReportRetention,
         controller::clearLocalRecords, controller::resetUiSettings, controller::loadLearnings)
-    val documents = DocumentPanel(controller::generateDocuments, controller::previewDocument, controller::previewComponent,
-        { updateTitle(controller.state.selectedTask) }, controller::exportDocuments)
     val knowledge = KnowledgePanel(controller::runtimeQuery)
     val runtimeTools = RuntimeToolsPanel(controller::runtimeQuery, controller.projectPath)
     val evolution = EvolutionPanel(controller::runtimeQuery)
@@ -77,7 +74,6 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     }
     private val stack = ArrayList<String>()
     private var published: List<Any?>? = null
-    private var docName: String? = null
     var navigationListener: ((String) -> Unit)? = null
         set(value) { field = value; published = null; publish() }
     var title = "QualLens"
@@ -95,10 +91,10 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         pages.add(checkResult, "check-result"); pages.add(checkDetail, "check-detail")
         pages.add(faultForm, "fault-form"); pages.add(faultRunning, "fault-running")
         pages.add(faultResult, "fault-result")
-        pages.add(docs, "docs"); pages.add(docsRunning, "docs-running"); pages.add(docsDetail, "docs-detail")
+        pages.add(docs, "docs"); pages.add(docsRunning, "docs-running")
         pages.add(runtime, "runtime"); pages.add(history, "history")
         pages.add(result, "result")
-        pages.add(preferences, "settings"); pages.add(documents, "documents")
+        pages.add(preferences, "settings")
         pages.add(knowledge, "knowledge")
         pages.add(runtimeTools, "runtime-tools"); pages.add(evolution, "evolution")
         add(backgroundBanner, BorderLayout.NORTH)
@@ -142,7 +138,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
 
     fun canGoBack() = page != "home"
     fun back(): Boolean {
-        if (page == "documents" && documents.detailOpen) { documents.closeDetail(); publish(); return true }
+        if (page == "docs" && docs.closeDetail()) { publish(); return true }
         if (page == "home") return false
         if (!controller.leavePage(page)) return true
         val previous = stack.lastOrNull() ?: "home"
@@ -191,12 +187,6 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         faultForm.update(path, kind, size, aiConfigured)
     }
 
-    fun showDocDetail(run: JsonObject, symbol: JsonObject) {
-        docName = symbol.get("name")?.asString
-        docsDetail.show(run, symbol)
-        showPage("docs-detail")
-    }
-
     fun updateCheckReport(task: QualityTask?, report: ReportView?) = checkResult.setReport(task, report)
     fun updateFaultReport(task: QualityTask?, report: ReportView?, warning: String = "") =
         faultResult.setReport(task, report, warning)
@@ -212,7 +202,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     }
     fun historyWarning(message: String) = history.warning(message)
     fun themeChanged() {
-        result.themeChanged(); documents.themeChanged()
+        result.themeChanged(); docs.themeChanged()
         pages.components.forEach { it.repaint() }
         pages.revalidate(); pages.repaint(); repaint()
     }
@@ -239,15 +229,14 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
             "check-detail" -> WorkbenchText.text("问题详情", "Finding details")
             "fault-form", "fault-running" -> WorkbenchText.text("分析故障", "Analyze a fault")
             "fault-result" -> WorkbenchText.text("故障分析结果", "Fault analysis results")
-            "docs", "docs-running" -> WorkbenchText.text("组件用法", "Component usage")
-            "docs-detail" -> docName ?: WorkbenchText.text("组件详情", "Component details")
+            "docs" -> docs.detailName ?: WorkbenchText.text("组件/方法文档", "Component/method docs")
+            "docs-running" -> WorkbenchText.text("组件/方法文档", "Component/method docs")
             "runtime" -> WorkbenchText.text("运行与调试", "Run and debug")
             "history" -> WorkbenchText.text("历史报告", "History")
             "settings" -> WorkbenchText.text("设置", "Settings")
             "knowledge" -> WorkbenchText.text("本地知识", "Local knowledge")
             "runtime-tools" -> WorkbenchText.text("分析与工具", "Analysis & tools")
             "evolution" -> WorkbenchText.text("改进候选", "Improvement candidates")
-            "documents" -> documents.detailName ?: WorkbenchText.text("组件文档", "Component docs")
             "result" -> task?.label?.let(WorkbenchText::localize) ?: "QualLens"
             else -> "QualLens"
         }
@@ -255,7 +244,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     }
 
     private fun publish() {
-        val state = listOf(title, page, canGoBack(), historyVisible(), documents.detailName, docName)
+        val state = listOf(title, page, canGoBack(), historyVisible(), docs.detailName)
         if (state == published) return
         published = state; navigationListener?.invoke(title)
     }

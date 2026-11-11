@@ -86,8 +86,8 @@ public class NativeComponentsCheck {
                 check(named(home, name) instanceof AbstractButton, "home task entry missing: " + name);
             check(named(home, "quallens.home-scroll") instanceof JScrollPane, "home keeps one scrollable content column");
             check(named(home, "quallens.home-host-hint") != null, "home explains host-owned header and task lifetime");
-            var docs = new DocsPanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
-                symbol -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+            var docs = new DocsPanel(() -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE,
+                (run, id) -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE, text -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
             var catalogRun = com.google.gson.JsonParser.parseString("{\"taskType\":\"docs\",\"data\":{\"symbols\":[" +
                 "{\"id\":\"card\",\"name\":\"Card\",\"kind\":\"component\",\"file\":\"Card.ets\",\"parameters\":[]}," +
                 "{\"id\":\"format\",\"name\":\"format\",\"kind\":\"function\",\"file\":\"utils.ets\",\"parameters\":[]}]," +
@@ -553,9 +553,17 @@ public class NativeComponentsCheck {
                 check(!((JButton) named(evolution, "quallens.evolution-reject")).isEnabled(), "busy candidates cannot submit duplicate changes");
                 var navigations = new AtomicInteger();
                 var exports = new AtomicInteger();
-                var documents = new DocumentPanel(() -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE, (run, id) -> kotlin.Unit.INSTANCE,
-                    () -> { navigations.incrementAndGet(); return kotlin.Unit.INSTANCE; },
-                    run -> { exports.incrementAndGet(); return kotlin.Unit.INSTANCE; });
+                var sitePreviews = new AtomicInteger();
+                var documents = new DocsPanel(() -> kotlin.Unit.INSTANCE,
+                    run -> { exports.incrementAndGet(); return kotlin.Unit.INSTANCE; },
+                    (run, id) -> kotlin.Unit.INSTANCE,
+                    run -> { sitePreviews.incrementAndGet(); return kotlin.Unit.INSTANCE; },
+                    text -> kotlin.Unit.INSTANCE,
+                    () -> { navigations.incrementAndGet(); return kotlin.Unit.INSTANCE; });
+                check(!((JButton) named(documents, "quallens.docs-export")).isEnabled(),
+                    "empty documents cannot export a missing report");
+                check(!((JButton) named(documents, "quallens.docs-full")).isEnabled(),
+                    "empty documents cannot preview a missing site");
                 var docsRun = com.google.gson.JsonParser.parseString(
                     "{\"taskType\":\"docs\",\"status\":\"completed\",\"inputHash\":\"h\",\"findings\":[],\"evidence\":[],\"missing\":[],\"errors\":[]," +
                     "\"data\":{\"html\":\"<html></html>\",\"symbols\":[" +
@@ -565,21 +573,40 @@ public class NativeComponentsCheck {
                     "\"description\":\"有界值\",\"signature\":\"export function boundedValue(value: number, maximum: number): number\",\"returnType\":\"number\",\"parameters\":[]}]," +
                     "\"examples\":[{\"symbolId\":\"aaaaaaaaaaaaaaaaaaaaaaaa\",\"status\":\"passed\",\"text\":\"@Preview\",\"inputHash\":\"h\"}," +
                     "{\"symbolId\":\"bbbbbbbbbbbbbbbbbbbbbbbb\",\"status\":\"unverified\",\"text\":\"@Preview\",\"inputHash\":\"h\"}]}}").getAsJsonObject();
-                documents.setReport(new ReportView(docsRun, java.util.List.of(), "", "", java.util.List.of()));
-                check(documents.getSymbols().getModel().getSize() == 2, "catalog lists every extracted contract");
-                var export = (JButton) named(documents, "quallens.document-export");
+                documents.setReport(null, new ReportView(docsRun, java.util.List.of(), "", "", java.util.List.of()));
+                check(((Container) named(documents, "quallens.docs-list")).getComponentCount() == 2, "catalog lists every extracted contract");
+                var export = (JButton) named(documents, "quallens.docs-export");
                 check(export.isEnabled(), "a generated report can export the site and manifest");
                 export.doClick(0);
                 check(exports.get() == 1, "export hands the current report to the shared export flow");
-                ((JToggleButton) named(documents, "quallens.document-kind-function")).doClick(0);
-                check(documents.getSymbols().getModel().getSize() == 1, "method filter keeps only methods");
-                documents.getSymbols().setSelectedIndex(0);
-                check(documents.getDetailOpen() && "boundedValue".equals(documents.getDetailName()) && navigations.get() == 1,
+                var full = (JButton) named(documents, "quallens.docs-full");
+                check(full.isEnabled(), "a generated report can preview the complete site in place");
+                full.doClick(0);
+                check(sitePreviews.get() == 1, "full site preview stays in the unified documents page");
+                var scanView = new ReportView(com.google.gson.JsonParser.parseString("{\"taskType\":\"scan\",\"data\":{}}").getAsJsonObject(),
+                    java.util.List.of(), "", "", java.util.List.of());
+                documents.setReport(new QualityTask("scan", false, "scan", false), scanView);
+                check(((Container) named(documents, "quallens.docs-list")).getComponentCount() == 2 && export.isEnabled(),
+                    "a non-docs report must not erase the existing documents catalog");
+                ((JToggleButton) named(documents, "quallens.docs-kind-function")).doClick(0);
+                check(named(documents, "quallens.docs-open-bbbbbbbbbbbbbbbbbbbbbbbb") != null &&
+                    named(documents, "quallens.docs-open-aaaaaaaaaaaaaaaaaaaaaaaa") == null, "method filter keeps only methods");
+                ((AbstractButton) named(documents, "quallens.docs-open-bbbbbbbbbbbbbbbbbbbbbbbb")).doClick(0);
+                check("boundedValue".equals(documents.getDetailName()) && navigations.get() == 1,
                     "selecting a contract opens its detail and renames the host title");
-                check(((JButton) named(documents, "quallens.component-preview")).isEnabled(), "methods also offer native Previewer rendering");
-                check(documents.closeDetail() && !documents.getDetailOpen() && navigations.get() == 2,
+                check(((JButton) named(documents, "quallens.docs-detail-preview")).isEnabled(), "methods also offer native Previewer rendering");
+                check(((JButton) named(documents, "quallens.docs-detail-site")).isEnabled(), "details keep the complete-site preview action");
+                ((JButton) named(documents, "quallens.docs-detail-site")).doClick(0);
+                check(sitePreviews.get() == 2, "detail site preview uses the shared floating preview");
+                check(documents.closeDetail() && documents.getDetailName() == null && navigations.get() == 2,
                     "the single host back action returns from detail to catalog");
                 check(!documents.closeDetail(), "catalog has no further in-page back step");
+                var noSite = docsRun.deepCopy();
+                noSite.getAsJsonObject("data").remove("html");
+                noSite.getAsJsonObject("data").add("site", new com.google.gson.JsonObject());
+                documents.setReport(null, new ReportView(noSite, java.util.List.of(), "", "", java.util.List.of()));
+                check(export.isEnabled() && !((JButton) named(documents, "quallens.docs-full")).isEnabled(),
+                    "an empty site object keeps JSON export but disables site preview");
                 // Preview plan accepts only Core's standalone page (one @Entry + @Preview) and keeps the bytes unchanged.
                 var id = "48c19e873f54aaaaaaaaaaaa";
                 var previewPage = "import { boundedValue as Subject } from '../utils/FaultCases';\n\n@Entry\n@Preview({ title: 'boundedValue' })\n" +
@@ -636,10 +663,8 @@ public class NativeComponentsCheck {
                 var faultResult = new FaultResultPanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
                     () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
                     () -> kotlin.Unit.INSTANCE);
-                var docsCatalog = new DocsPanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
-                    symbol -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
-                var docDetail = new DocDetailPanel(() -> kotlin.Unit.INSTANCE,
-                    (run, symbolId) -> kotlin.Unit.INSTANCE, text -> kotlin.Unit.INSTANCE);
+                var docsCatalog = new DocsPanel(() -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE,
+                    (run, symbolId) -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE, text -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
                 var runtimePanel = new RuntimePanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
                 var historyPanel = new HistoryPanel(historyTask -> kotlin.Unit.INSTANCE);
                 java.nio.file.Path uiDir;
@@ -663,7 +688,7 @@ public class NativeComponentsCheck {
                     } catch (java.io.IOException failure) { throw new RuntimeException(failure); }
                 }
                 docsCatalog.setReport(null, new ReportView(docsRun, java.util.List.of(), "", "", java.util.List.of()));
-                docDetail.show(docsRun, docsRun.getAsJsonObject("data").getAsJsonArray("symbols").get(0).getAsJsonObject());
+                docsCatalog.openDetail(docsRun.getAsJsonObject("data").getAsJsonArray("symbols").get(0).getAsJsonObject());
                 var scanRun = com.google.gson.JsonParser.parseString("{\"runId\":\"fixture-scan-1\",\"taskType\":\"scan\",\"status\":\"completed\"," +
                     "\"startedAt\":\"2026-11-06T10:16:00+08:00\",\"finishedAt\":\"2026-11-06T10:17:42+08:00\",\"inputHash\":\"hash\"," +
                     "\"environment\":{},\"scope\":[\"a\",\"b\"],\"missing\":[\"未保存缓冲区\"],\"errors\":[],\"evidence\":[],\"findings\":[{" +
@@ -707,17 +732,18 @@ public class NativeComponentsCheck {
                 var runningDocs = new QualityTask("docs", false, "docs", false);
                 runningDocs.setStatus("running");
                 documents.updateTask(runningDocs);
-                check(named(documents, "quallens.document-loading").isVisible(), "documents shows a loading state while generating");
+                check(named(documents, "quallens.docs-loading").isVisible(), "documents show a loading state while generating");
                 documents.updateTask(null);
-                check(!named(documents, "quallens.document-loading").isVisible(), "documents hides the loading state when idle");
+                check(!named(documents, "quallens.docs-loading").isVisible(), "documents hide the loading state when idle");
                 preferences.busy("读取中");
                 check(named(preferences, "quallens.settings-loading").isVisible(), "settings shows a loading state while reading");
                 preferences.idle();
                 check(!named(preferences, "quallens.settings-loading").isVisible(), "settings hides the loading state when idle");
-                var layoutPages = new java.util.ArrayList<JComponent>(java.util.List.of(
+                var layoutPages = new java.util.ArrayList<JComponent>();
+                java.util.Collections.addAll(layoutPages,
                     knowledge, tools, preferences, evolution, documents, reviewForm, reviewResult,
                     home, checkForm, checkRunning, checkResult, checkDetail, faultForm, faultRunning, faultResult,
-                    docsCatalog, docDetail, runtimePanel, historyPanel));
+                    docsCatalog, runtimePanel, historyPanel);
                 for (var page : layoutPages) {
                     frame.setContentPane(page);
                     for (boolean dark : new boolean[]{false, true}) for (float scale : new float[]{1f, 1.25f, 1.5f}) for (int width : new int[]{260, 460, 920}) {

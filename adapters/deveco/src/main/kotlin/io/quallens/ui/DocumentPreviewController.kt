@@ -25,7 +25,7 @@ import javax.swing.JComponent
 
 /** 文档预览独立管理120秒截止、原生进程与迟到结果；工作台只负责路由。 */
 class DocumentPreviewController(private val project: Project, private val service: QualLensProjectService,
-                                private val panel: DocumentPanel,
+                                private val panel: DocsPanel,
                                 private val status: (Boolean, String) -> Unit = { _, _ -> }) : Disposable {
     private var job: Future<*>? = null
     private var timeout: Future<*>? = null
@@ -88,7 +88,7 @@ class DocumentPreviewController(private val project: Project, private val servic
         val browser = JBCefBrowser()
         val window = object : DialogWrapper(project, false) {
             init {
-                title = WorkbenchText.text("QualLens · 组件文档站点预览", "QualLens · Component docs preview")
+                title = WorkbenchText.text("QualLens · 组件/方法文档站点预览", "QualLens · Component/method docs preview")
                 isModal = false; setSize(1240, 860); setResizable(true); init()
             }
             override fun createCenterPanel(): JComponent = browser.component

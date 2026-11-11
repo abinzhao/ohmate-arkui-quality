@@ -62,7 +62,7 @@ quallens diagnose --project "/path/to/harmony-project"
 
 ## 5. 组件文档
 
-在工作台“组件用法”或 Hvigor 任务中生成。输出包括：
+在工作台“组件/方法文档”或 Hvigor 任务中生成。输出包括：
 
 - `components.html`
 - `components.md`

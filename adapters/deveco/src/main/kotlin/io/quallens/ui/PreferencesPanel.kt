@@ -756,8 +756,8 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     private fun refreshSummary() {
         val options = state.snapshot()
         val active = options.activeModel()?.name ?: text("不使用模型", "Disabled")
-        summary.text = if (options.models.isEmpty()) text("暂无模型。扫描和组件文档仍可使用。",
-            "No models. Scans and component docs remain available.")
+        summary.text = if (options.models.isEmpty()) text("暂无模型。扫描和组件/方法文档仍可使用。",
+            "No models. Scans and component/method docs remain available.")
         else text("${options.models.size}/16 个模型 · 当前：$active", "${options.models.size}/16 models · Active: $active")
         renderModels(options)
         nodePathRow.update(options.nodePath)

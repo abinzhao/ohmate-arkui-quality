@@ -7,7 +7,8 @@ const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'ut
   .filter(Boolean)
   .filter(file => !file.startsWith('packages/core/resources/'))
   .filter(file => !file.startsWith('packages/toolchain/resources/heavy/'))
-  .filter(file => file !== 'scripts/check-secrets.mjs');
+  .filter(file => file !== 'scripts/check-secrets.mjs')
+  .filter(file => fs.existsSync(`${root}/${file}`));
 
 const patterns = [
   { name: '签名口令', re: /"(?:keyPassword|storePassword)"\s*:\s*"[^"\s][^"]*"/ },

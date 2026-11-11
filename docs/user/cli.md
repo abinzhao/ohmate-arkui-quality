@@ -131,7 +131,7 @@ quallens rules catalog
 quallens rules read <规则ID>
 ```
 
-`docs generate` 只提取单个文件的组件与方法契约，不生成多页站点；未包含的页面会作为缺口返回 `incomplete`。完整站点仍由 IDE 的组件用法页导出。
+`docs generate` 只提取单个文件的组件与方法契约，不生成多页站点；未包含的页面会作为缺口返回 `incomplete`。完整站点仍由 IDE 的组件/方法文档页导出。
 
 资料和规则结果带来源、版本范围和内容哈希。
 

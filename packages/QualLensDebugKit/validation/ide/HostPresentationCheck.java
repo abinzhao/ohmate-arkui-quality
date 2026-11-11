@@ -33,7 +33,7 @@ public class HostPresentationCheck {
     private static final Set<String> DATA_SURFACES = new LinkedHashSet<>(Arrays.asList(
         "quallens.home-recent", "quallens.reader", "quallens.evidence-panel", "quallens.evidence-entries",
         "quallens.evidence-original", "quallens.history", "quallens.history-list-scroll", "quallens.tool-run",
-        "quallens.documents", "quallens.knowledge", "quallens.evolution"));
+        "quallens.docs-scroll", "quallens.knowledge", "quallens.evolution"));
     private static final java.util.regex.Pattern ENGLISH_RUN =
         java.util.regex.Pattern.compile("[A-Za-z][A-Za-z'.-]*(?: +[A-Za-z][A-Za-z'.-]*){2,}");
     private static boolean chineseHost() { return "zh".equals(com.intellij.DynamicBundle.getLocale().getLanguage()); }
@@ -212,7 +212,7 @@ public class HostPresentationCheck {
         if (page.startsWith("settings-")) {
             invoke(controller, "openFullSettings");
             ((JTabbedPane) named(root, "quallens.settings-tabs")).setSelectedIndex(Integer.parseInt(page.substring(9)));
-        } else if (page.equals("documents")) invoke(controller, "showAdvancedDocuments");
+        } else if (page.equals("docs")) invoke(controller, "showDocuments");
         else if (page.equals("history")) {
             if (!(Boolean) root.getClass().getMethod("historyVisible").invoke(root)) invoke(controller, "showHistory");
         }
@@ -240,7 +240,7 @@ public class HostPresentationCheck {
             page.startsWith("tools-") ? "quallens.tool-run" :
             page.equals("result-details") ? "quallens.evidence-panel" :
             page.startsWith("result") ? "quallens.reader" :
-            page.equals("history") ? "quallens.history-search" : "quallens." + page;
+            page.equals("docs") ? "quallens.docs-scroll" : page.equals("history") ? "quallens.history-search" : "quallens." + page;
         var content = named(root, name);
         if (content == null || !content.isShowing() || content.getWidth() <= 0 || !inSelectedCard(content)) return false;
         var controller = controller(root);
@@ -459,7 +459,7 @@ public class HostPresentationCheck {
                     });
                     for (String page : new String[]{"settings-0", "settings-1", "settings-2", "settings-3", "settings-4",
                             "tools-0", "tools-1", "tools-2",
-                            "knowledge", "evolution", "documents", "result", "result-details", "history"}) {
+                            "knowledge", "evolution", "docs", "result", "result-details", "history"}) {
                         ui(() -> { open(root, page); return null; });
                         settled(() -> pageReady(root, page) && actionsSized(root), page + "/" + name);
                         ui(() -> {

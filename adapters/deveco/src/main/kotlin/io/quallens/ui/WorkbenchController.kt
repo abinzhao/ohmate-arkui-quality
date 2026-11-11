@@ -51,7 +51,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     private var projection: Future<*>? = null
     private var generation = 0L
     private var disposed = false
-    private val previews: DocumentPreviewController = DocumentPreviewController(project, service, panel.documents, panel.docs::previewState)
+    private val previews: DocumentPreviewController = DocumentPreviewController(project, service, panel.docs, panel.docs::previewState)
     private val runtimePages: RuntimePagesController = RuntimePagesController(service, panel,
         { label, payload -> launch { service.runRuntime(label, payload) } }, ::runRuntimeInline)
     private val crashSources = CrashSourceController(project, service, panel,
@@ -92,7 +92,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         refresh()
     }
     private fun showError(message: String) {
-        if (panel.page == "documents") panel.documents.showMessage(message)
+        if (panel.page == "docs") panel.docs.showMessage(message)
         else if (panel.page == "settings") panel.preferences.status(message)
         else panel.showError(message)
     }
@@ -162,7 +162,7 @@ class WorkbenchController(private val project: Project) : Disposable {
             "check" -> if (running) "check-running" else "check-result"
             "fault" -> if (running) "fault-running" else "fault-result"
             "appgallery" -> if (running) "appgallery-running" else "appgallery-result"
-            "docs" -> if (panel.page == "documents") "documents" else if (running) "docs-running" else "docs"
+            "docs" -> if (running) "docs-running" else "docs"
             else -> "result"
         }
     }
@@ -304,7 +304,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     /** 所有导航（含标题栏捷径）统一取消页面读取，工程任务仍由服务持有。 */
     fun pageChanging(page: String) {
         runtimePages.cancelRead()
-        if (page in setOf("documents", "docs", "docs-detail")) previews.cancel()
+        if (page == "docs") previews.cancel()
     }
     fun showDocuments() {
         if (!leaveSettings()) return
@@ -315,25 +315,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         panel.showPage("docs")
         refresh()
     }
-    fun showAdvancedDocuments() {
-        if (panel.page == "documents" || !leaveSettings()) return
-        panel.showPage("documents")
-    }
-    fun generateDocuments() {
-        safe { launch { service.generateDocs() } }
-    }
     fun startDocs() = safe { launch("docs") { service.generateDocs() } }
-    fun exportDocumentsCurrent() = safe {
-        val run = (state.report?.takeIf { it.get("taskType")?.asString == "docs" }
-            ?: service.tasks.lastOrNull { it.type == "docs" && it.result != null }?.result) ?: error("没有可导出的文档报告")
-        exportDocuments(run)
-    }
-    fun openDoc(symbol: com.google.gson.JsonObject) = safe {
-        val run = (state.report?.takeIf { it.get("taskType")?.asString == "docs" }
-            ?: service.tasks.lastOrNull { it.type == "docs" && it.result != null }?.result) ?: error("请先生成组件文档")
-        panel.showDocDetail(run, symbol)
-        refresh()
-    }
     fun previewComponentFromReport(run: JsonObject, id: String) = previews.component(run, id)
     fun copyText(text: String) {
         if (text.isNotBlank()) CopyPasteManager.getInstance().setContents(StringSelection(text))
@@ -1040,7 +1022,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         item("分析与工具", "quallens.more-tools") { settingsTool("runtime-tools") }
         item("改进候选", "quallens.more-evolution") { settingsTool("evolution") }
         item("历史报告", "quallens.more-history") { showHistory() }
-        item("组件用法", "quallens.more-documents") { showDocuments() }
+        item("组件/方法文档", "quallens.more-documents") { showDocuments() }
         item("知识库", "quallens.more-knowledge") { settingsTool("knowledge") }
         item("设置", "quallens.more-settings") { showSettings() }
         group("工程接入")
@@ -1250,7 +1232,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         runtimePages.reloadIfPending()
         if (service.configurationError.isNotEmpty()) panel.preferences.status(
             WorkbenchText.text("共享配置未就绪：", "Shared settings unavailable: ") + service.configurationError)
-        panel.documents.updateTask(service.tasks.lastOrNull { it.type == "docs" })
+        panel.docs.updateTask(service.tasks.lastOrNull { it.type == "docs" })
         evidenceReference?.let { if (state.report?.get("runId")?.asString != it.first || service.lastResult?.get("runId")?.asString != it.first)
             panel.composer.showReference(null, WorkbenchText.text("Evidence 已失效 · 请重选", "Stale Evidence · select again")) }
         panel.historyTasks(service.tasks.asReversed())
@@ -1313,7 +1295,7 @@ class WorkbenchController(private val project: Project) : Disposable {
             ApplicationManager.getApplication().invokeLater {
                 if (!disposed && generation == currentGeneration && state.selectedTask === task && state.report === report) {
                     panel.result.setReport(view)
-                    panel.documents.setReport(view)
+                    panel.docs.setReport(task, view)
                     when (report.get("taskType")?.asString) {
                         "scan", "governance" -> panel.updateCheckReport(task, view)
                         "crash" -> panel.updateFaultReport(task, view, faultWarnings[task].orEmpty())

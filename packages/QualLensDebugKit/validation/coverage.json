@@ -14,7 +14,7 @@
     "validationHostEnvironment": "Opt-in isolated DevEco config and user home: settings action, rejected install, offline approved install, managed refresh and reuse",
     "validationHostTools": "host-tools.mjs --live-host: page-read cancellation, three displayed tool cycles, project governance/readable output/technical details and history search; fresh host context and screenshots, not physical pointer or screen reader proof",
     "validationHostAgent": "Opt-in attach to explicit isolated DevEco PID: real navigation, input focus, approval, scans, docs, Crash and integration Undo/Redo; not physical IME or screen reader",
-    "validationHostPresentation": "Opt-in displayed floating DevEco: 260/460/920 widths, installed light/dark and available high-contrast themes, 100/125/150% font settings; home, settings tabs, three tool groups, knowledge, evolution, documents, real result/details and history; stable displayed layout, action containment and screenshots; settings restored afterward"
+    "validationHostPresentation": "Opt-in displayed floating DevEco: 260/460/920 widths, installed light/dark and available high-contrast themes, 100/125/150% font settings; home, settings tabs, three tool groups, knowledge, evolution, component/method docs, real result/details and history; stable displayed layout, action containment and screenshots; settings restored afterward"
   },
   "requirements": {
     "APPGALLERY": ["appgallery.mjs", "cli.mjs", "native", "bridge.mjs", "distribution"],

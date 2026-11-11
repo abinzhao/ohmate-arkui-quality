@@ -127,7 +127,7 @@ internal object QualityPresentation {
         else -> WorkbenchStyles.accent
     }
     /**
-     * 首页、历史与结果页共用的任务标题；术语固定为“检查代码 / 故障分析 / 组件用法”，
+     * 首页、历史与结果页共用的任务标题；术语固定为“检查代码 / 故障分析 / 组件/方法文档”，
      * 不再分别使用“崩溃分析”“检查结果”等第二套叫法。
      */
     fun taskTitle(task: QualityTask): String {
@@ -135,7 +135,7 @@ internal object QualityPresentation {
         return when (task.type) {
             "scan", "governance" -> WorkbenchText.text("检查代码 · $findings 个可改进点", "Check code · $findings improvements")
             "crash" -> WorkbenchText.text("故障分析 · 按可能性排序", "Fault analysis · ranked causes")
-            "docs" -> WorkbenchText.text("组件用法 · 参数与示例", "Component usage · parameters and examples")
+            "docs" -> WorkbenchText.text("组件/方法文档 · 参数与示例", "Component/method docs · parameters and examples")
             "appgallery" -> WorkbenchText.text("上架审核 · $findings 个审核风险", "AppGallery · $findings review risks")
             else -> WorkbenchText.localize(task.label)
         }
@@ -158,7 +158,7 @@ internal object QualityPresentation {
     fun reportTitle(task: QualityTask): String = when (task.type) {
         "scan", "governance" -> WorkbenchText.text("检查代码", "Check code")
         "crash" -> WorkbenchText.text("故障分析", "Fault analysis")
-        "docs" -> WorkbenchText.text("组件用法", "Component usage")
+        "docs" -> WorkbenchText.text("组件/方法文档", "Component/method docs")
         "agent" -> WorkbenchText.text("对话分析", "Conversation")
         "runtime" -> WorkbenchText.text("分析任务", "Analysis")
         "appgallery" -> WorkbenchText.text("上架审核", "AppGallery review")

@@ -56,8 +56,8 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
                 WorkbenchKit.text("导入崩溃日志或问题包，定位可能原因", "Import a crash log or issue archive to find likely causes"),
                 "quallens.home-fault") { choose("fault") })
             add(TaskEntryRow("book", WorkbenchTokens.violet,
-                WorkbenchKit.text("组件用法", "Component usage"),
-                WorkbenchKit.text("查组件参数、事件和可运行示例", "Look up parameters, events and runnable examples"),
+                WorkbenchKit.text("组件/方法文档", "Component/method docs"),
+                WorkbenchKit.text("查组件和方法的参数、事件、示例与完整站点", "Look up component and method contracts, examples and the full site"),
                 "quallens.home-docs") { choose("docs") })
             add(TaskEntryRow("play", WorkbenchTokens.teal,
                 WorkbenchKit.text("运行与调试", "Run and debug"),

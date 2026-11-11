@@ -328,8 +328,8 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         integrity.text = if (gaps.isNotEmpty()) gaps.joinToString("\n") { WorkbenchText.localize(it) }
             else if (task?.status == "failed") WorkbenchText.text("服务错误 · 原文：\n", "Service error · Source Evidence:\n") + task.message
             else if (run?.get("taskType")?.asString == "docs") WorkbenchText.text(
-                "文档已生成；示例状态单独记录，可进入组件文档预览 HTML。",
-                "Docs generated. Example verification is recorded separately. Open component docs to preview HTML.")
+                "文档已生成；示例状态单独记录，可进入组件/方法文档预览完整站点。",
+                "Docs generated. Example verification is recorded separately. Open component/method docs to preview the full site.")
             else WorkbenchText.text("查看报告与 Evidence，必要时重新检查当前输入。",
                 "Review the report and Evidence; recheck the current input when needed.")
         progress.isVisible = state.active && !agent
