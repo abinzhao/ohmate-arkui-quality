@@ -104,19 +104,18 @@ try {
   assert.equal(brand.data.variants.filter(variant => variant.kind !== 'poster').length, 8);
   await renderVariants(root, brand, brand.data.variants.filter(variant => variant.kind !== 'poster'), report);
 
-  const design = await core.design({ projectRoot: path.resolve('packages/QualLensDebugKit'), mode: 'generate', devices: ['phone', 'tablet'] });
-  const cover = design.data.artifacts.find(artifact => artifact.name === 'design-cover.svg');
-  const svg = path.join(root, 'design-cover.svg'), png = path.join(root, 'design-cover.png');
-  const coverSource = await core.readManagedArtifact(path.resolve('packages/QualLensDebugKit'), cover);
-  assertSvgBounds(coverSource.toString('utf8'), { width: 1200, height: 760 }, 'design-cover.svg');
-  await fs.writeFile(svg, coverSource);
-  assert.equal(await rasterizeSvg(svg, png, new AbortController().signal), true);
-  assertVisual(await fs.readFile(png), { width: 1200, height: 760 }, 'design-cover.svg');
-  report.push({ file: 'design-cover.svg', kind: 'design', theme: 'light', width: 1200, height: 760 });
+  const ui = await core.uiDesign({ projectRoot: root, options: { palette: 'sea-blue', theme: 'light', style: 'native',
+    device: 'phone', pageType: 'home', locale: 'zh-CN' }, spec: { title: '质量工作台', subtitle: '把问题、证据和整改放在一个页面里',
+    pageType: 'home', sections: [{ type: 'metrics', title: '今日概览', items: [{ title: '待处理', value: '12' }, { title: '已完成', value: '36' }] },
+      { type: 'list', title: '最近任务', items: [{ title: '检查登录页', description: '发现 3 个问题' }] }],
+    primaryAction: { label: '开始检查', kind: 'primary', icon: 'plus' } } });
+  assert.ok(ui.html.includes('<!doctype html>') && ui.html.includes('质量工作台'));
+  assert.ok(ui.artifacts.some(artifact => artifact.name === 'ui-design.html'));
+  report.push({ file: 'ui-design.html', kind: 'ui-design', theme: 'light', width: 390, height: 844 });
 
   await fs.writeFile(path.join(root, 'broken.png'), 'not-a-png');
   await assert.rejects(() => core.assets({ projectRoot: root, preset: 'promo', shots: ['broken.png'] }), /ASSET_SHOT_FORMAT/);
-  console.log(JSON.stringify({ status: 'passed', cases: report.length, designCover: true, invalidImageRejected: true, report }, null, 2));
+  console.log(JSON.stringify({ status: 'passed', cases: report.length, uiDesignHtml: true, invalidImageRejected: true, report }, null, 2));
 } finally {
   if (previous === undefined) delete process.env.QUALLENS_SVG_RASTERIZER;
   else process.env.QUALLENS_SVG_RASTERIZER = previous;

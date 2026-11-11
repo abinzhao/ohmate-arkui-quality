@@ -10,7 +10,8 @@ QualLens (质镜) is a local-first quality toolchain for HarmonyOS ArkUI develop
 |---|---|
 | ArkUI static scan | 5 dimensions and 35 rules using real ETS AST and SDK declarations, with locations, rationale, and manual remediation guidance |
 | Component docs and examples | HTML, Markdown, JSON, static site, and examples verified by real compilation |
-| Design review and generation | Project-derived HarmonyOS design contract, tokens, page blueprints, review board, and design findings |
+| Design review | Project-derived UI, theme, palette, token, page/component and design-finding report |
+| UI design | `/design` conversation generates a previewable, exportable, responsive HarmonyOS-style HTML page |
 | Crash analysis | JS/Native/Freeze facts linked to rules and source; returns incomplete when evidence is missing instead of fabricating findings |
 | Deep analysis | SourceMap, Freeze wait chain, FD, Heap cluster/version comparison, hitrace frame analysis |
 | Quality governance | Impact, tests, privacy, size, dependencies, accessibility, resource lifecycle, and power |
@@ -29,7 +30,7 @@ Static risks, Heap growth, and frame time cannot prove a business root cause on 
 - **Unified task contract**: task inputs record scope, origin, configuration, and source identity; reports always expose status, coverage, findings, evidence, verification, and gaps.
 - **Bounded resources**: scanning, logs, Heap, Trace, knowledge reads, and model context are size-, count-, and time-bounded; truncation is marked incomplete.
 - **Minimal edit**: diagnosis and manual guidance by default; `safe-local` fixes touch only the current file, support preview/undo, and reject changed source.
-- **Non-goals**: no cross-file auto-fix or state-management migration. Design boards and poster previews are never presented as device acceptance, store approval, or business root causes.
+- **Non-goals**: no cross-file auto-fix or state-management migration. Design review reports, generated UI previews, and poster previews are never presented as device acceptance, store approval, or business root causes.
 
 ## Install
 
@@ -84,6 +85,7 @@ quallens scan --project "/path/to/project"
 quallens diagnose --project "/path/to/project"
 quallens analyze --kind crash --input "/path/to/faultlog.txt"
 quallens docs search "ArkUI state management"
+quallens design preview --project "/path/to/project" --output design-review
 ```
 
 | Command group | Purpose |
@@ -94,6 +96,7 @@ quallens docs search "ArkUI state management"
 | `deep sourcemap/freeze/fd/heap/trace` | Built-in deep analysis |
 | `govern impact/tests/privacy/size/dependencies/accessibility/lifecycle/power` | Eight governance tasks |
 | `docs catalog/search/read`、`rules catalog/read` | Knowledge and fault-rule lookup |
+| `design preview` | Model-free UI/theme/palette/component design review report |
 | `init`、`sync`、`build`、`device`、`emulator`、`logs` | Project setup, build, and device operations |
 | `report summary`、`config`、`memory`、`agent` | Report projection, config, learnings, conversation analysis |
 

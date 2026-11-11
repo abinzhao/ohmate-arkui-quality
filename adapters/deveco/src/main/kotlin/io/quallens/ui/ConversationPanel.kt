@@ -8,12 +8,16 @@ import java.time.Instant
 import javax.swing.*
 
 /** Bounded conversation history shares the result viewport; tool observations remain expandable. */
-class ConversationPanel(private val retry: () -> Unit = {}, private val openModelSettings: () -> Unit = {}) :
+class ConversationPanel(private val retry: () -> Unit = {}, private val openModelSettings: () -> Unit = {},
+                        private val previewDesign: (JsonObject) -> Unit = {},
+                        private val continueDesign: (String) -> Unit = {},
+                        private val exportDesign: (JsonObject) -> Unit = {}) :
     JPanel(BorderLayout(0, JBUI.scale(16))) {
     private val history = JPanel().apply {
         name = "quallens.conversation-history"; isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
     }
     private val response = WorkbenchHtmlPane().apply { name = "quallens.conversation-answer"; isOpaque = false; isEditable = false }
+    private val designGallery = WorkbenchKit.vertical().apply { name = "quallens.conversation-designs"; isVisible = false }
     private val observations = WorkbenchHtmlPane().apply { name = "quallens.conversation-tools"; isOpaque = false; isEditable = false }
     private val context = WorkbenchHtmlPane().apply { name = "quallens.conversation-context"; isOpaque = false }
     private val status = WorkbenchStyles.label("", -3).apply {
@@ -70,6 +74,7 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
         add(statusRow); add(Box.createVerticalStrut(JBUI.scale(8)))
         add(errorBox); add(Box.createVerticalStrut(JBUI.scale(8)))
         add(response); add(Box.createVerticalStrut(JBUI.scale(8)))
+        add(designGallery); add(Box.createVerticalStrut(JBUI.scale(8)))
         add(toolBox)
         components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
     }
@@ -113,6 +118,7 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
         val data = report?.getAsJsonObject("data") ?: task?.conversation
         val messages = data?.getAsJsonArray("history")
         if (!streamOnly) renderHistory(messages, data)
+        if (!streamOnly) renderDesigns(data)
         context.text = conversationHtml(contextDetails(data))
         val answer = data?.get("answer")?.asString?.takeIf { it.isNotEmpty() }
             ?: stream.takeIf { it.isNotEmpty() && currentStatus in setOf("queued", "running") }
@@ -154,6 +160,85 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
         if (prompt.isNotBlank()) history.add(messageView(prompt, true))
     }
 
+    private fun renderDesigns(data: JsonObject?) {
+        designGallery.removeAll()
+        val values = data?.getAsJsonArray("designs")?.toList()?.takeLast(6).orEmpty()
+        designGallery.isVisible = values.isNotEmpty()
+        values.forEach { element ->
+            val design = element.asJsonObject
+            val options = design.getAsJsonObject("options")
+            val assumptions = design.getAsJsonArray("assumptions")?.joinToString("；") { it.asString }.orEmpty()
+            val html = design.getAsJsonObject("htmlArtifact")
+            val title = design.get("title")?.asString ?: WorkbenchText.text("UI 设计", "UI design")
+            val version = design.get("version")?.asInt ?: 1
+            val actions = object : JPanel(WrapLayout().apply { hgap = JBUI.scale(6); vgap = JBUI.scale(4) }) {
+                override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+            }.apply {
+                isOpaque = false
+                add(WorkbenchKit.primary(WorkbenchKit.text("预览完整 UI", "Preview full UI"), "eye",
+                    "quallens.design-preview-${design.get("designId")?.asString ?: version}") {
+                    html?.let(previewDesign)
+                }.apply { isEnabled = html != null })
+                add(WorkbenchKit.ghost(WorkbenchKit.text("导出 HTML", "Export HTML"), "download",
+                    "quallens.design-export-${design.get("designId")?.asString ?: version}") {
+                    html?.let(exportDesign)
+                }.apply { isEnabled = html != null })
+                add(WorkbenchKit.ghost(WorkbenchKit.text("继续修改", "Continue editing"), "spark",
+                    "quallens.design-continue-${design.get("designId")?.asString ?: version}") {
+                    design.get("designId")?.asString?.let(continueDesign)
+                })
+            }
+            val card = WorkbenchKit.card(WorkbenchKit.vertical(
+                WorkbenchKit.horizontal(
+                    WorkbenchKit.vertical(
+                        WorkbenchKit.label("$title · ${WorkbenchText.text("第 $version 版", "Version $version")}", 12f, true, WorkbenchStyles.text),
+                        WorkbenchKit.description(designOptionSummary(options))
+                    ),
+                    WorkbenchKit.label(design.get("designId")?.asString?.take(8).orEmpty(), 9f, false, WorkbenchStyles.tertiary)
+                ),
+                WorkbenchKit.gap(5),
+                if (assumptions.isBlank()) WorkbenchKit.gap(0) else WorkbenchKit.description(
+                    WorkbenchText.text("设计假设：", "Assumptions: ") + assumptions),
+                WorkbenchKit.gap(7), actions
+            )).apply { name = "quallens.design-card-${design.get("designId")?.asString ?: version}" }
+            designGallery.add(card); designGallery.add(WorkbenchKit.gap(8))
+        }
+        designGallery.revalidate(); designGallery.repaint()
+    }
+
+    private fun designOptionSummary(options: JsonObject?): String {
+        return listOfNotNull(
+            designOptionLabel(options, "palette")?.let {
+                WorkbenchText.text("配色 ", "Palette ") + it },
+            designOptionLabel(options, "theme")?.let { WorkbenchText.text("主题 ", "Theme ") + it },
+            designOptionLabel(options, "style")?.let {
+                WorkbenchText.text("风格 ", "Style ") + it },
+            designOptionLabel(options, "device")?.let { WorkbenchText.text("设备 ", "Device ") + it }
+        ).joinToString(" · ")
+    }
+
+    private fun designOptionLabel(options: JsonObject?, key: String): String? {
+        val value = options?.get(key)?.takeIf { it.isJsonPrimitive }?.asString ?: return null
+        val labels = when (key) {
+            "palette" -> mapOf("sea-blue" to ("海盐蓝" to "Sea blue"), "teal" to ("青黛" to "Teal"),
+                "amber" to ("琥珀" to "Amber"), "coral" to ("珊瑚" to "Coral"), "jade" to ("翡翠" to "Jade"),
+                "custom" to ("自定义" to "Custom"))
+            "theme" -> mapOf("system" to ("跟随系统" to "System"), "light" to ("浅色" to "Light"),
+                "dark" to ("深色" to "Dark"))
+            "style" -> mapOf("native" to ("原生简洁" to "Native"), "spatial" to ("空间层次" to "Spatial"),
+                "professional" to ("专业工具" to "Professional"), "immersive" to ("沉浸深色" to "Immersive"))
+            "device" -> mapOf("phone" to ("手机" to "Phone"), "tablet" to ("平板" to "Tablet"),
+                "desktop" to ("桌面" to "Desktop"))
+            "pageType" -> mapOf("auto" to ("自动识别" to "Auto"), "home" to ("首页" to "Home"),
+                "list" to ("列表" to "List"), "detail" to ("详情" to "Detail"), "form" to ("表单" to "Form"),
+                "dashboard" to ("仪表盘" to "Dashboard"), "settings" to ("设置" to "Settings"),
+                "onboarding" to ("引导" to "Onboarding"))
+            else -> return null
+        }
+        val pair = labels[value] ?: return null
+        return WorkbenchText.text(pair.first, pair.second)
+    }
+
     private fun contextDetails(data: JsonObject?): String = buildString {
         val snapshot = current?.conversation
         if (snapshot != null) {
@@ -171,6 +256,15 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
             }
         }
         val memory = data?.get("memory")?.takeIf { it.isJsonObject }?.asJsonObject
+        data?.get("design")?.takeIf { it.isJsonObject }?.asJsonObject?.getAsJsonObject("options")?.let { options ->
+            append("<p><b>${WorkbenchText.text("UI 设计模式", "UI design mode")}</b> · ")
+            append(TaskCommand.escape(listOf("palette" to WorkbenchText.text("配色", "Palette"),
+                "theme" to WorkbenchText.text("主题", "Theme"), "style" to WorkbenchText.text("风格", "Style"),
+                "device" to WorkbenchText.text("设备", "Device"), "pageType" to WorkbenchText.text("页面", "Page")).mapNotNull { (key, label) ->
+                designOptionLabel(options, key)?.let { "$label $it" }
+            }.joinToString(" · ")))
+            append("</p>")
+        }
         if (memory != null) {
             val budget = memory.getAsJsonObject("budget")
             append("<p>${WorkbenchText.text("本轮采用上下文", "Context used this turn")} · ${budget?.get("usedBytes")?.asInt ?: 0} / 16384 ")

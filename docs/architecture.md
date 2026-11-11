@@ -30,7 +30,7 @@ quallens-arkui-quality/
 |---|---|---|
 | `adapters/deveco` | 工作台、Inspection、Quick Fix、宿主审批、Undo、设置页、历史页 | 不执行确定性分析，不直接拼外部命令 |
 | `packages/contracts` | `TaskSpec`、`TaskReport`、`QualityRun`、schema、输入身份、文本范围 | 不依赖其它产品包 |
-| `packages/core` | 扫描、组件文档、设计合同/设计板、发布素材、Crash 事实、知识、深度分析、治理、质量策略 | 不依赖 IDE、Bridge、Runtime、Hvigor，不修改用户源码 |
+| `packages/core` | 扫描、组件文档、设计审阅、UI 设计规格/HTML 渲染、发布素材、Crash 事实、知识、深度分析、治理、质量策略 | 不依赖 IDE、Bridge、Runtime、Hvigor，不修改用户源码 |
 | `packages/core-bridge` | 本地 stdio 协议、进程入口、事件转发 | 不承载业务规则 |
 | `packages/agent-runtime` | Provider、会话、工具循环、审批、记忆、产物、日志 | 不反向依赖 CLI/Bridge，不自动批准副作用 |
 | `packages/toolchain` | 工具发现、固定命令、进程组、依赖安装、输出解析 | 不依赖 Runtime/Core |
@@ -99,7 +99,8 @@ sequenceDiagram
 |---|---|---|---|
 | ArkUI 静态扫描 | 工作台、`quallens scan`、Hvigor | `core/src/module-scope.ts`、`core/src/scan.ts`、`quality-*.ts` | Finding、Evidence、fixPlan、模块范围、SARIF/Markdown |
 | 组件文档 | 工作台、`quallensDocs` | `core/src/docs.ts` | HTML/Markdown/JSON、`site/`、示例编译状态 |
-| 设计 | 工作台、`quallens design` | `core/src/design/*` | 设计合同、Token、页面蓝图、设计板、设计发现 |
+| 设计审阅 | 工作台 `/design-preview`、`quallens design preview` | `core/src/design/*` | UI/主题/配色/Token/页面组件/设计发现报告 |
+| UI 设计 | 工作台 `/design` 对话、`ui-design.generate` 工具 | `core/src/ui-design/*` | 结构化 UI 规格、受管 HTML/JSON/Markdown、版本链 |
 | 发布素材 | 工作台、`quallens assets` | `core/src/assets/*`、`core/src/artifacts.ts` | PosterSpec、受管 SVG/HTML/PNG、品牌素材、规格校验、manifest |
 | Debug Kit | 应用内 HAR | `debugkit/src/main/ets/*` | 面板、事件、问题包、日志、性能、Web、组件树 |
 | Crash/深度分析 | 工作台、`quallens analyze/diagnose/deep` | `core/src/crash*.ts`、`core/src/deep/*` | 八字段复现报告、规则候选、证据缺口 |

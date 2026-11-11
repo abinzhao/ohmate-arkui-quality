@@ -9,6 +9,7 @@ import { deepseekCredential } from '../../agent-runtime/src/providers/deepseek.t
 const evidenceFile = path.resolve(process.cwd(),
   'packages/QualLensDebugKit/validation/evidence/live-providers.json');
 const timeoutMs = 45000;
+const liveModel = process.env.QUALLENS_LIVE_MODEL || 'deepseek-flash';
 
 function skipped(provider, reason) {
   return { provider, status: 'skipped', executedAt: null, durationMs: null,
@@ -60,7 +61,7 @@ if (process.argv.includes('--credential-file')) {
   } finally { await handle.close(); }
 }
 const runs = [
-  await probe('deepseek', { type: 'deepseek', endpoint: 'https://api.deepseek.com', model: 'deepseek-flash' },
+  await probe('deepseek', { type: 'deepseek', endpoint: 'https://api.deepseek.com', model: liveModel },
     () => deepseekCredential(signal))
 ];
 const plugin = path.resolve(process.cwd(), 'adapters/deveco/build/distributions/quallens-deveco-plugin-0.1.0.zip');

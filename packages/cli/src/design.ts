@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { QualityRun, TaskReport } from '@quallens/contracts';
-import type { DesignData, DesignDevice } from '@quallens/core';
+import type { DesignReviewData, DesignDevice } from '@quallens/core';
 import type { CliHost } from './host.js';
 import type { Command } from './arguments.js';
 import { appGalleryPath, copyManagedArtifact } from '@quallens/core';
@@ -24,7 +24,7 @@ async function outputDirectory(root: string, relative: string): Promise<string> 
   }
   return current;
 }
-async function copy(directory: string, root: string, artifact: DesignData['artifacts'][number], signal: AbortSignal): Promise<string> {
+async function copy(directory: string, root: string, artifact: DesignReviewData['artifacts'][number], signal: AbortSignal): Promise<string> {
   const target = path.join(directory, artifact.name);
   const stat = await fs.lstat(target).catch(error => { if (error.code === 'ENOENT') return undefined; throw error; });
   if (stat && (stat.isSymbolicLink() || !stat.isFile())) throw Error('DESIGN_OUTPUT_PATH');
@@ -32,19 +32,15 @@ async function copy(directory: string, root: string, artifact: DesignData['artif
   return target;
 }
 export async function designCommand(command: Command, host: CliHost, io: CliIO): Promise<CliResult> {
-  const o = command.options, mode = command.name === 'design generate' ? 'generate' : 'audit';
+  const o = command.options;
   const devices = list(o.devices, 6) as DesignDevice[];
-  const args: Record<string, unknown> = { mode };
-  for (const [flag, key] of [['product', 'product'], ['brief', 'brief'], ['users', 'targetUsers'], ['locale', 'locale']] as const)
+  const args: Record<string, unknown> = {};
+  for (const [flag, key] of [['product', 'product']] as const)
     if (o[flag] !== undefined) args[key] = o[flag];
   if (devices.length) args.devices = devices;
   if (o.pages !== undefined) args.pages = list(o.pages, 64);
-  if ([o.accent, o.surface, o.text, o.font].some(value => value !== undefined)) args.brand = {
-    ...(o.accent !== undefined ? { accent: o.accent } : {}), ...(o.surface !== undefined ? { surface: o.surface } : {}),
-    ...(o.text !== undefined ? { text: o.text } : {}), ...(o.font !== undefined ? { fontFamily: o.font } : {})
-  };
-  const run = await host.analysis.execute('design', { ...args, projectRoot: host.root }, io.signal) as QualityRun;
-  const data = run.data as DesignData;
+  const run = await host.analysis.execute('design-review', { ...args, projectRoot: host.root }, io.signal) as QualityRun;
+  const data = run.data as DesignReviewData;
   let exported: string[] = [];
   if (o.output !== undefined) {
     const directory = await outputDirectory(host.root, String(o.output));
@@ -60,8 +56,7 @@ export async function designCommand(command: Command, host: CliHost, io: CliIO):
       components: data.profile.components.length, visualSystem: data.profile.visualSystem.colors.length },
     audit: { checkedFiles: data.audit.checkedFiles, dimensions: data.audit.dimensions,
       findings: data.audit.findings.length, missing: data.audit.missing.slice(0, 20) },
-    artifactsRoot: data.artifactsRoot, artifacts: data.artifacts, codeFiles: data.codeFiles, codeStatus: data.codeStatus,
-    handoff: data.handoff,
+    theme: data.theme, artifactsRoot: data.artifactsRoot, artifacts: data.artifacts,
     ...(compactReport ? { report: compactReport } : {}) };
   return outcome(compact, status, status === 'completed' ? 'OK' : 'INCOMPLETE', run.missing);
 }

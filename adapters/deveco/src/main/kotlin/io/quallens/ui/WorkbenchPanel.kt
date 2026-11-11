@@ -13,7 +13,7 @@ import javax.swing.*
 
 /**
  * 原生工作台：宿主标题栏承载页面名称与返回；内容区只保留一个页面栈和固定输入区。
- * 五个主任务的结果进入各自页面，历史与设置作为只读/配置页；高级能力仍从更多菜单进入。
+ * 主任务结果进入各自页面，历史与设置作为只读/配置页；高级能力仍从更多菜单进入。
  */
 class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(BorderLayout()) {
     val composer: ComposerPanel = ComposerPanel(controller::submit, controller::findFiles, controller::referenceFile,
@@ -26,9 +26,8 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     val appGalleryRunning = RunProgressPanel("appgallery", controller::stopCurrent, ::back)
     val appGalleryResult = AppGalleryResultPanel(controller::openFinding, controller::exportReport,
         controller::openAppGalleryForm, controller::showFullReport, ::back, controller::openAssetsFormFromAppGallery)
-    val designForm = DesignFormPanel(controller::startDesign, ::back)
-    val designRunning = RunProgressPanel("design", controller::stopCurrent, ::back)
-    val designResult = DesignResultPanel(controller::exportDesign, ::back)
+    val designReviewRunning = RunProgressPanel("design-review", controller::stopCurrent, ::back)
+    val designReviewResult = DesignReviewPanel(controller::exportDesignReview, controller::previewDesignReview, ::back)
     val assetsForm = AssetsFormPanel(controller::startAssets, ::back)
     val assetsRunning = RunProgressPanel("assets", controller::stopCurrent, ::back)
     val assetsResult = AssetsResultPanel(controller::exportAssets, ::back, controller.projectPath)
@@ -51,7 +50,8 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     /** 高级结果页：对话、工程配置、接入、构建与工具任务继续复用完整报告与审批能力。 */
     val result = TaskResultPanel(controller::navigateFinding, controller::retryTask, controller::exportReport,
         controller::applyPlan, controller::crashSource, controller::decide, controller::referenceEvidence,
-        controller::associateCrashSource, controller::reportEligible, controller::showModelSettings)
+        controller::associateCrashSource, controller::reportEligible, controller::showModelSettings,
+        controller::previewDesignArtifact, controller::continueDesign, controller::exportDesignArtifact)
     val preferences = PreferencesPanel(controller::saveSettings, controller::discoverTools, controller::settingsTool,
         controller::probeModel, controller::updateSetting, controller::setDefaultScope, controller::setReportRetention,
         controller::clearLocalRecords, controller::resetUiSettings, controller::loadLearnings)
@@ -94,8 +94,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         pages.add(checkForm, "check-form"); pages.add(checkRunning, "check-running")
         pages.add(appGalleryForm, "appgallery-form"); pages.add(appGalleryRunning, "appgallery-running")
         pages.add(appGalleryResult, "appgallery-result")
-        pages.add(designForm, "design-form"); pages.add(designRunning, "design-running")
-        pages.add(designResult, "design-result")
+        pages.add(designReviewRunning, "design-review-running"); pages.add(designReviewResult, "design-review-result")
         pages.add(assetsForm, "assets-form"); pages.add(assetsRunning, "assets-running")
         pages.add(assetsResult, "assets-result")
         pages.add(checkResult, "check-result"); pages.add(checkDetail, "check-detail")
@@ -136,7 +135,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     /** 任务开始时清空栈，并让返回回到输入表单，而不是运行页。 */
     fun beginRun(kind: String) {
         stack.clear()
-        stack.add(if (kind == "docs") "docs" else "$kind-form")
+        stack.add(if (kind == "docs") "docs" else if (kind == "design-review") "home" else "$kind-form")
         navigate("$kind-running", false)
     }
 
@@ -164,7 +163,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         composer.dispose()
         page = next
         (pages.layout as CardLayout).show(pages, next)
-        composerHost.isVisible = next in setOf("home", "check-result", "fault-result", "appgallery-result", "design-result", "assets-result", "history", "result")
+        composerHost.isVisible = next in setOf("home", "check-result", "fault-result", "appgallery-result", "design-review-result", "assets-result", "history", "result")
         if (next == "history") historyScrolled()
         updateTitle(controller.state.selectedTask)
         refreshLayout()
@@ -201,7 +200,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     fun updateFaultReport(task: QualityTask?, report: ReportView?, warning: String = "") =
         faultResult.setReport(task, report, warning)
     fun updateDocsReport(task: QualityTask?, report: ReportView?) = docs.setReport(task, report)
-    fun updateDesignReport(task: QualityTask?, report: ReportView?) = designResult.setReport(task, report)
+    fun updateDesignReviewReport(task: QualityTask?, report: ReportView?) = designReviewResult.setReport(task, report)
     fun updateAssetsReport(task: QualityTask?, report: ReportView?) = assetsResult.setReport(task, report)
     fun showFinding(row: FindingRow, task: QualityTask?) = checkDetail.show(row, task)
 
@@ -214,7 +213,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     }
     fun historyWarning(message: String) = history.warning(message)
     fun themeChanged() {
-        result.themeChanged(); docs.themeChanged(); designResult.themeChanged(); assetsResult.themeChanged()
+        result.themeChanged(); docs.themeChanged(); designReviewResult.themeChanged(); assetsResult.themeChanged()
         pages.components.forEach { it.repaint() }
         pages.revalidate(); pages.repaint(); repaint()
     }
@@ -237,8 +236,8 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
             "check-form", "check-running" -> WorkbenchText.text("检查代码", "Check code")
             "appgallery-form", "appgallery-running" -> WorkbenchText.text("上架审核", "AppGallery review")
             "appgallery-result" -> WorkbenchText.text("审核预检结果", "Review results")
-            "design-form", "design-running" -> WorkbenchText.text("设计", "Design")
-            "design-result" -> WorkbenchText.text("设计结果", "Design results")
+            "design-review-running" -> WorkbenchText.text("设计审阅", "Design review")
+            "design-review-result" -> WorkbenchText.text("设计审阅报告", "Design review report")
             "assets-form", "assets-running" -> WorkbenchText.text("发布素材", "Release assets")
             "assets-result" -> WorkbenchText.text("发布素材", "Release assets")
             "check-result" -> WorkbenchText.text("检查结果", "Check results")

@@ -211,14 +211,15 @@ quallens appgallery check --ai
 
 `--output` 输出同源的 `appgallery.json`、`appgallery.md`、`appgallery.sarif` 和 `appgallery-checklist.md`，导出前重新核对输入身份。导出目录不能覆盖输入材料或位于截图目录中。完整报告受管产物最多 8 MiB；超过终端观察上限时明确标记截断，使用导出文件读取全量发现。
 
-### 5.13 设计审阅与生成
+### 5.13 设计审阅
 
 ```sh
-quallens design audit --project "/path/to/project" --output design
-quallens design generate --project "/path/to/project" --brief "帮助用户快速完成任务" --devices phone,tablet --output design
+quallens design preview --project "/path/to/project" --output design-review
 ```
 
-设计命令不需要模型。`--output` 输出设计合同、设计板、规格 JSON、`design-handoff.json`、封面 SVG，以及每个页面的 `*.design.ets` ArkTS 提案；handoff 包含页面骨架、组件边界、状态清单和 Token 映射。生成内容同时写入 `.quallens/artifacts/design/<runId>`，任务结果只携带路径、大小和哈希。设计审阅读取当前产品入口依赖链，默认排除 fixture、测试和生成示例；内置设计基线覆盖语义 Token、4vp 间距网格、字阶、动效时长、断点、触控热区和 HDS 多端组件复核。设计预览不替代真机、读屏、对比度或 ATS 验收。
+设计审阅不需要模型。`--output` 输出 `design-review.html`、`design-review.md` 和 `design-review.json`，同时写入 `.quallens/artifacts/design-review/<runId>`。报告覆盖配色、主题、语义角色、页面组件和设计发现；不生成设计板、合同、handoff 或 ArkTS 提案。设计审阅读取当前产品入口依赖链，默认排除 fixture、测试和生成示例；静态报告不替代真机、读屏、对比度或 ATS 验收。
+
+对话式 UI 设计在 DevEco 工作台中使用 `/design` 完成，不属于 CLI 固定任务；生成 HTML 受管产物位于 `.quallens/artifacts/ui-design/<designId>`。
 
 ### 5.14 发布素材
 

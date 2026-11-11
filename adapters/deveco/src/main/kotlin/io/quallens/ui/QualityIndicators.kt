@@ -91,20 +91,21 @@ internal object QualityPresentation {
         null, "" -> WorkbenchText.text("尚未检查", "Not checked")
         else -> WorkbenchText.localize(value)
     }
-    fun type(value: String?) = when (value) {
+    fun type(value: String?, label: String? = null) = when (value) {
         "scan" -> WorkbenchText.text("质量扫描", "Quality scan")
         "docs" -> WorkbenchText.text("文档", "Docs")
         "crash" -> WorkbenchText.text("故障分析", "Fault analysis")
         "context" -> WorkbenchText.text("工程配置", "Project context")
         "integration" -> WorkbenchText.text("质量接入", "Integration")
         "build" -> WorkbenchText.text("构建", "Build")
-        "agent" -> WorkbenchText.text("对话分析", "Conversation")
+        "agent" -> if (label?.contains("UI 设计") == true || label?.contains("UI design") == true)
+            WorkbenchText.text("UI 设计", "UI design") else WorkbenchText.text("对话分析", "Conversation")
         "runtime" -> WorkbenchText.text("分析任务", "Analysis")
         "mcp" -> WorkbenchText.text("历史外部工具", "Legacy external tool")
         "deep" -> WorkbenchText.text("深度诊断", "Deep diagnostics")
         "governance" -> WorkbenchText.text("质量治理", "Governance")
         "appgallery" -> WorkbenchText.text("上架审核", "AppGallery review")
-        "design" -> WorkbenchText.text("设计审阅", "Design review")
+        "design-review" -> WorkbenchText.text("设计审阅", "Design review")
         "assets" -> WorkbenchText.text("发布素材", "Release assets")
         "structure" -> WorkbenchText.text("结构", "Structure")
         "state" -> WorkbenchText.text("状态", "State")
@@ -116,6 +117,7 @@ internal object QualityPresentation {
         null, "" -> ""
         else -> WorkbenchText.localize(value)
     }
+    fun isUiDesign(task: QualityTask): Boolean = task.type == "agent" && task.conversation?.get("design")?.isJsonObject == true
     fun severity(value: String?) = when (value) {
         "high" -> WorkbenchText.text("高风险", "High risk")
         "medium" -> WorkbenchText.text("需复核", "Review")
@@ -134,12 +136,13 @@ internal object QualityPresentation {
      */
     fun taskTitle(task: QualityTask): String {
         val findings = task.result?.getAsJsonArray("findings")?.size() ?: 0
+        if (isUiDesign(task)) return WorkbenchText.text("UI 设计 · 对话生成页面", "UI design · generated in conversation")
         return when (task.type) {
             "scan", "governance" -> WorkbenchText.text("检查代码 · $findings 个可改进点", "Check code · $findings improvements")
             "crash" -> WorkbenchText.text("故障分析 · 按可能性排序", "Fault analysis · ranked causes")
             "docs" -> WorkbenchText.text("组件/方法文档 · 参数与示例", "Component/method docs · parameters and examples")
             "appgallery" -> WorkbenchText.text("上架审核 · $findings 个审核风险", "AppGallery · $findings review risks")
-            "design" -> WorkbenchText.text("设计审阅 · $findings 项发现", "Design review · $findings findings")
+            "design-review" -> WorkbenchText.text("设计审阅 · $findings 项发现", "Design review · $findings findings")
             "assets" -> WorkbenchText.text("发布素材 · 海报与 manifest", "Release assets · posters and manifest")
             else -> WorkbenchText.localize(task.label)
         }
@@ -154,8 +157,9 @@ internal object QualityPresentation {
             id,
             if (task.archived) WorkbenchText.text("归档 · 只读", "Archive · read-only") else null,
             if (includeState) status(task.status) else null,
-            if (task.type == "appgallery") WorkbenchText.text("$findings 个审核风险", "$findings review risks")
-                else if (task.type == "design") WorkbenchText.text("$findings 项设计发现", "$findings design findings")
+            if (isUiDesign(task)) WorkbenchText.text("可预览 HTML 设计稿", "Previewable HTML design")
+                else if (task.type == "appgallery") WorkbenchText.text("$findings 个审核风险", "$findings review risks")
+                else if (task.type == "design-review") WorkbenchText.text("$findings 项设计发现", "$findings design findings")
                 else if (task.type == "assets") WorkbenchText.text("海报与 manifest", "Posters and manifest")
                 else WorkbenchText.text("$findings 个可改进点", "$findings improvements"),
             WorkbenchText.text("$missing 个未纳入", "$missing not covered")).joinToString(" · ")
@@ -165,10 +169,10 @@ internal object QualityPresentation {
         "scan", "governance" -> WorkbenchText.text("检查代码", "Check code")
         "crash" -> WorkbenchText.text("故障分析", "Fault analysis")
         "docs" -> WorkbenchText.text("组件/方法文档", "Component/method docs")
-        "agent" -> WorkbenchText.text("对话分析", "Conversation")
+        "agent" -> if (isUiDesign(task)) WorkbenchText.text("UI 设计", "UI design") else WorkbenchText.text("对话分析", "Conversation")
         "runtime" -> WorkbenchText.text("分析任务", "Analysis")
         "appgallery" -> WorkbenchText.text("上架审核", "AppGallery review")
-        "design" -> WorkbenchText.text("设计审阅", "Design review")
+        "design-review" -> WorkbenchText.text("设计审阅", "Design review")
         "assets" -> WorkbenchText.text("发布素材", "Release assets")
         else -> WorkbenchText.localize(task.label)
     }
@@ -190,9 +194,11 @@ internal object QualityPresentation {
                 WorkbenchText.text("阻断 ${s.get("blockers")} · 高风险 ${s.get("high")} · 待人工 ${s.get("manual")} · 缺口 ${s.get("gaps")}",
                     "Blockers ${s.get("blockers")} · High ${s.get("high")} · Manual ${s.get("manual")} · Gaps ${s.get("gaps")}")
             } ?: WorkbenchText.text("审核结果待生成", "Review pending")
-            "design" -> data?.get("summary")?.asString ?: WorkbenchText.text("设计结果待生成", "Design result pending")
+            "design-review" -> data?.get("summary")?.asString ?: WorkbenchText.text("设计审阅待生成", "Design review pending")
             "assets" -> data?.get("summary")?.asString ?: WorkbenchText.text("发布素材待生成", "Release assets pending")
-            "agent" -> WorkbenchText.text("对话与工具结论", "Conversation and tool results")
+            "agent" -> if (isUiDesign(task)) data?.get("designs")?.takeIf { it.isJsonArray }?.asJsonArray?.lastOrNull()?.asJsonObject
+                ?.get("summary")?.asString ?: WorkbenchText.text("UI 设计待生成", "UI design pending")
+                else WorkbenchText.text("对话与工具结论", "Conversation and tool results")
             "runtime" -> if (data?.get("markdown") != null) WorkbenchText.text("工具分析结论", "Tool result")
                 else WorkbenchText.localize(task.label)
             else -> WorkbenchText.localize(task.label)

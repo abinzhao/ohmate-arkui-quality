@@ -10,7 +10,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 enum class ResultBundleKind(val taskType: String, val folderPrefix: String) {
-    DESIGN("design", "quallens-design"),
+    DESIGN_REVIEW("design-review", "quallens-design-review"),
     ASSETS("assets", "quallens-assets")
 }
 
@@ -36,14 +36,11 @@ object ResultBundleExporter {
         require(run.get("taskType")?.asString == kind.taskType) { "EXPORT_TASK_TYPE" }
         val data = run.getAsJsonObject("data") ?: throw IllegalArgumentException("EXPORT_DATA")
         return when (kind) {
-            ResultBundleKind.DESIGN -> {
+            ResultBundleKind.DESIGN_REVIEW -> {
                 val artifacts = data.getAsJsonArray("artifacts")
                 if (artifacts != null && artifacts.size() > 0)
                     artifacts.map { requiredText(it.asJsonObject, "name") }
-                else {
-                    listOf("markdown", "html", "json", "svg").forEach { requiredText(data, it) }
-                    listOf("design-contract.md", "design-board.html", "design-spec.json", "design-cover.svg")
-                }
+                else throw IllegalArgumentException("EXPORT_DATA")
             }
             ResultBundleKind.ASSETS -> {
                 listOf("manifest", "markdown", "html", "json").forEach { requiredText(data, it) }
@@ -111,21 +108,16 @@ object ResultBundleExporter {
         fun checkCancelled() { if (cancelled()) throw InterruptedException("EXPORT_CANCELLED") }
         fun step(name: String) { completed += 1; progress?.invoke(completed, total, name) }
         when (kind) {
-            ResultBundleKind.DESIGN -> {
+            ResultBundleKind.DESIGN_REVIEW -> {
                 val artifacts = data.getAsJsonArray("artifacts")
-                if (artifacts != null && artifacts.size() > 0) artifacts.forEach { raw ->
+                require(artifacts != null && artifacts.size() > 0) { "EXPORT_DATA" }
+                artifacts.forEach { raw ->
                     checkCancelled()
                     val artifact = raw.asJsonObject
                     val name = requiredText(artifact, "name")
                     if (!wanted(name)) return@forEach
                     copyArtifact(projectRoot, artifact, directory.resolve(name), written)
                     step(name)
-                } else {
-                    for ((name, key) in listOf("design-contract.md" to "markdown", "design-board.html" to "html",
-                        "design-spec.json" to "json", "design-cover.svg" to "svg")) {
-                        checkCancelled(); if (!wanted(name)) continue
-                        write(directory, name, requiredText(data, key), written); step(name)
-                    }
                 }
             }
             ResultBundleKind.ASSETS -> {

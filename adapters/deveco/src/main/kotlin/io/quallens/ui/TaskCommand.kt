@@ -6,7 +6,7 @@ data class TaskCommand(val action: String, val file: String? = null, val prompt:
     companion object {
         val choices = linkedMapOf("工程扫描" to "/scan project", "当前文件" to "/scan current",
             "组件/方法文档" to "/docs", "分析故障" to "/crash", "工程配置" to "/context",
-            "设计" to "/design", "质量接入" to "/integration", "构建检查" to "/build", "上架审核" to "/appgallery",
+            "设计审阅" to "/design-preview", "UI 设计" to "/design", "质量接入" to "/integration", "构建检查" to "/build", "上架审核" to "/appgallery",
             "取消任务" to "/cancel", "重新执行" to "/retry")
         fun completion(text: String, caret: Int): CompletionToken? {
             val end = caret.coerceIn(0, text.length)
@@ -35,18 +35,22 @@ data class TaskCommand(val action: String, val file: String? = null, val prompt:
                 require(prompt.isNotEmpty() && prompt.length <= 16000 && !prompt.contains('\u0000')) { "请输入问题，最多16000字符" }
                 return TaskCommand("agent", file, prompt)
             }
-            val action = when (command.replace(Regex("\\s+"), " ")) {
-                "/scan", "/scan project" -> "scan-project"
-                "/scan current" -> "scan-current"
-                "/docs" -> "docs"
-                "/context" -> "context"
-                "/integration" -> "integration"
-                "/build" -> "build"
-                "/crash" -> "crash"
-                "/appgallery" -> "appgallery"
-                "/design" -> "design"
-                "/cancel" -> "cancel"
-                "/retry" -> "retry"
+            val normalized = command.replace(Regex("\\s+"), " ")
+            val action = when {
+                normalized == "/scan" || normalized == "/scan project" -> "scan-project"
+                normalized == "/scan current" -> "scan-current"
+                normalized == "/docs" -> "docs"
+                normalized == "/context" -> "context"
+                normalized == "/integration" -> "integration"
+                normalized == "/build" -> "build"
+                normalized == "/crash" -> "crash"
+                normalized == "/appgallery" -> "appgallery"
+                normalized == "/design-preview" -> "design-preview"
+                normalized == "/design" || normalized == "/ui-design" -> "design"
+                normalized.startsWith("/design ") || normalized.startsWith("/ui-design ") ->
+                    return TaskCommand("design", file, normalized.substringAfter(' ').trim())
+                normalized == "/cancel" -> "cancel"
+                normalized == "/retry" -> "retry"
                 else -> error("未知命令；输入 / 选择任务，或直接输入问题进行分析")
             }
             return TaskCommand(action, file)

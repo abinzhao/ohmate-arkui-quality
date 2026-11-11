@@ -13,8 +13,8 @@ import { govern, type GovernInput } from './governance/index.js';
 import { finalizeTask } from './task-spec.js';
 import { appGallery } from './appgallery/appgallery.js';
 import type { AppGalleryCheckInput } from './appgallery/appgallery-types.js';
-import { design } from './design/design.js';
-import type { DesignInput } from './design/design-types.js';
+import { designReview } from './design/design.js';
+import type { DesignReviewInput } from './design/design-types.js';
 import { assets } from './assets/assets.js';
 import type { PosterInput } from './assets/assets-types.js';
 
@@ -32,7 +32,7 @@ export async function executeTask(type: string, payload: Record<string, unknown>
     const { modelTransport: _untrusted, provider: _provider, ...input } = payload;
     return finalizeTask(await appGallery(input as unknown as AppGalleryCheckInput), payload);
   }
-  if (type === 'design') return finalizeTask(await design(payload as unknown as DesignInput), payload);
+  if (type === 'design-review') return finalizeTask(await designReview(payload as unknown as DesignReviewInput), payload);
   if (type === 'assets') return finalizeTask(await assets(payload as unknown as PosterInput), payload);
   if (type === 'integration') {
     const plan = await integrationPlan(payload.projectRoot, {

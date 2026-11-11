@@ -527,7 +527,7 @@ const liveDeepseek = process.env.QUALLENS_LIVE_DEEPSEEK === '1' && Boolean(proce
 test('live DeepSeek replays reasoning across a tool turn', { skip: !liveDeepseek && '未设置 QUALLENS_LIVE_DEEPSEEK=1 与 DEEPSEEK_API_KEY' }, async () => {
   await liveRun('deepseek', async () => {
     const model = streamingModel({ type: 'deepseek', endpoint: 'https://api.deepseek.com',
-      model: process.env.QUALLENS_LIVE_MODEL || 'deepseek-chat', reasoning: 'low' });
+      model: process.env.QUALLENS_LIVE_MODEL || 'deepseek-flash', reasoning: 'low' });
     const request = [{ role: 'system', content: '必须调用 project.context 工具，不要直接回答。' },
       { role: 'user', content: '检查工程' }];
     const first = [];

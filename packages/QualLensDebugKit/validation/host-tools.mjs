@@ -11,6 +11,7 @@ if (!process.argv.includes('--live-host')) throw Error('Use --live-host with a b
 if (process.argv.includes('--ui-refinement') && !process.argv.includes('--appgallery'))
   throw Error('--ui-refinement requires --appgallery; native rendering remains a separate strict check');
 const root = path.resolve(import.meta.dirname, '../../..'), project = path.join(root, 'packages/QualLensDebugKit');
+const liveModel = process.env.QUALLENS_LIVE_MODEL || 'deepseek-flash';
 const studio = process.env.DEVECO_HOME || '/Applications/DevEco-Studio.app/Contents';
 const metadata = JSON.parse(await fs.readFile(path.join(studio, 'Resources/product-info.json')));
 const launch = metadata.launch.find(value => value.os === 'macOS');
@@ -88,8 +89,8 @@ try {
     }
     exposureOwned = true;
     configOwned = true;
-    const liveModels = process.argv.includes('--live-model') ? [{ id: 'deepseek-flash', name: 'DeepSeek V4.1 Flash · deepseek-flash',
-      provider: { type: 'deepseek', endpoint: 'https://api.deepseek.com', model: 'deepseek-flash', reasoning: 'high' } }] : [];
+    const liveModels = process.argv.includes('--live-model') ? [{ id: 'deepseek-flash', name: `DeepSeek · ${liveModel}`,
+      provider: { type: 'deepseek', endpoint: 'https://api.deepseek.com', model: liveModel, reasoning: 'high' } }] : [];
     await fs.writeFile(projectConfig, JSON.stringify({
       schemaVersion: 2, revision: 0, models: liveModels, activeModelId: liveModels.length ? 'deepseek-flash' : '',
       memory: { text: '', enabled: false }, globalRules: { entries: [] }, rules: { entries: [] },

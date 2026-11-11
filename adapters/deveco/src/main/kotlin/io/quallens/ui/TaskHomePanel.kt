@@ -7,7 +7,7 @@ import java.awt.*
 import javax.swing.*
 
 /**
- * 首页：工程上下文、六个主任务、最近报告与宿主提示。
+ * 首页：工程上下文、七个主任务、最近报告与宿主提示。
  * 页面不预先要求模型或 Kit，也不重复绘制宿主工具窗标题栏。
  */
 class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Unit,
@@ -62,10 +62,14 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
                 WorkbenchKit.text("组件/方法文档", "Component/method docs"),
                 WorkbenchKit.text("查组件和方法的参数、事件、示例与完整站点", "Look up component and method contracts, examples and the full site"),
                 "quallens.home-docs") { choose("docs") })
-            add(TaskEntryRow("spark", WorkbenchTokens.violet,
-                WorkbenchKit.text("设计", "Design"),
-                WorkbenchKit.text("审阅鸿蒙界面，生成设计合同、Token 与页面蓝图", "Review HarmonyOS UI and generate a design contract, tokens and page blueprints"),
-                "quallens.home-design") { choose("design") })
+            add(TaskEntryRow("search", WorkbenchTokens.violet,
+                WorkbenchKit.text("设计审阅", "Design review"),
+                WorkbenchKit.text("分析当前工程的 UI、主题、配色与无障碍问题", "Analyze UI, theme, palette and accessibility issues in this project"),
+                "quallens.home-design-review") { choose("design-preview") })
+            add(TaskEntryRow("spark", WorkbenchTokens.teal,
+                WorkbenchKit.text("UI 设计", "UI design"),
+                WorkbenchKit.text("在对话中描述需求，生成可预览的鸿蒙风格页面", "Describe a page in chat and generate a previewable HarmonyOS-style UI"),
+                "quallens.home-ui-design") { choose("design") })
             add(TaskEntryRow("play", WorkbenchTokens.teal,
                 WorkbenchKit.text("运行与调试", "Run and debug"),
                 WorkbenchKit.text("连接设备，查看应用当前状态", "Connect a device and inspect the running app"),
@@ -186,7 +190,7 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
                     "scan", "governance" -> "scan"
                     "crash" -> "bug"
                     "docs" -> "book"
-                    "design" -> "spark"
+                    "design-review" -> "search"
                     "assets" -> "preview"
                     "agent" -> "spark"
                     else -> "activity"

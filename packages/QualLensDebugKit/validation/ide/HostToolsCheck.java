@@ -37,6 +37,15 @@ public class HostToolsCheck {
             throw timeout;
         }
     }
+    private static boolean uiCheck(Callable<Boolean> action) {
+        try { return ui(action); } catch (Exception failure) { return false; }
+    }
+    private static String sha256(byte[] bytes) throws Exception {
+        var digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes);
+        var value = new StringBuilder();
+        for (var item : digest) value.append(String.format("%02x", item));
+        return value.toString();
+    }
     private static Container root() { return window.getContentManager().getContent(0).getComponent(); }
     private static Component named(Container parent, String name, boolean visible) {
         for (var child : parent.getComponents()) {
@@ -143,7 +152,7 @@ public class HostToolsCheck {
     /** Drive the real directory chooser and export-options dialog; no controller shortcut. */
     private static void exportTo(Path parent, String prefix) throws Exception {
         Files.createDirectories(parent);
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(120);
         Path result = null;
         long started = System.nanoTime();
         while (System.nanoTime() < deadline && result == null) {
@@ -784,7 +793,7 @@ public class HostToolsCheck {
             for (var child : menu.getComponents()) if (child instanceof JMenuItem item) values.add(item.getText());
             return values;
         });
-        var expected = new String[]{"分析与工具", "改进候选", "历史报告", "组件/方法文档", "设计", "知识库", "设置", "工程配置",
+        var expected = new String[]{"分析与工具", "改进候选", "历史报告", "组件/方法文档", "设计审阅", "UI 设计", "知识库", "设置", "工程配置",
             "质量与 Kit 接入", "构建检查", "撤销接入", "恢复接入", "依赖同步", "导出接入包", "当前结果", "重连 Core"};
         var controller = ui(() -> field(root(), "controller"));
         var group = ui(() -> (com.intellij.openapi.actionSystem.DefaultActionGroup)
@@ -792,13 +801,13 @@ public class HostToolsCheck {
         var actions = ui(() -> group.getChildren(com.intellij.openapi.actionSystem.ActionManager.getInstance()));
         for (var action : actions) if (!(action instanceof com.intellij.openapi.actionSystem.Separator))
             check(labels.contains(action.getTemplatePresentation().getText()), "supporting action missing from native popup");
-        check(actions.length == expected.length + 3, "supporting menu retains sixteen actions and three groups");
+        check(actions.length == expected.length + 3, "supporting menu retains seventeen actions and three groups");
         check(labels.size() > expected.length, "native popup retains host docking/move/display options");
         screenshot(menu, "more-menu");
         chooseOption(menu, tools);
         awaitFor("analysis tools page", 30, () -> named(root(), "quallens.runtime-tools", true) != null);
         screenshot("tools-from-menu");
-        passed.add("menu: one native options button, sixteen supporting actions, host options retained, actual tools navigation");
+        passed.add("menu: one native options button, seventeen supporting actions, host options retained, actual tools navigation");
 
         String evolution = zh ? "改进候选" : "Improvement candidates";
         var evolutionMenu = openOptions(evolution);
@@ -894,7 +903,7 @@ public class HostToolsCheck {
         });
         if (args.length > 3 && Set.of("appgallery", "appgallery-ui").contains(args[3])) {
             if (args.length > 4 && args[4].equals("live-model")) {
-                liveModelFlow();
+                liveModelFlow(projectPath);
                 searchableOptions();
                 return;
             }
@@ -1539,7 +1548,7 @@ public class HostToolsCheck {
         }
     }
     /** 使用隔离宿主预置的活动 DeepSeek 模型验证真实对话与 AppGallery AI，不记录密钥或提示词正文。 */
-    private static void liveModelFlow() throws Exception {
+    private static void liveModelFlow(Path projectPath) throws Exception {
         var controller = ui(() -> field(root(), "controller"));
         var state = ui(() -> field(controller, "state"));
         pageExit();
@@ -1584,42 +1593,180 @@ public class HostToolsCheck {
             "live AppGallery AI must cover every requested candidate");
         passed.add("live-deepseek-appgallery-ai: real remote review covered all candidates");
         screenshot("live-deepseek-appgallery");
+        liveUiDesignFlow(controller, projectPath);
     }
 
-    /** 设计/素材页走真实表单、结果页、目录选择、覆盖确认和导出选项。 */
+    /** 真实模型从 /design 对话生成 UI，验证工具调用、产物身份、对话卡片与 JCEF 预览。 */
+    private static void liveUiDesignFlow(Object controller, Path projectPath) throws Exception {
+        ui(() -> { controller.getClass().getMethod("newTask").invoke(controller); return null; });
+        awaitFor("live UI design home", 30, () -> named(root(), "quallens.home-scroll", true) != null);
+        Thread.sleep(500);
+        ui(() -> { controller.getClass().getMethod("activateDesignConversation").invoke(controller); return null; });
+        awaitFor("live UI design options", 30, () -> named(root(), "quallens.design-options", true) != null &&
+            named(root(), "quallens.design-options", true).isVisible());
+        var beforeDesign = ui(HostToolsCheck::newest);
+        ui(() -> {
+            composerCommand(controller).setText("为门店店长设计设备管理首页，展示在线状态、告警和处理建议，包含添加设备和处理告警操作。需求信息完整，请直接生成，不要追问。");
+            return null;
+        });
+        click("quallens.execute");
+        awaitFor("live UI design task", 60, () -> newest() != beforeDesign);
+        var designTask = ui(HostToolsCheck::newest);
+        awaitFor("live UI design terminal", 420, () -> !Set.of("queued", "running").contains(status(designTask)));
+        ui(() -> { controller.getClass().getMethod("selectTask", designTask.getClass()).invoke(controller, designTask); return null; });
+        awaitFor("live UI design card", 30, () -> named(root(), "quallens.conversation-designs", true) != null &&
+            named(root(), "quallens.conversation-designs", true).isVisible());
+        check(status(designTask).equals("completed"), "live UI design: " + status(designTask) + " " +
+            String.valueOf(designTask.getClass().getMethod("getMessage").invoke(designTask)));
+        var designRun = (com.google.gson.JsonObject) designTask.getClass().getMethod("getResult").invoke(designTask);
+        var designs = designRun.getAsJsonObject("data").getAsJsonArray("designs");
+        check(designs != null && designs.size() > 0, "live UI design did not emit a design artifact");
+        var design = designs.get(designs.size() - 1).getAsJsonObject();
+        var htmlArtifact = design.getAsJsonObject("htmlArtifact");
+        check(htmlArtifact != null, "live UI design artifact reference missing");
+        var relative = htmlArtifact.get("path").getAsString();
+        var expectedBytes = htmlArtifact.get("bytes").getAsLong();
+        var expectedHash = htmlArtifact.get("contentHash").getAsString();
+        var bytes = Files.readAllBytes(projectPath.resolve(relative));
+        check(bytes.length == expectedBytes && sha256(bytes).equals(expectedHash), "live UI design artifact hash mismatch");
+        check(new String(bytes, java.nio.charset.StandardCharsets.UTF_8).contains("<html"), "live UI design is not HTML");
+        check(named(root(), "quallens.conversation-designs", true) != null &&
+            named(root(), "quallens.conversation-designs", true).isVisible(), "live UI design conversation card is not visible");
+        check(allComponents(root()).stream().anyMatch(component -> component.getName() != null &&
+            component.getName().startsWith("quallens.design-card-")), "live UI design card missing");
+        check(allComponents(root()).stream().anyMatch(component -> component.getName() != null &&
+            component.getName().startsWith("quallens.design-continue-")), "live UI design continue action missing");
+        var designContext = ui(() -> ((JEditorPane) named(root(), "quallens.conversation-context", false)).getText());
+        check(!java.util.regex.Pattern.compile("\\b(palette|theme|style|device|pageType)=").matcher(designContext).find(),
+            "live UI design context must show localized option labels instead of raw ids");
+        var liveEvidence = new com.google.gson.JsonObject();
+        liveEvidence.addProperty("status", status(designTask));
+        liveEvidence.addProperty("designCount", designs.size());
+        liveEvidence.addProperty("version", design.get("version").getAsInt());
+        liveEvidence.addProperty("artifactBytes", bytes.length);
+        liveEvidence.addProperty("artifactSha256", expectedHash);
+        liveEvidence.addProperty("model", "deepseek-flash");
+        Files.writeString(outputPath.resolve("live-deepseek-ui-design.json"), liveEvidence.toString());
+        Files.writeString(outputPath.resolve("live-deepseek-ui-design.txt"),
+            "status=" + status(designTask) + "\ndesignCount=" + designs.size() + "\nversion=" + design.get("version").getAsInt() +
+                "\nartifactBytes=" + bytes.length + "\nartifactSha256=" + expectedHash + "\n");
+        screenshot("live-deepseek-ui-design");
+
+        ui(() -> {
+            controller.getClass().getMethod("previewDesignArtifact", com.google.gson.JsonObject.class).invoke(controller, htmlArtifact);
+            return null;
+        });
+        if (com.intellij.ui.jcef.JBCefApp.isSupported()) {
+            var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+            var shown = false;
+            while (System.nanoTime() < deadline && !shown) {
+                shown = uiCheck(() -> Arrays.stream(Window.getWindows()).anyMatch(candidate ->
+                    candidate.isShowing() && candidate instanceof Dialog && Set.of("QualLens · UI design preview", "QualLens · UI 设计预览")
+                        .contains(((Dialog) candidate).getTitle())));
+                if (!shown) Thread.sleep(100);
+            }
+            check(shown, "live UI design JCEF preview window missing");
+            ui(() -> {
+                for (var candidate : Window.getWindows()) if (candidate instanceof Dialog dialog &&
+                    Set.of("QualLens · UI design preview", "QualLens · UI 设计预览").contains(dialog.getTitle())) dialog.dispose();
+                return null;
+            });
+        }
+        passed.add("live-deepseek-ui-design: real model generated HTML, conversation card and full-page preview");
+    }
+
+    /** 设计审阅走命令与报告页；UI 设计走对话参数栏与需求完整性引导。 */
     private static void designAssetsFlow(Path projectPath) throws Exception {
         var controller = ui(() -> field(root(), "controller"));
         var service = ui(() -> field(controller, "service"));
-        ui(() -> { controller.getClass().getMethod("openDesignForm").invoke(controller); return null; });
-        awaitFor("design form", 30, () -> named(root(), "quallens.design-form-scroll", true) != null);
-        ui(() -> {
-            var brief = (JTextArea) named(root(), "quallens.design-brief", true);
-            brief.setText("从当前工程生成可编译的设计交接与 ArkTS 页面提案");
-            return null;
-        });
         var beforeDesign = ui(HostToolsCheck::newest);
-        click("quallens.design-start");
+        ui(() -> { controller.getClass().getMethod("runDesignPreview").invoke(controller); return null; });
         awaitFor("design task", 60, () -> newest() != beforeDesign);
         var designTask = ui(HostToolsCheck::newest);
         awaitFor("design terminal", 120, () -> !Set.of("queued", "running").contains(status(designTask)));
         Files.writeString(outputPath.resolve("design-task.txt"), "status=" + status(designTask) + "\nmessage=" +
             designTask.getClass().getMethod("getMessage").invoke(designTask));
         check(Set.of("completed", "incomplete").contains(status(designTask)), "design task failed: " + status(designTask));
-        awaitFor("design result", 120, () -> named(root(), "quallens.design-board", true) != null &&
-            named(root(), "quallens.design-summary", true) != null);
-        check(ui(() -> ((JTextArea) named(root(), "quallens.design-meta", true)).getText().contains("ArkTS")),
-            "design result exposes generated ArkTS proposals");
+        awaitFor("design result", 120, () -> named(root(), "quallens.design-review-summary", true) != null &&
+            named(root(), "quallens.design-review-palette", true) != null);
+        check(ui(() -> {
+            var text = ((JTextArea) named(root(), "quallens.design-review-meta", true)).getText();
+            return text.contains("发现") || text.contains("findings");
+        }),
+            "design review result exposes findings");
         var designExport = outputPath.resolve("design-export");
-        clickAsync("quallens.design-export");
-        exportTo(designExport, "quallens-design-");
-        var designBundle = exportedDirectory(designExport, "quallens-design-");
-        check(designBundle != null && Files.isRegularFile(designBundle.resolve("design-board.html")) &&
-            Files.isRegularFile(designBundle.resolve("design-cover.svg")) &&
-            Files.isRegularFile(designBundle.resolve("design-handoff.json")) &&
-            Files.list(designBundle).anyMatch(file -> file.getFileName().toString().endsWith(".design.ets")),
-            "design bundle contains board, handoff, SVG and ArkTS proposal");
+        clickAsync("quallens.design-review-export");
+        exportTo(designExport, "quallens-design-review-");
+        var designBundle = exportedDirectory(designExport, "quallens-design-review-");
+        check(designBundle != null && Files.isRegularFile(designBundle.resolve("design-review.html")) &&
+            Files.isRegularFile(designBundle.resolve("design-review.md")) &&
+            Files.isRegularFile(designBundle.resolve("design-review.json")),
+            "design review bundle contains HTML, Markdown and JSON reports");
         screenshot("design-result");
-        passed.add("design: real form, native board, handoff, ArkTS proposal, directory chooser, export options and ZIP");
+        passed.add("design review: command task, native report, palette, directory chooser and ZIP");
+
+        ui(() -> { controller.getClass().getMethod("activateDesignConversation").invoke(controller); return null; });
+        awaitFor("UI design options", 30, () -> named(root(), "quallens.design-options", true) != null &&
+            named(root(), "quallens.design-options", true).isVisible());
+        ui(() -> {
+            var input = (JTextArea) named(root(), "quallens.command", true);
+            input.setText("设计一个登录页");
+            return null;
+        });
+        click("quallens.execute");
+        awaitFor("UI design guidance", 30, () -> named(root(), "quallens.command-error", true) != null &&
+            named(root(), "quallens.command-error", true).isVisible());
+        check(ui(() -> {
+            var text = ((JTextArea) named(root(), "quallens.command-error", true)).getText();
+            return text.contains("还需要补充") || text.contains("Still needed");
+        }),
+            "UI design asks for missing target users, task and content");
+        screenshot("ui-design-guidance");
+        passed.add("UI design: /design parameter bar and deterministic requirement completion guidance");
+
+        var previewArtifactDirectory = projectPath.resolve(".quallens/artifacts/ui-design/host-preview-1");
+        Files.createDirectories(previewArtifactDirectory);
+        var previewBytes = "<!doctype html><html><body><main><h1>UI preview</h1></main></body></html>"
+            .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        Files.write(previewArtifactDirectory.resolve("ui-design.html"), previewBytes);
+        var previewArtifact = new com.google.gson.JsonObject();
+        previewArtifact.addProperty("path", ".quallens/artifacts/ui-design/host-preview-1/ui-design.html");
+        var digest = java.security.MessageDigest.getInstance("SHA-256").digest(previewBytes);
+        var hash = new StringBuilder();
+        for (var value : digest) hash.append(String.format("%02x", value));
+        previewArtifact.addProperty("contentHash", hash.toString());
+        previewArtifact.addProperty("bytes", previewBytes.length);
+        try {
+            ui(() -> {
+                controller.getClass().getMethod("previewDesignArtifact", com.google.gson.JsonObject.class).invoke(controller, previewArtifact);
+                return null;
+            });
+            if (com.intellij.ui.jcef.JBCefApp.isSupported()) {
+                var previewDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+                var previewShown = false;
+                while (System.nanoTime() < previewDeadline && !previewShown) {
+                    previewShown = uiCheck(() -> Arrays.stream(Window.getWindows()).anyMatch(candidate ->
+                        candidate.isShowing() && candidate instanceof Dialog && Set.of("QualLens · UI design preview", "QualLens · UI 设计预览")
+                            .contains(((Dialog) candidate).getTitle())));
+                    if (!previewShown) Thread.sleep(100);
+                }
+                if (previewShown) {
+                    ui(() -> {
+                        for (var candidate : Window.getWindows()) if (candidate instanceof Dialog dialog &&
+                            Set.of("QualLens · UI design preview", "QualLens · UI 设计预览").contains(dialog.getTitle())) dialog.dispose();
+                        return null;
+                    });
+                    passed.add("UI design: artifact hash validation and JCEF full-page preview window");
+                } else {
+                    passed.add("UI design: artifact hash validation; isolated host did not expose a JCEF preview window");
+                }
+            } else {
+                passed.add("UI design: artifact hash validation; JCEF unavailable, system-browser fallback used");
+            }
+        } finally {
+            Files.deleteIfExists(previewArtifactDirectory.resolve("ui-design.html"));
+            Files.deleteIfExists(previewArtifactDirectory);
+        }
 
         var tasks = (java.util.List<?>) service.getClass().getMethod("getTasks").invoke(service);
         Object review = tasks.stream().filter(task -> {

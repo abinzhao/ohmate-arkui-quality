@@ -23,6 +23,8 @@ import io.quallens.service.*
 import java.awt.datatransfer.StringSelection
 import java.nio.file.Path
 import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
 import java.util.IdentityHashMap
 import java.util.LinkedHashMap
 import java.util.concurrent.Future
@@ -53,6 +55,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     private var generation = 0L
     private var disposed = false
     private val previews: DocumentPreviewController = DocumentPreviewController(project, service, panel.docs, panel.docs::previewState)
+    private val designHtmlPreview = HtmlPreviewController(project) { panel.showError(it) }
     private val runtimePages: RuntimePagesController = RuntimePagesController(service, panel,
         { label, payload -> launch { service.runRuntime(label, payload) } }, ::runRuntimeInline)
     private val crashSources = CrashSourceController(project, service, panel,
@@ -117,7 +120,8 @@ class WorkbenchController(private val project: Project) : Disposable {
             "check" -> openCheckForm()
             "fault" -> openFaultForm()
             "appgallery" -> openAppGalleryForm()
-            "design" -> openDesignForm()
+            "design-preview" -> runDesignPreview()
+            "design" -> activateDesignConversation()
             "docs" -> showDocuments()
             "runtime" -> { panel.showPage("runtime"); refresh(); refreshRuntimeDevices() }
             "deep", "governance" -> {
@@ -145,13 +149,16 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun startAppGallery(input: JsonObject) = safe {
         launch("appgallery") { service.runTask(WorkbenchText.text("上架审核", "AppGallery review"), "appgallery", input) }
     }
-    fun openDesignForm() {
-        if (!leaveSettings()) return
-        panel.designForm.update(QualLensPreferences.get(project).state.product)
-        panel.showPage("design-form"); refresh()
+    fun runDesignPreview() = safe {
+        if (!leaveSettings()) return@safe
+        launch("design-review") { service.runTask(WorkbenchText.text("设计审阅", "Design review"), "design-review", JsonObject()) }
     }
-    fun startDesign(input: JsonObject) = safe {
-        launch("design") { service.runTask(WorkbenchText.text("设计审阅", "Design review"), "design", input) }
+    fun activateDesignConversation() {
+        if (!leaveSettings()) return
+        panel.showPage("home")
+        panel.composer.choose("/design")
+        panel.composer.command.requestFocusInWindow()
+        refresh()
     }
     fun openAssetsFormFromAppGallery() = safe {
         val task = state.selectedTask ?: error("请选择当前上架审核结果")
@@ -181,8 +188,8 @@ class WorkbenchController(private val project: Project) : Disposable {
     private fun taskKind(task: QualityTask?): String? = when (task?.type) {
         "scan", "governance" -> "check"
         "crash" -> "fault"
-            "appgallery" -> "appgallery"
-        "design" -> "design"
+        "appgallery" -> "appgallery"
+        "design-review" -> "design-review"
         "assets" -> "assets"
         "docs" -> "docs"
         else -> null
@@ -193,7 +200,7 @@ class WorkbenchController(private val project: Project) : Disposable {
             "check" -> if (running) "check-running" else "check-result"
             "fault" -> if (running) "fault-running" else "fault-result"
             "appgallery" -> if (running) "appgallery-running" else "appgallery-result"
-            "design" -> if (running) "design-running" else "design-result"
+            "design-review" -> if (running) "design-review-running" else "design-review-result"
             "assets" -> if (running) "assets-running" else "assets-result"
             "docs" -> if (running) "docs-running" else "docs"
             else -> "result"
@@ -693,6 +700,8 @@ class WorkbenchController(private val project: Project) : Disposable {
             "agent" -> {
                 sendConversation(parsed.prompt)
             }
+            "design-preview" -> runDesignPreview()
+            "design" -> sendDesignConversation(parsed.prompt)
             else -> dispatch(action)
         }
     }
@@ -907,7 +916,26 @@ class WorkbenchController(private val project: Project) : Disposable {
             }
         }
     }
-    private fun sendConversation(prompt: String) {
+    private fun sendDesignConversation(prompt: String) {
+        val text = prompt.trim()
+        if (text.isEmpty()) {
+            panel.composer.showError(WorkbenchText.text(
+                "请输入 UI 设计需求，例如页面目标、目标用户、核心内容与关键操作。",
+                "Describe the page goal, target users, key content and actions."))
+            return
+        }
+        val current = panel.composer.designOptions()
+        val options = current.copy(parentDesignId = current.parentDesignId ?: latestDesignId())
+        val missing = DesignBriefGuide.missing(text, options)
+        if (missing.isNotEmpty()) {
+            panel.composer.showError(DesignBriefGuide.guidance(missing))
+            return
+        }
+        sendConversation(text, options)
+    }
+    private fun latestDesignId(): String? = state.selectedTask?.result?.getAsJsonObject("data")
+        ?.getAsJsonArray("designs")?.lastOrNull()?.asJsonObject?.get("designId")?.asString
+    private fun sendConversation(prompt: String, design: DesignComposerOptions? = null) {
         val options = QualLensPreferences.get(project).state
         if (options.activeModel() == null) {
             panel.composer.showError(
@@ -929,6 +957,13 @@ class WorkbenchController(private val project: Project) : Disposable {
         val history = state.conversationHistory()
         val input = JsonObject().apply {
             addProperty("prompt", completePrompt); add("history", history)
+            design?.let {
+                add("design", JsonObject().apply {
+                    add("options", it.json())
+                    addProperty("pageType", it.pageType)
+                    it.parentDesignId?.let { id -> addProperty("parentDesignId", id) }
+                })
+            }
             add("snapshots", JsonArray().apply {
                 reference?.takeIf { panel.composer.selectedFile == it.identity.relative }?.let { ref ->
                     validateFile(ref)
@@ -941,15 +976,16 @@ class WorkbenchController(private val project: Project) : Disposable {
             })
         }
         val revision = panel.composer.draftRevision
-        val task = service.runTask(WorkbenchText.text("对话分析", "Conversation"), "agent", input) ?: return
-        retries[task] = { service.runTask(WorkbenchText.text("对话分析", "Conversation"), "agent", input) }
+        val label = if (design != null) WorkbenchText.text("UI 设计", "UI design") else WorkbenchText.text("对话分析", "Conversation")
+        val task = service.runTask(label, "agent", input) ?: return
+        retries[task] = { service.runTask(label, "agent", input) }
         selectTask(task)
         task.acceptedInput.whenComplete { _, failure ->
             ApplicationManager.getApplication().invokeLater {
                 if (disposed) return@invokeLater
                 if (failure == null && state.conversationTask === task && panel.composer.draftRevision == revision) {
                     reference = null; evidenceReference = null; fileLoadGeneration++; fileLoad?.cancel(true)
-                    panel.composer.clearDraft()
+                    if (design != null) panel.composer.clearTextKeepDesign() else panel.composer.clearDraft()
                 } else if (failure != null) panel.composer.showError(failure.message ?: "输入未接收，草稿已保留")
                 refresh()
             }
@@ -964,7 +1000,8 @@ class WorkbenchController(private val project: Project) : Disposable {
     private fun dispatch(action: String) {
         when (action) {
             "appgallery" -> openAppGalleryForm()
-            "design" -> openDesignForm()
+            "design-preview" -> runDesignPreview()
+            "design" -> activateDesignConversation()
             "scan-current" -> {
                 val ref = reference ?: captureFile()
                 require(ref.file.extension in setOf("ets", "ts")) { "当前文件扫描支持 .ets / .ts；请重新选择文件" }
@@ -1057,7 +1094,8 @@ class WorkbenchController(private val project: Project) : Disposable {
         item("改进候选", "quallens.more-evolution") { settingsTool("evolution") }
         item("历史报告", "quallens.more-history") { showHistory() }
         item("组件/方法文档", "quallens.more-documents") { showDocuments() }
-        item("设计", "quallens.more-design") { openDesignForm() }
+        item("设计审阅", "quallens.more-design-review") { runDesignPreview() }
+        item("UI 设计", "quallens.more-ui-design") { activateDesignConversation() }
         item("知识库", "quallens.more-knowledge") { settingsTool("knowledge") }
         item("设置", "quallens.more-settings") { showSettings() }
         group("工程接入")
@@ -1208,10 +1246,44 @@ class WorkbenchController(private val project: Project) : Disposable {
             else -> arrayOf("json", "md")
         })
     }
-    fun exportDesign() = safe {
+    fun exportDesignReview() = safe {
         val run = state.report ?: error("没有可导出的设计结果")
-        require(run.get("taskType")?.asString == "design") { "当前结果不是设计任务" }
-        exporter.exportDesign(run)
+        require(run.get("taskType")?.asString == "design-review") { "当前结果不是设计审阅任务" }
+        exporter.exportDesignReview(run)
+    }
+    fun previewDesignReview(run: JsonObject) {
+        val html = run.getAsJsonObject("data")?.get("html")?.takeIf { it.isJsonPrimitive }?.asString ?: return showError("审阅报告不含 HTML")
+        designHtmlPreview.open(WorkbenchText.text("QualLens · 设计审阅报告", "QualLens · Design review report"),
+            listOf("index.html" to html))
+    }
+    fun previewDesignArtifact(artifact: JsonObject) {
+        designHtmlPreview.openArtifact(WorkbenchText.text("QualLens · UI 设计预览", "QualLens · UI design preview"), artifact)
+    }
+    fun exportDesignArtifact(artifact: JsonObject) = safe {
+        val relative = artifact.get("path")?.takeIf { it.isJsonPrimitive }?.asString ?: error("设计产物路径缺失")
+        val hash = artifact.get("contentHash")?.takeIf { it.isJsonPrimitive }?.asString ?: error("设计产物哈希缺失")
+        val bytes = artifact.get("bytes")?.takeIf { it.isJsonPrimitive }?.asLong ?: error("设计产物大小缺失")
+        val root = Path.of(project.basePath ?: error("工程路径不可用")).toRealPath()
+        require(relative.startsWith(".quallens/artifacts/") && !Path.of(relative).isAbsolute && relative.split('/').none { it == ".." }) {
+            "只能导出 QualLens 受管设计产物"
+        }
+        val source = root.resolve(relative).normalize()
+        require(source.startsWith(root.resolve(".quallens").resolve("artifacts")) && Files.isRegularFile(source) &&
+            !Files.isSymbolicLink(source) && Files.size(source) == bytes) { "设计产物已失效，请重新生成" }
+        val content = Files.readAllBytes(source)
+        require(MessageDigest.getInstance("SHA-256").digest(content).joinToString("") { "%02x".format(it) } == hash) {
+            "设计产物哈希不匹配，请重新生成"
+        }
+        val chooser = JFileChooser().apply { selectedFile = java.io.File("ui-design.html") }
+        if (chooser.showSaveDialog(panel) != JFileChooser.APPROVE_OPTION) return@safe
+        val target = chooser.selectedFile.toPath()
+        Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING)
+        JOptionPane.showMessageDialog(panel, WorkbenchText.text("HTML 已导出到：$target", "HTML exported to: $target"))
+    }
+    fun continueDesign(designId: String) {
+        panel.composer.choose("/design")
+        panel.composer.setDesignParent(designId)
+        panel.composer.command.requestFocusInWindow()
     }
     fun exportAssets() = safe {
         val run = state.report ?: error("没有可导出的发布素材")
@@ -1287,7 +1359,6 @@ class WorkbenchController(private val project: Project) : Disposable {
         if (panel.page == "check-form") panel.updateCheckForm(checkScope, unsavedCount(), changedFiles().size)
         if (panel.page == "fault-form") panel.updateFaultForm(faultPath, faultKind, faultSize, aiConfigured())
         if (panel.page == "appgallery-form") panel.appGalleryForm.update(options.activeModel() != null, service.uiState().aiAssist)
-        if (panel.page == "design-form") panel.designForm.update(options.product)
         if (panel.page == "settings") panel.updateSettingsGeneral(options, sdkLabel(), service.projectContext != null,
             service.uiState(), project.name)
         if (panel.page == "runtime") panel.updateRuntime(project.name, bundleName(), options.buildMode)
@@ -1319,7 +1390,7 @@ class WorkbenchController(private val project: Project) : Disposable {
                     "fault" -> panel.faultRunning.update(task)
                     "docs" -> panel.docsRunning.update(task)
                     "appgallery" -> panel.appGalleryRunning.update(task)
-                    "design" -> panel.designRunning.update(task)
+                    "design-review" -> panel.designReviewRunning.update(task)
                     "assets" -> panel.assetsRunning.update(task)
                 }
             }
@@ -1332,7 +1403,7 @@ class WorkbenchController(private val project: Project) : Disposable {
                 "appgallery" -> panel.appGalleryResult.setReport(state.selectedTask, null)
                 "crash" -> panel.updateFaultReport(state.selectedTask, null, faultWarnings[state.selectedTask].orEmpty())
                 "docs" -> panel.updateDocsReport(state.selectedTask, null)
-                "design" -> panel.updateDesignReport(state.selectedTask, null)
+                "design-review" -> panel.updateDesignReviewReport(state.selectedTask, null)
                 "assets" -> panel.updateAssetsReport(state.selectedTask, null)
             }
         }
@@ -1351,7 +1422,7 @@ class WorkbenchController(private val project: Project) : Disposable {
                         "crash" -> panel.updateFaultReport(task, view, faultWarnings[task].orEmpty())
                         "docs" -> panel.updateDocsReport(task, view)
                         "appgallery" -> panel.appGalleryResult.setReport(task, view)
-                        "design" -> panel.updateDesignReport(task, view)
+                        "design-review" -> panel.updateDesignReviewReport(task, view)
                         "assets" -> panel.updateAssetsReport(task, view)
                     }
                     panel.updateTitle(task)
@@ -1416,6 +1487,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     override fun dispose() {
         runtimePages.dispose()
         previews.dispose()
+        designHtmlPreview.dispose()
         deviceRequest?.let { service.bridge.cancel(it.id) }
         deviceRequest = null; deviceLoading = false
         disposed = true; generation++; subscription?.close(); projection?.cancel(true); retries.clear()

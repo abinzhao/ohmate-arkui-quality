@@ -3,7 +3,7 @@ export * from './providers/decision.js';
 export * from './storage/config.js';
 export * from './config-service.js';
 export * from './loop/run.js';
-export type { AgentInput } from './session/input.js';
+export type { AgentInput, AgentDesignMode } from './session/input.js';
 export * from './tools/registry.js';
 export * from './session/control.js';
 export * from './policy/approval.js';

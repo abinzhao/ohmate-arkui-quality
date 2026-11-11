@@ -121,29 +121,37 @@ public class NativeComponentsCheck {
             home.update("QualLensDebugKit", "entry", "API 26", "ready", java.util.List.of(recentTask));
             check("QualLensDebugKit".equals(((JTextArea) named(home, "quallens.home-project")).getText()), "home shows the project name");
             check(named(home, "quallens.home-report-recent-scan-1") instanceof AbstractButton, "home shows recent report rows");
-            // 六个主任务与最近报告是固定结构。
-            for (String name : new String[]{"quallens.home-check", "quallens.home-fault", "quallens.home-docs", "quallens.home-design", "quallens.home-runtime", "quallens.home-appgallery"})
+            // 设计审阅与 UI 设计是两个独立入口。
+            for (String name : new String[]{"quallens.home-check", "quallens.home-fault", "quallens.home-docs", "quallens.home-design-review", "quallens.home-ui-design", "quallens.home-runtime", "quallens.home-appgallery"})
                 check(named(home, name) instanceof AbstractButton, "home task entry missing: " + name);
             check(named(home, "quallens.home-scroll") instanceof JScrollPane, "home keeps one scrollable content column");
             check(named(home, "quallens.home-host-hint") != null, "home explains host-owned header and task lifetime");
-            var designForm = new DesignFormPanel(input -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
-            check(named(designForm, "quallens.design-brief") instanceof JTextArea, "design form exposes a product brief");
-            check(named(designForm, "quallens.design-start") instanceof AbstractButton, "design form exposes one primary action");
+            check(TaskCommand.Companion.parse("/design-preview").getAction().equals("design-preview"),
+                "/design-preview maps to design review");
+            var designCommand = TaskCommand.Companion.parse("/design 为门店店长设计设备管理首页，展示在线状态、告警和处理入口。");
+            check(designCommand.getAction().equals("design") && designCommand.getPrompt().contains("设备管理首页"),
+                "/design maps to UI design conversation with the requirement");
+            var incompleteDesign = new DesignComposerOptions("sea-blue", "system", "native", "phone", "auto", "zh-CN", null);
+            check(!DesignBriefGuide.INSTANCE.missing("设计一个登录页", incompleteDesign).isEmpty(),
+                "incomplete UI design requirements are rejected before generation");
+            check(DesignBriefGuide.INSTANCE.missing("为门店店长设计设备管理首页，展示在线状态、告警和处理入口。", incompleteDesign).isEmpty(),
+                "complete UI design requirements pass the preflight");
             var assetsForm = new AssetsFormPanel(input -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
             check(named(assetsForm, "quallens.assets-shots") instanceof JTextArea, "release assets form exposes screenshot paths");
             check(named(assetsForm, "quallens.assets-logo") instanceof JTextField, "release assets form exposes the project logo path");
             check(named(assetsForm, "quallens.assets-start") instanceof AbstractButton, "release assets form exposes one primary action");
-            var designRun = com.google.gson.JsonParser.parseString("{\"taskType\":\"design\",\"status\":\"completed\",\"data\":{" +
-                "\"summary\":\"设计生成 · 1 个页面\",\"html\":\"<html><body>board</body></html>\",\"profile\":{\"product\":\"Demo\"," +
+            var designRun = com.google.gson.JsonParser.parseString("{\"taskType\":\"design-review\",\"status\":\"completed\",\"data\":{" +
+                "\"summary\":\"设计审阅 · 1 个页面 · 2 个颜色 Token · 1 项发现\",\"html\":\"<html><body>review</body></html>\",\"profile\":{\"product\":\"Demo\"," +
                 "\"devices\":[\"phone\"],\"pages\":[{\"title\":\"Index\",\"route\":\"pages/Index\",\"components\":[\"Text\"]}]," +
                 "\"visualSystem\":{\"accent\":\"#4F7CFF\",\"colors\":[{\"name\":\"brand_primary\",\"value\":\"#4F7CFF\"}]}}," +
-                "\"audit\":{\"findings\":[],\"missing\":[],\"dimensions\":[]}}}").getAsJsonObject();
-            var designResult = new DesignResultPanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+                "\"theme\":{\"baseColors\":2,\"darkColors\":1,\"semanticRoles\":[{\"role\":\"brand\",\"token\":\"brand_primary\",\"value\":\"#4F7CFF\",\"status\":\"checked\"}]}," +
+                "\"audit\":{\"findings\":[{\"ruleId\":\"DESIGN-HARDCODED-COLOR\",\"severity\":\"medium\",\"message\":\"源码硬编码颜色\",\"file\":\"Index.ets\",\"suggestion\":\"改用语义颜色\"}],\"missing\":[],\"dimensions\":[]}}}").getAsJsonObject();
+            var designResult = new DesignReviewPanel(() -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
             designResult.setReport(null, new ReportView(designRun, java.util.List.of(), "", "", java.util.List.of()));
-            check(named(designResult, "quallens.design-board") instanceof JComponent, "design result exposes the native design board");
-            check(named(designResult, "quallens.design-board").getPreferredSize().height > 0, "design board has measurable content");
-            check(hasVisiblePixels(paint((JComponent) named(designResult, "quallens.design-board"))),
-                "design board paints visible native content");
+            check(named(designResult, "quallens.design-review-summary") instanceof JTextArea, "design review exposes a report summary");
+            check(named(designResult, "quallens.design-review-palette") instanceof JComponent, "design review exposes a palette view");
+            check(hasVisiblePixels(paint((JComponent) named(designResult, "quallens.design-review-palette"))),
+                "design review palette paints visible content");
             var assetsRun = com.google.gson.JsonParser.parseString("{\"taskType\":\"assets\",\"status\":\"completed\",\"data\":{" +
                 "\"summary\":\"发布素材 · 1 个版本\",\"html\":\"<html><body>poster</body></html>\",\"spec\":{\"title\":\"Demo\"," +
                 "\"subtitle\":\"Local evidence\",\"brand\":{\"accent\":\"#4F7CFF\"},\"logo\":{\"dataUri\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=\"}}," +
@@ -159,14 +167,32 @@ public class NativeComponentsCheck {
                 "poster board paints visible native content with an embedded logo");
             var bundleRoot = temporaryBundleRoot();
             try {
-                var bundleRun = com.google.gson.JsonParser.parseString("{\"runId\":\"design-bundle-1\",\"taskType\":\"design\"," +
-                    "\"status\":\"completed\",\"data\":{\"markdown\":\"# Contract\",\"html\":\"<html><body>Board</body></html>\"," +
-                    "\"json\":\"{\\\"schema\\\":\\\"design\\\"}\",\"svg\":\"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\"></svg>\"}}").getAsJsonObject();
-                check(ResultBundleExporter.INSTANCE.expectedFiles(bundleRun, ResultBundleKind.DESIGN).size() == 4,
-                    "design bundle advertises four reviewable files");
-                var bundle = ResultBundleExporter.INSTANCE.export(bundleRun, bundleRoot, ResultBundleKind.DESIGN, bundleRoot);
-                check(bundle.getFiles().size() == 4 && java.nio.file.Files.isRegularFile(bundle.getDirectory().resolve("design-board.html")),
-                    "design bundle writes contract, board, spec and cover into one run directory");
+                var designArtifacts = bundleRoot.resolve(".quallens/artifacts/design-review/design-review-1");
+                createDirectory(designArtifacts);
+                var reviewFiles = new String[]{"design-review.html", "design-review.md", "design-review.json"};
+                var designArtifactArray = new com.google.gson.JsonArray();
+                for (var reviewFile : reviewFiles) {
+                    var reviewBytes = ("review:" + reviewFile).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    writeBytes(designArtifacts.resolve(reviewFile), reviewBytes);
+                    var reviewArtifact = new com.google.gson.JsonObject();
+                    reviewArtifact.addProperty("id", "artifact-" + reviewFile);
+                    reviewArtifact.addProperty("role", reviewFile.endsWith(".html") ? "html" : reviewFile.endsWith(".md") ? "markdown" : "json");
+                    reviewArtifact.addProperty("name", reviewFile);
+                    reviewArtifact.addProperty("path", ".quallens/artifacts/design-review/design-review-1/" + reviewFile);
+                    reviewArtifact.addProperty("contentType", reviewFile.endsWith(".html") ? "text/html" : "text/plain");
+                    reviewArtifact.addProperty("contentHash", io.quallens.bridge.Protocol.INSTANCE.hash(reviewBytes));
+                    reviewArtifact.addProperty("bytes", reviewBytes.length);
+                    designArtifactArray.add(reviewArtifact);
+                }
+                var bundleRun = new com.google.gson.JsonObject();
+                bundleRun.addProperty("runId", "design-review-1"); bundleRun.addProperty("taskType", "design-review"); bundleRun.addProperty("status", "completed");
+                bundleRun.add("data", new com.google.gson.JsonObject());
+                bundleRun.getAsJsonObject("data").add("artifacts", designArtifactArray);
+                check(ResultBundleExporter.INSTANCE.expectedFiles(bundleRun, ResultBundleKind.DESIGN_REVIEW).size() == 3,
+                    "design review bundle advertises three report files");
+                var bundle = ResultBundleExporter.INSTANCE.export(bundleRun, bundleRoot, ResultBundleKind.DESIGN_REVIEW, bundleRoot);
+                check(bundle.getFiles().size() == 3 && java.nio.file.Files.isRegularFile(bundle.getDirectory().resolve("design-review.html")),
+                    "design review bundle writes HTML, Markdown and JSON into one run directory");
                 var artifactDirectory = bundleRoot.resolve(".quallens/artifacts/assets/assets-bundle-1");
                 createDirectory(artifactDirectory);
                 var svgBytes = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"><rect width=\"8\" height=\"8\" fill=\"#4F7CFF\"/></svg>"
@@ -698,7 +724,10 @@ public class NativeComponentsCheck {
                     id -> kotlin.Unit.INSTANCE,
                     () -> kotlin.Unit.INSTANCE,
                     reportObject -> false,
-                    () -> kotlin.Unit.INSTANCE);
+                    () -> kotlin.Unit.INSTANCE,
+                    designObject -> kotlin.Unit.INSTANCE,
+                    designId -> kotlin.Unit.INSTANCE,
+                    designObject -> kotlin.Unit.INSTANCE);
                 var agentTask = new QualityTask("agent", false, "agent", false);
                 agentTask.setStatus("failed"); agentTask.setMessage("请选择已配置的模型；可在设置 > 模型中添加，草稿已保留");
                 var agentState = new WorkbenchUiState(); agentState.select(agentTask);
@@ -926,7 +955,7 @@ public class NativeComponentsCheck {
                 var layoutPages = new java.util.ArrayList<JComponent>();
                 java.util.Collections.addAll(layoutPages,
                     knowledge, tools, preferences, evolution, documents, reviewForm, reviewResult,
-                    designForm, designResult, assetsForm, assetsResult,
+                    designResult, assetsForm, assetsResult,
                     home, checkForm, checkRunning, checkResult, checkDetail, faultForm, faultRunning, faultResult,
                     docsCatalog, runtimePanel, historyPanel);
                 for (var page : layoutPages) {

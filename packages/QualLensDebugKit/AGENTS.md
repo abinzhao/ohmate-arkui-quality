@@ -66,7 +66,7 @@
 - `validationHostStream`及`validation/host-stream.mjs --live-host`在隔离DevEco中通过真实Workbench/ConversationPanel/ApprovalPanel驱动合成Agent任务，验证流式阈值、result替换、流式期间审批和取消停止增量；证据标记`synthetic-agent-task-host-ui`，不替代真实模型或物理输入。
 - `node validation/run.mjs live-providers.mjs`执行真实提供方探测；DeepSeek读取环境变量或macOS钥匙串。至少一个`success`才退出0，无凭据项写明确`reason`并保持`skipped`，不保存提示词、回答、凭据或端点。
 - `node validation/run.mjs live-product.mjs --live-deepseek [--cli <最终CLI>] [--output <已存在目录>]`执行远端全链路：安全读取凭据、核对实际模型ID，并验证probe、Agent、Crash、AppGallery AI、design与assets。证据只含状态、计数和产物hash，不保存密钥、提示词或模型原文；该入口不进入默认`test:all`。
-- `node validation/run.mjs design-handoff.mjs --live-build`把生成的 ArkTS 页面提案临时登记到本工程并执行真实 `devecocli build`，结束后恢复 `main_pages.json` 并删除临时页面。
+- `node validation/run.mjs ui-design.mjs`验证需求完整性引导、结构化 UI 规格、单文件 HTML、主题/配色、版本链与 XSS 转义；UI 设计不生成 ArkTS 源码。
 - `node validation/run.mjs visual-golden.mjs`使用真实 SVG 和无头浏览器渲染 1080×1920、1920×1280、1920×1080 海报及设计封面，检查尺寸、非空像素、颜色变化和 RGBA/Alpha 线索。
 - `regression.mjs`覆盖三名单冻结/排重、Harmony分层机制与位置计分、运行原件及独立提取校验，并调用evaluate.mjs验证正式入口；所有构造数据仅为算法回归，不能作为独立达标证据。repair.mjs验证无模型规则可完成及请求模型失败仍不完整。
 - `governance.mjs`覆盖八项治理的AST、锁文件、真实SDK导出/重载、变更测试关联、JUnit/Hvigor解析、跨函数参数/返回值/别名与修改边界、动态资源事件身份/句柄复用、NAPI词法配对、Trace时钟、ZIP和证据身份；`--bundle`测试真实CLI并仅清理自产线程，`--live-project`读取本工程源码、已有entry HAP和Hvigor报告，并在entry/build内创建/清理JUnit及resources/2原件身份测试资料。构造事件、导入成功不替代实际测试执行、设备交互或功耗验收。

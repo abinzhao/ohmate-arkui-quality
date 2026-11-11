@@ -9,7 +9,7 @@ const request = { schemaVersion: '2.1', requestId: 'request-1', messageType: 're
 test('Bridge 2 validates identity and rejects unknown fields, versions and invalid payloads', () => {
   assert.equal(typeof contracts.validateRuntimeMessage, 'function');
   assert.deepEqual(contracts.validateRuntimeMessage(JSON.stringify(request)), request);
-  for (const taskType of ['design', 'assets']) {
+  for (const taskType of ['design-review', 'assets']) {
     const typed = { ...request, taskType, payload: { projectRoot: '/project' } };
     assert.deepEqual(contracts.validateRuntimeMessage(JSON.stringify(typed)), typed);
   }

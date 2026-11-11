@@ -59,7 +59,7 @@ internal class ReportExportController(private val parent: Component, private val
     }
 
     /** 设计结果按目录导出，避免把设计板、合同与规格压成一份不可用的单文件。 */
-    fun exportDesign(run: JsonObject) = exportBundle(run, ResultBundleKind.DESIGN)
+    fun exportDesignReview(run: JsonObject) = exportBundle(run, ResultBundleKind.DESIGN_REVIEW)
 
     /** 发布素材包含逐版本 SVG/HTML/PNG；栅格器不可用时由后台任务明确报告缺口。 */
     fun exportAssets(run: JsonObject) = exportBundle(run, ResultBundleKind.ASSETS)
@@ -70,7 +70,7 @@ internal class ReportExportController(private val parent: Component, private val
         val files = ResultBundleExporter.expectedFiles(run, kind)
         val chooser = JFileChooser().apply {
             fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-            dialogTitle = if (kind == ResultBundleKind.DESIGN)
+            dialogTitle = if (kind == ResultBundleKind.DESIGN_REVIEW)
                 WorkbenchText.text("选择设计包导出目录", "Choose design bundle directory")
             else WorkbenchText.text("选择素材包导出目录", "Choose asset bundle directory")
         }
@@ -136,7 +136,7 @@ internal class ReportExportController(private val parent: Component, private val
 
     private fun runExport(run: JsonObject, parentDirectory: java.nio.file.Path, kind: ResultBundleKind,
         options: ExportOptions, attempt: Int) {
-        val title = if (kind == ResultBundleKind.DESIGN) WorkbenchText.text("导出设计包", "Export design bundle")
+        val title = if (kind == ResultBundleKind.DESIGN_REVIEW) WorkbenchText.text("导出审阅报告", "Export review report")
         else WorkbenchText.text("导出素材包", "Export asset bundle")
         val dialog = BundleProgressDialog(parent, title, options.selected.size)
         dialog.showDialog()

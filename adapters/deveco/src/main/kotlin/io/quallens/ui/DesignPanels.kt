@@ -1,131 +1,34 @@
 package io.quallens.ui
 
-import com.google.gson.JsonArray
 import com.google.gson.JsonObject
-import com.intellij.ui.components.JBScrollPane
-import com.intellij.ui.components.JBTextField
 import com.intellij.util.ui.JBUI
 import io.quallens.service.QualityTask
-import java.awt.BorderLayout
-import java.awt.Dimension
+import java.awt.BasicStroke
 import java.awt.Color
+import java.awt.Dimension
 import java.awt.Graphics
 import java.awt.Graphics2D
 import java.awt.RenderingHints
 import java.awt.event.ComponentAdapter
 import java.awt.event.ComponentEvent
 import javax.swing.JComponent
-import javax.swing.JCheckBox
-import javax.swing.JPanel
-import javax.swing.JTextArea
 
-/** 设计任务：审阅已有工程，或从产品简报生成可审阅的设计合同与页面蓝图。 */
-class DesignFormPanel(private val start: (JsonObject) -> Unit, back: () -> Unit) :
-    WorkbenchPage("design-form", "quallens.design-form-scroll") {
-    private var mode = "audit"
-    private val brief: JTextArea = QualityText("", 11f).apply {
-        isEditable = true; rows = 5; lineWrap = true; wrapStyleWord = true
-        background = WorkbenchStyles.card; border = JBUI.Borders.empty(8, 9); name = "quallens.design-brief"
-    }
-    private val product = JBTextField().apply { name = "quallens.design-product"; emptyText.text = WorkbenchKit.text("自动使用当前产品", "Use the current product") }
-    private val accent = JBTextField().apply { name = "quallens.design-accent"; emptyText.text = "#4F7CFF" }
-    private val deviceBoxes = linkedMapOf(
-        "phone" to JCheckBox(WorkbenchKit.text("手机", "Phone"), true),
-        "foldable" to JCheckBox(WorkbenchKit.text("折叠屏", "Foldable"), true),
-        "tablet" to JCheckBox(WorkbenchKit.text("平板", "Tablet"), true),
-        "pc" to JCheckBox(WorkbenchKit.text("电脑", "PC"), true)
-    ).onEach { (_, box) -> box.isOpaque = false; box.font = WorkbenchStyles.font(10.5f) }
-    private val message = WorkbenchKit.description("")
-    private val startButton = WorkbenchKit.primary(WorkbenchKit.text("生成设计审阅", "Generate design review"),
-        "spark", "quallens.design-start") {
-        runCatching { start(input()) }.onFailure { message.text = it.message ?: WorkbenchKit.text("输入无效，已保留当前内容", "Invalid input; your content is preserved") }
-    }
-
-    init {
-        column.add(WorkbenchKit.breadcrumb(WorkbenchKit.text("设计", "Design")))
-        column.add(WorkbenchKit.gap(6))
-        column.add(WorkbenchKit.title(WorkbenchKit.text("设计审阅与蓝图", "Design review and blueprint")))
-        column.add(WorkbenchKit.gap(3))
-        column.add(WorkbenchKit.description(WorkbenchKit.text(
-            "从真实工程读取页面、组件、主题资源与设备声明；没有设计稿也能形成可审阅的 HarmonyOS 设计合同。",
-            "Read pages, components, theme resources and device declarations from the project. Build a reviewable HarmonyOS design contract even without a design file.")))
-        column.add(WorkbenchKit.gap(11))
-        val modePanel = WorkbenchKit.segment(listOf("audit" to WorkbenchKit.text("审阅工程", "Audit project"),
-            "generate" to WorkbenchKit.text("生成蓝图", "Generate blueprint")), mode, "quallens.design-mode") { selected ->
-            mode = selected
-            startButton.text = if (mode == "generate") WorkbenchKit.text("生成设计方案", "Generate design proposal")
-            else WorkbenchKit.text("生成设计审阅", "Generate design review")
-            startButton.accessibleContext.accessibleName = startButton.text
-        }
-        column.add(modePanel)
-        column.add(WorkbenchKit.gap(10))
-        val form = WorkbenchKit.vertical().apply { border = JBUI.Borders.empty(10, 12) }
-        form.add(WorkbenchKit.label(WorkbenchKit.text("产品简报（可选）", "Product brief (optional)"), 10.5f, true, WorkbenchStyles.text))
-        form.add(WorkbenchKit.gap(4))
-        form.add(object : JPanel(BorderLayout()) {
-            override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
-        }.apply {
-            isOpaque = false
-            add(WorkbenchSurface(10).apply {
-                background = WorkbenchStyles.card; border = JBUI.Borders.empty(2)
-                add(JBScrollPane(brief).apply {
-                    border = JBUI.Borders.empty(); isOpaque = false; viewport.isOpaque = false
-                    horizontalScrollBarPolicy = javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
-                }, BorderLayout.CENTER)
-            }, BorderLayout.CENTER)
-        })
-        form.add(WorkbenchKit.gap(10))
-        form.add(WorkbenchKit.label(WorkbenchKit.text("产品与品牌", "Product and brand"), 10.5f, true, WorkbenchStyles.text))
-        form.add(WorkbenchKit.gap(4))
-        form.add(WorkbenchKit.horizontal(
-            WorkbenchKit.vertical(WorkbenchKit.description(WorkbenchKit.text("产品", "Product")), product),
-            WorkbenchKit.vertical(WorkbenchKit.description(WorkbenchKit.text("强调色", "Accent")), accent)
-        ))
-        form.add(WorkbenchKit.gap(10))
-        form.add(WorkbenchKit.label(WorkbenchKit.text("目标设备", "Target devices"), 10.5f, true, WorkbenchStyles.text))
-        form.add(WorkbenchKit.gap(3))
-        form.add(WorkbenchKit.horizontal(*deviceBoxes.values.toTypedArray()))
-        form.add(WorkbenchKit.gap(8))
-        form.add(WorkbenchKit.note("info", WorkbenchKit.text(
-            "设计板是可审阅提案；静态规则不会替代真机、读屏、对比度和 ATS 验收。",
-            "The board is a reviewable proposal. Static rules do not replace device, screen-reader, contrast or ATS verification."), WorkbenchStyles.accent))
-        column.add(WorkbenchKit.card(form))
-        column.add(WorkbenchKit.gap(10))
-        column.add(startButton)
-        column.add(WorkbenchKit.gap(4))
-        column.add(message)
-        column.add(WorkbenchKit.gap(8))
-        column.add(WorkbenchKit.link(WorkbenchKit.text("返回", "Back"), "quallens.design-back", back))
-    }
-
-    fun update(productName: String) {
-        if (product.text.isBlank() && productName.isNotBlank()) product.text = productName
-    }
-
-    fun input(): JsonObject = JsonObject().apply {
-        addProperty("mode", mode)
-        if (brief.text.isNotBlank()) addProperty("brief", brief.text.trim())
-        if (product.text.isNotBlank()) addProperty("product", product.text.trim())
-        if (accent.text.isNotBlank()) add("brand", JsonObject().apply { addProperty("accent", accent.text.trim()) })
-        val selectedDevices = deviceBoxes.filterValues { it.isSelected }.keys
-        require(selectedDevices.isNotEmpty()) { "请至少选择一个目标设备" }
-        add("devices", JsonArray().apply { selectedDevices.forEach { add(it) } })
-    }
-}
-
-/** 设计结果：设计板优先，发现与证据边界放在同一滚动页。 */
-class DesignResultPanel(private val export: () -> Unit, private val back: () -> Unit) :
-    WorkbenchPage("design-result", "quallens.design-result-scroll") {
-    private val summary = QualityText("", 13f, true).apply { name = "quallens.design-summary"; foreground = WorkbenchStyles.text }
-    private val meta = QualityText("", 10.5f).apply { name = "quallens.design-meta"; foreground = WorkbenchStyles.tertiary }
-    private val board = DesignBoardView().apply { name = "quallens.design-board" }
-    private val findings = QualityText("", 10.5f).apply { name = "quallens.design-findings" }
-    private val empty = WorkbenchStyles.emptyState("spark", WorkbenchKit.text("等待设计任务", "Waiting for a design task"),
-        WorkbenchKit.text("运行设计审阅后，这里会显示 Token、页面蓝图与发现。", "Run a design review to see tokens, page blueprints and findings."))
+/** 设计审阅结果：报告优先，Token、页面与发现都在同一滚动页。 */
+class DesignReviewPanel(private val export: () -> Unit, private val preview: (JsonObject) -> Unit, private val back: () -> Unit) :
+    WorkbenchPage("design-review-result", "quallens.design-review-scroll") {
+    private val summary = QualityText("", 13f, true).apply { name = "quallens.design-review-summary"; foreground = WorkbenchStyles.text }
+    private val meta = QualityText("", 10.5f).apply { name = "quallens.design-review-meta"; foreground = WorkbenchStyles.tertiary }
+    private val palette = DesignPaletteView().apply { name = "quallens.design-review-palette" }
     private val content = WorkbenchKit.vertical()
+    private val empty = WorkbenchStyles.emptyState("spark", WorkbenchKit.text("等待设计审阅", "Waiting for design review"),
+        WorkbenchKit.text("运行 /design-preview 后，这里会显示配色、主题、页面与设计发现。",
+            "Run /design-preview to see palette, theme, pages and findings."))
+    private val previewButton = WorkbenchKit.ghost(WorkbenchKit.text("打开完整报告", "Open full report"), "eye",
+        "quallens.design-review-preview") { currentRun?.let(preview) }
+    private var currentRun: JsonObject? = null
 
     init {
-        column.add(WorkbenchKit.breadcrumb(WorkbenchKit.text("设计", "Design"), WorkbenchKit.text("结果", "Results")))
+        column.add(WorkbenchKit.breadcrumb(WorkbenchKit.text("设计", "Design"), WorkbenchKit.text("审阅", "Review")))
         column.add(WorkbenchKit.gap(6))
         column.add(summary)
         column.add(WorkbenchKit.gap(3))
@@ -135,147 +38,194 @@ class DesignResultPanel(private val export: () -> Unit, private val back: () -> 
         content.add(empty)
         column.add(WorkbenchKit.gap(10))
         column.add(WorkbenchKit.actionGrid(
-            WorkbenchKit.primary(WorkbenchKit.text("导出设计包", "Export design bundle"), "download", "quallens.design-export", export),
-            WorkbenchKit.ghost(WorkbenchKit.text("返回", "Back"), "arrow-left", "quallens.design-result-back", back)
+            WorkbenchKit.primary(WorkbenchKit.text("导出审阅报告", "Export review"), "download", "quallens.design-review-export", export),
+            previewButton
         ))
+        column.add(WorkbenchKit.gap(4))
+        column.add(WorkbenchKit.link(WorkbenchKit.text("返回", "Back"), "quallens.design-review-back", back))
     }
 
     fun setReport(task: QualityTask?, report: ReportView?) {
-        val run = report?.report
-        val data = run?.get("data")?.takeIf { it.isJsonObject }?.asJsonObject
-        val html = data?.get("html")?.asString.orEmpty()
+        currentRun = report?.report
+        val data = currentRun?.get("data")?.takeIf { it.isJsonObject }?.asJsonObject
         val profile = data?.getAsJsonObject("profile")
         val audit = data?.getAsJsonObject("audit")
-        summary.text = data?.get("summary")?.asString ?: WorkbenchKit.text("尚未生成设计结果", "No design result yet")
+        val theme = data?.getAsJsonObject("theme")
+        summary.text = data?.get("summary")?.asString ?: WorkbenchKit.text("尚未生成设计审阅", "No design review yet")
         meta.text = listOfNotNull(
             profile?.get("product")?.asString,
             profile?.getAsJsonArray("devices")?.joinToString(" · ") { it.asString },
             WorkbenchKit.text("${profile?.getAsJsonArray("pages")?.size() ?: 0} 个页面", "${profile?.getAsJsonArray("pages")?.size() ?: 0} pages"),
-            WorkbenchKit.text("${audit?.getAsJsonArray("findings")?.size() ?: 0} 项发现", "${audit?.getAsJsonArray("findings")?.size() ?: 0} findings"),
-            data?.getAsJsonArray("codeFiles")?.size()?.takeIf { it > 0 }?.let {
-                WorkbenchKit.text("$it 个 ArkTS 提案", "$it ArkTS proposals")
-            }
+            WorkbenchKit.text("${audit?.getAsJsonArray("findings")?.size() ?: 0} 项发现", "${audit?.getAsJsonArray("findings")?.size() ?: 0} findings")
         ).joinToString(" · ")
+        previewButton.isEnabled = currentRun != null
         content.removeAll()
-        if (html.isBlank()) content.add(empty) else {
-            board.setData(data)
-            content.add(WorkbenchKit.card(board).apply { border = JBUI.Borders.empty(10) })
+        if (data == null) {
+            content.add(empty)
+        } else {
+            val colors = profile?.getAsJsonObject("visualSystem")?.getAsJsonArray("colors")
+            val pages = profile?.getAsJsonArray("pages")
+            val findings = audit?.getAsJsonArray("findings")
+            val dimensions = audit?.getAsJsonArray("dimensions")
+            val metrics = WorkbenchKit.card(WorkbenchKit.vertical(
+                WorkbenchKit.label(WorkbenchKit.text("审阅概览", "Review overview"), 11f, true, WorkbenchStyles.text),
+                WorkbenchKit.gap(6),
+                WorkbenchKit.horizontal(
+                    metric("${profile?.getAsJsonArray("pages")?.size() ?: 0}", WorkbenchKit.text("页面", "Pages")),
+                    metric("${colors?.size() ?: 0}", WorkbenchKit.text("颜色 Token", "Color tokens")),
+                    metric("${theme?.get("darkColors")?.asInt ?: 0}", WorkbenchKit.text("深色覆盖", "Dark overrides")),
+                    metric("${findings?.size() ?: 0}", WorkbenchKit.text("设计发现", "Findings"))
+                ),
+                WorkbenchKit.gap(6),
+                WorkbenchKit.description(WorkbenchKit.text(
+                    "报告只描述当前工程源码、资源与声明中可复核的事实和候选；真机、读屏、对比度与 ATS 仍需独立验收。",
+                    "The report only covers verifiable project facts and candidates. Device, screen-reader, contrast and ATS checks remain separate."))
+            )).apply { border = JBUI.Borders.empty(12) }
+            content.add(metrics)
+            content.add(WorkbenchKit.gap(10))
+            palette.setData(colors, theme)
+            palette.alignmentX = 0f
+            palette.maximumSize = Dimension(Int.MAX_VALUE, palette.preferredSize.height)
+            palette.minimumSize = Dimension(0, palette.preferredSize.height)
+            content.add(WorkbenchKit.card(WorkbenchKit.vertical(
+                WorkbenchKit.label(WorkbenchKit.text("配色与主题", "Palette and theme"), 11f, true, WorkbenchStyles.text),
+                WorkbenchKit.gap(6), palette
+            )).apply { border = JBUI.Borders.empty(12) })
+            if (pages != null && pages.size() > 0) {
+                content.add(WorkbenchKit.gap(10))
+                content.add(WorkbenchKit.card(WorkbenchKit.vertical(
+                    WorkbenchKit.label(WorkbenchKit.text("页面与组件", "Pages and components"), 11f, true, WorkbenchStyles.text),
+                    WorkbenchKit.gap(6),
+                    WorkbenchKit.description(pages.joinToString("\n") { page ->
+                        val item = page.asJsonObject
+                        val components = item.getAsJsonArray("components")?.joinToString(" · ") { it.asString }.orEmpty()
+                        "${item.get("title")?.asString.orEmpty()}  ${item.get("route")?.asString.orEmpty()}" +
+                            if (components.isBlank()) "" else "  ·  $components"
+                    })
+                )).apply { border = JBUI.Borders.empty(12) })
+            }
             val missing = audit?.getAsJsonArray("missing")?.joinToString("\n") { "• ${it.asString}" }.orEmpty()
             if (missing.isNotBlank()) {
                 content.add(WorkbenchKit.gap(10))
                 content.add(WorkbenchKit.note("alert", missing, WorkbenchStyles.warning))
             }
+            content.add(WorkbenchKit.gap(10))
+            content.add(WorkbenchKit.card(WorkbenchKit.vertical(
+                WorkbenchKit.label(WorkbenchKit.text("设计发现", "Findings"), 11f, true, WorkbenchStyles.text),
+                WorkbenchKit.gap(6),
+                WorkbenchKit.description(findingsText(findings, dimensions))
+            )).apply { border = JBUI.Borders.empty(12) })
         }
         content.revalidate(); content.repaint(); revalidate(); repaint()
     }
 
-    fun themeChanged() { board.repaint(); repaint() }
+    fun themeChanged() { palette.repaint(); repaint() }
+
+    private fun metric(value: String, label: String): JComponent = WorkbenchKit.vertical(
+        QualityText(value, 18f, true).apply { foreground = WorkbenchStyles.text },
+        WorkbenchKit.description(label)
+    )
+
+    private fun findingsText(findings: com.google.gson.JsonArray?, dimensions: com.google.gson.JsonArray?): String {
+        if (findings == null || findings.size() == 0) return WorkbenchKit.text(
+            "当前规则集未发现可确定的设计问题；这不代表真机体验已通过。",
+            "No deterministic findings. This does not mean device experience passed.")
+        val grouped = dimensions?.joinToString("\n") { dimension ->
+            val item = dimension.asJsonObject
+            val count = item.getAsJsonArray("findingIds")?.size() ?: 0
+            if (count == 0) "" else "${item.get("title")?.asString.orEmpty()} · $count"
+        }?.lineSequence()?.filter { it.isNotBlank() }?.joinToString("\n").orEmpty()
+        val details = findings.take(20).joinToString("\n\n") { element ->
+            val finding = element.asJsonObject
+            val severity = when (finding.get("severity")?.asString) {
+                "high" -> WorkbenchText.text("高", "HIGH")
+                "medium" -> WorkbenchText.text("中", "MEDIUM")
+                else -> WorkbenchText.text("低", "LOW")
+            }
+            "[$severity] ${finding.get("ruleId")?.asString.orEmpty()}  ${finding.get("message")?.asString.orEmpty()}\n" +
+                "${finding.get("file")?.asString.orEmpty()}\n${finding.get("suggestion")?.asString.orEmpty()}"
+        }
+        return listOf(grouped, details).filter { it.isNotBlank() }.joinToString("\n\n")
+    }
 }
 
-/** Swing 原生设计板：不依赖宿主对现代 CSS/SVG 的支持，保持真实缩放和可读性。 */
-private class DesignBoardView : JComponent() {
-    private var data: JsonObject? = null
-    private var measuredWidth = 0
+/** 轻量色板：只读取报告中的颜色 Token，不伪造页面截图。 */
+private class DesignPaletteView : JComponent() {
+    private var colors: com.google.gson.JsonArray? = null
+    private var theme: JsonObject? = null
     init {
-        isOpaque = false; name = "quallens.design-board-view"
-        addComponentListener(object : ComponentAdapter() {
-            override fun componentResized(e: ComponentEvent) {
-                if (width != measuredWidth) { measuredWidth = width; revalidate(); repaint() }
-            }
-        })
+        isOpaque = false; name = "quallens.design-review-palette-view"
+        addComponentListener(object : ComponentAdapter() { override fun componentResized(e: ComponentEvent) { revalidate(); repaint() } })
     }
-    fun setData(value: JsonObject?) { data = value?.deepCopy(); revalidate(); repaint() }
-    private fun profile() = data?.getAsJsonObject("profile")
-    private fun audit() = data?.getAsJsonObject("audit")
-    private fun tokenSet() = profile()?.getAsJsonObject("visualSystem")
-    private fun pages() = profile()?.getAsJsonArray("pages")
-    private fun colors() = tokenSet()?.getAsJsonArray("colors")
-    private fun findings() = audit()?.getAsJsonArray("findings")
-    private fun accent(): Color = parseColor(tokenSet()?.get("accent")?.asString, WorkbenchStyles.accent)
+    fun setData(value: com.google.gson.JsonArray?, themeValue: JsonObject? = null) {
+        colors = value?.deepCopy(); theme = themeValue?.deepCopy(); revalidate(); repaint()
+    }
     override fun getPreferredSize(): Dimension {
-        val width = (this.width.takeIf { it > 0 } ?: JBUI.scale(620)).coerceAtLeast(JBUI.scale(320))
-        val pageCount = pages()?.size() ?: 0
-        val cols = if (width < JBUI.scale(520)) 2 else 3
-        val pageRows = (pageCount + cols - 1) / cols
-        val colorRows = ((colors()?.size() ?: 0) + 5) / 6
-        return Dimension(width, JBUI.scale(250 + pageRows * 142 + colorRows * 52 + 150))
+        val width = (this.width.takeIf { it > 0 } ?: JBUI.scale(520)).coerceAtLeast(JBUI.scale(260))
+        val count = colors?.size() ?: 0
+        val cols = if (width < JBUI.scale(440)) 2 else 4
+        val colorRows = ((count + cols - 1) / cols).coerceAtLeast(1)
+        val roleRows = theme?.getAsJsonArray("semanticRoles")?.size()?.coerceAtMost(8) ?: 0
+        return Dimension(width, colorRows * JBUI.scale(54) + if (roleRows > 0) JBUI.scale(8 + roleRows * 27) else 0)
     }
     override fun paintComponent(g: Graphics) {
         val copy = g.create() as Graphics2D
         copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-        copy.color = WorkbenchStyles.surface
-        copy.fillRoundRect(0, 0, width, height, JBUI.scale(18), JBUI.scale(18))
-        copy.color = WorkbenchStyles.line
-        copy.drawRoundRect(0, 0, width - 1, height - 1, JBUI.scale(18), JBUI.scale(18))
-        val left = JBUI.scale(18)
-        val right = width - JBUI.scale(18)
-        val top = JBUI.scale(18)
-        val product = profile()?.get("product")?.asString ?: WorkbenchKit.text("当前工程", "Current project")
-        val devices = profile()?.getAsJsonArray("devices")?.joinToString(" · ") { it.asString }.orEmpty()
-        copy.color = accent(); copy.font = WorkbenchStyles.font(9f, true)
-        copy.drawString("QUALENS · HARMONYOS DESIGN BOARD", left, top + JBUI.scale(11))
-        copy.color = WorkbenchStyles.text; copy.font = WorkbenchStyles.font(18f, true)
-        copy.drawString(clip(product, copy.fontMetrics, right - left), left, top + JBUI.scale(38))
-        copy.color = WorkbenchStyles.tertiary; copy.font = WorkbenchStyles.font(9.5f)
-        copy.drawString(clip(devices, copy.fontMetrics, right - left), left, top + JBUI.scale(55))
-        val metrics = listOf("${pages()?.size() ?: 0} 页面" to "Pages", "${colors()?.size() ?: 0} Token" to "Tokens",
-            "${findings()?.size() ?: 0} 发现" to "Findings")
-        var x = left
-        metrics.forEach { (label, _) ->
-            copy.color = WorkbenchStyles.tint(accent())
-            copy.fillRoundRect(x, top + JBUI.scale(70), JBUI.scale(112), JBUI.scale(38), JBUI.scale(12), JBUI.scale(12))
-            copy.color = WorkbenchStyles.text; copy.font = WorkbenchStyles.font(12f, true)
-            copy.drawString(label, x + JBUI.scale(12), top + JBUI.scale(94))
-            x += JBUI.scale(120)
-        }
-        var y = top + JBUI.scale(126)
-        copy.color = WorkbenchStyles.tertiary; copy.font = WorkbenchStyles.font(9f, true)
-        copy.drawString(WorkbenchKit.text("设计 TOKEN", "DESIGN TOKENS"), left, y)
-        y += JBUI.scale(10)
-        val swatchWidth = (right - left - JBUI.scale(5) * 5) / 6
-        colors()?.take(18)?.forEachIndexed { index, raw ->
-            val item = raw.asJsonObject
-            val col = index % 6; val row = index / 6
-            val sx = left + col * (swatchWidth + JBUI.scale(5)); val sy = y + row * JBUI.scale(48)
-            copy.color = parseColor(item.get("value")?.asString, WorkbenchStyles.accent)
-            copy.fillRoundRect(sx, sy, swatchWidth, JBUI.scale(28), JBUI.scale(8), JBUI.scale(8))
-            copy.color = WorkbenchStyles.tertiary; copy.font = WorkbenchStyles.font(8f)
-            copy.drawString(clip(item.get("name")?.asString.orEmpty(), copy.fontMetrics, swatchWidth), sx, sy + JBUI.scale(41))
-        }
-        y += (((colors()?.size() ?: 0) + 5) / 6) * JBUI.scale(48) + JBUI.scale(14)
-        copy.color = WorkbenchStyles.tertiary; copy.font = WorkbenchStyles.font(9f, true)
-        copy.drawString(WorkbenchKit.text("页面蓝图", "PAGE BLUEPRINTS"), left, y)
-        y += JBUI.scale(10)
-        val gap = JBUI.scale(8)
-        val cols = if (width < JBUI.scale(520)) 2 else 3
-        val cardWidth = (right - left - gap * (cols - 1)) / cols
-        pages()?.take(9)?.forEachIndexed { index, raw ->
-            val item = raw.asJsonObject
+        val values = colors ?: return copy.dispose()
+        val cols = if (width < JBUI.scale(440)) 2 else 4
+        val gap = JBUI.scale(6)
+        val cell = (width - gap * (cols - 1)) / cols
+        values.take(16).forEachIndexed { index, element ->
+            val item = element.asJsonObject
             val col = index % cols; val row = index / cols
-            val cx = left + col * (cardWidth + gap); val cy = y + row * JBUI.scale(134)
-            copy.color = WorkbenchStyles.card
-            copy.fillRoundRect(cx, cy, cardWidth, JBUI.scale(124), JBUI.scale(14), JBUI.scale(14))
-            copy.color = WorkbenchStyles.line; copy.drawRoundRect(cx, cy, cardWidth, JBUI.scale(124), JBUI.scale(14), JBUI.scale(14))
-            copy.color = WorkbenchStyles.tint(accent())
-            copy.fillRoundRect(cx + JBUI.scale(12), cy + JBUI.scale(12), cardWidth - JBUI.scale(24), JBUI.scale(40), JBUI.scale(10), JBUI.scale(10))
-            copy.color = WorkbenchStyles.text; copy.font = WorkbenchStyles.font(11f, true)
-            copy.drawString(clip(item.get("title")?.asString.orEmpty(), copy.fontMetrics, cardWidth - JBUI.scale(24)), cx + JBUI.scale(12), cy + JBUI.scale(72))
+            val x = col * (cell + gap); val y = row * JBUI.scale(54)
+            copy.color = parseColor(item.get("value")?.asString)
+            copy.fillRoundRect(x, y, cell, JBUI.scale(28), JBUI.scale(8), JBUI.scale(8))
+            copy.color = WorkbenchStyles.line; copy.stroke = BasicStroke(1f)
+            copy.drawRoundRect(x, y, cell - 1, JBUI.scale(28) - 1, JBUI.scale(8), JBUI.scale(8))
+            copy.color = WorkbenchStyles.text; copy.font = WorkbenchStyles.font(9.5f, true)
+            copy.drawString(clip(item.get("name")?.asString.orEmpty(), copy, cell), x, y + JBUI.scale(40))
             copy.color = WorkbenchStyles.tertiary; copy.font = WorkbenchStyles.font(8.5f)
-            copy.drawString(clip(item.get("route")?.asString.orEmpty(), copy.fontMetrics, cardWidth - JBUI.scale(24)), cx + JBUI.scale(12), cy + JBUI.scale(88))
-            val components = item.getAsJsonArray("components")?.joinToString(" · ") { it.asString }.orEmpty()
-            copy.drawString(clip(components.ifBlank { WorkbenchKit.text("组件待确认", "Components pending") },
-                copy.fontMetrics, cardWidth - JBUI.scale(24)), cx + JBUI.scale(12), cy + JBUI.scale(108))
+            copy.drawString(clip(item.get("value")?.asString.orEmpty(), copy, cell), x, y + JBUI.scale(51))
+        }
+        val colorRows = ((values.size() + cols - 1) / cols).coerceAtLeast(1)
+        val roles = theme?.getAsJsonArray("semanticRoles")
+        if (roles != null && roles.size() > 0) {
+            var y = colorRows * JBUI.scale(54) + JBUI.scale(6)
+            roles.take(8).forEachIndexed { index, element ->
+                val role = element.asJsonObject
+                copy.color = WorkbenchStyles.text; copy.font = WorkbenchStyles.font(9.8f, true)
+                copy.drawString(role.get("role")?.asString.orEmpty(), 0, y + JBUI.scale(14))
+                copy.color = WorkbenchStyles.tertiary; copy.font = WorkbenchStyles.font(9.3f)
+                val token = role.get("token")?.asString ?: "—"
+                copy.drawString(clip(token, copy, (width * 0.55).toInt()), JBUI.scale(112), y + JBUI.scale(14))
+                val status = when (role.get("status")?.asString) {
+                    "checked" -> WorkbenchText.text("已覆盖", "Covered")
+                    "partial" -> WorkbenchText.text("深色待确认", "Dark pending")
+                    else -> WorkbenchText.text("未找到", "Missing")
+                }
+                copy.color = when (role.get("status")?.asString) {
+                    "checked" -> WorkbenchStyles.success
+                    "partial" -> WorkbenchStyles.warning
+                    else -> WorkbenchStyles.tertiary
+                }
+                copy.drawString(status, width - JBUI.scale(74), y + JBUI.scale(14))
+                if (index < roles.size() - 1) {
+                    copy.color = WorkbenchStyles.line; copy.fillRect(0, y + JBUI.scale(21), width, 1)
+                }
+                y += JBUI.scale(27)
+            }
         }
         copy.dispose()
     }
-    private fun clip(value: String, metrics: java.awt.FontMetrics, max: Int): String {
-        if (metrics.stringWidth(value) <= max) return value
+    private fun clip(value: String, g: Graphics2D, max: Int): String {
+        if (g.fontMetrics.stringWidth(value) <= max) return value
         var end = value.length
-        while (end > 0 && metrics.stringWidth(value.substring(0, end) + "…") > max) end--
+        while (end > 0 && g.fontMetrics.stringWidth(value.substring(0, end) + "…") > max) end--
         return value.substring(0, end) + "…"
     }
-    private fun parseColor(value: String?, fallback: Color): Color = runCatching {
-        val hex = value?.removePrefix("#") ?: return fallback
-        when (hex.length) { 6 -> Color(Integer.parseInt(hex, 16)); 8 -> Color(Integer.parseUnsignedInt(hex, 16), true); else -> fallback }
-    }.getOrDefault(fallback)
+    private fun parseColor(value: String?): Color = runCatching {
+        val hex = value?.removePrefix("#") ?: return WorkbenchStyles.surface
+        when (hex.length) { 6 -> Color(Integer.parseInt(hex, 16)); 8 -> Color(Integer.parseUnsignedInt(hex, 16), true); else -> WorkbenchStyles.surface }
+    }.getOrDefault(WorkbenchStyles.surface)
 }

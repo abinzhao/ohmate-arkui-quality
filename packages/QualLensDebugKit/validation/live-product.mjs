@@ -95,7 +95,7 @@ async function fixture() {
   await copy('brand/logo.png', path.join(root, 'packages/QualLensDebugKit/entry/src/main/resources/base/media/startIcon.png'));
   await write('review/crash.txt', 'Reason: TypeError\nError message: Cannot read property name of undefined\nStacktrace:\n at render (entry/src/main/ets/pages/Index.ets:12:1)\n');
   const config = defaultConfig();
-  config.models = [{ id: 'deepseek-flash', name: 'DeepSeek V4.1 Flash · deepseek-flash',
+  config.models = [{ id: 'deepseek-flash', name: `DeepSeek · ${modelId}`,
     provider: { type: 'deepseek', endpoint: 'https://api.deepseek.com', model: modelId, reasoning: 'high' } }];
   config.activeModelId = 'deepseek-flash';
   config.selection.product = 'default';
@@ -194,14 +194,13 @@ try {
       files: await fileFacts(path.join(project, 'review/out')) };
   });
   await step('design', async () => {
-    const result = await command('design', ['design', 'generate', '--brief', '帮助用户快速定位质量证据并完成整改', '--devices', 'phone,tablet', '--output', 'design-out', '--format', 'json'], [0, 2]);
+    const result = await command('design', ['design', 'preview', '--devices', 'phone,tablet', '--output', 'design-out', '--format', 'json'], [0, 2]);
     const run = qualityRun(result.value);
-    assert.equal(run?.taskType, 'design');
+    assert.equal(run?.taskType, 'design-review');
     const files = await fileFacts(path.join(project, 'design-out'));
     const names = files.map(item => item.file);
-    for (const required of ['design-board.html', 'design-contract.md', 'design-cover.svg', 'design-spec.json'])
+    for (const required of ['design-review.html', 'design-review.md', 'design-review.json'])
       assert.ok(names.includes(required), `design output missing: ${required}`);
-    assert.ok(names.some(name => name.endsWith('.design.ets')), 'design output must include an ArkTS proposal');
     const data = run.data ?? run, pages = data?.profile?.pages;
     return { status: run.status, pages: typeof pages === 'number' ? pages : pages?.length ?? 0, findings: run.findings?.length ?? 0, files };
   });

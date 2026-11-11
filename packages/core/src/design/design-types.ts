@@ -1,29 +1,15 @@
 import type { Finding } from '@quallens/contracts';
 import type { ManagedArtifact } from '../artifacts.js';
 
-export type DesignMode = 'audit' | 'brief' | 'generate';
 export type DesignDevice = 'phone' | 'foldable' | 'tablet' | 'pc' | 'wearable' | 'tv';
 
-export interface DesignBrand {
-  accent?: string;
-  surface?: string;
-  text?: string;
-  fontFamily?: string;
-}
-
-export interface DesignInput {
+export interface DesignReviewInput {
   projectRoot: string;
-  mode?: DesignMode;
   product?: string;
-  brief?: string;
-  targetUsers?: string;
   devices?: DesignDevice[];
-  brand?: DesignBrand;
   pages?: string[];
-  locale?: 'zh-CN' | 'en';
   signal?: AbortSignal;
 }
-
 export interface DesignPage {
   id: string;
   title: string;
@@ -62,22 +48,6 @@ export interface DesignProfile {
   sourceFiles: number;
 }
 
-export interface DesignContract {
-  schemaVersion: 'quallens.design-contract/1.0';
-  product: string;
-  targetUsers: string;
-  coreTasks: string[];
-  principles: string[];
-  devices: DesignDevice[];
-  pages: DesignPage[];
-  componentStrategy: string[];
-  visualSystem: DesignTokenSet;
-  styleBaseline: DesignStyleBaseline;
-  states: string[];
-  rules: string[];
-  evidenceBoundary: string;
-}
-
 export interface DesignStyleBaseline {
   version: string;
   spacingScale: readonly number[];
@@ -89,6 +59,23 @@ export interface DesignStyleBaseline {
   hdsComponents: readonly string[];
 }
 
+export interface DesignThemeRole {
+  role: string;
+  token?: string;
+  value?: string;
+  dark?: string;
+  status: 'checked' | 'partial' | 'missing';
+}
+
+export interface DesignThemeAnalysis {
+  baseColors: number;
+  darkColors: number;
+  missingDark: string[];
+  semanticRoles: DesignThemeRole[];
+  hardcodedColorCount: number;
+  colorFiles: string[];
+}
+
 export interface DesignAudit {
   rules: string[];
   checkedFiles: number;
@@ -97,42 +84,15 @@ export interface DesignAudit {
   dimensions: { id: string; title: string; status: 'checked' | 'partial' | 'missing'; findingIds: string[]; missing: string[] }[];
 }
 
-export interface DesignData {
-  schemaVersion: 'quallens.design/1.0';
-  mode: DesignMode;
+export interface DesignReviewData {
+  schemaVersion: 'quallens.design-review/1.0';
   summary: string;
   profile: DesignProfile;
-  contract: DesignContract;
   audit: DesignAudit;
+  theme: DesignThemeAnalysis;
   artifactsRoot: string;
   artifacts: ManagedArtifact[];
-  codeFiles: DesignCodeFile[];
-  codeStatus: 'parse-passed' | 'parse-failed' | 'unsupported';
-  handoff: DesignHandoff;
   html: string;
   markdown: string;
   json: string;
-  svg: string;
-}
-
-export interface DesignHandoff {
-  schemaVersion: 'quallens.design-handoff/1.0';
-  pages: {
-    id: string;
-    title: string;
-    route: string;
-    components: string[];
-    states: string[];
-    tokenMap: Record<string, string>;
-  }[];
-  states: string[];
-  tokens: Record<string, string>;
-  codeFiles: DesignCodeFile[];
-}
-
-export interface DesignCodeFile {
-  pageId: string;
-  fileName: string;
-  artifactId?: string;
-  parseStatus: 'passed' | 'failed';
 }

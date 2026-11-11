@@ -9,7 +9,7 @@ export function createAgentReport(input: PreparedInput, knowledgeHash: string, m
   const startedAt = new Date().toISOString();
   return { schemaVersion: SCHEMA_VERSION, runId: randomUUID(), taskType: 'agent', producer: `agent@${CORE_VERSION}`,
     projectId: contentHash(input.projectRoot),
-    inputHash: stableHash({ prompt: input.prompt, history: input.history,
+    inputHash: stableHash({ prompt: input.prompt, history: input.history, design: input.design ?? null,
       snapshots: input.snapshots.map(s => [s.file, s.revision, s.contentHash]), context: input.userContext,
       product: input.product, knowledgeHash, model, memory: input.memorySnapshot ?? null }),
     scope: [], environment: { coreVersion: CORE_VERSION, knowledgeHash, ...(model ? { modelIdentity: model.identity } : {}) },
@@ -22,7 +22,19 @@ export function projectAgentReport(run: QualityRun, input: PreparedInput, model:
   if (run.status === 'completed' && run.missing.length) run.status = 'incomplete';
   run.scope = [...sources.hashes.keys()];
   run.finishedAt = new Date().toISOString();
+  const designs = ledger.steps.flatMap(step => {
+    if (step.tool !== 'ui-design.generate' || step.status !== 'completed') return [];
+    try {
+      const data = JSON.parse(step.observation) as Record<string, unknown>;
+      const htmlArtifact = step.artifacts.find(artifact => artifact.mediaType.startsWith('text/html'));
+      if (!htmlArtifact || typeof data.designId !== 'string') return [];
+      return [{ designId: data.designId, version: data.version, parentDesignId: data.parentDesignId ?? null,
+        title: data.title, summary: data.summary, options: data.options, assumptions: data.assumptions ?? [],
+        spec: data.spec, htmlArtifact }];
+    } catch { return []; }
+  }).slice(-12);
   run.data = { prompt: limited(input.prompt, 16000), answer, turns, steps: ledger.steps, model, toolsHash,
+    ...(input.design ? { design: input.design } : {}), designs,
     memory: input.memorySnapshot ?? null,
     history: input.history.map(m => ({ ...m, content: limited(m.content, 8000) })),
     sourceHashes: Object.fromEntries(sources.hashes),

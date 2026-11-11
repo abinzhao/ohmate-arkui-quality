@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import { stableHash, type Evidence, type Finding, type QualityRun, type RunStatus, type TaskArtifact, type TaskCoverage, type TaskCoverageSummary, type TaskGap, type TaskInputRef, type TaskReport, type TaskReportKind, type TaskSpec } from '@quallens/contracts';
 import type { AppGalleryData } from './appgallery/appgallery-types.js';
-import type { DesignData } from './design/design-types.js';
+import type { DesignReviewData } from './design/design-types.js';
 import type { AssetsData } from './assets/assets-types.js';
 
 interface ScanData {
@@ -86,21 +86,20 @@ function docsCoverage(run: QualityRun, data: DocsData): TaskCoverage[] {
       missing: data.html ? [] : ['没有生成 HTML'] }
   ];
 }
-function designCoverage(run: QualityRun, data: DesignData): TaskCoverage[] {
-  const pages = data.contract?.pages ?? [];
+function designCoverage(run: QualityRun, data: DesignReviewData): TaskCoverage[] {
+  const pages = data.profile?.pages ?? [];
   const dimensions = data.audit?.dimensions ?? [];
   const artifacts = data.artifacts ?? [];
   return [
     { id: 'pages', label: '页面与组件', status: pages.length ? 'checked' : 'missing', checkedFiles: pages.length,
       totalFiles: pages.length, missing: pages.length ? [] : ['没有读取到页面或入口组件'] },
-    ...dimensions.map(dimension => ({ id: `design-${dimension.id}`, label: dimension.title, status: dimension.status,
+    ...dimensions.map(dimension => ({ id: `design-review-${dimension.id}`, label: dimension.title, status: dimension.status,
       findingIds: dimension.findingIds, missing: dimension.missing })),
-    { id: 'handoff', label: '设计交接', status: artifacts.length ? 'checked' : 'missing',
+    { id: 'report', label: '审阅报告', status: artifacts.length ? 'checked' : 'missing',
       checkedFiles: artifacts.length, totalFiles: artifacts.length,
-      missing: artifacts.length ? [] : ['没有生成设计交接产物'] },
-    { id: 'code', label: 'ArkTS 提案', status: data.codeStatus === 'parse-passed' ? 'checked' :
-      data.codeStatus === 'unsupported' ? 'missing' : 'partial', checkedFiles: data.codeFiles?.length ?? 0,
-      totalFiles: data.codeFiles?.length ?? 0, missing: data.codeStatus === 'parse-failed' ? ['生成的 ArkTS 提案未通过语法解析'] : [] }
+      missing: artifacts.length ? [] : ['没有生成设计审阅报告'] },
+    { id: 'theme', label: '配色与主题', status: data.theme ? 'checked' : 'missing', checkedFiles: data.theme?.baseColors ?? 0,
+      totalFiles: data.theme?.baseColors ?? 0, missing: data.theme?.missingDark?.length ? [`${data.theme.missingDark.length} 个颜色缺少深色覆盖`] : [] }
   ];
 }
 function assetsCoverage(run: QualityRun, data: AssetsData): TaskCoverage[] {
@@ -122,11 +121,10 @@ function generalCoverage(run: QualityRun, data: Record<string, unknown> | undefi
     totalFiles: run.scope.length, findingIds: run.findings.map(finding => finding.id), missing: run.missing }];
 }
 function artifacts(run: QualityRun, data: Record<string, unknown> | undefined): TaskArtifact[] {
-  if (run.taskType === 'design') {
-    const design = data as unknown as DesignData;
+  if (run.taskType === 'design-review') {
+    const design = data as unknown as DesignReviewData;
     if (design?.artifacts?.length) return design.artifacts.map(artifact => ({ id: artifact.id,
-      role: artifact.role === 'code' ? 'other' : artifact.role === 'markdown' ? 'documentation' :
-        artifact.role === 'svg' || artifact.role === 'html' ? 'design' : 'manifest',
+      role: artifact.role === 'markdown' ? 'documentation' : artifact.role === 'html' ? 'design' : 'manifest',
       path: artifact.path, contentType: artifact.contentType, contentHash: artifact.contentHash, bytes: artifact.bytes }));
     const items: TaskArtifact[] = [];
     for (const [key, role, contentType] of [['markdown', 'design', 'text/markdown'], ['html', 'design', 'text/html'],
@@ -165,7 +163,7 @@ function gapsOf(run: QualityRun): TaskGap[] {
   return gaps;
 }
 function summaryOf(run: QualityRun, data: Record<string, unknown> | undefined): string {
-  if (run.taskType === 'design') return (data as unknown as DesignData)?.summary ?? `设计 · ${run.status}`;
+  if (run.taskType === 'design-review') return (data as unknown as DesignReviewData)?.summary ?? `设计审阅 · ${run.status}`;
   if (run.taskType === 'assets') return (data as unknown as AssetsData)?.summary ?? `发布素材 · ${run.status}`;
   if (run.taskType === 'appgallery' && data?.summary) {
     const s = data.summary as AppGalleryData['summary'];
@@ -188,7 +186,7 @@ export function projectTaskReport(run: QualityRun): TaskReport {
     run.taskType === 'docs' ? docsCoverage(run, data as DocsData) :
     run.taskType === 'appgallery' ? ((data as unknown as AppGalleryData).dimensions ?? []).map(d => ({
       id: d.id, label: d.title, status: d.status, findingIds: d.findingIds, missing: d.missing, metrics: d.metrics })) :
-    run.taskType === 'design' ? designCoverage(run, data as unknown as DesignData) :
+    run.taskType === 'design-review' ? designCoverage(run, data as unknown as DesignReviewData) :
     run.taskType === 'assets' ? assetsCoverage(run, data as unknown as AssetsData) :
     generalCoverage(run, data);
   return {

@@ -71,6 +71,33 @@ test('shared Runtime preserves source observations and records the exact model s
   assert.notEqual(same.inputHash, other.inputHash, 'config revision belongs to actual input identity');
 });
 
+test('UI design mode can ask for missing requirements or generate a structured HTML artifact', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-design-agent-'));
+  const design = { options: { palette: 'teal', theme: 'light', style: 'native', device: 'phone', pageType: 'home', locale: 'zh-CN' } };
+  try {
+    const clarification = await runtime.runAgent({ projectRoot: root, prompt: '设计一个登录页', design }, { knowledge, modelSnapshot: snapshot,
+      model: { async complete() { return final([], '还需要补充：目标用户、核心任务和关键内容。'); } } });
+    assert.equal(clarification.status, 'completed');
+    assert.equal(clarification.data.designs.length, 0);
+    assert.match(clarification.data.answer, /还需要补充/);
+
+    const generated = await runtime.runAgent({ projectRoot: root, prompt: '为门店店长设计设备管理首页，展示在线状态、告警和处理入口。', design },
+      { knowledge, modelSnapshot: snapshot, model: { async complete(messages) {
+        if (!/^工具观察 /.test(messages.at(-1).content)) return tool('ui-design.generate', { spec: {
+          title: '设备管理首页', pageType: 'home', sections: [{ type: 'list', title: '设备', items: [{ title: '东区网关', description: '在线' }] }]
+        } });
+        return final([lastCitation(messages)]);
+      } } });
+    assert.equal(generated.status, 'completed', JSON.stringify({ missing: generated.missing, steps: generated.data.steps }));
+    assert.equal(generated.data.designs.length, 1);
+    const record = generated.data.designs[0];
+    assert.equal(record.title, '设备管理首页');
+    assert.ok(record.htmlArtifact.path.startsWith('.quallens/artifacts/ui-design/'));
+    const html = await fs.readFile(path.join(root, record.htmlArtifact.path), 'utf8');
+    assert.ok(html.includes('<!doctype html>') && html.includes('设备管理首页'));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
 test('invalid model output, uncited observations, invented and previous-turn citations stay incomplete', async () => {
   assert.equal((await run([{ type: 'not-a-decision' }])).status, 'incomplete');
   const read = tool('source.read', { path: 'oh-package.json5' });

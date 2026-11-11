@@ -676,6 +676,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
         if (type == "agent") task.conversation = JsonObject().apply {
             addProperty("prompt", input.get("prompt")?.asString ?: "")
             add("history", input.getAsJsonArray("history")?.deepCopy() ?: JsonArray())
+            input.get("design")?.takeIf { it.isJsonObject }?.let { add("design", it.deepCopy()) }
         }
         tasks.add(task); notifyUi()
         var inputEpoch = epoch.get()
@@ -749,7 +750,16 @@ class QualLensProjectService(private val project: Project) : Disposable {
                         if (type == "agent") require(model != null) { "请选择已配置的模型；可在设置 > 模型中添加，草稿已保留" }
                         val aiAllowed = type == "agent" || taskAi && (type != "appgallery" || frozenInput.get("aiReview")?.asBoolean == true)
                         remove("aiReview")
-                        if (aiAllowed && model != null) add("provider", AgentConfigCodec.provider(model))
+                        if (aiAllowed && model != null) {
+                            val provider = AgentConfigCodec.provider(model)
+                            // UI 设计只需要结构化规格；关闭长推理并给出足够但受控的输出预算，
+                            // 避免模型把 HTML 正文塞进回复或产生超大工具参数。
+                            if (type == "agent" && frozenInput.get("design")?.isJsonObject == true) {
+                                provider.addProperty("reasoning", "off")
+                                provider.addProperty("maxOutputTokens", 8192)
+                            }
+                            add("provider", provider)
+                        }
                         // 关闭 AI 辅助时必须显式声明 none，Runtime 不得回退到环境变量或钥匙串默认模型。
                         if (type != "agent") addProperty("modelPolicy", if (aiAllowed && model != null) "required" else "none")
                         addProperty("activeModelId", options.activeModelId)
@@ -871,12 +881,12 @@ class QualLensProjectService(private val project: Project) : Disposable {
                 val message = if (exported.missing.isEmpty())
                     "已导出 ${exported.files.size} 个文件到 ${exported.directory}${archive?.let { "；ZIP：${it.fileName}" } ?: ""}"
                 else "已导出 ${exported.files.size} 个文件到 ${exported.directory}；${exported.missing.size} 个 PNG 未生成"
-                exportNotice(if (kind == ResultBundleKind.DESIGN) "设计包导出" else "素材包导出", message,
+                exportNotice(if (kind == ResultBundleKind.DESIGN_REVIEW) "设计审阅导出" else "素材包导出", message,
                     exported.missing.isNotEmpty())
                 outcome.complete(completed)
             } catch (e: InterruptedException) {
                 val message = "已取消导出；已写入的部分文件保留在目标目录"
-                exportNotice(if (kind == ResultBundleKind.DESIGN) "设计包导出" else "素材包导出", message, true)
+                exportNotice(if (kind == ResultBundleKind.DESIGN_REVIEW) "设计审阅导出" else "素材包导出", message, true)
                 outcome.completeExceptionally(e)
             } catch (e: Exception) {
                 failedTask("文件包导出", e.message ?: "导出失败")

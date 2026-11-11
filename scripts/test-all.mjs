@@ -5,6 +5,8 @@ const root = process.cwd();
 const entries = [
   'appgallery.mjs',
   'design.mjs',
+  'ui-design.mjs',
+  'agent-runtime.mjs',
   'assets.mjs',
   'module-scope.mjs',
   'regression.mjs',

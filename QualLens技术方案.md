@@ -10,7 +10,7 @@
 
 本期必需范围还包括 CAP-01～07、功耗与后台治理和完整用户路径。目标为 ArkUI 发现率≥80%、Crash Top1≥80%，使用两套独立评测集；HarmonyOS 6.0+ 发现率和定位率分别≥90%。未取得合格评测数据时不输出达标结论。
 
-本期不提供跨文件自动修复；跨文件修复计划、完整影响图、语义 Diff、源码范围锁和修复失败恢复均排除。设计审阅与生成、AppGallery/宣传海报生成进入本期；设计板与海报预览不替代真机、读屏、对比度、商店审核或实际发布。插件自身 UI 优化、安装恢复及既有 Kit 生产排除继续保留。
+本期不提供跨文件自动修复；跨文件修复计划、完整影响图、语义 Diff、源码范围锁和修复失败恢复均排除。设计审阅、对话式 UI 设计、AppGallery/宣传海报生成进入本期；UI 预览与海报预览不替代真机、读屏、对比度、商店审核或实际发布。插件自身 UI 优化、安装恢复及既有 Kit 生产排除继续保留。
 
 ## 官方核心能力实现映射
 
@@ -28,9 +28,11 @@
 
 示例按独立 `@Entry`/`@Preview` 页面生成，组件直接渲染，方法只在按钮点击后调用。`quallensVerifyExamples` 将示例临时登记为页面并执行真实编译；只有编译日志点名的失败示例才标记 failed，未被点名的保持 unverified，无法安全生成参数或返回值的标记 unsupported 并保留原因。文档提取成功、示例生成成功、示例编译成功是三种独立状态。
 
-### 设计与发布素材
+### 设计审阅、UI 设计与发布素材
 
-`executeTask('design')` 以当前产品入口为范围读取真实页面、组件、资源、主题和设备声明，输出 `quallens.design-contract/1.0`、语义 Token、页面蓝图、设备/主题矩阵、设计发现和每页 ArkTS 提案。内置风格基线覆盖 4vp 间距、字阶、动效、断点、触控热区和 HDS 多端复核；设计板同时生成 HTML、Markdown、JSON、SVG 和 `*.design.ets`。受管产物写入 `.quallens/artifacts/design/<runId>`，Bridge 只传引用、大小与哈希。设计预览是提案，不替代真机、读屏、对比度或 ATS。
+`executeTask('design-review')` 以当前产品入口为范围读取真实页面、组件、资源、主题和设备声明，输出 `quallens.design-review/1.0`、配色/主题分析、语义角色覆盖、设计发现和 HTML/Markdown/JSON 报告。受管产物写入 `.quallens/artifacts/design-review/<runId>`。审阅是确定性本地任务，不需要模型，也不生成设计板、handoff 或 ArkTS 提案。
+
+`/design` 在 Agent 对话中进入 UI 设计模式。模型只生成结构化 `UiDesignSpec`，`ui-design.generate` 工具校验后调用 `core/src/ui-design/*` 固定渲染器生成单文件 HTML；模型不得直接输出 HTML/CSS。需求缺少目标用户、页面类型、核心任务或关键内容时，输入区先做完整性检查，Agent 提示再追问。HTML、规格 JSON 和 Markdown 写入 `.quallens/artifacts/ui-design/<designId>`，对话结果保留版本、假设、预览和导出入口。
 
 `executeTask('assets')` 生成 `quallens.poster-spec/1.0` 与 AppGallery/宣传海报/品牌素材变体。AppGallery 固定手机 1080×1920、平板 1920×1280、PC 1920×1080；宣传海报支持 1:1、4:5、9:16、16:9、3:2。前三张截图与最多 3 条标注组成设备簇叙事，长标题按安全区自动缩字号。工程内 PNG/JPEG Logo 经路径、格式、大小与图片头校验后嵌入每个 SVG/HTML 版本。截图、Logo、SVG、HTML 和文档写入 `.quallens/artifacts/assets/<runId>`，Bridge 只传产物引用与哈希，规格 JSON 和 manifest 不内联 Base64。CLI 与 IDE 在 macOS 使用 `sips`、Linux 使用 `rsvg-convert`/ImageMagick、Windows 使用 Edge/Chrome 无头栅格化 PNG；缺少栅格器时保持 `incomplete`。IDE 按运行 ID 导出目录级多文件包，支持 ZIP、打开目录和同名文件清单，重复截图、格式不支持、文案超长和 AppGallery 少于 3 张截图都形成明确缺口，不自动上传或发布。
 
@@ -165,7 +167,7 @@ ETS原有字段配对区分对象与词法变量；配对只是候选释放位�
 
 IDE 使用宿主组件、语义颜色与统一图标，固定输入区，窄窗口使用历史抽屉。状态明确区分成功、不完整、失败、取消及恢复。Debug Kit 使用 ArkUI V2 / HDS，最低 API20、目标 API26；界面验证分别覆盖几何、实际宿主操作与设备行为。
 
-IDE保持Factory装配、Controller编排、Panel展示的边界。首页提供六个任务（增加设计与上架审核），发布素材从上架审核结果进入；深度诊断与质量治理从更多菜单进入；设置只保留常规/模型/工具/记忆/规则五个页签。设计与素材分别使用 `design`、`assets` 任务类型复用TaskSpec/TaskReport；设计读取当前产品页面、组件和资源生成合同、Token、页面蓝图与设计板，素材生成 AppGallery/宣传海报、规格校验和 manifest。审核以独立appgallery任务复用TaskSpec/TaskReport，Core使用49项来源目录作为规则资料，以真实源码/配置/材料触发检查并派生对应人工核验，不预置全目录缺口。`analysisBasis=project-evidence`，新增 `results.compliant/nonCompliant/missing` 与确定性标记，保留原有 checks/findings/missing；未触发维度 skipped，覆盖分母为已触发项。Runtime/CLI共享工具，Hvigor默认关闭且仅静态阻断。审核四类导出复用Core渲染并重验材料/源码/SDK输入身份，历史报告不补造符合判定。原生结果使用分类与搜索、条件筛选、分批列表和内联说明/建议/证据，输入限制与覆盖折叠。`RuntimeReport`在后台生成结构化摘要和分段阅读内容，技术详情保留有界协议原文，工具结果与质量缓存隔离。
+IDE保持Factory装配、Controller编排、Panel展示的边界。首页提供七个任务（设计审阅、UI设计与上架审核等），发布素材从上架审核结果进入；深度诊断与质量治理从更多菜单进入；设置只保留常规/模型/工具/记忆/规则五个页签。设计审阅使用 `design-review` 任务类型复用 TaskSpec/TaskReport；UI 设计复用 Agent 对话和 `ui-design.generate` 工具，不新增顶层任务类型；素材使用 `assets` 任务类型。审核以独立 appgallery 任务复用 TaskSpec/TaskReport，Core 使用49项来源目录作为规则资料，以真实源码/配置/材料触发检查并派生对应人工核验，不预置全目录缺口。`analysisBasis=project-evidence`，新增 `results.compliant/nonCompliant/missing` 与确定性标记，保留原有 checks/findings/missing；未触发维度 skipped，覆盖分母为已触发项。Runtime/CLI共享工具，Hvigor默认关闭且仅静态阻断。审核四类导出复用Core渲染并重验材料/源码/SDK输入身份，历史报告不补造符合判定。原生结果使用分类与搜索、条件筛选、分批列表和内联说明/建议/证据，输入限制与覆盖折叠。`RuntimeReport`在后台生成结构化摘要和分段阅读内容，技术详情保留有界协议原文，工具结果与质量缓存隔离。
 
 普通文字按ComposerDraft合并意图进入Agent；仅绑定候选有文件语义。ProviderConfig编码由配置保存与发送共用，模型选择串行保存并冻结完整revision。ProjectRuntime在prepareInput、资源锁、journal/checkpoint完成后发turn-accepted；IDE同会话且草稿版本相同才清理，CLI输出相同事件。会话指针与页面分离，历史按完整轮次裁剪，仅纳入已消费补充。普通对话不预先复制全部未保存源码；工程事实继续通过登记工具及证据核验。
 

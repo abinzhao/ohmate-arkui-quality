@@ -12,9 +12,8 @@ import { qualityLimits, checkCancelled } from '../quality-inputs.js';
 import { resolveQualityScope } from '../module-scope.js';
 import { escapeHtml } from '../reports.js';
 import { DESIGN_RULES, DESIGN_RULE_VERSION, DESIGN_STYLE_BASELINE, designRule } from './design-rules.js';
-import type { DesignAudit, DesignBrand, DesignColorToken, DesignContract, DesignData, DesignDevice,
-  DesignFloatToken, DesignInput, DesignMode, DesignPage, DesignProfile, DesignTokenSet, DesignCodeFile,
-  DesignHandoff } from './design-types.js';
+import type { DesignAudit, DesignColorToken, DesignDevice, DesignFloatToken, DesignPage, DesignProfile, DesignReviewData,
+  DesignReviewInput, DesignThemeAnalysis, DesignThemeRole, DesignTokenSet } from './design-types.js';
 
 const DEVICES: DesignDevice[] = ['phone', 'foldable', 'tablet', 'pc', 'wearable', 'tv'];
 const DEFAULT_DEVICES: DesignDevice[] = ['phone', 'foldable', 'tablet', 'pc'];
@@ -29,21 +28,11 @@ const HEX = /#[0-9a-fA-F]{3,8}\b/g;
 interface ModuleConfig { module: string; deviceTypes: DesignDevice[]; pages: string[] }
 interface PageCandidate { module: string; route: string; file: string; source: DesignPage['source'] }
 
-function validMode(value: string | undefined): DesignMode {
-  if (value === undefined) return 'audit';
-  if (!['audit', 'brief', 'generate'].includes(value)) throw Error('DESIGN_MODE');
-  return value as DesignMode;
-}
 function validDevices(value: DesignDevice[] | undefined): DesignDevice[] {
   if (value === undefined) return DEFAULT_DEVICES;
   if (!Array.isArray(value) || !value.length || value.length > DEVICES.length || new Set(value).size !== value.length ||
     value.some(device => !DEVICES.includes(device))) throw Error('DESIGN_DEVICES');
   return value.slice();
-}
-function validHex(value: string | undefined, fallback: string): string {
-  if (value === undefined) return fallback;
-  if (!/^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$/.test(value)) throw Error('DESIGN_COLOR');
-  return value;
 }
 function text(value: unknown): string { return typeof value === 'string' ? value.trim() : ''; }
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -54,7 +43,6 @@ function titleOfRoute(route: string): string {
   return tail.replace(/[-_]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/\b\w/g, letter => letter.toUpperCase());
 }
-function normalizeFile(value: string): string { return value.replace(/\\/g, '/').replace(/^\.\//, ''); }
 function pageFile(module: string, route: string): string { return `${module}/src/main/ets/${route.replace(/^\/+/, '')}.ets`; }
 function sourceText(files: TextSnapshot[], file: string): string { return files.find(item => item.file === file)?.text ?? ''; }
 function astText(node: AstNode | undefined, source: AstNode): string { return node?.getText(source) ?? ''; }
@@ -135,7 +123,7 @@ async function readModules(root: string, files: TextSnapshot[], reader: { read(r
       if (profileText) try {
         const value = record(JSON.parse(profileText));
         if (Array.isArray(value?.src)) pages.push(...value.src.filter((item): item is string => typeof item === 'string'));
-      } catch { /* The design audit reports unreadable route declarations through the missing list. */ }
+      } catch { /* The design review reports unreadable route declarations through the missing list. */ }
     }
     modules.push({ module: modulePath, deviceTypes, pages });
   }
@@ -188,7 +176,7 @@ function collectPages(files: TextSnapshot[], modules: ModuleConfig[], selected: 
   });
 }
 
-function readTokens(files: TextSnapshot[], brand: DesignBrand | undefined, parser: ArkParser): DesignTokenSet {
+function readTokens(files: TextSnapshot[]): DesignTokenSet {
   const colors = new Map<string, DesignColorToken>(), floats: DesignFloatToken[] = [];
   for (const snapshot of files.filter(file => /\/src\/main\/resources\/(?:base|dark)\/element\/[^/]+\.json$/.test(file.file))) {
     try {
@@ -209,10 +197,25 @@ function readTokens(files: TextSnapshot[], brand: DesignBrand | undefined, parse
   const colorList = [...colors.values()].slice(0, 80);
   const preferred = (pattern: RegExp, fallback: string) => colorList.find(item => pattern.test(item.name))?.value ?? fallback;
   return { colors: colorList, floats: floats.slice(0, 80),
-    accent: validHex(brand?.accent, preferred(/brand|accent|emphasize|primary/i, '#4F7CFF')),
-    surface: validHex(brand?.surface, preferred(/surface|background|canvas/i, '#F6F7FB')),
-    text: validHex(brand?.text, preferred(/font_primary|text_primary|ink/i, '#17171F')),
-    fontFamily: brand?.fontFamily?.trim() || 'HarmonyOS Sans' };
+    accent: preferred(/brand|accent|emphasize|primary/i, '#4F7CFF'),
+    surface: preferred(/surface|background|canvas/i, '#F6F7FB'),
+    text: preferred(/font_primary|text_primary|ink/i, '#17171F'),
+    fontFamily: 'HarmonyOS Sans' };
+}
+
+function analyzeTheme(files: TextSnapshot[], profile: DesignProfile, audit: DesignAudit): DesignThemeAnalysis {
+  const colorFiles = files.filter(file => /\/src\/main\/resources\/(?:base|dark|2in1-dark)\/element\/[^/]+\.json$/.test(file.file))
+    .map(file => file.file).slice(0, 80);
+  const colors = profile.visualSystem.colors;
+  const missingDark = colors.filter(color => !color.dark).map(color => color.name).slice(0, 80);
+  const roles: DesignThemeRole[] = DESIGN_STYLE_BASELINE.semanticColorRoles.map(role => {
+    const token = colors.find(color => new RegExp(role.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(color.name));
+    return { role, ...(token ? { token: token.name, value: token.value, ...(token.dark ? { dark: token.dark } : {}) } : {}),
+      status: token ? token.dark ? 'checked' : 'partial' : 'missing' };
+  });
+  return { baseColors: colors.length, darkColors: colors.filter(color => !!color.dark).length, missingDark,
+    semanticRoles: roles, hardcodedColorCount: audit.findings.filter(finding => finding.ruleId === 'DESIGN-HARDCODED-COLOR').length,
+    colorFiles };
 }
 
 function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[], parser: ArkParser,
@@ -374,97 +377,50 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
     missing: run.missing, dimensions: [...dimensions.values()] };
 }
 
-function buildContract(profile: DesignProfile, input: DesignInput, mode: DesignMode): DesignContract {
-  const targetUsers = input.targetUsers?.trim() || 'HarmonyOS 应用用户';
-  const brief = input.brief?.trim();
-  const coreTasks = profile.pages.length ? profile.pages.map(page => page.title) :
-    [brief ? brief.split(/\n|。|\./).find(Boolean)?.slice(0, 40) ?? '完成核心任务' : '完成核心任务'];
-  const selectedRules = DESIGN_RULES.filter(rule => rule.dimension !== 'states' || profile.pages.length).map(rule => rule.id);
-  return { schemaVersion: 'quallens.design-contract/1.0', product: profile.product, targetUsers,
-    coreTasks: [...new Set(coreTasks)].slice(0, 32),
-    principles: ['清晰的空间层级', '连续而可恢复的交互', '系统组件与 HDS 优先', '深浅色与大字体同步适配', '证据边界明确'],
-    devices: profile.devices, pages: profile.pages,
-    componentStrategy: ['系统专项组件/模板优先', '满足需求的 HDS 其次', '标准 ArkUI 或系统预置回退', '必要自定义并记录原因'],
-    visualSystem: profile.visualSystem, styleBaseline: DESIGN_STYLE_BASELINE,
-    states: ['默认', '加载', '空态', '错误', '取消/返回', '权限受限', '能力不支持'],
-    rules: selectedRules,
-    evidenceBoundary: '合同来自当前工程声明、源码和资源；设计稿预览是提案，不代表真机、读屏、对比度或 ATS 验收通过。' };
-}
-
-function renderMarkdown(profile: DesignProfile, contract: DesignContract, audit: DesignAudit, mode: DesignMode): string {
-  const lines = [`# ${profile.product} 设计合同`, '', `模式：${mode}`, '', '## 设计目标', '',
-    `- 目标用户：${contract.targetUsers}`, `- 核心任务：${contract.coreTasks.join('、')}`, `- 证据边界：${contract.evidenceBoundary}`, '',
-    '## 页面', ''];
-  for (const page of contract.pages) lines.push(`### ${page.title}`, `- 路由：\`${page.route}\``, `- 模块：\`${page.module}\``,
+function renderReviewMarkdown(profile: DesignProfile, audit: DesignAudit, theme: DesignThemeAnalysis): string {
+  const lines = [`# ${profile.product} 设计审阅报告`, '',
+    `- 产品：${profile.product}`,
+    `- 模块：${profile.modules.join('、') || '未识别'}`,
+    `- 目标设备：${profile.devices.join('、')}`,
+    `- 页面：${profile.pages.length} 个`,
+    `- 颜色 Token：${theme.baseColors} 个，其中深色覆盖 ${theme.darkColors} 个`,
+    `- 设计发现：${audit.findings.length} 项`, '',
+    '## 配色与主题', ''];
+  if (profile.visualSystem.colors.length) lines.push('| 颜色 | 浅色值 | 深色值 |', '| --- | --- | --- |',
+    ...profile.visualSystem.colors.slice(0, 80).map(color => `| ${color.name} | ${color.value} | ${color.dark ?? '待确认'} |`), '');
+  else lines.push('未读取到颜色资源。');
+  lines.push('', '### 语义角色覆盖', '');
+  for (const role of theme.semanticRoles) lines.push(`- ${role.role}：${role.token ? `\`${role.token}\` ${role.value ?? ''}${role.dark ? ` / dark ${role.dark}` : ' / 深色待确认'}` : '未找到对应 Token'}`);
+  lines.push('', '## 页面与组件', '');
+  for (const page of profile.pages) lines.push(`### ${page.title}`, `- 路由：\`${page.route}\``, `- 模块：\`${page.module}\``,
     `- 组件：${page.components.length ? page.components.join('、') : '待确认'}`, `- HDS：${page.hdsComponents.length ? page.hdsComponents.join('、') : '未识别'}`,
-    `- 状态：${page.states.join('、')}`, '');
-  lines.push('## 设计 Token', '', `- 强调色：${profile.visualSystem.accent}`, `- 表面色：${profile.visualSystem.surface}`,
-    `- 主文字：${profile.visualSystem.text}`, `- 字体：${profile.visualSystem.fontFamily}`, '');
-  if (profile.visualSystem.colors.length) lines.push('| 颜色 | 值 | 深色值 |', '| --- | --- | --- |',
-    ...profile.visualSystem.colors.slice(0, 40).map(color => `| ${color.name} | ${color.value} | ${color.dark ?? '待确认'} |`), '');
-  lines.push('## 审计发现', '');
-  if (!audit.findings.length) lines.push('未发现当前规则集可确定的设计问题；这不代表真机体验已通过。');
-  else for (const finding of audit.findings.slice(0, 100)) lines.push(`- **${finding.ruleId}** ${finding.message}（\`${finding.file}\`）`,
-    `  - 建议：${finding.suggestion}`);
-  if (audit.findings.length > 100) lines.push(`- … 其余 ${audit.findings.length - 100} 项见 JSON/IDE 结果`);
+    `- 状态线索：${page.states.join('、')}`, '');
+  lines.push('## 设计发现', '');
+  if (!audit.findings.length) lines.push('当前规则集未发现可确定的设计问题；这不代表真机、读屏、对比度或 ATS 验收通过。');
+  else for (const finding of audit.findings.slice(0, 200)) lines.push(`- **${finding.severity.toUpperCase()} · ${finding.ruleId}** ${finding.message}`,
+    `  - 位置：\`${finding.file}\``, `  - 建议：${finding.suggestion}`, `  - 置信度：${finding.confidence}`);
+  if (audit.findings.length > 200) lines.push(`- … 其余 ${audit.findings.length - 200} 项见 JSON/HTML 报告`);
+  lines.push('', '## 证据边界', '',
+    '本报告只描述当前工程源码、资源与声明中可复核的事实和启发式候选；不替代真机、读屏、焦点、对比度、字体缩放、RTL 或 ATS 验收。');
   return lines.join('\n') + '\n';
 }
 
-function renderBoard(profile: DesignProfile, contract: DesignContract, audit: DesignAudit, mode: DesignMode): string {
-  const accent = profile.visualSystem.accent.replace('#', '');
-  const red = Number.parseInt(accent.slice(0, 2), 16), green = Number.parseInt(accent.slice(2, 4), 16), blue = Number.parseInt(accent.slice(4, 6), 16);
-  const soft = `rgba(${red},${green},${blue},.10)`;
-  const colorCards = profile.visualSystem.colors.slice(0, 18).map(color => `<div class="swatch"><span style="background:${escapeHtml(color.value)}"></span><b>${escapeHtml(color.name)}</b><small>${escapeHtml(color.value)}</small></div>`).join('');
-  const pages = contract.pages.map(page => `<article class="screen"><div class="screen-top"><span>${escapeHtml(page.module)}</span><span>${escapeHtml(page.route)}</span></div><div class="screen-body"><div class="screen-bar"></div><div class="screen-title">${escapeHtml(page.title)}</div><div class="screen-lines"><i></i><i></i><i></i></div><div class="screen-cards"><i></i><i></i></div></div><footer>${page.components.slice(0, 5).map(name => `<span>${escapeHtml(name)}</span>`).join('') || '<span>待确认组件</span>'}</footer></article>`).join('');
-  const findings = audit.findings.slice(0, 30).map(finding => `<tr><td><code>${escapeHtml(finding.ruleId)}</code></td><td>${escapeHtml(finding.message)}</td><td>${escapeHtml(finding.file)}</td></tr>`).join('');
-  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(profile.product)} · QualLens Design Board</title><style>
-  :root{--ink:${escapeHtml(profile.visualSystem.text)};--muted:#657085;--surface:${escapeHtml(profile.visualSystem.surface)};--card:#fff;--line:#dfe4ef;--accent:${escapeHtml(profile.visualSystem.accent)};--soft:${soft};--shadow:0 18px 50px rgba(31,48,91,.10)}
-  *{box-sizing:border-box}body{margin:0;background:linear-gradient(135deg,#f7f9ff,#eef3ff 55%,#fbf8ff);color:var(--ink);font-family:${JSON.stringify(profile.visualSystem.fontFamily)},system-ui,sans-serif;line-height:1.5}main{max-width:1180px;margin:0 auto;padding:42px 28px 64px}.hero{display:flex;justify-content:space-between;gap:24px;align-items:end;padding:34px;border:1px solid rgba(255,255,255,.8);border-radius:24px;background:linear-gradient(135deg,rgba(255,255,255,.94),rgba(255,255,255,.65));box-shadow:var(--shadow)}.eyebrow{letter-spacing:.12em;text-transform:uppercase;font-size:11px;color:var(--accent);font-weight:700}.hero h1{font-size:34px;line-height:1.15;margin:8px 0}.hero p{max-width:620px;margin:0;color:var(--muted)}.pill{border:1px solid var(--line);border-radius:999px;padding:8px 12px;background:var(--card);font-size:12px;white-space:nowrap}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0 28px}.metric,.panel{background:rgba(255,255,255,.86);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 28px rgba(31,48,91,.05)}.metric{padding:16px}.metric b{display:block;font-size:24px}.metric span{font-size:12px;color:var(--muted)}.panel{padding:24px;margin-top:18px}.panel h2{font-size:17px;margin:0 0 14px}.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}.swatch{display:flex;flex-direction:column;gap:4px;padding:9px;border:1px solid var(--line);border-radius:12px;background:var(--card)}.swatch span{height:42px;border-radius:8px;border:1px solid rgba(0,0,0,.06)}.swatch b{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.swatch small{font-size:10px;color:var(--muted)}.screens{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:16px}.screen{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px;box-shadow:0 10px 24px rgba(31,48,91,.06)}.screen-top,.screen footer{display:flex;justify-content:space-between;gap:6px;font-size:10px;color:var(--muted)}.screen-body{margin:12px 0;padding:14px;border-radius:14px;background:linear-gradient(160deg,var(--soft),#fff);min-height:220px}.screen-bar{width:42%;height:8px;border-radius:8px;background:var(--accent);opacity:.75}.screen-title{font-size:18px;font-weight:700;margin:14px 0 16px}.screen-lines{display:flex;flex-direction:column;gap:7px}.screen-lines i{height:7px;border-radius:7px;background:#dfe7fb}.screen-lines i:nth-child(2){width:78%}.screen-lines i:nth-child(3){width:56%}.screen-cards{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:18px}.screen-cards i{height:54px;border-radius:10px;background:rgba(255,255,255,.85);border:1px solid #e4eafa}.screen footer{flex-wrap:wrap;justify-content:flex-start}.screen footer span{background:var(--soft);color:var(--accent);border-radius:999px;padding:3px 7px}table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--muted);font-weight:600}code{font-family:ui-monospace,SFMono-Regular,monospace;color:var(--accent)}.boundary{margin-top:18px;padding:14px 16px;border-radius:12px;background:#fff8e8;border:1px solid #f0dfb7;color:#755c20;font-size:12px}@media(max-width:720px){main{padding:20px 14px 40px}.hero{display:block;padding:22px}.hero h1{font-size:27px}.metrics{grid-template-columns:repeat(2,1fr)}.panel{padding:18px}}
-  </style></head><body><main><section class="hero"><div><div class="eyebrow">QualLens · HarmonyOS Design Board</div><h1>${escapeHtml(profile.product)}</h1><p>${escapeHtml(contract.targetUsers)} · ${escapeHtml(mode)} · ${escapeHtml(contract.coreTasks.join(' / '))}</p></div><div class="pill">${escapeHtml(profile.devices.join(' · '))}</div></section><section class="metrics"><div class="metric"><b>${contract.pages.length}</b><span>页面</span></div><div class="metric"><b>${profile.components.length}</b><span>组件</span></div><div class="metric"><b>${profile.visualSystem.colors.length}</b><span>颜色 Token</span></div><div class="metric"><b>${audit.findings.length}</b><span>设计发现</span></div></section><section class="panel"><h2>设计 Token</h2><div class="swatches">${colorCards || '<p>未读取到颜色资源；使用默认基线。</p>'}</div></section><section class="panel"><h2>页面蓝图</h2><div class="screens">${pages || '<p>未读取到页面路由。</p>'}</div></section><section class="panel"><h2>设计发现</h2>${findings ? `<table><thead><tr><th>规则</th><th>问题</th><th>位置</th></tr></thead><tbody>${findings}</tbody></table>` : '<p>当前规则集未发现可确定问题。</p>'}<div class="boundary">${escapeHtml(contract.evidenceBoundary)}</div></section></main></body></html>`;
+function renderReviewHtml(profile: DesignProfile, audit: DesignAudit, theme: DesignThemeAnalysis): string {
+  const accent = profile.visualSystem.accent;
+  const swatches = profile.visualSystem.colors.slice(0, 80).map(color => `<div class="swatch"><span style="background:${escapeHtml(color.value)}"></span><div><b>${escapeHtml(color.name)}</b><small>${escapeHtml(color.value)}${color.dark ? ` · dark ${escapeHtml(color.dark)}` : ' · 深色待确认'}</small></div></div>`).join('');
+  const roles = theme.semanticRoles.map(role => `<div class="role ${role.status}"><b>${escapeHtml(role.role)}</b><span>${escapeHtml(role.token ?? '未找到')}</span><small>${role.status === 'checked' ? '已覆盖深浅色' : role.status === 'partial' ? '深色待确认' : '未找到语义 Token'}</small></div>`).join('');
+  const pages = profile.pages.map(page => `<article class="page"><div class="page-head"><h3>${escapeHtml(page.title)}</h3><span>${escapeHtml(page.route)}</span></div><p>${escapeHtml(page.module)}</p><div class="chips">${page.components.slice(0, 8).map(name => `<i>${escapeHtml(name)}</i>`).join('')}${page.hdsComponents.slice(0, 4).map(name => `<i class="hds">${escapeHtml(name)}</i>`).join('')}</div><small>${escapeHtml(page.states.join(' · '))}</small></article>`).join('');
+  const findings = audit.findings.slice(0, 200).map(finding => `<tr><td><span class="severity ${finding.severity}">${finding.severity}</span></td><td><code>${escapeHtml(finding.ruleId)}</code><br>${escapeHtml(finding.message)}</td><td>${escapeHtml(finding.file)}</td><td>${escapeHtml(finding.suggestion)}</td></tr>`).join('');
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(profile.product)} · 设计审阅报告</title><style>
+  :root{--accent:${escapeHtml(accent)};--text:#172033;--muted:#667085;--line:#e2e7ef;--surface:#fff;--bg:#f4f6fa;--danger:#b42318;--warning:#9a5b00;--success:#26734d}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:"HarmonyOS Sans","HarmonyOS Sans SC",system-ui,sans-serif;line-height:1.55}main{max-width:1120px;margin:0 auto;padding:40px 24px 70px}.hero{padding:32px;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 40px rgba(25,40,70,.08)}.eyebrow{font-size:11px;letter-spacing:.12em;color:var(--accent);font-weight:750;text-transform:uppercase}.hero h1{font-size:32px;line-height:1.15;margin:8px 0}.hero p{color:var(--muted);margin:0}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0}.metric,.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px}.metric{padding:16px}.metric b{font-size:24px;display:block}.metric span{font-size:11px;color:var(--muted)}.panel{padding:22px;margin-top:18px}.panel h2{font-size:17px;margin:0 0 14px}.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:9px}.swatch{display:flex;gap:9px;align-items:center;padding:8px;border:1px solid var(--line);border-radius:10px}.swatch>span{width:38px;height:38px;border-radius:9px;flex:none;border:1px solid rgba(0,0,0,.08)}.swatch b{display:block;font-size:11px}.swatch small{display:block;font-size:10px;color:var(--muted)}.roles{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;margin-top:16px}.role{padding:11px;border:1px solid var(--line);border-radius:10px}.role b,.role span,.role small{display:block}.role b{font-size:11px}.role span{font-size:11px;color:var(--accent);overflow:hidden;text-overflow:ellipsis}.role small{font-size:10px;color:var(--muted)}.role.missing{border-color:#f0c8c5}.role.partial{border-color:#ecd3a4}.pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}.page{padding:14px;border:1px solid var(--line);border-radius:12px}.page-head{display:flex;justify-content:space-between;gap:8px}.page h3{font-size:14px;margin:0}.page-head span{font-size:10px;color:var(--muted);max-width:50%;overflow:hidden;text-overflow:ellipsis}.page p{font-size:10px;color:var(--muted);margin:4px 0 10px}.chips{display:flex;flex-wrap:wrap;gap:4px}.chips i{font-style:normal;font-size:9px;padding:3px 6px;border-radius:999px;background:#eef2f8;color:#45536a}.chips i.hds{background:color-mix(in srgb,var(--accent) 12%,#fff);color:var(--accent)}.page>small{display:block;margin-top:9px;font-size:10px;color:var(--muted)}table{width:100%;border-collapse:collapse;font-size:11px}th,td{padding:9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--muted);font-weight:650}code{font-family:ui-monospace,SFMono-Regular,monospace;color:var(--accent)}.severity{text-transform:uppercase;font-size:9px;font-weight:750}.severity.high{color:var(--danger)}.severity.medium{color:var(--warning)}.severity.low{color:var(--success)}.boundary{margin-top:18px;padding:14px;border:1px solid #ecd3a4;border-radius:10px;background:#fff9ed;color:#755c20;font-size:11px}@media(max-width:720px){main{padding:18px 12px 40px}.hero{padding:22px}.hero h1{font-size:26px}.metrics{grid-template-columns:repeat(2,1fr)}.panel{padding:16px}table{font-size:10px}th:nth-child(3),td:nth-child(3){display:none}}
+  </style></head><body><main><section class="hero"><div class="eyebrow">QualLens · Design Review</div><h1>${escapeHtml(profile.product)} 设计审阅</h1><p>${escapeHtml(profile.modules.join(' · ') || '当前产品')} · ${escapeHtml(profile.devices.join(' · '))}</p></section><section class="metrics"><div class="metric"><b>${profile.pages.length}</b><span>页面</span></div><div class="metric"><b>${profile.components.length}</b><span>组件</span></div><div class="metric"><b>${theme.baseColors}</b><span>颜色 Token</span></div><div class="metric"><b>${audit.findings.length}</b><span>设计发现</span></div></section><section class="panel"><h2>配色与主题</h2><div class="swatches">${swatches || '<p>未读取到颜色资源。</p>'}</div><div class="roles">${roles}</div></section><section class="panel"><h2>页面与组件</h2><div class="pages">${pages || '<p>未读取到页面路由。</p>'}</div></section><section class="panel"><h2>设计发现</h2>${findings ? `<table><thead><tr><th>级别</th><th>发现</th><th>位置</th><th>建议</th></tr></thead><tbody>${findings}</tbody></table>` : '<p>当前规则集未发现可确定的设计问题。</p>'}<div class="boundary">本报告只描述当前工程源码、资源与声明中可复核的事实和启发式候选；不替代真机、读屏、焦点、对比度、字体缩放、RTL 或 ATS 验收。</div></section></main></body></html>`;
 }
 
-function renderSvg(profile: DesignProfile, contract: DesignContract): string {
-  const swatches = profile.visualSystem.colors.slice(0, 8).map((color, index) =>
-    `<rect x="${64 + index * 118}" y="282" width="94" height="42" rx="12" fill="${escapeHtml(color.value)}"/>`).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#F7F9FF"/><stop offset="1" stop-color="#EEF3FF"/></linearGradient></defs><rect width="1200" height="760" fill="url(#bg)"/><rect x="44" y="44" width="1112" height="672" rx="32" fill="#FFFFFF" opacity=".86" stroke="#DFE4EF"/><text x="64" y="104" fill="${escapeHtml(profile.visualSystem.accent)}" font-family="system-ui,sans-serif" font-size="14" font-weight="700">QUALENS · HARMONYOS DESIGN BOARD</text><text x="64" y="164" fill="${escapeHtml(profile.visualSystem.text)}" font-family="system-ui,sans-serif" font-size="42" font-weight="700">${escapeHtml(profile.product)}</text><text x="64" y="204" fill="#657085" font-family="system-ui,sans-serif" font-size="17">${escapeHtml(contract.targetUsers)} · ${escapeHtml(profile.devices.join(' / '))}</text><text x="64" y="256" fill="#657085" font-family="system-ui,sans-serif" font-size="14">Design tokens</text>${swatches}<text x="64" y="390" fill="#657085" font-family="system-ui,sans-serif" font-size="14">Pages</text>${contract.pages.slice(0, 5).map((page, index) => `<g transform="translate(${64 + index * 214}, 420)"><rect width="188" height="220" rx="18" fill="#FFFFFF" stroke="#DFE4EF"/><rect x="14" y="14" width="160" height="80" rx="12" fill="${escapeHtml(profile.visualSystem.accent)}" opacity=".12"/><text x="14" y="126" fill="${escapeHtml(profile.visualSystem.text)}" font-family="system-ui,sans-serif" font-size="16" font-weight="700">${escapeHtml(page.title.slice(0, 12))}</text><text x="14" y="150" fill="#657085" font-family="system-ui,sans-serif" font-size="11">${escapeHtml(page.route.slice(0, 20))}</text><rect x="14" y="172" width="160" height="7" rx="4" fill="#DFE7FB"/><rect x="14" y="188" width="112" height="7" rx="4" fill="#DFE7FB"/></g>`).join('')}</svg>`;
-}
-
-function pageComponentName(page: DesignPage): string {
-  const base = page.title.replace(/[^A-Za-z0-9]+/g, ' ').trim().split(/\s+/)
-    .map(part => part ? part[0].toUpperCase() + part.slice(1) : '').join('') || 'Generated';
-  const safe = /^[A-Za-z]/.test(base) ? base : `Page${base}`;
-  return `${safe}DesignPage`;
-}
-
-function generatePageCode(page: DesignPage, contract: DesignContract, name = pageComponentName(page)): string {
-  return `const ${name}_ACCENT: string = ${JSON.stringify(contract.visualSystem.accent)}\n` +
-    `const ${name}_SURFACE: string = ${JSON.stringify(contract.visualSystem.surface)}\n` +
-    `const ${name}_TEXT: string = ${JSON.stringify(contract.visualSystem.text)}\n` +
-    `const ${name}_TEXT_SECONDARY: string = '#667085'\n\n` +
-    `@Entry\n@ComponentV2\nstruct ${name} {\n  @Local state: string = 'default'\n\n  build() {\n` +
-    `    Scroll() {\n      Column({ space: 16 }) {\n` +
-    `        Text(${JSON.stringify(page.title)}).fontSize(24).fontWeight(FontWeight.Bold).fontColor(${name}_TEXT)\n` +
-    `        Text(${JSON.stringify(page.route)}).fontSize(14).fontColor(${name}_TEXT_SECONDARY)\n` +
-    `        ForEach(${JSON.stringify(page.components.slice(0, 6))}, (component: string) => {\n` +
-    `          Row() {\n            Text(component).fontSize(16).fontColor(${name}_TEXT)\n            Blank()\n            Text(this.state === 'default' ? '待实现' : '已交互').fontSize(12).fontColor(${name}_TEXT_SECONDARY)\n` +
-    `          }.width('100%').height(48).padding({ left: 16, right: 16 }).backgroundColor(${name}_SURFACE).borderRadius(12)\n` +
-    `        }, (component: string) => component)\n` +
-    `        Button('主要操作').width('100%').height(48).backgroundColor(${name}_ACCENT).fontColor(Color.White)\n` +
-    `          .onClick(() => { this.state = 'next' })\n` +
-    `      }.width('100%').padding(24)\n    }.width('100%').height('100%').backgroundColor(${name}_SURFACE)\n  }\n}\n`;
-}
-
-export async function design(input: DesignInput): Promise<QualityRun> {
+/** Review-only task: reads the current product and emits an evidence-bounded report. */
+export async function designReview(input: DesignReviewInput): Promise<QualityRun> {
   if (typeof input.projectRoot !== 'string' || !input.projectRoot.trim()) throw Error('INPUT: projectRoot');
-  const mode = validMode(input.mode);
   const devices = validDevices(input.devices);
-  if (input.brief !== undefined && (typeof input.brief !== 'string' || Buffer.byteLength(input.brief) > 16000)) throw Error('DESIGN_BRIEF');
-  if (input.targetUsers !== undefined && (typeof input.targetUsers !== 'string' || Buffer.byteLength(input.targetUsers) > 2000)) throw Error('DESIGN_USERS');
   if (input.pages !== undefined && (!Array.isArray(input.pages) || input.pages.length > 64 || input.pages.some(page => typeof page !== 'string' || !page.trim()))) throw Error('DESIGN_PAGES');
-  if (input.brand && typeof input.brand !== 'object') throw Error('DESIGN_BRAND');
-  if (input.brand?.accent !== undefined) validHex(input.brand.accent, '#4F7CFF');
-  if (input.brand?.surface !== undefined) validHex(input.brand.surface, '#F6F7FB');
-  if (input.brand?.text !== undefined) validHex(input.brand.text, '#17171F');
   const root = await fs.realpath(input.projectRoot);
   const startedAt = new Date().toISOString();
   const limits = qualityLimits({ maxFiles: 5000, maxBytes: 32 * 1024 * 1024 });
@@ -491,12 +447,12 @@ export async function design(input: DesignInput): Promise<QualityRun> {
     return names;
   }))].sort();
   const hdsComponents = components.filter(name => name.startsWith('Hds'));
-  const tokens = readTokens(project.reader.files, input.brand, parser);
+  const tokens = readTokens(project.reader.files);
   const deviceTypes = modules.flatMap(module => module.deviceTypes);
   const resolvedDevices = input.devices?.length ? devices : deviceTypes.length ? [...new Set(deviceTypes)] : devices;
   const locales = [...new Set(project.reader.files.flatMap(file => {
     const match = /\/src\/main\/resources\/([^/]+)\/element\/[^/]+\.json$/.exec(file.file);
-    return match && match[1] !== 'base' && match[1] !== 'dark' ? [match[1]] : [];
+    return match && match[1] !== 'base' && match[1] !== 'dark' && match[1] !== '2in1-dark' ? [match[1]] : [];
   }))].sort();
   const appSnapshot = project.reader.files.find(file => file.file === 'AppScope/app.json5');
   let bundleName = context.bundleType;
@@ -507,61 +463,35 @@ export async function design(input: DesignInput): Promise<QualityRun> {
   const profile: DesignProfile = { product: product?.name ?? path.basename(root), bundleName,
     targetApi: product?.targetApi, compatibleApi: product?.compatibleApi, modules: project.modules, devices: resolvedDevices,
     locales, pages, components, hdsComponents, visualSystem: tokens, sourceFiles: project.reader.identities.length };
-  const run: QualityRun = { schemaVersion: SCHEMA_VERSION, runId: randomUUID(), taskType: 'design', producer: `core@${CORE_VERSION}`,
+  const run: QualityRun = { schemaVersion: SCHEMA_VERSION, runId: randomUUID(), taskType: 'design-review', producer: `core@${CORE_VERSION}`,
     projectId: contentHash(root), scope: project.reader.identities.map(file => file.file), inputHash: '',
     environment: { coreVersion: CORE_VERSION, rulesVersion: DESIGN_RULE_VERSION, product: product?.name ?? null,
       targetApi: product?.targetApi ?? null, compatibleApi: product?.compatibleApi ?? null, parserVersion: parser.sdkVersion,
       devices: resolvedDevices }, status: 'completed', startedAt, finishedAt: '', findings: [], evidence: [],
     missing: [...project.reader.missing, ...context.missing, ...context.errors], errors: [] };
   const audit = auditProject(run, project.reader.files, pages, parser, resolvedDevices);
-  const contract = buildContract(profile, input, mode);
-  const html = renderBoard(profile, contract, audit, mode);
-  const markdown = renderMarkdown(profile, contract, audit, mode);
-  const svg = renderSvg(profile, contract);
-  const usedNames = new Set<string>();
-  const codeSources = pages.map(page => {
-    const base = pageComponentName(page);
-    let name = base, suffix = 2;
-    while (usedNames.has(name)) name = `${base}${suffix++}`;
-    usedNames.add(name);
-    return { page, fileName: `${name}.design.ets`, code: generatePageCode(page, contract, name) };
-  });
-  const codeFiles: DesignCodeFile[] = codeSources.map(source => ({ pageId: source.page.id, fileName: source.fileName,
-    parseStatus: parser.parse(source.fileName, source.code).parseDiagnostics.length ? 'failed' : 'passed' }));
-  const codeStatus = !codeFiles.length ? 'unsupported' : codeFiles.every(file => file.parseStatus === 'passed') ? 'parse-passed' : 'parse-failed';
-  const handoff: DesignHandoff = { schemaVersion: 'quallens.design-handoff/1.0',
-    pages: pages.map(page => ({ id: page.id, title: page.title, route: page.route, components: page.components,
-      states: contract.states, tokenMap: { accent: contract.visualSystem.accent, surface: contract.visualSystem.surface,
-        text: contract.visualSystem.text, text_secondary: '#667085', spacing: '4/8/12/16/24/32', type_scale: '12/14/16/20/24/32' } })),
-    states: contract.states, tokens: { accent: contract.visualSystem.accent, surface: contract.visualSystem.surface,
-      text: contract.visualSystem.text, radius: '12', minimum_touch_target: '44' }, codeFiles };
-  const json = JSON.stringify({ schema: 'quallens.design/1.0', generatedAt: startedAt, mode, profile, contract, audit,
-    codeFiles, codeStatus, handoff }, null, 2);
-  const summary = `设计${mode === 'audit' ? '审阅' : mode === 'brief' ? '简报' : '生成'} · ${pages.length} 个页面 · ${run.findings.length} 项发现`;
-  const inputHash = stableHash({ mode, profile, contract, audit: audit.rules, files: project.reader.identities,
-    brief: input.brief ?? '', brand: input.brand ?? null, rules: DESIGN_RULE_VERSION });
+  const theme = analyzeTheme(project.reader.files, profile, audit);
+  const html = renderReviewHtml(profile, audit, theme);
+  const markdown = renderReviewMarkdown(profile, audit, theme);
+  const json = JSON.stringify({ schema: 'quallens.design-review/1.0', generatedAt: startedAt, profile, audit, theme }, null, 2);
+  const summary = `设计审阅 · ${pages.length} 个页面 · ${theme.baseColors} 个颜色 Token · ${audit.findings.length} 项发现`;
+  const inputHash = stableHash({ profile, audit: audit.rules, theme, files: project.reader.identities, rules: DESIGN_RULE_VERSION });
   run.inputHash = inputHash;
   run.environment.configurationHash = context.inputHash;
   run.environment.moduleScopeHash = stableHash(project.modules);
-  run.evidence = project.reader.identities.slice(0, 500).map((file, index) => ({ id: `design-source-${index}`,
+  run.evidence = project.reader.identities.slice(0, 500).map((file, index) => ({ id: `design-review-source-${index}`,
     source: file.file, sourceVersion: file.revision, contentHash: file.contentHash, inputHash, createdAt: startedAt,
     environment: { origin: file.origin, kind: file.kind }, result: 'read', missing: [] }));
   run.missing = [...new Set(run.missing)];
   if (run.missing.length) run.status = 'incomplete';
-  const written = await writeManagedArtifacts(root, 'design', run.runId, [
-    { name: 'design-board.html', role: 'html', contentType: 'text/html', content: html },
-    { name: 'design-contract.md', role: 'markdown', contentType: 'text/markdown', content: markdown },
-    { name: 'design-spec.json', role: 'json', contentType: 'application/json', content: json },
-    { name: 'design-handoff.json', role: 'json', contentType: 'application/json', content: JSON.stringify(handoff, null, 2) },
-    { name: 'design-cover.svg', role: 'svg', contentType: 'image/svg+xml', content: svg },
-    ...codeSources.map(source => ({ name: source.fileName, role: 'code' as const, contentType: 'text/plain',
-      content: source.code }))
+  const written = await writeManagedArtifacts(root, 'design-review', run.runId, [
+    { name: 'design-review.html', role: 'html', contentType: 'text/html', content: html },
+    { name: 'design-review.md', role: 'markdown', contentType: 'text/markdown', content: markdown },
+    { name: 'design-review.json', role: 'json', contentType: 'application/json', content: json }
   ], input.signal);
-  for (const file of codeFiles) file.artifactId = written.artifacts.find(artifact =>
-    artifact.name === file.fileName && artifact.role === 'code')?.id;
   run.finishedAt = new Date().toISOString();
-  const data: DesignData = { schemaVersion: 'quallens.design/1.0', mode, summary, profile, contract, audit,
-    artifactsRoot: written.root, artifacts: written.artifacts, codeFiles, codeStatus, handoff, html, markdown, json, svg };
+  const data: DesignReviewData = { schemaVersion: 'quallens.design-review/1.0', summary, profile, audit, theme,
+    artifactsRoot: written.root, artifacts: written.artifacts, html, markdown, json };
   run.data = data;
   return run;
 }

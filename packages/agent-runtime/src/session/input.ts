@@ -1,14 +1,22 @@
 import fs from 'node:fs/promises';
 import { contentHash, type TextSnapshot } from '@quallens/contracts';
+import { validateUiDesignOptions, type UiDesignOptions } from '@quallens/core';
 import type { AgentMessage } from '../providers/decision.js';
 import { sourcePath } from '../tools/source.js';
 import { AGENT_BUDGET, boundedString } from '../context/bounds.js';
 import type { MemorySnapshot } from '../memory/project.js';
 
+export interface AgentDesignMode {
+  options: UiDesignOptions;
+  pageType?: string;
+  parentDesignId?: string;
+}
+
 export interface AgentInput {
   projectRoot: string; prompt: string; history?: AgentMessage[]; snapshots?: TextSnapshot[];
   userContext?: { memory?: string; rules?: string }; product?: string;
   memorySnapshot?: MemorySnapshot;
+  design?: AgentDesignMode;
 }
 export interface PreparedInput extends AgentInput {
   history: AgentMessage[]; snapshots: TextSnapshot[]; userContext: { memory?: string; rules?: string };
@@ -35,6 +43,13 @@ export async function prepareInput(input: AgentInput): Promise<PreparedInput> {
     Object.entries(userContext).some(([key, value]) => !['memory', 'rules'].includes(key) || typeof value !== 'string' ||
       Buffer.byteLength(value) > 16384)) throw Error('CONTEXT_LIMIT');
   if (accepted.product !== undefined) boundedString(accepted.product, 'product', 200);
+  if (accepted.design !== undefined) {
+    if (!accepted.design || typeof accepted.design !== 'object' || Array.isArray(accepted.design)) throw Error('DESIGN_MODE');
+    accepted.design.options = validateUiDesignOptions(accepted.design.options);
+    if (accepted.design.pageType !== undefined) boundedString(accepted.design.pageType, 'pageType', 40);
+    if (accepted.design.parentDesignId !== undefined &&
+      !/^[A-Za-z0-9-]{8,128}$/.test(accepted.design.parentDesignId)) throw Error('DESIGN_PARENT');
+  }
   accepted.projectRoot = await fs.realpath(accepted.projectRoot);
   return accepted;
 }

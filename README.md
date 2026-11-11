@@ -10,7 +10,8 @@
 |---|---|
 | ArkTS / ArkUI 检查 | 使用真实 ETS AST、SDK 声明和工程上下文；5 个维度、35 条规则，提供问题位置、依据和人工处置建议 |
 | 组件/方法文档与示例 | 生成 HTML、Markdown、JSON 和多页静态站，公共组件示例经真实编译验证 |
-| 设计审阅与生成 | 从真实工程读取页面、组件和资源，输出 HarmonyOS 设计合同、Token、页面蓝图、设计板与设计发现 |
+| 设计审阅 | 从真实工程读取页面、组件、主题和资源，输出配色、Token、页面与设计发现报告 |
+| UI 设计 | 通过 `/design` 对话输入需求，生成可预览、可导出的 HarmonyOS 风格完整 HTML 页面 |
 | 故障分析 | 提取 JS、Native、Freeze 日志事实，关联规则和源码；证据不足时明确返回不完整，不编造结论 |
 | 深度分析 | SourceMap 还原、Freeze 等待链、FD 存量与申请热点、Heap 聚类/版本比较、hitrace 帧耗时 |
 | 质量治理 | 变更影响、测试、隐私、包体、依赖、无障碍、资源生命周期和功耗八类只读分析 |
@@ -68,13 +69,14 @@ quallens environment check
 
 ### IDE 工作台
 
-首页按六个任务组织：
+首页按七个任务组织：
 
 - **检查代码**：检查当前文件、当前产品（`entry` 及依赖链上的 HAR）或本次修改；结果区分检查状态、范围、发现与修复验证，详情包含位置、原因、依据、修改建议与确认方式。
 - **分析故障**：导入日志、问题包或采样，报告区分日志事实、可能原因、业务判断与缺失证据；无模型时保留规则候选。
 - **组件/方法文档**：搜索并按类型或示例状态筛选，Tag 区分组件和方法；目录与详情同页，每项可直接预览或复制示例，并可打开完整站点。
 - **运行与调试**：查看设备、会话、运行入口、设备日志和 Debug Kit 面板说明；未连接设备时不伪造采集状态。
-- **设计**：审阅当前工程或从产品简报生成设计合同、Token、页面蓝图、可滚动设计板和设计发现；预览不等于真机体验通过。
+- **设计审阅**：使用 `/design-preview` 读取当前产品，报告配色、主题覆盖、页面组件和设计发现；不生成设计板或 ArkTS 提案。
+- **UI 设计**：使用 `/design` 进入设计模式，选择配色、主题、风格、页面类型和设备，再输入需求；需求不足时先引导补充，生成结果直接出现在对话中，可弹窗预览完整 UI 并导出 HTML。
 - **上架审核**：从当前产品入口沿依赖链扫描代码、配置、资源和 HAP，默认排除开发/测试模块；结果区分确定问题、候选、待人工、材料缺口和已通过，每条附工程证据、整改建议、验证方式与官方依据。材料为可选增强项，报告支持搜索、筛选、分批和规则能力查看。详见[上架审核材料指南](docs/user/appgallery.md)。审核结果可直接进入“发布素材”生成海报。
 
 标题栏可直接进入知识、组件/方法文档、历史报告与设置；附加能力统一放入 DevEco 原生 **选项** 菜单，保留宿主停靠与显示选项。历史报告只读，不恢复审批或进程。设置页统一为 **常规 / 模型 / 工具 / 记忆 / 规则** 五个页签。输入区支持附件、`/` 任务、`@` 工程文件和模型选择。
@@ -90,7 +92,7 @@ quallens analyze --kind crash --input "/path/to/faultlog.txt"
 quallens docs search "ArkUI 状态管理"
 quallens appgallery check --project "/path/to/project"
 quallens appgallery rules
-quallens design audit --project "/path/to/project" --output design
+quallens design preview --project "/path/to/project" --output design-review
 quallens assets poster --project "/path/to/project" --shots shots/home.png --preset promo --output assets
 quallens assets kit --project "/path/to/project" --logo brand/logo.png --output brand
 ```
@@ -100,7 +102,7 @@ quallens assets kit --project "/path/to/project" --logo brand/logo.png --output 
 | `doctor`、`environment check/install` | 工具诊断与依赖安装 |
 | `scan`、`analyze`、`diagnose` | 代码检查、日志分析、无模型统一诊断 |
 | `appgallery check/rules/rule` | 本地上架预检、规则来源与人工清单；`--ai` 仅使用活动模型 |
-| `design audit/generate` | 设计合同、Token、页面蓝图、设计板、ArkTS 提案和设计发现；不需要模型 |
+| `design preview` | UI、主题、配色、组件与无障碍设计审阅报告；不需要模型 |
 | `assets poster/kit/validate` | AppGallery、宣传海报或品牌素材、规格校验和 manifest；PNG 支持 sips/rsvg-convert/Edge/Chrome |
 | `fix preview/apply/revert` | 对 `safe-local` 规则预览、应用和撤销修复 |
 | `deep sourcemap/freeze/fd/heap/trace` | 内置深度分析 |
@@ -204,7 +206,7 @@ quallens govern dependencies
 ## 交付时间与当前进度
 
 - **交付时间**：完整范围正式交付日期待重新排期；原 2026-12-15～2026-12-29 窗口只对应旧范围。
-- **当前进度**：核心能力已实现并进入验证收口阶段，按扩展范围验收出口估算约 95%。本地静态回归、Kotlin/验证 Java 编译、Hvigor 质量门禁构建和 API26 设备证据已具备；官方独立验收尚未完成，不把估算写成验收通过。
+- **当前进度**：核心能力已实现并进入验证收口阶段，按扩展范围验收出口估算约 93%。设计审阅、UI 设计 HTML 渲染、对话工具和 CLI 回归已通过；新增 UI 设计的真实宿主、弹窗预览与设备体验仍需完成专项验证。官方独立验收尚未完成，不把估算写成验收通过。
 - **进度描述**：以下按预期能力和当前实现维护，不记录每次提交。
 
 | 能力 | 预期交付 | 当前实现与边界 |
@@ -212,8 +214,9 @@ quallens govern dependencies
 | 检查代码 | 当前产品 `entry` 与依赖链 HAR，兼容官方 `products/features/common`；排除 fixture、validation、测试和生成示例 | 共享范围解析器已接入 IDE/CLI/Hvigor；Hvigor 实测 `entry + debugkit`，72 个文件、50 条产品代码发现，fixture/validation/生成示例为 0；独立复核和真实用户工程覆盖仍待补 |
 | 分析故障 | 日志事实、规则候选、可选 AI 根因、八字段复现报告与故障知识库 | 141 条故障规则；自建 Crash 集 Top1 14/14；无模型仍可用规则分析；外部人工复核、真实日志覆盖仍待补 |
 | 组件/方法文档与示例 | 公共组件/方法文档、示例生成、真实编译与离线站点 | HTML/Markdown/JSON/站点同源；28 个安全示例真实编译 0 失败，2 个非公共项 unsupported；用户工程覆盖仍待扩大 |
-| 设计审阅与生成 | 设计合同、Token、页面蓝图、设计板、设计发现、ArkTS 提案与 handoff | 从当前产品入口读取页面、组件与资源；内置鸿蒙风格基线；设计板为静态预览，真机、读屏、对比度和 ATS 仍需独立验收 |
+| 设计审阅 | UI、主题、配色、Token、页面组件与设计发现报告 | 从当前产品入口读取页面、组件与资源；输出 HTML/Markdown/JSON；真机、读屏、对比度和 ATS 仍需独立验收 |
+| UI 设计 | 对话式需求澄清、配色/主题/风格/设备选择、完整 HTML 与弹窗预览 | 模型输出结构化页面规格，固定渲染器生成 HTML；需求不足先追问；不替代真机验收 |
 | 发布素材 | AppGallery/宣传海报/品牌素材、规格校验、SVG/HTML/PNG 与 manifest | 三截图叙事、明暗 Logo、图标/Feature Graphic/启动图/商店封面；macOS/Linux/Windows 栅格化路径已实现，当前主机已验证 macOS 浏览器路径；不自动上传或发布 |
 | 运行与调试 | 设备、应用、进程、日志、环境/Mock/网络/性能/问题包闭环 | API26 Debug Kit 开关中心 17/17；API20 运行、物理输入和完整设备矩阵仍未验证 |
-| IDE/CLI/Hvigor | 工作台、CLI、CI 门禁复用同一分析合同 | IDE 六任务、逐文件导出/差异/进度/取消、CLI 设计与素材、Hvigor 质量扫描和完整构建已通过；Windows 真机、DevEco 262+、2 小时 soak 未验证 |
-| 验收与交付 | 可复核证据、独立指标和正式材料 | `pnpm check`、`test:all` 25/25、原生验证和开启门禁的 Hvigor 构建通过；官方独立复核、API20 运行、真机功耗/FD/rawheap、服务卡片、无障碍及实际提审材料仍缺 |
+| IDE/CLI/Hvigor | 工作台、CLI、CI 门禁复用同一分析合同 | IDE 七任务、逐文件导出/差异/进度/取消、CLI 设计审阅与素材、Hvigor 质量扫描和完整构建已通过；Windows 真机、DevEco 262+、2 小时 soak 未验证 |
+| 验收与交付 | 可复核证据、独立指标和正式材料 | `pnpm check`、`test:all` 29/29、原生验证、隔离宿主设计和 UI 设计流程、开启门禁的 Hvigor 构建通过；官方独立复核、API20 运行、真机功耗/FD/rawheap、服务卡片、无障碍及实际提审材料仍缺 |

@@ -137,12 +137,12 @@ test('CLI design and release assets use the same analysis worker and export revi
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
     await fs.writeFile(path.join(project, 'shot.png'), png);
     await fs.writeFile(path.join(project, 'logo.png'), png);
-    const design = await env.command(['design', 'audit', '--project', project, '--output', 'design-out', '--format', 'json']);
+    const design = await env.command(['design', 'preview', '--project', project, '--output', 'design-out', '--format', 'json']);
     assert.equal(design.code, 0);
-    assert.equal(design.value.data.taskType, 'design');
-    assert.ok((await fs.stat(path.join(project, 'design-out/design-contract.md'))).size);
-    assert.ok((await fs.stat(path.join(project, 'design-out/design-board.html'))).size);
-    assert.ok((await fs.stat(path.join(project, 'design-out/IndexDesignPage.design.ets'))).size);
+    assert.equal(design.value.data.taskType, 'design-review');
+    assert.ok((await fs.stat(path.join(project, 'design-out/design-review.md'))).size);
+    assert.ok((await fs.stat(path.join(project, 'design-out/design-review.html'))).size);
+    assert.ok((await fs.stat(path.join(project, 'design-out/design-review.json'))).size);
     const assets = await env.command(['assets', 'poster', '--project', project, '--preset', 'promo', '--shots', 'shot.png',
       '--title', 'Clear quality', '--subtitle', 'Local evidence for HarmonyOS', '--ratios', '1:1', '--theme', 'light',
       '--output', 'assets-out', '--format', 'json']);

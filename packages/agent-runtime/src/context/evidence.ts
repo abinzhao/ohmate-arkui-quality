@@ -30,7 +30,7 @@ export class EvidenceLedger {
   }
   record(result: ToolResult, args: Record<string, unknown>, citationIds: string[]): string {
     const observation = result.error ? limited(`${result.error.code}: ${result.error.message}`, 2000)
-      : limited(JSON.stringify(redactValue(result.data)));
+      : limited(JSON.stringify(redactValue(result.data)), result.toolId === 'ui-design.generate' ? 24000 : 12000);
     const valid = result.status === 'completed' || result.status === 'incomplete';
     this.steps.push({ id: result.callId, tool: result.toolId, arguments: redactValue(args) as Record<string, unknown>,
       status: valid ? result.status as 'completed' | 'incomplete' : 'rejected', observation,

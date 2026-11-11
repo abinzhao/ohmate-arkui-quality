@@ -13,7 +13,7 @@ object WorkbenchText {
         "product / target API 未确定" to "Product / target API is undetermined",
         "工程扫描" to "Project scan", "当前文件" to "Current file", "组件用法" to "Component usage",
         "组件/方法文档" to "Component/method docs", "组件文档" to "Component docs",
-        "设计" to "Design", "设计审阅" to "Design review", "发布素材" to "Release assets",
+        "设计" to "Design", "设计审阅" to "Design review", "UI 设计" to "UI design", "发布素材" to "Release assets",
         "分析故障" to "Analyze a fault",
         "Crash 分析" to "Crash analysis", "工程配置" to "Project configuration", "质量接入" to "Quality integration",
         "构建检查" to "Build check", "设置" to "Settings", "工程记忆" to "Project memory",

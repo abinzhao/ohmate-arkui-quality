@@ -20,7 +20,10 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
                       decide: (io.quallens.service.QualityTask, String, Boolean) -> Unit = { _, _, _ -> },
                       referenceEvidence: (String) -> Unit = {}, associateCrashSource: () -> Unit = {},
                       private val eligible: (JsonObject) -> Boolean = { false },
-                      private val openModelSettings: () -> Unit = {}) : JPanel(BorderLayout(0, 8)) {
+                      private val openModelSettings: () -> Unit = {},
+                      private val previewDesign: (JsonObject) -> Unit = {},
+                      private val continueDesign: (String) -> Unit = {},
+                      private val exportDesign: (JsonObject) -> Unit = {}) : JPanel(BorderLayout(0, 8)) {
     private val approval = ApprovalPanel(decide)
     private val evidenceBrowser = EvidencePanel(referenceEvidence)
     private var canReferenceEvidence = false
@@ -112,7 +115,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     private var reading = "report"
     private var changing = false
     private var pendingText: String? = null
-    private val conversation = ConversationPanel(retry, openModelSettings)
+    private val conversation = ConversationPanel(retry, openModelSettings, previewDesign, continueDesign, exportDesign)
     private var conversationTask: io.quallens.service.QualityTask? = null
     private val meta = WorkbenchStyles.label("", -3).apply {
         name = "quallens.task-meta"; foreground = WorkbenchStyles.tertiary; horizontalAlignment = SwingConstants.RIGHT
@@ -294,10 +297,10 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         // 对话任务由 ConversationPanel 渲染完整往返，这里不重复用户气泡。
         requestBubble.isVisible = task != null && task.type !in setOf("agent", "runtime")
         meta.isVisible = requestBubble.isVisible
-        meta.text = listOf(QualityPresentation.type(task?.type), QualityPresentation.status(task?.status))
+        meta.text = listOf(QualityPresentation.type(task?.type, task?.label), QualityPresentation.status(task?.status))
             .filter { it.isNotBlank() }.joinToString(" · ")
         request.toolTipText = request.text
-        badge.text = QualityPresentation.type(task?.type)
+        badge.text = QualityPresentation.type(task?.type, task?.label)
         badge.accessibleContext.accessibleName = badge.text
         val run = state.report
         if (runtimeReport !== task?.runtimeReport) { pendingText = null; reading = "report" }
