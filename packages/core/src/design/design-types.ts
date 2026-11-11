@@ -1,4 +1,5 @@
 import type { Finding } from '@quallens/contracts';
+import type { ManagedArtifact } from '../artifacts.js';
 
 export type DesignMode = 'audit' | 'brief' | 'generate';
 export type DesignDevice = 'phone' | 'foldable' | 'tablet' | 'pc' | 'wearable' | 'tv';
@@ -71,9 +72,21 @@ export interface DesignContract {
   pages: DesignPage[];
   componentStrategy: string[];
   visualSystem: DesignTokenSet;
+  styleBaseline: DesignStyleBaseline;
   states: string[];
   rules: string[];
   evidenceBoundary: string;
+}
+
+export interface DesignStyleBaseline {
+  version: string;
+  spacingScale: readonly number[];
+  typeScale: readonly number[];
+  motionDurations: readonly number[];
+  breakpoints: { compact: number; medium: number; expanded: number };
+  minimumTouchTargetVp: number;
+  semanticColorRoles: readonly string[];
+  hdsComponents: readonly string[];
 }
 
 export interface DesignAudit {
@@ -91,8 +104,35 @@ export interface DesignData {
   profile: DesignProfile;
   contract: DesignContract;
   audit: DesignAudit;
+  artifactsRoot: string;
+  artifacts: ManagedArtifact[];
+  codeFiles: DesignCodeFile[];
+  codeStatus: 'parse-passed' | 'parse-failed' | 'unsupported';
+  handoff: DesignHandoff;
   html: string;
   markdown: string;
   json: string;
   svg: string;
+}
+
+export interface DesignHandoff {
+  schemaVersion: 'quallens.design-handoff/1.0';
+  pages: {
+    id: string;
+    title: string;
+    route: string;
+    components: string[];
+    states: string[];
+    tokenMap: Record<string, string>;
+  }[];
+  states: string[];
+  tokens: Record<string, string>;
+  codeFiles: DesignCodeFile[];
+}
+
+export interface DesignCodeFile {
+  pageId: string;
+  fileName: string;
+  artifactId?: string;
+  parseStatus: 'passed' | 'failed';
 }

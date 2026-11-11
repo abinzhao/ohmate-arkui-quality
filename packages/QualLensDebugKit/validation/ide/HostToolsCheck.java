@@ -103,6 +103,94 @@ public class HostToolsCheck {
             mouse(target, new Point(target.getWidth() / 2, target.getHeight() / 2)); return null;
         });
     }
+    private static void clickAsync(String name) throws Exception {
+        ui(() -> {
+            var target = named(root(), name, true);
+            check(target != null, "missing current visible control: " + name);
+            SwingUtilities.invokeLater(() -> mouse(target, new Point(target.getWidth() / 2, target.getHeight() / 2)));
+            return null;
+        });
+    }
+    private static <T extends Component> T component(Container parent, Class<T> type) {
+        for (var child : parent.getComponents()) {
+            if (type.isInstance(child)) return type.cast(child);
+            if (child instanceof Container nested) { var found = component(nested, type); if (found != null) return found; }
+        }
+        return null;
+    }
+    private static <T extends Component> T showingComponent(Container parent, Class<T> type) {
+        for (var child : parent.getComponents()) {
+            if (type.isInstance(child) && child.isShowing()) return type.cast(child);
+            if (child instanceof Container nested) { var found = showingComponent(nested, type); if (found != null) return found; }
+        }
+        return null;
+    }
+    private static java.util.List<Component> allComponents(Container parent) {
+        var result = new java.util.ArrayList<Component>();
+        for (var child : parent.getComponents()) {
+            result.add(child);
+            if (child instanceof Container nested) result.addAll(allComponents(nested));
+        }
+        return result;
+    }
+    private static Path exportedDirectory(Path parent, String prefix) throws Exception {
+        if (!Files.isDirectory(parent)) return null;
+        try (var entries = Files.list(parent)) {
+            return entries.filter(Files::isDirectory).filter(file -> file.getFileName().toString().startsWith(prefix))
+                .findFirst().orElse(null);
+        }
+    }
+    /** Drive the real directory chooser and export-options dialog; no controller shortcut. */
+    private static void exportTo(Path parent, String prefix) throws Exception {
+        Files.createDirectories(parent);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+        Path result = null;
+        long started = System.nanoTime();
+        while (System.nanoTime() < deadline && result == null) {
+            ui(() -> {
+                for (var window : Window.getWindows()) {
+                    if (!window.isShowing()) continue;
+                    var chooser = showingComponent(window, JFileChooser.class);
+                    if (chooser != null) {
+                        chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+                        chooser.setCurrentDirectory(parent.toFile()); chooser.setSelectedFile(parent.toFile());
+                        chooser.approveSelection(); return null;
+                    }
+                    var pane = showingComponent(window, JOptionPane.class);
+                    if (pane != null) {
+                        var button = allComponents(pane).stream().filter(JButton.class::isInstance).map(JButton.class::cast)
+                            .filter(item -> Set.of("OK", "确定").contains(item.getText())).findFirst();
+                        if (button.isPresent()) { button.get().doClick(); return null; }
+                    }
+                }
+                return null;
+            });
+            result = exportedDirectory(parent, prefix);
+            if (result == null && System.nanoTime() - started > TimeUnit.SECONDS.toNanos(3) &&
+                !Files.exists(outputPath.resolve("export-windows.txt"))) ui(() -> {
+                var text = new StringBuilder();
+                for (var window : Window.getWindows()) text.append(window.getClass().getName()).append(" showing=")
+                    .append(window.isShowing()).append(" chooser=").append(component(window, JFileChooser.class))
+                    .append(" pane=").append(component(window, JOptionPane.class)).append('\n');
+                Files.writeString(outputPath.resolve("export-windows.txt"), text.toString()); return null;
+            });
+            if (result == null) Thread.sleep(150);
+        }
+        check(result != null, "export did not finish: " + prefix);
+        Path archive = result.resolveSibling(result.getFileName().toString() + ".zip");
+        while (System.nanoTime() < deadline && !Files.isRegularFile(archive)) Thread.sleep(100);
+        check(Files.isRegularFile(archive), "export ZIP missing");
+        ui(() -> {
+            for (var window : Window.getWindows()) {
+                if (!window.isShowing()) continue;
+                var pane = showingComponent(window, JOptionPane.class);
+                if (pane == null) continue;
+                allComponents(pane).stream().filter(JButton.class::isInstance).map(JButton.class::cast)
+                    .filter(item -> Set.of("OK", "确定").contains(item.getText())).findFirst().ifPresent(JButton::doClick);
+            }
+            return null;
+        });
+    }
     private static void await(String reason, BooleanSupplier test) throws Exception {
         awaitFor(reason, 100, test);
     }
@@ -696,7 +784,7 @@ public class HostToolsCheck {
             for (var child : menu.getComponents()) if (child instanceof JMenuItem item) values.add(item.getText());
             return values;
         });
-        var expected = new String[]{"分析与工具", "改进候选", "历史报告", "组件/方法文档", "知识库", "设置", "工程配置",
+        var expected = new String[]{"分析与工具", "改进候选", "历史报告", "组件/方法文档", "设计", "知识库", "设置", "工程配置",
             "质量与 Kit 接入", "构建检查", "撤销接入", "恢复接入", "依赖同步", "导出接入包", "当前结果", "重连 Core"};
         var controller = ui(() -> field(root(), "controller"));
         var group = ui(() -> (com.intellij.openapi.actionSystem.DefaultActionGroup)
@@ -704,13 +792,13 @@ public class HostToolsCheck {
         var actions = ui(() -> group.getChildren(com.intellij.openapi.actionSystem.ActionManager.getInstance()));
         for (var action : actions) if (!(action instanceof com.intellij.openapi.actionSystem.Separator))
             check(labels.contains(action.getTemplatePresentation().getText()), "supporting action missing from native popup");
-        check(actions.length == expected.length + 3, "supporting menu retains fifteen actions and three groups");
+        check(actions.length == expected.length + 3, "supporting menu retains sixteen actions and three groups");
         check(labels.size() > expected.length, "native popup retains host docking/move/display options");
         screenshot(menu, "more-menu");
         chooseOption(menu, tools);
         awaitFor("analysis tools page", 30, () -> named(root(), "quallens.runtime-tools", true) != null);
         screenshot("tools-from-menu");
-        passed.add("menu: one native options button, fifteen supporting actions, host options retained, actual tools navigation");
+        passed.add("menu: one native options button, sixteen supporting actions, host options retained, actual tools navigation");
 
         String evolution = zh ? "改进候选" : "Improvement candidates";
         var evolutionMenu = openOptions(evolution);
@@ -805,7 +893,13 @@ public class HostToolsCheck {
             frame.toFront(); frame.requestFocus(); return null;
         });
         if (args.length > 3 && Set.of("appgallery", "appgallery-ui").contains(args[3])) {
+            if (args.length > 4 && args[4].equals("live-model")) {
+                liveModelFlow();
+                searchableOptions();
+                return;
+            }
             entryPoints(); catalogActions(projectPath, args[3].equals("appgallery")); memoryModelUi(); appGalleryFlow(projectPath);
+            designAssetsFlow(projectPath);
             searchableOptions(); return;
         }
         for (int round = 0; round < 3; round++) {
@@ -1430,7 +1524,7 @@ public class HostToolsCheck {
                     reviewRun.getAsJsonObject("data").getAsJsonArray("checks").size(), "local review preserved after model outcome");
                 screenshot(invalid ? "appgallery-ai-invalid" : "appgallery-ai-completed");
             }
-            check(reviews.size() == 2, "opted-in precheck uses actual local HTTP transport");
+            check(reviews.size() >= 2 && reviews.size() <= 6, "opted-in precheck uses actual local HTTP transport and at most two retries");
             check(reviews.get(0).getAsJsonArray("evidence").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject)
                 .anyMatch(e -> e.has("excerpt") && e.get("excerpt").getAsString().length() <= 1600 && e.has("contentHash")),
                 "AI receives bounded candidate text with input identity");
@@ -1444,6 +1538,135 @@ public class HostToolsCheck {
             ui(() -> { controller.getClass().getMethod("updateSetting", String.class, boolean.class).invoke(controller, "aiAssist", previousAi); return null; });
         }
     }
+    /** 使用隔离宿主预置的活动 DeepSeek 模型验证真实对话与 AppGallery AI，不记录密钥或提示词正文。 */
+    private static void liveModelFlow() throws Exception {
+        var controller = ui(() -> field(root(), "controller"));
+        var state = ui(() -> field(controller, "state"));
+        pageExit();
+        awaitFor("home composer", 30, () -> named(root(), "quallens.model-choice", true) != null);
+        var choice = ui(() -> (JComboBox<?>) named(root(), "quallens.model-choice", true));
+        check(ui(() -> String.valueOf(choice.getSelectedItem()).contains("deepseek-flash")), "DeepSeek Flash must be the active model");
+        var beforeChat = ui(HostToolsCheck::newest);
+        ui(() -> { composerCommand(controller).setText("用一句话说明当前工程是什么类型的 HarmonyOS 项目，不要修改文件。"); return null; });
+        click("quallens.execute");
+        awaitFor("live DeepSeek conversation task", 60, () -> newest() != beforeChat);
+        var chatTask = ui(HostToolsCheck::newest);
+        awaitFor("live DeepSeek conversation terminal", 300, () -> !Set.of("queued", "running").contains(status(chatTask)));
+        Files.writeString(outputPath.resolve("live-deepseek-conversation.txt"), "status=" + status(chatTask) + "\nmessage=" +
+            String.valueOf(chatTask.getClass().getMethod("getMessage").invoke(chatTask)));
+        check(status(chatTask).equals("completed"), "live DeepSeek conversation: " + status(chatTask));
+        var chatRun = (com.google.gson.JsonObject) chatTask.getClass().getMethod("getResult").invoke(chatTask);
+        check(chatRun.getAsJsonObject("data").getAsJsonObject("model").getAsJsonObject("config")
+            .get("model").getAsString().equals("deepseek-flash"), "conversation used the configured DeepSeek Flash model");
+        passed.add("live-deepseek-conversation: real remote model completed the displayed conversation");
+        screenshot("live-deepseek-conversation");
+
+        ui(() -> { controller.getClass().getMethod("updateSetting", String.class, boolean.class)
+            .invoke(controller, "aiAssist", true); return null; });
+        ui(() -> { controller.getClass().getMethod("openAppGalleryForm").invoke(controller); return null; });
+        awaitFor("live appgallery form", 30, () -> named(root(), "quallens.appgallery-start", true) != null);
+        if (ui(() -> named(root(), "quallens.appgallery-ai", true) == null)) {
+            click("quallens.appgallery-advanced");
+            awaitFor("live appgallery advanced", 20, () -> named(root(), "quallens.appgallery-ai", true) != null);
+        }
+        if (!ui(() -> ((JCheckBox) named(root(), "quallens.appgallery-ai", true)).isSelected()))
+            click("quallens.appgallery-ai");
+        var beforeReview = ui(HostToolsCheck::newest);
+        click("quallens.appgallery-start");
+        awaitFor("live appgallery task", 60, () -> newest() != beforeReview);
+        var reviewTask = ui(HostToolsCheck::newest);
+        awaitFor("live appgallery terminal", 300, () -> !Set.of("queued", "running").contains(status(reviewTask)));
+        var reviewRun = (com.google.gson.JsonObject) reviewTask.getClass().getMethod("getResult").invoke(reviewTask);
+        var ai = reviewRun.getAsJsonObject("data").getAsJsonObject("ai");
+        check(!Set.of("unavailable", "failed", "invalid", "timeout").contains(ai.get("status").getAsString()),
+            "live AppGallery AI status: " + ai.get("status").getAsString());
+        check(ai.getAsJsonArray("requested").size() == ai.getAsJsonArray("assessments").size(),
+            "live AppGallery AI must cover every requested candidate");
+        passed.add("live-deepseek-appgallery-ai: real remote review covered all candidates");
+        screenshot("live-deepseek-appgallery");
+    }
+
+    /** 设计/素材页走真实表单、结果页、目录选择、覆盖确认和导出选项。 */
+    private static void designAssetsFlow(Path projectPath) throws Exception {
+        var controller = ui(() -> field(root(), "controller"));
+        var service = ui(() -> field(controller, "service"));
+        ui(() -> { controller.getClass().getMethod("openDesignForm").invoke(controller); return null; });
+        awaitFor("design form", 30, () -> named(root(), "quallens.design-form-scroll", true) != null);
+        ui(() -> {
+            var brief = (JTextArea) named(root(), "quallens.design-brief", true);
+            brief.setText("从当前工程生成可编译的设计交接与 ArkTS 页面提案");
+            return null;
+        });
+        var beforeDesign = ui(HostToolsCheck::newest);
+        click("quallens.design-start");
+        awaitFor("design task", 60, () -> newest() != beforeDesign);
+        var designTask = ui(HostToolsCheck::newest);
+        awaitFor("design terminal", 120, () -> !Set.of("queued", "running").contains(status(designTask)));
+        Files.writeString(outputPath.resolve("design-task.txt"), "status=" + status(designTask) + "\nmessage=" +
+            designTask.getClass().getMethod("getMessage").invoke(designTask));
+        check(Set.of("completed", "incomplete").contains(status(designTask)), "design task failed: " + status(designTask));
+        awaitFor("design result", 120, () -> named(root(), "quallens.design-board", true) != null &&
+            named(root(), "quallens.design-summary", true) != null);
+        check(ui(() -> ((JTextArea) named(root(), "quallens.design-meta", true)).getText().contains("ArkTS")),
+            "design result exposes generated ArkTS proposals");
+        var designExport = outputPath.resolve("design-export");
+        clickAsync("quallens.design-export");
+        exportTo(designExport, "quallens-design-");
+        var designBundle = exportedDirectory(designExport, "quallens-design-");
+        check(designBundle != null && Files.isRegularFile(designBundle.resolve("design-board.html")) &&
+            Files.isRegularFile(designBundle.resolve("design-cover.svg")) &&
+            Files.isRegularFile(designBundle.resolve("design-handoff.json")) &&
+            Files.list(designBundle).anyMatch(file -> file.getFileName().toString().endsWith(".design.ets")),
+            "design bundle contains board, handoff, SVG and ArkTS proposal");
+        screenshot("design-result");
+        passed.add("design: real form, native board, handoff, ArkTS proposal, directory chooser, export options and ZIP");
+
+        var tasks = (java.util.List<?>) service.getClass().getMethod("getTasks").invoke(service);
+        Object review = tasks.stream().filter(task -> {
+            try { return "appgallery".equals(task.getClass().getMethod("getType").invoke(task)); }
+            catch (Exception error) { return false; }
+        }).findFirst().orElseThrow();
+        ui(() -> { controller.getClass().getMethod("selectTask", review.getClass()).invoke(controller, review); return null; });
+        ui(() -> { controller.getClass().getMethod("openAssetsFormFromAppGallery").invoke(controller); return null; });
+        awaitFor("assets form", 30, () -> named(root(), "quallens.assets-form-scroll", true) != null);
+        var screenshots = projectPath.resolve(".quallens/agent/host-assets");
+        Files.createDirectories(screenshots);
+        var source = projectPath.getParent().getParent().resolve("docs/evidence/host");
+        Files.copy(source.resolve("light-1.0-460-home.png"), screenshots.resolve("shot-1.png"), StandardCopyOption.REPLACE_EXISTING);
+        Files.copy(source.resolve("dark-1.0-460-settings-0.png"), screenshots.resolve("shot-2.png"), StandardCopyOption.REPLACE_EXISTING);
+        Files.copy(source.resolve("dark-1.0-460-tools-0.png"), screenshots.resolve("shot-3.png"), StandardCopyOption.REPLACE_EXISTING);
+        try {
+            ui(() -> {
+                ((JTextArea) named(root(), "quallens.assets-shots", true)).setText(
+                    ".quallens/agent/host-assets/shot-1.png\n.quallens/agent/host-assets/shot-2.png\n.quallens/agent/host-assets/shot-3.png");
+                ((JTextField) named(root(), "quallens.assets-title", false)).setText("质量证据一目了然");
+                ((JTextField) named(root(), "quallens.assets-subtitle", false)).setText("本地优先，结果可追溯");
+                ((JTextField) named(root(), "quallens.assets-annotations", false)).setText("发现问题,定位证据,完成整改");
+                ((JTextField) named(root(), "quallens.assets-logo", false)).setText("AppScope/resources/base/media/foreground.png");
+                return null;
+            });
+            var beforeAssets = ui(HostToolsCheck::newest);
+            click("quallens.assets-start");
+            awaitFor("assets task", 60, () -> newest() != beforeAssets);
+            awaitFor("assets result", 180, () -> named(root(), "quallens.assets-preview", true) != null);
+            var assetsExport = outputPath.resolve("assets-export");
+            clickAsync("quallens.assets-export");
+            exportTo(assetsExport, "quallens-assets-");
+            var assetsBundle = exportedDirectory(assetsExport, "quallens-assets-");
+            check(assetsBundle != null && Files.isRegularFile(assetsBundle.resolve("poster-manifest.json")) &&
+                Files.list(assetsBundle).anyMatch(file -> file.getFileName().toString().endsWith(".png")) &&
+                Files.isRegularFile(assetsBundle.resolveSibling(assetsBundle.getFileName().toString() + ".zip")),
+                "asset bundle contains manifest, PNG and ZIP");
+            screenshot("assets-result");
+            passed.add("assets: real form, multi-shot preview, directory chooser, export options, PNG and ZIP");
+        } finally {
+            Files.deleteIfExists(screenshots.resolve("shot-1.png"));
+            Files.deleteIfExists(screenshots.resolve("shot-2.png"));
+            Files.deleteIfExists(screenshots.resolve("shot-3.png"));
+            Files.deleteIfExists(screenshots);
+        }
+    }
+
     /** SearchEverywhere 会触发 intention 描述索引；缺少 description.html 时平台会记录插件 SEVERE。 */
     private static void searchableOptions() throws Exception {
         ui(() -> {
@@ -1487,7 +1710,8 @@ public class HostToolsCheck {
         }, "quallens-host-tools-check").start();
     }
     public static void main(String[] args) throws Exception {
-        check(args.length == 4 || args.length == 5, "PID OUTPUT CONFIG PROJECT [appgallery|appgallery-ui]");
+        check(args.length == 4 || args.length == 5 || args.length == 6,
+            "PID OUTPUT CONFIG PROJECT [appgallery|appgallery-ui] [live-model]");
         Path output = Path.of(args[1]); Files.createDirectories(output);
         check(!Files.exists(output.resolve("result.txt")), "fresh output required");
         var vm = VirtualMachine.attach(args[0]);

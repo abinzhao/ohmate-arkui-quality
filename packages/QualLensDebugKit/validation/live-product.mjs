@@ -198,7 +198,10 @@ try {
     const run = qualityRun(result.value);
     assert.equal(run?.taskType, 'design');
     const files = await fileFacts(path.join(project, 'design-out'));
-    assert.deepEqual(files.map(item => item.file), ['design-board.html', 'design-contract.md', 'design-cover.svg', 'design-spec.json']);
+    const names = files.map(item => item.file);
+    for (const required of ['design-board.html', 'design-contract.md', 'design-cover.svg', 'design-spec.json'])
+      assert.ok(names.includes(required), `design output missing: ${required}`);
+    assert.ok(names.some(name => name.endsWith('.design.ets')), 'design output must include an ArkTS proposal');
     const data = run.data ?? run, pages = data?.profile?.pages;
     return { status: run.status, pages: typeof pages === 'number' ? pages : pages?.length ?? 0, findings: run.findings?.length ?? 0, files };
   });

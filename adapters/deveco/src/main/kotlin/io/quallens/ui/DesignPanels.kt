@@ -151,7 +151,10 @@ class DesignResultPanel(private val export: () -> Unit, private val back: () -> 
             profile?.get("product")?.asString,
             profile?.getAsJsonArray("devices")?.joinToString(" · ") { it.asString },
             WorkbenchKit.text("${profile?.getAsJsonArray("pages")?.size() ?: 0} 个页面", "${profile?.getAsJsonArray("pages")?.size() ?: 0} pages"),
-            WorkbenchKit.text("${audit?.getAsJsonArray("findings")?.size() ?: 0} 项发现", "${audit?.getAsJsonArray("findings")?.size() ?: 0} findings")
+            WorkbenchKit.text("${audit?.getAsJsonArray("findings")?.size() ?: 0} 项发现", "${audit?.getAsJsonArray("findings")?.size() ?: 0} findings"),
+            data?.getAsJsonArray("codeFiles")?.size()?.takeIf { it > 0 }?.let {
+                WorkbenchKit.text("$it 个 ArkTS 提案", "$it ArkTS proposals")
+            }
         ).joinToString(" · ")
         content.removeAll()
         if (html.isBlank()) content.add(empty) else {

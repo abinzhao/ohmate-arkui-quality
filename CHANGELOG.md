@@ -10,6 +10,11 @@
 - CLI 新增 `design audit/generate`、`assets poster/validate`；设计/素材共用 Analysis Worker 和 TaskSpec/TaskReport。
 - 新增设计与素材回归、CLI/IDE 多文件导出、Logo 路径与格式校验、产品范围排除 fixture、截图数量/重复/格式和 PNG 栅格化验证。
 - 新增 `test:live-product` 远端全链路入口：确认实际模型 ID 后验证探测、Agent、Crash、AppGallery AI、设计和素材；证据不保存密钥、提示词或模型原文。
+- 设计/素材改为受管产物通道：截图、Logo、SVG、HTML 和文档写入 `.quallens/artifacts/<task>/<runId>`，Bridge 只传引用、大小和哈希，避免高清素材触发 8 MiB 消息上限。
+- 素材新增三截图叙事、截图标注、自动字号适配、品牌预设 `assets kit`、Edge/Chrome 无头 PNG 栅格化、ZIP/打开目录导出和同名文件预览。
+- 设计新增内置鸿蒙风格基线、间距/字阶/固定尺寸/HDS 多端规则、每页 ArkTS 提案，以及 `design-handoff.mjs --live-build` 的真实 ArkTS 编译验证。
+- AppGallery AI 对无效或漏项输出最多自动重试两次；Debug Kit 设计核验新增组件快照、布局溢出、裁切、疑似重叠、小触控目标、安全区偏差和前后断点变化证据。
+- 新增视觉黄金回归和隔离 DevEco 宿主专项：设计/素材真实目录选择、逐文件选择、覆盖差异、进度/取消/重试、PNG/ZIP，以及预置 DeepSeek Flash 后的真实对话和 AppGallery AI。
 
 ## 0.1.0 - 2026-11-10 对话与 UI 收敛
 

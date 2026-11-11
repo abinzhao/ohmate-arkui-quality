@@ -37,6 +37,7 @@ data class CachedResult(val snapshot: Snapshot, val run: JsonObject, val project
 /** 构造不扫描；初始化监听后，只在文档变化或明确用户任务时请求分析。 */
 @Service(Service.Level.PROJECT)
 class QualLensProjectService(private val project: Project) : Disposable {
+    val projectRoot: Path get() = Path.of(project.basePath ?: ".")
     val bridge = CoreBridgeClient(project.basePath ?: ".")
     val cache = ConcurrentHashMap<String, CachedResult>()
     val tasks = TaskHistory()
@@ -853,17 +854,39 @@ class QualLensProjectService(private val project: Project) : Disposable {
             } catch (e: Exception) { failedTask("报告导出", e.message ?: "导出失败") }
         } } catch (_: RejectedExecutionException) { failedTask("报告导出", "后台队列已满") }
     }
-    fun exportBundle(result: JsonObject, parent: Path, kind: ResultBundleKind) {
+    fun exportBundle(result: JsonObject, parent: Path, kind: ResultBundleKind, zip: Boolean = false, openAfter: Boolean = false,
+        selection: Set<String>? = null, cancelled: () -> Boolean = { false },
+        progress: ((Int, Int, String) -> Unit)? = null): CompletableFuture<ResultBundleExport> {
+        val outcome = CompletableFuture<ResultBundleExport>()
         try { workers.submit {
             try {
-                val exported = ResultBundleExporter.export(result, parent, kind)
+                val root = Path.of(project.basePath ?: error("工程路径不可用"))
+                val exported = ResultBundleExporter.export(result, parent, kind, root, selection, cancelled, progress)
+                val archive = if (zip) ResultBundleExporter.zip(exported.directory,
+                    parent.resolve("${exported.directory.fileName}.zip")) else null
+                if (openAfter && java.awt.Desktop.isDesktopSupported() &&
+                    java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.OPEN))
+                    java.awt.Desktop.getDesktop().open(exported.directory.toFile())
+                val completed = exported.copy(archive = archive)
                 val message = if (exported.missing.isEmpty())
-                    "已导出 ${exported.files.size} 个文件到 ${exported.directory}"
+                    "已导出 ${exported.files.size} 个文件到 ${exported.directory}${archive?.let { "；ZIP：${it.fileName}" } ?: ""}"
                 else "已导出 ${exported.files.size} 个文件到 ${exported.directory}；${exported.missing.size} 个 PNG 未生成"
                 exportNotice(if (kind == ResultBundleKind.DESIGN) "设计包导出" else "素材包导出", message,
                     exported.missing.isNotEmpty())
-            } catch (e: Exception) { failedTask("文件包导出", e.message ?: "导出失败") }
-        } } catch (_: RejectedExecutionException) { failedTask("文件包导出", "后台队列已满") }
+                outcome.complete(completed)
+            } catch (e: InterruptedException) {
+                val message = "已取消导出；已写入的部分文件保留在目标目录"
+                exportNotice(if (kind == ResultBundleKind.DESIGN) "设计包导出" else "素材包导出", message, true)
+                outcome.completeExceptionally(e)
+            } catch (e: Exception) {
+                failedTask("文件包导出", e.message ?: "导出失败")
+                outcome.completeExceptionally(e)
+            }
+        } } catch (_: RejectedExecutionException) {
+            failedTask("文件包导出", "后台队列已满")
+            outcome.completeExceptionally(RejectedExecutionException("后台队列已满"))
+        }
+        return outcome
     }
     private fun exportNotice(label: String, message: String, incomplete: Boolean) {
         val task = QualityTask(label, false, "export"); task.transition("running")

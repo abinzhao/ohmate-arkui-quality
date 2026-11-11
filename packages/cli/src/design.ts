@@ -1,11 +1,10 @@
 import fs from 'node:fs/promises';
-import { constants } from 'node:fs';
 import path from 'node:path';
 import type { QualityRun, TaskReport } from '@quallens/contracts';
 import type { DesignData, DesignDevice } from '@quallens/core';
 import type { CliHost } from './host.js';
 import type { Command } from './arguments.js';
-import { appGalleryPath } from '@quallens/core';
+import { appGalleryPath, copyManagedArtifact } from '@quallens/core';
 import { outcome, type CliIO, type CliResult } from './io.js';
 
 function list(value: unknown, limit: number): string[] {
@@ -25,13 +24,11 @@ async function outputDirectory(root: string, relative: string): Promise<string> 
   }
   return current;
 }
-async function write(directory: string, name: string, content: string, signal: AbortSignal): Promise<string> {
-  signal.throwIfAborted();
-  const target = path.join(directory, name);
+async function copy(directory: string, root: string, artifact: DesignData['artifacts'][number], signal: AbortSignal): Promise<string> {
+  const target = path.join(directory, artifact.name);
   const stat = await fs.lstat(target).catch(error => { if (error.code === 'ENOENT') return undefined; throw error; });
   if (stat && (stat.isSymbolicLink() || !stat.isFile())) throw Error('DESIGN_OUTPUT_PATH');
-  const handle = await fs.open(target, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o600);
-  try { await handle.writeFile(content); await handle.sync(); } finally { await handle.close(); }
+  await copyManagedArtifact(root, artifact, target, 32 * 1024 * 1024, signal);
   return target;
 }
 export async function designCommand(command: Command, host: CliHost, io: CliIO): Promise<CliResult> {
@@ -51,12 +48,7 @@ export async function designCommand(command: Command, host: CliHost, io: CliIO):
   let exported: string[] = [];
   if (o.output !== undefined) {
     const directory = await outputDirectory(host.root, String(o.output));
-    exported = await Promise.all([
-      write(directory, 'design-contract.md', data.markdown, io.signal),
-      write(directory, 'design-board.html', data.html, io.signal),
-      write(directory, 'design-spec.json', data.json, io.signal),
-      write(directory, 'design-cover.svg', data.svg, io.signal)
-    ]);
+    exported = await Promise.all(data.artifacts.map(artifact => copy(directory, host.root, artifact, io.signal)));
   }
   const status = run.status === 'failed' ? 'failed' : run.status;
   const report = run.report ?? undefined;
@@ -68,6 +60,8 @@ export async function designCommand(command: Command, host: CliHost, io: CliIO):
       components: data.profile.components.length, visualSystem: data.profile.visualSystem.colors.length },
     audit: { checkedFiles: data.audit.checkedFiles, dimensions: data.audit.dimensions,
       findings: data.audit.findings.length, missing: data.audit.missing.slice(0, 20) },
+    artifactsRoot: data.artifactsRoot, artifacts: data.artifacts, codeFiles: data.codeFiles, codeStatus: data.codeStatus,
+    handoff: data.handoff,
     ...(compactReport ? { report: compactReport } : {}) };
   return outcome(compact, status, status === 'completed' ? 'OK' : 'INCOMPLETE', run.missing);
 }

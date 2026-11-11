@@ -5,14 +5,16 @@ import JSON5 from 'json5';
 import { CORE_VERSION, SCHEMA_VERSION, contentHash, stableHash,
   type Finding, type QualityRun, type TextSnapshot } from '@quallens/contracts';
 import { projectContext } from '../context.js';
+import { writeManagedArtifacts } from '../artifacts.js';
 import { discoverParser, type ArkParser, type AstNode } from '../parser.js';
 import { readQualityProject } from '../quality-project.js';
 import { qualityLimits, checkCancelled } from '../quality-inputs.js';
 import { resolveQualityScope } from '../module-scope.js';
 import { escapeHtml } from '../reports.js';
-import { DESIGN_RULES, DESIGN_RULE_VERSION, designRule } from './design-rules.js';
+import { DESIGN_RULES, DESIGN_RULE_VERSION, DESIGN_STYLE_BASELINE, designRule } from './design-rules.js';
 import type { DesignAudit, DesignBrand, DesignColorToken, DesignContract, DesignData, DesignDevice,
-  DesignFloatToken, DesignInput, DesignMode, DesignPage, DesignProfile, DesignTokenSet } from './design-types.js';
+  DesignFloatToken, DesignInput, DesignMode, DesignPage, DesignProfile, DesignTokenSet, DesignCodeFile,
+  DesignHandoff } from './design-types.js';
 
 const DEVICES: DesignDevice[] = ['phone', 'foldable', 'tablet', 'pc', 'wearable', 'tv'];
 const DEFAULT_DEVICES: DesignDevice[] = ['phone', 'foldable', 'tablet', 'pc'];
@@ -213,7 +215,8 @@ function readTokens(files: TextSnapshot[], brand: DesignBrand | undefined, parse
     fontFamily: brand?.fontFamily?.trim() || 'HarmonyOS Sans' };
 }
 
-function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[], parser: ArkParser): DesignAudit {
+function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[], parser: ArkParser,
+  devices: DesignDevice[]): DesignAudit {
   const dimensions = new Map<string, DesignAudit['dimensions'][number]>();
   const dimensionTitles: Record<string, string> = { tokens: '设计 Token', theme: '深浅色与主题', state: '状态管理',
     accessibility: '无障碍与可操作性', visual: '视觉语义', globalization: '全球化与 RTL', responsive: '响应式与多端',
@@ -250,6 +253,29 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
       if (!/^\s*\$r\(/.test(source.slice(match.index!, match.index! + 40)))
         add('DESIGN-FONT-SCALE', snapshot, match.index!, match.index! + match[0].length,
           '字号使用固定数值，可能不跟随系统字体缩放', '优先使用系统排版资源或 fp，并用大字体验证换行、截断和操作可达性。', 0.75);
+    for (const match of source.matchAll(/\.fontSize\(\s*(\d+(?:\.\d+)?)\s*\)/g)) {
+      const size = Number(match[1]);
+      if (!DESIGN_STYLE_BASELINE.typeScale.some(value => value === size))
+        add('DESIGN-TYPE-SCALE', snapshot, match.index!, match.index! + match[0].length,
+          `字号 ${size} 不在内置字阶中`, '使用内置字阶或系统排版资源；确需例外时记录设计理由并验证缩放。', 0.55);
+    }
+    for (const match of source.matchAll(/\.(padding|margin)\(\s*(\d+(?:\.\d+)?)(?:vp)?\s*\)/g)) {
+      const value = Number(match[2]);
+      if (value % 4 !== 0) add('DESIGN-SPACING-GRID', snapshot, match.index!, match.index! + match[0].length,
+        `${match[1]} 使用 ${value}vp，偏离 4vp 网格`, '改用内置间距 Token，或记录视觉例外并验证密集布局。', 0.6);
+    }
+    for (const match of source.matchAll(/\.(padding|margin)\(\s*\{([^}]+)\}/g))
+      for (const valueMatch of match[2].matchAll(/:\s*(\d+(?:\.\d+)?)/g)) {
+        const value = Number(valueMatch[1]);
+        if (value % 4 !== 0) add('DESIGN-SPACING-GRID', snapshot, match.index!, match.index! + match[0].length,
+          `${match[1]} 使用 ${value}vp，偏离 4vp 网格`, '改用内置间距 Token，或记录视觉例外并验证密集布局。', 0.55);
+      }
+    for (const match of source.matchAll(/\.(width|height)\(\s*(\d+(?:\.\d+)?)(?:vp)?\s*\)/g)) {
+      const value = Number(match[2]);
+      if (match[1] === 'width' && value > 320 || match[1] === 'height' && value > 480)
+        add('DESIGN-FIXED-DIMENSION', snapshot, match.index!, match.index! + match[0].length,
+          `${match[1]} 使用固定 ${value}vp`, '改用百分比、栅格、constraintSize 或断点布局，并验证窄窗与分屏。', 0.6);
+    }
     for (const match of source.matchAll(/[\u{1F300}-\u{1FAFF}]/gu))
       add('DESIGN-EMOJI-ICON', snapshot, match.index!, match.index! + match[0].length,
         '界面使用 Emoji 作为图标', '改用 HarmonyOS Symbol、HDS 图标或项目媒体资源，并提供无障碍名称。', 0.7);
@@ -288,6 +314,11 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
     if (snapshot && !STATE_HINTS.test(snapshot.text))
       add('DESIGN-STATE-COVERAGE', snapshot, 0, Math.min(snapshot.text.length, 1),
         `${page.title} 页面未出现加载、空态、错误或权限状态线索`, '按主任务核对正常、加载、空态、错误、取消、权限拒绝和能力不支持状态。', 0.45);
+    if (snapshot && devices.some(device => ['tablet', 'pc', 'foldable'].includes(device)) &&
+      page.components.some(name => ['Tabs', 'Navigation'].includes(name)) && page.hdsComponents.length === 0)
+      add('DESIGN-HDS-ADAPTIVE', snapshot, 0, Math.min(snapshot.text.length, 1),
+        `${page.title} 在多端目标下使用通用导航/页签且未发现 HDS 自适应组件`,
+        '复核 HdsNavigation/HdsTabs/HdsSideBar 的适用性；该项只提示复核，不强制替换。', 0.4);
   }
   const colorFiles = files.filter(file => /\/src\/main\/resources\/base\/element\/color\.json$/.test(file.file));
   for (const snapshot of colorFiles) {
@@ -354,7 +385,8 @@ function buildContract(profile: DesignProfile, input: DesignInput, mode: DesignM
     principles: ['清晰的空间层级', '连续而可恢复的交互', '系统组件与 HDS 优先', '深浅色与大字体同步适配', '证据边界明确'],
     devices: profile.devices, pages: profile.pages,
     componentStrategy: ['系统专项组件/模板优先', '满足需求的 HDS 其次', '标准 ArkUI 或系统预置回退', '必要自定义并记录原因'],
-    visualSystem: profile.visualSystem, states: ['默认', '加载', '空态', '错误', '取消/返回', '权限受限', '能力不支持'],
+    visualSystem: profile.visualSystem, styleBaseline: DESIGN_STYLE_BASELINE,
+    states: ['默认', '加载', '空态', '错误', '取消/返回', '权限受限', '能力不支持'],
     rules: selectedRules,
     evidenceBoundary: '合同来自当前工程声明、源码和资源；设计稿预览是提案，不代表真机、读屏、对比度或 ATS 验收通过。' };
 }
@@ -395,6 +427,31 @@ function renderSvg(profile: DesignProfile, contract: DesignContract): string {
   const swatches = profile.visualSystem.colors.slice(0, 8).map((color, index) =>
     `<rect x="${64 + index * 118}" y="282" width="94" height="42" rx="12" fill="${escapeHtml(color.value)}"/>`).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#F7F9FF"/><stop offset="1" stop-color="#EEF3FF"/></linearGradient></defs><rect width="1200" height="760" fill="url(#bg)"/><rect x="44" y="44" width="1112" height="672" rx="32" fill="#FFFFFF" opacity=".86" stroke="#DFE4EF"/><text x="64" y="104" fill="${escapeHtml(profile.visualSystem.accent)}" font-family="system-ui,sans-serif" font-size="14" font-weight="700">QUALENS · HARMONYOS DESIGN BOARD</text><text x="64" y="164" fill="${escapeHtml(profile.visualSystem.text)}" font-family="system-ui,sans-serif" font-size="42" font-weight="700">${escapeHtml(profile.product)}</text><text x="64" y="204" fill="#657085" font-family="system-ui,sans-serif" font-size="17">${escapeHtml(contract.targetUsers)} · ${escapeHtml(profile.devices.join(' / '))}</text><text x="64" y="256" fill="#657085" font-family="system-ui,sans-serif" font-size="14">Design tokens</text>${swatches}<text x="64" y="390" fill="#657085" font-family="system-ui,sans-serif" font-size="14">Pages</text>${contract.pages.slice(0, 5).map((page, index) => `<g transform="translate(${64 + index * 214}, 420)"><rect width="188" height="220" rx="18" fill="#FFFFFF" stroke="#DFE4EF"/><rect x="14" y="14" width="160" height="80" rx="12" fill="${escapeHtml(profile.visualSystem.accent)}" opacity=".12"/><text x="14" y="126" fill="${escapeHtml(profile.visualSystem.text)}" font-family="system-ui,sans-serif" font-size="16" font-weight="700">${escapeHtml(page.title.slice(0, 12))}</text><text x="14" y="150" fill="#657085" font-family="system-ui,sans-serif" font-size="11">${escapeHtml(page.route.slice(0, 20))}</text><rect x="14" y="172" width="160" height="7" rx="4" fill="#DFE7FB"/><rect x="14" y="188" width="112" height="7" rx="4" fill="#DFE7FB"/></g>`).join('')}</svg>`;
+}
+
+function pageComponentName(page: DesignPage): string {
+  const base = page.title.replace(/[^A-Za-z0-9]+/g, ' ').trim().split(/\s+/)
+    .map(part => part ? part[0].toUpperCase() + part.slice(1) : '').join('') || 'Generated';
+  const safe = /^[A-Za-z]/.test(base) ? base : `Page${base}`;
+  return `${safe}DesignPage`;
+}
+
+function generatePageCode(page: DesignPage, contract: DesignContract, name = pageComponentName(page)): string {
+  return `const ${name}_ACCENT: string = ${JSON.stringify(contract.visualSystem.accent)}\n` +
+    `const ${name}_SURFACE: string = ${JSON.stringify(contract.visualSystem.surface)}\n` +
+    `const ${name}_TEXT: string = ${JSON.stringify(contract.visualSystem.text)}\n` +
+    `const ${name}_TEXT_SECONDARY: string = '#667085'\n\n` +
+    `@Entry\n@ComponentV2\nstruct ${name} {\n  @Local state: string = 'default'\n\n  build() {\n` +
+    `    Scroll() {\n      Column({ space: 16 }) {\n` +
+    `        Text(${JSON.stringify(page.title)}).fontSize(24).fontWeight(FontWeight.Bold).fontColor(${name}_TEXT)\n` +
+    `        Text(${JSON.stringify(page.route)}).fontSize(14).fontColor(${name}_TEXT_SECONDARY)\n` +
+    `        ForEach(${JSON.stringify(page.components.slice(0, 6))}, (component: string) => {\n` +
+    `          Row() {\n            Text(component).fontSize(16).fontColor(${name}_TEXT)\n            Blank()\n            Text(this.state === 'default' ? '待实现' : '已交互').fontSize(12).fontColor(${name}_TEXT_SECONDARY)\n` +
+    `          }.width('100%').height(48).padding({ left: 16, right: 16 }).backgroundColor(${name}_SURFACE).borderRadius(12)\n` +
+    `        }, (component: string) => component)\n` +
+    `        Button('主要操作').width('100%').height(48).backgroundColor(${name}_ACCENT).fontColor(Color.White)\n` +
+    `          .onClick(() => { this.state = 'next' })\n` +
+    `      }.width('100%').padding(24)\n    }.width('100%').height('100%').backgroundColor(${name}_SURFACE)\n  }\n}\n`;
 }
 
 export async function design(input: DesignInput): Promise<QualityRun> {
@@ -456,12 +513,30 @@ export async function design(input: DesignInput): Promise<QualityRun> {
       targetApi: product?.targetApi ?? null, compatibleApi: product?.compatibleApi ?? null, parserVersion: parser.sdkVersion,
       devices: resolvedDevices }, status: 'completed', startedAt, finishedAt: '', findings: [], evidence: [],
     missing: [...project.reader.missing, ...context.missing, ...context.errors], errors: [] };
-  const audit = auditProject(run, project.reader.files, pages, parser);
+  const audit = auditProject(run, project.reader.files, pages, parser, resolvedDevices);
   const contract = buildContract(profile, input, mode);
   const html = renderBoard(profile, contract, audit, mode);
   const markdown = renderMarkdown(profile, contract, audit, mode);
-  const json = JSON.stringify({ schema: 'quallens.design/1.0', generatedAt: startedAt, mode, profile, contract, audit }, null, 2);
   const svg = renderSvg(profile, contract);
+  const usedNames = new Set<string>();
+  const codeSources = pages.map(page => {
+    const base = pageComponentName(page);
+    let name = base, suffix = 2;
+    while (usedNames.has(name)) name = `${base}${suffix++}`;
+    usedNames.add(name);
+    return { page, fileName: `${name}.design.ets`, code: generatePageCode(page, contract, name) };
+  });
+  const codeFiles: DesignCodeFile[] = codeSources.map(source => ({ pageId: source.page.id, fileName: source.fileName,
+    parseStatus: parser.parse(source.fileName, source.code).parseDiagnostics.length ? 'failed' : 'passed' }));
+  const codeStatus = !codeFiles.length ? 'unsupported' : codeFiles.every(file => file.parseStatus === 'passed') ? 'parse-passed' : 'parse-failed';
+  const handoff: DesignHandoff = { schemaVersion: 'quallens.design-handoff/1.0',
+    pages: pages.map(page => ({ id: page.id, title: page.title, route: page.route, components: page.components,
+      states: contract.states, tokenMap: { accent: contract.visualSystem.accent, surface: contract.visualSystem.surface,
+        text: contract.visualSystem.text, text_secondary: '#667085', spacing: '4/8/12/16/24/32', type_scale: '12/14/16/20/24/32' } })),
+    states: contract.states, tokens: { accent: contract.visualSystem.accent, surface: contract.visualSystem.surface,
+      text: contract.visualSystem.text, radius: '12', minimum_touch_target: '44' }, codeFiles };
+  const json = JSON.stringify({ schema: 'quallens.design/1.0', generatedAt: startedAt, mode, profile, contract, audit,
+    codeFiles, codeStatus, handoff }, null, 2);
   const summary = `设计${mode === 'audit' ? '审阅' : mode === 'brief' ? '简报' : '生成'} · ${pages.length} 个页面 · ${run.findings.length} 项发现`;
   const inputHash = stableHash({ mode, profile, contract, audit: audit.rules, files: project.reader.identities,
     brief: input.brief ?? '', brand: input.brand ?? null, rules: DESIGN_RULE_VERSION });
@@ -473,10 +548,22 @@ export async function design(input: DesignInput): Promise<QualityRun> {
     environment: { origin: file.origin, kind: file.kind }, result: 'read', missing: [] }));
   run.missing = [...new Set(run.missing)];
   if (run.missing.length) run.status = 'incomplete';
+  const written = await writeManagedArtifacts(root, 'design', run.runId, [
+    { name: 'design-board.html', role: 'html', contentType: 'text/html', content: html },
+    { name: 'design-contract.md', role: 'markdown', contentType: 'text/markdown', content: markdown },
+    { name: 'design-spec.json', role: 'json', contentType: 'application/json', content: json },
+    { name: 'design-handoff.json', role: 'json', contentType: 'application/json', content: JSON.stringify(handoff, null, 2) },
+    { name: 'design-cover.svg', role: 'svg', contentType: 'image/svg+xml', content: svg },
+    ...codeSources.map(source => ({ name: source.fileName, role: 'code' as const, contentType: 'text/plain',
+      content: source.code }))
+  ], input.signal);
+  for (const file of codeFiles) file.artifactId = written.artifacts.find(artifact =>
+    artifact.name === file.fileName && artifact.role === 'code')?.id;
   run.finishedAt = new Date().toISOString();
-  const data: DesignData = { schemaVersion: 'quallens.design/1.0', mode, summary, profile, contract, audit, html, markdown, json, svg };
+  const data: DesignData = { schemaVersion: 'quallens.design/1.0', mode, summary, profile, contract, audit,
+    artifactsRoot: written.root, artifacts: written.artifacts, codeFiles, codeStatus, handoff, html, markdown, json, svg };
   run.data = data;
   return run;
 }
 
-export { DESIGN_RULES, DESIGN_RULE_VERSION };
+export { DESIGN_RULES, DESIGN_RULE_VERSION, DESIGN_STYLE_BASELINE };

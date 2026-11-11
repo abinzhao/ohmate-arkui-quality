@@ -8,7 +8,18 @@ export interface DesignRule {
   source: string;
 }
 
-export const DESIGN_RULE_VERSION = '1.0.0';
+export const DESIGN_RULE_VERSION = '1.1.0';
+
+export const DESIGN_STYLE_BASELINE = {
+  version: 'harmonyos-style-baseline/1.0',
+  spacingScale: [0, 4, 8, 12, 16, 20, 24, 32, 40, 48, 64],
+  typeScale: [12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 48],
+  motionDurations: [100, 150, 200, 250, 300, 350, 400, 500],
+  breakpoints: { compact: 320, medium: 600, expanded: 840 },
+  minimumTouchTargetVp: 44,
+  semanticColorRoles: ['background', 'surface', 'text_primary', 'text_secondary', 'brand', 'warning', 'danger', 'success'],
+  hdsComponents: ['HdsNavigation', 'HdsNavDestination', 'HdsTabs', 'HdsListItem', 'HdsListItemCard', 'HdsSideBar', 'HdsActionBar']
+} as const;
 
 export const DESIGN_RULES: DesignRule[] = [
   { id: 'DESIGN-HARDCODED-COLOR', title: '源码硬编码颜色', dimension: 'tokens', severity: 'medium',
@@ -58,7 +69,23 @@ export const DESIGN_RULES: DesignRule[] = [
   { id: 'DESIGN-STATE-COVERAGE', title: '页面状态线索不足', dimension: 'states', severity: 'low',
     description: '页面源码未出现加载、空态、错误、重试或权限受限等状态线索；该检查是启发式，不等于页面一定缺少状态。',
     suggestion: '按页面主任务核对正常、加载、空态、错误、取消、权限拒绝和能力不支持状态。',
-    source: 'harmonyos-general-design-assistant/references/06-acceptance.md' }
+    source: 'harmonyos-general-design-assistant/references/06-acceptance.md' },
+  { id: 'DESIGN-SPACING-GRID', title: '间距偏离内置 4vp 网格', dimension: 'tokens', severity: 'low',
+    description: 'padding/margin 使用非 4vp 网格值，密集页面容易出现节奏不一致和适配漂移。',
+    suggestion: '优先使用 4/8/12/16/24/32 等内置间距 Token；确有视觉意图时在设计中记录例外。',
+    source: 'harmonyos-general-design-assistant/text/01-design-tokens.md' },
+  { id: 'DESIGN-TYPE-SCALE', title: '字号偏离内置字阶', dimension: 'visual', severity: 'low',
+    description: '固定字号不在内置字阶中，可能造成层级模糊和跨设备排版不一致。',
+    suggestion: '优先使用 12/14/16/20/24/32 等字阶或系统排版资源，并验证字体缩放。',
+    source: 'harmonyos-general-design-assistant/text/01-design-tokens.md' },
+  { id: 'DESIGN-FIXED-DIMENSION', title: '页面使用大尺寸固定宽高', dimension: 'responsive', severity: 'medium',
+    description: '页面节点使用较大的固定宽高，在窄窗、分屏、折叠屏或 PC 窗口下可能溢出。',
+    suggestion: '改用百分比、栅格、constraintSize 或断点布局，并在目标窗口矩阵验证。',
+    source: 'hmos-multidevice-screen-window-size/SKILL.md' },
+  { id: 'DESIGN-HDS-ADAPTIVE', title: '多端页面未体现 HDS 自适应组件', dimension: 'responsive', severity: 'low',
+    description: '目标设备包含平板/PC，页面使用通用 Tabs 或 Navigation，但未发现 HDS 导航/页签组件；该项只提示复核。',
+    suggestion: '按目标设备核对 HdsNavigation/HdsTabs/HdsSideBar 等 HDS 组件和窗口断点；不是强制替换规则。',
+    source: 'harmonyos-ui-design-kit/SKILL.md' }
 ];
 
 export function designRule(id: string): DesignRule {

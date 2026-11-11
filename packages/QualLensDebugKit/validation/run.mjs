@@ -19,7 +19,7 @@ try {
   const entry = process.argv[2] ?? 'regression.mjs';
   if (!['appgallery.mjs', 'governance.mjs', 'deep.mjs', 'regression.mjs', 'repository.mjs', 'repair.mjs', 'evaluate.mjs', 'knowledge.mjs', 'knowledge-issues.mjs', 'knowledge-source.mjs',
     'contracts.mjs', 'providers.mjs', 'diagnosis.mjs', 'model-stream.mjs', 'evidence.mjs', 'config.mjs', 'bridge.mjs', 'agent-runtime.mjs', 'toolchain.mjs', 'quickfix.mjs', 'api20.mjs', 'release-evidence.mjs', 'protocol-2.0.mjs', 'live-providers.mjs',
-    'acceptance/acceptance.mjs', 'module-scope.mjs', 'design.mjs', 'assets.mjs', 'live-product.mjs',
+    'acceptance/acceptance.mjs', 'module-scope.mjs', 'design.mjs', 'design-handoff.mjs', 'assets.mjs', 'visual-golden.mjs', 'live-product.mjs',
     'environment.mjs', 'heavy.mjs', 'runtime-install.mjs', 'distribution.mjs', 'cli.mjs', 'memory.mjs', 'evolution.mjs', 'knowledge-search.mjs', 'boundaries.mjs', 'docs.mjs', 'rules.mjs', 'panel.mjs', 'configuration.mjs', 'mock-rules.mjs', 'structured.mjs'].includes(entry)) throw Error('VALIDATION_ENTRY');
   const output = path.join(temp, 'run.mjs');
   await build({ entryPoints: [path.join(import.meta.dirname, entry)], outfile: output,

@@ -30,9 +30,9 @@
 
 ### 设计与发布素材
 
-`executeTask('design')` 以当前产品入口为范围读取真实页面、组件、资源、主题和设备声明，输出 `quallens.design-contract/1.0`、语义 Token、页面蓝图、设备/主题矩阵和设计发现。设计规则以版本化内置目录运行，不依赖外部 Skill 或网络；设计板同时生成 HTML、Markdown、JSON 和 SVG。设计预览是提案，不替代真机、读屏、对比度或 ATS。
+`executeTask('design')` 以当前产品入口为范围读取真实页面、组件、资源、主题和设备声明，输出 `quallens.design-contract/1.0`、语义 Token、页面蓝图、设备/主题矩阵、设计发现和每页 ArkTS 提案。内置风格基线覆盖 4vp 间距、字阶、动效、断点、触控热区和 HDS 多端复核；设计板同时生成 HTML、Markdown、JSON、SVG 和 `*.design.ets`。受管产物写入 `.quallens/artifacts/design/<runId>`，Bridge 只传引用、大小与哈希。设计预览是提案，不替代真机、读屏、对比度或 ATS。
 
-`executeTask('assets')` 生成 `quallens.poster-spec/1.0` 与 AppGallery/宣传海报变体。AppGallery 固定手机 1080×1920、平板 1920×1280、PC 1920×1080；宣传海报支持 1:1、4:5、9:16、16:9、3:2。工程内 PNG/JPEG Logo 经路径、格式、大小与图片头校验后嵌入每个 SVG/HTML 版本，规格 JSON 与 manifest 只保留资产元数据。核心输出 SVG/HTML/manifest；CLI 与 IDE 在 macOS 使用 `sips`、Linux 使用 `rsvg-convert`/ImageMagick 栅格化 PNG，缺少栅格器时保持 `incomplete`。IDE 按运行 ID 导出目录级多文件包，重复截图、格式不支持、文案超长和 AppGallery 少于 3 张截图都形成明确缺口，不自动上传或发布。
+`executeTask('assets')` 生成 `quallens.poster-spec/1.0` 与 AppGallery/宣传海报/品牌素材变体。AppGallery 固定手机 1080×1920、平板 1920×1280、PC 1920×1080；宣传海报支持 1:1、4:5、9:16、16:9、3:2。前三张截图与最多 3 条标注组成设备簇叙事，长标题按安全区自动缩字号。工程内 PNG/JPEG Logo 经路径、格式、大小与图片头校验后嵌入每个 SVG/HTML 版本。截图、Logo、SVG、HTML 和文档写入 `.quallens/artifacts/assets/<runId>`，Bridge 只传产物引用与哈希，规格 JSON 和 manifest 不内联 Base64。CLI 与 IDE 在 macOS 使用 `sips`、Linux 使用 `rsvg-convert`/ImageMagick、Windows 使用 Edge/Chrome 无头栅格化 PNG；缺少栅格器时保持 `incomplete`。IDE 按运行 ID 导出目录级多文件包，支持 ZIP、打开目录和同名文件清单，重复截图、格式不支持、文案超长和 AppGallery 少于 3 张截图都形成明确缺口，不自动上传或发布。
 
 ### 应用内调试开关中心
 

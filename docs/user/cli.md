@@ -218,7 +218,7 @@ quallens design audit --project "/path/to/project" --output design
 quallens design generate --project "/path/to/project" --brief "帮助用户快速完成任务" --devices phone,tablet --output design
 ```
 
-设计命令不需要模型。`--output` 输出 `design-contract.md`、`design-board.html`、`design-spec.json` 和 `design-cover.svg`。设计审阅读取当前产品入口依赖链，默认排除 fixture、测试和生成示例；设计预览不替代真机、读屏、对比度或 ATS 验收。
+设计命令不需要模型。`--output` 输出设计合同、设计板、规格 JSON、`design-handoff.json`、封面 SVG，以及每个页面的 `*.design.ets` ArkTS 提案；handoff 包含页面骨架、组件边界、状态清单和 Token 映射。生成内容同时写入 `.quallens/artifacts/design/<runId>`，任务结果只携带路径、大小和哈希。设计审阅读取当前产品入口依赖链，默认排除 fixture、测试和生成示例；内置设计基线覆盖语义 Token、4vp 间距网格、字阶、动效时长、断点、触控热区和 HDS 多端组件复核。设计预览不替代真机、读屏、对比度或 ATS 验收。
 
 ### 5.14 发布素材
 
@@ -226,11 +226,18 @@ quallens design generate --project "/path/to/project" --brief "帮助用户快�
 quallens assets poster --project "/path/to/project" --preset appgallery \
   --shots "shots/home.png,shots/detail.png,shots/settings.png" --theme both --output assets
 quallens assets poster --project "/path/to/project" --preset promo --shots "shots/home.png" \
-  --title "更快找到问题" --subtitle "本地优先的鸿蒙质量证据" --logo "brand/logo.png" --ratios 1:1,9:16 --output assets
+  --title "更快找到问题" --subtitle "本地优先的鸿蒙质量证据" --annotations "发现问题,定位证据,完成整改" \
+  --logo "brand/logo.png" --ratios 1:1,9:16 --output assets
+quallens assets kit --project "/path/to/project" --logo "brand/logo.png" \
+  --title "QualLens" --subtitle "HarmonyOS quality evidence" --output brand
+quallens assets kit --project "/path/to/project" --logo-light "brand/logo-light.png" \
+  --logo-dark "brand/logo-dark.png" --font-scale 1.5 --locale en --output brand
 quallens assets validate --project "/path/to/project" --preset appgallery --shots "shots/home.png"
 ```
 
-`--preset appgallery` 输出手机、平板、PC 规格；`--preset promo` 输出 1:1、4:5、9:16、16:9、3:2 变体。`--logo` 接受工程内 PNG/JPEG 相对路径，最多 5 MiB，Logo 会嵌入每个 SVG/HTML 版本；规格 JSON 和 manifest 只保留路径、尺寸与内容哈希，不重复写入 Base64。导出包含 SVG、HTML、PNG（macOS 使用 `sips`，Linux 需要 `rsvg-convert`）、Markdown 和 manifest。AppGallery 每种设备至少 3 张不同内容截图；命令不会自动上传或发布。
+`--preset appgallery` 输出手机、平板、PC 规格；`--preset promo` 输出 1:1、4:5、9:16、16:9、3:2 变体；`assets kit` 使用品牌预设一次生成图标、Feature Graphic、启动图、商店封面、社媒与宣传海报。`--annotations` 最多 3 项，与前三张截图组成叙事。`--logo` 是通用 Logo，`--logo-light`/`--logo-dark` 可提供明暗主题版本；三者都接受工程内 PNG/JPEG 相对路径，最多 5 MiB。`--font-scale` 支持 0.8–2.0，`--locale` 选择 zh-CN 或 en 文案。
+
+截图、Logo、SVG、HTML、Markdown、manifest 和规格 JSON 都写入 `.quallens/artifacts/assets/<runId>`；Bridge 结果只返回受管产物引用，不内联图片 Base64。`--output` 导出受管目录、原始输入副本和 PNG。PNG 在 macOS 优先使用 `sips`，Linux 使用 `rsvg-convert`/ImageMagick；Windows 及缺少本机转换器时使用 Edge/Chrome 无头浏览器。AppGallery 每种设备至少 3 张不同内容截图；命令不会自动上传或发布。
 
 ## 6. 审批与安全
 

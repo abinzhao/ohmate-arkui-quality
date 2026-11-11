@@ -92,6 +92,7 @@ quallens appgallery check --project "/path/to/project"
 quallens appgallery rules
 quallens design audit --project "/path/to/project" --output design
 quallens assets poster --project "/path/to/project" --shots shots/home.png --preset promo --output assets
+quallens assets kit --project "/path/to/project" --logo brand/logo.png --output brand
 ```
 
 | 命令组 | 用途 |
@@ -99,8 +100,8 @@ quallens assets poster --project "/path/to/project" --shots shots/home.png --pre
 | `doctor`、`environment check/install` | 工具诊断与依赖安装 |
 | `scan`、`analyze`、`diagnose` | 代码检查、日志分析、无模型统一诊断 |
 | `appgallery check/rules/rule` | 本地上架预检、规则来源与人工清单；`--ai` 仅使用活动模型 |
-| `design audit/generate` | 设计合同、Token、页面蓝图、设计板和设计发现；不需要模型 |
-| `assets poster/validate` | AppGallery 或宣传海报、规格校验和 manifest；PNG 依赖本机 sips/rsvg-convert |
+| `design audit/generate` | 设计合同、Token、页面蓝图、设计板、ArkTS 提案和设计发现；不需要模型 |
+| `assets poster/kit/validate` | AppGallery、宣传海报或品牌素材、规格校验和 manifest；PNG 支持 sips/rsvg-convert/Edge/Chrome |
 | `fix preview/apply/revert` | 对 `safe-local` 规则预览、应用和撤销修复 |
 | `deep sourcemap/freeze/fd/heap/trace` | 内置深度分析 |
 | `govern impact/tests/privacy/size/dependencies/accessibility/lifecycle/power` | 八类质量治理 |
@@ -211,8 +212,8 @@ quallens govern dependencies
 | 检查代码 | 当前产品 `entry` 与依赖链 HAR，兼容官方 `products/features/common`；排除 fixture、validation、测试和生成示例 | 共享范围解析器已接入 IDE/CLI/Hvigor；Hvigor 实测 `entry + debugkit`，72 个文件、50 条产品代码发现，fixture/validation/生成示例为 0；独立复核和真实用户工程覆盖仍待补 |
 | 分析故障 | 日志事实、规则候选、可选 AI 根因、八字段复现报告与故障知识库 | 141 条故障规则；自建 Crash 集 Top1 14/14；无模型仍可用规则分析；外部人工复核、真实日志覆盖仍待补 |
 | 组件/方法文档与示例 | 公共组件/方法文档、示例生成、真实编译与离线站点 | HTML/Markdown/JSON/站点同源；28 个安全示例真实编译 0 失败，2 个非公共项 unsupported；用户工程覆盖仍待扩大 |
-| 设计审阅与生成 | 设计合同、Token、页面蓝图、设计板、设计发现 | 从当前产品入口读取页面、组件与资源；设计板为静态预览，真机、读屏、对比度和 ATS 仍需独立验收 |
-| 发布素材 | AppGallery/宣传海报、规格校验、SVG/HTML/PNG 与 manifest | 当前 macOS 已验证 sips PNG；Linux 需要 rsvg-convert；不自动上传或发布 |
+| 设计审阅与生成 | 设计合同、Token、页面蓝图、设计板、设计发现、ArkTS 提案与 handoff | 从当前产品入口读取页面、组件与资源；内置鸿蒙风格基线；设计板为静态预览，真机、读屏、对比度和 ATS 仍需独立验收 |
+| 发布素材 | AppGallery/宣传海报/品牌素材、规格校验、SVG/HTML/PNG 与 manifest | 三截图叙事、明暗 Logo、图标/Feature Graphic/启动图/商店封面；macOS/Linux/Windows 栅格化路径已实现，当前主机已验证 macOS 浏览器路径；不自动上传或发布 |
 | 运行与调试 | 设备、应用、进程、日志、环境/Mock/网络/性能/问题包闭环 | API26 Debug Kit 开关中心 17/17；API20 运行、物理输入和完整设备矩阵仍未验证 |
-| IDE/CLI/Hvigor | 工作台、CLI、CI 门禁复用同一分析合同 | IDE 六任务、CLI 新增设计/素材导出、Hvigor 质量扫描和完整构建已通过；Windows、DevEco 262+、2 小时 soak 未验证 |
+| IDE/CLI/Hvigor | 工作台、CLI、CI 门禁复用同一分析合同 | IDE 六任务、逐文件导出/差异/进度/取消、CLI 设计与素材、Hvigor 质量扫描和完整构建已通过；Windows 真机、DevEco 262+、2 小时 soak 未验证 |
 | 验收与交付 | 可复核证据、独立指标和正式材料 | `pnpm check`、`test:all` 25/25、原生验证和开启门禁的 Hvigor 构建通过；官方独立复核、API20 运行、真机功耗/FD/rawheap、服务卡片、无障碍及实际提审材料仍缺 |

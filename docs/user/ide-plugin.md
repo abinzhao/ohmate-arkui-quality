@@ -130,13 +130,13 @@ Quick Fix 只修改当前文件，不执行跨文件修复、语义 Diff 或状�
 
 结果页展示 Token 色板、页面蓝图、设备覆盖和设计发现。设计发现覆盖硬编码颜色、深色资源缺口、V1 状态装饰器、固定字号、触控热区、无障碍名称、Emoji 图标、RTL、硬编码断点、长动效、本地化缺口和页面状态线索。设计板是静态预览；真机、读屏、对比度和 ATS 仍需独立验证。
 
-“导出设计包”可导出设计合同 Markdown、设计板 HTML、机器清单 JSON 和封面 SVG。
+“导出设计包”按运行 ID 创建目录，导出设计合同 Markdown、设计板 HTML、机器清单 JSON、`design-handoff.json`、封面 SVG 和每个页面的 `*.design.ets` ArkTS 提案。导出前可逐文件勾选，查看新增/相同/覆盖/重新生成差异，确认同名文件后选择 ZIP、完成后打开目录；进度可取消，失败可直接重试，产物哈希在写入时重新核对。
 
 ### 6.1 发布素材
 
-发布素材可从首页“上架审核”的结果页进入，也可在已有截图路径后直接生成 AppGallery 或宣传海报。支持主标题、副标题、强调色、目标设备和品牌 Logo；Logo 使用工程内 PNG/JPEG 相对路径，最多 5 MiB，并嵌入每个 SVG/HTML 版本。
+发布素材可从首页“上架审核”的结果页进入，也可在已有截图路径后直接生成 AppGallery、宣传海报或品牌素材。支持主标题、副标题、最多 3 条截图标注、字体缩放、中文/英文文案、强调色、目标设备，以及通用/浅色/深色 Logo；前三张截图组成主设备、次设备与第三设备的叙事布局，长标题会自动缩字号并保持在安全区。Logo 使用工程内 PNG/JPEG 相对路径，最多 5 MiB，并嵌入每个 SVG/HTML 版本。品牌素材同时生成图标、Feature Graphic、启动图、商店封面和多比例宣传海报。
 
-“导出素材包”会创建一个带运行 ID 的目录，写入 `poster-manifest.json`、`poster.md`、总览 `poster.html`、`poster-spec.json`，以及每个版本的 SVG、独立 HTML 和 PNG。macOS 使用 `sips` 栅格化，Linux 使用 `rsvg-convert` 或 ImageMagick；当前平台没有可用栅格器时仍保留 SVG/HTML，并明确报告 PNG 缺口。素材包不会自动上传或发布。
+“导出素材包”会创建一个带运行 ID 的目录，写入 `poster-manifest.json`、`poster.md`、总览 `poster.html`、`poster-spec.json`、每个版本的 SVG/独立 HTML/PNG，以及 `inputs/` 中的截图与 Logo 副本。导出前可逐文件勾选并查看覆盖差异，支持 ZIP、完成后打开目录、进度、取消和失败重试。macOS 使用 `sips`，Linux 使用 `rsvg-convert`/ImageMagick，Windows 使用 Edge/Chrome 无头栅格化；当前平台没有可用栅格器时仍保留 SVG/HTML，并明确报告 PNG 缺口。素材包不会自动上传或发布。
 
 ## 7. 组件/方法文档
 

@@ -1,6 +1,7 @@
 import io.quallens.ui.*;
 import io.quallens.service.QualLensPreferences;
 import io.quallens.service.QualityTask;
+import io.quallens.service.ExportFileChange;
 import io.quallens.service.ResultBundleExporter;
 import io.quallens.service.ResultBundleKind;
 import javax.swing.*;
@@ -77,6 +78,18 @@ public class NativeComponentsCheck {
             paths.sorted(java.util.Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
         } catch (java.io.IOException error) { throw new RuntimeException(error); }
     }
+    static void createDirectory(java.nio.file.Path path) {
+        try { java.nio.file.Files.createDirectories(path); }
+        catch (java.io.IOException error) { throw new RuntimeException(error); }
+    }
+    static void writeBytes(java.nio.file.Path path, byte[] bytes) {
+        try { java.nio.file.Files.write(path, bytes); }
+        catch (java.io.IOException error) { throw new RuntimeException(error); }
+    }
+    static long fileSize(java.nio.file.Path path) {
+        try { return java.nio.file.Files.size(path); }
+        catch (java.io.IOException error) { throw new RuntimeException(error); }
+    }
     /** 由目标控件反查所在页签并选中；设置页不再暴露按分区 id 定位的公开方法。 */
     static void selectSection(Container root, String componentName) {
         var found = named(root, "quallens.settings-tabs");
@@ -137,7 +150,8 @@ public class NativeComponentsCheck {
                 "\"variants\":[{\"id\":\"phone-light\"," +
                 "\"fileName\":\"poster.svg\",\"width\":1080,\"height\":1920,\"theme\":\"light\"}]," +
                 "\"validation\":{\"dimensions\":\"passed\",\"shotFormat\":\"passed\"}}}").getAsJsonObject();
-            var assetsResult = new AssetsResultPanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+            var assetsResult = new AssetsResultPanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
+                java.nio.file.Path.of(".").toAbsolutePath().toString());
             assetsResult.setReport(null, new ReportView(assetsRun, java.util.List.of(), "", "", java.util.List.of()));
             check(named(assetsResult, "quallens.assets-preview") instanceof JComponent, "release assets result exposes the native poster board");
             check(named(assetsResult, "quallens.assets-preview").getPreferredSize().height > 0, "poster board has measurable content");
@@ -150,23 +164,73 @@ public class NativeComponentsCheck {
                     "\"json\":\"{\\\"schema\\\":\\\"design\\\"}\",\"svg\":\"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\"></svg>\"}}").getAsJsonObject();
                 check(ResultBundleExporter.INSTANCE.expectedFiles(bundleRun, ResultBundleKind.DESIGN).size() == 4,
                     "design bundle advertises four reviewable files");
-                var bundle = ResultBundleExporter.INSTANCE.export(bundleRun, bundleRoot, ResultBundleKind.DESIGN);
+                var bundle = ResultBundleExporter.INSTANCE.export(bundleRun, bundleRoot, ResultBundleKind.DESIGN, bundleRoot);
                 check(bundle.getFiles().size() == 4 && java.nio.file.Files.isRegularFile(bundle.getDirectory().resolve("design-board.html")),
                     "design bundle writes contract, board, spec and cover into one run directory");
-                var posterRun = com.google.gson.JsonParser.parseString("{\"runId\":\"assets-bundle-1\",\"taskType\":\"assets\"," +
-                    "\"status\":\"completed\",\"data\":{\"manifest\":\"{}\",\"markdown\":\"# Poster\",\"html\":\"<html></html>\"," +
-                    "\"json\":\"{}\",\"variants\":[{\"fileName\":\"promo-1x1-light.svg\",\"svg\":\"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\" width=\\\"8\\\" height=\\\"8\\\"><rect width=\\\"8\\\" height=\\\"8\\\" fill=\\\"#4F7CFF\\\"/></svg>\"," +
-                    "\"html\":\"<html><body>variant</body></html>\"}]}}").getAsJsonObject();
+                var artifactDirectory = bundleRoot.resolve(".quallens/artifacts/assets/assets-bundle-1");
+                createDirectory(artifactDirectory);
+                var svgBytes = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"><rect width=\"8\" height=\"8\" fill=\"#4F7CFF\"/></svg>"
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                var htmlBytes = "<html><body>variant</body></html>".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                writeBytes(artifactDirectory.resolve("promo-1x1-light.svg"), svgBytes);
+                writeBytes(artifactDirectory.resolve("promo-1x1-light.html"), htmlBytes);
+                var svgArtifact = new com.google.gson.JsonObject();
+                svgArtifact.addProperty("id", "artifact-svg"); svgArtifact.addProperty("role", "svg");
+                svgArtifact.addProperty("name", "promo-1x1-light.svg"); svgArtifact.addProperty("path", ".quallens/artifacts/assets/assets-bundle-1/promo-1x1-light.svg");
+                svgArtifact.addProperty("contentType", "image/svg+xml"); svgArtifact.addProperty("contentHash", io.quallens.bridge.Protocol.INSTANCE.hash(svgBytes));
+                svgArtifact.addProperty("bytes", svgBytes.length); svgArtifact.addProperty("variantId", "1x1-light");
+                var htmlArtifact = new com.google.gson.JsonObject();
+                htmlArtifact.addProperty("id", "artifact-html"); htmlArtifact.addProperty("role", "html");
+                htmlArtifact.addProperty("name", "promo-1x1-light.html"); htmlArtifact.addProperty("path", ".quallens/artifacts/assets/assets-bundle-1/promo-1x1-light.html");
+                htmlArtifact.addProperty("contentType", "text/html"); htmlArtifact.addProperty("contentHash", io.quallens.bridge.Protocol.INSTANCE.hash(htmlBytes));
+                htmlArtifact.addProperty("bytes", htmlBytes.length); htmlArtifact.addProperty("variantId", "1x1-light");
+                var posterData = new com.google.gson.JsonObject();
+                posterData.addProperty("manifest", "{}"); posterData.addProperty("markdown", "# Poster");
+                posterData.addProperty("html", "<html></html>"); posterData.addProperty("json", "{}");
+                var posterVariant = new com.google.gson.JsonObject();
+                posterVariant.addProperty("id", "1x1-light"); posterVariant.addProperty("fileName", "promo-1x1-light.svg");
+                posterVariant.addProperty("width", 8); posterVariant.addProperty("height", 8); posterVariant.addProperty("theme", "light");
+                posterVariant.add("artifact", svgArtifact); posterVariant.add("htmlArtifact", htmlArtifact);
+                var posterVariants = new com.google.gson.JsonArray(); posterVariants.add(posterVariant); posterData.add("variants", posterVariants);
+                var posterRun = new com.google.gson.JsonObject();
+                posterRun.addProperty("runId", "assets-bundle-1"); posterRun.addProperty("taskType", "assets");
+                posterRun.addProperty("status", "completed"); posterRun.add("data", posterData);
                 var posterFiles = ResultBundleExporter.INSTANCE.expectedFiles(posterRun, ResultBundleKind.ASSETS);
                 check(posterFiles.containsAll(java.util.List.of("poster-manifest.json", "poster.md", "poster.html", "poster-spec.json",
                     "promo-1x1-light.svg", "promo-1x1-light.html", "promo-1x1-light.png")), "asset bundle advertises all derived files");
-                var posterBundle = ResultBundleExporter.INSTANCE.export(posterRun, bundleRoot, ResultBundleKind.ASSETS);
+                var posterBundle = ResultBundleExporter.INSTANCE.export(posterRun, bundleRoot, ResultBundleKind.ASSETS, bundleRoot);
                 check(java.nio.file.Files.isRegularFile(posterBundle.getDirectory().resolve("promo-1x1-light.svg")) &&
                     java.nio.file.Files.isRegularFile(posterBundle.getDirectory().resolve("promo-1x1-light.html")),
                     "asset bundle writes variant SVG and standalone HTML");
+                var selectionRoot = temporaryBundleRoot();
+                var cancelRoot = temporaryBundleRoot();
+                try {
+                    var progressCalls = new java.util.concurrent.atomic.AtomicInteger();
+                    var selected = ResultBundleExporter.INSTANCE.export(posterRun, selectionRoot, ResultBundleKind.ASSETS,
+                        bundleRoot, java.util.Set.of("promo-1x1-light.svg", "promo-1x1-light.html"), () -> false,
+                        (done, total, name) -> { progressCalls.incrementAndGet(); return kotlin.Unit.INSTANCE; });
+                    check(selected.getFiles().size() == 2 && progressCalls.get() == 2 &&
+                        java.nio.file.Files.isRegularFile(selected.getDirectory().resolve("promo-1x1-light.svg")) &&
+                        !java.nio.file.Files.exists(selected.getDirectory().resolve("poster-manifest.json")),
+                        "asset bundle supports per-file selection and progress");
+                    var preview = ResultBundleExporter.INSTANCE.preview(posterRun, selectionRoot, ResultBundleKind.ASSETS, bundleRoot);
+                    check(preview.stream().anyMatch(item -> item.getName().equals("promo-1x1-light.svg") &&
+                        item.getChange() == ExportFileChange.SAME), "asset bundle preview identifies unchanged files");
+                    var cancelled = false;
+                    try {
+                        ResultBundleExporter.INSTANCE.export(posterRun, cancelRoot, ResultBundleKind.ASSETS, bundleRoot,
+                            java.util.Set.of("promo-1x1-light.svg"), () -> true);
+                    } catch (Exception expected) { cancelled = expected instanceof InterruptedException ||
+                        expected.getCause() instanceof InterruptedException; }
+                    check(cancelled, "asset bundle cancellation reaches the writer");
+                } finally { deleteTree(selectionRoot); deleteTree(cancelRoot); }
                 if (System.getProperty("os.name").toLowerCase().contains("mac"))
                     check(posterBundle.getMissing().isEmpty() && java.nio.file.Files.isRegularFile(posterBundle.getDirectory().resolve("promo-1x1-light.png")),
                         "macOS bundle export rasterizes PNG through sips");
+                var zip = ResultBundleExporter.INSTANCE.zip(posterBundle.getDirectory(),
+                    bundleRoot.resolve(posterBundle.getDirectory().getFileName().toString() + ".zip"));
+                check(java.nio.file.Files.isRegularFile(zip) && fileSize(zip) > 0,
+                    "asset bundle can be archived as a portable ZIP");
             } finally { deleteTree(bundleRoot); }
             var docs = new DocsPanel(() -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE,
                 (run, id) -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE, text -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);

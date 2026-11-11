@@ -19,61 +19,90 @@ export async function reviewAppGalleryAi(a: AppGalleryAnalysis) {
   a.data.ai.requested = checks.map(c => c.checkId);
   a.data.ai.model = transport.identity;
   if (!checks.length) { a.data.ai.status = 'completed'; return; }
-  const usedRefs = new Set(checks.flatMap(c => c.evidenceRefs));
-  const evidence = a.data.evidence.filter(e => usedRefs.has(e.id))
-    .map(e => {
-      const literals = a.literals.get(e.source);
-      // 仅发送候选已引用的文本线索；保持原文件身份，片段不是完整源码或运行证据。
-      const excerpt = literals ? redact(literals).slice(0, 1600) : undefined;
-      if (literals && redact(literals).length > 1600) a.gap(`AI 文本线索已裁剪：${e.source}`);
-      return { id: e.id, source: e.source, contentHash: e.contentHash, result: e.result.slice(0, 300),
-        ...(excerpt ? { excerpt, excerptScope: 'parsed-string-literals' } : {}) };
-    });
+  const controller = new AbortController(), signal = AbortSignal.any([controller.signal, ...(a.input.signal ? [a.input.signal] : [])]);
   const features = Object.fromEntries(Object.entries(a.data.features).filter(([name, value]) =>
     name !== 'featureEvidence' && (value === null || typeof value === 'boolean' || typeof value === 'number')));
-  const controller = new AbortController(), signal = AbortSignal.any([controller.signal, ...(a.input.signal ? [a.input.signal] : [])]);
-  let timer: NodeJS.Timeout | undefined;
-  try {
-    const bundle = JSON.stringify({ checks, features,
-      findings: a.data.findings.slice(0, 40).map(f => ({ checkId: f.compliance!.checkId, message: f.message.slice(0, 500),
-        evidence: f.evidence.filter(id => usedRefs.has(id)).slice(0, 12) })), evidence });
+  const findings = a.data.findings.slice(0, 40).map(f => ({ checkId: f.compliance!.checkId, message: f.message.slice(0, 500),
+    evidence: f.evidence }));
+  const evaluate = async (selected: typeof checks, attempt: number) => {
+    const usedRefs = new Set(selected.flatMap(c => c.evidenceRefs));
+    const evidence = a.data.evidence.filter(e => usedRefs.has(e.id))
+      .map(e => {
+        const literals = a.literals.get(e.source);
+        const excerpt = literals ? redact(literals).slice(0, 1600) : undefined;
+        if (literals && redact(literals).length > 1600) a.gap(`AI 文本线索已裁剪：${e.source}`);
+        return { id: e.id, source: e.source, contentHash: e.contentHash, result: e.result.slice(0, 300),
+          ...(excerpt ? { excerpt, excerptScope: 'parsed-string-literals' } : {}) };
+      });
+    const boundedFindings = findings.map(f => ({ ...f, evidence: f.evidence.filter(id => usedRefs.has(id)).slice(0, 12) }));
+    const bundle = JSON.stringify({ checks: selected, features, findings: boundedFindings, evidence });
     if (Buffer.byteLength(bundle) > 160 * 1024) throw Error('APPGALLERY_AI_INPUT_LIMIT');
+    let timer: NodeJS.Timeout | undefined;
     const text = await Promise.race([
-      transport.complete([{ role: 'system', content: '仅复核证据包中的候选，不推断未读取的源码或运行行为。必须逐项覆盖 checks 中的全部 checkId，每个 checkId 返回且仅返回一条 assessment；无法判断时也必须返回 insufficient，不得省略。严格返回 {"schemaVersion":"quallens.appgallery-ai/1.0","assessments":[{"ruleId":"","checkId":"","verdict":"risk","confidence":0.7,"reason":"","suggestion":"","evidenceRefs":[]}],"missing":[]}。verdict 仅 pass/risk/insufficient；reason≤500字符，suggestion≤300字符。逐项引用已提供ID；资料与用户声明不是现场认证。' },
+      transport.complete([{ role: 'system', content: '仅复核证据包中的候选，不推断未读取的源码或运行行为。必须逐项覆盖 checks 中的全部 checkId，每个 checkId 返回且仅返回一条 assessment；无法判断时也必须返回 insufficient，不得省略。严格返回 {"schemaVersion":"quallens.appgallery-ai/1.0","assessments":[{"ruleId":"","checkId":"","verdict":"risk","confidence":0.7,"reason":"","suggestion":"","evidenceRefs":[]}],"missing":[]}。verdict 仅 pass/risk/insufficient；reason≤500字符，suggestion≤300字符。逐项引用已提供ID；资料与用户声明不是现场认证。' +
+        (attempt > 0 ? ' 上一次输出无法通过 JSON/schema 校验；这次只返回一个 JSON 对象，不要 Markdown 围栏、解释或前后缀。' : '') },
         { role: 'user', content: bundle }], signal),
       new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(Error('APPGALLERY_AI_TIMEOUT')); }, 45000); }),
       new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(Error(a.input.signal?.aborted ? 'CANCELLED' : 'APPGALLERY_AI_TIMEOUT')), { once: true }))
-    ]);
+    ]).finally(() => clearTimeout(timer));
     if (signal.aborted) throw Error('CANCELLED');
     if (typeof text !== 'string' || Buffer.byteLength(text) > 64 * 1024) throw Error('APPGALLERY_AI_INVALID');
     let parsed: { schemaVersion?: unknown; assessments?: unknown; missing?: unknown };
-    try { parsed = JSON.parse(text); } catch { throw Error('APPGALLERY_AI_INVALID'); }
+    try {
+      const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(text.trim());
+      const candidate = fenced ? fenced[1] : text.trim();
+      parsed = JSON.parse(candidate);
+    } catch {
+      try {
+        const start = text.indexOf('{'), end = text.lastIndexOf('}');
+        if (start < 0 || end <= start) throw Error('NO_JSON');
+        parsed = JSON.parse(text.slice(start, end + 1));
+      } catch { throw Error('APPGALLERY_AI_INVALID'); }
+    }
     if (!parsed || parsed.schemaVersion !== 'quallens.appgallery-ai/1.0' ||
       Object.keys(parsed).sort().join() !== ['schemaVersion', 'assessments', 'missing'].sort().join() ||
       !Array.isArray(parsed.missing) || parsed.missing.length > 64 || parsed.missing.some(m => typeof m !== 'string' || m.length > 500) ||
-      !Array.isArray(parsed.assessments) || parsed.assessments.length > checks.length)
+      !Array.isArray(parsed.assessments) || parsed.assessments.length > selected.length)
       throw Error('APPGALLERY_AI_INVALID');
-    const seen = new Set<string>(), refs = new Set(evidence.map(e => e.id));
-    const assessments: AppGalleryAssessment[] = [];
+    const seen = new Set<string>(), refs = new Set(evidence.map(e => e.id)), assessments: AppGalleryAssessment[] = [];
     for (const item of parsed.assessments) {
       const c = item as AppGalleryAssessment;
       if (!c || typeof c !== 'object' || Object.keys(c).some(k => !['ruleId', 'checkId', 'verdict', 'confidence', 'reason', 'suggestion', 'evidenceRefs'].includes(k)) ||
-        !checks.some(k => k.checkId === c.checkId && k.ruleId === c.ruleId) || seen.has(c.checkId) ||
+        !selected.some(k => k.checkId === c.checkId && k.ruleId === c.ruleId) || seen.has(c.checkId) ||
         !['pass', 'risk', 'insufficient'].includes(c.verdict) || typeof c.confidence !== 'number' || !Number.isFinite(c.confidence) ||
         c.confidence < 0 || c.confidence > 1 || typeof c.reason !== 'string' || !c.reason.trim() || c.reason.length > 500 ||
         (c.suggestion !== undefined && (typeof c.suggestion !== 'string' || c.suggestion.length > 300)) ||
         !Array.isArray(c.evidenceRefs) || !c.evidenceRefs.length ||
-        c.evidenceRefs.some(ref => !refs.has(ref) || !checks.find(k => k.checkId === c.checkId)!.evidenceRefs.includes(ref))) throw Error('APPGALLERY_AI_INVALID');
+        c.evidenceRefs.some(ref => !refs.has(ref) || !selected.find(k => k.checkId === c.checkId)!.evidenceRefs.includes(ref)))
+        throw Error('APPGALLERY_AI_INVALID');
       seen.add(c.checkId); assessments.push({ ...c, reason: redact(c.reason), ...(c.suggestion ? { suggestion: redact(c.suggestion) } : {}) });
+    }
+    return { assessments, missing: parsed.missing.map(m => redact(String(m))) };
+  };
+  try {
+    const assessments: AppGalleryAssessment[] = [], missingText: string[] = [];
+    let pending = checks;
+    for (let attempt = 0; attempt < 3 && pending.length; attempt++) {
+      try {
+        const result = await evaluate(pending, attempt);
+        assessments.push(...result.assessments);
+        missingText.push(...result.missing);
+        const seen = new Set(assessments.map(item => item.checkId));
+        pending = checks.filter(check => !seen.has(check.checkId));
+      } catch (error) {
+        if (attempt < 2) { a.gap(`AI 复核第 ${attempt + 1} 次输出无效，已对未完成项自动重试`); continue; }
+        if (!assessments.length) throw error;
+        a.gap('AI 复核重试失败；保留已通过校验的评估');
+      }
     }
     a.data.ai.assessments = assessments;
     for (const c of assessments) {
       if (c.verdict === 'risk') a.add(c.checkId, undefined, `AI 辅助：${c.reason}`, 'ai');
       if (c.verdict === 'insufficient') a.gap(`${c.checkId}: AI 证据不足`);
     }
-    for (const gap of parsed.missing) a.gap(`AI 缺口：${redact(gap)}`);
-    const missing = checks.filter(c => !seen.has(c.checkId));
-    a.data.ai.status = missing.length || parsed.missing.length || assessments.some(c => c.verdict === 'insufficient') ? 'partial' : 'completed';
+    for (const gap of missingText) a.gap(`AI 缺口：${gap}`);
+    const missing = checks.filter(c => !assessments.some(item => item.checkId === c.checkId));
+    a.data.ai.status = missing.length || missingText.length || assessments.some(c => c.verdict === 'insufficient') ? 'partial' : 'completed';
     if (missing.length) a.gap(`AI 未返回 ${missing.length} 项请求评估`);
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
@@ -81,5 +110,5 @@ export async function reviewAppGalleryAi(a: AppGalleryAnalysis) {
       /INVALID/.test(message) ? 'invalid' : 'failed';
     a.gap(`AI 复核 ${a.data.ai.status}；本地结果保留`);
     if (a.input.signal?.aborted) a.data.status = 'cancelled';
-  } finally { clearTimeout(timer); }
+  } finally { controller.abort(Error('CANCELLED')); }
 }

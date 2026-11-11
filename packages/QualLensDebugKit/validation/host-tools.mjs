@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { constants } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
@@ -36,6 +37,16 @@ const previousThreads = new Set(await fs.readdir(threads).catch(error => {
 }));
 const plugin = path.join(root, 'adapters/deveco/build/distributions/quallens-deveco-plugin-0.1.0.zip');
 const sha256 = file => fs.readFile(file).then(bytes => createHash('sha256').update(bytes).digest('hex'));
+let liveKey = process.env.DEEPSEEK_API_KEY;
+if (process.argv.includes('--live-model') && !liveKey) {
+  const handle = await fs.open(path.join(root, '.local-model-key'), constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.size > 4096 || (stat.mode & 0o077)) throw Error('HOST_LIVE_CREDENTIAL');
+    liveKey = (await handle.readFile('utf8')).trim();
+    if (!liveKey || /[\s\0]/.test(liveKey)) throw Error('HOST_LIVE_CREDENTIAL');
+  } finally { await handle.close(); }
+}
 await fs.writeFile(path.join(paths.output, 'package.json'), JSON.stringify({
   schemaVersion: 'quallens.host-package/1', generatedAt: new Date().toISOString(),
   plugin: { path: plugin, sha256: await sha256(plugin) }, validation: { path: jar, sha256: await sha256(jar) },
@@ -59,7 +70,7 @@ const projectConfig = path.join(project, '.quallens/agent/config.json');
 const exposureFile = path.join(project, '.quallens/agent/development-exposure.json');
 let configBackup, configOwned = false, exposureBackup, exposureOwned = false, host, exited;
 try {
-  if (process.argv.includes('--appgallery')) {
+  if (process.argv.includes('--appgallery') || process.argv.includes('--live-model')) {
     // 新能力验收使用临时有效配置；工程历史配置可能仍带旧产品迁移标记。
     // 原字节仅留在内存，并在宿主退出后恢复，不放进日志或截图证据。
     const stat = await fs.lstat(projectConfig).catch(error => { if (error.code !== 'ENOENT') throw error; });
@@ -77,8 +88,10 @@ try {
     }
     exposureOwned = true;
     configOwned = true;
+    const liveModels = process.argv.includes('--live-model') ? [{ id: 'deepseek-flash', name: 'DeepSeek V4.1 Flash · deepseek-flash',
+      provider: { type: 'deepseek', endpoint: 'https://api.deepseek.com', model: 'deepseek-flash', reasoning: 'high' } }] : [];
     await fs.writeFile(projectConfig, JSON.stringify({
-      schemaVersion: 2, revision: 0, models: [], activeModelId: '',
+      schemaVersion: 2, revision: 0, models: liveModels, activeModelId: liveModels.length ? 'deepseek-flash' : '',
       memory: { text: '', enabled: false }, globalRules: { entries: [] }, rules: { entries: [] },
       tools: { nodePath: '', cliPath: '' }, rulesLength: 'full',
       selection: { automatic: false, product: '', buildMode: 'debug', debugKitRequest: 'auto' }
@@ -86,6 +99,7 @@ try {
   }
   host = spawn(java, vmArgs, { cwd: project,
     env: { PATH: process.env.PATH, HOME: paths.home, SHELL: process.env.SHELL || '/bin/zsh',
+      ...(liveKey ? { DEEPSEEK_API_KEY: liveKey } : {}),
       LANG: locale === 'zh' ? 'zh_CN.UTF-8' : 'en_US.UTF-8' },
     stdio: ['ignore', output.fd, output.fd] });
   console.log(`Isolated IDE PID ${host.pid}; artifacts ${stage}`);
@@ -97,7 +111,8 @@ try {
   }
   const agent = spawn(java, ['-cp', `${jar}${path.delimiter}${path.join(studio, 'lib/*')}`,
     'HostToolsCheck', String(host.pid), paths.output, paths.config, project,
-    ...(process.argv.includes('--appgallery') ? [process.argv.includes('--ui-refinement') ? 'appgallery-ui' : 'appgallery'] : [])], { stdio: 'inherit' });
+    ...(process.argv.includes('--appgallery') ? [process.argv.includes('--ui-refinement') ? 'appgallery-ui' : 'appgallery'] : []),
+    ...(process.argv.includes('--live-model') ? ['live-model'] : [])], { stdio: 'inherit' });
   const code = await new Promise((resolve, reject) => { agent.once('error', reject); agent.once('exit', resolve); });
   if (code !== 0) throw Error(`HOST_TOOLS_FAILED: ${stage}`);
   const acceptanceFile = path.join(root, 'packages/QualLensDebugKit/validation/evidence/host-acceptance.json');

@@ -58,6 +58,7 @@ export class DebugPanelModel {
   private focusGeneration: number = 0;
   private disposed: boolean = false;
   private designLoading: boolean = false;
+  private designProbe: DesignProbe = new DesignProbe();
   @Trace opened: boolean = false;
   @Trace mounted: boolean = false;
   @Trace module: string = '';
@@ -348,7 +349,9 @@ export class DebugPanelModel {
   captureDesign(): void {
     if (this.designLoading || this.disposed) { return; }
     this.designLoading = true;
-    new DesignProbe().capture(this.context, this.ui).then((snapshot: DesignSnapshot) => {
+    let tree: ComponentTree | undefined;
+    try { tree = this.runtime.inspector(this.windowId).snapshot('fast'); } catch (_) { tree = undefined; }
+    this.designProbe.capture(this.context, this.ui, tree).then((snapshot: DesignSnapshot) => {
       if (this.opened && !this.disposed) { this.design = snapshot; }
     }).catch((error: Error) => {
       if (this.opened && !this.disposed) { this.notifyError('设计证据采集失败：' + errorText(error)); }

@@ -136,11 +136,13 @@ test('CLI design and release assets use the same analysis worker and export revi
     await write('entry/src/main/ets/pages/Index.ets', `@Entry\n@ComponentV2\nstruct Index { build() { Column() { Text('Hello') } } }\n`);
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
     await fs.writeFile(path.join(project, 'shot.png'), png);
+    await fs.writeFile(path.join(project, 'logo.png'), png);
     const design = await env.command(['design', 'audit', '--project', project, '--output', 'design-out', '--format', 'json']);
     assert.equal(design.code, 0);
     assert.equal(design.value.data.taskType, 'design');
     assert.ok((await fs.stat(path.join(project, 'design-out/design-contract.md'))).size);
     assert.ok((await fs.stat(path.join(project, 'design-out/design-board.html'))).size);
+    assert.ok((await fs.stat(path.join(project, 'design-out/IndexDesignPage.design.ets'))).size);
     const assets = await env.command(['assets', 'poster', '--project', project, '--preset', 'promo', '--shots', 'shot.png',
       '--title', 'Clear quality', '--subtitle', 'Local evidence for HarmonyOS', '--ratios', '1:1', '--theme', 'light',
       '--output', 'assets-out', '--format', 'json']);
@@ -149,6 +151,11 @@ test('CLI design and release assets use the same analysis worker and export revi
     assert.ok((await fs.stat(path.join(project, 'assets-out/promo-1x1-light.svg'))).size);
     assert.ok((await fs.stat(path.join(project, 'assets-out/promo-1x1-light.html'))).size);
     if (process.platform === 'darwin') assert.equal(assets.code, 0, 'macOS sips must produce PNG');
+    const kit = await env.command(['assets', 'kit', '--project', project, '--logo', 'logo.png', '--title', 'Brand kit',
+      '--subtitle', 'Reusable HarmonyOS assets', '--output', 'brand-out', '--format', 'json']);
+    assert.ok([0, 2].includes(kit.code));
+    assert.ok((await fs.stat(path.join(project, 'brand-out/brand-1x1-light.svg'))).size);
+    assert.ok((await fs.stat(path.join(project, 'brand-out/inputs/logo.png'))).size);
   } finally { await env.close(); }
 });
 test('CLI review never selects a saved inactive model and preserves active model reasoning and configuration revision', async () => {
@@ -184,7 +191,7 @@ test('CLI review never selects a saved inactive model and preserves active model
     assert.equal(local.value.spec.execution.modelPolicy, 'none'); assert.equal(requests.length, 0);
     const ai = await env.command(['appgallery', 'check', '--ai', '--format', 'json']);
     assert.ok(ai.value.data.data.data.ai.requested.includes('AG-UR-05:invite-text'), 'resource input must actually trigger the reviewed candidate');
-    assert.equal(requests.length, 1);
+    assert.ok(requests.length >= 2 && requests.length <= 3, 'missing assessments trigger bounded retries');
     assert.equal(requests[0].reasoning_effort, 'high');
     const model = ai.value.data.data.data.ai.model;
     assert.equal(model.configuration.reasoning, 'high');

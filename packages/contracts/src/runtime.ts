@@ -91,7 +91,8 @@ export const runtimeMessageSchema = {
   properties: {
     schemaVersion: { const: RUNTIME_PROTOCOL_VERSION }, requestId: id,
     messageType: { enum: ['hello', 'request', 'event', 'result', 'error', 'cancel', 'cancelled', 'steer', 'approve'] },
-    taskType: { enum: ['scan', 'context', 'docs', 'crash', 'integration', 'build', 'agent', 'runtime', 'deep', 'governance', 'appgallery'] },
+    taskType: { enum: ['scan', 'context', 'docs', 'crash', 'integration', 'build', 'agent', 'runtime', 'deep', 'governance',
+      'appgallery', 'design', 'assets'] },
     identity: { type: 'object', additionalProperties: false, required: ['threadId', 'turnId', 'generation', 'inputHash'],
       properties: { threadId: id, turnId: id, generation: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
         inputHash: { type: 'string', pattern: '^[a-f0-9]{64}$' } } },

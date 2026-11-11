@@ -58,6 +58,8 @@ function record(id) {
   console.log('PASS ' + id);
 }
 function screenshot(name) {
+  // ArkUI 页面切换与系统截图缓冲存在一帧级延迟；先等待稳定帧，避免证据图落到上一模块。
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 700);
   cli(['ui', 'screenshot', '--device', serial, '--path', path.join(output, (operations ? 'operations-' : '') + name + '.png')]);
 }
 try {
@@ -79,7 +81,7 @@ try {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1200);
   screenshot('debug-home');
   for (const [module, expected] of [
-    ['network', '构造请求'], ['logs', '搜索日志'], ['performance', '系统性能事件'], ['timeline', '系统 Crash'],
+    ['network', '构造请求'], ['logs', 'quallens.input.logs.query'], ['performance', '系统事件'], ['timeline', '系统 Crash'],
     ['overview', '本次调试会话'], ['data', '本地资源'], ['web', '尚未注册 ArkWeb。宿主需转发页面和 SPA 导航边界。'],
     ['environment', '环境与配置'], ['design', '窗口尺寸'], ['storage', '全部'], ['plugins', '宿主演示模块']
   ]) {
@@ -87,6 +89,16 @@ try {
     if (module === 'plugins') {
       assert.ok(read().some(n => n.text?.includes('demo.')), 'Demo extension must be registered');
     } else locate(expected, true);
+    if (module === 'design') {
+      locate('组件快照', true);
+      locate('布局溢出', true);
+      locate('安全区偏差', true);
+      top();
+      tap('刷新');
+      locate('断点变化', true);
+      record('design-layout-evidence');
+      record('design-breakpoint-evidence');
+    }
     record('module-' + module);
     screenshot('module-' + module);
     if (module === 'network') {
@@ -142,7 +154,7 @@ try {
   tap('quallens.module.overview', true);
   locate('本次调试会话', true);
   tap('导出信息', true);
-  locate('另存文件');
+  locate('另存');
   record('device-export');
   tap('quallens.close');
   if (!operations) {

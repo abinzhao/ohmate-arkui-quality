@@ -342,22 +342,40 @@ test('cancelled analysis cannot publish a completed result', async () => {
   const r = await analyze({ signal: controller.signal });
   assert.equal(r.status, 'cancelled');
 });
-test('AI accepts only versioned evidence bound assessments and retains omitted gaps', async () => {
+test('AI retries omitted assessments and accepts only versioned evidence bound results', async () => {
+  let calls = 0;
   const r = await analyze({ files: [...files(), snapshot('entry/src/main/ets/Candidate.ts', 'export const label = "邀请码";')],
     modelPolicy: 'optional', modelTransport: {
     identity: { provider: 'test', endpoint: 'http://127.0.0.1', model: 'fixture' },
     complete: async messages => {
-      const bundle = JSON.parse(messages[1].content), check = bundle.checks[0];
-      return JSON.stringify({ schemaVersion: 'quallens.appgallery-ai/1.0', assessments: [{
+      const bundle = JSON.parse(messages[1].content), selected = calls++ === 0 ? bundle.checks.slice(0, 1) : bundle.checks;
+      return JSON.stringify({ schemaVersion: 'quallens.appgallery-ai/1.0', assessments: selected.map(check => ({
         ruleId: check.ruleId, checkId: check.checkId, verdict: 'risk', confidence: 0.7,
         reason: '请核对专业场景差异', suggestion: '补充使用场景', evidenceRefs: check.evidenceRefs
-      }], missing: [] });
+      })), missing: [] });
     } } });
-  assert.equal(r.ai.status, 'partial');
-  assert.equal(r.ai.assessments.length, 1);
+  assert.equal(calls, 2);
+  assert.equal(r.ai.status, 'completed');
+  assert.equal(r.ai.assessments.length, r.ai.requested.length);
   assert.equal(r.ai.assessments[0].verdict, 'risk');
   assert.ok(r.findings.some(f => f.compliance.detector === 'ai'));
-  assert.ok(r.missing.some(m => /AI 未返回/.test(m)));
+  assert.ok(!r.missing.some(m => /AI 未返回/.test(m)));
+});
+test('AI tolerates a JSON code fence while retaining strict schema and evidence validation', async () => {
+  const r = await analyze({ files: [...files(), snapshot('entry/src/main/ets/Candidate.ts', 'export const label = "邀请码";')],
+    modelPolicy: 'optional', modelTransport: {
+      identity: { provider: 'test', endpoint: 'http://127.0.0.1', model: 'fixture' },
+      complete: async messages => {
+        const bundle = JSON.parse(messages[1].content);
+        return '```json\n' + JSON.stringify({ schemaVersion: 'quallens.appgallery-ai/1.0', assessments: bundle.checks.map(check => ({
+          ruleId: check.ruleId, checkId: check.checkId, verdict: 'insufficient', confidence: 0.4,
+          reason: '证据不足', suggestion: '补充场景', evidenceRefs: check.evidenceRefs
+        })), missing: [] }) + '\n```';
+      }
+    } });
+  assert.equal(r.ai.status, 'partial');
+  assert.equal(r.ai.assessments.length, r.ai.requested.length);
+  assert.ok(r.ai.assessments.every(item => item.verdict === 'insufficient'));
 });
 test('disk task binds actual input hashes and rejects symlink materials', async () => {
   assert.equal(typeof core.appGallery, 'function');

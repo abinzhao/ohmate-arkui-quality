@@ -1,9 +1,11 @@
 import type { Finding } from '@quallens/contracts';
+import type { ManagedArtifact } from '../artifacts.js';
 
-export type PosterPreset = 'appgallery' | 'promo';
+export type PosterPreset = 'appgallery' | 'promo' | 'brand';
 export type PosterTheme = 'light' | 'dark' | 'both';
 export type PosterDevice = 'phone' | 'tablet' | 'pc';
 export type PosterRatio = '1:1' | '4:5' | '9:16' | '16:9' | '3:2';
+export type PosterAssetKind = 'poster' | 'icon' | 'feature-graphic' | 'startup' | 'store-cover';
 
 export interface PosterBrand {
   accent?: string;
@@ -11,6 +13,8 @@ export interface PosterBrand {
   text?: string;
   fontFamily?: string;
   logo?: string;
+  logoLight?: string;
+  logoDark?: string;
 }
 
 export interface PosterInput {
@@ -20,11 +24,15 @@ export interface PosterInput {
   title?: string;
   subtitle?: string;
   cta?: string;
+  annotations?: string[];
+  fontScale?: number;
   theme?: PosterTheme;
   devices?: PosterDevice[];
   ratios?: PosterRatio[];
   brand?: PosterBrand;
   locale?: 'zh-CN' | 'en';
+  /** false 只做规格校验，不落受管产物。 */
+  persistArtifacts?: boolean;
   signal?: AbortSignal;
 }
 
@@ -35,7 +43,7 @@ export interface PosterShot {
   format: string;
   width: number | null;
   height: number | null;
-  dataUri: string;
+  dataUri?: string;
 }
 
 export interface PosterSpec {
@@ -44,11 +52,16 @@ export interface PosterSpec {
   title: string;
   subtitle: string;
   cta: string;
+  annotations: string[];
+  fontScale: number;
   theme: PosterTheme;
   devices: PosterDevice[];
   ratios: PosterRatio[];
-  brand: Required<Omit<PosterBrand, 'logo'>> & { logo?: string };
+  brand: Required<Pick<PosterBrand, 'accent' | 'surface' | 'text' | 'fontFamily'>> &
+    Pick<PosterBrand, 'logo' | 'logoLight' | 'logoDark'>;
   logo?: PosterLogo;
+  logoLight?: PosterLogo;
+  logoDark?: PosterLogo;
   locale: 'zh-CN' | 'en';
   shots: PosterShot[];
 }
@@ -60,20 +73,22 @@ export interface PosterLogo {
   format: 'png' | 'jpeg';
   width: number | null;
   height: number | null;
-  dataUri: string;
+  dataUri?: string;
 }
 
 export interface PosterVariant {
   id: string;
   preset: PosterPreset;
+  kind: PosterAssetKind;
   device?: PosterDevice;
   ratio?: PosterRatio;
   theme: 'light' | 'dark';
+  locale: 'zh-CN' | 'en';
   width: number;
   height: number;
   fileName: string;
-  svg: string;
-  html: string;
+  artifact?: ManagedArtifact;
+  htmlArtifact?: ManagedArtifact;
 }
 
 export interface PosterValidation {
@@ -85,10 +100,12 @@ export interface PosterValidation {
 }
 
 export interface AssetsData {
-  schemaVersion: 'quallens.assets/1.0';
+  schemaVersion: 'quallens.assets/1.1';
   summary: string;
   spec: PosterSpec;
   variants: PosterVariant[];
+  artifactsRoot: string;
+  artifacts: ManagedArtifact[];
   validation: PosterValidation;
   findings: Finding[];
   html: string;

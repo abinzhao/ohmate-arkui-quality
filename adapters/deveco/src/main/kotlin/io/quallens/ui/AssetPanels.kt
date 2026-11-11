@@ -25,15 +25,28 @@ class AssetsFormPanel(private val start: (JsonObject) -> Unit, back: () -> Unit)
     WorkbenchPage("assets-form", "quallens.assets-form-scroll") {
     private var preset = "appgallery"
     private var theme = "both"
+    private var locale = "zh-CN"
     private val shots: JTextArea = QualityText("", 11f).apply {
         isEditable = true; rows = 4; lineWrap = false; background = WorkbenchStyles.card
         border = JBUI.Borders.empty(8, 9); name = "quallens.assets-shots"
     }
     private val title = JBTextField().apply { name = "quallens.assets-title"; emptyText.text = WorkbenchKit.text("主标题", "Headline") }
     private val subtitle = JBTextField().apply { name = "quallens.assets-subtitle"; emptyText.text = WorkbenchKit.text("一句价值点", "One-line value proposition") }
+    private val annotations = JBTextField().apply {
+        name = "quallens.assets-annotations"; emptyText.text = WorkbenchKit.text("截图标注，逗号分隔，最多 3 项", "Shot annotations, comma-separated, up to 3")
+    }
+    private val fontScale = JBTextField().apply {
+        name = "quallens.assets-font-scale"; emptyText.text = WorkbenchKit.text("字体缩放，默认 1.0（0.8–2.0）", "Text scale, default 1.0 (0.8–2.0)")
+    }
     private val accent = JBTextField().apply { name = "quallens.assets-accent"; emptyText.text = "#4F7CFF" }
     private val logo = JBTextField().apply {
-        name = "quallens.assets-logo"; emptyText.text = WorkbenchKit.text("工程内 Logo 路径（可选）", "Project-relative logo path (optional)")
+        name = "quallens.assets-logo"; emptyText.text = WorkbenchKit.text("通用 Logo 路径（可选）", "Shared logo path (optional)")
+    }
+    private val logoLight = JBTextField().apply {
+        name = "quallens.assets-logo-light"; emptyText.text = WorkbenchKit.text("浅色主题 Logo（可选）", "Light-theme logo (optional)")
+    }
+    private val logoDark = JBTextField().apply {
+        name = "quallens.assets-logo-dark"; emptyText.text = WorkbenchKit.text("深色主题 Logo（可选）", "Dark-theme logo (optional)")
     }
     private val deviceBoxes = linkedMapOf(
         "phone" to JCheckBox(WorkbenchKit.text("手机", "Phone"), true),
@@ -55,7 +68,8 @@ class AssetsFormPanel(private val start: (JsonObject) -> Unit, back: () -> Unit)
             "使用真机截图、品牌色和文案生成 AppGallery 或宣传海报；预览不等于商店审核通过。",
             "Create AppGallery or promotional posters from device screenshots, brand colors and copy. Preview is not store approval.")))
         column.add(WorkbenchKit.gap(10))
-        column.add(WorkbenchKit.segment(listOf("appgallery" to "AppGallery", "promo" to WorkbenchKit.text("宣传海报", "Promo")), preset,
+        column.add(WorkbenchKit.segment(listOf("appgallery" to "AppGallery", "promo" to WorkbenchKit.text("宣传海报", "Promo"),
+            "brand" to WorkbenchKit.text("品牌素材", "Brand kit")), preset,
             "quallens.assets-preset") { preset = it })
         column.add(WorkbenchKit.gap(10))
         val form = WorkbenchKit.vertical().apply { border = JBUI.Borders.empty(10, 12) }
@@ -77,8 +91,12 @@ class AssetsFormPanel(private val start: (JsonObject) -> Unit, back: () -> Unit)
         form.add(WorkbenchKit.gap(4))
         form.add(WorkbenchKit.vertical(WorkbenchKit.description(WorkbenchKit.text("主标题", "Headline")), title,
             WorkbenchKit.gap(6), WorkbenchKit.description(WorkbenchKit.text("副标题", "Subtitle")), subtitle,
+            WorkbenchKit.gap(6), WorkbenchKit.description(WorkbenchKit.text("截图叙事标注", "Shot annotations")), annotations,
+            WorkbenchKit.gap(6), WorkbenchKit.description(WorkbenchKit.text("字体缩放", "Text scale")), fontScale,
             WorkbenchKit.gap(6), WorkbenchKit.description(WorkbenchKit.text("强调色", "Accent")), accent,
-            WorkbenchKit.gap(6), WorkbenchKit.description(WorkbenchKit.text("品牌 Logo（PNG/JPEG）", "Brand logo (PNG/JPEG)")), logo))
+            WorkbenchKit.gap(6), WorkbenchKit.description(WorkbenchKit.text("品牌 Logo（PNG/JPEG）", "Brand logo (PNG/JPEG)")), logo,
+            WorkbenchKit.gap(6), WorkbenchKit.description(WorkbenchKit.text("浅色主题 Logo", "Light-theme logo")), logoLight,
+            WorkbenchKit.gap(6), WorkbenchKit.description(WorkbenchKit.text("深色主题 Logo", "Dark-theme logo")), logoDark))
         form.add(WorkbenchKit.gap(10))
         form.add(WorkbenchKit.label(WorkbenchKit.text("输出设备", "Output devices"), 10.5f, true, WorkbenchStyles.text))
         form.add(WorkbenchKit.gap(3))
@@ -86,6 +104,9 @@ class AssetsFormPanel(private val start: (JsonObject) -> Unit, back: () -> Unit)
         form.add(WorkbenchKit.gap(8))
         form.add(WorkbenchKit.segment(listOf("light" to WorkbenchKit.text("浅色", "Light"), "dark" to WorkbenchKit.text("深色", "Dark"),
             "both" to WorkbenchKit.text("双版", "Both")), theme, "quallens.assets-theme") { theme = it })
+        form.add(WorkbenchKit.gap(8))
+        form.add(WorkbenchKit.segment(listOf("zh-CN" to WorkbenchKit.text("中文文案", "Chinese copy"), "en" to "English copy"),
+            locale, "quallens.assets-locale") { locale = it })
         form.add(WorkbenchKit.gap(8))
         form.add(WorkbenchKit.note("info", WorkbenchKit.text(
             "海报会导出 SVG、HTML、PNG（当前平台支持时）和 manifest；不会自动上传或发布。",
@@ -104,18 +125,28 @@ class AssetsFormPanel(private val start: (JsonObject) -> Unit, back: () -> Unit)
     }
 
     fun input(): JsonObject = JsonObject().apply {
-        addProperty("preset", preset); addProperty("theme", theme)
+        addProperty("preset", preset); addProperty("theme", theme); addProperty("locale", locale)
         val values = shots.text.lines().map { it.trim() }.filter { it.isNotEmpty() }
         require(values.size <= 20) { "截图路径最多 20 项" }
         require(values.all(TaskCommand::validReference)) { "截图必须是工程内相对路径" }
         add("shots", JsonArray().apply { values.forEach { add(it) } })
         if (title.text.isNotBlank()) addProperty("title", title.text.trim())
         if (subtitle.text.isNotBlank()) addProperty("subtitle", subtitle.text.trim())
-        if (accent.text.isNotBlank() || logo.text.isNotBlank()) add("brand", JsonObject().apply {
+        val notes = annotations.text.split(',', '，').map { it.trim() }.filter { it.isNotEmpty() }
+        require(notes.size <= 3) { "截图标注最多 3 项" }
+        require(notes.all { it.toByteArray(Charsets.UTF_8).size <= 160 }) { "单条截图标注不能超过 160 字节" }
+        if (notes.isNotEmpty()) add("annotations", JsonArray().apply { notes.forEach { add(it) } })
+        if (fontScale.text.isNotBlank()) {
+            val scale = fontScale.text.trim().toDoubleOrNull()
+            require(scale != null && scale in 0.8..2.0) { "字体缩放必须在 0.8–2.0 之间" }
+            addProperty("fontScale", scale)
+        }
+        if (accent.text.isNotBlank() || logo.text.isNotBlank() || logoLight.text.isNotBlank() || logoDark.text.isNotBlank()) add("brand", JsonObject().apply {
             if (accent.text.isNotBlank()) addProperty("accent", accent.text.trim())
-            if (logo.text.isNotBlank()) {
-                require(TaskCommand.validReference(logo.text.trim())) { "Logo 必须是工程内相对路径" }
-                addProperty("logo", logo.text.trim())
+            for ((key, field) in listOf("logo" to logo, "logoLight" to logoLight, "logoDark" to logoDark)) {
+                if (field.text.isBlank()) continue
+                require(TaskCommand.validReference(field.text.trim())) { "Logo 必须是工程内相对路径" }
+                addProperty(key, field.text.trim())
             }
         })
         val selectedDevices = deviceBoxes.filterValues { it.isSelected }.keys
@@ -124,11 +155,11 @@ class AssetsFormPanel(private val start: (JsonObject) -> Unit, back: () -> Unit)
     }
 }
 
-class AssetsResultPanel(private val export: () -> Unit, private val back: () -> Unit) :
+class AssetsResultPanel(private val export: () -> Unit, private val back: () -> Unit, private val projectPath: String) :
     WorkbenchPage("assets-result", "quallens.assets-result-scroll") {
     private val summary = QualityText("", 13f, true).apply { name = "quallens.assets-summary"; foreground = WorkbenchStyles.text }
     private val meta = QualityText("", 10.5f).apply { name = "quallens.assets-meta"; foreground = WorkbenchStyles.tertiary }
-    private val preview = PosterBoardView().apply { name = "quallens.assets-preview" }
+    private val preview = PosterBoardView(projectPath).apply { name = "quallens.assets-preview" }
     private val empty = WorkbenchStyles.emptyState("image", WorkbenchKit.text("等待发布素材", "Waiting for release assets"),
         WorkbenchKit.text("生成后会在这里显示海报预览与校验结果。", "Generated poster previews and validation results will appear here."))
     private val content = WorkbenchKit.vertical()
@@ -167,7 +198,7 @@ class AssetsResultPanel(private val export: () -> Unit, private val back: () -> 
 }
 
 /** Swing 原生海报板：展示真实规格、主题与品牌色，不依赖 HTML 渲染能力。 */
-private class PosterBoardView : JComponent() {
+private class PosterBoardView(private val projectPath: String) : JComponent() {
     private var data: JsonObject? = null
     private var measuredWidth = 0
     private var logoSource: String? = null
@@ -188,13 +219,23 @@ private class PosterBoardView : JComponent() {
     private fun validation() = data?.getAsJsonObject("validation")
     private fun accent(): Color = parseColor(spec()?.getAsJsonObject("brand")?.get("accent")?.asString, WorkbenchStyles.accent)
     private fun logo(): java.awt.Image? {
-        val source = spec()?.getAsJsonObject("logo")?.get("dataUri")?.asString ?: return null
-        if (source == logoSource) return logoImage
-        logoSource = source
+        val artifact = data?.getAsJsonArray("artifacts")?.map { it.asJsonObject }
+            ?.firstOrNull { it.get("role")?.asString == "logo" } ?: return null
+        val relative = artifact.get("path")?.asString ?: return null
+        if (relative == logoSource) return logoImage
+        logoSource = relative
         logoImage = runCatching {
-            val payload = source.substringAfter(',', "")
-            if (!source.startsWith("data:image/") || payload.isBlank()) return null
-            ImageIO.read(java.io.ByteArrayInputStream(java.util.Base64.getDecoder().decode(payload)))
+            val root = java.nio.file.Path.of(projectPath).toRealPath()
+            val source = root.resolve(relative).normalize()
+            if (!source.startsWith(root) || java.nio.file.Files.isSymbolicLink(source) ||
+                !java.nio.file.Files.isRegularFile(source)) return null
+            val bytes = java.nio.file.Files.readAllBytes(source)
+            val expected = artifact.get("bytes")?.asLong ?: -1L
+            val hash = artifact.get("contentHash")?.asString.orEmpty()
+            if (bytes.size.toLong() != expected || hash.isBlank() ||
+                java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) } != hash)
+                return null
+            ImageIO.read(java.io.ByteArrayInputStream(bytes))
         }.getOrNull()
         return logoImage
     }
