@@ -35,6 +35,8 @@ export interface AgentOptions {
   tools?: ToolRegistryOptions;
   /** 当前项目的技能启用状态；未提供时不注入技能。 */
   skills?: SkillState;
+  /** CLI 可在进程退出前等待静默记忆提取；IDE 默认后台执行。 */
+  awaitMemoryExtraction?: boolean;
 }
 interface NativeTurn {
   text: string; reasoning: string; calls: ModelToolCall[]; finish: 'stop' | 'tool-calls' | 'length' | 'error';
@@ -50,12 +52,16 @@ export async function runAgent(rawInput: AgentInput, options: AgentOptions): Pro
   // 原生工具调用需要 stream 与声明能力同时成立；否则保持 JSON 决策适配器。
   const native = Boolean(options.model.stream && capabilities?.toolCalling);
   const input = await prepareInput(rawInput);
+  input.contextTokens = capabilities?.contextTokens ?? undefined;
   if (input.images?.length && !capabilities?.inputModalities.includes('image')) throw Error('MODEL_IMAGE_UNSUPPORTED');
   // 技能路由与知识检索都在模型调用前完成，结果作为有界、不可授权的参考上下文。
   const routed = options.skills ? routeSkills(input.prompt, options.skills) : [];
   const skill = routed.length ? await buildSkillContext(routed, options.knowledge) : { text: '', used: [], missing: [] };
   input.skillSelections = skill.used.map(item => ({ id: item.id, name: item.name, score: item.score, reasons: item.reasons }));
-  if (skill.text) input.skillContext = skill.text;
+  if (skill.text) input.skillContext = skill.text.slice(0, (capabilities?.contextTokens ?? 65536) <= 8192 ? 1600 : 5000);
+  if ((capabilities?.contextTokens ?? 65536) <= 8192 && input.knowledgeContext)
+    input.knowledgeContext.hits = input.knowledgeContext.hits.slice(0, 2)
+      .map(hit => ({ ...hit, excerpt: hit.excerpt.slice(0, 600) }));
   if (!input.design) {
     const plan = planKnowledge(input.prompt);
     if (plan) {

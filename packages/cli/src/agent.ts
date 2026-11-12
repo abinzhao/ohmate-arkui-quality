@@ -69,7 +69,7 @@ export async function agentCommand(command: Command, host: CliHost, io: CliIO, t
   output.event('running', 'context', { preparing: true });
   const run = host.app.runtime.run(output.identity, { projectRoot: host.root, prompt,
     product: config.selection.product || undefined, ...(images.length ? { images } : {}) }, {
-    model: driver, modelSnapshot: snapshot, knowledge, signal: io.signal,
+    model: driver, modelSnapshot: snapshot, knowledge, signal: io.signal, awaitMemoryExtraction: true,
     onAccepted: identity => output.event('running', 'context',
       { agentEvent: { phase: 'turn-accepted', identity } }),
     onDelta: (kind, text, turn) => output.event('running', kind === 'reasoning' ? 'reasoning' : 'model',

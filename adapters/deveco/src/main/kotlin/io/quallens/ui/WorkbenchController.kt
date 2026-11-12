@@ -338,6 +338,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun probeModel(provider: com.google.gson.JsonObject): CompletableFuture<com.google.gson.JsonObject> = service.probeModel(provider)
     fun skills(): CompletableFuture<com.google.gson.JsonObject> = service.skills()
     fun applySkills(payload: com.google.gson.JsonObject): CompletableFuture<com.google.gson.JsonObject> = service.applySkills(payload)
+    fun undoMemory(): CompletableFuture<com.google.gson.JsonObject> = service.undoLastAutoMemory()
     private fun leaveSettings(): Boolean {
         if (panel.page != "settings" || !panel.preferences.dirty()) return true
         val choice = JOptionPane.showOptionDialog(panel, WorkbenchText.text("当前工程设置尚未保存", "Project settings have unsaved changes"),

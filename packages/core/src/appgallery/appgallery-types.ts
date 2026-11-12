@@ -45,6 +45,7 @@ export interface AppGalleryAnalysisInput {
   icons?: { app?: AppGalleryIcon; submission?: AppGalleryIcon; recent: AppGalleryIcon[] };
   permissionDefinitions?: unknown; permissionHash?: string; referenceDate?: string;
   modelPolicy?: 'none' | 'optional' | 'required'; modelTransport?: AppGalleryModelTransport;
+  userContext?: { memory?: string; rules?: string };
   scanScope?: AppGalleryScanScope; artifact?: AppGalleryArtifact;
   limits?: { maxFiles?: number; maxBytes?: number; maxFindings?: number; maxScreenshots?: number };
   signal?: AbortSignal;

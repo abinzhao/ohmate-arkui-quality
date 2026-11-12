@@ -56,7 +56,7 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
             profile?.get("product")?.asString,
             profile?.getAsJsonArray("devices")?.joinToString(" · ") { it.asString },
             WorkbenchKit.text("${profile?.getAsJsonArray("pages")?.size() ?: 0} 个页面", "${profile?.getAsJsonArray("pages")?.size() ?: 0} pages"),
-            WorkbenchKit.text("${audit?.getAsJsonArray("groups")?.size() ?: audit?.getAsJsonArray("findings")?.size() ?: 0} 组问题", "${audit?.getAsJsonArray("groups")?.size() ?: audit?.getAsJsonArray("findings")?.size() ?: 0} issue groups")
+            WorkbenchKit.text("${audit?.getAsJsonArray("groups")?.size() ?: audit?.getAsJsonArray("findings")?.size() ?: 0} 问题组", "${audit?.getAsJsonArray("groups")?.size() ?: audit?.getAsJsonArray("findings")?.size() ?: 0} issue groups")
         ).joinToString(" · ")
         previewButton.isEnabled = currentRun != null
         content.removeAll()

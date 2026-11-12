@@ -1,6 +1,8 @@
 import { CORE_VERSION, stableHash } from '@quallens/contracts';
 import { ConfigStore } from './storage/config.js';
 import { ProjectMemory } from './memory/project.js';
+import { readGlobalStyle, projectStore, parseMemoryMarkdown } from './memory/store.js';
+import { DEFAULT_GLOBAL_MEMORY } from './memory/default-global-memory.js';
 import { DEFAULT_GLOBAL_RULES, DEFAULT_GLOBAL_RULES_NAME } from './memory/default-rules.js';
 import type { ToolRegistry } from './tools/registry.js';
 
@@ -33,6 +35,12 @@ export async function configurationRequest(root: string, payload: Record<string,
   const store = new ConfigStore(root);
   const config = payload.operation === 'config.read' ? await store.read() :
     await store.update(payload.expectedRevision as number, payload.config);
+  if (payload.operation === 'config.update') {
+    const document = await projectStore(root).read();
+    await projectStore(root).write(parseMemoryMarkdown(config.memory.text, 'project'), document.meta?.revision ?? 0);
+  }
   const { userContext: _text, ...memory } = await new ProjectMemory(root).resolve([], config);
-  return { config, memory };
+  const globalMemory = await readGlobalStyle(undefined, DEFAULT_GLOBAL_MEMORY);
+  const projectMemory = await projectStore(root).read();
+  return { config, memory, globalMemory, projectMemory };
 }

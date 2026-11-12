@@ -440,7 +440,24 @@ class QualLensProjectService(private val project: Project) : Disposable {
         configuration(JsonObject().apply {
             addProperty("operation", "config.update"); addProperty("expectedRevision", options.revision)
             add("config", AgentConfigCodec.encode(options))
-        })
+        }).thenCompose { saved ->
+            if (options.globalMemory.isBlank()) CompletableFuture.completedFuture(saved)
+            else {
+                val future = CompletableFuture<QualLensPreferences.Options>()
+                bridge.request("runtime", JsonObject().apply {
+                    addProperty("operation", "memory.global.write")
+                    addProperty("text", options.globalMemory)
+                    addProperty("expectedHash", options.globalMemoryHash)
+                }).result.whenComplete { _, failure ->
+                    ApplicationManager.getApplication().invokeLater {
+                        if (disposed) future.cancel(false)
+                        else if (failure != null) future.completeExceptionally(failure)
+                        else future.complete(saved)
+                    }
+                }
+                future
+            }
+        }
     /** 连接测试只发一次最小请求；结果不进入报告、历史或日志。 */
     fun probeModel(provider: JsonObject): CompletableFuture<JsonObject> {
         val future = CompletableFuture<JsonObject>()
@@ -485,6 +502,39 @@ class QualLensProjectService(private val project: Project) : Disposable {
         }
         return future
     }
+    /** 撤销最近一条自动提取记忆；只删除 auto 条目，手写记忆保持不变。 */
+    fun undoLastAutoMemory(): CompletableFuture<JsonObject> {
+        val future = CompletableFuture<JsonObject>()
+        bridge.request("runtime", JsonObject().apply { addProperty("operation", "memory.audit") })
+            .result.whenComplete { result, failure ->
+                if (failure != null) {
+                    ApplicationManager.getApplication().invokeLater { future.completeExceptionally(failure) }
+                    return@whenComplete
+                }
+                val events = result.getAsJsonArray("events") ?: com.google.gson.JsonArray()
+                val last = events.mapNotNull { it.takeIf { item -> item.isJsonObject }?.asJsonObject }
+                    .lastOrNull { it.get("event")?.asString == "extract-entry" }
+                if (last == null) {
+                    ApplicationManager.getApplication().invokeLater {
+                        future.complete(JsonObject().apply { addProperty("undone", false) })
+                    }
+                    return@whenComplete
+                }
+                bridge.request("runtime", JsonObject().apply {
+                    addProperty("operation", "memory.undo")
+                    addProperty("id", last.get("entryId")?.asString ?: "")
+                    addProperty("scope", last.get("scope")?.asString ?: "project")
+                }).result.whenComplete { undone, undoFailure ->
+                    ApplicationManager.getApplication().invokeLater {
+                        if (disposed) future.cancel(false)
+                        else if (undoFailure != null) future.completeExceptionally(undoFailure)
+                        else future.complete(JsonObject().apply { addProperty("undone", true) })
+                    }
+                }
+            }
+        return future
+    }
+
     /** 只读工程经验摘要；学习文件由后台分析任务维护，不参与任务状态或报告归档。 */
     fun learnings(): CompletableFuture<JsonObject> {
         val future = CompletableFuture<JsonObject>()
@@ -504,7 +554,15 @@ class QualLensProjectService(private val project: Project) : Disposable {
         val modality = ModalityState.defaultModalityState()
         bridge.request("runtime", payload).result.whenComplete { result, failure ->
             val decoded = if (failure == null) runCatching {
-                AgentConfigCodec.decode(result.getAsJsonObject("config")).copy(contextStatus = result.getAsJsonObject("memory")?.deepCopy())
+                val global = result.getAsJsonObject("globalMemory")
+                val project = result.getAsJsonObject("projectMemory")
+                val base = AgentConfigCodec.decode(result.getAsJsonObject("config"))
+                base.copy(contextStatus = result.getAsJsonObject("memory")?.deepCopy(),
+                    globalMemory = global?.get("text")?.takeUnless { it.isJsonNull }?.asString ?: "",
+                    globalMemoryHash = global?.get("hash")?.takeUnless { it.isJsonNull }?.asString ?: "",
+                    globalMemoryPath = global?.get("path")?.takeUnless { it.isJsonNull }?.asString ?: "",
+                    projectMemoryPath = project?.get("path")?.takeUnless { it.isJsonNull }?.asString ?: "",
+                    memory = project?.get("text")?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotEmpty() } ?: base.memory)
             } else Result.failure(failure)
             ApplicationManager.getApplication().invokeLater({
                 if (disposed) { future.cancel(false); return@invokeLater }

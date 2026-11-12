@@ -26,7 +26,10 @@ class QualLensPreferences {
                        var activeModelId: String = "", var memory: String = "",
                        var globalRules: MutableList<RuleOptions> = mutableListOf(),
                        var rules: MutableList<RuleOptions> = mutableListOf(),
-                       var memoryEnabled: Boolean = false,
+                       var memoryEnabled: Boolean = true,
+                       var globalMemory: String = "", var globalMemoryPath: String = "", var globalMemoryHash: String = "", var globalMemoryEnabled: Boolean = true,
+                       var projectMemoryPath: String = "", var autoExtract: Boolean = true,
+                       var memoryBudget: String = "standard", var memoryMigrationNotice: Boolean = false,
                        var rulesLength: String = "full",
                        var buildMode: String = "debug", var debugKitRequest: String = "auto",
                        var revision: Long = 0, var shared: JsonObject? = null, var contextStatus: JsonObject? = null) {
@@ -71,8 +74,11 @@ class QualLensPreferences {
             require(options.cliPath.isEmpty() || Path.of(options.cliPath).isAbsolute && !options.cliPath.contains('\u0000')) {
                 "DevEco CLI 请填写绝对路径或留空自动发现"
             }
-            require(options.memory.toByteArray(Charsets.UTF_8).size <= 16384) { "记忆最多 16 KiB" }
-            require(!options.memory.contains('\u0000')) { "记忆含无效字符" }
+            require(options.memory.toByteArray(Charsets.UTF_8).size <= 16384) { "项目记忆最多 16 KiB" }
+            require(!options.memory.contains('\u0000')) { "项目记忆含无效字符" }
+            require(options.globalMemory.toByteArray(Charsets.UTF_8).size <= 65536) { "全局记忆最多 64 KiB" }
+            require(!options.globalMemory.contains('\u0000')) { "全局记忆含无效字符" }
+            require(options.memoryBudget in setOf("standard", "compact", "minimal")) { "记忆预算必须是 standard/compact/minimal" }
             validateRules("全局规则", options.globalRules)
             validateRules("工程规则", options.rules)
         }

@@ -49,7 +49,10 @@ function designRules(input: PreparedInput): string {
 输出：单页请求使用 spec（sections 最多 4 节，每节 items 最多 6 个）；只有用户明确要求整套页面时才使用 document（pages 2–6，每页 sections 最多 4 节）。每页给 id、title、pageType、primaryTask、states、componentHints。调用一次 ui-design.generate 后立即结束，不要重复调用。禁止输出设计系统说明、HTML/CSS/JS/SVG 或长段页面代码；最终回答不超过 60 字，只给设计 ID、1 条假设和 1 条下一步，不要复述页面结构、状态或检查项；assumptions 不超过 3 条。`;
 }
 export function initialMessages(input: PreparedInput, tools: ToolRegistry): ModelMessage[] {
-  const catalog = tools.catalog().map(({ id, description, inputSchema }) => ({ id, description, inputSchema }));
+  const compact = input.contextTokens !== undefined && input.contextTokens <= 8192;
+  const catalog = tools.catalog().map(({ id, description, inputSchema }) => compact
+    ? { id, description: description.slice(0, 160) }
+    : { id, description, inputSchema });
   return [{ role: 'system', content: `${AGENT_CORE}${developmentRules(input)}${designRules(input)}\n${DECISION_FORMAT}\n登记工具：${JSON.stringify(catalog)}` },
     ...base(input), goal(input)];
 }

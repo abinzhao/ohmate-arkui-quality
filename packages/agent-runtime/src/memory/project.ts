@@ -7,27 +7,26 @@ import type { ToolRegistry } from '../tools/registry.js';
 import { contextReasons, privateContext, type ContextKind, type ContextMetadata, type ContextSetting } from './metadata.js';
 import { memoryEnvironment } from './environment.js';
 import { evolutionMemory } from '../evolution/active.js';
-import { projectInstructions, type ProjectInstructionFile } from './project-files.js';
 import { projectLearnings, type ProjectLearnings } from './learnings.js';
+import { readGlobalPersonalStyle, readProjectTeamLaw, type GlobalPersonalStyle, type ProjectTeamLaw } from './agents-md.js';
+import { DEFAULT_GLOBAL_MEMORY } from './default-global-memory.js';
 import { clipContext, queryIdentity, type MemoryQuery } from './relevance.js';
+import { homeDirectory, projectStore, globalStylePath, projectMemoryPath } from './store.js';
+import { memoryBudget, type MemoryBudget, type MemoryEntry } from './types.js';
 
-const RULES_BUDGET = 16384;
-const COMPACT_GLOBAL_LIMIT = 2048;
-const COMPACT_PROJECT_LIMIT = 4096;
-/** 按 UTF-8 字节裁剪，避免多字节字符被截断；仅用于注入上下文，不改写已保存原文。 */
-/** 全局与工程规则各自只合并启用条目；效果优先保留完整内容，精简优先限制两段预算。 */
-function composeRules(config: ProjectAgentConfig, projectText: string) {
-  const compact = config.rulesLength === 'compact';
-  const project = clipContext(projectText, compact ? COMPACT_PROJECT_LIMIT : RULES_BUDGET);
-  const globalText = composeRulesText(config.globalRules);
-  const remaining = Math.max(0, RULES_BUDGET - Buffer.byteLength(project) - (project ? 2 : 0));
-  const global = clipContext(globalText, Math.min(remaining, compact ? COMPACT_GLOBAL_LIMIT : RULES_BUDGET));
-  const text = [global, project].filter(Boolean).join('\n\n') || undefined;
-  const usage = (before: string, after: string) => ({ bytes: Buffer.byteLength(after),
-    availableBytes: Buffer.byteLength(before), truncated: Buffer.byteLength(after) < Buffer.byteLength(before) });
-  return { text, usage: { global: usage(globalText, global), project: usage(projectText, project),
-    limitBytes: RULES_BUDGET, usedBytes: Buffer.byteLength(text ?? '') } };
-}
+const TEAM_LAW_LIMIT = 12 * 1024;
+const PERSONAL_LIMIT = 4 * 1024;
+const RULES_LIMIT = TEAM_LAW_LIMIT + PERSONAL_LIMIT;
+const REFERENCE_LIMIT = 16 * 1024;
+const COMPACT_TEAM_LIMIT = 6 * 1024;
+const COMPACT_PERSONAL_LIMIT = 2 * 1024;
+const COMPACT_REFERENCE_LIMIT = 8 * 1024;
+const MINIMAL_TEAM_LIMIT = 4 * 1024;
+const MINIMAL_PERSONAL_LIMIT = 1024;
+const MINIMAL_REFERENCE_LIMIT = 4 * 1024;
+const TINY_TEAM_LIMIT = 4 * 1024;
+const TINY_PERSONAL_LIMIT = 1024;
+const TINY_REFERENCE_LIMIT = 2 * 1024;
 
 export interface ContextView {
   metadata: ContextMetadata | null; enabled: boolean; injected: boolean;
@@ -35,90 +34,162 @@ export interface ContextView {
 }
 export interface MemorySnapshot {
   identity: string; configRevision: number; contexts: Record<ContextKind, ContextView>;
-  projectFiles: { files: (ProjectInstructionFile & { injected: boolean })[]; injected: boolean; truncated: boolean };
+  global: GlobalPersonalStyle & { injected: boolean };
+  teamLaw: ProjectTeamLaw & { injected: boolean };
+  personalStyle: { text: string; injected: boolean; truncated: boolean; usedDefault: boolean };
+  projectKnowledge: { path: string; entries: MemoryEntry[]; text: string; injected: boolean; truncated: boolean; legacy: boolean };
+  projectFiles: { files: { path: string; hash: string; bytes: number; injected: boolean }[]; injected: boolean; truncated: boolean };
   learnings: ProjectLearnings & { injected: boolean };
   evolution?: Awaited<ReturnType<typeof evolutionMemory>>['snapshot'];
-  budget: { limitBytes: number; usedBytes: number; truncated: boolean;
-    segments: { kind: string; bytes: number; availableBytes: number; truncated: boolean }[] };
+  budget: { limitBytes: number; usedBytes: number; truncated: boolean; tier: MemoryBudget['tier'];
+    totalLimitBytes: number; segments: { kind: string; bytes: number; availableBytes: number; truncated: boolean }[] };
   queryHash: string;
-  rulesUsage: ReturnType<typeof composeRules>['usage'];
+  rulesUsage: { limitBytes: number; usedBytes: number; teamLaw: Usage; personal: Usage; project: Usage; global: Usage };
+  autoExtract: boolean;
+  migrationNotice: boolean;
+  paths: { global: string; project: string };
 }
-export interface MemoryReviewPlan {
-  identity: string; kind: ContextKind; revision: number; scope: string; environmentHash: string;
-  sourceHashes: Record<string, string>; before: { text: string; metadata: ContextMetadata | null };
+interface Usage { bytes: number; availableBytes: number; truncated: boolean }
+
+/** 规则层：团队法则优先，其次个人风格；产品默认指导最后。 */
+function composeRules(config: ProjectAgentConfig, teamLawText: string, personalText: string, tier: MemoryBudget['tier']) {
+  const teamLimit = tier === 'tiny' ? TINY_TEAM_LIMIT : tier === 'minimal' ? MINIMAL_TEAM_LIMIT :
+    tier === 'compact' ? COMPACT_TEAM_LIMIT : TEAM_LAW_LIMIT;
+  const personalLimit = tier === 'tiny' ? TINY_PERSONAL_LIMIT : tier === 'minimal' ? MINIMAL_PERSONAL_LIMIT :
+    tier === 'compact' ? COMPACT_PERSONAL_LIMIT : PERSONAL_LIMIT;
+  const rulesLimit = teamLimit + personalLimit;
+  const projectRules = composeRulesText(config.rules);
+  const globalRules = composeRulesText(config.globalRules);
+  const teamAvailable = [projectRules, teamLawText].filter(Boolean).join('\n\n');
+  const personalAvailable = [globalRules, personalText].filter(Boolean).join('\n\n');
+  const team = clipContext(teamAvailable, teamLimit);
+  const personal = clipContext(personalAvailable, Math.max(0,
+    Math.min(personalLimit, rulesLimit - Buffer.byteLength(team) - (team ? 2 : 0))));
+  const text = [team, personal].filter(Boolean).join('\n\n') || undefined;
+  const usage = (before: string, after: string): Usage => ({ bytes: Buffer.byteLength(after),
+    availableBytes: Buffer.byteLength(before), truncated: Buffer.byteLength(after) < Buffer.byteLength(before) });
+  return { text, usage: { limitBytes: rulesLimit, usedBytes: Buffer.byteLength(text ?? ''),
+    teamLaw: usage(teamAvailable, team), personal: usage(personalAvailable, personal),
+    project: usage(projectRules, clipContext(projectRules, teamLimit)), global: usage(globalRules, clipContext(globalRules, personalLimit)) } };
 }
+
 /** Single context policy for IDE, CLI and future adapters. No model can edit this store. */
 export class ProjectMemory {
-  constructor(readonly root: string) {}
+  constructor(readonly root: string, readonly home = homeDirectory()) {}
+
   async resolve(snapshots: TextSnapshot[] = [], acceptedConfig?: ProjectAgentConfig, query?: MemoryQuery): Promise<MemorySnapshot & { userContext: { memory?: string; rules?: string } }> {
     const config = acceptedConfig ?? await new ConfigStore(this.root).read();
     const files = [...new Set((['memory', 'rules'] as const).flatMap(key => Object.keys(config[key].metadata?.sourceHashes ?? {})))];
     const environment = await memoryEnvironment(this.root, config, files, snapshots);
-    const userContext: { memory?: string; rules?: string } = {};
-    const view = (key: ContextKind): ContextView => {
-      const group = key === 'rules' ? config.rules : null;
-      const value: ContextSetting = group
-        ? { text: composeRulesText(group), enabled: group.entries.some(entry => entry.enabled && entry.text), metadata: group.metadata }
-        : config.memory;
-      const reasons = contextReasons(value, environment), hasText = group ? group.entries.some(entry => entry.text) : Boolean(value.text);
-      const status = !hasText ? 'empty' : !value.enabled ? 'disabled' : reasons.length ? 'needs-review' : 'active';
-      if (status === 'active') userContext[key] = redact(value.text);
-      return { metadata: value.metadata ?? null, enabled: value.enabled, status, reasons, injected: status === 'active' };
-    };
-    const contexts = { memory: view('memory'), rules: view('rules') };
-    // 规则上下文由全局规则与工程规则共同组成；工程规则停用或待复核时仍可注入全局部分。
-    delete userContext.rules;
-    const rules = contexts.rules.status === 'active' ? redact(composeRulesText(config.rules)) : '';
-    const composed = composeRules(config, rules);
-    if (composed.text) userContext.rules = composed.text;
-    // 对齐成熟 Agent 产品：工程约定文件与本地历史经验都进入参考上下文，
-    // 但只作为数据，不授予权限，也不替换确定性扫描结论。
-    const instructions = await projectInstructions(this.root);
-    const learned = await projectLearnings(this.root, query, snapshots);
+    const tier: MemoryBudget['tier'] = query?.contextTokens !== undefined && query.contextTokens <= 8 * 1024 ? 'tiny' :
+      query?.contextTokens !== undefined && query.contextTokens <= 16 * 1024 ? 'minimal' :
+      query?.contextTokens !== undefined && query.contextTokens <= 32 * 1024 ? 'compact' : config.memoryConfig.budget;
+    const budget = memoryBudget(tier);
+
+    const currentFile = query?.files?.[0];
+    const referenceLimit = tier === 'tiny' ? TINY_REFERENCE_LIMIT : tier === 'minimal' ? MINIMAL_REFERENCE_LIMIT :
+      tier === 'compact' ? COMPACT_REFERENCE_LIMIT : REFERENCE_LIMIT;
+    const rulesLimit = tier === 'tiny' ? TINY_TEAM_LIMIT + TINY_PERSONAL_LIMIT :
+      tier === 'minimal' ? MINIMAL_TEAM_LIMIT + MINIMAL_PERSONAL_LIMIT :
+        tier === 'compact' ? COMPACT_TEAM_LIMIT + COMPACT_PERSONAL_LIMIT : RULES_LIMIT;
+    const emptyTeam: ProjectTeamLaw = { teamLawText: '', guidanceText: '', files: [], truncated: false };
+    const emptyGlobal: GlobalPersonalStyle = { text: '', files: [], truncated: false, usedDefault: false };
+    const team = rulesLimit === 0 ? emptyTeam : await readProjectTeamLaw(this.root, currentFile);
+    const global = rulesLimit > 0 && config.memoryConfig.globalMemory
+      ? await readGlobalPersonalStyle(this.home, DEFAULT_GLOBAL_MEMORY) : emptyGlobal;
+    const personalText = privateContext(global.text) ? '' : global.text;
+    const rules = rulesLimit === 0 ? { text: undefined, usage: { limitBytes: 0, usedBytes: 0,
+      teamLaw: { bytes: 0, availableBytes: 0, truncated: false }, personal: { bytes: 0, availableBytes: 0, truncated: false },
+      project: { bytes: 0, availableBytes: 0, truncated: false }, global: { bytes: 0, availableBytes: 0, truncated: false } } }
+      : composeRules(config, team.teamLawText + (team.guidanceText ? `\n\n${team.guidanceText}` : ''), personalText, tier);
+
+    const projectDoc = referenceLimit === 0
+      ? { path: projectMemoryPath(this.root), text: '', entries: [], meta: null, exists: false, truncated: false }
+      : await projectStore(this.root).read();
+    const useLegacy = referenceLimit > 0 && (!projectDoc.exists || projectDoc.entries.length === 0) && Boolean(config.memory.text);
+    const legacy = useLegacy;
+    const projectText = useLegacy ? config.memory.text : projectDoc.exists ? projectDoc.text : '';
+    const projectEntries = useLegacy ? [] : projectDoc.exists ? projectDoc.entries : [];
+    const emptyLearnings: ProjectLearnings = { schemaVersion: 2, runs: 0, updatedAt: '', rules: [], files: [], sources: [],
+      selection: { queryHash: queryIdentity(query), selected: [], skipped: 0, truncated: false } };
+    const learned = referenceLimit === 0 ? emptyLearnings : await projectLearnings(this.root, query, snapshots);
+    const emptyEvolution = { blocks: [], snapshot: { revision: -1, enabled: false, unavailable: false, candidates: [],
+      matches: [], queryHash: queryIdentity(query), identity: stableHash({ skipped: true }) } };
+    const evolution = referenceLimit === 0 ? emptyEvolution : await evolutionMemory(this.root, config, snapshots, query);
     const segments: MemorySnapshot['budget']['segments'] = [];
     let combined = '';
-    const append = (kind: string, text: string, whole = false) => {
+    const append = (kind: string, text: string, whole = false, limit = referenceLimit) => {
       const separator = combined ? '\n\n' : '';
-      const remaining = Math.max(0, 16384 - Buffer.byteLength(combined + separator));
+      const remaining = Math.max(0, limit - Buffer.byteLength(combined + separator));
       const body = whole && Buffer.byteLength(text) > remaining ? '' : clipContext(text, remaining);
       const bytes = Buffer.byteLength(body), availableBytes = Buffer.byteLength(text);
       segments.push({ kind, bytes, availableBytes, truncated: bytes < availableBytes });
       if (body) combined += separator + body;
       return body;
     };
-    append('memory', userContext.memory ?? '');
-    const instructionText = append('project-files', instructions.text ?? '');
-    const learnedText = append('learnings', learned.text ?? '', true);
-    const evolution = await evolutionMemory(this.root, config, snapshots, query);
-    for (const block of evolution.blocks) if (!append(`candidate:${block.id}`, block.text, true)) {
+    const memoryReasons = config.memory.metadata ? contextReasons(config.memory, environment) :
+      (privateContext(config.memory.text) || privateContext(projectText) ? ['private'] : []);
+    const memoryReady = config.memory.enabled && !memoryReasons.length;
+    const knowledgeText = memoryReady ? append('project-knowledge', projectText) : '';
+    const learnedText = memoryReady ? append('learnings', learned.text ?? '', true) : '';
+    if (memoryReady) for (const block of evolution.blocks) if (!append(`candidate:${block.id}`, block.text, true)) {
       evolution.snapshot.candidates = evolution.snapshot.candidates.filter(c => c.id !== block.id);
       const match = evolution.snapshot.matches.find(m => m.id === block.id);
       if (match) { match.selected = false; match.reason = 'budget'; }
     }
+    const userContext: { memory?: string; rules?: string } = {};
+    if (rules.text) userContext.rules = redact(rules.text);
     if (combined) userContext.memory = combined;
-    else delete userContext.memory;
     evolution.snapshot.identity = stableHash({ ...evolution.snapshot, identity: undefined });
-    const projectFiles = { files: instructions.files.map(file => ({ ...file,
-      injected: instructionText.includes(`## ${file.path}\n`) })), injected: Boolean(instructionText),
-      truncated: instructions.truncated || instructionText.length < (instructions.text?.length ?? 0) };
+
+    const ruleHasText = Boolean(team.teamLawText || composeRulesText(config.rules) || personalText || composeRulesText(config.globalRules));
+    const ruleReasons = config.rules.metadata ? contextReasons({ text: composeRulesText(config.rules), enabled: true,
+      metadata: config.rules.metadata }, environment) : [];
+    const ruleStatus: ContextView['status'] = !ruleHasText ? 'empty' : ruleReasons.length ? 'needs-review' : 'active';
+    const memoryHasText = Boolean(projectText || learned.text || evolution.blocks.length);
+    const memoryStatus: ContextView['status'] = !memoryHasText ? 'empty' : !config.memory.enabled ? 'disabled' :
+      memoryReasons.length ? 'needs-review' : 'active';
+    const contexts = {
+      memory: { metadata: config.memory.metadata ?? null, enabled: config.memory.enabled, status: memoryStatus,
+        reasons: memoryReasons, injected: memoryStatus === 'active' && Boolean(userContext.memory) },
+      rules: { metadata: config.rules.metadata ?? null, enabled: true, status: ruleStatus,
+        reasons: ruleReasons, injected: ruleStatus === 'active' && Boolean(userContext.rules) }
+    };
+
+    const projectFiles = { files: team.files.map(file => ({ ...file,
+      injected: rules.text?.includes(`## ${file.path}\n`) ?? false })), injected: Boolean(team.teamLawText || team.guidanceText),
+      truncated: team.truncated };
     const learnings = { ...learned, injected: Boolean(learnedText),
       selection: { ...learned.selection, selected: learnedText ? learned.selection.selected : [],
         skipped: learnedText ? learned.selection.skipped : learned.sources.length,
         truncated: learned.selection.truncated || Boolean(learned.text && !learnedText) } };
-    const budget = { limitBytes: 16384, usedBytes: Buffer.byteLength(combined),
-      truncated: segments.some(s => s.truncated), segments };
-    return { configRevision: config.revision, contexts, userContext, projectFiles, learnings,
-      evolution: evolution.snapshot, budget, queryHash: queryIdentity(query), rulesUsage: composed.usage,
-      identity: stableHash({ configRevision: config.revision, contexts, environment, userContext,
-        projectFiles, rulesUsage: composed.usage,
-        learnings, budget, queryHash: queryIdentity(query),
-        evolution: evolution.snapshot }) };
+    const usedBytes = Buffer.byteLength(combined);
+    const identity = stableHash({ configRevision: config.revision, contexts, environment, userContext,
+      teamLaw: team.teamLawText, global: global.text, projectFiles, rulesUsage: rules.usage, learnings, budget: {
+        limitBytes: referenceLimit, usedBytes, truncated: segments.some(s => s.truncated), segments
+      }, queryHash: queryIdentity(query), evolution: evolution.snapshot });
+    return {
+      configRevision: config.revision, contexts, userContext,
+      global: { ...global, injected: Boolean(global.text) && config.memoryConfig.globalMemory },
+      teamLaw: { ...team, injected: Boolean(team.teamLawText) },
+      personalStyle: { text: personalText, injected: Boolean(personalText), truncated: global.truncated, usedDefault: global.usedDefault },
+      projectKnowledge: { path: projectMemoryPath(this.root), entries: projectEntries, text: projectText,
+        injected: Boolean(knowledgeText), truncated: projectDoc.truncated || knowledgeText.length < projectText.length, legacy },
+      projectFiles, learnings, evolution: evolution.snapshot,
+      budget: { limitBytes: referenceLimit, usedBytes, truncated: segments.some(s => s.truncated),
+        tier: budget.tier, totalLimitBytes: budget.totalBytes, segments },
+      queryHash: queryIdentity(query), rulesUsage: rules.usage,
+      autoExtract: config.memoryConfig.autoExtract, migrationNotice: config.memoryConfig.migrationNotice,
+      paths: { global: globalStylePath(this.home), project: projectMemoryPath(this.root) }, identity
+    };
   }
+
   async review(kind: ContextKind, revision: number, files?: string[]) {
     if (!['memory', 'rules'].includes(kind)) throw Error('CONTEXT_KIND');
     const config = await new ConfigStore(this.root).read();
     return new ConfigStore(this.root).reviewContext(kind, revision, files ?? Object.keys(config[kind].metadata?.sourceHashes ?? {}));
   }
+
   async previewReview(kind: ContextKind, revision?: number, files?: string[]): Promise<MemoryReviewPlan> {
     if (!['memory', 'rules'].includes(kind)) throw Error('CONTEXT_KIND');
     const config = await new ConfigStore(this.root).read();
@@ -133,6 +204,7 @@ export class ProjectMemory {
       sourceHashes: environment.sourceHashes, before: { text: current.text, metadata: current.metadata ?? null } };
     return { ...body, identity: stableHash(body) };
   }
+
   async registerReview(registry: ToolRegistry, raw: MemoryReviewPlan): Promise<string> {
     const plan = structuredClone(raw), { identity, ...body } = plan, root = await fs.realpath(this.root);
     if (stableHash(body) !== identity || contentHash(root) !== plan.scope) throw Error('MEMORY_STALE');
@@ -153,4 +225,9 @@ export class ProjectMemory {
       executableHash: stableHash({ version: CORE_VERSION, plan: plan.identity }), verify });
     return 'memory.review';
   }
+}
+
+export interface MemoryReviewPlan {
+  identity: string; kind: ContextKind; revision: number; scope: string; environmentHash: string;
+  sourceHashes: Record<string, string>; before: { text: string; metadata: ContextMetadata | null };
 }

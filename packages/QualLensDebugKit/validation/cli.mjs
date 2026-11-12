@@ -33,7 +33,8 @@ async function environment() {
   })));
   const children = new Set();
   const launch = args => {
-    const child = spawn(process.execPath, [entry, ...args], { cwd: root, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [entry, ...args], { cwd: root, stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...process.env, QUALLENS_MEMORY_EXTRACTION: 'off' } });
     children.add(child);
     let stdout = '', stderr = '';
     child.stdout.on('data', bytes => { stdout += bytes; });

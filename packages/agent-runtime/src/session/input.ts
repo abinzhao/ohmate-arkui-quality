@@ -27,6 +27,7 @@ export interface AgentInput {
 }
 export interface PreparedInput extends AgentInput {
   history: AgentMessage[]; snapshots: TextSnapshot[]; userContext: { memory?: string; rules?: string };
+  contextTokens?: number;
 }
 /** 在首个异步边界之前复制输入，避免宿主后续编辑改变已经接受的 Turn。 */
 export async function prepareInput(input: AgentInput): Promise<PreparedInput> {

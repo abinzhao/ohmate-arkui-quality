@@ -21,7 +21,8 @@ test('real stdio Bridge2 shares config revisions and rejects forged operations',
     await fs.writeFile(path.join(temp, 'knowledge.json.gz'), gzipSync(JSON.stringify({ schemaVersion: '1.0', sources: [
       { paths: ['development.md'], hash: contentHash(sourceText), kind: 'markdown', text: sourceText }
     ] })));
-    child = spawn(process.execPath, [entry], { cwd: temp, stdio: ['pipe', 'pipe', 'pipe'] });
+    child = spawn(process.execPath, [entry], { cwd: temp, stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...process.env, QUALLENS_MEMORY_EXTRACTION: 'off' } });
     const pending = new Map(), buffered = [];
     let buffer = '', approvalDecision;
     child.stdout.on('data', chunk => {
@@ -138,7 +139,7 @@ test('real stdio Bridge2 shares config revisions and rejects forged operations',
       for await (const chunk of request) chunks.push(chunk);
       const payload = JSON.parse(Buffer.concat(chunks).toString());
       const observed = JSON.parse(payload.messages[1].content), candidate = observed.candidates[0];
-      assert.equal(observed.userContext.memory, 'preserve', 'Crash resolves saved context in Runtime');
+      assert.ok(observed.userContext.memory.includes('preserve'), 'Crash resolves saved context in Runtime');
       await fs.writeFile(path.join(temp, 'sample.ts'), source + '\n// changed while model was running');
       response.setHeader('content-type', 'application/json');
       response.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
@@ -196,7 +197,8 @@ test('real Bridge steers an active Agent and emits an ordered stream for IDE and
     // This is a steering protocol test; personal SDK/managed-tool probes can consume its entire deadline.
     // Live tool discovery is covered by the toolchain and displayed-host checks.
     child = spawn(process.execPath, [entry], { cwd: temp, stdio: ['pipe', 'pipe', 'pipe'],
-      env: { HOME: temp, PATH: '', LANG: 'en_US.UTF-8', DEVECO_CLI_STUDIO_PATH: '', DEVECO_CLI_CLT_PATH: '' } });
+      env: { HOME: temp, PATH: '', LANG: 'en_US.UTF-8', DEVECO_CLI_STUDIO_PATH: '', DEVECO_CLI_CLT_PATH: '',
+        QUALLENS_MEMORY_EXTRACTION: 'off' } });
     child.stderr.resume();
     const events = [], waiters = [];
     let buffer = '';

@@ -34,6 +34,10 @@ object AgentConfigCodec {
             activeModelId = config.get("activeModelId").asString,
             memory = config.getAsJsonObject("memory").get("text").asString,
             memoryEnabled = config.getAsJsonObject("memory").get("enabled").asBoolean,
+            autoExtract = config.getAsJsonObject("memoryConfig")?.get("autoExtract")?.takeUnless { it.isJsonNull }?.asBoolean ?: true,
+            globalMemoryEnabled = config.getAsJsonObject("memoryConfig")?.get("globalMemory")?.takeUnless { it.isJsonNull }?.asBoolean ?: true,
+            memoryBudget = config.getAsJsonObject("memoryConfig")?.get("budget")?.takeUnless { it.isJsonNull }?.asString ?: "standard",
+            memoryMigrationNotice = config.getAsJsonObject("memoryConfig")?.get("migrationNotice")?.takeUnless { it.isJsonNull }?.asBoolean ?: false,
             globalRules = ruleEntries(config.getAsJsonObject("globalRules")),
             rules = ruleEntries(config.getAsJsonObject("rules")),
             rulesLength = config.get("rulesLength")?.asString ?: "full",
@@ -66,6 +70,10 @@ object AgentConfigCodec {
             addProperty("buildMode", options.buildMode); addProperty("debugKitRequest", options.debugKitRequest)
         }
         config.getAsJsonObject("memory").apply { addProperty("text", options.memory); addProperty("enabled", options.memoryEnabled) }
+        config.add("memoryConfig", JsonObject().apply {
+            addProperty("autoExtract", options.autoExtract); addProperty("budget", options.memoryBudget)
+            addProperty("globalMemory", options.globalMemoryEnabled); addProperty("migrationNotice", options.memoryMigrationNotice)
+        })
         config.add("globalRules", ruleGroup(options.globalRules, config.getAsJsonObject("globalRules")))
         config.add("rules", ruleGroup(options.rules, config.getAsJsonObject("rules")))
         return config

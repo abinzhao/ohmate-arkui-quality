@@ -15,12 +15,13 @@ export type RulesLength = 'full' | 'compact';
 /** 规则条目是独立可编辑单元；启用与停用只影响注入，不改写原文。 */
 export interface RuleEntry { id: string; title: string; text: string; enabled: boolean; builtin?: boolean }
 export interface RuleGroup { entries: RuleEntry[]; metadata?: import('../memory/metadata.js').ContextMetadata }
+export interface MemorySettings { autoExtract: boolean; budget: 'standard' | 'compact' | 'minimal'; globalMemory: boolean; migrationNotice: boolean }
 /** 已下线能力的旧配置只保留原值供回退核验，不参与校验、注入或任何执行路径。 */
 export type RetiredFields = Partial<Record<'enabledSkills' | 'enabledMcpServers' | 'enabledExtensions', unknown>>;
 export const RETIRED_FIELDS = ['enabledSkills', 'enabledMcpServers', 'enabledExtensions'] as const;
 export interface ProjectAgentConfig {
   schemaVersion: 2; revision: number; models: ModelEntry[]; activeModelId: string;
-  memory: ContextSetting; globalRules: RuleGroup; rules: RuleGroup; tools: { nodePath: string; cliPath: string };
+  memory: ContextSetting; memoryConfig: MemorySettings; globalRules: RuleGroup; rules: RuleGroup; tools: { nodePath: string; cliPath: string };
   rulesLength: RulesLength;
   selection: { automatic: boolean; product: string; buildMode: 'debug' | 'release'; debugKitRequest: 'auto' | 'on' | 'off' };
   migration?: { source: 'idea/quallens.xml'; contentHash: string };
@@ -34,7 +35,8 @@ export function defaultGlobalEntry(): RuleEntry {
   return { id: 'global-default', title: 'HarmonyOS 默认规则', text: DEFAULT_GLOBAL_RULES, enabled: true, builtin: true };
 }
 export function defaultConfig(): ProjectAgentConfig {
-  return { schemaVersion: 2, revision: 0, models: [], activeModelId: '', memory: { text: '', enabled: false },
+  return { schemaVersion: 2, revision: 0, models: [], activeModelId: '', memory: { text: '', enabled: true },
+    memoryConfig: { autoExtract: true, budget: 'standard', globalMemory: true, migrationNotice: false },
     globalRules: { entries: [defaultGlobalEntry()] }, rules: { entries: [] },
     tools: { nodePath: '', cliPath: '' }, rulesLength: 'full',
     selection: { automatic: true, product: '', buildMode: 'debug', debugKitRequest: 'auto' } };
@@ -63,6 +65,15 @@ function context(value: unknown): ContextSetting {
   if (typeof v.enabled !== 'boolean') throw Error('CONFIG_ENABLED');
   return { text: text(v.text, 16384), enabled: v.enabled,
     ...(v.metadata !== undefined ? { metadata: validateContextMetadata(v.metadata) } : {}) };
+}
+function memorySettings(value: unknown): MemorySettings {
+  if (value === undefined) return { autoExtract: true, budget: 'standard', globalMemory: true, migrationNotice: false };
+  const v = exact(value, ['autoExtract', 'budget', 'globalMemory', 'migrationNotice']);
+  if (typeof v.autoExtract !== 'boolean' || typeof v.globalMemory !== 'boolean' ||
+    typeof v.migrationNotice !== 'boolean' || !['standard', 'compact', 'minimal'].includes(String(v.budget)))
+    throw Error('CONFIG_MEMORY');
+  return { autoExtract: v.autoExtract, budget: v.budget as MemorySettings['budget'],
+    globalMemory: v.globalMemory, migrationNotice: v.migrationNotice };
 }
 function ruleEntry(value: unknown): RuleEntry {
   const v = exact(value, ['id', 'title', 'text', 'enabled', 'builtin']);
@@ -111,7 +122,7 @@ export function validateConfig(value: unknown): ProjectAgentConfig {
   const carried: Record<string, unknown> = {};
   for (const key of RETIRED_FIELDS) if (Object.prototype.hasOwnProperty.call(source, key)) carried[key] = source[key];
   const { enabledSkills: _skills, enabledMcpServers: _mcp, enabledExtensions: _extensions, ...current } = source;
-  const v = exact(current, ['schemaVersion', 'revision', 'models', 'activeModelId', 'memory', 'globalRules', 'rules', 'tools',
+  const v = exact(current, ['schemaVersion', 'revision', 'models', 'activeModelId', 'memory', 'memoryConfig', 'globalRules', 'rules', 'tools',
     'selection', 'rulesLength', 'migration', 'retiredFields']);
   if (v.schemaVersion !== 2 || !Number.isSafeInteger(v.revision) || (v.revision as number) < 0) throw Error('CONFIG_VERSION');
   const rulesLength = v.rulesLength === undefined ? 'full' : v.rulesLength;
@@ -129,7 +140,8 @@ export function validateConfig(value: unknown): ProjectAgentConfig {
   if (typeof selection.automatic !== 'boolean' || !['debug', 'release'].includes(String(selection.buildMode)) ||
     !['auto', 'on', 'off'].includes(String(selection.debugKitRequest))) throw Error('CONFIG_SELECTION');
   const result: ProjectAgentConfig = { schemaVersion: 2, revision: v.revision as number, models, activeModelId,
-    memory: context(v.memory), globalRules: ruleGroup(v.globalRules), rules: ruleGroup(v.rules),
+    memory: context(v.memory), memoryConfig: memorySettings(v.memoryConfig),
+    globalRules: ruleGroup(v.globalRules), rules: ruleGroup(v.rules),
     tools: { nodePath: absolute(tools.nodePath), cliPath: absolute(tools.cliPath) },
     rulesLength: rulesLength as RulesLength,
     selection: { automatic: selection.automatic, product: text(selection.product, 200),
@@ -164,6 +176,7 @@ export function migrateLegacyOptions(value: unknown): ProjectAgentConfig {
   });
   result.activeModelId = selected !== 'trae-cli' && result.models.some(m => m.id === selected) ? selected : '';
   result.memory = { text: v.memory === undefined ? '' : v.memory as string, enabled: v.memoryEnabled === true };
+  if (v.memoryEnabled === false) result.memoryConfig.migrationNotice = true;
   // 新版本 Options 序列化为 RuleOptions 列表；旧文件只有一段 rules 正文。
   // 空列表通常表示旧版本尚未配置全局规则；保留产品内置默认规则。
   if (Array.isArray(v.globalRules) && v.globalRules.length) result.globalRules = { entries: v.globalRules as RuleEntry[] };
@@ -222,11 +235,14 @@ export class ConfigStore {
     // 顶层旧能力字段需要一次性重写为 retiredFields，避免每次读取都重复迁移。
     if (RETIRED_FIELDS.some(key => Object.prototype.hasOwnProperty.call(source, key))) return true;
     if (config.memory.text && !config.memory.metadata) return true;
+    if (source.memoryConfig === undefined) return true;
     if (config.globalRules.entries.some(entry => entry.builtin && entry.id === 'global-default' &&
       entry.text === LEGACY_DEFAULT_GLOBAL_RULES)) return true;
     return Boolean(composeRulesText(config.rules) && !config.rules.metadata);
   }
   private async migrateContext(config: ProjectAgentConfig): Promise<ProjectAgentConfig> {
+    if (config.memory.enabled === false && !config.memoryConfig.migrationNotice)
+      config.memoryConfig = { ...config.memoryConfig, migrationNotice: true };
     config.globalRules = { ...config.globalRules, entries: config.globalRules.entries.map(entry =>
       entry.builtin && entry.id === 'global-default' && entry.text === LEGACY_DEFAULT_GLOBAL_RULES
         ? { ...entry, text: DEFAULT_GLOBAL_RULES } : entry) };

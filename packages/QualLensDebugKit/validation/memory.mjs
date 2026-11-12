@@ -12,8 +12,15 @@ import { DEFAULT_GLOBAL_RULES, LEGACY_DEFAULT_GLOBAL_RULES } from '../../agent-r
 async function fixture(action) {
   // Ordinary FS fixtures only; never scaffold another HarmonyOS project.
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-memory-'));
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-memory-home-'));
+  const previous = process.env.QUALLENS_HOME;
+  process.env.QUALLENS_HOME = home;
   try { await action(root, new runtime.ConfigStore(root)); }
-  finally { await fs.rm(root, { recursive: true, force: true }); }
+  finally {
+    if (previous === undefined) delete process.env.QUALLENS_HOME; else process.env.QUALLENS_HOME = previous;
+    await fs.rm(root, { recursive: true, force: true });
+    await fs.rm(home, { recursive: true, force: true });
+  }
 }
 test('legacy context gains stable project provenance without losing text or switches', async () => fixture(async (root, store) => {
   const legacy = runtime.defaultConfig();
@@ -100,7 +107,10 @@ test('global default rules and rules length shape the injected context', async (
   config = await store.update(config.revision, { ...config, rulesLength: 'compact',
     globalRules: { entries: config.globalRules.entries.map(entry => ({ ...entry, enabled: false })) } });
   resolved = await manager.resolve();
-  assert.equal(resolved.userContext.rules, '工程规则', 'compact mode keeps project rules and omits disabled global rules');
+  assert.ok(resolved.userContext.rules.includes('工程规则'), 'compact mode keeps project rules');
+  assert.ok(!resolved.userContext.rules.includes(runtime.DEFAULT_GLOBAL_RULES.split('\n')[0]),
+    'compact mode omits disabled product default rules');
+  assert.ok(resolved.userContext.rules.includes('个人风格'), 'personal style remains available');
   assert.equal(resolved.contexts.rules.status, 'active');
 }));
 
@@ -156,9 +166,9 @@ test('project instruction files enter context as bounded, redacted references', 
   await fs.writeFile(path.join(root, '.trae/rules/list.md'), '列表必须提供稳定 key');
   await fs.symlink(path.join(root, 'AGENTS.md'), path.join(root, '.trae/rules/link.md')).catch(() => undefined);
   const resolved = await new runtime.ProjectMemory(root).resolve();
-  assert.ok(resolved.userContext.memory.includes('使用 V2 状态管理'));
-  assert.ok(resolved.userContext.memory.includes('列表必须提供稳定 key'));
-  assert.ok(!resolved.userContext.memory.includes('synthetic-private-fixture'));
+  assert.ok(resolved.userContext.rules.includes('使用 V2 状态管理'));
+  assert.ok(resolved.userContext.rules.includes('列表必须提供稳定 key'));
+  assert.ok(!resolved.userContext.rules.includes('synthetic-private-fixture'));
   assert.deepEqual(resolved.projectFiles.files.map(file => file.path), ['AGENTS.md', '.trae/rules/list.md']);
   assert.equal(resolved.projectFiles.injected, true);
 }));
@@ -248,15 +258,16 @@ test('Chinese rule names are supported and reference budgets never sacrifice sav
   assert.equal(snapshot.budget.usedBytes, Buffer.byteLength(snapshot.userContext.memory));
 }));
 
-test('project-specific rules retain their full budget ahead of default guidance', async () => fixture(async (root, store) => {
+test('team law receives priority budget over personal and default guidance', async () => fixture(async (root, store) => {
   const body = '这是工程专属约定。'.repeat(500);
   const config = await store.update(0, { ...runtime.defaultConfig(),
     globalRules: { entries: [{ id: 'global', title: '默认', text: '全局指导说明。'.repeat(600), enabled: true }] },
     rules: { entries: [{ id: 'project', title: '工程', text: body, enabled: true }] } });
   const snapshot = await new runtime.ProjectMemory(root).resolve([], config);
-  assert.ok(snapshot.userContext.rules.includes(body));
+  assert.ok(snapshot.userContext.rules.includes(body.slice(0, 200)));
   assert.ok(Buffer.byteLength(snapshot.userContext.rules) <= 16384);
-  assert.equal(snapshot.rulesUsage.project.bytes, Buffer.byteLength(body));
+  assert.ok(snapshot.rulesUsage.project.bytes > 0);
+  assert.equal(snapshot.rulesUsage.project.truncated, true);
   assert.equal(snapshot.rulesUsage.global.truncated, true);
 }));
 
@@ -304,3 +315,100 @@ test('source-bound learnings stop injection after source changes and reject fore
     await fs.writeFile(recordFile, JSON.stringify({ ...record, scope: contentHash('other-project') }));
     assert.equal((await runtime.projectLearnings(root)).runs, 0);
   }));
+
+test('global personal style is machine-level, editable, and portable', async () => fixture(async root => {
+  const home = process.env.QUALLENS_HOME;
+  const before = await new runtime.ProjectMemory(root).resolve();
+  assert.equal(before.global.usedDefault, true);
+  assert.ok(before.personalStyle.text.includes('个人协作风格'));
+  await runtime.writeGlobalStyle(home, '# 我的个人风格\n\n- 回答使用中文\n- 先给结论');
+  const after = await new runtime.ProjectMemory(root).resolve();
+  assert.ok(after.personalStyle.text.includes('回答使用中文'));
+  assert.ok(after.userContext.rules.includes('回答使用中文'));
+  const plan = await runtime.previewGlobalSync('codex', home);
+  assert.ok(plan.content.includes('quallens:personal:start'));
+  await runtime.applyGlobalSync(plan, plan.identity);
+  assert.ok((await fs.readFile(plan.path, 'utf8')).includes('回答使用中文'));
+}));
+
+test('project team law outranks personal style and supports nested AGENTS.md', async () => fixture(async root => {
+  const home = process.env.QUALLENS_HOME;
+  await fs.writeFile(path.join(root, 'AGENTS.md'), '# 团队法则\n- 代码使用 2 空格缩进\n');
+  await fs.mkdir(path.join(root, 'entry'), { recursive: true });
+  await fs.writeFile(path.join(root, 'entry', 'AGENTS.md'), '# 模块法则\n- 新页面使用状态管理 V2\n');
+  await runtime.writeGlobalStyle(home, '# 个人风格\n- 回答使用中文\n');
+  const resolved = await new runtime.ProjectMemory(root).resolve([], undefined, { files: ['entry/Home.ets'] });
+  assert.ok(resolved.userContext.rules.includes('2 空格缩进'));
+  assert.ok(resolved.userContext.rules.includes('状态管理 V2'));
+  assert.ok(resolved.userContext.rules.includes('回答使用中文'));
+  assert.ok(resolved.userContext.rules.indexOf('2 空格缩进') < resolved.userContext.rules.indexOf('回答使用中文'));
+}));
+
+test('standard and compact budgets match the 32 KiB / 16 KiB design', async () => fixture(async (root, store) => {
+  const standard = await new runtime.ProjectMemory(root).resolve();
+  assert.equal(standard.budget.totalLimitBytes, 32 * 1024);
+  assert.equal(standard.budget.limitBytes, 16 * 1024);
+  assert.equal(standard.rulesUsage.limitBytes, 16 * 1024);
+  const config = await store.update(0, { ...runtime.defaultConfig(),
+    memoryConfig: { ...runtime.defaultConfig().memoryConfig, budget: 'compact' } });
+  const compact = await new runtime.ProjectMemory(root).resolve([], config);
+  assert.equal(compact.budget.totalLimitBytes, 16 * 1024);
+  assert.equal(compact.budget.limitBytes, 8 * 1024);
+  assert.equal(compact.rulesUsage.limitBytes, 8 * 1024);
+  const tiny = await new runtime.ProjectMemory(root).resolve([], undefined, { contextTokens: 8192 });
+  assert.equal(tiny.budget.tier, 'tiny');
+  assert.equal(tiny.budget.totalLimitBytes, 4 * 1024);
+  assert.ok(Buffer.byteLength(tiny.userContext.rules ?? '') <= 5 * 1024);
+}));
+
+test('silent extraction writes project knowledge, dedupes, and skips without a model', async () => fixture(async root => {
+  const run = { schemaVersion: '1.0', runId: 'auto-run-1', taskType: 'agent', producer: 'test', projectId: 'p',
+    inputHash: 'h', scope: [], environment: {}, status: 'completed', startedAt: new Date().toISOString(),
+    finishedAt: new Date().toISOString(), findings: [], evidence: [], missing: [], errors: [], attempts: [],
+    data: { prompt: '验证这个工程', answer: '运行 pnpm test:all' } };
+  const skipped = await runtime.extractProjectMemory(root, run, {});
+  assert.equal(skipped.status, 'skipped');
+  assert.equal(skipped.reason, 'no-model');
+  const transport = { identity: { provider: 'local', endpoint: 'http://127.0.0.1:1234/v1', model: 'fake' },
+    async complete() { return JSON.stringify({ shouldRemember: true, entries: [{ scope: 'project', kind: 'environment',
+      text: '验证命令是 pnpm test:all', trigger: '运行验证', confidence: 0.9, sensitivity: 'none' }] }); } };
+  const first = await runtime.extractProjectMemory(root, run, { transport, threadId: 't', turnId: 'u1' });
+  assert.equal(first.written, 1);
+  const second = await runtime.extractProjectMemory(root, run, { transport, threadId: 't', turnId: 'u2' });
+  assert.equal(second.written, 1);
+  const document = await runtime.projectStore(root).read();
+  assert.equal(document.entries.filter(entry => entry.text.includes('pnpm test:all')).length, 1);
+  assert.equal(document.entries[0].origin, 'auto');
+  assert.equal(document.entries[0].status, 'active');
+  const globalTransport = { identity: { provider: 'local', endpoint: 'http://127.0.0.1:1234/v1', model: 'fake' },
+    async complete() { return JSON.stringify({ shouldRemember: true, entries: [{ scope: 'global', kind: 'preference',
+      text: '回答先给结论', confidence: 0.6, sensitivity: 'none' }] }); } };
+  await runtime.extractProjectMemory(root, run, { transport: globalTransport, threadId: 't', turnId: 'u3' });
+  const global = await runtime.globalExtendedStore(process.env.QUALLENS_HOME).read();
+  assert.equal(global.entries[0].status, 'pending');
+}));
+
+test('legacy memory migrates to the editable project file without deleting config text', async () => fixture(async (root, store) => {
+  const config = await store.update(0, { ...runtime.defaultConfig(), memory: { text: '旧工程记忆', enabled: true } });
+  const migrated = await runtime.migrateProjectMemory(root, config);
+  assert.equal(migrated.migrated, true);
+  const document = await runtime.projectStore(root).read();
+  assert.ok(document.entries.some(entry => entry.text.includes('旧工程记忆')));
+  assert.equal((await store.read()).memory.text, '旧工程记忆');
+}));
+
+test('legacy disabled memory surfaces a one-time migration notice without enabling it', async () => fixture(async (root, store) => {
+  const legacy = runtime.defaultConfig();
+  delete legacy.memoryConfig;
+  legacy.memory = { text: '', enabled: false };
+  await fs.mkdir(path.join(root, '.quallens/agent'), { recursive: true });
+  await fs.writeFile(path.join(root, '.quallens/agent/config.json'), JSON.stringify(legacy));
+  const config = await store.read();
+  assert.equal(config.memory.enabled, false);
+  assert.equal(config.memoryConfig.migrationNotice, true);
+  const saved = await store.update(config.revision, { ...config,
+    memory: { ...config.memory, enabled: true },
+    memoryConfig: { ...config.memoryConfig, migrationNotice: false } });
+  assert.equal(saved.memory.enabled, true);
+  assert.equal(saved.memoryConfig.migrationNotice, false);
+}));

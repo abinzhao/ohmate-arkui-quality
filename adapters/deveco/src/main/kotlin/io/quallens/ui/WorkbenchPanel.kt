@@ -54,7 +54,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         controller::previewDesignArtifact, controller::continueDesign, controller::exportDesignArtifact)
     val preferences = PreferencesPanel(controller::saveSettings, controller::settingsTool,
         controller::probeModel, controller::updateSetting, controller::setDefaultScope, controller::setReportRetention,
-        controller::clearLocalRecords, controller::resetUiSettings, controller::skills, controller::applySkills)
+        controller::clearLocalRecords, controller::resetUiSettings, controller::skills, controller::applySkills, controller::undoMemory)
     val knowledge = KnowledgePanel(controller::runtimeQuery)
     val runtimeTools = RuntimeToolsPanel(controller::runtimeQuery, controller.projectPath)
     val evolution = EvolutionPanel(controller::runtimeQuery)

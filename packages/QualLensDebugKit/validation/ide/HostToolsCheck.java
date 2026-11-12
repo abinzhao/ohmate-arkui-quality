@@ -785,6 +785,7 @@ public class HostToolsCheck {
         firstKnowledge("knowledge first body without changing selection");
         screenshot("knowledge-entry");
         click("quallens.knowledge-rules");
+        awaitFor("knowledge rule body", 30, () -> named(root(), "quallens.knowledge-original", true) != null);
         firstKnowledge("fault rule first body without changing selection");
         check(ui(() -> ((JEditorPane) named(root(), "quallens.knowledge-original", true)).getText().contains("<h")),
             "fault rule Markdown headings are rendered");
@@ -1740,6 +1741,7 @@ public class HostToolsCheck {
         screenshot("design-result");
         passed.add("design review: command task, native report, palette, directory chooser and ZIP");
 
+        ui(() -> { ((JTextArea) named(root(), "quallens.command", true)).setText(""); return null; });
         ui(() -> { controller.getClass().getMethod("activateDesignConversation").invoke(controller); return null; });
         awaitFor("UI design options", 30, () -> named(root(), "quallens.design-options", true) != null &&
             named(root(), "quallens.design-options", true).isVisible());
@@ -1748,9 +1750,11 @@ public class HostToolsCheck {
         check(named(root(), "quallens.design-device-phone", true) instanceof JToggleButton &&
             named(root(), "quallens.design-device-tablet", true) instanceof JToggleButton,
             "UI design exposes multi-select device chips");
-        check(ui(() -> ((JTextArea) named(root(), "quallens.command", true)).getText().contains("【产品/场景】") &&
-            ((JTextArea) named(root(), "quallens.command", true)).getText().contains("【页面描述】")),
-            "UI design auto-fills the brief template when the input is empty");
+        check(ui(() -> {
+            var text = ((JTextArea) named(root(), "quallens.command", true)).getText();
+            return (text.contains("【产品/场景】") || text.contains("[Product/Scenario]")) &&
+                (text.contains("【页面描述】") || text.contains("[Page description]"));
+        }), "UI design auto-fills the brief template when the input is empty");
         ui(() -> {
             var input = (JTextArea) named(root(), "quallens.command", true);
             input.setText("设计一个登录页");

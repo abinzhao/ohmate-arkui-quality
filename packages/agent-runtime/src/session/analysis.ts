@@ -5,6 +5,7 @@ import { resolveCrashModel, createTextModel, modelSnapshot } from '../providers/
 import { SourceReader } from '../tools/source.js';
 import { ProjectMemory } from '../memory/project.js';
 import { recordProjectLearnings } from '../memory/learnings.js';
+import { extractProjectMemory } from '../memory/extract.js';
 
 export type AnalysisTask = Exclude<TaskType, 'agent'>;
 export type AnalysisExecutor = (task: AnalysisTask, payload: Record<string, unknown>, signal: AbortSignal) => Promise<QualityRun>;
@@ -58,7 +59,7 @@ export async function runAnalysisWorker(work: Work): Promise<void> {
   try {
     let result: QualityRun;
     if (work.task === 'crash') {
-      const { modelTransport: _untrusted, provider, model: legacy, modelPolicy, ...payload } = work.payload;
+      const { modelTransport: _untrusted, provider, model: legacy, modelPolicy, memoryProvider: _memoryProvider, ...payload } = work.payload;
       const selected = provider ?? (legacy && typeof legacy === 'object' ? { type: 'local', ...legacy } : undefined);
       const policy = modelPolicy === 'none' ? 'none' : undefined;
       const transport = resolveCrashModel(policy, selected);
@@ -80,7 +81,10 @@ export async function runAnalysisWorker(work: Work): Promise<void> {
       const changed = await sources.verify();
       if (changed.length) throw Error(`CRASH_SOURCE_CHANGED: ${changed.join('; ')}`);
     } else if (work.task === 'appgallery') {
-      const { modelTransport: _untrusted, provider, configRevision, modelPolicy = 'none', ...payload } = work.payload;
+      const { modelTransport: _untrusted, provider, configRevision, modelPolicy = 'none', memoryProvider: _memoryProvider, ...payload } = work.payload;
+      const projectRoot = typeof payload.projectRoot === 'string' ? payload.projectRoot : process.cwd();
+      const memory = await new ProjectMemory(projectRoot).resolve([], undefined, { prompt: '上架审核' });
+      const { userContext, ...memorySnapshot } = memory;
       if (!['none', 'optional', 'required'].includes(String(modelPolicy))) throw Error('APPGALLERY_MODEL_POLICY');
       // none 分支不得验证/读取模型配置或凭据。传输函数只能在 Worker 内创建。
       let transport;
@@ -90,13 +94,27 @@ export async function runAnalysisWorker(work: Work): Promise<void> {
         transport = { ...model, identity: { ...model.identity, configuration: frozen.config, configRevision: frozen.configRevision } };
       }
       const input = { ...payload, modelPolicy, ...(transport ? { modelTransport: transport } : {}),
-        signal: controller.signal } as AppGalleryCheckInput;
+        userContext: { memory: userContext.memory ?? '', rules: userContext.rules ?? '' }, signal: controller.signal } as AppGalleryCheckInput;
       result = finalizeTask(await appGallery(input), { ...payload, modelPolicy });
-    } else result = await executeTask(work.task, { ...work.payload, signal: controller.signal });
+      Object.assign(result.data!, { memory: memorySnapshot });
+    } else {
+      const { memoryProvider: _memoryProvider, ...taskPayload } = work.payload;
+      result = await executeTask(work.task, { ...taskPayload, signal: controller.signal });
+      if (work.task === 'design-review' || work.task === 'docs') {
+        const projectRoot = typeof work.payload.projectRoot === 'string' ? work.payload.projectRoot : process.cwd();
+        const memory = await new ProjectMemory(projectRoot).resolve([], undefined, { prompt: work.task });
+        const { userContext: _context, ...snapshot } = memory;
+        Object.assign(result.data!, { memory: snapshot });
+      }
+    }
     // 工程经验是本地派生缓存：失败不能把成功的分析改成失败，也不进入报告身份。
     try {
       const root = typeof work.payload.projectRoot === 'string' ? work.payload.projectRoot : process.cwd();
       await recordProjectLearnings(root, result);
+      const provider = work.payload.memoryProvider ?? work.payload.provider;
+      if (process.env.QUALLENS_MEMORY_EXTRACTION !== 'off' && provider && ['crash', 'design-review', 'appgallery', 'scan', 'governance'].includes(work.task) &&
+        ['completed', 'incomplete'].includes(result.status))
+        await extractProjectMemory(root, result, { model: provider as never, signal: AbortSignal.timeout(15000) });
     } catch { /* best effort */ }
     parentPort!.postMessage({ result });
   } catch (error) { parentPort!.postMessage({ error: (error instanceof Error ? error.message : String(error)).slice(0, 2000) }); }

@@ -1,3 +1,4 @@
+process.env.QUALLENS_MEMORY_EXTRACTION = 'off';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';

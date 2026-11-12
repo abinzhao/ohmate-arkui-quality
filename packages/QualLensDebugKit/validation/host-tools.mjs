@@ -101,7 +101,7 @@ try {
   host = spawn(java, vmArgs, { cwd: project,
     env: { PATH: process.env.PATH, HOME: paths.home, SHELL: process.env.SHELL || '/bin/zsh',
       ...(liveKey ? { DEEPSEEK_API_KEY: liveKey } : {}),
-      LANG: locale === 'zh' ? 'zh_CN.UTF-8' : 'en_US.UTF-8' },
+      LANG: locale === 'zh' ? 'zh_CN.UTF-8' : 'en_US.UTF-8', QUALLENS_MEMORY_EXTRACTION: 'off' },
     stdio: ['ignore', output.fd, output.fd] });
   console.log(`Isolated IDE PID ${host.pid}; artifacts ${stage}`);
   exited = new Promise(resolve => { host.once('exit', resolve); host.once('error', resolve); });

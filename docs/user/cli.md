@@ -281,22 +281,22 @@ QualLens 不提供任意 Shell 执行，不自动写业务源码（安全修复�
 
 远端模型可显式选择 `deepseek`（官方 HTTPS）、`openai`（Chat Completions）或 `anthropic`（Messages）；后两者接受自定义 HTTPS 基础地址。本地 `local` 使用数字回环地址。Provider 可配置 `maxOutputTokens`（1–1000000；留空按任务分配：普通对话 4096、Agent 8192、UI 设计单页或自动 8192 / 整套 12288，思考模式至少 32768）及 `credential: { "source": "env", "name": "MY_MODEL_API_KEY" }`；`source=keychain` 时 `name` 为 macOS 钥匙串服务名，账号固定 `default`。未配置引用时使用各服务默认环境变量，DeepSeek 保留既有钥匙串回退。配置保存引用，实际密钥不进入配置、报告、Bridge 协议或日志。Anthropic 签名推理续接尚未开放。
 
-### 7.1 工程记忆与候选
+### 7.1 全局记忆、项目记忆与候选
 
 ```sh
 quallens memory show --project "/path/to/project"
+quallens memory path --scope global
+quallens memory path --scope project
+quallens memory migrate --project "/path/to/project" --apply
+quallens memory sync --target codex --apply
 quallens memory learnings --project "/path/to/project"
 quallens memory review memory --project "/path/to/project"
 quallens evolution list --project "/path/to/project"
-quallens skills list --project "/path/to/project"
-quallens skills mode auto --project "/path/to/project"
-quallens skills disable harmonyos-ui-rendering-control --project "/path/to/project"
-quallens agent --project "/path/to/project" --prompt "描述这张截图" --image shot.png
 ```
 
-`memory show` 展示配置预览与有效性，`memory learnings` 展示本机报告经验及来源。复核默认仅预览，应用仍需真实终端确认。IDE 与 CLI 对话共用规则加载与记忆匹配：按问题和显式文件选择经验及已启用候选，并在报告中保留实际采用的版本、来源、排除原因与字节预算。
+`memory show` 展示全局/项目记忆、规则与预算状态；`memory path` 输出可直接编辑的文件路径；`memory migrate` 把旧 `config.memory` 和用户全局规则迁移到可编辑文件；`memory sync` 把 `~/.agents/AGENTS.md` 的个人风格显式同步到 Codex/Claude/Cursor/Copilot 全局文件，默认只预览，`--apply` 需真实终端确认。`memory learnings` 展示本机报告经验及来源。复核默认仅预览，应用仍需真实终端确认。
 
-工程约定只读加载，包括中文规则文件名；手写内容优先保留，参考记忆总预算 16 KiB，经验最多 6 份 / 2 KiB。来源变化后停止采用，旧记录仍作历史参考。候选默认关闭，提取、回放和启用独立审批，不授予工具权限。
+全局个人风格跨工程生效，项目 `AGENTS.md`/嵌套 `AGENTS.md` 作为团队法则优先于个人风格；项目知识保存在 `.quallens/agent/memory/project.md`，可手动编辑。记忆默认开启，任务完成后由当前模型静默提取项目知识并写入 auto 区，保留审计与撤销；没有模型时跳过。标准预算 32 KiB（团队法则 12 + 个人风格 4 + 项目知识 12 + 经验 2 + 候选 2），紧凑 16 KiB，最小 8 KiB；单条最多 2 KiB，自动每次最多 3 条 / 3 KiB。来源变化、隐私内容或未确认候选不注入，不授予工具权限。
 
 ## 8. 数据与隐私
 

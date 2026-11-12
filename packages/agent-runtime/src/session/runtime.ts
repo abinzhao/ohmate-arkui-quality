@@ -11,6 +11,7 @@ import { redactValue } from '../providers/decision.js';
 import { isMissing } from '../storage/files.js';
 import { ToolRegistry, type ToolRegistryOptions } from '../tools/registry.js';
 import { ProjectMemory } from '../memory/project.js';
+import { extractProjectMemory } from '../memory/extract.js';
 import { SkillStore } from '../skills/store.js';
 import { developmentHashes, markDevelopmentExposure } from '../evolution/exposure.js';
 
@@ -49,7 +50,7 @@ export class ProjectRuntime {
     const done = Promise.resolve().then(async () => {
       const root = await this.assertProject(input.projectRoot);
       const memory = await new ProjectMemory(root).resolve(input.snapshots, undefined,
-        { prompt: input.prompt, files: input.snapshots?.map(s => s.file) });
+        { prompt: input.prompt, files: input.snapshots?.map(s => s.file), contextTokens: options.modelSnapshot?.capabilities.contextTokens ?? undefined });
       const { userContext, ...memorySnapshot } = memory;
       // A saved-context adapter passes no text. Direct callers may still supply explicit per-request context.
       input.userContext = { ...userContext, ...input.userContext };
@@ -82,6 +83,13 @@ export class ProjectRuntime {
           sourceHashes: (result.data as Record<string, unknown>)?.sourceHashes ?? {} });
         await journal.append('turn-end', { status: result.status, runId: result.runId, inputHash: result.inputHash,
           missing: result.missing, report: await artifacts.put(JSON.stringify(redactValue(result))) });
+        if (process.env.QUALLENS_MEMORY_EXTRACTION !== 'off' && options.modelSnapshot && ['completed', 'incomplete'].includes(result.status)) {
+          const extraction = extractProjectMemory(root, result, { model: options.modelSnapshot.config,
+            signal: AbortSignal.timeout(15000), threadId: identity.threadId, turnId: identity.turnId })
+            .catch(() => undefined);
+          if (options.awaitMemoryExtraction) await extraction;
+          else void extraction;
+        }
         return result;
       } finally {
         try { await journal?.close(); } finally { await lease.release(); }

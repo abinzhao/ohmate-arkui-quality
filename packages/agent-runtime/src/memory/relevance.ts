@@ -1,6 +1,6 @@
 import { stableHash } from '@quallens/contracts';
 
-export interface MemoryQuery { prompt?: string; files?: string[] }
+export interface MemoryQuery { prompt?: string; files?: string[]; contextTokens?: number }
 export interface ContextMatch { score: number; terms: string[] }
 const STOP = new Set(['the', 'and', 'for', 'with', 'this', 'that', 'how', 'what',
   '工程', '项目', '检查', '问题', '如何', '什么', '需要', '使用', '可以', '进行', '相关', '说明', '一下']);

@@ -28,7 +28,9 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                        private val loadSkills: () -> java.util.concurrent.CompletableFuture<JsonObject> =
                            { java.util.concurrent.CompletableFuture.failedFuture(IllegalStateException("技能目录不可用")) },
                        private val applySkills: (JsonObject) -> java.util.concurrent.CompletableFuture<JsonObject> =
-                           { java.util.concurrent.CompletableFuture.failedFuture(IllegalStateException("技能设置不可用")) }) : JPanel(BorderLayout()) {
+                           { java.util.concurrent.CompletableFuture.failedFuture(IllegalStateException("技能设置不可用")) },
+                       private val undoMemory: () -> java.util.concurrent.CompletableFuture<JsonObject> =
+                           { java.util.concurrent.CompletableFuture.failedFuture(IllegalStateException("记忆撤销不可用")) }) : JPanel(BorderLayout()) {
     private fun text(zh: String, en: String) = WorkbenchText.text(zh, en)
     private fun input(id: String) = object : JTextField() {
         override fun updateUI() { super.updateUI(); font = WorkbenchStyles.font(12f) }
@@ -87,11 +89,18 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     }
     val activeModel = check(text("设为当前模型", "Use as active model"), "quallens.settings-active-model")
     val memoryEnabled = WorkbenchSwitch(text("在模型建议中使用记忆", "Use memory"), "quallens.settings-memory-enabled")
+    val globalMemoryEnabled = WorkbenchSwitch(text("启用全局记忆", "Enable global memory"), "quallens.settings-global-memory-enabled")
+    private val autoExtract = WorkbenchSwitch(text("任务完成后静默提取项目记忆", "Extract project memory silently after tasks"), "quallens.settings-memory-auto-extract")
+    private val memoryBudget = JComboBox(arrayOf(text("标准 32 KiB", "Standard 32 KiB"), text("紧凑 16 KiB", "Compact 16 KiB"), text("最小 8 KiB", "Minimal 8 KiB"))).apply {
+        name = "quallens.settings-memory-budget"; font = WorkbenchStyles.font(12f)
+        accessibleContext.accessibleName = text("记忆预算", "Memory budget")
+    }
     private val rulesLength = JComboBox(arrayOf(
         text("效果优先", "Effect first"), text("精简优先", "Compact"))).apply {
         name = "quallens.settings-rules-length"; font = WorkbenchStyles.font(12f)
         accessibleContext.accessibleName = text("规则长度限制", "Rules length")
     }
+    val globalMemory = editor("quallens.settings-global-memory", text("跨工程个人偏好与协作习惯", "Cross-project personal preferences and habits"))
     val memory = editor("quallens.settings-memory", text("工程背景、约定或长期偏好", "Project background, conventions or preferences"))
     val error = WorkbenchStyles.note("").apply { name = "quallens.settings-error" }
     val summary = WorkbenchStyles.note("").apply { name = "quallens.settings-summary" }
@@ -99,6 +108,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     private val modelCards = JPanel().apply {
         name = "quallens.settings-model-cards"; isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
     }
+    private val globalMemorySummary = WorkbenchStyles.note("").apply { name = "quallens.settings-global-memory-summary" }
     private val memorySummary = WorkbenchStyles.note("").apply { name = "quallens.settings-memory-summary" }
     private val rulesSummary = WorkbenchStyles.note("").apply { name = "quallens.settings-rules-summary" }
     private val globalRulesSummary = WorkbenchStyles.note("").apply { name = "quallens.settings-global-rules-summary" }
@@ -268,7 +278,10 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                 "Up to 16 models. Remote models receive redacted context.")))
         }
 
-        contextSection("memory", text("记忆", "Memory"), text("工程记忆", "Project memory"), memoryEnabled, memorySummary, memory)
+        contextSection("memory", text("记忆", "Memory"), text("项目记忆", "Project memory"), memoryEnabled, memorySummary, memory,
+            text("启用项目记忆", "Enable project memory"),
+            text("仅保存在当前工程 · 最多 16 KiB · 自动提取默认开启",
+                "This project only · Up to 16 KiB · Auto extraction is on by default"))
         rulesSection()
 
         body.add(tabs, BorderLayout.CENTER)
@@ -291,7 +304,17 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             if (!loading && it.stateChange == java.awt.event.ItemEvent.ITEM_STATE_CHANGED)
                 onToggleUi("aiAssist", generalAi.isSelected)
         }
-        memoryEnabled.addItemListener { if (!loading) change { memoryEnabled = this@PreferencesPanel.memoryEnabled.isSelected } }
+        memoryEnabled.addItemListener { if (!loading) change {
+            memoryEnabled = this@PreferencesPanel.memoryEnabled.isSelected
+            if (memoryEnabled) memoryMigrationNotice = false
+        } }
+        globalMemoryEnabled.addItemListener { if (!loading) change { globalMemoryEnabled = this@PreferencesPanel.globalMemoryEnabled.isSelected } }
+        autoExtract.addItemListener { if (!loading) change { autoExtract = this@PreferencesPanel.autoExtract.isSelected } }
+        memoryBudget.addActionListener {
+            if (!loading) change { memoryBudget = when (this@PreferencesPanel.memoryBudget.selectedIndex) {
+                1 -> "compact"; 2 -> "minimal"; else -> "standard" } }
+            refreshSummary()
+        }
         rulesLength.addActionListener {
             if (!loading) change { rulesLength = if (this@PreferencesPanel.rulesLength.selectedIndex == 1) "compact" else "full" }
             refreshRulesHint()
@@ -353,25 +376,75 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         sectionScrolls[id] = scroll
         tabs.addTab(tab, scroll)
     }
-    private fun contextSection(id: String, tab: String, title: String, enabled: JComponent, preview: JTextArea, editor: JBTextArea) {
+    private fun contextSection(id: String, tab: String, title: String, enabled: JComponent, preview: JTextArea, editor: JBTextArea,
+                               enableLabel: String = text("启用记忆", "Enable memory"), note: String = "") {
         section(id, tab, "") { page ->
+            if (id == "memory") {
+                page.add(SettingsSection(text("全局记忆", "Global memory"),
+                    text("个人风格（跨工程）", "Personal style (cross-project)"))); gap(page)
+                page.add(fullWidth(SettingsCard().apply {
+                    addRow(SettingsRow(text("启用全局记忆", "Enable global memory"), "", globalMemoryEnabled))
+                    addRow(settingsFullWidth(JPanel(BorderLayout(0, JBUI.scale(8))).apply {
+                        isOpaque = false; border = JBUI.Borders.empty(10, 12)
+                        add(globalMemorySummary, BorderLayout.CENTER)
+                        add(actions(WorkbenchStyles.button(text("编辑全局记忆", "Edit global memory"),
+                            "quallens.settings-global-memory-edit") {
+                            editContext("global-memory", text("全局记忆", "Global memory"), globalMemory)
+                        }), BorderLayout.SOUTH)
+                    }))
+                })); gap(page)
+                page.add(WorkbenchStyles.note(text("跨工程生效 · 最多 64 KiB · 保存后写入 ~/.agents/AGENTS.md",
+                    "Cross-project · Up to 64 KiB · Saved to ~/.agents/AGENTS.md"))); gap(page)
+            }
             page.add(SettingsSection(title, "")); gap(page)
             page.add(fullWidth(SettingsCard().apply {
-                addRow(SettingsRow(text("启用记忆", "Enable memory"), "", enabled))
+                addRow(SettingsRow(enableLabel, "", enabled))
                 addRow(settingsFullWidth(JPanel(BorderLayout(0, JBUI.scale(8))).apply {
                     isOpaque = false; border = JBUI.Borders.empty(10, 12)
                     add(preview, BorderLayout.CENTER)
-                    add(actions(WorkbenchStyles.button(text("编辑内容", "Edit content"), "quallens.settings-$id-edit") {
+                    val editButton = WorkbenchStyles.button(text("编辑内容", "Edit content"), "quallens.settings-$id-edit") {
                         editContext(id, title, editor)
-                    }, WorkbenchStyles.quiet(WorkbenchStyles.button(text("复核版本", "Review version"), "quallens.settings-$id-review") {
+                    }
+                    val reviewButton = WorkbenchStyles.quiet(WorkbenchStyles.button(text("复核版本", "Review version"), "quallens.settings-$id-review") {
                         toolAction("$id-review")
-                    })), BorderLayout.SOUTH)
+                    })
+                    add(if (id == "global-memory") actions(editButton) else actions(editButton, reviewButton), BorderLayout.SOUTH)
                 }))
             })); gap(page)
-            page.add(WorkbenchStyles.note(text("仅保存在当前工程 · 最多 16 KiB · 确认后自动保存",
-                "This project only · Up to 16 KiB · Saved on confirmation")))
+            if (note.isNotEmpty()) page.add(WorkbenchStyles.note(note))
             page.add(settingsStatus)
             if (id == "memory") {
+                val memoryOptions = state.snapshot()
+                if (memoryOptions.memoryMigrationNotice && !memoryOptions.memoryEnabled) {
+                    page.add(SettingsSection(text("记忆默认开启", "Memory is on by default"),
+                        text("你之前关闭过记忆。是否保持关闭？", "Memory was disabled previously. Keep it disabled?"))); gap(page)
+                    page.add(actions(
+                        WorkbenchStyles.button(text("开启记忆", "Enable memory"), "quallens.settings-memory-migration-enable") {
+                            change { memoryEnabled = true; memoryMigrationNotice = false }
+                        },
+                        WorkbenchStyles.quiet(WorkbenchStyles.button(text("保持关闭", "Keep disabled"), "quallens.settings-memory-migration-keep") {
+                            change { memoryMigrationNotice = false }
+                        }))); gap(page)
+                }
+                page.add(SettingsSection(text("自动提取", "Auto extraction"),
+                    text("任务完成后由当前模型判断是否写入项目记忆；没有模型时跳过。",
+                        "The active model decides whether to write project memory after a task; skipped without a model."))); gap(page)
+                page.add(fullWidth(SettingsCard().apply {
+                    addRow(SettingsRow(text("静默提取", "Silent extraction"), "", autoExtract))
+                    addRow(SettingsRow(text("记忆预算", "Memory budget"), "", memoryBudget))
+                    addRow(SettingsRow(text("自动记忆", "Auto memory"), "", WorkbenchStyles.quiet(WorkbenchStyles.button(
+                        text("撤销最近一条", "Undo last"), "quallens.settings-memory-undo") {
+                        busy(text("正在撤销自动记忆…", "Undoing auto memory…"))
+                        undoMemory().whenComplete { result, failure ->
+                            ApplicationManager.getApplication().invokeLater {
+                                idle()
+                                if (failure != null) showFailure(failure)
+                                else if (result?.get("undone")?.asBoolean == true) status(text("已撤销最近一条自动记忆", "Undid the last auto memory"))
+                                else status(text("没有可撤销的自动记忆", "No auto memory to undo"))
+                            }
+                        }
+                    })))
+                })); gap(page)
                 page.add(SettingsSection(text("运行时技能", "Runtime skills"),
                     text("按输入自动选择技能；也可手动启用或停用。技能只作为开发指导，不授予权限。",
                         "Automatically route skills from the prompt; enable or disable manually. Skills are guidance, not permissions."))); gap(page)
@@ -633,6 +706,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         endpoint.text = selected?.endpoint ?: ""; model.text = selected?.model ?: ""
         activeModel.isSelected = selected != null && selected.id == options.activeModelId
         memory.text = options.memory
+        globalMemory.text = options.globalMemory
     }
     private fun refresh() {
         val selectedId = selectedModel()?.id
@@ -643,6 +717,9 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             modelChoice.selectedItem = options.models.firstOrNull { it.id == selectedId }
                 ?: options.activeModel() ?: options.models.firstOrNull()
             memoryEnabled.isSelected = options.memoryEnabled
+            globalMemoryEnabled.isSelected = options.globalMemoryEnabled
+            autoExtract.isSelected = options.autoExtract
+            memoryBudget.selectedIndex = when (options.memoryBudget) { "compact" -> 1; "minimal" -> 2; else -> 0 }
             generalAuto.isSelected = options.automatic
             generalNotify.isSelected = generalUi.notifyOnDone; generalAi.isSelected = generalUi.aiAssist
             selectSegment(generalScope, generalUi.defaultScope)
@@ -664,11 +741,13 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             "No models. Scans and component/method docs remain available.")
         else text("${options.models.size}/16 个模型 · 当前：$active", "${options.models.size}/16 models · Active: $active")
         renderModels(options)
-        fun contextSummary(value: String) = if (value.isEmpty()) text("尚未填写内容", "No content yet")
+        fun contextSummary(value: String, limit: Int) = if (value.isEmpty()) text("尚未填写内容", "No content yet")
             else value.lineSequence().take(3).joinToString("\n").take(240) + (if (value.length > 240) "…" else "") +
-                "\n" + text("${value.toByteArray(Charsets.UTF_8).size} / 16384 字节",
-                    "${value.toByteArray(Charsets.UTF_8).size} / 16384 bytes")
-        memorySummary.text = contextSummary(options.memory) +
+                "\n" + text("${value.toByteArray(Charsets.UTF_8).size} / $limit 字节",
+                    "${value.toByteArray(Charsets.UTF_8).size} / $limit bytes")
+        globalMemorySummary.text = contextSummary(options.globalMemory, 65536) +
+            (if (options.globalMemoryPath.isNotEmpty()) "\n" + options.globalMemoryPath else "")
+        memorySummary.text = contextSummary(options.memory, 16384) +
             if (options.memory.isNotEmpty()) contextStatus(options, "memory") else ""
         renderContextSources(options.contextStatus)
         val ruleBytes = options.rules.sumOf { it.text.toByteArray(Charsets.UTF_8).size }
@@ -990,16 +1069,21 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     private fun editContext(id: String, title: String, editor: JBTextArea) {
         if (dialogOpen) return
         val options = state.snapshot()
-        editor.text = options.memory
+        val global = id == "global-memory"
+        editor.text = if (global) options.globalMemory else options.memory
         editor.accessibleContext.accessibleName = title
         val form = dialogForm()
         form.add(JBScrollPane(editor).apply {
             preferredSize = JBUI.size(420, 220)
             horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
         })
-        gap(form); form.add(WorkbenchStyles.note(text("最多 16 KiB（UTF-8），取消不会修改内容。",
+        gap(form); form.add(WorkbenchStyles.note(if (global) text("最多 64 KiB（UTF-8），保存后写入 ~/.agents/AGENTS.md。",
+            "Up to 64 KiB (UTF-8). Saved to ~/.agents/AGENTS.md.") else text("最多 16 KiB（UTF-8），取消不会修改内容。",
             "Up to 16 KiB (UTF-8). Cancel leaves the content unchanged.")))
-        showEditor(id, title, form, editor) { state.snapshot().copy(memory = editor.text) }
+        showEditor(id, title, form, editor) {
+            val next = state.snapshot()
+            if (global) next.copy(globalMemory = editor.text) else next.copy(memory = editor.text)
+        }
     }
     private fun showEditor(id: String, title: String, form: JPanel, focus: JComponent, candidate: () -> QualLensPreferences.Options) {
         if (dialogOpen) return
@@ -1097,8 +1181,11 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             text("模型地址仅允许数字回环或 DeepSeek 官方 HTTPS，无认证、查询或片段",
                 "Use a numeric loopback address or official DeepSeek HTTPS without credentials, query or fragment.")
         "活动模型不存在，请重新选择" -> text("活动模型不存在，请重新选择", "Select an existing active model.")
-        "记忆最多 16 KiB" -> text("记忆最多 16 KiB", "Memory is limited to 16 KiB.")
-        "记忆含无效字符" -> text("记忆含无效字符", "Memory contains an invalid character.")
+        "项目记忆最多 16 KiB" -> text("项目记忆最多 16 KiB", "Project memory is limited to 16 KiB.")
+        "项目记忆含无效字符" -> text("项目记忆含无效字符", "Project memory contains an invalid character.")
+        "全局记忆最多 64 KiB" -> text("全局记忆最多 64 KiB", "Global memory is limited to 64 KiB.")
+        "全局记忆含无效字符" -> text("全局记忆含无效字符", "Global memory contains an invalid character.")
+        "记忆预算必须是 standard/compact/minimal" -> text("记忆预算必须是 standard/compact/minimal", "Memory budget must be standard, compact or minimal.")
         "全局规则最多 64 条", "工程规则最多 64 条" -> text("每组规则最多 64 条", "Up to 64 rules per group.")
         "全局规则标识不能重复", "工程规则标识不能重复" -> text("规则标识不能重复", "Rule identifiers must be unique.")
         "全局规则请填写规则标题", "工程规则请填写规则标题" -> text("请填写规则标题", "Enter a rule title.")

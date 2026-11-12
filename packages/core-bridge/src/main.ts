@@ -7,8 +7,11 @@ import { KnowledgeIndex, LazyKnowledgeIndex, SKILL_CATALOG, redact, appGalleryMa
   type AppGalleryCheckInput } from '@quallens/core';
 import { createAgentModel, configurationRequest, modelSnapshot, probeModel, ProjectRuntime, AnalysisPool, runAnalysisWorker,
   type AgentInput, type AnalysisTask } from '@quallens/agent-runtime';
-import { ToolchainService, WorkbenchQueries, ProjectMemory, EvolutionService, projectLearnings,
-  type EvolutionPlan, type MemoryReviewPlan, SkillStore } from '@quallens/agent-runtime';
+import { ToolchainService, WorkbenchQueries, ProjectMemory, EvolutionService, projectLearnings, ConfigStore,
+  DEFAULT_GLOBAL_MEMORY, readGlobalStyle, writeGlobalStyle, projectStore, globalExtendedStore, readAudit, appendAudit,
+  migrateProjectMemory, migrateGlobalRules, previewGlobalSync, applyGlobalSync, isGlobalSyncTarget,
+  parseMemoryMarkdown, privateContext, homeDirectory,
+  type EvolutionPlan, type MemoryReviewPlan, type GlobalSyncPlan, SkillStore } from '@quallens/agent-runtime';
 
 const version = RUNTIME_PROTOCOL_VERSION;
 if (!isMainThread) await runAnalysisWorker(workerData);
@@ -68,6 +71,61 @@ else {
           { signal, onApproval: approval => event(task, 'running', 'approval',
             { agentEvent: { phase: 'approval-request', text: '确认候选正文、适用条件和版本变更', approval } }) });
         finish(task, { payload: { toolResult } }, toolResult.status === 'requiresApproval' ? 'incomplete' : toolResult.status);
+      } else if (payload.operation === 'memory.status') {
+        if (Object.keys(payload).length !== 1) throw Error('RUNTIME_ARGUMENT');
+        const { userContext: _text, ...snapshot } = await memory.resolve();
+        finish(task, { payload: { memory: snapshot } });
+      } else if (payload.operation === 'memory.global.read') {
+        if (Object.keys(payload).length !== 1) throw Error('RUNTIME_ARGUMENT');
+        finish(task, { payload: await readGlobalStyle(homeDirectory(), DEFAULT_GLOBAL_MEMORY) });
+      } else if (payload.operation === 'memory.global.write') {
+        if (Object.keys(payload).some(key => !['operation', 'text', 'expectedHash'].includes(key)) ||
+          typeof payload.text !== 'string' || (payload.expectedHash !== undefined && typeof payload.expectedHash !== 'string'))
+          throw Error('RUNTIME_ARGUMENT');
+        const current = await readGlobalStyle(homeDirectory(), DEFAULT_GLOBAL_MEMORY);
+        if (payload.expectedHash !== undefined && payload.expectedHash !== contentHash(current.text)) throw Error('MEMORY_STALE');
+        if (privateContext(payload.text)) throw Error('CONTEXT_PRIVATE');
+        await writeGlobalStyle(homeDirectory(), payload.text);
+        finish(task, { payload: await readGlobalStyle(homeDirectory(), DEFAULT_GLOBAL_MEMORY) });
+      } else if (payload.operation === 'memory.project.read') {
+        if (Object.keys(payload).length !== 1) throw Error('RUNTIME_ARGUMENT');
+        finish(task, { payload: { document: await projectStore(process.cwd()).read() } });
+      } else if (payload.operation === 'memory.project.write') {
+        if (Object.keys(payload).some(key => !['operation', 'text', 'expectedHash'].includes(key)) ||
+          typeof payload.text !== 'string' || (payload.expectedHash !== undefined && typeof payload.expectedHash !== 'string'))
+          throw Error('RUNTIME_ARGUMENT');
+        const store = projectStore(process.cwd()), current = await store.read();
+        if (payload.expectedHash !== undefined && payload.expectedHash !== contentHash(current.text)) throw Error('MEMORY_STALE');
+        if (privateContext(payload.text)) throw Error('CONTEXT_PRIVATE');
+        const entries = parseMemoryMarkdown(payload.text, 'project');
+        finish(task, { payload: { document: await store.write(entries, current.meta?.revision ?? 0) } });
+      } else if (payload.operation === 'memory.audit') {
+        if (Object.keys(payload).length !== 1) throw Error('RUNTIME_ARGUMENT');
+        finish(task, { payload: { events: await readAudit(process.cwd()) } });
+      } else if (payload.operation === 'memory.undo') {
+        if (Object.keys(payload).some(key => !['operation', 'id', 'scope'].includes(key)) ||
+          typeof payload.id !== 'string' || !['global', 'project'].includes(String(payload.scope)))
+          throw Error('RUNTIME_ARGUMENT');
+        const store = payload.scope === 'global' ? globalExtendedStore(homeDirectory()) : projectStore(process.cwd());
+        const document = await store.remove(payload.id);
+        await appendAudit(process.cwd(), { event: 'undo', entryId: payload.id, scope: payload.scope });
+        finish(task, { payload: { document } });
+      } else if (payload.operation === 'memory.migrate') {
+        if (Object.keys(payload).length !== 1) throw Error('RUNTIME_ARGUMENT');
+        const config = await new ConfigStore(process.cwd()).read();
+        const project = await migrateProjectMemory(process.cwd(), config);
+        const global = await migrateGlobalRules(config, homeDirectory());
+        finish(task, { payload: { project, global } });
+      } else if (payload.operation === 'memory.sync.preview') {
+        if (Object.keys(payload).some(key => !['operation', 'target'].includes(key)) || !isGlobalSyncTarget(payload.target))
+          throw Error('RUNTIME_ARGUMENT');
+        finish(task, { payload: { plan: await previewGlobalSync(payload.target, homeDirectory()) } });
+      } else if (payload.operation === 'memory.sync.apply') {
+        if (Object.keys(payload).some(key => !['operation', 'plan'].includes(key)) || !payload.plan || typeof payload.plan !== 'object')
+          throw Error('RUNTIME_ARGUMENT');
+        const plan = payload.plan as GlobalSyncPlan;
+        if (!isGlobalSyncTarget(plan.target)) throw Error('RUNTIME_ARGUMENT');
+        finish(task, { payload: { plan: await applyGlobalSync(plan, plan.identity) } });
       } else if (payload.operation === 'memory.learnings') {
         if (Object.keys(payload).length !== 1) throw Error('RUNTIME_ARGUMENT');
         finish(task, { payload: { learnings: await projectLearnings(process.cwd()) } });
@@ -180,7 +238,13 @@ else {
           { progress: Math.min(0.95, value.turn / 11), agentEvent: value })
       });
       finish(task, { result });
-    } else finish(task, { result: await analysis.execute(request.taskType as AnalysisTask, { ...payload, projectRoot: root }, signal) });
+    } else {
+      const config = await new ConfigStore(root).read();
+      const active = config.models.find(model => model.id === config.activeModelId) ?? config.models[0];
+      const memoryProvider = active?.provider;
+      finish(task, { result: await analysis.execute(request.taskType as AnalysisTask,
+        { ...payload, projectRoot: root, ...(memoryProvider ? { memoryProvider } : {}) }, signal) });
+    }
   };
   send({ schemaVersion: version, requestId: 'hello', messageType: 'hello',
     payload: { coreVersion: CORE_VERSION, node: process.version, maxMessageBytes: MAX_MESSAGE_BYTES, schemaHash: contentHash(version) } });
