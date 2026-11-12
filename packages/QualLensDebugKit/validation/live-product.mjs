@@ -121,11 +121,16 @@ async function command(name, cliArgs, accepted = [0, 2]) {
 }
 async function fileFacts(directory) {
   const facts = [];
-  for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
-    if (!entry.isFile()) continue;
-    const file = path.join(directory, entry.name), bytes = await fs.readFile(file);
-    facts.push({ file: entry.name, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
+  async function walk(current, prefix) {
+    for (const entry of await fs.readdir(current, { withFileTypes: true })) {
+      const file = path.join(current, entry.name), relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) { await walk(file, relative); continue; }
+      if (!entry.isFile()) continue;
+      const bytes = await fs.readFile(file);
+      facts.push({ file: relative, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
+    }
   }
+  await walk(directory, '');
   return facts.sort((a, b) => a.file.localeCompare(b.file));
 }
 function qualityRun(value) {
@@ -205,7 +210,7 @@ try {
     return { status: run.status, pages: typeof pages === 'number' ? pages : pages?.length ?? 0, findings: run.findings?.length ?? 0, files };
   });
   await step('assets', async () => {
-    const common = ['--preset', 'appgallery', '--shots', 'review/shot-1.png,review/shot-2.png,review/shot-3.png',
+    const common = ['--shots', 'review/shot-1.png,review/shot-2.png,review/shot-3.png',
       '--title', '质量证据一目了然', '--subtitle', '本地优先，结果可追溯', '--devices', 'phone', '--theme', 'both',
       '--logo', 'brand/logo.png', '--format', 'json'];
     const validate = await command('assets-validate', ['assets', 'validate', ...common], [0]);

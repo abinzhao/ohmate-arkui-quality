@@ -29,12 +29,28 @@ class DesignBaseline {
   safeAreaDeviations: number = 0;
 }
 
-function px(value: number): string {
-  return Number.isFinite(value) ? String(Math.round(value * 10) / 10) + ' px' : '—';
+function vp(value: number): string {
+  return Number.isFinite(value) ? String(Math.round(value * 10) / 10) + ' vp' : '—';
 }
 
-function breakpoint(value: WidthBreakpoint | HeightBreakpoint): string {
-  return String(value);
+function colorMode(value: number | undefined): string {
+  if (value === 0) { return '深色'; }
+  if (value === 1) { return '浅色'; }
+  return '未设置';
+}
+
+function widthBreakpointText(value: WidthBreakpoint): string {
+  if (value === WidthBreakpoint.WIDTH_XS) { return 'XS (<320vp)'; }
+  if (value === WidthBreakpoint.WIDTH_SM) { return 'SM (320–599vp)'; }
+  if (value === WidthBreakpoint.WIDTH_MD) { return 'MD (600–839vp)'; }
+  if (value === WidthBreakpoint.WIDTH_LG) { return 'LG (840–1439vp)'; }
+  return 'XL (≥1440vp)';
+}
+
+function heightBreakpointText(value: HeightBreakpoint): string {
+  if (value === HeightBreakpoint.HEIGHT_SM) { return 'SM (高宽比 <0.8)'; }
+  if (value === HeightBreakpoint.HEIGHT_MD) { return 'MD (0.8–1.2)'; }
+  return 'LG (≥1.2)';
 }
 
 /** 只读取当前窗口与 UIContext；不截图、不修改宿主样式，也不推断未提供的对比度。 */
@@ -48,10 +64,10 @@ export class DesignProbe {
     const fontSizeScale = context.config.fontSizeScale ?? 1;
     let widthBreakpoint = 'unknown', heightBreakpoint = 'unknown';
     this.add(snapshot, '字体缩放', String(fontSizeScale), 'UIAbilityContext.config');
-    this.add(snapshot, '颜色模式', String(context.config.colorMode ?? 'unknown'), 'UIAbilityContext.config');
+    this.add(snapshot, '颜色模式', colorMode(context.config.colorMode), 'UIAbilityContext.config');
     try {
-      widthBreakpoint = breakpoint(ui.getWindowWidthBreakpoint());
-      heightBreakpoint = breakpoint(ui.getWindowHeightBreakpoint());
+      widthBreakpoint = widthBreakpointText(ui.getWindowWidthBreakpoint());
+      heightBreakpoint = heightBreakpointText(ui.getWindowHeightBreakpoint());
       this.add(snapshot, '横向断点', widthBreakpoint, 'UIContext');
       this.add(snapshot, '纵向断点', heightBreakpoint, 'UIContext');
     } catch (error) {
@@ -62,10 +78,10 @@ export class DesignProbe {
       const properties = host.getWindowProperties();
       const windowWidth = ui.px2vp(properties.windowRect.width);
       const windowHeight = ui.px2vp(properties.windowRect.height);
-      this.add(snapshot, '窗口尺寸', px(windowWidth) + ' × ' + px(windowHeight),
+      this.add(snapshot, '窗口尺寸', vp(windowWidth) + ' × ' + vp(windowHeight),
         'window.getWindowProperties().windowRect（px→vp）');
-      this.add(snapshot, '可绘制区域', px(ui.px2vp(properties.drawableRect.width)) + ' × ' +
-        px(ui.px2vp(properties.drawableRect.height)), 'window.getWindowProperties().drawableRect（px→vp）');
+      this.add(snapshot, '可绘制区域', vp(ui.px2vp(properties.drawableRect.width)) + ' × ' +
+        vp(ui.px2vp(properties.drawableRect.height)), 'window.getWindowProperties().drawableRect（px→vp）');
       const system = host.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
       const cutout = host.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT);
       const indicator = host.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
@@ -121,7 +137,7 @@ export class DesignProbe {
         this.add(snapshot, '断点变化', changed ?
           this.baseline.widthBreakpoint + '×' + this.baseline.heightBreakpoint + ' → ' +
             current.widthBreakpoint + '×' + current.heightBreakpoint + ' · ' +
-            px(this.baseline.width) + '×' + px(this.baseline.height) + ' → ' + px(current.width) + '×' + px(current.height) :
+            vp(this.baseline.width) + '×' + vp(this.baseline.height) + ' → ' + vp(current.width) + '×' + vp(current.height) :
           '未检测到变化（调整窗口、旋转或分屏后再次刷新）', '本次与上一次运行时采样');
         this.add(snapshot, '布局变化', '溢出 ' + this.signed(current.overflow - this.baseline.overflow) +
           ' · 裁切 ' + this.signed(current.clipped - this.baseline.clipped) +
@@ -150,8 +166,8 @@ export class DesignProbe {
   }
 
   private area(value: window.AvoidArea, ui: UIContext): string {
-    return '上 ' + px(ui.px2vp(value.topRect.height)) + ' · 下 ' + px(ui.px2vp(value.bottomRect.height)) +
-      ' · 左 ' + px(ui.px2vp(value.leftRect.width)) + ' · 右 ' + px(ui.px2vp(value.rightRect.width));
+    return '上 ' + vp(ui.px2vp(value.topRect.height)) + ' · 下 ' + vp(ui.px2vp(value.bottomRect.height)) +
+      ' · 左 ' + vp(ui.px2vp(value.leftRect.width)) + ' · 右 ' + vp(ui.px2vp(value.rightRect.width));
   }
 
   private avoidRects(values: window.AvoidArea[], ui: UIContext): window.Rect[] {

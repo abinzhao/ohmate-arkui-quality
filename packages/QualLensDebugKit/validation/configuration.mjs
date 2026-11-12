@@ -162,6 +162,8 @@ test('extension panel ids are accepted while unknown panels fall back', async ()
   await value.initialize();
   await value.setPanel('ext:demo.panel');
   assert.equal(value.getCurrentConfig().panel, 'ext:demo.panel');
+  await value.setPanel('design');
+  assert.equal(value.getCurrentConfig().panel, 'design');
   await assert.rejects(() => value.setPanel('not a panel'), /UNKNOWN_PANEL/);
   const restored = config(persistence(saved({ overrides: [] })));
   await restored.initialize();

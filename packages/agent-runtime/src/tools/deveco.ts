@@ -52,13 +52,17 @@ export async function prepareDevecoCheckTool(root: string, resolver: ToolchainRe
     const status = results.some(item => item.result.status === 'cancelled') ? 'cancelled' :
       results.some(item => item.result.status !== 'completed') ? 'failed' :
         results.some(item => item.result.truncated) ? 'incomplete' : 'completed';
+    const failure = results.find(item => item.result.status !== 'completed');
+    const failureDetail = failure ? (failure.result.stderr || failure.result.stdout || '').trim()
+      .replace(/\s+/g, ' ').slice(0, 300) : '';
     return { data: { diagnostics, findings, lint: lintResult ? { exitCode: lintResult.result.exitCode,
       status: statusOf(lintResult), truncated: lintResult.result.truncated } : null,
       arkts: arktsResult ? { exitCode: arktsResult.result.exitCode, status: statusOf(arktsResult),
         truncated: arktsResult.result.truncated } : null, toolchainIdentity: snapshot.identity },
       status, exitCode: results.at(-1)?.result.exitCode ?? null,
       truncated: results.some(item => item.result.truncated),
-      missing: results.some(item => item.result.status !== 'completed') ? ['官方静态检查未完整完成；保留已返回的诊断'] : [] };
+      missing: failure ? [failureDetail ? `官方静态检查未完整完成：${failureDetail}` :
+        '官方静态检查未完整完成；保留已返回的诊断'] : [] };
   } };
 }
 

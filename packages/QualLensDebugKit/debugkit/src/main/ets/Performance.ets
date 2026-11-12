@@ -97,6 +97,7 @@ export class PerformanceMonitor {
   private lastFrame: number = -1;
   private frameCount: number = 0;
   private frameGap: number = 0;
+  private lastFrameGapEventAt: number = -1;
   private healthySamples: number = 0;
   intervalMs: number = 1000;
   heavyPaused: boolean = false;
@@ -121,7 +122,7 @@ export class PerformanceMonitor {
     this.generation++; this.active = active; this.automatic = automatic;
     this.healthySamples = 0;
     if (this.timer >= 0) { clearTimeout(this.timer); this.timer = -1; }
-    this.frameStartedAt = this.clock(); this.frameCount = 0; this.lastFrame = -1; this.frameGap = 0;
+    this.frameStartedAt = this.clock(); this.frameCount = 0; this.lastFrame = -1; this.frameGap = 0; this.lastFrameGapEventAt = -1;
     this.status = active ? (this.heavyPaused ? 'degraded' : 'collecting') : 'stopped';
     if (active && automatic) { this.schedule(); }
   }
@@ -202,7 +203,10 @@ export class PerformanceMonitor {
       while (this.history.length > this.budget.maxSamples || byteLength(JSON.stringify(this.history)) > this.budget.maxBytes) {
         this.history.shift();
       }
-      if (sample.maxFrameGapMs > 50) {
+      // 空闲窗口没有持续绘制时，间隔会接近采样周期；只保留有实际帧且 30 秒一次的提醒，避免刷屏。
+      if (sample.maxFrameGapMs > 50 && sample.fps > 0 &&
+        (this.lastFrameGapEventAt < 0 || sample.timestamp - this.lastFrameGapEventAt >= 30000)) {
+        this.lastFrameGapEventAt = sample.timestamp;
         this.events.record('frame-gap', '窗口绘制回调间隔 ' + sample.maxFrameGapMs + 'ms；非系统掉帧结论');
       }
       this.status = this.heavyPaused ? 'degraded' : 'collecting';

@@ -13,9 +13,10 @@ const reportFile = path.join(output, operations ? 'device-operations.json' : 'de
 const env = { ...process.env, DEVECO_CLI_DISABLE_UPDATE: 'all', DEVECO_CLI_DISABLE_TELEMETRY: '1' };
 const cli = args => runDeveco(args, { cwd: project, env, encoding: 'utf8', timeout: 30000 });
 const devices = cli(['device', 'list']);
-assert.equal((devices.match(/\bemulator\b/g) ?? []).length, 1, 'Exactly one connected emulator is required');
-const serial = devices.match(/(\S+)\s+emulator\b/)?.[1];
-if (!serial) throw Error('Cannot identify the emulator');
+const targets = [...devices.matchAll(/(\S+)\s+(?:device|emulator)\s+\w+/g)];
+assert.equal(targets.length, 1, 'Exactly one connected device or emulator is required');
+const serial = targets[0]?.[1];
+if (!serial) throw Error('Cannot identify the device');
 const studio = process.env.DEVECO_HOME ?? (process.platform === 'darwin' ? '/Applications/DevEco-Studio.app/Contents' : '');
 const sdk = process.env.DEVECO_SDK_HOME ?? (studio ? path.join(studio, 'sdk') : '');
 const hdc = path.join(sdk, 'default/openharmony/toolchains', `hdc${process.platform === 'win32' ? '.exe' : ''}`);
@@ -53,7 +54,7 @@ function top() {
     String(Math.round(width * .8)), String(Math.round(height * .84)), '2000']);
 }
 const report = { schemaVersion: 1, createdAt: new Date().toISOString(), serial, bundle: 'io.quallens.quality.validation',
-  scope: 'Actual emulator UI navigation and bounded sample interactions; not full device/API20 or independent acceptance',
+  scope: 'Actual device/emulator UI navigation and bounded sample interactions; not full device/API20 or independent acceptance',
   steps: [] };
 function record(id) {
   report.steps.push({ id, status: 'passed' });

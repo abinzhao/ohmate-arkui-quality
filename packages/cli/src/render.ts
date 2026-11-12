@@ -44,6 +44,13 @@ function findings(lines: string[], items: Finding[] | undefined): void {
   });
   if (items.length > 12) lines.push(`… 其余 ${items.length - 12} 项见 JSON 报告`);
 }
+function checkResult(lines: string[], data: unknown): boolean {
+  const items = find(data, 'findings');
+  if (!Array.isArray(items)) return false;
+  findings(lines, items as Finding[]);
+  if (!items.length) lines.push('官方检查未返回诊断；这不等于工程没有风险。');
+  return true;
+}
 function doctor(lines: string[], data: unknown): boolean {
   const tools = find(data, 'tools');
   if (!tools || typeof tools !== 'object') return false;
@@ -164,6 +171,8 @@ export function renderText(command: string, result: CliResult, version: string):
     }
   } else if (helpInfo(lines, command, result.data)) {
     // 帮助正文已展开。
+  } else if (command === 'check' && checkResult(lines, result.data)) {
+    // 官方静态检查已按 Finding 渲染。
   } else if (command === 'doctor' && doctor(lines, result.data)) {
     // 环境检查已有分区。
   } else if (command.startsWith('docs ') && catalog(lines, result.data)) {

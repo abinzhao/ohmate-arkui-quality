@@ -4,6 +4,30 @@ import { EventStore } from './EventStore';
 import { PerformanceMonitor } from './Performance';
 import { errorText } from './RuntimeTypes';
 
+function navStateText(state: uiObserver.NavDestinationState): string {
+  if (state === uiObserver.NavDestinationState.ON_SHOWN) { return '已显示'; }
+  if (state === uiObserver.NavDestinationState.ON_HIDDEN) { return '已隐藏'; }
+  if (state === uiObserver.NavDestinationState.ON_APPEAR) { return '已挂载'; }
+  if (state === uiObserver.NavDestinationState.ON_DISAPPEAR) { return '已卸载'; }
+  if (state === uiObserver.NavDestinationState.ON_WILL_SHOW) { return '即将显示'; }
+  if (state === uiObserver.NavDestinationState.ON_WILL_HIDE) { return '即将隐藏'; }
+  if (state === uiObserver.NavDestinationState.ON_WILL_APPEAR) { return '即将挂载'; }
+  if (state === uiObserver.NavDestinationState.ON_WILL_DISAPPEAR) { return '即将卸载'; }
+  if (state === uiObserver.NavDestinationState.ON_ACTIVE) { return '已激活'; }
+  if (state === uiObserver.NavDestinationState.ON_INACTIVE) { return '未激活'; }
+  if (state === uiObserver.NavDestinationState.ON_BACKPRESS) { return '返回键'; }
+  return String(state);
+}
+
+function pageStateText(state: uiObserver.RouterPageState): string {
+  if (state === uiObserver.RouterPageState.ABOUT_TO_APPEAR) { return '即将出现'; }
+  if (state === uiObserver.RouterPageState.ABOUT_TO_DISAPPEAR) { return '即将消失'; }
+  if (state === uiObserver.RouterPageState.ON_PAGE_SHOW) { return '已显示'; }
+  if (state === uiObserver.RouterPageState.ON_PAGE_HIDE) { return '已隐藏'; }
+  if (state === uiObserver.RouterPageState.ON_BACK_PRESS) { return '返回键'; }
+  return String(state);
+}
+
 export class WindowProbe {
   private ui: UIContext;
   private events: EventStore;
@@ -19,7 +43,7 @@ export class WindowProbe {
     this.navigation = (info: uiObserver.NavDestinationInfo) => {
       if (!this.active) { return; }
       this.events.windowId = windowId;
-      this.events.record('navigation', info.name + ' state=' + info.state);
+      this.events.record('navigation', info.name + ' · ' + navStateText(info.state));
       if (info.state === uiObserver.NavDestinationState.ON_SHOWN) {
         pageChanged(typeof info.name === 'string' ? info.name : 'resource-' + info.name.id);
       }
@@ -37,7 +61,7 @@ export class WindowProbe {
     this.page = (info: uiObserver.RouterPageInfo) => {
       if (!this.active) { return; }
       this.events.windowId = windowId;
-      this.events.record('router', info.name + ' state=' + info.state);
+      this.events.record('router', info.name + ' · ' + pageStateText(info.state));
       if (info.state === uiObserver.RouterPageState.ON_PAGE_SHOW) { pageChanged(info.name); }
     };
   }

@@ -64,5 +64,8 @@ export function bytesText(bytes: number): string {
   return Number.isFinite(bytes) && bytes >= 0 ? sizeText(bytes) : '—';
 }
 export function timeText(timestamp: number): string {
-  return timestamp > 0 ? new Date(timestamp).toLocaleTimeString() : '尚无记录';
+  if (!(timestamp > 0)) { return '尚无记录'; }
+  const date = new Date(timestamp);
+  const pad = (value: number): string => (value < 10 ? '0' : '') + value;
+  return pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds());
 }

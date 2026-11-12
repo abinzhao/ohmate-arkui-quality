@@ -36,7 +36,10 @@ const threads = path.join(project, '.quallens/agent/threads');
 const previousThreads = new Set(await fs.readdir(threads).catch(error => {
   if (error.code === 'ENOENT') return []; throw error;
 }));
+const version = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8')).version;
 const plugin = path.join(root, 'adapters/deveco/build/distributions/quallens-deveco-plugin-0.1.0.zip');
+const har = path.join(root, 'build/node/quallens-debug-kit.har');
+const cli = path.join(root, `dist/quallens-${version}/quallens-cli-${version}.tgz`);
 const sha256 = file => fs.readFile(file).then(bytes => createHash('sha256').update(bytes).digest('hex'));
 let liveKey = process.env.DEEPSEEK_API_KEY;
 if (process.argv.includes('--live-model') && !liveKey) {
@@ -120,6 +123,11 @@ try {
   const acceptance = JSON.parse(await fs.readFile(acceptanceFile, 'utf8'));
   const stamp = new Date().toISOString();
   acceptance.lastRun = { ...(acceptance.lastRun ?? {}), at: stamp, hostToolsFunctional: 'passed' };
+  acceptance.package = {
+    pluginZip: { path: path.relative(root, plugin), sha256: await sha256(plugin) },
+    debugKitHar: { path: path.relative(root, har), sha256: await sha256(har) },
+    cliTgz: { path: path.relative(root, cli), sha256: await sha256(cli) }
+  };
   acceptance.hostTools = {
     status: 'passed', command: 'pnpm test:host --live-host --appgallery --ui-refinement', generatedAt: stamp,
     scope: 'isolated DevEco host: navigation, settings/tools/dependencies/analyzers, knowledge first body, docs catalog preview/copy, appgallery review/exports, conversation no-model preflight/ACK/history and plain-chat context',

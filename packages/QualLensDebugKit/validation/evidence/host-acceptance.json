@@ -9,7 +9,7 @@
   },
   "rebindNote": "2026-11-12 Windows 兼容与设置页优化包：当前三件套 ZIP 8c5852f2… / HAR e872f48c… / CLI 693fc071…；host-tools EN/ZH 与 presentation EN/ZH 各 405/405 PASS，CLI 检测、设置页布局与 Windows 代码路径已复验；证据按当前包哈希绑定，Windows 实机项仍需单独补证。",
   "lastRun": {
-    "at": "2026-11-12T15:29:51.907Z",
+    "at": "2026-11-12T16:32:47.095Z",
     "hostStream": "passed",
     "protocol": "passed",
     "hostToolsFunctional": "passed",
@@ -18,15 +18,15 @@
   "package": {
     "pluginZip": {
       "path": "adapters/deveco/build/distributions/quallens-deveco-plugin-0.1.0.zip",
-      "sha256": "8c5852f2a6b6641da32188da0dab5f4901451bc4a453b29d433267763b993a22"
+      "sha256": "5b8cca4962db4b272d4d75b7e70c4089d7ac7b77fdadbc9aa77ef9bf4d6cf385"
     },
     "debugKitHar": {
       "path": "build/node/quallens-debug-kit.har",
-      "sha256": "e872f48c84362bfee327759fe90f6062546209a33ecac1c64a1c06a0463eeaba"
+      "sha256": "3ef41d716693f2449e63ec6c30ab2a0d626be2c93059375432588c4f2ad6ac6c"
     },
     "cliTgz": {
       "path": "dist/quallens-0.1.0/quallens-cli-0.1.0.tgz",
-      "sha256": "693fc0716d9bd5c643590a1374633c5afdede45a09b741564d60d48c8fc13584"
+      "sha256": "7c4eadf2481de402361fa98e88fbe9350dcc41bc03b32c26e4a12de97e6311f7"
     }
   },
   "host": {
@@ -92,7 +92,7 @@
       ],
       "reason": "real build/node/bridge.mjs subprocess rejected schemaVersion 2.0",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-12T15:29:51.907Z"
+      "verifiedAt": "2026-11-12T16:22:55.175Z"
     },
     {
       "id": "presentation-matrix",
@@ -112,7 +112,7 @@
   "hostTools": {
     "status": "passed",
     "command": "pnpm test:host --live-host --appgallery --ui-refinement",
-    "generatedAt": "2026-11-12T15:18:16.465Z",
+    "generatedAt": "2026-11-12T16:32:47.095Z",
     "scope": "isolated DevEco host: navigation, settings/tools/dependencies/analyzers, knowledge first body, docs catalog preview/copy, appgallery review/exports, conversation no-model preflight/ACK/history and plain-chat context",
     "limitations": "native Previewer rendering, physical IME, screen reader and pixel-level regression are separate checks"
   },

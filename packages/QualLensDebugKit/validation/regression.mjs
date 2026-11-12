@@ -280,7 +280,8 @@ test('performance recovers after sample failure; cross-window gaps and stale tim
     if (fail) throw Error('unavailable');
     return { cpuPercent: 1, pssBytes: 2, heapBytes: 3 };
   }, capture: async () => { throw Error('not used'); } };
-  const monitor = new PerformanceMonitor(adapter, new EventStore('development', () => now), () => now);
+  const events = new EventStore('development', () => now);
+  const monitor = new PerformanceMonitor(adapter, events, () => now);
   monitor.setActive(true, false);
   await monitor.sampleNow(); assert.equal(monitor.status, 'unavailable');
   fail = false;
@@ -294,6 +295,8 @@ test('performance recovers after sample failure; cross-window gaps and stale tim
   monitor.setActive(false); monitor.setActive(true, false);
   monitor.frame(1000); now = 4000; await monitor.sampleNow();
   assert.equal(monitor.samples()[2].maxFrameGapMs, 0);
+  assert.equal(events.timeline().filter(event => event.kind === 'frame-gap').length, 1,
+    'frame-gap events are rate limited to one per 30 seconds');
   monitor.dispose();
 });
 async function rules(text) {

@@ -2,6 +2,7 @@ import { DebugPanelModel } from './DebugPanelModel';
 import { ComponentRecord } from './ComponentInspector';
 import { PanelTabs } from './PanelTabs';
 import { HeaderEntry, StateSample } from './RuntimeTypes';
+import { timeText } from './PanelLogic';
 
 /** 组件结构：折叠树、快速/完整读取、属性/样式/布局与宿主登记的数据流。 */
 @ComponentV2
@@ -85,7 +86,7 @@ export struct ComponentTreeView {
         .fontColor($r('sys.color.font_primary')).width('100%')
       Text('opacity=' + node.opacity + ' visible=' + node.visible + ' clip=' + node.clipped +
         '\n布局 ' + node.layouts + ' · 绘制 ' + node.draws + ' · 最近绘制 ' +
-        (node.lastDrawAt ? new Date(node.lastDrawAt).toLocaleTimeString() : '—')).fontSize(11)
+        (node.lastDrawAt ? timeText(node.lastDrawAt) : '—')).fontSize(11)
         .fontColor($r('sys.color.font_secondary')).width('100%')
       Text('父链：' + (this.model.parentChain(node).map((item: ComponentRecord) =>
         item.type + '#' + item.uniqueId).join(' ← ') || '无')).fontSize(10)

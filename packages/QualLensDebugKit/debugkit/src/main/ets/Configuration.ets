@@ -5,7 +5,7 @@ import {
 } from './RuntimeTypes';
 
 const PANEL_PATTERN: RegExp =
-  /^(overview|environment|network|data|logs|performance|web|timeline|storage|plugins|ext:[a-zA-Z][a-zA-Z0-9._-]{0,63})$/;
+  /^(overview|environment|network|data|logs|performance|web|timeline|storage|design|plugins|ext:[a-zA-Z][a-zA-Z0-9._-]{0,63})$/;
 const MAX_SNAPSHOT_BYTES: number = 65536;
 const MAX_ENVIRONMENT_OVERRIDES: number = 64;
 const MAX_ENVIRONMENT_OVERRIDE_ENTRIES: number = 512;

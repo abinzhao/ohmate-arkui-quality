@@ -44,7 +44,9 @@ export class RuntimeInfo {
       this.add(info, '密度', String(screen.densityPixels), 'display.densityPixels');
     } catch (error) { info.missing.push('屏幕: ' + errorText(error as Error)); }
     try {
-      this.add(info, '系统总内存', String(Number(hidebug.getSystemMemInfo().totalMem) * 1024) + ' bytes', 'HiDebug KiB→bytes');
+      const totalMemKiB = Number(hidebug.getSystemMemInfo().totalMem);
+      if (!Number.isFinite(totalMemKiB) || totalMemKiB <= 0) { throw new Error('INVALID_MEMORY'); }
+      this.add(info, '系统总内存', (totalMemKiB / 1024 / 1024).toFixed(1) + ' GiB', 'HiDebug KiB→GiB');
     } catch (error) { info.missing.push('系统内存: ' + errorText(error as Error)); }
     try {
       const bundle = await bundleManager.getBundleInfoForSelf(bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_HAP_MODULE);

@@ -1,5 +1,15 @@
 # 变更记录
 
+## Unreleased - 全项目走查与真机验证修复
+
+- Debug Kit 设备信息将系统总内存按 GiB 展示，避免 11 位字节数被手机号脱敏规则误判为 `[phone]`。
+- 修复设计核验面板未加入允许面板列表导致的 `UNKNOWN_PANEL` 提示和面板不持久化；窗口尺寸与避让区统一标注 vp，颜色模式和横纵断点改为可读名称。
+- 日志、网络与轨迹时间统一为 24 小时制；导航/路由状态由数字枚举改为中文状态；帧间隔事件限制为每 30 秒最多一条，避免空闲窗口刷屏。
+- CLI `check --format text` 改为按 Finding 渲染，不再输出原始 JSON；官方 ArkTS 检查失败时附带可操作的底层错误摘要。
+- 真机验证脚本接受已连接真机或模拟器，不再硬编码 emulator；宿主验证完成后把当前插件 ZIP、HAR、CLI 哈希写回证据文件。
+- `live-product.mjs` 移除已废弃的 `--preset` 参数，并递归收集海报输出文件，恢复 DeepSeek 全链路验证。
+- README 修正设置页页签数量为四个：常规 / 模型 / 记忆 / 规则。
+
 ## Unreleased - Windows 兼容、CLI 检测与设置页优化
 
 - DevEco CLI 自动发现增加 nvm/fnm/Volta/asdf/Scoop、npm 全局目录和登录 shell PATH；Windows 通过 `PATHEXT` 解析 `devecocli.cmd/.exe`，并从 npm shim 解析到 `cli.js`，修复“已安装但未检测到”。
