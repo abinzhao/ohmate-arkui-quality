@@ -89,7 +89,7 @@
 - `host-tools.mjs --live-host`配合`validationHostTools`自动启动隔离IDE，三轮执行设置/工具/依赖/分析器状态并核对真实Bridge终态；新取可见控件与标题动作上下文，不能代替物理点击或外部AX缓存验证。禁止附加个人IDE；退出关闭本次宿主，检查后清理输出目录。
 - 宿主工具回归覆盖页间读取取消与历史搜索；`--presentation`追加实际浮窗主题/字号矩阵，并恢复测试模型设置。自产工具归档按请求ID随线程一并清理。BridgeConfig验证工具归档重开、身份损坏拒绝与质量缓存/审批隔离；NativeComponents检查标题和页签文字宽度、按钮重叠及能力中心布局。
 - `distribution.mjs`使用已构建Core和dist中的插件，验证CLI TGZ的npm离线安装、quallens命令、知识检索及单份JAR资源；在隔离用户目录验证清理后安装和旧插件备份。Agent ZIP含npm元数据并搬移至含空格路径，验证资源hash。临时解包目录为普通FS，不能计为外部Agent真实加载。
-- `environment.mjs --live-install <已存在归档目录>`校验/下载固定官方归档，在临时用户目录核验安装、取消、互斥、失效进程锁、原版本保留与损坏拒绝；不修改个人环境。`distribution.mjs --offline-archives <目录>`追加完整平台包、无Node的PATH、真实PTY批准安装、受管复用及文件哈希拒绝；只使用普通FS临时目录。
+- `environment.mjs --live-install <已存在归档目录>`校验/下载官方 `latest` 解析结果，在临时用户目录核验安装、取消、互斥、失效进程锁、原版本保留与损坏拒绝；不修改个人环境。`distribution.mjs --offline-archives <目录>`追加打包时快照平台包、无Node的PATH、真实PTY批准安装、受管复用及文件哈希拒绝；只使用普通FS临时目录。
 - `validateNodeBootstrap`使用`QUALLENS_TEST_ARCHIVES`验证原生离线Node引导、执行、复用和损坏拒绝。`validateBridgeConfig`需`QUALLENS_VALIDATION_NODE/BRIDGE`，验证真实JVM→Node及终态刷新。`validationHostEnvironment`仅附加到指定隔离配置和用户目录，验证设置入口、拒绝、离线批准安装及复用；运行参数见根AGENTS。
 - `memory.mjs`验证旧文迁移、隐私拒绝、来源/SDK/规则失效、关闭不注入、工程隔离及复核审批。`cli.mjs`覆盖memory show/review的真实命令和TTY确认；`bridge.mjs`覆盖来源文件绑定、拒绝/批准、Crash上下文及变化后失效。NativeComponents包含记忆页状态/动作及18组尺寸字号主题检查，仍不代替真实宿主交互。
 - `evolution.mjs`验证来源报告/hash链、重复抑制、拒绝、确定性工具真实回放、审批/环境过期、版本替换/撤回、来源损坏隔离及开发曝光门禁。来源任务中的模型为协议替身，回放使用产品source.read等真实实现；不能计为真实模型质量或独立准确率。CLI覆盖候选完整审批流程；Bridge覆盖开关拒绝/批准；NativeComponents覆盖候选操作资格及18组布局组合。

@@ -39,12 +39,20 @@ test('preview is read-only and offline mismatch/cancellation never activates', a
   const home = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-environment-'));
   const installer = new EnvironmentInstaller({ home });
   try {
-    const plan = await installer.preview();
-    assert.match(plan.identity, /^[a-f0-9]{64}$/);
-    assert.ok(plan.packages.length > 3);
-    assert.equal(plan.node.version, '22.22.0');
-    assert.deepEqual(await fs.readdir(home), []);
     const offline = path.join(home, 'offline'); await fs.mkdir(offline);
+    const platform = `${process.platform}-${process.arch}`;
+    const catalog = { schemaVersion: 1, registry: 'https://registry.npmjs.org', resolvedAt: new Date().toISOString(),
+      cliVersion: '9.9.9', knowledgebaseVersion: null, platforms: { [platform]: [{
+        path: 'node_modules/@deveco/deveco-cli', version: '9.9.9',
+        url: 'https://registry.npmjs.org/@deveco/deveco-cli/-/deveco-cli-9.9.9.tgz',
+        integrity: `sha512-${'A'.repeat(86)}==`, file: 'cli.tgz', license: 'MIT'
+      }] } };
+    await fs.writeFile(path.join(offline, 'dependency-catalog.json'), JSON.stringify(catalog));
+    const plan = await installer.preview({ offline });
+    assert.match(plan.identity, /^[a-f0-9]{64}$/);
+    assert.ok(plan.packages.length >= 1);
+    assert.equal(plan.node.version, '22.22.0');
+    assert.equal(await fs.stat(path.join(home, '.quallens')).then(() => true, () => false), false);
     await fs.writeFile(path.join(offline, plan.packages[0].file), 'corrupt');
     await assert.rejects(installer.install(plan, signal(), offline), /OFFLINE|INTEGRITY/);
     assert.equal(await installer.active(), null);
@@ -85,7 +93,7 @@ if (process.argv.includes('--live-install')) test('official online download, off
     assert.equal((await installer.active()).identity, installed.identity);
     const resolver = new ToolchainResolver(runner, { managedHome: home, studio: '', clt: '', sdk: '' });
     const snapshot = await resolver.discover(signal());
-    assert.equal(snapshot.tools.cli.source, 'managed'); assert.equal(snapshot.tools.cli.version, '1.3.5');
+    assert.equal(snapshot.tools.cli.source, 'managed'); assert.equal(snapshot.tools.cli.version, plan.cli.version);
     assert.equal(snapshot.tools.node.realPath, installed.node);
     const state = await fs.readFile(path.join(plan.target, 'active.json'));
     const next = await installer.preview();

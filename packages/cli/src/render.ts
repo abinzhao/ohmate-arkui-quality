@@ -52,6 +52,14 @@ function doctor(lines: string[], data: unknown): boolean {
     const tool = value as Record<string, unknown>;
     lines.push(`  ${name}  ${String(tool.version ?? '未知')}  ${String(tool.realPath ?? '')}`);
   }
+  const environment = find(data, 'environment');
+  if (environment && typeof environment === 'object') {
+    const latest = (environment as Record<string, unknown>).latest as Record<string, unknown> | null | undefined;
+    if (latest && typeof latest.version === 'string') lines.push(`最新 DevEco CLI：${latest.version}`);
+    if ((environment as Record<string, unknown>).updateAvailable === true) lines.push('有可用更新：quallens environment install --apply');
+    const error = (environment as Record<string, unknown>).error;
+    if (typeof error === 'string' && error) lines.push(`最新版本检查失败：${error}`);
+  }
   const missing = find(data, 'missing');
   if (Array.isArray(missing) && missing.length) lines.push(`缺失：${missing.join('；')}`);
   return true;

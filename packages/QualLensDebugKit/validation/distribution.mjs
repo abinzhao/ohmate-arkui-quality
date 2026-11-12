@@ -118,7 +118,8 @@ if (process.argv.includes('--offline-archives')) test('full offline package laun
     assert.equal(setup.status, 2, setup.stderr);
     const plan = JSON.parse(setup.stdout);
     assert.equal(plan.status, 'requiresApproval');
-    assert.equal(plan.data.plan.packages.length, 191);
+    assert.ok(plan.data.plan.packages.length > 100);
+    assert.match(plan.data.plan.cli.version, /^\d+\.\d+\.\d+/);
     assert.equal(plan.data.offlineDirectory, path.join(extracted, 'archives'));
     assert.equal(await fs.stat(path.join(home, '.quallens/toolchains')).then(() => true, () => false), false);
     const terminal = `import os,pty,subprocess,sys,select,re,time

@@ -487,7 +487,7 @@ if (process.argv.includes('--live-cli')) nodeTest('real CLI queries bundled corp
     await fs.copyFile('build/node/hvigor-plugin.cjs', path.join(env.assets, 'hvigor-plugin.cjs'));
     const doctor = await env.command(['doctor', '--format', 'json']);
     assert.equal(doctor.code, 0, JSON.stringify(doctor.value));
-    assert.equal(doctor.value.data.data.tools.cli.version, '1.3.5');
+    assert.match(doctor.value.data.data.tools.cli.version, /^\d+\.\d+\.\d+/);
     const search = await env.command(['docs', 'search', 'ListItemGroup', '--format', 'json']);
     assert.equal(search.code, 0);
     const hit = search.value.data.data[0]; assert.ok(hit.documentId);

@@ -44,7 +44,7 @@
 
 ### DevEco Studio 插件
 
-在 DevEco Studio 中打开 **Settings → Plugins → Install Plugin from Disk**，选择插件 ZIP 后重启，打开 HarmonyOS 工程与 **QualLens** 工作台。插件适配 **DevEco 261.\***；在首页 **配置诊断环境** 检查依赖，缺少 Node 时可使用原生引导器安装。
+在 DevEco Studio 中打开 **Settings → Plugins → Install Plugin from Disk**，选择插件 ZIP 后重启，打开 HarmonyOS 工程与 **QualLens** 工作台。插件适配 **DevEco 261.\***；在首页 **配置诊断环境** 检查依赖，缺少 Node 时可使用原生引导器安装，缺少 DevEco CLI 时可一键安装官方 npm 最新版。
 
 ### 命令行
 
@@ -57,13 +57,13 @@ quallens --help
 quallens environment check
 ```
 
-安装包已包含完整运行资源，不需要检出源码，也不依赖在线下载其他包。当前通过本地 TGZ 分发，尚未发布到公共 npm 仓库。
+安装包已包含 QualLens 自身运行资源，不需要检出源码。DevEco CLI 是外部依赖：依赖它的命令会自动检测，`quallens doctor` 可查看当前与最新版本，缺失时提示安装官方 npm 最新版；当前通过本地 TGZ 分发，尚未发布到公共 npm 仓库。
 
 ### Debug Kit HAR
 
 在消费工程中引入 HAR 并在调试构建中初始化即可打开面板；生产构建通过构建期排除移除 Kit。详细接入步骤见 [Debug Kit 接入指南](docs/user/debug-kit-har.md)。
 
-扫描、构建和设备相关能力需要本机安装 DevEco CLI、HarmonyOS SDK，并准备设备或模拟器。缺少依赖时 QualLens 返回不完整结果，不伪造发现。
+设备、日志、本机文档和示例编译等能力需要 DevEco CLI；构建与同步还需要 HarmonyOS SDK、hvigor 和 ohpm，设备能力还需要设备或模拟器。缺少依赖时 QualLens 返回不完整结果，不伪造发现；DevEco CLI 缺失时首页会提示安装最新版。
 
 ## 使用
 

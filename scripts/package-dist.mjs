@@ -99,6 +99,9 @@ export async function packageEnvironment(root, destination, version, archiveDire
   const platform = `${process.platform}-${process.arch}`;
   const node = JSON.parse(await fs.readFile(path.join(root, 'packages/toolchain/src/node-release.json')));
   const catalog = JSON.parse(await fs.readFile(path.join(root, 'packages/toolchain/src/deveco-packages.json')));
+  const cliVersion = catalog.packages.find(item => item.path === 'node_modules/@deveco/deveco-cli')?.version;
+  const knowledgebaseVersion = catalog.packages.find(item => item.path === 'node_modules/@deveco/deveco-cli-knowledgebase')?.version ?? null;
+  if (!cliVersion) throw Error('DIST_CLI_VERSION');
   if (!node.platforms[platform] || !catalog.platforms.includes(platform)) throw Error('DIST_PLATFORM');
   const name = `quallens-offline-${version}-${platform}.zip`;
   const stage = await fs.mkdtemp(path.join(destination, 'offline-package-'));
@@ -124,10 +127,12 @@ export async function packageEnvironment(root, destination, version, archiveDire
     await fs.chmod(path.join(stage, 'node/bin/node'), 0o755);
     for (const file of [...coreFiles, 'manifest.json'])
       await fs.copyFile(path.join(root, 'build/node', file), path.join(stage, 'runtime', file));
-    await fs.writeFile(path.join(stage, 'dependency-catalog.json'), JSON.stringify(catalog, null, 2) + '\n');
+    const offlineCatalog = { schemaVersion: 1, registry: 'https://registry.npmjs.org', resolvedAt: new Date().toISOString(),
+      cliVersion, knowledgebaseVersion, platforms: { [platform]: catalog.packages } };
+    await fs.writeFile(path.join(stage, 'archives', 'dependency-catalog.json'), JSON.stringify(offlineCatalog, null, 2) + '\n');
     await fs.writeFile(path.join(stage, 'README.md'), `# QualLens 完整离线包
 
-适用平台：${platform}。包含 Node ${node.version}、DevEco CLI/knowledgebase 1.3.5 及 ${catalog.packages.length} 项固定依赖。
+适用平台：${platform}。包含 Node ${node.version}、DevEco CLI ${cliVersion}${knowledgebaseVersion ? ` / knowledgebase ${knowledgebaseVersion}` : ''} 及 ${catalog.packages.length} 项固定依赖。
 无需预装 Node。将整个目录解压到可写位置，在终端执行：
 
 \`\`\`sh

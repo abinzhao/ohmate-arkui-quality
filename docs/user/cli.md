@@ -6,7 +6,7 @@
 
 - Node.js 22 或更高版本。
 - macOS 或 Linux 终端；Windows 尚未验证。
-- 执行扫描、诊断和构建时，需要本机存在 HarmonyOS 工程、DevEco CLI 和对应 SDK。
+- 设备、日志、本机文档和示例编译等能力需要本机安装 DevEco CLI；构建与同步还需要 HarmonyOS SDK、hvigor 和 ohpm。
 - 只使用资料检索和故障事实分析时，不要求模型。
 
 ## 2. 安装与升级
@@ -19,7 +19,7 @@ quallens --version
 quallens --help
 ```
 
-安装包包含完整运行资源，不需要检出源码，也不会在安装时联网下载其他依赖。确保 npm 全局 bin 目录在 `PATH` 中。
+安装包包含 QualLens 自身运行资源，不需要检出源码。DevEco CLI 是外部依赖：依赖它的命令会自动检测，`quallens doctor` 可查看当前与最新版本；缺失时可用 `quallens environment install --apply` 安装官方 npm 最新版。安装仍会在真实 TTY 中展示版本、来源和目标目录并等待确认。确保 npm 全局 bin 目录在 `PATH` 中。
 
 升级时安装新的 TGZ 覆盖旧版本。卸载：
 
@@ -32,12 +32,15 @@ npm uninstall --global @quallens/cli
 ```sh
 quallens doctor --project "/path/to/project"
 quallens environment check --project "/path/to/project"
+quallens environment install --apply --project "/path/to/project"
 quallens scan --project "/path/to/project"
 quallens diagnose --project "/path/to/project"
 quallens docs search "ArkUI 状态管理"
 ```
 
-`quallens doctor` 检查 Node、DevEco CLI、SDK 和工程识别状态。缺少依赖时按提示安装；QualLens 不修改全局 PATH、npm、Studio 或 SDK。
+`quallens doctor` 检查 Node、DevEco CLI、SDK 和工程识别状态，并显示当前版本与官方最新版本。缺少 DevEco CLI 时按提示执行一键安装；已安装旧版只提示升级，不静默替换。显式配置的 `QUALLENS_DEVECO_CLI` 始终优先。QualLens 不修改全局 PATH、npm、Studio 或 SDK。
+
+需要指定兼容版本时使用 `quallens environment install --version <版本> --apply`；不传 `--version` 时默认安装官方 latest。latest 不兼容时会明确报错，不会静默回退。
 
 ## 4. 公共参数
 
@@ -312,7 +315,7 @@ quallens evolution list --project "/path/to/project"
 
 **找不到 DevEco CLI 或 SDK**
 
-执行 `quallens doctor`，按提示设置 `QUALLENS_DEVECO_CLI`、`DEVECO_HOME` 或 `DEVECO_SDK_HOME`。
+执行 `quallens doctor`。缺少 DevEco CLI 时运行 `quallens environment install --apply` 安装官方最新版；也可以设置 `QUALLENS_DEVECO_CLI` 指定已有版本。SDK 仍通过 `DEVECO_HOME` 或 `DEVECO_SDK_HOME` 配置。
 
 **工程未被识别**
 

@@ -145,7 +145,8 @@ public class NativeComponentsCheck {
                 "incomplete UI design requirements are rejected before generation");
             check(DesignBriefGuide.INSTANCE.missing("为门店店长设计设备管理首页，展示在线状态、告警和处理入口。", incompleteDesign).isEmpty(),
                 "complete UI design requirements pass the preflight");
-            var assetsForm = new AssetsFormPanel(input -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+            var assetsForm = new AssetsFormPanel(input -> kotlin.Unit.INSTANCE,
+                (device, done) -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
             check(named(assetsForm, "quallens.assets-shots") instanceof JTextArea, "release assets form exposes screenshot paths");
             check(named(assetsForm, "quallens.assets-logo") instanceof JTextField, "release assets form exposes the project logo path");
             check(named(assetsForm, "quallens.assets-start") instanceof AbstractButton, "release assets form exposes one primary action");

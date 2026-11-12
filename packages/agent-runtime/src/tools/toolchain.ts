@@ -3,7 +3,7 @@ import path from 'node:path';
 import { CORE_VERSION, contentHash, stableHash, type ToolDescriptor, type TextSnapshot } from '@quallens/contracts';
 import { projectContext, readIntegrationFile, redact, executeTask, deepOperations, governanceOperations } from '@quallens/core';
 import { redactValue } from '../providers/decision.js';
-import { ProcessRunner, ToolchainResolver, EnvironmentInstaller, prepareBuild, verifyBuild, executeBuild, fileIdentity,
+import { ProcessRunner, ToolchainResolver, EnvironmentInstaller, prepareBuild, verifyBuild, executeBuild, fileIdentity, compareVersions,
   parseDeviceList, discoverLocalDocs, executeLocalDocs, scaffoldPreview, HeavyAnalysis, heavyOperations,
   type HeavyOperation, type ScaffoldOptions, type Capability, type BuildSelection } from '@quallens/toolchain';
 import { ConfigStore } from '../storage/config.js';
@@ -92,28 +92,37 @@ export class ToolchainService {
     if (id === 'toolchain.environment') return {
       descriptor: descriptor(id, 'read', '检测Node、DevEco CLI及文档依赖，展示固定版本安装清单'),
       handler: async (_args, signal) => {
-        const plan = await this.environment.preview();
+        let status: Awaited<ReturnType<EnvironmentInstaller['status']>>;
         try {
           const { resolver } = await this.resolve(), snapshot = await resolver.discover(signal);
           const docs = await discoverLocalDocs(snapshot);
-          return { data: { ready: snapshot.tools.cli?.version === '1.3.5' && docs.available,
+          status = await this.environment.status(signal);
+          const cliReady = Boolean(snapshot.tools.cli);
+          const updateAvailable = Boolean(snapshot.tools.cli && status.latest &&
+            compareVersions(snapshot.tools.cli.version, status.latest.version) < 0);
+          return { data: { ready: cliReady && docs.available, cliReady, docsReady: docs.available,
+            cli: snapshot.tools.cli ? { version: snapshot.tools.cli.version, source: snapshot.tools.cli.source,
+              realPath: snapshot.tools.cli.realPath } : null,
+            latest: status.latest ?? null, updateAvailable,
+            latestError: status.error ?? null,
             tools: snapshot.tools, docs, prerequisites: { sdk: snapshot.sdk, studio: snapshot.home, missing: snapshot.missing },
-            plan } };
+            installCommand: 'quallens environment install --apply' } };
         } catch (error) {
           signal.throwIfAborted();
-          return { data: { ready: false, reason: String(error), plan,
-            action: '显式路径无效时修正配置或清空后使用受管环境；安装不会覆盖显式配置' } };
+          return { data: { ready: false, cliReady: false, docsReady: false, reason: String(error),
+            action: '显式路径无效时修正配置或清空后使用受管环境；安装不会覆盖显式配置',
+            installCommand: 'quallens environment install --apply' } };
         }
       }
     };
     if (id === 'toolchain.install') {
-      const plan = await this.environment.preview(), config = await new ConfigStore(this.root).read();
+      const plan = await this.environment.preview({}, signal), config = await new ConfigStore(this.root).read();
       const verify = async () => {
-        if ((await this.environment.preview()).identity !== plan.identity ||
+        if ((await this.environment.preview({ version: plan.cli.version }, signal)).identity !== plan.identity ||
           (await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('ENVIRONMENT_STALE');
       };
       return {
-        descriptor: { ...descriptor(id, 'install', `安装受管Node22.22.0、DevEco CLI/文档1.3.5和${plan.packages.length}个固定依赖。来源nodejs.org/registry.npmjs.org；至少2GiB空间；不执行安装脚本、不改PATH。目标${plan.target}；清单${plan.identity}。显式路径仍优先；仅影响后续工具调用。`),
+        descriptor: { ...descriptor(id, 'install', `安装受管Node ${plan.node.version}、DevEco CLI ${plan.cli.version}${plan.knowledgebase ? ` / 文档 ${plan.knowledgebase.version}` : ''}和${plan.packages.length}个依赖。来源nodejs.org/registry.npmjs.org；至少2GiB空间；不执行安装脚本、不改PATH。目标${plan.target}；清单${plan.identity}。显式路径仍优先；仅影响后续工具调用。`),
           resourceLocks: ['environment-install'], timeoutMs: 400000,
           inputSchema: { type: 'object', properties: { offlineDirectory: { type: 'string', minLength: 1, maxLength: 4096 } },
             additionalProperties: false } },
@@ -186,7 +195,11 @@ export class ToolchainService {
         const capabilities: Record<string, unknown> = {};
         for (const name of ['log', 'log.parse', 'device.list', 'plugin'] as Capability[])
           capabilities[name] = await resolver.capability(snapshot, name, signal);
-        return { data: { ...snapshot, capabilities } };
+        const environment = await this.environment.status(signal).catch(error => ({ error: String(error) }));
+        const latest = (environment as { latest?: { version?: string } }).latest;
+        const updateAvailable = Boolean(snapshot.tools.cli && latest?.version &&
+          compareVersions(snapshot.tools.cli.version, latest.version) < 0);
+        return { data: { ...snapshot, capabilities, environment: { ...environment, updateAvailable } } };
       }
     };
     if (id === 'device.list') return {

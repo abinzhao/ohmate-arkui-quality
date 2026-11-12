@@ -44,7 +44,7 @@ The release directory contains three products. Verify with `shasum -a 256 -c SHA
 
 ### DevEco Studio plugin
 
-Open **Settings → Plugins → Install Plugin from Disk**, select the ZIP, restart, then open a HarmonyOS project and the **QualLens** workbench. The plugin targets **DevEco 261.\***. Check dependencies with **Set up environment** on the home page; a native bootstrapper is available when Node is missing.
+Open **Settings → Plugins → Install Plugin from Disk**, select the ZIP, restart, then open a HarmonyOS project and the **QualLens** workbench. The plugin targets **DevEco 261.\***. Check dependencies with **Set up environment** on the home page; a native bootstrapper is available when Node is missing, and a missing DevEco CLI can be installed from the official npm latest release with one click.
 
 ### CLI
 
@@ -57,13 +57,13 @@ quallens --help
 quallens environment check
 ```
 
-The package bundles its runtime resources and needs no source checkout or online dependency download. Distribution is currently a local TGZ, not a public npm release.
+The package bundles QualLens runtime resources and needs no source checkout. DevEco CLI is an external dependency: commands that need it detect it automatically, `quallens doctor` shows current and latest versions, and the official npm latest release is offered when missing. Distribution is currently a local TGZ, not a public npm release.
 
 ### Debug Kit HAR
 
 Add the HAR to the consumer project and initialize it in debug builds; production builds exclude the Kit at build time. See the [Debug Kit guide](docs/user/debug-kit-har.md).
 
-Scanning, building, and device features require DevEco CLI, the HarmonyOS SDK, and a device or emulator. Without them QualLens returns incomplete results instead of inventing findings.
+Device, log, local-doc and example-build features require DevEco CLI; build and sync also require the HarmonyOS SDK, hvigor and ohpm, and device features require a device or emulator. Without them QualLens returns incomplete results instead of inventing findings; when DevEco CLI is missing, the home page offers the latest release.
 
 ## Usage
 

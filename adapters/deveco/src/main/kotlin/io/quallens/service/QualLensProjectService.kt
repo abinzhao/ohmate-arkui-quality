@@ -110,6 +110,8 @@ class QualLensProjectService(private val project: Project) : Disposable {
         private set
     @Volatile var tools = "正在自动识别本机工具…"
         private set
+    @Volatile var environmentStatus: JsonObject? = null
+        private set
     private var discovery: Future<*>? = null
     private var environmentJob: Future<*>? = null
     private var environmentResult: CompletableFuture<Boolean>? = null
@@ -146,7 +148,9 @@ class QualLensProjectService(private val project: Project) : Disposable {
                 val ready = try {
                     val tool = request.result.get(60, TimeUnit.SECONDS).getAsJsonObject("toolResult")
                     check(tool.get("status").asString == "completed") { tool.getAsJsonObject("error")?.get("message")?.asString ?: "环境检测未完成" }
-                    tool.getAsJsonObject("data").get("ready").asBoolean
+                    val data = tool.getAsJsonObject("data")
+                    environmentStatus = data
+                    data.get("ready").asBoolean
                 } finally { if (!request.result.isDone) bridge.cancel(request.id) }
                 check(!Thread.currentThread().isInterrupted && !disposed && current == environmentGeneration) { "配置已取消" }
                 tools = if (ready) "兼容的Node、DevEco CLI和文档包已就绪，已复用现有依赖。" else "依赖待补齐；请审阅安装授权。"
@@ -189,6 +193,28 @@ class QualLensProjectService(private val project: Project) : Disposable {
             }
         }
     }
+    /** Fast environment status: installed version, latest version and whether an update is available. */
+    fun refreshEnvironmentStatus() {
+        runCatching {
+            workers.submit {
+                val status = runCatching {
+                    val request = bridge.request("runtime", JsonObject().apply {
+                        addProperty("operation", "toolchain.execute"); addProperty("toolId", "toolchain.environment")
+                    })
+                    try {
+                        val tool = request.result.get(30, TimeUnit.SECONDS).getAsJsonObject("toolResult")
+                        check(tool.get("status").asString == "completed") {
+                            tool.getAsJsonObject("error")?.get("message")?.asString ?: "环境检测未完成"
+                        }
+                        tool.getAsJsonObject("data")
+                    } finally { if (!request.result.isDone) bridge.cancel(request.id) }
+                }
+                ApplicationManager.getApplication().invokeLater {
+                    if (!disposed) { environmentStatus = status.getOrNull(); notifyUi() }
+                }
+            }
+        }
+    }
     fun connectCore(retry: Boolean = true) {
         if (retry) bridge.retry()
         bridge.connect().whenComplete { _, failure ->
@@ -205,7 +231,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
         initialized = true
         workers.submit {
             runCatching { bridge.configuredNode = AgentConfigCodec.bootstrapNode(Path.of(project.basePath ?: ".")) }
-                .onSuccess { refreshPreferences().whenComplete { _, _ -> discoverTools() } }
+                .onSuccess { refreshPreferences().whenComplete { _, _ -> discoverTools(); refreshEnvironmentStatus() } }
                 .onFailure { configurationError = it.message ?: "配置加载失败"; notifyUi() }
         }
         EditorFactory.getInstance().eventMulticaster.addDocumentListener(object : DocumentListener {
@@ -687,7 +713,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
         RuntimeTaskRunner(bridge, ::notifyUi, onApproval) {
             archiveRuntime(task)
             if (payload.get("toolId")?.asString == "toolchain.install") ApplicationManager.getApplication().invokeLater {
-                if (!disposed) discoverTools()
+                if (!disposed) { discoverTools(); refreshEnvironmentStatus() }
             }
         }.start(task, payload)
         return task

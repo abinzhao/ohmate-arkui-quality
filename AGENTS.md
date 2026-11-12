@@ -66,7 +66,7 @@
 - 接入不静默保存已有 Document；后台完成磁盘核验和日志落盘，EDT 只核对身份与原文。应用完成不代表依赖同步或构建通过。
 - 同步通过已验证 Node 调用 `pm-cli.js install --all`、`hvigorw.js --sync`；构建使用 `assembleApp`，两者传明确 product/buildMode 及 `--no-daemon`。原生不再拼接命令；用户点击动作绑定当次配置世代、工程及空参数，批准前重验未保存文档，修改源码取消在途构建。Agent有未落盘引用时不注册构建工具。
 - 工具身份包含真实路径、文件hash、CLI包装器与实现、相关元数据和版本来源；只按实际帮助开启参数，不根据较大版本号推断能力。子进程固定关闭DevEco遥测与更新检查，不传播模型凭据和Node启动注入参数。Studio/CLT缺失不阻断内置知识查询。
-- 诊断依赖通过`toolchain.environment/install`共享入口检测和审批。原生NodeBootstrap仅用于无Node时引导Bridge；固定Node22.22.0和DevEco CLI/knowledgebase1.3.5及191项依赖，官方归档哈希由随包清单固定。`~/.quallens/toolchains/<平台>`使用互斥锁、暂存自检、全量文件收据和原子活动指针；失败保留旧版本。显式配置优先，其余先受管再自动发现，不修改全局PATH/npm/Studio/SDK或工程依赖。Agent不自动注册安装器；SDK、设备、签名、镜像和模型另验。
+- 诊断依赖通过`toolchain.environment/install`共享入口检测和审批。原生NodeBootstrap仅用于无Node时引导Bridge；Node固定22.22.0，DevEco CLI在安装时解析官方npm `latest`及其依赖闭包，实际版本、来源、catalog hash和文件hash写入receipt。`~/.quallens/toolchains/<平台>`使用互斥锁、暂存自检、全量文件收据和原子活动指针；失败保留旧版本。显式配置的CLI路径优先，其余在受管安装与PATH之间选择版本较高者；已安装旧版只提示升级，不静默替换；不修改全局PATH/npm/Studio/SDK或工程依赖。Agent不自动注册安装器；SDK、设备、签名、镜像和模型另验。
 - 进程执行目前启用POSIX进程组；输出有界且继续排空，取消/超时/父进程退出后终止本次子进程组，确认消失才返回。Windows进程树关闭策略尚未验证，执行入口明确阻断。清理失败保留资源锁和未确定intent，不能盲重放。
 - `heavy.*`共用工程内输入复制、原件/工具hash复核和进程组取消；27份原件（含17份恢复的LFS非二进制文件）固定在`packages/toolchain/resources/heavy`。每次最多32输入/单份256MiB/总512MiB，180秒；输出256MiB且每200ms检查，不是OS配额。脱敏数据/文本报告保存于`.quallens/analysis`，最多32次/512MiB；Rawheap转换结果保留现场字符串，不自动进入模型。八字段Ark的同名Native栈、Heap聚类/增长仅为候选；未知符号/缺帧保持不完整。SDK LLVM别名决定运行模式，调用名与真实文件hash分别保留。
 - `deep.*`使用Core内置SourceMap v3、Freeze同步等待链、FD存量/申请热点、Heap最短强引用链及hitrace文本帧分析。CLI/Bridge通过AnalysisPool执行。显式输入仅工程内普通文件，最多8份/总256MiB，分析后复核原件；不读取映射指向的源码。符号清单核对不等于签发方认证，faultlogger Fingerprint不作为应用构建ID；FD申请次数不等于泄漏数；Heap弱边不构成强引用，selfBytes不等于retainedSize；应用帧超预算率不等于显示丢帧率。跨快照条件和未知格式保持明确限制。
@@ -76,7 +76,7 @@
 - 隐私/资源的StaticFlow按调用点展开本地及相对导入函数的参数、返回值和常量别名；上限16层/50000步，重赋值、已识别成员修改、遮蔽及递归保持缺口。赋值索引每轮一次，不能为每次值查询全树扫描。静态候选不证明控制流、异步回调、动态分派或跨调用对象副作用。NAPI配对限定同词法块/环境/句柄，一次删除不能覆盖多次创建。
 - `quallens.resources/2`必须引用`quallens.resource-events/1`原件，captureHash绑定会话/PID/时间/场景，源码hash及精确行列单独核对。allocationId按申请代隔离resourceId复用，拒绝乱序、同时持有同一资源及身份篡改；事件总数不使用最后序号代替。released/observed-live/release-not-observed不等于泄漏结论；采集方关联不由hash认证，当前不自动插桩。
 - 设备工具只接受已连接设备和已有模拟器实例。模拟器启停与日志采集经过宿主审批；不暴露任意hdc Shell、创建/下载/许可/重置参数。`device.capture` 只用固定 devecocli 子命令（device list / run --skip-build --uninstall / ui layout / ui click / ui screenshot）重装启动并按标注逐页截图，产物写入 `.quallens/captures/<id>`，不做上传。日志必须指定设备和bundle，最多2000条/256KiB；follow最多300秒。采集Evidence保存脱敏正文hash、过滤条件、工具链身份与时间；空结果不证明无故障。
-- 本地DevEco文档与内置知识分开。当前适配已核对离线行为的CLI/knowledgebase1.3.5；缺包或其它版本明确不可用，不自动下载。CLI只在工程受管docs-cache初始化本地索引，不使用用户另装的doc-data；正文/包hash及版本随结果返回，截断保持incomplete。
+- 本地DevEco文档与内置知识分开。本地文档读取已安装CLI的`@deveco/deveco-cli-knowledgebase`，通过包名、`apiVersion`和`docs catalog/search/read --help`能力探测，不写死版本；缺包或API不兼容时明确不可用，不自动下载。CLI只在工程受管docs-cache初始化本地索引，不使用用户另装的doc-data；正文/包hash及版本随结果返回，截断保持incomplete。
 - `scaffold.preview`只校验UpperCamelCase ASCII名称、API/设备参数、目标目录和祖先路径，展示官方create默认模板参数；不创建工程、不执行依赖安装，不能作为新工程构建验收。
 - Kit 发行物为最低 API20 的 byteCodeHar，metadata.debug=true；选中模块全部消费产品的 target/compatible API 必须>=20，不自动提高工程 API。
 - Hvigor 在内存中设置 runtimeOnly 和 BuildProfile，release/生产产品排除 Kit；不得手工回写官方锁文件或伪造设备证据。
@@ -134,7 +134,7 @@
 - `scripts/package-dist.mjs` 校验实际文件、manifest、内嵌资源与包身份，拒绝缺失、过期或多余内容。
 - `pnpm install:ide`优先安装dist中的最终插件ZIP；仅无发行包时回退单独build:ide生成的ZIP。可用`--zip <绝对路径>`显式指定本次构建，安装输出ZIP SHA-256避免误验历史包。清理中间缓存不影响已保留发行包的安装，旧插件备份与失败恢复保持有效。
 - `build/node`含CLI入口`quallens.mjs`及受管启动包装`launcher.mjs`；IDE 与 CLI TGZ 使用同一份 10 文件资源 manifest；显式生成的 Agent 接入包复用同一资源。CLI TGZ的package.json通过bin注册quallens，运行资源位于runtime/，无在线依赖及安装hook，使用npm从本地产物安装。构建依据实际esbuild输入收集第三方JS依赖许可原文并追加到随包NOTICE；标准包不内嵌Node/外部CLI，SDK不分发。Memlab只开放离线分析，安装使用`pnpm install --frozen-lockfile --ignore-scripts`。
-- `package:dist --offline-archives <目录>`额外生成当前macOS/Linux平台完整离线ZIP，保留原始固定依赖归档、Node二进制/许可、同源runtime、校验清单和无Node启动脚本；仍要求TTY批准。维护依赖清单使用`packages/toolchain/refresh-manifest.mjs <npm生成的lockfile-v3>`，拒绝安装脚本、非官方源及未核验平台依赖差异，不在用户安装时解析浮动版本。
+- `package:dist --offline-archives <目录>`额外生成当前macOS/Linux平台完整离线ZIP，保留打包时解析的依赖归档、Node二进制/许可、同源runtime、校验清单和无Node启动脚本；仍要求TTY批准。在线安装使用官方npm `latest`并在安装时解析；离线包是打包时快照，不承诺安装时仍为最新。维护依赖清单使用`packages/toolchain/refresh-manifest.mjs <npm生成的lockfile-v3>`，拒绝安装脚本、非官方源及未核验平台依赖差异；安装时解析结果必须固定到receipt并逐文件校验。
 - 默认发行目录只包含三类产品：IDE ZIP、CLI TGZ、Debug Kit HAR，以及`checksums.json`/`SHA256SUMS`校验清单；完整离线包为可选补充。Agent接入和接入 ZIP 不再作为默认产物，相关打包函数仅保留给显式验证或独立需求。`distribution.mjs`验证npm本地离线安装、命令启动、检索、单份JAR资源及搬移至含空格路径。
 - 修改前读取最近 AGENTS、Git 状态与相关 Diff，保护既有产品改动。修改后按影响范围验证，不以删除测试或降低断言制造通过。
 - IDE、Hvigor、Debug HAR 必须共同使用 `packages/QualLensDebugKit` 这一工程验证；不得在仓库内其它位置、系统临时目录或用户目录创建第二个 HarmonyOS 验证工程。需要 Entry、fixture 或设备验证能力时，只能在该工程内增加真实模块和源码。

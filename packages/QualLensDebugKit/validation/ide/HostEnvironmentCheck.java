@@ -115,7 +115,11 @@ public class HostEnvironmentCheck {
         // Host text intentionally redacts home paths; bind the visible suffix to the real activation receipt.
         await("managed tools refresh", () -> {
             String tools = call(service, "getTools").toString();
-            return tools.contains("/" + release + "/node/bin/node") && tools.contains("node v22.22.0") && tools.contains("cli 1.3.5");
+            Object status = call(service, "getEnvironmentStatus");
+            String version = status instanceof com.google.gson.JsonObject value && value.has("cli")
+                ? value.getAsJsonObject("cli").get("version").getAsString() : "";
+            return tools.contains("/" + release + "/node/bin/node") && tools.contains("node v22.22.0") &&
+                !version.isBlank() && tools.contains("cli " + version);
         });
         diagnostics();
         int count = ui(() -> ((JList<?>) named(root, "quallens.history")).getModel().getSize());

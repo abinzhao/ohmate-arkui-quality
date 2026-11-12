@@ -1,4 +1,6 @@
 export * from './process/runner.js';
+export * from './catalog.js';
+export * from './registry.js';
 export * from './discovery/resolver.js';
 export * from './commands/devices.js';
 export * from './commands/build.js';

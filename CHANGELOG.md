@@ -1,5 +1,13 @@
 # 变更记录
 
+## Unreleased - DevEco CLI 最新版检测与一键安装
+
+- DevEco CLI 不再固定 1.3.5：在线安装从 `registry.npmjs.org` 解析 `@deveco/deveco-cli@latest` 及依赖闭包，实际版本、来源和文件哈希写入 receipt；Node 仍固定 22.22.0。
+- 插件首页新增 DevEco CLI 提示条：缺失时提示安装最新版，已安装旧版只提示升级；支持一键安装/升级、手动指定路径和“改用受管最新版”。安装仍保留一次审批。
+- CLI `doctor`/`environment check` 显示当前与最新版本；`environment install --apply` 默认安装 latest，支持 `--version` 指定版本；`environment download` 输出解析后的 catalog。
+- 显式配置的 `QUALLENS_DEVECO_CLI` 始终优先；受管与 PATH 同时存在时选择版本较高者；latest 不兼容时明确报错，不静默回退。
+- 本地 DevEco 文档不再写死 knowledgebase 1.3.5，改为读取已安装包并通过能力探测确认兼容性；离线包保持打包时快照语义。
+
 ## Unreleased - 上架审核精准度与设备海报
 
 - 上架审核新增 `AG-INFO-02:image-spec`：按 9:16 / 3:2 / 16:9 分组建模，校验每设备最低分辨率、单张 ≤5MB、3–10 张数量与重复内容；无法归类的比例单独报出。

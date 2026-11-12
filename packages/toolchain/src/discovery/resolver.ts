@@ -7,6 +7,7 @@ import os from 'node:os';
 import { stableHash } from '@quallens/contracts';
 import { ProcessRunner, type ProcessResult, type ProcessCommand } from '../process/runner.js';
 import { EnvironmentInstaller } from '../environment.js';
+import { compareVersions } from '../catalog.js';
 
 export type ToolName = 'node' | 'cli' | 'java' | 'ohpm' | 'hvigor' | 'hdc' | 'emulator';
 export interface FileIdentity { path: string; realPath: string; hash: string }
@@ -79,8 +80,25 @@ export class ToolchainResolver {
     const node = await this.locate('node', nodeCandidates, explicitNode ? 'explicit' : managed ? 'managed' : 'runtime', signal);
     if (!node || Number(/^v(\d+)\./.exec(node.version)?.[1] ?? 0) < 22) throw Error('EXPLICIT_TOOL: Node 22+ required');
     snapshot.tools.node = node;
-    const cli = await this.locate('cli', explicitCli ? [explicitCli] : managed ? [managed.cli] : (process.env.PATH ?? '').split(path.delimiter)
-      .filter(Boolean).slice(0, 32).map(dir => path.join(dir, 'devecocli')), explicitCli ? 'explicit' : managed ? 'managed' : 'path', signal, node);
+    let cli: ToolIdentity | undefined;
+    if (explicitCli) cli = await this.locate('cli', [explicitCli], 'explicit', signal, node);
+    else {
+      // Managed and PATH installations are both user-visible. Use the newest verified executable,
+      // while keeping a managed version preferred when versions tie.
+      const candidates: { path: string; source: 'managed' | 'path' }[] = [];
+      if (managed) candidates.push({ path: managed.cli, source: 'managed' });
+      for (const dir of (process.env.PATH ?? '').split(path.delimiter).filter(Boolean).slice(0, 32))
+        candidates.push({ path: path.join(dir, 'devecocli'), source: 'path' });
+      const located: ToolIdentity[] = [];
+      for (const candidate of candidates) {
+        try {
+          const tool = await this.locate('cli', [candidate.path], candidate.source, signal, node);
+          if (tool) located.push(tool);
+        } catch { /* missing or unverifiable candidates do not hide a usable one */ }
+      }
+      cli = located.sort((left, right) => compareVersions(right.version, left.version) ||
+        (left.source === 'managed' ? -1 : right.source === 'managed' ? 1 : 0))[0];
+    }
     if (managed) {
       snapshot.metadata.push(await fileIdentity(path.join(managed.root, 'receipt.json')));
       snapshot.managed = { home: installer.home, root: managed.root, identity: managed.identity };
@@ -147,7 +165,7 @@ export class ToolchainResolver {
           tool.files.push(await fileIdentity(release));
         }
       }
-      // The public devecocli wrapper is tiny; bind the implementation bundle as well.
+      // The public devecocli wrapper is tiny; bind every installed implementation bundle as well.
       if (name === 'cli' && path.basename(identity.realPath) === 'cli.js') {
         const manifestFile = path.join(path.dirname(identity.realPath), 'package.json');
         if (await exists(manifestFile)) {
@@ -155,9 +173,16 @@ export class ToolchainResolver {
           const manifest = JSON.parse(await fs.readFile(manifestFile, 'utf8'));
           tool.files.push(await fileIdentity(manifestFile));
           if (manifest.name === '@deveco/deveco-cli') {
-            const dep = Object.keys(manifest.optionalDependencies ?? {}).find(value => /^@deveco\/deveco-cli-common$/.test(value));
-            if (!dep) throw Error('CLI_IMPLEMENTATION');
-            tool.files.push(await fileIdentity(createRequire(identity.realPath).resolve(`${dep}/dist/cli.js`)));
+            const dependencies = Object.keys(manifest.optionalDependencies ?? {})
+              .filter(value => /^@deveco\/deveco-cli-/.test(value));
+            let bound = 0;
+            for (const dependency of dependencies) {
+              try {
+                tool.files.push(await fileIdentity(createRequire(identity.realPath).resolve(`${dependency}/dist/cli.js`)));
+                bound += 1;
+              } catch { /* optional platform package may be absent */ }
+            }
+            if (bound === 0) throw Error('CLI_IMPLEMENTATION');
           }
         }
       }

@@ -65,6 +65,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     }
     private var kitContextTask: QualityTask? = null
     private var diagnosticsDialog: DiagnosticsDialog? = null
+    private var cliNoticeDismissed = false
     private var checkScope = "project"
     /** 会话内保留用户上次选择的范围；仅首次进入或修改默认值时回到偏好。 */
     private var checkScopeExplicit = false
@@ -298,6 +299,31 @@ class WorkbenchController(private val project: Project) : Disposable {
             diagnosticsDialog = null
         }
     }
+    /** One click from the home notice; installation still requires the normal approval dialog. */
+    fun installCliLatest() = safe { settingsTool("environment-install") }
+    fun dismissCliNotice() {
+        cliNoticeDismissed = true
+        refresh()
+    }
+    /** Clear the manual CLI path only after explicit confirmation, then install/activate the managed latest build. */
+    fun switchToManagedCli() = safe {
+        val choice = JOptionPane.showConfirmDialog(panel,
+            WorkbenchText.text("将清除手动指定的 DevEco CLI 路径，并改用受管最新版。继续？",
+                "Clear the manual DevEco CLI path and switch to the managed latest version?"),
+            WorkbenchText.text("改用受管最新版", "Use managed latest"),
+            JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE)
+        if (choice != JOptionPane.OK_OPTION) return@safe
+        val options = QualLensPreferences.get(project).state
+        options.cliPath = ""
+        saveSettings(options).whenComplete { _, failure ->
+            ApplicationManager.getApplication().invokeLater {
+                if (disposed) return@invokeLater
+                if (failure != null) showError(WorkbenchText.text("CLI 路径保存失败：", "Failed to save CLI path: ") +
+                    (failure.message ?: failure.javaClass.simpleName))
+                else { cliNoticeDismissed = false; settingsTool("environment-install") }
+            }
+        }
+    }
     /** 设置页中的即时开关：自动检查写回共享配置，其它 UI 偏好写回工程 ui.json。 */
     fun updateSetting(key: String, value: Boolean) = safe {
         when (key) {
@@ -406,6 +432,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     }
     fun discoverTools(path: String = QualLensPreferences.get(project).state.nodePath) {
         service.discoverTools(path)
+        service.refreshEnvironmentStatus()
     }
     fun settingsTool(action: String) = safe {
         when (action) {
@@ -1419,7 +1446,8 @@ class WorkbenchController(private val project: Project) : Disposable {
         panel.historyTasks(service.tasks.asReversed())
         panel.historyWarning(service.archiveWarning)
         panel.updateHome(project.name, moduleLabel(), sdkLabel(), service.bridge.state, service.tasks.asReversed(),
-            if (service.bridge.state in setOf("failed", "unavailable")) service.tools else "")
+            if (service.bridge.state in setOf("failed", "unavailable")) service.tools else "",
+            if (cliNoticeDismissed) null else service.environmentStatus)
         if (panel.page == "check-form") panel.updateCheckForm(checkScope, unsavedCount(), changedFiles().size)
         if (panel.page == "fault-form") panel.updateFaultForm(faultPath, faultKind, faultSize, aiConfigured())
         if (panel.page == "appgallery-form") panel.appGalleryForm.update(options.activeModel() != null, service.uiState().aiAssist)

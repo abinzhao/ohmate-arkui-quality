@@ -1,5 +1,6 @@
 package io.quallens.ui
 
+import com.google.gson.JsonObject
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.ui.JBUI
 import io.quallens.service.QualityTask
@@ -14,7 +15,10 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
                     private val openTask: (QualityTask) -> Unit = {},
                     private val reconnect: () -> Unit = {},
                     private val openHistory: () -> Unit = {},
-                    private val diagnostics: () -> Unit = {}) : JPanel(BorderLayout()) {
+                    private val diagnostics: () -> Unit = {},
+                    private val installCli: () -> Unit = {},
+                    private val dismissCli: () -> Unit = {},
+                    private val switchManagedCli: () -> Unit = {}) : JPanel(BorderLayout()) {
     private val project = WorkbenchKit.label("", 11f, true, WorkbenchStyles.text).apply { name = "quallens.home-project" }
     private val projectMeta = WorkbenchKit.label("", 9.5f, false, WorkbenchStyles.tertiary)
     private val readiness = JLabel("").apply {
@@ -32,6 +36,23 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
         "首次使用：先确认 Core 就绪；缺少 Node 时点“配置诊断环境”。本地检查与知识无需模型，对话需先选择模型。",
         "First run: confirm Core is ready; use Set up environment when Node is missing. Local checks and knowledge need no model; chat needs one."),
         null, "quallens.home-first-run").apply { isVisible = false }
+    private val cliNoticeTitle = QualityText("", 11f, true).apply { foreground = WorkbenchStyles.text }
+    private val cliNoticeText = QualityText("", 9.5f).apply { foreground = WorkbenchStyles.tertiary }
+    private val cliInstall = WorkbenchKit.primary(WorkbenchKit.text("安装最新版", "Install latest"),
+        "download", "quallens.home-cli-install", installCli)
+    private val cliDiagnostics = WorkbenchKit.smallGhost(WorkbenchKit.text("手动指定路径", "Specify path"),
+        "settings", "quallens.home-cli-diagnostics", diagnostics)
+    private val cliSwitch = WorkbenchKit.smallGhost(WorkbenchKit.text("改用受管最新版", "Use managed latest"),
+        "download", "quallens.home-cli-managed", switchManagedCli).apply { isVisible = false }
+    private val cliDismiss = WorkbenchKit.smallGhost(WorkbenchKit.text("稍后", "Later"),
+        null, "quallens.home-cli-dismiss", dismissCli)
+    private val cliNotice = WorkbenchKit.noteView("info", object : JPanel(BorderLayout(JBUI.scale(8), JBUI.scale(6))) {
+        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+    }.apply {
+        isOpaque = false
+        add(WorkbenchKit.vertical(cliNoticeTitle, cliNoticeText), BorderLayout.CENTER)
+        add(WorkbenchStyles.actions(cliInstall, cliSwitch, cliDiagnostics, cliDismiss), BorderLayout.EAST)
+    }, WorkbenchStyles.warning, "quallens.home-cli-notice").apply { isVisible = false }
     private val recentAll = WorkbenchKit.link(WorkbenchKit.text("查看全部", "View all"), "quallens.home-recent-all", openHistory)
     private val recentTitle = JLabel(WorkbenchKit.text("最近报告", "Recent reports")).apply {
         name = "quallens.home-recent-title"
@@ -99,6 +120,7 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
             add(context)
             add(connectionLoading)
             add(firstRun)
+            add(cliNotice)
             add(WorkbenchKit.gap(12))
             add(WorkbenchKit.lead(WorkbenchKit.text("从哪里开始？", "Where do you want to start?")))
             add(WorkbenchKit.gap(3))
@@ -131,7 +153,7 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
     fun update(projectName: String, module: String, sdk: String, bridgeState: String, tasks: List<QualityTask>) =
         update(projectName, module, sdk, bridgeState, tasks, "")
     fun update(projectName: String, module: String, sdk: String, bridgeState: String, tasks: List<QualityTask>,
-               detail: String) {
+               detail: String, cliStatus: JsonObject? = null) {
         project.text = projectName.ifBlank { WorkbenchKit.text("当前工程", "Current project") }
         project.toolTipText = project.text
         projectMeta.text = listOf(module, sdk).filter { it.isNotBlank() }.joinToString(" · ")
@@ -158,7 +180,46 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
         firstRun.isVisible = !ready
         reconnectButton.isVisible = !ready && !connecting
         diagnosticsButton.isVisible = !ready && !connecting
+        updateCli(cliStatus)
         updateRecent(tasks)
+    }
+
+    private fun updateCli(status: JsonObject?) {
+        val cliReady = status?.get("cliReady")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: false
+        val updateAvailable = status?.get("updateAvailable")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: false
+        val cli = status?.get("cli")?.takeIf { it.isJsonObject }?.asJsonObject
+        val latest = status?.get("latest")?.takeIf { it.isJsonObject }?.asJsonObject
+        val reason = status?.get("reason")?.takeIf { it.isJsonPrimitive }?.asString
+            ?: status?.get("latestError")?.takeIf { it.isJsonPrimitive }?.asString
+        when {
+            status == null -> cliNotice.isVisible = false
+            cliReady && !updateAvailable -> cliNotice.isVisible = false
+            !cliReady -> {
+                cliNoticeTitle.text = WorkbenchKit.text("未检测到 DevEco CLI", "DevEco CLI not found")
+                cliNoticeText.text = WorkbenchKit.text(
+                    "构建、设备、日志和本机文档需要 devecocli。安装最新版后即可使用。",
+                    "Build, device, log and local-doc tools need devecocli. Install the latest version to continue.")
+                cliInstall.text = WorkbenchKit.text("安装最新版", "Install latest")
+                cliInstall.isVisible = true; cliSwitch.isVisible = false
+                cliNotice.isVisible = true
+            }
+            updateAvailable -> {
+                val explicit = cli?.get("source")?.asString == "explicit"
+                cliNoticeTitle.text = if (explicit) WorkbenchKit.text("手动指定的 DevEco CLI 不是最新版", "Manual DevEco CLI is not latest")
+                    else WorkbenchKit.text("DevEco CLI 有新版本", "DevEco CLI update available")
+                cliNoticeText.text = WorkbenchKit.text(
+                    "当前 ${cli?.get("version")?.asString ?: "未知"}，最新 ${latest?.get("version")?.asString ?: "未知"}。" +
+                        if (explicit) "受管最新版安装后需切换才会生效。" else "",
+                    "Current ${cli?.get("version")?.asString ?: "unknown"}, latest ${latest?.get("version")?.asString ?: "unknown"}." +
+                        if (explicit) " The managed version takes effect only after switching." else "")
+                cliInstall.text = WorkbenchKit.text("升级到最新版", "Update to latest")
+                cliInstall.isVisible = !explicit; cliSwitch.isVisible = explicit
+                cliNotice.isVisible = true
+            }
+            else -> cliNotice.isVisible = false
+        }
+        if (cliNotice.isVisible && !reason.isNullOrBlank()) cliNoticeText.text += "\n$reason"
+        cliNotice.revalidate(); cliNotice.repaint()
     }
 
     fun updateRecent(tasks: List<QualityTask>) {

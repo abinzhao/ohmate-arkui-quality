@@ -20,7 +20,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         controller::clearReference, controller::selectModel, controller::cancelTask,
         controller::projectMenu, controller::moreMenu, controller::importAttachment)
     val home = TaskHomePanel(controller::homeTask, controller::selectTask, controller::reconnectCore, controller::showHistory,
-        controller::openDiagnostics)
+        controller::openDiagnostics, controller::installCliLatest, controller::dismissCliNotice, controller::switchToManagedCli)
     val checkForm = CheckFormPanel(controller::startCheck, ::back)
     val appGalleryForm = AppGalleryFormPanel(controller::startAppGallery, ::back, controller.projectPath)
     val appGalleryRunning = RunProgressPanel("appgallery", controller::stopCurrent, ::back)
@@ -174,8 +174,8 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     }
 
     fun updateHome(projectName: String, module: String, sdk: String, bridgeState: String, tasks: List<QualityTask>,
-                   detail: String = "") {
-        home.update(projectName, module, sdk, bridgeState, tasks, detail)
+                   detail: String = "", cliStatus: JsonObject? = null) {
+        home.update(projectName, module, sdk, bridgeState, tasks, detail, cliStatus)
         history.update(tasks)
     }
 

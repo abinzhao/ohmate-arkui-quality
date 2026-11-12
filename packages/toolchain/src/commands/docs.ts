@@ -7,13 +7,13 @@ import { fileIdentity, ToolchainResolver, type ToolchainSnapshot, type FileIdent
 export interface LocalDocsSnapshot {
   available: boolean; reason?: string; version?: string; identity?: string; files?: FileIdentity[];
 }
-/** The inspected 1.3.5 docs route loads local packages only. Other versions require an offline-behavior audit. */
+/** Local docs are read from the installed CLI's knowledgebase package; command support is probed at runtime. */
 export async function discoverLocalDocs(snapshot: ToolchainSnapshot): Promise<LocalDocsSnapshot> {
-  if (snapshot.tools.cli?.version !== '1.3.5') return { available: false, reason: 'LOCAL_DOCS_CLI_UNVERIFIED' };
+  if (!snapshot.tools.cli) return { available: false, reason: 'LOCAL_DOCS_CLI_UNAVAILABLE' };
   try {
     const file = createRequire(snapshot.tools.cli.realPath).resolve('@deveco/deveco-cli-knowledgebase/package.json');
     const metadata = JSON.parse(await fs.readFile(file, 'utf8')), root = path.dirname(file);
-    if (metadata.name !== '@deveco/deveco-cli-knowledgebase' || metadata.apiVersion !== 1 || metadata.version !== '1.3.5')
+    if (metadata.name !== '@deveco/deveco-cli-knowledgebase' || metadata.apiVersion !== 1 || typeof metadata.version !== 'string')
       return { available: false, reason: 'LOCAL_DOCS_VERSION_UNVERIFIED' };
     const files: FileIdentity[] = [];
     for (const name of ['package.json', 'dist/engine/index.js', 'docs.zip', 'index.zip']) {

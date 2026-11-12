@@ -33,6 +33,9 @@ const HINTS: Record<string, string> = {
   TOOL_BUSY: '当前工具调用尚未结束；等待后重试',
   MODEL_REQUIRED: '在设置→模型中选择活动模型，或先执行 config update',
   DEVICE_CAPABILITY_UNAVAILABLE: '检查 DevEco CLI、hdc 与设备连接',
+  CLI_UNAVAILABLE: '运行 quallens environment install --apply 安装最新版 DevEco CLI，或设置 QUALLENS_DEVECO_CLI',
+  DEVECO_CLI_UNAVAILABLE: '运行 quallens environment install --apply 安装最新版 DevEco CLI，或设置 QUALLENS_DEVECO_CLI',
+  DEVECO_CLI_INCOMPATIBLE: '最新版 DevEco CLI 不支持所需命令；请指定兼容版本或 QUALLENS_DEVECO_CLI',
   APPROVAL_TTY_REQUIRED: '在真实终端执行并输入请求 ID；管道和重定向不能批准',
   FIX_NOT_APPLICABLE: '先运行 fix preview 确认该文件存在安全修复计划',
   PROJECT_PATH: '检查 --project 指向的目录是否存在且可读'

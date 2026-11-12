@@ -2,47 +2,141 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import packages from './deveco-packages.json' with { type: 'json' };
 import node from './node-release.json' with { type: 'json' };
 import { ProcessRunner } from './process/runner.js';
 import { extractPackage, safeRelative, sha256 } from './archive.js';
 import { absent, directory, readFile, verifyFiles, atomic, lease } from './environment-files.js';
+import { compareVersions, OFFICIAL_REGISTRY, SUPPORTED_PLATFORMS, type Catalog, type CatalogPackage } from './catalog.js';
+import { fetchLatestVersion, resolveCatalog, resolveLatestCatalog, type LatestVersion } from './registry.js';
 
-export interface PackageArchive { path: string; version: string; url: string; integrity: string; file: string; license: string }
+export type PackageArchive = CatalogPackage;
 export interface EnvironmentPlan {
-  schemaVersion: 1; platform: string; target: string; identity: string; before: string;
+  schemaVersion: 2;
+  platform: string;
+  target: string;
+  identity: string;
+  before: string;
+  source: 'official-registry' | 'offline-snapshot';
+  registry: string;
+  resolvedAt: string;
+  catalogHash: string;
+  cli: { name: string; version: string; integrity: string; tarball: string };
+  knowledgebase: { name: string; version: string; integrity: string; tarball: string } | null;
   node: { version: string; file: string; url: string; hash: string };
-  packages: PackageArchive[]; source: 'official-fixed-release'; scope: string[];
+  packages: PackageArchive[];
+  scope: string[];
 }
 export interface ManagedEnvironment {
-  root: string; identity: string; node: string; cli: string; files: Record<string, string>;
+  root: string;
+  identity: string;
+  node: string;
+  cli: string;
+  files: Record<string, string>;
+  cliVersion: string;
+  knowledgebaseVersion: string | null;
 }
+export interface EnvironmentStatus {
+  schemaVersion: 1;
+  installed: { cliVersion: string; knowledgebaseVersion: string | null; root: string; identity: string } | null;
+  latest: { version: string; checkedAt: string } | null;
+  updateAvailable: boolean;
+  error: string | null;
+}
+export interface PreviewOptions { version?: string; offline?: string }
 const platformKey = () => `${process.platform}-${process.arch}`;
 const MAX_ARCHIVE = 256 * 1024 * 1024;
 
-/** Fixed-source, no-npm installer. Files are staged and verified before a single active-pointer commit. */
+function packageOf(packages: PackageArchive[], name: string): PackageArchive | undefined {
+  return packages.find(item => item.path === `node_modules/${name}`);
+}
+
+function catalogHashOf(catalog: Catalog, platform: string): string {
+  return sha256(JSON.stringify({ cliVersion: catalog.cliVersion, knowledgebaseVersion: catalog.knowledgebaseVersion,
+    packages: catalog.platforms[platform] ?? [] }));
+}
+
+function validateOfflineCatalog(value: Catalog): void {
+  if (value.schemaVersion !== 1 || value.registry !== OFFICIAL_REGISTRY || !value.platforms || typeof value.platforms !== 'object' ||
+    typeof value.cliVersion !== 'string' || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(value.cliVersion))
+    throw Error('OFFLINE_CATALOG_INVALID');
+}
+
+/** Registry-backed installer. The resolved version is fixed in the receipt before activation. */
 export class EnvironmentInstaller {
   readonly home: string;
-  private readonly runner = new ProcessRunner();
-  constructor(options: { home?: string } = {}) { this.home = path.resolve(options.home ?? os.homedir()); }
-  close(): Promise<void> { return this.runner.close(); }
+  readonly registry: string;
+  private readonly runner: ProcessRunner;
+  private readonly ownsRunner: boolean;
+  private readonly fetchImpl?: typeof fetch;
+  constructor(options: { home?: string; registry?: string; runner?: ProcessRunner; fetch?: typeof fetch } = {}) {
+    this.home = path.resolve(options.home ?? os.homedir());
+    this.registry = options.registry ?? OFFICIAL_REGISTRY;
+    this.runner = options.runner ?? new ProcessRunner();
+    this.ownsRunner = !options.runner;
+    this.fetchImpl = options.fetch;
+  }
+  close(): Promise<void> { return this.ownsRunner ? this.runner.close() : Promise.resolve(); }
+  private resolveOptions(signal: AbortSignal) {
+    return { signal, registry: this.registry, node: process.execPath, runner: this.runner, fetch: this.fetchImpl };
+  }
   private async folder(create = false) { return directory(this.home, ['.quallens', 'toolchains', platformKey()], create); }
   private async state(): Promise<Buffer | null> {
     try { return await readFile(path.join(await this.folder(), 'active.json'), 8192); }
     catch (error) { if (absent(error)) return null; throw error; }
   }
-  async preview(): Promise<EnvironmentPlan> {
+  async status(signal: AbortSignal): Promise<EnvironmentStatus> {
+    const active = await this.active(signal);
+    let latest: LatestVersion | null = null, error: string | null = null;
+    try { latest = await fetchLatestVersion(this.resolveOptions(signal)); }
+    catch (failure) { error = String(failure).slice(0, 500); }
+    const installed = active ? { cliVersion: active.cliVersion, knowledgebaseVersion: active.knowledgebaseVersion,
+      root: active.root, identity: active.identity } : null;
+    return { schemaVersion: 1, installed, latest: latest ? { version: latest.version, checkedAt: latest.checkedAt } : null,
+      updateAvailable: Boolean(installed && latest && compareVersions(installed.cliVersion, latest.version) < 0), error };
+  }
+  async preview(options: PreviewOptions = {}, signal?: AbortSignal): Promise<EnvironmentPlan> {
     const platform = platformKey();
-    if (!packages.platforms.includes(platform) || !(platform in node.platforms)) throw Error('ENVIRONMENT_PLATFORM_UNSUPPORTED');
+    if (!SUPPORTED_PLATFORMS.includes(platform as (typeof SUPPORTED_PLATFORMS)[number]) || !(platform in node.platforms))
+      throw Error('ENVIRONMENT_PLATFORM_UNSUPPORTED');
+    const abort = signal ?? new AbortController().signal;
+    let catalog: Catalog;
+    if (options.offline) {
+      const root = await fs.realpath(options.offline);
+      let raw: Buffer;
+      try { raw = await readFile(path.join(root, 'dependency-catalog.json'), 4 * 1024 * 1024); }
+      catch (error) { if (absent(error)) throw Error('OFFLINE_MISSING: dependency-catalog.json'); throw error; }
+      catalog = JSON.parse(raw.toString()) as Catalog;
+      validateOfflineCatalog(catalog);
+    } else {
+      catalog = options.version ? await resolveCatalog(options.version, this.resolveOptions(abort)) :
+        await resolveLatestCatalog(this.resolveOptions(abort));
+    }
+    const packages = catalog.platforms[platform];
+    if (!packages?.length) throw Error('ENVIRONMENT_PACKAGE_SET');
+    const cli = packageOf(packages, '@deveco/deveco-cli');
+    const knowledgebase = packageOf(packages, '@deveco/deveco-cli-knowledgebase') ?? null;
+    if (!cli) throw Error('ENVIRONMENT_CLI_MISSING');
     const name = `node-v${node.version}-${platform}.tar.gz`, before = sha256(await this.state() ?? '');
-    const value: EnvironmentPlan = { schemaVersion: 1, platform,
+    const value: EnvironmentPlan = {
+      schemaVersion: 2, platform,
       target: path.join(await fs.realpath(this.home), '.quallens/toolchains', platform),
-      identity: '', before, node: { version: node.version, file: name,
-        url: `https://nodejs.org/dist/v${node.version}/${name}`, hash: node.platforms[platform as keyof typeof node.platforms] },
-      packages: packages.packages, source: 'official-fixed-release',
-      scope: ['Node 22.22.0', 'DevEco CLI 1.3.5 + 完整依赖', 'DevEco knowledgebase 1.3.5',
-        '仅用户级受管目录；保留旧版本，不修改PATH、全局npm、Studio、SDK或工程依赖；不包含模型、签名、设备和镜像'] };
-    value.identity = sha256(JSON.stringify(value));
+      identity: '', before,
+      source: options.offline ? 'offline-snapshot' : 'official-registry',
+      registry: catalog.registry, resolvedAt: catalog.resolvedAt, catalogHash: catalogHashOf(catalog, platform),
+      cli: { name: cli.path.split('/').pop()!, version: cli.version, integrity: cli.integrity, tarball: cli.url },
+      knowledgebase: knowledgebase ? { name: knowledgebase.path.split('/').pop()!, version: knowledgebase.version,
+        integrity: knowledgebase.integrity, tarball: knowledgebase.url } : null,
+      node: { version: node.version, file: name, url: `https://nodejs.org/dist/v${node.version}/${name}`,
+        hash: node.platforms[platform as keyof typeof node.platforms] },
+      packages,
+      scope: [`Node ${node.version}`, `DevEco CLI ${cli.version}`,
+        knowledgebase ? `DevEco knowledgebase ${knowledgebase.version}` : 'DevEco knowledgebase 未包含',
+        options.offline ? '离线快照；安装时不联网解析版本' : '官方 npm latest；安装时解析并固定实际版本',
+        '仅用户级受管目录；保留旧版本，不修改PATH、全局npm、Studio、SDK或工程依赖；不包含模型、签名、设备和镜像']
+    };
+    value.identity = sha256(JSON.stringify({ platform: value.platform, target: value.target,
+      registry: value.registry, catalogHash: value.catalogHash, cli: value.cli, knowledgebase: value.knowledgebase,
+      node: value.node, packages: value.packages }));
     return value;
   }
   async active(signal?: AbortSignal): Promise<ManagedEnvironment | null> {
@@ -53,10 +147,9 @@ export class EnvironmentInstaller {
       throw Error('ENVIRONMENT_STATE');
     const root = await directory(await this.folder(), [pointer.release]);
     const raw = await readFile(path.join(root, 'receipt.json')), receipt = JSON.parse(raw.toString());
-    if (sha256(raw) !== pointer.receipt || receipt.schemaVersion !== 1 || receipt.platform !== platformKey() ||
-      receipt.catalog !== sha256(JSON.stringify(packages)) || typeof receipt.files !== 'object' ||
-      !receipt.files['node/bin/node'] || !receipt.files['node_modules/@deveco/deveco-cli/cli.js'])
-      throw Error('ENVIRONMENT_RECEIPT');
+    if (sha256(raw) !== pointer.receipt || ![1, 2].includes(receipt.schemaVersion) || receipt.platform !== platformKey() ||
+      typeof receipt.files !== 'object' || !receipt.files['node/bin/node'] ||
+      !receipt.files['node_modules/@deveco/deveco-cli/cli.js']) throw Error('ENVIRONMENT_RECEIPT');
     const entries = Object.entries(receipt.files) as [string, string][];
     if (entries.length > 50000) throw Error('ENVIRONMENT_RECEIPT');
     for (const [name, hash] of entries) {
@@ -64,8 +157,17 @@ export class EnvironmentInstaller {
       if (!/^[a-f0-9]{64}$/.test(hash)) throw Error('ENVIRONMENT_CORRUPT');
     }
     await verifyFiles(root, receipt.files, signal);
+    const cliVersion = typeof receipt.cliVersion === 'string' ? receipt.cliVersion :
+      JSON.parse((await readFile(path.join(root, 'node_modules/@deveco/deveco-cli/package.json'), 65536)).toString()).version;
+    let knowledgebaseVersion = typeof receipt.knowledgebaseVersion === 'string' ? receipt.knowledgebaseVersion : null;
+    if (knowledgebaseVersion === null) {
+      try {
+        knowledgebaseVersion = JSON.parse((await readFile(path.join(root, 'node_modules/@deveco/deveco-cli-knowledgebase/package.json'), 65536)).toString()).version;
+      } catch { knowledgebaseVersion = null; }
+    }
+    if (typeof cliVersion !== 'string') throw Error('ENVIRONMENT_RECEIPT');
     return { root, identity: pointer.receipt, node: path.join(root, 'node/bin/node'),
-      cli: path.join(root, 'node_modules/@deveco/deveco-cli/cli.js'), files: receipt.files };
+      cli: path.join(root, 'node_modules/@deveco/deveco-cli/cli.js'), files: receipt.files, cliVersion, knowledgebaseVersion };
   }
   private async archive(spec: { file: string; url: string; integrity?: string; hash?: string }, signal: AbortSignal,
     offline?: string): Promise<Buffer> {
@@ -96,9 +198,9 @@ export class EnvironmentInstaller {
     if (!valid) throw Error(`INTEGRITY_MISMATCH: ${spec.file}`);
     return bytes;
   }
-  /** Offline output contains original pinned archives and licenses, never repackaged arbitrary code. */
+  /** Offline output contains the resolved catalog and original archives; no lifecycle code is executed. */
   async download(destination: string, signal: AbortSignal, progress: (text: string) => void = () => {}): Promise<void> {
-    const plan = await this.preview(), target = await fs.realpath(destination);
+    const plan = await this.preview({}, signal), target = await fs.realpath(destination);
     for (const spec of [plan.node, ...plan.packages]) {
       progress(`下载 ${spec.file}`);
       const file = path.join(target, spec.file);
@@ -108,16 +210,19 @@ export class EnvironmentInstaller {
       const bytes = await this.archive(spec, signal);
       await fs.writeFile(file, bytes, { flag: 'wx', mode: 0o600 });
     }
+    const catalog: Catalog = { schemaVersion: 1, registry: plan.registry, resolvedAt: plan.resolvedAt,
+      cliVersion: plan.cli.version, knowledgebaseVersion: plan.knowledgebase?.version ?? null,
+      platforms: { [plan.platform]: plan.packages } };
+    await fs.writeFile(path.join(target, 'dependency-catalog.json'), JSON.stringify(catalog, null, 2) + '\n', { mode: 0o600 });
   }
   async install(plan: EnvironmentPlan, signal: AbortSignal, offline?: string,
     progress: (text: string) => void = () => {}): Promise<ManagedEnvironment> {
     signal.throwIfAborted();
-    if ((await this.preview()).identity !== plan.identity || JSON.stringify(await this.preview()) !== JSON.stringify(plan))
-      throw Error('ENVIRONMENT_STALE');
+    const current = await this.preview({ version: plan.cli.version, offline }, signal);
+    if (current.identity !== plan.identity) throw Error('ENVIRONMENT_STALE');
     const folder = await this.folder(true), release = await lease(folder);
     let stage: string | undefined, committed = false;
     try {
-      if ((await this.preview()).identity !== plan.identity) throw Error('ENVIRONMENT_STALE');
       const disk = await fs.statfs(folder);
       if (disk.bavail * disk.bsize < 2 * 1024 ** 3) throw Error('ENVIRONMENT_SPACE: 需要至少2GiB可用空间');
       if ((await fs.readdir(folder)).filter(name => name.startsWith('.stage-')).length >= 8)
@@ -135,25 +240,29 @@ export class EnvironmentInstaller {
         merge(pkg.path, await extractPackage(await this.archive(pkg, signal, offline),
           await directory(stage, safeRelative(pkg.path).split('/'), true), 'package', signal));
       }
-      progress('验证 Node、CLI、完整文档包与依赖入口');
+      progress('验证 Node、CLI、文档包与依赖入口');
       const executable = path.join(stage, 'node/bin/node'), cli = path.join(stage, 'node_modules/@deveco/deveco-cli/cli.js');
-      for (const [args, expected] of [[['--version'], `v${plan.node.version}`], [[cli, '--version'], '1.3.5']] as [string[], string][]) {
+      for (const [args, expected] of [[['--version'], `v${plan.node.version}`], [[cli, '--version'], plan.cli.version]] as [string[], string][]) {
         const result = await this.runner.run({ executable, args, cwd: stage, timeoutMs: 15000, outputLimit: 8192 }, signal);
         if (result.status !== 'completed' || result.stdout.trim() !== expected) throw Error('ENVIRONMENT_SELF_TEST');
       }
-      const kb = 'node_modules/@deveco/deveco-cli-knowledgebase/';
-      for (const name of ['package.json', 'dist/engine/index.js', 'docs.zip', 'index.zip'])
-        if (!files[kb + name]) throw Error('ENVIRONMENT_DOCS_INCOMPLETE');
-      const docs = await this.runner.run({ executable, args: [cli, 'docs', 'catalog', '--format', 'json'], cwd: stage,
-        env: { DEVECO_CLI_DATA_DIR: path.join(stage, '.verify-docs') }, timeoutMs: 90000, outputLimit: 1024 * 1024 }, signal);
-      if (docs.status !== 'completed' || !docs.stdout.includes('{')) throw Error('ENVIRONMENT_DOCS_SELF_TEST');
-      await fs.rm(path.join(stage, '.verify-docs'), { recursive: true, force: true });
+      if (plan.knowledgebase) {
+        const kb = 'node_modules/@deveco/deveco-cli-knowledgebase/';
+        for (const name of ['package.json', 'dist/engine/index.js', 'docs.zip', 'index.zip'])
+          if (!files[kb + name]) throw Error('ENVIRONMENT_DOCS_INCOMPLETE');
+        const docs = await this.runner.run({ executable, args: [cli, 'docs', 'catalog', '--format', 'json'], cwd: stage,
+          env: { DEVECO_CLI_DATA_DIR: path.join(stage, '.verify-docs') }, timeoutMs: 90000, outputLimit: 1024 * 1024 }, signal);
+        if (docs.status !== 'completed' || !docs.stdout.includes('{')) throw Error('ENVIRONMENT_DOCS_SELF_TEST');
+        await fs.rm(path.join(stage, '.verify-docs'), { recursive: true, force: true });
+      }
       await verifyFiles(stage, files, signal);
-      const receipt = JSON.stringify({ schemaVersion: 1, platform: plan.platform,
-        catalog: sha256(JSON.stringify(packages)), files });
+      const receipt = JSON.stringify({ schemaVersion: 2, platform: plan.platform, cliVersion: plan.cli.version,
+        knowledgebaseVersion: plan.knowledgebase?.version ?? null, resolvedAt: plan.resolvedAt, registry: plan.registry,
+        catalog: plan.catalogHash, files });
       await fs.writeFile(path.join(stage, 'receipt.json'), receipt, { flag: 'wx', mode: 0o600 });
       signal.throwIfAborted();
-      if ((await this.preview()).identity !== plan.identity) throw Error('ENVIRONMENT_STALE');
+      if ((await this.preview({ version: plan.cli.version, offline }, signal)).identity !== plan.identity)
+        throw Error('ENVIRONMENT_STALE');
       const id = randomUUID(), final = path.join(folder, id);
       await fs.rename(stage, final); stage = undefined;
       signal.throwIfAborted();
@@ -161,7 +270,8 @@ export class EnvironmentInstaller {
       committed = true;
       progress('依赖安装完成；SDK、设备和工程构建状态需分别检测');
       return { root: final, identity: sha256(receipt), node: path.join(final, 'node/bin/node'),
-        cli: path.join(final, 'node_modules/@deveco/deveco-cli/cli.js'), files };
+        cli: path.join(final, 'node_modules/@deveco/deveco-cli/cli.js'), files,
+        cliVersion: plan.cli.version, knowledgebaseVersion: plan.knowledgebase?.version ?? null };
     } finally {
       try { if (stage && !committed) await fs.rm(stage, { recursive: true, force: true }); }
       finally { await release(); }
