@@ -84,7 +84,7 @@ export function streamingModel(config: ProviderConfig, overrides: Partial<ModelC
             if (typeof call.function?.name === 'string' && call.function.name && !pending.name)
               pending.name = call.function.name.slice(0, 200);
             if (typeof call.function?.arguments === 'string') pending.arguments += call.function.arguments;
-            if (pending.arguments.length > 128 * 1024) throw new ModelError('MODEL_OUTPUT_LIMIT');
+            if (pending.arguments.length > 128 * 1024) throw new ModelError(`MODEL_OUTPUT_LIMIT: tool=${pending.name || 'unknown'} args=${pending.arguments.length}`);
             calls.set(call.index, pending);
           }
           if (typeof choice?.finish_reason === 'string' && choice.finish_reason) reason = choice.finish_reason;

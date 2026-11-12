@@ -11,6 +11,7 @@ import { redactValue } from '../providers/decision.js';
 import { isMissing } from '../storage/files.js';
 import { ToolRegistry, type ToolRegistryOptions } from '../tools/registry.js';
 import { ProjectMemory } from '../memory/project.js';
+import { SkillStore } from '../skills/store.js';
 import { developmentHashes, markDevelopmentExposure } from '../evolution/exposure.js';
 
 export interface RuntimeResource { close(): Promise<void> }
@@ -73,7 +74,8 @@ export class ProjectRuntime {
         options.signal?.throwIfAborted(); control.signal.throwIfAborted();
         options.onAccepted?.(structuredClone(control.identity));
         await markDevelopmentExposure(root, developmentHashes({ ...prepared, inputHash: identity.inputHash }));
-        const result = await runAgent(prepared, { ...options, control,
+        const skills = await new SkillStore(root).read();
+        const result = await runAgent(prepared, { ...options, control, skills,
           tools: { ...options.tools, artifacts, journal, policy, developmentRoot: root, locks: new ResourceLocks(root) } });
         await markDevelopmentExposure(root, developmentHashes(result));
         await journal.checkpoint({ status: result.status, phase: 'idle', inputHash: result.inputHash,

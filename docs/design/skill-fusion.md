@@ -73,3 +73,11 @@
 - 部分 skill 切片标注“历史文档快照（原文已下线，需按事实来源裁决链复核）”，落地前以 SDK/官方文档复核。
 - AST 规则无法证明运行时行为，启发式结果必须保留证据边界。
 - API 版本以 SDK 声明和 target API 为准。
+
+## 8. 运行时技能路由（0.1.0 增量）
+
+- 运行时仍不读取外部 `.codex/skills`；技能正文来自内置 `knowledge.json.gz`，外部目录只在构建/维护期使用。
+- `packages/core/src/skill-catalog.ts` 定义 15 个运行时技能的触发词、入口和文件清单；`packages/QualLensDebugKit/validation/skills.mjs` 校验其与 `skill-packs/manifest.json` 一致。
+- `SkillStore` 保存 `.quallens/agent/skills.json`（`auto`/`manual`/`off`、`enabled`、`disabled`）；`routeSkills` 只做本地词项匹配，最多注入 2 个技能的短契约。
+- `skill.list`/`skill.read` 暴露目录和按需正文；技能文本只作为开发指导，不授予权限、不替代确定性扫描或证据。
+- 普通聊天在领域词、错误码或问题意图命中时自动检索知识库，注入有界参考上下文；`knowledge.read` 同时接受 `kb-...` 和 `kbdoc-...`。

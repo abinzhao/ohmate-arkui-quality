@@ -16,6 +16,7 @@ import { fixCommand } from './fix.js';
 import { initCommand } from './init.js';
 import { runtimeCommand } from './runtime.js';
 import { memoryCommand } from './memory.js';
+import { skillsCommand } from './skills.js';
 import { evolutionCommand } from './evolution.js';
 import { environmentCommand } from './environment.js';
 import { decorate, findDiagnosis, findRun } from './report.js';
@@ -54,6 +55,7 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
   if (command.name.startsWith('runtime ')) return runtimeCommand(command, host, io);
   if (command.name.startsWith('environment ')) return environmentCommand(command, host, io);
   if (command.name.startsWith('memory ')) return memoryCommand(command, host, io);
+  if (command.name.startsWith('skills ')) return skillsCommand(command, host);
   if (command.name.startsWith('evolution ')) return evolutionCommand(command, host, io);
   if (command.name.startsWith('appgallery ')) return appgalleryCommand(command, host, io);
   if (command.name.startsWith('design ')) return designCommand(command, host, io);

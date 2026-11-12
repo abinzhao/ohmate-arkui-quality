@@ -11,14 +11,16 @@ export function createAgentReport(input: PreparedInput, knowledgeHash: string, m
     projectId: contentHash(input.projectRoot),
     inputHash: stableHash({ prompt: input.prompt, history: input.history, design: input.design ?? null,
       snapshots: input.snapshots.map(s => [s.file, s.revision, s.contentHash]), context: input.userContext,
-      product: input.product, knowledgeHash, model, memory: input.memorySnapshot ?? null }),
+      product: input.product, knowledgeHash, model, memory: input.memorySnapshot ?? null,
+      skills: input.skillSelections?.map(skill => skill.id) ?? [], knowledge: input.knowledgeContext?.hits.map(hit => hit.id) ?? [] }),
     scope: [], environment: { coreVersion: CORE_VERSION, knowledgeHash, ...(model ? { modelIdentity: model.identity } : {}) },
-    status: 'running', startedAt, finishedAt: startedAt, findings: [], evidence: [], missing: [], errors: [] };
+    status: 'running', startedAt, finishedAt: startedAt, findings: [], evidence: [], missing: [], errors: [], attempts: [] };
 }
 export function projectAgentReport(run: QualityRun, input: PreparedInput, model: ModelSnapshot | null,
   ledger: EvidenceLedger, sources: SourceReader, answer: string, turns: number, toolsHash: string): QualityRun {
   run.evidence = ledger.evidence;
   run.missing = [...new Set([...run.missing, ...ledger.missing])];
+  run.attempts = [...new Set(run.attempts ?? [])];
   if (run.status === 'completed' && run.missing.length) run.status = 'incomplete';
   run.scope = [...sources.hashes.keys()];
   run.finishedAt = new Date().toISOString();

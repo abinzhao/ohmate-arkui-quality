@@ -1,5 +1,15 @@
 # 变更记录
 
+## Unreleased - AI 运行时技能、知识检索与稳定性
+
+- 修复并行只读工具在 `development-exposure` 上互相抢锁导致的 `RESOURCE_BUSY`；同进程按工程串行化并做有界重试。
+- 模型流上限从 512KiB 提升到 2MiB；`MODEL_OUTPUT_LIMIT` 时切换“仅回答”兜底轮，错误携带工具名与字节数。
+- 工具失败改为 `attempts`，只有权限拒绝等硬失败进入 `missing`；有有效回答时不再因可恢复工具失败显示 `incomplete`。
+- 原生工具模式不再在 system prompt 重复工具目录，降低每轮输入 token；上下文窗口按模型 `contextTokens` 计算并在 70% 压缩。
+- `knowledge.read` 同时接受 `kbdoc-...` 与 `kb-...`；普通聊天按输入自动检索内置知识库并注入有界参考上下文。
+- 新增运行时技能目录与路由：15 个技能、`/skill <id>` 显式选择、触发词匹配、`skill.list`/`skill.read` 工具、`.quallens/agent/skills.json` 启用状态、CLI `skills list|mode|enable|disable`、Bridge `skills.list|apply`。
+- Crash AI 对 schema/证据校验失败做最多 3 次有界重试；`pnpm test:all` 增加 `providers.mjs`、`model-stream.mjs`、`bridge.mjs`、`protocol-2.0.mjs`、`skills.mjs`。
+
 ## Unreleased - HarmonyOS Skill 能力融合
 
 - 新增 `arkts-contract` 扫描维度与规则来源元数据；Finding/SARIF 保留 skill 路径和章节，不在运行时读取外部 skill 目录。

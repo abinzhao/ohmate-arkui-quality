@@ -14,6 +14,10 @@ export class EvidenceLedger {
   private readonly citations = new Set<string>();
   constructor(private readonly inputHash: string, private readonly textInputs: string[]) {}
   acceptInput(text: string): void { this.textInputs.push(text); }
+  /** 自动检索的知识在本轮开始时就已展示给模型；只登记有界 ID，不改变工具权限。 */
+  acceptKnowledge(ids: string[]): void {
+    for (const id of ids) if (typeof id === 'string' && id.length > 0 && id.length <= 100) this.citations.add(id);
+  }
   /** 原生工具调用没有独立 citations 字段；最终回答只能引用本轮真实出现过的证据 ID。 */
   citationIds(): string[] { return [...this.citations]; }
   artifact(callId: string, index = 0): ArtifactReference {
@@ -27,6 +31,12 @@ export class EvidenceLedger {
     if (![...this.textInputs, ...this.steps.map(s => s.observation)].some(source => source.includes(text)))
       throw Error('EVIDENCE_REQUIRED: 只分析用户输入或工具已读取的日志原文');
     return text;
+  }
+  /** 失败工具保留审计步骤，但不进入 missing 或可引用证据；是否硬失败由编排层决定。 */
+  recordFailure(result: ToolResult, args: Record<string, unknown>): void {
+    const observation = limited(`${result.error?.code ?? 'TOOL_FAILED'}: ${result.error?.message ?? ''}`, 2000);
+    this.steps.push({ id: result.callId, tool: result.toolId, arguments: redactValue(args) as Record<string, unknown>,
+      status: 'rejected', observation, artifacts: result.artifacts, truncated: false });
   }
   record(result: ToolResult, args: Record<string, unknown>, citationIds: string[]): string {
     const observation = result.error ? limited(`${result.error.code}: ${result.error.message}`, 2000)

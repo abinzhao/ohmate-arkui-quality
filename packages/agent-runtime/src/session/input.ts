@@ -12,11 +12,18 @@ export interface AgentDesignMode {
   parentDesignId?: string;
 }
 
+export interface AgentKnowledgeHit {
+  id: string; source: string; heading: string; sourceHash: string; excerpt: string;
+}
+export interface AgentSkillSelection { id: string; name: string; score: number; reasons: string[] }
 export interface AgentInput {
   projectRoot: string; prompt: string; history?: AgentMessage[]; snapshots?: TextSnapshot[];
   userContext?: { memory?: string; rules?: string }; product?: string;
   memorySnapshot?: MemorySnapshot;
   design?: AgentDesignMode;
+  /** Runtime-derived context; callers must not use these fields to grant permissions. */
+  skillContext?: string; skillSelections?: AgentSkillSelection[];
+  knowledgeContext?: { reason: string; hits: AgentKnowledgeHit[] };
 }
 export interface PreparedInput extends AgentInput {
   history: AgentMessage[]; snapshots: TextSnapshot[]; userContext: { memory?: string; rules?: string };

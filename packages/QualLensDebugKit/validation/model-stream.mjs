@@ -230,8 +230,10 @@ test('native compaction uses the same stream without tools', async () => {
     history,
     userContext: { memory: 'm'.repeat(16000), rules: 'r'.repeat(16000) }
   }, { model: driver, knowledge,
+    modelSnapshot: modelSnapshot({ type: 'local', endpoint: 'http://127.0.0.1:11434/v1', model: 'm',
+      capabilities: { contextTokens: 65536 } }, 0),
     tools: { analysis, configure: async registry => {
-      // 大型工具目录会撑大系统消息，使确定性摘录后仍超过80%预算，从而走原生模型摘要。
+      // 小上下文模型会先触发确定性摘录，再触发原生模型摘要；工具目录不再进入 system prompt。
       for (let index = 0; index < 16; index++) registry.register({ id: `test.catalog${index}`, version: '1',
         description: 'd'.repeat(1900), inputSchema: { type: 'object', additionalProperties: false, properties: {} },
         outputSchema: {}, effect: 'read', requiredCapabilities: [], timeoutMs: 5000, outputLimit: 1024, resourceLocks: [] },
@@ -561,4 +563,29 @@ test('DeepSeek configuration keeps native tools and reasoning capabilities', () 
   assert.equal(local.capabilities.toolCalling, false);
   assert.equal(typeof local.complete, 'function');
   assert.equal(local.stream, undefined);
+});
+
+test('parallel read tools do not collide on development exposure', async () => {
+  const driver = { capabilities, async *stream(messages) {
+    const observations = messages.filter(message => message.role === 'tool');
+    if (observations.length) {
+      const ids = observations.map(message => /工具观察 ([^\s]+)/.exec(message.content)?.[1]).filter(Boolean);
+      yield { type: 'start' };
+      yield { type: 'text-delta', text: `结论。引用 ${ids.join(' ')}` };
+      yield { type: 'finish', reason: 'stop' };
+      return;
+    }
+    yield { type: 'start' };
+    for (const [index, path] of ['oh-package.json5', 'hvigorfile.ts'].entries()) {
+      const id = `call-${index}`;
+      yield { type: 'tool-call-start', id, name: 'source.read' };
+      yield { type: 'tool-call-delta', id, arguments: JSON.stringify({ path }) };
+      yield { type: 'tool-call-end', id, name: 'source.read', arguments: JSON.stringify({ path }) };
+    }
+    yield { type: 'finish', reason: 'tool-calls' };
+  } };
+  const run = await runAgent({ projectRoot: project, prompt: '读取两个文件' }, { model: driver, knowledge, tools: { analysis } });
+  assert.equal(run.status, 'completed', JSON.stringify(run.missing));
+  assert.equal(run.data.steps.filter(step => step.status === 'completed').length, 2);
+  assert.equal(run.attempts?.length ?? 0, 0);
 });

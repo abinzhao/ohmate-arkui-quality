@@ -7,6 +7,10 @@ const entries = [
   'design.mjs',
   'ui-design.mjs',
   'agent-runtime.mjs',
+  'providers.mjs',
+  'model-stream.mjs',
+  'bridge.mjs',
+  'protocol-2.0.mjs',
   'assets.mjs',
   'module-scope.mjs',
   'regression.mjs',
@@ -31,6 +35,7 @@ const entries = [
   'configuration.mjs',
   'mock-rules.mjs',
   'structured.mjs',
+  'skills.mjs',
   'cli.mjs',
 ];
 

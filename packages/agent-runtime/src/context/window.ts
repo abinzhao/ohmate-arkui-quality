@@ -6,11 +6,11 @@ export interface ContextUsage { characters: number; utf8Bytes: number; estimated
 export class ContextWindow {
   private compactions = 0;
   private summaries = 0;
-  constructor(private readonly goalIndex: number) {}
+  constructor(private readonly goalIndex: number, private readonly limitChars: number = AGENT_BUDGET.contextChars) {}
   async fit(messages: ModelMessage[], observations: Observation[],
     summarize?: (messages: ModelMessage[]) => Promise<string>): Promise<ContextUsage> {
     let text = JSON.stringify(messages), compacted = false;
-    if (text.length >= AGENT_BUDGET.contextChars * 0.8) {
+    if (text.length >= this.limitChars * 0.7) {
       compacted = true; this.compactions++;
       for (let index = 1; index < messages.length; index++) {
         const item = messages[index];
@@ -27,7 +27,7 @@ export class ContextWindow {
       }
       text = JSON.stringify(messages);
       // At most one optional model summary. The goal, rules, supplements and evidence identities are never replaced.
-      if (text.length >= AGENT_BUDGET.contextChars * 0.8 && summarize && this.summaries === 0) {
+      if (text.length >= this.limitChars * 0.7 && summarize && this.summaries === 0) {
         this.summaries++;
         const history = messages.slice(1, this.goalIndex);
         if (history.length) {
@@ -38,7 +38,7 @@ export class ContextWindow {
         text = JSON.stringify(messages);
       }
     }
-    if (text.length > AGENT_BUDGET.contextChars) throw Error('CONTEXT_LIMIT: 压缩后仍超过上下文上限');
+    if (text.length > this.limitChars) throw Error('CONTEXT_LIMIT: 压缩后仍超过上下文上限');
     return { characters: text.length, utf8Bytes: Buffer.byteLength(text), estimatedTokens: Math.ceil(text.length / 3),
       compacted, compactions: this.compactions, summaries: this.summaries };
   }

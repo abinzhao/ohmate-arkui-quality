@@ -207,7 +207,22 @@ DevEco Previewer 由用户显式触发，主列表可直接预览并查看状态
 
 本地协议使用数字回环地址，DeepSeek 协议使用官方 HTTPS，OpenAI Chat 和 Anthropic Messages 支持自定义 HTTPS 基础地址（如 `/v1`）。地址不得包含认证、查询参数或片段。认证来源可选择默认、环境变量或 macOS 钥匙串；只填写变量名或服务名，钥匙串账号固定为 `default`，打开弹窗不读取密钥。最大输出 token 数留空使用任务默认值（对话 4096、Agent 8192、UI 设计单页或自动 8192 / 整套 12288，思考模式至少 32768），配置范围为 1–1000000，实际上限由服务和模型决定。输入类型为文本；Anthropic 支持文本及工具调用，签名推理续接和图片输入尚未开放。
 
-### 9.2 记忆与规则
+### 9.2 运行时技能
+
+内置 15 个 HarmonyOS 运行时技能（ArkTS 语法、渲染控制、滚动容器、状态管理、性能、Crash/Freeze/FD/Heap、API 错误码等）。默认 `auto` 模式按当前输入自动选择最多 2 个技能，并把短契约注入对话；输入 `/skill <技能ID>` 可强制指定。技能正文来自内置知识库，运行时不会读取外部 skill 目录，也不会授予工具权限。
+
+技能状态保存在当前工程 `.quallens/agent/skills.json`，可用 CLI 管理：
+
+```sh
+quallens skills list
+quallens skills mode auto|manual|off
+quallens skills enable <技能ID>
+quallens skills disable <技能ID>
+```
+
+普通聊天也会在领域词、错误码或问题意图命中时自动检索知识库；回答中的 `kb-...` 引用表示内置资料，不是当前工程事实。需要更多原文时 Agent 会调用 `knowledge.read`。
+
+### 9.3 记忆与规则
 
 手写记忆保留独立开关与 16 KiB 原文。工程约定自动读取 `AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`OHMATE.md`、`QUALLENS.md`、Copilot 指令和 `.trae/rules/*.md`，包括中文文件名；最多 8 份、单份 4 KiB、合计 8 KiB。设置页显示约定数量与预算摘要，实际来源与采用情况以每轮对话快照为准。
 

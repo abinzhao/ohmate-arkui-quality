@@ -35,10 +35,29 @@ export async function readDevelopmentExposure(root: string): Promise<Exposure> {
     return { ...body, hash: stableHash(body) };
   }
 }
-/** Append before any replay. Cancel, rejection and withdrawal cannot unexpose development inputs. */
+/**
+ * 同一进程内的工具并行执行会同时记录 exposure；先按工程串行化，避免隐藏锁互相冲突。
+ * 跨进程仍由 ResourceLocks 保护，短暂占用时做有界重试。
+ */
+const exposureQueues = new Map<string, Promise<void>>();
 export async function markDevelopmentExposure(root: string, hashes: string[]): Promise<void> {
   if (hashes.some(h => !/^[a-f0-9]{64}$/.test(h))) throw Error('EXPOSURE_HASH');
-  const lease = await new ResourceLocks(root).acquire(['development-exposure']);
+  const key = await fs.realpath(root);
+  const previous = exposureQueues.get(key) ?? Promise.resolve();
+  const tail = previous.catch(() => undefined).then(() => writeDevelopmentExposure(key, hashes));
+  exposureQueues.set(key, tail);
+  try { await tail; }
+  finally { if (exposureQueues.get(key) === tail) exposureQueues.delete(key); }
+}
+async function writeDevelopmentExposure(root: string, hashes: string[]): Promise<void> {
+  let lease: Awaited<ReturnType<ResourceLocks['acquire']>> | undefined;
+  for (let attempt = 0; !lease; attempt++) {
+    try { lease = await new ResourceLocks(root).acquire(['development-exposure']); }
+    catch (error) {
+      if (!String(error).includes('RESOURCE_BUSY') || attempt >= 4) throw error;
+      await new Promise(resolve => setTimeout(resolve, 25 * (attempt + 1)));
+    }
+  }
   try {
     const current = await readDevelopmentExposure(root);
     const body = { schemaVersion: 1 as const, scope: current.scope, hashes: [...new Set([...current.hashes, ...hashes])].sort() };

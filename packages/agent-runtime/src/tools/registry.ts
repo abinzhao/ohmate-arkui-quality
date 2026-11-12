@@ -29,6 +29,8 @@ export interface ToolRegistryOptions {
   appgallery?: AppGalleryExecutionContext;
   /** none 表示本次会话只做确定性分析；内置工具不得读取模型凭据或启用默认远端模型。 */
   modelPolicy?: 'none' | 'default';
+  /** 当前项目的技能启用状态；只影响路由和 skill.list，不改变工具权限。 */
+  skills?: import('../skills/store.js').SkillState;
   developmentRoot?: string;
   onApprovalWait?: (waiting: boolean) => void;
   configure?: (registry: ToolRegistry, signal: AbortSignal) => Promise<void>;

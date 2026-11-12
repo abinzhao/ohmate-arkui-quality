@@ -39,6 +39,8 @@ export interface QualityRun {
   projectId: string; scope: string[]; inputHash: string; environment: Record<string, unknown>;
   status: RunStatus; startedAt: string; finishedAt: string;
   findings: Finding[]; evidence: Evidence[]; missing: string[]; errors: string[];
+  /** 已尝试但可恢复的工具失败；不直接决定 incomplete。 */
+  attempts?: string[];
   data?: unknown;
   /** 统一报告投影；旧消费者可继续只读顶层字段。 */
   report?: TaskReport;

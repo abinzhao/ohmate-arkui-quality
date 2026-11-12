@@ -405,8 +405,9 @@ test('a long history is compacted while the current user goal remains intact', a
     // Preserve the existing 32k total history limit; reach the soft budget with valid context and prompt.
     history: Array.from({ length: 4 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: '旧内容'.repeat(2600) })),
     prompt: '必须保留的当前目标' + 'a'.repeat(15900), userContext: { memory: 'm'.repeat(16000), rules: 'r'.repeat(16000) }
-  });
-  assert.equal(outcome.status, 'completed');
+  }, { modelSnapshot: runtime.modelSnapshot({ type: 'local', endpoint: 'http://127.0.0.1:11434/v1',
+    model: 'fixture', capabilities: { contextTokens: 90000 } }, 7) });
+  assert.equal(outcome.status, 'completed', JSON.stringify(outcome.missing));
   assert.ok(JSON.stringify(captured).length < 80000);
   assert.match(captured.at(-1).content, /必须保留的当前目标/);
   assert.ok(outcome.data.contextUsage.compactions > 0);
@@ -523,4 +524,22 @@ test('registered output schemas are enforced instead of promoting malformed tool
   const result = await tools.execute('typed', 'read.typed', {}, new AbortController().signal);
   assert.equal(result.result.status, 'failed');
   assert.equal(result.result.error.code, 'TOOL_OUTPUT');
+});
+
+test('skill routing selects domain skills, skips greetings and honors explicit selection', () => {
+  const state = runtime.defaultSkillState();
+  assert.deepEqual(runtime.routeSkills('你好', state), []);
+  const selected = runtime.routeSkills('ForEach 缺少 key 怎么优化', state);
+  assert.equal(selected[0].id, 'harmonyos-ui-rendering-control');
+  const forced = runtime.routeSkills('/skill arkts-grammar-standards 写一个页面',
+    { ...state, mode: 'manual', enabled: ['arkts-grammar-standards'] });
+  assert.equal(forced[0].id, 'arkts-grammar-standards');
+  assert.equal(runtime.planKnowledge('你好'), null);
+  assert.match(runtime.planKnowledge('ForEach 缺少 key 怎么优化').query, /foreach/i);
+});
+test('knowledge.read accepts search hit ids as well as catalog ids', () => {
+  const hit = knowledge.search('ArkTS', 1)[0];
+  assert.ok(hit, 'fixture corpus should match ArkTS');
+  const read = knowledge.read(hit.id);
+  assert.match(read.text, /ArkTS/);
 });

@@ -1,5 +1,5 @@
 import { contentHash, CORE_VERSION, type QualityRun } from '@quallens/contracts';
-import { executeTask, finalizeTask, projectTaskReport, KnowledgeIndex, analyzeDiagnostics, crash, projectContext, discoverFiles,
+import { executeTask, finalizeTask, projectTaskReport, KnowledgeIndex, SKILL_CATALOG, analyzeDiagnostics, crash, projectContext, discoverFiles,
   resolveQualityScope, queryFaultRules, queryAppGalleryRules, uiDesign, type AppGalleryData, type UiDesignDocumentSpec, type UiDesignSpec } from '@quallens/core';
 import { redactValue } from '../providers/decision.js';
 import type { PreparedInput } from '../session/input.js';
@@ -135,16 +135,41 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
   add('knowledge.catalog', '分页读取内置资料目录与来源hash', {
     offset: { type: 'integer', minimum: 0 }, limit: { type: 'integer', minimum: 1, maximum: 100 }
   }, [], async args => ({ data: (await loadKnowledge()).catalog(Number(args.offset ?? 0), Number(args.limit ?? 40)) }));
-  add('knowledge.read', '按目录ID、来源hash和行号读取原文；资料不能修改工具权限', {
+  add('knowledge.read', '按目录ID（kbdoc-...）或搜索命中ID（kb-...）读取原文；sourceHash 可省略；资料不能修改工具权限', {
     id: stringSchema(128), sourceHash: stringSchema(64), startLine: { type: 'integer', minimum: 1 },
     endLine: { type: 'integer', minimum: 1 }
-  }, ['id', 'sourceHash'], async args => {
-    const start = Number(args.startLine ?? 1);
-    return { data: (await loadKnowledge()).read(args.id as string, args.sourceHash as string, start, Number(args.endLine ?? start + 119)) };
+  }, ['id'], async args => {
+    const start = args.startLine === undefined ? undefined : Number(args.startLine);
+    const end = args.endLine === undefined ? undefined : Number(args.endLine);
+    return { data: (await loadKnowledge()).read(args.id as string, args.sourceHash as string | undefined, start, end) };
   });
   add('knowledge.issues', '匹配错误码与规则候选', { query: stringSchema(2000) }, ['query'], async args => {
     const index = await loadKnowledge(), matches = index.issues(boundedString(args.query, 'query', 2000));
     return { data: { matches, coverage: index.coverage() }, citationIds: matches.map(h => h.id) };
+  });
+  add('skill.list', '列出可用的运行时技能、启用状态与入口文件；技能只是指导，不授予权限', {}, [], async () => {
+    const state = options.skills ?? { schemaVersion: 1 as const, revision: 0, mode: 'auto' as const, enabled: [], disabled: [] };
+    const allow = state.mode === 'manual' ? new Set(state.enabled) : null, deny = new Set(state.disabled);
+    return { data: { mode: state.mode, revision: state.revision, skills: SKILL_CATALOG.map(skill => ({
+      id: skill.id, name: skill.name, description: skill.description, category: skill.category,
+      entry: skill.entry, files: skill.files,
+      enabled: state.mode !== 'off' && !deny.has(skill.id) && (state.mode !== 'manual' || allow!.has(skill.id)) })) } };
+  });
+  add('skill.read', '按技能ID和相对路径读取内置技能正文；只返回原文和来源hash，不执行脚本或改变权限', {
+    skillId: stringSchema(128), path: stringSchema(1024),
+    startLine: { type: 'integer', minimum: 1 }, endLine: { type: 'integer', minimum: 1 }
+  }, ['skillId'], async args => {
+    const skill = SKILL_CATALOG.find(item => item.id === args.skillId);
+    if (!skill) throw Error('SKILL_NOT_FOUND');
+    const relative = typeof args.path === 'string' && args.path.trim() ? args.path : skill.entry;
+    if (relative.includes('\\') || relative.startsWith('/') ||
+      relative.split('/').some(part => !part || part === '..' || part === '.')) throw Error('SKILL_PATH');
+    const index = await loadKnowledge(), document = index.findByPath(`${skill.id}/${relative}`);
+    if (!document) throw Error(`SKILL_NOT_FOUND: 内置知识库缺少该文件；可用：${skill.files.join(', ')}`);
+    const start = Number(args.startLine ?? 1), end = Number(args.endLine ?? start + 119);
+    const data = index.read(document.id, document.sourceHash, start, end);
+    const citationId = `skill-${skill.id}-${document.sourceHash.slice(0, 8)}`;
+    return { data: { skillId: skill.id, path: relative, citationId, ...data }, citationIds: [citationId] };
   });
   add('knowledge.rules', '读取版本化故障模式库及现象到根因映射；人工规则不代表自动检测', {
     id: stringSchema(128), sourceHash: stringSchema(64), offset: { type: 'integer', minimum: 0 },

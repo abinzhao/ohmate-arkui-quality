@@ -183,18 +183,44 @@ export class KnowledgeIndex {
       ({ id: this.documentId(offset + i), source: source.paths[0], aliases: [...source.paths.slice(1)], sourceHash: source.hash,
         kind: source.kind, url: source.url, versionScope: source.versionScope, decodingIssues: source.decodingIssues })) };
   }
-  read(id: string, expectedHash: string, startLine = 1, endLine = startLine + 119) {
-    const index = Number(/^kbdoc-(\d+)-[a-f0-9]{64}$/.exec(id)?.[1]), document = this.documents[index];
-    if (!document || id !== this.documentId(index)) throw Error('KNOWLEDGE_ID');
-    if (document.source.hash !== expectedHash) throw Error('KNOWLEDGE_STALE');
-    if (!Number.isInteger(startLine) || !Number.isInteger(endLine) || startLine < 1 || endLine < startLine ||
-      endLine - startLine >= 200) throw Error('KNOWLEDGE_RANGE');
+  /** 运行时技能目录用路径定位正文；不暴露文档数组本身。 */
+  findByPath(relative: string): { id: string; sourceHash: string; kind: string; path: string } | null {
+    if (typeof relative !== 'string' || !relative || relative.length > 1024 || relative.includes('\\') ||
+      relative.startsWith('/') || relative.split('/').some(part => !part || part === '..' || part === '.')) return null;
+    const index = this.documents.findIndex(document => document.source.paths.includes(relative));
+    if (index < 0) return null;
+    return { id: this.documentId(index), sourceHash: this.documents[index].source.hash,
+      kind: this.documents[index].source.kind, path: relative };
+  }
+  /** 同时接受 catalog 的 kbdoc-... 和 search 的 kb-...；后者自带命中行号。 */
+  private resolveReadId(id: string): { index: number; startLine?: number } {
+    const document = /^kbdoc-(\d+)-[a-f0-9]{64}$/.exec(id);
+    if (document) {
+      const index = Number(document[1]);
+      if (this.documents[index] && id === this.documentId(index)) return { index };
+      throw Error('KNOWLEDGE_ID');
+    }
+    const hit = /^kb-([a-f0-9]{12})-(\d+)$/.exec(id);
+    if (hit) {
+      const index = this.documents.findIndex(item => item.source.hash.startsWith(hit[1]));
+      if (index >= 0) return { index, startLine: Number(hit[2]) };
+    }
+    throw Error('KNOWLEDGE_ID: 需要 knowledge.search 的 kb-... 或 knowledge.catalog 的 kbdoc-...');
+  }
+  read(id: string, expectedHash?: string, startLine?: number, endLine?: number) {
+    const resolved = this.resolveReadId(id), index = resolved.index, document = this.documents[index];
+    if (expectedHash !== undefined && document.source.hash !== expectedHash &&
+      !(id.startsWith('kb-') && document.source.hash.startsWith(expectedHash))) throw Error('KNOWLEDGE_STALE');
+    const start = startLine ?? resolved.startLine ?? 1;
+    const end = endLine ?? start + 119;
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start || end - start >= 200)
+      throw Error('KNOWLEDGE_RANGE');
     const lines = this.lines(index);
-    if (startLine > lines.length) throw Error('KNOWLEDGE_RANGE');
-    const full = lines.slice(startLine - 1, endLine).join('\n'), text = full.slice(0, 32000);
-    return { id, source: document.source.paths[0], sourceHash: expectedHash, startLine, endLine: Math.min(endLine, lines.length),
-      text, truncated: text.length !== full.length, totalLines: lines.length, versionScope: document.source.versionScope,
-      decodingIssues: document.source.decodingIssues };
+    if (start > lines.length) throw Error('KNOWLEDGE_RANGE');
+    const full = lines.slice(start - 1, end).join('\n'), text = full.slice(0, 32000);
+    return { id, source: document.source.paths[0], sourceHash: document.source.hash, startLine: start,
+      endLine: Math.min(end, lines.length), text, truncated: text.length !== full.length, totalLines: lines.length,
+      versionScope: document.source.versionScope, decodingIssues: document.source.decodingIssues };
   }
   private documentId(index: number): string { return `kbdoc-${index}-${this.documents[index].source.hash}`; }
   private posting(term: string): number[] {

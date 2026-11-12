@@ -36,6 +36,7 @@ export { govern, analyzeGovernance, governanceOperations, governanceTitles,
 export { deep, deepOperations, analyzeSourceMap, analyzeFreeze, analyzeFd, analyzeHeap, analyzeTrace,
   type DeepInput, type DeepData, type DeepOperation, type AnalysisSection } from './deep/index.js';
 export { KnowledgeIndex, type KnowledgeHit } from './knowledge.js';
+export { SKILL_CATALOG, skillById, type SkillCatalogEntry, type SkillCategory } from './skill-catalog.js';
 export { buildKnowledgeSearch } from './knowledge-search.js';
 export { faultRuleLibrary, loadFaultRuleLibrary, queryFaultRules, searchFaultRules, renderFaultRulesMarkdown, FAULT_RULE_SCHEMA, FAULT_RULE_VERSION,
   type FaultRule, type FaultRuleLibrary } from './fault-rules.js';

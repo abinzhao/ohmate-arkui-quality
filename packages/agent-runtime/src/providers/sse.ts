@@ -3,7 +3,7 @@ export const DEFAULT_TIMEOUTS: StreamTimeouts = { firstEventMs: 15000, idleMs: 1
 export class StreamError extends Error {}
 /** 有界 SSE 读取：首事件、空闲与总大小分别受限；中止或超时不会留下未处理的读取。 */
 export async function* jsonEvents(url: URL, init: RequestInit, outer: AbortSignal, timeouts: StreamTimeouts,
-  requireDone = false, limit = 512 * 1024): AsyncGenerator<Record<string, any>> {
+  requireDone = false, limit = 2 * 1024 * 1024): AsyncGenerator<Record<string, any>> {
   const controller = new AbortController();
   const abort = () => controller.abort(Error('CANCELLED'));
   outer.addEventListener('abort', abort, { once: true });
@@ -41,7 +41,7 @@ export async function* jsonEvents(url: URL, init: RequestInit, outer: AbortSigna
       if (next.done) break;
       first = false;
       bytes += next.value.length;
-      if (bytes > limit) throw new StreamError('MODEL_OUTPUT_LIMIT');
+      if (bytes > limit) throw new StreamError(`MODEL_OUTPUT_LIMIT: stream=${bytes}`);
       buffer += decoder.decode(next.value, { stream: true });
       let newline: number;
       while ((newline = buffer.indexOf('\n')) >= 0) {

@@ -2,13 +2,13 @@ import { isMainThread, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { contentHash, stableHash, validateRuntimeMessage, MAX_MESSAGE_BYTES, RUNTIME_PROTOCOL_VERSION, CORE_VERSION,
   type RuntimeMessage, type AgentPhase, type RunStatus, type TextSnapshot, type QualityRun } from '@quallens/contracts';
-import { KnowledgeIndex, redact, appGalleryMarkdown, appGalleryChecklist, queryAppGalleryRules, sarif, verifyAppGalleryInputs,
+import { KnowledgeIndex, SKILL_CATALOG, redact, appGalleryMarkdown, appGalleryChecklist, queryAppGalleryRules, sarif, verifyAppGalleryInputs,
   resolveQualityScope,
   type AppGalleryCheckInput } from '@quallens/core';
 import { createAgentModel, configurationRequest, modelSnapshot, probeModel, ProjectRuntime, AnalysisPool, runAnalysisWorker,
   type AgentInput, type AnalysisTask } from '@quallens/agent-runtime';
 import { ToolchainService, WorkbenchQueries, ProjectMemory, EvolutionService, projectLearnings,
-  type EvolutionPlan, type MemoryReviewPlan } from '@quallens/agent-runtime';
+  type EvolutionPlan, type MemoryReviewPlan, SkillStore } from '@quallens/agent-runtime';
 
 const version = RUNTIME_PROTOCOL_VERSION;
 if (!isMainThread) await runAnalysisWorker(workerData);
@@ -71,6 +71,20 @@ else {
       } else if (payload.operation === 'memory.learnings') {
         if (Object.keys(payload).length !== 1) throw Error('RUNTIME_ARGUMENT');
         finish(task, { payload: { learnings: await projectLearnings(process.cwd()) } });
+      } else if (payload.operation === 'skills.list') {
+        if (Object.keys(payload).length !== 1) throw Error('RUNTIME_ARGUMENT');
+        const state = await new SkillStore(process.cwd()).read();
+        const allow = state.mode === 'manual' ? new Set(state.enabled) : null, deny = new Set(state.disabled);
+        finish(task, { payload: { state, skills: SKILL_CATALOG.map(skill => ({ id: skill.id, name: skill.name,
+          category: skill.category, description: skill.description,
+          enabled: state.mode !== 'off' && !deny.has(skill.id) && (state.mode !== 'manual' || allow!.has(skill.id)) })) } });
+      } else if (payload.operation === 'skills.apply') {
+        if (Object.keys(payload).some(key => !['operation', 'revision', 'mode', 'enabled', 'disabled'].includes(key)))
+          throw Error('RUNTIME_ARGUMENT');
+        const store = new SkillStore(process.cwd()), current = await store.read();
+        finish(task, { payload: { state: await store.update(Number(payload.revision ?? current.revision), {
+          ...current, mode: payload.mode ?? current.mode,
+          enabled: payload.enabled ?? current.enabled, disabled: payload.disabled ?? current.disabled }) } });
       } else if (payload.operation === 'memory.preview') {
         if (Object.keys(payload).some(key => !['operation', 'kind', 'revision', 'files'].includes(key)) ||
           !['memory', 'rules'].includes(String(payload.kind)) ||
