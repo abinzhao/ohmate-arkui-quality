@@ -12,7 +12,7 @@ internal class SettingsSection(title: String, caption: String = "", trailing: JC
     JPanel(BorderLayout(0, JBUI.scale(8))) {
     init {
         isOpaque = false
-        border = JBUI.Borders.empty(0, 0, 20, 0)
+        border = JBUI.Borders.empty(0, 0, 12, 0)
         val heading = if (trailing == null) QualityText(title, 14f, true).apply {
             foreground = WorkbenchStyles.text; name = "quallens.settings-heading"; alignmentX = 0f
         } else SettingsHeader(title, WorkbenchStyles.centered(trailing), 14f)
@@ -71,7 +71,7 @@ internal class SettingsRow(title: String, description: String = "", trailing: JC
     private val leading = leading
     init {
         isOpaque = false
-        border = JBUI.Borders.empty(12, 16)
+        border = JBUI.Borders.empty(8, 12)
         this.leading?.let { add(it, BorderLayout.WEST) }
         add(copy, BorderLayout.CENTER)
         trailingPanel?.let { add(it, BorderLayout.EAST) }

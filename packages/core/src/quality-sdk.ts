@@ -2,6 +2,7 @@ import path from 'node:path';
 import { stableHash, type TextSnapshot } from '@quallens/contracts';
 import { type ArkParser, type AstNode } from './parser.js';
 import { QualityReader, qualityLimits, checkCancelled } from './quality-inputs.js';
+import { firstStudioRoot } from './studio.js';
 
 interface AttributeDeclaration {
   name: string; file: string; since?: string; methods: Set<string>; methodSince: Map<string, string>; bases: string[];
@@ -42,7 +43,7 @@ export function sourceNames(parser: ArkParser, source: AstNode): { used: Set<str
 }
 /** Parse the actual declaration inheritance graph; an absent SDK is missing coverage, not unsupported API. */
 export async function qualitySdk(parser: ArkParser, names: Set<string>, explicit?: string, signal?: AbortSignal): Promise<QualitySdk> {
-  const studio = process.env.DEVECO_HOME || (process.platform === 'darwin' ? '/Applications/DevEco-Studio.app/Contents' : '');
+  const studio = firstStudioRoot();
   const root = explicit ?? (process.env.DEVECO_SDK_HOME ? path.join(process.env.DEVECO_SDK_HOME, 'default/openharmony/ets/component') :
     path.join(studio, 'sdk/default/openharmony/ets/component'));
   const reader = new QualityReader(root, qualityLimits({ maxFiles: 128, maxBytes: 16 * 1024 * 1024 }), [], signal);

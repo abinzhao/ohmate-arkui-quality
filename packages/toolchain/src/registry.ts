@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { ProcessRunner } from './process/runner.js';
 import { catalogFromLock, OFFICIAL_REGISTRY, type Catalog, type Lockfile } from './catalog.js';
+import { npmCliCandidates } from './platform.js';
 
 export interface LatestVersion {
   version: string;
@@ -50,11 +51,7 @@ export async function fetchLatestVersion(options: ResolveOptions): Promise<Lates
 }
 
 async function npmCli(node: string): Promise<string> {
-  const candidates = [
-    process.env.npm_execpath,
-    path.join(path.dirname(node), '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
-    ...String(process.env.PATH ?? '').split(path.delimiter).filter(Boolean).map(folder => path.join(folder, 'npm'))
-  ].filter((value): value is string => Boolean(value));
+  const candidates = npmCliCandidates(node);
   for (const candidate of [...new Set(candidates)]) {
     try {
       const real = await fs.realpath(candidate);

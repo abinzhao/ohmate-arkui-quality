@@ -8,6 +8,7 @@ import { selectModulePaths, type ModuleDependencyEdge } from '../module-scope.js
 import { readQualityProject } from '../quality-project.js';
 import { readZipEntries } from '../crash-import.js';
 import { appGalleryConfiguration, appGalleryPath } from './appgallery-config.js';
+import { firstStudioRoot } from '../studio.js';
 export { appGalleryPath } from './appgallery-config.js';
 import type { AppGalleryCheckInput, AppGalleryAnalysisInput, AppGalleryArtifact, AppGalleryIcon, AppGalleryScanScope } from './appgallery-types.js';
 
@@ -284,7 +285,7 @@ export async function readAppGallery(input: AppGalleryCheckInput) {
     if (!icons.submission) reader.missingInput(submittedIcon, '提交图标无法完整读取', 'Submission icon is unreadable');
   }
   let permissionDefinitions: unknown, permissionHash: string | undefined;
-  const studio = process.env.DEVECO_HOME || (process.platform === 'darwin' ? '/Applications/DevEco-Studio.app/Contents' : '');
+  const studio = firstStudioRoot();
   const sdk = process.env.DEVECO_SDK_HOME ? path.join(process.env.DEVECO_SDK_HOME, 'default') : path.join(studio, 'sdk/default');
   const sdkReader = new QualityReader(sdk, qualityLimits(), [], input.signal);
   if (await sdkReader.init()) {

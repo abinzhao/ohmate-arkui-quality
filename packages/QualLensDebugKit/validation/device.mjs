@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { runDeveco } from './cli-path.mjs';
 import assert from 'node:assert/strict';
 
 if (!process.argv.includes('--live-device')) throw Error('Use --live-device with the validation HAP already in the foreground');
@@ -10,12 +11,14 @@ if (!process.argv.includes('--output') || !fs.statSync(output).isDirectory()) th
 const operations = process.argv.includes('--operations');
 const reportFile = path.join(output, operations ? 'device-operations.json' : 'device-smoke.json');
 const env = { ...process.env, DEVECO_CLI_DISABLE_UPDATE: 'all', DEVECO_CLI_DISABLE_TELEMETRY: '1' };
-const cli = args => execFileSync('devecocli', args, { cwd: project, env, encoding: 'utf8', timeout: 30000 });
+const cli = args => runDeveco(args, { cwd: project, env, encoding: 'utf8', timeout: 30000 });
 const devices = cli(['device', 'list']);
 assert.equal((devices.match(/\bemulator\b/g) ?? []).length, 1, 'Exactly one connected emulator is required');
 const serial = devices.match(/(\S+)\s+emulator\b/)?.[1];
 if (!serial) throw Error('Cannot identify the emulator');
-const hdc = '/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc';
+const studio = process.env.DEVECO_HOME ?? (process.platform === 'darwin' ? '/Applications/DevEco-Studio.app/Contents' : '');
+const sdk = process.env.DEVECO_SDK_HOME ?? (studio ? path.join(studio, 'sdk') : '');
+const hdc = path.join(sdk, 'default/openharmony/toolchains', `hdc${process.platform === 'win32' ? '.exe' : ''}`);
 const input = args => execFileSync(hdc, ['-t', serial, 'shell', 'uitest', 'uiInput', ...args], { encoding: 'utf8', timeout: 15000 });
 const flatten = nodes => nodes.flatMap(n => [n, ...flatten(n.children ?? [])]);
 let tree = [], width = 0, height = 0;

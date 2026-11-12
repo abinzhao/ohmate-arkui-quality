@@ -129,7 +129,8 @@ export async function importCrash(file: string): Promise<CrashImport> {
   const stat = await fs.lstat(file);
   if (stat.isSymbolicLink() || !stat.isFile() || stat.size > (file.endsWith('.zip') ? ISSUE_LIMITS.zipBytes! : MAX_LOG_BYTES))
     throw Error('IMPORT: 必须是大小受限的普通文件');
-  const handle = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
+  // Windows does not expose O_NOFOLLOW; the lstat check above remains the symlink gate.
+  const handle = await fs.open(file, constants.O_RDONLY | (process.platform === 'win32' ? 0 : constants.O_NOFOLLOW));
   try {
     const current = await handle.stat();
     if (current.ino !== stat.ino || current.dev !== stat.dev || current.size !== stat.size) throw Error('IMPORT: 文件已变化');

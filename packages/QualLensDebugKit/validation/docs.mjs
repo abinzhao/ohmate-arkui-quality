@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnDeveco } from './cli-path.mjs';
 import { contentHash } from '../../contracts/src/index.ts';
 import { executeTask, discoverFiles, projectContext, withinRoot, DOCS_MANIFEST_SCHEMA, exampleStruct, renderDocsJson, renderDocsOutputs } from '../../core/src/index.ts';
 import { exampleCompilePlan, attributeExampleBuild } from '../../hvigor-plugin/src/examples.ts';
@@ -49,7 +49,7 @@ async function compileHere(run) {
       pages.src.push(...group.pages.filter(page => !pages.src.includes(page)));
       await write(relative, JSON.stringify(pages, null, 2));
     }
-    const result = spawnSync('devecocli', ['build', '--product', 'default', '--modules', ...targets, '--build-mode', 'debug'],
+    const result = spawnDeveco(['build', '--product', 'default', '--modules', ...targets, '--build-mode', 'debug'],
       { cwd: project, encoding: 'utf8', timeout: 180000, maxBuffer: 8 * 1024 * 1024 });
     if (result.error) {
       // Do not race a potentially surviving compiler or discard recovery bytes.

@@ -6,8 +6,11 @@ import path from 'node:path';
 import * as core from '../../core/src/index.ts';
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
-const chrome = process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : undefined;
-const browserAvailable = chrome ? await fs.access(chrome).then(() => true, () => false) : false;
+const chromeCandidates = process.platform === 'darwin' ? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'] :
+  process.platform === 'win32' ? [process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA]
+    .filter(Boolean).flatMap(root => [path.join(root, 'Google/Chrome/Application/chrome.exe'),
+      path.join(root, 'Microsoft/Edge/Application/msedge.exe')]) : ['google-chrome', 'chromium'];
+const browserAvailable = (await Promise.all(chromeCandidates.map(file => fs.access(file).then(() => true, () => false)))).some(Boolean);
 
 async function artifactText(root, artifact) {
   assert.ok(artifact?.path, 'managed artifact reference is required');

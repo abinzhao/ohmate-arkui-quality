@@ -1,8 +1,10 @@
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readZipEntries, writeZip } from './zip-archive.mjs';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const coreFiles = ['LICENSE', 'NOTICE', 'bridge.mjs', 'quallens.mjs', 'launcher.mjs', 'hvigor-plugin.cjs', 'knowledge.json.gz', 'heavy-tools.json.gz', 'quallens-debug-kit.har', 'restore.mjs'];
@@ -30,10 +32,14 @@ export async function validateCore(root, version) {
   return manifest;
 }
 function unzip(file, args) {
-  return execFileSync('/usr/bin/unzip', [...args, file], { maxBuffer: 32 * 1024 * 1024 });
+  const entries = readZipEntries(fsSync.readFileSync(file));
+  if (args[0] === '-tq') return Buffer.alloc(0);
+  if (args[0] === '-Z1') return Buffer.from(entries.map(entry => entry.name).join('\n'));
+  if (args[0] === '-p') return entries.find(entry => entry.name === args[1])?.data ?? Buffer.alloc(0);
+  throw Error('DIST_ZIP_ARGUMENT');
 }
 function contents(file, name) {
-  return execFileSync('/usr/bin/unzip', ['-p', file, name], { maxBuffer: 32 * 1024 * 1024 });
+  return unzip(file, ['-p', name]);
 }
 const cliMetadata = version => JSON.stringify({
   name: '@quallens/cli', version, description: 'QualLens local HarmonyOS quality tools',
@@ -60,8 +66,8 @@ export async function packageCli(root, destination, version) {
     assert.ok(equalNames(packed[0].files.map(file => file.path),
       ['package.json', 'README.md', ...[...coreFiles, 'manifest.json'].map(file => `runtime/${file}`)]), 'DIST_NPM_FILES');
     for (const file of [...coreFiles, 'manifest.json'])
-      assert.deepEqual(execFileSync('/usr/bin/tar', ['-xOzf', path.join(destination, name), `package/runtime/${file}`],
-        { maxBuffer: 32 * 1024 * 1024 }), await fs.readFile(path.join(root, 'build/node', file)), `DIST_NPM_HASH: ${file}`);
+      assert.deepEqual(execFileSync('tar', ['-xOzf', path.join(destination, name), `package/runtime/${file}`],
+        { maxBuffer: 32 * 1024 * 1024, windowsHide: true }), await fs.readFile(path.join(root, 'build/node', file)), `DIST_NPM_HASH: ${file}`);
     return name;
   } finally { await fs.rm(stage, { recursive: true, force: true }); }
 }
@@ -84,7 +90,7 @@ export async function packageAgentIntegration(root, destination, version) {
     inputs.set('package.json', metadata);
     await fs.chmod(path.join(stage, 'runtime/quallens.mjs'), 0o755);
     const archive = path.join(stage, name);
-    execFileSync('/usr/bin/zip', ['-Xq', archive, ...[...inputs.keys()].toSorted()], { cwd: stage });
+    await writeZip(archive, [...inputs.keys()].toSorted().map(name => ({ name, data: fsSync.readFileSync(path.join(stage, name)) })));
     unzip(archive, ['-tq']);
     assert.ok(equalNames(unzip(archive, ['-Z1']).toString().trim().split('\n'), [...inputs.keys()]));
     for (const [relative, source] of inputs)
@@ -107,7 +113,8 @@ export async function packageEnvironment(root, destination, version, archiveDire
   const stage = await fs.mkdtemp(path.join(destination, 'offline-package-'));
   try {
     for (const folder of ['runtime', 'archives', 'node']) await fs.mkdir(path.join(stage, folder));
-    const nodeFile = `node-v${node.version}-${platform}.tar.gz`;
+    const windows = platform.startsWith('win32');
+    const nodeFile = windows ? `node-v${node.version}-${platform}.zip` : `node-v${node.version}-${platform}.tar.gz`;
     const archived = new Set();
     for (const spec of [{ file: nodeFile, hash: node.platforms[platform] }, ...catalog.packages]) {
       if (!/^[\w.-]+$/.test(spec.file)) throw Error('DIST_ARCHIVE_PATH');
@@ -121,10 +128,19 @@ export async function packageEnvironment(root, destination, version, archiveDire
       archived.add(spec.file);
     }
     // The official archive hash is verified above, and only these two exact members are extracted.
-    const prefix = nodeFile.slice(0, -7);
-    execFileSync('/usr/bin/tar', ['-xzf', path.join(stage, 'archives', nodeFile), '-C', path.join(stage, 'node'),
-      '--strip-components=1', `${prefix}/bin/node`, `${prefix}/LICENSE`]);
-    await fs.chmod(path.join(stage, 'node/bin/node'), 0o755);
+    const prefix = nodeFile.slice(0, windows ? -4 : -7);
+    if (windows) {
+      const entries = readZipEntries(await fs.readFile(path.join(stage, 'archives', nodeFile)));
+      for (const name of ['node.exe', 'LICENSE']) {
+        const entry = entries.find(item => item.name === `${prefix}/${name}`);
+        if (!entry) throw Error(`DIST_NODE_MEMBER: ${name}`);
+        await fs.writeFile(path.join(stage, 'node', name), entry.data);
+      }
+    } else {
+      execFileSync('tar', ['-xzf', path.join(stage, 'archives', nodeFile), '-C', path.join(stage, 'node'),
+        '--strip-components=1', `${prefix}/bin/node`, `${prefix}/LICENSE`], { windowsHide: true });
+      await fs.chmod(path.join(stage, 'node/bin/node'), 0o755);
+    }
     for (const file of [...coreFiles, 'manifest.json'])
       await fs.copyFile(path.join(root, 'build/node', file), path.join(stage, 'runtime', file));
     const offlineCatalog = { schemaVersion: 1, registry: 'https://registry.npmjs.org', resolvedAt: new Date().toISOString(),
@@ -141,15 +157,18 @@ export async function packageEnvironment(root, destination, version, archiveDire
 \`\`\`
 
 setup.command 展示计划后要求真实终端确认。安装到 ~/.quallens/toolchains；至少需要 2GiB 可用空间。
+Windows 使用 quallens.cmd 与 setup.cmd（Node 位于 node\\node.exe）。
 IDE 中选择“从离线包安装”并选中本包 archives 目录。安装前后均校验哈希，保留旧版本，不修改全局 PATH/npm。
 后续通过 ./quallens 使用 CLI。
 DevEco Studio/CLT、SDK、模拟器、设备、签名和模型需分别配置。
 原始归档保留上游许可，Node 许可位于 node/LICENSE，QualLens 及内嵌依赖许可位于 runtime/LICENSE 和 NOTICE。
 分发者应同时提供发行目录的 SHA256SUMS 供接收方校验整个 ZIP。
 `);
-    const nodeHash = hash(await fs.readFile(path.join(stage, 'node/bin/node')));
-    const system = `${process.platform === 'darwin' ? 'Darwin' : 'Linux'} ${process.arch === 'arm64' ?
-      (process.platform === 'darwin' ? 'arm64' : 'aarch64') : 'x86_64'}`;
+    const nodeBinary = windows ? path.join(stage, 'node/node.exe') : path.join(stage, 'node/bin/node');
+    const nodeHash = hash(await fs.readFile(nodeBinary));
+    const system = windows ? `Windows ${process.arch === 'arm64' ? 'arm64' : 'x86_64'}` :
+      `${process.platform === 'darwin' ? 'Darwin' : 'Linux'} ${process.arch === 'arm64' ?
+        (process.platform === 'darwin' ? 'arm64' : 'aarch64') : 'x86_64'}`;
     await fs.writeFile(path.join(stage, 'quallens'), `#!/bin/sh
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -167,6 +186,8 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 exec "$ROOT/quallens" environment install --offline "$ROOT/archives" --apply "$@"
 `, { mode: 0o755 });
+    await fs.writeFile(path.join(stage, 'quallens.cmd'), `@echo off\r\nsetlocal\r\nset "ROOT=%~dp0"\r\n"%ROOT%node\\node.exe" "%ROOT%offline-launcher.mjs" %*\r\n`);
+    await fs.writeFile(path.join(stage, 'setup.cmd'), `@echo off\r\nsetlocal\r\nset "ROOT=%~dp0"\r\ncall "%ROOT%quallens.cmd" environment install --offline "%ROOT%archives" --apply %*\r\n`);
     await fs.writeFile(path.join(stage, 'offline-launcher.mjs'), `import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -197,7 +218,8 @@ await import(pathToFileURL(path.join(root, 'runtime/quallens.mjs')).href);
     await collect();
     await fs.writeFile(path.join(stage, 'offline-manifest.json'), JSON.stringify({ schemaVersion: 1, platform, version, files }, null, 2));
     const archive = path.join(stage, name);
-    execFileSync('/usr/bin/zip', ['-Xq', archive, ...[...Object.keys(files), 'offline-manifest.json'].toSorted()], { cwd: stage });
+    await writeZip(archive, [...Object.keys(files), 'offline-manifest.json'].toSorted()
+      .map(name => ({ name, data: fsSync.readFileSync(path.join(stage, name)) })));
     unzip(archive, ['-tq']);
     assert.ok(equalNames(unzip(archive, ['-Z1']).toString().trim().split('\n'), [...Object.keys(files), 'offline-manifest.json']));
     await fs.rename(archive, path.join(destination, name));

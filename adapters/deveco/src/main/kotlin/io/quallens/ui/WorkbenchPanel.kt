@@ -20,7 +20,8 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         controller::clearReference, controller::selectModel, controller::cancelTask,
         controller::projectMenu, controller::moreMenu, controller::importAttachment)
     val home = TaskHomePanel(controller::homeTask, controller::selectTask, controller::reconnectCore, controller::showHistory,
-        controller::openDiagnostics, controller::installCliLatest, controller::dismissCliNotice, controller::switchToManagedCli)
+        controller::openDiagnostics, controller::installCliLatest, controller::dismissCliNotice, controller::switchToManagedCli,
+        controller::recheckCli)
     val checkForm = CheckFormPanel(controller::startCheck, ::back)
     val appGalleryForm = AppGalleryFormPanel(controller::startAppGallery, ::back, controller.projectPath)
     val appGalleryRunning = RunProgressPanel("appgallery", controller::stopCurrent, ::back)

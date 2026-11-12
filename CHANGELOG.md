@@ -1,5 +1,13 @@
 # 变更记录
 
+## Unreleased - Windows 兼容、CLI 检测与设置页优化
+
+- DevEco CLI 自动发现增加 nvm/fnm/Volta/asdf/Scoop、npm 全局目录和登录 shell PATH；Windows 通过 `PATHEXT` 解析 `devecocli.cmd/.exe`，并从 npm shim 解析到 `cli.js`，修复“已安装但未检测到”。
+- 首页 CLI 提示改为紧凑两行布局，区分重新检测、手动路径、安装和稍后；避免提示卡大面积空白。
+- 设置页内容最大宽度从 960 提升到 1280，收紧分区/行/间距；标签栏切换增加滞后阈值，设置滚动条固定占位并保留滚动位置，减少点击操作时的滚动跳动。
+- Windows 进程执行改用 `taskkill /T /F` 关闭进程树；工具链发现支持 Windows DevEco Studio、`node.exe`、`hdc.exe`、`ohpm`/`hvigor`；受管安装增加 Windows Node ZIP 解压、win32 catalog 与 Node 哈希。
+- Hvigor 插件、Debug Kit 验证脚本、重型分析、资源栅格化和模型凭据增加 Windows 代码路径；新增 `docs/user/windows-compatibility.md` 兼容矩阵。当前没有 Windows 实机环境，矩阵中的实机验证项仍需补证。
+
 ## Unreleased - DevEco CLI 最新版检测与一键安装
 
 - DevEco CLI 不再固定 1.3.5：在线安装从 `registry.npmjs.org` 解析 `@deveco/deveco-cli@latest` 及依赖闭包，实际版本、来源和文件哈希写入 receipt；Node 仍固定 22.22.0。

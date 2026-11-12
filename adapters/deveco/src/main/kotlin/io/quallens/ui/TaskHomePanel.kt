@@ -18,7 +18,8 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
                     private val diagnostics: () -> Unit = {},
                     private val installCli: () -> Unit = {},
                     private val dismissCli: () -> Unit = {},
-                    private val switchManagedCli: () -> Unit = {}) : JPanel(BorderLayout()) {
+                    private val switchManagedCli: () -> Unit = {},
+                    private val recheckCli: () -> Unit = {}) : JPanel(BorderLayout()) {
     private val project = WorkbenchKit.label("", 11f, true, WorkbenchStyles.text).apply { name = "quallens.home-project" }
     private val projectMeta = WorkbenchKit.label("", 9.5f, false, WorkbenchStyles.tertiary)
     private val readiness = JLabel("").apply {
@@ -40,19 +41,33 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
     private val cliNoticeText = QualityText("", 9.5f).apply { foreground = WorkbenchStyles.tertiary }
     private val cliInstall = WorkbenchKit.primary(WorkbenchKit.text("安装最新版", "Install latest"),
         "download", "quallens.home-cli-install", installCli)
+    private val cliRecheck = WorkbenchKit.primary(WorkbenchKit.text("重新检测", "Check again"),
+        "refresh", "quallens.home-cli-recheck", recheckCli)
     private val cliDiagnostics = WorkbenchKit.smallGhost(WorkbenchKit.text("手动指定路径", "Specify path"),
         "settings", "quallens.home-cli-diagnostics", diagnostics)
     private val cliSwitch = WorkbenchKit.smallGhost(WorkbenchKit.text("改用受管最新版", "Use managed latest"),
         "download", "quallens.home-cli-managed", switchManagedCli).apply { isVisible = false }
     private val cliDismiss = WorkbenchKit.smallGhost(WorkbenchKit.text("稍后", "Later"),
         null, "quallens.home-cli-dismiss", dismissCli)
-    private val cliNotice = WorkbenchKit.noteView("info", object : JPanel(BorderLayout(JBUI.scale(8), JBUI.scale(6))) {
-        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+    /** Compact two-row notice: text never competes with the action row for width. */
+    private val cliNotice = object : JPanel(BorderLayout(0, JBUI.scale(6))) {
+        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, JBUI.scale(112))
+        override fun getMinimumSize() = Dimension(0, JBUI.scale(72))
+        override fun paintComponent(g: Graphics) {
+            val copy = g.create() as Graphics2D
+            copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            copy.color = WorkbenchStyles.tint(WorkbenchStyles.warning)
+            copy.fillRoundRect(0, 0, width, height, JBUI.scale(12), JBUI.scale(12))
+            copy.dispose()
+            super.paintComponent(g)
+        }
     }.apply {
-        isOpaque = false
+        name = "quallens.home-cli-notice"; isOpaque = false
+        border = JBUI.Borders.empty(8, 10)
         add(WorkbenchKit.vertical(cliNoticeTitle, cliNoticeText), BorderLayout.CENTER)
-        add(WorkbenchStyles.actions(cliInstall, cliSwitch, cliDiagnostics, cliDismiss), BorderLayout.EAST)
-    }, WorkbenchStyles.warning, "quallens.home-cli-notice").apply { isVisible = false }
+        add(WorkbenchStyles.actions(cliRecheck, cliInstall, cliSwitch, cliDiagnostics, cliDismiss), BorderLayout.SOUTH)
+        isVisible = false
+    }
     private val recentAll = WorkbenchKit.link(WorkbenchKit.text("查看全部", "View all"), "quallens.home-recent-all", openHistory)
     private val recentTitle = JLabel(WorkbenchKit.text("最近报告", "Recent reports")).apply {
         name = "quallens.home-recent-title"
@@ -197,10 +212,10 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
             !cliReady -> {
                 cliNoticeTitle.text = WorkbenchKit.text("未检测到 DevEco CLI", "DevEco CLI not found")
                 cliNoticeText.text = WorkbenchKit.text(
-                    "构建、设备、日志和本机文档需要 devecocli。安装最新版后即可使用。",
-                    "Build, device, log and local-doc tools need devecocli. Install the latest version to continue.")
+                    "已安装但未发现？先重新检测或选择路径；未安装可安装最新版。",
+                    "Already installed? Check again or choose its path; otherwise install the latest version.")
                 cliInstall.text = WorkbenchKit.text("安装最新版", "Install latest")
-                cliInstall.isVisible = true; cliSwitch.isVisible = false
+                cliRecheck.isVisible = true; cliInstall.isVisible = true; cliSwitch.isVisible = false
                 cliNotice.isVisible = true
             }
             updateAvailable -> {
@@ -213,6 +228,7 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
                     "Current ${cli?.get("version")?.asString ?: "unknown"}, latest ${latest?.get("version")?.asString ?: "unknown"}." +
                         if (explicit) " The managed version takes effect only after switching." else "")
                 cliInstall.text = WorkbenchKit.text("升级到最新版", "Update to latest")
+                cliRecheck.isVisible = false
                 cliInstall.isVisible = !explicit; cliSwitch.isVisible = explicit
                 cliNotice.isVisible = true
             }

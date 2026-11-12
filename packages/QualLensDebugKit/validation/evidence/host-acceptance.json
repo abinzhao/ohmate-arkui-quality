@@ -7,9 +7,9 @@
     "debugKitHar": "5e5d1dbf4382691f861464c6858326148d205a2cf058fcd06fc095712a679e81",
     "cliTgz": "8b992bede89697a9d3bf27bfe9f30d7479877b280d6f315219fa6783a5ef6e86"
   },
-  "rebindNote": "2026-11-12 记忆往返与证据绑定修复包：当前三件套 ZIP 2cdbb045… / HAR 431e83ab… / CLI 48342614…；重跑 host-stream 4/4、protocol-2.1 拒绝旧客户端、host-tools EN/ZH 与 presentation EN/ZH 各 378/378 全部 PASS；记忆设置页、多行项目记忆往返、设置保存保留自动条目来源与撤销在隔离宿主复验，证据按当前包哈希绑定。",
+  "rebindNote": "2026-11-12 Windows 兼容与设置页优化包：当前三件套 ZIP 8c5852f2… / HAR e872f48c… / CLI 693fc071…；host-tools EN/ZH 与 presentation EN/ZH 各 405/405 PASS，CLI 检测、设置页布局与 Windows 代码路径已复验；证据按当前包哈希绑定，Windows 实机项仍需单独补证。",
   "lastRun": {
-    "at": "2026-11-12T07:04:02.354Z",
+    "at": "2026-11-12T15:29:51.907Z",
     "hostStream": "passed",
     "protocol": "passed",
     "hostToolsFunctional": "passed",
@@ -18,15 +18,15 @@
   "package": {
     "pluginZip": {
       "path": "adapters/deveco/build/distributions/quallens-deveco-plugin-0.1.0.zip",
-      "sha256": "2cdbb045f6ee9a3832a223cf6169bfed67a81fde88b1ea469f3e07253bc0f911"
+      "sha256": "8c5852f2a6b6641da32188da0dab5f4901451bc4a453b29d433267763b993a22"
     },
     "debugKitHar": {
       "path": "build/node/quallens-debug-kit.har",
-      "sha256": "431e83ab4479b09194ccdc15b94e7d90fbbbe086328ffac3571be3ed28e145f1"
+      "sha256": "e872f48c84362bfee327759fe90f6062546209a33ecac1c64a1c06a0463eeaba"
     },
     "cliTgz": {
       "path": "dist/quallens-0.1.0/quallens-cli-0.1.0.tgz",
-      "sha256": "4834261402d1d995ece1bc09c5215e41b40b09a514b52c87ad32ab5b2ecea321"
+      "sha256": "693fc0716d9bd5c643590a1374633c5afdede45a09b741564d60d48c8fc13584"
     }
   },
   "host": {
@@ -92,7 +92,7 @@
       ],
       "reason": "real build/node/bridge.mjs subprocess rejected schemaVersion 2.0",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-12T06:49:25.880Z"
+      "verifiedAt": "2026-11-12T15:29:51.907Z"
     },
     {
       "id": "presentation-matrix",
@@ -106,13 +106,13 @@
       ],
       "reason": "current package presentation matrix EN/ZH passed",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-12T07:04:02.354Z"
+      "verifiedAt": "2026-11-12T15:20:16.147Z"
     }
   ],
   "hostTools": {
     "status": "passed",
     "command": "pnpm test:host --live-host --appgallery --ui-refinement",
-    "generatedAt": "2026-11-12T07:02:06.409Z",
+    "generatedAt": "2026-11-12T15:18:16.465Z",
     "scope": "isolated DevEco host: navigation, settings/tools/dependencies/analyzers, knowledge first body, docs catalog preview/copy, appgallery review/exports, conversation no-model preflight/ACK/history and plain-chat context",
     "limitations": "native Previewer rendering, physical IME, screen reader and pixel-level regression are separate checks"
   },

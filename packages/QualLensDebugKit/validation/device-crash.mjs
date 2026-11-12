@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
+import { devecoCli } from './cli-path.mjs';
 
 // Dedicated clean-install verification of the crash -> previous-session package flow.
 // Reinstalling clears the app's persisted crash list, so the first crash in this run
@@ -16,12 +17,14 @@ if (!process.argv.includes('--hap') || !fs.statSync(hap).isFile()) throw Error('
 const reportFile = path.join(output, 'device-crash.json');
 const bundle = 'io.quallens.quality.validation';
 const env = { ...process.env, DEVECO_CLI_DISABLE_UPDATE: 'all', DEVECO_CLI_DISABLE_TELEMETRY: '1' };
-const DEVECO = fs.realpathSync(execFileSync('/bin/sh', ['-lc', 'command -v devecocli'], { encoding: 'utf8' }).trim());
+const DEVECO = devecoCli();
 const cli = args => execFileSync(process.execPath, [DEVECO, ...args], { cwd: project, env, encoding: 'utf8', timeout: 60000 });
 const devices = cli(['device', 'list']);
 assert.equal((devices.match(/\bemulator\b/g) ?? []).length, 1, 'Exactly one connected emulator is required');
 const serial = devices.match(/(\S+)\s+emulator\b/)?.[1];
-const hdcPath = '/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc';
+const studio = process.env.DEVECO_HOME ?? (process.platform === 'darwin' ? '/Applications/DevEco-Studio.app/Contents' : '');
+const sdk = process.env.DEVECO_SDK_HOME ?? (studio ? path.join(studio, 'sdk') : '');
+const hdcPath = path.join(sdk, 'default/openharmony/toolchains', `hdc${process.platform === 'win32' ? '.exe' : ''}`);
 const hdc = args => execFileSync(hdcPath, ['-t', serial, ...args], { encoding: 'utf8', timeout: 120000 });
 const input = args => hdc(['shell', 'uitest', 'uiInput', ...args]);
 const flatten = nodes => nodes.flatMap(n => [n, ...flatten(n.children ?? [])]);

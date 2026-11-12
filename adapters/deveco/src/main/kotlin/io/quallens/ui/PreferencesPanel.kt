@@ -281,8 +281,8 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
 
     init {
         name = "quallens.preferences"; background = WorkbenchStyles.canvas
-        val body = JPanel(BorderLayout()).apply { isOpaque = false; border = JBUI.Borders.empty(14, 20, 0, 20) }
-        add(WorkbenchColumn(body, 960), BorderLayout.CENTER)
+        val body = JPanel(BorderLayout()).apply { isOpaque = false; border = JBUI.Borders.empty(14, 12, 0, 12) }
+        add(WorkbenchColumn(body, 1280), BorderLayout.CENTER)
         addModelButton = WorkbenchStyles.primary(WorkbenchStyles.button(text("新增模型", "Add model"), "quallens.settings-model-add") { editModel(null) })
         disableModelButton = WorkbenchStyles.quiet(WorkbenchStyles.button(text("不使用模型", "No model"), "quallens.settings-model-disable") { change { activeModelId = "" } })
 
@@ -429,11 +429,11 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     private fun actions(vararg buttons: JButton) = object : JPanel(WrapLayout().apply { hgap = JBUI.scale(6) }) {
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
     }.apply { isOpaque = false; alignmentX = 0f; buttons.forEach(::add) }
-    private fun gap(panel: JPanel) { panel.add(Box.createVerticalStrut(JBUI.scale(8))) }
+    private fun gap(panel: JPanel) { panel.add(Box.createVerticalStrut(JBUI.scale(6))) }
     private fun section(id: String, tab: String, heading: String, action: JButton? = null, configure: (JPanel) -> Unit) {
         val page = WorkbenchScrollPanel().apply {
             name = "quallens.settings-section-$id"; isOpaque = false
-            layout = BoxLayout(this, BoxLayout.Y_AXIS); border = JBUI.Borders.empty(14, 0, 12, 4)
+            layout = BoxLayout(this, BoxLayout.Y_AXIS); border = JBUI.Borders.empty(12, 0, 10, 4)
             if (heading.isNotEmpty()) add(fullWidth(JPanel(BorderLayout(JBUI.scale(8), 0)).apply {
                 isOpaque = false
                 add(WorkbenchStyles.label(heading, 0, true), BorderLayout.CENTER)
@@ -451,7 +451,11 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     }
 
     private fun updateTabPlacement() {
-        val next = if (width >= JBUI.scale(840)) JTabbedPane.LEFT else JTabbedPane.TOP
+        // Hysteresis keeps the tab placement stable around the threshold instead of flapping on resize.
+        val next = when (tabs.tabPlacement) {
+            JTabbedPane.LEFT -> if (width < JBUI.scale(780)) JTabbedPane.TOP else JTabbedPane.LEFT
+            else -> if (width >= JBUI.scale(860)) JTabbedPane.LEFT else JTabbedPane.TOP
+        }
         if (tabs.tabPlacement != next) {
             tabs.tabPlacement = next
             tabs.revalidate(); tabs.repaint()
@@ -464,6 +468,9 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             name = "quallens.settings-scroll-$id"; border = JBUI.Borders.empty()
             viewport.isOpaque = false; isOpaque = false
             horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
+            // Reserve the gutter so showing/hiding the bar never reflows the content width.
+            verticalScrollBarPolicy = ScrollPaneConstants.VERTICAL_SCROLLBAR_ALWAYS
+            verticalScrollBar.unitIncrement = JBUI.scale(18)
         }
         sectionScrolls[id] = scroll
         tabs.addTab(tab, sectionIcon(id), scroll)
@@ -896,6 +903,8 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         renderRules()
     }
     private fun refreshSummary() {
+        val section = currentSection
+        val scroll = sectionScrolls[section]?.verticalScrollBar?.value ?: 0
         val options = state.snapshot()
         val active = options.activeModel()?.name ?: text("不使用模型", "Disabled")
         summary.text = if (options.models.isEmpty()) text("暂无模型。扫描和组件/方法文档仍可使用。",
@@ -933,6 +942,9 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         disableModelButton.isVisible = options.activeModelId.isNotEmpty()
         error.isVisible = error.text.isNotEmpty()
         revalidate(); repaint()
+        SwingUtilities.invokeLater {
+            sectionScrolls[section]?.verticalScrollBar?.let { it.value = scroll.coerceAtMost(it.maximum) }
+        }
     }
     private fun memoryCell(label: String, value: JComponent): JComponent = WorkbenchSurface(8).apply {
         background = WorkbenchStyles.card; border = JBUI.Borders.empty(10, 12)

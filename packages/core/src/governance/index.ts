@@ -15,6 +15,7 @@ import { QualityReader, qualityLimits, relativePath } from '../quality-inputs.js
 import { AnalysisInputs } from '../deep/input.js';
 import { projectContext } from '../context.js';
 import { redact } from '../crash.js';
+import { firstStudioRoot } from '../studio.js';
 export { governanceOperations, governanceTitles } from './model.js';
 export type { GovernanceAnalysisInput, GovernanceResult, GovernanceOperation } from './model.js';
 
@@ -69,7 +70,7 @@ export async function govern(input: GovernInput): Promise<QualityRun> {
   const baselineArchive = input.baselineArchive ? await files.read(input.baselineArchive, 128 * 1024 * 1024) : undefined;
   let permissionDefinitions: unknown, permissionHash: string | undefined;
   if (input.operation === 'privacy') {
-    const studio = process.env.DEVECO_HOME || (process.platform === 'darwin' ? '/Applications/DevEco-Studio.app/Contents' : '');
+    const studio = firstStudioRoot();
     const sdk = process.env.DEVECO_SDK_HOME ? path.join(process.env.DEVECO_SDK_HOME, 'default') : path.join(studio, 'sdk/default');
     const source = path.join(sdk, 'openharmony/toolchains/lib/PermissionDefinitions.json');
     try {

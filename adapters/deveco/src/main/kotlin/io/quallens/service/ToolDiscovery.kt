@@ -11,9 +11,10 @@ data class NodeTool(val path: String, val version: String)
 object ToolDiscovery {
     fun node(configuredPath: String = ""): NodeTool {
         val explicit = configuredPath.takeIf { it.isNotEmpty() } ?: System.getProperty("quallens.node") ?: System.getenv("QUALLENS_NODE")
+        val executable = if (System.getProperty("os.name").lowercase().contains("win")) "node.exe" else "node"
         val names = if (explicit != null) listOf(explicit) else
-            listOfNotNull(NodeBootstrap.managed()?.toString(), Path.of(PathManager.getHomePath(), "tools/node/bin/node").toString()) +
-                (System.getenv("PATH") ?: "").split(java.io.File.pathSeparator).take(32).map { Path.of(it, "node").toString() }
+            listOfNotNull(NodeBootstrap.managed()?.toString(), Path.of(PathManager.getHomePath(), "tools/node/bin/$executable").toString()) +
+                (System.getenv("PATH") ?: "").split(java.io.File.pathSeparator).take(32).map { Path.of(it, executable).toString() }
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
         for (name in names.distinct()) {
             check(!Thread.currentThread().isInterrupted) { "工具识别已取消" }

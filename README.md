@@ -201,7 +201,7 @@ quallens govern dependencies
 
 **支持 HarmonyOS 6.0.0 吗？** 产品面向 HarmonyOS 6.0.0（API20）及以上，Debug Kit 最低 API20、目标 API26；当前真机与模拟器均为 API26，API20 运行证据仍缺，不据此宣称 API20 已验收。
 
-**支持哪些平台和宿主版本？** IDE 插件适配 DevEco Studio 261.\*；CLI 支持 macOS/Linux（Node 22+），Windows 的进程型命令（构建、同步、设备、日志）当前明确阻断。API20 设备运行证据仍缺，最低 API 承诺以验收报告为准。
+**支持哪些平台和宿主版本？** IDE 插件适配 DevEco Studio 261.\*；CLI 支持 macOS/Linux，Windows 代码路径已接入（PATHEXT、`taskkill` 进程树、Node ZIP、Studio 路径），但尚无 Windows 实机证据，详见 [Windows 兼容矩阵](docs/user/windows-compatibility.md)。API20 设备运行证据仍缺，最低 API 承诺以验收报告为准。
 
 **双 80% 和 HarmonyOS 6.0+ 的 90% 通过了吗？** 自建冻结集已通过双 80%/双 90% 门禁（ArkUI 27/27、Crash 14/14、Harmony 13/13），详见[验收报告](QualLens验收报告.md)。该结果依赖自建数据与模型逐例复核，不等同官方要求的非实现作者人工复核。
 

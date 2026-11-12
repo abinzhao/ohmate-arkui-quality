@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 
 export const OFFICIAL_REGISTRY = 'https://registry.npmjs.org';
-export const SUPPORTED_PLATFORMS = ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64'] as const;
+export const SUPPORTED_PLATFORMS = ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64',
+  'win32-x64', 'win32-arm64'] as const;
 
 export interface CatalogPackage {
   path: string;

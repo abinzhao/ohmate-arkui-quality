@@ -5,7 +5,7 @@
 ## 1. 环境要求
 
 - Node.js 22 或更高版本。
-- macOS 或 Linux 终端；Windows 尚未验证。
+- macOS、Linux 或 Windows 终端；Windows 代码路径已接入，实机验证待补（见 [Windows 兼容矩阵](windows-compatibility.md)）。
 - 设备、日志、本机文档和示例编译等能力需要本机安装 DevEco CLI；构建与同步还需要 HarmonyOS SDK、hvigor 和 ohpm。
 - 只使用资料检索和故障事实分析时，不要求模型。
 
@@ -343,7 +343,7 @@ quallens evolution list --project "/path/to/project"
 
 ## 10. 当前限制
 
-- Windows 进程树关闭策略尚未验证，相关执行入口会阻断。
+- Windows 使用 `taskkill /pid <pid> /T /F` 关闭进程树；代码路径已接入，实机验证待补。
 - API20 设备运行需要在目标设备上单独确认。
 - 静态扫描、Heap 增长、帧耗时和 Native 栈候选不能独立证明业务根因。
 - 功耗、FD 申请栈和服务卡片渲染需要设备侧证据。

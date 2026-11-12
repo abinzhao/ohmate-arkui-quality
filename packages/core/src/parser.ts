@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { studioRoots } from './studio.js';
 
 const require = createRequire(import.meta.url);
 // ETS 的新增 AST kind 不在 npm TypeScript 声明内；动态边界仅限此适配模块。
@@ -15,13 +16,15 @@ export interface ArkParser {
 }
 /** 读取工具链实际解析器；不复制 SDK，也不以普通 TS 解析降级成成功。 */
 export function discoverParser(explicit?: string): ArkParser {
-  const studio = process.env.DEVECO_HOME || (process.platform === 'darwin' ? '/Applications/DevEco-Studio.app/Contents' : '');
+  const studios = studioRoots();
   const candidates = [
     explicit, process.env.QUALLENS_ARKTS_PARSER,
     process.env.DEVECO_SDK_HOME && path.join(process.env.DEVECO_SDK_HOME, 'default/openharmony/ets/build-tools/ets-loader/node_modules/typescript'),
-    studio && path.join(studio, 'sdk/default/openharmony/ets/build-tools/ets-loader/node_modules/typescript'),
-    studio && path.join(studio, 'tools/arktsdoc/node_modules/typescript'),
-    studio && path.join(studio, 'plugins/openharmony/ace-server/node_modules/typescript')
+    ...studios.flatMap(studio => [
+      path.join(studio, 'sdk/default/openharmony/ets/build-tools/ets-loader/node_modules/typescript'),
+      path.join(studio, 'tools/arktsdoc/node_modules/typescript'),
+      path.join(studio, 'plugins/openharmony/ace-server/node_modules/typescript')
+    ])
   ].filter((s): s is string => !!s);
   for (const candidate of candidates) {
     if (!fs.existsSync(candidate)) continue;

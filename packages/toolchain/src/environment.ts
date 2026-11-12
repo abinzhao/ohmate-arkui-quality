@@ -4,10 +4,11 @@ import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import node from './node-release.json' with { type: 'json' };
 import { ProcessRunner } from './process/runner.js';
-import { extractPackage, safeRelative, sha256 } from './archive.js';
+import { extractPackage, extractZip, safeRelative, sha256 } from './archive.js';
 import { absent, directory, readFile, verifyFiles, atomic, lease } from './environment-files.js';
 import { compareVersions, OFFICIAL_REGISTRY, SUPPORTED_PLATFORMS, type Catalog, type CatalogPackage } from './catalog.js';
 import { fetchLatestVersion, resolveCatalog, resolveLatestCatalog, type LatestVersion } from './registry.js';
+import { nodeRelative } from './platform.js';
 
 export type PackageArchive = CatalogPackage;
 export interface EnvironmentPlan {
@@ -116,7 +117,8 @@ export class EnvironmentInstaller {
     const cli = packageOf(packages, '@deveco/deveco-cli');
     const knowledgebase = packageOf(packages, '@deveco/deveco-cli-knowledgebase') ?? null;
     if (!cli) throw Error('ENVIRONMENT_CLI_MISSING');
-    const name = `node-v${node.version}-${platform}.tar.gz`, before = sha256(await this.state() ?? '');
+    const name = platform.startsWith('win32') ? `node-v${node.version}-${platform}.zip` :
+      `node-v${node.version}-${platform}.tar.gz`, before = sha256(await this.state() ?? '');
     const value: EnvironmentPlan = {
       schemaVersion: 2, platform,
       target: path.join(await fs.realpath(this.home), '.quallens/toolchains', platform),
@@ -147,8 +149,9 @@ export class EnvironmentInstaller {
       throw Error('ENVIRONMENT_STATE');
     const root = await directory(await this.folder(), [pointer.release]);
     const raw = await readFile(path.join(root, 'receipt.json')), receipt = JSON.parse(raw.toString());
+    const nodePath = nodeRelative(process.platform);
     if (sha256(raw) !== pointer.receipt || ![1, 2].includes(receipt.schemaVersion) || receipt.platform !== platformKey() ||
-      typeof receipt.files !== 'object' || !receipt.files['node/bin/node'] ||
+      typeof receipt.files !== 'object' || !receipt.files[nodePath] ||
       !receipt.files['node_modules/@deveco/deveco-cli/cli.js']) throw Error('ENVIRONMENT_RECEIPT');
     const entries = Object.entries(receipt.files) as [string, string][];
     if (entries.length > 50000) throw Error('ENVIRONMENT_RECEIPT');
@@ -166,7 +169,7 @@ export class EnvironmentInstaller {
       } catch { knowledgebaseVersion = null; }
     }
     if (typeof cliVersion !== 'string') throw Error('ENVIRONMENT_RECEIPT');
-    return { root, identity: pointer.receipt, node: path.join(root, 'node/bin/node'),
+    return { root, identity: pointer.receipt, node: path.join(root, nodePath),
       cli: path.join(root, 'node_modules/@deveco/deveco-cli/cli.js'), files: receipt.files, cliVersion, knowledgebaseVersion };
   }
   private async archive(spec: { file: string; url: string; integrity?: string; hash?: string }, signal: AbortSignal,
@@ -223,8 +226,8 @@ export class EnvironmentInstaller {
     const folder = await this.folder(true), release = await lease(folder);
     let stage: string | undefined, committed = false;
     try {
-      const disk = await fs.statfs(folder);
-      if (disk.bavail * disk.bsize < 2 * 1024 ** 3) throw Error('ENVIRONMENT_SPACE: 需要至少2GiB可用空间');
+      const disk = await fs.statfs(folder).catch(() => undefined);
+      if (disk && disk.bavail * disk.bsize < 2 * 1024 ** 3) throw Error('ENVIRONMENT_SPACE: 需要至少2GiB可用空间');
       if ((await fs.readdir(folder)).filter(name => name.startsWith('.stage-')).length >= 8)
         throw Error('ENVIRONMENT_STAGES: 请检查上次中断保留的暂存目录');
       stage = await fs.mkdtemp(path.join(folder, '.stage-'));
@@ -233,15 +236,22 @@ export class EnvironmentInstaller {
         for (const [name, hash] of Object.entries(data)) files[`${prefix}/${name}`] = hash;
       };
       progress(`准备 Node ${plan.node.version}`);
-      merge('node', await extractPackage(await this.archive(plan.node, signal, offline),
-        await directory(stage, ['node'], true), plan.node.file.slice(0, -7), signal, undefined, ['bin/node', 'LICENSE']));
+      const nodeBytes = await this.archive(plan.node, signal, offline);
+      if (plan.platform.startsWith('win32')) {
+        merge('node', await extractZip(nodeBytes, await directory(stage, ['node'], true),
+          `node-v${plan.node.version}-${plan.platform}`, signal, undefined, ['node.exe', 'LICENSE']));
+      } else {
+        merge('node', await extractPackage(nodeBytes, await directory(stage, ['node'], true),
+          plan.node.file.slice(0, -7), signal, undefined, ['bin/node', 'LICENSE']));
+      }
       for (const [i, pkg] of plan.packages.entries()) {
         progress(`准备 ${i + 1}/${plan.packages.length} · ${pkg.path} ${pkg.version}`);
         merge(pkg.path, await extractPackage(await this.archive(pkg, signal, offline),
           await directory(stage, safeRelative(pkg.path).split('/'), true), 'package', signal));
       }
       progress('验证 Node、CLI、文档包与依赖入口');
-      const executable = path.join(stage, 'node/bin/node'), cli = path.join(stage, 'node_modules/@deveco/deveco-cli/cli.js');
+      const executable = path.join(stage, plan.platform.startsWith('win32') ? 'node/node.exe' : 'node/bin/node');
+      const cli = path.join(stage, 'node_modules/@deveco/deveco-cli/cli.js');
       for (const [args, expected] of [[['--version'], `v${plan.node.version}`], [[cli, '--version'], plan.cli.version]] as [string[], string][]) {
         const result = await this.runner.run({ executable, args, cwd: stage, timeoutMs: 15000, outputLimit: 8192 }, signal);
         if (result.status !== 'completed' || result.stdout.trim() !== expected) throw Error('ENVIRONMENT_SELF_TEST');
@@ -269,7 +279,7 @@ export class EnvironmentInstaller {
       await atomic(path.join(folder, 'active.json'), JSON.stringify({ schemaVersion: 1, release: id, receipt: sha256(receipt) }));
       committed = true;
       progress('依赖安装完成；SDK、设备和工程构建状态需分别检测');
-      return { root: final, identity: sha256(receipt), node: path.join(final, 'node/bin/node'),
+      return { root: final, identity: sha256(receipt), node: path.join(final, plan.platform.startsWith('win32') ? 'node/node.exe' : 'node/bin/node'),
         cli: path.join(final, 'node_modules/@deveco/deveco-cli/cli.js'), files,
         cliVersion: plan.cli.version, knowledgebaseVersion: plan.knowledgebase?.version ?? null };
     } finally {

@@ -1410,7 +1410,7 @@ public class HostToolsCheck {
             var models = (java.util.List<Object>) optionsClass.getMethod("getModels").invoke(local);
             var modelClass = Class.forName("io.quallens.service.QualLensPreferences$ModelOptions", true, root().getClass().getClassLoader());
             var fixture = modelClass.getConstructor(String.class, String.class, String.class, String.class).newInstance(
-                "host-appgallery", "Local acceptance fixture", "http://127.0.0.1:" + server.getAddress().getPort() + "/v1", "fixture");
+                "host-appgallery", "LocalFixture", "http://127.0.0.1:" + server.getAddress().getPort() + "/v1", "fixture");
             modelClass.getMethod("setTools", Boolean.class).invoke(fixture, false);
             modelClass.getMethod("setReasoningCapability", Boolean.class).invoke(fixture, true);
             modelClass.getMethod("setReasoning", String.class).invoke(fixture, "low");

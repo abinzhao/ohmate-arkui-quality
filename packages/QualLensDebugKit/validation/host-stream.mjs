@@ -45,7 +45,7 @@ const vmArgs = [...options, ...launch.additionalJvmArguments.map(value => value.
   launch.mainClass, project];
 const launchLog = await fs.open(path.join(paths.log, 'launcher.log'), 'w');
 const host = spawn(java, vmArgs, { cwd: project, env: { PATH: process.env.PATH, HOME: paths.home,
-  SHELL: process.env.SHELL || '/bin/zsh', LANG: 'en_US.UTF-8' },
+  SHELL: process.env.SHELL || (process.platform === 'win32' ? process.env.ComSpec || 'cmd.exe' : '/bin/zsh'), LANG: 'en_US.UTF-8' },
   stdio: ['ignore', launchLog.fd, launchLog.fd] });
 const exited = new Promise(resolve => host.once('exit', resolve));
 let status = 'FAIL';

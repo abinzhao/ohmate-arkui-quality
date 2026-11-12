@@ -54,6 +54,7 @@ export { redact, redactSecrets } from './crash.js';
 export { integrationPlan, integrationPlanHash, integrationPath, integrationBytes, PLAN_BYTES, readIntegrationFile,
   type IntegrationPlan, type IntegrationFile } from './integration.js';
 export { discoverParser, type ArkParser } from './parser.js';
+export { studioRoots, firstStudioRoot, executableSuffix } from './studio.js';
 export { qualityTaskContext } from './quality-task-input.js';
 export { readZipEntries } from './crash-import.js';
 export { crash, importCrash, PATTERNS, matchPatterns, validateLocalEndpoint, crashModelSchema,

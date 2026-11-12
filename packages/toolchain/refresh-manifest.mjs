@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 const lock = JSON.parse(await fs.readFile(process.argv[2], 'utf8'));
 if (lock.lockfileVersion !== 3) throw Error('LOCK_VERSION');
 const result = {};
-for (const platform of ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64']) {
+for (const platform of ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-x64', 'win32-arm64']) {
   const [os, cpu] = platform.split('-'), selected = new Set();
   const visit = (key, optional = false) => {
     const pkg = lock.packages[key];

@@ -1,4 +1,6 @@
 import { spawn } from 'node:child_process';
+import path from 'node:path';
+import { envValue, type HostPlatform } from '../platform.js';
 
 export interface ProcessCommand {
   executable: string; args: string[]; cwd: string; env?: NodeJS.ProcessEnv;
@@ -9,17 +11,41 @@ export interface ProcessResult {
   exitCode: number | null; stdout: string; stderr: string; truncated: boolean; durationMs: number;
 }
 /** Child tools receive only the environment needed for the toolchain, never model credentials or Node hooks. */
-export function commandEnvironment(source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+export function commandEnvironment(source: NodeJS.ProcessEnv = process.env,
+                                   platform: HostPlatform = process.platform): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
-  for (const key of ['PATH', 'HOME', 'USERPROFILE', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'LC_ALL', 'SystemRoot',
-    'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy'])
-    if (source[key] !== undefined) env[key] = source[key];
+  for (const key of ['PATH', 'HOME', 'USERPROFILE', 'USER', 'LOGNAME', 'SHELL', 'ZDOTDIR', 'XDG_CONFIG_HOME',
+    'NVM_DIR', 'FNM_DIR', 'VOLTA_HOME', 'ASDF_DIR', 'PNPM_HOME', 'HOMEBREW_PREFIX',
+    'TMPDIR', 'TMP', 'TEMP', 'LANG', 'LC_ALL', 'SystemRoot',
+    'SystemDrive', 'WINDIR', 'PATHEXT', 'ComSpec', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)',
+    'PROGRAMDATA', 'NUMBER_OF_PROCESSORS', 'OS', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy'])
+    if (envValue(source, key, platform) !== undefined) env[key] = envValue(source, key, platform);
   env.DEVECO_CLI_DISABLE_TELEMETRY = '1';
   env.DEVECO_CLI_DISABLE_UPDATE = 'all';
   return env;
 }
-export async function waitForGroupExit(pid: number | undefined): Promise<void> {
+/** Windows has no POSIX process group; taskkill /T owns the tree, then PID existence is polled. */
+async function waitForWindowsExit(pid: number): Promise<void> {
+  const deadline = performance.now() + 2000;
+  while (true) {
+    try { process.kill(pid, 0); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ESRCH') return;
+      if ((error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
+    }
+    if (performance.now() >= deadline) throw Error('PROCESS_CLEANUP: Windows process tree still exists');
+    await new Promise(resolve => setTimeout(resolve, 40));
+  }
+}
+function killWindowsTree(pid: number | undefined): void {
   if (!pid) return;
+  const taskkill = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe');
+  const killer = spawn(taskkill, ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+  killer.once('error', () => { try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ } });
+}
+export async function waitForGroupExit(pid: number | undefined, platform: HostPlatform = process.platform): Promise<void> {
+  if (!pid) return;
+  if (platform === 'win32') return waitForWindowsExit(pid);
   const deadline = performance.now() + 2000;
   while (true) {
     try { process.kill(-pid, 0); }
@@ -36,10 +62,10 @@ export async function waitForGroupExit(pid: number | undefined): Promise<void> {
 export class ProcessRunner {
   private readonly pending = new Set<Promise<ProcessResult>>();
   private readonly owner = new AbortController();
+  constructor(private readonly platform: HostPlatform = process.platform) {}
   get activeCount(): number { return this.pending.size; }
   async run(command: ProcessCommand, outer: AbortSignal): Promise<ProcessResult> {
     if (this.owner.signal.aborted) throw Error('PROCESS_CLOSED');
-    if (process.platform === 'win32') throw Error('PROCESS_PLATFORM_UNVERIFIED: Windows process-tree cleanup is not enabled');
     if (this.pending.size >= 4) throw Error('PROCESS_LIMIT');
     if (!Number.isInteger(command.timeoutMs) || command.timeoutMs < 1 || command.timeoutMs > 1800000 ||
       !Number.isInteger(command.outputLimit) || command.outputLimit < 1 || command.outputLimit > 4 * 1024 * 1024)
@@ -49,13 +75,16 @@ export class ProcessRunner {
     const started = performance.now();
     const pending = new Promise<ProcessResult>((resolve, reject) => {
       const child = spawn(command.executable, command.args, { cwd: command.cwd,
-        env: { ...commandEnvironment(), ...command.env, DEVECO_CLI_DISABLE_TELEMETRY: '1', DEVECO_CLI_DISABLE_UPDATE: 'all' },
-        shell: false, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+        env: { ...commandEnvironment(process.env, this.platform), ...command.env,
+          DEVECO_CLI_DISABLE_TELEMETRY: '1', DEVECO_CLI_DISABLE_UPDATE: 'all' },
+        shell: false, detached: this.platform !== 'win32', windowsHide: this.platform === 'win32',
+        stdio: ['ignore', 'pipe', 'pipe'] });
       const parts: { stdout: Buffer[]; stderr: Buffer[] } = { stdout: [], stderr: [] };
       let bytes = 0, truncated = false, reason: 'cancelled' | 'timedOut' | undefined, failure: Error | undefined;
       let killTimer: NodeJS.Timeout | undefined;
       const kill = (kind: NodeJS.Signals) => {
         if (!child.pid) return;
+        if (this.platform === 'win32') { killWindowsTree(child.pid); return; }
         try { process.kill(-child.pid, kind); }
         catch (error) {
           // A reaping group can reject the signal on Darwin. waitForGroupExit still requires ESRCH;
@@ -82,10 +111,10 @@ export class ProcessRunner {
         }
       });
       child.once('error', error => { failure = error; });
-      child.once('exit', () => kill('SIGKILL'));
+      child.once('exit', () => { if (this.platform === 'win32') killWindowsTree(child.pid); else kill('SIGKILL'); });
       child.once('close', code => {
         clearTimeout(timeout); clearTimeout(killTimer); signal.removeEventListener('abort', abort);
-        void waitForGroupExit(child.pid).then(() => {
+        void waitForGroupExit(child.pid, this.platform).then(() => {
           if (failure) reject(failure);
           else resolve({ status: reason ?? (code === 0 ? 'completed' : 'failed'), exitCode: code,
             stdout: Buffer.concat(parts.stdout).toString('utf8'), stderr: Buffer.concat(parts.stderr).toString('utf8'),

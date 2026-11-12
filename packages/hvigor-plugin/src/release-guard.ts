@@ -4,7 +4,7 @@ import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { stableHash } from '@quallens/contracts';
-import { readZipEntries, discoverParser } from '@quallens/core';
+import { readZipEntries, discoverParser, firstStudioRoot, executableSuffix } from '@quallens/core';
 import type { KitBuildState, KitModuleState } from './kit-policy.js';
 
 const signatures = ['@quallens/debug-kit', 'QUALLENS_DEBUG_KIT_RUNTIME', 'QUALLENS_DEBUG_KIT_RESOURCE',
@@ -55,10 +55,10 @@ async function checkedFile(root: string, relative: string, limit: number): Promi
 }
 async function disassemble(abc: Buffer, output: string): Promise<string> {
   const home = process.env.DEVECO_SDK_HOME;
-  const studio = process.env.DEVECO_HOME ?? (process.platform === 'darwin' ? '/Applications/DevEco-Studio.app/Contents' : undefined);
+  const studio = (process.env.DEVECO_HOME ?? firstStudioRoot()) || undefined;
   const candidates = [process.env.QUALLENS_ARK_DISASM,
-    home ? path.join(home, 'default/openharmony/toolchains/ark_disasm') : undefined,
-    studio ? path.join(studio, 'sdk/default/openharmony/toolchains/ark_disasm') : undefined];
+    home ? path.join(home, `default/openharmony/toolchains/ark_disasm${executableSuffix()}`) : undefined,
+    studio ? path.join(studio, `sdk/default/openharmony/toolchains/ark_disasm${executableSuffix()}`) : undefined];
   const tool = (await Promise.all(candidates.map(async p => p && await fs.stat(p).then(s => s.isFile(), () => false) ? p : undefined))).find(Boolean);
   if (!tool) throw Error('GUARD_DISASSEMBLER: 未发现当前SDK的ark_disasm');
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-disasm-'));

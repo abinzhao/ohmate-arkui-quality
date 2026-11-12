@@ -8,6 +8,7 @@ import { stableHash } from '@quallens/contracts';
 import { ProcessRunner, type ProcessResult, type ProcessCommand } from '../process/runner.js';
 import { EnvironmentInstaller } from '../environment.js';
 import { compareVersions } from '../catalog.js';
+import { defaultStudioHomes, envValue, executableNames, executableSuffix, pathEntries, type HostPlatform } from '../platform.js';
 
 export type ToolName = 'node' | 'cli' | 'java' | 'ohpm' | 'hvigor' | 'hdc' | 'emulator';
 export interface FileIdentity { path: string; realPath: string; hash: string }
@@ -21,8 +22,75 @@ export interface ToolchainSnapshot {
   metadata: FileIdentity[]; missing: string[];
   managed?: { home: string; root: string; identity: string };
 }
-export interface ToolchainOptions { node?: string; cli?: string; studio?: string; clt?: string; sdk?: string; managedHome?: string }
+export interface ToolchainOptions { node?: string; cli?: string; studio?: string; clt?: string; sdk?: string; managedHome?: string;
+  platform?: HostPlatform }
 const exists = (file: string) => fs.stat(file).then(stat => stat.isFile(), () => false);
+
+/** Resolve the JS implementation behind an npm Windows shim without executing it through a shell. */
+async function cliScript(candidate: string): Promise<string | undefined> {
+  const realPath = await fs.realpath(candidate).catch(() => candidate);
+  if (/cli\.js$/i.test(realPath)) return realPath;
+  if (!/\.(?:cmd|bat)$/i.test(realPath)) return undefined;
+  const folder = path.dirname(realPath);
+  const sibling = path.join(folder, 'node_modules', '@deveco', 'deveco-cli', 'cli.js');
+  if (await exists(sibling)) return fs.realpath(sibling);
+  const text = (await fs.readFile(realPath, 'utf8').catch(() => '')).slice(0, 64 * 1024);
+  const match = /(?:^|[\\/])node_modules[\\/]@deveco[\\/]deveco-cli[\\/]cli\.js/i.exec(text);
+  if (!match) return undefined;
+  const value = path.join(folder, match[0].replace(/^[\\/]/, ''));
+  return await exists(value) ? fs.realpath(value) : undefined;
+}
+
+async function commonCliCandidates(platform: HostPlatform, env: NodeJS.ProcessEnv): Promise<string[]> {
+  const home = envValue(env, 'HOME', platform) ?? envValue(env, 'USERPROFILE', platform) ?? os.homedir();
+  const names = executableNames('devecocli', platform, env);
+  const values: string[] = [];
+  const add = (folder: string | undefined, ...files: string[]) => {
+    if (folder) for (const file of files) values.push(path.join(folder, file));
+  };
+  if (platform === 'win32') {
+    const appData = envValue(env, 'APPDATA', platform) ?? path.join(home, 'AppData', 'Roaming');
+    const local = envValue(env, 'LOCALAPPDATA', platform) ?? path.join(home, 'AppData', 'Local');
+    const programFiles = envValue(env, 'ProgramFiles', platform);
+    add(path.join(appData, 'npm'), ...names);
+    add(path.join(local, 'pnpm'), ...names);
+    add(path.join(home, '.volta', 'bin'), ...names);
+    add(path.join(home, 'scoop', 'shims'), ...names);
+    if (programFiles) add(path.join(programFiles, 'nodejs'), ...names);
+    for (const root of [path.join(local, 'fnm_multishells'), path.join(home, 'AppData', 'Local', 'fnm_multishells')]) {
+      const shells = await fs.readdir(root).catch(() => []);
+      for (const shell of shells.slice(-32)) add(path.join(root, shell), ...names);
+    }
+  } else {
+    add(path.join(home, '.volta', 'bin'), ...names);
+    add(path.join(home, '.asdf', 'shims'), ...names);
+    add(path.join(home, '.local', 'bin'), ...names);
+    add(path.join(home, 'Library', 'pnpm'), ...names);
+    add(path.join(home, '.bun', 'bin'), ...names);
+    add('/opt/homebrew/bin', ...names);
+    add('/usr/local/bin', ...names);
+    const nvm = path.join(home, '.nvm', 'versions', 'node');
+    for (const version of (await fs.readdir(nvm).catch(() => [])).sort().reverse().slice(0, 64))
+      add(path.join(nvm, version, 'bin'), ...names);
+    const fnm = path.join(home, '.fnm', 'node-versions');
+    for (const version of (await fs.readdir(fnm).catch(() => [])).sort().reverse().slice(0, 64))
+      add(path.join(fnm, version, 'installation', 'bin'), ...names);
+  }
+  return [...new Set(values)];
+}
+
+/** The IDE is commonly launched from Finder, so its PATH may omit nvm/fnm shell setup. */
+async function loginShellPath(runner: ProcessRunner, platform: HostPlatform, signal: AbortSignal): Promise<string[]> {
+  if (platform === 'win32') return [];
+  const shell = process.env.SHELL || (platform === 'darwin' ? '/bin/zsh' : '/bin/bash');
+  try {
+    const result = await runner.run({ executable: shell, args: ['-lc', 'printf "__QUALLENS_PATH__%s" "$PATH"'], cwd: os.tmpdir(),
+      timeoutMs: 3000, outputLimit: 64 * 1024 }, signal);
+    const marker = '__QUALLENS_PATH__', index = result.stdout.lastIndexOf(marker);
+    return result.status === 'completed' && index >= 0 ?
+      result.stdout.slice(index + marker.length).split(path.delimiter).filter(Boolean) : [];
+  } catch { return []; }
+}
 export async function fileIdentity(file: string): Promise<FileIdentity> {
   const realPath = await fs.realpath(file), stat = await fs.stat(realPath);
   if (!stat.isFile() || stat.size > 256 * 1024 * 1024) throw Error('TOOL_FILE');
@@ -62,13 +130,15 @@ export class ToolchainResolver {
   private readonly cache = new Map<string, CapabilityResult>();
   constructor(readonly runner: ProcessRunner, private readonly options: ToolchainOptions = {}) {}
   async discover(signal: AbortSignal): Promise<ToolchainSnapshot> {
+    const platform = this.options.platform ?? process.platform;
     const snapshot: ToolchainSnapshot = { schemaVersion: 1, identity: '', tools: {}, home: null, kind: 'none',
       sdk: null, metadata: [], missing: [] };
-    const studio = this.options.studio ?? process.env.DEVECO_CLI_STUDIO_PATH ?? process.env.DEVECO_HOME;
-    const clt = this.options.clt ?? process.env.DEVECO_CLI_CLT_PATH;
+    const studio = this.options.studio ?? envValue(process.env, 'DEVECO_CLI_STUDIO_PATH', platform) ??
+      envValue(process.env, 'DEVECO_HOME', platform);
+    const clt = this.options.clt ?? envValue(process.env, 'DEVECO_CLI_CLT_PATH', platform);
     const homes = studio ? [{ dir: studio, kind: 'studio' as const, explicit: true }] :
       clt ? [{ dir: clt, kind: 'clt' as const, explicit: true }] :
-      studio === '' || clt === '' ? [] : ['/Applications/DevEco-Studio.app', path.join(os.homedir(), 'Applications/DevEco-Studio.app')]
+      studio === '' || clt === '' ? [] : defaultStudioHomes(process.env, platform)
         .map(dir => ({ dir, kind: 'studio' as const, explicit: false }));
     for (const home of homes) {
       const dir = await exists(path.join(home.dir, 'Contents/tools/hvigor/bin/hvigorw.js')) ? path.join(home.dir, 'Contents') : home.dir;
@@ -79,13 +149,14 @@ export class ToolchainResolver {
       snapshot.home = await fs.realpath(dir); snapshot.kind = home.kind; break;
     }
     const home = snapshot.home, prefix = home && (snapshot.kind === 'studio' ? path.join(home, 'tools') : home);
-    const bin = process.platform === 'win32' ? '.exe' : '';
-    const explicitNode = this.options.node ?? process.env.QUALLENS_NODE;
+    const bin = executableSuffix(platform);
+    const explicitNode = this.options.node ?? envValue(process.env, 'QUALLENS_NODE', platform);
     const installer = new EnvironmentInstaller({ home: this.options.managedHome });
-    const explicitCli = this.options.cli ?? process.env.QUALLENS_DEVECO_CLI;
+    const explicitCli = this.options.cli ?? envValue(process.env, 'QUALLENS_DEVECO_CLI', platform);
     const managed = explicitNode && explicitCli ? null : await installer.active(signal);
     const nodeCandidates = explicitNode ? [explicitNode] : managed ? [managed.node] : [process.execPath,
-      ...(prefix ? [path.join(prefix, `node/bin/node${bin}`)] : [])];
+      ...(prefix ? [path.join(prefix, `node/bin/node${bin}`), path.join(prefix, `node/node${bin}`),
+        path.join(prefix, `node${bin}`)] : [])];
     const node = await this.locate('node', nodeCandidates, explicitNode ? 'explicit' : managed ? 'managed' : 'runtime', signal);
     if (!node || Number(/^v(\d+)\./.exec(node.version)?.[1] ?? 0) < 22) throw Error('EXPLICIT_TOOL: Node 22+ required');
     snapshot.tools.node = node;
@@ -96,8 +167,13 @@ export class ToolchainResolver {
       // while keeping a managed version preferred when versions tie.
       const candidates: { path: string; source: 'managed' | 'path' }[] = [];
       if (managed) candidates.push({ path: managed.cli, source: 'managed' });
-      for (const dir of (process.env.PATH ?? '').split(path.delimiter).filter(Boolean).slice(0, 32))
-        candidates.push({ path: path.join(dir, 'devecocli'), source: 'path' });
+      const directories = [...pathEntries(process.env, platform).slice(0, 32),
+        ...(await loginShellPath(this.runner, platform, signal))];
+      for (const dir of [...new Set(directories)])
+        for (const name of executableNames('devecocli', platform))
+          candidates.push({ path: path.join(dir, name), source: 'path' });
+      for (const candidate of await commonCliCandidates(platform, process.env))
+        candidates.push({ path: candidate, source: 'path' });
       const located: ToolIdentity[] = [];
       for (const candidate of candidates) {
         try {
@@ -113,10 +189,10 @@ export class ToolchainResolver {
       snapshot.managed = { home: installer.home, root: managed.root, identity: managed.identity };
     }
     if (cli) snapshot.tools.cli = cli; else snapshot.missing.push('devecocli unavailable');
-    const sdk = this.options.sdk ?? process.env.DEVECO_SDK_HOME ?? (home ? path.join(home, 'sdk') : undefined);
+    const sdk = this.options.sdk ?? envValue(process.env, 'DEVECO_SDK_HOME', platform) ?? (home ? path.join(home, 'sdk') : undefined);
     if (sdk) {
       if (await fs.stat(sdk).then(s => s.isDirectory(), () => false)) snapshot.sdk = await fs.realpath(sdk);
-      else if (this.options.sdk || process.env.DEVECO_SDK_HOME) throw Error('EXPLICIT_TOOL: SDK directory missing');
+      else if (this.options.sdk || envValue(process.env, 'DEVECO_SDK_HOME', platform)) throw Error('EXPLICIT_TOOL: SDK directory missing');
     }
     const candidates: Partial<Record<ToolName, string[]>> = {
       java: home ? [path.join(home, `jbr/Contents/Home/bin/java${bin}`), path.join(home, `jbr/bin/java${bin}`)] : [],
@@ -145,8 +221,12 @@ export class ToolchainResolver {
         if (source === 'explicit') throw Error(`EXPLICIT_TOOL: ${name} missing`);
         continue;
       }
-      const identity = await fileIdentity(candidate);
+      const wrapper = await fileIdentity(candidate);
+      const script = name === 'cli' ? await cliScript(candidate) : undefined;
+      if (name === 'cli' && /\.(?:cmd|bat)$/i.test(wrapper.realPath) && !script) throw Error('CLI_IMPLEMENTATION');
+      const identity = script ? await fileIdentity(script) : wrapper;
       const tool: ToolIdentity = { ...identity, source, version: 'unprobed', versionSource: 'unavailable', files: [] };
+      if (script && script !== wrapper.realPath) tool.files.push(wrapper);
       const toolFolder = path.dirname(path.dirname(identity.realPath));
       const metadata = name === 'ohpm' ? path.join(toolFolder, 'package.json') :
         name === 'hvigor' ? path.join(toolFolder, 'hvigor/package.json') :
@@ -175,7 +255,7 @@ export class ToolchainResolver {
         }
       }
       // The public devecocli wrapper is tiny; bind every installed implementation bundle as well.
-      if (name === 'cli' && path.basename(identity.realPath) === 'cli.js') {
+      if (name === 'cli' && path.basename(identity.realPath).toLowerCase() === 'cli.js') {
         const manifestFile = path.join(path.dirname(identity.realPath), 'package.json');
         if (await exists(manifestFile)) {
           if ((await fs.stat(manifestFile)).size > 65536) throw Error('TOOL_METADATA_LIMIT');
@@ -196,9 +276,12 @@ export class ToolchainResolver {
         }
       }
       if (name === 'node' || name === 'cli') {
-        const result = await this.runner.run({ executable: name === 'cli' && /\.(?:m?js|cjs)$/.test(identity.realPath) ?
-          node!.realPath : identity.realPath, args: name === 'cli' && /\.(?:m?js|cjs)$/.test(identity.realPath) ?
-            [identity.realPath, '--version'] : ['--version'], cwd: os.tmpdir(), timeoutMs: 5000, outputLimit: 8192 }, signal);
+        const script = name === 'cli' && /\.(?:m?js|cjs)$/i.test(identity.realPath);
+        const command = name === 'cli' && /\.(?:cmd|bat)$/i.test(identity.realPath);
+        const executable = script ? node!.realPath : command ?
+          (envValue(process.env, 'ComSpec', this.options.platform ?? process.platform) ?? 'cmd.exe') : identity.realPath;
+        const args = script ? [identity.realPath, '--version'] : command ? ['/d', '/s', '/c', `"${identity.realPath}" --version`] : ['--version'];
+        const result = await this.runner.run({ executable, args, cwd: os.tmpdir(), timeoutMs: 5000, outputLimit: 8192 }, signal);
         const version = result.stdout.trim();
         if (result.status !== 'completed' || !/^v?\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version))
           throw Error(`EXPLICIT_TOOL: ${name} version could not be verified`);

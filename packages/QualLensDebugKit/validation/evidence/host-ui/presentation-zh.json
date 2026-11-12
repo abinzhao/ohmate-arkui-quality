@@ -1,9 +1,9 @@
 {
   "schemaVersion": "quallens.presentation-evidence/1",
-  "generatedAt": "2026-11-12T07:04:02.352Z",
+  "generatedAt": "2026-11-12T15:20:16.146Z",
   "locale": "zh",
-  "passed": 378,
-  "screenshots": 378,
-  "packageSha256": "2cdbb045f6ee9a3832a223cf6169bfed67a81fde88b1ea469f3e07253bc0f911",
+  "passed": 405,
+  "screenshots": 405,
+  "packageSha256": "8c5852f2a6b6641da32188da0dab5f4901451bc4a453b29d433267763b993a22",
   "result": "PASS"
 }

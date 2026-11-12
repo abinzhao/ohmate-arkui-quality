@@ -6,6 +6,7 @@ import { ProcessRunner, type ProcessCommand, type ProcessResult } from './proces
 import { directory, readFile, hashFile } from './environment-files.js';
 import { sha256 } from './archive.js';
 import { readHeavyBundle, extractHeavy, copyHeavyInput, verifyHeavyInputs, checkHeavyOutput, type HeavyInput } from './heavy-files.js';
+import { executableSuffix, pathEntries, studioRoots } from './platform.js';
 
 const MB = 1024 * 1024;
 const nodeFolder = 'hmos-jsleak-analysis/scripts/node';
@@ -18,18 +19,20 @@ export interface HeavyResult {
     preview: string; outputDirectory?: string; transformedInput: boolean; limitation: string };
 }
 async function pythonExecutable(): Promise<string | undefined> {
-  for (const base of ['/usr/bin', '/opt/homebrew/bin', ...String(process.env.PATH ?? '').split(path.delimiter)]) {
+  const names = process.platform === 'win32' ? ['python.exe', 'python3.exe'] : ['python3'];
+  for (const base of ['/usr/bin', '/opt/homebrew/bin', ...pathEntries()]) {
     if (!path.isAbsolute(base)) continue;
-    const file = path.join(base, 'python3');
-    try { await fs.access(file, fs.constants.X_OK); return await fs.realpath(file); } catch { /* next explicit path */ }
+    for (const name of names) {
+      const file = path.join(base, name);
+      try { await fs.access(file, fs.constants.X_OK); return await fs.realpath(file); } catch { /* next explicit path */ }
+    }
   }
 }
 const translated = () => process.platform === 'darwin' && ['arm64', 'x64'].includes(process.arch) ?
   `macos/rawheap_translator_${process.arch}` : process.platform === 'linux' && process.arch === 'x64' ?
-    'linux/rawheap_translator' : undefined;
+    'linux/rawheap_translator' : process.platform === 'win32' ? 'windows/rawheap_translator.exe' : undefined;
 async function llvmExecutable(name: string): Promise<string> {
-  const homes = [process.env.DEVECO_CLI_STUDIO_PATH, process.env.DEVECO_HOME, process.env.DEVECO_CLI_CLT_PATH,
-    '/Applications/DevEco-Studio.app/Contents', path.join(os.homedir(), 'Applications/DevEco-Studio.app/Contents')]
+  const homes = [...studioRoots(), process.env.DEVECO_CLI_STUDIO_PATH, process.env.DEVECO_HOME, process.env.DEVECO_CLI_CLT_PATH]
     .filter((value): value is string => Boolean(value));
   const sdk = process.env.DEVECO_SDK_HOME, ohos = process.env.OHOS_SDK;
   const bins = [
@@ -37,12 +40,12 @@ async function llvmExecutable(name: string): Promise<string> {
       path.join(home, 'Contents/sdk/default/openharmony/native/llvm/bin')]),
     ...(sdk ? [path.join(sdk, 'default/openharmony/native/llvm/bin')] : []),
     ...(ohos ? [path.join(ohos, 'native/llvm/bin'), path.join(ohos, process.platform, 'native/llvm/bin')] : []),
-    ...String(process.env.PATH ?? '').split(path.delimiter)
+    ...pathEntries()
   ];
   for (const bin of bins) {
     if (!path.isAbsolute(bin)) continue;
     // LLVM selects addr2line/readelf compatibility by argv[0]; preserve its installed alias.
-    try { const file = path.join(bin, name); await fs.access(file, fs.constants.X_OK); return file; } catch { /* next known location */ }
+    try { const file = path.join(bin, name + executableSuffix()); await fs.access(file, fs.constants.X_OK); return file; } catch { /* next known location */ }
   }
   throw Error(`HEAVY_LLVM_REQUIRED: ${name}`);
 }
@@ -56,8 +59,7 @@ export class HeavyAnalysis {
       node: process.version, python: await pythonExecutable() ?? null, rawheap: translated() ?? null,
       operations: heavyOperations, network: false,
       limits: { files: 32, inputMiB: 256, totalInputMiB: 512, outputMiB: 256, timeoutSeconds: 180 },
-      unavailable: ['htrace 转 SQLite 需要尚未分发的 trace_streamer；请提供已转换 native hook DB',
-        'Windows 子进程树关闭尚未验证，执行入口不可用；二进制存在不代表目标系统验证通过'] };
+      unavailable: ['htrace 转 SQLite 需要尚未分发的 trace_streamer；请提供已转换 native hook DB'] };
   }
   async execute(operation: Exclude<HeavyOperation, 'status'>, args: Record<string, unknown>, signal: AbortSignal): Promise<HeavyResult> {
     signal.throwIfAborted();
@@ -70,7 +72,8 @@ export class HeavyAnalysis {
       await fs.mkdir(output); await fs.mkdir(home); await extractHeavy(bundle, tools, signal);
       // Upstream native-stack-case retains the previous jsleak-analysis folder name.
       // The alias stays wholly inside our temporary extraction; original bytes remain unchanged.
-      await fs.symlink(path.join(tools, 'hmos-jsleak-analysis'), path.join(tools, 'jsleak-analysis'));
+      // Windows symlink creation requires elevation; a copied alias is equivalent for the bundled scripts.
+      await fs.cp(path.join(tools, 'hmos-jsleak-analysis'), path.join(tools, 'jsleak-analysis'), { recursive: true });
       const node = path.join(tools, nodeFolder), native = path.join(tools, nativeFolder);
       const sanitize = (text: string, json = false) => this.sanitize(text.replaceAll(temp, '[analysis]'), json);
       const copy = (key: string, accept: RegExp) => copyHeavyInput(this.root, args[key] as string,

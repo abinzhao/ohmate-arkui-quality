@@ -20,7 +20,7 @@ QualLens（质镜）0.1.0 面向 HarmonyOS 开发者提供三个独立产物：
 ## 安装前准备
 
 - **IDE 插件**：DevEco Studio 261.*。
-- **CLI**：Node.js 22 或更高版本；macOS 或 Linux 终端；Windows 尚未验证。
+- **CLI**：Node.js 22 或更高版本；macOS、Linux 或 Windows 终端；Windows 代码路径已接入，实机验证待补（见 [Windows 兼容矩阵](windows-compatibility.md)）。
 - **Debug Kit HAR**：HarmonyOS 6.0.0（API20）及以上；推荐使用 API26 工具链构建；消费工程需要自行声明 INTERNET 等业务权限。
 - **模型**：扫描、资料检索、故障事实分析和大多数诊断不需要模型。需要对话分析或模型辅助解释时，再配置本地或远程模型。
 

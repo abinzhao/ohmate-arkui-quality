@@ -251,7 +251,6 @@ class WorkbenchController(private val project: Project) : Disposable {
     /** 唯一设置页：常规、模型、记忆与规则在同一个页签容器内展示。 */
     fun showSettings() {
         if (panel.page == "settings") {
-            panel.preferences.scrollToTop()
             return
         }
         if (!leaveSettings()) return
@@ -304,6 +303,12 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun installCliLatest() = safe { settingsTool("environment-install") }
     fun dismissCliNotice() {
         cliNoticeDismissed = true
+        refresh()
+    }
+    /** Re-run the environment probe without changing the configured CLI path. */
+    fun recheckCli() = safe {
+        cliNoticeDismissed = false
+        service.refreshEnvironmentStatus()
         refresh()
     }
     /** Clear the manual CLI path only after explicit confirmation, then install/activate the managed latest build. */

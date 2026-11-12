@@ -123,6 +123,16 @@ export function createTextModel(value: unknown, profile: OutputProfile = 'chat')
 }
 /** Crash 默认 AI：仅在用户显式提供凭据或 QUALLENS_AI_DEFAULT=on 时启用；否则保持规则首选。 */
 function hasKeychainCredential(): boolean {
+  if (process.platform === 'win32') {
+    try {
+      execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+        `$ErrorActionPreference='Stop'; ` +
+        `[Windows.Security.Credentials.PasswordVault,Windows.Security.Credentials,ContentType=WindowsRuntime] | Out-Null; ` +
+        `$v=New-Object Windows.Security.Credentials.PasswordVault; $null=$v.Retrieve('io.quallens.deepseek','default')`],
+      { stdio: 'ignore', timeout: 3000, windowsHide: true });
+      return true;
+    } catch { return false; }
+  }
   if (process.platform !== 'darwin') return false;
   try {
     execFileSync('/usr/bin/security',

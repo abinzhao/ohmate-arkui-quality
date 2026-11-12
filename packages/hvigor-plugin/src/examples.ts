@@ -1,10 +1,10 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { spawn } from 'node:child_process';
 import { contentHash, type QualityRun } from '@quallens/contracts';
 import { type DocsData, type ArkExample, projectContext, withinRoot, renderDocsOutputs, integrationPlan } from '@quallens/core';
 import { applyIntegration } from './integration.js';
+import { spawnDeveco, stopProcessTree } from './process.js';
 
 export interface CompileGroup { modulePath: string; examples: ArkExample[]; pages: string[] }
 /** Repository demo imports the shipped build plugin from its parent; preserve that dependency in isolation. */
@@ -99,24 +99,20 @@ export async function verifyExamples(root: string, run: QualityRun, options: {
       await fs.writeFile(profile, JSON.stringify(pages, null, 2));
     }
     exitCode = await new Promise<number>((resolve, reject) => {
-      const child = spawn(options.command ?? 'devecocli', ['build', '--product', product!, '--modules', ...targets,
+      const child = spawnDeveco(options.command ?? 'devecocli', ['build', '--product', product!, '--modules', ...targets,
         '--build-mode', options.buildMode ?? 'debug'], { cwd: scratch, env: process.env, stdio: ['ignore', 'pipe', 'pipe'],
-        detached: process.platform !== 'win32' });
+        detached: process.platform !== 'win32', windowsHide: process.platform === 'win32' });
       let timedOut = false;
       function stop() {
-        if (process.platform !== 'win32' && child.pid) {
-          try { process.kill(-child.pid, 'SIGTERM'); } catch { /* 进程组已经退出。 */ }
-        } else child.kill('SIGTERM');
+        stopProcessTree(child);
         const timer = setTimeout(() => {
-          if (process.platform !== 'win32' && child.pid) {
-            try { process.kill(-child.pid, 'SIGKILL'); } catch { /* 进程组已经退出。 */ }
-          } else if (child.exitCode === null) child.kill('SIGKILL');
+          if (child.exitCode === null) stopProcessTree(child, true);
         }, 1000); timer.unref();
       }
       const timeout = setTimeout(() => { timedOut = true; stop(); }, options.timeoutMs ?? 120000);
       const abort = () => stop();
       options.signal?.addEventListener('abort', abort, { once: true });
-      for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => {
+      for (const stream of [child.stdout!, child.stderr!]) stream.on('data', chunk => {
         if (log.length < 1024 * 1024) log += String(chunk).slice(0, 1024 * 1024 - log.length);
       });
       child.on('error', e => { clearTimeout(timeout); options.signal?.removeEventListener('abort', abort); reject(e); });

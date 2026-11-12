@@ -26,6 +26,19 @@ async function readCredential(ref: ModelCredentialReference, signal: AbortSignal
       if (signal.aborted) signal.throwIfAborted();
       throw Error('MODEL_CREDENTIAL: 钥匙串凭据不可用');
     }
+  } else if (process.platform === 'win32') {
+    try {
+      const script = `$ErrorActionPreference='Stop'; ` +
+        `[Windows.Security.Credentials.PasswordVault,Windows.Security.Credentials,ContentType=WindowsRuntime] | Out-Null; ` +
+        `$v=New-Object Windows.Security.Credentials.PasswordVault; ` +
+        `$c=$v.Retrieve('${ref.name}','default'); $c.RetrievePassword(); [Console]::Out.Write($c.Password)`;
+      const result = await execute('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script],
+        { encoding: 'utf8', timeout: 5000, maxBuffer: 8192, signal, windowsHide: true });
+      key = result.stdout.trim();
+    } catch {
+      if (signal.aborted) signal.throwIfAborted();
+      throw Error('MODEL_CREDENTIAL: Windows 凭据管理器凭据不可用');
+    }
   }
   if (!key || key.length > 4096 || /[\s\0]/.test(key)) throw Error('MODEL_CREDENTIAL: 凭据缺失或格式无效');
   return key;

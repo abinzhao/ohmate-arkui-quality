@@ -105,6 +105,39 @@ test('child environment excludes model credentials and forces telemetry off', ()
   assert.equal(env.DEVECO_CLI_DISABLE_TELEMETRY, '1');
 });
 
+test('Windows command resolution uses PATHEXT, ProgramFiles and node.exe without a shell', () => {
+  const env = toolchain.commandEnvironment({ Path: 'C:\\Windows\\System32', PATHEXT: '.EXE;.CMD', ComSpec: 'C:\\Windows\\cmd.exe' }, 'win32');
+  assert.equal(env.PATH, 'C:\\Windows\\System32');
+  assert.equal(env.PATHEXT, '.EXE;.CMD');
+  assert.equal(env.ComSpec, 'C:\\Windows\\cmd.exe');
+  assert.deepEqual(toolchain.executableNames('devecocli', 'win32', { PATHEXT: '.EXE;.CMD' }),
+    ['devecocli', 'devecocli.exe', 'devecocli.cmd']);
+  assert.equal(toolchain.nodeRelative('win32'), 'node/node.exe');
+  const homes = toolchain.defaultStudioHomes({ ProgramFiles: 'C:\\Program Files', LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local' },
+    'win32', 'C:\\Users\\u');
+  assert.ok(homes.some(home => home.includes('DevEco Studio')));
+  assert.ok(homes.some(home => home.includes('Huawei')));
+});
+
+test('CLI discovery finds a PATH installation without a Studio installation', { skip: process.platform === 'win32' }, async () => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-path-cli-')), runner = new ProcessRunner();
+  const bin = path.join(temp, 'bin'), cli = path.join(bin, 'devecocli');
+  await fs.mkdir(bin);
+  await fs.writeFile(cli, `#!${process.execPath}\nprocess.stdout.write("99.0.0\\n");\n`, { mode: 0o755 });
+  const previous = process.env.PATH;
+  process.env.PATH = bin;
+  try {
+    const resolver = new ToolchainResolver(runner, { studio: '', clt: '', sdk: '' });
+    const snapshot = await resolver.discover(signal());
+    assert.equal(snapshot.tools.cli?.version, '99.0.0');
+    assert.equal(snapshot.tools.cli?.source, 'path');
+  } finally {
+    process.env.PATH = previous;
+    await runner.close();
+    await fs.rm(temp, { recursive: true, force: true });
+  }
+});
+
 test('device selection distinguishes empty, multiple and physical devices', () => {
   const one = parseDeviceList('[{"name":"Phone","serial":"127.0.0.1:5555","kind":"emulator","deviceType":"phone"}]');
   assert.equal(selectDevice(one).name, 'Phone');

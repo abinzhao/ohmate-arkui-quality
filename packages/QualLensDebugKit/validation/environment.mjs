@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { deflateRawSync, gzipSync } from 'node:zlib';
 import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { extractPackage } from '../../toolchain/src/archive.ts';
+import { extractPackage, extractZip } from '../../toolchain/src/archive.ts';
 import { EnvironmentInstaller } from '../../toolchain/src/environment.ts';
 import { ToolchainResolver, ProcessRunner } from '../../toolchain/src/index.ts';
 import { lease } from '../../toolchain/src/environment-files.ts';
@@ -23,6 +23,47 @@ function tar(entries) {
   }
   return gzipSync(Buffer.concat([...parts, Buffer.alloc(1024)]));
 }
+function crc32(buffer) {
+  let crc = 0xffffffff;
+  for (const byte of buffer) {
+    crc ^= byte;
+    for (let i = 0; i < 8; i++) crc = crc >>> 1 ^ (crc & 1 ? 0xedb88320 : 0);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+function zip(entries) {
+  const locals = [], centrals = [];
+  let offset = 0;
+  for (const [name, text] of entries) {
+    const nameBytes = Buffer.from(name), data = Buffer.from(text), compressed = deflateRawSync(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(0, 6);
+    local.writeUInt16LE(8, 8); local.writeUInt32LE(crc32(data), 14); local.writeUInt32LE(compressed.length, 18);
+    local.writeUInt32LE(data.length, 22); local.writeUInt16LE(nameBytes.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(0, 8); central.writeUInt16LE(8, 10); central.writeUInt32LE(crc32(data), 16);
+    central.writeUInt32LE(compressed.length, 20); central.writeUInt32LE(data.length, 24);
+    central.writeUInt16LE(nameBytes.length, 28); central.writeUInt32LE(offset, 42);
+    locals.push(local, nameBytes, compressed); centrals.push(central, nameBytes);
+    offset += local.length + nameBytes.length + compressed.length;
+  }
+  const directory = Buffer.concat(centrals), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(directory.length, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, directory, end]);
+}
+test('Windows Node ZIP extraction accepts node.exe and rejects traversal', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-zip-'));
+  try {
+    const archive = zip([['node-v22.22.0-win-x64/node.exe', 'MZ'], ['node-v22.22.0-win-x64/LICENSE', 'MIT']]);
+    const files = await extractZip(archive, root, 'node-v22.22.0-win-x64', signal(), undefined, ['node.exe', 'LICENSE']);
+    assert.deepEqual(Object.keys(files).sort(), ['LICENSE', 'node.exe']);
+    assert.equal(await fs.readFile(path.join(root, 'node.exe'), 'utf8'), 'MZ');
+    await assert.rejects(extractZip(zip([['node-v22.22.0-win-x64/../escape', 'x']]), root,
+      'node-v22.22.0-win-x64', signal()), /ARCHIVE_ZIP_PATH/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
 test('archive extraction rejects traversal, links, duplicate paths and oversized expansion', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-archive-'));
   try {

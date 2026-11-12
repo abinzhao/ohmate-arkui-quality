@@ -4,6 +4,7 @@ import type { AstNode } from '../parser.js';
 import { QualityReader, qualityLimits } from '../quality-inputs.js';
 import { since } from '../quality-sdk.js';
 import { GovernanceAnalysis } from './model.js';
+import { firstStudioRoot } from '../studio.js';
 
 interface Declaration { node: AstNode; snapshot: TextSnapshot; ast: AstNode }
 const sdkModule = /^(?:@kit|@ohos|@hms|@system|@arkts)\.[A-Za-z0-9_.]+$/;
@@ -18,7 +19,7 @@ export async function analyzeSdkApis(a: GovernanceAnalysis) {
   a.result.details.apis = apis;
   if (!a.parser) return;
   const k = a.parser.SyntaxKind;
-  const studio = process.env.DEVECO_HOME || (process.platform === 'darwin' ? '/Applications/DevEco-Studio.app/Contents' : '');
+  const studio = firstStudioRoot();
   const root = process.env.DEVECO_SDK_HOME ? path.join(process.env.DEVECO_SDK_HOME, 'default') : path.join(studio, 'sdk/default');
   const limits = qualityLimits({ maxFiles: 128, maxBytes: 32 * 1024 * 1024 });
   const reader = new QualityReader(root, limits, [], a.input.signal);
