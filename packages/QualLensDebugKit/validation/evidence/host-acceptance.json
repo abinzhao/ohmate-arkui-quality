@@ -1,14 +1,15 @@
 {
   "schemaVersion": "quallens.host-evidence/2",
   "generatedAt": "2026-11-07T02:53:47.632Z",
-  "reboundAt": "2026-11-10T12:41:50.024Z",
+  "reboundAt": "2026-11-12T07:04:11.187Z",
   "rebindFrom": {
-    "pluginZip": "1529f6dc78c5afb181339874d4ff6dc94ffcda0862f274709a01ed6ab1777e75",
-    "debugKitHar": "f86ba5a070541f7f2cda4664d9ad7466f3d74daa362c4493a42e498e2eb0022d"
+    "pluginZip": "1abb74e94c89dd8a2b47cf665254937d391a3d0ff14fffd803b022094e565926",
+    "debugKitHar": "5e5d1dbf4382691f861464c6858326148d205a2cf058fcd06fc095712a679e81",
+    "cliTgz": "8b992bede89697a9d3bf27bfe9f30d7479877b280d6f315219fa6783a5ef6e86"
   },
-  "rebindNote": "2026-11-10 知识库全局检索与工程化上架审核包：当前三件套 ZIP 139c4e1f… / HAR 1170118a… / CLI 0f666925… 重跑 host-stream 4/4、protocol-2.1 拒绝旧客户端、host-tools EN/ZH 与 presentation EN/ZH 各 405/405 全部 PASS；真实 DevEco 安装后复验知识库、上架审核表单和当前工程扫描，证据按当前包哈希绑定。",
+  "rebindNote": "2026-11-12 记忆往返与证据绑定修复包：当前三件套 ZIP 2cdbb045… / HAR 431e83ab… / CLI 48342614…；重跑 host-stream 4/4、protocol-2.1 拒绝旧客户端、host-tools EN/ZH 与 presentation EN/ZH 各 378/378 全部 PASS；记忆设置页、多行项目记忆往返、设置保存保留自动条目来源与撤销在隔离宿主复验，证据按当前包哈希绑定。",
   "lastRun": {
-    "at": "2026-11-11T17:27:58.155Z",
+    "at": "2026-11-12T07:04:02.354Z",
     "hostStream": "passed",
     "protocol": "passed",
     "hostToolsFunctional": "passed",
@@ -17,15 +18,15 @@
   "package": {
     "pluginZip": {
       "path": "adapters/deveco/build/distributions/quallens-deveco-plugin-0.1.0.zip",
-      "sha256": "139c4e1f7380d2c7e779dbd6d1aebbbf36623f2157ac3865017f241c0f0dd45e"
+      "sha256": "2cdbb045f6ee9a3832a223cf6169bfed67a81fde88b1ea469f3e07253bc0f911"
     },
     "debugKitHar": {
       "path": "build/node/quallens-debug-kit.har",
-      "sha256": "1170118ad80a7f7b18c41cdb8a76a820b84a8f6a0c95e8bcb21f74cd1e97e4b1"
+      "sha256": "431e83ab4479b09194ccdc15b94e7d90fbbbe086328ffac3571be3ed28e145f1"
     },
     "cliTgz": {
       "path": "dist/quallens-0.1.0/quallens-cli-0.1.0.tgz",
-      "sha256": "0f666925b6fe74f6ce0ed17129349da1c02baefcf66407e69d1ff82cd0b85635"
+      "sha256": "4834261402d1d995ece1bc09c5215e41b40b09a514b52c87ad32ab5b2ecea321"
     }
   },
   "host": {
@@ -44,7 +45,7 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-10T12:27:33.414Z"
+      "verifiedAt": "2026-11-12T06:56:38.364Z"
     },
     {
       "id": "approval-during-stream",
@@ -56,7 +57,7 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-10T12:27:33.414Z"
+      "verifiedAt": "2026-11-12T06:56:38.364Z"
     },
     {
       "id": "cancel-stops-delta",
@@ -68,7 +69,7 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-10T12:27:33.414Z"
+      "verifiedAt": "2026-11-12T06:56:38.364Z"
     },
     {
       "id": "result-replaces-delta",
@@ -80,7 +81,7 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-10T12:27:33.414Z"
+      "verifiedAt": "2026-11-12T06:56:38.364Z"
     },
     {
       "id": "protocol-2.1-rejects-old",
@@ -91,7 +92,7 @@
       ],
       "reason": "real build/node/bridge.mjs subprocess rejected schemaVersion 2.0",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-10T12:27:41.027Z"
+      "verifiedAt": "2026-11-12T06:49:25.880Z"
     },
     {
       "id": "presentation-matrix",
@@ -105,13 +106,13 @@
       ],
       "reason": "current package presentation matrix EN/ZH passed",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-11T17:27:58.155Z"
+      "verifiedAt": "2026-11-12T07:04:02.354Z"
     }
   ],
   "hostTools": {
     "status": "passed",
     "command": "pnpm test:host --live-host --appgallery --ui-refinement",
-    "generatedAt": "2026-11-11T17:25:58.674Z",
+    "generatedAt": "2026-11-12T07:02:06.409Z",
     "scope": "isolated DevEco host: navigation, settings/tools/dependencies/analyzers, knowledge first body, docs catalog preview/copy, appgallery review/exports, conversation no-model preflight/ACK/history and plain-chat context",
     "limitations": "native Previewer rendering, physical IME, screen reader and pixel-level regression are separate checks"
   },

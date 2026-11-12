@@ -106,9 +106,12 @@ export class ProjectMemory {
     const projectDoc = referenceLimit === 0
       ? { path: projectMemoryPath(this.root), text: '', entries: [], meta: null, exists: false, truncated: false }
       : await projectStore(this.root).read();
-    const useLegacy = referenceLimit > 0 && (!projectDoc.exists || projectDoc.entries.length === 0) && Boolean(config.memory.text);
+    // 文件一旦存在就是事实源；清空条目后不能让旧的 config.memory.text 重新注入。
+    const useLegacy = referenceLimit > 0 && !projectDoc.exists && Boolean(config.memory.text);
     const legacy = useLegacy;
-    const projectText = useLegacy ? config.memory.text : projectDoc.exists ? projectDoc.text : '';
+    // 注入正文不含受管文件的标题和说明；空文件视为没有项目知识。
+    const projectBody = projectDoc.text.split('\n').filter(line => !/^#\s/.test(line) && !/^>\s?/.test(line)).join('\n').trim();
+    const projectText = useLegacy ? config.memory.text : projectDoc.exists && projectDoc.entries.length ? projectBody : '';
     const projectEntries = useLegacy ? [] : projectDoc.exists ? projectDoc.entries : [];
     const emptyLearnings: ProjectLearnings = { schemaVersion: 2, runs: 0, updatedAt: '', rules: [], files: [], sources: [],
       selection: { queryHash: queryIdentity(query), selected: [], skipped: 0, truncated: false } };

@@ -412,3 +412,74 @@ test('legacy disabled memory surfaces a one-time migration notice without enabli
   assert.equal(saved.memory.enabled, true);
   assert.equal(saved.memoryConfig.migrationNotice, false);
 }));
+
+test('multi-line project memory keeps text and id across Markdown round-trips', async () => fixture(async root => {
+  const now = new Date().toISOString(), text = '第一行约定\n第二行补充\n第三行细节';
+  const entry = { id: runtime.memoryEntryId('project', 'convention', text, '改页面时'), scope: 'project',
+    layer: 'project-knowledge', kind: 'convention', text, trigger: '改页面时', tags: ['convention'],
+    confidence: 0.9, status: 'active', origin: 'auto', createdAt: now, updatedAt: now };
+  const store = runtime.projectStore(root);
+  await store.write([entry], 0);
+  const document = await store.read();
+  assert.ok(document.text.includes('\n  第二行补充'), 'continuation lines stay on their own indented lines');
+  assert.ok(document.text.includes('\n  第三行细节'));
+  assert.ok(document.text.includes('> 适用：改页面时'), 'trigger uses the unambiguous marker');
+  const reparsed = runtime.parseMemoryMarkdown(document.text, 'project');
+  assert.equal(reparsed.length, 1);
+  assert.equal(reparsed[0].id, entry.id, 'id is stable after a settings-page save round-trip');
+  assert.equal(reparsed[0].text, text);
+  assert.equal(reparsed[0].trigger, '改页面时');
+  const legacy = runtime.parseMemoryMarkdown('## 约定\n\n- 一条旧格式\n  - 适用：旧文件', 'project');
+  assert.equal(legacy[0].trigger, '旧文件', 'legacy trigger lines still parse');
+}));
+
+test('settings save keeps auto provenance and never wipes project memory with empty text', async () => fixture(async (root, store) => {
+  const config = await store.update(0, runtime.defaultConfig());
+  const now = new Date().toISOString();
+  const entry = { id: runtime.memoryEntryId('project', 'environment', '验证命令是 pnpm test:all'), scope: 'project',
+    layer: 'project-knowledge', kind: 'environment', text: '验证命令是 pnpm test:all', tags: ['environment'],
+    confidence: 0.9, status: 'active', origin: 'auto', createdAt: now, updatedAt: now };
+  const memoryStore = runtime.projectStore(root);
+  const written = await memoryStore.write([entry], 0);
+  const revision = written.meta.revision;
+  await runtime.configurationRequest(root, { operation: 'config.update', expectedRevision: config.revision,
+    config: { ...config, memory: { text: written.text, enabled: true } } });
+  const after = await memoryStore.read();
+  assert.equal(after.entries[0].origin, 'auto', 'unchanged text keeps extraction provenance');
+  assert.equal(after.meta.revision, revision, 'unchanged text does not rewrite the store');
+  const current = await store.read();
+  await runtime.configurationRequest(root, { operation: 'config.update', expectedRevision: current.revision,
+    config: { ...current, memory: { text: '', enabled: true } } });
+  assert.equal((await memoryStore.read()).entries.length, 1, 'empty config text never deletes project memory');
+}));
+
+test('empty managed memory files never turn their header into a fake entry', async () => fixture(async root => {
+  const empty = runtime.renderMemoryMarkdown([], 'project');
+  assert.equal(runtime.parseMemoryMarkdown(empty, 'project').length, 0);
+  assert.equal(runtime.parseMemoryMarkdown(runtime.renderMemoryMarkdown([], 'global'), 'global').length, 0);
+  const legacy = runtime.parseMemoryMarkdown('# 旧记忆标题\n\n旧的工程说明', 'project');
+  assert.equal(legacy.length, 1);
+  assert.ok(legacy[0].text.includes('旧的工程说明'));
+}));
+
+test('legacy config text does not resurface after the project memory file is emptied', async () => fixture(async (root, store) => {
+  const config = await store.update(0, { ...runtime.defaultConfig(), memory: { text: '旧的配置内记忆', enabled: true } });
+  await runtime.projectStore(root).write([], 0);
+  const resolved = await new runtime.ProjectMemory(root).resolve([], config);
+  assert.equal(resolved.projectKnowledge.legacy, false);
+  assert.equal(resolved.projectKnowledge.text, '');
+  assert.ok(!(resolved.userContext.memory ?? '').includes('旧的配置内记忆'));
+  assert.equal(resolved.contexts.memory.status, 'empty');
+}));
+
+test('echoing the legacy memory field never recreates a project entry', async () => fixture(async (root, store) => {
+  const config = await store.update(0, { ...runtime.defaultConfig(), memory: { text: '旧的配置内记忆', enabled: true } });
+  await runtime.projectStore(root).write([], 0);
+  await runtime.configurationRequest(root, { operation: 'config.update', expectedRevision: config.revision, config });
+  assert.equal((await runtime.projectStore(root).read()).entries.length, 0, 'unchanged echo is not an edit');
+  const edited = { ...(await store.read()), memory: { text: '## 约定\n\n- 新约定', enabled: true } };
+  await runtime.configurationRequest(root, { operation: 'config.update', expectedRevision: edited.revision, config: edited });
+  const entries = (await runtime.projectStore(root).read()).entries;
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].text, '新约定');
+}));

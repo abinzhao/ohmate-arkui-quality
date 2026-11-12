@@ -528,7 +528,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
                     ApplicationManager.getApplication().invokeLater {
                         if (disposed) future.cancel(false)
                         else if (undoFailure != null) future.completeExceptionally(undoFailure)
-                        else future.complete(JsonObject().apply { addProperty("undone", true) })
+                        else future.complete(JsonObject().apply { addProperty("undone", undone.get("removed")?.asBoolean == true) })
                     }
                 }
             }

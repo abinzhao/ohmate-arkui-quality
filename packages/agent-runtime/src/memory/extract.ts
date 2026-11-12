@@ -4,7 +4,7 @@ import { redact } from '@quallens/core';
 import { createTextModel } from '../providers/index.js';
 import { ConfigStore } from '../storage/config.js';
 import { ResourceLocks } from '../storage/locks.js';
-import { appendAudit, globalExtendedStore, memoryEntryId, projectStore } from './store.js';
+import { appendAudit, globalExtendedStore, memoryEntryId, normalizeMemoryText, normalizeMemoryTrigger, projectStore } from './store.js';
 import { mergeEntries } from './merge.js';
 import { MEMORY_LIMITS, isMemoryKind, type MemoryEntry, type MemoryKind } from './types.js';
 
@@ -69,14 +69,14 @@ function parseJson(text: string): Record<string, unknown> | null {
 
 function entryFrom(raw: Record<string, unknown>, options: ExtractionOptions): MemoryEntry | null {
   if (!isMemoryKind(raw.kind) || typeof raw.text !== 'string' || !raw.text.trim()) return null;
-  const text = redact(raw.text).trim();
+  const text = normalizeMemoryText(redact(raw.text));
   if (!text || Buffer.byteLength(text) > 1800) return null;
   if (raw.sensitivity === 'high') return null;
   const scope = raw.scope === 'global' ? 'global' : 'project';
   const kind = raw.kind as MemoryKind;
   const confidence = typeof raw.confidence === 'number' && Number.isFinite(raw.confidence)
     ? Math.max(0, Math.min(1, raw.confidence)) : 0.6;
-  const trigger = typeof raw.trigger === 'string' ? redact(raw.trigger).slice(0, 1000) : '';
+  const trigger = typeof raw.trigger === 'string' ? normalizeMemoryTrigger(redact(raw.trigger)).slice(0, 1000) : '';
   const now = new Date().toISOString();
   return {
     id: memoryEntryId(scope, kind, text, trigger), scope,

@@ -107,9 +107,11 @@ else {
           typeof payload.id !== 'string' || !['global', 'project'].includes(String(payload.scope)))
           throw Error('RUNTIME_ARGUMENT');
         const store = payload.scope === 'global' ? globalExtendedStore(homeDirectory()) : projectStore(process.cwd());
+        const before = await store.read();
         const document = await store.remove(payload.id);
-        await appendAudit(process.cwd(), { event: 'undo', entryId: payload.id, scope: payload.scope });
-        finish(task, { payload: { document } });
+        const removed = document.entries.length < before.entries.length;
+        if (removed) await appendAudit(process.cwd(), { event: 'undo', entryId: payload.id, scope: payload.scope });
+        finish(task, { payload: { document, removed } });
       } else if (payload.operation === 'memory.migrate') {
         if (Object.keys(payload).length !== 1) throw Error('RUNTIME_ARGUMENT');
         const config = await new ConfigStore(process.cwd()).read();

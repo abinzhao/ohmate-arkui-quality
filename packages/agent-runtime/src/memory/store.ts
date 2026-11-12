@@ -49,6 +49,15 @@ export function memoryEntryId(scope: MemoryScope, kind: MemoryKind, text: string
   return stableHash({ scope, kind, text: text.replace(/\s+/g, ' ').trim(), trigger: trigger.replace(/\s+/g, ' ').trim() });
 }
 
+/** 正文按非空行保存；渲染与解析共用同一形式，多行条目往返后文本和 id 都不变。 */
+export function normalizeMemoryText(text: string): string {
+  return text.replace(/\r\n?/g, '\n').split('\n').map(line => line.trim()).filter(Boolean).join('\n');
+}
+
+export function normalizeMemoryTrigger(trigger: string): string {
+  return trigger.replace(/\s+/g, ' ').trim();
+}
+
 export function validateMemoryEntry(value: unknown, scope: MemoryScope): MemoryEntry {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('MEMORY_ENTRY');
   const v = value as Record<string, unknown>;
@@ -86,11 +95,12 @@ export function parseMemoryMarkdown(text: string, scope: MemoryScope,
   let current: { kind: MemoryKind; text: string[]; trigger?: string } | null = null;
   const flush = () => {
     if (!current) return;
-    const body = current.text.join('\n').trim();
+    const body = normalizeMemoryText(current.text.join('\n'));
+    const trigger = current.trigger ? normalizeMemoryTrigger(current.trigger) : '';
     if (body) {
       const now = new Date().toISOString();
-      entries.push({ id: memoryEntryId(scope, current.kind, body, current.trigger ?? ''), scope, layer,
-        kind: current.kind, text: body, ...(current.trigger ? { trigger: current.trigger } : {}), tags: [current.kind],
+      entries.push({ id: memoryEntryId(scope, current.kind, body, trigger), scope, layer,
+        kind: current.kind, text: body, ...(trigger ? { trigger } : {}), tags: [current.kind],
         confidence: 1, status: 'active', origin: 'user', createdAt: now, updatedAt: now });
     }
     current = null;
@@ -109,16 +119,22 @@ export function parseMemoryMarkdown(text: string, scope: MemoryScope,
       continue;
     }
     if (current) {
-      const trigger = /^\s{2,}[-*]\s*适用[:：]\s*(.+)$/.exec(line);
+      // `>` 是新格式；`-`/`*` 兼容旧文件。正文续行统一缩进两格，因此不会与条目起始混淆。
+      const trigger = /^\s{2,}[>*\-]\s*适用[:：]\s*(.+)$/.exec(line);
       if (trigger) current.trigger = trigger[1].trim();
       else if (line.trim()) current.text.push(line.trim());
     }
   }
   flush();
+  // 纯文本旧记忆整体保留；受管文件只有标题/说明或空分组时不生成“标题即记忆”的伪条目。
   if (!entries.length && text.trim()) {
-    const now = new Date().toISOString(), body = text.trim().slice(0, MEMORY_LIMITS.entryBytes);
-    entries.push({ id: memoryEntryId(scope, 'convention', body), scope, layer, kind: 'convention', text: body,
-      tags: ['legacy'], confidence: 1, status: 'active', origin: 'user', createdAt: now, updatedAt: now });
+    const body = normalizeMemoryText(text.split('\n')
+      .filter(line => !/^#{1,6}\s/.test(line) && !/^>\s?/.test(line)).join('\n')).slice(0, MEMORY_LIMITS.entryBytes);
+    if (body) {
+      const now = new Date().toISOString();
+      entries.push({ id: memoryEntryId(scope, 'convention', body), scope, layer, kind: 'convention', text: body,
+        tags: ['legacy'], confidence: 1, status: 'active', origin: 'user', createdAt: now, updatedAt: now });
+    }
   }
   return entries.slice(0, scope === 'global' ? MEMORY_LIMITS.globalEntries : MEMORY_LIMITS.projectEntries);
 }
@@ -134,7 +150,13 @@ export function renderMemoryMarkdown(entries: MemoryEntry[], scope: MemoryScope)
     list.push(entry); groups.set(entry.kind, list);
   }
   const blocks = [...groups.entries()].map(([kind, list]) => {
-    const lines = list.map(entry => `- ${entry.text.replace(/\n/g, ' ')}${entry.trigger ? `\n  - 适用：${entry.trigger}` : ''}`);
+    const lines = list.map(entry => {
+      const [first, ...rest] = (normalizeMemoryText(entry.text) || entry.text.trim()).split('\n');
+      const body = [`- ${first}`, ...rest.map(line => `  ${line}`)];
+      const trigger = entry.trigger ? normalizeMemoryTrigger(entry.trigger) : '';
+      if (trigger) body.push(`  > 适用：${trigger}`);
+      return body.join('\n');
+    });
     return `## ${HEADINGS[kind]}\n\n${lines.join('\n')}`;
   });
   return `${title}\n\n${note}\n\n${blocks.join('\n\n')}\n`;

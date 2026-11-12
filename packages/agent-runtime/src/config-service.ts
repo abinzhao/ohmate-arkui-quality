@@ -33,11 +33,15 @@ export async function configurationRequest(root: string, payload: Record<string,
     Object.keys(payload).length !== keys.length || keys.some(key => !Object.hasOwn(payload, key)))
     throw Error('RUNTIME_ARGUMENT');
   const store = new ConfigStore(root);
+  const previous = payload.operation === 'config.update' ? await store.read() : undefined;
   const config = payload.operation === 'config.read' ? await store.read() :
     await store.update(payload.expectedRevision as number, payload.config);
   if (payload.operation === 'config.update') {
-    const document = await projectStore(root).read();
-    await projectStore(root).write(parseMemoryMarkdown(config.memory.text, 'project'), document.meta?.revision ?? 0);
+    // 项目记忆文件是事实源：只有正文相对上一次配置真的改了才重写，
+    // 这样设置页无改动保存、CLI 回显旧字段或空正文都不会覆盖自动条目的来源、状态和审计。
+    const memoryStore = projectStore(root), document = await memoryStore.read(), next = config.memory.text;
+    if (next !== (previous?.memory.text ?? '') && next.trim() && next !== document.text)
+      await memoryStore.write(parseMemoryMarkdown(next, 'project'), document.meta?.revision ?? 0);
   }
   const { userContext: _text, ...memory } = await new ProjectMemory(root).resolve([], config);
   const globalMemory = await readGlobalStyle(undefined, DEFAULT_GLOBAL_MEMORY);
