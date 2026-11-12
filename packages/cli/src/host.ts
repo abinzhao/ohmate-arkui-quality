@@ -21,7 +21,8 @@ export class CliHost {
       product: selection.product, onApproval: approval,
       configure: async (registry, signal, id) => {
         if (!id) await this.toolchain.configure(registry, signal);
-        else if (/^(toolchain|device|emulator|localDocs|scaffold|heavy|deep|govern)\./.test(id) || id === 'crash.collect') await this.toolchain.register(registry, id, signal);
+        else if (/^(toolchain|device|emulator|localDocs|scaffold|heavy|deep|govern)\./.test(id) ||
+          ['crash.collect', 'quality.devecoCheck', 'quality.devecoCompat'].includes(id)) await this.toolchain.register(registry, id, signal);
       } });
     this.app.runtime.attach('analysis', this.analysis);
     this.app.runtime.attach('toolchain', this.toolchain);

@@ -101,6 +101,7 @@ quallens assets poster --project "/path/to/project" \
 | 命令组 | 用途 |
 |---|---|
 | `doctor`、`environment check/install` | 工具诊断与依赖安装 |
+| `check`、`check compat` | 官方 DevEco Code Linter/ArkTS 诊断与 API 兼容性代码定位 |
 | `scan`、`analyze`、`diagnose`、`crash collect` | 代码检查、日志分析、无模型统一诊断、设备 faultlog/hilog 采集 |
 | `appgallery check/rules/rule` | 本地上架预检、规则来源与人工清单；`--ai` 仅使用活动模型 |
 | `design preview` | UI、主题、配色、组件与无障碍设计审阅报告；不需要模型 |

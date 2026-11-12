@@ -31,7 +31,8 @@ export async function fileIdentity(file: string): Promise<FileIdentity> {
   return { path: file, realPath, hash: hash.digest('hex') };
 }
 export type Capability = 'device.list' | 'emulator.list' | 'emulator.start' | 'emulator.stop' | 'log' | 'log.parse' |
-  'docs.search' | 'docs.read' | 'docs.catalog' | 'create' | 'check.arkts' | 'check.lint' | 'plugin';
+  'log.crash' | 'log.stack' | 'docs.search' | 'docs.read' | 'docs.catalog' | 'create' | 'check.arkts' | 'check.lint' |
+  'check.compat' | 'ui.layout' | 'ui.find' | 'ui.click' | 'ui.screenshot' | 'ui.screenrecord' | 'plugin';
 export interface CapabilityResult { available: boolean; command: string[]; flags: string[]; helpHash: string; reason?: string }
 const capabilities: Record<Capability, { command: string[]; flags: string[] }> = {
   'device.list': { command: ['device', 'list'], flags: ['--format'] },
@@ -40,12 +41,20 @@ const capabilities: Record<Capability, { command: string[]; flags: string[] }> =
   'emulator.stop': { command: ['emulator', 'stop'], flags: [] },
   log: { command: ['log'], flags: ['--device', '--tail', '--level', '--bundle-name', '--from', '--to'] },
   'log.parse': { command: ['log'], flags: ['--path', '--stack'] },
+  'log.crash': { command: ['log'], flags: ['--crash', '--path', '--format'] },
+  'log.stack': { command: ['log'], flags: ['--stack', '--path', '--format', '--limit'] },
   'docs.search': { command: ['docs', 'search'], flags: ['--format', '--limit'] },
   'docs.read': { command: ['docs', 'read'], flags: [] },
   'docs.catalog': { command: ['docs', 'catalog'], flags: ['--format'] },
   create: { command: ['create'], flags: ['--project-path', '--app-name', '--bundle-name', '--api-level'] },
   'check.arkts': { command: ['check', 'arkts'], flags: [] },
   'check.lint': { command: ['check', 'lint'], flags: ['--format', '--product'] },
+  'check.compat': { command: ['check', 'compat'], flags: ['--source-version', '--target-version', '--format'] },
+  'ui.layout': { command: ['ui', 'layout'], flags: ['--format', '--mode', '--depth'] },
+  'ui.find': { command: ['ui', 'find'], flags: ['--format', '--timeout'] },
+  'ui.click': { command: ['ui', 'click'], flags: ['--device', '--id', '--selector'] },
+  'ui.screenshot': { command: ['ui', 'screenshot'], flags: ['--device', '--path'] },
+  'ui.screenrecord': { command: ['ui', 'screenrecord', 'start'], flags: ['--device', '--path'] },
   plugin: { command: ['plugin'], flags: [] }
 };
 /** Capability probes are read-only, bounded and cached by executable + metadata identity, never version ordering. */

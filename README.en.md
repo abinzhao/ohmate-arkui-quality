@@ -93,6 +93,7 @@ quallens design preview --project "/path/to/project" --output design-review
 | Command group | Purpose |
 |---|---|
 | `doctor`、`environment check/install` | Diagnostics and dependency setup |
+| `check`、`check compat` | Official DevEco Code Linter/ArkTS diagnostics and API compatibility code locations |
 | `scan`、`analyze`、`diagnose` | Code checks, log analysis, model-free diagnosis |
 | `fix preview/apply/revert` | Preview, apply, and revert `safe-local` fixes |
 | `deep sourcemap/freeze/fd/heap/trace` | Built-in deep analysis |

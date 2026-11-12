@@ -72,6 +72,18 @@ internal object ToolCatalog {
     }
 
     private fun supportForms() = listOf(
+        ToolForm("quality.devecoCheck", t("官方静态检查", "Official static checks"),
+            t("运行 DevEco CLI Code Linter / ArkTS 检查，返回文件、行、列、规则和修复建议；不修改源码。",
+                "Run DevEco CLI Code Linter / ArkTS checks and return file, line, column, rule and fix guidance without editing source."),
+            ToolGroup.GOVERN,
+            listOf(ToolField("path", t("文件或目录（可选，默认当前工程）", "File or directory (optional)"), optional = true, file = true),
+                ToolField("mode", t("检查类型", "Check type"), "both", choices = listOf("both", "lint", "arkts")))),
+        ToolForm("quality.devecoCompat", t("API 兼容性定位", "API compatibility locations"),
+            t("对比源/目标 SDK，定位 API 变更和受影响代码位置。版本可先用 devecocli check compat versions 查看。",
+                "Compare source/target SDK versions and locate API changes and affected code. List versions with devecocli check compat versions."),
+            ToolGroup.GOVERN,
+            listOf(ToolField("sourceVersion", t("源 SDK 版本", "Source SDK version")),
+                ToolField("targetVersion", t("目标 SDK 版本", "Target SDK version")))),
         ToolForm("heavy.status", t("重型分析工具状态", "Heavy analyzer status"), t("检查随包脚本、Python 与当前平台支持。", "Check bundled scripts, Python and platform support."), ToolGroup.SUPPORT),
         ToolForm("heavy.heap", t("Heap 快照聚类", "Heap clustering"), analysisHint, ToolGroup.SUPPORT,
             listOf(input(), ToolField("mode", t("分析方式", "Mode"), "single", choices = listOf("single", "batch", "multi")))),

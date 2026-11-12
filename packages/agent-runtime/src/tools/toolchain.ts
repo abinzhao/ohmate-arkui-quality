@@ -14,6 +14,7 @@ import { prepareCaptureTool } from './capture.js';
 import { prepareCrashTool } from './crash.js';
 import { prepareDeepTool } from './deep.js';
 import { prepareGovernanceTool } from './governance.js';
+import { prepareDevecoCheckTool, prepareDevecoCompatTool } from './deveco.js';
 import type { AnalysisExecutor } from '../session/analysis.js';
 
 export interface RegisteredTool { descriptor: ToolDescriptor; handler: ToolHandler; binding?: ToolBinding }
@@ -48,7 +49,8 @@ export class ToolchainService {
     for (const id of ['toolchain.doctor', 'toolchain.environment', 'device.list']) await this.register(registry, id, signal);
     if (this.bundledPlugin) for (const operation of heavyOperations) await this.register(registry, `heavy.${operation}`, signal);
     for (const id of ['crash.collect', 'emulator.list', 'emulator.start', 'emulator.stop', 'device.logs',
-      'localDocs.catalog', 'localDocs.search', 'localDocs.read', 'scaffold.preview']) {
+      'localDocs.catalog', 'localDocs.search', 'localDocs.read', 'scaffold.preview',
+      'quality.devecoCheck', 'quality.devecoCompat']) {
       try { await this.register(registry, id, signal); }
       catch { signal.throwIfAborted(); /* Optional CLI capability: unavailable tools stay out of the catalog. */ }
     }
@@ -173,6 +175,20 @@ export class ToolchainService {
         if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
         await resolver.verify(snapshot);
       }, this.analyze, signal);
+    }
+    if (id === 'quality.devecoCheck') {
+      const { resolver, config } = await this.resolve(), snapshot = await resolver.discover(signal);
+      return prepareDevecoCheckTool(this.root, resolver, snapshot, config.revision, async () => {
+        if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
+        await resolver.verify(snapshot);
+      }, signal);
+    }
+    if (id === 'quality.devecoCompat') {
+      const { resolver, config } = await this.resolve(), snapshot = await resolver.discover(signal);
+      return prepareDevecoCompatTool(this.root, resolver, snapshot, config.revision, async () => {
+        if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
+        await resolver.verify(snapshot);
+      }, signal);
     }
     if (id === 'device.capture') {
       const { resolver, config } = await this.resolve(), snapshot = await resolver.discover(signal);

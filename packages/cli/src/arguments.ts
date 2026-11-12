@@ -1,5 +1,7 @@
 const definitions: Record<string, { about: string; flags?: string; values?: string; min?: number; max?: number; arg?: string }> = {
   doctor: { about: '检查 Node、DevEco CLI 与本地依赖可用性' },
+  check: { about: '运行官方 DevEco CLI 静态检查（lint/arkts）', values: 'path check-mode' },
+  'check compat': { about: '检查 API 兼容性并定位代码位置', values: 'source-version target-version' },
   scan: { about: '扫描当前文件或整个工程', values: 'file product' },
   'fix preview': { about: '预览安全本地修复计划，不写源码', values: 'file rule' },
   'fix apply': { about: '应用一条安全本地修复；--apply 需真实 TTY 批准', values: 'file rule', flags: 'apply' },
@@ -36,6 +38,7 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   'emulator stop': { about: '停止指定模拟器', values: 'name', flags: 'apply' },
   logs: { about: '采集指定设备与 bundle 的日志', values: 'device bundle tail level from to follow', flags: 'apply' },
   'crash collect': { about: '采集设备 faultlog/hilog 并生成复现报告；需要 --device 与 --bundle', values: 'device bundle max-faultlogs', flags: 'apply' },
+  'crash analyze': { about: '用官方 devecocli log 分析工程内 faultlog 或采样栈文件，输出可定位的崩溃栈', values: 'path mode limit' },
   'scaffold preview': { about: '预览新工程脚手架参数，不创建工程', values: 'name target api bundle device-type' },
   'config show': { about: '显示当前工程 Agent 配置（脱敏）' },
   'config update': { about: '预览并审批配置更新', values: 'input revision', flags: 'apply' },

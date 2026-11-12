@@ -66,6 +66,8 @@
 - 接入不静默保存已有 Document；后台完成磁盘核验和日志落盘，EDT 只核对身份与原文。应用完成不代表依赖同步或构建通过。
 - 同步通过已验证 Node 调用 `pm-cli.js install --all`、`hvigorw.js --sync`；构建使用 `assembleApp`，两者传明确 product/buildMode 及 `--no-daemon`。原生不再拼接命令；用户点击动作绑定当次配置世代、工程及空参数，批准前重验未保存文档，修改源码取消在途构建。Agent有未落盘引用时不注册构建工具。
 - 工具身份包含真实路径、文件hash、CLI包装器与实现、相关元数据和版本来源；只按实际帮助开启参数，不根据较大版本号推断能力。子进程固定关闭DevEco遥测与更新检查，不传播模型凭据和Node启动注入参数。Studio/CLT缺失不阻断内置知识查询。
+- `quality.devecoCheck` 通过官方 `devecocli check lint` / `check arkts` 返回文件、行、列、规则和修复建议；`quality.devecoCompat` 读取 `check compat --format json` 的 `codeLocation`。两者只读源码，不执行 `--fix`；诊断转换为带 UTF-16 range 的 Finding，官方检查失败时保留已返回项并标记不完整。
+- 崩溃定位使用官方 `devecocli log --crash|--stack --format json`：`crash.collect` 采集后写出 `crash-report.json`，`--path` 可直接分析工程内 faultlog/采样栈；帧文本只用于定位，工程外系统路径保留原文但不作为可跳转文件。`device.capture` 的 `record` 只在真机且能力可用时启动 `ui screenrecord`，失败计入 missing，不改变截图结果。
 - 诊断依赖通过`toolchain.environment/install`共享入口检测和审批。原生NodeBootstrap仅用于无Node时引导Bridge；Node固定22.22.0，DevEco CLI在安装时解析官方npm `latest`及其依赖闭包，实际版本、来源、catalog hash和文件hash写入receipt。`~/.quallens/toolchains/<平台>`使用互斥锁、暂存自检、全量文件收据和原子活动指针；失败保留旧版本。显式配置的CLI路径优先，其余在受管安装与PATH之间选择版本较高者；已安装旧版只提示升级，不静默替换；不修改全局PATH/npm/Studio/SDK或工程依赖。Agent不自动注册安装器；SDK、设备、签名、镜像和模型另验。
 - 进程执行目前启用POSIX进程组；输出有界且继续排空，取消/超时/父进程退出后终止本次子进程组，确认消失才返回。Windows进程树关闭策略尚未验证，执行入口明确阻断。清理失败保留资源锁和未确定intent，不能盲重放。
 - `heavy.*`共用工程内输入复制、原件/工具hash复核和进程组取消；27份原件（含17份恢复的LFS非二进制文件）固定在`packages/toolchain/resources/heavy`。每次最多32输入/单份256MiB/总512MiB，180秒；输出256MiB且每200ms检查，不是OS配额。脱敏数据/文本报告保存于`.quallens/analysis`，最多32次/512MiB；Rawheap转换结果保留现场字符串，不自动进入模型。八字段Ark的同名Native栈、Heap聚类/增长仅为候选；未知符号/缺帧保持不完整。SDK LLVM别名决定运行模式，调用名与真实文件hash分别保留。

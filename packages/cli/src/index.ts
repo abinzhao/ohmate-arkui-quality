@@ -96,6 +96,10 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
   }
   if (command.name === 'doctor') return fromTool(await host.runTool('toolchain.doctor',
     (registry, signal) => host.toolchain.register(registry, 'toolchain.doctor', signal), io.signal));
+  if (command.name === 'check') return call('quality.devecoCheck', {
+    ...(o.path ? { path: String(o.path) } : {}), ...(o['check-mode'] ? { mode: String(o['check-mode']) } : {}) });
+  if (command.name === 'check compat') return call('quality.devecoCompat', {
+    sourceVersion: required(command, 'source-version'), targetVersion: required(command, 'target-version') });
   if (command.name === 'scan') return call(o.file ? 'quality.scan' : 'quality.projectScan', o.file ? { path: o.file } : {});
   if (command.name === 'ci') return ciCommand(command, host, io);
   if (command.name.startsWith('rules ')) return call('knowledge.rules', command.name === 'rules read' ?
@@ -164,6 +168,13 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
   if (command.name === 'device list' || command.name === 'emulator list') return call(command.name.replace(' ', '.'));
   if (command.name === 'emulator start' || command.name === 'emulator stop')
     return call(command.name.replace(' ', '.'), { name: required(command, 'name') });
+  if (command.name === 'crash analyze') {
+    if (o.mode !== undefined && !['crash', 'stack'].includes(String(o.mode)))
+      throw Error('CLI_ARGUMENT: --mode 仅支持 crash/stack');
+    return call('crash.collect', { path: required(command, 'path'),
+      ...(o.mode !== undefined ? { mode: String(o.mode) } : {}),
+      ...(o.limit !== undefined ? { limit: integer(command, 'limit', 1, 100, 20) } : {}) });
+  }
   if (command.name === 'crash collect') return call('crash.collect', {
     device: required(command, 'device'), bundleName: required(command, 'bundle'),
     ...(o['max-faultlogs'] !== undefined ? { maxFaultLogs: integer(command, 'max-faultlogs', 1, 8, 4) } : {})

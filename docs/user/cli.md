@@ -33,6 +33,10 @@ npm uninstall --global @quallens/cli
 quallens doctor --project "/path/to/project"
 quallens environment check --project "/path/to/project"
 quallens environment install --apply --project "/path/to/project"
+quallens check --project "/path/to/project" --check-mode both
+quallens check compat --project "/path/to/project" --source-version "<当前版本>" --target-version "<目标版本>"
+quallens crash analyze --project "/path/to/project" --path ".quallens/crash/<时间戳>/jscrash-xxx.log"
+quallens crash analyze --project "/path/to/project" --path "diagnostics/sample-stack.txt" --mode stack --limit 20
 quallens scan --project "/path/to/project"
 quallens diagnose --project "/path/to/project"
 quallens docs search "ArkUI 状态管理"
@@ -41,6 +45,10 @@ quallens docs search "ArkUI 状态管理"
 `quallens doctor` 检查 Node、DevEco CLI、SDK 和工程识别状态，并显示当前版本与官方最新版本。缺少 DevEco CLI 时按提示执行一键安装；已安装旧版只提示升级，不静默替换。显式配置的 `QUALLENS_DEVECO_CLI` 始终优先。QualLens 不修改全局 PATH、npm、Studio 或 SDK。
 
 需要指定兼容版本时使用 `quallens environment install --version <版本> --apply`；不传 `--version` 时默认安装官方 latest。latest 不兼容时会明确报错，不会静默回退。
+
+`quallens check` 调用官方 DevEco CLI 的 Code Linter / ArkTS 检查，返回文件、行、列、规则和修复建议；`quallens check compat` 读取官方 API 兼容性记录并定位到 `codeLocation`。两者都不修改源码。
+
+`quallens crash analyze` 调用官方 `devecocli log --crash|--stack --format json` 分析工程内 faultlog 或采样栈文件，保留崩溃类型、故障线程帧和工程内文件/行号；工程外系统库路径只保留原始帧文本，不当作可跳转位置。
 
 ## 4. 公共参数
 
@@ -177,7 +185,7 @@ quallens logs --device "<设备ID>" --bundle "com.example.app"
 
 只接受已连接设备或已有模拟器实例。日志默认最近 60 秒、最多 200 条；上限 2000 条 / 256 KiB；`follow` 最多 300 秒。空日志不证明没有故障。
 
-`quallens crash collect --device "<设备ID>" --bundle "com.example.app"` 使用固定 hdc 命令读取 `/data/log/faultlog/faultlogger/`，采集最多 4 份匹配 faultlog、最近 hilog、设备型号/API 版本和 bundle dump，写入工程 `.quallens/crash/<时间戳>/capture.json`，再对最新 faultlog 生成复现报告。设备缺失、权限不足或日志为空返回 `incomplete`；不执行用户提供的 shell，不伪造采集成功。
+`quallens crash collect --device "<设备ID>" --bundle "com.example.app"` 使用固定 hdc 命令读取 `/data/log/faultlog/faultlogger/`，采集最多 4 份匹配 faultlog、最近 hilog、设备型号/API 版本和 bundle dump，写入工程 `.quallens/crash/<时间戳>/capture.json`，再对最新 faultlog 生成复现报告；CLI 支持 `log --crash` 时额外写出 `crash-report.json`（故障线程帧与工程内位置）。设备缺失、权限不足或日志为空返回 `incomplete`；不执行用户提供的 shell，不伪造采集成功。
 
 ### 5.10 报告与 Agent
 

@@ -6,6 +6,8 @@ export * from './commands/devices.js';
 export * from './commands/build.js';
 export * from './commands/docs.js';
 export * from './commands/scaffold.js';
+export * from './commands/deveco.js';
+export * from './commands/crashlog.js';
 export * from './environment.js';
 export { HeavyAnalysis, heavyOperations, type HeavyOperation } from './heavy.js';
 export * from './commands/crash.js';

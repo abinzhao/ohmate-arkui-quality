@@ -1,0 +1,73 @@
+# DevEco CLI 能力分析与接入边界
+
+分析对象：`https://atomgit.com/openharmony-sig/deveco-cli`，本地检出提交 `edc4361`；本机安装版本 `1.3.12`。本文记录 QualLens 已接入、已验证和暂不接入的能力，避免把“命令存在”写成“能力已验收”。
+
+## 1. 命令面变化
+
+| 官方命令 | 用途 | QualLens 处理 |
+|---|---|---|
+| `build` / `build clean` | 官方构建入口 | 现有构建仍走 hvigor/ohpm；未替换 |
+| `run` | 构建、安装、启动，并默认做崩溃/空白屏 smoke 检查 | `device.capture` 解析 `Smoke: FAIL_CRASH` / `FAIL_BLANK` 并写入 missing |
+| `device list` | 设备目录 JSON | 已使用；保持 `--format json` |
+| `emulator list/start/stop` | 模拟器目录与生命周期 | 已使用；只操作已有实例 |
+| `log` | 设备日志；`--crash` / `--stack` 本地故障分析 | 设备日志已使用；`crash.collect` 采集后自动跑 `--crash`，`--path` 可直接分析工程内 faultlog/采样栈（CLI `quallens crash analyze`） |
+| `check lint` | Code Linter，支持 `--format json --output-path` | `quality.devecoCheck` 已接入 |
+| `check arkts` | ArkTS 静态检查，输出 `file:line:column` | `quality.devecoCheck` 已接入 |
+| `check compat` | API 兼容性检查，JSON 记录含 `codeLocation` | `quality.devecoCompat` 已接入 |
+| `ui layout` | 布局树 JSON，`bounds` 为数组 | `device.capture` 兼容数组 bounds |
+| `ui find` | Selector DSL 查找元素 | `device.capture` 优先使用；失败回退 layout |
+| `ui click` | 坐标、节点 ID 或 Selector 点击 | 优先使用 `--id` |
+| `ui screenshot` | 截图 | 已使用 `--path` |
+| `ui screenrecord` | 真机录屏 | `device.capture` 的 `record=true` 使用 `start/stop`；失败只记 missing |
+| `verify` | 自然语言 UI 验证 | 待定能力（用户 2026-11-12 决定暂不接入）；需要设备与视觉模型 |
+| `verify appanalyzer` | AppAnalyzer 本地体检 | 未接入；需要 CLT 安装源和初始化 |
+| `serve lsp` | ArkTS/C++ LSP，支持定义、引用、悬浮、诊断 | 未接入；长驻进程和协议适配成本较高 |
+| `design2arkts` / `d2a` | 设计到 ArkUI 页面工作流 | 未接入；与现有 `/design` 的边界需产品确认 |
+| `testing` | DevEco Testing 透传 | 待定能力（用户 2026-11-12 决定暂不接入）；依赖外部客户端 |
+| `signature` | 自动签名 | 未接入；属于签名/发布敏感操作 |
+
+## 2. 已接入的代码定位能力
+
+### `quality.devecoCheck`
+
+- 调用 `devecocli check lint <path> --format json --output-path <tmp>/report.json`。
+- 调用 `devecocli check arkts <files...> --project <root>`。
+- 解析 `file`、`line`、`column`、`severity`、`rule`、`message`。
+- 将行列转换为 UTF-16 offset，生成 QualLens `Finding`，保留文件、范围、规则和修复建议。
+- 不传 `--fix`，不修改源码；检查失败时保留已返回诊断并标记不完整。
+
+### `quality.devecoCompat`
+
+- 调用 `devecocli check compat --source-version <v> --target-version <v> --format json`。
+- 读取 `records[].codeLocation`，解析为文件、行、列。
+- 将 `Removed` / `Break` 等变更标为高严重度，其余为中等。
+- 适合在 SDK 升级、API 替换和跨版本兼容评审中使用。
+
+### `crash.collect`（官方 `log` 分析）
+
+- 设备采集后调用 `devecocli log --crash --path <faultlog> --format json`，把 `key-report.threads[].frames` 解析为帧列表，并解析出 `file`/`line`/`column`；结果写入 `.quallens/crash/<时间戳>/crash-report.json`。
+- `crash.collect` 新增 `path` 入参（工程内 faultlog 文件或目录），无需设备即可分析；`mode: stack` 走 `log --stack --path <file> --limit <n>`，输出 `summary` 与 `hotspots`。
+- 帧文本只用于定位：工程外系统路径（如 `/system/lib64/*.so`）保留 `raw` 但不产出 `file`，避免把系统库当成可跳转代码。
+- CLI 入口：`quallens crash analyze --path <file> [--mode stack] [--limit 20]`。
+
+### `device.capture`
+
+- 使用 `ui find base64=<selector>` 查找文本入口，避免旧版递归解析布局的脆弱性。
+- 优先 `ui click --id <nodeId>`；无节点 ID 时使用 bounds 中心坐标。
+- 兼容新版 `ui layout` 的 `bounds: [x1,y1,x2,y2]` 和旧版字符串 bounds。
+- 解析 `run` 的 smoke 结果，崩溃/空白屏不静默通过。
+
+## 3. 建议后续融合
+
+1. **`serve lsp`**：为“从诊断定位到定义/引用”增加只读 LSP 查询；需要长驻进程、初始化握手和取消边界，建议独立需求。
+2. **`verify appanalyzer`**：作为可选体检工具；必须明确 CLT 安装源、初始化和失败边界，不能替代 QualLens 现有静态检查。
+3. **`ui wait` / `scrollsearch`**：用于启动等待、列表滚动和入口查找；应先补设备场景的取消与超时验证。
+4. **`design2arkts`**：与现有 UI 设计能力存在重叠，先做产品边界分析，不直接接入。
+
+## 4. 安全边界
+
+- 只调用固定子命令，不拼接 Shell。
+- 不自动执行 `--fix`、`signature`、`testing` 或任意设备文件/数据库操作。
+- 录屏只在显式 `record=true` 且真机、能力探测通过时启动，结束失败只记为缺口。
+- 官方检查只读源码；不把 `No defects found` 写成“工程已验收”。
+- 命令版本通过 `--help` 能力探测；不按版本号推断参数存在。

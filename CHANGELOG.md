@@ -7,6 +7,8 @@
 - CLI `doctor`/`environment check` 显示当前与最新版本；`environment install --apply` 默认安装 latest，支持 `--version` 指定版本；`environment download` 输出解析后的 catalog。
 - 显式配置的 `QUALLENS_DEVECO_CLI` 始终优先；受管与 PATH 同时存在时选择版本较高者；latest 不兼容时明确报错，不静默回退。
 - 本地 DevEco 文档不再写死 knowledgebase 1.3.5，改为读取已安装包并通过能力探测确认兼容性；离线包保持打包时快照语义。
+- 跟进 DevEco CLI 1.3.12 命令面：`ui layout` 的数组 bounds、`ui find`/`ui click --id`、`run` smoke 结果均已兼容；新增 `quality.devecoCheck`（Code Linter/ArkTS）和 `quality.devecoCompat`（API 兼容性 codeLocation），CLI 增加 `quallens check` / `quallens check compat`。
+- 崩溃定位接入官方 `log --crash` / `log --stack`：`crash.collect` 在采集后写出 `crash-report.json`（故障线程帧 + 工程内文件/行号），并支持 `--path` 直接分析工程内 faultlog 或采样栈文件（CLI `quallens crash analyze`）；`device.capture` 增加真机 `ui screenrecord` 录屏证据，失败只记为缺口。
 
 ## Unreleased - 上架审核精准度与设备海报
 

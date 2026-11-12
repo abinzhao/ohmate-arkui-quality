@@ -10,6 +10,7 @@ import { contentHash } from '../../contracts/src/index.ts';
 import { randomUUID } from 'node:crypto';
 import * as toolchain from '../../toolchain/src/index.ts';
 import { prepareDeviceTool } from '../../agent-runtime/src/tools/devices.ts';
+import { prepareCrashTool } from '../../agent-runtime/src/tools/crash.ts';
 
 const signal = () => new AbortController().signal;
 const projectRoot = path.resolve('packages/QualLensDebugKit');
@@ -112,6 +113,73 @@ test('device selection distinguishes empty, multiple and physical devices', () =
   assert.throws(() => selectDevice([{ ...one[0], kind: 'device' }]), /PHYSICAL_DEVICE/);
   assert.throws(() => parseDeviceList('[{"name":"Incomplete"}]'), /DEVICE_FORMAT/);
   assert.throws(() => parseDeviceList('[{"name":"P","serial":"x","kind":"emulator"}]\nFull output saved to: /tmp/a'), /DEVICE_FORMAT/);
+});
+
+test('latest UI layout bounds arrays and selector matches resolve to the same center', () => {
+  const tree = [{ type: 'Button', id: 'login', text: '登录', bounds: [10, 20, 110, 80], children: [] }];
+  assert.deepEqual(runtime.findNodeCenter(tree, '登录'), { x: 60, y: 50 });
+  assert.deepEqual(runtime.centerFromBounds([10, 20, 110, 80]), { x: 60, y: 50 });
+  assert.deepEqual(runtime.centerFromBounds('[10,20][110,80]'), { x: 60, y: 50 });
+  assert.equal(runtime.centerFromBounds('not bounds'), undefined);
+});
+
+test('official DevEco lint, ArkTS and compatibility diagnostics keep code locations', () => {
+  const lint = toolchain.parseLintReport(JSON.stringify({ issues: [{
+    file: 'entry/src/main/ets/Index.ets', line: 12, column: 7, severity: 'error', rule: 'arkts-no-any', message: 'Avoid any'
+  }], summary: {} }), '/project');
+  assert.deepEqual(lint[0], { file: 'entry/src/main/ets/Index.ets', line: 12, column: 7, severity: 'high',
+    rule: 'DEVECO-LINT-arkts-no-any', message: 'Avoid any',
+    suggestion: '按 DevEco Code Linter 的诊断修复；先核对规则来源和当前 SDK 约束。', source: 'lint' });
+  const arkts = toolchain.parseArktsReport('entry/src/main/ets/Index.ets:12:7 - error: Type mismatch (ARKTS-123)', '/project');
+  assert.equal(arkts[0].file, 'entry/src/main/ets/Index.ets');
+  assert.equal(arkts[0].line, 12); assert.equal(arkts[0].column, 7);
+  assert.equal(arkts[0].rule, 'DEVECO-ARKTS-ARKTS-123');
+  const compat = toolchain.parseCompatReport(JSON.stringify({ records: [{
+    apiDefinition: 'Foo.bar', codeLocation: 'entry/src/main/ets/Index.ets:20:3', title: 'Foo.bar removed',
+    changeType: 'Removed', changeId: 'C-1', affectedVersions: '6.0.0(20)'
+  }], count: 1 }), '/project');
+  assert.equal(compat[0].file, 'entry/src/main/ets/Index.ets');
+  assert.equal(compat[0].line, 20); assert.equal(compat[0].column, 3);
+  assert.equal(compat[0].severity, 'high');
+  const localized = toolchain.parseCompatReport(JSON.stringify({ records: [{
+    apiDefinition: 'Foo.bar', codeLocation: 'entry/src/main/ets/Index.ets:20', changeType: '接口删除',
+    title: '=HYPERLINK("https://example.com/changelog","接口删除说明")', changeId: 'C-2', affectedVersions: 'ALL'
+  }] }), '/project');
+  assert.equal(localized[0].severity, 'high');
+  assert.equal(localized[0].line, 20);
+  assert.equal(localized[0].column, 1);
+  assert.equal(localized[0].message, '接口删除说明 (接口删除)');
+  assert.equal(toolchain.compatTitle('plain title'), 'plain title');
+  assert.equal(toolchain.offsetAt('one\ntwo\nthree', 2, 2), 5);
+});
+
+test('official crash log reports keep fault-thread frames and project code locations', () => {
+  const report = toolchain.parseCrashLogReport(JSON.stringify({
+    schemaVersion: '1.0.0', logType: 'js_crash', identify: { 'process-name': 'com.example.app' },
+    'key-report': { 'basic-info': { 'device-type': 'phone' }, threads: [{
+      role: 'fault', tid: 123, name: 'main', frames: [
+        '#00 at onPageShow (entry/src/main/ets/pages/Index.ets:12:34)',
+        '#01 pc 0000000000123456 /system/lib64/libace.z.so'
+      ]
+    }], binders: [] }
+  }), '/project');
+  assert.equal(report.logType, 'js_crash');
+  assert.equal(report.threads[0].frames[0].file, 'entry/src/main/ets/pages/Index.ets');
+  assert.equal(report.threads[0].frames[0].line, 12);
+  assert.equal(report.threads[0].frames[0].column, 34);
+  assert.equal(report.threads[0].frames[1].file, undefined);
+  assert.deepEqual(report.topProjectFrame, { raw: '#00 at onPageShow (entry/src/main/ets/pages/Index.ets:12:34)',
+    file: 'entry/src/main/ets/pages/Index.ets', line: 12, column: 34 });
+  assert.deepEqual(toolchain.frameLocation('#02 pc 0000 /project/entry/src/main/ets/pages/Index.ets:8:2', '/project'),
+    { file: 'entry/src/main/ets/pages/Index.ets', line: 8, column: 2 });
+  assert.deepEqual(toolchain.frameLocation('#03 pc 0000 /system/lib64/libace.z.so', '/project'), {});
+  assert.throws(() => toolchain.parseCrashLogReport('not json', '/project'), /CRASH_LOG_JSON/);
+  assert.throws(() => toolchain.parseCrashLogReport(JSON.stringify({ logType: 'Bad Type' }), '/project'), /CRASH_LOG_JSON/);
+  const stack = toolchain.parseCrashLogReport(JSON.stringify({ schemaVersion: '1.0.0', logType: 'sample_stack',
+    source: { kind: 'file', path: 'sample.txt' }, identify: {}, summary: { total: 3 },
+    hotspots: [{ count: 2, frame: 'entry/src/main/ets/pages/Index.ets:5' }] }), '/project');
+  assert.equal(stack.hotspots.length, 1);
+  assert.deepEqual(stack.summary, { total: 3 });
 });
 
 test('emulator parsing and actions require an existing unique instance and never accept reset options', () => {
@@ -461,6 +529,34 @@ test('capture reports a missing entry instead of failing the whole run', async (
     assert.ok(result.missing.some(text => text.includes('不存在的入口')));
     assert.equal(result.data.files.length, 1);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('crash analysis uses the official log --crash JSON and keeps project frame locations', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-crashlog-'));
+  await fs.writeFile(path.join(root, 'faultlog.txt'), 'fixture');
+  const commands = [];
+  const resolver = {
+    capability: async (_snapshot, name) => ({ available: name === 'log.crash', command: ['log'], flags: [], helpHash: '' }),
+    cli: async (_snapshot, args) => {
+      commands.push(args.join(' '));
+      return { status: 'completed', exitCode: 0, truncated: false, stderr: '', stdout: JSON.stringify({
+        schemaVersion: '1.0.0', logType: 'js_crash',
+        'key-report': { 'basic-info': {}, threads: [{ role: 'fault', frames: ['#00 at foo (entry/src/main/ets/pages/Index.ets:7:3)'] }] }
+      }) };
+    }
+  };
+  const runner = new ProcessRunner();
+  try {
+    const tool = await prepareCrashTool(root, runner, resolver, { identity: 'fixture', tools: {} }, 1, async () => {},
+      async () => ({ status: 'completed', missing: [], evidence: [] }), signal());
+    const result = await tool.handler({ path: 'faultlog.txt' }, signal());
+    assert.equal(result.status, 'completed', JSON.stringify(result.missing));
+    assert.equal(result.data.report.topProjectFrame.file, 'entry/src/main/ets/pages/Index.ets');
+    assert.equal(result.data.report.topProjectFrame.line, 7);
+    assert.ok(commands.some(command => command.startsWith('log --crash --path')));
+    await assert.rejects(tool.handler({ path: '../outside.log' }, signal()), /CRASH_PATH/);
+    await assert.rejects(tool.handler({ path: 'faultlog.txt', mode: 'stack' }, signal()), /DEVECO_STACK_UNAVAILABLE/);
+  } finally { await runner.close(); await fs.rm(root, { recursive: true, force: true }); }
 });
 
 test('auto-approved capture tool runs without an approval prompt while other tools keep approval', async () => {
