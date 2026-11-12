@@ -10,7 +10,7 @@ import cppCases from '../resources/official/best-practices/bpta-scenario-stabili
 export type { FaultRule } from './fault-rule-types.js';
 
 export const FAULT_RULE_SCHEMA = 'quallens.fault-rules/1.0';
-export const FAULT_RULE_VERSION = '1.1.0';
+export const FAULT_RULE_VERSION = '1.2.0';
 const libraryNotes = [
   '机制、信号分类、静态风险和人工定位分别计数；知识条目数不代表诊断准确率。',
   '样例会标注来源类型；没有可公开的真实日志时明确说明。',
@@ -40,6 +40,7 @@ const builtinCrash: FaultRule[] = PATTERNS.map(p => ({
     ...(p.id.includes('HEAP') || p.id.includes('OOM') ? ['memory'] : []),
     ...(p.id.includes('THREAD') ? ['concurrency', 'napi'] : [])],
   phenomenon: p.family === 'js' ? `${p.trigger.errorName ?? ''}: ${p.positive.message ?? p.name}` :
+    p.family === 'freeze' ? `Freeze event: ${p.positive.message ?? p.name}` :
     [p.positive.signal, p.positive.signalCode, p.positive.detectorMessage, p.positive.fatalMessage].filter(Boolean).join(' · '),
   triggerConditions: [...Object.entries(p.trigger).map(([key, value]) => `${key}: ${value}`),
     `必需字段：${p.required.join(', ')}`, ...p.exclusions.map(e => `排除/限制：${e}`)],
@@ -390,6 +391,7 @@ export function faultRuleLibrary(additions: unknown[] = []) {
   if (new Set(rules.map(r => r.id)).size !== rules.length) throw Error('FAULT_RULE_DUPLICATE');
   const counts = { total: rules.length, mechanisms: rules.filter(r => r.classification === 'mechanism').length,
     signals: rules.filter(r => r.classification === 'signal').length,
+    faultClassifications: rules.filter(r => r.classification === 'fault-classification').length,
     staticRisks: rules.filter(r => r.classification === 'static-risk').length,
     procedures: rules.filter(r => r.classification === 'procedure').length, team: additions.length };
   const data = { schema: FAULT_RULE_SCHEMA, version: FAULT_RULE_VERSION, counts, limitations: libraryNotes, rules };

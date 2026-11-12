@@ -10,6 +10,7 @@ import { ConfigStore } from '../storage/config.js';
 import { ToolRegistry, type ToolBinding, type ToolHandler } from './registry.js';
 import { SourceReader, sourcePath } from './source.js';
 import { prepareDeviceTool } from './devices.js';
+import { prepareCrashTool } from './crash.js';
 import { prepareDeepTool } from './deep.js';
 import { prepareGovernanceTool } from './governance.js';
 import type { AnalysisExecutor } from '../session/analysis.js';
@@ -45,7 +46,7 @@ export class ToolchainService {
     for (const operation of governanceOperations) await this.register(registry, `govern.${operation}`, signal);
     for (const id of ['toolchain.doctor', 'toolchain.environment', 'device.list']) await this.register(registry, id, signal);
     if (this.bundledPlugin) for (const operation of heavyOperations) await this.register(registry, `heavy.${operation}`, signal);
-    for (const id of ['emulator.list', 'emulator.start', 'emulator.stop', 'device.logs',
+    for (const id of ['crash.collect', 'emulator.list', 'emulator.start', 'emulator.stop', 'device.logs',
       'localDocs.catalog', 'localDocs.search', 'localDocs.read', 'scaffold.preview']) {
       try { await this.register(registry, id, signal); }
       catch { signal.throwIfAborted(); /* Optional CLI capability: unavailable tools stay out of the catalog. */ }
@@ -155,6 +156,13 @@ export class ToolchainService {
             result.truncated ? 'incomplete' : 'completed',
           missing: result.truncated ? ['本地CLI输出被截断；保留预览，未声称完整原文'] : [] };
       } };
+    }
+    if (id === 'crash.collect') {
+      const { resolver, config } = await this.resolve(), snapshot = await resolver.discover(signal);
+      return prepareCrashTool(this.root, this.runner, resolver, snapshot, config.revision, async () => {
+        if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
+        await resolver.verify(snapshot);
+      }, this.analyze, signal);
     }
     if (['emulator.list', 'emulator.start', 'emulator.stop', 'device.logs'].includes(id)) {
       const { resolver, config } = await this.resolve(), snapshot = await resolver.discover(signal);

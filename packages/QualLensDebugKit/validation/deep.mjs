@@ -209,6 +209,12 @@ test('FD compares same-process snapshots but allocation counts remain hotspots',
   assert.equal(result.diagnosis.type, 'socket');
   assert.equal(result.diagnosis.leakProven, false);
 });
+test('FD surfaces the skill threshold without claiming a proven leak', () => {
+  const result = api('analyzeFd')(fd(21000, '06'));
+  assert.equal(result.threshold, '应用进程内句柄总数超过 20000');
+  assert.match(result.diagnosis.level2, /20000/);
+  assert.equal(result.diagnosis.leakProven, false);
+});
 test('FD refuses comparisons across process identity or reversed timestamps', () => {
   assert.throws(() => api('analyzeFd')(fd(120, '06'), fd(100, '00').replace('pid:100', 'pid:200')), /FD_IDENTITY/);
   assert.throws(() => api('analyzeFd')(fd(120, '00'), fd(100, '06')), /FD_TIME/);

@@ -127,6 +127,7 @@ export class SystemFaultCollector {
   private files: JournalStorage;
   private events: EventStore;
   private identity: SessionIdentity;
+  private delayedPath: string;
   private cases: CrashCase[] = [];
   private watcher: hiAppEvent.Watcher | undefined = undefined;
   private tail: Promise<void> = Promise.resolve();
@@ -134,8 +135,10 @@ export class SystemFaultCollector {
   private active: boolean = false;
   private generation: number = 0;
   status: string = 'stopped';
-  constructor(journal: SessionJournal, files: JournalStorage, events: EventStore, identity: SessionIdentity) {
+  constructor(journal: SessionJournal, files: JournalStorage, events: EventStore, identity: SessionIdentity,
+    delayedPath: string = '') {
     this.journal = journal; this.files = files; this.events = events; this.identity = identity;
+    this.delayedPath = delayedPath;
   }
   async start(): Promise<void> {
     if (this.active) { return; }
@@ -152,6 +155,8 @@ export class SystemFaultCollector {
         this.cases = cases;
       }
     } catch (error) { this.events.log('warn', 'crash', errorText(error as Error)); }
+    if (!this.active || generation !== this.generation) { return; }
+    await this.loadDelayedFault();
     if (!this.active || generation !== this.generation) { return; }
     try {
       await hiAppEvent.setEventParam({ 'quallensSession': this.identity.session, 'quallensBuild': this.identity.build },
@@ -184,6 +189,22 @@ export class SystemFaultCollector {
     } catch (error) {
       this.status = 'unavailable: ' + redact(errorText(error as Error));
       this.active = false;
+    }
+  }
+  private async loadDelayedFault(): Promise<void> {
+    if (!this.delayedPath) { return; }
+    try {
+      const stat = await fileIo.lstat(this.delayedPath);
+      if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 262144) { return; }
+      const raw = await fileIo.readText(this.delayedPath, { length: 262144 });
+      const rows = JSON.parse(raw) as Object[];
+      if (!Array.isArray(rows)) { return; }
+      rows.slice(0, 8).forEach((row: Object) => {
+        this.events.record('delayed-fault', redact(JSON.stringify(row)).slice(0, 6000));
+      });
+      await fileIo.unlink(this.delayedPath);
+    } catch (error) {
+      this.events.log('warn', 'crash', 'delayed fault unavailable: ' + errorText(error as Error));
     }
   }
   private enqueue(params: SystemCrashParams, generation: number): void {

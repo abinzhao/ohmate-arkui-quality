@@ -37,6 +37,7 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   'emulator start': { about: '启动指定模拟器', values: 'name', flags: 'apply' },
   'emulator stop': { about: '停止指定模拟器', values: 'name', flags: 'apply' },
   logs: { about: '采集指定设备与 bundle 的日志', values: 'device bundle tail level from to follow', flags: 'apply' },
+  'crash collect': { about: '采集设备 faultlog/hilog 并生成复现报告；需要 --device 与 --bundle', values: 'device bundle max-faultlogs', flags: 'apply' },
   'scaffold preview': { about: '预览新工程脚手架参数，不创建工程', values: 'name target api bundle device-type' },
   'config show': { about: '显示当前工程 Agent 配置（脱敏）' },
   'config update': { about: '预览并审批配置更新', values: 'input revision', flags: 'apply' },

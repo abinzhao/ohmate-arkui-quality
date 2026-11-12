@@ -26,6 +26,8 @@ export interface Finding {
   applicableVersions: string; suggestion: string; suggestionEn?: string;
   fixCapability: 'none' | 'manual' | 'safe-local' | 'planned-cross-file';
   status: 'open'; fixPlan?: FixPlan; compliance?: FindingCompliance;
+  /** 规则来源；用于把 skill 依据保留到报告和 SARIF，不参与运行时加载。 */
+  ruleSource?: { skill: string; path: string; section: string; hash?: string };
 }
 export interface Evidence {
   id: string; source: string; sourceVersion: string; inputHash: string;

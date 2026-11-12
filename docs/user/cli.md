@@ -92,6 +92,7 @@ quallens fix revert --project "/path/to/project" --file "entry/src/main/ets/page
 ```sh
 quallens analyze --kind crash --input "/path/to/faultlog.txt"
 quallens analyze --kind crash --input "/path/to/faultlog.txt" --no-model
+quallens crash collect --device emulator-5554 --bundle com.example.app --max-faultlogs 4
 quallens analyze --kind diagnostics --input "/path/to/log.txt"
 quallens analyze --kind build --input "/path/to/build.log"
 ```
@@ -172,6 +173,8 @@ quallens logs --device "<设备ID>" --bundle "com.example.app"
 ```
 
 只接受已连接设备或已有模拟器实例。日志默认最近 60 秒、最多 200 条；上限 2000 条 / 256 KiB；`follow` 最多 300 秒。空日志不证明没有故障。
+
+`quallens crash collect --device "<设备ID>" --bundle "com.example.app"` 使用固定 hdc 命令读取 `/data/log/faultlog/faultlogger/`，采集最多 4 份匹配 faultlog、最近 hilog、设备型号/API 版本和 bundle dump，写入工程 `.quallens/crash/<时间戳>/capture.json`，再对最新 faultlog 生成复现报告。设备缺失、权限不足或日志为空返回 `incomplete`；不执行用户提供的 shell，不伪造采集成功。
 
 ### 5.10 报告与 Agent
 

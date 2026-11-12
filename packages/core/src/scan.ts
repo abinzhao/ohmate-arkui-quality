@@ -23,7 +23,7 @@ const components = new Set(['Column', 'Row', 'Stack', 'Flex', 'Text', 'Button', 
   'Grid', 'GridItem', 'Scroll', 'Swiper', 'Tabs', 'TabContent', 'Navigation', 'NavDestination',
   'TextInput', 'TextArea', 'Toggle', 'Checkbox', 'Progress', 'LoadingProgress', 'Blank', 'Divider', 'Select', 'Slider']);
 const reactive = new Set(['State', 'Local', 'Param', 'Prop', 'Link', 'ObjectLink', 'Provide', 'Consume']);
-export const RULE_VERSION = '0.6.0';
+export const RULE_VERSION = '0.8.0';
 const englishRules: Record<string, [string, string]> = {
   'ARKUI-NESTING-DEPTH': ['Component nesting exceeds the configured review depth.',
     'Review layout responsibilities and reusable boundaries; static nesting does not prove runtime jank.'],
@@ -73,7 +73,7 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
   try { parser = discoverParser(input.parserPath); }
   catch (e) {
     run.status = 'incomplete'; run.missing.push(String(e));
-    for (const id of ['nesting', 'state-granularity', 'common-attributes', 'page-performance', 'component-spec'] as const)
+    for (const id of ['arkts-contract', 'nesting', 'state-granularity', 'common-attributes', 'page-performance', 'component-spec'] as const)
       quality.missing(id, '缺少 ETS 解析器', 'ETS parser is unavailable');
     return finish();
   }
@@ -126,7 +126,7 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
     const evidenceId = `source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`;
     if (file.parseDiagnostics.length) {
       run.status = 'incomplete';
-      for (const id of ['nesting', 'state-granularity', 'common-attributes', 'page-performance', 'component-spec'] as const)
+      for (const id of ['arkts-contract', 'nesting', 'state-granularity', 'common-attributes', 'page-performance', 'component-spec'] as const)
         quality.missing(id, `${snapshot.file}: 语法无效，未完成 AST 分析`, `${snapshot.file}: Invalid syntax prevented AST analysis`);
       for (const diagnostic of file.parseDiagnostics) run.errors.push(`${snapshot.file}:${diagnostic.start}: ${typeof diagnostic.messageText === 'string' ? diagnostic.messageText : JSON.stringify(diagnostic.messageText)}`);
     } else {

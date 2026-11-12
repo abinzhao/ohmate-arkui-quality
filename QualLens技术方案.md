@@ -16,7 +16,7 @@
 
 ### ArkUI 性能风险静态扫描
 
-`executeTask('scan')` 使用真实 ETS AST 和工程 SDK 的 `ets/component/*.d.ts` 声明，输出 `nesting`、`state-granularity`、`common-attributes`、`page-performance`、`component-spec` 五个维度。静态风险目录当前 35 条，覆盖嵌套深度与构建复杂度、状态自赋值/浅复制/扇出/渲染中写入、通用属性不支持、列表懒加载与索引跳转、图片解码、动画布局与动画生命周期、定时器/Emitter 泄漏及 OHPM 依赖风险。
+`executeTask('scan')` 使用真实 ETS AST 和工程 SDK 的 `ets/component/*.d.ts` 声明，输出 `arkts-contract`、`nesting`、`state-granularity`、`common-attributes`、`page-performance`、`component-spec` 六个维度。静态风险目录当前 68 条，覆盖 ArkTS 语法契约、嵌套深度与构建复杂度、状态自赋值/浅复制/扇出/渲染中写入、通用属性不支持、渲染控制、列表/滚动容器约束、组件复用、图片解码、动画布局与动画生命周期、定时器/Emitter 泄漏及 OHPM 依赖风险。
 
 工程扫描的模块范围由 `packages/core/src/module-scope.ts` 统一解析：以根 `build-profile.json5` 的 `modules[].srcPath` 和真实 `module.json5.type` 为事实源，从当前产品 `entry` 沿本地 `file:` 依赖（支持 `parameterFile`/`@param:` 解引用）遍历 HAR，纳入模块根 `Index.ets`，并记录被排除模块与未解析依赖。默认 `product` 模式不扫描未进入当前产品链的 fixture、validation、测试或生成示例；官方 `products/features/common` 三层架构不依赖固定目录名。IDE、CLI/Agent 与 Hvigor 共用同一范围结果和 `moduleScopeHash`。
 
@@ -50,9 +50,9 @@ Debug Kit 的 `SystemFaultCollector` 监听 HiAppEvent `APP_CRASH`，采集崩�
 
 IDE/CLI 的 Crash 链路先解析日志事实和 Freeze/JsError/NativeCrash 分类，再用确定性规则匹配候选；配置模型时模型只能在候选和证据内选择 Top1，`top1Source` 区分规则与模型。报告输出日志事实、崩溃前时间线、知识候选、Top1/备选、修复建议和验证方法，缺失项不由模型补造。AI 根因分析在无凭据时按规则完成；检测到 `DEEPSEEK_API_KEY` 或钥匙串凭据时默认启用 `deepseek-flash`，也可用 `QUALLENS_AI_DEFAULT` 显式开关。
 
-故障知识库 schema 为 `quallens.fault-rules/1.0`，版本 1.1.0。当前共 141 条：54 条直接机制、29 条信号分类、35 条静态风险和 23 条人工定位；每条含触发条件（崩溃机制规则额外列出必要字段与排除限制）、根因、定位、修复、复现步骤、影响范围、代码或日志特征、适用版本、严重级别、参考来源和样例。复现步骤与影响范围只收录官方原文明确给出的内容，空数组表示官方未提供。Hvigor 任务 `quallensFaultRules` 导出 `.quallens/reports/fault-rules.json` 与同源 `fault-rules.md`；IDE、CLI、Agent 通过 `knowledge.rules` 读取同一目录 hash。工程根 `quallens.fault-rules.json` 可追加最多 100 条 `TEAM-*` 人工定位规则，不能覆盖内置规则。
+故障知识库 schema 为 `quallens.fault-rules/1.0`，版本 1.2.0。当前共 144 条：54 条直接机制、30 条信号分类、2 条故障分类、35 条静态风险和 23 条人工定位；每条含触发条件（崩溃机制规则额外列出必要字段与排除限制）、根因、定位、修复、复现步骤、影响范围、代码或日志特征、适用版本、严重级别、参考来源和样例。复现步骤与影响范围只收录官方原文明确给出的内容，空数组表示官方未提供。Hvigor 任务 `quallensFaultRules` 导出 `.quallens/reports/fault-rules.json` 与同源 `fault-rules.md`；IDE、CLI、Agent 通过 `knowledge.rules` 读取同一目录 hash。工程根 `quallens.fault-rules.json` 可追加最多 100 条 `TEAM-*` 人工定位规则，不能覆盖内置规则。
 
-`crash.analyze` 已输出结构化“复现报告”，固定包含环境、构建、会话、触发路径、预期、实际、证据、下一步八字段，`reproduction` 与 `environment` 进入输入身份。存在 `DEEPSEEK_API_KEY` 或钥匙串凭据时默认使用 `deepseek-flash`，无凭据保持规则首选；模型失败不得把规则备用项计为模型完成。剩余差距：知识库真实日志样例覆盖不足；API20 运行与外部人工独立复核未完成。上述差距在验收报告中逐项标记，不因实现存在而视为通过。
+`crash.analyze` 已输出结构化“复现报告”，固定包含环境、构建、会话、触发路径、预期、实际、证据、下一步八字段，并补充前置条件、步骤、置信度、采集来源、证据引用和缺失项；`reproduction` 与 `environment` 进入输入身份。CLI/Agent 新增 `crash collect`，使用固定 hdc 命令采集 faultlog、hilog、设备与构建信息，输出 `capture.json` 后再进入同一分析链路。Debug Kit 问题包新增 `context.json`，记录页面/导航栈、配置版本、最近操作和内存样本；Debug 构建可选启用 `jsLeakWatcher`，API21+ 可用 `FaultLogExtensionAbility` 延迟接收崩溃/冻屏事件。存在 `DEEPSEEK_API_KEY` 或钥匙串凭据时默认使用 `deepseek-flash`，无凭据保持规则首选；模型失败不得把规则备用项计为模型完成。剩余差距：知识库真实日志样例覆盖不足；API20 运行与外部人工独立复核未完成。上述差距在验收报告中逐项标记，不因实现存在而视为通过。
 
 ## 模块与依赖
 

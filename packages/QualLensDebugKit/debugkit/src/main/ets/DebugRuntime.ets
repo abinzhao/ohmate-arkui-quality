@@ -15,6 +15,7 @@ import { ComponentInspector, ComponentRecord } from './ComponentInspector';
 import { WindowProbe } from './WindowProbe';
 import { WebDebug, WebResourceSample } from './WebDebug';
 import { IssueExport } from './IssueExport';
+import { LeakWatch } from './LeakWatch';
 import { RuntimeLifecycle, RuntimeWork } from './RuntimeLifecycle';
 import { attachConsole } from './ConsoleHook';
 import { PanelExtensionRegistry, ExtensionDataSources } from './PanelExtensions';
@@ -144,7 +145,8 @@ export class DebugRuntime {
     // HiDebug writes to application files, whereas the journal belongs to this HAP's files.
     const heapFilesDir: string = context.getApplicationContext().filesDir;
     this.performance = new PerformanceMonitor(new SystemPerformanceAdapter(heapFilesDir, options.scope), this.events);
-    this.faults = new SystemFaultCollector(this.journal, this.files, this.events, this.identity);
+    this.faults = new SystemFaultCollector(this.journal, this.files, this.events, this.identity,
+      context.cacheDir + '/quallens-fault.json');
     this.web = new WebDebug(context, this.events, this.network.rules,
       (sample: WebResourceSample) => this.network.ingestWebResource(sample.url, sample.method, sample.status,
         sample.durationMs, sample.bytes));
@@ -183,6 +185,10 @@ export class DebugRuntime {
       async (): Promise<void> => { await this.faults.stop(); }, async (): Promise<void> => {}));
     this.lifecycle.register(new RuntimeCallbacks('performance', async (): Promise<void> => { this.performance.setActive(true); },
       async (): Promise<void> => { this.performance.setActive(false); }, async (): Promise<void> => { this.performance.dispose(); }));
+    this.lifecycle.register(new RuntimeCallbacks('leaks', async (): Promise<void> => {
+      const status: string = LeakWatch.start((files: string[]) => this.events.record('leak-watch', files.join(',')));
+      if (status !== 'active') { this.events.log('info', 'leak-watch', status); }
+    }, async (): Promise<void> => { LeakWatch.stop(); }, async (): Promise<void> => { LeakWatch.stop(); }));
     this.lifecycle.register(new RuntimeCallbacks('web', async (): Promise<void> => { await this.web.setActive(true); },
       async (): Promise<void> => { await this.web.setActive(false); }, async (): Promise<void> => { await this.web.dispose(); }));
     this.lifecycle.register(new RuntimeCallbacks('plugins', async (): Promise<void> => { await this.plugins.setActive(true); },

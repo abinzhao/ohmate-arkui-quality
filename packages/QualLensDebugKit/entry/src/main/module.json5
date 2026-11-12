@@ -60,6 +60,12 @@
             "resource": "$profile:form_config"
           }
         ],
+      },
+      {
+        "name": "FaultLogReceiver",
+        "srcEntry": "./ets/faultlog/FaultLogReceiver.ets",
+        "type": "faultLog",
+        "exported": false
       }
     ]
   }

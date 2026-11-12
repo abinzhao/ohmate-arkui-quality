@@ -1,6 +1,6 @@
 export interface FaultRule {
   id: string; title: string; domain: 'performance' | 'crash' | 'quality';
-  classification: 'mechanism' | 'signal' | 'static-risk' | 'procedure';
+  classification: 'mechanism' | 'signal' | 'fault-classification' | 'static-risk' | 'procedure';
   detector: string | null; tags: string[];
   phenomenon: string; triggerConditions: string[]; rootCause: string; locate: string[]; fix: string[];
   /** Official reproduction/construction steps. Empty means the official source does not provide them. */

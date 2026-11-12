@@ -2,13 +2,20 @@ import { fileIo } from '@kit.CoreFileKit';
 import { IssueArchive, IssueFile, ImportedIssue } from './IssueArchive';
 import { SystemArchiveCodec } from './PlatformArchive';
 import { SandboxFiles } from './PlatformStorage';
-import { SessionJournal } from './SessionJournal';
+import { SessionJournal, SessionRecord } from './SessionJournal';
 import { EventStore } from './EventStore';
 import { Network } from './Network';
-import { PerformanceMonitor, CaptureRecord } from './Performance';
+import { PerformanceMonitor, CaptureRecord, PerformanceSample } from './Performance';
 import { SystemFaultCollector } from './PlatformDiagnostics';
 import { RuntimeInfoSnapshot } from './RuntimeInfo';
 import { errorText, validId } from './RuntimeTypes';
+
+
+interface ContextAction { timestamp: number; kind: string; module: string; page: string; windowId: string;
+  configVersion: number; text: string }
+interface CrashContext { schemaVersion: number; session: string; build: string; page: string;
+  navigationStack: string[]; configVersion: number; memory: PerformanceSample[]; thermal: string;
+  lastActions: ContextAction[]; missing: string[] }
 
 export class IssueExport {
   private files: SandboxFiles;
@@ -60,6 +67,7 @@ export class IssueExport {
       }
       attachments.push(this.text('crashes.json', JSON.stringify(crash ? [crash] :
         faults.list().filter((item) => item.session === session.identity.session))));
+      attachments.push(this.text('context.json', JSON.stringify(this.context(session, events, performance, info))));
       if (session.stats.overwritten || session.stats.dropped) { missing.push('轨迹受容量或时间窗限制，见session.stats'); }
       if (session.flushedAt - session.identity.startedAt < 60000) { missing.push('会话不足60秒'); }
       const result = await this.archive.create(session, attachments, missing);
@@ -69,6 +77,35 @@ export class IssueExport {
     } finally { this.busy = false; }
   }
   private text(name: string, text: string): IssueFile { return { name: name, data: this.codec.encode(text) }; }
+  /** Bounded crash context: observed page/config/memory only; absent fields stay missing. */
+  private context(session: SessionRecord, events: EventStore, performance: PerformanceMonitor,
+    info: RuntimeInfoSnapshot): CrashContext {
+    const timeline = session.events.slice(-200);
+    const pages: string[] = [];
+    timeline.forEach((event) => { if (event.kind === 'page' && event.page && pages[pages.length - 1] !== event.page) {
+      pages.push(event.page);
+    } });
+    const samples = performance.samples().slice(-3);
+    const missing: string[] = info.missing.slice();
+    if (!pages.length) { missing.push('页面/导航上下文缺失'); }
+    if (!samples.length) { missing.push('内存/性能上下文缺失'); }
+    missing.push('热状态未采集');
+    return {
+      schemaVersion: 2,
+      session: session.identity.session,
+      build: session.identity.build,
+      page: pages.length ? pages[pages.length - 1] : '',
+      navigationStack: pages.slice(-8),
+      configVersion: timeline.length ? timeline[timeline.length - 1].configVersion : 0,
+      memory: samples,
+      thermal: 'missing',
+      lastActions: timeline.slice(-20).map((event): ContextAction => ({
+        timestamp: event.timestamp, kind: event.kind, module: event.module, page: event.page,
+        windowId: event.windowId, configVersion: event.configVersion, text: event.text.slice(0, 500)
+      })),
+      missing: missing
+    };
+  }
   private async readHeap(capture: CaptureRecord): Promise<Uint8Array> {
     const name = capture.path.slice(this.filesDir.length + 1);
     const prefix = 'quallens-heap-' + this.scope + '-';

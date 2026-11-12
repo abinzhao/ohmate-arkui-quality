@@ -1,4 +1,5 @@
 export { scan, RULE_VERSION, type ScanInput } from './scan.js';
+export { qualityRuleSource, qualityRuleSources, type QualityRuleSource } from './quality-rule-sources.js';
 export { projectContext, discoverFiles, withinRoot, type ProjectContext } from './context.js';
 export { resolveQualityScope, selectModulePaths, type ModuleScope, type ModuleScopeModule, type ModuleScopeMode,
   type ModuleScopeOptions, type ExcludedModule, type UnresolvedDependency, type ModuleDependencyEdge } from './module-scope.js';

@@ -1,5 +1,13 @@
 # 变更记录
 
+## Unreleased - HarmonyOS Skill 能力融合
+
+- 新增 `arkts-contract` 扫描维度与规则来源元数据；Finding/SARIF 保留 skill 路径和章节，不在运行时读取外部 skill 目录。
+- 静态规则扩展到 68 条，新增 ArkTS 语法契约、ForEach/LazyForEach/Repeat、List/Grid/WaterFlow 子组件约束、@Param 写入、组件复用、同步图片加载、watcher/HiTrace/生命周期和废弃属性检查。
+- 新增 `crash collect` CLI/Agent 工具：固定 hdc 命令采集 faultlog、hilog、设备和构建信息，生成 `capture.json` 并进入复现分析；复现报告新增前置条件、步骤、置信度、采集来源和证据引用。
+- Debug Kit 问题包新增 `context.json`（页面/导航栈、配置版本、最近操作、内存样本）；Debug 构建启用 `jsLeakWatcher`，API21+ 新增 `FaultLogExtensionAbility` 延迟故障接收。
+- Crash 支持 Freeze 候选；模型可选输出责任域、缺失证据和验证建议；FD 分析提示 20000 句柄审查阈值。
+
 ## Unreleased - 设计审阅、对话式 UI 设计、发布素材与运行时设计证据
 
 - 设置页移除工具页签，收敛为常规/模型/记忆/规则；运行环境诊断移至首页弹窗，构建模式与 Debug Kit 请求移至运行与调试，并压缩模型、记忆和规则页的冗余内容。

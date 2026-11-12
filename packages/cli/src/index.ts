@@ -162,6 +162,10 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
   if (command.name === 'device list' || command.name === 'emulator list') return call(command.name.replace(' ', '.'));
   if (command.name === 'emulator start' || command.name === 'emulator stop')
     return call(command.name.replace(' ', '.'), { name: required(command, 'name') });
+  if (command.name === 'crash collect') return call('crash.collect', {
+    device: required(command, 'device'), bundleName: required(command, 'bundle'),
+    ...(o['max-faultlogs'] !== undefined ? { maxFaultLogs: integer(command, 'max-faultlogs', 1, 8, 4) } : {})
+  });
   if (command.name === 'logs') {
     if (o.level !== undefined && !['D', 'I', 'W', 'E', 'F'].includes(String(o.level)))
       throw Error('CLI_ARGUMENT: --level 仅支持 D/I/W/E/F');

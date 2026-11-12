@@ -8,14 +8,14 @@
 
 | 能力 | 当前范围 |
 |---|---|
-| ArkTS / ArkUI 检查 | 使用真实 ETS AST、SDK 声明和工程上下文；5 个维度、35 条规则，提供问题位置、依据和人工处置建议 |
+| ArkTS / ArkUI 检查 | 使用真实 ETS AST、SDK 声明和工程上下文；6 个维度、68 条规则，提供问题位置、依据和人工处置建议 |
 | 组件/方法文档与示例 | 生成 HTML、Markdown、JSON 和多页静态站，公共组件示例经真实编译验证 |
 | 设计审阅 | 从真实工程读取页面、组件、主题和资源，输出配色、Token、页面与设计发现报告 |
 | UI 设计 | 通过 `/design` 对话输入需求，支持多设备、单页/整套页面，生成可预览、可导出 HTML/Markdown 说明文档的 HarmonyOS 风格 UI |
 | 故障分析 | 提取 JS、Native、Freeze 日志事实，关联规则和源码；证据不足时明确返回不完整，不编造结论 |
 | 深度分析 | SourceMap 还原、Freeze 等待链、FD 存量与申请热点、Heap 聚类/版本比较、hitrace 帧耗时 |
 | 质量治理 | 变更影响、测试、隐私、包体、依赖、无障碍、资源生命周期和功耗八类只读分析 |
-| 离线知识 | 内置去重资料与 141 条故障规则，支持来源检索、按行读取和正文哈希校验 |
+| 离线知识 | 内置去重资料与 144 条故障规则，支持来源检索、按行读取和正文哈希校验 |
 | 发布素材 | 从真机截图和品牌文案生成 AppGallery 或宣传海报，输出 SVG/HTML/PNG、规格校验和 manifest |
 | Debug Kit | 应用内查看环境与开关、Mock 规则、网络、日志、存储、ArkWeb、组件树、性能、内存和设计证据 |
 | 统一任务合同 | IDE、CLI 与诊断共用 `TaskSpec` 与 `TaskReport`，统一执行状态、覆盖、发现、证据与缺口 |
@@ -89,6 +89,7 @@ quallens environment check
 quallens scan --project "/path/to/project"
 quallens diagnose --project "/path/to/project"
 quallens analyze --kind crash --input "/path/to/faultlog.txt"
+quallens crash collect --device emulator-5554 --bundle com.example.app
 quallens docs search "ArkUI 状态管理"
 quallens appgallery check --project "/path/to/project"
 quallens appgallery rules
@@ -100,7 +101,7 @@ quallens assets kit --project "/path/to/project" --logo brand/logo.png --output 
 | 命令组 | 用途 |
 |---|---|
 | `doctor`、`environment check/install` | 工具诊断与依赖安装 |
-| `scan`、`analyze`、`diagnose` | 代码检查、日志分析、无模型统一诊断 |
+| `scan`、`analyze`、`diagnose`、`crash collect` | 代码检查、日志分析、无模型统一诊断、设备 faultlog/hilog 采集 |
 | `appgallery check/rules/rule` | 本地上架预检、规则来源与人工清单；`--ai` 仅使用活动模型 |
 | `design preview` | UI、主题、配色、组件与无障碍设计审阅报告；不需要模型 |
 | `assets poster/kit/validate` | AppGallery、宣传海报或品牌素材、规格校验和 manifest；PNG 支持 sips/rsvg-convert/Edge/Chrome |
@@ -212,7 +213,7 @@ quallens govern dependencies
 | 能力 | 预期交付 | 当前实现与边界 |
 |---|---|---|
 | 检查代码 | 当前产品 `entry` 与依赖链 HAR，兼容官方 `products/features/common`；排除 fixture、validation、测试和生成示例 | 共享范围解析器已接入 IDE/CLI/Hvigor；Hvigor 实测 `entry + debugkit`，72 个文件、50 条产品代码发现，fixture/validation/生成示例为 0；独立复核和真实用户工程覆盖仍待补 |
-| 分析故障 | 日志事实、规则候选、可选 AI 根因、八字段复现报告与故障知识库 | 141 条故障规则；自建 Crash 集 Top1 14/14；无模型仍可用规则分析；外部人工复核、真实日志覆盖仍待补 |
+| 分析故障 | 日志事实、规则候选、可选 AI 根因、八字段复现报告与故障知识库 | 144 条故障规则；自建 Crash 集 Top1 14/14；无模型仍可用规则分析；外部人工复核、真实日志覆盖仍待补 |
 | 组件/方法文档与示例 | 公共组件/方法文档、示例生成、真实编译与离线站点 | HTML/Markdown/JSON/站点同源；28 个安全示例真实编译 0 失败，2 个非公共项 unsupported；用户工程覆盖仍待扩大 |
 | 设计审阅 | UI、主题、配色、Token、页面组件与设计发现报告 | 从当前产品入口读取页面、组件与资源；输出 HTML/Markdown/JSON；真机、读屏、对比度和 ATS 仍需独立验收 |
 | UI 设计 | 对话式需求模板、配色/主题/风格、多设备、单页/整套页面、HTML 预览与 HTML/Markdown 说明文档 | 项目内置 HarmonyOS 设计系统驱动固定渲染器；模型只输出结构化规格；不替代真机验收 |

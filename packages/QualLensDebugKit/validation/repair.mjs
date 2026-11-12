@@ -112,10 +112,11 @@ MemAvailable: 500000 kB`;
   const run = await crash({ projectRoot: 'packages/QualLensDebugKit', text: log,
     modelTransport: { identity: { endpoint: 'unused', model: 'unused' }, complete() { throw Error('MUST_NOT_CALL'); } } });
   assert.equal(run.data.facts.family, 'freeze');
-  assert.equal(run.data.diagnosisScope, 'undetermined');
-  assert.equal(run.data.ai.status, 'refused');
+  assert.equal(run.data.diagnosisScope, 'fault-classification');
+  assert.equal(run.data.ai.status, 'failed');
   assert.equal(run.status, 'incomplete');
-  assert.equal(run.data.candidates.length, 0);
+  assert.equal(run.data.candidates.length, 1);
+  assert.equal(run.data.top1.pattern.id, 'FREEZE-BUSINESS-THREAD');
   const absent = core.parseFreeze(log.replace('TID: 123\n', ''));
   assert.equal(absent.targetTid, undefined);
   assert.equal(absent.stacks.some(s => s.target), false);
@@ -315,6 +316,12 @@ test('Native near-null evidence is a hypothesis; memcpy signal cannot establish 
   const generic = await crash({ projectRoot: '.', text: native('@12345678'), modelTransport: transport() });
   assert.equal(generic.data.top1.pattern.id, 'NATIVE-SEGV_MAPERR');
   assert.ok(!generic.data.candidates.some(c => /OVER/.test(c.pattern.id)));
+});
+test('generic SIGABRT yields a candidate without inventing an abort reason', async () => {
+  const text = 'Reason:Signal:SIGABRT(SI_TKILL)@0x1234\nFault thread info:\n#00 pc 0001 libc.so(abort+20)';
+  const result = await crash({ projectRoot: '.', text });
+  assert.equal(result.data.top1?.pattern.id, 'NATIVE-SIGABRT');
+  assert.match(result.data.top1.pattern.cause, /可能|需要/);
 });
 test('all existing pattern positives remain matched and negatives excluded', () => {
   for (const p of PATTERNS) {

@@ -39,6 +39,8 @@
     "test:visual-golden": "pnpm preflight && node packages/QualLensDebugKit/validation/run.mjs visual-golden.mjs",
     "test:device": "pnpm preflight && node packages/QualLensDebugKit/validation/device.mjs",
     "knowledge:import": "pnpm preflight && node scripts/knowledge-sources.mjs --import-sources",
+    "skill:pack": "pnpm preflight && node scripts/skill-pack.mjs",
+    "skill:check": "pnpm preflight && node scripts/skill-pack.mjs --check",
     "knowledge:import-appgallery": "pnpm preflight && node scripts/import-appgallery.mjs",
     "heavy:import": "pnpm preflight && node scripts/vendor-heavy.mjs",
     "build:node": "pnpm preflight && node scripts/build.mjs",

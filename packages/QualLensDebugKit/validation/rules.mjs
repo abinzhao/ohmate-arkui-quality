@@ -228,3 +228,71 @@ if (exportAt >= 0) {
   console.log(JSON.stringify({ export: path.resolve(output), counts: library.counts, contentHash: library.contentHash,
     artifacts: { 'fault-rules.json': contentHash(json), 'fault-rules.md': contentHash(markdown) } }));
 }
+
+test('ArkTS contract rules detect syntax-level violations and allow legal constructs', async () => {
+  await has('const value: any = 1;', 'ARKTS-NO-ANY-UNKNOWN');
+  await has('const value: string = "x";', 'ARKTS-NO-ANY-UNKNOWN', false);
+  await has('const { a } = obj;', 'ARKTS-NO-DESTRUCTURING');
+  await has('const a = obj.a;', 'ARKTS-NO-DESTRUCTURING', false);
+  await has('const fn = function() { return 1; };', 'ARKTS-NO-FUNC-EXPRESSION');
+  await has('const fn = () => 1;', 'ARKTS-NO-FUNC-EXPRESSION', false);
+  await has('function outer() { function inner() { return 1; } return inner(); }', 'ARKTS-NO-NESTED-FUNC');
+  await has('async function load() { return 1; }', 'ARKTS-ASYNC-RETURN-TYPE');
+  await has('async function load(): Promise<number> { return 1; }', 'ARKTS-ASYNC-RETURN-TYPE', false);
+  await has('class A { static f() { return this; } }', 'ARKTS-STATIC-THIS');
+  await has('class A { f() { return this; } }', 'ARKTS-STATIC-THIS', false);
+  await has('class A { constructor(private x: number) {} }', 'ARKTS-CTOR-PROP-DECL');
+  await has('interface A { [key: string]: number }', 'ARKTS-INDEX-SIGNATURE');
+  await has('type A = B & C;', 'ARKTS-INTERSECTION-TYPE');
+  await has('type A = Pick<B, "x">;', 'ARKTS-UNSUPPORTED-UTILITY-TYPE');
+  await has('@Component struct A { }', 'ARKTS-COMPONENT-BUILD');
+  await has('@Entry struct A { build() {} }', 'ARKTS-ENTRY-DECORATOR');
+});
+
+test('ArkUI extra rules cover rendering, container, Param and watcher contracts', async () => {
+  const fields = '@Local items: string[] = [];';
+  await has(page('ForEach(this.items, (item: string) => { Text(item) })', fields), 'ARKUI-FOREACH-MISSING-KEY');
+  await has(page('ForEach(this.items, (item: string) => { Text(item) }, (item: string) => item)', fields), 'ARKUI-FOREACH-MISSING-KEY', false);
+  await has(page('Scroll() { LazyForEach(this.source, (item: string) => { Text(item) }) }'), 'ARKUI-LAZYFOREACH-IN-SCROLL');
+  await has(page('List() { LazyForEach(this.source, (item: string) => { Text(item) }) }'), 'ARKUI-LAZYFOREACH-IN-SCROLL', false);
+  await has(page('List() { Text("x") }'), 'ARKUI-LIST-CHILD');
+  await has(page('List() { ListItem() { Text("x") } }'), 'ARKUI-LIST-CHILD', false);
+  await has(page('Grid() { Text("x") }'), 'ARKUI-GRID-CHILD');
+  await has(page('Grid() { GridItem() { Text("x") } }'), 'ARKUI-GRID-CHILD', false);
+  await has(page('WaterFlow() { Text("x") }'), 'ARKUI-WATERFLOW-CHILD');
+  await has(page('WaterFlow() { FlowItem() { Text("x") } }'), 'ARKUI-WATERFLOW-CHILD', false);
+  await has('@Component struct Page { build() { Column() { Repeat([1]).each(() => { Text("x") }) } } }', 'ARKUI-REPEAT-V1');
+  await has('@ComponentV2 struct Page { build() { Column() { Repeat([1]).each(() => { Text("x") }) } } }', 'ARKUI-REPEAT-V1', false);
+  await has('@ComponentV2 struct Page { build() { Column() { Repeat([1]).each(() => { Text("x") }).cachedCount(3) } } }', 'ARKUI-REPEAT-CACHED-COUNT');
+  await has('@ComponentV2 struct Page { @Param value: string = ""; build() { Button("x").onClick(() => { this.value = "y"; }) } }', 'ARKUI-PARAM-MUTATION');
+  await has(page('Image("https://example.com/a.png").syncLoad(true)'), 'ARKUI-SYNC-LOAD-IMAGE');
+  await has(page('Image("https://example.com/a.png").syncLoad(false)'), 'ARKUI-SYNC-LOAD-IMAGE', false);
+  await has('import { hiAppEvent } from "@kit.PerformanceAnalysisKit"; @ComponentV2 struct Page { aboutToAppear() { hiAppEvent.addWatcher({ name: "x" }); } build() { Text("x") } }', 'ARKUI-HIAPP-WATCHER-LEAK');
+  await has('import { hiAppEvent } from "@kit.PerformanceAnalysisKit"; @ComponentV2 struct Page { aboutToAppear() { hiAppEvent.addWatcher({ name: "x" }); } aboutToDisappear() { hiAppEvent.removeWatcher(this.watcher); } build() { Text("x") } }', 'ARKUI-HIAPP-WATCHER-LEAK', false);
+  await has(page('Text("x").onTouch((event) => { const x = event.touches[0].screenX; })'), 'ARKUI-DEPRECATED-TOUCH-COORD');
+  await has(page('Text("x").clip(true)'), 'ARKUI-DEPRECATED-CLIP-MASK');
+});
+
+test('skill-derived rules carry source metadata without runtime skill reads', async () => {
+  const run = await inspect('const value: any = 1;');
+  const finding = run.findings.find(f => f.ruleId === 'ARKTS-NO-ANY-UNKNOWN');
+  assert.ok(finding?.ruleSource);
+  assert.equal(finding.ruleSource.skill, 'arkts-grammar-standards');
+  assert.match(finding.ruleSource.path, /quick-rules/);
+  assert.match(finding.ruleSource.hash, /^[a-f0-9]{64}$/);
+  const sources = core.qualityRuleSources();
+  for (const id of ['ARKTS-NO-ANY-UNKNOWN', 'ARKUI-FOREACH-MISSING-KEY', 'ARKUI-LIST-CHILD', 'ARKUI-PARAM-MUTATION',
+    'ARKUI-HIAPP-WATCHER-LEAK'])
+    assert.ok(sources[id], id);
+});
+
+test('performance batch 2 covers lifecycle, monitor, visibility, trace and preventDefault risks', async () => {
+  await has(page('Text("x")', '', 'aboutToAppear() { JSON.parse("{}"); }'), 'ARKUI-STARTUP-SYNC-WORK');
+  await has(page('Text("x")', '', 'aboutToReuse(params: Record<string, Object>) { JSON.stringify(params); }'), 'ARKUI-REUSE-HEAVY-WORK');
+  await has(page('Text("x")', '@Local value: string = "";', '@Monitor("value") onValue() { JSON.parse("{}"); }'), 'ARKUI-MONITOR-SYNC-WORK');
+  await has(page('List() { ListItem() { Text("x").onVisibleAreaChange([0.0, 1.0], (visible: boolean) => {}) } }'), 'ARKUI-ONVISIBLE-LIST');
+  await has('import { hiTraceChain } from "@kit.PerformanceAnalysisKit"; @ComponentV2 struct Page { aboutToAppear() { hiTraceChain.begin("x"); } build() { Text("x") } }', 'ARKUI-HITRACE-UNPAIRED');
+  await has('import { hiTraceChain } from "@kit.PerformanceAnalysisKit"; @ComponentV2 struct Page { aboutToAppear() { const id = hiTraceChain.begin("x"); hiTraceChain.end(id); } build() { Text("x") } }', 'ARKUI-HITRACE-UNPAIRED', false);
+  await has(page('Text("x").onClick((event) => { event.preventDefault(); })'), 'ARKUI-PREVENTDEFAULT-UNSUPPORTED');
+  await has(page('Hyperlink("https://example.com").onClick((event) => { event.preventDefault(); })'), 'ARKUI-PREVENTDEFAULT-UNSUPPORTED', false);
+});

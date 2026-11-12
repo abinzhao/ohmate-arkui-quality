@@ -67,7 +67,7 @@ test('real stdio Bridge2 shares config revisions and rejects forged operations',
     assert.equal(catalog.payload.total, 1);
     const rules = await send('knowledge-rules', { operation: 'knowledge.rules', offset: 0, limit: 5 });
     assert.equal(rules.messageType, 'result');
-    assert.equal(rules.payload.total, 141);
+    assert.equal(rules.payload.total, 144);
     const rule = rules.payload.items[0];
     const ruleBody = await send('knowledge-rule-read', { operation: 'knowledge.rules', id: rule.id, sourceHash: rule.sourceHash });
     assert.equal(ruleBody.messageType, 'result');

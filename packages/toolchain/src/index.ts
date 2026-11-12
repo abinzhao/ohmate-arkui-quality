@@ -6,3 +6,4 @@ export * from './commands/docs.js';
 export * from './commands/scaffold.js';
 export * from './environment.js';
 export { HeavyAnalysis, heavyOperations, type HeavyOperation } from './heavy.js';
+export * from './commands/crash.js';

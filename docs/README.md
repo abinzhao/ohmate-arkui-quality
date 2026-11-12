@@ -6,6 +6,7 @@
 | [README.en.md](../README.en.md) | English readers | English overview and quick start |
 | [架构说明](architecture.md) | 评审者、贡献者 | 目录、模块职责、依赖方向、任务数据流、扩展点 |
 | [设计原则](design.md) | 产品、设计、开发 | 设计理念、取舍、体验原则、非目标 |
+| [Skill 能力融合](design/skill-fusion.md) | 维护者、评审者 | 精选 HarmonyOS skill 到静态检查、Crash 采集与 AI 诊断的映射和阶段 |
 | [快速开始](quickstart.md) | 评审者 | 10 分钟无设备验证路径与环境边界 |
 | [性能与稳定性](performance.md) | 开发、测试 | 冒烟基准、大工程基准协议、稳定性缺口 |
 | [用户文档](user/README.md) | 最终用户 | IDE 插件、CLI、Debug Kit HAR 操作 |

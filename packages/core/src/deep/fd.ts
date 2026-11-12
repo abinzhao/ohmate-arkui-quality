@@ -117,10 +117,12 @@ export function analyzeFd(text: string, baseline?: string) {
     if (resource.bytes !== group.uniqueBytes) group.uniqueBytes = null;
     group.lines.push(resource.line); groups.set(key, group);
   }
+  const threshold = current.total !== undefined && current.total > 20000 ? '应用进程内句柄总数超过 20000' : undefined;
   return { status: missing.length ? 'incomplete' as const : 'completed' as const, missing: [...new Set(missing)], ...current,
-    hotspots, growth, resourceGroups: [...groups.values()],
+    hotspots, growth, resourceGroups: [...groups.values()], threshold,
     diagnosis: { type: top?.[0] ?? 'unknown', leakProven: false, level1: '句柄占用',
-      level2: growth && growth.totalDelta > 0 ? '同进程存量增长' : '单次存量分布', level3: top?.[0] ?? 'unknown' },
+      level2: threshold ?? (growth && growth.totalDelta > 0 ? '同进程存量增长' : '单次存量分布'),
+      level3: top?.[0] ?? 'unknown' },
     summary: `主要句柄类型：${top?.[0] ?? '未知'}${growth ? `，净变化 ${growth.totalDelta}` : ''}`,
-    notes: ['FdTrack num 为采样窗口内申请次数，包含已关闭 FD；不能直接作为泄漏数量。', '同 PID/进程名不能排除进程重启复用；增长与申请热点仍需释放路径复核。', '专项明细可能包含整机进程，未明确关联的记录仅作上下文。'] };
+    notes: ['FdTrack num 为采样窗口内申请次数，包含已关闭 FD；不能直接作为泄漏数量。', '同 PID/进程名不能排除进程重启复用；增长与申请热点仍需释放路径复核。', '专项明细可能包含整机进程，未明确关联的记录仅作上下文。', '20000/25000 为 hmos-fdleak-analysis 的审查阈值；单次超限不单独证明泄漏，仍需增长、释放路径和申请栈证据。'] };
 }

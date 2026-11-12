@@ -9,8 +9,8 @@ export interface CrashFacts {
   timeline: { at: string; event: string }[];
 }
 export interface FaultPattern {
-  id: string; mechanism: string; family: 'js' | 'native'; name: string; version: string;
-  classification: 'mechanism' | 'signal';
+  id: string; mechanism: string; family: 'js' | 'native' | 'freeze'; name: string; version: string;
+  classification: 'mechanism' | 'signal' | 'fault-classification';
   acceptedErrorNames?: string[];
   trigger: { errorName?: string; message?: string; signal?: string; signalCode?: string;
     fatalMessage?: string; detector?: string; detectorMessage?: string; frame?: string; nativeHint?: string };
@@ -26,6 +26,8 @@ const GWP_SOURCE = { name: 'Huawei Reliability Technology Lab · hmos-cppcrash-a
   version: '2026-10-29 source snapshot', contentHash: '8d582aa9ffafbcaf3bba453285958b0bede247a9c35b3b708a6d766f2aa0ee38' };
 const RUNTIME_SOURCE = { name: 'Huawei Reliability Technology Lab · hmos-cppcrash-analysis/jsruntime.md',
   version: '2026-10-29 source snapshot', contentHash: '6b7c6847bf96cdaf4d1fdfa9bcc7ca7525a99a4096e658fa770e0032310cf0d2' };
+const FREEZE_SOURCE = { name: 'Huawei Reliability Technology Lab · hmos-appfreeze-analysis/fault-mode-library.md',
+  version: '1.4.0', contentHash: 'b288c62fc86aba9696d6011748ba70eb5eb0cce7733f5d74417896e504047d89' };
 const JS_CASE_SOURCE = { name: 'Huawei · bpta-scenario-stability-jscrash',
   version: '2026-11-02 official snapshot', contentHash: '24b8ee13422af9f4d3853709d3b1dc69c512840e7fe199191445dd7c0c10efaf' };
 // 每行一个可区分的失败机制；null/undefined 两种空值读取合并为同一模式，避免凑数。
@@ -200,7 +202,45 @@ export const PATTERNS: FaultPattern[] = [
     source: { ...NATIVE_SOURCE, section: `${signal}/${signalCode}` },
     positive: { family: 'native' as const, signal, signalCode, frames: [{ raw: '#00 pc 000000 libexample.so' }], timeline: [] },
     negative: { family: 'native' as const, signal, signalCode: 'SI_UNKNOWN', frames: [{ raw: '#00 pc 000000 libexample.so' }], timeline: [] }
-  }))
+  })),
+  {
+    id: 'NATIVE-SIGABRT', mechanism: 'signal/SIGABRT', family: 'native', classification: 'signal',
+    name: '进程主动终止（SIGABRT）', version: 'HarmonyOS Native faultlog; SIGABRT',
+    trigger: { signal: 'SIGABRT' }, required: ['signal', 'frames'],
+    exclusions: ['没有 LastFatalMessage 不能确定 abort 原因', '仅模块名不能确定责任方', '需要结合调用栈和现场日志'],
+    cause: '进程收到 SIGABRT 或被主动终止；可能是 assert、未捕获 C++ 异常、运行时 fatal 或检测器报告',
+    fix: '保留 LastFatalMessage 和完整调用栈，核对 assert/abort、未捕获异常和运行时检测器；修复后复跑相同路径',
+    verify: '用匹配 BuildId 的符号复核 abort 调用链，复跑相同输入并确认不再产生同类 faultlog',
+    source: { ...NATIVE_SOURCE, section: 'SIGABRT / 进程主动终止' },
+    positive: { family: 'native', signal: 'SIGABRT', frames: [{ raw: '#00 pc 0001 libc.so(abort+20)' }], timeline: [] },
+    negative: { family: 'native', signal: 'SIGSEGV', frames: [{ raw: '#00 pc 0001 libc.so(abort+20)' }], timeline: [] }
+  },
+  {
+    id: 'FREEZE-THREAD-BLOCK', mechanism: 'freeze/main-thread-block', family: 'freeze', classification: 'fault-classification',
+    name: '主线程阻塞或繁忙', version: 'HarmonyOS AppFreeze; 需要 3s/6s 栈与同时间采样',
+    trigger: { message: '^(?:THREAD_BLOCK_6S|APP_INPUT_BLOCK|INPUT_BLOCK|LIFECYCLE_TIMEOUT)$' },
+    required: ['message', 'frames'],
+    exclusions: ['只有单次栈不能区分阻塞与繁忙', '缺少目标线程 TID 或故障时间', '整机低内存/高负载/热限频未排除'],
+    cause: '主线程在故障窗口内未完成事件处理；需要比较 3s/6s 栈、采样占比、等锁/IO/Binder/FFRT/libuv 等待点和整机资源',
+    fix: '先排除整机资源异常，再按目标线程栈定位同步等待或耗时函数；修复后复跑相同场景并采集 Trace',
+    verify: '同一场景复跑，确认不再产生 AppFreeze；保留 3s/6s 栈、采样栈和 Trace 作为复验证据',
+    source: { ...FREEZE_SOURCE, section: '主线程阻塞 / 主线程繁忙' },
+    positive: { family: 'freeze', message: 'THREAD_BLOCK_6S', frames: [{ raw: '#00 pc 0001 libace_compatible.z.so' }], timeline: [] },
+    negative: { family: 'freeze', message: 'APP_LAUNCH', frames: [{ raw: '#00 pc 0001 libace_compatible.z.so' }], timeline: [] }
+  },
+  {
+    id: 'FREEZE-BUSINESS-THREAD', mechanism: 'freeze/business-thread-block', family: 'freeze', classification: 'fault-classification',
+    name: '业务线程超时', version: 'HarmonyOS AppFreeze; 业务线程事件',
+    trigger: { message: '^BUSS?INESS_THREAD_BLOCK_6S$' },
+    required: ['message', 'frames'],
+    exclusions: ['不能用主线程栈替代上报业务线程 TID', '缺少业务线程 3s/6s 栈'],
+    cause: '业务线程在事件窗口内未完成；必须使用事件上报 TID 对应的线程栈，主线程栈只作跨线程依赖参考',
+    fix: '按上报 TID 定位业务线程的同步等待、锁、IO 或长任务；修复后复跑同一业务路径',
+    verify: '同一业务路径复跑，确认不再产生业务线程 AppFreeze，并保留目标 TID 的 3s/6s 栈',
+    source: { ...FREEZE_SOURCE, section: '业务线程阻塞' },
+    positive: { family: 'freeze', message: 'BUSSINESS_THREAD_BLOCK_6S', frames: [{ raw: '#00 pc 0001 libsample.so' }], timeline: [] },
+    negative: { family: 'freeze', message: 'THREAD_BLOCK_6S', frames: [{ raw: '#00 pc 0001 libsample.so' }], timeline: [] }
+  }
 ];
 export function matchPatterns(facts: CrashFacts) {
   return PATTERNS.filter(pattern => pattern.family === facts.family && facts.frames.length > 0 &&

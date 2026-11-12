@@ -2,8 +2,9 @@ import { stableHash, type Finding, type QualityRun, type TextSnapshot } from '@q
 import type { AstNode } from './parser.js';
 import { type QualityInputFile } from './quality-inputs.js';
 import type { ModuleScope } from './module-scope.js';
+import { qualityRuleSource } from './quality-rule-sources.js';
 
-export type QualityDimensionId = 'nesting' | 'state-granularity' | 'common-attributes' | 'page-performance' |
+export type QualityDimensionId = 'arkts-contract' | 'nesting' | 'state-granularity' | 'common-attributes' | 'page-performance' |
   'component-spec' | 'dependencies' | 'ohpm-size' | 'localization' | 'color-modes';
 export interface QualityDimension {
   id: QualityDimensionId; title: string; titleEn: string; mode: 'static';
@@ -17,6 +18,7 @@ export interface ScanQualityData {
 }
 export const MAX_QUALITY_FINDINGS = 2000;
 const titles: [QualityDimensionId, string, string][] = [
+  ['arkts-contract', 'ArkTS 契约', 'ArkTS Contract'],
   ['nesting', '组件嵌套', 'Component Nesting'], ['state-granularity', '状态更新粒度', 'State Update Granularity'],
   ['common-attributes', '通用属性支持', 'Common Attribute Support'], ['page-performance', '页面静态性能风险', 'Static Page Performance Risks'],
   ['component-spec', '组件规范', 'Component Contracts'], ['dependencies', '依赖质量', 'Dependency Quality'],
@@ -56,10 +58,11 @@ export class QualityAnalysis {
     category: Finding['category'], message: string, messageEn: string, suggestion: string, suggestionEn: string,
     applicableVersions: string, confidence = 1): Finding | undefined {
     if (!this.capacity(id)) return;
+    const source = qualityRuleSource(ruleId);
     const f: Finding = { id: stableHash([ruleId, snapshot.file, range.start, range.end, message]).slice(0, 24),
       ruleId, category, severity: 'medium', confidence, file: snapshot.file, range,
       message, messageEn, suggestion, suggestionEn, applicableVersions, evidence: [`source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`],
-      fixCapability: 'manual', status: 'open' };
+      fixCapability: 'manual', status: 'open', ...(source ? { ruleSource: source } : {}) };
     this.run.findings.push(f);
     this.dimension(id).findingIds.push(f.id);
     return f;
@@ -72,7 +75,8 @@ export class QualityAnalysis {
   }
   finish() {
     for (const f of this.run.findings) {
-      const id = f.ruleId === 'ARKUI-NESTING-DEPTH' ? 'nesting' :
+      const id = f.ruleId.startsWith('ARKTS-') ? 'arkts-contract' :
+        f.ruleId === 'ARKUI-NESTING-DEPTH' ? 'nesting' :
         f.ruleId === 'ARKUI-BUILD-COMPLEXITY' ? 'page-performance' :
         f.category === 'state' ? 'state-granularity' : f.category === 'attribute' ? 'common-attributes' : 'component-spec';
       if (!this.data.qualityDimensions.some(d => d.findingIds.includes(f.id))) this.dimension(id).findingIds.push(f.id);
