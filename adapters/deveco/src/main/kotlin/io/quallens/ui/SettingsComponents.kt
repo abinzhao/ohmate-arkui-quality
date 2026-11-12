@@ -12,19 +12,21 @@ internal class SettingsSection(title: String, caption: String = "", trailing: JC
     JPanel(BorderLayout(0, JBUI.scale(8))) {
     init {
         isOpaque = false
-        border = JBUI.Borders.empty(0, 0, 18, 0)
-        val heading = if (trailing == null) QualityText(title, 13.5f, true).apply {
+        border = JBUI.Borders.empty(0, 0, 20, 0)
+        val heading = if (trailing == null) QualityText(title, 14f, true).apply {
             foreground = WorkbenchStyles.text; name = "quallens.settings-heading"; alignmentX = 0f
-        } else SettingsHeader(title, WorkbenchStyles.centered(trailing), 13.5f)
+        } else SettingsHeader(title, WorkbenchStyles.centered(trailing), 14f)
         add(heading, BorderLayout.NORTH)
-        if (caption.isNotEmpty()) add(QualityText(caption, 11.5f).apply { alignmentX = 0f }, BorderLayout.CENTER)
+        if (caption.isNotEmpty()) add(QualityText(caption, 11.5f).apply {
+            foreground = WorkbenchStyles.tertiary; alignmentX = 0f
+        }, BorderLayout.CENTER)
     }
     override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
     override fun getMinimumSize() = Dimension(0, preferredSize.height)
 }
 
 /** 深色/浅色描边卡片，内部按行排列；行间以 1px 分隔线区分。 */
-internal class SettingsCard(radius: Int = 10) : WorkbenchSurface(radius) {
+internal class SettingsCard(radius: Int = 12) : WorkbenchSurface(radius) {
     init {
         layout = BoxLayout(this, BoxLayout.Y_AXIS)
         border = JBUI.Borders.empty(2, 0)
@@ -47,16 +49,17 @@ internal class SettingsCard(radius: Int = 10) : WorkbenchSurface(radius) {
 }
 
 /** 标题 + 说明 + 右侧控件的一行；窄宽度下右侧控件换到下一行并按可用宽度换行。 */
-internal class SettingsRow(title: String, description: String = "", trailing: JComponent? = null) :
+internal class SettingsRow(title: String, description: String = "", trailing: JComponent? = null,
+                           leading: JComponent? = null) :
     JPanel(BorderLayout(JBUI.scale(12), JBUI.scale(6))) {
     private val copy = object : JPanel() {
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
     }.apply {
         isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS); alignmentX = 0f
-        add(QualityText(title, 12f).apply { foreground = WorkbenchStyles.text; alignmentX = 0f })
+        add(QualityText(title, 12.5f, true).apply { foreground = WorkbenchStyles.text; alignmentX = 0f })
         if (description.isNotEmpty()) {
-            add(Box.createVerticalStrut(JBUI.scale(2)))
-            add(QualityText(description, 11f).apply { alignmentX = 0f })
+            add(Box.createVerticalStrut(JBUI.scale(3)))
+            add(QualityText(description, 11.5f).apply { foreground = WorkbenchStyles.tertiary; alignmentX = 0f })
         }
     }
     private val trailingPanel = trailing?.let {
@@ -65,17 +68,22 @@ internal class SettingsRow(title: String, description: String = "", trailing: JC
         JPanel(BorderLayout()).apply { isOpaque = false; add(it, BorderLayout.CENTER) }
     }
     private var stacked: Boolean? = null
+    private val leading = leading
     init {
         isOpaque = false
-        border = JBUI.Borders.empty(10, 12)
+        border = JBUI.Borders.empty(12, 16)
+        this.leading?.let { add(it, BorderLayout.WEST) }
         add(copy, BorderLayout.CENTER)
         trailingPanel?.let { add(it, BorderLayout.EAST) }
     }
     /** 窄行或右侧控件超过行宽一半时改为上下排列；避免 260px/150% 下控件被压成负尺寸。 */
     private fun stackForWidth(width: Int): Boolean =
         trailingPanel != null && (width < JBUI.scale(320) || trailingPanel.preferredSize.width > (width * 55) / 100)
-    private fun availableWidth(): Int =
-        WorkbenchStyles.viewportSpan(this) ?: parent?.width?.takeIf { it > 0 } ?: width.takeIf { it > 0 } ?: JBUI.scale(720)
+    private fun availableWidth(): Int {
+        val span = WorkbenchStyles.viewportSpan(this) ?: parent?.width?.takeIf { it > 0 } ?: width.takeIf { it > 0 } ?: JBUI.scale(720)
+        val icon = leading?.takeIf { it.isVisible }?.preferredSize?.width ?: 0
+        return (span - icon - if (icon > 0) JBUI.scale(12) else 0).coerceAtLeast(JBUI.scale(80))
+    }
     override fun getPreferredSize(): Dimension {
         val available = availableWidth()
         val stack = stackForWidth((available - insets.left - insets.right).coerceAtLeast(JBUI.scale(80)))
@@ -101,7 +109,7 @@ internal class SettingsRow(title: String, description: String = "", trailing: JC
 }
 
 /** 卡片标题 + 右侧控件；260px/150% 下控件换到标题下方，标题不再被压成窄条。 */
-internal class SettingsHeader(title: String, private val trailing: JComponent, titleSize: Float = 12.5f) :
+internal class SettingsHeader(title: String, private val trailing: JComponent, titleSize: Float = 13f) :
     JPanel(BorderLayout(JBUI.scale(8), JBUI.scale(4))) {
     private val copy = QualityText(title, titleSize, true).apply {
         foreground = WorkbenchStyles.text; name = "quallens.settings-heading"; alignmentX = 0f

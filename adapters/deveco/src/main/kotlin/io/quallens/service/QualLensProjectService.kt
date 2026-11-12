@@ -475,11 +475,11 @@ class QualLensProjectService(private val project: Project) : Disposable {
                     addProperty("text", options.globalMemory)
                     addProperty("expectedHash", options.globalMemoryHash)
                 }).result.whenComplete { _, failure ->
-                    ApplicationManager.getApplication().invokeLater {
+                    ApplicationManager.getApplication().invokeLater({
                         if (disposed) future.cancel(false)
                         else if (failure != null) future.completeExceptionally(failure)
                         else future.complete(saved)
-                    }
+                    }, ModalityState.any())
                 }
                 future
             }

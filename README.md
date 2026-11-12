@@ -220,5 +220,5 @@ quallens govern dependencies
 | UI 设计 | 对话式需求模板、配色/主题/风格、多设备、单页/整套页面、HTML 预览与 HTML/Markdown 说明文档 | 项目内置 HarmonyOS 设计系统驱动固定渲染器；模型只输出结构化规格；不替代真机验收 |
 | 发布素材 | 设备宣传海报系列、规格与布局校验、SVG/HTML/PNG、manifest 与上传清单 | 一页一张、每设备 3–10 页、深浅独立计数、双机错位构图、品牌色自动提取；当前主机已验证 macOS 浏览器栅格化；不自动上传或发布 |
 | 运行与调试 | 设备、应用、进程、日志、环境/Mock/网络/性能/问题包闭环 | API26 Debug Kit 开关中心 17/17；API20 运行、物理输入和完整设备矩阵仍未验证 |
-| IDE/CLI/Hvigor | 工作台、CLI、CI 门禁复用同一分析合同 | IDE 七任务、逐文件导出/差异/进度/取消、CLI 设计审阅与素材、Hvigor 质量扫描和完整构建已通过；Windows 真机、DevEco 262+、2 小时 soak 未验证 |
-| 验收与交付 | 可复核证据、独立指标和正式材料 | `pnpm check`、`test:all` 29/29、原生验证、隔离宿主设计和 UI 设计流程、开启门禁的 Hvigor 构建通过；官方独立复核、API20 运行、真机功耗/FD/rawheap、服务卡片、无障碍及实际提审材料仍缺 |
+| IDE/CLI/Hvigor | 工作台、CLI、CI 门禁复用同一分析合同 | IDE 七任务、逐文件导出/差异/进度/取消、设置页 5 Tab（含 skill）、对话/知识库响应式布局、CLI 设计审阅与素材、Hvigor 质量扫描和完整构建已通过；隔离宿主 presentation EN/ZH 各 405 组布局已通过，Windows 真机、DevEco 262+、2 小时 soak 未验证 |
+| 验收与交付 | 可复核证据、独立指标和正式材料 | `pnpm check`、`test:all` 35/35、原生验证、隔离宿主设计和 UI 设计流程、开启门禁的 Hvigor 构建通过；官方独立复核、API20 运行、真机功耗/FD/rawheap、服务卡片、无障碍及实际提审材料仍缺 |

@@ -6,6 +6,7 @@ import com.intellij.ide.ui.LafManagerListener
 import com.intellij.ide.ui.UISettingsListener
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
@@ -1057,14 +1058,14 @@ class WorkbenchController(private val project: Project) : Disposable {
         retries[task] = { service.runTask(label, "agent", input) }
         selectTask(task)
         task.acceptedInput.whenComplete { _, failure ->
-            ApplicationManager.getApplication().invokeLater {
+            ApplicationManager.getApplication().invokeLater({
                 if (disposed) return@invokeLater
                 if (failure == null && state.conversationTask === task && panel.composer.draftRevision == revision) {
                     reference = null; evidenceReference = null; fileLoadGeneration++; fileLoad?.cancel(true)
                     if (design != null) panel.composer.clearTextKeepDesign() else panel.composer.clearDraft()
                 } else if (failure != null) panel.composer.showError(failure.message ?: "输入未接收，草稿已保留")
                 refresh()
-            }
+            }, ModalityState.any())
         }
     }
     private fun launch(kind: String? = null, action: () -> QualityTask?) {
@@ -1398,6 +1399,10 @@ class WorkbenchController(private val project: Project) : Disposable {
         })
     }
     private fun refresh() {
+        if (!ApplicationManager.getApplication().isDispatchThread) {
+            ApplicationManager.getApplication().invokeLater({ refresh() }, ModalityState.any())
+            return
+        }
         kitContextTask?.let { task ->
             if (task.status !in setOf("queued", "running")) {
                 kitContextTask = null

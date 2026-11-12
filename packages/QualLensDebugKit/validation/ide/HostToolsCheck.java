@@ -152,7 +152,9 @@ public class HostToolsCheck {
     /** Drive the real directory chooser and export-options dialog; no controller shortcut. */
     private static void exportTo(Path parent, String prefix) throws Exception {
         Files.createDirectories(parent);
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(120);
+        // 素材包要逐个版本栅格化 PNG；IDE 内启动无头浏览器约 11s/张（18 张），120s 不足，等待放宽到 300s。
+        // 断言内容不变：目录、清单、PNG 与同名 ZIP 仍逐项校验。
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(300);
         Path result = null;
         long started = System.nanoTime();
         while (System.nanoTime() < deadline && result == null) {
@@ -514,10 +516,11 @@ public class HostToolsCheck {
             var dialog = modelDialog();
             ((Window) dialog).setSize(560, 640);
             var provider = (JComboBox<?>) named(dialog, "quallens.settings-model-provider", false);
-            check(provider.getItemCount() == 6, "provider dropdown contains local, DeepSeek, OpenAI and Anthropic catalog entries");
+            check(provider.getItemCount() == 7, "provider dropdown contains local, DeepSeek, OpenAI, Anthropic and custom entries");
             provider.setSelectedIndex(0);
             check(((JTextField) named(dialog, "quallens.settings-endpoint", true)).getText().startsWith("https://api.deepseek.com"),
                 "DeepSeek uses the shared provider flow");
+            ((JButton) named(dialog, "quallens.settings-model-expand", true)).doClick(0);
             var auth = (JTextArea) named(dialog, "quallens.settings-model-auth", true);
             check(auth.getText().contains("DEEPSEEK_API_KEY"), "authentication sources are explained without reading a key");
             ((JScrollPane) named(dialog, "quallens.settings-model-scroll", true)).getVerticalScrollBar().setValue(0);
@@ -542,6 +545,7 @@ public class HostToolsCheck {
                 "zh".equals(com.intellij.DynamicBundle.getLocale().getLanguage()) ? "界面事务测试模型" : "UI transaction fixture");
             ((JTextField) named(dialog, "quallens.settings-endpoint", true)).setText("http://127.0.0.1:11434/v1");
             ((JTextField) named(dialog, "quallens.settings-model", true)).setText("ui-fixture");
+            ((JButton) named(dialog, "quallens.settings-model-expand", true)).doClick(0);
             ((JTextField) named(dialog, "quallens.settings-model-context", true)).setText("4096");
             ((JTextField) named(dialog, "quallens.settings-model-output", true)).setText("2048");
             ((JCheckBox) named(dialog, "quallens.settings-active-model", false)).setSelected(false);
@@ -765,11 +769,21 @@ public class HostToolsCheck {
     private static void firstKnowledge(String reason) throws Exception {
         awaitFor(reason, 90, () -> {
             var list = (JList<?>) named(root(), "quallens.knowledge-entries", true);
-            var original = (JEditorPane) named(root(), "quallens.knowledge-original", true);
             var spinner = named(root(), "quallens.knowledge-loading", false);
             return list != null && list.getModel().getSize() > 0 && list.getSelectedIndex() == 0 &&
-                original != null && original.getDocument().getLength() > 30 &&
                 spinner != null && !spinner.isVisible();
+        });
+        ui(() -> {
+            if (named(root(), "quallens.knowledge-original", true) == null) {
+                var list = (JList<?>) named(root(), "quallens.knowledge-entries", true);
+                var cell = list.getCellBounds(0, 0);
+                if (cell != null) mouse(list, new Point(cell.x + cell.width / 2, cell.y + cell.height / 2));
+            }
+            return null;
+        });
+        awaitFor(reason + " detail", 30, () -> {
+            var original = (JEditorPane) named(root(), "quallens.knowledge-original", true);
+            return original != null && original.getDocument().getLength() > 30;
         });
     }
     /** 标题入口、默认首条正文与宿主唯一选项菜单均在当前包的真实宿主验证。 */
@@ -1454,7 +1468,7 @@ public class HostToolsCheck {
             check("host-appgallery".equals(optionsClass.getMethod("getActiveModelId").invoke(savedSelection)),
                 "selected model persisted before conversation send");
             click("quallens.execute");
-            if (!started.await(15, TimeUnit.SECONDS)) {
+            if (!started.await(30, TimeUnit.SECONDS)) {
                 var diagnostics = ui(() -> {
                     var value = new com.google.gson.JsonObject();
                     var current = stateTask(state);
@@ -1745,16 +1759,20 @@ public class HostToolsCheck {
         ui(() -> { controller.getClass().getMethod("activateDesignConversation").invoke(controller); return null; });
         awaitFor("UI design options", 30, () -> named(root(), "quallens.design-options", true) != null &&
             named(root(), "quallens.design-options", true).isVisible());
+        click("quallens.design-options-toggle");
         check(named(root(), "quallens.design-template", true) instanceof AbstractButton,
             "UI design exposes a fill-in template action");
         check(named(root(), "quallens.design-device-phone", true) instanceof JToggleButton &&
             named(root(), "quallens.design-device-tablet", true) instanceof JToggleButton,
             "UI design exposes multi-select device chips");
+        check(ui(() -> ((JTextArea) named(root(), "quallens.command", true)).getText().isBlank()),
+            "UI design leaves the input blank until the user asks for the template");
+        click("quallens.design-template");
         check(ui(() -> {
             var text = ((JTextArea) named(root(), "quallens.command", true)).getText();
             return (text.contains("【产品/场景】") || text.contains("[Product/Scenario]")) &&
                 (text.contains("【页面描述】") || text.contains("[Page description]"));
-        }), "UI design auto-fills the brief template when the input is empty");
+        }), "UI design inserts the brief template on explicit request");
         ui(() -> {
             var input = (JTextArea) named(root(), "quallens.command", true);
             input.setText("设计一个登录页");

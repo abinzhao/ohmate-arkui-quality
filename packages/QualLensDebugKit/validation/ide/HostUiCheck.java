@@ -442,7 +442,7 @@ public class HostUiCheck {
         await("settings", () -> named(root, "quallens.settings-tabs") != null &&
             named(root, "quallens.preferences").isShowing());
         title("设置", "Settings");
-        tabs(3);
+        tabs(4);
         await("rules policy", () -> named(root, "quallens.settings-rules-length") != null);
         check(((JComboBox<?>) named(root, "quallens.settings-rules-length")).getItemCount() == 2, "rules length choices");
         check(named(root, "quallens.settings-global-rules-create") != null, "global rules can be added");

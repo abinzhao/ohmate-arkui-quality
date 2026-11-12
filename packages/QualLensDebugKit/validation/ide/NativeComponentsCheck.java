@@ -654,8 +654,8 @@ public class NativeComponentsCheck {
                     action -> { memoryActions.add(action); return kotlin.Unit.INSTANCE; },
                     modelProvider -> java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException("probe unavailable")));
                 var settings = new QualLensPreferences.Options();
-                check(((JTabbedPane) named(preferences, "quallens.settings-tabs")).getTabCount() == 4,
-                    "settings has four tabs after removing tools");
+                check(((JTabbedPane) named(preferences, "quallens.settings-tabs")).getTabCount() == 5,
+                    "settings has five tabs including skill");
                 check(countNamed(preferences, "quallens.settings-model-add") == 1,
                     "model add action is not duplicated");
                 settings.setMemory("保留工程记忆"); settings.setMemoryEnabled(true);
@@ -666,6 +666,8 @@ public class NativeComponentsCheck {
                 check(named(preferences, "quallens.settings-deepseek-add") == null, "all providers use the same model management entry");
                 check(named(preferences, "quallens.settings-context-sources") instanceof JTextArea,
                     "memory exposes bounded project context sources");
+                check(named(preferences, "quallens.settings-skills") instanceof JPanel,
+                    "skill tab exposes a skill list");
                 var summary = (JTextArea) named(preferences, "quallens.settings-memory-summary");
                 check(summary.getText().contains("保留工程记忆") && summary.getText().contains("sdk"),
                     "stale memory remains visible with reason");
@@ -970,6 +972,14 @@ public class NativeComponentsCheck {
                         SwingUtilities.updateComponentTreeUI(page);
                         frame.setSize(width, 860); frame.validate(); layout(page);
                         verifyButtons(page);
+                        if (page == preferences) {
+                            var settingsTabs = (JTabbedPane) named(preferences, "quallens.settings-tabs");
+                            int expectedPlacement = width >= com.intellij.util.ui.JBUI.scale(840)
+                                ? JTabbedPane.LEFT : JTabbedPane.TOP;
+                            check(settingsTabs.getTabPlacement() == expectedPlacement,
+                                "settings tabs use responsive placement at " + width + "/" + scale + ": " +
+                                    settingsTabs.getTabPlacement());
+                        }
                         if (page == home) {
                             var title = named(home, "quallens.home-recent-title");
                             check(title instanceof JLabel, "recent reports use a single-line title label at " + width + "/" + scale);
@@ -1015,6 +1025,13 @@ public class NativeComponentsCheck {
                             check(opened.get() == 1, "clicking report text opens the result");
                         }
                         String snapshots = System.getenv("QUALLENS_NATIVE_SNAPSHOTS");
+                        if (snapshots != null && page == preferences && width == 920 && scale == 1f && !dark) {
+                            var image = new java.awt.image.BufferedImage(page.getWidth(), Math.max(1, page.getHeight()),
+                                java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                            var graphics = image.createGraphics(); page.printAll(graphics); graphics.dispose();
+                            try { javax.imageio.ImageIO.write(image, "png", java.nio.file.Path.of(snapshots, "page-preferences-920.png").toFile()); }
+                            catch (java.io.IOException failure) { throw new RuntimeException(failure); }
+                        }
                         if (snapshots != null && width == 460 && scale == 1f && !dark) {
                             if (page == documents) {
                                 var scroll = (JScrollPane) named(documents, "quallens.docs-scroll");

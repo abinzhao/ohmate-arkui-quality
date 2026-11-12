@@ -15,6 +15,8 @@ import java.nio.file.Files
 import java.util.UUID
 import javax.swing.*
 import javax.swing.filechooser.FileNameExtensionFilter
+import javax.swing.event.DocumentEvent
+import javax.swing.event.DocumentListener
 
 class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPreferences.Options) -> java.util.concurrent.CompletableFuture<QualLensPreferences.Options>,
                        private val toolAction: (String) -> Unit = {},
@@ -105,15 +107,29 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     val error = WorkbenchStyles.note("").apply { name = "quallens.settings-error" }
     val summary = WorkbenchStyles.note("").apply { name = "quallens.settings-summary" }
     private val state = SettingsDraft()
-    private val modelCards = JPanel().apply {
-        name = "quallens.settings-model-cards"; isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
-    }
+    private val modelCards = SettingsCard().apply { name = "quallens.settings-model-cards" }
     private val globalMemorySummary = WorkbenchStyles.note("").apply { name = "quallens.settings-global-memory-summary" }
     private val memorySummary = WorkbenchStyles.note("").apply { name = "quallens.settings-memory-summary" }
     private val rulesSummary = WorkbenchStyles.note("").apply { name = "quallens.settings-rules-summary" }
     private val globalRulesSummary = WorkbenchStyles.note("").apply { name = "quallens.settings-global-rules-summary" }
     private val settingsStatus = WorkbenchStyles.note("").apply { name = "quallens.settings-status"; isVisible = false }
     private val skillsStatus = WorkbenchStyles.note("").apply { name = "quallens.settings-skills-status" }
+    private val skillsQuery = JTextField().apply {
+        name = "quallens.settings-skills-search"; minimumSize = Dimension(0, 28)
+        accessibleContext.accessibleName = text("搜索 Skill", "Search skills")
+        toolTipText = text("搜索 Skill、分类或触发条件", "Search skills, categories or triggers")
+    }
+    private val skillsHost = JPanel().apply {
+        name = "quallens.settings-skills"; isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
+    }
+    private val skillsMode = SettingsSegmented(
+        listOf(text("自动", "Auto"), text("手动", "Manual"), text("关闭", "Off")),
+        listOf("auto", "manual", "off")) { index ->
+        if (!loading && !skillsRendering && !skillsLoading && !skillsSaving) {
+            skillsModeValue = listOf("auto", "manual", "off")[index.coerceIn(0, 2)]
+            saveSkills()
+        }
+    }.apply { name = "quallens.settings-skills-mode" }
     private val progress = WorkbenchLoading().apply { name = "quallens.settings-loading" }
     private val rulesLengthHint = WorkbenchStyles.note("").apply { name = "quallens.settings-rules-length-hint" }
     private val globalRulesHost = JPanel(BorderLayout())
@@ -134,6 +150,51 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     private val generalProject = QualityText("", 9.5f).apply { foreground = WorkbenchStyles.tertiary; name = "quallens.settings-general-project" }
     private val generalVersion = QualityText("", 10.5f).apply { foreground = WorkbenchStyles.muted }
     private val contextSources = WorkbenchStyles.note("").apply { name = "quallens.settings-context-sources" }
+    private val memoryGlobalState = QualityText("", 12f, true).apply { foreground = WorkbenchStyles.text }
+    private val memoryProjectState = QualityText("", 12f, true).apply { foreground = WorkbenchStyles.text }
+    private val memoryBudgetState = QualityText("", 12f, true).apply { foreground = WorkbenchStyles.text }
+    /** 三列概览在 260px/150% 下会把数值压到 32px；不足 420px 时改为单列堆叠并按真实列宽测量高度。 */
+    private val memoryOverview = object : JPanel() {
+        private val gap = JBUI.scale(8)
+        init {
+            isOpaque = false; layout = null; border = JBUI.Borders.empty(0, 0, 16, 0); alignmentX = 0f
+            add(memoryCell(text("全局记忆", "Global memory"), memoryGlobalState))
+            add(memoryCell(text("项目记忆", "Project memory"), memoryProjectState))
+            add(memoryCell(text("记忆预算", "Memory budget"), memoryBudgetState))
+        }
+        private fun columns() = if (width >= JBUI.scale(420)) 3 else 1
+        private fun measure(apply: Boolean): Int {
+            val columns = columns()
+            val columnWidth = (if (columns == 1) width else (width - gap * (columns - 1)) / columns).coerceAtLeast(1)
+            var y = 0; var index = 0
+            while (index < componentCount) {
+                var rowHeight = 0
+                for (column in 0 until columns) {
+                    if (index >= componentCount) break
+                    val cell = getComponent(index)
+                    cell.setSize(columnWidth, cell.height.coerceAtLeast(1))
+                    val height = cell.preferredSize.height.coerceAtLeast(JBUI.scale(40))
+                    if (apply) cell.setBounds(column * (columnWidth + gap), y, columnWidth, height)
+                    rowHeight = maxOf(rowHeight, height); index++
+                }
+                y += rowHeight + gap
+            }
+            return (y - gap).coerceAtLeast(0)
+        }
+        override fun doLayout() { measure(true) }
+        override fun getPreferredSize() = Dimension(width.takeIf { it > 0 } ?: JBUI.scale(320), measure(false))
+        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+        override fun getMinimumSize() = Dimension(0, preferredSize.height)
+    }
+    private var skillsLoaded = false
+    private var skillsLoading = false
+    private var skillsSaving = false
+    private var skillsPendingSave = false
+    private var skillsRendering = false
+    private var skillsRevision = 0L
+    private var skillsModeValue = "auto"
+    private val skillItems = linkedMapOf<String, JsonObject>()
+    private val skillEnabled = linkedMapOf<String, Boolean>()
     private var generalUi = UiPreferences.Options()
     private var loading = false
     private var dialogOpen = false
@@ -155,16 +216,19 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             setUI(object : javax.swing.plaf.basic.BasicTabbedPaneUI() {
                 override fun installDefaults() {
                     super.installDefaults()
-                    tabInsets = JBUI.insets(8, 12); selectedTabPadInsets = JBUI.emptyInsets()
-                    tabAreaInsets = JBUI.insets(0, 0, 12, 0); contentBorderInsets = JBUI.insetsTop(1)
+                    tabInsets = if (tabPlacement == LEFT) JBUI.insets(9, 14) else JBUI.insets(8, 8)
+                    selectedTabPadInsets = JBUI.emptyInsets()
+                    tabAreaInsets = if (tabPlacement == LEFT) JBUI.insets(10, 0, 10, 8) else JBUI.insets(0, 0, 8, 0)
+                    contentBorderInsets = if (tabPlacement == LEFT) JBUI.insetsLeft(1) else JBUI.insetsTop(1)
                 }
                 override fun paintTabBackground(g: Graphics, placement: Int, index: Int, x: Int, y: Int, w: Int, h: Int, selected: Boolean) {
                     if (!selected && index != getRolloverTab()) return
-                    if (index == getRolloverTab() && !selected) {
+                    if (selected && placement == LEFT || index == getRolloverTab() && !selected) {
                         val copy = g.create() as Graphics2D
                         copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-                        copy.color = WorkbenchStyles.hover
-                        copy.fillRoundRect(x, y + JBUI.scale(3), w - JBUI.scale(4), h - JBUI.scale(6), JBUI.scale(7), JBUI.scale(7))
+                        copy.color = if (selected) WorkbenchStyles.selection else WorkbenchStyles.hover
+                        copy.fillRoundRect(x + JBUI.scale(2), y + JBUI.scale(2), w - JBUI.scale(4), h - JBUI.scale(4),
+                            JBUI.scale(8), JBUI.scale(8))
                         copy.dispose()
                     }
                 }
@@ -180,7 +244,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                                        textRect: Rectangle, selected: Boolean) {
                     val copy = g.create() as Graphics2D
                     com.intellij.util.ui.UIUtil.applyRenderingHints(copy)
-                    copy.font = WorkbenchStyles.font(12.5f, selected)
+                    copy.font = WorkbenchStyles.font(12f, selected)
                     copy.color = if (selected) WorkbenchStyles.accent else WorkbenchStyles.muted
                     val fm = copy.fontMetrics
                     copy.drawString(title, textRect.x + (textRect.width - fm.stringWidth(title)) / 2,
@@ -189,27 +253,36 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                 }
                 // 选中项加粗；按加粗字宽计算标签宽度，切换时不挤压相邻标签。
                 override fun calculateTabWidth(placement: Int, index: Int, metrics: FontMetrics) =
-                    super.calculateTabWidth(placement, index, tabPane.getFontMetrics(WorkbenchStyles.font(12.5f, true)))
+                    super.calculateTabWidth(placement, index, tabPane.getFontMetrics(WorkbenchStyles.font(12f, true)))
                 override fun paintContentBorder(g: Graphics, placement: Int, selectedIndex: Int) {
-                    val area = calculateTabAreaHeight(placement, runCount, maxTabHeight)
-                    g.color = WorkbenchStyles.line
-                    g.fillRect(0, area - JBUI.scale(1), tabPane.width, JBUI.scale(1))
                     if (selectedIndex < 0 || selectedIndex >= tabPane.tabCount) return
                     val bounds = getTabBounds(tabPane, selectedIndex) ?: return
-                    g.color = WorkbenchStyles.accent
-                    g.fillRect(bounds.x + JBUI.scale(4), area - JBUI.scale(2), (bounds.width - JBUI.scale(8)).coerceAtLeast(0), JBUI.scale(2))
+                    g.color = WorkbenchStyles.line
+                    if (placement == LEFT) {
+                        val area = calculateTabAreaWidth(placement, runCount, maxTabWidth)
+                        g.fillRect(area - JBUI.scale(1), 0, JBUI.scale(1), tabPane.height)
+                        g.color = WorkbenchStyles.accent
+                        g.fillRect(area - JBUI.scale(2), bounds.y + JBUI.scale(5), JBUI.scale(2),
+                            (bounds.height - JBUI.scale(10)).coerceAtLeast(0))
+                    } else {
+                        val area = calculateTabAreaHeight(placement, runCount, maxTabHeight)
+                        g.fillRect(0, area - JBUI.scale(1), tabPane.width, JBUI.scale(1))
+                        g.color = WorkbenchStyles.accent
+                        g.fillRect(bounds.x + JBUI.scale(4), area - JBUI.scale(2),
+                            (bounds.width - JBUI.scale(8)).coerceAtLeast(0), JBUI.scale(2))
+                    }
                 }
                 override fun getTabRunOverlay(placement: Int) = 0
                 override fun shouldRotateTabRuns(placement: Int) = false
             })
-            font = WorkbenchStyles.font(12.5f); foreground = WorkbenchStyles.muted
+            font = WorkbenchStyles.font(12f); foreground = WorkbenchStyles.muted
         }
     }.apply { name = "quallens.settings-tabs"; isOpaque = false }
 
     init {
         name = "quallens.preferences"; background = WorkbenchStyles.canvas
         val body = JPanel(BorderLayout()).apply { isOpaque = false; border = JBUI.Borders.empty(14, 20, 0, 20) }
-        add(WorkbenchColumn(body, WorkbenchTokens.contentWidth + 40), BorderLayout.CENTER)
+        add(WorkbenchColumn(body, 960), BorderLayout.CENTER)
         addModelButton = WorkbenchStyles.primary(WorkbenchStyles.button(text("新增模型", "Add model"), "quallens.settings-model-add") { editModel(null) })
         disableModelButton = WorkbenchStyles.quiet(WorkbenchStyles.button(text("不使用模型", "No model"), "quallens.settings-model-disable") { change { activeModelId = "" } })
 
@@ -282,6 +355,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             text("启用项目记忆", "Enable project memory"),
             text("仅保存在当前工程 · 最多 16 KiB · 自动提取默认开启",
                 "This project only · Up to 16 KiB · Auto extraction is on by default"))
+        skillsSection()
         rulesSection()
 
         body.add(tabs, BorderLayout.CENTER)
@@ -323,10 +397,15 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             if (loading) return@addChangeListener
             val section = currentSection
             onSectionSelected?.invoke(section)
+            if (section == "skills") loadSkillsPage()
             // 进入页签时从顶部开始，避免上一次读取把列表滚动位置留在中间。
             SwingUtilities.invokeLater { sectionScrolls[section]?.verticalScrollBar?.value = 0 }
         }
+        addComponentListener(object : java.awt.event.ComponentAdapter() {
+            override fun componentResized(e: java.awt.event.ComponentEvent) = updateTabPlacement()
+        })
         load(QualLensPreferences.Options())
+        SwingUtilities.invokeLater { updateTabPlacement() }
     }
 
     private fun check(label: String, id: String) = object : JCheckBox(label) {
@@ -366,6 +445,19 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         }
         addSectionTab(id, tab, page)
     }
+    override fun doLayout() {
+        updateTabPlacement()
+        super.doLayout()
+    }
+
+    private fun updateTabPlacement() {
+        val next = if (width >= JBUI.scale(840)) JTabbedPane.LEFT else JTabbedPane.TOP
+        if (tabs.tabPlacement != next) {
+            tabs.tabPlacement = next
+            tabs.revalidate(); tabs.repaint()
+        }
+    }
+
     private fun addSectionTab(id: String, tab: String, page: JComponent) {
         sections[id] = tabs.tabCount
         val scroll = JBScrollPane(page).apply {
@@ -374,12 +466,21 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
         }
         sectionScrolls[id] = scroll
-        tabs.addTab(tab, scroll)
+        tabs.addTab(tab, sectionIcon(id), scroll)
     }
+    private fun sectionIcon(id: String): javax.swing.Icon = when (id) {
+        "general" -> WorkbenchIcons.get("sliders", 12, WorkbenchStyles.muted)
+        "models" -> WorkbenchIcons.get("spark", 12, WorkbenchStyles.muted)
+        "memory" -> WorkbenchIcons.get("book", 12, WorkbenchStyles.muted)
+        "skills" -> WorkbenchIcons.get("zap", 12, WorkbenchStyles.muted)
+        else -> WorkbenchIcons.get("file-code", 12, WorkbenchStyles.muted)
+    }
+
     private fun contextSection(id: String, tab: String, title: String, enabled: JComponent, preview: JTextArea, editor: JBTextArea,
                                enableLabel: String = text("启用记忆", "Enable memory"), note: String = "") {
         section(id, tab, "") { page ->
             if (id == "memory") {
+                page.add(fullWidth(memoryOverview))
                 page.add(SettingsSection(text("全局记忆", "Global memory"),
                     text("个人风格（跨工程）", "Personal style (cross-project)"))); gap(page)
                 page.add(fullWidth(SettingsCard().apply {
@@ -445,14 +546,8 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                         }
                     })))
                 })); gap(page)
-                page.add(SettingsSection(text("运行时技能", "Runtime skills"),
-                    text("按输入自动选择技能；也可手动启用或停用。技能只作为开发指导，不授予权限。",
-                        "Automatically route skills from the prompt; enable or disable manually. Skills are guidance, not permissions."))); gap(page)
-                page.add(fullWidth(SettingsCard().apply {
-                    addRow(SettingsRow(text("技能路由", "Skill routing"), "", WorkbenchStyles.button(
-                        text("管理技能", "Manage skills"), "quallens.settings-skills-manage") { editSkills() }))
-                })); gap(page)
-                page.add(skillsStatus)
+                page.add(WorkbenchStyles.note(text("运行时 Skill 已移至 skill 页管理。",
+                    "Runtime skills are managed on the skill tab."))); gap(page)
                 page.add(SettingsSection(text("工程上下文", "Project context"),
                     text("只读加载工程约定；具体采用情况在对话中查看。",
                         "Read-only project conventions; actual use appears in conversations."))); gap(page)
@@ -466,69 +561,147 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             }
         }
     }
-    private fun editSkills() {
-        skillsStatus.text = text("正在加载技能…", "Loading skills…")
+    private fun skillsSection() {
+        section("skills", text("skill", "skill"), "") { page ->
+            page.add(SettingsSection(text("路由模式", "Routing mode"),
+                text("自动根据输入选择 Skill；手动只使用启用的 Skill；关闭后不注入。",
+                    "Choose skills automatically, use only enabled skills in manual mode, or disable injection."))); gap(page)
+            page.add(fullWidth(SettingsCard().apply {
+                addRow(SettingsRow(text("选择方式", "Routing"), "", skillsMode))
+            })); gap(page)
+            page.add(SettingsSection(text("Skill 目录", "Skill catalog"),
+                text("Skill 是开发指导，不授予权限。", "Skills are guidance, not permissions."))); gap(page)
+            page.add(fullWidth(WorkbenchStyles.searchField(skillsQuery))); gap(page)
+            page.add(fullWidth(skillsHost)); gap(page)
+            page.add(skillsStatus)
+            skillsQuery.document.addDocumentListener(object : DocumentListener {
+                override fun insertUpdate(e: DocumentEvent) = renderSkills()
+                override fun removeUpdate(e: DocumentEvent) = renderSkills()
+                override fun changedUpdate(e: DocumentEvent) = renderSkills()
+            })
+        }
+    }
+
+    private fun loadSkillsPage() {
+        if (skillsLoaded || skillsLoading) return
+        skillsLoading = true
+        skillsStatus.text = text("正在加载 Skill…", "Loading skills…")
         loadSkills().whenComplete { result, failure ->
             ApplicationManager.getApplication().invokeLater {
+                skillsLoading = false
                 if (failure != null) {
-                    skillsStatus.text = failure.message ?: text("加载技能失败", "Failed to load skills")
+                    skillsStatus.text = failure.message ?: text("加载 Skill 失败", "Failed to load skills")
                     return@invokeLater
                 }
-                val dialog = SkillsDialog(result)
-                if (!dialog.showAndGet()) { skillsStatus.text = ""; return@invokeLater }
-                skillsStatus.text = text("正在保存技能…", "Saving skills…")
-                applySkills(dialog.payload()).whenComplete { _, error ->
-                    ApplicationManager.getApplication().invokeLater {
-                        skillsStatus.text = if (error != null) error.message ?: text("保存技能失败", "Failed to save skills")
-                        else text("技能设置已保存", "Skill settings saved")
-                    }
+                skillsLoaded = true
+                val state = result?.getAsJsonObject("state")
+                skillsRevision = state?.get("revision")?.asLong ?: 0L
+                skillsModeValue = state?.get("mode")?.asString?.takeIf { it in setOf("auto", "manual", "off") } ?: "auto"
+                skillsRendering = true
+                try {
+                    skillsMode.select(listOf("auto", "manual", "off").indexOf(skillsModeValue).coerceAtLeast(0))
+                } finally { skillsRendering = false }
+                skillItems.clear(); skillEnabled.clear()
+                result?.getAsJsonArray("skills")?.forEach { element ->
+                    val skill = element.asJsonObject
+                    val id = skill.get("id")?.asString ?: return@forEach
+                    skillItems[id] = skill
+                    skillEnabled[id] = skill.get("enabled")?.asBoolean == true
                 }
+                renderSkills()
+                refreshSkillsStatus()
             }
         }
     }
-    private inner class SkillsDialog(private val data: JsonObject) : DialogWrapper(true) {
-        private val mode = JComboBox(arrayOf("auto", "manual", "off"))
-        private val boxes = linkedMapOf<String, JCheckBox>()
-        init { title = text("运行时技能", "Runtime skills"); setOKButtonText(text("保存", "Save")); init() }
-        override fun createCenterPanel(): JComponent {
-            val state = data.getAsJsonObject("state")
-            mode.selectedItem = state?.get("mode")?.asString ?: "auto"
-            val list = JPanel().apply { isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS) }
-            data.getAsJsonArray("skills")?.forEach { element ->
-                val skill = element.asJsonObject
-                val id = skill.get("id")?.asString ?: return@forEach
-                val box = JCheckBox("${skill.get("name")?.asString ?: id} · ${skill.get("category")?.asString ?: ""}").apply {
-                    name = "quallens.settings-skill-$id"
-                    isSelected = skill.get("enabled")?.asBoolean == true
-                    toolTipText = skill.get("description")?.asString ?: ""
+
+    private fun renderSkills() {
+        if (skillsHost.componentCount == 0 && !skillsLoaded) return
+        skillsRendering = true
+        try {
+            skillsHost.removeAll()
+            val query = skillsQuery.text.trim()
+            val filtered = skillItems.values.filter { skill ->
+                query.isBlank() || listOf("name", "category", "description").any {
+                    skill.get(it)?.asString?.contains(query, true) == true
                 }
-                boxes[id] = box; list.add(box)
             }
-            val scroll = JBScrollPane(list).apply { preferredSize = Dimension(JBUI.scale(460), JBUI.scale(360)); border = JBUI.Borders.empty() }
-            return JPanel(BorderLayout(0, JBUI.scale(10))).apply {
-                isOpaque = false; border = JBUI.Borders.empty(8, 8)
-                add(JPanel(BorderLayout(JBUI.scale(8), 0)).apply {
-                    isOpaque = false
-                    add(WorkbenchStyles.label(text("路由模式", "Routing mode"), 0, true), BorderLayout.WEST)
-                    add(mode, BorderLayout.CENTER)
-                }, BorderLayout.NORTH)
-                add(scroll, BorderLayout.CENTER)
+            if (filtered.isEmpty()) {
+                skillsHost.add(SettingsEmptyState(
+                    if (skillItems.isEmpty()) text("暂无可用 Skill", "No skills available")
+                    else text("没有匹配的 Skill", "No matching skills")))
+            } else {
+                filtered.groupBy { it.get("category")?.asString?.takeIf { value -> value.isNotBlank() }
+                    ?: text("其他", "Other") }.forEach { (category, skills) ->
+                    skillsHost.add(WorkbenchStyles.label(category, -3, true).apply {
+                        foreground = WorkbenchStyles.tertiary
+                        border = JBUI.Borders.empty(4, 4); alignmentX = 0f
+                    })
+                    val card = SettingsCard()
+                    skills.forEach { card.addRow(skillRow(it)) }
+                    skillsHost.add(fullWidth(card)); skillsHost.add(Box.createVerticalStrut(JBUI.scale(10)))
+                }
+            }
+            skillsHost.revalidate(); skillsHost.repaint()
+        } finally { skillsRendering = false }
+    }
+
+    private fun skillRow(skill: JsonObject): JComponent {
+        val id = skill.get("id")?.asString.orEmpty()
+        val name = skill.get("name")?.asString?.takeIf { it.isNotBlank() } ?: id
+        val description = skill.get("description")?.asString.orEmpty()
+        val toggle = WorkbenchSwitch(text("启用 Skill", "Enable skill"), "quallens.settings-skill-$id").apply {
+            isSelected = skillEnabled[id] == true
+            addItemListener {
+                if (loading || skillsRendering || skillsSaving) return@addItemListener
+                skillEnabled[id] = isSelected
+                saveSkills()
             }
         }
-        fun payload(): JsonObject {
-            val checked = boxes.filterValues { it.isSelected }.keys
-            val all = boxes.keys
-            val selectedMode = mode.selectedItem as? String ?: "auto"
-            val enabled = if (selectedMode == "manual") checked.toList() else emptyList()
-            val disabled = if (selectedMode == "auto") (all - checked).toList() else emptyList()
-            return JsonObject().apply {
-                addProperty("revision", data.getAsJsonObject("state")?.get("revision")?.asLong ?: 0L)
-                addProperty("mode", selectedMode)
-                add("enabled", com.google.gson.JsonArray().apply { enabled.forEach { add(it) } })
-                add("disabled", com.google.gson.JsonArray().apply { disabled.forEach { add(it) } })
+        val icon = JLabel(WorkbenchIcons.get("zap", 14, WorkbenchStyles.accent)).apply {
+            verticalAlignment = SwingConstants.CENTER
+        }
+        return SettingsRow(name, description, toggle, icon).apply {
+            this.name = "quallens.settings-skill-row-$id"
+            getAccessibleContext().accessibleName = listOf(name, description).filter { it.isNotBlank() }.joinToString(" ")
+        }
+    }
+
+    private fun saveSkills() {
+        if (skillsLoading || skillsRendering) return
+        if (skillsSaving) { skillsPendingSave = true; return }
+        skillsSaving = true
+        val enabled = if (skillsModeValue == "manual") skillItems.keys.filter { skillEnabled[it] == true } else emptyList()
+        val disabled = if (skillsModeValue == "auto") skillItems.keys.filter { skillEnabled[it] != true } else emptyList()
+        val payload = JsonObject().apply {
+            addProperty("revision", skillsRevision)
+            addProperty("mode", skillsModeValue)
+            add("enabled", com.google.gson.JsonArray().apply { enabled.forEach { add(it) } })
+            add("disabled", com.google.gson.JsonArray().apply { disabled.forEach { add(it) } })
+        }
+        skillsStatus.text = text("正在保存 Skill…", "Saving skills…")
+        applySkills(payload).whenComplete { result, failure ->
+            ApplicationManager.getApplication().invokeLater {
+                skillsSaving = false
+                if (failure != null) {
+                    skillsStatus.text = failure.message ?: text("保存 Skill 失败", "Failed to save skills")
+                    if (skillsPendingSave) { skillsPendingSave = false; saveSkills() }
+                    return@invokeLater
+                }
+                val state = result?.getAsJsonObject("state")
+                state?.get("revision")?.asLong?.let { skillsRevision = it }
+                state?.get("mode")?.asString?.takeIf { it in setOf("auto", "manual", "off") }?.let { skillsModeValue = it }
+                refreshSkillsStatus()
+                if (skillsPendingSave) { skillsPendingSave = false; saveSkills() }
             }
         }
     }
+
+    private fun refreshSkillsStatus() {
+        skillsStatus.text = text("${skillItems.size} 个 Skill · ${skillEnabled.count { it.value }} 个已启用",
+            "${skillItems.size} skills · ${skillEnabled.count { it.value }} enabled")
+        skillsStatus.revalidate(); skillsStatus.repaint()
+    }
+
     private fun rulesSection() {
         globalRulesHost.isOpaque = false; rulesHost.isOpaque = false
         section("rules", text("规则", "Rules"), "") { page ->
@@ -545,9 +718,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                     })
                     add(settingsLink(text("新增规则", "Add rule"), "quallens.settings-global-rules-create") { editRule(true, null) })
                 })); gap(page)
-            page.add(fullWidth(SettingsCard().apply {
-                add(settingsFullWidth(globalRulesHost))
-            })); page.add(globalRulesSummary); gap(page)
+            page.add(fullWidth(globalRulesHost)); page.add(globalRulesSummary); gap(page)
 
             page.add(SettingsSection(text("工程规则", "Project rules"),
                 text("仅当前工程；SDK 或来源变化后需复核。",
@@ -557,9 +728,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                     add(settingsLink(text("新增规则", "Add rule"), "quallens.settings-rules-create") { editRule(false, null) })
                     add(settingsLink(text("导入规则", "Import rules"), "quallens.settings-rules-import", ::importRules))
                 })); gap(page)
-            page.add(fullWidth(SettingsCard().apply {
-                add(settingsFullWidth(rulesHost))
-            })); page.add(rulesSummary); gap(page)
+            page.add(fullWidth(rulesHost)); page.add(rulesSummary); gap(page)
             page.add(WorkbenchStyles.note(text("每条最多 16 KiB，每组最多 64 条；不会保存凭据或设备标识。",
                 "Up to 16 KiB each and 64 per group; credentials and device identifiers are rejected.")))
             renderRules()
@@ -577,40 +746,32 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         if (entries.isEmpty()) {
             host.add(SettingsEmptyState(text("当前暂无规则", "No rules yet")))
         } else {
-            host.add(JPanel().apply {
-                isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
-                entries.forEach { entry ->
-                    add(fullWidth(ruleCard(entry, global))); add(Box.createVerticalStrut(JBUI.scale(8)))
-                }
-            }, BorderLayout.CENTER)
+            val card = SettingsCard()
+            entries.forEach { entry -> card.addRow(ruleRow(entry, global)) }
+            host.add(fullWidth(card), BorderLayout.CENTER)
         }
         host.revalidate(); host.repaint()
     }
-    private fun ruleCard(entry: QualLensPreferences.RuleOptions, global: Boolean) = WorkbenchSurface(8).apply {
-        name = "quallens.settings-rule-${entry.id}"
-        layout = BoxLayout(this, BoxLayout.Y_AXIS)
-        add(SettingsHeader(entry.title, JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(6), 0)).apply {
+
+    private fun ruleRow(entry: QualLensPreferences.RuleOptions, global: Boolean): JComponent {
+        val actions = JPanel(WrapLayout().apply { hgap = JBUI.scale(5); vgap = JBUI.scale(3) }).apply {
             isOpaque = false
             if (entry.builtin) add(WorkbenchStyles.tag(text("内置", "Built-in")))
             add(WorkbenchSwitch(text("启用", "Enabled"), "quallens.settings-rule-toggle-${entry.id}").apply {
                 isSelected = entry.enabled
                 addItemListener {
-                    if (!loading && it.stateChange != java.awt.event.ItemEvent.ITEM_STATE_CHANGED) return@addItemListener
-                    if (!loading) change { setRuleEnabled(global, entry.id, isSelected) }
+                    if (loading || it.stateChange != java.awt.event.ItemEvent.ITEM_STATE_CHANGED) return@addItemListener
+                    change { setRuleEnabled(global, entry.id, isSelected) }
                 }
             })
-        }))
-        gap(this)
-        add(WorkbenchStyles.note(entry.text.take(80).replace('\n', ' ') + if (entry.text.length > 80) "…" else ""))
-        gap(this)
-        val buttons = mutableListOf(
-            WorkbenchStyles.button(text("编辑", "Edit"), "quallens.settings-rule-edit-${entry.id}") { editRule(global, entry) })
-        if (!entry.builtin) buttons += WorkbenchStyles.button(text("删除", "Delete"),
-            "quallens.settings-rule-remove-${entry.id}") {
-            change { val list = if (global) globalRules else rules; list.removeIf { it.id == entry.id } }
-        }.apply { foreground = WorkbenchStyles.danger }
-        add(actions(*buttons.toTypedArray()))
-        components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
+            add(WorkbenchStyles.button(text("编辑", "Edit"), "quallens.settings-rule-edit-${entry.id}") { editRule(global, entry) })
+            if (!entry.builtin) add(WorkbenchStyles.button(text("删除", "Delete"),
+                "quallens.settings-rule-remove-${entry.id}") {
+                change { val list = if (global) globalRules else rules; list.removeIf { it.id == entry.id } }
+            }.apply { foreground = WorkbenchStyles.danger })
+        }
+        val summary = entry.text.take(110).replace('\n', ' ').let { if (entry.text.length > 110) "$it…" else it }
+        return SettingsRow(entry.title, summary, actions).apply { name = "quallens.settings-rule-${entry.id}" }
     }
     private fun QualLensPreferences.Options.setRuleEnabled(global: Boolean, id: String, enabled: Boolean) {
         val list = if (global) globalRules else rules
@@ -750,6 +911,17 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         memorySummary.text = contextSummary(options.memory, 16384) +
             if (options.memory.isNotEmpty()) contextStatus(options, "memory") else ""
         renderContextSources(options.contextStatus)
+        memoryGlobalState.text = if (options.globalMemoryEnabled) text("已启用", "Enabled") else text("已关闭", "Off")
+        val memoryState = options.contextStatus?.getAsJsonObject("contexts")?.getAsJsonObject("memory")
+            ?.get("status")?.asString
+        memoryProjectState.text = when {
+            !options.memoryEnabled -> text("已关闭", "Off")
+            memoryState == "needs-review" -> text("需要复核", "Review")
+            memoryState == "active" || options.memory.isNotBlank() -> text("已启用", "Enabled")
+            else -> text("未填写", "Empty")
+        }
+        val memoryBytes = options.memory.toByteArray(Charsets.UTF_8).size
+        memoryBudgetState.text = String.format(java.util.Locale.ROOT, "%.1f / 16 KiB", memoryBytes / 1024.0)
         val ruleBytes = options.rules.sumOf { it.text.toByteArray(Charsets.UTF_8).size }
         rulesSummary.text = text("${options.rules.size} 条规则 · ${options.rules.count { it.enabled && it.text.isNotEmpty() }} 条启用 · $ruleBytes / 65536 字节",
             "${options.rules.size} rules · ${options.rules.count { it.enabled && it.text.isNotEmpty() }} enabled · $ruleBytes / 65536 bytes") +
@@ -762,6 +934,13 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         error.isVisible = error.text.isNotEmpty()
         revalidate(); repaint()
     }
+    private fun memoryCell(label: String, value: JComponent): JComponent = WorkbenchSurface(8).apply {
+        background = WorkbenchStyles.card; border = JBUI.Borders.empty(10, 12)
+        layout = BorderLayout(0, JBUI.scale(3))
+        add(QualityText(label, 10.5f).apply { foreground = WorkbenchStyles.tertiary }, BorderLayout.NORTH)
+        add(value, BorderLayout.CENTER)
+    }
+
     private fun contextStatus(options: QualLensPreferences.Options, kind: String): String {
         val view = options.contextStatus?.getAsJsonObject("contexts")?.getAsJsonObject(kind) ?: return ""
         val label = when (view.get("status")?.asString) {
@@ -777,46 +956,35 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         modelDuplicates = ModelDisplay.duplicateNames(options.models)
         modelCards.removeAll()
         if (options.models.isEmpty()) {
-            modelCards.add(WorkbenchStyles.note(text("还没有模型\n可新增本地或远端模型，之后在输入区切换。",
-                "No models yet\nAdd a local or remote model, then switch in the composer.")))
+            modelCards.addRow(SettingsRow(
+                text("还没有模型", "No models yet"),
+                text("可新增本地或远端模型，之后在输入区切换。",
+                    "Add a local or remote model, then switch in the composer.")))
         }
         options.models.forEach { item ->
             val active = item.id == options.activeModelId
-            modelCards.add(fullWidth(WorkbenchSurface(8).apply {
-                name = "quallens.settings-model-card-${item.id}"
-                layout = BoxLayout(this, BoxLayout.Y_AXIS)
-                add(QualityText(ModelDisplay.primary(item), 12.5f, true).apply { foreground = WorkbenchStyles.text })
-                gap(this)
-                add(JPanel(WrapLayout().apply { hgap = JBUI.scale(6); vgap = JBUI.scale(6) }).apply {
-                    isOpaque = false; alignmentX = 0f
-                    add(WorkbenchStyles.tag(when (QualLensPreferences.providerType(item.endpoint, item.type)) {
-                        "deepseek" -> text("DeepSeek 官方", "DeepSeek official")
-                        "openai" -> "OpenAI"
-                        "anthropic" -> "Anthropic"
-                        else -> text("OpenAI 兼容 · 本地", "OpenAI-compatible · local")
-                    }))
-                    if (active) add(WorkbenchStyles.tag(text("当前模型", "Active")))
-                })
-                gap(this)
-                val address = runCatching {
-                    QualLensPreferences.validate("", item.endpoint, item.model, item.type, item.reasoning,
-                        item.tools, item.reasoningCapability, item.contextTokens); item.endpoint
-                }.getOrElse { text("地址或能力无效，请编辑", "Invalid endpoint or capabilities. Please edit.") }
-                val modelLine = ModelDisplay.secondary(item)
-                add(WorkbenchStyles.note(listOfNotNull(modelLine, address).joinToString("\n")))
-                gap(this)
-                val buttons = mutableListOf<JButton>()
-                if (!active) buttons += WorkbenchStyles.button(text("使用模型", "Use model"),
-                    "quallens.settings-model-use-${item.id}") { change { activeModelId = item.id } }
-                buttons += WorkbenchStyles.button(text("编辑", "Edit"), "quallens.settings-model-edit-${item.id}") { editModel(item.id) }
-                buttons += WorkbenchStyles.button(text("删除", "Delete"), "quallens.settings-model-remove-${item.id}") {
+            val provider = when (QualLensPreferences.providerType(item.endpoint, item.type)) {
+                "deepseek" -> text("DeepSeek 官方", "DeepSeek official")
+                "openai" -> "OpenAI"
+                "anthropic" -> "Anthropic"
+                else -> text("OpenAI 兼容 · 本地", "OpenAI-compatible · local")
+            }
+            val actions = JPanel(WrapLayout().apply { hgap = JBUI.scale(4); vgap = JBUI.scale(3) }).apply {
+                isOpaque = false
+                if (active) add(WorkbenchStyles.tag(text("当前模型", "Active")))
+                if (!active) add(WorkbenchStyles.button(text("使用模型", "Use model"),
+                    "quallens.settings-model-use-${item.id}") { change { activeModelId = item.id } })
+                add(WorkbenchStyles.button(text("编辑", "Edit"), "quallens.settings-model-edit-${item.id}") { editModel(item.id) })
+                add(WorkbenchStyles.button(text("删除", "Delete"), "quallens.settings-model-remove-${item.id}") {
                     change { models.removeIf { it.id == item.id }; if (activeModelId == item.id) activeModelId = "" }
-                }.apply { foreground = WorkbenchStyles.danger }
-                add(actions(*buttons.toTypedArray()))
-                components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
-            }))
-            modelCards.add(Box.createVerticalStrut(JBUI.scale(10)))
+                }.apply { foreground = WorkbenchStyles.danger })
+            }
+            val description = listOf(provider, ModelDisplay.secondary(item).orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
+            modelCards.addRow(SettingsRow(ModelDisplay.primary(item), description, actions).apply {
+                name = "quallens.settings-model-card-${item.id}"
+            })
         }
+        modelCards.revalidate(); modelCards.repaint()
     }
     fun status(value: String) { settingsStatus.text = value; settingsStatus.isVisible = value.isNotEmpty() }
     fun busy(message: String) { busyCount++; progress.start(message) }
@@ -878,23 +1046,21 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         }
         val credentialName = input("quallens.settings-model-credential-name").apply { text = item?.credentialName.orEmpty() }
         val output = input("quallens.settings-model-output").apply { text = item?.maxOutputTokens?.toString().orEmpty() }
-        val catalogProviders = modelPresets.dropLast(1)
-        val providerChoice = JComboBox(catalogProviders.toTypedArray()).apply {
+        val providerChoice = JComboBox(modelPresets.toTypedArray()).apply {
             name = "quallens.settings-model-provider"; font = WorkbenchStyles.font(12f)
-            maximumRowCount = 4
-            selectedIndex = catalogProviders.indexOfFirst { it.endpoint == endpoint.text }.coerceAtLeast(0)
+            maximumRowCount = 6
+            val match = if (endpoint.text.isBlank()) modelPresets.indexOfFirst { it.id == "custom" }
+                else modelPresets.indexOfFirst { it.endpoint == endpoint.text }
+            selectedIndex = (if (match >= 0) match else modelPresets.indexOfFirst { it.id == "custom" }).coerceAtLeast(0)
         }
         val description = WorkbenchStyles.note("")
         val auth = WorkbenchStyles.note("").apply { name = "quallens.settings-model-auth" }
-        val providerRow = dialogForm().apply { choice(this, text("提供商", "Provider"), providerChoice) }
-        var custom = focusUrl || endpoint.text.isEmpty() || catalogProviders.none { it.endpoint == endpoint.text }
-        var initializingMode = true
+        var custom = focusUrl || endpoint.text.isEmpty() || modelPresets.none { it.endpoint == endpoint.text }
         fun describeProvider() {
-            providerRow.isVisible = !custom
             description.text = if (custom) text("选择接口协议，填写 API 基础地址与模型目录。",
                 "Choose an API protocol, base address and model catalog.")
-            else text("从内置目录选择提供商，模型仍在统一目录中管理。",
-                "Select a built-in provider and manage its models in the shared catalog.")
+            else text("从内置服务选择提供商；模型仍在统一目录中管理。",
+                "Select a built-in provider; models remain in the shared catalog.")
             auth.text = if (protocol.selectedItem == "deepseek")
                 text("API 密钥 · 环境认证\n使用 DEEPSEEK_API_KEY 或 macOS 钥匙串 io.quallens.deepseek / default。\n测试连接时才校验认证；密钥不保存在工程中。",
                     "API key · Environment authentication\nUse DEEPSEEK_API_KEY or macOS Keychain io.quallens.deepseek / default.\nAuthentication is checked only on connection tests. Keys are not stored in the project.")
@@ -905,45 +1071,25 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             credentialName.isEnabled = authSource.selectedIndex != 0
             form.revalidate(); form.repaint()
         }
-        val modes = SettingsSegmented(listOf(text("第三方模型提供商", "Model providers"), text("自定义模型 API", "Custom model API")),
-            listOf("quallens.settings-model-provider-mode", "quallens.settings-model-custom-mode")) { index ->
-            custom = index == 1
-            if (!custom && !initializingMode) {
-                val next = providerChoice.selectedItem as ModelPreset
-                endpoint.text = next.endpoint; model.text = next.model; modelName.text = next.name
-                protocol.selectedItem = QualLensPreferences.providerType(next.endpoint, next.protocol)
-            }
-            describeProvider()
-        }
-        // 分段选项超过视口时可水平滚动；提供商改为键盘可选的下拉目录。
-        form.add(fullWidth(JBScrollPane(modes).apply {
-            name = "quallens.settings-model-tabs-scroll"; border = JBUI.Borders.empty()
-            isOpaque = false; viewport.isOpaque = false
-            verticalScrollBarPolicy = ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER
-            horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED
-            preferredSize = JBUI.size(0, 44); minimumSize = JBUI.size(0, 44)
-        })); gap(form)
         form.add(description); gap(form)
-        form.add(fullWidth(providerRow)); form.add(auth); gap(form)
+        choice(form, text("服务商", "Provider"), providerChoice)
+        field(form, text("API 地址", "API address"), endpoint)
         providerChoice.addActionListener {
             val next = providerChoice.selectedItem as ModelPreset
-            endpoint.text = next.endpoint
-            if (next.name.isNotEmpty()) modelName.text = next.name
-            model.text = next.model
+            if (next.id == "custom") {
+                endpoint.text = ""; model.text = ""; modelName.text = ""
+            } else {
+                endpoint.text = next.endpoint
+                if (next.name.isNotEmpty()) modelName.text = next.name
+                model.text = next.model
+            }
             protocol.selectedItem = QualLensPreferences.providerType(next.endpoint, next.protocol)
+            custom = next.id == "custom"
             describeProvider()
         }
-        modes.select(if (custom) 1 else 0)
-        initializingMode = false
-        choice(form, text("接口协议", "API protocol"), protocol)
-        field(form, text("API 地址", "API address"), endpoint)
-        choice(form, text("认证来源", "Credential source"), authSource)
-        field(form, text("凭据引用名称", "Credential reference"), credentialName)
         protocol.addActionListener { describeProvider() }
         authSource.addActionListener { if (authSource.selectedIndex == 0) credentialName.text = ""; describeProvider() }
         describeProvider()
-        form.add(WorkbenchStyles.note(text("地址为 API 基础地址（如 /v1），请求路径由协议补齐。钥匙串账号为 default。",
-            "Enter an API base URL (such as /v1). The protocol adds the request path. Keychain account: default."))); gap(form)
         form.add(SettingsSection(text("模型目录", "Model catalog"),
             text("填写模型 ID 与显示名称；保存后可在输入区切换。", "Enter a model ID and display name; switch models in the composer after saving.")))
         val modelEntry = dialogForm().apply {
@@ -961,6 +1107,10 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             }
         }
         val advanced = dialogForm()
+        choice(advanced, text("接口协议", "API protocol"), protocol)
+        choice(advanced, text("认证来源", "Credential source"), authSource)
+        field(advanced, text("凭据引用名称", "Credential reference"), credentialName)
+        advanced.add(auth); gap(advanced)
         choice(advanced, text("原生工具调用", "Native tool calling"), toolsChoice)
         choice(advanced, text("推理档位", "Reasoning level"), reasoningChoice)
         contextTokens.text = item?.contextTokens?.toString().orEmpty()
@@ -974,9 +1124,10 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             add(check(text("文本", "Text"), "quallens.settings-model-input-text").apply { isSelected = true; isEnabled = false })
             add(check(text("图片（暂不支持）", "Images (unavailable)"), "quallens.settings-model-input-image").apply { isSelected = false; isEnabled = false })
         }))
-        var expanded = true
-        val expand = WorkbenchStyles.quiet(WorkbenchStyles.button(text("自定义设置", "Custom settings"),
+        var expanded = false
+        val expand = WorkbenchStyles.quiet(WorkbenchStyles.button(text("高级设置", "Advanced settings"),
             "quallens.settings-model-expand") { expanded = !expanded; advanced.isVisible = expanded; form.revalidate() })
+        advanced.isVisible = false
         modelEntry.add(expand); modelEntry.add(fullWidth(advanced))
         form.add(fullWidth(WorkbenchSurface(12).apply {
             layout = BorderLayout(); background = WorkbenchStyles.card; border = JBUI.Borders.empty(12)

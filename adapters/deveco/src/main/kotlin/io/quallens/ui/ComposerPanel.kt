@@ -134,23 +134,39 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         WorkbenchKit.text("填入模板", "Use template"), "quallens.design-template") { insertDesignTemplate() }).apply {
         putClientProperty("quallens.compact", Dimension(96, 30))
         toolTipText = WorkbenchText.text("按当前选择填入设计需求模板", "Fill the design brief template for the current selection")
+        alignmentX = 0f
     }
     private val designPageType = designChoice("quallens.design-page-type", listOf(
         WorkbenchKit.text("自动识别", "Auto") to "auto", WorkbenchKit.text("首页", "Home") to "home",
         WorkbenchKit.text("列表", "List") to "list", WorkbenchKit.text("详情", "Detail") to "detail",
         WorkbenchKit.text("表单", "Form") to "form", WorkbenchKit.text("仪表盘", "Dashboard") to "dashboard",
         WorkbenchKit.text("设置", "Settings") to "settings", WorkbenchKit.text("引导", "Onboarding") to "onboarding"))
-    private val designBar = object : JPanel(WrapLayout().apply { hgap = JBUI.scale(6); vgap = JBUI.scale(3) }) {
+    private var designOptionsOpen = false
+    private val designSummary = WorkbenchStyles.label("", -3).apply {
+        name = "quallens.design-summary"; foreground = WorkbenchStyles.muted
+    }
+    private val designAdjust = WorkbenchStyles.quiet(WorkbenchStyles.button(
+        WorkbenchKit.text("调整", "Adjust"), "quallens.design-options-toggle") {
+        designOptionsOpen = !designOptionsOpen
+        designOptions.isVisible = designOptionsOpen
+        revalidate()
+    }).apply {
+        font = WorkbenchStyles.font(10.5f)
+        accessibleContext.accessibleName = WorkbenchText.text("调整设计参数", "Adjust design options")
+    }
+    private val designBar = object : JPanel(BorderLayout(JBUI.scale(8), 0)) {
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
     }.apply {
         name = "quallens.design-options"; isOpaque = false; isVisible = false
         border = JBUI.Borders.empty(4, 0, 2, 0)
-        add(designLabel(WorkbenchKit.text("配色", "Palette"))); add(designPalette)
-        add(designLabel(WorkbenchKit.text("主题", "Theme"))); add(designTheme)
-        add(designLabel(WorkbenchKit.text("风格", "Style"))); add(designStyle)
-        add(designLabel(WorkbenchKit.text("设备", "Device"))); add(designDevices)
-        add(designLabel(WorkbenchKit.text("范围", "Scope"))); add(designScope)
-        add(designLabel(WorkbenchKit.text("页面", "Page"))); add(designPageType)
+        add(designSummary, BorderLayout.CENTER); add(designAdjust, BorderLayout.EAST)
+    }
+    private val designOptions = JPanel().apply {
+        name = "quallens.design-options-panel"; isOpaque = false
+        layout = BoxLayout(this, BoxLayout.Y_AXIS); isVisible = false; alignmentX = 0f
+        add(designRow(WorkbenchKit.text("视觉", "Visual"), designPalette, designTheme, designStyle))
+        add(designRow(WorkbenchKit.text("设备", "Devices"), designDevices))
+        add(designRow(WorkbenchKit.text("页面", "Page"), designScope, designPageType))
         add(designTemplateButton)
     }
     // 图三/需求：命令与正文同一行展示；命令只显示中文描述，原始标识保留在提示中。
@@ -308,7 +324,11 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         }, BorderLayout.NORTH)
         val tagAndDesign = JPanel(BorderLayout()).apply {
             isOpaque = false
-            add(tags, BorderLayout.NORTH); add(designBar, BorderLayout.SOUTH)
+            add(tags, BorderLayout.NORTH)
+            add(JPanel(BorderLayout()).apply {
+                isOpaque = false
+                add(designBar, BorderLayout.NORTH); add(designOptions, BorderLayout.CENTER)
+            }, BorderLayout.SOUTH)
         }
         inputRow.add(tagAndDesign, BorderLayout.NORTH); inputRow.add(commandHost, BorderLayout.WEST)
         inputRow.add(inputScroll, BorderLayout.CENTER); add(inputRow, BorderLayout.CENTER)
@@ -365,7 +385,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         bottom.add(send); add(bottom, BorderLayout.SOUTH)
         attach.addActionListener { importAttachment() }
         attach.accessibleContext.accessibleName = WorkbenchText.text("导入日志或文本副本", "Import a log or text copy")
-        tags.add(fileChip); tags.add(attachmentChip); updateTags()
+        tags.add(fileChip); tags.add(attachmentChip); updateDesignSummary(); updateTags()
         model.addActionListener { if (!refreshing) selectModel((model.selectedItem as? QualLensPreferences.ModelOptions)?.id ?: "") }
         listOf(designPalette, designTheme, designStyle, designScope, designPageType).forEach { combo ->
             combo.addActionListener { if (!refreshing) applyDesignOptions() }
@@ -441,7 +461,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     override fun paintComponent(g: Graphics) {
         val copy = g.create() as Graphics2D
         copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-        val arc = JBUI.scale(24)
+        val arc = JBUI.scale(16)
         // 输入卡片投影：输入卡片下方一层柔和投影，深色主题下更淡。
         copy.color = WorkbenchTokens.shadow
         copy.fillRoundRect(1, JBUI.scale(3), width - 2, height - JBUI.scale(3), arc, arc)
@@ -460,9 +480,38 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             putClientProperty("quallens.ghost", true); putClientProperty("quallens.compact", Dimension(24, 24))
         }
     private fun designLabel(text: String) = JLabel(text).apply {
-        font = WorkbenchStyles.font(9.5f); foreground = WorkbenchStyles.tertiary
+        font = WorkbenchStyles.font(10.5f); foreground = WorkbenchStyles.tertiary
         border = JBUI.Borders.empty(0, 1, 0, 0)
     }
+
+    private fun designRow(label: String, vararg controls: JComponent): JComponent =
+        JPanel(WrapLayout().apply { hgap = JBUI.scale(6); vgap = JBUI.scale(4) }).apply {
+            isOpaque = false; border = JBUI.Borders.empty(2, 0); alignmentX = 0f
+            add(designLabel(label)); controls.forEach(::add)
+        }
+
+    private fun updateDesignSummary() {
+        val devices = designDeviceToggles.filterValues { it.isSelected }.keys.map {
+            when (it) {
+                "phone" -> WorkbenchKit.text("手机", "Phone")
+                "foldable" -> WorkbenchKit.text("折叠屏", "Foldable")
+                "tablet" -> WorkbenchKit.text("平板", "Tablet")
+                else -> WorkbenchKit.text("电脑", "PC")
+            }
+        }.ifEmpty { listOf(WorkbenchKit.text("手机", "Phone")) }
+        val labels = listOf(
+            selectedDesignLabel(designPalette, "鸿蒙蓝"),
+            selectedDesignLabel(designTheme, "跟随系统"),
+            selectedDesignLabel(designStyle, "原生简洁"),
+            devices.joinToString(" + "),
+            selectedDesignLabel(designScope, "自动识别")
+        )
+        designSummary.text = labels.joinToString(" · ")
+        designSummary.accessibleContext.accessibleName = WorkbenchText.text("设计参数：", "Design options: ") + designSummary.text
+    }
+
+    private fun selectedDesignLabel(combo: JComboBox<DesignChoice>, fallback: String): String =
+        (combo.selectedItem as? DesignChoice)?.label ?: fallback
     private fun designChoice(name: String, values: List<Pair<String, String>>): JComboBox<DesignChoice> =
         JComboBox(values.map { DesignChoice(it.first, it.second) }.toTypedArray()).apply {
             this.name = name; font = WorkbenchStyles.font(10.5f); background = WorkbenchStyles.input
@@ -488,6 +537,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             else WorkbenchText.text("整套页面由模板逐页描述", "Describe page types per page in the brief")
         val next = DesignBriefGuide.template(draft.designOptions)
         if (designTemplate != null && command.text == designTemplate) setTemplateText(next)
+        updateDesignSummary()
         resizeInput()
     }
     fun designMode(): Boolean = draft.command == "/design"
@@ -550,7 +600,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             else WorkbenchText.text("输入问题，/ 选任务…", "Ask, or / for tasks…")
         command.accessibleContext.accessibleDescription = placeholderText
         updatePlaceholder()
-        val lines = command.text.lines().sumOf { (metrics.stringWidth(it) / available + 1).coerceAtLeast(1) }.coerceIn(2, 6)
+        val lines = command.text.lines().sumOf { (metrics.stringWidth(it) / available + 1).coerceAtLeast(1) }.coerceIn(2, 8)
         inputScroll.preferredSize = Dimension(0, metrics.height * lines + command.insets.top + command.insets.bottom); revalidate()
     }
     private fun updatePlaceholder() {
@@ -625,6 +675,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             designDeviceToggles.forEach { (id, toggle) -> toggle.isSelected = id in options.devices }
             if (designDeviceToggles.values.none { it.isSelected }) designDeviceToggles["phone"]?.isSelected = true
             designPageType.isEnabled = options.scope != "suite"
+            updateDesignSummary()
         } finally { refreshing = false }
     }
     fun choose(action: String) {
@@ -634,11 +685,8 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         if (action == "/design") {
             syncDesignControls()
             designTemplate = null
-            if (command.text.isBlank()) {
-                val value = DesignBriefGuide.template(draft.designOptions)
-                command.text = value; command.caretPosition = command.document.length
-                designTemplate = value
-            }
+            designOptionsOpen = false
+            designOptions.isVisible = false
         }
         updateTags()
         completing = false; command.requestFocusInWindow()
@@ -670,6 +718,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         imageChip.isVisible = imageAttachment != null
         tags.isVisible = fileChip.isVisible || attachmentChip.isVisible || imageChip.isVisible
         designBar.isVisible = designMode()
+        designOptions.isVisible = designMode() && designOptionsOpen
         resizeInput(); updateSend(); revalidate(); repaint()
     }
     val selectedFile: String? get() = draft.file
@@ -702,6 +751,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         completing = true
         try {
             completionGeneration++; token = null; popup.isVisible = false
+            designTemplate = null
             draft.clear(); command.text = ""; reference.text = ""; task.selectedIndex = -1
             attachment = null; imageAttachment = null; showError(null); updateTags()
         }
@@ -712,6 +762,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         completing = true
         try {
             completionGeneration++; token = null; popup.isVisible = false
+            designTemplate = null
             draft.removeFile(); command.text = ""; reference.text = ""; attachment = null; imageAttachment = null; showError(null); updateTags()
         } finally { completing = false }
         command.requestFocusInWindow()
