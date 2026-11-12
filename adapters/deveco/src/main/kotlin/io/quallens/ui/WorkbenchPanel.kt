@@ -28,7 +28,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         controller::openAppGalleryForm, controller::showFullReport, ::back, controller::openAssetsFormFromAppGallery)
     val designReviewRunning = RunProgressPanel("design-review", controller::stopCurrent, ::back)
     val designReviewResult = DesignReviewPanel(controller::exportDesignReview, controller::previewDesignReview, ::back)
-    val assetsForm = AssetsFormPanel(controller::startAssets, ::back)
+    val assetsForm: AssetsFormPanel = AssetsFormPanel(controller::startAssets, controller::captureAssets, ::back)
     val assetsRunning = RunProgressPanel("assets", controller::stopCurrent, ::back)
     val assetsResult = AssetsResultPanel(controller::exportAssets, ::back, controller.projectPath)
     val checkRunning = RunProgressPanel("check", controller::stopCurrent, ::back)

@@ -404,3 +404,80 @@ if (process.argv.includes('--live-docs')) test('installed local DevEco docs sear
     if (!existed) await fs.rm(cache, { recursive: true, force: true });
   }
 });
+
+test('one-click capture installs, captures the first screen and taps each labelled entry', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-capture-'));
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  const commands = [];
+  const resolver = {
+    capability: async () => ({ available: true }),
+    cli: async (_snapshot, args) => {
+      commands.push(args.join(' '));
+      if (args[0] === 'device') return { status: 'completed', exitCode: 0, truncated: false, stderr: '',
+        stdout: JSON.stringify([{ name: 'Phone 26', serial: '127.0.0.1:5555', kind: 'emulator' }]) };
+      if (args[0] === 'ui' && args[1] === 'layout') return { status: 'completed', exitCode: 0, truncated: false, stderr: '',
+        stdout: JSON.stringify({ children: [{ attributes: { text: '设置', bounds: '[40,300][680,420]' } }] }) };
+      if (args[0] === 'ui' && args[1] === 'screenshot') {
+        const index = args.indexOf('--path');
+        await fs.writeFile(args[index + 1], Buffer.concat([png, Buffer.alloc(2048)]));
+      }
+      return { status: 'completed', exitCode: 0, truncated: false, stdout: '', stderr: '' };
+    }
+  };
+  try {
+    const tool = await runtime.prepareCaptureTool(root, resolver, { identity: 'fixture' }, 1, async () => {}, signal());
+    const result = await tool.handler({ labels: ['设置'] }, signal());
+    assert.equal(result.status, 'completed', JSON.stringify(result.missing));
+    assert.equal(result.data.files.length, 2);
+    assert.ok(result.data.files.every(file => file.file.startsWith('.quallens/captures/')));
+    assert.ok(commands.some(command => command.startsWith('run --skip-build --uninstall')));
+    assert.ok(commands.some(command => command.startsWith('ui click') && command.includes('360 360')),
+      'click uses the centre of the dumped bounds');
+    assert.ok(commands.filter(command => command.startsWith('ui screenshot')).length === 2);
+    assert.ok(await fs.stat(path.join(root, result.data.files[0].file)).then(stat => stat.size > 1024));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('capture reports a missing entry instead of failing the whole run', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-capture-'));
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  const resolver = {
+    capability: async () => ({ available: true }),
+    cli: async (_snapshot, args) => {
+      if (args[0] === 'device') return { status: 'completed', exitCode: 0, truncated: false, stderr: '',
+        stdout: JSON.stringify([{ name: 'Phone 26', serial: '127.0.0.1:5555', kind: 'emulator' }]) };
+      if (args[0] === 'ui' && args[1] === 'layout') return { status: 'completed', exitCode: 0, truncated: false, stderr: '', stdout: '{}' };
+      if (args[0] === 'ui' && args[1] === 'screenshot') {
+        const index = args.indexOf('--path');
+        await fs.writeFile(args[index + 1], Buffer.concat([png, Buffer.alloc(2048)]));
+      }
+      return { status: 'completed', exitCode: 0, truncated: false, stdout: '', stderr: '' };
+    }
+  };
+  try {
+    const tool = await runtime.prepareCaptureTool(root, resolver, { identity: 'fixture' }, 1, async () => {}, signal());
+    const result = await tool.handler({ labels: ['不存在的入口'] }, signal());
+    assert.equal(result.status, 'incomplete');
+    assert.ok(result.missing.some(text => text.includes('不存在的入口')));
+    assert.equal(result.data.files.length, 1);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('auto-approved capture tool runs without an approval prompt while other tools keep approval', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-approval-'));
+  try {
+    const registry = new runtime.ToolRegistry({ policy: new runtime.ApprovalPolicy(),
+      locks: new runtime.ResourceLocks(root), artifacts: new runtime.ArtifactStore(root, 'thread-approval'),
+      autoApprove: descriptor => descriptor.id === 'device.capture' });
+    const descriptor = id => ({ id, version: '1.0.0', description: 'fixture', inputSchema: { type: 'object', additionalProperties: false },
+      outputSchema: {}, effect: 'capture', requiredCapabilities: ['device.list'], timeoutMs: 1000, outputLimit: 1024,
+      resourceLocks: ['devices'] });
+    const binding = { projectRoot: root, targets: [root], executableHash: 'a'.repeat(64), configRevision: 0 };
+    registry.register(descriptor('device.capture'), async () => ({ data: { ok: true } }), binding);
+    registry.register(descriptor('device.logs'), async () => ({ data: { ok: true } }), binding);
+    const allowed = await registry.execute('call-1', 'device.capture', {}, signal());
+    assert.equal(allowed.result.status, 'completed');
+    const blocked = await registry.execute('call-2', 'device.logs', {}, signal());
+    assert.equal(blocked.result.status, 'requiresApproval');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});

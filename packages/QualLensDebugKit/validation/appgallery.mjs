@@ -524,3 +524,55 @@ test('optional Hvigor review is inert by default and enabled task exports local 
     assert.throws(register, /PATH/);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
+
+test('screenshot spec checks device class, minimum size, file size and per-device count', async () => {
+  const shots = [
+    { file: 'docs/a.png', contentHash: 'a'.repeat(64), bytes: 1024, format: 'png', width: 1080, height: 1920 },
+    { file: 'docs/b.png', contentHash: 'b'.repeat(64), bytes: 1024, format: 'png', width: 1920, height: 1280 },
+    { file: 'docs/c.png', contentHash: 'c'.repeat(64), bytes: 6 * 1024 * 1024, format: 'png', width: 1920, height: 1280 },
+    { file: 'docs/d.png', contentHash: 'd'.repeat(64), bytes: 1024, format: 'png', width: 800, height: 1920 },
+    { file: 'docs/e.png', contentHash: 'e'.repeat(64), bytes: 1024, format: 'png', width: 1200, height: 1000 }
+  ];
+  const r = await analyze({ screenshots: shots });
+  const spec = r.findings.filter(f => f.compliance.checkId === 'AG-INFO-02:image-spec');
+  assert.ok(spec.some(f => /5MB/.test(f.message)), 'oversized screenshot must be reported');
+  assert.ok(spec.some(f => /低于 phone 最低/.test(f.message)), 'undersized phone screenshot must be reported');
+  assert.ok(spec.some(f => /比例不属于/.test(f.message)), 'unknown aspect ratio must be reported');
+  const count = r.findings.filter(f => f.compliance.checkId === 'AG-INFO-02:image-count');
+  assert.ok(count.some(f => /手机截图只有 2 张/.test(f.message)));
+  assert.ok(count.some(f => /平板截图只有 2 张/.test(f.message)));
+  assert.ok(r.results.nonCompliant.some(c => c.checkId === 'AG-INFO-02:image-spec'));
+});
+
+test('review notes draft only covers triggered rules and never asks for credentials', async () => {
+  const input = files();
+  input[4] = snapshot('entry/src/main/ets/pages/Index.ets',
+    '@Entry @ComponentV2 struct Index { build() { Column() { Text("登录后使用，支持自动续费") } } }');
+  const r = await analyze({ files: input });
+  assert.equal(r.features.hasLogin, true);
+  const notes = core.appGalleryNotes({ inputHash: 'fixture', data: r });
+  assert.ok(notes.includes('提审备注草稿'));
+  assert.ok(notes.includes('AG-UR-01'), notes.slice(0, 400));
+  assert.ok(!/密码[:：]\s*\S+/.test(notes), 'notes must stay a blank template, not a credential store');
+});
+test('vision review sends screenshots to an image-capable model and keeps findings as candidates', async () => {
+  const requests = [];
+  const r = await analyze({ screenshots: [{ file: 'docs/a.png', contentHash: 'a'.repeat(64), bytes: 2048,
+    format: 'png', width: 1080, height: 1920, base64: 'AAAA' }],
+    modelPolicy: 'optional', modelTransport: {
+      identity: { provider: 'fixture', endpoint: 'http://127.0.0.1', model: 'fixture', images: true },
+      complete: async messages => {
+        requests.push(messages);
+        if (messages.some(message => message.images?.length))
+          return JSON.stringify({ schemaVersion: 'quallens.appgallery-vision/1.0', missing: [], assessments: [{
+            checkId: 'AG-INFO-08:vision-pii', verdict: 'risk', confidence: 0.8,
+            reason: '截图顶部状态栏下方出现 138**** 手机号' }] });
+        return '{"schemaVersion":"quallens.appgallery-ai/1.0","assessments":[],"missing":[]}';
+      } } });
+  assert.ok(requests.some(messages => messages.some(message => message.images?.length)), 'image must reach the transport');
+  assert.equal(r.ai.vision?.reviewed, 1);
+  const finding = r.findings.find(f => f.compliance.checkId === 'AG-INFO-08:vision-pii');
+  assert.ok(finding && finding.compliance.detector === 'ai' && finding.confidence < 1);
+  assert.ok(r.review.groups.candidate.some(item => item.checkId === 'AG-INFO-08:vision-pii'));
+  assert.ok(!JSON.stringify(r).includes('AAAA'), 'screenshot base64 must not be persisted');
+});

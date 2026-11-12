@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
 import { ConfigStore, modelSnapshot, type AppGalleryExecutionContext } from '@quallens/agent-runtime';
-import { appGalleryPath, appGalleryMarkdown, appGalleryChecklist, verifyAppGalleryInputs, sarif, type AppGalleryData } from '@quallens/core';
+import { appGalleryPath, appGalleryMarkdown, appGalleryChecklist, appGalleryNotes, verifyAppGalleryInputs, sarif, type AppGalleryData } from '@quallens/core';
 import type { QualityRun, ArtifactReference } from '@quallens/contracts';
 import type { CliHost } from './host.js';
 import { integer, type Command } from './arguments.js';
@@ -12,7 +12,7 @@ async function exportReports(root: string, output: string, run: QualityRun, sign
   appGalleryPath(output);
   const inputs = (run.data as AppGalleryData).inputs ?? [];
   if (inputs.some(i => i.kind === 'directory' && (output === i.path || output.startsWith(i.path + '/'))) ||
-    ['appgallery.json', 'appgallery.md', 'appgallery.sarif', 'appgallery-checklist.md']
+    ['appgallery.json', 'appgallery.md', 'appgallery.sarif', 'appgallery-checklist.md', 'appgallery-notes.md']
       .some(name => inputs.some(i => i.path === `${output}/${name}`))) throw Error('APPGALLERY_OUTPUT_INPUT_COLLISION');
   let folder = root;
   for (const part of output.split('/')) {
@@ -22,7 +22,8 @@ async function exportReports(root: string, output: string, run: QualityRun, sign
     if (stat.isSymbolicLink() || !stat.isDirectory()) throw Error('APPGALLERY_OUTPUT_PATH');
   }
   const documents = { 'appgallery.json': JSON.stringify(run, null, 2), 'appgallery.md': appGalleryMarkdown(run),
-    'appgallery.sarif': JSON.stringify(sarif(run, []), null, 2), 'appgallery-checklist.md': appGalleryChecklist(run) };
+    'appgallery.sarif': JSON.stringify(sarif(run, []), null, 2), 'appgallery-checklist.md': appGalleryChecklist(run),
+    'appgallery-notes.md': appGalleryNotes(run) };
   for (const name of Object.keys(documents)) {
     const stat = await fs.lstat(path.join(folder, name)).catch(error => { if (error.code !== 'ENOENT') throw error; });
     if (stat && (stat.isSymbolicLink() || !stat.isFile())) throw Error('APPGALLERY_OUTPUT_PATH');

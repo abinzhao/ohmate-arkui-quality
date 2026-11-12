@@ -10,6 +10,7 @@ import { ConfigStore } from '../storage/config.js';
 import { ToolRegistry, type ToolBinding, type ToolHandler } from './registry.js';
 import { SourceReader, sourcePath } from './source.js';
 import { prepareDeviceTool } from './devices.js';
+import { prepareCaptureTool } from './capture.js';
 import { prepareCrashTool } from './crash.js';
 import { prepareDeepTool } from './deep.js';
 import { prepareGovernanceTool } from './governance.js';
@@ -163,6 +164,13 @@ export class ToolchainService {
         if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
         await resolver.verify(snapshot);
       }, this.analyze, signal);
+    }
+    if (id === 'device.capture') {
+      const { resolver, config } = await this.resolve(), snapshot = await resolver.discover(signal);
+      return prepareCaptureTool(this.root, resolver, snapshot, config.revision, async () => {
+        if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
+        await resolver.verify(snapshot);
+      }, signal);
     }
     if (['emulator.list', 'emulator.start', 'emulator.stop', 'device.logs'].includes(id)) {
       const { resolver, config } = await this.resolve(), snapshot = await resolver.discover(signal);

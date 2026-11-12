@@ -94,11 +94,67 @@ export function checkAppGalleryStatic(a: AppGalleryAnalysis) {
         a.add('AG-PR-02:declaration', file, `${permission.name} (${definition.grantMode}) 缺少有效用途资源或 usedScene`, 'static');
     }
   }
-  if (a.input.screenshots?.length) {
-    a.checked('AG-INFO-02:image-header', a.input.screenshots.map(s => `asset:${s.file}`), false, '所提供截图的 PNG/JPEG 文件头与尺寸字段有效；内容和 AGC 尺寸规范另验');
-    for (const asset of a.input.screenshots) if (!['png', 'jpeg'].includes(asset.format) || !asset.width || !asset.height)
-      a.add('AG-INFO-02:image-header', undefined, `${asset.file}: 无有效 PNG/JPEG 尺寸头`, 'static');
-    a.gap('截图尺寸是否符合当前 AGC 规范及图像内容未验证；本检查仅检查文件头');
+  const screenshots = a.input.screenshots ?? [];
+  if (screenshots.length) {
+    a.checked('AG-INFO-02:image-header', screenshots.map(s => `asset:${s.file}`), false,
+      '所提供截图的 PNG/JPEG 文件头与尺寸字段有效');
+    const minimum: Record<string, [number, number]> = { phone: [1080, 1920], tablet: [1920, 1280], pc: [1920, 1080] };
+    const classify = (width: number | null, height: number | null) => {
+      if (!width || !height) return 'unknown';
+      const ratio = width / height;
+      if (ratio <= 0.62) return 'phone';
+      if (ratio >= 1.45 && ratio <= 1.55) return 'tablet';
+      if (ratio >= 1.7 && ratio <= 1.86) return 'pc';
+      return 'unknown';
+    };
+    const groups = new Map<string, string[]>();
+    for (const asset of screenshots) {
+      const refs = [`asset:${asset.file}`];
+      if (!['png', 'jpeg'].includes(asset.format) || !asset.width || !asset.height) {
+        a.add('AG-INFO-02:image-header', undefined, `${asset.file}: 无有效 PNG/JPEG 尺寸头`, 'static');
+        continue;
+      }
+      const kind = classify(asset.width, asset.height);
+      if (kind === 'unknown') {
+        a.add('AG-INFO-02:image-spec', undefined,
+          `${asset.file}: ${asset.width}×${asset.height} 的比例不属于手机 9:16、平板 3:2 或电脑 16:9`, 'static');
+        continue;
+      }
+      groups.set(kind, [...(groups.get(kind) ?? []), asset.file]);
+      const [minWidth, minHeight] = minimum[kind];
+      if (asset.width < minWidth || asset.height < minHeight)
+        a.add('AG-INFO-02:image-spec', undefined,
+          `${asset.file}: ${asset.width}×${asset.height} 低于 ${kind} 最低 ${minWidth}×${minHeight}`, 'static', undefined, refs);
+      if (asset.bytes > 5 * 1024 * 1024)
+        a.add('AG-INFO-02:image-spec', undefined, `${asset.file}: ${(asset.bytes / 1024 / 1024).toFixed(1)}MB 超过 5MB 上限`,
+          'static', undefined, refs);
+    }
+    if (!a.data.checks.some(check => check.checkId === 'AG-INFO-02:image-spec' && check.risk))
+      a.checked('AG-INFO-02:image-spec', screenshots.map(s => `asset:${s.file}`), false,
+        '所提供截图的分辨率、比例与文件大小符合手机/平板/电脑三档规格');
+    const byHash = new Map<string, string[]>();
+    for (const item of screenshots) byHash.set(item.contentHash, [...(byHash.get(item.contentHash) ?? []), item.file]);
+    const duplicate = [...byHash.values()].find(files => files.length > 1);
+    if (duplicate) a.add('AG-INFO-02:image-duplicate', undefined, `截图存在重复文件：${duplicate.join('、')}`, 'static');
+    else a.checked('AG-INFO-02:image-duplicate', screenshots.map(item => `asset:${item.file}`), false,
+      '所提供截图的文件内容 hash 不重复；视觉内容仍需人工核验');
+    for (const [kind, files] of groups) {
+      const label = kind === 'phone' ? '手机' : kind === 'tablet' ? '平板' : '电脑';
+      if (files.length < 3)
+        a.add('AG-INFO-02:image-count', undefined, `${label}截图只有 ${files.length} 张，商店要求每设备 3–10 张`,
+          'static', undefined, files.map(file => `asset:${file}`));
+      else if (files.length > 10)
+        a.add('AG-INFO-02:image-count', undefined, `${label}截图 ${files.length} 张，超过每设备 10 张上限`,
+          'static', undefined, files.map(file => `asset:${file}`));
+      else a.checked('AG-INFO-02:image-count', files.map(file => `asset:${file}`), false,
+        `${label}截图 ${files.length} 张，符合每设备 3–10 张的数量要求`);
+    }
+    a.gap('截图内容（功能一致性、个人信息、第三方元素、机型外观）需要视觉复核或人工核验');
+  } else if (appFile) {
+    a.needed('AG-INFO-02:image-count', appFile ? [a.ref(appFile)] : [], '未提供应用截图，无法核对每设备 3–10 张不同内容的要求',
+      '提供 AGC 提交截图或截图目录后重新检查');
+    a.needed('AG-INFO-02:image-spec', appFile ? [a.ref(appFile)] : [], '未提供截图，无法核对分辨率、比例与文件大小',
+      '提供手机 1080×1920、平板 1920×1280、电脑 1920×1080 的截图后重新检查');
   }
   const icons = a.input.icons;
   if (icons?.app && icons.submission && icons.recent.length) {

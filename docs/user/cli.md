@@ -227,21 +227,19 @@ quallens design preview --project "/path/to/project" --output design-review
 ### 5.14 发布素材
 
 ```sh
-quallens assets poster --project "/path/to/project" --preset appgallery \
+quallens assets poster --project "/path/to/project" \
   --shots "shots/home.png,shots/detail.png,shots/settings.png" --theme both --output assets
-quallens assets poster --project "/path/to/project" --preset promo --shots "shots/home.png" \
-  --title "更快找到问题" --subtitle "本地优先的鸿蒙质量证据" --annotations "发现问题,定位证据,完成整改" \
-  --logo "brand/logo.png" --ratios 1:1,9:16 --output assets
-quallens assets kit --project "/path/to/project" --logo "brand/logo.png" \
-  --title "QualLens" --subtitle "HarmonyOS quality evidence" --output brand
-quallens assets kit --project "/path/to/project" --logo-light "brand/logo-light.png" \
-  --logo-dark "brand/logo-dark.png" --font-scale 1.5 --locale en --output brand
-quallens assets validate --project "/path/to/project" --preset appgallery --shots "shots/home.png"
+quallens assets poster --project "/path/to/project" \
+  --shots "shots/01.png,shots/02.png,shots/03.png" \
+  --dark-shots "shots/01-dark.png,shots/02-dark.png,shots/03-dark.png" \
+  --title "更快找到问题" --subtitle "本地优先的鸿蒙质量证据" \
+  --annotations "发现问题,定位证据,完成整改" --devices phone,tablet,pc --output assets
+quallens assets validate --project "/path/to/project" --shots "shots/01.png,shots/02.png,shots/03.png"
 ```
 
-`--preset appgallery` 输出手机、平板、PC 规格；`--preset promo` 输出 1:1、4:5、9:16、16:9、3:2 变体；`assets kit` 使用品牌预设一次生成图标、Feature Graphic、启动图、商店封面、社媒与宣传海报。`--annotations` 最多 3 项，与前三张截图组成叙事。`--logo` 是通用 Logo，`--logo-light`/`--logo-dark` 可提供明暗主题版本；三者都接受工程内 PNG/JPEG 相对路径，最多 5 MiB。`--font-scale` 支持 0.8–2.0，`--locale` 选择 zh-CN 或 en 文案。
+`assets` 只产出按设备出图的宣传海报：手机 1080×1920、平板 1920×1280、电脑 1920×1080，每页截图一张海报，深浅两套各自独立计数。每设备需 3–10 页；`--dark-shots` 与 `--shots` 一一对应，缺省时深色海报复用同页浅色截图。`--annotations` 最多 10 项，按页顺序显示。`--logo` 是通用 Logo，`--logo-light`/`--logo-dark` 提供明暗主题版本；三者都接受工程内 PNG/JPEG 相对路径，最多 5 MiB。`--font-scale` 支持 0.8–2.0，`--locale` 选择 zh-CN 或 en 文案；`--accent` 留空时读取工程 `color.json` 的品牌色，其次取应用图标平均色。
 
-截图、Logo、SVG、HTML、Markdown、manifest 和规格 JSON 都写入 `.quallens/artifacts/assets/<runId>`；Bridge 结果只返回受管产物引用，不内联图片 Base64。`--output` 导出受管目录、原始输入副本和 PNG。PNG 在 macOS 优先使用 `sips`，Linux 使用 `rsvg-convert`/ImageMagick；Windows 及缺少本机转换器时使用 Edge/Chrome 无头浏览器。AppGallery 每种设备至少 3 张不同内容截图；命令不会自动上传或发布。
+截图、Logo、SVG、HTML、Markdown、manifest、`upload-checklist.md` 和规格 JSON 都写入 `.quallens/artifacts/assets/<runId>`；Bridge 结果只返回受管产物引用，不内联图片 Base64。`--output` 导出受管目录、原始输入副本，并按设备分目录输出同名 PNG。PNG 优先使用 Chrome/Edge 无头浏览器，macOS 回退 `sips`，Linux 回退 `rsvg-convert`/ImageMagick。标题超过 8 字、副标题超过 20 字、文案与设备重叠、对比度低于 4.5:1、截图重复或页数不足都会形成明确缺口；命令不会自动上传或发布。
 
 ## 6. 审批与安全
 

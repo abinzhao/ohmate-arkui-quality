@@ -101,7 +101,7 @@ sequenceDiagram
 | 组件文档 | 工作台、`quallensDocs` | `core/src/docs.ts` | HTML/Markdown/JSON、`site/`、示例编译状态 |
 | 设计审阅 | 工作台 `/design-preview`、`quallens design preview` | `core/src/design/*` | H7 覆盖矩阵、主题/Token/无障碍/适配等规则、聚合问题组、整改与复检报告 |
 | UI 设计 | 工作台 `/design` 对话、`ui-design.generate` 工具 | `core/src/ui-design/*` + `core/src/design-system/*` | 结构化 UI 文档、多设备/多页面 HTML、说明文档 HTML/Markdown、版本链 |
-| 发布素材 | 工作台、`quallens assets` | `core/src/assets/*`、`core/src/artifacts.ts` | PosterSpec、受管 SVG/HTML/PNG、品牌素材、规格校验、manifest |
+| 发布素材 | 工作台、`quallens assets` | `core/src/assets/*`、`core/src/artifacts.ts` | PosterSpec、受管 SVG/HTML/PNG、设备海报系列、规格与布局校验、manifest、上传清单 |
 | Debug Kit | 应用内 HAR | `debugkit/src/main/ets/*` | 面板、事件、问题包、日志、性能、Web、组件树 |
 | Crash/深度分析 | 工作台、`quallens analyze/diagnose/deep` | `core/src/crash*.ts`、`core/src/deep/*` | 八字段复现报告、规则候选、证据缺口 |
 

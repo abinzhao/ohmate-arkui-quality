@@ -1,5 +1,5 @@
 import type { AppGalleryAnalysis } from './appgallery-analysis.js';
-import type { AppGalleryAssessment } from './appgallery-types.js';
+import type { AppGalleryAssessment, AppGalleryModelTransport } from './appgallery-types.js';
 import { appGalleryRule } from './appgallery-rules.js';
 import { redact } from '../crash.js';
 
@@ -112,5 +112,79 @@ export async function reviewAppGalleryAi(a: AppGalleryAnalysis) {
       /INVALID/.test(message) ? 'invalid' : 'failed';
     a.gap(`AI 复核 ${a.data.ai.status}；本地结果保留`);
     if (a.input.signal?.aborted) a.data.status = 'cancelled';
+  } finally { controller.abort(Error('CANCELLED')); }
+  await reviewAppGalleryVision(a, transport, a.input.signal);
+}
+
+const VISION_TARGETS = [
+  { checkId: 'AG-INFO-08:vision-pii', rule: 'AG-INFO-08',
+    question: '截图里是否出现手机号、证件号、真实姓名、地址、二维码、订单号等个人信息' },
+  { checkId: 'AG-INFO-02:image-content', rule: 'AG-INFO-02',
+    question: '截图是否含第三方品牌、竞品界面、水印、不当内容，或明显的非华为机型外观/模型' },
+  { checkId: 'AG-INFO-01:vision-claims', rule: 'AG-INFO-01',
+    question: '截图展示的功能是否与提交描述一致，是否出现无法从工程证实的宣称' }
+];
+
+/** 视觉复核只产出候选；每张截图单独一次请求，失败不影响本地结论。 */
+export async function reviewAppGalleryVision(a: AppGalleryAnalysis, transport: AppGalleryModelTransport,
+  signal: AbortSignal | undefined) {
+  const shots = (a.input.screenshots ?? []).filter(shot => shot.base64 && ['png', 'jpeg'].includes(shot.format)).slice(0, 3);
+  if (!shots.length) { a.data.ai.vision = { status: 'unavailable', reviewed: 0, findings: 0 }; return; }
+  if (transport.identity.images === false) {
+    a.data.ai.vision = { status: 'unavailable', reviewed: 0, findings: 0 };
+    a.gap('当前模型未声明图片输入能力，视觉复核未执行'); return;
+  }
+  const controller = new AbortController();
+  const combined = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
+  let reviewed = 0, found = 0, failed = 0;
+  try {
+    for (const shot of shots) {
+      combined.throwIfAborted();
+      const prompt = '你是 HarmonyOS 应用商店素材审核助手。只依据图片本身判断，不推断未显示的内容。' +
+        `对以下检查点逐条给出结论：${VISION_TARGETS.map(item => `${item.checkId}（${item.question}）`).join('；')}。` +
+        '严格返回 {"schemaVersion":"quallens.appgallery-vision/1.0","assessments":[{"checkId":"","verdict":"risk|pass|insufficient","confidence":0.0,"reason":"","suggestion":""}],"missing":[]}；' +
+        'reason ≤300 字符，必须指出截图中的具体位置或元素；无法判断时返回 insufficient，不要猜测。不要输出 Markdown。';
+      let parsed: { schemaVersion?: unknown; assessments?: unknown; missing?: unknown } | undefined;
+      for (let attempt = 0; attempt < 2 && !parsed; attempt++) {
+        try {
+          const text = await Promise.race([
+            transport.complete([
+              { role: 'system', content: prompt + (attempt ? ' 上一次输出未通过校验，这次只返回一个 JSON 对象。' : '') },
+              { role: 'user', content: `截图：${shot.file}（${shot.width ?? '?'}×${shot.height ?? '?'}）。`,
+                images: [{ mediaType: shot.format === 'jpeg' ? 'image/jpeg' : 'image/png', base64: shot.base64!, name: shot.file }] }
+            ], combined),
+            new Promise<never>((_, reject) => setTimeout(() => { controller.abort(); reject(Error('VISION_TIMEOUT')); }, 60000))
+          ]);
+          const start = text.indexOf('{'), end = text.lastIndexOf('}');
+          if (start < 0 || end <= start) throw Error('VISION_INVALID');
+          parsed = JSON.parse(text.slice(start, end + 1));
+        } catch (error) {
+          if (signal?.aborted) throw error;
+          if (attempt === 1) { failed++; a.gap(`视觉复核失败：${shot.file}`); }
+        }
+      }
+      if (!parsed) continue;
+      reviewed++;
+      const list = Array.isArray(parsed.assessments) ? parsed.assessments : [];
+      for (const item of list) {
+        const target = VISION_TARGETS.find(entry => entry.checkId === (item as { checkId?: string }).checkId);
+        const value = item as { verdict?: string; confidence?: number; reason?: string; suggestion?: string };
+        if (!target || !['risk', 'pass', 'insufficient'].includes(String(value.verdict)) ||
+          typeof value.reason !== 'string' || !value.reason.trim()) continue;
+        if (value.verdict === 'risk') {
+          found++;
+          a.add(target.checkId, undefined, `AI 视觉复核（${shot.file}）：${redact(value.reason).slice(0, 300)}`, 'ai');
+        } else if (value.verdict === 'insufficient') {
+          a.gap(`${target.checkId}: 视觉复核证据不足（${shot.file}）`);
+        } else {
+          a.checked(target.checkId, [`asset:${shot.file}`], false,
+            `视觉复核未发现该类问题（${shot.file}）；不证明整体合规`);
+        }
+      }
+    }
+    a.data.ai.vision = { status: failed && !reviewed ? 'failed' : failed ? 'partial' : 'completed', reviewed, findings: found };
+  } catch (error) {
+    a.data.ai.vision = { status: signal?.aborted ? 'failed' : 'failed', reviewed, findings: found };
+    a.gap(`视觉复核未完成：${error instanceof Error ? error.message.slice(0, 80) : 'unknown'}`);
   } finally { controller.abort(Error('CANCELLED')); }
 }

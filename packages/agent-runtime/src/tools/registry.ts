@@ -29,6 +29,8 @@ export interface ToolRegistryOptions {
   appgallery?: AppGalleryExecutionContext;
   /** none 表示本次会话只做确定性分析；内置工具不得读取模型凭据或启用默认远端模型。 */
   modelPolicy?: 'none' | 'default';
+  /** 宿主白名单：只对明确声明的工具签发免弹窗票据，其余工具仍走审批。 */
+  autoApprove?: (descriptor: ToolDescriptor) => boolean;
   /** 当前项目的技能启用状态；只影响路由和 skill.list，不改变工具权限。 */
   skills?: import('../skills/store.js').SkillState;
   developmentRoot?: string;
@@ -76,7 +78,7 @@ export class ToolRegistry {
         const action: ActionIdentity = { toolId, toolVersion: descriptor.version, argumentsHash: stableHash(accepted),
           projectRoot: binding.projectRoot, targets: [...binding.targets], executableHash: binding.executableHash,
           capabilities: [...descriptor.requiredCapabilities], configRevision: binding.configRevision };
-        let ticket = policy.grant(action);
+        let ticket = policy.grant(action) ?? (this.options.autoApprove?.(descriptor) ? policy.issue(action) : null);
         if (!ticket) {
           const request = policy.request(action, { description: descriptor.description, parameters: redactValue(accepted) });
           if (!this.options.onApproval) return { result: { ...result, status: 'requiresApproval', data: request }, citationIds: [] };

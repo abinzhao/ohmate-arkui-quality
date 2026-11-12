@@ -52,24 +52,6 @@ export function checkAppGalleryDetectors(a: AppGalleryAnalysis) {
     else a.checked('AG-INFO-03:name-price', refs, false, '应用名称未命中本地价格/营销词候选');
   }
 
-  const screenshots = a.input.screenshots ?? [];
-  if (appFile && !screenshots.length) {
-    a.needed('AG-INFO-02:image-count', refs, '未提供应用截图，无法核对至少 3 张不同内容的要求', '提供 AGC 提交截图或截图目录后重新检查');
-    a.needed('AG-INFO-02:image-duplicate', refs, '未提供应用截图，无法核对重复内容', '提供截图文件后重新检查');
-  } else if (screenshots.length) {
-    if (screenshots.length < 3) a.add('AG-INFO-02:image-count', undefined,
-      `当前只提供 ${screenshots.length} 张截图，官方要求至少 3 张不同内容`, 'static');
-    else a.checked('AG-INFO-02:image-count', screenshots.map(item => `asset:${item.file}`), false,
-      `已提供 ${screenshots.length} 张截图，满足本地数量检查；尺寸和内容另验`);
-    const byHash = new Map<string, string[]>();
-    for (const item of screenshots) byHash.set(item.contentHash, [...(byHash.get(item.contentHash) ?? []), item.file]);
-    const duplicate = [...byHash.values()].find(files => files.length > 1);
-    if (duplicate) a.add('AG-INFO-02:image-duplicate', undefined,
-      `截图存在重复文件：${duplicate.join('、')}`, 'static');
-    else a.checked('AG-INFO-02:image-duplicate', screenshots.map(item => `asset:${item.file}`), false,
-      '所提供截图的文件内容 hash 不重复；视觉内容仍需人工核验');
-  }
-
   if (appFile) {
     if (!app?.icon) a.needed('AG-INFO-07:icon-reference', refs, 'app.json5 未配置应用图标', '补充 AppScope 应用图标资源');
     else if (a.input.icons?.app) a.checked('AG-INFO-07:icon-reference', [`asset:${a.input.icons.app.file}`], false,

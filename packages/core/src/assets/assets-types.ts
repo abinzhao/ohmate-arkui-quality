@@ -1,11 +1,10 @@
 import type { Finding } from '@quallens/contracts';
 import type { ManagedArtifact } from '../artifacts.js';
 
-export type PosterPreset = 'appgallery' | 'promo' | 'brand';
+/** 只保留按设备出图的宣传海报；品牌 kit、比例海报和商店截图模板已移除。 */
 export type PosterTheme = 'light' | 'dark' | 'both';
 export type PosterDevice = 'phone' | 'tablet' | 'pc';
-export type PosterRatio = '1:1' | '4:5' | '9:16' | '16:9' | '3:2';
-export type PosterAssetKind = 'poster' | 'icon' | 'feature-graphic' | 'startup' | 'store-cover';
+export type PosterAssetKind = 'poster';
 
 export interface PosterBrand {
   accent?: string;
@@ -19,8 +18,10 @@ export interface PosterBrand {
 
 export interface PosterInput {
   projectRoot: string;
-  preset?: PosterPreset;
+  /** 每个元素是一页功能截图，顺序即海报叙事顺序；每设备 3–10 页。 */
   shots?: string[];
+  /** 与 shots 一一对应的深色截图；缺省时用同页浅色截图。 */
+  darkShots?: string[];
   title?: string;
   subtitle?: string;
   cta?: string;
@@ -28,7 +29,6 @@ export interface PosterInput {
   fontScale?: number;
   theme?: PosterTheme;
   devices?: PosterDevice[];
-  ratios?: PosterRatio[];
   brand?: PosterBrand;
   locale?: 'zh-CN' | 'en';
   /** false 只做规格校验，不落受管产物。 */
@@ -43,12 +43,13 @@ export interface PosterShot {
   format: string;
   width: number | null;
   height: number | null;
+  page: number;
+  theme: 'light' | 'dark';
   dataUri?: string;
 }
 
 export interface PosterSpec {
-  schemaVersion: 'quallens.poster-spec/1.0';
-  preset: PosterPreset;
+  schemaVersion: 'quallens.poster-spec/2.0';
   title: string;
   subtitle: string;
   cta: string;
@@ -56,7 +57,6 @@ export interface PosterSpec {
   fontScale: number;
   theme: PosterTheme;
   devices: PosterDevice[];
-  ratios: PosterRatio[];
   brand: Required<Pick<PosterBrand, 'accent' | 'surface' | 'text' | 'fontFamily'>> &
     Pick<PosterBrand, 'logo' | 'logoLight' | 'logoDark'>;
   logo?: PosterLogo;
@@ -78,10 +78,10 @@ export interface PosterLogo {
 
 export interface PosterVariant {
   id: string;
-  preset: PosterPreset;
   kind: PosterAssetKind;
-  device?: PosterDevice;
-  ratio?: PosterRatio;
+  device: PosterDevice;
+  /** 一页一张海报，page 从 1 开始。 */
+  page: number;
   theme: 'light' | 'dark';
   locale: 'zh-CN' | 'en';
   width: number;
@@ -95,12 +95,18 @@ export interface PosterValidation {
   dimensions: 'passed' | 'failed' | 'not-run';
   shotFormat: 'passed' | 'failed' | 'not-run';
   textLength: 'passed' | 'failed' | 'not-run';
+  /** 文案区与设备簇不相交。 */
+  layout: 'passed' | 'failed' | 'not-run';
+  /** 文案与背景对比度达到 4.5:1。 */
+  contrast: 'passed' | 'failed' | 'not-run';
   variants: number;
+  /** 每种设备的成组张数；商店要求 3–10。 */
+  perDevice: Record<PosterDevice, number>;
   missing: string[];
 }
 
 export interface AssetsData {
-  schemaVersion: 'quallens.assets/1.1';
+  schemaVersion: 'quallens.assets/2.0';
   summary: string;
   spec: PosterSpec;
   variants: PosterVariant[];
@@ -112,4 +118,6 @@ export interface AssetsData {
   markdown: string;
   json: string;
   manifest: string;
+  /** 逐设备上传清单。 */
+  checklist: string;
 }

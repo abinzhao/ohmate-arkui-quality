@@ -144,19 +144,20 @@ test('CLI design and release assets use the same analysis worker and export revi
     assert.ok((await fs.stat(path.join(project, 'design-out/design-review.md'))).size);
     assert.ok((await fs.stat(path.join(project, 'design-out/design-review.html'))).size);
     assert.ok((await fs.stat(path.join(project, 'design-out/design-review.json'))).size);
-    const assets = await env.command(['assets', 'poster', '--project', project, '--preset', 'promo', '--shots', 'shot.png',
-      '--title', 'Clear quality', '--subtitle', 'Local evidence for HarmonyOS', '--ratios', '1:1', '--theme', 'light',
-      '--output', 'assets-out', '--format', 'json']);
+    for (const [index, name] of ['two.png', 'three.png'].entries())
+      await fs.writeFile(path.join(project, name), Buffer.concat([png, Buffer.from([index + 1])]));
+    const assets = await env.command(['assets', 'poster', '--project', project,
+      '--shots', 'shot.png,two.png,three.png', '--title', 'Clear quality', '--subtitle', 'Local evidence for HarmonyOS',
+      '--theme', 'light', '--devices', 'phone', '--output', 'assets-out', '--format', 'json']);
     assert.ok([0, 2].includes(assets.code));
     assert.ok((await fs.stat(path.join(project, 'assets-out/poster-manifest.json'))).size);
-    assert.ok((await fs.stat(path.join(project, 'assets-out/promo-1x1-light.svg'))).size);
-    assert.ok((await fs.stat(path.join(project, 'assets-out/promo-1x1-light.html'))).size);
-    if (process.platform === 'darwin') assert.equal(assets.code, 0, 'macOS sips must produce PNG');
-    const kit = await env.command(['assets', 'kit', '--project', project, '--logo', 'logo.png', '--title', 'Brand kit',
-      '--subtitle', 'Reusable HarmonyOS assets', '--output', 'brand-out', '--format', 'json']);
-    assert.ok([0, 2].includes(kit.code));
-    assert.ok((await fs.stat(path.join(project, 'brand-out/brand-1x1-light.svg'))).size);
-    assert.ok((await fs.stat(path.join(project, 'brand-out/inputs/logo.png'))).size);
+    assert.ok((await fs.stat(path.join(project, 'assets-out/appgallery-phone-1-light.svg'))).size);
+    assert.ok((await fs.stat(path.join(project, 'assets-out/appgallery-phone-1-light.html'))).size);
+    assert.ok((await fs.stat(path.join(project, 'assets-out/upload-checklist.md'))).size);
+    if (process.platform === 'darwin') {
+      assert.equal(assets.code, 0, 'macOS sips must produce PNG');
+      assert.ok((await fs.stat(path.join(project, 'assets-out/phone/appgallery-phone-1-light.png'))).size);
+    }
   } finally { await env.close(); }
 });
 test('CLI review never selects a saved inactive model and preserves active model reasoning and configuration revision', async () => {

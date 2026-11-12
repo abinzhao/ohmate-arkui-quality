@@ -1,7 +1,7 @@
 import { Worker, parentPort } from 'node:worker_threads';
 import type { QualityRun, TaskType } from '@quallens/contracts';
 import { executeTask, crash, appGallery, finalizeTask, KnowledgeIndex, type CrashInput, type AppGalleryCheckInput } from '@quallens/core';
-import { resolveCrashModel, createTextModel, modelSnapshot } from '../providers/index.js';
+import { resolveCrashModel, createTextModel, modelSnapshot, providerCapabilities } from '../providers/index.js';
 import { SourceReader } from '../tools/source.js';
 import { ProjectMemory } from '../memory/project.js';
 import { recordProjectLearnings } from '../memory/learnings.js';
@@ -91,7 +91,8 @@ export async function runAnalysisWorker(work: Work): Promise<void> {
       if (modelPolicy !== 'none' && provider) {
         const frozen = modelSnapshot(provider, Number(configRevision ?? 0));
         const model = createTextModel(frozen.config, 'review');
-        transport = { ...model, identity: { ...model.identity, configuration: frozen.config, configRevision: frozen.configRevision } };
+        transport = { ...model, identity: { ...model.identity, configuration: frozen.config, configRevision: frozen.configRevision,
+          images: providerCapabilities(frozen.config).inputModalities.includes('image') } };
       }
       const input = { ...payload, modelPolicy, ...(transport ? { modelTransport: transport } : {}),
         userContext: { memory: userContext.memory ?? '', rules: userContext.rules ?? '' }, signal: controller.signal } as AppGalleryCheckInput;

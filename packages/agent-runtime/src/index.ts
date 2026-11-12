@@ -15,6 +15,7 @@ export * from './session/runtime.js';
 export * from './session/analysis.js';
 export * from './diagnosis.js';
 export * from './tools/toolchain.js';
+export { prepareCaptureTool, findNodeCenter } from './tools/capture.js';
 export * from './tools/application.js';
 export * from './workbench.js';
 export * from './memory/metadata.js';

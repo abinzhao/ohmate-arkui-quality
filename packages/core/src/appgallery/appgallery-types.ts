@@ -35,13 +35,18 @@ export interface AppGalleryResultItem {
   impact?: string; verification?: string; sourceClause?: string; requiredEvidence?: string[];
 }
 export interface AppGalleryModelTransport {
-  identity: { provider: string; endpoint: string; model: string; configuration?: ProviderConfig; configRevision?: number };
-  complete(messages: { role: 'system' | 'user'; content: string }[], signal: AbortSignal): Promise<string>;
+  identity: { provider: string; endpoint: string; model: string; configuration?: ProviderConfig; configRevision?: number;
+    /** false 表示当前模型不接受图片输入；缺省按支持处理。 */
+    images?: boolean };
+  complete(messages: { role: 'system' | 'user'; content: string;
+    images?: { mediaType: 'image/png' | 'image/jpeg' | 'image/webp'; base64: string; name?: string }[] }[],
+  signal: AbortSignal): Promise<string>;
 }
 export interface AppGalleryAnalysisInput {
   files: TextSnapshot[]; targetApi?: number; compatibleApi?: number; product?: string;
   metadata?: Record<string, unknown>; portfolio?: Record<string, unknown>; privacyPolicy?: string;
-  screenshots?: { file: string; contentHash: string; bytes: number; format: string; width: number | null; height: number | null }[];
+  screenshots?: { file: string; contentHash: string; bytes: number; format: string; width: number | null; height: number | null;
+    /** 仅在启用模型复核时读取；不进入报告、证据或日志。 */ base64?: string }[];
   icons?: { app?: AppGalleryIcon; submission?: AppGalleryIcon; recent: AppGalleryIcon[] };
   permissionDefinitions?: unknown; permissionHash?: string; referenceDate?: string;
   modelPolicy?: 'none' | 'optional' | 'required'; modelTransport?: AppGalleryModelTransport;
@@ -93,7 +98,8 @@ export interface AppGalleryData {
   capabilities?: { ruleId: string; title: string; dimension: AppGalleryDimension; status: string; checks: string[] }[];
   analysisBasis: 'project-evidence';
   ai: { status: 'disabled' | 'unavailable' | 'completed' | 'partial' | 'invalid' | 'failed' | 'timeout' | 'cancelled';
-    assessments: AppGalleryAssessment[]; requested: string[]; model?: AppGalleryModelTransport['identity'] };
+    assessments: AppGalleryAssessment[]; requested: string[]; model?: AppGalleryModelTransport['identity'];
+    vision?: { status: 'skipped' | 'completed' | 'partial' | 'failed' | 'unavailable'; reviewed: number; findings: number } };
   summary: { high: number; medium: number; low: number; manual: number; blockers: number; gaps: number;
     compliant: number; nonCompliant: number; missing: number; triggeredRules: number;
     confirmed?: number; candidates?: number; materialGaps?: number; passed?: number; scanGaps?: number };

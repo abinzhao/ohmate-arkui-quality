@@ -20,20 +20,51 @@ import javax.swing.JPanel
 import javax.swing.JTextArea
 import javax.imageio.ImageIO
 
-/** 发布素材：从上架审核结果进入，生成商店或宣传海报。 */
-class AssetsFormPanel(private val start: (JsonObject) -> Unit, back: () -> Unit) :
+/** 发布素材：从上架审核结果进入，按设备生成宣传海报系列。 */
+class AssetsFormPanel(private val start: (JsonObject) -> Unit,
+                      private val capture: ((String?, (Result<List<String>>) -> Unit) -> Unit)? = null,
+                      back: () -> Unit) :
     WorkbenchPage("assets-form", "quallens.assets-form-scroll") {
-    private var preset = "appgallery"
     private var theme = "both"
     private var locale = "zh-CN"
     private val shots: JTextArea = QualityText("", 11f).apply {
         isEditable = true; rows = 4; lineWrap = false; background = WorkbenchStyles.card
         border = JBUI.Borders.empty(8, 9); name = "quallens.assets-shots"
     }
-    private val title = JBTextField().apply { name = "quallens.assets-title"; emptyText.text = WorkbenchKit.text("主标题", "Headline") }
-    private val subtitle = JBTextField().apply { name = "quallens.assets-subtitle"; emptyText.text = WorkbenchKit.text("一句价值点", "One-line value proposition") }
+    private val darkShots: JTextArea = QualityText("", 11f).apply {
+        isEditable = true; rows = 3; lineWrap = false; background = WorkbenchStyles.card
+        border = JBUI.Borders.empty(8, 9); name = "quallens.assets-dark-shots"
+    }
+    private val captureDevice = JBTextField().apply {
+        name = "quallens.assets-capture-device"
+        emptyText.text = WorkbenchKit.text("设备或模拟器名称（留空自动选择唯一设备）", "Device or emulator name (optional)")
+    }
+    private val captureStatus = WorkbenchKit.description("")
+    private val captureButton: javax.swing.JButton = WorkbenchStyles.button(
+        WorkbenchKit.text("一键抓取截图", "Capture screenshots"), "quallens.assets-capture") {
+        val handler = capture ?: return@button
+        captureButton.isEnabled = false
+        captureStatus.text = WorkbenchKit.text("正在启动应用并抓取首屏…", "Launching the app and capturing the first screen…")
+        handler(captureDevice.text.trim().ifBlank { null }) { result ->
+            captureButton.isEnabled = true
+            result.onSuccess { files ->
+                if (files.isEmpty()) {
+                    captureStatus.text = WorkbenchKit.text("没有抓到截图：请确认模拟器已启动或真机已连接。",
+                        "No screenshots: start an emulator or connect a device.")
+                } else {
+                    appendShots(files)
+                    captureStatus.text = WorkbenchKit.text("已加入 ${files.size} 张截图，可直接生成海报。",
+                        "Added ${files.size} screenshots.")
+                }
+            }.onFailure {
+                captureStatus.text = (it.message ?: WorkbenchKit.text("抓取失败", "Capture failed")).take(200)
+            }
+        }
+    }
+    private val title = JBTextField().apply { name = "quallens.assets-title"; emptyText.text = WorkbenchKit.text("主标题（≤8 字）", "Headline (≤8 CJK chars)") }
+    private val subtitle = JBTextField().apply { name = "quallens.assets-subtitle"; emptyText.text = WorkbenchKit.text("一句价值点（≤20 字）", "One-line value (≤20 CJK chars)") }
     private val annotations = JBTextField().apply {
-        name = "quallens.assets-annotations"; emptyText.text = WorkbenchKit.text("截图标注，逗号分隔，最多 3 项", "Shot annotations, comma-separated, up to 3")
+        name = "quallens.assets-annotations"; emptyText.text = WorkbenchKit.text("每页标注，逗号分隔，最多 10 项", "Per-page annotations, comma-separated, up to 10")
     }
     private val fontScale = JBTextField().apply {
         name = "quallens.assets-font-scale"; emptyText.text = WorkbenchKit.text("字体缩放，默认 1.0（0.8–2.0）", "Text scale, default 1.0 (0.8–2.0)")
@@ -54,7 +85,7 @@ class AssetsFormPanel(private val start: (JsonObject) -> Unit, back: () -> Unit)
         "pc" to JCheckBox(WorkbenchKit.text("电脑", "PC"), true)
     ).onEach { (_, box) -> box.isOpaque = false; box.font = WorkbenchStyles.font(10.5f) }
     private val message = WorkbenchKit.description("")
-    private val startButton = WorkbenchKit.primary(WorkbenchKit.text("生成发布素材", "Generate release assets"),
+    private val startButton = WorkbenchKit.primary(WorkbenchKit.text("生成设备海报", "Generate device posters"),
         "download", "quallens.assets-start") {
         runCatching { start(input()) }.onFailure { message.text = it.message ?: WorkbenchKit.text("输入无效，已保留当前内容", "Invalid input; your content is preserved") }
     }
@@ -62,26 +93,42 @@ class AssetsFormPanel(private val start: (JsonObject) -> Unit, back: () -> Unit)
     init {
         column.add(WorkbenchKit.breadcrumb(WorkbenchKit.text("上架审核", "AppGallery review"), WorkbenchKit.text("发布素材", "Release assets")))
         column.add(WorkbenchKit.gap(6))
-        column.add(WorkbenchKit.title(WorkbenchKit.text("生成发布素材", "Generate release assets")))
+        column.add(WorkbenchKit.title(WorkbenchKit.text("生成设备宣传海报", "Generate device posters")))
         column.add(WorkbenchKit.gap(3))
         column.add(WorkbenchKit.description(WorkbenchKit.text(
-            "使用真机截图、品牌色和文案生成 AppGallery 或宣传海报；预览不等于商店审核通过。",
-            "Create AppGallery or promotional posters from device screenshots, brand colors and copy. Preview is not store approval.")))
+            "每页截图生成一张海报，覆盖手机 1080×1920、平板 1920×1280、电脑 1920×1080；每设备需 3–10 页。",
+            "One poster per page for phone 1080×1920, tablet 1920×1280 and PC 1920×1080; 3–10 pages per device.")))
         column.add(WorkbenchKit.gap(10))
-        column.add(WorkbenchKit.segment(listOf("appgallery" to "AppGallery", "promo" to WorkbenchKit.text("宣传海报", "Promo"),
-            "brand" to WorkbenchKit.text("品牌素材", "Brand kit")), preset,
-            "quallens.assets-preset") { preset = it })
+        val captureCard = WorkbenchKit.vertical(
+            WorkbenchKit.label(WorkbenchKit.text("一键抓取截图", "One-click capture"), 10.5f, true, WorkbenchStyles.text),
+            WorkbenchKit.gap(3),
+            WorkbenchKit.description(WorkbenchKit.text(
+                "在已连接的模拟器或真机上重装并启动当前应用，先抓首屏（含权限弹窗），再按标注逐页点击截图。",
+                "Reinstalls and launches the app on a connected emulator or device, captures the first screen, then taps each annotated entry.")),
+            WorkbenchKit.gap(6), captureDevice, WorkbenchKit.gap(6), captureButton, WorkbenchKit.gap(3), captureStatus
+        ).apply { border = JBUI.Borders.empty(10, 12) }
+        column.add(WorkbenchKit.card(captureCard))
         column.add(WorkbenchKit.gap(10))
         val form = WorkbenchKit.vertical().apply { border = JBUI.Borders.empty(10, 12) }
-        form.add(WorkbenchKit.label(WorkbenchKit.text("截图", "Screenshots"), 10.5f, true, WorkbenchStyles.text))
+        form.add(WorkbenchKit.label(WorkbenchKit.text("浅色截图（每行一页）", "Light screenshots (one page per line)"), 10.5f, true, WorkbenchStyles.text))
         form.add(WorkbenchKit.gap(3))
         form.add(WorkbenchKit.description(WorkbenchKit.text(
-            "每行一个工程内相对路径；AppGallery 至少 3 张不同内容截图。",
-            "One project-relative path per line. AppGallery requires at least three distinct screenshots.")))
+            "工程内相对路径；顺序即海报叙事顺序。AppGallery 每设备至少 3 页、最多 10 页。",
+            "Project-relative paths in narrative order. AppGallery needs 3–10 pages per device.")))
         form.add(WorkbenchKit.gap(4))
         form.add(WorkbenchSurface(10).apply {
             background = WorkbenchStyles.card; border = JBUI.Borders.empty(2)
             add(com.intellij.ui.components.JBScrollPane(shots).apply {
+                border = JBUI.Borders.empty(); isOpaque = false; viewport.isOpaque = false
+                horizontalScrollBarPolicy = javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED
+            }, BorderLayout.CENTER)
+        })
+        form.add(WorkbenchKit.gap(8))
+        form.add(WorkbenchKit.label(WorkbenchKit.text("深色截图（可选，与上一行一一对应）", "Dark screenshots (optional, one per page)"), 10.5f, true, WorkbenchStyles.text))
+        form.add(WorkbenchKit.gap(4))
+        form.add(WorkbenchSurface(10).apply {
+            background = WorkbenchStyles.card; border = JBUI.Borders.empty(2)
+            add(com.intellij.ui.components.JBScrollPane(darkShots).apply {
                 border = JBUI.Borders.empty(); isOpaque = false; viewport.isOpaque = false
                 horizontalScrollBarPolicy = javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED
             }, BorderLayout.CENTER)
@@ -91,9 +138,9 @@ class AssetsFormPanel(private val start: (JsonObject) -> Unit, back: () -> Unit)
         form.add(WorkbenchKit.gap(4))
         form.add(WorkbenchKit.vertical(WorkbenchKit.description(WorkbenchKit.text("主标题", "Headline")), title,
             WorkbenchKit.gap(6), WorkbenchKit.description(WorkbenchKit.text("副标题", "Subtitle")), subtitle,
-            WorkbenchKit.gap(6), WorkbenchKit.description(WorkbenchKit.text("截图叙事标注", "Shot annotations")), annotations,
+            WorkbenchKit.gap(6), WorkbenchKit.description(WorkbenchKit.text("每页标注", "Per-page annotations")), annotations,
             WorkbenchKit.gap(6), WorkbenchKit.description(WorkbenchKit.text("字体缩放", "Text scale")), fontScale,
-            WorkbenchKit.gap(6), WorkbenchKit.description(WorkbenchKit.text("强调色", "Accent")), accent,
+            WorkbenchKit.gap(6), WorkbenchKit.description(WorkbenchKit.text("强调色（留空自动取工程品牌色）", "Accent (auto from project when empty)")), accent,
             WorkbenchKit.gap(6), WorkbenchKit.description(WorkbenchKit.text("品牌 Logo（PNG/JPEG）", "Brand logo (PNG/JPEG)")), logo,
             WorkbenchKit.gap(6), WorkbenchKit.description(WorkbenchKit.text("浅色主题 Logo", "Light-theme logo")), logoLight,
             WorkbenchKit.gap(6), WorkbenchKit.description(WorkbenchKit.text("深色主题 Logo", "Dark-theme logo")), logoDark))
@@ -109,8 +156,8 @@ class AssetsFormPanel(private val start: (JsonObject) -> Unit, back: () -> Unit)
             locale, "quallens.assets-locale") { locale = it })
         form.add(WorkbenchKit.gap(8))
         form.add(WorkbenchKit.note("info", WorkbenchKit.text(
-            "海报会导出 SVG、HTML、PNG（当前平台支持时）和 manifest；不会自动上传或发布。",
-            "Posters export SVG, HTML, PNG when supported and a manifest. Nothing is uploaded or published automatically."), WorkbenchStyles.accent))
+            "海报导出 SVG、HTML 与 PNG（同目录同名），附 manifest 和上传清单；不会自动上传或发布。",
+            "Posters export SVG, HTML and PNG with a manifest and upload checklist. Nothing is uploaded automatically."), WorkbenchStyles.accent))
         column.add(WorkbenchKit.card(form))
         column.add(WorkbenchKit.gap(10))
         column.add(startButton)
@@ -120,20 +167,34 @@ class AssetsFormPanel(private val start: (JsonObject) -> Unit, back: () -> Unit)
         column.add(WorkbenchKit.link(WorkbenchKit.text("返回", "Back"), "quallens.assets-back", back))
     }
 
+    /** 抓图时用当前标注作为逐页点击目标。 */
+    fun annotationLabels(): List<String> = annotations.text.split(',', '，').map { it.trim() }.filter { it.isNotEmpty() }.take(8)
+
+    private fun appendShots(paths: List<String>) {
+        val current = shots.text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val merged = (current + paths).distinct().take(10)
+        shots.text = merged.joinToString("\n")
+    }
+
     fun prefill(paths: List<String>) {
         if (paths.isNotEmpty()) shots.text = paths.joinToString("\n")
     }
 
     fun input(): JsonObject = JsonObject().apply {
-        addProperty("preset", preset); addProperty("theme", theme); addProperty("locale", locale)
+        addProperty("theme", theme); addProperty("locale", locale)
         val values = shots.text.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        require(values.size <= 20) { "截图路径最多 20 项" }
+        require(values.size <= 10) { "每设备最多 10 页截图" }
         require(values.all(TaskCommand::validReference)) { "截图必须是工程内相对路径" }
         add("shots", JsonArray().apply { values.forEach { add(it) } })
+        val dark = darkShots.text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        require(dark.size <= 10) { "深色截图最多 10 项" }
+        require(dark.isEmpty() || dark.size == values.size) { "深色截图需与浅色截图一一对应" }
+        require(dark.all(TaskCommand::validReference)) { "深色截图必须是工程内相对路径" }
+        if (dark.isNotEmpty()) add("darkShots", JsonArray().apply { dark.forEach { add(it) } })
         if (title.text.isNotBlank()) addProperty("title", title.text.trim())
         if (subtitle.text.isNotBlank()) addProperty("subtitle", subtitle.text.trim())
         val notes = annotations.text.split(',', '，').map { it.trim() }.filter { it.isNotEmpty() }
-        require(notes.size <= 3) { "截图标注最多 3 项" }
+        require(notes.size <= 10) { "截图标注最多 10 项" }
         require(notes.all { it.toByteArray(Charsets.UTF_8).size <= 160 }) { "单条截图标注不能超过 160 字节" }
         if (notes.isNotEmpty()) add("annotations", JsonArray().apply { notes.forEach { add(it) } })
         if (fontScale.text.isNotBlank()) {

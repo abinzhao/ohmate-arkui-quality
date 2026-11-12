@@ -179,6 +179,35 @@ class WorkbenchController(private val project: Project) : Disposable {
         panel.assetsForm.prefill(screenshots)
         panel.showPage("assets-form"); refresh()
     }
+    /** 一键抓图走固定 device.capture 工具；完成后把工程内相对路径回填到素材表单。 */
+    fun captureAssets(device: String?, done: (Result<List<String>>) -> Unit): Unit = safe {
+        val request = service.bridge.request("runtime", JsonObject().apply {
+            addProperty("operation", "toolchain.execute"); addProperty("toolId", "device.capture")
+            add("arguments", JsonObject().apply {
+                if (!device.isNullOrBlank()) addProperty("device", device)
+                val labels = panel.assetsForm.annotationLabels()
+                if (labels.isNotEmpty()) add("labels", JsonArray().apply { labels.forEach { add(it) } })
+            })
+        })
+        request.result.orTimeout(300, TimeUnit.SECONDS).whenComplete { result, failure ->
+            ApplicationManager.getApplication().invokeLater {
+                if (disposed) return@invokeLater
+                val tool = result?.getAsJsonObject("toolResult")
+                if (failure != null || tool == null) {
+                    done(Result.failure(IllegalStateException(failure?.cause?.message ?: failure?.message ?: "设备抓图失败"))); return@invokeLater
+                }
+                if (tool.get("status")?.asString == "failed") {
+                    val message = tool.getAsJsonObject("data")?.get("missing")?.asJsonArray?.firstOrNull()?.asString
+                        ?: tool.getAsJsonObject("error")?.get("message")?.asString ?: "设备抓图失败"
+                    done(Result.failure(IllegalStateException(message))); return@invokeLater
+                }
+                val files = tool.getAsJsonObject("data")?.getAsJsonArray("files")?.mapNotNull { item ->
+                    item.asJsonObject.get("file")?.asString
+                }.orEmpty()
+                done(Result.success(files))
+            }
+        }
+    }
     fun startAssets(input: JsonObject) = safe {
         launch("assets") { service.runTask(WorkbenchText.text("发布素材", "Release assets"), "assets", input) }
     }

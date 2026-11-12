@@ -33,9 +33,10 @@ export class AppGalleryAnalysis {
     for (const asset of [...(input.screenshots ?? []), ...[input.icons?.app, input.icons?.submission, ...(input.icons?.recent ?? [])]
       .filter((item): item is NonNullable<typeof item> => !!item)]) {
       if (this.data.evidence.some(e => e.id === `asset:${asset.file}`)) continue;
+      const { base64: _modelInput, ...meta } = asset as typeof asset & { base64?: string };
       this.data.evidence.push({ id: `asset:${asset.file}`, source: asset.file, sourceVersion: 'workspace',
         inputHash: asset.contentHash, contentHash: asset.contentHash, createdAt: new Date().toISOString(),
-        environment: { origin: 'workspace', ...asset }, result: `素材身份和文件头：${asset.format}；渲染内容未验证`, missing: [] });
+        environment: { origin: 'workspace', ...meta }, result: `素材身份和文件头：${asset.format}；渲染内容未验证`, missing: [] });
     }
     if (input.artifact) this.data.evidence.push({ id: `artifact:${input.artifact.file}`, source: input.artifact.file,
       sourceVersion: 'workspace', inputHash: input.artifact.contentHash, contentHash: input.artifact.contentHash,

@@ -9,6 +9,7 @@ export { docs, renderDocsHtml, renderDocsMarkdown, renderDocsJson, renderDocsSit
 export { executeTask } from './tasks.js';
 export { appGallery, analyzeAppGallery, appGalleryBlockers, verifyAppGalleryInputs } from './appgallery/appgallery.js';
 export { appGalleryMarkdown, appGalleryChecklist } from './appgallery/appgallery-reports.js';
+export { appGalleryNotes } from './appgallery/appgallery-notes.js';
 export { appGalleryConfiguration } from './appgallery/appgallery-config.js';
 export { APPGALLERY_RULES, APPGALLERY_RULE_VERSION, appGalleryRule, queryAppGalleryRules } from './appgallery/appgallery-rules.js';
 export { appGalleryPath, appGalleryImageHeader } from './appgallery/appgallery-reader.js';
@@ -25,8 +26,10 @@ export type { UiDesignInput, UiDesignData, UiDesignSpec, UiDesignOptions, UiDesi
 export { HARMONY_DESIGN_SYSTEM, harmonyDevice, harmonyPagePattern, harmonyCheck } from './design-system/index.js';
 export type { HarmonyDevice, HarmonyPageType, HarmonyDesignSystem, HarmonyDesignCheck, HarmonyPagePattern } from './design-system/index.js';
 export { assets } from './assets/assets.js';
-export type { PosterInput, PosterPreset, PosterTheme, PosterDevice, PosterRatio, PosterAssetKind,
-  PosterSpec, PosterLogo, PosterVariant, AssetsData } from './assets/assets-types.js';
+export { rasterizeSvg, svgSize } from './assets/raster.js';
+export { renderPoster, layoutFor, contrastRatio, CANVAS, MIN_PIXELS } from './assets/poster-render.js';
+export type { PosterInput, PosterTheme, PosterDevice, PosterAssetKind,
+  PosterSpec, PosterLogo, PosterVariant, PosterValidation, AssetsData } from './assets/assets-types.js';
 export { writeManagedArtifacts, readManagedArtifact, copyManagedArtifact,
   type ManagedArtifact, type ManagedArtifactInput, type ManagedArtifactRole, type ManagedArtifactSet } from './artifacts.js';
 export { projectTaskReport, attachTaskReport, attachTaskSpec, finalizeTask, projectCoverageReport, createTaskSpec, taskSpecHash,

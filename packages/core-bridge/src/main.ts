@@ -2,7 +2,7 @@ import { isMainThread, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { contentHash, stableHash, validateRuntimeMessage, MAX_MESSAGE_BYTES, RUNTIME_PROTOCOL_VERSION, CORE_VERSION,
   type RuntimeMessage, type AgentPhase, type RunStatus, type TextSnapshot, type QualityRun } from '@quallens/contracts';
-import { KnowledgeIndex, LazyKnowledgeIndex, SKILL_CATALOG, redact, appGalleryMarkdown, appGalleryChecklist, queryAppGalleryRules, sarif, verifyAppGalleryInputs,
+import { KnowledgeIndex, LazyKnowledgeIndex, SKILL_CATALOG, redact, appGalleryMarkdown, appGalleryChecklist, appGalleryNotes, queryAppGalleryRules, sarif, verifyAppGalleryInputs,
   resolveQualityScope,
   type AppGalleryCheckInput } from '@quallens/core';
 import { createAgentModel, configurationRequest, modelSnapshot, probeModel, ProjectRuntime, AnalysisPool, runAnalysisWorker,
@@ -166,9 +166,11 @@ else {
           (payload.arguments !== undefined && (!payload.arguments || typeof payload.arguments !== 'object' || Array.isArray(payload.arguments))))
           throw Error('RUNTIME_ARGUMENT');
         const toolId = payload.toolId;
+        // 抓图是用户在 IDE 内主动触发的一次性本机操作：只对该工具签发免弹窗票据，其余工具保持审批。
         const toolResult = await runtime.runTool(request.identity!, toolId, (payload.arguments ?? {}) as Record<string, unknown>,
           (registry, signal) => toolchain.register(registry, toolId, signal),
-          { signal, onApproval: approval => event(task, 'running', 'approval',
+          { signal, autoApprove: descriptor => descriptor.id === 'device.capture',
+            onApproval: approval => event(task, 'running', 'approval',
             { agentEvent: { phase: 'approval-request', text: '请核对本次操作范围', approval } }) });
         finish(task, { payload: { toolResult } }, toolResult.status === 'requiresApproval' ? 'incomplete' : toolResult.status);
       } else if (payload.operation === 'appgallery.rules') {
@@ -187,7 +189,7 @@ else {
         finish(task, { payload: { probe: await probeModel(payload.provider, signal) } });
       } else if (payload.operation === 'appgallery.render') {
         if (Object.keys(payload).some(key => !['operation', 'projectRoot', 'run', 'input', 'format'].includes(key)) ||
-          !['json', 'md', 'sarif', 'checklist'].includes(String(payload.format))) throw Error('APPGALLERY_RENDER_ARGUMENT');
+          !['json', 'md', 'sarif', 'checklist', 'notes'].includes(String(payload.format))) throw Error('APPGALLERY_RENDER_ARGUMENT');
         const root = await runtime.assertProject(payload.projectRoot), run = payload.run as QualityRun;
         if (run?.taskType !== 'appgallery' || !Array.isArray(run.findings) || !Array.isArray(run.missing) ||
           (run.data as Record<string, unknown>)?.schemaVersion !== 'quallens.appgallery/1.0') throw Error('APPGALLERY_REPORT');
@@ -196,7 +198,7 @@ else {
         await verifyAppGalleryInputs(run, input);
         signal.throwIfAborted();
         const text = payload.format === 'json' ? JSON.stringify(run, null, 2) : payload.format === 'md' ? appGalleryMarkdown(run) :
-          payload.format === 'sarif' ? JSON.stringify(sarif(run, []), null, 2) : appGalleryChecklist(run);
+          payload.format === 'sarif' ? JSON.stringify(sarif(run, []), null, 2) : payload.format === 'notes' ? appGalleryNotes(run) : appGalleryChecklist(run);
         finish(task, { payload: { text } });
       } else if (payload.operation === 'quality.scope') {
         if (Object.keys(payload).some(key => !['operation', 'projectRoot', 'product', 'mode', 'configurationFiles'].includes(key)) ||

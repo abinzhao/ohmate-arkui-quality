@@ -233,7 +233,8 @@ export async function readAppGallery(input: AppGalleryCheckInput) {
     if (!buffer) return;
     const identity = reader.identities.find(i => i.file === file)!;
     if (buffer.length > 10 * 1024 * 1024) { reader.missingInput(file, '截图超过10MiB', 'Screenshot exceeds 10MiB'); return; }
-    screenshots.push({ file, bytes: buffer.length, contentHash: identity.contentHash, ...appGalleryImageHeader(buffer) });
+    screenshots.push({ file, bytes: buffer.length, contentHash: identity.contentHash, ...appGalleryImageHeader(buffer),
+      ...(input.modelPolicy && input.modelPolicy !== 'none' ? { base64: buffer.toString('base64') } : {}) });
   };
   for (const name of new Set(effective.screenshots ?? [])) {
     const entries = await reader.directoryEntries(name);

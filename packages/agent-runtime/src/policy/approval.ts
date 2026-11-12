@@ -39,6 +39,15 @@ export class ApprovalPolicy {
     if (!this.verify(ticket, action)) { this.granted.delete(hash); return null; }
     return structuredClone(ticket);
   }
+  /** 仅限宿主显式声明的白名单工具；不经过用户弹窗，仍签发可校验、可过期的票据。 */
+  issue(action: ActionIdentity): ApprovalTicket {
+    const actionHash = this.hash(action), expiresAt = this.now() + this.ttlMs;
+    const ticket = { id: randomUUID(), actionHash, expiresAt, signature: this.signature({ id: '', actionHash, expiresAt }) };
+    const signed = { ...ticket, signature: this.signature({ id: ticket.id, actionHash, expiresAt }) };
+    if (this.granted.size >= 64) this.granted.delete(this.granted.keys().next().value!);
+    this.granted.set(actionHash, signed);
+    return structuredClone(signed);
+  }
   request(action: ActionIdentity, presentation?: ApprovalRequest['presentation']): ApprovalRequest {
     const actionHash = this.hash(action);
     this.expire();

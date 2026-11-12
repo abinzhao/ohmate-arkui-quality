@@ -94,8 +94,8 @@ quallens docs search "ArkUI 状态管理"
 quallens appgallery check --project "/path/to/project"
 quallens appgallery rules
 quallens design preview --project "/path/to/project" --output design-review
-quallens assets poster --project "/path/to/project" --shots shots/home.png --preset promo --output assets
-quallens assets kit --project "/path/to/project" --logo brand/logo.png --output brand
+quallens assets poster --project "/path/to/project" \
+  --shots shots/01.png,shots/02.png,shots/03.png --theme both --output assets
 ```
 
 | 命令组 | 用途 |
@@ -104,7 +104,7 @@ quallens assets kit --project "/path/to/project" --logo brand/logo.png --output 
 | `scan`、`analyze`、`diagnose`、`crash collect` | 代码检查、日志分析、无模型统一诊断、设备 faultlog/hilog 采集 |
 | `appgallery check/rules/rule` | 本地上架预检、规则来源与人工清单；`--ai` 仅使用活动模型 |
 | `design preview` | UI、主题、配色、组件与无障碍设计审阅报告；不需要模型 |
-| `assets poster/kit/validate` | AppGallery、宣传海报或品牌素材、规格校验和 manifest；PNG 支持 sips/rsvg-convert/Edge/Chrome |
+| `assets poster/validate` | 设备宣传海报（手机/平板/电脑）、规格与布局校验、manifest 与上传清单；PNG 支持 Chrome/Edge、sips、rsvg-convert |
 | `fix preview/apply/revert` | 对 `safe-local` 规则预览、应用和撤销修复 |
 | `deep sourcemap/freeze/fd/heap/trace` | 内置深度分析 |
 | `govern impact/tests/privacy/size/dependencies/accessibility/lifecycle/power` | 八类质量治理 |
@@ -217,7 +217,7 @@ quallens govern dependencies
 | 组件/方法文档与示例 | 公共组件/方法文档、示例生成、真实编译与离线站点 | HTML/Markdown/JSON/站点同源；28 个安全示例真实编译 0 失败，2 个非公共项 unsupported；用户工程覆盖仍待扩大 |
 | 设计审阅 | UI、主题、配色、Token、页面组件与设计发现报告 | 从当前产品入口读取页面、组件与资源；输出 HTML/Markdown/JSON；真机、读屏、对比度和 ATS 仍需独立验收 |
 | UI 设计 | 对话式需求模板、配色/主题/风格、多设备、单页/整套页面、HTML 预览与 HTML/Markdown 说明文档 | 项目内置 HarmonyOS 设计系统驱动固定渲染器；模型只输出结构化规格；不替代真机验收 |
-| 发布素材 | AppGallery/宣传海报/品牌素材、规格校验、SVG/HTML/PNG 与 manifest | 三截图叙事、明暗 Logo、图标/Feature Graphic/启动图/商店封面；macOS/Linux/Windows 栅格化路径已实现，当前主机已验证 macOS 浏览器路径；不自动上传或发布 |
+| 发布素材 | 设备宣传海报系列、规格与布局校验、SVG/HTML/PNG、manifest 与上传清单 | 一页一张、每设备 3–10 页、深浅独立计数、双机错位构图、品牌色自动提取；当前主机已验证 macOS 浏览器栅格化；不自动上传或发布 |
 | 运行与调试 | 设备、应用、进程、日志、环境/Mock/网络/性能/问题包闭环 | API26 Debug Kit 开关中心 17/17；API20 运行、物理输入和完整设备矩阵仍未验证 |
 | IDE/CLI/Hvigor | 工作台、CLI、CI 门禁复用同一分析合同 | IDE 七任务、逐文件导出/差异/进度/取消、CLI 设计审阅与素材、Hvigor 质量扫描和完整构建已通过；Windows 真机、DevEco 262+、2 小时 soak 未验证 |
 | 验收与交付 | 可复核证据、独立指标和正式材料 | `pnpm check`、`test:all` 29/29、原生验证、隔离宿主设计和 UI 设计流程、开启门禁的 Hvigor 构建通过；官方独立复核、API20 运行、真机功耗/FD/rawheap、服务卡片、无障碍及实际提审材料仍缺 |

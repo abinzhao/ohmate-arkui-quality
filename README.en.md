@@ -16,7 +16,7 @@ QualLens (质镜) is a local-first quality toolchain for HarmonyOS ArkUI develop
 | Deep analysis | SourceMap, Freeze wait chain, FD, Heap cluster/version comparison, hitrace frame analysis |
 | Quality governance | Impact, tests, privacy, size, dependencies, accessibility, resource lifecycle, and power |
 | Knowledge | Hashed offline references and 141 fault rules with source lookup and hash verification |
-| Release assets | AppGallery or promotional posters from screenshots and copy, with SVG/HTML/PNG, validation, and manifest |
+| Release assets | Device posters (phone/tablet/PC) generated page by page, with SVG/HTML/PNG, layout and contrast validation, manifest and upload checklist |
 | Debug Kit | Environments and flags, Mock rules, network, logs, storage, ArkWeb, component inspection, performance, memory, and design evidence |
 | Task contract | Shared `TaskSpec` and `TaskReport` across IDE, CLI, and diagnostics |
 
