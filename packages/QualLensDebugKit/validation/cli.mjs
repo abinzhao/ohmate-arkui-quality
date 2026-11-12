@@ -63,7 +63,7 @@ test('CLI help, validation and offline documents do not require a HarmonyOS proj
     const help = await env.command(['--help', '--format', 'json']);
     assert.equal(help.code, 0); assert.ok(help.value.data.commands.includes('diagnose'));
     const version = await env.command(['--version', '--format', 'json']);
-    assert.equal(version.value.data.version, '0.1.0');
+    assert.equal(version.value.data.version, '0.2.0');
     for (const args of [['doctor', '--yes'], ['docs', 'search', 'x', '--approved', 'true'],
       ['sync', '--project', env.root, '--project', env.root], ['build', '--mode', 'invalid']]) {
       const result = await env.command([...args, '--format', 'json']);

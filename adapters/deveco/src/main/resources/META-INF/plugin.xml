@@ -1,7 +1,7 @@
 <idea-plugin>
   <id>io.quallens.arkui.quality</id>
   <name>QualLens ArkUI Quality</name>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
   <vendor>QualLens</vendor>
   <description>本地 ArkUI 质量扫描、组件文档与 Crash 分析工作台。</description>
   <idea-version since-build="261" until-build="261.*"/>

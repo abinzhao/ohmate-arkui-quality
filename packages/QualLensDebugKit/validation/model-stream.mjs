@@ -504,7 +504,7 @@ async function liveRun(provider, body) {
   try {
     const observed = await body();
     const pluginSha256 = createHash('sha256').update(fs.readFileSync(
-      path.resolve('adapters/deveco/build/distributions/quallens-deveco-plugin-0.1.0.zip'))).digest('hex');
+      path.resolve('adapters/deveco/build/distributions/quallens-deveco-plugin-0.2.0.zip'))).digest('hex');
     recordLive(provider, { status: 'success', executedAt: new Date().toISOString(),
       durationMs: Date.now() - started, errorCode: null, pluginSha256, ...observed });
   } catch (error) {

@@ -1,6 +1,11 @@
 # 变更记录
 
-## Unreleased - 全项目走查与真机验证修复
+## 0.2.0 - 2026-11-13
+
+本版把 0.1.0 之后累积的 7 批增量合并为 0.2.0 发行版；三件套版本号、SBOM、
+插件描述符、`CORE_VERSION` 与发行文档同步到 0.2.0。
+
+### 全项目走查与真机验证修复
 
 - Debug Kit 设备信息将系统总内存按 GiB 展示，避免 11 位字节数被手机号脱敏规则误判为 `[phone]`。
 - 修复设计核验面板未加入允许面板列表导致的 `UNKNOWN_PANEL` 提示和面板不持久化；窗口尺寸与避让区统一标注 vp，颜色模式和横纵断点改为可读名称。
@@ -10,7 +15,7 @@
 - `live-product.mjs` 移除已废弃的 `--preset` 参数，并递归收集海报输出文件，恢复 DeepSeek 全链路验证。
 - README 修正设置页页签数量为四个：常规 / 模型 / 记忆 / 规则。
 
-## Unreleased - Windows 兼容、CLI 检测与设置页优化
+### Windows 兼容、CLI 检测与设置页优化
 
 - DevEco CLI 自动发现增加 nvm/fnm/Volta/asdf/Scoop、npm 全局目录和登录 shell PATH；Windows 通过 `PATHEXT` 解析 `devecocli.cmd/.exe`，并从 npm shim 解析到 `cli.js`，修复“已安装但未检测到”。
 - 首页 CLI 提示改为紧凑两行布局，区分重新检测、手动路径、安装和稍后；避免提示卡大面积空白。
@@ -18,7 +23,7 @@
 - Windows 进程执行改用 `taskkill /T /F` 关闭进程树；工具链发现支持 Windows DevEco Studio、`node.exe`、`hdc.exe`、`ohpm`/`hvigor`；受管安装增加 Windows Node ZIP 解压、win32 catalog 与 Node 哈希。
 - Hvigor 插件、Debug Kit 验证脚本、重型分析、资源栅格化和模型凭据增加 Windows 代码路径；新增 `docs/user/windows-compatibility.md` 兼容矩阵。当前没有 Windows 实机环境，矩阵中的实机验证项仍需补证。
 
-## Unreleased - DevEco CLI 最新版检测与一键安装
+### DevEco CLI 最新版检测与一键安装
 
 - DevEco CLI 不再固定 1.3.5：在线安装从 `registry.npmjs.org` 解析 `@deveco/deveco-cli@latest` 及依赖闭包，实际版本、来源和文件哈希写入 receipt；Node 仍固定 22.22.0。
 - 插件首页新增 DevEco CLI 提示条：缺失时提示安装最新版，已安装旧版只提示升级；支持一键安装/升级、手动指定路径和“改用受管最新版”。安装仍保留一次审批。
@@ -28,7 +33,7 @@
 - 跟进 DevEco CLI 1.3.12 命令面：`ui layout` 的数组 bounds、`ui find`/`ui click --id`、`run` smoke 结果均已兼容；新增 `quality.devecoCheck`（Code Linter/ArkTS）和 `quality.devecoCompat`（API 兼容性 codeLocation），CLI 增加 `quallens check` / `quallens check compat`。
 - 崩溃定位接入官方 `log --crash` / `log --stack`：`crash.collect` 在采集后写出 `crash-report.json`（故障线程帧 + 工程内文件/行号），并支持 `--path` 直接分析工程内 faultlog 或采样栈文件（CLI `quallens crash analyze`）；`device.capture` 增加真机 `ui screenrecord` 录屏证据，失败只记为缺口。
 
-## Unreleased - 上架审核精准度与设备海报
+### 上架审核精准度与设备海报
 
 - 上架审核新增 `AG-INFO-02:image-spec`：按 9:16 / 3:2 / 16:9 分组建模，校验每设备最低分辨率、单张 ≤5MB、3–10 张数量与重复内容；无法归类的比例单独报出。
 - 新增视觉复核通道：模型声明图片能力时，最多 3 张截图随候选发送，检查个人信息、第三方元素、机型外观与宣传一致性；截图 Base64 不进入报告、证据或日志。
@@ -40,7 +45,7 @@
 - 品牌色自动提取：优先 `color.json` 的 brand/primary/accent，其次应用图标平均色（8bit RGB/RGBA 非隔行 PNG）。
 - PNG 栅格化下沉到 `core.rasterizeSvg`，IDE 导出与 CLI 共用；`assets.mjs`、`appgallery.mjs`、`toolchain.mjs`、`cli.mjs` 覆盖新契约。
 
-## Unreleased - AI 运行时技能、知识检索与稳定性
+### AI 运行时技能、知识检索与稳定性
 
 - 修复并行只读工具在 `development-exposure` 上互相抢锁导致的 `RESOURCE_BUSY`；同进程按工程串行化并做有界重试。
 - 模型流上限从 512KiB 提升到 2MiB；`MODEL_OUTPUT_LIMIT` 时切换“仅回答”兜底轮，错误携带工具名与字节数。
@@ -55,7 +60,7 @@
 - 对话持久化增强：启动时自动恢复最近一次已归档 Agent 对话，继续携带历史上下文。
 - 图片输入：支持 PNG/JPEG/WebP（单张≤3MiB、最多2张），DeepSeek/OpenAI/Anthropic 协议分别映射为 `image_url` 或 Anthropic image block；报告只保留图片元数据与哈希。
 
-## Unreleased - HarmonyOS Skill 能力融合
+### HarmonyOS Skill 能力融合
 
 - 新增 `arkts-contract` 扫描维度与规则来源元数据；Finding/SARIF 保留 skill 路径和章节，不在运行时读取外部 skill 目录。
 - 静态规则扩展到 68 条，新增 ArkTS 语法契约、ForEach/LazyForEach/Repeat、List/Grid/WaterFlow 子组件约束、@Param 写入、组件复用、同步图片加载、watcher/HiTrace/生命周期和废弃属性检查。
@@ -63,7 +68,7 @@
 - Debug Kit 问题包新增 `context.json`（页面/导航栈、配置版本、最近操作、内存样本）；Debug 构建启用 `jsLeakWatcher`，API21+ 新增 `FaultLogExtensionAbility` 延迟故障接收。
 - Crash 支持 Freeze 候选；模型可选输出责任域、缺失证据和验证建议；FD 分析提示 20000 句柄审查阈值。
 
-## Unreleased - 设计审阅、对话式 UI 设计、发布素材与运行时设计证据
+### 设计审阅、对话式 UI 设计、发布素材与运行时设计证据
 
 - 设置页移除工具页签，收敛为常规/模型/记忆/规则；运行环境诊断移至首页弹窗，构建模式与 Debug Kit 请求移至运行与调试，并压缩模型、记忆和规则页的冗余内容。
 - 模型输出预算改为任务型：普通对话 4096、Agent 8192、UI 设计单页/自动 8192、整套 12288、设计审阅 8192，思考模式至少 32768；用户显式配置优先，并按已配置的上下文窗口裁剪；设置页、CLI 与 IDE 文档同步说明。

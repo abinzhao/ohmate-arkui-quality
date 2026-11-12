@@ -1,6 +1,6 @@
 # QualLens 质镜
 
-面向 HarmonyOS ArkUI 开发者的本地优先质量工具链，提供 **DevEco Studio 工作台、命令行和应用内 Debug Kit HAR** 三个可独立使用的产物。当前版本 **0.1.0**，静态扫描、故障事实分析和知识检索无需配置模型。
+面向 HarmonyOS ArkUI 开发者的本地优先质量工具链，提供 **DevEco Studio 工作台、命令行和应用内 Debug Kit HAR** 三个可独立使用的产物。当前版本 **0.2.0**，静态扫描、故障事实分析和知识检索无需配置模型。
 
 [用户文档](docs/user/README.md) · [设计原则](docs/design.md) · [架构说明](docs/architecture.md) · [快速开始](docs/quickstart.md) · [English](README.en.md)
 
@@ -38,9 +38,9 @@
 
 | 文件 | 用途 |
 |---|---|
-| `quallens-deveco-plugin-0.1.0.zip` | DevEco Studio 插件 |
-| `quallens-cli-0.1.0.tgz` | 命令行工具 |
-| `quallens-debug-kit-0.1.0.har` | 最低 API20 的应用内调试 HAR |
+| `quallens-deveco-plugin-0.2.0.zip` | DevEco Studio 插件 |
+| `quallens-cli-0.2.0.tgz` | 命令行工具 |
+| `quallens-debug-kit-0.2.0.har` | 最低 API20 的应用内调试 HAR |
 
 ### DevEco Studio 插件
 
@@ -51,7 +51,7 @@
 需要 **Node.js 22+**，在安装包所在目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.1.0.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.2.0.tgz
 quallens --version
 quallens --help
 quallens environment check

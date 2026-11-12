@@ -1,6 +1,6 @@
 # QualLens CLI 使用指南
 
-适用于 QualLens 0.1.0。
+适用于 QualLens 0.2.0。
 
 ## 1. 环境要求
 
@@ -14,7 +14,7 @@
 在发行文件所在目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.1.0.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.2.0.tgz
 quallens --version
 quallens --help
 ```

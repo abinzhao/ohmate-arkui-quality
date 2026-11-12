@@ -1,10 +1,10 @@
 # QualLens Debug Kit HAR 接入指南
 
-适用于 QualLens Debug Kit 0.1.0，最低兼容 API20，推荐使用 API26 工具链。
+适用于 QualLens Debug Kit 0.2.0，最低兼容 API20，推荐使用 API26 工具链。
 
 ## 1. 产物说明
 
-`quallens-debug-kit-0.1.0.har` 是 HarmonyOS byteCodeHar，包含：
+`quallens-debug-kit-0.2.0.har` 是 HarmonyOS byteCodeHar，包含：
 
 - 应用内调试面板与悬浮入口；
 - 网络请求记录、Mock 规则和 HAR 导出；
@@ -24,12 +24,12 @@ Debug Kit 是应用内调试工具，不替代 DevEco Profiler、FaultLog 或系
 
 ## 3. 添加依赖
 
-把 HAR 放到工程内，例如 `entry/libs/quallens-debug-kit-0.1.0.har`，然后在消费模块的 `oh-package.json5` 中声明：
+把 HAR 放到工程内，例如 `entry/libs/quallens-debug-kit-0.2.0.har`，然后在消费模块的 `oh-package.json5` 中声明：
 
 ```json5
 {
   "dependencies": {
-    "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.1.0.har"
+    "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.2.0.har"
   }
 }
 ```

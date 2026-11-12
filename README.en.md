@@ -1,6 +1,6 @@
 # QualLens
 
-QualLens (质镜) is a local-first quality toolchain for HarmonyOS ArkUI development. It ships three independent products: a **DevEco Studio workbench**, a **CLI**, and an in-app **Debug Kit HAR**. Version **0.1.0**. Static scanning, crash fact extraction, and knowledge search work without a model.
+QualLens (质镜) is a local-first quality toolchain for HarmonyOS ArkUI development. It ships three independent products: a **DevEco Studio workbench**, a **CLI**, and an in-app **Debug Kit HAR**. Version **0.2.0**. Static scanning, crash fact extraction, and knowledge search work without a model.
 
 [User guides](docs/user/README.md) · [Design principles](docs/design.md) · [Architecture](docs/architecture.md) · [Quick start](docs/quickstart.md) · [中文](README.md)
 
@@ -38,9 +38,9 @@ The release directory contains three products. Verify with `shasum -a 256 -c SHA
 
 | File | Purpose |
 |---|---|
-| `quallens-deveco-plugin-0.1.0.zip` | DevEco Studio plugin |
-| `quallens-cli-0.1.0.tgz` | CLI |
-| `quallens-debug-kit-0.1.0.har` | In-app Debug Kit HAR (API20+) |
+| `quallens-deveco-plugin-0.2.0.zip` | DevEco Studio plugin |
+| `quallens-cli-0.2.0.tgz` | CLI |
+| `quallens-debug-kit-0.2.0.har` | In-app Debug Kit HAR (API20+) |
 
 ### DevEco Studio plugin
 
@@ -51,7 +51,7 @@ Open **Settings → Plugins → Install Plugin from Disk**, select the ZIP, rest
 Requires **Node.js 22+**. From the package directory:
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.1.0.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.2.0.tgz
 quallens --version
 quallens --help
 quallens environment check

@@ -1,6 +1,6 @@
 # HarmonyOS Skill 能力融合设计
 
-适用版本：0.1.0
+适用版本：0.2.0
 
 状态：P0-P6 已实施，验证记录见仓库测试输出
 目标：把当前工作区 `.codex/skills` 中与 ArkTS/ArkUI 质量、性能风险、崩溃诊断相关的能力，融合进 QualLens 已有的静态扫描、Crash/深度分析和 Agent 诊断链路，而不是在产品运行时读取外部 skill 目录。

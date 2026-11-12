@@ -1,6 +1,6 @@
 # QualLens 质镜 用户文档
 
-QualLens（质镜）0.1.0 面向 HarmonyOS 开发者提供三个独立产物：
+QualLens（质镜）0.2.0 面向 HarmonyOS 开发者提供三个独立产物：
 
 | 产物 | 适用场景 | 文档 |
 |---|---|---|
@@ -29,9 +29,9 @@ QualLens（质镜）0.1.0 面向 HarmonyOS 开发者提供三个独立产物：
 发行目录包含：
 
 ```text
-quallens-deveco-plugin-0.1.0.zip
-quallens-cli-0.1.0.tgz
-quallens-debug-kit-0.1.0.har
+quallens-deveco-plugin-0.2.0.zip
+quallens-cli-0.2.0.tgz
+quallens-debug-kit-0.2.0.har
 SHA256SUMS
 checksums.json
 ```

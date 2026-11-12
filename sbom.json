@@ -7,90 +7,90 @@
     "timestamp": "2026-11-09T00:00:00+08:00",
     "component": {
       "type": "application",
-      "bom-ref": "pkg:npm/quallens-arkui-quality@0.1.0",
+      "bom-ref": "pkg:npm/quallens-arkui-quality@0.2.0",
       "name": "quallens-arkui-quality",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "licenses": [{ "license": { "id": "Apache-2.0" } }],
-      "purl": "pkg:npm/quallens-arkui-quality@0.1.0"
+      "purl": "pkg:npm/quallens-arkui-quality@0.2.0"
     },
     "properties": [
       { "name": "quallens:scope", "value": "direct-dependencies-and-required-transitive" },
       { "name": "quallens:note", "value": "开发依赖的完整传递树见 pnpm-lock.yaml；发行包不包含模型权重。" },
-      { "name": "quallens:artifacts", "value": "dist/quallens-0.1.0/SHA256SUMS" }
+      { "name": "quallens:artifacts", "value": "dist/quallens-0.2.0/SHA256SUMS" }
     ]
   },
   "components": [
     {
       "type": "library",
-      "bom-ref": "pkg:npm/%40quallens/contracts@0.1.0",
+      "bom-ref": "pkg:npm/%40quallens/contracts@0.2.0",
       "name": "@quallens/contracts",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "scope": "required",
       "licenses": [{ "license": { "id": "Apache-2.0" } }],
-      "purl": "pkg:npm/%40quallens/contracts@0.1.0"
+      "purl": "pkg:npm/%40quallens/contracts@0.2.0"
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/%40quallens/core@0.1.0",
+      "bom-ref": "pkg:npm/%40quallens/core@0.2.0",
       "name": "@quallens/core",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "scope": "required",
       "licenses": [{ "license": { "id": "Apache-2.0" } }],
-      "purl": "pkg:npm/%40quallens/core@0.1.0"
+      "purl": "pkg:npm/%40quallens/core@0.2.0"
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/%40quallens/toolchain@0.1.0",
+      "bom-ref": "pkg:npm/%40quallens/toolchain@0.2.0",
       "name": "@quallens/toolchain",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "scope": "required",
       "licenses": [{ "license": { "id": "Apache-2.0" } }],
-      "purl": "pkg:npm/%40quallens/toolchain@0.1.0"
+      "purl": "pkg:npm/%40quallens/toolchain@0.2.0"
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/%40quallens/cli@0.1.0",
+      "bom-ref": "pkg:npm/%40quallens/cli@0.2.0",
       "name": "@quallens/cli",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "scope": "required",
       "licenses": [{ "license": { "id": "Apache-2.0" } }],
-      "purl": "pkg:npm/%40quallens/cli@0.1.0"
+      "purl": "pkg:npm/%40quallens/cli@0.2.0"
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/%40quallens/agent-runtime@0.1.0",
+      "bom-ref": "pkg:npm/%40quallens/agent-runtime@0.2.0",
       "name": "@quallens/agent-runtime",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "scope": "required",
       "licenses": [{ "license": { "id": "Apache-2.0" } }],
-      "purl": "pkg:npm/%40quallens/agent-runtime@0.1.0"
+      "purl": "pkg:npm/%40quallens/agent-runtime@0.2.0"
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/%40quallens/core-bridge@0.1.0",
+      "bom-ref": "pkg:npm/%40quallens/core-bridge@0.2.0",
       "name": "@quallens/core-bridge",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "scope": "required",
       "licenses": [{ "license": { "id": "Apache-2.0" } }],
-      "purl": "pkg:npm/%40quallens/core-bridge@0.1.0"
+      "purl": "pkg:npm/%40quallens/core-bridge@0.2.0"
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/%40quallens/hvigor-plugin@0.1.0",
+      "bom-ref": "pkg:npm/%40quallens/hvigor-plugin@0.2.0",
       "name": "@quallens/hvigor-plugin",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "scope": "required",
       "licenses": [{ "license": { "id": "Apache-2.0" } }],
-      "purl": "pkg:npm/%40quallens/hvigor-plugin@0.1.0"
+      "purl": "pkg:npm/%40quallens/hvigor-plugin@0.2.0"
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/%40quallens/debug-kit@0.1.0",
+      "bom-ref": "pkg:npm/%40quallens/debug-kit@0.2.0",
       "name": "@quallens/debug-kit",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "scope": "required",
       "licenses": [{ "license": { "id": "Apache-2.0" } }],
-      "purl": "pkg:npm/%40quallens/debug-kit@0.1.0"
+      "purl": "pkg:npm/%40quallens/debug-kit@0.2.0"
     },
     {
       "type": "library",
@@ -226,37 +226,37 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:npm/quallens-arkui-quality@0.1.0",
+      "ref": "pkg:npm/quallens-arkui-quality@0.2.0",
       "dependsOn": [
-        "pkg:npm/%40quallens/contracts@0.1.0",
-        "pkg:npm/%40quallens/core@0.1.0",
-        "pkg:npm/%40quallens/toolchain@0.1.0",
-        "pkg:npm/%40quallens/cli@0.1.0",
-        "pkg:npm/%40quallens/agent-runtime@0.1.0",
-        "pkg:npm/%40quallens/core-bridge@0.1.0",
-        "pkg:npm/%40quallens/hvigor-plugin@0.1.0",
-        "pkg:npm/%40quallens/debug-kit@0.1.0"
+        "pkg:npm/%40quallens/contracts@0.2.0",
+        "pkg:npm/%40quallens/core@0.2.0",
+        "pkg:npm/%40quallens/toolchain@0.2.0",
+        "pkg:npm/%40quallens/cli@0.2.0",
+        "pkg:npm/%40quallens/agent-runtime@0.2.0",
+        "pkg:npm/%40quallens/core-bridge@0.2.0",
+        "pkg:npm/%40quallens/hvigor-plugin@0.2.0",
+        "pkg:npm/%40quallens/debug-kit@0.2.0"
       ]
     },
     {
-      "ref": "pkg:npm/%40quallens/contracts@0.1.0",
+      "ref": "pkg:npm/%40quallens/contracts@0.2.0",
       "dependsOn": ["pkg:npm/ajv@8.17.1"]
     },
     {
-      "ref": "pkg:npm/%40quallens/core@0.1.0",
-      "dependsOn": ["pkg:npm/%40quallens/contracts@0.1.0", "pkg:npm/json5@2.2.3"]
+      "ref": "pkg:npm/%40quallens/core@0.2.0",
+      "dependsOn": ["pkg:npm/%40quallens/contracts@0.2.0", "pkg:npm/json5@2.2.3"]
     },
     {
-      "ref": "pkg:npm/%40quallens/toolchain@0.1.0",
-      "dependsOn": ["pkg:npm/%40quallens/contracts@0.1.0", "pkg:npm/json5@2.2.3"]
+      "ref": "pkg:npm/%40quallens/toolchain@0.2.0",
+      "dependsOn": ["pkg:npm/%40quallens/contracts@0.2.0", "pkg:npm/json5@2.2.3"]
     },
     {
-      "ref": "pkg:npm/%40quallens/cli@0.1.0",
+      "ref": "pkg:npm/%40quallens/cli@0.2.0",
       "dependsOn": [
-        "pkg:npm/%40quallens/contracts@0.1.0",
-        "pkg:npm/%40quallens/core@0.1.0",
-        "pkg:npm/%40quallens/agent-runtime@0.1.0",
-        "pkg:npm/%40quallens/toolchain@0.1.0"
+        "pkg:npm/%40quallens/contracts@0.2.0",
+        "pkg:npm/%40quallens/core@0.2.0",
+        "pkg:npm/%40quallens/agent-runtime@0.2.0",
+        "pkg:npm/%40quallens/toolchain@0.2.0"
       ]
     }
   ]

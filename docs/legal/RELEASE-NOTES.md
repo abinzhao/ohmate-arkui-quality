@@ -1,8 +1,84 @@
-# QualLens 0.1.0 发行说明
+# QualLens 发行说明
+
+## 0.2.0（2026-11-13）
+
+> 渠道：本地发行（未发布公共 npm / 插件市场）。上一版 0.1.0 的记录保留在本文件末尾。
+
+### 1. 发行物
+
+发行目录 `dist/quallens-0.2.0/` 包含三类产品与校验清单：
+
+| 文件 | 用途 | 字节数 |
+|---|---|---|
+| `quallens-deveco-plugin-0.2.0.zip` | DevEco Studio 插件 | 30,898,770 |
+| `quallens-cli-0.2.0.tgz` | `quallens` 命令 | 29,353,604 |
+| `quallens-debug-kit-0.2.0.har` | Debug byteCodeHar（最低 API20） | 700,528 |
+| `SHA256SUMS`、`checksums.json` | 版本与哈希校验 | — |
+
+SHA-256：
+
+- 插件 ZIP `4f7bd602a86d658183ddd9911ff2f2b4ae085d7e59c0dc75bf8b4dce1fd1c6a6`
+- Debug HAR `faec290980898ffd417b8ab4421bd3cf66b01bcf52249719823fdbbfbdb1f37a`
+- CLI TGZ `fa1968fca0eae52d416d5a5935682166437b5941d97f1b547cdab89455c23120`
+
+在发行目录执行：
+
+```sh
+shasum -a 256 -c SHA256SUMS
+```
+
+### 2. 本版本变更
+
+版本身份统一到 0.2.0：根 `package.json`、7 个子包、Debug Kit HAR 与示例工程 `oh-package.json5`、`AppScope/app.json5`、`adapters/deveco/build.gradle.kts`、`META-INF/plugin.xml`、`CORE_VERSION`、插件侧 `coreVersion`/manifest/plan 版本校验、`scripts/restore.mjs` 与 `sbom.json` 同步更新；`CHANGELOG.md` 把 0.1.0 之后的 7 批增量合并为 0.2.0 章节。
+
+功能增量摘要（细节见 `CHANGELOG.md` 0.2.0 章节）：
+
+- 全项目走查与真机验证修复：设备信息 GiB 展示、设计核验面板、24 小时制时间、CLI 文本报告按 Finding 渲染、真机验证不再硬编码模拟器。
+- Windows 兼容、CLI 检测与设置页优化：nvm/fnm/Volta/asdf/Scoop 发现、`PATHEXT` 解析、进程树关闭、设置页宽度与滚动稳定性。
+- DevEco CLI 最新版检测与一键安装：在线解析 `latest`、首页提示条、`quality.devecoCheck`/`quality.devecoCompat`、崩溃栈定位与录屏证据。
+- 上架审核精准度与设备海报：`AG-INFO-02:image-spec`、视觉复核候选、提审备注草稿、`device.capture`、设备宣传海报 v2。
+- AI 运行时技能、知识检索与稳定性：并行工具锁修复、模型流上限、懒加载知识索引、15 个运行时技能与评测集、对话持久化与图片输入。
+- HarmonyOS Skill 能力融合：`arkts-contract` 维度与规则来源元数据。
+- 设计审阅、对话式 UI 设计、发布素材与运行时设计证据：设计与素材任务收敛、受管产物通道、视觉黄金回归。
+
+### 3. 本版本本地验证
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm check` | 通过：7 个包 / 220 份源码导入图、2,086 个跟踪文件、1,675 个文件敏感信息扫描、SBOM 22 个组件 |
+| `pnpm test` | 17/17 通过 |
+| `pnpm build:node` | 成功，重建 Bridge/Core/CLI 资源与 Debug Kit HAR |
+| `pnpm build:dist` | 成功，产出 `dist/quallens-0.2.0/` |
+| `shasum -a 256 -c SHA256SUMS` | 三个产物均 OK |
+
+本版未执行宿主（`--live-host`）、设备、live 模型与 `pnpm check:evidence:strict` 验证。0.1.0 的宿主与布局证据绑定旧包，不能用于 0.2.0；发布对外结论前需按当前包重跑并重新绑定证据。
+
+### 4. 已知限制
+
+| 项 | 状态 |
+|---|---|
+| 非实现作者独立复核与真实开发曝光 | 未完成；自建冻结集不能替代官方独立评测 |
+| HarmonyOS 6.0.0（API20）设备/模拟器运行 | 未完成；仅有静态矩阵 |
+| 功耗读数 | 未取得可归因的 bundle 级读数 |
+| FD 申请栈 | 零售机无 `libfdtrack`，保持不完整 |
+| 服务卡片内容渲染 | 真机仍受系统渲染器缺陷影响 |
+| 宿主 presentation 矩阵 | 0.2.0 未重跑；0.1.0 的 EN/ZH 405/405 不适用于当前包 |
+| 模型 AI 演示 | 需要用户自备凭据；无凭据时保持规则首选 |
+
+### 5. 相关材料
+
+- 隐私政策：[PRIVACY.md](../../PRIVACY.md)
+- 数据处理声明：[DATA-PROCESSING.md](DATA-PROCESSING.md)
+- 第三方许可：[THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)
+- SBOM：[sbom.json](../../sbom.json)
+- 模型许可：[MODEL-LICENSE.md](MODEL-LICENSE.md)
+- 变更记录：[CHANGELOG.md](../../CHANGELOG.md)
+
+## 0.1.0（2026-11-09）
 
 > 日期：2026-11-09 · 渠道：本地发行（未发布公共 npm / 插件市场）
 
-## 1. 发行物
+#### 1. 发行物
 
 最终发行目录包含三类产品：
 
@@ -19,7 +95,7 @@
 shasum -a 256 -c SHA256SUMS
 ```
 
-## 2. 本版本变更
+#### 2. 本版本变更
 
 - 项目名称统一为 QualLens / 质镜，全局替换旧名称。
 - 新增开源社区文件、CI、SBOM、第三方许可清单、隐私与数据处理声明。
@@ -31,7 +107,7 @@ shasum -a 256 -c SHA256SUMS
 - 每次 IDE 请求使用独立临时线程，避免共享 artifacts 达到上限后阻断对话。
 - Debug Kit 关键交互尺寸统一到 44vp，修正模型 Provider 展示和英文错误文案。
 
-## 3. 本版本本地验证
+#### 3. 本版本本地验证
 
 | 命令 | 结果 |
 |---|---|
@@ -50,7 +126,7 @@ shasum -a 256 -c SHA256SUMS
 
 这些结果只覆盖本机、本提交和对应命令；宿主 presentation 仅证明布局/可见性矩阵，不代表物理输入、读屏、设备、API20 或官方独立验收通过。
 
-## 4. 已知限制
+#### 4. 已知限制
 
 | 项 | 状态 |
 |---|---|
@@ -62,7 +138,7 @@ shasum -a 256 -c SHA256SUMS
 | 宿主 presentation 矩阵 | 当前最终包 EN/ZH 各 405/405 通过；物理输入、读屏和量化对比度仍需单独验证 |
 | 模型 AI 演示 | 需要用户自备凭据；无凭据时保持规则首选 |
 
-## 4. 相关材料
+#### 5. 相关材料
 
 - 隐私政策：[PRIVACY.md](../../PRIVACY.md)
 - 数据处理声明：[DATA-PROCESSING.md](DATA-PROCESSING.md)
