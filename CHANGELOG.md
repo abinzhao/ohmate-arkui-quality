@@ -9,6 +9,11 @@
 - `knowledge.read` 同时接受 `kbdoc-...` 与 `kb-...`；普通聊天按输入自动检索内置知识库并注入有界参考上下文。
 - 新增运行时技能目录与路由：15 个技能、`/skill <id>` 显式选择、触发词匹配、`skill.list`/`skill.read` 工具、`.quallens/agent/skills.json` 启用状态、CLI `skills list|mode|enable|disable`、Bridge `skills.list|apply`。
 - Crash AI 对 schema/证据校验失败做最多 3 次有界重试；`pnpm test:all` 增加 `providers.mjs`、`model-stream.mjs`、`bridge.mjs`、`protocol-2.0.mjs`、`skills.mjs`。
+- 设置页“记忆 → 运行时技能”新增管理面板：`auto/manual/off` 与逐技能启停，经 Bridge `skills.list|apply` 保存。
+- 知识库改为 Agent 首次知识查询时懒加载（`LazyKnowledgeIndex`），普通聊天不再承担约 2.5s 的解压/索引成本。
+- 新增 `ai-cases.json` 与 `ai-eval.mjs`：14 条技能路由/知识检索评测，纳入 `pnpm test:all`。
+- 对话持久化增强：启动时自动恢复最近一次已归档 Agent 对话，继续携带历史上下文。
+- 图片输入：支持 PNG/JPEG/WebP（单张≤3MiB、最多2张），DeepSeek/OpenAI/Anthropic 协议分别映射为 `image_url` 或 Anthropic image block；报告只保留图片元数据与哈希。
 
 ## Unreleased - HarmonyOS Skill 能力融合
 

@@ -12,6 +12,7 @@ export function providerCapabilities(config: ProviderConfig): ModelCapabilities 
   let toolCalling = config.type !== 'local';
   let reasoningLevels = [...DEFAULT_LEVELS[config.type]];
   let contextTokens: number | null = null;
+  let images = config.type !== 'local';
   if (config.capabilities?.tools !== undefined) toolCalling = config.capabilities.tools;
   if (config.capabilities?.reasoning === false) reasoningLevels = [];
   else if (config.capabilities?.reasoning === true && reasoningLevels.length === 0 && config.type !== 'anthropic')
@@ -19,9 +20,10 @@ export function providerCapabilities(config: ProviderConfig): ModelCapabilities 
   if (config.type === 'anthropic' && config.capabilities?.reasoning === true)
     throw Error('MODEL_REASONING: Anthropic 签名推理续接尚未支持');
   if (config.capabilities?.contextTokens !== undefined) contextTokens = config.capabilities.contextTokens;
+  if (config.capabilities?.images !== undefined) images = config.capabilities.images;
   if (config.reasoning && config.reasoning !== 'off' && !reasoningLevels.includes(config.reasoning))
     throw Error('MODEL_REASONING: 当前适配器不支持所选推理档位');
-  return { structuredOutput: true, toolCalling, streaming: true, inputModalities: ['text'],
+  return { structuredOutput: true, toolCalling, streaming: true, inputModalities: images ? ['text', 'image'] : ['text'],
     reasoningLevels, contextTokens, verification };
 }
 export function reasoningEnabled(config: ProviderConfig): boolean {

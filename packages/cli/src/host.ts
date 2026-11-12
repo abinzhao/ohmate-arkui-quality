@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { stableHash, type InputIdentity, type ToolResult } from '@quallens/contracts';
-import { KnowledgeIndex } from '@quallens/core';
+import { KnowledgeIndex, LazyKnowledgeIndex, type KnowledgeAccess } from '@quallens/core';
 import { ApplicationTools, AnalysisPool, ToolchainService,
   type ToolRegistry, type ApprovalRequest, type AppGalleryExecutionContext } from '@quallens/agent-runtime';
 import type { BuildSelection } from '@quallens/toolchain';
@@ -28,6 +28,15 @@ export class CliHost {
   }
   loadKnowledge = (): Promise<KnowledgeIndex> => this.knowledge ??= KnowledgeIndex.load(path.join(this.resources.resources, 'knowledge.json.gz'))
     .catch(error => { if (error.code === 'ENOENT') throw Error('KNOWLEDGE_UNAVAILABLE: 缺少随包知识资源'); throw error; });
+  /** Agent 首次知识查询才解压索引；普通聊天不承担加载成本。 */
+  agentKnowledge = (): KnowledgeAccess => {
+    try { return new LazyKnowledgeIndex(path.join(this.resources.resources, 'knowledge.json.gz')); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw Error('KNOWLEDGE_UNAVAILABLE: 缺少随包知识资源');
+      throw error;
+    }
+  };
+
   identity(input: unknown, thread?: string): InputIdentity {
     return { threadId: thread ?? `cli-${randomUUID()}`, turnId: `turn-${randomUUID()}`,
       generation: 1, inputHash: stableHash(input) };

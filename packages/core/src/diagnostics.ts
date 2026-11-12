@@ -1,10 +1,10 @@
 import { redact } from './crash.js';
-import type { KnowledgeIndex } from './knowledge.js';
+import type { KnowledgeAccess } from './knowledge.js';
 import { diagnosticCodes } from './knowledge-issues.js';
 import { parseFreeze } from './freeze.js';
 
 /** 错误信号不是唯一根因。与 CLI 一样先提取错误/位置，再列出定位所需证据。 */
-export function analyzeDiagnostics(text: string, knowledge: KnowledgeIndex) {
+export function analyzeDiagnostics(text: string, knowledge: KnowledgeAccess) {
   if (typeof text !== 'string' || Buffer.byteLength(text) > 512 * 1024) throw Error('DIAGNOSTIC_SIZE');
   const log = redact(text);
   const codes = diagnosticCodes(log);

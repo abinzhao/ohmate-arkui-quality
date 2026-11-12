@@ -29,7 +29,7 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   'rules read': { about: '读取单条内置故障规则', values: 'hash', min: 1, max: 1, arg: '规则ID' },
   analyze: { about: '分析崩溃日志、诊断文本或构建输出（--kind）', values: 'input kind', flags: 'no-model' },
   probe: { about: '校验当前模型端点、凭据与能力声明' },
-  agent: { about: '运行一次 Agent 任务；--events 输出 Bridge2.1 NDJSON', flags: 'events', values: 'prompt model thread' },
+  agent: { about: '运行一次 Agent 任务；--events 输出 Bridge2.1 NDJSON', flags: 'events', values: 'prompt model thread image' },
   build: { about: '预览并审批构建', values: 'product mode', flags: 'apply' },
   sync: { about: '预览并审批依赖同步', values: 'product mode', flags: 'apply' },
   'device list': { about: '列出已连接设备' },

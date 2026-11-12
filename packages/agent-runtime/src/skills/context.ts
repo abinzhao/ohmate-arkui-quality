@@ -1,11 +1,11 @@
-import type { KnowledgeIndex } from '@quallens/core';
+import type { KnowledgeAccess } from '@quallens/core';
 import type { SkillSelection } from './router.js';
 
 const MAX_TOTAL = 5000;
 const MAX_PER_SKILL = 1600;
 export interface SkillContext { text: string; used: SkillSelection[]; missing: string[] }
 /** 技能正文来自内置知识库；只注入短契约，细则由 skill.read 按需读取。 */
-export async function buildSkillContext(selections: readonly SkillSelection[], knowledge: KnowledgeIndex): Promise<SkillContext> {
+export async function buildSkillContext(selections: readonly SkillSelection[], knowledge: KnowledgeAccess): Promise<SkillContext> {
   const blocks: string[] = [], used: SkillSelection[] = [], missing: string[] = [];
   for (const selection of selections) {
     const path = `${selection.id}/${selection.entry}`;

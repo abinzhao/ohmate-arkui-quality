@@ -543,3 +543,9 @@ test('knowledge.read accepts search hit ids as well as catalog ids', () => {
   const read = knowledge.read(hit.id);
   assert.match(read.text, /ArkTS/);
 });
+
+test('image input is bounded before any model call', async () => {
+  await assert.rejects(runtime.runAgent({ projectRoot, prompt: '看图',
+    images: Array.from({ length: 3 }, () => ({ mediaType: 'image/png', base64: 'AAAA' })) },
+  { knowledge, model: { complete: async () => final() } }), /IMAGE_LIMIT/);
+});

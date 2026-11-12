@@ -77,13 +77,14 @@ test('model snapshot freezes config and reports adapter capabilities', () => {
   const snapshot = runtime.modelSnapshot(config, 3);
   config.model = 'changed';
   assert.equal(snapshot.config.model, 'deepseek-chat');
-  assert.deepEqual(snapshot.capabilities.inputModalities, ['text']);
+  assert.deepEqual(snapshot.capabilities.inputModalities, ['text', 'image']);
   assert.equal(snapshot.capabilities.streaming, true);
   assert.equal(snapshot.capabilities.toolCalling, true);
   assert.deepEqual(snapshot.capabilities.reasoningLevels, ['low', 'high', 'max']);
   assert.equal(snapshot.configRevision, 3);
   const local = runtime.modelSnapshot({ type: 'local', endpoint: 'http://127.0.0.1:11434/v1', model: 'local' }, 0);
   assert.equal(local.capabilities.toolCalling, false, 'unknown local endpoints keep the JSON decision adapter');
+  assert.deepEqual(local.capabilities.inputModalities, ['text'], 'local image support must be opted in');
 });
 
 test('explicit remote protocols validate HTTPS bases and credential references without storing a key', () => {

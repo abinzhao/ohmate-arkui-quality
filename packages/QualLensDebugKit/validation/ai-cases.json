@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "quallens.ai-eval/1.0",
+  "cases": [
+    { "id": "greeting", "prompt": "你好，用两句话说明你能帮我做什么", "expectSkills": [], "expectKnowledge": false },
+    { "id": "foreach-key", "prompt": "ForEach 缺少 key 会有什么问题？只给结论和依据", "expectSkills": ["harmonyos-ui-rendering-control"], "expectKnowledge": true },
+    { "id": "lazyforeach", "prompt": "LazyForEach 的数据源怎么写", "expectSkills": ["harmonyos-ui-rendering-control"], "expectKnowledge": true },
+    { "id": "list-child", "prompt": "List 的直接子组件应该怎么写", "expectSkills": ["harmonyos-arkui-scrollable-components"], "expectKnowledge": true },
+    { "id": "state-v2", "prompt": "@Local 和 @Param 在 ComponentV2 里怎么用", "expectSkills": ["arkts-state-management-v2"], "expectKnowledge": true },
+    { "id": "arkts-syntax", "prompt": "ArkTS 里为什么不能解构赋值", "expectSkills": ["arkts-grammar-standards"], "expectKnowledge": true },
+    { "id": "jscrash", "prompt": "jscrash TypeError Cannot read property name of undefined 怎么定位", "expectSkills": ["hmos-jscrash-analysis"], "expectKnowledge": true },
+    { "id": "freeze", "prompt": "应用冻屏无响应，Freeze 等待链怎么看", "expectSkills": ["hmos-appfreeze-analysis"], "expectKnowledge": true },
+    { "id": "fd-leak", "prompt": "FD 句柄泄漏怎么分析", "expectSkills": ["hmos-fdleak-analysis"], "expectKnowledge": true },
+    { "id": "error-code", "prompt": "错误码 2300006 是什么原因", "expectSkills": ["hmos-apifault-analysis"], "expectKnowledge": true },
+    { "id": "appgallery", "prompt": "上架审核前需要准备哪些材料", "expectSkills": [], "expectKnowledge": true },
+    { "id": "explicit-skill", "prompt": "/skill arkts-grammar-standards 写一个页面", "expectSkills": ["arkts-grammar-standards"], "expectKnowledge": true },
+    { "id": "disabled-skill", "prompt": "ForEach 缺少 key 会有什么问题", "mode": "auto", "disabled": ["harmonyos-ui-rendering-control"], "expectSkills": [], "expectKnowledge": true },
+    { "id": "manual-skill", "prompt": "List 的直接子组件应该怎么写", "mode": "manual", "enabled": ["harmonyos-ui-rendering-control"], "expectSkills": [], "expectKnowledge": true }
+  ]
+}

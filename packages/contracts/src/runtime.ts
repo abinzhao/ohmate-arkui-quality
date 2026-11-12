@@ -25,9 +25,13 @@ export interface ModelToolCall { id: string; name: string; arguments: string }
  * 模型消息只存在于内存循环中。`reasoning` 是 Provider 协议续接状态，不写入报告、日志或记忆；
  * 展示用推理摘要通过流事件输出，长度有界。
  */
+export type ImageMediaType = 'image/png' | 'image/jpeg' | 'image/webp';
+export interface ModelImage { mediaType: ImageMediaType; base64: string; name?: string }
 export interface ModelMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
   content: string;
+  /** 图片只进入当前模型请求，不写入报告、日志或记忆。 */
+  images?: ModelImage[];
   toolCallId?: string;
   toolCalls?: ModelToolCall[];
   reasoning?: string;
@@ -47,7 +51,7 @@ export type ModelStreamEvent =
 export type ProviderKind = 'local' | 'deepseek' | 'openai' | 'anthropic';
 export type ReasoningLevel = 'off' | 'low' | 'medium' | 'high' | 'max';
 /** 用户显式覆盖适配器默认能力；未声明时沿用适配器表。 */
-export interface ProviderCapabilityOverrides { tools?: boolean; reasoning?: boolean; contextTokens?: number | null }
+export interface ProviderCapabilityOverrides { tools?: boolean; reasoning?: boolean; contextTokens?: number | null; images?: boolean }
 /** 只保存凭据引用；keychain 的 name 为服务名，账号固定为 default。 */
 export interface ModelCredentialReference { source: 'env' | 'keychain'; name: string }
 export interface ProviderConfig {

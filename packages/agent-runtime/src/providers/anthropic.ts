@@ -13,7 +13,7 @@ function toolInput(text: string): Record<string, unknown> {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('MODEL_TOOL_INPUT');
   return input as Record<string, unknown>;
 }
-function messageBody(messages: { role: string; content: string; toolCallId?: string; toolCalls?: ModelMessage['toolCalls'] }[],
+function messageBody(messages: { role: string; content: string; images?: ModelMessage['images']; toolCallId?: string; toolCalls?: ModelMessage['toolCalls'] }[],
   encode: (name: string) => string, key?: string) {
   const system: string[] = [], wire: { role: string; content: Record<string, unknown>[] }[] = [];
   for (const message of messages) {
@@ -25,6 +25,8 @@ function messageBody(messages: { role: string; content: string; toolCallId?: str
       content.push({ type: 'tool_result', tool_use_id: message.toolCallId, content: text });
     } else {
       if (text) content.push({ type: 'text', text });
+      for (const image of message.images ?? []) content.push({ type: 'image', source: {
+        type: 'base64', media_type: image.mediaType, data: image.base64 } });
       for (const call of message.toolCalls ?? []) {
         const input = toolInput(redactModelContent(call.arguments, key));
         content.push({ type: 'tool_use', id: call.id, name: encode(call.name), input });
@@ -47,7 +49,8 @@ function body(config: ProviderConfig, messages: Parameters<typeof messageBody>[0
     ...messageBody(messages, encode, key),
     ...(tools.length ? { tools: tools.map(tool => ({ name: encode(tool.name), description: tool.description,
       input_schema: tool.parameters })) } : {}) });
-  if (Buffer.byteLength(encoded) > 192 * 1024) throw Error('MODEL_INPUT_LIMIT');
+  if (Buffer.byteLength(encoded) > (messages.some(message => message.images?.length) ? 12 * 1024 * 1024 : 192 * 1024))
+    throw Error('MODEL_INPUT_LIMIT');
   return encoded;
 }
 /** Anthropic 以 message_stop 为完成标记；截流、工具参数不完整时不发可执行调用。 */

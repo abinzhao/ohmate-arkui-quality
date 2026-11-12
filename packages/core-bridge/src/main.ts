@@ -2,7 +2,7 @@ import { isMainThread, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { contentHash, stableHash, validateRuntimeMessage, MAX_MESSAGE_BYTES, RUNTIME_PROTOCOL_VERSION, CORE_VERSION,
   type RuntimeMessage, type AgentPhase, type RunStatus, type TextSnapshot, type QualityRun } from '@quallens/contracts';
-import { KnowledgeIndex, SKILL_CATALOG, redact, appGalleryMarkdown, appGalleryChecklist, queryAppGalleryRules, sarif, verifyAppGalleryInputs,
+import { KnowledgeIndex, LazyKnowledgeIndex, SKILL_CATALOG, redact, appGalleryMarkdown, appGalleryChecklist, queryAppGalleryRules, sarif, verifyAppGalleryInputs,
   resolveQualityScope,
   type AppGalleryCheckInput } from '@quallens/core';
 import { createAgentModel, configurationRequest, modelSnapshot, probeModel, ProjectRuntime, AnalysisPool, runAnalysisWorker,
@@ -162,11 +162,9 @@ else {
     if (request.taskType === 'agent') {
       if (!payload.provider) throw Error('MODEL_REQUIRED: 请配置本地模型或 DeepSeek');
       const snapshot = modelSnapshot(payload.provider, Number(payload.configRevision ?? 0));
-      knowledge ??= KnowledgeIndex.load(knowledgePath);
-      const loaded = await knowledge;
       signal.throwIfAborted();
       const result = await runtime.run(request.identity!, { ...payload, userContext: undefined, projectRoot: root } as unknown as AgentInput, {
-        model: createAgentModel(snapshot.config), modelSnapshot: snapshot, knowledge: loaded, signal,
+        model: createAgentModel(snapshot.config), modelSnapshot: snapshot, knowledge: new LazyKnowledgeIndex(knowledgePath), signal,
         onAccepted: identity => event(task, 'running', 'context',
           { agentEvent: { phase: 'turn-accepted', text: '输入已确认接收', identity } }),
         onDelta: (kind, text, turn) => event(task, 'running', kind === 'reasoning' ? 'reasoning' : 'model',

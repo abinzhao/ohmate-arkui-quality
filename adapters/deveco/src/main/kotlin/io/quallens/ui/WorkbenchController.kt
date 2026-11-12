@@ -96,6 +96,7 @@ class WorkbenchController(private val project: Project) : Disposable {
             }
         })
         refresh()
+        if (state.selectedTask == null) service.latestConversation()?.let(::selectTask)
     }
     private fun showError(message: String) {
         if (panel.page == "docs") panel.docs.showMessage(message)
@@ -335,6 +336,8 @@ class WorkbenchController(private val project: Project) : Disposable {
     }
     fun saveSettings(options: QualLensPreferences.Options): CompletableFuture<QualLensPreferences.Options> = service.updatePreferences(options)
     fun probeModel(provider: com.google.gson.JsonObject): CompletableFuture<com.google.gson.JsonObject> = service.probeModel(provider)
+    fun skills(): CompletableFuture<com.google.gson.JsonObject> = service.skills()
+    fun applySkills(payload: com.google.gson.JsonObject): CompletableFuture<com.google.gson.JsonObject> = service.applySkills(payload)
     private fun leaveSettings(): Boolean {
         if (panel.page != "settings" || !panel.preferences.dirty()) return true
         val choice = JOptionPane.showOptionDialog(panel, WorkbenchText.text("当前工程设置尚未保存", "Project settings have unsaved changes"),
@@ -989,6 +992,7 @@ class WorkbenchController(private val project: Project) : Disposable {
                     })
                 }
             })
+            panel.composer.imageAttachment?.let { image -> add("images", JsonArray().apply { add(image.json()) }) }
         }
         val revision = panel.composer.draftRevision
         val label = if (design != null) WorkbenchText.text("UI 设计", "UI design") else WorkbenchText.text("对话分析", "Conversation")
@@ -1055,22 +1059,28 @@ class WorkbenchController(private val project: Project) : Disposable {
             evidenceReference = run.get("runId").asString to id; reference = null
             panel.composer.showReference(null, "@ $id"); panel.result.showEvidence()
         }
-        item(WorkbenchText.text("导入文本附件…", "Import a text attachment…")) { importAttachment() }
-        menu.add(JMenuItem(WorkbenchText.text("图片 / PDF / 音视频：暂不支持", "Images / PDF / audio / video: not supported")).apply { isEnabled = false })
+        item(WorkbenchText.text("导入文本/图片附件…", "Import text or image…")) { importAttachment() }
+        menu.add(JMenuItem(WorkbenchText.text("图片支持 PNG/JPEG/WebP，单张≤3 MiB", "Images: PNG/JPEG/WebP, up to 3 MiB")).apply { isEnabled = false })
         item(WorkbenchText.text("移除引用", "Remove reference")) { panel.composer.clearReference() }
         menu.show(anchor, 0, anchor.height)
     }
     /** 附件按钮与 @ 菜单共用同一导入路径：只接受项目内受控文本副本，读盘与哈希在后台执行。 */
     fun importAttachment() {
         val chooser = JFileChooser().apply {
-            dialogTitle = WorkbenchText.text("导入 UTF-8 文本 / Markdown / 日志", "Import UTF-8 text / Markdown / log")
+            dialogTitle = WorkbenchText.text("导入文本 / Markdown / 日志 / 图片", "Import text / Markdown / log / image")
         }
         if (chooser.showOpenDialog(panel) != JFileChooser.APPROVE_OPTION) return
         val revision = panel.composer.draftRevision
+        val image = chooser.selectedFile.name.substringAfterLast('.').lowercase() in setOf("png", "jpg", "jpeg", "webp")
         ApplicationManager.getApplication().executeOnPooledThread {
-            val imported = runCatching { TextAttachment.read(chooser.selectedFile.toPath()) }
+            val imported = runCatching {
+                if (image) ImageAttachment.read(chooser.selectedFile.toPath()) else TextAttachment.read(chooser.selectedFile.toPath())
+            }
             ApplicationManager.getApplication().invokeLater {
-                if (!disposed && revision == panel.composer.draftRevision) safe { panel.composer.attach(imported.getOrThrow()) }
+                if (!disposed && revision == panel.composer.draftRevision) safe {
+                    if (image) panel.composer.attachImage(imported.getOrThrow() as ImageAttachment)
+                    else panel.composer.attach(imported.getOrThrow() as TextAttachment)
+                }
             }
         }
     }

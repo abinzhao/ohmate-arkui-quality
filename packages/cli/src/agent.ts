@@ -1,4 +1,7 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { ConfigStore, createAgentModel, modelSnapshot } from '@quallens/agent-runtime';
+import type { ModelImage } from '@quallens/contracts';
 import { EventCursor, RUNTIME_PROTOCOL_VERSION, type AgentPhase, type QualityRun, type RunStatus, type RuntimeMessage } from '@quallens/contracts';
 import type { CliHost } from './host.js';
 import { required, type Command } from './arguments.js';
@@ -39,17 +42,33 @@ export class AgentOutput {
     await this.pending;
   }
 }
+async function readImages(value: unknown): Promise<ModelImage[]> {
+  if (value === undefined) return [];
+  const files = String(value).split(',').map(item => item.trim()).filter(Boolean);
+  if (!files.length || files.length > 2) throw Error('CLI_ARGUMENT: --image 支持 1–2 个逗号分隔的图片');
+  const media: Record<string, ModelImage['mediaType']> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
+  const images: ModelImage[] = [];
+  for (const file of files) {
+    const absolute = path.resolve(file), stat = await fs.lstat(absolute);
+    const type = media[path.extname(absolute).toLowerCase()];
+    if (!type || stat.isSymbolicLink() || !stat.isFile() || stat.size > 3 * 1024 * 1024)
+      throw Error('CLI_ARGUMENT: 图片必须是 ≤3MiB 的 PNG/JPEG/WebP 普通文件');
+    images.push({ name: path.basename(absolute), mediaType: type, base64: (await fs.readFile(absolute)).toString('base64') });
+  }
+  return images;
+}
 export async function agentCommand(command: Command, host: CliHost, io: CliIO, terminal: TerminalControls,
   output: AgentOutput): Promise<QualityRun> {
   const prompt = required(command, 'prompt'), config = await new ConfigStore(host.root).read();
+  const images = await readImages(command.options.image);
   const model = config.models.find(item => item.id === (command.options.model ?? config.activeModelId));
   if (!model) throw Error('MODEL_REQUIRED: 请先在IDE配置模型，或审阅后使用config update');
-  const snapshot = modelSnapshot(model.provider, config.revision), knowledge = await host.loadKnowledge();
+  const snapshot = modelSnapshot(model.provider, config.revision), knowledge = host.agentKnowledge();
   const driver = createAgentModel(snapshot.config);
   io.signal.throwIfAborted();
   output.event('running', 'context', { preparing: true });
   const run = host.app.runtime.run(output.identity, { projectRoot: host.root, prompt,
-    product: config.selection.product || undefined }, {
+    product: config.selection.product || undefined, ...(images.length ? { images } : {}) }, {
     model: driver, modelSnapshot: snapshot, knowledge, signal: io.signal,
     onAccepted: identity => output.event('running', 'context',
       { agentEvent: { phase: 'turn-accepted', identity } }),

@@ -1,5 +1,5 @@
 import { contentHash, CORE_VERSION, type QualityRun } from '@quallens/contracts';
-import { executeTask, finalizeTask, projectTaskReport, KnowledgeIndex, SKILL_CATALOG, analyzeDiagnostics, crash, projectContext, discoverFiles,
+import { executeTask, finalizeTask, projectTaskReport, KnowledgeIndex, type KnowledgeAccess, SKILL_CATALOG, analyzeDiagnostics, crash, projectContext, discoverFiles,
   resolveQualityScope, queryFaultRules, queryAppGalleryRules, uiDesign, type AppGalleryData, type UiDesignDocumentSpec, type UiDesignSpec } from '@quallens/core';
 import { redactValue } from '../providers/decision.js';
 import type { PreparedInput } from '../session/input.js';
@@ -71,13 +71,13 @@ function completeness(run: QualityRun, data: unknown): ToolOutput {
   return { data, status: run.status === 'completed' ? 'completed' : 'incomplete',
     missing: [...run.missing, ...run.errors] };
 }
-export function createBuiltinTools(input: PreparedInput, knowledge: KnowledgeIndex, sources: SourceReader, ledger: EvidenceLedger,
+export function createBuiltinTools(input: PreparedInput, knowledge: KnowledgeAccess, sources: SourceReader, ledger: EvidenceLedger,
   options: ToolRegistryOptions = {}): ToolRegistry {
   const tools = new ToolRegistry(options);
   registerBuiltinTools(tools, input, knowledge, sources, ledger, options);
   return tools;
 }
-export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, knowledge: KnowledgeIndex | (() => Promise<KnowledgeIndex>),
+export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, knowledge: KnowledgeAccess | (() => Promise<KnowledgeIndex>),
   sources: SourceReader, ledger: EvidenceLedger, options: ToolRegistryOptions = {}): void {
   const loadKnowledge = async () => typeof knowledge === 'function' ? knowledge() : knowledge;
   const analyze = options.analysis ?? ((task, payload, signal) => executeTask(task, { ...payload, signal }));

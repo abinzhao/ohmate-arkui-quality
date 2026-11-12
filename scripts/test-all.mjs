@@ -36,6 +36,7 @@ const entries = [
   'mock-rules.mjs',
   'structured.mjs',
   'skills.mjs',
+  'ai-eval.mjs',
   'cli.mjs',
 ];
 

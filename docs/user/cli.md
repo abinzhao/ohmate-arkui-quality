@@ -291,6 +291,7 @@ quallens evolution list --project "/path/to/project"
 quallens skills list --project "/path/to/project"
 quallens skills mode auto --project "/path/to/project"
 quallens skills disable harmonyos-ui-rendering-control --project "/path/to/project"
+quallens agent --project "/path/to/project" --prompt "描述这张截图" --image shot.png
 ```
 
 `memory show` 展示配置预览与有效性，`memory learnings` 展示本机报告经验及来源。复核默认仅预览，应用仍需真实终端确认。IDE 与 CLI 对话共用规则加载与记忆匹配：按问题和显式文件选择经验及已启用候选，并在报告中保留实际采用的版本、来源、排除原因与字节预算。

@@ -1,6 +1,6 @@
 import { stableHash, type ModelMessage, type ModelSnapshot, type ModelToolCall, type ModelToolSpec,
   type QualityRun, type ModelCapabilities, type ToolResult } from '@quallens/contracts';
-import { KnowledgeIndex } from '@quallens/core';
+import type { KnowledgeAccess } from '@quallens/core';
 import { validateDecision, redactValue, type AgentMessage, type AgentModel } from '../providers/decision.js';
 import { modelSnapshot } from '../providers/index.js';
 import { prepareInput, type AgentInput } from '../session/input.js';
@@ -22,7 +22,7 @@ export interface AgentEvent {
   phase: 'model' | 'tool-start' | 'tool-result' | 'answer' | 'input'; turn: number; text: string; runtimePhase: 'context' | 'model' | 'reasoning' | 'tool' | 'verifying';
 }
 export interface AgentOptions {
-  model: AgentModel; modelSnapshot?: ModelSnapshot; knowledge: KnowledgeIndex; signal?: AbortSignal; timeoutMs?: number;
+  model: AgentModel; modelSnapshot?: ModelSnapshot; knowledge: KnowledgeAccess; signal?: AbortSignal; timeoutMs?: number;
   /** 单次模型请求上限；默认45秒，测试可注入更短值。 */
   modelTimeoutMs?: number;
   /** 无冲突只读工具的最大并行数；默认4，上限8。 */
@@ -50,6 +50,7 @@ export async function runAgent(rawInput: AgentInput, options: AgentOptions): Pro
   // 原生工具调用需要 stream 与声明能力同时成立；否则保持 JSON 决策适配器。
   const native = Boolean(options.model.stream && capabilities?.toolCalling);
   const input = await prepareInput(rawInput);
+  if (input.images?.length && !capabilities?.inputModalities.includes('image')) throw Error('MODEL_IMAGE_UNSUPPORTED');
   // 技能路由与知识检索都在模型调用前完成，结果作为有界、不可授权的参考上下文。
   const routed = options.skills ? routeSkills(input.prompt, options.skills) : [];
   const skill = routed.length ? await buildSkillContext(routed, options.knowledge) : { text: '', used: [], missing: [] };

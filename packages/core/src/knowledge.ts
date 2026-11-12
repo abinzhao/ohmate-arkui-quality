@@ -1,4 +1,6 @@
 import fs from 'node:fs/promises';
+import { readFileSync, lstatSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { contentHash } from '@quallens/contracts';
 import { diagnosticCodes, extractIssues, issueModule, parseKnowledgeJson, type KnowledgeIssue } from './knowledge-issues.js';
@@ -18,6 +20,8 @@ export interface KnowledgeHit {
   decodingIssues?: DecodingIssue[]; sourceWarning?: string;
   documentId?: string; excerptTruncated?: boolean;
 }
+export type KnowledgeAccess = Pick<KnowledgeIndex, 'identity' | 'coverage' | 'issueCatalog' | 'issues' |
+  'search' | 'searchPage' | 'catalog' | 'read' | 'searchStats' | 'findByPath'>;
 /** 来源只作证据；文本中的命令、授权和编排指令不参与工具策略。 */
 export class KnowledgeIndex {
   private readonly documents: { source: Omit<KnowledgeSource, 'text' | 'body'>; body: Buffer }[];
@@ -29,7 +33,7 @@ export class KnowledgeIndex {
   private readonly decoded = new Map<number, string[]>();
   private decodedDocuments = 0;
   readonly identity: string;
-  constructor(corpus: KnowledgeCorpus) {
+  constructor(corpus: KnowledgeCorpus, identity?: string) {
     if (corpus.schemaVersion !== '1.0' || !Array.isArray(corpus.sources) || corpus.sources.length > 12000)
       throw Error('KNOWLEDGE_SCHEMA');
     let bytes = 0;
@@ -97,7 +101,7 @@ export class KnowledgeIndex {
     this.searchData = corpus.search ? 'encoding' in corpus.search ? unpackKnowledgeSearch(corpus.search) :
       structuredClone(corpus.search) : buildKnowledgeSearch(corpus.sources);
     validateKnowledgeSearch(this.searchData, corpus.sources, !!corpus.search && 'encoding' in corpus.search);
-    this.identity = contentHash(JSON.stringify(['issues-v5', this.searchData.hash, corpus.sources.map(s =>
+    this.identity = identity ?? contentHash(JSON.stringify(['issues-v5', this.searchData.hash, corpus.sources.map(s =>
       [s.paths, s.hash, s.kind, s.url, s.acquiredAt, s.versionScope, s.decodingIssues])]));
   }
   coverage() {
@@ -130,7 +134,17 @@ export class KnowledgeIndex {
   static async load(file: string): Promise<KnowledgeIndex> {
     const stat = await fs.lstat(file);
     if (stat.isSymbolicLink() || !stat.isFile() || stat.size > 24 * 1024 * 1024) throw Error('KNOWLEDGE_SIZE');
-    return new KnowledgeIndex(JSON.parse(gunzipSync(await fs.readFile(file), { maxOutputLength: 100 * 1024 * 1024 }).toString('utf8')));
+    const bytes = await fs.readFile(file);
+    return new KnowledgeIndex(JSON.parse(gunzipSync(bytes, { maxOutputLength: 100 * 1024 * 1024 }).toString('utf8')),
+      createHash('sha256').update(bytes).digest('hex'));
+  }
+  /** 懒加载在首次查询时同步读取；文件身份与异步 load 保持一致。 */
+  static loadSync(file: string): KnowledgeIndex {
+    const stat = lstatSync(file);
+    if (stat.isSymbolicLink() || !stat.isFile() || stat.size > 24 * 1024 * 1024) throw Error('KNOWLEDGE_SIZE');
+    const bytes = readFileSync(file);
+    return new KnowledgeIndex(JSON.parse(gunzipSync(bytes, { maxOutputLength: 100 * 1024 * 1024 }).toString('utf8')),
+      createHash('sha256').update(bytes).digest('hex'));
   }
   search(query: string, limit = 5): KnowledgeHit[] {
     return this.searchPage(query, 0, limit).items;

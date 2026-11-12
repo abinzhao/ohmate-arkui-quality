@@ -80,8 +80,8 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     private fun primaryAction() { if (active) cancel() else submit() }
     /** 输入区工具条：附件、/ 任务、@ 文件在左侧；模型下拉与发送在右侧。 */
     private val attach = WorkbenchStyles.icon(WorkbenchIcons.get("attachment", 14, WorkbenchStyles.muted),
-        WorkbenchText.text("导入 UTF-8 文本/Markdown/日志副本（≤16 KiB）；不支持图片、PDF、音视频",
-            "Import a UTF-8 text, Markdown or log copy (≤16 KiB); images, PDFs and media are not supported"), "quallens.attach") {}
+        WorkbenchText.text("导入文本/Markdown/日志或图片（文本≤16 KiB，图片≤3 MiB）",
+            "Import text/Markdown/log or an image (text ≤16 KiB, image ≤3 MiB)"), "quallens.attach") {}
     private val slash = glyphButton("/", WorkbenchText.text("任务命令", "Task commands"), "quallens.slash")
     private val mention = glyphButton("@", WorkbenchText.text("引用工程文件", "Reference a project file"), "quallens.mention")
     /** 范围 chip：显示分析范围（当前工程 / 所选产品），点击打开范围菜单。 */
@@ -162,8 +162,11 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     }
     private val fileChip = chip(reference, "quallens.remove-reference") { clearReference() }
     var attachment: io.quallens.service.TextAttachment? = null; private set
+    var imageAttachment: io.quallens.service.ImageAttachment? = null; private set
     private val attachmentLabel = WorkbenchStyles.label("", -2)
     private val attachmentChip = chip(attachmentLabel, "quallens.remove-attachment") { attach(null) }
+    private val imageLabel = WorkbenchStyles.label("", -2)
+    private val imageChip = chip(imageLabel, "quallens.remove-image") { attachImage(null) }
     private fun modelLabel(item: Any?): String =
         ModelDisplay.trigger(item as? QualLensPreferences.ModelOptions, modelDuplicates)
     private fun modelRow(value: Any?, selected: Boolean): JComponent {
@@ -664,7 +667,8 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         commandChip.isVisible = command != null
         fileChip.isVisible = reference.text.isNotEmpty()
         attachmentChip.isVisible = attachment != null
-        tags.isVisible = fileChip.isVisible || attachmentChip.isVisible
+        imageChip.isVisible = imageAttachment != null
+        tags.isVisible = fileChip.isVisible || attachmentChip.isVisible || imageChip.isVisible
         designBar.isVisible = designMode()
         resizeInput(); updateSend(); revalidate(); repaint()
     }
@@ -672,6 +676,10 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     fun attach(value: io.quallens.service.TextAttachment?) {
         attachment = value; attachmentLabel.text = value?.name.orEmpty()
         attachmentLabel.toolTipText = value?.let { "${it.bytes} bytes · ${it.hash} · 已导入文本副本" }; updateTags()
+    }
+    fun attachImage(value: io.quallens.service.ImageAttachment?) {
+        imageAttachment = value; imageLabel.text = value?.name.orEmpty()
+        imageLabel.toolTipText = value?.let { "${it.bytes} bytes · ${it.hash} · ${it.mediaType}" }; updateTags()
     }
     fun submissionText(): String = draft.submission(command.text)
     /** 让范围 chip 能确认当前工程与产品，多工程窗口下不靠标题栏猜测。 */
@@ -695,7 +703,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         try {
             completionGeneration++; token = null; popup.isVisible = false
             draft.clear(); command.text = ""; reference.text = ""; task.selectedIndex = -1
-            attachment = null; showError(null); updateTags()
+            attachment = null; imageAttachment = null; showError(null); updateTags()
         }
         finally { completing = false }
     }
@@ -704,7 +712,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         completing = true
         try {
             completionGeneration++; token = null; popup.isVisible = false
-            draft.removeFile(); command.text = ""; reference.text = ""; attachment = null; showError(null); updateTags()
+            draft.removeFile(); command.text = ""; reference.text = ""; attachment = null; imageAttachment = null; showError(null); updateTags()
         } finally { completing = false }
         command.requestFocusInWindow()
     }

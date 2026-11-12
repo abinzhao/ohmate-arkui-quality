@@ -456,6 +456,35 @@ class QualLensProjectService(private val project: Project) : Disposable {
         }
         return future
     }
+    /** 运行时技能目录与启用状态；只读，不读取技能正文。 */
+    fun skills(): CompletableFuture<JsonObject> {
+        val future = CompletableFuture<JsonObject>()
+        bridge.request("runtime", JsonObject().apply { addProperty("operation", "skills.list") })
+            .result.whenComplete { result, failure ->
+                ApplicationManager.getApplication().invokeLater {
+                    if (disposed) { future.cancel(false); return@invokeLater }
+                    if (failure != null) future.completeExceptionally(failure) else future.complete(result)
+                }
+            }
+        return future
+    }
+    /** 保存技能路由模式与启用/停用；只改本机 skills.json。 */
+    fun applySkills(payload: JsonObject): CompletableFuture<JsonObject> {
+        val future = CompletableFuture<JsonObject>()
+        bridge.request("runtime", JsonObject().apply {
+            addProperty("operation", "skills.apply")
+            addProperty("revision", payload.get("revision")?.asLong ?: 0L)
+            addProperty("mode", payload.get("mode")?.asString ?: "auto")
+            add("enabled", payload.getAsJsonArray("enabled") ?: com.google.gson.JsonArray())
+            add("disabled", payload.getAsJsonArray("disabled") ?: com.google.gson.JsonArray())
+        }).result.whenComplete { result, failure ->
+            ApplicationManager.getApplication().invokeLater {
+                if (disposed) { future.cancel(false); return@invokeLater }
+                if (failure != null) future.completeExceptionally(failure) else future.complete(result)
+            }
+        }
+        return future
+    }
     /** 只读工程经验摘要；学习文件由后台分析任务维护，不参与任务状态或报告归档。 */
     fun learnings(): CompletableFuture<JsonObject> {
         val future = CompletableFuture<JsonObject>()
@@ -665,6 +694,8 @@ class QualLensProjectService(private val project: Project) : Disposable {
         } } catch (_: RejectedExecutionException) { task.message = "后台队列已满"; task.transition("failed"); notifyUi() }
         return task
     }
+    /** 最近一次已归档的 Agent 对话；用于重启后恢复上下文。 */
+    fun latestConversation(): QualityTask? = tasks.lastOrNull { it.type == "agent" && it.archived && it.result != null }
     fun runTask(label: String, type: String, input: JsonObject): QualityTask? {
         if (disposed) return null
         val frozenInput = input.deepCopy()

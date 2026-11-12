@@ -4,7 +4,8 @@ import { CORE_VERSION, SCHEMA_VERSION, contentHash, stableHash, type QualityRun 
 import { importCrash, MAX_LOG_BYTES, type CrashImport } from './crash-import.js';
 import { PATTERNS, matchPatterns, type CrashFacts, type CrashFrame } from './crash-patterns.js';
 import { escapeHtml } from './reports.js';
-import type { KnowledgeIndex, KnowledgeHit } from './knowledge.js';
+import type { KnowledgeAccess, KnowledgeHit } from './knowledge.js';
+import type { ModelImage } from '@quallens/contracts';
 import type { KnowledgeIssue } from './knowledge-issues.js';
 import { parseFreeze } from './freeze.js';
 import { crashSourceContext, type CrashSourceInput, type CrashSourceContext } from './crash-source.js';
@@ -113,7 +114,7 @@ export interface CrashModelIdentity { endpoint: string; model: string; provider?
 /** The consumer owns authentication and transport; Core retains the evidence/output checks. */
 export interface CrashModelTransport {
   identity: CrashModelIdentity;
-  complete(messages: { role: string; content: string }[], signal: AbortSignal): Promise<string>;
+  complete(messages: { role: string; content: string; images?: ModelImage[] }[], signal: AbortSignal): Promise<string>;
 }
 export const crashModelSchema = {
   type: 'object', additionalProperties: false,
@@ -218,7 +219,7 @@ async function analyzeModel(input: CrashInput, facts: CrashFacts, candidates: Re
     return { status: input.signal?.aborted ? 'cancelled' : 'failed', reason: '模型不可达、超时、重定向或响应错误', identity };
   }
 }
-export async function crash(input: CrashInput, knowledge?: KnowledgeIndex): Promise<QualityRun & { data: CrashData }> {
+export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Promise<QualityRun & { data: CrashData }> {
   if ('model' in input || 'provider' in input) throw Error('MODEL_TRANSPORT_REQUIRED: 模型配置须经 Runtime Provider 转换');
   const startedAt = new Date().toISOString();
   if (input.userContext !== undefined) {

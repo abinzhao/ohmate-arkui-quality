@@ -42,9 +42,9 @@ export function validateProvider(value: unknown): ProviderConfig {
   if (config.capabilities !== undefined) {
     const overrides = config.capabilities;
     if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides)) throw Error('MODEL_CAPABILITIES');
-    if (Object.keys(overrides).some(key => !['tools', 'reasoning', 'contextTokens'].includes(key)))
+    if (Object.keys(overrides).some(key => !['tools', 'reasoning', 'contextTokens', 'images'].includes(key)))
       throw Error('MODEL_CAPABILITIES');
-    for (const key of ['tools', 'reasoning'] as const)
+    for (const key of ['tools', 'reasoning', 'images'] as const)
       if (overrides[key] !== undefined && typeof overrides[key] !== 'boolean') throw Error('MODEL_CAPABILITIES');
     const context = overrides.contextTokens;
     if (context !== undefined && context !== null && (!Number.isSafeInteger(context) || context < 1 || context > 10_000_000))
@@ -69,13 +69,18 @@ function chatTextModel(provider: ProviderConfig, profile: OutputProfile = 'chat'
       try {
         signal.throwIfAborted();
         const key = await providerCredential(provider, signal);
-        const safeMessages = messages.map(({ role, content }) => ({ role, content: redactModelContent(content, key) }));
+        const safeMessages = messages.map(({ role, content, images }) => ({ role,
+          content: images?.length ? [
+            ...(content ? [{ type: 'text', text: redactModelContent(content, key) }] : []),
+            ...images.map(image => ({ type: 'image_url', image_url: { url: `data:${image.mediaType};base64,${image.base64}` } }))
+          ] : redactModelContent(content, key) }));
         const body = JSON.stringify({ model, messages: safeMessages,
-          ...(config.type === 'local' ? { temperature: 0 } : {}), ...outputTokens(config, profile, estimateInputTokens(safeMessages)),
+          ...(config.type === 'local' ? { temperature: 0 } : {}), ...outputTokens(config, profile, estimateInputTokens(messages)),
           stream: false, response_format: { type: 'json_object' },
           ...(config.reasoning && config.reasoning !== 'off' && capabilities.reasoningLevels.length
             ? { reasoning_effort: config.reasoning } : {}) });
-        if (Buffer.byteLength(body) > 192 * 1024) throw new ModelError('MODEL_INPUT_LIMIT');
+        if (Buffer.byteLength(body) > (messages.some(message => message.images?.length) ? 12 * 1024 * 1024 : 192 * 1024))
+          throw new ModelError('MODEL_INPUT_LIMIT');
         const response = await fetch(url, { method: 'POST', redirect: 'error', signal,
           headers: modelHeaders(provider, key), body });
         if (!response.ok || !response.body) {

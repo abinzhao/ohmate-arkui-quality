@@ -12,6 +12,7 @@ export function createAgentReport(input: PreparedInput, knowledgeHash: string, m
     inputHash: stableHash({ prompt: input.prompt, history: input.history, design: input.design ?? null,
       snapshots: input.snapshots.map(s => [s.file, s.revision, s.contentHash]), context: input.userContext,
       product: input.product, knowledgeHash, model, memory: input.memorySnapshot ?? null,
+      images: input.images?.map(image => [image.mediaType, contentHash(image.base64)]) ?? [],
       skills: input.skillSelections?.map(skill => skill.id) ?? [], knowledge: input.knowledgeContext?.hits.map(hit => hit.id) ?? [] }),
     scope: [], environment: { coreVersion: CORE_VERSION, knowledgeHash, ...(model ? { modelIdentity: model.identity } : {}) },
     status: 'running', startedAt, finishedAt: startedAt, findings: [], evidence: [], missing: [], errors: [], attempts: [] };
@@ -43,6 +44,8 @@ export function projectAgentReport(run: QualityRun, input: PreparedInput, model:
     ...(input.design ? { design: input.design } : {}), designs,
     memory: input.memorySnapshot ?? null,
     history: input.history.map(m => ({ ...m, content: limited(m.content, 8000) })),
+    images: input.images?.map(image => ({ name: image.name ?? '', mediaType: image.mediaType,
+      bytes: Math.floor(image.base64.length * 3 / 4), hash: contentHash(image.base64) })) ?? [],
     sourceHashes: Object.fromEntries(sources.hashes),
     markdown: answer + (run.missing.length ? `\n\n待核对：\n${run.missing.map(m => `- ${m}`).join('\n')}` : '') };
   return run;

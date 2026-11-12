@@ -24,16 +24,21 @@ export function deepseekTextModel(config: Omit<ProviderConfig, 'type'>, profile:
       try {
         signal.throwIfAborted();
         const key = await providerCredential(provider, signal);
-        const safeMessages = messages.map(({ role, content }) => ({ role, content: redactModelContent(content, key) }));
+        const safeMessages = messages.map(({ role, content, images }) => ({ role,
+          content: images?.length ? [
+            ...(content ? [{ type: 'text', text: redactModelContent(content, key) }] : []),
+            ...images.map(image => ({ type: 'image_url', image_url: { url: `data:${image.mediaType};base64,${image.base64}` } }))
+          ] : redactModelContent(content, key) }));
         const maxTokens = outputBudget({ profile, requested: config.maxOutputTokens,
           reasoning: config.reasoning !== undefined && config.reasoning !== 'off',
-          contextTokens: config.capabilities?.contextTokens, estimatedInputTokens: estimateInputTokens(safeMessages) });
+          contextTokens: config.capabilities?.contextTokens, estimatedInputTokens: estimateInputTokens(messages) });
         const body = JSON.stringify({ model: config.model, messages: safeMessages, temperature: 0,
           max_tokens: maxTokens, stream: false,
           ...(config.reasoning && config.reasoning !== 'off' ?
             { thinking: { type: 'enabled' }, reasoning_effort: deepseekEffort(provider) } : { thinking: { type: 'disabled' } }),
           response_format: { type: 'json_object' } });
-        if (Buffer.byteLength(body) > 192 * 1024) throw new ModelError('MODEL_INPUT_LIMIT');
+        if (Buffer.byteLength(body) > (messages.some(message => message.images?.length) ? 12 * 1024 * 1024 : 192 * 1024))
+          throw new ModelError('MODEL_INPUT_LIMIT');
         const response = await fetch(url, { method: 'POST', headers: {
           'content-type': 'application/json', authorization: `Bearer ${key}`
         }, body, redirect: 'error', signal });

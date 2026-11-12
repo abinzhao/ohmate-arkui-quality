@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { contentHash, type TextSnapshot } from '@quallens/contracts';
+import { contentHash, type ModelImage, type TextSnapshot } from '@quallens/contracts';
 import { validateUiDesignOptions, type UiDesignOptions } from '@quallens/core';
 import type { AgentMessage } from '../providers/decision.js';
 import { sourcePath } from '../tools/source.js';
@@ -17,7 +17,7 @@ export interface AgentKnowledgeHit {
 }
 export interface AgentSkillSelection { id: string; name: string; score: number; reasons: string[] }
 export interface AgentInput {
-  projectRoot: string; prompt: string; history?: AgentMessage[]; snapshots?: TextSnapshot[];
+  projectRoot: string; prompt: string; history?: AgentMessage[]; snapshots?: TextSnapshot[]; images?: ModelImage[];
   userContext?: { memory?: string; rules?: string }; product?: string;
   memorySnapshot?: MemorySnapshot;
   design?: AgentDesignMode;
@@ -50,6 +50,18 @@ export async function prepareInput(input: AgentInput): Promise<PreparedInput> {
     Object.entries(userContext).some(([key, value]) => !['memory', 'rules'].includes(key) || typeof value !== 'string' ||
       Buffer.byteLength(value) > 16384)) throw Error('CONTEXT_LIMIT');
   if (accepted.product !== undefined) boundedString(accepted.product, 'product', 200);
+  if (accepted.images !== undefined) {
+    if (!Array.isArray(accepted.images) || accepted.images.length > 2) throw Error('IMAGE_LIMIT');
+    let total = 0;
+    for (const image of accepted.images) {
+      if (!image || !['image/png', 'image/jpeg', 'image/webp'].includes(image.mediaType) ||
+        typeof image.base64 !== 'string' || !image.base64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(image.base64) ||
+        image.base64.length > 4 * 1024 * 1024) throw Error('IMAGE_FORMAT');
+      if (image.name !== undefined && (typeof image.name !== 'string' || image.name.length > 200)) throw Error('IMAGE_NAME');
+      total += image.base64.length;
+      if (total > 5 * 1024 * 1024) throw Error('IMAGE_LIMIT');
+    }
+  }
   if (accepted.design !== undefined) {
     if (!accepted.design || typeof accepted.design !== 'object' || Array.isArray(accepted.design)) throw Error('DESIGN_MODE');
     accepted.design.options = validateUiDesignOptions(accepted.design.options);

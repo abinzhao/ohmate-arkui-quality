@@ -25,7 +25,11 @@ export function wireMessage(message: ModelMessage, provider: ProviderConfig['typ
       tool_calls: message.toolCalls.map(call => ({ id: call.id, type: 'function',
         function: { name: call.name, arguments: call.arguments } })),
       ...(replay ? { reasoning_content: message.reasoning } : {}) };
-  return { role: message.role, content: redact(message.content), ...(replay ? { reasoning_content: message.reasoning } : {}) };
+  const content = message.images?.length ? [
+    ...(message.content ? [{ type: 'text', text: redact(message.content) }] : []),
+    ...message.images.map(image => ({ type: 'image_url', image_url: { url: `data:${image.mediaType};base64,${image.base64}` } }))
+  ] : redact(message.content);
+  return { role: message.role, content, ...(replay ? { reasoning_content: message.reasoning } : {}) };
 }
 interface PendingCall { id: string; name: string; arguments: string }
 /** OpenAI Chat / DeepSeek 的 SSE 适配：文本与推理增量实时输出，工具调用在流结束后按 id 给出完整参数。 */
@@ -62,7 +66,8 @@ export function streamingModel(config: ProviderConfig, overrides: Partial<ModelC
         ...(tools.length ? { tools: tools.map(tool => ({ type: 'function',
           function: { name: names.encode(tool.name), description: tool.description, parameters: tool.parameters } })), tool_choice: 'auto' } : {})
       });
-      if (Buffer.byteLength(body) > 192 * 1024) throw new ModelError('MODEL_INPUT_LIMIT');
+      if (Buffer.byteLength(body) > (messages.some(message => message.images?.length) ? 12 * 1024 * 1024 : 192 * 1024))
+        throw new ModelError('MODEL_INPUT_LIMIT');
       yield { type: 'start' } as ModelStreamEvent;
       const calls = new Map<number, PendingCall>();
       let reasoningText = '', reason = '', usage: { inputTokens: number | null; outputTokens: number | null } | undefined;

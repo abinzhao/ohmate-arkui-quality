@@ -589,3 +589,14 @@ test('parallel read tools do not collide on development exposure', async () => {
   assert.equal(run.data.steps.filter(step => step.status === 'completed').length, 2);
   assert.equal(run.attempts?.length ?? 0, 0);
 });
+
+test('image messages project to OpenAI-compatible image content blocks', () => {
+  const wire = wireMessage({ role: 'user', content: '看图', images: [{ mediaType: 'image/png', base64: 'AAAA' }] }, 'deepseek');
+  assert.ok(Array.isArray(wire.content));
+  assert.deepEqual(wire.content[0], { type: 'text', text: '看图' });
+  assert.equal(wire.content[1].type, 'image_url');
+  assert.match(wire.content[1].image_url.url, /^data:image\/png;base64,AAAA$/);
+  const local = modelSnapshot({ type: 'local', endpoint: 'http://127.0.0.1:11434/v1', model: 'm',
+    capabilities: { images: true } }, 0);
+  assert.deepEqual(local.capabilities.inputModalities, ['text', 'image']);
+});

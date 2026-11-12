@@ -1,7 +1,7 @@
 import { redact, redactSecrets, type CrashModelTransport } from '@quallens/core';
-import type { ModelCapabilities, ModelMessage, ModelStreamEvent, ModelToolSpec } from '@quallens/contracts';
+import type { ModelCapabilities, ModelImage, ModelMessage, ModelStreamEvent, ModelToolSpec } from '@quallens/contracts';
 
-export interface AgentMessage { role: 'system' | 'user' | 'assistant'; content: string }
+export interface AgentMessage { role: 'system' | 'user' | 'assistant'; content: string; images?: ModelImage[] }
 export interface AgentDecision {
   type: 'tool' | 'final'; text: string; tool: string; arguments: Record<string, unknown>; citations: string[];
 }
