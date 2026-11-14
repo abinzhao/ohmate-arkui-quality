@@ -3,7 +3,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CORE_VERSION, type QualityRun, type ToolResult } from '@quallens/contracts';
 import { ConfigStore, probeModel, redactSecretsValue, registerConfigOperation, validateConfig } from '@quallens/agent-runtime';
-import { parseArguments, commands, commandOptions, commandAbout, commandUsage, required, integer, type Command } from './arguments.js';
+import { projectContext } from '@quallens/core';
+import { parseArguments, commands, commandOptions, commandAbout, commandUsage, required, integer, duration, type Command } from './arguments.js';
 import { CliHost, type CliResources } from './host.js';
 import { TerminalControls, readInput, emit, outcome, failure, exitCode, codeHint, type CliIO, type CliResult } from './io.js';
 import { agentCommand, AgentOutput } from './agent.js';
@@ -12,6 +13,7 @@ import { threadsCommand } from './threads.js';
 import { appgalleryCommand } from './appgallery.js';
 import { designCommand } from './design.js';
 import { assetsCommand } from './assets.js';
+import { captureOptions, captureShots } from './capture.js';
 import { fixCommand } from './fix.js';
 import { initCommand } from './init.js';
 import { runtimeCommand } from './runtime.js';
@@ -94,6 +96,12 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
       if (o[flag] !== undefined) args[key] = o[flag];
     return call(`heavy.${operation}`, args);
   }
+  if (command.name === 'project') {
+    const context = await projectContext(host.root);
+    const status = context.status === 'ready' ? 'completed' : context.status === 'not-project' ? 'failed' : 'incomplete';
+    return outcome(context, status, status === 'completed' ? 'OK' : status === 'failed' ? 'PROJECT_NOT_FOUND' : 'PROJECT_INCOMPLETE',
+      [...context.missing, ...context.errors]);
+  }
   if (command.name === 'doctor') return fromTool(await host.runTool('toolchain.doctor',
     (registry, signal) => host.toolchain.register(registry, 'toolchain.doctor', signal), io.signal));
   if (command.name === 'check') return call('quality.devecoCheck', {
@@ -156,6 +164,7 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
       args.artifact = { operation, input, ...(o.baseline !== undefined ? { baseline: o.baseline } : {}) };
     } else if (o['artifact-input'] !== undefined || o.baseline !== undefined)
       throw Error('CLI_ARGUMENT: --artifact-input/--baseline 需要同时提供 --artifact');
+    if (o.compact === true) args.limits = { maxFindings: 50, maxEvidence: 20, maxEvidenceChars: 500 };
     return call('diagnosis.run', args);
   }
   if (command.name === 'analyze') {
@@ -165,20 +174,36 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
   }
   if (command.name === 'sync' || command.name === 'build') return fromTool(await host.runTool(`toolchain.${command.name}`,
     (registry, signal) => host.toolchain.register(registry, `toolchain.${command.name}`, signal), io.signal));
+  if (command.name === 'device capture') {
+    if (command.options.apply !== true || !host.approval) {
+      return outcome({ command: 'device capture', requires: '--apply 与真实 TTY 批准' }, 'requiresApproval',
+        'REQUIRES_APPROVAL', ['抓图会启动/重装应用并点击页面；请在真实终端加 --apply 后批准']);
+    }
+    const capture = await captureShots(host, io, captureOptions(command));
+    // `fromTool` owns status/code/hint projection; expose the capture payload
+    // itself rather than nesting the whole ToolResult under `data`.
+    return { ...fromTool(capture.result), data: capture.result.data };
+  }
   if (command.name === 'device list' || command.name === 'emulator list') return call(command.name.replace(' ', '.'));
   if (command.name === 'emulator start' || command.name === 'emulator stop')
     return call(command.name.replace(' ', '.'), { name: required(command, 'name') });
   if (command.name === 'crash analyze') {
     if (o.mode !== undefined && !['crash', 'stack'].includes(String(o.mode)))
       throw Error('CLI_ARGUMENT: --mode 仅支持 crash/stack');
-    return call('crash.collect', { path: required(command, 'path'),
+    return call('crash.inspect', { path: required(command, 'path'),
       ...(o.mode !== undefined ? { mode: String(o.mode) } : {}),
       ...(o.limit !== undefined ? { limit: integer(command, 'limit', 1, 100, 20) } : {}) });
   }
-  if (command.name === 'crash collect') return call('crash.collect', {
-    device: required(command, 'device'), bundleName: required(command, 'bundle'),
-    ...(o['max-faultlogs'] !== undefined ? { maxFaultLogs: integer(command, 'max-faultlogs', 1, 8, 4) } : {})
-  });
+  if (command.name === 'crash collect') {
+    const fromSeconds = duration(command, 'from', 1, 86400, 600)!;
+    const toSeconds = duration(command, 'to', 0, 86399, 0)!;
+    if (toSeconds >= fromSeconds) throw Error('CLI_ARGUMENT: --to 必须小于 --from');
+    return call('crash.collect', {
+      device: required(command, 'device'), bundleName: required(command, 'bundle'),
+      ...(o['max-faultlogs'] !== undefined ? { maxFaultLogs: integer(command, 'max-faultlogs', 1, 8, 4) } : {}),
+      fromSeconds, toSeconds
+    });
+  }
   if (command.name === 'logs') {
     if (o.level !== undefined && !['D', 'I', 'W', 'E', 'F'].includes(String(o.level)))
       throw Error('CLI_ARGUMENT: --level 仅支持 D/I/W/E/F');
@@ -235,7 +260,13 @@ export async function runCli(argv: string[], io: CliIO, resources: CliResources 
       try { root = await fs.realpath(requested); }
       catch { throw Error(`PROJECT_PATH: --project 路径不存在或不可读：${requested}`); }
       if (!(await fs.stat(root)).isDirectory()) throw Error(`PROJECT_PATH: --project 必须指向目录：${requested}`);
-      const interactive = terminal.interactive && (command.options.apply === true || command.name === 'agent');
+      // Capture is the default poster path when no screenshots were supplied;
+      // it still goes through the same TTY approval as any other device write.
+      const wantsCapture = (command.name === 'assets poster' && command.options['no-capture'] !== true &&
+        (command.options.capture === true || (!command.options.shots && !command.options['dark-shots']))) ||
+        (command.name === 'appgallery check' && command.options.capture === true);
+      const interactive = terminal.interactive &&
+        (command.options.apply === true || command.name === 'agent' || wantsCapture);
       host = new CliHost(root, resources, {
         ...(command.options.product ? { product: String(command.options.product) } : {}),
         ...(command.options.mode ? { buildMode: command.options.mode as 'debug' | 'release' } : {})

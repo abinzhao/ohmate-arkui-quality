@@ -34,7 +34,7 @@
 
 `/design` 在 Agent 对话中进入 UI 设计模式。项目内置 HarmonyOS 设计系统（`core/src/design-system`）承载 Token、设备矩阵、页面模板、HDS 组件映射与 H7 检查，设计审阅和 UI 设计共用，不在运行时读取外部 skill 规则文件。模型只生成结构化 `UiDesignDocumentSpec`（或单页 `UiDesignSpec` 兼容），`ui-design.generate` 工具校验后调用 `core/src/ui-design/*` 固定渲染器生成多设备/多页面 HTML；模型不得直接输出 HTML/CSS。输入区提供“产品/场景、目标用户、支持设备、页面描述、风格/主题、约束”模板，用户直接描述应用时由 Agent 规划页面；信息不足时先追问。预览 HTML、说明文档 HTML、说明文档 Markdown 与规格 JSON 写入 `.quallens/artifacts/ui-design/<designId>`，对话结果保留版本、假设、预览和 HTML/MD 导出入口。
 
-`executeTask('assets')` 生成 `quallens.poster-spec/2.0` 与按设备出图的宣传海报：手机 1080×1920、平板 1920×1280、PC 1920×1080，一页截图一张，深浅两套独立计数，每设备 3–10 页。构图采用双机错位叠放（13.5% 横向重叠、12.5% 纵向错位、后机 0.835）、三枚径向光晕、机身圆角/挖孔/侧键/高光/投影与空气透视；手机竖版“上文案下双机”，平板/电脑“左文案右双机”。文案区与设备簇按 bbox 断言不相交，对比度 ≥4.5:1，标题 ≤8 字、副标题 ≤20 字。品牌色优先取 `color.json` 的 brand/primary/accent，其次取应用图标平均色。工程内 PNG/JPEG Logo 经路径、格式、大小与图片头校验后嵌入每个 SVG/HTML 版本。截图、Logo、SVG、HTML、manifest 与 `upload-checklist.md` 写入 `.quallens/artifacts/assets/<runId>`，Bridge 只传产物引用与哈希，规格 JSON 和 manifest 不内联 Base64。PNG 栅格化下沉到 `core.rasterizeSvg`，CLI 与 IDE 共用：浏览器优先，macOS 回退 `sips`，Linux 回退 `rsvg-convert`/ImageMagick；缺少栅格器时保持 `incomplete`。`device.capture` 提供一键抓图：固定 devecocli 子命令重装启动、抓首屏（含权限弹窗）、按标注点击入口逐页截图，产物写入 `.quallens/captures/<id>`；不自动上传或发布。
+`executeTask('assets')` 生成 `quallens.poster-spec/2.0` 与按设备出图的宣传海报；默认先通过 `device.capture` 在真机/模拟器上抓图，CLI `assets poster` 在未提供 `--shots` 时自动走抓图，DSH 面板用 `quallens_device` capture 后把文件传给 `quallens_assets`。海报：手机 1080×1920、平板 1920×1280、PC 1920×1080，一页截图一张，深浅两套独立计数，每设备 3–10 页。构图采用双机错位叠放（13.5% 横向重叠、12.5% 纵向错位、后机 0.835）、三枚径向光晕、机身圆角/挖孔/侧键/高光/投影与空气透视；手机竖版“上文案下双机”，平板/电脑“左文案右双机”。文案区与设备簇按 bbox 断言不相交，对比度 ≥4.5:1，标题 ≤8 字、副标题 ≤20 字。品牌色优先取 `color.json` 的 brand/primary/accent，其次取应用图标平均色。工程内 PNG/JPEG Logo 经路径、格式、大小与图片头校验后嵌入每个 SVG/HTML 版本。截图、Logo、SVG、HTML、manifest 与 `upload-checklist.md` 写入 `.quallens/artifacts/assets/<runId>`，Bridge 只传产物引用与哈希，规格 JSON 和 manifest 不内联 Base64。PNG 栅格化下沉到 `core.rasterizeSvg`，CLI 与 IDE 共用：浏览器优先，macOS 回退 `sips`，Linux 回退 `rsvg-convert`/ImageMagick；缺少栅格器时保持 `incomplete`。`device.capture` 提供一键抓图：固定 devecocli 子命令重装启动、抓首屏（含权限弹窗）、按标注点击入口逐页截图，产物写入 `.quallens/captures/<id>`；不自动上传或发布。
 
 ### 应用内调试开关中心
 
@@ -60,6 +60,7 @@ IDE/CLI 的 Crash 链路先解析日志事实和 Freeze/JsError/NativeCrash 分�
 |---|---|
 | `adapters/deveco` | Kotlin / Swing 工作台、Document 快照、Inspection、宿主审批与 Undo |
 | `packages/cli` | 命令参数、终端审批、共享 Runtime 装配 |
+| `packages/dsh-plugin` | 可选 DeepSeek Harness 工具、Skill 与有界 CLI JSON 投影；不 import `@quallens/*` 内部包 |
 | `packages/core-bridge` | IDE 与 Node 之间的本地 stdio 协议 |
 | `packages/agent-runtime` | 会话、Provider、工具循环、审批、记忆、候选、事务与持久化 |
 | `packages/core` | 确定性扫描、组件文档、故障事实、深度分析、知识、接入计划与评测；治理算法在同层扩展 |
@@ -184,17 +185,17 @@ IDE保持Factory装配、Controller编排、Panel展示的边界。首页提供�
 
 采用**不改变资源身份的打包去重**。IDE 仅在 JAR 内保留 Core；运行时仍由 `BundledCore` 校验并释放到缓存，修复损坏文件。移除 ZIP 外层重复 `core/`，不改变 JAR 资源名或缓存协议。
 
-最终发行目录只包含三类产品：IDE 插件 ZIP、CLI 本地 npm TGZ、Debug Kit HAR。CLI `bin` 注册 `quallens`，无在线运行依赖、无安装生命周期脚本，包含完整 `runtime/` 和原始 manifest。Hvigor / Debug Kit 接入资源由 IDE 插件在工程接入流程中导出；完整离线包为可选补充；Agent 接入和接入 ZIP 不再作为默认发行物。
+最终发行目录默认只包含三类产品：IDE 插件 ZIP、CLI 本地 npm TGZ、Debug Kit HAR；`pnpm build:dsh` 另生成可选 `dist/dsh/quallens-dsh-plugin-<version>.tgz`，不并入默认三件套校验清单。CLI `bin` 注册 `quallens`，无在线运行依赖、无安装生命周期脚本，包含完整 `runtime/` 和原始 manifest。Hvigor / Debug Kit 接入资源由 IDE 插件在工程接入流程中导出；完整离线包为可选补充；Agent 接入和接入 ZIP 不再作为默认发行物。
 
 所有渠道共用11份 Core 资源及 manifest，逐文件校验 hash、版本和 HAR 身份。CLI 压缩格式由 ZIP 改为 TGZ，但运行资源集合不变；已有受管安装、IDE 导出和离线包格式不变。标准包不分发 Node、DevEco CLI、SDK；完整离线包是可选产物。在线安装默认解析官方 npm `@deveco/deveco-cli@latest` 及其依赖闭包，实际版本、来源和哈希写入 receipt；离线包只代表打包时快照。
 
-清理只处理可再生缓存和生成产物。`pnpm clean --keep-dist` 保留发行文件、依赖、源码、知识、会话和正式文档；下一次源码运行需重新构建。根目录永久保留 README、本文、里程碑计划、产品设计、验收报告及 AGENTS，未提交时也不能被清理。FAQ与维护说明集中在 README；三个最终用户操作文档位于 `docs/user/`，由 README 链接；运行与构建不依赖工作区外产品分析目录。
+清理只处理可再生缓存和生成产物。`pnpm clean --keep-dist` 保留发行文件、依赖、源码、知识、会话和正式文档；下一次源码运行需重新构建。根目录永久保留 README、本文、里程碑计划、产品设计、验收报告及 AGENTS，未提交时也不能被清理。FAQ与维护说明集中在 README；IDE、CLI、Debug Kit 与可选 DSH 插件的最终用户文档位于 `docs/user/`，由 README 链接；运行与构建不依赖工作区外产品分析目录。
 
 未选择裁剪知识、移除平台原件、替换 Memlab 或合并业务模块：这些变化会影响离线覆盖、兼容边界或回归范围，应以独立需求和证据评估。Git 历史与当前依赖不属于本次可删除内容。
 
 ## 验证与后续扩展
 
-验证层次：类型与依赖边界 → 纯逻辑与进程/文件故障注入 → 发行包真实安装、搬移与资源校验 → JVM 资源加载/桥接 → 唯一消费工程构建 → 宿主与设备 → 独立样本验收。测试命令集中在 [README](README.md#开发与验证)。
+验证层次：类型与依赖边界 → 纯逻辑与进程/文件故障注入 → 发行包真实安装、搬移与资源校验 → JVM 资源加载/桥接 → 唯一消费工程构建 → 宿主与设备 → 独立样本验收。测试命令集中在 [README](README.md#开发与验证)；DSH 投影与 CLI 边界由 `pnpm test:dsh` 覆盖。
 
 深度诊断与治理都是本期必需项，按算法正反例、共同入口、真实工程、实际宿主、真实设备分层验收。SourceMap使用真实编译映射做位置回归；Trace使用实际采集文件做格式回归；二者都不能充当独立准确率证明。
 

@@ -12,7 +12,8 @@ import javax.swing.*
 
 /** 材料路径只是本轮输入，不修改 AGC 或工程配置；空值使用工程审核配置。 */
 class AppGalleryFormPanel @JvmOverloads constructor(private val start: (JsonObject) -> Unit, back: () -> Unit,
-                                                   private val projectRoot: String = "") :
+                                                   private val projectRoot: String = "",
+                                                   private val capture: ((String?, List<String>, (Result<List<String>>) -> Unit) -> Unit)? = null) :
     WorkbenchPage("appgallery-form", "quallens.appgallery-form-scroll") {
     val metadata = JBTextField().apply { name = "quallens.appgallery-metadata" }
     val policy = JBTextField().apply { name = "quallens.appgallery-policy" }
@@ -26,6 +27,38 @@ class AppGalleryFormPanel @JvmOverloads constructor(private val start: (JsonObje
         isOpaque = false; name = "quallens.appgallery-ai"; isSelected = false; font = WorkbenchStyles.font(11f)
     }
     private var aiUsable = false
+    private val captureDevice = JBTextField().apply {
+        name = "quallens.appgallery-capture-device"
+        emptyText.text = WorkbenchKit.text("设备或模拟器名称（留空自动选择唯一设备）", "Device or emulator name (optional)")
+    }
+    private val captureLabels = JBTextField().apply {
+        name = "quallens.appgallery-capture-labels"
+        emptyText.text = WorkbenchKit.text("页面入口，逗号分隔（首屏自动抓取）", "Page entry labels, comma-separated (first screen is automatic)")
+    }
+    private val captureStatus = WorkbenchKit.description("")
+    private val captureButton: javax.swing.JButton = WorkbenchStyles.button(
+        WorkbenchKit.text("抓取截图", "Capture screenshots"), "quallens.appgallery-capture") {
+        val handler = capture ?: return@button
+        captureButton.isEnabled = false
+        captureStatus.text = WorkbenchKit.text("正在启动应用并抓取截图…", "Launching the app and capturing screenshots…")
+        val labels = captureLabels.text.split(',', '，').map { it.trim() }.filter { it.isNotEmpty() }.take(8)
+        handler(captureDevice.text.trim().ifBlank { null }, labels) { result ->
+            captureButton.isEnabled = true
+            result.onSuccess { files ->
+                if (files.isEmpty()) {
+                    captureStatus.text = WorkbenchKit.text("没有抓到截图：请确认模拟器已启动或真机已连接。",
+                        "No screenshots: start an emulator or connect a device.")
+                } else {
+                    val current = screenshots.text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                    screenshots.text = (current + files).distinct().take(20).joinToString("\n")
+                    captureStatus.text = WorkbenchKit.text("已加入 ${files.size} 张截图，可开始审核。",
+                        "Added ${files.size} screenshots; ready to review.")
+                }
+            }.onFailure {
+                captureStatus.text = (it.message ?: WorkbenchKit.text("抓取失败", "Capture failed")).take(200)
+            }
+        }
+    }
     private val message = WorkbenchKit.description("")
     private val startButton = WorkbenchStyles.primary(WorkbenchStyles.button(
         WorkbenchKit.text("开始审核当前工程", "Review current project"), "quallens.appgallery-start") {
@@ -98,6 +131,12 @@ class AppGalleryFormPanel @JvmOverloads constructor(private val start: (JsonObje
         field(WorkbenchKit.text("同开发者应用清单", "Developer app portfolio"), "JSON / JSON5 · review/portfolio.json", portfolio)
         field(WorkbenchKit.text("截图文件或目录", "Screenshot files or folders"),
             WorkbenchKit.text("每行一个工程内相对路径，最多 20 项", "One project-relative path per line, up to 20"), screenshots, true)
+        materials.add(WorkbenchKit.label(WorkbenchKit.text("从设备抓取截图", "Capture screenshots from a device"), 10.5f, true, WorkbenchStyles.text))
+        materials.add(WorkbenchKit.gap(4)); materials.add(captureDevice)
+        materials.add(WorkbenchKit.gap(4)); materials.add(captureLabels)
+        materials.add(WorkbenchKit.gap(6)); materials.add(captureButton)
+        materials.add(WorkbenchKit.gap(3)); materials.add(captureStatus)
+        materials.add(WorkbenchKit.gap(12))
         column.add(WorkbenchKit.disclosure(WorkbenchKit.text("补充 AGC 材料与构建产物（可选）", "Add AGC materials and build artifact (optional)"),
             WorkbenchKit.text("只增强对应检查", "Only strengthens matching checks"), "quallens.appgallery-materials", WorkbenchKit.card(materials)))
         column.add(WorkbenchKit.gap(8)); column.add(WorkbenchKit.section(WorkbenchKit.text("高级检查", "Advanced checks")))

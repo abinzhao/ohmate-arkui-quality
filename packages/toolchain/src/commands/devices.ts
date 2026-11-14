@@ -1,4 +1,10 @@
 export interface Device { name: string; serial: string; kind: 'device' | 'emulator'; deviceType?: string }
+/**
+ * `device list` 首次调用要拉起 hdc 守护进程并等模拟器握手；默认 15s 会把成功的列举误判成失败。
+ * 三处 Agent 工具统一使用同一命令与预算，避免一处放宽、一处仍间歇失败。
+ */
+export const DEVICE_LIST_TIMEOUT_MS = 60000;
+export const deviceListArguments = (): string[] => ['device', 'list', '--format', 'json'];
 export function parseDeviceList(text: string): Device[] {
   try {
     const value = JSON.parse(text) as Device[];

@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { contentHash, stableHash, SCHEMA_VERSION, CORE_VERSION, type TextSnapshot, type QualityRun, type Finding } from '@quallens/contracts';
 import { discoverParser, type ArkParser, type AstNode } from './parser.js';
+import { isTestPath } from './test-files.js';
+import { qualityExcludeMatch, qualityExcludeSummary, readQualityExclude, type QualityExcludeMatch } from './quality-exclude.js';
 import { QualityAnalysis, type ScanQualityData } from './quality-analysis.js';
 import { checkCancelled, qualityLimits, validateSnapshots, type QualityOptions } from './quality-inputs.js';
 import { qualitySdk, sourceNames } from './quality-sdk.js';
@@ -50,12 +52,14 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
   const limits = qualityLimits(input.qualityOptions);
   input = { ...input, files: validateSnapshots(input.files), qualityFiles: validateSnapshots(input.qualityFiles ?? []) };
   if (input.qualityFiles!.length && input.scanScope !== 'project') throw Error('INPUT: qualityFiles 只用于 project 扫描');
+  const exclusion = input.scanScope === 'project' ? await readQualityExclude(path.resolve(input.projectRoot)) : undefined;
   for (const option of ['maxDepth', 'maxBuildComponents'] as const)
     if (input[option] !== undefined && (!Number.isInteger(input[option]) || input[option]! < 1 || input[option]! > 10000)) throw Error(`LIMIT: ${option}`);
   let inputHash = stableHash({ files: input.files, configurationHash: input.configurationHash,
     maxDepth: input.maxDepth ?? 5, maxBuildComponents: input.maxBuildComponents ?? 80,
     targetApi: input.targetApi === undefined ? 20 : input.targetApi, rules: RULE_VERSION,
     scanScope: input.scanScope ?? 'current-file', qualityFiles: input.qualityFiles, limits,
+    exclusion: exclusion ? { present: exclusion.present, hash: exclusion.hash ?? null, gap: exclusion.gap ?? null } : null,
     moduleScope: input.moduleScope?.inputHash, selectedModules: input.selectedModules,
     parserPath: input.parserPath, sdkDeclarationsPath: input.sdkDeclarationsPath });
   const run: QualityRun = {
@@ -66,6 +70,7 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
   };
   const quality = new QualityAnalysis(run, input.scanScope ?? 'current-file');
   if (input.moduleScope) quality.data.moduleScope = input.moduleScope;
+  if (exclusion?.gap) run.missing.push(exclusion.gap);
   const finish = () => { quality.finish(); run.finishedAt = new Date().toISOString(); return run; };
   if (input.signal?.aborted) { run.status = 'cancelled'; return finish(); }
   if (!input.files.length) { run.status = 'incomplete'; run.missing.push('没有待检查输入'); }
@@ -276,6 +281,26 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
   for (const finding of run.findings) if (finding.applicableVersions.startsWith('SDK')) finding.evidence.push(
     ...run.evidence.filter(evidence => evidence.source === 'SDK/ets/oh-uni-package.json' ||
       finding.ruleId === 'ARKUI-API-VERSION' && ['SDK/ets/component/common.d.ts', 'SDK/ets/component/select.d.ts'].includes(evidence.source)).map(evidence => evidence.id));
+  // A product scan reports product code: test sources, mocks and generated
+  // fixtures stay out, and the count is stated rather than dropped silently.
+  // The user's exclusion file is a separate, later filter so test semantics
+  // cannot be weakened by a configuration change. Apply it after every rule
+  // has run, otherwise AST findings added later would leak back in.
+  if (input.scanScope === 'project') {
+    const configuredMatches: QualityExcludeMatch[] = [];
+    let testRemoved = 0;
+    const kept = run.findings.filter(finding => {
+      if (isTestPath(finding.file)) { testRemoved += 1; return false; }
+      const match = qualityExcludeMatch(finding.file, exclusion?.config);
+      if (match) { configuredMatches.push(match); return false; }
+      return true;
+    });
+    const summary = qualityExcludeSummary(configuredMatches, testRemoved);
+    quality.data.excluded = summary;
+    run.findings = kept;
+    if (summary.test > 0) run.missing.push(`已排除 ${summary.test} 条来自测试或夹具文件的发现`);
+    if (summary.configured > 0) run.missing.push(`已排除 ${summary.configured} 条来自排除清单的发现`);
+  }
   run.missing = [...new Set(run.missing)];
   checkCancelled(input.signal);
   return finish();

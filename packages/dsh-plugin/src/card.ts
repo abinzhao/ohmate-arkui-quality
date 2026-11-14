@@ -1,0 +1,335 @@
+/**
+ * Compact, persisted card payload for the DSH client tool views and panel.
+ *
+ * `presentationMeta` is stored on the durable `tool/result` event, so this
+ * projection stays small: at most five findings, five gaps and three artifacts,
+ * plus the few structured rows the right-sidebar panel draws. The full
+ * normalized result remains in `.quallens/dsh/results/`.
+ *
+ * Everything here is derived from the normalized result, whose `details` are
+ * already bounded JSON; the extractors below still re-check every field because
+ * that JSON came from a CLI payload this plugin does not own.
+ */
+import type { DshResult } from './normalize.js';
+
+export interface DesignBlock {
+  pages: { title: string; route?: string }[];
+  components: string[];
+  /** Totals the CLI reports even when it omits the lists themselves. */
+  pageCount?: number;
+  componentCount?: number;
+  colors: { role: string; value?: string; dark?: string; status?: string }[];
+  groups: { id: string; title: string; severity: string; count: number; dimension?: string }[];
+  dimensions: { id: string; label: string; status: string }[];
+  hardcoded?: number;
+  missingDark: string[];
+}
+
+export interface AssetsBlock {
+  variants: { device?: string; theme?: string; path?: string; html?: string }[];
+  validation: { status?: string; missing: string[] };
+  root?: string;
+  exported: number;
+}
+
+export interface ExcludedBlock {
+  test: number;
+  configured: number;
+  reasons: { pattern: string; reason: string; count: number }[];
+}
+
+export interface UiBlock {
+  designId: string;
+  version: number;
+  devices: string[];
+  pageCount: number;
+  pages: { title: string; pageType: string }[];
+  assumptions: string[];
+  /** Compliance items the design system flagged as gaps. */
+  gaps: number;
+  html?: string;
+  doc?: string;
+  markdown?: string;
+}
+
+export interface DeviceBlock {
+  action: string;
+  name?: string;
+  statusAfter?: string;
+  faultlog?: string;
+  lines?: number;
+  threads?: number;
+  hilogLines?: number;
+  hilogBundleLines?: number;
+  hilogWindowSeconds?: number;
+  hilogTruncated?: boolean;
+  items: { id: string; title: string; source?: string }[];
+}
+
+export interface CardMeta {
+  v: 1;
+  op: string;
+  status: string;
+  code: string;
+  summary: string;
+  project?: { root: string; product?: string };
+  counts: Record<string, number>;
+  coverage: { id: string; label: string; status: string; checked?: number; total?: number; missing?: number }[];
+  findings: {
+    ruleId: string; severity: string; file: string; line?: number;
+    message: string; fixCapability?: string;
+  }[];
+  gaps: string[];
+  artifacts: { path: string; role: string }[];
+  details: Record<string, unknown>;
+  truncated: boolean;
+  design?: DesignBlock;
+  ui?: UiBlock;
+  assets?: AssetsBlock;
+  device?: DeviceBlock;
+  excluded?: ExcludedBlock;
+}
+
+const text = (value: string, max: number): string => value.length <= max ? value : `${value.slice(0, max - 1)}…`;
+const str = (value: unknown): string | undefined => typeof value === 'string' && value.trim() ? value : undefined;
+const num = (value: unknown): number | undefined => typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+const rec = (value: unknown): Record<string, unknown> | undefined =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+const arr = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
+
+/** Read one nested record without trusting the shape. */
+function at(root: unknown, ...path: string[]): Record<string, unknown> | undefined {
+  let cursor: unknown = root;
+  for (const key of path) {
+    cursor = rec(cursor)?.[key];
+  }
+  return rec(cursor);
+}
+
+/** The design review's pages, components, colours and issue groups. */
+function designBlock(details: Record<string, unknown>): DesignBlock | undefined {
+  const profile = at(details, 'profile');
+  const theme = at(details, 'theme');
+  const audit = at(details, 'audit');
+  if (!profile && !theme && !audit) return undefined;
+  const pages = arr(profile?.pages).flatMap(value => {
+    const item = rec(value);
+    const title = str(item?.title) ?? str(item?.route) ?? str(item?.id);
+    if (!title) return [];
+    const route = str(item?.route);
+    return [{ title: text(title, 80), ...(route ? { route: text(route, 80) } : {}) }];
+  }).slice(0, 6);
+  const components = arr(profile?.components).flatMap(value => {
+    const name = str(value) ?? str(rec(value)?.name);
+    return name ? [text(name, 60)] : [];
+  }).slice(0, 10);
+  // The CLI's profile is a summary: `pages` and `components` may be counts
+  // rather than lists, so both shapes are read.
+  const pageCount = Array.isArray(profile?.pages) ? pages.length : num(profile?.pages);
+  const componentCount = Array.isArray(profile?.components) ? components.length : num(profile?.components);
+  const colors = arr(theme?.semanticRoles).flatMap(value => {
+    const item = rec(value);
+    const role = str(item?.role);
+    if (!role) return [];
+    const color = str(item?.value);
+    const dark = str(item?.dark);
+    const status = str(item?.status);
+    return [{
+      role: text(role, 40),
+      ...(color ? { value: text(color, 40) } : {}),
+      ...(dark ? { dark: text(dark, 40) } : {}),
+      ...(status ? { status } : {}),
+    }];
+  }).slice(0, 10);
+  const groups = arr(audit?.groups).flatMap(value => {
+    const item = rec(value);
+    const id = str(item?.id) ?? str(item?.ruleId);
+    const title = str(item?.title) ?? str(item?.ruleId);
+    if (!id || !title) return [];
+    const dimension = str(item?.dimension);
+    return [{
+      id: text(id, 60), title: text(title, 120),
+      severity: str(item?.severity) ?? 'medium',
+      count: num(item?.count) ?? 1,
+      ...(dimension ? { dimension: text(dimension, 40) } : {}),
+    }];
+  }).slice(0, 6);
+  const dimensions = arr(audit?.dimensions).flatMap(value => {
+    const item = rec(value);
+    const id = str(item?.id);
+    if (!id) return [];
+    return [{ id: text(id, 40), label: text(str(item?.label) ?? str(item?.title) ?? id, 60), status: str(item?.status) ?? 'unknown' }];
+  }).slice(0, 6);
+  const missingDark = arr(theme?.missingDark).flatMap(value => str(value) ? [text(str(value) as string, 60)] : []).slice(0, 6);
+  const hardcoded = num(theme?.hardcodedColorCount);
+  if (!pages.length && !components.length && !colors.length && !groups.length && !dimensions.length && !missingDark.length) {
+    return undefined;
+  }
+  return {
+    pages, components, colors, groups, dimensions, missingDark,
+    ...(pageCount !== undefined ? { pageCount } : {}),
+    ...(componentCount !== undefined ? { componentCount } : {}),
+    ...(hardcoded !== undefined ? { hardcoded } : {}),
+  };
+}
+
+/** The poster run's variants, validation and output root. */
+function assetsBlock(details: Record<string, unknown>, counts: Record<string, number>): AssetsBlock | undefined {
+  const variants = arr(details.variants).flatMap(value => {
+    const item = rec(value);
+    if (!item) return [];
+    const device = str(item.device);
+    const theme = str(item.theme);
+    // The poster writes `artifact`/`htmlArtifact` records; older payloads carry
+    // a bare `path`/`file`. The panel needs the render itself, not the id.
+    const artifact = rec(item.artifact);
+    const html = rec(item.htmlArtifact);
+    const path = str(item.path) ?? str(item.file) ?? str(artifact?.path) ?? str(item.fileName);
+    const htmlPath = str(html?.path);
+    if (!device && !theme && !path) return [];
+    return [{
+      ...(device ? { device: text(device, 24) } : {}),
+      ...(theme ? { theme: text(theme, 24) } : {}),
+      ...(path ? { path: text(path, 160) } : {}),
+      ...(htmlPath ? { html: text(htmlPath, 160) } : {}),
+    }];
+  }).slice(0, 8);
+  const validation = rec(details.validation) ?? {};
+  const missing = arr(validation.missing).flatMap(value => {
+    if (typeof value === 'string') return [text(value, 120)];
+    const item = rec(value);
+    const label = str(item?.text) ?? str(item?.message) ?? str(item?.id);
+    return label ? [text(label, 120)] : [];
+  }).slice(0, 5);
+  const root = str(details.artifactsRoot);
+  const exported = counts.exported ?? 0;
+  if (!variants.length && !missing.length && !root && !str(validation.status)) return undefined;
+  return {
+    variants,
+    validation: { ...(str(validation.status) ? { status: str(validation.status) as string } : {}), missing },
+    ...(root ? { root: text(root, 200) } : {}),
+    exported,
+  };
+}
+
+/** The device result's action, terminal status and inventory rows. */
+function uiBlock(details: Record<string, unknown>): UiBlock | undefined {
+  const designId = str(details.designId);
+  if (!designId) return undefined;
+  const pages = arr(details.pages).flatMap(value => {
+    const page = rec(value);
+    const title = page ? str(page.title) : undefined;
+    if (!title) return [];
+    return [{ title: text(title, 60), pageType: str(page?.pageType) ?? 'home' }];
+  }).slice(0, 8);
+  const compliance = rec(details.compliance) ?? {};
+  return {
+    designId: text(designId, 64),
+    version: typeof details.version === 'number' ? details.version : 1,
+    devices: arr(details.devices).flatMap(value => typeof value === 'string' ? [value] : []).slice(0, 4),
+    pageCount: pages.length,
+    pages,
+    assumptions: arr(details.assumptions).flatMap(value => typeof value === 'string' ? [text(value, 160)] : []).slice(0, 4),
+    gaps: typeof compliance.gaps === 'number' ? compliance.gaps : 0,
+    ...(str(details.html) ? { html: str(details.html)! } : {}),
+    ...(str(details.doc) ? { doc: str(details.doc)! } : {}),
+    ...(str(details.markdown) ? { markdown: str(details.markdown)! } : {}),
+  };
+}
+
+function excludedBlock(details: Record<string, unknown>): ExcludedBlock | undefined {
+  const value = rec(details.excluded);
+  if (!value) return undefined;
+  const test = num(value.test) ?? 0;
+  const configured = num(value.configured) ?? 0;
+  const reasons = arr(value.reasons).flatMap(item => {
+    const row = rec(item);
+    const pattern = str(row?.pattern);
+    const reason = str(row?.reason);
+    const count = num(row?.count);
+    if (!pattern || !reason || count === undefined) return [];
+    return [{ pattern: text(pattern, 160), reason: text(reason, 200), count }];
+  }).slice(0, 10);
+  if (!test && !configured && !reasons.length) return undefined;
+  return { test, configured, reasons };
+}
+
+function deviceBlock(result: DshResult): DeviceBlock | undefined {
+  if (result.operation !== 'device') return undefined;
+  const details = result.details ?? {};
+  const action = str(details.action) ?? 'device';
+  const hilog = rec(details.hilog);
+  const hilogLines = num(hilog?.lines);
+  const hilogBundleLines = num(hilog?.bundleLines);
+  const hilogWindowSeconds = num(hilog?.windowSeconds);
+  const items = result.items.slice(0, 8).map(item => ({
+    id: text(item.id, 60), title: text(item.title, 80),
+    ...(item.source ? { source: text(item.source, 40) } : {}),
+  }));
+  const block: DeviceBlock = {
+    action,
+    ...(str(details.name) ? { name: text(str(details.name) as string, 60) } : {}),
+    ...(str(details.statusAfter) ? { statusAfter: str(details.statusAfter) as string } : {}),
+    ...(str(details.path) ? { faultlog: text(str(details.path) as string, 160) } : {}),
+    ...(result.counts.lines !== undefined ? { lines: result.counts.lines } : {}),
+    ...(result.counts.threads !== undefined ? { threads: result.counts.threads } : {}),
+    ...(hilogLines !== undefined ? { hilogLines } : {}),
+    ...(hilogBundleLines !== undefined ? { hilogBundleLines } : {}),
+    ...(hilogWindowSeconds !== undefined ? { hilogWindowSeconds } : {}),
+    ...(hilog?.truncated === true ? { hilogTruncated: true } : {}),
+    items,
+  };
+  return block;
+}
+
+/** Build one bounded card payload; never throws so a card can't fail the tool result. */
+export function cardMeta(result: DshResult): CardMeta {
+  const details: Record<string, unknown> = {};
+  for (const key of ['action', 'operation', 'statusAfter', 'faultlog', 'logType', 'preview', 'limitation', 'review', 'ai', 'lint', 'arkts']) {
+    const value = result.details?.[key];
+    if (value !== undefined && value !== null) details[key] = value;
+  }
+  if (typeof details.preview === 'string') details.preview = text(details.preview, 600);
+  let design: DesignBlock | undefined;
+  let assets: AssetsBlock | undefined;
+  let ui: UiBlock | undefined;
+  let device: DeviceBlock | undefined;
+  let excluded: ExcludedBlock | undefined;
+  try {
+    if (result.operation === 'design_review') design = designBlock(result.details ?? {});
+    if (result.operation === 'assets') assets = assetsBlock(result.details ?? {}, result.counts);
+    if (result.operation === 'ui_design') ui = uiBlock(result.details ?? {});
+    excluded = excludedBlock(result.details ?? {});
+    device = deviceBlock(result);
+  } catch { /* a surprising payload only costs the extra block, never the card */ }
+  return {
+    v: 1,
+    op: result.operation,
+    status: result.status,
+    code: result.code,
+    summary: text(result.summary, 300),
+    ...(result.project ? { project: { root: result.project.root, ...(result.project.product ? { product: result.project.product } : {}) } } : {}),
+    counts: result.counts,
+    coverage: result.coverage.slice(0, 6).map(item => ({
+      id: item.id, label: item.label, status: item.status,
+      ...(item.checked !== undefined ? { checked: item.checked } : {}),
+      ...(item.total !== undefined ? { total: item.total } : {}),
+      ...(item.missing !== undefined ? { missing: item.missing } : {}),
+    })),
+    findings: result.findings.slice(0, 5).map(finding => ({
+      ruleId: finding.ruleId, severity: finding.severity, file: finding.file,
+      ...(finding.line !== undefined ? { line: finding.line } : {}),
+      message: text(finding.message, 180),
+      ...(finding.fixCapability ? { fixCapability: finding.fixCapability } : {}),
+    })),
+    gaps: result.gaps.slice(0, 5).map(gap => text(gap, 200)),
+    artifacts: result.artifacts.slice(0, 3).map(artifact => ({ path: artifact.path, role: artifact.role })),
+    details,
+    truncated: result.truncated,
+    ...(design ? { design } : {}),
+    ...(assets ? { assets } : {}),
+    ...(ui ? { ui } : {}),
+    ...(device ? { device } : {}),
+    ...(excluded ? { excluded } : {}),
+  };
+}

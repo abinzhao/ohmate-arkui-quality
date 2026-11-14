@@ -33,6 +33,7 @@ const HINTS: Record<string, string> = {
   TOOL_BUSY: '当前工具调用尚未结束；等待后重试',
   MODEL_REQUIRED: '在设置→模型中选择活动模型，或先执行 config update',
   DEVICE_CAPABILITY_UNAVAILABLE: '检查 DevEco CLI、hdc 与设备连接',
+  DEVICE_EMULATOR_NOT_READY: '模拟器尚未完成启动；等待 UI 就绪后重试，或先运行 emulator start 并等待启动完成',
   CLI_UNAVAILABLE: '运行 quallens environment install --apply 安装最新版 DevEco CLI，或设置 QUALLENS_DEVECO_CLI',
   DEVECO_CHECK_UNAVAILABLE: '当前 DevEco CLI 不支持 check lint/arkts；请升级到最新版',
   DEVECO_LINT_UNAVAILABLE: '当前 DevEco CLI 不支持 check lint；请升级到最新版',

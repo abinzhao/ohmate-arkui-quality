@@ -6,6 +6,7 @@ import { appGalleryPath, appGalleryMarkdown, appGalleryChecklist, appGalleryNote
 import type { QualityRun, ArtifactReference } from '@quallens/contracts';
 import type { CliHost } from './host.js';
 import { integer, type Command } from './arguments.js';
+import { captureOptions, captureShots } from './capture.js';
 import { outcome, type CliIO, type CliResult } from './io.js';
 
 async function exportReports(root: string, output: string, run: QualityRun, signal: AbortSignal) {
@@ -45,7 +46,33 @@ export async function appgalleryCommand(command: Command, host: CliHost, io: Cli
   const o = command.options, args: Record<string, unknown> = {};
   for (const [flag, key] of [['metadata', 'metadata'], ['privacy-policy', 'privacyPolicy'], ['portfolio', 'portfolio'], ['artifact', 'artifact']])
     if (o[flag] !== undefined) { appGalleryPath(String(o[flag])); args[key] = o[flag]; }
-  if (o.screenshots !== undefined) {
+  const captureFlag = o.capture === true;
+  if (captureFlag && o.screenshots !== undefined)
+    throw Error('CLI_ARGUMENT: --capture 与 --screenshots 不能同时使用');
+  let captured: Awaited<ReturnType<typeof captureShots>> | undefined;
+  const captureGaps: string[] = [];
+  if (captureFlag) {
+    captured = await captureShots(host, io, captureOptions(command));
+    if (captured.result.status === 'requiresApproval') {
+      return outcome({ capture: captured.result }, 'requiresApproval', 'REQUIRES_APPROVAL',
+        ['抓图需要真实 TTY 批准；在终端重试，或使用 --screenshots 提供已有截图', ...captured.result.missing]);
+    }
+    if (captured.result.status === 'failed') {
+      return outcome({ capture: captured.result }, 'failed', captured.result.error?.code ?? 'DEVICE_CAPTURE_FAILED',
+        captured.result.missing.length ? captured.result.missing : ['设备抓图失败；确认模拟器已启动或真机已连接']);
+    }
+    if (!captured.files.length) {
+      return outcome({ capture: captured.result }, 'incomplete', 'DEVICE_CAPTURE_EMPTY',
+        ['没有抓到截图；确认模拟器已启动或真机已连接，并用 --labels 指定页面入口']);
+    }
+    const launchBlocked = captured.result.missing.some(text => /应用启动后崩溃|应用启动未完成|空白屏/.test(text));
+    if (launchBlocked) {
+      return outcome({ capture: captured.result }, 'incomplete', 'DEVICE_CAPTURE_BLOCKED',
+        ['抓图未通过启动检查；请先在设备上处理隐私/权限弹窗或修复启动问题，再用 --no-launch 重试', ...captured.result.missing]);
+    }
+    args.screenshots = captured.files;
+    if (captured.result.status === 'incomplete') captureGaps.push(...captured.result.missing);
+  } else if (o.screenshots !== undefined) {
     const paths = String(o.screenshots).split(',').map(s => s.trim());
     if (!paths.length || paths.length > 20 || paths.some(s => !s)) throw Error('CLI_ARGUMENT: 截图路径为1–20项，不能含空项');
     paths.forEach(appGalleryPath); args.screenshots = paths;
@@ -78,7 +105,11 @@ export async function appgalleryCommand(command: Command, host: CliHost, io: Cli
   const shown = truncated ? observation : run;
   // 未配置模型时本轮 AI 复核未执行，不能按 completed 退出 0。
   const status = run.status === 'failed' ? 'failed' : truncated || missingModel ? 'incomplete' : run.status;
-  return outcome({ ...result, status, truncated, data: shown, exported }, status,
-    missingModel ? 'MODEL_REQUIRED' : status === 'completed' ? 'OK' : 'INCOMPLETE',
-    truncated ? [...run.missing, '终端观察已截断；完整报告请读取受管产物或使用 --output 导出'] : run.missing);
+  const gaps = [...new Set([...run.missing, ...captureGaps,
+    ...(truncated ? ['终端观察已截断；完整报告请读取受管产物或使用 --output 导出'] : [])])];
+  const finalStatus = captureGaps.length && status === 'completed' ? 'incomplete' : status;
+  return outcome({ ...result, status: finalStatus, truncated, data: shown, exported,
+    ...(captured ? { capture: { status: captured.result.status, directory: captured.directory,
+      device: captured.device, files: captured.files } } : {}) }, finalStatus,
+    missingModel ? 'MODEL_REQUIRED' : finalStatus === 'completed' ? 'OK' : 'INCOMPLETE', gaps);
 }

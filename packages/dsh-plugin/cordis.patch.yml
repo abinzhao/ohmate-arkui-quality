@@ -1,0 +1,18 @@
+- insert:
+    - id: quallens
+      name: '@quallens/dsh-plugin/service'
+      config:
+        cliPath: ''
+        projectRoot: ''
+        timeoutMs: 600000
+        maxFindings: 20
+        maxArtifactBytes: 8388608
+        checkEnvironment: false
+    - id: quallens-tools
+      name: '@quallens/dsh-plugin/tools'
+    - id: quallens-skill
+      name: '@quallens/dsh-plugin/skill'
+    # Bare package row: the client-modules host scans enabled rows for
+    # `dsh.client` metadata and serves `./client` to the web renderer.
+    - id: quallens-client
+      name: '@quallens/dsh-plugin'

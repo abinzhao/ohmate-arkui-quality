@@ -1,5 +1,6 @@
 const definitions: Record<string, { about: string; flags?: string; values?: string; min?: number; max?: number; arg?: string }> = {
   doctor: { about: '检查 Node、DevEco CLI 与本地依赖可用性' },
+  project: { about: '读取 HarmonyOS 工程上下文（产品、模块、SDK），不执行扫描' },
   check: { about: '运行官方 DevEco CLI 静态检查（lint/arkts）', values: 'path check-mode' },
   'check compat': { about: '检查 API 兼容性并定位代码位置', values: 'source-version target-version' },
   scan: { about: '扫描当前文件或整个工程', values: 'file product' },
@@ -8,15 +9,21 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   'fix revert': { about: '撤销最近一次 CLI 修复；--apply 需真实 TTY 批准', values: 'file', flags: 'apply' },
   init: { about: '预览并应用质量接入；--apply 需真实 TTY 批准', values: 'action product kit-modules plan-hash', flags: 'apply' },
   ci: { about: '生成 CI 质量门禁结果', values: 'output product' },
-  diagnose: { about: '统一诊断：静态、生命周期与依赖，可追加崩溃与深度分析', values: 'product changed input artifact artifact-input baseline' },
+  diagnose: { about: '统一诊断：静态、生命周期与依赖，可追加崩溃与深度分析', values: 'product changed input artifact artifact-input baseline', flags: 'compact' },
   'appgallery check': { about: '上架审核自查；默认不使用模型，completed不代表审核通过',
-    values: 'metadata privacy-policy screenshots portfolio artifact output product', flags: 'ai include-development-modules' },
+    values: 'metadata privacy-policy screenshots portfolio artifact output product device labels',
+    flags: 'ai include-development-modules capture launch no-launch reinstall' },
   'appgallery rules': { about: '列出上架审核规则与官方来源', values: 'offset limit' },
   'appgallery rule': { about: '读取单条上架审核规则', min: 1, max: 1, arg: '规则ID' },
   'design preview': { about: '审阅当前工程的 UI、主题、配色、组件与无障碍设计风险',
     values: 'product pages devices output' },
-  'assets poster': { about: '生成按设备出图的宣传海报（SVG/HTML/PNG 与 manifest）',
-    values: 'shots dark-shots title subtitle cta annotations font-scale theme devices accent surface text font logo logo-light logo-dark locale output' },
+  'design generate': { about: '用项目内置设计系统把结构化 UI 文档渲染成可预览的 HTML、说明文档与规格 JSON',
+    values: 'input' },
+  'design brief': { about: '检查 UI 设计需求是否完整，返回缺失项、填写模板与推断范围',
+    values: 'input' },
+  'assets poster': { about: '抓取真机/模拟器截图并生成按设备出图的宣传海报（SVG/HTML/PNG 与 manifest）',
+    values: 'shots dark-shots title subtitle cta annotations font-scale theme devices accent surface text font logo logo-light logo-dark locale output device labels',
+    flags: 'capture no-capture launch no-launch reinstall' },
   'assets validate': { about: '校验设备海报的页数、尺寸、文案边界与对比度',
     values: 'shots dark-shots title subtitle cta annotations font-scale theme devices accent surface text font logo logo-light logo-dark locale' },
   'docs catalog': { about: '列出内置或 DevEco 文档目录', values: 'source offset limit' },
@@ -33,11 +40,14 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   build: { about: '预览并审批构建', values: 'product mode', flags: 'apply' },
   sync: { about: '预览并审批依赖同步', values: 'product mode', flags: 'apply' },
   'device list': { about: '列出已连接设备' },
+  'device capture': { about: '在已连接设备或模拟器上启动应用并抓取首屏/指定入口截图；需要 --apply 与真实 TTY',
+    values: 'device labels', flags: 'apply launch no-launch reinstall' },
   'emulator list': { about: '列出已有模拟器' },
   'emulator start': { about: '启动指定模拟器', values: 'name', flags: 'apply' },
   'emulator stop': { about: '停止指定模拟器', values: 'name', flags: 'apply' },
   logs: { about: '采集指定设备与 bundle 的日志', values: 'device bundle tail level from to follow', flags: 'apply' },
-  'crash collect': { about: '采集设备 faultlog/hilog 并生成复现报告；需要 --device 与 --bundle', values: 'device bundle max-faultlogs', flags: 'apply' },
+  'crash collect': { about: '采集设备 faultlog 与最近时间窗内的本应用 hilog；需要 --device 与 --bundle',
+    values: 'device bundle max-faultlogs from to', flags: 'apply' },
   'crash analyze': { about: '用官方 devecocli log 分析工程内 faultlog 或采样栈文件，输出可定位的崩溃栈', values: 'path mode limit' },
   'scaffold preview': { about: '预览新工程脚手架参数，不创建工程', values: 'name target api bundle device-type' },
   'config show': { about: '显示当前工程 Agent 配置（脱敏）' },
@@ -119,7 +129,8 @@ export function parseArguments(argv: string[]): Command {
   if (argv.length > 64 || argv.some(s => typeof s !== 'string' || s.includes('\0') || s.length > 32000))
     argument('参数超过限制');
   const options: Command['options'] = {}, words: string[] = [];
-  const knownFlags = new Set(['help', 'version', 'apply', 'events', 'no-model', 'ai']);
+  const knownFlags = new Set(['help', 'version', 'apply', 'events', 'no-model', 'ai', 'compact',
+    'capture', 'no-capture', 'launch', 'no-launch']);
   let positional = false;
   for (let i = 0; i < argv.length; i++) {
     const word = argv[i];
@@ -151,7 +162,10 @@ export function parseArguments(argv: string[]): Command {
   for (const key of Object.keys(options)) if (!allowed.has(key)) argument(`不支持 --${key}`);
   if (options.format !== undefined && !['json', 'text'].includes(String(options.format))) argument('--format 仅支持 json/text');
   if (!options.help && (words.length < (definition.min ?? 0) || words.length > (definition.max ?? 0))) argument('位置参数数量不符');
-  if (options.mode !== undefined && !['debug', 'release'].includes(String(options.mode))) argument('--mode 仅支持 debug/release');
+  if (options.mode !== undefined && ['build', 'sync'].includes(name) && !['debug', 'release'].includes(String(options.mode)))
+    argument('--mode 仅支持 debug/release');
+  if (options.mode !== undefined && name === 'crash analyze' && !['crash', 'stack'].includes(String(options.mode)))
+    argument('--mode 仅支持 crash/stack');
   if (options.source !== undefined && !['builtin', 'deveco'].includes(String(options.source))) argument('--source 仅支持 builtin/deveco');
   if (options.kind !== undefined && !['crash', 'diagnostics', 'build'].includes(String(options.kind))) argument('--kind 仅支持 crash/diagnostics/build');
   return { name: options.version ? 'version' : name, options, args: words };
@@ -168,4 +182,14 @@ export function integer(command: Command, key: string, min: number, max: number,
   if (!/^\d+$/.test(String(value)) || !Number.isSafeInteger(result) || result < min || result > max)
     argument(`--${key} 必须在 ${min}–${max} 范围内`);
   return result;
+}
+/** Parse a seconds/minutes duration (`600`, `600s`, `10m`) into bounded whole seconds. */
+export function duration(command: Command, key: string, min: number, max: number, fallback?: number): number | undefined {
+  const value = command.options[key];
+  if (value === undefined) return fallback;
+  const match = /^(\d+)(s|m)?$/.exec(String(value).trim());
+  const amount = match ? Number(match[1]) * (match[2] === 'm' ? 60 : 1) : Number.NaN;
+  if (!match || !Number.isSafeInteger(amount) || amount < min || amount > max)
+    argument(`--${key} 必须是 ${min}–${max} 范围内的秒数或分钟数（如 600、600s、10m）`);
+  return amount;
 }

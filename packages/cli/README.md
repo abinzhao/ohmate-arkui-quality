@@ -18,6 +18,7 @@ quallens --help
 
 ```sh
 quallens doctor --project "/path/to/project"
+quallens project --project "/path/to/project"
 quallens environment check --project "/path/to/project"
 quallens scan --project "/path/to/project"
 quallens diagnose --project "/path/to/project"
@@ -31,15 +32,17 @@ quallens docs search "ArkUI 状态管理"
 | 命令 | 用途 |
 |---|---|
 | `doctor`、`environment check/install` | 检查工具链、安装受管依赖 |
+| `project` | 读取工程上下文（产品、模块、SDK），不执行扫描 |
 | `scan [--file <相对路径>]` | 检查当前文件或整个工程 |
 | `analyze --kind crash\|diagnostics\|build` | 分析崩溃日志、诊断日志或构建输出 |
-| `diagnose [--input <日志>]` | 无模型统一诊断 |
+| `diagnose [--input <日志>] [--compact]` | 无模型统一诊断；`--compact` 输出有界结果 |
 | `fix preview\|apply\|revert` | 安全修复预览、应用、撤销 |
 | `docs catalog/search/read`、`rules catalog/read` | 资料与故障规则 |
 | `deep sourcemap/freeze/fd/heap/trace` | 深度分析 |
 | `govern impact/tests/privacy/size/dependencies/accessibility/lifecycle/power` | 八类只读治理 |
 | `init`、`sync`、`build` | 工程接入、同步与构建 |
-| `device list`、`emulator list/start/stop`、`logs` | 设备与日志 |
+| `device list`、`device capture`、`emulator list/start/stop`、`logs` | 设备、抓图与日志 |
+| `assets poster/validate` | 抓图后生成或校验按设备出图的宣传海报 |
 | `report summary --input <run.json>` | 汇总已有报告 |
 | `agent` | 可选模型对话分析 |
 

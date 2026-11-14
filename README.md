@@ -1,6 +1,6 @@
 # QualLens 质镜
 
-面向 HarmonyOS ArkUI 开发者的本地优先质量工具链，提供 **DevEco Studio 工作台、命令行和应用内 Debug Kit HAR** 三个可独立使用的产物。当前版本 **0.2.0**，静态扫描、故障事实分析和知识检索无需配置模型。
+面向 HarmonyOS ArkUI 开发者的本地优先质量工具链，提供 **DevEco Studio 工作台、命令行和应用内 Debug Kit HAR** 三个默认可独立使用的产物，以及可选的 **DeepSeek Harness 插件**。当前版本 **0.2.0**，静态扫描、故障事实分析和知识检索无需配置模型。
 
 [用户文档](docs/user/README.md) · [设计原则](docs/design.md) · [架构说明](docs/architecture.md) · [快速开始](docs/quickstart.md) · [English](README.en.md)
 
@@ -16,7 +16,7 @@
 | 深度分析 | SourceMap 还原、Freeze 等待链、FD 存量与申请热点、Heap 聚类/版本比较、hitrace 帧耗时 |
 | 质量治理 | 变更影响、测试、隐私、包体、依赖、无障碍、资源生命周期和功耗八类只读分析 |
 | 离线知识 | 内置去重资料与 144 条故障规则，支持来源检索、按行读取和正文哈希校验 |
-| 发布素材 | 从真机截图和品牌文案生成 AppGallery 或宣传海报，输出 SVG/HTML/PNG、规格校验和 manifest |
+| 发布素材 | 直接在真机或模拟器上抓图，再结合品牌文案生成 AppGallery 宣传海报，输出 SVG/HTML/PNG、规格校验和 manifest |
 | Debug Kit | 应用内查看环境与开关、Mock 规则、网络、日志、存储、ArkWeb、组件树、性能、内存和设计证据 |
 | 统一任务合同 | IDE、CLI 与诊断共用 `TaskSpec` 与 `TaskReport`，统一执行状态、覆盖、发现、证据与缺口 |
 
@@ -34,7 +34,7 @@
 
 ## 安装
 
-发行目录包含三个产物，可使用 `shasum -a 256 -c SHA256SUMS` 校验：
+默认发行目录包含三个产物，可使用 `shasum -a 256 -c SHA256SUMS` 校验；DSH 插件 TGZ 为单独的可选产物：
 
 | 文件 | 用途 |
 |---|---|
@@ -58,6 +58,10 @@ quallens environment check
 ```
 
 安装包已包含 QualLens 自身运行资源，不需要检出源码。DevEco CLI 是外部依赖：依赖它的命令会自动检测，`quallens doctor` 可查看当前与最新版本，缺失时提示安装官方 npm 最新版；当前通过本地 TGZ 分发，尚未发布到公共 npm 仓库。
+
+### DeepSeek Harness 插件（可选）
+
+构建 `pnpm build:dsh` 后，可在 DSH Desktop 插件页安装 `dist/dsh/quallens-dsh-plugin-0.2.0.tgz`。插件提供 `quallens_status`、`quallens_scan`、`quallens_diagnose`、`quallens_govern`、`quallens_deep`、`quallens_query`、`quallens_design_review`、`quallens_appgallery`、`quallens_assets`、`quallens_device`、`quallens_heavy`、`quallens_check` 与 `quallens-harmonyos` 技能。设备启停与日志/崩溃采集需要 DSH 审批并在真实 PTY 中执行；源码写入仍由 QualLens CLI 的 TTY 审批把关。浏览器端为每个工具提供结果卡片，并注册右侧栏 `QualLens` 面板（概览/设计/素材/设备/上架），面板按钮只把指令交给当前会话模型；卡片与面板文案跟随 DSH 语言在中英之间即时切换。详见 [DSH 插件说明](docs/user/dsh-plugin.md)。
 
 ### Debug Kit HAR
 
@@ -86,6 +90,7 @@ quallens environment check
 ### CLI
 
 ```sh
+quallens project --project "/path/to/project"
 quallens scan --project "/path/to/project"
 quallens diagnose --project "/path/to/project"
 quallens analyze --kind crash --input "/path/to/faultlog.txt"
@@ -100,9 +105,9 @@ quallens assets poster --project "/path/to/project" \
 
 | 命令组 | 用途 |
 |---|---|
-| `doctor`、`environment check/install` | 工具诊断与依赖安装 |
+| `doctor`、`project`、`environment check/install` | 工具诊断、工程上下文与依赖安装 |
 | `check`、`check compat` | 官方 DevEco Code Linter/ArkTS 诊断与 API 兼容性代码定位 |
-| `scan`、`analyze`、`diagnose`、`crash collect` | 代码检查、日志分析、无模型统一诊断、设备 faultlog/hilog 采集 |
+| `scan`、`analyze`、`diagnose`、`crash collect` | 代码检查、日志分析、无模型统一诊断（`--compact` 有界输出）、设备 faultlog/hilog 采集 |
 | `appgallery check/rules/rule` | 本地上架预检、规则来源与人工清单；`--ai` 仅使用活动模型 |
 | `design preview` | UI、主题、配色、组件与无障碍设计审阅报告；不需要模型 |
 | `assets poster/validate` | 设备宣传海报（手机/平板/电脑）、规格与布局校验、manifest 与上传清单；PNG 支持 Chrome/Edge、sips、rsvg-convert |
@@ -169,7 +174,7 @@ quallens govern dependencies
 ## 文档
 
 - [文档索引](docs/README.md)
-- [用户文档](docs/user/README.md)：IDE 插件、CLI、Debug Kit
+- [用户文档](docs/user/README.md)：IDE 插件、CLI、Debug Kit、DSH 插件
 - [设计原则](docs/design.md)、[架构说明](docs/architecture.md)
 - [快速开始](docs/quickstart.md)、[性能与稳定性](docs/performance.md)
 - [验收报告](QualLens验收报告.md)、[变更记录](CHANGELOG.md)
@@ -221,4 +226,5 @@ quallens govern dependencies
 | 发布素材 | 设备宣传海报系列、规格与布局校验、SVG/HTML/PNG、manifest 与上传清单 | 一页一张、每设备 3–10 页、深浅独立计数、双机错位构图、品牌色自动提取；当前主机已验证 macOS 浏览器栅格化；不自动上传或发布 |
 | 运行与调试 | 设备、应用、进程、日志、环境/Mock/网络/性能/问题包闭环 | API26 Debug Kit 开关中心 17/17；API20 运行、物理输入和完整设备矩阵仍未验证 |
 | IDE/CLI/Hvigor | 工作台、CLI、CI 门禁复用同一分析合同 | IDE 七任务、逐文件导出/差异/进度/取消、设置页 4 Tab（常规/模型/记忆/规则）、对话/知识库响应式布局、CLI 设计审阅与素材、Hvigor 质量扫描和完整构建已通过；隔离宿主 presentation EN/ZH 各 405 组布局已通过，Windows 真机、DevEco 262+、2 小时 soak 未验证 |
-| 验收与交付 | 可复核证据、独立指标和正式材料 | `pnpm check`、`test:all` 35/35、原生验证、隔离宿主设计和 UI 设计流程、开启门禁的 Hvigor 构建通过；官方独立复核、API20 运行、真机功耗/FD/rawheap、服务卡片、无障碍及实际提审材料仍缺 |
+| DSH 插件（可选） | `status/scan/diagnose/govern/deep/query/design_review/appgallery/assets/device/heavy/check` + Skill + 结果卡片 + 右侧栏面板，内置 CLI runtime，独立 TGZ | 包构建、CLI JSON 投影与 PTY 审批协议通过；DSH Desktop 0.2.2-rc.2 实机已验证面板渲染、卡片渲染、中英切换与面板按钮经模型调用 `quallens_scan`/`quallens_design_review`；真实设备授权、素材生成与上架预检的面板路径仍待人工验收 |
+| 验收与交付 | 可复核证据、独立指标和正式材料 | `pnpm check`、`test:all` 36/36、原生验证、隔离宿主设计和 UI 设计流程、开启门禁的 Hvigor 构建通过；官方独立复核、API20 运行、真机功耗/FD/rawheap、服务卡片、无障碍及实际提审材料仍缺 |

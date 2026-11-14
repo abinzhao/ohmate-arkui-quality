@@ -1,0 +1,1203 @@
+/**
+ * Pure projections from QualLens CLI JSON to the bounded DSH result contract.
+ * This module intentionally has no DSH imports so it can be tested without a host.
+ */
+
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+export type QuallensStatus = 'completed' | 'incomplete' | 'failed' | 'cancelled' | 'requiresApproval';
+export type VerificationStatus = 'not-run' | 'verified' | 'stale' | 'partial';
+
+export interface CliEnvelope {
+  schemaVersion: '1.0';
+  status: string;
+  code: string;
+  data: unknown;
+  missing?: string[];
+}
+
+export interface FindingView {
+  id?: string;
+  ruleId: string;
+  severity: 'high' | 'medium' | 'low';
+  confidence?: number;
+  file: string;
+  rangeStart?: number;
+  line?: number;
+  column?: number;
+  message: string;
+  suggestion?: string;
+  /** `safe-local` means QualLens produced a deterministic previewable edit; `manual` needs a human. */
+  fixCapability?: 'safe-local' | 'manual';
+  /** Compact fix preview; raw edit offsets stay in the CLI and are re-derived on apply. */
+  fixPlan?: { file: string; edits: number; preview?: string };
+}
+
+export interface CoverageView {
+  id: string;
+  label: string;
+  status: string;
+  checked?: number;
+  total?: number;
+  missing?: number;
+}
+
+export interface ArtifactView {
+  role: 'report' | 'other';
+  path: string;
+  contentHash?: string;
+  bytes?: number;
+}
+
+export interface ProjectView {
+  root: string;
+  status?: string;
+  bundleType?: string;
+  product?: string;
+  targetApi?: number;
+  products?: { name: string; targetApi?: number; compatibleApi?: number }[];
+  modules?: { name: string; path: string; type: string }[];
+}
+
+export interface DshResult {
+  schemaVersion: 'quallens.dsh-result/1.0';
+  operation: 'status' | 'scan' | 'query' | 'diagnose' | 'govern' | 'deep' | 'design_review' | 'appgallery' | 'assets' | 'device' | 'heavy' | 'check' | 'ui_design';
+  status: QuallensStatus;
+  code: string;
+  summary: string;
+  project?: ProjectView;
+  counts: Record<string, number>;
+  findings: FindingView[];
+  coverage: CoverageView[];
+  gaps: string[];
+  items: { id: string; title: string; source?: string; score?: number; snippet?: string }[];
+  text?: string;
+  artifacts: ArtifactView[];
+  details: Record<string, unknown>;
+  verification: VerificationStatus;
+  truncated: boolean;
+  nextActions: string[];
+}
+
+const STATUSES: readonly QuallensStatus[] = ['completed', 'incomplete', 'failed', 'cancelled', 'requiresApproval'];
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function asString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+export function asNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+export function truncate(value: string, max: number): string {
+  if (value.length <= max) return value;
+  return `${value.slice(0, Math.max(0, max - 1))}…`;
+}
+
+/** Defensive redaction for display/artifact text; QualLens already redacts its own output. */
+export function redactText(value: string): string {
+  return value.replace(/\b(api[_-]?key|token|password|secret|authorization)\b\s*[:=]\s*[^\s,;]+/gi,
+    (_match, name: string) => `${name}=[redacted]`);
+}
+
+export function parseEnvelope(stdout: string): CliEnvelope {
+  const text = stdout.trim();
+  if (!text) throw new Error('QualLens returned empty output');
+  let value: unknown;
+  try { value = JSON.parse(text); } catch { throw new Error('QualLens returned invalid JSON'); }
+  if (!isRecord(value) || value.schemaVersion !== '1.0' || typeof value.status !== 'string' ||
+    typeof value.code !== 'string' || !('data' in value)) throw new Error('QualLens returned an unsupported JSON envelope');
+  return {
+    schemaVersion: '1.0',
+    status: value.status,
+    code: value.code,
+    data: value.data,
+    ...(Array.isArray(value.missing) ? { missing: value.missing.filter((item): item is string => typeof item === 'string') } : {}),
+  };
+}
+
+/** Synthetic failure envelope for transport/timeout/sandbox failures that have no CLI JSON. */
+export function failureEnvelope(code: string, message: string): CliEnvelope {
+  return { schemaVersion: '1.0', status: 'failed', code, data: null, missing: [truncate(redactText(message), 2000)] };
+}
+
+/** Unwrap `ToolResult.data` while preserving command-specific payloads. */
+/** Terminal control sequences are presentation-only; strip them before matching text. */
+const ANSI_SEQUENCE = /\u001b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|[()][A-Za-z0-9]|[=>])/g;
+
+export function stripAnsi(value: string): string {
+  return value.replace(ANSI_SEQUENCE, '');
+}
+
+/**
+ * Recover the last JSON envelope printed on a PTY. A `--apply` run prints the
+ * approval prompt and the echoed decision before the single JSON line, so the
+ * scan starts at the end and skips anything that is not a valid envelope.
+ */
+export function envelopeFromTerminal(output: string): CliEnvelope | undefined {
+  const lines = stripAnsi(output).replace(/\r/g, '').split('\n');
+  for (let index = lines.length - 1; index >= 0; index--) {
+    const line = lines[index].trim();
+    if (!line.startsWith('{')) continue;
+    try { return parseEnvelope(line); } catch { /* prompts and echoes are not envelopes */ }
+  }
+  return undefined;
+}
+
+export function payloadOf(envelope: CliEnvelope): unknown {
+  const data = envelope.data;
+  if (isRecord(data) && Object.hasOwn(data, 'data')) return data.data;
+  return data;
+}
+
+function statusOf(envelope: CliEnvelope, payload: unknown): QuallensStatus {
+  const candidate = isRecord(payload) && typeof payload.status === 'string' ? payload.status : envelope.status;
+  return STATUSES.includes(candidate as QuallensStatus) ? candidate as QuallensStatus : 'failed';
+}
+
+function gapsOf(values: unknown[], max = 10): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const value of values.flat(Infinity)) {
+    const text = asString(value);
+    if (!text) continue;
+    const normalized = truncate(redactText(text.replace(/\s+/g, ' ').trim()), 500);
+    if (!normalized || seen.has(normalized)) continue;
+    seen.add(normalized);
+    result.push(normalized);
+    if (result.length >= max) break;
+  }
+  return result;
+}
+
+/** CLI tool failures carry `{ data: null, error: { code, message } }`; payloadOf drops that wrapper. */
+function toolErrorOf(envelope: CliEnvelope): string | undefined {
+  const wrapper = isRecord(envelope.data) ? envelope.data : undefined;
+  const error = wrapper && isRecord(wrapper.error) ? wrapper.error : undefined;
+  const code = error ? asString(error.code) : undefined;
+  const message = error ? asString(error.message) : undefined;
+  if (!code && !message) return undefined;
+  return `${code ?? 'TOOL_ERROR'}${message ? `: ${truncate(redactText(message), 300)}` : ''}`;
+}
+
+function normalizeFindings(values: unknown[], max: number): FindingView[] {
+  const result: FindingView[] = [];
+  for (const value of values) {
+    if (!isRecord(value)) continue;
+    const ruleId = asString(value.ruleId) ?? 'UNKNOWN';
+    const severity = value.severity === 'high' || value.severity === 'medium' || value.severity === 'low'
+      ? value.severity : 'low';
+    const file = asString(value.file) ?? '(unknown)';
+    const message = asString(value.message) ?? asString(value.messageEn) ?? ruleId;
+    const capability = value.fixCapability === 'safe-local' ? 'safe-local' as const
+      : value.fixCapability === 'manual' ? 'manual' as const : undefined;
+    const plan = fixPlanOf(value.fixPlan, file);
+    result.push({
+      ...(asString(value.id) ? { id: asString(value.id) } : {}),
+      ruleId,
+      severity,
+      ...(asNumber(value.confidence) !== undefined ? { confidence: asNumber(value.confidence) } : {}),
+      file,
+      ...(asNumber(isRecord(value.range) ? value.range.start : undefined) !== undefined
+        ? { rangeStart: asNumber(isRecord(value.range) ? value.range.start : undefined) } : {}),
+      message: truncate(redactText(message), 1000),
+      ...(asString(value.suggestion) ? { suggestion: truncate(redactText(asString(value.suggestion)!), 1000) } : {}),
+      ...(capability ? { fixCapability: capability } : {}),
+      ...(plan ? { fixPlan: plan } : {}),
+    } as FindingView);
+    if (result.length >= max) break;
+  }
+  return result;
+}
+
+function fixPlanOf(value: unknown, file: string): FindingView['fixPlan'] | undefined {
+  if (!isRecord(value) || !Array.isArray(value.edits) || !value.edits.length) return undefined;
+  const first = isRecord(value.edits[0]) ? value.edits[0] : undefined;
+  const newText = first ? asString(first.newText) : undefined;
+  const expected = first ? asString(first.expectedText) : undefined;
+  const preview = newText !== undefined ? (newText ? `插入 ${truncate(redactText(newText), 80)}` : '删除该片段')
+    : expected !== undefined ? `删除 ${Math.min(expected.length, 999)} 字符` : undefined;
+  return {
+    file: asString(value.file) ?? file,
+    edits: value.edits.length,
+    ...(preview ? { preview } : {}),
+  };
+}
+
+function normalizeCoverage(report: Record<string, unknown> | undefined, scope: unknown): CoverageView[] {
+  const items = Array.isArray(report?.coverage) ? report.coverage : [];
+  const coverage: CoverageView[] = [];
+  for (const value of items) {
+    if (!isRecord(value)) continue;
+    const id = asString(value.id) ?? asString(value.label) ?? `coverage-${coverage.length + 1}`;
+    coverage.push({
+      id,
+      label: asString(value.label) ?? asString(value.title) ?? id,
+      status: asString(value.status) ?? 'unknown',
+      ...(asNumber(value.checkedFiles) !== undefined ? { checked: asNumber(value.checkedFiles) } : {}),
+      ...(asNumber(value.totalFiles) !== undefined ? { total: asNumber(value.totalFiles) } : {}),
+      ...(Array.isArray(value.missing) ? { missing: value.missing.length } : {}),
+    });
+    if (coverage.length >= 20) break;
+  }
+  if (!coverage.length && isRecord(report?.coverageSummary)) {
+    const summary = report.coverageSummary;
+    coverage.push({
+      id: 'coverage',
+      label: '工程覆盖',
+      status: 'checked',
+      ...(asNumber(summary.checked) !== undefined ? { checked: asNumber(summary.checked) } : {}),
+      ...(asNumber(summary.total) !== undefined ? { total: asNumber(summary.total) } : {}),
+      ...(asNumber(summary.missing) !== undefined ? { missing: asNumber(summary.missing) } : {}),
+    });
+  }
+  if (!coverage.length && Array.isArray(scope) && scope.length) {
+    coverage.push({ id: 'scope', label: '扫描范围', status: 'checked', checked: scope.length, total: scope.length, missing: 0 });
+  }
+  return coverage;
+}
+
+function coverageCounts(coverage: CoverageView[], report: Record<string, unknown> | undefined): { checked: number; total: number; missing: number } {
+  const summary = isRecord(report?.coverageSummary) ? report.coverageSummary : undefined;
+  const checked = asNumber(summary?.checked) ?? coverage.reduce((sum, item) => sum + (item.checked ?? 0), 0);
+  const total = asNumber(summary?.total) ?? coverage.reduce((sum, item) => sum + (item.total ?? 0), 0);
+  const missing = asNumber(summary?.missing) ?? coverage.reduce((sum, item) => sum + (item.missing ?? 0), 0);
+  return { checked, total, missing };
+}
+
+function projectOf(root: string, run: Record<string, unknown>): ProjectView {
+  const environment = isRecord(run.environment) ? run.environment : {};
+  const product = asString(environment.product) ?? undefined;
+  const targetApi = asNumber(environment.targetApi);
+  return { root, ...(product ? { product } : {}), ...(targetApi !== undefined ? { targetApi } : {}) };
+}
+
+function boundedJson(value: unknown, depth = 0): unknown {
+  if (depth > 3) return '[truncated]';
+  if (typeof value === 'string') return truncate(redactText(value), 500);
+  if (typeof value === 'number' || typeof value === 'boolean' || value === null) return value;
+  if (Array.isArray(value)) return value.slice(0, 10).map(item => boundedJson(item, depth + 1));
+  if (!isRecord(value)) return null;
+  return Object.fromEntries(Object.entries(value).slice(0, 20).map(([key, item]) => [key, boundedJson(item, depth + 1)]));
+}
+
+function normalizeQualityRun(envelope: CliEnvelope, options: {
+  root: string;
+  operation: 'scan' | 'govern' | 'deep' | 'device';
+  maxFindings: number;
+  scope?: 'file' | 'project';
+  fallbackSummary: string;
+  details?: Record<string, unknown>;
+}): DshResult {
+  const payload = payloadOf(envelope);
+  const run = isRecord(payload) ? payload : {};
+  const report = isRecord(run.report) ? run.report : undefined;
+  const data = isRecord(run.data) ? run.data : undefined;
+  const rawFindings = Array.isArray(run.findings) ? run.findings : [];
+  const findings = normalizeFindings(rawFindings, options.maxFindings);
+  const coverage = normalizeCoverage(report, run.scope);
+  if (!coverage.length && options.operation === 'scan' && options.scope === 'file') {
+    coverage.push({ id: 'file', label: '当前文件', status: 'checked', checked: 1, total: 1, missing: 0 });
+  }
+  if (!coverage.length && options.operation !== 'scan' && Array.isArray(run.scope) && run.scope.length) {
+    coverage.push({ id: options.operation, label: options.operation === 'govern' ? '治理范围' : options.operation === 'device' ? '设备任务' : '分析范围',
+      status: 'checked', checked: run.scope.length, total: run.scope.length, missing: 0 });
+  }
+  const coverageSummary = coverageCounts(coverage, report);
+  const status = statusOf(envelope, run);
+  const gaps = gapsOf([run.missing, run.errors,
+    Array.isArray(report?.gaps) ? report.gaps.map(gap => isRecord(gap) ? gap.text : gap) : [], toolErrorOf(envelope)]);
+  const high = rawFindings.filter(item => isRecord(item) && item.severity === 'high').length;
+  const medium = rawFindings.filter(item => isRecord(item) && item.severity === 'medium').length;
+  const low = rawFindings.filter(item => isRecord(item) && item.severity === 'low').length;
+  const totalFindings = rawFindings.length;
+  const summary = asString(report?.summary) ?? asString(data?.summary) ?? options.fallbackSummary;
+  const verification = isRecord(report?.verification) && asString(report.verification.status)
+    ? report.verification.status as VerificationStatus : 'not-run';
+  const excluded = isRecord(data?.excluded) ? boundedJson(data.excluded) : undefined;
+  return {
+    schemaVersion: 'quallens.dsh-result/1.0', operation: options.operation, status, code: envelope.code,
+    summary: truncate(redactText(summary), 2000), project: projectOf(options.root, run),
+    counts: { findings: totalFindings, returned: findings.length, high, medium, low,
+      checked: coverageSummary.checked, total: coverageSummary.total, missing: coverageSummary.missing,
+      ...(isRecord(excluded) && asNumber(excluded.test) !== undefined ? { excludedTest: asNumber(excluded.test)! } : {}),
+      ...(isRecord(excluded) && asNumber(excluded.configured) !== undefined ? { excludedConfigured: asNumber(excluded.configured)! } : {}) },
+    findings, coverage, gaps, items: [], artifacts: [],
+    details: {
+      runId: asString(run.runId) ?? null,
+      taskType: asString(run.taskType) ?? null,
+      inputHash: asString(run.inputHash) ?? null,
+      scopeCount: Array.isArray(run.scope) ? run.scope.length : 0,
+      ...(excluded ? { excluded } : {}),
+      ...(options.operation === 'deep' && data ? { data: boundedJson(data) } : {}),
+      ...options.details,
+    },
+    verification, truncated: totalFindings > findings.length,
+    nextActions: gaps.length ? ['补齐 gaps 后重试'] :
+      findings.length ? ['打开 artifact 查看完整结果，或缩小范围后重试'] :
+        ['未发现问题不等于通过；确认覆盖范围和缺口'],
+  };
+}
+
+export function normalizeScan(envelope: CliEnvelope, options: { root: string; maxFindings: number; scope?: 'file' | 'project' }): DshResult {
+  const payload = payloadOf(envelope);
+  const run = isRecord(payload) ? payload : {};
+  const totalFindings = Array.isArray(run.findings) ? run.findings.length : 0;
+  return normalizeQualityRun(envelope, {
+    root: options.root, operation: 'scan', maxFindings: options.maxFindings, ...(options.scope ? { scope: options.scope } : {}),
+    fallbackSummary: totalFindings ? `发现 ${totalFindings} 项` : '未返回发现；完成不等于通过',
+  });
+}
+
+export function normalizeGovern(envelope: CliEnvelope, options: { root: string; operation: string; maxFindings: number }): DshResult {
+  return normalizeQualityRun(envelope, {
+    root: options.root, operation: 'govern', maxFindings: options.maxFindings,
+    fallbackSummary: `治理 · ${options.operation}`, details: { operation: options.operation },
+  });
+}
+
+export function normalizeDeep(envelope: CliEnvelope, options: { root: string; operation: string; maxFindings: number }): DshResult {
+  return normalizeQualityRun(envelope, {
+    root: options.root, operation: 'deep', maxFindings: options.maxFindings,
+    fallbackSummary: `深度分析 · ${options.operation}`, details: { operation: options.operation },
+  });
+}
+
+export function normalizeDiagnose(envelope: CliEnvelope, options: { root: string; maxFindings: number }): DshResult {
+  const payload = payloadOf(envelope);
+  const report = isRecord(payload) ? payload : {};
+  const taskReport = isRecord(report.report) ? report.report : undefined;
+  const rawFindings = Array.isArray(report.findings) ? report.findings : [];
+  const findings = normalizeFindings(rawFindings, options.maxFindings);
+  const coverage = normalizeCoverage(report, report.scope);
+  const status = statusOf(envelope, report);
+  const gaps = gapsOf([report.missing, report.errors,
+    Array.isArray(taskReport?.gaps) ? taskReport.gaps.map(gap => isRecord(gap) ? gap.text : gap) : []]);
+  const high = rawFindings.filter(item => isRecord(item) && item.severity === 'high').length;
+  const medium = rawFindings.filter(item => isRecord(item) && item.severity === 'medium').length;
+  const low = rawFindings.filter(item => isRecord(item) && item.severity === 'low').length;
+  const totalFindings = rawFindings.length;
+  const truncation = isRecord(report.truncation) ? report.truncation : {};
+  const truncated = Object.values(truncation).some(value => asNumber(value) !== undefined && asNumber(value)! > 0);
+  const summary = asString(taskReport?.summary) ?? `聚合诊断 · ${status}`;
+  const verification = isRecord(taskReport?.verification) && asString(taskReport.verification.status)
+    ? taskReport.verification.status as VerificationStatus : 'not-run';
+  const product = asString(report.product);
+  return {
+    schemaVersion: 'quallens.dsh-result/1.0', operation: 'diagnose', status, code: envelope.code,
+    summary: truncate(redactText(summary), 2000),
+    project: { root: options.root, ...(product ? { product } : {}) },
+    counts: { findings: totalFindings, returned: findings.length, high, medium, low,
+      checks: coverage.length, checked: coverage.filter(item => item.status === 'completed').length,
+      incomplete: coverage.filter(item => item.status === 'incomplete').length,
+      skipped: coverage.filter(item => item.status === 'skipped').length, missing: gaps.length },
+    findings, coverage, gaps, items: [], artifacts: [],
+    details: {
+      policy: asString(report.policy) ?? null,
+      modelPolicy: asString(report.modelPolicy) ?? null,
+      truncation: boundedJson(truncation),
+      coverage: coverage.map(item => ({ id: item.id, status: item.status, missing: item.missing ?? 0 })),
+    },
+    verification, truncated,
+    nextActions: gaps.length ? ['补齐 gaps 后重试，或改用单项工具查看详情'] :
+      ['可继续使用 quallens_scan、quallens_govern 或 quallens_deep 查看单项详情'],
+  };
+}
+
+function artifactViews(values: unknown, exported: unknown): ArtifactView[] {
+  const result: ArtifactView[] = [];
+  const seen = new Set<string>();
+  const add = (path: string | undefined, role: ArtifactView['role'], contentHash?: string, bytes?: number) => {
+    if (!path || seen.has(path) || result.length >= 40) return;
+    seen.add(path);
+    result.push({ role, path, ...(contentHash ? { contentHash } : {}), ...(bytes !== undefined ? { bytes } : {}) });
+  };
+  if (Array.isArray(values)) {
+    for (const value of values) {
+      if (!isRecord(value)) continue;
+      const path = asString(value.path);
+      const role = ['manifest', 'markdown', 'html', 'json'].includes(String(value.role)) ? 'report' : 'other';
+      add(path, role, asString(value.contentHash), asNumber(value.bytes));
+    }
+  }
+  if (Array.isArray(exported)) for (const value of exported) add(asString(value), 'other');
+  return result;
+}
+
+function qualityRunOf(value: unknown): Record<string, unknown> | undefined {
+  if (isRecord(value) && typeof value.runId === 'string' && Array.isArray(value.findings)) return value;
+  if (isRecord(value) && isRecord(value.data) && typeof value.data.runId === 'string') return value.data;
+  return undefined;
+}
+
+export function normalizeDesignReview(envelope: CliEnvelope, options: { root: string; maxFindings: number }): DshResult {
+  const payload = payloadOf(envelope);
+  const data = isRecord(payload) ? payload : {};
+  const audit = isRecord(data.audit) ? data.audit : {};
+  const profile = isRecord(data.profile) ? data.profile : {};
+  const report = isRecord(data.report) ? data.report : undefined;
+  const rawFindings = Array.isArray(data.findings) ? data.findings : [];
+  const findings = normalizeFindings(rawFindings, options.maxFindings);
+  const coverage = normalizeCoverage({ coverage: audit.coverage }, []);
+  const groups = Array.isArray(audit.groups) ? audit.groups : [];
+  const recommendations = Array.isArray(audit.recommendations) ? audit.recommendations : [];
+  const pages = Array.isArray(profile.pages) ? profile.pages : [];
+  const components = Array.isArray(profile.components) ? profile.components : [];
+  const status = statusOf(envelope, data);
+  const gaps = gapsOf([data.missing, audit.missing,
+    Array.isArray(report?.gaps) ? report.gaps.map(gap => isRecord(gap) ? gap.text : gap) : []]);
+  const summary = asString(data.summary) ?? `设计审阅 · ${status}`;
+  const product = asString(profile.product);
+  return {
+    schemaVersion: 'quallens.dsh-result/1.0', operation: 'design_review', status, code: envelope.code,
+    summary: truncate(redactText(summary), 2000),
+    project: { root: options.root, ...(product ? { product } : {}) },
+    counts: { findings: rawFindings.length, returned: findings.length,
+      groups: groups.length, recommendations: recommendations.length,
+      pages: pages.length, components: components.length,
+      checkedFiles: asNumber(audit.checkedFiles) ?? 0, missing: gaps.length },
+    findings, coverage, gaps, items: [], artifacts: artifactViews(data.artifacts, data.exported),
+    details: {
+      profile: boundedJson(profile),
+      audit: {
+        checkedFiles: asNumber(audit.checkedFiles) ?? 0,
+        dimensions: boundedJson(audit.dimensions),
+        summary: boundedJson(audit.summary),
+        groups: boundedJson(groups.slice(0, 10)),
+        recommendations: boundedJson(recommendations.slice(0, 10)),
+        verification: boundedJson(audit.verification),
+      },
+      theme: boundedJson(data.theme),
+      artifactsRoot: asString(data.artifactsRoot) ?? null,
+    },
+    verification: 'not-run', truncated: rawFindings.length > findings.length || groups.length > 10,
+    nextActions: gaps.length ? ['补齐设计审阅缺口后重试'] :
+      groups.length ? ['按 P0/P1 优先整改，并在真机、读屏、对比度与字体缩放下复检'] :
+        ['未发现设计问题不等于通过；确认覆盖页面、设备和运行验证'],
+  };
+}
+
+export function normalizeAppGallery(envelope: CliEnvelope, options: {
+  root: string; action: 'check' | 'rules' | 'rule'; maxFindings: number;
+}): DshResult {
+  const payload = payloadOf(envelope);
+  const outer = isRecord(payload) ? payload : {};
+  // `appgallery check` wraps the run as `{ ...toolResult, data: run, exported }`;
+  // payloadOf already unwrapped one level, so the wrapper still owns exported paths.
+  const wrapper = isRecord(envelope.data) ? envelope.data : {};
+  if (options.action !== 'check') {
+    const rawItems = Array.isArray(payload) ? payload :
+      Array.isArray(outer.rules) ? outer.rules : Array.isArray(outer.items) ? outer.items : [];
+    const items = rawItems.slice(0, 20).flatMap(value => {
+      if (!isRecord(value)) return [];
+      const id = asString(value.id);
+      if (!id) return [];
+      return [{ id, title: asString(value.title) ?? asString(value.heading) ?? id,
+        ...(asString(value.dimension) ? { source: asString(value.dimension) } : {}),
+        ...(asString(value.snippet) ? { snippet: truncate(redactText(asString(value.snippet)!), 300) } : {}) }];
+    });
+    const status = statusOf(envelope, outer);
+    const gaps = gapsOf([envelope.missing, outer.missing]);
+    return {
+      schemaVersion: 'quallens.dsh-result/1.0', operation: 'appgallery', status, code: envelope.code,
+      summary: `上架审核规则 · ${items.length} 条`, project: { root: options.root },
+      counts: { total: asNumber(outer.total) ?? rawItems.length, returned: items.length }, findings: [], coverage: [], gaps, items,
+      artifacts: [], details: { action: options.action }, verification: 'not-run', truncated: rawItems.length > items.length,
+      nextActions: items.length ? [] : ['尝试其他规则查询'],
+    };
+  }
+  const run = qualityRunOf(outer) ?? qualityRunOf(outer.data);
+  const app = run && isRecord(run.data) ? run.data : {};
+  const report = run && isRecord(run.report) ? run.report : undefined;
+  const rawFindings = run && Array.isArray(run.findings) ? run.findings : [];
+  const findings = normalizeFindings(rawFindings, options.maxFindings);
+  const summaryCounts = isRecord(app.summary) ? app.summary : {};
+  const review = isRecord(app.review) ? app.review : {};
+  const groups = isRecord(review.groups) ? review.groups : {};
+  const groupCounts = Object.fromEntries(Object.entries(groups).map(([key, value]) => [key, Array.isArray(value) ? value.length : 0]));
+  const coverage = run ? normalizeCoverage(report, run.scope) : [];
+  if (!coverage.length && Array.isArray(app.dimensions)) {
+    for (const value of app.dimensions.slice(0, 20)) {
+      if (!isRecord(value)) continue;
+      coverage.push({ id: asString(value.id) ?? `dimension-${coverage.length + 1}`,
+        label: asString(value.title) ?? asString(value.id) ?? 'dimension',
+        status: asString(value.status) ?? 'unknown',
+        ...(Array.isArray(value.findingIds) ? { checked: value.findingIds.length } : {}),
+        ...(Array.isArray(value.missing) ? { missing: value.missing.length } : {}) });
+    }
+  }
+  const status = run ? statusOf(envelope, run) : statusOf(envelope, outer);
+  const gaps = gapsOf([run?.missing, app.missing, app.scanGaps,
+    Array.isArray(report?.gaps) ? report.gaps.map(gap => isRecord(gap) ? gap.text : gap) : [], envelope.missing]);
+  const summary = asString(report?.summary) ?? `上架预检 · ${status}`;
+  const reportArtifact = run && isRecord(run.data) && isRecord(run.data.reportArtifact) ? run.data.reportArtifact : undefined;
+  const exported = Array.isArray(wrapper.exported) ? wrapper.exported : Array.isArray(outer.exported) ? outer.exported : [];
+  return {
+    schemaVersion: 'quallens.dsh-result/1.0', operation: 'appgallery', status, code: envelope.code,
+    summary: truncate(redactText(summary), 2000), project: { root: options.root },
+    counts: { findings: rawFindings.length, returned: findings.length,
+      high: asNumber(summaryCounts.high) ?? 0, medium: asNumber(summaryCounts.medium) ?? 0,
+      low: asNumber(summaryCounts.low) ?? 0, manual: asNumber(summaryCounts.manual) ?? 0,
+      blockers: asNumber(summaryCounts.blockers) ?? 0, gaps: asNumber(summaryCounts.gaps) ?? gaps.length,
+      compliant: asNumber(summaryCounts.compliant) ?? 0, nonCompliant: asNumber(summaryCounts.nonCompliant) ?? 0,
+      missing: asNumber(summaryCounts.missing) ?? 0, triggeredRules: asNumber(summaryCounts.triggeredRules) ?? 0 },
+    findings, coverage, gaps, items: [],
+    artifacts: artifactViews([...(Array.isArray(wrapper.artifacts) ? wrapper.artifacts : []),
+      ...(reportArtifact ? [reportArtifact] : [])], exported),
+    details: { action: 'check', review: asString(review.state) ?? null, groups: groupCounts,
+      scanScope: boundedJson(app.scanScope), ai: isRecord(app.ai) ? asString(app.ai.status) ?? null : null,
+      truncated: wrapper.truncated === true, exported: exported.length },
+    verification: 'not-run', truncated: wrapper.truncated === true || rawFindings.length > findings.length,
+    nextActions: (asNumber(summaryCounts.materialGaps) ?? groupCounts.materialGap ?? 0) > 0 ? ['补齐材料缺口后重试'] :
+      (asNumber(summaryCounts.manual) ?? groupCounts.manual ?? 0) > 0 ? ['完成人工核对项'] :
+        (asNumber(summaryCounts.nonCompliant) ?? 0) > 0 ? ['按证据和建议整改后重试'] :
+          ['上架预检完成不等于华为审核通过；仍需人工提审'],
+  };
+}
+
+export function normalizeAssets(envelope: CliEnvelope, options: { root: string; action: 'poster' | 'validate'; maxFindings: number }): DshResult {
+  const payload = payloadOf(envelope);
+  const data = isRecord(payload) ? payload : {};
+  const validation = isRecord(data.validation) ? data.validation : {};
+  const variants = Array.isArray(data.variants) ? data.variants : [];
+  const rawFindings = Array.isArray(data.findings) ? data.findings : [];
+  const findings = normalizeFindings(rawFindings, options.maxFindings);
+  const missing = Array.isArray(validation.missing) ? validation.missing : [];
+  const status = statusOf(envelope, data);
+  const gaps = gapsOf([data.missing, missing]);
+  const summary = asString(data.summary) ?? `发布素材 · ${status}`;
+  return {
+    schemaVersion: 'quallens.dsh-result/1.0', operation: 'assets', status, code: envelope.code,
+    summary: truncate(redactText(summary), 2000), project: { root: options.root },
+    counts: { findings: rawFindings.length, returned: findings.length, variants: variants.length,
+      artifacts: Array.isArray(data.artifacts) ? data.artifacts.length : 0,
+      exported: Array.isArray(data.exported) ? data.exported.length : 0, missing: missing.length },
+    findings, coverage: [{ id: 'assets', label: '发布素材', status: missing.length ? 'partial' : 'checked',
+      checked: variants.length, total: variants.length, missing: missing.length }],
+    gaps, items: [], artifacts: artifactViews(data.artifacts, data.exported),
+    details: { action: options.action, validation: boundedJson(validation), spec: boundedJson(data.spec),
+      artifactsRoot: asString(data.artifactsRoot) ?? null, variants: boundedJson(variants.slice(0, 10)) },
+    verification: 'not-run', truncated: rawFindings.length > findings.length || variants.length > 10,
+    nextActions: missing.length ? ['修复素材规格或补齐截图后重试'] :
+      Array.isArray(data.exported) && data.exported.length ? ['打开导出目录检查 SVG/PNG 与上传清单'] :
+        ['使用 poster 并指定 output 以导出海报与上传清单'],
+  };
+}
+
+export function normalizeDevice(envelope: CliEnvelope, options: {
+  action: 'list' | 'emulator_list' | 'capture' | 'logs' | 'crash_collect' | 'crash_analyze' | 'emulator_start' | 'emulator_stop';
+  root: string; maxFindings: number;
+}): DshResult {
+  const payload = payloadOf(envelope);
+  const record = isRecord(payload) ? payload : {};
+  // A denied or unavailable DSH approval never reaches the CLI; say so instead of
+  // projecting an empty device payload as if an action had run.
+  if (envelope.status === 'requiresApproval') {
+    const gaps = gapsOf([envelope.missing]);
+    return {
+      schemaVersion: 'quallens.dsh-result/1.0', operation: 'device', status: 'requiresApproval', code: envelope.code,
+      summary: '设备操作未执行 · 待批准', project: { root: options.root },
+      counts: { missing: gaps.length }, findings: [], coverage: [], gaps, items: [], artifacts: [],
+      details: { action: options.action, executed: false }, verification: 'not-run', truncated: false,
+      nextActions: ['在 DSH 中批准后重试；拒绝或缺少审批能力时不会执行设备命令'],
+    };
+  }
+  if (options.action === 'capture') {
+    const files = Array.isArray(record.files) ? record.files : [];
+    const items = files.slice(0, 20).flatMap((value, index) => {
+      if (!isRecord(value) || typeof value.file !== 'string') return [];
+      const kind = asString(value.kind);
+      const name = value.file.split(/[\\/]/).pop() ?? `capture-${index + 1}`;
+      return [{ id: value.file, title: truncate(redactText(name), 120),
+        ...(kind ? { source: kind } : {}),
+        ...(asNumber(value.bytes) !== undefined ? { snippet: `${asNumber(value.bytes)} bytes` } : {}) }];
+    });
+    const images = items.filter(item => /\.(png|jpe?g)$/i.test(item.id));
+    const gaps = gapsOf([envelope.missing, record.missing,
+      images.length ? undefined : '没有抓到截图；确认模拟器已启动或真机已连接',
+      images.length && images.length < 3 ? `只抓到 ${images.length} 张；AppGallery 每设备需要 3–10 页，请用 labels 指定页面入口` : undefined]);
+    const directory = asString(record.directory);
+    return {
+      schemaVersion: 'quallens.dsh-result/1.0', operation: 'device', status: statusOf(envelope, record), code: envelope.code,
+      summary: `设备抓图 · ${images.length} 张${directory ? ` · ${directory}` : ''}`, project: { root: options.root },
+      counts: { files: items.length, images: images.length, missing: gaps.length },
+      findings: [], coverage: [], gaps, items,
+      artifacts: artifactViews(files.map(value => isRecord(value) && typeof value.file === 'string'
+        ? { path: value.file, role: 'other', bytes: asNumber(value.bytes) } : value), []),
+      details: { action: 'capture', directory: directory ?? null, device: boundedJson(record.device),
+        files: boundedJson(files.slice(0, 20)) },
+      verification: 'not-run', truncated: files.length > 20,
+      nextActions: images.length >= 3
+        ? ['把返回的图片路径作为 quallens_assets 的 shots 生成海报']
+        : ['用 labels 指定至少 2 个页面入口，补足每设备 3–10 页'],
+    };
+  }
+  if (options.action === 'list' || options.action === 'emulator_list') {
+    const rawItems = Array.isArray(payload) ? payload :
+      Array.isArray(record.devices) ? record.devices : Array.isArray(record.instances) ? record.instances : [];
+    const items = rawItems.slice(0, 20).flatMap(value => {
+      if (!isRecord(value)) return [];
+      const id = asString(value.serial) ?? asString(value.id) ?? asString(value.name);
+      if (!id) return [];
+      const kind = asString(value.kind) ?? asString(value.status);
+      const type = asString(value.deviceType);
+      return [{ id, title: asString(value.name) ?? asString(value.model) ?? id,
+        source: [kind, type].filter(Boolean).join(' · ') || undefined,
+        ...(asString(value.apiVersion) ?? asString(value.softwareVersion)
+          ? { snippet: [asString(value.model), asString(value.apiVersion), asString(value.softwareVersion)].filter(Boolean).join(' · ') }
+          : {}) }];
+    });
+    // The listing carries identity only; say so instead of letting a reader
+    // assume the device matrix was verified.
+    const versioned = rawItems.some(value => isRecord(value) && (value.apiVersion ?? value.softwareVersion));
+    const listGaps = gapsOf([envelope.missing,
+      versioned ? undefined : '设备型号/API 版本未回传；判断 API 兼容性请在工程侧核对 target/compatible API']);
+    return {
+      schemaVersion: 'quallens.dsh-result/1.0', operation: 'device', status: statusOf(envelope, record), code: envelope.code,
+      summary: `${options.action === 'list' ? '设备列表' : '模拟器列表'} · ${items.length}`,
+      project: { root: options.root },
+      counts: { total: rawItems.length, returned: items.length, missing: listGaps.length },
+      findings: [], coverage: [], gaps: listGaps, items,
+      artifacts: [], details: { action: options.action }, verification: 'not-run', truncated: rawItems.length > items.length,
+      nextActions: items.length ? [] : ['连接设备或启动模拟器后重试'],
+    };
+  }
+  if (options.action === 'logs') {
+    const evidence = isRecord(record.evidence) ? record.evidence : {};
+    const text = truncate(redactText(asString(evidence.result) ?? asString(record.text) ?? ''), 12000);
+    const gaps = gapsOf([evidence.missing, record.missing, envelope.missing]);
+    return {
+      schemaVersion: 'quallens.dsh-result/1.0', operation: 'device', status: statusOf(envelope, record), code: envelope.code,
+      summary: `设备日志 · ${statusOf(envelope, record)}`, project: { root: options.root },
+      counts: { bytes: text.length, lines: text ? text.split('\n').length : 0, missing: gaps.length },
+      findings: [], coverage: [], gaps, items: [],
+      ...(text ? { text } : {}), artifacts: [],
+      details: { action: 'logs', source: asString(evidence.source) ?? null,
+        contentHash: asString(evidence.contentHash) ?? null,
+        durationMs: asNumber(record.durationMs) ?? null },
+      verification: 'not-run', truncated: text.endsWith('…'),
+      nextActions: gaps.length ? ['补齐设备/日志采集条件后重试'] : ['空日志不证明应用无故障；结合现场复现'],
+    };
+  }
+  if (options.action === 'crash_analyze') {
+    const report = isRecord(record.report) ? record.report : undefined;
+    const error = asString(record.error);
+    const gaps = gapsOf([envelope.missing, record.missing, error ? [error] : []]);
+    const top = report && isRecord(report.topProjectFrame) ? report.topProjectFrame : undefined;
+    const findings: FindingView[] = [];
+    const topFile = top ? asString(top.file) : undefined;
+    if (top && topFile) {
+      findings.push({
+        ruleId: 'CRASH-TOP-PROJECT-FRAME', severity: 'high', file: topFile,
+        ...(asNumber(top.line) !== undefined ? { line: asNumber(top.line) } : {}),
+        ...(asNumber(top.column) !== undefined ? { column: asNumber(top.column) } : {}),
+        message: truncate(redactText(asString(top.raw) ?? '崩溃栈定位到工程代码'), 1000),
+      });
+    }
+    const threads = report && Array.isArray(report.threads) ? report.threads : [];
+    const hotspots = report && Array.isArray(report.hotspots) ? report.hotspots : [];
+    const items = hotspots.slice(0, 10).flatMap((value, index) => {
+      if (!isRecord(value)) return [];
+      const title = asString(value.title) ?? asString(value.frame) ?? asString(value.name) ?? asString(value.message);
+      if (!title) return [];
+      const snippet = asString(value.summary) ?? asString(value.reason) ?? asString(value.raw);
+      return [{ id: asString(value.id) ?? `hotspot-${index + 1}`, title: truncate(redactText(title), 200),
+        ...(snippet ? { snippet: truncate(redactText(snippet), 300) } : {}) }];
+    });
+    const frames = threads.slice(0, 1).flatMap(value => {
+      if (!isRecord(value) || !Array.isArray(value.frames)) return [];
+      return value.frames.slice(0, 40).flatMap(frame => isRecord(frame) && asString(frame.raw) ? [asString(frame.raw)!] : []);
+    });
+    const stack = frames.length ? truncate(redactText(frames.join('\n')), 6000) : undefined;
+    const logType = report ? asString(report.logType) ?? 'unknown' : 'unknown';
+    const subtype = report ? asString(report.subtype) : undefined;
+    // Zero frames is a missing evidence, not a clean result: the reader must not
+    // read "0 帧" as "没有栈问题".
+    const frameGap = frames.length ? undefined : '未解析出栈帧（0 帧）；该日志可能不是崩溃线程，或格式不受支持';
+    const crashGaps = frameGap ? gapsOf([...gaps, frameGap]) : gaps;
+    return {
+      schemaVersion: 'quallens.dsh-result/1.0', operation: 'device', status: statusOf(envelope, record), code: envelope.code,
+      summary: report ? `崩溃分析 · ${logType}${subtype ? `/${subtype}` : ''} · ${threads.length} 线程`
+        : `崩溃分析 · ${statusOf(envelope, record)}`,
+      project: { root: options.root },
+      counts: { threads: threads.length, hotspots: hotspots.length, frames: frames.length, missing: crashGaps.length },
+      findings, coverage: [], gaps: crashGaps, items,
+      ...(stack ? { text: stack } : {}), artifacts: [],
+      details: { action: 'crash_analyze', source: asString(record.source) ?? null, path: asString(record.path) ?? null,
+        mode: asString(record.mode) ?? null, logType: report ? logType : null, subtype: subtype ?? null,
+        identify: boundedJson(report?.identify), summary: boundedJson(report?.summary),
+        topProjectFrame: top ? boundedJson({ raw: asString(top.raw) ?? null, file: topFile ?? null,
+          line: asNumber(top.line) ?? null, column: asNumber(top.column) ?? null }) : null,
+        exitCode: asNumber(record.exitCode) ?? null, toolchainIdentity: asString(record.toolchainIdentity) ?? null },
+      verification: 'not-run', truncated: stack !== undefined && stack.endsWith('…'),
+      nextActions: report ? ['核对 topProjectFrame 与线程栈；官方解析不证明根因已修复'] : ['检查 faultlog 路径与模式后重试'],
+    };
+  }
+  if (options.action === 'emulator_start' || options.action === 'emulator_stop') {
+    const statusAfter = asString(record.statusAfter) ?? 'unknown';
+    const gaps = gapsOf([record.missing, envelope.missing]);
+    return {
+      schemaVersion: 'quallens.dsh-result/1.0', operation: 'device', status: statusOf(envelope, record), code: envelope.code,
+      summary: `模拟器 ${options.action === 'emulator_start' ? '启动' : '停止'} · ${statusAfter}`,
+      project: { root: options.root }, counts: { missing: gaps.length }, findings: [], coverage: [], gaps, items: [],
+      artifacts: [], details: { action: options.action, name: asString(record.name) ?? null,
+        statusAfter, stdout: truncate(redactText(asString(record.stdout) ?? ''), 2000),
+        stderr: truncate(redactText(asString(record.stderr) ?? ''), 2000) },
+      verification: 'not-run', truncated: false,
+      nextActions: statusAfter === 'running' || statusAfter === 'stopped' ? [] : ['重新列举模拟器确认终态，不能盲重试'],
+    };
+  }
+  if (options.action === 'crash_collect') {
+    // The capture document already names every file it wrote; projecting only
+    // "findings" left the reader with zeros while 280KB sat on disk.
+    const capture = isRecord(record.capture) ? record.capture : record;
+    const faultlogs = Array.isArray(capture.faultlogs) ? capture.faultlogs.filter(isRecord) : [];
+    const files = [capture.hilog, capture.bundleDump].filter(isRecord);
+    const deviceFields = isRecord(capture.deviceFields) ? capture.deviceFields : {};
+    const bytes = files.reduce((sum, file) => sum + (asNumber(file.bytes) ?? 0), 0);
+    const items = [
+      ...faultlogs.slice(0, 10).map((file, index) => ({
+        id: asString(file.name) ?? `faultlog-${index + 1}`,
+        title: `${asNumber(file.bytes) ?? 0} B`,
+        source: 'faultlog',
+      })),
+      ...files.slice(0, 4).map(file => ({
+        id: asString(file.name) ?? 'capture',
+        title: `${asNumber(file.bytes) ?? 0} B${file.truncated === true ? ' · 已截断' : ''}`,
+        source: 'capture',
+      })),
+    ];
+    const hilog = isRecord(capture.hilog) ? capture.hilog : undefined;
+    const hilogLines = asNumber(hilog?.lines);
+    const hilogBundleLines = asNumber(hilog?.bundleLines);
+    const hilogWindowSeconds = asNumber(hilog?.windowSeconds);
+    const hilogTruncated = hilog?.truncated === true;
+    const gaps = gapsOf([envelope.missing, capture.missing,
+      hilog && hilogLines === undefined ? 'hilog 未回传行数' : undefined,
+      hilog && hilogBundleLines === undefined ? 'hilog 未回传本应用命中行数' : undefined,
+      hilog && hilogWindowSeconds === undefined ? 'hilog 未回传时间窗' : undefined,
+      hilog && hilogTruncated ? 'hilog 已截断；时间窗内日志可能不完整' : undefined]);
+    const status = faultlogs.length ? statusOf(envelope, capture) : 'incomplete';
+    const hilogBytes = asNumber((capture.hilog as any)?.bytes) ?? 0;
+    const bundleBytes = asNumber((capture.bundleDump as any)?.bytes) ?? 0;
+    const window = hilogWindowSeconds === undefined ? '' :
+      hilogWindowSeconds % 60 === 0 ? ` · 最近 ${hilogWindowSeconds / 60} 分钟` : ` · 最近 ${hilogWindowSeconds} 秒`;
+    const hilogSummary = hilog ? `hilog ${hilogBytes} B · ${hilogLines ?? '?'} 行` +
+      `${hilogBundleLines === undefined ? '' : ` / 本应用 ${hilogBundleLines} 行`}${window}` : 'hilog 未采集';
+    return {
+      schemaVersion: 'quallens.dsh-result/1.0', operation: 'device', status, code: envelope.code,
+      summary: `设备崩溃采集 · ${faultlogs.length} 个 faultlog · ${hilogSummary} · bundle ${bundleBytes} B`,
+      project: { root: options.root },
+      counts: { faultlogs: faultlogs.length, files: files.length, bytes, missing: gaps.length,
+        ...(hilogLines !== undefined ? { hilogLines } : {}),
+        ...(hilogBundleLines !== undefined ? { hilogBundleLines } : {}),
+        ...(hilogWindowSeconds !== undefined ? { hilogWindowSeconds } : {}) },
+      findings: [], coverage: [], gaps, items, artifacts: [],
+      details: {
+        action: 'crash_collect',
+        device: asString(capture.device) ?? null,
+        bundleName: asString(capture.bundleName) ?? null,
+        outputDir: asString(capture.outputDir) ?? null,
+        capturedAt: asString(capture.capturedAt) ?? null,
+        deviceFields: boundedJson(deviceFields),
+        hilogTruncated,
+        hilog: hilog ? {
+          bytes: hilogBytes, lines: hilogLines ?? null, bundleLines: hilogBundleLines ?? null,
+          windowSeconds: hilogWindowSeconds ?? null, truncated: hilogTruncated,
+          pids: Array.isArray(hilog.pids) ? hilog.pids.filter(pid => typeof pid === 'number').slice(0, 5) : [],
+        } : null,
+      },
+      verification: 'not-run', truncated: false,
+      nextActions: faultlogs.length
+        ? ['用 crash_analyze 解析其中一份 faultlog；采集成功不等于崩溃已定位']
+        : ['没有匹配的 faultlog：确认应用确实崩溃过、bundle 名正确，或改用 logs 观察复现窗口'],
+    };
+  }
+  return normalizeQualityRun(envelope, {
+    root: options.root, operation: 'device', maxFindings: options.maxFindings,
+    fallbackSummary: '设备崩溃采集', details: { action: 'crash_collect' },
+  });
+}
+
+export type HeavyAction = 'status' | 'heap' | 'compare' | 'native' | 'hilog' | 'rawheap'
+  | 'native_stacks' | 'symbolize' | 'match_so';
+
+/**
+ * Local heavy analysis (heap clustering, native crash extraction, rawheap conversion,
+ * symbolization). Outputs are copies under the managed heavy workspace; the model only
+ * sees a bounded preview plus artifact hashes.
+ */
+export function normalizeHeavy(envelope: CliEnvelope, options: { root: string; action: HeavyAction }): DshResult {
+  const payload = payloadOf(envelope);
+  const data = isRecord(payload) ? payload : {};
+  const status = statusOf(envelope, data);
+  const gaps = gapsOf([envelope.missing, data.missing, toolErrorOf(envelope)]);
+  if (options.action === 'status') {
+    const operations = Array.isArray(data.operations)
+      ? data.operations.filter((value): value is string => typeof value === 'string') : [];
+    const unavailable = Array.isArray(data.unavailable)
+      ? data.unavailable.filter((value): value is string => typeof value === 'string') : [];
+    return {
+      schemaVersion: 'quallens.dsh-result/1.0', operation: 'heavy', status, code: envelope.code,
+      summary: `重型分析工具 · ${operations.length} 项可用${unavailable.length ? ` · ${unavailable.length} 项受限` : ''}`,
+      project: { root: options.root },
+      counts: { operations: operations.length, unavailable: unavailable.length,
+        sourceFiles: asNumber(data.sourceFiles) ?? 0 },
+      findings: [], coverage: [], gaps, items: operations.slice(0, 20).map(id => ({ id, title: id })),
+      artifacts: [],
+      details: { action: 'status', identity: asString(data.identity) ?? null, node: asString(data.node) ?? null,
+        python: asString(data.python) ?? null, rawheap: asString(data.rawheap) ?? null,
+        network: data.network === true, limits: boundedJson(data.limits), unavailable },
+      verification: 'not-run', truncated: false,
+      nextActions: operations.length ? ['选择具体操作并传入工程内输入文件'] : ['当前运行时未提供重型分析脚本；先检查 environment'],
+    };
+  }
+  const inputs = Array.isArray(data.inputs) ? data.inputs : [];
+  const outputs = Array.isArray(data.outputs) ? data.outputs : [];
+  const preview = asString(data.preview) ?? '';
+  const outputDirectory = asString(data.outputDirectory);
+  const outputViews = outputs.flatMap(value => {
+    if (!isRecord(value) || !asString(value.path)) return [];
+    const path = asString(value.path)!;
+    const display = outputDirectory && !path.startsWith('/') ? `${outputDirectory.replace(/\/$/, '')}/${path}` : path;
+    return [{ path: display, ...(asString(value.sha256) ? { contentHash: asString(value.sha256) } : {}),
+      ...(asNumber(value.bytes) !== undefined ? { bytes: asNumber(value.bytes) } : {}) }];
+  });
+  return {
+    schemaVersion: 'quallens.dsh-result/1.0', operation: 'heavy', status, code: envelope.code,
+    summary: `重型分析 · ${options.action} · ${status}${outputViews.length ? ` · ${outputViews.length} 份产物` : ''}`,
+    project: { root: options.root },
+    counts: { inputs: inputs.length, outputs: outputViews.length, previewChars: preview.length },
+    findings: [], coverage: [], gaps, items: [], artifacts: artifactViews(outputViews, []),
+    ...(preview ? { text: truncate(redactText(preview), 8000) } : {}),
+    details: { action: options.action, toolIdentity: asString(data.toolIdentity) ?? null,
+      transformedInput: data.transformedInput === true, limitation: asString(data.limitation) ?? null,
+      outputDirectory: outputDirectory ?? null, inputs: boundedJson(inputs.slice(0, 10)) },
+    verification: 'not-run', truncated: preview.length > 8000,
+    nextActions: outputViews.length ? ['打开输出目录检查产物；预览不替代人工结论']
+      : ['核对输入文件与重型分析运行时后重试'],
+  };
+}
+
+/** Official DevEco Code Linter / ArkTS check and API compatibility locations. */
+/**
+ * The one sentence that explains a truncated result: how much was reported, how
+ * much this result carries, and that the severity split describes the sample.
+ * @param total - diagnostics the CLI reported.
+ * @param returned - findings this result carries.
+ * @returns the note, or `undefined` when nothing was dropped.
+ */
+function truncatedNote(total: number, returned: number): string | undefined {
+  if (returned >= total) return undefined;
+  return `共 ${total} 条诊断，本结果与 artifact 都只含回传的 ${returned} 条；high/medium/low 只统计这批样本，其余需提高 maxFindings 或按目录分片重跑`;
+}
+
+export function normalizeCheck(envelope: CliEnvelope, options: {
+  root: string; action: 'official' | 'compat'; maxFindings: number;
+}): DshResult {
+  const payload = payloadOf(envelope);
+  const data = isRecord(payload) ? payload : {};
+  const rawFindings = Array.isArray(data.findings) ? data.findings : [];
+  const findings = normalizeFindings(rawFindings, options.maxFindings);
+  const diagnostics = Array.isArray(data.diagnostics) ? data.diagnostics : [];
+  const excluded = isRecord(data.excluded) ? boundedJson(data.excluded) : undefined;
+  const status = statusOf(envelope, data);
+  const gaps = gapsOf([envelope.missing, data.missing, toolErrorOf(envelope)]);
+  const lint = isRecord(data.lint) ? data.lint : undefined;
+  const arkts = isRecord(data.arkts) ? data.arkts : undefined;
+  const coverage: CoverageView[] = [];
+  if (lint) coverage.push({ id: 'lint', label: 'DevEco Code Linter', status: asString(lint.status) ?? 'unknown' });
+  if (arkts) coverage.push({ id: 'arkts', label: 'ArkTS 检查', status: asString(arkts.status) ?? 'unknown' });
+  if (!coverage.length && options.action === 'compat') coverage.push({ id: 'compat', label: 'API 兼容性', status });
+  const severity = (level: FindingView['severity']) => findings.filter(item => item.severity === level).length;
+  const total = rawFindings.length;
+  const returned = findings.length;
+  // One name per number, and every number labelled where it is shown: the model
+  // used to see 916 / 20 / 10 with no statement of which was the whole.
+  const counts = { total, findings: returned, high: severity('high'), medium: severity('medium'), low: severity('low'),
+    ...(isRecord(excluded) && asNumber(excluded.test) !== undefined ? { excludedTest: asNumber(excluded.test)! } : {}),
+    ...(isRecord(excluded) && asNumber(excluded.configured) !== undefined ? { excludedConfigured: asNumber(excluded.configured)! } : {}) };
+  // A linter's own exit code is the aggregate when the payload carries none.
+  const exitCode = asNumber(data.exitCode)
+    ?? [asNumber(lint?.exitCode), asNumber(arkts?.exitCode)].filter((value): value is number => value !== undefined)
+      .reduce<number | undefined>((worst, value) => (worst === undefined || value > worst ? value : worst), undefined)
+    ?? null;
+  const label = options.action === 'compat' ? 'API 兼容性' : '官方静态检查';
+  // The sample is the normalized findings, so it carries the same ruleId,
+  // severity and location the reader sees elsewhere; the raw CLI diagnostics
+  // use different field names and only ever added confusion.
+  const sample = boundedJson(findings.slice(0, 10));
+  const notes = truncatedNote(total, returned);
+  return {
+    schemaVersion: 'quallens.dsh-result/1.0', operation: 'check', status, code: envelope.code,
+    summary: `${label} · ${total} 条诊断${returned < total ? `，回传 ${returned} 条` : ''}`,
+    project: { root: options.root }, counts, findings, coverage,
+    gaps: gapsOf([envelope.missing, data.missing, toolErrorOf(envelope), notes]),
+    items: [], artifacts: [],
+    details: { action: options.action, lint: boundedJson(lint), arkts: boundedJson(arkts),
+      ...(excluded ? { excluded } : {}),
+      exitCode, toolchainIdentity: asString(data.toolchainIdentity) ?? null,
+      diagnosticsTotal: total, diagnosticsSampleSize: Array.isArray(sample) ? sample.length : 0,
+      diagnosticsSample: sample },
+    verification: 'not-run', truncated: returned < total,
+    nextActions: findings.length ? ['按官方诊断修复后重跑；静态检查不替代运行验证']
+      : ['未发现官方诊断不等于工程通过；继续 diagnose 与真机验证'],
+  };
+}
+
+/** Labels for the fields a UI design requirement is still missing. */
+const UI_MISSING_LABELS: Record<string, string> = {
+  product: '产品/场景', target: '目标用户', devices: '支持设备', pageType: '页面类型',
+  task: '核心任务或操作', content: '关键内容或数据', pages: '页面清单或流程', style: '风格/主题',
+  constraints: '约束',
+};
+
+/**
+ * UI design: either the rendered design document or the list of what a
+ * requirement still lacks. The renderer is deterministic, so every number here
+ * is what the project's own design system produced.
+ */
+export function normalizeUiDesign(envelope: CliEnvelope, options: { root: string; action: 'generate' | 'brief' }): DshResult {
+  const payload = payloadOf(envelope);
+  const data = isRecord(payload) ? payload : {};
+  const status = statusOf(envelope, data);
+  if (options.action === 'brief') {
+    const missing = Array.isArray(data.missing)
+      ? data.missing.filter((value): value is string => typeof value === 'string') : [];
+    const complete = data.complete === true;
+    const gaps = gapsOf([envelope.missing, missing.map(item => `缺少${UI_MISSING_LABELS[item] ?? item}`)]);
+    return {
+      schemaVersion: 'quallens.dsh-result/1.0', operation: 'ui_design',
+      status: complete ? status : 'incomplete', code: envelope.code,
+      summary: complete ? 'UI 需求已足够，可以直接生成设计稿' : `UI 需求还不完整 · 缺 ${missing.length} 项`,
+      project: { root: options.root }, counts: { missing: missing.length },
+      findings: [], coverage: [], gaps, items: [], artifacts: [],
+      details: { action: 'brief', complete, missing, guidance: asString(data.guidance) ?? null,
+        template: asString(data.template) ?? null, inferredScope: asString(data.inferredScope) ?? null,
+        options: boundedJson(data.options) },
+      verification: 'not-run', truncated: false,
+      nextActions: complete
+        ? ['直接给出页面结构并再次调用（不带 spec 时仍会回到评估）']
+        : ['把缺失项补进需求后重试；用户已描述应用时，可自行规划页面结构'],
+    };
+  }
+  const pages = Array.isArray(data.pages) ? data.pages.filter(isRecord) : [];
+  const compliance = Array.isArray(data.compliance) ? data.compliance.filter(isRecord) : [];
+  const assumptions = Array.isArray(data.assumptions)
+    ? data.assumptions.filter((value): value is string => typeof value === 'string') : [];
+  const designOptions = isRecord(data.options) ? data.options : {};
+  const devices = Array.isArray(designOptions.devices)
+    ? designOptions.devices.filter((value): value is string => typeof value === 'string') : [];
+  const artifacts = Array.isArray(data.artifacts) ? data.artifacts.filter(isRecord) : [];
+  const pathOf = (suffix: string): string | undefined =>
+    artifacts.flatMap(item => (asString(item.path)?.endsWith(suffix) ? [asString(item.path)!] : []))[0];
+  const gapsInDesign = compliance.filter(item => asString(item.status) === 'gap').length;
+  const version = asNumber(data.version) ?? 1;
+  const title = asString(data.title) ?? 'UI 设计';
+  const pageViews = pages.slice(0, 8).map(page => ({
+    id: asString(page.id) ?? 'page',
+    title: asString(page.title) ?? '页面',
+    pageType: asString(page.pageType) ?? 'home',
+    ...(asString(page.primaryTask) ? { primaryTask: asString(page.primaryTask)! } : {}),
+    ...(Array.isArray(page.states) ? { states: page.states.filter((v): v is string => typeof v === 'string').slice(0, 4) } : {}),
+  }));
+  return {
+    schemaVersion: 'quallens.dsh-result/1.0', operation: 'ui_design', status, code: envelope.code,
+    summary: `${title} · 第 ${version} 版 · ${devices.join('+') || 'phone'} · ${pageViews.length} 页`,
+    project: { root: options.root },
+    counts: { pages: pageViews.length, devices: devices.length, complianceGaps: gapsInDesign },
+    findings: [], coverage: [], gaps: gapsOf([envelope.missing, data.missing]), items: [], artifacts: [],
+    details: {
+      action: 'generate',
+      designId: asString(data.designId) ?? null,
+      version,
+      parentDesignId: asString(data.parentDesignId) ?? null,
+      devices, scope: asString(designOptions.scope) ?? 'auto', theme: asString(designOptions.theme) ?? 'system',
+      style: asString(designOptions.style) ?? 'native', palette: asString(designOptions.palette) ?? 'harmony',
+      locale: asString(designOptions.locale) ?? 'zh-CN',
+      pages: pageViews,
+      assumptions: assumptions.slice(0, 6),
+      compliance: { total: compliance.length, gaps: gapsInDesign },
+      artifactsRoot: asString(data.artifactsRoot) ?? null,
+      html: pathOf('/ui-design.html') ?? null,
+      doc: pathOf('/ui-design-doc.html') ?? null,
+      markdown: pathOf('/ui-design.md') ?? null,
+      spec: pathOf('/ui-design-spec.json') ?? null,
+    },
+    verification: 'not-run', truncated: false,
+    nextActions: ['预览 ui-design.html 确认版式；需要调整时带上 parentDesignId 生成下一版'],
+  };
+}
+
+export function normalizeQuery(envelope: CliEnvelope, options: { kind: 'docs' | 'rules'; action: 'search' | 'catalog' | 'read' }): DshResult {
+  const payload = payloadOf(envelope);
+  const record = isRecord(payload) ? payload : {};
+  const rawItems = Array.isArray(payload) ? payload :
+    Array.isArray(record.items) ? record.items : Array.isArray(record.rules) ? record.rules : [];
+  const items = rawItems.slice(0, 20).flatMap(value => {
+    if (!isRecord(value)) return [];
+    const id = asString(value.id) ?? asString(value.documentId) ?? asString(value.name);
+    if (!id) return [];
+    return [{
+      id,
+      title: asString(value.title) ?? asString(value.heading) ?? asString(value.name) ?? id,
+      ...(asString(value.source) ? { source: asString(value.source) } : {}),
+      ...(asNumber(value.score) !== undefined ? { score: asNumber(value.score) } : {}),
+      ...(asString(value.snippet) ?? asString(value.summary) ?? asString(value.text)
+        ? { snippet: truncate(redactText((asString(value.snippet) ?? asString(value.summary) ?? asString(value.text))!), 300) } : {}),
+    }];
+  });
+  let text: string | undefined;
+  if (options.action === 'read') {
+    const candidate = asString(record.text) ?? asString(record.content) ?? asString(record.body);
+    text = candidate ? truncate(redactText(candidate), 12000) :
+      rawItems.length === 1 ? truncate(redactText(JSON.stringify(rawItems[0], null, 2)), 12000) :
+        isRecord(payload) ? truncate(redactText(JSON.stringify(payload, null, 2)), 12000) : undefined;
+  }
+  const total = asNumber(record.total) ?? rawItems.length;
+  const sourceHash = asString(record.sourceHash) ?? asString(record.hash);
+  const status = statusOf(envelope, record);
+  const gaps = gapsOf([envelope.missing, record.missing]);
+  const summary = options.action === 'read'
+    ? `读取 ${asString(record.title) ?? asString(record.id) ?? options.kind}`
+    : `找到 ${total} 条${options.kind === 'docs' ? '文档' : '规则'}`;
+  return {
+    schemaVersion: 'quallens.dsh-result/1.0', operation: 'query', status, code: envelope.code,
+    summary, counts: { total, returned: items.length }, findings: [], coverage: [], gaps, items,
+    ...(text ? { text } : {}), artifacts: [], details: {
+      kind: options.kind, action: options.action,
+      ...(sourceHash ? { sourceHash } : {}),
+      ...(asNumber(record.startLine) !== undefined ? { startLine: asNumber(record.startLine) } : {}),
+      ...(asNumber(record.endLine) !== undefined ? { endLine: asNumber(record.endLine) } : {}),
+    },
+    verification: 'not-run', truncated: text !== undefined && text.endsWith('…'),
+    nextActions: text?.endsWith('…') ? ['使用 startLine/endLine 继续读取'] :
+      items.length ? [] : ['尝试 catalog 或更短的查询'],
+  };
+}
+
+export function normalizeStatus(input: {
+  version: CliEnvelope;
+  project?: CliEnvelope;
+  environment?: CliEnvelope;
+  root?: string;
+  gap?: string;
+}): DshResult {
+  const versionData = isRecord(payloadOf(input.version)) ? payloadOf(input.version) as Record<string, unknown> : {};
+  const version = asString(versionData.version) ?? 'unknown';
+  const projectData = input.project && isRecord(payloadOf(input.project)) ? payloadOf(input.project) as Record<string, unknown> : undefined;
+  const environmentData = input.environment && isRecord(payloadOf(input.environment))
+    ? payloadOf(input.environment) as Record<string, unknown> : undefined;
+  const products = Array.isArray(projectData?.products) ? projectData.products.slice(0, 10).flatMap(value => {
+    if (!isRecord(value) || !asString(value.name)) return [];
+    return [{ name: asString(value.name)!, ...(asNumber(value.targetApi) !== undefined ? { targetApi: asNumber(value.targetApi) } : {}),
+      ...(asNumber(value.compatibleApi) !== undefined ? { compatibleApi: asNumber(value.compatibleApi) } : {}) }];
+  }) : [];
+  const modules = Array.isArray(projectData?.modules) ? projectData.modules.slice(0, 20).flatMap(value => {
+    if (!isRecord(value) || !asString(value.name) || !asString(value.path)) return [];
+    return [{ name: asString(value.name)!, path: asString(value.path)!, type: asString(value.type) ?? 'unknown' }];
+  }) : [];
+  const projectStatus = asString(projectData?.status) ?? 'not-project';
+  const status: QuallensStatus = input.version.status === 'failed' || input.project?.status === 'failed'
+    ? 'failed' : projectStatus === 'ready' ? 'completed' : 'incomplete';
+  const tools = isRecord(environmentData?.tools) ? Object.fromEntries(Object.entries(environmentData.tools)
+    .slice(0, 12).flatMap(([name, value]) => isRecord(value)
+      ? [[name, { available: Boolean(value.version ?? value.path), version: asString(value.version) ?? null }]] : [])) : {};
+  const gaps = gapsOf([input.gap, input.version.missing, input.project?.missing,
+    Array.isArray(projectData?.missing) ? projectData.missing : [],
+    Array.isArray(projectData?.errors) ? projectData.errors : [], input.environment?.missing]);
+  const project = input.root ? {
+    root: input.root, status: projectStatus,
+    ...(asString(projectData?.bundleType) ? { bundleType: asString(projectData?.bundleType) } : {}),
+    ...(products.length ? { products } : {}), ...(modules.length ? { modules } : {}),
+  } : undefined;
+  return {
+    schemaVersion: 'quallens.dsh-result/1.0', operation: 'status', status,
+    code: input.version.status === 'failed' ? input.version.code : input.project?.code ?? 'OK',
+    summary: `QualLens ${version} · project ${projectStatus} · ${products.length} products / ${modules.length} modules`,
+    ...(project ? { project } : {}), counts: { products: products.length, modules: modules.length },
+    findings: [], coverage: [], gaps, items: [], artifacts: [],
+    details: { cli: { version }, environment: { tools,
+      ...(typeof environmentData?.ready === 'boolean' ? { ready: environmentData.ready } : {}),
+      ...(isRecord(environmentData?.cli) && asString(environmentData.cli.version)
+        ? { cliVersion: asString(environmentData.cli.version) } : {}) } },
+    verification: 'not-run', truncated: false,
+    nextActions: status === 'completed' ? ['可运行 quallens_scan 或 quallens_query'] :
+      ['确认当前目录是 HarmonyOS 工程，或配置 projectRoot'],
+  };
+}
+
+function statusLabel(status: QuallensStatus): string {
+  return status === 'completed' ? '完成（不等于通过）' : status === 'incomplete' ? '不完整' :
+    status === 'failed' ? '失败' : status === 'cancelled' ? '已取消' : '待批准';
+}
+
+function verificationLabel(value: VerificationStatus): string {
+  return value === 'verified' ? '已复验' : value === 'stale' ? '已过期' : value === 'partial' ? '部分复验' : '未复验';
+}
+
+/** Human/model-facing bounded rendering. */
+export function renderResult(result: DshResult): string {
+  const lines = [`**QualLens ${result.operation}** · ${statusLabel(result.status)}`];
+  if (result.project) lines.push(`工程：${result.project.root}${result.project.product ? ` · ${result.project.product}` : ''}`);
+  if (result.operation === 'status') {
+    lines.push(result.summary);
+    if (result.project?.products?.length) lines.push(`产品：${result.project.products.map(item => item.name).join('、')}`);
+    if (result.project?.modules?.length) lines.push(`模块：${result.project.modules.map(item => item.path).join('、')}`);
+    const tools = isRecord(result.details.environment) && isRecord(result.details.environment.tools)
+      ? result.details.environment.tools : undefined;
+    if (tools && Object.keys(tools).length) lines.push(`工具：${Object.entries(tools).map(([name, value]) =>
+      `${name} ${isRecord(value) && asString(value.version) ? asString(value.version) : '未知'}`).join(' · ')}`);
+  } else if (result.operation === 'query') {
+    lines.push(result.summary);
+    if (result.items.length) {
+      lines.push('结果：');
+      for (const item of result.items.slice(0, 8)) lines.push(`- ${item.title}${item.source ? ` · ${item.source}` : ''} · \`${item.id}\``);
+      if (result.items.length > 8) lines.push(`… 其余 ${result.items.length - 8} 条见 artifact`);
+    }
+    if (result.text) lines.push('', result.text);
+  } else {
+    lines.push(result.summary);
+    if (result.operation === 'diagnose') {
+      lines.push(`检查：${result.counts.checked ?? 0}/${result.counts.checks ?? 0} · 不完整 ${result.counts.incomplete ?? 0} · 跳过 ${result.counts.skipped ?? 0} · 缺口 ${result.counts.missing ?? 0}`);
+      lines.push(`发现：${result.counts.findings ?? 0}（high ${result.counts.high ?? 0} / medium ${result.counts.medium ?? 0} / low ${result.counts.low ?? 0}）`);
+    } else if (result.operation === 'check') {
+      // Official checks report one total and carry a capped sample, so the line
+      // names both numbers and says what the severity split covers.
+      const returned = result.counts.findings ?? 0;
+      const total = result.counts.total ?? returned;
+      const exit = isRecord(result.details) ? asNumber(result.details.exitCode) : undefined;
+      lines.push(`诊断：回传 ${returned} / 共 ${total} 条 · high ${result.counts.high ?? 0} / medium ${result.counts.medium ?? 0} / low ${result.counts.low ?? 0} · 退出码 ${exit === undefined ? '未回传' : exit}`);
+    } else {
+      lines.push(`覆盖：${result.counts.checked ?? 0}/${result.counts.total ?? 0} · 缺失 ${result.counts.missing ?? 0}`);
+      lines.push(`发现：${result.counts.findings ?? 0}（high ${result.counts.high ?? 0} / medium ${result.counts.medium ?? 0} / low ${result.counts.low ?? 0}）`);
+    }
+    if (result.findings.length) {
+      lines.push('Top findings：');
+      for (const finding of result.findings.slice(0, 8)) {
+        const location = finding.line ? `${finding.file}:${finding.line}${finding.column ? `:${finding.column}` : ''}` : finding.file;
+        lines.push(`- [${finding.severity}] ${location} · ${finding.ruleId} — ${finding.message}`);
+      }
+      if ((result.counts.findings ?? 0) > 8) lines.push(`… 其余 ${(result.counts.findings ?? 0) - 8} 项见 artifact`);
+    }
+    // Inventories (devices, emulators, rule catalogs, heavy tools) live in
+    // `items`; without them the model can see a count but not a name it can act on.
+    if (result.items.length) {
+      lines.push('条目：');
+      for (const item of result.items.slice(0, 10)) {
+        lines.push(`- ${item.id}${item.title && item.title !== item.id ? ` · ${item.title}` : ''}${item.source ? ` · ${item.source}` : ''}`);
+      }
+      if (result.items.length > 10) lines.push(`… 其余 ${result.items.length - 10} 条见 artifact`);
+    }
+    lines.push(`复验：${verificationLabel(result.verification)}`);
+  }
+  if (result.gaps.length) {
+    lines.push('缺口：');
+    for (const gap of result.gaps.slice(0, 8)) lines.push(`- ${gap}`);
+  }
+  if (result.artifacts.length) lines.push(`完整结果：\`${result.artifacts[0].path}\``);
+  return truncate(lines.join('\n'), 12000);
+}

@@ -76,7 +76,7 @@ function posterHtml(spec: PosterSpec, variants: PosterVariant[]): string {
   const groups = DEVICES.filter(device => variants.some(variant => variant.device === device));
   return `<!doctype html><html lang="${spec.locale}"><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(spec.title)} · QualLens 宣传海报</title>` +
-    `<style>body{margin:0;background:#eef2fb;color:#182033;font-family:system-ui,-apple-system,'HarmonyOS Sans',sans-serif}` +
+    `<style>body{margin:0;background:#eef2fb;color:#182033;font-family:${escapeHtml(spec.brand.fontFamily)},system-ui,-apple-system,'HarmonyOS Sans',sans-serif}` +
     `main{max-width:1400px;margin:auto;padding:28px}h1{font-size:26px;margin:0 0 6px}p{color:#667085;margin:0 0 20px}` +
     `h2{font-size:18px;margin:28px 0 12px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}` +
     `.card{background:#fff;border:1px solid #dce4f3;border-radius:16px;padding:12px;box-shadow:0 12px 30px rgba(31,48,91,.08)}` +
@@ -93,35 +93,52 @@ function posterHtml(spec: PosterSpec, variants: PosterVariant[]): string {
 function markdown(spec: PosterSpec, variants: PosterVariant[], validation: PosterValidation, findings: Finding[]): string {
   return `# ${spec.title}\n\n${spec.subtitle}\n\n- 设备：${spec.devices.join(' / ')}\n- 主题：${spec.theme}\n` +
     `- 语言：${spec.locale}\n- 页数：${spec.shots.length}\n- 海报：${variants.length} 张\n` +
-    `- 强调色：${spec.brand.accent}\n- Logo：${spec.logo?.file ?? spec.logoLight?.file ?? spec.logoDark?.file ?? 'none'}\n\n` +
+    `- 强调色：${spec.brand.accent}\n- Logo：${spec.logo?.file ?? 'none'}${spec.logoLight ? `（浅色 ${spec.logoLight.file}）` : ''}${spec.logoDark ? `（深色 ${spec.logoDark.file}）` : ''}\n\n` +
     `## 设备分组\n\n${DEVICES.filter(device => validation.perDevice[device]).map(device =>
-      `- ${device}：${validation.perDevice[device]} 张（${MIN_PIXELS[device].width}×${MIN_PIXELS[device].height} 起）`).join('\n')}\n\n` +
+      `- ${device}：${validation.perDevice[device]} 张（深浅合计；${MIN_PIXELS[device].width}×${MIN_PIXELS[device].height} 起）`).join('\n')}\n\n` +
     `## 校验\n\n- 尺寸：${validation.dimensions}\n- 截图格式：${validation.shotFormat}\n- 文案长度：${validation.textLength}\n` +
     `- 文案与设备不重叠：${validation.layout}\n- 对比度：${validation.contrast}\n- 缺口：${validation.missing.join('；') || '无'}\n\n` +
     `## 发现\n\n${findings.length ? findings.map(finding => `- **${finding.ruleId}** ${finding.message}`).join('\n') : '无确定性素材问题。'}\n`;
 }
 
 function checklist(spec: PosterSpec, variants: PosterVariant[], validation: PosterValidation): string {
+  const themes: ('light' | 'dark')[] = spec.theme === 'both' ? ['light', 'dark'] : [spec.theme];
   const rows = DEVICES.filter(device => spec.devices.includes(device)).map(device => {
-    const count = validation.perDevice[device], size = MIN_PIXELS[device];
-    const ok = count >= MIN_PAGES && count <= MAX_PAGES;
-    return `| ${device} | ${size.width}×${size.height} | ${count} | ${ok ? '待上传核对' : '数量不足'} |`;
+    const counts = themes.map(theme => variants.filter(variant => variant.device === device && variant.theme === theme).length);
+    const size = MIN_PIXELS[device];
+    const ok = counts.every(count => count >= MIN_PAGES && count <= MAX_PAGES);
+    // AppGallery counts light and dark separately; showing the total here would
+    // mark 6+6 valid pages as an over-limit series.
+    return `| ${device} | ${size.width}×${size.height} | ${counts.join(' / ')} | ${ok ? '待上传核对' : '数量不足'} |`;
   }).join('\n');
   return `# 上传清单\n\n- 应用：${spec.title}\n- 主题：${spec.theme}（深浅两套各自独立计数，不能跨套混用）\n` +
-    `- 页数：${spec.shots.length}\n- 生成时间见 manifest\n\n| 设备 | 最低分辨率 | 本次张数 | 状态 |\n| --- | --- | --- | --- |\n${rows}\n\n` +
+    `- 页数：${spec.shots.length}\n- 生成时间见 manifest\n\n| 设备 | 最低分辨率 | 本次张数（浅 / 深） | 状态 |\n| --- | --- | --- | --- |\n${rows}\n\n` +
     `## 提交前逐项确认\n\n- [ ] 每设备 3–10 张，且深浅两套不混用\n- [ ] 单张 PNG ≤5MB，尺寸与上表一致\n` +
     `- [ ] 截图内容与应用实际功能一致，不含未实现功能的宣传\n- [ ] 截图中无手机号、证件号、二维码等个人信息\n` +
     `- [ ] 无第三方品牌、竞品界面或非华为机型外观\n- [ ] 文案与截图内容对应，没有裁切或压字\n\n` +
     `> 海报生成不等于商店审核通过；尺寸与数量通过仍需人工核对内容与资质。\n`;
 }
 
+/**
+ * 内嵌截图是 base64 data URI，随机字符里可能恰好出现 “NaN”。只检查 SVG 标记本身，
+ * 否则合法海报会被稳定误判为无效数值。
+ */
+function invalidNumber(svg: string): boolean {
+  return /NaN|undefined/.test(svg.replace(/data:[^;]*;base64,[A-Za-z0-9+/=]+/g, 'data:;base64,'));
+}
 function validate(spec: PosterSpec, variants: PosterVariant[], boxes: Map<string, { copy: { x: number; y: number; width: number; height: number };
   cluster: { x: number; y: number; width: number; height: number }; svg: string }>, findings: Finding[], run: QualityRun): PosterValidation {
   const missing: string[] = [];
   const perDevice = { phone: 0, tablet: 0, pc: 0 } as Record<PosterDevice, number>;
   for (const variant of variants) perDevice[variant.device]++;
-  const pages = spec.shots.filter(shot => shot.theme === 'light').length || spec.shots.length;
+  // A dark-only series is valid: count the larger theme rather than treating
+  // "no light shots" as zero pages. The two themes are still counted
+  // independently for the 3–10 rule.
+  const lightPages = spec.shots.filter(shot => shot.theme === 'light').length;
+  const darkPages = spec.shots.filter(shot => shot.theme === 'dark').length;
+  const pages = Math.max(lightPages, darkPages);
   if (pages < MIN_PAGES) missing.push(`AppGallery 每设备至少 3 张不同内容截图，当前 ${pages} 张`);
+  if (spec.theme === 'both' && !lightPages && darkPages) missing.push('双主题海报缺少浅色截图；请补充 --shots，或改用 --theme dark 生成纯深色系列');
   if (pages > MAX_PAGES) missing.push(`AppGallery 每设备最多 10 张，当前 ${pages} 张；已按前 10 页生成`);
   const unique = new Set(spec.shots.map(shot => shot.contentHash));
   if (unique.size !== spec.shots.length) missing.push('截图存在重复内容；每种设备需要 3–10 张不同页面');
@@ -136,7 +153,7 @@ function validate(spec: PosterSpec, variants: PosterVariant[], boxes: Map<string
       variant.theme === 'light' ? '#EFEDFC' : '#2C2C36') < 4.5) {
       contrastOk = false; missing.push(`${variant.fileName}: 文案与背景对比度低于 4.5:1`);
     }
-    if (!box.svg.startsWith('<svg') || box.svg.includes('NaN') || box.svg.includes('undefined')) {
+    if (!box.svg.startsWith('<svg') || invalidNumber(box.svg)) {
       svgOk = false; missing.push(`${variant.fileName}: SVG 含无效数值`);
     }
     if (variant.width !== CANVAS[variant.device].width || variant.height !== CANVAS[variant.device].height) {
@@ -226,7 +243,8 @@ export async function assets(input: PosterInput): Promise<QualityRun> {
   const root = await fs.realpath(input.projectRoot), startedAt = new Date().toISOString();
   const lightFiles = (input.shots ?? []).slice(0, MAX_PAGES);
   const darkFiles = (input.darkShots ?? []).slice(0, MAX_PAGES);
-  if (darkFiles.length && darkFiles.length !== lightFiles.length)
+  const truncated = (input.shots?.length ?? 0) > MAX_PAGES || (input.darkShots?.length ?? 0) > MAX_PAGES;
+  if (lightFiles.length && darkFiles.length && darkFiles.length !== lightFiles.length)
     throw Error('ASSET_DARK_SHOTS: 深色截图需与浅色截图一一对应');
   const shots: PosterShot[] = [];
   for (const [index, file] of lightFiles.entries()) shots.push(await readShot(root, file, index + 1, 'light', input.signal));
@@ -273,7 +291,9 @@ export async function assets(input: PosterInput): Promise<QualityRun> {
   const boxes = new Map<string, { copy: { x: number; y: number; width: number; height: number };
     cluster: { x: number; y: number; width: number; height: number }; svg: string }>();
   const themes: ('light' | 'dark')[] = theme === 'both' ? ['light', 'dark'] : [theme];
-  const pages = Math.min(lightFiles.length, MAX_PAGES);
+  // A dark-only theme can be generated from dark shots alone. When both sets
+  // exist they are paired above, so the larger count is also the paired count.
+  const pages = Math.min(Math.max(lightFiles.length, darkFiles.length), MAX_PAGES);
   for (const device of devices) for (const colorTheme of themes) for (let page = 1; page <= pages; page++) {
     const id = `${device}-${page}-${colorTheme}`, size = CANVAS[device];
     const rendered = renderPoster(spec, { device, page, theme: colorTheme, id });
@@ -286,6 +306,7 @@ export async function assets(input: PosterInput): Promise<QualityRun> {
   const html = posterHtml(spec, variants);
   const findings: Finding[] = [];
   const validation = validate(spec, variants, boxes, findings, run);
+  if (truncated) validation.missing.push(`截图超过 ${MAX_PAGES} 页，已按前 ${MAX_PAGES} 页生成`);
   run.findings = findings;
   run.missing = validation.missing;
   run.status = validation.missing.length ? 'incomplete' : 'completed';

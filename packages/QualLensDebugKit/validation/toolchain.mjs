@@ -10,7 +10,7 @@ import { contentHash } from '../../contracts/src/index.ts';
 import { randomUUID } from 'node:crypto';
 import * as toolchain from '../../toolchain/src/index.ts';
 import { prepareDeviceTool } from '../../agent-runtime/src/tools/devices.ts';
-import { prepareCrashTool } from '../../agent-runtime/src/tools/crash.ts';
+import { prepareCrashInspectTool } from '../../agent-runtime/src/tools/crash.ts';
 
 const signal = () => new AbortController().signal;
 const projectRoot = path.resolve('packages/QualLensDebugKit');
@@ -208,6 +208,12 @@ test('official crash log reports keep fault-thread frames and project code locat
   assert.deepEqual(toolchain.frameLocation('#03 pc 0000 /system/lib64/libace.z.so', '/project'), {});
   assert.throws(() => toolchain.parseCrashLogReport('not json', '/project'), /CRASH_LOG_JSON/);
   assert.throws(() => toolchain.parseCrashLogReport(JSON.stringify({ logType: 'Bad Type' }), '/project'), /CRASH_LOG_JSON/);
+  const fallback = toolchain.parseCrashLogReport(JSON.stringify({ schemaVersion: '1.0.0', logType: 'js_crash',
+    'key-report': { threads: [{ role: 'fault', frames: [] }] } }), '/project',
+    'Reason: Error\nStacktrace:\n    at anonymous entry (entry/src/main/ets/DemoSession.ets:346:15)\n' +
+    'HybridStack:\n#00 pc 0001 /system/lib64/libark_jsruntime.so\n');
+  assert.deepEqual(fallback.topProjectFrame, { raw: 'at anonymous entry (entry/src/main/ets/DemoSession.ets:346:15)',
+    file: 'entry/src/main/ets/DemoSession.ets', line: 346, column: 15 });
   const stack = toolchain.parseCrashLogReport(JSON.stringify({ schemaVersion: '1.0.0', logType: 'sample_stack',
     source: { kind: 'file', path: 'sample.txt' }, identify: {}, summary: { total: 3 },
     hotspots: [{ count: 2, frame: 'entry/src/main/ets/pages/Index.ets:5' }] }), '/project');
@@ -531,7 +537,9 @@ test('one-click capture installs, captures the first screen and taps each labell
     assert.equal(result.status, 'completed', JSON.stringify(result.missing));
     assert.equal(result.data.files.length, 2);
     assert.ok(result.data.files.every(file => file.file.startsWith('.quallens/captures/')));
-    assert.ok(commands.some(command => command.startsWith('run --skip-build --uninstall')));
+    // 默认复用已安装应用：每次 --uninstall 都会重新触发系统隐私弹窗，抓图永远拿不到干净首屏。
+    assert.ok(commands.some(command => command.startsWith('run --skip-build') && !command.includes('--uninstall')));
+    assert.ok(!commands.some(command => command.startsWith('run --skip-build --uninstall')));
     assert.ok(commands.some(command => command.startsWith('ui click') && command.includes('360 360')),
       'click uses the centre of the dumped bounds');
     assert.ok(commands.filter(command => command.startsWith('ui screenshot')).length === 2);
@@ -580,8 +588,8 @@ test('crash analysis uses the official log --crash JSON and keeps project frame 
   };
   const runner = new ProcessRunner();
   try {
-    const tool = await prepareCrashTool(root, runner, resolver, { identity: 'fixture', tools: {} }, 1, async () => {},
-      async () => ({ status: 'completed', missing: [], evidence: [] }), signal());
+    const tool = await prepareCrashInspectTool(root, resolver, { identity: 'fixture', tools: {} }, 1,
+      async () => {}, signal());
     const result = await tool.handler({ path: 'faultlog.txt' }, signal());
     assert.equal(result.status, 'completed', JSON.stringify(result.missing));
     assert.equal(result.data.report.topProjectFrame.file, 'entry/src/main/ets/pages/Index.ets');

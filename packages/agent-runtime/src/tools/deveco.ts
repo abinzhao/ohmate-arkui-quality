@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { CORE_VERSION, type ToolDescriptor } from '@quallens/contracts';
+import { isTestPath, qualityExcludeMatch, qualityExcludeSummary, readQualityExclude, type QualityExcludeMatch } from '@quallens/core';
 import { devecoArkts, devecoCompat, devecoLint, diagnosticsToFindings,
   type DevecoCheckResult, type ToolchainResolver, type ToolchainSnapshot } from '@quallens/toolchain';
 import type { RegisteredTool } from './toolchain.js';
@@ -46,23 +47,41 @@ export async function prepareDevecoCheckTool(root: string, resolver: ToolchainRe
       files.push(path.relative(root, target).replaceAll('\\', '/'));
     const lintResult = mode !== 'arkts' ? await devecoLint(resolver, snapshot, root, target, runSignal) : undefined;
     const arktsResult = mode !== 'lint' ? await devecoArkts(resolver, snapshot, root, files, runSignal) : undefined;
-    const diagnostics = [...(lintResult?.diagnostics ?? []), ...(arktsResult?.diagnostics ?? [])];
+    const allDiagnostics = [...(lintResult?.diagnostics ?? []), ...(arktsResult?.diagnostics ?? [])];
+    const exclusion = await readQualityExclude(root);
+    // Product checks report what ships: test sources, mocks and generated
+    // fixtures are left out, and the user's optional exclusion file is applied
+    // as a separate filter. Both counts are reported so the exclusion is
+    // visible instead of silent.
+    const configuredMatches: QualityExcludeMatch[] = [];
+    let testRemoved = 0;
+    const diagnostics = allDiagnostics.filter(item => {
+      if (isTestPath(item.file)) { testRemoved += 1; return false; }
+      const match = qualityExcludeMatch(item.file, exclusion.config);
+      if (match) { configuredMatches.push(match); return false; }
+      return true;
+    });
+    const excluded = qualityExcludeSummary(configuredMatches, testRemoved);
     const findings = await diagnosticsToFindings(root, diagnostics, snapshot.tools.cli?.version ?? 'unknown');
     const results = [lintResult, arktsResult].filter((item): item is DevecoCheckResult => Boolean(item));
     const status = results.some(item => item.result.status === 'cancelled') ? 'cancelled' :
       results.some(item => item.result.status !== 'completed') ? 'failed' :
-        results.some(item => item.result.truncated) ? 'incomplete' : 'completed';
+        results.some(item => item.result.truncated) || exclusion.gap ? 'incomplete' : 'completed';
     const failure = results.find(item => item.result.status !== 'completed');
     const failureDetail = failure ? (failure.result.stderr || failure.result.stdout || '').trim()
       .replace(/\s+/g, ' ').slice(0, 300) : '';
-    return { data: { diagnostics, findings, lint: lintResult ? { exitCode: lintResult.result.exitCode,
+    return { data: { diagnostics, findings, excluded, excludedTestFindings: excluded.test,
+      lint: lintResult ? { exitCode: lintResult.result.exitCode,
       status: statusOf(lintResult), truncated: lintResult.result.truncated } : null,
       arkts: arktsResult ? { exitCode: arktsResult.result.exitCode, status: statusOf(arktsResult),
         truncated: arktsResult.result.truncated } : null, toolchainIdentity: snapshot.identity },
       status, exitCode: results.at(-1)?.result.exitCode ?? null,
       truncated: results.some(item => item.result.truncated),
-      missing: failure ? [failureDetail ? `官方静态检查未完整完成：${failureDetail}` :
-        '官方静态检查未完整完成；保留已返回的诊断'] : [] };
+      missing: [
+        ...(failure ? [failureDetail ? `官方静态检查未完整完成：${failureDetail}` :
+          '官方静态检查未完整完成；保留已返回的诊断'] : []),
+        ...(exclusion.gap ? [exclusion.gap] : []),
+      ] };
   } };
 }
 

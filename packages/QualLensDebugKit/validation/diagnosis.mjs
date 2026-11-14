@@ -11,7 +11,8 @@ import { runDiagnosis, DIAGNOSIS_POLICY, DIAGNOSIS_SCHEMA_VERSION } from '../../
 import { executeTask } from '../../core/src/tasks.ts';
 import { crash } from '../../core/src/crash.ts';
 import { parseArguments } from '../../cli/src/arguments.ts';
-import { captureCrash, crashListArguments, parseFaultlogNames } from '../../toolchain/src/index.ts';
+import { captureCrash, crashListArguments, filterHilogWindow, hidumperFaultlogBody, parseBundlePids,
+  parseFaultlogNames, parseFaultlogPid, parseHidumperFaultlogs } from '../../toolchain/src/index.ts';
 
 // 运行器把 cwd 设为仓库根；验证工程固定为唯一 HarmonyOS 工程。
 const project = path.resolve('packages/QualLensDebugKit');
@@ -125,6 +126,10 @@ test('CLI exposes diagnose and the explicit no-model flag', () => {
   const collect = parseArguments(['crash', 'collect', '--device', 'emulator-5554', '--bundle', 'com.example.app']);
   assert.equal(collect.name, 'crash collect');
   assert.equal(collect.options.device, 'emulator-5554');
+  const windowed = parseArguments(['crash', 'collect', '--device', 'emulator-5554', '--bundle', 'com.example.app',
+    '--from', '10m', '--to', '30s']);
+  assert.equal(windowed.options.from, '10m');
+  assert.equal(windowed.options.to, '30s');
 });
 
 
@@ -135,16 +140,23 @@ test('crash capture uses fixed hdc arguments and records faultlog identity', asy
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-crash-capture-'));
   try {
     const calls = [];
+    const now = Math.floor(Date.now() / 1000);
     const runner = { async run(command) {
       calls.push(command.args);
       const args = command.args;
       if (args.includes('ls')) return { status: 'completed', exitCode: 0, stdout: '-rw-r--r-- 1 root root 10 2026-11-12 10:00 jscrash-com.example.app-1.log\n', stderr: '', truncated: false, durationMs: 1 };
       if (args.includes('file')) {
         const local = args[args.length - 1];
-        await fs.writeFile(local, 'PACKAGE_NAME: com.example.app\nReason: TypeError\nError name: TypeError\nError message: Cannot read property x of undefined\nStacktrace:\n    at build (entry/src/main/ets/pages/Index.ets:1:1)\n');
+        await fs.writeFile(local, 'PACKAGE_NAME: com.example.app\nProcess name: com.example.app\nPid: 4321\nReason: TypeError\nError name: TypeError\nError message: Cannot read property x of undefined\nStacktrace:\n    at build (entry/src/main/ets/pages/Index.ets:1:1)\n');
         return { status: 'completed', exitCode: 0, stdout: 'FileTransfer finish, Size:10', stderr: '', truncated: false, durationMs: 1 };
       }
-      if (args.includes('hilog')) return { status: 'completed', exitCode: 0, stdout: 'hilog line', stderr: '', truncated: false, durationMs: 1 };
+      if (args.includes('pidof')) return { status: 'completed', exitCode: 0, stdout: '4321\n', stderr: '', truncated: false, durationMs: 1 };
+      if (args.includes('date')) return { status: 'completed', exitCode: 0, stdout: `${now}\n`, stderr: '', truncated: false, durationMs: 1 };
+      if (args.includes('hilog')) return { status: 'completed', exitCode: 0,
+        stdout: `${now - 30}.000 4321 4321 I C03F05/com.example.app/NAPI: app line\n` +
+          `${now - 700}.000 4321 4321 I C03F05/com.example.app/NAPI: old line\n` +
+          `${now - 20}.000 9999 9999 I C03F05/other.app/NAPI: other line\n`,
+        stderr: '', truncated: false, durationMs: 1 };
       if (args.includes('param')) return { status: 'completed', exitCode: 0, stdout: 'fixture', stderr: '', truncated: false, durationMs: 1 };
       if (args.includes('bm')) return { status: 'completed', exitCode: 0, stdout: 'bundle fixture', stderr: '', truncated: false, durationMs: 1 };
       throw Error('unexpected command ' + args.join(' '));
@@ -154,9 +166,74 @@ test('crash capture uses fixed hdc arguments and records faultlog identity', asy
     assert.equal(manifest.faultlogs.length, 1);
     assert.match(manifest.faultlogs[0].sha256, /^[a-f0-9]{64}$/);
     assert.ok(manifest.hilog);
+    assert.equal(manifest.hilog.lines, 1);
+    assert.equal(manifest.hilog.bundleLines, 1);
+    assert.equal(manifest.hilog.windowSeconds, 600);
+    assert.deepEqual(manifest.hilog.pids, [4321]);
     assert.equal(manifest.deviceFields['const.product.model'], 'fixture');
     assert.ok(await fs.stat(path.join(root, 'capture.json')));
     assert.ok(calls.some(args => args.includes('file') && args.includes('/data/log/faultlog/faultlogger/jscrash-com.example.app-1.log')));
+    assert.ok(calls.some(args => args.includes('hilog') && args.includes('-P') && args.includes('4321') && args.includes('epoch')));
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test('hilog filtering keeps only the app PID and requested look-back window', () => {
+  const now = 1_800_000_000_000;
+  const filtered = filterHilogWindow([
+    '1799999700.000 4321 4321 I C03F05/io.demo/NAPI: inside',
+    '1799999000.000 4321 4321 I C03F05/io.demo/NAPI: outside',
+    '1799999700.000 9999 9999 I C03F05/io.demo/NAPI: other pid',
+    'not a timestamped line',
+  ].join('\n'), { bundleName: 'io.demo', pids: [4321], fromSeconds: 600, toSeconds: 0, nowMs: now });
+  assert.equal(filtered.lines, 1);
+  assert.equal(filtered.bundleLines, 1);
+  assert.equal(filtered.windowSeconds, 600);
+  assert.match(filtered.text, /inside/);
+  assert.ok(!filtered.text.includes('outside'));
+  assert.ok(!filtered.text.includes('other pid'));
+  assert.deepEqual(parseBundlePids('4321 4322\n'), [4321, 4322]);
+  assert.deepEqual(parseBundlePids('error: not found'), []);
+  assert.equal(parseFaultlogPid('Process name: io.demo\nPid: 4321\n', 'io.demo'), 4321);
+  assert.equal(parseFaultlogPid('Process name: other.app\nPid: 4321\n', 'io.demo'), undefined);
+});
+
+test('crash capture falls back to HiviewFaultLogger when the shell cannot list faultlogs', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-hidumper-crash-'));
+  const now = Math.floor(Date.now() / 1000);
+  const record = '01631799087142103843';
+  const name = 'jscrash-io.quallens.quality.validation-20020249-20261113220309873.log';
+  const printed = `-------------------------------[faultlog]-------------------------------\n\n` +
+    `/data/log/faultlog/faultlogger/${name}\n\nGenerated by HiviewDFX@OpenHarmony\n` +
+    'Process name: io.quallens.quality.validation\nPid: 4321\nReason: Error\nStacktrace:\n' +
+    '    at build (entry/src/main/ets/pages/Index.ets:1:1)\n';
+  try {
+    const runner = { async run(command) {
+      const args = command.args;
+      if (args.includes('ls')) return { status: 'completed', exitCode: 0, stdout: 'ls: Permission denied\n', stderr: '', truncated: false, durationMs: 1 };
+      if (args.includes('hidumper') && args.includes('--list')) return { status: 'completed', exitCode: 0,
+        stdout: `2026-11-13 22:03:09        True              JsError              ${record}        io.quallens.quality.validation\n`,
+        stderr: '', truncated: false, durationMs: 1 };
+      if (args.includes('hidumper') && args.includes('--print')) return { status: 'completed', exitCode: 0,
+        stdout: printed, stderr: '', truncated: false, durationMs: 1 };
+      if (args.includes('pidof')) return { status: 'completed', exitCode: 0, stdout: '4321\n', stderr: '', truncated: false, durationMs: 1 };
+      if (args.includes('date')) return { status: 'completed', exitCode: 0, stdout: `${now}\n`, stderr: '', truncated: false, durationMs: 1 };
+      if (args.includes('hilog')) return { status: 'completed', exitCode: 0,
+        stdout: `${now - 5}.000 4321 4321 I C03F05/io.quallens.quality.validation/NAPI: app line\n`,
+        stderr: '', truncated: false, durationMs: 1 };
+      if (args.includes('param')) return { status: 'completed', exitCode: 0, stdout: 'fixture', stderr: '', truncated: false, durationMs: 1 };
+      if (args.includes('bm')) return { status: 'completed', exitCode: 0, stdout: 'bundle fixture', stderr: '', truncated: false, durationMs: 1 };
+      throw Error('unexpected command ' + args.join(' '));
+    } };
+    const manifest = await captureCrash(runner, '/fake/hdc', { device: 'TESTDEVICE123',
+      bundleName: 'io.quallens.quality.validation', outputDir: root, maxFaultLogs: 4, includeHilog: true,
+      signal: new AbortController().signal });
+    assert.equal(manifest.faultlogs.length, 1);
+    assert.equal(manifest.faultlogs[0].name, name);
+    assert.match(manifest.faultlogs[0].header, /^Generated by HiviewDFX/);
+    assert.equal(parseHidumperFaultlogs(`2026-11-13 22:03:09 True JsError ${record} io.quallens.quality.validation`, 'io.quallens.quality.validation', 4)[0].recordId, record);
+    assert.match(hidumperFaultlogBody(printed), /^Generated by HiviewDFX/);
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }

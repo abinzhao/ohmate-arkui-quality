@@ -1,4 +1,5 @@
 import path from 'node:path';
+import fs from 'node:fs/promises';
 import type { ProcessResult } from '../process/runner.js';
 import type { ToolchainResolver, ToolchainSnapshot } from '../discovery/resolver.js';
 
@@ -37,8 +38,23 @@ function framesOf(value: unknown, root: string): CrashFrame[] {
   return value.filter(item => typeof item === 'string').slice(0, 200)
     .map(raw => ({ raw: (raw as string).slice(0, 2048), ...frameLocation(raw as string, root) }));
 }
+/** DevEco CLI can report a JS crash with no `frames`; recover the textual stack it already printed. */
+function rawStackFrames(text: string, root: string): CrashFrame[] {
+  const frames: CrashFrame[] = [];
+  let inStack = false;
+  for (const line of text.split(/\r?\n/)) {
+    if (/^\s*(?:Stacktrace|HybridStack|Fault thread info)\s*[:：]/i.test(line)) { inStack = true; continue; }
+    if (!inStack) continue;
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (!/^(?:#\d+\s|at\s)/i.test(trimmed)) { if (frames.length) break; continue; }
+    frames.push({ raw: trimmed.slice(0, 2048), ...frameLocation(trimmed, root) });
+    if (frames.length >= 200) break;
+  }
+  return frames;
+}
 /** 解析 `devecocli log --crash|--stack --format json`；只保留定位所需字段，原始文本不落模型。 */
-export function parseCrashLogReport(text: string, root: string): CrashLogReport {
+export function parseCrashLogReport(text: string, root: string, rawText?: string): CrashLogReport {
   let value: Record<string, unknown>;
   try { value = JSON.parse(text.replace(/^\uFEFF/, '')) as Record<string, unknown>; } catch { throw Error('CRASH_LOG_JSON'); }
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('CRASH_LOG_JSON');
@@ -51,6 +67,14 @@ export function parseCrashLogReport(text: string, root: string): CrashLogReport 
       ...(typeof thread.name === 'string' ? { name: thread.name.slice(0, 200) } : {}), frames: framesOf(thread.frames, root) };
   }).slice(0, 32) : [];
   const hotspots = Array.isArray(value.hotspots) ? value.hotspots.map(record).slice(0, 40) : [];
+  if (rawText && !threads.some(thread => thread.frames.length)) {
+    const fallback = rawStackFrames(rawText, root);
+    if (fallback.length) {
+      const fault = threads.find(thread => thread.role === 'fault');
+      if (fault) fault.frames = fallback;
+      else threads.push({ role: 'fault', frames: fallback });
+    }
+  }
   const summary = record(value.summary), all = threads.flatMap(thread => thread.frames);
   const topProjectFrame = threads.find(thread => thread.role === 'fault')?.frames.find(frame => frame.file) ??
     all.find(frame => frame.file);
@@ -64,20 +88,23 @@ function jsonSlice(text: string): string {
   return start >= 0 && end > start ? text.slice(start, end + 1) : '';
 }
 async function analyze(resolver: ToolchainResolver, snapshot: ToolchainSnapshot, root: string, args: string[],
-  signal: AbortSignal): Promise<CrashLogResult> {
+  signal: AbortSignal, rawPath?: string): Promise<CrashLogResult> {
   const result = await resolver.cli(snapshot, args, root, signal, { timeoutMs: 120000, outputLimit: 2 * 1024 * 1024 });
   const text = jsonSlice(result.stdout);
   if (!text) return { result, error: result.status === 'completed' ? '官方命令没有返回 JSON' : '官方命令执行未完成' };
-  try { return { result, report: parseCrashLogReport(text, root) }; }
+  try {
+    const rawText = rawPath ? await fs.readFile(rawPath, 'utf8').catch(() => undefined) : undefined;
+    return { result, report: parseCrashLogReport(text, root, rawText) };
+  }
   catch (error) { return { result, error: String(error) }; }
 }
 export function devecoCrashLog(resolver: ToolchainResolver, snapshot: ToolchainSnapshot, root: string,
   target: string, signal: AbortSignal): Promise<CrashLogResult> {
-  return analyze(resolver, snapshot, root, ['log', '--crash', '--path', target, '--format', 'json'], signal);
+  return analyze(resolver, snapshot, root, ['log', '--crash', '--path', target, '--format', 'json'], signal, target);
 }
 export function devecoStackLog(resolver: ToolchainResolver, snapshot: ToolchainSnapshot, root: string,
   target: string, limit: number, signal: AbortSignal): Promise<CrashLogResult> {
   const bounded = Math.max(1, Math.min(100, Math.trunc(limit)));
   return analyze(resolver, snapshot, root,
-    ['log', '--stack', '--path', target, '--format', 'json', '--limit', String(bounded)], signal);
+    ['log', '--stack', '--path', target, '--format', 'json', '--limit', String(bounded)], signal, target);
 }

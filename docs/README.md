@@ -10,7 +10,7 @@
 | [Skill 能力融合](design/skill-fusion.md) | 维护者、评审者 | 精选 HarmonyOS skill 到静态检查、Crash 采集与 AI 诊断的映射和阶段 |
 | [快速开始](quickstart.md) | 评审者 | 10 分钟无设备验证路径与环境边界 |
 | [性能与稳定性](performance.md) | 开发、测试 | 冒烟基准、大工程基准协议、稳定性缺口 |
-| [用户文档](user/README.md) | 最终用户 | IDE 插件、CLI、Debug Kit HAR 操作 |
+| [用户文档](user/README.md) | 最终用户 | IDE 插件、CLI、Debug Kit HAR、DSH 插件操作 |
 | [隐私政策](../PRIVACY.md) | 用户、合规 | 本地数据、模型调用、用户权利 |
 | [数据处理声明](legal/DATA-PROCESSING.md) | 企业评审 | 处理活动、角色、跨境、保留 |
 | [模型许可](legal/MODEL-LICENSE.md) | 用户、合规 | 模型不打包、调用边界、许可责任 |

@@ -2,8 +2,8 @@ import fs from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { contentHash, stableHash, CORE_VERSION, type ToolDescriptor, type Evidence } from '@quallens/contracts';
 import { redact } from '@quallens/core';
-import { ToolchainResolver, parseDeviceList, selectDevice, parseEmulatorList, emulatorArguments,
-  logArguments, type ToolchainSnapshot, type LogOptions, type Capability } from '@quallens/toolchain';
+import { ToolchainResolver, parseDeviceList, selectDevice, parseEmulatorList, emulatorArguments, deviceListArguments,
+  DEVICE_LIST_TIMEOUT_MS, logArguments, type ToolchainSnapshot, type LogOptions, type Capability } from '@quallens/toolchain';
 import type { RegisteredTool } from './toolchain.js';
 
 const number = (minimum: number, maximum: number) => ({ type: 'integer', minimum, maximum });
@@ -60,8 +60,9 @@ export async function prepareDeviceTool(id: string, root: string, resolver: Tool
     const options = args as unknown as LogOptions, command = logArguments(options);
     const caps = await resolver.capability(snapshot, 'log', signal);
     if (options.followSeconds && !caps.flags.includes('--follow')) throw Error('LOG_FOLLOW_UNAVAILABLE');
-    const connected = await resolver.cli(snapshot, ['device', 'list', '--format', 'json'], root, signal);
-    if (connected.status !== 'completed' || connected.truncated) throw Error('DEVICE_LIST_FAILED');
+    const connected = await resolver.cli(snapshot, deviceListArguments(), root, signal, { timeoutMs: DEVICE_LIST_TIMEOUT_MS });
+    if (connected.status !== 'completed' || connected.truncated)
+      throw Error(`DEVICE_LIST_FAILED: ${connected.status}${connected.exitCode === null ? '' : ` / ${connected.exitCode}`}`);
     const device = selectDevice(parseDeviceList(connected.stdout), options.device, true);
     const startedAt = new Date().toISOString();
     const result = await resolver.cli(snapshot, command, root, signal, {

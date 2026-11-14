@@ -4,14 +4,15 @@ import { CORE_VERSION, contentHash, stableHash, type ToolDescriptor, type TextSn
 import { projectContext, readIntegrationFile, redact, executeTask, deepOperations, governanceOperations } from '@quallens/core';
 import { redactValue } from '../providers/decision.js';
 import { ProcessRunner, ToolchainResolver, EnvironmentInstaller, prepareBuild, verifyBuild, executeBuild, fileIdentity, compareVersions,
-  parseDeviceList, discoverLocalDocs, executeLocalDocs, scaffoldPreview, HeavyAnalysis, heavyOperations,
+  parseDeviceList, deviceListArguments, DEVICE_LIST_TIMEOUT_MS, discoverLocalDocs, executeLocalDocs, scaffoldPreview,
+  HeavyAnalysis, heavyOperations,
   type HeavyOperation, type ScaffoldOptions, type Capability, type BuildSelection } from '@quallens/toolchain';
 import { ConfigStore } from '../storage/config.js';
 import { ToolRegistry, type ToolBinding, type ToolHandler } from './registry.js';
 import { SourceReader, sourcePath } from './source.js';
 import { prepareDeviceTool } from './devices.js';
 import { prepareCaptureTool } from './capture.js';
-import { prepareCrashTool } from './crash.js';
+import { prepareCrashInspectTool, prepareCrashTool } from './crash.js';
 import { prepareDeepTool } from './deep.js';
 import { prepareGovernanceTool } from './governance.js';
 import { prepareDevecoCheckTool, prepareDevecoCompatTool } from './deveco.js';
@@ -48,7 +49,7 @@ export class ToolchainService {
     for (const operation of governanceOperations) await this.register(registry, `govern.${operation}`, signal);
     for (const id of ['toolchain.doctor', 'toolchain.environment', 'device.list']) await this.register(registry, id, signal);
     if (this.bundledPlugin) for (const operation of heavyOperations) await this.register(registry, `heavy.${operation}`, signal);
-    for (const id of ['crash.collect', 'emulator.list', 'emulator.start', 'emulator.stop', 'device.logs',
+    for (const id of ['crash.collect', 'crash.inspect', 'emulator.list', 'emulator.start', 'emulator.stop', 'device.logs',
       'localDocs.catalog', 'localDocs.search', 'localDocs.read', 'scaffold.preview',
       'quality.devecoCheck', 'quality.devecoCompat']) {
       try { await this.register(registry, id, signal); }
@@ -176,6 +177,13 @@ export class ToolchainService {
         await resolver.verify(snapshot);
       }, this.analyze, signal);
     }
+    if (id === 'crash.inspect') {
+      const { resolver, config } = await this.resolve(), snapshot = await resolver.discover(signal);
+      return prepareCrashInspectTool(this.root, resolver, snapshot, config.revision, async () => {
+        if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
+        await resolver.verify(snapshot);
+      }, signal);
+    }
     if (id === 'quality.devecoCheck') {
       const { resolver, config } = await this.resolve(), snapshot = await resolver.discover(signal);
       return prepareDevecoCheckTool(this.root, resolver, snapshot, config.revision, async () => {
@@ -224,8 +232,9 @@ export class ToolchainService {
         const { resolver } = await this.resolve(), snapshot = await resolver.discover(signal);
         if (!(await resolver.capability(snapshot, 'device.list', signal)).available) throw Error('DEVICE_CAPABILITY_UNAVAILABLE');
         await resolver.verify(snapshot);
-        const result = await resolver.cli(snapshot, ['device', 'list', '--format', 'json'], this.root, signal);
-        if (result.status !== 'completed' || result.truncated) throw Error('DEVICE_LIST_FAILED');
+        const result = await resolver.cli(snapshot, deviceListArguments(), this.root, signal, { timeoutMs: DEVICE_LIST_TIMEOUT_MS });
+        if (result.status !== 'completed' || result.truncated)
+          throw Error(`DEVICE_LIST_FAILED: ${result.status}${result.exitCode === null ? '' : ` / ${result.exitCode}`}`);
         return { data: { devices: parseDeviceList(result.stdout), toolchainIdentity: snapshot.identity }, exitCode: result.exitCode };
       }
     };

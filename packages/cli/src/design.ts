@@ -4,8 +4,8 @@ import type { QualityRun, TaskReport } from '@quallens/contracts';
 import type { DesignReviewData, DesignDevice } from '@quallens/core';
 import type { CliHost } from './host.js';
 import type { Command } from './arguments.js';
-import { appGalleryPath, copyManagedArtifact } from '@quallens/core';
-import { outcome, type CliIO, type CliResult } from './io.js';
+import { appGalleryPath, assessUiDesignBrief, copyManagedArtifact, uiDesign, validateUiDesignOptions } from '@quallens/core';
+import { outcome, readInput, type CliIO, type CliResult } from './io.js';
 
 function list(value: unknown, limit: number): string[] {
   if (value === undefined) return [];
@@ -31,7 +31,58 @@ async function copy(directory: string, root: string, artifact: DesignReviewData[
   await copyManagedArtifact(root, artifact, target, 32 * 1024 * 1024, signal);
   return target;
 }
+const MAX_DESIGN_INPUT = 2 * 1024 * 1024;
+
+/** Read the `--input` payload as one JSON object. */
+async function designPayload(command: Command, io: CliIO): Promise<Record<string, unknown>> {
+  const file = command.options.input;
+  if (typeof file !== 'string' || !file) throw Error('CLI_ARGUMENT: 需要 --input <file|->');
+  const raw = await readInput(file, io, MAX_DESIGN_INPUT);
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); } catch { throw Error('CLI_ARGUMENT: --input 必须是 JSON'); }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw Error('CLI_ARGUMENT: --input 必须是 JSON 对象');
+  return parsed as Record<string, unknown>;
+}
+
+/**
+ * Render a model-authored UI document with the project design system.
+ *
+ * The model never emits HTML: it names pages, sections and items, and the core
+ * renderer turns that into the preview, the explanation document and the spec.
+ */
+async function designGenerate(command: Command, host: CliHost, io: CliIO): Promise<CliResult> {
+  const payload = await designPayload(command, io);
+  const result = await uiDesign({
+    projectRoot: host.root,
+    spec: payload.spec as never,
+    document: payload.document as never,
+    options: payload.options as never,
+    ...(typeof payload.parentDesignId === 'string' ? { parentDesignId: payload.parentDesignId } : {}),
+    signal: io.signal,
+  });
+  return outcome({
+    designId: result.designId, version: result.version,
+    ...(result.parentDesignId ? { parentDesignId: result.parentDesignId } : {}),
+    title: result.title, summary: result.summary, options: result.options, assumptions: result.assumptions,
+    compliance: result.compliance,
+    pages: result.pages.map(page => ({ id: page.id, title: page.title, pageType: page.pageType,
+      primaryTask: page.primaryTask ?? '', states: page.states ?? [] })),
+    artifactsRoot: result.artifactsRoot, artifacts: result.artifacts,
+  }, 'completed', 'OK', []);
+}
+
+/** Judge whether a free-form design requirement carries enough to render. */
+async function designBrief(command: Command, io: CliIO): Promise<CliResult> {
+  const payload = await designPayload(command, io);
+  const options = validateUiDesignOptions(payload.options);
+  const assessment = assessUiDesignBrief(typeof payload.requirement === 'string' ? payload.requirement : '', options);
+  return outcome({ ...assessment, options }, assessment.complete ? 'completed' : 'incomplete',
+    assessment.complete ? 'OK' : 'INCOMPLETE', assessment.complete ? [] : assessment.missing.map(item => `缺少${item}`));
+}
+
 export async function designCommand(command: Command, host: CliHost, io: CliIO): Promise<CliResult> {
+  if (command.name === 'design generate') return designGenerate(command, host, io);
+  if (command.name === 'design brief') return designBrief(command, io);
   const o = command.options;
   const devices = list(o.devices, 6) as DesignDevice[];
   const args: Record<string, unknown> = {};

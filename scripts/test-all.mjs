@@ -38,6 +38,7 @@ const entries = [
   'skills.mjs',
   'ai-eval.mjs',
   'cli.mjs',
+  'dsh-plugin.mjs',
 ];
 
 if (process.argv.includes('--list')) {

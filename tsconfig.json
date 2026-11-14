@@ -10,5 +10,9 @@
     "noEmit": true
   },
   "include": ["packages/**/*.ts"],
-  "exclude": ["**/node_modules/**", "**/oh_modules/**", "**/build/**", "**/.hvigor/**"]
+  // The DSH client half is a browser bundle built by esbuild (`scripts/build-dsh.mjs`)
+  // against the renderer's own React; this workspace installs no React types, so those
+  // files are checked by `pnpm test:dsh` and by the desktop run instead of by tsc.
+  "exclude": ["**/node_modules/**", "**/oh_modules/**", "**/build/**", "**/.hvigor/**",
+    "packages/dsh-plugin/src/client/**"]
 }

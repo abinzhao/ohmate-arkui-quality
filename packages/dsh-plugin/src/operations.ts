@@ -1,0 +1,12 @@
+/**
+ * Operations whose last result is persisted under `.quallens/dsh/results/`.
+ *
+ * Both halves read this one list: the host's route and the client's cold-start
+ * hydration, so a renamed file cannot make the panel miss an operation.
+ */
+export const RESULT_OPERATIONS = [
+  'status', 'scan', 'diagnose', 'govern', 'deep', 'design_review', 'ui_design', 'appgallery', 'assets', 'device',
+  'heavy', 'check',
+] as const;
+
+export type ResultOperation = (typeof RESULT_OPERATIONS)[number];

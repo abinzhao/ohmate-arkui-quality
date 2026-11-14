@@ -63,8 +63,8 @@ export function fitCopy(value: string, maxWidth: number, maxLines: number, start
   return { lines: wrap(value, Math.max(2, Math.floor(maxWidth / average)), maxLines), size: minSize };
 }
 function textBlock(lines: string[], x: number, y: number, size: number, lineHeight: number, fill: string,
-  weight: number, anchor: 'start' | 'middle'): string {
-  return lines.map((line, index) => `<text x="${x}" y="${y + index * lineHeight}" fill="${xml(fill)}" font-family="${FONT}" ` +
+  weight: number, anchor: 'start' | 'middle', font: string): string {
+  return lines.map((line, index) => `<text x="${x}" y="${y + index * lineHeight}" fill="${xml(fill)}" font-family="${xml(font)}" ` +
     `font-size="${size}" font-weight="${weight}" text-anchor="${anchor}">${xml(line)}</text>`).join('');
 }
 function luminance(hex: string): number {
@@ -78,12 +78,26 @@ export function contrastRatio(a: string, b: string): number {
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 }
 
+function channels(hex: string): [number, number, number] {
+  const value = hex.replace('#', '').slice(0, 6);
+  return [0, 2, 4].map(index => Number.parseInt(value.slice(index, index + 2), 16)) as [number, number, number];
+}
+/** Blend a validated hex color toward another; keeps the poster palette readable. */
+function mixHex(base: string, mix: string, amount: number): string {
+  const a = channels(base), b = channels(mix), t = Math.min(1, Math.max(0, amount));
+  return '#' + a.map((value, index) => Math.round(value * (1 - t) + b[index]! * t)
+    .toString(16).padStart(2, '0')).join('');
+}
 export function posterColors(theme: 'light' | 'dark', brand: PosterSpec['brand']) {
+  // `surface` was previously accepted but ignored; blend it into the existing
+  // store palette instead of replacing the carefully tuned gradient outright.
   return theme === 'light'
-    ? { bg1: '#EFEDFC', bg2: '#FBFAFF', ink: brand.text, sub: '#6B6B7B', body1: '#FCFCFF', body2: '#D8D8E6',
+    ? { bg1: mixHex('#EFEDFC', brand.surface, 0.35), bg2: mixHex('#FBFAFF', brand.surface, 0.2),
+        ink: brand.text, sub: '#6B6B7B', body1: '#FCFCFF', body2: '#D8D8E6',
         edge: '#FFFFFF', screen: '#0A0A10', key: '#C6C6D4', shadow: 0.22, veil: 0.16, glow: 76 }
-    : { bg1: '#2C2C36', bg2: '#111116', ink: '#FFFFFF', sub: '#A8A8BC', body1: '#2E2E39', body2: '#14141B',
-        edge: '#7C7C96', screen: '#05050A', key: '#2A2A36', shadow: 0.5, veil: 0.27, glow: 84 };
+    : { bg1: mixHex('#2C2C36', brand.surface, 0.12), bg2: '#111116', ink: '#FFFFFF', sub: '#A8A8BC',
+        body1: '#2E2E39', body2: '#14141B', edge: '#7C7C96', screen: '#05050A', key: '#2A2A36',
+        shadow: 0.5, veil: 0.27, glow: 84 };
 }
 
 interface Layout {
@@ -164,30 +178,35 @@ export function renderPoster(spec: PosterSpec, variant: { device: PosterDevice; 
   const copyBottom = subY + (subFit.lines.length - 1) * subLine + subFit.size * 0.3;
   const copy: Box = { x: layout.anchor === 'middle' ? layout.copyX - layout.copyWidth / 2 : layout.copyX,
     y: titleY - titleFit.size, width: layout.copyWidth, height: copyBottom - (titleY - titleFit.size) };
-  const title = textBlock(titleFit.lines, layout.copyX, titleY, titleFit.size, titleLine, colors.ink, 800, layout.anchor);
-  const subtitle = textBlock(subFit.lines, layout.copyX, subY, subFit.size, subLine, colors.sub, 400, layout.anchor);
+  const font = spec.brand.fontFamily?.trim() || FONT;
+  const title = textBlock(titleFit.lines, layout.copyX, titleY, titleFit.size, titleLine, colors.ink, 800, layout.anchor, font);
+  const subtitle = textBlock(subFit.lines, layout.copyX, subY, subFit.size, subLine, colors.sub, 400, layout.anchor, font);
   const label = spec.locale === 'en' ? 'AppGallery · HarmonyOS' : 'HarmonyOS 应用市场';
-  const logo = spec.logo?.dataUri ?? spec.logoLight?.dataUri ?? spec.logoDark?.dataUri;
+  // The theme-specific logo wins; a shared logo is the fallback.
+  const logo = variant.theme === 'dark'
+    ? spec.logoDark?.dataUri ?? spec.logo?.dataUri ?? spec.logoLight?.dataUri
+    : spec.logoLight?.dataUri ?? spec.logo?.dataUri ?? spec.logoDark?.dataUri;
   const logoMarkup = logo
     ? `<image href="${logo}" x="${layout.safe}" y="${layout.safe - 28}" width="180" height="56" preserveAspectRatio="xMinYMid meet"/>`
     : `<circle cx="${layout.safe + 10}" cy="${layout.safe}" r="10" fill="${spec.brand.accent}"/>` +
-      `<text x="${layout.safe + 30}" y="${layout.safe + 8}" fill="${colors.sub}" font-family="${FONT}" font-size="20" ` +
+      `<text x="${layout.safe + 30}" y="${layout.safe + 8}" fill="${colors.sub}" font-family="${xml(font)}" font-size="20" ` +
       `letter-spacing="3">${xml(label)}</text>`;
   const ctaHeight = Math.round(56 * spec.fontScale);
   const cta = spec.cta && !layout.landscape
     ? `<rect x="${layout.copyX - 190}" y="${Math.min(copyBottom + 40, geometry.box.y - ctaHeight - 24)}" width="380" ` +
       `height="${ctaHeight}" rx="${ctaHeight / 2}" fill="${spec.brand.accent}"/>` +
       `<text x="${layout.copyX}" y="${Math.min(copyBottom + 40, geometry.box.y - ctaHeight - 24) + ctaHeight * 0.63}" ` +
-      `fill="#FFFFFF" font-family="${FONT}" font-size="${Math.round(24 * spec.fontScale)}" font-weight="700" text-anchor="middle">` +
+      `fill="#FFFFFF" font-family="${xml(font)}" font-size="${Math.round(24 * spec.fontScale)}" font-weight="700" text-anchor="middle">` +
       `${xml(spec.cta)}</text>`
     : '';
   const annotation = spec.annotations[variant.page - 1];
   const note = annotation && !layout.landscape
     ? `<rect x="${layout.copyX - 120}" y="${geometry.box.y - 74}" width="240" height="44" rx="22" fill="${spec.brand.accent}"/>` +
-      `<text x="${layout.copyX}" y="${geometry.box.y - 44}" fill="#FFFFFF" font-family="${FONT}" font-size="22" ` +
+      `<text x="${layout.copyX}" y="${geometry.box.y - 44}" fill="#FFFFFF" font-family="${xml(font)}" font-size="22" ` +
       `font-weight="600" text-anchor="middle">${xml(annotation.slice(0, 12))}</text>`
     : '';
-  const footer = `${spec.locale === 'en' ? 'Page' : '第'} ${variant.page} / ${spec.shots.length} · ` +
+  const themePages = spec.shots.filter(item => item.theme === variant.theme).length || spec.shots.length;
+  const footer = `${spec.locale === 'en' ? 'Page' : '第'} ${variant.page} / ${themePages} · ` +
     `${size.width} × ${size.height}`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size.width}" height="${size.height}" ` +
     `viewBox="0 0 ${size.width} ${size.height}" role="img" aria-label="${xml(spec.title)}">` +
@@ -206,7 +225,7 @@ export function renderPoster(spec: PosterSpec, variant: { device: PosterDevice; 
     logoMarkup + title + subtitle + cta + note +
     deviceMarkup(`${variant.id}-back`, variant.device, back, geometry.back, variant.theme, spec.brand.accent, colors.veil) +
     deviceMarkup(`${variant.id}-front`, variant.device, shot, geometry.front, variant.theme, spec.brand.accent, 0) +
-    `<text x="${layout.safe}" y="${size.height - 40}" fill="${colors.sub}" font-family="${FONT}" font-size="18" letter-spacing="2">` +
+    `<text x="${layout.safe}" y="${size.height - 40}" fill="${colors.sub}" font-family="${xml(font)}" font-size="18" letter-spacing="2">` +
     `${xml(footer)}</text>` +
     `</svg>`;
   return { svg, copy, cluster: geometry.box };

@@ -14,6 +14,10 @@ export interface ProcessResult {
 export function commandEnvironment(source: NodeJS.ProcessEnv = process.env,
                                    platform: HostPlatform = process.platform): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
+  // ELECTRON_RUN_AS_NODE keeps a probe of process.execPath (the DSH host binary) running as Node
+  // instead of launching the GUI; it carries no credential or code-injection surface.
+  if (envValue(source, 'ELECTRON_RUN_AS_NODE', platform) !== undefined)
+    env.ELECTRON_RUN_AS_NODE = envValue(source, 'ELECTRON_RUN_AS_NODE', platform);
   for (const key of ['PATH', 'HOME', 'USERPROFILE', 'USER', 'LOGNAME', 'SHELL', 'ZDOTDIR', 'XDG_CONFIG_HOME',
     'NVM_DIR', 'FNM_DIR', 'VOLTA_HOME', 'ASDF_DIR', 'PNPM_HOME', 'HOMEBREW_PREFIX',
     'TMPDIR', 'TMP', 'TEMP', 'LANG', 'LC_ALL', 'SystemRoot',

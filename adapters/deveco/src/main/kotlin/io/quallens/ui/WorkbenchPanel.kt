@@ -23,7 +23,8 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         controller::openDiagnostics, controller::installCliLatest, controller::dismissCliNotice, controller::switchToManagedCli,
         controller::recheckCli)
     val checkForm = CheckFormPanel(controller::startCheck, ::back)
-    val appGalleryForm = AppGalleryFormPanel(controller::startAppGallery, ::back, controller.projectPath)
+    val appGalleryForm = AppGalleryFormPanel(controller::startAppGallery, ::back, controller.projectPath,
+        controller::captureScreenshots)
     val appGalleryRunning = RunProgressPanel("appgallery", controller::stopCurrent, ::back)
     val appGalleryResult = AppGalleryResultPanel(controller::openFinding, controller::exportReport,
         controller::openAppGalleryForm, controller::showFullReport, ::back, controller::openAssetsFormFromAppGallery)

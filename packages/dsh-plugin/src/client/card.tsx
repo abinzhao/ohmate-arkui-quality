@@ -1,0 +1,337 @@
+/**
+ * One compact card per QualLens tool call, drawn in DSH's own card language.
+ *
+ * The card reads the bounded `presentationMeta` payload persisted with the tool
+ * result and records it in the session store so the right-sidebar panel can show
+ * the same facts. When a deployment has no payload it falls back to the rendered
+ * text, so a row never renders empty.
+ */
+import { createElement, useEffect, useState, type ReactNode } from 'react';
+import { recordResult, type CardMeta } from './store.js';
+import { ensureStyles } from './styles.js';
+import { getPluginContext, resolveSessionId, useTranslate } from './runtime.js';
+import { Block, Card, CardHead, Chip, Dot, Line, Note, PathLink, ROOT, StatusPill } from './ui.js';
+import type { LocaleKey } from './locale.js';
+
+function isCard(value: unknown): value is CardMeta {
+  return typeof value === 'object' && value !== null && (value as CardMeta).v === 1 && typeof (value as CardMeta).op === 'string';
+}
+
+function textOf(block: any): string {
+  const content = Array.isArray(block?.content) ? block.content : [];
+  return content.filter((item: any) => item && item.type === 'text' && typeof item.text === 'string')
+    .map((item: any) => item.text).join('\n').trim();
+}
+
+const severityTone = (severity: string): 'ok' | 'warn' | 'err' =>
+  severity === 'high' ? 'err' : severity === 'medium' ? 'warn' : 'ok';
+
+function countChips(meta: CardMeta, t: (key: LocaleKey) => string): ReactNode {
+  const counts = meta.counts ?? {};
+  const rows: ReactNode[] = [];
+  const add = (key: string, label: string) => {
+    const value = counts[key];
+    if (typeof value === 'number' && value > 0) rows.push(createElement(Chip, { key }, `${label} ${value}`));
+  };
+  add('findings', t('card.findings'));
+  add('high', t('severity.high'));
+  add('medium', t('severity.medium'));
+  add('low', t('severity.low'));
+  add('gaps', t('card.gaps'));
+  add('excludedTest', t('card.excludedTest'));
+  add('excludedConfigured', t('card.excludedConfigured'));
+  add('missing', t('assets.missing'));
+  add('threads', t('device.threads'));
+  add('variants', t('assets.variants'));
+  add('outputs', t('assets.exported'));
+  if (!rows.length) return null;
+  return createElement('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } }, ...rows);
+}
+
+function findings(meta: CardMeta, t: (key: LocaleKey) => string): ReactNode {
+  const rows = meta.findings ?? [];
+  if (!rows.length) return null;
+  return createElement(Block, { title: t('card.findings'), aside: rows.length },
+    ...rows.map((finding, index) => {
+      const location = finding.line ? `${finding.file}:${finding.line}` : finding.file;
+      return createElement(Line, { key: `${finding.ruleId}-${index}`, mark: createElement(Dot, { tone: severityTone(finding.severity) }) },
+        createElement('div', { style: { display: 'flex', gap: 6, alignItems: 'baseline', minWidth: 0 } },
+          createElement('span', { className: 'ql-mono ql-truncate', title: location }, location),
+          createElement('span', { className: 'ql-sub ql-mono ql-truncate' }, finding.ruleId),
+          finding.fixCapability === 'safe-local'
+            ? createElement('span', { className: 'ql-chip ql-chip-on' }, t('card.safeLocal')) : null),
+        createElement('div', { className: 'ql-meta ql-wrap' }, finding.message));
+    }));
+}
+
+function designExtras(meta: CardMeta, t: (key: LocaleKey) => string): ReactNode {
+  const design = meta.design;
+  if (!design) return null;
+  const rows: ReactNode[] = [];
+  if (design.colors.length) {
+    rows.push(createElement('div', { key: 'colors', style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+      ...design.colors.slice(0, 8).map((color, index) => createElement('span', {
+        key: index, className: 'ql-swatch', title: color.value ?? color.role,
+      },
+      createElement('span', {
+        className: 'ql-swatch-dot',
+        style: color.value ? { background: color.value } : { background: 'transparent', opacity: 0.4 },
+      }),
+      color.role))));
+  }
+  if (design.groups.length) {
+    rows.push(createElement(Block, { key: 'groups', title: t('design.groups'), aside: design.groups.length },
+      ...design.groups.slice(0, 5).map(group => createElement(Line, {
+        key: group.id, mark: createElement(Dot, { tone: severityTone(group.severity) }),
+      },
+      createElement('div', { className: 'ql-meta ql-truncate' }, group.title),
+      createElement('div', { className: 'ql-sub' }, `${group.severity} · ${group.count}`)))));
+  }
+  return rows.length ? createElement('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 } }, ...rows) : null;
+}
+
+function assetExtras(meta: CardMeta, t: (key: LocaleKey) => string): ReactNode {
+  const block = meta.assets;
+  if (!block) return null;
+  const rows: ReactNode[] = [];
+  if (block.variants.length) {
+    rows.push(createElement('div', { key: 'v', style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+      ...block.variants.slice(0, 8).map((variant, index) =>
+        createElement(Chip, { key: index, title: variant.path ?? '' }, `${variant.device ?? '?'} · ${variant.theme ?? '?'}`))));
+  }
+  if (block.validation.missing.length) {
+    rows.push(createElement(Block, { key: 'm', title: t('assets.missing'), aside: block.validation.missing.length },
+      ...block.validation.missing.slice(0, 4).map((item, index) =>
+        createElement('div', { key: index, className: 'ql-meta ql-wrap' }, item))));
+  }
+  return rows.length ? createElement('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 } }, ...rows) : null;
+}
+
+function deviceExtras(meta: CardMeta, t: (key: LocaleKey) => string): ReactNode {
+  const block = meta.device;
+  if (!block) return null;
+  const facts: string[] = [];
+  if (block.action) facts.push(`${t('op.device')} ${block.action}`);
+  if (block.name) facts.push(block.name);
+  if (block.statusAfter) facts.push(`${t('device.statusAfter')} ${block.statusAfter}`);
+  if (typeof block.lines === 'number' && block.lines > 0) facts.push(`${t('device.logLines')} ${block.lines}`);
+  if (typeof block.threads === 'number' && block.threads > 0) facts.push(`${t('device.threads')} ${block.threads}`);
+  if (typeof block.hilogLines === 'number') facts.push(`${t('device.hilogLines')} ${block.hilogLines}`);
+  if (typeof block.hilogBundleLines === 'number') facts.push(`${t('device.hilogBundleLines')} ${block.hilogBundleLines}`);
+  if (typeof block.hilogWindowSeconds === 'number') facts.push(`${t('device.hilogWindow')} ${block.hilogWindowSeconds}s`);
+  if (block.hilogTruncated) facts.push(t('device.hilogTruncated'));
+  if (typeof block.hilogLines === 'number' && block.hilogLines > 0 && typeof block.hilogBundleLines === 'number') {
+    facts.push(block.hilogLines === block.hilogBundleLines ? t('device.hilogOnlyApp') : t('device.hilogMixed'));
+  }
+  if (!facts.length && !block.items.length && !block.faultlog) return null;
+  return createElement('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 } },
+    facts.length ? createElement('div', { className: 'ql-sub' }, facts.join(' · ')) : null,
+    block.faultlog ? createElement('span', { className: 'ql-mono ql-wrap' }, block.faultlog) : null,
+    block.items.length
+      ? createElement(Block, { title: block.action === 'capture' ? t('device.captures') : t('device.devices'), aside: block.items.length },
+        ...block.items.slice(0, 6).map(item => createElement(Line, { key: item.id },
+          createElement('div', { style: { display: 'flex', gap: 8, alignItems: 'baseline', minWidth: 0 } },
+            createElement('span', { className: 'ql-mono ql-truncate' }, item.id),
+            createElement('span', { className: 'ql-meta ql-truncate' }, item.title)))))
+      : null);
+}
+
+function uiExtras(meta: CardMeta, t: (key: LocaleKey) => string): ReactNode {
+  const ui = meta.ui;
+  if (!ui) return null;
+  return createElement('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 } },
+    createElement('div', { className: 'ql-sub' },
+      `${t('ui.version')} ${ui.version} · ${ui.devices.join('+') || 'phone'} · ${t('ui.pages')} ${ui.pageCount}`),
+    ui.pages.length
+      ? createElement(Block, { title: t('ui.pages'), aside: ui.pageCount },
+        ...ui.pages.slice(0, 5).map(page => createElement(Line, { key: page.title },
+          createElement('span', { className: 'ql-meta ql-truncate' }, page.title),
+          createElement('span', { className: 'ql-sub ql-mono' }, page.pageType))))
+      : null,
+    ui.assumptions.length
+      ? createElement(Block, { title: t('ui.assumptions') },
+        ...ui.assumptions.slice(0, 3).map((item, index) =>
+          createElement('div', { key: `assumption-${index}`, className: 'ql-meta ql-wrap' }, item)))
+      : null);
+}
+
+function excludedLine(meta: CardMeta, t: (key: LocaleKey) => string): ReactNode {
+  const block = meta.excluded;
+  if (!block || (!block.test && !block.configured)) return null;
+  return createElement('div', { className: 'ql-sub ql-wrap' },
+    fill(t('card.excludedSummary'), { n: block.test + block.configured, test: block.test, configured: block.configured }));
+}
+
+function excludedExtras(meta: CardMeta, t: (key: LocaleKey) => string): ReactNode {
+  const block = meta.excluded;
+  if (!block || (!block.test && !block.configured)) return null;
+  return createElement(Block, { title: t('card.excluded'), aside: block.test + block.configured },
+    createElement('div', { className: 'ql-meta ql-wrap' },
+      `${t('card.excludedTest')} ${block.test} · ${t('card.excludedConfigured')} ${block.configured}`),
+    ...block.reasons.slice(0, 6).map((item, index) => createElement('div', {
+      key: `${item.pattern}-${index}`, className: 'ql-meta ql-wrap',
+    }, `${item.reason} · ${item.pattern} · ${item.count}`)));
+}
+
+function extras(meta: CardMeta, t: (key: LocaleKey) => string): ReactNode {
+  const details = meta.details ?? {};
+  const parts: string[] = [];
+  if (typeof details.limitation === 'string' && details.limitation.trim()) parts.push(details.limitation);
+  if (typeof details.review === 'string' && details.review.trim()) parts.push(`${t('appgallery.review')} ${details.review}`);
+  if (typeof details.logType === 'string' && details.logType.trim()) parts.push(`${t('device.faultlog')} ${details.logType}`);
+  if (!parts.length) return null;
+  return createElement(Note, null, parts.join(' · '));
+}
+
+/** Fill `{name}` placeholders in one localized line. */
+function fill(template: string, vars: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (_, key: string) => String(vars[key] ?? ''));
+}
+
+/**
+ * The one sentence a reader needs: what happened, with the number that matters.
+ * It is derived from the recorded facts, never from a claim of its own.
+ */
+function headline(meta: CardMeta, t: (key: LocaleKey) => string): string {
+  const counts = meta.counts ?? {};
+  const gaps = (meta.gaps ?? []).length;
+  if (meta.status === 'requiresApproval') return t('card.headlinePending');
+  if (meta.status === 'failed') return t('card.headlineFailed');
+  // A capability that produces something says what it produced; only the
+  // checking capabilities talk about problems.
+  if (meta.ui) {
+    return fill(t('card.headlineDesign'), { v: meta.ui.version, pages: meta.ui.pageCount, devices: meta.ui.devices.length });
+  }
+  if (meta.op === 'device' && meta.device?.action === 'capture')
+    return fill(t('card.headlineCapture'), { n: counts.images ?? counts.total ?? 0 });
+  if (meta.op === 'device' && (counts.total ?? 0) > 0) return fill(t('card.headlineDevices'), { n: counts.total ?? 0 });
+  if (meta.op === 'assets' && (counts.variants ?? 0) > 0) return fill(t('card.headlineAssets'), { n: counts.variants ?? 0 });
+  if (meta.op === 'status') return t('card.headlineStatus');
+  if (meta.op === 'query' && (meta.items ?? []).length) return fill(t('card.headlineDocs'), { n: (meta.items ?? []).length });
+  const issues = counts.findings ?? counts.total ?? 0;
+  if (issues > 0) {
+    const high = counts.high ?? 0;
+    return high > 0
+      ? fill(t('card.headlineFindings'), { n: issues, high })
+      : fill(t('card.headlineFindingsHigh'), { n: issues });
+  }
+  if (gaps > 0) return fill(t('card.headlineGaps'), { n: gaps });
+  return t('card.headlineClean');
+}
+
+/** Two to three tiles: the numbers this capability is actually about. */
+function metrics(meta: CardMeta, t: (key: LocaleKey) => string): { label: string; value: string }[] {
+  const counts = meta.counts ?? {};
+  const ui = meta.ui;
+  if (ui) {
+    return [
+      { label: t('card.metricPages'), value: String(ui.pageCount) },
+      { label: t('card.metricDevices'), value: String(ui.devices.length) },
+      { label: t('card.metricGaps'), value: String(ui.gaps) },
+    ];
+  }
+  const rows: { label: string; value: string }[] = [];
+  const add = (label: string, value: number | undefined): void => {
+    if (typeof value === 'number' && value > 0) rows.push({ label, value: String(value) });
+  };
+  add(t('card.metricIssues'), counts.findings);
+  add(t('card.metricHigh'), counts.high);
+  add(t('card.metricGaps'), (meta.gaps ?? []).length);
+  add(t('card.metricChecks'), counts.checks);
+  add(t('card.metricLines'), counts.lines);
+  add(t('card.metricScreenshots'), counts.images);
+  add(t('card.metricVariants'), counts.variants);
+  add(t('card.metricArtifacts'), (meta.artifacts ?? []).length);
+  return rows.slice(0, 3);
+}
+
+/** Up to three short points: the findings or gaps a reader should see first. */
+function points(meta: CardMeta): string[] {
+  const findings = (meta.findings ?? []).slice(0, 3).map(finding =>
+    `${finding.ruleId} · ${finding.file}${finding.line ? `:${finding.line}` : ''}`);
+  if (findings.length) return findings;
+  return (meta.gaps ?? []).slice(0, 3);
+}
+
+/** The tool-call card registered for every QualLens tool. */
+export function QualLensCard(props: any): ReactNode {
+  const t = useTranslate();
+  const phase = props?.phase;
+  const block = props?.block ?? {};
+  const meta = isCard(block.meta) ? block.meta : undefined;
+  const sessionId = resolveSessionId(props, getPluginContext());
+  const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => { ensureStyles(); }, []);
+  useEffect(() => { if (meta) recordResult(sessionId, meta); }, [meta, sessionId]);
+
+  if (phase === 'preparing' || phase === 'start') {
+    const label = meta ? t(`op.${meta.op}` as LocaleKey) : 'QualLens';
+    return createElement('div', { className: ROOT, style: { padding: '2px 0' } },
+      createElement(Card, null,
+        createElement(CardHead, {
+          title: `QualLens · ${label}`,
+          children: createElement('span', { className: 'ql-pill ql-pill-info' },
+            phase === 'preparing' ? t('status.preparing') : t('status.running')),
+        })));
+  }
+  if (!meta) {
+    const text = textOf(block);
+    return createElement('div', { className: ROOT, style: { padding: '2px 0' } },
+      createElement(Card, null,
+        createElement(CardHead, { title: 'QualLens' }),
+        createElement('div', { className: 'ql-meta ql-wrap', style: { whiteSpace: 'pre-wrap' } },
+          text || t('card.noResult'))));
+  }
+  // v2: the conclusion and its numbers are always visible; the evidence stays
+  // one click away, so five QualLens calls still read as five short rows.
+  const tiles = metrics(meta, t);
+  const bullets = points(meta);
+  return createElement('div', { className: ROOT, style: { padding: '2px 0' } },
+    createElement(Card, null,
+      createElement('div', { className: 'ql-card-hd' },
+        createElement('span', { className: 'ql-card-title' }, `QualLens · ${t(`op.${meta.op}` as LocaleKey)}`),
+        createElement(StatusPill, { status: meta.status, label: t(`status.${meta.status}` as LocaleKey) }),
+        createElement('span', { className: 'ql-card-meta ql-truncate' },
+          [meta.project?.product, meta.truncated ? t('card.truncated') : undefined].filter(Boolean).join(' · '))),
+      createElement('div', { className: 'ql-card-headline' }, headline(meta, t)),
+      excludedLine(meta, t),
+      tiles.length
+        ? createElement('div', { className: 'ql-metrics' },
+          ...tiles.map(tile => createElement('div', { key: tile.label, className: 'ql-metric' },
+            createElement('span', { className: 'ql-metric-value' }, tile.value),
+            createElement('span', { className: 'ql-metric-label' }, tile.label))))
+        : null,
+      bullets.length
+        ? createElement('div', { className: 'ql-bullets' },
+          ...bullets.map((line, index) => createElement('div', { key: `point-${index}`, className: 'ql-bullet ql-truncate', title: line }, line)))
+        : null,
+      createElement('button', {
+        type: 'button', className: 'ql-card-toggle ql-details-toggle',
+        'aria-expanded': expanded,
+        title: expanded ? t('card.collapse') : t('card.details'),
+        onClick: () => { setExpanded(value => !value); },
+      },
+      createElement('span', { className: `ql-chevron${expanded ? ' ql-chevron-open' : ''}` }, '›'),
+      createElement('span', null, expanded ? t('card.collapse') : t('card.details'))),
+      expanded ? createElement('div', { style: { display: 'contents' } },
+      countChips(meta, t),
+      excludedExtras(meta, t),
+      findings(meta, t),
+      designExtras(meta, t),
+      uiExtras(meta, t),
+      assetExtras(meta, t),
+      deviceExtras(meta, t),
+      (meta.gaps ?? []).length
+        ? createElement(Block, { title: t('card.gaps'), aside: meta.gaps.length },
+          ...meta.gaps.slice(0, 4).map((gap, index) => createElement('div', { key: index, className: 'ql-meta ql-wrap' }, gap)))
+        : null,
+      extras(meta, t),
+      (meta.artifacts ?? []).length
+        ? createElement(Block, { title: t('card.artifacts') },
+          ...meta.artifacts.map(artifact => createElement(PathLink, {
+            key: artifact.path, path: artifact.path, mono: true,
+            onOpen: path => { try { props?.openFile?.(path); } catch { /* host may lack a preview */ } },
+          })))
+        : null) : null));
+}

@@ -1,0 +1,149 @@
+# DeepSeek Harness 插件
+
+QualLens 提供一个可选的 DeepSeek Harness（DSH）组合包，把确定性 HarmonyOS/ArkTS/ArkUI 检查暴露为模型工具，并附带 `quallens-harmonyos` 技能用于路由和证据解释。
+
+## 产物
+
+- npm 包名：`@quallens/dsh-plugin`
+- 本地 TGZ：`dist/dsh/quallens-dsh-plugin-0.2.0.tgz`
+- 默认发行三件套不包含该文件；它是可选第四类产物。
+
+## 构建
+
+```sh
+pnpm build:dsh
+```
+
+该命令先构建 `build/node` 的 CLI 运行资源，再生成 `dist/dsh/quallens-dsh-plugin-0.2.0.tgz`。插件包内置 `quallens.mjs`、知识索引和重型分析资源，不要求全局安装 `quallens`。
+
+## 安装
+
+在 DSH Desktop 的 **插件** 页面选择“从文件安装”，或使用 DSH CLI：
+
+```sh
+dsh plugin --profile desktop add ./dist/dsh/quallens-dsh-plugin-0.2.0.tgz
+```
+
+安装后重启或重载插件。可用 `dsh --profile desktop --dump-config` 检查 `@quallens/dsh-plugin/service`、`/tools`、`/skill` 三行；`quallens-client` 行（裸包名 `@quallens/dsh-plugin`）负责把 `./client` 提供给 Web 渲染器，缺这一行时工具卡片和右侧栏面板都不会出现。
+
+## 工具
+
+| 工具 | 作用 |
+|---|---|
+| `quallens_status` | 读取 QualLens CLI 版本和当前 HarmonyOS 工程上下文（产品、模块、SDK） |
+| `quallens_scan` | 扫描当前产品或一个工程内文件，返回有界 findings、coverage、gaps 和结果文件 |
+| `quallens_diagnose` | 统一诊断（compact），可追加变更影响、崩溃日志和 Heap/Trace/Freeze/FD |
+| `quallens_govern` | 八类治理：impact/tests/privacy/size/dependencies/accessibility/lifecycle/power |
+| `quallens_deep` | 深度分析：sourcemap/freeze/fd/heap/trace |
+| `quallens_query` | 检索/读取内置 HarmonyOS 文档与故障规则，返回来源哈希 |
+| `quallens_design_review` | H7 设计审阅：页面、组件、主题配色、无障碍启发式；产物留在受管目录 |
+| `quallens_ui_design` | 用项目内置设计系统把结构化 UI 文档渲染成 HTML、说明文档与规格 JSON |
+| `quallens_appgallery` | 上架预检与规则查询（`check`/`rules`/`rule`），不启用模型复核 |
+| `quallens_assets` | 设备海报生成（`poster`）与海报校验（`validate`）；默认先 `quallens_device` 的 `capture` 抓图，再把返回的 `files` 作为 `shots` |
+| `quallens_device` | 设备/模拟器列举、工程内崩溃日志分析（`crash_analyze`）、抓图（`capture`：首屏 + 每个 label 一页）与设备操作（`emulator_start`/`emulator_stop`/`logs`/`crash_collect`） |
+| `quallens_heavy` | 本地重型分析：`status`/`heap`/`compare`/`native`/`hilog`/`rawheap`/`native_stacks`/`symbolize`/`match_so` |
+| `quallens_check` | 官方 DevEco Code Linter / ArkTS 检查（`official`）与 API 兼容性定位（`compat`） |
+
+## 抓图后生成素材
+
+生成海报不再要求用户先提供截图。默认顺序是：
+
+1. 调 `quallens_device`，`action="capture"`，可选 `device`，用 `labels` 指定页面入口；首屏自动抓一张，每个 label 再抓一张。抓图需要 DSH 审批并在真实 PTY 中执行。
+2. 把返回的 `files`（工程内相对路径）作为 `shots` 调 `quallens_assets` 的 `poster`；同一组 labels 可作为 `annotations`。
+3. 少于 3 张时仍生成，但结果会明确给出页数缺口；建议用 2–3 个页面入口补足，而不是让用户手写截图路径。
+
+只有用户明确给出已有截图路径时，才跳过抓图直接传 `shots`。
+
+上架预检也支持同样的抓图入口：上架页的“抓图并预检”会先调 `quallens_device` 的 `capture`，再把返回的 `files` 作为 `screenshots` 调 `quallens_appgallery` 的 `check`。系统隐私/权限弹窗不在应用可访问树里，若抓图返回启动崩溃/未完成/空白屏，先让用户在设备上手动同意，再用 `--no-launch` 重试。抓图默认复用已安装的应用，面板的“重新安装”开关（对应工具的 `reinstall`）关闭时不会卸载，卸载会清掉已同意的隐私状态。
+
+## 工具卡片
+
+插件同时提供浏览器端 `./client`（`dsh.client`，`platform: web`），为每个 `quallens_*` 工具注册紧凑卡片：状态徽章、计数、Top findings、缺口、产物链接，以及设计审阅的配色/问题组、素材的变体与校验、设备的终态与日志行数。卡片读取随结果持久化的 `presentationMeta`；没有该载荷的旧结果回退为文本展示。
+
+## 右侧栏面板
+
+同一份浏览器端还注册一个右侧栏页签 `QualLens`（`sidebarRightTabs` 的 `quallens.dashboard`，正文键 `@quallens/dsh-plugin/panel`），也可从右侧栏开始页的 QualLens 卡片打开。页签类型只在当前会话所在工作区是鸿蒙工程时注册：客户端用会话身份从 Workspace 控制器取到根目录，向宿主 `GET /api/quallens/context` 询问后再注册；`~` 或普通 Node 目录既没有卡片也没有页签，切换会话或工作区会重新判定。面板顶部是标题、状态回执与六个页签，正文按页签切换：
+
+| 页签 | 内容 |
+|---|---|
+| 概览 | 最近一次诊断/扫描/状态的状态徽章与高中低计数、覆盖与缺口、按事实给出的下一步、扫描/诊断/官方检查/工程状态/质量治理按钮、最近产物 |
+| UI 设计 | 需求、范围、设备、配色模式、风格与主色；结果显示设备框、页面清单、假设与设计系统检查，可预览、查看说明、导出 Markdown 并继续修改 |
+| 设计 | 审阅摘要、页面与组件计数、语义色板、问题组、审阅维度；页面过滤与目标设备筛选；重新审阅、生成设计简报、查看报告 |
+| 素材 | 标题/副标题/行动文案/主题/设备/语言/设备/页面入口/输出目录表单；抓图并生成、已有截图（高级）、校验；变体与校验结果 |
+| 设备 | 设备与模拟器列表、启停、日志采集、崩溃分析与崩溃采集表单；终态、hilog 行数/本应用命中/时间窗与缺口 |
+| 上架 | 最近预检的高风险/人工项/材料缺口计数；截图留空时可先抓图再预检，或直接运行预检/查看规则 |
+
+样式全部走 DSH 自己的设计令牌：`--dsw-alias-*` 语义色、`--dsw-radius-*` 圆角、`--dsh-content-font-size` / `--dsh-font-family-*` 字号与字体、`--dsh-hairline-width` 发丝线、`--dsw-focus-ring-*` 焦点环、`--dsh-scrollbar-*` 滚动条。因此面板与卡片在浅色、深色和系统跟随三种外观下都与宿主一致，DSH 调字号时面板同步缩放。
+
+面板自身不执行 QualLens：每个按钮只把一条指令交给当前会话的模型，由模型调用对应的 `quallens_*` 工具。因此模型宿主、审批和 TTY 门禁都不变，面板不会绕过任何 `requiresApproval` 结果。会话控制器不可用时，指令改为复制到剪贴板，并在标题栏说明原因；指令只带该动作真正读取的参数，例如 `action="list"` 不会附带日志调优项。
+
+产物路径与“查看报告”走 `tab.actions.openResource`，在右侧栏打开文件预览页签；宿主未提供时退回 `openFile`，再退回复制路径。
+
+面板的数据有两个来源，且都投影同一份文件：工具卡片结算时把有界结果写入模块内的会话存储，卡片滚出视野或面板稍后打开仍可读到；面板首次打开时还会请求宿主 `GET /api/quallens/results`，由宿主重新投影 `<工程>/.quallens/dsh/results/*.json`（与卡片同一个 `cardMeta`），因此重启或新开会话也能看到上一次的报告。没有结果时各区块显示空态并给出可执行按钮。
+
+报告按类型分级预览：设计/发布报告是 HTML，海报是 PNG 或 SVG，文件预览都不能按原样渲染。宿主把工作区的 `.quallens/` 通过本机回环地址提供出来（`GET /api/quallens/report`），因此这两类产物在浏览器页签打开，素材页签还会把前 3 张海报画成缩略图；Markdown、JSON、日志和目录仍然走文件预览。该路由只接受 GET、只服务回环或已登记主机、只读 `.quallens/` 内的文件，并允许报告页从应用来源发起的跨站子资源加载。
+
+概览页签会把「喂给它的那个工具」的最新结果与它替换掉的上一次结果对比——会话存储保留了上一张卡片——给出数量变化与新增/消失的发现。结果里带发现时，同一张卡片还提供 **修复预览**（模型只给最小 diff 就停）与 **应用并复检**（模型应用 safe-local 改动后重跑官方检查）。两者都只拼一条指令，写入仍由 DSH 审批把关。
+
+新装即可被发现：`/quallens` 列表面板与六个一次性动作（共七行），输入框上方还有一条每个工作区只出现一次、可关闭的提示条。
+
+`quallens_ui_design` 是新增的设计能力：模型只给出页面、区块与条目，项目内置设计系统（`packages/core/src/ui-design`）渲染出预览 HTML、说明文档、规格 JSON 与 Markdown，落在 `.quallens/artifacts/ui-design/<designId>/`。模型文本不会变成 HTML；需求不足时工具返回缺失项与填写模板，而不是生成一张空页面。继续修改时把上一次的 `designId` 作为 `parentDesignId` 传入，同一份设计逐版演进。
+
+工具卡片现在先给结论行与两三个指标块（「已生成第 1 版 · 2 页 · 2 个设备」「发现 20 个问题，3 个高优先级」「还有 1 项没覆盖，结论要打折」），发现、缺口、附加信息与产物收进 **详情**；产出型能力说"产出了什么"，只有检查型能力才说"发现了什么问题"。自由对话仍是普通文本，卡片只用于工具结果。
+
+`quallens-harmonyos` skill 按用户说法路由，而不是按工具名：「整体体检」「扫一下代码」「跑一下 lint」「帮我设计一个页面」「能不能上架」「抓一下日志」各自对应一个工具；说法含糊时只问一个问题并给两三个选项，不列工具清单。
+
+## 语言
+
+卡片与面板文案走 DSH 客户端 locale 服务的 `quallens` 命名空间，`zh` 与 `en` 两套字典同时注册。切换 DSH 的 **设置 → 通用 → 语言** 会立即重渲染，不需要重启；按钮发给模型的指令也跟随当前语言。工具结果正文（例如覆盖维度名、摘要）由 QualLens CLI 或模型生成，不随界面语言翻译。
+
+只读工具可能在 `.quallens/dsh/results/` 写入有界结果 JSON，不会修改 ArkTS/ArkUI 源码。会写用户可见文件的只有两处：`quallens_assets` 的 `poster`（默认输出到 `.quallens/dsh/assets`）和 `quallens_appgallery` 的 `output`，两者都必须是工程内相对目录。
+
+## 设备操作的审批
+
+`capture`、`emulator_start`、`emulator_stop`、`logs`、`crash_collect` 会改变或采集设备状态，因此有两道门：
+
+1. DSH 先通过 `ctx.approval` 询问用户，只有 `allowed-once` 才继续；拒绝时返回 `requiresApproval`，不会执行任何设备命令。
+2. 因为 QualLens 仍要求真实 TTY，插件用 `ctx.subprocess.spawnTerminal` 分配 PTY，读取 CLI 输出的 `请求 ID：<uuid>`，在拿到 DSH 授权后才写入 `approve <uuid>`。
+
+`list`、`emulator_list` 和 `crash_analyze` 是只读的，走普通 shell 通道。若当前 DSH 组合没有 `ctx.subprocess` 或 `ctx.approval`，设备写操作会失败关闭（`requiresApproval`），不会降级为无审批执行。
+
+## 官方静态检查的沙箱例外
+
+`quallens_check` 调用 DevEco Code Linter 时，linter 自身会派生辅助进程，被 DSH 文件沙箱拦截（`spawn EPERM`）。该命令因此单独在文件沙箱之外运行，并把 `HOME` 重定向到 `<工程>/.quallens/dsh/home`，使其写入仍留在工程内；其余工具继续沿用会话的沙箱策略。
+
+## 修复预览
+
+`quallens_scan` 的 finding 现在带 `fixCapability`（`safe-local`/`manual`）和精简的 `fixPlan`（`file`、`edits`、`preview`）。真正应用修复仍走 CLI 的 TTY 审批。
+
+## 配置
+
+组合包行 `quallens` 支持：
+
+| 字段 | 默认值 | 说明 |
+|---|---|---|
+| `cliPath` | 空 | 空表示使用内置 runtime；也可填绝对脚本/可执行文件或 PATH 命令 |
+| `projectRoot` | 空 | 空表示从会话目录向上寻找 HarmonyOS 工程 |
+| `timeoutMs` | `600000` | 单次 CLI 超时 |
+| `maxFindings` | `20` | 返回给模型的 findings 上限（1–50） |
+| `maxArtifactBytes` | `8388608` | 结果 JSON 上限 |
+| `checkEnvironment` | `false` | status 时是否额外运行 `quallens environment check` |
+
+## 边界
+
+- `completed` 只表示任务执行完成，不表示工程通过。
+- `incomplete` 保留解析器、SDK、材料或覆盖缺口。
+- 静态发现、AI 候选、人工项和材料缺口必须分开。
+- 设计审阅不等于真机、读屏、对比度或字体缩放测试；上架预检 `completed` 不等于华为审核通过；海报校验通过也不等于商店接收。
+- 设备日志可能为空或被截断，空日志不证明应用无故障。
+- `crash_analyze` 只给出日志里的 top project frame，不证明根因已修复；`quallens_heavy` 的 preview 是候选产物，需人工复核。
+- 不暴露 `fix apply`、`init --apply`、`build/sync --apply`、配置写入、`quallens agent` 或 `appgallery --ai`。这些写操作继续要求在真实终端完成 QualLens 的 TTY 审批。
+
+## 验证
+
+```sh
+pnpm test:dsh
+pnpm check
+```
+
+`test:dsh` 覆盖结果裁剪、诊断/治理/深度投影、查询规范化、状态映射、设计审阅/上架预检/素材/设备投影、PTY 审批输出解析、shell 引号和工程根识别；CLI 的 `project` / `diagnose --compact` 由 `pnpm test cli.mjs` 覆盖。DSH Desktop 的实际安装、真实设备授权和模型调用仍需在目标 profile 上人工验收。

@@ -85,7 +85,7 @@ class AssetsFormPanel(private val start: (JsonObject) -> Unit,
         "pc" to JCheckBox(WorkbenchKit.text("电脑", "PC"), true)
     ).onEach { (_, box) -> box.isOpaque = false; box.font = WorkbenchStyles.font(10.5f) }
     private val message = WorkbenchKit.description("")
-    private val startButton = WorkbenchKit.primary(WorkbenchKit.text("生成设备海报", "Generate device posters"),
+    private val startButton = WorkbenchKit.primary(WorkbenchKit.text("抓图并生成设备海报", "Capture and generate posters"),
         "download", "quallens.assets-start") {
         runCatching { start(input()) }.onFailure { message.text = it.message ?: WorkbenchKit.text("输入无效，已保留当前内容", "Invalid input; your content is preserved") }
     }
@@ -96,8 +96,8 @@ class AssetsFormPanel(private val start: (JsonObject) -> Unit,
         column.add(WorkbenchKit.title(WorkbenchKit.text("生成设备宣传海报", "Generate device posters")))
         column.add(WorkbenchKit.gap(3))
         column.add(WorkbenchKit.description(WorkbenchKit.text(
-            "每页截图生成一张海报，覆盖手机 1080×1920、平板 1920×1280、电脑 1920×1080；每设备需 3–10 页。",
-            "One poster per page for phone 1080×1920, tablet 1920×1280 and PC 1920×1080; 3–10 pages per device.")))
+            "生成时先在已连接的模拟器或真机上启动应用并抓图，再按设备出图；覆盖手机 1080×1920、平板 1920×1280、电脑 1920×1080，每设备需 3–10 页。",
+            "Generation launches the app on a connected emulator or device, captures screenshots, then renders phone 1080×1920, tablet 1920×1280 and PC 1920×1080 posters; 3–10 pages per device.")))
         column.add(WorkbenchKit.gap(10))
         val captureCard = WorkbenchKit.vertical(
             WorkbenchKit.label(WorkbenchKit.text("一键抓取截图", "One-click capture"), 10.5f, true, WorkbenchStyles.text),
@@ -110,11 +110,11 @@ class AssetsFormPanel(private val start: (JsonObject) -> Unit,
         column.add(WorkbenchKit.card(captureCard))
         column.add(WorkbenchKit.gap(10))
         val form = WorkbenchKit.vertical().apply { border = JBUI.Borders.empty(10, 12) }
-        form.add(WorkbenchKit.label(WorkbenchKit.text("浅色截图（每行一页）", "Light screenshots (one page per line)"), 10.5f, true, WorkbenchStyles.text))
+        form.add(WorkbenchKit.label(WorkbenchKit.text("已有截图（可选，抓图后自动填入）", "Existing screenshots (optional; filled by capture)"), 10.5f, true, WorkbenchStyles.text))
         form.add(WorkbenchKit.gap(3))
         form.add(WorkbenchKit.description(WorkbenchKit.text(
-            "工程内相对路径；顺序即海报叙事顺序。AppGallery 每设备至少 3 页、最多 10 页。",
-            "Project-relative paths in narrative order. AppGallery needs 3–10 pages per device.")))
+            "生成时会自动抓图；只有要复用旧图或手动调整顺序时才需要改这里。工程内相对路径，顺序即海报叙事顺序。",
+            "Generation captures automatically; edit this only to reuse older images or change the narrative order. Project-relative paths.")))
         form.add(WorkbenchKit.gap(4))
         form.add(WorkbenchSurface(10).apply {
             background = WorkbenchStyles.card; border = JBUI.Borders.empty(2)
@@ -124,7 +124,7 @@ class AssetsFormPanel(private val start: (JsonObject) -> Unit,
             }, BorderLayout.CENTER)
         })
         form.add(WorkbenchKit.gap(8))
-        form.add(WorkbenchKit.label(WorkbenchKit.text("深色截图（可选，与上一行一一对应）", "Dark screenshots (optional, one per page)"), 10.5f, true, WorkbenchStyles.text))
+        form.add(WorkbenchKit.label(WorkbenchKit.text("深色截图（可选，与上一行一一对应）", "Dark screenshots (optional, paired with the light ones)"), 10.5f, true, WorkbenchStyles.text))
         form.add(WorkbenchKit.gap(4))
         form.add(WorkbenchSurface(10).apply {
             background = WorkbenchStyles.card; border = JBUI.Borders.empty(2)
@@ -188,7 +188,7 @@ class AssetsFormPanel(private val start: (JsonObject) -> Unit,
         add("shots", JsonArray().apply { values.forEach { add(it) } })
         val dark = darkShots.text.lines().map { it.trim() }.filter { it.isNotEmpty() }
         require(dark.size <= 10) { "深色截图最多 10 项" }
-        require(dark.isEmpty() || dark.size == values.size) { "深色截图需与浅色截图一一对应" }
+        require(dark.isEmpty() || values.isEmpty() || dark.size == values.size) { "深色截图需与浅色截图一一对应" }
         require(dark.all(TaskCommand::validReference)) { "深色截图必须是工程内相对路径" }
         if (dark.isNotEmpty()) add("darkShots", JsonArray().apply { dark.forEach { add(it) } })
         if (title.text.isNotBlank()) addProperty("title", title.text.trim())
@@ -213,6 +213,14 @@ class AssetsFormPanel(private val start: (JsonObject) -> Unit,
         val selectedDevices = deviceBoxes.filterValues { it.isSelected }.keys
         require(selectedDevices.isNotEmpty()) { "请至少选择一个输出设备" }
         add("devices", JsonArray().apply { selectedDevices.forEach { add(it) } })
+        if (captureDevice.text.isNotBlank()) addProperty("captureDevice", captureDevice.text.trim())
+        val captureLabels = annotationLabels()
+        if (captureLabels.isNotEmpty()) add("captureLabels", JsonArray().apply { captureLabels.forEach { add(it) } })
+    }
+
+    /** Show capture progress from the controller without exposing the private label. */
+    fun status(text: String) {
+        captureStatus.text = text
     }
 }
 

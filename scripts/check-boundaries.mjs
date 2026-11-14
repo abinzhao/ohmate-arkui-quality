@@ -7,6 +7,7 @@ const allowed = {
   'agent-runtime': ['contracts', 'core', 'toolchain'],
   'core-bridge': ['contracts', 'core', 'agent-runtime', 'toolchain'],
   cli: ['contracts', 'core', 'agent-runtime', 'toolchain'],
+  'dsh-plugin': [],
   'hvigor-plugin': ['contracts', 'core']
 };
 const shortName = name => name.replace('@quallens/', '');

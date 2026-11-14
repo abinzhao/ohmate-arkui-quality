@@ -1,5 +1,45 @@
 # 变更记录
 
+## 未发布
+
+### DeepSeek Harness 插件（可选）
+
+- 新增可选 `@quallens/dsh-plugin` 组合包，提供 `quallens_status`、`quallens_scan`、`quallens_diagnose`、`quallens_govern`、`quallens_deep`、`quallens_query`、`quallens_design_review`、`quallens_appgallery`、`quallens_assets`、`quallens_device`、`quallens_ui_design` 与 `quallens-harmonyos` Skill；不包装源码写操作或 QualLens 模型调用。
+- 设备启停、日志采集与崩溃采集同时要求 DSH 审批和真实 PTY，缺少 `ctx.approval`/`ctx.subprocess` 时失败关闭；海报生成默认写入 `.quallens/dsh/assets`。
+- 新增 `quallens_heavy`（9 类本地重型分析）、`quallens_check`（官方 lint/ArkTS 与 API 兼容性）和 `quallens_device crash_analyze`（工程内 faultlog 只读分析）；`quallens_scan` findings 补齐 `fixCapability` 与精简 `fixPlan`。
+- 修复 CLI 全局 `--mode` 校验把 `crash analyze --mode crash/stack` 误判为 build 模式的问题；工具链子进程透传 `ELECTRON_RUN_AS_NODE`，官方检查把 `HOME` 重定向到工程内以适配 DSH 沙箱。
+- 新增 `pnpm build:dsh`，生成 `dist/dsh/quallens-dsh-plugin-0.2.0.tgz`；默认三件套发行合同保持不变。
+- 新增 CLI `quallens project` 与 `quallens diagnose --compact`，分别提供轻量工程上下文和有界诊断输出。
+- 新增 `pnpm test:dsh` 与 `cli.mjs` 的 `project`/`--compact` 回归。
+- 浏览器端为每个 `quallens_*` 工具注册结果卡片（状态、计数、Top findings、缺口、产物），并新增右侧栏 `QualLens` 面板：概览、UI 设计、设计、素材、设备、上架六个页签；面板按钮只把指令交给当前会话模型，不绕过 DSH 审批与 QualLens TTY。
+- 卡片与面板改为多页签布局，并全面改用 DSH 设计令牌（`--dsw-alias-*` 语义色、`--dsw-radius-*`、`--dsh-content-font-size`、`--dsh-font-family-*`、`--dsh-hairline-width`、`--dsw-focus-ring-*`、`--dsh-scrollbar-*`），浅色/深色/跟随系统与字号设置下与宿主一致。
+- 设计页签新增“审阅维度”卡片与页面/组件计数；素材页签补 `darkShots` 字段；设备页签按动作裁剪指令参数；产物与“查看报告”改走 `tab.actions.openResource` 打开右侧栏文件预览。
+- 修复本地安装 DSH 插件后 `quallens-tools` 行未加载：插件不再在运行时 import `@deepseek-ai/dsh-tools`，改为内置 DSL→JSON Schema 的 `defineTool`/`ToolArgsError`；面板与服务不受影响，新会话可看到全部 13 个 `quallens_*` 工具。
+- 修复 `renderResult` 不输出 `items` 的问题：设备/模拟器清单、规则目录等此前只给模型一个数量，模型拿不到可操作的名称。
+- 修复 `quallens_assets` 的 `locale` 校验：原复用无障碍报告的 `locales` 规则（`zh`/`en_US`/`zh_Hans_CN`）会拒绝渲染器唯一接受的 `zh-CN`，现按 `zh-CN`/`en` 单独校验。
+- 卡片与面板文案注册 `quallens` locale 命名空间，`zh`/`en` 双字典跟随 DSH 语言即时切换；发给模型的指令同样跟随语言。
+- `QualLens` 页签类型改为按工作区注册：客户端用 `uiSession` + Workspace 控制器定位当前会话的根目录，向 `GET /api/quallens/context` 询问后，只有 HarmonyOS 工程才注册页签类型与引导卡片；切回普通目录时注销，切回工程时重新注册，`~` 这类目录不再出现入口。
+- 面板冷启动回填改由宿主重新投影 `.quallens/dsh/results/*.json`（`GET /api/quallens/results`，与卡片同一个 `cardMeta`），新会话或重启后仍能看到上一次的报告。
+- 修复 `/api/quallens/*` 路由从未注册的问题：服务构造时 `webServer` 尚未激活，一次性探测落空后所有请求都落到宿主的通用 404；改为 `ctx.inject(['webServer'])` 等待服务后再注册。
+- 静态检查不再包含测试与夹具代码：新增 `isTestPath`（`ohosTest`/`test`/`mocks`/`fixtures`/`largefixture` 目录与 `*.test.ets` 等后缀），`check` 与 project 级 `scan` 会排除它们并回传 `excludedTestFindings` / 「已排除 N 条…」。实测同一工程官方检查由 916 条降到 166 条，排除 750 条。
+- 设备结果按动作分文件：`device-list.json` / `device-logs.json` / `device-crash-collect.json` 等各自保留，`device.json` 作为「最新一条」镜像供面板回填，不再互相覆盖。
+- 设备列表补 `device · phone` 这样的来源标注；载荷没有型号/API 版本时明确登记为缺口，避免把「只拿到身份」当成设备矩阵已验证。
+- 新增 UI 设计能力：CLI `quallens design generate/brief` + DSH 工具 `quallens_ui_design`，模型给结构化页面、项目内置设计系统渲染 HTML/说明文档/Markdown/规格 JSON；面板新增第 6 个「UI 设计」页签（需求、范围、设备、配色、风格、主色 + 设备预览框 + 继续修改）。
+- 工具卡片改版：默认展示结论行与 2–3 个指标块，发现/缺口/产物收进「详情」；产出型能力（UI 设计、素材、设备、状态、文档）按产出描述，检查型能力才报问题数。
+- `quallens-harmonyos` skill 改为按用户说法路由（整体体检 / 扫代码 / 官方规范 / 卡顿崩溃 / 设计 / 上架 / 设备 / 文档），含糊时只问一个问题并给选项；`/quallens` 命令新增「设计一版界面」。
+- 修复 `quallens_ui_design` 两个接线问题：`design generate/brief` 缺少 `--input -`；结果 schema 的 operation 枚举缺 `ui_design`。
+- 报告预览分级：HTML/SVG/PNG 产物改由宿主 `GET /api/quallens/report` 提供并在浏览器页签打开，素材页签把前 3 张海报画成缩略图；Markdown/JSON/日志仍走文件预览。该路由只读 `.quallens/` 内文件，并允许报告页从应用来源发起的导航与子资源加载。
+- 概览新增“较上次”对比（同一工具前后两次结果的数量与新增/消失发现）与“修复预览 → 应用并复检”闭环入口；两者都只派发指令，写入仍由 DSH 审批。
+- 新增 `/quallens` 斜杠命令（打开面板或运行扫描/诊断/官方检查/设计审阅/上架预检）与输入框上方的一次性提示条，每个工作区可关闭并记住。
+- 发布素材改为抓图优先：CLI `assets poster` 未提供 `--shots` 时自动调用 `device.capture`，在真机/模拟器上启动应用、抓首屏并按 `--labels` 逐页截图；DSH 面板先调 `quallens_device` 的 `capture`，再把返回文件交给 `quallens_assets`；IDE 的“抓图并生成”在无已有截图时自动抓图。抓图仍要求 DSH 审批/真实 TTY。
+- 素材页签改为“抓图并生成”主路径：设备、页面入口、启动开关前置，已有截图收进高级开关；默认全选三类设备，语言改为下拉，校验状态不再读取不存在的字段；六个页签改为 3×2 网格，窄侧栏不再把标签截成省略号。
+- 修复素材校验指令携带 `output` 导致 `validate` 必然失败；修复质量排除后维度 `findingIds` 残留已删除发现；非法 glob 现在变成可读配置缺口而不是扫描崩溃；排除匹配缓存正则与路径集合。
+- 修复深色主题只能借用浅色截图、`brand.surface`/`brand.fontFamily` 未生效、深浅 Logo 不按主题选择、海报页脚按深浅总数计页、上传清单把深浅合计当成单套张数的问题；`--theme dark` 现在可只用 `--dark-shots` 生成。
+- 修复 `quallens_check` 的三处数量不一致：`counts.total`（916）与 `counts.findings`（回传 20）分开命名，摘要写明“回传 20 条”，退出码回退到 lint/arkts 的聚合值，样本改为规范化 findings（带 ruleId）。
+- 结果文件现在把自己的 artifact 路径写进 `artifacts`，冷启动回填的面板因此能看到“最近产物”；`assets validate` 未指定 `shots` 时自动复用上次海报的输入截图并在摘要里说明。
+- 结果卡片与会话存储拆分：`client/store.ts` 去掉 React 依赖（`useSessionCards` 移到 `client/use-cards.ts`），使冷启动回填能在 `pnpm test:dsh` 的 Node 环境中直接回归。
+- `tsconfig.json` 排除 `packages/dsh-plugin/src/client/**`：浏览器端由 esbuild 打包，工作区不安装 React 类型，改由 `pnpm test:dsh` 与桌面实机验收覆盖。
+
 ## 0.2.0 - 2026-11-13
 
 本版把 0.1.0 之后累积的 7 批增量合并为 0.2.0 发行版；三件套版本号、SBOM、

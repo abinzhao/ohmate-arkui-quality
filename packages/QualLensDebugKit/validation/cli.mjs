@@ -11,6 +11,7 @@ import { gzipSync } from 'node:zlib';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { ConfigStore, defaultConfig, ProjectRuntime } from '../../agent-runtime/src/index.ts';
+import { parseArguments } from '../../cli/src/arguments.ts';
 import { KnowledgeIndex } from '../../core/src/index.ts';
 import { contentHash, EventCursor, validateRuntimeMessage } from '../../contracts/src/index.ts';
 const { build } = createRequire(path.resolve('package.json'))('esbuild');
@@ -62,8 +63,14 @@ test('CLI help, validation and offline documents do not require a HarmonyOS proj
   try {
     const help = await env.command(['--help', '--format', 'json']);
     assert.equal(help.code, 0); assert.ok(help.value.data.commands.includes('diagnose'));
+    assert.ok(help.value.data.commands.includes('project'));
     const version = await env.command(['--version', '--format', 'json']);
     assert.equal(version.value.data.version, '0.2.0');
+    const project = await env.command(['project', '--project', env.root, '--format', 'json']);
+    assert.equal(project.code, 1); assert.equal(project.value.code, 'PROJECT_NOT_FOUND');
+    const compact = await env.command(['diagnose', '--compact', '--project', env.root, '--format', 'json']);
+    assert.notEqual(compact.value.code, 'CLI_ARGUMENT');
+    assert.ok(Buffer.byteLength(compact.stdout) < 1024 * 1024);
     for (const args of [['doctor', '--yes'], ['docs', 'search', 'x', '--approved', 'true'],
       ['sync', '--project', env.root, '--project', env.root], ['build', '--mode', 'invalid']]) {
       const result = await env.command([...args, '--format', 'json']);
@@ -146,6 +153,20 @@ test('CLI design and release assets use the same analysis worker and export revi
     assert.ok((await fs.stat(path.join(project, 'design-out/design-review.json'))).size);
     for (const [index, name] of ['two.png', 'three.png'].entries())
       await fs.writeFile(path.join(project, name), Buffer.concat([png, Buffer.from([index + 1])]));
+    // Capture-first is the default when no screenshots were supplied; outside
+    // a real TTY it must fail closed with an approval request, not hang or
+    // silently generate an empty series.
+    const capture = await env.command(['assets', 'poster', '--project', project, '--format', 'json']);
+    assert.equal(capture.code, 2);
+    assert.equal(capture.value.status, 'requiresApproval');
+    assert.ok(capture.value.missing.some(text => /TTY|抓图|批准/.test(text)));
+    const deviceCapture = await env.command(['device', 'capture', '--project', project, '--format', 'json']);
+    assert.equal(deviceCapture.code, 2);
+    assert.equal(deviceCapture.value.code, 'REQUIRES_APPROVAL');
+    const storeCapture = await env.command(['appgallery', 'check', '--project', project, '--capture', '--format', 'json']);
+    assert.equal(storeCapture.code, 2);
+    assert.equal(storeCapture.value.status, 'requiresApproval');
+    assert.ok(storeCapture.value.missing.some(text => /TTY|抓图|批准/.test(text)));
     const assets = await env.command(['assets', 'poster', '--project', project,
       '--shots', 'shot.png,two.png,three.png', '--title', 'Clear quality', '--subtitle', 'Local evidence for HarmonyOS',
       '--theme', 'light', '--devices', 'phone', '--output', 'assets-out', '--format', 'json']);
@@ -716,4 +737,12 @@ test('threads list and prune keep sessions and only plan ephemeral cleanup', asy
     assert.ok(await fs.stat(path.join(folder, 'external-old')), 'preview must not delete');
     assert.ok(await fs.stat(path.join(folder, 'cli-session')), 'sessions must be kept');
   } finally { await env.close(); }
+});
+
+test('CLI mode flags stay command-scoped for build/sync and crash analyze', () => {
+  assert.equal(parseArguments(['crash', 'analyze', '--path', 'a.log', '--mode', 'crash']).options.mode, 'crash');
+  assert.equal(parseArguments(['crash', 'analyze', '--path', 'a.log', '--mode', 'stack']).options.mode, 'stack');
+  assert.equal(parseArguments(['build', '--mode', 'release']).options.mode, 'release');
+  assert.throws(() => parseArguments(['build', '--mode', 'crash']), /--mode 仅支持 debug\/release/);
+  assert.throws(() => parseArguments(['crash', 'analyze', '--path', 'a.log', '--mode', 'debug']), /--mode/);
 });

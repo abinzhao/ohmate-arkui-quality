@@ -59,7 +59,8 @@ export function outputBudget(input: OutputBudgetInput): number {
   if (input.contextTokens != null && input.estimatedInputTokens != null) {
     const available = input.contextTokens - input.estimatedInputTokens - CONTEXT_RESERVE_TOKENS;
     if (available < MIN_OUTPUT_TOKENS)
-      throw Error('MODEL_CONTEXT_EXCEEDED: 输入已接近上下文窗口，无法为输出保留空间');
+      throw Error(`MODEL_CONTEXT_EXCEEDED: 输入约 ${input.estimatedInputTokens} tokens，` +
+        `已接近上下文窗口 ${input.contextTokens}（需为输出保留至少 ${MIN_OUTPUT_TOKENS}），请提高上下文上限或缩短输入`);
     value = Math.min(value, available);
   }
   return Math.max(1, Math.floor(value));

@@ -5,6 +5,7 @@ import type { AssetsData, PosterDevice, PosterTheme } from '@quallens/core';
 import { appGalleryPath, copyManagedArtifact, rasterizeSvg } from '@quallens/core';
 import type { CliHost } from './host.js';
 import type { Command } from './arguments.js';
+import { captureOptions, captureShots } from './capture.js';
 import { outcome, type CliIO, type CliResult } from './io.js';
 
 function list(value: unknown, limit: number): string[] {
@@ -42,14 +43,52 @@ async function subdirectory(directory: string, name: string): Promise<string> {
 export async function assetsCommand(command: Command, host: CliHost, io: CliIO): Promise<CliResult> {
   const o = command.options;
   const args: Record<string, unknown> = { theme: (o.theme ?? 'both') as PosterTheme };
-  const shots = list(o.shots, 20), darkShots = list(o['dark-shots'], 20);
+  const explicitShots = list(o.shots, 20), darkShots = list(o['dark-shots'], 20);
+  const captureFlag = o.capture === true, noCapture = o['no-capture'] === true;
+  if (captureFlag && noCapture) throw Error('CLI_ARGUMENT: --capture 与 --no-capture 不能同时使用');
+  if (captureFlag && explicitShots.length) throw Error('CLI_ARGUMENT: --capture 与 --shots 不能同时使用');
+  const captureOpts = captureOptions(command);
+  // Capture is the default poster path when the user did not supply screenshots.
+  // `--shots` stays as an explicit advanced override, and `--no-capture` keeps
+  // the old "validate what I gave you" behavior for scripts.
+  const shouldCapture = command.name === 'assets poster' && !noCapture &&
+    (captureFlag || (!explicitShots.length && !darkShots.length));
+  let shots = explicitShots;
+  let annotations = list(o.annotations, 10);
+  let captured: Awaited<ReturnType<typeof captureShots>> | undefined;
+  const captureGaps: string[] = [];
+  if (shouldCapture) {
+    captured = await captureShots(host, io, captureOpts);
+    if (captured.result.status === 'requiresApproval') {
+      return outcome({ capture: captured.result }, 'requiresApproval', 'REQUIRES_APPROVAL',
+        ['抓图需要真实 TTY 批准；在终端重试，或使用 --shots 提供已有截图', ...captured.result.missing]);
+    }
+    if (captured.result.status === 'failed') {
+      return outcome({ capture: captured.result }, 'failed', captured.result.error?.code ?? 'DEVICE_CAPTURE_FAILED',
+        captured.result.missing.length ? captured.result.missing : ['设备抓图失败；确认模拟器已启动或真机已连接']);
+    }
+    if (!captured.files.length) {
+      return outcome({ capture: captured.result }, 'incomplete', 'DEVICE_CAPTURE_EMPTY',
+        ['没有抓到截图；确认模拟器已启动或真机已连接，并用 --labels 指定页面入口']);
+    }
+    const launchBlocked = captured.result.missing.some(text => /应用启动后崩溃|应用启动未完成|空白屏/.test(text));
+    if (launchBlocked) {
+      return outcome({ capture: captured.result }, 'incomplete', 'DEVICE_CAPTURE_BLOCKED',
+        ['抓图未通过启动检查；请先在设备上处理隐私/权限弹窗或修复启动问题，再用 --no-launch 重试', ...captured.result.missing]);
+    }
+    shots = captured.files;
+    if (darkShots.length && darkShots.length !== shots.length)
+      throw Error(`ASSET_DARK_SHOTS: 深色截图 ${darkShots.length} 张与本次抓取的 ${shots.length} 张不一致`);
+    if (!annotations.length && captureOpts.labels.length) annotations = captureOpts.labels;
+    if (captured.result.status === 'incomplete') captureGaps.push(...captured.result.missing);
+    if (shots.length < 3) captureGaps.push(`本次只抓到 ${shots.length} 张；AppGallery 每设备需要 3–10 页，请用 --labels 指定至少 2 个页面入口`);
+  }
   const devices = list(o.devices, 3) as PosterDevice[];
   if (shots.length) args.shots = shots;
   if (darkShots.length) args.darkShots = darkShots;
   if (devices.length) args.devices = devices;
   for (const [flag, key] of [['title', 'title'], ['subtitle', 'subtitle'], ['cta', 'cta'], ['locale', 'locale']] as const)
     if (o[flag] !== undefined) args[key] = o[flag];
-  const annotations = list(o.annotations, 10);
   if (annotations.length) args.annotations = annotations;
   if (o['font-scale'] !== undefined) {
     const fontScale = Number(o['font-scale']);
@@ -78,7 +117,7 @@ export async function assetsCommand(command: Command, host: CliHost, io: CliIO):
       for (const artifact of inputs) writes.push(copy(inputDirectory, artifact.name, host.root, artifact, io.signal));
     }
     exported = await Promise.all(writes);
-    // 每台设备一个子目录，PNG 与 SVG 同名同目录，便于整组上传。
+    // 每台设备一个子目录，便于整组上传 PNG；SVG/HTML 保留在输出根目录便于回看。
     for (const device of [...new Set(data.variants.map(variant => variant.device))]) {
       const folder = await subdirectory(directory, device);
       for (const variant of data.variants.filter(item => item.device === device)) {
@@ -92,12 +131,18 @@ export async function assetsCommand(command: Command, host: CliHost, io: CliIO):
       }
     }
   }
-  const status = run.status === 'failed' ? 'failed' : run.status === 'cancelled' ? 'cancelled' : rasterMissing.length ? 'incomplete' : run.status;
+  const captureMissing = captured?.result.status === 'incomplete' ? captured.result.missing : [];
+  const gaps = [...new Set([...run.missing, ...rasterMissing, ...captureMissing, ...captureGaps])];
+  const status = run.status === 'failed' ? 'failed' : run.status === 'cancelled' ? 'cancelled' :
+    gaps.length ? 'incomplete' : run.status;
   const report = run.report ?? undefined;
   const compactReport: TaskReport | undefined = report ? { ...report, findings: report.findings.slice(0, 20),
     gaps: report.gaps.slice(0, 20) } : undefined;
-  const shown = { runId: run.runId, taskType: run.taskType, status: run.status, inputHash: run.inputHash,
-    summary: data.summary, validation: data.validation, findings: run.findings.slice(0, 20), missing: run.missing, exported,
+  const shown = { runId: run.runId, taskType: run.taskType, status, inputHash: run.inputHash,
+    summary: captured ? `${data.summary}（抓图 ${captured.files.length} 张）` : data.summary,
+    validation: data.validation, findings: run.findings.slice(0, 20), missing: gaps, exported,
+    ...(captured ? { capture: { status: captured.result.status, directory: captured.directory,
+      device: captured.device, files: captured.files } } : {}),
     spec: { title: data.spec.title, subtitle: data.spec.subtitle, theme: data.spec.theme, devices: data.spec.devices,
       locale: data.spec.locale, accent: data.spec.brand.accent,
       shots: data.spec.shots.map(shot => ({ file: shot.file, page: shot.page, theme: shot.theme, format: shot.format,
@@ -106,5 +151,5 @@ export async function assetsCommand(command: Command, host: CliHost, io: CliIO):
       fileName: variant.fileName, kind: variant.kind, device: variant.device, page: variant.page, width: variant.width,
       height: variant.height, theme: variant.theme, locale: variant.locale, artifact: variant.artifact, htmlArtifact: variant.htmlArtifact })),
     ...(compactReport ? { report: compactReport } : {}) };
-  return outcome(shown, status, status === 'completed' ? 'OK' : 'INCOMPLETE', [...run.missing, ...rasterMissing]);
+  return outcome(shown, status, status === 'completed' ? 'OK' : 'INCOMPLETE', gaps);
 }

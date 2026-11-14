@@ -1,0 +1,892 @@
+import nodeTest from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { buildCommand, quotePosix, quotePowerShell } from '../../dsh-plugin/src/shell.ts';
+import { findProjectRoot } from '../../dsh-plugin/src/project.ts';
+import { envelopeFromTerminal, normalizeAppGallery, normalizeAssets, normalizeCheck, normalizeDeep, normalizeDesignReview,
+  normalizeDevice, normalizeDiagnose, normalizeGovern, normalizeHeavy, normalizeQuery, normalizeScan, normalizeStatus,
+  normalizeUiDesign, redactText, renderResult, stripAnsi } from '../../dsh-plugin/src/normalize.ts';
+import { writeResultArtifact } from '../../dsh-plugin/src/artifacts.ts';
+import { cardMeta } from '../../dsh-plugin/src/card.ts';
+import { readCards } from '../../dsh-plugin/src/client/store.ts';
+import { RESULT_OPERATIONS } from '../../dsh-plugin/src/operations.ts';
+import { diffCards } from '../../dsh-plugin/src/client/diff.ts';
+import { prefersBrowserPreview, reportUrl } from '../../dsh-plugin/src/client/report.ts';
+import { isTestPath } from '../../core/src/test-files.ts';
+import { isExcludedPath, readQualityExclude } from '../../core/src/quality-exclude.ts';
+import { fetchProjectContext, hydrateResults } from '../../dsh-plugin/src/client/results.ts';
+import { workspaceRootOf } from '../../dsh-plugin/src/client/workspace.ts';
+import { actionPrompt, appGalleryCapturePrompt, appGalleryPrompt, appGalleryRulesPrompt, assetsCapturePosterPrompt,
+  assetsPosterPrompt, assetsValidatePrompt, designBriefPrompt, designReviewPrompt, devicePrompt } from '../../dsh-plugin/src/client/dispatch.ts';
+import { en, zh } from '../../dsh-plugin/src/client/locale.ts';
+import { defineTool } from '../../dsh-plugin/src/schema.ts';
+
+const test = nodeTest;
+
+test('local defineTool converts the parameter DSL without a host peer import', () => {
+  const tool = defineTool({
+    name: 'sample', description: 'sample', parameters: {
+      text: { type: 'string', required: true },
+      items: { type: 'array', items: { type: 'string' } },
+      mode: { type: 'string', enum: ['a', 'b'] },
+    },
+    output: { schema: { type: 'object', properties: { ok: { type: 'boolean', required: true } } }, render: () => [] },
+    execute: () => ({ data: {} }),
+  });
+  assert.equal(tool.parameters.type, 'object');
+  assert.deepEqual(tool.parameters.required, ['text']);
+  assert.equal(tool.parameters.properties.items.type, 'array');
+  assert.equal(tool.parameters.properties.mode.enum[0], 'a');
+  assert.deepEqual(tool.output.schema.required, ['ok']);
+});
+
+test('DSH normalize keeps scan evidence bounded and separates gaps', () => {
+  const envelope = {
+    schemaVersion: '1.0', status: 'incomplete', code: 'INCOMPLETE', missing: [],
+    data: { data: {
+      status: 'incomplete',
+      findings: [{ id: 'f1', ruleId: 'ARK-1', severity: 'high', confidence: 1,
+        file: 'entry/src/main/ets/pages/Index.ets', range: { start: 10, end: 12 },
+        message: 'Avoid this', suggestion: 'Use that' }],
+      missing: ['missing SDK declaration'],
+      errors: [],
+      data: { excluded: { test: 2, configured: 3, reasons: [{ pattern: '**/*LabExamples.ets', reason: 'FaultLab 对照页', count: 3 }] } },
+      report: {
+        summary: '静态扫描不完整',
+        coverage: [{ id: 'scan', label: '静态扫描', status: 'partial', checkedFiles: 1, totalFiles: 2, missing: ['a'] }],
+        coverageSummary: { checked: 1, total: 2, missing: 1 },
+        verification: { status: 'not-run' },
+        gaps: [{ text: 'one file skipped' }],
+      },
+    } },
+  };
+  const result = normalizeScan(envelope, { root: '/project', maxFindings: 20 });
+  assert.equal(result.status, 'incomplete');
+  assert.equal(result.findings.length, 1);
+  assert.equal(result.findings[0].rangeStart, 10);
+  assert.equal(result.counts.findings, 1);
+  assert.equal(result.counts.checked, 1);
+  assert.equal(result.counts.excludedConfigured, 3);
+  assert.equal(result.coverage[0].status, 'partial');
+  assert.equal(cardMeta(result).excluded?.configured, 3);
+  assert.ok(result.gaps.some(gap => gap.includes('missing SDK')));
+  assert.ok(result.gaps.some(gap => gap.includes('one file skipped')));
+  assert.ok(renderResult(result).length < 12000);
+});
+
+test('DSH normalize diagnosis, governance and deep results keep coverage and gaps', () => {
+  const diagnosis = normalizeDiagnose({ schemaVersion: '1.0', status: 'incomplete', code: 'INCOMPLETE', data: { data: {
+    status: 'incomplete', modelPolicy: 'none', policy: 'deterministic-only/1', product: 'default',
+    findings: [{ id: 'f1', ruleId: 'ARK-1', severity: 'medium', file: 'entry/src/main/ets/pages/Index.ets', message: 'm' }],
+    missing: ['missing parser'], errors: [],
+    coverage: [{ id: 'scan', title: '静态质量扫描', status: 'completed', missing: [] },
+      { id: 'deep', title: '深度分析', status: 'skipped', missing: [] }],
+    truncation: { findings: 0, evidence: 0, evidenceChars: 0 },
+    report: { summary: '聚合诊断 · incomplete', gaps: [{ text: 'gap one' }], verification: { status: 'not-run' } },
+  } }, missing: [] }, { root: '/project', maxFindings: 20 });
+  assert.equal(diagnosis.operation, 'diagnose');
+  assert.equal(diagnosis.status, 'incomplete');
+  assert.equal(diagnosis.counts.checks, 2);
+  assert.equal(diagnosis.counts.checked, 1);
+  assert.equal(diagnosis.counts.skipped, 1);
+  assert.ok(diagnosis.gaps.some(gap => gap.includes('missing parser')));
+  assert.ok(renderResult(diagnosis).includes('检查：1/2'));
+
+  const govern = normalizeGovern({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
+    status: 'completed', runId: 'run-1', taskType: 'governance', inputHash: 'a'.repeat(64),
+    findings: [], missing: [], errors: [], scope: ['entry/src/main/ets/pages/Index.ets'],
+    data: { operation: 'dependencies' },
+  } }, missing: [] }, { root: '/project', operation: 'dependencies', maxFindings: 20 });
+  assert.equal(govern.operation, 'govern');
+  assert.equal(govern.coverage[0].checked, 1);
+  assert.equal(govern.details.operation, 'dependencies');
+
+  const deep = normalizeDeep({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
+    status: 'completed', runId: 'run-2', taskType: 'deep', findings: [], missing: [], errors: [],
+    scope: [], data: { operation: 'heap', summary: 'heap summary', sections: [{ title: 'top', rows: [['a']] }] },
+  } }, missing: [] }, { root: '/project', operation: 'heap', maxFindings: 20 });
+  assert.equal(deep.operation, 'deep');
+  assert.equal(deep.summary, 'heap summary');
+  assert.equal(deep.details.operation, 'heap');
+  assert.ok(deep.details.data);
+});
+
+test('DSH normalize query handles array and object payloads', () => {
+  const search = normalizeQuery({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: [
+    { id: 'kbdoc-1', title: 'State management', source: 'official', score: 0.9, snippet: 'Use V2.' },
+  ] }, missing: [] }, { kind: 'docs', action: 'search' });
+  assert.equal(search.items.length, 1);
+  assert.equal(search.items[0].id, 'kbdoc-1');
+  assert.equal(search.counts.total, 1);
+  const read = normalizeQuery({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
+    id: 'kbdoc-1', title: 'State management', text: 'Body', sourceHash: 'a'.repeat(64),
+  } }, missing: [] }, { kind: 'docs', action: 'read' });
+  assert.equal(read.text, 'Body');
+  assert.equal(read.details.sourceHash, 'a'.repeat(64));
+});
+
+test('DSH status maps project context and missing markers', () => {
+  const ready = normalizeStatus({
+    version: { schemaVersion: '1.0', status: 'completed', code: 'OK', data: { version: '0.2.0' }, missing: [] },
+    project: { schemaVersion: '1.0', status: 'completed', code: 'OK', data: {
+      status: 'ready', products: [{ name: 'default', targetApi: 26 }],
+      modules: [{ name: 'entry', path: 'entry', type: 'entry' }], missing: [], errors: [],
+    }, missing: [] },
+    root: '/project',
+  });
+  assert.equal(ready.status, 'completed');
+  assert.equal(ready.project.products[0].name, 'default');
+  const missing = normalizeStatus({
+    version: { schemaVersion: '1.0', status: 'completed', code: 'OK', data: { version: '0.2.0' }, missing: [] },
+    gap: '未找到 HarmonyOS 工程标记',
+  });
+  assert.equal(missing.status, 'incomplete');
+  assert.ok(missing.gaps.some(gap => gap.includes('HarmonyOS')));
+});
+
+test('DSH artifact writer keeps normalized results under the project root', async () => {
+  const result = normalizeScan({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: { status: 'completed', findings: [], missing: [], errors: [] } }, missing: [] }, { root: '/project', maxFindings: 20 });
+  const writes = [];
+  const fakeFs = {
+    resolve: async (value, options) => ({ displayPath: value.startsWith('/') ? value : `${options?.cwd}/${value}`, targetKey: value }),
+    contains: () => true,
+    writeText: async (_target, content) => { writes.push(content); },
+    stat: async () => ({ size: 123 }),
+  };
+  const written = await writeResultArtifact(result, { fs: fakeFs, root: '/project', operation: 'scan', maxBytes: 1024 * 1024, signal: new AbortController().signal });
+  assert.equal(written.error, undefined);
+  assert.equal(written.result.artifacts.length, 1);
+  assert.equal(written.result.artifacts[0].path, '/project/.quallens/dsh/results/scan.json');
+  assert.equal(writes.length, 1);
+  assert.ok(writes[0].includes('quallens.dsh-result/1.0'));
+});
+
+test('DSH shell quoting and project root discovery', async () => {
+  assert.equal(quotePosix("a'b"), "'a'\\''b'");
+  assert.equal(quotePowerShell("a'b"), "'a''b'");
+  assert.match(buildCommand(['/a b', "x'y"], 'darwin'), /'\/a b' 'x'\\''y'/);
+  const files = new Set(['/p/build-profile.json5', '/p/oh-package.json5', '/p/hvigorfile.ts']);
+  const root = await findProjectRoot('/p/sub', async candidate => files.has(candidate));
+  assert.equal(root, '/p');
+  assert.equal(await findProjectRoot('/p/sub', async () => false), undefined);
+  assert.equal(redactText('apiKey=secret123'), 'apiKey=[redacted]');
+});
+
+test('DSH design review keeps audit coverage, artifacts and the runtime boundary', () => {
+  const result = normalizeDesignReview({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: {
+    runId: 'run-1', taskType: 'design-review', status: 'completed', summary: '设计审阅 · 2 个页面',
+    findings: [{ id: 'f1', ruleId: 'DESIGN-SAFE-AREA', severity: 'medium', file: 'entry/src/main/ets/pages/Index.ets', message: 'safe area' }],
+    missing: [], exported: [],
+    profile: { product: 'default', devices: ['phone'], pages: [{ title: 'Index' }], components: ['Button'], visualSystem: { colors: ['#fff'] } },
+    audit: { checkedFiles: 3, dimensions: [{ id: 'layout', status: 'checked' }], summary: { high: 0, medium: 1 },
+      groups: [{ ruleId: 'DESIGN-SAFE-AREA', count: 1 }], recommendations: ['fix'], missing: [], coverage: [{ id: 'layout', label: '布局', status: 'checked' }],
+      verification: { status: 'not-run' } },
+    theme: { baseColors: 1 }, artifactsRoot: '.quallens/artifacts/design-review/run-1',
+    artifacts: [{ role: 'html', path: '.quallens/artifacts/design-review/run-1/design-review.html', contentHash: 'a'.repeat(64), bytes: 1200 }],
+  } }, { root: '/project', maxFindings: 20 });
+  assert.equal(result.operation, 'design_review');
+  assert.equal(result.project.product, 'default');
+  assert.equal(result.counts.groups, 1);
+  assert.equal(result.artifacts.length, 1);
+  assert.equal(result.artifacts[0].role, 'report');
+  assert.equal(result.coverage[0].status, 'checked');
+  assert.ok(result.nextActions[0].includes('真机'));
+  assert.ok(renderResult(result).includes('design_review'));
+});
+
+test('DSH AppGallery check separates the run wrapper, exports and the approval boundary', () => {
+  const run = {
+    runId: 'run-2', taskType: 'appgallery', status: 'completed', findings: [
+      { id: 'f1', ruleId: 'AG-PR-02', severity: 'high', file: 'entry/src/main/module.json5', message: 'permission' }],
+    missing: [], errors: [],
+    data: { summary: { high: 1, manual: 2, blockers: 1, materialGaps: 1 }, review: { state: 'needs-fix', groups: { fix: [{ ruleId: 'AG-PR-02' }], manual: [] } },
+      scanScope: ['entry/src/main/module.json5'], ai: { status: 'none' } },
+    report: { summary: '上架预检 · completed', gaps: [{ text: 'material gap' }], coverage: [{ id: 'privacy', label: '隐私', status: 'partial' }] },
+  };
+  const result = normalizeAppGallery({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: {
+    callId: 'call-1', toolId: 'appgallery.check', status: 'completed', data: run, exported: ['reports/appgallery.md'],
+    artifacts: [{ path: '.quallens/agent/artifacts/report.json', contentHash: 'b'.repeat(64) }],
+  } }, { root: '/project', action: 'check', maxFindings: 20 });
+  assert.equal(result.operation, 'appgallery');
+  assert.equal(result.counts.high, 1);
+  assert.equal(result.details.review, 'needs-fix');
+  assert.equal(result.details.ai, 'none');
+  assert.equal(result.artifacts.length, 2);
+  assert.equal(result.details.exported, 1);
+  assert.ok(result.gaps.some(gap => gap.includes('material gap')));
+  assert.ok(result.nextActions[0].includes('补齐材料'));
+  assert.equal(result.verification, 'not-run');
+
+  const rules = normalizeAppGallery({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
+    total: 49, rules: [{ id: 'AG-PR-02', title: '权限场景与最小化', dimension: 'privacy' }],
+  } } }, { root: '/project', action: 'rules', maxFindings: 20 });
+  assert.equal(rules.items.length, 1);
+  assert.equal(rules.items[0].source, 'privacy');
+  assert.equal(rules.counts.total, 49);
+});
+
+test('DSH assets reports validation gaps and poster variants', () => {
+  const validate = normalizeAssets({ schemaVersion: '1.0', status: 'incomplete', code: 'INCOMPLETE', data: {
+    status: 'incomplete', summary: '设备宣传海报 · 12 张', missing: ['missing shots'],
+    validation: { dimensions: 'passed', contrast: 'passed', missing: ['每设备至少 3 张截图'] },
+    findings: [{ id: 'f1', ruleId: 'ASSET-APPGALLERY-COUNT', severity: 'medium', file: 'poster-spec', message: 'need more' }],
+    variants: [{ id: 'v1', device: 'phone', fileName: 'phone-light.svg' }],
+    artifacts: [{ role: 'manifest', path: '.quallens/artifacts/assets/run/poster.json' }], exported: [],
+  } }, { root: '/project', action: 'validate', maxFindings: 20 });
+  assert.equal(validate.operation, 'assets');
+  assert.equal(validate.status, 'incomplete');
+  assert.equal(validate.counts.variants, 1);
+  assert.equal(validate.coverage[0].missing, 1);
+  assert.ok(validate.gaps.some(gap => gap.includes('每设备至少')));
+  assert.ok(validate.nextActions[0].includes('修复素材'));
+
+  const poster = normalizeAssets({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: {
+    status: 'completed', summary: 'poster', missing: [], validation: { missing: [] }, findings: [],
+    variants: [{ id: 'v1', device: 'phone' }], artifacts: [], exported: ['.quallens/dsh/assets/phone/phone-light.svg'],
+  } }, { root: '/project', action: 'poster', maxFindings: 20 });
+  assert.ok(poster.nextActions[0].includes('导出目录'));
+  assert.equal(poster.artifacts[0].path, '.quallens/dsh/assets/phone/phone-light.svg');
+});
+
+test('DSH device normalizes listing, logs, emulator state and crash runs', () => {
+  const list = normalizeDevice({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
+    devices: [{ serial: 'emulator-5554', kind: 'emulator', name: 'Pixel' }],
+  } } }, { root: '/project', action: 'list', maxFindings: 20 });
+  assert.equal(list.operation, 'device');
+  assert.equal(list.items.length, 1);
+  assert.equal(list.items[0].id, 'emulator-5554');
+  assert.ok(list.nextActions.length === 0);
+  // Identity only: the listing says so instead of implying a device matrix.
+  assert.ok(list.gaps.some(gap => gap.includes('API 版本未回传')));
+  const versioned = normalizeDevice({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
+    devices: [{ serial: '33Z0', kind: 'device', name: 'Pura 70', deviceType: 'phone', apiVersion: '26' }],
+  } } }, { root: '/project', action: 'list', maxFindings: 20 });
+  assert.equal(versioned.items[0].source, 'device · phone');
+  assert.equal(versioned.items[0].snippet, '26');
+  assert.equal(versioned.gaps.length, 0);
+
+  const empty = normalizeDevice({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: { devices: [] } } },
+    { root: '/project', action: 'list', maxFindings: 20 });
+  assert.ok(empty.nextActions[0].includes('连接设备'));
+
+  const logs = normalizeDevice({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
+    evidence: { result: 'line-1\nline-2', source: 'devecocli log', contentHash: 'c'.repeat(64) }, durationMs: 12, missing: [],
+  } } }, { root: '/project', action: 'logs', maxFindings: 20 });
+  assert.equal(logs.counts.lines, 2);
+  assert.ok(logs.text.includes('line-2'));
+  assert.ok(logs.nextActions[0].includes('空日志'));
+
+  const start = normalizeDevice({ schemaVersion: '1.0', status: 'incomplete', code: 'INCOMPLETE', data: { data: {
+    name: 'Pixel', statusAfter: 'unknown', stdout: '', stderr: '', missing: ['实例终态未确认；先重新列举，不能盲重试'],
+  } } }, { root: '/project', action: 'emulator_start', maxFindings: 20 });
+  assert.equal(start.status, 'incomplete');
+  assert.ok(start.nextActions[0].includes('重新列举'));
+
+  const denied = normalizeDevice({ schemaVersion: '1.0', status: 'requiresApproval', code: 'QUALLENS_APPROVAL_REJECTED',
+    data: null, missing: ['未获批准（rejected）；设备操作未执行'] }, { root: '/project', action: 'emulator_start', maxFindings: 20 });
+  assert.equal(denied.status, 'requiresApproval');
+  assert.equal(denied.details.executed, false);
+  assert.ok(denied.summary.includes('未执行'));
+  assert.ok(denied.nextActions[0].includes('批准'));
+
+  // The CLI answers with the capture document, not a generic run record.
+  const crash = normalizeDevice({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
+    device: 'emulator-5554', bundleName: 'io.demo', outputDir: '/project/.quallens/crash/x',
+    faultlogs: [{ name: 'jscrash-1.log', bytes: 2048 }],
+    hilog: { name: 'hilog.txt', bytes: 1024, lines: 8, bundleLines: 8, windowSeconds: 600 },
+    missing: [],
+  } } }, { root: '/project', action: 'crash_collect', maxFindings: 20 });
+  assert.equal(crash.operation, 'device');
+  assert.equal(crash.counts.faultlogs, 1);
+  assert.equal(crash.items[0].id, 'jscrash-1.log');
+  assert.equal(crash.status, 'completed');
+  assert.equal(crash.details.hilog.lines, 8);
+  assert.equal(crash.details.hilog.bundleLines, 8);
+  assert.equal(crash.details.hilog.windowSeconds, 600);
+});
+
+test('DSH terminal envelopes survive ANSI prompts, echoes and CRLF', () => {
+  const output = [
+    '\u001b[33m计划待批准\u001b[0m',
+    '请求 ID：677db208-481f-4216-8dc7-69eb0a4fcb9d',
+    '输入 approve 677db208-481f-4216-8dc7-69eb0a4fcb9d 批准，或 reject 677db208-481f-4216-8dc7-69eb0a4fcb9d 拒绝：approve 677db208-481f-4216-8dc7-69eb0a4fcb9d',
+    '{"schemaVersion":"1.0","status":"completed","code":"OK","data":{"data":{"devices":[]}},"missing":[]}',
+  ].join('\r\n');
+  assert.equal(stripAnsi('\u001b[32mok\u001b[0m'), 'ok');
+  const envelope = envelopeFromTerminal(output);
+  assert.equal(envelope.status, 'completed');
+  assert.equal(envelopeFromTerminal('no json here'), undefined);
+  assert.equal(envelopeFromTerminal('{"schemaVersion":"2.0"}'), undefined);
+});
+
+test('DSH scan findings keep the safe-local fix capability and a compact preview', () => {
+  const result = normalizeScan({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
+    status: 'completed', findings: [
+      { id: 'f1', ruleId: 'ARKUI-IMAGE-DECODE-SIZE', severity: 'medium', file: 'entry/src/main/ets/pages/Index.ets',
+        range: { start: 10, end: 12 }, message: 'image', fixCapability: 'safe-local',
+        fixPlan: { file: 'entry/src/main/ets/pages/Index.ets', revision: 'r', contentHash: 'c',
+          edits: [{ start: 12, end: 12, expectedText: '', newText: '.autoResize(true)' }] } },
+      { id: 'f2', ruleId: 'ARKUI-STATE', severity: 'low', file: 'entry/src/main/ets/pages/Index.ets',
+        range: { start: 20, end: 22 }, message: 'manual', fixCapability: 'manual' },
+    ], missing: [], errors: [],
+  } } }, { root: '/project', maxFindings: 20, scope: 'project' });
+  assert.equal(result.findings[0].fixCapability, 'safe-local');
+  assert.equal(result.findings[0].fixPlan.edits, 1);
+  assert.ok(result.findings[0].fixPlan.preview.includes('.autoResize(true)'));
+  assert.equal(result.findings[1].fixCapability, 'manual');
+  assert.equal(result.findings[1].fixPlan, undefined);
+});
+
+test('DSH heavy analysis reports status, previews and output artifacts', () => {
+  const status = normalizeHeavy({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
+    sourceFiles: 27, identity: 'abc', node: 'v22.22.0', python: '/usr/bin/python3',
+    operations: ['status', 'heap', 'native'], network: false, limits: { inputMiB: 256 },
+    unavailable: ['htrace 转 SQLite 需要尚未分发的 trace_streamer'],
+  } } }, { root: '/project', action: 'status' });
+  assert.equal(status.operation, 'heavy');
+  assert.equal(status.items.length, 3);
+  assert.equal(status.details.network, false);
+  assert.equal(status.counts.unavailable, 1);
+
+  const heap = normalizeHeavy({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
+    operation: 'heap', toolIdentity: 'id', inputs: [{ path: 'a.hprof', sha256: 'a'.repeat(64), bytes: 10 }],
+    outputs: [{ path: 'heavy/out/cluster.json', sha256: 'b'.repeat(64), bytes: 20 }],
+    preview: 'top retaining paths', transformedInput: false, limitation: 'candidate stacks only',
+  } } }, { root: '/project', action: 'heap' });
+  assert.equal(heap.counts.outputs, 1);
+  assert.equal(heap.artifacts[0].path, 'heavy/out/cluster.json');
+  assert.equal(heap.artifacts[0].contentHash, 'b'.repeat(64));
+  assert.ok(heap.text.includes('top retaining paths'));
+  assert.ok(heap.details.limitation.includes('candidate'));
+});
+
+test('DSH official check and compat keep diagnostics separate from coverage', () => {
+  const official = normalizeCheck({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
+    diagnostics: [{ file: 'entry/src/main/ets/pages/Index.ets', line: 3, column: 2, severity: 'medium',
+      rule: 'DEVECO-LINT-X', message: 'lint', suggestion: 'fix' }],
+    findings: [{ id: 'd1', ruleId: 'DEVECO-LINT-X', severity: 'medium', file: 'entry/src/main/ets/pages/Index.ets',
+      line: 3, message: 'lint' }],
+    lint: { status: 'completed', exitCode: 0 }, arkts: { status: 'completed', exitCode: 0 },
+    toolchainIdentity: 'id',
+  } } }, { root: '/project', action: 'official', maxFindings: 20 });
+  assert.equal(official.operation, 'check');
+  assert.equal(official.counts.total, 1);
+  assert.equal(official.counts.findings, 1);
+  // The aggregate exit code comes from the linters when the payload has none.
+  assert.equal(official.details.exitCode, 0);
+  assert.equal(official.details.diagnosticsTotal, 1);
+  assert.equal(official.coverage.length, 2);
+  assert.equal(official.coverage[0].id, 'lint');
+
+  // A capped sample states both numbers instead of three unexplained ones.
+  const many = Array.from({ length: 25 }, (_, index) => ({ id: `d${index}`, ruleId: 'R', severity: 'low',
+    file: 'entry/src/main/ets/pages/Index.ets', line: index + 1, message: 'm' }));
+  const truncated = normalizeCheck({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
+    diagnostics: many, findings: many, lint: { status: 'completed', exitCode: 2 }, arkts: { status: 'completed', exitCode: 0 },
+  } } }, { root: '/project', action: 'official', maxFindings: 20 });
+  assert.equal(truncated.counts.total, 25);
+  assert.equal(truncated.counts.findings, 20);
+  assert.equal(truncated.truncated, true);
+  assert.equal(truncated.details.exitCode, 2);
+  assert.equal(truncated.details.diagnosticsSampleSize, 10);
+  assert.equal(truncated.details.diagnosticsSample[0].ruleId, 'R');
+  assert.match(truncated.summary, /25 条诊断，回传 20 条/);
+  assert.ok(truncated.gaps.some(gap => gap.includes('共 25 条诊断') && gap.includes('maxFindings')));
+  assert.match(renderResult(truncated), /回传 20 \/ 共 25 条/);
+
+  const compat = normalizeCheck({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
+    diagnostics: [], findings: [], exitCode: 0, status: 'completed',
+  } } }, { root: '/project', action: 'compat', maxFindings: 20 });
+  assert.equal(compat.coverage[0].id, 'compat');
+  assert.ok(compat.nextActions[0].includes('不等于工程通过'));
+});
+
+test('DSH crash_analyze projects the top project frame and stack preview', () => {
+  const result = normalizeDevice({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
+    source: 'file', path: '.quallens/crash/x/cppcrash.log', mode: 'crash',
+    report: { schemaVersion: '1.0.0', logType: 'cpp_crash', identify: { type: 'cpp_crash' }, basicInfo: {},
+      threads: [{ role: 'crash', frames: [{ raw: '#0 pc 0x1 libfoo.so' }, { raw: '#1 pc 0x2 foo.ets:12' }] }],
+      hotspots: [{ title: 'SIGABRT', summary: 'abort in foo' }],
+      topProjectFrame: { raw: '#1 pc 0x2 foo.ets:12', file: 'entry/src/main/ets/foo.ets', line: 12, column: 3 } },
+    exitCode: 0, toolchainIdentity: 'id',
+  } } }, { root: '/project', action: 'crash_analyze', maxFindings: 20 });
+  assert.equal(result.findings.length, 1);
+  assert.equal(result.counts.frames > 0, true);
+  // A report with no frames says so instead of reporting a clean zero.
+  const noFrames = normalizeDevice({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
+    source: 'file', path: 'x.log', mode: 'crash', report: { logType: 'js_crash', threads: [] },
+  } } }, { root: '/project', action: 'crash_analyze', maxFindings: 20 });
+  assert.equal(noFrames.counts.frames, 0);
+  assert.ok(noFrames.gaps.some(gap => gap.includes('未解析出栈帧')));
+  assert.equal(result.findings[0].ruleId, 'CRASH-TOP-PROJECT-FRAME');
+  assert.equal(result.findings[0].file, 'entry/src/main/ets/foo.ets');
+  assert.equal(result.findings[0].line, 12);
+  assert.equal(result.items[0].title, 'SIGABRT');
+  assert.ok(result.text.includes('#0 pc 0x1'));
+  assert.equal(result.details.logType, 'cpp_crash');
+  assert.equal(result.details.topProjectFrame.file, 'entry/src/main/ets/foo.ets');
+  assert.equal(result.details.topProjectFrame.line, 12);
+
+  const empty = normalizeDevice({ schemaVersion: '1.0', status: 'incomplete', code: 'INCOMPLETE', data: { data: {
+    source: 'file', path: 'a.log', mode: 'crash', error: '官方分析未返回结构化结果',
+  } } }, { root: '/project', action: 'crash_analyze', maxFindings: 20 });
+  assert.equal(empty.status, 'incomplete');
+  assert.ok(empty.gaps.some(gap => gap.includes('官方分析')));
+});
+
+test('DSH card payload carries the bounded panel blocks', () => {
+  const design = normalizeDesignReview({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
+    status: 'completed', summary: '设计审阅 · completed',
+    profile: { product: 'default', pages: [{ id: 'p1', title: '首页', route: 'pages/Index', module: 'entry',
+      file: 'entry/src/main/ets/pages/Index.ets', components: ['A'], hdsComponents: [], states: [], source: 'route' }],
+      components: ['A', 'B'], hdsComponents: [], devices: ['phone'], locales: ['zh_CN'], modules: ['entry'],
+      visualSystem: { colors: [], floats: [], accent: '#1', surface: '#2', text: '#3', fontFamily: 'f' }, sourceFiles: 2 },
+    theme: { baseColors: 3, darkColors: 1, missingDark: ['surface'], hardcodedColorCount: 4,
+      semanticRoles: [{ role: 'accent', value: '#1A387AF5', status: 'checked' }, { role: 'surface', status: 'missing' }],
+      colorFiles: ['a.json'] },
+    audit: { checkedFiles: 2, dimensions: [{ id: 'a11y', label: '无障碍', status: 'partial' }],
+      groups: [{ id: 'g1', ruleId: 'DESIGN-FONT-SCALE', title: '固定字号', dimension: 'accessibility',
+        severity: 'high', confidence: 1, count: 18, files: [], pages: [], message: 'm', impact: 'i', suggestion: 's',
+        verification: 'v', source: 'rule', sourceLevel: 'official-required', h7Rules: [], occurrences: [] }],
+      recommendations: [], verification: { status: 'not-run' } },
+    artifacts: [], exported: [],
+  } } }, { root: '/project', maxFindings: 20 });
+  const designCard = cardMeta(design);
+  assert.equal(designCard.design.pages.length, 1);
+  assert.equal(designCard.design.pages[0].route, 'pages/Index');
+  assert.deepEqual(designCard.design.components, ['A', 'B']);
+  assert.equal(designCard.design.colors[0].role, 'accent');
+  assert.equal(designCard.design.colors[0].value, '#1A387AF5');
+  assert.equal(designCard.design.groups[0].count, 18);
+  assert.equal(designCard.design.dimensions[0].label, '无障碍');
+  assert.equal(designCard.design.hardcoded, 4);
+  assert.deepEqual(designCard.design.missingDark, ['surface']);
+
+  const assets = normalizeAssets({ schemaVersion: '1.0', status: 'incomplete', code: 'INCOMPLETE', data: { data: {
+    status: 'incomplete', summary: '发布素材 · incomplete',
+    variants: [{ device: 'phone', theme: 'light', path: 'out/phone-light.svg' }],
+    validation: { status: 'partial', missing: ['缺少平板截图'] },
+    artifacts: [], exported: ['out/phone-light.svg'], artifactsRoot: '.quallens/dsh/assets',
+  } } }, { root: '/project', action: 'poster', maxFindings: 20 });
+  const assetsCard = cardMeta(assets);
+  assert.equal(assetsCard.assets.variants[0].device, 'phone');
+  assert.equal(assetsCard.assets.validation.status, 'partial');
+  assert.deepEqual(assetsCard.assets.validation.missing, ['缺少平板截图']);
+  assert.equal(assetsCard.assets.root, '.quallens/dsh/assets');
+  assert.equal(assetsCard.assets.exported, 1);
+
+  const device = normalizeDevice({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
+    status: 'completed', action: 'emulator_start', name: 'Pixel_API_12', statusAfter: 'running',
+    devices: [{ serial: 'emulator-5554', name: 'Pixel', kind: 'emulator' }],
+  } } }, { root: '/project', action: 'emulator_start', maxFindings: 20 });
+  const deviceCard = cardMeta(device);
+  assert.equal(deviceCard.device.action, 'emulator_start');
+  assert.equal(deviceCard.device.name, 'Pixel_API_12');
+  assert.equal(deviceCard.device.statusAfter, 'running');
+  // The model reads `renderResult` text, so an inventory must survive that projection.
+  const emulators = normalizeDevice({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
+    instances: [{ name: 'Pura 90 Pro Max 26', status: 'stopped' }],
+  } } }, { root: '/project', action: 'emulator_list', maxFindings: 20 });
+  assert.match(renderResult(emulators), /条目：/);
+  assert.match(renderResult(emulators), /Pura 90 Pro Max 26/);
+
+  // A payload that is not one of these operations carries no block at all.
+  const scanCard = cardMeta(normalizeScan({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
+    status: 'completed', findings: [], missing: [], errors: [], report: { summary: 's', coverage: [], gaps: [] },
+  } } }, { root: '/project', maxFindings: 20 }));
+  assert.equal(scanCard.design, undefined);
+  assert.equal(scanCard.assets, undefined);
+  assert.equal(scanCard.device, undefined);
+});
+
+test('DSH assets locale stays inside the renderer contract', () => {
+  // `packages/core/src/assets/assets.ts` accepts only zh-CN and en. The panel's
+  // default and the tool description must stay in that set: the HarmonyOS
+  // `locales` pattern (zh / en_US / zh_Hans_CN) rejects the hyphen and must not
+  // be reused for poster copy.
+  const zhPrompt = assetsPosterPrompt('zh', {
+    title: '', subtitle: '', cta: '', theme: 'both', devices: [], locale: '', shots: '', darkShots: '', output: '',
+  });
+  const enPrompt = assetsPosterPrompt('en', {
+    title: '', subtitle: '', cta: '', theme: 'both', devices: [], locale: '', shots: '', darkShots: '', output: '',
+  });
+  assert.match(zhPrompt, /locale="zh-CN"/);
+  assert.match(enPrompt, /locale="en"/);
+  assert.ok(!/locale="zh_CN"/.test(zhPrompt));
+});
+
+test('DSH client dictionaries keep both baseline languages complete', () => {
+  const zhKeys = Object.keys(zh).sort();
+  const enKeys = Object.keys(en).sort();
+  assert.deepEqual(enKeys, zhKeys);
+  for (const key of zhKeys) {
+    assert.ok(String(zh[key]).trim().length > 0, `empty zh value for ${key}`);
+    assert.ok(String(en[key]).trim().length > 0, `empty en value for ${key}`);
+  }
+  // Placeholders and field names must survive translation untouched.
+  assert.equal(zh['app.title'], en['app.title']);
+  assert.equal(zh['section.overview'].length > 0 && en['section.overview'].length > 0, true);
+  assert.notEqual(zh['section.overview'], en['section.overview']);
+});
+
+test('DSH panel buttons compose the instruction each tool action reads', () => {
+  const assets = { title: 'T', subtitle: 'S', cta: 'C', theme: 'light', devices: ['phone'], locale: 'zh-CN',
+    shots: 'a.png\nb.png', darkShots: '', output: '.quallens/dsh/assets' };
+  const device = { serial: 'emulator-5554', bundle: 'io.demo', path: 'faultlog/a.log', name: 'Pixel_API_12',
+    tail: '400', level: 'I', follow: '0', maxFaultLogs: '2' };
+  const store = { metadata: 'AppScope/app.json5', privacyPolicy: 'docs/privacy.md', screenshots: 'a.png', artifact: 'entry.hap' };
+
+  // Overview: every action names its tool and the arguments it needs.
+  assert.match(actionPrompt('zh', 'status'), /quallens_status/);
+  assert.match(actionPrompt('zh', 'status'), /checkEnvironment=true/);
+  assert.match(actionPrompt('zh', 'scan'), /quallens_scan/);
+  assert.match(actionPrompt('zh', 'scan'), /scope="project"/);
+  assert.match(actionPrompt('zh', 'diagnose'), /quallens_diagnose/);
+  assert.match(actionPrompt('zh', 'check'), /quallens_check/);
+  assert.match(actionPrompt('zh', 'check'), /mode="both"/);
+  assert.match(actionPrompt('zh', 'deep'), /quallens_deep/);
+  assert.match(actionPrompt('zh', 'govern'), /quallens_govern/);
+  assert.match(actionPrompt('en', 'scan'), /Use the QualLens quallens_scan tool/);
+
+  // Design: page and device filters reach the review, the brief asks for evidence.
+  const review = designReviewPrompt('zh', ['pages/Index'], ['phone']);
+  assert.match(review, /quallens_design_review/);
+  assert.match(review, /pages=\["pages\/Index"\]/);
+  assert.match(review, /devices=\["phone"\]/);
+  assert.match(designBriefPrompt('zh'), /quallens_design_review/);
+  assert.match(designBriefPrompt('zh'), /设计简报/);
+  assert.match(designBriefPrompt('en'), /design brief/);
+
+  // Assets: both actions carry the form, and dark shots ride along when given.
+  const poster = assetsPosterPrompt('zh', assets);
+  assert.match(poster, /action="poster"/);
+  assert.match(poster, /title="T"/);
+  assert.match(poster, /theme="light"/);
+  assert.match(poster, /devices=\["phone"\]/);
+  assert.match(poster, /locale="zh-CN"/);
+  assert.match(poster, /shots=\["a\.png","b\.png"\]/);
+  assert.match(poster, /output="\.quallens\/dsh\/assets"/);
+  assert.ok(!poster.includes('darkShots'), 'an empty dark-shot list must be omitted');
+  assert.match(assetsPosterPrompt('zh', { ...assets, darkShots: 'd.png' }), /darkShots=\["d\.png"\]/);
+  const validate = assetsValidatePrompt('zh', assets);
+  assert.match(validate, /action="validate"/);
+  assert.ok(!validate.includes('title='), 'validation does not read poster copy');
+  assert.ok(!validate.includes('output='), 'validation rejects an output directory');
+  const capture = assetsCapturePosterPrompt('zh', { ...assets, shots: '', device: 'emulator-5554',
+    labels: '首页,设置', launch: true });
+  assert.match(capture, /quallens_device/);
+  assert.match(capture, /action="capture"/);
+  assert.match(capture, /device="emulator-5554"/);
+  assert.match(capture, /labels=\["首页","设置"\]/);
+  assert.match(capture, /launch=true/);
+  assert.match(capture, /quallens_assets/);
+  assert.match(capture, /action="poster"/);
+  assert.ok(capture.includes('不要要求我提供截图'));
+  assert.match(capture, /应用启动后崩溃/);
+  assert.match(capture, /--no-launch/);
+  const storeCapture = appGalleryCapturePrompt('zh', { ...store, device: 'emulator-5554', labels: '首页,设置', launch: true });
+  assert.match(storeCapture, /quallens_device/);
+  assert.match(storeCapture, /action="capture"/);
+  assert.match(storeCapture, /quallens_appgallery/);
+  assert.match(storeCapture, /action="check"/);
+  assert.ok(storeCapture.includes('不要要求我提供截图'));
+
+  // Device: each action carries only the fields it reads.
+  const list = devicePrompt('zh', 'list', device);
+  assert.match(list, /action="list"/);
+  for (const noise of ['level=', 'tail=', 'followSeconds=', 'maxFaultLogs=', 'device=', 'path=']) {
+    assert.ok(!list.includes(noise), `list must not carry ${noise}`);
+  }
+  assert.match(devicePrompt('zh', 'emulator_start', device), /name="Pixel_API_12"/);
+  const logs = devicePrompt('zh', 'logs', device);
+  assert.match(logs, /device="emulator-5554"/);
+  assert.match(logs, /bundle="io\.demo"/);
+  assert.match(logs, /tail=400/);
+  assert.match(devicePrompt('zh', 'crash_analyze', device), /path="faultlog\/a\.log"/);
+  const collect = devicePrompt('zh', 'crash_collect', device);
+  assert.match(collect, /maxFaultLogs=2/);
+  assert.ok(!collect.includes('path='), 'collection does not read a log path');
+
+  // Store: the precheck carries its materials, the rule lookup carries a page size.
+  const check = appGalleryPrompt('zh', store);
+  assert.match(check, /action="check"/);
+  assert.match(check, /metadata="AppScope\/app\.json5"/);
+  assert.match(check, /privacyPolicy="docs\/privacy\.md"/);
+  assert.match(check, /artifact="entry\.hap"/);
+  assert.match(appGalleryRulesPrompt('zh'), /action="rules"/);
+});
+
+test('DSH client resolves the Session workspace before asking the host', () => {
+  // A page tab receives no path, so the root comes from the Workspace owning the
+  // Session, then from the Session summary's cwd.
+  const workspaces = { list: { getSnapshot: () => ({ items: [
+    { workspaceId: 'w1', path: '/work/other', sessionIds: ['session-b'] },
+    { workspaceId: 'w2', path: '/work/app', sessionIds: ['session-a'] },
+  ] }) } };
+  assert.equal(workspaceRootOf({ workspaces }, 'session-a'), '/work/app');
+  assert.equal(workspaceRootOf({ workspaces: { list: { getSnapshot: () => ({ items: [] }) } },
+    sessions: { list: { getSnapshot: () => ({ byId: { 'session-a': { cwd: '/loose/dir' } } }) } } }, 'session-a'), '/loose/dir');
+  assert.equal(workspaceRootOf({}, 'session-a'), undefined);
+  assert.equal(workspaceRootOf({ workspaces }, undefined), undefined);
+});
+
+test('DSH client context and hydration read the host routes', async () => {
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    if (String(url).startsWith('/api/quallens/context')) {
+      return { ok: true, json: async () => ({ ok: true, root: '/work/app', harmony: true }) };
+    }
+    return { ok: true, json: async () => ({ ok: true, results: [
+      { op: 'check', updatedAt: '2026-11-13T08:00:00.000Z', bytes: 10, card: { v: 1, op: 'check', status: 'completed', code: 'OK', summary: 'checked' } },
+    ] }) };
+  };
+  try {
+    assert.deepEqual(await fetchProjectContext('/work/app'), { root: '/work/app', harmony: true });
+    assert.match(calls[0], /^\/api\/quallens\/context\?root=%2Fwork%2Fapp$/);
+    assert.equal(await hydrateResults('session-routes', '/work/app'), 1);
+    assert.match(calls[1], /^\/api\/quallens\/results\?root=%2Fwork%2Fapp$/);
+    assert.equal(readCards('session-routes').byOp.get('check')?.summary, 'checked');
+
+    // A refused or broken route answers "no project" and records nothing.
+    globalThis.fetch = async () => ({ ok: false, json: async () => ({}) });
+    assert.deepEqual(await fetchProjectContext('/work/app'), { harmony: false });
+    assert.equal(await hydrateResults('session-routes', '/work/app'), 0);
+    globalThis.fetch = async () => { throw Error('offline'); };
+    assert.deepEqual(await fetchProjectContext(undefined), { harmony: false });
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('DSH client diff compares one result with the one it replaced', () => {
+  const card = (op, counts, findings, status = 'completed') => ({ v: 1, op, status, code: 'OK', summary: '', counts, findings });
+  const before = card('scan', { findings: 12, high: 3, medium: 5, low: 4 }, [
+    { ruleId: 'A', severity: 'high', file: 'a.ets', line: 1, message: 'm' },
+    { ruleId: 'B', severity: 'medium', file: 'b.ets', line: 2, message: 'm' },
+  ]);
+  const after = card('scan', { findings: 9, high: 1, medium: 5, low: 3 }, [
+    { ruleId: 'A', severity: 'high', file: 'a.ets', line: 1, message: 'm' },
+    { ruleId: 'C', severity: 'low', file: 'c.ets', line: 3, message: 'm' },
+  ], 'incomplete');
+  const diff = diffCards(before, after);
+  assert.equal(diff.findings, -3);
+  assert.equal(diff.high, -2);
+  assert.equal(diff.added, 1);
+  assert.equal(diff.removed, 1);
+  assert.deepEqual(diff.statusChanged, { from: 'completed', to: 'incomplete' });
+
+  // No previous result, or a different operation, is not a comparison.
+  assert.equal(diffCards(undefined, after), undefined);
+  assert.equal(diffCards(card('check', {}, []), after), undefined);
+});
+
+test('DSH card keeps the poster render path and the report preview grading', () => {
+  // A poster variant names its SVG/HTML through `artifact`/`htmlArtifact`; the
+  // panel needs those paths to draw a thumbnail and open the render.
+  const poster = { operation: 'assets', status: 'completed', code: 'OK', summary: 'poster',
+    project: { root: '/p' }, counts: { variants: 1 }, coverage: [], findings: [], gaps: [], artifacts: [],
+    details: { action: 'poster', validation: { status: 'passed', missing: [] }, variants: [{
+      id: 'phone-1-light', device: 'phone', theme: 'light',
+      artifact: { role: 'svg', path: '.quallens/artifacts/assets/x/a.svg' },
+      htmlArtifact: { role: 'html', path: '.quallens/artifacts/assets/x/a.html' },
+    }] } };
+  const card = cardMeta(poster);
+  assert.equal(card.assets.variants[0].path, '.quallens/artifacts/assets/x/a.svg');
+  assert.equal(card.assets.variants[0].html, '.quallens/artifacts/assets/x/a.html');
+
+  assert.equal(prefersBrowserPreview('.quallens/reports/design.html'), true);
+  assert.equal(prefersBrowserPreview('.quallens/dsh/assets/phone/a.png'), true);
+  assert.equal(prefersBrowserPreview('.quallens/dsh/results/check.json'), false);
+  assert.equal(reportUrl('http://127.0.0.1:1', '/p', '.quallens/a.html'),
+    'http://127.0.0.1:1/api/quallens/report?root=%2Fp&path=.quallens%2Fa.html');
+  assert.equal(reportUrl(undefined, '/p', 'a.html'), undefined);
+  assert.equal(reportUrl('http://h', undefined, 'a.html'), undefined);
+});
+
+test('DSH crash_collect projects the capture document instead of zeros', () => {
+  const envelope = { schemaVersion: '1.0', status: 'incomplete', code: 'INCOMPLETE', data: { data: {
+    capturedAt: '2026-11-13T11:49:13.406Z', device: '33Z0224613063159', bundleName: 'io.demo',
+    outputDir: '/project/.quallens/crash/2026-11-13T11-49-11-976Z',
+    faultlogs: [], hilog: { name: 'hilog.txt', bytes: 4096, lines: 12, bundleLines: 12, windowSeconds: 600, truncated: false },
+    bundleDump: { name: 'bundle.txt', bytes: 22859 },
+    deviceFields: { 'const.product.model': 'HBN-AL80', 'const.ohos.apiversion': '26' },
+    missing: ['未找到与 bundle 匹配的 faultlog'],
+  } } };
+  const result = normalizeDevice(envelope, { root: '/project', action: 'crash_collect', maxFindings: 20 });
+  assert.equal(result.status, 'incomplete');
+  assert.equal(result.counts.faultlogs, 0);
+  assert.equal(result.counts.bytes, 4096 + 22859);
+  assert.equal(result.items.length, 2);
+  assert.equal(result.items[0].id, 'hilog.txt');
+  assert.match(result.summary, /hilog 4096 B · 12 行 \/ 本应用 12 行 · 最近 10 分钟/);
+  assert.deepEqual(result.gaps, ['未找到与 bundle 匹配的 faultlog']);
+  assert.equal(result.details.hilog.lines, 12);
+  assert.equal(result.details.hilog.bundleLines, 12);
+  assert.equal(result.details.hilog.windowSeconds, 600);
+  const card = cardMeta(result);
+  assert.equal(card.device.hilogLines, 12);
+  assert.equal(card.device.hilogBundleLines, 12);
+  assert.equal(card.device.hilogWindowSeconds, 600);
+  assert.equal(result.details.outputDir, '/project/.quallens/crash/2026-11-13T11-49-11-976Z');
+  assert.equal(result.details.deviceFields['const.ohos.apiversion'], '26');
+  assert.match(renderResult(result), /设备崩溃采集/);
+
+  const missingWindow = normalizeDevice({ schemaVersion: '1.0', status: 'incomplete', code: 'INCOMPLETE', data: { data: {
+    faultlogs: [], hilog: { name: 'hilog.txt', bytes: 12 }, missing: [],
+  } } }, { root: '/project', action: 'crash_collect', maxFindings: 20 });
+  assert.ok(missingWindow.gaps.includes('hilog 未回传行数'));
+  assert.ok(missingWindow.gaps.includes('hilog 未回传本应用命中行数'));
+  assert.ok(missingWindow.gaps.includes('hilog 未回传时间窗'));
+  assert.equal(missingWindow.details.hilog.lines, null);
+});
+
+test('DSH UI design projects the rendered design and the requirement check', () => {
+  const generate = normalizeUiDesign({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
+    designId: 'design-1234', version: 2, parentDesignId: 'design-0000', title: '设备巡检',
+    options: { devices: ['phone', 'tablet'], scope: 'suite', theme: 'system', style: 'native', palette: 'harmony', locale: 'zh-CN' },
+    assumptions: ['数据来自现有接口'], compliance: [{ id: 'DS-1', status: 'covered' }, { id: 'DS-2', status: 'gap' }],
+    pages: [{ id: 'home', title: '巡检概览', pageType: 'dashboard', primaryTask: '一屏看清', states: ['加载中'] }],
+    artifactsRoot: '.quallens/artifacts/ui-design/design-1234',
+    artifacts: [
+      { role: 'html', path: '.quallens/artifacts/ui-design/design-1234/ui-design.html' },
+      { role: 'html', path: '.quallens/artifacts/ui-design/design-1234/ui-design-doc.html' },
+      { role: 'markdown', path: '.quallens/artifacts/ui-design/design-1234/ui-design.md' },
+      { role: 'json', path: '.quallens/artifacts/ui-design/design-1234/ui-design-spec.json' },
+    ],
+  } } }, { root: '/project', action: 'generate' });
+  assert.equal(generate.operation, 'ui_design');
+  assert.equal(generate.counts.pages, 1);
+  assert.equal(generate.counts.devices, 2);
+  assert.equal(generate.counts.complianceGaps, 1);
+  assert.match(generate.summary, /第 2 版 · phone\+tablet/);
+  assert.equal(generate.details.html, '.quallens/artifacts/ui-design/design-1234/ui-design.html');
+  assert.equal(generate.details.doc, '.quallens/artifacts/ui-design/design-1234/ui-design-doc.html');
+  assert.equal(generate.details.markdown, '.quallens/artifacts/ui-design/design-1234/ui-design.md');
+  // The card keeps the same shape the panel reads.
+  const card = cardMeta(generate);
+  assert.equal(card.ui.designId, 'design-1234');
+  assert.equal(card.ui.pages[0].title, '巡检概览');
+  assert.equal(card.ui.gaps, 1);
+
+  const brief = normalizeUiDesign({ schemaVersion: '1.0', status: 'incomplete', code: 'INCOMPLETE', data: { data: {
+    complete: false, missing: ['product', 'target'], guidance: '还需要补充', template: '【产品/场景】', inferredScope: 'single',
+  } } }, { root: '/project', action: 'brief' });
+  assert.equal(brief.status, 'incomplete');
+  assert.match(brief.summary, /缺 2 项/);
+  assert.deepEqual(brief.gaps, ['缺少产品/场景', '缺少目标用户']);
+  assert.equal(brief.details.template, '【产品/场景】');
+});
+
+test('project checks leave test and fixture code out', () => {
+  for (const path of [
+    'debugkit/src/ohosTest/ets/test/RuntimePlatform.test.ets',
+    'entry/src/main/ets/pages/Index.test.ets',
+    'entry/src/ohosTest/ets/test/List.test.ets',
+    'common/src/main/ets/mocks/DeviceMock.ets',
+    'largefixture/src/main/ets/generated/LargeFixture0001.ets',
+  ]) {
+    assert.equal(isTestPath(path), true, path);
+  }
+  for (const path of [
+    'entry/src/main/ets/pages/Index.ets',
+    'entry/src/main/ets/components/LabExamples.ets',
+    'debugkit/src/main/ets/DebugOverlay.ets',
+  ]) assert.equal(isTestPath(path), false, path);
+});
+
+test('quality exclusion config matches paths and globs, and rejects unsafe entries', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-exclude-'));
+  const write = (value) => fs.writeFile(path.join(root, '.quallens', 'quality-exclude.json'),
+    typeof value === 'string' ? value : JSON.stringify(value));
+  try {
+    await fs.mkdir(path.join(root, '.quallens'), { recursive: true });
+    const missing = await readQualityExclude(root);
+    assert.equal(missing.present, false);
+    assert.equal(missing.gap, undefined);
+
+    await write({
+      schemaVersion: 'quallens.quality-exclude/1.0',
+      paths: ['entry/src/main/ets/components/LabExamples.ets'],
+      globs: ['**/*LabExamples.ets'],
+      reasons: {
+        'entry/src/main/ets/components/LabExamples.ets': 'FaultLab 对照页',
+        '**/*LabExamples.ets': '风险样例',
+      },
+    });
+    const loaded = await readQualityExclude(root);
+    assert.equal(loaded.present, true);
+    assert.equal(loaded.gap, undefined);
+    assert.equal(isExcludedPath('entry/src/main/ets/components/LabExamples.ets', loaded.config), true);
+    assert.equal(isExcludedPath('entry/src/main/ets/components/ResourceLabExamples.ets', loaded.config), true);
+    assert.equal(isExcludedPath('entry/src/main/ets/components/Index.ets', loaded.config), false);
+
+    await write('{bad json');
+    const invalid = await readQualityExclude(root);
+    assert.match(invalid.gap ?? '', /排除清单无法读取/);
+
+    await write({ schemaVersion: 'quallens.quality-exclude/1.0', paths: ['../escape.ets'] });
+    const traversal = await readQualityExclude(root);
+    assert.match(traversal.gap ?? '', /不能包含 \.\./);
+
+    await write({ schemaVersion: 'quallens.quality-exclude/1.0', globs: ['/tmp/*.ets'] });
+    const absolute = await readQualityExclude(root);
+    assert.match(absolute.gap ?? '', /绝对路径/);
+
+    await write({ schemaVersion: 'quallens.quality-exclude/1.0', globs: ['[z-a]'] });
+    const badGlob = await readQualityExclude(root);
+    assert.match(badGlob.gap ?? '', /glob 字符类无效/);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test('DSH capture projects image files and reports a short series', () => {
+  const envelope = { schemaVersion: '1.0', status: 'completed', code: 'OK', missing: [], data: { data: {
+    device: { name: 'Pixel', serial: 'emulator-5554', kind: 'emulator' },
+    directory: '.quallens/captures/abc',
+    files: [
+      { file: '.quallens/captures/abc/01-first-launch.png', bytes: 2048, kind: 'permission-or-home' },
+      { file: '.quallens/captures/abc/02-home.png', bytes: 2048, kind: '首页' },
+    ],
+    toolchainIdentity: 'identity',
+  } } };
+  const result = normalizeDevice(envelope, { root: '/project', action: 'capture', maxFindings: 20 });
+  assert.equal(result.operation, 'device');
+  assert.equal(result.counts.images, 2);
+  assert.equal(result.items[0].id, '.quallens/captures/abc/01-first-launch.png');
+  assert.ok(result.gaps.some(gap => /只抓到 2 张/.test(gap)));
+  assert.ok(result.nextActions.some(action => /labels/.test(action)));
+});
+
+test('DSH widens the CLI approval window for the agent round trip', async () => {
+  const fs = await import('node:fs/promises');
+  const service = await fs.readFile('packages/dsh-plugin/src/service.ts', 'utf8');
+  // 批准请求要先经过 Agent UI，再回写到 PTY；CLI 默认 60s 常在用户点击前就过期。
+  assert.match(service, /QUALLENS_APPROVAL_TTL_MS: String\(Math\.min\(240000, Math\.max\(60000, timeoutMs - 60000\)\)\)/);
+  const approval = await fs.readFile('packages/cli/src/approval.ts', 'utf8');
+  assert.match(approval, /process\.env\.QUALLENS_APPROVAL_TTL_MS/);
+  assert.match(approval, /expiresAt: Date\.now\(\) \+ APPROVAL_TTL_MS/);
+});
+
+test('DSH panel contract: every tool has a card label and the tab strip is fixed', async () => {
+  const fs = await import('node:fs/promises');
+  const tools = await fs.readFile('packages/dsh-plugin/src/tools.ts', 'utf8');
+  const names = [...tools.matchAll(/name: '(quallens_[a-z_]+)'/g)].map(match => match[1]);
+  assert.ok(names.length >= 13, `expected at least 13 tools, found ${names.length}`);
+  // Every tool's card title comes from `op.<operation>`; a missing key would
+  // render the raw key instead of a name.
+  for (const name of names) {
+    const op = name.replace('quallens_', '').replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase();
+    assert.ok(zh[`op.${op}`], `missing zh label for ${name}`);
+    assert.ok(en[`op.${op}`], `missing en label for ${name}`);
+  }
+  // The six tabs the user approved, in order.
+  assert.deepEqual(['overview', 'ui', 'design', 'assets', 'device', 'appgallery'].map(key => zh[`tab.${key}`]),
+    ['概览', 'UI 设计', '审阅', '素材', '设备', '上架']);
+  for (const key of ['overview', 'ui', 'design', 'assets', 'device', 'appgallery'])
+    assert.ok(en[`tab.${key}`], `missing en tab ${key}`);
+  // Hydration offers one read per persisted operation, ui_design included.
+  assert.ok(RESULT_OPERATIONS.includes('ui_design'));
+});

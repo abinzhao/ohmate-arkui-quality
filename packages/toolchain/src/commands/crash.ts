@@ -1,6 +1,5 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import os from 'node:os';
 import { createHash } from 'node:crypto';
 import type { ProcessRunner, ProcessResult } from '../process/runner.js';
 
@@ -10,9 +9,21 @@ export interface CrashCaptureOptions {
   outputDir: string;
   maxFaultLogs?: number;
   includeHilog?: boolean;
+  /** Look-back start, in seconds before capture time. Defaults to ten minutes. */
+  fromSeconds?: number;
+  /** Look-back end, in seconds before capture time. Zero means "now". */
+  toSeconds?: number;
   signal: AbortSignal;
 }
 export interface CapturedFile { name: string; path: string; bytes: number; sha256: string; header: string; truncated?: boolean }
+export interface HilogCapture extends CapturedFile {
+  lines: number;
+  bundleLines: number;
+  windowSeconds: number;
+  pids: number[];
+  fromEpochMs: number;
+  toEpochMs: number;
+}
 export interface CrashCaptureManifest {
   schemaVersion: 'quallens.crash-capture/1.0';
   capturedAt: string;
@@ -20,13 +31,16 @@ export interface CrashCaptureManifest {
   bundleName: string;
   outputDir: string;
   faultlogs: CapturedFile[];
-  hilog?: CapturedFile;
+  hilog?: HilogCapture;
   bundleDump?: CapturedFile;
   deviceFields: Record<string, string>;
   missing: string[];
 }
 const serial = /^[\w.][\w.:-]{0,127}$/;
 const bundle = /^[A-Za-z][\w]*(?:\.[A-Za-z][\w]*){1,15}$/;
+export const DEFAULT_CRASH_HILOG_FROM_SECONDS = 600;
+const MAX_HILOG_LINES = 5000;
+const MAX_HILOG_PIDS = 5;
 const hash = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 const faultlogName = /^(?:jscrash|cppcrash|appfreeze|freeze|.*fd_leak).*\.log$/i;
 
@@ -34,14 +48,32 @@ export function crashListArguments(device: string): string[] {
   if (!serial.test(device)) throw Error('CRASH_DEVICE');
   return ['-t', device, 'shell', 'ls', '-lt', '/data/log/faultlog/faultlogger'];
 }
+export function crashFaultlogListArguments(device: string, max: number): string[] {
+  if (!serial.test(device) || !Number.isInteger(max) || max < 1 || max > 8) throw Error('CRASH_DEVICE');
+  return ['-t', device, 'shell', 'hidumper', '-s', 'HiviewFaultLogger', '-e', '--list', '-n', String(max)];
+}
+export function crashFaultlogPrintArguments(device: string, recordId: string): string[] {
+  if (!serial.test(device) || !/^\d{10,32}$/.test(recordId)) throw Error('CRASH_FAULTLOG');
+  return ['-t', device, 'shell', 'hidumper', '-e', '--print', recordId];
+}
 export function crashReceiveArguments(device: string, name: string, local: string): string[] {
   if (!serial.test(device) || !faultlogName.test(name) || name.includes('/') || name.includes('\\') || name.includes('..'))
     throw Error('CRASH_FAULTLOG');
   return ['-t', device, 'file', 'recv', `/data/log/faultlog/faultlogger/${name}`, local];
 }
-export function crashHilogArguments(device: string): string[] {
+export function crashPidArguments(device: string, bundleName: string): string[] {
+  if (!serial.test(device) || !bundle.test(bundleName)) throw Error('CRASH_DEVICE');
+  return ['-t', device, 'shell', 'pidof', bundleName];
+}
+export function crashEpochArguments(device: string): string[] {
   if (!serial.test(device)) throw Error('CRASH_DEVICE');
-  return ['-t', device, 'shell', 'hilog', '-x'];
+  return ['-t', device, 'shell', 'date', '+%s'];
+}
+export function crashHilogArguments(device: string, pids: number[]): string[] {
+  if (!serial.test(device) || !pids.length || pids.length > MAX_HILOG_PIDS ||
+    pids.some(pid => !Number.isSafeInteger(pid) || pid < 1 || pid > 2147483647)) throw Error('CRASH_HILOG_PID');
+  return ['-t', device, 'shell', 'hilog', '-z', String(MAX_HILOG_LINES), '-P', pids.join(','),
+    '-v', 'epoch', '-v', 'msec'];
 }
 export function crashParamArguments(device: string, key: string): string[] {
   if (!serial.test(device) || !/^const\.[a-z0-9_.]+$/.test(key)) throw Error('CRASH_PARAM');
@@ -57,6 +89,100 @@ export function parseFaultlogNames(text: string, bundleName: string, max: number
     .filter(name => faultlogName.test(name) && !name.includes('/') && !name.includes('..'));
   const matching = names.filter(name => name.toLowerCase().includes(bundleName.toLowerCase()));
   return [...new Set((matching.length ? matching : names))].slice(0, Math.max(1, Math.min(8, max)));
+}
+export interface HidumperFaultlogRecord { recordId: string; processName: string; reason: string; timestamp: string }
+/** Parse the `HiviewFaultLogger --list` table; only exact bundle/process rows are returned. */
+export function parseHidumperFaultlogs(text: string, bundleName: string, max: number): HidumperFaultlogRecord[] {
+  if (!bundle.test(bundleName) || !Number.isInteger(max) || max < 1 || max > 8) throw Error('CRASH_BUNDLE');
+  const records: HidumperFaultlogRecord[] = [];
+  const seen = new Set<string>();
+  for (const line of text.split(/\r?\n/)) {
+    const parts = line.trim().split(/\s+/);
+    if (parts.length < 6 || !/^\d{4}-\d{2}-\d{2}$/.test(parts[0]!) || !/^\d{2}:\d{2}:\d{2}$/.test(parts[1]!) ||
+      !/^\d{10,32}$/.test(parts[4]!)) continue;
+    const processName = parts[5]!;
+    if (processName !== bundleName && !processName.startsWith(`${bundleName}:`)) continue;
+    if (seen.has(parts[4]!)) continue;
+    seen.add(parts[4]!);
+    records.push({ timestamp: `${parts[0]} ${parts[1]}`, reason: parts[3]!, recordId: parts[4]!, processName });
+    if (records.length >= max) break;
+  }
+  return records;
+}
+export function parseHidumperFaultlogName(text: string): string | undefined {
+  const match = /\/data\/log\/faultlog\/faultlogger\/([^/\s]+\.log)/.exec(text);
+  return match && faultlogName.test(match[1]!) ? match[1] : undefined;
+}
+/** Drop hidumper's ability header so the saved file remains a normal faultlog. */
+export function hidumperFaultlogBody(text: string): string {
+  const start = text.indexOf('Generated by HiviewDFX');
+  return (start >= 0 ? text.slice(start) : text).trimStart();
+}
+/** Parse `pidof <bundle>` output; reject mixed/error text instead of guessing. */
+export function parseBundlePids(text: string): number[] {
+  const values = text.trim().split(/\s+/).filter(Boolean);
+  if (!values.length || values.length > 16) return [];
+  const pids = values.map(value => /^\d{1,10}$/.test(value) ? Number(value) : NaN);
+  if (pids.some(pid => !Number.isSafeInteger(pid) || pid < 1 || pid > 2147483647)) return [];
+  return [...new Set(pids)].slice(0, MAX_HILOG_PIDS);
+}
+/** Recover the crashed process PID from a faultlog only when the text names this bundle. */
+export function parseFaultlogPid(text: string, bundleName: string): number | undefined {
+  if (!text.toLowerCase().includes(bundleName.toLowerCase())) return undefined;
+  const match = /(?:^|\n)\s*Pid:\s*(\d{1,10})\b/i.exec(text);
+  if (!match) return undefined;
+  const pid = Number(match[1]);
+  return Number.isSafeInteger(pid) && pid >= 1 && pid <= 2147483647 ? pid : undefined;
+}
+
+export interface HilogWindowOptions {
+  bundleName: string;
+  pids: number[];
+  fromSeconds: number;
+  toSeconds: number;
+  nowMs: number;
+}
+export interface HilogWindowResult {
+  text: string;
+  lines: number;
+  bundleLines: number;
+  windowSeconds: number;
+  fromEpochMs: number;
+  toEpochMs: number;
+}
+
+/** Keep only timestamped lines from the selected app PIDs inside the requested look-back window. */
+export function filterHilogWindow(text: string, options: HilogWindowOptions): HilogWindowResult {
+  const { bundleName, pids, fromSeconds, toSeconds, nowMs } = options;
+  if (!bundle.test(bundleName) || !pids.length || pids.length > MAX_HILOG_PIDS ||
+    !Number.isInteger(fromSeconds) || fromSeconds < 1 || fromSeconds > 86400 ||
+    !Number.isInteger(toSeconds) || toSeconds < 0 || toSeconds >= fromSeconds ||
+    !Number.isFinite(nowMs) || nowMs < 0) throw Error('CRASH_HILOG_WINDOW');
+  const fromEpochMs = nowMs - fromSeconds * 1000;
+  const toEpochMs = nowMs - toSeconds * 1000;
+  const wanted = new Set(pids);
+  const kept: string[] = [];
+  let bundleLines = 0;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/\r$/, '');
+    const match = /^(\d{10})(?:\.(\d{1,9}))?\s+(\d{1,10})\s+/.exec(line);
+    if (!match) continue;
+    const pid = Number(match[3]);
+    if (!wanted.has(pid)) continue;
+    const fraction = (match[2] ?? '').padEnd(3, '0').slice(0, 3);
+    const timestamp = Number(match[1]) * 1000 + Number(fraction || '0');
+    if (timestamp < fromEpochMs || timestamp > toEpochMs) continue;
+    kept.push(line);
+    if (line.toLowerCase().includes(bundleName.toLowerCase())) bundleLines += 1;
+  }
+  return {
+    text: kept.length ? `${kept.join('\n')}\n` : '',
+    lines: kept.length,
+    bundleLines,
+    windowSeconds: fromSeconds - toSeconds,
+    fromEpochMs,
+    toEpochMs,
+  };
 }
 function header(text: string): string {
   return text.split(/\r?\n/).slice(0, 80).join('\n').slice(0, 8192);
@@ -88,15 +214,20 @@ async function captureFile(runner: ProcessRunner, hdc: string, args: string[], t
 }
 export async function captureCrash(runner: ProcessRunner, hdc: string, options: CrashCaptureOptions): Promise<CrashCaptureManifest> {
   if (!serial.test(options.device) || !bundle.test(options.bundleName)) throw Error('CRASH_INPUT');
+  const fromSeconds = options.fromSeconds ?? DEFAULT_CRASH_HILOG_FROM_SECONDS;
+  const toSeconds = options.toSeconds ?? 0;
+  if (!Number.isInteger(fromSeconds) || fromSeconds < 1 || fromSeconds > 86400 ||
+    !Number.isInteger(toSeconds) || toSeconds < 0 || toSeconds >= fromSeconds) throw Error('CRASH_HILOG_WINDOW');
   const outputDir = path.resolve(options.outputDir);
   await fs.mkdir(outputDir, { recursive: true });
   const missing: string[] = [];
+  const maxFaultLogs = options.maxFaultLogs ?? 4;
   const list = await runner.run({ executable: hdc, args: crashListArguments(options.device), cwd: outputDir,
     timeoutMs: 30000, outputLimit: 256 * 1024 }, options.signal);
-  if (list.status !== 'completed' || list.truncated) throw Error('CRASH_FAULTLOG_LIST');
-  const names = parseFaultlogNames(list.stdout, options.bundleName, options.maxFaultLogs ?? 4);
-  if (!names.length) missing.push('未找到与 bundle 匹配的 faultlog');
+  const names = list.status === 'completed' && !list.truncated
+    ? parseFaultlogNames(list.stdout, options.bundleName, maxFaultLogs) : [];
   const faultlogs: CapturedFile[] = [];
+  const faultlogPids = new Set<number>();
   for (const name of names) {
     const target = path.join(outputDir, name);
     const file = await receiveFile(runner, hdc, crashReceiveArguments(options.device, name, target), target, options.signal);
@@ -107,13 +238,86 @@ export async function captureCrash(runner: ProcessRunner, hdc: string, options: 
       continue;
     }
     faultlogs.push(file);
+    const pid = parseFaultlogPid(text, options.bundleName);
+    if (pid) faultlogPids.add(pid);
   }
-  let hilog: CapturedFile | undefined;
+  // Production devices deny `ls` on the faultlogger directory to the shell user.
+  // HiviewFaultLogger exposes the same records through hidumper; use it when the
+  // direct list/recv path produced nothing, and keep the old path for emulators.
+  if (!faultlogs.length) {
+    const hidumperList = await runner.run({ executable: hdc,
+      args: crashFaultlogListArguments(options.device, maxFaultLogs), cwd: outputDir,
+      timeoutMs: 30000, outputLimit: 256 * 1024 }, options.signal);
+    if (hidumperList.status === 'completed' && !hidumperList.truncated) {
+      for (const record of parseHidumperFaultlogs(hidumperList.stdout, options.bundleName, maxFaultLogs)) {
+        const printed = await runner.run({ executable: hdc,
+          args: crashFaultlogPrintArguments(options.device, record.recordId), cwd: outputDir,
+          timeoutMs: 30000, outputLimit: 2 * 1024 * 1024 }, options.signal);
+        if (printed.status !== 'completed') { missing.push(`faultlog 读取失败: ${record.recordId}`); continue; }
+        const text = hidumperFaultlogBody(printed.stdout);
+        if (!text.toLowerCase().includes(options.bundleName.toLowerCase())) {
+          missing.push(`faultlog 未确认属于 ${options.bundleName}: ${record.recordId}`);
+          continue;
+        }
+        const name = parseHidumperFaultlogName(printed.stdout) ?? `${record.recordId}.log`;
+        if (!faultlogName.test(name) || name.includes('/') || name.includes('\\') || name.includes('..')) {
+          missing.push(`faultlog 文件名无效: ${name}`);
+          continue;
+        }
+        const target = path.join(outputDir, name);
+        await fs.writeFile(target, text);
+        const data = await fs.readFile(target);
+        faultlogs.push({ name, path: target, bytes: data.length, sha256: hash(data), header: header(text),
+          ...(printed.truncated ? { truncated: true } : {}) });
+        const pid = parseFaultlogPid(text, options.bundleName);
+        if (pid) faultlogPids.add(pid);
+      }
+    } else if (list.status !== 'completed' || list.truncated) {
+      throw Error('CRASH_FAULTLOG_LIST');
+    }
+  }
+  if (!faultlogs.length) missing.push('未找到与 bundle 匹配的 faultlog');
+  let hilog: HilogCapture | undefined;
   if (options.includeHilog !== false) {
-    hilog = await captureFile(runner, hdc, crashHilogArguments(options.device), path.join(outputDir, 'hilog.txt'),
-      options.signal, 30000, 256 * 1024);
-    if (!hilog) missing.push('hilog 采集失败');
-    else if (hilog.truncated) missing.push('hilog 已截断为 256KiB');
+    const pids = new Set<number>(faultlogPids);
+    const pidResult = await runner.run({ executable: hdc, args: crashPidArguments(options.device, options.bundleName),
+      cwd: outputDir, timeoutMs: 10000, outputLimit: 8192 }, options.signal);
+    if (pidResult.status === 'completed' && !pidResult.truncated) {
+      for (const pid of parseBundlePids(pidResult.stdout)) pids.add(pid);
+    }
+    if (!pids.size) {
+      missing.push('未能确定应用 PID，hilog 未采集；无法保证仅含本应用');
+    } else {
+      const selected = [...pids].slice(0, MAX_HILOG_PIDS);
+      if (pids.size > selected.length) missing.push(`应用 PID 超过 ${MAX_HILOG_PIDS} 个；hilog 仅过滤前 ${MAX_HILOG_PIDS} 个`);
+      const nowResult = await runner.run({ executable: hdc, args: crashEpochArguments(options.device),
+        cwd: outputDir, timeoutMs: 10000, outputLimit: 8192 }, options.signal);
+      const deviceNow = nowResult.status === 'completed' && !nowResult.truncated
+        ? Number(nowResult.stdout.trim()) * 1000 : Number.NaN;
+      const nowMs = Number.isFinite(deviceNow) && deviceNow > 0 ? deviceNow : Date.now();
+      if (!Number.isFinite(deviceNow) || deviceNow <= 0) missing.push('设备时间不可读；hilog 时间窗按本机时间计算');
+      const raw = await runner.run({ executable: hdc, args: crashHilogArguments(options.device, selected),
+        cwd: outputDir, timeoutMs: 30000, outputLimit: 1024 * 1024 }, options.signal);
+      if (raw.status !== 'completed') {
+        missing.push('hilog 采集失败');
+      } else {
+        const filtered = filterHilogWindow(raw.stdout, {
+          bundleName: options.bundleName, pids: selected, fromSeconds, toSeconds, nowMs,
+        });
+        const target = path.join(outputDir, 'hilog.txt');
+        await fs.writeFile(target, filtered.text);
+        const data = await fs.readFile(target);
+        hilog = {
+          name: path.basename(target), path: target, bytes: data.length, sha256: hash(data),
+          header: header(filtered.text), lines: filtered.lines, bundleLines: filtered.bundleLines,
+          windowSeconds: filtered.windowSeconds, pids: selected,
+          fromEpochMs: filtered.fromEpochMs, toEpochMs: filtered.toEpochMs,
+          ...(raw.truncated ? { truncated: true } : {}),
+        };
+        if (raw.truncated) missing.push('hilog 达到 1MiB 输出上限；时间窗可能不完整');
+        if (!filtered.lines) missing.push('hilog 时间窗内没有本应用日志');
+      }
+    }
   }
   const deviceFields: Record<string, string> = {};
   for (const key of ['const.product.model', 'const.ohos.apiversion', 'const.product.software.version']) {

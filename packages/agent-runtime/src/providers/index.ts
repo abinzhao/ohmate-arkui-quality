@@ -20,6 +20,14 @@ export type { OutputProfile, OutputBudgetInput } from './budget.js';
 export type { StreamingModel } from './streaming.js';
 
 class ModelError extends Error {}
+/** 连接类失败只补充可判定的底层代码，避免把堆栈或地址写进用户可见结果。 */
+function transportCause(error: unknown): string {
+  if (!(error instanceof Error)) return '';
+  const code = (error as { cause?: { code?: unknown } }).cause?.code;
+  if (typeof code === 'string' && /^[A-Z0-9_]{2,40}$/.test(code)) return `（${code}）`;
+  if (/^(TypeError|AbortError|SyntaxError)$/.test(error.name)) return `（${error.name}）`;
+  return '';
+}
 const TYPES: ProviderConfig['type'][] = ['local', 'deepseek', 'openai', 'anthropic'];
 const REASONING = ['off', 'low', 'medium', 'high', 'max'];
 export function validateProvider(value: unknown): ProviderConfig {
@@ -110,7 +118,9 @@ function chatTextModel(provider: ProviderConfig, profile: OutputProfile = 'chat'
         if (signal.aborted) throw new ModelError('MODEL_TIMEOUT');
         if (error instanceof Error && error.message.startsWith('MODEL_CREDENTIAL')) throw new ModelError('MODEL_CREDENTIAL');
         if (error instanceof ModelError) throw error;
-        throw new ModelError('MODEL_TRANSPORT: 本地模型连接、重定向或响应格式错误');
+        // 预算与输入上限是调用前的确定性拒绝，不能被压成“连接失败”，否则用户无法区分该改配置还是该查网络。
+        if (error instanceof Error && /^MODEL_[A-Z_]+/.test(error.message)) throw new ModelError(error.message);
+        throw new ModelError(`MODEL_TRANSPORT: 本地模型连接、重定向或响应格式错误${transportCause(error)}`);
       }
     }
   };

@@ -182,12 +182,15 @@ class WorkbenchController(private val project: Project) : Disposable {
         panel.showPage("assets-form"); refresh()
     }
     /** 一键抓图走固定 device.capture 工具；完成后把工程内相对路径回填到素材表单。 */
-    fun captureAssets(device: String?, done: (Result<List<String>>) -> Unit): Unit = safe {
+    fun captureAssets(device: String?, done: (Result<List<String>>) -> Unit): Unit =
+        captureScreenshots(device, panel.assetsForm.annotationLabels(), done)
+
+    /** 素材与上架审核共用同一抓图路径，labels 只来自各自表单。 */
+    fun captureScreenshots(device: String?, labels: List<String>, done: (Result<List<String>>) -> Unit): Unit = safe {
         val request = service.bridge.request("runtime", JsonObject().apply {
             addProperty("operation", "toolchain.execute"); addProperty("toolId", "device.capture")
             add("arguments", JsonObject().apply {
                 if (!device.isNullOrBlank()) addProperty("device", device)
-                val labels = panel.assetsForm.annotationLabels()
                 if (labels.isNotEmpty()) add("labels", JsonArray().apply { labels.forEach { add(it) } })
             })
         })
@@ -198,10 +201,23 @@ class WorkbenchController(private val project: Project) : Disposable {
                 if (failure != null || tool == null) {
                     done(Result.failure(IllegalStateException(failure?.cause?.message ?: failure?.message ?: "设备抓图失败"))); return@invokeLater
                 }
+                if (tool.get("status")?.asString == "requiresApproval") {
+                    done(Result.failure(IllegalStateException(
+                        WorkbenchText.text("设备抓图需要批准；请在 QualLens 审批提示中确认后重试。",
+                            "Screenshot capture needs approval; confirm the QualLens prompt and retry."))))
+                    return@invokeLater
+                }
                 if (tool.get("status")?.asString == "failed") {
                     val message = tool.getAsJsonObject("data")?.get("missing")?.asJsonArray?.firstOrNull()?.asString
                         ?: tool.getAsJsonObject("error")?.get("message")?.asString ?: "设备抓图失败"
                     done(Result.failure(IllegalStateException(message))); return@invokeLater
+                }
+                val missing = tool.getAsJsonArray("missing")?.mapNotNull { it.asString }.orEmpty()
+                if (missing.any { it.contains("应用启动后崩溃") || it.contains("应用启动未完成") || it.contains("空白屏") }) {
+                    done(Result.failure(IllegalStateException(
+                        WorkbenchText.text("抓图未通过启动检查：请先在设备上处理隐私/权限弹窗，或修复启动问题后重试。",
+                            "Capture failed the launch check: handle the privacy/permission dialog or fix startup, then retry."))))
+                    return@invokeLater
                 }
                 val files = tool.getAsJsonObject("data")?.getAsJsonArray("files")?.mapNotNull { item ->
                     item.asJsonObject.get("file")?.asString
@@ -211,7 +227,41 @@ class WorkbenchController(private val project: Project) : Disposable {
         }
     }
     fun startAssets(input: JsonObject) = safe {
-        launch("assets") { service.runTask(WorkbenchText.text("发布素材", "Release assets"), "assets", input) }
+        val existing = input.getAsJsonArray("shots")?.size() ?: 0
+        if (existing > 0) {
+            launch("assets") { service.runTask(WorkbenchText.text("发布素材", "Release assets"), "assets", input) }
+            return@safe
+        }
+        val device = input.get("captureDevice")?.asString
+        panel.assetsForm.status(WorkbenchText.text("正在启动应用并抓取截图…", "Launching the app and capturing screenshots…"))
+        captureAssets(device) { result ->
+            result.onSuccess { files ->
+                if (files.isEmpty()) {
+                    panel.assetsForm.status(WorkbenchText.text(
+                        "没有抓到截图：请确认模拟器已启动或真机已连接，并在“每页标注”填写页面入口。",
+                        "No screenshots: start an emulator or connect a device, and fill page entry labels."))
+                    return@onSuccess
+                }
+                val dark = input.getAsJsonArray("darkShots")?.size() ?: 0
+                if (dark > 0 && dark != files.size) {
+                    panel.assetsForm.status(WorkbenchText.text(
+                        "深色截图 $dark 张与本次抓取的 ${files.size} 张不一致；请调整深色截图或标注后重试。",
+                        "Dark screenshots ($dark) do not match the ${files.size} captured pages; adjust them and retry."))
+                    return@onSuccess
+                }
+                val next = input.deepCopy()
+                next.add("shots", JsonArray().apply { files.forEach { add(it) } })
+                panel.assetsForm.status(if (files.size < 3) WorkbenchText.text(
+                    "只抓到 ${files.size} 张；每设备需要 3–10 页，可在“每页标注”补充页面入口。正在生成并报告缺口…",
+                    "Only ${files.size} screenshots; 3–10 pages are needed. Add page labels and retry. Generating with the gap reported…")
+                else WorkbenchText.text(
+                    "已抓取 ${files.size} 张，正在生成海报…",
+                    "Captured ${files.size} screenshots; generating posters…"))
+                launch("assets") { service.runTask(WorkbenchText.text("发布素材", "Release assets"), "assets", next) }
+            }.onFailure {
+                panel.assetsForm.status((it.message ?: WorkbenchText.text("设备抓图失败", "Capture failed")).take(200))
+            }
+        }
     }
     fun selectTask(task: QualityTask) {
         if (!leaveSettings()) return

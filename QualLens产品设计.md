@@ -20,7 +20,7 @@ QualLens 面向 HarmonyOS 6.0.0+ 应用开发者，在开发、构建和应用�
 
 **本期只开放受控的`safe-local` Quick Fix。** 对确定性规则（例如删除自赋值、补充图片解码尺寸）提供“预览→执行→撤销→重跑”闭环；写入只限当前文件、必须先核对 revision/contentHash/原文，源码变化即拒绝。跨文件修复计划、完整影响图、语义 Diff、源码修改范围锁与修复失败恢复仍不进入 MVP；其它诊断结果继续以人工处置建议为主。工程接入、依赖安装和工程配置的确认、事务与恢复属于安装可靠性，继续保留。
 
-本期增加设计审阅、对话式 UI 设计和发布素材生成：设计审阅从真实工程形成 UI、主题、配色和设计发现报告；UI 设计通过 `/design` 对话支持多设备、单页/整套页面，生成可预览的 HTML 与 HTML/Markdown 说明文档；发布素材从真机截图与文案生成 AppGallery/宣传海报。设计预览、海报预览不替代真机、读屏、对比度、商店审核或实际发布；插件自身的 UI 优化与无障碍检查继续保留，既有 Debug Kit 生产排除不能关闭。
+本期增加设计审阅、对话式 UI 设计和发布素材生成：设计审阅从真实工程形成 UI、主题、配色和设计发现报告；UI 设计通过 `/design` 对话支持多设备、单页/整套页面，生成可预览的 HTML 与 HTML/Markdown 说明文档；发布素材默认在真机/模拟器上抓图，再结合文案生成 AppGallery/宣传海报；也支持已有截图。设计预览、海报预览不替代真机、读屏、对比度、商店审核或实际发布；插件自身的 UI 优化与无障碍检查继续保留，既有 Debug Kit 生产排除不能关闭。
 
 ## 2. 产品形态与主路径
 
@@ -30,6 +30,7 @@ QualLens 面向 HarmonyOS 6.0.0+ 应用开发者，在开发、构建和应用�
 | Hvigor 插件 | 构建与 CI | 执行质量任务、编译示例、校验 Debug Kit 生产排除 |
 | Debug Kit HAR | 调试应用运行时 | 调试配置、现场采集、导出；不在设备上运行依赖扫描或 AI 评测 |
 | CLI | 终端与外部 Agent | 复用相同分析、输入校验、状态和证据 |
+| DeepSeek Harness 插件（可选） | 在 DSH 内使用结构化工具与 Skill | 调用 CLI；设备操作需 DSH 审批 + 真实 PTY；不包装源码写操作或第二套模型循环 |
 
 ```mermaid
 flowchart LR
@@ -77,6 +78,7 @@ flowchart LR
 - **组件文档**：默认扫描工程 `components`/`utils`（可配置），输出 `components.html`、`components.md`、`components.json`，并生成多页静态站`site/`（首页、页面、搜索索引）。公共组件示例覆盖率目标为100%；示例为独立 `@Entry`/`@Preview` 页面，方法只在点击后调用；只有真实编译通过才标记 passed，不支持的组件保留原因并单列，不补造可编译证明。
 - **调试开关中心**：至少三套环境（测试/预发/线上），支持环境级独立覆盖、环境值编辑与只读保护；开关区分 `hot`、`restart`、`next-launch`；Mock 覆盖成功、空、错误和超时，并可在面板内新增/覆盖/删除规则（interfaceId/method/URL 通配/query/body/header、优先级、命中上限，正文≤64KiB、延迟0–10000ms），面板规则本地持久化；网络条件支持正常/慢速/断网，只影响已注册适配器。请求发起时冻结配置，配置变化后旧结果标为过期且不写缓存；支持恢复默认与重启后应用待生效值。页面状态保留最多50条历史，宿主注册写回函数后可确认回放；未注册写回时保持只读。新增宿主自定义面板（schema 或任意 ArkUI Builder）、JSON/对象树形详情、轨迹/系统 Crash 双 Tab、ArkWeb 页面信息/快照/DOM/存储/受限脚本、组件树属性/样式/数据流、性能与内存扩展指标。示例应用位于 `entry`，包含测试/预发/线上环境、网络实验、日志、性能图、抓包、问题包导入导出和崩溃前会话；首页“重建调试运行时”用于验证 restart 队列（同进程重新初始化，不等同系统 Ability 重建）。
 - **Crash 报告**：先列日志事实、时间线与关联状态，再列知识候选、Top1、备选根因、修复建议和人工复现/验证步骤；模型不能补造缺失字段。结构化“复现报告”固定包含环境、构建、会话、触发路径、预期、实际、证据、下一步八字段；存在凭据时默认启用DeepSeek，无凭据回退规则首选。
+- **DSH 插件**：可选 `@quallens/dsh-plugin` 组合包，暴露 `quallens_status`、`quallens_scan`、`quallens_diagnose`、`quallens_govern`、`quallens_deep`、`quallens_query`、`quallens_design_review`、`quallens_appgallery`、`quallens_assets`、`quallens_device`、`quallens_heavy`、`quallens_check` 和 `quallens-harmonyos` Skill；通过 CLI JSON 边界复用确定性能力，不暴露 `fix/init/build/sync` 等 TTY 写操作，也不调用 QualLens 模型。设备启停与日志/崩溃采集需要 DSH 审批并在真实 PTY 中执行；海报生成默认输出到工程内 `.quallens/dsh/assets`。
 - **版本口径**：产品面向 HarmonyOS 6.0.0（API20）及以上。静态规则按实际 SDK 声明和 `@since` 判断，不以目标 API 推断运行时行为；API20 真机或模拟器兼容矩阵单独验收。
 
 ## 4. IDE 信息架构与视觉交互
@@ -184,7 +186,7 @@ Overlay 只在调试场景显示，后台、隐藏和销毁时释放监听。网
 
 ### F-08 发布素材
 
-发布素材从上架审核结果进入，也可从 CLI 独立调用。输入工程内截图、主标题、副标题、强调色、AppGallery/宣传 preset、设备和主题；输出 SVG、HTML、PNG（当前平台有栅格器时）、规格校验和 manifest。
+发布素材从上架审核结果进入，也可从 CLI 独立调用。默认先在已连接真机/模拟器上抓图（首屏 + 按页面标注逐页），也支持显式提供工程内截图；输入主标题、副标题、强调色、AppGallery/宣传 preset、设备和主题；输出 SVG、HTML、PNG（当前平台有栅格器时）、规格校验和 manifest。
 
 AppGallery 每种设备要求 3–10 张不同内容截图，手机 1080×1920、平板 1920×1280、PC 1920×1080；宣传海报支持 1:1、4:5、9:16、16:9、3:2。重复截图、格式不支持、文案过长或栅格器缺失时明确标记不完整，不自动上传或发布。
 

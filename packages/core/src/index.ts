@@ -18,6 +18,8 @@ export { designReview, DESIGN_RULES, DESIGN_RULE_VERSION, DESIGN_STYLE_BASELINE,
 export type { DesignReviewInput, DesignDevice, DesignReviewData, DesignProfile, DesignAudit, DesignThemeAnalysis,
   DesignStyleBaseline, DesignThemeRole, DesignIssueGroup, DesignIssueOccurrence, DesignRecommendation, DesignCoverageItem,
   DesignVerificationCheck, DesignAuditSummary } from './design/design-types.js';
+export { isTestPath } from './test-files.js';
+export { QUALITY_EXCLUDE_SCHEMA, normalizeExcludePath, normalizeExcludeGlob, globToRegExp, readQualityExclude, isExcludedPath, qualityExcludeMatch, qualityExcludeSummary, type QualityExcludeConfig, type QualityExcludeLoad, type QualityExcludeMatch, type QualityExcludeSummary } from './quality-exclude.js';
 export { uiDesign, assessUiDesignBrief, normalizeUiDesignSpec, normalizeUiDesignDocument, renderUiDesignHtml,
   renderUiDesignDocHtml, renderUiDesignMarkdown, uiDesignTokens, validateUiDesignOptions, assessUiDesignCompliance } from './ui-design/ui-design.js';
 export type { UiDesignInput, UiDesignData, UiDesignSpec, UiDesignOptions, UiDesignBriefAssessment, UiDesignPalette,

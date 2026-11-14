@@ -15,6 +15,8 @@ export interface ScanQualityData {
   qualitySchemaVersion: '1.0'; scanScope: 'current-file' | 'project'; qualityDimensions: QualityDimension[];
   qualityInputs: { files: QualityInputFile[]; missing: string[]; missingEn: string[] };
   moduleScope?: ModuleScope;
+  /** Findings removed from the product result, split by reason. */
+  excluded?: { test: number; configured: number; reasons: { pattern: string; reason: string; count: number }[] };
 }
 export const MAX_QUALITY_FINDINGS = 2000;
 const titles: [QualityDimensionId, string, string][] = [
@@ -74,6 +76,12 @@ export class QualityAnalysis {
       ruleId, category, message, messageEn, suggestion, suggestionEn, applicableVersions, confidence);
   }
   finish() {
+    // Exclusion filters can remove findings after `add()` recorded their ids.
+    // Rebuild the dimension membership from the findings that survived, so a
+    // removed test/fixture finding cannot keep a dimension at `risk` or leak
+    // into a count that no longer has a corresponding finding.
+    const live = new Set(this.run.findings.map(f => f.id));
+    for (const d of this.data.qualityDimensions) d.findingIds = d.findingIds.filter(id => live.has(id));
     for (const f of this.run.findings) {
       const id = f.ruleId.startsWith('ARKTS-') ? 'arkts-contract' :
         f.ruleId === 'ARKUI-NESTING-DEPTH' ? 'nesting' :

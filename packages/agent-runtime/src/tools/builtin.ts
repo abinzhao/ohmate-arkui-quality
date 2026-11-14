@@ -217,7 +217,7 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
     const run = await analyze('design-review', { ...args, projectRoot: input.projectRoot, product: input.product ?? args.product }, signal);
     return completeness(run, run);
   });
-  add('assets.generate', '按设备生成宣传海报（SVG/HTML/PNG 与 manifest）；每设备 3–10 页，不把预览当作商店审核通过', {
+  add('assets.generate', '按设备生成宣传海报（SVG/HTML/PNG 与 manifest）；每设备 3–10 页。没有截图时先调用 device.capture，把返回的工程内图片路径作为 shots；不把预览当作商店审核通过', {
     shots: { type: 'array', maxItems: 20, items: stringSchema(1024) },
     darkShots: { type: 'array', maxItems: 20, items: stringSchema(1024) },
     title: { type: 'string', maxLength: 400 }, subtitle: { type: 'string', maxLength: 1200 }, cta: { type: 'string', maxLength: 200 },
@@ -298,13 +298,14 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
     // 工具输出只保留一次 QualityRun 投影，避免 data 与顶层重复导致大型工程超过 1MiB。
     // report 先于 scope 截断生成，coverageSummary 才能保留真实总数；其余字段保持有界。
     const report = result.report ?? projectTaskReport(result);
+    const scanData = result.data as Record<string, unknown> | undefined;
     const compact = {
       schemaVersion: result.schemaVersion, runId: result.runId, taskType: result.taskType, producer: result.producer,
       projectId: result.projectId, scope: result.scope, inputHash: result.inputHash, environment: result.environment,
       status: result.status, startedAt: result.startedAt, finishedAt: result.finishedAt,
       findings: result.findings, evidence: result.evidence.slice(0, 20),
       missing: result.missing.slice(0, 20), errors: result.errors,
-      data: { moduleScope: scope },
+      data: { moduleScope: scope, ...(scanData?.excluded ? { excluded: scanData.excluded } : {}) },
       ...(result.specHash ? { specHash: result.specHash } : {}),
       report: { ...report, findings: result.findings,
         coverage: report.coverage.map(item => ({ ...item, checkedFiles: [] })),
@@ -339,7 +340,11 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
     changedFiles: { type: 'array', maxItems: 5000, items: stringSchema(1024) },
     crashText: { type: 'string', minLength: 1, maxLength: 2097152 },
     artifact: { type: 'object', additionalProperties: false, required: ['operation', 'input'],
-      properties: { operation: { enum: ['heap', 'trace', 'freeze', 'fd'] }, input: stringSchema(4096), baseline: stringSchema(4096) } }
+      properties: { operation: { enum: ['heap', 'trace', 'freeze', 'fd'] }, input: stringSchema(4096), baseline: stringSchema(4096) } },
+    limits: { type: 'object', additionalProperties: false,
+      properties: { maxFindings: { type: 'integer', minimum: 1, maximum: 5000 },
+        maxEvidence: { type: 'integer', minimum: 1, maximum: 5000 },
+        maxEvidenceChars: { type: 'integer', minimum: 1, maximum: 16000 } } }
   }, [], async (args, signal) => {
     const report = await runDiagnosis(analyze, {
       projectRoot: input.projectRoot,
@@ -348,6 +353,7 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
       ...(typeof args.crashText === 'string' ? { crashText: args.crashText } : {}),
       ...(args.artifact && typeof args.artifact === 'object' ?
         { artifact: args.artifact as { operation: 'heap' | 'trace' | 'freeze' | 'fd'; input: string; baseline?: string } } : {}),
+      ...(args.limits && typeof args.limits === 'object' ? { limits: args.limits as { maxFindings?: number; maxEvidence?: number; maxEvidenceChars?: number } } : {}),
       signal
     });
     return { data: report, status: report.status === 'completed' ? 'completed' :

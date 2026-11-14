@@ -16,6 +16,7 @@ quallens-arkui-quality/
 │   ├── agent-runtime/               # 模型传输、会话、工具、审批、记忆
 │   ├── toolchain/                   # DevEco CLI / SDK / 进程 / 依赖安装
 │   ├── cli/                         # quallens 命令、终端交互、共享装配
+│   ├── dsh-plugin/                  # 可选 DeepSeek Harness 工具与 Skill 适配层
 │   ├── hvigor-plugin/               # Hvigor 质量任务、接入、生产排除、ReleaseGuard
 │   └── QualLensDebugKit/            # Debug Kit HAR + 唯一 HarmonyOS 验证工程
 │       └── largefixture/src/main/ets/generated/  # 1,000 个大型验证组件（可生成 5,000）
@@ -35,6 +36,7 @@ quallens-arkui-quality/
 | `packages/agent-runtime` | Provider、会话、工具循环、审批、记忆、产物、日志 | 不反向依赖 CLI/Bridge，不自动批准副作用 |
 | `packages/toolchain` | 工具发现、固定命令、进程组、依赖安装、输出解析 | 不依赖 Runtime/Core |
 | `packages/cli` | 命令解析、终端输出、TTY 审批、Runtime 装配 | 不复制 Core 规则 |
+| `packages/dsh-plugin` | DSH 组合包、只读工具、Skill、CLI JSON 投影 | 不直接依赖 Core/CLI 内部、不修改源码、不包装写操作 |
 | `packages/hvigor-plugin` | 质量任务、工程接入、Debug Kit 排除、ReleaseGuard | 不修改用户源码，不伪造设备证据 |
 | `packages/QualLensDebugKit` | Debug HAR、示例应用、1,000+ 大型验证夹具、Instrument Test、设备/宿主验证 | 不承担 IDE 或 CLI 产品逻辑 |
 
@@ -55,6 +57,7 @@ flowchart LR
   Toolchain --> Contracts
   Runtime --> Contracts
   DebugKit[QualLensDebugKit] -. 构建/消费 .-> Hvigor
+  DSH[DSH 插件] -. CLI JSON .-> CLI
 ```
 
 约束：
@@ -63,6 +66,7 @@ flowchart LR
 - `core` 不依赖 IDE、Bridge、Runtime、Hvigor。
 - `toolchain` 只依赖 `contracts`，不依赖 Runtime/Core。
 - `cli` 和 Bridge 只做装配与传输，不复制规则。
+- `dsh-plugin` 只通过 `quallens` CLI 的 JSON 边界调用产品能力，不 import `@quallens/*`；它把 CLI 结果投影为有界 `quallens.dsh-result/1.0`。
 - Debug Kit 是独立运行时，不运行依赖扫描或 AI 评测。
 
 `pnpm check` 中的 `scripts/check-boundaries.mjs` 会检查真实导入图。
@@ -101,7 +105,7 @@ sequenceDiagram
 | 组件文档 | 工作台、`quallensDocs` | `core/src/docs.ts` | HTML/Markdown/JSON、`site/`、示例编译状态 |
 | 设计审阅 | 工作台 `/design-preview`、`quallens design preview` | `core/src/design/*` | H7 覆盖矩阵、主题/Token/无障碍/适配等规则、聚合问题组、整改与复检报告 |
 | UI 设计 | 工作台 `/design` 对话、`ui-design.generate` 工具 | `core/src/ui-design/*` + `core/src/design-system/*` | 结构化 UI 文档、多设备/多页面 HTML、说明文档 HTML/Markdown、版本链 |
-| 发布素材 | 工作台、`quallens assets` | `core/src/assets/*`、`core/src/artifacts.ts` | PosterSpec、受管 SVG/HTML/PNG、设备海报系列、规格与布局校验、manifest、上传清单 |
+| 发布素材 | 工作台、`quallens assets`、`quallens device capture` | `core/src/assets/*`、`core/src/artifacts.ts`、`agent-runtime` 的 `device.capture` | 默认真机/模拟器抓图、PosterSpec、受管 SVG/HTML/PNG、设备海报系列、规格与布局校验、manifest、上传清单 |
 | Debug Kit | 应用内 HAR | `debugkit/src/main/ets/*` | 面板、事件、问题包、日志、性能、Web、组件树 |
 | Crash/深度分析 | 工作台、`quallens analyze/diagnose/deep` | `core/src/crash*.ts`、`core/src/deep/*` | 八字段复现报告、规则候选、证据缺口 |
 
@@ -127,6 +131,13 @@ sequenceDiagram
 2. 通过 `RuntimeTypes` 和 `Configuration` 访问配置，不绕过事务。
 3. 真实采集状态缺失时显示 `—`，不补造数值。
 4. 生产构建通过 Hvigor 排除 Kit。
+
+### 新增 DSH 工具
+
+1. 在 `packages/dsh-plugin/src/service.ts` 增加只读 CLI 用例，复用 `quallens` 的 JSON 输出。
+2. 在 `tools.ts` 用 `defineTool` 注册工具，输出统一投影为 `quallens.dsh-result/1.0`。
+3. 结果必须有界；完整结果写入 `.quallens/dsh/results/`，不把原始日志或 8MB JSON 直接送入模型。
+4. 写操作、设备启停和 QualLens 模型调用不进入 DSH 工具面；它们继续走 CLI TTY 审批。
 
 ### 新增知识来源
 

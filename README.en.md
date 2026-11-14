@@ -16,7 +16,7 @@ QualLens (质镜) is a local-first quality toolchain for HarmonyOS ArkUI develop
 | Deep analysis | SourceMap, Freeze wait chain, FD, Heap cluster/version comparison, hitrace frame analysis |
 | Quality governance | Impact, tests, privacy, size, dependencies, accessibility, resource lifecycle, and power |
 | Knowledge | Hashed offline references and 141 fault rules with source lookup and hash verification |
-| Release assets | Device posters (phone/tablet/PC) generated page by page, with SVG/HTML/PNG, layout and contrast validation, manifest and upload checklist |
+| Release assets | Capture screenshots on a real device or emulator, then generate device posters (phone/tablet/PC) page by page, with SVG/HTML/PNG, layout and contrast validation, manifest and upload checklist |
 | Debug Kit | Environments and flags, Mock rules, network, logs, storage, ArkWeb, component inspection, performance, memory, and design evidence |
 | Task contract | Shared `TaskSpec` and `TaskReport` across IDE, CLI, and diagnostics |
 
@@ -55,9 +55,14 @@ npm install --global --ignore-scripts ./quallens-cli-0.2.0.tgz
 quallens --version
 quallens --help
 quallens environment check
+quallens project
 ```
 
 The package bundles QualLens runtime resources and needs no source checkout. DevEco CLI is an external dependency: commands that need it detect it automatically, `quallens doctor` shows current and latest versions, and the official npm latest release is offered when missing. Distribution is currently a local TGZ, not a public npm release.
+
+### DeepSeek Harness plugin (optional)
+
+Run `pnpm build:dsh` to produce `dist/dsh/quallens-dsh-plugin-0.2.0.tgz`, then install it from the DSH Desktop Plugins page. The bundle adds `quallens_status`, `quallens_scan`, `quallens_diagnose`, `quallens_govern`, `quallens_deep`, `quallens_query`, `quallens_design_review`, `quallens_appgallery`, `quallens_assets`, `quallens_device`, `quallens_heavy`, `quallens_check`, and the `quallens-harmonyos` skill. Device start/stop, log capture, and crash collection need a DSH approval and run in a real PTY; source writes still require the QualLens CLI TTY approval. The browser half adds a result card per tool and a `QualLens` right-sidebar panel (Overview/Design/Assets/Device/AppGallery) whose buttons only hand instructions to the current session's model; card and panel copy follow the DSH language and switch between Chinese and English immediately. See the [DSH plugin guide](docs/user/dsh-plugin.md).
 
 ### Debug Kit HAR
 
@@ -83,8 +88,10 @@ The home page is organized around four tasks:
 ### CLI
 
 ```sh
+quallens project --project "/path/to/project"
 quallens scan --project "/path/to/project"
 quallens diagnose --project "/path/to/project"
+quallens diagnose --compact --project "/path/to/project"
 quallens analyze --kind crash --input "/path/to/faultlog.txt"
 quallens docs search "ArkUI state management"
 quallens design preview --project "/path/to/project" --output design-review
@@ -153,12 +160,12 @@ External agents call `quallens` from a terminal and consume JSON output; the CLI
 | `DEEPSEEK_API_KEY` | Optional model credential, read only at call time |
 | `QUALLENS_AI_DEFAULT` | `on`/`off` default model policy override |
 
-Project configuration and reports live under `.quallens/` (`agent/`, `runs/`, `analysis/`, `reports/`). No telemetry is collected and source, logs, and device identifiers are not uploaded by default; with a remote model, redacted context is sent to the selected service. See [PRIVACY.md](PRIVACY.md) and the [data processing statement](docs/legal/DATA-PROCESSING.md).
+Project configuration and reports live under `.quallens/` (`agent/`, `runs/`, `analysis/`, `reports/`, optional `dsh/results/`). No telemetry is collected and source, logs, and device identifiers are not uploaded by default; with a remote model, redacted context is sent to the selected service. See [PRIVACY.md](PRIVACY.md) and the [data processing statement](docs/legal/DATA-PROCESSING.md).
 
 ## Documentation
 
 - [Documentation index](docs/README.md)
-- [User guides](docs/user/README.md): IDE plugin, CLI, Debug Kit
+- [User guides](docs/user/README.md): IDE plugin, CLI, Debug Kit, optional DSH plugin
 - [Design principles](docs/design.md) and [architecture](docs/architecture.md)
 - [Quick start](docs/quickstart.md) and [performance](docs/performance.md)
 - [Acceptance report](QualLens验收报告.md) and [changelog](CHANGELOG.md)

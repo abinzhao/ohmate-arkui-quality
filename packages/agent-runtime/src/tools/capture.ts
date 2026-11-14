@@ -3,13 +3,16 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { CORE_VERSION, type ToolDescriptor } from '@quallens/contracts';
-import { parseDeviceList, selectDevice, type ToolchainResolver, type ToolchainSnapshot } from '@quallens/toolchain';
+import { parseDeviceList, selectDevice, deviceListArguments, DEVICE_LIST_TIMEOUT_MS,
+  type ToolchainResolver, type ToolchainSnapshot } from '@quallens/toolchain';
 import type { RegisteredTool } from './toolchain.js';
 
 const string = (maxLength: number) => ({ type: 'string', minLength: 1, maxLength });
 export interface CaptureOptions {
   device?: string; product?: string; module?: string; ability?: string; labels?: string[]; launch?: boolean;
   record?: boolean;
+  /** 默认复用已安装的应用；只有显式要求时才卸载重装，否则系统隐私弹窗每次都会重新出现。 */
+  reinstall?: boolean;
 }
 
 interface Bounds { x: number; y: number }
@@ -52,12 +55,13 @@ export async function prepareCaptureTool(root: string, resolver: ToolchainResolv
   revision: number, verify: () => Promise<void>, signal: AbortSignal): Promise<RegisteredTool> {
   const descriptor: ToolDescriptor = {
     id: 'device.capture', version: CORE_VERSION,
-    description: '在已连接设备或运行中的模拟器上重装并启动应用，抓取首屏/权限弹窗与指定入口截图，可选真机录屏；不做上传',
+    description: '在已连接设备或运行中的模拟器上启动应用并抓取首屏/权限弹窗与指定入口截图，可选重装与真机录屏；不做上传',
     inputSchema: { type: 'object', additionalProperties: false, properties: {
       device: string(128), product: string(64), module: string(64), ability: string(128),
       launch: { type: 'boolean' },
       labels: { type: 'array', maxItems: 8, items: string(64) },
-      record: { type: 'boolean' }
+      record: { type: 'boolean' },
+      reinstall: { type: 'boolean' }
     } },
     outputSchema: {}, effect: 'capture', requiredCapabilities: ['device.list'], timeoutMs: 300000,
     outputLimit: 1024 * 1024, resourceLocks: ['devices']
@@ -67,12 +71,30 @@ export async function prepareCaptureTool(root: string, resolver: ToolchainResolv
   handler: async (args, runSignal) => {
     await verify();
     const options = args as CaptureOptions;
-    const listed = await resolver.cli(snapshot, ['device', 'list', '--format', 'json'], root, runSignal);
-    if (listed.status !== 'completed' || listed.truncated) throw Error('DEVICE_LIST_FAILED');
+    const listed = await resolver.cli(snapshot, deviceListArguments(), root, runSignal, { timeoutMs: DEVICE_LIST_TIMEOUT_MS });
+    if (listed.status !== 'completed' || listed.truncated)
+      throw Error(`DEVICE_LIST_FAILED: ${listed.status}${listed.exitCode === null ? '' : ` / ${listed.exitCode}`}`);
     const devices = parseDeviceList(listed.stdout);
     if (!devices.length) return { data: { files: [], device: null }, status: 'failed' as const,
       missing: ['没有已连接设备或运行中的模拟器；先启动模拟器或连接真机后重试'] };
     const device = selectDevice(devices, options.device, true);
+    const serial = device.serial ?? device.name;
+    // `emulator start` can return before the UI stack is ready. Probe the
+    // layout endpoint before the first screenshot instead of failing the whole
+    // capture with DEVICE_SCREENSHOT_FAILED on a just-booted emulator.
+    if (device.kind === 'emulator') {
+      const deadline = Date.now() + 120000;
+      let ready = false;
+      while (Date.now() < deadline) {
+        runSignal.throwIfAborted();
+        const probe = await resolver.cli(snapshot, ['ui', 'layout', '--device', serial, '--format', 'json'],
+          root, runSignal, { timeoutMs: 15000 });
+        // 只要布局服务应答就算就绪：空布局（{}）是合法的，内容非空不是启动完成的判据。
+        if (probe.status === 'completed') { ready = true; break; }
+        await delay(3000, undefined, { signal: runSignal });
+      }
+      if (!ready) throw Error('DEVICE_EMULATOR_NOT_READY');
+    }
     const directory = path.join(root, '.quallens', 'captures', randomUUID());
     await fs.mkdir(directory, { recursive: true, mode: 0o700 });
     const files: { file: string; bytes: number; kind: string }[] = [];
@@ -86,7 +108,6 @@ export async function prepareCaptureTool(root: string, resolver: ToolchainResolv
       if (!stat || stat.size < 1024) throw Error(`DEVICE_SCREENSHOT_EMPTY: ${name}`);
       files.push({ file: path.relative(root, target).replaceAll('\\', '/'), bytes: stat.size, kind });
     };
-    const serial = device.serial ?? device.name;
     let recording: string | undefined;
     if (options.record === true) {
       if (device.kind !== 'device') missing.push('仅真机支持 ui screenrecord；本次未录制');
@@ -103,7 +124,8 @@ export async function prepareCaptureTool(root: string, resolver: ToolchainResolv
     }
     try {
       if (options.launch !== false) {
-        const launch = await resolver.cli(snapshot, ['run', '--skip-build', '--uninstall', '--device', device.serial ?? device.name,
+        const launch = await resolver.cli(snapshot, ['run', '--skip-build',
+          ...(options.reinstall === true ? ['--uninstall'] : []), '--device', device.serial ?? device.name,
           ...(options.product ? ['--product', options.product] : []), ...(options.module ? ['--module', options.module] : []),
           ...(options.ability ? ['--ability', options.ability] : [])], root, runSignal, { timeoutMs: 180000 });
         const launchText = `${launch.stdout}\n${launch.stderr}`;

@@ -31,6 +31,7 @@ npm uninstall --global @quallens/cli
 
 ```sh
 quallens doctor --project "/path/to/project"
+quallens project --project "/path/to/project"
 quallens environment check --project "/path/to/project"
 quallens environment install --apply --project "/path/to/project"
 quallens check --project "/path/to/project" --check-mode both
@@ -39,10 +40,11 @@ quallens crash analyze --project "/path/to/project" --path ".quallens/crash/<时
 quallens crash analyze --project "/path/to/project" --path "diagnostics/sample-stack.txt" --mode stack --limit 20
 quallens scan --project "/path/to/project"
 quallens diagnose --project "/path/to/project"
+quallens diagnose --compact --project "/path/to/project"
 quallens docs search "ArkUI 状态管理"
 ```
 
-`quallens doctor` 检查 Node、DevEco CLI、SDK 和工程识别状态，并显示当前版本与官方最新版本。缺少 DevEco CLI 时按提示执行一键安装；已安装旧版只提示升级，不静默替换。显式配置的 `QUALLENS_DEVECO_CLI` 始终优先。QualLens 不修改全局 PATH、npm、Studio 或 SDK。
+`quallens project` 只读取工程上下文（产品、模块、SDK），不执行扫描；`quallens doctor` 检查 Node、DevEco CLI、SDK 和工程识别状态，并显示当前版本与官方最新版本。缺少 DevEco CLI 时按提示执行一键安装；已安装旧版只提示升级，不静默替换。显式配置的 `QUALLENS_DEVECO_CLI` 始终优先。QualLens 不修改全局 PATH、npm、Studio 或 SDK。
 
 需要指定兼容版本时使用 `quallens environment install --version <版本> --apply`；不传 `--version` 时默认安装官方 latest。latest 不兼容时会明确报错，不会静默回退。
 
@@ -103,7 +105,7 @@ quallens fix revert --project "/path/to/project" --file "entry/src/main/ets/page
 ```sh
 quallens analyze --kind crash --input "/path/to/faultlog.txt"
 quallens analyze --kind crash --input "/path/to/faultlog.txt" --no-model
-quallens crash collect --device emulator-5554 --bundle com.example.app --max-faultlogs 4
+quallens crash collect --device emulator-5554 --bundle com.example.app --max-faultlogs 4 --from 10m --to 0
 quallens analyze --kind diagnostics --input "/path/to/log.txt"
 quallens analyze --kind build --input "/path/to/build.log"
 ```
@@ -114,11 +116,12 @@ Crash 结果包含日志事实、可能机制、八字段复现报告和证据�
 
 ```sh
 quallens diagnose --project "/path/to/project"
+quallens diagnose --compact --project "/path/to/project"
 quallens diagnose --project "/path/to/project" --input "/path/to/faultlog.txt"
 quallens diagnose --project "/path/to/project" --artifact trace --artifact-input "diagnostics/app.htrace"
 ```
 
-`diagnose` 固定按无模型执行：工程上下文、静态扫描、资源生命周期、依赖质量，并按输入追加变更影响、崩溃日志或深度分析。结果标记覆盖、发现、证据和缺口。
+`diagnose` 固定按无模型执行：工程上下文、静态扫描、资源生命周期、依赖质量，并按输入追加变更影响、崩溃日志或深度分析。结果标记覆盖、发现、证据和缺口。`--compact` 把发现限制为 50 条、证据限制为 20 条（单条 500 字符），供 DSH 等外部 Agent 消费；完整内容仍应使用单项任务。
 
 ### 5.5 深度分析
 
@@ -185,7 +188,7 @@ quallens logs --device "<设备ID>" --bundle "com.example.app"
 
 只接受已连接设备或已有模拟器实例。日志默认最近 60 秒、最多 200 条；上限 2000 条 / 256 KiB；`follow` 最多 300 秒。空日志不证明没有故障。
 
-`quallens crash collect --device "<设备ID>" --bundle "com.example.app"` 使用固定 hdc 命令读取 `/data/log/faultlog/faultlogger/`，采集最多 4 份匹配 faultlog、最近 hilog、设备型号/API 版本和 bundle dump，写入工程 `.quallens/crash/<时间戳>/capture.json`，再对最新 faultlog 生成复现报告；CLI 支持 `log --crash` 时额外写出 `crash-report.json`（故障线程帧与工程内位置）。设备缺失、权限不足或日志为空返回 `incomplete`；不执行用户提供的 shell，不伪造采集成功。
+`quallens crash collect --device "<设备ID>" --bundle "com.example.app"` 使用固定 hdc 命令采集最多 4 份匹配 faultlog、默认最近 10 分钟且只按应用 PID 过滤的 hilog、设备型号/API 版本和 bundle dump，写入工程 `.quallens/crash/<时间戳>/capture.json`，再对最新 faultlog 生成复现报告；`--from`/`--to` 接受秒数或分钟数（如 `600`、`10m`、`30s`），`--to 0` 表示现在。CLI 支持 `log --crash` 时额外写出 `crash-report.json`（故障线程帧与工程内位置）；真机无法直接列目录时会回退到 `HiviewFaultLogger`。设备缺失、权限不足或日志为空返回 `incomplete`；不执行用户提供的 shell，不伪造采集成功。
 
 ### 5.10 报告与 Agent
 
@@ -214,12 +217,15 @@ quallens appgallery rule AG-PR-02
 quallens appgallery check --project "/path/to/project" --output ".quallens/reports/review"
 quallens appgallery check --artifact "entry/build/default/outputs/default/entry-default-signed.hap"
 quallens appgallery check --metadata "quallens.appgallery.json5" --privacy-policy "docs/privacy.md" --screenshots "docs/screenshots" --portfolio "quallens.apps.json5"
+quallens appgallery check --capture --device "emulator-5554" --labels "首页,设置,详情"
 quallens appgallery check --ai
 ```
 
 审核包含 49 条来源可定位的规则，按应用价值、同质化、用户权益、应用信息、隐私、发布流程和素材七个维度展示。扫描从当前产品入口沿模块依赖链进行，默认排除开发、测试和 fixture 模块；自动发现 `entry/build/default/outputs/default` 下的 HAP。默认只做本地分析；`completed` 仅表示扫描执行完成，人工项和材料缺口单独展示，不代表通过华为审核。
 
 `--ai` 只使用已选择的活动模型，不自动选择列表中的第一个模型。未选择模型时仍生成本地结果，返回 `MODEL_REQUIRED` 和退出码 2。凭据不会写入配置或报告。
+
+`--capture` 会先在已连接设备/模拟器上启动应用并抓图，再把工程内截图路径作为 `screenshots` 参与预检；不能与 `--screenshots` 同时使用。抓图需要真实 TTY 批准。系统隐私/权限弹窗不在应用 `ui layout` 的可访问树里，工具点不到；如果首屏停在隐私弹窗或启动检查失败，命令会阻止预检并提示先在设备上手动同意，再用 `--no-launch` 重试。
 
 材料路径必须是工程内的规范相对路径，拒绝符号链接和凭据文件。元数据与应用清单各最多 256 KiB，隐私政策最多 1 MiB；截图路径最多 20 项，每个目录最多列出 200 项、单张最多 10 MiB。当前核对图片头、截图数量/重复、图标引用和 HAP `module.json` 发布标记；视觉内容、交互、市场状态和材料真实性需人工核验。元数据格式见 [上架审核材料指南](appgallery.md)。
 
@@ -238,17 +244,30 @@ quallens design preview --project "/path/to/project" --output design-review
 ### 5.14 发布素材
 
 ```sh
+# 默认抓图：在已连接的模拟器/真机上启动应用，抓首屏，再按页面入口逐页抓图
+quallens assets poster --project "/path/to/project" \
+  --device "emulator-5554" --labels "首页,设置,详情" --theme both --output assets
+# 已有截图时显式传入；加 --no-capture 可避免抓图
 quallens assets poster --project "/path/to/project" \
   --shots "shots/home.png,shots/detail.png,shots/settings.png" --theme both --output assets
+# 深色截图与浅色截图一一对应
 quallens assets poster --project "/path/to/project" \
   --shots "shots/01.png,shots/02.png,shots/03.png" \
   --dark-shots "shots/01-dark.png,shots/02-dark.png,shots/03-dark.png" \
   --title "更快找到问题" --subtitle "本地优先的鸿蒙质量证据" \
   --annotations "发现问题,定位证据,完成整改" --devices phone,tablet,pc --output assets
+# 单独抓图，返回工程内相对路径
+quallens device capture --project "/path/to/project" --device "emulator-5554" --labels "首页,设置" --apply
 quallens assets validate --project "/path/to/project" --shots "shots/01.png,shots/02.png,shots/03.png"
 ```
 
-`assets` 只产出按设备出图的宣传海报：手机 1080×1920、平板 1920×1280、电脑 1920×1080，每页截图一张海报，深浅两套各自独立计数。每设备需 3–10 页；`--dark-shots` 与 `--shots` 一一对应，缺省时深色海报复用同页浅色截图。`--annotations` 最多 10 项，按页顺序显示。`--logo` 是通用 Logo，`--logo-light`/`--logo-dark` 提供明暗主题版本；三者都接受工程内 PNG/JPEG 相对路径，最多 5 MiB。`--font-scale` 支持 0.8–2.0，`--locale` 选择 zh-CN 或 en 文案；`--accent` 留空时读取工程 `color.json` 的品牌色，其次取应用图标平均色。
+`assets poster` 默认是抓图优先：没有 `--shots` 且没有 `--no-capture` 时，先在已连接的模拟器或真机上启动应用，抓首屏，再按 `--labels` 的页面入口逐页点击截图；每个 label 一页，首屏自动一页。抓图属于设备写操作，需要真实 TTY 批准；非交互环境请用 `--shots` 提供已有截图，或先运行 `quallens device capture --apply` 再传路径。`--device` 留空时要求当前只有一个可用设备；`--no-launch` 只抓当前屏幕，不启动应用。
+
+抓图默认**复用已安装的应用**，只有显式加 `--reinstall` 才会先卸载再安装。卸载会清掉应用数据，系统隐私弹窗每次都会重新出现，所以默认不卸载：在设备上手动同意一次后，后续抓图就能拿到干净首屏。`device capture`、`assets poster`、`appgallery check` 都支持同一个 `--reinstall`。
+
+系统隐私/权限弹窗不在应用 `ui layout` 的可访问树里，`ui find`/`ui click` 点不到；如果首屏停在隐私弹窗，或抓图返回“应用启动后崩溃/未完成/空白屏”，命令会阻止生成并提示先在设备上手动同意，再用 `--no-launch` 重试。
+
+`assets` 只产出按设备出图的宣传海报：手机 1080×1920、平板 1920×1280、电脑 1920×1080，每页截图一张海报，深浅两套各自独立计数。每设备需 3–10 页；`--dark-shots` 与 `--shots` 一一对应，缺省时深色海报复用同页浅色截图；只给 `--dark-shots` 且 `--theme dark` 时可生成纯深色系列。`--annotations` 最多 10 项，按页顺序显示；抓图时未显式提供 annotations 会用 `--labels` 作为每页标注。`--logo` 是通用 Logo，`--logo-light`/`--logo-dark` 提供明暗主题版本；三者都接受工程内 PNG/JPEG 相对路径，最多 5 MiB。`--font-scale` 支持 0.8–2.0，`--font` 指定海报字体，`--surface` 参与海报底色混合，`--locale` 选择 zh-CN 或 en 文案；`--accent` 留空时读取工程 `color.json` 的品牌色，其次取应用图标平均色。
 
 截图、Logo、SVG、HTML、Markdown、manifest、`upload-checklist.md` 和规格 JSON 都写入 `.quallens/artifacts/assets/<runId>`；Bridge 结果只返回受管产物引用，不内联图片 Base64。`--output` 导出受管目录、原始输入副本，并按设备分目录输出同名 PNG。PNG 优先使用 Chrome/Edge 无头浏览器，macOS 回退 `sips`，Linux 回退 `rsvg-convert`/ImageMagick。标题超过 8 字、副标题超过 20 字、文案与设备重叠、对比度低于 4.5:1、截图重复或页数不足都会形成明确缺口；命令不会自动上传或发布。
 

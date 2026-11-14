@@ -1414,7 +1414,10 @@ public class HostToolsCheck {
             modelClass.getMethod("setTools", Boolean.class).invoke(fixture, false);
             modelClass.getMethod("setReasoningCapability", Boolean.class).invoke(fixture, true);
             modelClass.getMethod("setReasoning", String.class).invoke(fixture, "low");
-            modelClass.getMethod("setContextTokens", Integer.class).invoke(fixture, 8192);
+            // 代理系统提示 + 工具目录约 25K 字符，8K 窗口会直接被上下文预算拒绝；32K 窗口则会在
+            // 第二轮触发派生摘要压缩，让“整轮历史原样传给下一轮”的断言变成压缩路径。夹具按
+            // 与 --live-model 同量级的窗口声明，保持两条路径行为一致。
+            modelClass.getMethod("setContextTokens", Integer.class).invoke(fixture, 131072);
             models.clear(); models.add(fixture);
             optionsClass.getMethod("setActiveModelId", String.class).invoke(local, "");
             var ruleClass = Class.forName("io.quallens.service.QualLensPreferences$RuleOptions", true, root().getClass().getClassLoader());
@@ -1479,6 +1482,25 @@ public class HostToolsCheck {
                     var selected = combo == null ? null : combo.getSelectedItem();
                     value.addProperty("selectedId", selected == null ? null :
                         (String) selected.getClass().getMethod("getId").invoke(selected));
+                    var result = current == null ? null : current.getClass().getMethod("getResult").invoke(current);
+                    if (result instanceof com.google.gson.JsonObject) {
+                        var run = (com.google.gson.JsonObject) result;
+                        var missing = run.get("missing");
+                        value.add("missing", missing != null && missing.isJsonArray() ? missing.getAsJsonArray().deepCopy() : new com.google.gson.JsonArray());
+                        var errors = run.get("errors");
+                        value.add("errors", errors != null && errors.isJsonArray() ? errors.getAsJsonArray().deepCopy() : new com.google.gson.JsonArray());
+                        var runStatus = run.get("status");
+                        value.addProperty("runStatus", runStatus == null || runStatus.isJsonNull() ? null : runStatus.getAsString());
+                        var data = run.getAsJsonObject("data");
+                        if (data != null) {
+                            for (String key : new String[]{"timing", "model"}) {
+                                var node = data.get(key);
+                                if (node != null && node.isJsonObject()) value.add(key, node.getAsJsonObject().deepCopy());
+                            }
+                            var attempts = data.get("attempts");
+                            if (attempts != null && attempts.isJsonArray()) value.add("attempts", attempts.getAsJsonArray().deepCopy());
+                        }
+                    }
                     return value;
                 });
                 var saved = ((CompletableFuture<?>) service.getClass().getMethod("refreshPreferences").invoke(service)).get(20, TimeUnit.SECONDS);
@@ -1518,6 +1540,27 @@ public class HostToolsCheck {
             var next = ui(() -> stateTask(state));
             var run = (com.google.gson.JsonObject) next.getClass().getMethod("getResult").invoke(next);
             check(run.getAsJsonObject("data").getAsJsonArray("history").size() == 2, "history survives report navigation");
+            if (received.size() != 2 || !received.get(1).contains("解释崩溃与组件概念")) {
+                var historyDiagnostics = new com.google.gson.JsonObject();
+                historyDiagnostics.addProperty("received", received.size());
+                var bodies = new com.google.gson.JsonArray();
+                for (var body : received) {
+                    var entry = new com.google.gson.JsonObject();
+                    try {
+                        var messages = com.google.gson.JsonParser.parseString(body).getAsJsonObject().getAsJsonArray("messages");
+                        var roles = new com.google.gson.JsonArray();
+                        for (var message : messages) {
+                            var item = message.getAsJsonObject();
+                            var text = item.get("content").isJsonPrimitive() ? item.get("content").getAsString() : item.get("content").toString();
+                            roles.add(item.get("role").getAsString() + ":" + text.length() + ":" + text.substring(0, Math.min(80, text.length())));
+                        }
+                        entry.add("messages", roles);
+                    } catch (Exception parseFailure) { entry.addProperty("parse", parseFailure.getClass().getSimpleName()); }
+                    bodies.add(entry);
+                }
+                historyDiagnostics.add("bodies", bodies);
+                Files.writeString(outputPath.resolve("history-failure.json"), historyDiagnostics.toString());
+            }
             check(received.size() == 2 && received.get(1).contains("解释崩溃与组件概念"), "whole prior turn reaches next model");
             var firstMessages = com.google.gson.JsonParser.parseString(received.get(0)).getAsJsonObject().getAsJsonArray("messages");
             check(firstMessages.get(0).getAsJsonObject().get("content").getAsString().contains("先核对鸿蒙工程证据"),
@@ -1607,8 +1650,19 @@ public class HostToolsCheck {
         awaitFor("live DeepSeek conversation task", 60, () -> newest() != beforeChat);
         var chatTask = ui(HostToolsCheck::newest);
         awaitFor("live DeepSeek conversation terminal", 300, () -> !Set.of("queued", "running").contains(status(chatTask)));
-        Files.writeString(outputPath.resolve("live-deepseek-conversation.txt"), "status=" + status(chatTask) + "\nmessage=" +
-            String.valueOf(chatTask.getClass().getMethod("getMessage").invoke(chatTask)));
+        var chatDiagnostics = new com.google.gson.JsonObject();
+        chatDiagnostics.addProperty("status", status(chatTask));
+        chatDiagnostics.addProperty("message", String.valueOf(chatTask.getClass().getMethod("getMessage").invoke(chatTask)));
+        var chatResult = chatTask.getClass().getMethod("getResult").invoke(chatTask);
+        if (chatResult instanceof com.google.gson.JsonObject) {
+            var run = (com.google.gson.JsonObject) chatResult;
+            chatDiagnostics.addProperty("runStatus", run.get("status").getAsString());
+            chatDiagnostics.add("missing", run.getAsJsonArray("missing").deepCopy());
+            var data = run.getAsJsonObject("data");
+            if (data != null && data.get("attempts") != null && data.get("attempts").isJsonArray())
+                chatDiagnostics.add("attempts", data.getAsJsonArray("attempts").deepCopy());
+        }
+        Files.writeString(outputPath.resolve("live-deepseek-conversation.txt"), chatDiagnostics.toString());
         check(status(chatTask).equals("completed"), "live DeepSeek conversation: " + status(chatTask));
         var chatRun = (com.google.gson.JsonObject) chatTask.getClass().getMethod("getResult").invoke(chatTask);
         check(chatRun.getAsJsonObject("data").getAsJsonObject("model").getAsJsonObject("config")

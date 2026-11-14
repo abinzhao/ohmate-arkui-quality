@@ -1,6 +1,6 @@
 # 第三方许可与再分发清单
 
-> 版本：0.1.0 · 日期：2026-11-09
+> 版本：0.2.0 · 日期：2026-11-13
 > 依据：仓库 `LICENSE`、`NOTICE`、`pnpm-lock.yaml` 和实际依赖清单。
 > 本清单不构成法律意见；公开发行前应由合规负责人复核。
 
@@ -8,7 +8,7 @@
 
 | 组件 | 许可证 | 说明 |
 |---|---|---|
-| IDE 插件、Core、CLI、Hvigor 插件、Debug Kit | Apache-2.0 | 仓库根 [LICENSE](LICENSE) |
+| IDE 插件、Core、CLI、Hvigor 插件、Debug Kit、DSH 插件 | Apache-2.0 | 仓库根 [LICENSE](LICENSE) |
 
 ## 2. 运行时与构建依赖
 
@@ -27,7 +27,7 @@
 | `typescript` | 5.9.3 | Apache-2.0 | 根开发依赖 | 构建工具，不随产物分发 |
 | `@types/node` | 22.18.0 | MIT | 根开发依赖 | 类型声明，不随产物分发 |
 
-构建流程会把 esbuild 实际打包的第三方 JS 依赖许可原文追加到发行目录的 NOTICE。开发依赖的完整传递树见 `pnpm-lock.yaml`。
+构建流程会把 esbuild 实际打包的第三方 JS 依赖许可原文追加到发行目录的 NOTICE。DSH 插件把 DeepSeek Harness 包声明为 peer/dev 依赖，不随插件复制；插件内置的 `runtime/` 复用同一份 CLI NOTICE。开发依赖的完整传递树见 `pnpm-lock.yaml`。
 
 ## 3. 可选外部文档引擎
 

@@ -4,15 +4,16 @@ import type { CliResult } from './io.js';
 import { findRun } from './report.js';
 
 const titles: Record<string, string> = {
-  doctor: '环境检查', check: '官方静态检查', 'check compat': 'API 兼容性定位', scan: '检查代码', 'fix preview': '修复预览', 'fix apply': '应用修复', 'fix revert': '撤销修复',
+  doctor: '环境检查', project: '工程上下文', check: '官方静态检查', 'check compat': 'API 兼容性定位', scan: '检查代码', 'fix preview': '修复预览', 'fix apply': '应用修复', 'fix revert': '撤销修复',
   init: '工程接入', ci: 'CI 质量门禁', diagnose: '统一诊断', analyze: '分析故障',
-  'crash analyze': '崩溃定位', 'docs catalog': '组件文档目录', 'docs search': '文档检索', 'docs read': '文档正文', docs: '组件文档',
+  'crash analyze': '崩溃定位', 'device capture': '设备抓图', 'docs catalog': '组件文档目录', 'docs search': '文档检索', 'docs read': '文档正文', docs: '组件文档',
   'report summary': '报告摘要', 'report trend': '质量趋势', report: '报告',
   build: '构建审批', sync: '依赖同步', logs: '设备日志', version: '版本', help: '帮助',
   probe: '模型探测', agent: 'Agent 任务', device: '设备', emulator: '模拟器', scaffold: '工程脚手架',
   config: '共享配置', memory: '工程记忆', evolution: '改进候选', runtime: '受管运行时',
   environment: '诊断环境', rules: '故障规则', heavy: '重型分析', deep: '深度分析', govern: '质量治理', appgallery: '上架审核',
-  'design preview': '设计审阅', design: '设计审阅', assets: '发布素材'
+  'design preview': '设计审阅', 'design generate': 'UI 设计', 'design brief': 'UI 需求评估',
+  design: '设计审阅', assets: '发布素材'
 };
 function titleOf(command: string): string {
   // 子命令未单列时回落到父命令标题，避免终端输出退回原始命令名。

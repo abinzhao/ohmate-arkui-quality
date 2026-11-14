@@ -50,7 +50,9 @@
     "check:evidence": "pnpm preflight && node scripts/check-evidence.mjs",
     "check:evidence:strict": "pnpm preflight && node scripts/check-evidence.mjs --require-host-evidence --require-live",
     "ci:gate": "pnpm preflight && node scripts/ci-gate.mjs",
-    "install:ide": "pnpm preflight && node scripts/install-ide.mjs"
+    "install:ide": "pnpm preflight && node scripts/install-ide.mjs",
+    "build:dsh": "pnpm build:node && node scripts/build-dsh.mjs",
+    "test:dsh": "pnpm preflight && node packages/QualLensDebugKit/validation/run.mjs dsh-plugin.mjs"
   },
   "devDependencies": {
     "@memlab/core": "2.0.3",

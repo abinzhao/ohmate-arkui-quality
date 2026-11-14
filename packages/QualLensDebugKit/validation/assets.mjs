@@ -47,7 +47,25 @@ test('device posters emit one series per device and page with exact store sizes'
     assert.ok(!svg.includes('NaN') && !svg.includes('undefined'));
     assert.ok(data.manifest.includes('quallens.poster-manifest/2.0'));
     assert.ok(data.artifacts.some(artifact => artifact.name === 'upload-checklist.md'));
-    assert.ok(data.checklist.includes('| phone | 1080×1920 | 6 |'));
+    assert.ok(data.checklist.includes('| phone | 1080×1920 | 3 / 3 |'));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('screenshot base64 containing NaN is not reported as an invalid SVG number', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-assets-nan-'));
+  try {
+    // 补齐到 3 字节边界后追加 0x35 0xA3 0x40：base64 恰好是 “NaNA”，
+    // 截图 data URI 里因此出现 “NaN”，但它不是 SVG 数值。
+    const padding = Buffer.alloc((3 - (png.length % 3)) % 3);
+    const shot = Buffer.concat([png, padding, Buffer.from([0x35, 0xA3, 0x40])]);
+    assert.ok(shot.toString('base64').includes('NaN'), 'fixture must embed the literal NaN');
+    await fs.writeFile(path.join(root, 'one.png'), shot);
+    const run = await core.assets({ projectRoot: root, shots: ['one.png'], devices: ['phone'], theme: 'light' });
+    assert.equal(run.status, 'incomplete', 'page count gap stays reported');
+    assert.ok(!run.missing.some(text => /SVG 含无效数值/.test(text)), 'base64 payload is not an SVG number');
+    assert.ok(!run.findings.some(finding => finding.ruleId === 'ASSET-SVG-INVALID'));
+    const svg = await artifactText(root, run.data.variants[0].artifact);
+    assert.ok(svg.includes('NaN'), 'screenshot payload must still contain the literal NaN');
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
@@ -75,6 +93,42 @@ test('dark screenshots pair with the same page and mismatched counts are rejecte
     assert.equal(run.status, 'incomplete', 'duplicate dark screenshots must be reported, not silently accepted');
     await assert.rejects(() => core.assets({ projectRoot: root, shots: ['one.png', 'two.png'],
       darkShots: ['dark-one.png'], devices: ['phone'] }), /ASSET_DARK_SHOTS/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('dark-only posters can be generated from dark screenshots alone', async () => {
+  const root = await project();
+  try {
+    const run = await core.assets({ projectRoot: root, darkShots: ['one.png', 'two.png', 'three.png'],
+      devices: ['phone'], theme: 'dark' });
+    assert.equal(run.status, 'completed');
+    assert.equal(run.data.variants.length, 3);
+    assert.ok(run.data.variants.every(variant => variant.theme === 'dark'));
+    const svg = await artifactText(root, run.data.variants[0].artifact);
+    assert.ok(svg.includes('第 1 / 3'));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('poster branding honors the font and the theme-specific logo', async () => {
+  const root = await project();
+  try {
+    const lightLogo = Buffer.concat([png, Buffer.from([1])]);
+    const darkLogo = Buffer.concat([png, Buffer.from([2])]);
+    await fs.writeFile(path.join(root, 'logo-light.png'), lightLogo);
+    await fs.writeFile(path.join(root, 'logo-dark.png'), darkLogo);
+    const run = await core.assets({ projectRoot: root, shots: ['one.png', 'two.png', 'three.png'],
+      devices: ['phone'], theme: 'both',
+      brand: { fontFamily: 'Test Sans', surface: '#123456', logoLight: 'logo-light.png', logoDark: 'logo-dark.png' } });
+    const lightVariant = run.data.variants.find(variant => variant.theme === 'light' && variant.page === 1);
+    const darkVariant = run.data.variants.find(variant => variant.theme === 'dark' && variant.page === 1);
+    assert.ok(lightVariant && darkVariant);
+    const light = await artifactText(root, lightVariant.artifact);
+    const dark = await artifactText(root, darkVariant.artifact);
+    assert.ok(light.includes('font-family="Test Sans"'));
+    assert.ok(dark.includes('font-family="Test Sans"'));
+    assert.ok(light.includes(lightLogo.toString('base64')));
+    assert.ok(dark.includes(darkLogo.toString('base64')));
+    assert.ok(!light.includes(darkLogo.toString('base64')));
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
