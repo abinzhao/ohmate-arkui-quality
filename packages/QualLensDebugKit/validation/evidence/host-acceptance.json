@@ -1,15 +1,15 @@
 {
   "schemaVersion": "quallens.host-evidence/2",
   "generatedAt": "2026-11-07T02:53:47.632Z",
-  "reboundAt": "2026-11-12T07:04:11.187Z",
+  "reboundAt": "2026-11-14T07:28:17.208Z",
   "rebindFrom": {
-    "pluginZip": "1abb74e94c89dd8a2b47cf665254937d391a3d0ff14fffd803b022094e565926",
-    "debugKitHar": "5e5d1dbf4382691f861464c6858326148d205a2cf058fcd06fc095712a679e81",
-    "cliTgz": "8b992bede89697a9d3bf27bfe9f30d7479877b280d6f315219fa6783a5ef6e86"
+    "pluginZip": "6aaae941ad24e1b13a1ec4da3126d262c9b4e15559b66cf58c51bb3ccd216b0b",
+    "debugKitHar": "3f1523e56c1b244aedc24c1e1ad7bb2a2fd549cc8e1e011035a3b4a8bd22a051",
+    "cliTgz": "2e84bb583df5adae34021e53b6e32ec5b6b77aed0c92bcb0bad7920d8ee725fe"
   },
-  "rebindNote": "2026-11-12 Windows 兼容与设置页优化包：当前三件套 ZIP 8c5852f2… / HAR e872f48c… / CLI 693fc071…；host-tools EN/ZH 与 presentation EN/ZH 各 405/405 PASS，CLI 检测、设置页布局与 Windows 代码路径已复验；证据按当前包哈希绑定，Windows 实机项仍需单独补证。",
+  "rebindNote": "2026-11-15 P9 最终构建：build:ide + package:dist 成功；插件 0a67…、HAR 6b2a…、CLI d950… 与 dist 三件套一致；host-tools EN/ZH、host-stream 4/4、presentation EN/ZH 各 405 组合通过；六项均为 current-package-rerun。",
   "lastRun": {
-    "at": "2026-11-12T16:32:47.095Z",
+    "at": "2026-11-15T07:57:39.573Z",
     "hostStream": "passed",
     "protocol": "passed",
     "hostToolsFunctional": "passed",
@@ -17,16 +17,16 @@
   },
   "package": {
     "pluginZip": {
-      "path": "adapters/deveco/build/distributions/quallens-deveco-plugin-0.1.0.zip",
-      "sha256": "5b8cca4962db4b272d4d75b7e70c4089d7ac7b77fdadbc9aa77ef9bf4d6cf385"
+      "path": "adapters/deveco/build/distributions/quallens-deveco-plugin-0.2.0.zip",
+      "sha256": "0a67befcd2cc1bd99376ae7a95edd37ac1915c514819516c8eefe02d7c5bdbe2"
     },
     "debugKitHar": {
       "path": "build/node/quallens-debug-kit.har",
-      "sha256": "3ef41d716693f2449e63ec6c30ab2a0d626be2c93059375432588c4f2ad6ac6c"
+      "sha256": "6b2ac72f0c17fedb1b105cceeb0cdb32a9364200ae7135775cd1f0de67cd3cc9"
     },
     "cliTgz": {
-      "path": "dist/quallens-0.1.0/quallens-cli-0.1.0.tgz",
-      "sha256": "7c4eadf2481de402361fa98e88fbe9350dcc41bc03b32c26e4a12de97e6311f7"
+      "path": "dist/quallens-0.2.0/quallens-cli-0.2.0.tgz",
+      "sha256": "d95013db3aab715168e1562fa6b4d0341ff628f6d52f4ecac850e3fbc1c9b7a0"
     }
   },
   "host": {
@@ -45,7 +45,7 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-12T06:56:38.364Z"
+      "verifiedAt": "2026-11-15T07:57:39.573Z"
     },
     {
       "id": "approval-during-stream",
@@ -57,7 +57,7 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-12T06:56:38.364Z"
+      "verifiedAt": "2026-11-15T07:57:39.573Z"
     },
     {
       "id": "cancel-stops-delta",
@@ -69,7 +69,7 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-12T06:56:38.364Z"
+      "verifiedAt": "2026-11-15T07:57:39.573Z"
     },
     {
       "id": "result-replaces-delta",
@@ -81,7 +81,7 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-12T06:56:38.364Z"
+      "verifiedAt": "2026-11-15T07:57:39.573Z"
     },
     {
       "id": "protocol-2.1-rejects-old",
@@ -92,7 +92,7 @@
       ],
       "reason": "real build/node/bridge.mjs subprocess rejected schemaVersion 2.0",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-12T16:22:55.175Z"
+      "verifiedAt": "2026-11-15T05:07:05.070Z"
     },
     {
       "id": "presentation-matrix",
@@ -106,13 +106,13 @@
       ],
       "reason": "current package presentation matrix EN/ZH passed",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-12T15:20:16.147Z"
+      "verifiedAt": "2026-11-15T07:57:08.819Z"
     }
   ],
   "hostTools": {
     "status": "passed",
     "command": "pnpm test:host --live-host --appgallery --ui-refinement",
-    "generatedAt": "2026-11-12T16:32:47.095Z",
+    "generatedAt": "2026-11-15T07:55:34.975Z",
     "scope": "isolated DevEco host: navigation, settings/tools/dependencies/analyzers, knowledge first body, docs catalog preview/copy, appgallery review/exports, conversation no-model preflight/ACK/history and plain-chat context",
     "limitations": "native Previewer rendering, physical IME, screen reader and pixel-level regression are separate checks"
   },
