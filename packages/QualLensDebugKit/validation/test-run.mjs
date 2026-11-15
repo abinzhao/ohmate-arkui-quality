@@ -47,3 +47,59 @@ test('test report binds a single test file when the result has no file column', 
     assert.equal(report.sourceHashes['entry/src/test/Example.test.ets'].length, 64);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('official device test records preserve suite, case and aggregate counts', () => {
+  const result = parseTestCases('class=QualLensEntryTest\ntest=arithmeticBaseline\nresult=Success\nTests run: 1, Failure: 0, Error: 0, Pass: 1, Ignore: 0\n');
+  assert.equal(result.parsed, true);
+  assert.deepEqual(result.cases, [{ suite: 'QualLensEntryTest', name: 'arithmeticBaseline', status: 'passed' }]);
+  assert.equal(parseTestCases('class=Suite\ntest=missingResult\n').parsed, false);
+  assert.equal(parseTestCases('class=Suite\ntest=onlyCase\nresult=Success\nTests run: 2, Failure: 0, Error: 0, Pass: 2, Ignore: 0\n').parsed, false);
+});
+
+test('failed test commands reject old results and retain the process failure', async () => {
+  const { executeTest } = await import('../../toolchain/src/commands/test.ts');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'quallens-test-stale-'));
+  try {
+    fs.writeFileSync(path.join(root, 'result.txt'), 'PASS old#case');
+    fs.utimesSync(path.join(root, 'result.txt'), new Date(0), new Date(0));
+    const result = await executeTest({ verify: async () => {}, runner: { run: async () => ({
+      status: 'failed', exitCode: 1, stdout: '', stderr: 'ErrorCode: 00507001\nDescription: missing signed HAP', truncated: false, durationMs: 1
+    }) } }, { projectRoot: root, selection: { module: 'entry', type: 'instrument', coverage: false }, inputs: [],
+      toolchain: {}, identity: 'test', steps: [{ label: 'test' }],
+      artifacts: { result: 'result.txt', coverage: 'coverage.json', html: 'index.html' }, gaps: []
+    }, new AbortController().signal);
+    assert.equal(result.status, 'failed');
+    assert.equal(result.report.execution.status, 'failed');
+    assert.deepEqual(result.report.cases, []);
+    assert.match(result.report.gaps[0], /00507001/);
+    assert.ok(result.report.gaps.some(gap => /旧报告/.test(gap)));
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('test text output presents counts and report without internal process JSON', async () => {
+  const { renderText } = await import('../../cli/src/render.ts');
+  const text = renderText('test run', { status: 'completed', code: 'OK', missing: [], data: {
+    reportPath: '.quallens/reports/tests/example.json', report: { execution: { module: 'entry', type: 'instrument' },
+      cases: [{ name: 'example', status: 'passed' }] }, steps: [{ stdout: 'internal-log' }]
+  } }, '0.2.0');
+  assert.match(text, /通过 1/);
+  assert.match(text, /报告：/);
+  assert.ok(!text.includes('internal-log'));
+});
+
+test('a failed device case fails the task even when hvigor exits zero', async () => {
+  const { executeTest } = await import('../../toolchain/src/commands/test.ts');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'quallens-case-failure-'));
+  try {
+    const result = await executeTest({ verify: async () => {}, runner: { run: async () => {
+      fs.writeFileSync(path.join(root, 'result.txt'), 'class=Suite\ntest=broken\nresult=Failure\nTests run: 1, Failure: 1, Error: 0, Pass: 0, Ignore: 0\n');
+      return { status: 'completed', exitCode: 0, stdout: '', stderr: '', truncated: false, durationMs: 1 };
+    } } }, { projectRoot: root, selection: { module: 'entry', type: 'instrument', coverage: false }, inputs: [],
+      toolchain: {}, identity: 'test', steps: [{ label: 'test' }],
+      artifacts: { result: 'result.txt', coverage: 'coverage.json', html: 'index.html' }, gaps: []
+    }, new AbortController().signal);
+    assert.equal(result.status, 'failed');
+    assert.equal(result.report.execution.status, 'failed');
+    assert.equal(result.report.cases[0].status, 'failed');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

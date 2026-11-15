@@ -2,6 +2,12 @@
 
 ## 未发布
 
+### 设备测试执行收口
+
+- 支持官方 Instrument Test 的 `class=/test=/result=` 记录与总数校验；失败任务保留错误，拒绝旧报告，用例失败保持失败状态。
+- `test run` 的文本输出展示模块、通过/失败/跳过数量和报告路径。
+- API26 真机完成三用例正向、临时失败断言及恢复复跑；覆盖率生成受官方初始化 JSON 错误阻塞。
+
 ### DeepSeek Harness 插件（可选）
 
 - 新增可选 `@quallens/dsh-plugin` 组合包，提供 `quallens_status`、`quallens_scan`、`quallens_diagnose`、`quallens_govern`、`quallens_deep`、`quallens_query`、`quallens_design_review`、`quallens_appgallery`、`quallens_assets`、`quallens_device`、`quallens_ui_design` 与 `quallens-harmonyos` Skill；不包装源码写操作或 QualLens 模型调用。

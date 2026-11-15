@@ -178,7 +178,7 @@ quallens test run --project "/path/to/project" --module entry --type local --cov
 quallens test run --project "/path/to/project" --module entry --type instrument --coverage true --scope "Suite#case" --apply
 ```
 
-`test run` 通过固定 `hvigorw test` / `hvigorw onDeviceTest` 执行模块测试，读取模块 `.test/default` 下的 `test_result.txt` 与 `coverageReport.json`，生成 `quallens.tests/1` 报告并写入 `.quallens/reports/tests/`。执行会构建/安装并运行用例，必须 `--apply` 且真实 TTY 批准；`--asan` 只用于 Instrument Test。结果文件格式无法识别或缺少覆盖率时返回 `incomplete`，不补造用例。
+`test run` 通过固定 `hvigorw test` / `hvigorw onDeviceTest` 执行模块测试，读取模块 `.test/default` 下的 `test_result.txt` 与 `coverageReport.json`，生成 `quallens.tests/1` 报告并写入 `.quallens/reports/tests/`。执行会构建/安装并运行用例，必须 `--apply` 且真实 TTY 批准；`--asan` 只用于 Instrument Test。支持官方 `class=/test=/result=` 记录、JSON 和 PASS/FAIL 文本，并核对官方汇总总数。用例失败返回退出码 1；缺少或过期结果、格式未知、覆盖率生成失败返回 `incomplete`。终端直接展示用例计数及报告路径，完整执行输出保留在 JSON 结果中。
 
 ### 5.8 工程接入、同步与构建
 

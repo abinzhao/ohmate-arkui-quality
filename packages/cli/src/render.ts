@@ -110,6 +110,23 @@ function coverageLabel(status: string): string {
 /** TTY 人类可读输出；pipe 仍使用稳定 JSON。 */
 export function renderText(command: string, result: CliResult, version: string): string {
   const lines: string[] = [`QualLens CLI ${version} · 本地优先`];
+  if (command === 'test run' && result.status !== 'requiresApproval') {
+    const labels: Record<string, string> = { completed: '完成', incomplete: '不完整', failed: '失败', cancelled: '已取消' };
+    lines.push(`测试执行 · ${labels[result.status] ?? result.status}`);
+    const execution = find(result.data, 'execution') as Record<string, unknown> | undefined;
+    if (execution) lines.push(`模块：${String(execution.module)} · ${execution.type === 'instrument' ? '设备测试' : '本地测试'}`);
+    const cases = find(result.data, 'cases');
+    if (Array.isArray(cases)) {
+      const count = (status: string) => cases.filter(item => item.status === status).length;
+      lines.push(`用例：${cases.length} · 通过 ${count('passed')} · 失败 ${count('failed')} · 跳过 ${count('skipped')}`);
+      for (const item of cases.filter(item => item.status === 'failed').slice(0, 8))
+        lines.push(`失败用例：${item.suite ? `${item.suite}#` : ''}${item.name}`);
+    }
+    const reportPath = find(result.data, 'reportPath');
+    if (typeof reportPath === 'string') lines.push(`报告：${reportPath}`);
+    for (const gap of result.missing.slice(0, 8)) lines.push(`待处理：${gap}`);
+    return lines.join('\n') + '\n';
+  }
   const title = titleOf(command);
   if (result.status === 'failed' || result.status === 'cancelled') {
     lines.push(`${title} · ${result.status === 'cancelled' ? '已取消' : '失败'}`);

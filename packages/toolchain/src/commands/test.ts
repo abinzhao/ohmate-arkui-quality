@@ -19,7 +19,7 @@ export interface TestPlan {
   artifacts: { result: string; coverage: string; html: string };
   gaps: string[];
 }
-export interface TestCase { file?: string; name: string; status: 'passed' | 'failed' | 'skipped'; message?: string; }
+export interface TestCase { file?: string; suite?: string; name: string; status: 'passed' | 'failed' | 'skipped'; message?: string; }
 export interface TestReport {
   schema: 'quallens.tests/1'; generatedAt: string;
   execution: { type: 'local' | 'instrument'; module: string; coverage: boolean; scope?: string; status: string; exitCode: number | null; startedAt: string; finishedAt: string };
@@ -35,10 +35,35 @@ const statusOf = (value: string): TestCase['status'] => {
   return 'failed';
 };
 
-/** Parse the two common test_result.txt shapes: JSON documents and PASS/FAIL lines. */
+/** Parse official class/test/result records as well as JSON and PASS/FAIL lines. */
 export function parseTestCases(text: string): { cases: TestCase[]; parsed: boolean } {
   const trimmed = text.trim();
   if (!trimmed) return { cases: [], parsed: false };
+  if (/^class=/m.test(trimmed)) {
+    const cases: TestCase[] = [];
+    let suite = '', name = '', incomplete = false;
+    for (const line of trimmed.split(/\r?\n/)) {
+      if (line.startsWith('class=')) {
+        if (name) incomplete = true;
+        suite = line.slice(6).trim(); name = '';
+      } else if (line.startsWith('test=')) {
+        if (name) incomplete = true;
+        name = line.slice(5).trim();
+      } else if (line.startsWith('result=')) {
+        const result = line.slice(7).trim();
+        if (!suite || !name || !/^(Success|Pass(?:ed)?|Fail(?:ed|ure)?|Error|Ignore(?:d)?|Skip(?:ped)?)$/i.test(result)) {
+          incomplete = true; continue;
+        }
+        cases.push({ suite, name, status: statusOf(result) }); name = '';
+      }
+    }
+    const summary = /Tests run:\s*(\d+),\s*Failure:\s*(\d+),\s*Error:\s*(\d+),\s*Pass:\s*(\d+),\s*Ignore:\s*(\d+)/.exec(trimmed);
+    if (name || !summary || cases.length !== Number(summary[1]) ||
+      cases.filter(item => item.status === 'passed').length !== Number(summary[4]) ||
+      cases.filter(item => item.status === 'failed').length !== Number(summary[2]) + Number(summary[3]) ||
+      cases.filter(item => item.status === 'skipped').length !== Number(summary[5])) incomplete = true;
+    return { cases, parsed: cases.length > 0 && !incomplete };
+  }
   try {
     const value = JSON.parse(trimmed);
     const rows = Array.isArray(value) ? value : Array.isArray(value?.cases) ? value.cases : Array.isArray(value?.tests) ? value.tests : undefined;
@@ -145,12 +170,15 @@ export async function verifyTest(resolver: ToolchainResolver, plan: TestPlan): P
 }
 
 export async function parseTestArtifacts(plan: TestPlan, status: string, exitCode: number | null,
-  startedAt: string, finishedAt: string): Promise<TestReport> {
+  startedAt: string, finishedAt: string, freshAfter?: string): Promise<TestReport> {
   const gaps = [...plan.gaps];
   const read = async (relative: string, limit = 4 * 1024 * 1024) => {
     try {
       const file = path.join(plan.projectRoot, relative), stat = await fs.lstat(file);
       if (!stat.isFile() || stat.isSymbolicLink() || stat.size > limit) return;
+      if (freshAfter && stat.mtimeMs + 1 < Date.parse(freshAfter)) {
+        gaps.push(`本次执行未更新结果，旧报告未采用：${relative}`); return;
+      }
       return fs.readFile(file, 'utf8');
     } catch { return; }
   };
@@ -199,8 +227,18 @@ export async function executeTest(resolver: ToolchainResolver, plan: TestPlan, s
     results.push({ ...result, label: step.label });
     if (result.status !== 'completed') { status = result.status === 'cancelled' ? 'cancelled' : 'failed'; break; }
   }
-  const report = await parseTestArtifacts(plan, status, results.at(-1)?.exitCode ?? null, startedAt, new Date().toISOString());
+  const failed = results.find(result => result.status !== 'completed');
+  const report = await parseTestArtifacts(plan, status, results.at(-1)?.exitCode ?? null, startedAt, new Date().toISOString(), startedAt);
+  const clean = results.map(result => result.stderr + '\n' + result.stdout).join('\n').replace(/\u001b\[[0-9;]*m/g, '');
+  const errorCode = clean.match(/ErrorCode:\s*(\d+)/)?.[0];
+  const description = clean.match(/(?:Description|Error Message):[^\n]+/)?.[0];
+  if (errorCode || description) report.gaps.unshift([errorCode, description].filter(Boolean).join(' · ').slice(0, 600));
+  if (failed) {
+    if (!errorCode && !description) report.gaps.unshift(`测试进程${failed.status}，退出码 ${failed.exitCode ?? 'unknown'}`);
+  }
+  if (report.cases.some(item => item.status === 'failed')) status = 'failed';
   if (status === 'completed' && report.gaps.length) status = 'incomplete';
+  report.execution.status = status;
   const reportDir = path.join(plan.projectRoot, '.quallens/reports/tests');
   await fs.mkdir(reportDir, { recursive: true });
   const reportPath = path.join(reportDir, `${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
