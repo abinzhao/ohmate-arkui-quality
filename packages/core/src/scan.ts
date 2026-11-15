@@ -8,6 +8,7 @@ import { QualityAnalysis, type ScanQualityData } from './quality-analysis.js';
 import { checkCancelled, qualityLimits, validateSnapshots, type QualityOptions } from './quality-inputs.js';
 import { qualitySdk, sourceNames } from './quality-sdk.js';
 import { analyzeQualityAst } from './quality-ast.js';
+import { analyzeDeprecatedApi, loadApiDeprecations } from './quality-deprecated.js';
 import { analyzeQualityProject, readQualityProject } from './quality-project.js';
 import type { ModuleScope } from './module-scope.js';
 
@@ -25,7 +26,7 @@ const components = new Set(['Column', 'Row', 'Stack', 'Flex', 'Text', 'Button', 
   'Grid', 'GridItem', 'Scroll', 'Swiper', 'Tabs', 'TabContent', 'Navigation', 'NavDestination',
   'TextInput', 'TextArea', 'Toggle', 'Checkbox', 'Progress', 'LoadingProgress', 'Blank', 'Divider', 'Select', 'Slider']);
 const reactive = new Set(['State', 'Local', 'Param', 'Prop', 'Link', 'ObjectLink', 'Provide', 'Consume']);
-export const RULE_VERSION = '0.8.0';
+export const RULE_VERSION = '0.9.0';
 const englishRules: Record<string, [string, string]> = {
   'ARKUI-NESTING-DEPTH': ['Component nesting exceeds the configured review depth.',
     'Review layout responsibilities and reusable boundaries; static nesting does not prove runtime jank.'],
@@ -78,7 +79,7 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
   try { parser = discoverParser(input.parserPath); }
   catch (e) {
     run.status = 'incomplete'; run.missing.push(String(e));
-    for (const id of ['arkts-contract', 'nesting', 'state-granularity', 'common-attributes', 'page-performance', 'component-spec'] as const)
+    for (const id of ['arkts-contract', 'nesting', 'state-granularity', 'common-attributes', 'page-performance', 'component-spec', 'concurrency', 'api-deprecation'] as const)
       quality.missing(id, '缺少 ETS 解析器', 'ETS parser is unavailable');
     return finish();
   }
@@ -94,6 +95,9 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
     if (!file.parseDiagnostics.length) for (const name of sourceNames(parser, file).used) names.add(name);
   }
   const sdk = await qualitySdk(parser, names, input.sdkDeclarationsPath, input.signal);
+  const deprecations = await loadApiDeprecations(parser, [...parsed.values()], input.signal);
+  for (const message of deprecations.missing) quality.missing('api-deprecation', message, message);
+  quality.dimension('api-deprecation').metrics.unresolvedKitModules = deprecations.unresolved.length;
   run.environment.sdkDeclarationsVersion = sdk.version;
   run.environment.sdkDeclarationsApi = sdk.api;
   run.environment.sdkDeclarationsHash = sdk.hash;
@@ -131,11 +135,12 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
     const evidenceId = `source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`;
     if (file.parseDiagnostics.length) {
       run.status = 'incomplete';
-      for (const id of ['arkts-contract', 'nesting', 'state-granularity', 'common-attributes', 'page-performance', 'component-spec'] as const)
+      for (const id of ['arkts-contract', 'nesting', 'state-granularity', 'common-attributes', 'page-performance', 'component-spec', 'concurrency', 'api-deprecation'] as const)
         quality.missing(id, `${snapshot.file}: 语法无效，未完成 AST 分析`, `${snapshot.file}: Invalid syntax prevented AST analysis`);
       for (const diagnostic of file.parseDiagnostics) run.errors.push(`${snapshot.file}:${diagnostic.start}: ${typeof diagnostic.messageText === 'string' ? diagnostic.messageText : JSON.stringify(diagnostic.messageText)}`);
     } else {
       analyzeQualityAst(quality, parser, file, snapshot, sdk, limits, input.targetApi === undefined ? 20 : input.targetApi);
+      analyzeDeprecatedApi(quality, parser, file, snapshot, deprecations, sdk.version);
       const text = (n: AstNode) => n?.getText(file) ?? '';
       const decorators = (n: AstNode): string[] => (n.modifiers ?? n.decorators ?? [])
         .filter((m: AstNode) => m.kind === k.Decorator)

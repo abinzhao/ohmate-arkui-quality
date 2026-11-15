@@ -5,7 +5,7 @@ import type { ModuleScope } from './module-scope.js';
 import { qualityRuleSource } from './quality-rule-sources.js';
 
 export type QualityDimensionId = 'arkts-contract' | 'nesting' | 'state-granularity' | 'common-attributes' | 'page-performance' |
-  'component-spec' | 'dependencies' | 'ohpm-size' | 'localization' | 'color-modes';
+  'component-spec' | 'concurrency' | 'api-deprecation' | 'dependencies' | 'ohpm-size' | 'localization' | 'color-modes';
 export interface QualityDimension {
   id: QualityDimensionId; title: string; titleEn: string; mode: 'static';
   status: 'checked' | 'risk' | 'partial' | 'missing'; findingIds: string[];
@@ -23,7 +23,8 @@ const titles: [QualityDimensionId, string, string][] = [
   ['arkts-contract', 'ArkTS 契约', 'ArkTS Contract'],
   ['nesting', '组件嵌套', 'Component Nesting'], ['state-granularity', '状态更新粒度', 'State Update Granularity'],
   ['common-attributes', '通用属性支持', 'Common Attribute Support'], ['page-performance', '页面静态性能风险', 'Static Page Performance Risks'],
-  ['component-spec', '组件规范', 'Component Contracts'], ['dependencies', '依赖质量', 'Dependency Quality'],
+  ['component-spec', '组件规范', 'Component Contracts'], ['concurrency', '并发与线程', 'Concurrency & Threads'],
+  ['api-deprecation', '废弃 API', 'Deprecated APIs'], ['dependencies', '依赖质量', 'Dependency Quality'],
   ['ohpm-size', 'ohpm 静态体积风险', 'Static ohpm Size Risks'], ['localization', '多语言完整度', 'Localization Coverage'],
   ['color-modes', '深浅色完整度', 'Color Mode Coverage']
 ];

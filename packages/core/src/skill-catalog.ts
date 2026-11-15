@@ -65,6 +65,12 @@ export const SKILL_CATALOG: readonly SkillCatalogEntry[] = Object.freeze([
     entry: 'SKILL.md', files: ['SKILL.md', 'text/08-hiapp-event-core.md', 'text/11-hitrace-chain.md']
   },
   {
+    id: 'arkts-concurrency-taskpool-worker-skill', name: 'ArkTS 并发与线程', category: 'performance',
+    description: 'TaskPool、Worker、@Concurrent、Sendable 与线程通信边界。',
+    triggers: ['taskpool', 'worker', '@concurrent', 'sendable', '并发', '线程', '序列化', '长任务'],
+    entry: 'SKILL.md', files: ['SKILL.md', 'text/02-taskpool-rules.md', 'text/03-worker-rules.md', 'text/05-communication-sendable.md', 'text/07-boundaries.md']
+  },
+  {
     id: 'hmos-jscrash-analysis', name: 'JS Crash 分析', category: 'crash',
     description: 'JS 崩溃日志、TypeError、undefined、调用栈与根因候选。',
     triggers: ['jscrash', 'js crash', '崩溃', 'typeerror', 'undefined', '堆栈', 'stacktrace', 'error message'],

@@ -33,7 +33,7 @@ dsh plugin --profile desktop add ./dist/dsh/quallens-dsh-plugin-0.2.0.tgz
 | `quallens_status` | 读取 QualLens CLI 版本和当前 HarmonyOS 工程上下文（产品、模块、SDK） |
 | `quallens_scan` | 扫描当前产品或一个工程内文件，返回有界 findings、coverage、gaps 和结果文件 |
 | `quallens_diagnose` | 统一诊断（compact），可追加变更影响、崩溃日志和 Heap/Trace/Freeze/FD |
-| `quallens_govern` | 八类治理：impact/tests/privacy/size/dependencies/accessibility/lifecycle/power |
+| `quallens_govern` | 十四类治理：impact/tests/privacy/size/dependencies/accessibility/lifecycle/power/release-config/multidevice/app-config/migration/architecture/web-security |
 | `quallens_deep` | 深度分析：sourcemap/freeze/fd/heap/trace |
 | `quallens_query` | 检索/读取内置 HarmonyOS 文档与故障规则，返回来源哈希 |
 | `quallens_design_review` | H7 设计审阅：页面、组件、主题配色、无障碍启发式；产物留在受管目录 |
@@ -147,3 +147,6 @@ pnpm check
 ```
 
 `test:dsh` 覆盖结果裁剪、诊断/治理/深度投影、查询规范化、状态映射、设计审阅/上架预检/素材/设备投影、PTY 审批输出解析、shell 引号和工程根识别；CLI 的 `project` / `diagnose --compact` 由 `pnpm test cli.mjs` 覆盖。DSH Desktop 的实际安装、真实设备授权和模型调用仍需在目标 profile 上人工验收。
+
+
+> `quallens test run` 会构建/安装并执行用例，必须由用户在真实终端以 `--apply` 批准；DSH 不提供自动执行工具，也不把 DSH 审批当作 QualLens TTY 审批。

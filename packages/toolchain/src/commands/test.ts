@@ -1,0 +1,208 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import JSON5 from 'json5';
+import { contentHash, stableHash } from '@quallens/contracts';
+import { fileIdentity, type FileIdentity, type ToolchainSnapshot, ToolchainResolver } from '../discovery/resolver.js';
+import type { ProcessCommand, ProcessResult } from '../process/runner.js';
+
+export interface TestSelection {
+  product: string;
+  module: string;
+  type: 'local' | 'instrument';
+  coverage: boolean;
+  scope?: string;
+  asan?: boolean;
+}
+export interface TestPlan {
+  schemaVersion: 1; projectRoot: string; selection: TestSelection; identity: string;
+  inputs: FileIdentity[]; steps: (ProcessCommand & { label: string })[]; toolchain: ToolchainSnapshot;
+  artifacts: { result: string; coverage: string; html: string };
+  gaps: string[];
+}
+export interface TestCase { file?: string; name: string; status: 'passed' | 'failed' | 'skipped'; message?: string; }
+export interface TestReport {
+  schema: 'quallens.tests/1'; generatedAt: string;
+  execution: { type: 'local' | 'instrument'; module: string; coverage: boolean; scope?: string; status: string; exitCode: number | null; startedAt: string; finishedAt: string };
+  sourceHashes: Record<string, string>; cases: TestCase[]; coverage?: unknown;
+  artifacts: { result?: string; coverage?: string; html?: string };
+  gaps: string[];
+}
+const statusOf = (value: string): TestCase['status'] => {
+  const text = value.toLowerCase();
+  if (/(pass|ok|success|✓)/.test(text)) return 'passed';
+  if (/(fail|✗)/.test(text)) return 'failed';
+  if (/(skip|ignore|pending)/.test(text)) return 'skipped';
+  return 'failed';
+};
+
+/** Parse the two common test_result.txt shapes: JSON documents and PASS/FAIL lines. */
+export function parseTestCases(text: string): { cases: TestCase[]; parsed: boolean } {
+  const trimmed = text.trim();
+  if (!trimmed) return { cases: [], parsed: false };
+  try {
+    const value = JSON.parse(trimmed);
+    const rows = Array.isArray(value) ? value : Array.isArray(value?.cases) ? value.cases : Array.isArray(value?.tests) ? value.tests : undefined;
+    if (rows) return { cases: rows.flatMap((raw: unknown) => {
+      if (!raw || typeof raw !== 'object') return [];
+      const item = raw as Record<string, unknown>;
+      const name = typeof item.name === 'string' ? item.name : typeof item.testName === 'string' ? item.testName : typeof item.title === 'string' ? item.title : '';
+      if (!name) return [];
+      const rawStatus = typeof item.status === 'string' ? item.status : typeof item.result === 'string' ? item.result : '';
+      return [{ name, status: statusOf(rawStatus), ...(typeof item.file === 'string' ? { file: item.file } : {}),
+        ...(typeof item.message === 'string' ? { message: item.message } : {}) }];
+    }), parsed: true };
+  } catch { /* fall through to text */ }
+  const cases: TestCase[] = [];
+  for (const line of text.split('\n')) {
+    const match = /^\s*(?:\[(PASS|FAIL|ERROR|SKIP|IGNORED?)\]|(PASS|FAIL|ERROR|SKIP(?:PED)?|✓|✗))\s*[:\-]?\s*(.+?)\s*$/i.exec(line);
+    if (!match) continue;
+    const name = match[3].replace(/^['"]|['"]$/g, '').trim();
+    if (!name) continue;
+    cases.push({ name, status: statusOf(match[1] ?? match[2]) });
+  }
+  return { cases, parsed: cases.length > 0 };
+}
+
+async function testSources(root: string, module: string): Promise<{ file: string; hash: string }[]> {
+  const result: { file: string; hash: string }[] = [];
+  const walk = async (relative: string) => {
+    if (result.length >= 500) return;
+    const absolute = path.join(root, relative);
+    let entries;
+    try { entries = await fs.readdir(absolute, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (result.length >= 500) break;
+      if (entry.isSymbolicLink()) continue;
+      const child = `${relative}/${entry.name}`;
+      if (entry.isDirectory()) await walk(child);
+      else if (/\.(ets|ts)$/.test(entry.name)) {
+        const file = path.join(root, child);
+        const stat = await fs.lstat(file);
+        if (stat.isFile() && stat.size <= 1024 * 1024) result.push({ file: child, hash: contentHash(await fs.readFile(file, 'utf8')) });
+      }
+    }
+  };
+  await walk(`${module}/src/test`);
+  await walk(`${module}/src/ohosTest`);
+  return result;
+}
+
+export async function prepareTest(resolver: ToolchainResolver, snapshot: ToolchainSnapshot, root: string,
+  selection: TestSelection): Promise<TestPlan> {
+  if (!['local', 'instrument'].includes(selection.type) || typeof selection.coverage !== 'boolean' ||
+    !selection.module || !/^[A-Za-z0-9_.-]{1,128}$/.test(selection.module) ||
+    selection.scope && !/^[A-Za-z0-9_.#-]{1,200}$/.test(selection.scope) ||
+    selection.asan && selection.type !== 'instrument') throw Error('TEST_ARGUMENT');
+  if (!snapshot.tools.node || !snapshot.tools.hvigor || !snapshot.tools.java || !snapshot.sdk)
+    throw Error('TOOLCHAIN_INCOMPLETE');
+  const projectRoot = await fs.realpath(root), inputs: FileIdentity[] = [];
+  const read = async (relative: string) => {
+    const file = path.join(projectRoot, relative), stat = await fs.lstat(file);
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 1024 * 1024) throw Error('PROJECT_FILE');
+    const identity = await fileIdentity(file);
+    if (!identity.realPath.startsWith(projectRoot + path.sep)) throw Error('PROJECT_PATH');
+    inputs.push(identity);
+    return fs.readFile(file, 'utf8');
+  };
+  const profile = JSON5.parse(await read('build-profile.json5'));
+  await read('oh-package.json5'); await read('hvigorfile.ts'); await read('AppScope/app.json5');
+  const modules = Array.isArray(profile.modules) ? profile.modules : [];
+  const module = modules.find((item: { name?: string; srcPath?: string }) => item.name === selection.module ||
+    item.srcPath === selection.module || item.srcPath === `./${selection.module}`);
+  if (!module || typeof module.srcPath !== 'string' || !profile.app?.products?.some((item: { name?: string }) => item.name === selection.product))
+    throw Error('TEST_SELECTION');
+  for (const file of ['build-profile.json5', 'oh-package.json5', 'hvigorfile.ts', 'src/main/module.json5'])
+    await read(path.relative(projectRoot, path.resolve(projectRoot, module.srcPath, file)));
+  const gaps: string[] = [];
+  const testDir = selection.type === 'local' ? `${module.srcPath}/src/test` : `${module.srcPath}/src/ohosTest`;
+  if (!await fs.stat(path.join(projectRoot, testDir)).then(stat => stat.isDirectory(), () => false))
+    gaps.push(`${testDir} 不存在；${selection.type === 'local' ? 'Local Test' : 'Instrument Test'} 可能没有用例`);
+  const task = selection.type === 'local' ? 'test' : 'onDeviceTest';
+  const args = ['--mode', 'project', '-p', `product=${selection.product}`, '-p', `module=${selection.module}`,
+    '-p', `coverage=${selection.coverage}`, ...(selection.scope ? ['-p', `scope=${selection.scope}`] : []),
+    ...(selection.type === 'instrument' && selection.asan ? ['-p', 'ohos-debug-asan=true'] : []), '--no-daemon'];
+  const env = resolver.environment(snapshot);
+  const step = { label: `执行${selection.type === 'local' ? 'Local Test' : 'Instrument Test'}`, executable: snapshot.tools.node.realPath,
+    args: [snapshot.tools.hvigor.realPath, task, ...args], cwd: projectRoot, env, timeoutMs: 600000, outputLimit: 512 * 1024 };
+  const base = selection.type === 'local' ? `${module.srcPath}/.test/default` : `${module.srcPath}/.test/default`;
+  const artifacts = {
+    result: `${base}/intermediates/${selection.type === 'local' ? 'test' : 'ohosTest'}/coverage_data/test_result.txt`,
+    coverage: `${base}/outputs/${selection.type === 'local' ? 'test' : 'ohosTest'}/reports/coverageReport.json`,
+    html: `${base}/outputs/${selection.type === 'local' ? 'test' : 'ohosTest'}/reports/index.html`
+  };
+  return { schemaVersion: 1, projectRoot, selection: structuredClone(selection), inputs, steps: [step], toolchain: snapshot,
+    artifacts, gaps, identity: stableHash({ projectRoot, selection, inputs, steps: [step], toolchain: snapshot.identity }) };
+}
+
+export async function verifyTest(resolver: ToolchainResolver, plan: TestPlan): Promise<void> {
+  await resolver.verify(plan.toolchain);
+  for (const file of plan.inputs) {
+    const current = await fileIdentity(file.path);
+    if (current.hash !== file.hash || current.realPath !== file.realPath) throw Error('TEST_INPUT_CHANGED');
+  }
+}
+
+export async function parseTestArtifacts(plan: TestPlan, status: string, exitCode: number | null,
+  startedAt: string, finishedAt: string): Promise<TestReport> {
+  const gaps = [...plan.gaps];
+  const read = async (relative: string, limit = 4 * 1024 * 1024) => {
+    try {
+      const file = path.join(plan.projectRoot, relative), stat = await fs.lstat(file);
+      if (!stat.isFile() || stat.isSymbolicLink() || stat.size > limit) return;
+      return fs.readFile(file, 'utf8');
+    } catch { return; }
+  };
+  const result = await read(plan.artifacts.result);
+  const coverage = await read(plan.artifacts.coverage, 8 * 1024 * 1024);
+  const parsed = result ? parseTestCases(result) : { cases: [], parsed: false };
+  if (!result) gaps.push(`未找到测试结果文件 ${plan.artifacts.result}`);
+  else if (!parsed.parsed) gaps.push(`测试结果格式未识别：${plan.artifacts.result}`);
+  let coverageValue: unknown;
+  if (coverage) {
+    try {
+      const parsedCoverage = JSON.parse(coverage);
+      const istanbul = parsedCoverage && typeof parsedCoverage === 'object' && !Array.isArray(parsedCoverage) &&
+        Object.values(parsedCoverage).some(value => value && typeof value === 'object' &&
+          'statementMap' in (value as Record<string, unknown>) && 's' in (value as Record<string, unknown>));
+      if (istanbul) coverageValue = parsedCoverage;
+      else gaps.push(`覆盖率报告不是 Istanbul 结构，未写入 quallens.tests/1：${plan.artifacts.coverage}`);
+    } catch { gaps.push(`覆盖率 JSON 无法解析：${plan.artifacts.coverage}`); }
+  } else if (plan.selection.coverage) gaps.push(`未找到覆盖率报告 ${plan.artifacts.coverage}`);
+  const sources = await testSources(plan.projectRoot, plan.selection.module);
+  const fallback = sources.length === 1 ? sources[0].file : undefined;
+  const cases = parsed.cases.map(item => item.file || !fallback ? item : { ...item, file: fallback });
+  if (parsed.cases.some(item => !item.file) && sources.length > 1)
+    gaps.push('测试结果未包含文件路径，且模块存在多个测试文件；用例无法唯一绑定源码身份');
+  return {
+    schema: 'quallens.tests/1', generatedAt: new Date().toISOString(),
+    execution: { type: plan.selection.type, module: plan.selection.module, coverage: plan.selection.coverage,
+      ...(plan.selection.scope ? { scope: plan.selection.scope } : {}), status, exitCode, startedAt, finishedAt },
+    sourceHashes: Object.fromEntries(sources.map(item => [item.file, item.hash])), cases,
+    ...(coverageValue !== undefined ? { coverage: coverageValue } : {}),
+    artifacts: { ...(result ? { result: plan.artifacts.result } : {}), ...(coverage ? { coverage: plan.artifacts.coverage } : {}),
+      ...(await fs.stat(path.join(plan.projectRoot, plan.artifacts.html)).then(() => ({ html: plan.artifacts.html }), () => ({}))) },
+    gaps
+  };
+}
+
+export async function executeTest(resolver: ToolchainResolver, plan: TestPlan, signal: AbortSignal,
+  onStep?: (label: string) => void): Promise<{ status: 'completed' | 'incomplete' | 'failed' | 'cancelled'; exitCode: number | null;
+    truncated: boolean; planIdentity: string; steps: (ProcessResult & { label: string })[]; report: TestReport; reportPath: string }> {
+  const startedAt = new Date().toISOString(), results: (ProcessResult & { label: string })[] = [];
+  let status: 'completed' | 'incomplete' | 'failed' | 'cancelled' = 'completed';
+  for (const step of plan.steps) {
+    signal.throwIfAborted();
+    await verifyTest(resolver, plan); onStep?.(step.label);
+    const result = await resolver.runner.run(step, signal);
+    results.push({ ...result, label: step.label });
+    if (result.status !== 'completed') { status = result.status === 'cancelled' ? 'cancelled' : 'failed'; break; }
+  }
+  const report = await parseTestArtifacts(plan, status, results.at(-1)?.exitCode ?? null, startedAt, new Date().toISOString());
+  if (status === 'completed' && report.gaps.length) status = 'incomplete';
+  const reportDir = path.join(plan.projectRoot, '.quallens/reports/tests');
+  await fs.mkdir(reportDir, { recursive: true });
+  const reportPath = path.join(reportDir, `${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
+  await fs.writeFile(reportPath, JSON.stringify(report, null, 2));
+  return { status, exitCode: results.at(-1)?.exitCode ?? null, truncated: results.some(result => result.truncated),
+    planIdentity: plan.identity, steps: results, report, reportPath: path.relative(plan.projectRoot, reportPath) };
+}

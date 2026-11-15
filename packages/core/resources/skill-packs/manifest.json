@@ -1,6 +1,6 @@
 {
   "schemaVersion": "quallens.skill-packs/1.0",
-  "generatedAt": "2026-11-11T18:16:08.370Z",
+  "generatedAt": "2026-11-14T07:06:51.559Z",
   "skills": {
     "arkts-grammar-standards": [
       "SKILL.md",
@@ -42,6 +42,13 @@
       "SKILL.md",
       "text/08-hiapp-event-core.md",
       "text/11-hitrace-chain.md"
+    ],
+    "arkts-concurrency-taskpool-worker-skill": [
+      "SKILL.md",
+      "text/02-taskpool-rules.md",
+      "text/03-worker-rules.md",
+      "text/05-communication-sendable.md",
+      "text/07-boundaries.md"
     ],
     "hmos-jscrash-analysis": [
       "SKILL.md",
@@ -173,6 +180,26 @@
     "harmonyos-performance-analysis-kit/text/11-hitrace-chain.md": {
       "bytes": 1795,
       "sha256": "ac60c2f06af7f852b93071aa91eabf23c7ba7760863d62c451844bf5614173fc"
+    },
+    "arkts-concurrency-taskpool-worker-skill/SKILL.md": {
+      "bytes": 7162,
+      "sha256": "f8d6bef83bfe64e6d5b201321f77feb58caa324a8ba2bf4ce45dd688fa468759"
+    },
+    "arkts-concurrency-taskpool-worker-skill/text/02-taskpool-rules.md": {
+      "bytes": 2219,
+      "sha256": "5baf64ac4bfd6f94135d0afab53eb4f128b848b604ec11650d46a8cc57bf4c75"
+    },
+    "arkts-concurrency-taskpool-worker-skill/text/03-worker-rules.md": {
+      "bytes": 1612,
+      "sha256": "b8eb46b515a93098db466352ab9991fc7a82421271feb2fbf66d754f8c024ab8"
+    },
+    "arkts-concurrency-taskpool-worker-skill/text/05-communication-sendable.md": {
+      "bytes": 2117,
+      "sha256": "66b38e3b65fe318220ee803a9aea18ebaa3146cfe6088caa5d4291787abe7317"
+    },
+    "arkts-concurrency-taskpool-worker-skill/text/07-boundaries.md": {
+      "bytes": 1628,
+      "sha256": "14c2ec4b39f16c8388eb52e02dacc8750f49fce8436f064d5c46def85703ecec"
     },
     "hmos-jscrash-analysis/SKILL.md": {
       "bytes": 18161,

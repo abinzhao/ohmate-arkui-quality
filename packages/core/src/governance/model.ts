@@ -3,12 +3,14 @@ import { stableHash, type Finding, type TextSnapshot } from '@quallens/contracts
 import { discoverParser, type ArkParser, type AstNode } from '../parser.js';
 import { validateSnapshots } from '../quality-inputs.js';
 import type { AnalysisSection } from '../deep/index.js';
+import { qualityRuleSource } from '../quality-rule-sources.js';
 
-export const governanceOperations = ['impact', 'tests', 'privacy', 'size', 'dependencies', 'accessibility', 'lifecycle', 'power'] as const;
+export const governanceOperations = ['impact', 'tests', 'privacy', 'size', 'dependencies', 'accessibility', 'lifecycle', 'power', 'release-config', 'multidevice', 'app-config', 'migration', 'architecture', 'web-security'] as const;
 export type GovernanceOperation = typeof governanceOperations[number];
 export const governanceTitles: Record<GovernanceOperation, string> = {
   impact: '变更影响与测试关联', tests: '测试质量', privacy: '隐私与权限', size: '构建与包体',
-  dependencies: '依赖与 API', accessibility: '无障碍与本地化', lifecycle: '资源生命周期', power: '功耗与后台'
+  dependencies: '依赖与 API', accessibility: '无障碍与本地化', lifecycle: '资源生命周期', power: '功耗与后台',
+  'release-config': '发布混淆配置', multidevice: '多设备适配', 'app-config': '应用配置', migration: '状态管理迁移', architecture: '架构分层', 'web-security': 'Web 安全'
 };
 export interface GovernanceAnalysisInput {
   operation: GovernanceOperation; files: TextSnapshot[]; changedFiles?: string[]; requiredLocales?: string[];
@@ -53,11 +55,18 @@ export class GovernanceAnalysis {
     this.result.sections.push({ title, columns, rows: rows.slice(0, 1000) });
   }
   add(snapshot: TextSnapshot, ruleId: string, message: string, suggestion: string, node?: AstNode, confidence = 0.8) {
+    return this.addRange(snapshot, ruleId, message, suggestion, node?.getStart() ?? 0,
+      node?.getEnd() ?? snapshot.text.length, confidence);
+  }
+  addRange(snapshot: TextSnapshot, ruleId: string, message: string, suggestion: string, start: number, end: number,
+    confidence = 0.8) {
     if (this.result.findings.length >= 2000) { this.missing('发现数量达到2000上限'); return; }
-    const range = { start: node?.getStart() ?? 0, end: node?.getEnd() ?? snapshot.text.length };
+    const range = { start: Math.max(0, Math.min(start, snapshot.text.length)), end: Math.max(0, Math.min(end, snapshot.text.length)) };
+    const ruleSource = qualityRuleSource(ruleId);
     this.result.findings.push({ id: stableHash([ruleId, snapshot.file, range, message]).slice(0, 24), ruleId,
       file: snapshot.file, range, category: 'structure', severity: 'medium', confidence, message, suggestion,
       applicableVersions: '当前工程与已核对 SDK；静态结果需复核', fixCapability: 'manual', status: 'open',
+      ...(ruleSource ? { ruleSource } : {}),
       evidence: [`source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`] });
   }
   json(file: TextSnapshot): Record<string, unknown> | undefined {

@@ -301,3 +301,29 @@ Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能
 | 工程门禁 | `pnpm check`、最终 `node scripts/test-all.mjs` 24/24、Kotlin/验证 Java 编译、Debug Kit HAR 构建、`git diff --check` 通过 |
 
 本轮不改变以下外部缺口：非实现作者独立复核、真实开发曝光、API20 运行、可归因功耗、FD 申请栈、服务卡片真机内容渲染、Windows、DevEco 262+ 和 2 小时 soak。中文 260px presentation 已在当前包通过；物理输入、读屏和量化对比度仍需补证。
+
+## 2026-11-14 0.2.0 P7/P8 实现状态
+
+本段只记录当前实现与开发回归，不替代官方独立验收。
+
+| 项目 | 结果与边界 |
+| --- | --- |
+| 三件套 | P8 当前构建与 dist 一致：插件 ZIP `954e5e455f1f9c99f25a15f18124849bd6440fbe0a8148be2c2a48ad41241482`、Debug HAR `14a6b7772b96653421039df73a62466e2bacd1ef3b47678aca16ff26417330ff`、CLI `264a6e90825b3d5d7141e91c2355ae60179593d432278da9ead007dce734fa25`；`package:dist` 已通过 |
+| 门禁 | `pnpm check` 通过；`pnpm test:all` 36/36；`pnpm test:dsh` 31/31；`pnpm test:ide compileKotlin` 通过 |
+| 新增能力 | 扫描新增 `concurrency`（Worker/TaskPool/@Concurrent）与 `api-deprecation`（按已安装 SDK 的 `@deprecated` 声明匹配）维度；治理新增 `govern release-config`（ArkGuard）、`govern multidevice`（断点/避让区/方向/deviceTypes）与 `govern app-config`（app/module 配置与资源引用）；`govern lifecycle` 新增 RDB ResultSet close 配对 |
+| 宿主证据 | host-tools EN/ZH、host-stream 4/4、presentation EN/ZH 各 405 组合通过；`host-acceptance.json` 六项均为 `current-package-rerun`。package 绑定 P8 插件 `954e…`、HAR `14a6…`、CLI `264a…`，与 dist 三件套一致；`check-evidence` 为 host verified、live verified |
+| 未改变的外部缺口 | API20 运行、Windows 实机、DevEco 262+、2 小时 IDE soak、读屏/物理 IME/量化对比度、可归因功耗、FD 申请栈、服务卡片真机渲染、非实现作者独立复核 |
+
+
+## 2026-11-15 0.2.0 P9 开发状态
+
+本段记录 P9 源码、发行构建与宿主复验。
+
+| 项目 | 结果与边界 |
+| --- | --- |
+| 新增治理 | `govern migration`（V1→V2 清单）、`govern architecture`（分层/跨层/导入环）、`govern web-security`（ArkWeb 明文/混合内容/JSBridge/调试开关） |
+| 新增 CLI | `quallens test run`：固定 `hvigorw test`/`onDeviceTest`，解析 `test_result.txt` 与 `coverageReport.json`，生成 `quallens.tests/1` 报告；执行需 `--apply` 与真实 TTY |
+| 门禁 | `pnpm check` 通过；`pnpm test:all` 37/37；`pnpm test:dsh` 31/31；`pnpm test:ide compileKotlin` 通过 |
+| 实跑 | `govern migration` 2 项发现、`govern architecture` 1 项 `ARCH-APP-STORAGE`、`govern web-security` 0 项发现；均 completed |
+| 发行状态 | P9 三件套：插件 `0a67befcd2cc1bd99376ae7a95edd37ac1915c514819516c8eefe02d7c5bdbe2`、HAR `6b2ac72f0c17fedb1b105cceeb0cdb32a9364200ae7135775cd1f0de67cd3cc9`、CLI `d95013db3aab715168e1562fa6b4d0341ff628f6d52f4ecac850e3fbc1c9b7a0`；DSH TGZ `77211cef3979c205ec0e73670fb9eb06ea4eccc5028e8cd1e1638b68b2e4f32d`。`host-acceptance.json` 六项为 `current-package-rerun`，`check-evidence` 为 host verified、live verified |
+| 未覆盖 | `test run` 未在真实设备上执行 Instrument Test；V1→V2 迁移、架构分层与 Web 安全均为静态清单/候选，不证明迁移完成、运行时行为或漏洞可利用性 |

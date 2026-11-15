@@ -167,9 +167,9 @@ export function apply(ctx: Context): void {
 
   ctx.tools.register(defineTool({
     name: 'quallens_govern',
-    description: 'Run one QualLens read-only governance analysis: impact, tests, privacy, size, dependencies, accessibility, lifecycle, or power. Returns bounded findings, coverage, gaps, and an artifact path.',
+    description: 'Run one QualLens read-only governance analysis: impact, tests, privacy, size, dependencies, accessibility, lifecycle, power, release-config, multidevice, app-config, migration, architecture, or web-security. Returns bounded findings, coverage, gaps, and an artifact path.',
     parameters: {
-      operation: { type: 'string', required: true, enum: ['impact', 'tests', 'privacy', 'size', 'dependencies', 'accessibility', 'lifecycle', 'power'] as const },
+      operation: { type: 'string', required: true, enum: ['impact', 'tests', 'privacy', 'size', 'dependencies', 'accessibility', 'lifecycle', 'power', 'release-config', 'multidevice', 'app-config', 'migration', 'architecture', 'web-security'] as const },
       product: { type: 'string' },
       changedFiles: { type: 'array', items: { type: 'string' } },
       report: { type: 'string', description: 'Project-relative test/build report path.' },
@@ -182,7 +182,7 @@ export function apply(ctx: Context): void {
     timeoutMs: 180000,
     async execute(args, exec) {
       const result = await ctx.quallens.govern({
-        operation: args.operation as 'impact' | 'tests' | 'privacy' | 'size' | 'dependencies' | 'accessibility' | 'lifecycle' | 'power',
+        operation: args.operation as 'impact' | 'tests' | 'privacy' | 'size' | 'dependencies' | 'accessibility' | 'lifecycle' | 'power' | 'release-config' | 'multidevice' | 'app-config' | 'migration' | 'architecture' | 'web-security',
         ...(args.product ? { product: args.product } : {}),
         ...(args.changedFiles ? { changedFiles: args.changedFiles } : {}),
         ...(args.report ? { report: args.report } : {}),

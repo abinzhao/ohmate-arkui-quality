@@ -638,3 +638,138 @@ test('native report file entry verifies original bytes on the actual project', {
       boundToArchive: false } }));
   } finally { await fs.rm(temp, { recursive: true, force: true }); }
 });
+
+test('release-config reports missing keep rules and consumer rules without treating disabled obfuscation as a defect', async () => {
+  const files = [
+    json('build-profile.json5', { app: { products: [{ name: 'default' }] }, modules: [{ name: 'entry', srcPath: './entry' }] }),
+    json('entry/build-profile.json5', { buildOptionSet: [{ name: 'release', arkOptions: { obfuscation: {
+      ruleOptions: { enable: true, files: ['./obfuscation-rules.txt'] } } } }] }),
+    snapshot('entry/obfuscation-rules.txt', '-enable-property-obfuscation\n-enable-filename-obfuscation\n'),
+    snapshot('entry/Index.ets', 'export { Page } from "./src/main/ets/pages/Index";'),
+    snapshot('entry/src/main/ets/pages/Index.ets',
+      "import router from '@ohos.router';\nexport function f() { JSON.stringify({ a: 1 }); router.pushUrl({ url: 'pages/Index' }); }"),
+    json('entry/src/main/module.json5', { module: { type: 'har' } })
+  ];
+  const result = await analyze('release-config', files, { targetApi: 20 });
+  assert.ok(rules(result).includes('RELEASE-KEEP-FILE-NAME-MISSING'));
+  assert.ok(rules(result).includes('RELEASE-KEEP-PROPERTY-MISSING'));
+  assert.ok(rules(result).includes('RELEASE-CONSUMER-RULES-MISSING'));
+  const disabled = await analyze('release-config', [
+    json('entry/build-profile.json5', { buildOptionSet: [{ name: 'release', arkOptions: { obfuscation: {
+      ruleOptions: { enable: false, files: ['./obfuscation-rules.txt'] } } } }] }),
+    snapshot('entry/obfuscation-rules.txt', '-enable-property-obfuscation\n')
+  ], { targetApi: 20 });
+  assert.deepEqual(rules(disabled), []);
+  assert.ok(disabled.notes.some(note => /未发现需要整改|未配置/.test(note)) || disabled.sections.length > 0);
+});
+
+test('multidevice review covers hardcoded breakpoints, avoid areas, orientation locks and phone-only declarations', async () => {
+  const files = [
+    json('entry/src/main/module.json5', { module: { name: 'entry', type: 'entry', deviceTypes: ['phone'], mainElement: 'EntryAbility' } }),
+    snapshot('entry/src/main/ets/pages/Index.ets', `import { window } from '@kit.ArkUI';
+      @Entry @ComponentV2 struct Page {
+        build() { Column() { if (windowWidth > 600) { Text('wide') } } }
+        full() { Text('x').expandSafeArea([], []); window.getLastWindow(this.getUIContext()).then(w => w.setPreferredOrientation(window.Orientation.PORTRAIT)); }
+      }`),
+    snapshot('entry/src/main/ets/pages/Wide.ets', `@Entry @ComponentV2 struct Wide { build() { GridRow({ columns: 12 }) { Text('wide') } } }`)
+  ];
+  const result = await analyze('multidevice', files);
+  assert.ok(rules(result).includes('MULTIDEVICE-HARDCODED-BREAKPOINT'));
+  assert.ok(rules(result).includes('MULTIDEVICE-AVOID-AREA-MISSING'));
+  assert.ok(rules(result).includes('MULTIDEVICE-ORIENTATION-LOCK'));
+  assert.ok(rules(result).includes('MULTIDEVICE-DEVICE-TYPES'));
+  assert.ok(result.sections.some(section => section.title === '设备声明'));
+});
+
+test('app-config review catches missing identity, module type and entry declarations', async () => {
+  const result = await analyze('app-config', [
+    json('AppScope/app.json5', { app: { versionCode: 1 } }),
+    json('entry/src/main/module.json5', { module: { name: 'entry', type: 'entry', deviceTypes: [], mainElement: 'Missing', abilities: [{ name: 'EntryAbility' }] } })
+  ]);
+  assert.ok(rules(result).includes('CONFIG-BUNDLE-NAME'));
+  assert.ok(rules(result).includes('CONFIG-VERSION'));
+  assert.ok(rules(result).includes('CONFIG-ICON-LABEL'));
+  assert.ok(rules(result).includes('CONFIG-DEVICE-TYPES'));
+  assert.ok(rules(result).includes('CONFIG-MAIN-ELEMENT'));
+  assert.ok(rules(result).includes('CONFIG-ABILITY-SRC'));
+  const safe = await analyze('app-config', [
+    json('AppScope/app.json5', { app: { bundleName: 'com.example.demo', versionCode: 1, versionName: '1.0.0', icon: '$media:icon', label: '$string:app_name' } }),
+    json('entry/src/main/module.json5', { module: { name: 'entry', type: 'entry', deviceTypes: ['phone'], mainElement: 'EntryAbility',
+      abilities: [{ name: 'EntryAbility', srcEntry: './ets/entryability/EntryAbility.ets' }] } }),
+    snapshot('entry/src/main/ets/entryability/EntryAbility.ets', 'export default class EntryAbility {}'),
+    json('entry/src/main/resources/base/element/string.json', { string: [{ name: 'app_name', value: 'Demo' }] })
+  ]);
+  assert.deepEqual(rules(safe), []);
+});
+
+test('lifecycle review pairs RDB ResultSet close within the same function', async () => {
+  const open = `import { relationalStore } from '@kit.ArkData';
+    export async function load() { const store = await relationalStore.getRdbStore({} as relationalStore.StoreConfig); const rs = await store.query({} as relationalStore.RdbPredicates, 'SELECT 1'); }`;
+  const result = await analyze('lifecycle', [snapshot('entry/src/main/ets/Model.ets', open)]);
+  assert.ok(rules(result).includes('RESOURCE-RESULTSET-UNPAIRED'));
+  const safe = await analyze('lifecycle', [snapshot('entry/src/main/ets/Model.ets', open.replace(
+    "const rs = await store.query({} as relationalStore.RdbPredicates, 'SELECT 1');",
+    "const rs = await store.query({} as relationalStore.RdbPredicates, 'SELECT 1'); rs.close();"))]);
+  assert.ok(!rules(safe).includes('RESOURCE-RESULTSET-UNPAIRED'));
+});
+
+test('migration review inventories V1 decorators, app state, render APIs and mixed usage', async () => {
+  const result = await analyze('migration', [
+    snapshot('entry/src/main/ets/pages/Legacy.ets', `@Entry @Component struct Legacy {
+      @State count: number = 0; @Prop title: string = '';
+      build() { Column() { LazyForEach(this.source, (i: number) => { Text(String(i)) }) } }
+      load() { AppStorage.setOrCreate('count', this.count); }
+    }`),
+    snapshot('entry/src/main/ets/pages/Mixed.ets', `@Entry @ComponentV2 struct Mixed {
+      @Local n: number = 0; @State legacy: number = 0;
+      build() { Column() { Text(String(this.n)) } }
+    }`)
+  ]);
+  assert.ok(rules(result).includes('MIGRATION-V1-DECORATOR'));
+  assert.ok(rules(result).includes('MIGRATION-V1-APP-STATE'));
+  assert.ok(rules(result).includes('MIGRATION-V1-RENDER'));
+  assert.ok(rules(result).includes('MIGRATION-MIXED-V1-V2'));
+  assert.ok(result.sections.some(section => section.title === '映射建议'));
+});
+
+test('architecture review detects render-time IO, cross-layer imports and cycles', async () => {
+  const files = [
+    snapshot('entry/src/main/ets/pages/Io.ets', `import http from '@ohos.net.http';
+      @Entry @ComponentV2 struct Io { build() { Column() { Text(String(http.createHttp())) } } }`),
+    snapshot('entry/src/main/ets/pages/A.ets', `import { b } from '../model/B'; export const a = b;`),
+    snapshot('entry/src/main/ets/model/B.ets', `import { a } from '../pages/A'; export const b = a;`),
+    snapshot('entry/src/main/ets/pages/View.ets', `import { load } from '../model/Repo'; @Entry @ComponentV2 struct View { build() { Text(String(load())) } }`),
+    snapshot('entry/src/main/ets/model/Repo.ets', `export function load() { return 1; }`)
+  ];
+  const result = await analyze('architecture', files);
+  assert.ok(rules(result).includes('ARCH-VIEW-IO'));
+  assert.ok(rules(result).includes('ARCH-CIRCULAR-IMPORT'));
+  assert.ok(result.sections.some(section => section.title === '分层清单'));
+  const flat = await analyze('architecture', [snapshot('entry/src/main/ets/pages/Io.ets', `import http from '@ohos.net.http';
+    @Entry @ComponentV2 struct Io { build() { Column() { Text(String(http.createHttp())) } } }`)]);
+  assert.ok(rules(flat).includes('ARCH-LAYER-MISSING'));
+});
+
+test('web security review detects cleartext, mixed content, JSBridge and debugging switches', async () => {
+  const files = [
+    snapshot('entry/src/main/ets/pages/Web.ets', `@Entry @ComponentV2 struct Page {
+      controller: WebviewController = new WebviewController();
+      build() { Column() { Web({ src: 'http://example.com', controller: this.controller })
+        .mixedMode(MixedMode.All).fileAccess(true)
+        .javaScriptProxy({ object: {}, name: 'bridge', methodList: [], controller: this.controller })
+        .onPageEnd(() => { this.controller.setWebDebuggingAccess(true); }) } }
+    }`),
+    snapshot('entry/src/main/ets/pages/Bridge.ets', `@Entry @ComponentV2 struct Bridge {
+      controller: WebviewController = new WebviewController();
+      aboutToAppear() { this.controller.registerJavaScriptProxy({ object: {}, name: 'bridge', methodList: [] }); }
+      build() { Column() { Web({ src: 'https://example.com', controller: this.controller }) } }
+    }`)
+  ];
+  const result = await analyze('web-security', files);
+  assert.ok(rules(result).includes('WEB-CLEARTEXT-URL'));
+  assert.ok(rules(result).includes('WEB-MIXED-MODE'));
+  assert.ok(rules(result).includes('WEB-JS-BRIDGE-PERMISSION'));
+  assert.ok(rules(result).includes('WEB-JS-BRIDGE-DELETE-MISSING'));
+  assert.ok(rules(result).includes('WEB-DEBUGGING'));
+  assert.ok(result.sections.some(section => section.title === 'Web 配置'));
+});

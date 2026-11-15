@@ -58,8 +58,24 @@ export async function packageCli(root, destination, version) {
     await fs.chmod(path.join(stage, 'runtime/quallens.mjs'), 0o755);
     await fs.writeFile(path.join(stage, 'package.json'), cliMetadata(version));
     await fs.copyFile(path.join(root, 'packages/cli/README.md'), path.join(stage, 'README.md'));
-    const packed = JSON.parse(execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--offline',
-      '--cache', path.join(stage, 'cache'), '--pack-destination', destination], { cwd: stage, encoding: 'utf8' }));
+    // `npm pack` may be killed under transient memory pressure (exit 137) and
+    // the update notifier can add a network round trip. Keep it offline, quiet
+    // and retry the child process; the parent process itself is not restarted.
+    const npmEnv = { ...process.env, npm_config_update_notifier: 'false', npm_config_loglevel: 'error',
+      npm_config_audit: 'false', npm_config_fund: 'false' };
+    let packed;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        packed = JSON.parse(execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--offline',
+          '--cache', path.join(stage, 'cache'), '--pack-destination', destination],
+          { cwd: stage, encoding: 'utf8', env: npmEnv, maxBuffer: 16 * 1024 * 1024 }));
+        break;
+      } catch (error) {
+        if (attempt === 2) throw error;
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      }
+    }
+    if (!packed) throw Error('DIST_NPM_PACK');
     const name = `quallens-cli-${version}.tgz`;
     assert.equal(packed.length, 1);
     assert.equal(packed[0].filename, name);

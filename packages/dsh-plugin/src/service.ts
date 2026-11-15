@@ -196,7 +196,7 @@ export default class QuallensService extends Service {
   }
 
   async govern(args: {
-    operation: 'impact' | 'tests' | 'privacy' | 'size' | 'dependencies' | 'accessibility' | 'lifecycle' | 'power';
+    operation: 'impact' | 'tests' | 'privacy' | 'size' | 'dependencies' | 'accessibility' | 'lifecycle' | 'power' | 'release-config' | 'multidevice' | 'app-config' | 'migration' | 'architecture' | 'web-security';
     product?: string;
     changedFiles?: string[];
     report?: string;

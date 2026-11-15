@@ -161,9 +161,24 @@ quallens govern dependencies --project "/path/to/project"
 quallens govern accessibility --project "/path/to/project"
 quallens govern lifecycle --project "/path/to/project"
 quallens govern power --project "/path/to/project"
+quallens govern release-config --project "/path/to/project"
+quallens govern multidevice --project "/path/to/project"
+quallens govern app-config --project "/path/to/project"
+quallens govern migration --project "/path/to/project"
+quallens govern architecture --project "/path/to/project"
+quallens govern web-security --project "/path/to/project"
 ```
 
-八类治理均为只读分析。报告只给出静态证据和缺口，不替代真实测试、设备交互或功耗测量。
+十四类治理均为只读分析。`release-config` 读取模块 `build-profile.json5`、`obfuscation-rules.txt` 与 `consumer-rules.txt`，只报告混淆开关、keep 线索和缺口，不修改构建配置；`multidevice` 检查断点、避让区、方向与 `deviceTypes`；`app-config` 检查 `app.json5`/`module.json5` 结构、入口和资源引用；`migration` 输出 V1→V2 清单；`architecture` 检查分层、跨层导入与导入环；`web-security` 检查 ArkWeb 明文、混合内容、JSBridge 与调试开关。报告只给出静态证据和缺口，不替代真实测试、设备交互或功耗测量。
+
+### 5.7.1 测试执行
+
+```sh
+quallens test run --project "/path/to/project" --module entry --type local --coverage true --apply
+quallens test run --project "/path/to/project" --module entry --type instrument --coverage true --scope "Suite#case" --apply
+```
+
+`test run` 通过固定 `hvigorw test` / `hvigorw onDeviceTest` 执行模块测试，读取模块 `.test/default` 下的 `test_result.txt` 与 `coverageReport.json`，生成 `quallens.tests/1` 报告并写入 `.quallens/reports/tests/`。执行会构建/安装并运行用例，必须 `--apply` 且真实 TTY 批准；`--asan` 只用于 Instrument Test。结果文件格式无法识别或缺少覆盖率时返回 `incomplete`，不补造用例。
 
 ### 5.8 工程接入、同步与构建
 

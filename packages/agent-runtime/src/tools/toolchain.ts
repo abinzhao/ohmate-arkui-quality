@@ -3,10 +3,10 @@ import path from 'node:path';
 import { CORE_VERSION, contentHash, stableHash, type ToolDescriptor, type TextSnapshot } from '@quallens/contracts';
 import { projectContext, readIntegrationFile, redact, executeTask, deepOperations, governanceOperations } from '@quallens/core';
 import { redactValue } from '../providers/decision.js';
-import { ProcessRunner, ToolchainResolver, EnvironmentInstaller, prepareBuild, verifyBuild, executeBuild, fileIdentity, compareVersions,
+import { ProcessRunner, ToolchainResolver, EnvironmentInstaller, prepareBuild, verifyBuild, executeBuild, prepareTest, executeTest, fileIdentity, compareVersions,
   parseDeviceList, deviceListArguments, DEVICE_LIST_TIMEOUT_MS, discoverLocalDocs, executeLocalDocs, scaffoldPreview,
   HeavyAnalysis, heavyOperations,
-  type HeavyOperation, type ScaffoldOptions, type Capability, type BuildSelection } from '@quallens/toolchain';
+  type HeavyOperation, type ScaffoldOptions, type Capability, type BuildSelection, type TestSelection } from '@quallens/toolchain';
 import { ConfigStore } from '../storage/config.js';
 import { ToolRegistry, type ToolBinding, type ToolHandler } from './registry.js';
 import { SourceReader, sourcePath } from './source.js';
@@ -61,7 +61,7 @@ export class ToolchainService {
         if ((await disk.read(sourcePath(snapshot.file))).contentHash !== snapshot.contentHash) return;
       }
     } catch { signal.throwIfAborted(); return; }
-    for (const id of ['toolchain.sync', 'toolchain.build']) {
+    for (const id of ['toolchain.sync', 'toolchain.build', 'toolchain.test']) {
       try { await this.register(registry, id, signal); }
       catch (error) {
         signal.throwIfAborted();
@@ -238,6 +238,34 @@ export class ToolchainService {
         return { data: { devices: parseDeviceList(result.stdout), toolchainIdentity: snapshot.identity }, exitCode: result.exitCode };
       }
     };
+    if (id === 'toolchain.test') {
+      const { resolver, config } = await this.resolve(), context = await projectContext(this.root);
+      if (context.status !== 'ready') throw Error('PROJECT_INCOMPLETE');
+      const snapshot = await resolver.discover(signal);
+      const product = config.selection.product || (context.products.length === 1 ? context.products[0].name : '');
+      return {
+        descriptor: { ...descriptor(id, 'build', '执行 Local/Instrument Test 并生成 quallens.tests/1 报告；需要 TTY 批准'),
+          inputSchema: { type: 'object', additionalProperties: false, required: ['module'], properties: {
+            module: { type: 'string', minLength: 1, maxLength: 128 },
+            type: { type: 'string', enum: ['local', 'instrument'] },
+            coverage: { type: 'boolean' }, scope: { type: 'string', maxLength: 200 }, asan: { type: 'boolean' }
+          } }, timeoutMs: 600000 },
+        binding: { projectRoot: this.root, targets: [this.root], executableHash: stableHash([snapshot.identity, context.inputHash]),
+          configRevision: config.revision, verify: async () => { await resolver.verify(snapshot); } },
+        handler: async (args, signal) => {
+          const module = typeof args.module === 'string' ? args.module : '';
+          const type = args.type === 'instrument' ? 'instrument' : 'local';
+          const coverage = args.coverage !== false;
+          const scope = typeof args.scope === 'string' ? args.scope : undefined;
+          const asan = args.asan === true;
+          const selection: TestSelection = { product, module, type, coverage, ...(scope ? { scope } : {}), ...(asan ? { asan } : {}) };
+          const plan = await prepareTest(resolver, snapshot, this.root, selection);
+          const result = await executeTest(resolver, plan, signal);
+          return { data: { ...result, selection: plan.selection }, status: result.status, exitCode: result.exitCode,
+            truncated: result.truncated, missing: result.report.gaps };
+        }
+      };
+    }
     if (!['toolchain.sync', 'toolchain.build'].includes(id)) throw Error('TOOL_DENIED');
     const { resolver, config } = await this.resolve(), context = await projectContext(this.root);
     if (context.status !== 'ready') throw Error('PROJECT_INCOMPLETE');

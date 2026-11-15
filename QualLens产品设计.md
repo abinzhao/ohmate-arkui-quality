@@ -52,7 +52,7 @@ flowchart LR
 
 | 官方核心能力 | 本期对应功能 | 交付形态 | 验收证据 |
 |---|---|---|---|
-| ArkUI 性能风险静态扫描 | F-01；覆盖嵌套、状态粒度、通用属性、懒加载、图片、动画和内存线索 | IDE/CLI/Hvigor 同源 Finding；JSON、SARIF 与 Markdown | 规则正反例、逐规则分母、冻结集发现率 |
+| ArkUI 性能风险静态扫描 | F-01；覆盖嵌套、状态粒度、通用属性、懒加载、图片、动画、并发线程、废弃 API 和内存线索 | IDE/CLI/Hvigor 同源 Finding；JSON、SARIF 与 Markdown | 规则正反例、逐规则分母、冻结集发现率 |
 | 组件文档与示例生成 | F-02 | 自包含 HTML、Markdown、JSON（`quallens.component-docs/1.0`）与 IDE 文档页 | 示例真实编译；passed/failed/unverified/unsupported 分别记录 |
 | 应用内调试开关中心 | F-03 | Debug Kit 面板与示例应用 | 环境切换、Mock 成功/错误/超时、过期结果与恢复默认 |
 | 崩溃信息抓取与 AI 根因分析 | F-04 | Debug Kit 自动采集与问题包；IDE/CLI 规则分析与可选模型 | 事实、候选、Top1、备选、建议与人工复现步骤；独立 Crash 集 |

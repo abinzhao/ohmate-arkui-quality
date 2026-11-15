@@ -8,13 +8,13 @@
 
 | 能力 | 当前范围 |
 |---|---|
-| ArkTS / ArkUI 检查 | 使用真实 ETS AST、SDK 声明和工程上下文；6 个维度、68 条规则，提供问题位置、依据和人工处置建议 |
+| ArkTS / ArkUI 检查 | 使用真实 ETS AST、SDK 声明和工程上下文；覆盖 ArkTS 契约、结构/状态/属性/性能、并发与废弃 API 等维度，提供问题位置、依据和人工处置建议 |
 | 组件/方法文档与示例 | 生成 HTML、Markdown、JSON 和多页静态站，公共组件示例经真实编译验证 |
 | 设计审阅 | 从真实工程读取页面、组件、主题和资源，输出配色、Token、页面与设计发现报告 |
 | UI 设计 | 通过 `/design` 对话输入需求，支持多设备、单页/整套页面，生成可预览、可导出 HTML/Markdown 说明文档的 HarmonyOS 风格 UI |
 | 故障分析 | 提取 JS、Native、Freeze 日志事实，关联规则和源码；证据不足时明确返回不完整，不编造结论 |
 | 深度分析 | SourceMap 还原、Freeze 等待链、FD 存量与申请热点、Heap 聚类/版本比较、hitrace 帧耗时 |
-| 质量治理 | 变更影响、测试、隐私、包体、依赖、无障碍、资源生命周期和功耗八类只读分析 |
+| 质量治理 | 变更影响、测试、隐私、包体、依赖、无障碍、资源生命周期、功耗、发布混淆配置、多设备适配、应用配置、状态管理迁移、架构分层和 Web 安全十四类只读分析 |
 | 离线知识 | 内置去重资料与 144 条故障规则，支持来源检索、按行读取和正文哈希校验 |
 | 发布素材 | 直接在真机或模拟器上抓图，再结合品牌文案生成 AppGallery 宣传海报，输出 SVG/HTML/PNG、规格校验和 manifest |
 | Debug Kit | 应用内查看环境与开关、Mock 规则、网络、日志、存储、ArkWeb、组件树、性能、内存和设计证据 |
@@ -61,7 +61,7 @@ quallens environment check
 
 ### DeepSeek Harness 插件（可选）
 
-构建 `pnpm build:dsh` 后，可在 DSH Desktop 插件页安装 `dist/dsh/quallens-dsh-plugin-0.2.0.tgz`。插件提供 `quallens_status`、`quallens_scan`、`quallens_diagnose`、`quallens_govern`、`quallens_deep`、`quallens_query`、`quallens_design_review`、`quallens_appgallery`、`quallens_assets`、`quallens_device`、`quallens_heavy`、`quallens_check` 与 `quallens-harmonyos` 技能。设备启停与日志/崩溃采集需要 DSH 审批并在真实 PTY 中执行；源码写入仍由 QualLens CLI 的 TTY 审批把关。浏览器端为每个工具提供结果卡片，并注册右侧栏 `QualLens` 面板（概览/设计/素材/设备/上架），面板按钮只把指令交给当前会话模型；卡片与面板文案跟随 DSH 语言在中英之间即时切换。详见 [DSH 插件说明](docs/user/dsh-plugin.md)。
+构建 `pnpm build:dsh` 后，可在 DSH Desktop 插件页安装 `dist/dsh/quallens-dsh-plugin-0.2.0.tgz`。插件提供 `quallens_status`、`quallens_scan`、`quallens_diagnose`、`quallens_govern`、`quallens_deep`、`quallens_query`、`quallens_design_review`、`quallens_ui_design`、`quallens_appgallery`、`quallens_assets`、`quallens_device`、`quallens_heavy`、`quallens_check` 与 `quallens-harmonyos` 技能。设备启停与日志/崩溃采集需要 DSH 审批并在真实 PTY 中执行；源码写入仍由 QualLens CLI 的 TTY 审批把关。浏览器端为每个工具提供结果卡片，并注册右侧栏 `QualLens` 面板（概览/UI 设计/设计/素材/设备/上架），面板按钮只把指令交给当前会话模型；卡片与面板文案跟随 DSH 语言在中英之间即时切换。详见 [DSH 插件说明](docs/user/dsh-plugin.md)。
 
 ### Debug Kit HAR
 
@@ -95,6 +95,7 @@ quallens scan --project "/path/to/project"
 quallens diagnose --project "/path/to/project"
 quallens analyze --kind crash --input "/path/to/faultlog.txt"
 quallens crash collect --device emulator-5554 --bundle com.example.app
+quallens test run --module entry --type local --coverage true --apply
 quallens docs search "ArkUI 状态管理"
 quallens appgallery check --project "/path/to/project"
 quallens appgallery rules
@@ -112,8 +113,9 @@ quallens assets poster --project "/path/to/project" \
 | `design preview` | UI、主题、配色、组件与无障碍设计审阅报告；不需要模型 |
 | `assets poster/validate` | 设备宣传海报（手机/平板/电脑）、规格与布局校验、manifest 与上传清单；PNG 支持 Chrome/Edge、sips、rsvg-convert |
 | `fix preview/apply/revert` | 对 `safe-local` 规则预览、应用和撤销修复 |
+| `test run` | 执行 Local/Instrument Test，解析结果与覆盖率并生成 `quallens.tests/1`；需 `--apply` 与真实 TTY |
 | `deep sourcemap/freeze/fd/heap/trace` | 内置深度分析 |
-| `govern impact/tests/privacy/size/dependencies/accessibility/lifecycle/power` | 八类质量治理 |
+| `govern impact/tests/privacy/size/dependencies/accessibility/lifecycle/power/release-config/multidevice/app-config/migration/architecture/web-security` | 十四类质量治理 |
 | `docs catalog/search/read`、`rules catalog/read` | 资料与故障规则检索 |
 | `init`、`sync`、`build`、`device`、`emulator`、`logs` | 工程接入、构建与设备操作 |
 | `report summary`、`config`、`memory`、`agent` | 报告投影、配置、工程经验与对话分析 |
@@ -131,6 +133,12 @@ quallens assets poster --project "/path/to/project" \
 quallens deep sourcemap --input diagnostics/crash.log --map diagnostics/sourceMaps.map
 quallens deep heap --input diagnostics/current.heapsnapshot --baseline diagnostics/before.heapsnapshot
 quallens govern impact --changed entry/src/main/ets/pages/Index.ets
+quallens govern release-config
+quallens govern multidevice
+quallens govern app-config
+quallens govern migration
+quallens govern architecture
+quallens govern web-security
 quallens govern dependencies
 ```
 
@@ -227,4 +235,4 @@ quallens govern dependencies
 | 运行与调试 | 设备、应用、进程、日志、环境/Mock/网络/性能/问题包闭环 | API26 Debug Kit 开关中心 17/17；API20 运行、物理输入和完整设备矩阵仍未验证 |
 | IDE/CLI/Hvigor | 工作台、CLI、CI 门禁复用同一分析合同 | IDE 七任务、逐文件导出/差异/进度/取消、设置页 4 Tab（常规/模型/记忆/规则）、对话/知识库响应式布局、CLI 设计审阅与素材、Hvigor 质量扫描和完整构建已通过；隔离宿主 presentation EN/ZH 各 405 组布局已通过，Windows 真机、DevEco 262+、2 小时 soak 未验证 |
 | DSH 插件（可选） | `status/scan/diagnose/govern/deep/query/design_review/appgallery/assets/device/heavy/check` + Skill + 结果卡片 + 右侧栏面板，内置 CLI runtime，独立 TGZ | 包构建、CLI JSON 投影与 PTY 审批协议通过；DSH Desktop 0.2.2-rc.2 实机已验证面板渲染、卡片渲染、中英切换与面板按钮经模型调用 `quallens_scan`/`quallens_design_review`；真实设备授权、素材生成与上架预检的面板路径仍待人工验收 |
-| 验收与交付 | 可复核证据、独立指标和正式材料 | `pnpm check`、`test:all` 36/36、原生验证、隔离宿主设计和 UI 设计流程、开启门禁的 Hvigor 构建通过；官方独立复核、API20 运行、真机功耗/FD/rawheap、服务卡片、无障碍及实际提审材料仍缺 |
+| 验收与交付 | 可复核证据、独立指标和正式材料 | `pnpm check`、`test:all` 37/37、原生验证、隔离宿主设计和 UI 设计流程、开启门禁的 Hvigor 构建通过；官方独立复核、API20 运行、真机功耗/FD/rawheap、服务卡片、无障碍及实际提审材料仍缺 |

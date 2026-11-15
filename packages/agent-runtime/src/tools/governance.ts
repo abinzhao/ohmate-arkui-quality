@@ -31,11 +31,18 @@ export function prepareGovernanceTool(id: string, root: string, analyze: Analysi
         missing.push(`治理范围 ${run.scope.length} 个文件，超过单次输出上限；已保留前 ${scope.length} 个路径`);
         run.status = 'incomplete';
       }
+      const data = run.data && typeof run.data === 'object' ? run.data as Record<string, unknown> : {};
+      const sections = Array.isArray(data.sections) ? data.sections.slice(0, 12).map(section => {
+        const item = section as Record<string, unknown>;
+        return { ...item, rows: Array.isArray(item.rows) ? item.rows.slice(0, 100) : [] };
+      }) : undefined;
+      const notes = Array.isArray(data.notes) ? data.notes.slice(0, 20) : undefined;
       const compact = {
         schemaVersion: run.schemaVersion, runId: run.runId, taskType: run.taskType, producer: run.producer,
         projectId: run.projectId, scope, inputHash: run.inputHash, environment: run.environment,
         status: run.status, startedAt: run.startedAt, finishedAt: run.finishedAt,
         findings, evidence, missing, errors: run.errors,
+        ...(sections ? { sections } : {}), ...(notes ? { notes } : {}),
         ...(run.specHash ? { specHash: run.specHash } : {}),
       };
       return { data: compact, status: run.status === 'completed' ? 'completed' : run.status === 'cancelled' ? 'cancelled' : 'incomplete',

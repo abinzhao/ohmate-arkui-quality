@@ -18,6 +18,13 @@ Match the user's own words first, not the tool name. One request usually means o
 | 「手机连上了吗」「抓一下日志」「启个模拟器」 | device list / logs / emulator | `quallens_device` |
 | 「这个 API 怎么用」「有没有官方说明」 | docs / rules lookup | `quallens_query` |
 | 「影响面多大」「要不要补测试」「包体是不是超了」 | impact / tests / size / privacy | `quallens_govern` |
+| 「混淆配置有没有问题」「release 构建安全吗」 | obfuscation / release config | `quallens_govern` (`release-config`) |
+| 「平板/折叠屏/大屏适配」「避让区/横屏」 | tablet / foldable / avoid area | `quallens_govern` (`multidevice`) |
+| 「配置有没有问题」「bundleName/权限声明」 | app or module config | `quallens_govern` (`app-config`) |
+| 「V1 升 V2」「状态管理迁移」 | V1 to V2 migration | `quallens_govern` (`migration`) |
+| 「架构分层」「MVVM/导入环」 | layering / MVVM / cycles | `quallens_govern` (`architecture`) |
+| 「Web 安全」「JSBridge/混合内容」 | ArkWeb security | `quallens_govern` (`web-security`) |
+| 「跑一下单元测试/设备测试」 | run local or instrument tests | CLI `quallens test run` in a real TTY; DSH must not auto-approve the build/install |
 
 Rules:
 

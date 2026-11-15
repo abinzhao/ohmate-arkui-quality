@@ -1,0 +1,210 @@
+import path from 'node:path';
+import type { TextSnapshot } from '@quallens/contracts';
+import type { ArkParser, AstNode } from './parser.js';
+import type { QualityAnalysis } from './quality-analysis.js';
+import { QualityReader, qualityLimits } from './quality-inputs.js';
+import { firstStudioRoot } from './studio.js';
+
+export interface DeprecatedSymbol { name: string; since: string; useinstead?: string; file: string; }
+export interface ApiDeprecationCatalog {
+  modules: Map<string, Map<string, DeprecatedSymbol>>;
+  /** Kit module -> imported binding -> source @ohos module. */
+  kitBindings: Map<string, Map<string, string>>;
+  missing: string[];
+  /** Kit modules without a declaration; recorded as a metric, not a hard gap. */
+  unresolved: string[];
+  root: string;
+}
+
+/** SDK `ets` root; the same discovery order as the component declaration loader. */
+export function sdkEtsRoot(): string {
+  return process.env.DEVECO_SDK_HOME ? path.join(process.env.DEVECO_SDK_HOME, 'default/openharmony/ets') :
+    path.join(firstStudioRoot(), 'sdk/default/openharmony/ets');
+}
+
+function deprecated(node: AstNode, source: AstNode, file: string): DeprecatedSymbol | undefined {
+  const doc = node.jsDoc?.[0]?.getText(source) ?? '';
+  const since = /@deprecated\s+since\s+([0-9]+(?:\.[0-9]+)*)/.exec(doc)?.[1];
+  if (!since) return;
+  const useinstead = /@useinstead\s+([^\n*]+)/.exec(doc)?.[1]?.trim();
+  return { name: node.name?.text ?? '', since, ...(useinstead ? { useinstead } : {}), file };
+}
+
+function collect(parser: ArkParser, source: AstNode, file: string): Map<string, DeprecatedSymbol> {
+  const k = parser.SyntaxKind, result = new Map<string, DeprecatedSymbol>();
+  const visit = (node: AstNode) => {
+    if (!node) return;
+    if (node.kind === k.ModuleDeclaration) {
+      for (const statement of node.body?.statements ?? []) visit(statement);
+      return;
+    }
+    if ([k.FunctionDeclaration, k.ClassDeclaration, k.InterfaceDeclaration, k.EnumDeclaration,
+      k.TypeAliasDeclaration].includes(node.kind) && node.name) {
+      const info = deprecated(node, source, file);
+      if (info) result.set(node.name.text, info);
+      return;
+    }
+    if (node.kind === k.VariableStatement) {
+      const info = deprecated(node, source, file);
+      if (info) for (const declaration of node.declarationList?.declarations ?? [])
+        if (declaration.name?.text) result.set(declaration.name.text, info);
+    }
+  };
+  for (const statement of source.statements ?? []) visit(statement);
+  return result;
+}
+
+function moduleOf(specifier: string): string | undefined {
+  if (/^@ohos\.[a-zA-Z0-9_.]+$/.test(specifier)) return specifier;
+  return;
+}
+
+/** Read only the SDK declarations that the project actually imports. */
+export async function loadApiDeprecations(parser: ArkParser, sources: AstNode[], signal?: AbortSignal): Promise<ApiDeprecationCatalog> {
+  const root = sdkEtsRoot();
+  const catalog: ApiDeprecationCatalog = { modules: new Map(), kitBindings: new Map(), missing: [], unresolved: [], root };
+  const wanted = new Set<string>(), kits = new Set<string>(), kitUses = new Map<string, Set<string>>();
+  for (const source of sources) for (const statement of source.statements ?? []) {
+    if (statement.kind !== parser.SyntaxKind.ImportDeclaration) continue;
+    const specifier = statement.moduleSpecifier?.text;
+    if (!specifier) continue;
+    if (moduleOf(specifier)) wanted.add(specifier);
+    else if (specifier.startsWith('@kit.')) {
+      kits.add(specifier);
+      const used = kitUses.get(specifier) ?? new Set<string>();
+      if (statement.importClause?.name) used.add(statement.importClause.name.text);
+      for (const binding of statement.importClause?.namedBindings?.elements ?? []) used.add(binding.name.text);
+      kitUses.set(specifier, used);
+    }
+  }
+  if (!wanted.size && !kits.size) return catalog;
+  const reader = new QualityReader(root, qualityLimits({ maxFiles: 80, maxBytes: 12 * 1024 * 1024 }), [], signal);
+  if (!await reader.init()) { catalog.missing.push('未找到 SDK ets 目录，无法核对废弃 API'); return catalog; }
+  const read = async (relative: string) => {
+    await reader.read(relative);
+    return reader.files.find(file => file.file === relative);
+  };
+  for (const kit of [...kits].sort()) {
+    const snapshot = await read(`kits/${kit}.d.ts`);
+    if (!snapshot) { catalog.unresolved.push(kit); continue; }
+    const ast = parser.parse(snapshot.file, snapshot.text);
+    if (ast.parseDiagnostics.length) { catalog.unresolved.push(`${snapshot.file} 无法解析`); continue; }
+    const bindings = new Map<string, string>();
+    for (const statement of ast.statements ?? []) {
+      if (statement.kind !== parser.SyntaxKind.ImportDeclaration) continue;
+      const module = statement.moduleSpecifier?.text, clause = statement.importClause;
+      if (!module || !moduleOf(module)) continue;
+      if (clause?.name) bindings.set(clause.name.text, module);
+      for (const binding of clause?.namedBindings?.elements ?? [])
+        bindings.set(binding.name.text, module);
+    }
+    catalog.kitBindings.set(kit, bindings);
+    const used = kitUses.get(kit) ?? new Set<string>();
+    for (const [binding, module] of bindings) if (used.has(binding)) wanted.add(module);
+  }
+  for (const module of [...wanted].sort()) {
+    if (catalog.modules.has(module)) continue;
+    const snapshot = await read(`api/${module}.d.ts`) ?? await read(`api/${module}.d.ets`);
+    if (!snapshot) { catalog.missing.push(`SDK 缺少 ${module} 声明`); continue; }
+    const ast = parser.parse(snapshot.file, snapshot.text);
+    if (ast.parseDiagnostics.length) { catalog.unresolved.push(`${snapshot.file} 无法解析`); continue; }
+    const symbols = collect(parser, ast, snapshot.file);
+    if (symbols.size) catalog.modules.set(module, symbols);
+  }
+  return catalog;
+}
+
+interface Binding { module: string; imported?: string; namespace: boolean; }
+
+function bindings(parser: ArkParser, source: AstNode, catalog: ApiDeprecationCatalog): Map<string, Binding> {
+  const result = new Map<string, Binding>(), k = parser.SyntaxKind;
+  for (const statement of source.statements ?? []) {
+    if (statement.kind !== k.ImportDeclaration) continue;
+    const specifier = statement.moduleSpecifier?.text, clause = statement.importClause;
+    if (!specifier || !clause) continue;
+    if (moduleOf(specifier)) {
+      if (clause.name) result.set(clause.name.text, { module: specifier, namespace: true });
+      for (const binding of clause.namedBindings?.elements ?? [])
+        result.set(binding.name.text, { module: specifier, imported: (binding.propertyName ?? binding.name).text, namespace: false });
+      continue;
+    }
+    const kit = catalog.kitBindings.get(specifier);
+    if (!kit) continue;
+    if (clause.name) {
+      const module = kit.get(clause.name.text);
+      if (module) result.set(clause.name.text, { module, namespace: true });
+    }
+    for (const binding of clause.namedBindings?.elements ?? []) {
+      const imported = (binding.propertyName ?? binding.name).text;
+      const module = kit.get(imported);
+      if (module) result.set(binding.name.text, { module, imported, namespace: false });
+    }
+  }
+  return result;
+}
+
+/**
+ * Match deprecated SDK declarations against imported bindings. Only the
+ * imported symbol is checked; method deprecations on interface members and
+ * re-export chains beyond one kit hop stay as gaps rather than guesses.
+ */
+export function analyzeDeprecatedApi(analysis: QualityAnalysis, parser: ArkParser, source: AstNode,
+  snapshot: TextSnapshot, catalog: ApiDeprecationCatalog, sdkVersion?: string | null) {
+  const k = parser.SyntaxKind, text = (node: AstNode): string => node?.getText(source) ?? '';
+  const imports = bindings(parser, source, catalog);
+  if (!imports.size) { analysis.checked('api-deprecation', snapshot.file); return; }
+  const shadowed = (name: string, node: AstNode): boolean => {
+    for (let parent = node.parent; parent; parent = parent.parent) {
+      if (parent.parameters?.some((parameter: AstNode) => text(parameter.name) === name)) return true;
+      if (parent.statements?.some((statement: AstNode) => statement.kind === k.VariableStatement &&
+        statement.declarationList.declarations.some((declaration: AstNode) => text(declaration.name) === name))) return true;
+    }
+    return false;
+  };
+  const reported = new Set<AstNode>();
+  const importName = (node: AstNode): boolean => {
+    for (let parent = node.parent; parent; parent = parent.parent) {
+      if (parent.kind === k.ImportDeclaration) return true;
+      if (parent.kind === k.Statement) return false;
+    }
+    return false;
+  };
+  const visit = (node: AstNode) => {
+    if (node.kind === k.PropertyAccessExpression && node.expression?.kind === k.Identifier) {
+      const binding = imports.get(text(node.expression));
+      if (binding?.namespace && !shadowed(text(node.expression), node)) {
+        const member = text(node.name), symbols = catalog.modules.get(binding.module);
+        const symbol = symbols?.get(member);
+        if (symbol && !reported.has(node.name)) {
+          reported.add(node.name);
+          const label = `${binding.module}:${member}`;
+          analysis.node('api-deprecation', snapshot, source, node.name, 'ARKTS-DEPRECATED-API', 'compliance',
+            `使用已废弃的 API ${label}（@deprecated since ${symbol.since}）`,
+            `Deprecated API ${label} is used (@deprecated since ${symbol.since})`,
+            `按 SDK 声明迁移${symbol.useinstead ? `到 ${symbol.useinstead}` : '到替代接口'}；用 DevEco 6387 复核。来源：SDK ${symbol.file}。`,
+            `Migrate to ${symbol.useinstead ?? 'the replacement'} per the SDK declaration; verify with DevEco 6387. Source: SDK ${symbol.file}.`,
+            `SDK ${sdkVersion ?? 'unknown'}; @deprecated since ${symbol.since}`, 0.9);
+        }
+      }
+    }
+    if (node.kind === k.Identifier && !importName(node) && !shadowed(text(node), node)) {
+      const binding = imports.get(text(node));
+      if (binding && !binding.namespace && binding.imported) {
+        const symbol = catalog.modules.get(binding.module)?.get(binding.imported);
+        if (symbol && !reported.has(node)) {
+          reported.add(node);
+          const label = `${binding.module}:${binding.imported}`;
+          analysis.node('api-deprecation', snapshot, source, node, 'ARKTS-DEPRECATED-API', 'compliance',
+            `使用已废弃的 API ${label}（@deprecated since ${symbol.since}）`,
+            `Deprecated API ${label} is used (@deprecated since ${symbol.since})`,
+            `按 SDK 声明迁移${symbol.useinstead ? `到 ${symbol.useinstead}` : '到替代接口'}；用 DevEco 6387 复核。来源：SDK ${symbol.file}。`,
+            `Migrate to ${symbol.useinstead ?? 'the replacement'} per the SDK declaration; verify with DevEco 6387. Source: SDK ${symbol.file}.`,
+            `SDK ${sdkVersion ?? 'unknown'}; @deprecated since ${symbol.since}`, 0.9);
+        }
+      }
+    }
+    parser.forEachChild(node, visit);
+  };
+  visit(source);
+  analysis.checked('api-deprecation', snapshot.file);
+}

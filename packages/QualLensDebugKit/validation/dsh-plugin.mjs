@@ -707,7 +707,7 @@ test('DSH card keeps the poster render path and the report preview grading', () 
 
 test('DSH crash_collect projects the capture document instead of zeros', () => {
   const envelope = { schemaVersion: '1.0', status: 'incomplete', code: 'INCOMPLETE', data: { data: {
-    capturedAt: '2026-11-13T11:49:13.406Z', device: '33Z0224613063159', bundleName: 'io.demo',
+    capturedAt: '2026-11-13T11:49:13.406Z', device: 'SYNTHETIC_DEVICE', bundleName: 'io.demo',
     outputDir: '/project/.quallens/crash/2026-11-13T11-49-11-976Z',
     faultlogs: [], hilog: { name: 'hilog.txt', bytes: 4096, lines: 12, bundleLines: 12, windowSeconds: 600, truncated: false },
     bundleDump: { name: 'bundle.txt', bytes: 22859 },

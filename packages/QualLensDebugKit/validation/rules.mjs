@@ -296,3 +296,29 @@ test('performance batch 2 covers lifecycle, monitor, visibility, trace and preve
   await has(page('Text("x").onClick((event) => { event.preventDefault(); })'), 'ARKUI-PREVENTDEFAULT-UNSUPPORTED');
   await has(page('Hyperlink("https://example.com").onClick((event) => { event.preventDefault(); })'), 'ARKUI-PREVENTDEFAULT-UNSUPPORTED', false);
 });
+
+test('concurrency review covers worker lifecycle, worker UI code, @Concurrent this and TaskPool loops', async () => {
+  const worker = "import worker from '@ohos.worker';";
+  await has(worker + page('Column() {}', 'private w = new worker.ThreadWorker("entry/ets/workers/Worker.ets");'),
+    'ARKUI-WORKER-NOT-TERMINATED');
+  await has(worker + page('Column() {}', 'private w = new worker.ThreadWorker("entry/ets/workers/Worker.ets");',
+    'aboutToDisappear() { this.w.terminate(); }'), 'ARKUI-WORKER-NOT-TERMINATED', false);
+  await has(worker + 'const workerPort = worker.workerPort;' + page('Column() {}'),
+    'ARKUI-WORKER-UI-CODE');
+  await has('@Concurrent function work() { return this.value; }', 'ARKUI-CONCURRENT-THIS');
+  await has('@Concurrent function work(v: number) { return v; }', 'ARKUI-CONCURRENT-THIS', false);
+  const taskpool = "import taskpool from '@ohos.taskpool'; @Concurrent function work() {}";
+  await has(taskpool + page('Column() { ForEach([1, 2], (i: number) => { taskpool.execute(work); }) }'),
+    'ARKUI-TASKPOOL-IN-LOOP');
+  await has(taskpool + page('Column() {}', '', 'run() { taskpool.execute(work); }'), 'ARKUI-TASKPOOL-IN-LOOP', false);
+});
+
+test('deprecated SDK API review uses the installed SDK declarations and kit re-exports', async () => {
+  const deprecated = await inspect("import fileio from '@ohos.fileio';\nexport function f() { fileio.openSync('/x', 0); }");
+  const finding = deprecated.findings.find(f => f.ruleId === 'ARKTS-DEPRECATED-API');
+  assert.ok(finding, 'deprecated @ohos.fileio.openSync must be reported');
+  assert.match(finding.message, /openSync/);
+  assert.match(finding.suggestion, /@ohos\.file\.fs/);
+  const safe = await inspect("import { fileIo } from '@kit.CoreFileKit';\nexport function f() { fileIo.openSync('/x', fileIo.OpenMode.READ_ONLY); }");
+  assert.ok(!safe.findings.some(f => f.ruleId === 'ARKTS-DEPRECATED-API'), 'current @kit.CoreFileKit binding is not deprecated');
+});

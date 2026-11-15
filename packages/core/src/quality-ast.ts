@@ -7,6 +7,7 @@ import { analyzePerformanceAst } from './quality-performance.js';
 import { analyzeLifecycleAst } from './quality-lifecycle.js';
 import { analyzeArktsContract } from './quality-arkts.js';
 import { analyzeArkuiExtraAst } from './quality-arkui-extra.js';
+import { analyzeConcurrencyAst } from './quality-concurrency.js';
 
 const reactive = new Set(['State', 'Local', 'Param', 'Prop', 'Link', 'ObjectLink', 'Provide', 'Consume', 'Provider', 'Consumer', 'StorageLink', 'StorageProp']);
 const v1 = new Set(['State', 'Prop', 'Link', 'ObjectLink', 'Provide', 'Consume', 'StorageLink', 'StorageProp', 'Watch']);
@@ -283,4 +284,5 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
     }
   }
   analysis.dimension('state-granularity').metrics.maxObservedConsumers = maximum;
+  analyzeConcurrencyAst(analysis, parser, source, snapshot);
 }

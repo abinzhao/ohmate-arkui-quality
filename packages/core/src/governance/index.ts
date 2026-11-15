@@ -9,6 +9,12 @@ import { analyzeDependencies } from './dependencies.js';
 import { analyzePrivacy } from './privacy.js';
 import { analyzeAccessibility } from './accessibility.js';
 import { analyzeLifecycle, analyzePower } from './lifecycle-power.js';
+import { analyzeReleaseConfig } from './release-config.js';
+import { analyzeMultidevice } from './multidevice.js';
+import { analyzeAppConfig } from './app-config.js';
+import { analyzeMigration } from './migration.js';
+import { analyzeArchitecture } from './architecture.js';
+import { analyzeWebSecurity } from './web-security.js';
 import { analyzeSize } from './size.js';
 import { readQualityProject } from '../quality-project.js';
 import { QualityReader, qualityLimits, relativePath } from '../quality-inputs.js';
@@ -31,6 +37,12 @@ export async function analyzeGovernance(input: GovernanceAnalysisInput) {
     case 'accessibility': analyzeAccessibility(analysis); break;
     case 'lifecycle': analyzeLifecycle(analysis); break;
     case 'power': analyzePower(analysis); break;
+    case 'release-config': analyzeReleaseConfig(analysis); break;
+    case 'multidevice': analyzeMultidevice(analysis); break;
+    case 'app-config': analyzeAppConfig(analysis); break;
+    case 'migration': analyzeMigration(analysis); break;
+    case 'architecture': analyzeArchitecture(analysis); break;
+    case 'web-security': analyzeWebSecurity(analysis); break;
   }
   return analysis.finish();
 }
@@ -44,7 +56,18 @@ export async function govern(input: GovernInput): Promise<QualityRun> {
   for (const module of modules) {
     await reader.walk(`${module}/src`, 'sources');
     if (input.operation === 'lifecycle') await reader.walk(`${module}/src`, 'native');
+    if (input.operation === 'app-config') await reader.walk(`${module}/src/main/resources`, 'resources', true);
+    if (input.operation === 'release-config') {
+      await reader.read(`${module}/build-profile.json5`);
+      await reader.read(`${module}/obfuscation-rules.txt`);
+      await reader.read(`${module}/consumer-rules.txt`);
+    }
     await reader.read(`${module}/Index.ets`);
+  }
+  if (input.operation === 'app-config') await reader.walk('AppScope/resources', 'resources', true);
+  if (input.operation === 'release-config') {
+    await reader.read('obfuscation-rules.txt');
+    await reader.read('consumer-rules.txt');
   }
   for (const snapshot of [...reader.files].filter(f => f.file.endsWith('oh-package.json5'))) {
     try {
@@ -52,7 +75,8 @@ export async function govern(input: GovernInput): Promise<QualityRun> {
       if (typeof parameterFile === 'string') await reader.read(relativePath(path.posix.normalize(path.posix.join(path.posix.dirname(snapshot.file), parameterFile))), true);
     } catch { reader.missingInput(snapshot.file, '参数版本文件无法读取', 'Parameter file unavailable'); }
   }
-  const context = await projectContext(root, Object.fromEntries(reader.files.map(f => [f.file, f.text])));
+  const context = await projectContext(root, Object.fromEntries(reader.files
+    .filter(file => /\.(json5|ts)$/.test(file.file)).map(file => [file.file, file.text])));
   const product = input.product ? context.products.find(p => p.name === input.product) : context.products.length === 1 ? context.products[0] : undefined;
   const files = new AnalysisInputs(root, input.signal);
   const report = input.report ? JSON.parse(await files.text(input.report)) : undefined;
@@ -69,7 +93,7 @@ export async function govern(input: GovernInput): Promise<QualityRun> {
   const archive = input.archive ? await files.read(input.archive, 128 * 1024 * 1024) : undefined;
   const baselineArchive = input.baselineArchive ? await files.read(input.baselineArchive, 128 * 1024 * 1024) : undefined;
   let permissionDefinitions: unknown, permissionHash: string | undefined;
-  if (input.operation === 'privacy') {
+  if (input.operation === 'privacy' || input.operation === 'app-config') {
     const studio = firstStudioRoot();
     const sdk = process.env.DEVECO_SDK_HOME ? path.join(process.env.DEVECO_SDK_HOME, 'default') : path.join(studio, 'sdk/default');
     const source = path.join(sdk, 'openharmony/toolchains/lib/PermissionDefinitions.json');
@@ -103,8 +127,17 @@ export async function govern(input: GovernInput): Promise<QualityRun> {
     result.sections.map(s => `## ${s.title}\n\n| ${s.columns.map(cell).join(' | ')} |\n| ${s.columns.map(() => '---').join(' | ')} |\n` +
       s.rows.map(r => `| ${r.map(cell).join(' | ')} |`).join('\n')).join('\n\n') +
     '\n\n## 待核验与边界\n\n' + [...result.missing, ...result.notes].map(m => `- ${cell(m)}`).join('\n');
+  // A release-config report is about configuration and the source sites that
+  // reference it, not every source file in the product. Keep the full input
+  // list in data.inputs while the task scope stays reviewable.
+  const detailScope = Array.isArray(result.details.scopeFiles) ?
+    result.details.scopeFiles.filter((file): file is string => typeof file === 'string') : undefined;
+  const configLike = ['release-config', 'multidevice', 'app-config', 'migration', 'architecture', 'web-security'].includes(input.operation);
+  const scopePaths = detailScope ? inputs.filter(f => detailScope.includes(f.path)).map(f => f.path) : configLike ? inputs.filter(f =>
+    /(^|\/)(build-profile\.json5|module\.json5|app\.json5|obfuscation-rules\.txt|consumer-rules\.txt|string\.json)$/.test(f.path) ||
+    result.findings.some(finding => finding.file === f.path)).map(f => f.path) : inputs.map(f => f.path);
   return { schemaVersion: SCHEMA_VERSION, runId: randomUUID(), taskType: 'governance', producer: `core@${CORE_VERSION}`,
-    projectId: contentHash(root), scope: inputs.map(f => f.path), inputHash, startedAt, finishedAt: new Date().toISOString(),
+    projectId: contentHash(root), scope: scopePaths, inputHash, startedAt, finishedAt: new Date().toISOString(),
     environment: { coreVersion: CORE_VERSION, analyzerVersion: 'governance/2', parserVersion: result.parserVersion, permissionHash,
       product: product?.name, targetApi: product?.targetApi, compatibleApi: product?.compatibleApi, sdk: result.details.sdk },
     status: result.status, findings: result.findings, missing: result.missing, errors: [],

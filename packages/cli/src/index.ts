@@ -172,6 +172,16 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
     return call(o.kind === 'diagnostics' ? 'diagnostics.analyze' : o.kind === 'build' ? 'build.analyze' : 'crash.analyze',
       { text, ...(o['no-model'] ? { modelPolicy: 'none' } : {}) });
   }
+  if (command.name === 'test run') {
+    if (command.options.apply !== true || !host.approval)
+      return outcome({ command: 'test run', requires: '--apply 与真实 TTY 批准' }, 'requiresApproval', 'REQUIRES_APPROVAL',
+        ['执行测试会构建/安装并运行用例；请在真实终端加 --apply 后批准']);
+    const args = { module: required(command, 'module'), type: command.options.type ?? 'local',
+      coverage: command.options.coverage !== 'false', ...(command.options.scope ? { scope: command.options.scope } : {}),
+      ...(command.options.asan ? { asan: true } : {}) };
+    return fromTool(await host.runTool('toolchain.test',
+      (registry, signal) => host.toolchain.register(registry, 'toolchain.test', signal), io.signal, args));
+  }
   if (command.name === 'sync' || command.name === 'build') return fromTool(await host.runTool(`toolchain.${command.name}`,
     (registry, signal) => host.toolchain.register(registry, `toolchain.${command.name}`, signal), io.signal));
   if (command.name === 'device capture') {

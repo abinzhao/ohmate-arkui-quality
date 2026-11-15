@@ -53,7 +53,13 @@ internal object ToolCatalog {
         "impact" to t("变更影响与回归", "Change impact & regression"), "tests" to t("测试质量", "Test quality"),
         "privacy" to t("隐私与权限", "Privacy & permissions"), "size" to t("构建与包体", "Build & package size"),
         "dependencies" to t("依赖与 API", "Dependencies & APIs"), "accessibility" to t("无障碍与本地化", "Accessibility & localization"),
-        "lifecycle" to t("资源生命周期", "Resource lifecycle"), "power" to t("功耗与后台", "Power & background")
+        "lifecycle" to t("资源生命周期", "Resource lifecycle"), "power" to t("功耗与后台", "Power & background"),
+        "release-config" to t("发布混淆配置", "Release obfuscation config"),
+        "multidevice" to t("多设备适配", "Multi-device adaptation"),
+        "app-config" to t("应用配置", "App configuration"),
+        "migration" to t("状态管理迁移", "State migration"),
+        "architecture" to t("架构分层", "Architecture"),
+        "web-security" to t("Web 安全", "Web security")
     ).map { (id, label) ->
         ToolForm("govern.$id", label, governanceHint, ToolGroup.GOVERN, buildList {
             add(ToolField("product", t("产品（可选，默认当前工程）", "Product (optional)"), optional = true))

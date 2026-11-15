@@ -16,7 +16,7 @@
 
 ### ArkUI 性能风险静态扫描
 
-`executeTask('scan')` 使用真实 ETS AST 和工程 SDK 的 `ets/component/*.d.ts` 声明，输出 `arkts-contract`、`nesting`、`state-granularity`、`common-attributes`、`page-performance`、`component-spec` 六个维度。静态风险目录当前 68 条，覆盖 ArkTS 语法契约、嵌套深度与构建复杂度、状态自赋值/浅复制/扇出/渲染中写入、通用属性不支持、渲染控制、列表/滚动容器约束、组件复用、图片解码、动画布局与动画生命周期、定时器/Emitter 泄漏及 OHPM 依赖风险。
+`executeTask('scan')` 使用真实 ETS AST 和工程 SDK 的 `ets/component/*.d.ts` 声明，输出 `arkts-contract`、`nesting`、`state-granularity`、`common-attributes`、`page-performance`、`component-spec` 六个基础维度，并新增 `concurrency` 与 `api-deprecation` 维度。静态风险目录覆盖 ArkTS 语法契约、嵌套深度与构建复杂度、状态自赋值/浅复制/扇出/渲染中写入、通用属性不支持、渲染控制、列表/滚动容器约束、组件复用、图片解码、动画布局与动画生命周期、定时器/Emitter 泄漏、Worker/TaskPool 线程边界、SDK 废弃 API 及 OHPM 依赖风险；规则数量以规则目录为准。
 
 工程扫描的模块范围由 `packages/core/src/module-scope.ts` 统一解析：以根 `build-profile.json5` 的 `modules[].srcPath` 和真实 `module.json5.type` 为事实源，从当前产品 `entry` 沿本地 `file:` 依赖（支持 `parameterFile`/`@param:` 解引用）遍历 HAR，纳入模块根 `Index.ets`，并记录被排除模块与未解析依赖。默认 `product` 模式不扫描未进入当前产品链的 fixture、validation、测试或生成示例；官方 `products/features/common` 三层架构不依赖固定目录名。IDE、CLI/Agent 与 Hvigor 共用同一范围结果和 `moduleScopeHash`。
 
@@ -127,7 +127,7 @@ Heap 聚类和增长仅为候选；同名对象聚合的 Native 栈不能等同�
 
 ### 质量治理设计
 
-治理分析位于`packages/core/src/governance`：`analyzeGovernance`消费有身份的快照，`govern`读取真实模块范围、显式报告并在分析后重核输入。Runtime登记八项`govern.*`只读工具，CLI与IDE通过同一AnalysisPool运行；IDE消费相同QualityRun。每一维度独立返回发现、覆盖、缺证据与结果；任务完成不等于项目质量通过。
+治理分析位于`packages/core/src/governance`：`analyzeGovernance`消费有身份的快照，`govern`读取真实模块范围、显式报告并在分析后重核输入。Runtime登记十四项`govern.*`只读工具，CLI与IDE通过同一AnalysisPool运行；IDE消费相同QualityRun。每一维度独立返回发现、覆盖、缺证据与结果；任务完成不等于项目质量通过。
 
 | 能力 | 输入 | 输出与实现出口 |
 |---|---|---|
@@ -137,10 +137,18 @@ Heap 聚类和增长仅为候选；同名对象聚合的 Native 栈不能等同�
 | CAP-04 | Hvigor阶段报告、HAP/HSP及基线 | 构建阶段耗时、包内文件分类、大文件/重复归因与同条件差异 |
 | CAP-05 | 包清单、锁文件、SDK API | 依赖清单、SBOM、版本漂移/循环/废弃与兼容线索 |
 | CAP-06 | 组件AST、资源及体验记录 | 无障碍/本地化发现与体验矩阵；静态结论不代替读屏/焦点验证 |
-| CAP-07 | 申请/释放调用、Heap/FD/现场记录 | 生命周期配对风险、动态持有链、同场景复验建议 |
+| CAP-07 | 申请/释放调用、Heap/FD/现场记录 | 生命周期配对风险、RDB ResultSet close 配对、动态持有链、同场景复验建议 |
 | POWER | 后台调用、系统事件、Trace与场景身份 | 后台资源活动、功耗/负载事实与基线对比；无系统能耗数据不换算耗电量 |
+| RELEASE | 模块 `build-profile.json5`、`obfuscation-rules.txt`、`consumer-rules.txt`、源码动态导入/路由/JSON 线索 | 混淆开关、关键 keep 开关、文件名/属性/导出混淆风险、HAR/HSP consumer rules 缺口；不修改构建配置，不证明混淆强度 |
+| MULTIDEVICE | 断点/窗口尺寸/避让区/方向 API、`GridRow` 等适配线索、模块 `deviceTypes` | 硬编码断点、沉浸式避让缺口、固定方向与 phone-only 声明候选；静态结果不替代设备矩阵 |
+| APP-CONFIG | `AppScope/app.json5`、模块 `module.json5`、`element/string.json`、源码入口 | bundleName/版本/图标/模块类型/deviceTypes/mainElement/srcEntry/权限 reason 与 `$string:` 引用缺口；不替代安装与上架审核 |
+| MIGRATION | 源码 AST 中的 V1/V2 装饰器、AppStorage 等应用级状态、ForEach/LazyForEach | 文件级迁移清单、V1→V2 映射建议、混用提示；不自动改装饰器 |
+| ARCHITECTURE | 相对导入图、页面/组件/ViewModel/Model 路径、build/@Builder 调用 | 分层清单、跨层导入、导入环、渲染期 IO 候选；路径推断不替代职责评审 |
+| WEB-SECURITY | ArkWeb 组件与控制器调用、JSBridge 注册、明文 URL、mixedMode、调试开关 | 配置候选与整改建议；不证明漏洞可利用性，不覆盖 TLS/CORS/H5 自身漏洞 |
 
 复用`QualityReader`的有界工程读取、真实ETS解析器和`readZipEntries`校验。当前变更由调用者明确指定，自动读取Git变更仍需宿主固定命令适配；Core不拼接Shell。权限来自当前SDK的`PermissionDefinitions.json`并记录哈希；入口调用只能建立能力线索，不证明已访问个人数据或实际发生权限错误。
+
+`quallens test run` 通过固定 `hvigorw test`/`onDeviceTest` 执行模块测试，解析模块 `.test/default` 下的 `test_result.txt` 与 `coverageReport.json`，生成 `quallens.tests/1` 报告；执行需要真实 TTY 批准，结果格式未知或缺少覆盖率时保持不完整。
 
 测试、构建、披露、资源和功耗的导入合同见[README](README.md#质量治理)。测试结果绑定全部待验ETS/TS输入，覆盖率保留语句/分支位置，变更通过静态导入关联测试；JUnit XML可由清单引用，重复记录、实体声明、截断与数量不符直接拒绝。Hvigor 2.0阶段保留原始状态，将纳秒换算毫秒，不补造未结束耗时；HAP重复以实际内容哈希识别。
 

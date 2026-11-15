@@ -13,7 +13,7 @@ const option = (name, fallback) => {
 const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
 const evidenceDir = path.resolve(option('evidence', path.join(root, 'packages/QualLensDebugKit/validation/evidence')));
 const pluginPath = path.resolve(option('plugin', path.join(root, `adapters/deveco/build/distributions/quallens-deveco-plugin-${version}.zip`)));
-const harPath = path.resolve(option('har', path.join(root, 'build/node/quallens-debug-kit.har')));
+const harPath = path.resolve(option('har', path.join(root, `dist/quallens-${version}/quallens-debug-kit-${version}.har`)));
 const cliPath = path.resolve(option('cli', path.join(root, `dist/quallens-${version}/quallens-cli-${version}.tgz`)));
 const hostFile = path.join(evidenceDir, 'host-acceptance.json');
 const liveFile = path.join(evidenceDir, 'live-providers.json');

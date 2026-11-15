@@ -40,6 +40,15 @@
 - 结果卡片与会话存储拆分：`client/store.ts` 去掉 React 依赖（`useSessionCards` 移到 `client/use-cards.ts`），使冷启动回填能在 `pnpm test:dsh` 的 Node 环境中直接回归。
 - `tsconfig.json` 排除 `packages/dsh-plugin/src/client/**`：浏览器端由 esbuild 打包，工作区不安装 React 类型，改由 `pnpm test:dsh` 与桌面实机验收覆盖。
 
+### P7/P8/P9 质量能力与发行
+
+- 新增 `concurrency` 扫描维度（Worker/TaskPool/@Concurrent）与 `api-deprecation` 维度（按已安装 SDK 的 `@deprecated`/`@useinstead` 声明匹配）。
+- 新增 `govern release-config`（ArkGuard 混淆与 keep 线索）、`govern multidevice`（断点/避让区/方向/deviceTypes）与 `govern app-config`（app/module 配置、入口与资源引用）。
+- `govern lifecycle` 新增 RDB `ResultSet` close 配对；治理 Finding 附加 `ruleSource`。
+- 修复 `pnpm package:dist` 在 `npm pack` 阶段被 SIGKILL 的问题：关闭 npm update notifier、限制日志级别并增加最多 3 次子进程重试；P8 三件套重建后 dist 与宿主证据绑定一致。
+- 新增 `govern migration`（V1→V2 清单）、`govern architecture`（分层/跨层/导入环）与 `govern web-security`（ArkWeb 明文/混合内容/JSBridge/调试开关）。
+- 新增 CLI `quallens test run`：固定 `hvigorw test`/`onDeviceTest`，解析 `test_result.txt` 与 `coverageReport.json`，生成 `quallens.tests/1` 报告；执行需真实 TTY 批准。
+
 ## 0.2.0 - 2026-11-13
 
 本版把 0.1.0 之后累积的 7 批增量合并为 0.2.0 发行版；三件套版本号、SBOM、

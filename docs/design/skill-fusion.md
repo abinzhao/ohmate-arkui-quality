@@ -2,7 +2,7 @@
 
 适用版本：0.2.0
 
-状态：P0-P6 已实施，验证记录见仓库测试输出
+状态：P0-P7 已实施，验证记录见仓库测试输出
 目标：把当前工作区 `.codex/skills` 中与 ArkTS/ArkUI 质量、性能风险、崩溃诊断相关的能力，融合进 QualLens 已有的静态扫描、Crash/深度分析和 Agent 诊断链路，而不是在产品运行时读取外部 skill 目录。
 
 ## 1. 原则
@@ -52,7 +52,7 @@
 
 ## 5. 已实施范围
 
-- P0：`quality-rule-sources.ts`、Finding `ruleSource`、SARIF 规则来源、`scripts/skill-pack.mjs` 与 `packages/core/resources/skill-packs/manifest.json`（40 个精选来源的 hash）。
+- P0：`quality-rule-sources.ts`、Finding `ruleSource`、SARIF 规则来源、`scripts/skill-pack.mjs` 与 `packages/core/resources/skill-packs/manifest.json`（45 个精选来源的 hash）。
 - P1：`arkts-contract` 维度与 12 条 ArkTS 规则；ForEach/LazyForEach/Repeat/List/Grid/WaterFlow、@Param、Image.syncLoad、hiAppEvent watcher、废弃坐标/属性规则。
 - P2：aboutToReuse/aboutToAppear/@Monitor 同步工作、列表可见性、HiTraceChain、preventDefault 规则。
 - P3：`crash.collect` 固定 hdc 命令、faultlog/hilog/设备/构建采集、复现报告 v2 字段。
@@ -77,7 +77,31 @@
 ## 8. 运行时技能路由（0.1.0 增量）
 
 - 运行时仍不读取外部 `.codex/skills`；技能正文来自内置 `knowledge.json.gz`，外部目录只在构建/维护期使用。
-- `packages/core/src/skill-catalog.ts` 定义 15 个运行时技能的触发词、入口和文件清单；`packages/QualLensDebugKit/validation/skills.mjs` 校验其与 `skill-packs/manifest.json` 一致。
+- `packages/core/src/skill-catalog.ts` 定义 16 个运行时技能的触发词、入口和文件清单；`packages/QualLensDebugKit/validation/skills.mjs` 校验其与 `skill-packs/manifest.json` 一致。
 - `SkillStore` 保存 `.quallens/agent/skills.json`（`auto`/`manual`/`off`、`enabled`、`disabled`）；`routeSkills` 只做本地词项匹配，最多注入 2 个技能的短契约。
 - `skill.list`/`skill.read` 暴露目录和按需正文；技能文本只作为开发指导，不授予权限、不替代确定性扫描或证据。
 - 普通聊天在领域词、错误码或问题意图命中时自动检索知识库，注入有界参考上下文；`knowledge.read` 同时接受 `kb-...` 和 `kbdoc-...`。
+
+
+## 9. 0.2.0 P7 增量
+
+- `arkts-concurrency-taskpool-worker-skill` 进入运行时技能目录与 skill-pack（16 个技能、45 个文件）。
+- 新增 `concurrency` 扫描维度：`ARKUI-WORKER-NOT-TERMINATED`、`ARKUI-WORKER-UI-CODE`、`ARKUI-CONCURRENT-THIS`、`ARKUI-TASKPOOL-IN-LOOP`，来源为并发 skill 的 Worker/TaskPool 规则。
+- 新增 `api-deprecation` 扫描维度：`ARKTS-DEPRECATED-API` 读取当前安装 SDK 的 `ets/api/*.d.ts` 与 `ets/kits/*.d.ts` 的 `@deprecated` / `@useinstead` 声明，只匹配实际导入的符号；接口方法级废弃和更深的重导出链保留为缺口。
+- 新增 `govern release-config` 治理操作：读取模块 `build-profile.json5`、`obfuscation-rules.txt`、`consumer-rules.txt`，输出混淆开关、关键 keep 开关、文件名/属性/导出混淆风险与 HAR/HSP consumer rules 缺口；不修改构建配置。
+- 运行时仍不读取外部 `.codex/skills`；所有新增来源在 `quality-rule-sources.ts` 中保留 skill/path/section/hash。
+
+
+## 10. 0.2.0 P8 增量
+
+- 新增 `govern multidevice`：读取模块 `deviceTypes`，检查硬编码断点、`expandSafeArea`/全屏后的内容避让缺口、固定方向回退与 phone-only 声明；依据 4 个多设备 skill。
+- 新增 `govern app-config`：检查 `app.json5` 的 bundleName/版本/图标/名称、模块 type/deviceTypes/mainElement、ability `srcEntry`、user_grant 权限 reason/usedScene 与 `$string:` 引用；依据 `harmonyos-app-config`。
+- `govern lifecycle` 新增 `RESOURCE-RESULTSET-UNPAIRED`：同作用域绑定 `relationalStore.getRdbStore` 后的 `query/querySql` 结果需调用 `close()`；跨函数/回调持有保留缺口。
+- 治理 Finding 现在也附加 `ruleSource`（skill/path/section/hash），与扫描 Finding 使用同一来源目录。
+
+## 11. 0.2.0 P9 增量
+
+- 新增 `govern migration`：基于 `hmos-arkui-statemgt-migration` 输出 V1 装饰器/应用级状态/渲染 API 清单、V1→V2 映射与混用提示；不自动改装饰器。
+- 新增 `govern architecture`：基于 `hmos-arkui-mvvm-pattern` 与 `harmonyos-project-patterns` 检查分层、跨层导入、导入环与 build/@Builder 中的网络/数据库/文件调用。
+- 新增 `govern web-security`：基于 `harmonyos-arkweb` 检查明文 URL、mixedMode、JSBridge permission/删除注册、Web 调试开关与通用访问路径。
+- 新增 CLI `quallens test run`：固定 `hvigorw test`/`onDeviceTest`，解析 `test_result.txt` 与 `coverageReport.json`，生成 `quallens.tests/1`；执行需真实 TTY 批准。

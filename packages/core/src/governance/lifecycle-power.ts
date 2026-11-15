@@ -32,6 +32,7 @@ export function analyzeLifecycle(a: GovernanceAnalysis) {
       helperReleases.set(origin.node, sites);
     }
   });
+  const resultSets: { file: string; line: number; handle: string; closed: boolean }[] = [];
   for (const { snapshot, ast } of a.sources) {
     const k = a.parser!.SyntaxKind, imports = a.imports(ast), calls: AstNode[] = [];
     a.walk(ast, n => { if (n.kind === k.CallExpression) calls.push(n); });
@@ -59,8 +60,31 @@ export function analyzeLifecycle(a: GovernanceAnalysis) {
       }
       return undefined;
     };
+    const rdbStores = new Set<string>();
+    for (const n of calls) {
+      const api = a.api(n, imports);
+      if (api && /relationalStore\.getRdbStore$/.test(api)) {
+        const handle = bound(n);
+        if (handle) rdbStores.add(handle);
+      }
+    }
     for (const n of calls) {
       const api = a.api(n, imports), expr = n.expression.getText(), scope = owner(n);
+      if (rdbStores.size && n.expression?.kind === k.PropertyAccessExpression &&
+        ['query', 'querySql'].includes(n.expression.name?.text) &&
+        rdbStores.has(n.expression.expression.getText())) {
+        const handle = bound(n);
+        if (handle) {
+          const closed = calls.some(c => c !== n && owner(c) === scope &&
+            c.expression?.kind === k.PropertyAccessExpression && c.expression.name?.text === 'close' &&
+            c.expression.expression.getText() === handle);
+          const position = ast.getLineAndCharacterOfPosition(n.getStart());
+          resultSets.push({ file: snapshot.file, line: position.line + 1, handle, closed });
+          if (!closed)
+            a.add(snapshot, 'RESOURCE-RESULTSET-UNPAIRED', `RDB ResultSet ${handle} 未见同作用域 close()`,
+              '在读取完成后关闭 ResultSet；跨函数返回、回调持有和异常分支需人工复核。静态候选不能单独证明游标泄漏。', n, 0.65);
+        }
+      }
       const timer = ['setInterval', 'setTimeout'].includes(expr) && !imports.has(expr) && !a.shadowed(expr, n);
       const factory = factories.find(([pattern]) => api && pattern.test(api));
       const subscribe = api && /^(?:@kit\.BasicServicesKit:emitter|@ohos\.events\.emitter|@kit\.SensorServiceKit:sensor|@ohos\.sensor)\.on$/.test(api);
@@ -99,7 +123,10 @@ export function analyzeLifecycle(a: GovernanceAnalysis) {
   a.result.details = { resources, nativeResources: nativeLifecycle(a) };
   a.section('资源申请与释放', ['源码', '申请行', '资源', '句柄', '释放位置'],
     resources.map(r => [r.file, r.line, r.kind, r.handle, r.releaseLocations.map(s => `${s.file}:${s.line}`).join(',') || '未见']));
+  if (resultSets.length)
+    a.section('RDB ResultSet', ['源码', '查询行', '句柄', 'close'], resultSets.map(r => [r.file, r.line, r.handle, r.closed ? '已见' : '未见']));
   a.missing('配对只表示可能的释放位置，不证明每次申请、全部分支都释放；辅助函数支持常量别名/参数/返回值，异步回调、对象修改、动态分派与Native所有权需人工复核');
+  a.missing('RDB ResultSet 只检查同一函数/结构体内绑定到 query/querySql 返回值并调用 close() 的路径；跨函数所有权、回调持有和异常分支需人工复核');
   if (a.input.report === undefined) a.missing('未提供同场景 Heap/FD/运行记录，无法验证动态持有及释放效果');
   else {
     const r = record(a.input.report);

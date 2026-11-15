@@ -45,9 +45,10 @@ export class CliHost {
   call(id: string, args: Record<string, unknown>, signal: AbortSignal, context?: AppGalleryExecutionContext): Promise<ToolResult> {
     return this.app.call(id, args, signal, context);
   }
-  runTool(id: string, configure: (registry: ToolRegistry, signal: AbortSignal) => Promise<void>, signal: AbortSignal): Promise<ToolResult> {
-    const identity = this.identity({ id });
-    return this.app.runtime.runTool(identity, id, {}, configure, { signal, onApproval: this.approval ? request =>
+  runTool(id: string, configure: (registry: ToolRegistry, signal: AbortSignal) => Promise<void>, signal: AbortSignal,
+    args: Record<string, unknown> = {}): Promise<ToolResult> {
+    const identity = this.identity({ id, args });
+    return this.app.runtime.runTool(identity, id, args, configure, { signal, onApproval: this.approval ? request =>
       this.approval!(request, decision => this.app.runtime.approve(identity, request.id, decision)) : undefined });
   }
   close(): Promise<void> { return this.app.close(); }

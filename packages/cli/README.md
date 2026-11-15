@@ -7,7 +7,7 @@ QualLens 本地 HarmonyOS 质量工具，提供代码检查、故障分析、资
 需要 Node.js 22 或更高版本。在发行文件所在目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.1.0.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.2.0.tgz
 quallens --version
 quallens --help
 ```
@@ -37,6 +37,8 @@ quallens docs search "ArkUI 状态管理"
 | `analyze --kind crash\|diagnostics\|build` | 分析崩溃日志、诊断日志或构建输出 |
 | `diagnose [--input <日志>] [--compact]` | 无模型统一诊断；`--compact` 输出有界结果 |
 | `fix preview\|apply\|revert` | 安全修复预览、应用、撤销 |
+| `test run` | 执行 Local/Instrument Test 并生成 `quallens.tests/1` 报告；需 `--apply` 与真实 TTY |
+| `govern impact/tests/.../web-security` | 十四类只读质量治理 |
 | `docs catalog/search/read`、`rules catalog/read` | 资料与故障规则 |
 | `deep sourcemap/freeze/fd/heap/trace` | 深度分析 |
 | `govern impact/tests/privacy/size/dependencies/accessibility/lifecycle/power` | 八类只读治理 |
