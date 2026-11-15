@@ -118,7 +118,9 @@ export async function prepareTest(resolver: ToolchainResolver, snapshot: Toolcha
   if (!await fs.stat(path.join(projectRoot, testDir)).then(stat => stat.isDirectory(), () => false))
     gaps.push(`${testDir} 不存在；${selection.type === 'local' ? 'Local Test' : 'Instrument Test'} 可能没有用例`);
   const task = selection.type === 'local' ? 'test' : 'onDeviceTest';
-  const args = ['--mode', 'project', '-p', `product=${selection.product}`, '-p', `module=${selection.module}`,
+  // The official test entry tasks are resolved without `--mode project`; adding it
+  // makes hvigor reject `test`/`onDeviceTest` as unknown tasks.
+  const args = ['-p', `product=${selection.product}`, '-p', `module=${selection.module}`,
     '-p', `coverage=${selection.coverage}`, ...(selection.scope ? ['-p', `scope=${selection.scope}`] : []),
     ...(selection.type === 'instrument' && selection.asan ? ['-p', 'ohos-debug-asan=true'] : []), '--no-daemon'];
   const env = resolver.environment(snapshot);
