@@ -327,3 +327,13 @@ Trace统计仅反映该输入和应用进程。采集设备为模拟器，不能
 | 实跑 | `govern migration` 2 项发现、`govern architecture` 1 项 `ARCH-APP-STORAGE`、`govern web-security` 0 项发现；均 completed |
 | 发行状态 | P9 三件套：插件 `0a67befcd2cc1bd99376ae7a95edd37ac1915c514819516c8eefe02d7c5bdbe2`、HAR `6b2ac72f0c17fedb1b105cceeb0cdb32a9364200ae7135775cd1f0de67cd3cc9`、CLI `d95013db3aab715168e1562fa6b4d0341ff628f6d52f4ecac850e3fbc1c9b7a0`；DSH TGZ `77211cef3979c205ec0e73670fb9eb06ea4eccc5028e8cd1e1638b68b2e4f32d`。`host-acceptance.json` 六项为 `current-package-rerun`，`check-evidence` 为 host verified、live verified |
 | 未覆盖 | `test run` 未在真实设备上执行 Instrument Test；V1→V2 迁移、架构分层与 Web 安全均为静态清单/候选，不证明迁移完成、运行时行为或漏洞可利用性 |
+
+## 2026-11-15 设备侧 test run 复验
+
+API26 真机（型号 HBN-AL80）通过官方调试签名完成 `entry` Instrument Test。命令为 `quallens test run --project packages/QualLensDebugKit --module entry --type instrument --coverage false --apply`，经过真实 TTY 审批。三个用例包括算术基线和 Debug Kit 公共 `wildcardMatch` 的正、反例；最终退出码 0、通过 3、失败 0。临时把基线断言改错后退出码 1、通过 2、失败 1，能够定位失败用例；恢复原断言后再次 3/3 通过。
+
+本次补齐官方 `class=/test=/result=` 结果格式及总数核验，失败任务保留原因并拒绝旧报告，CLI 直接展示用例计数和报告路径。精简证据位于 `packages/QualLensDebugKit/validation/evidence/device-test-run.json`。签名配置仅用于本机验收，完成后恢复原工程配置；凭据和设备序列号不进入提交。
+
+开启覆盖率时三个用例也曾通过，但官方 Hvigor 报 `00507008`，生成的初始化覆盖率 JSON 存在多余尾部，未产出可消费的覆盖率报告。清理与完整重建仍未解决；覆盖率保持未验收。该结果不表示 Debug Kit 所有业务、API20 或完整设备矩阵已经通过。
+
+本次收口后的发行物身份：quallens-deveco-plugin-0.2.0.zip `02f5953ae8ee171adcadf8f54f2e0e5f12f45b83f8ccc81dcd5eff3be1b15237`、quallens-debug-kit-0.2.0.har `74fb1ab4557d963791b37d1522bd34c426bf16f13706140b6bdc1a76715a6446`、quallens-cli-0.2.0.tgz `3624284e3abb1236c463d2d68187c21a80426aa45343bab4049d92f2dc9dd7ab`。EN/ZH 宿主功能、各405组布局、流式4项与协议检查通过；全量开发回归37入口、test-run专项7项通过。

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": "quallens.device-test-evidence/1",
+  "verifiedAt": "2026-11-15T08:36:28.407Z",
+  "device": {
+    "model": "HBN-AL80",
+    "api": 26
+  },
+  "module": "entry",
+  "type": "instrument",
+  "command": "quallens test run --project packages/QualLensDebugKit --module entry --type instrument --coverage false --apply",
+  "execution": {
+    "status": "passed",
+    "cliExitCode": 0,
+    "passed": 3,
+    "failed": 0,
+    "skipped": 0
+  },
+  "cases": [
+    {
+      "suite": "QualLensEntryTest",
+      "name": "arithmeticBaseline",
+      "status": "passed",
+      "file": "entry/src/ohosTest/ets/test/List.test.ets"
+    },
+    {
+      "suite": "QualLensEntryTest",
+      "name": "mockWildcardMatchesOwnedEndpoint",
+      "status": "passed",
+      "file": "entry/src/ohosTest/ets/test/List.test.ets"
+    },
+    {
+      "suite": "QualLensEntryTest",
+      "name": "mockWildcardRejectsUnrelatedEndpoint",
+      "status": "passed",
+      "file": "entry/src/ohosTest/ets/test/List.test.ets"
+    }
+  ],
+  "sourceHashes": {
+    "entry/src/ohosTest/ets/test/List.test.ets": "26a0385059ccb04c16625c21d047818abd3a411a0409487a6da6e24a9049f1ac"
+  },
+  "negativeControl": {
+    "cliExitCode": 1,
+    "passed": 2,
+    "failed": 1,
+    "case": "QualLensEntryTest#arithmeticBaseline",
+    "restored": true,
+    "reportHash": "b268005d7754f229741a44ac0ba9d98c5a3946a36c80bc6bb0bacb3d3961cfc9"
+  },
+  "cliSha256": "53f2be4d0b2edbffe93dcf04913b58b7b4ca10611e7fda3024cc48c0a0f55a40",
+  "report": {
+    "path": ".quallens/reports/tests/2026-11-15T08-36-28-409Z.json",
+    "sha256": "e6ba88f8713ad9952fdcae5680c855547238af3379bf08da64460b61519ddf87"
+  },
+  "coverage": {
+    "status": "incomplete",
+    "reason": "Official Hvigor init_coverage.json is malformed (00507008); no coverage report produced."
+  },
+  "distribution": {
+    "quallens-deveco-plugin-0.2.0.zip": "02f5953ae8ee171adcadf8f54f2e0e5f12f45b83f8ccc81dcd5eff3be1b15237",
+    "quallens-debug-kit-0.2.0.har": "74fb1ab4557d963791b37d1522bd34c426bf16f13706140b6bdc1a76715a6446",
+    "quallens-cli-0.2.0.tgz": "3624284e3abb1236c463d2d68187c21a80426aa45343bab4049d92f2dc9dd7ab",
+    "quallens-dsh-plugin-0.2.0.tgz": "1805eef94cfba45b5f568779631c0c0e29612bc87c3adbef2ccfdc4aea20f0b3"
+  }
+}
