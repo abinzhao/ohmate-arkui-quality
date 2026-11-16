@@ -6,20 +6,22 @@
 
 ### 1. 发行物
 
-发行目录 `dist/quallens-0.2.0/` 包含三类产品与校验清单：
+发行目录 `dist/quallens-0.2.0/` 包含三类产品与校验清单；DSH 插件为独立可选产物，位于 `dist/dsh/`。2026-11-16 以提交 `0ee9347` 重建，体积与哈希以本节为准。
 
 | 文件 | 用途 | 字节数 |
 |---|---|---|
-| `quallens-deveco-plugin-0.2.0.zip` | DevEco Studio 插件 | 30,898,770 |
-| `quallens-cli-0.2.0.tgz` | `quallens` 命令 | 29,353,604 |
-| `quallens-debug-kit-0.2.0.har` | Debug byteCodeHar（最低 API20） | 700,528 |
+| `quallens-deveco-plugin-0.2.0.zip` | DevEco Studio 插件 | 31,047,066 |
+| `quallens-cli-0.2.0.tgz` | `quallens` 命令 | 29,477,331 |
+| `quallens-debug-kit-0.2.0.har` | Debug byteCodeHar（最低 API20） | 705,036 |
+| `quallens-dsh-plugin-0.2.0.tgz` | DeepSeek Harness 插件（可选，`dist/dsh/`） | 27,665,770 |
 | `SHA256SUMS`、`checksums.json` | 版本与哈希校验 | — |
 
 SHA-256：
 
-- 插件 ZIP `4f7bd602a86d658183ddd9911ff2f2b4ae085d7e59c0dc75bf8b4dce1fd1c6a6`
-- Debug HAR `faec290980898ffd417b8ab4421bd3cf66b01bcf52249719823fdbbfbdb1f37a`
-- CLI TGZ `fa1968fca0eae52d416d5a5935682166437b5941d97f1b547cdab89455c23120`
+- 插件 ZIP `f3a44d1450afd8a813c0c40b68522071db61382f4b542a19aa3db9318c896722`
+- Debug HAR `a6cab95d74d2fb781d68e558c24e018cc68ae84c4a9a1c31064faf422ba39b4e`
+- CLI TGZ `5d390efafab4eef2947e9b252ba29a70fb0767d1038fed642d54805f452f6b0e`
+- DSH TGZ `811b66cd9ababa198026087722c08ef34914448aed108c582aac021e7da72bb9`
 
 在发行目录执行：
 
@@ -49,9 +51,11 @@ shasum -a 256 -c SHA256SUMS
 | `pnpm test` | 17/17 通过 |
 | `pnpm build:node` | 成功，重建 Bridge/Core/CLI 资源与 Debug Kit HAR |
 | `pnpm build:dist` | 成功，产出 `dist/quallens-0.2.0/` |
+| `pnpm build:dsh` | 成功，产出 `dist/dsh/quallens-dsh-plugin-0.2.0.tgz` |
 | `shasum -a 256 -c SHA256SUMS` | 三个产物均 OK |
+| `pnpm test:host --live-host --presentation` | EN 405/405、ZH 405/405 通过；宿主记录绑定插件 ZIP `f3a44d14…` |
 
-本版未执行宿主（`--live-host`）、设备、live 模型与 `pnpm check:evidence:strict` 验证。0.1.0 的宿主与布局证据绑定旧包，不能用于 0.2.0；发布对外结论前需按当前包重跑并重新绑定证据。
+宿主功能与布局矩阵已于 2026-11-16 按当前包重跑；设备、live 模型与 `pnpm check:evidence:strict` 仍未执行。0.1.0 的宿主与布局证据绑定旧包，不能用于 0.2.0。
 
 ### 4. 已知限制
 
@@ -62,7 +66,7 @@ shasum -a 256 -c SHA256SUMS
 | 功耗读数 | 未取得可归因的 bundle 级读数 |
 | FD 申请栈 | 零售机无 `libfdtrack`，保持不完整 |
 | 服务卡片内容渲染 | 真机仍受系统渲染器缺陷影响 |
-| 宿主 presentation 矩阵 | 0.2.0 未重跑；0.1.0 的 EN/ZH 405/405 不适用于当前包 |
+| 宿主 presentation 矩阵 | 当前包 EN/ZH 各 405/405 通过；物理输入、读屏与量化对比度仍需单独验证 |
 | 模型 AI 演示 | 需要用户自备凭据；无凭据时保持规则首选 |
 
 ### 5. 相关材料
