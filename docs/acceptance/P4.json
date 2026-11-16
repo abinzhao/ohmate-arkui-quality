@@ -44,7 +44,7 @@
   "deviceRuntime": {
     "api26": {
       "schemaVersion": 1,
-      "createdAt": "2026-11-16T11:00:32.243Z",
+      "createdAt": "2026-11-16T16:31:25.962Z",
       "status": "passed",
       "device": {
         "name": "QualLensApi26Capture",
@@ -56,14 +56,15 @@
       },
       "hap": {
         "file": "entry-default-unsigned.hap",
-        "sha256": "b02af2ebb435fe3851386e5b4b8a6372da9f2f6ad5a5f27c975776ce467aded5"
+        "sha256": "5f21a77608db6e835eaa736076302fbd1ab881968decfd94b94abb3a17f8fd24"
       },
       "bundle": "io.quallens.quality.validation",
       "productSource": {
-        "sha256": "2150bb72855d6bb29cc0f3cf8f2d2133bc3d03bdddb1a1282ce072b8459fd4cd",
+        "sha256": "fdc22230a434c0ebb1e73d6e3ebb7962ab32f7f95b8b5899767b72633e2e291c",
         "files": 1405
       },
-      "validationSourceHash": "92be53305f300b9f3f4e2aa5f9f5118ba1b862dff85044a6ededd625af8b351b",
+      "validationSourceHash": "fe6db100cb2be61ace745503fcaedf291d4a2082cfafc3a7282c91a3636f7790",
+      "reportPath": "build/p5-api26-device/device-switch.json",
       "scope": "Actual runtime switch-centre verification on the recorded API; no independent accuracy or other-API claim",
       "steps": [
         {
@@ -176,16 +177,11 @@
         "switch-issue-export.png",
         "switch-issue-import-picker.png",
         "switch-restore-defaults.png"
-      ],
-      "skipped": [
-        "crash-previous-session-package"
-      ],
-      "finishedAt": "2026-11-16T11:08:27.844Z",
-      "reportPath": "build/p3-device-current-source/device-switch.json"
+      ]
     },
     "api20": {
       "schemaVersion": 1,
-      "createdAt": "2026-11-16T15:57:02.494Z",
+      "createdAt": "2026-11-16T16:23:52.203Z",
       "status": "passed",
       "device": {
         "name": "QualLensApi20Current",
@@ -201,7 +197,7 @@
       },
       "bundle": "io.quallens.quality.validation",
       "productSource": {
-        "sha256": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
+        "sha256": "fdc22230a434c0ebb1e73d6e3ebb7962ab32f7f95b8b5899767b72633e2e291c",
         "files": 1405
       },
       "validationSourceHash": "fe6db100cb2be61ace745503fcaedf291d4a2082cfafc3a7282c91a3636f7790",
@@ -324,7 +320,7 @@
   "assessedAt": "2026-11-16T14:46:39.732288+00:00",
   "sourceState": "committed-product-source",
   "productSource": {
-    "sha256": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
+    "sha256": "fdc22230a434c0ebb1e73d6e3ebb7962ab32f7f95b8b5899767b72633e2e291c",
     "files": 1405
   },
   "node": {

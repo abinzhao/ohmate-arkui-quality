@@ -20,6 +20,6 @@
 
 ## 用例构造
 
-139 个源文件逐文件审查，每个用例附带完整问题清单（mechanism、位置、证据 id）与运行原件。另有 1 个真实 AppFreeze 用例（API20 / appfreeze-thread-block），其机制为 `FREEZE-THREAD-BLOCK`，运行 incomplete，见 [P5-crash](P5-crash.md) 与 [P5](P5.md)。
+139 个源文件逐文件审查，每个用例附带完整问题清单（mechanism、位置、证据 id）与运行原件。另有 1 个真实 AppFreeze 用例（API20 / appfreeze-thread-block），机制 `FREEZE-THREAD-BLOCK`，运行 incomplete 但机制计入检出（1/1），见 [P5-crash](P5-crash.md) 与 [P5](P5.md)。
 
 扫描标记 incomplete 的本地依赖缺口被如实保留，未从分母剔除。

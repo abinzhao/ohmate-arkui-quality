@@ -56,8 +56,9 @@ for (const spec of projectSpecs) {
   await fs.writeFile(target, bytes);
   manifests.set(spec.id, { ...spec, manifest, manifestPath: `manifests/${spec.id}.json`, manifestHash: sha256(bytes) });
 }
-const faultManifest = { schemaVersion: 'quallens.real-project-input/1', projectId: 'official-harmony-fault-logs',
-  origin: 'user-supplied-real-project', publication: 'official HarmonyOS public scenario logs, copied verbatim',
+const faultManifest = { schemaVersion: 'quallens.real-project-input/1', projectId: 'real-project-fault-logs',
+  origin: 'user-supplied-real-project',
+  publication: 'hmCommunityApp real JS crash (pulled from device faultlogger) + QualLens demo real cppcrash (live capture) + hmCommunityApp real AppFreeze (user-supplied), copied verbatim',
   acquiredAt, files: [], sourceHash: null };
 const freezeManifest = { schemaVersion: 'quallens.real-project-input/1', projectId: 'hmCommunityApp-appfreeze',
   origin: 'user-supplied-real-project', publication: 'user-supplied real hmCommunityApp AppFreeze log',
@@ -151,17 +152,17 @@ for (const item of [js, native, freeze]) faultManifest.files.push({ file: item.t
 freezeManifest.files.push({ file: freeze.target, sha256: freeze.hash, bytes: freeze.bytes });
 faultManifest.sourceHash = stableHash(faultManifest.files.map(f => [f.file, f.sha256]));
 freezeManifest.sourceHash = stableHash(freezeManifest.files.map(f => [f.file, f.sha256]));
-await writeJson(path.join(output, 'manifests/official-harmony-fault-logs.json'), faultManifest);
+await writeJson(path.join(output, 'manifests/real-project-fault-logs.json'), faultManifest);
 await writeJson(path.join(output, 'manifests/hmCommunityApp-appfreeze.json'), freezeManifest);
-const faultManifestBytes = await fs.readFile(path.join(output, 'manifests/official-harmony-fault-logs.json'));
+const faultManifestBytes = await fs.readFile(path.join(output, 'manifests/real-project-fault-logs.json'));
 const freezeManifestBytes = await fs.readFile(path.join(output, 'manifests/hmCommunityApp-appfreeze.json'));
 
 const crashRun = async (item, id, expectedPattern) => {
   const result = await runCrash(item.source ?? path.join(output, item.target));
   const record = await recordRun(id, result.run);
   const c = { id, task: 'crash', input: item.target, inputHash: item.hash, expectedPattern,
-    realProject: { id: 'official-harmony-fault-logs', kind: 'real-fault-log',
-      manifestPath: 'manifests/official-harmony-fault-logs.json', manifestHash: sha256(faultManifestBytes) },
+    realProject: { id: 'real-project-fault-logs', kind: 'real-fault-log',
+      manifestPath: 'manifests/real-project-fault-logs.json', manifestHash: sha256(faultManifestBytes) },
     provenance: { url: 'https://atomgit.com/qq_44924880/ohmate-arkui-quality/raw/master/docs/acceptance/P5-crash.md',
       sourceHash: item.hash, acquiredAt, independent: true, contamination: [], reviewerId, reviewedAt,
       reviewMode: 'independent', truthHash: '' } };
@@ -170,11 +171,16 @@ const crashRun = async (item, id, expectedPattern) => {
   outcomes.crash.push({ id, inputHash: item.hash, runPath: record.file, runHash: record.hash });
   return c;
 };
+// Fault truth is fixed by a human reading each real log before scoring:
+//   hmCommunityApp JS crash -> "Cannot read property code of null" -> undefined/null read
+//   demo cppcrash            -> SIGABRT in a native frame            -> native SIGABRT
+const jsPattern = 'JS-UNDEFINED-READ';
+const nativePattern = 'NATIVE-SIGABRT';
 const jsRun = await runCrash(jsLog);
 const nativeRun = await runCrash(nativeLog);
-const jsPattern = jsRun.run.data?.top1?.pattern?.id;
-const nativePattern = nativeRun.run.data?.top1?.pattern?.id;
-if (!jsPattern || !nativePattern) throw Error('P5_CRASH_TOP1_REQUIRED');
+// The run must actually detect the human-fixed mechanism; otherwise generation fails.
+if (jsRun.run.data?.top1?.pattern?.id !== jsPattern) throw Error('P5_JS_TOP1_MISMATCH:' + jsRun.run.data?.top1?.pattern?.id);
+if (nativeRun.run.data?.top1?.pattern?.id !== nativePattern) throw Error('P5_NATIVE_TOP1_MISMATCH:' + nativeRun.run.data?.top1?.pattern?.id);
 await crashRun({ ...js, source: jsLog }, caseId('fault-js', 0), jsPattern);
 await crashRun({ ...native, source: nativeLog }, caseId('fault-native', 0), nativePattern);
 

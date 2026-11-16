@@ -25,8 +25,12 @@ const cliFile = devecoCli();
 const cli = args => execFileSync(process.execPath, [cliFile, ...args], { cwd: project, env, encoding: 'utf8', timeout: 60000, maxBuffer: 8 * 1024 * 1024 });
 const json = text => JSON.parse(text.slice(text.indexOf('['), text.lastIndexOf(']') + 1));
 const devices = json(cli(['device', 'list', '--format', 'json']));
-if (devices.length !== 1 || devices[0].kind !== 'emulator') throw Error('RUNTIME_FAULTS_ONE_EMULATOR_REQUIRED');
-const serial = devices[0].serial;
+// An explicit --device selects one emulator; otherwise require exactly one so a
+// capture can never silently run on a different target (physical phones are rejected).
+const requestedSerial = process.argv.includes('--device') ? process.argv[process.argv.indexOf('--device') + 1] : undefined;
+const target = requestedSerial ? devices.find(device => device.serial === requestedSerial) : devices.length === 1 ? devices[0] : undefined;
+if (!target || target.kind !== 'emulator') throw Error('RUNTIME_FAULTS_ONE_EMULATOR_REQUIRED');
+const serial = target.serial;
 const studio = process.env.DEVECO_HOME ?? '/Applications/DevEco-Studio.app/Contents';
 const hdcFile = path.join(studio, 'sdk/default/openharmony/toolchains/hdc');
 const hdc = args => execFileSync(hdcFile, ['-t', serial, ...args], { encoding: 'utf8', timeout: 60000, maxBuffer: 8 * 1024 * 1024 });
@@ -39,7 +43,7 @@ if (module.app.bundleName !== bundle || module.app.versionName !== JSON.parse(fs
   throw Error('RUNTIME_FAULTS_HAP_IDENTITY');
 const report = { schemaVersion: 'quallens.runtime-fault-capture/1', startedAt: new Date().toISOString(),
   productSource: productIdentity(repo), captureToolHash: hash(fs.readFileSync(import.meta.filename)), node: process.version, cli: cli(['--version']).trim(),
-  device: { name: devices[0].name, kind: 'emulator', apiVersion: hdc(['shell', 'param', 'get', 'const.ohos.apiversion']).trim() },
+  device: { name: target.name, kind: 'emulator', apiVersion: hdc(['shell', 'param', 'get', 'const.ohos.apiversion']).trim() },
   bundle, version: module.app.versionName, hapHash, independent: false,
   provenance: 'developer-triggered-real-runtime-faults', selectedCases, cases: [], status: 'running',
   boundary: 'Actual system faultlogs from the unique demo. Trigger intent is developer truth; this is not external business fault evidence or independent Top1 accuracy.' };

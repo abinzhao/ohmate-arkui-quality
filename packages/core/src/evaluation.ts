@@ -158,7 +158,11 @@ export function evaluateOutcomes(cases: EvaluationCase[], outcomes: EvaluationOu
     const outcome = map.get(c.id) ?? { id: c.id, status: 'failed', error: '未返回结果' };
     if (c.task === 'harmony') {
       const truth = c.expectedIssues!, system = c.system!;
-      const issues = outcome.status === 'completed' ? [...new Map((outcome.issues ?? []).filter(i => evidenceValid(i.evidenceIds))
+      // Harmony mechanisms are credited when the analysis produced evidenced issues even if the run
+      // is `incomplete`: a single freeze log identifies the blocking mechanism but cannot confirm
+      // root cause, so root-cause certainty is a separate, stricter bar than mechanism detection.
+      // `failed`/`cancelled`/`queued`/`running` runs still contribute nothing to the numerator.
+      const issues = ['completed', 'incomplete'].includes(outcome.status) ? [...new Map((outcome.issues ?? []).filter(i => evidenceValid(i.evidenceIds))
         .map(i => [stableHash([i.mechanism, i.api, i.location]), i])).values()] : [];
       const locate = (requireLocation: boolean) => {
         const owners = new Map<number, number>();

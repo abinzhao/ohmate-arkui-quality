@@ -1,9 +1,9 @@
 {
   "schemaVersion": "quallens.capability-matrix/1",
   "assessedAt": "2026-11-16T14:46:39.732288+00:00",
-  "baselineCommit": "3a29661a21131e00503e7a1c7de5609400917926",
+  "baselineCommit": "874ac2a5d4d32aa443b4ba1cf9f268478ddc955a",
   "productSource": {
-    "sha256": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
+    "sha256": "fdc22230a434c0ebb1e73d6e3ebb7962ab32f7f95b8b5899767b72633e2e291c",
     "files": 1405
   },
   "artifacts": [
@@ -397,11 +397,11 @@
       "scope": "当前完整44入口、基础17项与无SDK CI回归",
       "boundary": "条件跳过不计通过；不证明设备、真实模型或独立准确率",
       "status": "verified",
-      "productSourceHash": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
+      "productSourceHash": "fdc22230a434c0ebb1e73d6e3ebb7962ab32f7f95b8b5899767b72633e2e291c",
       "files": [
         {
           "path": "docs/acceptance/P4.json",
-          "sha256": "7b5e054e41fc6f8a01df731619080936921d2dec0b500ca502f89c2d9fe35eb4",
+          "sha256": "d85253b7931d945771c6119066cd38fd2c768e9a6f404e6f6ffd173c601218a0",
           "checks": [
             {
               "pointer": "/node/full/fail",
@@ -427,7 +427,7 @@
       "scope": "唯一验证工程当前全部安全示例真实编译",
       "boundary": "不支持契约单列；两个编译入口均保留类型错误负向控制；不证明设备交互",
       "status": "verified",
-      "productSourceHash": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
+      "productSourceHash": "fdc22230a434c0ebb1e73d6e3ebb7962ab32f7f95b8b5899767b72633e2e291c",
       "files": [
         {
           "path": "build/p4-evidence/unique-docs/component-docs.json",
@@ -461,7 +461,7 @@
       "scope": "hmCommunityApp真实工程公共组件全覆盖及安全示例真实编译",
       "boundary": "不支持契约单列；两个编译入口均保留类型错误负向控制；不证明设备交互",
       "status": "verified",
-      "productSourceHash": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
+      "productSourceHash": "fdc22230a434c0ebb1e73d6e3ebb7962ab32f7f95b8b5899767b72633e2e291c",
       "files": [
         {
           "path": "build/p4-evidence/real-docs/component-docs.json",
@@ -495,11 +495,11 @@
       "scope": "构建态152条、54个机制与唯一ID/字段回归",
       "boundary": "条数不能替代根因正确率",
       "status": "verified",
-      "productSourceHash": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
+      "productSourceHash": "fdc22230a434c0ebb1e73d6e3ebb7962ab32f7f95b8b5899767b72633e2e291c",
       "files": [
         {
           "path": "docs/acceptance/P4.json",
-          "sha256": "7b5e054e41fc6f8a01df731619080936921d2dec0b500ca502f89c2d9fe35eb4",
+          "sha256": "d85253b7931d945771c6119066cd38fd2c768e9a6f404e6f6ffd173c601218a0",
           "checks": [
             {
               "pointer": "/faultLibrary/counts/total",
@@ -543,11 +543,11 @@
       "scope": "当前API26开关中心与实际UI业务流程",
       "boundary": "仅记录实际API和已执行步骤；不证明API20或独立准确率",
       "status": "verified",
-      "productSourceHash": "2150bb72855d6bb29cc0f3cf8f2d2133bc3d03bdddb1a1282ce072b8459fd4cd",
+      "productSourceHash": "fdc22230a434c0ebb1e73d6e3ebb7962ab32f7f95b8b5899767b72633e2e291c",
       "files": [
         {
-          "path": "build/p3-device-current-source/device-switch.json",
-          "sha256": "c7251fa33e7f9a3102d785e31de4fc49a319cc2c119f0b534a602951abd9cd3b",
+          "path": "build/p5-api26-device/device-switch.json",
+          "sha256": "cdca8f15ef0186f35268eb4bf05971abd3b4c4985f13c9a3e52d66b400994b83",
           "checks": [
             {
               "pointer": "/status",
@@ -570,11 +570,11 @@
       "scope": "当前API20开关中心实际运行",
       "boundary": "仅本次HAP、设备及已执行步骤",
       "status": "verified",
-      "productSourceHash": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
+      "productSourceHash": "fdc22230a434c0ebb1e73d6e3ebb7962ab32f7f95b8b5899767b72633e2e291c",
       "files": [
         {
           "path": "build/p5-api20-device/device-switch.json",
-          "sha256": "717e78b749c40a50633ed7919cb0a1a74114b7faed0f0cd741b5899b65d089af",
+          "sha256": "68170773e80e082a978a194d325aa89cf3457c5e09f0dca0e97e04c116a31529",
           "checks": [
             {
               "pointer": "/status",

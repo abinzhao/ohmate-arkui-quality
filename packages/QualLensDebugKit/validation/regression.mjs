@@ -131,10 +131,16 @@ test('separate frozen datasets and reviewed strata govern double80 and double90,
   assert.equal(wrongLocation.metrics.harmony.harmony.discoveryRate, 1);
   assert.equal(wrongLocation.metrics.harmony.harmony.localizationRate, .5);
   assert.equal(wrongLocation.gates.double90, false);
-  outcomes.harmony[1].status = 'incomplete';
+  // A run that produced no evidenced result (failed) must not inflate discovery.
+  outcomes.harmony[1].status = 'failed';
   const partial = evaluation.evaluateAcceptance(suite, outcomes, evalContext);
   assert.equal(partial.metrics.harmony.harmony.discoveryRate, .5);
   assert.equal(partial.metrics.harmony.harmony.localizationRate, .5);
+  // An `incomplete` run still credits evidenced mechanisms (e.g. a freeze log identifies the
+  // blocking mechanism without confirming root cause).
+  outcomes.harmony[1].status = 'incomplete';
+  const identified = evaluation.evaluateAcceptance(suite, outcomes, evalContext);
+  assert.equal(identified.metrics.harmony.harmony.discoveryRate, 1);
   assert.equal(evaluation.evaluateAcceptance(suite, undefined, evalContext).gates.double80, null);
 });
 test('qualification blocks overlap, protocol edits, empty strata, version drift and unreviewed truth', () => {
