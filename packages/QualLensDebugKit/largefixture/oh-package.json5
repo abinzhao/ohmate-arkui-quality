@@ -1,6 +1,6 @@
 {
   "name": "largefixture",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "QualLens 大型集成验证夹具模块",
   "main": "Index.ets",
   "author": "QualLens",

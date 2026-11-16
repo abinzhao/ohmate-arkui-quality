@@ -1,5 +1,78 @@
 # QualLens 发行说明
 
+## 0.2.1（2026-11-16）
+
+> 渠道：AtomGit Release（未发布公共 npm / 插件市场）。0.2.0 与 0.1.0 的记录保留在本文件末尾。
+
+### 1. 发行物
+
+发行目录 `dist/quallens-0.2.1/` 包含三类产品与校验清单；DSH 插件为独立可选产物，位于 `dist/dsh/`。
+
+| 文件 | 用途 | 字节数 |
+|---|---|---|
+| `quallens-deveco-plugin-0.2.1.zip` | DevEco Studio 插件 | 31,042,583 |
+| `quallens-cli-0.2.1.tgz` | `quallens` 命令 | 29,473,343 |
+| `quallens-debug-kit-0.2.1.har` | Debug byteCodeHar（最低 API20） | 700,697 |
+| `quallens-dsh-plugin-0.2.1.tgz` | DeepSeek Harness 插件（可选，`dist/dsh/`） | 27,665,769 |
+| `SHA256SUMS`、`checksums.json` | 版本与哈希校验 | — |
+
+SHA-256：
+
+- 插件 ZIP `50185e2eeaa152c3cd46e904240a8b03d6eb9e45b6dc0c16db4bafb563c898d3`
+- Debug HAR `f024eda7e1380bd7ec0eeeef935b543a82d3d9f04d155827c043623d9032137d`
+- CLI TGZ `6b29fe3b68cbf3ec6e12e38dbda6dd149bf069bd9de7d7e9844060e0945fe014`
+- DSH TGZ `5dbc7d2d62934e68e36e15263b0b24123e519904b5aa8a7190cc86a24a34c467`
+
+在发行目录执行：
+
+```sh
+shasum -a 256 -c SHA256SUMS
+```
+
+### 2. 本版本变更
+
+- 报告阅读路径：`quallens.report-timeline/1` 把一次运行投影为「扫描范围 → 规则检查 → 发现 → 证据 → 缺口」，IDE 结果页、DSH 卡片与侧栏共享同一投影。
+- 流式渲染节流：IDE 回答按渲染耗时自适应刷新；DSH 面板结果通知按上次重绘耗时合并。
+- 增量与整改：`scan --cache` 文件级复用、`scan --batch` 稳定游标补扫、`quallens.fix-verification/1` 整改回执。
+- 检查范围：默认排除测试与夹具代码，新增 `arkts-contract` 维度。
+- 文档体系：产品级 README、文档索引、故障排查、FAQ、术语表、兼容性矩阵、路线图、选型说明与事实快照；内部文档迁入 `docs/internals/`。
+- 版本身份：根包、8 个子包、Debug Kit、DevEco 插件清单、`CORE_VERSION`、SBOM 与运行时标记统一到 0.2.1。
+
+### 3. 本版本本地验证
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm check` | 通过：8 个包 / 263 份源码导入图、2,189 个跟踪文件、1,778 个文件敏感信息扫描、SBOM 24 个组件、事实快照一致 |
+| `pnpm test:all` | 43 个入口全部通过 |
+| `pnpm build:node` | 成功，重建 Bridge/Core/CLI 资源与 Debug Kit HAR |
+| `pnpm build:dist` | 成功，产出 `dist/quallens-0.2.1/` |
+| `pnpm build:dsh` | 成功，产出 `dist/dsh/quallens-dsh-plugin-0.2.1.tgz` |
+| `shasum -a 256 -c SHA256SUMS` | 三个产物均 OK |
+| `pnpm test:host --live-host --presentation` | EN 405/405、ZH 405/405 通过，宿主截图重采为 0.2.1 |
+
+本版未执行设备、live 模型与 `pnpm check:evidence:strict`。验收矩阵仍绑定 0.2.0 基线（`047836a`），0.2.1 需在下一轮验收重绑；历史证据不随版本自动升级。
+
+### 4. 已知限制
+
+| 项 | 状态 |
+|---|---|
+| 非实现作者独立复核与真实开发曝光 | 未完成；自建冻结集不能替代官方独立评测 |
+| HarmonyOS 6.0.0（API20）设备/模拟器运行 | 未完成；当前真机与模拟器为 API26 |
+| 功耗读数 | 未取得可归因的 bundle 级读数 |
+| FD 申请栈 | 零售机无 `libfdtrack`，保持不完整 |
+| 服务卡片内容渲染 | 真机仍受系统渲染器缺陷影响 |
+| 验收矩阵绑定 | 仍为 0.2.0 基线，0.2.1 源码变化后旧证据显示为历史 |
+| 模型 AI 演示 | 需要用户自备凭据；无凭据时保持规则首选 |
+
+### 5. 相关材料
+
+- 隐私政策：[PRIVACY.md](../../PRIVACY.md)
+- 数据处理声明：[DATA-PROCESSING.md](DATA-PROCESSING.md)
+- 第三方许可：[THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)
+- SBOM：[sbom.json](../../sbom.json)
+- 模型许可：[MODEL-LICENSE.md](MODEL-LICENSE.md)
+- 变更记录：[CHANGELOG.md](../../CHANGELOG.md)
+
 ## 0.2.0（2026-11-13）
 
 > 渠道：本地发行（未发布公共 npm / 插件市场）。上一版 0.1.0 的记录保留在本文件末尾。

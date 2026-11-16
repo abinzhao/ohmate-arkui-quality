@@ -81,7 +81,7 @@ test('test text output presents counts and report without internal process JSON'
   const text = renderText('test run', { status: 'completed', code: 'OK', missing: [], data: {
     reportPath: '.quallens/reports/tests/example.json', report: { execution: { module: 'entry', type: 'instrument' },
       cases: [{ name: 'example', status: 'passed' }] }, steps: [{ stdout: 'internal-log' }]
-  } }, '0.2.0');
+  } }, '0.2.1');
   assert.match(text, /通过 1/);
   assert.match(text, /报告：/);
   assert.ok(!text.includes('internal-log'));
@@ -113,7 +113,7 @@ test('failed test text retains its diagnostic code and reason', async () => {
   const { renderText } = await import('../../cli/src/render.ts');
   const text = renderText('test run', { status: 'failed', code: 'TEST_ARGUMENT', missing: [], data: {
     error: { code: 'TEST_ARGUMENT', message: 'Invalid suite selection' }, data: null
-  } }, '0.2.0');
+  } }, '0.2.1');
   assert.match(text, /TEST_ARGUMENT/); assert.match(text, /Invalid suite selection/);
 });
 test('official failures preserve the case-specific assertion message', () => {

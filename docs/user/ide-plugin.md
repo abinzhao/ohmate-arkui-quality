@@ -1,6 +1,6 @@
 # QualLens IDE 插件使用指南
 
-适用于 DevEco Studio 261.* 和 QualLens 0.2.0。
+适用于 DevEco Studio 261.* 和 QualLens 0.2.1。
 
 ## 目录
 
@@ -22,7 +22,7 @@
 
 1. 打开 DevEco Studio。
 2. 进入 **Settings → Plugins → Install Plugin from Disk**。
-3. 选择发行文件 `quallens-deveco-plugin-0.2.0.zip`。
+3. 选择发行文件 `quallens-deveco-plugin-0.2.1.zip`。
 4. 重启 DevEco Studio。
 5. 打开一个 HarmonyOS 工程，在右侧或底部工具窗口中找到 **QualLens**。
 

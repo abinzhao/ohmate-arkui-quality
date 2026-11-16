@@ -1,6 +1,6 @@
 # QualLens 隐私政策
 
-> 版本：0.2.0 · 生效日期：2026-11-13
+> 版本：0.2.1 · 生效日期：2026-11-16
 > 适用范围：QualLens DevEco Studio 插件、CLI、Hvigor 插件、Debug Kit HAR 和可选 DeepSeek Harness 插件。
 > 本文是发行材料，不替代用户所在组织的合规审查。
 
