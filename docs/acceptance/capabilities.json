@@ -1,7 +1,7 @@
 {
   "schemaVersion": "quallens.capability-matrix/1",
   "assessedAt": "2026-11-16T14:46:39.732288+00:00",
-  "baselineCommit": "874ac2a5d4d32aa443b4ba1cf9f268478ddc955a",
+  "baselineCommit": "7900af792cf6af9a7ea7e5c406e781d6224bfefc",
   "productSource": {
     "sha256": "fdc22230a434c0ebb1e73d6e3ebb7962ab32f7f95b8b5899767b72633e2e291c",
     "files": 1405
@@ -10,17 +10,17 @@
     {
       "id": "plugin",
       "path": "adapters/deveco/build/distributions/quallens-deveco-plugin-0.2.1.zip",
-      "sha256": "2a07a1e8085913d92baa8c80457e614183ee4928bee7d6b3642ad52ae4562fa7"
+      "sha256": "300fdea21046f0a1489d85b760052e554d46e6c3c7b2577e531027fac3000503"
     },
     {
       "id": "har",
       "path": "dist/quallens-0.2.1/quallens-debug-kit-0.2.1.har",
-      "sha256": "cf6011c7c213adb4b0ea597a0b1a1fb09aa4961b5cb4b6580a537cc3d99207b7"
+      "sha256": "2c88f175dcce23759b3072cb74cc8e030d350bc9aa0fc33edeac3a96990f93d6"
     },
     {
       "id": "cli",
       "path": "dist/quallens-0.2.1/quallens-cli-0.2.1.tgz",
-      "sha256": "c20070f471b7f555baf1c98b0e9d17bd98f94e7dbce37f0244858c196212be1b"
+      "sha256": "aab3a7e3c717a09de43afed048192d4236199026f11510b3dbec589543cc6c99"
     },
     {
       "id": "cli-runtime",
