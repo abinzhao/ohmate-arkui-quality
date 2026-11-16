@@ -121,11 +121,11 @@ shasum -a 256 -c SHA256SUMS
 
 | 标准 | 核对入口 |
 |---|---|
-| 质量问题发现率 ≥80% | [独立真值、冻结协议与扫描结果](docs/acceptance/TOPIC-4.md) |
+| 质量问题发现率 ≥80% | [P5 独立准确率](docs/acceptance/P5.md)、[扫描来源](docs/acceptance/P5-arkui.md) |
 | 组件/方法文档与示例无编译问题 | [当前示例编译证据](docs/acceptance/TOPIC-4.md) |
 | 测试开关与 demo | [Debug Kit 与设备业务验证](docs/user/debug-kit-har.md) |
-| 故障模式 ≥50 条、根因正确率 ≥80% | [规则复算与独立故障评测](docs/acceptance/TOPIC-4.md) |
-| HarmonyOS 6.0.0+ | [最低 API20 与运行验证](docs/compatibility.md) |
+| 故障模式 ≥50 条、根因正确率 ≥80% | [P5 故障日志](docs/acceptance/P5-crash.md)、[规则复算](docs/acceptance/TOPIC-4.md) |
+| HarmonyOS 6.0.0+ | [API20 运行记录](docs/acceptance/P4.md)、[兼容性](docs/compatibility.md) |
 
 证据身份和验证范围见[验收标准与证据](docs/acceptance/TOPIC-4.md)。
 

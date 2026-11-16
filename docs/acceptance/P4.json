@@ -184,11 +184,141 @@
       "reportPath": "build/p3-device-current-source/device-switch.json"
     },
     "api20": {
-      "status": "unverified",
-      "reportPath": null,
-      "attempted": "HarmonyOS 6.0.0(20), API20 image 6.0.0.48, memory4GB/storage3GB",
-      "blocker": "SDK emulator host crash before guest startup; no connected API20 target",
-      "priorErrorCode": "00802003"
+      "schemaVersion": 1,
+      "createdAt": "2026-11-16T15:57:02.494Z",
+      "status": "passed",
+      "device": {
+        "name": "QualLensApi20Current",
+        "kind": "emulator",
+        "deviceType": "phone",
+        "model": "emulator",
+        "apiVersion": "20",
+        "osVersion": "emulator 6.0.0.48(SP1DEVC00E47R4P11)"
+      },
+      "hap": {
+        "file": "entry-default-unsigned.hap",
+        "sha256": "5f21a77608db6e835eaa736076302fbd1ab881968decfd94b94abb3a17f8fd24"
+      },
+      "bundle": "io.quallens.quality.validation",
+      "productSource": {
+        "sha256": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
+        "files": 1405
+      },
+      "validationSourceHash": "fe6db100cb2be61ace745503fcaedf291d4a2082cfafc3a7282c91a3636f7790",
+      "reportPath": "build/p5-api20-device/device-switch.json",
+      "scope": "Actual runtime switch-centre verification on the recorded API; no independent accuracy or other-API claim",
+      "steps": [
+        {
+          "id": "launch-and-enable",
+          "status": "passed"
+        },
+        {
+          "id": "scenario-success",
+          "status": "passed",
+          "observed": {
+            "status": "mock · 200"
+          }
+        },
+        {
+          "id": "scenario-empty",
+          "status": "passed",
+          "observed": {
+            "status": ""
+          }
+        },
+        {
+          "id": "scenario-error",
+          "status": "passed",
+          "observed": {
+            "status": "mock · 503"
+          }
+        },
+        {
+          "id": "scenario-timeout",
+          "status": "passed",
+          "observed": {
+            "status": "NETWORK_TIMEOUT"
+          }
+        },
+        {
+          "id": "scenario-stale",
+          "status": "passed",
+          "observed": {
+            "status": "mock · 200 · 已过期，未写缓存"
+          }
+        },
+        {
+          "id": "environment-switch-staging",
+          "status": "passed"
+        },
+        {
+          "id": "environment-switch-test",
+          "status": "passed"
+        },
+        {
+          "id": "next-launch-pending",
+          "status": "passed",
+          "observed": {
+            "pending": "等待下次启动：demo.limit=35",
+            "before": 3,
+            "after": 35
+          }
+        },
+        {
+          "id": "next-launch-restart-applied",
+          "status": "passed",
+          "observed": {
+            "value": 35
+          }
+        },
+        {
+          "id": "logs-pause-resume",
+          "status": "passed"
+        },
+        {
+          "id": "logs-export-picker",
+          "status": "passed"
+        },
+        {
+          "id": "performance-chart",
+          "status": "passed"
+        },
+        {
+          "id": "network-capture-and-har",
+          "status": "passed"
+        },
+        {
+          "id": "issue-export-picker",
+          "status": "passed"
+        },
+        {
+          "id": "issue-import-picker",
+          "status": "passed",
+          "observed": {
+            "note": "system archive picker opened; archive round-trip is covered by the instrument test"
+          }
+        },
+        {
+          "id": "restore-defaults",
+          "status": "passed"
+        }
+      ],
+      "artifacts": [
+        "switch-mock-success.png",
+        "switch-mock-empty.png",
+        "switch-mock-error.png",
+        "switch-mock-timeout.png",
+        "switch-mock-stale.png",
+        "switch-environment-staging.png",
+        "switch-environment-next-launch.png",
+        "switch-next-launch-applied.png",
+        "switch-logs-export.png",
+        "switch-performance-chart.png",
+        "switch-network-har.png",
+        "switch-issue-export.png",
+        "switch-issue-import-picker.png",
+        "switch-restore-defaults.png"
+      ]
     }
   },
   "assessedAt": "2026-11-16T14:46:39.732288+00:00",

@@ -69,8 +69,11 @@ const envelope = outcomeFile && outcomeFile !== '-' && !freeze ? await readJson(
 let exposure = null, exposureError = '';
 try { if (developmentProject) exposure = await readDevelopmentExposure(await fs.realpath(developmentProject)); }
 catch (error) { exposureError = String(error); }
+// `startedAt` bounds stale run artifacts; human extraction happens after each run.
+// Keep the evaluation time separate so a reviewed extraction can be later than the
+// run window without being rejected as future-dated.
 const context = {
-  evaluatedAt: envelope?.startedAt ?? new Date().toISOString(),
+  evaluatedAt: envelope?.finishedAt ?? new Date().toISOString(),
   knowledgeHashes: knowledge.map(item => item.hash), knowledgeUrls: knowledge.flatMap(item => item.url ? [item.url] : []),
   developmentHashes: [...(envelope?.developmentHashes ?? []), ...(exposure?.hashes ?? [])],
   authorIds: [...new Set([...(dataset.authorIds ?? []), ...datasets.flatMap(d => d.authorIds ?? [])])]

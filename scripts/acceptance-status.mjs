@@ -209,7 +209,11 @@ if (path.resolve(process.argv[1] ?? '') === script) {
   const manifest = JSON.parse(readLocal(root, 'docs/acceptance/capabilities.json', 2 * 1024 * 1024));
   const report = inspectMatrix(root, manifest);
   const recordIndex = process.argv.indexOf('--record');
-  report.independent = inspectIndependent(root, recordIndex >= 0 ? process.argv[recordIndex + 1] : undefined, report.productSource.sha256);
+  // When no --record is supplied, prefer the canonical current review packet so that
+  // status/check/gate all reflect the same reviewed evidence. Absent packet stays unverified.
+  const currentRecord = path.join(root, 'build/independent-review/current/reviewer-record.json');
+  const recordFile = recordIndex >= 0 ? process.argv[recordIndex + 1] : (fs.existsSync(currentRecord) ? currentRecord : undefined);
+  report.independent = inspectIndependent(root, recordFile, report.productSource.sha256);
   report.exits.independentRealProject = report.independent.status;
   report.topic4 = inspectTopic4(report, manifest);
   if (report.matrixValid && report.topic4.status === 'passed') report.exits.overall = 'passed';

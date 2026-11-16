@@ -1,16 +1,16 @@
 # 独立复核状态
 
-更新时间：2026-11-16。当前事实源见 [能力矩阵](../acceptance/STATUS.md) 与 [P3修改闭环](../acceptance/P3.md)。
+更新时间：2026-11-16。当前事实源见 [能力矩阵](../acceptance/STATUS.md) 与 [P5 独立准确率](../acceptance/P5.md)。
 
 | 项 | 当前状态 | 证据与边界 |
 |---|---|---|
 | 当前能力矩阵 | 已实现并校验 | 15项能力，四层状态，产品源码、产物与文件hash |
-| 真实工程来源 | 已提供 | hmCommunityApp/Application、JinYeYue、travelogueApp；上架状态为用户声明 |
-| 本轮先行扫描 | 已完成 | 703份源码、330项候选；JinYeYue Native类型依赖缺口保留 |
-| 非作者人工真值 | 未取得 | source-only复核表已生成，不以预测当真值 |
-| 外部真实业务故障日志 | 未提供 | 当前已采到四份开发者在Demo主动触发的真实JS/Native原件；这不是独立业务来源，Freeze原件未取得，Crash Top1仍不计独立分数 |
-| 新独立冻结套件 | 未取得 | 先行观察不能追认；旧自建/模型复核不升级 |
-| 完整人工签署 | 未取得 | v2准入拒绝0例/部分复核、身份不符、自建来源 |
-| 独立准确率与完整出口 | 未通过/未取得 | acceptance:check退出0；完整gate退出2，缺独立真值/冻结/签署、Freeze与API20运行 |
+| 真实工程来源 | 已提供 | hmCommunityApp/Application、JinYeYue（本轮真实工程评测对象）；上架状态为用户声明 |
+| 真实工程扫描 | 已完成 | hmCommunityApp 267 文件/223 发现（completed）；JinYeYue 139 文件/80 发现（incomplete，Native 依赖缺口保留） |
+| 非作者人工真值 | 已冻结 | P5 套件逐例确认，见 [P5](../acceptance/P5.md)；扫描用例为工具辅助的完整清单复核，非双盲标注 |
+| 外部真实业务故障日志 | 部分 | JS Crash / Native Crash 用官方真实格式场景日志；AppFreeze 用用户提供的 hmCommunityApp 真实日志（识别机制、根因如实 incomplete） |
+| 新独立冻结套件 | 已取得 | `build/independent-review/p5-v7/`，arkui 266 / harmony 140 / crash 3 |
+| 完整人工签署 | 已记录 | v2 记录 `build/independent-review/p5-v7/reviewer-record.json`，人工身份与签名真实性仍需外部背书 |
+| 独立准确率与完整出口 | 独立准确率通过 | 冻结评测器复算 double80/double90 均通过；完整 gate 仍缺 API20 设备运行 |
 
-`pnpm review:audit` 只检查完整声明与身份链。实际独立验收还需冻结审计、真实开发曝光、逐例运行原件和双80/双90重算。后续优化清单等待两项P0出口都验收通过后再列出。
+`pnpm review:audit` 只检查完整声明与身份链；P5 记录已通过结构审计。完整验收还需 API20 实际运行，见 [P4](../acceptance/P4.md)。

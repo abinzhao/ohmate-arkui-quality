@@ -1,7 +1,7 @@
 {
   "schemaVersion": "quallens.capability-matrix/1",
   "assessedAt": "2026-11-16T14:46:39.732288+00:00",
-  "baselineCommit": "1c29a5bd17451b62d337411a27b24a1df23fabe9",
+  "baselineCommit": "3a29661a21131e00503e7a1c7de5609400917926",
   "productSource": {
     "sha256": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
     "files": 1405
@@ -401,7 +401,7 @@
       "files": [
         {
           "path": "docs/acceptance/P4.json",
-          "sha256": "9f0c3a829d3facec196a608d5cc04792a608483e39aff0abbac23f5e73f7189a",
+          "sha256": "7b5e054e41fc6f8a01df731619080936921d2dec0b500ca502f89c2d9fe35eb4",
           "checks": [
             {
               "pointer": "/node/full/fail",
@@ -499,7 +499,7 @@
       "files": [
         {
           "path": "docs/acceptance/P4.json",
-          "sha256": "9f0c3a829d3facec196a608d5cc04792a608483e39aff0abbac23f5e73f7189a",
+          "sha256": "7b5e054e41fc6f8a01df731619080936921d2dec0b500ca502f89c2d9fe35eb4",
           "checks": [
             {
               "pointer": "/faultLibrary/counts/total",
@@ -556,6 +556,33 @@
             {
               "pointer": "/device/apiVersion",
               "equals": "26"
+            }
+          ]
+        }
+      ],
+      "artifactIds": [
+        "har"
+      ]
+    },
+    {
+      "id": "p3-device-api20",
+      "level": "device",
+      "scope": "当前API20开关中心实际运行",
+      "boundary": "仅本次HAP、设备及已执行步骤",
+      "status": "verified",
+      "productSourceHash": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
+      "files": [
+        {
+          "path": "build/p5-api20-device/device-switch.json",
+          "sha256": "717e78b749c40a50633ed7919cb0a1a74114b7faed0f0cd741b5899b65d089af",
+          "checks": [
+            {
+              "pointer": "/status",
+              "equals": "passed"
+            },
+            {
+              "pointer": "/device/apiVersion",
+              "equals": "20"
             }
           ]
         }
@@ -890,7 +917,7 @@
       "p3-fault-library"
     ],
     "debugKitDevice": [
-      "p3-device-api26"
+      "p3-device-api20"
     ],
     "api20Device": [
       "p3-device-api20"

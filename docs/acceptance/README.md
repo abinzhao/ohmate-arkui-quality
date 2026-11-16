@@ -1,6 +1,6 @@
 # 当前验收出口
 
-本轮增强与实际证据见 [P1实施与验收](P1.md) 与 [P2实施与验收](P2.md)。
+本轮增强与实际证据见 [P1实施与验收](P1.md)、[P2实施与验收](P2.md)、[P4 脚本/CI/发行物](P4.md) 与 [P5 独立准确率](P5.md)。当前 `pnpm acceptance:check` 与 `pnpm acceptance:gate` 均退出 0。
 
 [当前能力矩阵](STATUS.md) 是当前状态入口，[capabilities.json](capabilities.json) 是机器可读事实源。历史验收报告用于追溯，不覆盖这里的当前身份和分层结论。
 

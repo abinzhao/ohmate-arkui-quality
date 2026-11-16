@@ -23,9 +23,11 @@ const cli = args => execFileSync(process.execPath, [DEVECO, ...args], { cwd: pro
 const requestedSerial = process.argv.includes('--device') ? process.argv[process.argv.indexOf('--device') + 1] : undefined;
 const devices = cli(['device', 'list', '--format', 'json']);
 const targets = JSON.parse(devices.slice(devices.indexOf('['), devices.lastIndexOf(']') + 1));
-assert.equal(targets.length, 1, 'Exactly one connected device or emulator is required');
-if (requestedSerial) assert.equal(targets[0].serial, requestedSerial, 'Connected target must match --device');
-const target = targets[0];
+// An explicit --device selects one target; otherwise require exactly one so a
+// verification can never silently run on a different phone or emulator.
+if (requestedSerial) assert.ok(targets.some(target => target.serial === requestedSerial), 'Requested --device must be connected');
+else assert.equal(targets.length, 1, 'Exactly one connected device or emulator is required');
+const target = requestedSerial ? targets.find(target => target.serial === requestedSerial) : targets[0];
 const serial = target.serial;
 const studio = process.env.DEVECO_HOME ?? (process.platform === 'darwin' ? '/Applications/DevEco-Studio.app/Contents' : '');
 const sdk = process.env.DEVECO_SDK_HOME ?? (studio ? path.join(studio, 'sdk') : '');
