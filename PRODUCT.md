@@ -1,7 +1,7 @@
 # 产品上下文
 
 ## Name（产品名称）
-QualLens / OHMate
+QualLens（质镜）。OHMate 为早期名称，仅保留在历史目录与文档中，不作为当前产品名。
 
 ## Description（产品描述）
 面向 HarmonyOS 开发者的本地开发辅助工具，提供代码质量、故障分析、组件资料、运行调试与上架预检。

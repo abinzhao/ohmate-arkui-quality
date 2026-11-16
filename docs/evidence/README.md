@@ -9,13 +9,18 @@
 | 证据 | 位置 | 说明 |
 |---|---|---|
 | 宿主 UI 文本与 JSON | `packages/QualLensDebugKit/validation/evidence/host-ui/` | 流式、审批、取消、结果替换、工具页与 presentation 矩阵文本/JSON |
-| 宿主截图 | `docs/evidence/host/` | 2026-11-09 QualLens 插件包的首页、设置、工具、历史与浅色/高对比度截图 |
+| 宿主截图 | `docs/evidence/host/` | 2026-11-16 当前源码构建的 0.2.0 插件包，EN/ZH 首页、设置、工具与历史截图 |
 | 宿主验收清单 | `packages/QualLensDebugKit/validation/evidence/host-acceptance.json` | 当前三件套哈希与 presentation 状态 |
 | 设备/宿主验证脚本 | `packages/QualLensDebugKit/validation/` | 可复跑的设备、宿主、发行和评测入口 |
 
 ## 2. 截图说明
 
-2026-11-09 的截图是历史视觉样本；2026-11-10 当前最终包 `16723cf3…` 的 EN/ZH 各 405/405 结果已写入 `host-ui/presentation-*.json`，并带当前包哈希和 `current-package-rerun` 证明，`presentation-matrix` 为 verified。矩阵截图体积较大，保留在隔离宿主输出目录；真机截图仍需在 API26 设备上重新采集，现有历史设备截图包含旧品牌，已移除。
+`docs/evidence/host/` 的界面截图由 `pnpm test:host --live-host --presentation` 在隔离的 DevEco Studio 261 中直接截取，2026-11-16 基于当前源码重新构建的 0.2.0 插件包采集；英文与中文宿主各 405/405 页面与布局组合通过。
+
+- 英文：`light-1.0-460-home.png`、`dark-1.0-260-home.png`、`dark-1.0-460-settings-0.png`、`dark-1.0-460-tools-0.png`、`dark-1.5-920-history.png`
+- 中文：以上文件名加 `zh-` 前缀
+
+文件名格式为 `{主题}-{字号}-{内容宽度}-{页面}.png`。截图只证明当时可见的 UI 状态，不证明物理输入、读屏或设备表现；完整矩阵留在隔离宿主输出目录，不进入 Git。真机截图需在设备上重新采集，含旧品牌的历史设备截图已移除。
 
 ## 3. 仓库外原始证据
 

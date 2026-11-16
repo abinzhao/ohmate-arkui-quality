@@ -17,10 +17,12 @@
   },
   "scripts": {
     "preflight": "node scripts/node-version.mjs",
-    "check": "pnpm preflight && tsc --noEmit && pnpm check:dsh-client && node scripts/check-boundaries.mjs && node scripts/check-repository.mjs && node scripts/check-secrets.mjs && node scripts/check-licenses.mjs",
+    "check": "pnpm preflight && tsc --noEmit && pnpm check:dsh-client && node scripts/check-boundaries.mjs && node scripts/check-repository.mjs && node scripts/check-secrets.mjs && node scripts/check-licenses.mjs && node scripts/docs-facts.mjs --check",
     "check:repo": "pnpm preflight && node scripts/check-repository.mjs",
     "check:secrets": "pnpm preflight && node scripts/check-secrets.mjs",
     "check:licenses": "pnpm preflight && node scripts/check-licenses.mjs",
+    "docs:facts": "pnpm preflight && node scripts/docs-facts.mjs",
+    "docs:facts:check": "pnpm preflight && node scripts/docs-facts.mjs --check",
     "benchmark:runtime": "pnpm preflight && node scripts/benchmark-runtime.mjs",
     "large:generate": "pnpm preflight && node scripts/generate-large-fixture.mjs",
     "benchmark:large": "pnpm preflight && node scripts/benchmark-large.mjs",

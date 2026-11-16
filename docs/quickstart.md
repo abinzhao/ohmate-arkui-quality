@@ -118,4 +118,4 @@ node packages/QualLensDebugKit/validation/device-switch.mjs \
 - HarmonyOS 6.0.0（API20）设备/模拟器运行。
 - 可归因功耗读数、FD 申请栈、服务卡片系统渲染。
 
-这些项目不能由本快速路径替代；详见 [验收报告](../QualLens验收报告.md) 和 [发行说明](legal/RELEASE-NOTES.md)。
+这些项目不能由本快速路径替代；详见[验收报告](internals/acceptance-report.md)和[发行说明](legal/RELEASE-NOTES.md)。

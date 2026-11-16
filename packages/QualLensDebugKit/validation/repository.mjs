@@ -7,7 +7,8 @@ import { pathToFileURL } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
 
 const { listCleanTargets, cleanRepository } = await import(pathToFileURL(path.resolve('scripts/clean.mjs')).href);
-const productDocuments = ['QualLens技术方案.md', 'QualLens里程碑计划.md', 'QualLens产品设计.md', 'QualLens验收报告.md'];
+const productDocuments = ['docs/internals/technical-design.md', 'docs/internals/milestones.md',
+  'docs/internals/product-design.md', 'docs/internals/acceptance-report.md'];
 test('clean preserves unstaged product plans and can retain delivery artifacts', async () => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-clean-'));
   try {
@@ -16,11 +17,13 @@ test('clean preserves unstaged product plans and can retain delivery artifacts',
     const ideState = 'packages/QualLensDebugKit/.idea/workspace.xml';
     await fs.mkdir(path.dirname(path.join(temp, ideState)), { recursive: true });
     await fs.writeFile(path.join(temp, ideState), '<project>original IDE settings</project>');
-    for (const name of productDocuments)
+    for (const name of productDocuments) {
+      await fs.mkdir(path.dirname(path.join(temp, name)), { recursive: true });
       await fs.writeFile(path.join(temp, name), '# Product document\n');
+    }
     const targets = await listCleanTargets(temp, { dist: false });
-    assert.ok(!targets.includes('QualLens技术方案.md'), 'technical design is permanent source');
-    assert.ok(!targets.includes('QualLens里程碑计划.md'), 'milestones are permanent source');
+    assert.ok(!targets.includes('docs/internals/technical-design.md'), 'technical design is permanent source');
+    assert.ok(!targets.includes('docs/internals/milestones.md'), 'milestones are permanent source');
     for (const name of productDocuments) assert.ok(!targets.includes(name), `${name} is permanent documentation`);
     assert.ok(!targets.includes('dist'));
     await cleanRepository(temp, { dist: false });
@@ -35,6 +38,7 @@ test('clean preserves new documentation; repository check rejects broken and esc
   try {
     execFileSync('git', ['init', '-q', temp]);
     for (const name of ['docs', 'scripts', 'build']) await fs.mkdir(path.join(temp, name));
+    await fs.mkdir(path.join(temp, 'docs/internals'), { recursive: true });
     await fs.writeFile(path.join(temp, 'package.json'), '{"scripts":{}}');
     await fs.writeFile(path.join(temp, 'CONTRIBUTING.md'), '# Contributing\n');
     for (const name of productDocuments)
@@ -49,11 +53,12 @@ test('clean preserves new documentation; repository check rejects broken and esc
     const check = () => spawnSync(process.execPath, [path.join(temp, 'scripts/check-repository.mjs')], { encoding: 'utf8' });
     assert.equal(check().status, 0);
     for (const name of productDocuments) {
-      await fs.rename(path.join(temp, name), path.join(temp, 'design.tmp'));
+      const backup = `${name}.tmp`;
+      await fs.rename(path.join(temp, name), path.join(temp, backup));
       const missingDesign = check();
       assert.notEqual(missingDesign.status, 0);
       assert.match(missingDesign.stderr, /缺少正式文档/);
-      await fs.rename(path.join(temp, 'design.tmp'), path.join(temp, name));
+      await fs.rename(path.join(temp, backup), path.join(temp, name));
     }
     await fs.writeFile(path.join(temp, 'docs/guide.md'), '[Missing](missing.md)\n');
     const broken = check();

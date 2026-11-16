@@ -28,8 +28,7 @@ export async function listCleanTargets(root, { dependencies = false, dist = true
     'adapters/deveco/src/test']) await add(name);
   for (const entry of await fs.readdir(root, { withFileTypes: true }))
     if (entry.isFile() && /\.(?:md|har|hap|hsp|app|abc|zip|tgz|tar|gz|log|sarif|junit\.xml|rawheap|heapsnapshot|htrace|cpuprofile|class)$/.test(entry.name) &&
-      !['AGENTS.md', 'README.md', 'CONTRIBUTING.md', 'QualLens技术方案.md', 'QualLens里程碑计划.md', 'QualLens产品设计.md', 'QualLens验收报告.md',
-        'LICENSE.md', 'NOTICE.md'].includes(entry.name))
+      !['AGENTS.md', 'README.md', 'CONTRIBUTING.md', 'LICENSE.md', 'NOTICE.md'].includes(entry.name))
       await add(entry.name);
   const scripts = (await fs.readdir(path.join(root, 'scripts'))).map(name => `scripts/${name}`);
   const ignored = spawnSync('git', ['check-ignore', '--no-index', '-z', '--stdin'], {

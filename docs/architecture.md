@@ -1,6 +1,6 @@
 # QualLens 代码结构说明
 
-本文面向评审者和新贡献者，说明仓库边界、模块职责、依赖方向、任务数据流和验证分层。产品行为以 [产品设计](../QualLens产品设计.md) 为准，实现约束以 [技术方案](../QualLens技术方案.md) 和根 [AGENTS.md](../AGENTS.md) 为准。
+本文面向评审者和新贡献者，说明仓库边界、模块职责、依赖方向、任务数据流和验证分层。产品行为以[产品设计](internals/product-design.md)为准，实现约束以[技术方案](internals/technical-design.md)和根 [AGENTS.md](../AGENTS.md) 为准。
 
 ## 1. 仓库定位
 

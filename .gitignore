@@ -78,6 +78,7 @@ packages/QualLensDebugKit/validation/acceptance/dataset/report.md
 !/scripts/check-evidence.mjs
 !/scripts/check-secrets.mjs
 !/scripts/check-licenses.mjs
+!/scripts/docs-facts.mjs
 !/scripts/test-all.mjs
 !/scripts/benchmark-runtime.mjs
 !/scripts/generate-large-fixture.mjs

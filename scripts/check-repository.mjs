@@ -4,7 +4,8 @@ import { execFileSync, spawnSync } from 'node:child_process';
 
 const root = path.resolve(import.meta.dirname, '..');
 const errors = [];
-for (const name of ['README.md', 'QualLens技术方案.md', 'QualLens里程碑计划.md', 'QualLens产品设计.md', 'QualLens验收报告.md']) {
+for (const name of ['README.md', 'docs/internals/technical-design.md', 'docs/internals/milestones.md',
+  'docs/internals/product-design.md', 'docs/internals/acceptance-report.md']) {
   const stat = await fs.lstat(path.join(root, name)).catch(error => {
     if (error.code === 'ENOENT') return undefined;
     throw error;

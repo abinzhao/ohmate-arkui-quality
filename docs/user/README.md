@@ -18,6 +18,8 @@ QualLens（质镜）0.2.0 面向 HarmonyOS 开发者提供三个默认产物，�
 - 需要在应用运行过程中查看真实请求、日志、存储、Web 页面或性能数据：接入 **Debug Kit HAR**。
 - 默认三个产物可以独立使用，也可以组合使用；DSH 插件复用同一 CLI 运行资源。IDE 插件的工程接入流程可以帮助添加 Debug Kit 依赖。
 - 评审者先看 [10 分钟快速路径](../quickstart.md)；隐私和数据处理见 [PRIVACY.md](../../PRIVACY.md) 与 [数据处理声明](../legal/DATA-PROCESSING.md)。
+- 遇到报错、`incomplete` 或构建阻断，先看[故障排查](../troubleshooting.md)。
+- 想了解与 IDE 内置检查的分工、支持范围或术语，见[为什么选择 QualLens](../why-quallens.md)、[兼容性矩阵](../compatibility.md)与[术语表](../glossary.md)。
 
 ## 安装前准备
 
@@ -54,4 +56,4 @@ QualLens 默认在本机处理工程源码、日志和知识资料。模型为�
 
 ## 维护与验证
 
-仓库根目录的 [README](../../README.md) 保留安装、构建、验证、FAQ 和贡献说明；本目录只面向最终用户，不包含内部测试或开发流程。
+仓库根目录的 [README](../../README.md) 提供产品定位、快速开始与文档地图；本目录只面向最终用户，不包含内部测试或开发流程。事实类数字统一见[事实快照](../_generated/facts.md)。

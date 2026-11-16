@@ -1,0 +1,96 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+
+const root = path.resolve(import.meta.dirname, '..');
+const checkOnly = process.argv.includes('--check');
+
+async function read(relative) {
+  return fs.readFile(path.join(root, relative), 'utf8');
+}
+
+function block(source, marker) {
+  const start = source.indexOf(marker);
+  if (start < 0) throw Error(`未找到标记：${marker}`);
+  const end = source.indexOf('\n];', start);
+  if (end < 0) throw Error(`未找到块结束：${marker}`);
+  return source.slice(start, end);
+}
+
+function countRows(text, pattern) {
+  return [...text.matchAll(pattern)].length;
+}
+
+const metadata = JSON.parse(await read('package.json'));
+const qualityAnalysis = await read('packages/core/src/quality-analysis.ts');
+const faultStatic = await read('packages/core/src/fault-static-rules.ts');
+const faultRules = await read('packages/core/src/fault-rules.ts');
+const argumentsSource = await read('packages/cli/src/arguments.ts');
+const appgalleryRules = await read('packages/core/src/appgallery/appgallery-rules.ts');
+const knowledge = JSON.parse(await read('packages/core/resources/knowledge/manifest.json'));
+
+const dimensions = countRows(block(qualityAnalysis, 'const titles'), /\['[a-z][a-z0-9-]+',\s*'[^']+',\s*'[^']+'\]/g);
+const staticRules = countRows(block(faultStatic, 'const rows'), /^\s*\['[A-Z][A-Z0-9-]+',/gm);
+const governCommands = countRows(argumentsSource, /^\s*'govern [a-z-]+':/gm);
+const appgalleryItems = countRows(block(appgalleryRules, 'const groups'), /^\s*\['AG-[A-Z0-9-]+',/gm);
+const faultVersion = /FAULT_RULE_VERSION = '([^']+)'/.exec(faultRules)?.[1];
+const appgalleryVersion = /APPGALLERY_RULE_VERSION = '([^']+)'/.exec(appgalleryRules)?.[1];
+if (!faultVersion || !appgalleryVersion) throw Error('规则版本标记缺失');
+if (!dimensions || !staticRules || !governCommands || !appgalleryItems) throw Error('统计结果为零，请检查解析标记');
+
+const facts = {
+  version: metadata.version,
+  qualityDimensions: dimensions,
+  staticRules,
+  faultRuleVersion: faultVersion,
+  governanceCommands: governCommands,
+  appgalleryItems,
+  appgalleryVersion,
+  knowledge: {
+    documents: knowledge.documents,
+    sources: knowledge.sources,
+    skills: knowledge.skills,
+    textBytes: knowledge.textBytes
+  }
+};
+
+const rows = [
+  ['产品版本', facts.version, 'package.json'],
+  ['静态检查维度', String(facts.qualityDimensions), 'packages/core/src/quality-analysis.ts'],
+  ['静态规则', String(facts.staticRules), 'packages/core/src/fault-static-rules.ts'],
+  ['故障规则库版本', facts.faultRuleVersion, 'packages/core/src/fault-rules.ts'],
+  ['质量治理命令', String(facts.governanceCommands), 'packages/cli/src/arguments.ts'],
+  ['AppGallery 规则条目', String(facts.appgalleryItems), 'packages/core/src/appgallery/appgallery-rules.ts'],
+  ['AppGallery 规则版本', facts.appgalleryVersion, 'packages/core/src/appgallery/appgallery-rules.ts'],
+  ['离线知识文档', String(facts.knowledge.documents), 'packages/core/resources/knowledge/manifest.json'],
+  ['离线知识来源', String(facts.knowledge.sources), 'packages/core/resources/knowledge/manifest.json'],
+  ['离线知识技能包', String(facts.knowledge.skills), 'packages/core/resources/knowledge/manifest.json']
+];
+
+const markdown = [
+  '<!-- 由 scripts/docs-facts.mjs 生成，请勿手工编辑；更新：pnpm docs:facts -->',
+  '',
+  '# 事实快照',
+  '',
+  'README、用户文档与发行说明中的可量化描述以本表为准，不再各自手写。',
+  '故障规则库的运行时条目总数由 `quallens rules catalog` 输出，随规则增删变化，不在文档中固定。',
+  '',
+  '| 事实 | 值 | 来源 |',
+  '|---|---|---|',
+  ...rows.map(([name, value, source]) => `| ${name} | ${value} | \`${source}\` |`),
+  ''
+].join('\n');
+
+const target = path.join(root, 'docs/_generated/facts.md');
+const previous = await fs.readFile(target, 'utf8').catch(() => undefined);
+if (checkOnly) {
+  if (previous !== markdown) {
+    console.error('事实快照已过期，请运行 pnpm docs:facts 后提交 docs/_generated/facts.md');
+    process.exitCode = 1;
+  } else {
+    console.log('事实快照一致：docs/_generated/facts.md');
+  }
+} else {
+  await fs.mkdir(path.dirname(target), { recursive: true });
+  await fs.writeFile(target, markdown);
+  console.log(`事实快照已写入 docs/_generated/facts.md（${rows.length} 项）`);
+}
