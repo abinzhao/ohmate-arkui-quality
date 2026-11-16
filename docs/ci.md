@@ -5,9 +5,9 @@ AtomGit 使用 `.gitcode/workflows/ci.yml`，GitHub 镜像使用 `.github/workfl
 ## 开通 AtomGit Actions
 
 1. 先确认已取得代码化流水线准入。[官方快速开始](https://docs.atomgit.com/docs/help/home/org_project/pipeline/quick-start/)目前列明需申请内测名额；仓库没有流水线入口时，请通过AtomGit客服申请或确认。
-2. 在仓库“流水线 / Actions”页查看推送后的 `QualLens SDK CI`。本流程使用官方Ubuntu Runner和Node22容器，不要求自托管Runner。
-3. 若需要远端真实SDK验证，从华为[命令行工具下载入口](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/ide-commandline-get)取得Linux Command Line Tools 26.0.0+ ZIP下载地址及完整性SHA-256。归档须包含API26的OpenHarmony/HMS ETS SDK和ETS解析器。无SDK时可先运行portable检查。
-4. 在项目设置的Actions变量/密钥配置中设置 `DEVECO_CI_SDK_URL`、`DEVECO_CI_SDK_SHA256`。公开稳定的官方地址可用变量；含授权参数的地址必须用同名密钥。SHA-256使用变量，不能把访问凭据写入仓库。
+2. 在仓库“流水线 / Actions”页查看推送后的 `QualLens CI`。本流程使用官方默认Ubuntu Runner、`checkout` 与 `setup-node`，不要求自托管Runner或SDK下载配置。
+3. 默认直接运行portable检查。有真实API26 SDK的运行环境可设置 `DEVECO_SDK_HOME` 并执行共享验证脚本；SDK缺失不会阻断CI。
+4. GitHub镜像保留可选SDK下载步骤：从华为[命令行工具下载入口](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/ide-commandline-get)取得Linux Command Line Tools 26.0.0+ ZIP及SHA-256，归档须包含API26的OpenHarmony/HMS ETS SDK和ETS解析器。在Actions设置中配置 `DEVECO_CI_SDK_URL`、`DEVECO_CI_SDK_SHA256`；含授权参数的地址必须用密钥，SHA-256使用变量。不配置时走portable。
 5. 推送master或在流水线页手动运行，确认实际运行commit与最终状态。有SDK时检查17/17和完整SDK入口；无SDK时应看到16通过、1跳过，以及31入口通过、13个SDK入口跳过。后者不是完整SDK验收。
 
 Runner及工作流规则见[平台总览](https://docs.atomgit.com/docs/help/home/org_project/pipeline/overview/)与[自托管Runner文档](https://docs.atomgit.com/docs/help/home/org_project/pipeline/runner-management/using-self-hosted-runners/)。平台准入和实际运行未确认前，不能声称远端已经绿灯。

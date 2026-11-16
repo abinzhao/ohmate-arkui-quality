@@ -1,7 +1,7 @@
 {
   "schemaVersion": "quallens.acceptance-remediation/1",
   "version": "0.2.1",
-  "baselineCommit": "f24e56d646a37728f32a7898666ecce36d12fa4b",
+  "baselineCommit": "3f5d2b48ba091d47441fa2a91a1a95d281d2ac77",
   "realProjects": {
     "summaryPath": "build/p3-real-projects-final/summary.json",
     "productSource": {
@@ -192,7 +192,7 @@
     }
   },
   "assessedAt": "2026-11-16T14:46:39.732288+00:00",
-  "sourceState": "working-tree-pre-commit",
+  "sourceState": "committed-product-source",
   "productSource": {
     "sha256": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
     "files": 1405
@@ -352,5 +352,19 @@
     ],
     "boundary": "Actual locally rebuilt artifacts; receipt used by CI to reject stale source/package identity"
   },
-  "carryForwardBoundary": "realProjects and deviceRuntime retain P3 original source identity; they were not rerun after fault-rule content changed. Never rebind them to this source hash."
+  "carryForwardBoundary": "realProjects and deviceRuntime retain P3 original source identity; they were not rerun after fault-rule content changed. Never rebind them to this source hash.",
+  "gitDelivery": {
+    "sourceCommit": "3f5d2b48ba091d47441fa2a91a1a95d281d2ac77",
+    "branch": "master",
+    "remoteRefMatches": true,
+    "verifiedAt": "2026-11-16T14:50:41.379571+00:00"
+  },
+  "remoteCI": {
+    "status": "failed-before-jobs",
+    "workflowCount": 1,
+    "runCount": 1,
+    "observedSourceCommit": "3f5d2b48ba091d47441fa2a91a1a95d281d2ac77",
+    "boundary": "First pushed workflow was registered but failed immediately with zero Jobs. Anonymous APIs expose no reason; minimal official workflow is being verified next.",
+    "runId": "b74326e81704430b9e5fdc9c686ee7a5"
+  }
 }
