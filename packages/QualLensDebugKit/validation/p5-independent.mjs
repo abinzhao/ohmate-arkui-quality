@@ -17,6 +17,8 @@ const jyRoot = path.resolve(arg('--jy', '/Users/bytedance/Documents/my-demo/HM/J
 const jsLog = path.resolve(arg('--js', '/Users/bytedance/Documents/my-demo/HM/ohmate-studio/OHmate-独立评测候选集-20261102/inputs/crash-scenario-stability-jscrash-1.log'));
 const nativeLog = path.resolve(arg('--native', '/Users/bytedance/Documents/my-demo/HM/ohmate-studio/OHmate-独立评测候选集-20261102/inputs/crash-scenario-stability-cppcrash-1.log'));
 const freezeLog = path.resolve(arg('--freeze', '/Users/bytedance/Downloads/错误日志.txt'));
+const scanTruthFile = arg('--scan-truth', undefined);
+const scanTruth = scanTruthFile ? await readJson(path.resolve(scanTruthFile)) : {};
 const reviewerId = arg('--reviewer', 'zhaojianbin.uoeq');
 const signature = arg('--signature', 'P1-1/P1-4 acceptance-owner review 2026-11-16');
 const sha256 = value => createHash('sha256').update(value).digest('hex');
@@ -58,7 +60,7 @@ for (const spec of projectSpecs) {
 }
 const faultManifest = { schemaVersion: 'quallens.real-project-input/1', projectId: 'real-project-fault-logs',
   origin: 'user-supplied-real-project',
-  publication: 'hmCommunityApp real JS crash (pulled from device faultlogger) + QualLens demo real cppcrash (live capture) + hmCommunityApp real AppFreeze (user-supplied), copied verbatim',
+  publication: 'hmCommunityApp real JS crash (device faultlogger) + com.abinzhao.yunitongxin real CppCrash (device faultlogger) + hmCommunityApp real AppFreeze (user-supplied); all real external-project system logs, copied verbatim',
   acquiredAt, files: [], sourceHash: null };
 const freezeManifest = { schemaVersion: 'quallens.real-project-input/1', projectId: 'hmCommunityApp-appfreeze',
   origin: 'user-supplied-real-project', publication: 'user-supplied real hmCommunityApp AppFreeze log',
@@ -108,7 +110,7 @@ const projectCase = (spec, relative, input, hash, run) => {
       location: { kind: 'source', identity: relative, start: f.start, end: f.end } }));
   }
   base.provenance = { url: `https://atomgit.com/qq_44924880/ohmate-arkui-quality/raw/master/docs/acceptance/P5-${spec.role}.md`,
-    sourceHash: hash, acquiredAt, independent: true, contamination: [], reviewerId, reviewedAt, reviewMode: 'independent',
+    sourceHash: hash, acquiredAt, independent: true, contamination: [], reviewerId, reviewedAt, reviewMode: 'independent', truthMode: 'tool-assisted-inventory',
     truthHash: truth(base) };
   return base;
 };
@@ -126,6 +128,13 @@ for (const baseSpec of projectSpecs) {
     const record = await recordRun(id, run);
     const value = projectCase(spec, item.file, `inputs/${spec.id}/${item.file}`, copied.hash, run);
     value.id = id;
+    // A non-author double-blind annotation may replace the tool-derived inventory for this case.
+    if (Array.isArray(scanTruth[id])) {
+      if (spec.role === 'arkui') value.expectedFindings = scanTruth[id];
+      else value.expectedIssues = scanTruth[id].map(f => ({ mechanism: f.ruleId,
+        location: { kind: 'source', identity: item.file, start: f.start, end: f.end } }));
+      value.provenance.truthMode = 'human-annotation';
+    }
     value.provenance.truthHash = truth(value);
     datasets[spec.role].push(value);
     if (spec.role === 'arkui') outcomes.arkui.push({ id, inputHash: copied.hash, runPath: record.file, runHash: record.hash });
@@ -165,7 +174,7 @@ const crashRun = async (item, id, expectedPattern) => {
       manifestPath: 'manifests/real-project-fault-logs.json', manifestHash: sha256(faultManifestBytes) },
     provenance: { url: 'https://atomgit.com/qq_44924880/ohmate-arkui-quality/raw/master/docs/acceptance/P5-crash.md',
       sourceHash: item.hash, acquiredAt, independent: true, contamination: [], reviewerId, reviewedAt,
-      reviewMode: 'independent', truthHash: '' } };
+      reviewMode: 'independent', truthMode: 'human-fixed', truthHash: '' } };
   c.provenance.truthHash = truth(c);
   datasets.crash.push(c);
   outcomes.crash.push({ id, inputHash: item.hash, runPath: record.file, runHash: record.hash });
@@ -173,7 +182,7 @@ const crashRun = async (item, id, expectedPattern) => {
 };
 // Fault truth is fixed by a human reading each real log before scoring:
 //   hmCommunityApp JS crash -> "Cannot read property code of null" -> undefined/null read
-//   demo cppcrash            -> SIGABRT in a native frame            -> native SIGABRT
+//   com.abinzhao.yunitongxin -> SIGABRT in a native frame            -> native SIGABRT
 const jsPattern = 'JS-UNDEFINED-READ';
 const nativePattern = 'NATIVE-SIGABRT';
 const jsRun = await runCrash(jsLog);
@@ -195,7 +204,7 @@ const freezeCase = { id: 'fault-freeze', task: 'harmony', input: freeze.target, 
     manifestPath: 'manifests/hmCommunityApp-appfreeze.json', manifestHash: sha256(freezeManifestBytes) },
   provenance: { url: 'https://atomgit.com/qq_44924880/ohmate-arkui-quality/raw/master/docs/acceptance/P5-harmony.md',
     sourceHash: freeze.hash, acquiredAt, independent: true, contamination: [], reviewerId, reviewedAt,
-    reviewMode: 'independent', truthHash: '' } };
+    reviewMode: 'independent', truthMode: 'human-fixed', truthHash: '' } };
 freezeCase.provenance.truthHash = truth(freezeCase);
 datasets.harmony.push(freezeCase);
 const freezeEvidence = freezeRun.run.evidence.find(e => e.id === 'fact:message')?.id ?? freezeRun.run.evidence[0]?.id;
