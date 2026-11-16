@@ -123,6 +123,8 @@ quallens analyze --kind diagnostics --input "/path/to/log.txt"
 quallens analyze --kind build --input "/path/to/build.log"
 ```
 
+故障日志的文件/stdin 输入上限为 2 MiB，与 Core 的日志边界一致；`diagnostics` 和 `build` 文本仍为 32 KB。普通 Agent 的诊断文本预算仍为 32 KB，CLI 的大日志入口不会放宽 Agent 上下文。输入相对路径以命令工作目录为准；同时指定其他 `--project` 时建议使用绝对日志路径。`--no-model` 保持本地确定性分析，不读取模型凭据。
+
 Crash 结果包含日志事实、可能机制、八字段复现报告和证据缺口。`--no-model` 只使用确定性规则。
 
 ### 5.4 统一诊断

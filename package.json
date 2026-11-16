@@ -57,6 +57,7 @@
     "build:dsh": "pnpm build:node && node scripts/build-dsh.mjs",
     "test:dsh": "pnpm preflight && node packages/QualLensDebugKit/validation/run.mjs dsh-plugin.mjs",
     "acceptance:status": "pnpm preflight && node scripts/acceptance-status.mjs",
+    "acceptance:refresh": "pnpm preflight && node scripts/acceptance-refresh.mjs",
     "acceptance:check": "pnpm preflight && node scripts/acceptance-status.mjs",
     "acceptance:gate": "pnpm preflight && node scripts/acceptance-status.mjs --require-complete",
     "evaluation:observe": "pnpm preflight && node packages/QualLensDebugKit/validation/run.mjs real-projects.mjs --observe",

@@ -236,7 +236,13 @@ test('CLI stdin logs retain caller provenance, input bounds and deterministic mi
     const result = await env.command(['analyze', '--input', '-', '--kind', 'diagnostics', '--format', 'json'], text);
     assert.equal(result.code, 0);
     assert.ok(result.value.data.evidence.some(e => e.source === 'external-input' && e.contentHash === contentHash(text)));
-    const huge = await env.command(['analyze', '--input', '-', '--format', 'json'], 'x'.repeat(33000));
+    const largeCrash = await env.command(['analyze', '--input', '-', '--no-model', '--format', 'json'],
+      'Reason: TypeError\nError message: Cannot read property name of undefined\nStacktrace:\n at render (page.ets:12:1)\n' + '\n'.repeat(50000));
+    assert.notEqual(largeCrash.value.code, 'CLI_INPUT_LIMIT', 'normal system crash logs may exceed composer budgets');
+    assert.ok([0, 2].includes(largeCrash.code));
+    const oversizedCrash = await env.command(['analyze', '--input', '-', '--no-model', '--format', 'json'], 'x'.repeat(2 * 1024 * 1024 + 1));
+    assert.equal(oversizedCrash.value.code, 'CLI_INPUT_LIMIT');
+    const huge = await env.command(['analyze', '--input', '-', '--kind', 'diagnostics', '--format', 'json'], 'x'.repeat(33000));
     assert.equal(huge.code, 1); assert.equal(huge.value.code, 'CLI_INPUT_LIMIT');
     const invalid = await env.command(['analyze', '--input', '-', '--format', 'json'], Buffer.from([0xff]));
     assert.equal(invalid.value.code, 'CLI_INPUT_UTF8');

@@ -38,6 +38,16 @@ QualLens 补的是这三段连续性，而不是替换 IDE：
 
 ## 快速开始
 
+源码评审可先执行以下无设备验证，环境为 Node.js 22+、pnpm 8.15.9；默认 `pnpm test` 的 ETS 检测用例还需要真实 DevEco 解析器和 SDK：
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm check
+pnpm test
+```
+
+完整回归使用 `pnpm test:all`。其中 ETS/SDK 集成用例需要本机 DevEco 工具链；无 SDK 的 CI 使用 `pnpm run test:all --portable`，明确列出未执行的集成入口。详见[10 分钟评审路径](docs/quickstart.md)与 [SDK 可选 CI](docs/ci.md)。
+
 CLI 需要 Node.js 22+，在发行目录执行：
 
 ```sh
@@ -106,6 +116,18 @@ shasum -a 256 -c SHA256SUMS
 | [路线图](docs/roadmap.md) | 方向、进行中事项与明确不做的范围 |
 | [发行说明](docs/legal/RELEASE-NOTES.md) · [变更记录](CHANGELOG.md) | 版本内容与已知限制 |
 | [性能与稳定性](docs/performance.md) | 基准协议与实测结果 |
+
+## 课题 4 验收对照
+
+| 标准 | 核对入口 |
+|---|---|
+| 质量问题发现率 ≥80% | [独立真值、冻结协议与扫描结果](docs/acceptance/TOPIC-4.md) |
+| 组件/方法文档与示例无编译问题 | [当前示例编译证据](docs/acceptance/TOPIC-4.md) |
+| 测试开关与 demo | [Debug Kit 与设备业务验证](docs/user/debug-kit-har.md) |
+| 故障模式 ≥50 条、根因正确率 ≥80% | [规则复算与独立故障评测](docs/acceptance/TOPIC-4.md) |
+| HarmonyOS 6.0.0+ | [最低 API20 与运行验证](docs/compatibility.md) |
+
+证据身份和验证范围见[验收标准与证据](docs/acceptance/TOPIC-4.md)。
 
 ## 已知限制
 

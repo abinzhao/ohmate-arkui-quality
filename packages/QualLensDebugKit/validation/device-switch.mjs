@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { devecoCli } from './cli-path.mjs';
+import { productIdentity } from '../../../scripts/acceptance-status.mjs';
 
 // Live verification of the in-app debug switch centre. The demo HAP must already be
 // installed on exactly one device or emulator. Every step is driven through the public UI.
@@ -56,9 +57,9 @@ function visible(n) {
     n.bounds[2] <= width && n.bounds[3] < height - 60 &&
     n.bounds[3] > n.bounds[1] && n.bounds[2] > n.bounds[0];
 }
-function findText(value, scroll = false) {
+function findText(value, scroll = false, exact = false) {
   for (let attempt = 0; attempt < (scroll ? 9 : 1); attempt++) {
-    const node = read().find(n => (n.id === value || (typeof n.text === 'string' && n.text.includes(value))) && visible(n));
+    const node = read().find(n => (n.id === value || (typeof n.text === 'string' && (exact ? n.text === value : n.text.includes(value)))) && visible(n));
     if (node) return node;
     if (scroll) input(['swipe', String(Math.round(width * .72)), String(Math.round(height * .8)),
       String(Math.round(width * .72)), String(Math.round(height * .38)), '1800']);
@@ -74,8 +75,18 @@ async function waitText(value, timeout = 15000, scroll = false) {
   }
   throw Error('Visible text missing: ' + value);
 }
+async function waitSavePicker(timeout = 15000) {
+  const until = Date.now() + timeout;
+  while (Date.now() < until) {
+    const nodes = read();
+    if (nodes.some(node => node.id === 'dialog_confirm') && nodes.some(node => node.id === 'new_document_icon')) return;
+    await new Promise(resolve => setTimeout(resolve, 350));
+  }
+  throw Error('System document save picker was not observed');
+}
 function tap(value, scroll = false) {
-  const node = findText(value, scroll);
+  const scenario = ['network', 'success', 'empty', 'error', 'timeout', 'stale'].includes(value);
+  const node = findText(value, scroll || scenario, true) ?? (!scenario ? findText(value, scroll, false) : undefined);
   if (!node) throw Error('Visible node missing: ' + value);
   input(['click', String(Math.round((node.bounds[0] + node.bounds[2]) / 2)), String(Math.round((node.bounds[1] + node.bounds[3]) / 2))]);
 }
@@ -111,6 +122,7 @@ function demoStatus() {
   return read().find(n => n.id === 'demo-status')?.text ?? '';
 }
 async function waitStatus(fragment, timeout = 15000) {
+  if (!read().some(node => node.id === 'demo-status')) top();
   const until = Date.now() + timeout;
   while (Date.now() < until) {
     if (demoStatus().includes(fragment)) return demoStatus();
@@ -123,10 +135,13 @@ function screenshot(name) {
   fs.rmSync(file, { force: true });
   cli(['ui', 'screenshot', '--device', serial, '--path', file]);
 }
-const report = { schemaVersion: 1, createdAt: new Date().toISOString(), serial, device: deviceInfo, hap, bundle,
-  scope: 'Live device verification of the in-app switch centre; API20 runtime evidence remains out of scope',
-  steps: [], artifacts: [] };
-console.log(JSON.stringify({ target: deviceInfo, hap }));
+const publicDevice = Object.fromEntries(Object.entries(deviceInfo).filter(([key]) => key !== 'serial'));
+const report = { schemaVersion: 1, createdAt: new Date().toISOString(), status: 'running', device: publicDevice, hap, bundle,
+  productSource: productIdentity(path.resolve(project, '../..')),
+  validationSourceHash: crypto.createHash('sha256').update(fs.readFileSync(import.meta.filename)).digest('hex'),
+  scope: 'Actual runtime switch-centre verification on the recorded API; no independent accuracy or other-API claim',
+  steps: [], artifacts: [], skipped: skipCrash ? ['crash-previous-session-package'] : [] };
+console.log(JSON.stringify({ target: publicDevice, hap }));
 function record(id, detail = {}) {
   const step = { id, status: 'passed' };
   if (Object.keys(detail).length) { step.observed = detail; }
@@ -242,26 +257,26 @@ try {
   record('launch-and-enable');
 
   top();
-  tap('success');
+  tap('success', true);
   const successStatus = await waitStatus('mock · 200');
   await waitText('本地示例', 15000, true);
   artifact('mock-success');
   record('scenario-success', { status: successStatus });
 
   top();
-  tap('empty');
+  tap('empty', true);
   await waitText('[]', 15000, true);
   artifact('mock-empty');
   record('scenario-empty', { status: demoStatus() });
 
   top();
-  tap('error');
+  tap('error', true);
   const errorStatus = await waitStatus('mock · 503');
   artifact('mock-error');
   record('scenario-error', { status: errorStatus });
 
   top();
-  tap('timeout');
+  tap('timeout', true);
   const timeoutStatus = await waitStatus('NETWORK_TIMEOUT');
   artifact('mock-timeout');
   record('scenario-timeout', { status: timeoutStatus });
@@ -278,20 +293,27 @@ try {
   await openPanel();
   await module('environment');
   await waitText('环境与配置');
-  await waitText('当前 local');
-  tap('断网验证', true);
-  await waitText('当前 offline');
-  artifact('environment-offline');
-  record('environment-switch-offline');
-  tap('本机服务', true);
-  await waitText('当前 local');
-  record('environment-switch-local');
+  await waitText('当前环境：test');
+  tap('预发', true);
+  await waitText('切换环境');
+  tap('确认');
+  await waitText('当前环境：staging');
+  artifact('environment-staging');
+  record('environment-switch-staging');
+  tap('测试', true);
+  await waitText('切换环境');
+  tap('确认');
+  await waitText('当前环境：test');
+  record('environment-switch-test');
 
+  tap('下次启动', true);
   await scrollToId('quallens.input.flag.demo.limit');
   const inputId = 'quallens.input.flag.demo.limit';
   const before = Number(read().find(n => n.id === inputId)?.text);
   assert.ok(Number.isFinite(before), 'Flag input must expose its current numeric value');
-  cli(['ui', 'text', '5', '--device', serial, '--id', inputId]);
+  tapId(inputId);
+  await new Promise(resolve => setTimeout(resolve, 1200));
+  cli(['ui', 'text', String(before === 5 ? 6 : 5), '--device', serial, '--id', inputId]);
   back();
   await new Promise(resolve => setTimeout(resolve, 500));
   const after = Number(read().find(n => n.id === inputId)?.text);
@@ -308,6 +330,7 @@ try {
   await waitDemo();
   await openPanel();
   await module('environment');
+  tap('下次启动', true);
   await scrollToId(inputId);
   await waitFlagValue(after);
   artifact('next-launch-applied');
@@ -323,33 +346,46 @@ try {
   await openPanel();
 
   await module('logs');
-  await waitText('搜索日志');
-  const pause = read().some(n => n.text === '暂停阅读' && visible(n));
+  await scrollToId('quallens.input.logs.query');
+  const pause = read().some(n => n.text === '暂停' && visible(n));
   if (pause) {
-    tap('暂停阅读', true);
-    await waitText('恢复实时', 8000, true);
-    tap('恢复实时', true);
-    await waitText('暂停阅读', 8000, true);
+    tap('暂停', true);
+    await waitText('继续', 8000, true);
+    tap('继续', true);
+    await waitText('暂停', 8000, true);
     record('logs-pause-resume');
-  }
+  } else report.skipped.push('logs-pause-resume');
+  tap('更多');
+  await waitText('日志缓冲');
   tap('导出日志', true);
-  await waitText('另存文件', 15000);
+  await new Promise(resolve => setTimeout(resolve, 800));
+  back(); // The current UI generates the file first; its header opens the save picker.
+  top();
+  await waitText('另存');
+  tap('另存');
+  await waitSavePicker();
   back();
   artifact('logs-export');
   record('logs-export-picker');
 
   await module('performance');
-  await waitText('个样本');
+  await waitText('样本');
+  assert.ok(read().some(node => typeof node.text === 'string' && /ms · [1-9]\d* 样本/.test(node.text)),
+    'Performance page must contain a real nonzero sample count');
   artifact('performance-chart');
   record('performance-chart');
 
   await module('network');
-  await waitText('模拟返回');
+  await scrollToId('quallens.input.network.query');
   await waitText('导出 HAR', 8000, true);
-  assert.ok(findText('GET · 200', true), 'Recorded mock request must appear in the capture list');
+  assert.ok(read().some(node => node.type === 'Row' && node.children?.some(child => child.text === 'GET') &&
+    node.children?.some(child => child.text === '200')), 'Recorded mock request must appear as the same GET/200 row');
   top();
   tap('导出 HAR', true);
-  await waitText('另存文件', 15000);
+  await new Promise(resolve => setTimeout(resolve, 800));
+  await waitText('另存');
+  tap('另存');
+  await waitSavePicker();
   back();
   artifact('network-har');
   record('network-capture-and-har');
@@ -358,9 +394,13 @@ try {
   await waitText('系统 Crash', 8000, true);
   top();
   tap('导出问题包', true);
-  await waitText('另存文件', 15000);
+  await new Promise(resolve => setTimeout(resolve, 800));
+  await waitText('另存');
+  tap('另存');
+  await waitSavePicker();
   artifact('issue-export');
   record('issue-export-picker');
+  back();
   await module('timeline');
   top();
   tap('导入问题包', true);
@@ -401,27 +441,30 @@ try {
     await waitText('最后落盘', 8000, true);
     artifact('crash-previous-session');
     await tapActionInCard(latest.id, '导出关联会话');
-    await waitText('另存文件', 15000);
+    await waitSavePicker();
     back();
     record('crash-previous-session-package');
   }
 
   await module('storage');
   await waitText('恢复默认', 8000, true);
-  tap('恢复默认', true);
+  tap('执行', true);
   await waitText('确认', 8000);
   tap('确认');
   await new Promise(resolve => setTimeout(resolve, 2500));
   const demo = read();
   assert.ok(demo.some(n => n.id === 'demo-root'), 'Panel must close after restoring defaults');
-  assert.ok(demo.some(n => typeof n.text === 'string' && n.text.includes('当前环境：local')), 'Restore must return to the default environment');
+  assert.ok(demo.some(n => typeof n.text === 'string' && n.text.includes('当前环境：test')), 'Restore must return to the default environment');
   assert.ok(demo.some(n => n.text === '启用调试' && visible(n)), 'Restore must stop debug collection');
   artifact('restore-defaults');
   record('restore-defaults');
+  report.status = 'passed';
 } catch (error) {
+  report.status = 'failed';
   report.steps.push({ id: 'interrupted', status: 'failed', error: error.message });
   try { artifact('failure'); } catch {}
   throw error;
 } finally {
+  report.finishedAt = new Date().toISOString();
   fs.writeFileSync(reportFile, JSON.stringify(report, null, 2));
 }

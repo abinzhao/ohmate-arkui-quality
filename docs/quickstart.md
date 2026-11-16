@@ -30,7 +30,10 @@ pnpm test:all
 ```
 
 - `pnpm test`：默认基础回归。
-- `pnpm test:all`：24 个无需 DevEco、设备或构建产物的验证入口，覆盖规则、协议、知识、CLI、治理、深分析和 Debug Kit 模型。
+- `pnpm test:all`：完整 Node 回归，覆盖规则、协议、知识、CLI、治理、深分析和 Debug Kit 模型。ETS/SDK 集成入口需要真实 DevEco 工具链；不需要设备或真实模型。
+- `pnpm run test:all --list`：输出当前完整入口清单，避免固定数量随新增用例过期。
+- `pnpm run test:all --portable`：无 SDK 的 CI 路径，明确输出 SDK 集成入口的 `SKIP`；已执行通过不代表集成入口通过。
+- `pnpm run test regression.mjs --portable`：无 SDK 的基础算法回归；实际渲染/高频回调检测保留在默认 `pnpm test` 中。
 
 如果只想跑一个入口：
 
@@ -116,6 +119,7 @@ node packages/QualLensDebugKit/validation/device-switch.mjs \
 
 - 非实现作者独立复核与真实开发曝光。
 - HarmonyOS 6.0.0（API20）设备/模拟器运行。
+- 完整设备走查和故障采集需要真实运行环境；`runtime-faults.mjs --live-device --output <唯一工程内空目录>` 只采开发者触发的真实日志，不计独立准确率。
 - 可归因功耗读数、FD 申请栈、服务卡片系统渲染。
 
 这些项目不能由本快速路径替代；详见[验收报告](internals/acceptance-report.md)和[发行说明](legal/RELEASE-NOTES.md)。

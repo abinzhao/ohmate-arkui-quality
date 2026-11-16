@@ -70,3 +70,29 @@ test('clean preserves new documentation; repository check rejects broken and esc
     assert.match(outside.stderr, /仓库外/);
   } finally { await fs.rm(temp, { recursive: true, force: true }); }
 });
+
+test('repository check rejects ignored command entries and imports even when they exist locally', async () => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-entrypoints-'));
+  try {
+    execFileSync('git', ['init', '-q', temp]);
+    await fs.mkdir(path.join(temp, 'scripts'));
+    await fs.mkdir(path.join(temp, 'docs/internals'), { recursive: true });
+    for (const name of ['README.md', ...productDocuments])
+      await fs.writeFile(path.join(temp, name), '# Repository fixture\n');
+    await fs.cp('scripts/check-repository.mjs', path.join(temp, 'scripts/check-repository.mjs'));
+    await fs.writeFile(path.join(temp, '.gitignore'), 'scripts/ignored.mjs\n');
+    await fs.writeFile(path.join(temp, 'scripts/ignored.mjs'), 'export const value = 1;\n');
+    const check = () => spawnSync(process.execPath, [path.join(temp, 'scripts/check-repository.mjs')], { encoding: 'utf8' });
+    await fs.writeFile(path.join(temp, 'package.json'), JSON.stringify({ scripts: { preflight: 'node scripts/ignored.mjs' } }));
+    const entry = check();
+    assert.notEqual(entry.status, 0, 'a local ignored file is absent from a clean source checkout');
+    assert.match(entry.stderr, /未纳入源码清单/);
+    await fs.writeFile(path.join(temp, 'package.json'), '{"scripts":{}}');
+    await fs.writeFile(path.join(temp, 'scripts/main.mjs'), "import { value } from './ignored.mjs';\n");
+    const dependency = check();
+    assert.notEqual(dependency.status, 0);
+    assert.match(dependency.stderr, /未纳入源码清单/);
+    await fs.writeFile(path.join(temp, '.gitignore'), '');
+    assert.equal(check().status, 0, 'new non-ignored source is reviewable before staging');
+  } finally { await fs.rm(temp, { recursive: true, force: true }); }
+});

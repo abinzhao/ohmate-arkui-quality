@@ -7,10 +7,12 @@ import type { FaultRule } from './fault-rule-types.js';
 import { knowledgeTerms } from './knowledge-search.js';
 import jsCases from '../resources/official/best-practices/bpta-scenario-stability-jscrash.json' with { type: 'json' };
 import cppCases from '../resources/official/best-practices/bpta-scenario-stability-cppcrash.json' with { type: 'json' };
+import tsanCases from '../resources/official/best-practices/bpta-stability-data-race-fault-mode.json' with { type: 'json' };
+import fdsanCases from '../resources/official/best-practices/bpta-stability-fd-invalid-close-fault-mode.json' with { type: 'json' };
 export type { FaultRule } from './fault-rule-types.js';
 
 export const FAULT_RULE_SCHEMA = 'quallens.fault-rules/1.0';
-export const FAULT_RULE_VERSION = '1.2.0';
+export const FAULT_RULE_VERSION = '1.3.0';
 const libraryNotes = [
   '机制、信号分类、静态风险和人工定位分别计数；知识条目数不代表诊断准确率。',
   '样例会标注来源类型；没有可公开的真实日志时明确说明。',
@@ -20,7 +22,7 @@ const libraryNotes = [
 ];
 const observedJson = 'Error name:SyntaxError\nError message:Unexpected Text in JSON: Invalid Token at position 0, O*M*t* i*v*l*d \nStacktrace:\n    at anonymous entry (entry/src/main/ets/pages/Index.ets:25:16)';
 const observedSource = 'HiviewDFX emulator 7.0.0.106; jscrash-io.quallens.ide.crash.verification-20020081-20261030033007644.log; 原日志字段节选，移除设备/进程标识';
-for (const capture of [jsCases, cppCases]) if (contentHash(capture.text) !== capture.textHash) throw Error('FAULT_RULE_SOURCE_HASH');
+for (const capture of [jsCases, cppCases, tsanCases, fdsanCases]) if (contentHash(capture.text) !== capture.textHash) throw Error('FAULT_RULE_SOURCE_HASH');
 function officialExamples(p: FaultPattern): FaultRule['examples'] {
   if (p.family !== 'js' || !p.trigger.message) return [];
   const block = [...jsCases.text.matchAll(/^```screen\n([\s\S]*?)^```/gm)].map(m => m[1]).find(t => {
@@ -350,7 +352,62 @@ const officialProcedures: FaultRule[] = [
       officialRef('https://gitee.com/openharmony/docs/raw/master/zh-cn/application-dev/reference/apis-arkdata/errorcode-data-rdb.md', '关系型数据库错误码', '43dfbb99e642ac744e5794dcb7916f92811c6953344a47bd89b6e5e568bfcf99')]
   })
 ];
-const builtin = [...builtinCrash, ...STATIC_FAULT_RULES, ...procedures, ...officialProcedures];
+const concurrencyFaults = [
+  { id: 'PROC-TSAN-MEMORY-RACE', title: '共享内存读写竞争', section: '多线程内存读写冲突', keyword: 'data race',
+    cause: '多个线程在缺少有效同步关系时访问同一内存区域，且至少一个访问为写操作。',
+    locate: '配对 Read/Write 与 Previous read/write 的线程、地址和访问大小；用 Location is 区分全局变量与堆对象。',
+    fix: '为共享状态建立有效同步；核对跨线程栈引用的生命周期。' },
+  { id: 'PROC-TSAN-VPTR-RACE', title: '对象析构与虚函数调用竞争', section: '多线程C++对象读写冲突', keyword: 'data race on vptr',
+    cause: '对象销毁与另一线程的虚函数调用缺少同步，对象状态与虚表访问发生竞争。',
+    locate: '分别还原构造/析构线程和虚函数调用线程的栈，检查对象生命周期与 STL 容器操作。',
+    fix: '同步对象访问及销毁时序；防止容器修改使并发使用中的迭代器失效。' },
+  { id: 'PROC-TSAN-CONCURRENT-FREE', title: '跨线程释放后继续访问', section: '多线程并发内存释放后使用', keyword: 'heap-use-after-free',
+    cause: '一个线程释放共享堆对象后，其他线程仍持有并使用其原始指针。',
+    locate: '关联对象的分配、访问和释放线程栈，确认释放是否早于最后一次使用；不能只依据崩溃线程归责。',
+    fix: '明确跨线程对象的所有权和退出顺序，为释放与最后一次访问建立同步。' },
+  { id: 'PROC-TSAN-SIGNAL-ERRNO', title: '信号处理覆盖 errno', section: '信号处理非法修改errno', keyword: 'signal handler spoils errno',
+    cause: '信号处理函数改变当前线程的 errno，未恢复被中断流程依赖的错误状态。',
+    locate: '解析信号处理函数栈，检查直接修改 errno 及间接改变错误状态的调用。',
+    fix: '在信号处理函数中保存并恢复 errno，核对异步信号安全要求。' },
+  { id: 'PROC-TSAN-SIGNAL-UNSAFE', title: '信号处理调用非安全函数', section: '信号处理调用非信号安全函数', keyword: 'signal-unsafe call inside of a signal',
+    cause: '信号处理重入非异步信号安全函数，可能与被中断的持锁或内存管理流程竞争。',
+    locate: '从信号处理栈定位非安全调用，检查信号打断持锁操作及修改全局状态的路径。',
+    fix: '遵守异步信号安全契约，避免在信号上下文重入被中断的同步和内存管理流程。' },
+  { id: 'PROC-TSAN-DOUBLE-UNLOCK', title: '互斥锁重复或跨线程解锁', section: '非法重复解锁', keyword: 'unlock of an unlocked mutex',
+    cause: '对未持有的互斥锁解锁、重复解锁或由错误线程释放锁，破坏同步原语生命周期。',
+    locate: '逐分支核对加锁、异常退出和所有解锁栈，检查当前线程是否持有该锁。',
+    fix: '保持加锁与解锁配对，检查锁状态及线程归属，防止异常分支重复释放。' }
+].map(value => officialProcedure({
+  id: value.id, title: value.title, domain: 'crash', tags: ['native', 'tsan', 'concurrency', 'official'],
+  phenomenon: `启用 TSan 后日志报告 ${value.keyword}，需要结合线程栈确认具体访问及生命周期。`,
+  triggerConditions: [`实际 TSan 日志出现 ${value.keyword}；TSan 是否可用须按目标 SDK/设备核对。`],
+  rootCause: value.cause, locate: [value.locate, '用对应构建的带符号库还原应用栈，并保留原始报告及构建身份。'],
+  fix: [value.fix, '以相同场景和 TSan 配置复检；告警消失不替代独立业务验证。'],
+  reproduce: [], impactScope: [], osVersions: 'HarmonyOS/OpenHarmony；TSan、ABI 与设备支持按实际 SDK 核对',
+  references: [officialRef(tsanCases.url, value.section, tsanCases.textHash)]
+}));
+const fdOwnershipFaults = [
+  { id: 'PROC-FDSAN-OWNED-CLOSE', title: '原始 close 关闭已有属主的句柄',
+    keyword: 'expected to be unowned, actually owned',
+    cause: '用原始 close() 关闭已有 owner tag 的句柄，未遵守 FILE* 或 fdsan 的属主关闭契约。',
+    fix: '明确唯一关闭责任，使用与属主匹配的关闭接口；释放后更新状态，避免编号复用后误关闭。' },
+  { id: 'PROC-FDSAN-OWNER-EXCHANGE', title: '句柄属主交换不匹配',
+    keyword: 'failed to exchange ownership of file descriptor',
+    cause: '交换 owner tag 时实际属主与预期不同，句柄可能已转移所有权、关闭或被其他线程复用。',
+    fix: '核对所有权转移前后的 tag 和关闭时序，不对已关闭或已转移的句柄使用旧属主。' }
+].map(value => officialProcedure({
+  id: value.id, title: value.title, domain: 'crash', tags: ['native', 'fdsan', 'fd', 'official'],
+  phenomenon: `fdsan 日志的 LastFatalMessage 包含 ${value.keyword}。`,
+  triggerConditions: ['保留完整 LastFatalMessage、fd 编号、owner tag 及应用栈；默认告警模式不必然导致崩溃。'],
+  rootCause: value.cause,
+  locate: ['配对 expected/actual owner 与申请、转移和关闭记录；fd 复用后 actual owner 不代表最初责任方。',
+    '跳过 fdsan 检测库帧后解析应用栈，结合 Hilog 与实际句柄生命周期确认调用链。'],
+  fix: [value.fix], reproduce: [], impactScope: [],
+  osVersions: 'HarmonyOS/OpenHarmony；fdsan 模式与 SDK 支持按实际环境核对',
+  references: [officialRef(fdsanCases.url, '问题分析思路 / LastFatalMessage', fdsanCases.textHash)]
+}));
+const builtin = [...builtinCrash, ...STATIC_FAULT_RULES, ...procedures, ...officialProcedures,
+  ...concurrencyFaults, ...fdOwnershipFaults];
 const fields = new Set(Object.keys(builtin[0]));
 const validText = (v: unknown): v is string => typeof v === 'string' && !!v.trim() && v.length <= 16000 && !v.includes('\0');
 const strings = (v: unknown, min = 1): v is string[] =>

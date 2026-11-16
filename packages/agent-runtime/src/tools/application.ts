@@ -37,11 +37,11 @@ export class ApplicationTools implements ExternalTools {
     appgallery?: AppGalleryExecutionContext) {
     const input = await prepareInput({ projectRoot: this.root, prompt: 'External deterministic tool invocation', product: this.options.product });
     signal.throwIfAborted();
-    const supplied = typeof args?.text === 'string' ? boundedString(args.text, 'text', 32000) : '';
+    const supplied = typeof args?.text === 'string' ? boundedString(args.text, 'text', id === 'crash.analyze' ? 2 * 1024 * 1024 : 32000) : '';
     const sources = new SourceReader(input.projectRoot, []);
     const ledger = new EvidenceLedger(stableHash(args ?? {}), supplied ? [supplied] : []);
     registerBuiltinTools(registry, input, this.options.knowledge, sources, ledger, { analysis: this.options.analysis,
-      artifacts: new ArtifactStore(this.root, this.threadId), appgallery });
+      artifacts: new ArtifactStore(this.root, this.threadId), appgallery, allowLargeCrashInputs: true });
     await this.options.configure?.(registry, signal, id);
     return sources;
   }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { inspectMatrix, sha256, CAPABILITIES, readLocal, renderMatrix, inspectIndependent, matrixDocumentCurrent } from '../../../scripts/acceptance-status.mjs';
+import { inspectMatrix, sha256, CAPABILITIES, readLocal, renderMatrix, inspectIndependent, matrixDocumentCurrent, inspectTopic4 } from '../../../scripts/acceptance-status.mjs';
 import { auditReview, reviewTruthHash } from '../../../scripts/independent-review.mjs';
 const digest = sha256('product-source'), suiteHash = sha256('suite');
 function manifest() {
@@ -24,6 +24,27 @@ test('matrix validity is distinct from independent or overall acceptance', () =>
   assert.equal(report.matrixValid, true); assert.equal(report.exits.capabilityMatrix, 'passed');
   assert.equal(report.exits.overall, 'incomplete'); assert.equal(report.capabilities[0].levels.independent, 'unverified');
   assert.match(renderMatrix(report), /P0 整体：\*\*incomplete/);
+}));
+
+test('topic 4 cannot pass on accuracy alone without current compile, rule-library and API20 evidence', () => withRoot(root => {
+  const m = manifest(), report = inspectMatrix(root, m, { sha256: digest, files: 1 });
+  report.independent = { status: 'passed' };
+  const missing = inspectTopic4(report, m);
+  assert.equal(missing.status, 'incomplete');
+  assert.ok(missing.requirements.some(r => r.id === 'docsExamples' && r.status === 'unverified'));
+  m.topic4 = { docsExamples: ['logic'], faultLibrary: ['logic'], debugKitDevice: ['logic'], api20Device: ['logic'] };
+  assert.equal(inspectTopic4(report, m).status, 'incomplete', 'logic records cannot prove device execution');
+  const device = { ...report.evidence[0], id: 'device', level: 'device' };
+  report.evidence.push(device);
+  m.topic4.debugKitDevice = ['device']; m.topic4.api20Device = ['device'];
+  assert.equal(inspectTopic4(report, m).status, 'incomplete', 'generic pass metadata proves neither compilation nor API20');
+  report.evidence[0].files = [{ checks: [{ pointer: '/compilation/exitCode', equals: 0 }, { pointer: '/counts/total', equals: 144 }] }];
+  device.files = [{ checks: [{ pointer: '/status', equals: 'passed' }, { pointer: '/device/apiVersion', equals: '26.0.0' }] }];
+  assert.equal(inspectTopic4(report, m).status, 'incomplete', 'API26 execution cannot satisfy API20');
+  device.files[0].checks[1].equals = '20';
+  assert.equal(inspectTopic4(report, m).status, 'passed');
+  device.status = 'historical';
+  assert.equal(inspectTopic4(report, m).status, 'incomplete', 'old device records cannot satisfy the current release');
 }));
 test('missing capabilities, wrong-level references and duplicate identities fail the matrix check', () => withRoot(root => {
   for (const mutate of [m => m.capabilities.pop(), m => m.capabilities.push(m.capabilities[0]),

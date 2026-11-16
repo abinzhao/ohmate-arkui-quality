@@ -96,6 +96,10 @@ test('rule library has 50+ distinct mechanisms, complete fields and reproducible
   const library = core.faultRuleLibrary();
   assert.equal(library.schema, 'quallens.fault-rules/1.0');
   assert.ok(library.counts.mechanisms >= 50);
+  assert.ok(library.counts.total >= 50);
+  assert.equal(library.counts.total, library.rules.length);
+  assert.equal(library.counts.mechanisms + library.counts.signals + library.counts.faultClassifications +
+    library.counts.staticRisks + library.counts.procedures, library.counts.total);
   assert.equal(new Set(library.rules.map(r => r.id)).size, library.rules.length);
   for (const r of library.rules) {
     for (const key of ['id', 'title', 'phenomenon', 'rootCause', 'osVersions']) assert.ok(r[key]?.trim(), `${r.id}.${key}`);
@@ -136,6 +140,20 @@ test('official procedure references bind to current official snapshot hashes', a
   assert.match(markdown, /复现步骤：/);
   assert.match(markdown, /影响范围：/);
   assert.match(markdown, /官方来源未提供复现步骤/);
+});
+test('eight added TSan/FDSan fault procedures retain official provenance and never claim automatic detection', async () => {
+  const library = core.faultRuleLibrary();
+  const expected = ['PROC-TSAN-MEMORY-RACE', 'PROC-TSAN-VPTR-RACE', 'PROC-TSAN-CONCURRENT-FREE',
+    'PROC-TSAN-SIGNAL-ERRNO', 'PROC-TSAN-SIGNAL-UNSAFE', 'PROC-TSAN-DOUBLE-UNLOCK',
+    'PROC-FDSAN-OWNED-CLOSE', 'PROC-FDSAN-OWNER-EXCHANGE'];
+  for (const id of expected) {
+    const rule = library.rules.find(rule => rule.id === id);
+    assert.ok(rule, id);
+    assert.equal(rule.classification, 'procedure');
+    assert.equal(rule.detector, null);
+    assert.ok(rule.references.some(reference => reference.source.startsWith('https://developer.huawei.com/')));
+    assert.ok(rule.triggerConditions.length && rule.locate.length && rule.fix.length);
+  }
 });
 test('team rules are validated and cannot replace built-ins or claim an automatic detector', () => {
   assert.equal(typeof core.faultRuleLibrary, 'function');

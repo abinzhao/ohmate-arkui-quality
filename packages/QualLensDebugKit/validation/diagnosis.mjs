@@ -51,6 +51,8 @@ test('crash.analyze honours modelPolicy=none and rejects widening values', async
     const ledger = new EvidenceLedger('input-hash', [crashLog]);
     registerBuiltinTools(registry, { projectRoot: project, prompt: 'diagnose', history: [], snapshots: [], userContext: {} },
       { issues: () => [], search: () => [], identity: 'stub' }, new SourceReader(project, []), ledger, { modelPolicy: 'none' });
+    assert.equal(registry.catalog().find(tool => tool.id === 'crash.analyze').inputSchema.properties.text.maxLength, 32000,
+      'ordinary Agent diagnostics must retain their context budget');
     const { result } = await registry.execute('call-1', 'crash.analyze', { text: crashLog }, new AbortController().signal);
     assert.equal(result.status, 'completed');
     assert.equal(result.data.modelPolicy, 'none');

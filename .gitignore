@@ -66,6 +66,9 @@ packages/QualLensDebugKit/validation/acceptance/dataset/report.md
 
 # Keep only tools needed to build, check, package and install the product.
 /scripts/*
+!/scripts/node-version.mjs
+!/scripts/build-dsh.mjs
+!/scripts/zip-archive.mjs
 !/scripts/build.mjs
 !/scripts/build-kit.mjs
 !/scripts/build-knowledge.mjs
@@ -90,6 +93,8 @@ packages/QualLensDebugKit/validation/acceptance/dataset/report.md
 !/scripts/prepare-independent-review.mjs
 !/scripts/audit-independent-review.mjs
 !/scripts/ci-gate.mjs
+!/scripts/ci-verify.mjs
+!/scripts/install-ci-sdk.py
 !/scripts/clean.mjs
 !/scripts/gradle.mjs
 !/scripts/install-ide.mjs
@@ -99,8 +104,10 @@ packages/QualLensDebugKit/validation/acceptance/dataset/report.md
 
 # Local acceptance tools.
 !/scripts/acceptance-status.mjs
+!/scripts/acceptance-refresh.mjs
 !/scripts/independent-review.mjs
 
 !/scripts/validation-evidence.mjs
 
 !/scripts/host-soak.mjs
+/.ci/

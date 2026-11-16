@@ -18,7 +18,7 @@ interface BuildProfile {
     buildModeSet?: { name?: string }[] };
   modules?: { name?: string; srcPath?: string; targets?: { name?: string; applyToProducts?: string[] }[] }[];
 }
-const excluded = new Set(['build', 'oh_modules', 'node_modules', '.git', '.idea', '.quallens', '.preview']);
+const excluded = new Set(['build', 'oh_modules', 'node_modules', '.git', '.idea', '.quallens', '.preview', '.test', '.hvigor']);
 const generatedExamples = /(^|\/)src\/main\/ets\/quallens_examples(\/|$)/;
 /** 必须同时满足逻辑路径和实际路径边界；导出计划复用此校验。 */
 export async function withinRoot(root: string, relative: string): Promise<string> {

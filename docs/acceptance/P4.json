@@ -1,0 +1,356 @@
+{
+  "schemaVersion": "quallens.acceptance-remediation/1",
+  "version": "0.2.1",
+  "baselineCommit": "f24e56d646a37728f32a7898666ecce36d12fa4b",
+  "realProjects": {
+    "summaryPath": "build/p3-real-projects-final/summary.json",
+    "productSource": {
+      "sha256": "2150bb72855d6bb29cc0f3cf8f2d2133bc3d03bdddb1a1282ce072b8459fd4cd",
+      "files": 1405
+    },
+    "gates": {
+      "sourceObservation": true,
+      "independentAccuracy": null,
+      "crashTop1": null
+    },
+    "results": [
+      {
+        "id": "hmCommunityApp",
+        "files": 267,
+        "findings": 223,
+        "status": "completed",
+        "errors": [],
+        "sourceHash": "015b32db7b8d14368c2b62a64653c1c53a284da282ac515c82d37cb2b2575508"
+      },
+      {
+        "id": "JinYeYue",
+        "files": 139,
+        "findings": 80,
+        "status": "incomplete",
+        "errors": [],
+        "sourceHash": "6704d8887fd2646cec01edfb0d9cda4bb168db7739848000e1867d5897643822"
+      },
+      {
+        "id": "travelogueApp",
+        "files": 297,
+        "findings": 27,
+        "status": "completed",
+        "errors": [],
+        "sourceHash": "964b0192eec4cb28d9c7c7b310cb506a4f4be3e562bd10f969ef61fe84993eab"
+      }
+    ],
+    "accuracy": null
+  },
+  "deviceRuntime": {
+    "api26": {
+      "schemaVersion": 1,
+      "createdAt": "2026-11-16T11:00:32.243Z",
+      "status": "passed",
+      "device": {
+        "name": "QualLensApi26Capture",
+        "kind": "emulator",
+        "deviceType": "phone",
+        "model": "emulator",
+        "apiVersion": "26",
+        "osVersion": "emulator 7.0.0.106(SP1DEVC00E999R4P11)"
+      },
+      "hap": {
+        "file": "entry-default-unsigned.hap",
+        "sha256": "b02af2ebb435fe3851386e5b4b8a6372da9f2f6ad5a5f27c975776ce467aded5"
+      },
+      "bundle": "io.quallens.quality.validation",
+      "productSource": {
+        "sha256": "2150bb72855d6bb29cc0f3cf8f2d2133bc3d03bdddb1a1282ce072b8459fd4cd",
+        "files": 1405
+      },
+      "validationSourceHash": "92be53305f300b9f3f4e2aa5f9f5118ba1b862dff85044a6ededd625af8b351b",
+      "scope": "Actual runtime switch-centre verification on the recorded API; no independent accuracy or other-API claim",
+      "steps": [
+        {
+          "id": "launch-and-enable",
+          "status": "passed"
+        },
+        {
+          "id": "scenario-success",
+          "status": "passed",
+          "observed": {
+            "status": "mock · 200"
+          }
+        },
+        {
+          "id": "scenario-empty",
+          "status": "passed",
+          "observed": {
+            "status": ""
+          }
+        },
+        {
+          "id": "scenario-error",
+          "status": "passed",
+          "observed": {
+            "status": "mock · 503"
+          }
+        },
+        {
+          "id": "scenario-timeout",
+          "status": "passed",
+          "observed": {
+            "status": "NETWORK_TIMEOUT"
+          }
+        },
+        {
+          "id": "scenario-stale",
+          "status": "passed",
+          "observed": {
+            "status": "mock · 200 · 已过期，未写缓存"
+          }
+        },
+        {
+          "id": "environment-switch-staging",
+          "status": "passed"
+        },
+        {
+          "id": "environment-switch-test",
+          "status": "passed"
+        },
+        {
+          "id": "next-launch-pending",
+          "status": "passed",
+          "observed": {
+            "pending": "等待下次启动：demo.limit=35",
+            "before": 3,
+            "after": 35
+          }
+        },
+        {
+          "id": "next-launch-restart-applied",
+          "status": "passed",
+          "observed": {
+            "value": 35
+          }
+        },
+        {
+          "id": "logs-pause-resume",
+          "status": "passed"
+        },
+        {
+          "id": "logs-export-picker",
+          "status": "passed"
+        },
+        {
+          "id": "performance-chart",
+          "status": "passed"
+        },
+        {
+          "id": "network-capture-and-har",
+          "status": "passed"
+        },
+        {
+          "id": "issue-export-picker",
+          "status": "passed"
+        },
+        {
+          "id": "issue-import-picker",
+          "status": "passed",
+          "observed": {
+            "note": "system archive picker opened; archive round-trip is covered by the instrument test"
+          }
+        },
+        {
+          "id": "restore-defaults",
+          "status": "passed"
+        }
+      ],
+      "artifacts": [
+        "switch-mock-success.png",
+        "switch-mock-empty.png",
+        "switch-mock-error.png",
+        "switch-mock-timeout.png",
+        "switch-mock-stale.png",
+        "switch-environment-staging.png",
+        "switch-environment-next-launch.png",
+        "switch-next-launch-applied.png",
+        "switch-logs-export.png",
+        "switch-performance-chart.png",
+        "switch-network-har.png",
+        "switch-issue-export.png",
+        "switch-issue-import-picker.png",
+        "switch-restore-defaults.png"
+      ],
+      "skipped": [
+        "crash-previous-session-package"
+      ],
+      "finishedAt": "2026-11-16T11:08:27.844Z",
+      "reportPath": "build/p3-device-current-source/device-switch.json"
+    },
+    "api20": {
+      "status": "unverified",
+      "reportPath": null,
+      "attempted": "HarmonyOS 6.0.0(20), API20 image 6.0.0.48, memory4GB/storage3GB",
+      "blocker": "SDK emulator host crash before guest startup; no connected API20 target",
+      "priorErrorCode": "00802003"
+    }
+  },
+  "assessedAt": "2026-11-16T14:46:39.732288+00:00",
+  "sourceState": "working-tree-pre-commit",
+  "productSource": {
+    "sha256": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
+    "files": 1405
+  },
+  "node": {
+    "version": "v22.22.0",
+    "full": {
+      "passEntries": 44,
+      "skipEntries": 0,
+      "failEntries": 0,
+      "tests": 551,
+      "pass": 544,
+      "fail": 0,
+      "skipped": 7,
+      "logPath": "build/p4-evidence/full-node.log",
+      "logHash": "e22c3521cc95865056b550d0fe04c5cbc3bd077ede45065587420d1044c53f00"
+    },
+    "portable": {
+      "passEntries": 31,
+      "skipEntries": 13,
+      "failEntries": 0,
+      "tests": 325,
+      "pass": 320,
+      "fail": 0,
+      "skipped": 5,
+      "logPath": "build/p4-evidence/portable-node.log",
+      "logHash": "e43f9e3f286e3c1fc75bd384c0de6d71824c2155a730bec366b06718bd49d6d4"
+    },
+    "regression": {
+      "tests": 17,
+      "pass": 17,
+      "fail": 0,
+      "skipped": 0
+    },
+    "boundary": "Executed locally. SDK-available 44 suites; SDK-absent 31 suites + 13 skips. Conditional skips never count as passed; remote CI remains pending."
+  },
+  "docs": {
+    "unique": {
+      "manifestPath": "build/p4-evidence/unique-docs/component-docs.json",
+      "logPath": "build/p4-evidence/unique-docs.log",
+      "inputHash": "a3e6082cc6af63168fcf01380c05cf91768792993f1440e57afb792932419021",
+      "summary": {
+        "symbols": 30,
+        "components": 12,
+        "functions": 18,
+        "methods": 0,
+        "examples": {
+          "passed": 28,
+          "failed": 0,
+          "unverified": 0,
+          "unsupported": 2
+        },
+        "pages": 1,
+        "serviceCards": 1,
+        "modules": 3,
+        "lockedPackages": 3,
+        "publicComponents": 10,
+        "publicComponentsWithExample": 10,
+        "nonPublicComponents": 2
+      },
+      "compilation": {
+        "product": "default",
+        "buildMode": "debug",
+        "contextHash": "29c9b204590a9a8ffed8d4e1a5dbc46ac76dc5d4293297d62d0865ec7fc15d80",
+        "exitCode": 0
+      },
+      "negativeControl": "passed",
+      "productSource": {
+        "sha256": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
+        "files": 1405
+      }
+    },
+    "real": {
+      "manifestPath": "build/p4-evidence/real-docs/component-docs.json",
+      "logPath": "build/p4-evidence/real-docs.log",
+      "inputHash": "e77d651b5085cf484b1c92419e7962c4dc5ae73e2ba7670acf5264957e931eb6",
+      "summary": {
+        "symbols": 264,
+        "components": 109,
+        "functions": 88,
+        "methods": 67,
+        "examples": {
+          "passed": 169,
+          "failed": 0,
+          "unverified": 0,
+          "unsupported": 95
+        },
+        "pages": 3,
+        "serviceCards": 8,
+        "modules": 2,
+        "lockedPackages": 6,
+        "publicComponents": 109,
+        "publicComponentsWithExample": 109,
+        "nonPublicComponents": 0
+      },
+      "compilation": {
+        "product": "default",
+        "buildMode": "debug",
+        "contextHash": "7b01c85c886f1e2a0f4a8c414d01540664a8ff9868824dbcc8c9be6fca9dd2c8",
+        "exitCode": 0
+      },
+      "negativeControl": "passed",
+      "productSource": {
+        "sha256": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
+        "files": 1405
+      }
+    }
+  },
+  "faultLibrary": {
+    "version": "1.3.0",
+    "counts": {
+      "total": 152,
+      "mechanisms": 54,
+      "signals": 30,
+      "faultClassifications": 2,
+      "staticRisks": 35,
+      "procedures": 31,
+      "team": 0
+    },
+    "sourceHash": "7aa876a86c9de44c4bc245f85dca8e92a311922ccec8b627786d0c75b552f7b6",
+    "addedRules": [
+      "PROC-TSAN-MEMORY-RACE",
+      "PROC-TSAN-VPTR-RACE",
+      "PROC-TSAN-CONCURRENT-FREE",
+      "PROC-TSAN-SIGNAL-ERRNO",
+      "PROC-TSAN-SIGNAL-UNSAFE",
+      "PROC-TSAN-DOUBLE-UNLOCK",
+      "PROC-FDSAN-OWNED-CLOSE",
+      "PROC-FDSAN-OWNER-EXCHANGE"
+    ],
+    "boundary": "Eight manual procedures; direct mechanisms remain 54, not eight new automatic detectors."
+  },
+  "distribution": {
+    "schemaVersion": "quallens.distribution-source/1",
+    "version": "0.2.1",
+    "productSource": {
+      "sha256": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
+      "files": 1405
+    },
+    "builtAt": "2026-11-16T12:17:14.711Z",
+    "files": [
+      {
+        "name": "quallens-deveco-plugin-0.2.1.zip",
+        "sha256": "2a07a1e8085913d92baa8c80457e614183ee4928bee7d6b3642ad52ae4562fa7",
+        "bytes": 14137028
+      },
+      {
+        "name": "quallens-debug-kit-0.2.1.har",
+        "sha256": "cf6011c7c213adb4b0ea597a0b1a1fb09aa4961b5cb4b6580a537cc3d99207b7",
+        "bytes": 700702
+      },
+      {
+        "name": "quallens-cli-0.2.1.tgz",
+        "sha256": "c20070f471b7f555baf1c98b0e9d17bd98f94e7dbce37f0244858c196212be1b",
+        "bytes": 12573607
+      }
+    ],
+    "boundary": "Actual locally rebuilt artifacts; receipt used by CI to reject stale source/package identity"
+  },
+  "carryForwardBoundary": "realProjects and deviceRuntime retain P3 original source identity; they were not rerun after fault-rule content changed. Never rebind them to this source hash."
+}

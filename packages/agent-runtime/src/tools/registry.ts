@@ -29,6 +29,8 @@ export interface ToolRegistryOptions {
   appgallery?: AppGalleryExecutionContext;
   /** none 表示本次会话只做确定性分析；内置工具不得读取模型凭据或启用默认远端模型。 */
   modelPolicy?: 'none' | 'default';
+  /** Trusted deterministic host only; Agent prompts retain the 32KB diagnostic budget. */
+  allowLargeCrashInputs?: boolean;
   /** 宿主白名单：只对明确声明的工具签发免弹窗票据，其余工具仍走审批。 */
   autoApprove?: (descriptor: ToolDescriptor) => boolean;
   /** 当前项目的技能启用状态；只影响路由和 skill.list，不改变工具权限。 */

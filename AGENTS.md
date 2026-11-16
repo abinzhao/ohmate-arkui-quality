@@ -158,11 +158,11 @@
 
 - 项目品牌统一为 QualLens / 质镜；包作用域 `@quallens/*`，CLI 命令 `quallens`，数据目录 `.quallens`，环境变量 `QUALLENS_*`。不保留旧名称兼容别名。
 - 根目录必须保留 `LICENSE`、`NOTICE`、`CONTRIBUTING.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`、`CHANGELOG.md`、`PRIVACY.md`、`THIRD_PARTY_NOTICES.md`、`sbom.json` 和 `docs/legal/` 下的数据处理、模型许可与发行说明。
-- `pnpm check` 必须包含边界、仓库链接、敏感信息和开源材料检查；`pnpm test:all` 运行无需 DevEco/设备的纯 Node 入口；`pnpm benchmark:runtime` 只作为冒烟基准，不能代替大型工程或长时稳定性结论。
+- `pnpm check` 必须包含边界、仓库链接、敏感信息和开源材料检查；`pnpm test:all` 运行完整Node/ETS回归（SDK用例需要真实DevEco）；无SDK CI使用`pnpm run test:all --portable`，显式列出未执行SDK入口，不计为通过；`pnpm benchmark:runtime` 只作为冒烟基准，不能代替大型工程或长时稳定性结论。
 - HarmonyOS 工程 `build-profile.json5` 的 `signingConfigs` 必须为空；证书、私钥、`.p12`、`.p7b`、`.key`、设备序列号和模型凭据不得进入 Git。
 - `.gitignore` 不得拦截 `docs/**`、`tests/**`、`*.md` 和常规测试文件；只忽略构建产物、发行包、依赖和一次性验收材料。
 - 内置知识语料保留原始路径、内容 hash、来源和上游许可原文；`check:licenses` 校验开源材料与 SBOM 完整性。
-- CI 入口为 `.github/workflows/ci.yml`，只运行无 DevEco、无设备、无真实模型的检查；宿主、设备和 live 模型验证必须单独执行并绑定当前产物身份。
+- AtomGit CI 入口为 `.gitcode/workflows/ci.yml`，GitHub 镜像入口为 `.github/workflows/ci.yml`，均调用 `scripts/ci-verify.mjs`。API26 SDK 可选：有 SDK 执行完整回归，缺 SDK 执行 portable 并明确记录跳过；已执行检查和发行源码身份校验必须通过。宿主、设备和 live 模型验证单独执行并绑定当前产物身份。
 - `packages/QualLensDebugKit/largefixture` 是独立大型验证 HAR 模块，不进入 Debug Kit 发行 HAR。基线保留 1,000 个生成组件；`pnpm large:generate --count 5000` 可扩展到 5,000，`pnpm benchmark:large --count 5000` 生成、扫描并恢复基线，`pnpm soak:large` 做重复扫描稳定性冒烟。
 - 大型工程扫描必须返回有界结果和 `incomplete` 缺口，不能因发现数过多整体失败；宿主治理回归使用大型夹具时必须保留真实任务终态，不缩短范围或伪造完成。
 - 独立复核使用 `pnpm review:prepare` 生成复核包，`pnpm review:audit <record>` 检查记录结构；复核人身份、签名和语义结论仍由外部人工提供，仓库不得伪造。

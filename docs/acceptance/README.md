@@ -17,20 +17,34 @@
 
 ```sh
 pnpm acceptance:check
-pnpm acceptance:status --write
+pnpm acceptance:refresh
+pnpm run acceptance:status --write
 pnpm acceptance:gate
-pnpm test acceptance-status.mjs
+pnpm run test acceptance-status.mjs
 ```
 
 `acceptance:check` 检查矩阵结构、完整性与产品源码身份，退出 0 表示矩阵有效。证据缺失/文件变化显示未验证，不自动重绑；产品源码变化使检查失败，旧证据成为历史。
 
+`acceptance:refresh` 优先读取当前源码身份匹配的 P4.json，缺少时读取 P3.json，刷新产物 hash 并登记本轮实际证据；没有当前证明文件或源码已变化时拒绝。旧宿主、设备和模型记录保留原源码身份，不会随刷新自动升级。刷新后再执行 `acceptance:status --write` 生成状态页。本轮 Git、SDK 可选 CI 与额外规则验证见 [P4](P4.md)。
+
 `acceptance:gate` 缺独立评测时退出 2。只有提供合格的 v2 人工复核记录并重新执行现有冻结评测器，资格和双80/双90均通过，才退出 0：
 
 ```sh
-pnpm acceptance:gate --record build/independent-review/<packet>/reviewer-record.json
+pnpm run acceptance:gate --record build/independent-review/<packet>/reviewer-record.json
 ```
 
 v2 记录的 `evaluation` 必须提供 `productSourceHash`、相对记录目录的 `outcomesPath/knowledgePath` 及其 `outcomesHash/knowledgeHash`，真实开发工程 `developmentProject` 及实际持久账本文件的 `developmentExposureHash`。结果声明不能替换账本，手写“passed”文件不能替代重算。
+
+课题 4 的完整出口还要求当前唯一工程和真实工程示例编译、Debug Kit/API20运行及故障库构建态计数证据，见[五条标准与证据](TOPIC-4.md)。独立准确率通过不能替代这些运行和编译证据。
+
+当前示例编译可复跑：
+
+```sh
+pnpm run test docs.mjs --live-build --export <已存在的私有输出目录>
+pnpm run test docs.mjs --live-build --project <已有真实工程> --export <已存在的私有输出目录>
+```
+
+真实工程入口不创建工程副本，临时示例与 Entry 页面登记在编译后逐字节恢复；HAR 源码直接编译，不伪造页面登记。两个入口均执行类型错误负向控制。未支持的契约保持 unsupported；已生成的示例不得残留 failed 或 unverified。
 
 矩阵中历史宿主/设备结论只能按当前 artifact 与 evidence hash 核验；真实模型旧记录不会因为宿主记录重绑而升级。生成状态文件默认不执行模型、不操作设备、不写用户工程。
 

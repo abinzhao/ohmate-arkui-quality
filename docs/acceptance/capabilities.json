@@ -1,31 +1,31 @@
 {
   "schemaVersion": "quallens.capability-matrix/1",
-  "assessedAt": "2026-11-16T05:22:24.014Z",
-  "baselineCommit": "7a30663c95c48a838669d84f2439d55630d93ce8",
+  "assessedAt": "2026-11-16T14:46:39.732288+00:00",
+  "baselineCommit": "f24e56d646a37728f32a7898666ecce36d12fa4b",
   "productSource": {
-    "sha256": "c0d66a9aa4415df9679d6753ce78887e98ace6710f3fb49abcec16316c70b04a",
-    "files": 840
+    "sha256": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
+    "files": 1405
   },
   "artifacts": [
     {
       "id": "plugin",
       "path": "adapters/deveco/build/distributions/quallens-deveco-plugin-0.2.1.zip",
-      "sha256": "50185e2eeaa152c3cd46e904240a8b03d6eb9e45b6dc0c16db4bafb563c898d3"
+      "sha256": "2a07a1e8085913d92baa8c80457e614183ee4928bee7d6b3642ad52ae4562fa7"
     },
     {
       "id": "har",
       "path": "dist/quallens-0.2.1/quallens-debug-kit-0.2.1.har",
-      "sha256": "f024eda7e1380bd7ec0eeeef935b543a82d3d9f04d155827c043623d9032137d"
+      "sha256": "cf6011c7c213adb4b0ea597a0b1a1fb09aa4961b5cb4b6580a537cc3d99207b7"
     },
     {
       "id": "cli",
       "path": "dist/quallens-0.2.1/quallens-cli-0.2.1.tgz",
-      "sha256": "6b29fe3b68cbf3ec6e12e38dbda6dd149bf069bd9de7d7e9844060e0945fe014"
+      "sha256": "c20070f471b7f555baf1c98b0e9d17bd98f94e7dbce37f0244858c196212be1b"
     },
     {
       "id": "cli-runtime",
       "path": "build/node/quallens.mjs",
-      "sha256": "33c288a39f7b62d4eded9e4b0b90e072aed7f88beb8136fa3f8032b2d8e80414"
+      "sha256": "ccfd561f081387bad9a0ba53f7439b7f20ee6aced7e0ed991ede639f4daa60dd"
     }
   ],
   "evidence": [
@@ -390,6 +390,179 @@
         "cli-runtime"
       ],
       "productSourceHash": "795a34096db4c003a286ef299c6b27381c97680ab75310b6f9531d0bf574e364"
+    },
+    {
+      "id": "p3-node-regression",
+      "level": "logic",
+      "scope": "当前完整44入口、基础17项与无SDK CI回归",
+      "boundary": "条件跳过不计通过；不证明设备、真实模型或独立准确率",
+      "status": "verified",
+      "productSourceHash": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
+      "files": [
+        {
+          "path": "docs/acceptance/P4.json",
+          "sha256": "9d11d3245a09478c011fc16617a171a8d4c7df9f020b7b805d735475fba4977c",
+          "checks": [
+            {
+              "pointer": "/node/full/fail",
+              "equals": 0
+            },
+            {
+              "pointer": "/node/full/passEntries",
+              "equals": 44
+            }
+          ]
+        },
+        {
+          "path": "build/p4-evidence/full-node.log",
+          "sha256": "e22c3521cc95865056b550d0fe04c5cbc3bd077ede45065587420d1044c53f00",
+          "checks": []
+        }
+      ],
+      "artifactIds": []
+    },
+    {
+      "id": "p3-docs-compile",
+      "level": "logic",
+      "scope": "唯一验证工程当前全部安全示例真实编译",
+      "boundary": "不支持契约单列；两个编译入口均保留类型错误负向控制；不证明设备交互",
+      "status": "verified",
+      "productSourceHash": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
+      "files": [
+        {
+          "path": "build/p4-evidence/unique-docs/component-docs.json",
+          "sha256": "0eefe88e0b509746e9435325d7e82c0014b96d621a51e5ad68bc08a5aa28b734",
+          "checks": [
+            {
+              "pointer": "/compilation/exitCode",
+              "equals": 0
+            },
+            {
+              "pointer": "/summary/examples/failed",
+              "equals": 0
+            },
+            {
+              "pointer": "/summary/examples/unverified",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "path": "build/p4-evidence/unique-docs.log",
+          "sha256": "d8757e2b90f9ec34ce3930ec43b57b35619b13abc8a66ff6843e4bc2fddfc2ee",
+          "checks": []
+        }
+      ],
+      "artifactIds": []
+    },
+    {
+      "id": "p3-real-docs-compile",
+      "level": "logic",
+      "scope": "hmCommunityApp真实工程公共组件全覆盖及安全示例真实编译",
+      "boundary": "不支持契约单列；两个编译入口均保留类型错误负向控制；不证明设备交互",
+      "status": "verified",
+      "productSourceHash": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
+      "files": [
+        {
+          "path": "build/p4-evidence/real-docs/component-docs.json",
+          "sha256": "af72a12d972ec513a0b8f096de6972effdb2e1405dd984eedb660df7f69f101d",
+          "checks": [
+            {
+              "pointer": "/compilation/exitCode",
+              "equals": 0
+            },
+            {
+              "pointer": "/summary/examples/failed",
+              "equals": 0
+            },
+            {
+              "pointer": "/summary/examples/unverified",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "path": "build/p4-evidence/real-docs.log",
+          "sha256": "363b001b2e0eb6064fb80638eff32769e3159832b4165246b90f72db30bd4ba3",
+          "checks": []
+        }
+      ],
+      "artifactIds": []
+    },
+    {
+      "id": "p3-fault-library",
+      "level": "logic",
+      "scope": "构建态152条、54个机制与唯一ID/字段回归",
+      "boundary": "条数不能替代根因正确率",
+      "status": "verified",
+      "productSourceHash": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
+      "files": [
+        {
+          "path": "docs/acceptance/P4.json",
+          "sha256": "9d11d3245a09478c011fc16617a171a8d4c7df9f020b7b805d735475fba4977c",
+          "checks": [
+            {
+              "pointer": "/faultLibrary/counts/total",
+              "equals": 152
+            },
+            {
+              "pointer": "/faultLibrary/counts/mechanisms",
+              "equals": 54
+            }
+          ]
+        }
+      ],
+      "artifactIds": [
+        "cli-runtime"
+      ]
+    },
+    {
+      "id": "p3-real-observation",
+      "level": "logic",
+      "scope": "三个真实工程当前源码只读扫描及source-only真值复核表",
+      "boundary": "没有人工真值、独立冻结或签署；不计发现率/根因正确率",
+      "status": "verified",
+      "productSourceHash": "2150bb72855d6bb29cc0f3cf8f2d2133bc3d03bdddb1a1282ce072b8459fd4cd",
+      "files": [
+        {
+          "path": "build/p3-real-projects-final/summary.json",
+          "sha256": "dc84e0df8eba0079fd11f844f33791b63568f3df3494dd1164a8a214870b1a64",
+          "checks": [
+            {
+              "pointer": "/gates/sourceObservation",
+              "equals": true
+            }
+          ]
+        }
+      ],
+      "artifactIds": []
+    },
+    {
+      "id": "p3-device-api26",
+      "level": "device",
+      "scope": "当前API26开关中心与实际UI业务流程",
+      "boundary": "仅记录实际API和已执行步骤；不证明API20或独立准确率",
+      "status": "verified",
+      "productSourceHash": "2150bb72855d6bb29cc0f3cf8f2d2133bc3d03bdddb1a1282ce072b8459fd4cd",
+      "files": [
+        {
+          "path": "build/p3-device-current-source/device-switch.json",
+          "sha256": "c7251fa33e7f9a3102d785e31de4fc49a319cc2c119f0b534a602951abd9cd3b",
+          "checks": [
+            {
+              "pointer": "/status",
+              "equals": "passed"
+            },
+            {
+              "pointer": "/device/apiVersion",
+              "equals": "26"
+            }
+          ]
+        }
+      ],
+      "artifactIds": [
+        "har"
+      ]
     }
   ],
   "capabilities": [
@@ -403,7 +576,8 @@
       ],
       "evidence": {
         "logic": [
-          "node-regression"
+          "p3-node-regression",
+          "p3-real-observation"
         ],
         "host": [],
         "device": [],
@@ -424,15 +598,15 @@
       ],
       "evidence": {
         "logic": [
-          "node-regression"
+          "p3-node-regression",
+          "p3-fault-library"
         ],
         "host": [],
         "device": [],
         "independent": []
       },
       "gaps": [
-        "无三个真实工程故障日志",
-        "Crash Top1独立指标未取得"
+        "缺少独立真实业务故障日志、Freeze原件与非作者真值；本轮Demo自触发JS/Native原件不计独立Top1"
       ]
     },
     {
@@ -444,7 +618,7 @@
       ],
       "evidence": {
         "logic": [
-          "node-regression"
+          "p3-node-regression"
         ],
         "host": [],
         "device": [],
@@ -463,7 +637,9 @@
       ],
       "evidence": {
         "logic": [
-          "node-regression"
+          "p3-node-regression",
+          "p3-docs-compile",
+          "p3-real-docs-compile"
         ],
         "host": [
           "p1-host"
@@ -471,9 +647,7 @@
         "device": [],
         "independent": []
       },
-      "gaps": [
-        "当前真实工程示例编译未验证"
-      ]
+      "gaps": []
     },
     {
       "id": "design-review",
@@ -484,7 +658,7 @@
       ],
       "evidence": {
         "logic": [
-          "node-regression"
+          "p3-node-regression"
         ],
         "host": [
           "p1-host"
@@ -505,7 +679,7 @@
       ],
       "evidence": {
         "logic": [
-          "node-regression"
+          "p3-node-regression"
         ],
         "host": [
           "p1-host"
@@ -526,7 +700,7 @@
       ],
       "evidence": {
         "logic": [
-          "node-regression"
+          "p3-node-regression"
         ],
         "host": [
           "p1-host"
@@ -547,7 +721,7 @@
       ],
       "evidence": {
         "logic": [
-          "node-regression"
+          "p3-node-regression"
         ],
         "host": [
           "p1-host"
@@ -568,16 +742,16 @@
       ],
       "evidence": {
         "logic": [
-          "node-regression"
+          "p3-node-regression"
         ],
         "host": [],
         "device": [
-          "p1-device"
+          "p3-device-api26"
         ],
         "independent": []
       },
       "gaps": [
-        "当前包全业务设备测试、API20、功耗和卡片真机渲染未验"
+        "API20运行、功耗和卡片真机渲染未验；P3 API26开关中心17项保留原源码身份，本轮故障库变化后未重跑"
       ]
     },
     {
@@ -589,7 +763,7 @@
       ],
       "evidence": {
         "logic": [
-          "node-regression"
+          "p3-node-regression"
         ],
         "host": [],
         "device": [],
@@ -608,7 +782,7 @@
       ],
       "evidence": {
         "logic": [
-          "node-regression"
+          "p3-node-regression"
         ],
         "host": [],
         "device": [
@@ -632,7 +806,7 @@
       ],
       "evidence": {
         "logic": [
-          "node-regression"
+          "p3-node-regression"
         ],
         "host": [
           "p1-host"
@@ -653,7 +827,7 @@
       ],
       "evidence": {
         "logic": [
-          "node-regression"
+          "p3-node-regression"
         ],
         "host": [],
         "device": [],
@@ -672,7 +846,7 @@
       ],
       "evidence": {
         "logic": [
-          "node-regression"
+          "p3-node-regression"
         ],
         "host": [
           "p1-host"
@@ -693,7 +867,7 @@
       ],
       "evidence": {
         "logic": [
-          "node-regression"
+          "p3-node-regression"
         ],
         "host": [
           "p1-host"
@@ -706,5 +880,20 @@
         "记忆/模型收益未做独立对照"
       ]
     }
-  ]
+  ],
+  "topic4": {
+    "docsExamples": [
+      "p3-docs-compile",
+      "p3-real-docs-compile"
+    ],
+    "faultLibrary": [
+      "p3-fault-library"
+    ],
+    "debugKitDevice": [
+      "p3-device-api26"
+    ],
+    "api20Device": [
+      "p3-device-api20"
+    ]
+  }
 }

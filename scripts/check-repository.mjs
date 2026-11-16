@@ -16,6 +16,7 @@ const deleted = new Set(execFileSync('git', ['ls-files', '--deleted', '-z'], { c
 const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root }).toString().split('\0').filter(name => name && !deleted.has(name));
 const sourceFiles = [...new Set([...tracked, ...execFileSync('git', ['ls-files', '--others', '--exclude-standard', '-z'],
   { cwd: root }).toString().split('\0').filter(Boolean)])];
+const sourceSet = new Set(sourceFiles);
 // .gitignore 不会自动取消已跟踪文件；显式检查索引，阻止验收产物再次提交。
 const ignored = spawnSync('git', ['check-ignore', '--no-index', '-z', '--stdin'], {
   cwd: root, input: tracked.length ? tracked.join('\0') + '\0' : '', encoding: 'utf8'
@@ -28,6 +29,7 @@ if (forbidden.length)
 const metadata = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
 for (const [name, command] of Object.entries(metadata.scripts)) {
   for (const match of command.matchAll(/\bscripts\/[\w./-]+\.(?:mjs|mts|ts|py)\b/g)) {
+    if (!sourceSet.has(match[0])) errors.push(`命令入口未纳入源码清单：${name} → ${match[0]}`);
     try { await fs.access(path.join(root, match[0])); }
     catch { errors.push(`命令入口失效：${name} → ${match[0]}`); }
   }
@@ -35,7 +37,9 @@ for (const [name, command] of Object.entries(metadata.scripts)) {
 for (const relative of sourceFiles.filter(name => name.startsWith('scripts/') && name.endsWith('.mjs'))) {
   const text = await fs.readFile(path.join(root, relative), 'utf8');
   for (const match of text.matchAll(/\bfrom\s+['"](\.\/[^'"]+)['"]/g)) {
-    try { await fs.access(path.resolve(root, 'scripts', match[1])); }
+    const dependency = path.relative(root, path.resolve(path.dirname(path.join(root, relative)), match[1])).split(path.sep).join('/');
+    if (!sourceSet.has(dependency)) errors.push(`脚本依赖未纳入源码清单：${relative} → ${match[1]}`);
+    try { await fs.access(path.join(root, dependency)); }
     catch { errors.push(`脚本依赖失效：${relative} → ${match[1]}`); }
   }
 }

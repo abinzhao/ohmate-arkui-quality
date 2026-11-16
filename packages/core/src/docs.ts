@@ -396,13 +396,13 @@ function arrayType(type: string): boolean {
 interface DocsTypeField { name: string; type: string; optional: boolean }
 interface DocsTypeDefinition {
   file: string; kind: 'interface' | 'type' | 'class' | 'enum';
-  fields?: DocsTypeField[]; ctor?: DocsTypeField[]; members?: string[];
+  fields?: DocsTypeField[]; ctor?: DocsTypeField[]; members?: string[]; alias?: string; unsafeSample?: boolean;
 }
 interface SampleValue { expression: string; imports: Set<string> }
 
 function typeFields(body: string): DocsTypeField[] {
   const clean = body.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-  return [...clean.matchAll(/^\s*(?:readonly\s+)?([A-Za-z_$][\w$]*)\??\s*:\s*([^;]+);/gm)]
+  return [...clean.matchAll(/^\s*(?:readonly\s+)?([A-Za-z_$][\w$]*)\??\s*:\s*([^;\n]+);?\s*$/gm)]
     .map(match => ({ name: match[1], type: match[2].trim(), optional: /\?\s*:/.test(match[0]) }));
 }
 
@@ -421,25 +421,52 @@ function typeConstructor(body: string): DocsTypeField[] | undefined {
 /** Project-local types only build bounded preview data; they never infer runtime behavior. */
 function discoverTypeDefinitions(files: TextSnapshot[]): Map<string, DocsTypeDefinition> {
   const result = new Map<string, DocsTypeDefinition>();
+  const implementations = new Map<string, DocsTypeDefinition>();
   for (const snapshot of files) {
     if (!/\.(ets|ts)$/.test(snapshot.file) || snapshot.text.length > 512 * 1024) continue;
     const text = snapshot.text;
+    for (const match of text.matchAll(/export\s+type\s+([A-Za-z_$][\w$]*)\s*=\s*([^;\n]+);/g)) {
+      const alias = match[2].trim();
+      // Only a finite literal union or a primitive alias can become a sample;
+      // function/object expressions and arbitrary source are never executed.
+      if (alias.split('|').every(part => samplePrimitive(part.trim()) !== undefined))
+        result.set(match[1], { file: snapshot.file, kind: 'type', alias });
+    }
     for (const match of text.matchAll(/export\s+interface\s+([A-Za-z_$][\w$]*)\s*(?:extends\s+[^\{]+)?\{([\s\S]*?)\n\}/g))
-      result.set(match[1], { file: snapshot.file, kind: 'interface', fields: typeFields(match[2]) });
+      result.set(match[1], { file: snapshot.file, kind: 'interface', fields: typeFields(match[2]),
+        unsafeSample: /\bextends\b/.test(match[0].slice(0, match[0].indexOf('{'))) || /^\s*[A-Za-z_$][\w$]*\??\s*\(/m.test(match[2]) });
     for (const match of text.matchAll(/export\s+type\s+([A-Za-z_$][\w$]*)\s*=\s*\{([\s\S]*?)\n\}/g))
       result.set(match[1], { file: snapshot.file, kind: 'type', fields: typeFields(match[2]) });
-    for (const match of text.matchAll(/export\s+class\s+([A-Za-z_$][\w$]*)\s*(?:extends\s+[^\{]+)?\{([\s\S]*?)\n\}/g))
-      result.set(match[1], { file: snapshot.file, kind: 'class', fields: typeFields(match[2]), ctor: typeConstructor(match[2]) });
+    for (const match of text.matchAll(/export\s+class\s+([A-Za-z_$][\w$]*)\s*(?:extends\s+[^\{]+)?(?:implements\s+[^\{]+)?\{([\s\S]*?)\n\}/g)) {
+      const definition: DocsTypeDefinition = { file: snapshot.file, kind: 'class', fields: typeFields(match[2]), ctor: typeConstructor(match[2]) };
+      result.set(match[1], definition);
+      const header = match[0].slice(0, match[0].indexOf('{'));
+      const implemented = /\bimplements\s+(.+)$/.exec(header)?.[1].split(',').map(name => name.trim()) ?? [];
+      for (const imported of text.matchAll(/import\s+(?:type\s+)?\{([^}]+)\}\s+from\s+['"]([^'"]+)['"]/g)) {
+        if (!imported[2].startsWith('.')) continue;
+        for (const binding of imported[1].split(',')) {
+          const [name, alias] = binding.trim().split(/\s+as\s+/);
+          if (name !== match[1] || !implemented.includes(alias ?? name)) continue;
+          const source = path.posix.normalize(path.posix.join(path.posix.dirname(snapshot.file), imported[2])).replace(/\.(ets|ts)$/, '');
+          implementations.set(`${source}:${name}`, definition);
+        }
+      }
+    }
     for (const match of text.matchAll(/export\s+enum\s+([A-Za-z_$][\w$]*)\s*\{([\s\S]*?)\n\}/g)) {
       const members = match[2].split(',').map(value => value.trim().split('=')[0].trim())
         .filter(value => /^[A-Za-z_$][\w$]*$/.test(value));
       if (members.length) result.set(match[1], { file: snapshot.file, kind: 'enum', members });
     }
   }
+  for (const [name, definition] of result) if (definition.kind === 'interface') {
+    const concrete = implementations.get(`${definition.file.replace(/\.(ets|ts)$/, '')}:${name}`);
+    if (concrete) result.set(name, concrete);
+  }
   return result;
 }
 
 function samplePrimitive(type: string): string | undefined {
+  if (/^(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|true|false|-?\d+(?:\.\d+)?)$/.test(type.trim())) return type.trim();
   const value = type.replace(/\s/g, '');
   if (value === 'string' || value === 'ResourceStr') return "'QualLens example'";
   if (value === 'number') return '1';
@@ -454,15 +481,15 @@ function sampleType(type: string, definitions: Map<string, DocsTypeDefinition>, 
   if (union.length > 1) value = union[0];
   const primitive = samplePrimitive(value);
   if (primitive !== undefined) return { expression: primitive, imports: new Set() };
+  if (value.includes('=>')) return undefined; // A callback returning T[] is not an array parameter.
   const array = /^(?:Array|ReadonlyArray)<(.+)>$/.exec(value) ?? /^(.+)\[\]$/.exec(value);
-  if (array) {
-    const element = sampleType(array[1], definitions, seen, depth + 1);
-    return element ? { expression: `[${element.expression}]`, imports: element.imports } : { expression: '[]', imports: new Set() };
-  }
+  if (array) return { expression: '[]', imports: new Set() };
   const name = /^([A-Za-z_$][\w$]*)/.exec(value)?.[1];
   if (!name || seen.has(name)) return undefined;
   const definition = definitions.get(name);
   if (!definition) return undefined;
+  if (definition.unsafeSample) return undefined;
+  if (definition.alias) return sampleType(definition.alias, definitions, new Set([...seen, name]), depth + 1);
   if (definition.kind === 'enum') return { expression: `${name}.${definition.members![0]}`, imports: new Set([name]) };
   const imports = new Set<string>([name]);
   if (definition.kind === 'class') {
@@ -476,11 +503,16 @@ function sampleType(type: string, definitions: Map<string, DocsTypeDefinition>, 
     return { expression: `new ${name}(${args.join(', ')})`, imports };
   }
   const fields: string[] = [];
+  if (!definition.fields?.length) return undefined;
   for (const field of definition.fields ?? []) {
     const sample = sampleType(field.type, definitions, new Set([...seen, name]), depth + 1);
     if (!sample) {
       if (field.optional) continue;
       return undefined;
+    }
+    if (sample.expression.startsWith('{')) {
+      if (field.optional) continue;
+      return undefined; // Nested object literals need an explicit ArkTS type context.
     }
     sample.imports.forEach(item => imports.add(item));
     fields.push(`${field.name}: ${sample.expression}`);

@@ -1,0 +1,37 @@
+name: QualLens SDK CI
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  repository: read
+jobs:
+  verify:
+    name: Node22 environment validation
+    runs-on: [ubuntu-latest, x64, small]
+    container: node:22-bookworm
+    timeout-minutes: 30
+    env:
+      DEVECO_CI_SDK_URL: ${{ secrets.DEVECO_CI_SDK_URL || vars.DEVECO_CI_SDK_URL }}
+      DEVECO_CI_SDK_SHA256: ${{ vars.DEVECO_CI_SDK_SHA256 }}
+      DEVECO_CLI_DISABLE_TELEMETRY: '1'
+      DEVECO_CLI_DISABLE_UPDATE: all
+    steps:
+      - name: Checkout source
+        uses: checkout
+      - name: Prepare tooling
+        run: |
+          set -eu
+          command -v python3 || (apt-get update && apt-get install -y python3)
+          corepack enable
+          corepack prepare pnpm@8.15.9 --activate
+      - name: Install checksum-bound API26 SDK
+        if: env.DEVECO_CI_SDK_URL != '' && env.DEVECO_CI_SDK_SHA256 != ''
+        run: python3 scripts/install-ci-sdk.py
+      - name: Verify available environment and distribution identity
+        run: |
+          set -eu
+          export DEVECO_SDK_HOME="$PWD/.ci/sdk"
+          node scripts/ci-verify.mjs

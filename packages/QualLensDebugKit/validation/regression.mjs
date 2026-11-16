@@ -306,7 +306,9 @@ async function rules(text) {
   assert.deepEqual(run.errors, []);
   return run.findings.map(f => f.ruleId);
 }
-test('render parsing and direct high-frequency work are detected; deferred work and safe values are excluded', async () => {
+test('render parsing and direct high-frequency work are detected; deferred work and safe values are excluded', {
+  skip: process.argv.includes('--portable') && 'Requires the real ETS parser and SDK; run pnpm test with DevEco installed'
+}, async () => {
   const found = await rules(`import { fileIo as fs } from '@kit.CoreFileKit';
 @ComponentV2 struct Sample {
   build() {

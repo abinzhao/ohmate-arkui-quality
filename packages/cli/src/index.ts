@@ -171,7 +171,8 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
     return call('diagnosis.run', args);
   }
   if (command.name === 'analyze') {
-    const text = await readInput(required(command, 'input'), io, 32000);
+    const text = await readInput(required(command, 'input'), io,
+      o.kind === 'diagnostics' || o.kind === 'build' ? 32000 : 2 * 1024 * 1024);
     return call(o.kind === 'diagnostics' ? 'diagnostics.analyze' : o.kind === 'build' ? 'build.analyze' : 'crash.analyze',
       { text, ...(o['no-model'] ? { modelPolicy: 'none' } : {}) });
   }

@@ -1,0 +1,27 @@
+{
+  "schemaVersion": "quallens.distribution-source/1",
+  "version": "0.2.1",
+  "productSource": {
+    "sha256": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
+    "files": 1405
+  },
+  "builtAt": "2026-11-16T12:17:14.711Z",
+  "files": [
+    {
+      "name": "quallens-deveco-plugin-0.2.1.zip",
+      "sha256": "2a07a1e8085913d92baa8c80457e614183ee4928bee7d6b3642ad52ae4562fa7",
+      "bytes": 14137028
+    },
+    {
+      "name": "quallens-debug-kit-0.2.1.har",
+      "sha256": "cf6011c7c213adb4b0ea597a0b1a1fb09aa4961b5cb4b6580a537cc3d99207b7",
+      "bytes": 700702
+    },
+    {
+      "name": "quallens-cli-0.2.1.tgz",
+      "sha256": "c20070f471b7f555baf1c98b0e9d17bd98f94e7dbce37f0244858c196212be1b",
+      "bytes": 12573607
+    }
+  ],
+  "boundary": "Actual locally rebuilt artifacts; receipt used by CI to reject stale source/package identity"
+}

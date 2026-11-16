@@ -1,12 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import * as core from '../../core/src/index.ts';
 import { contentHash } from '../../contracts/src/index.ts';
 import { quallensQuality } from '../../hvigor-plugin/src/index.ts';
 
 const projectRoot = path.resolve('packages/QualLensDebugKit');
+
+test('source discovery excludes test/compiler caches that mirror src/main/ets paths', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-source-discovery-'));
+  try {
+    for (const file of ['entry/src/main/ets/components/Real.ets',
+      'entry/.test/default/cache/entry/src/main/ets/components/Cached.ets',
+      'entry/.hvigor/cache/src/main/ets/components/Cached.ets']) {
+      await fs.mkdir(path.dirname(path.join(root, file)), { recursive: true });
+      await fs.writeFile(path.join(root, file), 'export const value: number = 1;');
+    }
+    const result = await core.discoverFiles(root);
+    assert.deepEqual(result.files.map(file => file.file), ['entry/src/main/ets/components/Real.ets']);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
 
 test('product scope follows entry local dependencies and includes module public Index.ets', async () => {
   const scope = await core.resolveQualityScope(projectRoot, { product: 'default', mode: 'product' });

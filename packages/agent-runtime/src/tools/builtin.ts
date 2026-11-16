@@ -372,12 +372,13 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
     return completeness(result, { status: result.status, sourceMode: 'arkui-body', findings: result.findings,
       coverage: result.data, missing: result.missing, errors: result.errors });
   });
+  const crashInputLimit = options.allowLargeCrashInputs ? 2 * 1024 * 1024 : 32000;
   add('crash.analyze', '解析用户或工具提供的崩溃日志；modelPolicy=none 时不读取任何模型凭据', {
-    text: stringSchema(32000), modelPolicy: { enum: ['none'] }
+    text: stringSchema(crashInputLimit), modelPolicy: { enum: ['none'] }
   }, ['text'], async (args, signal) => {
     const policy = options.modelPolicy === 'none' || args.modelPolicy === 'none' ? 'none' : undefined;
     const transport = resolveCrashModel(policy);
-    const result = finalizeTask(await crash({ projectRoot: input.projectRoot, text: ledger.diagnosticText(args.text), signal,
+    const result = finalizeTask(await crash({ projectRoot: input.projectRoot, text: ledger.diagnosticText(args.text, crashInputLimit), signal,
       ...(transport ? { modelTransport: transport } : {}) }, await loadKnowledge()),
       { projectRoot: input.projectRoot, text: args.text, modelPolicy: policy ?? 'default' });
     const data = result.data;

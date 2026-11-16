@@ -26,8 +26,8 @@ export class EvidenceLedger {
     if (!reference) throw Error('ARTIFACT_UNAVAILABLE');
     return { ...reference };
   }
-  diagnosticText(value: unknown): string {
-    const text = boundedString(value, 'text', 32000);
+  diagnosticText(value: unknown, max = 32000): string {
+    const text = boundedString(value, 'text', max);
     if (![...this.textInputs, ...this.steps.map(s => s.observation)].some(source => source.includes(text)))
       throw Error('EVIDENCE_REQUIRED: 只分析用户输入或工具已读取的日志原文');
     return text;

@@ -4,11 +4,14 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawnDeveco } from './cli-path.mjs';
 import { contentHash } from '../../contracts/src/index.ts';
-import { executeTask, discoverFiles, projectContext, withinRoot, DOCS_MANIFEST_SCHEMA, exampleStruct, renderDocsJson, renderDocsOutputs } from '../../core/src/index.ts';
+import { executeTask, discoverFiles, projectContext, withinRoot, redact, DOCS_MANIFEST_SCHEMA, exampleStruct, renderDocsJson, renderDocsOutputs } from '../../core/src/index.ts';
 import { exampleCompilePlan, attributeExampleBuild } from '../../hvigor-plugin/src/examples.ts';
 
 // Real docs extraction over this project's components/utils. Compilation itself runs only with --live-build.
-const project = path.resolve('packages/QualLensDebugKit');
+const projectAt = process.argv.indexOf('--project');
+const project = path.resolve(projectAt >= 0 ? process.argv[projectAt + 1] : 'packages/QualLensDebugKit');
+if (projectAt >= 0 && (!process.argv[projectAt + 1] || !process.argv.includes('--live-build')))
+  throw Error('A real --project requires --live-build');
 async function generate() {
   const { files } = await discoverFiles(project);
   return executeTask('docs', { projectRoot: project, files, product: 'default', locale: 'zh-CN' });
@@ -20,13 +23,27 @@ async function generate() {
 async function compileHere(run) {
   const context = await projectContext(project);
   const groups = exampleCompilePlan(run);
-  await withinRoot(project, '.quallens');
+  const createdDirectories = [];
+  async function ensureDirectory(relative) {
+    if (path.isAbsolute(relative) || relative.split('/').some(part => !part || part === '.' || part === '..')) throw Error('EXAMPLE_DIRECTORY_PATH');
+    let parent = project;
+    for (const part of relative.split('/')) {
+      const directory = path.join(parent, part);
+      const stat = await fs.lstat(directory).catch(error => { if (error.code !== 'ENOENT') throw error; return null; });
+      if (stat && (!stat.isDirectory() || stat.isSymbolicLink())) throw Error('EXAMPLE_DIRECTORY_TYPE');
+      if (!stat) { await fs.mkdir(directory); createdDirectories.push(directory); }
+      await withinRoot(project, path.relative(project, directory));
+      parent = directory;
+    }
+    return parent;
+  }
+  await ensureDirectory('.quallens');
   const directory = path.join(project, '.quallens/docs-validation');
   await fs.mkdir(directory); // Exclusive: a previous interrupted run needs recovery first.
   const changes = [];
   let retain = false;
   async function write(relative, text) {
-    const parent = await withinRoot(project, path.posix.dirname(relative));
+    const parent = await ensureDirectory(path.posix.dirname(relative));
     const file = path.join(parent, path.posix.basename(relative));
     const stat = await fs.lstat(file).catch(error => { if (error.code !== 'ENOENT') throw error; return null; });
     if (stat && (!stat.isFile() || stat.isSymbolicLink())) throw Error('Example target must be a regular file');
@@ -41,16 +58,19 @@ async function compileHere(run) {
     const targets = [];
     for (const group of groups) {
       const module = context.modules.find(m => m.path === group.modulePath);
+      assert.ok(module, `Example module is absent: ${group.modulePath}`);
       const target = module.targets.find(t => t.products.includes('default'));
-      targets.push(`${module.name}@${target.name}`);
+      targets.push(`${module.name}@${target?.name ?? 'default'}`);
       for (const sample of group.examples) await write(sample.file, sample.text);
+      if (module.type !== 'entry') continue; // HAR compiles its sources without a page registry.
       const relative = `${group.modulePath}/src/main/resources/base/profile/main_pages.json`;
       const pages = JSON.parse(await fs.readFile(path.join(project, relative), 'utf8'));
       pages.src.push(...group.pages.filter(page => !pages.src.includes(page)));
       await write(relative, JSON.stringify(pages, null, 2));
     }
     const result = spawnDeveco(['build', '--product', 'default', '--modules', ...targets, '--build-mode', 'debug'],
-      { cwd: project, encoding: 'utf8', timeout: 180000, maxBuffer: 8 * 1024 * 1024 });
+      { cwd: project, encoding: 'utf8', timeout: 180000, maxBuffer: 8 * 1024 * 1024,
+        env: { ...process.env, DEVECO_CLI_DISABLE_TELEMETRY: '1', DEVECO_CLI_DISABLE_UPDATE: 'all' } });
     if (result.error) {
       // Do not race a potentially surviving compiler or discard recovery bytes.
       retain = true; throw result.error;
@@ -73,10 +93,73 @@ async function compileHere(run) {
         else await fs.writeFile(file, Buffer.from(change.before, 'base64'));
       }
       await fs.rm(directory, { recursive: true });
+      for (const created of createdDirectories.reverse())
+        await fs.rmdir(created).catch(error => { if (!['ENOTEMPTY', 'ENOENT'].includes(error.code)) throw error; });
     }
   }
 }
 
+if (projectAt >= 0) {
+  test('existing real-project public examples compile and a type-error control fails', async () => {
+    const run = await generate();
+    const before = JSON.parse(run.data.json).summary;
+    assert.ok(before.publicComponents > 0, 'real-project compilation needs public component examples');
+    assert.equal(before.publicComponentsWithExample, before.publicComponents, JSON.stringify(run.data.symbols
+      .filter(symbol => symbol.kind === 'component').flatMap(symbol => run.data.examples
+        .filter(example => example.symbolId === symbol.id && example.status === 'unsupported')
+        .map(example => ({ name: symbol.name, reason: example.reason })))));
+    const result = await compileHere(run);
+    const manifest = JSON.parse(run.data.json);
+    const directory = process.argv.includes('--export') ? path.resolve(process.argv[process.argv.indexOf('--export') + 1]) : null;
+    if (directory) {
+      assert.equal((await fs.stat(directory)).isDirectory(), true);
+      await fs.writeFile(path.join(directory, 'component-docs.json'), run.data.json);
+      await fs.writeFile(path.join(directory, 'compiler-diagnostics.txt'), redact(result.log.replace(/\u001b\[[0-9;]*m/g, '')));
+    }
+    assert.equal(result.exitCode, 0, result.log.split('\n').filter(line => /ERROR|error:/.test(line)).slice(0, 20).join('\n'));
+    assert.equal(manifest.summary.examples.failed + manifest.summary.examples.unverified, 0);
+    console.log(JSON.stringify({ project: path.basename(project), inputHash: run.inputHash,
+      exitCode: result.exitCode, summary: manifest.summary, compilation: run.environment.exampleCompilation }));
+    const broken = await generate();
+    const target = broken.data.examples.find(example => example.status !== 'unsupported');
+    assert.ok(target);
+    target.text = target.text.replace('build() {', "private broken: number = 'not a number';\n  build() {");
+    const failed = await compileHere(broken);
+    assert.notEqual(failed.exitCode, 0);
+    assert.equal(target.status, 'failed');
+  });
+} else {
+test('required literal-union parameters receive a declared literal instead of an unsupported placeholder', async () => {
+  const text = "export type ResultKind = 'error' | 'empty';\n@ComponentV2\nexport struct LiteralCase {\n" +
+    "  @Require @Param kind: ResultKind;\n  build() { Text(this.kind) }\n}\n";
+  const file = 'entry/src/main/ets/components/LiteralCase.ets';
+  const run = await executeTask('docs', { projectRoot: project, files: [{ file, text, revision: 'literal-union', contentHash: contentHash(text) }], locale: 'zh-CN' });
+  const sample = run.data.examples.find(example => run.data.symbols.find(symbol => symbol.id === example.symbolId)?.name === 'LiteralCase');
+  assert.ok(sample);
+  assert.notEqual(sample.status, 'unsupported');
+  assert.match(sample.text, /kind: 'error'/);
+});
+test('an interface with required methods cannot become a fabricated empty-object argument', async () => {
+  const text = 'export interface MethodContract {\n  execute(): void;\n}\n' +
+    'export function acceptContract(value: MethodContract): void {}\n';
+  const file = 'entry/src/main/ets/utils/MethodContract.ets';
+  const run = await executeTask('docs', { projectRoot: project, files: [{ file, text, revision: 'method-contract', contentHash: contentHash(text) }] });
+  const sample = run.data.examples.find(example => run.data.symbols.find(symbol => symbol.id === example.symbolId)?.name === 'acceptContract');
+  assert.ok(sample);
+  assert.equal(sample.status, 'unsupported');
+  assert.equal(sample.text, '');
+});
+test('a callback returning an array keeps its declared component default instead of receiving an empty array', async () => {
+  const text = '@ComponentV2\nexport struct CallbackCase {\n' +
+    '  @Param selector: (value: string) => string[][] = (_value: string): string[][] => [];\n' +
+    "  build() { Text('callback') }\n}\n";
+  const file = 'entry/src/main/ets/components/CallbackCase.ets';
+  const run = await executeTask('docs', { projectRoot: project, files: [{ file, text, revision: 'callback-array', contentHash: contentHash(text) }] });
+  const sample = run.data.examples.find(example => run.data.symbols.find(symbol => symbol.id === example.symbolId)?.name === 'CallbackCase');
+  assert.ok(sample);
+  assert.notEqual(sample.status, 'unsupported');
+  assert.doesNotMatch(sample.text, /selector:\s*\[\]/);
+});
 test('every safe example is a standalone page carrying both @Entry and @Preview', async () => {
   const run = await generate();
   const data = run.data;
@@ -197,3 +280,4 @@ if (process.argv.includes('--live-build')) test('real Hvigor build compiles ever
   assert.equal(target.status, 'failed', 'the broken example is named by the compiler log');
   assert.equal(JSON.parse(broken.data.json).compilation.exitCode, failed.exitCode);
 });
+}

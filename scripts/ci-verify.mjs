@@ -1,0 +1,45 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync, execFileSync } from 'node:child_process';
+import { productIdentity, sha256 } from './acceptance-status.mjs';
+
+const root = path.resolve(import.meta.dirname, '..');
+if (Number(process.versions.node.split('.')[0]) !== 22) throw Error('CI_NODE22_REQUIRED');
+const sdk = process.env.DEVECO_SDK_HOME;
+const metadataFile = sdk ? path.join(sdk, 'default/openharmony/ets/oh-uni-package.json') : '';
+const metadata = metadataFile && fs.existsSync(metadataFile) ? JSON.parse(fs.readFileSync(metadataFile)) : null;
+const fullSdk = metadata && String(metadata.apiVersion).split('.')[0] === '26';
+if (!fullSdk) console.log('CI_SDK_UNAVAILABLE: using portable checks; SDK cases are SKIP/unverified, not passed');
+const output = path.join(root, '.ci/evidence');
+fs.mkdirSync(output, { recursive: true });
+function run(name, args) {
+  const result = spawnSync('pnpm', args, { cwd: root, encoding: 'utf8', timeout: 900000, maxBuffer: 32 * 1024 * 1024 });
+  const text = (result.stdout ?? '') + (result.stderr ?? '');
+  fs.writeFileSync(path.join(output, name + '.log'), text);
+  process.stdout.write(text);
+  if (result.error || result.status !== 0) throw Error(`CI_FAILED:${name}`);
+  return text;
+}
+run('install', ['install', '--frozen-lockfile', '--ignore-scripts']);
+run('check', ['check']);
+const regression = run('regression', fullSdk ? ['test'] : ['run', 'test', 'regression.mjs', '--portable']);
+const number = (text, key) => Number(new RegExp(`^# ${key} (\\d+)$`, 'm').exec(text)?.[1]);
+if (number(regression, 'tests') !== 17 || number(regression, 'fail') !== 0 ||
+    number(regression, 'pass') !== (fullSdk ? 17 : 16) || number(regression, 'skipped') !== (fullSdk ? 0 : 1))
+  throw Error('CI_REGRESSION_RESULT');
+const full = run('full', fullSdk ? ['test:all'] : ['run', 'test:all', '--portable']);
+const expected = execFileSync(process.execPath, ['scripts/test-all.mjs', '--list'], { cwd: root, encoding: 'utf8' }).trim().split('\n').length;
+const passedEntries = (full.match(/^PASS  /gm) ?? []).length, skippedEntries = (full.match(/^SKIP  /gm) ?? []).length;
+if (passedEntries + skippedEntries !== expected || /^FAIL  /m.test(full) || fullSdk && skippedEntries)
+  throw Error('CI_SUITE_RESULT');
+const source = productIdentity(root);
+const receipt = JSON.parse(fs.readFileSync(path.join(root, 'docs/acceptance/DISTRIBUTION.json')));
+if (receipt.productSource.sha256 !== source.sha256 || receipt.version !== JSON.parse(fs.readFileSync(path.join(root, 'package.json'))).version ||
+    receipt.files.length !== 3 || receipt.files.some(file => !/^[a-f0-9]{64}$/.test(file.sha256) || !Number.isSafeInteger(file.bytes) || file.bytes < 1))
+  throw Error('CI_DISTRIBUTION_SOURCE_IDENTITY');
+fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify({ schemaVersion: 'quallens.ci-evidence/1',
+  commit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(), node: process.version,
+  sdk: fullSdk ? { status: 'verified-environment', apiVersion: metadata.apiVersion, metadataHash: sha256(JSON.stringify(metadata)) } : { status: 'unavailable', verification: 'not-run' }, productSource: source,
+  regression: { tests: 17, passed: number(regression, 'pass'), failed: 0, skipped: number(regression, 'skipped') },
+  full: { entries: expected, passed: passedEntries, failed: 0, skippedSuites: skippedEntries },
+  distribution: receipt.files, status: 'passed', boundary: 'Executed checks only; missing SDK cases are skipped, never counted as passed. No device/live-model/independent accuracy claim' }, null, 2) + '\n');
