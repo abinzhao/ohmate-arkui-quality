@@ -1,31 +1,31 @@
 {
   "schemaVersion": "quallens.capability-matrix/1",
-  "assessedAt": "2026-11-16T03:20:25.703Z",
-  "baselineCommit": "047836a894f953e7bacb5f7f1fbacad6114f3193",
+  "assessedAt": "2026-11-16T05:22:24.014Z",
+  "baselineCommit": "7a30663c95c48a838669d84f2439d55630d93ce8",
   "productSource": {
-    "sha256": "795a34096db4c003a286ef299c6b27381c97680ab75310b6f9531d0bf574e364",
+    "sha256": "c0d66a9aa4415df9679d6753ce78887e98ace6710f3fb49abcec16316c70b04a",
     "files": 840
   },
   "artifacts": [
     {
       "id": "plugin",
-      "path": "adapters/deveco/build/distributions/quallens-deveco-plugin-0.2.0.zip",
-      "sha256": "46fcc4e002fd5f33367cb004d2b3fede5484dabb2b29ded3702f624620571479"
+      "path": "adapters/deveco/build/distributions/quallens-deveco-plugin-0.2.1.zip",
+      "sha256": "50185e2eeaa152c3cd46e904240a8b03d6eb9e45b6dc0c16db4bafb563c898d3"
     },
     {
       "id": "har",
-      "path": "dist/quallens-0.2.0/quallens-debug-kit-0.2.0.har",
-      "sha256": "0e037a2f458ad12fb91152ab064c9882ba693ed1ecbc83719277eea6112b74eb"
+      "path": "dist/quallens-0.2.1/quallens-debug-kit-0.2.1.har",
+      "sha256": "f024eda7e1380bd7ec0eeeef935b543a82d3d9f04d155827c043623d9032137d"
     },
     {
       "id": "cli",
-      "path": "dist/quallens-0.2.0/quallens-cli-0.2.0.tgz",
-      "sha256": "1b9e7c63559fd1c2c32b95cda70f78e416ff17ba9da97c033e3535eeaac8cf24"
+      "path": "dist/quallens-0.2.1/quallens-cli-0.2.1.tgz",
+      "sha256": "6b29fe3b68cbf3ec6e12e38dbda6dd149bf069bd9de7d7e9844060e0945fe014"
     },
     {
       "id": "cli-runtime",
       "path": "build/node/quallens.mjs",
-      "sha256": "306341dc69fc1f3172167e17e598633352d5d85e92cb25e9014df8cea741351f"
+      "sha256": "33c288a39f7b62d4eded9e4b0b90e072aed7f88beb8136fa3f8032b2d8e80414"
     }
   ],
   "evidence": [
@@ -33,12 +33,12 @@
       "id": "node-regression",
       "level": "logic",
       "status": "verified",
-      "scope": "39个开发回归入口，503通过/7条件跳过；原生与定向回归通过",
-      "boundary": "不包含条件跳过的真实模型/映射/Trace/设备与发行专项；不证明独立准确率",
+      "scope": "43 个无外部环境回归入口，532 项中 525 通过、7 条件跳过、0 失败",
+      "boundary": "不包含设备、真实模型、映射/Trace 专项与独立人工评测；不证明独立准确率",
       "files": [
         {
           "path": "docs/acceptance/development-regression.json",
-          "sha256": "178446507cc405908f6cbdde4a0b3f69b4e00014bc0c850720eb8e3a91ac9b63",
+          "sha256": "a82afd3e0b3172abaebdc28313930f91cfbb47f631d1a4852ea23309e2123c40",
           "checks": [
             {
               "pointer": "/status",
@@ -52,7 +52,7 @@
         }
       ],
       "artifactIds": [],
-      "productSourceHash": "a17a7c37bba9d20d5733627b776404ccc87ab18e553cdb523d7c74f5251a8c28"
+      "productSourceHash": "c0d66a9aa4415df9679d6753ce78887e98ace6710f3fb49abcec16316c70b04a"
     },
     {
       "id": "real-project-observation",
@@ -113,29 +113,45 @@
     {
       "id": "host-presentation",
       "level": "host",
-      "status": "historical",
-      "scope": "EN/ZH各405组合布局矩阵",
-      "boundary": "组件展示/几何，不证明物理交互、设备端无障碍或量化对比度；保留历史身份，新P1证据见下方",
+      "status": "verified",
+      "scope": "EN/ZH 各 405 组合布局矩阵",
+      "boundary": "组件展示与几何；不证明物理交互、读屏或量化对比度",
       "files": [
         {
-          "path": "packages/QualLensDebugKit/validation/evidence/host-acceptance.json",
-          "sha256": "1071531f3793eceeaa83426d1033170c493096c91d4e54f556111231b3c4bdeb",
+          "path": "build/validation-evidence/host-tools-27682d49-707b-4a23-aa9b-5544e93c7426/host-ui/presentation-en.json",
+          "sha256": "57ce69f42cd42ed921adc80ee35d6d814a687c2f1f8e9b3d9d90dbbebdbaac28",
           "checks": [
             {
-              "pointer": "/items/5/status",
-              "equals": "verified"
+              "pointer": "/result",
+              "equals": "PASS"
+            },
+            {
+              "pointer": "/passed",
+              "equals": 405
+            },
+            {
+              "pointer": "/packageSha256",
+              "equals": "50185e2eeaa152c3cd46e904240a8b03d6eb9e45b6dc0c16db4bafb563c898d3"
             }
           ]
         },
         {
-          "path": "packages/QualLensDebugKit/validation/evidence/host-ui/presentation-en.json",
-          "sha256": "1d3e5cdeeab812d190cace4bb09fbc12b431e340706350eeb691fafe684b1408",
-          "checks": []
-        },
-        {
-          "path": "packages/QualLensDebugKit/validation/evidence/host-ui/presentation-zh.json",
-          "sha256": "3ec919b6e10acdcfd0833a255492fea991771873146ef81809b43ed30d27e447",
-          "checks": []
+          "path": "build/validation-evidence/host-tools-89da8461-e9b5-4b55-ad2a-287a7d133b72/host-ui/presentation-zh.json",
+          "sha256": "55a7fc159ab4c2f0fac2d3f7783be172c4b90e8c7abf83ce607ff6eabd74667c",
+          "checks": [
+            {
+              "pointer": "/result",
+              "equals": "PASS"
+            },
+            {
+              "pointer": "/passed",
+              "equals": 405
+            },
+            {
+              "pointer": "/packageSha256",
+              "equals": "50185e2eeaa152c3cd46e904240a8b03d6eb9e45b6dc0c16db4bafb563c898d3"
+            }
+          ]
         }
       ],
       "artifactIds": [
@@ -143,22 +159,26 @@
         "har",
         "cli"
       ],
-      "productSourceHash": "61b98f19d081802be4baae3017bb0cd3f25e76dff8f0f3e63368ec17b0d5b86a"
+      "productSourceHash": "c0d66a9aa4415df9679d6753ce78887e98ace6710f3fb49abcec16316c70b04a"
     },
     {
       "id": "host-functional",
       "level": "host",
-      "status": "historical",
-      "scope": "隔离DevEco知识首条、目录预览/复制、设置/工具、上架结果/导出及对话预检",
-      "boundary": "仅所列入口；原生Previewer、物理IME和读屏另验；保留历史身份，新P1证据见下方",
+      "status": "verified",
+      "scope": "隔离 DevEco 261：导航、设置/工具/依赖/分析器、知识首条、文档预览/复制、对话无模型预检/ACK/历史",
+      "boundary": "隔离宿主与合成任务；不证明物理输入、读屏或真实模型",
       "files": [
         {
-          "path": "packages/QualLensDebugKit/validation/evidence/host-acceptance.json",
-          "sha256": "1071531f3793eceeaa83426d1033170c493096c91d4e54f556111231b3c4bdeb",
+          "path": "build/validation-evidence/host-tools-27682d49-707b-4a23-aa9b-5544e93c7426/host-acceptance.json",
+          "sha256": "570452152b59e07a969c1116e51bb585471ebec8446028a2bfcdd295722f1a26",
           "checks": [
             {
-              "pointer": "/hostTools/status",
+              "pointer": "/lastRun/hostToolsFunctional",
               "equals": "passed"
+            },
+            {
+              "pointer": "/package/pluginZip/sha256",
+              "equals": "50185e2eeaa152c3cd46e904240a8b03d6eb9e45b6dc0c16db4bafb563c898d3"
             }
           ]
         }
@@ -168,7 +188,7 @@
         "har",
         "cli"
       ],
-      "productSourceHash": "61b98f19d081802be4baae3017bb0cd3f25e76dff8f0f3e63368ec17b0d5b86a"
+      "productSourceHash": "c0d66a9aa4415df9679d6753ce78887e98ace6710f3fb49abcec16316c70b04a"
     },
     {
       "id": "device-instrument",
@@ -383,7 +403,7 @@
       ],
       "evidence": {
         "logic": [
-          "p2-node-regression"
+          "node-regression"
         ],
         "host": [],
         "device": [],
@@ -404,7 +424,7 @@
       ],
       "evidence": {
         "logic": [
-          "p2-node-regression"
+          "node-regression"
         ],
         "host": [],
         "device": [],
@@ -424,7 +444,7 @@
       ],
       "evidence": {
         "logic": [
-          "p2-node-regression"
+          "node-regression"
         ],
         "host": [],
         "device": [],
@@ -443,7 +463,7 @@
       ],
       "evidence": {
         "logic": [
-          "p2-node-regression"
+          "node-regression"
         ],
         "host": [
           "p1-host"
@@ -464,7 +484,7 @@
       ],
       "evidence": {
         "logic": [
-          "p2-node-regression"
+          "node-regression"
         ],
         "host": [
           "p1-host"
@@ -485,7 +505,7 @@
       ],
       "evidence": {
         "logic": [
-          "p2-node-regression"
+          "node-regression"
         ],
         "host": [
           "p1-host"
@@ -506,7 +526,7 @@
       ],
       "evidence": {
         "logic": [
-          "p2-node-regression"
+          "node-regression"
         ],
         "host": [
           "p1-host"
@@ -527,7 +547,7 @@
       ],
       "evidence": {
         "logic": [
-          "p2-node-regression"
+          "node-regression"
         ],
         "host": [
           "p1-host"
@@ -548,7 +568,7 @@
       ],
       "evidence": {
         "logic": [
-          "p2-node-regression"
+          "node-regression"
         ],
         "host": [],
         "device": [
@@ -569,7 +589,7 @@
       ],
       "evidence": {
         "logic": [
-          "p2-node-regression"
+          "node-regression"
         ],
         "host": [],
         "device": [],
@@ -588,7 +608,7 @@
       ],
       "evidence": {
         "logic": [
-          "p2-node-regression"
+          "node-regression"
         ],
         "host": [],
         "device": [
@@ -612,7 +632,7 @@
       ],
       "evidence": {
         "logic": [
-          "p2-node-regression"
+          "node-regression"
         ],
         "host": [
           "p1-host"
@@ -633,7 +653,7 @@
       ],
       "evidence": {
         "logic": [
-          "p2-node-regression"
+          "node-regression"
         ],
         "host": [],
         "device": [],
@@ -652,7 +672,7 @@
       ],
       "evidence": {
         "logic": [
-          "p2-node-regression"
+          "node-regression"
         ],
         "host": [
           "p1-host"
@@ -673,7 +693,7 @@
       ],
       "evidence": {
         "logic": [
-          "p2-node-regression"
+          "node-regression"
         ],
         "host": [
           "p1-host"
