@@ -360,11 +360,12 @@
     "verifiedAt": "2026-11-16T14:50:41.379571+00:00"
   },
   "remoteCI": {
-    "status": "failed-before-jobs",
+    "status": "deferred-by-user",
     "workflowCount": 1,
     "runCount": 1,
     "observedSourceCommit": "3f5d2b48ba091d47441fa2a91a1a95d281d2ac77",
-    "boundary": "First pushed workflow was registered but failed immediately with zero Jobs. Anonymous APIs expose no reason; minimal official workflow is being verified next.",
-    "runId": "b74326e81704430b9e5fdc9c686ee7a5"
+    "boundary": "User confirmed Actions beta access is unavailable and requested skipping remote validation. No remote green result is claimed.",
+    "runId": "b74326e81704430b9e5fdc9c686ee7a5",
+    "deferredAt": "2026-11-16T14:54:58.632429+00:00"
   }
 }

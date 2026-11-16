@@ -1,7 +1,7 @@
 {
   "schemaVersion": "quallens.capability-matrix/1",
   "assessedAt": "2026-11-16T14:46:39.732288+00:00",
-  "baselineCommit": "3f5d2b48ba091d47441fa2a91a1a95d281d2ac77",
+  "baselineCommit": "1c29a5bd17451b62d337411a27b24a1df23fabe9",
   "productSource": {
     "sha256": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
     "files": 1405
@@ -401,7 +401,7 @@
       "files": [
         {
           "path": "docs/acceptance/P4.json",
-          "sha256": "126a66033a500d919b4b9a0b44c4401fd739146ec78c56d081175d0ee1ee1b81",
+          "sha256": "9f0c3a829d3facec196a608d5cc04792a608483e39aff0abbac23f5e73f7189a",
           "checks": [
             {
               "pointer": "/node/full/fail",
@@ -499,7 +499,7 @@
       "files": [
         {
           "path": "docs/acceptance/P4.json",
-          "sha256": "126a66033a500d919b4b9a0b44c4401fd739146ec78c56d081175d0ee1ee1b81",
+          "sha256": "9f0c3a829d3facec196a608d5cc04792a608483e39aff0abbac23f5e73f7189a",
           "checks": [
             {
               "pointer": "/faultLibrary/counts/total",
