@@ -217,3 +217,49 @@ test('batched scans share one cache generation without evicting other batches', 
     assert.equal(all.data.incremental.misses, 0);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
+
+test('color-mode and localization dimensions compare base, dark and locale resources', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-p2-resources-'));
+  const files = {
+    'build-profile.json5': json({ app: { products: [{ name: 'default', targetSdkVersion: '26', compatibleSdkVersion: '20' }] },
+      modules: [{ name: 'entry', srcPath: './entry', targets: [{ name: 'default', applyToProducts: ['default'] }] }] }),
+    'oh-package.json5': json({ name: 'demo', version: '1.0.0' }),
+    'hvigorfile.ts': 'export default { plugins: [] };\n',
+    'AppScope/app.json5': json({ app: { bundleName: 'com.example.p2resources', label: '$string:app_name', bundleType: 'app' } }),
+    'entry/oh-package.json5': json({ name: 'entry', version: '1.0.0' }),
+    'entry/src/main/module.json5': json({ module: { name: 'entry', type: 'entry', deviceTypes: ['phone'],
+      pages: '$profile:main_pages' } }),
+    'entry/src/main/resources/base/profile/main_pages.json': json({ src: ['pages/Index'] }),
+    'entry/src/main/resources/base/element/string.json': json({ string: [
+      { name: 'app_name', value: 'P2' }, { name: 'hello', value: 'Hello %s' }] }),
+    'entry/src/main/resources/base/element/color.json': json({ color: [
+      { name: 'bg', value: '#FFFFFF' }, { name: 'brand', value: '#112233' }] }),
+    'entry/src/main/resources/dark/element/color.json': json({ color: [
+      { name: 'bg', value: '#000000' }, { name: 'stale', value: '#333333' }] }),
+    'entry/src/main/resources/en_US/element/string.json': json({ string: [
+      { name: 'app_name', value: 'P2' }, { name: 'hello', value: 'Hello %s' }, { name: 'orphan', value: 'Orphan' }] }),
+    'entry/src/main/resources/zh_CN/element/string.json': json({ string: [{ name: 'app_name', value: 'P2' }] }),
+    'entry/src/main/ets/pages/Index.ets': '@Entry\n@ComponentV2\nstruct Index {\n  build() {\n    Column() {\n      Text(\'ok\')\n    }\n  }\n}\n'
+  };
+  try {
+    for (const [file, text] of Object.entries(files)) {
+      const target = path.join(root, file);
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.writeFile(target, text);
+    }
+    const run = await scanProject(root);
+    const rules = new Set(run.findings.map(finding => finding.ruleId));
+    assert.ok(rules.has('RESOURCE-DARK-MISSING'), 'brand has no dark override');
+    assert.ok(rules.has('RESOURCE-DARK-EXTRA'), 'stale exists only in dark');
+    assert.ok(rules.has('RESOURCE-LOCALE-MISSING'), 'zh_CN lacks hello');
+    assert.ok(rules.has('RESOURCE-LOCALE-EXTRA'), 'en_US defines orphan');
+    for (const finding of run.findings.filter(item => /^RESOURCE-(DARK|LOCALE|PLACEHOLDER)/.test(item.ruleId))) {
+      assert.ok(finding.ruleSource, `${finding.ruleId} must carry a skill source`);
+      assert.match(finding.messageEn ?? '', /\S/, `${finding.ruleId} needs an English message`);
+    }
+    const localization = run.data.qualityDimensions.find(dimension => dimension.id === 'localization');
+    const colorModes = run.data.qualityDimensions.find(dimension => dimension.id === 'color-modes');
+    assert.ok(localization.checkedFiles.length >= 3);
+    assert.ok(colorModes.checkedFiles.length >= 2);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});

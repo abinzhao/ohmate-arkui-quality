@@ -1,6 +1,6 @@
 import { GovernanceAnalysis, record, list, string, count } from './model.js';
 import type { AstNode } from '../parser.js';
-import { stableHash, contentHash } from '@quallens/contracts';
+import { stableHash, contentHash, type TextSnapshot } from '@quallens/contracts';
 import { analyzeTrace } from '../deep/trace.js';
 import { nativeLifecycle } from './native-lifecycle.js';
 import { StaticFlow, type FlowSite } from './static-flow.js';
@@ -146,11 +146,18 @@ export function analyzeLifecycle(a: GovernanceAnalysis) {
 }
 export function analyzePower(a: GovernanceAnalysis) {
   const activities: { file: string; line: number; api: string }[] = [];
+  // 后台任务以模块级 stop 结束，句柄配对机制不适用；按能力族统计全局停止调用。
+  const starts: { snapshot: TextSnapshot; node: AstNode; api: string; family: 'continuous' | 'suspend' }[] = [];
+  const stops = new Set<'continuous' | 'suspend'>();
   for (const { snapshot, ast } of a.sources) {
     const imports = a.imports(ast), k = a.parser!.SyntaxKind;
     a.walk(ast, n => {
       if (n.kind !== k.CallExpression) return;
       const api = a.api(n, imports), expr = n.expression.getText();
+      if (api && /\.(?:startBackgroundRunning|requestSuspendDelay)$/.test(api))
+        starts.push({ snapshot, node: n, api, family: api.endsWith('requestSuspendDelay') ? 'suspend' : 'continuous' });
+      if (api && /\.(?:stopBackgroundRunning|cancelSuspendDelay)$/.test(api))
+        stops.add(api.endsWith('cancelSuspendDelay') ? 'suspend' : 'continuous');
       if (expr === 'setInterval' && !a.shadowed(expr, n) || api && (
         /^(?:@kit\.BackgroundTasksKit:backgroundTaskManager|@ohos\.resourceschedule\.backgroundTaskManager)\.(startBackgroundRunning|requestSuspendDelay|applyEfficiencyResources)$/.test(api) ||
         /^(?:@kit\.LocationKit:geoLocationManager|@ohos\.geoLocationManager|@kit\.SensorServiceKit:sensor|@ohos\.sensor)\.(on|getCurrentLocation)$/.test(api) ||
@@ -161,6 +168,10 @@ export function analyzePower(a: GovernanceAnalysis) {
       }
     });
   }
+  for (const start of starts) if (!stops.has(start.family))
+    a.add(start.snapshot, 'POWER-BACKGROUND-TASK-UNPAIRED', `${start.api} 未见对应的${start.family === 'suspend' ? ' cancelSuspendDelay' : ' stopBackgroundRunning'} 调用`,
+      `在任务结束或 Ability 退出时停止${start.family === 'suspend' ? '延迟任务' : '长时任务'}；跨文件、跨 Ability 或由系统回收的路径需人工确认。来源：harmonyos-background-tasks/text/03-continuous-task.md。`,
+      start.node, 0.7);
   a.result.details = { activities, events: [] };
   a.section('后台活动线索', ['源码', '行', '入口'], activities.map(c => [c.file, c.line, c.api]));
   if (a.input.report === undefined) { a.missing('未导入真机系统功耗/高负载事件；静态调用不能证明实测能耗'); return; }

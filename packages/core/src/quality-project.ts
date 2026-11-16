@@ -283,6 +283,12 @@ export function analyzeQualityProject(analysis: QualityAnalysis, reader: Quality
             `Review placeholder types, counts and positions; translation semantics were not checked. Source: ${localizationSource}.`,
             'HarmonyOS string resources; printf placeholders');
       }
+      for (const [name, entry] of translated) if (!base.has(name))
+        add('localization', entry.file, 'RESOURCE-LOCALE-EXTRA', `${module}: ${locale} 定义了 base 不存在的字符串 ${name}`,
+          `${module}: ${locale} defines string ${name} that base does not have`,
+          `核对是否为废弃翻译或键名笔误；未在 base 声明的键没有默认语言回退。来源：${localizationSource}。`,
+          `Check for a stale translation or a key typo; keys absent from base have no default-language fallback. Source: ${localizationSource}.`,
+          'HarmonyOS resource qualifiers; base/locale string keys', 0.8);
     }
     analysis.dimension('localization').metrics.comparedStringKeys =
       Number(analysis.dimension('localization').metrics.comparedStringKeys ?? 0) + compared;
@@ -294,6 +300,12 @@ export function analyzeQualityProject(analysis: QualityAnalysis, reader: Quality
         `不变色可保留；系统/别名颜色不强制重复，需验证切换与对比度。来源：${themeSource}。`,
         `Invariant colors may remain. System or aliased colors need not be duplicated; verify switching and contrast. Source: ${themeSource}.`,
         'HarmonyOS base/dark color resources; static review risk', 0.75);
+    for (const [name, entry] of dark) if (!baseColors.has(name))
+      add('color-modes', entry.file, 'RESOURCE-DARK-EXTRA', `${module}: dark 颜色 ${name} 在 base 没有同名定义`,
+        `${module}: dark color ${name} has no base counterpart`,
+        `核对是否为废弃的深色覆盖；只存在于 dark 的颜色在浅色模式下没有回退值。来源：${themeSource}。`,
+        `Check for a stale dark override; a color that exists only in dark has no light-mode fallback. Source: ${themeSource}.`,
+        'HarmonyOS base/dark color resources; static review risk', 0.7);
     missing('localization', `${module}: 仅比较默认资源根的 string；复数、媒体、限定词匹配和翻译语义待确认`,
       `${module}: Only string entries in the default resource root were compared; plurals, media, qualified matching and translation semantics were not verified`);
     missing('color-modes', `${module}: 仅比较默认资源根固定颜色；图片、别名解析和真机对比度待确认`,

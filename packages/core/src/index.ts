@@ -46,8 +46,10 @@ export { deep, deepOperations, analyzeSourceMap, analyzeFreeze, analyzeFd, analy
   type DeepInput, type DeepData, type DeepOperation, type AnalysisSection } from './deep/index.js';
 export { KnowledgeIndex, type KnowledgeHit, type KnowledgeAccess } from './knowledge.js';
 export { LazyKnowledgeIndex } from './lazy-knowledge.js';
-export { SKILL_CATALOG, skillById, type SkillCatalogEntry, type SkillCategory } from './skill-catalog.js';
+export { SKILL_CATALOG, SKILL_SOURCE_REVISION, skillById, type SkillCatalogEntry, type SkillCapability,
+  type SkillCategory, type SkillTier } from './skill-catalog.js';
 export { buildKnowledgeSearch } from './knowledge-search.js';
+export { testGuidance, testGuidanceSources, type TestGuidanceItem, type TestGuidanceSource } from './test-guidance.js';
 export { faultRuleLibrary, loadFaultRuleLibrary, queryFaultRules, searchFaultRules, renderFaultRulesMarkdown, FAULT_RULE_SCHEMA, FAULT_RULE_VERSION,
   type FaultRule, type FaultRuleLibrary } from './fault-rules.js';
 export { analyzeDiagnostics } from './diagnostics.js';

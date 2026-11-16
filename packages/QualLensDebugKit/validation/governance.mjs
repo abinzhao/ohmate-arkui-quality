@@ -84,6 +84,28 @@ test('unused nested assertion callbacks do not hide an empty test', async () => 
   `)]);
   assert.equal(result.details.cases[0].assertions, 0);
 });
+test('test reports carry skill-backed next steps instead of new static rules', async () => {
+  const file = snapshot('entry/src/test/Guide.test.ts',
+    "import { it, expect } from '@ohos/hypium'; it('guide', 0, () => { expect(1).assertEqual(1); });");
+  const base = { schema: 'quallens.tests/1', sourceHashes: { [file.file]: file.contentHash } };
+  const empty = await analyze('tests', [file], { report: { ...base, cases: [], coverage: {} } });
+  const emptyIds = (empty.details.guidance ?? []).map(item => item.id);
+  assert.deepEqual(emptyIds, ['TEST-GUIDE-NO-CASES']);
+  assert.equal(empty.details.guidance[0].skill, 'hmos-local-test');
+  assert.equal(empty.details.guidance[0].priority, 'action');
+  assert.equal(empty.details.guidance[0].hash.length, 64);
+  const failed = await analyze('tests', [file], { report: { ...base, cases: [{ file: file.file, name: 'guide', status: 'failed' }] } });
+  const failedIds = (failed.details.guidance ?? []).map(item => item.id);
+  assert.ok(failedIds.includes('TEST-GUIDE-FAILED'));
+  assert.ok(!failedIds.includes('TEST-GUIDE-NO-CASES'));
+  const coverage = await analyze('tests', [file], { report: { ...base, cases: [{ file: file.file, name: 'guide', status: 'passed' }],
+    execution: { type: 'instrument', coverage: true } } });
+  const coverageIds = (coverage.details.guidance ?? []).map(item => item.id);
+  assert.deepEqual(coverageIds.sort(), ['TEST-GUIDE-COVERAGE', 'TEST-GUIDE-INSTRUMENT']);
+  assert.ok(coverage.details.guidance.every(item => item.skill === 'hmos-instrument-test'));
+  assert.equal(coverage.findings.filter(item => /^TEST-GUIDE/.test(item.ruleId)).length, 0,
+    'guidance must not become findings');
+});
 test('test results cannot be current when the tested application source is unbound', async () => {
   const file = snapshot('entry/src/test/Sample.test.ts', "import { it, expect } from '@ohos/hypium'; it('test', 0, () => { expect(1).assertEqual(1); });");
   const result = await analyze('tests', [file, snapshot(main + 'Model.ts', 'export const value = 2;')], {
@@ -321,6 +343,25 @@ test('localization compares positional types without losing unnumbered placehold
   const result = await analyze('accessibility', files);
   assert.ok(rules(result).includes('LOCALE-PLACEHOLDERS'));
 });
+test('focus traversal reports self references and two-node cycles', async () => {
+  const result = await analyze('accessibility', [snapshot(main + 'Focus.ets', `
+    @ComponentV2 struct Focus {
+      build() { Column() {
+        Button('A').id('a').accessibilityNextFocusId('a')
+        Button('B').id('b').accessibilityNextFocusId('c')
+        Button('C').id('c').accessibilityNextFocusId('b')
+        Button('D').id('d').accessibilityNextFocusId('e')
+      } }
+    }`)]);
+  const self = result.findings.find(item => item.ruleId === 'A11Y-FOCUS-SELF-LOOP');
+  const cycle = result.findings.find(item => item.ruleId === 'A11Y-FOCUS-CYCLE');
+  assert.ok(self, 'id=a pointing to itself must be reported');
+  assert.match(self.message, /id=a/);
+  assert.equal(self.ruleSource?.skill, 'harmonyos-accessibility-aging');
+  assert.ok(cycle, 'b→c→b must be reported');
+  assert.equal(result.findings.filter(item => item.ruleId === 'A11Y-FOCUS-CYCLE').length, 1,
+    'a single cycle is reported once, not once per node');
+});
 test('lifecycle pairs the same resource owner and handle, not a release in another class', async () => {
   const result = await analyze('lifecycle', [snapshot(main + 'Owner.ts', `
     class Owner { timer: number = 0; start() { this.timer = setInterval(() => this.work(), 20); } work() {} }
@@ -458,6 +499,19 @@ test('power filters other applications and keeps simulator evidence unverified',
     conditions: { ...conditions, emulator: true }, events: [{ bundle: 'io.other.app', at: '2026-11-03T12:00:00Z', name: 'HIGH_CPU' }] } });
   assert.equal(result.details.events.length, 0);
   assert.ok(result.missing.some(m => /模拟器/.test(m)));
+});
+test('background tasks without a stop call are reported as unpaired', async () => {
+  const start = "import { backgroundTaskManager } from '@kit.BackgroundTasksKit';\n" +
+    'export function begin(ctx: Object, want: Object) { backgroundTaskManager.startBackgroundRunning(ctx, 1, want); }';
+  const stop = "import { backgroundTaskManager } from '@kit.BackgroundTasksKit';\n" +
+    'export function end(ctx: Object) { backgroundTaskManager.stopBackgroundRunning(ctx); }';
+  const unpaired = await analyze('power', [snapshot(main + 'Task.ets', start)]);
+  const finding = unpaired.findings.find(item => item.ruleId === 'POWER-BACKGROUND-TASK-UNPAIRED');
+  assert.ok(finding, 'a start without any stop must be reported');
+  assert.equal(finding.ruleSource?.skill, 'harmonyos-background-tasks');
+  const paired = await analyze('power', [snapshot(main + 'Task.ets', start), snapshot(main + 'Stop.ets', stop)]);
+  assert.ok(!rules(paired).includes('POWER-BACKGROUND-TASK-UNPAIRED'), 'a stop elsewhere in the project clears the gap');
+  assert.ok(rules(paired).includes('POWER-ACTIVITY-REVIEW'));
 });
 test('power correlates only bound app frames within the declared wall-clock window', async () => {
   const text = [

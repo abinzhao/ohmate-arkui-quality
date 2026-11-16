@@ -191,7 +191,9 @@ quallens test run --project "/path/to/project" --module entry --type local --cov
 quallens test run --project "/path/to/project" --module entry --type instrument --coverage true --scope "Suite#case" --apply
 ```
 
-`test run` 通过固定 `hvigorw test` / `hvigorw onDeviceTest` 执行模块测试，读取模块 `.test/default` 下的 `test_result.txt` 与 `coverageReport.json`，生成 `quallens.tests/1` 报告并写入 `.quallens/reports/tests/`。执行会构建/安装并运行用例，必须 `--apply` 且真实 TTY 批准；`--asan` 只用于 Instrument Test。支持官方 `class=/test=/result=` 记录、JSON 和 PASS/FAIL 文本，并核对官方汇总总数。用例失败返回退出码 1；缺少或过期结果、格式未知、覆盖率生成失败返回 `incomplete`。终端直接展示用例计数及报告路径，完整执行输出保留在 JSON 结果中。
+`test run` 通过固定 `hvigorw test` / `hvigorw onDeviceTest` 执行模块测试，读取模块 `.test/default` 下的 `test_result.txt` 与 `coverageReport.json`，生成 `quallens.tests/1` 报告并写入 `.quallens/reports/tests/`。执行会构建/安装并运行用例，必须 `--apply` 且真实 TTY 批准；`--asan` 只用于 Instrument Test。支持官方 `class=/test=/result=` 记录、JSON 和 PASS/FAIL 文本，并核对官方汇总总数。用例失败返回退出码 1；缺少或过期结果、格式未知、覆盖率生成失败返回 `incomplete`。终端直接展示用例计数、报告路径与下一步建议，完整执行输出保留在 JSON 结果中。
+
+结果中的 `guidance` 是“下一步动作”而不是新规则：未识别用例、存在失败用例、请求覆盖率但没有可用 Istanbul 数据、本次为设备测试时，会分别给出窄 scope 复现、覆盖率产物核对或设备要求等建议，并保留技能依据（`skill`/`path`/`section`/`hash`）。指引不改变报告状态、覆盖率结论或退出码。
 
 ### 5.8 工程接入、同步与构建
 

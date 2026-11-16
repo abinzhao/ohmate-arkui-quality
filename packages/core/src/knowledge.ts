@@ -3,7 +3,7 @@ import { readFileSync, lstatSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { contentHash } from '@quallens/contracts';
-import { diagnosticCodes, extractIssues, issueModule, parseKnowledgeJson, type KnowledgeIssue } from './knowledge-issues.js';
+import { apiTermsFromJson, diagnosticCodes, extractIssues, issueModule, parseKnowledgeJson, type KnowledgeIssue } from './knowledge-issues.js';
 import { buildKnowledgeSearch, validateKnowledgeSearch, unpackKnowledgeSearch, postingValues, knowledgeTerms as terms,
   type KnowledgeSearchData, type PackedKnowledgeSearch } from './knowledge-search.js';
 
@@ -12,7 +12,9 @@ export interface KnowledgeSource {
   paths: string[]; hash: string; kind: string; text?: string; body?: string;
   url?: string; acquiredAt?: string; versionScope?: string; decodingIssues?: DecodingIssue[];
 }
-export interface KnowledgeCorpus { schemaVersion: string; sources: KnowledgeSource[]; search?: KnowledgeSearchData | PackedKnowledgeSearch }
+export interface KnowledgeCorpus { schemaVersion: string; sources: KnowledgeSource[]; search?: KnowledgeSearchData | PackedKnowledgeSearch;
+  /** 构建期压缩的错误码目录；加载时不解析，首次查询再解压。 */
+  issues?: string }
 export interface KnowledgeHit {
   id: string; source: string; aliases: string[]; sourceHash: string; kind: string;
   heading: string; startLine: number; endLine: number; excerpt: string; versions: string[]; score: number;
@@ -27,6 +29,8 @@ export class KnowledgeIndex {
   private readonly documents: { source: Omit<KnowledgeSource, 'text' | 'body'>; body: Buffer }[];
   private readonly issueRecords: KnowledgeIssue[] = [];
   private readonly codeIndex = new Map<string, KnowledgeIssue[]>();
+  private readonly issuesBlob?: string;
+  private issuesLoaded = false;
   private readonly moduleApis = new Map<string, Set<string>>();
   private readonly warnings: string[] = [];
   private readonly searchData: KnowledgeSearchData;
@@ -36,17 +40,27 @@ export class KnowledgeIndex {
   constructor(corpus: KnowledgeCorpus, identity?: string) {
     if (corpus.schemaVersion !== '1.0' || !Array.isArray(corpus.sources) || corpus.sources.length > 12000)
       throw Error('KNOWLEDGE_SCHEMA');
-    let bytes = 0;
+    let bytes = 0, compressed = 0;
+    this.issuesBlob = typeof corpus.issues === 'string' ? corpus.issues : undefined;
     this.documents = corpus.sources.map(source => {
       if (!Array.isArray(source.paths) || !source.paths.length || source.paths.length > 100 ||
         source.paths.some(p => typeof p !== 'string' || p.length > 1024 || p.startsWith('/') || p.includes('\\') ||
           p.split('/').some(part => !part || part === '..' || part === '.')) ||
         typeof source.kind !== 'string' || typeof source.text !== 'string' && typeof source.body !== 'string') throw Error('KNOWLEDGE_PATH');
       const body = source.body ? Buffer.from(source.body, 'base64') : gzipSync(source.text!);
-      const raw = gunzipSync(body, { maxOutputLength: 4 * 1024 * 1024 });
-      bytes += raw.length;
-      if (bytes > 100 * 1024 * 1024) throw Error('KNOWLEDGE_SIZE');
-      if (contentHash(raw.toString('utf8')) !== source.hash) throw Error('KNOWLEDGE_HASH');
+      // 构建期已提取问题目录与 API 词表时，加载不再解压全部正文；单文档 hash 在按需读取时校验。
+      const precomputed = Array.isArray((source as { issues?: unknown }).issues);
+      let text: string | undefined;
+      if (precomputed) {
+        compressed += body.length;
+        if (compressed > 24 * 1024 * 1024) throw Error('KNOWLEDGE_SIZE');
+      } else {
+        const raw = gunzipSync(body, { maxOutputLength: 4 * 1024 * 1024 });
+        bytes += raw.length;
+        if (bytes > 100 * 1024 * 1024) throw Error('KNOWLEDGE_SIZE');
+        text = raw.toString('utf8');
+        if (contentHash(text) !== source.hash) throw Error('KNOWLEDGE_HASH');
+      }
       const openHarmony = source.url !== undefined &&
         /^https:\/\/gitee\.com\/openharmony\/docs\/raw\/master\/zh-cn\/application-dev\/reference\/apis-[a-z0-9-]+\/errorcode-[a-z0-9-]+\.md$/.test(source.url);
       if (source.url !== undefined && !openHarmony && !/^https:\/\/developer\.huawei\.com\/consumer\/cn\/doc\/[a-z0-9/_-]+$/.test(source.url))
@@ -68,51 +82,62 @@ export class KnowledgeIndex {
         source.decodingIssues.length > source.paths.length || source.decodingIssues.some(issue =>
           !issue || !source.paths.includes(issue.path) || typeof issue.rawHash !== 'string' ||
           !/^[a-f0-9]{64}$/.test(issue.rawHash)))) throw Error('KNOWLEDGE_ENCODING');
-      const text = raw.toString('utf8');
       if (source.decodingIssues?.length) {
         for (const issue of source.decodingIssues) this.warnings.push(
           `${issue.path}: 原始字节含非法 UTF-8，保留替换解码正文检索，未生成结构化映射；原始 SHA-256 ${issue.rawHash}`);
-      } else this.issueRecords.push(...extractIssues(source, text, this.warnings));
+      } else if (precomputed) this.issueRecords.push(...(source as unknown as { issues: KnowledgeIssue[] }).issues);
+      else if (!this.issuesBlob) this.issueRecords.push(...extractIssues(source, text!, this.warnings));
       if (this.issueRecords.length > 80000) throw Error('KNOWLEDGE_ISSUE_LIMIT');
       if (source.paths[0].endsWith('/api_chain.json') && !source.decodingIssues?.length) {
-        try {
+        const terms = (source as { apiTerms?: string[] }).apiTerms;
+        if (terms) this.moduleApis.set(issueModule(source.paths[0]), new Set(terms));
+        else if (text !== undefined) try {
           const rows = parseKnowledgeJson(text, source.paths[0], this.warnings);
-          const api = new Set<string>();
-          const walk = (value: unknown, depth: number) => {
-            if (!value || typeof value !== 'object' || depth > 16) return;
-            for (const [key, child] of Object.entries(value)) {
-              if (['api_name', 'napi_func', 'impl_func'].includes(key) && typeof child === 'string')
-                for (const token of child.toLowerCase().match(/[a-z_][a-z0-9_]{3,}/g) ?? []) api.add(token);
-              else if (typeof child === 'object') walk(child, depth + 1);
-            }
-          };
-          walk(rows, 0);
-          this.moduleApis.set(issueModule(source.paths[0]), api);
+          this.moduleApis.set(issueModule(source.paths[0]), new Set(apiTermsFromJson(rows)));
         } catch { this.warnings.push(`${source.paths[0]}: JSON 无法解析，保留原文检索`); }
       }
       return { source: { paths: source.paths, hash: source.hash, kind: source.kind,
         url: source.url, acquiredAt: source.acquiredAt, versionScope: source.versionScope,
         decodingIssues: source.decodingIssues }, body };
     });
-    for (const issue of this.issueRecords) for (const code of issue.codes) {
-      const records = this.codeIndex.get(code) ?? [];
-      records.push(issue); this.codeIndex.set(code, records);
-    }
+    this.ensureIssues();
     this.searchData = corpus.search ? 'encoding' in corpus.search ? unpackKnowledgeSearch(corpus.search) :
       structuredClone(corpus.search) : buildKnowledgeSearch(corpus.sources);
     validateKnowledgeSearch(this.searchData, corpus.sources, !!corpus.search && 'encoding' in corpus.search);
     this.identity = identity ?? contentHash(JSON.stringify(['issues-v5', this.searchData.hash, corpus.sources.map(s =>
       [s.paths, s.hash, s.kind, s.url, s.acquiredAt, s.versionScope, s.decodingIssues])]));
   }
+  /** 错误码目录按需解压：检索正文不触发，只有错误码查询和覆盖统计才解析。 */
+  private ensureIssues() {
+    if (this.issuesLoaded) return;
+    this.issuesLoaded = true;
+    if (this.issuesBlob) {
+      const raw = gunzipSync(Buffer.from(this.issuesBlob, 'base64'), { maxOutputLength: 64 * 1024 * 1024 });
+      const records = JSON.parse(raw.toString('utf8')) as KnowledgeIssue[];
+      if (!Array.isArray(records) || records.length > 80000) throw Error('KNOWLEDGE_ISSUE_LIMIT');
+      const hashes = new Set(this.documents.map(document => document.source.hash));
+      for (const issue of records) {
+        if (!issue || typeof issue.sourceHash !== 'string' || !hashes.has(issue.sourceHash) || !Array.isArray(issue.codes))
+          throw Error('KNOWLEDGE_ISSUE');
+        this.issueRecords.push(issue);
+      }
+    }
+    for (const issue of this.issueRecords) for (const code of issue.codes) {
+      const records = this.codeIndex.get(code) ?? [];
+      records.push(issue); this.codeIndex.set(code, records);
+    }
+  }
   coverage() {
+    this.ensureIssues();
     return { sources: this.documents.length, paths: this.documents.reduce((n, d) => n + d.source.paths.length, 0),
       issues: this.issueRecords.length, codes: this.codeIndex.size,
       contextualReview: this.issueRecords.filter(i => i.detection === 'context-review').length,
       warnings: [...this.warnings], scope: '资料匹配与人工核查入口；不代表所有问题都有确定性静态检测器' };
   }
-  issueCatalog(): KnowledgeIssue[] { return structuredClone(this.issueRecords); }
+  issueCatalog(): KnowledgeIssue[] { this.ensureIssues(); return structuredClone(this.issueRecords); }
   issues(query: string, limit = 8): KnowledgeIssue[] {
     if (typeof query !== 'string' || query.length > 2000) throw Error('KNOWLEDGE_QUERY');
+    this.ensureIssues();
     // Lookup queries often contain "API 2300006" without a diagnostic label.
     // Only accept standalone long codes here; diagnostic log extraction remains stricter.
     const codes = [...new Set([...diagnosticCodes(query),

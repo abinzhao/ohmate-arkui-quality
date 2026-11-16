@@ -9,8 +9,8 @@ import { contentHash } from '../../contracts/src/index.ts';
 import { quallensQuality } from '../../hvigor-plugin/src/index.ts';
 
 const projectRoot = 'packages/QualLensDebugKit';
-async function inspect(text) {
-  const run = await core.scan({ projectRoot, targetApi: 26, files: [
+async function inspect(text, targetApi = 26) {
+  const run = await core.scan({ projectRoot, targetApi, files: [
     { file: 'validation/Rules.ets', text, revision: 'development', contentHash: contentHash(text) }
   ] });
   assert.deepEqual(run.errors, []);
@@ -321,4 +321,13 @@ test('deprecated SDK API review uses the installed SDK declarations and kit re-e
   assert.match(finding.suggestion, /@ohos\.file\.fs/);
   const safe = await inspect("import { fileIo } from '@kit.CoreFileKit';\nexport function f() { fileIo.openSync('/x', fileIo.OpenMode.READ_ONLY); }");
   assert.ok(!safe.findings.some(f => f.ruleId === 'ARKTS-DEPRECATED-API'), 'current @kit.CoreFileKit binding is not deprecated');
+  // 目标 API 低于声明废弃版本时，接口在编译目标上仍然有效，单独成规则而不是写成现行废弃。
+  const ahead = await inspect("import fileio from '@ohos.fileio';\nexport function f() { fileio.openSync('/x', 0); }", 8);
+  const future = ahead.findings.find(f => f.ruleId === 'ARKTS-DEPRECATED-API-AHEAD');
+  assert.ok(future, 'deprecated since 9 under target API 8 must be reported as ahead');
+  assert.match(future.message, /目标 API 为 8/);
+  assert.equal(future.confidence, 0.6);
+  assert.ok(!ahead.findings.some(f => f.ruleId === 'ARKTS-DEPRECATED-API'), 'ahead deprecation must not use the active rule');
+  const active = await inspect("import fileio from '@ohos.fileio';\nexport function f() { fileio.openSync('/x', 0); }", 9);
+  assert.ok(active.findings.some(f => f.ruleId === 'ARKTS-DEPRECATED-API'), 'target API at the deprecation version is active');
 });

@@ -238,7 +238,7 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
       for (const diagnostic of file.parseDiagnostics) run.errors.push(`${snapshot.file}:${diagnostic.start}: ${typeof diagnostic.messageText === 'string' ? diagnostic.messageText : JSON.stringify(diagnostic.messageText)}`);
     } else {
       analyzeQualityAst(quality, parser, file, snapshot, sdk, limits, input.targetApi === undefined ? 20 : input.targetApi);
-      analyzeDeprecatedApi(quality, parser, file, snapshot, deprecations, sdk.version);
+      analyzeDeprecatedApi(quality, parser, file, snapshot, deprecations, sdk.version, input.targetApi === undefined ? 20 : input.targetApi);
       const text = (n: AstNode) => n?.getText(file) ?? '';
       const decorators = (n: AstNode): string[] => (n.modifiers ?? n.decorators ?? [])
         .filter((m: AstNode) => m.kind === k.Decorator)

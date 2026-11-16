@@ -126,6 +126,14 @@ export function renderText(command: string, result: CliResult, version: string):
     }
     const reportPath = find(result.data, 'reportPath');
     if (typeof reportPath === 'string') lines.push(`报告：${reportPath}`);
+    const guidance = find(result.data, 'guidance');
+    if (Array.isArray(guidance)) for (const item of guidance.slice(0, 4)) {
+      if (!item || typeof item !== 'object') continue;
+      const title = typeof item.title === 'string' ? item.title : '';
+      const detail = typeof item.detail === 'string' ? item.detail : '';
+      lines.push(`${item.priority === 'action' ? '建议' : '提示'}：${title}`);
+      if (item.priority === 'action' && detail) lines.push(`      ${detail}`);
+    }
     for (const gap of result.missing.slice(0, 8)) lines.push(`待处理：${gap}`);
     return lines.join('\n') + '\n';
   }

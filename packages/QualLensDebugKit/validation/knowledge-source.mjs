@@ -16,10 +16,17 @@ test('knowledge builds from repository sources without a sibling workspace', asy
       await fs.cp(path.resolve(relative), path.join(temp, relative), { recursive: true });
     await buildKnowledge(temp, temp);
     const data = JSON.parse(gunzipSync(await fs.readFile(path.join(temp, 'knowledge.json.gz'))));
-    assert.equal(data.inventory.skills.length, 200);
-    assert.ok(data.sources.length > 5000);
-    for (const source of data.sources)
-      assert.equal(createHash('sha256').update(source.text).digest('hex'), source.hash);
+    const catalog = JSON.parse(await fs.readFile(path.join(temp, 'packages/core/resources/skills/catalog.json'), 'utf8'));
+    assert.equal(data.inventory.skills.length, catalog.skills.length,
+      'the runtime corpus must cover exactly the fused skills');
+    assert.ok(data.sources.length >= 500, 'official snapshots and skill text must both be present');
+    assert.ok(typeof data.issues === 'string' && data.issues.length > 0,
+      'the issue catalog must be packed once at build time');
+    for (const source of data.sources) {
+      const text = source.text ?? gunzipSync(Buffer.from(source.body, 'base64')).toString('utf8');
+      assert.equal(createHash('sha256').update(text).digest('hex'), source.hash);
+      assert.ok(source.body || source.text, `${source.paths[0]}: text must ship compressed`);
+    }
     const original = JSON.parse(gunzipSync(await fs.readFile('build/node/knowledge.json.gz')));
     assert.deepEqual(data.sources.map(({ hash, paths }) => ({ hash, paths })),
       original.sources.map(({ hash, paths }) => ({ hash, paths })), 'source identity and coverage must survive relocation');

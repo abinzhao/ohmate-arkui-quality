@@ -31,7 +31,7 @@ quallens-arkui-quality/
 |---|---|---|
 | `adapters/deveco` | 工作台、Inspection、Quick Fix、宿主审批、Undo、设置页、历史页 | 不执行确定性分析，不直接拼外部命令 |
 | `packages/contracts` | `TaskSpec`、`TaskReport`、`QualityRun`、schema、输入身份、文本范围 | 不依赖其它产品包 |
-| `packages/core` | 扫描、组件文档、项目内置 HarmonyOS 设计系统、设计审阅、UI 设计规格/HTML 渲染、发布素材、Crash 事实、知识、深度分析、治理、质量策略 | 不依赖 IDE、Bridge、Runtime、Hvigor，不修改用户源码 |
+| `packages/core` | 扫描、组件文档、项目内置 HarmonyOS 设计系统、设计审阅、UI 设计规格/HTML 渲染、发布素材、Crash 事实、知识、融合技能原文与运行时目录（`resources/skills`）、深度分析、治理、质量策略 | 不依赖 IDE、Bridge、Runtime、Hvigor，不修改用户源码 |
 | `packages/core-bridge` | 本地 stdio 协议、进程入口、事件转发 | 不承载业务规则 |
 | `packages/agent-runtime` | Provider、会话、工具循环、审批、记忆、产物、日志 | 不反向依赖 CLI/Bridge，不自动批准副作用 |
 | `packages/toolchain` | 工具发现、固定命令、进程组、依赖安装、输出解析 | 不依赖 Runtime/Core |

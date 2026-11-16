@@ -72,6 +72,11 @@ tasks.register<JavaExec>("validateBundleResources") {
     classpath = validation.runtimeClasspath + sourceSets.main.get().output
     mainClass.set("BundleResourcesCheck")
 }
+tasks.register<JavaExec>("validateRuntimeReport") {
+    dependsOn(tasks.named(validation.classesTaskName), tasks.named("classes"))
+    classpath = validation.runtimeClasspath + sourceSets.main.get().output
+    mainClass.set("RuntimeReportCheck")
+}
 tasks.register<Jar>("validationHostAgent") {
     dependsOn(tasks.named(validation.classesTaskName))
     from(validation.output) { include("HostUiCheck*.class") }

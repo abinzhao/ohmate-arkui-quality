@@ -47,6 +47,21 @@ function headingCodes(heading: string): string[] {
 }
 
 /** Extract references, never executable rules. All assertions retain a source hash and line range or JSON pointer. */
+/** api_chain.json 里的 API 名用于错误码匹配加权；构建期计算，运行时不解析正文。 */
+export function apiTermsFromJson(value: unknown): string[] {
+  const api = new Set<string>();
+  const walk = (node: unknown, depth: number) => {
+    if (!node || typeof node !== 'object' || depth > 16) return;
+    for (const [key, child] of Object.entries(node)) {
+      if (['api_name', 'napi_func', 'impl_func'].includes(key) && typeof child === 'string')
+        for (const token of child.toLowerCase().match(/[a-z_][a-z0-9_]{3,}/g) ?? []) api.add(token);
+      else if (typeof child === 'object') walk(child, depth + 1);
+    }
+  };
+  walk(value, 0);
+  return [...api].sort();
+}
+
 export function extractIssues(source: KnowledgeSource, text: string, warnings: string[]): KnowledgeIssue[] {
   const file = source.paths[0], lines = text.split('\n'), result: KnowledgeIssue[] = [];
   const add = (heading: string, start: number, end: number, codes: string[], extra: Partial<KnowledgeIssue> = {}) => {

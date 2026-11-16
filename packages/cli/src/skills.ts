@@ -10,7 +10,8 @@ export async function skillsCommand(command: Command, host: CliHost): Promise<Cl
   if (command.name === 'skills list') {
     const allow = state.mode === 'manual' ? new Set(state.enabled) : null, deny = new Set(state.disabled);
     return outcome({ state, skills: SKILL_CATALOG.map(skill => ({ id: skill.id, name: skill.name,
-      category: skill.category, description: skill.description,
+      category: skill.category, capability: skill.capability, tier: skill.tier, ruleIds: skill.ruleIds,
+      description: skill.description,
       enabled: state.mode !== 'off' && !deny.has(skill.id) && (state.mode !== 'manual' || allow!.has(skill.id)) })) });
   }
   const value = command.args[0];

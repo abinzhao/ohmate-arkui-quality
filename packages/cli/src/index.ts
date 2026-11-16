@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CORE_VERSION, type QualityRun, type ToolResult } from '@quallens/contracts';
 import { ConfigStore, probeModel, redactSecretsValue, registerConfigOperation, validateConfig } from '@quallens/agent-runtime';
-import { projectContext } from '@quallens/core';
+import { projectContext, testGuidance } from '@quallens/core';
 import { parseArguments, commands, commandOptions, commandAbout, commandUsage, required, integer, duration, type Command } from './arguments.js';
 import { CliHost, type CliResources } from './host.js';
 import { TerminalControls, readInput, emit, outcome, failure, exitCode, codeHint, type CliIO, type CliResult } from './io.js';
@@ -182,8 +182,11 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
     const args = { module: required(command, 'module'), type: command.options.type ?? 'local',
       coverage: command.options.coverage !== 'false', ...(command.options.scope ? { scope: command.options.scope } : {}),
       ...(command.options.asan ? { asan: true } : {}) };
-    return fromTool(await host.runTool('toolchain.test',
+    const result = fromTool(await host.runTool('toolchain.test',
       (registry, signal) => host.toolchain.register(registry, 'toolchain.test', signal), io.signal, args));
+    const data = result.data && typeof result.data === 'object' ? result.data as { report?: unknown } : undefined;
+    if (data?.report) result.data = { ...data, guidance: testGuidance(data.report) };
+    return result;
   }
   if (command.name === 'sync' || command.name === 'build') return fromTool(await host.runTool(`toolchain.${command.name}`,
     (registry, signal) => host.toolchain.register(registry, `toolchain.${command.name}`, signal), io.signal));

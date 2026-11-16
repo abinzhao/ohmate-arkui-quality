@@ -27,6 +27,7 @@ const faultRules = await read('packages/core/src/fault-rules.ts');
 const argumentsSource = await read('packages/cli/src/arguments.ts');
 const appgalleryRules = await read('packages/core/src/appgallery/appgallery-rules.ts');
 const knowledge = JSON.parse(await read('packages/core/resources/knowledge/manifest.json'));
+const skillCatalog = JSON.parse(await read('packages/core/resources/skills/catalog.json'));
 
 const dimensions = countRows(block(qualityAnalysis, 'const titles'), /\['[a-z][a-z0-9-]+',\s*'[^']+',\s*'[^']+'\]/g);
 const staticRules = countRows(block(faultStatic, 'const rows'), /^\s*\['[A-Z][A-Z0-9-]+',/gm);
@@ -63,7 +64,8 @@ const rows = [
   ['AppGallery 规则版本', facts.appgalleryVersion, 'packages/core/src/appgallery/appgallery-rules.ts'],
   ['离线知识文档', String(facts.knowledge.documents), 'packages/core/resources/knowledge/manifest.json'],
   ['离线知识来源', String(facts.knowledge.sources), 'packages/core/resources/knowledge/manifest.json'],
-  ['离线知识技能包', String(facts.knowledge.skills), 'packages/core/resources/knowledge/manifest.json']
+  ['离线知识技能包', String(facts.knowledge.skills), 'packages/core/resources/knowledge/manifest.json'],
+  ['运行时技能', String(skillCatalog.skills.length), 'packages/core/resources/skills/catalog.json']
 ];
 
 const markdown = [

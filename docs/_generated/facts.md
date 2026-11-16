@@ -14,6 +14,7 @@ README、用户文档与发行说明中的可量化描述以本表为准，不�
 | 质量治理命令 | 14 | `packages/cli/src/arguments.ts` |
 | AppGallery 规则条目 | 49 | `packages/core/src/appgallery/appgallery-rules.ts` |
 | AppGallery 规则版本 | 2026-11-10.2 | `packages/core/src/appgallery/appgallery-rules.ts` |
-| 离线知识文档 | 5739 | `packages/core/resources/knowledge/manifest.json` |
-| 离线知识来源 | 5537 | `packages/core/resources/knowledge/manifest.json` |
-| 离线知识技能包 | 200 | `packages/core/resources/knowledge/manifest.json` |
+| 离线知识文档 | 562 | `packages/core/resources/knowledge/manifest.json` |
+| 离线知识来源 | 562 | `packages/core/resources/knowledge/manifest.json` |
+| 离线知识技能包 | 33 | `packages/core/resources/knowledge/manifest.json` |
+| 运行时技能 | 33 | `packages/core/resources/skills/catalog.json` |

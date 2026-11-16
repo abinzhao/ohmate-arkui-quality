@@ -3,6 +3,7 @@ import { GovernanceAnalysis, record, list, string, count } from './model.js';
 import { relativePath } from '../quality-inputs.js';
 import type { AstNode } from '../parser.js';
 import { nativeTestReport } from './test-report.js';
+import { testGuidance } from '../test-guidance.js';
 
 function impactScope(a: GovernanceAnalysis) {
   const changes = a.input.changedFiles ?? [];
@@ -121,6 +122,7 @@ export function analyzeTests(a: GovernanceAnalysis) {
   else {
     const report = record(a.input.report);
     if (report.schema !== 'quallens.tests/1') throw Error('GOVERNANCE_TEST_SCHEMA');
+    a.result.details.guidance = testGuidance(report);
     const hashes = record(report.sourceHashes), files = new Map(a.files.map(f => [f.file, f]));
     const native = report.native === undefined ? undefined : nativeTestReport(report.native);
     if (native && report.cases !== undefined) throw Error('GOVERNANCE_TEST_AMBIGUOUS');

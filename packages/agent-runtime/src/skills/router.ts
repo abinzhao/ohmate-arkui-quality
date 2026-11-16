@@ -27,10 +27,12 @@ export function routeSkills(prompt: string, state: SkillState, catalog: readonly
   const crashSignal = /\b(?:cppcrash|jscrash|appfreeze|fd|heap|oom|sigsegv|sigabrt|error message|stacktrace)\b/i.test(prompt) ||
     /\b\d{7,10}\b/.test(prompt);
   const etsSignal = /\.ets\b/i.test(prompt);
+  // 更长的触发词更具体：'废弃接口' 应压过泛化的 '废弃'，避免具体意图被通用词挤掉。
+  const weight = (trigger: string) => 4 + Math.min(4, Math.floor([...trigger.trim()].length / 4));
   const scored = eligible.map(skill => {
     const reasons: string[] = [];
     let score = 0;
-    for (const trigger of skill.triggers) if (hit(text, trigger)) { score += 4; reasons.push(`trigger:${trigger}`); }
+    for (const trigger of skill.triggers) if (hit(text, trigger)) { score += weight(trigger); reasons.push(`trigger:${trigger}`); }
     if (etsSignal && skill.category === 'arkts') { score += 2; reasons.push('signal:.ets'); }
     if (crashSignal && (skill.category === 'crash' || skill.category === 'api')) { score += 2; reasons.push('signal:diagnostic'); }
     return { id: skill.id, name: skill.name, score, reasons: reasons.slice(0, 6), entry: skill.entry };

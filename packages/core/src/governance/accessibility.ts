@@ -6,15 +6,21 @@ export function analyzeAccessibility(a: GovernanceAnalysis) {
   const pages = new Set<string>();
   for (const { snapshot, ast } of a.sources) {
     const k = a.parser!.SyntaxKind;
+    // 焦点遍历规则适用于任意组件，因此在类型过滤前收集 id 与 accessibilityNextFocusId。
+    const focus = new Map<string, { next?: string; node: AstNode }>();
     a.walk(ast, n => {
       if (![k.CallExpression, k.EtsComponentExpression].includes(n.kind) || n.expression?.kind !== k.Identifier ||
-        !['Button', 'Image', 'Text', 'TextInput', 'Checkbox', 'Toggle', 'SymbolGlyph'].includes(n.expression.text) ||
         a.shadowed(n.expression.text, n)) return;
-      pages.add(snapshot.file);
       const attributes = new Map<string, AstNode>(); let root = n;
       while (root.parent?.kind === k.PropertyAccessExpression && root.parent.expression === root && root.parent.parent?.kind === k.CallExpression) {
         root = root.parent.parent; attributes.set(root.expression.name.text, root);
       }
+      const idValue = attributes.get('id')?.arguments?.[0];
+      const nextValue = attributes.get('accessibilityNextFocusId')?.arguments?.[0];
+      if (idValue?.kind === k.StringLiteral)
+        focus.set(idValue.text, { next: nextValue?.kind === k.StringLiteral ? nextValue.text : undefined, node: nextValue ?? idValue });
+      if (!['Button', 'Image', 'Text', 'TextInput', 'Checkbox', 'Toggle', 'SymbolGlyph'].includes(n.expression.text)) return;
+      pages.add(snapshot.file);
       const name = n.expression.text, arg = n.arguments?.[0];
       const named = attributes.has('accessibilityText') || name === 'TextInput' ||
         name === 'Button' && (arg?.kind === k.StringLiteral && arg.text.trim() || arg?.kind === k.CallExpression && arg.expression?.getText() === '$r');
@@ -36,6 +42,15 @@ export function analyzeAccessibility(a: GovernanceAnalysis) {
           a.add(snapshot, 'A11Y-RTL-REVIEW', `${key} 使用左右方向属性`, '在 RTL 语言核对方向语义；需要跟随语言时评估 start/end。', value, 0.6);
       }
     });
+    for (const [id, item] of focus) {
+      if (!item.next) continue;
+      if (item.next === id)
+        a.add(snapshot, 'A11Y-FOCUS-SELF-LOOP', `焦点遍历 id=${id} 指向自身`,
+          '移除自指或改为下一个真实节点；用读屏确认遍历顺序。来源：harmonyos-accessibility-aging/SKILL.md「焦点与遍历」。', item.node, 0.85);
+      else if (focus.get(item.next)?.next === id && id < item.next)
+        a.add(snapshot, 'A11Y-FOCUS-CYCLE', `焦点遍历 id=${id} 与 id=${item.next} 互相指向，形成循环`,
+          '改为单向遍历链；双向引用会让读屏焦点在两个节点间往返。来源：harmonyos-accessibility-aging/SKILL.md「焦点与遍历」。', item.node, 0.8);
+    }
   }
   const groups = new Map<string, Map<string, { value: unknown; snapshot: TextSnapshot }>>();
   for (const snapshot of a.files) {

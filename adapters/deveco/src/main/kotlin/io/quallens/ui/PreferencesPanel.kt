@@ -656,6 +656,10 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         val id = skill.get("id")?.asString.orEmpty()
         val name = skill.get("name")?.asString?.takeIf { it.isNotBlank() } ?: id
         val description = skill.get("description")?.asString.orEmpty()
+        val rules = skill.getAsJsonArray("ruleIds")?.size() ?: 0
+        val subtitle = listOf(description,
+            if (rules > 0) text("支撑 $rules 条规则", "$rules linked rules") else "")
+            .filter { it.isNotBlank() }.joinToString(" · ")
         val toggle = WorkbenchSwitch(text("启用 Skill", "Enable skill"), "quallens.settings-skill-$id").apply {
             isSelected = skillEnabled[id] == true
             addItemListener {
@@ -667,9 +671,9 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         val icon = JLabel(WorkbenchIcons.get("zap", 14, WorkbenchStyles.accent)).apply {
             verticalAlignment = SwingConstants.CENTER
         }
-        return SettingsRow(name, description, toggle, icon).apply {
+        return SettingsRow(name, subtitle, toggle, icon).apply {
             this.name = "quallens.settings-skill-row-$id"
-            getAccessibleContext().accessibleName = listOf(name, description).filter { it.isNotBlank() }.joinToString(" ")
+            getAccessibleContext().accessibleName = listOf(name, subtitle).filter { it.isNotBlank() }.joinToString(" ")
         }
     }
 

@@ -42,6 +42,8 @@ for (const relative of sourceFiles.filter(name => name.startsWith('scripts/') &&
 let links = 0;
 const inside = file => file === root || file.startsWith(`${root}${path.sep}`);
 for (const relative of sourceFiles.filter(name => name.endsWith('.md'))) {
+  // 技能原文按上游内容原样保存；其内部链接由 `pnpm skill:check` 校验，并显式登记上游死链。
+  if (relative.startsWith('packages/core/resources/skills/')) continue;
   const file = path.join(root, relative);
   for (const match of (await fs.readFile(file, 'utf8')).matchAll(/!?\[[^\]\n]*\]\(([^\s)]+)(?:\s+[^)]*)?\)/g)) {
     const target = match[1].split('#')[0];

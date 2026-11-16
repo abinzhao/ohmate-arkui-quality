@@ -1,0 +1,288 @@
+{
+  "schemaVersion": "quallens.skills-selection/1.0",
+  "source": "knowledge/skills.json.gz",
+  "policy": "只收录能改变某个产品入口判定结论或建议质量的技能；纯业务 Kit、游戏、硬件集成与脚手架技能不收录。",
+  "skills": [
+    {
+      "id": "arkts-grammar-standards",
+      "tier": "A",
+      "category": "arkts",
+      "capability": "scan",
+      "triggers": ["arkts", "arkui", ".ets", "struct", "@component", "@state", "语法", "编译", "类型", "typescript", "迁移", "arkts-no-"],
+      "note": "ArkTS 契约维度 12 条规则的依据"
+    },
+    {
+      "id": "harmonyos-ui-rendering-control",
+      "tier": "A",
+      "category": "ui",
+      "capability": "scan",
+      "triggers": ["foreach", "lazyforeach", "repeat", "渲染", "循环", "条件渲染", "datasource", "keygenerator", "列表渲染"],
+      "note": "ForEach/LazyForEach/Repeat 渲染规则依据"
+    },
+    {
+      "id": "harmonyos-arkui-scrollable-components",
+      "tier": "A",
+      "category": "ui",
+      "capability": "scan",
+      "triggers": ["list", "grid", "waterflow", "scroll", "滚动", "瀑布流", "列表", "griditem", "flowitem"],
+      "note": "滚动容器子组件约束依据"
+    },
+    {
+      "id": "harmonyos-arkui-component-reuse",
+      "tier": "A",
+      "category": "ui",
+      "capability": "scan",
+      "triggers": ["reusable", "复用", "组件复用", "abouttoreuse", "reuseid", "复用池"],
+      "note": "@Reusable 与复用池诊断依据"
+    },
+    {
+      "id": "arkts-state-management-v2",
+      "tier": "A",
+      "category": "arkts",
+      "capability": "scan",
+      "triggers": ["@local", "@param", "@monitor", "@componentv2", "状态管理", "state management", "v2", "observable", "双向绑定"],
+      "note": "状态更新粒度维度依据"
+    },
+    {
+      "id": "harmonyos-ui-dev-debug-tuning",
+      "tier": "A",
+      "category": "performance",
+      "capability": "scan",
+      "triggers": ["性能", "卡顿", "掉帧", "启动", "布局", "调试", "渲染性能", "profile", "frame", "耗时"],
+      "note": "页面静态性能与 UI 调优规则依据"
+    },
+    {
+      "id": "harmonyos-arkui-common-events-attributes",
+      "tier": "A",
+      "category": "ui",
+      "capability": "scan",
+      "triggers": ["事件", "手势", "拖拽", "属性", "deprecated", "废弃", "版本", "preventdefault", "焦点"],
+      "note": "通用属性与废弃属性规则依据"
+    },
+    {
+      "id": "harmonyos-performance-analysis-kit",
+      "tier": "A",
+      "category": "performance",
+      "capability": "deep",
+      "triggers": ["hitrace", "hiappevent", "性能分析", "trace", "耗时", "链路", "watcher"],
+      "note": "HiTrace/HiAppEvent 与帧耗时规则依据"
+    },
+    {
+      "id": "arkts-concurrency-taskpool-worker-skill",
+      "tier": "A",
+      "category": "performance",
+      "capability": "scan",
+      "triggers": ["taskpool", "worker", "@concurrent", "sendable", "并发", "线程", "序列化", "长任务"],
+      "note": "并发与线程维度依据"
+    },
+    {
+      "id": "hmos-jscrash-analysis",
+      "tier": "A",
+      "category": "crash",
+      "capability": "crash",
+      "triggers": ["jscrash", "js crash", "崩溃", "typeerror", "undefined", "堆栈", "stacktrace", "error message"],
+      "note": "JS 崩溃事实与规则候选依据"
+    },
+    {
+      "id": "hmos-cppcrash-analysis",
+      "tier": "A",
+      "category": "crash",
+      "capability": "crash",
+      "triggers": ["cppcrash", "native crash", "native", "so", "tombstone", "符号化", "sigsegv", "sigabrt"],
+      "note": "Native 崩溃栈与符号化依据"
+    },
+    {
+      "id": "hmos-appfreeze-analysis",
+      "tier": "A",
+      "category": "crash",
+      "capability": "crash",
+      "triggers": ["freeze", "冻屏", "卡死", "无响应", "appfreeze", "主线程", "等待链", "anr"],
+      "note": "Freeze 等待链与主线程阻塞依据"
+    },
+    {
+      "id": "hmos-fdleak-analysis",
+      "tier": "A",
+      "category": "crash",
+      "capability": "deep",
+      "triggers": ["fd", "句柄", "文件描述符", "泄漏", "fd leak", "handle"],
+      "note": "FD 泄漏日志判读依据"
+    },
+    {
+      "id": "hmos-jsleak-analysis",
+      "tier": "A",
+      "category": "crash",
+      "capability": "deep",
+      "triggers": ["jsleak", "内存泄漏", "heap", "rawheap", "heapsnapshot", "内存", "引用链", "oom"],
+      "note": "Heap 聚类与强引用链依据"
+    },
+    {
+      "id": "hmos-apifault-analysis",
+      "tier": "A",
+      "category": "api",
+      "capability": "crash",
+      "triggers": ["错误码", "error code", "api", "权限", "businesserror", "调用失败", "401", "201", "5400"],
+      "note": "错误码与 BusinessError 定位依据"
+    },
+    {
+      "id": "arkts-runtime-fix",
+      "tier": "A",
+      "category": "crash",
+      "capability": "crash",
+      "triggers": ["faultlog", "hilog", "日志采集", "复现", "运行时修复", "hdc", "设备日志"],
+      "note": "故障日志采集与复现依据"
+    },
+    {
+      "id": "harmonyos-app-config",
+      "tier": "A",
+      "category": "config",
+      "capability": "govern",
+      "triggers": ["app.json5", "module.json5", "bundlename", "权限声明", "devicetypes", "应用配置", "模块配置", "ability"],
+      "note": "工程配置 9 条规则依据（规则已引用但此前不可路由）"
+    },
+    {
+      "id": "harmonyos-arkweb",
+      "tier": "A",
+      "category": "security",
+      "capability": "govern",
+      "triggers": ["arkweb", "webview", "jsbridge", "同层渲染", "混合内容", "cleartext", "web安全", "javascriptproxy"],
+      "note": "Web 安全 6 条规则依据"
+    },
+    {
+      "id": "hmos-arkui-statemgt-migration",
+      "tier": "A",
+      "category": "arkts",
+      "capability": "govern",
+      "triggers": ["v1迁移", "v1升v2", "状态管理迁移", "@observed", "@objectlink", "localstorage", "appstorage", "装饰器对照"],
+      "note": "V1→V2 迁移清单 4 条规则依据"
+    },
+    {
+      "id": "hmos-arkui-mvvm-pattern",
+      "tier": "A",
+      "category": "architecture",
+      "capability": "govern",
+      "triggers": ["mvvm", "架构分层", "viewmodel", "model层", "视图架构", "状态管理混乱", "可测试性"],
+      "note": "架构分层 4 条规则依据"
+    },
+    {
+      "id": "hmos-multidevice-scenario-entry",
+      "tier": "A",
+      "category": "device",
+      "capability": "govern",
+      "triggers": ["多设备适配", "设备形态", "多设备验证", "适配入口", "多设备问题分类"],
+      "note": "多设备治理入口技能"
+    },
+    {
+      "id": "hmos-multidevice-screen-window-size",
+      "tier": "A",
+      "category": "device",
+      "capability": "govern",
+      "triggers": ["断点", "响应式布局", "自适应布局", "gridrow", "gridcol", "分栏", "平行视界", "窗口尺寸", "layoutweight"],
+      "note": "断点与窗口尺寸规则依据"
+    },
+    {
+      "id": "hmos-multidevice-natural-orientation",
+      "tier": "A",
+      "category": "device",
+      "capability": "govern",
+      "triggers": ["屏幕旋转", "屏幕方向", "orientation", "rotation", "横竖屏", "自然方向", "方向监听"],
+      "note": "方向锁定与自然方向规则依据"
+    },
+    {
+      "id": "hmos-multidevice-avoid-areas",
+      "tier": "A",
+      "category": "device",
+      "capability": "govern",
+      "triggers": ["避让区", "安全区", "safe area", "挖孔", "刘海", "状态栏避让", "沉浸式", "软键盘遮挡"],
+      "note": "避让区与沉浸式规则依据"
+    },
+    {
+      "id": "hmos-arkts-deprecated-interface-checker",
+      "tier": "A",
+      "category": "api",
+      "capability": "scan",
+      "triggers": ["废弃接口", "废弃api", "接口迁移", "替代接口", "@since", "api版本升级"],
+      "note": "废弃 API 维度目前只有 1 条规则，用于补替代接口与版本边界"
+    },
+    {
+      "id": "harmonyos-project-patterns",
+      "tier": "A",
+      "category": "architecture",
+      "capability": "govern",
+      "triggers": ["工程结构", "目录分层", "products/features/common", "路由封装", "启动编排", "工程范式", "最佳实践工程"],
+      "note": "分层与导入环规则依据"
+    },
+    {
+      "id": "harmonyos-arkdata",
+      "tier": "A",
+      "category": "data",
+      "capability": "govern",
+      "triggers": ["arkdata", "rdb", "resultset", "preferences", "kvstore", "数据库", "数据持久化"],
+      "note": "ResultSet 生命周期规则依据"
+    },
+    {
+      "id": "harmonyos-arkui-theme",
+      "tier": "B",
+      "category": "ui",
+      "capability": "scan",
+      "triggers": ["主题", "深色模式", "深色", "浅色", "color mode", "dark", "theme", "主题色", "配色", "withtheme", "uiappearance", "对比度"],
+      "note": "color-modes 维度：固定颜色字面量与 base/dark 成对维护的依据"
+    },
+    {
+      "id": "harmonyos-localization-kit",
+      "tier": "B",
+      "category": "config",
+      "capability": "scan",
+      "triggers": ["本地化", "国际化", "i18n", "多语言", "翻译", "locale", "rtl", "镜像", "资源限定词", "plural", "复数"],
+      "note": "localization 维度：语言覆盖、占位符与冗余词条的判定依据"
+    },
+    {
+      "id": "harmonyos-background-tasks",
+      "tier": "B",
+      "category": "performance",
+      "capability": "govern",
+      "triggers": ["后台任务", "长时任务", "延迟任务", "backgroundtask", "startbackgroundrunning", "requestdelay", "耗电", "功耗", "后台活跃"],
+      "note": "govern power 维度：后台任务类型与成对停止的判定依据"
+    },
+    {
+      "id": "harmonyos-accessibility-aging",
+      "tier": "B",
+      "category": "ui",
+      "capability": "govern",
+      "triggers": ["无障碍", "accessibility", "读屏", "焦点", "accessibilitytext", "accessibilitydescription", "accessibilitynextfocusid", "适老化", "大字体", "对比度"],
+      "note": "govern accessibility 维度：播报文案与焦点遍历规则的依据"
+    },
+    {
+      "id": "hmos-local-test",
+      "tier": "B",
+      "category": "test",
+      "capability": "govern",
+      "triggers": ["单元测试", "local test", "hypium", "测试用例", "test run", "覆盖率", "断言", "mock"],
+      "note": "测试报告指引：module/scope 推断与单用例复现方式"
+    },
+    {
+      "id": "hmos-instrument-test",
+      "tier": "B",
+      "category": "test",
+      "capability": "govern",
+      "triggers": ["instrument test", "设备测试", "instrument", "asan", "真机测试", "ohostest", "覆盖率"],
+      "note": "测试报告指引：设备/模拟器要求与覆盖率产物"
+    }
+  ],
+  "knownDanglingLinks": [
+    "arkts-grammar-standards/references/quick-apis/18-error-code.md -> 08-navigation.md",
+    "arkts-grammar-standards/references/quick-apis/18-error-code.md -> 11-extension.md",
+    "arkts-grammar-standards/references/quick-apis/18-error-code.md -> 03-component.md",
+    "arkts-grammar-standards/references/quick-apis/18-error-code.md -> 07-attribute-params.md",
+    "arkts-grammar-standards/references/quick-apis/18-error-code.md -> 00-arkts-syntax.md",
+    "arkts-grammar-standards/references/quick-apis/18-error-code.md -> 04-build.md",
+    "arkts-grammar-standards/references/quick-apis/18-error-code.md -> 05-state.md",
+    "arkts-grammar-standards/references/quick-apis/18-error-code.md -> 10-style.md",
+    "hmos-apifault-analysis/references/report_template.md -> {url}",
+    "hmos-arkui-mvvm-pattern/references/mvvm-scenario-development_v1.md -> ./mvvm-scenario-development_V2.md",
+    "hmos-arkui-mvvm-pattern/references/refactor-func-workflow.md -> references/anti-patterns.md",
+    "hmos-cppcrash-analysis/references/libuv.md -> uv_handle_t*",
+    "hmos-multidevice-avoid-areas/references/bug-fix-cases.md -> ../../../code/all-cases/entry/src/main/ets/cases/device-avoid-areas/screen-listener-timing-issue/",
+    "hmos-multidevice-avoid-areas/references/keyboard_handling.md -> ../assets/KeyboardManager.ets",
+    "hmos-multidevice-natural-orientation/references/orientation_adaptation.md -> ./case_example.md"
+  ]
+}

@@ -36,7 +36,7 @@
 - `skill`：skill 目录名。
 - `path`：skill 内相对路径。
 - `section`：章节或规则名。
-- `hash`：来源文件内容 SHA-256；由 `pnpm skill:pack` 生成并写入 `packages/core/resources/skill-packs/manifest.json`，`pnpm skill:check` 校验。
+- `hash`：来源文件内容 SHA-256；由 `pnpm skill:pack` 从仓库内技能原文生成到 `packages/core/resources/skills/catalog.json`，`pnpm skill:check` 逐条比对技能文件与规则依据。
 
 `QualityAnalysis.add` 在生成 Finding 时附加 `ruleSource`，不改变既有 Finding 必填字段和消费者行为。
 
@@ -52,7 +52,7 @@
 
 ## 5. 已实施范围
 
-- P0：`quality-rule-sources.ts`、Finding `ruleSource`、SARIF 规则来源、`scripts/skill-pack.mjs` 与 `packages/core/resources/skill-packs/manifest.json`（45 个精选来源的 hash）。
+- P0：`quality-rule-sources.ts`、Finding `ruleSource`、SARIF 规则来源；技能来源 hash 现由 `pnpm skill:pack` 生成的 `packages/core/resources/skills/catalog.json` 与 `SOURCES.json` 承载（见 §12）。
 - P1：`arkts-contract` 维度与 12 条 ArkTS 规则；ForEach/LazyForEach/Repeat/List/Grid/WaterFlow、@Param、Image.syncLoad、hiAppEvent watcher、废弃坐标/属性规则。
 - P2：aboutToReuse/aboutToAppear/@Monitor 同步工作、列表可见性、HiTraceChain、preventDefault 规则。
 - P3：`crash.collect` 固定 hdc 命令、faultlog/hilog/设备/构建采集、复现报告 v2 字段。
@@ -77,7 +77,7 @@
 ## 8. 运行时技能路由（0.1.0 增量）
 
 - 运行时仍不读取外部 `.codex/skills`；技能正文来自内置 `knowledge.json.gz`，外部目录只在构建/维护期使用。
-- `packages/core/src/skill-catalog.ts` 定义 16 个运行时技能的触发词、入口和文件清单；`packages/QualLensDebugKit/validation/skills.mjs` 校验其与 `skill-packs/manifest.json` 一致。
+- `packages/core/src/skill-catalog.ts` 只声明类型与读取逻辑，运行时技能清单由 `packages/core/resources/skills/catalog.json` 生成；`packages/QualLensDebugKit/validation/skills.mjs` 校验目录、文件与规则依据一致。
 - `SkillStore` 保存 `.quallens/agent/skills.json`（`auto`/`manual`/`off`、`enabled`、`disabled`）；`routeSkills` 只做本地词项匹配，最多注入 2 个技能的短契约。
 - `skill.list`/`skill.read` 暴露目录和按需正文；技能文本只作为开发指导，不授予权限、不替代确定性扫描或证据。
 - 普通聊天在领域词、错误码或问题意图命中时自动检索知识库，注入有界参考上下文；`knowledge.read` 同时接受 `kb-...` 和 `kbdoc-...`。
@@ -85,7 +85,7 @@
 
 ## 9. 0.2.0 P7 增量
 
-- `arkts-concurrency-taskpool-worker-skill` 进入运行时技能目录与 skill-pack（16 个技能、45 个文件）。
+- `arkts-concurrency-taskpool-worker-skill` 进入运行时技能目录（当时的清单为 16 个技能、45 个文件，现由 §12 的仓库内技能包取代）。
 - 新增 `concurrency` 扫描维度：`ARKUI-WORKER-NOT-TERMINATED`、`ARKUI-WORKER-UI-CODE`、`ARKUI-CONCURRENT-THIS`、`ARKUI-TASKPOOL-IN-LOOP`，来源为并发 skill 的 Worker/TaskPool 规则。
 - 新增 `api-deprecation` 扫描维度：`ARKTS-DEPRECATED-API` 读取当前安装 SDK 的 `ets/api/*.d.ts` 与 `ets/kits/*.d.ts` 的 `@deprecated` / `@useinstead` 声明，只匹配实际导入的符号；接口方法级废弃和更深的重导出链保留为缺口。
 - 新增 `govern release-config` 治理操作：读取模块 `build-profile.json5`、`obfuscation-rules.txt`、`consumer-rules.txt`，输出混淆开关、关键 keep 开关、文件名/属性/导出混淆风险与 HAR/HSP consumer rules 缺口；不修改构建配置。
@@ -105,3 +105,42 @@
 - 新增 `govern architecture`：基于 `hmos-arkui-mvvm-pattern` 与 `harmonyos-project-patterns` 检查分层、跨层导入、导入环与 build/@Builder 中的网络/数据库/文件调用。
 - 新增 `govern web-security`：基于 `harmonyos-arkweb` 检查明文 URL、mixedMode、JSBridge permission/删除注册、Web 调试开关与通用访问路径。
 - 新增 CLI `quallens test run`：固定 `hvigorw test`/`onDeviceTest`，解析 `test_result.txt` 与 `coverageReport.json`，生成 `quallens.tests/1`；执行需真实 TTY 批准。
+
+## 12. 0.2.1 增量：技能以仓库内文件为事实源
+
+目标从"构建期导入外部目录"改为"技能原文就是仓库资产"，运行时与维护流程都不再依赖工作区 `.codex/skills` 或 `.trae/skills`。
+
+### 12.1 目录
+
+```text
+packages/core/resources/skills/
+├── selection.json    # 入选清单：id、档位、分类、能力入口、触发词、上游已知死链
+├── SOURCES.json      # 生成：来源快照 revision、逐文件 SHA-256、许可证文件
+├── catalog.json      # 生成：运行时目录（名称/描述/触发词/文件清单/规则绑定）
+└── <skill-id>/       # 技能原文，逐文件与上游内容一致
+```
+
+### 12.2 流水线
+
+| 命令 | 作用 |
+|---|---|
+| `pnpm skills:extract [--check]` | 从仓库内 `knowledge/skills.json.gz` 还原入选技能；`--check` 只校验 |
+| `pnpm skill:pack [--check]` | 由技能原文与 `selection.json` 生成 `catalog.json` |
+| `pnpm skill:check` | 校验清单/目录/hash/规则依据/技能内链接；已并入 `pnpm check` |
+| `pnpm knowledge:import packages/core/resources/skills` | 只用融合技能重建知识源快照；不再接受工作区 `.codex/skills` |
+
+### 12.3 入选范围
+
+- 只收录能改变产品某个入口判定结论或建议质量的技能；纯业务 Kit、游戏、硬件集成与脚手架技能不收录。
+- A 档 27 个：已有规则依据的 16 个，加上 11 个"规则已引用但此前无法路由"的技能（工程配置、Web 安全、V1→V2 迁移、MVVM、多设备四件套、废弃接口、工程范式、ArkData）。
+- B 档按薄维度缺口分批补齐，当前已收录 6 个：`harmonyos-arkui-theme`（color-modes）、`harmonyos-localization-kit`（localization）、`harmonyos-background-tasks`（power）、`harmonyos-accessibility-aging`（accessibility）、`hmos-local-test` 与 `hmos-instrument-test`（tests）。
+- 第一条落地的新规则：`ARKTS-DEPRECATED-API-AHEAD` 用 `hmos-arkts-deprecated-interface-checker` 的"项目分析（compileSdkVersion 与 compatibleSdkVersion）"小节判定"目标 API 低于声明废弃版本"，与现行废弃 `ARKTS-DEPRECATED-API` 分开，避免把未来废弃写成当前问题。
+- 阶段二已落地的判定：`RESOURCE-DARK-EXTRA`（dark 有、base 无）、`RESOURCE-LOCALE-EXTRA`（locale 有、base 无）、`POWER-BACKGROUND-TASK-UNPAIRED`（后台任务无对应停止）、`A11Y-FOCUS-SELF-LOOP` 与 `A11Y-FOCUS-CYCLE`（焦点自指与双节点循环）；同时为 `ARKUI-HARDCODED-COLOR`、`RESOURCE-DARK-MISSING`、`RESOURCE-LOCALE-MISSING`、`RESOURCE-PLACEHOLDER-MISMATCH`、`POWER-ACTIVITY-REVIEW` 补齐技能依据。
+- `tests` 维度不做静态规则：`packages/core/src/test-guidance.ts` 把 `quallens.tests/1` 的现场状态映射为带技能依据的下一步建议（未识别用例、失败用例、覆盖率缺失、设备测试），随 `quallens test run` 与 `govern tests` 的 `details.guidance` 输出；指引不改变报告状态、覆盖率结论或退出码。当前 33 个技能、73 条规则绑定、4 条测试指引依据。
+
+### 12.4 边界
+
+- `check-repository` 跳过 `resources/skills/**` 的 Markdown 链接检查；技能内链接由 `skill:check` 校验，上游已知死链必须显式登记在 `selection.json`，新增断链会让检查失败。
+- 技能原文按上游内容原样保存，不做链接改写；`catalog.json` 与 `SOURCES.json` 由脚本生成，不手工编辑。
+- 运行时不读取文件系统：`catalog.json` 在构建时内联，`skill.read` 仍通过知识库按 hash 读取正文。
+- 语料范围与融合范围一致：`knowledge/skills.json.gz` 与 `knowledge.json.gz` 只含入选技能加官方快照（562 份文档、6.85 MB），首次加载 381 ms、索引 RSS 218 MB（此前 200 技能为 2,883 ms / 677 MB）。正文以压缩体分发，错误码目录单独打包并在首次错误码查询时解压。

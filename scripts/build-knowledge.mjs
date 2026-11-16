@@ -142,7 +142,24 @@ export async function buildKnowledge(root, out) {
   const records = [...sources.values()].map(({ body, ...source }) =>
     ({ ...source, text: source.text ?? gunzipSync(Buffer.from(body, 'base64')).toString('utf8') }));
   const search = packKnowledgeSearch(buildKnowledgeSearch(records));
-  const data = gzipSync(JSON.stringify({ schemaVersion: '1.0', inventory, sources: records, search }), { level: 9 });
+  // 问题目录与 API 词表在构建期算好：运行时不需解压全部正文即可检索错误码。
+  const issueModule = await build({ entryPoints: [path.join(root, 'packages/core/src/knowledge-issues.ts')],
+    bundle: true, write: false, platform: 'node', format: 'esm', target: 'node22' });
+  const { extractIssues, apiTermsFromJson, parseKnowledgeJson } =
+    await import(`data:text/javascript;base64,${Buffer.from(issueModule.outputFiles[0].text).toString('base64')}`);
+  const issues = [];
+  const serialized = records.map(({ text, ...source }) => {
+    const warnings = [];
+    let apiTerms;
+    if (source.paths[0].endsWith('/api_chain.json') && !source.decodingIssues?.length) {
+      try { apiTerms = apiTermsFromJson(parseKnowledgeJson(text, source.paths[0], warnings)); } catch { apiTerms = undefined; }
+    }
+    if (!source.decodingIssues?.length) issues.push(...extractIssues(source, text, warnings));
+    return { ...source, body: gzipSync(text, { level: 9 }).toString('base64'), ...(apiTerms?.length ? { apiTerms } : {}) };
+  });
+  // 错误码目录单独压缩成一段字符串：加载时不解析，首次查询错误码再解压。
+  const issuesPacked = gzipSync(JSON.stringify(issues), { level: 9 }).toString('base64');
+  const data = gzipSync(JSON.stringify({ schemaVersion: '1.0', inventory, sources: serialized, issues: issuesPacked, search }), { level: 9 });
   if (data.length > 24 * 1024 * 1024) throw Error('KNOWLEDGE_BUNDLE_SIZE');
   await fs.writeFile(path.join(out, 'knowledge.json.gz'), data);
   console.log(`知识资料 ${documents} 份，去重 ${sources.size} 份，压缩 ${data.length} bytes；${inventory.skills.length} 个资料目录；${exposed} 份原保留来源现已暴露，禁止用于独立验收`);

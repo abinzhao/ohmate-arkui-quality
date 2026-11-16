@@ -15,6 +15,7 @@
 - `packages/hvigor-plugin` 提供质量任务、构建门禁、缓存、生产排除、接入与恢复。
 - `packages/QualLensDebugKit` 是仓库内唯一的 HarmonyOS 集成验证工程，target API26、compatible API20；包含 `debugkit` HAR、`entry` HAP 消费模块和 `debugkit` Instrument Test。IDE、Hvigor、Debug HAR 的持久验证代码均在该工程内维护。具体约束见 [工程基线](./packages/QualLensDebugKit/AGENTS.md)。
 - 知识源快照位于 `packages/core/resources/knowledge`，官方快照位于 `packages/core/resources/official`（best-practices、deveco、capabilities、openharmony）；普通构建只读仓库内资源。来源 URL 与正文哈希必须保持可校验。`holdout-exclusions.json` 仅用于标记已暴露的原保留来源与重复片段；这些内容不能用于独立验收，原冻结数据不得改写。
+- 融合技能是仓库内普通文件：`packages/core/resources/skills/<id>/` 保存入选技能原文，`selection.json` 记录入选清单与触发词，`SOURCES.json` 记录来源快照 revision 与逐文件 hash，`catalog.json` 由 `pnpm skill:pack` 生成并供运行时路由。只从仓库内 `knowledge/skills.json.gz` 还原（`pnpm skills:extract`），不得再读取工作区 `.codex/skills` 或 `.trae/skills`；`pnpm skill:check` 校验文件 hash、规则依据与技能内链接，已登记的上游死链清单不得随意扩大。
 - `official/openharmony` 保存 OpenHarmony 官方补充原文；只接收已列明 URL、正文哈希、采集时间及版本范围均可核验的 errorcode-*.md 快照。查询和 Crash 报告保留版本边界，不能将 master 文档当作已核对 HarmonyOS 目标 SDK 的依据。
 
 ## 产品行为约束

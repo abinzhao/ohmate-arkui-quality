@@ -154,7 +154,7 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
     const allow = state.mode === 'manual' ? new Set(state.enabled) : null, deny = new Set(state.disabled);
     return { data: { mode: state.mode, revision: state.revision, skills: SKILL_CATALOG.map(skill => ({
       id: skill.id, name: skill.name, description: skill.description, category: skill.category,
-      entry: skill.entry, files: skill.files,
+      capability: skill.capability, tier: skill.tier, ruleIds: skill.ruleIds, entry: skill.entry, files: skill.files,
       enabled: state.mode !== 'off' && !deny.has(skill.id) && (state.mode !== 'manual' || allow!.has(skill.id)) })) } };
   });
   add('skill.read', '按技能ID和相对路径读取内置技能正文；只返回原文和来源hash，不执行脚本或改变权限', {
