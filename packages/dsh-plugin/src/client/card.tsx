@@ -7,7 +7,7 @@
  * text, so a row never renders empty.
  */
 import { createElement, useEffect, useState, type ReactNode } from 'react';
-import { recordResult, type CardMeta } from './store.js';
+import { recordResult, type CardMeta, type TimelineStepView } from './store.js';
 import { ensureStyles } from './styles.js';
 import { getPluginContext, resolveSessionId, useTranslate } from './runtime.js';
 import { Block, Card, CardHead, Chip, Dot, Line, Note, PathLink, ROOT, StatusPill } from './ui.js';
@@ -188,6 +188,40 @@ function fill(template: string, vars: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (_, key: string) => String(vars[key] ?? ''));
 }
 
+/** `规则检查 8/12` — the count the step actually reports. */
+function stepCount(step: TimelineStepView, t: (key: LocaleKey) => string): string {
+  return step.total !== undefined ? fill(t('timeline.ofTotal'), { n: step.count, total: step.total })
+    : fill(t('timeline.count'), { n: step.count });
+}
+
+/**
+ * The reading path in one line: scope → rules → findings → evidence → gaps.
+ * It is the card's "how", kept outside the details toggle so a reader sees the
+ * shape of the run before opening anything.
+ */
+function timelineSummary(meta: CardMeta, t: (key: LocaleKey) => string): string | null {
+  const steps = meta.timeline ?? [];
+  if (!steps.length) return null;
+  return steps.map(step => `${t(`timeline.${step.kind}` as LocaleKey)} ${stepCount(step, t)}`).join(' → ');
+}
+
+/** The same path with evidence badges, shown when the card is expanded. */
+function timelineBlock(meta: CardMeta, t: (key: LocaleKey) => string): ReactNode {
+  const steps = meta.timeline ?? [];
+  if (!steps.length) return null;
+  return createElement(Block, { title: t('timeline.title'), aside: steps.length },
+    ...steps.map(step => createElement(Line, {
+      key: step.id,
+      mark: createElement(Dot, { tone: step.status === 'done' ? 'ok' : step.status === 'warn' ? 'warn' : 'err' }),
+    },
+    createElement('div', { style: { display: 'flex', gap: 6, alignItems: 'baseline', minWidth: 0, flexWrap: 'wrap' } },
+      createElement('span', { className: 'ql-meta' }, `${t(`timeline.${step.kind}` as LocaleKey)} · ${stepCount(step, t)}`),
+      step.refs.length
+        ? createElement(Chip, { title: step.refs.map(ref => `${ref.kind} · ${ref.source}`).join('\n') },
+          fill(t('timeline.refs'), { n: step.refs.length }))
+        : null))));
+}
+
 /**
  * The one sentence a reader needs: what happened, with the number that matters.
  * It is derived from the recorded facts, never from a claim of its own.
@@ -296,6 +330,10 @@ export function QualLensCard(props: any): ReactNode {
           [meta.project?.product, meta.truncated ? t('card.truncated') : undefined].filter(Boolean).join(' · '))),
       createElement('div', { className: 'ql-card-headline' }, headline(meta, t)),
       excludedLine(meta, t),
+      (() => {
+        const path = timelineSummary(meta, t);
+        return path ? createElement('div', { className: 'ql-card-meta ql-truncate', title: path }, path) : null;
+      })(),
       tiles.length
         ? createElement('div', { className: 'ql-metrics' },
           ...tiles.map(tile => createElement('div', { key: tile.label, className: 'ql-metric' },
@@ -316,6 +354,7 @@ export function QualLensCard(props: any): ReactNode {
       createElement('span', null, expanded ? t('card.collapse') : t('card.details'))),
       expanded ? createElement('div', { style: { display: 'contents' } },
       countChips(meta, t),
+      timelineBlock(meta, t),
       excludedExtras(meta, t),
       findings(meta, t),
       designExtras(meta, t),

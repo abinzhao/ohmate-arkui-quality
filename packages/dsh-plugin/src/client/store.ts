@@ -61,6 +61,16 @@ export interface DeviceBlock {
   items: { id: string; title: string; source?: string }[];
 }
 
+/** One step of the report's reading path, with selectable evidence badges. */
+export interface TimelineStepView {
+  id: string;
+  kind: string;
+  status: 'done' | 'warn' | 'missing';
+  count: number;
+  total?: number;
+  refs: { id: string; source: string; kind: 'file' | 'sdk' | 'input' | 'other' }[];
+}
+
 /** The compact payload the host persists with every QualLens tool result. */
 export interface CardMeta {
   v: number;
@@ -81,6 +91,7 @@ export interface CardMeta {
   assets?: AssetsBlock;
   device?: DeviceBlock;
   excluded?: ExcludedBlock;
+  timeline?: TimelineStepView[];
 }
 
 /** One session's recorded results, newest per operation plus an arrival order. */
@@ -116,6 +127,33 @@ const records = new Map<string, SessionRecord>();
 const listeners = new Set<() => void>();
 const snapshots = new Map<string, SessionCards>();
 
+/**
+ * Coalesce listener notifications by the cost of the previous one.
+ *
+ * DSH renders the streaming transcript itself; this only bounds the plugin's own
+ * card/panel repaints when several tool results settle in quick succession. The
+ * snapshot is published synchronously above, so a reader never sees stale data;
+ * only the re-render is deferred, and the delay follows the measured cost.
+ */
+let notifyScheduled = false;
+let notifyAt = 0;
+const NOTIFY_MAX_DELAY_MS = 200;
+
+function scheduleNotify(): void {
+  if (notifyScheduled) return;
+  notifyScheduled = true;
+  const delay = Math.max(0, notifyAt - Date.now());
+  setTimeout(() => {
+    notifyScheduled = false;
+    const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    for (const listener of [...listeners]) {
+      try { listener(); } catch { /* one bad subscriber must not strand the rest */ }
+    }
+    const ended = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    notifyAt = Date.now() + Math.min(NOTIFY_MAX_DELAY_MS, Math.max(0, (ended - started) * 2));
+  }, delay);
+}
+
 function publish(sessionId: string): void {
   const record = records.get(sessionId);
   if (!record) { snapshots.delete(sessionId); return; }
@@ -126,9 +164,7 @@ function publish(sessionId: string): void {
     order: record.order.slice(),
     version: record.version,
   });
-  for (const listener of [...listeners]) {
-    try { listener(); } catch { /* one bad subscriber must not strand the rest */ }
-  }
+  scheduleNotify();
 }
 
 /**

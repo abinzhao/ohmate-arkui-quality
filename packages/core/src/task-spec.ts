@@ -4,6 +4,7 @@ import { stableHash, type Evidence, type Finding, type QualityRun, type RunStatu
 import type { AppGalleryData } from './appgallery/appgallery-types.js';
 import type { DesignReviewData } from './design/design-types.js';
 import type { AssetsData } from './assets/assets-types.js';
+import { buildReportTimeline } from './report-timeline.js';
 
 interface ScanData {
   scanScope?: string;
@@ -218,7 +219,8 @@ export function projectTaskReport(run: QualityRun): TaskReport {
     },
     gaps: gapsOf(run),
     artifacts: artifacts(run, data),
-    summary: summaryOf(run, data)
+    summary: summaryOf(run, data),
+    timeline: buildReportTimeline(run)
   };
 }
 

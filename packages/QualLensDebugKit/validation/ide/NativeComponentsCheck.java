@@ -822,6 +822,35 @@ public class NativeComponentsCheck {
                 check(site.isEnabled(), "a generated report can preview the static site in place");
                 site.doClick(0);
                 check(sitePreviews.get() == 1, "full site preview stays in the unified documents page");
+                var timelineRun = com.google.gson.JsonParser.parseString(
+                    "{\"taskType\":\"scan\",\"status\":\"incomplete\",\"inputHash\":\"h\",\"findings\":[],\"evidence\":[" +
+                    "{\"id\":\"source:entry/src/main/ets/Index.ets:abc\",\"source\":\"entry/src/main/ets/Index.ets\",\"contentHash\":\"abc\"}]," +
+                    "\"missing\":[\"未采集真机 Trace\"],\"errors\":[]," +
+                    "\"timeline\":{\"schemaVersion\":\"quallens.report-timeline/1\",\"steps\":[" +
+                    "{\"id\":\"scope\",\"kind\":\"scope\",\"status\":\"done\",\"count\":3,\"refs\":[]}," +
+                    "{\"id\":\"findings\",\"kind\":\"findings\",\"status\":\"warn\",\"count\":2,\"refs\":[" +
+                    "{\"id\":\"source:entry/src/main/ets/Index.ets:abc\",\"source\":\"entry/src/main/ets/Index.ets\",\"kind\":\"file\"}]}," +
+                    "{\"id\":\"gaps\",\"kind\":\"gaps\",\"status\":\"missing\",\"count\":1,\"refs\":[]}]},\"data\":{}}").getAsJsonObject();
+                var timelineTask = new QualityTask("scan", false, "scan", false);
+                timelineTask.setStatus("incomplete"); timelineTask.setResult(timelineRun);
+                var timelineState = new WorkbenchUiState(); timelineState.select(timelineTask);
+                resultPanel.setReport(new ReportView(timelineRun, java.util.List.of(), "", "",
+                    java.util.List.of(new EvidenceEntry("source:entry/src/main/ets/Index.ets:abc", "证据 · Index", "{}",
+                        "source:entry/src/main/ets/Index.ets:abc"))));
+                resultPanel.update(timelineState, true, null);
+                frame.setContentPane(resultPanel); frame.setSize(520, 760); frame.validate(); layout(resultPanel);
+                check(named(resultPanel, "quallens.timeline-panel").isVisible(), "timeline panel renders the reading path");
+                check(named(resultPanel, "quallens.timeline-step-scope") != null, "timeline keeps the scope step");
+                var findingsStep = (Container) named(resultPanel, "quallens.timeline-step-findings");
+                check(findingsStep != null, "timeline keeps the findings step");
+                JComponent badge = null;
+                for (var child : findingsStep.getComponents())
+                    if (child instanceof JComponent component && component.getCursor().getType() == Cursor.HAND_CURSOR) badge = component;
+                check(badge != null, "findings step exposes an evidence badge");
+                badge.dispatchEvent(new MouseEvent(badge, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0, 1, 1, 1, false));
+                var evidenceList = (JComboBox<?>) named(resultPanel, "quallens.evidence-entries");
+                check(evidenceList.getSelectedItem() instanceof EvidenceEntry entry && entry.getId().startsWith("source:"),
+                    "clicking a timeline badge selects that evidence entry");
                 var scanView = new ReportView(com.google.gson.JsonParser.parseString("{\"taskType\":\"scan\",\"data\":{}}").getAsJsonObject(),
                     java.util.List.of(), "", "", java.util.List.of());
                 documents.setReport(new QualityTask("scan", false, "scan", false), scanView);

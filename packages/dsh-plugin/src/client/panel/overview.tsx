@@ -114,6 +114,24 @@ export function OverviewSection({ api }: { api: PanelApi }): ReactNode {
         createElement('span', { className: 'ql-meta ql-truncate', style: { flex: '1 1 auto' } }, item.detail),
         createElement(Button, { label: item.label, small: true, onClick: item.run })))),
 
+    // The reading path: how this result was reached, with the evidence badges a
+    // reader can inspect in the transcript card.
+    (meta?.timeline ?? []).length
+      ? createElement(Card, null,
+        createElement(CardHead, { title: t('timeline.title'), meta: (meta?.timeline ?? []).length }),
+        ...(meta?.timeline ?? []).slice(0, 6).map(step => createElement(Line, {
+          key: step.id,
+          mark: createElement(Dot, { tone: step.status === 'done' ? 'ok' : step.status === 'warn' ? 'warn' : 'err' }),
+        },
+        createElement('div', { style: { display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' } },
+          createElement('span', { className: 'ql-meta' },
+            `${t(`timeline.${step.kind}` as any)} · ${step.total !== undefined ? `${step.count}/${step.total}` : step.count}`),
+          step.refs.length
+            ? createElement(Chip, { title: step.refs.map(ref => `${ref.kind} · ${ref.source}`).join('\n') },
+              `${t('timeline.evidence')} ${step.refs.length}`)
+            : null))))
+      : null,
+
     // E6: the last five runs of the same tool as a tiny bar row; the newest bar
     // is the current result, so a rising run of problems is visible at a glance.
     trend.length > 1

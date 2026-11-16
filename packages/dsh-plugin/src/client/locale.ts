@@ -323,6 +323,18 @@ export const zh = {
   'card.noResult': '没有可展示的摘要，展开查看模型输出。',
   'card.expand': '展开详情',
   'card.collapse': '收起详情',
+  'timeline.title': '阅读路径',
+  'timeline.scope': '扫描范围',
+  'timeline.dimensions': '规则检查',
+  'timeline.findings': '发现',
+  'timeline.evidence': '证据',
+  'timeline.gaps': '缺口',
+  'timeline.verification': '整改验证',
+  'timeline.ofTotal': '{n}/{total}',
+  'timeline.count': '{n}',
+  'timeline.refs': '证据 {n}',
+  'timeline.more': '另 {n} 份',
+  'timeline.empty': '这次没有可展示的步骤记录。',
 };
 
 export const en: Record<keyof typeof zh, string> = {
@@ -637,6 +649,18 @@ export const en: Record<keyof typeof zh, string> = {
   'card.noResult': 'No summary to show. Expand for the model output.',
   'card.expand': 'Show details',
   'card.collapse': 'Hide details',
+  'timeline.title': 'Reading path',
+  'timeline.scope': 'Scope',
+  'timeline.dimensions': 'Rules',
+  'timeline.findings': 'Findings',
+  'timeline.evidence': 'Evidence',
+  'timeline.gaps': 'Gaps',
+  'timeline.verification': 'Verification',
+  'timeline.ofTotal': '{n}/{total}',
+  'timeline.count': '{n}',
+  'timeline.refs': '{n} references',
+  'timeline.more': '{n} more',
+  'timeline.empty': 'No steps recorded for this run.',
 };
 
 export type LocaleKey = keyof typeof zh;

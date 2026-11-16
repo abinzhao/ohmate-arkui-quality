@@ -10,7 +10,7 @@ import { envelopeFromTerminal, normalizeAppGallery, normalizeAssets, normalizeCh
   normalizeUiDesign, redactText, renderResult, stripAnsi } from '../../dsh-plugin/src/normalize.ts';
 import { writeResultArtifact } from '../../dsh-plugin/src/artifacts.ts';
 import { cardMeta } from '../../dsh-plugin/src/card.ts';
-import { readCards } from '../../dsh-plugin/src/client/store.ts';
+import { readCards, recordResult, subscribe } from '../../dsh-plugin/src/client/store.ts';
 import { RESULT_OPERATIONS } from '../../dsh-plugin/src/operations.ts';
 import { diffCards } from '../../dsh-plugin/src/client/diff.ts';
 import { prefersBrowserPreview, reportUrl } from '../../dsh-plugin/src/client/report.ts';
@@ -74,6 +74,41 @@ test('DSH normalize keeps scan evidence bounded and separates gaps', () => {
   assert.ok(result.gaps.some(gap => gap.includes('missing SDK')));
   assert.ok(result.gaps.some(gap => gap.includes('one file skipped')));
   assert.ok(renderResult(result).length < 12000);
+});
+
+test('DSH cards keep the bounded reading path and drop unknown steps', () => {
+  const envelope = { schemaVersion: '1.0', status: 'incomplete', code: 'INCOMPLETE', data: { data: {
+    status: 'incomplete', findings: [], missing: ['gap'], errors: [],
+    report: { summary: 'static scan', coverage: [], gaps: [], verification: { status: 'not-run' },
+      timeline: { schemaVersion: 'quallens.report-timeline/1', steps: [
+        { id: 'scope', kind: 'scope', status: 'done', count: 3, refs: [] },
+        { id: 'findings', kind: 'findings', status: 'warn', count: 2, refs: [
+          { id: 'source:a', source: 'entry/src/main/ets/Index.ets', kind: 'file' },
+          { id: 'source:b', source: 'SDK/ets/common.d.ts', kind: 'sdk' }] },
+        { id: 'invented', kind: 'invented', status: 'done', count: 1, refs: [] },
+        { id: 'bad-status', kind: 'gaps', status: 'unknown', count: 1, refs: [] }] } },
+  } } };
+  const result = normalizeScan(envelope, { root: '/project', maxFindings: 5 });
+  assert.deepEqual(result.timeline?.map(step => step.kind), ['scope', 'findings']);
+  assert.equal(result.timeline?.[1].refs.length, 2);
+  const card = cardMeta(result);
+  assert.deepEqual(card.timeline?.map(step => step.kind), ['scope', 'findings']);
+  assert.equal(card.timeline?.[1].refs[0].source, 'entry/src/main/ets/Index.ets');
+  assert.ok(JSON.stringify(card).length < 20000, 'timeline stays inside the bounded card payload');
+});
+
+test('DSH result notifications coalesce without losing the latest snapshot', async () => {
+  const card = op => ({ v: 1, op, status: 'completed', code: 'OK', summary: op });
+  const seen = [];
+  const off = subscribe(() => seen.push(readCards('session-coalesce').version));
+  try {
+    recordResult('session-coalesce', card('scan'));
+    recordResult('session-coalesce', card('diagnose'));
+    assert.equal(readCards('session-coalesce').byOp.size, 2, 'the snapshot updates synchronously');
+    await new Promise(resolve => setTimeout(resolve, 40));
+    assert.ok(seen.length >= 1, 'a listener is notified after the burst');
+    assert.equal(seen.at(-1), readCards('session-coalesce').version, 'the notification carries the latest version');
+  } finally { off(); }
 });
 
 test('DSH normalize diagnosis, governance and deep results keep coverage and gaps', () => {

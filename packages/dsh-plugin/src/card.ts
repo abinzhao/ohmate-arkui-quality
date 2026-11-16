@@ -66,6 +66,17 @@ export interface DeviceBlock {
   items: { id: string; title: string; source?: string }[];
 }
 
+/** One step of the reading path with its evidence badges. */
+export interface TimelineRefView { id: string; source: string; kind: 'file' | 'sdk' | 'input' | 'other' }
+export interface TimelineStepView {
+  id: string;
+  kind: string;
+  status: 'done' | 'warn' | 'missing';
+  count: number;
+  total?: number;
+  refs: TimelineRefView[];
+}
+
 export interface CardMeta {
   v: 1;
   op: string;
@@ -88,6 +99,7 @@ export interface CardMeta {
   assets?: AssetsBlock;
   device?: DeviceBlock;
   excluded?: ExcludedBlock;
+  timeline?: TimelineStepView[];
 }
 
 const text = (value: string, max: number): string => value.length <= max ? value : `${value.slice(0, max - 1)}…`;
@@ -331,5 +343,8 @@ export function cardMeta(result: DshResult): CardMeta {
     ...(ui ? { ui } : {}),
     ...(device ? { device } : {}),
     ...(excluded ? { excluded } : {}),
+    ...(result.timeline?.length ? { timeline: result.timeline.slice(0, 6).map(step => ({
+      ...step, refs: step.refs.slice(0, 4),
+    })) } : {}),
   };
 }

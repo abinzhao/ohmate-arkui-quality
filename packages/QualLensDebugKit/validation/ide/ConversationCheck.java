@@ -45,6 +45,12 @@ public class ConversationCheck {
         var failed = new QualityTask("fail", false, "agent", false);
         failed.transition("failed");
         check(failed.getAcceptedInput().isCompletedExceptionally(), "preaccept failure preserves recoverable draft");
-        System.out.println("Conversation: intents, bound references, whole turns and acceptance failure passed");
+        // Stream paints follow the measured cost: cheap chunks stay responsive, a
+        // slow render backs off, and a pause can never defer the last frame forever.
+        check(StreamPaintBudget.INSTANCE.nextAllowed(0) == 16, "an instant paint waits one frame");
+        check(StreamPaintBudget.INSTANCE.nextAllowed(5) == 16, "cheap chunks keep the floor");
+        check(StreamPaintBudget.INSTANCE.nextAllowed(30) == 60, "a 30ms paint waits twice its cost");
+        check(StreamPaintBudget.INSTANCE.nextAllowed(5_000) == 2_000, "a slow paint is capped at two seconds");
+        System.out.println("Conversation: intents, bound references, whole turns, acceptance failure and stream budget passed");
     }
 }

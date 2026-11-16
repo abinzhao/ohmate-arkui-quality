@@ -1,10 +1,10 @@
 {
   "schemaVersion": "quallens.capability-matrix/1",
-  "assessedAt": "2026-11-16T02:54:40.500Z",
-  "baselineCommit": "de895ef5fb915549e5f803eaff9c8d853b48e73e",
+  "assessedAt": "2026-11-16T03:20:25.703Z",
+  "baselineCommit": "047836a894f953e7bacb5f7f1fbacad6114f3193",
   "productSource": {
-    "sha256": "914bca66ce5b47110c91c306a12c2bd7ddc37a2ff4b4f3a450689e5bd5cfc7de",
-    "files": 838
+    "sha256": "795a34096db4c003a286ef299c6b27381c97680ab75310b6f9531d0bf574e364",
+    "files": 840
   },
   "artifacts": [
     {
@@ -25,7 +25,7 @@
     {
       "id": "cli-runtime",
       "path": "build/node/quallens.mjs",
-      "sha256": "8e3d70a301d27f59f192bc7e4abe13fb5f3ad7aea427ea3d82674fb84ff29062"
+      "sha256": "306341dc69fc1f3172167e17e598633352d5d85e92cb25e9014df8cea741351f"
     }
   ],
   "evidence": [
@@ -317,27 +317,27 @@
       "id": "p2-node-regression",
       "level": "logic",
       "status": "verified",
-      "scope": "当前产品源码上重跑 42 个 Node 验证入口、P2 定向回归、真实工程只读扫描与 AI 收益消融；528 项中 521 通过、7 条件跳过、0 失败",
+      "scope": "当前产品源码上重跑 43 个 Node 验证入口、P2 定向回归、真实 Swing 组件检查、真实工程只读扫描与 AI 收益消融；532 项中 525 通过、7 条件跳过、0 失败",
       "boundary": "逻辑级验证；条件跳过项不计通过；真实工程扫描无独立真值；AI 收益为固定夹具的协议替身；宿主与设备证据仍绑定上一源码身份",
       "files": [
         {
           "path": "build/p2-evidence/check.log",
-          "sha256": "15a1bd7e983f76b23452ea61591318c1709ca059ecf6a2d85a1b88f35c7c0b35",
+          "sha256": "9d185ef9dcce37b3551ea333e6c7d1f065c029648a056497d70bc4b05476309f",
           "checks": []
         },
         {
           "path": "build/p2-evidence/test-all.log",
-          "sha256": "18100be1dbc9594f89227d337c71eef1d885bc49d2e3c838b800a08839a09dd4",
+          "sha256": "41a21552744197a5865f4f8689470f4300ff3272039faa5de58523de994c1ee2",
           "checks": []
         },
         {
           "path": "build/p2-evidence/dsh.log",
-          "sha256": "7db9a14a8a5131d975b3433636135e87c29800da2faec3cc71b5a0e7ecae51ee",
+          "sha256": "65655b9d3a5edd6ff98b9b3b76e5bb9a0246e20a32a5f2d9a3e3748dda2c9d92",
           "checks": []
         },
         {
           "path": "build/p2-evidence/test-run.log",
-          "sha256": "5cdf7306232597320b5dc6c13adbeaf2c66f9fd20b69c68b8b41e9d22570fc27",
+          "sha256": "36ac04eef0628dca2a93dd3003fa999035613a72bf6681ffe21badfe3771d545",
           "checks": []
         },
         {
@@ -347,7 +347,7 @@
         },
         {
           "path": "build/p2-evidence/memory-benefit.json",
-          "sha256": "589ddafbb0e0767c31078f425ddcbe2766d7f3b5b0e0699423e8e66f921b5c97",
+          "sha256": "e4d4ba06e62d9eda4598a9dfda074f111176b5d10a56dd212b29ee6c0d75c64d",
           "checks": []
         },
         {
@@ -359,12 +359,17 @@
           "path": "build/p2-evidence/fix-walkthrough.json",
           "sha256": "02451ee70391ad1ba72d0fd4fe1d33a1782c6c372b241b0ca1788239f683c6ff",
           "checks": []
+        },
+        {
+          "path": "build/p2-evidence/ide-validation.log",
+          "sha256": "5bfd14a65ec7db1fa9873b655b356a78f88e04051011dba8d329d838a67cfcfe",
+          "checks": []
         }
       ],
       "artifactIds": [
         "cli-runtime"
       ],
-      "productSourceHash": "914bca66ce5b47110c91c306a12c2bd7ddc37a2ff4b4f3a450689e5bd5cfc7de"
+      "productSourceHash": "795a34096db4c003a286ef299c6b27381c97680ab75310b6f9531d0bf574e364"
     }
   ],
   "capabilities": [

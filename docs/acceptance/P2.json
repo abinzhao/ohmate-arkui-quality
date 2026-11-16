@@ -1,10 +1,10 @@
 {
   "schemaVersion": "quallens.p2-acceptance/1",
-  "verifiedAt": "2026-11-16T02:54:15.524Z",
-  "baselineCommit": "de895ef5fb915549e5f803eaff9c8d853b48e73e",
+  "verifiedAt": "2026-11-16T03:20:09.327Z",
+  "baselineCommit": "047836a894f953e7bacb5f7f1fbacad6114f3193",
   "productSource": {
-    "sha256": "914bca66ce5b47110c91c306a12c2bd7ddc37a2ff4b4f3a450689e5bd5cfc7de",
-    "files": 838
+    "sha256": "795a34096db4c003a286ef299c6b27381c97680ab75310b6f9531d0bf574e364",
+    "files": 840
   },
   "status": "passed",
   "exits": {
@@ -12,14 +12,16 @@
     "largeProjectSupplementaryScan": "passed",
     "safeFixAndRemediationVerification": "passed",
     "aiMemoryAndDesignBenefit": "passed",
+    "reportTimeline": "passed",
+    "adaptiveStreamThrottle": "passed",
     "nodeRegression": "passed",
     "dshClientTypes": "passed",
     "testRunBindings": "passed"
   },
   "node": {
-    "entries": 42,
-    "tests": 528,
-    "pass": 521,
+    "entries": 43,
+    "tests": 532,
+    "pass": 525,
     "fail": 0,
     "skipped": 7,
     "cancelled": 0
@@ -40,15 +42,48 @@
       "tests": 2,
       "fail": 0
     },
+    "p2Timeline": {
+      "entry": "p2-timeline.mjs",
+      "tests": 2,
+      "fail": 0
+    },
     "dsh": {
-      "tests": 31,
-      "pass": 31,
+      "tests": 33,
+      "pass": 33,
       "fail": 0
     },
     "testRun": {
       "tests": 11,
       "pass": 11,
       "fail": 0
+    }
+  },
+  "reportTimeline": {
+    "schemaVersion": "quallens.report-timeline/1",
+    "steps": [
+      "scope",
+      "dimensions",
+      "findings",
+      "evidence",
+      "gaps"
+    ],
+    "maxSteps": 6,
+    "maxRefsPerStep": 6,
+    "maxBytes": 4096,
+    "hosts": {
+      "dshCard": "summary line + evidence badges in details",
+      "dshPanel": "reading path card",
+      "ide": "timeline strip with evidence selection"
+    }
+  },
+  "adaptiveStreamThrottle": {
+    "ide": {
+      "policy": "renderMs × 2 clamped to 16–2000ms",
+      "timer": "one-shot catch-up when the stream pauses"
+    },
+    "dsh": {
+      "policy": "notify delay = previous repaint cost × 2 capped at 200ms",
+      "snapshot": "published synchronously"
     }
   },
   "realProjects": [
@@ -98,7 +133,7 @@
       "contextBytes": 242,
       "contextTokensEstimated": 61,
       "latencyMs": {
-        "median": 2.727,
+        "median": 1.548,
         "samples": 20
       }
     },
@@ -127,28 +162,30 @@
     "Cache reuse proves content-hash-bound reproducibility, not a line-by-line re-read; an SDK edited in place with identical size and mtime is not detected.",
     "Merged batch metrics are cross-batch summaries, not a per-dimension equivalence proof with a single full run.",
     "Remediation verification proves static target removal and no new findings in the same file; runtime behaviour and other files stay unproven.",
-    "AI benefit receipts are deterministic protocol stand-ins on fixed fixtures, not live model accuracy; device-level design checks stay unverified."
+    "AI benefit receipts are deterministic protocol stand-ins on fixed fixtures, not live model accuracy; device-level design checks stay unverified.",
+    "Timeline evidence badges select a report entry; they do not prove the underlying file was re-read in this run.",
+    "IDE throttling is verified by the Swing component check and budget assertions; DSH transcript streaming is host-rendered, so only the plugin panel notification path is throttled."
   ],
   "evidence": [
     {
       "path": "build/p2-evidence/check.log",
-      "sha256": "15a1bd7e983f76b23452ea61591318c1709ca059ecf6a2d85a1b88f35c7c0b35",
+      "sha256": "9d185ef9dcce37b3551ea333e6c7d1f065c029648a056497d70bc4b05476309f",
       "bytes": 1228
     },
     {
       "path": "build/p2-evidence/test-all.log",
-      "sha256": "18100be1dbc9594f89227d337c71eef1d885bc49d2e3c838b800a08839a09dd4",
-      "bytes": 137110
+      "sha256": "41a21552744197a5865f4f8689470f4300ff3272039faa5de58523de994c1ee2",
+      "bytes": 138084
     },
     {
       "path": "build/p2-evidence/dsh.log",
-      "sha256": "7db9a14a8a5131d975b3433636135e87c29800da2faec3cc71b5a0e7ecae51ee",
-      "bytes": 6575
+      "sha256": "65655b9d3a5edd6ff98b9b3b76e5bb9a0246e20a32a5f2d9a3e3748dda2c9d92",
+      "bytes": 6979
     },
     {
       "path": "build/p2-evidence/test-run.log",
-      "sha256": "5cdf7306232597320b5dc6c13adbeaf2c66f9fd20b69c68b8b41e9d22570fc27",
-      "bytes": 2724
+      "sha256": "36ac04eef0628dca2a93dd3003fa999035613a72bf6681ffe21badfe3771d545",
+      "bytes": 2732
     },
     {
       "path": "build/p2-evidence/real-projects.json",
@@ -157,7 +194,7 @@
     },
     {
       "path": "build/p2-evidence/memory-benefit.json",
-      "sha256": "589ddafbb0e0767c31078f425ddcbe2766d7f3b5b0e0699423e8e66f921b5c97",
+      "sha256": "e4d4ba06e62d9eda4598a9dfda074f111176b5d10a56dd212b29ee6c0d75c64d",
       "bytes": 817
     },
     {
@@ -169,6 +206,11 @@
       "path": "build/p2-evidence/fix-walkthrough.json",
       "sha256": "02451ee70391ad1ba72d0fd4fe1d33a1782c6c372b241b0ca1788239f683c6ff",
       "bytes": 788
+    },
+    {
+      "path": "build/p2-evidence/ide-validation.log",
+      "sha256": "5bfd14a65ec7db1fa9873b655b356a78f88e04051011dba8d329d838a67cfcfe",
+      "bytes": 1449
     }
   ]
 }

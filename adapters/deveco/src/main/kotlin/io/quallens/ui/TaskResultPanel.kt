@@ -87,6 +87,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         name = "quallens.show-evidence"; addActionListener { showEvidence() }
     }
     private val overview = QualityCoveragePanel()
+    private val timeline = ReportTimelinePanel { id -> showEvidenceEntry(id) }
     private val applyButton = WorkbenchStyles.primary(WorkbenchStyles.button(WorkbenchText.text("应用计划", "Apply plan"), "quallens.apply-plan", apply))
     private val crashButton = WorkbenchStyles.button(WorkbenchText.text("Crash 源码", "Crash source"), "quallens.crash-source", crashSource)
     private val associateButton = WorkbenchStyles.button(WorkbenchText.text("关联当前源码并重试", "Associate current source and retry"),
@@ -145,6 +146,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
             add(Box.createVerticalStrut(JBUI.scale(4))); add(status)
             add(Box.createVerticalStrut(JBUI.scale(8))); add(summary)
             add(Box.createVerticalStrut(JBUI.scale(10))); add(overview)
+            add(Box.createVerticalStrut(JBUI.scale(6))); add(timeline)
             add(Box.createVerticalStrut(JBUI.scale(6))); add(progress)
             components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
         }, BorderLayout.NORTH)
@@ -310,6 +312,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         canReferenceEvidence = task?.archived == false && run != null && eligible(run)
         evidenceBrowser.eligibility(canReferenceEvidence)
         overview.update(run)
+        timeline.update(run)
         status.foreground = QualityPresentation.color(task?.status)
         summary.text = if (task == null) "" else if (task.runtimeResult != null) task.message
         else if (!WorkbenchText.isChinese)
@@ -427,6 +430,11 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         reading = "evidence"; evidenceTab.isSelected = true
         if (runtimeReport != null) { renderReader(); showReader(); return }
         (content.layout as CardLayout).show(content, "evidence"); revalidate()
+    }
+    /** Open one evidence entry from a timeline badge, keeping the reader on the same report. */
+    fun showEvidenceEntry(id: String) {
+        showEvidence()
+        evidenceBrowser.select(id)
     }
     private fun renderReader() {
         val run = view?.report

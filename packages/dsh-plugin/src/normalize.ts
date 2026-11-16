@@ -41,6 +41,17 @@ export interface CoverageView {
   missing?: number;
 }
 
+/** One step of the report's reading path, already bounded for display. */
+export interface TimelineRefView { id: string; source: string; kind: 'file' | 'sdk' | 'input' | 'other' }
+export interface TimelineStepView {
+  id: string;
+  kind: string;
+  status: 'done' | 'warn' | 'missing';
+  count: number;
+  total?: number;
+  refs: TimelineRefView[];
+}
+
 export interface ArtifactView {
   role: 'report' | 'other';
   path: string;
@@ -68,6 +79,8 @@ export interface DshResult {
   counts: Record<string, number>;
   findings: FindingView[];
   coverage: CoverageView[];
+  /** Reading path with evidence badges; present on reports that project one. */
+  timeline?: TimelineStepView[];
   gaps: string[];
   items: { id: string; title: string; source?: string; score?: number; snippet?: string }[];
   text?: string;
@@ -260,6 +273,43 @@ function normalizeCoverage(report: Record<string, unknown> | undefined, scope: u
   return coverage;
 }
 
+const TIMELINE_KINDS = new Set(['scope', 'dimensions', 'findings', 'evidence', 'gaps', 'verification']);
+const TIMELINE_STATUS = new Set(['done', 'warn', 'missing']);
+const REF_KINDS = new Set(['file', 'sdk', 'input', 'other']);
+
+/**
+ * Read the report's reading path without trusting it: unknown steps, statuses
+ * and reference kinds are dropped rather than rendered as invented facts.
+ */
+function normalizeTimeline(report: Record<string, unknown> | undefined): TimelineStepView[] {
+  const timeline = isRecord(report?.timeline) ? report!.timeline : undefined;
+  const steps = Array.isArray(timeline?.steps) ? timeline!.steps : [];
+  const result: TimelineStepView[] = [];
+  for (const value of steps) {
+    if (!isRecord(value)) continue;
+    const kind = asString(value.kind);
+    if (!kind || !TIMELINE_KINDS.has(kind)) continue;
+    const status = asString(value.status);
+    const count = asNumber(value.count);
+    if (!status || !TIMELINE_STATUS.has(status) || count === undefined) continue;
+    const refs: TimelineRefView[] = [];
+    for (const ref of Array.isArray(value.refs) ? value.refs : []) {
+      if (!isRecord(ref)) continue;
+      const id = asString(ref.id);
+      const source = asString(ref.source);
+      const refKind = asString(ref.kind);
+      if (!id || !source || !refKind || !REF_KINDS.has(refKind)) continue;
+      refs.push({ id: truncate(redactText(id), 120), source: truncate(redactText(source), 120),
+        kind: refKind as TimelineRefView['kind'] });
+      if (refs.length >= 6) break;
+    }
+    result.push({ id: truncate(asString(value.id) ?? kind, 40), kind, status: status as TimelineStepView['status'],
+      count, ...(asNumber(value.total) !== undefined ? { total: asNumber(value.total)! } : {}), refs });
+    if (result.length >= 8) break;
+  }
+  return result;
+}
+
 function coverageCounts(coverage: CoverageView[], report: Record<string, unknown> | undefined): { checked: number; total: number; missing: number } {
   const summary = isRecord(report?.coverageSummary) ? report.coverageSummary : undefined;
   const checked = asNumber(summary?.checked) ?? coverage.reduce((sum, item) => sum + (item.checked ?? 0), 0);
@@ -325,7 +375,7 @@ function normalizeQualityRun(envelope: CliEnvelope, options: {
       checked: coverageSummary.checked, total: coverageSummary.total, missing: coverageSummary.missing,
       ...(isRecord(excluded) && asNumber(excluded.test) !== undefined ? { excludedTest: asNumber(excluded.test)! } : {}),
       ...(isRecord(excluded) && asNumber(excluded.configured) !== undefined ? { excludedConfigured: asNumber(excluded.configured)! } : {}) },
-    findings, coverage, gaps, items: [], artifacts: [],
+    findings, coverage, timeline: normalizeTimeline(report), gaps, items: [], artifacts: [],
     details: {
       runId: asString(run.runId) ?? null,
       taskType: asString(run.taskType) ?? null,
@@ -394,7 +444,7 @@ export function normalizeDiagnose(envelope: CliEnvelope, options: { root: string
       checks: coverage.length, checked: coverage.filter(item => item.status === 'completed').length,
       incomplete: coverage.filter(item => item.status === 'incomplete').length,
       skipped: coverage.filter(item => item.status === 'skipped').length, missing: gaps.length },
-    findings, coverage, gaps, items: [], artifacts: [],
+    findings, coverage, timeline: normalizeTimeline(taskReport), gaps, items: [], artifacts: [],
     details: {
       policy: asString(report.policy) ?? null,
       modelPolicy: asString(report.modelPolicy) ?? null,

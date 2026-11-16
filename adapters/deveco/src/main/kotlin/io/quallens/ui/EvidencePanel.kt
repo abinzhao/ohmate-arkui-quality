@@ -75,6 +75,11 @@ class EvidencePanel(private val reference: (String) -> Unit) : JPanel(BorderLayo
         eligibility(canReference)
     }
     fun eligibility(value: Boolean) { eligible = value; render() }
+    /** Select one recorded evidence entry by id; no-op when the report no longer holds it. */
+    fun select(id: String) {
+        val index = (0 until entries.itemCount).firstOrNull { (entries.getItemAt(it) as? EvidenceEntry)?.id == id }
+        if (index != null && index >= 0) { entries.selectedIndex = index; render() }
+    }
     private fun render() {
         val entry = entries.selectedItem as? EvidenceEntry
         if (body.text != entry?.text.orEmpty()) { body.text = entry?.text.orEmpty(); body.caretPosition = 0 }

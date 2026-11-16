@@ -7,6 +7,17 @@ import java.awt.*
 import java.time.Instant
 import javax.swing.*
 
+/**
+ * How long to wait before the next stream paint, from the previous paint's cost.
+ * Doubling the cost keeps a heavy answer from queueing renders back to back; the
+ * floor keeps cheap chunks responsive and the ceiling keeps a pause recoverable.
+ */
+object StreamPaintBudget {
+    const val MIN_MS = 16L
+    const val MAX_MS = 2_000L
+    fun nextAllowed(renderMs: Long): Long = (renderMs * 2).coerceIn(MIN_MS, MAX_MS)
+}
+
 /** Bounded conversation history shares the result viewport; tool observations remain expandable. */
 class ConversationPanel(private val retry: () -> Unit = {}, private val openModelSettings: () -> Unit = {},
                         private val previewDesign: (JsonObject) -> Unit = {},
@@ -88,6 +99,10 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
     private var eventCount = -1L
     private var streamCount = -1L
     private var renderedStream = 0
+    /** Earliest millisecond at which the next stream paint may start. */
+    private var nextStreamAt = 0L
+    /** One pending stream paint; a newer chunk replaces its deadline instead of queueing. */
+    private var streamTimer: Timer? = null
     private var currentStatus = ""
     private var toolText = ""
     private var stepCount = 0
@@ -105,14 +120,21 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
         val interaction = task?.interaction
         val revision = interaction?.revision ?: 0L
         val streamRevision = interaction?.streamRevision ?: 0L
+        if (task?.status !in setOf("queued", "running")) { streamTimer?.stop(); streamTimer = null }
         if (!force && task === current && task?.result === report && revision == eventCount &&
             task?.status == currentStatus && streamRevision == streamCount) return
         installViewportTracking()
         val shouldFollow = followLatest
-        // 只有流式增量变化时按长度合并刷新，避免每个分片重建整页 HTML。
+        // 只有流式增量变化时按渲染成本合并刷新，避免每个分片重建整页 HTML。
         val streamOnly = !force && task === current && task?.result == null && revision == eventCount && task?.status == currentStatus
         val stream = interaction?.streamSnapshot().orEmpty()
-        if (streamOnly && stream.length - renderedStream < 240) { streamCount = streamRevision; return }
+        if (streamOnly && stream.length != renderedStream && System.nanoTime() / 1_000_000 < nextStreamAt) {
+            // 上一次渲染越慢，下一次允许得越晚（耗时 × 2，16–2000ms）；
+            // 定时器保证流暂停时也会补上最后一帧，而不是等下一个分片。
+            scheduleStream(task)
+            return
+        }
+        val renderStartedAt = System.nanoTime()
         if (task !== current) expanded = false
         current = task; report = task?.result; eventCount = revision; streamCount = streamRevision; currentStatus = task?.status ?: ""
         val data = report?.getAsJsonObject("data") ?: task?.conversation
@@ -144,6 +166,26 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
         renderTools()
         revalidate()
         if (shouldFollow) SwingUtilities.invokeLater { scrollToLatest() }
+        // 自适应节流：用本次真实渲染耗时决定下一次最早提交时间。
+        val renderMs = (System.nanoTime() - renderStartedAt) / 1_000_000
+        nextStreamAt = System.nanoTime() / 1_000_000 + StreamPaintBudget.nextAllowed(renderMs)
+    }
+
+    /** Paint the latest chunk once the measured budget allows it. */
+    private fun scheduleStream(task: QualityTask?) {
+        streamTimer?.stop()
+        val delay = (nextStreamAt - System.nanoTime() / 1_000_000).coerceAtLeast(8).toInt()
+        streamTimer = Timer(delay) { event ->
+            (event.source as? Timer)?.stop()
+            streamTimer = null
+            if (current === task && task?.status in setOf("queued", "running")) update(task, false)
+        }.apply { isRepeats = false; start() }
+    }
+
+    override fun removeNotify() {
+        streamTimer?.stop()
+        streamTimer = null
+        super.removeNotify()
     }
 
     private fun renderHistory(messages: com.google.gson.JsonArray?, data: JsonObject?) {

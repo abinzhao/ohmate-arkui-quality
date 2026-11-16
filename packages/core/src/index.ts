@@ -39,6 +39,7 @@ export { writeManagedArtifacts, readManagedArtifact, copyManagedArtifact,
   type ManagedArtifact, type ManagedArtifactInput, type ManagedArtifactRole, type ManagedArtifactSet } from './artifacts.js';
 export { projectTaskReport, attachTaskReport, attachTaskSpec, finalizeTask, projectCoverageReport, createTaskSpec, taskSpecHash,
   type CoverageReportInput, type TaskSpecInput } from './task-spec.js';
+export { buildReportTimeline } from './report-timeline.js';
 export { govern, analyzeGovernance, governanceOperations, governanceTitles,
   type GovernInput, type GovernanceAnalysisInput, type GovernanceResult, type GovernanceOperation } from './governance/index.js';
 export { deep, deepOperations, analyzeSourceMap, analyzeFreeze, analyzeFd, analyzeHeap, analyzeTrace,

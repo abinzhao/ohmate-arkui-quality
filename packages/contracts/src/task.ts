@@ -81,6 +81,36 @@ export interface TaskArtifact {
   contentHash?: string;
   bytes?: number;
 }
+
+/**
+ * One step of a report's reading path, for hosts that show *how* a conclusion
+ * was reached rather than only the conclusion. Titles stay out of the payload:
+ * hosts localize by `kind`, so one projection serves zh and en surfaces.
+ */
+export type TimelineKind = 'scope' | 'dimensions' | 'findings' | 'evidence' | 'gaps' | 'verification';
+export type TimelineStatus = 'done' | 'warn' | 'missing';
+export interface TimelineRef {
+  /** Evidence id in the same report; hosts can select that entry directly. */
+  id: string;
+  /** Source label, e.g. a project file, an SDK declaration or caller input. */
+  source: string;
+  kind: 'file' | 'sdk' | 'input' | 'other';
+}
+export interface TimelineStep {
+  id: string;
+  kind: TimelineKind;
+  status: TimelineStatus;
+  /** Primary count: files, rules, findings or references, depending on `kind`. */
+  count: number;
+  /** Denominator when the step reports "checked of total". */
+  total?: number;
+  /** Bounded evidence badges the host can render and select. */
+  refs: TimelineRef[];
+}
+export interface ReportTimeline {
+  schemaVersion: 'quallens.report-timeline/1';
+  steps: TimelineStep[];
+}
 export interface TaskReport {
   schemaVersion: 'quallens.task-report/1.0';
   taskId: string;
@@ -95,4 +125,6 @@ export interface TaskReport {
   gaps: TaskGap[];
   artifacts: TaskArtifact[];
   summary?: string;
+  /** Reading path with evidence badges; absent on reports projected before this field existed. */
+  timeline?: ReportTimeline;
 }
