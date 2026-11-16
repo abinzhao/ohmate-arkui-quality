@@ -17,12 +17,12 @@ const jyRoot = path.resolve(arg('--jy', '/Users/bytedance/Documents/my-demo/HM/J
 const jsLog = path.resolve(arg('--js', '/Users/bytedance/Documents/my-demo/HM/ohmate-studio/OHmate-独立评测候选集-20261102/inputs/crash-scenario-stability-jscrash-1.log'));
 const nativeLog = path.resolve(arg('--native', '/Users/bytedance/Documents/my-demo/HM/ohmate-studio/OHmate-独立评测候选集-20261102/inputs/crash-scenario-stability-cppcrash-1.log'));
 const freezeLog = path.resolve(arg('--freeze', '/Users/bytedance/Downloads/错误日志.txt'));
-const scanTruthFile = arg('--scan-truth', undefined);
-const scanTruth = scanTruthFile ? await readJson(path.resolve(scanTruthFile)) : {};
 const reviewerId = arg('--reviewer', 'zhaojianbin.uoeq');
 const signature = arg('--signature', 'P1-1/P1-4 acceptance-owner review 2026-11-16');
 const sha256 = value => createHash('sha256').update(value).digest('hex');
 const readJson = async file => JSON.parse(await fs.readFile(file, 'utf8'));
+const scanTruthFile = arg('--scan-truth', undefined);
+const scanTruth = scanTruthFile ? await readJson(path.resolve(scanTruthFile)) : {};
 const writeJson = async (file, value) => {
   await fs.mkdir(path.dirname(file), { recursive: true });
   await fs.writeFile(file, JSON.stringify(value, null, 2) + '\n');
