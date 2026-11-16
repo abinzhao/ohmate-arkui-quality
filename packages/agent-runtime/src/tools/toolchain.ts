@@ -1,9 +1,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { CORE_VERSION, contentHash, stableHash, type ToolDescriptor, type TextSnapshot } from '@quallens/contracts';
-import { projectContext, readIntegrationFile, redact, executeTask, deepOperations, governanceOperations } from '@quallens/core';
+import { projectContext, readIntegrationFile, redact, executeTask, testSourceBindings, deepOperations, governanceOperations } from '@quallens/core';
 import { redactValue } from '../providers/decision.js';
-import { ProcessRunner, ToolchainResolver, EnvironmentInstaller, prepareBuild, verifyBuild, executeBuild, prepareTest, executeTest, fileIdentity, compareVersions,
+import { ProcessRunner, ToolchainResolver, EnvironmentInstaller, prepareBuild, verifyBuild, executeBuild, prepareTest, executeTest, TEST_SCOPE_PATTERN, fileIdentity, compareVersions,
   parseDeviceList, deviceListArguments, DEVICE_LIST_TIMEOUT_MS, discoverLocalDocs, executeLocalDocs, scaffoldPreview,
   HeavyAnalysis, heavyOperations,
   type HeavyOperation, type ScaffoldOptions, type Capability, type BuildSelection, type TestSelection } from '@quallens/toolchain';
@@ -248,7 +248,7 @@ export class ToolchainService {
           inputSchema: { type: 'object', additionalProperties: false, required: ['module'], properties: {
             module: { type: 'string', minLength: 1, maxLength: 128 },
             type: { type: 'string', enum: ['local', 'instrument'] },
-            coverage: { type: 'boolean' }, scope: { type: 'string', maxLength: 200 }, asan: { type: 'boolean' }
+            coverage: { type: 'boolean' }, scope: { type: 'string', minLength: 1, maxLength: 200, pattern: TEST_SCOPE_PATTERN }, asan: { type: 'boolean' }
           } }, timeoutMs: 600000 },
         binding: { projectRoot: this.root, targets: [this.root], executableHash: stableHash([snapshot.identity, context.inputHash]),
           configRevision: config.revision, verify: async () => { await resolver.verify(snapshot); } },
@@ -260,6 +260,9 @@ export class ToolchainService {
           const asan = args.asan === true;
           const selection: TestSelection = { product, module, type, coverage, ...(scope ? { scope } : {}), ...(asan ? { asan } : {}) };
           const plan = await prepareTest(resolver, snapshot, this.root, selection);
+          const testFiles = await Promise.all((plan.sourceFiles ?? []).map(async f => ({ file: f.file, revision: 'test-input', contentHash: f.hash, text: await fs.readFile(path.join(this.root, f.file), 'utf8') })));
+          const bindings = await testSourceBindings(testFiles, signal); plan.caseSources = bindings.cases;
+          plan.gaps.push(...bindings.missing);
           const result = await executeTest(resolver, plan, signal);
           return { data: { ...result, selection: plan.selection }, status: result.status, exitCode: result.exitCode,
             truncated: result.truncated, missing: result.report.gaps };

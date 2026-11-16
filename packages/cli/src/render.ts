@@ -113,6 +113,8 @@ export function renderText(command: string, result: CliResult, version: string):
   if (command === 'test run' && result.status !== 'requiresApproval') {
     const labels: Record<string, string> = { completed: '完成', incomplete: '不完整', failed: '失败', cancelled: '已取消' };
     lines.push(`测试执行 · ${labels[result.status] ?? result.status}`);
+    const failure = find(result.data, 'error') as { code?: string; message?: string } | undefined;
+    if (failure?.code || failure?.message) lines.push(`原因：${failure.code ?? result.code} · ${failure.message ?? ''}`);
     const execution = find(result.data, 'execution') as Record<string, unknown> | undefined;
     if (execution) lines.push(`模块：${String(execution.module)} · ${execution.type === 'instrument' ? '设备测试' : '本地测试'}`);
     const cases = find(result.data, 'cases');

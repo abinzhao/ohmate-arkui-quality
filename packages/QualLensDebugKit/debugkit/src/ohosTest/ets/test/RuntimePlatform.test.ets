@@ -23,24 +23,24 @@ async function rejectsIssue(name: string, expected: string): Promise<void> {
 
 export default function runtimePlatformTest(): void {
   describe('RuntimePlatformTest', () => {
-    it('nativeSameDeviceCrashFixtureImport', 0, async () => {
+    it('nativeHistoricalCrashFixtureImportPreservesOriginalIdentity', 0, async () => {
       const codec = new SystemArchiveCodec(), source = await issueFixture('device-crash');
       const before = await codec.digest(source);
       const opened = await new IssueArchive(codec).open(source);
       expect(opened.manifest.schemaVersion).assertEqual(1);
       expect(opened.manifest.session).assertEqual('s-f8494daa-4ac9-4f19-808d-c9a277b2a422');
       expect(opened.session.identity.session).assertEqual(opened.manifest.session);
-      expect(opened.manifest.bundle).assertEqual('io.quallens.debug.demo');
+      expect(opened.manifest.bundle).assertEqual('io.ohmate.debug.demo');
       expect(opened.manifest.attachments.length).assertEqual(opened.files.length);
       expect(opened.session.events.some(event =>
-        event.text.includes('即将触发 QUALLENS_DEMO_EXPECTED_JS_CRASH'))).assertTrue();
+        event.text.includes('即将触发 OHMATE_DEMO_EXPECTED_JS_CRASH'))).assertTrue();
       const crashFile = opened.files.find(file => file.name === 'crashes.json');
       expect(crashFile !== undefined).assertTrue();
       if (!crashFile) { throw new Error('DEVICE_FIXTURE_CRASH_MISSING'); }
       const crashes = JSON.parse(codec.decode(crashFile.data)) as CrashCase[];
       expect(crashes.length).assertEqual(1);
       expect(crashes[0].session).assertEqual(opened.manifest.session);
-      expect(crashes[0].stack.includes('QUALLENS_DEMO_EXPECTED_JS_CRASH')).assertTrue();
+      expect(crashes[0].stack.includes('OHMATE_DEMO_EXPECTED_JS_CRASH')).assertTrue();
       expect(opened.manifest.missing.some(item => item.includes('历史Crash仅包含'))).assertTrue();
       expect(await codec.digest(source)).assertEqual(before);
     });
@@ -180,7 +180,7 @@ export default function runtimePlatformTest(): void {
             expect(captured.raw).assertTrue();
             expect(captured.format).assertEqual('heapsnapshot');
             const stat = await fileIo.stat(captured.path);
-            expect(stat.size > 0 && stat.size <= 8388608).assertTrue();
+            expect(stat.size > 0 && stat.size <= 33554432).assertTrue();
             const snapshot = JSON.parse(await fileIo.readText(captured.path)) as HeapDocument;
             expect(snapshot.snapshot.node_count > 0 && snapshot.snapshot.edge_count > 0).assertTrue();
             expect(snapshot.nodes.length > 0 && snapshot.edges.length > 0 && snapshot.strings.length > 0).assertTrue();
@@ -188,14 +188,14 @@ export default function runtimePlatformTest(): void {
             retainedCount++;
           } catch (error) {
             // A VM larger than the frozen limit must reject and remove its output.
-            expect((error as Error).message).assertEqual('HEAP_FILE_LIMIT_8MIB');
-            outcomes.push('HEAP_FILE_LIMIT_8MIB:' + (Date.now() - started));
+            expect((error as Error).message).assertEqual('HEAP_FILE_LIMIT_32MIB');
+            outcomes.push('HEAP_FILE_LIMIT_32MIB:' + (Date.now() - started));
           }
           const retained = (await fileIo.listFile(context.filesDir)).filter(name => name.startsWith(prefix));
           expect(retained.length <= 3).assertTrue();
           for (const name of retained) {
             const stat = await fileIo.lstat(context.filesDir + '/' + name);
-            expect(stat.isFile() && !stat.isSymbolicLink() && stat.size > 0 && stat.size <= 8388608).assertTrue();
+            expect(stat.isFile() && !stat.isSymbolicLink() && stat.size > 0 && stat.size <= 33554432).assertTrue();
           }
           expect(retained.length).assertEqual(retainedCount);
         }

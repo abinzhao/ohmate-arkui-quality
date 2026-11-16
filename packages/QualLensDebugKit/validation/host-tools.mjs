@@ -1,3 +1,5 @@
+import { hostSoak } from '../../../scripts/host-soak.mjs';
+import { validationEvidence, validationHostLease } from '../../../scripts/validation-evidence.mjs';
 import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
@@ -12,6 +14,8 @@ if (process.argv.includes('--ui-refinement') && !process.argv.includes('--appgal
   throw Error('--ui-refinement requires --appgallery; native rendering remains a separate strict check');
 const root = path.resolve(import.meta.dirname, '../../..'), project = path.join(root, 'packages/QualLensDebugKit');
 const liveModel = process.env.QUALLENS_LIVE_MODEL || 'deepseek-flash';
+const releaseHost = await validationHostLease(root);
+process.once('beforeExit', () => { void releaseHost().catch(error => { if (error.code !== 'ENOENT') console.error('HOST_LEASE_RELEASE'); }); });
 const studio = process.env.DEVECO_HOME || '/Applications/DevEco-Studio.app/Contents';
 const metadata = JSON.parse(await fs.readFile(path.join(studio, 'Resources/product-info.json')));
 const launch = metadata.launch.find(value => value.os === 'macOS');
@@ -119,7 +123,8 @@ try {
     ...(process.argv.includes('--live-model') ? ['live-model'] : [])], { stdio: 'inherit' });
   const code = await new Promise((resolve, reject) => { agent.once('error', reject); agent.once('exit', resolve); });
   if (code !== 0) throw Error(`HOST_TOOLS_FAILED: ${stage}`);
-  const acceptanceFile = path.join(root, 'packages/QualLensDebugKit/validation/evidence/host-acceptance.json');
+  const evidenceRoot = await validationEvidence(root, 'host-tools');
+  const acceptanceFile = path.join(evidenceRoot, 'host-acceptance.json');
   const acceptance = JSON.parse(await fs.readFile(acceptanceFile, 'utf8'));
   const stamp = new Date().toISOString();
   acceptance.lastRun = { ...(acceptance.lastRun ?? {}), at: stamp, hostToolsFunctional: 'passed' };
@@ -149,7 +154,7 @@ try {
     if (status !== 0 || !result.startsWith('PASS\n')) throw Error(`HOST_PRESENTATION_FAILED: ${stage}`);
     // 证据只保存计数与结果文本；378 张截图默认留在隔离输出目录，需要交付时由
     // QUALLENS_PRESENTATION_EVIDENCE 指向仓库外目录再复制，避免把大体积矩阵塞进 Git。
-    const evidenceHost = path.join(root, 'packages/QualLensDebugKit/validation/evidence/host-ui');
+    const evidenceHost = path.join(evidenceRoot, 'host-ui');
     await fs.mkdir(evidenceHost, { recursive: true });
     const passed = result.split('\n').filter(Boolean).length - 2;
     const currentPackage = JSON.parse(await fs.readFile(acceptanceFile, 'utf8')).package?.pluginZip?.sha256;
@@ -191,6 +196,12 @@ try {
       await fs.cp(screenshots, external, { recursive: true, force: true });
     }
   }
+  if (process.argv.includes('--soak-ms')) {
+    await hostSoak({ java, jar, studio, host, output: paths.output, config: paths.config, project,
+      durationMs: Number(process.argv[process.argv.indexOf('--soak-ms') + 1]),
+      mode: process.argv.includes('--ui-refinement') ? 'appgallery-ui' : 'appgallery' });
+    await fs.copyFile(path.join(paths.output, 'host-soak.json'), path.join(evidenceRoot, 'host-soak.json'));
+  }
   if (process.argv.includes('--inspect')) {
     console.log(`Inspection ready; create ${path.join(paths.output, 'inspection.done')} to close the isolated IDE`);
     const deadline = Date.now() + 600000;
@@ -205,6 +216,31 @@ try {
     const timer = setTimeout(() => host.kill('SIGKILL'), 10000);
     await exited; clearTimeout(timer);
   }
+  const ownedProcessesFile = path.join(paths.output, 'host-owned-children.json');
+  const ownedProcesses = await fs.readFile(ownedProcessesFile, 'utf8').then(JSON.parse).catch(error => {
+    if (error.code === 'ENOENT') return []; throw error;
+  });
+  const sameProcess = entry => {
+    if (!Number.isSafeInteger(entry.pid) || entry.pid < 1 || typeof entry.identity !== 'string') throw Error('HOST_CHILD_IDENTITY');
+    const current = spawnSync('/bin/ps', ['-o', 'lstart=,comm=', '-p', String(entry.pid)], { encoding: 'utf8', timeout: 5000 });
+    return current.status === 0 && current.stdout.trim() === entry.identity;
+  };
+  let stopped = 0;
+  for (const entry of ownedProcesses) if (sameProcess(entry)) {
+    try { process.kill(entry.pid, 'SIGTERM'); stopped++; } catch (error) { if (error.code !== 'ESRCH') throw error; }
+  }
+  if (stopped) await delay(2000);
+  for (const entry of ownedProcesses) if (sameProcess(entry)) {
+    try { process.kill(entry.pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') throw error; }
+  }
+  if (ownedProcesses.some(sameProcess)) await delay(1000);
+  const remaining = ownedProcesses.filter(sameProcess).length;
+  await fs.writeFile(path.join(paths.output, 'host-cleanup.json'), JSON.stringify({
+    schemaVersion: 'quallens.host-cleanup/1', recorded: ownedProcesses.length, explicitlyStopped: stopped,
+    remaining, status: remaining ? 'failed' : 'passed',
+    boundary: 'Only recorded descendants with unchanged PID/start-time/executable identity; no other IDE processes are targeted.'
+  }, null, 2) + '\n');
+  if (remaining) throw Error('HOST_CHILD_CLEANUP');
   await output.close();
   if (exposureOwned) {
     const created = await fs.lstat(exposureFile).catch(error => { if (error.code !== 'ENOENT') throw error; });

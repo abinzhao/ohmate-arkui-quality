@@ -59,7 +59,7 @@ export function registerQuallensCommand(
             : option?.id === 'ui'
               ? uiDesignPrompt(language, { requirement: '', scope: 'auto', devices: ['phone'], theme: 'system', style: 'native', palette: 'harmony' })
             : option?.id === 'appgallery'
-              ? appGalleryPrompt(language, { metadata: '', privacyPolicy: '', screenshots: '', artifact: '' })
+              ? appGalleryPrompt(language, { metadata: '', privacyPolicy: '', screenshots: '', artifact: '', device: '', labels: '', launch: true, reinstall: false })
               : option?.id === 'scan' || option?.id === 'diagnose' || option?.id === 'check'
                 ? actionPrompt(language, option.id)
                 : undefined;

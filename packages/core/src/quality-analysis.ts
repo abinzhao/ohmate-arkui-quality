@@ -12,11 +12,18 @@ export interface QualityDimension {
   checkedFiles: string[]; missing: string[]; missingEn: string[]; metrics: Record<string, number | string | boolean>;
 }
 export interface ScanQualityData {
+  timings?: Record<string, number>;
   qualitySchemaVersion: '1.0'; scanScope: 'current-file' | 'project'; qualityDimensions: QualityDimension[];
   qualityInputs: { files: QualityInputFile[]; missing: string[]; missingEn: string[] };
   moduleScope?: ModuleScope;
   /** Findings removed from the product result, split by reason. */
   excluded?: { test: number; configured: number; reasons: { pattern: string; reason: string; count: number }[] };
+  /** File-level cache reuse. Cached analysis is still bound to the current content hash. */
+  incremental?: { enabled: boolean; status: 'disabled' | 'miss' | 'partial' | 'hit' | 'invalidated' | 'corrupt' | 'schema';
+    files: number; hits: number; misses: number; entries: number; saved: number; bytes: number; truncated: boolean };
+  /** Supplementary-scan composition; present only for batched scans. */
+  batches?: { index: number; files: number; findings: number; evidence: number; status: string; inputHash: string;
+    timings: Record<string, number>; incremental: ScanQualityData['incremental'] | null }[];
 }
 export const MAX_QUALITY_FINDINGS = 2000;
 const titles: [QualityDimensionId, string, string][] = [

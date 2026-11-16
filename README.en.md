@@ -1,3 +1,7 @@
+> P1 scoped acceptance passed: see the [P1 acceptance report](docs/acceptance/P1.md). Independent human accuracy acceptance (P0) remains unverified.
+
+> Current acceptance status: see the [capability matrix](docs/acceptance/STATUS.md). Three user-supplied projects were observed; independent human truth/review and real crash logs are missing. P0 remains incomplete.
+
 # QualLens
 
 QualLens (质镜) is a local-first quality toolchain for HarmonyOS ArkUI development. It ships three independent products: a **DevEco Studio workbench**, a **CLI**, and an in-app **Debug Kit HAR**. Version **0.2.0**. Static scanning, crash fact extraction, and knowledge search work without a model.

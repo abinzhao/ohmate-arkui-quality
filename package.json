@@ -17,7 +17,7 @@
   },
   "scripts": {
     "preflight": "node scripts/node-version.mjs",
-    "check": "pnpm preflight && tsc --noEmit && node scripts/check-boundaries.mjs && node scripts/check-repository.mjs && node scripts/check-secrets.mjs && node scripts/check-licenses.mjs",
+    "check": "pnpm preflight && tsc --noEmit && pnpm check:dsh-client && node scripts/check-boundaries.mjs && node scripts/check-repository.mjs && node scripts/check-secrets.mjs && node scripts/check-licenses.mjs",
     "check:repo": "pnpm preflight && node scripts/check-repository.mjs",
     "check:secrets": "pnpm preflight && node scripts/check-secrets.mjs",
     "check:licenses": "pnpm preflight && node scripts/check-licenses.mjs",
@@ -52,12 +52,18 @@
     "ci:gate": "pnpm preflight && node scripts/ci-gate.mjs",
     "install:ide": "pnpm preflight && node scripts/install-ide.mjs",
     "build:dsh": "pnpm build:node && node scripts/build-dsh.mjs",
-    "test:dsh": "pnpm preflight && node packages/QualLensDebugKit/validation/run.mjs dsh-plugin.mjs"
+    "test:dsh": "pnpm preflight && node packages/QualLensDebugKit/validation/run.mjs dsh-plugin.mjs",
+    "acceptance:status": "pnpm preflight && node scripts/acceptance-status.mjs",
+    "acceptance:check": "pnpm preflight && node scripts/acceptance-status.mjs",
+    "acceptance:gate": "pnpm preflight && node scripts/acceptance-status.mjs --require-complete",
+    "evaluation:observe": "pnpm preflight && node packages/QualLensDebugKit/validation/run.mjs real-projects.mjs --observe",
+    "check:dsh-client": "pnpm preflight && tsc --noEmit -p packages/dsh-plugin/tsconfig.client.json"
   },
   "devDependencies": {
     "@memlab/core": "2.0.3",
     "@memlab/heap-analysis": "2.0.3",
     "@types/node": "22.18.0",
+    "@types/react": "19.2.2",
     "esbuild": "0.25.10",
     "typescript": "5.9.3"
   }

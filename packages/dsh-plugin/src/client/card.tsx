@@ -207,7 +207,7 @@ function headline(meta: CardMeta, t: (key: LocaleKey) => string): string {
   if (meta.op === 'device' && (counts.total ?? 0) > 0) return fill(t('card.headlineDevices'), { n: counts.total ?? 0 });
   if (meta.op === 'assets' && (counts.variants ?? 0) > 0) return fill(t('card.headlineAssets'), { n: counts.variants ?? 0 });
   if (meta.op === 'status') return t('card.headlineStatus');
-  if (meta.op === 'query' && (meta.items ?? []).length) return fill(t('card.headlineDocs'), { n: (meta.items ?? []).length });
+  if (meta.op === 'query') return fill(t('card.headlineDocs'), { n: counts.total ?? counts.returned ?? 0 });
   const issues = counts.findings ?? counts.total ?? 0;
   if (issues > 0) {
     const high = counts.high ?? 0;
@@ -258,7 +258,7 @@ export function QualLensCard(props: any): ReactNode {
   const t = useTranslate();
   const phase = props?.phase;
   const block = props?.block ?? {};
-  const meta = isCard(block.meta) ? block.meta : undefined;
+  const meta: CardMeta | undefined = isCard(block.meta) ? block.meta : undefined;
   const sessionId = resolveSessionId(props, getPluginContext());
   const [expanded, setExpanded] = useState(false);
 
@@ -323,13 +323,13 @@ export function QualLensCard(props: any): ReactNode {
       assetExtras(meta, t),
       deviceExtras(meta, t),
       (meta.gaps ?? []).length
-        ? createElement(Block, { title: t('card.gaps'), aside: meta.gaps.length },
-          ...meta.gaps.slice(0, 4).map((gap, index) => createElement('div', { key: index, className: 'ql-meta ql-wrap' }, gap)))
+        ? createElement(Block, { title: t('card.gaps'), aside: (meta.gaps ?? []).length },
+          ...(meta.gaps ?? []).slice(0, 4).map((gap, index) => createElement('div', { key: index, className: 'ql-meta ql-wrap' }, gap)))
         : null,
       extras(meta, t),
       (meta.artifacts ?? []).length
         ? createElement(Block, { title: t('card.artifacts') },
-          ...meta.artifacts.map(artifact => createElement(PathLink, {
+          ...(meta.artifacts ?? []).map(artifact => createElement(PathLink, {
             key: artifact.path, path: artifact.path, mono: true,
             onOpen: path => { try { props?.openFile?.(path); } catch { /* host may lack a preview */ } },
           })))

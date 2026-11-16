@@ -132,12 +132,19 @@ export async function projectContext(root: string, overrides: Record<string, str
     productionProducts: result.productionProducts });
   return result;
 }
-/** 文件发现与磁盘快照有显式上限；任何读取/截断问题保留，消费者不能推断全量通过。 */
-export async function discoverFiles(root: string, options: { maxFiles?: number; maxBytes?: number; roots?: string[] } = {}) {
+/**
+ * 文件发现与磁盘快照有显式上限；任何读取/截断问题保留，消费者不能推断全量通过。
+ * `startAfter` is a stable lexicographic cursor over the project-relative path, so a
+ * supplementary scan can continue exactly after the previous batch without rereading it.
+ */
+export async function discoverFiles(root: string, options: { maxFiles?: number; maxBytes?: number; roots?: string[]; startAfter?: string } = {}) {
   const files: TextSnapshot[] = []; const missing: string[] = [];
   let bytes = 0; let stopped = false;
   const maxFiles = options.maxFiles ?? 5000, maxBytes = options.maxBytes ?? 32 * 1024 * 1024;
+  const startAfter = options.startAfter ?? '';
   if (!Number.isInteger(maxFiles) || maxFiles < 1 || maxBytes < 1) throw Error('LIMIT');
+  if (startAfter && (startAfter.includes('\\') || path.isAbsolute(startAfter) || startAfter.split('/').includes('..')))
+    throw Error('LIMIT: startAfter');
   async function walk(relative: string) {
     if (stopped) return;
     if (generatedExamples.test(relative.replace(/\\/g, '/'))) return;
@@ -149,12 +156,14 @@ export async function discoverFiles(root: string, options: { maxFiles?: number; 
         for (const entry of (await fs.readdir(target)).sort())
           if (!excluded.has(entry)) await walk(path.join(relative, entry));
       } else if (stat.isFile() && /\.(ets|ts)$/.test(relative)) {
+        const name = relative.split(path.sep).join('/');
+        if (startAfter && name <= startAfter) return;
         if (files.length >= maxFiles || bytes + stat.size > maxBytes) { missing.push('扫描范围达到数量/大小上限'); stopped = true; return; }
         if (stat.size > 1024 * 1024) { missing.push(`${relative}: 单文件超过 1 MiB`); return; }
         const text = await fs.readFile(target, 'utf8');
         bytes += Buffer.byteLength(text);
         if (bytes > maxBytes) { missing.push('扫描范围达到大小上限'); stopped = true; return; }
-        files.push({ file: relative.split(path.sep).join('/'), text, revision: `disk:${stat.mtimeMs}:${stat.size}`, contentHash: contentHash(text) });
+        files.push({ file: name, text, revision: `disk:${stat.mtimeMs}:${stat.size}`, contentHash: contentHash(text) });
       }
     } catch { missing.push(`${relative || '.'}: 无法读取`); }
   }
@@ -162,5 +171,6 @@ export async function discoverFiles(root: string, options: { maxFiles?: number; 
     if (relative) { try { await withinRoot(root, relative); } catch { missing.push(`${relative}: 根路径无效`); continue; } }
     await walk(relative);
   }
-  return { files: [...new Map(files.map(f => [f.file, f])).values()], missing, bytes };
+  const unique = [...new Map(files.map(f => [f.file, f])).values()];
+  return { files: unique, missing, bytes, truncated: stopped, next: unique.at(-1)?.file ?? null, scanned: unique.length };
 }

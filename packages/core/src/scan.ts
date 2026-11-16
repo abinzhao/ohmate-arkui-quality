@@ -5,11 +5,14 @@ import { discoverParser, type ArkParser, type AstNode } from './parser.js';
 import { isTestPath } from './test-files.js';
 import { qualityExcludeMatch, qualityExcludeSummary, readQualityExclude, type QualityExcludeMatch } from './quality-exclude.js';
 import { QualityAnalysis, type ScanQualityData } from './quality-analysis.js';
+import { MAX_QUALITY_FINDINGS } from './quality-analysis.js';
 import { checkCancelled, qualityLimits, validateSnapshots, type QualityOptions } from './quality-inputs.js';
-import { qualitySdk, sourceNames } from './quality-sdk.js';
+import { qualitySdk, qualitySdkRoot, sdkDeclarationFingerprint, sourceNames } from './quality-sdk.js';
 import { analyzeQualityAst } from './quality-ast.js';
-import { analyzeDeprecatedApi, loadApiDeprecations } from './quality-deprecated.js';
+import { analyzeDeprecatedApi, importSummaries, loadApiDeprecationsForImports, sdkEtsRoot,
+  type ImportSummary } from './quality-deprecated.js';
 import { analyzeQualityProject, readQualityProject } from './quality-project.js';
+import { ScanCache, type CachedFileAnalysis } from './scan-cache.js';
 import type { ModuleScope } from './module-scope.js';
 
 export type { ScanQualityData, QualityOptions };
@@ -21,12 +24,18 @@ export interface ScanInput {
   sdkDeclarationsPath?: string; signal?: AbortSignal;
   sourceMode?: 'file' | 'arkui-body';
   moduleScope?: ModuleScope; selectedModules?: string[];
+  /** Opt-in directory for the file-level incremental cache; absent means a cold scan. */
+  cacheDirectory?: string;
 }
 const components = new Set(['Column', 'Row', 'Stack', 'Flex', 'Text', 'Button', 'Image', 'List', 'ListItem',
   'Grid', 'GridItem', 'Scroll', 'Swiper', 'Tabs', 'TabContent', 'Navigation', 'NavDestination',
   'TextInput', 'TextArea', 'Toggle', 'Checkbox', 'Progress', 'LoadingProgress', 'Blank', 'Divider', 'Select', 'Slider']);
 const reactive = new Set(['State', 'Local', 'Param', 'Prop', 'Link', 'ObjectLink', 'Provide', 'Consume']);
+/** Attributes whose literal argument can be repeated without changing the effective value. */
+const duplicateLiteralAttributes = new Set(['width', 'height', 'opacity', 'padding', 'margin', 'borderRadius',
+  'fontSize', 'fontColor', 'backgroundColor', 'visibility', 'align', 'layoutWeight', 'aspectRatio', 'zIndex']);
 export const RULE_VERSION = '0.9.0';
+
 const englishRules: Record<string, [string, string]> = {
   'ARKUI-NESTING-DEPTH': ['Component nesting exceeds the configured review depth.',
     'Review layout responsibilities and reusable boundaries; static nesting does not prove runtime jank.'],
@@ -48,7 +57,9 @@ const englishRules: Record<string, [string, string]> = {
 export async function scan(input: ScanInput): Promise<QualityRun> {
   if (input.sourceMode !== undefined && !['file', 'arkui-body'].includes(input.sourceMode)) throw Error('INPUT: sourceMode');
   if (input.sourceMode === 'arkui-body') return scanBody(input);
-  const startedAt = new Date().toISOString();
+  const startedAt = new Date().toISOString(), began = performance.now();
+  const timings: Record<string, number> = {};
+  let phase = began;
   if (input.scanScope !== undefined && !['current-file', 'project'].includes(input.scanScope)) throw Error('INPUT: scanScope');
   const limits = qualityLimits(input.qualityOptions);
   input = { ...input, files: validateSnapshots(input.files), qualityFiles: validateSnapshots(input.qualityFiles ?? []) };
@@ -72,7 +83,10 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
   const quality = new QualityAnalysis(run, input.scanScope ?? 'current-file');
   if (input.moduleScope) quality.data.moduleScope = input.moduleScope;
   if (exclusion?.gap) run.missing.push(exclusion.gap);
-  const finish = () => { quality.finish(); run.finishedAt = new Date().toISOString(); return run; };
+  const finish = () => { quality.finish(); timings.totalMs = performance.now() - began;
+    const measured = Object.entries(timings).filter(([key]) => key !== 'totalMs').reduce((n, [, value]) => n + value, 0);
+    timings.otherMs = Math.max(0, timings.totalMs - measured); quality.data.timings = timings;
+    run.finishedAt = new Date().toISOString(); return run; };
   if (input.signal?.aborted) { run.status = 'cancelled'; return finish(); }
   if (!input.files.length) { run.status = 'incomplete'; run.missing.push('没有待检查输入'); }
   let parser: ArkParser;
@@ -83,19 +97,82 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
       quality.missing(id, '缺少 ETS 解析器', 'ETS parser is unavailable');
     return finish();
   }
+  timings.inputAndParserMs = performance.now() - phase; phase = performance.now();
   run.environment.parserVersion = parser.sdkVersion;
   run.environment.parserLanguageVersion = parser.version;
   try {
-  const parsed = new Map<string, AstNode>(), names = new Set<string>();
-  for (const snapshot of input.files) {
+  const cache = input.cacheDirectory ? new ScanCache(input.cacheDirectory) : undefined;
+  const cacheLoad = cache ? await cache.load() : undefined;
+  const reusable = new Map<string, CachedFileAnalysis>();
+  if (cacheLoad) for (const snapshot of input.files) {
+    const entry = cacheLoad.entries.get(snapshot.file);
+    if (entry && entry.contentHash === snapshot.contentHash && entry.revision === snapshot.revision)
+      reusable.set(snapshot.file, entry);
+  }
+  const parsed = new Map<string, AstNode>();
+  const parseOne = async (snapshot: TextSnapshot) => {
     await new Promise<void>(resolve => setImmediate(resolve));
     checkCancelled(input.signal);
     const file = parser.parse(snapshot.file, snapshot.text);
     parsed.set(snapshot.file, file);
-    if (!file.parseDiagnostics.length) for (const name of sourceNames(parser, file).used) names.add(name);
+    return file;
+  };
+  for (const snapshot of input.files) if (!reusable.has(snapshot.file)) await parseOne(snapshot);
+  timings.parseMs = performance.now() - phase; phase = performance.now();
+  // Cached entries carry only serializable metadata (names/imports), so SDK and
+  // deprecation identity can be rebuilt without caching ASTs or trusting stale results.
+  const usedNames = () => {
+    const names = new Set<string>();
+    for (const entry of reusable.values()) for (const name of entry.names) names.add(name);
+    for (const file of parsed.values()) if (!file.parseDiagnostics.length)
+      for (const name of sourceNames(parser, file).used) names.add(name);
+    return names;
+  };
+  const importList = (): ImportSummary[] => {
+    const imports: ImportSummary[] = [];
+    for (const entry of reusable.values()) imports.push(...entry.imports);
+    imports.push(...importSummaries(parser, [...parsed.values()]));
+    return imports;
+  };
+  // Subset-independent identity: a batched run must share one cache generation
+  // with the single-run scan even though each batch loads different declarations.
+  const sdkIdentity = cache ? await sdkDeclarationFingerprint(input.sdkDeclarationsPath, sdkEtsRoot()) : '';
+  const identityFor = (sdk: { version: string | null; api: string | null }) => stableHash({
+    schema: 'quallens.scan-cache/1', rules: RULE_VERSION,
+    parser: { version: parser.version, sdkVersion: parser.sdkVersion },
+    sdk: { version: sdk.version, api: sdk.api, fingerprint: sdkIdentity, root: qualitySdkRoot(input.sdkDeclarationsPath) },
+    options: { maxDepth: input.maxDepth ?? 5, maxBuildComponents: input.maxBuildComponents ?? 80,
+      targetApi: input.targetApi === undefined ? 20 : input.targetApi, maxStateConsumers: limits.maxStateConsumers },
+    scanScope: input.scanScope ?? 'current-file', configurationHash: input.configurationHash ?? null,
+    moduleScope: input.moduleScope?.inputHash ?? null, selectedModules: input.selectedModules ?? null,
+    exclusion: exclusion?.hash ?? null, sourceMode: input.sourceMode ?? 'file',
+    parserPath: input.parserPath ?? null, sdkDeclarationsPath: input.sdkDeclarationsPath ?? null });
+  let sdkStarted = performance.now();
+  let sdk = await qualitySdk(parser, usedNames(), input.sdkDeclarationsPath, input.signal);
+  let deprecationsStarted = performance.now();
+  let deprecations = await loadApiDeprecationsForImports(parser, importList(), input.signal);
+  timings.sdkMs = deprecationsStarted - sdkStarted;
+  timings.deprecationsMs = performance.now() - deprecationsStarted;
+  let cacheIdentity = cache ? identityFor(sdk) : undefined;
+  let cacheInvalidated = false;
+  if (cache && cacheLoad?.status === 'loaded' && cacheLoad.identity !== cacheIdentity) {
+    // Rules, SDK, options, scope or exclusion changed: discard every entry and
+    // re-analyze from source rather than mixing generations in one report.
+    reusable.clear();
+    parsed.clear();
+    const reparsedAt = performance.now();
+    for (const snapshot of input.files) await parseOne(snapshot);
+    timings.parseMs += performance.now() - reparsedAt;
+    sdkStarted = performance.now();
+    sdk = await qualitySdk(parser, usedNames(), input.sdkDeclarationsPath, input.signal);
+    timings.sdkMs += performance.now() - sdkStarted;
+    deprecationsStarted = performance.now();
+    deprecations = await loadApiDeprecationsForImports(parser, importList(), input.signal);
+    timings.deprecationsMs += performance.now() - deprecationsStarted;
+    cacheIdentity = identityFor(sdk);
+    cacheInvalidated = true;
   }
-  const sdk = await qualitySdk(parser, names, input.sdkDeclarationsPath, input.signal);
-  const deprecations = await loadApiDeprecations(parser, [...parsed.values()], input.signal);
+  phase = performance.now();
   for (const message of deprecations.missing) quality.missing('api-deprecation', message, message);
   quality.dimension('api-deprecation').metrics.unresolvedKitModules = deprecations.unresolved.length;
   run.environment.sdkDeclarationsVersion = sdk.version;
@@ -126,13 +203,34 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
       sourceVersion: file.revision, contentHash: file.contentHash, inputHash, createdAt: startedAt,
       environment: run.environment, result: 'read', missing: [] });
   if (run.missing.length) run.status = 'incomplete';
+  timings.projectAndIdentityMs = performance.now() - phase; phase = performance.now();
   const k = parser.SyntaxKind;
+  const fresh = new Map<string, CachedFileAnalysis>();
   for (const snapshot of input.files) {
+    const evidenceId = `source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`;
+    const cached = reusable.get(snapshot.file);
+    if (cached) {
+      // Reuse is bound to the same content hash and revision, and the whole cache
+      // was validated against one analysis identity before this loop.
+      for (const finding of cached.findings) run.findings.push(structuredClone(finding));
+      for (const id of cached.checked) quality.checked(id, snapshot.file);
+      for (const item of cached.missing) quality.missing(item.id, item.zh, item.en);
+      for (const item of cached.dimensions) quality.dimension(item.id).findingIds.push(...item.findingIds);
+      const dimension = quality.dimension('state-granularity');
+      dimension.metrics.maxObservedConsumers = Math.max(Number(dimension.metrics.maxObservedConsumers ?? 0), cached.maxStateConsumers);
+      run.evidence.push({ id: evidenceId, source: snapshot.file, sourceVersion: snapshot.revision,
+        inputHash, contentHash: snapshot.contentHash, createdAt: startedAt,
+        environment: { ...run.environment, analysisCache: 'reused-content-hash-bound' }, result: 'parsed', missing: [] });
+      continue;
+    }
     // 长工程按文件交出控制权；Bridge 中单文件解析放在可终止 worker 内。
     await new Promise<void>(resolve => setImmediate(resolve));
     checkCancelled(input.signal);
     const file = parsed.get(snapshot.file)!;
-    const evidenceId = `source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`;
+    const findingStart = run.findings.length;
+    const checkedBefore = new Map(quality.data.qualityDimensions.map(dimension => [dimension.id, dimension.checkedFiles.length]));
+    const missingBefore = new Map(quality.data.qualityDimensions.map(dimension => [dimension.id, dimension.missing.length]));
+    const membershipBefore = new Map(quality.data.qualityDimensions.map(dimension => [dimension.id, dimension.findingIds.length]));
     if (file.parseDiagnostics.length) {
       run.status = 'incomplete';
       for (const id of ['arkts-contract', 'nesting', 'state-granularity', 'common-attributes', 'page-performance', 'component-spec', 'concurrency', 'api-deprecation'] as const)
@@ -208,7 +306,7 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
                 '将材质配置放在符合条件的 Tabs 底部 TabBar；检查 barOverlap、方向与 BarPosition.End。来源：官方沉浸光感组件适配指南。');
           }
           const previous = n.expression.expression;
-          if (['width', 'height', 'opacity'].includes(property) && previous?.kind === k.CallExpression &&
+          if (duplicateLiteralAttributes.has(property) && previous?.kind === k.CallExpression &&
             previous.expression?.kind === k.PropertyAccessExpression && text(previous.expression.name) === property &&
             n.arguments?.length === 1 && previous.arguments?.length === 1 &&
             [k.StringLiteral, k.NumericLiteral, k.TrueKeyword, k.FalseKeyword].includes(n.arguments[0].kind) &&
@@ -258,7 +356,26 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
     run.evidence.push({ id: evidenceId, source: snapshot.file, sourceVersion: snapshot.revision,
       inputHash, contentHash: snapshot.contentHash, createdAt: startedAt, environment: run.environment,
       result: file.parseDiagnostics.length ? 'incomplete' : 'parsed', missing: [] });
+    if (!file.parseDiagnostics.length) fresh.set(snapshot.file, {
+      contentHash: snapshot.contentHash, revision: snapshot.revision,
+      names: [...sourceNames(parser, file).used].sort(),
+      imports: importSummaries(parser, [file]),
+      // Captured before fix plans are attached; the post-loop planner re-derives them.
+      findings: structuredClone(run.findings.slice(findingStart)),
+      checked: quality.data.qualityDimensions.filter(dimension =>
+        dimension.checkedFiles.length > (checkedBefore.get(dimension.id) ?? 0)).map(dimension => dimension.id),
+      missing: quality.data.qualityDimensions.flatMap(dimension => {
+        const before = missingBefore.get(dimension.id) ?? 0;
+        return dimension.missing.slice(before).map((zh, index) => ({
+          id: dimension.id, zh, en: dimension.missingEn[before + index] ?? zh }));
+      }),
+      dimensions: quality.data.qualityDimensions.map(dimension => ({
+        id: dimension.id, findingIds: dimension.findingIds.slice(membershipBefore.get(dimension.id) ?? 0) }))
+        .filter(item => item.findingIds.length > 0),
+      maxStateConsumers: Number(quality.dimension('state-granularity').metrics.maxObservedConsumers ?? 0)
+    });
   }
+  timings.analysisMs = performance.now() - phase; phase = performance.now();
   run.findings = [...new Map(run.findings.map(f => [f.id, f])).values()];
   // Quick Fix 只生成可预览的局部编辑，不写文件；其它规则保持人工处置。
   for (const finding of run.findings) {
@@ -307,6 +424,28 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
     if (summary.configured > 0) run.missing.push(`已排除 ${summary.configured} 条来自排除清单的发现`);
   }
   run.missing = [...new Set(run.missing)];
+  if (cache && cacheIdentity) {
+    const hits = reusable.size, misses = input.files.length - hits;
+    const status: NonNullable<ScanQualityData['incremental']>['status'] = cacheInvalidated ? 'invalidated' :
+      cacheLoad?.status === 'corrupt' ? 'corrupt' : cacheLoad?.status === 'schema' ? 'schema' :
+      hits === input.files.length && hits > 0 ? 'hit' : hits > 0 ? 'partial' : 'miss';
+    const incremental: NonNullable<ScanQualityData['incremental']> = { enabled: true, status,
+      files: input.files.length, hits, misses, entries: fresh.size, saved: 0, bytes: 0, truncated: false };
+    // Never cache a truncated analysis: the finding limit suppresses later files.
+    if (run.status !== 'cancelled' && run.findings.length < MAX_QUALITY_FINDINGS) {
+      // Keep entries for files outside this scan (other batches) and replace or
+      // drop the ones this scan observed, so a batch never evicts the rest.
+      const entries = new Map(cacheLoad?.entries ?? []);
+      for (const snapshot of input.files) {
+        const entry = fresh.get(snapshot.file) ?? reusable.get(snapshot.file);
+        if (entry) entries.set(snapshot.file, entry); else entries.delete(snapshot.file);
+      }
+      const saved = await cache.save(cacheIdentity, entries);
+      incremental.saved = saved.saved; incremental.bytes = saved.bytes; incremental.truncated = saved.truncated;
+    }
+    quality.data.incremental = incremental;
+    run.environment.scanCache = { status, hits, misses, saved: incremental.saved };
+  }
   checkCancelled(input.signal);
   return finish();
   } catch (e) {
@@ -322,7 +461,9 @@ async function scanBody(input: ScanInput): Promise<QualityRun> {
     throw Error('INPUT: arkui-body requires one ETS snippet without project scope');
   const snapshot = snapshots[0], prefix = '@ComponentV2 struct __QualLensSnippet { build() {\n';
   const text = `${prefix}${snapshot.text}\n} }`;
-  const run = await scan({ ...input, sourceMode: 'file', files: [{ ...snapshot, text, contentHash: contentHash(text) }] });
+  // A synthetic build-body wrapper is not a project file; never seed the incremental cache with it.
+  const run = await scan({ ...input, cacheDirectory: undefined, sourceMode: 'file',
+    files: [{ ...snapshot, text, contentHash: contentHash(text) }] });
   // Closing the supplied context and injecting declarations must not manufacture a valid snippet.
   if (!run.errors.length && run.status !== 'cancelled' && run.environment.parserVersion) {
     const parser = discoverParser(input.parserPath), file = parser.parse(snapshot.file, text), k = parser.SyntaxKind;

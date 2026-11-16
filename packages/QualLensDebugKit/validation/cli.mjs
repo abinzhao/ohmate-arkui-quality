@@ -634,7 +634,10 @@ test('CI gate writes SARIF and JUnit inside the project and blocks high findings
 async function trendArchive(root, runId, findings, time) {
   const directory = path.join(root, '.quallens/runs');
   await fs.mkdir(directory, { recursive: true });
-  const report = { schemaVersion: '1.0', runId, taskType: 'scan', status: 'completed', findings };
+  const report = { schemaVersion: '1.0', runId, taskType: 'scan', status: 'completed', findings,
+    projectId: contentHash(root), producer: 'core@test', inputHash: contentHash(runId),
+    scope: ['entry/src/main/ets/pages/Index.ets'], environment: { coreVersion: 'test', rulesVersion: 'test', targetApi: 26, product: 'default' },
+    errors: [], missing: [], evidence: [] };
   const file = path.join(directory, `${runId}.json`);
   await fs.writeFile(file, JSON.stringify({ schemaVersion: '1.0', projectId: 'fixture', contentHash: 'hash', report }));
   await fs.utimes(file, time, time);

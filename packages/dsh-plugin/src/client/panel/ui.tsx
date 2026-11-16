@@ -7,7 +7,13 @@
  * the plugin knowing the host palette.
  */
 import { createElement, useState, type CSSProperties, type ReactNode } from 'react';
-import { tokens } from '../runtime.js';
+const tokens = {
+  muted: { color: 'var(--dsw-alias-label-secondary,#5b5d66)' }, faint: { color: 'var(--dsw-alias-label-tertiary,#8b8d96)' },
+  fontSizeSmall: 'calc(var(--dsh-content-font-size,13px) - 1px)', radiusSmall: 'var(--dsw-radius-xs,4px)',
+  border: '1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.1))', borderSoft: '1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.06))',
+  accent: 'var(--dsw-alias-state-business-primary,#4176e6)', mono: 'var(--dsh-font-family-code,monospace)',
+  status: { completed: '#067647', incomplete: '#b54708', failed: '#b42318', cancelled: '#667085' } as Record<string, string>,
+};
 
 export const stack: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 8 };
 export const inline: CSSProperties = { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' };
@@ -15,7 +21,7 @@ export const metaText: CSSProperties = { ...tokens.muted, fontSize: tokens.fontS
 
 /** A titled block with an optional boundary note. */
 export function Section({ id, title, note, children }: {
-  id: string; title: string; note?: string; children: ReactNode;
+  id: string; title: string; note?: string; children?: ReactNode;
 }): ReactNode {
   return createElement('section', { id, style: { ...stack, scrollMarginTop: 64 } },
     createElement('div', { style: { ...inline, justifyContent: 'space-between' } },
@@ -26,7 +32,7 @@ export function Section({ id, title, note, children }: {
 }
 
 /** A card-shaped group inside a section. */
-export function Box({ children, tone }: { children: ReactNode; tone?: 'warn' }): ReactNode {
+export function Box({ children, tone }: { children?: ReactNode; tone?: 'warn' }): ReactNode {
   return createElement('div', {
     style: {
       ...stack, gap: 6, padding: '8px 10px', border: tokens.borderSoft, borderRadius: tokens.radiusSmall,
@@ -44,7 +50,7 @@ export function StatusPill({ status, label }: { status: string; label: string })
 }
 
 /** A neutral, non-interactive label chip. */
-export function Chip({ children, title }: { children: ReactNode; title?: string }): ReactNode {
+export function Chip({ children, title }: { children?: ReactNode; title?: string }): ReactNode {
   return createElement('span', {
     title,
     style: {

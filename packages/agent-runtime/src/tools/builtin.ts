@@ -1,6 +1,8 @@
+import path from 'node:path';
 import { contentHash, CORE_VERSION, type QualityRun } from '@quallens/contracts';
 import { executeTask, finalizeTask, projectTaskReport, KnowledgeIndex, type KnowledgeAccess, SKILL_CATALOG, analyzeDiagnostics, crash, projectContext, discoverFiles,
-  resolveQualityScope, queryFaultRules, queryAppGalleryRules, uiDesign, type AppGalleryData, type UiDesignDocumentSpec, type UiDesignSpec } from '@quallens/core';
+  resolveQualityScope, queryFaultRules, queryAppGalleryRules, uiDesign, mergeScanRuns,
+  type AppGalleryData, type UiDesignDocumentSpec, type UiDesignSpec } from '@quallens/core';
 import { redactValue } from '../providers/decision.js';
 import type { PreparedInput } from '../session/input.js';
 import { EvidenceLedger } from '../context/evidence.js';
@@ -253,30 +255,78 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
       const result = await analyze(name, { projectRoot: input.projectRoot, product: input.product,
         files: [snapshot], scanScope: 'current-file' }, signal);
       const data = result.data as Record<string, unknown> | undefined;
-      return completeness(result, { status: result.status, findings: result.findings, symbols: data?.symbols,
+      return completeness(result, { status: result.status, runId: result.runId, contentHash: snapshot.contentHash,
+        findings: result.findings, symbols: data?.symbols,
         missing: result.missing, errors: result.errors });
     });
-  add('quality.projectScan', '扫描已配置工程源码；保留范围上限、资源检查与缺失上下文', {}, [], async (_args, signal) => {
+  add('quality.projectScan', '扫描已配置工程源码；保留范围上限、资源检查与缺失上下文。cache=true 复用未变文件，batch=N 分批补扫大工程并合并计数与缺口', {
+    cache: { type: 'boolean' },
+    batch: { type: 'integer', minimum: 1, maximum: 5000 }
+  }, [], async (args, signal) => {
     const context = await projectContext(input.projectRoot);
     if (context.status !== 'ready') return { data: { findings: [] }, status: 'incomplete',
       missing: [...context.missing, ...context.errors] };
     const scope = await resolveQualityScope(input.projectRoot, { context, product: input.product, mode: 'product', signal });
-    const found = await discoverFiles(input.projectRoot, { roots: scope.sourceRoots,
-      maxFiles: 5000, maxBytes: 32 * 1024 * 1024 });
-    const files = [];
-    for (const file of found.files) {
-      signal.throwIfAborted();
-      try { files.push(await sources.read(sourcePath(file.file))); }
-      catch { found.missing.push(`${file.file}: 超出安全源码读取范围`); }
+    const cacheDirectory = args.cache === true ? path.join(input.projectRoot, '.quallens', 'scan-cache') : undefined;
+    const batchSize = typeof args.batch === 'number' ? args.batch : undefined;
+    const scanBatch = async (files: Awaited<ReturnType<typeof sources.read>>[], missing: string[]) => {
+      const run = await analyze('scan', { projectRoot: input.projectRoot, product: input.product, files, scanScope: 'project',
+        moduleScope: scope, selectedModules: scope.selectedModules.map(module => module.path),
+        ...(cacheDirectory ? { cacheDirectory } : {}) }, signal);
+      run.missing.push(...missing.filter(message => !message.includes('扫描范围达到')));
+      return run;
+    };
+    const readBatch = async (maxFiles: number, startAfter?: string | null) => {
+      const found = await discoverFiles(input.projectRoot, { roots: scope.sourceRoots,
+        maxFiles, maxBytes: 32 * 1024 * 1024, ...(startAfter ? { startAfter } : {}) });
+      const files: Awaited<ReturnType<typeof sources.read>>[] = [];
+      for (const file of found.files) {
+        signal.throwIfAborted();
+        try { files.push(await sources.read(sourcePath(file.file))); }
+        catch { found.missing.push(`${file.file}: 超出安全源码读取范围`); }
+      }
+      return { found, files };
+    };
+    let result: QualityRun;
+    if (batchSize) {
+      // Supplementary scan: resume from a stable path cursor until the project is
+      // exhausted, then merge counts, findings and any remaining gap.
+      const runs: QualityRun[] = [], gaps: string[] = [];
+      const maxBatches = 50;
+      let cursor: string | null = null, filesSeen = 0, bytesSeen = 0, pending = false;
+      for (let index = 0; index < maxBatches; index += 1) {
+        const { found, files } = await readBatch(batchSize, cursor);
+        if (!files.length) {
+          gaps.push(`补扫在第 ${index + 1} 批停止：没有可读取的源码${found.missing.length ? `（${found.missing[0]}）` : ''}`);
+          pending = found.truncated; break;
+        }
+        runs.push(await scanBatch(files, found.missing));
+        filesSeen += files.length; bytesSeen += found.bytes;
+        if (!found.truncated) { pending = false; break; }
+        if (!found.next || found.next === cursor) {
+          gaps.push('补扫无法推进：文件游标没有前进'); pending = true; break;
+        }
+        cursor = found.next; pending = true;
+        if (index === maxBatches - 1) gaps.push(`补扫达到 ${maxBatches} 批上限，未覆盖全部文件；从 ${cursor} 之后继续`);
+      }
+      if (!runs.length) return { data: { findings: [], batches: [] }, status: 'incomplete',
+        missing: ['SCOPE: 没有可读取的源码文件', ...gaps] };
+      result = runs.length > 1 ? mergeScanRuns(runs, { batchCount: runs.length, files: filesSeen, bytes: bytesSeen,
+        truncated: pending, next: cursor, gaps }) : runs[0];
+      if (runs.length === 1) {
+        const data = result.data as { batches?: unknown[] } | undefined;
+        if (data) data.batches = [{ index: 0, files: result.scope.length, findings: result.findings.length,
+          evidence: result.evidence.length, status: result.status, inputHash: result.inputHash, timings: {}, incremental: null }];
+      }
+    } else {
+      const { found, files } = await readBatch(5000);
+      result = await scanBatch(files, found.missing);
+      if (found.missing.length && result.status === 'completed') result.status = 'incomplete';
     }
-    const result = await analyze('scan', { projectRoot: input.projectRoot, product: input.product, files, scanScope: 'project',
-      moduleScope: scope, selectedModules: scope.selectedModules.map(module => module.path) }, signal);
-    result.missing.push(...found.missing);
     if (scope.productRequired) result.missing.push('SCOPE: 多产品工程未选择 product，未证明当前产品范围');
     if (!scope.selectedModules.length) result.missing.push('SCOPE: 没有可扫描的 entry/HAR 模块');
     for (const item of scope.unresolvedDependencies)
       result.missing.push(`SCOPE: ${item.from} 的 ${item.name}=${item.spec} 无法解析（${item.reason}）`);
-    if (found.missing.length && result.status === 'completed') result.status = 'incomplete';
     if ((scope.productRequired || !scope.selectedModules.length || scope.unresolvedDependencies.length) && result.status === 'completed')
       result.status = 'incomplete';
     // 大型工程可能产生数千条发现；工具输出必须保持有界，不能因 TOOL_OUTPUT_LIMIT 整体失败。
@@ -305,7 +355,9 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
       status: result.status, startedAt: result.startedAt, finishedAt: result.finishedAt,
       findings: result.findings, evidence: result.evidence.slice(0, 20),
       missing: result.missing.slice(0, 20), errors: result.errors,
-      data: { moduleScope: scope, ...(scanData?.excluded ? { excluded: scanData.excluded } : {}) },
+      data: { moduleScope: scope, ...(scanData?.excluded ? { excluded: scanData.excluded } : {}),
+        ...(scanData?.incremental ? { incremental: scanData.incremental } : {}),
+        ...(scanData?.batches ? { batches: scanData.batches } : {}) },
       ...(result.specHash ? { specHash: result.specHash } : {}),
       report: { ...report, findings: result.findings,
         coverage: report.coverage.map(item => ({ ...item, checkedFiles: [] })),

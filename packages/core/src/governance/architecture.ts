@@ -64,6 +64,7 @@ export function analyzeArchitecture(a: GovernanceAnalysis) {
       if (node.kind === k.CallExpression && renderScope(node) && io.test(a.api(node, imports) ?? '') && !firstIo) firstIo = node;
       if (!appStorageSeen && node.kind === k.Identifier &&
         ['AppStorage', 'AppStorageV2', 'LocalStorage', 'PersistentStorage'].includes(text(node)) &&
+        !a.shadowed(text(node), node) && (!imports.has(text(node)) || imports.get(text(node))?.startsWith('@kit.ArkUI')) &&
         ['view', 'component'].includes(layer)) {
         appStorageSeen = true;
         a.add(snapshot, 'ARCH-APP-STORAGE', `${snapshot.file} 在视图层直接使用 ${text(node)}`,

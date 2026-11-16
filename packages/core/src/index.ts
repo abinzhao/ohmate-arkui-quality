@@ -1,4 +1,7 @@
 export { scan, RULE_VERSION, type ScanInput } from './scan.js';
+export { ScanCache, SCAN_CACHE_MAX_BYTES, SCAN_CACHE_MAX_ENTRIES, type CachedFileAnalysis, type ScanCacheLoad } from './scan-cache.js';
+export { planScanBatches, mergeScanRuns, scanBatched, type ScanBatchLimits, type ScanBatchMeta } from './scan-batch.js';
+export { verifyFix, fixPlanHash, type FixVerificationInput, type FixVerificationReceipt, type FindingRef } from './fix-verification.js';
 export { qualityRuleSource, qualityRuleSources, type QualityRuleSource } from './quality-rule-sources.js';
 export { projectContext, discoverFiles, withinRoot, type ProjectContext } from './context.js';
 export { resolveQualityScope, selectModulePaths, type ModuleScope, type ModuleScopeModule, type ModuleScopeMode,
@@ -62,3 +65,7 @@ export { readZipEntries } from './crash-import.js';
 export { crash, importCrash, PATTERNS, matchPatterns, validateLocalEndpoint, crashModelSchema,
   type CrashData, type CrashFacts, type CrashInput, type CrashModelTransport } from './crash.js';
 export { verifyBuildIdentity, type BuildIdentityManifest, type BuildIdentityResult } from './build-identity.js';
+
+export { qualityGate, qualityJunit } from './quality-gate.js';
+
+export { testSourceBindings } from './test-source-bindings.js';

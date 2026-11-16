@@ -2,6 +2,16 @@
 
 ## 未发布
 
+### 增量扫描、整改验证与收益评测（P2）
+
+- `scan --cache` 新增文件级增量复用：按内容 hash、revision 与统一分析身份复用发现/维度结果，规则、SDK、选项、范围或排除清单变化整体失效；缓存原子写入、8 MiB/5000 条上限、损坏降级冷扫描，截断或取消的扫描不写缓存。
+- `scan --batch <N>` 新增稳定路径游标续扫，最多 50 批并合并计数、发现、证据与缺口；`data.batches` 保留每批状态，`discoverFiles` 增加 `startAfter`/`next`/`truncated`。
+- `ARKUI-DUPLICATE-ATTRIBUTE` 扩展到 14 个单字面量属性，仍排除非字面量、注释与表达式参数。
+- 新增 `quallens.fix-verification/1` 整改回执：`fix apply` 写入后自动复跑，按 `(ruleId, message)` 计数判断目标发现消失与新增发现；新增 `fix verify` 复跑最近一次备份。回执状态 `verified`/`not-fixed`/`regressed`/`stale`，源码被再次修改时明确拒绝。
+- 修复目标解析改为先做词法边界检查，再逐级拒绝符号链接组件，避免 `realpath` 解析后绕过路径限制。
+- 新增 `p2-scan.mjs`、`p2-fix.mjs`、`p2-eval.mjs` 三个回归入口（10/6/2 项）与记忆、设计收益消融回执；42 个入口、528 项中 521 通过、7 条件跳过、0 失败。
+- 新增 [P2 实施与验收](docs/acceptance/P2.md) 与 [chat-demo 融合建议](docs/analysis/chat-demo-fusion.md)；能力矩阵重绑到当前 838 份源码，P1 宿主/设备证据转为历史证据。
+
 ### 设备测试执行收口
 
 - 支持官方 Instrument Test 的 `class=/test=/result=` 记录与总数校验；失败任务保留错误，拒绝旧报告，用例失败保持失败状态。

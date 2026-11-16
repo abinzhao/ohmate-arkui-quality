@@ -83,7 +83,7 @@ export async function hydrateResults(sessionId: string | undefined, root: string
   // of asking the host to re-read eleven files.
   try {
     const key = cacheKey(payload.results);
-    (globalThis as any)?.localStorage?.setItem(cacheName(root), JSON.stringify({ key, entries: payload.results }));
+    if (root) (globalThis as any)?.localStorage?.setItem(cacheName(root), JSON.stringify({ key, entries: payload.results }));
   } catch { /* no storage: the next mount simply fetches again */ }
   return recorded;
 }

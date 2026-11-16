@@ -59,21 +59,39 @@ function moduleOf(specifier: string): string | undefined {
   return;
 }
 
-/** Read only the SDK declarations that the project actually imports. */
-export async function loadApiDeprecations(parser: ArkParser, sources: AstNode[], signal?: AbortSignal): Promise<ApiDeprecationCatalog> {
-  const root = sdkEtsRoot();
-  const catalog: ApiDeprecationCatalog = { modules: new Map(), kitBindings: new Map(), missing: [], unresolved: [], root };
-  const wanted = new Set<string>(), kits = new Set<string>(), kitUses = new Map<string, Set<string>>();
+export interface ImportSummary { specifier: string; bindings: string[] }
+
+/** Serializable import projection, so an incremental scan can rebuild the catalog without caching ASTs. */
+export function importSummaries(parser: ArkParser, sources: AstNode[]): ImportSummary[] {
+  const summaries: ImportSummary[] = [];
   for (const source of sources) for (const statement of source.statements ?? []) {
     if (statement.kind !== parser.SyntaxKind.ImportDeclaration) continue;
     const specifier = statement.moduleSpecifier?.text;
     if (!specifier) continue;
+    const bindings: string[] = [];
+    if (statement.importClause?.name) bindings.push(statement.importClause.name.text);
+    for (const binding of statement.importClause?.namedBindings?.elements ?? []) bindings.push(binding.name.text);
+    summaries.push({ specifier, bindings });
+  }
+  return summaries;
+}
+
+/** Read only the SDK declarations that the project actually imports. */
+export async function loadApiDeprecations(parser: ArkParser, sources: AstNode[], signal?: AbortSignal): Promise<ApiDeprecationCatalog> {
+  return loadApiDeprecationsForImports(parser, importSummaries(parser, sources), signal);
+}
+
+/** Same catalog semantics as `loadApiDeprecations`, sourced from cached or freshly parsed imports. */
+export async function loadApiDeprecationsForImports(parser: ArkParser, imports: ImportSummary[], signal?: AbortSignal): Promise<ApiDeprecationCatalog> {
+  const root = sdkEtsRoot();
+  const catalog: ApiDeprecationCatalog = { modules: new Map(), kitBindings: new Map(), missing: [], unresolved: [], root };
+  const wanted = new Set<string>(), kits = new Set<string>(), kitUses = new Map<string, Set<string>>();
+  for (const { specifier, bindings } of imports) {
     if (moduleOf(specifier)) wanted.add(specifier);
     else if (specifier.startsWith('@kit.')) {
       kits.add(specifier);
       const used = kitUses.get(specifier) ?? new Set<string>();
-      if (statement.importClause?.name) used.add(statement.importClause.name.text);
-      for (const binding of statement.importClause?.namedBindings?.elements ?? []) used.add(binding.name.text);
+      for (const binding of bindings) used.add(binding);
       kitUses.set(specifier, used);
     }
   }

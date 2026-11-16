@@ -222,6 +222,26 @@
       "properties": [
         { "name": "quallens:upstream", "value": "https://gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills" }
       ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40types/react@19.2.2",
+      "name": "@types/react",
+      "version": "19.2.2",
+      "scope": "optional",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "purl": "pkg:npm/%40types/react@19.2.2",
+      "properties": [{ "name": "quallens:usage", "value": "build-only" }]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/csstype@3.2.3",
+      "name": "csstype",
+      "version": "3.2.3",
+      "scope": "optional",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "purl": "pkg:npm/csstype@3.2.3",
+      "properties": [{ "name": "quallens:usage", "value": "build-only" }]
     }
   ],
   "dependencies": [

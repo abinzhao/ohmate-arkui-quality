@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { executeTask, discoverFiles, projectContext, resolveQualityScope, sarif, markdownReport, escapeHtml, RULE_VERSION, renderDocsOutputs, type DocsData } from '@quallens/core';
+import { qualityGate, qualityJunit, executeTask, discoverFiles, projectContext, resolveQualityScope, sarif, markdownReport, RULE_VERSION, renderDocsOutputs, type DocsData } from '@quallens/core';
 import { CORE_VERSION, SCHEMA_VERSION, stableHash, contentHash, type QualityRun } from '@quallens/contracts';
 import { discoverParser, qualityTaskContext, loadFaultRuleLibrary, renderFaultRulesMarkdown } from '@quallens/core';
 import { verifyExamples } from './examples.js';
@@ -96,12 +96,8 @@ export function quallensQuality(options: {
         await fs.writeFile(reportFile, report);
         await fs.writeFile(cacheFile, JSON.stringify({ key, hash: contentHash(report) }));
         await fs.writeFile(path.join(output, `${type}.md`), markdownReport(run));
-        const failures = [...run.errors, ...run.missing, ...run.findings.filter(f => f.severity === 'high').map(f => f.message)];
-        if (run.status !== 'completed' && !failures.length) failures.push(run.status);
-        await fs.writeFile(path.join(output, `${type}.junit.xml`),
-          `<?xml version="1.0" encoding="UTF-8"?><testsuite name="QualLens ${type}" tests="1" failures="${failures.length ? 1 : 0}">` +
-          `<testcase name="${type}" classname="QualLens">${failures.length ?
-            `<failure message="Quality gate">${escapeHtml(failures.join('\n'))}</failure>` : ''}</testcase></testsuite>`);
+        const gate = qualityGate(run);
+        await fs.writeFile(path.join(output, `${type}.junit.xml`), qualityJunit(run));
         if (type === 'scan') await fs.writeFile(path.join(output, 'scan.sarif'), JSON.stringify(sarif(run, snapshots.files), null, 2));
         if (type === 'docs') {
           // 站点与机器清单同源；示例编译结果写回后三者一起更新。旧缓存报告缺少清单时按原结果补渲染。
@@ -117,7 +113,7 @@ export function quallensQuality(options: {
             await fs.writeFile(target, text);
           }
         }
-        if (options.required !== false && (run.status !== 'completed' || run.findings.some(f => f.severity === 'high')))
+        if (options.required !== false && gate.status !== 'passed')
           throw Error(`QUALITY: ${run.status}，${run.findings.length} 条风险，报告 ${output}`);
       }
       node.registerTask({ name: 'quallensScan', run: () => execute('scan') });

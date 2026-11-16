@@ -1,54 +1,11 @@
-# 独立复核流程
+# 独立真实工程复核
 
-本目录用于非实现作者对 QualLens 冻结评测集进行独立复核，并记录真实开发曝光核对结果。
+当前流程与命令见 [验收出口](../acceptance/README.md)，当前分层状态见 [能力矩阵](../acceptance/STATUS.md)。
 
-## 1. 生成复核包
+`review:prepare` 默认在忽略的 `build/independent-review/` 生成 v2 私有复核包；`review:audit` 要求全部案例逐项复核、真值/hash一致、真实项目来源和非作者人工签署。旧 v1 模板和历史自建套件不计作独立真实工程验收。
 
-```sh
-pnpm review:prepare
-```
+审计不认证人员身份、签名或语义结论，不能单独代表双80/双90通过。正式计分复用现有冻结评测器；失败、拒答、缺结果、超时不得退出分母。
 
-输出到 `docs/independent-review/packet-<时间>/`：
+本轮用户已提供三个真实工程，703份源码的先行观察完成；没有故障日志和人工独立签署，独立出口保持未验收。完整逐文件真值须在新的计分运行前盲审和冻结。
 
-- `suite-summary.json`：套件身份、冻结时间、协议 hash、数据集和案例数。
-- `reviewer-record.json`：复核记录模板。
-- `README.md`：复核步骤和边界。
-
-## 2. 复核人要求
-
-- 不是本需求的实现作者，且不存在直接利益冲突。
-- 先独立运行冻结审计，再阅读样本和真值。
-- 逐数据集记录复核例数、确认发现、误报、拒答和分歧。
-- 不修改 `suite.json`、冻结真值或 `suite-summary.json`。
-
-## 3. 记录与审计
-
-填写 `reviewer-record.json` 后运行：
-
-```sh
-pnpm review:audit docs/independent-review/packet-<时间>/reviewer-record.json
-```
-
-审计检查：
-
-- `independent=true`、`reviewMode=independent`、`officialEligible=true`
-- `reviewerId`、`reviewedAt`、`truthHash`、`signature` 完整
-- `suiteHash` 与当前 `suite.json` 一致
-- 每个数据集的复核例数不超过总数
-
-审计通过只代表记录结构完整，不认证复核人身份或语义正确性。正式的准确率结论仍需人工签署、真实开发曝光核对和 `acceptance/acceptance.mjs` 的冻结审计。
-
-## 4. 真实开发曝光
-
-独立评测要求输入、来源、上下文和开发曝光不重叠。真实开发工程应保留：
-
-- 工程身份、源码/依赖锁 hash 和采集时间。
-- `.quallens/agent/development-exposure.json` 的持久曝光记录。
-- 结果文件中的 `inputHash / runHash / contextHash`。
-- 非作者复核人对重叠项的确认。
-
-开发 fixture、内置知识、已暴露样本和构造回放不能作为独立样本；它们可以用于回归，但必须从正式分母排除。
-
-## 5. 当前状态
-
-见 [STATUS.md](STATUS.md)。外部复核人签署前，官方验收结论保持“未通过”。
+历史复核包仅用于追溯，不修改原冻结名单、真值或套件字节。

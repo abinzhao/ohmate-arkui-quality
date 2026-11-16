@@ -1,0 +1,186 @@
+{
+  "schemaVersion": "quallens.development-regression/1",
+  "verifiedAt": "2026-11-15T20:32:26.428Z",
+  "baselineCommit": "de895ef5fb915549e5f803eaff9c8d853b48e73e",
+  "productSource": {
+    "sha256": "a17a7c37bba9d20d5733627b776404ccc87ab18e553cdb523d7c74f5251a8c28",
+    "files": 835
+  },
+  "node": "v22.22.0",
+  "commands": [
+    "pnpm check",
+    "pnpm test:all",
+    "pnpm test:ide validateNativeComponents",
+    "pnpm run test p1-quality.mjs",
+    "pnpm test:dsh",
+    "pnpm run test test-run.mjs"
+  ],
+  "status": "passed",
+  "entries": [
+    {
+      "entry": "appgallery.mjs",
+      "durationMs": 61400
+    },
+    {
+      "entry": "design.mjs",
+      "durationMs": 396
+    },
+    {
+      "entry": "ui-design.mjs",
+      "durationMs": 299
+    },
+    {
+      "entry": "agent-runtime.mjs",
+      "durationMs": 4417
+    },
+    {
+      "entry": "providers.mjs",
+      "durationMs": 310
+    },
+    {
+      "entry": "model-stream.mjs",
+      "durationMs": 2091
+    },
+    {
+      "entry": "bridge.mjs",
+      "durationMs": 3827
+    },
+    {
+      "entry": "protocol-2.0.mjs",
+      "durationMs": 335
+    },
+    {
+      "entry": "assets.mjs",
+      "durationMs": 5444
+    },
+    {
+      "entry": "module-scope.mjs",
+      "durationMs": 703
+    },
+    {
+      "entry": "regression.mjs",
+      "durationMs": 1567
+    },
+    {
+      "entry": "contracts.mjs",
+      "durationMs": 219
+    },
+    {
+      "entry": "repair.mjs",
+      "durationMs": 2769
+    },
+    {
+      "entry": "rules.mjs",
+      "durationMs": 4474
+    },
+    {
+      "entry": "knowledge.mjs",
+      "durationMs": 4333
+    },
+    {
+      "entry": "knowledge-issues.mjs",
+      "durationMs": 587
+    },
+    {
+      "entry": "knowledge-search.mjs",
+      "durationMs": 243
+    },
+    {
+      "entry": "api20.mjs",
+      "durationMs": 1049
+    },
+    {
+      "entry": "diagnosis.mjs",
+      "durationMs": 10438
+    },
+    {
+      "entry": "deep.mjs",
+      "durationMs": 310
+    },
+    {
+      "entry": "governance.mjs",
+      "durationMs": 1662
+    },
+    {
+      "entry": "evidence.mjs",
+      "durationMs": 424
+    },
+    {
+      "entry": "config.mjs",
+      "durationMs": 309
+    },
+    {
+      "entry": "memory.mjs",
+      "durationMs": 1662
+    },
+    {
+      "entry": "evolution.mjs",
+      "durationMs": 6165
+    },
+    {
+      "entry": "boundaries.mjs",
+      "durationMs": 299
+    },
+    {
+      "entry": "repository.mjs",
+      "durationMs": 914
+    },
+    {
+      "entry": "quickfix.mjs",
+      "durationMs": 659
+    },
+    {
+      "entry": "panel.mjs",
+      "durationMs": 191
+    },
+    {
+      "entry": "configuration.mjs",
+      "durationMs": 126
+    },
+    {
+      "entry": "mock-rules.mjs",
+      "durationMs": 113
+    },
+    {
+      "entry": "structured.mjs",
+      "durationMs": 124
+    },
+    {
+      "entry": "skills.mjs",
+      "durationMs": 174
+    },
+    {
+      "entry": "ai-eval.mjs",
+      "durationMs": 194
+    },
+    {
+      "entry": "cli.mjs",
+      "durationMs": 58654
+    },
+    {
+      "entry": "dsh-plugin.mjs",
+      "durationMs": 181
+    },
+    {
+      "entry": "test-run.mjs",
+      "durationMs": 242
+    },
+    {
+      "entry": "acceptance-status.mjs",
+      "durationMs": 124
+    },
+    {
+      "entry": "p1-quality.mjs",
+      "durationMs": 412
+    }
+  ],
+  "totals": {
+    "tests": 510,
+    "pass": 503,
+    "fail": 0,
+    "skipped": 7,
+    "cancelled": 0
+  },
+  "logHash": "020f5b9245febac8a92dac57c14e3a13b448854e6de3de716846a5ddbc0fe5a3",
+  "boundary": "39 development entries, 503 pass and 7 conditional skips. Native atomic-output/Swing and final targeted regressions also passed; no independent human accuracy claim."
+}

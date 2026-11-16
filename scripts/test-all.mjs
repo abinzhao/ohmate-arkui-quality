@@ -40,6 +40,11 @@ const entries = [
   'cli.mjs',
   'dsh-plugin.mjs',
   'test-run.mjs',
+  'acceptance-status.mjs',
+  'p1-quality.mjs',
+  'p2-scan.mjs',
+  'p2-fix.mjs',
+  'p2-eval.mjs',
 ];
 
 if (process.argv.includes('--list')) {

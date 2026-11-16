@@ -1,3 +1,4 @@
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { stableHash, type TextSnapshot } from '@quallens/contracts';
 import { type ArkParser, type AstNode } from './parser.js';
@@ -41,11 +42,36 @@ export function sourceNames(parser: ArkParser, source: AstNode): { used: Set<str
   for (const name of local) used.delete(name);
   return { used, local };
 }
+/** Component declaration root; shared so cache identity and analysis read the same SDK. */
+export function qualitySdkRoot(explicit?: string): string {
+  return explicit ?? (process.env.DEVECO_SDK_HOME ? path.join(process.env.DEVECO_SDK_HOME, 'default/openharmony/ets/component') :
+    path.join(firstStudioRoot(), 'sdk/default/openharmony/ets/component'));
+}
+/**
+ * Subset-independent SDK identity: declaration file names, sizes and mtimes.
+ * A per-run `sdk.hash` only covers the components that run used, so it cannot
+ * key a cache shared by batches with different component subsets.
+ */
+export async function sdkDeclarationFingerprint(explicit?: string, etsRoot?: string): Promise<string> {
+  const roots = [qualitySdkRoot(explicit), ...(etsRoot ? [etsRoot] : [])];
+  const entries: [string, number, number][] = [];
+  for (const root of roots) for (const directory of ['', 'api', 'kits']) {
+    const target = directory ? path.join(root, directory) : root;
+    let names: string[];
+    try { names = await fs.readdir(target); }
+    catch { entries.push([`${path.basename(root)}/${directory || '.'}:missing`, -1, -1]); continue; }
+    for (const name of names.filter(item => /\.d\.(ts|ets)$/.test(item)).sort().slice(0, 2000)) {
+      try {
+        const stat = await fs.lstat(path.join(target, name));
+        entries.push([`${path.basename(root)}/${directory}/${name}`, stat.size, Math.round(stat.mtimeMs)]);
+      } catch { entries.push([`${path.basename(root)}/${directory}/${name}:unreadable`, -1, -1]); }
+    }
+  }
+  return stableHash(entries.sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0));
+}
 /** Parse the actual declaration inheritance graph; an absent SDK is missing coverage, not unsupported API. */
 export async function qualitySdk(parser: ArkParser, names: Set<string>, explicit?: string, signal?: AbortSignal): Promise<QualitySdk> {
-  const studio = firstStudioRoot();
-  const root = explicit ?? (process.env.DEVECO_SDK_HOME ? path.join(process.env.DEVECO_SDK_HOME, 'default/openharmony/ets/component') :
-    path.join(studio, 'sdk/default/openharmony/ets/component'));
+  const root = qualitySdkRoot(explicit);
   const reader = new QualityReader(root, qualityLimits({ maxFiles: 128, maxBytes: 16 * 1024 * 1024 }), [], signal);
   const declarations = new Map<string, AttributeDeclaration>();
   let version: string | null = null, api: string | null = null;

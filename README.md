@@ -92,6 +92,8 @@ quallens environment check
 ```sh
 quallens project --project "/path/to/project"
 quallens scan --project "/path/to/project"
+quallens scan --project "/path/to/project" --cache          # 复用未变文件的增量结果
+quallens scan --project "/path/to/project" --batch 1000     # 大工程分批补扫并合并计数与缺口
 quallens diagnose --project "/path/to/project"
 quallens analyze --kind crash --input "/path/to/faultlog.txt"
 quallens crash collect --device emulator-5554 --bundle com.example.app
@@ -108,11 +110,11 @@ quallens assets poster --project "/path/to/project" \
 |---|---|
 | `doctor`、`project`、`environment check/install` | 工具诊断、工程上下文与依赖安装 |
 | `check`、`check compat` | 官方 DevEco Code Linter/ArkTS 诊断与 API 兼容性代码定位 |
-| `scan`、`analyze`、`diagnose`、`crash collect` | 代码检查、日志分析、无模型统一诊断（`--compact` 有界输出）、设备 faultlog/hilog 采集 |
+| `scan`、`analyze`、`diagnose`、`crash collect` | 代码检查（`--cache` 增量复用、`--batch` 分批补扫）、日志分析、无模型统一诊断（`--compact` 有界输出）、设备 faultlog/hilog 采集 |
 | `appgallery check/rules/rule` | 本地上架预检、规则来源与人工清单；`--ai` 仅使用活动模型 |
 | `design preview` | UI、主题、配色、组件与无障碍设计审阅报告；不需要模型 |
 | `assets poster/validate` | 设备宣传海报（手机/平板/电脑）、规格与布局校验、manifest 与上传清单；PNG 支持 Chrome/Edge、sips、rsvg-convert |
-| `fix preview/apply/revert` | 对 `safe-local` 规则预览、应用和撤销修复 |
+| `fix preview/apply/revert/verify` | 对 `safe-local` 规则预览、应用、撤销与复跑整改验证（绑定源码/计划 hash，报告目标发现消失与新增发现） |
 | `test run` | 执行 Local/Instrument Test，解析结果与覆盖率并生成 `quallens.tests/1`；需 `--apply` 与真实 TTY |
 | `deep sourcemap/freeze/fd/heap/trace` | 内置深度分析 |
 | `govern impact/tests/privacy/size/dependencies/accessibility/lifecycle/power/release-config/multidevice/app-config/migration/architecture/web-security` | 十四类质量治理 |
@@ -185,6 +187,7 @@ quallens govern dependencies
 - [用户文档](docs/user/README.md)：IDE 插件、CLI、Debug Kit、DSH 插件
 - [设计原则](docs/design.md)、[架构说明](docs/architecture.md)
 - [快速开始](docs/quickstart.md)、[性能与稳定性](docs/performance.md)
+- [当前验收出口与能力矩阵](docs/acceptance/README.md)
 - [验收报告](QualLens验收报告.md)、[变更记录](CHANGELOG.md)
 - [第三方声明](THIRD_PARTY_NOTICES.md)
 
@@ -221,8 +224,8 @@ quallens govern dependencies
 ## 交付时间与当前进度
 
 - **交付时间**：完整范围正式交付日期待重新排期；原 2026-12-15～2026-12-29 窗口只对应旧范围。
-- **当前进度**：核心能力已实现并进入验证收口阶段，按扩展范围验收出口估算约 93%。设计审阅、UI 设计 HTML 渲染、对话工具和 CLI 回归已通过；新增 UI 设计的真实宿主、弹窗预览与设备体验仍需完成专项验证。官方独立验收尚未完成，不把估算写成验收通过。
-- **进度描述**：以下按预期能力和当前实现维护，不记录每次提交。
+- **当前进度**：核心能力已实现并进入验证收口阶段；当前进度改按[能力矩阵](docs/acceptance/STATUS.md)的逻辑、宿主、设备与独立评测出口展示，不再用未校准的百分比替代验收。设计审阅、UI 设计 HTML 渲染、对话工具和 CLI 回归已通过；新增 UI 设计的真实宿主、弹窗预览与设备体验仍需完成专项验证。官方独立验收尚未完成，不把估算写成验收通过。
+- **进度描述**：以下为功能概览，当前验收以[能力矩阵](docs/acceptance/STATUS.md)为准。三个真实工程703份源码的先行观察已完成，独立人工真值、真实故障日志及签署仍缺，P0总出口未通过。本轮六项P1已完成专项验收，见[P1验收报告](docs/acceptance/P1.md)。
 
 | 能力 | 预期交付 | 当前实现与边界 |
 |---|---|---|
@@ -235,4 +238,4 @@ quallens govern dependencies
 | 运行与调试 | 设备、应用、进程、日志、环境/Mock/网络/性能/问题包闭环 | API26 Debug Kit 开关中心 17/17；API20 运行、物理输入和完整设备矩阵仍未验证 |
 | IDE/CLI/Hvigor | 工作台、CLI、CI 门禁复用同一分析合同 | IDE 七任务、逐文件导出/差异/进度/取消、设置页 4 Tab（常规/模型/记忆/规则）、对话/知识库响应式布局、CLI 设计审阅与素材、Hvigor 质量扫描和完整构建已通过；隔离宿主 presentation EN/ZH 各 405 组布局已通过，Windows 真机、DevEco 262+、2 小时 soak 未验证 |
 | DSH 插件（可选） | `status/scan/diagnose/govern/deep/query/design_review/appgallery/assets/device/heavy/check` + Skill + 结果卡片 + 右侧栏面板，内置 CLI runtime，独立 TGZ | 包构建、CLI JSON 投影与 PTY 审批协议通过；DSH Desktop 0.2.2-rc.2 实机已验证面板渲染、卡片渲染、中英切换与面板按钮经模型调用 `quallens_scan`/`quallens_design_review`；真实设备授权、素材生成与上架预检的面板路径仍待人工验收 |
-| 验收与交付 | 可复核证据、独立指标和正式材料 | `pnpm check`、`test:all` 37/37、原生验证、隔离宿主设计和 UI 设计流程、开启门禁的 Hvigor 构建通过；官方独立复核、API20 运行、真机功耗/FD/rawheap、服务卡片、无障碍及实际提审材料仍缺 |
+| 验收与交付 | 可复核证据、独立指标和正式材料 | `pnpm check`、`test:all` 38/38、原生验证、隔离宿主设计和 UI 设计流程、开启门禁的 Hvigor 构建通过；官方独立复核、API20 运行、真机功耗/FD/rawheap、服务卡片、无障碍及实际提审材料仍缺 |

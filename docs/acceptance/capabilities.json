@@ -1,0 +1,685 @@
+{
+  "schemaVersion": "quallens.capability-matrix/1",
+  "assessedAt": "2026-11-16T02:54:40.500Z",
+  "baselineCommit": "de895ef5fb915549e5f803eaff9c8d853b48e73e",
+  "productSource": {
+    "sha256": "914bca66ce5b47110c91c306a12c2bd7ddc37a2ff4b4f3a450689e5bd5cfc7de",
+    "files": 838
+  },
+  "artifacts": [
+    {
+      "id": "plugin",
+      "path": "adapters/deveco/build/distributions/quallens-deveco-plugin-0.2.0.zip",
+      "sha256": "46fcc4e002fd5f33367cb004d2b3fede5484dabb2b29ded3702f624620571479"
+    },
+    {
+      "id": "har",
+      "path": "dist/quallens-0.2.0/quallens-debug-kit-0.2.0.har",
+      "sha256": "0e037a2f458ad12fb91152ab064c9882ba693ed1ecbc83719277eea6112b74eb"
+    },
+    {
+      "id": "cli",
+      "path": "dist/quallens-0.2.0/quallens-cli-0.2.0.tgz",
+      "sha256": "1b9e7c63559fd1c2c32b95cda70f78e416ff17ba9da97c033e3535eeaac8cf24"
+    },
+    {
+      "id": "cli-runtime",
+      "path": "build/node/quallens.mjs",
+      "sha256": "8e3d70a301d27f59f192bc7e4abe13fb5f3ad7aea427ea3d82674fb84ff29062"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "node-regression",
+      "level": "logic",
+      "status": "verified",
+      "scope": "39个开发回归入口，503通过/7条件跳过；原生与定向回归通过",
+      "boundary": "不包含条件跳过的真实模型/映射/Trace/设备与发行专项；不证明独立准确率",
+      "files": [
+        {
+          "path": "docs/acceptance/development-regression.json",
+          "sha256": "178446507cc405908f6cbdde4a0b3f69b4e00014bc0c850720eb8e3a91ac9b63",
+          "checks": [
+            {
+              "pointer": "/status",
+              "equals": "passed"
+            },
+            {
+              "pointer": "/totals/fail",
+              "equals": 0
+            }
+          ]
+        }
+      ],
+      "artifactIds": [],
+      "productSourceHash": "a17a7c37bba9d20d5733627b776404ccc87ab18e553cdb523d7c74f5251a8c28"
+    },
+    {
+      "id": "real-project-observation",
+      "level": "logic",
+      "status": "historical",
+      "scope": "三个用户提供工程703份ETS/TS源码，330项发现；两轮源码hash/规则计数/状态一致",
+      "boundary": "当前工作区而非已上架安装包；发现未经人工确认；JinYeYue Native类型依赖仍有覆盖缺口；保留历史身份，新P1证据见下方",
+      "files": [
+        {
+          "path": "build/real-project-evaluation-20261115/summary.json",
+          "sha256": "825f90e5c884932a8252e9ab0c6805c83177f438d3af1ec747d0e7a96fa17a1d",
+          "checks": [
+            {
+              "pointer": "/gates/sourceObservation",
+              "equals": true
+            }
+          ]
+        },
+        {
+          "path": "build/real-project-evaluation-20261115-final/summary.json",
+          "sha256": "686b8cffe4da9d97d6886c12dcfdb4b77c630a50288e5980a27a14877e31209f",
+          "checks": [
+            {
+              "pointer": "/gates/sourceObservation",
+              "equals": true
+            }
+          ]
+        }
+      ],
+      "artifactIds": [],
+      "productSourceHash": "61b98f19d081802be4baae3017bb0cd3f25e76dff8f0f3e63368ec17b0d5b86a"
+    },
+    {
+      "id": "host-stream",
+      "level": "host",
+      "status": "historical",
+      "scope": "DevEco261真实Workbench中的流式刷新、审批、取消、结果替换四项合成Agent任务",
+      "boundary": "事件为合成任务；不证明真实模型、物理输入或读屏；保留历史身份，新P1证据见下方",
+      "files": [
+        {
+          "path": "packages/QualLensDebugKit/validation/evidence/host-ui/host-stream.json",
+          "sha256": "46991b365500e511a41920e6704be50a0b1fe53a8dcb856eea58409eb263915f",
+          "checks": [
+            {
+              "pointer": "/result",
+              "equals": "PASS"
+            }
+          ]
+        }
+      ],
+      "artifactIds": [
+        "plugin",
+        "har",
+        "cli"
+      ],
+      "productSourceHash": "61b98f19d081802be4baae3017bb0cd3f25e76dff8f0f3e63368ec17b0d5b86a"
+    },
+    {
+      "id": "host-presentation",
+      "level": "host",
+      "status": "historical",
+      "scope": "EN/ZH各405组合布局矩阵",
+      "boundary": "组件展示/几何，不证明物理交互、设备端无障碍或量化对比度；保留历史身份，新P1证据见下方",
+      "files": [
+        {
+          "path": "packages/QualLensDebugKit/validation/evidence/host-acceptance.json",
+          "sha256": "1071531f3793eceeaa83426d1033170c493096c91d4e54f556111231b3c4bdeb",
+          "checks": [
+            {
+              "pointer": "/items/5/status",
+              "equals": "verified"
+            }
+          ]
+        },
+        {
+          "path": "packages/QualLensDebugKit/validation/evidence/host-ui/presentation-en.json",
+          "sha256": "1d3e5cdeeab812d190cace4bb09fbc12b431e340706350eeb691fafe684b1408",
+          "checks": []
+        },
+        {
+          "path": "packages/QualLensDebugKit/validation/evidence/host-ui/presentation-zh.json",
+          "sha256": "3ec919b6e10acdcfd0833a255492fea991771873146ef81809b43ed30d27e447",
+          "checks": []
+        }
+      ],
+      "artifactIds": [
+        "plugin",
+        "har",
+        "cli"
+      ],
+      "productSourceHash": "61b98f19d081802be4baae3017bb0cd3f25e76dff8f0f3e63368ec17b0d5b86a"
+    },
+    {
+      "id": "host-functional",
+      "level": "host",
+      "status": "historical",
+      "scope": "隔离DevEco知识首条、目录预览/复制、设置/工具、上架结果/导出及对话预检",
+      "boundary": "仅所列入口；原生Previewer、物理IME和读屏另验；保留历史身份，新P1证据见下方",
+      "files": [
+        {
+          "path": "packages/QualLensDebugKit/validation/evidence/host-acceptance.json",
+          "sha256": "1071531f3793eceeaa83426d1033170c493096c91d4e54f556111231b3c4bdeb",
+          "checks": [
+            {
+              "pointer": "/hostTools/status",
+              "equals": "passed"
+            }
+          ]
+        }
+      ],
+      "artifactIds": [
+        "plugin",
+        "har",
+        "cli"
+      ],
+      "productSourceHash": "61b98f19d081802be4baae3017bb0cd3f25e76dff8f0f3e63368ec17b0d5b86a"
+    },
+    {
+      "id": "device-instrument",
+      "level": "device",
+      "status": "historical",
+      "scope": "API26 entry Instrument Test三个用例与故意失败控制",
+      "boundary": "算术基线和wildcardMatch正反例；覆盖率00507008阻塞；不证明所有Debug Kit业务、API20或完整设备矩阵；保留历史身份，新P1证据见下方",
+      "files": [
+        {
+          "path": "packages/QualLensDebugKit/validation/evidence/device-test-run.json",
+          "sha256": "49839d2284ffe938b16dc182da4a028d0047f2149f18dc2b5e29da429673b755",
+          "checks": [
+            {
+              "pointer": "/execution/passed",
+              "equals": 3
+            },
+            {
+              "pointer": "/execution/failed",
+              "equals": 0
+            },
+            {
+              "pointer": "/negativeControl/cliExitCode",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "path": "packages/QualLensDebugKit/entry/src/ohosTest/ets/test/List.test.ets",
+          "sha256": "26a0385059ccb04c16625c21d047818abd3a411a0409487a6da6e24a9049f1ac",
+          "checks": []
+        }
+      ],
+      "artifactIds": [
+        "plugin",
+        "har",
+        "cli",
+        "cli-runtime"
+      ],
+      "productSourceHash": "61b98f19d081802be4baae3017bb0cd3f25e76dff8f0f3e63368ec17b0d5b86a"
+    },
+    {
+      "id": "live-model-historical",
+      "level": "logic",
+      "status": "historical",
+      "scope": "2026-11-11 DeepSeek真实请求及用量观察",
+      "boundary": "live-providers绑定旧插件74760f87，与当前02f5953a不同，不作为当前包真实模型通过",
+      "files": [
+        {
+          "path": "packages/QualLensDebugKit/validation/evidence/live-providers.json",
+          "sha256": "4b1cb550fa06589dd28577c8f4c1fd9a78dda72c3274d0b0a1116a053246471d",
+          "checks": []
+        }
+      ],
+      "artifactIds": []
+    },
+    {
+      "id": "device-kit-historical",
+      "level": "device",
+      "status": "historical",
+      "scope": "API26历史开关中心17项及问题包往返",
+      "boundary": "缺少当前包完整重跑记录，不自动重绑历史设备结论",
+      "files": [],
+      "artifactIds": []
+    },
+    {
+      "id": "docs-compile-historical",
+      "level": "logic",
+      "status": "historical",
+      "scope": "历史28个安全示例编译，0失败，2个非公共项unsupported",
+      "boundary": "开发工程历史记录；当前真实用户工程示例编译仍未取得",
+      "files": [],
+      "artifactIds": []
+    },
+    {
+      "id": "p1-host",
+      "level": "host",
+      "status": "verified",
+      "scope": "最终包EN/ZH功能及各405组布局、流式四项、2.1拒绝2.0；同实例2小时/23轮，子进程全部自然退出",
+      "boundary": "流式任务为合成Agent；不替代物理输入、读屏或真实模型",
+      "files": [
+        {
+          "path": "build/p1-final-owned-soak/host-soak.json",
+          "sha256": "dcd33f829108b76749f497cc9fd6a47e03eb7e12be579da86a903e1524d94fb0",
+          "checks": []
+        },
+        {
+          "path": "build/p1-final-owned-soak/host-cleanup.json",
+          "sha256": "1f107bcd3f8c5d0c26cad2e78f3de7c9184b0c99593185053ddacd52043df6ae",
+          "checks": []
+        },
+        {
+          "path": "build/p1-final-owned-soak/host-acceptance.json",
+          "sha256": "ad10dcb62dcfd77c51aaa4dd751b34dfdbffb573bd1376ae4b99f0d9803e4333",
+          "checks": []
+        },
+        {
+          "path": "build/p1-final-owned-soak/host-ui/host-stream.json",
+          "sha256": "067fee01f2503d8443f457685849e828359b8790cb1bffdd14f4ce78a096e7ba",
+          "checks": []
+        },
+        {
+          "path": "build/p1-final-owned-soak/host-ui/protocol-2.0.json",
+          "sha256": "b0a132345a461eba1241ceacc2e093278254615bf18cd2389c573b42a733c76e",
+          "checks": []
+        },
+        {
+          "path": "build/p1-final-owned-soak/host-ui/presentation-en.json",
+          "sha256": "75a60c3b5708331896ef031a62ec4baac53df7c789c1d486e4e5671a1496d11f",
+          "checks": []
+        },
+        {
+          "path": "build/p1-final-owned-soak/host-ui/presentation-zh.json",
+          "sha256": "d92a0f77f63bbaa00f7203349e35bbe81b42bc0bf00d3d5fb02f292406fc1917",
+          "checks": []
+        }
+      ],
+      "artifactIds": [
+        "plugin",
+        "har",
+        "cli"
+      ],
+      "productSourceHash": "a17a7c37bba9d20d5733627b776404ccc87ab18e553cdb523d7c74f5251a8c28"
+    },
+    {
+      "id": "p1-device",
+      "level": "device",
+      "status": "verified",
+      "scope": "API26物理设备24项业务/原生仪器用例及19步公共UI走查，源码身份匹配",
+      "boundary": "设备运行的生产ArkTS源码与基线一致；网络响应为受控适配器，历史Crash ZIP不代表独立准确率；API20、覆盖率另验",
+      "files": [
+        {
+          "path": "build/p1-device-evidence/instrument.json",
+          "sha256": "78620118a8e6fbc8c68ead0357e52c524667b1229fd4a30257734378a6bee482",
+          "checks": []
+        },
+        {
+          "path": "build/p1-device-evidence/navigation.json",
+          "sha256": "aa377c6fa467bc596d881ae812b03bb47dec3be27ae04954867650bed349d67b",
+          "checks": []
+        }
+      ],
+      "artifactIds": [],
+      "productSourceHash": "a17a7c37bba9d20d5733627b776404ccc87ab18e553cdb523d7c74f5251a8c28"
+    },
+    {
+      "id": "p2-node-regression",
+      "level": "logic",
+      "status": "verified",
+      "scope": "当前产品源码上重跑 42 个 Node 验证入口、P2 定向回归、真实工程只读扫描与 AI 收益消融；528 项中 521 通过、7 条件跳过、0 失败",
+      "boundary": "逻辑级验证；条件跳过项不计通过；真实工程扫描无独立真值；AI 收益为固定夹具的协议替身；宿主与设备证据仍绑定上一源码身份",
+      "files": [
+        {
+          "path": "build/p2-evidence/check.log",
+          "sha256": "15a1bd7e983f76b23452ea61591318c1709ca059ecf6a2d85a1b88f35c7c0b35",
+          "checks": []
+        },
+        {
+          "path": "build/p2-evidence/test-all.log",
+          "sha256": "18100be1dbc9594f89227d337c71eef1d885bc49d2e3c838b800a08839a09dd4",
+          "checks": []
+        },
+        {
+          "path": "build/p2-evidence/dsh.log",
+          "sha256": "7db9a14a8a5131d975b3433636135e87c29800da2faec3cc71b5a0e7ecae51ee",
+          "checks": []
+        },
+        {
+          "path": "build/p2-evidence/test-run.log",
+          "sha256": "5cdf7306232597320b5dc6c13adbeaf2c66f9fd20b69c68b8b41e9d22570fc27",
+          "checks": []
+        },
+        {
+          "path": "build/p2-evidence/real-projects.json",
+          "sha256": "f62a6fc5589e2c27394286ca24171b843f2701fe41bc1fdb0c03add2d8e3bd04",
+          "checks": []
+        },
+        {
+          "path": "build/p2-evidence/memory-benefit.json",
+          "sha256": "589ddafbb0e0767c31078f425ddcbe2766d7f3b5b0e0699423e8e66f921b5c97",
+          "checks": []
+        },
+        {
+          "path": "build/p2-evidence/design-benefit.json",
+          "sha256": "83553754cfd0c55797314a330113c0cad16d5d29f335e23377424b017aa90015",
+          "checks": []
+        },
+        {
+          "path": "build/p2-evidence/fix-walkthrough.json",
+          "sha256": "02451ee70391ad1ba72d0fd4fe1d33a1782c6c372b241b0ca1788239f683c6ff",
+          "checks": []
+        }
+      ],
+      "artifactIds": [
+        "cli-runtime"
+      ],
+      "productSourceHash": "914bca66ce5b47110c91c306a12c2bd7ddc37a2ff4b4f3a450689e5bd5cfc7de"
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "scan",
+      "title": "检查代码",
+      "scope": "当前文件/当前产品/变更；12个静态维度",
+      "entrypoints": [
+        "packages/core/src/scan.ts",
+        "packages/core/src/module-scope.ts"
+      ],
+      "evidence": {
+        "logic": [
+          "p2-node-regression"
+        ],
+        "host": [],
+        "device": [],
+        "independent": []
+      },
+      "gaps": [
+        "真实发现尚待人工真值复核",
+        "JinYeYue Native类型依赖未覆盖"
+      ]
+    },
+    {
+      "id": "fault",
+      "title": "故障分析",
+      "scope": "JS/Native/Freeze事实、规则候选和可选AI",
+      "entrypoints": [
+        "packages/core/src/crash.ts",
+        "packages/core/src/freeze.ts"
+      ],
+      "evidence": {
+        "logic": [
+          "p2-node-regression"
+        ],
+        "host": [],
+        "device": [],
+        "independent": []
+      },
+      "gaps": [
+        "无三个真实工程故障日志",
+        "Crash Top1独立指标未取得"
+      ]
+    },
+    {
+      "id": "deep",
+      "title": "深度分析",
+      "scope": "Heap/Trace/FD/SourceMap/Freeze及条件比较",
+      "entrypoints": [
+        "packages/core/src/deep/index.ts"
+      ],
+      "evidence": {
+        "logic": [
+          "p2-node-regression"
+        ],
+        "host": [],
+        "device": [],
+        "independent": []
+      },
+      "gaps": [
+        "真实申请栈、能耗与部分采样证据缺失"
+      ]
+    },
+    {
+      "id": "docs",
+      "title": "组件/方法文档",
+      "scope": "公共契约、示例、多格式/静态站",
+      "entrypoints": [
+        "packages/core/src/docs.ts"
+      ],
+      "evidence": {
+        "logic": [
+          "p2-node-regression"
+        ],
+        "host": [
+          "p1-host"
+        ],
+        "device": [],
+        "independent": []
+      },
+      "gaps": [
+        "当前真实工程示例编译未验证"
+      ]
+    },
+    {
+      "id": "design-review",
+      "title": "设计审阅",
+      "scope": "H7主题/Token/组件/适配等静态审阅",
+      "entrypoints": [
+        "packages/core/src/design/design.ts"
+      ],
+      "evidence": {
+        "logic": [
+          "p2-node-regression"
+        ],
+        "host": [
+          "p1-host"
+        ],
+        "device": [],
+        "independent": []
+      },
+      "gaps": [
+        "读屏、焦点、量化对比度与设备交互未验"
+      ]
+    },
+    {
+      "id": "ui-design",
+      "title": "UI设计",
+      "scope": "结构化规格及固定HTML渲染、多页面/设备",
+      "entrypoints": [
+        "packages/core/src/ui-design/ui-design.ts"
+      ],
+      "evidence": {
+        "logic": [
+          "p2-node-regression"
+        ],
+        "host": [
+          "p1-host"
+        ],
+        "device": [],
+        "independent": []
+      },
+      "gaps": [
+        "实际原生页面一致性及当前专项宿主证据未取得"
+      ]
+    },
+    {
+      "id": "assets",
+      "title": "发布素材",
+      "scope": "截图、品牌色、SVG/HTML/PNG及规格",
+      "entrypoints": [
+        "packages/core/src/assets/assets.ts"
+      ],
+      "evidence": {
+        "logic": [
+          "p2-node-regression"
+        ],
+        "host": [
+          "p1-host"
+        ],
+        "device": [],
+        "independent": []
+      },
+      "gaps": [
+        "每设备完整3–10页素材及实际提审未验"
+      ]
+    },
+    {
+      "id": "appgallery",
+      "title": "上架审核",
+      "scope": "确定问题/候选/人工/材料缺口分组",
+      "entrypoints": [
+        "packages/core/src/appgallery/appgallery.ts"
+      ],
+      "evidence": {
+        "logic": [
+          "p2-node-regression"
+        ],
+        "host": [
+          "p1-host"
+        ],
+        "device": [],
+        "independent": []
+      },
+      "gaps": [
+        "实际提审和材料真实性需要人工/平台验证"
+      ]
+    },
+    {
+      "id": "debug-kit",
+      "title": "Debug Kit",
+      "scope": "配置/网络/Mock/日志/存储/问题包/面板",
+      "entrypoints": [
+        "packages/QualLensDebugKit/debugkit/src/main/ets/DebugPanel.ets"
+      ],
+      "evidence": {
+        "logic": [
+          "p2-node-regression"
+        ],
+        "host": [],
+        "device": [
+          "p1-device"
+        ],
+        "independent": []
+      },
+      "gaps": [
+        "当前包全业务设备测试、API20、功耗和卡片真机渲染未验"
+      ]
+    },
+    {
+      "id": "governance",
+      "title": "治理",
+      "scope": "14项只读治理；静态候选和证据导入",
+      "entrypoints": [
+        "packages/core/src/governance/index.ts"
+      ],
+      "evidence": {
+        "logic": [
+          "p2-node-regression"
+        ],
+        "host": [],
+        "device": [],
+        "independent": []
+      },
+      "gaps": [
+        "真实动态行为不能由静态清单证明"
+      ]
+    },
+    {
+      "id": "test-run",
+      "title": "设备测试执行",
+      "scope": "固定Hvigor local/instrument，报告解析和退出码",
+      "entrypoints": [
+        "packages/toolchain/src/commands/test.ts"
+      ],
+      "evidence": {
+        "logic": [
+          "p2-node-regression"
+        ],
+        "host": [],
+        "device": [
+          "p1-device"
+        ],
+        "independent": []
+      },
+      "gaps": [
+        "官方覆盖率JSON异常",
+        "三个用例不等于全业务覆盖"
+      ]
+    },
+    {
+      "id": "ide-cli-hvigor",
+      "title": "IDE/CLI/Hvigor",
+      "scope": "共享合同、取消/缓存、导出与门禁",
+      "entrypoints": [
+        "packages/core-bridge/src/main.ts",
+        "packages/cli/src/index.ts",
+        "packages/hvigor-plugin/src/index.ts"
+      ],
+      "evidence": {
+        "logic": [
+          "p2-node-regression"
+        ],
+        "host": [
+          "p1-host"
+        ],
+        "device": [],
+        "independent": []
+      },
+      "gaps": [
+        "Windows、DevEco262+、2小时soak、物理输入未验"
+      ]
+    },
+    {
+      "id": "dsh",
+      "title": "DSH插件",
+      "scope": "CLI JSON/结果卡片/侧栏及审批PTY",
+      "entrypoints": [
+        "packages/dsh-plugin/src/service.ts"
+      ],
+      "evidence": {
+        "logic": [
+          "p2-node-regression"
+        ],
+        "host": [],
+        "device": [],
+        "independent": []
+      },
+      "gaps": [
+        "当前包完整DSH Desktop专项证据未纳入"
+      ]
+    },
+    {
+      "id": "knowledge",
+      "title": "知识库",
+      "scope": "版本/来源/hash、分块倒排和按需正文",
+      "entrypoints": [
+        "packages/core/src/knowledge.ts"
+      ],
+      "evidence": {
+        "logic": [
+          "p2-node-regression"
+        ],
+        "host": [
+          "p1-host"
+        ],
+        "device": [],
+        "independent": []
+      },
+      "gaps": [
+        "真实用户查询质量和资料版本适用性需复核"
+      ]
+    },
+    {
+      "id": "ai-runtime",
+      "title": "AI运行时",
+      "scope": "模型适配、受限工具、记忆、审批/上下文",
+      "entrypoints": [
+        "packages/agent-runtime/src/loop/run.ts"
+      ],
+      "evidence": {
+        "logic": [
+          "p2-node-regression"
+        ],
+        "host": [
+          "p1-host"
+        ],
+        "device": [],
+        "independent": []
+      },
+      "gaps": [
+        "旧live记录不能计为当前包模型验收",
+        "记忆/模型收益未做独立对照"
+      ]
+    }
+  ]
+}

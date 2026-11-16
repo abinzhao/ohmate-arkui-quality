@@ -1,3 +1,4 @@
+import { validationEvidence } from '../../../scripts/validation-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -7,7 +8,8 @@ import { createHash } from 'node:crypto';
 
 const root = process.cwd(), project = path.resolve(root, 'packages/QualLensDebugKit');
 const bridgeFile = path.resolve(root, 'build/node/bridge.mjs');
-const evidence = path.join(project, 'validation/evidence/host-ui');
+const evidenceRoot = await validationEvidence(root, 'protocol');
+const evidence = path.join(evidenceRoot, 'host-ui');
 const hash = async file => createHash('sha256').update(await fs.readFile(file)).digest('hex');
 
 test('Bridge 2.1 rejects a 2.0 client with a protocol error and no result', async () => {
@@ -46,7 +48,7 @@ test('Bridge 2.1 rejects a 2.0 client with a protocol error and no result', asyn
       rejected: { schemaVersion: '2.0', code: error.error?.code, message: error.error?.message },
       limitations: ['transport-level rejection only; does not prove every old client UI state']
     }, null, 2) + '\n');
-    const acceptanceFile = path.join(root, 'packages/QualLensDebugKit/validation/evidence/host-acceptance.json');
+    const acceptanceFile = path.join(evidenceRoot, 'host-acceptance.json');
     const acceptance = JSON.parse(await fs.readFile(acceptanceFile, 'utf8'));
     const item = acceptance.items.find(value => value.id === 'protocol-2.1-rejects-old');
     if (item) { item.status = 'verified'; item.evidence = ['host-ui/protocol-2.0.json'];

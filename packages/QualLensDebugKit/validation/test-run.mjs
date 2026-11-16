@@ -103,3 +103,32 @@ test('a failed device case fails the task even when hvigor exits zero', async ()
     assert.equal(result.report.cases[0].status, 'failed');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+test('official test scope permits bounded suite lists and rejects empty or injected segments', async () => {
+  const { validTestScope } = await import('../../toolchain/src/commands/test.ts');
+  assert.equal(typeof validTestScope, 'function');
+  assert.equal(validTestScope('DeviceBusinessTest,RuntimePlatformTest#nativePreferencesAndAuthorizedMutation'), true);
+  for (const scope of ['A,,B', ',A', 'A,', 'A#B#C', 'A;touch x', 'A B', 'A\nB', 'A'.repeat(201)]) assert.equal(validTestScope(scope), false);
+});
+test('failed test text retains its diagnostic code and reason', async () => {
+  const { renderText } = await import('../../cli/src/render.ts');
+  const text = renderText('test run', { status: 'failed', code: 'TEST_ARGUMENT', missing: [], data: {
+    error: { code: 'TEST_ARGUMENT', message: 'Invalid suite selection' }, data: null
+  } }, '0.2.0');
+  assert.match(text, /TEST_ARGUMENT/); assert.match(text, /Invalid suite selection/);
+});
+test('official failures preserve the case-specific assertion message', () => {
+  const result = parseTestCases('class=A\ntest=bad\nError in bad, expect 1 equals 2\nresult=Failure\nTests run: 1, Failure: 1, Error: 0, Pass: 0, Ignore: 0\n');
+  assert.match(result.cases[0].message ?? '', /expect 1 equals 2/);
+});
+test('multiple test files bind by suite and case rather than guessing a module path', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'quallens-test-bind-'));
+  try {
+    fs.mkdirSync(path.join(root,'entry/src/ohosTest/ets/test'),{recursive:true});
+    const a='entry/src/ohosTest/ets/test/A.test.ets',b='entry/src/ohosTest/ets/test/B.test.ets';
+    fs.writeFileSync(path.join(root,a),'a');fs.writeFileSync(path.join(root,b),'b');
+    fs.writeFileSync(path.join(root,'result.txt'),'class=A\ntest=one\nresult=Success\nclass=B\ntest=one\nresult=Success\nTests run: 2, Failure: 0, Error: 0, Pass: 2, Ignore: 0\n');
+    const report=await parseTestArtifacts({projectRoot:root,selection:{module:'entry',type:'instrument',coverage:false},
+      artifacts:{result:'result.txt',coverage:'none',html:'none'},gaps:[],caseSources:[{suite:'A',name:'one',file:a},{suite:'B',name:'one',file:b}]},'completed',0,new Date().toISOString(),new Date().toISOString());
+    assert.deepEqual(report.cases.map(c=>c.file),[a,b]);assert.ok(!report.gaps.some(g=>/无法唯一绑定/.test(g)));
+  }finally{fs.rmSync(root,{recursive:true,force:true});}
+});

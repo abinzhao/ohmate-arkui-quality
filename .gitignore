@@ -92,3 +92,11 @@ packages/QualLensDebugKit/validation/acceptance/dataset/report.md
 !/scripts/package-dist.mjs
 !/scripts/restore.mjs
 !/scripts/vendor-vconsole.mjs
+
+# Local acceptance tools.
+!/scripts/acceptance-status.mjs
+!/scripts/independent-review.mjs
+
+!/scripts/validation-evidence.mjs
+
+!/scripts/host-soak.mjs

@@ -71,6 +71,21 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
     private var rows: List<FindingRow> = emptyList()
     private var items: List<JsonObject> = emptyList()
     private var reportIdentity: String? = null
+    private var resetScrollPending = false
+    private fun resetReportScroll() {
+        if (!resetScrollPending || !isShowing) return
+        SwingUtilities.invokeLater {
+            if (resetScrollPending && isShowing) {
+                validate()
+                components.filterIsInstance<JScrollPane>().firstOrNull()?.let {
+                    it.verticalScrollBar.value = 0
+                    it.viewport.viewPosition = java.awt.Point(0, 0)
+                }
+                summary.caretPosition = 0
+                resetScrollPending = false
+            }
+        }
+    }
     private var shown = 12
     private var filteredCount = 0
     private var updatingList = false
@@ -187,6 +202,9 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
             override fun actionPerformed(e: java.awt.event.ActionEvent) { selectedFinding()?.let(open) }
         })
         findingsScroll.verticalScrollBar.addAdjustmentListener { maybeLoadMore() }
+        addHierarchyListener { event ->
+            if (event.changeFlags and java.awt.event.HierarchyEvent.SHOWING_CHANGED.toLong() != 0L) resetReportScroll()
+        }
         updateTabLabels()
         setMode("overview")
         selection()
@@ -341,6 +359,12 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
         reportIdentity = identity
         val data = run?.getAsJsonObject("data")
         rows = view?.rows.orEmpty(); items = buildItems(data, rows)
+        if (newReport) {
+            search.text = ""
+            category.selectedIndex = 0
+            dimension.selectedIndex = 0
+            detector.selectedIndex = 0
+        }
         updateTabLabels()
         overview.text = overviewText(data, run); rulesText.text = rulesView(data)
         summary.text = if (data == null) task?.message?.ifBlank { WorkbenchKit.text("尚无审核结果", "No review result yet") }
@@ -363,9 +387,10 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
             append(WorkbenchKit.text("AI 状态", "AI status")).append(": ").append(label(ai?.get("status")?.asString)).append("\n\n")
             append(WorkbenchKit.text("AI 仅复核候选证据，不替代本地事实或市场审核。", "AI reviews candidate evidence only; it does not replace local facts or store review."))
         }))
-        if (newReport) SwingUtilities.invokeLater { components.filterIsInstance<JScrollPane>().firstOrNull()?.viewport?.viewPosition = java.awt.Point(0, 0) }
+        if (newReport) resetScrollPending = true
         val firstGroup = if (items.any { verdict(it) == "fail" }) "fix" else if (items.any { verdict(it) == "candidate" }) "candidate" else
             if (items.any { verdict(it) == "manual" }) "manual" else if (items.any { verdict(it) == "material-gap" }) "materialGap" else "overview"
         setMode(if (newReport) firstGroup else mode)
+        resetReportScroll()
     }
 }

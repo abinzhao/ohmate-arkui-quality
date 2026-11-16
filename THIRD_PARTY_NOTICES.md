@@ -21,6 +21,8 @@
 | `require-from-string` | 2.0.2 | MIT | `ajv` | 传递依赖 |
 | `json5` | 2.2.3 | MIT | `@quallens/core`、`@quallens/toolchain` | 随构建产物打包 |
 | `minimist` | 1.2.8 | MIT | `json5` | 传递依赖 |
+| `@types/react` | 19.2.2 | MIT | 根开发依赖 | DSH 客户端编译期类型；宿主提供 React 运行时 |
+| `csstype` | 3.2.3 | MIT | `@types/react` | 编译期 CSS 类型，不随运行时分发 |
 | `@memlab/core` | 2.0.3 | MIT | 根开发依赖 | 开发/HAR 构建工具，不作为运行时依赖分发 |
 | `@memlab/heap-analysis` | 2.0.3 | MIT | 根开发依赖 | 同上 |
 | `esbuild` | 0.25.10 | MIT | 根开发依赖 | 构建工具，不随产物分发 |

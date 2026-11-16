@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import type { Finding, FixPlan } from '@quallens/contracts';
+import { verifyFix, fixPlanHash, type FixVerificationReceipt, type FindingRef } from '@quallens/core';
 import type { Command } from './arguments.js';
 import { required } from './arguments.js';
 import type { CliHost } from './host.js';
@@ -15,30 +16,58 @@ const BACKUP_LIMIT = 20;
 const hash = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
 
 /** 只接受工程内普通文件；拒绝符号链接、目录与超大文件。 */
-async function sourceFile(root: string, value: string): Promise<string> {
-  const candidate = path.resolve(root, value);
-  const realRoot = await fs.realpath(root);
-  const real = await fs.realpath(candidate);
-  if (real !== realRoot && !real.startsWith(realRoot + path.sep)) throw Error('FIX_PATH');
-  const stat = await fs.lstat(real);
+export async function resolveFixTarget(root: string, value: string): Promise<string> {
+  const base = path.resolve(root);
+  const candidate = path.resolve(base, value);
+  // Reject a lexically escaping path before touching the filesystem outside the project.
+  if (candidate !== base && !candidate.startsWith(base + path.sep)) throw Error('FIX_PATH');
+  // No symlink component: a link could redirect the write outside the project.
+  let current = base;
+  for (const part of path.relative(base, candidate).split(path.sep).filter(Boolean)) {
+    current = path.join(current, part);
+    if ((await fs.lstat(current)).isSymbolicLink()) throw Error('FIX_PATH');
+  }
+  const stat = await fs.lstat(candidate);
   if (!stat.isFile() || stat.isSymbolicLink()) throw Error('FIX_PATH');
   if (stat.size > MAX_FILE) throw Error('FIX_SIZE');
+  const realRoot = await fs.realpath(base);
+  const real = await fs.realpath(candidate);
+  if (real !== realRoot && !real.startsWith(realRoot + path.sep)) throw Error('FIX_PATH');
   return real;
 }
 
-interface Planned { ruleId: string; message: string; plan: FixPlan; runId?: string }
+interface Planned { ruleId: string; message: string; plan: FixPlan; runId?: string; findingId: string; findings: Finding[] }
 
-/** 重新扫描当前文件并取最新 fixPlan；不复用旧缓存，避免把过期编辑写进源码。 */
-async function planFor(file: string, ruleId: string | undefined, host: CliHost, io: CliIO): Promise<Planned> {
+interface ScanResult { runId?: string; contentHash?: string; findings: Finding[] }
+
+async function scanFile(file: string, host: CliHost, io: CliIO): Promise<ScanResult> {
   // scan 只接受工程相对路径；绝对路径会被源码读取边界拒绝。
   const tool = await host.call('quality.scan', { path: path.relative(host.root, file) }, io.signal);
   if (tool.status === 'failed') throw Error(tool.error?.code ?? 'FIX_SCAN');
-  const run = tool.data as { runId?: string; findings?: Finding[] } | undefined;
-  const findings = (run?.findings ?? []).filter(finding =>
+  const run = tool.data as { runId?: string; contentHash?: string; findings?: Finding[] } | undefined;
+  return { runId: run?.runId, contentHash: run?.contentHash, findings: run?.findings ?? [] };
+}
+
+const references = (findings: Finding[]): FindingRef[] => findings.map(finding => ({
+  id: finding.id, ruleId: finding.ruleId, file: finding.file, message: finding.message }));
+
+async function verifyApplied(file: string, planned: Planned, beforeText: string, afterText: string,
+  host: CliHost, io: CliIO): Promise<FixVerificationReceipt> {
+  const after = await scanFile(file, host, io);
+  return verifyFix({ file: path.relative(host.root, file), ruleId: planned.ruleId, findingId: planned.findingId,
+    plan: planned.plan, beforeText, afterText, beforeFindings: references(planned.findings),
+    afterRun: { findings: references(after.findings), contentHash: after.contentHash ?? '' } });
+}
+
+/** 重新扫描当前文件并取最新 fixPlan；不复用旧缓存，避免把过期编辑写进源码。 */
+async function planFor(file: string, ruleId: string | undefined, host: CliHost, io: CliIO): Promise<Planned> {
+  const run = await scanFile(file, host, io);
+  const findings = run.findings.filter(finding =>
     finding.fixCapability === 'safe-local' && finding.fixPlan && finding.fixPlan.edits.length > 0);
   const finding = ruleId ? findings.find(value => value.ruleId === ruleId) : findings[0];
   if (!finding?.fixPlan) throw Error('FIX_NOT_APPLICABLE');
-  return { ruleId: finding.ruleId, message: finding.message, plan: finding.fixPlan, runId: run?.runId };
+  return { ruleId: finding.ruleId, message: finding.message, plan: finding.fixPlan, runId: run.runId,
+    findingId: finding.id, findings: run.findings };
 }
 
 /** 编辑从后往前应用；逐条核对 expectedText，任一不匹配即整体拒绝。 */
@@ -68,13 +97,20 @@ async function writeAtomic(file: string, text: string): Promise<void> {
 async function backup(file: string, root: string, record: Record<string, unknown>): Promise<string> {
   const directory = path.join(root, '.quallens/fix-backups');
   await fs.mkdir(directory, { recursive: true });
-  const name = `${Date.now()}-${String(record.appliedHash).slice(0, 8)}.json`;
+  const name = `${Date.now()}-${String(record.appliedHash).slice(0, 8)}-${process.pid}-${Math.random().toString(36).slice(2, 8)}.json`;
   const target = path.join(directory, name);
   await fs.writeFile(target, JSON.stringify({ schemaVersion: 'quallens.fix-backup/1', ...record }, null, 2) + '\n',
     { flag: 'wx' });
   const entries = (await fs.readdir(directory)).filter(value => value.endsWith('.json')).sort().reverse();
   for (const stale of entries.slice(BACKUP_LIMIT)) await fs.rm(path.join(directory, stale), { force: true });
   return path.relative(root, target);
+}
+
+/** Record the remediation receipt on an already-written backup; the undo record must exist first. */
+async function recordVerification(root: string, backupPath: string, verification: unknown): Promise<void> {
+  const target = path.join(root, backupPath);
+  const record = JSON.parse(await fs.readFile(target, 'utf8')) as Record<string, unknown>;
+  await writeAtomic(target, JSON.stringify({ ...record, verification }, null, 2) + '\n');
 }
 
 async function latestBackup(root: string, file: string): Promise<{ path: string; data: Record<string, unknown> } | null> {
@@ -95,7 +131,7 @@ async function latestBackup(root: string, file: string): Promise<{ path: string;
  * 必须显式 `--apply` 且在真实 TTY 中批准后才写源码。
  */
 export async function fixCommand(command: Command, host: CliHost, terminal: TerminalControls, io: CliIO): Promise<CliResult> {
-  const file = await sourceFile(host.root, required(command, 'file'));
+  const file = await resolveFixTarget(host.root, required(command, 'file'));
   const rule = typeof command.options.rule === 'string' ? command.options.rule : undefined;
 
   if (command.name === 'fix preview') {
@@ -121,9 +157,44 @@ export async function fixCommand(command: Command, host: CliHost, terminal: Term
     const appliedHash = hash(next);
     const saved = await backup(file, host.root, {
       file, ruleId: planned.ruleId, contentHash: planned.plan.contentHash,
-      appliedHash, appliedAt: new Date().toISOString(), original: current
+      planHash: fixPlanHash(planned.plan), plan: planned.plan, findingId: planned.findingId,
+      beforeFindings: references(planned.findings), appliedHash, appliedAt: new Date().toISOString(),
+      original: current
     });
-    return outcome({ file: path.relative(host.root, file), ruleId: planned.ruleId, appliedHash, backup: saved });
+    // A failed verification must not cost the user the undo record.
+    let verification: FixVerificationReceipt | { schemaVersion: string; status: 'unverified'; reason: string };
+    try { verification = await verifyApplied(file, planned, current, next, host, io); }
+    catch (error) { verification = { schemaVersion: 'quallens.fix-verification/1', status: 'unverified',
+      reason: error instanceof Error ? error.message : String(error) }; }
+    await recordVerification(host.root, saved, verification);
+    return outcome({ file: path.relative(host.root, file), ruleId: planned.ruleId, appliedHash, backup: saved, verification },
+      verification.status === 'verified' ? 'completed' : 'incomplete',
+      verification.status === 'verified' ? 'OK' : `FIX_VERIFICATION_${verification.status.toUpperCase()}`,
+      verification.status === 'verified' ? [] : [`修复已写入，但复跑结果未通过整改验证（${verification.status}）`]);
+  }
+
+  if (command.name === 'fix verify') {
+    const saved = await latestBackup(host.root, file);
+    if (!saved) throw Error('FIX_BACKUP_MISSING');
+    const record = saved.data as { ruleId?: string; findingId?: string; plan?: FixPlan; appliedHash?: string;
+      beforeFindings?: FindingRef[]; original?: string };
+    const current = await fs.readFile(file, 'utf8');
+    if (!record.plan || !Array.isArray(record.beforeFindings))
+      return outcome({ file: path.relative(host.root, file), backup: path.relative(host.root, saved.path),
+        status: 'unsupported-record' }, 'incomplete', 'FIX_VERIFICATION_RECORD',
+        ['该备份记录早于整改验证，缺少计划或修复前发现；请重新执行修复以生成可验证记录']);
+    if (hash(current) !== record.appliedHash)
+      return outcome({ file: path.relative(host.root, file), backup: path.relative(host.root, saved.path),
+        status: 'source-changed', currentHash: hash(current), appliedHash: record.appliedHash }, 'incomplete',
+        'FIX_SOURCE_CHANGED', ['源码在修复后又被修改；该备份不能证明当前内容']);
+    const after = await scanFile(file, host, io);
+    const verification = verifyFix({ file: path.relative(host.root, file), ruleId: record.ruleId ?? '',
+      findingId: record.findingId, plan: record.plan, beforeText: String(record.original ?? ''), afterText: current,
+      beforeFindings: record.beforeFindings, afterRun: { findings: references(after.findings), contentHash: after.contentHash ?? '' } });
+    return outcome({ file: path.relative(host.root, file), backup: path.relative(host.root, saved.path), verification },
+      verification.status === 'verified' ? 'completed' : 'incomplete',
+      verification.status === 'verified' ? 'OK' : `FIX_VERIFICATION_${verification.status.toUpperCase()}`,
+      verification.status === 'verified' ? [] : [`复跑整改验证未通过（${verification.status}）`]);
   }
 
   // fix revert

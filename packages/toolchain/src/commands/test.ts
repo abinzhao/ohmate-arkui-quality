@@ -17,6 +17,8 @@ export interface TestPlan {
   schemaVersion: 1; projectRoot: string; selection: TestSelection; identity: string;
   inputs: FileIdentity[]; steps: (ProcessCommand & { label: string })[]; toolchain: ToolchainSnapshot;
   artifacts: { result: string; coverage: string; html: string };
+  modulePath?: string; sourceFiles?: { file: string; hash: string }[];
+  caseSources?: { suite: string; name: string; file: string }[];
   gaps: string[];
 }
 export interface TestCase { file?: string; suite?: string; name: string; status: 'passed' | 'failed' | 'skipped'; message?: string; }
@@ -41,20 +43,22 @@ export function parseTestCases(text: string): { cases: TestCase[]; parsed: boole
   if (!trimmed) return { cases: [], parsed: false };
   if (/^class=/m.test(trimmed)) {
     const cases: TestCase[] = [];
-    let suite = '', name = '', incomplete = false;
+    let suite = '', name = '', message = '', incomplete = false;
     for (const line of trimmed.split(/\r?\n/)) {
       if (line.startsWith('class=')) {
         if (name) incomplete = true;
-        suite = line.slice(6).trim(); name = '';
+        suite = line.slice(6).trim(); name = ''; message = '';
       } else if (line.startsWith('test=')) {
         if (name) incomplete = true;
-        name = line.slice(5).trim();
+        name = line.slice(5).trim(); message = '';
+      } else if (name && line.startsWith(`Error in ${name},`)) {
+        message = line.slice(0, 1200);
       } else if (line.startsWith('result=')) {
         const result = line.slice(7).trim();
         if (!suite || !name || !/^(Success|Pass(?:ed)?|Fail(?:ed|ure)?|Error|Ignore(?:d)?|Skip(?:ped)?)$/i.test(result)) {
           incomplete = true; continue;
         }
-        cases.push({ suite, name, status: statusOf(result) }); name = '';
+        cases.push({ suite, name, status: statusOf(result), ...(message ? { message } : {}) }); name = '';
       }
     }
     const summary = /Tests run:\s*(\d+),\s*Failure:\s*(\d+),\s*Error:\s*(\d+),\s*Pass:\s*(\d+),\s*Ignore:\s*(\d+)/.exec(trimmed);
@@ -92,7 +96,13 @@ async function testSources(root: string, module: string): Promise<{ file: string
   const result: { file: string; hash: string }[] = [];
   const walk = async (relative: string) => {
     if (result.length >= 500) return;
-    const absolute = path.join(root, relative);
+    const base = await fs.realpath(root), absolute = path.resolve(base, relative);
+    if (!absolute.startsWith(base + path.sep)) throw Error('TEST_PATH');
+    let current = base;
+    for (const part of path.relative(base, absolute).split(path.sep)) {
+      current = path.join(current, part); const stat = await fs.lstat(current).catch(e => { if (e.code === 'ENOENT') return undefined; throw e; });
+      if (stat?.isSymbolicLink()) throw Error('TEST_PATH');
+    }
     let entries;
     try { entries = await fs.readdir(absolute, { withFileTypes: true }); } catch { return; }
     for (const entry of entries) {
@@ -107,22 +117,32 @@ async function testSources(root: string, module: string): Promise<{ file: string
       }
     }
   };
-  await walk(`${module}/src/test`);
-  await walk(`${module}/src/ohosTest`);
+  await walk(path.posix.join(module, 'src/test'));
+  await walk(path.posix.join(module, 'src/ohosTest'));
   return result;
 }
 
+export const TEST_SCOPE_PATTERN = '^[A-Za-z0-9_.-]+(?:#[A-Za-z0-9_.-]+)?(?:,[A-Za-z0-9_.-]+(?:#[A-Za-z0-9_.-]+)?){0,31}$';
+const testScope = new RegExp(TEST_SCOPE_PATTERN);
+/** Official suite or suite#method list; fixed argument array, no shell fragments. */
+export function validTestScope(value: string): boolean {
+  return typeof value === 'string' && value.length > 0 && value.length <= 200 && testScope.test(value);
+}
 export async function prepareTest(resolver: ToolchainResolver, snapshot: ToolchainSnapshot, root: string,
   selection: TestSelection): Promise<TestPlan> {
   if (!['local', 'instrument'].includes(selection.type) || typeof selection.coverage !== 'boolean' ||
     !selection.module || !/^[A-Za-z0-9_.-]{1,128}$/.test(selection.module) ||
-    selection.scope && !/^[A-Za-z0-9_.#-]{1,200}$/.test(selection.scope) ||
+    selection.scope && !validTestScope(selection.scope) ||
     selection.asan && selection.type !== 'instrument') throw Error('TEST_ARGUMENT');
   if (!snapshot.tools.node || !snapshot.tools.hvigor || !snapshot.tools.java || !snapshot.sdk)
     throw Error('TOOLCHAIN_INCOMPLETE');
   const projectRoot = await fs.realpath(root), inputs: FileIdentity[] = [];
   const read = async (relative: string) => {
-    const file = path.join(projectRoot, relative), stat = await fs.lstat(file);
+    const file = path.resolve(projectRoot, relative);
+    if (!file.startsWith(projectRoot + path.sep)) throw Error('TEST_PATH');
+    let ancestor = projectRoot;
+    for (const part of path.relative(projectRoot, file).split(path.sep)) { ancestor = path.join(ancestor, part); if ((await fs.lstat(ancestor)).isSymbolicLink()) throw Error('TEST_PATH'); }
+    const stat = await fs.lstat(file);
     if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 1024 * 1024) throw Error('PROJECT_FILE');
     const identity = await fileIdentity(file);
     if (!identity.realPath.startsWith(projectRoot + path.sep)) throw Error('PROJECT_PATH');
@@ -138,6 +158,9 @@ export async function prepareTest(resolver: ToolchainResolver, snapshot: Toolcha
     throw Error('TEST_SELECTION');
   for (const file of ['build-profile.json5', 'oh-package.json5', 'hvigorfile.ts', 'src/main/module.json5'])
     await read(path.relative(projectRoot, path.resolve(projectRoot, module.srcPath, file)));
+  const modulePath = path.relative(projectRoot, path.resolve(projectRoot, module.srcPath)).split(path.sep).join('/');
+  const sourceFiles = await testSources(projectRoot, modulePath);
+  for (const source of sourceFiles) await read(source.file);
   const gaps: string[] = [];
   const testDir = selection.type === 'local' ? `${module.srcPath}/src/test` : `${module.srcPath}/src/ohosTest`;
   if (!await fs.stat(path.join(projectRoot, testDir)).then(stat => stat.isDirectory(), () => false))
@@ -158,7 +181,7 @@ export async function prepareTest(resolver: ToolchainResolver, snapshot: Toolcha
     html: `${base}/outputs/${selection.type === 'local' ? 'test' : 'ohosTest'}/reports/index.html`
   };
   return { schemaVersion: 1, projectRoot, selection: structuredClone(selection), inputs, steps: [step], toolchain: snapshot,
-    artifacts, gaps, identity: stableHash({ projectRoot, selection, inputs, steps: [step], toolchain: snapshot.identity }) };
+    artifacts, gaps, modulePath, sourceFiles, identity: stableHash({ projectRoot, selection, inputs, steps: [step], toolchain: snapshot.identity }) };
 }
 
 export async function verifyTest(resolver: ToolchainResolver, plan: TestPlan): Promise<void> {
@@ -198,10 +221,16 @@ export async function parseTestArtifacts(plan: TestPlan, status: string, exitCod
       else gaps.push(`覆盖率报告不是 Istanbul 结构，未写入 quallens.tests/1：${plan.artifacts.coverage}`);
     } catch { gaps.push(`覆盖率 JSON 无法解析：${plan.artifacts.coverage}`); }
   } else if (plan.selection.coverage) gaps.push(`未找到覆盖率报告 ${plan.artifacts.coverage}`);
-  const sources = await testSources(plan.projectRoot, plan.selection.module);
+  const sources = plan.sourceFiles ?? await testSources(plan.projectRoot, plan.modulePath ?? plan.selection.module);
+  for (const source of sources) if (contentHash(await fs.readFile(path.join(plan.projectRoot, source.file), 'utf8')) !== source.hash) gaps.push(`${source.file}：测试源码在执行期间变化，身份未绑定`);
   const fallback = sources.length === 1 ? sources[0].file : undefined;
-  const cases = parsed.cases.map(item => item.file || !fallback ? item : { ...item, file: fallback });
-  if (parsed.cases.some(item => !item.file) && sources.length > 1)
+  const cases = parsed.cases.map(item => {
+    if (item.file) return item;
+    const bindings = (plan.caseSources ?? []).filter(c => c.suite === item.suite && c.name === item.name && sources.some(s => s.file === c.file));
+    const file = bindings.length === 1 ? bindings[0].file : fallback;
+    return file ? { ...item, file } : item;
+  });
+  if (cases.some(item => !item.file) && sources.length > 1)
     gaps.push('测试结果未包含文件路径，且模块存在多个测试文件；用例无法唯一绑定源码身份');
   return {
     schema: 'quallens.tests/1', generatedAt: new Date().toISOString(),

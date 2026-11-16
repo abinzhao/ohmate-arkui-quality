@@ -97,6 +97,16 @@ public class HostToolsCheck {
                 event == MouseEvent.MOUSE_PRESSED ? MouseEvent.BUTTON1_DOWN_MASK : 0, point.x, point.y, 1, false, MouseEvent.BUTTON1));
     }
     private static void click(String name) throws Exception {
+        if (!ui(() -> root().isShowing())) {
+            ui(() -> {
+                window.show(null); window.activate(null, true);
+                var contents = window.getContentManager();
+                if (contents.getContentCount() > 0) contents.setSelectedContent(contents.getContent(0), true);
+                return null;
+            });
+            await("reactivated workbench for " + name, () -> root().isShowing());
+        }
+        await("visible control " + name, () -> named(root(), name, true) != null);
         ui(() -> {
             var target = named(root(), name, true);
             if (target == null) {
@@ -491,6 +501,13 @@ public class HostToolsCheck {
     }
     /** Displayed modal checks exercise scrolling and the actual transactional save, without a provider call. */
     private static void memoryModelUi() throws Exception {
+        var controllerForModels = ui(() -> field(root(), "controller"));
+        var serviceForModels = ui(() -> field(controllerForModels, "service"));
+        var loadedModels = ((CompletableFuture<?>) serviceForModels.getClass().getMethod("refreshPreferences").invoke(serviceForModels)).get(20, TimeUnit.SECONDS);
+        var modelOptionsClass = loadedModels.getClass();
+        var originalModels = modelOptionsClass.getMethod("detached").invoke(loadedModels);
+        int originalModelCount = ((java.util.List<?>) modelOptionsClass.getMethod("getModels").invoke(originalModels)).size();
+        try {
         settings();
         ui(() -> { ((JTabbedPane) named(root(), "quallens.settings-tabs", true)).setSelectedIndex(2); return null; });
         await("memory sources loaded", () -> {
@@ -621,6 +638,15 @@ public class HostToolsCheck {
         }), "model dialog commits the actual validated model and context window");
         screenshot("model-catalog");
         passed.add("memory/models: convention provenance, source search, candidate page, shared provider dropdown, cancel preserves config, wheel scrolling, single modal probe, saved model capabilities");
+        } finally {
+            var currentModels = ((CompletableFuture<?>) serviceForModels.getClass().getMethod("refreshPreferences").invoke(serviceForModels)).get(20, TimeUnit.SECONDS);
+            modelOptionsClass.getMethod("setRevision", long.class).invoke(originalModels, modelOptionsClass.getMethod("getRevision").invoke(currentModels));
+            modelOptionsClass.getMethod("setShared", com.google.gson.JsonObject.class).invoke(originalModels, modelOptionsClass.getMethod("getShared").invoke(currentModels));
+            ((CompletableFuture<?>) serviceForModels.getClass().getMethod("updatePreferences", modelOptionsClass).invoke(serviceForModels, originalModels)).get(20, TimeUnit.SECONDS);
+            var restoredModels = ((CompletableFuture<?>) serviceForModels.getClass().getMethod("refreshPreferences").invoke(serviceForModels)).get(20, TimeUnit.SECONDS);
+            check(((java.util.List<?>) modelOptionsClass.getMethod("getModels").invoke(restoredModels)).size() == originalModelCount,
+                "model UI fixture restores its baseline count after each round");
+        }
     }
     private static void screenshot(String name) throws Exception {
         screenshot(root(), name);
@@ -907,6 +933,7 @@ public class HostToolsCheck {
         }
     }
     private static void verify(String[] args) throws Exception {
+        passed.clear();
         outputPath = Path.of(args[0]);
         awaitApplication();
         Path config = Path.of(args[1]).toRealPath(), projectPath = Path.of(args[2]).toRealPath();
@@ -1230,11 +1257,20 @@ public class HostToolsCheck {
         check(ui(() -> named(root(), "quallens.appgallery-include-development", true) != null &&
             named(root(), "quallens.appgallery-materials", true) != null), "project-aware review form is visible");
         screenshot("appgallery-form");
+        var previousReviewTask = ui(() -> state.getClass().getMethod("getSelectedTask").invoke(state));
         click("quallens.appgallery-start");
         check(ui(() -> Set.of("appgallery-running", "appgallery-result").contains(
             root().getClass().getMethod("getPage").invoke(root()))), "review stays in its task pages");
-        awaitFor("review result", 180, () -> named(root(), "quallens.appgallery-summary", true) != null &&
-            ((JTextArea) named(root(), "quallens.appgallery-summary", true)).getText().contains("AI"));
+        awaitFor("review result", 180, () -> {
+            try {
+            var task = state.getClass().getMethod("getSelectedTask").invoke(state);
+            return task != null && task != previousReviewTask && task.getClass().getMethod("getResult").invoke(task) != null &&
+                !Set.of("queued", "running").contains(status(task)) &&
+                "appgallery-result".equals(root().getClass().getMethod("getPage").invoke(root())) &&
+                named(root(), "quallens.appgallery-summary", true) != null &&
+            ((JTextArea) named(root(), "quallens.appgallery-summary", true)).getText().contains("AI");
+            } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
+        });
         var reviewTask = ui(() -> state.getClass().getMethod("getSelectedTask").invoke(state));
         var reviewRun = ui(() -> (com.google.gson.JsonObject) reviewTask.getClass().getMethod("getResult").invoke(reviewTask));
         check(reviewRun != null && reviewRun.get("taskType").getAsString().equals("appgallery"), "actual review task");
@@ -1245,12 +1281,12 @@ public class HostToolsCheck {
         check(reviewRun.getAsJsonArray("missing").size() > 0 &&
             (scanGaps == 0 ? status(reviewTask).equals("completed") : status(reviewTask).equals("incomplete")),
             "manual evidence is separate from scan completeness");
+        awaitFor("new review scroll reset", 15, () -> {
+            var summary = (JTextArea) named(root(), "quallens.appgallery-summary", true);
+            return summary != null && summary.getVisibleRect().height > 0;
+        });
         check(ui(() -> ((JTextArea) named(root(), "quallens.appgallery-summary", true)).getVisibleRect().height > 0),
             "new review shows the summary before the long manual checklist");
-        check(ui(() -> {
-            var scroll = (JScrollPane) named(root(), "quallens.appgallery-findings-scroll", true);
-            return scroll != null && scroll.getPreferredSize().height <= com.intellij.util.ui.JBUI.scale(320);
-        }), "review list uses a bounded scroll viewport");
         screenshot("appgallery-result-overview");
         var results = reviewRun.getAsJsonObject("data").getAsJsonObject("results");
         check(results != null, "current plugin publishes project-based result categories");
@@ -1273,7 +1309,26 @@ public class HostToolsCheck {
             }
         }
         check(total == reviewRun.getAsJsonObject("data").getAsJsonArray("checks").size(), "all triggered checks are classified");
+        check(ui(() -> ((JComboBox<?>) named(root(), "quallens.appgallery-category", false)).getSelectedIndex() == 0 &&
+            ((JComboBox<?>) named(root(), "quallens.appgallery-dimension", false)).getSelectedIndex() == 0 &&
+            ((JComboBox<?>) named(root(), "quallens.appgallery-detector", false)).getSelectedIndex() == 0 &&
+            ((JTextField) named(root(), "quallens.appgallery-search", false)).getText().isEmpty()),
+            "new report clears stale filters while same-report refresh preserves filters");
         click("quallens.appgallery-tab-" + firstTab);
+        ui(() -> {
+            var any = (JScrollPane) named(root(), "quallens.appgallery-findings-scroll", false);
+            var shown = (JScrollPane) named(root(), "quallens.appgallery-findings-scroll", true);
+            var selectedTab = (AbstractButton) named(root(), "quallens.appgallery-tab-" + firstTab, true);
+            Files.writeString(outputPath.resolve("review-viewport.txt"), "group=" + firstGroup + " total=" + firstTotal +
+                " selected=" + (selectedTab != null && selectedTab.isSelected()) + " showing=" + (shown != null) +
+                " height=" + (any == null ? -1 : any.getPreferredSize().height) + " limit=" + com.intellij.util.ui.JBUI.scale(320));
+            return null;
+        });
+        awaitFor("selected review group viewport", 15, () -> named(root(), "quallens.appgallery-findings-scroll", true) != null);
+        check(ui(() -> {
+            var scroll = (JScrollPane) named(root(), "quallens.appgallery-findings-scroll", true);
+            return scroll != null && scroll.getPreferredSize().height <= com.intellij.util.ui.JBUI.scale(320);
+        }), "review list uses a bounded scroll viewport");
         ui(() -> {
             var list = (JList<?>) named(root(), "quallens.appgallery-findings", true);
             check(list.getModel().getSize() == Math.min(12, firstTotal), "initial review uses a scrollable batch");
@@ -1288,7 +1343,8 @@ public class HostToolsCheck {
             check(ui(() -> ((JList<?>) named(root(), "quallens.appgallery-findings", true)).getModel().getSize()) ==
                 Math.min(32, firstTotal), "scrolling to the list end loads the next batch");
         }
-        click("quallens.appgallery-filters");
+        if (!ui(() -> named(root(), "quallens.appgallery-category", true) != null)) click("quallens.appgallery-filters");
+        await("review filters visible", () -> named(root(), "quallens.appgallery-category", true) != null);
         ui(() -> {
             var category = (JComboBox<?>) named(root(), "quallens.appgallery-category", true);
             category.setSelectedIndex(2);
@@ -1343,7 +1399,10 @@ public class HostToolsCheck {
             var target = outputPath.resolve("review." + format);
             service.getClass().getMethod("exportResult", com.google.gson.JsonObject.class, Path.class, String.class)
                 .invoke(service, reviewRun.deepCopy(), target, format);
-            awaitFor("review export " + format, 120, () -> Files.isRegularFile(target));
+            awaitFor("review export " + format, 120, () -> {
+                try { return Files.isRegularFile(target) && Files.size(target) > 100; }
+                catch (java.io.IOException error) { return false; }
+            });
             check(Files.size(target) > 100, "nonempty review export " + format);
         }
         var markdown = Files.readString(outputPath.resolve("review.md"));

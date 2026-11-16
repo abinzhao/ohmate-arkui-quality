@@ -752,16 +752,16 @@ test('architecture review detects render-time IO, cross-layer imports and cycles
 
 test('web security review detects cleartext, mixed content, JSBridge and debugging switches', async () => {
   const files = [
-    snapshot('entry/src/main/ets/pages/Web.ets', `@Entry @ComponentV2 struct Page {
-      controller: WebviewController = new WebviewController();
+    snapshot('entry/src/main/ets/pages/Web.ets', `import { webview } from '@kit.ArkWeb'; @Entry @ComponentV2 struct Page {
+      controller: webview.WebviewController = new webview.WebviewController();
       build() { Column() { Web({ src: 'http://example.com', controller: this.controller })
         .mixedMode(MixedMode.All).fileAccess(true)
         .javaScriptProxy({ object: {}, name: 'bridge', methodList: [], controller: this.controller })
-        .onPageEnd(() => { this.controller.setWebDebuggingAccess(true); }) } }
+        .onPageEnd(() => { webview.WebviewController.setWebDebuggingAccess(true); }) } }
     }`),
-    snapshot('entry/src/main/ets/pages/Bridge.ets', `@Entry @ComponentV2 struct Bridge {
-      controller: WebviewController = new WebviewController();
-      aboutToAppear() { this.controller.registerJavaScriptProxy({ object: {}, name: 'bridge', methodList: [] }); }
+    snapshot('entry/src/main/ets/pages/Bridge.ets', `import { webview } from '@kit.ArkWeb'; @Entry @ComponentV2 struct Bridge {
+      controller: webview.WebviewController = new webview.WebviewController();
+      aboutToAppear() { this.controller.registerJavaScriptProxy({}, 'bridge', []); }
       build() { Column() { Web({ src: 'https://example.com', controller: this.controller }) } }
     }`)
   ];

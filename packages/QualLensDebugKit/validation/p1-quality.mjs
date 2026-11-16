@@ -1,0 +1,133 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import * as core from '../../core/src/index.ts';
+import { contentHash } from '../../contracts/src/index.ts';
+import { trendCommand } from '../../cli/src/trend.ts';
+const snapshot = (file, text) => ({ file, text, revision: 'p1-regression', contentHash: contentHash(text) });
+const base = 'entry/src/main/ets/';
+const web = text => core.analyzeGovernance({ operation: 'web-security', files: [snapshot(base + 'Page.ets', text)] });
+const rules = run => run.findings.map(f => f.ruleId);
+test('unrelated same-name APIs and shadowed Web components are not Web findings', async () => {
+  const r = await web(`class Helper { loadUrl(url: string) {} setWebDebuggingAccess(v: boolean) {} }
+    const helper = new Helper(); helper.loadUrl('http://example.com'); helper.setWebDebuggingAccess(true);`);
+  assert.deepEqual(rules(r), []);
+});
+test('SDK controller identity and actual Web chains are checked', async () => {
+  const r = await web(`import { webview } from '@kit.ArkWeb';
+    @ComponentV2 struct Page { controller: webview.WebviewController = new webview.WebviewController();
+      build() { Web({ src: 'https://example.com', controller: this.controller }).mixedMode(MixedMode.All).fileAccess(true) }
+      enable() { webview.WebviewController.setWebDebuggingAccess(true); this.controller.loadUrl('http://example.com'); } }`);
+  assert.ok(rules(r).includes('WEB-CLEARTEXT-URL')); assert.ok(rules(r).includes('WEB-MIXED-MODE'));
+  assert.ok(rules(r).includes('WEB-DEBUGGING'));
+  assert.equal(r.sections.find(s => s.title === 'Web 配置').rows[0][4], '开启');
+});
+test('a comment or another controller deletion cannot hide an unpaired registration', async () => {
+  const r = await web(`import { webview } from '@kit.ArkWeb';
+    class Page { first = new webview.WebviewController(); second = new webview.WebviewController();
+      setup() { this.first.registerJavaScriptProxy({}, 'bridge', []); /* this.first.deleteJavaScriptRegister('bridge'); */ }
+      close() { this.second.deleteJavaScriptRegister('bridge'); } }`);
+  assert.ok(rules(r).includes('WEB-JS-BRIDGE-DELETE-MISSING'));
+});
+test('same-controller AST deletion pairs registration; unknown switches are not shown as disabled', async () => {
+  const r = await web(`import { webview } from '@kit.ArkWeb';
+    @ComponentV2 struct Page { controller = new webview.WebviewController();
+      setup() { this.controller.registerJavaScriptProxy({}, 'bridge', []); }
+      close() { this.controller.deleteJavaScriptRegister('bridge'); }
+      build() { Web({ src: 'https://example.com', controller: this.controller }).fileAccess(this.enabled) } }`);
+  assert.ok(!rules(r).includes('WEB-JS-BRIDGE-DELETE-MISSING'));
+  const row = r.sections.find(s => s.title === 'Web 配置').rows[0];
+  assert.equal(row[2], '未知'); assert.equal(row[4], '未知');
+});
+function run(id, overrides = {}) { return { schemaVersion: '1.0', runId: id, projectId: contentHash('project'),
+  taskType: 'scan', producer: 'core@test', inputHash: contentHash(id), scope: [base + 'Page.ets'],
+  environment: { coreVersion: '1', rulesVersion: '1', targetApi: 26, product: 'default' },
+  startedAt: '2026-11-15T00:00:00Z', finishedAt: '2026-11-15T00:00:01Z', status: 'completed',
+  findings: [], evidence: [], errors: [], missing: [], ...overrides }; }
+test('quality gate and JUnit distinguish failures, incomplete and cancellation', () => {
+  assert.equal(typeof core.qualityGate, 'function'); assert.equal(typeof core.qualityJunit, 'function');
+  const incomplete = run('gap', { status: 'incomplete', missing: ['SDK unavailable'] });
+  assert.equal(core.qualityGate(incomplete).exitCode, 2);
+  assert.match(core.qualityJunit(incomplete), /skipped="1"/); assert.doesNotMatch(core.qualityJunit(incomplete), /<failure/);
+  const failed = run('failed', { status: 'failed', errors: ['parse error'] });
+  assert.equal(core.qualityGate(failed).exitCode, 1); assert.match(core.qualityJunit(failed), /<failure/);
+  assert.equal(core.qualityGate(run('ok')).exitCode, 0);
+  assert.equal(core.qualityGate(run('cancel', { status: 'cancelled' })).exitCode, 130);
+});
+test('scope or rule changes and incomplete scans never count as fixes', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-trend-p1-'));
+  const folder = path.join(root, '.quallens/runs'); await fs.mkdir(folder, { recursive: true });
+  const finding = { id: 'one', ruleId: 'RULE', severity: 'medium', file: base + 'Page.ets', range: { start: 1, end: 2 } };
+  const reports = [run('a', { findings: [finding] }), run('b', { scope: [base + 'Other.ets'] }),
+    run('c', { status: 'incomplete' }), run('d', { environment: { coreVersion: '1', rulesVersion: '2', targetApi: 26, product: 'default' } })];
+  try {
+    for (let i=0;i<reports.length;i++) { const f=path.join(folder, `${i}.json`); await fs.writeFile(f, JSON.stringify({ ...reports[i], projectId: contentHash(root) })); await fs.utimes(f, i+1, i+1); }
+    const result = await trendCommand(root, 10);
+    assert.equal(result.data.fixes.fixed, 0); assert.equal(result.data.fixes.fixRate, null);
+    assert.equal(result.data.comparisons.comparable, 0);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+import { validationEvidence } from '../../../scripts/validation-evidence.mjs';
+test('default validation evidence never writes formal records and publishing needs explicit opt-in', async () => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-evidence-p1-')));
+  try {
+    const dir = await validationEvidence(root, 'regression', []);
+    assert.ok(dir.startsWith(path.join(root, 'build/validation-evidence')));
+    await assert.rejects(() => fs.access(path.join(root, 'packages/QualLensDebugKit/validation/evidence/host-acceptance.json')));
+    await assert.rejects(() => validationEvidence(root, 'regression', ['--evidence-output', 'packages/QualLensDebugKit/validation/evidence']), /REQUIRES_PUBLISH/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+test('migration does not call separate V1/V2 components mixed or count shadowed state APIs', async () => {
+  const r = await core.analyzeGovernance({ operation: 'migration', files: [snapshot(base + 'MixedFile.ets', `
+    @Component struct Legacy { @State n: number = 0; build() { Text(String(this.n)) } }
+    @ComponentV2 struct Modern { @Local n: number = 0; build() { Text(String(this.n)) } }
+    class AppStorage { static get() { return 1; } } AppStorage.get();
+  `)] });
+  assert.ok(!rules(r).includes('MIGRATION-MIXED-V1-V2'));
+  assert.ok(!rules(r).includes('MIGRATION-V1-APP-STATE'));
+});
+test('architecture does not treat a local AppStorage declaration as platform state', async () => {
+  const r = await core.analyzeGovernance({ operation: 'architecture', files: [snapshot(base + 'pages/Page.ets', `
+    class AppStorage { get() { return 1; } } export const a = new AppStorage();
+  `)] });
+  assert.ok(!rules(r).includes('ARCH-APP-STORAGE'));
+});
+test('binding a custom controller to Web does not prove SDK API identity or MixedMode values', async () => {
+  const r = await web(`class Helper { loadUrl(url: string) {} }
+    const Custom = { All: 0 };
+    @ComponentV2 struct Page { controller = new Helper();
+      build() { Web({ src: 'https://example.com', controller: this.controller }).mixedMode(Custom.All) }
+      go() { this.controller.loadUrl('http://example.com'); } }`);
+  assert.ok(!rules(r).includes('WEB-CLEARTEXT-URL'));
+  assert.ok(!rules(r).includes('WEB-MIXED-MODE'));
+});
+test('test source binding uses real Hypium calls, suite context and full file identity', async () => {
+  assert.equal(typeof core.testSourceBindings, 'function');
+  const files = [snapshot('entry/src/ohosTest/ets/test/A.test.ets', `import { describe, it } from '@ohos/hypium';
+    export default function a() { describe('A', () => { it('one', 0, () => {}); }); }`),
+    snapshot('entry/src/ohosTest/ets/test/B.test.ets', `import { describe, it } from '@ohos/hypium';
+    export default function b() { describe('B', () => { it('one', 0, () => {}); }); }`)];
+  const result = await core.testSourceBindings(files);
+  assert.deepEqual(result.cases.map(c=>[c.suite,c.name,c.file]), [['A','one',files[0].file],['B','one',files[1].file]]);
+});
+import { validationHostLease } from '../../../scripts/validation-evidence.mjs';
+test('isolated host validations cannot race the shared project configuration', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-host-lease-'));
+  try {
+    const release = await validationHostLease(root);
+    await assert.rejects(() => validationHostLease(root), /HOST_VALIDATION_BUSY/);
+    await release(); const next = await validationHostLease(root); await next();
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+test('scan phase durations are real nonnegative measurements and account for the full scan', async () => {
+  const file = snapshot(base + 'Simple.ets', '@ComponentV2 struct Simple { build() { Text("hello") } }');
+  const run = await core.scan({ projectRoot: process.cwd(), files: [file], targetApi: 26, scanScope: 'current-file' });
+  const timings = run.data.timings;
+  assert.ok(timings && timings.totalMs > 0);
+  for (const key of ['inputAndParserMs','parseMs','sdkMs','deprecationsMs','projectAndIdentityMs','analysisMs','otherMs']) assert.ok(Number.isFinite(timings[key]) && timings[key] >= 0);
+  const sum = Object.entries(timings).filter(([key]) => key !== 'totalMs').reduce((n,[,value])=>n+value,0);
+  assert.ok(Math.abs(sum - timings.totalMs) < 1);
+});

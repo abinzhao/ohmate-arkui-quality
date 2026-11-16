@@ -1,66 +1,36 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-
-const root = path.resolve(import.meta.dirname, '..');
-const cli = path.join(root, 'build/node/quallens.mjs');
-const project = path.join(root, 'packages/QualLensDebugKit');
-const iterationsArg = process.argv.indexOf('--iterations');
-const iterations = iterationsArg >= 0 ? Number(process.argv[iterationsArg + 1]) : 10;
-const output = path.join(root, 'docs/performance-soak.json');
-
-if (!Number.isInteger(iterations) || iterations < 1 || iterations > 100) {
-  console.error('--iterations 必须是 1–100 的整数');
-  process.exit(1);
+import { createHash } from 'node:crypto';
+const root=path.resolve(import.meta.dirname,'..'),cli=path.join(root,'build/node/quallens.mjs'),project=path.join(root,'packages/QualLensDebugKit');
+const at=process.argv.indexOf('--iterations'),iterations=at>=0?Number(process.argv[at+1]):10;
+const outAt=process.argv.indexOf('--output'),output=path.resolve(root,outAt>=0?process.argv[outAt+1]:'build/performance-cli-soak.json');
+if(!Number.isInteger(iterations)||iterations<1||iterations>100)throw Error('SOAK_ITERATIONS');
+if(!fs.existsSync(cli))throw Error('SOAK_CLI_MISSING');
+const source='entry/src/main/ets/pages/Index.ets',sourceFile=path.join(project,source),hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+const identity={cli:hash(fs.readFileSync(cli)),source:hash(fs.readFileSync(sourceFile))};
+const knowledge=path.join(project,'.quallens/agent/knowledge'),before=new Map();
+if(fs.existsSync(knowledge))for(const name of fs.readdirSync(knowledge))if(/^run-[\w.-]+\.json$/.test(name)){
+ const f=path.join(knowledge,name),stat=fs.lstatSync(f);if(!stat.isFile()||stat.isSymbolicLink()||stat.size>128*1024)throw Error('SOAK_KNOWLEDGE');before.set(name,fs.readFileSync(f));
 }
-if (!fs.existsSync(cli)) {
-  console.error('缺少 build/node/quallens.mjs；先运行 pnpm build:node。');
-  process.exit(1);
-}
-
-const runs = [];
-for (let index = 0; index < iterations; index += 1) {
-  const startedAt = Date.now();
-  const result = spawnSync('/usr/bin/time', ['-l', process.execPath, cli, 'scan', '--project', project, '--format', 'json'], {
-    cwd: root,
-    encoding: 'utf8',
-    env: { ...process.env, DEVECO_HOME: process.env.DEVECO_HOME ?? '/Applications/DevEco-Studio.app/Contents' },
-    maxBuffer: 256 * 1024 * 1024,
-  });
-  const durationMs = Date.now() - startedAt;
-  const rssMatch = /(\d+)\s+maximum resident set size/.exec(result.stderr ?? '');
-  let report;
-  try { report = JSON.parse(result.stdout); } catch { report = null; }
-  runs.push({
-    iteration: index + 1,
-    exitCode: result.status ?? 1,
-    durationMs,
-    maxRssMb: rssMatch ? Math.round(Number(rssMatch[1]) / 1024 / 1024) : null,
-    status: report?.status ?? 'unknown',
-    findings: (report?.findings ?? []).length,
-  });
-  process.stdout.write(`run ${index + 1}/${iterations}: exit=${runs.at(-1).exitCode} ${durationMs}ms rss=${runs.at(-1).maxRssMb}MB\n`);
-}
-
-const failures = runs.filter(run => run.exitCode !== 0 && run.exitCode !== 2);
-const firstRss = runs[0]?.maxRssMb;
-const lastRss = runs.at(-1)?.maxRssMb;
-const growth = firstRss && lastRss ? (lastRss - firstRss) / firstRss : null;
-const summary = {
-  schemaVersion: 'quallens.large-soak/1',
-  generatedAt: new Date().toISOString(),
-  iterations,
-  runs,
-  maxRssMb: Math.max(...runs.map(run => run.maxRssMb ?? 0)),
-  rssGrowth: growth,
-  failures: failures.length,
-};
-fs.mkdirSync(path.dirname(output), { recursive: true });
-fs.writeFileSync(output, JSON.stringify(summary, null, 2) + '\n');
-console.log('\n=== 大型工程稳定性冒烟 ===');
-console.log(JSON.stringify({ iterations, failures: failures.length, rssGrowth: growth, maxRssMb: summary.maxRssMb }, null, 2));
-if (failures.length || (growth !== null && growth > 0.5)) {
-  console.error('稳定性检查失败：存在非 0/2 退出码，或 RSS 增长超过 50%。');
-  process.exit(1);
-}
-console.log('稳定性冒烟通过；该结果不是 2 小时长时压测。');
+const runs=[];
+try{
+ for(let i=0;i<iterations;i++){
+  const began=performance.now(),r=spawnSync('/usr/bin/time',['-l',process.execPath,cli,'scan','--project',project,'--format','json'],{
+   cwd:root,encoding:'utf8',env:{...process.env,QUALLENS_MEMORY_EXTRACTION:'off'},maxBuffer:8*1024*1024,timeout:120000});
+  let value;try{value=JSON.parse(r.stdout);}catch{throw Error('SOAK_JSON');}
+  const report=value.data?.data??value.report??value.data;
+  if(![0,2].includes(r.status)||!['completed','incomplete'].includes(value.status)||!report?.runId)throw Error('SOAK_RUN_FAILED');
+  runs.push({iteration:i+1,exitCode:r.status,status:value.status,durationMs:performance.now()-began,
+    rssMb:Number(/(\d+)\s+maximum resident set size/.exec(r.stderr??'')?.[1]??0)/1048576,inputHash:report.inputHash,files:report.scope?.length,phases:report.data?.timings});
+  const learning=path.join(knowledge,`run-${report.runId}.json`);if(!before.has(path.basename(learning)))fs.rmSync(learning,{force:true});
+  if(i%10===9||i===iterations-1)console.log(`CLI soak ${i+1}/${iterations}: all bounded commands exited`);
+ }
+ if(hash(fs.readFileSync(cli))!==identity.cli||hash(fs.readFileSync(sourceFile))!==identity.source)throw Error('SOAK_INPUT_CHANGED');
+ const times=runs.map(r=>r.durationMs).toSorted((a,b)=>a-b);
+ const summary={schemaVersion:'quallens.cli-soak/2',generatedAt:new Date().toISOString(),iterations,identity,runs,
+   p50Ms:times[Math.ceil(times.length*.5)-1],p95Ms:times[Math.ceil(times.length*.95)-1],maxRssMb:Math.max(...runs.map(r=>r.rssMb)),
+   failures:0,status:'passed',boundary:'Each iteration is a new CLI process scanning the actual current product; OS caches can warm. This is not persistent-process memory growth or 2-hour IDE acceptance. Own derived learning records are removed; missing pre-existing learning files are restored.'};
+ fs.mkdirSync(path.dirname(output),{recursive:true});fs.writeFileSync(output,JSON.stringify(summary,null,2)+'\n');
+}catch(e){fs.mkdirSync(path.dirname(output),{recursive:true});fs.writeFileSync(output,JSON.stringify({status:'failed',iterations,completed:runs.length,runs,reason:e.message})+'\n');throw e;}
+finally{for(const[name,bytes]of before){const f=path.join(knowledge,name);if(!fs.existsSync(f))fs.writeFileSync(f,bytes,{flag:'wx'});}}

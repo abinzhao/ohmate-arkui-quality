@@ -47,13 +47,17 @@ function tap(value, scroll = false) {
   const n = locate(value, scroll);
   input(['click', String(Math.round((n.bounds[0] + n.bounds[2]) / 2)), String(Math.round((n.bounds[1] + n.bounds[3]) / 2))]);
 }
-function back() { input(['keyEvent', 'Back']); }
+function back() {
+  const n = read().find(n => n.id === 'quallens.page.back' && visible(n));
+  if (n) input(['click', String(Math.round((n.bounds[0]+n.bounds[2])/2)), String(Math.round((n.bounds[1]+n.bounds[3])/2))]);
+  else input(['keyEvent', 'Back']);
+}
 function top() {
   // Bounded content scroll; never targets another app or changes device settings.
   for (let i = 0; i < 3; i++) input(['swipe', String(Math.round(width * .8)), String(Math.round(height * .4)),
     String(Math.round(width * .8)), String(Math.round(height * .84)), '2000']);
 }
-const report = { schemaVersion: 1, createdAt: new Date().toISOString(), serial, bundle: 'io.quallens.quality.validation',
+const report = { schemaVersion: 1, createdAt: new Date().toISOString(), bundle: 'io.quallens.quality.validation',
   scope: 'Actual device/emulator UI navigation and bounded sample interactions; not full device/API20 or independent acceptance',
   steps: [] };
 function record(id) {

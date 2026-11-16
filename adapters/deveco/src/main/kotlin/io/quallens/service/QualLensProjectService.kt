@@ -979,7 +979,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
                     }
                     else -> result.toString()
                 }
-                java.nio.file.Files.writeString(target, content)
+                ReportOutput.write(target, content)
                 failedOrMessage("报告导出", "已导出 ${target.fileName}", false)
             } catch (e: Exception) { failedTask("报告导出", e.message ?: "导出失败") }
         } } catch (_: RejectedExecutionException) { failedTask("报告导出", "后台队列已满") }

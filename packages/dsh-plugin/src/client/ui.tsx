@@ -11,7 +11,7 @@ import { createElement, useState, type ReactNode } from 'react';
 export const ROOT = 'ql-root';
 
 /** A card: the panel's section body and the tool card's frame. */
-export function Card({ children, className }: { children: ReactNode; className?: string }): ReactNode {
+export function Card({ children, className }: { children?: ReactNode; className?: string }): ReactNode {
   return createElement('div', { className: `ql-card${className ? ` ${className}` : ''}` }, children);
 }
 
@@ -24,7 +24,7 @@ export function CardHead({ title, meta, children }: { title: ReactNode; meta?: R
 }
 
 /** A titled group inside a card. */
-export function Block({ title, children, aside }: { title?: ReactNode; children: ReactNode; aside?: ReactNode }): ReactNode {
+export function Block({ title, children, aside }: { title?: ReactNode; children?: ReactNode; aside?: ReactNode }): ReactNode {
   return createElement('div', { className: 'ql-block' },
     title === undefined ? null : createElement('div', { className: 'ql-block-hd' },
       createElement('span', null, title),
@@ -33,7 +33,7 @@ export function Block({ title, children, aside }: { title?: ReactNode; children:
 }
 
 /** One line with a leading mark, used for findings, issue groups and rows. */
-export function Line({ mark, children }: { mark?: ReactNode; children: ReactNode }): ReactNode {
+export function Line({ mark, children }: { mark?: ReactNode; children?: ReactNode }): ReactNode {
   return createElement('div', { className: 'ql-line' },
     mark === undefined ? null : mark,
     createElement('div', { className: 'ql-line-body' }, children));
@@ -54,7 +54,7 @@ export function StatusPill({ status, label }: { status: string; label: string })
 }
 
 /** A static chip. */
-export function Chip({ children, title }: { children: ReactNode; title?: string }): ReactNode {
+export function Chip({ children, title }: { children?: ReactNode; title?: string }): ReactNode {
   return createElement('span', { className: 'ql-chip', title }, children);
 }
 
@@ -161,6 +161,6 @@ export function Empty({ text }: { text: string }): ReactNode {
 }
 
 /** Small print: boundaries and hints. */
-export function Note({ children }: { children: ReactNode }): ReactNode {
+export function Note({ children }: { children?: ReactNode }): ReactNode {
   return createElement('div', { className: 'ql-note' }, children);
 }

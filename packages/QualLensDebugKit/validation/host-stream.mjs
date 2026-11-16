@@ -1,3 +1,4 @@
+import { validationEvidence, validationHostLease } from '../../../scripts/validation-evidence.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -8,6 +9,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 // Opt-in isolated host: local SSE model fixture, current plugin ZIP, one HarmonyOS project.
 if (!process.argv.includes('--live-host')) throw Error('Use --live-host with a built plugin and validationHostStream JAR');
 const root = path.resolve(import.meta.dirname, '../../..'), project = path.join(root, 'packages/QualLensDebugKit');
+const releaseHost = await validationHostLease(root);
+process.once('beforeExit', () => { void releaseHost().catch(error => { if (error.code !== 'ENOENT') console.error('HOST_LEASE_RELEASE'); }); });
 const studio = process.env.DEVECO_HOME || '/Applications/DevEco-Studio.app/Contents';
 const metadata = JSON.parse(await fs.readFile(path.join(studio, 'Resources/product-info.json')));
 const launch = metadata.launch.find(value => value.os === 'macOS');
@@ -19,7 +22,7 @@ const har = path.join(root, 'build/node/quallens-debug-kit.har');
 const cli = path.join(root, `dist/quallens-${version}/quallens-cli-${version}.tgz`);
 await fs.access(jar); await fs.access(plugin); await fs.access(har); await fs.access(cli);
 const hash = async file => createHash('sha256').update(await fs.readFile(file)).digest('hex');
-const evidence = path.join(root, 'packages/QualLensDebugKit/validation/evidence');
+const evidence = await validationEvidence(root, 'host-stream');
 const evidenceHost = path.join(evidence, 'host-ui');
 await fs.mkdir(evidenceHost, { recursive: true });
 const stage = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-stream-host-'));

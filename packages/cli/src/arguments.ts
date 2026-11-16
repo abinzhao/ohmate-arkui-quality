@@ -3,10 +3,11 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   project: { about: '读取 HarmonyOS 工程上下文（产品、模块、SDK），不执行扫描' },
   check: { about: '运行官方 DevEco CLI 静态检查（lint/arkts）', values: 'path check-mode' },
   'check compat': { about: '检查 API 兼容性并定位代码位置', values: 'source-version target-version' },
-  scan: { about: '扫描当前文件或整个工程', values: 'file product' },
+  scan: { about: '扫描当前文件或整个工程；--cache 复用未变文件，--batch 分批补扫大工程', values: 'file product batch', flags: 'cache' },
   'fix preview': { about: '预览安全本地修复计划，不写源码', values: 'file rule' },
   'fix apply': { about: '应用一条安全本地修复；--apply 需真实 TTY 批准', values: 'file rule', flags: 'apply' },
   'fix revert': { about: '撤销最近一次 CLI 修复；--apply 需真实 TTY 批准', values: 'file', flags: 'apply' },
+  'fix verify': { about: '复跑修复后源码，核对目标发现消失、无新增发现并绑定源码/计划 hash', values: 'file' },
   init: { about: '预览并应用质量接入；--apply 需真实 TTY 批准', values: 'action product kit-modules plan-hash', flags: 'apply' },
   ci: { about: '生成 CI 质量门禁结果', values: 'output product' },
   diagnose: { about: '统一诊断：静态、生命周期与依赖，可追加崩溃与深度分析', values: 'product changed input artifact artifact-input baseline', flags: 'compact' },
@@ -137,7 +138,7 @@ export function parseArguments(argv: string[]): Command {
   if (argv.length > 64 || argv.some(s => typeof s !== 'string' || s.includes('\0') || s.length > 32000))
     argument('参数超过限制');
   const options: Command['options'] = {}, words: string[] = [];
-  const knownFlags = new Set(['help', 'version', 'apply', 'events', 'no-model', 'ai', 'compact',
+  const knownFlags = new Set(['help', 'version', 'apply', 'events', 'no-model', 'ai', 'compact', 'cache',
     'capture', 'no-capture', 'launch', 'no-launch']);
   let positional = false;
   for (let i = 0; i < argv.length; i++) {

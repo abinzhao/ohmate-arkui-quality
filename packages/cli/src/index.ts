@@ -108,7 +108,10 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
     ...(o.path ? { path: String(o.path) } : {}), ...(o['check-mode'] ? { mode: String(o['check-mode']) } : {}) });
   if (command.name === 'check compat') return call('quality.devecoCompat', {
     sourceVersion: required(command, 'source-version'), targetVersion: required(command, 'target-version') });
-  if (command.name === 'scan') return call(o.file ? 'quality.scan' : 'quality.projectScan', o.file ? { path: o.file } : {});
+  if (command.name === 'scan') return call(o.file ? 'quality.scan' : 'quality.projectScan', o.file ? { path: o.file } : {
+    ...(o.cache === true ? { cache: true } : {}),
+    ...(o.batch !== undefined ? { batch: integer(command, 'batch', 1, 5000) } : {})
+  });
   if (command.name === 'ci') return ciCommand(command, host, io);
   if (command.name.startsWith('rules ')) return call('knowledge.rules', command.name === 'rules read' ?
     { id: command.args[0], ...(o.hash ? { sourceHash: o.hash } : {}) } :

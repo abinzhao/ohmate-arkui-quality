@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { QualityRun } from '@quallens/contracts';
+import { contentHash, stableHash, type QualityRun } from '@quallens/contracts';
 import { outcome, type CliResult } from './io.js';
 
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -9,7 +9,7 @@ function qualityRun(value: unknown): QualityRun | undefined {
   const report = (value as { report?: unknown } | null)?.report ?? value;
   const run = report as Partial<QualityRun> | undefined;
   return run && typeof run === 'object' && typeof run.runId === 'string' && typeof run.status === 'string' &&
-    Array.isArray(run.findings) ? run as QualityRun : undefined;
+    ['completed', 'incomplete', 'failed', 'cancelled'].includes(run.status) && Array.isArray(run.scope) && Array.isArray(run.missing) && Array.isArray(run.errors) && run.environment && Array.isArray(run.findings) ? run as QualityRun : undefined;
 }
 async function load(root: string, limit: number): Promise<{ entries: Entry[]; missing: string[] }> {
   const directory = path.join(root, '.quallens/runs'), missing: string[] = [];
@@ -27,7 +27,7 @@ async function load(root: string, limit: number): Promise<{ entries: Entry[]; mi
       if (!info.isFile() || info.size > MAX_BYTES) { missing.push(`${name}: 非普通文件或超出归档大小上限`); continue; }
       const value = JSON.parse(await fs.readFile(file, 'utf8')) as unknown;
       const run = qualityRun(value);
-      if (!run) { missing.push(`${name}: 不是可识别的 QualityRun 归档`); continue; }
+      if (!run || run.projectId !== contentHash(root)) { missing.push(`${name}: 不是可识别的 QualityRun 归档`); continue; }
       entries.push({ run, time: info.mtimeMs });
     } catch { missing.push(`${name}: 归档无法读取或已损坏`); }
   }
@@ -40,8 +40,17 @@ export async function trendCommand(root: string, limit: number): Promise<CliResu
   if (!entries.length) return outcome({ runs: 0, rules: [], fixes: null }, 'incomplete', 'TREND_EMPTY', missing);
   const rules = new Map<string, { ruleId: string; runs: number; hits: number; high: number; files: Set<string> }>();
   const statuses: Record<string, number> = {};
-  const history = new Map<string, boolean[]>();
-  for (const { run } of entries) {
+  let fixed = 0, recurred = 0, comparable = 0, skipped = 0;
+  const absent = new Set<string>();
+  let previous: { key: string; present: Set<string> } | undefined;
+  const comparisonKey = (run: QualityRun): string | undefined => {
+    const e = run.environment;
+    if (run.status !== 'completed' || run.missing.length || run.errors.length || !e.rulesVersion || !e.targetApi) return;
+    return stableHash({ project: run.projectId, task: run.taskType, producer: run.producer, scope: [...run.scope].sort(),
+      rules: e.rulesVersion, core: e.coreVersion, sdk: e.sdkDeclarationsVersion ?? e.sdkVersion ?? e.parserVersion ?? null, sdkHash: e.sdkDeclarationsHash ?? e.sdkHash ?? null,
+      api: e.targetApi, product: e.product ?? null, context: e.contextHash ?? null });
+  };
+  for (const [index, { run }] of entries.entries()) {
     statuses[run.status] = (statuses[run.status] ?? 0) + 1;
     const present = new Map<string, string>();
     for (const finding of run.findings) {
@@ -52,26 +61,24 @@ export async function trendCommand(root: string, limit: number): Promise<CliResu
       rules.set(finding.ruleId, entry);
       present.set(`${finding.file}\0${finding.ruleId}`, finding.ruleId);
     }
-    for (const key of present.keys()) (history.get(key) ?? history.set(key, []).get(key)!).push(true);
-    for (const [key, sequence] of history) if (!present.has(key)) sequence.push(false);
     for (const ruleId of new Set(present.values())) rules.get(ruleId)!.runs += 1;
+    const key = comparisonKey(run), current = new Set(present.keys());
+    if (previous && key === previous.key) {
+      comparable++;
+      for (const item of previous.present) if (!current.has(item)) { fixed++; absent.add(item); }
+      for (const item of current) if (!previous.present.has(item) && absent.has(item)) { recurred++; absent.delete(item); }
+    } else { if (index > 0) skipped++; absent.clear(); }
+    previous = key ? { key, present: current } : undefined;
   }
-  let fixed = 0, open = 0, recurred = 0;
-  for (const sequence of history.values()) {
-    for (let index = 1; index < sequence.length; index++) {
-      if (sequence[index - 1] && !sequence[index]) fixed += 1;
-      if (index >= 2 && sequence[index - 1] === false && sequence[index - 2] === true && sequence[index]) recurred += 1;
-    }
-    if (sequence[sequence.length - 1]) open += 1;
-  }
+  const open = new Set(entries[entries.length - 1].run.findings.map(f => `${f.file}\0${f.ruleId}`)).size;
   const ordered = [...rules.values()].sort((a, b) => b.high - a.high || b.hits - a.hits)
     .slice(0, 20).map(entry => ({ ruleId: entry.ruleId, runs: entry.runs, hits: entry.hits, high: entry.high,
       files: entry.files.size }));
   return outcome({ runs: entries.length, statuses, rules: ordered,
     latest: { runId: entries[entries.length - 1].run.runId, status: entries[entries.length - 1].run.status },
-    fixes: { fixed, open, recurred,
-      fixRate: fixed + open ? Math.round((fixed / (fixed + open)) * 1000) / 1000 : null,
-      recurrenceRate: fixed ? Math.round((recurred / fixed) * 1000) / 1000 : null },
-    boundary: '仅聚合 .quallens/runs 中的终态报告；消失/重现按同文件同规则的相邻报告推断，文件删除、改名或范围变化不区分，不证明真实修复或复发。' },
-  'completed', 'OK', missing);
+    comparisons: { comparable, skipped }, fixes: { fixed, open, recurred,
+      fixRate: comparable && fixed + open ? Math.round((fixed / (fixed + open)) * 1000) / 1000 : null,
+      recurrenceRate: comparable && fixed ? Math.round((recurred / fixed) * 1000) / 1000 : null },
+    boundary: '仅聚合 .quallens/runs 中的终态报告；消失/重现按同文件同规则的相邻报告推断，只比较相邻completed且范围、规则、SDK/API、产品与配置身份一致的报告；缺证/取消/失败及范围变化不计作修复。不证明真实修复或复发。' },
+  missing.length ? 'incomplete' : 'completed', missing.length ? 'TREND_PARTIAL' : 'OK', missing);
 }

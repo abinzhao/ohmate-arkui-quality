@@ -12,6 +12,38 @@ import java.util.concurrent.atomic.AtomicInteger;
 /** 使用真实JBR/Swing控件；不能替代真实宿主IME、读屏和Undo事务验收。 */
 public class NativeComponentsCheck {
     static void check(boolean value, String message) { if (!value) throw new AssertionError(message); }
+    static void verifyAtomicReportOutput() throws Exception {
+        var folder = java.nio.file.Files.createTempDirectory("quallens-report-output-");
+        var target = folder.resolve("report.md");
+        String oldText = "old".repeat(1000), newText = "new".repeat(1000000);
+        try {
+            java.nio.file.Files.writeString(target, oldText);
+            var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+            var writer = new Thread(() -> {
+                try { io.quallens.service.ReportOutput.INSTANCE.write(target, newText); }
+                catch (Throwable error) { failure.set(error); }
+            });
+            writer.start();
+            while (writer.isAlive()) {
+                String observed = java.nio.file.Files.readString(target);
+                check(observed.equals(oldText) || observed.equals(newText), "report publication exposes only complete old/new bytes");
+            }
+            writer.join(); check(failure.get() == null, "report write succeeds");
+            check(java.nio.file.Files.readString(target).equals(newText), "published report bytes match");
+            try (var children = java.nio.file.Files.list(folder)) {
+                check(children.count() == 1, "report temporary file is cleaned");
+            }
+            var link = folder.resolve("link.md");
+            java.nio.file.Files.createSymbolicLink(link, target);
+            boolean rejected = false;
+            try { io.quallens.service.ReportOutput.INSTANCE.write(link, "wrong"); }
+            catch (IllegalArgumentException expected) { rejected = true; }
+            check(rejected && java.nio.file.Files.readString(target).equals(newText), "symlink output cannot overwrite another report");
+            java.nio.file.Files.delete(link);
+        } finally {
+            java.nio.file.Files.deleteIfExists(target); java.nio.file.Files.deleteIfExists(folder);
+        }
+    }
     static void layout(Container root) {
         root.doLayout();
         for (var child : root.getComponents()) if (child instanceof Container container) layout(container);
@@ -113,6 +145,7 @@ public class NativeComponentsCheck {
         throw new AssertionError("settings section not found: " + componentName);
     }
     public static void main(String[] args) throws Exception {
+        verifyAtomicReportOutput();
         Thread.setDefaultUncaughtExceptionHandler((thread, failure) -> {
             failure.printStackTrace(); System.exit(1);
         });

@@ -1,0 +1,174 @@
+{
+  "schemaVersion": "quallens.p2-acceptance/1",
+  "verifiedAt": "2026-11-16T02:54:15.524Z",
+  "baselineCommit": "de895ef5fb915549e5f803eaff9c8d853b48e73e",
+  "productSource": {
+    "sha256": "914bca66ce5b47110c91c306a12c2bd7ddc37a2ff4b4f3a450689e5bd5cfc7de",
+    "files": 838
+  },
+  "status": "passed",
+  "exits": {
+    "scanIncrementalReuse": "passed",
+    "largeProjectSupplementaryScan": "passed",
+    "safeFixAndRemediationVerification": "passed",
+    "aiMemoryAndDesignBenefit": "passed",
+    "nodeRegression": "passed",
+    "dshClientTypes": "passed",
+    "testRunBindings": "passed"
+  },
+  "node": {
+    "entries": 42,
+    "tests": 528,
+    "pass": 521,
+    "fail": 0,
+    "skipped": 7,
+    "cancelled": 0
+  },
+  "targeted": {
+    "p2Scan": {
+      "entry": "p2-scan.mjs",
+      "tests": 10,
+      "fail": 0
+    },
+    "p2Fix": {
+      "entry": "p2-fix.mjs",
+      "tests": 6,
+      "fail": 0
+    },
+    "p2Eval": {
+      "entry": "p2-eval.mjs",
+      "tests": 2,
+      "fail": 0
+    },
+    "dsh": {
+      "tests": 31,
+      "pass": 31,
+      "fail": 0
+    },
+    "testRun": {
+      "tests": 11,
+      "pass": 11,
+      "fail": 0
+    }
+  },
+  "realProjects": [
+    {
+      "id": "hmCommunityApp",
+      "coldMs": 2010,
+      "warmMs": 1135,
+      "files": 266,
+      "hits": 266,
+      "misses": 0,
+      "sameInputHash": true,
+      "batches": 3,
+      "mergedScope": 286,
+      "mergedFindingsStatus": "incomplete"
+    },
+    {
+      "id": "JinYeYue",
+      "coldMs": 1566,
+      "warmMs": 1037,
+      "files": 139,
+      "hits": 139,
+      "misses": 0,
+      "sameInputHash": true,
+      "batches": 2,
+      "mergedScope": 181,
+      "mergedFindingsStatus": "incomplete"
+    },
+    {
+      "id": "travelogueApp",
+      "coldMs": 1938,
+      "warmMs": 1114,
+      "files": 297,
+      "hits": 297,
+      "misses": 0,
+      "sameInputHash": true,
+      "batches": 3,
+      "mergedScope": 314,
+      "mergedFindingsStatus": "completed"
+    }
+  ],
+  "aiBenefit": {
+    "memory": {
+      "mode": "deterministic-protocol-stand-in",
+      "baselineCoverage": 0,
+      "guidedCoverage": 1,
+      "staleInjectionPrevented": 1,
+      "contextBytes": 242,
+      "contextTokensEstimated": 61,
+      "latencyMs": {
+        "median": 2.727,
+        "samples": 20
+      }
+    },
+    "design": {
+      "mode": "deterministic-protocol-stand-in",
+      "baseline": {
+        "briefComplete": 0,
+        "guidanceCoverage": 0.125,
+        "complianceGaps": 6
+      },
+      "guided": {
+        "briefComplete": 1,
+        "guidanceCoverage": 1,
+        "complianceGaps": 0
+      },
+      "unverifiedDeviceChecks": 36,
+      "gates": {
+        "briefBenefit": true,
+        "guidanceBenefit": true,
+        "noComplianceRegression": true
+      }
+    }
+  },
+  "boundaries": [
+    "P0 independent real-project accuracy remains unverified: no non-author human truth, signature or real fault logs; acceptance:gate still exits 2.",
+    "Cache reuse proves content-hash-bound reproducibility, not a line-by-line re-read; an SDK edited in place with identical size and mtime is not detected.",
+    "Merged batch metrics are cross-batch summaries, not a per-dimension equivalence proof with a single full run.",
+    "Remediation verification proves static target removal and no new findings in the same file; runtime behaviour and other files stay unproven.",
+    "AI benefit receipts are deterministic protocol stand-ins on fixed fixtures, not live model accuracy; device-level design checks stay unverified."
+  ],
+  "evidence": [
+    {
+      "path": "build/p2-evidence/check.log",
+      "sha256": "15a1bd7e983f76b23452ea61591318c1709ca059ecf6a2d85a1b88f35c7c0b35",
+      "bytes": 1228
+    },
+    {
+      "path": "build/p2-evidence/test-all.log",
+      "sha256": "18100be1dbc9594f89227d337c71eef1d885bc49d2e3c838b800a08839a09dd4",
+      "bytes": 137110
+    },
+    {
+      "path": "build/p2-evidence/dsh.log",
+      "sha256": "7db9a14a8a5131d975b3433636135e87c29800da2faec3cc71b5a0e7ecae51ee",
+      "bytes": 6575
+    },
+    {
+      "path": "build/p2-evidence/test-run.log",
+      "sha256": "5cdf7306232597320b5dc6c13adbeaf2c66f9fd20b69c68b8b41e9d22570fc27",
+      "bytes": 2724
+    },
+    {
+      "path": "build/p2-evidence/real-projects.json",
+      "sha256": "f62a6fc5589e2c27394286ca24171b843f2701fe41bc1fdb0c03add2d8e3bd04",
+      "bytes": 5401
+    },
+    {
+      "path": "build/p2-evidence/memory-benefit.json",
+      "sha256": "589ddafbb0e0767c31078f425ddcbe2766d7f3b5b0e0699423e8e66f921b5c97",
+      "bytes": 817
+    },
+    {
+      "path": "build/p2-evidence/design-benefit.json",
+      "sha256": "83553754cfd0c55797314a330113c0cad16d5d29f335e23377424b017aa90015",
+      "bytes": 2539
+    },
+    {
+      "path": "build/p2-evidence/fix-walkthrough.json",
+      "sha256": "02451ee70391ad1ba72d0fd4fe1d33a1782c6c372b241b0ca1788239f683c6ff",
+      "bytes": 788
+    }
+  ]
+}
