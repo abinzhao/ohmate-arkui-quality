@@ -1,7 +1,7 @@
 {
   "schemaVersion": "quallens.capability-matrix/1",
   "assessedAt": "2026-11-16T14:46:39.732288+00:00",
-  "baselineCommit": "7900af792cf6af9a7ea7e5c406e781d6224bfefc",
+  "baselineCommit": "f6ed55df9a2a5bf47f799b4f0af085780024d1b7",
   "productSource": {
     "sha256": "fdc22230a434c0ebb1e73d6e3ebb7962ab32f7f95b8b5899767b72633e2e291c",
     "files": 1405
