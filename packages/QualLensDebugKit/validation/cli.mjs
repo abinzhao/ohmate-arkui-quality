@@ -166,6 +166,12 @@ test('CLI design and release assets use the same analysis worker and export revi
     assert.equal(capture.code, 2);
     assert.equal(capture.value.status, 'requiresApproval');
     assert.ok(capture.value.missing.some(text => /TTY|抓图|批准/.test(text)));
+    // design verify must not fall through to the design review dispatch: without
+    // --apply it has to fail closed with an approval request.
+    const designVerify = await env.command(['design', 'verify', '--project', project, '--format', 'json']);
+    assert.equal(designVerify.code, 2);
+    assert.equal(designVerify.value.code, 'REQUIRES_APPROVAL');
+    assert.ok(designVerify.value.missing.some(text => /TTY|布局|批准/.test(text)));
     const deviceCapture = await env.command(['device', 'capture', '--project', project, '--format', 'json']);
     assert.equal(deviceCapture.code, 2);
     assert.equal(deviceCapture.value.code, 'REQUIRES_APPROVAL');

@@ -7,7 +7,7 @@ import type {
   UiDesignTokens
 } from './types.js';
 
-const PALETTES: Record<Exclude<UiDesignOptions['palette'], 'custom'>, { accent: string; strong: string; soft: string }> = {
+const PALETTES: Record<Exclude<UiDesignOptions['palette'], 'custom' | 'project'>, { accent: string; strong: string; soft: string }> = {
   harmony: { accent: '#0A59F7', strong: '#0847C4', soft: '#E8F0FF' },
   'sea-blue': { accent: '#2F6BFF', strong: '#1F4FCC', soft: '#EAF0FF' },
   teal: { accent: '#187F78', strong: '#0F5F5A', soft: '#E4F5F1' },
@@ -22,9 +22,10 @@ const PAGE_TYPES: UiDesignPageType[] = ['home', 'list', 'detail', 'form', 'dashb
 const DEVICES = ['phone', 'foldable', 'tablet', 'pc'] as const;
 const STYLE_LABELS: Record<UiDesignOptions['style'], string> = { native: '原生简洁', spatial: '空间层次', professional: '专业工具', immersive: '沉浸深色' };
 const THEME_LABELS: Record<UiDesignOptions['theme'], string> = { system: '跟随系统', light: '浅色', dark: '深色' };
-const PALETTE_LABELS: Record<UiDesignOptions['palette'], string> = { harmony: '鸿蒙蓝', 'sea-blue': '海盐蓝', teal: '青黛', amber: '琥珀', coral: '珊瑚', jade: '翡翠', custom: '自定义' };
+const PALETTE_LABELS: Record<UiDesignOptions['palette'], string> = { harmony: '鸿蒙蓝', 'sea-blue': '海盐蓝', teal: '青黛', amber: '琥珀', coral: '珊瑚', jade: '翡翠', custom: '自定义', project: '工程配色' };
 
 function palette(options: UiDesignOptions): { accent: string; strong: string; soft: string } {
+  if (options.palette === 'project') return PALETTES.harmony;
   if (options.palette === 'custom') {
     const accent = options.accent && HEX.test(options.accent) ? options.accent : '#0A59F7';
     return { accent, strong: accent, soft: `${accent}18` };
@@ -604,7 +605,7 @@ export function validateUiDesignOptions(value: unknown): UiDesignOptions {
   const devices = [...new Set(rawDevices.map(item => item === 'desktop' ? 'pc' : item))];
   if (!devices.length || devices.length > 4 || devices.some(item => !DEVICES.includes(item as typeof DEVICES[number])))
     throw Error('UI_DESIGN_DEVICES');
-  if (!['harmony', 'sea-blue', 'teal', 'amber', 'coral', 'jade', 'custom'].includes(palette)) throw Error('UI_DESIGN_PALETTE');
+  if (!['harmony', 'sea-blue', 'teal', 'amber', 'coral', 'jade', 'custom', 'project'].includes(palette)) throw Error('UI_DESIGN_PALETTE');
   if (!['system', 'light', 'dark'].includes(theme)) throw Error('UI_DESIGN_THEME');
   if (!['native', 'spatial', 'professional', 'immersive'].includes(style)) throw Error('UI_DESIGN_STYLE');
   if (!['auto', 'single', 'suite'].includes(scope)) throw Error('UI_DESIGN_SCOPE');

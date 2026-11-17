@@ -286,11 +286,19 @@ quallens appgallery check --ai
 
 ```sh
 quallens design preview --project "/path/to/project" --output design-review
+quallens design preview --project "/path/to/project" --evidence "design-evidence.json" --contract "<designId|合同路径>" --baseline
+quallens design verify --project "/path/to/project" --device "emulator-5554" --density 480 --apply
 ```
 
-设计审阅不需要模型。`--output` 输出 `design-review.html`、`design-review.md` 和 `design-review.json`，同时写入 `.quallens/artifacts/design-review/<runId>`。报告覆盖主题与对比度、Token、排版、热区、无障碍、本地化、响应式、安全区、弹窗、列表、返回路径和页面状态；同一规则的多处发现聚合为问题组，并给出 H7 依据、影响、整改建议、复检方法和运行验证清单。设计审阅读取当前产品入口依赖链，默认排除 fixture、测试和生成示例；静态报告不替代真机、读屏、焦点、对比度、字体缩放、RTL、性能或 ATS 验收。
+设计审阅不需要模型。`--output` 输出 `design-review.html`、`design-review.md` 和 `design-review.json`，同时写入 `.quallens/artifacts/design-review/<runId>`。报告覆盖主题与对比度、Token、排版、热区、无障碍、本地化、响应式、安全区、弹窗、列表、返回路径、页面状态、材质范围与降级、页签密度、提交处理中状态和握姿可达；同一规则的多处发现聚合为问题组，并给出 H7 依据、影响、整改建议、复检方法和运行验证清单。规则覆盖只统计触发结构真实出现的文件，未出现材质或可交互节点时对应规则为不适用；字号底线按目标设备分别判定。
 
-对话式 UI 设计在 DevEco 工作台中使用 `/design` 完成，不属于 CLI 固定任务；生成预览 HTML、说明文档 HTML、说明文档 Markdown 与规格 JSON，受管产物位于 `.quallens/artifacts/ui-design/<designId>`。
+`--evidence` 合并 `.quallens/design-evidence.json`（`quallens.design-evidence/1.0`），把验证项从“待运行验证”升级为已通过/失败，并保留设备、命令与时间；证据不能把静态发现改成通过。`--contract` 接受 `design-contract.json` 或 UI 设计规格 JSON，也接受 designId，对比合同声明的页面、状态与组件和实际代码，输出合同未实现、状态缺失与多余页面。`--baseline` 复用 `.quallens/baseline.json`，只保留新增发现，报告仍显示抑制数量。
+
+`design verify` 需要 `--apply` 与真实 TTY 批准：在已连接设备或模拟器上读取 `ui layout`，只断言布局能证明的事实（可点击节点越界、零尺寸热区、缺少可读名称、落在状态栏/导航条区域；提供密度时再判定 40vp 热区），把结果写入 `.quallens/design-evidence.json`，不声称读屏、对比度或动效通过。密度优先取 `--density`，其次尝试 SDK 自带 `hdc shell wm density`，都没有时明确标记“热区未判定”。
+
+`--labels "首页,详情"` 会先用 `ui find`/`ui click` 逐页进入再采集，最多 8 项。每次采集都先确认前台是应用：锁屏、桌面或前台为空时不写入任何“通过”证据；点击后界面与已采集页面完全相同则不计为独立页面，并在 `missing` 说明。多页证据按“任一页失败即失败、未出现的检查项不补通过”聚合。
+
+对话式 UI 设计在 DevEco 工作台中使用 `/design` 完成，不属于 CLI 固定任务；生成预览 HTML、说明文档 HTML、说明文档 Markdown、规格 JSON 与 `design-contract.json`，受管产物位于 `.quallens/artifacts/ui-design/<designId>`。`palette: "project"` 会读取工程 `base/element/color.json` 的真实品牌色，而不是内置色板。
 
 ### 5.14 发布素材
 

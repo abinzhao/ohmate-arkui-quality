@@ -96,3 +96,22 @@ test('repository check rejects ignored command entries and imports even when the
     assert.equal(check().status, 0, 'new non-ignored source is reviewable before staging');
   } finally { await fs.rm(temp, { recursive: true, force: true }); }
 });
+
+test('device walkthrough reports input-method consent instead of timing out', async () => {
+  const { systemBlockers } = await import(pathToFileURL(path.resolve('packages/QualLensDebugKit/validation/system-consent.mjs')).href);
+  assert.deepEqual(systemBlockers([{ id: 'demo-root', text: '调试中心' }]), []);
+  assert.deepEqual(systemBlockers([{ id: 'Paf.Permission.appName', text: '小艺输入法' },
+    { id: 'Paf.Permission.button_confirm', text: '同意' }]), ['输入法隐私授权（Paf.Permission.*）']);
+  assert.deepEqual(systemBlockers([{ text: '请选择中文键盘布局' }, { text: '下一步' }]), ['输入法键盘布局向导']);
+  assert.deepEqual(systemBlockers([{ id: 'Paf.Permission.appName' }, { text: '请选择中文键盘布局' }]),
+    ['输入法隐私授权（Paf.Permission.*）', '输入法键盘布局向导']);
+  assert.deepEqual(systemBlockers(undefined), []);
+  const { consentBlock } = await import(pathToFileURL(path.resolve('packages/QualLensDebugKit/validation/system-consent.mjs')).href);
+  const block = consentBlock('text-input', ['输入法键盘布局向导']);
+  assert.equal(block.status, 'blocked');
+  assert.equal(block.blocked.stage, 'text-input');
+  assert.deepEqual(block.blocked.blockers, ['输入法键盘布局向导']);
+  assert.ok(block.blocked.hint.includes('重跑'));
+  assert.deepEqual(block.step, { id: 'system-consent-required', status: 'blocked',
+    observed: { stage: 'text-input', blockers: ['输入法键盘布局向导'] } });
+});

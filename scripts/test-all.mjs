@@ -1,60 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
+import { entries, sdkEntries } from './test-entries.mjs';
 
 const root = process.cwd();
 const portable = process.argv.includes('--portable');
-// These suites exercise actual ETS/SDK declarations. Portable CI explicitly
-// reports them as unexecuted; the default full run retains every assertion.
-const sdkEntries = new Set(['appgallery.mjs', 'design.mjs', 'docs.mjs', 'repair.mjs', 'rules.mjs', 'api20.mjs',
-  'governance.mjs', 'quickfix.mjs', 'cli.mjs', 'p1-quality.mjs', 'p2-scan.mjs', 'p2-fix.mjs', 'p2-timeline.mjs']);
-const entries = [
-  'appgallery.mjs',
-  'design.mjs',
-  'ui-design.mjs',
-  'agent-runtime.mjs',
-  'providers.mjs',
-  'model-stream.mjs',
-  'bridge.mjs',
-  'protocol-2.0.mjs',
-  'assets.mjs',
-  'module-scope.mjs',
-  'regression.mjs',
-  'docs.mjs',
-  'contracts.mjs',
-  'repair.mjs',
-  'rules.mjs',
-  'knowledge.mjs',
-  'knowledge-issues.mjs',
-  'knowledge-search.mjs',
-  'api20.mjs',
-  'diagnosis.mjs',
-  'deep.mjs',
-  'governance.mjs',
-  'evidence.mjs',
-  'config.mjs',
-  'memory.mjs',
-  'evolution.mjs',
-  'boundaries.mjs',
-  'repository.mjs',
-  'quickfix.mjs',
-  'panel.mjs',
-  'configuration.mjs',
-  'mock-rules.mjs',
-  'structured.mjs',
-  'skills.mjs',
-  'ai-eval.mjs',
-  'cli.mjs',
-  'dsh-plugin.mjs',
-  'test-run.mjs',
-  'acceptance-status.mjs',
-  'p1-quality.mjs',
-  'p2-scan.mjs',
-  'p2-fix.mjs',
-  'p2-eval.mjs',
-  'p2-timeline.mjs',
-  'baseline.mjs',
-  'trend.mjs',
-];
+
 
 if (process.argv.includes('--list')) {
   console.log(entries.join('\n'));

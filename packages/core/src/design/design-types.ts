@@ -1,14 +1,66 @@
 import type { Finding } from '@quallens/contracts';
 import type { ManagedArtifact } from '../artifacts.js';
+import type { BaselineSummary } from '@quallens/contracts';
 
-export type DesignDevice = 'phone' | 'foldable' | 'tablet' | 'pc' | 'wearable' | 'tv';
+export type DesignDevice = 'phone' | 'foldable' | 'tablet' | 'pc' | 'wearable' | 'tv' | 'cockpit';
 
 export interface DesignReviewInput {
   projectRoot: string;
   product?: string;
   devices?: DesignDevice[];
   pages?: string[];
+  /** Project-relative JSON file with runtime/device evidence for verification items and rules. */
+  evidence?: string;
+  /** Project-relative design contract (or ui-design spec JSON) to compare against the implementation. */
+  contract?: string;
+  /** Apply `.quallens/baseline.json` (or the given project-relative path) to suppress accepted findings. */
+  baseline?: boolean | string;
   signal?: AbortSignal;
+}
+
+export type DesignEvidenceLevel = 'static' | 'compile' | 'runtime' | 'device' | 'cross-device';
+export type DesignEvidenceConclusion = 'passed' | 'failed' | 'unverified';
+
+export interface DesignEvidenceEntry {
+  id: string;
+  level: DesignEvidenceLevel;
+  conclusion: DesignEvidenceConclusion;
+  device?: string;
+  command?: string;
+  note?: string;
+  recordedAt?: string;
+}
+
+export interface DesignEvidenceFile {
+  schema: 'quallens.design-evidence/1.0';
+  projectId?: string;
+  entries: DesignEvidenceEntry[];
+}
+
+export interface DesignContractPage {
+  title: string;
+  route?: string;
+  pageType?: string;
+  states?: string[];
+  components?: string[];
+}
+
+export interface DesignContract {
+  schema: 'quallens.design-contract/1.0';
+  title?: string;
+  devices?: string[];
+  pages: DesignContractPage[];
+  selectedRules?: string[];
+  naJustifications?: { ruleId: string; reason: string }[];
+}
+
+export interface DesignContractComparison {
+  matchedPages: string[];
+  missingPages: string[];
+  extraPages: string[];
+  missingStates: { page: string; states: string[] }[];
+  missingComponents: { page: string; components: string[] }[];
+  naWithoutReason: string[];
 }
 export interface DesignPage {
   id: string;
@@ -122,12 +174,16 @@ export interface DesignCoverageItem {
   dimension: string;
   status: 'checked' | 'partial' | 'unverified' | 'not-applicable';
   detector: 'static' | 'heuristic' | 'resource' | 'runtime';
+  /** Files where the rule's trigger construct was actually present. */
   checkedFiles: number;
+  /** Files scanned for this review, whether or not the rule applied. */
+  scannedFiles?: number;
   findingCount: number;
   groupCount: number;
   sourceLevel: 'official-required' | 'official-recommended' | 'project-default' | 'mixed';
   h7Rules: string[];
   missing: string[];
+  evidence?: { level: DesignEvidenceLevel; conclusion: DesignEvidenceConclusion };
 }
 
 export interface DesignVerificationCheck {
@@ -137,7 +193,8 @@ export interface DesignVerificationCheck {
   h7Rules: string[];
   reason: string;
   method: string;
-  status: 'unverified';
+  status: DesignEvidenceConclusion;
+  evidence?: DesignEvidenceEntry;
 }
 
 export interface DesignAuditSummary {
@@ -149,6 +206,8 @@ export interface DesignAuditSummary {
   partialRules: number;
   unverifiedRules: number;
   checkedFiles: number;
+  verifiedChecks?: number;
+  failedChecks?: number;
 }
 
 export interface DesignAudit {
@@ -163,6 +222,9 @@ export interface DesignAudit {
   coverage: DesignCoverageItem[];
   verification: DesignVerificationCheck[];
   summary: DesignAuditSummary;
+  evidence?: DesignEvidenceFile;
+  contract?: DesignContractComparison;
+  baseline?: BaselineSummary;
 }
 
 export interface DesignReviewData {

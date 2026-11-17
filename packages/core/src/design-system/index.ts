@@ -8,7 +8,7 @@
  */
 
 export type HarmonyDevice = 'phone' | 'foldable' | 'tablet' | 'pc';
-export type HarmonyFontDevice = HarmonyDevice | 'wearable' | 'tv';
+export type HarmonyFontDevice = HarmonyDevice | 'wearable' | 'tv' | 'cockpit';
 export type HarmonyPageType = 'home' | 'list' | 'detail' | 'form' | 'dashboard' | 'settings' | 'onboarding';
 export type HarmonyTheme = 'system' | 'light' | 'dark';
 export type HarmonyStyle = 'native' | 'spatial' | 'professional' | 'immersive';
@@ -171,7 +171,7 @@ export const HARMONY_DESIGN_SYSTEM: HarmonyDesignSystem = {
   },
   breakpoints: { compact: 320, medium: 600, expanded: 840 },
   touch: { minimum: 40, recommended: 48 },
-  fontMinimums: { phone: 8, foldable: 8, tablet: 8, pc: 10, wearable: 10, tv: 14 },
+  fontMinimums: { phone: 8, foldable: 8, tablet: 8, pc: 10, wearable: 10, tv: 14, cockpit: 9 },
   devices: [
     {
       id: 'phone', label: { zh: '手机', en: 'Phone' },

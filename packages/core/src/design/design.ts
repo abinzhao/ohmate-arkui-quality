@@ -3,7 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import JSON5 from 'json5';
 import { CORE_VERSION, SCHEMA_VERSION, contentHash, stableHash,
-  type Finding, type QualityRun, type TextSnapshot } from '@quallens/contracts';
+  type BaselineFile, type BaselineSummary, type Finding, type QualityRun, type TextSnapshot } from '@quallens/contracts';
 import { projectContext } from '../context.js';
 import { writeManagedArtifacts } from '../artifacts.js';
 import { discoverParser, type ArkParser, type AstNode } from '../parser.js';
@@ -11,12 +11,15 @@ import { readQualityProject } from '../quality-project.js';
 import { qualityLimits, checkCancelled } from '../quality-inputs.js';
 import { resolveQualityScope } from '../module-scope.js';
 import { escapeHtml } from '../reports.js';
+import { applyBaseline, readBaseline } from '../baseline.js';
 import { DESIGN_RULES, DESIGN_RULE_VERSION, DESIGN_STYLE_BASELINE, DESIGN_VERIFICATION_MATRIX, designRule } from './design-rules.js';
+import { DESIGN_EVIDENCE_RELATIVE_PATH } from './device.js';
 import type { DesignAudit, DesignColorToken, DesignCoverageItem, DesignDevice, DesignFloatToken, DesignIssueGroup,
+  DesignContract, DesignContractComparison, DesignEvidenceConclusion, DesignEvidenceFile, DesignEvidenceLevel,
   DesignPage, DesignProfile, DesignRecommendation, DesignReviewData, DesignReviewInput, DesignThemeAnalysis,
   DesignThemeRole, DesignTokenSet } from './design-types.js';
 
-const DEVICES: DesignDevice[] = ['phone', 'foldable', 'tablet', 'pc', 'wearable', 'tv'];
+const DEVICES: DesignDevice[] = ['phone', 'foldable', 'tablet', 'pc', 'wearable', 'tv', 'cockpit'];
 const DEFAULT_DEVICES: DesignDevice[] = ['phone', 'foldable', 'tablet', 'pc'];
 const COMPONENT_NAMES = new Set(['Button', 'Text', 'Image', 'TextInput', 'TextArea', 'Search', 'Checkbox', 'Toggle',
   'Radio', 'Select', 'Slider', 'Progress', 'LoadingProgress', 'List', 'ListItem', 'Grid', 'GridItem', 'Scroll',
@@ -32,6 +35,7 @@ const HEX = /#[0-9a-fA-F]{3,8}\b/g;
 const SOURCE_COMPONENTS = new Set(['Button', 'Image', 'TextInput', 'TextArea', 'Search', 'Checkbox', 'Toggle', 'Radio',
   'SymbolGlyph', 'Text', 'Row', 'Column', 'Stack']);
 const CUSTOM_INTERACTIVE = new Set(['Text', 'Row', 'Column', 'Stack', 'Image', 'SymbolGlyph']);
+const MATERIAL_ARKUI_COMPONENTS = new Set(['Slider', 'Toggle', 'Select', 'Navigation']);
 const APPEARANCE_TOKEN = /(?:^|_)(red|blue|green|gray|grey|black|white|orange|purple|pink|yellow)(?:_|$)/i;
 
 interface ModuleConfig { module: string; deviceTypes: DesignDevice[]; pages: string[] }
@@ -227,6 +231,111 @@ function collectPages(files: TextSnapshot[], modules: ModuleConfig[], selected: 
   });
 }
 
+const EVIDENCE_ID = /^(?:DESIGN|VERIFY)-[A-Z0-9-]{3,64}$/;
+const EVIDENCE_LEVELS = new Set(['static', 'compile', 'runtime', 'device', 'cross-device']);
+const EVIDENCE_CONCLUSIONS = new Set(['passed', 'failed', 'unverified']);
+
+/** A bare design id resolves to that UI design's contract artifact. */
+async function resolveContractPath(root: string, requested: string): Promise<string> {
+  if (!/^[A-Za-z0-9-]{8,128}$/.test(requested)) return requested;
+  const candidate = `.quallens/artifacts/ui-design/${requested}/design-contract.json`;
+  const stat = await fs.stat(path.join(root, candidate)).catch(() => undefined);
+  return stat?.isFile() ? candidate : requested;
+}
+
+async function readProjectJson(root: string, requested: string, maxBytes: number, code: string): Promise<unknown> {
+  const absolute = path.resolve(root, requested);
+  const relative = path.relative(root, absolute);
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) throw Error(`${code}: 路径必须位于工程内`);
+  const stat = await fs.lstat(absolute).catch(() => undefined);
+  if (!stat || stat.isSymbolicLink() || !stat.isFile()) throw Error(`${code}: 需要工程内普通文件`);
+  if (stat.size > maxBytes) throw Error(`${code}: 文件超过 ${Math.round(maxBytes / 1024)} KiB 上限`);
+  try { return JSON.parse(await fs.readFile(absolute, 'utf8')); } catch { throw Error(`${code}: 不是合法 JSON`); }
+}
+
+/** Runtime/device evidence can only upgrade a verification item; it never turns a static finding into a pass. */
+function normalizeEvidence(value: unknown): DesignEvidenceFile {
+  const item = record(value);
+  if (!item || item.schema !== 'quallens.design-evidence/1.0')
+    throw Error('DESIGN_EVIDENCE: 需要 schema quallens.design-evidence/1.0');
+  if (!Array.isArray(item.entries) || item.entries.length > 200)
+    throw Error('DESIGN_EVIDENCE: entries 必须是不超过 200 条的数组');
+  const entries = item.entries.map(raw => {
+    const entry = record(raw);
+    const id = text(entry?.id);
+    if (!EVIDENCE_ID.test(id)) throw Error(`DESIGN_EVIDENCE: 非法检查项 ${id || '(空)'}`);
+    const level = text(entry?.level);
+    if (!EVIDENCE_LEVELS.has(level)) throw Error(`DESIGN_EVIDENCE: ${id} 的 level 必须是 ${[...EVIDENCE_LEVELS].join('/')}`);
+    const conclusion = text(entry?.conclusion);
+    if (!EVIDENCE_CONCLUSIONS.has(conclusion))
+      throw Error(`DESIGN_EVIDENCE: ${id} 的 conclusion 必须是 ${[...EVIDENCE_CONCLUSIONS].join('/')}`);
+    const device = text(entry?.device), command = text(entry?.command), note = text(entry?.note), recordedAt = text(entry?.recordedAt);
+    if (recordedAt && Number.isNaN(Date.parse(recordedAt))) throw Error(`DESIGN_EVIDENCE: ${id} 的 recordedAt 必须是 ISO 时间`);
+    return { id, level: level as DesignEvidenceLevel, conclusion: conclusion as DesignEvidenceConclusion,
+      ...(device ? { device: device.slice(0, 120) } : {}), ...(command ? { command: command.slice(0, 240) } : {}),
+      ...(note ? { note: note.slice(0, 400) } : {}), ...(recordedAt ? { recordedAt } : {}) };
+  });
+  const projectId = text(item.projectId);
+  return { schema: 'quallens.design-evidence/1.0', ...(projectId ? { projectId } : {}), entries };
+}
+
+/** Accepts a design contract or a ui-design spec JSON; both reduce to declared pages. */
+function normalizeContract(value: unknown): DesignContract {
+  const item = record(value);
+  if (!item) throw Error('DESIGN_CONTRACT: 合同必须是 JSON 对象');
+  const schema = text(item.schema);
+  let rawPages: unknown[] | undefined;
+  if (schema === 'quallens.design-contract/1.0') rawPages = Array.isArray(item.pages) ? item.pages : undefined;
+  else if (schema === 'quallens.ui-design/1.0') {
+    const document = record(item.document);
+    rawPages = Array.isArray(document?.pages) ? document.pages : Array.isArray(item.pages) ? item.pages : undefined;
+  }
+  if (!rawPages || !rawPages.length || rawPages.length > 64) throw Error('DESIGN_CONTRACT: 需要 1–64 个页面');
+  const strings = (value: unknown, limit: number) => Array.isArray(value)
+    ? value.filter(entry => typeof entry === 'string' && entry.trim()).map(entry => String(entry).trim()).slice(0, limit) : [];
+  const pages = rawPages.map(raw => {
+    const page = record(raw);
+    const title = text(page?.title) || text(page?.id);
+    if (!title) throw Error('DESIGN_CONTRACT: 页面缺少 title');
+    const route = text(page?.route), pageType = text(page?.pageType);
+    const states = strings(page?.states, 12);
+    const components = [...new Set([...strings(page?.componentHints, 24), ...strings(page?.components, 24)])];
+    return { title, ...(route ? { route } : {}), ...(pageType ? { pageType } : {}),
+      ...(states.length ? { states } : {}), ...(components.length ? { components } : {}) };
+  });
+  const devices = strings(item.devices, 7), selectedRules = strings(item.selectedRules, 64);
+  const naJustifications = Array.isArray(item.naJustifications) ? item.naJustifications.flatMap(raw => {
+    const entry = record(raw), ruleId = text(entry?.ruleId);
+    return ruleId ? [{ ruleId, reason: text(entry?.reason) }] : [];
+  }).slice(0, 64) : [];
+  const title = text(item.title);
+  return { schema: 'quallens.design-contract/1.0', ...(title ? { title } : {}),
+    ...(devices.length ? { devices } : {}), pages,
+    ...(selectedRules.length ? { selectedRules } : {}), ...(naJustifications.length ? { naJustifications } : {}) };
+}
+
+function compareContract(contract: DesignContract, profile: DesignProfile): DesignContractComparison {
+  const matchedPages: string[] = [], missingPages: string[] = [], used = new Set<string>();
+  const missingStates: DesignContractComparison['missingStates'] = [];
+  const missingComponents: DesignContractComparison['missingComponents'] = [];
+  for (const page of contract.pages) {
+    const found = (page.route ? profile.pages.find(item => item.route === page.route) : undefined) ??
+      profile.pages.find(item => item.title === page.title) ??
+      profile.pages.find(item => item.title.toLowerCase() === page.title.toLowerCase());
+    if (!found) { missingPages.push(page.title); continue; }
+    matchedPages.push(page.title);
+    used.add(found.id);
+    const absentStates = (page.states ?? []).filter(state => !found.states.includes(state));
+    if (absentStates.length) missingStates.push({ page: page.title, states: absentStates });
+    const known = new Set([...found.components, ...found.hdsComponents]);
+    const absentComponents = (page.components ?? []).filter(name => !known.has(name));
+    if (absentComponents.length) missingComponents.push({ page: page.title, components: absentComponents });
+  }
+  return { matchedPages, missingPages, extraPages: profile.pages.filter(page => !used.has(page.id)).map(page => page.title),
+    missingStates, missingComponents,
+    naWithoutReason: (contract.naJustifications ?? []).filter(item => !item.reason).map(item => item.ruleId) };
+}
+
 function readTokens(files: TextSnapshot[]): DesignTokenSet {
   const colors = new Map<string, DesignColorToken>(), floats: DesignFloatToken[] = [];
   for (const snapshot of files.filter(file => /\/src\/main\/resources\/(?:base|dark)\/element\/[^/]+\.json$/.test(file.file))) {
@@ -270,7 +379,8 @@ function analyzeTheme(files: TextSnapshot[], profile: DesignProfile, audit: Desi
 }
 
 function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[], parser: ArkParser,
-  devices: DesignDevice[], tokens: DesignTokenSet): DesignAudit {
+  devices: DesignDevice[], tokens: DesignTokenSet, profile: DesignProfile,
+  options: { baseline?: BaselineFile; evidence?: DesignEvidenceFile; contract?: DesignContract } = {}): DesignAudit {
   const dimensions = new Map<string, DesignAudit['dimensions'][number]>();
   const dimensionTitles: Record<string, string> = { tokens: '设计 Token', theme: '深浅色与主题', state: '状态管理',
     accessibility: '无障碍与可操作性', visual: '视觉语义', globalization: '全球化与 RTL', responsive: '响应式与多端',
@@ -293,6 +403,8 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
     if (file) filesForRule.add(file);
     evaluatedRules.set(ruleId, filesForRule);
   };
+  /** Records that a rule's trigger construct exists in a file, independent of the outcome. */
+  const applicable = (ruleId: string, file: string) => mark(ruleId, file);
   const add = (ruleId: string, snapshot: TextSnapshot, start: number, end: number, message: string,
     suggestion: string, confidence = 0.8) => {
     mark(ruleId, snapshot.file);
@@ -306,29 +418,42 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
     checkCancelled();
     const source = snapshot.text;
     checked.add(snapshot.file);
-    for (const rule of DESIGN_RULES) if (rule.detector === 'static' || rule.detector === 'heuristic') mark(rule.id, snapshot.file);
     for (const match of source.matchAll(HEX)) {
       const before = source.slice(0, match.index).split('\n').at(-1) ?? '';
       if (/\$r\([^)]*$/.test(before)) continue;
       add('DESIGN-HARDCODED-COLOR', snapshot, match.index!, match.index! + match[0].length,
         `源码直接使用颜色 ${match[0]}，未通过语义颜色资源`, '改用 sys.color.* 或 app.color.*；品牌色集中定义并补深色值。', 0.85);
     }
+    if (/@(?:State|Prop|Link|ObjectLink|Observed|Watch|Local|Param|Event|Provider|Consumer|Monitor|Computed|ComponentV2|Require|Once|Track)\b/.test(source))
+      applicable('DESIGN-V1-STATE', snapshot.file);
     for (const match of source.matchAll(/@(State|Prop|Link|ObjectLink|Observed|Watch)\b/g))
       add('DESIGN-V1-STATE', snapshot, match.index!, match.index! + match[0].length,
         `使用 V1 状态装饰器 ${match[0]}`, '新增代码使用 @ComponentV2/@Local/@Param/@Event；迁移存量代码前先建立 V1/V2 边界。', 0.95);
+    if (/\.fontSize\(/.test(source)) {
+      applicable('DESIGN-FONT-SCALE', snapshot.file);
+      applicable('DESIGN-FONT-MINIMUM', snapshot.file);
+      applicable('DESIGN-TYPE-SCALE', snapshot.file);
+    }
     for (const match of source.matchAll(/\.fontSize\(\s*(['"]?)(\d+(?:\.\d+)?)(vp|px)?\1\s*\)/g))
       if (!/^\s*\$r\(/.test(source.slice(match.index!, match.index! + 40)))
         add('DESIGN-FONT-SCALE', snapshot, match.index!, match.index! + match[0].length,
           '字号使用固定数值，可能不跟随系统字体缩放', '优先使用系统排版资源或 fp，并用大字体验证换行、截断和操作可达性。', 0.75);
     for (const match of source.matchAll(/\.fontSize\(\s*(\d+(?:\.\d+)?)\s*\)/g)) {
       const size = Number(match[1]);
-      const minimum = Math.max(...devices.map(device => DESIGN_STYLE_BASELINE.fontMinimums[device] ?? 8));
-      if (size < minimum) add('DESIGN-FONT-MINIMUM', snapshot, match.index!, match.index! + match[0].length,
-        `字号 ${size} 低于目标设备最低可读字号 ${minimum}`, `按目标设备把正文/说明字号提升到至少 ${minimum}fp，并验证大字缩放。`, 0.8);
+      const failing = devices
+        .map(device => ({ device, minimum: DESIGN_STYLE_BASELINE.fontMinimums[device] ?? 8 }))
+        .filter(item => size < item.minimum);
+      if (failing.length) {
+        const minimum = Math.max(...failing.map(item => item.minimum));
+        add('DESIGN-FONT-MINIMUM', snapshot, match.index!, match.index! + match[0].length,
+          `字号 ${size} 低于 ${failing.map(item => item.device).join('、')} 的最低可读字号 ${minimum}`,
+          `按目标设备把正文/说明字号提升到至少 ${minimum}fp，并验证大字缩放。`, 0.8);
+      }
       if (!DESIGN_STYLE_BASELINE.typeScale.some(value => value === size))
         add('DESIGN-TYPE-SCALE', snapshot, match.index!, match.index! + match[0].length,
           `字号 ${size} 不在内置字阶中`, '使用内置字阶或系统排版资源；确需例外时记录设计理由并验证缩放。', 0.55);
     }
+    if (/\.(?:padding|margin)\(/.test(source)) applicable('DESIGN-SPACING-GRID', snapshot.file);
     for (const match of source.matchAll(/\.(padding|margin)\(\s*(\d+(?:\.\d+)?)(?:vp)?\s*\)/g)) {
       const value = Number(match[2]);
       if (value % 4 !== 0) add('DESIGN-SPACING-GRID', snapshot, match.index!, match.index! + match[0].length,
@@ -340,32 +465,65 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
         if (value % 4 !== 0) add('DESIGN-SPACING-GRID', snapshot, match.index!, match.index! + match[0].length,
           `${match[1]} 使用 ${value}vp，偏离 4vp 网格`, '改用内置间距 Token，或记录视觉例外并验证密集布局。', 0.55);
       }
+    if (/\.(?:width|height)\(/.test(source)) applicable('DESIGN-FIXED-DIMENSION', snapshot.file);
     for (const match of source.matchAll(/\.(width|height)\(\s*(\d+(?:\.\d+)?)(?:vp)?\s*\)/g)) {
       const value = Number(match[2]);
       if (match[1] === 'width' && value > 320 || match[1] === 'height' && value > 480)
         add('DESIGN-FIXED-DIMENSION', snapshot, match.index!, match.index! + match[0].length,
           `${match[1]} 使用固定 ${value}vp`, '改用百分比、栅格、constraintSize 或断点布局，并验证窄窗与分屏。', 0.6);
     }
+    if (/\b(?:Text|Button|SymbolGlyph|Image)\(/.test(source)) applicable('DESIGN-EMOJI-ICON', snapshot.file);
     for (const match of source.matchAll(/[\u{1F300}-\u{1FAFF}]/gu))
       add('DESIGN-EMOJI-ICON', snapshot, match.index!, match.index! + match[0].length,
         '界面使用 Emoji 作为图标', '改用 HarmonyOS Symbol、HDS 图标或项目媒体资源，并提供无障碍名称。', 0.7);
+    if (/\.(?:margin|padding|position|offset)\(/.test(source)) applicable('DESIGN-RTL-DIRECTION', snapshot.file);
     for (const match of source.matchAll(/\.(?:margin|padding|position|offset)\(\s*\{[^}]*\b(?:left|right)\s*:/g))
       add('DESIGN-RTL-DIRECTION', snapshot, match.index!, match.index! + match[0].length,
         '布局使用固定左右方向属性', '核对 RTL 阅读顺序；需要随语言翻转时使用 start/end 或本地化边距。', 0.55);
+    if (/\b(?:width|height|windowWidth|windowHeight)\s*(?:<|<=|>|>=)/.test(source)) applicable('DESIGN-HARDCODED-BREAKPOINT', snapshot.file);
     for (const match of source.matchAll(/\b(?:width|height|windowWidth|windowHeight)\s*(?:<|<=|>|>=)\s*(600|840|1200|1600)\b/g))
       add('DESIGN-HARDCODED-BREAKPOINT', snapshot, match.index!, match.index! + match[0].length,
         `页面直接使用 ${match[1]} 断点数值`, '使用 WidthBreakpoint/HeightBreakpoint 或统一 BreakpointType，并覆盖目标窗口。', 0.55);
+    if (/\.animationDuration\(|animateTo\s*\(|\.animation\s*\(|\.transition\s*\(/.test(source)) applicable('DESIGN-LONG-MOTION', snapshot.file);
     for (const match of source.matchAll(/\.animationDuration\(\s*(\d+)\s*\)/g))
       if (Number(match[1]) > 500) add('DESIGN-LONG-MOTION', snapshot, match.index!, match.index! + match[0].length,
         `动画时长 ${match[1]}ms 超过内部审查阈值`, '结合任务目的、设备和减弱动效设置核对；500ms 不是平台硬限制。', 0.55);
+    if (/(?:uiMaterial|hdsMaterial)\s*\(/.test(source)) applicable('DESIGN-IMMERSIVE-MATERIAL', snapshot.file);
+    const materialCalls = [...source.matchAll(/(?:uiMaterial|hdsMaterial)\s*\(/g)];
+    if (materialCalls.length) {
+      applicable('DESIGN-MATERIAL-BUDGET', snapshot.file);
+      if (materialCalls.length > 3) add('DESIGN-MATERIAL-BUDGET', snapshot, materialCalls[3].index!, materialCalls[3].index! + 12,
+        `同一文件使用 ${materialCalls.length} 处材质`, '收敛材质面积与层数；列表项改用稳定语义背景，必要时按需开启材质。', 0.5);
+      if (/\b(?:ForEach|LazyForEach|Repeat|ListItem)\s*\(/.test(source))
+        add('DESIGN-MATERIAL-BUDGET', snapshot, materialCalls[0].index!, materialCalls[0].index! + 12,
+          '材质出现在列表或重复渲染结构附近', '列表项重复采样会放大功耗；改用稳定语义背景并只在必要时开启材质。', 0.45);
+      if (/\b(?:Video|ImageAnimator|MovingPhotoView)\s*\(/.test(source)) {
+        applicable('DESIGN-MATERIAL-DYNAMIC-SAMPLE', snapshot.file);
+        add('DESIGN-MATERIAL-DYNAMIC-SAMPLE', snapshot, materialCalls[0].index!, materialCalls[0].index! + 12,
+          '文件同时包含材质与动态内容，播放期间可能持续采样背景', '动态内容上使用稳定底板或按需控制材质，避免常驻高成本采样。', 0.45);
+      }
+      if (/uiMaterial\s*\(/.test(source) && (profile.targetApi ?? 0) > 0 && (profile.targetApi ?? 0) < 26)
+        add('DESIGN-MATERIAL-SCOPE', snapshot, source.search(/uiMaterial\s*\(/), source.search(/uiMaterial\s*\(/) + 10,
+          `目标 SDK ${profile.targetApi} 低于沉浸材质要求的 26`, '提升 targetSDKVersion 到 26 或改用不依赖材质的表达，并保留普通背景降级。', 0.8);
+    }
+    const asyncSubmit = /\.on(?:Click|Submit)\(\s*(?:async\s*)?\([^)]*\)\s*=>\s*\{[\s\S]{0,400}?\b(?:await|createHttp|fetch|rpc|axios)\b/.test(source);
+    if (asyncSubmit) {
+      applicable('DESIGN-SUBMIT-IN-FLIGHT', snapshot.file);
+      if (!/(?:isLoading|loading|submitting|pending|inFlight|disabled)\b/i.test(source))
+        add('DESIGN-SUBMIT-IN-FLIGHT', snapshot, source.search(/\.on(?:Click|Submit)\(/), source.search(/\.on(?:Click|Submit)\(/) + 12,
+          '异步提交回调未发现处理中或防重复状态线索', '提交时进入真实处理中状态并禁用入口；受理与最终结果分开呈现。', 0.45);
+    }
     if (/(?:uiMaterial|hdsMaterial)\s*\(/.test(source) &&
         !/(?:getSystemMaterialTypes|materialSupported|supportsMaterial|isSupported|fallback)/i.test(source))
       add('DESIGN-IMMERSIVE-MATERIAL', snapshot, source.search(/(?:uiMaterial|hdsMaterial)\s*\(/), source.length,
         '使用沉浸材质但未发现能力查询或降级线索', '先查询材质能力与支持区域，并提供稳定语义背景和普通反馈降级。', 0.55);
+    if (/(?:animateTo\s*\(|\.animation\s*\(|\.transition\s*\(|geometryTransition\s*\()/.test(source)) applicable('DESIGN-MOTION-REDUCED', snapshot.file);
     if (/(?:animateTo\s*\(|\.animation\s*\(|\.transition\s*\(|geometryTransition\s*\()/.test(source) &&
         !/(?:reduceMotion|reducedMotion|prefers-reduced-motion|animationScale)/i.test(source))
       add('DESIGN-MOTION-REDUCED', snapshot, source.search(/(?:animateTo\s*\(|\.animation\s*\(|\.transition\s*\(|geometryTransition\s*\()/), source.length,
         '存在自定义动效但未发现减弱动效线索', '提供 reduced-motion 或系统动效开关降级，保持动效可中断。', 0.5);
+    if (/(?:Text|Button|Span|Hyperlink)\(\s*['"]|(?:placeholder|accessibilityText)\s*:\s*['"]/.test(source))
+      applicable('DESIGN-HARDCODED-STRING', snapshot.file);
     for (const match of source.matchAll(/(?:Text|Button|Span|Hyperlink)\(\s*(['"])([^'"]{1,200})\1/g)) {
       const line = source.slice(0, match.index).split('\n').at(-1) ?? '';
       if (line.trimStart().startsWith('//') || !match[2].trim() || match[2].includes('$r(')) continue;
@@ -378,15 +536,20 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
       add('DESIGN-HARDCODED-STRING', snapshot, match.index!, match.index! + match[0].length,
         `界面语义文案「${match[2].slice(0, 32)}」直接硬编码`, '把可见文案和 accessibilityText 统一迁入 app.string.* 资源。', 0.55);
     }
+    if (/(?:expandSafeArea|ignoreLayoutSafeArea)\s*\(/.test(source)) applicable('DESIGN-SAFE-AREA', snapshot.file);
     if (/(?:expandSafeArea|ignoreLayoutSafeArea)\s*\(/.test(source) && !/\b(?:safeAreaPadding|safeArea)\s*\(/i.test(source))
       add('DESIGN-SAFE-AREA', snapshot, source.search(/(?:expandSafeArea|ignoreLayoutSafeArea)\s*\(/), source.length,
         '页面使用了安全区延伸，但未发现内容避让线索', '背景可延伸，标题、输入和底部操作仍要按当前窗口安全区避让。', 0.55);
+    if (/(?:AlertDialog|ActionSheet|DatePickerDialog|TimePickerDialog|TextPickerDialog)\.show\s*\(/.test(source))
+      applicable('DESIGN-DIALOG-CONTEXT', snapshot.file);
     for (const match of source.matchAll(/(?:AlertDialog|ActionSheet|DatePickerDialog|TimePickerDialog|TextPickerDialog)\.show\s*\(/g))
       add('DESIGN-DIALOG-CONTEXT', snapshot, match.index!, match.index! + match[0].length,
         '弹窗使用全局 show 接口，未显式绑定 UIContext', '迁移到 UIContext.show* 或页面级弹窗，并验证返回、焦点和键盘避让。', 0.75);
+    if (/\bList\s*\(/.test(source)) applicable('DESIGN-LIST-VIRTUALIZATION', snapshot.file);
     if (/\bList\s*\(/.test(source) && /\bForEach\s*\(/.test(source) && !/LazyForEach|Repeat\s*\(|virtualScroll/.test(source))
       add('DESIGN-LIST-VIRTUALIZATION', snapshot, source.search(/\bForEach\s*\(/), source.length,
         'List 内使用 ForEach，未发现虚拟化线索', '大数据量列表优先使用 Repeat/LazyForEach，并设置稳定 key。', 0.45);
+    if (/(?:Text|Span)\(/.test(source)) applicable('DESIGN-TEXT-OVERFLOW', snapshot.file);
     for (const match of source.matchAll(/(?:Text|Span)\(\s*(['"])([^'"]{24,})\1/g))
       if (!/maxLines|textOverflow/.test(source.slice(match.index!, Math.min(source.length, match.index! + 360))))
         add('DESIGN-TEXT-OVERFLOW', snapshot, match.index!, match.index! + match[0].length,
@@ -394,10 +557,58 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
     const ast = parser.parse(snapshot.file, source);
     if (!ast.parseDiagnostics.length) walk(parser, ast, node => {
       const name = componentName(parser, node, ast);
-      if (!name || !SOURCE_COMPONENTS.has(name)) return;
+      if (!name) return;
       const attrs = attributeMap(parser, node, ast);
+      const material = attrs.has('uiMaterial') ? 'uiMaterial' : attrs.has('hdsMaterial') ? 'hdsMaterial' : undefined;
+      if (material) {
+        applicable(material === 'uiMaterial' ? 'DESIGN-MATERIAL-SCOPE' : 'DESIGN-MATERIAL-HDS-PATH', snapshot.file);
+        applicable('DESIGN-MATERIAL-NESTED-EFFECT', snapshot.file);
+        const at = attrs.get(material)!.getStart(ast);
+        if (material === 'hdsMaterial' && !name.startsWith('Hds'))
+          add('DESIGN-MATERIAL-HDS-PATH', snapshot, at, attrs.get(material)!.getEnd(),
+            `${name} 使用 hdsMaterial，但 HDS 材质只适用于 Hds 组件`, 'HDS 材质只用于 Hds 组件；ArkUI 场景改用 uiMaterial 并单独核对能力与区域。', 0.7);
+        if (material === 'uiMaterial' && !MATERIAL_ARKUI_COMPONENTS.has(name))
+          add('DESIGN-MATERIAL-SCOPE', snapshot, at, attrs.get(material)!.getEnd(),
+            `${name} 不在沉浸材质支持组件范围内`, '只在 Slider、Toggle、Select、Navigation 等支持组件上使用 uiMaterial，并提供普通背景降级。', 0.6);
+        if (['blur', 'backdropBlur', 'shadow'].some(key => attrs.has(key)))
+          add('DESIGN-MATERIAL-NESTED-EFFECT', snapshot, at, attrs.get(material)!.getEnd(),
+            `${name} 同时使用材质与模糊/阴影`, '材质已包含模糊；同节点关闭自带阴影，避免再叠加 blur 或 shadow。', 0.55);
+        const opacity = literalNumber(attrs.get('opacity')?.arguments?.[0], parser, ast);
+        if (opacity !== undefined && opacity < 0.6) {
+          applicable('DESIGN-MATERIAL-WEAK-READABLE', snapshot.file);
+          add('DESIGN-MATERIAL-WEAK-READABLE', snapshot, at, attrs.get(material)!.getEnd(),
+            `${name} 材质节点透明度 ${opacity}，弱效果下可读性可能不足`, '保证弱效果下仍有稳定对比；不要用不可辨识的透明层作为降级方案。', 0.5);
+        }
+      }
+      if (name === 'Tabs' || name === 'HdsTabs') {
+        let tabCount = 0;
+        walk(parser, node, child => { if (componentName(parser, child, ast) === 'TabContent') tabCount += 1; });
+        const limit = name === 'HdsTabs' ? 4 : 5;
+        if (tabCount > limit) {
+          applicable('DESIGN-TABS-DENSITY', snapshot.file);
+          add('DESIGN-TABS-DENSITY', snapshot, node.getStart(ast), node.getEnd(),
+            `${name} 含 ${tabCount} 个页签，超过${name === 'HdsTabs' ? '项目默认 4' : '官方常见 5'} 项`,
+            '收敛主业务分类；更多入口改用二级导航或宽窗侧栏。', 0.6);
+        }
+      }
+      const stateColor = attrs.get('fontColor') ?? attrs.get('backgroundColor');
+      const stateColorValue = stateColor ? (stateColor.arguments ?? []).map((arg: AstNode) => astText(arg, ast)).join(',') : '';
+      if (stateColor && /\?/.test(stateColorValue) &&
+        !['accessibilityText', 'accessibilityDescription', 'accessibilityChecked', 'accessibilitySelected'].some(key => attrs.has(key))) {
+        applicable('DESIGN-COLOR-ONLY-STATE', snapshot.file);
+        add('DESIGN-COLOR-ONLY-STATE', snapshot, stateColor.getStart(ast), stateColor.getEnd(ast),
+          `${name} 用三元颜色表达状态，未发现文本、图标或无障碍状态线索`,
+          '补充非颜色线索与 accessibilityChecked/Selected/Description，避免仅靠颜色区分。', 0.45);
+      }
+      if (!SOURCE_COMPONENTS.has(name)) return;
       const interactive = attrs.has('onClick') || ['Checkbox', 'Toggle', 'Radio', 'TextInput', 'TextArea', 'Search'].includes(name);
       if (!interactive && name !== 'Image') return;
+      if (interactive) applicable('DESIGN-A11Y-NAME', snapshot.file);
+      if (interactive && CUSTOM_INTERACTIVE.has(name)) applicable('DESIGN-A11Y-ROLE', snapshot.file);
+      if (name === 'Image') applicable('DESIGN-IMAGE-A11Y', snapshot.file);
+      if (['TextInput', 'TextArea', 'Search'].includes(name)) applicable('DESIGN-INPUT-LABEL', snapshot.file);
+      if (attrs.has('focusable')) applicable('DESIGN-FOCUS-VISIBLE', snapshot.file);
+      if (interactive && (attrs.has('width') || attrs.has('height'))) applicable('DESIGN-TOUCH-TARGET', snapshot.file);
       const arg = node.arguments?.[0];
       const hasName = attrs.has('accessibilityText') || (['TextInput', 'TextArea', 'Search'].includes(name) && attrs.has('placeholder')) ||
         name === 'Button' && (arg?.kind === parser.SyntaxKind.StringLiteral && astText(arg, ast).trim() ||
@@ -430,7 +641,11 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
   }
   for (const page of pages) {
     const snapshot = files.find(file => file.file === page.file);
-    for (const ruleId of ['DESIGN-STATE-COVERAGE', 'DESIGN-HDS-ADAPTIVE', 'DESIGN-NAVIGATION-BACK']) mark(ruleId, page.file);
+    if (!snapshot) continue;
+    applicable('DESIGN-STATE-COVERAGE', page.file);
+    if (!/(?:^|\/)Index$/.test(page.route)) applicable('DESIGN-NAVIGATION-BACK', page.file);
+    if (devices.some(device => ['tablet', 'pc', 'foldable'].includes(device)) &&
+      page.components.some(name => ['Tabs', 'Navigation'].includes(name))) applicable('DESIGN-HDS-ADAPTIVE', page.file);
     const pageStates = snapshot ? detectPageStates(snapshot.text) : [];
     if (snapshot && pageStates.length === 2 && pageStates[1] === '待确认')
       add('DESIGN-STATE-COVERAGE', snapshot, 0, Math.min(snapshot.text.length, 1),
@@ -532,6 +747,12 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
       } catch { /* ignored. */ }
     }
   }
+  let baselineSummary: BaselineSummary | undefined;
+  if (options.baseline) {
+    const applied = applyBaseline(run, options.baseline);
+    run.findings = applied.run.findings;
+    baselineSummary = applied.summary;
+  }
   const severityRank = { high: 0, medium: 1, low: 2 } as const;
   const fileTexts = new Map(files.map(file => [file.file, file.text]));
   const grouped = new Map<string, DesignIssueGroup>();
@@ -563,9 +784,10 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
     const groupCount = groups.filter(group => group.ruleId === rule.id).length;
     const status: DesignCoverageItem['status'] = rule.detector === 'runtime' ? 'unverified' :
       filesForRule.size === 0 ? 'not-applicable' : rule.detector === 'heuristic' ? 'partial' : 'checked';
-    const missing = status === 'unverified' ? [rule.verification] : status === 'not-applicable' ? ['当前产品未发现适用文件'] : [];
+    const missing = status === 'unverified' ? [rule.verification] : status === 'not-applicable' ? ['当前产品未发现适用结构'] : [];
     return { id: rule.id, title: rule.title, dimension: rule.dimension, status, detector: rule.detector,
-      checkedFiles: filesForRule.size, findingCount, groupCount, sourceLevel: rule.sourceLevel, h7Rules: rule.h7Rules, missing };
+      checkedFiles: filesForRule.size, scannedFiles: checked.size, findingCount, groupCount, sourceLevel: rule.sourceLevel,
+      h7Rules: rule.h7Rules, missing };
   });
   for (const value of dimensions.values()) {
     const applicable = coverage.filter(item => item.dimension === value.id);
@@ -588,11 +810,29 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
     checkedRules: coverage.filter(item => item.status === 'checked').length,
     partialRules: coverage.filter(item => item.status === 'partial').length,
     unverifiedRules: coverage.filter(item => item.status === 'unverified').length,
-    checkedFiles: checked.size
+    checkedFiles: checked.size,
+    verifiedChecks: 0,
+    failedChecks: 0
   };
+  const evidenceById = new Map((options.evidence?.entries ?? []).map(entry => [entry.id, entry]));
+  for (const item of coverage) {
+    const hit = evidenceById.get(item.id);
+    if (hit) item.evidence = { level: hit.level, conclusion: hit.conclusion };
+  }
+  const verification = DESIGN_VERIFICATION_MATRIX.map(item => {
+    const hit = evidenceById.get(item.id);
+    return { ...item, status: (hit?.conclusion ?? 'unverified') as DesignEvidenceConclusion,
+      ...(hit ? { evidence: hit } : {}) };
+  });
+  summary.verifiedChecks = verification.filter(item => item.status === 'passed').length;
+  summary.failedChecks = verification.filter(item => item.status === 'failed').length;
+  const contract = options.contract ? compareContract(options.contract, profile) : undefined;
   return { rules: DESIGN_RULES.map(rule => rule.id), checkedFiles: checked.size, findings: run.findings,
     missing: run.missing, dimensions: [...dimensions.values()], groups, recommendations,
-    coverage, verification: DESIGN_VERIFICATION_MATRIX, summary };
+    coverage, verification, summary,
+    ...(options.evidence ? { evidence: options.evidence } : {}),
+    ...(contract ? { contract } : {}),
+    ...(baselineSummary ? { baseline: baselineSummary } : {}) };
 }
 
 function renderReviewMarkdown(profile: DesignProfile, audit: DesignAudit, theme: DesignThemeAnalysis): string {
@@ -645,15 +885,16 @@ function renderReviewMarkdownReport(profile: DesignProfile, audit: DesignAudit, 
     `- 颜色 Token：${theme.baseColors} 个，其中深色覆盖 ${theme.darkColors} 个`,
     `- 问题组：${audit.groups.length} 组，原始发现 ${audit.findings.length} 项`,
     `- 高危：${audit.summary.high}，中危：${audit.summary.medium}，低危：${audit.summary.low}`,
-    `- 已检查规则：${audit.summary.checkedRules}，启发式规则：${audit.summary.partialRules}，待运行验证：${audit.summary.unverifiedRules}`, '',
+    `- 已检查规则：${audit.summary.checkedRules}，启发式规则：${audit.summary.partialRules}，待运行验证：${audit.summary.unverifiedRules}`,
+    `- 运行验证：已通过 ${audit.summary.verifiedChecks ?? 0}，失败 ${audit.summary.failedChecks ?? 0}`, '',
     '## 优先整改', ''];
   if (audit.recommendations.length) for (const item of audit.recommendations) lines.push(
     `- **${item.priority} · ${item.title}** ${item.detail}`,
     `  - H7：${item.h7Rules.join('、') || '项目基线'}`,
     `  - 复检：${item.verification}`);
   else lines.push('静态规则未形成整改项；仍需完成下方运行验证清单。');
-  lines.push('', '## 审阅覆盖', '', '| 规则 | 状态 | 发现 | H7 | 证据 |', '| --- | --- | --- | --- | --- |');
-  for (const item of audit.coverage) lines.push(`| ${item.title} | ${item.status} | ${item.findingCount} | ${item.h7Rules.join('、') || '项目基线'} | ${item.checkedFiles} 文件 |`);
+  lines.push('', '## 审阅覆盖', '', '| 规则 | 状态 | 发现 | H7 | 适用/扫描 |', '| --- | --- | --- | --- | --- |');
+  for (const item of audit.coverage) lines.push(`| ${item.title} | ${item.status} | ${item.findingCount} | ${item.h7Rules.join('、') || '项目基线'} | ${item.checkedFiles}/${item.scannedFiles ?? 0} 文件 |`);
   lines.push('', '## 问题分组', '');
   if (!audit.groups.length) lines.push('静态规则未发现可确定问题；这不代表运行体验通过。');
   else for (const group of audit.groups) lines.push(
@@ -667,7 +908,27 @@ function renderReviewMarkdownReport(profile: DesignProfile, audit: DesignAudit, 
     `- 复检：${group.verification}`,
     ...group.occurrences.slice(0, 6).map(item => `- 证据：${item.file}:${item.line} · ${item.message}`), '');
   lines.push('## 运行验证清单', '');
-  for (const item of audit.verification) lines.push(`- [ ] **${item.title}** ${item.reason} 方法：${item.method}`);
+  const checkMark: Record<string, string> = { passed: '[x]', failed: '[!]', unverified: '[ ]' };
+  for (const item of audit.verification) {
+    const evidence = item.evidence
+      ? ` 证据：${[item.evidence.level, item.evidence.device, item.evidence.command].filter(Boolean).join(' · ')}${item.evidence.note ? ` · ${item.evidence.note}` : ''}`
+      : '';
+    lines.push(`- ${checkMark[item.status] ?? '[ ]'} **${item.title}** ${item.reason} 方法：${item.method}${evidence}`);
+  }
+  if (audit.contract) {
+    lines.push('', '## 设计合同比对', '',
+      `- 命中页面：${audit.contract.matchedPages.join('、') || '无'}`,
+      `- 合同未实现：${audit.contract.missingPages.join('、') || '无'}`,
+      `- 代码多出页面：${audit.contract.extraPages.join('、') || '无'}`);
+    for (const item of audit.contract.missingStates) lines.push(`- ${item.page} 缺少状态：${item.states.join('、')}`);
+    for (const item of audit.contract.missingComponents) lines.push(`- ${item.page} 未使用组件：${item.components.join('、')}`);
+    if (audit.contract.naWithoutReason.length) lines.push(`- 不适用项缺少依据：${audit.contract.naWithoutReason.join('、')}`);
+  }
+  if (audit.baseline) {
+    lines.push('', '## 基线', '',
+      `- 基线文件：${audit.baseline.file}（${audit.baseline.present ? `${audit.baseline.entries} 条` : '未找到'}）`,
+      `- 已接受抑制：${audit.baseline.suppressed}，新增发现：${audit.baseline.fresh}，过期：${audit.baseline.expired}，未命中：${audit.baseline.stale}`);
+  }
   lines.push('', '## 配色与主题', '');
   if (profile.visualSystem.colors.length) lines.push('| 颜色 | 浅色值 | 深色值 |', '| --- | --- | --- |',
     ...profile.visualSystem.colors.slice(0, 80).map(color => `| ${color.name} | ${color.value} | ${color.dark ?? '待确认'} |`), '');
@@ -693,12 +954,14 @@ function renderReviewHtmlReport(profile: DesignProfile, audit: DesignAudit, them
   const recommendations = audit.recommendations.length ? audit.recommendations.map(item => `<article class="recommendation ${item.priority.toLowerCase()}"><div class="recommendation-head"><span class="priority">${escapeHtml(item.priority)}</span><h3>${escapeHtml(item.title)}</h3></div><p>${escapeHtml(item.detail)}</p><small>H7：${escapeHtml(item.h7Rules.join('、') || '项目基线')} · ${escapeHtml(item.verification)}</small></article>`).join('') : '<p class="muted">静态规则未形成整改项；仍需完成运行验证清单。</p>';
   const coverage = audit.coverage.map(item => `<article class="coverage-item ${item.status}"><div><b>${escapeHtml(item.title)}</b><small>${escapeHtml(item.dimension)} · ${escapeHtml(item.h7Rules.join('、') || '项目基线')}</small></div><span>${escapeHtml(statusLabel[item.status] ?? item.status)}</span><em>${item.findingCount} 项 / ${item.checkedFiles} 文件</em></article>`).join('');
   const groups = audit.groups.length ? audit.groups.map(group => `<article class="issue ${group.severity}"><div class="issue-head"><div><span class="severity ${group.severity}">${escapeHtml(group.severity)}</span><h3>${escapeHtml(group.title)}</h3></div><b>${group.count} 处</b></div><div class="tags"><span>${escapeHtml(group.ruleId)}</span>${group.h7Rules.map(item => `<span>${escapeHtml(item)}</span>`).join('')}<span>置信度 ${group.confidence.toFixed(2)}</span></div><p>${escapeHtml(group.message)}</p><dl><dt>影响</dt><dd>${escapeHtml(group.impact)}</dd><dt>建议</dt><dd>${escapeHtml(group.suggestion)}</dd><dt>复检</dt><dd>${escapeHtml(group.verification)}</dd><dt>范围</dt><dd>${escapeHtml(group.files.join('、'))}${group.pages.length ? ` · ${escapeHtml(group.pages.join('、'))}` : ''}</dd></dl><div class="occurrences">${group.occurrences.slice(0, 6).map(item => `<code>${escapeHtml(item.file)}:${item.line}</code><span>${escapeHtml(item.message)}</span>`).join('')}</div></article>`).join('') : '<p class="muted">静态规则未发现可确定问题；这不代表运行体验通过。</p>';
-  const verification = audit.verification.map(item => `<li><b>${escapeHtml(item.title)}</b><span>${escapeHtml(item.reason)}</span><small>${escapeHtml(item.method)}</small></li>`).join('');
+  const verification = audit.verification.map(item => `<li class="${item.status}"><b>${escapeHtml(item.title)}</b><span>${escapeHtml(item.reason)}</span><small>${escapeHtml(item.method)}</small>${item.evidence ? `<em>${escapeHtml([item.evidence.level, item.evidence.device, item.evidence.command].filter(Boolean).join(' · '))}</em>` : ''}</li>`).join('');
+  const contractPanel = audit.contract ? `<section class="panel"><h2>设计合同比对</h2><dl class="issue"><dt>命中页面</dt><dd>${escapeHtml(audit.contract.matchedPages.join('、') || '无')}</dd><dt>合同未实现</dt><dd>${escapeHtml(audit.contract.missingPages.join('、') || '无')}</dd><dt>代码多出页面</dt><dd>${escapeHtml(audit.contract.extraPages.join('、') || '无')}</dd>${audit.contract.missingStates.map(item => `<dt>${escapeHtml(item.page)}</dt><dd>缺少状态：${escapeHtml(item.states.join('、'))}</dd>`).join('')}${audit.contract.missingComponents.map(item => `<dt>${escapeHtml(item.page)}</dt><dd>未使用组件：${escapeHtml(item.components.join('、'))}</dd>`).join('')}</dl></section>` : '';
+  const baselinePanel = audit.baseline ? `<section class="panel"><h2>基线</h2><dl class="issue"><dt>基线文件</dt><dd>${escapeHtml(audit.baseline.file)}（${audit.baseline.present ? `${audit.baseline.entries} 条` : '未找到'}）</dd><dt>已接受抑制</dt><dd>${audit.baseline.suppressed}</dd><dt>新增发现</dt><dd>${audit.baseline.fresh}</dd><dt>过期/未命中</dt><dd>${audit.baseline.expired} / ${audit.baseline.stale}</dd></dl></section>` : '';
   const pages = profile.pages.map(page => `<article class="page"><div class="page-head"><h3>${escapeHtml(page.title)}</h3><span>${escapeHtml(page.route)}</span></div><p>${escapeHtml(page.module)}</p><div class="chips">${page.components.slice(0, 10).map(name => `<i>${escapeHtml(name)}</i>`).join('')}${page.hdsComponents.slice(0, 6).map(name => `<i class="hds">${escapeHtml(name)}</i>`).join('')}</div><small>${escapeHtml(page.states.join(' · '))}</small></article>`).join('');
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(profile.product)} · 设计审阅报告</title><style>
-  :root{--accent:${escapeHtml(accent)};--text:#172033;--muted:#667085;--line:#e1e7f0;--surface:#fff;--bg:#f4f6fa;--danger:#b42318;--warning:#9a5b00;--success:#26734d;--info:#2457a6}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:"HarmonyOS Sans","HarmonyOS Sans SC",system-ui,sans-serif;line-height:1.55}main{max-width:1180px;margin:0 auto;padding:36px 22px 70px}.hero{padding:30px 32px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 36px rgba(25,40,70,.07)}.eyebrow{font-size:11px;letter-spacing:.12em;color:var(--accent);font-weight:750;text-transform:uppercase}.hero h1{font-size:30px;line-height:1.2;margin:8px 0}.hero p,.muted{color:var(--muted);margin:0}.hero-meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.pill{border:1px solid var(--line);border-radius:999px;padding:4px 9px;font-size:10px;color:var(--muted)}.metrics{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin:16px 0}.metric,.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px}.metric{padding:14px}.metric b{font-size:23px;display:block}.metric span{font-size:10px;color:var(--muted)}.panel{padding:20px;margin-top:16px}.panel h2{font-size:17px;margin:0 0 14px}.recommendations{display:grid;gap:9px}.recommendation{border:1px solid var(--line);border-left:4px solid var(--info);border-radius:8px;padding:13px 15px}.recommendation.p0{border-left-color:var(--danger)}.recommendation.p1{border-left-color:var(--warning)}.recommendation.p2{border-left-color:var(--success)}.recommendation-head{display:flex;align-items:center;gap:8px}.recommendation h3{font-size:13px;margin:0}.priority{font-size:9px;font-weight:800;color:var(--muted)}.recommendation p{font-size:11px;color:var(--muted);margin:5px 0}.recommendation small{font-size:10px;color:var(--muted)}.coverage{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:7px}.coverage-item{display:grid;grid-template-columns:1fr auto;gap:2px 8px;border:1px solid var(--line);border-radius:8px;padding:9px 10px}.coverage-item b{font-size:11px;display:block}.coverage-item small{font-size:9px;color:var(--muted)}.coverage-item>span{font-size:9px;font-weight:750;color:var(--info)}.coverage-item em{font-size:9px;color:var(--muted);font-style:normal;grid-column:1/-1}.coverage-item.unverified>span{color:var(--warning)}.coverage-item.not-applicable{opacity:.72}.issues{display:grid;gap:10px}.issue{border:1px solid var(--line);border-left:4px solid var(--success);border-radius:8px;padding:14px 16px}.issue.high{border-left-color:var(--danger)}.issue.medium{border-left-color:var(--warning)}.issue-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.issue h3{font-size:14px;margin:3px 0 0}.issue-head>b{font-size:11px;color:var(--muted)}.severity{text-transform:uppercase;font-size:9px;font-weight:800}.severity.high{color:var(--danger)}.severity.medium{color:var(--warning)}.severity.low{color:var(--success)}.tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:7px}.tags span{font-size:9px;color:var(--muted);background:#f2f5f9;border-radius:999px;padding:2px 6px}.issue p{font-size:11px;color:var(--muted);margin:8px 0}.issue dl{display:grid;grid-template-columns:52px 1fr;gap:3px 8px;margin:0;font-size:10px}.issue dt{color:var(--muted);font-weight:700}.issue dd{margin:0}.occurrences{display:grid;gap:3px;margin-top:8px}.occurrences code{font-size:9px;color:var(--accent)}.occurrences span{font-size:10px;color:var(--muted)}.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}.swatch{display:flex;gap:8px;align-items:center;padding:7px;border:1px solid var(--line);border-radius:8px}.swatch>span{width:34px;height:34px;border-radius:7px;flex:none;border:1px solid rgba(0,0,0,.08)}.swatch b,.swatch small{display:block;font-size:10px}.swatch small{font-size:9px;color:var(--muted)}.roles{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:7px;margin-top:14px}.role{padding:9px;border:1px solid var(--line);border-radius:8px}.role b,.role span,.role small{display:block}.role b{font-size:10px}.role span{font-size:10px;color:var(--accent);overflow:hidden;text-overflow:ellipsis}.role small{font-size:9px;color:var(--muted)}.role.missing{border-color:#f0c8c5}.role.partial{border-color:#ecd3a4}.pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}.page{padding:12px;border:1px solid var(--line);border-radius:8px}.page-head{display:flex;justify-content:space-between;gap:8px}.page h3{font-size:13px;margin:0}.page-head span{font-size:9px;color:var(--muted);max-width:50%;overflow:hidden;text-overflow:ellipsis}.page p{font-size:9px;color:var(--muted);margin:4px 0 8px}.chips{display:flex;flex-wrap:wrap;gap:4px}.chips i{font-style:normal;font-size:9px;padding:2px 6px;border-radius:999px;background:#eef2f8;color:#45536a}.chips i.hds{background:#e8f0ff;color:var(--info)}.page>small{display:block;margin-top:8px;font-size:9px;color:var(--muted)}.verification{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:7px;padding:0;margin:0;list-style:none}.verification li{border:1px solid var(--line);border-radius:8px;padding:10px}.verification b,.verification span,.verification small{display:block}.verification b{font-size:11px}.verification span{font-size:10px;color:var(--muted);margin-top:3px}.verification small{font-size:9px;color:var(--muted);margin-top:5px}.boundary{margin-top:16px;padding:12px 14px;border:1px solid #ecd3a4;border-radius:8px;background:#fff9ed;color:#755c20;font-size:10px}@media(max-width:760px){main{padding:18px 12px 40px}.hero{padding:22px}.hero h1{font-size:25px}.metrics{grid-template-columns:repeat(2,1fr)}.panel{padding:15px}.issue dl{grid-template-columns:44px 1fr}}
+  :root{--accent:${escapeHtml(accent)};--text:#172033;--muted:#667085;--line:#e1e7f0;--surface:#fff;--bg:#f4f6fa;--danger:#b42318;--warning:#9a5b00;--success:#26734d;--info:#2457a6}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:"HarmonyOS Sans","HarmonyOS Sans SC",system-ui,sans-serif;line-height:1.55}main{max-width:1180px;margin:0 auto;padding:36px 22px 70px}.hero{padding:30px 32px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 36px rgba(25,40,70,.07)}.eyebrow{font-size:11px;letter-spacing:.12em;color:var(--accent);font-weight:750;text-transform:uppercase}.hero h1{font-size:30px;line-height:1.2;margin:8px 0}.hero p,.muted{color:var(--muted);margin:0}.hero-meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.pill{border:1px solid var(--line);border-radius:999px;padding:4px 9px;font-size:10px;color:var(--muted)}.metrics{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin:16px 0}.metric,.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px}.metric{padding:14px}.metric b{font-size:23px;display:block}.metric span{font-size:10px;color:var(--muted)}.panel{padding:20px;margin-top:16px}.panel h2{font-size:17px;margin:0 0 14px}.recommendations{display:grid;gap:9px}.recommendation{border:1px solid var(--line);border-left:4px solid var(--info);border-radius:8px;padding:13px 15px}.recommendation.p0{border-left-color:var(--danger)}.recommendation.p1{border-left-color:var(--warning)}.recommendation.p2{border-left-color:var(--success)}.recommendation-head{display:flex;align-items:center;gap:8px}.recommendation h3{font-size:13px;margin:0}.priority{font-size:9px;font-weight:800;color:var(--muted)}.recommendation p{font-size:11px;color:var(--muted);margin:5px 0}.recommendation small{font-size:10px;color:var(--muted)}.coverage{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:7px}.coverage-item{display:grid;grid-template-columns:1fr auto;gap:2px 8px;border:1px solid var(--line);border-radius:8px;padding:9px 10px}.coverage-item b{font-size:11px;display:block}.coverage-item small{font-size:9px;color:var(--muted)}.coverage-item>span{font-size:9px;font-weight:750;color:var(--info)}.coverage-item em{font-size:9px;color:var(--muted);font-style:normal;grid-column:1/-1}.coverage-item.unverified>span{color:var(--warning)}.coverage-item.not-applicable{opacity:.72}.issues{display:grid;gap:10px}.issue{border:1px solid var(--line);border-left:4px solid var(--success);border-radius:8px;padding:14px 16px}.issue.high{border-left-color:var(--danger)}.issue.medium{border-left-color:var(--warning)}.issue-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.issue h3{font-size:14px;margin:3px 0 0}.issue-head>b{font-size:11px;color:var(--muted)}.severity{text-transform:uppercase;font-size:9px;font-weight:800}.severity.high{color:var(--danger)}.severity.medium{color:var(--warning)}.severity.low{color:var(--success)}.tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:7px}.tags span{font-size:9px;color:var(--muted);background:#f2f5f9;border-radius:999px;padding:2px 6px}.issue p{font-size:11px;color:var(--muted);margin:8px 0}.issue dl{display:grid;grid-template-columns:52px 1fr;gap:3px 8px;margin:0;font-size:10px}.issue dt{color:var(--muted);font-weight:700}.issue dd{margin:0}.occurrences{display:grid;gap:3px;margin-top:8px}.occurrences code{font-size:9px;color:var(--accent)}.occurrences span{font-size:10px;color:var(--muted)}.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}.swatch{display:flex;gap:8px;align-items:center;padding:7px;border:1px solid var(--line);border-radius:8px}.swatch>span{width:34px;height:34px;border-radius:7px;flex:none;border:1px solid rgba(0,0,0,.08)}.swatch b,.swatch small{display:block;font-size:10px}.swatch small{font-size:9px;color:var(--muted)}.roles{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:7px;margin-top:14px}.role{padding:9px;border:1px solid var(--line);border-radius:8px}.role b,.role span,.role small{display:block}.role b{font-size:10px}.role span{font-size:10px;color:var(--accent);overflow:hidden;text-overflow:ellipsis}.role small{font-size:9px;color:var(--muted)}.role.missing{border-color:#f0c8c5}.role.partial{border-color:#ecd3a4}.pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}.page{padding:12px;border:1px solid var(--line);border-radius:8px}.page-head{display:flex;justify-content:space-between;gap:8px}.page h3{font-size:13px;margin:0}.page-head span{font-size:9px;color:var(--muted);max-width:50%;overflow:hidden;text-overflow:ellipsis}.page p{font-size:9px;color:var(--muted);margin:4px 0 8px}.chips{display:flex;flex-wrap:wrap;gap:4px}.chips i{font-style:normal;font-size:9px;padding:2px 6px;border-radius:999px;background:#eef2f8;color:#45536a}.chips i.hds{background:#e8f0ff;color:var(--info)}.page>small{display:block;margin-top:8px;font-size:9px;color:var(--muted)}.verification{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:7px;padding:0;margin:0;list-style:none}.verification li{border:1px solid var(--line);border-radius:8px;padding:10px}.verification b,.verification span,.verification small{display:block}.verification b{font-size:11px}.verification span{font-size:10px;color:var(--muted);margin-top:3px}.verification small{font-size:9px;color:var(--muted);margin-top:5px}.verification em{display:block;font-size:9px;color:var(--info);font-style:normal;margin-top:4px}.verification li.passed{border-color:#b7e0c7}.verification li.failed{border-color:#f0c8c5}.boundary{margin-top:16px;padding:12px 14px;border:1px solid #ecd3a4;border-radius:8px;background:#fff9ed;color:#755c20;font-size:10px}@media(max-width:760px){main{padding:18px 12px 40px}.hero{padding:22px}.hero h1{font-size:25px}.metrics{grid-template-columns:repeat(2,1fr)}.panel{padding:15px}.issue dl{grid-template-columns:44px 1fr}}
 @media (prefers-color-scheme: dark){:root{--text:#e6e9f0;--muted:#98a2b3;--line:#2a3040;--surface:#141a24;--bg:#0d1117;--danger:#ff8a80;--warning:#ffb74d;--success:#6fcf97}.chips i{background:#1d2432;color:#c8d0de}.chips i.hds{background:#1b2b45}.tags span{background:#1a2130;border-color:#2a3040}.boundary{background:#231d12;border-color:#5c4a22}.role.missing{border-color:#5c2b28}.role.partial{border-color:#5c4a22}}
-  </style></head><body><main><section class="hero"><div class="eyebrow">QualLens · Design Review</div><h1>${escapeHtml(profile.product)} 设计审阅</h1><p>${escapeHtml(profile.modules.join(' · ') || '当前产品')}</p><div class="hero-meta"><span class="pill">${escapeHtml(profile.devices.join(' · '))}</span><span class="pill">${profile.pages.length} 个页面</span><span class="pill">${theme.baseColors} 个颜色 Token</span><span class="pill">规则 ${DESIGN_RULE_VERSION}</span></div></section><section class="metrics"><div class="metric"><b>${summary.groups}</b><span>问题组</span></div><div class="metric"><b>${summary.high}</b><span>高危发现</span></div><div class="metric"><b>${summary.medium}</b><span>中危发现</span></div><div class="metric"><b>${summary.low}</b><span>低危发现</span></div><div class="metric"><b>${summary.checkedRules}</b><span>已检查规则</span></div><div class="metric"><b>${summary.unverifiedRules}</b><span>待运行验证</span></div></section><section class="panel"><h2>优先整改</h2><div class="recommendations">${recommendations}</div></section><section class="panel"><h2>审阅覆盖</h2><div class="coverage">${coverage}</div></section><section class="panel"><h2>问题分组</h2><div class="issues">${groups}</div></section><section class="panel"><h2>运行验证清单</h2><ul class="verification">${verification}</ul></section><section class="panel"><h2>配色与主题</h2><div class="swatches">${swatches || '<p class="muted">未读取到颜色资源。</p>'}</div><div class="roles">${roles}</div></section><section class="panel"><h2>页面与组件</h2><div class="pages">${pages || '<p class="muted">未读取到页面路由。</p>'}</div></section><div class="boundary">本报告只描述当前工程源码、资源与声明中可复核的事实和启发式候选；静态审阅不能替代真机、读屏、焦点、对比度、字体缩放、RTL、性能或 ATS 验收。请按“运行验证清单”完成最终确认。</div></main></body></html>`;
+  </style></head><body><main><section class="hero"><div class="eyebrow">QualLens · Design Review</div><h1>${escapeHtml(profile.product)} 设计审阅</h1><p>${escapeHtml(profile.modules.join(' · ') || '当前产品')}</p><div class="hero-meta"><span class="pill">${escapeHtml(profile.devices.join(' · '))}</span><span class="pill">${profile.pages.length} 个页面</span><span class="pill">${theme.baseColors} 个颜色 Token</span><span class="pill">规则 ${DESIGN_RULE_VERSION}</span></div></section><section class="metrics"><div class="metric"><b>${summary.groups}</b><span>问题组</span></div><div class="metric"><b>${summary.high}</b><span>高危发现</span></div><div class="metric"><b>${summary.medium}</b><span>中危发现</span></div><div class="metric"><b>${summary.low}</b><span>低危发现</span></div><div class="metric"><b>${summary.checkedRules}</b><span>已检查规则</span></div><div class="metric"><b>${summary.unverifiedRules}</b><span>待运行验证</span></div></section><section class="panel"><h2>优先整改</h2><div class="recommendations">${recommendations}</div></section><section class="panel"><h2>审阅覆盖</h2><div class="coverage">${coverage}</div></section><section class="panel"><h2>问题分组</h2><div class="issues">${groups}</div></section><section class="panel"><h2>运行验证清单</h2><ul class="verification">${verification}</ul></section>${contractPanel}${baselinePanel}<section class="panel"><h2>配色与主题</h2><div class="swatches">${swatches || '<p class="muted">未读取到颜色资源。</p>'}</div><div class="roles">${roles}</div></section><section class="panel"><h2>页面与组件</h2><div class="pages">${pages || '<p class="muted">未读取到页面路由。</p>'}</div></section><div class="boundary">本报告只描述当前工程源码、资源与声明中可复核的事实和启发式候选；静态审阅不能替代真机、读屏、焦点、对比度、字体缩放、RTL、性能或 ATS 验收。请按“运行验证清单”完成最终确认。</div></main></body></html>`;
 }
 
 /** Review-only task: reads the current product and emits an evidence-bounded report. */
@@ -754,7 +1017,22 @@ export async function designReview(input: DesignReviewInput): Promise<QualityRun
       targetApi: product?.targetApi ?? null, compatibleApi: product?.compatibleApi ?? null, parserVersion: parser.sdkVersion,
       devices: resolvedDevices }, status: 'completed', startedAt, finishedAt: '', findings: [], evidence: [],
     missing: [...project.reader.missing, ...context.missing, ...context.errors], errors: [] };
-  const audit = auditProject(run, project.reader.files, pages, parser, resolvedDevices, tokens);
+  const evidencePath = input.evidence ??
+    ((await fs.stat(path.join(root, DESIGN_EVIDENCE_RELATIVE_PATH)).catch(() => undefined))?.isFile()
+      ? DESIGN_EVIDENCE_RELATIVE_PATH : undefined);
+  const evidence = evidencePath === undefined ? undefined
+    : normalizeEvidence(await readProjectJson(root, evidencePath, 512 * 1024, 'DESIGN_EVIDENCE'));
+  if (evidence?.projectId && evidence.projectId !== run.projectId)
+    throw Error('DESIGN_EVIDENCE: projectId 与当前工程不匹配');
+  const contract = input.contract === undefined ? undefined
+    : normalizeContract(await readProjectJson(root, await resolveContractPath(root, input.contract), 512 * 1024, 'DESIGN_CONTRACT'));
+  const baseline = input.baseline
+    ? (await readBaseline(root, typeof input.baseline === 'string' ? input.baseline : undefined, { required: true })).file
+    : undefined;
+  if (baseline && baseline.projectId !== run.projectId) throw Error('DESIGN_BASELINE: 基线与当前工程不匹配');
+  const audit = auditProject(run, project.reader.files, pages, parser, resolvedDevices, tokens, profile, {
+    ...(baseline ? { baseline } : {}), ...(evidence ? { evidence } : {}), ...(contract ? { contract } : {})
+  });
   const theme = analyzeTheme(project.reader.files, profile, audit);
   const html = renderReviewHtmlReport(profile, audit, theme);
   const markdown = renderReviewMarkdownReport(profile, audit, theme);

@@ -88,6 +88,7 @@ packages/QualLensDebugKit/validation/acceptance/dataset/report.md
 !/scripts/skills-catalog.mjs
 !/scripts/skills-check.mjs
 !/scripts/test-all.mjs
+!/scripts/test-entries.mjs
 !/scripts/benchmark-runtime.mjs
 !/scripts/generate-large-fixture.mjs
 !/scripts/benchmark-large.mjs

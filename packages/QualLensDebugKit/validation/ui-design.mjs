@@ -174,3 +174,36 @@ test('productized HarmonyOS design system is the runtime source of truth', () =>
   assert.ok(core.DESIGN_RULES.every(rule => !rule.source.startsWith('harmonyos-')),
     'runtime rules must use productized source IDs, not external skill paths');
 });
+
+test('UI design emits a design contract that design review can re-check', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-ui-contract-'));
+  try {
+    const data = await core.uiDesign({ projectRoot: root, spec, options });
+    assert.ok(data.artifacts.some(artifact => artifact.name === 'design-contract.json'));
+    assert.equal(data.contract.schema, 'quallens.design-contract/1.0');
+    assert.equal(data.contract.pages.length, 1);
+    assert.equal(data.contract.pages[0].title, spec.title);
+    assert.ok(Array.isArray(data.contract.selectedRules) && data.contract.selectedRules.length > 0);
+    const written = JSON.parse(await fs.readFile(path.join(root, data.artifactsRoot, 'design-contract.json'), 'utf8'));
+    assert.equal(written.schema, 'quallens.design-contract/1.0');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('project palette reads the workspace colors instead of a fixed palette', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-ui-palette-'));
+  try {
+    const colorFile = path.join(root, 'entry/src/main/resources/base/element/color.json');
+    await fs.mkdir(path.dirname(colorFile), { recursive: true });
+    await fs.writeFile(colorFile, JSON.stringify({ color: [
+      { name: 'brand_primary', value: '#123456' }, { name: 'page_background', value: '#FAFAFA' },
+      { name: 'text_primary', value: '#101010' }] }));
+    const data = await core.uiDesign({ projectRoot: root, spec, options: { ...options, palette: 'project' } });
+    assert.equal(data.tokens.accent, '#123456');
+    assert.equal(data.tokens.surface, '#FAFAFA');
+    assert.equal(data.tokens.text, '#101010');
+    assert.ok(data.compliance.some(item => item.id === 'DS-PROJECT-TOKENS' && item.status === 'covered'));
+    await assert.rejects(() => core.uiDesign({ projectRoot: root, spec, options: { ...options, palette: 'project', devices: ['phone'] } })
+      .then(() => fs.rm(path.join(root, 'entry'), { recursive: true, force: true }))
+      .then(() => core.uiDesign({ projectRoot: root, spec, options: { ...options, palette: 'project' } })), /UI_DESIGN_PALETTE/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});

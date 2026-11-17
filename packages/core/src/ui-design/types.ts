@@ -1,7 +1,8 @@
 import type { ManagedArtifact } from '../artifacts.js';
 import type { HarmonyDevice, HarmonyLocale, HarmonyPageType, HarmonyStyle, HarmonyTheme } from '../design-system/index.js';
+import type { DesignContract } from '../design/design-types.js';
 
-export type UiDesignPalette = 'harmony' | 'sea-blue' | 'teal' | 'amber' | 'coral' | 'jade' | 'custom';
+export type UiDesignPalette = 'harmony' | 'sea-blue' | 'teal' | 'amber' | 'coral' | 'jade' | 'custom' | 'project';
 export type UiDesignTheme = HarmonyTheme;
 export type UiDesignStyle = HarmonyStyle;
 export type UiDesignDevice = HarmonyDevice;
@@ -173,6 +174,8 @@ export interface UiDesignData {
   tokens: UiDesignTokens;
   assumptions: string[];
   compliance: UiDesignComplianceItem[];
+  /** Same contract shape that `design preview --contract` re-checks against the implementation. */
+  contract: DesignContract;
   html: string;
   markdown: string;
   docHtml: string;

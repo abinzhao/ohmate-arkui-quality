@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { devecoCli } from './cli-path.mjs';
 import { productIdentity } from '../../../scripts/acceptance-status.mjs';
+import { consentBlock, systemBlockers } from './system-consent.mjs';
 
 // Live verification of the in-app debug switch centre. The demo HAP must already be
 // installed on exactly one device or emulator. Every step is driven through the public UI.
@@ -59,6 +60,37 @@ function visible(n) {
     n.bounds[2] <= width && n.bounds[3] < height - 60 &&
     n.bounds[3] > n.bounds[1] && n.bounds[2] > n.bounds[0];
 }
+// 首次唤起输入法时，系统会弹出隐私授权与键盘布局向导；它们不是应用缺陷，
+// 但会挡住输入节点，必须在报告里显式说明，而不是表现为超时。
+function blockForConsent(stage, blockers) {
+  blocked = true;
+  const block = consentBlock(stage, blockers);
+  report.status = block.status;
+  report.blocked = block.blocked;
+  report.steps.push(block.step);
+  fs.writeFileSync(reportFile, JSON.stringify(report, null, 2));
+  throw Error('SYSTEM_CONSENT_REQUIRED(' + stage + '): ' + blockers.join('、'));
+}
+function assertNoSystemBlockers(stage) {
+  let nodes = [];
+  try { nodes = read(); } catch { return; }
+  const blockers = systemBlockers(nodes);
+  if (blockers.length) blockForConsent(stage, blockers);
+}
+function typeText(id, value) {
+  assertNoSystemBlockers('text-input');
+  try {
+    cli(['ui', 'text', String(value), '--device', serial, '--id', id]);
+  } catch (error) {
+    let nodes = [];
+    try { nodes = read(); } catch { /* 保留原始错误 */ }
+    const blockers = systemBlockers(nodes);
+    if (blockers.length) blockForConsent('text-input', blockers);
+    throw error;
+  }
+  assertNoSystemBlockers('text-input');
+}
+
 function findText(value, scroll = false, exact = false) {
   for (let attempt = 0; attempt < (scroll ? 9 : 1); attempt++) {
     const node = read().find(n => (n.id === value || (typeof n.text === 'string' && (exact ? n.text === value : n.text.includes(value)))) && visible(n));
@@ -138,6 +170,7 @@ function screenshot(name) {
   cli(['ui', 'screenshot', '--device', serial, '--path', file]);
 }
 const publicDevice = Object.fromEntries(Object.entries(deviceInfo).filter(([key]) => key !== 'serial'));
+let blocked = false;
 const report = { schemaVersion: 1, createdAt: new Date().toISOString(), status: 'running', device: publicDevice, hap, bundle,
   productSource: productIdentity(path.resolve(project, '../..')),
   validationSourceHash: crypto.createHash('sha256').update(fs.readFileSync(import.meta.filename)).digest('hex'),
@@ -255,6 +288,7 @@ async function ensurePanel() {
 try {
   launch();
   await waitDemo();
+  assertNoSystemBlockers('startup');
   enableDebug();
   record('launch-and-enable');
 
@@ -315,7 +349,7 @@ try {
   assert.ok(Number.isFinite(before), 'Flag input must expose its current numeric value');
   tapId(inputId);
   await new Promise(resolve => setTimeout(resolve, 1200));
-  cli(['ui', 'text', String(before === 5 ? 6 : 5), '--device', serial, '--id', inputId]);
+  typeText(inputId, before === 5 ? 6 : 5);
   back();
   await new Promise(resolve => setTimeout(resolve, 500));
   const after = Number(read().find(n => n.id === inputId)?.text);
@@ -462,8 +496,10 @@ try {
   record('restore-defaults');
   report.status = 'passed';
 } catch (error) {
-  report.status = 'failed';
-  report.steps.push({ id: 'interrupted', status: 'failed', error: error.message });
+  if (!blocked) {
+    report.status = 'failed';
+    report.steps.push({ id: 'interrupted', status: 'failed', error: error.message });
+  }
   try { artifact('failure'); } catch {}
   throw error;
 } finally {

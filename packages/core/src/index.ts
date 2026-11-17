@@ -18,9 +18,14 @@ export { APPGALLERY_RULES, APPGALLERY_RULE_VERSION, appGalleryRule, queryAppGall
 export { appGalleryPath, appGalleryImageHeader } from './appgallery/appgallery-reader.js';
 export type { AppGalleryCheckInput, AppGalleryAnalysisInput, AppGalleryData, AppGalleryModelTransport } from './appgallery/appgallery-types.js';
 export { designReview, DESIGN_RULES, DESIGN_RULE_VERSION, DESIGN_STYLE_BASELINE, DESIGN_VERIFICATION_MATRIX } from './design/design.js';
+export { analyzeLayoutDump, parseLayoutJson, isTrustedDeviceCapture, mergeDesignEvidence, mergeScreenEvidence,
+  type DesignLayoutAnalysis, type DesignLayoutIssue, type DesignLayoutInsets, type DesignScreenEvidence,
+  readDesignEvidence, writeDesignEvidence,
+  DESIGN_EVIDENCE_RELATIVE_PATH } from './design/device.js';
 export type { DesignReviewInput, DesignDevice, DesignReviewData, DesignProfile, DesignAudit, DesignThemeAnalysis,
   DesignStyleBaseline, DesignThemeRole, DesignIssueGroup, DesignIssueOccurrence, DesignRecommendation, DesignCoverageItem,
-  DesignVerificationCheck, DesignAuditSummary } from './design/design-types.js';
+  DesignVerificationCheck, DesignAuditSummary, DesignEvidenceEntry, DesignEvidenceFile, DesignEvidenceLevel,
+  DesignEvidenceConclusion, DesignContract, DesignContractComparison } from './design/design-types.js';
 export { isTestPath } from './test-files.js';
 export { QUALITY_EXCLUDE_SCHEMA, normalizeExcludePath, normalizeExcludeGlob, globToRegExp, readQualityExclude, isExcludedPath, qualityExcludeMatch, qualityExcludeSummary, type QualityExcludeConfig, type QualityExcludeLoad, type QualityExcludeMatch, type QualityExcludeSummary } from './quality-exclude.js';
 export { uiDesign, assessUiDesignBrief, normalizeUiDesignSpec, normalizeUiDesignDocument, renderUiDesignHtml,

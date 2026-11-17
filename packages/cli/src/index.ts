@@ -92,9 +92,29 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
   if (command.name.startsWith('skills ')) return skillsCommand(command, host);
   if (command.name.startsWith('evolution ')) return evolutionCommand(command, host, io);
   if (command.name.startsWith('appgallery ')) return appgalleryCommand(command, host, io);
-  if (command.name.startsWith('design ')) return designCommand(command, host, io);
   if (command.name.startsWith('assets ')) return assetsCommand(command, host, io);
   const call = async (id: string, args: Record<string, unknown> = {}) => fromTool(await host.call(id, args, io.signal));
+  if (command.name === 'design verify') {
+    if (command.options.apply !== true || !host.approval) {
+      return outcome({ command: 'design verify', requires: '--apply 与真实 TTY 批准' }, 'requiresApproval',
+        'REQUIRES_APPROVAL', ['真机校验会启动应用并读取设备布局；请在真实终端加 --apply 后批准']);
+    }
+    if (command.options.launch === true && command.options['no-launch'] === true)
+      throw Error('CLI_ARGUMENT: --launch 与 --no-launch 不能同时使用');
+    const device = command.options.device === undefined ? undefined : String(command.options.device).trim();
+    if (device && (device.length > 128 || /[\u0000-\u001f]/.test(device)))
+      throw Error('CLI_ARGUMENT: --device 必须是 1–128 字符且不含控制字符');
+    const density = command.options.density === undefined ? undefined : Number(command.options.density);
+    if (density !== undefined && (!Number.isInteger(density) || density < 120 || density > 1200))
+      throw Error('CLI_ARGUMENT: --density 必须是 120–1200 的整数');
+    const labels = command.options.labels === undefined ? [] :
+      String(command.options.labels).split(/[,，]/).map(item => item.trim()).filter(Boolean);
+    if (labels.length > 8) throw Error('CLI_ARGUMENT: --labels 最多 8 项');
+    if (labels.some(label => label.length > 64)) throw Error('CLI_ARGUMENT: 单个 --labels 项不能超过 64 字符');
+    return call('design.verify', { ...(device ? { device } : {}), ...(density !== undefined ? { density } : {}),
+      ...(labels.length ? { labels } : {}), launch: command.options['no-launch'] !== true });
+  }
+  if (command.name.startsWith('design ')) return designCommand(command, host, io);
   if (command.name.startsWith('govern ')) {
     const args: Record<string, unknown> = {};
     for (const key of ['report', 'baseline', 'archive', 'product']) if (o[key] !== undefined) args[key] = o[key];

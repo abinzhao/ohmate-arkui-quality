@@ -90,6 +90,9 @@ export async function designCommand(command: Command, host: CliHost, io: CliIO):
     if (o[flag] !== undefined) args[key] = o[flag];
   if (devices.length) args.devices = devices;
   if (o.pages !== undefined) args.pages = list(o.pages, 64);
+  if (o.evidence !== undefined) args.evidence = String(o.evidence);
+  if (o.contract !== undefined) args.contract = String(o.contract);
+  if (o.baseline) args.baseline = true;
   const run = await host.analysis.execute('design-review', { ...args, projectRoot: host.root }, io.signal) as QualityRun;
   const data = run.data as DesignReviewData;
   let exported: string[] = [];
@@ -109,7 +112,9 @@ export async function designCommand(command: Command, host: CliHost, io: CliIO):
       findings: data.audit.findings.length, missing: data.audit.missing.slice(0, 20),
       summary: data.audit.summary, groups: data.audit.groups.slice(0, 20),
       recommendations: data.audit.recommendations.slice(0, 12), coverage: data.audit.coverage,
-      verification: data.audit.verification },
+      verification: data.audit.verification,
+      ...(data.audit.contract ? { contract: data.audit.contract } : {}),
+      ...(data.audit.baseline ? { baseline: data.audit.baseline } : {}) },
     theme: data.theme, artifactsRoot: data.artifactsRoot, artifacts: data.artifacts,
     ...(compactReport ? { report: compactReport } : {}) };
   return outcome(compact, status, status === 'completed' ? 'OK' : 'INCOMPLETE', run.missing);

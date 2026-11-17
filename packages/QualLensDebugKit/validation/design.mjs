@@ -95,3 +95,235 @@ test('design review audits the current product and emits a report without design
 test('design review rejects invalid devices before reading the project', async () => {
   await assert.rejects(() => core.designReview({ projectRoot: '/tmp/not-read', devices: ['watch'] }), /DESIGN_DEVICES/);
 });
+
+async function minimal(ets, extra = {}) {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-design-min-'));
+  const files = {
+    'build-profile.json5': json({ app: { products: [{ name: 'default', targetSdkVersion: '26', compatibleSdkVersion: '20' }] },
+      modules: [{ name: 'entry', srcPath: './entry', targets: [{ name: 'default', applyToProducts: ['default'] }] }] }),
+    'oh-package.json5': json({ name: 'demo', version: '1.0.0' }),
+    'hvigorfile.ts': 'export default { plugins: [] };\n',
+    'AppScope/app.json5': json({ app: { bundleName: 'com.example.min', label: '$string:app_name', bundleType: 'app' } }),
+    'entry/oh-package.json5': json({ name: 'entry', version: '1.0.0' }),
+    'entry/src/main/module.json5': json({ module: { name: 'entry', type: 'entry', deviceTypes: ['phone'],
+      pages: '$profile:main_pages' } }),
+    'entry/src/main/resources/base/profile/main_pages.json': json({ src: ['pages/Index'] }),
+    'entry/src/main/resources/base/element/color.json': json({ color: [
+      { name: 'page_background', value: '#FFFFFF' }, { name: 'text_primary', value: '#1A1A1A' }] }),
+    'entry/src/main/resources/base/element/string.json': json({ string: [{ name: 'app_name', value: 'Demo' }] }),
+    'entry/src/main/ets/pages/Index.ets': ets,
+    ...extra
+  };
+  for (const [file, content] of Object.entries(files)) {
+    const target = path.join(root, file);
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.writeFile(target, typeof content === 'string' ? content : json(content));
+  }
+  return root;
+}
+
+test('coverage only counts rules whose trigger construct exists', async () => {
+  const root = await minimal(`@Entry\n@ComponentV2\nstruct Index {\n  build() {\n    Column() { Text('纯文本') }\n  }\n}\n`);
+  try {
+    const run = await core.executeTask('design-review', { projectRoot: root, devices: ['phone'] });
+    const coverage = run.data.audit.coverage;
+    for (const id of ['DESIGN-TOUCH-TARGET', 'DESIGN-FONT-MINIMUM', 'DESIGN-TABS-DENSITY', 'DESIGN-MATERIAL-SCOPE']) {
+      const item = coverage.find(entry => entry.id === id);
+      assert.equal(item.status, 'not-applicable', `${id} 不应被标记为已检查`);
+      assert.equal(item.checkedFiles, 0, `${id} 未出现适用结构`);
+      assert.ok(item.scannedFiles >= 1, `${id} 仍应记录扫描文件数`);
+    }
+    assert.ok(coverage.some(entry => entry.status === 'checked'), '仍然存在真正求值过的规则');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('font minimum is evaluated per target device', async () => {
+  const root = await minimal(`@Entry\n@ComponentV2\nstruct Index {\n  build() {\n    Column() { Text('说明').fontSize(13) }\n  }\n}\n`);
+  try {
+    const phone = await core.executeTask('design-review', { projectRoot: root, devices: ['phone'] });
+    assert.ok(!phone.findings.some(finding => finding.ruleId === 'DESIGN-FONT-MINIMUM'), '13fp 满足手机底线');
+    const tv = await core.executeTask('design-review', { projectRoot: root, devices: ['tv'] });
+    const finding = tv.findings.find(item => item.ruleId === 'DESIGN-FONT-MINIMUM');
+    assert.ok(finding, '13fp 低于智慧屏底线 14');
+    assert.ok(finding.message.includes('tv'), '结论需指明未达标的设备');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('material rules cover scope, HDS path, nesting and budget', async () => {
+  const root = await minimal(`@Entry\n@ComponentV2\nstruct Index {\n  build() {\n    Column() {\n      Row() { Text('A') }.uiMaterial(Material.ADAPTIVE).blur(12)\n      Row() { Text('B') }.hdsMaterial(Material.ADAPTIVE)\n      Column() { Text('C') }.uiMaterial(Material.ADAPTIVE)\n      Column() { Text('D') }.uiMaterial(Material.ADAPTIVE)\n    }\n  }\n}\n`);
+  try {
+    const run = await core.executeTask('design-review', { projectRoot: root, devices: ['phone'] });
+    const ids = new Set(run.findings.map(finding => finding.ruleId));
+    assert.ok(ids.has('DESIGN-MATERIAL-SCOPE'), 'uiMaterial 用在非支持组件需报出');
+    assert.ok(ids.has('DESIGN-MATERIAL-HDS-PATH'), 'hdsMaterial 用在非 Hds 组件需报出');
+    assert.ok(ids.has('DESIGN-MATERIAL-NESTED-EFFECT'), '材质与模糊叠加需报出');
+    assert.ok(ids.has('DESIGN-MATERIAL-BUDGET'), '同文件多处材质需报出');
+    assert.ok(run.data.audit.coverage.some(item => item.id === 'DESIGN-MATERIAL-SCOPE' && item.findingCount > 0));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('tabs density, submit in flight and color-only state are detected', async () => {
+  const ets = `@Entry\n@ComponentV2\nstruct Index {\n  @Local ready: boolean = false\n  build() {\n    Column() {\n      Tabs() {\n${[1, 2, 3, 4, 5, 6].map(index => `        TabContent() { Text('${index}') }`).join('\n')}\n      }\n      Text('状态').fontColor(this.ready ? Color.Red : Color.Gray)\n      Button('提交').onClick(async () => { await request() })\n    }\n  }\n}\n`;
+  const root = await minimal(ets);
+  try {
+    const run = await core.executeTask('design-review', { projectRoot: root, devices: ['phone'] });
+    const ids = new Set(run.findings.map(finding => finding.ruleId));
+    assert.ok(ids.has('DESIGN-TABS-DENSITY'), '6 个页签超过官方常见 5 项');
+    assert.ok(ids.has('DESIGN-SUBMIT-IN-FLIGHT'), '异步提交未见处理中状态需报出');
+    assert.ok(ids.has('DESIGN-COLOR-ONLY-STATE'), '三元颜色表达状态需报出');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('evidence file upgrades verification items and is reported', async () => {
+  const root = await minimal(`@Entry\n@ComponentV2\nstruct Index {\n  build() {\n    Column() { Text('纯文本') }\n  }\n}\n`);
+  try {
+    await fs.writeFile(path.join(root, 'design-evidence.json'), json({ schema: 'quallens.design-evidence/1.0',
+      entries: [{ id: 'VERIFY-CONTRAST', level: 'device', conclusion: 'passed', device: 'serial-1',
+        command: 'quallens design verify', recordedAt: '2026-11-17T00:00:00.000Z' }] }));
+    const run = await core.executeTask('design-review', { projectRoot: root, devices: ['phone'], evidence: 'design-evidence.json' });
+    const item = run.data.audit.verification.find(entry => entry.id === 'VERIFY-CONTRAST');
+    assert.equal(item.status, 'passed');
+    assert.equal(item.evidence.device, 'serial-1');
+    assert.equal(run.data.audit.summary.verifiedChecks, 1);
+    assert.ok(run.data.markdown.includes('已通过 1'));
+    assert.ok(run.data.markdown.includes('serial-1'));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('contract comparison reports missing pages and states', async () => {
+  const root = await minimal(`@Entry\n@ComponentV2\nstruct Index {\n  build() {\n    Column() { Text('纯文本') }\n  }\n}\n`);
+  try {
+    await fs.writeFile(path.join(root, 'contract.json'), json({ schema: 'quallens.design-contract/1.0',
+      pages: [{ title: 'Index', states: ['加载'] }, { title: 'Settings' }] }));
+    const run = await core.executeTask('design-review', { projectRoot: root, devices: ['phone'], contract: 'contract.json' });
+    const comparison = run.data.audit.contract;
+    assert.deepEqual(comparison.matchedPages, ['Index']);
+    assert.deepEqual(comparison.missingPages, ['Settings']);
+    assert.deepEqual(comparison.missingStates, [{ page: 'Index', states: ['加载'] }]);
+    assert.ok(run.data.markdown.includes('## 设计合同比对'));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('baseline suppresses accepted findings without hiding the count', async () => {
+  const root = await minimal(`@Entry\n@ComponentV2\nstruct Index {\n  build() {\n    Column() { Text('文案').fontColor('#123456') }\n  }\n}\n`);
+  try {
+    const first = await core.executeTask('design-review', { projectRoot: root, devices: ['phone'] });
+    assert.ok(first.findings.length > 0);
+    const baseline = core.buildBaseline(first);
+    await fs.mkdir(path.join(root, '.quallens'), { recursive: true });
+    await fs.writeFile(path.join(root, '.quallens/baseline.json'), json(baseline));
+    const second = await core.executeTask('design-review', { projectRoot: root, devices: ['phone'], baseline: true });
+    assert.equal(second.findings.length, 0);
+    assert.equal(second.data.audit.baseline.suppressed, first.findings.length);
+    assert.equal(second.data.audit.baseline.fresh, 0);
+    assert.ok(second.data.markdown.includes('已接受抑制'));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('layout dump analysis only asserts unit-free facts', () => {
+  const dump = { type: 'root', bounds: [0, 0, 1080, 2340], children: [
+    { type: 'button', text: '确定', clickable: 'true', bounds: [40, 2000, 200, 2090] },
+    { type: 'button', clickable: 'true', bounds: [40, 2100, 120, 2150] },
+    { type: 'button', text: '越界', clickable: 'true', bounds: [1000, 2300, 1200, 2400] }
+  ] };
+  const withoutDensity = core.analyzeLayoutDump(dump, { device: 'serial-1' });
+  assert.equal(withoutDensity.nodes, 4);
+  assert.equal(withoutDensity.clickable, 3);
+  const ids = withoutDensity.evidence.map(entry => entry.id).sort();
+  assert.deepEqual(ids, ['VERIFY-SCREEN-READER', 'VERIFY-WINDOW']);
+  assert.equal(withoutDensity.evidence.find(entry => entry.id === 'VERIFY-WINDOW').conclusion, 'failed');
+  assert.equal(withoutDensity.evidence.find(entry => entry.id === 'VERIFY-SCREEN-READER').conclusion, 'failed');
+  assert.ok(withoutDensity.missing.some(item => item.includes('密度')));
+  const withDensity = core.analyzeLayoutDump(dump, { device: 'serial-1', density: 480 });
+  assert.equal(withDensity.evidence.find(entry => entry.id === 'VERIFY-TOUCH').conclusion, 'failed');
+  const merged = core.mergeDesignEvidence([{ id: 'VERIFY-TOUCH', level: 'device', conclusion: 'passed', recordedAt: '2026-01-01T00:00:00.000Z' }],
+    withDensity.evidence);
+  assert.equal(merged.find(entry => entry.id === 'VERIFY-TOUCH').conclusion, 'failed');
+});
+
+test('design review picks up the default evidence file and resolves a design id contract', async () => {
+  const root = await minimal(`@Entry\n@ComponentV2\nstruct Index {\n  build() {\n    Column() { Text('纯文本') }\n  }\n}\n`);
+  try {
+    await fs.mkdir(path.join(root, '.quallens'), { recursive: true });
+    await fs.writeFile(path.join(root, '.quallens/design-evidence.json'), json({ schema: 'quallens.design-evidence/1.0',
+      entries: [{ id: 'VERIFY-WINDOW', level: 'device', conclusion: 'passed', device: 'serial-2' }] }));
+    const designId = '11111111-2222-3333-4444-555555555555';
+    const contractDir = path.join(root, '.quallens/artifacts/ui-design', designId);
+    await fs.mkdir(contractDir, { recursive: true });
+    await fs.writeFile(path.join(contractDir, 'design-contract.json'), json({ schema: 'quallens.design-contract/1.0',
+      pages: [{ title: 'Index' }, { title: 'Missing' }] }));
+    const run = await core.executeTask('design-review', { projectRoot: root, devices: ['phone'], contract: designId });
+    assert.equal(run.data.audit.verification.find(item => item.id === 'VERIFY-WINDOW').status, 'passed');
+    assert.deepEqual(run.data.audit.contract.missingPages, ['Missing']);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('color-only state ignores ternaries outside the color value', async () => {
+  const root = await minimal(`@Entry\n@ComponentV2\nstruct Index {\n  build() {\n    Column() { Text(this.ready ? '已开启' : '已关闭').fontColor('#123456') }\n  }\n}\n`);
+  try {
+    const run = await core.executeTask('design-review', { projectRoot: root, devices: ['phone'] });
+    assert.ok(!run.findings.some(finding => finding.ruleId === 'DESIGN-COLOR-ONLY-STATE'),
+      '文本三元表达式不等于用颜色表达状态');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('layout JSON parsing tolerates trailing CLI notices', () => {
+  const text = '[{"type":"Stack","bounds":[0,0,10,10]}]\n\nNew docs version 1.3.9 available, run `devecocli docs update` to upgrade\n';
+  assert.deepEqual(core.parseLayoutJson(text), [{ type: 'Stack', bounds: [0, 0, 10, 10] }]);
+  assert.deepEqual(core.parseLayoutJson('{"a":{"b":"]"}} trailing'), { a: { b: ']' } });
+  assert.throws(() => core.parseLayoutJson('no json here'), /LAYOUT_JSON/);
+});
+
+test('lock screen dumps never produce passing device evidence', () => {
+  const dump = [{ type: 'Stack', bounds: [0, 0, 1256, 2760], children: [
+    { id: 'ScreenLockRootComponent', type: 'Stack', bounds: [0, 137, 1256, 2760], children: [
+      { type: 'Button', text: '解锁', clickable: 'true', bounds: [100, 2000, 400, 2100] }
+    ] }
+  ] }];
+  const analysis = core.analyzeLayoutDump(dump, { device: 'serial-1', density: 480 });
+  assert.equal(analysis.locked, true);
+  assert.equal(analysis.evidence.length, 0);
+  assert.ok(analysis.missing.some(item => item.includes('锁屏')));
+});
+
+test('system bar overlap is detected from the window scene insets', () => {
+  const dump = [{ type: 'Stack', bounds: [0, 0, 1256, 2760], children: [
+    { type: 'WindowScene', bounds: [0, 137, 1256, 2680], children: [
+      { type: 'Button', text: '顶部操作', clickable: 'true', bounds: [40, 60, 400, 160] },
+      { type: 'Button', text: '底部操作', clickable: 'true', bounds: [40, 2600, 400, 2700] },
+      { type: 'Button', text: '正文操作', clickable: 'true', bounds: [40, 600, 400, 700] }
+    ] }
+  ] }];
+  const analysis = core.analyzeLayoutDump(dump, { device: 'serial-1' });
+  assert.deepEqual(analysis.insets, { top: 137, bottom: 80, left: 0, right: 0 });
+  const overlaps = analysis.issues.filter(item => item.id === 'system-bar-overlap');
+  assert.equal(overlaps.length, 2, '状态栏与导航条内的操作都要报出');
+  const safe = analysis.evidence.find(entry => entry.id === 'VERIFY-SAFE-AREA');
+  assert.equal(safe.conclusion, 'failed');
+  const clean = core.analyzeLayoutDump([{ type: 'Stack', bounds: [0, 0, 1256, 2760], children: [
+    { type: 'WindowScene', bounds: [0, 137, 1256, 2680], children: [
+      { type: 'Button', text: '正文操作', clickable: 'true', bounds: [40, 600, 400, 700] }] }] }], { device: 'serial-1' });
+  assert.equal(clean.evidence.find(entry => entry.id === 'VERIFY-SAFE-AREA').conclusion, 'passed');
+});
+
+test('device capture is only trusted when an app is foreground and unlocked', () => {
+  assert.equal(core.isTrustedDeviceCapture({ locked: false }, ['io.quallens.quality.validation']), true);
+  assert.equal(core.isTrustedDeviceCapture({ locked: false }, []), false);
+  assert.equal(core.isTrustedDeviceCapture({ locked: true }, ['io.quallens.quality.validation']), false);
+});
+
+test('multi-screen evidence lets failures win and never invents passes', () => {
+  const at = '2026-11-17T00:00:00.000Z';
+  const merged = core.mergeScreenEvidence([
+    { label: '首屏', evidence: [
+      { id: 'VERIFY-WINDOW', level: 'device', conclusion: 'passed', note: '未发现节点超出屏幕', recordedAt: at },
+      { id: 'VERIFY-TOUCH', level: 'device', conclusion: 'passed', note: '热区均不小于 40vp', recordedAt: at }] },
+    { label: '详情', evidence: [
+      { id: 'VERIFY-WINDOW', level: 'device', conclusion: 'failed', note: '1 个可点击节点超出屏幕', recordedAt: at }] }
+  ], at);
+  const byId = new Map(merged.map(entry => [entry.id, entry]));
+  assert.equal(byId.get('VERIFY-WINDOW').conclusion, 'failed');
+  assert.ok(byId.get('VERIFY-WINDOW').note.includes('详情'));
+  assert.equal(byId.get('VERIFY-TOUCH').conclusion, 'passed');
+  assert.equal(merged.length, 2, '没有出现的检查项不会被补成通过');
+});
