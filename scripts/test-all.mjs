@@ -52,6 +52,8 @@ const entries = [
   'p2-fix.mjs',
   'p2-eval.mjs',
   'p2-timeline.mjs',
+  'baseline.mjs',
+  'trend.mjs',
 ];
 
 if (process.argv.includes('--list')) {

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CORE_VERSION, type QualityRun, type ToolResult } from '@quallens/contracts';
 import { ConfigStore, probeModel, redactSecretsValue, registerConfigOperation, validateConfig } from '@quallens/agent-runtime';
-import { projectContext, testGuidance } from '@quallens/core';
+import { applyBaseline, buildBaseline, projectContext, readBaseline, testGuidance, writeBaseline } from '@quallens/core';
 import { parseArguments, commands, commandGroups, commonCommands, commandOptions, commandAbout, commandUsage, required, integer, duration, type Command } from './arguments.js';
 import { CliHost, type CliResources } from './host.js';
 import { TerminalControls, readInput, emit, outcome, failure, exitCode, codeHint, type CliIO, type CliResult } from './io.js';
@@ -52,6 +52,37 @@ function commandHelp(name: string) {
     global: ['--project <root>', '--format json|text'],
     ...(option.flags.includes('apply') ? { approval: '需 --apply 且真实 TTY 确认；不支持 --yes。' } : {})
   };
+}
+/** 扫描报告内层载荷；不是质量扫描时返回 undefined，而不是猜测结构。 */
+function scanRun(result: CliResult): QualityRun | undefined {
+  const tool = result.data as ToolResult | null;
+  const run = tool && typeof tool === 'object' ? tool.data as QualityRun : undefined;
+  return run && typeof run === 'object' && typeof run.runId === 'string' && Array.isArray(run.findings) ? run : undefined;
+}
+/** 基线只在显式请求时生效；缺文件是用户错误，不能静默退化成全量发现。 */
+async function scanWithBaseline(result: CliResult, root: string, o: Record<string, string | boolean>): Promise<CliResult> {
+  const requested = typeof o['baseline-file'] === 'string' ? o['baseline-file'] : undefined;
+  if (o.baseline !== true && requested === undefined) return result;
+  const run = scanRun(result);
+  if (!run) throw Error('BASELINE_TARGET: 当前结果不是质量扫描报告；--baseline 仅用于 scan 与 ci');
+  const loaded = await readBaseline(root, requested, { required: true });
+  const applied = applyBaseline(run, loaded.file, loaded.relative);
+  return { ...result, data: { ...(result.data as ToolResult), data: applied.run } };
+}
+async function baselineWrite(command: Command, host: CliHost, call: (id: string, args?: Record<string, unknown>) => Promise<CliResult>): Promise<CliResult> {
+  const o = command.options;
+  const result = await call('quality.projectScan', { ...(o.product ? { product: String(o.product) } : {}) });
+  const run = scanRun(result);
+  if (!run) throw Error(`BASELINE_TARGET: 工程扫描未返回质量报告${result.missing.length ? `：${result.missing.join('；')}` : ''}`);
+  const requested = typeof o.file === 'string' ? o.file : undefined;
+  const previous = (await readBaseline(host.root, requested)).file;
+  const baseline = buildBaseline(run, { previous,
+    ...(typeof o.expires === 'string' ? { expiresAt: String(o.expires) } : {}),
+    ...(typeof o.reason === 'string' ? { reason: String(o.reason) } : {}) });
+  const relative = await writeBaseline(host.root, baseline, requested);
+  return outcome({ file: relative, entries: baseline.entries.length, findings: run.findings.length,
+    scanStatus: run.status, rulesVersion: baseline.source.rulesVersion ?? null, updatedAt: baseline.updatedAt },
+  'completed', 'OK', run.status === 'incomplete' ? ['扫描不完整：基线只覆盖本轮实际观察到的发现'] : []);
 }
 async function deterministic(command: Command, host: CliHost, io: CliIO): Promise<CliResult> {
   const o = command.options;
@@ -109,10 +140,12 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
     ...(o.path ? { path: String(o.path) } : {}), ...(o['check-mode'] ? { mode: String(o['check-mode']) } : {}) });
   if (command.name === 'check compat') return call('quality.devecoCompat', {
     sourceVersion: required(command, 'source-version'), targetVersion: required(command, 'target-version') });
-  if (command.name === 'scan') return call(o.file ? 'quality.scan' : 'quality.projectScan', o.file ? { path: o.file } : {
-    ...(o.cache === true ? { cache: true } : {}),
-    ...(o.batch !== undefined ? { batch: integer(command, 'batch', 1, 5000) } : {})
-  });
+  if (command.name === 'scan') return scanWithBaseline(await call(o.file ? 'quality.scan' : 'quality.projectScan',
+    o.file ? { path: o.file } : {
+      ...(o.cache === true ? { cache: true } : {}),
+      ...(o.batch !== undefined ? { batch: integer(command, 'batch', 1, 5000) } : {})
+    }), host.root, o);
+  if (command.name === 'baseline write') return baselineWrite(command, host, call);
   if (command.name === 'ci') return ciCommand(command, host, io);
   if (command.name.startsWith('rules ')) return call('knowledge.rules', command.name === 'rules read' ?
     { id: command.args[0], ...(o.hash ? { sourceHash: o.hash } : {}) } :
@@ -271,7 +304,8 @@ export async function runCli(argv: string[], io: CliIO, resources: CliResources 
     io.signal.throwIfAborted();
     if (command.options.help && command.name !== 'help') result = outcome(commandHelp(command.name));
     else if (command.name === 'help') {
-      const topic = command.args[0];
+      // 子命令名可能由两个词组成（如 fix apply、baseline write），按完整词序列解析。
+      const topic = command.args.join(' ');
       if (!topic) result = outcome(globalHelp());
       else if (commandOptions[topic]) result = outcome(commandHelp(topic));
       else throw Error(`CLI_ARGUMENT: 未知命令：${topic}；使用 --help 查看入口`);

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { gunzipSync, brotliCompressSync, brotliDecompressSync, constants } from 'node:zlib';
+import { gunzipSync, brotliDecompressSync } from 'node:zlib';
 import type { KnowledgeSource } from './knowledge.js';
 
 export interface KnowledgeChunk { document: number; start: number; end: number; heading: string }
@@ -7,6 +7,27 @@ export interface KnowledgeSearchData {
   schemaVersion: 1; sourceIdentity: string; chunks: KnowledgeChunk[]; postings: Record<string, number[] | string>; hash: string;
 }
 export interface PackedKnowledgeSearch { encoding: 'delta-brotli-v1'; body: string; hash: string }
+/**
+ * 列式索引：词表与 posting 各存一份连续缓冲，加载时不解码全部 posting。
+ * 与 delta-brotli-v1 的语义等价，只改变存储布局，命中与排序仍由同一份 chunks 决定。
+ */
+export interface ColumnarKnowledgeSearch {
+  encoding: 'columnar-delta-v1';
+  sourceIdentity: string;
+  identity: string;
+  headings: string[];
+  chunks: number[][];
+  /** 排序后的词表，'\n' 分隔；词条本身不含换行。 */
+  terms: string;
+  /** base64 Uint32Array：每个词的起始 UTF-16 偏移。 */
+  termOffsets: string;
+  /** base64：全部 posting 的 delta varint 字节。 */
+  body: string;
+  /** base64 Uint32Array：每个词在 body 中的起止字节偏移，长度 = 词数 + 1。 */
+  postingOffsets: string;
+  hash: string;
+}
+export const COLUMNAR_ENCODING = 'columnar-delta-v1';
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const sourceIdentity = (sources: Pick<KnowledgeSource, 'paths' | 'hash' | 'kind'>[]) =>
   hash(sources.map(s => [s.paths, s.hash, s.kind]));
@@ -65,24 +86,35 @@ export function validateKnowledgeSearch(data: KnowledgeSearchData, sources: Pick
     }
   }
 }
-export function* postingValues(value: number[] | string): Generator<number> {
+export function* postingValues(value: number[] | string | Buffer): Generator<number> {
   if (Array.isArray(value)) { yield* value; return; }
   let previous = 0, delta = 0, shift = 0;
-  for (const byte of Buffer.from(value, 'base64')) {
+  for (const byte of typeof value === 'string' ? Buffer.from(value, 'base64') : value) {
     delta |= (byte & 127) << shift;
     if (byte & 128) { shift += 7; if (shift > 21) throw Error('KNOWLEDGE_INDEX_POSTING'); }
     else { previous += delta; yield previous; delta = 0; shift = 0; }
   }
   if (shift) throw Error('KNOWLEDGE_INDEX_POSTING');
 }
-/** Delta varints preserve every posting. Shared headings and Brotli avoid expanding the 24MiB distribution budget. */
-export function packKnowledgeSearch(data: KnowledgeSearchData): PackedKnowledgeSearch {
+/**
+ * 列式打包：词表与 posting 各成连续缓冲，加载时只解 base64 与偏移表，
+ * 不再为每个词条创建 JS 字符串与 Map 项。存储格式变化不改变检索语义。
+ */
+export function packKnowledgeSearch(data: KnowledgeSearchData): ColumnarKnowledgeSearch {
   const headings: string[] = [], headingIds = new Map<string, number>();
   const chunks = data.chunks.map(c => {
     if (!headingIds.has(c.heading)) { headingIds.set(c.heading, headings.length); headings.push(c.heading); }
     return [c.document, c.start, c.end, headingIds.get(c.heading)!];
   });
-  const postings = Object.entries(data.postings).map(([term, ids]) => {
+  const entries = Object.entries(data.postings).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+  const termOffsets = new Uint32Array(entries.length);
+  const postingOffsets = new Uint32Array(entries.length + 1);
+  const pieces: Buffer[] = [];
+  let termText = '', total = 0;
+  entries.forEach(([term, ids], index) => {
+    if (index) termText += '\n';
+    termOffsets[index] = termText.length;
+    termText += term;
     const bytes: number[] = [];
     let previous = 0;
     for (const id of postingValues(ids)) {
@@ -90,12 +122,126 @@ export function packKnowledgeSearch(data: KnowledgeSearchData): PackedKnowledgeS
       while (delta > 127) { bytes.push((delta & 127) | 128); delta >>>= 7; }
       bytes.push(delta);
     }
-    return [term, Buffer.from(bytes).toString('base64')];
+    const buffer = Buffer.from(bytes);
+    pieces.push(buffer); total += buffer.length;
+    postingOffsets[index + 1] = total;
   });
-  const packed = brotliCompressSync(JSON.stringify([data.sourceIdentity, data.hash, headings, chunks, postings]),
-    { params: { [constants.BROTLI_PARAM_QUALITY]: 6 } });
-  return { encoding: 'delta-brotli-v1', body: packed.toString('base64'), hash: hash(packed.toString('base64')) };
+  const envelope = {
+    encoding: COLUMNAR_ENCODING as typeof COLUMNAR_ENCODING,
+    sourceIdentity: data.sourceIdentity, identity: data.hash, headings, chunks, terms: termText,
+    termOffsets: Buffer.from(termOffsets.buffer, termOffsets.byteOffset, termOffsets.byteLength).toString('base64'),
+    body: Buffer.concat(pieces, total).toString('base64'),
+    postingOffsets: Buffer.from(postingOffsets.buffer, postingOffsets.byteOffset, postingOffsets.byteLength).toString('base64')
+  };
+  return { ...envelope, hash: hash(envelope) };
 }
+
+export interface PostingLookup {
+  has(term: string): boolean;
+  values(term: string): number[];
+  readonly size: number;
+}
+
+/** 旧格式与内联语料仍按对象访问；行为与列式一致。 */
+export class RecordPostings implements PostingLookup {
+  constructor(private readonly postings: Record<string, number[] | string>) {}
+  get size() { return Object.keys(this.postings).length; }
+  has(term: string) { return Object.hasOwn(this.postings, term); }
+  values(term: string) {
+    return Object.hasOwn(this.postings, term) ? [...postingValues(this.postings[term])] : [];
+  }
+}
+
+/** 词表按 '
+' 排序存放；查找用二分且不分配子串。 */
+export class ColumnarPostings implements PostingLookup {
+  constructor(private readonly terms: string, private readonly termOffsets: Uint32Array,
+    private readonly body: Buffer, private readonly postingOffsets: Uint32Array) {}
+  get size() { return this.termOffsets.length; }
+  has(term: string) { return this.index(term) >= 0; }
+  values(term: string): number[] {
+    const index = this.index(term);
+    if (index < 0) return [];
+    const start = this.postingOffsets[index], end = this.postingOffsets[index + 1];
+    const values: number[] = [];
+    let previous = -1;
+    for (const id of postingValues(this.body.subarray(start, end))) {
+      if (!Number.isInteger(id) || id <= previous) throw Error('KNOWLEDGE_INDEX_POSTING');
+      previous = id; values.push(id);
+    }
+    return values;
+  }
+  private index(term: string): number {
+    if (typeof term !== 'string' || !term) return -1;
+    let low = 0, high = this.termOffsets.length - 1;
+    while (low <= high) {
+      const middle = (low + high) >>> 1;
+      const start = this.termOffsets[middle];
+      const end = middle + 1 < this.termOffsets.length ? this.termOffsets[middle + 1] - 1 : this.terms.length;
+      const compare = this.compare(start, end, term);
+      if (compare === 0) return middle;
+      if (compare < 0) low = middle + 1; else high = middle - 1;
+    }
+    return -1;
+  }
+  private compare(start: number, end: number, term: string): number {
+    const length = Math.min(end - start, term.length);
+    for (let i = 0; i < length; i++) {
+      const difference = this.terms.charCodeAt(start + i) - term.charCodeAt(i);
+      if (difference) return difference;
+    }
+    return end - start - term.length;
+  }
+}
+
+function uint32(base64: string, limit: number): Uint32Array {
+  if (typeof base64 !== 'string' || base64.length > 24 * 1024 * 1024) throw Error('KNOWLEDGE_INDEX_PACKED');
+  const buffer = Buffer.from(base64, 'base64');
+  if (buffer.length % 4 || buffer.length / 4 > limit) throw Error('KNOWLEDGE_INDEX_PACKED');
+  const view = new Uint32Array(buffer.buffer, buffer.byteOffset, buffer.length / 4);
+  return new Uint32Array(view);
+}
+
+/**
+ * 打开列式索引：只解头部与偏移表，posting 字节保持一份 Buffer。
+ * 逐词解码时校验单调与越界，损坏不会被静默当成“没有命中”。
+ */
+export function openColumnarSearch(packed: ColumnarKnowledgeSearch): { data: KnowledgeSearchData; postings: PostingLookup } {
+  if (!packed || packed.encoding !== COLUMNAR_ENCODING || typeof packed.hash !== 'string') throw Error('KNOWLEDGE_INDEX_PACKED');
+  const { hash: identity, ...body } = packed;
+  if (identity !== hash(body)) throw Error('KNOWLEDGE_INDEX_PACKED');
+  const headings = packed.headings, rawChunks = packed.chunks;
+  if (!Array.isArray(headings) || headings.some(item => typeof item !== 'string' || item.length > 1024) ||
+    !Array.isArray(rawChunks) || rawChunks.length > 250000) throw Error('KNOWLEDGE_INDEX_PACKED');
+  const chunks: KnowledgeChunk[] = rawChunks.map(c => {
+    if (!Array.isArray(c) || c.length !== 4 || !headings[c[3]]) throw Error('KNOWLEDGE_INDEX_CHUNK');
+    return { document: c[0], start: c[1], end: c[2], heading: headings[c[3]] };
+  });
+  if (typeof packed.terms !== 'string' || typeof packed.body !== 'string' || packed.body.length > 24 * 1024 * 1024)
+    throw Error('KNOWLEDGE_INDEX_PACKED');
+  const termOffsets = uint32(packed.termOffsets, 2000000);
+  const postingOffsets = uint32(packed.postingOffsets, 2000001);
+  if (!termOffsets.length || postingOffsets.length !== termOffsets.length + 1) throw Error('KNOWLEDGE_INDEX_PACKED');
+  for (let i = 1; i < termOffsets.length; i++) if (termOffsets[i] <= termOffsets[i - 1]) throw Error('KNOWLEDGE_INDEX_PACKED');
+  if (termOffsets[0] !== 0 || termOffsets[termOffsets.length - 1] >= packed.terms.length + 1) throw Error('KNOWLEDGE_INDEX_PACKED');
+  const buffer = Buffer.from(packed.body, 'base64');
+  if (postingOffsets[0] !== 0 || postingOffsets[postingOffsets.length - 1] !== buffer.length) throw Error('KNOWLEDGE_INDEX_PACKED');
+  for (let i = 1; i < postingOffsets.length; i++) if (postingOffsets[i] < postingOffsets[i - 1]) throw Error('KNOWLEDGE_INDEX_PACKED');
+  const data: KnowledgeSearchData = { schemaVersion: 1, sourceIdentity: packed.sourceIdentity, chunks,
+    postings: Object.create(null), hash: packed.identity };
+  return { data, postings: new ColumnarPostings(packed.terms, termOffsets, buffer, postingOffsets) };
+}
+
+/** 列式索引只校验头部与偏移；chunks 仍需逐条满足原合同。 */
+export function validateColumnarSearch(data: KnowledgeSearchData, sources: Pick<KnowledgeSource, 'paths' | 'hash' | 'kind'>[]): void {
+  if (!data || data.schemaVersion !== 1 || data.sourceIdentity !== sourceIdentity(sources) || !Array.isArray(data.chunks) ||
+    data.chunks.length > 250000) throw Error('KNOWLEDGE_INDEX');
+  for (const chunk of data.chunks)
+    if (!chunk || !Number.isInteger(chunk.document) || !sources[chunk.document] ||
+      !Number.isInteger(chunk.start) || chunk.start < 1 || !Number.isInteger(chunk.end) || chunk.end < chunk.start ||
+      typeof chunk.heading !== 'string' || chunk.heading.length > 1024) throw Error('KNOWLEDGE_INDEX_CHUNK');
+}
+
 export function unpackKnowledgeSearch(packed: PackedKnowledgeSearch): KnowledgeSearchData {
   if (packed.encoding !== 'delta-brotli-v1' || typeof packed.body !== 'string' || packed.body.length > 24 * 1024 * 1024 ||
     packed.hash !== hash(packed.body)) throw Error('KNOWLEDGE_INDEX_PACKED');

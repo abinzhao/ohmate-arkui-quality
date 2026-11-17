@@ -30,6 +30,30 @@ test('prebuilt index rejects corruption rather than silently reporting no hits',
   search.postings.appfreeze = [];
   assert.throws(() => new KnowledgeIndex({ schemaVersion: '1.0', sources, search }), /KNOWLEDGE_INDEX/);
 });
+test('columnar index serves identical hits without materialising every posting', () => {
+  const sources = [source('arkui', '# Grid 性能\n滑动列表 LazyForEach 减少耗时'), source('freeze', '# APPFREEZE\nTHREAD_BLOCK_6S')];
+  const logical = core.buildKnowledgeSearch(sources);
+  const packed = core.packKnowledgeSearch(logical);
+  assert.equal(packed.encoding, 'columnar-delta-v1');
+  const index = new KnowledgeIndex({ schemaVersion: '1.0', sources, search: packed });
+  assert.deepEqual(index.search('LazyForEach').map(hit => hit.source), [sources[0].paths[0]]);
+  assert.equal(index.search('APPFREEZE')[0].source, sources[1].paths[0]);
+  assert.equal(index.search('unknownEmpty').length, 0);
+  assert.equal(index.searchStats().terms, Object.keys(logical.postings).length);
+  assert.equal(index.searchStats().chunks, logical.chunks.length);
+});
+test('columnar index rejects tampered bodies, offsets and hashes', () => {
+  const sources = [source('arkui', '# Grid 性能\n滑动列表 LazyForEach 减少耗时')];
+  const packed = core.packKnowledgeSearch(core.buildKnowledgeSearch(sources));
+  const tampered = { ...packed, body: `${packed.body.slice(0, -4)}AAAA` };
+  assert.throws(() => new KnowledgeIndex({ schemaVersion: '1.0', sources, search: tampered }), /KNOWLEDGE_INDEX/);
+  const offsets = { ...packed, postingOffsets: Buffer.from(new Uint32Array([0, 1])).toString('base64') };
+  assert.throws(() => new KnowledgeIndex({ schemaVersion: '1.0', sources, search: offsets }), /KNOWLEDGE_INDEX/);
+  const identity = { ...packed, identity: '0'.repeat(64) };
+  assert.throws(() => new KnowledgeIndex({ schemaVersion: '1.0', sources, search: identity }), /KNOWLEDGE_INDEX/);
+  const other = { ...packed, sourceIdentity: '0'.repeat(64) };
+  assert.throws(() => new KnowledgeIndex({ schemaVersion: '1.0', sources, search: other }), /KNOWLEDGE_INDEX/);
+});
 test('exact titles and error codes retain source scope without substring code matches', () => {
   const sources = [source('exact', '# 高性能JSON解析\n标题命中'),
     source('mention', '# unrelated\n高性能JSON解析'), source('code', '# 2300006\nAPI 出错'),

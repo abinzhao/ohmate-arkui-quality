@@ -98,6 +98,22 @@ quallens scan --project "/path/to/project" --format json
 
 结果包含文件、范围、规则、说明、建议和证据。支持安全修复的规则会附带修复计划。
 
+### 5.1.1 问题基线与新增门禁
+
+存量工程接入时，先确认当前问题，再让门禁只拦截新增问题：
+
+```sh
+quallens baseline write --project "/path/to/project" --reason "存量确认"
+quallens ci --project "/path/to/project" --baseline
+```
+
+- `baseline write` 用本轮工程扫描结果生成 `.quallens/baseline.json`；`--file` 可指定工程内其它路径，`--expires` 设置统一到期时间，`--reason` 记录确认理由。
+- 指纹由「规则 + 文件 + 消息」组成，不含行号，源码上下移动后仍然命中；同一指纹只接受已记录的次数，新增实例照常出现在结果里。
+- `scan --baseline` 与 `ci --baseline` 在结果中返回 `baseline` 汇总（抑制、新增、过期、失效）；被抑制的条目不会让报告显得“更干净”。
+- 条目到期后自动失效，对应问题重新出现；`baseline write` 会修剪已消失的条目，并保留已有条目的理由与到期时间。
+- 基线绑定工程身份；复制或切换工程后需要重新生成。基线缺失、损坏或版本不符时命令明确失败，不会退化成全量发现。
+- 扫描状态为失败或取消时不能写成基线；不完整且没有任何发现时同样拒绝，避免把“没看到”当成“没有问题”。
+
 ### 5.2 修复预览与应用
 
 ```sh
@@ -195,6 +211,8 @@ quallens test run --project "/path/to/project" --module entry --type instrument 
 ```
 
 `test run` 通过固定 `hvigorw test` / `hvigorw onDeviceTest` 执行模块测试，读取模块 `.test/default` 下的 `test_result.txt` 与 `coverageReport.json`，生成 `quallens.tests/1` 报告并写入 `.quallens/reports/tests/`。执行会构建/安装并运行用例，必须 `--apply` 且真实 TTY 批准；`--asan` 只用于 Instrument Test。支持官方 `class=/test=/result=` 记录、JSON 和 PASS/FAIL 文本，并核对官方汇总总数。用例失败返回退出码 1；缺少或过期结果、格式未知、覆盖率生成失败返回 `incomplete`。终端直接展示用例计数、报告路径与下一步建议，完整执行输出保留在 JSON 结果中。
+
+官方覆盖率 JSON 带 BOM、注释行、尾随逗号或尾部多余内容时，会在解析失败后尝试最小清洗与按顶层完整对象切分；采用兜底时报告写入 `coverageRecovery` 说明修复方式。仍然无法解析或不是 Istanbul 结构时保留显式缺口，不用空覆盖率冒充结果。
 
 结果中的 `guidance` 是“下一步动作”而不是新规则：未识别用例、存在失败用例、请求覆盖率但没有可用 Istanbul 数据、本次为设备测试时，会分别给出窄 scope 复现、覆盖率产物核对或设备要求等建议，并保留技能依据（`skill`/`path`/`section`/`hash`）。指引不改变报告状态、覆盖率结论或退出码。
 

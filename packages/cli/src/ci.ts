@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { QualityRun, ToolResult } from '@quallens/contracts';
-import { markdownReport, sarif, qualityGate, qualityJunit } from '@quallens/core';
+import { applyBaseline, markdownReport, readBaseline, sarif, qualityGate, qualityJunit } from '@quallens/core';
 import type { CliHost } from './host.js';
 import type { Command } from './arguments.js';
 import { outcome, type CliIO, type CliResult } from './io.js';
@@ -29,11 +29,18 @@ export async function ciCommand(command: Command, host: CliHost, io: CliIO): Pro
   const output = await outputDirectory(host.root, command.options.output === undefined
     ? DEFAULT_OUTPUT : String(command.options.output));
   const result = await host.call('quality.projectScan', {}, io.signal);
-  const run = qualityRun(result);
+  let run = qualityRun(result);
   if (!run) return outcome({ output: null, written: [] }, 'incomplete', 'CI_PROJECT',
     [...result.missing, ...(result.error ? [result.error.code] : [])].length
       ? [...result.missing, ...(result.error ? [result.error.code] : [])]
       : ['quality.projectScan 未返回 QualityRun：工程缺少 build-profile.json5/oh-package.json5/hvigorfile.ts/AppScope/app.json5 或模块声明']);
+  // 基线在门禁之前生效：被确认的存量问题不阻断，新增问题仍按原策略失败。
+  const requested = typeof command.options['baseline-file'] === 'string' ? String(command.options['baseline-file']) : undefined;
+  if (command.options.baseline === true || requested !== undefined) {
+    const loaded = await readBaseline(host.root, requested, { required: true });
+    run = applyBaseline(run, loaded.file, loaded.relative).run;
+  }
+  const baseline = (run.data as { baseline?: unknown } | undefined)?.baseline ?? null;
   const decision = qualityGate(run), gate = decision.status === 'passed';
   await fs.mkdir(output, { recursive: true });
   const files = ['scan.json', 'scan.md', 'scan.sarif', 'quallens.junit.xml'];
@@ -41,8 +48,9 @@ export async function ciCommand(command: Command, host: CliHost, io: CliIO): Pro
   await fs.writeFile(path.join(output, 'scan.md'), markdownReport(run));
   await fs.writeFile(path.join(output, 'scan.sarif'), JSON.stringify(sarif(run, []), null, 2));
   await fs.writeFile(path.join(output, 'quallens.junit.xml'), qualityJunit(run));
-  return outcome({ output, files, gate, scanStatus: run.status, runId: run.runId, inputHash: run.inputHash,
-    findings: run.findings.length, high: run.findings.filter(finding => finding.severity === 'high').length },
+  return outcome({ output, files, gate, baseline, scanStatus: run.status, runId: run.runId, inputHash: run.inputHash,
+    findings: run.findings.length, high: run.findings.filter(finding => finding.severity === 'high').length,
+    failures: decision.failures.slice(0, 20) },
   decision.status === 'passed' ? 'completed' : decision.status,
   decision.status === 'passed' ? 'OK' : decision.status === 'incomplete' ? 'QUALITY_INCOMPLETE' : 'QUALITY_GATE', run.missing);
 }

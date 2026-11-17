@@ -4,15 +4,17 @@ import { createHash } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { contentHash } from '@quallens/contracts';
 import { apiTermsFromJson, diagnosticCodes, extractIssues, issueModule, parseKnowledgeJson, type KnowledgeIssue } from './knowledge-issues.js';
-import { buildKnowledgeSearch, validateKnowledgeSearch, unpackKnowledgeSearch, postingValues, knowledgeTerms as terms,
-  type KnowledgeSearchData, type PackedKnowledgeSearch } from './knowledge-search.js';
+import { buildKnowledgeSearch, validateKnowledgeSearch, unpackKnowledgeSearch, knowledgeTerms as terms,
+  openColumnarSearch, validateColumnarSearch, RecordPostings, COLUMNAR_ENCODING,
+  type ColumnarKnowledgeSearch, type KnowledgeSearchData, type PackedKnowledgeSearch, type PostingLookup } from './knowledge-search.js';
 
 interface DecodingIssue { path: string; rawHash: string }
 export interface KnowledgeSource {
   paths: string[]; hash: string; kind: string; text?: string; body?: string;
   url?: string; acquiredAt?: string; versionScope?: string; decodingIssues?: DecodingIssue[];
 }
-export interface KnowledgeCorpus { schemaVersion: string; sources: KnowledgeSource[]; search?: KnowledgeSearchData | PackedKnowledgeSearch;
+export interface KnowledgeCorpus { schemaVersion: string; sources: KnowledgeSource[];
+  search?: KnowledgeSearchData | PackedKnowledgeSearch | ColumnarKnowledgeSearch;
   /** 构建期压缩的错误码目录；加载时不解析，首次查询再解压。 */
   issues?: string }
 export interface KnowledgeHit {
@@ -34,6 +36,8 @@ export class KnowledgeIndex {
   private readonly moduleApis = new Map<string, Set<string>>();
   private readonly warnings: string[] = [];
   private readonly searchData: KnowledgeSearchData;
+  /** 词条访问与存储布局解耦：内联/旧格式用对象，列式用二分 + 按需解码。 */
+  private readonly postings: PostingLookup;
   private readonly decoded = new Map<number, string[]>();
   private decodedDocuments = 0;
   readonly identity: string;
@@ -101,9 +105,21 @@ export class KnowledgeIndex {
         decodingIssues: source.decodingIssues }, body };
     });
     this.ensureIssues();
-    this.searchData = corpus.search ? 'encoding' in corpus.search ? unpackKnowledgeSearch(corpus.search) :
-      structuredClone(corpus.search) : buildKnowledgeSearch(corpus.sources);
-    validateKnowledgeSearch(this.searchData, corpus.sources, !!corpus.search && 'encoding' in corpus.search);
+    const search = corpus.search;
+    if (search && 'encoding' in search && search.encoding === COLUMNAR_ENCODING) {
+      // 列式索引：只解头部与偏移表，posting 留在 Buffer 中按词解码。
+      const opened = openColumnarSearch(search as ColumnarKnowledgeSearch);
+      this.searchData = opened.data; this.postings = opened.postings;
+      validateColumnarSearch(this.searchData, corpus.sources);
+    } else if (search && 'encoding' in search) {
+      const data = unpackKnowledgeSearch(search as PackedKnowledgeSearch);
+      this.searchData = data; this.postings = new RecordPostings(data.postings);
+      validateKnowledgeSearch(data, corpus.sources, true);
+    } else {
+      const data = search ? structuredClone(search as KnowledgeSearchData) : buildKnowledgeSearch(corpus.sources);
+      this.searchData = data; this.postings = new RecordPostings(data.postings);
+      validateKnowledgeSearch(data, corpus.sources);
+    }
     this.identity = identity ?? contentHash(JSON.stringify(['issues-v5', this.searchData.hash, corpus.sources.map(s =>
       [s.paths, s.hash, s.kind, s.url, s.acquiredAt, s.versionScope, s.decodingIssues])]));
   }
@@ -213,7 +229,7 @@ export class KnowledgeIndex {
     return { total: ranked.length, offset, limit, items };
   }
   searchStats() {
-    return { chunks: this.searchData.chunks.length, terms: Object.keys(this.searchData.postings).length,
+    return { chunks: this.searchData.chunks.length, terms: this.postings.size,
       decodedDocuments: this.decodedDocuments, cachedDocuments: this.decoded.size, indexHash: this.searchData.hash };
   }
   catalog(offset = 0, limit = 40) {
@@ -263,7 +279,7 @@ export class KnowledgeIndex {
   }
   private documentId(index: number): string { return `kbdoc-${index}-${this.documents[index].source.hash}`; }
   private posting(term: string): number[] {
-    return Object.hasOwn(this.searchData.postings, term) ? [...postingValues(this.searchData.postings[term])] : [];
+    return this.postings.values(term);
   }
   private lines(index: number): string[] {
     const cached = this.decoded.get(index);

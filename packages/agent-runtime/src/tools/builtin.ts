@@ -2,7 +2,7 @@ import path from 'node:path';
 import { contentHash, CORE_VERSION, type QualityRun } from '@quallens/contracts';
 import { executeTask, finalizeTask, projectTaskReport, KnowledgeIndex, type KnowledgeAccess, SKILL_CATALOG, analyzeDiagnostics, crash, projectContext, discoverFiles,
   resolveQualityScope, queryFaultRules, queryAppGalleryRules, uiDesign, mergeScanRuns,
-  type AppGalleryData, type UiDesignDocumentSpec, type UiDesignSpec } from '@quallens/core';
+  trendReport, type AppGalleryData, type UiDesignDocumentSpec, type UiDesignSpec } from '@quallens/core';
 import { redactValue } from '../providers/decision.js';
 import type { PreparedInput } from '../session/input.js';
 import { EvidenceLedger } from '../context/evidence.js';
@@ -364,6 +364,12 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
         evidence: report.evidence.slice(0, 20), gaps: report.gaps.slice(0, 20) },
     };
     return completeness(result, compact);
+  });
+  add('quality.trend', '聚合 .quallens/runs 中已归档的终态报告，输出跨次规则趋势、新增/消失与复发计数；只读，不证明真实修复', {
+    limit: { type: 'integer', minimum: 1, maximum: 100 }
+  }, [], async args => {
+    const report = await trendReport(input.projectRoot, typeof args.limit === 'number' ? args.limit : 20);
+    return { data: report, status: report.runs ? 'completed' : 'incomplete', missing: report.missing };
   });
   add('quality.snippet', '扫描用户提供的 ArkUI build 片段', { text: stringSchema(32000) }, ['text'], async (args, signal) => {
     const text = ledger.diagnosticText(args.text);

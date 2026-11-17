@@ -48,7 +48,8 @@ export { KnowledgeIndex, type KnowledgeHit, type KnowledgeAccess } from './knowl
 export { LazyKnowledgeIndex } from './lazy-knowledge.js';
 export { SKILL_CATALOG, SKILL_SOURCE_REVISION, skillById, type SkillCatalogEntry, type SkillCapability,
   type SkillCategory, type SkillTier } from './skill-catalog.js';
-export { buildKnowledgeSearch } from './knowledge-search.js';
+export { buildKnowledgeSearch, packKnowledgeSearch, openColumnarSearch, validateColumnarSearch, COLUMNAR_ENCODING,
+  RecordPostings, ColumnarPostings, type PostingLookup, type ColumnarKnowledgeSearch } from './knowledge-search.js';
 export { testGuidance, testGuidanceSources, type TestGuidanceItem, type TestGuidanceSource } from './test-guidance.js';
 export { faultRuleLibrary, loadFaultRuleLibrary, queryFaultRules, searchFaultRules, renderFaultRulesMarkdown, FAULT_RULE_SCHEMA, FAULT_RULE_VERSION,
   type FaultRule, type FaultRuleLibrary } from './fault-rules.js';
@@ -70,5 +71,11 @@ export { crash, importCrash, PATTERNS, matchPatterns, validateLocalEndpoint, cra
 export { verifyBuildIdentity, type BuildIdentityManifest, type BuildIdentityResult } from './build-identity.js';
 
 export { qualityGate, qualityJunit } from './quality-gate.js';
+
+export { trendReport, TREND_LIMIT_MAX, TREND_BOUNDARY, type TrendReport, type TrendRule } from './trend.js';
+
+export { BASELINE_SCHEMA, BASELINE_RELATIVE_PATH, BASELINE_MAX_BYTES, BASELINE_MAX_ENTRIES, baselineKey, baselineFile,
+  readBaseline, applyBaseline, buildBaseline, writeBaseline,
+  type BaselineApplication, type BuildBaselineOptions, type ReadBaselineResult } from './baseline.js';
 
 export { testSourceBindings } from './test-source-bindings.js';

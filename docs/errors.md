@@ -30,6 +30,10 @@
 | `CONFIG_CONFLICT` | 配置已被其他进程修改 | 重新读取 config show 的 revision 后再提交 | — |
 | `FIX_SOURCE_CHANGED` | 源码在预览后发生变化 | 重新执行 fix preview 生成新计划 | — |
 | `FIX_NOT_APPLICABLE` | 该位置没有可用的安全修复 | 先执行 fix preview 确认存在计划；跨文件修复不在范围内 | — |
+| `BASELINE_MISSING` | --baseline 指定的基线文件不存在 | 先运行 quallens baseline write 生成基线，或去掉 --baseline | `baseline write`、`scan` |
+| `BASELINE_PROJECT` | 基线与当前工程不匹配 | 基线绑定工程身份；切换或复制工程后重新执行 baseline write | `baseline write` |
+| `BASELINE_FORMAT` | 基线文件内容不合法 | 确认 schemaVersion 为 quallens.baseline/1；无法修复时删除后重新生成 | `baseline write` |
+| `BASELINE_INCOMPLETE` | 扫描未完成，不能写成基线 | 先按 missing 补齐 SDK、解析器或工程声明，再执行 baseline write | — |
 | `THREAD_LIMIT` | 会话线程数量达到上限 | 用 threads list 查看，threads prune 清理过期临时线程 | — |
 | `RESOURCE_BUSY` | 同一资源正被其他任务占用 | 等待当前任务结束后重试 | — |
 | `TOOL_BUSY` | 工具调用尚未结束 | 等待后重试 | — |
@@ -53,6 +57,7 @@
 | `DEEP_*` | 深度分析输入问题 | 确认输入是工程内普通文件且格式与 --input 声明一致 |
 | `HEAVY_*` | 重型分析工具不可用或输入不合法 | 执行 heavy status 检查本地工具链 |
 | `GOVERN_*` | 治理分析输入不足 | 补齐报告、归档或变更清单后重试 |
+| `BASELINE_*` | 问题基线读取或生成失败 | 检查基线路径与内容，必要时重新执行 baseline write |
 | `APGALLERY_*` | 上架预检输入或材料问题 | 按 missing 补齐 metadata、隐私政策、截图或 HAP |
 | `ASSET_*` | 发布素材参数或图片问题 | 用 assets validate 先校验截图与文案边界 |
 | `DESIGN_*` | 设计审阅或 UI 设计输入问题 | 确认工程可解析，并补齐结构化 UI 文档 |

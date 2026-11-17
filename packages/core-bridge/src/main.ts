@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { contentHash, stableHash, validateRuntimeMessage, MAX_MESSAGE_BYTES, RUNTIME_PROTOCOL_VERSION, CORE_VERSION,
   type RuntimeMessage, type AgentPhase, type RunStatus, type TextSnapshot, type QualityRun } from '@quallens/contracts';
 import { KnowledgeIndex, LazyKnowledgeIndex, SKILL_CATALOG, redact, appGalleryMarkdown, appGalleryChecklist, appGalleryNotes, queryAppGalleryRules, sarif, verifyAppGalleryInputs,
-  resolveQualityScope,
+  resolveQualityScope, trendReport,
   type AppGalleryCheckInput } from '@quallens/core';
 import { createAgentModel, configurationRequest, modelSnapshot, probeModel, ProjectRuntime, AnalysisPool, runAnalysisWorker,
   type AgentInput, type AnalysisTask } from '@quallens/agent-runtime';
@@ -183,6 +183,14 @@ else {
         finish(task, { payload: { recovery: await runtime.recover(payload.threadId) } });
       } else if (typeof payload.operation === 'string' && /^knowledge\./.test(payload.operation)) {
         finish(task, { payload: await workbench.read(payload) });
+      } else if (payload.operation === 'quality.trend') {
+        // 只读聚合已归档终态报告；不创建任务记录，也不改动 .quallens/runs。
+        if (Object.keys(payload).some(key => !['operation', 'limit'].includes(key)) ||
+          (payload.limit !== undefined && (!Number.isInteger(payload.limit) || (payload.limit as number) < 1 || (payload.limit as number) > 100)))
+          throw Error('RUNTIME_ARGUMENT');
+        const report = await trendReport(process.cwd(), payload.limit as number | undefined);
+        finish(task, { payload: { toolResult: { status: report.runs ? 'completed' : 'incomplete', data: report, missing: report.missing } } },
+          report.runs ? 'completed' : 'incomplete');
       } else if (payload.operation === 'model.probe') {
         if (Object.keys(payload).some(key => !['operation', 'provider'].includes(key))) throw Error('RUNTIME_ARGUMENT');
         // 连接测试只回传一次结果，不写报告、历史、证据或日志。

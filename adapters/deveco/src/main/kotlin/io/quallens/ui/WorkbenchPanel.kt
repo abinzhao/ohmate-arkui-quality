@@ -214,6 +214,8 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         backgroundTask.toolTipText = active?.label
     }
     fun historyWarning(message: String) = history.warning(message)
+    fun historyTrend(report: JsonObject?, loading: Boolean = false) = history.updateTrend(report, loading)
+    fun historyTrendUnavailable(message: String) = history.trendUnavailable(message)
     fun themeChanged() {
         result.themeChanged(); docs.themeChanged(); designReviewResult.themeChanged(); assetsResult.themeChanged()
         pages.components.forEach { it.repaint() }

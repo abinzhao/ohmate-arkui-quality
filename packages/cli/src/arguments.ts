@@ -1,17 +1,20 @@
 const definitions: Record<string, { about: string; flags?: string; values?: string; min?: number; max?: number; arg?: string }> = {
-  help: { about: '显示全局帮助；quallens help <command> 查看单条命令用法', min: 0, max: 1, arg: '命令' },
+  help: { about: '显示全局帮助；quallens help <command> 查看单条命令用法', min: 0, max: 2, arg: '命令' },
   explain: { about: '解释错误码的含义与下一步动作', min: 1, max: 1, arg: '错误码' },
   doctor: { about: '检查 Node、DevEco CLI 与本地依赖可用性' },
   project: { about: '读取 HarmonyOS 工程上下文（产品、模块、SDK），不执行扫描' },
   check: { about: '运行官方 DevEco CLI 静态检查（lint/arkts）', values: 'path check-mode' },
   'check compat': { about: '检查 API 兼容性并定位代码位置', values: 'source-version target-version' },
-  scan: { about: '扫描当前文件或整个工程；--cache 复用未变文件，--batch 分批补扫大工程', values: 'file product batch', flags: 'cache' },
+  scan: { about: '扫描当前文件或整个工程；--cache 复用未变文件，--batch 分批补扫大工程，--baseline 只保留新增发现',
+    values: 'file product batch baseline-file', flags: 'cache baseline' },
+  'baseline write': { about: '把当前工程发现写成问题基线；之后 scan/ci 只对新增发现生效',
+    values: 'file product expires reason' },
   'fix preview': { about: '预览安全本地修复计划，不写源码', values: 'file rule' },
   'fix apply': { about: '应用一条安全本地修复；--apply 需真实 TTY 批准', values: 'file rule', flags: 'apply' },
   'fix revert': { about: '撤销最近一次 CLI 修复；--apply 需真实 TTY 批准', values: 'file', flags: 'apply' },
   'fix verify': { about: '复跑修复后源码，核对目标发现消失、无新增发现并绑定源码/计划 hash', values: 'file' },
   init: { about: '预览并应用质量接入；--apply 需真实 TTY 批准', values: 'action product kit-modules plan-hash', flags: 'apply' },
-  ci: { about: '生成 CI 质量门禁结果', values: 'output product' },
+  ci: { about: '生成 CI 质量门禁结果；--baseline 让门禁只拦截新增发现', values: 'output product baseline-file', flags: 'baseline' },
   diagnose: { about: '统一诊断：静态、生命周期与依赖，可追加崩溃与深度分析', values: 'product changed input artifact artifact-input baseline', flags: 'compact' },
   'appgallery check': { about: '上架审核自查；默认不使用模型，completed不代表审核通过',
     values: 'metadata privacy-policy screenshots portfolio artifact output product device labels',
@@ -118,7 +121,7 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
 /** 帮助分组：按工作流排序；新命令未命中规则时自动落入「其他」，不会被漏掉。 */
 const groupRules: [string, (name: string) => boolean][] = [
   ['入门与环境', name => ['help', 'explain', 'version', 'doctor', 'project', 'environment check', 'config show', 'config update'].includes(name)],
-  ['检查与修复', name => ['check', 'check compat', 'scan', 'diagnose', 'ci'].includes(name) || name.startsWith('fix ')],
+  ['检查与修复', name => ['check', 'check compat', 'scan', 'diagnose', 'ci', 'baseline write'].includes(name) || name.startsWith('fix ')],
   ['故障与深度分析', name => ['analyze', 'probe'].includes(name) || name.startsWith('crash ') || name.startsWith('deep ') || name.startsWith('heavy ')],
   ['质量治理', name => name.startsWith('govern ')],
   ['设计与上架', name => name.startsWith('design ') || name.startsWith('assets ') || name.startsWith('appgallery ')],
@@ -183,7 +186,7 @@ export function parseArguments(argv: string[]): Command {
   if (argv.length > 64 || argv.some(s => typeof s !== 'string' || s.includes('\0') || s.length > 32000))
     argument('参数超过限制');
   const options: Command['options'] = {}, words: string[] = [];
-  const knownFlags = new Set(['help', 'version', 'apply', 'events', 'no-model', 'ai', 'compact', 'cache',
+  const knownFlags = new Set(['help', 'version', 'apply', 'events', 'no-model', 'ai', 'compact', 'cache', 'baseline',
     'capture', 'no-capture', 'launch', 'no-launch']);
   let positional = false;
   for (let i = 0; i < argv.length; i++) {

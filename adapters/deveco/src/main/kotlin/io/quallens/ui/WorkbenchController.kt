@@ -299,6 +299,37 @@ class WorkbenchController(private val project: Project) : Disposable {
         if (!leaveSettings()) return
         panel.historyTasks(service.tasks.asReversed())
         panel.showPage("history")
+        refreshTrend()
+    }
+    private var trendRequest: io.quallens.bridge.BridgeRequest? = null
+    private var trendLoading = false
+    /** 历史页只读聚合已归档报告；不复用任务队列，也不写入新报告。 */
+    private fun refreshTrend() {
+        if (trendLoading) return
+        trendLoading = true
+        panel.historyTrend(null, true)
+        // Core 未启动时只更新卡片文案，不打断历史浏览，也不弹出全局错误。
+        runCatching {
+            trendRequest?.let { service.bridge.cancel(it.id) }
+            service.bridge.request("runtime", JsonObject().apply {
+                addProperty("operation", "quality.trend")
+                addProperty("limit", 20)
+            })
+        }.onFailure {
+            trendLoading = false
+            panel.historyTrendUnavailable(it.message ?: WorkbenchText.localize("Bridge 未连接"))
+        }.onSuccess { request ->
+            trendRequest = request
+            request.result.orTimeout(30, TimeUnit.SECONDS).whenComplete { response, failure ->
+                ApplicationManager.getApplication().invokeLater {
+                    if (disposed) return@invokeLater
+                    trendLoading = false
+                    val data = if (failure == null) response.getAsJsonObject("toolResult")?.getAsJsonObject("data") else null
+                    if (data == null) panel.historyTrendUnavailable(failure?.message ?: "Bridge 未返回趋势数据")
+                    else panel.historyTrend(data)
+                }
+            }
+        }
     }
     /** 唯一设置页：常规、模型、记忆与规则在同一个页签容器内展示。 */
     fun showSettings() {

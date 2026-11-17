@@ -1,11 +1,11 @@
 import { redactSecretsValue } from '@quallens/agent-runtime';
-import type { Finding } from '@quallens/contracts';
+import type { BaselineSummary, Finding } from '@quallens/contracts';
 import type { CliResult } from './io.js';
 import { findRun } from './report.js';
 
 const titles: Record<string, string> = {
   doctor: '环境检查', project: '工程上下文', check: '官方静态检查', 'check compat': 'API 兼容性定位', scan: '检查代码', 'fix preview': '修复预览', 'fix apply': '应用修复', 'fix revert': '撤销修复',
-  init: '工程接入', ci: 'CI 质量门禁', diagnose: '统一诊断', analyze: '分析故障',
+  init: '工程接入', ci: 'CI 质量门禁', 'baseline write': '问题基线', baseline: '问题基线', diagnose: '统一诊断', analyze: '分析故障',
   'crash analyze': '崩溃定位', 'device capture': '设备抓图', 'docs catalog': '组件文档目录', 'docs search': '文档检索', 'docs read': '文档正文', docs: '组件文档',
   'report summary': '报告摘要', 'report trend': '质量趋势', report: '报告',
   build: '构建审批', sync: '依赖同步', logs: '设备日志', version: '版本', help: '帮助', explain: '错误码解释',
@@ -67,12 +67,33 @@ function scanResult(lines: string[], data: unknown): boolean {
   const items = payload?.findings;
   if (!Array.isArray(items)) return false;
   findings(lines, items as Finding[]);
-  const excluded = payload?.excluded as { test?: number; configured?: number } | undefined;
+  const detail = payload?.data && typeof payload.data === 'object' ? payload.data as Record<string, unknown> : payload;
+  const baseline = detail?.baseline as BaselineSummary | undefined;
+  if (baseline?.present)
+    lines.push(`基线：抑制 ${baseline.suppressed} 条已确认 · 新增 ${baseline.fresh} 条 · 过期 ${baseline.expired} · 失效 ${baseline.stale}`);
+  const excluded = detail?.excluded as { test?: number; configured?: number } | undefined;
   if (excluded && (excluded.test || excluded.configured))
     lines.push(`已排除：测试/夹具 ${excluded.test ?? 0} 条 · 配置 ${excluded.configured ?? 0} 条`);
-  const incremental = payload?.incremental as { status?: string; files?: number; hits?: number } | undefined;
+  const incremental = detail?.incremental as { status?: string; files?: number; hits?: number } | undefined;
   if (incremental?.status && incremental.status !== 'disabled')
     lines.push(`增量：${incremental.status} · 复用 ${incremental.hits ?? 0}/${incremental.files ?? 0} 个文件`);
+  return true;
+}
+function baselineWriteResult(lines: string[], data: unknown): boolean {
+  const payload = toolPayload(data);
+  if (!payload || typeof payload.file !== 'string' || typeof payload.entries !== 'number') return false;
+  lines.push(`基线文件：${payload.file}`);
+  lines.push(`条目：${payload.entries} · 本轮发现：${String(payload.findings ?? 0)} · 扫描状态：${String(payload.scanStatus ?? '未知')}`);
+  return true;
+}
+function ciResult(lines: string[], data: unknown): boolean {
+  const payload = toolPayload(data);
+  if (!payload || typeof payload.gate !== 'boolean') return false;
+  lines.push(`门禁：${payload.gate ? '通过' : '未通过'} · 发现 ${String(payload.findings ?? 0)} 项（严重 ${String(payload.high ?? 0)}）`);
+  const baseline = payload.baseline as BaselineSummary | undefined;
+  if (baseline?.present)
+    lines.push(`基线：抑制 ${baseline.suppressed} 条已确认 · 新增 ${baseline.fresh} 条 · 过期 ${baseline.expired} · 失效 ${baseline.stale}`);
+  if (typeof payload.output === 'string') lines.push(`报告目录：${payload.output}`);
   return true;
 }
 function checkResult(lines: string[], data: unknown): boolean {
@@ -188,6 +209,20 @@ export function renderText(command: string, result: CliResult, version: string):
     return lines.join('\n') + '\n';
   }
   const title = titleOf(command);
+  // 门禁失败不是执行失败：先给出阻断项，避免只剩一句 QUALITY_GATE。
+  if (command === 'ci' && result.code === 'QUALITY_GATE') {
+    const payload = result.data as Record<string, unknown>;
+    lines.push(`${title} · 未通过`);
+    lines.push(`发现 ${String(payload.findings ?? 0)} 项（严重 ${String(payload.high ?? 0)}）`);
+    const failures = payload.failures;
+    if (Array.isArray(failures)) for (const item of failures.slice(0, 10)) lines.push(`  阻断：${String(item)}`);
+    if (Array.isArray(failures) && failures.length > 10) lines.push(`  … 其余 ${failures.length - 10} 项见 --format json`);
+    const baseline = payload.baseline as BaselineSummary | undefined;
+    if (baseline?.present)
+      lines.push(`基线：抑制 ${baseline.suppressed} 条已确认 · 新增 ${baseline.fresh} 条`);
+    if (typeof payload.output === 'string') lines.push(`报告目录：${payload.output}`);
+    return lines.join('\n') + '\n';
+  }
   if (result.status === 'failed' || result.status === 'cancelled') {
     lines.push(`${title} · ${result.status === 'cancelled' ? '已取消' : '失败'}`);
     // 抛出点已经带上错误码时不再重复前缀，避免 error PROJECT_PATH: Error: PROJECT_PATH: …
@@ -214,9 +249,12 @@ export function renderText(command: string, result: CliResult, version: string):
   let gapsShown = false;
   if (result.report) {
     findings(lines, result.findings);
-    lines.push(result.verified ? '复验：已复验' : '复验：未复验 · 完成不等于通过');
     const run = findRun(result.data);
     const data = run?.data as Record<string, unknown> | undefined;
+    const baseline = data?.baseline as BaselineSummary | undefined;
+    if (baseline?.present)
+      lines.push(`基线：抑制 ${baseline.suppressed} 条已确认 · 新增 ${baseline.fresh} 条 · 过期 ${baseline.expired} · 失效 ${baseline.stale}`);
+    lines.push(result.verified ? '复验：已复验' : '复验：未复验 · 完成不等于通过');
     if (result.report.kind === 'appgallery') {
       const summary = data?.summary as Record<string, number> | undefined;
       if (summary) lines.push(summary.triggeredRules === undefined ?
@@ -262,6 +300,10 @@ export function renderText(command: string, result: CliResult, version: string):
       for (const text of result.missing.slice(0, 8)) lines.push(`  - ${text}`);
       if (result.missing.length > 8) lines.push(`  … 其余 ${result.missing.length - 8} 项见 --format json`);
     }
+  } else if (command === 'ci' && ciResult(lines, result.data)) {
+    gapsShown = true;
+  } else if (command === 'baseline write' && baselineWriteResult(lines, result.data)) {
+    gapsShown = true;
   } else if (command === 'explain' && explainResult(lines, result.data)) {
     // 错误码解释已展开。
   } else if (command === 'check' && checkResult(lines, result.data)) {

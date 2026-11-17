@@ -29,6 +29,15 @@ class HistoryPanel(private val openTask: (QualityTask) -> Unit) : WorkbenchPage(
         name = "quallens.history-empty"; isVisible = false
     }
     private val warning = WorkbenchKit.note("alert", "", WorkbenchStyles.warning, "quallens.history-warning").apply { isVisible = false }
+    private val trendText = WorkbenchKit.label("", 10f).apply { name = "quallens.trend-body" }
+    private val trendCard = WorkbenchKit.vertical().apply {
+        name = "quallens.trend-card"
+        add(WorkbenchKit.label(WorkbenchKit.text("跨次趋势", "Trend across runs"), 10.5f, true, WorkbenchStyles.text).apply {
+            name = "quallens.trend-title"
+        })
+        add(WorkbenchKit.gap(4))
+        add(trendText)
+    }
     private val listScroll = JBScrollPane(list).apply {
         name = "quallens.history-list-scroll"; border = JBUI.Borders.empty()
         viewport.background = WorkbenchStyles.canvas
@@ -46,6 +55,8 @@ class HistoryPanel(private val openTask: (QualityTask) -> Unit) : WorkbenchPage(
             add(WorkbenchKit.description(WorkbenchKit.text(
                 "报告自动保存在本机，可随时回看。旧报告不会自动重新检查。",
                 "Reports are stored locally and can be reopened. Old reports are never rechecked automatically.")))
+            add(WorkbenchKit.gap(8))
+            add(trendCard)
             add(WorkbenchKit.gap(10))
         }
         search.document.addDocumentListener(object : DocumentListener {
@@ -86,6 +97,46 @@ class HistoryPanel(private val openTask: (QualityTask) -> Unit) : WorkbenchPage(
     fun update(tasks: List<QualityTask>) {
         all = tasks.filter { !it.automatic }
         filter()
+    }
+
+    /** 跨次趋势只读取已归档终态报告；没有可比数据时明确说明，不补造结论。 */
+    fun updateTrend(report: com.google.gson.JsonObject?, loading: Boolean = false) {
+        trendText.text = when {
+            loading -> WorkbenchKit.text("正在读取趋势…", "Loading trend…")
+            report == null -> WorkbenchKit.text(
+                "还没有可比较的报告。完成两次检查后，这里会显示规则趋势与新增/消失数量。",
+                "No comparable reports yet. Run two checks to see rule trends and new or cleared counts.")
+            (report.get("runs")?.asInt ?: 0) == 0 -> WorkbenchKit.text(
+                "本机还没有归档报告；完成的检查会自动保存到历史。",
+                "No archived reports yet; completed checks are saved to history automatically.")
+            else -> trendSummary(report)
+        }
+        revalidate(); repaint()
+    }
+
+    fun trendUnavailable(message: String) {
+        trendText.text = WorkbenchKit.text("趋势读取失败", "Trend unavailable") + " · " + message
+        revalidate(); repaint()
+    }
+
+    private fun trendSummary(report: com.google.gson.JsonObject): String {
+        val runs = report.get("runs")?.asInt ?: 0
+        val latest = report.getAsJsonObject("latest")?.get("status")?.asString ?: "—"
+        val fixes = report.getAsJsonObject("fixes")
+        val disappeared = fixes?.get("fixed")?.asInt ?: 0
+        val open = fixes?.get("open")?.asInt ?: 0
+        val recurred = fixes?.get("recurred")?.asInt ?: 0
+        val rate = fixes?.get("fixRate")
+        val percent = if (rate == null || rate.isJsonNull) "—" else "${Math.round(rate.asDouble * 100)}%"
+        val top = report.getAsJsonArray("rules")?.take(3)?.mapNotNull { item ->
+            item.takeIf { it.isJsonObject }?.asJsonObject?.let {
+                "${it.get("ruleId")?.asString ?: ""}×${it.get("hits")?.asInt ?: 0}"
+            }
+        }?.joinToString(" · ").orEmpty()
+        return WorkbenchKit.text(
+            "已归档 $runs 次 · 最近 $latest · 消失 $disappeared · 仍在 $open · 复发 $recurred · 修复率 $percent",
+            "Archived $runs · latest $latest · cleared $disappeared · open $open · recurred $recurred · fix rate $percent") +
+            (if (top.isNotEmpty()) "\n" + WorkbenchKit.text("高频规则：", "Top rules: ") + top else "")
     }
 
     fun warning(message: String) {

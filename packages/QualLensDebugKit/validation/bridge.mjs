@@ -158,6 +158,25 @@ test('real stdio Bridge2 shares config revisions and rejects forged operations',
     const staleMemory = await send('memory-stale', { operation: 'config.read' });
     assert.equal(staleMemory.payload.memory.contexts.memory.status, 'needs-review');
     assert.equal(staleMemory.payload.memory.contexts.memory.injected, false);
+    // 趋势只读聚合归档报告；IDE 历史页与 CLI 共用同一投影。
+    const trendRoot = await fs.realpath(temp);
+    await fs.mkdir(path.join(temp, '.quallens', 'runs'), { recursive: true });
+    const archived = (id, findings) => ({ schemaVersion: '1.1', runId: id, taskType: 'scan', producer: 'core@test',
+      projectId: contentHash(trendRoot), scope: ['entry/src/main/ets/pages/Index.ets'], inputHash: 'a'.repeat(64),
+      environment: { coreVersion: '0.2.2', rulesVersion: '0.9.0', targetApi: 20 }, status: 'completed',
+      startedAt: '2026-01-01T00:00:00.000Z', finishedAt: '2026-01-01T00:00:01.000Z',
+      findings: findings.map(([ruleId, file]) => ({ id: `${ruleId}:${file}`, ruleId, category: 'structure', severity: 'high',
+        confidence: 1, file, range: { start: 0, end: 4 }, message: ruleId, evidence: [], applicableVersions: 'x',
+        suggestion: '', fixCapability: 'manual', status: 'open' })), evidence: [], missing: [], errors: [] });
+    await fs.writeFile(path.join(temp, '.quallens', 'runs', 'a.json'), JSON.stringify(archived('a', [['R1', 'A.ets'], ['R2', 'B.ets']])));
+    await fs.writeFile(path.join(temp, '.quallens', 'runs', 'b.json'), JSON.stringify(archived('b', [['R2', 'B.ets']])));
+    await fs.utimes(path.join(temp, '.quallens', 'runs', 'a.json'), 1000, 1000);
+    await fs.utimes(path.join(temp, '.quallens', 'runs', 'b.json'), 2000, 2000);
+    const trend = await send('quality-trend', { operation: 'quality.trend', limit: 20 });
+    assert.equal(trend.messageType, 'result');
+    assert.equal(trend.payload.toolResult.data.schemaVersion, 'quallens.trend/1');
+    assert.equal(trend.payload.toolResult.data.runs, 2);
+    assert.equal(trend.payload.toolResult.data.fixes.fixed, 1);
     if (process.argv.includes('--native')) {
       const native = spawnSync(process.execPath, ['scripts/gradle.mjs', 'validateBridgeConfig'], {
         stdio: 'inherit', timeout: 60000, env: { ...process.env, QUALLENS_VALIDATION_NODE: process.execPath, QUALLENS_VALIDATION_BRIDGE: entry }

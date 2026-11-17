@@ -147,6 +147,51 @@ test('coverage wrapped one level deeper is still recognised as Istanbul', async 
     assert.ok(report.coverage, 'nested coverage should be kept');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+test('coverage with trailing bytes after a valid object is recovered and reported', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'quallens-coverage-tail-'));
+  try {
+    fs.mkdirSync(path.join(root, 'entry/src/test/ets/test'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'entry/src/test/ets/test/A.test.ets'), 'a');
+    fs.writeFileSync(path.join(root, 'result.txt'), 'class=A\ntest=one\nresult=Success\nTests run: 1, Failure: 0, Error: 0, Pass: 1, Ignore: 0\n');
+    fs.writeFileSync(path.join(root, 'coverage.json'),
+      `${JSON.stringify({ 'entry.ets': { statementMap: { 0: {} }, s: { 0: 1 } } })}\n\u0000\u0000{"init":true}`);
+    const report = await parseTestArtifacts({ projectRoot: root, selection: { module: 'entry', type: 'local', coverage: true },
+      artifacts: { result: 'result.txt', coverage: 'coverage.json', html: 'none' }, gaps: [] },
+      'completed', 0, new Date().toISOString(), new Date().toISOString());
+    assert.ok(report.coverage, 'coverage should be recovered from the first complete object');
+    assert.match(report.coverageRecovery ?? '', /尾部/);
+    assert.ok(!report.gaps.some(gap => /无法解析|不是 Istanbul/.test(gap)), report.gaps.join(';'));
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+test('coverage recovery prefers an Istanbul object among concatenated values', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'quallens-coverage-multi-'));
+  try {
+    fs.mkdirSync(path.join(root, 'entry/src/test/ets/test'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'entry/src/test/ets/test/A.test.ets'), 'a');
+    fs.writeFileSync(path.join(root, 'result.txt'), 'class=A\ntest=one\nresult=Success\nTests run: 1, Failure: 0, Error: 0, Pass: 1, Ignore: 0\n');
+    fs.writeFileSync(path.join(root, 'coverage.json'),
+      `${JSON.stringify({ init: true })}${JSON.stringify({ 'entry.ets': { statementMap: { 0: {} }, s: { 0: 2 } } })}`);
+    const report = await parseTestArtifacts({ projectRoot: root, selection: { module: 'entry', type: 'local', coverage: true },
+      artifacts: { result: 'result.txt', coverage: 'coverage.json', html: 'none' }, gaps: [] },
+      'completed', 0, new Date().toISOString(), new Date().toISOString());
+    assert.ok(report.coverage, 'the Istanbul object must be selected');
+    assert.equal(report.coverage['entry.ets'].s['0'], 2);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+test('unrecoverable coverage keeps an explicit gap instead of fabricating a report', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'quallens-coverage-bad-'));
+  try {
+    fs.mkdirSync(path.join(root, 'entry/src/test/ets/test'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'entry/src/test/ets/test/A.test.ets'), 'a');
+    fs.writeFileSync(path.join(root, 'result.txt'), 'class=A\ntest=one\nresult=Success\nTests run: 1, Failure: 0, Error: 0, Pass: 1, Ignore: 0\n');
+    fs.writeFileSync(path.join(root, 'coverage.json'), 'not json at all');
+    const report = await parseTestArtifacts({ projectRoot: root, selection: { module: 'entry', type: 'local', coverage: true },
+      artifacts: { result: 'result.txt', coverage: 'coverage.json', html: 'none' }, gaps: [] },
+      'completed', 0, new Date().toISOString(), new Date().toISOString());
+    assert.equal(report.coverage, undefined);
+    assert.ok(report.gaps.some(gap => /覆盖率 JSON 无法解析/.test(gap)), report.gaps.join(';'));
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
 test('multiple test files bind by suite and case rather than guessing a module path', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'quallens-test-bind-'));
   try {
