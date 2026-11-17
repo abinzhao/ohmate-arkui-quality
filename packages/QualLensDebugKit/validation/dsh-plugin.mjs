@@ -164,7 +164,7 @@ test('DSH normalize query handles array and object payloads', () => {
 
 test('DSH status maps project context and missing markers', () => {
   const ready = normalizeStatus({
-    version: { schemaVersion: '1.0', status: 'completed', code: 'OK', data: { version: '0.2.1' }, missing: [] },
+    version: { schemaVersion: '1.0', status: 'completed', code: 'OK', data: { version: '0.2.2' }, missing: [] },
     project: { schemaVersion: '1.0', status: 'completed', code: 'OK', data: {
       status: 'ready', products: [{ name: 'default', targetApi: 26 }],
       modules: [{ name: 'entry', path: 'entry', type: 'entry' }], missing: [], errors: [],
@@ -174,7 +174,7 @@ test('DSH status maps project context and missing markers', () => {
   assert.equal(ready.status, 'completed');
   assert.equal(ready.project.products[0].name, 'default');
   const missing = normalizeStatus({
-    version: { schemaVersion: '1.0', status: 'completed', code: 'OK', data: { version: '0.2.1' }, missing: [] },
+    version: { schemaVersion: '1.0', status: 'completed', code: 'OK', data: { version: '0.2.2' }, missing: [] },
     gap: '未找到 HarmonyOS 工程标记',
   });
   assert.equal(missing.status, 'incomplete');

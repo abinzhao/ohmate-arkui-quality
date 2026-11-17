@@ -3,11 +3,12 @@ import schema from './schema.json' with { type: 'json' };
 import { contentHash, MAX_MESSAGE_BYTES } from './identity.js';
 import type { TaskReport } from './task.js';
 export * from './identity.js';
+export * from './position.js';
 export * from './runtime.js';
 export * from './task.js';
 
 export const SCHEMA_VERSION = '1.1';
-export const CORE_VERSION = '0.2.1';
+export const CORE_VERSION = '0.2.2';
 export type RunStatus = 'queued' | 'running' | 'completed' | 'incomplete' | 'failed' | 'cancelled';
 export type TaskType = 'scan' | 'context' | 'docs' | 'crash' | 'integration' | 'build' | 'agent' | 'deep' | 'governance' | 'appgallery' | 'design-review' | 'assets';
 export interface TextSnapshot { file: string; text: string; revision: string; contentHash: string }
@@ -22,7 +23,8 @@ export interface FindingCompliance {
 export interface Finding {
   id: string; ruleId: string; category: 'structure' | 'state' | 'attribute' | 'compliance';
   severity: 'high' | 'medium' | 'low'; confidence: number; file: string;
-  range: { start: number; end: number }; message: string; messageEn?: string; evidence: string[];
+  range: { start: number; end: number }; /** 1-based line/column derived from `range.start`; consumers may jump directly. */
+  line?: number; column?: number; message: string; messageEn?: string; evidence: string[];
   applicableVersions: string; suggestion: string; suggestionEn?: string;
   fixCapability: 'none' | 'manual' | 'safe-local' | 'planned-cross-file';
   status: 'open'; fixPlan?: FixPlan; compliance?: FindingCompliance;

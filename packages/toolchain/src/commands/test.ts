@@ -192,6 +192,28 @@ export async function verifyTest(resolver: ToolchainResolver, plan: TestPlan): P
   }
 }
 
+/** 官方覆盖率 JSON 偶尔带 BOM、注释行或尾随逗号；先按原样解析，失败再做最小清洗。 */
+function parseCoverageJson(text: string): unknown {
+  const trimmed = text.replace(/^\uFEFF/, '');
+  try { return JSON.parse(trimmed); } catch { /* 继续尝试清洗 */ }
+  const cleaned = trimmed
+    .split('\n')
+    .filter(line => !/^\s*\/\//.test(line))
+    .join('\n')
+    .replace(/,\s*([}\]])/g, '$1');
+  return JSON.parse(cleaned);
+}
+
+/** Istanbul 结构可能整体包裹一层模块名；下探一层仍要求同时存在 statementMap 与命中计数。 */
+function isIstanbulCoverage(value: unknown): boolean {
+  const candidate = (item: unknown): boolean => !!item && typeof item === 'object' && !Array.isArray(item) &&
+    'statementMap' in (item as Record<string, unknown>) && 's' in (item as Record<string, unknown>);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  return Object.values(value as Record<string, unknown>).some(item => candidate(item) ||
+    (!!item && typeof item === 'object' && !Array.isArray(item) &&
+      Object.values(item as Record<string, unknown>).some(candidate)));
+}
+
 export async function parseTestArtifacts(plan: TestPlan, status: string, exitCode: number | null,
   startedAt: string, finishedAt: string, freshAfter?: string): Promise<TestReport> {
   const gaps = [...plan.gaps];
@@ -212,14 +234,14 @@ export async function parseTestArtifacts(plan: TestPlan, status: string, exitCod
   else if (!parsed.parsed) gaps.push(`测试结果格式未识别：${plan.artifacts.result}`);
   let coverageValue: unknown;
   if (coverage) {
+    let parsedCoverage: unknown;
     try {
-      const parsedCoverage = JSON.parse(coverage);
-      const istanbul = parsedCoverage && typeof parsedCoverage === 'object' && !Array.isArray(parsedCoverage) &&
-        Object.values(parsedCoverage).some(value => value && typeof value === 'object' &&
-          'statementMap' in (value as Record<string, unknown>) && 's' in (value as Record<string, unknown>));
-      if (istanbul) coverageValue = parsedCoverage;
-      else gaps.push(`覆盖率报告不是 Istanbul 结构，未写入 quallens.tests/1：${plan.artifacts.coverage}`);
+      parsedCoverage = parseCoverageJson(coverage);
     } catch { gaps.push(`覆盖率 JSON 无法解析：${plan.artifacts.coverage}`); }
+    if (parsedCoverage !== undefined) {
+      if (isIstanbulCoverage(parsedCoverage)) coverageValue = parsedCoverage;
+      else gaps.push(`覆盖率报告不是 Istanbul 结构，未写入 quallens.tests/1：${plan.artifacts.coverage}`);
+    }
   } else if (plan.selection.coverage) gaps.push(`未找到覆盖率报告 ${plan.artifacts.coverage}`);
   const sources = plan.sourceFiles ?? await testSources(plan.projectRoot, plan.modulePath ?? plan.selection.module);
   for (const source of sources) if (contentHash(await fs.readFile(path.join(plan.projectRoot, source.file), 'utf8')) !== source.hash) gaps.push(`${source.file}：测试源码在执行期间变化，身份未绑定`);

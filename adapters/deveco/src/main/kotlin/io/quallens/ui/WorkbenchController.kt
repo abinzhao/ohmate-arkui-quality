@@ -39,6 +39,8 @@ private data class FaultImport(val copy: Path, val copyHash: String, val origin:
 
 /** 编排现有服务动作；所有写入与导航资格仍由当前输入/报告守卫决定。 */
 class WorkbenchController(private val project: Project) : Disposable {
+    /** 宿主动作与工具窗生命周期不同步；动作侧据此判断是否需要重新创建内容。 */
+    val isDisposed: Boolean get() = disposed
     val projectPath: String get() = project.basePath.orEmpty()
     private val service = QualLensProjectService.get(project)
     val state = WorkbenchUiState()
@@ -840,12 +842,13 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun stopCurrent() = safe { state.selectedTask?.let(service::cancel) }
 
     /** 检查范围：当前文件 / 全工程 / 未提交变更；三者进入同一结果合同。 */
-    fun startCheck(scope: String) = safe {
+    /** 编辑器动作可直接传入文件，避免工具窗激活后焦点变化导致取不到当前文件。 */
+    fun startCheck(scope: String, file: VirtualFile? = null) = safe {
         checkScope = scope
         checkScopeExplicit = true
         when (scope) {
             "file" -> {
-                val ref = reference ?: captureFile()
+                val ref = file?.let { captureFile(it) } ?: reference ?: captureFile()
                 require(ref.file.extension in setOf("ets", "ts")) { "当前文件扫描支持 .ets / .ts；请重新选择文件" }
                 launch("check") { validateFile(ref); service.scanFiles(listOf(ref.file), false) }
             }
@@ -1437,7 +1440,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     /** 文档页导出静态站点、机器清单与 Markdown，三者来自同一份文档报告。 */
     fun exportDocuments(run: JsonObject) = safe { exporter.exportDocuments(run) }
     private fun exportBundle() {
-        val chooser = JFileChooser().apply { selectedFile = java.io.File("quallens-quality-0.2.1.zip") }
+        val chooser = JFileChooser().apply { selectedFile = java.io.File("quallens-quality-0.2.2.zip") }
         if (chooser.showSaveDialog(panel) != JFileChooser.APPROVE_OPTION) return
         val target = chooser.selectedFile.toPath()
         ProgressManager.getInstance().run(object : Task.Backgroundable(project,
@@ -1637,6 +1640,9 @@ class WorkbenchController(private val project: Project) : Disposable {
         return ReportView(report, rows, markdown, evidence, EvidenceIndex.entries(report))
     }
     override fun dispose() {
+        // 动作通过工程服务定位工作台；释放后清空引用，避免动作继续拿到已销毁的实例。
+        val registered = io.quallens.actions.QualLensWorkbenchService.getInstance(project)
+        if (registered.controller === this) registered.controller = null
         diagnosticsDialog?.close(DialogWrapper.CANCEL_EXIT_CODE)
         diagnosticsDialog = null
         runtimePages.dispose()

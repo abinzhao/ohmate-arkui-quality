@@ -1,6 +1,6 @@
 # 故障排查
 
-适用于 QualLens 0.2.1。本页只做入口路由：具体判断与恢复步骤留在各产品指南，避免同一问题出现两套口径。
+适用于 QualLens 0.2.2。本页只做入口路由：具体判断与恢复步骤留在各产品指南，避免同一问题出现两套口径。
 
 ## 先做三步
 
@@ -11,6 +11,14 @@ quallens doctor
 ```
 
 `environment check` 检查 Node、DevEco CLI 与 SDK；`doctor` 显示当前与最新 DevEco CLI 版本。IDE 用户可在首页 **配置诊断环境** 看到同一结果。
+
+拿到错误码时先执行：
+
+```sh
+quallens explain PROJECT_PATH
+```
+
+它会给出含义与下一步；完整目录见[错误码目录](errors.md)。
 
 ## 按现象定位
 

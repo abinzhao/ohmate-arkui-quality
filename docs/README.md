@@ -25,6 +25,7 @@
 | [Windows 兼容矩阵](user/windows-compatibility.md) | Windows 用户与维护者 | 已接入路径、验证状态与缺口 |
 | [故障排查](troubleshooting.md) | 所有用户 | 按现象路由到各产品指南的恢复步骤 |
 | [常见问题](faq.md) | 所有用户 | 能力、结果语义、数据与平台的常见疑问 |
+| [错误码目录](errors.md) | 所有用户 | 常见错误码、下一步动作与退出码 |
 | [兼容性矩阵](compatibility.md) | 规划与评审 | 宿主、工具链、操作系统与设备的支持状态 |
 | [术语表](glossary.md) | 所有读者 | 任务合同、结果状态、验收与 HarmonyOS 术语 |
 

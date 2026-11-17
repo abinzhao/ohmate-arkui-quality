@@ -1,31 +1,31 @@
 {
   "schemaVersion": "quallens.capability-matrix/1",
-  "assessedAt": "2026-11-16T14:46:39.732288+00:00",
-  "baselineCommit": "f6ed55df9a2a5bf47f799b4f0af085780024d1b7",
+  "assessedAt": "2026-11-17T04:03:34.066Z",
+  "baselineCommit": "d39bfdf070a3b4bec37e606ab3971cf485f01ec6",
   "productSource": {
-    "sha256": "fdc22230a434c0ebb1e73d6e3ebb7962ab32f7f95b8b5899767b72633e2e291c",
-    "files": 1405
+    "sha256": "6e93cd3de5fe6abb567e7736f612853b6d2666c9201ef7b372d3be2981a24025",
+    "files": 1409
   },
   "artifacts": [
     {
       "id": "plugin",
-      "path": "adapters/deveco/build/distributions/quallens-deveco-plugin-0.2.1.zip",
-      "sha256": "300fdea21046f0a1489d85b760052e554d46e6c3c7b2577e531027fac3000503"
+      "path": "adapters/deveco/build/distributions/quallens-deveco-plugin-0.2.2.zip",
+      "sha256": "722d7a895dec3e5490aedd015937984d3ba3404ad110b3c35f62de61f56ed0fe"
     },
     {
       "id": "har",
-      "path": "dist/quallens-0.2.1/quallens-debug-kit-0.2.1.har",
-      "sha256": "2c88f175dcce23759b3072cb74cc8e030d350bc9aa0fc33edeac3a96990f93d6"
+      "path": "dist/quallens-0.2.2/quallens-debug-kit-0.2.2.har",
+      "sha256": "c419fdc29c89334ce9eecf9232c44db9fbfc38776238b5feba402bcc9ce36693"
     },
     {
       "id": "cli",
-      "path": "dist/quallens-0.2.1/quallens-cli-0.2.1.tgz",
-      "sha256": "aab3a7e3c717a09de43afed048192d4236199026f11510b3dbec589543cc6c99"
+      "path": "dist/quallens-0.2.2/quallens-cli-0.2.2.tgz",
+      "sha256": "662b1c30ed3d8c22ede2f560c26c8c0f7e9739546751c5e8551ae7692ee86213"
     },
     {
       "id": "cli-runtime",
       "path": "build/node/quallens.mjs",
-      "sha256": "ccfd561f081387bad9a0ba53f7439b7f20ee6aced7e0ed991ede639f4daa60dd"
+      "sha256": "27f30c350d5447259bc87132aafb2cfee5ff5e5ef2021dbdacbe24d8c77b6e22"
     }
   ],
   "evidence": [
@@ -397,11 +397,11 @@
       "scope": "当前完整44入口、基础17项与无SDK CI回归",
       "boundary": "条件跳过不计通过；不证明设备、真实模型或独立准确率",
       "status": "verified",
-      "productSourceHash": "fdc22230a434c0ebb1e73d6e3ebb7962ab32f7f95b8b5899767b72633e2e291c",
+      "productSourceHash": "6e93cd3de5fe6abb567e7736f612853b6d2666c9201ef7b372d3be2981a24025",
       "files": [
         {
           "path": "docs/acceptance/P4.json",
-          "sha256": "d85253b7931d945771c6119066cd38fd2c768e9a6f404e6f6ffd173c601218a0",
+          "sha256": "69b5c944d70e2a9261ef22903e2a1b713531e4e13ce48e6fe7f027d3db61b9b3",
           "checks": [
             {
               "pointer": "/node/full/fail",
@@ -414,8 +414,8 @@
           ]
         },
         {
-          "path": "build/p4-evidence/full-node.log",
-          "sha256": "e22c3521cc95865056b550d0fe04c5cbc3bd077ede45065587420d1044c53f00",
+          "path": "build/p4-evidence-current/full-node.log",
+          "sha256": "ede3deeb5f10b7a16fa440239a7a09e729db1ef2078f1380c678c75b9f5156bd",
           "checks": []
         }
       ],
@@ -427,11 +427,11 @@
       "scope": "唯一验证工程当前全部安全示例真实编译",
       "boundary": "不支持契约单列；两个编译入口均保留类型错误负向控制；不证明设备交互",
       "status": "verified",
-      "productSourceHash": "fdc22230a434c0ebb1e73d6e3ebb7962ab32f7f95b8b5899767b72633e2e291c",
+      "productSourceHash": "6e93cd3de5fe6abb567e7736f612853b6d2666c9201ef7b372d3be2981a24025",
       "files": [
         {
-          "path": "build/p4-evidence/unique-docs/component-docs.json",
-          "sha256": "0eefe88e0b509746e9435325d7e82c0014b96d621a51e5ad68bc08a5aa28b734",
+          "path": "build/p4-evidence-current/unique-docs/component-docs.json",
+          "sha256": "689e4e242c2a6f0e49ed78c3a42503e040d1cf996af780b3e4a142ee56d97977",
           "checks": [
             {
               "pointer": "/compilation/exitCode",
@@ -448,8 +448,8 @@
           ]
         },
         {
-          "path": "build/p4-evidence/unique-docs.log",
-          "sha256": "d8757e2b90f9ec34ce3930ec43b57b35619b13abc8a66ff6843e4bc2fddfc2ee",
+          "path": "build/p4-evidence-current/unique-docs.log",
+          "sha256": "8974bb26fa610cc2805e2252f866d636acdfb84927506e343fc112873b553033",
           "checks": []
         }
       ],
@@ -461,11 +461,11 @@
       "scope": "hmCommunityApp真实工程公共组件全覆盖及安全示例真实编译",
       "boundary": "不支持契约单列；两个编译入口均保留类型错误负向控制；不证明设备交互",
       "status": "verified",
-      "productSourceHash": "fdc22230a434c0ebb1e73d6e3ebb7962ab32f7f95b8b5899767b72633e2e291c",
+      "productSourceHash": "6e93cd3de5fe6abb567e7736f612853b6d2666c9201ef7b372d3be2981a24025",
       "files": [
         {
-          "path": "build/p4-evidence/real-docs/component-docs.json",
-          "sha256": "af72a12d972ec513a0b8f096de6972effdb2e1405dd984eedb660df7f69f101d",
+          "path": "build/p4-evidence-current/real-docs/component-docs.json",
+          "sha256": "70700766b8d104dbba189bc85706e5cf9f1f3e95a81935ae8c335f98c55e1da8",
           "checks": [
             {
               "pointer": "/compilation/exitCode",
@@ -482,8 +482,8 @@
           ]
         },
         {
-          "path": "build/p4-evidence/real-docs.log",
-          "sha256": "363b001b2e0eb6064fb80638eff32769e3159832b4165246b90f72db30bd4ba3",
+          "path": "build/p4-evidence-current/real-docs.log",
+          "sha256": "3c7b3cf813cd05d2cedb42d92d24deb70d4c344ace379b0e151e450401e9f390",
           "checks": []
         }
       ],
@@ -495,11 +495,11 @@
       "scope": "构建态152条、54个机制与唯一ID/字段回归",
       "boundary": "条数不能替代根因正确率",
       "status": "verified",
-      "productSourceHash": "fdc22230a434c0ebb1e73d6e3ebb7962ab32f7f95b8b5899767b72633e2e291c",
+      "productSourceHash": "6e93cd3de5fe6abb567e7736f612853b6d2666c9201ef7b372d3be2981a24025",
       "files": [
         {
           "path": "docs/acceptance/P4.json",
-          "sha256": "d85253b7931d945771c6119066cd38fd2c768e9a6f404e6f6ffd173c601218a0",
+          "sha256": "69b5c944d70e2a9261ef22903e2a1b713531e4e13ce48e6fe7f027d3db61b9b3",
           "checks": [
             {
               "pointer": "/faultLibrary/counts/total",
@@ -522,11 +522,11 @@
       "scope": "三个真实工程当前源码只读扫描及source-only真值复核表",
       "boundary": "没有人工真值、独立冻结或签署；不计发现率/根因正确率",
       "status": "verified",
-      "productSourceHash": "2150bb72855d6bb29cc0f3cf8f2d2133bc3d03bdddb1a1282ce072b8459fd4cd",
+      "productSourceHash": "6e93cd3de5fe6abb567e7736f612853b6d2666c9201ef7b372d3be2981a24025",
       "files": [
         {
-          "path": "build/p3-real-projects-final/summary.json",
-          "sha256": "dc84e0df8eba0079fd11f844f33791b63568f3df3494dd1164a8a214870b1a64",
+          "path": "build/p4-evidence-current/real-projects-022/summary.json",
+          "sha256": "7ebb1cbbe45a0add72a41223ff917d3a737efd16f78bdebfa76581ab1ba06cf0",
           "checks": [
             {
               "pointer": "/gates/sourceObservation",
@@ -543,11 +543,11 @@
       "scope": "当前API26开关中心与实际UI业务流程",
       "boundary": "仅记录实际API和已执行步骤；不证明API20或独立准确率",
       "status": "verified",
-      "productSourceHash": "fdc22230a434c0ebb1e73d6e3ebb7962ab32f7f95b8b5899767b72633e2e291c",
+      "productSourceHash": "6e93cd3de5fe6abb567e7736f612853b6d2666c9201ef7b372d3be2981a24025",
       "files": [
         {
-          "path": "build/p5-api26-device/device-switch.json",
-          "sha256": "cdca8f15ef0186f35268eb4bf05971abd3b4c4985f13c9a3e52d66b400994b83",
+          "path": "build/p4-evidence-current/api26-device-022/device-switch.json",
+          "sha256": "73c448abf307011efd28169861419ba89cb4492310dc0088efa62babc19370fc",
           "checks": [
             {
               "pointer": "/status",
@@ -570,11 +570,11 @@
       "scope": "当前API20开关中心实际运行",
       "boundary": "仅本次HAP、设备及已执行步骤",
       "status": "verified",
-      "productSourceHash": "fdc22230a434c0ebb1e73d6e3ebb7962ab32f7f95b8b5899767b72633e2e291c",
+      "productSourceHash": "6e93cd3de5fe6abb567e7736f612853b6d2666c9201ef7b372d3be2981a24025",
       "files": [
         {
-          "path": "build/p5-api20-device/device-switch.json",
-          "sha256": "68170773e80e082a978a194d325aa89cf3457c5e09f0dca0e97e04c116a31529",
+          "path": "build/p4-evidence-current/api20-device-022/device-switch.json",
+          "sha256": "a7c14eb96617284ad39586f0a67fd58be56084e20c2dd16ace6c1368c71f1e3f",
           "checks": [
             {
               "pointer": "/status",
@@ -778,7 +778,7 @@
         "independent": []
       },
       "gaps": [
-        "API20运行、功耗和卡片真机渲染未验；P3 API26开关中心17项保留原源码身份，本轮故障库变化后未重跑"
+        "功耗与卡片真机渲染未验；开关中心 API26/API20 已在当前源码重跑，崩溃子步骤跳过（见 P4 边界）"
       ]
     },
     {

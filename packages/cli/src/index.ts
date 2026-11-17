@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { CORE_VERSION, type QualityRun, type ToolResult } from '@quallens/contracts';
 import { ConfigStore, probeModel, redactSecretsValue, registerConfigOperation, validateConfig } from '@quallens/agent-runtime';
 import { projectContext, testGuidance } from '@quallens/core';
-import { parseArguments, commands, commandOptions, commandAbout, commandUsage, required, integer, duration, type Command } from './arguments.js';
+import { parseArguments, commands, commandGroups, commonCommands, commandOptions, commandAbout, commandUsage, required, integer, duration, type Command } from './arguments.js';
 import { CliHost, type CliResources } from './host.js';
 import { TerminalControls, readInput, emit, outcome, failure, exitCode, codeHint, type CliIO, type CliResult } from './io.js';
 import { agentCommand, AgentOutput } from './agent.js';
@@ -24,6 +24,7 @@ import { environmentCommand } from './environment.js';
 import { decorate, findDiagnosis, findRun } from './report.js';
 import { trendCommand } from './trend.js';
 import { renderText } from './render.js';
+import { explainError } from './errors.js';
 export type { CliResources, CliIO, CliResult };
 export { parseArguments };
 
@@ -36,7 +37,7 @@ function fromTool(result: ToolResult): CliResult {
     hint && !result.missing.includes(hint) ? [...result.missing, hint] : result.missing);
 }
 const globalHelp = () => ({
-  version: CORE_VERSION, commands, commandOptions,
+  version: CORE_VERSION, commands, commandGroups, common: commonCommands, about: commandAbout, commandOptions,
   usage: 'quallens <command> [--project <root>] [--format json|text]',
   approval: '副作用需TTY审阅。安装/配置默认只预览，--apply开启TTY确认；不支持--yes。',
   input: 'analyze --input <file|->；logs必须提供--device与--bundle；agent --events支持stdin JSON steer/cancel；docs --source deveco 不支持 --offset/--limit/--hash。',
@@ -269,7 +270,17 @@ export async function runCli(argv: string[], io: CliIO, resources: CliResources 
     command = parseArguments(argv);
     io.signal.throwIfAborted();
     if (command.options.help && command.name !== 'help') result = outcome(commandHelp(command.name));
-    else if (command.name === 'help') result = outcome(globalHelp());
+    else if (command.name === 'help') {
+      const topic = command.args[0];
+      if (!topic) result = outcome(globalHelp());
+      else if (commandOptions[topic]) result = outcome(commandHelp(topic));
+      else throw Error(`CLI_ARGUMENT: 未知命令：${topic}；使用 --help 查看入口`);
+    }
+    else if (command.name === 'explain') {
+      const code = command.args[0];
+      if (!code) throw Error('CLI_ARGUMENT: 需要错误码，例如 quallens explain PROJECT_PATH');
+      result = outcome(explainError(code));
+    }
     else if (command.name === 'version') result = outcome({ version: CORE_VERSION });
     else {
       const requested = path.resolve(String(command.options.project ?? process.cwd()));

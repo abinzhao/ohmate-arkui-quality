@@ -1,14 +1,15 @@
 <idea-plugin>
   <id>io.quallens.arkui.quality</id>
   <name>QualLens ArkUI Quality</name>
-  <version>0.2.1</version>
+  <version>0.2.2</version>
   <vendor>QualLens</vendor>
   <description>本地 ArkUI 质量扫描、组件文档与 Crash 分析工作台。</description>
-  <idea-version since-build="261" until-build="261.*"/>
+  <idea-version since-build="261" until-build="262.*"/>
   <depends>com.intellij.modules.platform</depends>
   <depends>com.intellij.modules.vcs</depends>
   <extensions defaultExtensionNs="com.intellij">
     <toolWindow id="QualLens" anchor="right" factoryClass="io.quallens.ui.QualLensToolWindowFactory"/>
+    <projectService serviceImplementation="io.quallens.actions.QualLensWorkbenchService"/>
     <postStartupActivity implementation="io.quallens.service.QualLensStartupActivity"/>
     <statusBarWidgetFactory id="QualLensQuality" implementation="io.quallens.ui.QualityStatusFactory"/>
     <projectViewNodeDecorator implementation="io.quallens.ui.QualityProjectDecorator"/>
@@ -22,4 +23,18 @@
       <category>QualLens</category>
     </intentionAction>
   </extensions>
+  <actions>
+    <action id="QualLens.CheckFile" class="io.quallens.actions.QualLensCheckFileAction">
+      <keyboard-shortcut keymap="$default" first-keystroke="control alt shift E"/>
+      <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+      <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+    </action>
+    <action id="QualLens.CheckProject" class="io.quallens.actions.QualLensCheckProjectAction">
+      <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+      <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+    </action>
+    <action id="QualLens.OpenWorkbench" class="io.quallens.actions.QualLensOpenAction">
+      <add-to-group group-id="ToolsMenu" anchor="last"/>
+    </action>
+  </actions>
 </idea-plugin>

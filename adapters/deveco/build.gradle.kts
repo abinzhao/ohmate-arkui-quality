@@ -1,13 +1,17 @@
+import org.gradle.api.tasks.testing.Test
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins { kotlin("jvm") version "2.2.0" }
-version = "0.2.1"
+version = "0.2.2"
 group = "io.quallens"
 repositories { mavenCentral() }
 val devecoHome = providers.environmentVariable("DEVECO_HOME").orElse("/Applications/DevEco-Studio.app/Contents")
 val sdk = fileTree("${devecoHome.get()}/lib") { include("*.jar") }
 dependencies {
     compileOnly(sdk)
+    testImplementation(kotlin("stdlib"))
+    testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.11.4")
 }
 kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_21) }
@@ -16,6 +20,9 @@ java {
     sourceCompatibility = JavaVersion.VERSION_21
     targetCompatibility = JavaVersion.VERSION_21
 }
+// 纯逻辑单测：不依赖 IDE 运行时，覆盖命令解析与修复编辑等安全边界。
+tasks.named<Test>("test") { useJUnitPlatform() }
+tasks.register("unitTest") { group = "verification"; dependsOn(tasks.named("test")) }
 val validation = sourceSets.create("validation") {
     java.setSrcDirs(listOf("../../packages/QualLensDebugKit/validation/ide"))
     compileClasspath += sourceSets.main.get().output.classesDirs + sdk

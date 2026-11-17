@@ -1,6 +1,6 @@
 {
   "name": "quallens-arkui-quality",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "license": "Apache-2.0",
   "repository": {
@@ -17,12 +17,15 @@
   },
   "scripts": {
     "preflight": "node scripts/node-version.mjs",
-    "check": "pnpm preflight && tsc --noEmit && pnpm check:dsh-client && node scripts/check-boundaries.mjs && node scripts/check-repository.mjs && node scripts/check-secrets.mjs && node scripts/check-licenses.mjs && node scripts/docs-facts.mjs --check && node scripts/skills-check.mjs",
+    "check": "pnpm preflight && tsc --noEmit && pnpm check:dsh-client && node scripts/check-boundaries.mjs && node scripts/check-repository.mjs && node scripts/check-secrets.mjs && node scripts/check-licenses.mjs && node scripts/docs-facts.mjs --check && node scripts/docs-errors.mjs --check && node scripts/check-i18n.mjs && node scripts/skills-check.mjs",
     "check:repo": "pnpm preflight && node scripts/check-repository.mjs",
     "check:secrets": "pnpm preflight && node scripts/check-secrets.mjs",
     "check:licenses": "pnpm preflight && node scripts/check-licenses.mjs",
+    "check:i18n": "pnpm preflight && node scripts/check-i18n.mjs",
     "docs:facts": "pnpm preflight && node scripts/docs-facts.mjs",
     "docs:facts:check": "pnpm preflight && node scripts/docs-facts.mjs --check",
+    "docs:errors": "pnpm preflight && node scripts/docs-errors.mjs",
+    "docs:errors:check": "pnpm preflight && node scripts/docs-errors.mjs --check",
     "benchmark:runtime": "pnpm preflight && node scripts/benchmark-runtime.mjs",
     "large:generate": "pnpm preflight && node scripts/generate-large-fixture.mjs",
     "benchmark:large": "pnpm preflight && node scripts/benchmark-large.mjs",
@@ -32,7 +35,7 @@
     "clean": "pnpm preflight && node scripts/clean.mjs",
     "test": "pnpm preflight && node packages/QualLensDebugKit/validation/run.mjs",
     "test:all": "pnpm preflight && node scripts/test-all.mjs",
-    "test:ide": "pnpm preflight && node scripts/gradle.mjs",
+    "test:ide": "pnpm preflight && node scripts/gradle.mjs unitTest",
     "test:host": "pnpm preflight && node packages/QualLensDebugKit/validation/host-tools.mjs",
     "test:host:live-model": "pnpm preflight && node packages/QualLensDebugKit/validation/host-tools.mjs --live-host --appgallery --ui-refinement --live-model",
     "test:host-stream": "pnpm preflight && node packages/QualLensDebugKit/validation/host-stream.mjs",

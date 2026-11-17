@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { contentHash, stableHash, SCHEMA_VERSION, CORE_VERSION, type TextSnapshot, type QualityRun, type Finding } from '@quallens/contracts';
+import { contentHash, LineIndex, positionAt, stableHash, SCHEMA_VERSION, CORE_VERSION, type TextSnapshot, type QualityRun, type Finding } from '@quallens/contracts';
 import { discoverParser, type ArkParser, type AstNode } from './parser.js';
 import { isTestPath } from './test-files.js';
 import { qualityExcludeMatch, qualityExcludeSummary, readQualityExclude, type QualityExcludeMatch } from './quality-exclude.js';
@@ -208,11 +208,14 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
   const fresh = new Map<string, CachedFileAnalysis>();
   for (const snapshot of input.files) {
     const evidenceId = `source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`;
+    const lines = new LineIndex(snapshot.text);
     const cached = reusable.get(snapshot.file);
     if (cached) {
       // Reuse is bound to the same content hash and revision, and the whole cache
       // was validated against one analysis identity before this loop.
-      for (const finding of cached.findings) run.findings.push(structuredClone(finding));
+      // Position is derived data: recompute so a cache written before line/column existed still annotates.
+      for (const finding of cached.findings)
+        run.findings.push({ ...structuredClone(finding), ...lines.at(finding.range.start) });
       for (const id of cached.checked) quality.checked(id, snapshot.file);
       for (const item of cached.missing) quality.missing(item.id, item.zh, item.en);
       for (const item of cached.dimensions) quality.dimension(item.id).findingIds.push(...item.findingIds);
@@ -279,7 +282,7 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
         if (!quality.capacity(category === 'state' ? 'state-granularity' : category === 'attribute' ? 'common-attributes' : 'nesting')) return;
         const f: Finding = { id: stableHash([ruleId, snapshot.file, start, end]).slice(0, 24), ruleId, category,
           severity: category === 'state' ? 'high' : 'medium', confidence: 1, file: snapshot.file,
-          range: { start, end }, message, messageEn: englishRules[ruleId]?.[0], evidence: [evidenceId],
+          range: { start, end }, ...lines.at(start), message, messageEn: englishRules[ruleId]?.[0], evidence: [evidenceId],
           applicableVersions: category === 'state' ? 'ArkUI V1/V2; static state update risk' : 'ArkUI ETS AST; internal static review policy',
           suggestion, suggestionEn: englishRules[ruleId]?.[1], fixCapability: 'manual', status: 'open' };
         if (ruleId === 'ARKUI-API-VERSION') f.applicableVersions = 'SDK ets/component/common.d.ts / select.d.ts @since 26.0.0';
@@ -484,10 +487,11 @@ async function scanBody(input: ScanInput): Promise<QualityRun> {
     f.range.start >= prefix.length && f.range.end <= prefix.length + snapshot.text.length).map(f => {
       const { fixPlan, ...finding } = f;
       const range = { start: f.range.start - prefix.length, end: f.range.end - prefix.length };
+      const position = positionAt(snapshot.text, range.start);
       const id = stableHash([f.ruleId, snapshot.file, range, 'arkui-body']).slice(0, 24);
       remappedIds.set(f.id, id);
       const edits = fixPlan?.edits.map(edit => ({ ...edit, start: edit.start - prefix.length, end: edit.end - prefix.length }));
-      return { ...finding, id, range, ...(edits?.length ? {
+      return { ...finding, id, range, ...position, ...(edits?.length ? {
         fixPlan: { ...fixPlan, file: snapshot.file, revision: snapshot.revision, contentHash: snapshot.contentHash, edits } } : {}),
         evidence: f.evidence.map(e => e === oldEvidence ? originalEvidence : e),
         fixCapability: edits?.length ? 'safe-local' as const : 'manual' as const };

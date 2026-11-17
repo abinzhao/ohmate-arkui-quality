@@ -271,7 +271,7 @@ export async function packageDistribution(root, offlineArchives) {
     const descriptor = contents(jar, 'META-INF/plugin.xml').toString();
     assert.match(descriptor, /<id>io\.quallens\.arkui\.quality<\/id>/);
     assert.ok(descriptor.includes(`<version>${version}</version>`), 'DIST_PLUGIN_VERSION');
-    assert.match(descriptor, /since-build="261" until-build="261\.\*"/);
+    assert.match(descriptor, /since-build="261" until-build="262\.\*"/);
     assert.ok(!unzip(jar, ['-Z1']).toString().includes('io/quallens/host/'), 'DIST_HOST_HARNESS');
     assert.deepEqual(contents(jar, 'toolchains/node-release.json'),
       await fs.readFile(path.join(root, 'packages/toolchain/src/node-release.json')), 'DIST_NODE_BOOTSTRAP');

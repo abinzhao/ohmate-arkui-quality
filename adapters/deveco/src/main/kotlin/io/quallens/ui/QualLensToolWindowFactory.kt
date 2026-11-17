@@ -28,6 +28,7 @@ class WorkbenchTitleAction(val actionId: String, zh: String, en: String, icon: S
 class QualLensToolWindowFactory : ToolWindowFactory {
     override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
         val controller = WorkbenchController(project)
+        io.quallens.actions.QualLensWorkbenchService.getInstance(project).controller = controller
         val content = ContentFactory.getInstance().createContent(controller.panel, "", false).apply {
             isCloseable = false
             // A single content with a title is drawn as plain header text instead of a tab.

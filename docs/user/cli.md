@@ -1,6 +1,6 @@
 # QualLens CLI 使用指南
 
-适用于 QualLens 0.2.1。
+适用于 QualLens 0.2.2。
 
 ## 目录
 
@@ -13,7 +13,8 @@
 - [7. 配置](#7-配置)
 - [8. 数据与隐私](#8-数据与隐私)
 - [9. 故障排查](#9-故障排查)
-- [10. 当前限制](#10-当前限制)
+- [10. 错误码](#10-错误码)
+- [11. 当前限制](#11-当前限制)
 
 ## 1. 环境要求
 
@@ -27,7 +28,7 @@
 在发行文件所在目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.2.1.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.2.2.tgz
 quallens --version
 quallens --help
 ```
@@ -392,7 +393,15 @@ quallens evolution list --project "/path/to/project"
 
 确认设备、bundle 和时间范围正确。空日志只说明本次过滤范围没有记录，不证明没有故障。
 
-## 10. 当前限制
+## 10. 错误码
+
+```sh
+quallens explain PROJECT_PATH
+```
+
+输出错误码含义、下一步动作与相关命令。常见码与按前缀归类的说明见[错误码目录](../errors.md)；退出码为 `0` 完成、`1` 失败、`2` 不完整或待批准、`130` 取消。
+
+## 11. 当前限制
 
 - Windows 使用 `taskkill /pid <pid> /T /F` 关闭进程树；代码路径已接入，实机验证待补。
 - API20 设备运行需要在目标设备上单独确认。

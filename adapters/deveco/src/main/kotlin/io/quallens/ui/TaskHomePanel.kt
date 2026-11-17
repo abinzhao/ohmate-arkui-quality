@@ -1,6 +1,7 @@
 package io.quallens.ui
 
 import com.google.gson.JsonObject
+import com.intellij.openapi.util.SystemInfo
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.ui.JBUI
 import io.quallens.service.QualityTask
@@ -67,6 +68,42 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
         add(WorkbenchKit.vertical(cliNoticeTitle, cliNoticeText), BorderLayout.CENTER)
         add(WorkbenchStyles.actions(cliRecheck, cliInstall, cliSwitch, cliDiagnostics, cliDismiss), BorderLayout.SOUTH)
         isVisible = false
+    }
+    /** 快捷键在 macOS 与其它平台显示不同修饰键，文案按宿主平台生成。 */
+    private val checkShortcut = if (SystemInfo.isMac) "⌘⌥⇧E" else "Ctrl+Alt+Shift+E"
+    /** 首次使用引导：三步清单；产生第一份报告后自动隐藏，不长期占据首页。 */
+    private fun stepRow(index: Int, zh: String, en: String) = object : JPanel(BorderLayout(JBUI.scale(6), 0)) {
+        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+        override fun getMinimumSize() = Dimension(0, preferredSize.height)
+    }.apply {
+        isOpaque = false
+        add(JLabel(index.toString()).apply {
+            font = WorkbenchStyles.font(9.5f, true); foreground = WorkbenchStyles.accent
+        }, BorderLayout.WEST)
+        add(QualityText(WorkbenchKit.text(zh, en), 9.5f).apply { foreground = WorkbenchStyles.muted },
+            BorderLayout.CENTER)
+    }
+    private val onboarding = object : JPanel(BorderLayout(0, JBUI.scale(5))) {
+        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+        override fun getMinimumSize() = Dimension(0, preferredSize.height)
+    }.apply {
+        isOpaque = false; name = "quallens.home-onboarding"
+        add(WorkbenchKit.section(WorkbenchKit.text("入门三步", "First three steps")), BorderLayout.NORTH)
+        add(WorkbenchKit.vertical(
+            stepRow(1, "确认环境：Node 22+、DevEco CLI 与 SDK", "Check the environment: Node 22+, DevEco CLI and SDK"),
+            stepRow(2, "检查当前工程，或在编辑器按 $checkShortcut 检查当前文件",
+                "Check the project, or press $checkShortcut in the editor to check the current file"),
+            stepRow(3, "打开结果，按建议逐条处理并复跑", "Open the result, fix findings one by one and re-run")
+        ), BorderLayout.CENTER)
+        add(object : JPanel(WrapLayout().apply { hgap = JBUI.scale(6); vgap = JBUI.scale(4) }) {
+            override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+        }.apply {
+            isOpaque = false; name = "quallens.home-onboarding-actions"
+            add(WorkbenchKit.smallGhost(WorkbenchKit.text("配置诊断环境", "Set up environment"), "settings",
+                "quallens.home-onboarding-setup", diagnostics))
+            add(WorkbenchKit.smallGhost(WorkbenchKit.text("开始检查", "Start a check"), "target",
+                "quallens.home-onboarding-check") { choose("check") })
+        }, BorderLayout.SOUTH)
     }
     private val recentAll = WorkbenchKit.link(WorkbenchKit.text("查看全部", "View all"), "quallens.home-recent-all", openHistory)
     private val recentTitle = JLabel(WorkbenchKit.text("最近报告", "Recent reports")).apply {
@@ -136,6 +173,7 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
             add(connectionLoading)
             add(firstRun)
             add(cliNotice)
+            add(onboarding)
             add(WorkbenchKit.gap(12))
             add(WorkbenchKit.lead(WorkbenchKit.text("从哪里开始？", "Where do you want to start?")))
             add(WorkbenchKit.gap(3))
@@ -242,6 +280,7 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
         recent.removeAll()
         val reports = tasks.filter { !it.automatic && !it.archived }.take(3)
         recentAll.isVisible = reports.isNotEmpty()
+        onboarding.isVisible = tasks.none { !it.automatic && !it.archived }
         if (reports.isEmpty()) {
             recent.add(WorkbenchKit.note("info", WorkbenchKit.text(
                 "运行一次检查或分析后，报告会自动保存在这里。",

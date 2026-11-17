@@ -1,3 +1,4 @@
+
 import { DebugPanelModel } from './DebugPanelModel';
 import { ComponentRecord } from './ComponentInspector';
 import { PanelTabs } from './PanelTabs';

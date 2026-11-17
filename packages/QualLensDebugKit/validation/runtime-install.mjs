@@ -83,8 +83,8 @@ const invoke = entry => spawnSync(process.execPath, [entry, '--version'], { enco
 if (process.argv.includes('--crash-runtime')) {
   const home = process.argv.at(-2), point = process.argv.at(-1);
   const store = new runtime.RuntimeStore(home, { checkpoint: p => { if (p === point) process.exit(77); } });
-  const source = path.join(home, 'source-0.2.1');
-  await store.apply(await store.previewInstall({ source, version: '0.2.1',
+  const source = path.join(home, 'source-0.2.2');
+  await store.apply(await store.previewInstall({ source, version: '0.2.2',
     manifestHash: contentHash(await fs.readFile(path.join(source, 'manifest.json'))) }), signal());
   process.exit(78);
 } else {
@@ -109,7 +109,7 @@ test('exact source hash, version, allowlist, content bounds and links must valid
     const input = await makeBundle(env.home, '0.1.0');
     await assert.rejects(env.store.previewInstall({ ...input, manifestHash: '0'.repeat(64) }), /RUNTIME_HASH/);
     await assert.rejects(env.store.previewInstall({ ...input, version: 'latest' }), /RUNTIME_VERSION/);
-    await assert.rejects(env.store.previewInstall({ ...input, version: '0.2.1' }), /RUNTIME_VERSION/);
+    await assert.rejects(env.store.previewInstall({ ...input, version: '0.2.2' }), /RUNTIME_VERSION/);
     await fs.writeFile(path.join(input.source, 'hook.js'), 'user data');
     await assert.rejects(env.store.previewInstall(input), /RUNTIME_FILES/);
     await fs.unlink(path.join(input.source, 'hook.js'));
@@ -127,7 +127,7 @@ test('failed self-check, stale plans and reused versions never displace the prev
     const first = await makeBundle(env.home, '0.1.0');
     await env.store.apply(await env.store.previewInstall(first), signal());
     const before = await env.store.check();
-    const bad = await makeBundle(env.home, '0.2.1', 'process.exit(1);');
+    const bad = await makeBundle(env.home, '0.2.2', 'process.exit(1);');
     await assert.rejects(env.store.apply(await env.store.previewInstall(bad), signal()), /RUNTIME_SELF_CHECK/);
     assert.equal((await env.store.check()).entry, before.entry);
     assert.equal(invoke(before.launcher).status, 0);
@@ -142,12 +142,12 @@ test('failed self-check, stale plans and reused versions never displace the prev
 test('upgrades and rollback switch only future launches; modified installed files are never overwritten', async () => {
   const env = await environment();
   try {
-    const first = await makeBundle(env.home, '0.1.0'), second = await makeBundle(env.home, '0.2.1');
+    const first = await makeBundle(env.home, '0.1.0'), second = await makeBundle(env.home, '0.2.2');
     await env.store.apply(await env.store.previewInstall(first), signal());
     const pinned = (await env.store.check()).entry;
     await env.store.apply(await env.store.previewInstall(second), signal());
     const current = await env.store.check();
-    assert.equal(JSON.parse(invoke(current.launcher).stdout).data.version, '0.2.1');
+    assert.equal(JSON.parse(invoke(current.launcher).stdout).data.version, '0.2.2');
     assert.equal(JSON.parse(invoke(pinned).stdout).data.version, '0.1.0');
     await env.store.apply(await env.store.previewUse(first.manifestHash), signal());
     assert.equal((await env.store.check()).entry, pinned);
@@ -162,7 +162,7 @@ test('real process death recovers a partial stage, installed version and committ
   for (const point of ['staging-file', 'version-installed', 'committed']) {
     const env = await environment();
     try {
-      const first = await makeBundle(env.home, '0.1.0'), second = await makeBundle(env.home, '0.2.1');
+      const first = await makeBundle(env.home, '0.1.0'), second = await makeBundle(env.home, '0.2.2');
       await env.store.apply(await env.store.previewInstall(first), signal());
       const child = spawnSync(process.execPath, [process.argv[1], '--crash-runtime', env.home, point], { timeout: 15000 });
       assert.equal(child.status, 77, child.stderr?.toString());
@@ -180,7 +180,7 @@ test('recovery preserves unexpected stage bytes instead of deleting user changes
   try {
     const first = await makeBundle(env.home, '0.1.0');
     await env.store.apply(await env.store.previewInstall(first), signal());
-    await makeBundle(env.home, '0.2.1');
+    await makeBundle(env.home, '0.2.2');
     const child = spawnSync(process.execPath, [process.argv[1], '--crash-runtime', env.home, 'staging-file'], { timeout: 15000 });
     assert.equal(child.status, 77);
     const base = path.join(env.home, '.quallens/runtime'), stage = (await fs.readdir(base)).find(n => n.startsWith('stage-'));

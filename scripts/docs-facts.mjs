@@ -96,3 +96,43 @@ if (checkOnly) {
   await fs.writeFile(target, markdown);
   console.log(`事实快照已写入 docs/_generated/facts.md（${rows.length} 项）`);
 }
+
+// 结论性声明与证据同步：能力矩阵已验证的证据，不能在手写文档里继续写成“未完成”。
+// 只检查用户可见文档，历史验收记录保留原样。
+const capabilities = JSON.parse(await read('docs/acceptance/capabilities.json'));
+const evidenceStatus = new Map((capabilities.evidence ?? []).map(item => [item.id, item.status]));
+const optional = async relative => fs.readFile(path.join(root, relative), 'utf8').catch(() => '');
+const p5 = await optional('docs/acceptance/P5.md');
+const claims = [
+  { when: evidenceStatus.get('p3-device-api20') === 'verified', files: ['README.md', 'docs/faq.md', 'docs/roadmap.md'],
+    pattern: /API ?20[^\n]{0,40}(未完成|仍缺|未验证|尚未)/,
+    hint: 'p3-device-api20 已验证 API20 运行，请同步文档结论' },
+  { when: evidenceStatus.get('p3-device-api20') === 'verified', files: ['docs/legal/RELEASE-NOTES.md'],
+    section: ['## 0.2.2', '## 0.2.0'],
+    pattern: /API ?20[^\n]{0,40}(未完成|仍缺|未验证|尚未)/,
+    hint: '当前发行说明的 API20 结论已过期' },
+  { when: evidenceStatus.get('p1-host') === 'verified', files: ['docs/performance.md'],
+    pattern: /仍无 2 小时|soak test 未执行/,
+    hint: 'p1-host 已包含 7,200,270 毫秒长时负载，请同步性能文档' },
+  { when: /P1-1 通过当前验收门禁/.test(p5), files: ['README.md'],
+    pattern: /独立人工评测尚未完成/,
+    hint: 'P5 准确率门禁已通过，请改为“非实现者盲标与外部签署待补”' }
+];
+const stale = [];
+for (const claim of claims) {
+  if (!claim.when) continue;
+  for (const relative of claim.files) {
+    const source = await optional(relative);
+    if (!source) continue;
+    let scoped = source;
+    if (claim.section) {
+      const start = source.indexOf(claim.section[0]), end = source.indexOf(claim.section[1]);
+      scoped = start < 0 ? '' : source.slice(start, end < 0 ? undefined : end);
+    }
+    if (claim.pattern.test(scoped)) stale.push(`${relative}：${claim.hint}`);
+  }
+}
+if (stale.length) {
+  console.error(['文档结论与验收证据不一致：', ...stale].join('\n'));
+  process.exitCode = 1;
+} else console.log('文档结论与能力矩阵一致');

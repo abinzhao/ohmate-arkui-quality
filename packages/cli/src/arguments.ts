@@ -1,4 +1,6 @@
 const definitions: Record<string, { about: string; flags?: string; values?: string; min?: number; max?: number; arg?: string }> = {
+  help: { about: '显示全局帮助；quallens help <command> 查看单条命令用法', min: 0, max: 1, arg: '命令' },
+  explain: { about: '解释错误码的含义与下一步动作', min: 1, max: 1, arg: '错误码' },
   doctor: { about: '检查 Node、DevEco CLI 与本地依赖可用性' },
   project: { about: '读取 HarmonyOS 工程上下文（产品、模块、SDK），不执行扫描' },
   check: { about: '运行官方 DevEco CLI 静态检查（lint/arkts）', values: 'path check-mode' },
@@ -113,6 +115,29 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   'threads list': { about: '列出会话与临时线程记录' },
   'threads prune': { about: '删除过期临时线程并保留会话；--apply 需真实 TTY 批准', values: 'older-than', flags: 'apply' }
 };
+/** 帮助分组：按工作流排序；新命令未命中规则时自动落入「其他」，不会被漏掉。 */
+const groupRules: [string, (name: string) => boolean][] = [
+  ['入门与环境', name => ['help', 'explain', 'version', 'doctor', 'project', 'environment check', 'config show', 'config update'].includes(name)],
+  ['检查与修复', name => ['check', 'check compat', 'scan', 'diagnose', 'ci'].includes(name) || name.startsWith('fix ')],
+  ['故障与深度分析', name => ['analyze', 'probe'].includes(name) || name.startsWith('crash ') || name.startsWith('deep ') || name.startsWith('heavy ')],
+  ['质量治理', name => name.startsWith('govern ')],
+  ['设计与上架', name => name.startsWith('design ') || name.startsWith('assets ') || name.startsWith('appgallery ')],
+  ['文档与规则', name => name.startsWith('docs ') || name.startsWith('rules ')],
+  ['工程与设备', name => ['init', 'build', 'sync', 'test run', 'scaffold preview', 'device list', 'device capture',
+    'emulator list', 'emulator start', 'emulator stop', 'logs', 'threads list', 'threads prune'].includes(name)],
+  ['Agent 与记忆', name => name === 'agent' || name.startsWith('memory ') || name.startsWith('skills ') || name.startsWith('evolution ')],
+  ['运行时', name => name.startsWith('runtime ') || name.startsWith('environment ')]
+];
+export const commandGroups: { title: string; commands: string[] }[] = (() => {
+  const names = Object.keys(definitions), groups = groupRules.map(([title]) => ({ title, commands: [] as string[] }));
+  const other = { title: '其他', commands: [] as string[] };
+  for (const name of names) {
+    const index = groupRules.findIndex(([, match]) => match(name));
+    (index >= 0 ? groups[index] : other).commands.push(name);
+  }
+  return [...groups, other].filter(group => group.commands.length);
+})();
+export const commonCommands = ['doctor', 'scan', 'diagnose', 'fix preview', 'test run', 'docs search'];
 export const commands = Object.keys(definitions);
 export const commandOptions = Object.fromEntries(Object.entries(definitions).map(([name, definition]) =>
   [name, { flags: (definition.flags ?? '').split(' ').filter(Boolean),
@@ -134,6 +159,26 @@ export function commandUsage(name: string): string {
 }
 export interface Command { name: string; options: Record<string, string | boolean>; args: string[] }
 const argument = (message: string): never => { throw Error(`CLI_ARGUMENT: ${message}`); };
+/** 只对长度接近的命令做有界编辑距离，避免把无关长命令当成候选。 */
+function nearest(word: string): string | undefined {
+  const distance = (a: string, b: string): number => {
+    let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+    for (let i = 1; i <= a.length; i++) {
+      const current = [i];
+      for (let j = 1; j <= b.length; j++)
+        current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      previous = current;
+    }
+    return previous[b.length];
+  };
+  let best: { name: string; score: number } | undefined;
+  for (const name of Object.keys(definitions)) {
+    if (name.includes(' ') || Math.abs(name.length - word.length) > 3) continue;
+    const score = distance(word, name);
+    if (score <= 2 && (!best || score < best.score)) best = { name, score };
+  }
+  return best?.name;
+}
 export function parseArguments(argv: string[]): Command {
   if (argv.length > 64 || argv.some(s => typeof s !== 'string' || s.includes('\0') || s.length > 32000))
     argument('参数超过限制');
@@ -161,7 +206,10 @@ export function parseArguments(argv: string[]): Command {
   let name = definitions[words.slice(0, 2).join(' ')] ? words.splice(0, 2).join(' ') :
     definitions[words[0]] ? words.shift()! : '';
   if (!name) {
-    if (words.length) argument(`未知命令：${words[0]}；使用 --help 查看入口`);
+    if (words.length) {
+      const guess = nearest(words[0]);
+      argument(`未知命令：${words[0]}；${guess ? `是否想输入 ${guess}？` : ''}使用 --help 查看入口`);
+    }
     name = options.help ? 'help' : options.version ? 'version' : '';
   }
   if (!name) argument('未知命令；使用 --help 查看入口');

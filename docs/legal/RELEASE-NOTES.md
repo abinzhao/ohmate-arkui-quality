@@ -1,3 +1,29 @@
+## 0.2.2（2026-11-17）
+
+> 渠道：AtomGit Release。相对 0.2.1 为验收证据与宿主体验收口，不改变产品能力边界。
+
+### 1. 发行物
+
+发行目录 `dist/quallens-0.2.2/`；哈希以 `SHA256SUMS` 为准。
+
+| 文件 | 用途 |
+|---|---|
+| `quallens-deveco-plugin-0.2.2.zip` | DevEco Studio 插件 |
+| `quallens-cli-0.2.2.tgz` | `quallens` 命令 |
+| `quallens-debug-kit-0.2.2.har` | Debug byteCodeHar（最低 API20） |
+
+### 2. 变更要点
+
+- CLI：`scan` 文本输出按发现渲染（`文件:行:列 · 规则`）；发现项新增 `line`/`column`；帮助按工作流分组并支持 `help <command>`；新增 `explain <错误码>` 与 `docs/errors.md`。
+- IDE：编辑器/项目视图动作与 `⌘⌥⇧E`（其它平台 `Ctrl+Alt+Shift+E`）检查当前文件；首页新增「入门三步」引导；插件声明兼容 DevEco 262。
+- 质量：Kotlin 单测（13 项）、`check:i18n` 双语文案校验、覆盖率 JSON 容错解析、设计审阅 HTML 深色模式、CI 增加 macOS 无 SDK 作业。
+- 验收：能力矩阵、P4 证据、独立评测与发行回执全部按当前源码重出；API26/API20 开关中心各 17 步通过（崩溃子步骤因夹具时序跳过，边界记录于 `P4.json`）；`acceptance:gate` 退出 0。
+
+### 3. 已知限制
+
+- 独立评测签名仍是仓库确定性哈希，人员身份与语义真值需外部背书。
+- DevEco 262 已声明兼容，实机验证待补；Windows、读屏、功耗归因、FD 申请栈与服务卡片 V1 真机渲染仍待外部条件。
+
 # QualLens 发行说明
 
 ## 0.2.1（2026-11-16）
@@ -57,7 +83,7 @@ shasum -a 256 -c SHA256SUMS
 | 项 | 状态 |
 |---|---|
 | 非实现作者独立复核与真实开发曝光 | 未完成；自建冻结集不能替代官方独立评测 |
-| HarmonyOS 6.0.0（API20）设备/模拟器运行 | 未完成；当前真机与模拟器为 API26 |
+| HarmonyOS 6.0.0（API20）设备/模拟器运行 | 已完成：6.0.0.48 模拟器开关中心 17 步通过（[P4](../acceptance/P4.md)） |
 | 功耗读数 | 未取得可归因的 bundle 级读数 |
 | FD 申请栈 | 零售机无 `libfdtrack`，保持不完整 |
 | 服务卡片内容渲染 | 真机仍受系统渲染器缺陷影响 |

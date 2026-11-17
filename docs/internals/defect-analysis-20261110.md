@@ -383,7 +383,7 @@
 
 - protocol 和 presentation 均已按当前包重跑；presentation EN/ZH 各 405/405 通过。
 - 物理鼠标、IME、读屏、焦点移动和真实对比度未完成全量验证。
-- 2 小时 IDE soak 未执行，长会话的内存、线程、Bridge 重启和 EDT 卡顿没有数据。
+- 2 小时 IDE soak 未执行，长会话的内存、线程、Bridge 重启和 EDT 卡顿没有数据。（2026-11-16 更新：已由 [P1](../acceptance/P1.md) 以 7,200,270 毫秒 / 23 轮补测通过。）
 - DevEco `since-build=261`、`until-build=261.*`，262+ 不支持；Windows 进程型命令仍阻断。
 - 运行与调试页已有真实设备查询，但尚未完成“设备 → 应用 → 进程 → 日志”的完整闭环。
 

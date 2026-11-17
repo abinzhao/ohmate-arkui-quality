@@ -82,6 +82,8 @@ packages/QualLensDebugKit/validation/acceptance/dataset/report.md
 !/scripts/check-secrets.mjs
 !/scripts/check-licenses.mjs
 !/scripts/docs-facts.mjs
+!/scripts/docs-errors.mjs
+!/scripts/check-i18n.mjs
 !/scripts/skills-extract.mjs
 !/scripts/skills-catalog.mjs
 !/scripts/skills-check.mjs

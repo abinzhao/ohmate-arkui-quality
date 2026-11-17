@@ -1,4 +1,4 @@
-import { stableHash, type Finding, type QualityRun, type TextSnapshot } from '@quallens/contracts';
+import { LineIndex, stableHash, type Finding, type QualityRun, type TextSnapshot } from '@quallens/contracts';
 import type { AstNode } from './parser.js';
 import { type QualityInputFile } from './quality-inputs.js';
 import type { ModuleScope } from './module-scope.js';
@@ -37,6 +37,7 @@ const titles: [QualityDimensionId, string, string][] = [
 ];
 export class QualityAnalysis {
   readonly data: ScanQualityData;
+  private readonly lines = new Map<string, LineIndex>();
   constructor(readonly run: QualityRun, scope: 'current-file' | 'project') {
     this.data = { qualitySchemaVersion: '1.0', scanScope: scope, qualityInputs: { files: [], missing: [], missingEn: [] },
       qualityDimensions: titles.map(([id, title, titleEn]) => ({ id, title, titleEn, mode: 'static',
@@ -46,6 +47,12 @@ export class QualityAnalysis {
       'Device Trace, first-frame time and runtime frame rate were not measured; static risks do not prove jank');
     this.missing('ohpm-size', '未执行 ohpm 解析/打包或读取最终 HAP；本地 HAR 字节不是最终包体积',
       'ohpm resolution, packaging and final HAP size were not measured; local HAR bytes are not final package bytes');
+  }
+  /** Line/column cache: one index per file, so N findings cost one scan. */
+  private position(snapshot: TextSnapshot, offset: number): { line: number; column: number } {
+    let index = this.lines.get(snapshot.file);
+    if (!index) { index = new LineIndex(snapshot.text); this.lines.set(snapshot.file, index); }
+    return index.at(offset);
   }
   dimension(id: QualityDimensionId): QualityDimension { return this.data.qualityDimensions.find(d => d.id === id)!; }
   checked(id: QualityDimensionId, file: string) {
@@ -70,7 +77,7 @@ export class QualityAnalysis {
     if (!this.capacity(id)) return;
     const source = qualityRuleSource(ruleId);
     const f: Finding = { id: stableHash([ruleId, snapshot.file, range.start, range.end, message]).slice(0, 24),
-      ruleId, category, severity: 'medium', confidence, file: snapshot.file, range,
+      ruleId, category, severity: 'medium', confidence, file: snapshot.file, range, ...this.position(snapshot, range.start),
       message, messageEn, suggestion, suggestionEn, applicableVersions, evidence: [`source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`],
       fixCapability: 'manual', status: 'open', ...(source ? { ruleSource: source } : {}) };
     this.run.findings.push(f);

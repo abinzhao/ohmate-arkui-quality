@@ -1,6 +1,6 @@
 # QualLens 质镜 用户文档
 
-QualLens（质镜）0.2.1 面向 HarmonyOS 开发者提供三个默认产物，以及一个可选的 DeepSeek Harness 插件：
+QualLens（质镜）0.2.2 面向 HarmonyOS 开发者提供三个默认产物，以及一个可选的 DeepSeek Harness 插件：
 
 | 产物 | 适用场景 | 文档 |
 |---|---|---|
@@ -33,9 +33,9 @@ QualLens（质镜）0.2.1 面向 HarmonyOS 开发者提供三个默认产物，�
 发行目录包含：
 
 ```text
-quallens-deveco-plugin-0.2.1.zip
-quallens-cli-0.2.1.tgz
-quallens-debug-kit-0.2.1.har
+quallens-deveco-plugin-0.2.2.zip
+quallens-cli-0.2.2.tgz
+quallens-debug-kit-0.2.2.har
 SHA256SUMS
 checksums.json
 ```

@@ -1,6 +1,6 @@
 # HarmonyOS Skill 能力融合设计
 
-适用版本：0.2.1
+适用版本：0.2.2
 
 状态：P0-P7 已实施，验证记录见仓库测试输出
 目标：把当前工作区 `.codex/skills` 中与 ArkTS/ArkUI 质量、性能风险、崩溃诊断相关的能力，融合进 QualLens 已有的静态扫描、Crash/深度分析和 Agent 诊断链路，而不是在产品运行时读取外部 skill 目录。
@@ -106,7 +106,7 @@
 - 新增 `govern web-security`：基于 `harmonyos-arkweb` 检查明文 URL、mixedMode、JSBridge permission/删除注册、Web 调试开关与通用访问路径。
 - 新增 CLI `quallens test run`：固定 `hvigorw test`/`onDeviceTest`，解析 `test_result.txt` 与 `coverageReport.json`，生成 `quallens.tests/1`；执行需真实 TTY 批准。
 
-## 12. 0.2.1 增量：技能以仓库内文件为事实源
+## 12. 0.2.2 增量：技能以仓库内文件为事实源
 
 目标从"构建期导入外部目录"改为"技能原文就是仓库资产"，运行时与维护流程都不再依赖工作区 `.codex/skills` 或 `.trae/skills`。
 

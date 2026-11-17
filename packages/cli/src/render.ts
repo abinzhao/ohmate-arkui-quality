@@ -8,7 +8,7 @@ const titles: Record<string, string> = {
   init: '工程接入', ci: 'CI 质量门禁', diagnose: '统一诊断', analyze: '分析故障',
   'crash analyze': '崩溃定位', 'device capture': '设备抓图', 'docs catalog': '组件文档目录', 'docs search': '文档检索', 'docs read': '文档正文', docs: '组件文档',
   'report summary': '报告摘要', 'report trend': '质量趋势', report: '报告',
-  build: '构建审批', sync: '依赖同步', logs: '设备日志', version: '版本', help: '帮助',
+  build: '构建审批', sync: '依赖同步', logs: '设备日志', version: '版本', help: '帮助', explain: '错误码解释',
   probe: '模型探测', agent: 'Agent 任务', device: '设备', emulator: '模拟器', scaffold: '工程脚手架',
   config: '共享配置', memory: '工程记忆', evolution: '改进候选', runtime: '受管运行时',
   environment: '诊断环境', rules: '故障规则', heavy: '重型分析', deep: '深度分析', govern: '质量治理', appgallery: '上架审核',
@@ -36,14 +36,44 @@ function find(value: unknown, key: string): unknown {
 function severity(finding: Finding): string {
   return finding.severity === 'high' ? '严重' : finding.severity === 'medium' ? '警告' : '提示';
 }
-function findings(lines: string[], items: Finding[] | undefined): void {
-  if (!items?.length) { lines.push('发现：0 项'); return; }
-  lines.push(`发现：${items.length} 项`);
-  items.slice(0, 12).forEach((finding, index) => {
+/** 位置优先：有行列号时输出 file:line:column，编辑器与终端都能直接跳转。 */
+function location(finding: Finding): string {
+  if (!finding.line) return finding.file;
+  return `${finding.file}:${finding.line}${finding.column ? `:${finding.column}` : ''}`;
+}
+function severityCounts(items: Finding[]): string {
+  const count = (value: Finding['severity']) => items.filter(finding => finding.severity === value).length;
+  return `严重 ${count('high')} · 警告 ${count('medium')} · 提示 ${count('low')}`;
+}
+function findings(lines: string[], items: Finding[] | undefined, limit = 20): void {
+  if (!items?.length) { lines.push('发现：0 项（只代表已检查范围，不代表没有问题）'); return; }
+  lines.push(`发现：${items.length} 项 · ${severityCounts(items)}`);
+  items.slice(0, limit).forEach((finding, index) => {
     lines.push(`${index + 1}. [${severity(finding)}] ${finding.message}`);
-    lines.push(`   ${finding.file} · ${finding.ruleId}${finding.suggestion ? ` · 建议：${finding.suggestion}` : ''}`);
+    lines.push(`   ${location(finding)} · ${finding.ruleId}`);
+    if (finding.suggestion) lines.push(`   建议：${finding.suggestion}`);
   });
-  if (items.length > 12) lines.push(`… 其余 ${items.length - 12} 项见 JSON 报告`);
+  if (items.length > limit) lines.push(`… 其余 ${items.length - limit} 项见 --format json`);
+}
+/** 工具信封是 {toolId, data, missing}；取内层载荷，避免把信封字段当结果。 */
+function toolPayload(data: unknown): Record<string, unknown> | undefined {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return undefined;
+  const envelope = data as Record<string, unknown>;
+  const payload = typeof envelope.toolId === 'string' ? envelope.data : envelope;
+  return payload && typeof payload === 'object' && !Array.isArray(payload) ? payload as Record<string, unknown> : undefined;
+}
+function scanResult(lines: string[], data: unknown): boolean {
+  const payload = toolPayload(data);
+  const items = payload?.findings;
+  if (!Array.isArray(items)) return false;
+  findings(lines, items as Finding[]);
+  const excluded = payload?.excluded as { test?: number; configured?: number } | undefined;
+  if (excluded && (excluded.test || excluded.configured))
+    lines.push(`已排除：测试/夹具 ${excluded.test ?? 0} 条 · 配置 ${excluded.configured ?? 0} 条`);
+  const incremental = payload?.incremental as { status?: string; files?: number; hits?: number } | undefined;
+  if (incremental?.status && incremental.status !== 'disabled')
+    lines.push(`增量：${incremental.status} · 复用 ${incremental.hits ?? 0}/${incremental.files ?? 0} 个文件`);
+  return true;
 }
 function checkResult(lines: string[], data: unknown): boolean {
   const items = find(data, 'findings');
@@ -95,12 +125,32 @@ function helpInfo(lines: string[], command: string, data: unknown): boolean {
   if (Array.isArray(item.flags) && item.flags.length)
     lines.push(`开关：${item.flags.map(value => `--${String(value)}`).join('、')}`);
   if (Array.isArray(item.global) && item.global.length) lines.push(`通用：${item.global.join('、')}`);
+  const groups = Array.isArray(item.commandGroups) ? item.commandGroups as { title: string; commands: string[] }[] : undefined;
   if (Array.isArray(item.commands)) {
-    lines.push(`命令 ${item.commands.length} 个；使用 quallens <command> --help 查看单条用法。`);
-    lines.push(String(item.commands.join(' ')));
+    lines.push(`命令 ${item.commands.length} 个；quallens <command> --help 或 quallens help <command> 查看单条用法。`);
+    if (!groups) lines.push(String(item.commands.join(' ')));
+  }
+  const about = item.about && typeof item.about === 'object' ? item.about as Record<string, string> : undefined;
+  if (Array.isArray(item.common)) {
+    lines.push('常用');
+    for (const name of item.common as string[]) lines.push(`  ${name}${about?.[name] ? ` · ${about[name]}` : ''}`);
+  }
+  for (const group of groups ?? []) {
+    lines.push(group.title);
+    for (const name of group.commands) lines.push(`  ${name}${about?.[name] ? ` · ${about[name]}` : ''}`);
   }
   for (const key of ['approval', 'input', 'runtime', 'formats'])
     if (typeof item[key] === 'string') lines.push(`${key}: ${String(item[key])}`);
+  return true;
+}
+function explainResult(lines: string[], data: unknown): boolean {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  const item = data as Record<string, unknown>;
+  if (typeof item.code !== 'string' || typeof item.title !== 'string') return false;
+  lines.push(`错误码：${item.code}${item.family ? ` · 归类 ${String(item.family)}` : ''}`);
+  lines.push(`含义：${item.title}`);
+  lines.push(`下一步：${String(item.action ?? '')}`);
+  if (item.known !== true) lines.push('提示：该码未收录；用 --format json 取得完整错误后再报告。');
   return true;
 }
 function coverageLabel(status: string): string {
@@ -140,7 +190,10 @@ export function renderText(command: string, result: CliResult, version: string):
   const title = titleOf(command);
   if (result.status === 'failed' || result.status === 'cancelled') {
     lines.push(`${title} · ${result.status === 'cancelled' ? '已取消' : '失败'}`);
-    lines.push(`error ${result.code}: ${result.missing[0] ?? '命令失败'}`);
+    // 抛出点已经带上错误码时不再重复前缀，避免 error PROJECT_PATH: Error: PROJECT_PATH: …
+    const detail = (result.missing[0] ?? '命令失败').replace(/^Error:\s*/, '');
+    const prefix = `${result.code}: `;
+    lines.push(`error ${detail.startsWith(prefix) ? detail : `${prefix}${detail}`}`);
     for (const hint of result.missing.slice(1)) lines.push(`hint: ${hint}`);
     return lines.join('\n') + '\n';
   }
@@ -157,6 +210,8 @@ export function renderText(command: string, result: CliResult, version: string):
   if (result.task) lines.push(`任务：${result.task.slice(0, 8).toUpperCase()}`);
   if (result.coverage) lines.push(`覆盖：${result.coverage.checked}/${result.coverage.total} · 缺失 ${result.coverage.missing}`);
   if (result.summary) lines.push(`结论：${result.summary}`);
+  // 报告分支已经渲染缺口；再打印 result.missing 会让同一列表出现两遍。
+  let gapsShown = false;
   if (result.report) {
     findings(lines, result.findings);
     lines.push(result.verified ? '复验：已复验' : '复验：未复验 · 完成不等于通过');
@@ -190,6 +245,7 @@ export function renderText(command: string, result: CliResult, version: string):
           lines.push(`  ${key}: ${reproduction[key] || '待补'}`);
       }
     }
+    gapsShown = true;
     const gaps = result.report.gaps.slice(0, 8);
     if (gaps.length) {
       lines.push('缺口');
@@ -199,6 +255,15 @@ export function renderText(command: string, result: CliResult, version: string):
     }
   } else if (helpInfo(lines, command, result.data)) {
     // 帮助正文已展开。
+  } else if (command === 'scan' && scanResult(lines, result.data)) {
+    gapsShown = true;
+    if (result.missing.length) {
+      lines.push('缺口');
+      for (const text of result.missing.slice(0, 8)) lines.push(`  - ${text}`);
+      if (result.missing.length > 8) lines.push(`  … 其余 ${result.missing.length - 8} 项见 --format json`);
+    }
+  } else if (command === 'explain' && explainResult(lines, result.data)) {
+    // 错误码解释已展开。
   } else if (command === 'check' && checkResult(lines, result.data)) {
     // 官方静态检查已按 Finding 渲染。
   } else if (command === 'doctor' && doctor(lines, result.data)) {
@@ -212,6 +277,6 @@ export function renderText(command: string, result: CliResult, version: string):
       lines.push(text.length > 4000 ? `${text.slice(0, 4000)}\n… 已截断，使用 --format json 查看完整内容` : text);
     }
   }
-  for (const text of result.missing.slice(0, 8)) lines.push(`  - ${text}`);
+  if (!gapsShown) for (const text of result.missing.slice(0, 8)) lines.push(`  - ${text}`);
   return lines.join('\n') + '\n';
 }

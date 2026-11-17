@@ -1,327 +1,11 @@
 {
   "schemaVersion": "quallens.acceptance-remediation/1",
-  "version": "0.2.1",
-  "baselineCommit": "3f5d2b48ba091d47441fa2a91a1a95d281d2ac77",
-  "realProjects": {
-    "summaryPath": "build/p3-real-projects-final/summary.json",
-    "productSource": {
-      "sha256": "2150bb72855d6bb29cc0f3cf8f2d2133bc3d03bdddb1a1282ce072b8459fd4cd",
-      "files": 1405
-    },
-    "gates": {
-      "sourceObservation": true,
-      "independentAccuracy": null,
-      "crashTop1": null
-    },
-    "results": [
-      {
-        "id": "hmCommunityApp",
-        "files": 267,
-        "findings": 223,
-        "status": "completed",
-        "errors": [],
-        "sourceHash": "015b32db7b8d14368c2b62a64653c1c53a284da282ac515c82d37cb2b2575508"
-      },
-      {
-        "id": "JinYeYue",
-        "files": 139,
-        "findings": 80,
-        "status": "incomplete",
-        "errors": [],
-        "sourceHash": "6704d8887fd2646cec01edfb0d9cda4bb168db7739848000e1867d5897643822"
-      },
-      {
-        "id": "travelogueApp",
-        "files": 297,
-        "findings": 27,
-        "status": "completed",
-        "errors": [],
-        "sourceHash": "964b0192eec4cb28d9c7c7b310cb506a4f4be3e562bd10f969ef61fe84993eab"
-      }
-    ],
-    "accuracy": null
-  },
-  "deviceRuntime": {
-    "api26": {
-      "schemaVersion": 1,
-      "createdAt": "2026-11-16T16:31:25.962Z",
-      "status": "passed",
-      "device": {
-        "name": "QualLensApi26Capture",
-        "kind": "emulator",
-        "deviceType": "phone",
-        "model": "emulator",
-        "apiVersion": "26",
-        "osVersion": "emulator 7.0.0.106(SP1DEVC00E999R4P11)"
-      },
-      "hap": {
-        "file": "entry-default-unsigned.hap",
-        "sha256": "5f21a77608db6e835eaa736076302fbd1ab881968decfd94b94abb3a17f8fd24"
-      },
-      "bundle": "io.quallens.quality.validation",
-      "productSource": {
-        "sha256": "fdc22230a434c0ebb1e73d6e3ebb7962ab32f7f95b8b5899767b72633e2e291c",
-        "files": 1405
-      },
-      "validationSourceHash": "fe6db100cb2be61ace745503fcaedf291d4a2082cfafc3a7282c91a3636f7790",
-      "reportPath": "build/p5-api26-device/device-switch.json",
-      "scope": "Actual runtime switch-centre verification on the recorded API; no independent accuracy or other-API claim",
-      "steps": [
-        {
-          "id": "launch-and-enable",
-          "status": "passed"
-        },
-        {
-          "id": "scenario-success",
-          "status": "passed",
-          "observed": {
-            "status": "mock · 200"
-          }
-        },
-        {
-          "id": "scenario-empty",
-          "status": "passed",
-          "observed": {
-            "status": ""
-          }
-        },
-        {
-          "id": "scenario-error",
-          "status": "passed",
-          "observed": {
-            "status": "mock · 503"
-          }
-        },
-        {
-          "id": "scenario-timeout",
-          "status": "passed",
-          "observed": {
-            "status": "NETWORK_TIMEOUT"
-          }
-        },
-        {
-          "id": "scenario-stale",
-          "status": "passed",
-          "observed": {
-            "status": "mock · 200 · 已过期，未写缓存"
-          }
-        },
-        {
-          "id": "environment-switch-staging",
-          "status": "passed"
-        },
-        {
-          "id": "environment-switch-test",
-          "status": "passed"
-        },
-        {
-          "id": "next-launch-pending",
-          "status": "passed",
-          "observed": {
-            "pending": "等待下次启动：demo.limit=35",
-            "before": 3,
-            "after": 35
-          }
-        },
-        {
-          "id": "next-launch-restart-applied",
-          "status": "passed",
-          "observed": {
-            "value": 35
-          }
-        },
-        {
-          "id": "logs-pause-resume",
-          "status": "passed"
-        },
-        {
-          "id": "logs-export-picker",
-          "status": "passed"
-        },
-        {
-          "id": "performance-chart",
-          "status": "passed"
-        },
-        {
-          "id": "network-capture-and-har",
-          "status": "passed"
-        },
-        {
-          "id": "issue-export-picker",
-          "status": "passed"
-        },
-        {
-          "id": "issue-import-picker",
-          "status": "passed",
-          "observed": {
-            "note": "system archive picker opened; archive round-trip is covered by the instrument test"
-          }
-        },
-        {
-          "id": "restore-defaults",
-          "status": "passed"
-        }
-      ],
-      "artifacts": [
-        "switch-mock-success.png",
-        "switch-mock-empty.png",
-        "switch-mock-error.png",
-        "switch-mock-timeout.png",
-        "switch-mock-stale.png",
-        "switch-environment-staging.png",
-        "switch-environment-next-launch.png",
-        "switch-next-launch-applied.png",
-        "switch-logs-export.png",
-        "switch-performance-chart.png",
-        "switch-network-har.png",
-        "switch-issue-export.png",
-        "switch-issue-import-picker.png",
-        "switch-restore-defaults.png"
-      ]
-    },
-    "api20": {
-      "schemaVersion": 1,
-      "createdAt": "2026-11-16T16:23:52.203Z",
-      "status": "passed",
-      "device": {
-        "name": "QualLensApi20Current",
-        "kind": "emulator",
-        "deviceType": "phone",
-        "model": "emulator",
-        "apiVersion": "20",
-        "osVersion": "emulator 6.0.0.48(SP1DEVC00E47R4P11)"
-      },
-      "hap": {
-        "file": "entry-default-unsigned.hap",
-        "sha256": "5f21a77608db6e835eaa736076302fbd1ab881968decfd94b94abb3a17f8fd24"
-      },
-      "bundle": "io.quallens.quality.validation",
-      "productSource": {
-        "sha256": "fdc22230a434c0ebb1e73d6e3ebb7962ab32f7f95b8b5899767b72633e2e291c",
-        "files": 1405
-      },
-      "validationSourceHash": "fe6db100cb2be61ace745503fcaedf291d4a2082cfafc3a7282c91a3636f7790",
-      "reportPath": "build/p5-api20-device/device-switch.json",
-      "scope": "Actual runtime switch-centre verification on the recorded API; no independent accuracy or other-API claim",
-      "steps": [
-        {
-          "id": "launch-and-enable",
-          "status": "passed"
-        },
-        {
-          "id": "scenario-success",
-          "status": "passed",
-          "observed": {
-            "status": "mock · 200"
-          }
-        },
-        {
-          "id": "scenario-empty",
-          "status": "passed",
-          "observed": {
-            "status": ""
-          }
-        },
-        {
-          "id": "scenario-error",
-          "status": "passed",
-          "observed": {
-            "status": "mock · 503"
-          }
-        },
-        {
-          "id": "scenario-timeout",
-          "status": "passed",
-          "observed": {
-            "status": "NETWORK_TIMEOUT"
-          }
-        },
-        {
-          "id": "scenario-stale",
-          "status": "passed",
-          "observed": {
-            "status": "mock · 200 · 已过期，未写缓存"
-          }
-        },
-        {
-          "id": "environment-switch-staging",
-          "status": "passed"
-        },
-        {
-          "id": "environment-switch-test",
-          "status": "passed"
-        },
-        {
-          "id": "next-launch-pending",
-          "status": "passed",
-          "observed": {
-            "pending": "等待下次启动：demo.limit=35",
-            "before": 3,
-            "after": 35
-          }
-        },
-        {
-          "id": "next-launch-restart-applied",
-          "status": "passed",
-          "observed": {
-            "value": 35
-          }
-        },
-        {
-          "id": "logs-pause-resume",
-          "status": "passed"
-        },
-        {
-          "id": "logs-export-picker",
-          "status": "passed"
-        },
-        {
-          "id": "performance-chart",
-          "status": "passed"
-        },
-        {
-          "id": "network-capture-and-har",
-          "status": "passed"
-        },
-        {
-          "id": "issue-export-picker",
-          "status": "passed"
-        },
-        {
-          "id": "issue-import-picker",
-          "status": "passed",
-          "observed": {
-            "note": "system archive picker opened; archive round-trip is covered by the instrument test"
-          }
-        },
-        {
-          "id": "restore-defaults",
-          "status": "passed"
-        }
-      ],
-      "artifacts": [
-        "switch-mock-success.png",
-        "switch-mock-empty.png",
-        "switch-mock-error.png",
-        "switch-mock-timeout.png",
-        "switch-mock-stale.png",
-        "switch-environment-staging.png",
-        "switch-environment-next-launch.png",
-        "switch-next-launch-applied.png",
-        "switch-logs-export.png",
-        "switch-performance-chart.png",
-        "switch-network-har.png",
-        "switch-issue-export.png",
-        "switch-issue-import-picker.png",
-        "switch-restore-defaults.png"
-      ]
-    }
-  },
-  "assessedAt": "2026-11-16T14:46:39.732288+00:00",
-  "sourceState": "committed-product-source",
+  "version": "0.2.2",
+  "baselineCommit": "d39bfdf070a3b4bec37e606ab3971cf485f01ec6",
+  "assessedAt": "2026-11-17T04:03:34.066Z",
   "productSource": {
-    "sha256": "fdc22230a434c0ebb1e73d6e3ebb7962ab32f7f95b8b5899767b72633e2e291c",
-    "files": 1405
+    "sha256": "6e93cd3de5fe6abb567e7736f612853b6d2666c9201ef7b372d3be2981a24025",
+    "files": 1409
   },
   "node": {
     "version": "v22.22.0",
@@ -329,169 +13,94 @@
       "passEntries": 44,
       "skipEntries": 0,
       "failEntries": 0,
-      "tests": 551,
-      "pass": 544,
+      "tests": 553,
+      "pass": 546,
       "fail": 0,
       "skipped": 7,
-      "logPath": "build/p4-evidence/full-node.log",
-      "logHash": "e22c3521cc95865056b550d0fe04c5cbc3bd077ede45065587420d1044c53f00"
+      "logPath": "build/p4-evidence-current/full-node.log",
+      "logHash": "ede3deeb5f10b7a16fa440239a7a09e729db1ef2078f1380c678c75b9f5156bd"
     },
     "portable": {
       "passEntries": 31,
       "skipEntries": 13,
       "failEntries": 0,
-      "tests": 325,
-      "pass": 320,
-      "fail": 0,
-      "skipped": 5,
-      "logPath": "build/p4-evidence/portable-node.log",
-      "logHash": "e43f9e3f286e3c1fc75bd384c0de6d71824c2155a730bec366b06718bd49d6d4"
-    },
-    "regression": {
-      "tests": 17,
-      "pass": 17,
-      "fail": 0,
-      "skipped": 0
-    },
-    "boundary": "Executed locally. SDK-available 44 suites; SDK-absent 31 suites + 13 skips. Conditional skips never count as passed; remote CI remains pending."
+      "logPath": "build/p4-evidence-current/portable-node.log",
+      "logHash": "da8ddf7341794ba8b01af91462a1dd3732f785b32e4379e9b3f9c0bd89b77a2c"
+    }
   },
   "docs": {
     "unique": {
-      "manifestPath": "build/p4-evidence/unique-docs/component-docs.json",
-      "logPath": "build/p4-evidence/unique-docs.log",
-      "inputHash": "a3e6082cc6af63168fcf01380c05cf91768792993f1440e57afb792932419021",
-      "summary": {
-        "symbols": 30,
-        "components": 12,
-        "functions": 18,
-        "methods": 0,
-        "examples": {
-          "passed": 28,
-          "failed": 0,
-          "unverified": 0,
-          "unsupported": 2
-        },
-        "pages": 1,
-        "serviceCards": 1,
-        "modules": 3,
-        "lockedPackages": 3,
-        "publicComponents": 10,
-        "publicComponentsWithExample": 10,
-        "nonPublicComponents": 2
-      },
       "compilation": {
-        "product": "default",
-        "buildMode": "debug",
-        "contextHash": "29c9b204590a9a8ffed8d4e1a5dbc46ac76dc5d4293297d62d0865ec7fc15d80",
         "exitCode": 0
       },
       "negativeControl": "passed",
-      "productSource": {
-        "sha256": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
-        "files": 1405
-      }
+      "summary": {
+        "examples": {
+          "failed": 0,
+          "unverified": 0
+        },
+        "publicComponents": 10,
+        "publicComponentsWithExample": 10
+      },
+      "manifestPath": "build/p4-evidence-current/unique-docs/component-docs.json",
+      "logPath": "build/p4-evidence-current/unique-docs.log"
     },
     "real": {
-      "manifestPath": "build/p4-evidence/real-docs/component-docs.json",
-      "logPath": "build/p4-evidence/real-docs.log",
-      "inputHash": "e77d651b5085cf484b1c92419e7962c4dc5ae73e2ba7670acf5264957e931eb6",
-      "summary": {
-        "symbols": 264,
-        "components": 109,
-        "functions": 88,
-        "methods": 67,
-        "examples": {
-          "passed": 169,
-          "failed": 0,
-          "unverified": 0,
-          "unsupported": 95
-        },
-        "pages": 3,
-        "serviceCards": 8,
-        "modules": 2,
-        "lockedPackages": 6,
-        "publicComponents": 109,
-        "publicComponentsWithExample": 109,
-        "nonPublicComponents": 0
-      },
       "compilation": {
-        "product": "default",
-        "buildMode": "debug",
-        "contextHash": "7b01c85c886f1e2a0f4a8c414d01540664a8ff9868824dbcc8c9be6fca9dd2c8",
         "exitCode": 0
       },
       "negativeControl": "passed",
-      "productSource": {
-        "sha256": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
-        "files": 1405
-      }
+      "summary": {
+        "examples": {
+          "failed": 0,
+          "unverified": 0
+        },
+        "publicComponents": 109,
+        "publicComponentsWithExample": 109
+      },
+      "manifestPath": "build/p4-evidence-current/real-docs/component-docs.json",
+      "logPath": "build/p4-evidence-current/real-docs.log"
     }
   },
   "faultLibrary": {
-    "version": "1.3.0",
     "counts": {
       "total": 152,
-      "mechanisms": 54,
-      "signals": 30,
-      "faultClassifications": 2,
-      "staticRisks": 35,
-      "procedures": 31,
-      "team": 0
-    },
-    "sourceHash": "7aa876a86c9de44c4bc245f85dca8e92a311922ccec8b627786d0c75b552f7b6",
-    "addedRules": [
-      "PROC-TSAN-MEMORY-RACE",
-      "PROC-TSAN-VPTR-RACE",
-      "PROC-TSAN-CONCURRENT-FREE",
-      "PROC-TSAN-SIGNAL-ERRNO",
-      "PROC-TSAN-SIGNAL-UNSAFE",
-      "PROC-TSAN-DOUBLE-UNLOCK",
-      "PROC-FDSAN-OWNED-CLOSE",
-      "PROC-FDSAN-OWNER-EXCHANGE"
-    ],
-    "boundary": "Eight manual procedures; direct mechanisms remain 54, not eight new automatic detectors."
+      "mechanisms": 54
+    }
   },
-  "distribution": {
-    "schemaVersion": "quallens.distribution-source/1",
-    "version": "0.2.1",
+  "realProjects": {
+    "summaryPath": "build/p4-evidence-current/real-projects-022/summary.json",
     "productSource": {
-      "sha256": "6dd43ac8789e30e97b94a8acbad14505c9a35dda86ad35e810273067bab72b6e",
-      "files": 1405
+      "sha256": "6e93cd3de5fe6abb567e7736f612853b6d2666c9201ef7b372d3be2981a24025",
+      "files": 1409
     },
-    "builtAt": "2026-11-16T12:17:14.711Z",
-    "files": [
-      {
-        "name": "quallens-deveco-plugin-0.2.1.zip",
-        "sha256": "2a07a1e8085913d92baa8c80457e614183ee4928bee7d6b3642ad52ae4562fa7",
-        "bytes": 14137028
+    "gates": {
+      "sourceObservation": true
+    }
+  },
+  "deviceRuntime": {
+    "api26": {
+      "reportPath": "build/p4-evidence-current/api26-device-022/device-switch.json",
+      "status": "passed",
+      "device": {
+        "apiVersion": "26"
       },
-      {
-        "name": "quallens-debug-kit-0.2.1.har",
-        "sha256": "cf6011c7c213adb4b0ea597a0b1a1fb09aa4961b5cb4b6580a537cc3d99207b7",
-        "bytes": 700702
-      },
-      {
-        "name": "quallens-cli-0.2.1.tgz",
-        "sha256": "c20070f471b7f555baf1c98b0e9d17bd98f94e7dbce37f0244858c196212be1b",
-        "bytes": 12573607
+      "productSource": {
+        "sha256": "6e93cd3de5fe6abb567e7736f612853b6d2666c9201ef7b372d3be2981a24025",
+        "files": 1409
       }
-    ],
-    "boundary": "Actual locally rebuilt artifacts; receipt used by CI to reject stale source/package identity"
+    },
+    "api20": {
+      "reportPath": "build/p4-evidence-current/api20-device-022/device-switch.json",
+      "status": "passed",
+      "device": {
+        "apiVersion": "20"
+      },
+      "productSource": {
+        "sha256": "6e93cd3de5fe6abb567e7736f612853b6d2666c9201ef7b372d3be2981a24025",
+        "files": 1409
+      }
+    }
   },
-  "carryForwardBoundary": "realProjects and deviceRuntime retain P3 original source identity; they were not rerun after fault-rule content changed. Never rebind them to this source hash.",
-  "gitDelivery": {
-    "sourceCommit": "3f5d2b48ba091d47441fa2a91a1a95d281d2ac77",
-    "branch": "master",
-    "remoteRefMatches": true,
-    "verifiedAt": "2026-11-16T14:50:41.379571+00:00"
-  },
-  "remoteCI": {
-    "status": "deferred-by-user",
-    "workflowCount": 1,
-    "runCount": 1,
-    "observedSourceCommit": "3f5d2b48ba091d47441fa2a91a1a95d281d2ac77",
-    "boundary": "User confirmed Actions beta access is unavailable and requested skipping remote validation. No remote green result is claimed.",
-    "runId": "b74326e81704430b9e5fdc9c686ee7a5",
-    "deferredAt": "2026-11-16T14:54:58.632429+00:00"
-  }
+  "boundary": "Node/docs/real-project/device evidence was re-executed on the 0.2.2 source. Device switch-centre runs used the signed 0.2.2 HAP and skipped the crash sub-step (flaky fixture); crash export remains covered by the instrument test."
 }

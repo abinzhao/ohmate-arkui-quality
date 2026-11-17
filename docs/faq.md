@@ -44,7 +44,7 @@
 ## 平台与兼容
 
 **支持 HarmonyOS 6.0.0 吗？**
-Debug Kit 最低 API20，推荐 API26 工具链；当前真机与模拟器均为 API26，API20 运行证据仍缺。完整矩阵见[兼容性矩阵](compatibility.md)。
+Debug Kit 最低 API20，推荐 API26 工具链；API20 已在 6.0.0.48 模拟器完成开关中心 17 步实际运行（见 [P4 记录](acceptance/P4.md)），API26 仍是真机主要验证环境。完整矩阵见[兼容性矩阵](compatibility.md)。
 
 **支持哪些平台和宿主版本？**
 IDE 插件适配 DevEco Studio 261.\*；CLI 支持 macOS、Linux 与 Windows（Windows 缺实机证据）。

@@ -1,5 +1,5 @@
 import JSON5 from 'json5';
-import { stableHash, type Finding, type TextSnapshot } from '@quallens/contracts';
+import { LineIndex, stableHash, type Finding, type TextSnapshot } from '@quallens/contracts';
 import { discoverParser, type ArkParser, type AstNode } from '../parser.js';
 import { validateSnapshots } from '../quality-inputs.js';
 import type { AnalysisSection } from '../deep/index.js';
@@ -41,6 +41,7 @@ export class GovernanceAnalysis {
   readonly result: GovernanceResult = { status: 'completed', summary: '', findings: [], missing: [], notes: [], sections: [], details: {} };
   readonly files: TextSnapshot[];
   readonly sources: { snapshot: TextSnapshot; ast: AstNode }[] = [];
+  private readonly lines = new Map<string, LineIndex>();
   parser?: ArkParser;
   constructor(readonly input: GovernanceAnalysisInput) {
     if (!governanceOperations.includes(input.operation)) throw Error('GOVERNANCE_OPERATION');
@@ -63,8 +64,10 @@ export class GovernanceAnalysis {
     if (this.result.findings.length >= 2000) { this.missing('发现数量达到2000上限'); return; }
     const range = { start: Math.max(0, Math.min(start, snapshot.text.length)), end: Math.max(0, Math.min(end, snapshot.text.length)) };
     const ruleSource = qualityRuleSource(ruleId);
+    let index = this.lines.get(snapshot.file);
+    if (!index) { index = new LineIndex(snapshot.text); this.lines.set(snapshot.file, index); }
     this.result.findings.push({ id: stableHash([ruleId, snapshot.file, range, message]).slice(0, 24), ruleId,
-      file: snapshot.file, range, category: 'structure', severity: 'medium', confidence, message, suggestion,
+      file: snapshot.file, range, ...index.at(range.start), category: 'structure', severity: 'medium', confidence, message, suggestion,
       applicableVersions: '当前工程与已核对 SDK；静态结果需复核', fixCapability: 'manual', status: 'open',
       ...(ruleSource ? { ruleSource } : {}),
       evidence: [`source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`] });
