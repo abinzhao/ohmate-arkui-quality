@@ -2,23 +2,23 @@
   "schemaVersion": "quallens.acceptance-remediation/1",
   "version": "0.2.2",
   "baselineCommit": "d39bfdf070a3b4bec37e606ab3971cf485f01ec6",
-  "assessedAt": "2026-11-17T04:03:34.066Z",
+  "assessedAt": "2026-11-17T10:00:18.240Z",
   "productSource": {
-    "sha256": "6e93cd3de5fe6abb567e7736f612853b6d2666c9201ef7b372d3be2981a24025",
-    "files": 1409
+    "sha256": "5e0f1583a7534e4766de65ecda68ee3eb481995dd77a836fb1a7881fe77fb13a",
+    "files": 1414
   },
   "node": {
     "version": "v22.22.0",
     "full": {
-      "passEntries": 44,
+      "passEntries": 46,
       "skipEntries": 0,
       "failEntries": 0,
-      "tests": 553,
-      "pass": 546,
+      "tests": 595,
+      "pass": 588,
       "fail": 0,
       "skipped": 7,
       "logPath": "build/p4-evidence-current/full-node.log",
-      "logHash": "ede3deeb5f10b7a16fa440239a7a09e729db1ef2078f1380c678c75b9f5156bd"
+      "logHash": "1d1c5ff66631d46f2b25d5d79efb8ae100d78361a862061ef93f38bc83e37e71"
     },
     "portable": {
       "passEntries": 31,
@@ -80,25 +80,25 @@
   },
   "deviceRuntime": {
     "api26": {
-      "reportPath": "build/p4-evidence-current/api26-device-022/device-switch.json",
+      "reportPath": "build/p4-evidence-current/api26-device-20261117/device-switch.json",
       "status": "passed",
       "device": {
         "apiVersion": "26"
       },
       "productSource": {
-        "sha256": "6e93cd3de5fe6abb567e7736f612853b6d2666c9201ef7b372d3be2981a24025",
-        "files": 1409
+        "sha256": "5e0f1583a7534e4766de65ecda68ee3eb481995dd77a836fb1a7881fe77fb13a",
+        "files": 1414
       }
     },
     "api20": {
-      "reportPath": "build/p4-evidence-current/api20-device-022/device-switch.json",
+      "reportPath": "build/p4-evidence-current/api20-device-20261117/device-switch.json",
       "status": "passed",
       "device": {
         "apiVersion": "20"
       },
       "productSource": {
-        "sha256": "6e93cd3de5fe6abb567e7736f612853b6d2666c9201ef7b372d3be2981a24025",
-        "files": 1409
+        "sha256": "5e0f1583a7534e4766de65ecda68ee3eb481995dd77a836fb1a7881fe77fb13a",
+        "files": 1414
       }
     }
   },

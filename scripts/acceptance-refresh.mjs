@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { productIdentity, readLocal, sha256 } from './acceptance-status.mjs';
+import { entries as testEntries } from './test-entries.mjs';
 
 // Refresh only the explicitly recorded current remediation evidence. Historical
 // host/device/model records retain their source identity and are never upgraded.
@@ -25,8 +26,8 @@ const add = (id, level, scope, boundary, valid, files, artifactIds = [], sourceH
     productSourceHash: sourceHash, files, artifactIds });
 };
 add('p3-node-regression', 'logic', `当前完整${proof.node.full.passEntries}入口、基础17项与无SDK CI回归`,
-  '条件跳过不计通过；不证明设备、真实模型或独立准确率', proof.node.full.fail === 0 && proof.node.full.passEntries === 44,
-  [file(proofPath, [equals('/node/full/fail', 0), equals('/node/full/passEntries', 44)]), file(proof.node.full.logPath ?? 'build/p3-evidence/full-node-final.log')]);
+  '条件跳过不计通过；不证明设备、真实模型或独立准确率', proof.node.full.fail === 0 && proof.node.full.passEntries === testEntries.length,
+  [file(proofPath, [equals('/node/full/fail', 0), equals('/node/full/passEntries', testEntries.length)]), file(proof.node.full.logPath ?? 'build/p3-evidence/full-node-final.log')]);
 for (const [key, id, scope] of [['unique', 'p3-docs-compile', '唯一验证工程当前全部安全示例真实编译'],
   ['real', 'p3-real-docs-compile', 'hmCommunityApp真实工程公共组件全覆盖及安全示例真实编译']]) {
   const result = proof.docs[key];
