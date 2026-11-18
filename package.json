@@ -1,6 +1,6 @@
 {
   "name": "quallens-arkui-quality",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "license": "Apache-2.0",
   "repository": {
@@ -51,13 +51,14 @@
     "heavy:import": "pnpm preflight && node scripts/vendor-heavy.mjs",
     "build:node": "pnpm preflight && node scripts/build.mjs",
     "build:ide": "pnpm preflight && node scripts/gradle.mjs pluginZip",
-    "build:dist": "pnpm build:ide && pnpm package:dist",
+    "build:dist": "pnpm build:ide && pnpm build:dsh && pnpm package:dist",
     "package:dist": "pnpm preflight && node scripts/package-dist.mjs",
     "check:evidence": "pnpm preflight && node scripts/check-evidence.mjs",
     "check:evidence:strict": "pnpm preflight && node scripts/check-evidence.mjs --require-host-evidence --require-live",
     "ci:gate": "pnpm preflight && node scripts/ci-gate.mjs",
     "install:ide": "pnpm preflight && node scripts/install-ide.mjs",
     "build:dsh": "pnpm build:node && node scripts/build-dsh.mjs",
+    "release:atomgit": "pnpm preflight && node scripts/release-atomgit.mjs",
     "test:dsh": "pnpm preflight && node packages/QualLensDebugKit/validation/run.mjs dsh-plugin.mjs",
     "acceptance:status": "pnpm preflight && node scripts/acceptance-status.mjs",
     "acceptance:refresh": "pnpm preflight && node scripts/acceptance-refresh.mjs",

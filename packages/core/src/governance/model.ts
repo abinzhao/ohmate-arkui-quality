@@ -4,6 +4,7 @@ import { discoverParser, type ArkParser, type AstNode } from '../parser.js';
 import { validateSnapshots } from '../quality-inputs.js';
 import type { AnalysisSection } from '../deep/index.js';
 import { qualityRuleSource } from '../quality-rule-sources.js';
+import { qualityRuleSeverity } from '../quality-rule-severity.js';
 
 export const governanceOperations = ['impact', 'tests', 'privacy', 'size', 'dependencies', 'accessibility', 'lifecycle', 'power', 'release-config', 'multidevice', 'app-config', 'migration', 'architecture', 'web-security'] as const;
 export type GovernanceOperation = typeof governanceOperations[number];
@@ -67,7 +68,7 @@ export class GovernanceAnalysis {
     let index = this.lines.get(snapshot.file);
     if (!index) { index = new LineIndex(snapshot.text); this.lines.set(snapshot.file, index); }
     this.result.findings.push({ id: stableHash([ruleId, snapshot.file, range, message]).slice(0, 24), ruleId,
-      file: snapshot.file, range, ...index.at(range.start), category: 'structure', severity: 'medium', confidence, message, suggestion,
+      file: snapshot.file, range, ...index.at(range.start), category: 'structure', severity: qualityRuleSeverity(ruleId), confidence, message, suggestion,
       applicableVersions: '当前工程与已核对 SDK；静态结果需复核', fixCapability: 'manual', status: 'open',
       ...(ruleSource ? { ruleSource } : {}),
       evidence: [`source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`] });

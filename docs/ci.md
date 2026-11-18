@@ -18,7 +18,7 @@ Runner及工作流规则见[平台总览](https://docs.atomgit.com/docs/help/hom
 - 未配置SDK时不安装SDK，直接执行portable检查。配置了SDK但归档损坏或SHA不匹配时仍失败，不能把错误校验伪装成SDK缺失。
 - 有SDK时基础必须17通过、0失败、0跳过，完整入口均执行；无SDK时执行portable检查并准确报告跳过项。两种模式均要求已执行检查0失败。
 - `.ci/evidence/result.json`绑定实际commit、源码hash、SDK元数据和测试日志；真实模型/Trace等条件性测试仍不计为通过。
-- [DISTRIBUTION.json](acceptance/DISTRIBUTION.json)绑定本机实际重建三件套的源码、版本与包hash，源码变化而未重建会阻断CI。该回执不声称云端重建或下载验真发行包。
+- [DISTRIBUTION.json](acceptance/DISTRIBUTION.json)绑定本机实际重建发行产物的源码、版本与包hash，源码变化而未重建会阻断CI。该回执不声称云端重建或下载验真发行包。
 - SDK仅安装在忽略的 `.ci/sdk`，不进入Git或产品发行物。
 - 独立准确率、设备与API20证据仍走单独验收，不能由CI绿色替代。
 

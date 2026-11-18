@@ -511,6 +511,23 @@ class QualLensProjectService(private val project: Project) : Disposable {
             }
         return future
     }
+    /** 按技能ID和相对路径读取内置技能正文；只读本地知识快照，不执行脚本。 */
+    fun skillSource(skillId: String, path: String, startLine: Int, endLine: Int): CompletableFuture<JsonObject> {
+        val future = CompletableFuture<JsonObject>()
+        bridge.request("runtime", JsonObject().apply {
+            addProperty("operation", "skill.read")
+            addProperty("skillId", skillId)
+            addProperty("path", path)
+            addProperty("startLine", startLine)
+            addProperty("endLine", endLine)
+        }).result.whenComplete { result, failure ->
+            ApplicationManager.getApplication().invokeLater {
+                if (disposed) { future.cancel(false); return@invokeLater }
+                if (failure != null) future.completeExceptionally(failure) else future.complete(result)
+            }
+        }
+        return future
+    }
     /** 保存技能路由模式与启用/停用；只改本机 skills.json。 */
     fun applySkills(payload: JsonObject): CompletableFuture<JsonObject> {
         val future = CompletableFuture<JsonObject>()

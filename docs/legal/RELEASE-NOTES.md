@@ -1,3 +1,30 @@
+## 0.2.3（2026-11-18）
+
+> 渠道：AtomGit Release。相对 0.2.2 强化检查/故障定位精度、跨文件治理与发行链路，默认产物扩展为四件套。
+
+### 1. 发行物
+
+发行目录 `dist/quallens-0.2.3/`；哈希以 `SHA256SUMS` 为准。
+
+| 文件 | 用途 |
+|---|---|
+| `quallens-deveco-plugin-0.2.3.zip` | DevEco Studio 插件 |
+| `quallens-cli-0.2.3.tgz` | `quallens` 命令 |
+| `quallens-debug-kit-0.2.3.har` | Debug byteCodeHar（最低 API20） |
+| `quallens-dsh-plugin-0.2.3.tgz` | DeepSeek Harness 插件 |
+
+### 2. 变更要点
+
+- 检查：静态发现按规则严重度分层；门禁新增 `high+medium` 策略（`ci --gate`）；问题详情展示规则依据与适用版本，并可离线查看技能原文。
+- 故障：崩溃位置卡、候选证据完整度、错误码定位链、Freeze 等待链、显式 SourceMap 还原、缺口动作与技能复核。
+- 治理：新增跨文件 `ARCH-APPSTORAGE-SPREAD` 候选规则。
+- 发行：`build:dist` 默认产出四件套并纳入校验清单；新增 `release:atomgit`（标签、构建、上传一体，支持本机令牌文件）。
+- 文档：README 移除已知限制段；用户指南与发行说明同步四件套。
+
+### 3. 验证
+
+`pnpm check`、46 入口全量 Node/ETS、Kotlin 单测与原生组件/修复/Bridge 校验、DSH 工具调用、模拟器 19 项面板走查、四件套 `SHA256SUMS` 校验均通过。物理 IDE/模拟器/CLI/DSH 走查记录见对应验收输出；未执行 API20 重跑与独立人工复核。
+
 ## 0.2.2（2026-11-17）
 
 > 渠道：AtomGit Release。相对 0.2.1 为验收证据与宿主体验收口，不改变产品能力边界。
@@ -11,6 +38,7 @@
 | `quallens-deveco-plugin-0.2.2.zip` | DevEco Studio 插件 |
 | `quallens-cli-0.2.2.tgz` | `quallens` 命令 |
 | `quallens-debug-kit-0.2.2.har` | Debug byteCodeHar（最低 API20） |
+| `quallens-dsh-plugin-0.2.2.tgz` | DeepSeek Harness 插件 |
 
 ### 2. 变更要点
 
@@ -73,7 +101,7 @@ shasum -a 256 -c SHA256SUMS
 | `pnpm build:node` | 成功，重建 Bridge/Core/CLI 资源与 Debug Kit HAR |
 | `pnpm build:dist` | 成功，产出 `dist/quallens-0.2.1/` |
 | `pnpm build:dsh` | 成功，产出 `dist/dsh/quallens-dsh-plugin-0.2.1.tgz` |
-| `shasum -a 256 -c SHA256SUMS` | 三个产物均 OK |
+| `shasum -a 256 -c SHA256SUMS` | 四个产物均 OK |
 | `pnpm test:host --live-host --presentation` | EN 405/405、ZH 405/405 通过，宿主截图重采为 0.2.1 |
 
 本版未执行设备、live 模型与 `pnpm check:evidence:strict`。验收矩阵已重绑到 0.2.1 源码与产物身份（基线 `7a30663`，源码身份 `c0d66a9a…`，840 份文件）：逻辑回归与宿主功能/布局证据按当前包重跑并标记为已验证；设备、P2 消融与独立评测证据保持历史或未验证，不随版本自动升级。

@@ -64,7 +64,7 @@ const runs = [
   await probe('deepseek', { type: 'deepseek', endpoint: 'https://api.deepseek.com', model: liveModel },
     () => deepseekCredential(signal))
 ];
-const plugin = path.resolve(process.cwd(), 'adapters/deveco/build/distributions/quallens-deveco-plugin-0.2.2.zip');
+const plugin = path.resolve(process.cwd(), 'adapters/deveco/build/distributions/quallens-deveco-plugin-0.2.3.zip');
 const pluginSha256 = await fs.readFile(plugin).then(bytes => createHash('sha256').update(bytes).digest('hex'), () => null);
 await fs.mkdir(path.dirname(evidenceFile), { recursive: true });
 await fs.writeFile(evidenceFile, JSON.stringify({

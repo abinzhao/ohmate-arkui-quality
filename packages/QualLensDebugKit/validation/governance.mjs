@@ -31,6 +31,18 @@ test('impact follows static imports transitively and keeps removed targets', asy
   assert.deepEqual(result.details.affected.map(f => f.file).sort(), [main + 'Model.ts', main + 'Removed.ts', main + 'View.ets'].sort());
   assert.ok(result.details.affected.find(f => f.file.endsWith('View.ets')).via.includes('Model.ts'));
 });
+test('cross-file AppStorage writes are reported as one spread candidate', async () => {
+  const result = await analyze('architecture', [
+    snapshot(main + 'PageA.ets', "AppStorage.set('token', 'a');"),
+    snapshot(main + 'PageB.ets', "AppStorage.setOrCreate('token', 'b');"),
+    snapshot(main + 'PageC.ets', "const value = AppStorage.get('token');")
+  ]);
+  const finding = result.findings.find(f => f.ruleId === 'ARCH-APPSTORAGE-SPREAD');
+  assert.ok(finding, JSON.stringify(rules(result)));
+  assert.match(finding.message, /token/);
+  assert.match(finding.message, /2 个文件写入/);
+  assert.equal(finding.confidence, 0.6);
+});
 test('impact marks dynamic resolution incomplete and rejects escaping changes', async () => {
   const result = await analyze('impact', [snapshot(main + 'A.ts', "const name = './B'; import(name);")], { changedFiles: [main + 'A.ts'] });
   assert.ok(result.missing.some(m => /动态/.test(m)));

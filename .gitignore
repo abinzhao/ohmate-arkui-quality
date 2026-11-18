@@ -102,6 +102,7 @@ packages/QualLensDebugKit/validation/acceptance/dataset/report.md
 !/scripts/gradle.mjs
 !/scripts/install-ide.mjs
 !/scripts/package-dist.mjs
+!/scripts/release-atomgit.mjs
 !/scripts/restore.mjs
 !/scripts/vendor-vconsole.mjs
 

@@ -328,6 +328,12 @@ function taskInputs(payload: Record<string, unknown>): TaskInputRef[] {
     const value = artifact as Record<string, unknown>;
     if (typeof value.input === 'string') add({ role: 'archive', ref: value.input, origin: 'imported' });
   }
+  const symbols = payload.symbols;
+  if (symbols && typeof symbols === 'object' && !Array.isArray(symbols))
+    for (const key of ['map', 'identity', 'nameCache']) {
+      const value = (symbols as Record<string, unknown>)[key];
+      if (typeof value === 'string') add({ role: 'archive', ref: value, origin: 'workspace' });
+    }
   if (typeof payload.importPath === 'string') add({ role: 'log', ref: basename(payload.importPath), origin: 'imported' });
   return inputs;
 }

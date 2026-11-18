@@ -38,9 +38,26 @@ class CrashSourceController(private val project: Project, private val service: Q
     fun open(task: QualityTask, run: JsonObject) {
         verify(task, run)
         val frame = select(run, true)?.second ?: return
+        navigate(task, run, frame.get("file").asString, frame.get("line").asInt, frame.get("column")?.asInt ?: 1)
+    }
+    /** 报告已给出应用帧时直接跳转；仍走同一套身份与路径校验。 */
+    fun openAt(task: QualityTask, run: JsonObject, index: Int) {
+        verify(task, run)
+        val frames = run.getAsJsonObject("data").getAsJsonObject("facts").getAsJsonArray("frames")
+        require(index in 0 until frames.size()) { "帧序号超出范围" }
+        val frame = frames[index].asJsonObject
+        require(frame.has("file") && frame.has("line")) { "该帧没有源码位置；请先关联源码或还原 SourceMap" }
+        navigate(task, run, frame.get("file").asString, frame.get("line").asInt, frame.get("column")?.asInt ?: 1)
+    }
+    /** 符号还原给出源码位置后直接跳转；路径与符号链接校验与日志帧一致。 */
+    fun openPosition(task: QualityTask, run: JsonObject, file: String, line: Int, column: Int) {
+        verify(task, run)
+        navigate(task, run, file, line, column)
+    }
+    private fun navigate(task: QualityTask, run: JsonObject, path: String, sourceLine: Int, column: Int) {
         ApplicationManager.getApplication().executeOnPooledThread {
             val target = runCatching {
-                val root = Path.of(project.basePath!!).toRealPath(); val input = Path.of(frame.get("file").asString)
+                val root = Path.of(project.basePath!!).toRealPath(); val input = Path.of(path)
                 val actual = (if (input.isAbsolute) input else root.resolve(input)).normalize()
                 require(actual.startsWith(root) && actual.fileName.toString().substringAfterLast('.') in setOf("ets", "ts")) {
                     "帧路径不在当前工程或不是 ArkTS / TypeScript 源码"
@@ -54,9 +71,9 @@ class CrashSourceController(private val project: Project, private val service: Q
                     verify(task, run)
                     val file = LocalFileSystem.getInstance().findFileByNioFile(target.getOrThrow()) ?: error("源文件不可用")
                     val document = FileDocumentManager.getInstance().getDocument(file) ?: error("文件文档不可用")
-                    val line = frame.get("line").asInt - 1
+                    val line = sourceLine - 1
                     require(line in 0 until document.lineCount) { "日志行号不在当前源码中，请显式关联当前源码" }
-                    OpenFileDescriptor(project, file, line, frame.get("column")?.asInt?.minus(1)?.coerceAtLeast(0) ?: 0).navigate(true)
+                    OpenFileDescriptor(project, file, line, (column - 1).coerceAtLeast(0)).navigate(true)
                 }.onFailure { failure(it.message ?: "源码定位失败") }
             }
         }

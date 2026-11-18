@@ -328,7 +328,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             })); gap(page)
 
             generalVersion.text = "QualLens " + (com.intellij.ide.plugins.PluginManagerCore.getPlugin(
-                com.intellij.openapi.extensions.PluginId.getId("io.quallens.arkui.quality"))?.version ?: "0.2.2")
+                com.intellij.openapi.extensions.PluginId.getId("io.quallens.arkui.quality"))?.version ?: "0.2.3")
             page.add(actions(
                 WorkbenchStyles.quiet(WorkbenchStyles.button(text("恢复默认设置", "Restore defaults"),
                     "quallens.settings-general-reset") {

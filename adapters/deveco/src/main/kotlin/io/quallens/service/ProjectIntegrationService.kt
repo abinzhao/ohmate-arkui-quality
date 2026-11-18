@@ -103,7 +103,7 @@ object ProjectIntegrationService {
         return prepared.copy(files = state.second, source = state.first, documents = documents, inputs = inputs, inputDocuments = inputDocuments)
     }
     fun validateDisk(root: Path, plan: JsonObject) {
-        require(plan.get("schemaVersion").asString == "1.0" && plan.get("version").asString == "0.2.2") { "PLAN_VERSION" }
+        require(plan.get("schemaVersion").asString == "1.0" && plan.get("version").asString == "0.2.3") { "PLAN_VERSION" }
         require(plan.toString().toByteArray().size <= IntegrationJournal.MAX_BYTES) { "SIZE" }
         val entries = plan.getAsJsonArray("files").map { it.asJsonObject }
         require(entries.map { it.get("path").asString }.distinct().size == entries.size) { "PLAN_DUPLICATE" }

@@ -258,7 +258,11 @@ export function matchPatterns(facts: CrashFacts) {
       const threads = /thread:(\d+) currentThread:(\d+)/.exec(facts.fatalMessage ?? '');
       return !!threads && threads[1] !== threads[2];
     })()))
-    .map(pattern => ({ pattern, confidence: pattern.family === 'js' ? 0.85 : 0.75,
-      evidenceIds: [...pattern.required.filter(key => key !== 'frames').map(key => `fact:${key}`),
-        `fact:frame:${pattern.trigger.frame ? facts.frames.findIndex(frame => new RegExp(pattern.trigger.frame!, 'i').test(frame.raw)) : 0}`] }));
+    .map(pattern => {
+      const matched = pattern.required.filter(key => key === 'frames' ? facts.frames.length > 0 : !!facts[key as keyof CrashFacts]).length;
+      return { pattern, confidence: pattern.family === 'js' ? 0.85 : 0.75,
+        evidenceCompleteness: { matched, required: pattern.required.length },
+        evidenceIds: [...pattern.required.filter(key => key !== 'frames').map(key => `fact:${key}`),
+          `fact:frame:${pattern.trigger.frame ? facts.frames.findIndex(frame => new RegExp(pattern.trigger.frame!, 'i').test(frame.raw)) : 0}`] };
+    });
 }

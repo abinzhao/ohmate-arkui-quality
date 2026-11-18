@@ -64,7 +64,7 @@ class QualLensQuickFixLocalFix(private val candidate: QuickFixCandidate) : Local
     }
 }
 
-private object QuickFixUi {
+internal object QuickFixUi {
     fun previewAndApply(project: Project, candidate: QuickFixCandidate) {
         val preview = QuickFixService.get(project).preview(candidate)
             ?: return notify(project, "源码已变化，请重新扫描后再修复", NotificationType.WARNING)

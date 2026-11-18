@@ -197,7 +197,8 @@ public class BridgeConfigCheck {
                         if ("approval-rejected".equals(updateEvent.get("phase").getAsString())) approvalRejected.countDown();
                         return kotlin.Unit.INSTANCE;
                     }, progress -> kotlin.Unit.INSTANCE);
-                    check(started.await(10, TimeUnit.SECONDS), "real model transport started");
+                    // 真实宿主会先探测 SDK 与工具链；本机首次模型请求约 14s，窗口留出余量。
+                    check(started.await(30, TimeUnit.SECONDS), "real model transport started");
                     check(accepted.get(), "native Bridge receives Runtime acknowledgement before model");
                     bridge.approve(agent.getId(), "forged-ticket", true).get(5, TimeUnit.SECONDS);
                     check(approvalRejected.await(5, TimeUnit.SECONDS), "forged native approval rejected without ending the turn");

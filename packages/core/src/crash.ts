@@ -10,6 +10,9 @@ import type { KnowledgeIssue } from './knowledge-issues.js';
 import { parseFreeze } from './freeze.js';
 import { crashSourceContext, type CrashSourceInput, type CrashSourceContext } from './crash-source.js';
 import { verifyBuildIdentity, type BuildIdentityResult } from './build-identity.js';
+import { AnalysisInputs } from './deep/input.js';
+import { analyzeSourceMap, type SymbolIdentity } from './deep/sourcemap.js';
+import { analyzeFreeze } from './deep/freeze.js';
 export { importCrash, PATTERNS, matchPatterns, type CrashFacts };
 
 export const KNOWLEDGE_VERSION = '0.3.0';
@@ -142,10 +145,31 @@ export interface CrashReproduction {
   preconditions?: string; steps?: string[]; confidence?: number; missing?: string[];
   captureSource?: 'inline' | 'faultlog' | 'issue-package'; evidenceRefs?: string[];
 }
+export interface CrashSymbolsInput { map: string; identity?: string; nameCache?: string }
+export interface CrashSymbolsResult {
+  status: 'completed' | 'incomplete'; summary: string; missing: string[];
+  identityBasis: 'caller-manifest' | 'unverified';
+  frames: ReturnType<typeof analyzeSourceMap>['frames'];
+  notes: string[];
+  inputs: { path: string; contentHash: string; bytes: number }[];
+}
+export interface FreezeLink {
+  status: 'completed' | 'incomplete'; summary: string; missing: string[];
+  waitChain: { from: string; to: string; waitSeconds?: number; line: number; kind: string; resource?: string }[];
+  cycles: string[][];
+  resources: { kind: string; value: number; unit: string; state: string; line: number }[];
+  sampleCount: number; hotspotCount: number;
+}
+export interface ErrorCodeChain {
+  code: string;
+  modules: { module: string; heading: string; source: string; sourceHash: string; startLine: number; endLine: number;
+    cause?: string; requiredEvidence: string[]; exclusions: string[]; versionScope?: string }[];
+}
 export interface CrashInput { projectRoot: string; text?: string; importPath?: string; signal?: AbortSignal;
   modelTransport?: CrashModelTransport;
   contextIdentity?: string; environment?: CrashEnvironment;
   expectedImportHash?: string; sourceContext?: CrashSourceInput[]; buildIdentity?: unknown;
+  symbols?: CrashSymbolsInput;
   userContext?: { memory: string; rules: string } }
 export interface CrashData {
   facts: CrashFacts; candidates: ReturnType<typeof matchPatterns>; top1?: ReturnType<typeof matchPatterns>[number];
@@ -159,6 +183,9 @@ export interface CrashData {
   association: { status: 'available' | 'unavailable'; missing: string[] };
   diagnosisScope: 'direct-mechanism' | 'fault-classification' | 'undetermined';
   problemReferences: KnowledgeIssue[]; articleReferences: KnowledgeHit[];
+  errorCodeChains: ErrorCodeChain[];
+  symbols?: CrashSymbolsResult;
+  freezeLink?: FreezeLink;
 }
 async function analyzeModel(input: CrashInput, facts: CrashFacts, candidates: ReturnType<typeof matchPatterns>,
   evidenceIds: string[], knowledgeHash: string, data: Pick<CrashData, 'problemReferences' | 'articleReferences' | 'sourceContext'>): Promise<AiResult> {
@@ -219,6 +246,62 @@ async function analyzeModel(input: CrashInput, facts: CrashFacts, candidates: Re
     return { status: input.signal?.aborted ? 'cancelled' : 'failed', reason: '模型不可达、超时、重定向或响应错误', identity };
   }
 }
+/** Freeze 自动附等待链与整机资源摘要；完整采样仍由深度分析页查看。 */
+function freezeLinkage(text: string): FreezeLink | undefined {
+  try {
+    const result = analyzeFreeze(text);
+    return { status: result.status, summary: result.summary, missing: result.missing.slice(0, 8),
+      waitChain: result.waitChain.slice(0, 8), cycles: result.cycles.slice(0, 4),
+      resources: result.resources.slice(0, 8).map(item => ({ kind: item.kind, value: item.value, unit: item.unit,
+        state: item.state, line: item.line })),
+      sampleCount: result.samples.length, hotspotCount: result.sampleHotspots.length };
+  } catch (error) {
+    return { status: 'incomplete', summary: '等待链分析未完成',
+      missing: [redact(String(error instanceof Error ? error.message : error).slice(0, 300))],
+      waitChain: [], cycles: [], resources: [], sampleCount: 0, hotspotCount: 0 };
+  }
+}
+function buildErrorCodeChains(issues: KnowledgeIssue[]): ErrorCodeChain[] {
+  const byCode = new Map<string, ErrorCodeChain['modules']>();
+  for (const issue of issues) {
+    const codes = [...new Set([...(issue.code ? [issue.code] : []), ...issue.codes])]
+      .filter(code => code && code.length <= 64);
+    for (const code of codes) {
+      const modules = byCode.get(code) ?? [];
+      if (modules.length >= 4) continue;
+      if (modules.some(item => item.module === issue.module && item.heading === issue.heading)) continue;
+      modules.push({ module: issue.module, heading: issue.heading, source: issue.source, sourceHash: issue.sourceHash,
+        startLine: issue.startLine, endLine: issue.endLine,
+        ...(issue.cause ? { cause: issue.cause.slice(0, 600) } : {}),
+        requiredEvidence: issue.requiredEvidence.slice(0, 4), exclusions: issue.exclusions.slice(0, 4),
+        ...(issue.versionScope ? { versionScope: issue.versionScope } : {}) });
+      byCode.set(code, modules);
+    }
+  }
+  return [...byCode]
+    .sort((a, b) => Number(/^\d+$/.test(b[0])) - Number(/^\d+$/.test(a[0])) || b[1].length - a[1].length)
+    .slice(0, 6).map(([code, modules]) => ({ code, modules }));
+}
+/** 显式提供映射与构建清单时才还原；身份不一致直接作为缺口返回，不回退成猜测位置。 */
+async function symbolizeCrash(input: CrashInput, log: string,
+  redactText: (text: string) => string): Promise<CrashSymbolsResult | undefined> {
+  if (!input.symbols) return undefined;
+  const files = new AnalysisInputs(input.projectRoot, input.signal);
+  try {
+    const mapText = await files.text(input.symbols.map, 64 * 1024 * 1024);
+    const identity = input.symbols.identity
+      ? JSON.parse(await files.text(input.symbols.identity, 65536)) as SymbolIdentity : undefined;
+    const nameCache = input.symbols.nameCache ? await files.text(input.symbols.nameCache, 8 * 1024 * 1024) : undefined;
+    const result = analyzeSourceMap(log, mapText, { ...(identity ? { identity } : {}), ...(nameCache ? { nameCache } : {}) });
+    return { ...result, identityBasis: result.identityBasis === 'caller-manifest' ? 'caller-manifest' : 'unverified',
+      inputs: files.identities };
+  } catch (error) {
+    if (input.signal?.aborted) throw error;
+    return { status: 'incomplete', summary: '符号还原未完成',
+      missing: [redactText(String(error instanceof Error ? error.message : error).slice(0, 300))],
+      identityBasis: 'unverified', frames: [], notes: [], inputs: files.identities };
+  }
+}
 export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Promise<QualityRun & { data: CrashData }> {
   if ('model' in input || 'provider' in input) throw Error('MODEL_TRANSPORT_REQUIRED: 模型配置须经 Runtime Provider 转换');
   const startedAt = new Date().toISOString();
@@ -230,6 +313,11 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
     input = { ...input, userContext: { memory: redact(input.userContext.memory), rules: redact(input.userContext.rules) } };
   }
   if (input.contextIdentity !== undefined && !/^[a-f0-9]{64}$/.test(input.contextIdentity)) throw Error('CONTEXT_IDENTITY');
+  if (input.symbols !== undefined && (!input.symbols || typeof input.symbols !== 'object' ||
+    typeof input.symbols.map !== 'string' || !input.symbols.map.trim() ||
+    input.symbols.identity !== undefined && (typeof input.symbols.identity !== 'string' || !input.symbols.identity.trim()) ||
+    input.symbols.nameCache !== undefined && (typeof input.symbols.nameCache !== 'string' || !input.symbols.nameCache.trim())))
+    throw Error('CRASH_SYMBOLS: map 必填，identity/nameCache 可选且需为工程内相对路径');
   if ((input.text === undefined) === (input.importPath === undefined)) throw Error('CRASH: text/importPath 二选一');
   if (input.text !== undefined && (typeof input.text !== 'string' || Buffer.byteLength(input.text) > MAX_LOG_BYTES))
     throw Error('CRASH: 文本超过 2 MiB');
@@ -238,6 +326,8 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
   if (input.expectedImportHash !== undefined && input.expectedImportHash !== imported.contentHash)
     throw Error('CRASH_IMPORT_CHANGED: 导入原件已变化，请重新导入后关联源码');
   const { facts, missing, associationMissing } = parse(imported), redactedLog = redact(imported.text);
+  const symbols = await symbolizeCrash(input, imported.text, redact);
+  const freezeLink = facts.family === 'freeze' ? freezeLinkage(imported.text) : undefined;
   const sourceContext = crashSourceContext(input.sourceContext, facts.frames.length, redact);
   const buildIdentity = verifyBuildIdentity(input.buildIdentity);
   const candidates = matchPatterns(facts), knowledgeHash = stableHash({ patterns: PATTERNS, corpus: knowledge?.identity });
@@ -245,18 +335,21 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
     facts.fatalMessage, facts.detectorMessage, ...facts.frames.slice(0, 2).map(frame => frame.raw)].filter(Boolean).join(' ').slice(0, 2000);
   const problemReferences = knowledge?.issues(query, 4).map(issue => ({ ...issue,
     excerpt: issue.excerpt.slice(0, 3000), cause: issue.cause?.slice(0, 1500) })) ?? [];
+  const errorCodeChains = buildErrorCodeChains(problemReferences);
   const articleReferences = knowledge?.search(query, 3).map(hit => ({ ...hit, excerpt: hit.excerpt.slice(0, 3000) })) ?? [];
   const inputHash = stableHash({ contentHash: imported.contentHash, facts, knowledgeHash, diagnosisPolicy: DIAGNOSIS_POLICY,
     model: input.modelTransport?.identity, buildIdentity, ...(sourceContext.length ? { sourceContext } : {}),
     ...(input.userContext ? { userContext: input.userContext } : {}),
     ...(input.environment ? { environment: input.environment } : {}),
-    ...(input.contextIdentity ? { contextIdentity: input.contextIdentity } : {}) });
+    ...(input.contextIdentity ? { contextIdentity: input.contextIdentity } : {}),
+    ...(symbols ? { symbols: symbols.inputs } : {}) });
   const data: CrashData = { facts, candidates, top1: candidates[0], top1Source: candidates.length ? 'rule' : undefined,
     redactedLog, ai: { status: 'not-configured' }, markdown: '', html: '',
     reproduction: { environment: '', build: '', session: '', triggerPath: '', expected: '', actual: '', evidence: '', next: '' },
     diagnosis: undefined,
     association: { status: associationMissing.length ? 'unavailable' : 'available', missing: associationMissing },
     diagnosisScope: 'undetermined', problemReferences, articleReferences, sourceContext, buildIdentity,
+    errorCodeChains, ...(symbols ? { symbols } : {}), ...(freezeLink ? { freezeLink } : {}),
     importIdentity: { contentHash: imported.contentHash } };
   if (imported.issue) data.issue = JSON.parse(redact(JSON.stringify(imported.issue)));
   const run: QualityRun & { data: CrashData } = {
@@ -264,7 +357,8 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
     projectId: contentHash(path.resolve(input.projectRoot)), inputHash, scope: [redact(imported.name)],
     environment: { coreVersion: CORE_VERSION, knowledgeVersion: KNOWLEDGE_VERSION, knowledgeHash, diagnosisPolicy: DIAGNOSIS_POLICY,
       referenceKnowledgeHash: knowledge?.identity ?? null },
-    status: missing.length ? 'incomplete' : 'completed', startedAt, finishedAt: '', findings: [], missing, errors: [], evidence: [], data
+    status: missing.length || symbols?.status === 'incomplete' ? 'incomplete' : 'completed', startedAt, finishedAt: '',
+    findings: [], missing: [...missing, ...(symbols?.status === 'incomplete' ? symbols.missing : [])], errors: [], evidence: [], data
   };
   const evidence = (id: string, result: string) => run.evidence.push({ id, source: redact(imported.name),
     sourceVersion: 'imported', contentHash: imported.contentHash, inputHash, createdAt: startedAt,
@@ -273,6 +367,10 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
     if (value && typeof value === 'string') evidence(`fact:${key}`, value);
   facts.frames.forEach((frame, i) => evidence(`fact:frame:${i}`, frame.raw));
   for (const item of facts.freeze?.observations ?? []) evidence(`fact:freeze-line:${item.line}`, `L${item.line} ${item.text}`);
+  for (const item of symbols?.inputs ?? []) run.evidence.push({ id: `symbol:${item.path}`, source: item.path,
+    sourceVersion: 'user-selected-symbol', contentHash: item.contentHash, inputHash, createdAt: startedAt,
+    environment: run.environment, result: `${symbols?.status ?? 'incomplete'} · ${item.bytes} bytes`,
+    missing: symbols?.status === 'incomplete' ? symbols.missing : [] });
   for (const source of sourceContext) run.evidence.push({ id: `source:${source.frameIndex}`, source: source.file,
     sourceVersion: 'user-selected-current-source', contentHash: source.contentHash, inputHash, createdAt: startedAt,
     environment: { revision: source.revision, linkage: source.linkage, frameIndex: source.frameIndex, line: source.line },
@@ -335,6 +433,11 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
     (buildIdentity.status === 'verified'
       ? `状态：已验证（用户提供清单）\n\nBuildId：${buildIdentity.buildId}\n模块：${buildIdentity.module}\n源码 hash：${buildIdentity.sourceHash}\n\n清单核对不证明故障构建认证，也不生成源码行号映射。`
       : `状态：未验证\n\n${buildIdentity.reason}`) +
+    `\n\n# 符号还原\n\n` +
+    (symbols ? `状态：${symbols.status}\n\n${symbols.summary}\n\n身份依据：${symbols.identityBasis === 'caller-manifest' ? '调用方清单一致' : '未核对构建清单'}\n\n` +
+      (symbols.frames.length ? symbols.frames.map(f => `- ${f.raw}\n  → ${f.original ? `${f.original.file}:${f.original.line}:${f.original.column}` : f.reason ?? '未还原'}${f.verified ? ' · 清单一致' : ''}`).join('\n') : '没有可还原的栈帧') +
+      (symbols.missing.length ? `\n\n缺口：\n${symbols.missing.map(m => `- ${m}`).join('\n')}` : '') :
+      '未提供 SourceMap 与构建清单；源码位置未还原。') +
     `\n\n# 日志事实\n\n` +
     `知识版本：${KNOWLEDGE_VERSION}\n\n知识内容：${knowledgeHash}\n\n模型身份：${data.ai.identity ? JSON.stringify(data.ai.identity) : '未配置或未调用'}\n\n` +
     `类型：${facts.family}\n\n错误：${facts.errorName ?? facts.signal ?? '缺失'}\n\n消息：${facts.message ?? facts.signalCode ?? '缺失'}\n\n` +
@@ -361,8 +464,25 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
     articleReferences.map(r => `\n- ${r.heading} · ${r.source}:L${r.startLine}-L${r.endLine} · ${r.sourceHash}` +
       (r.versionScope ? `\n  版本范围：${r.versionScope}` : '') +
       (r.sourceWarning ? `\n  资料完整性：${r.sourceWarning}` : '')).join('') +
+    (freezeLink ? `\n\n# 卡死等待链\n\n状态：${freezeLink.status}\n\n${freezeLink.summary}\n\n` +
+      (freezeLink.waitChain.length ? freezeLink.waitChain.map(edge => `- ${edge.from} → ${edge.to}` +
+        (edge.waitSeconds !== undefined ? ` · 等待 ${edge.waitSeconds}s` : '') + ` · L${edge.line}`).join('\n') : '未见显式等待依赖') +
+      (freezeLink.cycles.length ? `\n\n等待环：\n${freezeLink.cycles.map(cycle => `- ${cycle.join(' → ')}`).join('\n')}` : '') +
+      (freezeLink.resources.length ? `\n\n整机资源：\n${freezeLink.resources.map(r => `- ${r.kind} ${r.value}${r.unit} · ${r.state} · L${r.line}`).join('\n')}` : '') +
+      `\n\n采样 ${freezeLink.sampleCount} 份，热点 ${freezeLink.hotspotCount} 项` +
+      (freezeLink.missing.length ? `\n\n缺口：\n${freezeLink.missing.map(m => `- ${m}`).join('\n')}` : '') : '') +
+    `\n\n# 错误码定位（资料匹配，不证明根因）\n\n` +
+    (errorCodeChains.length ? errorCodeChains.map(chain => `## ${chain.code}\n\n` +
+      chain.modules.map(m => `- ${m.module} · ${m.heading}\n  来源：${m.source}:L${m.startLine}-L${m.endLine} · ${m.sourceHash}` +
+        (m.cause ? `\n  原因：${m.cause}` : '') + `\n  需核对：${m.requiredEvidence.join('；') || '—'}` +
+        (m.exclusions.length ? `\n  排除：${m.exclusions.join('；')}` : '')).join('\n')).join('\n\n') :
+      '未匹配到可归组的错误码资料。') +
     `\n\n# 上下文关联\n\n状态：${data.association.status}\n\n${associationMissing.join('\n')}` +
-    `\n\n# 缺失与限制\n\n${run.missing.join('\n')}\n\nNative 信号只确定故障类别；原始业务责任仍需现场证据。当前未执行 SourceMap 反解；BuildId 仅按显式清单核对，不从日志或文件名推断关联。`;
+    `\n\n# 缺失与限制\n\n${run.missing.join('\n')}\n\nNative 信号只确定故障类别；原始业务责任仍需现场证据。` +
+    (symbols ? (symbols.status === 'completed'
+      ? '已按显式清单执行 SourceMap 反解；源码位置不等于业务根因。'
+      : '符号还原未完成，缺口见上；未使用猜测位置。') : '未提供映射，未执行 SourceMap 反解。') +
+    'BuildId 仅按显式清单核对，不从日志或文件名推断关联。';
   data.html = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>QualLens Crash</title><style>body{font:15px/1.6 system-ui;margin:40px;max-width:1000px}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><pre>${escapeHtml(data.markdown)}</pre></html>`;
   return run;
 }

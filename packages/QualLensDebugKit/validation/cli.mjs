@@ -71,7 +71,7 @@ test('CLI help, validation and offline documents do not require a HarmonyOS proj
     const testRun = await env.command(['test', 'run', '--module', 'entry', '--format', 'json']);
     assert.equal(testRun.code, 2); assert.equal(testRun.value.code, 'REQUIRES_APPROVAL');
     const version = await env.command(['--version', '--format', 'json']);
-    assert.equal(version.value.data.version, '0.2.2');
+    assert.equal(version.value.data.version, '0.2.3');
     const project = await env.command(['project', '--project', env.root, '--format', 'json']);
     assert.equal(project.code, 1); assert.equal(project.value.code, 'PROJECT_NOT_FOUND');
     const compact = await env.command(['diagnose', '--compact', '--project', env.root, '--format', 'json']);
@@ -610,6 +610,10 @@ test('CI gate writes SARIF and JUnit inside the project and blocks high findings
     const passed = await env.command(['ci', '--project', clean, '--format', 'json']);
     assert.equal(passed.code, 0, JSON.stringify(passed.value));
     assert.equal(passed.value.data.gate, true);
+    assert.equal(passed.value.data.gatePolicy, 'high');
+    const invalidGate = await env.command(['ci', '--project', clean, '--gate', 'low', '--format', 'json']);
+    assert.equal(invalidGate.code, 1);
+    assert.equal(invalidGate.value.code, 'CLI_ARGUMENT');
     const output = path.join(clean, '.quallens/ci');
     for (const name of ['scan.json', 'scan.md', 'scan.sarif', 'quallens.junit.xml'])
       assert.ok(await fs.stat(path.join(output, name)), name);
@@ -628,6 +632,7 @@ test('CI gate writes SARIF and JUnit inside the project and blocks high findings
     assert.equal(failed.code, 1, JSON.stringify(failed.value));
     assert.equal(failed.value.code, 'QUALITY_GATE');
     assert.equal(failed.value.data.gate, false);
+    assert.equal(failed.value.data.gatePolicy, 'high');
     assert.ok(failed.value.data.high >= 1, JSON.stringify(failed.value));
     assert.match(await fs.readFile(path.join(bad, '.quallens/ci/quallens.junit.xml'), 'utf8'), /failures="1"/);
 

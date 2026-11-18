@@ -3,6 +3,7 @@ import type { AstNode } from './parser.js';
 import { type QualityInputFile } from './quality-inputs.js';
 import type { ModuleScope } from './module-scope.js';
 import { qualityRuleSource } from './quality-rule-sources.js';
+import { qualityRuleSeverity } from './quality-rule-severity.js';
 
 export type QualityDimensionId = 'arkts-contract' | 'nesting' | 'state-granularity' | 'common-attributes' | 'page-performance' |
   'component-spec' | 'concurrency' | 'api-deprecation' | 'dependencies' | 'ohpm-size' | 'localization' | 'color-modes';
@@ -77,7 +78,7 @@ export class QualityAnalysis {
     if (!this.capacity(id)) return;
     const source = qualityRuleSource(ruleId);
     const f: Finding = { id: stableHash([ruleId, snapshot.file, range.start, range.end, message]).slice(0, 24),
-      ruleId, category, severity: 'medium', confidence, file: snapshot.file, range, ...this.position(snapshot, range.start),
+      ruleId, category, severity: qualityRuleSeverity(ruleId), confidence, file: snapshot.file, range, ...this.position(snapshot, range.start),
       message, messageEn, suggestion, suggestionEn, applicableVersions, evidence: [`source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`],
       fixCapability: 'manual', status: 'open', ...(source ? { ruleSource: source } : {}) };
     this.run.findings.push(f);

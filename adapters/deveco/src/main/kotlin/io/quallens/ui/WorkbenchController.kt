@@ -21,6 +21,7 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vcs.changes.ChangeListManager
 import com.intellij.openapi.ide.CopyPasteManager
 import io.quallens.bridge.Protocol
+import io.quallens.quickfix.QuickFixUi
 import io.quallens.service.*
 import java.awt.datatransfer.StringSelection
 import java.nio.file.Path
@@ -66,6 +67,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         { task, run -> !disposed && state.selectedTask === task && state.report === run }, ::showError) { input ->
         launch { service.runTask("Crash 源码关联", "crash", input) }
     }
+    private val ruleSources = RuleSourceController(service, panel, ::showError)
     private var kitContextTask: QualityTask? = null
     private var diagnosticsDialog: DiagnosticsDialog? = null
     private var cliNoticeDismissed = false
@@ -272,7 +274,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     }
     /** 页面、重试与终态处理共用同一类型映射，避免三处漂移。 */
     private fun taskKind(task: QualityTask?): String? = when (task?.type) {
-        "scan", "governance" -> "check"
+        "scan" -> "check"
         "crash" -> "fault"
         "appgallery" -> "appgallery"
         "design-review" -> "design-review"
@@ -886,12 +888,14 @@ class WorkbenchController(private val project: Project) : Disposable {
             "changed" -> {
                 val files = changedFiles()
                 require(files.isNotEmpty()) { "没有检测到未提交的 ArkTS / TS 变更" }
-                launch("check") {
-                    service.runTask(WorkbenchText.text("变更影响", "Change impact"), "governance", JsonObject().apply {
-                        addProperty("operation", "impact")
-                        add("changedFiles", JsonArray().apply { files.forEach { add(it) } })
-                    })
-                }
+                val root = Path.of(project.basePath ?: error("工程路径不可用"))
+                val targets = files.filter { it.endsWith(".ets") || it.endsWith(".ts") }.mapNotNull { relative ->
+                    runCatching {
+                        LocalFileSystem.getInstance().findFileByNioFile(QualityInputFiles.guarded(root, relative))
+                    }.getOrNull()
+                }.distinctBy { it.path }
+                require(targets.isNotEmpty()) { "变更文件中没有可检查的 ArkTS / TS 文件" }
+                launch("check") { service.scanFiles(targets, false) }
             }
             else -> launch("check") { service.scanProject() }
         }
@@ -903,6 +907,47 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun openFinding(row: FindingRow) {
         panel.showFinding(row, state.selectedTask)
         panel.showPage("check-detail")
+    }
+    /** 打开已有工具页并选中目标操作；不新增采集通道。 */
+    fun openTool(toolId: String) = safe {
+        panel.showPage("runtime-tools")
+        panel.runtimeTools.select(toolId)
+        refresh()
+    }
+    /** 读取规则依据原文；只读内置知识快照，不联网、不执行脚本。 */
+    fun openFindingSource(row: FindingRow) = safe { ruleSources.open(row.finding) }
+    /** 结果页直接走同一套安全修复：预览、写入、撤销与重跑验证。 */
+    fun applyFindingFix(row: FindingRow) = safe {
+        val run = state.report ?: error("请选择当前检查报告")
+        require(state.selectedTask?.archived != true) { "归档结果不能应用修复，请重新检查" }
+        require(reportEligible(run)) { "报告已过期，请重新检查后再修复" }
+        ApplicationManager.getApplication().executeOnPooledThread {
+            val candidate = runCatching {
+                val root = Path.of(project.basePath ?: error("工程路径不可用"))
+                val relative = row.finding.get("file").asString
+                val target = QualityInputFiles.guarded(root, relative)
+                val file = LocalFileSystem.getInstance().findFileByNioFile(target) ?: error("源文件不可用")
+                ReadAction.compute<QuickFixCandidate?, RuntimeException> {
+                    QuickFixService.get(project).candidate(file, row.finding)
+                } ?: error("源码已变化或该问题不支持安全修复，请重新检查")
+            }
+            ApplicationManager.getApplication().invokeLater {
+                if (disposed) return@invokeLater
+                candidate.onSuccess { QuickFixUi.previewAndApply(project, it) }
+                    .onFailure { showError(it.message ?: "无法应用修复") }
+            }
+        }
+    }
+    /** 变更影响面独立执行；不把影响图混进发现列表。 */
+    fun openImpact() = safe {
+        val files = changedFiles()
+        require(files.isNotEmpty()) { "没有检测到未提交的 ArkTS / TS 变更" }
+        launch {
+            service.runTask(WorkbenchText.text("变更影响", "Change impact"), "governance", JsonObject().apply {
+                addProperty("operation", "impact")
+                add("changedFiles", JsonArray().apply { files.forEach { add(it) } })
+            })
+        }
     }
     /** 完整报告保留 Evidence、审批、阅读版与技术详情，供高级核对。 */
     fun showFullReport() {
@@ -1399,6 +1444,80 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun associateCrashSource() = safe {
         crashSources.associate(state.selectedTask ?: error("请选择当前 Crash 报告"), state.report ?: error("请选择当前 Crash 报告"))
     }
+    /** 直接跳到报告给出的崩溃帧，不再弹帧选择框。 */
+    fun crashFrame(index: Int) = safe {
+        val task = state.selectedTask ?: error("请选择当前 Crash 报告")
+        val run = state.report ?: error("请选择当前 Crash 报告")
+        crashSources.openAt(task, run, index)
+    }
+    fun crashOpenPosition(file: String, line: Int, column: Int) = safe {
+        val task = state.selectedTask ?: error("请选择当前 Crash 报告")
+        val run = state.report ?: error("请选择当前 Crash 报告")
+        crashSources.openPosition(task, run, file, line, column)
+    }
+    /** 按故障类别选择内置技能，把已产出的日志事实与证据交给 Agent 复核。 */
+    fun reviewFaultWithSkill() = safe {
+        require(service.uiState().aiAssist) { "请先在设置中开启 AI 辅助" }
+        val options = QualLensPreferences.get(project).state
+        require(options.activeModel() != null) { "请先在完整设置中配置模型" }
+        val run = state.report ?: error("请选择当前 Crash 报告")
+        val data = run.getAsJsonObject("data")
+        val facts = data?.getAsJsonObject("facts")
+        val skill = when (facts?.get("family")?.asString) {
+            "js" -> "hmos-jscrash-analysis"
+            "native" -> "hmos-cppcrash-analysis"
+            "freeze" -> "hmos-appfreeze-analysis"
+            else -> "hmos-apifault-analysis"
+        }
+        val frames = facts?.getAsJsonArray("frames")?.mapNotNull { it as? JsonObject }
+            ?.take(5)?.map { it.get("raw")?.asString.orEmpty() }.orEmpty()
+        val candidates = data?.getAsJsonArray("candidates")?.mapNotNull { it as? JsonObject }.orEmpty()
+        val evidence = run.getAsJsonArray("evidence")?.mapNotNull { it as? JsonObject }
+            ?.map { it.get("id")?.asString.orEmpty() }?.filter { it.isNotBlank() }.orEmpty()
+        val missing = run.getAsJsonArray("missing")?.map { it.asString }.orEmpty()
+        val prompt = buildString {
+            append("/skill:").append(skill).append("\n")
+            append(WorkbenchText.text("请按该技能的定位流程复核下面的故障，只使用提供的日志事实与证据，不要补造源码、输入值或业务根因；结论需区分日志直接机制与待核对项。",
+                "Review this fault with the skill's workflow using only the supplied facts and evidence. Do not invent source, inputs or root causes; separate direct mechanisms from items still to verify."))
+            append("\n\n").append(WorkbenchText.text("类型", "Family")).append(": ").append(facts?.get("family")?.asString ?: "unknown")
+            facts?.get("errorName")?.asString?.let { append("\n").append(WorkbenchText.text("错误", "Error")).append(": ").append(it) }
+            facts?.get("message")?.asString?.let { append("\n").append(WorkbenchText.text("消息", "Message")).append(": ").append(it.take(2000)) }
+            facts?.get("signal")?.asString?.let { append("\n").append(WorkbenchText.text("信号", "Signal")).append(": ").append(it) }
+            facts?.get("signalCode")?.asString?.let { append("\n").append(WorkbenchText.text("子类", "Signal code")).append(": ").append(it) }
+            if (frames.isNotEmpty()) append("\n").append(WorkbenchText.text("栈帧", "Frames")).append(":\n").append(frames.joinToString("\n") { "- $it" })
+            if (candidates.isNotEmpty()) append("\n\n").append(WorkbenchText.text("规则候选", "Rule candidates")).append(":\n").append(
+                candidates.joinToString("\n") { candidate ->
+                    val pattern = candidate.getAsJsonObject("pattern")
+                    "- ${pattern?.get("id")?.asString} · ${pattern?.get("name")?.asString} · " +
+                        WorkbenchText.text("证据", "evidence") + " " + candidate.getAsJsonArray("evidenceIds")?.joinToString(",") { it.asString }
+                })
+            if (evidence.isNotEmpty()) append("\n\n").append(WorkbenchText.text("可用证据 ID", "Evidence IDs")).append(": ").append(evidence.take(24).joinToString(", "))
+            if (missing.isNotEmpty()) append("\n\n").append(WorkbenchText.text("已知缺口", "Known gaps")).append(": ").append(missing.joinToString("；"))
+        }
+        launch {
+            service.runTask(WorkbenchText.text("技能复核", "Skill review"), "agent", JsonObject().apply {
+                addProperty("prompt", prompt)
+                add("history", JsonArray())
+                add("snapshots", JsonArray())
+            })
+        }
+    }
+    /** 选择工程内映射后重跑同一份日志；构建身份由 Core 重新核对。 */
+    fun crashSymbols() = safe {
+        val task = state.selectedTask ?: error("请选择当前 Crash 报告")
+        val run = state.report ?: error("请选择当前 Crash 报告")
+        require(!task.archived) { "归档报告不能重新分析" }
+        val input = task.crashInput?.deepCopy() ?: error("历史任务缺少导入原件，请重新导入")
+        val identity = run.getAsJsonObject("data")?.getAsJsonObject("importIdentity") ?: error("请重新分析以取得日志身份")
+        val selection = SymbolPicker.choose(panel, project.basePath ?: error("工程路径不可用")) ?: return@safe
+        input.addProperty("expectedImportHash", identity.get("contentHash").asString)
+        input.add("symbols", JsonObject().apply {
+            addProperty("map", selection.map)
+            selection.identity?.let { addProperty("identity", it) }
+            selection.nameCache?.let { addProperty("nameCache", it) }
+        })
+        launch { service.runTask(WorkbenchText.text("Crash 符号还原", "Symbolize crash"), "crash", input) }
+    }
     fun exportReport() = safe {
         val run = state.report ?: state.selectedTask?.let { task ->
             task.runtimeResult?.let { response ->
@@ -1471,7 +1590,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     /** 文档页导出静态站点、机器清单与 Markdown，三者来自同一份文档报告。 */
     fun exportDocuments(run: JsonObject) = safe { exporter.exportDocuments(run) }
     private fun exportBundle() {
-        val chooser = JFileChooser().apply { selectedFile = java.io.File("quallens-quality-0.2.2.zip") }
+        val chooser = JFileChooser().apply { selectedFile = java.io.File("quallens-quality-0.2.3.zip") }
         if (chooser.showSaveDialog(panel) != JFileChooser.APPROVE_OPTION) return
         val target = chooser.selectedFile.toPath()
         ProgressManager.getInstance().run(object : Task.Backgroundable(project,
@@ -1585,7 +1704,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         val report = state.report
         if (report == null) {
             when (state.selectedTask?.type) {
-                "scan", "governance" -> panel.updateCheckReport(state.selectedTask, null)
+                "scan" -> panel.updateCheckReport(state.selectedTask, null)
                 "appgallery" -> panel.appGalleryResult.setReport(state.selectedTask, null)
                 "crash" -> panel.updateFaultReport(state.selectedTask, null, faultWarnings[state.selectedTask].orEmpty())
                 "docs" -> panel.updateDocsReport(state.selectedTask, null)
@@ -1604,7 +1723,7 @@ class WorkbenchController(private val project: Project) : Disposable {
                     panel.result.setReport(view)
                     panel.docs.setReport(task, view)
                     when (report.get("taskType")?.asString) {
-                        "scan", "governance" -> panel.updateCheckReport(task, view)
+                        "scan" -> panel.updateCheckReport(task, view)
                         "crash" -> panel.updateFaultReport(task, view, faultWarnings[task].orEmpty())
                         "docs" -> panel.updateDocsReport(task, view)
                         "appgallery" -> panel.appGalleryResult.setReport(task, view)

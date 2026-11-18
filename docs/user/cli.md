@@ -1,6 +1,6 @@
 # QualLens CLI 使用指南
 
-适用于 QualLens 0.2.2。
+适用于 QualLens 0.2.3。
 
 ## 目录
 
@@ -28,7 +28,7 @@
 在发行文件所在目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.2.2.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.2.3.tgz
 quallens --version
 quallens --help
 ```
@@ -113,6 +113,14 @@ quallens ci --project "/path/to/project" --baseline
 - 条目到期后自动失效，对应问题重新出现；`baseline write` 会修剪已消失的条目，并保留已有条目的理由与到期时间。
 - 基线绑定工程身份；复制或切换工程后需要重新生成。基线缺失、损坏或版本不符时命令明确失败，不会退化成全量发现。
 - 扫描状态为失败或取消时不能写成基线；不完整且没有任何发现时同样拒绝，避免把“没看到”当成“没有问题”。
+
+### 5.1.2 门禁级别
+
+```sh
+quallens ci --project "/path/to/project" --gate high+medium
+```
+
+默认 `--gate high` 只阻断高严重度发现（违反 ArkTS/容器契约或启动关键配置）。`--gate high+medium` 同时阻断性能与结构类风险；结果中的 `gatePolicy` 记录本次使用的级别。
 
 ### 5.2 修复预览与应用
 

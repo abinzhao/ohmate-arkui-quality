@@ -1,6 +1,6 @@
 # QualLens
 
-![version](https://img.shields.io/badge/version-0.2.2-2f6feb)
+![version](https://img.shields.io/badge/version-0.2.3-2f6feb)
 ![license](https://img.shields.io/badge/license-Apache--2.0-2f6feb)
 ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
 ![node](https://img.shields.io/badge/node-%E2%89%A5%2022-3c873a)
@@ -15,7 +15,7 @@ Three products ship independently: a **DevEco Studio workbench**, the **`quallen
 
 ![QualLens workbench home](docs/evidence/host/light-1.0-460-home.png)
 
-*Screenshot: the QualLens workbench inside DevEco Studio 261 (0.2.2).*
+*Screenshot: the QualLens workbench inside DevEco Studio 261 (0.2.3).*
 
 ## What it is for
 
@@ -29,26 +29,26 @@ QualLens adds that continuity instead of replacing the IDE:
 | Commit and build | Hvigor quality tasks, SARIF/JUnit, ReleaseGuard | Deterministic results and gates that fit CI |
 | In-app | Debug Kit HAR | Flags, Mock, network, logs, component tree, and runtime evidence |
 
-## The three products
+## The four products
 
 | Product | When to use it | Entry point |
 |---|---|---|
 | IDE plugin | Check, diagnose, read docs, review design, and pre-check AppGallery inside DevEco Studio | **QualLens** tool window |
 | CLI | Terminals, scripts, CI, and external agents | `quallens` |
 | Debug Kit HAR | Real requests, logs, and performance while the app runs | Initialized in debug builds |
-| DSH plugin (optional) | Structured tools and skills inside DeepSeek Harness | Install the TGZ from the plugin page |
+| DSH plugin | Structured tools and skills inside DeepSeek Harness | Install the TGZ from the plugin page |
 
 ## Quick start
 
 The CLI requires Node.js 22+. From the release directory:
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.2.2.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.2.3.tgz
 quallens environment check
 quallens scan --project "/path/to/harmony-project"
 ```
 
-The IDE plugin targets DevEco Studio 261.\*: open **Settings → Plugins → Install Plugin from Disk**, select `quallens-deveco-plugin-0.2.2.zip`, restart, then open a HarmonyOS project to find the **QualLens** workbench. Start with **Set up environment** on the home page.
+The IDE plugin targets DevEco Studio 261.\*: open **Settings → Plugins → Install Plugin from Disk**, select `quallens-deveco-plugin-0.2.3.zip`, restart, then open a HarmonyOS project to find the **QualLens** workbench. Start with **Set up environment** on the home page.
 
 Debug Kit is added to a consumer project's debug build and removed from production builds at build time. Verify the release files before installing:
 
@@ -106,18 +106,8 @@ Static risks, Heap growth, and frame timings cannot prove a business root cause 
 | [Design principles](docs/design.md) · [Architecture](docs/architecture.md) | Trade-offs, boundaries, module duties, and data flow |
 | [Capability matrix](docs/acceptance/STATUS.md) | Logic, host, device, and independent evaluation status per capability |
 | [Roadmap](docs/roadmap.md) | Direction, work in progress, and explicit non-goals |
-| [Release notes](docs/legal/RELEASE-NOTES.md) · [Changelog](CHANGELOG.md) | Version contents and known limitations |
+| [Release notes](docs/legal/RELEASE-NOTES.md) · [Changelog](CHANGELOG.md) | Version contents and changes |
 | [Performance and stability](docs/performance.md) | Benchmark protocol and measurements |
-
-## Known limitations
-
-- Independent human evaluation by non-authors is not complete; the capability matrix stays `incomplete`.
-- HarmonyOS 6.0.0 (API20) runtime evidence is still missing; current devices and emulators run API26.
-- Windows code paths are implemented but lack hardware validation.
-- Attributable power readings and FD allocation stacks are not available yet.
-- Design review, UI previews, and poster previews are not evidence of device acceptance, screen-reader support, contrast, or store approval.
-
-See the [capability matrix](docs/acceptance/STATUS.md) for full status and evidence scope.
 
 ## Contributing
 

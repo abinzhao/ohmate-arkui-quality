@@ -248,6 +248,9 @@ test('freeze facts produce a deterministic candidate and optional model diagnosi
   const rule = await crash({ projectRoot: '.', text });
   assert.equal(rule.data.facts.family, 'freeze');
   assert.equal(rule.data.top1?.pattern.id, 'FREEZE-THREAD-BLOCK');
+  assert.ok(rule.data.freezeLink, 'freeze linkage is attached to the crash report');
+  assert.ok(Array.isArray(rule.data.freezeLink.waitChain));
+  assert.ok(rule.data.freezeLink.missing.every(message => typeof message === 'string'));
   const modeled = await crash({ projectRoot: '.', text, modelTransport: { identity: { endpoint: 'fixture', model: 'fixture' },
     async complete(messages) {
       const candidate = JSON.parse(messages[1].content).candidates[0];

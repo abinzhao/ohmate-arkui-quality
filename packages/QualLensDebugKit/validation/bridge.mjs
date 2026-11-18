@@ -18,9 +18,10 @@ test('real stdio Bridge2 shares config revisions and rejects forged operations',
     const entry = path.join(temp, 'bridge.mjs');
     await build({ entryPoints: ['packages/core-bridge/src/main.ts'], outfile: entry, bundle: true, platform: 'node', format: 'esm',
       target: 'node22', banner: { js: 'import { createRequire as __require } from "node:module"; const require = __require(import.meta.url);' } });
-    const sourceText = '# Workbench\nArkTS knowledge fixture.';
+    const sourceText = '# Workbench\nArkTS knowledge fixture.', skillText = '# Skill fixture\nArkTS grammar rules.';
     await fs.writeFile(path.join(temp, 'knowledge.json.gz'), gzipSync(JSON.stringify({ schemaVersion: '1.0', sources: [
-      { paths: ['development.md'], hash: contentHash(sourceText), kind: 'markdown', text: sourceText }
+      { paths: ['development.md'], hash: contentHash(sourceText), kind: 'markdown', text: sourceText },
+      { paths: ['arkts-grammar-standards/SKILL.md'], hash: contentHash(skillText), kind: 'skill-guidance', text: skillText }
     ] })));
     child = spawn(process.execPath, [entry], { cwd: temp, stdio: ['pipe', 'pipe', 'pipe'],
       env: { ...process.env, QUALLENS_MEMORY_EXTRACTION: 'off' } });
@@ -66,7 +67,7 @@ test('real stdio Bridge2 shares config revisions and rejects forged operations',
     const read = await send('read', { operation: 'config.read' });
     assert.equal(read.messageType, 'result');
     const catalog = await send('knowledge-catalog', { operation: 'knowledge.catalog' });
-    assert.equal(catalog.payload.total, 1);
+    assert.equal(catalog.payload.total, 2);
     const rules = await send('knowledge-rules', { operation: 'knowledge.rules', offset: 0, limit: 5 });
     assert.equal(rules.messageType, 'result');
     assert.equal(rules.payload.total, faultRuleLibrary().counts.total);
@@ -79,6 +80,14 @@ test('real stdio Bridge2 shares config revisions and rejects forged operations',
     assert.equal(original.payload.text, sourceText);
     const fakeHash = await send('knowledge-stale', { operation: 'knowledge.read', id: document.id, sourceHash: contentHash('wrong') });
     assert.equal(fakeHash.error.code, 'KNOWLEDGE_STALE');
+    const skillRead = await send('skill-read', { operation: 'skill.read', skillId: 'arkts-grammar-standards', path: 'SKILL.md', startLine: 1, endLine: 3 });
+    assert.equal(skillRead.messageType, 'result', JSON.stringify(skillRead.error));
+    assert.ok(skillRead.payload.text.includes('Skill fixture'));
+    assert.equal(skillRead.payload.totalLines, 2);
+    const skillTraversal = await send('skill-path', { operation: 'skill.read', skillId: 'arkts-grammar-standards', path: '../secret' });
+    assert.equal(skillTraversal.error.code, 'RUNTIME_ARGUMENT');
+    const skillUnknown = await send('skill-unknown', { operation: 'skill.read', skillId: 'not-a-skill', path: 'SKILL.md' });
+    assert.equal(skillUnknown.error.code, 'SKILL_NOT_FOUND');
     const evolution = await send('evolution-list', { operation: 'evolution.list' });
     assert.equal(evolution.messageType, 'result');
     assert.equal(evolution.payload.enabled, false);

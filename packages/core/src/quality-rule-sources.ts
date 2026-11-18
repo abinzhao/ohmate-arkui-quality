@@ -70,6 +70,7 @@ const sources: Record<string, QualityRuleSource> = {
   'MIGRATION-V1-APP-STATE': { skill: 'hmos-arkui-statemgt-migration', path: 'SKILL.md', section: 'V1 to V2 mapping', hash: 'f22580d0e98acf24ca94be5bd925b9af9b4beeb7064279396e80bc62fc616a90' },
   'MIGRATION-V1-RENDER': { skill: 'hmos-arkui-statemgt-migration', path: 'SKILL.md', section: 'V1 to V2 mapping', hash: 'f22580d0e98acf24ca94be5bd925b9af9b4beeb7064279396e80bc62fc616a90' },
   'MIGRATION-MIXED-V1-V2': { skill: 'hmos-arkui-statemgt-migration', path: 'SKILL.md', section: 'V1 to V2 mapping', hash: 'f22580d0e98acf24ca94be5bd925b9af9b4beeb7064279396e80bc62fc616a90' },
+  'ARCH-APPSTORAGE-SPREAD': { skill: 'hmos-arkui-mvvm-pattern', path: 'SKILL.md', section: '状态归属 / 跨页面共享状态收敛', hash: '5d0c74a8074563181f40ffe9de93717e196c9797ab173653ba7c9e74c76063a8' },
   'ARCH-VIEW-IO': { skill: 'hmos-arkui-mvvm-pattern', path: 'SKILL.md', section: 'MVVM layering / view must not access model', hash: '5d0c74a8074563181f40ffe9de93717e196c9797ab173653ba7c9e74c76063a8' },
   'ARCH-APP-STORAGE': { skill: 'hmos-arkui-mvvm-pattern', path: 'SKILL.md', section: 'MVVM layering / view must not access model', hash: '5d0c74a8074563181f40ffe9de93717e196c9797ab173653ba7c9e74c76063a8' },
   'ARCH-LAYER-MISSING': { skill: 'hmos-arkui-mvvm-pattern', path: 'SKILL.md', section: 'MVVM layering / view must not access model', hash: '5d0c74a8074563181f40ffe9de93717e196c9797ab173653ba7c9e74c76063a8' },

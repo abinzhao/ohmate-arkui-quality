@@ -181,6 +181,10 @@ else {
         if (typeof payload.threadId !== 'string' || Object.keys(payload).some(key => !['operation', 'threadId'].includes(key)))
           throw Error('RUNTIME_ARGUMENT');
         finish(task, { payload: { recovery: await runtime.recover(payload.threadId) } });
+      } else if (payload.operation === 'skill.read') {
+        if (Object.keys(payload).some(key => !['operation', 'skillId', 'path', 'startLine', 'endLine'].includes(key)))
+          throw Error('RUNTIME_ARGUMENT');
+        finish(task, { payload: await workbench.skillRead(payload) });
       } else if (typeof payload.operation === 'string' && /^knowledge\./.test(payload.operation)) {
         finish(task, { payload: await workbench.read(payload) });
       } else if (payload.operation === 'quality.trend') {

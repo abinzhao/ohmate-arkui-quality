@@ -3,6 +3,7 @@ export { ScanCache, SCAN_CACHE_MAX_BYTES, SCAN_CACHE_MAX_ENTRIES, type CachedFil
 export { planScanBatches, mergeScanRuns, scanBatched, type ScanBatchLimits, type ScanBatchMeta } from './scan-batch.js';
 export { verifyFix, fixPlanHash, type FixVerificationInput, type FixVerificationReceipt, type FindingRef } from './fix-verification.js';
 export { qualityRuleSource, qualityRuleSources, type QualityRuleSource } from './quality-rule-sources.js';
+export { qualityRuleSeverity, type QualityRuleSeverity } from './quality-rule-severity.js';
 export { projectContext, discoverFiles, withinRoot, type ProjectContext } from './context.js';
 export { resolveQualityScope, selectModulePaths, type ModuleScope, type ModuleScopeModule, type ModuleScopeMode,
   type ModuleScopeOptions, type ExcludedModule, type UnresolvedDependency, type ModuleDependencyEdge } from './module-scope.js';
@@ -72,10 +73,11 @@ export { studioRoots, firstStudioRoot, executableSuffix } from './studio.js';
 export { qualityTaskContext } from './quality-task-input.js';
 export { readZipEntries } from './crash-import.js';
 export { crash, importCrash, PATTERNS, matchPatterns, validateLocalEndpoint, crashModelSchema,
-  type CrashData, type CrashFacts, type CrashInput, type CrashModelTransport } from './crash.js';
+  type CrashData, type CrashFacts, type CrashInput, type CrashModelTransport,
+  type CrashSymbolsInput, type CrashSymbolsResult, type ErrorCodeChain, type FreezeLink } from './crash.js';
 export { verifyBuildIdentity, type BuildIdentityManifest, type BuildIdentityResult } from './build-identity.js';
 
-export { qualityGate, qualityJunit } from './quality-gate.js';
+export { qualityGate, qualityJunit, type QualityGatePolicy } from './quality-gate.js';
 
 export { trendReport, TREND_LIMIT_MAX, TREND_BOUNDARY, type TrendReport, type TrendRule } from './trend.js';
 

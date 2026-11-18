@@ -282,9 +282,21 @@ export async function packageDistribution(root, offlineArchives) {
     const harName = `quallens-debug-kit-${version}.har`;
     await fs.copyFile(path.join(root, 'build/node/quallens-debug-kit.har'), path.join(stage, harName));
     const cliName = await packageCli(root, stage, version);
+    const dshName = `quallens-dsh-plugin-${version}.tgz`;
+    const dshSource = path.join(root, 'dist/dsh', dshName);
+    await ordinaryPath(root, `dist/dsh/${dshName}`);
+    const dshEntries = execFileSync('tar', ['-tzf', dshSource], { encoding: 'utf8' }).trim().split('\n');
+    for (const required of ['package/package.json', 'package/cordis.patch.yml', 'package/lib/index.js',
+      'package/lib/client.js', 'package/runtime/quallens.mjs', 'package/runtime/manifest.json',
+      'package/skills/quallens-harmonyos/SKILL.md'])
+      if (!dshEntries.includes(required)) throw Error(`DIST_DSH_FILES: ${required}`);
+    const dshPackage = JSON.parse(execFileSync('tar', ['-xOzf', dshSource, 'package/package.json'],
+      { maxBuffer: 65536 }).toString());
+    if (dshPackage.name !== '@quallens/dsh-plugin' || dshPackage.version !== version) throw Error('DIST_DSH_IDENTITY');
+    await fs.copyFile(dshSource, path.join(stage, dshName));
     const offlineName = offlineArchives ? await packageEnvironment(root, stage, version, offlineArchives) : undefined;
     const checksums = {};
-    for (const name of [pluginName, harName, cliName, ...(offlineName ? [offlineName] : [])]) {
+    for (const name of [pluginName, harName, cliName, dshName, ...(offlineName ? [offlineName] : [])]) {
       const bytes = await fs.readFile(path.join(stage, name));
       checksums[name] = { sha256: hash(bytes), bytes: bytes.length };
     }

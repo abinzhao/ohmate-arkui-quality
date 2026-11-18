@@ -205,6 +205,9 @@ test('Crash model receives issue references separately from current fault facts'
     } }
   }, index);
   assert.equal(observed.referenceKnowledge.issues[0].code, '2501000');
+  assert.equal(run.data.errorCodeChains[0].code, '2501000');
+  assert.equal(run.data.errorCodeChains[0].modules[0].module, 'sample');
+  assert.ok(run.data.errorCodeChains[0].modules[0].requiredEvidence.length);
   assert.ok(observed.evidenceIds.every(id => id.startsWith('fact:')));
   assert.ok(run.data.problemReferences.length);
   assert.equal(run.environment.referenceKnowledgeHash, index.identity);

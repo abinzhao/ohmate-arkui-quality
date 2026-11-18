@@ -35,14 +35,17 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     val assetsResult = AssetsResultPanel(controller::exportAssets, ::back, controller.projectPath)
     val checkRunning = RunProgressPanel("check", controller::stopCurrent, ::back)
     val checkResult = CheckResultPanel(controller::openFinding, controller::exportReport, controller::recheck, ::back,
-        controller::showFullReport)
+        controller::showFullReport, controller::openImpact)
     val checkDetail = FindingDetailPanel(::back, controller::navigateFinding, controller::copyFinding,
-        controller::addFindingContext, controller::explainFinding)
+        controller::addFindingContext, controller::explainFinding, controller::openFindingSource,
+        controller::applyFindingFix)
     val faultForm = FaultFormPanel(controller::chooseFaultFile, controller::startFault, ::back, controller::faultSelected,
         { value -> controller.updateSetting("aiAssist", value) })
     val faultRunning = RunProgressPanel("fault", controller::stopCurrent, ::back)
     val faultResult = FaultResultPanel(controller::openHarHint, controller::crashSource, controller::exportReport,
-        controller::supplementFault, ::back, controller::showFullReport, controller::retryFault)
+        controller::supplementFault, ::back, controller::showFullReport, controller::retryFault, controller::crashFrame,
+        controller::crashOpenPosition, controller::crashSymbols, controller::showModelSettings, controller::deviceLogs,
+        controller::openTool, controller::reviewFaultWithSkill)
     val docs = DocsPanel(controller::startDocs, controller::exportDocuments, controller::previewComponentFromReport,
         controller::previewDocument, controller::copyText) { updateTitle(controller.state.selectedTask) }
     val docsRunning = RunProgressPanel("docs", controller::stopCurrent, ::back)

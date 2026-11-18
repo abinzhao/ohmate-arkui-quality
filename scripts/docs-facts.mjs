@@ -108,7 +108,7 @@ const claims = [
     pattern: /API ?20[^\n]{0,40}(未完成|仍缺|未验证|尚未)/,
     hint: 'p3-device-api20 已验证 API20 运行，请同步文档结论' },
   { when: evidenceStatus.get('p3-device-api20') === 'verified', files: ['docs/legal/RELEASE-NOTES.md'],
-    section: ['## 0.2.2', '## 0.2.0'],
+    section: ['## 0.2.3', '## 0.2.2', '## 0.2.0'],
     pattern: /API ?20[^\n]{0,40}(未完成|仍缺|未验证|尚未)/,
     hint: '当前发行说明的 API20 结论已过期' },
   { when: evidenceStatus.get('p1-host') === 'verified', files: ['docs/performance.md'],

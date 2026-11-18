@@ -9,7 +9,7 @@ export * from './task.js';
 export * from './baseline.js';
 
 export const SCHEMA_VERSION = '1.1';
-export const CORE_VERSION = '0.2.2';
+export const CORE_VERSION = '0.2.3';
 export type RunStatus = 'queued' | 'running' | 'completed' | 'incomplete' | 'failed' | 'cancelled';
 export type TaskType = 'scan' | 'context' | 'docs' | 'crash' | 'integration' | 'build' | 'agent' | 'deep' | 'governance' | 'appgallery' | 'design-review' | 'assets';
 export interface TextSnapshot { file: string; text: string; revision: string; contentHash: string }

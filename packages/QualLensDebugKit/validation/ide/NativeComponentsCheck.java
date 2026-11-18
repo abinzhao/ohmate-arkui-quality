@@ -935,7 +935,7 @@ public class NativeComponentsCheck {
                 var checkForm = new CheckFormPanel(scope -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
                 var checkRunning = new RunProgressPanel("check", () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
                 var checkResult = new CheckResultPanel(row -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
-                    () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+                    () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
                 var checkDetail = new FindingDetailPanel(() -> kotlin.Unit.INSTANCE,
                     row -> kotlin.Unit.INSTANCE, row -> kotlin.Unit.INSTANCE, row -> kotlin.Unit.INSTANCE);
                 var faultForm = new FaultFormPanel(() -> kotlin.Unit.INSTANCE, path -> kotlin.Unit.INSTANCE,
@@ -943,7 +943,9 @@ public class NativeComponentsCheck {
                 var faultRunning = new RunProgressPanel("fault", () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
                 var faultResult = new FaultResultPanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
                     () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
-                    () -> kotlin.Unit.INSTANCE);
+                    () -> kotlin.Unit.INSTANCE, index -> kotlin.Unit.INSTANCE, (file, line, column) -> kotlin.Unit.INSTANCE,
+                    () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
+                    toolId -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
                 var docsCatalog = new DocsPanel(() -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE,
                     (run, symbolId) -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE, text -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
                 var runtimePanel = new RuntimePanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
@@ -988,7 +990,16 @@ public class NativeComponentsCheck {
                 var crashRun = com.google.gson.JsonParser.parseString("{\"runId\":\"fixture-crash-1\",\"taskType\":\"crash\",\"status\":\"incomplete\"," +
                     "\"startedAt\":\"2026-11-06T10:15:00+08:00\",\"finishedAt\":\"2026-11-06T10:15:38+08:00\",\"inputHash\":\"hash\",\"environment\":{},\"scope\":[\"fault\"]," +
                     "\"missing\":[\"缺少 SourceMap\"],\"errors\":[],\"evidence\":[],\"findings\":[],\"data\":{" +
-                    "\"facts\":{\"family\":\"js\",\"errorName\":\"TypeError\",\"message\":\"Cannot read property length of undefined\",\"sessionId\":\"s1\",\"frames\":[]}," +
+                    "\"facts\":{\"family\":\"js\",\"errorName\":\"TypeError\",\"message\":\"Cannot read property length of undefined\",\"sessionId\":\"s1\"," +
+                    "\"frames\":[{\"raw\":\"at a (entry/src/main/ets/Page.ets:2:3)\",\"file\":\"entry/src/main/ets/Page.ets\",\"line\":2,\"column\":3}]}," +
+                    "\"symbols\":{\"status\":\"completed\",\"summary\":\"已还原 1/1 个栈帧\",\"identityBasis\":\"caller-manifest\",\"missing\":[]," +
+                    "\"frames\":[{\"raw\":\"at a (Page.ts:1:6)\",\"verified\":true,\"original\":{\"file\":\"entry/src/main/ets/Page.ets\",\"line\":2,\"column\":3}}]}," +
+                    "\"freezeLink\":{\"status\":\"completed\",\"summary\":\"主线程阻塞\",\"missing\":[]," +
+                    "\"waitChain\":[{\"from\":\"main\",\"to\":\"worker\",\"waitSeconds\":6,\"line\":12,\"kind\":\"lock\"}],\"cycles\":[]," +
+                    "\"resources\":[{\"kind\":\"cpu\",\"value\":91,\"unit\":\"%\",\"state\":\"abnormal\",\"line\":20}],\"sampleCount\":3,\"hotspotCount\":1}," +
+                    "\"errorCodeChains\":[{\"code\":\"2501000\",\"modules\":[{\"module\":\"sample\",\"heading\":\"Operation failed\"," +
+                    "\"source\":\"hmos-apifault-analysis/references/knowledge/sample/error_codes.json\",\"sourceHash\":\"h\",\"startLine\":1,\"endLine\":2," +
+                    "\"requiredEvidence\":[\"核对调用API与状态\"],\"exclusions\":[]}]}]," +
                     "\"candidates\":[{\"pattern\":{\"id\":\"p1\",\"name\":\"异步数据未就绪\",\"cause\":\"缓存尚未 hydrate\",\"fix\":\"补齐空态\"}," +
                     "\"confidence\":0.85,\"evidenceIds\":[\"fact:message\"]}],\"top1\":{\"pattern\":{\"id\":\"p1\",\"name\":\"异步数据未就绪\"}," +
                     "\"confidence\":0.85,\"evidenceIds\":[\"fact:message\"]},\"ai\":{\"status\":\"not-configured\"}," +

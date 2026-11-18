@@ -56,6 +56,71 @@ test('quality gate and JUnit distinguish failures, incomplete and cancellation',
   assert.equal(core.qualityGate(run('ok')).exitCode, 0);
   assert.equal(core.qualityGate(run('cancel', { status: 'cancelled' })).exitCode, 130);
 });
+test('rule severity is layered and the gate policy is explicit', () => {
+  assert.equal(core.qualityRuleSeverity('ARKTS-NO-ANY-UNKNOWN'), 'high');
+  assert.equal(core.qualityRuleSeverity('ARKUI-STATE-SELF-ASSIGN'), 'high');
+  assert.equal(core.qualityRuleSeverity('ARKUI-NESTING-DEPTH'), 'medium');
+  assert.equal(core.qualityRuleSeverity('ARKTS-DEPRECATED-API'), 'low');
+  const finding = severity => ({ id: 'm', ruleId: 'ARKUI-NESTING-DEPTH', category: 'structure', severity, confidence: 1,
+    file: base + 'Page.ets', range: { start: 0, end: 1 }, line: 1, column: 1, message: 'm', suggestion: '', status: 'open' });
+  const gated = run('gate', { findings: [finding('medium')] });
+  assert.equal(core.qualityGate(gated).status, 'passed');
+  assert.equal(core.qualityGate(gated).policy, 'high');
+  assert.equal(core.qualityGate(gated, 'high+medium').status, 'failed');
+  assert.equal(core.qualityGate(gated, 'high+medium').policy, 'high+medium');
+  assert.match(core.qualityJunit(gated, 'high+medium'), /<failure/);
+});
+test('crash candidates report evidence completeness instead of a bare probability', () => {
+  const candidates = core.matchPatterns({ family: 'js', errorName: 'TypeError',
+    message: 'Cannot read property title of undefined', frames: [{ raw: 'at x (Page.ets:1:2)' }], timeline: [] });
+  assert.ok(candidates.length);
+  assert.deepEqual(candidates[0].evidenceCompleteness, { matched: 3, required: 3 });
+  assert.equal(candidates[0].confidence, 0.85);
+});
+const symbolFixture = () => {
+  const mapping = JSON.stringify({ 'entry|entry|1.0.0|src/main/ets/Page.ts': {
+    version: 3, sources: ['entry/src/main/ets/Page.ets'], names: ['render'], mappings: 'AAAAA,KACE' } });
+  const log = 'Reason: TypeError\nError name: TypeError\nError message: Cannot read property title of undefined\n' +
+    'Version:1.0.0\nVersionCode:1\nModule name:io.example.app\nReleaseType:release\n' +
+    'Stacktrace:\n at a (entry|entry|1.0.0|src/main/ets/Page.ts:1:6)';
+  const build = { bundleName: 'io.example.app', versionName: '1.0.0', versionCode: 1,
+    module: 'entry', product: 'default', mode: 'release', buildId: 'development-build-1' };
+  return { mapping, log, build };
+};
+test('explicit SourceMap symbolication attaches verified positions and keeps raw frames', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-symbols-'));
+  try {
+    const { mapping, log, build } = symbolFixture();
+    const identity = { schema: 'quallens.symbols/1', fault: build, symbols: build,
+      logHash: contentHash(log), mapHash: contentHash(mapping) };
+    await fs.writeFile(path.join(root, 'sourceMaps.json'), mapping);
+    await fs.writeFile(path.join(root, 'build-info.json'), JSON.stringify(identity));
+    const run = await core.crash({ projectRoot: root, text: log,
+      symbols: { map: 'sourceMaps.json', identity: 'build-info.json' } });
+    assert.equal(run.data.symbols.status, 'completed', run.data.symbols.missing.join(';'));
+    assert.equal(run.data.symbols.identityBasis, 'caller-manifest');
+    assert.equal(run.data.symbols.frames[0].original.file, 'entry/src/main/ets/Page.ets');
+    assert.equal(run.data.symbols.frames[0].verified, true);
+    assert.ok(run.data.facts.frames[0].raw.includes('Page.ts'));
+    assert.ok(run.evidence.some(item => item.id === 'symbol:sourceMaps.json'));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+test('symbolication identity mismatch stays an explicit gap instead of a guessed position', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-symbols-'));
+  try {
+    const { mapping, log, build } = symbolFixture();
+    const identity = { schema: 'quallens.symbols/1', fault: build, symbols: { ...build, versionCode: 2 },
+      logHash: contentHash(log), mapHash: contentHash(mapping) };
+    await fs.writeFile(path.join(root, 'sourceMaps.json'), mapping);
+    await fs.writeFile(path.join(root, 'build-info.json'), JSON.stringify(identity));
+    const run = await core.crash({ projectRoot: root, text: log,
+      symbols: { map: 'sourceMaps.json', identity: 'build-info.json' } });
+    assert.equal(run.status, 'incomplete');
+    assert.equal(run.data.symbols.status, 'incomplete');
+    assert.equal(run.data.symbols.frames.length, 0);
+    assert.ok(run.missing.some(message => /SYMBOL_IDENTITY/.test(message)));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
 test('scope or rule changes and incomplete scans never count as fixes', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-trend-p1-'));
   const folder = path.join(root, '.quallens/runs'); await fs.mkdir(folder, { recursive: true });

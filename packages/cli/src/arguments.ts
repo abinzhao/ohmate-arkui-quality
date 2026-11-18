@@ -14,7 +14,7 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   'fix revert': { about: '撤销最近一次 CLI 修复；--apply 需真实 TTY 批准', values: 'file', flags: 'apply' },
   'fix verify': { about: '复跑修复后源码，核对目标发现消失、无新增发现并绑定源码/计划 hash', values: 'file' },
   init: { about: '预览并应用质量接入；--apply 需真实 TTY 批准', values: 'action product kit-modules plan-hash', flags: 'apply' },
-  ci: { about: '生成 CI 质量门禁结果；--baseline 让门禁只拦截新增发现', values: 'output product baseline-file', flags: 'baseline' },
+  ci: { about: '生成 CI 质量门禁结果；--baseline 让门禁只拦截新增发现，--gate high|high+medium 选择阻断级别', values: 'output product baseline-file gate', flags: 'baseline' },
   diagnose: { about: '统一诊断：静态、生命周期与依赖，可追加崩溃与深度分析', values: 'product changed input artifact artifact-input baseline', flags: 'compact' },
   'appgallery check': { about: '上架审核自查；默认不使用模型，completed不代表审核通过',
     values: 'metadata privacy-policy screenshots portfolio artifact output product device labels',
@@ -230,6 +230,8 @@ export function parseArguments(argv: string[]): Command {
     argument('--mode 仅支持 crash/stack');
   if (options.source !== undefined && !['builtin', 'deveco'].includes(String(options.source))) argument('--source 仅支持 builtin/deveco');
   if (options.kind !== undefined && !['crash', 'diagnostics', 'build'].includes(String(options.kind))) argument('--kind 仅支持 crash/diagnostics/build');
+  if (options.gate !== undefined && name === 'ci' && !['high', 'high+medium'].includes(String(options.gate)))
+    argument('--gate 仅支持 high/high+medium');
   return { name: options.version ? 'version' : name, options, args: words };
 }
 export function required(command: Command, key: string): string {

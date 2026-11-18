@@ -1,8 +1,23 @@
-import { queryFaultRules, searchFaultRules, type KnowledgeIndex } from '@quallens/core';
+import { SKILL_CATALOG, queryFaultRules, searchFaultRules, type KnowledgeIndex } from '@quallens/core';
 
 /** 工作台只读查询；执行仍由ProjectRuntime及其宿主审批完成。 */
 export class WorkbenchQueries {
   constructor(readonly root: string, private readonly knowledge: () => Promise<KnowledgeIndex>) {}
+  /** 工作台按技能ID读取内置正文；只读知识快照，不接受脚本或任意路径。 */
+  async skillRead(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const { skillId, path: relative, startLine, endLine } = payload;
+    if (typeof skillId !== 'string' || typeof relative !== 'string' || relative.length > 1024 ||
+      relative.includes('\\') || relative.startsWith('/') ||
+      relative.split('/').some(part => !part || part === '..' || part === '.') ||
+      startLine !== undefined && !Number.isInteger(startLine) || endLine !== undefined && !Number.isInteger(endLine))
+      throw Error('RUNTIME_ARGUMENT');
+    const skill = SKILL_CATALOG.find(item => item.id === skillId);
+    if (!skill) throw Error('SKILL_NOT_FOUND');
+    const index = await this.knowledge(), document = index.findByPath(`${skill.id}/${relative}`);
+    if (!document) throw Error('SKILL_NOT_FOUND');
+    const start = Number(startLine ?? 1), end = Number(endLine ?? start + 119);
+    return index.read(document.id, document.sourceHash, start, end);
+  }
   async read(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
     const operation = payload.operation, { operation: _operation, ...args } = payload;
     if (operation === 'knowledge.rules') return queryFaultRules(this.root, args);

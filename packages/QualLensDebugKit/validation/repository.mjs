@@ -33,6 +33,22 @@ test('clean preserves unstaged product plans and can retain delivery artifacts',
     await assert.rejects(fs.access(path.join(temp, 'build')), { code: 'ENOENT' });
   } finally { await fs.rm(temp, { recursive: true, force: true }); }
 });
+test('AtomGit release dry-run plans tag, build and four artifacts without side effects', () => {
+  const result = spawnSync(process.execPath,
+    ['scripts/release-atomgit.mjs', '--owner', 'fixture', '--repo', 'fixture'],
+    { cwd: path.resolve('.'), encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  const plan = JSON.parse(result.stdout);
+  assert.equal(plan.mode, 'dry-run');
+  assert.equal(plan.repository, 'fixture/fixture');
+  assert.match(plan.tag, /^v\d+\.\d+\.\d+/);
+  assert.ok(plan.steps.some(step => step.includes('创建或确认标签')));
+  assert.ok(plan.steps.some(step => step.includes('build:dist')));
+  if (plan.artifacts.length) {
+    assert.equal(plan.artifacts.length, 4);
+    assert.ok(plan.artifacts.some(item => item.name.startsWith('quallens-dsh-plugin-')));
+  }
+});
 test('clean preserves new documentation; repository check rejects broken and escaping local links', async () => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-repository-'));
   try {

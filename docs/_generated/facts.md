@@ -7,7 +7,7 @@ README、用户文档与发行说明中的可量化描述以本表为准，不�
 
 | 事实 | 值 | 来源 |
 |---|---|---|
-| 产品版本 | 0.2.2 | `package.json` |
+| 产品版本 | 0.2.3 | `package.json` |
 | 静态检查维度 | 12 | `packages/core/src/quality-analysis.ts` |
 | 静态规则 | 35 | `packages/core/src/fault-static-rules.ts` |
 | 故障规则库版本 | 1.3.0 | `packages/core/src/fault-rules.ts` |

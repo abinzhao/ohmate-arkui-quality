@@ -1,19 +1,19 @@
 # QualLens 质镜
 
-![version](https://img.shields.io/badge/version-0.2.2-2f6feb)
+![version](https://img.shields.io/badge/version-0.2.3-2f6feb)
 ![license](https://img.shields.io/badge/license-Apache--2.0-2f6feb)
 ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
 ![node](https://img.shields.io/badge/node-%E2%89%A5%2022-3c873a)
 
 面向 HarmonyOS ArkUI 开发者的本地优先质量工具链。它把「发现问题、找到位置、核对证据、安排验证」放进同一条链路，覆盖写代码、构建和应用内调试三个阶段。
 
-交付三个可独立使用的产物：**DevEco Studio 工作台、`quallens` 命令行、应用内 Debug Kit HAR**，以及可选的 **DeepSeek Harness 插件**。静态扫描、故障事实分析与知识检索**不需要配置模型**。
+交付四个可独立使用的产物：**DevEco Studio 工作台、`quallens` 命令行、应用内 Debug Kit HAR、DeepSeek Harness 插件**。静态扫描、故障事实分析与知识检索**不需要配置模型**。
 
 [用户文档](docs/user/README.md) · [快速开始](docs/quickstart.md) · [设计理念](docs/design.md) · [架构说明](docs/architecture.md) · [English](README.en.md)
 
 ![QualLens 工作台首页](docs/evidence/host/zh-light-1.0-460-home.png)
 
-*界面截图：DevEco Studio 261 中的 QualLens 工作台（0.2.2，中文界面）。*
+*界面截图：DevEco Studio 261 中的 QualLens 工作台（0.2.3，中文界面）。*
 
 ## 它解决什么问题
 
@@ -27,14 +27,14 @@ QualLens 补的是这三段连续性，而不是替换 IDE：
 | 提交与构建 | Hvigor 质量任务、SARIF/JUnit、ReleaseGuard | 可进 CI 的确定性结果与门禁 |
 | 应用内 | Debug Kit HAR | 开关、Mock、网络、日志、组件树与性能现场 |
 
-## 三个产物
+## 四个产物
 
 | 产物 | 适用场景 | 入口 |
 |---|---|---|
 | IDE 插件 | 在 DevEco Studio 内检查、诊断、查文档、审阅设计与上架预检 | **QualLens** 工具窗口 |
 | CLI | 终端、脚本、CI 与外部 Agent | `quallens` |
 | Debug Kit HAR | 应用运行时的真实请求、日志与性能观察 | 调试构建内初始化 |
-| DSH 插件（可选） | 在 DeepSeek Harness 中调用结构化工具与技能 | 插件页安装 TGZ |
+| DSH 插件 | 在 DeepSeek Harness 中调用结构化工具与技能 | 插件页安装 TGZ |
 
 ## 快速开始
 
@@ -51,12 +51,12 @@ pnpm test
 CLI 需要 Node.js 22+，在发行目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.2.2.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.2.3.tgz
 quallens environment check
 quallens scan --project "/path/to/harmony-project"
 ```
 
-IDE 插件适配 DevEco Studio 261.\*：**Settings → Plugins → Install Plugin from Disk** 选择 `quallens-deveco-plugin-0.2.2.zip`，重启后打开 HarmonyOS 工程即可看到 **QualLens** 工作台。首次使用从首页 **配置诊断环境** 开始。
+IDE 插件适配 DevEco Studio 261.\*：**Settings → Plugins → Install Plugin from Disk** 选择 `quallens-deveco-plugin-0.2.3.zip`，重启后打开 HarmonyOS 工程即可看到 **QualLens** 工作台。首次使用从首页 **配置诊断环境** 开始。
 
 Debug Kit 在消费工程的调试构建中引入 HAR 并初始化，生产构建通过构建期排除移除。发行文件先校验再安装：
 
@@ -114,7 +114,7 @@ shasum -a 256 -c SHA256SUMS
 | [设计理念](docs/design.md) · [架构说明](docs/architecture.md) | 取舍、边界、模块职责与数据流 |
 | [能力矩阵](docs/acceptance/STATUS.md) | 每项能力的逻辑、宿主、设备与独立评测状态 |
 | [路线图](docs/roadmap.md) | 方向、进行中事项与明确不做的范围 |
-| [发行说明](docs/legal/RELEASE-NOTES.md) · [变更记录](CHANGELOG.md) | 版本内容与已知限制 |
+| [发行说明](docs/legal/RELEASE-NOTES.md) · [变更记录](CHANGELOG.md) | 版本内容与变更 |
 | [性能与稳定性](docs/performance.md) | 基准协议与实测结果 |
 
 ## 课题 4 验收对照
@@ -128,16 +128,6 @@ shasum -a 256 -c SHA256SUMS
 | HarmonyOS 6.0.0+ | [API20 运行记录](docs/acceptance/P4.md)、[兼容性](docs/compatibility.md) |
 
 证据身份和验证范围见[验收标准与证据](docs/acceptance/TOPIC-4.md)。
-
-## 已知限制
-
-- 独立准确率门禁已按当前源码重跑并通过（P5：double80 / double90；408 个用例输入与真值不变），复核记录与 P4 证据同源。
-- 扫描用例仍为非双盲标注（AI 复算 + 责任人签署），非实现者盲标与外部签署待补。
-- Windows 代码路径已接入，缺少实机验证；DevEco Studio 262+ 已声明兼容，尚未在真实宿主验证。
-- 可归因功耗读数、FD 申请栈与服务卡片 V1 真机渲染仍受环境或系统渲染器限制。
-- 设计审阅、UI 设计预览与海报预览不等于真机、读屏、对比度或商店审核通过。
-
-完整状态与证据范围见[能力矩阵](docs/acceptance/STATUS.md)。
 
 ## 参与
 

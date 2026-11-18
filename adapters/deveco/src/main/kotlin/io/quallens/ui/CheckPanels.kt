@@ -75,9 +75,9 @@ class CheckFormPanel(private val start: (String) -> Unit, private val back: () -
                 WorkbenchKit.infoRow(WorkbenchKit.text("常见问题", "Common problems"),
                     WorkbenchKit.text("结构、状态与性能规则", "Key ArkUI static rules"),
                     WorkbenchKit.text("始终包含", "Always")),
-                WorkbenchKit.infoRow(WorkbenchKit.text("修改影响", "Change impact"),
-                    WorkbenchKit.text("选择本次修改时自动纳入", "Changed files included"),
-                    WorkbenchKit.text("自动", "Automatic"))
+                WorkbenchKit.infoRow(WorkbenchKit.text("本次修改", "Changes"),
+                    WorkbenchKit.text("只检查未提交的 ArkTS / TS 文件", "Only uncommitted ArkTS / TS files"),
+                    WorkbenchKit.text("影响面另查", "Impact separately"))
             ), BorderLayout.CENTER)
         }
         val content = WorkbenchKit.vertical().apply {
@@ -405,7 +405,8 @@ private class RunBar : JComponent() {
 /** 检查结果：执行、覆盖、发现、复验四个事实分开显示，不压成单一绿灯。 */
 class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
                        private val export: () -> Unit, private val recheck: () -> Unit,
-                       private val back: () -> Unit, private val fullReport: () -> Unit = {}) :
+                       private val back: () -> Unit, private val fullReport: () -> Unit = {},
+                       private val impact: () -> Unit = {}) :
     WorkbenchPage("check-result", "quallens.check-result-scroll") {
     private val heading = WorkbenchKit.title("")
     private val crumbs = WorkbenchKit.vertical()
@@ -457,6 +458,8 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
             add(WorkbenchKit.horizontal(
                 exportButton,
                 WorkbenchKit.smallGhost(WorkbenchKit.text("重新检查", "Check again"), "refresh", "quallens.check-recheck", recheck),
+                WorkbenchKit.smallGhost(WorkbenchKit.text("查看变更影响", "Change impact"), "git-branch",
+                    "quallens.check-impact", impact),
                 WorkbenchKit.smallGhost(WorkbenchKit.text("完整报告与证据", "Full report and evidence"), "file-code",
                     "quallens.check-full-report", fullReport)))
         }
@@ -621,7 +624,8 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
 /** 问题详情：位置、描述、证据、建议、修复预览与复验建议。 */
 class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit, private val jump: (FindingRow) -> Unit,
                          private val copy: (FindingRow) -> Unit, private val addContext: (FindingRow) -> Unit,
-                         private val explain: (FindingRow) -> Unit = {}) :
+                         private val explain: (FindingRow) -> Unit = {}, private val source: (FindingRow) -> Unit = {},
+                         private val applyFix: (FindingRow) -> Unit = {}) :
     WorkbenchPage("check-detail", "quallens.check-detail-scroll") {
     private var row: FindingRow? = null
 
@@ -659,8 +663,8 @@ class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit,
             })
             add(WorkbenchKit.gap(10))
             add(section(WorkbenchKit.text("位置", "Location"), code(next.location)))
-            add(section(WorkbenchKit.text("为什么是问题", "Why it matters"), paragraph(WorkbenchText.finding(finding, "message"))))
-            add(section(WorkbenchKit.text("依据", "Evidence"), evidence(finding)))
+            add(section(WorkbenchKit.text("规则依据与适用", "Rule basis and applicability"), basis(finding, next)))
+            add(section(WorkbenchKit.text("源码证据", "Source evidence"), evidence(finding)))
             compliance?.let { c ->
                 add(section(WorkbenchKit.text("审核条款与来源", "Review source"), paragraph(
                     "${c.get("ruleId").asString} · ${c.get("clause").asString} · ${c.get("detector").asString}\n" +
@@ -677,6 +681,12 @@ class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit,
                 "Recheck the current file and confirm the rule no longer matches; also check the related page and list interactions."))))
             add(WorkbenchKit.divider())
             add(WorkbenchKit.gap(9))
+            val safeFix = finding.get("fixCapability")?.asString == "safe-local" && finding.getAsJsonObject("fixPlan") != null
+            if (safeFix) {
+                add(WorkbenchKit.primary(WorkbenchKit.text("应用安全修复", "Apply safe fix"), "check-circle",
+                    "quallens.check-apply-fix") { applyFix(next) })
+                add(WorkbenchKit.gap(6))
+            }
             add(WorkbenchKit.actionGrid(
                 WorkbenchKit.primary(WorkbenchKit.text("在代码中打开", "Open in editor"), "file-code", "quallens.check-jump") { jump(next) },
                 WorkbenchKit.ghost(WorkbenchKit.text("复制建议", "Copy suggestion"), "copy", "quallens.check-copy") { copy(next) }))
@@ -700,6 +710,30 @@ class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit,
         add(WorkbenchKit.gap(4))
         add(body)
         add(WorkbenchKit.gap(10))
+    }
+
+    /** 规则依据不重复问题文案：展示规则ID、技能章节、适用版本与处置方式，并可读取原文。 */
+    private fun basis(finding: JsonObject, row: FindingRow): JComponent {
+        val ruleSource = finding.getAsJsonObject("ruleSource")
+        val skill = ruleSource?.get("skill")?.asString
+        val path = ruleSource?.get("path")?.asString
+        val section = ruleSource?.get("section")?.asString
+        val safe = finding.get("fixCapability")?.asString == "safe-local"
+        return WorkbenchKit.vertical().apply {
+            add(paragraph(WorkbenchKit.text("规则", "Rule") + " · " + finding.get("ruleId")?.asString.orEmpty()))
+            if (!skill.isNullOrBlank()) add(paragraph(WorkbenchKit.text("来源", "Source") + " · " + skill +
+                (if (section.isNullOrBlank()) "" else " · " + section)))
+            add(paragraph(WorkbenchKit.text("适用版本", "Applies to") + " · " +
+                finding.get("applicableVersions")?.asString.orEmpty()))
+            add(paragraph(WorkbenchKit.text("处置方式", "Handling") + " · " + if (safe)
+                WorkbenchKit.text("可安全修复（先预览再应用）", "Safe local fix (preview before applying)")
+            else WorkbenchKit.text("人工处置", "Manual handling")))
+            if (!skill.isNullOrBlank() && !path.isNullOrBlank()) {
+                add(WorkbenchKit.gap(6))
+                add(WorkbenchKit.smallGhost(WorkbenchKit.text("查看依据原文", "Open rule source"), "file-code",
+                    "quallens.check-rule-source") { source(row) })
+            }
+        }
     }
 
     private fun paragraph(value: String) = QualityText(value, 10.5f).apply { foreground = WorkbenchStyles.muted }

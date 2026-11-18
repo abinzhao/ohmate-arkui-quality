@@ -31,6 +31,16 @@ export function analyzeArchitecture(a: GovernanceAnalysis) {
   const inventory = new Map<Layer, string[]>();
   const graph = new Map<string, string[]>(), importsAt = new Map<string, Map<string, AstNode>>();
   const cross: (string | number)[][] = [], cycles: string[][] = [];
+  const storage = new Map<string, { writes: Map<string, { node: AstNode; snapshot: TextSnapshot }>;
+    reads: Set<string>; links: Set<string>; first: { node: AstNode; snapshot: TextSnapshot } }>();
+  const recordStorage = (key: string, kind: 'write' | 'read' | 'link', node: AstNode, snapshot: TextSnapshot) => {
+    if (!key || key.length > 128) return;
+    const entry = storage.get(key) ?? { writes: new Map(), reads: new Set(), links: new Set(), first: { node, snapshot } };
+    if (kind === 'write') entry.writes.set(snapshot.file, { node, snapshot });
+    else if (kind === 'read') entry.reads.add(snapshot.file);
+    else entry.links.add(snapshot.file);
+    storage.set(key, entry);
+  };
   for (const { snapshot, ast } of a.sources) {
     const k = a.parser!.SyntaxKind, text = (node: AstNode) => node?.getText(ast) ?? '';
     const layer = layerOf(snapshot.file);
@@ -61,6 +71,18 @@ export function analyzeArchitecture(a: GovernanceAnalysis) {
     graph.set(snapshot.file, edges); importsAt.set(snapshot.file, at);
     let firstIo: AstNode | undefined, appStorageSeen = false;
     a.walk(ast, (node: AstNode) => {
+      if (node.kind === k.CallExpression && node.expression?.kind === k.PropertyAccessExpression) {
+        const owner = text(node.expression.expression), method = text(node.expression.name);
+        if (['AppStorage', 'LocalStorage', 'PersistentStorage'].includes(owner) &&
+          ['set', 'setOrCreate', 'get', 'link', 'prop'].includes(method) && !a.shadowed(owner, node)) {
+          const key = node.arguments?.[0]?.kind === k.StringLiteral ? node.arguments[0].text : undefined;
+          if (key) recordStorage(key, method === 'set' || method === 'setOrCreate' ? 'write' : 'read', node, snapshot);
+        }
+      }
+      if (node.kind === k.Decorator) {
+        const match = /^@(?:StorageLink|StorageProp)\(\s*['"]([^'"]+)['"]/.exec(text(node));
+        if (match) recordStorage(match[1], 'link', node, snapshot);
+      }
       if (node.kind === k.CallExpression && renderScope(node) && io.test(a.api(node, imports) ?? '') && !firstIo) firstIo = node;
       if (!appStorageSeen && node.kind === k.Identifier &&
         ['AppStorage', 'AppStorageV2', 'LocalStorage', 'PersistentStorage'].includes(text(node)) &&
@@ -100,6 +122,16 @@ export function analyzeArchitecture(a: GovernanceAnalysis) {
     const node = importsAt.get(cycle[0])?.get(cycle[1]);
     a.add(snapshot, 'ARCH-CIRCULAR-IMPORT', `检测到导入环：${cycle.join(' → ')}`,
       '拆分公共契约或把共享逻辑下沉到 common；导入环会让初始化顺序和可测试性变差。', node, 0.85);
+  }
+  let spread = 0;
+  for (const [key, entry] of storage) {
+    if (spread >= 20) break;
+    if (entry.writes.size < 2 && entry.links.size < 3) continue;
+    spread++;
+    a.add(entry.first.snapshot, 'ARCH-APPSTORAGE-SPREAD',
+      `AppStorage 键 ${key} 在 ${entry.writes.size} 个文件写入、${entry.links.size} 个文件关联`,
+      '把跨页面共享状态收敛到 ViewModel/Repository 的单一入口；AppStorage 只保留确需跨页面共享的少量状态。',
+      entry.first.node, 0.6);
   }
   const viewIo = a.result.findings.some(f => f.ruleId === 'ARCH-VIEW-IO');
   const hasVm = (inventory.get('viewmodel')?.length ?? 0) > 0, hasModel = (inventory.get('model')?.length ?? 0) > 0;

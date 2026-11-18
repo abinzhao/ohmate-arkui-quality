@@ -41,7 +41,7 @@ const previousThreads = new Set(await fs.readdir(threads).catch(error => {
   if (error.code === 'ENOENT') return []; throw error;
 }));
 const version = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8')).version;
-const plugin = path.join(root, 'adapters/deveco/build/distributions/quallens-deveco-plugin-0.2.2.zip');
+const plugin = path.join(root, 'adapters/deveco/build/distributions/quallens-deveco-plugin-0.2.3.zip');
 const har = path.join(root, 'build/node/quallens-debug-kit.har');
 const cli = path.join(root, `dist/quallens-${version}/quallens-cli-${version}.tgz`);
 const sha256 = file => fs.readFile(file).then(bytes => createHash('sha256').update(bytes).digest('hex'));
