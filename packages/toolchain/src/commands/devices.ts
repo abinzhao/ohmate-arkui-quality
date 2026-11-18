@@ -44,6 +44,39 @@ export function emulatorArguments(instances: Emulator[], action: 'start' | 'stop
   return ['emulator', action, matches[0].name];
 }
 
+/**
+ * Fold states accepted by `devecocli emulator fold`, keyed by the device type the
+ * emulator reports. Anything else has no fold surface and must not be offered.
+ */
+export const FOLD_STATES: Record<string, string[]> = {
+  foldable: ['open', 'half-open', 'close'],
+  '2in1_foldable': ['open', 'vertical-open', 'half-open', 'close'],
+  '2in1 foldable': ['open', 'vertical-open', 'half-open', 'close'],
+  triplefold: ['single', 'double', 'triple', 'left-folded-right-half-folded', 'left-half-folded-right-expanded',
+    'left-expanded-right-folded', 'left-half-folded-right-folded', 'left-expanded-right-half-folded',
+    'left-half-folded-right-half-folded']
+};
+export const MAX_FOLD_STATES = 6;
+
+/** Device types that expose a fold control; physical devices never do. */
+export function foldStatesFor(deviceType: string | undefined): string[] {
+  if (!deviceType) return [];
+  return FOLD_STATES[deviceType.trim().toLowerCase()] ?? [];
+}
+
+/** Resolve the emulator instance behind a selected device so fold state can be applied. */
+export function emulatorForDevice(instances: Emulator[], device: Device): Emulator | undefined {
+  const serial = device.serial;
+  return instances.find(item => serial ? item.serial === serial : item.name === device.name) ??
+    instances.find(item => item.name === device.name);
+}
+
+export function foldArguments(target: string, state: string, allowed: string[]): string[] {
+  if (!target || target.length > 128 || /[\u0000-\u001f]/.test(target)) throw Error('EMULATOR_SELECTION');
+  if (!allowed.includes(state)) throw Error('EMULATOR_FOLD_STATE');
+  return ['emulator', 'fold', state, '--target', target];
+}
+
 export interface LogOptions {
   device: string; bundleName: string; level?: 'D' | 'I' | 'W' | 'E' | 'F';
   fromSeconds?: number; toSeconds?: number; tail?: number; followSeconds?: number;

@@ -111,7 +111,8 @@ function marker(node: Record<string, unknown>): string {
  * Only unit-free facts are asserted: screen bounds, window insets, labels and
  * (with a supplied density) touch-target sizes.
  */
-export function analyzeLayoutDump(dump: unknown, options: { density?: number; device?: string; recordedAt?: string } = {}): DesignLayoutAnalysis {
+export function analyzeLayoutDump(dump: unknown,
+  options: { density?: number; device?: string; state?: string; recordedAt?: string } = {}): DesignLayoutAnalysis {
   const nodes: Record<string, unknown>[] = [];
   flatten(dump, nodes);
   const locked = nodes.some(node => LOCK_SCREEN.test(marker(node)));
@@ -172,6 +173,7 @@ export function analyzeLayoutDump(dump: unknown, options: { density?: number; de
   const at = options.recordedAt ?? new Date().toISOString();
   const entry = (id: string, conclusion: DesignEvidenceEntry['conclusion'], note: string): DesignEvidenceEntry => ({
     id, level: 'device', conclusion, ...(options.device ? { device: options.device } : {}),
+    ...(options.state ? { state: options.state } : {}),
     command: 'devecocli ui layout --format json', note, recordedAt: at
   });
   const evidence: DesignEvidenceEntry[] = [];

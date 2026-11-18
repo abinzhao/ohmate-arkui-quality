@@ -26,6 +26,8 @@ export interface DesignEvidenceEntry {
   level: DesignEvidenceLevel;
   conclusion: DesignEvidenceConclusion;
   device?: string;
+  /** Fold state the evidence was captured in (for example `open` or `triple`). */
+  state?: string;
   command?: string;
   note?: string;
   recordedAt?: string;

@@ -16,6 +16,8 @@ export * from './session/analysis.js';
 export * from './diagnosis.js';
 export * from './tools/toolchain.js';
 export { prepareCaptureTool, findNodeCenter, centerFromBounds } from './tools/capture.js';
+export { prepareVerifyTool } from './tools/verify.js';
+export { settleLayout, layoutSignature, waitForSelector } from './tools/device-wait.js';
 export * from './tools/application.js';
 export * from './workbench.js';
 export * from './memory/metadata.js';

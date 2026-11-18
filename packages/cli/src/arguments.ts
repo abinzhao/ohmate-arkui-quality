@@ -27,8 +27,10 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
     values: 'input' },
   'design brief': { about: '检查 UI 设计需求是否完整，返回缺失项、填写模板与推断范围',
     values: 'input' },
-  'design verify': { about: '在已连接设备上读取 ui layout 生成设计真机证据；--labels 逐页点击采集；需要 --apply 与真实 TTY',
-    values: 'device density labels', flags: 'apply launch no-launch' },
+  'design verify': { about: '在已连接设备上读取 ui layout 生成设计真机证据；--labels 逐页点击采集，--fold 逐折叠态采集；需要 --apply 与真实 TTY',
+    values: 'device density labels fold', flags: 'apply launch no-launch' },
+  'verify run': { about: '在设备上按自然语言测试计划执行功能验证，返回步骤结论、设备日志与截图；需要 --apply 与真实 TTY',
+    values: 'test-plan plan-file bundle device log-keywords', flags: 'apply no-fresh-start' },
   'assets poster': { about: '抓取真机/模拟器截图并生成按设备出图的宣传海报（SVG/HTML/PNG 与 manifest）',
     values: 'shots dark-shots title subtitle cta annotations font-scale theme devices accent surface text font logo logo-light logo-dark locale output device labels',
     flags: 'capture no-capture launch no-launch reinstall' },
@@ -129,7 +131,7 @@ const groupRules: [string, (name: string) => boolean][] = [
   ['设计与上架', name => name.startsWith('design ') || name.startsWith('assets ') || name.startsWith('appgallery ')],
   ['文档与规则', name => name.startsWith('docs ') || name.startsWith('rules ')],
   ['工程与设备', name => ['init', 'build', 'sync', 'test run', 'scaffold preview', 'device list', 'device capture',
-    'emulator list', 'emulator start', 'emulator stop', 'logs', 'threads list', 'threads prune'].includes(name)],
+    'verify run', 'emulator list', 'emulator start', 'emulator stop', 'logs', 'threads list', 'threads prune'].includes(name)],
   ['Agent 与记忆', name => name === 'agent' || name.startsWith('memory ') || name.startsWith('skills ') || name.startsWith('evolution ')],
   ['运行时', name => name.startsWith('runtime ') || name.startsWith('environment ')]
 ];

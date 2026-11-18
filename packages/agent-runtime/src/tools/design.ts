@@ -1,21 +1,25 @@
 import fs from 'node:fs/promises';
-import { setTimeout as delay } from 'node:timers/promises';
 import { CORE_VERSION, stableHash, type ToolDescriptor } from '@quallens/contracts';
 import { analyzeLayoutDump, isTrustedDeviceCapture, mergeDesignEvidence, mergeScreenEvidence, parseLayoutJson,
   readDesignEvidence, writeDesignEvidence, type DesignEvidenceEntry, type DesignLayoutAnalysis } from '@quallens/core';
-import { parseDeviceList, selectDevice, deviceListArguments, DEVICE_LIST_TIMEOUT_MS,
-  type ProcessRunner, type ToolchainResolver, type ToolchainSnapshot } from '@quallens/toolchain';
+import { parseDeviceList, selectDevice, deviceListArguments, DEVICE_LIST_TIMEOUT_MS, foldArguments, foldStatesFor,
+  emulatorForDevice, MAX_FOLD_STATES, type Emulator, type ProcessRunner, type ToolchainResolver,
+  type ToolchainSnapshot } from '@quallens/toolchain';
 import type { RegisteredTool } from './toolchain.js';
+import { settleLayout, waitForSelector } from './device-wait.js';
 
 export interface DesignVerifyOptions {
   device?: string;
   launch?: boolean;
   density?: number;
   labels?: string[];
+  fold?: string[];
 }
 
 const MAX_LABELS = 8;
 const MAX_LABEL_LENGTH = 64;
+/** System windows that hide the app; only these turn a capture into an explicit gap. */
+const BLOCKING_WINDOW = /dialog|toast|permission|inputmethod|keyboard|alert|consent/i;
 
 /** `wm density` is the only local source; without an SDK toolchain it stays unknown. */
 async function hdcDensity(runner: ProcessRunner, snapshot: ToolchainSnapshot, serial: string, root: string,
@@ -34,6 +38,7 @@ async function hdcDensity(runner: ProcessRunner, snapshot: ToolchainSnapshot, se
 
 interface ScreenCapture {
   label: string;
+  state?: string;
   analysis: DesignLayoutAnalysis;
   foreground: string[];
   trusted: boolean;
@@ -51,14 +56,15 @@ export async function prepareDesignVerifyTool(root: string, resolver: ToolchainR
   runner?: ProcessRunner): Promise<RegisteredTool> {
   const descriptor: ToolDescriptor = {
     id: 'design.verify', version: CORE_VERSION,
-    description: '在已连接设备或模拟器上读取 ui layout，可按页面标注逐页采集设计真机证据；不替代读屏、对比度与动效验收',
+    description: '在已连接设备或模拟器上读取 ui layout，可按页面标注与折叠状态逐页采集设计真机证据；不替代读屏、对比度与动效验收',
     inputSchema: { type: 'object', additionalProperties: false, properties: {
       device: { type: 'string', minLength: 1, maxLength: 128 },
       launch: { type: 'boolean' },
       density: { type: 'integer', minimum: 120, maximum: 1200 },
-      labels: { type: 'array', maxItems: MAX_LABELS, items: { type: 'string', minLength: 1, maxLength: MAX_LABEL_LENGTH } }
+      labels: { type: 'array', maxItems: MAX_LABELS, items: { type: 'string', minLength: 1, maxLength: MAX_LABEL_LENGTH } },
+      fold: { type: 'array', maxItems: MAX_FOLD_STATES, items: { type: 'string', minLength: 1, maxLength: 40 } }
     } },
-    outputSchema: {}, effect: 'capture', requiredCapabilities: ['device.list'], timeoutMs: 300000,
+    outputSchema: {}, effect: 'capture', requiredCapabilities: ['device.list'], timeoutMs: 420000,
     outputLimit: 256 * 1024, resourceLocks: ['devices']
   };
   const projectRoot = await fs.realpath(root);
@@ -68,6 +74,7 @@ export async function prepareDesignVerifyTool(root: string, resolver: ToolchainR
     await verify();
     const options = args as DesignVerifyOptions;
     const labels = (options.labels ?? []).slice(0, MAX_LABELS);
+    const fold = [...new Set((options.fold ?? []).map(item => item.trim()).filter(Boolean))].slice(0, MAX_FOLD_STATES);
     const listed = await resolver.cli(snapshot, deviceListArguments(), root, runSignal, { timeoutMs: DEVICE_LIST_TIMEOUT_MS });
     if (listed.status !== 'completed' || listed.truncated)
       throw Error(`DEVICE_LIST_FAILED: ${listed.status}${listed.exitCode === null ? '' : ` / ${listed.exitCode}`}`);
@@ -78,11 +85,12 @@ export async function prepareDesignVerifyTool(root: string, resolver: ToolchainR
     const serial = device.serial ?? device.name;
     const missing: string[] = [];
     const density = options.density ?? (runner ? await hdcDensity(runner, snapshot, serial, root, runSignal) : undefined);
+    const settle = (): Promise<void> => settleLayout(resolver, snapshot, serial, root, runSignal);
     if (options.launch !== false) {
       const launch = await resolver.cli(snapshot, ['run', '--skip-build', '--device', serial],
         root, runSignal, { timeoutMs: 180000 });
       if (launch.status !== 'completed') missing.push('应用启动未完成；布局可能不是目标应用');
-      else await delay(2000, undefined, { signal: runSignal });
+      else await settle();
     }
     const foreground = async (): Promise<string[]> => {
       const result = await resolver.cli(snapshot,
@@ -95,7 +103,26 @@ export async function prepareDesignVerifyTool(root: string, resolver: ToolchainR
           .filter(Boolean) : [];
       } catch { return []; }
     };
-    const capture = async (label: string): Promise<ScreenCapture | undefined> => {
+    /** A blocking system window is reported as a gap, never as a design failure. */
+    const systemWindow = async (): Promise<string | undefined> => {
+      const capability = await resolver.capability(snapshot, 'ui.window', runSignal);
+      if (!capability.available) return undefined;
+      const result = await resolver.cli(snapshot, ['ui', 'window', 'list', '--device', serial, '--all', '--format', 'json'],
+        root, runSignal, { timeoutMs: 20000 });
+      if (result.status !== 'completed' || result.truncated) return undefined;
+      let parsed: unknown;
+      try { parsed = parseLayoutJson(result.stdout); } catch { return undefined; }
+      const items = Array.isArray(parsed) ? parsed : [];
+      for (const item of items) {
+        if (!item || typeof item !== 'object') continue;
+        const record = item as Record<string, unknown>;
+        const name = [record.name, record.windowName, record.bundleName, record.type]
+          .find(value => typeof value === 'string') as string | undefined;
+        if (name && BLOCKING_WINDOW.test(name)) return name.slice(0, 120);
+      }
+      return undefined;
+    };
+    const capture = async (label: string, state?: string): Promise<ScreenCapture | undefined> => {
       const apps = await foreground();
       if (!apps.length) missing.push(`${label}：前台没有应用界面（锁屏或桌面）`);
       const layout = await resolver.cli(snapshot, ['ui', 'layout', '--device', serial, '--format', 'json'],
@@ -104,18 +131,63 @@ export async function prepareDesignVerifyTool(root: string, resolver: ToolchainR
       let parsed: unknown;
       try { parsed = parseLayoutJson(layout.stdout); }
       catch { missing.push(`${label}：ui layout 输出不是 JSON`); return; }
-      const analysis = analyzeLayoutDump(parsed, { ...(density ? { density } : {}), device: serial });
+      const analysis = analyzeLayoutDump(parsed, { ...(density ? { density } : {}), device: serial,
+        ...(state ? { state } : {}) });
       for (const gap of analysis.missing) missing.push(`${label}：${gap}`);
-      return { label, analysis, foreground: apps, trusted: isTrustedDeviceCapture(analysis, apps),
-        signature: stableHash(parsed) };
+      return { label, ...(state ? { state } : {}), analysis, foreground: apps,
+        trusted: isTrustedDeviceCapture(analysis, apps), signature: stableHash(parsed) };
     };
     const screens: ScreenCapture[] = [];
     const seen = new Map<string, string>();
+    const blocked = await systemWindow();
+    if (blocked) missing.push(`系统窗口“${blocked}”正在遮挡应用，未把该屏计入应用页面`);
     const first = await capture('首屏');
     if (first) { screens.push(first); seen.set(first.signature, first.label); }
+    // Fold states are captured before label navigation so every state shows the same page.
+    const foldStates: string[] = [];
+    if (fold.length) {
+      const foldCapability = await resolver.capability(snapshot, 'emulator.fold', runSignal);
+      let instance: Emulator | undefined;
+      if (device.kind === 'emulator') {
+        const list = await resolver.cli(snapshot, ['emulator', 'list', '--format', 'json'], root, runSignal, { timeoutMs: 30000 });
+        if (list.status === 'completed') {
+          try {
+            const parsed = JSON.parse(list.stdout.replace(/^[^\[]*/, '').replace(/[^\]]*$/, '') || '[]') as Emulator[];
+            if (Array.isArray(parsed)) instance = emulatorForDevice(parsed, device);
+          } catch { /* 折叠状态依赖实例元数据；读不到时不猜测设备类型。 */ }
+        }
+      }
+      const allowed = foldStatesFor(instance?.deviceType);
+      if (!foldCapability.available) missing.push('当前 DevEco CLI 不支持 emulator fold；折叠状态未采集');
+      else if (device.kind !== 'emulator') missing.push('折叠状态只支持模拟器；真机未采集');
+      else if (!allowed.length) missing.push(`未识别到可折叠设备类型（${instance?.deviceType ?? '未知'}）；折叠状态未采集`);
+      else {
+        const rejected = fold.filter(state => !allowed.includes(state));
+        if (rejected.length) missing.push(`该设备不支持折叠状态：${rejected.join('、')}`);
+        for (const state of fold.filter(item => allowed.includes(item))) {
+          runSignal.throwIfAborted();
+          const applied = await resolver.cli(snapshot, foldArguments(instance?.name ?? serial, state, allowed),
+            root, runSignal, { timeoutMs: 60000 });
+          if (applied.status !== 'completed') { missing.push(`切换到 ${state} 失败`); continue; }
+          await settle();
+          const screen = await capture(`${state}/首屏`, state);
+          if (!screen) continue;
+          foldStates.push(state);
+          screens.push(screen);
+        }
+        // Restore the expanded state so label navigation runs on the default layout.
+        if (foldStates.length) {
+          await resolver.cli(snapshot, foldArguments(instance?.name ?? serial, allowed[0]!, allowed),
+            root, runSignal, { timeoutMs: 60000 }).catch(() => undefined);
+          await settle();
+        }
+      }
+    }
     for (const label of labels) {
       runSignal.throwIfAborted();
       const selector = `base64=${Buffer.from(`text*=${label}`, 'utf8').toString('base64')}`;
+      // Wait for a late-rendered entry before failing the label.
+      await waitForSelector(resolver, snapshot, serial, root, runSignal, selector);
       const found = await resolver.cli(snapshot, ['ui', 'find', selector, '--device', serial, '--timeout', '8000', '--format', 'json'],
         root, runSignal, { timeoutMs: 15000 });
       let nodeId: string | undefined, center: { x: number; y: number } | undefined;
@@ -136,7 +208,7 @@ export async function prepareDesignVerifyTool(root: string, resolver: ToolchainR
         : ['ui', 'click', '--device', serial, String(center!.x), String(center!.y)],
         root, runSignal, { timeoutMs: 30000 });
       if (click.status !== 'completed') { missing.push(`点击“${label}”失败`); continue; }
-      await delay(1500, undefined, { signal: runSignal });
+      await settle();
       const screen = await capture(label);
       if (!screen) continue;
       const duplicate = seen.get(screen.signature);
@@ -152,10 +224,11 @@ export async function prepareDesignVerifyTool(root: string, resolver: ToolchainR
     const entries = trusted ? mergeDesignEvidence(previous, aggregated) : previous;
     const file = await writeDesignEvidence(root, entries);
     return { data: { device: { name: device.name, serial: device.serial, kind: device.kind },
-      evidence: file, trusted, density: density ?? null, entries: aggregated,
-      screens: screens.map(screen => ({ label: screen.label, trusted: screen.trusted, foreground: screen.foreground,
-        nodes: screen.analysis.nodes, clickable: screen.analysis.clickable, labeled: screen.analysis.labeled,
-        locked: screen.analysis.locked, insets: screen.analysis.insets, issues: screen.analysis.issues.length })) },
+      evidence: file, trusted, density: density ?? null, entries: aggregated, fold: foldStates,
+      screens: screens.map(screen => ({ label: screen.label, ...(screen.state ? { state: screen.state } : {}),
+        trusted: screen.trusted, foreground: screen.foreground, nodes: screen.analysis.nodes,
+        clickable: screen.analysis.clickable, labeled: screen.analysis.labeled, locked: screen.analysis.locked,
+        insets: screen.analysis.insets, issues: screen.analysis.issues.length })) },
       status: missing.length ? 'incomplete' as const : 'completed' as const, missing };
   } };
 }

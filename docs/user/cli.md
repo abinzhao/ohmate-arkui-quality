@@ -296,6 +296,7 @@ quallens appgallery check --ai
 quallens design preview --project "/path/to/project" --output design-review
 quallens design preview --project "/path/to/project" --evidence "design-evidence.json" --contract "<designId|合同路径>" --baseline
 quallens design verify --project "/path/to/project" --device "emulator-5554" --density 480 --apply
+quallens design verify --project "/path/to/project" --device "QualLensFoldVerify" --fold "open,half-open,close" --apply
 ```
 
 设计审阅不需要模型。`--output` 输出 `design-review.html`、`design-review.md` 和 `design-review.json`，同时写入 `.quallens/artifacts/design-review/<runId>`。报告覆盖主题与对比度、Token、排版、热区、无障碍、本地化、响应式、安全区、弹窗、列表、返回路径、页面状态、材质范围与降级、页签密度、提交处理中状态和握姿可达；同一规则的多处发现聚合为问题组，并给出 H7 依据、影响、整改建议、复检方法和运行验证清单。规则覆盖只统计触发结构真实出现的文件，未出现材质或可交互节点时对应规则为不适用；字号底线按目标设备分别判定。
@@ -305,6 +306,10 @@ quallens design verify --project "/path/to/project" --device "emulator-5554" --d
 `design verify` 需要 `--apply` 与真实 TTY 批准：在已连接设备或模拟器上读取 `ui layout`，只断言布局能证明的事实（可点击节点越界、零尺寸热区、缺少可读名称、落在状态栏/导航条区域；提供密度时再判定 40vp 热区），把结果写入 `.quallens/design-evidence.json`，不声称读屏、对比度或动效通过。密度优先取 `--density`，其次尝试 SDK 自带 `hdc shell wm density`，都没有时明确标记“热区未判定”。
 
 `--labels "首页,详情"` 会先用 `ui find`/`ui click` 逐页进入再采集，最多 8 项。每次采集都先确认前台是应用：锁屏、桌面或前台为空时不写入任何“通过”证据；点击后界面与已采集页面完全相同则不计为独立页面，并在 `missing` 说明。多页证据按“任一页失败即失败、未出现的检查项不补通过”聚合。
+
+`--fold` 只对 `foldable`、`2in1 foldable` 与 `triplefold` 模拟器生效：逐状态调用 `emulator fold`，等待布局连续两次 dump 一致后采集首屏，最后恢复展开态再执行 `--labels` 导航；证据条目记录 `state`，跨状态同样按“任一失败即失败”聚合。真机、手机模拟器或不支持的折叠状态不会伪造成通过，而是在 `missing` 说明。
+
+采集等待使用布局稳定判定而不是固定延时：点击后轮询 `ui layout`，连续两次结果一致才截图；入口未出现时先 `ui wait <selector>` 再 `ui find`。首屏若被系统弹窗遮挡，`ui window list --all` 会把它记为缺口，不把弹窗当成应用页面。
 
 对话式 UI 设计在 DevEco 工作台中使用 `/design` 完成，不属于 CLI 固定任务；生成预览 HTML、说明文档 HTML、说明文档 Markdown、规格 JSON 与 `design-contract.json`，受管产物位于 `.quallens/artifacts/ui-design/<designId>`。`palette: "project"` 会读取工程 `base/element/color.json` 的真实品牌色，而不是内置色板。
 
@@ -337,6 +342,18 @@ quallens assets validate --project "/path/to/project" --shots "shots/01.png,shot
 `assets` 只产出按设备出图的宣传海报：手机 1080×1920、平板 1920×1280、电脑 1920×1080，每页截图一张海报，深浅两套各自独立计数。每设备需 3–10 页；`--dark-shots` 与 `--shots` 一一对应，缺省时深色海报复用同页浅色截图；只给 `--dark-shots` 且 `--theme dark` 时可生成纯深色系列。`--annotations` 最多 10 项，按页顺序显示；抓图时未显式提供 annotations 会用 `--labels` 作为每页标注。`--logo` 是通用 Logo，`--logo-light`/`--logo-dark` 提供明暗主题版本；三者都接受工程内 PNG/JPEG 相对路径，最多 5 MiB。`--font-scale` 支持 0.8–2.0，`--font` 指定海报字体，`--surface` 参与海报底色混合，`--locale` 选择 zh-CN 或 en 文案；`--accent` 留空时读取工程 `color.json` 的品牌色，其次取应用图标平均色。
 
 截图、Logo、SVG、HTML、Markdown、manifest、`upload-checklist.md` 和规格 JSON 都写入 `.quallens/artifacts/assets/<runId>`；Bridge 结果只返回受管产物引用，不内联图片 Base64。`--output` 导出受管目录、原始输入副本，并按设备分目录输出同名 PNG。PNG 优先使用 Chrome/Edge 无头浏览器，macOS 回退 `sips`，Linux 回退 `rsvg-convert`/ImageMagick。标题超过 8 字、副标题超过 20 字、文案与设备重叠、对比度低于 4.5:1、截图重复或页数不足都会形成明确缺口；命令不会自动上传或发布。
+
+### 5.15 功能验证
+
+```sh
+quallens verify run --project "/path/to/project" --device "emulator-5554" \
+  --test-plan "打开首页，点击设置，确认出现主题选项" --apply
+quallens verify run --project "/path/to/project" --plan-file plan.md --apply
+```
+
+`verify run` 把自然语言测试计划交给设备上的 UI 验证引擎执行，返回步骤结果、设备日志与截图，写入 `.quallens/verify/<校验ID>/`；设备日志落盘前脱敏。它需要多模态模型：未配置时返回 `incomplete` 并给出 `devecocli verify init` 配置指引，不把“没有模型”当成验证失败。
+
+结论只有五类：`passed`、`failed`、`unsupported`、`invalid-plan`、`incomplete`。只有 `verification_failed` 记为未通过；`unsupported`、`invalid_plan`、`execution_error`、`inconclusive` 与缺少 `failType` 一律保持 `incomplete`，不升级为失败。退出码：通过 `0`、未通过 `1`、其他 `2`。`--bundle` 缺省时从 `AppScope/app.json5` 读取；`--log-keywords` 过滤设备日志；`--no-fresh-start` 复用当前应用状态。
 
 ## 6. 审批与安全
 

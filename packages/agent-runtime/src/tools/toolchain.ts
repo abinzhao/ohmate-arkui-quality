@@ -13,6 +13,7 @@ import { SourceReader, sourcePath } from './source.js';
 import { prepareDeviceTool } from './devices.js';
 import { prepareCaptureTool } from './capture.js';
 import { prepareDesignVerifyTool } from './design.js';
+import { prepareVerifyTool } from './verify.js';
 import { prepareCrashInspectTool, prepareCrashTool } from './crash.js';
 import { prepareDeepTool } from './deep.js';
 import { prepareGovernanceTool } from './governance.js';
@@ -52,7 +53,7 @@ export class ToolchainService {
     if (this.bundledPlugin) for (const operation of heavyOperations) await this.register(registry, `heavy.${operation}`, signal);
     for (const id of ['crash.collect', 'crash.inspect', 'emulator.list', 'emulator.start', 'emulator.stop', 'device.logs',
       'localDocs.catalog', 'localDocs.search', 'localDocs.read', 'scaffold.preview',
-      'quality.devecoCheck', 'quality.devecoCompat']) {
+      'quality.devecoCheck', 'quality.devecoCompat', 'verify.run']) {
       try { await this.register(registry, id, signal); }
       catch { signal.throwIfAborted(); /* Optional CLI capability: unavailable tools stay out of the catalog. */ }
     }
@@ -209,6 +210,13 @@ export class ToolchainService {
     if (id === 'design.verify') {
       const { resolver, config } = await this.resolve(), snapshot = await resolver.discover(signal);
       return prepareDesignVerifyTool(this.root, resolver, snapshot, config.revision, async () => {
+        if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
+        await resolver.verify(snapshot);
+      }, signal, this.runner);
+    }
+    if (id === 'verify.run') {
+      const { resolver, config } = await this.resolve(), snapshot = await resolver.discover(signal);
+      return prepareVerifyTool(this.root, resolver, snapshot, config.revision, async () => {
         if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
         await resolver.verify(snapshot);
       }, signal, this.runner);

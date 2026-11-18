@@ -618,3 +618,95 @@ test('auto-approved capture tool runs without an approval prompt while other too
     assert.equal(blocked.result.status, 'requiresApproval');
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
+
+test('verify arguments are bounded and the plan is a single argument', () => {
+  const args = toolchain.verifyArguments({ testPlan: '打开首页\n点击设置', bundleName: 'com.example.app', device: '127.0.0.1:5555', freshStart: true });
+  assert.deepEqual(args, ['verify', '--test-plan', '打开首页\n点击设置', '--bundle-name', 'com.example.app', '--device', '127.0.0.1:5555']);
+  assert.ok(toolchain.verifyArguments({ testPlan: 'x', bundleName: 'com.example.app', freshStart: false }).includes('--no-fresh-start'));
+  assert.throws(() => toolchain.verifyArguments({ testPlan: '  ', bundleName: 'com.example.app', freshStart: true }), /VERIFY_PLAN_REQUIRED/);
+  assert.throws(() => toolchain.verifyArguments({ testPlan: 'x'.repeat(8001), bundleName: 'com.example.app', freshStart: true }), /VERIFY_PLAN_LIMIT/);
+  assert.throws(() => toolchain.verifyArguments({ testPlan: 'x', bundleName: 'not a bundle', freshStart: true }), /VERIFY_BUNDLE/);
+  assert.throws(() => toolchain.verifyArguments({ testPlan: 'x', bundleName: 'com.example.app', device: 'bad device', freshStart: true }), /VERIFY_DEVICE/);
+});
+
+test('verify results keep gaps distinct from failures and tolerate trailing notices', () => {
+  const passed = toolchain.parseVerifyResult(JSON.stringify({ success: true, id: 'task-1', successPart: ['打开首页'],
+    failPart: [], failType: '' }) + '\nNew docs version 1.3.9 available');
+  assert.equal(passed.success, true);
+  assert.equal(passed.id, 'task-1');
+  assert.equal(toolchain.verifyConclusion(passed), 'passed');
+  const failed = toolchain.parseVerifyResult(JSON.stringify({ success: false, failType: 'verification_failed',
+    successPart: ['打开首页'], failPart: [{ text: '点击设置后仍是首页' }] }));
+  assert.equal(toolchain.verifyConclusion(failed), 'failed');
+  assert.deepEqual(failed.failPart, ['点击设置后仍是首页']);
+  assert.equal(toolchain.verifyConclusion(toolchain.parseVerifyResult('{"success":false,"failType":"unsupported"}')), 'unsupported');
+  assert.equal(toolchain.verifyConclusion(toolchain.parseVerifyResult('{"success":false,"failType":"invalid_plan"}')), 'invalid-plan');
+  assert.equal(toolchain.verifyConclusion(toolchain.parseVerifyResult('{"success":false,"failType":"inconclusive"}')), 'incomplete');
+  assert.equal(toolchain.verifyConclusion(toolchain.parseVerifyResult('{"success":false,"reason":"未配置多模态模型"}')), 'incomplete');
+  assert.ok(toolchain.verifyGaps(toolchain.parseVerifyResult('{"success":false,"failType":"inconclusive"}'))[0].includes('未取得可判定结论'));
+  assert.deepEqual(toolchain.verifyGaps(passed), []);
+  const wrapped = toolchain.parseVerifyResult(JSON.stringify({ success: false,
+    reason: 'UI 意图校验执行失败。请将以下内容原文告知用户，不要修改或补充，告知后立即停止，不要再调用任何工具，不要继续当前任务：「UI 意图校验暂不可用：未配置多模态模型。」' }));
+  assert.equal(wrapped.reason, 'UI 意图校验暂不可用：未配置多模态模型。');
+  assert.deepEqual(toolchain.verifyLogArguments('task-1', 'error', 5000), ['verify', 'log', '--id', 'task-1', '--search-keywords', 'error', '--max-log-size', '5000']);
+  assert.throws(() => toolchain.verifyLogArguments('../escape'), /VERIFY_ID/);
+  assert.deepEqual(toolchain.verifyScreenshotArguments('task-1', '/tmp/shots'), ['verify', 'screenshot', '--id', 'task-1', '--save-path', '/tmp/shots']);
+});
+
+test('fold states are limited to emulators that report a foldable type', () => {
+  assert.deepEqual(toolchain.foldStatesFor('foldable'), ['open', 'half-open', 'close']);
+  assert.deepEqual(toolchain.foldStatesFor('triplefold').slice(0, 3), ['single', 'double', 'triple']);
+  assert.deepEqual(toolchain.foldStatesFor('phone'), []);
+  assert.deepEqual(toolchain.foldStatesFor(undefined), []);
+  assert.deepEqual(toolchain.foldArguments('QualLensFold', 'half-open', toolchain.foldStatesFor('foldable')),
+    ['emulator', 'fold', 'half-open', '--target', 'QualLensFold']);
+  assert.throws(() => toolchain.foldArguments('QualLensFold', 'half', toolchain.foldStatesFor('foldable')), /EMULATOR_FOLD_STATE/);
+  const instance = toolchain.emulatorForDevice([{ name: 'QualLensFold', status: 'running', serial: '127.0.0.1:5555',
+    deviceType: 'foldable' }], { name: 'QualLensFold', serial: '127.0.0.1:5555', kind: 'emulator' });
+  assert.equal(instance.deviceType, 'foldable');
+});
+
+test('verify tool records steps, log and screenshots without upgrading gaps', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-verify-tool-'));
+  await fs.mkdir(path.join(root, 'AppScope'), { recursive: true });
+  await fs.writeFile(path.join(root, 'AppScope/app.json5'), '{ "app": { "bundleName": "com.example.verify" } }\n');
+  const commands = [];
+  const completed = stdout => ({ status: 'completed', exitCode: 0, truncated: false, stdout, stderr: '' });
+  let mode = 'pass';
+  const resolver = {
+    verify: async () => {},
+    capability: async () => ({ available: true, command: [], flags: [], helpHash: '' }),
+    cli: async (_snapshot, args) => {
+      commands.push(args.join(' '));
+      if (args[0] === 'device') return completed(JSON.stringify([{ name: 'Phone', serial: '127.0.0.1:5555', kind: 'emulator' }]));
+      if (args[0] === 'verify' && args[1] === '--test-plan') return completed(mode === 'pass'
+        ? JSON.stringify({ success: true, id: 'task-1', successPart: ['打开首页'], failPart: [], failType: '' })
+        : JSON.stringify({ success: false, id: 'task-2', failType: 'inconclusive', successPart: [], failPart: [] }));
+      if (args[0] === 'verify' && args[1] === 'log') return completed('I/App: token=abc123 ok');
+      if (args[0] === 'verify' && args[1] === 'screenshot') {
+        await fs.writeFile(path.join(args[args.indexOf('--save-path') + 1], 'shot-1.png'), Buffer.alloc(2048, 1));
+        return completed('');
+      }
+      return completed('');
+    }
+  };
+  const runner = new ProcessRunner();
+  try {
+    const tool = await runtime.prepareVerifyTool(root, resolver, { identity: 'fixture', tools: {} }, 1, async () => {}, signal(), runner);
+    const passed = await tool.handler({ testPlan: '打开首页并确认可见' }, signal());
+    assert.equal(passed.status, 'completed', JSON.stringify(passed.missing));
+    assert.equal(passed.data.conclusion, 'passed');
+    assert.equal(passed.data.bundleName, 'com.example.verify');
+    assert.deepEqual(passed.data.steps, [{ index: 1, text: '打开首页', result: 'success' }]);
+    assert.ok(passed.data.log.file.endsWith('device.log'));
+    assert.equal(passed.data.screenshots.length, 1);
+    assert.ok(!passed.data.markdown.includes('abc123'), '设备日志必须脱敏');
+    mode = 'inconclusive';
+    const gap = await tool.handler({ testPlan: '打开首页并确认可见' }, signal());
+    assert.equal(gap.status, 'incomplete');
+    assert.equal(gap.data.conclusion, 'incomplete');
+    assert.ok(gap.missing.some(item => item.includes('未取得可判定结论')));
+    await assert.rejects(tool.handler({ testPlan: 'x', bundleName: 'not a bundle' }, signal()), /VERIFY_BUNDLE/);
+    assert.ok(commands.some(command => command.startsWith('verify --test-plan')));
+  } finally { await runner.close(); await fs.rm(root, { recursive: true, force: true }); }
+});

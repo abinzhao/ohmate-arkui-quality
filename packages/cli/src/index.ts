@@ -14,6 +14,7 @@ import { appgalleryCommand } from './appgallery.js';
 import { designCommand } from './design.js';
 import { assetsCommand } from './assets.js';
 import { captureOptions, captureShots } from './capture.js';
+import { verifyCommand } from './verify.js';
 import { fixCommand } from './fix.js';
 import { initCommand } from './init.js';
 import { runtimeCommand } from './runtime.js';
@@ -94,6 +95,7 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
   if (command.name.startsWith('appgallery ')) return appgalleryCommand(command, host, io);
   if (command.name.startsWith('assets ')) return assetsCommand(command, host, io);
   const call = async (id: string, args: Record<string, unknown> = {}) => fromTool(await host.call(id, args, io.signal));
+  if (command.name === 'verify run') return verifyCommand(command, host, io);
   if (command.name === 'design verify') {
     if (command.options.apply !== true || !host.approval) {
       return outcome({ command: 'design verify', requires: '--apply 与真实 TTY 批准' }, 'requiresApproval',
@@ -111,8 +113,13 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
       String(command.options.labels).split(/[,，]/).map(item => item.trim()).filter(Boolean);
     if (labels.length > 8) throw Error('CLI_ARGUMENT: --labels 最多 8 项');
     if (labels.some(label => label.length > 64)) throw Error('CLI_ARGUMENT: 单个 --labels 项不能超过 64 字符');
+    const fold = command.options.fold === undefined ? [] :
+      String(command.options.fold).split(/[,，]/).map(item => item.trim()).filter(Boolean);
+    if (fold.length > 6) throw Error('CLI_ARGUMENT: --fold 最多 6 项');
+    if (fold.some(state => state.length > 40)) throw Error('CLI_ARGUMENT: 单个 --fold 状态不能超过 40 字符');
     return call('design.verify', { ...(device ? { device } : {}), ...(density !== undefined ? { density } : {}),
-      ...(labels.length ? { labels } : {}), launch: command.options['no-launch'] !== true });
+      ...(labels.length ? { labels } : {}), ...(fold.length ? { fold } : {}),
+      launch: command.options['no-launch'] !== true });
   }
   if (command.name.startsWith('design ')) return designCommand(command, host, io);
   if (command.name.startsWith('govern ')) {

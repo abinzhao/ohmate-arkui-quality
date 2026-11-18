@@ -172,6 +172,14 @@ test('CLI design and release assets use the same analysis worker and export revi
     assert.equal(designVerify.code, 2);
     assert.equal(designVerify.value.code, 'REQUIRES_APPROVAL');
     assert.ok(designVerify.value.missing.some(text => /TTY|布局|批准/.test(text)));
+    // Functional verification drives the UI, so it fails closed outside a real TTY.
+    const verifyRun = await env.command(['verify', 'run', '--project', project, '--test-plan', '打开首页并确认可见', '--format', 'json']);
+    assert.equal(verifyRun.code, 2);
+    assert.equal(verifyRun.value.code, 'REQUIRES_APPROVAL');
+    assert.ok(verifyRun.value.missing.some(text => /TTY|批准/.test(text)));
+    const help = await env.command(['help']);
+    assert.ok(help.value.data.commands.includes('verify run'));
+    assert.ok(help.value.data.commandOptions['design verify'].values.includes('fold'));
     const deviceCapture = await env.command(['device', 'capture', '--project', project, '--format', 'json']);
     assert.equal(deviceCapture.code, 2);
     assert.equal(deviceCapture.value.code, 'REQUIRES_APPROVAL');

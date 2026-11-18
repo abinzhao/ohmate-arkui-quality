@@ -6,6 +6,7 @@ import { CORE_VERSION, type ToolDescriptor } from '@quallens/contracts';
 import { parseDeviceList, selectDevice, deviceListArguments, DEVICE_LIST_TIMEOUT_MS,
   type ToolchainResolver, type ToolchainSnapshot } from '@quallens/toolchain';
 import type { RegisteredTool } from './toolchain.js';
+import { settleLayout, waitForSelector } from './device-wait.js';
 
 const string = (maxLength: number) => ({ type: 'string', minLength: 1, maxLength });
 export interface CaptureOptions {
@@ -132,13 +133,14 @@ export async function prepareCaptureTool(root: string, resolver: ToolchainResolv
         if (/Smoke:\s*FAIL_CRASH/i.test(launchText)) missing.push('应用启动后崩溃；已保留崩溃日志，首屏截图可能不可用');
         else if (/Smoke:\s*FAIL_BLANK/i.test(launchText)) missing.push('应用启动后空白屏；已保留空白截图');
         if (launch.status !== 'completed') missing.push('应用启动未完成；首屏截图可能不是目标应用');
-        await delay(2500, undefined, { signal: runSignal });
+        await settleLayout(resolver, snapshot, device.serial ?? device.name, root, runSignal, 12000);
       }
       await shoot('01-first-launch', 'permission-or-home');
       for (const [index, label] of (options.labels ?? []).entries()) {
         runSignal.throwIfAborted();
         const selector = `base64=${Buffer.from(`text*=${label}`, 'utf8').toString('base64')}`;
         let center: Bounds | undefined, nodeId: string | undefined;
+        await waitForSelector(resolver, snapshot, device.serial ?? device.name, root, runSignal, selector);
         const found = await resolver.cli(snapshot, ['ui', 'find', selector, '--device', device.serial ?? device.name,
           '--timeout', '8000', '--format', 'json'], root, runSignal, { timeoutMs: 15000 });
         if (found.status === 'completed' && !found.truncated) {
@@ -161,7 +163,7 @@ export async function prepareCaptureTool(root: string, resolver: ToolchainResolv
           '--id', nodeId] : ['ui', 'click', '--device', device.serial ?? device.name, String(center!.x), String(center!.y)],
           root, runSignal, { timeoutMs: 30000 });
         if (click.status !== 'completed') { missing.push(`点击“${label}”失败`); continue; }
-        await delay(1500, undefined, { signal: runSignal });
+        await settleLayout(resolver, snapshot, device.serial ?? device.name, root, runSignal);
         await shoot(`${String(index + 2).padStart(2, '0')}-${label.replace(/[^\w\u4e00-\u9fa5-]/g, '_').slice(0, 24)}`, label);
       }
     } finally {

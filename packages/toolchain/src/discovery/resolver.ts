@@ -100,7 +100,8 @@ export async function fileIdentity(file: string): Promise<FileIdentity> {
 }
 export type Capability = 'device.list' | 'emulator.list' | 'emulator.start' | 'emulator.stop' | 'log' | 'log.parse' |
   'log.crash' | 'log.stack' | 'docs.search' | 'docs.read' | 'docs.catalog' | 'create' | 'check.arkts' | 'check.lint' |
-  'check.compat' | 'ui.layout' | 'ui.find' | 'ui.click' | 'ui.screenshot' | 'ui.screenrecord' | 'plugin';
+  'check.compat' | 'ui.layout' | 'ui.find' | 'ui.click' | 'ui.screenshot' | 'ui.screenrecord' | 'ui.wait' |
+  'ui.scrollsearch' | 'ui.window' | 'emulator.fold' | 'verify.run' | 'verify.log' | 'verify.screenshot' | 'plugin';
 export interface CapabilityResult { available: boolean; command: string[]; flags: string[]; helpHash: string; reason?: string }
 const capabilities: Record<Capability, { command: string[]; flags: string[] }> = {
   'device.list': { command: ['device', 'list'], flags: ['--format'] },
@@ -123,6 +124,13 @@ const capabilities: Record<Capability, { command: string[]; flags: string[] }> =
   'ui.click': { command: ['ui', 'click'], flags: ['--device', '--id', '--selector'] },
   'ui.screenshot': { command: ['ui', 'screenshot'], flags: ['--device', '--path'] },
   'ui.screenrecord': { command: ['ui', 'screenrecord', 'start'], flags: ['--device', '--path'] },
+  'ui.wait': { command: ['ui', 'wait'], flags: ['--device', '--window'] },
+  'ui.scrollsearch': { command: ['ui', 'scrollsearch'], flags: ['--device', '--timeout'] },
+  'ui.window': { command: ['ui', 'window'], flags: ['--device', '--format', '--all'] },
+  'emulator.fold': { command: ['emulator', 'fold'], flags: ['--target'] },
+  'verify.run': { command: ['verify'], flags: ['--test-plan', '--bundle-name', '--device', '--no-fresh-start'] },
+  'verify.log': { command: ['verify', 'log'], flags: ['--id', '--search-keywords', '--max-log-size'] },
+  'verify.screenshot': { command: ['verify', 'screenshot'], flags: ['--id', '--save-path'] },
   plugin: { command: ['plugin'], flags: [] }
 };
 /** Capability probes are read-only, bounded and cached by executable + metadata identity, never version ordering. */

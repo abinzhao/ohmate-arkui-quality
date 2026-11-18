@@ -60,6 +60,7 @@ export { testGuidance, testGuidanceSources, type TestGuidanceItem, type TestGuid
 export { faultRuleLibrary, loadFaultRuleLibrary, queryFaultRules, searchFaultRules, renderFaultRulesMarkdown, FAULT_RULE_SCHEMA, FAULT_RULE_VERSION,
   type FaultRule, type FaultRuleLibrary } from './fault-rules.js';
 export { analyzeDiagnostics } from './diagnostics.js';
+export { verifyData, verifyMarkdown, type VerifyInput } from './verify.js';
 export { parseFreeze, type FreezeFacts } from './freeze.js';
 export { evaluateOutcomes, auditDataset, truthHash, validateEvaluationCases, evaluateAcceptance, acceptanceProtocolHash, outcomeFromRun,
   type EvaluationCase, type EvaluationDataset, type EvaluationOutcome, type AcceptanceSuite, type AcceptanceOutcomes,

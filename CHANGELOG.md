@@ -1,5 +1,14 @@
 # 变更记录
 
+## 未发布
+
+### 设备证据与功能验证
+
+- 新增 `quallens verify run`：把自然语言测试计划交给设备上的 UI 验证引擎执行，返回步骤结果、脱敏设备日志与截图，写入 `.quallens/verify/<校验ID>/`；结论区分通过、未通过、工具不支持、计划不可执行与证据不足，只有 `verification_failed` 记为未通过。
+- `design verify --fold` 支持折叠态设备证据：逐状态切换 `foldable` / `2in1 foldable` / `triplefold` 模拟器，采集首屏并记录 `state`，跨状态按“任一失败即失败”聚合。
+- 设备采集改用布局稳定判定：点击后轮询 `ui layout` 至连续两次一致再截图，入口先 `ui wait` 再 `ui find`；首屏被系统弹窗遮挡时通过 `ui window list --all` 记为缺口，不再把弹窗当成应用页面。
+- 新增工具链能力探测 `ui.wait`、`ui.window`、`emulator.fold`、`verify.run/log/screenshot`；缺少对应命令时明确标记不可用。
+
 ## 0.2.3（2026-11-18）
 
 ### 故障联动、跨文件与发行（P2）

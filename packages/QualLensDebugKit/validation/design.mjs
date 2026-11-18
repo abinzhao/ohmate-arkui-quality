@@ -327,3 +327,24 @@ test('multi-screen evidence lets failures win and never invents passes', () => {
   assert.equal(byId.get('VERIFY-TOUCH').conclusion, 'passed');
   assert.equal(merged.length, 2, '没有出现的检查项不会被补成通过');
 });
+
+test('fold-state evidence records the state and keeps a failure across states', () => {
+  const base = { type: 'root', bounds: [0, 0, 1080, 2340], children: [
+    { type: 'button', text: '确定', clickable: 'true', bounds: [40, 2000, 200, 2090] }
+  ] };
+  const open = core.analyzeLayoutDump(base, { device: 'serial-1', state: 'open' });
+  assert.equal(open.evidence[0].state, 'open');
+  assert.equal(open.evidence.find(entry => entry.id === 'VERIFY-WINDOW').conclusion, 'passed');
+  const folded = core.analyzeLayoutDump({ type: 'root', bounds: [0, 0, 1080, 2340], children: [
+    { type: 'button', text: '确定', clickable: 'true', bounds: [40, 2000, 200, 2090] },
+    { type: 'button', text: '越界', clickable: 'true', bounds: [1000, 2300, 1200, 2400] }
+  ] }, { device: 'serial-1', state: 'half-open' });
+  const merged = core.mergeScreenEvidence([
+    { label: 'open/首屏', evidence: open.evidence },
+    { label: 'half-open/首屏', evidence: folded.evidence }
+  ]);
+  const window = merged.find(entry => entry.id === 'VERIFY-WINDOW');
+  assert.equal(window.conclusion, 'failed');
+  assert.ok(window.note.includes('half-open'), window.note);
+  assert.equal(window.state, 'half-open');
+});

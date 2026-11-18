@@ -7,6 +7,7 @@ export * from './position.js';
 export * from './runtime.js';
 export * from './task.js';
 export * from './baseline.js';
+export * from './verify.js';
 
 export const SCHEMA_VERSION = '1.1';
 export const CORE_VERSION = '0.2.3';
