@@ -223,6 +223,28 @@ export function renderText(command: string, result: CliResult, version: string):
     if (typeof payload.output === 'string') lines.push(`报告目录：${payload.output}`);
     return lines.join('\n') + '\n';
   }
+  // A verification that concluded "failed" is a negative verdict, not a broken
+  // command: keep the model's reason, evidence and gaps in text mode too.
+  if (command === 'verify run' && result.status !== 'requiresApproval') {
+    const data = (result.data && typeof result.data === 'object' ? result.data : {}) as Record<string, unknown>;
+    const conclusions: Record<string, string> = { passed: '通过', failed: '未通过',
+      unsupported: '工具不支持', 'invalid-plan': '计划不可执行', incomplete: '证据不足' };
+    const conclusion = typeof data.conclusion === 'string' ? data.conclusion : 'incomplete';
+    lines.push(`功能验证 · ${conclusions[conclusion] ?? conclusion}`);
+    if (typeof data.reason === 'string' && data.reason) lines.push(`原因：${data.reason}`);
+    if (typeof data.taskId === 'string') lines.push(`校验 ID：${data.taskId}`);
+    const device = data.device as { name?: unknown; serial?: unknown; kind?: unknown } | undefined;
+    if (device?.name) lines.push(`设备：${String(device.name)}${device.serial ? `（${String(device.serial)}）` : ''}`);
+    if (Array.isArray(data.preconditions) && data.preconditions.length)
+      lines.push(`环境前置：${data.preconditions.map(String).join('；')}`);
+    const screenshots = Array.isArray(data.screenshots) ? data.screenshots : [];
+    if (screenshots.length) lines.push(`截图：${screenshots.length} 张`);
+    const log = data.log as { file?: unknown; bytes?: unknown } | undefined;
+    if (typeof log?.file === 'string') lines.push(`设备日志：${log.file}（${String(log.bytes ?? 0)} 字节）`);
+    if (typeof data.artifactsRoot === 'string') lines.push(`证据目录：${data.artifactsRoot}`);
+    for (const gap of result.missing.slice(0, 8)) lines.push(`待处理：${gap}`);
+    return lines.join('\n') + '\n';
+  }
   if (result.status === 'failed' || result.status === 'cancelled') {
     lines.push(`${title} · ${result.status === 'cancelled' ? '已取消' : '失败'}`);
     // 抛出点已经带上错误码时不再重复前缀，避免 error PROJECT_PATH: Error: PROJECT_PATH: …

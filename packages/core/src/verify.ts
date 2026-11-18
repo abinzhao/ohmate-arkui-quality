@@ -14,6 +14,7 @@ export interface VerifyInput {
   screenshots: { file: string; bytes: number }[];
   missing: string[];
   artifactsRoot?: string;
+  preconditions?: string[];
 }
 
 const CONCLUSION_TITLE: Record<VerifyConclusion, string> = {
@@ -39,7 +40,8 @@ export function verifyData(input: VerifyInput): VerifyData {
     ...(input.log ? { log: input.log } : {}),
     screenshots: input.screenshots.slice(0, 16),
     missing: input.missing.slice(0, 64),
-    ...(input.artifactsRoot ? { artifactsRoot: input.artifactsRoot } : {})
+    ...(input.artifactsRoot ? { artifactsRoot: input.artifactsRoot } : {}),
+    ...(input.preconditions?.length ? { preconditions: input.preconditions.slice(0, 8) } : {})
   };
 }
 
@@ -50,7 +52,8 @@ export function verifyMarkdown(data: VerifyData): string {
     `- 设备：${data.device.name}${data.device.serial ? `（${data.device.serial}）` : ''} / ${data.device.kind}`,
     `- 包名：${data.bundleName}`,
     `- 测试计划哈希：${data.testPlanHash.slice(0, 16)}`,
-    ...(data.taskId ? [`- 校验 ID：${data.taskId}`] : [])];
+    ...(data.taskId ? [`- 校验 ID：${data.taskId}`] : []),
+    ...(data.preconditions?.length ? [`- 环境前置：${data.preconditions.join('；')}`] : [])];
   if (data.steps.length) {
     lines.push('', '## 步骤', '');
     for (const step of data.steps) lines.push(`${step.index}. ${step.result === 'success' ? '✓' : '✗'} ${step.text}`);

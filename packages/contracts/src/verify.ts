@@ -32,4 +32,6 @@ export interface VerifyData {
   screenshots: { file: string; bytes: number }[];
   missing: string[];
   artifactsRoot?: string;
+  /** Device-wide environment applied for this plan (weak network, mocked location). */
+  preconditions?: string[];
 }

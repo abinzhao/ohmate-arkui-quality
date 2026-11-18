@@ -239,13 +239,14 @@ quallens build --project "/path/to/project" --product default --mode debug
 
 ```sh
 quallens device list
+quallens device displays --device "<设备ID>"
 quallens emulator list
 quallens emulator start --name "设备名称"
 quallens emulator stop --name "设备名称"
 quallens logs --device "<设备ID>" --bundle "com.example.app"
 ```
 
-只接受已连接设备或已有模拟器实例。日志默认最近 60 秒、最多 200 条；上限 2000 条 / 256 KiB；`follow` 最多 300 秒。空日志不证明没有故障。
+`device displays` 调用 `ui display list` 列出显示器与分辨率，返回的 display ID 可直接用于 `device capture --display`；输出不是 JSON 时保留原文并标记缺口。只接受已连接设备或已有模拟器实例。日志默认最近 60 秒、最多 200 条；上限 2000 条 / 256 KiB；`follow` 最多 300 秒。空日志不证明没有故障。
 
 `quallens crash collect --device "<设备ID>" --bundle "com.example.app"` 使用固定 hdc 命令采集最多 4 份匹配 faultlog、默认最近 10 分钟且只按应用 PID 过滤的 hilog、设备型号/API 版本和 bundle dump，写入工程 `.quallens/crash/<时间戳>/capture.json`，再对最新 faultlog 生成复现报告；`--from`/`--to` 接受秒数或分钟数（如 `600`、`10m`、`30s`），`--to 0` 表示现在。CLI 支持 `log --crash` 时额外写出 `crash-report.json`（故障线程帧与工程内位置）；真机无法直接列目录时会回退到 `HiviewFaultLogger`。设备缺失、权限不足或日志为空返回 `incomplete`；不执行用户提供的 shell，不伪造采集成功。
 
@@ -297,6 +298,7 @@ quallens design preview --project "/path/to/project" --output design-review
 quallens design preview --project "/path/to/project" --evidence "design-evidence.json" --contract "<designId|合同路径>" --baseline
 quallens design verify --project "/path/to/project" --device "emulator-5554" --density 480 --apply
 quallens design verify --project "/path/to/project" --device "QualLensFoldVerify" --fold "open,half-open,close" --apply
+quallens design verify --project "/path/to/project" --device "emulator-5554" --theme both --labels "首页,设置" --apply
 ```
 
 设计审阅不需要模型。`--output` 输出 `design-review.html`、`design-review.md` 和 `design-review.json`，同时写入 `.quallens/artifacts/design-review/<runId>`。报告覆盖主题与对比度、Token、排版、热区、无障碍、本地化、响应式、安全区、弹窗、列表、返回路径、页面状态、材质范围与降级、页签密度、提交处理中状态和握姿可达；同一规则的多处发现聚合为问题组，并给出 H7 依据、影响、整改建议、复检方法和运行验证清单。规则覆盖只统计触发结构真实出现的文件，未出现材质或可交互节点时对应规则为不适用；字号底线按目标设备分别判定。
@@ -306,6 +308,8 @@ quallens design verify --project "/path/to/project" --device "QualLensFoldVerify
 `design verify` 需要 `--apply` 与真实 TTY 批准：在已连接设备或模拟器上读取 `ui layout`，只断言布局能证明的事实（可点击节点越界、零尺寸热区、缺少可读名称、落在状态栏/导航条区域；提供密度时再判定 40vp 热区），把结果写入 `.quallens/design-evidence.json`，不声称读屏、对比度或动效通过。密度优先取 `--density`，其次尝试 SDK 自带 `hdc shell wm density`，都没有时明确标记“热区未判定”。
 
 `--labels "首页,详情"` 会先用 `ui find`/`ui click` 逐页进入再采集，最多 8 项。每次采集都先确认前台是应用：锁屏、桌面或前台为空时不写入任何“通过”证据；点击后界面与已采集页面完全相同则不计为独立页面，并在 `missing` 说明。多页证据按“任一页失败即失败、未出现的检查项不补通过”聚合。
+
+`--theme light|dark|both` 先切换 `device viewmode` 再采集，`both` 先浅后深，结束后恢复设备原主题；读不到原主题时不恢复，并在 `deviceNotes` 说明需要手动确认。证据条目记录 `theme`，深浅两套各自去重，不会因为布局 dump 相同而互相吞掉。缺少 `device viewmode` 时该主题不采集并在 `missing` 说明。
 
 `--fold` 只对 `foldable`、`2in1 foldable` 与 `triplefold` 模拟器生效：逐状态调用 `emulator fold`，等待布局连续两次 dump 一致后采集首屏，最后恢复展开态再执行 `--labels` 导航；证据条目记录 `state`，跨状态同样按“任一失败即失败”聚合。真机、手机模拟器或不支持的折叠状态不会伪造成通过，而是在 `missing` 说明。
 
@@ -330,12 +334,17 @@ quallens assets poster --project "/path/to/project" \
   --annotations "发现问题,定位证据,完成整改" --devices phone,tablet,pc --output assets
 # 单独抓图，返回工程内相对路径
 quallens device capture --project "/path/to/project" --device "emulator-5554" --labels "首页,设置" --apply
+# 一次抓浅色与深色两套，并在抓图前清空应用数据
+quallens device capture --project "/path/to/project" --device "emulator-5554" \
+  --labels "首页,设置" --theme both --reset-state clear-data --apply
 quallens assets validate --project "/path/to/project" --shots "shots/01.png,shots/02.png,shots/03.png"
 ```
 
 `assets poster` 默认是抓图优先：没有 `--shots` 且没有 `--no-capture` 时，先在已连接的模拟器或真机上启动应用，抓首屏，再按 `--labels` 的页面入口逐页点击截图；每个 label 一页，首屏自动一页。抓图属于设备写操作，需要真实 TTY 批准；非交互环境请用 `--shots` 提供已有截图，或先运行 `quallens device capture --apply` 再传路径。`--device` 留空时要求当前只有一个可用设备；`--no-launch` 只抓当前屏幕，不启动应用。
 
-抓图默认**复用已安装的应用**，只有显式加 `--reinstall` 才会先卸载再安装。卸载会清掉应用数据，系统隐私弹窗每次都会重新出现，所以默认不卸载：在设备上手动同意一次后，后续抓图就能拿到干净首屏。`device capture`、`assets poster`、`appgallery check` 都支持同一个 `--reinstall`。
+抓图默认**复用已安装的应用**，只有显式加 `--reinstall` 才会先卸载再安装。`--theme light|dark|both` 一次产出对应主题的截图，文件名带 `light-`/`dark-` 前缀，结果里每张图带 `theme`；`assets poster --theme both` 会自动把两套拆成 `--shots` 与 `--dark-shots`，不再要求手工准备深色截图。`--reset-state stop|clear-data` 在启动前停止应用或清空应用数据，让首屏是真实首屏（`clear-data` 会重新触发系统隐私弹窗）。`--display <ID>` 把截图指向指定显示器。卸载会清掉应用数据，系统隐私弹窗每次都会重新出现，所以默认不卸载：在设备上手动同意一次后，后续抓图就能拿到干净首屏。`device capture`、`assets poster`、`appgallery check` 都支持同一个 `--reinstall`。
+
+抓图默认开启采集守卫：先唤醒并解锁设备，锁定屏幕旋转并把息屏超时延长到 10 分钟，结束后恢复为自动旋转与 30000ms。旋转锁定与息屏超时在官方 CLI 里没有读取接口，原值不可读，结果会在 `deviceNotes` 明确写出改过什么；`--no-stabilize` 可完全跳过这两项。
 
 系统隐私/权限弹窗不在应用 `ui layout` 的可访问树里，`ui find`/`ui click` 点不到；如果首屏停在隐私弹窗，或抓图返回“应用启动后崩溃/未完成/空白屏”，命令会阻止生成并提示先在设备上手动同意，再用 `--no-launch` 重试。
 
@@ -349,11 +358,66 @@ quallens assets validate --project "/path/to/project" --shots "shots/01.png,shot
 quallens verify run --project "/path/to/project" --device "emulator-5554" \
   --test-plan "打开首页，点击设置，确认出现主题选项" --apply
 quallens verify run --project "/path/to/project" --plan-file plan.md --apply
+quallens verify run --project "/path/to/project" --test-plan "刷新首页，确认出现离线提示" \
+  --network 3 --location "39.9042,116.4074" --apply
 ```
 
 `verify run` 把自然语言测试计划交给设备上的 UI 验证引擎执行，返回步骤结果、设备日志与截图，写入 `.quallens/verify/<校验ID>/`；设备日志落盘前脱敏。它需要多模态模型：未配置时返回 `incomplete` 并给出 `devecocli verify init` 配置指引，不把“没有模型”当成验证失败。
 
 结论只有五类：`passed`、`failed`、`unsupported`、`invalid-plan`、`incomplete`。只有 `verification_failed` 记为未通过；`unsupported`、`invalid_plan`、`execution_error`、`inconclusive` 与缺少 `failType` 一律保持 `incomplete`，不升级为失败。退出码：通过 `0`、未通过 `1`、其他 `2`。`--bundle` 缺省时从 `AppScope/app.json5` 读取；`--log-keywords` 过滤设备日志；`--no-fresh-start` 复用当前应用状态。
+
+`--network <场景ID>` 在测试计划前启用弱网场景，结束后 `device network-sim stop`；`--location "纬度,经度"` 启用模拟定位，结束后 `device location disable`。两者都会写进 `preconditions`，任一未能启用会进入 `missing`，不会静默降级成“真实网络/真实定位”。
+
+### 5.16 官方检测服务（DevEco Testing）
+
+```sh
+quallens test service list
+quallens test service run --service MemLeakTest --bundle "com.example.app" \
+  --device "emulator-5554" --duration 10 --apply
+quallens test service run --service StandardTest --bundle "com.example.app" \
+  --type performance,stability --duration 10 --apply
+```
+
+`test service list` 只读列出服务与安装状态，不需要批准；`test service run` 需要 DevEco Testing 客户端与 `devecocli` 登录，属于设备写操作，需要 `--apply` 与真实 TTY 批准。
+
+**退出码 0 不代表通过。** 服务失败时客户端仍返回 0，因此命令只承认两类可观察事实：出现 `[ERROR]` 或错误码记为 `failed`；出现 `[REPORT]` 报告目录记为 `inconclusive`，返回 `taskId`、`reportDir`、报告目录内文件名与大小（最多 40 个），并明确提示“服务结论需读取报告”。两者都没有时记为 `incomplete`。`inconclusive` 与 `incomplete` 的退出码都是 `2`，不会让 CI 误判为通过。
+
+`--duration` 为分钟（1–1440），`--type` 只接受逗号分隔的小写类型（如 `performance,stability`）；其它服务专属参数请直接使用 `devecocli testing run`。服务未安装、未登录或地区不支持时，命令返回明确的不可用或失败原因，不伪造报告。
+
+### 5.17 设备环境与模拟器
+
+```sh
+quallens device network list
+quallens device network start --id 3 --device "emulator-5554" --apply
+quallens device network stop --apply
+quallens device location set --lat 39.9042 --lng 116.4074 --apply
+quallens device location clear --apply
+quallens emulator create "phone-api26" --image-root "/opt/emulator/images/26" --apply
+```
+
+`device network list` 只读列出场景与 ID，不需要批准；`device network start|stop` 与 `device location set|clear` 透传 `device network-sim`、`device location`，修改的是设备全局状态，必须带 `--apply` 并在真实终端批准（`stop`/`clear` 这类恢复动作同样需要批准）。`emulator create` 只使用本地已下载镜像，不下载镜像，创建后在模拟器列表里确认实例存在才返回 `completed`。
+
+`emulator create` 支持 `--screen-profile`、`--storage`（GB，2–1023）、`--memory`（GB，2–32）与 `--force`；名称、镜像路径和数值都在进入 CLI 前校验，不拼接 shell。
+
+### 5.18 MCP 服务
+
+```sh
+quallens serve mcp --project "/path/to/project"
+```
+
+`serve mcp` 以 stdio 启动 JSON-RPC 2.0 的 MCP 服务，支持 `initialize`、`tools/list`、`tools/call`、`ping`、`shutdown` 与 `resources/list`/`prompts/list`（返回空列表）。客户端配置示例：
+
+```json
+{
+  "mcpServers": {
+    "quallens": { "command": "quallens", "args": ["serve", "mcp", "--project", "/path/to/project"] }
+  }
+}
+```
+
+只暴露 `effect: read` 的工具（静态检查、故障事实、知识检索、设计审阅、治理分析、设备列举等），工具名把 `.` 换成 `_`，例如 `quality.projectScan` → `quality_projectScan`。**抓图、验证、修复、构建等写操作不会出现在工具列表里**：MCP 客户端无法完成真实 TTY 审批，写操作仍需在终端用 CLI 执行。`tools/call` 返回 `content` 文本数组，`isError` 只在 `failed` 时为 true；`incomplete` 会保留在文本载荷的 `status` 与 `missing` 中，不会升级为成功。
+
+MCP 服务只写 stdout 的 JSON-RPC 帧，不会在末尾追加 CLI 结果帧；日志与错误写 stderr。
 
 ## 6. 审批与安全
 
@@ -459,3 +523,7 @@ quallens explain PROJECT_PATH
 - 静态扫描、Heap 增长、帧耗时和 Native 栈候选不能独立证明业务根因。
 - 功耗、FD 申请栈和服务卡片渲染需要设备侧证据。
 - 深层分析有输入数量、单文件大小和总大小限制，超出时返回不完整。
+- DevEco Testing 只解析 `[ERROR]`、错误码与 `[REPORT]` 等可观察标记，不解析服务报告正文；报告结论仍需人工或后续能力读取。
+- 屏幕旋转锁定与息屏超时没有读取接口，抓图结束后恢复的是固定值（自动旋转、30000ms），原值不可知。
+- `serve mcp` 只暴露只读工具；抓图、验证、修复与构建必须回到终端完成真实 TTY 审批。
+- 弱网、模拟定位、模拟器创建与多显示器都依赖已安装的 DevEco CLI 能力；探测不到时返回缺口，不回退到伪造结果。

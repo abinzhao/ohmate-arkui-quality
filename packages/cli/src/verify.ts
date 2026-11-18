@@ -34,9 +34,25 @@ export async function verifyCommand(command: Command, host: CliHost, io: CliIO):
   const device = text(command.options.device, 128, '--device');
   if (device && /[\u0000-\u001f]/.test(device)) throw Error('CLI_ARGUMENT: --device 不能包含控制字符');
   const keywords = text(command.options['log-keywords'], 200, '--log-keywords');
+  const network = command.options.network === undefined ? undefined
+    : Number(String(command.options.network));
+  if (network !== undefined && (!Number.isInteger(network) || network < 1 || network > 9999))
+    throw Error('CLI_ARGUMENT: --network 必须是 1–9999 的弱网场景 ID');
+  const location = command.options.location === undefined ? undefined : String(command.options.location).trim();
+  let latitude: number | undefined, longitude: number | undefined;
+  if (location !== undefined) {
+    const match = /^(-?\d{1,3}(?:\.\d{1,6})?)\s*,\s*(-?\d{1,3}(?:\.\d{1,6})?)$/.exec(location);
+    if (!match) throw Error('CLI_ARGUMENT: --location 必须是 "纬度,经度"');
+    latitude = Number(match[1]); longitude = Number(match[2]);
+    if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180)
+      throw Error('CLI_ARGUMENT: --location 纬度需在 -90–90、经度在 -180–180');
+  }
   const result = await host.call('verify.run', { testPlan: plan,
     ...(bundle ? { bundleName: bundle } : {}), ...(device ? { device } : {}),
-    freshStart: command.options['no-fresh-start'] !== true, ...(keywords ? { logKeywords: keywords } : {}) }, io.signal);
+    freshStart: command.options['no-fresh-start'] !== true, ...(keywords ? { logKeywords: keywords } : {}),
+    ...(network !== undefined ? { networkScenarioId: network } : {}),
+    ...(latitude !== undefined && longitude !== undefined ? { locationLatitude: latitude, locationLongitude: longitude } : {}) },
+    io.signal);
   return projectVerify(result);
 }
 

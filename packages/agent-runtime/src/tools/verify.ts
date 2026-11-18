@@ -5,8 +5,10 @@ import { CORE_VERSION, type ToolDescriptor } from '@quallens/contracts';
 import { redactSecrets, verifyData, verifyMarkdown } from '@quallens/core';
 import { parseDeviceList, selectDevice, deviceListArguments, DEVICE_LIST_TIMEOUT_MS, parseVerifyResult,
   verifyArguments, verifyConclusion, verifyGaps, verifyLogArguments, verifyScreenshotArguments,
+  networkSimArguments, locationArguments,
   type ProcessRunner, type ToolchainResolver, type ToolchainSnapshot } from '@quallens/toolchain';
 import type { RegisteredTool } from './toolchain.js';
+import { projectBundleName } from './bundle.js';
 
 export interface VerifyRunOptions {
   testPlan: string;
@@ -14,22 +16,15 @@ export interface VerifyRunOptions {
   device?: string;
   freshStart?: boolean;
   logKeywords?: string;
+  /** Weak-network scenario applied before the plan and stopped afterwards. */
+  networkScenarioId?: number;
+  /** Mocked location applied before the plan and cleared afterwards. */
+  locationLatitude?: number;
+  locationLongitude?: number;
 }
 
 const MAX_SCREENSHOTS = 16;
 const MAX_LOG_CHARS = 200_000;
-
-/** Bundle name comes from the project, never from a device query that could pick another app. */
-async function projectBundleName(root: string): Promise<string | undefined> {
-  const file = path.join(root, 'AppScope', 'app.json5');
-  try {
-    const stat = await fs.lstat(file);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 1024 * 1024) return undefined;
-    const text = await fs.readFile(file, 'utf8');
-    // app.json5 may quote the key (`"bundleName":`) or leave it bare.
-    return /["']?bundleName["']?\s*:\s*['"]([A-Za-z][\w.]*)['"]/.exec(text)?.[1];
-  } catch { return undefined; }
-}
 
 async function filesIn(directory: string): Promise<{ file: string; bytes: number }[]> {
   const entries = await fs.readdir(directory, { withFileTypes: true }).catch(() => []);
@@ -60,7 +55,10 @@ export async function prepareVerifyTool(root: string, resolver: ToolchainResolve
       bundleName: { type: 'string', minLength: 3, maxLength: 200 },
       device: { type: 'string', minLength: 1, maxLength: 128 },
       freshStart: { type: 'boolean' },
-      logKeywords: { type: 'string', maxLength: 200 }
+      logKeywords: { type: 'string', maxLength: 200 },
+      networkScenarioId: { type: 'integer', minimum: 1, maximum: 9999 },
+      locationLatitude: { type: 'number', minimum: -90, maximum: 90 },
+      locationLongitude: { type: 'number', minimum: -180, maximum: 180 }
     } },
     outputSchema: {}, effect: 'capture', requiredCapabilities: ['device.list', 'verify.run'], timeoutMs: 600000,
     outputLimit: 512 * 1024, resourceLocks: ['devices']
@@ -84,12 +82,56 @@ export async function prepareVerifyTool(root: string, resolver: ToolchainResolve
     const device = selectDevice(devices, options.device, true);
     const serial = device.serial ?? device.name;
     const plan = options.testPlan;
+    // Preconditions are device-wide state: apply them only when requested and
+    // always restore, even when the plan itself fails or is cancelled.
+    const preconditionGaps: string[] = [];
+    const preconditionNotes: string[] = [];
+    const undo: { label: string; run: () => Promise<boolean> }[] = [];
+    if (options.networkScenarioId !== undefined) {
+      const network = await resolver.capability(snapshot, 'device.networksim', runSignal).catch(() => undefined);
+      if (!network?.available) preconditionGaps.push('当前 DevEco CLI 不支持 device network-sim；弱网前置未启用');
+      else {
+        const applied = await resolver.cli(snapshot,
+          networkSimArguments({ action: 'start', device: serial, id: options.networkScenarioId }),
+          root, runSignal, { timeoutMs: 60000 }).catch(() => undefined);
+        if (applied?.status === 'completed') {
+          preconditionNotes.push(`弱网场景 ${options.networkScenarioId} 已启用`);
+          undo.push({ label: '弱网场景', run: async () => (await resolver.cli(snapshot,
+            networkSimArguments({ action: 'stop', device: serial }), root, runSignal, { timeoutMs: 60000 }))
+            .status === 'completed' });
+        } else preconditionGaps.push(`弱网场景 ${options.networkScenarioId} 未能启用`);
+      }
+    }
+    if (options.locationLatitude !== undefined && options.locationLongitude !== undefined) {
+      const location = await resolver.capability(snapshot, 'device.location', runSignal).catch(() => undefined);
+      if (!location?.available) preconditionGaps.push('当前 DevEco CLI 不支持 device location；定位前置未启用');
+      else {
+        const applied = await resolver.cli(snapshot, locationArguments({ action: 'set', device: serial,
+          latitude: options.locationLatitude, longitude: options.locationLongitude }), root, runSignal,
+          { timeoutMs: 60000 }).catch(() => undefined);
+        if (applied?.status === 'completed') {
+          preconditionNotes.push(`模拟定位 ${options.locationLatitude},${options.locationLongitude} 已启用`);
+          undo.push({ label: '模拟定位', run: async () => (await resolver.cli(snapshot,
+            locationArguments({ action: 'clear', device: serial }), root, runSignal, { timeoutMs: 60000 }))
+            .status === 'completed' });
+        } else preconditionGaps.push('模拟定位未能启用');
+      }
+    }
     const argsList = verifyArguments({ testPlan: plan, bundleName, device: serial,
       freshStart: options.freshStart === true });
-    const run = await resolver.cli(snapshot, argsList, root, runSignal, { timeoutMs: 540000, outputLimit: 512 * 1024 });
+    const restoreGaps: string[] = [];
+    let run;
+    try {
+      run = await resolver.cli(snapshot, argsList, root, runSignal, { timeoutMs: 540000, outputLimit: 512 * 1024 });
+    } finally {
+      // A silent restore failure would leave the device mocked, so it is reported.
+      for (const restore of undo.reverse())
+        if (!await restore.run().catch(() => false)) restoreGaps.push(`${restore.label}未能恢复；请手动 stop/clear`);
+    }
     const parsed = parseVerifyResult(`${run.stdout}\n${run.stderr}`);
     const conclusion = verifyConclusion(parsed);
     const missing = verifyGaps(parsed);
+    missing.push(...preconditionGaps, ...restoreGaps);
     if (run.status !== 'completed' && !parsed.reason && !parsed.failType)
       missing.push(`verify 命令未正常结束（${run.status}）`);
     const runId = randomUUID();
@@ -121,6 +163,7 @@ export async function prepareVerifyTool(root: string, resolver: ToolchainResolve
       ...(parsed.failType ? { failType: parsed.failType } : {}), ...(parsed.reason ? { reason: parsed.reason } : {}),
       device: { name: device.name, serial: device.serial, kind: device.kind }, bundleName, testPlan: plan,
       successPart: parsed.successPart, failPart: parsed.failPart,
+      ...(preconditionNotes.length ? { preconditions: preconditionNotes } : {}),
       ...(log ? { log: { file: relative(log.file), bytes: log.bytes } } : {}), screenshots, missing,
       ...(parsed.id ? { artifactsRoot: path.relative(root, directory).replaceAll('\\', '/') } : {}) });
     return { data: { ...data, markdown: verifyMarkdown(data) },

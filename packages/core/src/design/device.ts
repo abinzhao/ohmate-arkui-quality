@@ -112,7 +112,8 @@ function marker(node: Record<string, unknown>): string {
  * (with a supplied density) touch-target sizes.
  */
 export function analyzeLayoutDump(dump: unknown,
-  options: { density?: number; device?: string; state?: string; recordedAt?: string } = {}): DesignLayoutAnalysis {
+  options: { density?: number; device?: string; state?: string; theme?: 'light' | 'dark';
+    recordedAt?: string } = {}): DesignLayoutAnalysis {
   const nodes: Record<string, unknown>[] = [];
   flatten(dump, nodes);
   const locked = nodes.some(node => LOCK_SCREEN.test(marker(node)));
@@ -174,6 +175,7 @@ export function analyzeLayoutDump(dump: unknown,
   const entry = (id: string, conclusion: DesignEvidenceEntry['conclusion'], note: string): DesignEvidenceEntry => ({
     id, level: 'device', conclusion, ...(options.device ? { device: options.device } : {}),
     ...(options.state ? { state: options.state } : {}),
+    ...(options.theme ? { theme: options.theme } : {}),
     command: 'devecocli ui layout --format json', note, recordedAt: at
   });
   const evidence: DesignEvidenceEntry[] = [];

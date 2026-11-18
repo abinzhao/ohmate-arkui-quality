@@ -43,11 +43,17 @@ async function subdirectory(directory: string, name: string): Promise<string> {
 export async function assetsCommand(command: Command, host: CliHost, io: CliIO): Promise<CliResult> {
   const o = command.options;
   const args: Record<string, unknown> = { theme: (o.theme ?? 'both') as PosterTheme };
-  const explicitShots = list(o.shots, 20), darkShots = list(o['dark-shots'], 20);
+  const explicitShots = list(o.shots, 20);
+  let darkShots = list(o['dark-shots'], 20);
   const captureFlag = o.capture === true, noCapture = o['no-capture'] === true;
   if (captureFlag && noCapture) throw Error('CLI_ARGUMENT: --capture 与 --no-capture 不能同时使用');
   if (captureFlag && explicitShots.length) throw Error('CLI_ARGUMENT: --capture 与 --shots 不能同时使用');
-  const captureOpts = captureOptions(command);
+  // Poster theme defaults to `both`; capture follows it so AppGallery's
+  // light/dark series come from one run instead of user-supplied files.
+  const posterTheme = (o.theme ?? 'both') as PosterTheme;
+  if (!['light', 'dark', 'both'].includes(posterTheme))
+    throw Error('CLI_ARGUMENT: assets poster 的 --theme 仅支持 light/dark/both');
+  const captureOpts = { ...captureOptions(command), theme: posterTheme };
   // Capture is the default poster path when the user did not supply screenshots.
   // `--shots` stays as an explicit advanced override, and `--no-capture` keeps
   // the old "validate what I gave you" behavior for scripts.
@@ -76,8 +82,19 @@ export async function assetsCommand(command: Command, host: CliHost, io: CliIO):
       return outcome({ capture: captured.result }, 'incomplete', 'DEVICE_CAPTURE_BLOCKED',
         ['抓图未通过启动检查；请先在设备上处理隐私/权限弹窗或修复启动问题，再用 --no-launch 重试', ...captured.result.missing]);
     }
-    shots = captured.files;
-    if (darkShots.length && darkShots.length !== shots.length)
+    const lightCaptured = captured.shots.filter(shot => shot.theme !== 'dark').map(shot => shot.file);
+    const darkCaptured = captured.shots.filter(shot => shot.theme === 'dark').map(shot => shot.file);
+    if (posterTheme === 'both') {
+      shots = lightCaptured.length ? lightCaptured : captured.files;
+      if (darkCaptured.length) darkShots = darkCaptured;
+      else {
+        args.theme = 'light';
+        captureGaps.push('本次未采集到深色截图；已按浅色单套生成，深浅两套需要设备支持 device viewmode');
+      }
+    } else if (posterTheme === 'dark') {
+      shots = darkCaptured.length ? darkCaptured : captured.files;
+    } else shots = lightCaptured.length ? lightCaptured : captured.files;
+    if (darkShots.length && shots.length && darkShots.length !== shots.length)
       throw Error(`ASSET_DARK_SHOTS: 深色截图 ${darkShots.length} 张与本次抓取的 ${shots.length} 张不一致`);
     if (!annotations.length && captureOpts.labels.length) annotations = captureOpts.labels;
     if (captured.result.status === 'incomplete') captureGaps.push(...captured.result.missing);

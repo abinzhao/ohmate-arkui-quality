@@ -710,3 +710,317 @@ test('verify tool records steps, log and screenshots without upgrading gaps', as
     assert.ok(commands.some(command => command.startsWith('verify --test-plan')));
   } finally { await runner.close(); await fs.rm(root, { recursive: true, force: true }); }
 });
+
+test('capture theme both records a light and a dark series and restores the original view mode', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-capture-theme-'));
+  // Real 8×8 white and dark PNGs: the luminance check must see a real change.
+  const lightPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAD0lEQVR4nGP4jwMwDC0JALoev0Ewkwr8AAAAAElFTkSuQmCC', 'base64');
+  const darkPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAD0lEQVR4nGMQwQEYhpYEAN0TDwGnz5/SAAAAAElFTkSuQmCC', 'base64');
+  const commands = [];
+  let viewmode = 'light';
+  const resolver = {
+    capability: async () => ({ available: true }),
+    cli: async (_snapshot, args) => {
+      commands.push(args.join(' '));
+      if (args[0] === 'device' && args[1] === 'list') return { status: 'completed', exitCode: 0, truncated: false,
+        stderr: '', stdout: JSON.stringify([{ name: 'Phone 26', serial: '127.0.0.1:5555', kind: 'emulator' }]) };
+      if (args[0] === 'device' && args[1] === 'viewmode') {
+        if (args[2] !== 'light' && args[2] !== 'dark') return { status: 'completed', exitCode: 0, truncated: false,
+          stderr: '', stdout: viewmode };
+        viewmode = args[2];
+        return { status: 'completed', exitCode: 0, truncated: false, stderr: '', stdout: '' };
+      }
+      if (args[0] === 'ui' && args[1] === 'layout') return { status: 'completed', exitCode: 0, truncated: false,
+        stderr: '', stdout: JSON.stringify({ type: 'root', bounds: '[0,0][1080,2340]' }) };
+      if (args[0] === 'ui' && args[1] === 'screenshot') {
+        const index = args.indexOf('--path');
+        const target = args[index + 1];
+        await fs.writeFile(target, Buffer.concat([target.includes('dark-') ? darkPng : lightPng, Buffer.alloc(2048)]));
+      }
+      return { status: 'completed', exitCode: 0, truncated: false, stdout: '', stderr: '' };
+    }
+  };
+  try {
+    const tool = await runtime.prepareCaptureTool(root, resolver, { identity: 'fixture' }, 1, async () => {}, signal());
+    const result = await tool.handler({ theme: 'both' }, signal());
+    assert.equal(result.status, 'completed', JSON.stringify(result.missing));
+    assert.deepEqual(result.data.themes, ['light', 'dark']);
+    assert.equal(result.data.files.length, 2);
+    assert.deepEqual(result.data.files.map(file => file.theme), ['light', 'dark']);
+    assert.ok(result.data.files.every(file => file.file.includes(`${file.theme}-`)));
+    assert.ok(commands.includes('device viewmode dark --device 127.0.0.1:5555'));
+    assert.equal(viewmode, 'light', 'the original view mode is restored after the dark series');
+    assert.ok(result.data.deviceNotes.some(note => note.includes('已恢复设备主题')));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('capture can reset the target app before the first screen', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-capture-reset-'));
+  await fs.mkdir(path.join(root, 'AppScope'), { recursive: true });
+  await fs.writeFile(path.join(root, 'AppScope', 'app.json5'), '{ "app": { "bundleName": "com.example.demo" } }');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  const commands = [];
+  const resolver = {
+    capability: async () => ({ available: true }),
+    cli: async (_snapshot, args) => {
+      commands.push(args.join(' '));
+      if (args[0] === 'device' && args[1] === 'list') return { status: 'completed', exitCode: 0, truncated: false,
+        stderr: '', stdout: JSON.stringify([{ name: 'Phone 26', serial: '127.0.0.1:5555', kind: 'emulator' }]) };
+      if (args[0] === 'ui' && args[1] === 'layout') return { status: 'completed', exitCode: 0, truncated: false,
+        stderr: '', stdout: JSON.stringify({ type: 'root', bounds: '[0,0][1080,2340]' }) };
+      if (args[0] === 'ui' && args[1] === 'screenshot') {
+        const index = args.indexOf('--path');
+        await fs.writeFile(args[index + 1], Buffer.concat([png, Buffer.alloc(2048)]));
+      }
+      return { status: 'completed', exitCode: 0, truncated: false, stdout: '', stderr: '' };
+    }
+  };
+  try {
+    const tool = await runtime.prepareCaptureTool(root, resolver, { identity: 'fixture' }, 1, async () => {}, signal());
+    const result = await tool.handler({ resetState: 'clear-data' }, signal());
+    assert.equal(result.status, 'completed', JSON.stringify(result.missing));
+    assert.ok(commands.some(command => command.startsWith('device app cleardata --bundle com.example.demo')));
+    // 重置必须发生在启动与首屏截图之前，否则首屏仍是上一轮状态。
+    assert.ok(commands.indexOf(commands.find(command => command.startsWith('device app cleardata'))) <
+      commands.indexOf(commands.find(command => command.startsWith('run --skip-build'))));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('capture stabilizes rotation and the screen-off timeout, then restores both', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-capture-stabilize-'));
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  const commands = [];
+  const resolver = {
+    capability: async () => ({ available: true }),
+    cli: async (_snapshot, args) => {
+      commands.push(args.join(' '));
+      if (args[0] === 'device' && args[1] === 'list') return { status: 'completed', exitCode: 0, truncated: false,
+        stderr: '', stdout: JSON.stringify([{ name: 'Phone 26', serial: '127.0.0.1:5555', kind: 'emulator' }]) };
+      if (args[0] === 'ui' && args[1] === 'layout') return { status: 'completed', exitCode: 0, truncated: false,
+        stderr: '', stdout: JSON.stringify({ type: 'root', bounds: '[0,0][1080,2340]' }) };
+      if (args[0] === 'ui' && args[1] === 'screenshot') {
+        const index = args.indexOf('--path');
+        await fs.writeFile(args[index + 1], Buffer.concat([png, Buffer.alloc(2048)]));
+      }
+      return { status: 'completed', exitCode: 0, truncated: false, stdout: '', stderr: '' };
+    }
+  };
+  try {
+    const tool = await runtime.prepareCaptureTool(root, resolver, { identity: 'fixture' }, 1, async () => {}, signal());
+    const result = await tool.handler({ stabilize: true }, signal());
+    assert.equal(result.status, 'completed', JSON.stringify(result.missing));
+    assert.ok(commands.includes('device screen rotation-lock on --device 127.0.0.1:5555'));
+    assert.ok(commands.includes('device screen sleeptime 600000 --device 127.0.0.1:5555'));
+    assert.ok(commands.includes('device screen rotation-lock off --device 127.0.0.1:5555'));
+    assert.ok(commands.includes('device screen sleeptime 30000 --device 127.0.0.1:5555'));
+    assert.ok(result.data.deviceNotes.some(note => note.includes('原状态不可读')));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('design verify keeps the same layout in both themes instead of deduplicating across themes', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-design-theme-'));
+  const dump = JSON.stringify({ type: 'root', bounds: '[0,0][1080,2340]', children: [
+    { type: 'WindowScene', bounds: '[0,80][1080,2280]', children: [
+      { type: 'Button', text: '登录', clickable: true, bounds: '[100,200][400,320]' }
+    ] }
+  ] });
+  let viewmode = 'light';
+  const resolver = {
+    capability: async () => ({ available: true }),
+    cli: async (_snapshot, args) => {
+      if (args[0] === 'device' && args[1] === 'list') return { status: 'completed', exitCode: 0, truncated: false,
+        stderr: '', stdout: JSON.stringify([{ name: 'Phone 26', serial: '127.0.0.1:5555', kind: 'emulator' }]) };
+      if (args[0] === 'device' && args[1] === 'viewmode') {
+        if (args[2] !== 'light' && args[2] !== 'dark') return { status: 'completed', exitCode: 0, truncated: false,
+          stderr: '', stdout: viewmode };
+        viewmode = args[2];
+        return { status: 'completed', exitCode: 0, truncated: false, stderr: '', stdout: '' };
+      }
+      if (args[0] === 'device' && args[1] === 'app') return { status: 'completed', exitCode: 0, truncated: false,
+        stderr: '', stdout: JSON.stringify([{ bundleName: 'com.example.demo' }]) };
+      if (args[0] === 'ui' && args[1] === 'layout') return { status: 'completed', exitCode: 0, truncated: false,
+        stderr: '', stdout: dump };
+      return { status: 'completed', exitCode: 0, truncated: false, stdout: '', stderr: '' };
+    }
+  };
+  try {
+    const tool = await runtime.prepareDesignVerifyTool(root, resolver, { identity: 'fixture', tools: {} }, 1,
+      async () => {}, signal());
+    const result = await tool.handler({ theme: 'both', launch: false, density: 480 }, signal());
+    assert.deepEqual(result.data.themes, ['light', 'dark']);
+    assert.equal(result.data.screens.length, 2);
+    assert.deepEqual(result.data.screens.map(screen => screen.theme), ['light', 'dark']);
+    assert.ok(result.data.screens.every(screen => screen.trusted));
+    assert.ok(result.data.entries.every(entry => entry.theme === 'light' || entry.theme === 'dark'));
+    assert.equal(viewmode, 'light');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('DevEco Testing arguments are bounded and the report is parsed without inferring a verdict', () => {
+  assert.deepEqual(toolchain.testingRunArguments({ service: 'MemLeakTest', bundleName: 'com.example.app',
+    device: '127.0.0.1:5555', duration: 10 }),
+  ['testing', 'run', 'MemLeakTest', '--package', 'com.example.app', '--sn', '127.0.0.1:5555', '--yes', '--duration', '10']);
+  assert.deepEqual(toolchain.testingRunArguments({ service: 'StandardTest', bundleName: 'com.example.app',
+    device: 'serial', type: 'performance,stability' }).slice(-2), ['--type', 'performance,stability']);
+  assert.throws(() => toolchain.testingRunArguments({ service: 'bad service', bundleName: 'com.example.app', device: 's' }), /TESTING_SERVICE/);
+  assert.throws(() => toolchain.testingRunArguments({ service: 'X', bundleName: 'nope', device: 's' }), /TESTING_BUNDLE/);
+  assert.throws(() => toolchain.testingRunArguments({ service: 'X', bundleName: 'com.example.app', device: 's', duration: 0 }), /TESTING_DURATION/);
+  assert.throws(() => toolchain.testingRunArguments({ service: 'X', bundleName: 'com.example.app', device: 's', type: 'Bad Type' }), /TESTING_TYPE/);
+  const parsed = toolchain.parseTestingRun('[TASK_START] taskId=abc123\n测试应用：com.example.app\n测试时长：10 分钟\n[REPORT] 报告已生成：reports/run-1');
+  assert.equal(parsed.taskId, 'abc123');
+  assert.equal(parsed.reportGenerated, true);
+  assert.equal(parsed.reportDir, 'reports/run-1');
+  assert.equal(parsed.hasError, false);
+  const failed = toolchain.parseTestingRun('[ERROR] 5400001 服务启动失败');
+  assert.equal(failed.hasError, true);
+  const rows = toolchain.parseTestingList('| 服务 | ServiceKey | 版本 | 最新 | 状态 |\n| 内存 | MemLeakTest | 1.0.0 | 1.0.1 | Outdated |');
+  assert.deepEqual(rows, [{ service: '内存', serviceKey: 'MemLeakTest', status: 'Outdated', version: '1.0.0', latest: '1.0.1' }]);
+});
+
+test('environment controls build fixed commands and reject out-of-range values', () => {
+  assert.deepEqual(toolchain.networkSimArguments({ action: 'start', device: '127.0.0.1:5555', id: 3 }),
+    ['device', 'network-sim', 'start', '--device', '127.0.0.1:5555', '--id', '3']);
+  assert.deepEqual(toolchain.networkSimArguments({ action: 'stop', device: '127.0.0.1:5555' }),
+    ['device', 'network-sim', 'stop', '--device', '127.0.0.1:5555']);
+  assert.throws(() => toolchain.networkSimArguments({ action: 'start', device: 's' }), /NETWORK_SCENARIO/);
+  assert.deepEqual(toolchain.locationArguments({ action: 'set', device: 's', latitude: 39.9, longitude: 116.4 }),
+    ['device', 'location', 'set', '--latitude', '39.9', '--longitude', '116.4', '--device', 's']);
+  assert.deepEqual(toolchain.locationArguments({ action: 'clear', device: 's' }), ['device', 'location', 'disable', '--device', 's']);
+  assert.throws(() => toolchain.locationArguments({ action: 'set', device: 's', latitude: 91, longitude: 0 }), /LOCATION_LATITUDE/);
+  assert.throws(() => toolchain.locationArguments({ action: 'set', device: 's', latitude: 0, longitude: 181 }), /LOCATION_LONGITUDE/);
+  assert.deepEqual(toolchain.emulatorCreateArguments({ name: 'phone-api26', imageRoot: '/opt/images/26' }),
+    ['emulator', 'create', 'phone-api26', '--image-root', '/opt/images/26']);
+  assert.throws(() => toolchain.emulatorCreateArguments({ name: '-bad', imageRoot: '/opt' }), /EMULATOR_NAME/);
+});
+
+test('verify preconditions enable weak network and location, then restore them after the plan', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-verify-pre-'));
+  await fs.mkdir(path.join(root, 'AppScope'), { recursive: true });
+  await fs.writeFile(path.join(root, 'AppScope', 'app.json5'), '{ "app": { "bundleName": "com.example.demo" } }');
+  const commands = [];
+  const resolver = {
+    capability: async () => ({ available: true, command: [], flags: [], helpHash: '' }),
+    cli: async (_snapshot, args) => {
+      commands.push(args.join(' '));
+      if (args[0] === 'device' && args[1] === 'list') return { status: 'completed', exitCode: 0, truncated: false,
+        stderr: '', stdout: JSON.stringify([{ name: 'Phone', serial: '127.0.0.1:5555', kind: 'device' }]) };
+      return { status: 'completed', exitCode: 0, truncated: false, stderr: '', stdout: '[TASK_START] taskId=verify-1' };
+    }
+  };
+  try {
+    const tool = await runtime.prepareVerifyTool(root, resolver, { identity: 'fixture' }, 1, async () => {}, signal());
+    const result = await tool.handler({ testPlan: '打开首页', networkScenarioId: 3, locationLatitude: 39.9,
+      locationLongitude: 116.4 }, signal());
+    assert.ok(commands.includes('device network-sim start --device 127.0.0.1:5555 --id 3'));
+    assert.ok(commands.includes('device network-sim stop --device 127.0.0.1:5555'));
+    assert.ok(commands.includes('device location set --latitude 39.9 --longitude 116.4 --device 127.0.0.1:5555'));
+    assert.ok(commands.includes('device location disable --device 127.0.0.1:5555'));
+    const verifyAt = commands.findIndex(command => command.startsWith('verify --test-plan'));
+    assert.ok(commands.findIndex(command => command.startsWith('device network-sim start')) < verifyAt);
+    assert.ok(commands.findIndex(command => command.startsWith('device network-sim stop')) > verifyAt);
+    assert.deepEqual(result.data.preconditions, ['弱网场景 3 已启用', '模拟定位 39.9,116.4 已启用']);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('passthrough testing capability is probed from the root help, not a forwarded --help', async () => {
+  const calls = [];
+  const runner = { run: async command => {
+    calls.push(command.args.join(' '));
+    return { status: 'completed', exitCode: 0, truncated: false, stderr: '',
+      stdout: 'Usage: devecocli [options] [command]\n\nCommands:\n  testing        Run DevEco Testing CLI commands\n  build          Build\n' };
+  } };
+  const resolver = new ToolchainResolver(runner);
+  const snapshot = { identity: 'fixture', tools: {
+    cli: { realPath: '/opt/bin/devecocli', version: '1.3.10' },
+    node: { realPath: process.execPath, version: 'v22.0.0' }
+  } };
+  const list = await resolver.capability(snapshot, 'testing.list', signal());
+  assert.equal(list.available, true);
+  assert.deepEqual(calls, ['--help'], 'the root help is used instead of forwarding --help to the client');
+  const missing = await new ToolchainResolver({ run: async () => ({ status: 'completed', exitCode: 0,
+    truncated: false, stderr: '', stdout: 'Commands:\n  build  Build\n' }) }).capability(snapshot, 'testing.run', signal());
+  assert.equal(missing.available, false);
+  assert.equal(missing.reason, 'CAPABILITY_UNVERIFIED');
+});
+
+
+test('capture reports a theme that never applied instead of labelling identical screenshots', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-capture-same-theme-'));
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  const resolver = {
+    capability: async () => ({ available: true }),
+    cli: async (_snapshot, args) => {
+      if (args[0] === 'device' && args[1] === 'list') return { status: 'completed', exitCode: 0, truncated: false,
+        stderr: '', stdout: JSON.stringify([{ name: 'Phone 26', serial: '127.0.0.1:5555', kind: 'emulator' }]) };
+      if (args[0] === 'device' && args[1] === 'viewmode') return { status: 'completed', exitCode: 0, truncated: false,
+        stderr: '', stdout: args[2] === 'light' || args[2] === 'dark' ? '' : 'light' };
+      if (args[0] === 'ui' && args[1] === 'layout') return { status: 'completed', exitCode: 0, truncated: false,
+        stderr: '', stdout: JSON.stringify({ type: 'root', bounds: '[0,0][1080,2340]' }) };
+      if (args[0] === 'ui' && args[1] === 'screenshot') {
+        const index = args.indexOf('--path');
+        // The same bytes for both themes: the device accepted `viewmode` but nothing changed.
+        await fs.writeFile(args[index + 1], Buffer.concat([png, Buffer.alloc(2048)]));
+      }
+      return { status: 'completed', exitCode: 0, truncated: false, stdout: '', stderr: '' };
+    }
+  };
+  try {
+    const tool = await runtime.prepareCaptureTool(root, resolver, { identity: 'fixture' }, 1, async () => {}, signal());
+    const result = await tool.handler({ theme: 'both' }, signal());
+    assert.equal(result.status, 'incomplete');
+    assert.ok(result.missing.some(text => text.includes('浅色与深色截图完全相同')), JSON.stringify(result.missing));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('DevEco Testing run returns the report directory without calling it a pass', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-testing-'));
+  const report = path.join(root, 'report-1');
+  await fs.mkdir(report);
+  await fs.writeFile(path.join(report, 'summary.json'), '{"ok":true}');
+  const commands = [];
+  const resolver = {
+    capability: async () => ({ available: true, command: [], flags: [], helpHash: '' }),
+    cli: async (_snapshot, args) => {
+      commands.push(args.join(' '));
+      if (args[0] === 'device' && args[1] === 'list') return { status: 'completed', exitCode: 0, truncated: false,
+        stderr: '', stdout: JSON.stringify([{ name: 'Phone', serial: '127.0.0.1:5555', kind: 'device' }]) };
+      return { status: 'completed', exitCode: 0, truncated: false, stderr: '',
+        stdout: `[TASK_START] taskId=task-9\n测试应用：com.example.app\n[REPORT] 报告已生成：${report}` };
+    }
+  };
+  try {
+    const tool = await runtime.prepareTestingTool('test.serviceRun', root, resolver, { identity: 'fixture' },
+      1, async () => {}, signal());
+    const result = await tool.handler({ service: 'MemLeakTest', bundleName: 'com.example.app', duration: 5 }, signal());
+    assert.ok(commands.includes('testing run MemLeakTest --package com.example.app --sn 127.0.0.1:5555 --yes --duration 5'));
+    assert.equal(result.data.taskId, 'task-9');
+    assert.equal(result.data.reportDir, report);
+    assert.deepEqual(result.data.reportFiles, [{ name: 'summary.json', bytes: 11 }]);
+    // Exit code 0 is not a pass: the report has to be read.
+    assert.equal(result.data.conclusion, 'inconclusive');
+    assert.equal(result.status, 'incomplete');
+    assert.ok(result.missing.some(text => text.includes('服务结论需读取报告')));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('weak-network start reports the applied scenario and device', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-network-'));
+  const commands = [];
+  const resolver = {
+    capability: async () => ({ available: true, command: [], flags: [], helpHash: '' }),
+    cli: async (_snapshot, args) => {
+      commands.push(args.join(' '));
+      if (args[0] === 'device' && args[1] === 'list') return { status: 'completed', exitCode: 0, truncated: false,
+        stderr: '', stdout: JSON.stringify([{ name: 'Phone', serial: '127.0.0.1:5555', kind: 'device' }]) };
+      return { status: 'completed', exitCode: 0, truncated: false, stderr: '', stdout: 'Network simulation started.' };
+    }
+  };
+  try {
+    const tool = await runtime.prepareEnvironmentTool(root, resolver, { identity: 'fixture' }, 1, async () => {}, signal());
+    const result = await tool.handler({ action: 'network-start', scenarioId: 5 }, signal());
+    assert.ok(commands.includes('device network-sim start --device 127.0.0.1:5555 --id 5'));
+    assert.equal(result.status, 'completed');
+    assert.equal(result.data.action, 'network-start');
+    assert.match(result.data.output, /Network simulation started/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});

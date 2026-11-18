@@ -65,11 +65,14 @@ shasum -a 256 -c SHA256SUMS
 | Deep analysis | SourceMap resolution, Freeze wait chains, FD, Heap clustering and version comparison, hitrace frame timings |
 | Component docs | Generate HTML, Markdown, JSON, and a multi-page static site; public examples are verified by real compilation |
 | Design review and UI design | `/design-preview` reviews the current project; `/design` generates multi-device, multi-page HTML previews and specification documents |
+| Functional verification | Run a natural-language plan on a device or emulator and separate passed, failed, unsupported, and insufficient evidence; `--network`/`--location` set the environment first and restore it afterwards |
+| Official test services | Pass through DevEco Testing (memory leak, stability, performance, UX, AppGallery pre-check) and return the task id and report directory; exit code 0 is never treated as a pass |
+| Device environment | Capture light and dark series in one run, reset the app first, simulate weak networks and locations, create emulators, and list displays |
 | AppGallery pre-check | Scan code, configuration, resources, and the HAP along the dependency chain; separate definite issues, candidates, manual checks, and material gaps |
 | Release assets | Capture screenshots on a device or emulator, then generate device posters with SVG/HTML/PNG, layout validation, and an upload checklist |
 | Quality governance | 14 read-only analyses: impact, tests, privacy, size, dependencies, accessibility, lifecycle, power, release config, multi-device, app config, state migration, architecture, and web security |
 | In-app debugging | Debug Kit panel: environments and flags, Mock, network, logs, storage, ArkWeb, component tree, performance, and memory |
-| For agents | Stable JSON from the CLI; the IDE, CLI, and diagnostics share `TaskSpec` / `TaskReport` |
+| For agents | Stable JSON from the CLI; the IDE, CLI, and diagnostics share `TaskSpec` / `TaskReport`; `quallens serve mcp` exposes read-only tools to Claude Code, Cursor, Codex, and other agents |
 
 ## How it works
 

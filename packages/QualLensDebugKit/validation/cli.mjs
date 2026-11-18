@@ -780,3 +780,82 @@ test('CLI mode flags stay command-scoped for build/sync and crash analyze', () =
   assert.throws(() => parseArguments(['build', '--mode', 'crash']), /--mode 仅支持 debug\/release/);
   assert.throws(() => parseArguments(['crash', 'analyze', '--path', 'a.log', '--mode', 'debug']), /--mode/);
 });
+
+test('serve mcp exposes only read-only tools over stdio JSON-RPC', async () => {
+  const env = await environment();
+  try {
+    const call = env.launch(['serve', 'mcp', '--project', env.root]);
+    const frames = [
+      { jsonrpc: '2.0', id: 1, method: 'initialize',
+        params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } },
+      { jsonrpc: '2.0', method: 'notifications/initialized' },
+      { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'knowledge_search', arguments: { query: 'Permission' } } },
+      { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'device_capture', arguments: {} } },
+      { jsonrpc: '2.0', id: 5, method: 'no/such/method' }
+    ];
+    call.child.stdin.end(frames.map(frame => JSON.stringify(frame)).join('\n') + '\n');
+    const result = await call.done;
+    assert.equal(result.code, 0, result.stderr);
+    const messages = result.stdout.trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
+    const byId = new Map(messages.filter(message => message.id !== undefined).map(message => [message.id, message]));
+    assert.equal(byId.get(1).result.serverInfo.name, 'quallens');
+    assert.equal(byId.get(1).result.protocolVersion, '2025-06-18');
+    const tools = byId.get(2).result.tools;
+    assert.ok(tools.some(tool => tool.name === 'knowledge_search'));
+    assert.ok(!tools.some(tool => tool.name === 'device_capture'), 'write tools stay out of the MCP catalog');
+    assert.ok(tools.every(tool => tool.inputSchema?.type === 'object'));
+    assert.match(byId.get(3).result.content[0].text, /Permission error 201/);
+    assert.equal(byId.get(4).error.code, -32602);
+    assert.equal(byId.get(5).error.code, -32601);
+    // No CLI result frame may leak into the JSON-RPC stream.
+    assert.ok(messages.every(message => message.jsonrpc === '2.0'));
+  } finally { await env.close(); }
+});
+
+test('new device commands validate arguments before asking for approval', async () => {
+  const env = await environment();
+  try {
+    const invalid = [
+      ['device', 'network', 'bogus'],
+      ['device', 'network', 'start'],
+      ['device', 'location', 'set', '--lat', '91', '--lng', '0'],
+      ['device', 'location', 'set'],
+      ['emulator', 'create', 'phone'],
+      ['test', 'service', 'run', '--service', 'bad service', '--bundle', 'com.example.app'],
+      ['test', 'service', 'run', '--service', 'MemLeakTest', '--bundle', 'nope'],
+      ['test', 'service', 'bogus']
+    ];
+    for (const args of invalid) {
+      const result = await env.command([...args, '--format', 'json']);
+      assert.equal(result.code, 1, `${args.join(' ')} should be a CLI argument error`);
+      assert.equal(result.value.code, 'CLI_ARGUMENT', args.join(' '));
+    }
+    // Listing weak-network scenarios is read-only: no TTY approval may be demanded.
+    const list = await env.command(['device', 'network', 'list', '--format', 'json']);
+    assert.notEqual(list.value.code, 'REQUIRES_APPROVAL');
+    const approved = await env.command(['device', 'network', 'start', '--id', '3', '--format', 'json']);
+    assert.equal(approved.value.code, 'REQUIRES_APPROVAL');
+    const testRun = await env.command(['test', 'service', 'run', '--service', 'MemLeakTest',
+      '--bundle', 'com.example.app', '--format', 'json']);
+    assert.equal(testRun.value.code, 'REQUIRES_APPROVAL');
+  } finally { await env.close(); }
+});
+
+test('verify run text output keeps the negative verdict and its evidence', async () => {
+  const { renderText } = await import('../../cli/src/render.ts');
+  const text = renderText('verify run', {
+    schemaVersion: '1.0', status: 'failed', code: 'VERIFY_FAILED', missing: [], data: {
+      conclusion: 'failed', reason: '末帧截图中未出现「云同步已开启」', taskId: 'task-1',
+      device: { name: 'Phone', serial: '127.0.0.1:5555', kind: 'device' },
+      preconditions: ['模拟定位 39.9,116.4 已启用'],
+      screenshots: [{ file: 'a.jpeg', bytes: 10 }], log: { file: 'device.log', bytes: 2048 },
+      artifactsRoot: '.quallens/verify/1'
+    }
+  }, '0.2.3');
+  assert.match(text, /功能验证 · 未通过/);
+  assert.match(text, /原因：末帧截图中未出现/);
+  assert.match(text, /环境前置：模拟定位/);
+  assert.match(text, /截图：1 张/);
+  assert.doesNotMatch(text, /命令失败/);
+});

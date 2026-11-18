@@ -27,10 +27,10 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
     values: 'input' },
   'design brief': { about: '检查 UI 设计需求是否完整，返回缺失项、填写模板与推断范围',
     values: 'input' },
-  'design verify': { about: '在已连接设备上读取 ui layout 生成设计真机证据；--labels 逐页点击采集，--fold 逐折叠态采集；需要 --apply 与真实 TTY',
-    values: 'device density labels fold', flags: 'apply launch no-launch' },
-  'verify run': { about: '在设备上按自然语言测试计划执行功能验证，返回步骤结论、设备日志与截图；需要 --apply 与真实 TTY',
-    values: 'test-plan plan-file bundle device log-keywords', flags: 'apply no-fresh-start' },
+  'design verify': { about: '在已连接设备上读取 ui layout 生成设计真机证据；--labels 逐页点击采集，--fold 逐折叠态采集，--theme 采集浅色/深色；需要 --apply 与真实 TTY',
+    values: 'device density labels fold theme', flags: 'apply launch no-launch' },
+  'verify run': { about: '在设备上按自然语言测试计划执行功能验证，返回步骤结论、设备日志与截图；--network/--location 先设置环境并在结束后恢复；需要 --apply 与真实 TTY',
+    values: 'test-plan plan-file bundle device log-keywords network location', flags: 'apply no-fresh-start' },
   'assets poster': { about: '抓取真机/模拟器截图并生成按设备出图的宣传海报（SVG/HTML/PNG 与 manifest）',
     values: 'shots dark-shots title subtitle cta annotations font-scale theme devices accent surface text font logo logo-light logo-dark locale output device labels',
     flags: 'capture no-capture launch no-launch reinstall' },
@@ -50,10 +50,20 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   build: { about: '预览并审批构建', values: 'product mode', flags: 'apply' },
   'test run': { about: '执行 Local/Instrument Test 并生成 quallens.tests/1 报告；--apply 需真实 TTY 批准',
     values: 'module type coverage scope', flags: 'apply asan' },
+  'test service': { about: 'DevEco Testing 检测服务：list 列出服务，run 执行检测并返回报告目录；退出码 0 不代表通过，run 需 --apply 与真实 TTY',
+    min: 1, max: 1, arg: '动作', values: 'service bundle device duration type', flags: 'apply' },
   sync: { about: '预览并审批依赖同步', values: 'product mode', flags: 'apply' },
   'device list': { about: '列出已连接设备' },
-  'device capture': { about: '在已连接设备或模拟器上启动应用并抓取首屏/指定入口截图；需要 --apply 与真实 TTY',
-    values: 'device labels', flags: 'apply launch no-launch reinstall' },
+  'device capture': { about: '在已连接设备或模拟器上启动应用并抓取首屏/指定入口截图；--theme 可一次产出浅色与深色两套，--reset-state 在抓图前重置应用，--display 指定显示器；需要 --apply 与真实 TTY',
+    values: 'device labels theme reset-state display', flags: 'apply launch no-launch reinstall stabilize no-stabilize' },
+  'device displays': { about: '列出设备显示器与分辨率；display ID 供 device capture --display 使用', values: 'device' },
+  'serve mcp': { about: '以 stdio 启动只读 MCP 服务，供 Claude Code、Cursor、Codex 等 Agent 调用 QualLens 只读工具；设备写入仍需 CLI 批准' },
+  'device network': { about: '弱网模拟：start --id <场景ID> / stop / list；修改设备全局状态，--apply 需真实 TTY',
+    min: 1, max: 1, arg: '动作', values: 'id device', flags: 'apply' },
+  'device location': { about: '定位模拟：set --lat --lng / clear；修改设备全局状态，--apply 需真实 TTY',
+    min: 1, max: 1, arg: '动作', values: 'lat lng device', flags: 'apply' },
+  'emulator create': { about: '用本地已下载镜像创建模拟器实例；不下载镜像，--apply 需真实 TTY',
+    min: 1, max: 1, arg: '名称', values: 'image-root screen-profile storage memory', flags: 'apply force' },
   'emulator list': { about: '列出已有模拟器' },
   'emulator start': { about: '启动指定模拟器', values: 'name', flags: 'apply' },
   'emulator stop': { about: '停止指定模拟器', values: 'name', flags: 'apply' },
@@ -130,9 +140,11 @@ const groupRules: [string, (name: string) => boolean][] = [
   ['质量治理', name => name.startsWith('govern ')],
   ['设计与上架', name => name.startsWith('design ') || name.startsWith('assets ') || name.startsWith('appgallery ')],
   ['文档与规则', name => name.startsWith('docs ') || name.startsWith('rules ')],
-  ['工程与设备', name => ['init', 'build', 'sync', 'test run', 'scaffold preview', 'device list', 'device capture',
-    'verify run', 'emulator list', 'emulator start', 'emulator stop', 'logs', 'threads list', 'threads prune'].includes(name)],
-  ['Agent 与记忆', name => name === 'agent' || name.startsWith('memory ') || name.startsWith('skills ') || name.startsWith('evolution ')],
+  ['工程与设备', name => ['init', 'build', 'sync', 'test run', 'test service', 'scaffold preview', 'device list', 'device displays', 'device capture',
+    'verify run', 'emulator list', 'emulator start', 'emulator stop', 'emulator create',
+    'device network', 'device location', 'logs', 'threads list', 'threads prune'].includes(name)],
+  ['Agent 与记忆', name => name === 'agent' || name === 'serve mcp' || name.startsWith('memory ') ||
+    name.startsWith('skills ') || name.startsWith('evolution ')],
   ['运行时', name => name.startsWith('runtime ') || name.startsWith('environment ')]
 ];
 export const commandGroups: { title: string; commands: string[] }[] = (() => {
@@ -191,7 +203,7 @@ export function parseArguments(argv: string[]): Command {
     argument('参数超过限制');
   const options: Command['options'] = {}, words: string[] = [];
   const knownFlags = new Set(['help', 'version', 'apply', 'events', 'no-model', 'ai', 'compact', 'cache', 'baseline',
-    'capture', 'no-capture', 'launch', 'no-launch']);
+    'capture', 'no-capture', 'launch', 'no-launch', 'stabilize', 'no-stabilize', 'force']);
   let positional = false;
   for (let i = 0; i < argv.length; i++) {
     const word = argv[i];

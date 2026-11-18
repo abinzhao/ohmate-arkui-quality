@@ -26,6 +26,7 @@ import { decorate, findDiagnosis, findRun } from './report.js';
 import { trendCommand } from './trend.js';
 import { renderText } from './render.js';
 import { explainError } from './errors.js';
+import { serveMcp } from './mcp.js';
 export type { CliResources, CliIO, CliResult };
 export { parseArguments };
 
@@ -117,8 +118,11 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
       String(command.options.fold).split(/[,，]/).map(item => item.trim()).filter(Boolean);
     if (fold.length > 6) throw Error('CLI_ARGUMENT: --fold 最多 6 项');
     if (fold.some(state => state.length > 40)) throw Error('CLI_ARGUMENT: 单个 --fold 状态不能超过 40 字符');
+    const theme = command.options.theme === undefined ? undefined : String(command.options.theme);
+    if (theme !== undefined && !['current', 'light', 'dark', 'both'].includes(theme))
+      throw Error('CLI_ARGUMENT: --theme 仅支持 current/light/dark/both');
     return call('design.verify', { ...(device ? { device } : {}), ...(density !== undefined ? { density } : {}),
-      ...(labels.length ? { labels } : {}), ...(fold.length ? { fold } : {}),
+      ...(labels.length ? { labels } : {}), ...(fold.length ? { fold } : {}), ...(theme ? { theme } : {}),
       launch: command.options['no-launch'] !== true });
   }
   if (command.name.startsWith('design ')) return designCommand(command, host, io);
@@ -250,8 +254,30 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
     if (data?.report) result.data = { ...data, guidance: testGuidance(data.report) };
     return result;
   }
+  if (command.name === 'test service') {
+    const action = command.args[0] ?? '';
+    if (!['list', 'run'].includes(action)) throw Error('CLI_ARGUMENT: 动作仅支持 list/run');
+    if (action === 'list') return call('test.serviceList');
+    const service = required(command, 'service');
+    if (!/^[A-Za-z][\w.-]{0,63}$/.test(service)) throw Error('CLI_ARGUMENT: --service 必须是检测服务的 ServiceKey');
+    const bundle = required(command, 'bundle');
+    if (!/^[A-Za-z][\w]*(?:\.[A-Za-z][\w]*){1,15}$/.test(bundle)) throw Error('CLI_ARGUMENT: --bundle 必须是合法包名');
+    const device = o.device === undefined ? undefined : String(o.device).trim();
+    if (device && (device.length > 128 || /[\u0000-\u001f]/.test(device)))
+      throw Error('CLI_ARGUMENT: --device 必须是 1–128 字符且不含控制字符');
+    const duration = o.duration === undefined ? undefined : integer(command, 'duration', 1, 1440);
+    const type = o.type === undefined ? undefined : String(o.type).trim();
+    if (type !== undefined && !/^[a-z][a-z0-9-]{0,31}(?:,[a-z][a-z0-9-]{0,31}){0,7}$/.test(type))
+      throw Error('CLI_ARGUMENT: --type 必须是逗号分隔的小写检测类型');
+    if (command.options.apply !== true || !host.approval)
+      return outcome({ command: 'test service run', requires: '--apply 与真实 TTY 批准' }, 'requiresApproval',
+        'REQUIRES_APPROVAL', ['DevEco Testing 会在设备上执行检测服务；请在真实终端加 --apply 后批准']);
+    return call('test.serviceRun', { service, bundleName: bundle, ...(device ? { device } : {}),
+      ...(duration !== undefined ? { duration } : {}), ...(type ? { type } : {}) });
+  }
   if (command.name === 'sync' || command.name === 'build') return fromTool(await host.runTool(`toolchain.${command.name}`,
     (registry, signal) => host.toolchain.register(registry, `toolchain.${command.name}`, signal), io.signal));
+  if (command.name === 'serve mcp') return serveMcp(host, io);
   if (command.name === 'device capture') {
     if (command.options.apply !== true || !host.approval) {
       return outcome({ command: 'device capture', requires: '--apply 与真实 TTY 批准' }, 'requiresApproval',
@@ -263,8 +289,63 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
     return { ...fromTool(capture.result), data: capture.result.data };
   }
   if (command.name === 'device list' || command.name === 'emulator list') return call(command.name.replace(' ', '.'));
+  if (command.name === 'device displays') {
+    const device = command.options.device === undefined ? undefined : String(command.options.device).trim();
+    if (device && (device.length > 128 || /[\u0000-\u001f]/.test(device)))
+      throw Error('CLI_ARGUMENT: --device 必须是 1–128 字符且不含控制字符');
+    return call('device.displays', { ...(device ? { device } : {}) });
+  }
   if (command.name === 'emulator start' || command.name === 'emulator stop')
     return call(command.name.replace(' ', '.'), { name: required(command, 'name') });
+  if (command.name === 'device network') {
+    const action = command.args[0] ?? '';
+    if (!['start', 'stop', 'list'].includes(action)) throw Error('CLI_ARGUMENT: 动作仅支持 start/stop/list');
+    const device = command.options.device === undefined ? undefined : String(command.options.device).trim();
+    if (device && (device.length > 128 || /[\u0000-\u001f]/.test(device)))
+      throw Error('CLI_ARGUMENT: --device 必须是 1–128 字符且不含控制字符');
+    const id = command.options.id === undefined ? undefined : integer(command, 'id', 1, 9999);
+    if (action === 'start' && id === undefined) throw Error('CLI_ARGUMENT: start 需要 --id <场景ID>');
+    if (action === 'list') return call('device.networkList', { ...(device ? { device } : {}) });
+    if (command.options.apply !== true || !host.approval)
+      return outcome({ command: 'device network', requires: '--apply 与真实 TTY 批准' }, 'requiresApproval',
+        'REQUIRES_APPROVAL', ['弱网模拟会修改设备全局网络状态；请在真实终端加 --apply 后批准']);
+    return call('device.environment', { action: `network-${action}`, ...(device ? { device } : {}),
+      ...(id !== undefined ? { scenarioId: id } : {}) });
+  }
+  if (command.name === 'device location') {
+    const action = command.args[0] ?? '';
+    if (!['set', 'clear'].includes(action)) throw Error('CLI_ARGUMENT: 动作仅支持 set/clear');
+    const device = command.options.device === undefined ? undefined : String(command.options.device).trim();
+    if (device && (device.length > 128 || /[\u0000-\u001f]/.test(device)))
+      throw Error('CLI_ARGUMENT: --device 必须是 1–128 字符且不含控制字符');
+    const lat = command.options.lat === undefined ? undefined : Number(String(command.options.lat));
+    const lng = command.options.lng === undefined ? undefined : Number(String(command.options.lng));
+    if (action === 'set') {
+      if (lat === undefined || lng === undefined || !Number.isFinite(lat) || !Number.isFinite(lng))
+        throw Error('CLI_ARGUMENT: set 需要 --lat 与 --lng');
+      if (lat < -90 || lat > 90 || lng < -180 || lng > 180)
+        throw Error('CLI_ARGUMENT: --lat 需在 -90–90、--lng 在 -180–180');
+    }
+    if (command.options.apply !== true || !host.approval)
+      return outcome({ command: 'device location', requires: '--apply 与真实 TTY 批准' }, 'requiresApproval',
+        'REQUIRES_APPROVAL', ['模拟定位会修改设备全局位置；请在真实终端加 --apply 后批准']);
+    if (action === 'clear') return call('device.environment', { action: 'location-clear', ...(device ? { device } : {}) });
+    return call('device.environment', { action: 'location-set', latitude: lat!, longitude: lng!,
+      ...(device ? { device } : {}) });
+  }
+  if (command.name === 'emulator create') {
+    const name = command.args[0] ?? '';
+    if (!name) throw Error('CLI_ARGUMENT: 需要模拟器名称');
+    const imageRoot = required(command, 'image-root');
+    if (command.options.apply !== true || !host.approval)
+      return outcome({ command: 'emulator create', requires: '--apply 与真实 TTY 批准' }, 'requiresApproval',
+        'REQUIRES_APPROVAL', ['创建模拟器会写入本地实例目录；请在真实终端加 --apply 后批准']);
+    return call('emulator.create', { name, imageRoot,
+      ...(command.options['screen-profile'] !== undefined ? { screenProfile: String(command.options['screen-profile']) } : {}),
+      ...(command.options.storage !== undefined ? { storage: integer(command, 'storage', 2, 1023) } : {}),
+      ...(command.options.memory !== undefined ? { memory: integer(command, 'memory', 2, 32) } : {}),
+      ...(command.options.force === true ? { force: true } : {}) });
+  }
   if (command.name === 'crash analyze') {
     if (o.mode !== undefined && !['crash', 'stack'].includes(String(o.mode)))
       throw Error('CLI_ARGUMENT: --mode 仅支持 crash/stack');
@@ -375,6 +456,8 @@ export async function runCli(argv: string[], io: CliIO, resources: CliResources 
     try { await host?.close(); } catch (error) { report = undefined; result = failure(error, new AbortController().signal); }
   }
   if (io.signal.aborted && result.status !== 'failed') result = outcome(report ?? null, 'cancelled', 'CANCELLED');
+  // The MCP server owns stdout as a JSON-RPC channel; a CLI result frame would corrupt it.
+  if (command?.name === 'serve mcp') return exitCode(result.status);
   result = decorate(result);
   try {
     if (command?.options.events && agent) {

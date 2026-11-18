@@ -73,12 +73,14 @@ shasum -a 256 -c SHA256SUMS
 | 深度分析 | SourceMap 还原、Freeze 等待链、FD、Heap 聚类与版本比较、hitrace 帧耗时 |
 | 组件/方法文档 | 生成 HTML、Markdown、JSON 与多页静态站，公共示例经真实编译验证 |
 | 设计审阅与 UI 设计 | `/design-preview` 审阅现有工程；`/design` 生成多设备、多页面 HTML 预览与说明文档 |
-| 功能验证 | 用自然语言测试计划在真机或模拟器执行步骤，区分通过、未通过、工具不支持与证据不足 |
+| 功能验证 | 用自然语言测试计划在真机或模拟器执行步骤，区分通过、未通过、工具不支持与证据不足；`--network`/`--location` 先设置环境并在结束后恢复 |
+| 官方检测服务 | 透传 DevEco Testing（内存泄漏、稳定性、性能、UX、上架预检），返回任务号与报告目录；退出码 0 不当作通过 |
+| 设备环境 | 浅色/深色一次抓齐、抓图前重置应用、弱网场景、模拟定位、模拟器创建与显示器枚举 |
 | 上架预检 | 沿依赖链扫描代码、配置、资源与 HAP，区分确定问题、候选、待人工与材料缺口 |
 | 发布素材 | 真机或模拟器抓图后生成设备海报，输出 SVG/HTML/PNG、规格校验与上传清单 |
 | 质量治理 | 14 类只读治理：变更影响、测试、隐私、包体、依赖、无障碍、生命周期、功耗、发布配置、多设备、应用配置、状态迁移、架构分层与 Web 安全 |
 | 应用内调试 | Debug Kit 面板：环境与开关、Mock、网络、日志、存储、ArkWeb、组件树、性能与内存 |
-| 给 Agent 用 | CLI 输出稳定 JSON；IDE、CLI 与诊断共用 `TaskSpec` / `TaskReport` |
+| 给 Agent 用 | CLI 输出稳定 JSON；IDE、CLI 与诊断共用 `TaskSpec` / `TaskReport`；`quallens serve mcp` 以只读 MCP 服务接入 Claude Code、Cursor、Codex 等 Agent |
 
 ## 工作方式
 

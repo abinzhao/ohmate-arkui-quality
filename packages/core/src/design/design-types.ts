@@ -28,6 +28,8 @@ export interface DesignEvidenceEntry {
   device?: string;
   /** Fold state the evidence was captured in (for example `open` or `triple`). */
   state?: string;
+  /** Device theme the evidence was captured in; absent means the device's own theme. */
+  theme?: 'light' | 'dark';
   command?: string;
   note?: string;
   recordedAt?: string;

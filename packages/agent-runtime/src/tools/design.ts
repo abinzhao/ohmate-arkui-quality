@@ -6,7 +6,8 @@ import { parseDeviceList, selectDevice, deviceListArguments, DEVICE_LIST_TIMEOUT
   emulatorForDevice, MAX_FOLD_STATES, type Emulator, type ProcessRunner, type ToolchainResolver,
   type ToolchainSnapshot } from '@quallens/toolchain';
 import type { RegisteredTool } from './toolchain.js';
-import { settleLayout, waitForSelector } from './device-wait.js';
+import { layoutSignature, settleLayout, waitForSelector } from './device-wait.js';
+import { pressBack, readViewmode, setViewmode, type ThemeMode, type ThemeSelection } from './device-state.js';
 
 export interface DesignVerifyOptions {
   device?: string;
@@ -14,6 +15,8 @@ export interface DesignVerifyOptions {
   density?: number;
   labels?: string[];
   fold?: string[];
+  /** 浅色/深色采集：`both` 先浅后深，结束后恢复设备原主题。 */
+  theme?: ThemeSelection;
 }
 
 const MAX_LABELS = 8;
@@ -39,6 +42,7 @@ async function hdcDensity(runner: ProcessRunner, snapshot: ToolchainSnapshot, se
 interface ScreenCapture {
   label: string;
   state?: string;
+  theme?: ThemeMode;
   analysis: DesignLayoutAnalysis;
   foreground: string[];
   trusted: boolean;
@@ -56,13 +60,14 @@ export async function prepareDesignVerifyTool(root: string, resolver: ToolchainR
   runner?: ProcessRunner): Promise<RegisteredTool> {
   const descriptor: ToolDescriptor = {
     id: 'design.verify', version: CORE_VERSION,
-    description: '在已连接设备或模拟器上读取 ui layout，可按页面标注与折叠状态逐页采集设计真机证据；不替代读屏、对比度与动效验收',
+    description: '在已连接设备或模拟器上读取 ui layout，可按页面标注、折叠状态与浅色/深色主题逐页采集设计真机证据；不替代读屏、对比度与动效验收',
     inputSchema: { type: 'object', additionalProperties: false, properties: {
       device: { type: 'string', minLength: 1, maxLength: 128 },
       launch: { type: 'boolean' },
       density: { type: 'integer', minimum: 120, maximum: 1200 },
       labels: { type: 'array', maxItems: MAX_LABELS, items: { type: 'string', minLength: 1, maxLength: MAX_LABEL_LENGTH } },
-      fold: { type: 'array', maxItems: MAX_FOLD_STATES, items: { type: 'string', minLength: 1, maxLength: 40 } }
+      fold: { type: 'array', maxItems: MAX_FOLD_STATES, items: { type: 'string', minLength: 1, maxLength: 40 } },
+      theme: { type: 'string', enum: ['current', 'light', 'dark', 'both'] }
     } },
     outputSchema: {}, effect: 'capture', requiredCapabilities: ['device.list'], timeoutMs: 420000,
     outputLimit: 256 * 1024, resourceLocks: ['devices']
@@ -122,7 +127,7 @@ export async function prepareDesignVerifyTool(root: string, resolver: ToolchainR
       }
       return undefined;
     };
-    const capture = async (label: string, state?: string): Promise<ScreenCapture | undefined> => {
+    const capture = async (label: string, state?: string, theme?: ThemeMode): Promise<ScreenCapture | undefined> => {
       const apps = await foreground();
       if (!apps.length) missing.push(`${label}：前台没有应用界面（锁屏或桌面）`);
       const layout = await resolver.cli(snapshot, ['ui', 'layout', '--device', serial, '--format', 'json'],
@@ -132,17 +137,14 @@ export async function prepareDesignVerifyTool(root: string, resolver: ToolchainR
       try { parsed = parseLayoutJson(layout.stdout); }
       catch { missing.push(`${label}：ui layout 输出不是 JSON`); return; }
       const analysis = analyzeLayoutDump(parsed, { ...(density ? { density } : {}), device: serial,
-        ...(state ? { state } : {}) });
+        ...(state ? { state } : {}), ...(theme ? { theme } : {}) });
       for (const gap of analysis.missing) missing.push(`${label}：${gap}`);
-      return { label, ...(state ? { state } : {}), analysis, foreground: apps,
+      return { label, ...(state ? { state } : {}), ...(theme ? { theme } : {}), analysis, foreground: apps,
         trusted: isTrustedDeviceCapture(analysis, apps), signature: stableHash(parsed) };
     };
     const screens: ScreenCapture[] = [];
-    const seen = new Map<string, string>();
     const blocked = await systemWindow();
     if (blocked) missing.push(`系统窗口“${blocked}”正在遮挡应用，未把该屏计入应用页面`);
-    const first = await capture('首屏');
-    if (first) { screens.push(first); seen.set(first.signature, first.label); }
     // Fold states are captured before label navigation so every state shows the same page.
     const foldStates: string[] = [];
     if (fold.length) {
@@ -183,38 +185,100 @@ export async function prepareDesignVerifyTool(root: string, resolver: ToolchainR
         }
       }
     }
-    for (const label of labels) {
-      runSignal.throwIfAborted();
-      const selector = `base64=${Buffer.from(`text*=${label}`, 'utf8').toString('base64')}`;
-      // Wait for a late-rendered entry before failing the label.
-      await waitForSelector(resolver, snapshot, serial, root, runSignal, selector);
-      const found = await resolver.cli(snapshot, ['ui', 'find', selector, '--device', serial, '--timeout', '8000', '--format', 'json'],
-        root, runSignal, { timeoutMs: 15000 });
-      let nodeId: string | undefined, center: { x: number; y: number } | undefined;
-      if (found.status === 'completed' && !found.truncated) {
-        try {
-          const match = parseLayoutJson(found.stdout) as { id?: unknown; bounds?: unknown };
-          if (typeof match?.id === 'string' && match.id) nodeId = match.id;
-          if (Array.isArray(match?.bounds) && match.bounds.length >= 4) {
-            const values = match.bounds.slice(0, 4).map(Number);
-            if (values.every(Number.isFinite))
-              center = { x: Math.round((values[0]! + values[2]!) / 2), y: Math.round((values[1]! + values[3]!) / 2) };
-          }
-        } catch { /* 回退到布局节点查找。 */ }
+    /** 点下一个入口前回到首屏；单页应用按返回会退出，退出后重新启动应用。 */
+    const returnToFirstPage = async (firstSignature: string): Promise<void> => {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const current = await layoutSignature(resolver, snapshot, serial, root, runSignal).catch(() => undefined);
+        if (!current || current === firstSignature) return;
+        if (!await pressBack(resolver, snapshot, serial, root, runSignal)) return;
+        await settle();
+        if ((await foreground()).length) continue;
+        const relaunch = await resolver.cli(snapshot, ['run', '--skip-build', '--device', serial], root, runSignal,
+          { timeoutMs: 180000 });
+        if (relaunch.status !== 'completed') { missing.push('返回后应用已退出，重新启动失败'); return; }
+        await settle();
+        return;
       }
-      if (!nodeId && !center) { missing.push(`未找到“${label}”，跳过`); continue; }
-      const click = await resolver.cli(snapshot, nodeId
-        ? ['ui', 'click', '--device', serial, '--id', nodeId]
-        : ['ui', 'click', '--device', serial, String(center!.x), String(center!.y)],
-        root, runSignal, { timeoutMs: 30000 });
-      if (click.status !== 'completed') { missing.push(`点击“${label}”失败`); continue; }
-      await settle();
-      const screen = await capture(label);
-      if (!screen) continue;
-      const duplicate = seen.get(screen.signature);
-      if (duplicate) { missing.push(`“${label}”与“${duplicate}”界面相同，未作为独立页面计入`); continue; }
-      seen.set(screen.signature, screen.label);
-      screens.push(screen);
+    };
+    const themePlan: (ThemeMode | undefined)[] = options.theme === 'both' ? ['light', 'dark'] :
+      options.theme === 'light' || options.theme === 'dark' ? [options.theme] : [undefined];
+    const originalViewmode = themePlan.some(Boolean)
+      ? await readViewmode(resolver, snapshot, serial, root, runSignal).catch(() => undefined) : undefined;
+    const appliedThemes: ThemeMode[] = [];
+    const deviceNotes: string[] = [];
+    try {
+      for (const theme of themePlan) {
+        if (theme) {
+          const applied = await setViewmode(resolver, snapshot, serial, root, runSignal, theme);
+          if (!applied) {
+            missing.push(`未能切换为${theme === 'dark' ? '深色' : '浅色'}模式；该主题未采集`);
+            continue;
+          }
+          appliedThemes.push(theme);
+          await settle();
+        }
+        const tag = (label: string): string => theme ? `${theme}/${label}` : label;
+        // 主题之间布局 dump 可能完全相同，去重必须按主题各自计算。
+        const seen = new Map<string, string>();
+        const first = await capture(tag('首屏'), undefined, theme);
+        let firstSignature: string | undefined;
+        if (first) {
+          const duplicate = seen.get(first.signature);
+          if (duplicate) missing.push(`首屏与“${duplicate}”界面相同，未重复计入`);
+          else { seen.set(first.signature, first.label); screens.push(first); firstSignature = first.signature; }
+        }
+        for (const [index, label] of labels.entries()) {
+          runSignal.throwIfAborted();
+          const selector = `base64=${Buffer.from(`text*=${label}`, 'utf8').toString('base64')}`;
+          // Wait for a late-rendered entry before failing the label.
+          await waitForSelector(resolver, snapshot, serial, root, runSignal, selector);
+          const found = await resolver.cli(snapshot, ['ui', 'find', selector, '--device', serial, '--timeout', '8000', '--format', 'json'],
+            root, runSignal, { timeoutMs: 15000 });
+          let nodeId: string | undefined, center: { x: number; y: number } | undefined;
+          if (found.status === 'completed' && !found.truncated) {
+            try {
+              const match = parseLayoutJson(found.stdout) as { id?: unknown; bounds?: unknown };
+              if (typeof match?.id === 'string' && match.id) nodeId = match.id;
+              if (Array.isArray(match?.bounds) && match.bounds.length >= 4) {
+                const values = match.bounds.slice(0, 4).map(Number);
+                if (values.every(Number.isFinite))
+                  center = { x: Math.round((values[0]! + values[2]!) / 2), y: Math.round((values[1]! + values[3]!) / 2) };
+              }
+            } catch { /* 回退到布局节点查找。 */ }
+          }
+          if (!nodeId && !center) { missing.push(`未找到“${label}”，跳过`); continue; }
+          const click = await resolver.cli(snapshot, nodeId
+            ? ['ui', 'click', '--device', serial, '--id', nodeId]
+            : ['ui', 'click', '--device', serial, String(center!.x), String(center!.y)],
+            root, runSignal, { timeoutMs: 30000 });
+          if (click.status !== 'completed') { missing.push(`点击“${label}”失败`); continue; }
+          await settle();
+          const screen = await capture(tag(label), undefined, theme);
+          if (!screen) continue;
+          const duplicate = seen.get(screen.signature);
+          if (duplicate) { missing.push(`“${label}”与“${duplicate}”界面相同，未作为独立页面计入`); continue; }
+          seen.set(screen.signature, screen.label);
+          screens.push(screen);
+          // Always go back to the first page: the next theme's "first screen" must
+          // not inherit the last sub-page of the previous series.
+          if (firstSignature) await returnToFirstPage(firstSignature);
+        }
+      }
+    } finally {
+      if (originalViewmode && appliedThemes.length) {
+        const restored = await setViewmode(resolver, snapshot, serial, root, runSignal, originalViewmode).catch(() => false);
+        if (restored) deviceNotes.push(`已恢复设备主题为 ${originalViewmode}`);
+        else missing.push(`设备主题未能恢复为 ${originalViewmode}`);
+      } else if (appliedThemes.length) {
+        // Some emulators cannot read the dark-mode parameter; restore the common
+        // default and say so instead of leaving the device in the last theme.
+        const restored = await setViewmode(resolver, snapshot, serial, root, runSignal, 'light').catch(() => false);
+        deviceNotes.push(restored ? '未能读取采集前的设备主题；已恢复为浅色'
+          : '未能读取采集前的设备主题，也未能恢复；请手动确认设备主题');
+        // Without a readable view mode the switch itself is unverified: layout
+        // dumps carry no colors, so `theme` records what was requested.
+        missing.push('设备不报告当前主题；深浅切换未经验证，theme 仅表示请求值');
+      }
     }
     // 只有所有页面都确认是应用界面时才写入证据；锁屏、桌面和系统页不能当应用验收。
     const trusted = screens.length > 0 && screens.every(screen => screen.trusted);
@@ -224,8 +288,10 @@ export async function prepareDesignVerifyTool(root: string, resolver: ToolchainR
     const entries = trusted ? mergeDesignEvidence(previous, aggregated) : previous;
     const file = await writeDesignEvidence(root, entries);
     return { data: { device: { name: device.name, serial: device.serial, kind: device.kind },
-      evidence: file, trusted, density: density ?? null, entries: aggregated, fold: foldStates,
+      evidence: file, trusted, density: density ?? null, entries: aggregated, fold: foldStates, themes: appliedThemes,
+      deviceNotes,
       screens: screens.map(screen => ({ label: screen.label, ...(screen.state ? { state: screen.state } : {}),
+        ...(screen.theme ? { theme: screen.theme } : {}),
         trusted: screen.trusted, foreground: screen.foreground, nodes: screen.analysis.nodes,
         clickable: screen.analysis.clickable, labeled: screen.analysis.labeled, locked: screen.analysis.locked,
         insets: screen.analysis.insets, issues: screen.analysis.issues.length })) },

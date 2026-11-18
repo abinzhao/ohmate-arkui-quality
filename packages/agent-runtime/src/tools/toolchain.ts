@@ -6,7 +6,8 @@ import { redactValue } from '../providers/decision.js';
 import { ProcessRunner, ToolchainResolver, EnvironmentInstaller, prepareBuild, verifyBuild, executeBuild, prepareTest, executeTest, TEST_SCOPE_PATTERN, fileIdentity, compareVersions,
   parseDeviceList, deviceListArguments, DEVICE_LIST_TIMEOUT_MS, discoverLocalDocs, executeLocalDocs, scaffoldPreview,
   HeavyAnalysis, heavyOperations,
-  type HeavyOperation, type ScaffoldOptions, type Capability, type BuildSelection, type TestSelection } from '@quallens/toolchain';
+  type HeavyOperation, type ScaffoldOptions, type Capability, type BuildSelection, type TestSelection,
+  type ToolchainSnapshot } from '@quallens/toolchain';
 import { ConfigStore } from '../storage/config.js';
 import { ToolRegistry, type ToolBinding, type ToolHandler } from './registry.js';
 import { SourceReader, sourcePath } from './source.js';
@@ -14,6 +15,8 @@ import { prepareDeviceTool } from './devices.js';
 import { prepareCaptureTool } from './capture.js';
 import { prepareDesignVerifyTool } from './design.js';
 import { prepareVerifyTool } from './verify.js';
+import { prepareTestingTool } from './testing.js';
+import { prepareEnvironmentTool, prepareEmulatorCreateTool, prepareNetworkListTool } from './environment.js';
 import { prepareCrashInspectTool, prepareCrashTool } from './crash.js';
 import { prepareDeepTool } from './deep.js';
 import { prepareGovernanceTool } from './governance.js';
@@ -30,11 +33,20 @@ const descriptor = (id: string, effect: ToolDescriptor['effect'], description: s
 /** Host-owned service: IDE, Agent and CLI register the same tools and cannot supply raw process commands. */
 export class ToolchainService {
   private readonly runner = new ProcessRunner();
+  private shared?: { resolver: ToolchainResolver; config: Awaited<ReturnType<ConfigStore['read']>>;
+    snapshot: ToolchainSnapshot };
   private readonly environment = new EnvironmentInstaller();
   constructor(readonly root: string, private readonly bundledPlugin?: string,
     private readonly selectionOverride: Partial<BuildSelection> = {},
     private readonly analyze: AnalysisExecutor = (task, payload, signal) => executeTask(task, { ...payload, signal })) {}
   async close(): Promise<void> { await this.runner.close(); await this.environment.close(); }
+  /** Reuse one toolchain snapshot for a whole configure pass; otherwise discover per call. */
+  private async context(signal: AbortSignal): Promise<{ resolver: ToolchainResolver;
+    config: Awaited<ReturnType<ConfigStore['read']>>; snapshot: ToolchainSnapshot }> {
+    if (this.shared) return this.shared;
+    const { resolver, config } = await this.resolve();
+    return { resolver, config, snapshot: await resolver.discover(signal) };
+  }
   private async resolve() {
     const config = await new ConfigStore(this.root).read();
     const resolver = new ToolchainResolver(this.runner, {
@@ -47,13 +59,24 @@ export class ToolchainService {
     registry.register(descriptor, handler, binding);
   }
   async configure(registry: ToolRegistry, signal: AbortSignal, snapshots: TextSnapshot[] = []): Promise<void> {
+    // One discovery per configure: preparing a dozen tools used to re-hash the
+    // same toolchain each time, which dominated MCP and IDE startup.
+    const owned = this.shared === undefined;
+    // A failed shared discovery must not abort the whole catalog: each prepare
+    // retries and its own failure stays scoped to that tool, as before.
+    if (owned) this.shared = await this.context(signal).catch(() => undefined);
+    try { await this.registerConfigured(registry, signal, snapshots); }
+    finally { if (owned) this.shared = undefined; }
+  }
+  private async registerConfigured(registry: ToolRegistry, signal: AbortSignal, snapshots: TextSnapshot[]): Promise<void> {
     for (const operation of deepOperations) await this.register(registry, `deep.${operation}`, signal);
     for (const operation of governanceOperations) await this.register(registry, `govern.${operation}`, signal);
     for (const id of ['toolchain.doctor', 'toolchain.environment', 'device.list']) await this.register(registry, id, signal);
     if (this.bundledPlugin) for (const operation of heavyOperations) await this.register(registry, `heavy.${operation}`, signal);
     for (const id of ['crash.collect', 'crash.inspect', 'emulator.list', 'emulator.start', 'emulator.stop', 'device.logs',
-      'localDocs.catalog', 'localDocs.search', 'localDocs.read', 'scaffold.preview',
-      'quality.devecoCheck', 'quality.devecoCompat', 'verify.run']) {
+      'device.displays', 'localDocs.catalog', 'localDocs.search', 'localDocs.read', 'scaffold.preview',
+      'quality.devecoCheck', 'quality.devecoCompat', 'verify.run', 'test.serviceList', 'test.serviceRun',
+      'device.environment', 'device.networkList', 'emulator.create']) {
       try { await this.register(registry, id, signal); }
       catch { signal.throwIfAborted(); /* Optional CLI capability: unavailable tools stay out of the catalog. */ }
     }
@@ -173,56 +196,78 @@ export class ToolchainService {
       } };
     }
     if (id === 'crash.collect') {
-      const { resolver, config } = await this.resolve(), snapshot = await resolver.discover(signal);
+      const { resolver, config, snapshot } = await this.context(signal);
       return prepareCrashTool(this.root, this.runner, resolver, snapshot, config.revision, async () => {
         if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
         await resolver.verify(snapshot);
       }, this.analyze, signal);
     }
     if (id === 'crash.inspect') {
-      const { resolver, config } = await this.resolve(), snapshot = await resolver.discover(signal);
+      const { resolver, config, snapshot } = await this.context(signal);
       return prepareCrashInspectTool(this.root, resolver, snapshot, config.revision, async () => {
         if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
         await resolver.verify(snapshot);
       }, signal);
     }
     if (id === 'quality.devecoCheck') {
-      const { resolver, config } = await this.resolve(), snapshot = await resolver.discover(signal);
+      const { resolver, config, snapshot } = await this.context(signal);
       return prepareDevecoCheckTool(this.root, resolver, snapshot, config.revision, async () => {
         if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
         await resolver.verify(snapshot);
       }, signal);
     }
     if (id === 'quality.devecoCompat') {
-      const { resolver, config } = await this.resolve(), snapshot = await resolver.discover(signal);
+      const { resolver, config, snapshot } = await this.context(signal);
       return prepareDevecoCompatTool(this.root, resolver, snapshot, config.revision, async () => {
         if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
         await resolver.verify(snapshot);
       }, signal);
     }
     if (id === 'device.capture') {
-      const { resolver, config } = await this.resolve(), snapshot = await resolver.discover(signal);
+      const { resolver, config, snapshot } = await this.context(signal);
       return prepareCaptureTool(this.root, resolver, snapshot, config.revision, async () => {
         if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
         await resolver.verify(snapshot);
       }, signal);
     }
     if (id === 'design.verify') {
-      const { resolver, config } = await this.resolve(), snapshot = await resolver.discover(signal);
+      const { resolver, config, snapshot } = await this.context(signal);
       return prepareDesignVerifyTool(this.root, resolver, snapshot, config.revision, async () => {
         if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
         await resolver.verify(snapshot);
       }, signal, this.runner);
     }
+    if (id === 'device.networkList') {
+      const { resolver, config, snapshot } = await this.context(signal);
+      return prepareNetworkListTool(this.root, resolver, snapshot, config.revision, async () => {
+        if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
+        await resolver.verify(snapshot);
+      }, signal);
+    }
+    if (id === 'device.environment' || id === 'emulator.create') {
+      const { resolver, config, snapshot } = await this.context(signal);
+      const prepare = id === 'emulator.create' ? prepareEmulatorCreateTool : prepareEnvironmentTool;
+      return prepare(this.root, resolver, snapshot, config.revision, async () => {
+        if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
+        await resolver.verify(snapshot);
+      }, signal);
+    }
+    if (id === 'test.serviceList' || id === 'test.serviceRun') {
+      const { resolver, config, snapshot } = await this.context(signal);
+      return prepareTestingTool(id, this.root, resolver, snapshot, config.revision, async () => {
+        if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
+        await resolver.verify(snapshot);
+      }, signal);
+    }
     if (id === 'verify.run') {
-      const { resolver, config } = await this.resolve(), snapshot = await resolver.discover(signal);
+      const { resolver, config, snapshot } = await this.context(signal);
       return prepareVerifyTool(this.root, resolver, snapshot, config.revision, async () => {
         if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
         await resolver.verify(snapshot);
       }, signal, this.runner);
     }
     if (['emulator.list', 'emulator.start', 'emulator.stop', 'device.logs'].includes(id)) {
-      const { resolver, config } = await this.resolve(), snapshot = await resolver.discover(signal);
+      const { resolver, config, snapshot } = await this.context(signal);
       return prepareDeviceTool(id, this.root, resolver, snapshot, config.revision, async () => {
         if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
         await resolver.verify(snapshot);
@@ -240,6 +285,30 @@ export class ToolchainService {
         const updateAvailable = Boolean(snapshot.tools.cli && latest?.version &&
           compareVersions(snapshot.tools.cli.version, latest.version) < 0);
         return { data: { ...snapshot, capabilities, environment: { ...environment, updateAvailable } } };
+      }
+    };
+    if (id === 'device.displays') return {
+      descriptor: { ...descriptor(id, 'read', '列出设备显示器与分辨率；display ID 供 device capture --display 使用'),
+        inputSchema: { type: 'object', additionalProperties: false,
+          properties: { device: { type: 'string', minLength: 1, maxLength: 128 } } },
+        requiredCapabilities: ['ui.display'] },
+      handler: async (args, signal) => {
+        const { resolver } = await this.resolve(), snapshot = await resolver.discover(signal);
+        if (!(await resolver.capability(snapshot, 'ui.display', signal)).available)
+          throw Error('DEVICE_CAPABILITY_UNAVAILABLE: 当前 DevEco CLI 不支持 ui display list；升级 CLI 后可用');
+        await resolver.verify(snapshot);
+        const device = typeof args.device === 'string' ? args.device : undefined;
+        const result = await resolver.cli(snapshot, ['ui', 'display', 'list', '--format', 'json',
+          ...(device ? ['--device', device] : [])], this.root, signal, { timeoutMs: 30000 });
+        if (result.status !== 'completed' || result.truncated) throw Error('DEVICE_DISPLAY_LIST_FAILED');
+        const start = result.stdout.search(/[[{]/);
+        try {
+          if (start < 0) throw Error('no json');
+          return { data: { displays: JSON.parse(result.stdout.slice(start)) as unknown, toolchainIdentity: snapshot.identity } };
+        } catch {
+          return { data: { displays: [], raw: result.stdout.slice(0, 8000), toolchainIdentity: snapshot.identity },
+            status: 'incomplete' as const, missing: ['ui display list 输出不是 JSON；display ID 需人工核对'] };
+        }
       }
     };
     if (id === 'device.list') return {

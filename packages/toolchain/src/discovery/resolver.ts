@@ -80,30 +80,65 @@ async function commonCliCandidates(platform: HostPlatform, env: NodeJS.ProcessEn
 }
 
 /** The IDE is commonly launched from Finder, so its PATH may omit nvm/fnm shell setup. */
+/**
+ * A login shell is expensive (it sources the user's rc files) and every tool
+ * prepare discovers the toolchain again, so one successful probe is reused for
+ * the process lifetime. Failures are not cached.
+ */
+const loginShellCache = new Map<string, Promise<string[]>>();
 async function loginShellPath(runner: ProcessRunner, platform: HostPlatform, signal: AbortSignal): Promise<string[]> {
   if (platform === 'win32') return [];
   const shell = process.env.SHELL || (platform === 'darwin' ? '/bin/zsh' : '/bin/bash');
-  try {
-    const result = await runner.run({ executable: shell, args: ['-lc', 'printf "__QUALLENS_PATH__%s" "$PATH"'], cwd: os.tmpdir(),
-      timeoutMs: 3000, outputLimit: 64 * 1024 }, signal);
-    const marker = '__QUALLENS_PATH__', index = result.stdout.lastIndexOf(marker);
-    return result.status === 'completed' && index >= 0 ?
-      result.stdout.slice(index + marker.length).split(path.delimiter).filter(Boolean) : [];
-  } catch { return []; }
+  const key = `${platform}:${shell}`;
+  const cached = loginShellCache.get(key);
+  if (cached) return cached;
+  const pending = (async () => {
+    try {
+      const result = await runner.run({ executable: shell, args: ['-lc', 'printf "__QUALLENS_PATH__%s" "$PATH"'], cwd: os.tmpdir(),
+        timeoutMs: 3000, outputLimit: 64 * 1024 }, signal);
+      const marker = '__QUALLENS_PATH__', index = result.stdout.lastIndexOf(marker);
+      const value = result.status === 'completed' && index >= 0 ?
+        result.stdout.slice(index + marker.length).split(path.delimiter).filter(Boolean) : [];
+      if (!value.length) loginShellCache.delete(key);
+      return value;
+    } catch {
+      loginShellCache.delete(key);
+      return [];
+    }
+  })();
+  loginShellCache.set(key, pending);
+  return pending;
 }
+/** Identity hashing is bounded but repeated across tool prepares; size+mtime invalidates replacements. */
+const identityCache = new Map<string, FileIdentity>();
 export async function fileIdentity(file: string): Promise<FileIdentity> {
   const realPath = await fs.realpath(file), stat = await fs.stat(realPath);
   if (!stat.isFile() || stat.size > 256 * 1024 * 1024) throw Error('TOOL_FILE');
+  const key = `${realPath}:${stat.size}:${Math.trunc(stat.mtimeMs)}`;
+  const cached = identityCache.get(key);
+  if (cached) return { ...cached };
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(realPath)) hash.update(chunk);
-  return { path: file, realPath, hash: hash.digest('hex') };
+  const value = { path: file, realPath, hash: hash.digest('hex') };
+  if (identityCache.size >= 256) identityCache.clear();
+  identityCache.set(key, value);
+  return { ...value };
 }
 export type Capability = 'device.list' | 'emulator.list' | 'emulator.start' | 'emulator.stop' | 'log' | 'log.parse' |
   'log.crash' | 'log.stack' | 'docs.search' | 'docs.read' | 'docs.catalog' | 'create' | 'check.arkts' | 'check.lint' |
   'check.compat' | 'ui.layout' | 'ui.find' | 'ui.click' | 'ui.screenshot' | 'ui.screenrecord' | 'ui.wait' |
-  'ui.scrollsearch' | 'ui.window' | 'emulator.fold' | 'verify.run' | 'verify.log' | 'verify.screenshot' | 'plugin';
+  'ui.scrollsearch' | 'ui.window' | 'ui.presskey' | 'ui.display' | 'emulator.fold' | 'emulator.create' |
+  'verify.run' | 'verify.log' | 'verify.screenshot' | 'plugin' |
+  'device.viewmode' | 'device.wake' | 'device.unlock' | 'device.screen.sleeptime' | 'device.screen.rotationlock' |
+  'device.app.stop' | 'device.app.cleardata' | 'device.networksim' | 'device.location' |
+  'testing.list' | 'testing.run';
 export interface CapabilityResult { available: boolean; command: string[]; flags: string[]; helpHash: string; reason?: string }
-const capabilities: Record<Capability, { command: string[]; flags: string[] }> = {
+/**
+ * `help` probes `devecocli <command> --help`. `root` probes the top-level help
+ * instead, for passthrough commands (`testing`) that forward `--help` to an
+ * external client and never print a Commander usage line.
+ */
+const capabilities: Record<Capability, { command: string[]; flags: string[]; probe?: 'root' }> = {
   'device.list': { command: ['device', 'list'], flags: ['--format'] },
   'emulator.list': { command: ['emulator', 'list'], flags: ['--format'] },
   'emulator.start': { command: ['emulator', 'start'], flags: [] },
@@ -127,7 +162,21 @@ const capabilities: Record<Capability, { command: string[]; flags: string[] }> =
   'ui.wait': { command: ['ui', 'wait'], flags: ['--device', '--window'] },
   'ui.scrollsearch': { command: ['ui', 'scrollsearch'], flags: ['--device', '--timeout'] },
   'ui.window': { command: ['ui', 'window'], flags: ['--device', '--format', '--all'] },
+  'ui.presskey': { command: ['ui', 'press_key'], flags: ['--device'] },
+  'ui.display': { command: ['ui', 'display', 'list'], flags: ['--device', '--format'] },
   'emulator.fold': { command: ['emulator', 'fold'], flags: ['--target'] },
+  'emulator.create': { command: ['emulator', 'create'], flags: ['--image-root', '--screen-profile'] },
+  'device.viewmode': { command: ['device', 'viewmode'], flags: ['--device'] },
+  'device.wake': { command: ['device', 'wake'], flags: ['--device'] },
+  'device.unlock': { command: ['device', 'unlock'], flags: ['--device'] },
+  'device.screen.sleeptime': { command: ['device', 'screen', 'sleeptime'], flags: ['--device'] },
+  'device.screen.rotationlock': { command: ['device', 'screen', 'rotation-lock'], flags: ['--device'] },
+  'device.app.stop': { command: ['device', 'app', 'stop'], flags: ['--device', '--bundle'] },
+  'device.app.cleardata': { command: ['device', 'app', 'cleardata'], flags: ['--device', '--bundle'] },
+  'device.networksim': { command: ['device', 'network-sim', 'start'], flags: ['--device', '--id'] },
+  'device.location': { command: ['device', 'location', 'set'], flags: ['--device', '--latitude', '--longitude'] },
+  'testing.list': { command: ['testing', 'list'], flags: [], probe: 'root' },
+  'testing.run': { command: ['testing', 'run'], flags: ['--package', '--sn', '--yes'], probe: 'root' },
   'verify.run': { command: ['verify'], flags: ['--test-plan', '--bundle-name', '--device', '--no-fresh-start'] },
   'verify.log': { command: ['verify', 'log'], flags: ['--id', '--search-keywords', '--max-log-size'] },
   'verify.screenshot': { command: ['verify', 'screenshot'], flags: ['--id', '--save-path'] },
@@ -336,6 +385,16 @@ export class ToolchainResolver {
     const key = `${snapshot.identity}:${name}`, cached = this.cache.get(key);
     if (cached) return structuredClone(cached);
     if (!snapshot.tools.cli) return { ...spec, available: false, helpHash: '', reason: 'CLI_UNAVAILABLE' };
+    if (spec.probe === 'root') {
+      const root = await this.cli(snapshot, ['--help'], os.tmpdir(), signal);
+      const available = root.status === 'completed' && !root.truncated &&
+        new RegExp(`^\\s*${spec.command[0]}\\b`, 'm').test(root.stdout);
+      const value = { available, command: spec.command, flags: [] as string[], helpHash: stableHash(root.stdout),
+        ...(!available ? { reason: 'CAPABILITY_UNVERIFIED' } : {}) };
+      if (this.cache.size >= 64) this.cache.delete(this.cache.keys().next().value!);
+      this.cache.set(key, value);
+      return structuredClone(value);
+    }
     const result = await this.cli(snapshot, [...spec.command, '--help'], os.tmpdir(), signal);
     const text = result.stdout, flags = [...text.matchAll(/--[\w-]+/g)].map(match => match[0]);
     const available = result.status === 'completed' && !result.truncated &&

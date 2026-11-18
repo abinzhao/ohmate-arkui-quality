@@ -2,6 +2,19 @@
 
 ## 未发布
 
+### 设备证据与 Agent 接入扩展
+
+- `device capture` 新增 `--theme light|dark|both`：一次产出浅色与深色两套截图，结束后恢复设备原主题；`assets poster` 默认把两套拆成 `--shots` 与 `--dark-shots`，不再要求手工准备深色截图。
+- `device capture` 新增 `--reset-state stop|clear-data`、`--display <ID>` 与默认采集守卫（唤醒/解锁、锁定旋转、延长息屏超时），结果用 `deviceNotes` 记录改过的设备状态。
+- `design verify` 新增 `--theme`：按主题采集设计真机证据，证据条目记录 `theme`，深浅两套各自去重。
+- 多页采集与设计校验在点击下一个入口前自动返回首屏，避免在子页面里误报入口缺失。
+- 新增 `device displays`，列出显示器与分辨率供 `--display` 使用。
+- 新增 `test service list` 与 `test service run`：透传 DevEco Testing，返回任务号、报告目录与文件清单；退出码 0 不再被当作通过。
+- 新增 `device network start|stop|list` 与 `device location set|clear`：弱网与模拟定位作为设备环境前置；`verify run --network/--location` 会自动设置并在计划结束后恢复。
+- 新增 `emulator create`：用本地已下载镜像创建模拟器实例，不下载镜像。
+- 新增 `serve mcp`：stdio JSON-RPC 2.0 的只读 MCP 服务，向 Claude Code、Cursor、Codex 等 Agent 暴露 `effect: read` 工具；写操作仍需真实 TTY 审批。
+- 能力探测新增 `device viewmode`、`device wake/unlock`、`device screen sleeptime/rotation-lock`、`device app stop/cleardata`、`ui press_key`、`ui display`、`device network-sim`、`device location`、`emulator create`、`testing list/run`。
+
 ### 设备证据与功能验证
 
 - 新增 `quallens verify run`：把自然语言测试计划交给设备上的 UI 验证引擎执行，返回步骤结果、脱敏设备日志与截图，写入 `.quallens/verify/<校验ID>/`；结论区分通过、未通过、工具不支持、计划不可执行与证据不足，只有 `verification_failed` 记为未通过。
