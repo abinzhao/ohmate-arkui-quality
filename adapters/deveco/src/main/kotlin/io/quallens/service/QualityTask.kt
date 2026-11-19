@@ -24,6 +24,8 @@ class QualityTask(val label: String, val automatic: Boolean, val type: String = 
     @Volatile var usesDependencyInputs = false
     @Volatile var refreshingInputs = false
     @Volatile var usesProjectInputs = true
+    /** safe-local 写入后触发的复检任务；写入自身产生的文档失效不得取消它。 */
+    @Volatile var quickFixRecheck = false
     @Volatile var conversation: JsonObject? = null
     @Volatile var crashInput: JsonObject? = null
     @Volatile var appGalleryInput: JsonObject? = null

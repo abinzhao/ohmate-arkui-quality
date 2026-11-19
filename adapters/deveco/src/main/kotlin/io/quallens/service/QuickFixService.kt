@@ -136,7 +136,7 @@ class QuickFixService(private val project: Project) {
         val record = QuickFixRecord(UUID.randomUUID().toString(), candidate.file, candidate.relative,
             candidate.findingId, candidate.ruleId, before, after, beforeCount)
         remember(record)
-        val task = QualLensProjectService.get(project).scanFiles(listOf(candidate.file), false)
+        val task = QualLensProjectService.get(project).scanFiles(listOf(candidate.file), false, quickFixRecheck = true)
         return QuickFixOutcome(record, task, "修复已应用，正在重新检查")
     }
 
@@ -153,7 +153,7 @@ class QuickFixService(private val project: Project) {
                 PsiDocumentManager.getInstance(project).commitDocument(document)
             }
         records.remove(record.token)
-        val task = QualLensProjectService.get(project).scanFiles(listOf(record.file), false)
+        val task = QualLensProjectService.get(project).scanFiles(listOf(record.file), false, quickFixRecheck = true)
         return QuickFixOutcome(record, task, "修复已撤销，正在重新检查")
     }
 

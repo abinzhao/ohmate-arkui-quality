@@ -316,7 +316,8 @@ class QualLensProjectService(private val project: Project) : Disposable {
             it.status in setOf("queued", "running") }.forEach(::cancel)
         // 删除/重命名后不再属于扫描范围，也必须淘汰此前缓存和请求。
         cache.remove(file.url)
-        running.remove(file.url)?.let(::cancel)
+        // safe-local 的文档写入会再次触发本方法；复检任务由同一次写入启动，不能被自身取消。
+        running.remove(file.url)?.let { task -> if (!task.quickFixRecheck) cancel(task) }
         waiting.remove(file.url)?.cancel(false)
         notifyUi(); schedule(file)
     }
@@ -1069,9 +1070,11 @@ class QualLensProjectService(private val project: Project) : Disposable {
         if (result.projectSources != null && result.projectSources != sourceEpoch.get()) return null
         return result.takeIf { identity.hash == Protocol.hash(document.immutableCharSequence.toString()) }
     }
-    fun scanFiles(files: List<VirtualFile>, auto: Boolean, missing: List<String> = emptyList(), type: String = "scan"): QualityTask? {
+    fun scanFiles(files: List<VirtualFile>, auto: Boolean, missing: List<String> = emptyList(), type: String = "scan",
+                  quickFixRecheck: Boolean = false): QualityTask? {
         if (disposed || files.isEmpty()) return null
         val task = QualityTask(if (type == "docs") "组件与工具文档" else if (auto) "自动检查 ${files.first().name}" else if (files.size == 1) "扫描 ${files.first().name}" else "工程扫描", auto, type)
+        task.quickFixRecheck = quickFixRecheck
         tasks.add(task)
         files.forEach { running[it.url] = task }; notifyUi()
         try { task.job = workers.submit { analyzeFiles(task, files, missing, type) } }
