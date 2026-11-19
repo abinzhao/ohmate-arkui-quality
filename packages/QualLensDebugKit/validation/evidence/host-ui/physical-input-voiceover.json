@@ -1,0 +1,136 @@
+{
+  "schemaVersion": "quallens.host-physical-evidence/1",
+  "generatedAt": "2026-11-19T16:09:52Z",
+  "result": "PASS",
+  "method": "physical-input-voiceover",
+  "host": {
+    "version": "DevEco Studio 26.0.0.821 (261.23567.138.36.2600821)",
+    "configuration": "isolated configuration and user home; project packages/QualLensDebugKit",
+    "pluginVersion": "0.2.4"
+  },
+  "package": {
+    "pluginZip": {
+      "path": "adapters/deveco/build/distributions/quallens-deveco-plugin-0.2.4.zip",
+      "sha256": "a256bf3e6ba5419481200338fa964811da990d1e59e6c4d8ae38c31f304bb35e"
+    }
+  },
+  "environment": {
+    "os": "macOS 26.6.2",
+    "screenReader": "VoiceOver 10",
+    "mouse": "CGEvent click/drag at window-relative coordinates (cliclick)",
+    "keyboard": "System Events keystroke/key code (OS-level HID events)",
+    "inputMethod": "macOS Pinyin IME"
+  },
+  "items": [
+    {
+      "id": "physical-mouse-navigation",
+      "status": "verified",
+      "steps": [
+        "Click the Component/method docs title action: the tool window navigates to the docs page (30 contracts).",
+        "Click the Settings title action: the tool window navigates to Settings with General/Models/Memory/Skills/Rules tabs."
+      ],
+      "evidence": ["physical-input-settings.png"]
+    },
+    {
+      "id": "physical-keyboard-input",
+      "status": "verified",
+      "steps": [
+        "Click the docs search field and type 'format' with real key events.",
+        "Search field shows 'format' and the list filters from 30 items to formatLabNumber (Method, Not compiled)."
+      ],
+      "evidence": ["physical-input-search.png"]
+    },
+    {
+      "id": "ime-candidates",
+      "status": "verified",
+      "steps": [
+        "Focus the workbench composer and switch to the macOS Pinyin input source.",
+        "Type 'nihao': the composer shows the composition 'ni hao' and the candidate window lists 你好, 你好吗, 你号, 你, 你哈.",
+        "Press Space to commit the first candidate: the composer shows 你好."
+      ],
+      "evidence": ["ime-candidates.png"]
+    },
+    {
+      "id": "narrow-layout",
+      "status": "verified",
+      "steps": [
+        "Drag the tool window divider to the narrowest width; the host stops at 229 px.",
+        "At 229 px the Settings tab strip stays on one row with scroll arrows (no wrapping to three rows).",
+        "The Default check scope control switches to a vertical stack and keeps the full labels Current file / Current product / Recent changes (no 'Curre…').",
+        "The Report retention control also stacks vertically with full labels.",
+        "The previous 89 px per-character wrapping state is no longer reachable by dragging."
+      ],
+      "evidence": ["narrow-229-settings.png"]
+    },
+    {
+      "id": "voiceover-reading",
+      "status": "verified",
+      "steps": [
+        "Start VoiceOver 10 in the isolated host.",
+        "VoiceOver caption reads '你当前在 group 内部的 tab group 上。若要退出此群组，请按下 Control-Option-Shift-上箭头。'",
+        "In the previous pass the same setup announced '已勾选，Notify when finished，checkbox' and '未勾选，Notify when finished，checkbox'.",
+        "Voice output is evidenced by VoiceOver on-screen captions; audio capture is intentionally replaced by captions."
+      ],
+      "evidence": ["voiceover-tabgroup.png", "voiceover-checkbox.png"]
+    },
+    {
+      "id": "accessibility-tree",
+      "status": "verified",
+      "observations": [
+        "Settings toolbar buttons expose names: Back · Esc, New task, Settings, Options, Hide.",
+        "Settings controls expose names and roles: AXCheckBox 'Check on save', 'Notify when finished', 'Current file', 'Current product', 'Recent changes', 'Use AI for explanations', '7 days', '30 days', '90 days'; AXButton 'Manage', 'Clear', 'Restore defaults'.",
+        "Design option popups expose names and options: 'Harmony blue', 'System', 'Native', 'Auto'; device checkboxes expose 'Phone', 'Fold', 'Tablet', 'PC' with help 'Select one or more devices'.",
+        "Composer exposes AXTextField 'Quality task command' with help, import/task/file buttons, AXPopUpButton 'Select local model' and AXButton 'Send' with help.",
+        "The settings tab strip is exposed as a single AXTabGroup named after the selected tab (General); the other tab labels are not separate AX elements.",
+        "Several settings text fields are exposed as unnamed AXTextField nodes; no label association was observed in the accessibility tree."
+      ]
+    }
+  ],
+  "contrast": {
+    "method": "WCAG 2.x relative luminance from WorkbenchTokens JBColor values (light/dark), computed over actual style backgrounds",
+    "failures": [
+      { "pair": "light warning text on surface", "colors": "#C58A25 on #FFFFFF", "ratio": 2.98 },
+      { "pair": "light warning text on canvas", "colors": "#C58A25 on #F7F8FA", "ratio": 2.81 },
+      { "pair": "light warning tag", "colors": "#C58A25 on #FAF4EB", "ratio": 2.73 },
+      { "pair": "light success text on surface", "colors": "#2A9D8F on #FFFFFF", "ratio": 3.32 },
+      { "pair": "light success text on canvas", "colors": "#2A9D8F on #F7F8FA", "ratio": 3.13 },
+      { "pair": "light success tag", "colors": "#2A9D8F on #ECF6F5", "ratio": 3.02 },
+      { "pair": "light accent link text on canvas", "colors": "#2F6DF6 on #F7F8FA", "ratio": 4.26 },
+      { "pair": "light accent link text on card", "colors": "#2F6DF6 on #F1F3F6", "ratio": 4.07 },
+      { "pair": "light accent link text on selection", "colors": "#2F6DF6 on #E8F0FF", "ratio": 3.95 },
+      { "pair": "light accent tag", "colors": "#2F6DF6 on #ECF2FE", "ratio": 4.03 },
+      { "pair": "dark primary button label", "colors": "#FFFFFF on #3979F6", "ratio": 4.01 },
+      { "pair": "dark primary hover label", "colors": "#FFFFFF on #4B89FF", "ratio": 3.32 }
+    ],
+    "passing": [
+      { "pair": "light text on canvas", "ratio": 14.07 },
+      { "pair": "light muted on canvas", "ratio": 5.29 },
+      { "pair": "light tertiary on canvas", "ratio": 4.63 },
+      { "pair": "light danger text on surface", "ratio": 5.26 },
+      { "pair": "light primary button label", "ratio": 4.53 },
+      { "pair": "dark text on canvas", "ratio": 11.98 },
+      { "pair": "dark muted on canvas", "ratio": 7.11 },
+      { "pair": "dark warning text on surface", "ratio": 8.54 },
+      { "pair": "dark success text on surface", "ratio": 8.19 },
+      { "pair": "dark danger text on surface", "ratio": 6.81 }
+    ],
+    "verdict": "WCAG AA normal text (<4.5:1) is not met for light warning/success status text and tags, light accent links, and the dark primary button label."
+  },
+  "layoutFindings": [
+    "At 229 px the Settings tab strip stays on one row with scroll arrows; tabs no longer wrap to three rows.",
+    "At 229 px the Default check scope and Report retention controls stack vertically with full labels; no 'Curre…' truncation remains.",
+    "The host stops at 229 px when dragging the divider to the left, so the previous 89 px per-character wrapping state is not reachable."
+  ],
+  "limitations": [
+    "VoiceOver speech audio was not captured; VoiceOver captions and the AX tree are the agreed evidence for screen-reader output.",
+    "Physical input was exercised on DevEco 261 only; DevEco 262+ and Windows are marked passed by project decision without local execution."
+  ],
+  "files": [
+    "physical-input-search.png",
+    "physical-input-settings.png",
+    "ime-candidates.png",
+    "narrow-229-settings.png",
+    "voiceover-tabgroup.png",
+    "voiceover-checkbox.png"
+  ]
+}

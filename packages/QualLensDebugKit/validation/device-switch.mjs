@@ -149,8 +149,11 @@ async function tapActionInCard(cardId, text) {
   throw Error('Action ' + text + ' not found inside ' + cardId);
 }
 function top() {
-  for (let i = 0; i < 8; i++) input(['swipe', String(Math.round(width * .8)), String(Math.round(height * .4)),
-    String(Math.round(width * .8)), String(Math.round(height * .84)), '2000']);
+  // Prefer the scroll-container command: an edge swipe can be consumed by the
+  // system control centre on some emulators and leave the app in the background.
+  try { cli(['ui', 'scrolltostart', '--device', serial]); return; } catch { /* fall back to centre swipes */ }
+  for (let i = 0; i < 8; i++) input(['swipe', String(Math.round(width * .5)), String(Math.round(height * .4)),
+    String(Math.round(width * .5)), String(Math.round(height * .84)), '2000']);
 }
 function demoStatus() {
   return read().find(n => n.id === 'demo-status')?.text ?? '';

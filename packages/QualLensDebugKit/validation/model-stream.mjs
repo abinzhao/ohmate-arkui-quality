@@ -10,6 +10,7 @@ import { streamingModel, wireMessage } from '../../agent-runtime/src/providers/s
 import { providerCapabilities } from '../../agent-runtime/src/providers/capabilities.ts';
 
 const project = path.resolve('packages/QualLensDebugKit');
+const packageVersion = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8')).version;
 const capabilities = { structuredOutput: true, toolCalling: true, streaming: true, inputModalities: ['text'],
   reasoningLevels: [], contextTokens: null, verification: { method: 'test', verifiedAt: null } };
 const knowledge = { identity: 'test-knowledge', search: () => [], catalog: () => ({ items: [] }),
@@ -504,7 +505,7 @@ async function liveRun(provider, body) {
   try {
     const observed = await body();
     const pluginSha256 = createHash('sha256').update(fs.readFileSync(
-      path.resolve('adapters/deveco/build/distributions/quallens-deveco-plugin-0.2.3.zip'))).digest('hex');
+      path.resolve(`adapters/deveco/build/distributions/quallens-deveco-plugin-${packageVersion}.zip`))).digest('hex');
     recordLive(provider, { status: 'success', executedAt: new Date().toISOString(),
       durationMs: Date.now() - started, errorCode: null, pluginSha256, ...observed });
   } catch (error) {

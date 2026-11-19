@@ -36,6 +36,8 @@ class QualLensToolWindowFactory : ToolWindowFactory {
         }
         content.setDisposer(controller)
         toolWindow.contentManager.addContent(content)
+        // 宿主分隔条默认可把内容压到只够显示滚动条；至少保留可读列宽，避免逐字符换行。
+        toolWindow.component.minimumSize = JBUI.size(WorkbenchTokens.minimumWidth, 0)
         // DevEco's new UI hides title actions when inactive; keep this workbench's entry points discoverable.
         toolWindow.component.putClientProperty(
             com.intellij.openapi.wm.impl.content.ToolWindowContentUi.DONT_HIDE_TOOLBAR_IN_HEADER, true)

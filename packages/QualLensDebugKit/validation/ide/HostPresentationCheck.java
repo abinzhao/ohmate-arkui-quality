@@ -33,7 +33,8 @@ public class HostPresentationCheck {
     private static final Set<String> DATA_SURFACES = new LinkedHashSet<>(Arrays.asList(
         "quallens.home-recent", "quallens.reader", "quallens.evidence-panel", "quallens.evidence-entries",
         "quallens.evidence-original", "quallens.history", "quallens.history-list-scroll", "quallens.tool-run",
-        "quallens.docs-scroll", "quallens.knowledge", "quallens.evolution", "quallens.settings-general-model"));
+        "quallens.docs-scroll", "quallens.knowledge", "quallens.evolution", "quallens.settings-general-model",
+        "quallens.settings-skills"));
     private static final java.util.regex.Pattern ENGLISH_RUN =
         java.util.regex.Pattern.compile("[A-Za-z][A-Za-z'.-]*(?: +[A-Za-z][A-Za-z'.-]*){2,}");
     private static boolean chineseHost() { return "zh".equals(com.intellij.DynamicBundle.getLocale().getLanguage()); }

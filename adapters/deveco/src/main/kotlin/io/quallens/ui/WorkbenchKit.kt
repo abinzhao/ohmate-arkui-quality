@@ -120,17 +120,32 @@ internal object WorkbenchKit {
     /** 设置页分段控件：跟随系统 / 浅色 / 深色等单选。 */
     fun segment(options: List<Pair<String, String>>, selected: String, idPrefix: String,
                 action: (String) -> Unit): JPanel = object : JPanel(GridLayout(1, options.size, JBUI.scale(2), 0)) {
+        private var stacked = false
+        private fun naturalWidth(): Int {
+            val gap = JBUI.scale(2) * (componentCount - 1).coerceAtLeast(0)
+            return (0 until componentCount).sumOf { getComponent(it).preferredSize.width } + gap +
+                insets.left + insets.right
+        }
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
         override fun getMinimumSize() = Dimension(0, preferredSize.height)
         override fun getPreferredSize(): Dimension {
             // GridLayout 在部分宿主/缩放组合下会返回 0 宽，导致子按钮被压成负尺寸。
-            // 显式按子项首选宽度求和，窄行由 SettingsRow 换行后压缩。
+            // 显式按子项首选宽度求和；真正放不下时由 doLayout 改为单列，避免文字被省略成“Curre…”。
+            val width = naturalWidth()
             val gap = JBUI.scale(2) * (componentCount - 1).coerceAtLeast(0)
-            val width = (0 until componentCount).sumOf { getComponent(it).preferredSize.width } + gap +
-                insets.left + insets.right
             val height = ((0 until componentCount).maxOfOrNull { getComponent(it).preferredSize.height } ?: 0) +
                 insets.top + insets.bottom
             return Dimension(width.coerceAtLeast(JBUI.scale(1)), height.coerceAtLeast(JBUI.scale(1)))
+        }
+        override fun doLayout() {
+            val width = if (this.width > 0) this.width else parent?.width ?: 0
+            val next = width > 0 && width < naturalWidth()
+            if (next != stacked) {
+                stacked = next
+                val gap = JBUI.scale(2)
+                layout = if (stacked) GridLayout(componentCount, 1, 0, gap) else GridLayout(1, componentCount, gap, 0)
+            }
+            super.doLayout()
         }
         override fun paintComponent(g: Graphics) {
             val copy = g.create() as Graphics2D

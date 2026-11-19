@@ -16,6 +16,7 @@ import { KnowledgeIndex } from '../../core/src/index.ts';
 import { contentHash, EventCursor, validateRuntimeMessage } from '../../contracts/src/index.ts';
 const { build } = createRequire(path.resolve('package.json'))('esbuild');
 const source = path.resolve('packages/cli/src/main.ts');
+const packageVersion = JSON.parse(await fs.readFile(path.resolve('package.json'), 'utf8')).version;
 const test = process.argv.includes('--live-cli') ? () => {} : nodeTest;
 
 async function environment() {
@@ -71,7 +72,7 @@ test('CLI help, validation and offline documents do not require a HarmonyOS proj
     const testRun = await env.command(['test', 'run', '--module', 'entry', '--format', 'json']);
     assert.equal(testRun.code, 2); assert.equal(testRun.value.code, 'REQUIRES_APPROVAL');
     const version = await env.command(['--version', '--format', 'json']);
-    assert.equal(version.value.data.version, '0.2.3');
+    assert.equal(version.value.data.version, packageVersion);
     const project = await env.command(['project', '--project', env.root, '--format', 'json']);
     assert.equal(project.code, 1); assert.equal(project.value.code, 'PROJECT_NOT_FOUND');
     const compact = await env.command(['diagnose', '--compact', '--project', env.root, '--format', 'json']);
@@ -187,6 +188,34 @@ test('CLI design and release assets use the same analysis worker and export revi
     assert.equal(storeCapture.code, 2);
     assert.equal(storeCapture.value.status, 'requiresApproval');
     assert.ok(storeCapture.value.missing.some(text => /TTY|抓图|批准/.test(text)));
+    // New device environment commands must fail closed before touching the device.
+    const networkStart = await env.command(['device', 'network', 'start', '--id', '3', '--device', '127.0.0.1:5555',
+      '--project', project, '--format', 'json']);
+    assert.equal(networkStart.code, 2);
+    assert.equal(networkStart.value.code, 'REQUIRES_APPROVAL');
+    const networkMissingId = await env.command(['device', 'network', 'start', '--project', project, '--format', 'json']);
+    assert.equal(networkMissingId.code, 1);
+    assert.equal(networkMissingId.value.code, 'CLI_ARGUMENT');
+    const locationSet = await env.command(['device', 'location', 'set', '--lat', '39.9', '--lng', '116.4',
+      '--device', '127.0.0.1:5555', '--project', project, '--format', 'json']);
+    assert.equal(locationSet.code, 2);
+    assert.equal(locationSet.value.code, 'REQUIRES_APPROVAL');
+    const locationRange = await env.command(['device', 'location', 'set', '--lat', '200', '--lng', '0',
+      '--project', project, '--format', 'json']);
+    assert.equal(locationRange.code, 1);
+    assert.equal(locationRange.value.code, 'CLI_ARGUMENT');
+    const emulatorCreate = await env.command(['emulator', 'create', 'QualLensTest', '--image-root', '/tmp/images',
+      '--project', project, '--format', 'json']);
+    assert.equal(emulatorCreate.code, 2);
+    assert.equal(emulatorCreate.value.code, 'REQUIRES_APPROVAL');
+    const themedCapture = await env.command(['device', 'capture', '--theme', 'both', '--reset-state', 'clear-data',
+      '--display', '2', '--project', project, '--format', 'json']);
+    assert.equal(themedCapture.code, 2);
+    assert.equal(themedCapture.value.code, 'REQUIRES_APPROVAL');
+    const themedDesign = await env.command(['design', 'verify', '--theme', 'dark', '--fold', 'foldable,triplefold',
+      '--project', project, '--format', 'json']);
+    assert.equal(themedDesign.code, 2);
+    assert.equal(themedDesign.value.code, 'REQUIRES_APPROVAL');
     const assets = await env.command(['assets', 'poster', '--project', project,
       '--shots', 'shot.png,two.png,three.png', '--title', 'Clear quality', '--subtitle', 'Local evidence for HarmonyOS',
       '--theme', 'light', '--devices', 'phone', '--output', 'assets-out', '--format', 'json']);
@@ -852,7 +881,7 @@ test('verify run text output keeps the negative verdict and its evidence', async
       screenshots: [{ file: 'a.jpeg', bytes: 10 }], log: { file: 'device.log', bytes: 2048 },
       artifactsRoot: '.quallens/verify/1'
     }
-  }, '0.2.3');
+  }, packageVersion);
   assert.match(text, /功能验证 · 未通过/);
   assert.match(text, /原因：末帧截图中未出现/);
   assert.match(text, /环境前置：模拟定位/);

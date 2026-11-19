@@ -1,6 +1,6 @@
 {
   "name": "@quallens/debug-kit",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "应用内调试中心与脱敏问题包",
   "main": "Index.ets",
   "author": "QualLens",

@@ -102,12 +102,14 @@ packages/QualLensDebugKit/validation/acceptance/dataset/report.md
 !/scripts/gradle.mjs
 !/scripts/install-ide.mjs
 !/scripts/package-dist.mjs
+!/scripts/release-check.mjs
 !/scripts/release-atomgit.mjs
 !/scripts/restore.mjs
 !/scripts/vendor-vconsole.mjs
 
 # Local acceptance tools.
 !/scripts/acceptance-status.mjs
+!/scripts/acceptance-proof.mjs
 !/scripts/acceptance-refresh.mjs
 !/scripts/independent-review.mjs
 

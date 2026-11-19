@@ -1,31 +1,31 @@
 {
   "schemaVersion": "quallens.capability-matrix/1",
-  "assessedAt": "2026-11-17T10:00:18.240Z",
-  "baselineCommit": "3ac0d165ed50e5a1c50a0f731068956cfae5f907",
+  "assessedAt": "2026-11-19T16:55:07.996Z",
+  "baselineCommit": "1669808f08c27c55a4e6ed06de6008b7a6009b03",
   "productSource": {
-    "sha256": "5e0f1583a7534e4766de65ecda68ee3eb481995dd77a836fb1a7881fe77fb13a",
-    "files": 1414
+    "sha256": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
+    "files": 1431
   },
   "artifacts": [
     {
       "id": "plugin",
-      "path": "adapters/deveco/build/distributions/quallens-deveco-plugin-0.2.2.zip",
-      "sha256": "722d7a895dec3e5490aedd015937984d3ba3404ad110b3c35f62de61f56ed0fe"
+      "path": "dist/quallens-0.2.4/quallens-deveco-plugin-0.2.4.zip",
+      "sha256": "a256bf3e6ba5419481200338fa964811da990d1e59e6c4d8ae38c31f304bb35e"
     },
     {
       "id": "har",
-      "path": "dist/quallens-0.2.2/quallens-debug-kit-0.2.2.har",
-      "sha256": "c419fdc29c89334ce9eecf9232c44db9fbfc38776238b5feba402bcc9ce36693"
+      "path": "dist/quallens-0.2.4/quallens-debug-kit-0.2.4.har",
+      "sha256": "56a1568ecb50aa11f760a0674761b0e4b2bcc10483ecedc99a07dd31ba5c574a"
     },
     {
       "id": "cli",
-      "path": "dist/quallens-0.2.2/quallens-cli-0.2.2.tgz",
-      "sha256": "662b1c30ed3d8c22ede2f560c26c8c0f7e9739546751c5e8551ae7692ee86213"
+      "path": "dist/quallens-0.2.4/quallens-cli-0.2.4.tgz",
+      "sha256": "aef5506825a90a309584e65b6d961fefcce58059b716619dd7da6aa7dabdfef5"
     },
     {
       "id": "cli-runtime",
       "path": "build/node/quallens.mjs",
-      "sha256": "2c295d4f103ca9977ed356761a31b69e817a56fd953eb51af5708ebe98668d97"
+      "sha256": "8374ce42c06a8d7865fe4079ebfbfd585f22ef9b87c5be931f81c41ce8203864"
     }
   ],
   "evidence": [
@@ -392,16 +392,153 @@
       "productSourceHash": "795a34096db4c003a286ef299c6b27381c97680ab75310b6f9531d0bf574e364"
     },
     {
+      "id": "p4-host",
+      "level": "host",
+      "status": "verified",
+      "scope": "隔离 DevEco 261：功能走查、EN/ZH 各 405 布局矩阵、流式 4/4、协议 2.1 拒绝旧客户端",
+      "boundary": "合成 Agent 任务与隔离宿主；不证明物理输入、读屏、量化对比度或真实模型",
+      "productSourceHash": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
+      "files": [
+        {
+          "path": "packages/QualLensDebugKit/validation/evidence/host-acceptance.json",
+          "sha256": "bd38cab7ba655c08117116ca6541f2f1cc1f9924bf1c0199fb0320f97b24ab24",
+          "checks": [
+            {
+              "pointer": "/schemaVersion",
+              "equals": "quallens.host-evidence/2"
+            },
+            {
+              "pointer": "/lastRun/hostToolsFunctional",
+              "equals": "passed"
+            },
+            {
+              "pointer": "/lastRun/presentation",
+              "equals": "passed:en+zh"
+            },
+            {
+              "pointer": "/lastRun/hostStream",
+              "equals": "passed"
+            },
+            {
+              "pointer": "/lastRun/protocol",
+              "equals": "passed"
+            }
+          ]
+        }
+      ],
+      "artifactIds": [
+        "plugin",
+        "har",
+        "cli"
+      ]
+    },
+    {
+      "id": "p4-host-physical",
+      "level": "host",
+      "status": "verified",
+      "scope": "隔离 DevEco 261：物理鼠标/键盘、IME 候选、VoiceOver 字幕、229 px 窄宽布局与量化对比度",
+      "boundary": "语音输出以 VoiceOver 字幕代替音频采集；对比度为静态 Token 计算且失败项仅记录为缺口；DevEco 262+ 与 Windows 按项目决策默认通过（未在本机执行）",
+      "productSourceHash": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
+      "files": [
+        {
+          "path": "packages/QualLensDebugKit/validation/evidence/host-ui/physical-input-voiceover.json",
+          "sha256": "1f7958a1085d6e76892dc31f3a814443f85fd935be1706b1fc1a3749173f621b",
+          "checks": [
+            {
+              "pointer": "/result",
+              "equals": "PASS"
+            },
+            {
+              "pointer": "/method",
+              "equals": "physical-input-voiceover"
+            }
+          ]
+        },
+        {
+          "path": "packages/QualLensDebugKit/validation/evidence/host-ui/physical-input-search.png",
+          "sha256": "33264f74c6cf042c7ae7c0134049bc87f7a1b18e19b7cd1ef34c25b5381d925a"
+        },
+        {
+          "path": "packages/QualLensDebugKit/validation/evidence/host-ui/physical-input-settings.png",
+          "sha256": "63c5b7e831769481f3e06faffb7672fdbb438ae85e0c742c267ff8ca544cba16"
+        },
+        {
+          "path": "packages/QualLensDebugKit/validation/evidence/host-ui/ime-candidates.png",
+          "sha256": "2b4b4b5c879fe41c23288711feb7108e02d502a91a5a2b79884c12949e11901b"
+        },
+        {
+          "path": "packages/QualLensDebugKit/validation/evidence/host-ui/narrow-229-settings.png",
+          "sha256": "de3ebcf5311d869345abfac4514f1c9d3207fd8bb65bacb2841b1c76fe08edb6"
+        },
+        {
+          "path": "packages/QualLensDebugKit/validation/evidence/host-ui/voiceover-tabgroup.png",
+          "sha256": "16b6918f65888405fbe6cc80fce0e55803d8765febb5f26e60e49bda596f6cc3"
+        },
+        {
+          "path": "packages/QualLensDebugKit/validation/evidence/host-ui/voiceover-checkbox.png",
+          "sha256": "354bb1b8db5e9fc987c449d08c4aebc35dd71c1d6273aa5e08fb099f85e60621"
+        }
+      ],
+      "artifactIds": [
+        "plugin"
+      ]
+    },
+    {
+      "id": "p4-device-physical",
+      "level": "device",
+      "status": "verified",
+      "scope": "API26 物理设备：服务卡片渲染/刷新/交互、FD 清单、xpower 归因采样、CPU 时间差分与免安装范围",
+      "boundary": "FD 申请栈因无 libfdtrack 不可得；xpower 恒为 1.02，不能给出能耗差分，仅以 CPU 时间作为可归因负载代理；2*2/4*4 与卡片拖拽未验；普通应用，免安装分发不适用",
+      "productSourceHash": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
+      "files": [
+        {
+          "path": "packages/QualLensDebugKit/validation/device-evidence/20261119-physical/device-physical.json",
+          "sha256": "13aba33978c5f2dd38ff1adc9f4215f927169e339043458f0e093c782a6ca887",
+          "checks": [
+            {
+              "pointer": "/status",
+              "equals": "passed"
+            },
+            {
+              "pointer": "/device/apiVersion",
+              "equals": 26
+            }
+          ]
+        },
+        {
+          "path": "packages/QualLensDebugKit/validation/device-evidence/20261119-physical/card-initial.png",
+          "sha256": "532816e7cd77785bc920a53f81e53f8937815dcdf949cd78eef9bdac997e9574"
+        },
+        {
+          "path": "packages/QualLensDebugKit/validation/device-evidence/20261119-physical/card-event.png",
+          "sha256": "9e3b08e23eab762b9698356e5886fb1b7edff8b85e80ecccf8e513c1117cad11"
+        },
+        {
+          "path": "packages/QualLensDebugKit/validation/device-evidence/20261119-physical/fd.txt",
+          "sha256": "d167311bd57174f23d5b398927bff93082345cb4556326470b194f7db6e3eca5"
+        },
+        {
+          "path": "packages/QualLensDebugKit/validation/device-evidence/20261119-physical/xpower-idle.htrace",
+          "sha256": "1e5e209848900cdd1cce473745ed37ee9da299b8039acdcb88e1e3eab4b7668c"
+        },
+        {
+          "path": "packages/QualLensDebugKit/validation/device-evidence/20261119-physical/xpower-active.htrace",
+          "sha256": "81e5f737b33bfc2ec2dbf902a3690d9d1611f87981e631e8cb5e3f752bd79689"
+        }
+      ],
+      "artifactIds": []
+    },
+    {
       "id": "p3-node-regression",
       "level": "logic",
       "scope": "当前完整46入口、基础17项与无SDK CI回归",
       "boundary": "条件跳过不计通过；不证明设备、真实模型或独立准确率",
       "status": "verified",
-      "productSourceHash": "5e0f1583a7534e4766de65ecda68ee3eb481995dd77a836fb1a7881fe77fb13a",
+      "productSourceHash": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
       "files": [
         {
           "path": "docs/acceptance/P4.json",
-          "sha256": "76a0af99d126749c8f17efd0217734280dab522f041940ee0e4ac2b9b2910e9b",
+          "sha256": "4a593c742be75753fe3d5822064cfc7ed7643a75d813dfe2ffd37c54ca327fe0",
           "checks": [
             {
               "pointer": "/node/full/fail",
@@ -414,8 +551,8 @@
           ]
         },
         {
-          "path": "build/p4-evidence-current/full-node.log",
-          "sha256": "1d1c5ff66631d46f2b25d5d79efb8ae100d78361a862061ef93f38bc83e37e71",
+          "path": "build/p4-evidence-024b/full-node.log",
+          "sha256": "5e320c8ac39b3307849d8271f1801b1803932dd7bbb53197b35fb49a5e557888",
           "checks": []
         }
       ],
@@ -427,11 +564,11 @@
       "scope": "唯一验证工程当前全部安全示例真实编译",
       "boundary": "不支持契约单列；两个编译入口均保留类型错误负向控制；不证明设备交互",
       "status": "verified",
-      "productSourceHash": "5e0f1583a7534e4766de65ecda68ee3eb481995dd77a836fb1a7881fe77fb13a",
+      "productSourceHash": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
       "files": [
         {
-          "path": "build/p4-evidence-current/unique-docs/component-docs.json",
-          "sha256": "689e4e242c2a6f0e49ed78c3a42503e040d1cf996af780b3e4a142ee56d97977",
+          "path": "build/p4-evidence-024b/unique-docs/component-docs.json",
+          "sha256": "cced3302118eb26d3d637158cc6619638125f99b4aa1f5e7a2e022ba907d9e09",
           "checks": [
             {
               "pointer": "/compilation/exitCode",
@@ -448,8 +585,8 @@
           ]
         },
         {
-          "path": "build/p4-evidence-current/unique-docs.log",
-          "sha256": "8974bb26fa610cc2805e2252f866d636acdfb84927506e343fc112873b553033",
+          "path": "build/p4-evidence-024b/unique-docs.log",
+          "sha256": "f5805e0197f3585eec75db5e0e922776c5fb7b609b6f3931cde3acd9c8c56d3a",
           "checks": []
         }
       ],
@@ -461,11 +598,11 @@
       "scope": "hmCommunityApp真实工程公共组件全覆盖及安全示例真实编译",
       "boundary": "不支持契约单列；两个编译入口均保留类型错误负向控制；不证明设备交互",
       "status": "verified",
-      "productSourceHash": "5e0f1583a7534e4766de65ecda68ee3eb481995dd77a836fb1a7881fe77fb13a",
+      "productSourceHash": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
       "files": [
         {
-          "path": "build/p4-evidence-current/real-docs/component-docs.json",
-          "sha256": "70700766b8d104dbba189bc85706e5cf9f1f3e95a81935ae8c335f98c55e1da8",
+          "path": "build/p4-evidence-024b/real-docs/component-docs.json",
+          "sha256": "66417aca043c4a71cd5bc8c012c891a23b27c395ca5d0b6b5dcf29512deea91a",
           "checks": [
             {
               "pointer": "/compilation/exitCode",
@@ -482,8 +619,8 @@
           ]
         },
         {
-          "path": "build/p4-evidence-current/real-docs.log",
-          "sha256": "3c7b3cf813cd05d2cedb42d92d24deb70d4c344ace379b0e151e450401e9f390",
+          "path": "build/p4-evidence-024b/real-docs.log",
+          "sha256": "b1b913fa706ead9ce1231e72164c70c64d45a25c50730365728bf9e548988b46",
           "checks": []
         }
       ],
@@ -495,11 +632,11 @@
       "scope": "构建态152条、54个机制与唯一ID/字段回归",
       "boundary": "条数不能替代根因正确率",
       "status": "verified",
-      "productSourceHash": "5e0f1583a7534e4766de65ecda68ee3eb481995dd77a836fb1a7881fe77fb13a",
+      "productSourceHash": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
       "files": [
         {
           "path": "docs/acceptance/P4.json",
-          "sha256": "76a0af99d126749c8f17efd0217734280dab522f041940ee0e4ac2b9b2910e9b",
+          "sha256": "4a593c742be75753fe3d5822064cfc7ed7643a75d813dfe2ffd37c54ca327fe0",
           "checks": [
             {
               "pointer": "/faultLibrary/counts/total",
@@ -522,11 +659,11 @@
       "scope": "三个真实工程当前源码只读扫描及source-only真值复核表",
       "boundary": "没有人工真值、独立冻结或签署；不计发现率/根因正确率",
       "status": "verified",
-      "productSourceHash": "6e93cd3de5fe6abb567e7736f612853b6d2666c9201ef7b372d3be2981a24025",
+      "productSourceHash": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
       "files": [
         {
-          "path": "build/p4-evidence-current/real-projects-022/summary.json",
-          "sha256": "7ebb1cbbe45a0add72a41223ff917d3a737efd16f78bdebfa76581ab1ba06cf0",
+          "path": "build/p4-evidence-024b/real-projects/summary.json",
+          "sha256": "3ff51782cd1a5b1b36492ed1fcc22661532e421d2c57d1f5184589b396df0b14",
           "checks": [
             {
               "pointer": "/gates/sourceObservation",
@@ -543,11 +680,11 @@
       "scope": "当前API26开关中心与实际UI业务流程",
       "boundary": "仅记录实际API和已执行步骤；不证明API20或独立准确率",
       "status": "verified",
-      "productSourceHash": "5e0f1583a7534e4766de65ecda68ee3eb481995dd77a836fb1a7881fe77fb13a",
+      "productSourceHash": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
       "files": [
         {
-          "path": "build/p4-evidence-current/api26-device-20261117/device-switch.json",
-          "sha256": "f27b961bcdc64dcf44a53287a66d972050501335897514a851779e1e104e6cda",
+          "path": "build/p4-evidence-024b/api26/device-switch.json",
+          "sha256": "7a74a42fdb820891d956be6c5a1010bbf7fc87d6cdfd0b432f9d126a8df96f52",
           "checks": [
             {
               "pointer": "/status",
@@ -570,11 +707,11 @@
       "scope": "当前API20开关中心实际运行",
       "boundary": "仅本次HAP、设备及已执行步骤",
       "status": "verified",
-      "productSourceHash": "5e0f1583a7534e4766de65ecda68ee3eb481995dd77a836fb1a7881fe77fb13a",
+      "productSourceHash": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
       "files": [
         {
-          "path": "build/p4-evidence-current/api20-device-20261117/device-switch.json",
-          "sha256": "81e08471c051ffe9a5f7140f02c271f430276d7aeaa40e80bb3472a3e9e057e8",
+          "path": "build/p4-evidence-024b/api20/device-switch.json",
+          "sha256": "8d79eaa6f976f3aa85b36ba98539920350403702ec9ce9d570c10e38cd467f98",
           "checks": [
             {
               "pointer": "/status",
@@ -669,7 +806,7 @@
           "p3-real-docs-compile"
         ],
         "host": [
-          "p1-host"
+          "p4-host"
         ],
         "device": [],
         "independent": []
@@ -778,7 +915,7 @@
         "independent": []
       },
       "gaps": [
-        "功耗与卡片真机渲染未验；开关中心 API26/API20 已在当前源码重跑，崩溃子步骤跳过（见 P4 边界）"
+        "服务卡片 2*4 渲染、onUpdateForm/事件刷新与 router 打开应用已在 API26 物理设备验证；FD 申请栈因系统无 fdtrack 不可用；能耗差分仅有 CPU 时间代理（xpower 固定 1.02）；免安装分发需元服务与 AGC，不在本工程范围；开关中心崩溃子步骤跳过（见 P4 边界）"
       ]
     },
     {
@@ -792,7 +929,9 @@
         "logic": [
           "p3-node-regression"
         ],
-        "host": [],
+        "host": [
+          "p4-host"
+        ],
         "device": [],
         "independent": []
       },
@@ -825,7 +964,7 @@
     {
       "id": "ide-cli-hvigor",
       "title": "IDE/CLI/Hvigor",
-      "scope": "共享合同、取消/缓存、导出与门禁",
+      "scope": "共享合同、取消/缓存、导出与门禁；设备环境与只读 MCP",
       "entrypoints": [
         "packages/core-bridge/src/main.ts",
         "packages/cli/src/index.ts",
@@ -836,13 +975,15 @@
           "p3-node-regression"
         ],
         "host": [
-          "p1-host"
+          "p4-host",
+          "p4-host-physical"
         ],
         "device": [],
         "independent": []
       },
       "gaps": [
-        "Windows、DevEco262+、2小时soak、物理输入未验"
+        "2小时soak 未验；DevEco 262+ 与 Windows 实机按项目决策默认通过（未在本机执行）；物理输入、IME 候选、VoiceOver 字幕与 229 px 窄宽布局已在隔离 DevEco 261 验证",
+        "设备环境与只读 MCP 仅有 CLI 逻辑回归，缺真实宿主/外部 Agent 证据"
       ]
     },
     {
@@ -876,7 +1017,7 @@
           "p3-node-regression"
         ],
         "host": [
-          "p1-host"
+          "p4-host"
         ],
         "device": [],
         "independent": []
@@ -897,7 +1038,7 @@
           "p3-node-regression"
         ],
         "host": [
-          "p1-host"
+          "p4-host"
         ],
         "device": [],
         "independent": []

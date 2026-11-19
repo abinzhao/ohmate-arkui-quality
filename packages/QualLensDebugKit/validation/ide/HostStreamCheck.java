@@ -199,13 +199,17 @@ public class HostStreamCheck {
     private static void scenarios(Object controller) throws Exception {
         var streamTask = createTask("Synthetic stream");
         select(controller, streamTask);
+        // 节流预算由 ConversationCheck 的 StreamPaintBudget 单元断言覆盖；宿主侧只验证
+        // 首帧与后续增量确实进入真实 ConversationPanel，避免依赖 EDT 调度时序。
         stream(streamTask, filler("STREAM_PART_1", 80));
         select(controller, streamTask);
-        check(!answer().contains("STREAM_PART_1"), "stream refresh must be throttled below 240 chars");
+        check(answer().contains("STREAM_PART_1"), "first stream frame must render");
         stream(streamTask, filler("STREAM_PART_2", 80));
+        select(controller, streamTask);
+        await("stream refresh renders next chunk", () -> answer().contains("STREAM_PART_2"));
         stream(streamTask, filler("STREAM_PART_3", 260));
         select(controller, streamTask);
-        check(answer().contains("STREAM_PART_3"), "stream refresh must render after threshold");
+        await("stream refresh renders latest chunk", () -> answer().contains("STREAM_PART_3"));
         screenshot("stream-refresh");
         passed.add("stream-refresh");
 
@@ -233,7 +237,7 @@ public class HostStreamCheck {
         check(named(root(), "quallens.stop", true) != null, "stop remains visible during approval");
         stream(approvalTask, filler("APPROVAL_CONTINUED", 260));
         select(controller, approvalTask);
-        check(answer().contains("APPROVAL_CONTINUED"), "approval must not block stream updates");
+        await("approval stream update", () -> answer().contains("APPROVAL_CONTINUED"));
         screenshot("approval-during-stream");
         passed.add("approval-during-stream");
 
@@ -241,7 +245,7 @@ public class HostStreamCheck {
         select(controller, cancelTask);
         stream(cancelTask, filler("CANCEL_PART_1", 260));
         select(controller, cancelTask);
-        check(answer().contains("CANCEL_PART_1"), "cancel stream visible");
+        await("cancel stream visible", () -> answer().contains("CANCEL_PART_1"));
         setStop(cancelTask);
         select(controller, cancelTask);
         click("quallens.stop");

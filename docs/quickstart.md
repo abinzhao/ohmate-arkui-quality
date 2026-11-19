@@ -45,10 +45,10 @@ pnpm run test repair.mjs
 
 ## 4. CLI 快速体验
 
-如果已有发行目录 `dist/quallens-0.2.3/`：
+如果已有发行目录 `dist/quallens-0.2.4/`：
 
 ```sh
-npm install --global --ignore-scripts ./dist/quallens-0.2.3/quallens-cli-0.2.3.tgz
+npm install --global --ignore-scripts ./dist/quallens-0.2.4/quallens-cli-0.2.4.tgz
 quallens --version
 quallens docs search "ArkUI 状态管理"
 ```

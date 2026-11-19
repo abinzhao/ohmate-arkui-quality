@@ -1,6 +1,6 @@
 # QualLens CLI 使用指南
 
-适用于 QualLens 0.2.3。
+适用于 QualLens 0.2.4。
 
 ## 目录
 
@@ -28,7 +28,7 @@
 在发行文件所在目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.2.3.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.2.4.tgz
 quallens --version
 quallens --help
 ```

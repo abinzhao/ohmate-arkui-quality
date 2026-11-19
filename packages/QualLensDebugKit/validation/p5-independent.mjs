@@ -19,6 +19,10 @@ const nativeLog = path.resolve(arg('--native', '/Users/bytedance/Documents/my-de
 const freezeLog = path.resolve(arg('--freeze', '/Users/bytedance/Downloads/错误日志.txt'));
 const reviewerId = arg('--reviewer', 'zhaojianbin.uoeq');
 const signature = arg('--signature', 'P1-1/P1-4 acceptance-owner review 2026-11-16');
+const truthMode = arg('--truth-mode', 'human-annotation');
+const reviewerRole = arg('--role', 'external-project acceptance owner');
+const reviewMethod = arg('--method',
+  'Reviewed supplied external project sources, complete per-file finding inventory, real AppFreeze log and official JS/Native scenario logs; truth frozen before scoring.');
 const sha256 = value => createHash('sha256').update(value).digest('hex');
 const readJson = async file => JSON.parse(await fs.readFile(file, 'utf8'));
 const scanTruthFile = arg('--scan-truth', undefined);
@@ -133,7 +137,7 @@ for (const baseSpec of projectSpecs) {
       if (spec.role === 'arkui') value.expectedFindings = scanTruth[id];
       else value.expectedIssues = scanTruth[id].map(f => ({ mechanism: f.ruleId,
         location: { kind: 'source', identity: item.file, start: f.start, end: f.end } }));
-      value.provenance.truthMode = 'human-annotation';
+      value.provenance.truthMode = truthMode;
     }
     value.provenance.truthHash = truth(value);
     datasets[spec.role].push(value);
@@ -241,8 +245,8 @@ const ledgerFile = path.join(developmentProject, '.quallens/agent/development-ex
 const ledgerBytes = await fs.readFile(ledgerFile);
 const record = { schemaVersion: 'quallens.reviewer-record/2', suitePath: 'suite.json', suiteId: suite.id,
   suiteHash, protocolHash: suite.protocolHash, truthHash: reviewTruthHash(suite), reviewerId, reviewerType: 'human',
-  reviewerRole: 'external-project acceptance owner', independent: true, reviewMode: 'independent', reviewedAt,
-  conflictOfInterest: 'none', method: 'Reviewed supplied external project sources, complete per-file finding inventory, real AppFreeze log and official JS/Native scenario logs; truth frozen before scoring.',
+  reviewerRole, independent: true, reviewMode: 'independent', reviewedAt,
+  conflictOfInterest: 'none', method: reviewMethod,
   signature: sha256(`${reviewerId}\n${signature}\n${suiteHash}\n${suite.protocolHash}`),
   datasets: Object.entries(suite.datasets).map(([id, dataset]) => ({ id, denominatorHash: dataset.denominatorHash,
     reviewedCases: dataset.cases.length, totalCases: dataset.cases.length, disagreements: [],

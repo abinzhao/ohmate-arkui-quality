@@ -1,11 +1,11 @@
 {
   "schemaVersion": "quallens.acceptance-remediation/1",
-  "version": "0.2.2",
-  "baselineCommit": "d39bfdf070a3b4bec37e606ab3971cf485f01ec6",
-  "assessedAt": "2026-11-17T10:00:18.240Z",
+  "version": "0.2.4",
+  "baselineCommit": "1669808f08c27c55a4e6ed06de6008b7a6009b03",
+  "assessedAt": "2026-11-19T16:32:47.770Z",
   "productSource": {
-    "sha256": "5e0f1583a7534e4766de65ecda68ee3eb481995dd77a836fb1a7881fe77fb13a",
-    "files": 1414
+    "sha256": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
+    "files": 1431
   },
   "node": {
     "version": "v22.22.0",
@@ -13,19 +13,19 @@
       "passEntries": 46,
       "skipEntries": 0,
       "failEntries": 0,
-      "tests": 595,
-      "pass": 588,
+      "tests": 605,
+      "pass": 598,
       "fail": 0,
       "skipped": 7,
-      "logPath": "build/p4-evidence-current/full-node.log",
-      "logHash": "1d1c5ff66631d46f2b25d5d79efb8ae100d78361a862061ef93f38bc83e37e71"
+      "logPath": "build/p4-evidence-024b/full-node.log",
+      "logHash": "5e320c8ac39b3307849d8271f1801b1803932dd7bbb53197b35fb49a5e557888"
     },
     "portable": {
-      "passEntries": 31,
+      "passEntries": 33,
       "skipEntries": 13,
       "failEntries": 0,
-      "logPath": "build/p4-evidence-current/portable-node.log",
-      "logHash": "da8ddf7341794ba8b01af91462a1dd3732f785b32e4379e9b3f9c0bd89b77a2c"
+      "logPath": "build/p4-evidence-024b/portable-node.log",
+      "logHash": "d945ac2b87adc946cd5245833a658f2584c40367dddd5523a5bcbdbf1ef045d4"
     }
   },
   "docs": {
@@ -42,8 +42,8 @@
         "publicComponents": 10,
         "publicComponentsWithExample": 10
       },
-      "manifestPath": "build/p4-evidence-current/unique-docs/component-docs.json",
-      "logPath": "build/p4-evidence-current/unique-docs.log"
+      "manifestPath": "build/p4-evidence-024b/unique-docs/component-docs.json",
+      "logPath": "build/p4-evidence-024b/unique-docs.log"
     },
     "real": {
       "compilation": {
@@ -58,8 +58,8 @@
         "publicComponents": 109,
         "publicComponentsWithExample": 109
       },
-      "manifestPath": "build/p4-evidence-current/real-docs/component-docs.json",
-      "logPath": "build/p4-evidence-current/real-docs.log"
+      "manifestPath": "build/p4-evidence-024b/real-docs/component-docs.json",
+      "logPath": "build/p4-evidence-024b/real-docs.log"
     }
   },
   "faultLibrary": {
@@ -69,10 +69,10 @@
     }
   },
   "realProjects": {
-    "summaryPath": "build/p4-evidence-current/real-projects-022/summary.json",
+    "summaryPath": "build/p4-evidence-024b/real-projects/summary.json",
     "productSource": {
-      "sha256": "6e93cd3de5fe6abb567e7736f612853b6d2666c9201ef7b372d3be2981a24025",
-      "files": 1409
+      "sha256": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
+      "files": 1431
     },
     "gates": {
       "sourceObservation": true
@@ -80,27 +80,27 @@
   },
   "deviceRuntime": {
     "api26": {
-      "reportPath": "build/p4-evidence-current/api26-device-20261117/device-switch.json",
+      "reportPath": "build/p4-evidence-024b/api26/device-switch.json",
       "status": "passed",
       "device": {
         "apiVersion": "26"
       },
       "productSource": {
-        "sha256": "5e0f1583a7534e4766de65ecda68ee3eb481995dd77a836fb1a7881fe77fb13a",
-        "files": 1414
+        "sha256": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
+        "files": 1431
       }
     },
     "api20": {
-      "reportPath": "build/p4-evidence-current/api20-device-20261117/device-switch.json",
+      "reportPath": "build/p4-evidence-024b/api20/device-switch.json",
       "status": "passed",
       "device": {
         "apiVersion": "20"
       },
       "productSource": {
-        "sha256": "5e0f1583a7534e4766de65ecda68ee3eb481995dd77a836fb1a7881fe77fb13a",
-        "files": 1414
+        "sha256": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
+        "files": 1431
       }
     }
   },
-  "boundary": "Node/docs/real-project/device evidence was re-executed on the 0.2.2 source. Device switch-centre runs used the signed 0.2.2 HAP and skipped the crash sub-step (flaky fixture); crash export remains covered by the instrument test."
+  "boundary": "Node/docs/real-project evidence re-executed on 0.2.4; device runs: API26=passed, API20=passed. Device evidence only covers the executed steps on the recorded device."
 }

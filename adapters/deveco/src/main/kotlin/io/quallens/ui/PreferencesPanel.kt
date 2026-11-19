@@ -328,7 +328,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             })); gap(page)
 
             generalVersion.text = "QualLens " + (com.intellij.ide.plugins.PluginManagerCore.getPlugin(
-                com.intellij.openapi.extensions.PluginId.getId("io.quallens.arkui.quality"))?.version ?: "0.2.3")
+                com.intellij.openapi.extensions.PluginId.getId("io.quallens.arkui.quality"))?.version ?: "0.2.4")
             page.add(actions(
                 WorkbenchStyles.quiet(WorkbenchStyles.button(text("恢复默认设置", "Restore defaults"),
                     "quallens.settings-general-reset") {
@@ -451,6 +451,12 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     }
 
     private fun updateTabPlacement() {
+        // 窄工具窗下单行滚动，避免 5 个页签折成多行挤占正文。
+        val policy = if (width < JBUI.scale(360)) JTabbedPane.SCROLL_TAB_LAYOUT else JTabbedPane.WRAP_TAB_LAYOUT
+        if (tabs.tabLayoutPolicy != policy) {
+            tabs.tabLayoutPolicy = policy
+            tabs.revalidate(); tabs.repaint()
+        }
         // Hysteresis keeps the tab placement stable around the threshold instead of flapping on resize.
         val next = when (tabs.tabPlacement) {
             JTabbedPane.LEFT -> if (width < JBUI.scale(780)) JTabbedPane.TOP else JTabbedPane.LEFT
@@ -1388,6 +1394,12 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                 .ifBlank { text("未读取工程信息", "Project information unavailable") }
         } finally { loading = false }
         revalidate(); repaint()
+        // 文本在页面可见后才变长时，窄窗布局需要再测量一次行高；异步执行避免在
+        // 当前布局/渲染过程中触发 validateTree。
+        SwingUtilities.invokeLater {
+            generalProject.revalidate()
+            generalProject.parent?.revalidate()
+        }
     }
 
     private fun renderContextSources(snapshot: JsonObject?) {

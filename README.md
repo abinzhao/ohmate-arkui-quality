@@ -1,6 +1,6 @@
 # QualLens 质镜
 
-![version](https://img.shields.io/badge/version-0.2.3-2f6feb)
+![version](https://img.shields.io/badge/version-0.2.4-2f6feb)
 ![license](https://img.shields.io/badge/license-Apache--2.0-2f6feb)
 ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
 ![node](https://img.shields.io/badge/node-%E2%89%A5%2022-3c873a)
@@ -13,7 +13,7 @@
 
 ![QualLens 工作台首页](docs/evidence/host/zh-light-1.0-460-home.png)
 
-*界面截图：DevEco Studio 261 中的 QualLens 工作台（0.2.3，中文界面）。*
+*界面截图：DevEco Studio 261 中的 QualLens 工作台（0.2.4，中文界面）。*
 
 ## 它解决什么问题
 
@@ -51,12 +51,12 @@ pnpm test
 CLI 需要 Node.js 22+，在发行目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.2.3.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.2.4.tgz
 quallens environment check
 quallens scan --project "/path/to/harmony-project"
 ```
 
-IDE 插件适配 DevEco Studio 261.\*：**Settings → Plugins → Install Plugin from Disk** 选择 `quallens-deveco-plugin-0.2.3.zip`，重启后打开 HarmonyOS 工程即可看到 **QualLens** 工作台。首次使用从首页 **配置诊断环境** 开始。
+IDE 插件适配 DevEco Studio 261.\*：**Settings → Plugins → Install Plugin from Disk** 选择 `quallens-deveco-plugin-0.2.4.zip`，重启后打开 HarmonyOS 工程即可看到 **QualLens** 工作台。首次使用从首页 **配置诊断环境** 开始。
 
 Debug Kit 在消费工程的调试构建中引入 HAR 并初始化，生产构建通过构建期排除移除。发行文件先校验再安装：
 

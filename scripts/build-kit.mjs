@@ -2,6 +2,34 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { gzipSync } from 'node:zlib';
+
+/**
+ * The official builder writes a tar with per-build mtimes. That makes the HAR
+ * hash change whenever a host test rebuilds the fixture, which in turn makes
+ * the packaged HAR and the plugin JAR diverge. Normalize the archive so the
+ * same sources produce the same bytes and the release evidence stays bindable.
+ */
+function normalizeHar(source, destination, root) {
+  const stage = fs.mkdtempSync(path.join(root, 'build/kit-normalize-'));
+  try {
+    execFileSync('tar', ['-xzf', source, '-C', stage], { stdio: 'ignore', windowsHide: true });
+    const entries = execFileSync('tar', ['-tf', source], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
+      .trim().split('\n').filter(Boolean).sort();
+    const fixed = new Date('2000-01-01T00:00:00Z');
+    for (const entry of entries) {
+      const file = path.join(stage, entry);
+      if (fs.existsSync(file)) fs.utimesSync(file, fixed, fixed);
+    }
+    const list = path.join(stage, '.har-entries');
+    fs.writeFileSync(list, entries.join('\n') + '\n');
+    const tar = execFileSync('tar', ['-cf', '-', '-n', '-C', stage, '-T', list],
+      { maxBuffer: 128 * 1024 * 1024, windowsHide: true });
+    fs.writeFileSync(destination, gzipSync(tar, { mtime: 0 }));
+  } finally {
+    fs.rmSync(stage, { recursive: true, force: true });
+  }
+}
 
 /** Core先构建出本地Hvigor消费者，再由官方CLI产出HAR，避免干净检出依赖旧二进制。 */
 export function ensureKit(root) {
@@ -37,7 +65,7 @@ export function ensureKit(root) {
     { cwd: project, stdio: 'inherit', timeout: 180000, env, shell: process.platform === 'win32', windowsHide: true });
   const output = path.join(project, 'debugkit/build/default/outputs/default/debugkit.har');
   if (!fs.existsSync(output)) throw Error('KIT_MISSING: 官方构建未输出HAR');
-  fs.copyFileSync(output, har);
+  normalizeHar(output, har, root);
   fs.writeFileSync(stamp, JSON.stringify({ identity, har: hash(fs.readFileSync(har)) }, null, 2));
   return har;
 }

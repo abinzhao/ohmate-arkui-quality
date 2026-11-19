@@ -33,9 +33,19 @@ const passedEntries = (full.match(/^PASS  /gm) ?? []).length, skippedEntries = (
 if (passedEntries + skippedEntries !== expected || /^FAIL  /m.test(full) || fullSdk && skippedEntries)
   throw Error('CI_SUITE_RESULT');
 const source = productIdentity(root);
+const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'))).version;
 const receipt = JSON.parse(fs.readFileSync(path.join(root, 'docs/acceptance/DISTRIBUTION.json')));
-if (receipt.productSource.sha256 !== source.sha256 || receipt.version !== JSON.parse(fs.readFileSync(path.join(root, 'package.json'))).version ||
-    receipt.files.length !== 3 || receipt.files.some(file => !/^[a-f0-9]{64}$/.test(file.sha256) || !Number.isSafeInteger(file.bytes) || file.bytes < 1))
+const expected = new Set([
+  `quallens-deveco-plugin-${version}.zip`,
+  `quallens-debug-kit-${version}.har`,
+  `quallens-cli-${version}.tgz`,
+  `quallens-dsh-plugin-${version}.tgz`
+]);
+const receiptNames = new Set((receipt.files ?? []).map(file => file.name));
+if (receipt.schemaVersion !== 'quallens.distribution-source/2' || receipt.productSource.sha256 !== source.sha256 ||
+    receipt.version !== version || receipt.files.length !== expected.size ||
+    [...expected].some(name => !receiptNames.has(name)) ||
+    receipt.files.some(file => !/^[a-f0-9]{64}$/.test(file.sha256) || !Number.isSafeInteger(file.bytes) || file.bytes < 1))
   throw Error('CI_DISTRIBUTION_SOURCE_IDENTITY');
 fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify({ schemaVersion: 'quallens.ci-evidence/1',
   commit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(), node: process.version,

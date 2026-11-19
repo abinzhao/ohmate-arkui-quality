@@ -10,6 +10,7 @@ const evidenceFile = path.resolve(process.cwd(),
   'packages/QualLensDebugKit/validation/evidence/live-providers.json');
 const timeoutMs = 45000;
 const liveModel = process.env.QUALLENS_LIVE_MODEL || 'deepseek-flash';
+const packageVersion = JSON.parse(await fs.readFile(path.resolve('package.json'), 'utf8')).version;
 
 function skipped(provider, reason) {
   return { provider, status: 'skipped', executedAt: null, durationMs: null,
@@ -64,7 +65,7 @@ const runs = [
   await probe('deepseek', { type: 'deepseek', endpoint: 'https://api.deepseek.com', model: liveModel },
     () => deepseekCredential(signal))
 ];
-const plugin = path.resolve(process.cwd(), 'adapters/deveco/build/distributions/quallens-deveco-plugin-0.2.3.zip');
+const plugin = path.resolve(process.cwd(), `adapters/deveco/build/distributions/quallens-deveco-plugin-${packageVersion}.zip`);
 const pluginSha256 = await fs.readFile(plugin).then(bytes => createHash('sha256').update(bytes).digest('hex'), () => null);
 await fs.mkdir(path.dirname(evidenceFile), { recursive: true });
 await fs.writeFile(evidenceFile, JSON.stringify({

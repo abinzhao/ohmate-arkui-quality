@@ -1,3 +1,28 @@
+## 0.2.4（2026-11-20）
+
+> 渠道：AtomGit Release。本版为发布一致性与证据闭环迭代，不新增能力类别。
+
+### 1. 发行物
+
+发行目录 `dist/quallens-0.2.4/`；哈希以 `SHA256SUMS` 为准。
+
+| 文件 | 用途 |
+|---|---|
+| `quallens-deveco-plugin-0.2.4.zip` | DevEco Studio 插件 |
+| `quallens-cli-0.2.4.tgz` | `quallens` 命令 |
+| `quallens-debug-kit-0.2.4.har` | Debug byteCodeHar（最低 API20） |
+| `quallens-dsh-plugin-0.2.4.tgz` | DeepSeek Harness 插件 |
+
+### 2. 变更要点
+
+- 新增 `pnpm release:check` / `pnpm release:receipt`：版本事实源、四件套产物、发行回执、P4 证据与能力矩阵统一校验；`release:atomgit --apply` 打标签前强制执行。
+- 发行回执升级为 `quallens.distribution-source/2`，覆盖四件套并绑定当前产品源码身份；CI 发行身份检查同步四件套。
+- 设备证据链与只读 MCP、功能验证、折叠态设计证据纳入版本；不新增能力类别。
+
+### 3. 验证
+
+`pnpm check`、`pnpm test:all`（46/46）、portable（33 通过/13 跳过）、唯一工程与 hmCommunityApp 示例编译、宿主功能与 EN/ZH 各 405/405 布局矩阵、流式 4/4、API26/API20 各 17/17、独立评测双 80/90 与 `pnpm release:check` 均通过。物理输入、读屏、量化对比度、Windows、DevEco 262+ 与部分现场证据仍保留在能力矩阵。
+
 ## 0.2.3（2026-11-18）
 
 > 渠道：AtomGit Release。相对 0.2.2 强化检查/故障定位精度、跨文件治理与发行链路，默认产物扩展为四件套。

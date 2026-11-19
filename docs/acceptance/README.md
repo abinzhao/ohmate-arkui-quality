@@ -1,6 +1,6 @@
 # 当前验收出口
 
-本轮增强与实际证据见 [P1实施与验收](P1.md)、[P2实施与验收](P2.md)、[P4 脚本/CI/发行物](P4.md) 与 [P5 独立准确率](P5.md)。当前 `pnpm acceptance:check` 与 `pnpm acceptance:gate` 均退出 0。
+本轮增强与实际证据见 [P1实施与验收](P1.md)、[P2实施与验收](P2.md)、[P4 脚本/CI/发行物](P4.md) 与 [P5 独立准确率](P5.md)。当前 `pnpm acceptance:check`、`pnpm acceptance:gate` 与 `pnpm release:check` 均退出 0；独立复核记录已由阿斌签署、TraeCode 复核并绑定 0.2.4 源码。
 
 [当前能力矩阵](STATUS.md) 是当前状态入口，[capabilities.json](capabilities.json) 是机器可读事实源。历史验收报告用于追溯，不覆盖这里的当前身份和分层结论。
 
@@ -20,10 +20,11 @@ pnpm acceptance:check
 pnpm acceptance:refresh
 pnpm run acceptance:status --write
 pnpm acceptance:gate
+pnpm release:check
 pnpm run test acceptance-status.mjs
 ```
 
-`acceptance:check` 检查矩阵结构、完整性与产品源码身份，退出 0 表示矩阵有效。证据缺失/文件变化显示未验证，不自动重绑；产品源码变化使检查失败，旧证据成为历史。
+`release:check` 校验版本事实源、四件套产物、发行回执、P4 证据与能力矩阵是否指向同一源码；`release:receipt` 只重写回执，不替代矩阵刷新。`acceptance:check` 检查矩阵结构、完整性与产品源码身份，退出 0 表示矩阵有效。证据缺失/文件变化显示未验证，不自动重绑；产品源码变化使检查失败，旧证据成为历史。
 
 `acceptance:refresh` 优先读取当前源码身份匹配的 P4.json，缺少时读取 P3.json，刷新产物 hash 并登记本轮实际证据；没有当前证明文件或源码已变化时拒绝。旧宿主、设备和模型记录保留原源码身份，不会随刷新自动升级。刷新后再执行 `acceptance:status --write` 生成状态页。本轮 Git、SDK 可选 CI 与额外规则验证见 [P4](P4.md)。
 

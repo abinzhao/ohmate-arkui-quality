@@ -6,10 +6,30 @@
 @Entry
 @Component
 struct WidgetCard {
+  @LocalStorageProp('source') source: string = 'add'
+  @LocalStorageProp('updatedAt') updatedAt: string = ''
+
   build() {
-    Column() {
+    Column({ space: 6 }) {
       Text('QualLens')
         .fontSize(16)
+        .fontColor('#FFFFFF')
+      Text(`来源 ${this.source}`)
+        .fontSize(12)
+        .fontColor('#FFFFFF')
+      Text(this.updatedAt)
+        .fontSize(9)
+        .fontColor('#CCCCCC')
+      Row({ space: 8 }) {
+        Button('刷新')
+          .fontSize(11)
+          .height(26)
+          .onClick(() => postCardAction(this, { action: 'message', params: { action: 'refresh' } }))
+        Button('打开')
+          .fontSize(11)
+          .height(26)
+          .onClick(() => postCardAction(this, { action: 'router', abilityName: 'EntryAbility' }))
+      }
     }
     .width('100%')
     .height('100%')

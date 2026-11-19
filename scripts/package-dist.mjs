@@ -267,16 +267,25 @@ export async function packageDistribution(root, offlineArchives) {
   try {
     const jar = path.join(stage, 'plugin.jar');
     await fs.writeFile(jar, contents(plugin, jarName));
-    unzip(jar, ['-tq']);
-    const descriptor = contents(jar, 'META-INF/plugin.xml').toString();
+    // Parse the embedded JAR once. Re-reading and re-inflating a ~15 MB JAR for
+    // every resource hits the process memory limit on macOS and gets SIGKILLed.
+    const jarEntries = readZipEntries(await fs.readFile(jar));
+    const jarFile = name => jarEntries.find(entry => entry.name === name)?.data ?? Buffer.alloc(0);
+    const descriptor = jarFile('META-INF/plugin.xml').toString();
     assert.match(descriptor, /<id>io\.quallens\.arkui\.quality<\/id>/);
     assert.ok(descriptor.includes(`<version>${version}</version>`), 'DIST_PLUGIN_VERSION');
     assert.match(descriptor, /since-build="261" until-build="262\.\*"/);
-    assert.ok(!unzip(jar, ['-Z1']).toString().includes('io/quallens/host/'), 'DIST_HOST_HARNESS');
-    assert.deepEqual(contents(jar, 'toolchains/node-release.json'),
+    assert.ok(!jarEntries.some(entry => entry.name.startsWith('io/quallens/host/')), 'DIST_HOST_HARNESS');
+    assert.deepEqual(jarFile('toolchains/node-release.json'),
       await fs.readFile(path.join(root, 'packages/toolchain/src/node-release.json')), 'DIST_NODE_BOOTSTRAP');
-    for (const name of [...coreFiles, 'manifest.json'])
-      assert.deepEqual(contents(jar, `core/${name}`), await fs.readFile(path.join(root, 'build/node', name)), `DIST_JAR_HASH: ${name}`);
+    for (const name of [...coreFiles, 'manifest.json']) {
+      const actual = jarFile(`core/${name}`);
+      const expected = await fs.readFile(path.join(root, 'build/node', name));
+      // Buffer.deepEqual renders a multi-hundred-KB diff on mismatch and can be
+      // killed by the OS; compare identity with a bounded message instead.
+      assert.ok(Buffer.isBuffer(actual) && actual.length === expected.length && actual.equals(expected),
+        `DIST_JAR_HASH: ${name}`);
+    }
     await fs.unlink(jar);
     await fs.copyFile(plugin, path.join(stage, pluginName));
     const harName = `quallens-debug-kit-${version}.har`;

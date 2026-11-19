@@ -16,7 +16,8 @@ if (flag('help')) {
   [--owner <空间>] [--repo <仓库>] [--ref <分支或提交>] [--skip-build] [--allow-dirty]
 
 默认只输出计划，不创建标签、不构建、不上传。
---apply 需要真实 TTY 与 ATOMGIT_TOKEN；会依次执行：校验工作区 → 创建/确认标签 → pnpm build:dist → 创建或更新 Release → 上传四个发行产物。
+--apply 需要真实 TTY 与 ATOMGIT_TOKEN；会依次执行：校验工作区 → 创建/确认标签 → pnpm build:dist → release:check → 创建或更新 Release → 上传四个发行产物。
+构建后若发行回执或能力矩阵仍指向旧源码，需先执行 pnpm release:receipt、提交回执并刷新验收矩阵，再用 --skip-build 重试。
 可选环境变量：ATOMGIT_TOKEN、ATOMGIT_OWNER、ATOMGIT_REPO、ATOMGIT_API、ATOMGIT_REF。`);
   process.exit(0);
 }
@@ -134,6 +135,7 @@ console.log(JSON.stringify({
     '校验工作区（--apply 时要求干净）',
     `创建或确认标签 ${tag}`,
     flag('skip-build') ? '跳过构建，使用现有 dist' : '执行 pnpm build:dist（IDE ZIP、CLI TGZ、Debug Kit HAR、DSH TGZ）',
+    '执行 release:check（版本、产物、回执、能力矩阵一致性）',
     '创建或更新 Release',
     '上传缺失的发行产物并校验附件列表'
   ]
@@ -147,6 +149,11 @@ if (!flag('allow-dirty')) {
 if (!flag('skip-build')) {
   const pnpm = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
   execFileSync(pnpm, ['build:dist'], { cwd: root, stdio: 'inherit' });
+}
+try {
+  execFileSync(process.execPath, [path.join(root, 'scripts/release-check.mjs')], { cwd: root, stdio: 'inherit' });
+} catch {
+  throw Error('RELEASE_CONSISTENCY: 发行回执或能力矩阵与当前源码不一致；先执行 pnpm release:receipt 并刷新验收矩阵，提交后用 --skip-build 重试');
 }
 const files = await artifacts();
 if (files.length !== 4) throw Error(`RELEASE_ARTIFACT: 需要 4 个发行产物，实际 ${files.length}`);

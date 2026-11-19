@@ -1,6 +1,12 @@
 # 变更记录
 
-## 未发布
+## 0.2.4（2026-11-20）
+
+### 发布一致性与证据闭环
+
+- 新增 `pnpm release:check` 与 `pnpm release:receipt`：统一校验版本事实源、四件套产物、发行回执、P4 证据与能力矩阵，`release:atomgit --apply` 在打标签前强制执行。
+- `DISTRIBUTION.json` 升级为 `quallens.distribution-source/2`，记录四件套的 id、文件名、SHA-256、字节数与当前产品源码身份；CI 发行身份检查同步四件套。
+- 根包、子包、插件、Debug Kit、SBOM、文档事实与用户文档统一到 0.2.4。
 
 ### 设备证据与 Agent 接入扩展
 
