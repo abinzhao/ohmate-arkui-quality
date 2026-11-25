@@ -35,7 +35,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     val assetsResult = AssetsResultPanel(controller::exportAssets, ::back, controller.projectPath)
     val checkRunning = RunProgressPanel("check", controller::stopCurrent, ::back)
     val checkResult = CheckResultPanel(controller::openFinding, controller::exportReport, controller::recheck, ::back,
-        controller::showFullReport, controller::openImpact)
+        controller::showFullReport, controller::openImpact, controller::compareScan)
     val checkDetail = FindingDetailPanel(::back, controller::navigateFinding, controller::copyFinding,
         controller::addFindingContext, controller::explainFinding, controller::openFindingSource,
         controller::applyFindingFix)
@@ -51,7 +51,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     val docsRunning = RunProgressPanel("docs", controller::stopCurrent, ::back)
     val runtime = RuntimePanel(controller::openHarHint, controller::buildProjectAction, controller::deviceLogs,
         controller::refreshRuntimeDevices, controller::updateBuildMode, controller::updateDebugKitRequest)
-    val history = HistoryPanel(controller::selectTask)
+    val history = HistoryPanel(controller::selectTask, controller::refreshHistory)
     /** 高级结果页：对话、工程配置、接入、构建与工具任务继续复用完整报告与审批能力。 */
     val result = TaskResultPanel(controller::navigateFinding, controller::retryTask, controller::exportReport,
         controller::applyPlan, controller::crashSource, controller::decide, controller::referenceEvidence,
@@ -179,8 +179,8 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     }
 
     fun updateHome(projectName: String, module: String, sdk: String, bridgeState: String, tasks: List<QualityTask>,
-                   detail: String = "", cliStatus: JsonObject? = null) {
-        home.update(projectName, module, sdk, bridgeState, tasks, detail, cliStatus)
+                   detail: String = "", cliStatus: JsonObject? = null, archiveReady: Boolean = true) {
+        home.update(projectName, module, sdk, bridgeState, tasks, detail, cliStatus, archiveReady)
         history.update(tasks)
     }
 

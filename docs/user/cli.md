@@ -98,6 +98,21 @@ quallens scan --project "/path/to/project" --format json
 
 结果包含文件、范围、规则、说明、建议和证据。支持安全修复的规则会附带修复计划。
 
+### 5.1.0 报告导出与本机历史
+
+```sh
+quallens scan --output reports/scan.sarif --report-format sarif
+quallens diagnose --compact --output reports/diagnosis.json
+quallens ci --output - --report-format junit
+quallens scan --archive
+quallens report list
+quallens report show <runId>
+```
+
+`scan`、`diagnose`、`deep` 和 `heavy` 分析可用 `--output` 保存已有报告，默认 JSON；`scan` 也支持 SARIF。单文件输出必须是工程内新路径，不能覆盖已有文件。`--output -` 只向 stdout 写一份报告，不能和 `--format` 同用。`ci` 的目录模式仍写入四份报告，`-` 模式需显式选 `json`、`sarif` 或 `junit`，退出码沿用质量门禁。输出或归档失败会保留原任务状态作为诊断信息。
+
+`scan` 和 `ci` 使用 `--archive` 才把基线过滤前的扫描报告保存到 `.quallens/runs/`。`report list/show` 与 IDE 历史读取同一份归档。`diagnose` 汇总支持 JSON 导出，聚合结果不作为扫描历史。
+
 ### 5.1.1 问题基线与新增门禁
 
 存量工程接入时，先确认当前问题，再让门禁只拦截新增问题：

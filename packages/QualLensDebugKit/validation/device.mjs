@@ -4,12 +4,23 @@ import { execFileSync } from 'node:child_process';
 import { runDeveco } from './cli-path.mjs';
 import assert from 'node:assert/strict';
 
+if (process.argv.includes('--help')) {
+  console.log(`Usage: node packages/QualLensDebugKit/validation/device.mjs --live-device --output <directory>
+  [--operations | --associations [--previous-crash]]
+  --associations   Traverse existing same-Trace samples in the foreground validation HAP; no send or replay.
+  --previous-crash Require a prepared previous-session crash with saved events; no crash is triggered.`);
+  process.exit(0);
+}
 if (!process.argv.includes('--live-device')) throw Error('Use --live-device with the validation HAP already in the foreground');
 const project = path.resolve('packages/QualLensDebugKit');
 const output = process.argv[process.argv.indexOf('--output') + 1];
 if (!process.argv.includes('--output') || !fs.statSync(output).isDirectory()) throw Error('An existing --output directory is required');
 const operations = process.argv.includes('--operations');
-const reportFile = path.join(output, operations ? 'device-operations.json' : 'device-smoke.json');
+const associations = process.argv.includes('--associations');
+const previousCrash = process.argv.includes('--previous-crash');
+assert.ok(!(operations && associations) && (!previousCrash || associations), 'Invalid device validation mode');
+const reportFile = path.join(output, associations ? 'device-associations.json' :
+  operations ? 'device-operations.json' : 'device-smoke.json');
 const env = { ...process.env, DEVECO_CLI_DISABLE_UPDATE: 'all', DEVECO_CLI_DISABLE_TELEMETRY: '1' };
 const cli = args => runDeveco(args, { cwd: project, env, encoding: 'utf8', timeout: 30000 });
 const devices = cli(['device', 'list']);
@@ -35,16 +46,21 @@ function visible(n) {
     n.bounds[3] > n.bounds[1] && n.bounds[2] > n.bounds[0];
 }
 function locate(value, scroll = false) {
+  return locateWhere(n => n.id === value || n.text === value, value, scroll);
+}
+function locateWhere(matches, label, scroll = false) {
   for (let attempt = 0; attempt < (scroll ? 9 : 2); attempt++) {
-    const node = read().find(n => (n.id === value || n.text === value) && visible(n));
+    const node = read().find(n => matches(n) && visible(n));
     if (node) return node;
     if (scroll) input(['swipe', String(Math.round(width * .72)), String(Math.round(height * .8)),
       String(Math.round(width * .72)), String(Math.round(height * .38)), '1800']);
   }
-  throw Error('Visible node missing: ' + value);
+  throw Error('Visible node missing: ' + label);
 }
 function tap(value, scroll = false) {
-  const n = locate(value, scroll);
+  tapNode(locate(value, scroll));
+}
+function tapNode(n) {
   input(['click', String(Math.round((n.bounds[0] + n.bounds[2]) / 2)), String(Math.round((n.bounds[1] + n.bounds[3]) / 2))]);
 }
 function back() {
@@ -58,7 +74,8 @@ function top() {
     String(Math.round(width * .8)), String(Math.round(height * .84)), '2000']);
 }
 const report = { schemaVersion: 1, createdAt: new Date().toISOString(), bundle: 'io.quallens.quality.validation',
-  scope: 'Actual device/emulator UI navigation and bounded sample interactions; not full device/API20 or independent acceptance',
+  scope: associations ? 'Read-only UI traversal of prepared local samples; not a theme/font/API compatibility matrix' :
+    'Actual device/emulator UI navigation and bounded sample interactions; not full device/API20 or independent acceptance',
   steps: [] };
 function record(id) {
   report.steps.push({ id, status: 'passed' });
@@ -68,9 +85,66 @@ function record(id) {
 function screenshot(name) {
   // ArkUI 页面切换与系统截图缓冲存在一帧级延迟；先等待稳定帧，避免证据图落到上一模块。
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 700);
-  cli(['ui', 'screenshot', '--device', serial, '--path', path.join(output, (operations ? 'operations-' : '') + name + '.png')]);
+  cli(['ui', 'screenshot', '--device', serial, '--path',
+    path.join(output, (associations ? 'associations-' : operations ? 'operations-' : '') + name + '.png')]);
 }
-try {
+function verifyAssociations() {
+  assert.ok(read().some(n => n.id === 'demo-root'), 'Open the unique validation HAP with prepared samples first');
+  tap('打开面板');
+  for (let i = 0; i < 4 && !read().some(n => n.id?.startsWith('quallens.module.')); i++) back();
+  top();
+  tap('quallens.module.network', true);
+  // Use the latest prepared request, then use the exact row identities for the round trip.
+  const request = locateWhere(n => n.id?.startsWith('quallens.request.'), 'prepared request', true);
+  tapNode(request);
+  tap('quallens.related.logs', true);
+  const log = locateWhere(n => n.id?.startsWith('quallens.related.event.'), 'retained same-Trace log');
+  tapNode(log);
+  locate('日志详情');
+  input(['keyEvent', 'Back']);
+  locate(log.id);
+  back();
+  locate('quallens.related.logs', true);
+  record('request-to-trace-logs-and-back');
+  back();
+  back();
+  top();
+  tap('quallens.module.logs', true);
+  tap(log.id.replace('quallens.related.event.', 'quallens.event.'), true);
+  tap('quallens.related.requests', true);
+  tap(request.id.replace('quallens.request.', 'quallens.related.request.'), true);
+  locate('请求详情');
+  assert.ok(!read().some(n => n.text === '编辑并重放' && visible(n)), 'Associated request detail must be read-only');
+  back();
+  locate('同 Trace 请求');
+  back();
+  locate('quallens.related.requests');
+  record('log-to-trace-requests-and-back');
+
+  if (previousCrash) {
+    back();
+    back();
+    top();
+    tap('quallens.module.timeline', true);
+    tap('系统 Crash', true);
+    tap('查看堆栈', true);
+    tap('quallens.related.crash', true);
+    locate('轨迹有限 · 时间相关');
+    locateWhere(n => n.text?.startsWith('上一会话 · 仅落盘片段') &&
+      n.text.includes('实际事件覆盖') && n.text.includes('缓冲区窗口') && n.text.includes('最后落盘'), 'previous-session coverage');
+    tapNode(locateWhere(n => n.id?.startsWith('quallens.related.event.'), 'saved previous-session event', true));
+    locate('轨迹详情');
+    back();
+    locate('崩溃前轨迹');
+    back();
+    locate('quallens.related.crash', true);
+    record('previous-session-crash-trail-and-back');
+  } else {
+    report.steps.push({ id: 'previous-session-crash-trail-and-back', status: 'skipped', reason: 'No prepared crash requested' });
+  }
+  tap('quallens.close');
+}
+function smoke() {
   assert.ok(read().some(n => n.id === 'demo-root'), 'Open the unique validation HAP home first');
   const enabledByRun = read().some(n => n.text === '启用调试');
   if (enabledByRun) tap('启用调试');
@@ -199,6 +273,10 @@ try {
   top();
   if (enabledByRun) tap('停用采集', true);
   record('returned-to-demo');
+}
+try {
+  if (associations) verifyAssociations();
+  else smoke();
 } catch (error) {
   report.steps.push({ id: 'interrupted', status: 'failed', error: error.message });
   try { screenshot('device-failure'); } catch {}

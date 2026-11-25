@@ -30,6 +30,7 @@
 - HAR 不声明网络权限，消费者负责 INTERNET 和功能所需权限；本工程 `entry` 显式声明 INTERNET 与 `GET_NETWORK_INFO`，并以 `networkInfoPermission: true` 传入 `createDebugKit`。缺少授权时 RuntimeInfo 明确标记网络类型未知，不猜测。`entry` 关闭系统备份（`allowToBackupRestore: false`），调试数据不进入备份或跨设备恢复。Native 能力按首次使用 lazy 加载，遵守当前 SDK API/版本边界。
 - `entry` 的本机 Web 验证页显式开启 `domStorageAccess(true)`，用于 localStorage/sessionStorage 假数据与脱敏验证；Web 调试转发仍由用户在面板启用，不自动授权任意脚本。
 - SessionJournal 保存当前/上一会话，默认2秒批量落盘；SystemFaultCollector 交叉匹配真实 APP_CRASH 的 session/build/bundle/time，缺少身份不推断关联。
+- 面板请求/日志互跳只用当前会话留存事件：以 `relatedId` 连接已留存请求，TraceID 必须精确、无脱敏标记且短于截断上限；不从请求参数取 TraceID，不关联 HAR。崩溃前轨迹只读匹配身份的当前或上一会话，显示崩溃前最多120秒、实际覆盖和真实落盘时间；不以当前请求池补历史详情，不推断因果。关联查询不改变采集、权限或问题包协议。
 - 问题包仅 schema1 字段，拒绝未知/缺失字段、版本/身份/hash错误；ZIP16MiB、单附件8MiB、解压32MiB、最多32项，导入由系统 Picker 显式选择。
 - 原始 Heap 以 HAP 作用域命名，最多3份/每份32MiB，空闲不足64MiB拒绝；API24+使用双参数 dumpJsHeapData，API20–23使用单参数。超限拒绝不等于成功导出。
 - Heap 另存仅接受本作用域自产有效快照，确认后通过系统 Picker 以64KiB块复制最多32MiB，取消/失败关闭文件；普通问题包限额不扩大。
@@ -74,6 +75,7 @@
 - `panel.mjs`运行真实DebugPanelModel，替换设备服务与装饰器，验证模块返回、资源迟到结果与编辑隔离；不能代替ArkUI渲染。退出资源统一使读取世代失效；切换资源清空旧筛选/编辑，同一资源翻页刷新保留。
 - FaultLab按性能、组件对照、崩溃分区；ResourceLabExamples使用本地图片与有界动画，LifecycleLabControl配对释放订阅。LifecycleStaticExamples的activate默认false，故意错误的销毁时序只供静态/编译验证，不在正常应用或默认Preview中运行。示例与验证入口对应关系见validation/coverage.json的debugKit。崩溃分区的`lab-freeze-block`会阻塞主线程7秒以生成真实`THREAD_BLOCK_6S`日志，仅用于设备Freeze证据，栈中`blockMainThread`是该夹具自身，不能据此推断业务死锁。
 - 仓库根执行`node packages/QualLensDebugKit/validation/device.mjs --live-device --output <已存在目录>`，在已启动的唯一消费HAP上记录模拟器UI关键路径；不启动其它实例。`docs.mjs --live-build --export <已存在目录>`输出同一次实际编译验证的HTML/Markdown/JSON。
+- `device.mjs --live-device --output <已存在目录> --associations` 只走查前台消费 HAP 中预先留存的同 Trace 请求和日志，最新请求须有匹配日志；加 `--previous-crash` 时还要求最新 Crash 已匹配上一会话且有落盘事件。脚本不制造样本、不安装、不发送请求、不触发崩溃；深浅色、大字和 API20 仍需分开验证。
 - 文档示例在entry模块内以@Entry/@Preview页面生成，组件直接渲染，方法通过按钮调用；未知或无法安全生成的内容保持unsupported，不能补造可编译证明。Hvigor任务quallensFaultRules仅导出库，不运行样例或表示准确率通过。
 - Crash源码关联回归覆盖日志原件hash、显式帧/行号、源码hash/路径与脱敏，源码不能代替日志机制证据。`bridge.mjs`在普通FS边界fixture核验真实Worker的源码关联、符号链接拒绝、原件变化以及模型期间源码改变；这些不是另一个HarmonyOS工程，也不能代替真实宿主操作。
 - `node validation/run.mjs knowledge-issues.mjs` 覆盖错误码候选、来源范围、原文保留及 Crash 知识接入；`knowledge.mjs` 校验全量资料哈希与原保留来源暴露标记，可导出可追溯问题目录。片段回归保留原文身份、位置映射与人工修复边界。

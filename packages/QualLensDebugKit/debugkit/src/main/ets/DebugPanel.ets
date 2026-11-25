@@ -1,6 +1,6 @@
 import { HdsNavigation, HdsNavDestination } from '@kit.UIDesignKit';
 import { pasteboard } from '@kit.BasicServicesKit';
-import { DebugPanelModel, PANEL_MODULES, PanelModule } from './DebugPanelModel';
+import { DebugPanelModel, PANEL_MODULES, PanelModule, RELATED_PAGE_SIZE } from './DebugPanelModel';
 import { PanelMetrics, PanelTheme, PanelPreference, panelPreference } from './PanelTheme';
 import { PerformanceChart } from './PerformanceChart';
 import { WebDescriptor } from './WebDebug';
@@ -166,6 +166,16 @@ export struct DebugPanel {
       .accessibilityText(readText(label))
   }
   @Builder
+  private evidenceAction(id: string, label: string, click: () => void) {
+    Button({ type: ButtonType.Normal }) {
+      Text(label).fontSize(this.metrics().bodySize).textAlign(TextAlign.Center)
+        .fontColor($r('sys.color.font_emphasize'))
+    }.id(id).constraintSize({ minHeight: 44, maxWidth: '100%' })
+      .padding({ left: 12, right: 12, top: 6, bottom: 6 }).borderRadius(8)
+      .backgroundColor($r('sys.color.comp_background_tertiary'))
+      .enabled(!this.model.busy).onClick(click).margin({ right: 6, bottom: 6 }).accessibilityText(label)
+  }
+  @Builder
   private actionDanger(label: PanelText, click: () => void) {
     Button({ type: ButtonType.Normal }) {
       Text(readText(label)).fontSize(12).textAlign(TextAlign.Center).fontColor($r('sys.color.warning'))
@@ -287,11 +297,21 @@ export struct DebugPanel {
   }
   private canGoBack(): boolean { return this.model.module.length > 0; }
   private moduleName(): string { return 'quallens.' + this.model.module; }
-  private canFilter(): boolean { return this.model.module.length > 0 && this.pageFilter(this.moduleName()); }
+  private canFilter(): boolean { return !this.model.related && this.model.module.length > 0 && this.pageFilter(this.moduleName()); }
   private headerTitle(): string {
+    if (this.model.related) {
+      const kind = this.model.related.kind;
+      if (this.model.relatedDetailId) {
+        return kind === 'requests' ? '请求详情' : kind === 'logs' ? '日志详情' : '轨迹详情';
+      }
+      return kind === 'logs' ? '同 Trace 日志' : kind === 'requests' ? '同 Trace 请求' : '崩溃前轨迹';
+    }
     return this.model.module.length > 0 ? this.pageTitle(this.moduleName()) : '调试面板';
   }
   private headerSubtitle(): string {
+    if (this.model.related) {
+      return this.model.related.kind === 'crash' ? '时间相关 · 只读' : '同会话精确匹配 · 只读';
+    }
     if (this.model.module.startsWith('ext:')) {
       const descriptor = this.model.extensionDescriptor();
       return descriptor ? descriptor.subtitle + ' · ' + descriptor.status : '扩展面板';
@@ -353,7 +373,7 @@ export struct DebugPanel {
           .onClick(() => this.flipFilter(this.moduleName()))
           .accessibilityText(this.filterOpen(this.moduleName()) ? '收起筛选' : '展开筛选')
       }
-      if (this.model.exportPath.length > 0) {
+      if (!this.model.related && this.model.exportPath.length > 0) {
         Button({ type: ButtonType.Normal }) {
           Text('另存').fontSize(12).fontColor($r('sys.color.font_emphasize'))
         }.constraintSize({ minHeight: 44 }).padding({ left: 10, right: 10, top: 4, bottom: 4 }).borderRadius(8)
@@ -709,8 +729,9 @@ export struct DebugPanel {
         Row({ space: 8 }) {
           Text(entry.key).fontSize(11).fontFamily('monospace').fontColor(PANEL_PRIMARY_TEXT)
             .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text(entry.value).fontSize(11).fontFamily('monospace').fontColor($r('sys.color.font_secondary'))
-            .layoutWeight(1).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(this.isSensitive(entry.key) ? '[redacted]' : entry.value)
+            .fontSize(11).fontFamily('monospace').fontColor($r('sys.color.font_secondary'))
+            .layoutWeight(1).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).copyOption(CopyOptions.LocalDevice)
         }.width('100%')
       }, (entry: HeaderEntry, index: number) => entry.key + ':' + String(index))
     }.width('100%')
@@ -732,7 +753,7 @@ export struct DebugPanel {
     }.width('100%').padding(8).borderRadius(8).backgroundColor($r('sys.color.comp_background_tertiary'))
   }
   @Builder
-  private requestDetail(record: NetworkRecord) {
+  private requestDetail(record: NetworkRecord, related: boolean = false) {
     Column({ space: 8 }) {
       Row({ space: 8 }) {
         Text(record.request.method).fontSize(12).fontWeight(FontWeight.Medium).fontColor(PANEL_PRIMARY_TEXT)
@@ -742,24 +763,27 @@ export struct DebugPanel {
         Text(timeText(record.timestamp)).fontSize(10).fontColor($r('sys.color.font_secondary'))
       }.width('100%')
       this.code(record.request.url)
-      Flex({ wrap: FlexWrap.Wrap }) {
-        this.action('编辑并重放', () => this.model.draft(record), true)
-        this.action('创建 Mock', () => {
-          this.model.draftMockFromRequest(record);
-          this.model.networkTab = 'mock';
-        })
-        this.action('复制 cURL', () => this.model.run(() => this.copyText(this.curlText(record))))
-        this.action(() => this.compare ? '收起对比' : '对比上一条', () => {
-          if (this.compare) { this.compare = undefined; return; }
-          const base: NetworkRecord | undefined = this.model.previousRequest(record);
-          this.compare = base;
-          if (!base) { this.model.notify('没有同方法同路径的历史请求可对比'); }
-        })
+      if (!related) {
+        Flex({ wrap: FlexWrap.Wrap }) {
+          this.evidenceAction('quallens.related.logs', '同 Trace 日志', () => this.model.openRelatedLogs())
+          this.action('编辑并重放', () => this.model.draft(record), true)
+          this.action('创建 Mock', () => {
+            this.model.draftMockFromRequest(record);
+            this.model.networkTab = 'mock';
+          })
+          this.action('复制 cURL', () => this.model.run(() => this.copyText(this.curlText(record))))
+          this.action(() => this.compare ? '收起对比' : '对比上一条', () => {
+            if (this.compare) { this.compare = undefined; return; }
+            const base: NetworkRecord | undefined = this.model.previousRequest(record);
+            this.compare = base;
+            if (!base) { this.model.notify('没有同方法同路径的历史请求可对比'); }
+          })
+        }
       }
       if (record.stale || record.truncated) {
         this.note((record.stale ? '旧配置结果' : '') + (record.truncated ? ' · 正文截断' : ''))
       }
-      if (this.compare) { this.comparison(record, this.compare) }
+      if (!related && this.compare) { this.comparison(record, this.compare) }
       this.headerTable('请求头', record.request.headers)
       this.note('请求体')
       StructuredValue({ text: record.request.body || '（空）', maxHeight: 240 })
@@ -832,9 +856,15 @@ export struct DebugPanel {
       this.note(() => '适配器：' + (this.model.runtime.network.adapterIds().join('，') || '尚未注册') +
         ' · 已记录 ' + this.model.requests.length + ' 条 · 丢弃 ' + this.model.runtime.network.dropped)
     }.groupStyle()
+    this.requestRows(false)
+    if (!this.model.requests.length) { this.emptyState('没有匹配的请求。请通过已注册客户端发起请求或导入 HAR。') }
+  }
+  @Builder
+  private requestRows(related: boolean) {
     this.tableHead(['方法', '状态', '路径', '耗时'], [1, 1, 4, 1])
     Column() {
-      ForEach(this.model.requests.slice().reverse(), (request: NetworkRecord, index: number) => {
+      ForEach(related ? this.model.relatedRequestRows() : this.model.requests.slice().reverse(),
+        (request: NetworkRecord, index: number) => {
         Column() {
           Row({ space: 8 }) {
             Text(request.request.method).fontSize(11).fontColor($r('sys.color.font_emphasize')).width(42)
@@ -851,15 +881,20 @@ export struct DebugPanel {
               .width(46).textAlign(TextAlign.End)
           }.width('100%').constraintSize({ minHeight: this.metrics().listRow })
             .padding({ left: 10, right: 10 })
-            .onClick(() => { this.compare = undefined; this.model.showRequest(request); })
+            .id((related ? 'quallens.related.request.' : 'quallens.request.') + request.id)
+            .onClick(() => {
+              if (related) { this.model.selectRelated(request.id); }
+              else { this.compare = undefined; this.model.showRequest(request); }
+            })
             .accessibilityText(request.request.method + ' ' + this.pathOf(request.request.url) +
               '，状态 ' + statusText(request.response.status) + '，耗时 ' + durationText(request.durationMs))
-          if (index < this.model.requests.length - 1) { this.rowDivider() }
+          if (index < (related ? this.model.relatedRequestRowCount() : this.model.requests.length) - 1) {
+            this.rowDivider()
+          }
         }.width('100%')
       }, (request: NetworkRecord) => request.id)
     }.width('100%').backgroundColor($r('sys.color.comp_background_primary'))
       .borderRadius(PanelTheme.cardRadius).clip(true)
-    if (!this.model.requests.length) { this.emptyState('没有匹配的请求。请通过已注册客户端发起请求或导入 HAR。') }
   }
 
   @Builder
@@ -904,7 +939,7 @@ export struct DebugPanel {
     }.groupStyle()
   }
   @Builder
-  private eventRow(event: RuntimeEvent) {
+  private eventRow(event: RuntimeEvent, related: boolean = false) {
     Column({ space: 3 }) {
       Row({ space: 6 }) {
         Text(timeText(event.timestamp)).fontSize(10).fontColor($r('sys.color.font_tertiary'))
@@ -919,15 +954,19 @@ export struct DebugPanel {
       }.width('100%')
       Text(event.text).fontFamily('monospace').fontSize(12).fontColor(PANEL_PRIMARY_TEXT)
         .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%').textAlign(TextAlign.Start)
-    }.width('100%').padding({ left: 10, right: 10, top: 6, bottom: 6 })
+    }.width('100%').constraintSize({ minHeight: 44 }).padding({ left: 10, right: 10, top: 6, bottom: 6 })
       .backgroundColor($r('sys.color.comp_background_primary'))
       .border({ width: { bottom: PanelTheme.divider }, color: $r('sys.color.comp_background_tertiary') })
-      .onClick(() => { this.model.detail = event; })
+      .id((related ? 'quallens.related.event.' : 'quallens.event.') + event.id)
+      .onClick(() => {
+        if (related) { this.model.selectRelated(event.id); } else { this.model.detail = event; }
+      })
       .accessibilityText(event.level + ' ' + event.module + ' ' + event.text)
   }
   @Builder
   private logs() {
     if (this.model.detail) {
+      this.evidenceAction('quallens.related.requests', '同 Trace 请求', () => this.model.openRelatedRequests())
       this.eventDetail(this.model.detail)
     } else {
       Column({ space: 6 }) {
@@ -1659,6 +1698,7 @@ export struct DebugPanel {
         this.note(() => '会话 ' + (this.model.crashDetail?.session || '未关联') + '\n缺失：' +
           (this.model.crashDetail?.missing.join('，') || '无'))
         Flex({ wrap: FlexWrap.Wrap }) {
+          this.evidenceAction('quallens.related.crash', '查看崩溃前轨迹', () => this.model.openCrashTrail())
           this.action('导出关联会话', () => this.model.run(() =>
             this.model.exportIssue(false, this.model.crashDetail?.id ?? '')))
         }
@@ -1671,6 +1711,70 @@ export struct DebugPanel {
           active: this.model.timelineTab, change: (value: string) => { this.model.timelineTab = value; } })
         if (this.model.timelineTab === 'trace') { this.traceTab() } else { this.crashTab() }
       }.width('100%').alignItems(HorizontalAlign.Start)
+    }
+  }
+  private relatedEmptyText(): string {
+    switch (this.model.related?.status) {
+      case 'har': return 'HAR 导入记录没有本会话 Trace 证据';
+      case 'no-trace': return '没有可用的完整 TraceID';
+      case 'expired': return '请求、日志或关联事件已淘汰，或未留存';
+      case 'no-session': return '无可关联会话：身份不匹配或会话已被置换';
+      case 'no-events': return '该时间窗没有留存事件';
+      default: return '本会话没有留存的同 Trace 记录';
+    }
+  }
+  private crashCoverage(): string {
+    const source = this.model.related;
+    if (!source || source.status === 'no-session') { return ''; }
+    const coverage = source.events.length ? timeText(source.firstTimestamp) + ' 至 ' + timeText(source.lastTimestamp) : '无留存事件';
+    return (source.previous ? '上一会话 · 仅落盘片段' : '当前会话') + '\n实际事件覆盖：' + coverage +
+      '\n缓冲区窗口：' + (source.windowMs > 0 ? String(source.windowMs / 1000) + ' 秒' : '未知') +
+      '；最后落盘：' + timeText(source.flushedAt);
+  }
+  @Builder
+  private relatedEventDetail(event: RuntimeEvent) {
+    if (this.model.related?.kind === 'crash' && event.kind === 'network') {
+      Column({ space: 8 }) {
+        this.note('仅显示当时留存的网络摘要，不补入当前请求详情。')
+        this.note(timeText(event.timestamp))
+        this.code(event.text)
+      }.groupStyle()
+    } else {
+      this.eventDetail(event)
+    }
+  }
+  @Builder
+  private relatedDetail() {
+    // Read tracked state in this Builder so a refresh can replace a selected row with the empty state.
+    if (this.model.relatedRequest()) { this.requestDetail(this.model.relatedRequest() as NetworkRecord, true) }
+    else if (this.model.relatedEvent()) { this.relatedEventDetail(this.model.relatedEvent() as RuntimeEvent) }
+    else { this.emptyState('所选记录已淘汰或未留存，返回查看其余记录') }
+  }
+  @Builder
+  private relatedEvidence() {
+    if (this.model.related?.kind === 'crash') {
+      Column({ space: 6 }) {
+        this.heading('轨迹有限 · 时间相关')
+        this.note('只查看发生前最多 120 秒的留存事件，不能据此认定崩溃原因。')
+        if (this.model.related?.status !== 'no-session') { this.note(() => this.crashCoverage()) }
+      }.groupStyle().id('quallens.related.coverage')
+    }
+    if (this.model.relatedDetailId) {
+      this.relatedDetail()
+    } else if (!this.model.relatedCount()) {
+      this.emptyState(this.relatedEmptyText())
+    } else {
+      this.note(() => this.model.relatedCount() + ' 条留存记录')
+      if (this.model.related?.kind === 'requests') {
+        this.requestRows(true)
+      } else {
+        Column() {
+          ForEach(this.model.relatedEventRows(), (event: RuntimeEvent) => { this.eventRow(event, true) },
+            (event: RuntimeEvent) => event.id)
+        }.width('100%').borderRadius(PanelTheme.cardRadius).clip(true)
+      }
+      this.pager(this.model.relatedPage, this.model.relatedCount(), RELATED_PAGE_SIZE,
+        (page: number) => this.model.showRelatedPage(page))
     }
   }
   @Builder
@@ -1921,6 +2025,7 @@ export struct DebugPanel {
           else if (name === 'quallens.performance') { this.performance() }
           else if (name === 'quallens.web') { this.web() }
           else if (name === 'quallens.timeline') { this.timeline() }
+          else if (name === 'quallens.related') { this.relatedEvidence() }
           else if (name === 'quallens.storage') { this.storage() }
           else if (name === 'quallens.plugins') { this.plugins() }
           else if (name.startsWith('quallens.ext:')) {

@@ -3,7 +3,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CORE_VERSION, type QualityRun, type ToolResult } from '@quallens/contracts';
 import { ConfigStore, probeModel, redactSecretsValue, registerConfigOperation, validateConfig } from '@quallens/agent-runtime';
-import { applyBaseline, buildBaseline, projectContext, readBaseline, testGuidance, writeBaseline } from '@quallens/core';
+import { applyBaseline, archiveScan, buildBaseline, listArchivedReports, projectContext, readArchivedReport,
+  readBaseline, testGuidance, writeBaseline, type QualityGatePolicy } from '@quallens/core';
 import { parseArguments, commands, commandGroups, commonCommands, commandOptions, commandAbout, commandUsage, required, integer, duration, type Command } from './arguments.js';
 import { CliHost, type CliResources } from './host.js';
 import { TerminalControls, readInput, emit, outcome, failure, exitCode, codeHint, type CliIO, type CliResult } from './io.js';
@@ -27,6 +28,7 @@ import { trendCommand } from './trend.js';
 import { renderText } from './render.js';
 import { explainError } from './errors.js';
 import { serveMcp } from './mcp.js';
+import { exportReport, reportPath } from './export-report.js';
 export type { CliResources, CliIO, CliResult };
 export { parseArguments };
 
@@ -86,7 +88,8 @@ async function baselineWrite(command: Command, host: CliHost, call: (id: string,
     scanStatus: run.status, rulesVersion: baseline.source.rulesVersion ?? null, updatedAt: baseline.updatedAt },
   'completed', 'OK', run.status === 'incomplete' ? ['扫描不完整：基线只覆盖本轮实际观察到的发现'] : []);
 }
-async function deterministic(command: Command, host: CliHost, io: CliIO): Promise<CliResult> {
+async function deterministic(command: Command, host: CliHost, io: CliIO,
+  capture?: (run: QualityRun, policy: QualityGatePolicy) => void): Promise<CliResult> {
   const o = command.options;
   if (command.name.startsWith('runtime ')) return runtimeCommand(command, host, io);
   if (command.name.startsWith('environment ')) return environmentCommand(command, host, io);
@@ -171,13 +174,24 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
     ...(o.path ? { path: String(o.path) } : {}), ...(o['check-mode'] ? { mode: String(o['check-mode']) } : {}) });
   if (command.name === 'check compat') return call('quality.devecoCompat', {
     sourceVersion: required(command, 'source-version'), targetVersion: required(command, 'target-version') });
-  if (command.name === 'scan') return scanWithBaseline(await call(o.file ? 'quality.scan' : 'quality.projectScan',
-    o.file ? { path: o.file } : {
+  if (command.name === 'scan') {
+    const raw = await call(o.file ? 'quality.scan' : 'quality.projectScan', o.file ? {
+      path: o.file, ...(o.archive || o.output ? { fullReport: true } : {})
+    } : {
       ...(o.cache === true ? { cache: true } : {}),
       ...(o.batch !== undefined ? { batch: integer(command, 'batch', 1, 5000) } : {})
-    }), host.root, o);
+    });
+    const run = scanRun(raw);
+    const result = await scanWithBaseline(raw, host.root, o);
+    if (o.archive && run) {
+      try { await archiveScan(host.root, redactSecretsValue(run) as QualityRun); }
+      catch { return { ...result, status: 'failed', code: 'REPORT_ARCHIVE_WRITE',
+        missing: [...result.missing, `归档无法完成（扫描状态：${run.status}）；请检查归档目录` ] }; }
+    }
+    return result;
+  }
   if (command.name === 'baseline write') return baselineWrite(command, host, call);
-  if (command.name === 'ci') return ciCommand(command, host, io);
+  if (command.name === 'ci') return ciCommand(command, host, io, capture);
   if (command.name.startsWith('rules ')) return call('knowledge.rules', command.name === 'rules read' ?
     { id: command.args[0], ...(o.hash ? { sourceHash: o.hash } : {}) } :
     { offset: integer(command, 'offset', 0, 10000, 0), limit: integer(command, 'limit', 1, 100, 40) });
@@ -220,6 +234,12 @@ async function deterministic(command: Command, host: CliHost, io: CliIO): Promis
     const missing = Array.isArray(source.missing) ? source.missing.filter((item): item is string => typeof item === 'string') : [];
     return decorate(outcome(source, status, status === 'completed' ? 'OK' : 'INCOMPLETE', missing));
   }
+  if (command.name === 'report list') {
+    const { items, missing } = await listArchivedReports(host.root, integer(command, 'limit', 1, 100, 20));
+    return outcome({ items },
+    missing.length ? 'incomplete' : 'completed', missing.length ? 'REPORT_ARCHIVE_PARTIAL' : 'OK', missing);
+  }
+  if (command.name === 'report show') return outcome(await readArchivedReport(host.root, command.args[0]));
   if (command.name === 'diagnose') {
     const args: Record<string, unknown> = {};
     if (o.product !== undefined) args.product = o.product;
@@ -406,7 +426,8 @@ export async function runCli(argv: string[], io: CliIO, resources: CliResources 
   io = { ...io, signal: AbortSignal.any([io.signal, controller.signal]) };
   const terminal = new TerminalControls(io, () => controller.abort(Error('CANCELLED')));
   let command: Command | undefined, host: CliHost | undefined, result: CliResult = outcome(null);
-  let agent: AgentOutput | undefined, report: QualityRun | undefined;
+  let agent: AgentOutput | undefined, report: QualityRun | undefined, document: string | undefined;
+  let documentMode = false;
   try {
     command = parseArguments(argv);
     io.signal.throwIfAborted();
@@ -448,7 +469,19 @@ export async function runCli(argv: string[], io: CliIO, resources: CliResources 
       } else if (command.name.startsWith('fix ')) result = await fixCommand(command, host, terminal, io);
       else if (command.name === 'init') result = await initCommand(command, host, terminal);
       else if (command.name.startsWith('threads ')) result = await threadsCommand(command, host, terminal);
-      else result = await deterministic(command, host, io);
+      else {
+        const output = commandOptions[command.name]?.values.includes('report-format') && typeof command.options.output === 'string'
+          ? command.options.output : undefined;
+        documentMode = output === '-';
+        const target = output && !documentMode && command.name !== 'ci' ? await reportPath(root, output, false) : undefined;
+        let ciRun: QualityRun | undefined, gate: QualityGatePolicy | undefined;
+        result = await deterministic(command, host, io, documentMode && command.name === 'ci' ?
+          (run, policy) => { ciRun = run; gate = policy; } : undefined);
+        if (output && (target || documentMode)) {
+          io.signal.throwIfAborted();
+          ({ result, document } = await exportReport(result, output, String(command.options['report-format'] ?? 'json'), target, ciRun, gate));
+        }
+      }
     }
   } catch (error) { result = failure(error, io.signal, command?.name); }
   finally {
@@ -458,9 +491,13 @@ export async function runCli(argv: string[], io: CliIO, resources: CliResources 
   if (io.signal.aborted && result.status !== 'failed') result = outcome(report ?? null, 'cancelled', 'CANCELLED');
   // The MCP server owns stdout as a JSON-RPC channel; a CLI result frame would corrupt it.
   if (command?.name === 'serve mcp') return exitCode(result.status);
-  result = decorate(result);
+  if (command?.name !== 'report show') result = decorate(result);
   try {
-    if (command?.options.events && agent) {
+    if (documentMode) {
+      if (document !== undefined && result.status !== 'cancelled')
+        await new Promise<void>((resolve, reject) => io.output.write(document, error => error ? reject(error) : resolve()));
+      else await emit(io.error, result);
+    } else if (command?.options.events && agent) {
       if (report) await agent.finish(report); else await agent.fail(result.code, result.status === 'cancelled');
     } else if (command?.options.format === 'text' || (io.output.isTTY === true && command?.options.format !== 'json')) {
       const text = renderText(command?.name ?? '', result, CORE_VERSION);

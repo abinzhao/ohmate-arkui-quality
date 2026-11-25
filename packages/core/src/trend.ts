@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { contentHash, stableHash, type QualityRun } from '@quallens/contracts';
+import { readArchivedReport } from './report-archive.js';
 
 const MAX_BYTES = 8 * 1024 * 1024;
 export const TREND_LIMIT_MAX = 100;
@@ -24,8 +25,7 @@ export interface TrendReport {
 interface Entry { run: QualityRun; time: number }
 
 function qualityRun(value: unknown): QualityRun | undefined {
-  const report = (value as { report?: unknown } | null)?.report ?? value;
-  const run = report as Partial<QualityRun> | undefined;
+  const run = value as Partial<QualityRun> | undefined;
   return run && typeof run === 'object' && typeof run.runId === 'string' && typeof run.status === 'string' &&
     ['completed', 'incomplete', 'failed', 'cancelled'].includes(run.status) && Array.isArray(run.scope) &&
     Array.isArray(run.missing) && Array.isArray(run.errors) && run.environment && Array.isArray(run.findings)
@@ -34,6 +34,8 @@ function qualityRun(value: unknown): QualityRun | undefined {
 
 async function load(root: string, limit: number): Promise<{ entries: Entry[]; missing: string[] }> {
   const directory = path.join(root, '.quallens/runs'), missing: string[] = [];
+  if ((await fs.lstat(path.dirname(directory)).catch(() => undefined))?.isSymbolicLink())
+    return { entries: [], missing: ['归档父目录不能是符号链接'] };
   const stat = await fs.lstat(directory).catch(() => undefined);
   if (!stat || !stat.isDirectory() || stat.isSymbolicLink()) {
     missing.push('缺少 .quallens/runs：仅聚合 IDE/CLI 已归档的终态报告，不读取其它目录');
@@ -45,8 +47,13 @@ async function load(root: string, limit: number): Promise<{ entries: Entry[]; mi
     const file = path.join(directory, name);
     try {
       const info = await fs.lstat(file);
-      if (!info.isFile() || info.size > MAX_BYTES) { missing.push(`${name}: 非普通文件或超出归档大小上限`); continue; }
-      const run = qualityRun(JSON.parse(await fs.readFile(file, 'utf8')) as unknown);
+      if (!info.isFile() || info.size > MAX_BYTES + 1024) { missing.push(`${name}: 非普通文件或超出归档大小上限`); continue; }
+      const value: unknown = JSON.parse(await fs.readFile(file, 'utf8'));
+      const envelope = value as { report?: unknown; runId?: unknown } | null;
+      // 旧版趋势可读裸报告；新版归档信封须先校验，不让损坏记录进入趋势。
+      const validated = envelope?.report && !envelope.runId ? await readArchivedReport(root, name.slice(0, -5)) : value;
+      if ((validated as { archiveKind?: string } | null)?.archiveKind === 'runtime') continue;
+      const run = qualityRun(validated);
       if (!run || run.projectId !== contentHash(root)) { missing.push(`${name}: 不是可识别的 QualityRun 归档`); continue; }
       entries.push({ run, time: info.mtimeMs });
     } catch { missing.push(`${name}: 归档无法读取或已损坏`); }

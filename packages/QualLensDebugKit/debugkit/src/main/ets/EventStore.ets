@@ -2,6 +2,7 @@ import { BufferStats, LogFilter, LogLevel, RuntimeEvent, byteLength } from './Ru
 
 const LEVELS: string[] = ['debug', 'info', 'warn', 'error'];
 const PRIVATE_KEY: RegExp = /token|secret|password|cookie|authorization|api[_-]?key/i;
+export const EVENT_TRACE_ID_LIMIT: number = 128;
 function scrubBackupValue(value: Object | null, depth: number): Object | null {
   if (depth > 20) { throw new Error('STORAGE_BACKUP_DEPTH'); }
   if (value === null || typeof value === 'boolean' || typeof value === 'number') { return value; }
@@ -91,7 +92,7 @@ export class EventStore {
     event.sequence = ++this.sequence; event.id = this.session + '-' + event.sequence;
     event.timestamp = this.clock(); event.monotonicMs = this.monotonic();
     event.kind = kind.slice(0, 32); event.level = level; event.module = redact(module).slice(0, 128);
-    event.traceId = redact(traceId).slice(0, 128); event.relatedId = relatedId.slice(0, 128);
+    event.traceId = redact(traceId).slice(0, EVENT_TRACE_ID_LIMIT); event.relatedId = relatedId.slice(0, 128);
     event.page = redact(this.page).slice(0, 128); event.windowId = this.windowId.slice(0, 128);
     event.configVersion = this.configVersion;
     event.text = redact(text).slice(0, 8192);

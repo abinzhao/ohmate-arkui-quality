@@ -12,6 +12,7 @@ import java.nio.file.StandardCopyOption
 /** 归档只保存机器结果；任何历史记录均不恢复到 Inspection 或当前门禁缓存。 */
 class ReportArchive(private val root: Path) {
     private val projectId = Protocol.hash(root.toAbsolutePath().normalize().toString())
+    private fun identity() = Protocol.hash(root.toRealPath().toString())
     private fun directory(): Path {
         val actualRoot = root.toRealPath()
         val directory = root.resolve(".quallens/runs")
@@ -56,7 +57,7 @@ class ReportArchive(private val root: Path) {
         require(content.toByteArray(Charsets.UTF_8).size <= Protocol.MAX_BYTES) { "归档大小超限" }
         val directory = directory()
         val envelope = JsonObject().apply {
-            addProperty("schemaVersion", "1.0"); addProperty("projectId", projectId)
+            addProperty("schemaVersion", "1.0"); addProperty("projectId", identity())
             addProperty("contentHash", Protocol.hash(content)); add("report", report)
         }
         val target = directory.resolve("${report.get("runId").asString}.json")
@@ -78,7 +79,7 @@ class ReportArchive(private val root: Path) {
     private fun read(file: Path): JsonObject? = runCatching {
         require(Files.size(file) <= Protocol.MAX_BYTES + 1024)
         val envelope = JsonParser.parseString(Files.readString(file)).asJsonObject
-        require(envelope.get("schemaVersion").asString == "1.0" && envelope.get("projectId").asString == projectId)
+        require(envelope.get("schemaVersion").asString == "1.0" && envelope.get("projectId").asString in setOf(projectId, identity()))
         val report = envelope.getAsJsonObject("report"); valid(report)
         require(envelope.get("contentHash").asString == Protocol.hash(report.toString()))
         report
@@ -105,7 +106,8 @@ class ReportArchive(private val root: Path) {
         require(days in setOf(7, 30, 90)) { "保留时间无效" }
         val cutoff = System.currentTimeMillis() - days.toLong() * 24 * 60 * 60 * 1000
         entries(directory()).forEach { file ->
-            if (Files.getLastModifiedTime(file, LinkOption.NOFOLLOW_LINKS).toMillis() < cutoff) Files.deleteIfExists(file)
+            if (Files.getLastModifiedTime(file, LinkOption.NOFOLLOW_LINKS).toMillis() < cutoff && read(file) != null)
+                Files.deleteIfExists(file)
         }
     }
 

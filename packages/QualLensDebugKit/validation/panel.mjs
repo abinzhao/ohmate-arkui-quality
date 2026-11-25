@@ -16,7 +16,10 @@ const deviceStubs = {
   './RuntimeInfo': 'export class RuntimeInfoSnapshot { fields = []; missing = []; }'
 };
 const bundle = await build({
-  entryPoints: [path.resolve('packages/QualLensDebugKit/debugkit/src/main/ets/DebugPanelModel.ets')],
+  stdin: { contents: `export { DebugPanelModel } from './DebugPanelModel';
+    export { EventStore } from './EventStore';
+    export { SessionJournal } from './SessionJournal';`,
+    resolveDir: path.resolve('packages/QualLensDebugKit/debugkit/src/main/ets') },
   bundle: true, write: false, platform: 'node', format: 'cjs', target: 'node22',
   loader: { '.ets': 'ts' }, resolveExtensions: ['.ets', '.ts'],
   tsconfigRaw: { compilerOptions: { experimentalDecorators: true } },
@@ -29,11 +32,11 @@ const bundle = await build({
 const sandbox = {
   module: { exports: {} }, console, setTimeout, clearTimeout,
   ObservedV2: value => value, Trace: () => {}, $r: name => name,
-  NavPathStack: class { paths = []; pushPath(p) { this.paths.push(p); } clear() { this.paths = []; } },
+  NavPathStack: class { paths = []; pushPath(p) { this.paths.push(p); } pop() { return this.paths.pop(); } clear() { this.paths = []; } },
   Scroller: class { scrollTo() {} scrollBy() {} }
 };
 vm.runInNewContext(bundle.outputFiles[0].text, sandbox);
-const { DebugPanelModel } = sandbox.module.exports;
+const { DebugPanelModel, EventStore, SessionJournal } = sandbox.module.exports;
 function model(storage = {}) {
   const runtime = {
     configuration: { getCurrentConfig: () => ({ panel: 'overview' }), setPanel: async () => {} },
@@ -95,6 +98,200 @@ test('request comparison picks the previous same method and path, ignoring the q
     'the first recorded request has no baseline');
   assert.equal(value.previousRequest({ id: 'b', request: { method: 'DELETE', url: 'https://api.test/items' } }), undefined,
     'different methods are not comparable');
+});
+
+function evidenceModel() {
+  const value = model();
+  let now = 200000;
+  const events = new EventStore('current', () => now);
+  const records = [];
+  value.runtime.events = events;
+  value.runtime.network = { records: () => records.slice(), request: () => assert.fail('must not send'),
+    replay: () => assert.fail('must not replay') };
+  function addRequest(id, trace, source = 'network', recordEvent = true) {
+    // A request property must never be the source of truth for matching.
+    const record = { id, source, request: { traceId: 'different-from-event', url: 'https://example.test/items' } };
+    records.push(record);
+    if (recordEvent) events.record('network', 'GET https://example.test/items → 200', trace, id);
+    return record;
+  }
+  return { value, events, records, addRequest, advance: ms => { now += ms; } };
+}
+
+test('request to logs uses exact current event evidence and restores source and filters on Back', () => {
+  const { value, events, addRequest } = evidenceModel();
+  value.module = 'network'; value.paths.pushPath({ name: 'quallens.network' });
+  value.networkQuery = 'original query'; value.logLevel = 'error'; value.logPage = 3; value.paused = true;
+  value.selectedRequest = addRequest('request-1', 'Trace-1');
+  events.log('info', 'demo', 'first', 'Trace-1');
+  events.log('warn', 'demo', 'second', 'Trace-1');
+  events.log('info', 'demo', 'case is significant', 'trace-1');
+  events.log('info', 'demo', 'text mentions Trace-1', 'unrelated');
+  const before = JSON.stringify(events.stats());
+  value.openRelatedLogs?.();
+  assert.deepEqual(Array.from(value.related?.events ?? [], e => e.text), ['second', 'first']);
+  assert.equal(value.paths.paths.at(-1).name, 'quallens.related');
+  value.selectRelated(value.related.events[0].id);
+  assert.equal(value.relatedEvent()?.text, 'second');
+  assert.equal(value.back(), true);
+  assert.equal(value.relatedEvent(), undefined);
+  assert.equal(value.back(), true);
+  assert.equal(value.paths.paths.at(-1).name, 'quallens.network');
+  assert.equal(value.selectedRequest.id, 'request-1');
+  assert.equal(value.networkQuery, 'original query');
+  assert.equal(value.logLevel, 'error');
+  assert.equal(value.logPage, 3);
+  assert.equal(value.paused, true);
+  assert.equal(JSON.stringify(events.stats()), before, 'opening associations must not mutate the collection window');
+});
+
+test('log to requests excludes HAR, missing relatedId and evicted request records', () => {
+  const { value, events, records, addRequest } = evidenceModel();
+  value.module = 'logs'; value.paths.pushPath({ name: 'quallens.logs' });
+  value.logQuery = 'original'; value.logPage = 2; value.domain = 'other.test';
+  addRequest('evicted-request', 'flow'); records.shift();
+  addRequest('kept-request', 'flow');
+  addRequest('har-import', 'flow', 'har');
+  addRequest('network-without-event', 'flow', 'network', false);
+  events.record('network', 'summary with no request reference', 'flow');
+  events.log('info', 'demo', 'origin', 'flow');
+  value.detail = events.logs()[0];
+  value.openRelatedRequests?.();
+  assert.deepEqual(Array.from(value.related?.requests ?? [], r => r.id), ['kept-request']);
+  value.selectRelated('kept-request');
+  assert.equal(value.relatedRequest()?.id, 'kept-request');
+  records.splice(records.findIndex(r => r.id === 'kept-request'), 1);
+  value.selectRelated('kept-request');
+  assert.equal(value.relatedRequest(), undefined);
+  assert.equal(value.related.status, 'expired');
+  value.back(); value.back();
+  assert.equal(value.detail.text, 'origin');
+  assert.equal(value.logQuery, 'original');
+  assert.equal(value.logPage, 2);
+  assert.equal(value.domain, 'other.test');
+});
+
+test('association declines missing, masked and potentially clipped TraceIDs and never uses old logs', () => {
+  const { value, events, addRequest, advance } = evidenceModel();
+  value.module = 'network';
+  for (const [requestTrace, logTrace, status] of [
+    ['', '', 'no-trace'],
+    ['fixture-a@example.test', 'fixture-b@example.test', 'no-trace'],
+    ['token=sample-a', 'token=sample-b', 'no-trace'],
+    ['x'.repeat(128) + 'a', 'x'.repeat(128) + 'b', 'no-trace'],
+    ['x'.repeat(127), 'x'.repeat(127), 'ready'],
+    ['case-sensitive', 'CASE-SENSITIVE', 'no-match']
+  ]) {
+    value.selectedRequest = addRequest('request-' + events.timeline().length, requestTrace);
+    events.log('info', 'demo', 'candidate', logTrace);
+    value.openRelatedLogs?.();
+    assert.equal(value.related?.status, status);
+    assert.equal(value.related.events.length, status === 'ready' ? 1 : 0);
+    value.back();
+  }
+  value.selectedRequest = addRequest('import', 'any', 'har', false);
+  value.openRelatedLogs();
+  assert.equal(value.related.status, 'har');
+  value.back();
+  value.selectedRequest = addRequest('expired', 'age');
+  events.log('info', 'demo', 'old', 'age');
+  const oldLog = events.logs().at(-1);
+  advance(60001);
+  value.openRelatedLogs();
+  assert.equal(value.related.status, 'expired');
+  value.back();
+  value.module = 'logs'; value.detail = oldLog;
+  const newSessionEvents = new EventStore('other-session');
+  newSessionEvents.record('network', 'new summary', 'age', 'expired');
+  value.runtime.events = newSessionEvents;
+  value.openRelatedRequests();
+  assert.equal(value.related.status, 'expired');
+});
+
+test('related pagination preserves both the results page and the original log detail', () => {
+  const { value, events, addRequest } = evidenceModel();
+  value.module = 'logs'; value.logPage = 2;
+  for (let i = 0; i < 101; i++) addRequest('req-' + i, 'flow');
+  events.log('info', 'demo', 'origin', 'flow');
+  value.detail = events.logs()[0];
+  value.openRelatedRequests();
+  assert.equal(value.relatedRequestRows().length, 100);
+  assert.equal(value.relatedRequestRowCount(), 100);
+  value.showRelatedPage(1);
+  assert.deepEqual(Array.from(value.relatedRequestRows(), request => request.id), ['req-0']);
+  assert.equal(value.relatedRequestRowCount(), 1);
+  value.selectRelated('req-0');
+  value.back();
+  assert.equal(value.relatedPage, 1);
+  value.back();
+  assert.equal(value.logPage, 2);
+  assert.equal(value.detail.text, 'origin');
+});
+
+test('crash view uses exact current or previous journal identity, with occurrence bounds and honest flush time', async () => {
+  const files = new Map();
+  const storage = { read: async name => files.get(name) ?? '', write: async (name, text) => files.set(name, text) };
+  const identity = { session: 'previous', bundle: 'example.test', build: 'build-one', module: 'entry', startedAt: 50000 };
+  let now = 70000;
+  const previousEvents = new EventStore(identity.session, () => now, 1000, 1048576, 300000);
+  const prior = new SessionJournal(storage, previousEvents, identity, () => now);
+  await prior.initialize();
+  previousEvents.mark('before the 120-second bound');
+  now = 80000; previousEvents.mark('first included at the bound');
+  now = 160000; previousEvents.record('network', 'saved network summary', 'trace-saved', 'request-1');
+  now = 200000; previousEvents.mark('not provably before crash');
+  now = 200001; previousEvents.mark('after occurrence');
+  now = 201000; await prior.flush();
+  now = 201500; previousEvents.mark('unflushed tail');
+  const currentEvents = new EventStore('current', () => now);
+  now = 203000;
+  const current = new SessionJournal(storage, currentEvents,
+    { ...identity, session: 'current', startedAt: now }, () => now);
+  await current.initialize();
+  const { value } = evidenceModel();
+  value.runtime.journal = current;
+  value.runtime.network.records = () => assert.fail('crash must not look up current request data');
+  value.module = 'timeline'; value.timelineTab = 'crash'; value.timelineQuery = 'previous search'; value.timelinePage = 4;
+  value.crashDetail = { id: 'previous-crash', timestamp: 200000, session: 'previous', bundle: 'example.test', build: 'build-one' };
+  value.openCrashTrail?.();
+  assert.deepEqual(Array.from(value.related?.events ?? [], e => e.text), ['first included at the bound', 'saved network summary']);
+  assert.equal(value.related.windowMs, 300000);
+  assert.equal(value.related.flushedAt, 201000);
+  assert.equal(value.related.firstTimestamp, 80000);
+  assert.equal(value.related.lastTimestamp, 160000);
+  value.selectRelated(value.related.events[1].id);
+  assert.equal(value.relatedEvent()?.text, 'saved network summary');
+  value.back(); value.back();
+  assert.equal(value.crashDetail.id, 'previous-crash');
+  assert.equal(value.timelineTab, 'crash');
+  assert.equal(value.timelineQuery, 'previous search');
+  assert.equal(value.timelinePage, 4);
+  const saved = value.crashDetail;
+  for (const invalid of [
+    { build: 'other-build' }, { bundle: 'other.bundle' }, { session: 'rotated-out' }, { session: '' },
+    { timestamp: 49999 }, { timestamp: 204000 }
+  ]) {
+    value.crashDetail = { ...saved, ...invalid };
+    value.openCrashTrail();
+    assert.equal(value.related.status, 'no-session');
+    assert.equal(value.related.events.length, 0);
+    value.back();
+  }
+  value.crashDetail = { ...saved, timestamp: 201800 };
+  value.openCrashTrail();
+  assert.ok(!value.related.events.some(e => e.text === 'unflushed tail'), 'previous session only has its saved fragment');
+  value.back();
+  now = 204000; currentEvents.mark('current in-memory event');
+  now = 205000;
+  value.crashDetail = { ...saved, timestamp: now, session: 'current' };
+  value.openCrashTrail();
+  assert.deepEqual(Array.from(value.related.events, e => e.text), ['current in-memory event']);
+  assert.equal(value.related.flushedAt, 203000, 'snapshot capture time must not masquerade as disk flush');
+  assert.equal(value.related.windowMs, 60000);
+  value.back();
+  value.crashDetail = { ...value.crashDetail, timestamp: 203001 };
+  value.openCrashTrail();
+  assert.equal(value.related.status, 'no-events');
 });
 
 const networkBundle = await build({

@@ -200,13 +200,13 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
             viewport.background = WorkbenchStyles.canvas
             horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
         }, BorderLayout.CENTER)
-        updateRecent(emptyList())
+        updateRecent(emptyList(), false)
     }
 
     fun update(projectName: String, module: String, sdk: String, bridgeState: String, tasks: List<QualityTask>) =
         update(projectName, module, sdk, bridgeState, tasks, "")
     fun update(projectName: String, module: String, sdk: String, bridgeState: String, tasks: List<QualityTask>,
-               detail: String, cliStatus: JsonObject? = null) {
+               detail: String, cliStatus: JsonObject? = null, archiveReady: Boolean = true) {
         project.text = projectName.ifBlank { WorkbenchKit.text("当前工程", "Current project") }
         project.toolTipText = project.text
         projectMeta.text = listOf(module, sdk).filter { it.isNotBlank() }.joinToString(" · ")
@@ -234,7 +234,7 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
         reconnectButton.isVisible = !ready && !connecting
         diagnosticsButton.isVisible = !ready && !connecting
         updateCli(cliStatus)
-        updateRecent(tasks)
+        updateRecent(tasks, archiveReady)
     }
 
     private fun updateCli(status: JsonObject?) {
@@ -276,15 +276,16 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
         cliNotice.revalidate(); cliNotice.repaint()
     }
 
-    fun updateRecent(tasks: List<QualityTask>) {
+    fun updateRecent(tasks: List<QualityTask>, archiveReady: Boolean = true) {
         recent.removeAll()
-        val reports = tasks.filter { !it.automatic && !it.archived }.take(3)
+        val reports = io.quallens.service.TaskHistory.recentReports(tasks)
         recentAll.isVisible = reports.isNotEmpty()
-        onboarding.isVisible = tasks.none { !it.automatic && !it.archived }
+        onboarding.isVisible = archiveReady && reports.isEmpty()
         if (reports.isEmpty()) {
-            recent.add(WorkbenchKit.note("info", WorkbenchKit.text(
+            recent.add(WorkbenchKit.note("info", if (archiveReady) WorkbenchKit.text(
                 "运行一次检查或分析后，报告会自动保存在这里。",
-                "Run a check or analysis; the report is kept here automatically."), null, "quallens.home-recent-empty"))
+                "Run a check or analysis; the report is kept here automatically.")
+            else WorkbenchKit.text("正在载入本机报告…", "Loading local reports…"), null, "quallens.home-recent-empty"))
         } else {
             reports.forEach { recent.add(reportRow(it)) }
         }
@@ -312,7 +313,9 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
                     else -> "activity"
                 }, tone, WorkbenchStyles.card, 28, 14), BorderLayout.WEST)
             add(WorkbenchKit.vertical(
-                QualityText(QualityPresentation.reportTitle(task), 11f, true).apply { foreground = WorkbenchStyles.text },
+                QualityText(QualityPresentation.reportTitle(task) + if (task.archived)
+                    WorkbenchKit.text(" · 历史 · 只读", " · History · Read-only") else "", 11f, true)
+                    .apply { foreground = WorkbenchStyles.text },
                 WorkbenchKit.gap(2),
                 QualityText(QualityPresentation.reportSummary(task), 9.5f).apply { foreground = WorkbenchStyles.tertiary }
             ), BorderLayout.CENTER)
@@ -326,7 +329,8 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
                 add(chevron, BorderLayout.EAST)
             }, BorderLayout.EAST)
             addActionListener { openTask(task) }
-            getAccessibleContext().accessibleName = "${QualityPresentation.reportTitle(task)} ${QualityPresentation.reportSummary(task)}"
+            getAccessibleContext().accessibleName = "${QualityPresentation.reportTitle(task)} ${QualityPresentation.reportSummary(task)}" +
+                if (task.archived) WorkbenchKit.text(" · 历史 · 只读", " · History · Read-only") else ""
             toolTipText = QualityPresentation.reportSummary(task)
             WorkbenchKit.clickThrough(this)
         }

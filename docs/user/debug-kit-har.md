@@ -120,6 +120,8 @@ export async function startDebugKit(context: common.UIAbilityContext, ui: UICont
 - 通过宿主注册的 `NetworkAdapter` 采集请求；未注册适配器时不会自动 Hook 系统 HTTP。
 - 默认保留 200 条 / 2 MiB，最多 16 个并发请求，15 秒超时。
 - 请求详情包含方法、URL、状态码、耗时、头和正文；正文按上限截断。
+- 在请求详情选择「同 Trace 日志」，或在日志详情选择「同 Trace 请求」，可查看本会话中精确匹配的留存记录。关联页只读，返回保留原详情和筛选，不发送或重放请求。
+- TraceID 缺失、脱敏或可能已截断时不匹配；HAR 导入、关联条目淘汰或无匹配时显示空态。可在请求头或响应头中选择、复制单个脱敏后的值。
 - HAR 导出使用 HAR 1.2 格式；未提供的字段保持为空，不补造。
 - 支持按接口、方法、URL 通配、query、body、header 和命中次数配置 Mock 规则。
 - Mock 只影响进入 Debug Kit 的请求；不会修改系统网络或其它应用的请求。
@@ -159,6 +161,8 @@ export async function startDebugKit(context: common.UIAbilityContext, ui: UICont
 
 - `SessionJournal` 保存当前会话和上一会话，默认每 2 秒批量落盘。
 - `SystemFaultCollector` 只关联 bundle、构建、会话和时间匹配的系统崩溃事件；缺失字段时标记为未关联。
+- 在「轨迹与问题 → 系统 Crash → 查看堆栈」中选择「查看崩溃前轨迹」。仅查看匹配会话中崩溃前最多 120 秒的留存事件，显示实际覆盖、缓冲区窗口和最后落盘时间。默认缓冲区仍为 60 秒；上一会话只显示已落盘的片段，网络事件仅展示当时的摘要。
+- 「时间相关」不表示因果关系。会话不匹配或已被置换时显示「无可关联会话」。堆栈可局部选择和复制，不会自动复制整份报告。
 - 问题包只包含 schema1 字段；ZIP 最大 16 MiB，单附件 8 MiB，解压后 32 MiB，最多 32 项。
 - 导入通过系统 Picker 选择，只读取数据，不执行压缩包内内容。
 

@@ -10,6 +10,7 @@ val sdk = fileTree("${devecoHome.get()}/lib") { include("*.jar") }
 dependencies {
     compileOnly(sdk)
     testImplementation(kotlin("stdlib"))
+    testImplementation(files("${devecoHome.get()}/lib/intellij.libraries.gson.jar"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.11.4")
 }

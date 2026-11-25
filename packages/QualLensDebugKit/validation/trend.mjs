@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { contentHash } from '../../contracts/src/index.ts';
-import { trendReport } from '../../core/src/index.ts';
+import { archiveScan, compareArchivedScan, trendReport } from '../../core/src/index.ts';
 
 async function project() {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-trend-')));
@@ -24,6 +24,27 @@ function run(root, id, findings, environment = {}) {
     status: 'completed', startedAt: '2026-01-01T00:00:00.000Z', finishedAt: '2026-01-01T00:00:01.000Z',
     findings, evidence: [], missing: [], errors: [] };
 }
+
+test('严格比较只选择完整同身份历史，并按指纹次数计算新增和未检出', async () => {
+  const root = await project();
+  try {
+    const env = { contextHash: 'configuration', sdkDeclarationsHash: 'sdk', product: 'default' };
+    const first = { ...run(root, 'first', [finding('R1', 'A.ets'), finding('R2', 'A.ets')], env),
+      data: { scanScope: 'project' } };
+    const newer = { ...run(root, 'wrong-product', [], { ...env, product: 'another' }),
+      data: first.data, finishedAt: '2026-01-01T00:00:02Z' };
+    await archiveScan(root, first);
+    await archiveScan(root, newer);
+    const current = { ...run(root, 'current', [
+      { ...finding('R1', 'A.ets'), id: 'moved', range: { start: 24, end: 28 } },
+      { ...finding('R1', 'A.ets'), id: 'second', range: { start: 32, end: 36 } }
+    ], env), data: first.data, finishedAt: '2026-01-01T00:00:03Z' };
+    assert.deepEqual(await compareArchivedScan(root, current, 'previous'),
+      { available: true, ids: ['second'], fresh: 1, open: 1, absent: 1, previous: 'first' });
+    assert.equal((await compareArchivedScan(root, { ...current, missing: ['partial'] }, 'previous')).available, false);
+    assert.equal((await compareArchivedScan(root, { ...current, scope: ['B.ets'] }, 'previous')).available, false);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
 async function archive(root, name, value, mtimeSeconds) {
   const file = path.join(root, '.quallens', 'runs', name);
   await fs.writeFile(file, typeof value === 'string' ? value : JSON.stringify(value));

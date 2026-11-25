@@ -7,10 +7,11 @@ import { ComponentRecord, ComponentTree } from './ComponentInspector';
 import { ImportedIssue } from './IssueArchive';
 import { PerformanceSample, CaptureRecord, TimingRecord } from './Performance';
 import { CrashCase } from './PlatformDiagnostics';
+import { SessionRecord } from './SessionJournal';
 import { WebDescriptor } from './WebDebug';
 import { RuntimeInfoSnapshot } from './RuntimeInfo';
 import { DesignProbe, DesignSnapshot } from './DesignProbe';
-import { redact } from './EventStore';
+import { EVENT_TRACE_ID_LIMIT, redact } from './EventStore';
 import { parseRequestHeaders, filterTimeline } from './PanelLogic';
 import { MockRule } from './MockRules';
 import { ExtensionDescriptor } from './PanelExtensions';
@@ -39,6 +40,37 @@ class PanelFrame extends FrameCallback {
   private action: () => void;
   constructor(action: () => void) { super(); this.action = action; }
   onFrame(_timestamp: number): void { this.action(); }
+}
+
+type EvidenceKind = 'logs' | 'requests' | 'crash';
+type EvidenceStatus = 'ready' | 'no-trace' | 'no-match' | 'expired' | 'har' | 'no-session' | 'no-events';
+export const RELATED_PAGE_SIZE: number = 100;
+const CRASH_LOOKBACK_MS: number = 120000;
+const UNSAFE_TRACE: RegExp = new RegExp('\\s|[\\u0000-\\u001f\\u007f]|\\[(redacted|email|phone)\\]', 'i');
+
+class RelatedEvidence {
+  kind: EvidenceKind;
+  status: EvidenceStatus = 'no-match';
+  events: RuntimeEvent[] = [];
+  requests: NetworkRecord[] = [];
+  firstTimestamp: number = 0;
+  lastTimestamp: number = 0;
+  flushedAt: number = 0;
+  windowMs: number = 0;
+  previous: boolean = false;
+
+  constructor(kind: EvidenceKind) { this.kind = kind; }
+}
+
+function safeTrace(trace: string): boolean {
+  // A value exactly at the storage cap is indistinguishable from a clipped value.
+  return trace.length > 0 && trace.length < EVENT_TRACE_ID_LIMIT && !UNSAFE_TRACE.test(trace) && redact(trace) === trace;
+}
+
+function crashIdentityMatches(record: SessionRecord, crash: CrashCase, end: number): boolean {
+  const identity = record.identity;
+  return identity.session === crash.session && identity.bundle === crash.bundle && identity.build === crash.build &&
+    crash.timestamp >= identity.startedAt && crash.timestamp <= end;
 }
 
 @ObservedV2
@@ -82,6 +114,9 @@ export class DebugPanelModel {
   @Trace plugins: PluginDescriptor[] = [];
   @Trace crashes: CrashCase[] = [];
   @Trace crashDetail: CrashCase | undefined = undefined;
+  @Trace related: RelatedEvidence | undefined = undefined;
+  @Trace relatedPage: number = 0;
+  @Trace relatedDetailId: string = '';
   @Trace info: RuntimeInfoSnapshot = new RuntimeInfoSnapshot();
   @Trace design: DesignSnapshot = new DesignSnapshot();
   @Trace logQuery: string = '';
@@ -228,6 +263,7 @@ export class DebugPanelModel {
   }
   close(): void {
     if (!this.opened) { return; }
+    if (this.related) { this.closeRelated(); }
     this.opened = false; this.generation++; this.resourceGeneration++; this.cancelFieldFocus();
     this.loadingRows = false;
     this.unsubscribe?.(); this.unsubscribe = undefined;
@@ -243,6 +279,7 @@ export class DebugPanelModel {
       this.extensionList.some((item: ExtensionDescriptor) => 'ext:' + item.id === id);
     if (this.busy || (!isExtension && !PANEL_MODULES.some((item: PanelModule) => item.id === id))) { return; }
     this.cancelFieldFocus();
+    if (this.related) { this.closeRelated(); }
     this.closePlugin(); this.module = id; this.message = ''; this.error = ''; this.detail = undefined; this.crashDetail = undefined;
     this.requestEditor = false; this.selectedRequest = undefined; this.captureDetail = undefined;
     this.requestHeaders = ''; this.requestBody = ''; this.closeResource();
@@ -254,6 +291,11 @@ export class DebugPanelModel {
   back(): boolean {
     if (!this.opened) { return false; }
     this.cancelFieldFocus();
+    if (this.related) {
+      if (this.relatedDetailId) { this.relatedDetailId = ''; }
+      else { this.closeRelated(); }
+      return true;
+    }
     if (this.mockEditorOpen) { this.mockEditorOpen = false; return true; }
     if (this.envEditorOpen) { this.envEditorOpen = false; return true; }
     if (this.requestEditor) { this.requestEditor = false; return true; }
@@ -333,6 +375,9 @@ export class DebugPanelModel {
     if (!this.paused) { this.refreshLogs(); }
     this.refreshNetwork();
     this.events = this.runtime.events.timeline();
+    if (this.related?.kind === 'logs' || this.related?.kind === 'requests') {
+      this.updateRelatedTrace(this.related.kind, this.events);
+    }
     this.samples = this.runtime.performance.samples(); this.captures = this.runtime.performance.snapshots();
     this.timings = this.runtime.performance.timings();
     this.resources = this.runtime.storage.list(); this.states = this.runtime.states.list();
@@ -620,6 +665,126 @@ export class DebugPanelModel {
   }
   timeline(): RuntimeEvent[] {
     return filterTimeline(this.replay ? this.replay.session.events : this.events, this.timelineQuery, this.timelineKind);
+  }
+  openRelatedLogs(): void {
+    if (!this.opened || this.busy || this.related || this.module !== 'network' || !this.selectedRequest) { return; }
+    this.updateRelatedTrace('logs', this.runtime.events.timeline());
+    this.pushRelated();
+  }
+  openRelatedRequests(): void {
+    if (!this.opened || this.busy || this.related || this.module !== 'logs' || this.detail?.kind !== 'log') { return; }
+    this.updateRelatedTrace('requests', this.runtime.events.timeline());
+    this.pushRelated();
+  }
+  private updateRelatedTrace(kind: EvidenceKind, events: RuntimeEvent[]): void {
+    const result = new RelatedEvidence(kind);
+    if (kind === 'logs') {
+      const request = this.selectedRequest;
+      const event = events.find((item: RuntimeEvent) => item.kind === 'network' && item.relatedId === request?.id);
+      if (request?.source === 'har') { result.status = 'har'; }
+      else if (!event || !this.runtime.network.records().some((item: NetworkRecord) => item.id === request?.id)) {
+        result.status = 'expired';
+      } else if (!safeTrace(event.traceId)) { result.status = 'no-trace'; }
+      else {
+        result.events = events.filter((item: RuntimeEvent) => item.kind === 'log' && item.traceId === event.traceId)
+          .reverse();
+        if (result.events.length) { result.status = 'ready'; }
+      }
+    } else {
+      const log = events.find((item: RuntimeEvent) => item.kind === 'log' && item.id === this.detail?.id);
+      if (!log) { result.status = 'expired'; }
+      else if (!safeTrace(log.traceId)) { result.status = 'no-trace'; }
+      else {
+        const ids = new Set<string>();
+        events.forEach((item: RuntimeEvent) => {
+          if (item.kind === 'network' && item.relatedId && item.traceId === log.traceId) { ids.add(item.relatedId); }
+        });
+        if (ids.size) {
+          const records = this.runtime.network.records();
+          result.requests = records.filter((item: NetworkRecord) => item.source !== 'har' && ids.has(item.id)).reverse();
+          if (result.requests.length) { result.status = 'ready'; }
+          else if (records.filter((item: NetworkRecord) => item.source === 'har' && ids.has(item.id)).length < ids.size) {
+            result.status = 'expired';
+          }
+        }
+      }
+    }
+    this.related = result;
+    this.relatedPage = Math.min(this.relatedPage, Math.max(0, Math.ceil(this.relatedCount() / RELATED_PAGE_SIZE) - 1));
+  }
+  openCrashTrail(): void {
+    const crash = this.crashDetail;
+    if (!this.opened || this.busy || this.related || this.module !== 'timeline' || this.replay || !crash) { return; }
+    const result = new RelatedEvidence('crash');
+    result.status = 'no-session';
+    if (crash.session && crash.build && crash.bundle && Number.isFinite(crash.timestamp)) {
+      const current = this.runtime.journal.snapshot();
+      if (crashIdentityMatches(current, crash, current.closedAt || current.flushedAt)) {
+        this.fillCrashTrail(result, current, crash.timestamp, this.runtime.journal.lastFlushedAt);
+      } else {
+        const previous = this.runtime.journal.previous();
+        if (previous && crashIdentityMatches(previous, crash, previous.closedAt || current.identity.startedAt)) {
+          result.previous = true;
+          this.fillCrashTrail(result, previous, crash.timestamp, previous.flushedAt);
+        }
+      }
+    }
+    this.related = result;
+    this.pushRelated();
+  }
+  private fillCrashTrail(result: RelatedEvidence, record: SessionRecord, timestamp: number, flushedAt: number): void {
+    const lower = Math.max(timestamp - CRASH_LOOKBACK_MS, record.identity.startedAt);
+    result.events = record.events.filter((event: RuntimeEvent) => event.timestamp >= lower && event.timestamp < timestamp &&
+      (!result.previous || event.timestamp <= flushedAt));
+    result.windowMs = record.stats.windowMs;
+    result.flushedAt = flushedAt;
+    result.status = result.events.length ? 'ready' : 'no-events';
+    if (result.events.length) {
+      result.firstTimestamp = result.events[0].timestamp;
+      result.lastTimestamp = result.firstTimestamp;
+      result.events.forEach((event: RuntimeEvent) => {
+        result.firstTimestamp = Math.min(result.firstTimestamp, event.timestamp);
+        result.lastTimestamp = Math.max(result.lastTimestamp, event.timestamp);
+      });
+    }
+  }
+  private pushRelated(): void {
+    this.cancelFieldFocus();
+    this.relatedPage = 0; this.relatedDetailId = '';
+    this.paths.pushPath({ name: 'quallens.related' });
+  }
+  private closeRelated(): void {
+    this.related = undefined; this.relatedPage = 0; this.relatedDetailId = '';
+    this.paths.pop();
+  }
+  relatedCount(): number {
+    return this.related?.kind === 'requests' ? this.related.requests.length : this.related?.events.length ?? 0;
+  }
+  relatedEventRows(): RuntimeEvent[] {
+    return this.related?.events.slice(this.relatedPage * RELATED_PAGE_SIZE, (this.relatedPage + 1) * RELATED_PAGE_SIZE) ?? [];
+  }
+  relatedRequestRows(): NetworkRecord[] {
+    return this.related?.requests.slice(this.relatedPage * RELATED_PAGE_SIZE, (this.relatedPage + 1) * RELATED_PAGE_SIZE) ?? [];
+  }
+  relatedRequestRowCount(): number {
+    return Math.min(RELATED_PAGE_SIZE, Math.max(0, (this.related?.requests.length ?? 0) - this.relatedPage * RELATED_PAGE_SIZE));
+  }
+  showRelatedPage(page: number): void {
+    this.relatedPage = page;
+    this.scroller('quallens.related').scrollTo({ xOffset: 0, yOffset: 0, animation: false });
+  }
+  selectRelated(id: string): void {
+    const kind = this.related?.kind;
+    if (!kind) { return; }
+    if (kind !== 'crash') { this.updateRelatedTrace(kind, this.runtime.events.timeline()); }
+    this.scroller('quallens.related').scrollTo({ xOffset: 0, yOffset: 0, animation: false });
+    this.relatedDetailId = id;
+  }
+  relatedEvent(): RuntimeEvent | undefined {
+    return this.related?.events.find((event: RuntimeEvent) => event.id === this.relatedDetailId);
+  }
+  relatedRequest(): NetworkRecord | undefined {
+    return this.related?.requests.find((request: NetworkRecord) => request.id === this.relatedDetailId);
   }
   closeResource(): void {
     // A dismissed read must not publish into a different resource or module.

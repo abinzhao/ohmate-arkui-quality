@@ -5,9 +5,11 @@ export function escapeHtml(value: string): string {
 }
 /** SARIF 使用原始文本 UTF-16 行列；没有源码时保留 offset，不伪造行号。 */
 export function sarif(run: QualityRun, snapshots: TextSnapshot[]) {
-  const positions = (file: string, offset: number) => {
+  const positions = (file: string, offset: number, line?: number, column?: number) => {
     const source = snapshots.find(s => s.file === file)?.text;
-    if (source === undefined) return { charOffset: offset };
+    if (source === undefined) return { charOffset: offset,
+      ...(Number.isSafeInteger(line) && line! > 0 ? { startLine: line,
+        ...(Number.isSafeInteger(column) && column! > 0 ? { startColumn: column } : {}) } : {}) };
     const prefix = source.slice(0, offset);
     return { charOffset: offset, startLine: prefix.split('\n').length, startColumn: offset - prefix.lastIndexOf('\n') };
   };
@@ -20,7 +22,7 @@ export function sarif(run: QualityRun, snapshots: TextSnapshot[]) {
     results: run.findings.map(f => ({ ruleId: f.ruleId, level: f.severity === 'high' ? 'error' : 'warning',
       message: { text: `${f.message}\n${f.suggestion}` },
       locations: [{ physicalLocation: { artifactLocation: { uri: f.file.split('/').map(encodeURIComponent).join('/') },
-        region: { ...positions(f.file, f.range.start), charLength: f.range.end - f.range.start } } }],
+        region: { ...positions(f.file, f.range.start, f.line, f.column), charLength: f.range.end - f.range.start } } }],
       partialFingerprints: { quallensFindingId: f.id }, properties: { evidence: f.evidence, inputHash: run.inputHash,
         ...(f.ruleSource ? { ruleSource: f.ruleSource } : {}),
         ...(f.compliance ? { compliance: f.compliance, confidence: f.confidence } : {}) } })),

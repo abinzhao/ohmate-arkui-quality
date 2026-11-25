@@ -8,6 +8,9 @@ import java.util.concurrent.CompletableFuture
 /** 任务终态和交互状态由同一个任务持有，页面切换不影响其生命周期。 */
 class QualityTask(val label: String, val automatic: Boolean, val type: String = "scan", val archived: Boolean = false) {
     @Volatile var status = "queued"
+    @Volatile var finishedAt: java.time.Instant? = null
+        internal set
+    private var completionNoticed = false
     @Volatile var message = ""
     @Volatile var requestId: String? = null
     @Volatile var result: JsonObject? = null
@@ -39,10 +42,21 @@ class QualityTask(val label: String, val automatic: Boolean, val type: String = 
         if (!Protocol.canTransition(status, next)) return false
         status = next
         if (next !in setOf("queued", "running")) {
+            if (!archived) finishedAt = java.time.Instant.now()
             interaction.finish()
             if (!acceptedInput.isDone) acceptedInput.completeExceptionally(IllegalStateException(message.ifBlank { "输入未确认接收，草稿已保留" }))
         }
         return true
     }
+    @Synchronized fun takeCompletionNotice(): Boolean {
+        if (automatic || archived || completionNoticed || status !in noticeStatuses || type !in noticeTypes) return false
+        completionNoticed = true
+        return true
+    }
     override fun toString() = "$label · $status${if (message.isEmpty()) "" else " · $message"}"
+
+    companion object {
+        private val noticeStatuses = setOf("completed", "incomplete", "failed")
+        private val noticeTypes = setOf("scan", "crash", "appgallery", "design-review", "assets", "docs")
+    }
 }

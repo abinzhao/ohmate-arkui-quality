@@ -250,10 +250,11 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
       missing: result.missing, errors: result.errors });
   });
   for (const name of ['scan', 'docs'] as const) add(`quality.${name}`, name === 'scan' ? '扫描源码' : '提取组件和方法',
-    { path: stringSchema(1024) }, ['path'], async (args, signal) => {
+    { path: stringSchema(1024), ...(name === 'scan' ? { fullReport: { type: 'boolean' as const } } : {}) }, ['path'], async (args, signal) => {
       const snapshot = await sources.read(sourcePath(args.path));
       const result = await analyze(name, { projectRoot: input.projectRoot, product: input.product,
         files: [snapshot], scanScope: 'current-file' }, signal);
+      if (name === 'scan' && args.fullReport === true) return completeness(result, result);
       const data = result.data as Record<string, unknown> | undefined;
       return completeness(result, { status: result.status, runId: result.runId, contentHash: snapshot.contentHash,
         findings: result.findings, symbols: data?.symbols,
@@ -355,7 +356,7 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
       status: result.status, startedAt: result.startedAt, finishedAt: result.finishedAt,
       findings: result.findings, evidence: result.evidence.slice(0, 20),
       missing: result.missing.slice(0, 20), errors: result.errors,
-      data: { moduleScope: scope, ...(scanData?.excluded ? { excluded: scanData.excluded } : {}),
+      data: { moduleScope: scope, scanScope: scanData?.scanScope ?? 'project', ...(scanData?.excluded ? { excluded: scanData.excluded } : {}),
         ...(scanData?.incremental ? { incremental: scanData.incremental } : {}),
         ...(scanData?.batches ? { batches: scanData.batches } : {}) },
       ...(result.specHash ? { specHash: result.specHash } : {}),

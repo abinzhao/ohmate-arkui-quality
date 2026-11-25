@@ -12,7 +12,7 @@ import javax.swing.event.DocumentEvent
 import javax.swing.event.DocumentListener
 
 /** 历史与报告：只读归档页；搜索、状态与来源条件保持可见。 */
-class HistoryPanel(private val openTask: (QualityTask) -> Unit) : WorkbenchPage("history", "quallens.history-scroll") {
+class HistoryPanel(private val openTask: (QualityTask) -> Unit, refresh: () -> Unit = {}) : WorkbenchPage("history", "quallens.history-scroll") {
     private val search = JBTextField().apply {
         name = "quallens.history-search"
         emptyText.text = WorkbenchKit.text("搜索报告、任务或状态", "Search reports, tasks or status")
@@ -55,6 +55,8 @@ class HistoryPanel(private val openTask: (QualityTask) -> Unit) : WorkbenchPage(
             add(WorkbenchKit.description(WorkbenchKit.text(
                 "报告自动保存在本机，可随时回看。旧报告不会自动重新检查。",
                 "Reports are stored locally and can be reopened. Old reports are never rechecked automatically.")))
+            add(WorkbenchKit.smallGhost(WorkbenchKit.text("刷新本机报告", "Refresh local reports"),
+                "refresh", "quallens.history-refresh", refresh))
             add(WorkbenchKit.gap(8))
             add(trendCard)
             add(WorkbenchKit.gap(10))

@@ -89,7 +89,6 @@ class WorkbenchController(private val project: Project) : Disposable {
     private var bundleNameLoading = false
     private var changedAt = 0L
     private var changedCache: List<String> = emptyList()
-    private val notifiedTasks = mutableSetOf<String>()
     fun initialize() {
         subscription = service.subscribe(::refresh)
         panel.preferences.onViewDefaultRules = { runtimePages.loadRulesDefault() }
@@ -301,7 +300,36 @@ class WorkbenchController(private val project: Project) : Disposable {
         if (!leaveSettings()) return
         panel.historyTasks(service.tasks.asReversed())
         panel.showPage("history")
+        refreshHistory()
+    }
+    fun refreshHistory() {
+        service.refreshArchives()
         refreshTrend()
+    }
+    private var scanComparisonGeneration = 0L
+    fun compareScan(mode: String) {
+        val marker = ++scanComparisonGeneration
+        val run = state.report ?: return
+        if (mode == "all") return
+        val selected = state.selectedTask
+        val unavailable = WorkbenchText.text("无法读取对比结果；请确认 Core 已连接并检查本机归档或基线。",
+            "Could not load comparison. Check the Core connection and local archive or baseline.")
+        runCatching {
+            service.bridge.request("runtime", JsonObject().apply {
+                addProperty("operation", "quality.compare")
+                addProperty("mode", mode)
+                add("run", run)
+            })
+        }.onFailure {
+            panel.checkResult.comparison(mode, null, unavailable)
+        }.onSuccess { request ->
+            request.result.orTimeout(30, TimeUnit.SECONDS).whenComplete { response, failure ->
+                ApplicationManager.getApplication().invokeLater {
+                    if (!disposed && scanComparisonGeneration == marker && state.selectedTask === selected && state.report === run)
+                        panel.checkResult.comparison(mode, response, if (failure == null) "" else unavailable)
+                }
+            }
+        }
     }
     private var trendRequest: io.quallens.bridge.BridgeRequest? = null
     private var trendLoading = false
@@ -1660,7 +1688,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         panel.historyWarning(service.archiveWarning)
         panel.updateHome(project.name, moduleLabel(), sdkLabel(), service.bridge.state, service.tasks.asReversed(),
             if (service.bridge.state in setOf("failed", "unavailable")) service.tools else "",
-            if (cliNoticeDismissed) null else service.environmentStatus)
+            if (cliNoticeDismissed) null else service.environmentStatus, service.archiveReady)
         if (panel.page == "check-form") panel.updateCheckForm(checkScope, unsavedCount(), changedFiles().size)
         if (panel.page == "fault-form") panel.updateFaultForm(faultPath, faultKind, faultSize, aiConfigured())
         if (panel.page == "appgallery-form") panel.appGalleryForm.update(options.activeModel() != null, service.uiState().aiAssist)
@@ -1674,20 +1702,6 @@ class WorkbenchController(private val project: Project) : Disposable {
                 panel.finishRun(runningKind)
                 // 终态后复核导入副本与原件；只在后台核对一次。
                 if (task.type == "crash") verifyFaultImport(task)
-                val key = task.result?.get("runId")?.asString ?: task.requestId ?: task.hashCode().toString()
-                if (service.uiState().notifyOnDone && notifiedTasks.add(key)) {
-                    val title = when (runningKind) {
-                        "check" -> WorkbenchText.text("检查完成", "Check complete")
-                        "fault" -> WorkbenchText.text("分析完成", "Analysis complete")
-                        else -> WorkbenchText.text("任务完成", "Task complete")
-                    }
-                    val findings = task.result?.getAsJsonArray("findings")?.size() ?: 0
-                    val body = if (runningKind == "check") WorkbenchText.text("发现 $findings 个可改进点，打开工作台查看结果。",
-                        "$findings improvements found. Open the workbench to review.")
-                    else WorkbenchText.text("结果已保存在本机，打开工作台查看。", "The result is stored locally. Open the workbench to review.")
-                    com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("QualLens")
-                        .createNotification(title, body, com.intellij.notification.NotificationType.INFORMATION).notify(project)
-                }
             }
             if (runningKind != null && panel.page.endsWith("-running")) {
                 when (runningKind) {

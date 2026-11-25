@@ -85,5 +85,6 @@ export { trendReport, TREND_LIMIT_MAX, TREND_BOUNDARY, type TrendReport, type Tr
 export { BASELINE_SCHEMA, BASELINE_RELATIVE_PATH, BASELINE_MAX_BYTES, BASELINE_MAX_ENTRIES, baselineKey, baselineFile,
   readBaseline, applyBaseline, buildBaseline, writeBaseline,
   type BaselineApplication, type BuildBaselineOptions, type ReadBaselineResult } from './baseline.js';
+export { archiveScan, listArchivedReports, readArchivedReport, compareArchivedScan } from './report-archive.js';
 
 export { testSourceBindings } from './test-source-bindings.js';

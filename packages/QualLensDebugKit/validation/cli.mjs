@@ -672,6 +672,8 @@ test('CI gate writes SARIF and JUnit inside the project and blocks high findings
     assert.equal(failed.value.data.gatePolicy, 'high');
     assert.ok(failed.value.data.high >= 1, JSON.stringify(failed.value));
     assert.match(await fs.readFile(path.join(bad, '.quallens/ci/quallens.junit.xml'), 'utf8'), /failures="1"/);
+    const badSarif = JSON.parse(await fs.readFile(path.join(bad, '.quallens/ci/scan.sarif'), 'utf8'));
+    assert.ok(badSarif.runs[0].results.some(item => item.locations[0].physicalLocation.region.startLine === 5));
 
     const blocked = await env.command(['ci', '--project', clean, '--output', '../outside', '--format', 'json']);
     assert.equal(blocked.code, 1);
@@ -685,6 +687,58 @@ test('CI gate writes SARIF and JUnit inside the project and blocks high findings
   } finally { await env.close(); }
 });
 
+test('explicit report output keeps stdout documents separate and does not overwrite files', async () => {
+  const env = await environment();
+  try {
+    const root = path.join(env.root, 'project');
+    await ciProject(root, "@Entry\n@Component\nstruct Index { build() { Column() { Text('ok') } } }");
+    const args = ['scan', '--project', root, '--report-format', 'sarif', '--output', 'reports/scan.sarif'];
+    const saved = await env.command(args);
+    assert.equal(saved.code, 0, saved.stdout);
+    const file = path.join(root, 'reports/scan.sarif');
+    const doc = JSON.parse(await fs.readFile(file, 'utf8'));
+    assert.equal(doc.version, '2.1.0');
+    assert.equal(saved.value.data.runId, doc.runs[0].properties.runId);
+    const again = await env.command(args);
+    assert.equal(again.code, 1);
+    assert.equal(again.value.code, 'REPORT_OUTPUT');
+    const unsafe = await env.command(['scan', '--project', root, '--output', '../outside.json']);
+    assert.equal(unsafe.value.code, 'REPORT_OUTPUT');
+    const ci = env.launch(['ci', '--project', root, '--output', '-', '--report-format', 'junit']);
+    ci.child.stdin.end();
+    const xml = await ci.done;
+    assert.equal(xml.code, 0, xml.stderr);
+    assert.match(xml.stdout, /^<\?xml[\s\S]*<\/testsuite>\n$/);
+    await assert.rejects(fs.stat(path.join(root, '.quallens/ci')));
+  } finally { await env.close(); }
+});
+
+test('scan archives only by request and report reads reject modified envelopes', async () => {
+  const env = await environment();
+  try {
+    const root = path.join(env.root, 'project');
+    await ciProject(root, "@Entry\n@Component\nstruct Index { build() { Column() { Text('ok') } } }");
+    const run = await env.command(['scan', '--project', root]);
+    assert.equal(run.code, 0);
+    const folder = path.join(root, '.quallens/runs');
+    await assert.rejects(fs.stat(folder));
+    const saved = await env.command(['scan', '--archive', '--project', root]);
+    assert.equal(saved.code, 0, saved.stdout);
+    const id = saved.value.task;
+    const list = await env.command(['report', 'list', '--project', root]);
+    assert.equal(list.value.data.items[0].runId, id);
+    const shown = await env.command(['report', 'show', id, '--project', root]);
+    assert.equal(shown.value.data.runId, id);
+    const file = path.join(folder, `${id}.json`);
+    const envelope = JSON.parse(await fs.readFile(file, 'utf8'));
+    envelope.report.status = 'failed';
+    await fs.writeFile(file, JSON.stringify(envelope));
+    assert.equal((await env.command(['report', 'show', id, '--project', root])).value.code, 'REPORT_ARCHIVE_INVALID');
+    const trend = await env.command(['report', 'trend', '--project', root]);
+    assert.equal(trend.value.data.runs, 0, 'a damaged shared envelope must not enter trend statistics');
+  } finally { await env.close(); }
+});
+
 async function trendArchive(root, runId, findings, time) {
   const directory = path.join(root, '.quallens/runs');
   await fs.mkdir(directory, { recursive: true });
@@ -693,7 +747,8 @@ async function trendArchive(root, runId, findings, time) {
     scope: ['entry/src/main/ets/pages/Index.ets'], environment: { coreVersion: 'test', rulesVersion: 'test', targetApi: 26, product: 'default' },
     errors: [], missing: [], evidence: [] };
   const file = path.join(directory, `${runId}.json`);
-  await fs.writeFile(file, JSON.stringify({ schemaVersion: '1.0', projectId: 'fixture', contentHash: 'hash', report }));
+  await fs.writeFile(file, JSON.stringify({ schemaVersion: '1.0', projectId: contentHash(root),
+    contentHash: contentHash(JSON.stringify(report)), report }));
   await fs.utimes(file, time, time);
 }
 

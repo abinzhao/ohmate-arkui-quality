@@ -7,6 +7,10 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.Service
+import com.intellij.notification.NotificationAction
+import com.intellij.notification.NotificationGroupManager
+import com.intellij.notification.NotificationType
+import com.intellij.openapi.wm.ToolWindowManager
 import com.intellij.openapi.editor.EditorFactory
 import com.intellij.openapi.editor.event.DocumentEvent
 import com.intellij.openapi.editor.event.DocumentListener
@@ -25,6 +29,8 @@ import com.intellij.psi.ExternalChangeActionUtil
 import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
 import io.quallens.bridge.CoreBridgeClient
 import io.quallens.bridge.Protocol
+import io.quallens.actions.QualLensWorkbenchService
+import io.quallens.ui.WorkbenchText
 import java.nio.file.Path
 import java.nio.file.Files
 import java.util.concurrent.*
@@ -62,6 +68,8 @@ class QualLensProjectService(private val project: Project) : Disposable {
     private val archive = ReportArchive(Path.of(project.basePath ?: "."))
     private val uiPreferences = UiPreferences(Path.of(project.basePath ?: "."))
     @Volatile var archiveWarning = ""
+    @Volatile var archiveReady = false
+        private set
     fun uiState(): UiPreferences.Options = uiPreferences.state
     fun uiWarning(): String = uiPreferences.warning
     fun updateUi(options: UiPreferences.Options): UiPreferences.Options {
@@ -262,11 +270,24 @@ class QualLensProjectService(private val project: Project) : Disposable {
             }
         })
         FileEditorManager.getInstance(project).openFiles.forEach(::schedule)
-        workers.submit {
-            runCatching { archive.pruneOlderThan(uiPreferences.state.reportRetentionDays) }
-                .onFailure { archiveWarning = "报告清理失败：${it.message ?: it.javaClass.simpleName}" }
-            archive.loadTasks().asReversed().forEach(tasks::add)
-            noteRejectedArchive()
+        refreshArchives(prune = true)
+    }
+    private val archiveLoading = java.util.concurrent.atomic.AtomicBoolean(false)
+    fun refreshArchives(prune: Boolean = false) {
+        if (disposed || !archiveLoading.compareAndSet(false, true)) return
+        try {
+            workers.submit {
+                try {
+                    if (prune) runCatching { archive.pruneOlderThan(uiPreferences.state.reportRetentionDays) }
+                        .onFailure { archiveWarning = "报告清理失败：${it.message ?: it.javaClass.simpleName}" }
+                    tasks.replaceArchives(archive.loadTasks().asReversed())
+                    noteRejectedArchive()
+                } finally { archiveReady = true; archiveLoading.set(false); notifyUi() }
+            }
+        } catch (_: RejectedExecutionException) {
+            archiveLoading.set(false)
+            archiveReady = true
+            archiveWarning = WorkbenchText.text("暂时无法读取归档，请重试。", "Could not load reports. Retry.")
             notifyUi()
         }
     }
@@ -283,8 +304,34 @@ class QualLensProjectService(private val project: Project) : Disposable {
         if (!notifyPending.compareAndSet(false, true)) return
         ApplicationManager.getApplication().invokeLater {
             notifyPending.set(false)
-            if (!disposed && !project.isDisposed) listeners.forEach { it() }
+            if (!disposed && !project.isDisposed) {
+                tasks.forEach { task ->
+                    if (task.takeCompletionNotice() && uiState().notifyOnDone) notifyTaskFinished(task)
+                }
+                listeners.forEach { it() }
+            }
         }
+    }
+    private fun notifyTaskFinished(task: QualityTask) {
+        val title = when (task.status) {
+            "failed" -> WorkbenchText.text("QualLens 任务失败", "QualLens task failed")
+            "incomplete" -> WorkbenchText.text("QualLens 任务结果不完整", "QualLens task incomplete")
+            else -> WorkbenchText.text("QualLens 任务完成", "QualLens task complete")
+        }
+        val group = NotificationGroupManager.getInstance().getNotificationGroup("QualLens")
+        group.createNotification(title, WorkbenchText.text("打开工作台查看结果。", "Open the workbench to view the result."),
+            if (task.status == "completed") NotificationType.INFORMATION else NotificationType.WARNING)
+            .addAction(NotificationAction.createSimple(WorkbenchText.text("打开结果", "Open result")) {
+                if (!project.isDisposed) ToolWindowManager.getInstance(project).getToolWindow("QualLens")?.show {
+                    if (!project.isDisposed) {
+                        val controller = QualLensWorkbenchService.getInstance(project).controller
+                        if (task in tasks && controller?.isDisposed == false) controller.selectTask(task)
+                        else group.createNotification(title,
+                            WorkbenchText.text("任务结果已不可用。", "The task result is no longer available."),
+                            NotificationType.INFORMATION).notify(project)
+                    }
+                }
+            }).notify(project)
     }
     /** 项目树只在结果落盘后延迟刷新；逐事件刷新会长时间占用 EDT。 */
     fun refreshProjectView() {

@@ -6,7 +6,7 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   check: { about: '运行官方 DevEco CLI 静态检查（lint/arkts）', values: 'path check-mode' },
   'check compat': { about: '检查 API 兼容性并定位代码位置', values: 'source-version target-version' },
   scan: { about: '扫描当前文件或整个工程；--cache 复用未变文件，--batch 分批补扫大工程，--baseline 只保留新增发现',
-    values: 'file product batch baseline-file', flags: 'cache baseline' },
+    values: 'file product batch baseline-file output report-format', flags: 'cache baseline archive' },
   'baseline write': { about: '把当前工程发现写成问题基线；之后 scan/ci 只对新增发现生效',
     values: 'file product expires reason' },
   'fix preview': { about: '预览安全本地修复计划，不写源码', values: 'file rule' },
@@ -14,8 +14,8 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   'fix revert': { about: '撤销最近一次 CLI 修复；--apply 需真实 TTY 批准', values: 'file', flags: 'apply' },
   'fix verify': { about: '复跑修复后源码，核对目标发现消失、无新增发现并绑定源码/计划 hash', values: 'file' },
   init: { about: '预览并应用质量接入；--apply 需真实 TTY 批准', values: 'action product kit-modules plan-hash', flags: 'apply' },
-  ci: { about: '生成 CI 质量门禁结果；--baseline 让门禁只拦截新增发现，--gate high|high+medium 选择阻断级别', values: 'output product baseline-file gate', flags: 'baseline' },
-  diagnose: { about: '统一诊断：静态、生命周期与依赖，可追加崩溃与深度分析', values: 'product changed input artifact artifact-input baseline', flags: 'compact' },
+  ci: { about: '生成 CI 质量门禁结果；--baseline 让门禁只拦截新增发现，--gate high|high+medium 选择阻断级别', values: 'output report-format product baseline-file gate', flags: 'baseline archive' },
+  diagnose: { about: '统一诊断：静态、生命周期与依赖，可追加崩溃与深度分析', values: 'product changed input artifact artifact-input baseline output report-format', flags: 'compact' },
   'appgallery check': { about: '上架审核自查；默认不使用模型，completed不代表审核通过',
     values: 'metadata privacy-policy screenshots portfolio artifact output product device labels',
     flags: 'ai include-development-modules capture launch no-launch reinstall' },
@@ -42,6 +42,8 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   'docs generate': { about: '提取单个文件的组件与方法契约；不生成多页站点', values: 'file' },
   'report summary': { about: '汇总已有 QualityRun 或诊断报告', values: 'input' },
   'report trend': { about: '读取本地质量趋势', values: 'limit' },
+  'report list': { about: '列出已归档的本机报告', values: 'limit' },
+  'report show': { about: '读取已归档的本机报告', min: 1, max: 1, arg: '运行ID' },
   'rules catalog': { about: '列出内置故障规则', values: 'offset limit' },
   'rules read': { about: '读取单条内置故障规则', values: 'hash', min: 1, max: 1, arg: '规则ID' },
   analyze: { about: '分析崩溃日志、诊断文本或构建输出（--kind）', values: 'input kind', flags: 'no-model' },
@@ -158,16 +160,18 @@ export const commandGroups: { title: string; commands: string[] }[] = (() => {
 })();
 export const commonCommands = ['doctor', 'scan', 'diagnose', 'fix preview', 'test run', 'docs search'];
 export const commands = Object.keys(definitions);
+const reportValues = (name: string, current = '') => (name.startsWith('deep ') ||
+  (name.startsWith('heavy ') && name !== 'heavy status')) ? `${current} output report-format`.trim() : current;
 export const commandOptions = Object.fromEntries(Object.entries(definitions).map(([name, definition]) =>
   [name, { flags: (definition.flags ?? '').split(' ').filter(Boolean),
-    values: (definition.values ?? '').split(' ').filter(Boolean), positional: { min: definition.min ?? 0, max: definition.max ?? 0 } }]));
+    values: reportValues(name, definition.values).split(' ').filter(Boolean), positional: { min: definition.min ?? 0, max: definition.max ?? 0 } }]));
 export const commandAbout = Object.fromEntries(Object.entries(definitions).map(([name, definition]) => [name, definition.about]));
 /** 逐命令 usage；位置参数名称缺失时只用数量表达，不猜测语义。 */
 export function commandUsage(name: string): string {
   const definition = definitions[name];
   if (!definition) return `quallens ${name}`;
   const parts = [`quallens ${name}`];
-  for (const value of (definition.values ?? '').split(' ').filter(Boolean)) parts.push(`[--${value} <值>]`);
+  for (const value of commandOptions[name].values) parts.push(`[--${value} <值>]`);
   for (const flag of (definition.flags ?? '').split(' ').filter(Boolean)) parts.push(`[--${flag}]`);
   const min = definition.min ?? 0, max = definition.max ?? 0;
   if (max > 0) {
@@ -202,7 +206,7 @@ export function parseArguments(argv: string[]): Command {
   if (argv.length > 64 || argv.some(s => typeof s !== 'string' || s.includes('\0') || s.length > 32000))
     argument('参数超过限制');
   const options: Command['options'] = {}, words: string[] = [];
-  const knownFlags = new Set(['help', 'version', 'apply', 'events', 'no-model', 'ai', 'compact', 'cache', 'baseline',
+  const knownFlags = new Set(['help', 'version', 'apply', 'events', 'no-model', 'ai', 'compact', 'cache', 'baseline', 'archive',
     'capture', 'no-capture', 'launch', 'no-launch', 'stabilize', 'no-stabilize', 'force']);
   let positional = false;
   for (let i = 0; i < argv.length; i++) {
@@ -234,7 +238,7 @@ export function parseArguments(argv: string[]): Command {
   if (!name) argument('未知命令；使用 --help 查看入口');
   const definition = definitions[name] ?? {};
   const allowed = new Set(['format', 'project', 'help', 'version',
-    ...(definition.flags ?? '').split(' '), ...(definition.values ?? '').split(' ')]);
+    ...(definition.flags ?? '').split(' '), ...reportValues(name, definition.values).split(' ')]);
   for (const key of Object.keys(options)) if (!allowed.has(key)) argument(`不支持 --${key}`);
   if (options.format !== undefined && !['json', 'text'].includes(String(options.format))) argument('--format 仅支持 json/text');
   if (!options.help && (words.length < (definition.min ?? 0) || words.length > (definition.max ?? 0))) argument('位置参数数量不符');
@@ -246,6 +250,15 @@ export function parseArguments(argv: string[]): Command {
   if (options.kind !== undefined && !['crash', 'diagnostics', 'build'].includes(String(options.kind))) argument('--kind 仅支持 crash/diagnostics/build');
   if (options.gate !== undefined && name === 'ci' && !['high', 'high+medium'].includes(String(options.gate)))
     argument('--gate 仅支持 high/high+medium');
+  const exportable = reportValues(name, definition.values).split(' ').includes('report-format');
+  const report = options['report-format'];
+  if (exportable && options.output === '-' && options.format !== undefined)
+    argument('--output - 不能与 --format 同用；用 --report-format 选择报告格式');
+  if (exportable && name === 'ci' && options.output === '-' && report === undefined)
+    argument('ci --output - 需要 --report-format json|sarif|junit');
+  if (report !== undefined && (options.output === undefined || (name === 'ci' && options.output !== '-') ||
+    !(name === 'ci' ? ['json', 'sarif', 'junit'] : name === 'scan' ? ['json', 'sarif'] : ['json']).includes(String(report))))
+    argument('--report-format 与命令或 --output 不匹配');
   return { name: options.version ? 'version' : name, options, args: words };
 }
 export function required(command: Command, key: string): string {

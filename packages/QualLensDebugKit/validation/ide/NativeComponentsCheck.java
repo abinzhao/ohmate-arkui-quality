@@ -935,7 +935,8 @@ public class NativeComponentsCheck {
                 var checkForm = new CheckFormPanel(scope -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
                 var checkRunning = new RunProgressPanel("check", () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
                 var checkResult = new CheckResultPanel(row -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
-                    () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+                    () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
+                    mode -> kotlin.Unit.INSTANCE);
                 var checkDetail = new FindingDetailPanel(() -> kotlin.Unit.INSTANCE,
                     row -> kotlin.Unit.INSTANCE, row -> kotlin.Unit.INSTANCE, row -> kotlin.Unit.INSTANCE);
                 var faultForm = new FaultFormPanel(() -> kotlin.Unit.INSTANCE, path -> kotlin.Unit.INSTANCE,
@@ -949,7 +950,7 @@ public class NativeComponentsCheck {
                 var docsCatalog = new DocsPanel(() -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE,
                     (run, symbolId) -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE, text -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
                 var runtimePanel = new RuntimePanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
-                var historyPanel = new HistoryPanel(historyTask -> kotlin.Unit.INSTANCE);
+                var historyPanel = new HistoryPanel(historyTask -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
                 java.nio.file.Path uiDir;
                 try { uiDir = java.nio.file.Files.createTempDirectory("quallens-ui-preferences"); }
                 catch (java.io.IOException failure) { throw new RuntimeException(failure); }

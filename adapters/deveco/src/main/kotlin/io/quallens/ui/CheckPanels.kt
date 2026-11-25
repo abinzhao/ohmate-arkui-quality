@@ -406,13 +406,17 @@ private class RunBar : JComponent() {
 class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
                        private val export: () -> Unit, private val recheck: () -> Unit,
                        private val back: () -> Unit, private val fullReport: () -> Unit = {},
-                       private val impact: () -> Unit = {}) :
+                       private val impact: () -> Unit = {}, private val compare: (String) -> Unit = {}) :
     WorkbenchPage("check-result", "quallens.check-result-scroll") {
     private val heading = WorkbenchKit.title("")
     private val crumbs = WorkbenchKit.vertical()
     private val description = WorkbenchKit.description("")
     private val strip = WorkbenchKit.vertical()
     private val filters = WorkbenchKit.horizontal()
+    private val comparisonStatus = WorkbenchKit.description("")
+    private val comparisonControls = WorkbenchKit.vertical()
+    private var comparisonMode = "all"
+    private var comparisonIds: Set<String>? = null
     private val list = JBList(DefaultListModel<FindingRow>()).apply {
         name = "quallens.check-findings"; selectionMode = ListSelectionModel.SINGLE_SELECTION
         isOpaque = false; background = WorkbenchStyles.canvas; foreground = WorkbenchStyles.text
@@ -446,6 +450,8 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
             add(WorkbenchKit.gap(10))
             add(strip)
             add(WorkbenchKit.gap(9))
+            add(comparisonControls)
+            add(comparisonStatus)
             add(filters)
             add(WorkbenchKit.gap(6))
             add(empty)
@@ -467,7 +473,13 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
     }
 
     fun setReport(task: QualityTask?, report: ReportView?) {
+        if (this.view?.report !== report?.report) {
+            comparisonMode = "all"; comparisonIds = null; comparisonStatus.text = ""
+        }
         this.task = task; this.view = report
+        comparisonControls.isVisible = report != null && task?.archived == false
+        comparisonStatus.isVisible = comparisonControls.isVisible && comparisonMode != "all"
+        if (comparisonControls.isVisible) renderComparisonControls()
         exportButton.isEnabled = report != null
         crumbs.removeAll()
         crumbs.add(WorkbenchKit.breadcrumb(WorkbenchKit.text("检查代码", "Check code"),
@@ -541,19 +553,63 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
             filters.add(FilterChip(label, key == filter, "quallens.check-filter-$key") { filter = key; applyFilter() })
         }
         applyFilter()
-        empty.isVisible = findings.isEmpty()
-        (empty.getComponent(1) as? QualityText)?.text = if (findings.isEmpty()) WorkbenchKit.text(
-            "本次没有匹配的发现；请同时查看覆盖与缺失说明。", "No findings for this filter. Review coverage and missing information.")
-        else ""
         revalidate(); repaint()
     }
 
+    private fun renderComparisonControls() {
+        comparisonControls.removeAll()
+        for ((key, label) in listOf(
+            "all" to WorkbenchKit.text("全部结果", "All results"),
+            "previous" to WorkbenchKit.text("与上次对比 · 只看新增", "Compare previous · New only"),
+            "baseline" to WorkbenchKit.text("按项目基线 · 只看新增", "Project baseline · New only")
+        )) {
+            comparisonControls.add(FilterChip(label, key == comparisonMode, "quallens.compare-$key") {
+                comparisonMode = key
+                comparisonIds = null
+                comparisonStatus.isVisible = key != "all"
+                comparisonStatus.text = if (key == "all") "" else WorkbenchKit.text("正在读取对比…", "Loading comparison…")
+                renderComparisonControls(); applyFilter(); compare(key)
+            })
+        }
+        comparisonControls.revalidate(); comparisonControls.repaint()
+    }
+
+    fun comparison(mode: String, data: JsonObject?, error: String) {
+        if (comparisonMode != mode) return
+        comparisonIds = data?.getAsJsonArray("ids")?.map { it.asString }?.toSet()
+        val fresh = data?.get("fresh")?.asInt ?: 0
+        comparisonStatus.text = if (comparisonIds == null) {
+            if (error.isNotBlank()) error else WorkbenchKit.text(
+                (data?.get("reason")?.asString ?: "没有可用的对比") + "。显示全部结果。",
+                "Comparison unavailable. Showing all results.")
+        } else if (mode == "baseline") {
+            val suppressed = data?.get("suppressed")?.asInt ?: 0
+            val expired = data?.get("expired")?.asInt ?: 0
+            WorkbenchKit.text("新增 $fresh · 基线抑制 $suppressed · 过期 $expired",
+                "$fresh new · $suppressed suppressed · $expired expired")
+        } else {
+            val previous = WorkbenchKit.shortId(data?.get("previous")?.asString)
+            val open = data?.get("open")?.asInt ?: 0
+            val absent = data?.get("absent")?.asInt ?: 0
+            WorkbenchKit.text("对照 $previous：新增 $fresh · 仍在 $open · 本次未检出 $absent",
+                "Compared with $previous: $fresh new · $open remaining · $absent not observed")
+        }
+        applyFilter()
+    }
+
     private fun applyFilter() {
-        val rows = view?.rows?.filter { filter == "all" || it.finding.get("severity")?.asString == filter }.orEmpty()
+        val ids = comparisonIds
+        val rows = view?.rows?.filter {
+            (ids == null || it.finding.get("id")?.asString in ids) &&
+                (filter == "all" || it.finding.get("severity")?.asString == filter)
+        }.orEmpty()
         val model = list.model as DefaultListModel<FindingRow>
         changing = true
         model.clear(); model.addAll(rows); list.clearSelection()
         changing = false
+        empty.isVisible = rows.isEmpty()
+        (empty.getComponent(1) as? QualityText)?.text = if (rows.isEmpty()) WorkbenchKit.text(
+            "没有匹配的发现；请同时查看覆盖与缺失说明。", "No matching findings. Review coverage and missing information.") else ""
         filters.components.filterIsInstance<FilterChip>().forEach { chip ->
             chip.isSelected = chip.name == "quallens.check-filter-$filter"
             chip.repaint()
