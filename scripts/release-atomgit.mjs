@@ -204,7 +204,8 @@ for (const file of files) {
   if (!upload?.url || typeof upload.url !== 'string') throw Error(`RELEASE_UPLOAD_URL: ${file.name}`);
   const response = await fetch(upload.url, {
     method: 'PUT',
-    headers: { ...(upload.headers ?? {}), 'Content-Type': 'application/octet-stream' },
+    // The presigned URL can bind Content-Type to the value from AtomGit.
+    headers: upload.headers,
     body: await fs.readFile(file.file)
   });
   if (!response.ok) throw Error(`RELEASE_UPLOAD: ${file.name} 返回 ${response.status}`);
@@ -215,5 +216,6 @@ const verified = await release();
 const names = new Set((verified?.assets ?? []).map(asset => asset?.name));
 const missing = files.map(file => file.name).filter(name => !names.has(name));
 if (missing.length) throw Error(`RELEASE_VERIFY: 附件列表缺少 ${missing.join(', ')}`);
-console.log(JSON.stringify({ status: 'completed', tag, release: `${apiBase}/${target.owner}/${target.repo}/releases/tag/${tag}`,
+console.log(JSON.stringify({ status: 'completed', tag, release: verified?.html_url ??
+  `https://atomgit.com/${target.owner}/${target.repo}/releases/tag/${tag}`,
   assets: files.map(file => ({ name: file.name, sha256: file.sha256 })) }, null, 2));
