@@ -1,6 +1,6 @@
 # QualLens IDE 插件使用指南
 
-适用于 DevEco Studio 261.* / 262.*（262 已声明兼容，实机验证待补）和 QualLens 0.2.4。
+适用于 DevEco Studio 261.* / 262.*（262 已声明兼容，实机验证待补）和 QualLens 0.2.5。
 
 ## 目录
 
@@ -23,7 +23,7 @@
 
 1. 打开 DevEco Studio。
 2. 进入 **Settings → Plugins → Install Plugin from Disk**。
-3. 选择发行文件 `quallens-deveco-plugin-0.2.4.zip`。
+3. 选择发行文件 `quallens-deveco-plugin-0.2.5.zip`。
 4. 重启 DevEco Studio。
 5. 打开一个 HarmonyOS 工程，在右侧或底部工具窗口中找到 **QualLens**。
 
@@ -44,8 +44,6 @@
 ## 3. 首页
 
 首页按七个任务组织：
-
-![QualLens 工作台首页](../evidence/host/zh-light-1.0-460-home.png)
 
 | 任务 | 用途 |
 |---|---|
@@ -245,8 +243,6 @@ CLI 使用 `scan --archive` 或 `ci --archive` 写入的扫描报告可从同一
 历史页顶部显示**跨次趋势**：已归档次数、最近状态、消失/仍在/复发数量与修复率、出现最多的规则。趋势只聚合本机已归档的终态报告，按规则版本、SDK、产品与范围判断是否可比；不可比的相邻报告跳过并说明。它用于观察变化，不证明某次改动真正修复了问题。
 
 ## 10. 设置
-
-![QualLens 设置页](../evidence/host/zh-dark-1.0-460-settings-0.png)
 
 设置只有一个页面，页签固定为：
 

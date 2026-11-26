@@ -36,7 +36,11 @@ const hdcFile = path.join(studio, 'sdk/default/openharmony/toolchains/hdc');
 const hdc = args => execFileSync(hdcFile, ['-t', serial, ...args], { encoding: 'utf8', timeout: 60000, maxBuffer: 8 * 1024 * 1024 });
 const input = args => hdc(['shell', 'uitest', 'uiInput', ...args]);
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-const hapFile = path.join(project, 'entry/build/default/outputs/default/entry-default-unsigned.hap');
+const hapAt = process.argv.indexOf('--hap');
+if (hapAt >= 0 && (!process.argv[hapAt + 1] || process.argv[hapAt + 1].startsWith('--')))
+  throw Error('RUNTIME_FAULTS_HAP_REQUIRED');
+const hapFile = hapAt >= 0 ? path.resolve(process.argv[hapAt + 1]) :
+  path.join(project, 'entry/build/default/outputs/default/entry-default-unsigned.hap');
 const hapHash = hash(fs.readFileSync(hapFile));
 const module = JSON.parse(readZipEntries(fs.readFileSync(hapFile)).find(entry => entry.name === 'module.json').data);
 if (module.app.bundleName !== bundle || module.app.versionName !== JSON.parse(fs.readFileSync(path.join(repo, 'package.json'))).version)

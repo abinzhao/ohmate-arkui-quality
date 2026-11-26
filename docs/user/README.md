@@ -1,6 +1,6 @@
 # QualLens 质镜 用户文档
 
-QualLens（质镜）0.2.3 面向 HarmonyOS 开发者提供四个默认产物：
+QualLens（质镜）0.2.5 面向 HarmonyOS 开发者提供四个默认产物：
 
 | 产物 | 适用场景 | 文档 |
 |---|---|---|
@@ -44,10 +44,10 @@ pnpm release:atomgit --apply    # 真实 TTY + ATOMGIT_TOKEN；依次创建标�
 发行目录包含：
 
 ```text
-quallens-deveco-plugin-0.2.3.zip
-quallens-cli-0.2.3.tgz
-quallens-debug-kit-0.2.3.har
-quallens-dsh-plugin-0.2.3.tgz
+quallens-deveco-plugin-0.2.5.zip
+quallens-cli-0.2.5.tgz
+quallens-debug-kit-0.2.5.har
+quallens-dsh-plugin-0.2.5.tgz
 SHA256SUMS
 checksums.json
 ```

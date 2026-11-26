@@ -452,9 +452,11 @@ try {
   await new Promise(resolve => setTimeout(resolve, 1200));
   await ensurePanel();
   await module('timeline');
-  const preCrashIds = read().filter(n => typeof n.id === 'string' && n.id.startsWith('quallens.crash.')).map(n => n.id);
 
   if (!skipCrash) {
+    tap('系统 Crash', true);
+    await waitText('系统 Crash ·', 8000);
+    const preCrashIds = read().filter(n => typeof n.id === 'string' && n.id.startsWith('quallens.crash.')).map(n => n.id);
     await closePanel();
     await waitDemo();
     top();
@@ -471,7 +473,8 @@ try {
     enableDebug();
     await openPanel();
     await module('timeline');
-    await waitText('系统 Crash', 8000);
+    tap('系统 Crash', true);
+    await waitText('系统 Crash ·', 8000);
     const cards = read().filter(n => typeof n.id === 'string' && n.id.startsWith('quallens.crash.') && !preCrashIds.includes(n.id));
     assert.ok(cards.length, 'A new system crash must be listed for the previous session');
     const latest = cards.sort((a, b) =>

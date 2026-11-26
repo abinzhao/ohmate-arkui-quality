@@ -28,9 +28,9 @@ if (number(regression, 'tests') !== 17 || number(regression, 'fail') !== 0 ||
     number(regression, 'pass') !== (fullSdk ? 17 : 16) || number(regression, 'skipped') !== (fullSdk ? 0 : 1))
   throw Error('CI_REGRESSION_RESULT');
 const full = run('full', fullSdk ? ['test:all'] : ['run', 'test:all', '--portable']);
-const expected = execFileSync(process.execPath, ['scripts/test-all.mjs', '--list'], { cwd: root, encoding: 'utf8' }).trim().split('\n').length;
+const expectedEntries = execFileSync(process.execPath, ['scripts/test-all.mjs', '--list'], { cwd: root, encoding: 'utf8' }).trim().split('\n').length;
 const passedEntries = (full.match(/^PASS  /gm) ?? []).length, skippedEntries = (full.match(/^SKIP  /gm) ?? []).length;
-if (passedEntries + skippedEntries !== expected || /^FAIL  /m.test(full) || fullSdk && skippedEntries)
+if (passedEntries + skippedEntries !== expectedEntries || /^FAIL  /m.test(full) || fullSdk && skippedEntries)
   throw Error('CI_SUITE_RESULT');
 const source = productIdentity(root);
 const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'))).version;
@@ -51,5 +51,5 @@ fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify({ schemaVersio
   commit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(), node: process.version,
   sdk: fullSdk ? { status: 'verified-environment', apiVersion: metadata.apiVersion, metadataHash: sha256(JSON.stringify(metadata)) } : { status: 'unavailable', verification: 'not-run' }, productSource: source,
   regression: { tests: 17, passed: number(regression, 'pass'), failed: 0, skipped: number(regression, 'skipped') },
-  full: { entries: expected, passed: passedEntries, failed: 0, skippedSuites: skippedEntries },
+  full: { entries: expectedEntries, passed: passedEntries, failed: 0, skippedSuites: skippedEntries },
   distribution: receipt.files, status: 'passed', boundary: 'Executed checks only; missing SDK cases are skipped, never counted as passed. No device/live-model/independent accuracy claim' }, null, 2) + '\n');

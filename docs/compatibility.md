@@ -33,8 +33,8 @@
 
 | 项目 | 要求 | 状态 |
 |---|---|---|
-| Debug Kit 最低版本 | HarmonyOS 6.0.0（API20） | 已接入并完成 API20 模拟器实际运行（开关中心 17 步全通过，设备 API20 / emulator 6.0.0.48），见 [P4 记录](acceptance/P4.md) |
-| 当前验证环境 | API26 真机与模拟器 | 已验证（所述范围）；本轮 API26 模拟器开关中心 17 步按当前源码重跑通过 |
+| Debug Kit 最低版本 | HarmonyOS 6.0.0（API20） | `compatibleSdkVersion` 保持 API20；本版执行范围见 [0.2.5 回归记录](acceptance/0.2.5.md)，旧模拟器结果不作当前证明 |
+| 推荐验证环境 | API26 SDK、真机或模拟器 | 当前构建与设备结果分开记录，见 [0.2.5 回归记录](acceptance/0.2.5.md) |
 | 设备类型 | 手机、平板、2in1（素材模板） | 部分验证；见能力矩阵 |
 | 构建与同步 | HarmonyOS SDK、hvigor、ohpm | 已验证 |
 

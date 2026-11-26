@@ -24,7 +24,7 @@ object Protocol {
         require(string(obj, "requestId").matches(Regex("[A-Za-z0-9_.:-]{1,128}"))) { "SCHEMA requestId" }
         obj.getAsJsonObject("identity")?.let(::validateIdentity)
         when (obj.get("messageType")?.asString) {
-            "hello" -> require(obj.getAsJsonObject("payload")?.get("coreVersion")?.asString == "0.2.4") { "CORE_VERSION" }
+            "hello" -> require(obj.getAsJsonObject("payload")?.get("coreVersion")?.asString == "0.2.5") { "CORE_VERSION" }
             "request" -> {
                 require(obj.get("taskType")?.asString in setOf("scan", "context", "docs", "crash", "integration", "build", "agent", "runtime", "deep", "governance", "appgallery", "design-review", "assets"))
                 require(obj.get("payload")?.isJsonObject == true); require(obj.has("identity"))

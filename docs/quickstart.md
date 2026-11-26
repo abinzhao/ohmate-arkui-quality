@@ -45,23 +45,27 @@ pnpm run test repair.mjs
 
 ## 4. CLI 快速体验
 
-如果已有发行目录 `dist/quallens-0.2.4/`：
+如果已有发行目录 `dist/quallens-0.2.5/`，先校验该目录的 `SHA256SUMS`，再安装：
 
 ```sh
-npm install --global --ignore-scripts ./dist/quallens-0.2.4/quallens-cli-0.2.4.tgz
+npm install --global --ignore-scripts ./dist/quallens-0.2.5/quallens-cli-0.2.5.tgz
 quallens --version
-quallens docs search "ArkUI 状态管理"
+quallens doctor --project "/path/to/harmony-project"
+quallens project --project "/path/to/harmony-project"
+quallens scan --project "/path/to/harmony-project" --archive
+quallens report list --project "/path/to/harmony-project"
 ```
 
-扫描真实工程需要 DevEco CLI 和 SDK：
+`doctor` 先确认工具路径，`project` 确认打开的是包含 `build-profile.json5` 的应用工程根以及正确的产品和 API。Node 低于 22 时先切换 Node；缺 DevEco CLI 时按提示安装；找得到 CLI 但没有 SDK 时补齐 DevEco Studio/SDK 后重跑。完整静态检查不需要连接设备，也不需要选择 AI 模型。
+
+在 IDE 打开同一工程，在 QualLens 首页点「检查代码」，从发现详情预览并确认 `safe-local` 修复，查看复验结果。需要对比前后报告时，用同一产品和扫描范围再归档一次：
 
 ```sh
-quallens environment check --project "/path/to/harmony-project"
-quallens scan --project "/path/to/harmony-project"
-quallens diagnose --project "/path/to/harmony-project"
+quallens scan --project "/path/to/harmony-project" --archive
+quallens report compare "<本次运行ID>" --project "/path/to/harmony-project"
 ```
 
-没有 DevEco 时，`docs search` 和部分纯 Node 分析仍可用；`scan` 会返回缺少解析器/SDK 的不完整结果，不会伪造发现。
+未找到完整可比报告时，比较会说明原因。没有 DevEco 时可以先执行 `quallens docs search "ArkUI 状态管理"`；`scan` 会返回缺少解析器或 SDK 的不完整结果。
 
 ## 5. 组件文档
 

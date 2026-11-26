@@ -1,6 +1,6 @@
 # QualLens技术方案
 
-适用版本：0.2.2。目标读者：产品维护者与贡献者。本文描述当前实现、必需补齐项及接口边界；需求定义见 [产品设计](product-design.md)，安装和操作统一见 [README](../../README.md)，交付安排见 [里程碑计划](milestones.md)，已取得证据见 [验收报告](acceptance-report.md)。文中的目标设计不等于已完成验收。
+适用版本：0.2.5。目标读者：产品维护者与贡献者。本文描述当前实现、必需补齐项及接口边界；需求定义见 [产品设计](product-design.md)，安装和操作统一见 [README](../../README.md)，交付安排见 [里程碑计划](milestones.md)，已取得证据见 [验收报告](acceptance-report.md)。文中的目标设计不等于已完成验收。
 
 ## 目标与能力边界
 

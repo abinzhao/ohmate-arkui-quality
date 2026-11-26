@@ -2,7 +2,7 @@ import org.gradle.api.tasks.testing.Test
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins { kotlin("jvm") version "2.2.0" }
-version = "0.2.4"
+version = "0.2.5"
 group = "io.quallens"
 repositories { mavenCentral() }
 val devecoHome = providers.environmentVariable("DEVECO_HOME").orElse("/Applications/DevEco-Studio.app/Contents")

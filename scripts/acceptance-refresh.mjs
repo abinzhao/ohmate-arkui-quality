@@ -7,7 +7,7 @@ import { entries as testEntries } from './test-entries.mjs';
 // Refresh only the explicitly recorded current remediation evidence. Historical
 // host/device/model records retain their source identity and are never upgraded.
 const root = path.resolve(import.meta.dirname, '..');
-const proofPath = fs.existsSync(path.join(root, 'docs/acceptance/P4.json')) ? 'docs/acceptance/P4.json' : 'docs/acceptance/P3.json';
+const proofPath = 'docs/acceptance/P4.json';
 const proof = JSON.parse(readLocal(root, proofPath));
 const current = productIdentity(root);
 if (proof.schemaVersion !== 'quallens.acceptance-remediation/1' || proof.productSource.sha256 !== current.sha256)
@@ -41,7 +41,7 @@ add('p3-fault-library', 'logic', `构建态${proof.faultLibrary.counts.total}条
   proof.faultLibrary.counts.total >= 50 && proof.faultLibrary.counts.mechanisms >= 50,
   [file(proofPath, [equals('/faultLibrary/counts/total', proof.faultLibrary.counts.total),
     equals('/faultLibrary/counts/mechanisms', proof.faultLibrary.counts.mechanisms)])], ['cli-runtime']);
-add('p3-real-observation', 'logic', '三个真实工程当前源码只读扫描及source-only真值复核表',
+add('p3-real-observation', 'logic', `${proof.realProjects.count ?? '所列'}个真实工程当前源码只读扫描及 source-only 真值复核表`,
   '没有人工真值、独立冻结或签署；不计发现率/根因正确率', proof.realProjects.gates.sourceObservation === true,
   [file(proof.realProjects.summaryPath, [equals('/gates/sourceObservation', true)])], [], proof.realProjects.productSource.sha256);
 if (proof.deviceRuntime.api26.reportPath) add('p3-device-api26', 'device', '当前API26开关中心与实际UI业务流程',
@@ -59,7 +59,8 @@ for (const capability of manifest.capabilities) {
   }
   if (capability.id === 'scan') capability.evidence.logic.push('p3-real-observation');
   if (capability.id === 'fault') capability.evidence.logic.push('p3-fault-library');
-  if (capability.id === 'debug-kit') capability.evidence.device = proof.deviceRuntime.api26.reportPath ? ['p3-device-api26'] : [];
+  if (capability.id === 'debug-kit') capability.evidence.device = ['api26', 'api20']
+    .filter(api => proof.deviceRuntime[api].reportPath).map(api => `p3-device-${api}`);
 }
 manifest.topic4 = { docsExamples: ['p3-docs-compile', 'p3-real-docs-compile'], faultLibrary: ['p3-fault-library'],
   debugKitDevice: proof.deviceRuntime.api20.status === 'passed' ? ['p3-device-api20'] : ['p3-device-api26'], api20Device: ['p3-device-api20'] };

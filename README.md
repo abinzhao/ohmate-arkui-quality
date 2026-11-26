@@ -1,6 +1,6 @@
 # QualLens 质镜
 
-![version](https://img.shields.io/badge/version-0.2.4-2f6feb)
+![version](https://img.shields.io/badge/version-0.2.5-2f6feb)
 ![license](https://img.shields.io/badge/license-Apache--2.0-2f6feb)
 ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
 ![node](https://img.shields.io/badge/node-%E2%89%A5%2022-3c873a)
@@ -10,10 +10,6 @@
 交付四个可独立使用的产物：**DevEco Studio 工作台、`quallens` 命令行、应用内 Debug Kit HAR、DeepSeek Harness 插件**。静态扫描、故障事实分析与知识检索**不需要配置模型**。
 
 [用户文档](docs/user/README.md) · [快速开始](docs/quickstart.md) · [设计理念](docs/design.md) · [架构说明](docs/architecture.md) · [English](README.en.md)
-
-![QualLens 工作台首页](docs/evidence/host/zh-light-1.0-460-home.png)
-
-*界面截图：DevEco Studio 261 中的 QualLens 工作台（0.2.4，中文界面）。*
 
 ## 它解决什么问题
 
@@ -51,12 +47,12 @@ pnpm test
 CLI 需要 Node.js 22+，在发行目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.2.4.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.2.5.tgz
 quallens environment check
-quallens scan --project "/path/to/harmony-project"
+quallens scan --project "/path/to/harmony-project" --archive
 ```
 
-IDE 插件适配 DevEco Studio 261.\*：**Settings → Plugins → Install Plugin from Disk** 选择 `quallens-deveco-plugin-0.2.4.zip`，重启后打开 HarmonyOS 工程即可看到 **QualLens** 工作台。首次使用从首页 **配置诊断环境** 开始。
+IDE 插件适配 DevEco Studio 261.\*：**Settings → Plugins → Install Plugin from Disk** 选择 `quallens-deveco-plugin-0.2.5.zip`，重启后打开 HarmonyOS 工程即可看到 **QualLens** 工作台。首次使用从首页 **配置诊断环境** 开始。
 
 Debug Kit 在消费工程的调试构建中引入 HAR 并初始化，生产构建通过构建期排除移除。发行文件先校验再安装：
 
@@ -69,6 +65,7 @@ shasum -a 256 -c SHA256SUMS
 | 能力 | 你能做什么 |
 |---|---|
 | 代码检查 | 检查当前文件、当前产品或本次修改，覆盖 12 个静态维度；问题带位置、依据与处置建议 |
+| 报告归档 | IDE 与 CLI 共读本机报告；`quallens report compare` 显示新增、仍存在和本次未检出的发现 |
 | 故障分析 | 导入 faultlog 或问题包，得到日志事实、规则候选与证据缺口；证据不足时明确返回「不完整」 |
 | 深度分析 | SourceMap 还原、Freeze 等待链、FD、Heap 聚类与版本比较、hitrace 帧耗时 |
 | 组件/方法文档 | 生成 HTML、Markdown、JSON 与多页静态站，公共示例经真实编译验证 |
@@ -79,7 +76,7 @@ shasum -a 256 -c SHA256SUMS
 | 上架预检 | 沿依赖链扫描代码、配置、资源与 HAP，区分确定问题、候选、待人工与材料缺口 |
 | 发布素材 | 真机或模拟器抓图后生成设备海报，输出 SVG/HTML/PNG、规格校验与上传清单 |
 | 质量治理 | 14 类只读治理：变更影响、测试、隐私、包体、依赖、无障碍、生命周期、功耗、发布配置、多设备、应用配置、状态迁移、架构分层与 Web 安全 |
-| 应用内调试 | Debug Kit 面板：环境与开关、Mock、网络、日志、存储、ArkWeb、组件树、性能与内存 |
+| 应用内调试 | Debug Kit 面板：开关、Mock、网络与日志、同 Trace 互查、崩溃前轨迹及问题包 |
 | 给 Agent 用 | CLI 输出稳定 JSON；IDE、CLI 与诊断共用 `TaskSpec` / `TaskReport`；`quallens serve mcp` 以只读 MCP 服务接入 Claude Code、Cursor、Codex 等 Agent |
 
 ## 工作方式
@@ -128,7 +125,7 @@ shasum -a 256 -c SHA256SUMS
 | 组件/方法文档与示例无编译问题 | [当前示例编译证据](docs/acceptance/TOPIC-4.md) |
 | 测试开关与 demo | [Debug Kit 与设备业务验证](docs/user/debug-kit-har.md) |
 | 故障模式 ≥50 条、根因正确率 ≥80% | [P5 故障日志](docs/acceptance/P5-crash.md)、[规则复算](docs/acceptance/TOPIC-4.md) |
-| HarmonyOS 6.0.0+ | [API20 运行记录](docs/acceptance/P4.md)、[兼容性](docs/compatibility.md) |
+| HarmonyOS 6.0.0+ | [API20 运行记录](docs/acceptance/0.2.5.md)、[兼容性](docs/compatibility.md) |
 
 证据身份和验证范围见[验收标准与证据](docs/acceptance/TOPIC-4.md)。
 

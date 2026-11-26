@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CORE_VERSION, type QualityRun, type ToolResult } from '@quallens/contracts';
 import { ConfigStore, probeModel, redactSecretsValue, registerConfigOperation, validateConfig } from '@quallens/agent-runtime';
-import { applyBaseline, archiveScan, buildBaseline, listArchivedReports, projectContext, readArchivedReport,
+import { applyBaseline, archiveScan, buildBaseline, compareArchivedScan, listArchivedReports, projectContext, readArchivedReport,
   readBaseline, testGuidance, writeBaseline, type QualityGatePolicy } from '@quallens/core';
 import { parseArguments, commands, commandGroups, commonCommands, commandOptions, commandAbout, commandUsage, required, integer, duration, type Command } from './arguments.js';
 import { CliHost, type CliResources } from './host.js';
@@ -240,6 +240,14 @@ async function deterministic(command: Command, host: CliHost, io: CliIO,
     missing.length ? 'incomplete' : 'completed', missing.length ? 'REPORT_ARCHIVE_PARTIAL' : 'OK', missing);
   }
   if (command.name === 'report show') return outcome(await readArchivedReport(host.root, command.args[0]));
+  if (command.name === 'report compare') {
+    const archived = await readArchivedReport(host.root, command.args[0]);
+    if (archived.taskType !== 'scan' || archived.archiveKind !== undefined)
+      throw Error('REPORT_INPUT: 仅支持已归档的质量扫描');
+    const comparison = await compareArchivedScan(host.root, archived as QualityRun, 'previous');
+    const data = { runId: archived.runId, ...comparison };
+    return comparison.available ? outcome(data) : outcome(data, 'incomplete', 'INCOMPLETE');
+  }
   if (command.name === 'diagnose') {
     const args: Record<string, unknown> = {};
     if (o.product !== undefined) args.product = o.product;

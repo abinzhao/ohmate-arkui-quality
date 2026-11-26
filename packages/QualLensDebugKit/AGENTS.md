@@ -2,7 +2,7 @@
 
 ## 工程与构建
 
-- 本目录是仓库内唯一的 HarmonyOS 集成验证工程，采用 Stage 模型；产品 HAR 为 `@quallens/debug-kit`、版本0.1.0、公开入口 `debugkit/Index.ets`。
+- 本目录是仓库内唯一的 HarmonyOS 集成验证工程，采用 Stage 模型；产品 HAR 为 `@quallens/debug-kit`，版本以 `debugkit/oh-package.json5` 为准，公开入口为 `debugkit/Index.ets`。
 - 工程标记为 `build-profile.json5`、`oh-package.json5`、`hvigorfile.ts`、`AppScope/app.json5`；`debugkit` 的 srcPath 为 `./debugkit`、类型 har，`entry` 的 srcPath 为 `./entry`、类型 entry，目标均为 default。
 - 根配置另登记 `largefixture`（`./largefixture`，HAR），由 `large:generate` 维护，用于大型工程分析与构建夹具；无三方依赖，不作为可运行产品入口。
 - default 产品 target API26、compatible API20（6.0.0(20)）、HarmonyOS，debug/release 两种构建模式；模块采用 Stage。根工程没有签名配置。

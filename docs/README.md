@@ -6,7 +6,7 @@
 
 | 文档 | 内容 |
 |---|---|
-| [README](../README.md) | 产品定位、三个产物、快速开始与能力概览 |
+| [README](../README.md) | 产品定位、四个产物、快速开始与能力概览 |
 | [为什么选择 QualLens](why-quallens.md) | 与 IDE 内置检查、通用 CI 工具的分工与边界 |
 | [快速开始](quickstart.md) | 10 分钟评审路径，含无设备验证与环境边界 |
 | [事实快照](_generated/facts.md) | 版本、检查维度、规则、治理与知识量的单一来源 |
@@ -43,14 +43,11 @@
 | 文档 | 内容 |
 |---|---|
 | [当前验收出口](acceptance/README.md) | 两个 P0 出口、命令、真实工程观察与复核记录 |
+| [0.2.5 回归](acceptance/0.2.5.md) | 当前包的逻辑、宿主、设备和故障实测 |
 | [能力矩阵](acceptance/STATUS.md) | 每项能力的逻辑、宿主、设备与独立评测状态 |
 | [课题 4 标准与证据](acceptance/TOPIC-4.md) | 五条验收标准、复算命令与独立真值边界 |
-| [验收修改闭环](acceptance/P3.md) | 脚本、回归、真实编译、发行验证与尚缺的独立/运行证据 |
-| [Git、CI 与故障库交付](acceptance/P4.md) | 当前回归、发行身份、8条新增规则和剩余证据 |
 | [SDK 可选 CI](ci.md) | AtomGit/GitHub配置、可选SDK、跳过记录与发行物身份门禁 |
-| [P1 实施与验收](acceptance/P1.md) | 本轮 P1 范围与证据 |
-| [P2 实施与验收](acceptance/P2.md) | 增量扫描、整改验证与收益评测 |
-| [验收报告](internals/acceptance-report.md) | 完整验收记录与历史结论 |
+| [验收报告](internals/acceptance-report.md) | 本版评审入口与边界 |
 | [证据索引](evidence/README.md) | 仓库内外证据、截图与边界 |
 | [独立复核](independent-review/README.md) · [状态](independent-review/STATUS.md) | 冻结套件、复核记录与准入状态 |
 
@@ -63,7 +60,7 @@
 | [模型许可](legal/MODEL-LICENSE.md) | 模型不打包、调用边界与许可责任 |
 | [第三方许可](../THIRD_PARTY_NOTICES.md) | 依赖、知识语料、重型工具与待确认项 |
 | [发行说明](legal/RELEASE-NOTES.md) | 发行物、变更与已知限制 |
-| [变更记录](../CHANGELOG.md) | 逐版本变更明细 |
+| [变更记录](../CHANGELOG.md) | 本版变更明细 |
 | [安全策略](../SECURITY.md) | 支持范围、报告方式与安全边界 |
 
 ## 产品与规划
@@ -74,7 +71,6 @@
 | [产品设计](internals/product-design.md) | 产品目标、本期边界与主路径 |
 | [技术方案](internals/technical-design.md) | 实现约束与模块设计 |
 | [里程碑计划](internals/milestones.md) | 阶段、出口与交付安排 |
-| [缺陷分析与优化方案](internals/defect-analysis-20261110.md) | 历史缺陷清单与优化建议 |
 
 ## 参与贡献
 

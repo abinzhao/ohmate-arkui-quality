@@ -1,6 +1,6 @@
 # HarmonyOS Skill 能力融合设计
 
-适用版本：0.2.2
+适用版本：0.2.5
 
 状态：P0-P7 已实施，验证记录见仓库测试输出
 目标：把当前工作区 `.codex/skills` 中与 ArkTS/ArkUI 质量、性能风险、崩溃诊断相关的能力，融合进 QualLens 已有的静态扫描、Crash/深度分析和 Agent 诊断链路，而不是在产品运行时读取外部 skill 目录。
@@ -83,7 +83,7 @@
 - 普通聊天在领域词、错误码或问题意图命中时自动检索知识库，注入有界参考上下文；`knowledge.read` 同时接受 `kb-...` 和 `kbdoc-...`。
 
 
-## 9. 0.2.0 P7 增量
+## 9. 故障分析与规则
 
 - `arkts-concurrency-taskpool-worker-skill` 进入运行时技能目录（当时的清单为 16 个技能、45 个文件，现由 §12 的仓库内技能包取代）。
 - 新增 `concurrency` 扫描维度：`ARKUI-WORKER-NOT-TERMINATED`、`ARKUI-WORKER-UI-CODE`、`ARKUI-CONCURRENT-THIS`、`ARKUI-TASKPOOL-IN-LOOP`，来源为并发 skill 的 Worker/TaskPool 规则。
@@ -92,21 +92,21 @@
 - 运行时仍不读取外部 `.codex/skills`；所有新增来源在 `quality-rule-sources.ts` 中保留 skill/path/section/hash。
 
 
-## 10. 0.2.0 P8 增量
+## 10. 质量治理
 
 - 新增 `govern multidevice`：读取模块 `deviceTypes`，检查硬编码断点、`expandSafeArea`/全屏后的内容避让缺口、固定方向回退与 phone-only 声明；依据 4 个多设备 skill。
 - 新增 `govern app-config`：检查 `app.json5` 的 bundleName/版本/图标/名称、模块 type/deviceTypes/mainElement、ability `srcEntry`、user_grant 权限 reason/usedScene 与 `$string:` 引用；依据 `harmonyos-app-config`。
 - `govern lifecycle` 新增 `RESOURCE-RESULTSET-UNPAIRED`：同作用域绑定 `relationalStore.getRdbStore` 后的 `query/querySql` 结果需调用 `close()`；跨函数/回调持有保留缺口。
 - 治理 Finding 现在也附加 `ruleSource`（skill/path/section/hash），与扫描 Finding 使用同一来源目录。
 
-## 11. 0.2.0 P9 增量
+## 11. 交付与使用
 
 - 新增 `govern migration`：基于 `hmos-arkui-statemgt-migration` 输出 V1 装饰器/应用级状态/渲染 API 清单、V1→V2 映射与混用提示；不自动改装饰器。
 - 新增 `govern architecture`：基于 `hmos-arkui-mvvm-pattern` 与 `harmonyos-project-patterns` 检查分层、跨层导入、导入环与 build/@Builder 中的网络/数据库/文件调用。
 - 新增 `govern web-security`：基于 `harmonyos-arkweb` 检查明文 URL、mixedMode、JSBridge permission/删除注册、Web 调试开关与通用访问路径。
 - 新增 CLI `quallens test run`：固定 `hvigorw test`/`onDeviceTest`，解析 `test_result.txt` 与 `coverageReport.json`，生成 `quallens.tests/1`；执行需真实 TTY 批准。
 
-## 12. 0.2.2 增量：技能以仓库内文件为事实源
+## 12. 技能资料事实源
 
 目标从"构建期导入外部目录"改为"技能原文就是仓库资产"，运行时与维护流程都不再依赖工作区 `.codex/skills` 或 `.trae/skills`。
 

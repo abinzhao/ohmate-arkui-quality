@@ -1,6 +1,6 @@
 # QualLens
 
-![version](https://img.shields.io/badge/version-0.2.4-2f6feb)
+![version](https://img.shields.io/badge/version-0.2.5-2f6feb)
 ![license](https://img.shields.io/badge/license-Apache--2.0-2f6feb)
 ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
 ![node](https://img.shields.io/badge/node-%E2%89%A5%2022-3c873a)
@@ -12,10 +12,6 @@ Three products ship independently: a **DevEco Studio workbench**, the **`quallen
 [User guides](docs/user/README.md) · [Quick start](docs/quickstart.md) · [Design principles](docs/design.md) · [Architecture](docs/architecture.md) · [中文](README.md)
 
 > This page mirrors the Chinese README. If they diverge, the Chinese version is authoritative.
-
-![QualLens workbench home](docs/evidence/host/light-1.0-460-home.png)
-
-*Screenshot: the QualLens workbench inside DevEco Studio 261 (0.2.4).*
 
 ## What it is for
 
@@ -43,12 +39,13 @@ QualLens adds that continuity instead of replacing the IDE:
 The CLI requires Node.js 22+. From the release directory:
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.2.4.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.2.5.tgz
 quallens environment check
-quallens scan --project "/path/to/harmony-project"
+quallens scan --project "/path/to/harmony-project" --archive
+quallens report compare "<run-id>" --project "/path/to/harmony-project"
 ```
 
-The IDE plugin targets DevEco Studio 261.\*: open **Settings → Plugins → Install Plugin from Disk**, select `quallens-deveco-plugin-0.2.4.zip`, restart, then open a HarmonyOS project to find the **QualLens** workbench. Start with **Set up environment** on the home page.
+The IDE plugin targets DevEco Studio 261.\*: open **Settings → Plugins → Install Plugin from Disk**, select `quallens-deveco-plugin-0.2.5.zip`, restart, then open a HarmonyOS project to find the **QualLens** workbench. Start with **Set up environment** on the home page.
 
 Debug Kit is added to a consumer project's debug build and removed from production builds at build time. Verify the release files before installing:
 

@@ -102,6 +102,7 @@ const proof = {
   realProjects: {
     summaryPath: value('real-projects'),
     productSource: projects.productSource,
+    count: Array.isArray(projects.results) ? projects.results.length : null,
     gates: { sourceObservation: projects.gates.sourceObservation }
   },
   deviceRuntime: { api26, api20 },

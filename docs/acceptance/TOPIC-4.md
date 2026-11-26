@@ -8,7 +8,7 @@
 |---|---|---|
 | 1：质量问题发现率 ≥80% | 独立人工真值全集、漏报与误报、冻结协议、逐例扫描报告；发现率为命中真值数/全部真值数 | [P5 独立准确率](P5.md)、[P5-arkui 来源](P5-arkui.md)、[独立复核](../independent-review/STATUS.md)、[扫描实现](../../packages/core/src/scan.ts) |
 | 2：组件/方法文档与示例无编译问题 | 当前公共组件示例全覆盖；唯一验证工程和真实用户工程示例的实际编译记录、负向编译控制、源码与工具链身份 | [文档使用说明](../user/ide-plugin.md)、[示例编译验证入口](../../packages/QualLensDebugKit/validation/docs.mjs)、[当前能力矩阵](STATUS.md) |
-| 3：测试开关与 demo | Debug Kit 开关、环境、Mock、日志和问题包；实际设备业务用例与 demo 消费模块 | [Debug Kit](../user/debug-kit-har.md)、[业务验证](P1.md)、[唯一验证工程](../../packages/QualLensDebugKit/AGENTS.md) |
+| 3：测试开关与 demo | Debug Kit 开关、环境、Mock、日志和问题包；实际设备业务用例与 demo 消费模块 | [Debug Kit](../user/debug-kit-har.md)、[业务验证](0.2.5.md)、[唯一验证工程](../../packages/QualLensDebugKit/AGENTS.md) |
 | 4：故障模式 ≥50 条、根因正确率 ≥80% | 构建态故障库计数；真实 JS/Native/Freeze 日志及独立 Top1 真值 | [故障规则命令](../user/cli.md#56-资料与规则)、[条数回归](../../packages/QualLensDebugKit/validation/rules.mjs)、[P5-crash 故障日志](P5-crash.md)、[P5-harmony 机制来源](P5-harmony.md) |
 | 5：HarmonyOS 6.0.0+ | compatible API20 配置及 API20 实际运行；API26 编译或解析矩阵不能替代 API20 运行 | [兼容性](../compatibility.md)、[设备验证入口](../../packages/QualLensDebugKit/validation/device.mjs)、[API20 解析边界](../../packages/QualLensDebugKit/validation/acceptance/api20/matrix.json) |
 
@@ -32,5 +32,7 @@ pnpm run acceptance:gate --record <独立人工复核记录>
 在 demo 中主动触发并由系统采集的 faultlog 是真实运行日志，但属于开发者自审来源。它可验证采集、解析、根因候选与定位链路，不能冒充外部真实业务故障或独立准确率验收。人工身份、签署及语义真值不能由工具生成。
 
 开发者可在唯一工程上复跑[真实运行故障采集](../../packages/QualLensDebugKit/validation/runtime-faults.mjs)：仅接受一个模拟器、当前版本 HAP 和工程内空输出目录，覆盖 JSON、URI、未定义变量、Native abort 与主线程阻塞。保留每份系统原件 hash、当前源码/HAP/采集工具身份及无模型分析结果；缺失日志或分析失败明确返回不完整，不生成独立签署。
+
+已安装的验证 HAP 如果在后续编译中被替换，可用 `--hap <已安装的候选HAP文件>` 绑定本次实际安装的文件；`--device` 可指定一台已连接模拟器，脚本拒绝物理设备。
 
 `acceptance:gate` 的完整出口必须同时满足独立资格和双80/双90门禁，并具备当前示例编译、Debug Kit/API20运行及故障库证据。缺证退出2，一致性失效退出1；不能以删除断言、空分母或手工填写 passed 消除缺口。

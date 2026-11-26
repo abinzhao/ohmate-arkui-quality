@@ -1,6 +1,6 @@
 # QualLens产品设计
 
-版本：0.1.0 · 需求基线：2026-11-03。读者：产品、设计、开发与验收人员。本文定义目标行为；实现与验证状态以 [验收报告](acceptance-report.md) 为准，技术约束见 [技术方案](technical-design.md)，排期见 [里程碑计划](milestones.md)，安装与操作见[用户文档](../user/README.md)，当前能力状态见[能力矩阵](../acceptance/STATUS.md)。
+版本：0.2.5 · 需求基线：2026-11-03。读者：产品、设计、开发与验收人员。本文定义目标行为；实现与验证状态以 [验收报告](acceptance-report.md) 为准，技术约束见 [技术方案](technical-design.md)，排期见 [里程碑计划](milestones.md)，安装与操作见[用户文档](../user/README.md)，当前能力状态见[能力矩阵](../acceptance/STATUS.md)。
 
 ## 1. 产品目标与本期边界
 

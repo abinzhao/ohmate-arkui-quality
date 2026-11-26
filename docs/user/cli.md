@@ -1,6 +1,6 @@
 # QualLens CLI 使用指南
 
-适用于 QualLens 0.2.4。
+适用于 QualLens 0.2.5。
 
 ## 目录
 
@@ -28,7 +28,7 @@
 在发行文件所在目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.2.4.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.2.5.tgz
 quallens --version
 quallens --help
 ```
@@ -107,11 +107,14 @@ quallens ci --output - --report-format junit
 quallens scan --archive
 quallens report list
 quallens report show <runId>
+quallens report compare <runId>
 ```
 
 `scan`、`diagnose`、`deep` 和 `heavy` 分析可用 `--output` 保存已有报告，默认 JSON；`scan` 也支持 SARIF。单文件输出必须是工程内新路径，不能覆盖已有文件。`--output -` 只向 stdout 写一份报告，不能和 `--format` 同用。`ci` 的目录模式仍写入四份报告，`-` 模式需显式选 `json`、`sarif` 或 `junit`，退出码沿用质量门禁。输出或归档失败会保留原任务状态作为诊断信息。
 
 `scan` 和 `ci` 使用 `--archive` 才把基线过滤前的扫描报告保存到 `.quallens/runs/`。`report list/show` 与 IDE 历史读取同一份归档。`diagnose` 汇总支持 JSON 导出，聚合结果不作为扫描历史。
+
+`report compare` 读取指定的本机扫描，与它之前最近一次完整且同身份的扫描比较。可比身份包含范围、产品、SDK、规则与配置；不要求源码内容一样。结果显示「新增」「仍存在」「本次未检出」；未检出不等于已复验修复。没有可比历史时退出 `2`，JSON 保留原因；归档缺失或损坏按输入错误处理。对比不会改写归档或 CI 门禁。
 
 ### 5.1.1 问题基线与新增门禁
 

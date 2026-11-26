@@ -1,6 +1,6 @@
 # QualLens Debug Kit HAR 接入指南
 
-适用于 QualLens Debug Kit 0.2.3，最低兼容 API20，推荐使用 API26 工具链。
+适用于 QualLens Debug Kit 0.2.5，最低兼容 API20，推荐使用 API26 工具链。
 
 ## 目录
 
@@ -17,7 +17,7 @@
 
 ## 1. 产物说明
 
-`quallens-debug-kit-0.2.3.har` 是 HarmonyOS byteCodeHar，包含：
+`quallens-debug-kit-0.2.5.har` 是 HarmonyOS byteCodeHar，包含：
 
 - 应用内调试面板与悬浮入口；
 - 网络请求记录、Mock 规则和 HAR 导出；
@@ -37,12 +37,12 @@ Debug Kit 是应用内调试工具，不替代 DevEco Profiler、FaultLog 或系
 
 ## 3. 添加依赖
 
-把 HAR 放到工程内，例如 `entry/libs/quallens-debug-kit-0.2.3.har`，然后在消费模块的 `oh-package.json5` 中声明：
+把 HAR 放到工程内，例如 `entry/libs/quallens-debug-kit-0.2.5.har`，然后在消费模块的 `oh-package.json5` 中声明：
 
 ```json5
 {
   "dependencies": {
-    "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.2.3.har"
+    "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.2.5.har"
   }
 }
 ```
@@ -95,6 +95,8 @@ export async function startDebugKit(context: common.UIAbilityContext, ui: UICont
 - `environments` 只描述环境和配置项，不内置真实地址。
 - `hiddenPages` 中的页面不会显示悬浮入口。
 - `activationEntry: true` 可在宿主没有独立启用开关时显示入口；仍然需要用户点击后才开始采集。
+
+首次接入可直接运行仓库中的 `packages/QualLensDebugKit`：选择 `default/entry` 的 debug 构建，启动后点「启用调试」并打开悬浮面板。先在「环境与配置」核对开关，再从「轨迹与问题」导出一份测试问题包。遇到缺少设备、签名或 SDK 的提示时，分别在 DevEco 中核对设备列表、本机 debug 签名和 SDK，不必先配置 AI。
 
 ## 5. 面板使用
 
@@ -163,6 +165,7 @@ export async function startDebugKit(context: common.UIAbilityContext, ui: UICont
 - `SystemFaultCollector` 只关联 bundle、构建、会话和时间匹配的系统崩溃事件；缺失字段时标记为未关联。
 - 在「轨迹与问题 → 系统 Crash → 查看堆栈」中选择「查看崩溃前轨迹」。仅查看匹配会话中崩溃前最多 120 秒的留存事件，显示实际覆盖、缓冲区窗口和最后落盘时间。默认缓冲区仍为 60 秒；上一会话只显示已落盘的片段，网络事件仅展示当时的摘要。
 - 「时间相关」不表示因果关系。会话不匹配或已被置换时显示「无可关联会话」。堆栈可局部选择和复制，不会自动复制整份报告。
+- 点击「导出关联会话」后，再点页头「另存」将问题包保存到本机。在同一构建对应的源码工程打开 DevEco QualLens「分析故障」，选择问题包导入。先看系统原始记录、构建与会话，随后核对候选和缺失证据。不能匹配构建时补充对应源码或 SourceMap；没有匹配 Trace 时保留原始请求和日志两条线索。
 - 问题包只包含 schema1 字段；ZIP 最大 16 MiB，单附件 8 MiB，解压后 32 MiB，最多 32 项。
 - 导入通过系统 Picker 选择，只读取数据，不执行压缩包内内容。
 

@@ -96,6 +96,19 @@ function ciResult(lines: string[], data: unknown): boolean {
   if (typeof payload.output === 'string') lines.push(`报告目录：${payload.output}`);
   return true;
 }
+function reportComparison(lines: string[], data: unknown): boolean {
+  if (!data || typeof data !== 'object') return false;
+  const report = data as Record<string, unknown>;
+  if (typeof report.available !== 'boolean') return false;
+  if (!report.available) {
+    lines.push(`无法比较：${String(report.reason)}`);
+    return true;
+  }
+  lines.push(`对比：${String(report.previous)} → ${String(report.runId)}`);
+  lines.push(`新增 ${String(report.fresh)} · 仍存在 ${String(report.open)} · 本次未检出 ${String(report.absent)}`);
+  lines.push('本次未检出不等于已经复验修复。');
+  return true;
+}
 function checkResult(lines: string[], data: unknown): boolean {
   const items = find(data, 'findings');
   if (!Array.isArray(items)) return false;
@@ -326,6 +339,8 @@ export function renderText(command: string, result: CliResult, version: string):
     gapsShown = true;
   } else if (command === 'baseline write' && baselineWriteResult(lines, result.data)) {
     gapsShown = true;
+  } else if (command === 'report compare' && reportComparison(lines, result.data)) {
+    // 对比与缺口已展开。
   } else if (command === 'explain' && explainResult(lines, result.data)) {
     // 错误码解释已展开。
   } else if (command === 'check' && checkResult(lines, result.data)) {

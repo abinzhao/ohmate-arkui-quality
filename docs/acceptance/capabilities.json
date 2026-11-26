@@ -1,544 +1,55 @@
 {
   "schemaVersion": "quallens.capability-matrix/1",
-  "assessedAt": "2026-11-19T16:55:07.996Z",
-  "baselineCommit": "1669808f08c27c55a4e6ed06de6008b7a6009b03",
+  "assessedAt": "2026-11-26T04:59:08.720Z",
+  "baselineCommit": "34d724770c3d88415fae594c4bb33125257707f7",
   "productSource": {
-    "sha256": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
-    "files": 1431
+    "sha256": "5e12240e4051c10c35284019dd8b433cec04db7d765e169f32641252e3d011af",
+    "files": 1433
   },
   "artifacts": [
     {
       "id": "plugin",
-      "path": "dist/quallens-0.2.4/quallens-deveco-plugin-0.2.4.zip",
-      "sha256": "a256bf3e6ba5419481200338fa964811da990d1e59e6c4d8ae38c31f304bb35e"
+      "path": "dist/quallens-0.2.5/quallens-deveco-plugin-0.2.5.zip",
+      "sha256": "1d436ecc4920a9c7767637f850f675cd747ee2b0ce7f159f5c1f45011c1cd3c9"
     },
     {
       "id": "har",
-      "path": "dist/quallens-0.2.4/quallens-debug-kit-0.2.4.har",
-      "sha256": "56a1568ecb50aa11f760a0674761b0e4b2bcc10483ecedc99a07dd31ba5c574a"
+      "path": "dist/quallens-0.2.5/quallens-debug-kit-0.2.5.har",
+      "sha256": "d8ea6721d50c01c909e129013de9496f5af4d1fa713d14e4ff4ff77c5559341c"
     },
     {
       "id": "cli",
-      "path": "dist/quallens-0.2.4/quallens-cli-0.2.4.tgz",
-      "sha256": "aef5506825a90a309584e65b6d961fefcce58059b716619dd7da6aa7dabdfef5"
+      "path": "dist/quallens-0.2.5/quallens-cli-0.2.5.tgz",
+      "sha256": "2180fa54f458d6be4a33b30aaae8198d87e694b9427c3626603e1afff414cf7a"
     },
     {
       "id": "cli-runtime",
       "path": "build/node/quallens.mjs",
-      "sha256": "8374ce42c06a8d7865fe4079ebfbfd585f22ef9b87c5be931f81c41ce8203864"
+      "sha256": "d966fca68db469d083b3fe8d23e4af016c3f53090f6c035eacd9375d57f62b1d"
+    },
+    {
+      "id": "dsh",
+      "path": "dist/quallens-0.2.5/quallens-dsh-plugin-0.2.5.tgz",
+      "sha256": "b0d9bc37f5ca95d2933a4a1017f58cdd1b8ba7e8ef4f71d9be72e41c7feda164"
+    },
+    {
+      "id": "validation-hap",
+      "path": "build/p4-evidence-025/entry-0.2.5.hap",
+      "sha256": "40757933844f44456c52caae1bfdf76780035470fb0239cee3175afc37a8e686"
     }
   ],
   "evidence": [
-    {
-      "id": "node-regression",
-      "level": "logic",
-      "status": "verified",
-      "scope": "43 个无外部环境回归入口，532 项中 525 通过、7 条件跳过、0 失败",
-      "boundary": "不包含设备、真实模型、映射/Trace 专项与独立人工评测；不证明独立准确率",
-      "files": [
-        {
-          "path": "docs/acceptance/development-regression.json",
-          "sha256": "a82afd3e0b3172abaebdc28313930f91cfbb47f631d1a4852ea23309e2123c40",
-          "checks": [
-            {
-              "pointer": "/status",
-              "equals": "passed"
-            },
-            {
-              "pointer": "/totals/fail",
-              "equals": 0
-            }
-          ]
-        }
-      ],
-      "artifactIds": [],
-      "productSourceHash": "c0d66a9aa4415df9679d6753ce78887e98ace6710f3fb49abcec16316c70b04a"
-    },
-    {
-      "id": "real-project-observation",
-      "level": "logic",
-      "status": "historical",
-      "scope": "三个用户提供工程703份ETS/TS源码，330项发现；两轮源码hash/规则计数/状态一致",
-      "boundary": "当前工作区而非已上架安装包；发现未经人工确认；JinYeYue Native类型依赖仍有覆盖缺口；保留历史身份，新P1证据见下方",
-      "files": [
-        {
-          "path": "build/real-project-evaluation-20261115/summary.json",
-          "sha256": "825f90e5c884932a8252e9ab0c6805c83177f438d3af1ec747d0e7a96fa17a1d",
-          "checks": [
-            {
-              "pointer": "/gates/sourceObservation",
-              "equals": true
-            }
-          ]
-        },
-        {
-          "path": "build/real-project-evaluation-20261115-final/summary.json",
-          "sha256": "686b8cffe4da9d97d6886c12dcfdb4b77c630a50288e5980a27a14877e31209f",
-          "checks": [
-            {
-              "pointer": "/gates/sourceObservation",
-              "equals": true
-            }
-          ]
-        }
-      ],
-      "artifactIds": [],
-      "productSourceHash": "61b98f19d081802be4baae3017bb0cd3f25e76dff8f0f3e63368ec17b0d5b86a"
-    },
-    {
-      "id": "host-stream",
-      "level": "host",
-      "status": "historical",
-      "scope": "DevEco261真实Workbench中的流式刷新、审批、取消、结果替换四项合成Agent任务",
-      "boundary": "事件为合成任务；不证明真实模型、物理输入或读屏；保留历史身份，新P1证据见下方",
-      "files": [
-        {
-          "path": "packages/QualLensDebugKit/validation/evidence/host-ui/host-stream.json",
-          "sha256": "46991b365500e511a41920e6704be50a0b1fe53a8dcb856eea58409eb263915f",
-          "checks": [
-            {
-              "pointer": "/result",
-              "equals": "PASS"
-            }
-          ]
-        }
-      ],
-      "artifactIds": [
-        "plugin",
-        "har",
-        "cli"
-      ],
-      "productSourceHash": "61b98f19d081802be4baae3017bb0cd3f25e76dff8f0f3e63368ec17b0d5b86a"
-    },
-    {
-      "id": "host-presentation",
-      "level": "host",
-      "status": "verified",
-      "scope": "EN/ZH 各 405 组合布局矩阵",
-      "boundary": "组件展示与几何；不证明物理交互、读屏或量化对比度",
-      "files": [
-        {
-          "path": "build/validation-evidence/host-tools-27682d49-707b-4a23-aa9b-5544e93c7426/host-ui/presentation-en.json",
-          "sha256": "57ce69f42cd42ed921adc80ee35d6d814a687c2f1f8e9b3d9d90dbbebdbaac28",
-          "checks": [
-            {
-              "pointer": "/result",
-              "equals": "PASS"
-            },
-            {
-              "pointer": "/passed",
-              "equals": 405
-            },
-            {
-              "pointer": "/packageSha256",
-              "equals": "50185e2eeaa152c3cd46e904240a8b03d6eb9e45b6dc0c16db4bafb563c898d3"
-            }
-          ]
-        },
-        {
-          "path": "build/validation-evidence/host-tools-89da8461-e9b5-4b55-ad2a-287a7d133b72/host-ui/presentation-zh.json",
-          "sha256": "55a7fc159ab4c2f0fac2d3f7783be172c4b90e8c7abf83ce607ff6eabd74667c",
-          "checks": [
-            {
-              "pointer": "/result",
-              "equals": "PASS"
-            },
-            {
-              "pointer": "/passed",
-              "equals": 405
-            },
-            {
-              "pointer": "/packageSha256",
-              "equals": "50185e2eeaa152c3cd46e904240a8b03d6eb9e45b6dc0c16db4bafb563c898d3"
-            }
-          ]
-        }
-      ],
-      "artifactIds": [
-        "plugin",
-        "har",
-        "cli"
-      ],
-      "productSourceHash": "c0d66a9aa4415df9679d6753ce78887e98ace6710f3fb49abcec16316c70b04a"
-    },
-    {
-      "id": "host-functional",
-      "level": "host",
-      "status": "verified",
-      "scope": "隔离 DevEco 261：导航、设置/工具/依赖/分析器、知识首条、文档预览/复制、对话无模型预检/ACK/历史",
-      "boundary": "隔离宿主与合成任务；不证明物理输入、读屏或真实模型",
-      "files": [
-        {
-          "path": "build/validation-evidence/host-tools-27682d49-707b-4a23-aa9b-5544e93c7426/host-acceptance.json",
-          "sha256": "570452152b59e07a969c1116e51bb585471ebec8446028a2bfcdd295722f1a26",
-          "checks": [
-            {
-              "pointer": "/lastRun/hostToolsFunctional",
-              "equals": "passed"
-            },
-            {
-              "pointer": "/package/pluginZip/sha256",
-              "equals": "50185e2eeaa152c3cd46e904240a8b03d6eb9e45b6dc0c16db4bafb563c898d3"
-            }
-          ]
-        }
-      ],
-      "artifactIds": [
-        "plugin",
-        "har",
-        "cli"
-      ],
-      "productSourceHash": "c0d66a9aa4415df9679d6753ce78887e98ace6710f3fb49abcec16316c70b04a"
-    },
-    {
-      "id": "device-instrument",
-      "level": "device",
-      "status": "historical",
-      "scope": "API26 entry Instrument Test三个用例与故意失败控制",
-      "boundary": "算术基线和wildcardMatch正反例；覆盖率00507008阻塞；不证明所有Debug Kit业务、API20或完整设备矩阵；保留历史身份，新P1证据见下方",
-      "files": [
-        {
-          "path": "packages/QualLensDebugKit/validation/evidence/device-test-run.json",
-          "sha256": "49839d2284ffe938b16dc182da4a028d0047f2149f18dc2b5e29da429673b755",
-          "checks": [
-            {
-              "pointer": "/execution/passed",
-              "equals": 3
-            },
-            {
-              "pointer": "/execution/failed",
-              "equals": 0
-            },
-            {
-              "pointer": "/negativeControl/cliExitCode",
-              "equals": 1
-            }
-          ]
-        },
-        {
-          "path": "packages/QualLensDebugKit/entry/src/ohosTest/ets/test/List.test.ets",
-          "sha256": "26a0385059ccb04c16625c21d047818abd3a411a0409487a6da6e24a9049f1ac",
-          "checks": []
-        }
-      ],
-      "artifactIds": [
-        "plugin",
-        "har",
-        "cli",
-        "cli-runtime"
-      ],
-      "productSourceHash": "61b98f19d081802be4baae3017bb0cd3f25e76dff8f0f3e63368ec17b0d5b86a"
-    },
-    {
-      "id": "live-model-historical",
-      "level": "logic",
-      "status": "historical",
-      "scope": "2026-11-11 DeepSeek真实请求及用量观察",
-      "boundary": "live-providers绑定旧插件74760f87，与当前02f5953a不同，不作为当前包真实模型通过",
-      "files": [
-        {
-          "path": "packages/QualLensDebugKit/validation/evidence/live-providers.json",
-          "sha256": "4b1cb550fa06589dd28577c8f4c1fd9a78dda72c3274d0b0a1116a053246471d",
-          "checks": []
-        }
-      ],
-      "artifactIds": []
-    },
-    {
-      "id": "device-kit-historical",
-      "level": "device",
-      "status": "historical",
-      "scope": "API26历史开关中心17项及问题包往返",
-      "boundary": "缺少当前包完整重跑记录，不自动重绑历史设备结论",
-      "files": [],
-      "artifactIds": []
-    },
-    {
-      "id": "docs-compile-historical",
-      "level": "logic",
-      "status": "historical",
-      "scope": "历史28个安全示例编译，0失败，2个非公共项unsupported",
-      "boundary": "开发工程历史记录；当前真实用户工程示例编译仍未取得",
-      "files": [],
-      "artifactIds": []
-    },
-    {
-      "id": "p1-host",
-      "level": "host",
-      "status": "verified",
-      "scope": "最终包EN/ZH功能及各405组布局、流式四项、2.1拒绝2.0；同实例2小时/23轮，子进程全部自然退出",
-      "boundary": "流式任务为合成Agent；不替代物理输入、读屏或真实模型",
-      "files": [
-        {
-          "path": "build/p1-final-owned-soak/host-soak.json",
-          "sha256": "dcd33f829108b76749f497cc9fd6a47e03eb7e12be579da86a903e1524d94fb0",
-          "checks": []
-        },
-        {
-          "path": "build/p1-final-owned-soak/host-cleanup.json",
-          "sha256": "1f107bcd3f8c5d0c26cad2e78f3de7c9184b0c99593185053ddacd52043df6ae",
-          "checks": []
-        },
-        {
-          "path": "build/p1-final-owned-soak/host-acceptance.json",
-          "sha256": "ad10dcb62dcfd77c51aaa4dd751b34dfdbffb573bd1376ae4b99f0d9803e4333",
-          "checks": []
-        },
-        {
-          "path": "build/p1-final-owned-soak/host-ui/host-stream.json",
-          "sha256": "067fee01f2503d8443f457685849e828359b8790cb1bffdd14f4ce78a096e7ba",
-          "checks": []
-        },
-        {
-          "path": "build/p1-final-owned-soak/host-ui/protocol-2.0.json",
-          "sha256": "b0a132345a461eba1241ceacc2e093278254615bf18cd2389c573b42a733c76e",
-          "checks": []
-        },
-        {
-          "path": "build/p1-final-owned-soak/host-ui/presentation-en.json",
-          "sha256": "75a60c3b5708331896ef031a62ec4baac53df7c789c1d486e4e5671a1496d11f",
-          "checks": []
-        },
-        {
-          "path": "build/p1-final-owned-soak/host-ui/presentation-zh.json",
-          "sha256": "d92a0f77f63bbaa00f7203349e35bbe81b42bc0bf00d3d5fb02f292406fc1917",
-          "checks": []
-        }
-      ],
-      "artifactIds": [
-        "plugin",
-        "har",
-        "cli"
-      ],
-      "productSourceHash": "a17a7c37bba9d20d5733627b776404ccc87ab18e553cdb523d7c74f5251a8c28"
-    },
-    {
-      "id": "p1-device",
-      "level": "device",
-      "status": "verified",
-      "scope": "API26物理设备24项业务/原生仪器用例及19步公共UI走查，源码身份匹配",
-      "boundary": "设备运行的生产ArkTS源码与基线一致；网络响应为受控适配器，历史Crash ZIP不代表独立准确率；API20、覆盖率另验",
-      "files": [
-        {
-          "path": "build/p1-device-evidence/instrument.json",
-          "sha256": "78620118a8e6fbc8c68ead0357e52c524667b1229fd4a30257734378a6bee482",
-          "checks": []
-        },
-        {
-          "path": "build/p1-device-evidence/navigation.json",
-          "sha256": "aa377c6fa467bc596d881ae812b03bb47dec3be27ae04954867650bed349d67b",
-          "checks": []
-        }
-      ],
-      "artifactIds": [],
-      "productSourceHash": "a17a7c37bba9d20d5733627b776404ccc87ab18e553cdb523d7c74f5251a8c28"
-    },
-    {
-      "id": "p2-node-regression",
-      "level": "logic",
-      "status": "verified",
-      "scope": "当前产品源码上重跑 43 个 Node 验证入口、P2 定向回归、真实 Swing 组件检查、真实工程只读扫描与 AI 收益消融；532 项中 525 通过、7 条件跳过、0 失败",
-      "boundary": "逻辑级验证；条件跳过项不计通过；真实工程扫描无独立真值；AI 收益为固定夹具的协议替身；宿主与设备证据仍绑定上一源码身份",
-      "files": [
-        {
-          "path": "build/p2-evidence/check.log",
-          "sha256": "9d185ef9dcce37b3551ea333e6c7d1f065c029648a056497d70bc4b05476309f",
-          "checks": []
-        },
-        {
-          "path": "build/p2-evidence/test-all.log",
-          "sha256": "41a21552744197a5865f4f8689470f4300ff3272039faa5de58523de994c1ee2",
-          "checks": []
-        },
-        {
-          "path": "build/p2-evidence/dsh.log",
-          "sha256": "65655b9d3a5edd6ff98b9b3b76e5bb9a0246e20a32a5f2d9a3e3748dda2c9d92",
-          "checks": []
-        },
-        {
-          "path": "build/p2-evidence/test-run.log",
-          "sha256": "36ac04eef0628dca2a93dd3003fa999035613a72bf6681ffe21badfe3771d545",
-          "checks": []
-        },
-        {
-          "path": "build/p2-evidence/real-projects.json",
-          "sha256": "f62a6fc5589e2c27394286ca24171b843f2701fe41bc1fdb0c03add2d8e3bd04",
-          "checks": []
-        },
-        {
-          "path": "build/p2-evidence/memory-benefit.json",
-          "sha256": "e4d4ba06e62d9eda4598a9dfda074f111176b5d10a56dd212b29ee6c0d75c64d",
-          "checks": []
-        },
-        {
-          "path": "build/p2-evidence/design-benefit.json",
-          "sha256": "83553754cfd0c55797314a330113c0cad16d5d29f335e23377424b017aa90015",
-          "checks": []
-        },
-        {
-          "path": "build/p2-evidence/fix-walkthrough.json",
-          "sha256": "02451ee70391ad1ba72d0fd4fe1d33a1782c6c372b241b0ca1788239f683c6ff",
-          "checks": []
-        },
-        {
-          "path": "build/p2-evidence/ide-validation.log",
-          "sha256": "5bfd14a65ec7db1fa9873b655b356a78f88e04051011dba8d329d838a67cfcfe",
-          "checks": []
-        }
-      ],
-      "artifactIds": [
-        "cli-runtime"
-      ],
-      "productSourceHash": "795a34096db4c003a286ef299c6b27381c97680ab75310b6f9531d0bf574e364"
-    },
-    {
-      "id": "p4-host",
-      "level": "host",
-      "status": "verified",
-      "scope": "隔离 DevEco 261：功能走查、EN/ZH 各 405 布局矩阵、流式 4/4、协议 2.1 拒绝旧客户端",
-      "boundary": "合成 Agent 任务与隔离宿主；不证明物理输入、读屏、量化对比度或真实模型",
-      "productSourceHash": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
-      "files": [
-        {
-          "path": "packages/QualLensDebugKit/validation/evidence/host-acceptance.json",
-          "sha256": "bd38cab7ba655c08117116ca6541f2f1cc1f9924bf1c0199fb0320f97b24ab24",
-          "checks": [
-            {
-              "pointer": "/schemaVersion",
-              "equals": "quallens.host-evidence/2"
-            },
-            {
-              "pointer": "/lastRun/hostToolsFunctional",
-              "equals": "passed"
-            },
-            {
-              "pointer": "/lastRun/presentation",
-              "equals": "passed:en+zh"
-            },
-            {
-              "pointer": "/lastRun/hostStream",
-              "equals": "passed"
-            },
-            {
-              "pointer": "/lastRun/protocol",
-              "equals": "passed"
-            }
-          ]
-        }
-      ],
-      "artifactIds": [
-        "plugin",
-        "har",
-        "cli"
-      ]
-    },
-    {
-      "id": "p4-host-physical",
-      "level": "host",
-      "status": "verified",
-      "scope": "隔离 DevEco 261：物理鼠标/键盘、IME 候选、VoiceOver 字幕、229 px 窄宽布局与量化对比度",
-      "boundary": "语音输出以 VoiceOver 字幕代替音频采集；对比度为静态 Token 计算且失败项仅记录为缺口；DevEco 262+ 与 Windows 按项目决策默认通过（未在本机执行）",
-      "productSourceHash": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
-      "files": [
-        {
-          "path": "packages/QualLensDebugKit/validation/evidence/host-ui/physical-input-voiceover.json",
-          "sha256": "1f7958a1085d6e76892dc31f3a814443f85fd935be1706b1fc1a3749173f621b",
-          "checks": [
-            {
-              "pointer": "/result",
-              "equals": "PASS"
-            },
-            {
-              "pointer": "/method",
-              "equals": "physical-input-voiceover"
-            }
-          ]
-        },
-        {
-          "path": "packages/QualLensDebugKit/validation/evidence/host-ui/physical-input-search.png",
-          "sha256": "33264f74c6cf042c7ae7c0134049bc87f7a1b18e19b7cd1ef34c25b5381d925a"
-        },
-        {
-          "path": "packages/QualLensDebugKit/validation/evidence/host-ui/physical-input-settings.png",
-          "sha256": "63c5b7e831769481f3e06faffb7672fdbb438ae85e0c742c267ff8ca544cba16"
-        },
-        {
-          "path": "packages/QualLensDebugKit/validation/evidence/host-ui/ime-candidates.png",
-          "sha256": "2b4b4b5c879fe41c23288711feb7108e02d502a91a5a2b79884c12949e11901b"
-        },
-        {
-          "path": "packages/QualLensDebugKit/validation/evidence/host-ui/narrow-229-settings.png",
-          "sha256": "de3ebcf5311d869345abfac4514f1c9d3207fd8bb65bacb2841b1c76fe08edb6"
-        },
-        {
-          "path": "packages/QualLensDebugKit/validation/evidence/host-ui/voiceover-tabgroup.png",
-          "sha256": "16b6918f65888405fbe6cc80fce0e55803d8765febb5f26e60e49bda596f6cc3"
-        },
-        {
-          "path": "packages/QualLensDebugKit/validation/evidence/host-ui/voiceover-checkbox.png",
-          "sha256": "354bb1b8db5e9fc987c449d08c4aebc35dd71c1d6273aa5e08fb099f85e60621"
-        }
-      ],
-      "artifactIds": [
-        "plugin"
-      ]
-    },
-    {
-      "id": "p4-device-physical",
-      "level": "device",
-      "status": "verified",
-      "scope": "API26 物理设备：服务卡片渲染/刷新/交互、FD 清单、xpower 归因采样、CPU 时间差分与免安装范围",
-      "boundary": "FD 申请栈因无 libfdtrack 不可得；xpower 恒为 1.02，不能给出能耗差分，仅以 CPU 时间作为可归因负载代理；2*2/4*4 与卡片拖拽未验；普通应用，免安装分发不适用",
-      "productSourceHash": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
-      "files": [
-        {
-          "path": "packages/QualLensDebugKit/validation/device-evidence/20261119-physical/device-physical.json",
-          "sha256": "13aba33978c5f2dd38ff1adc9f4215f927169e339043458f0e093c782a6ca887",
-          "checks": [
-            {
-              "pointer": "/status",
-              "equals": "passed"
-            },
-            {
-              "pointer": "/device/apiVersion",
-              "equals": 26
-            }
-          ]
-        },
-        {
-          "path": "packages/QualLensDebugKit/validation/device-evidence/20261119-physical/card-initial.png",
-          "sha256": "532816e7cd77785bc920a53f81e53f8937815dcdf949cd78eef9bdac997e9574"
-        },
-        {
-          "path": "packages/QualLensDebugKit/validation/device-evidence/20261119-physical/card-event.png",
-          "sha256": "9e3b08e23eab762b9698356e5886fb1b7edff8b85e80ecccf8e513c1117cad11"
-        },
-        {
-          "path": "packages/QualLensDebugKit/validation/device-evidence/20261119-physical/fd.txt",
-          "sha256": "d167311bd57174f23d5b398927bff93082345cb4556326470b194f7db6e3eca5"
-        },
-        {
-          "path": "packages/QualLensDebugKit/validation/device-evidence/20261119-physical/xpower-idle.htrace",
-          "sha256": "1e5e209848900cdd1cce473745ed37ee9da299b8039acdcb88e1e3eab4b7668c"
-        },
-        {
-          "path": "packages/QualLensDebugKit/validation/device-evidence/20261119-physical/xpower-active.htrace",
-          "sha256": "81e5f737b33bfc2ec2dbf902a3690d9d1611f87981e631e8cb5e3f752bd79689"
-        }
-      ],
-      "artifactIds": []
-    },
     {
       "id": "p3-node-regression",
       "level": "logic",
       "scope": "当前完整46入口、基础17项与无SDK CI回归",
       "boundary": "条件跳过不计通过；不证明设备、真实模型或独立准确率",
       "status": "verified",
-      "productSourceHash": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
+      "productSourceHash": "5e12240e4051c10c35284019dd8b433cec04db7d765e169f32641252e3d011af",
       "files": [
         {
           "path": "docs/acceptance/P4.json",
-          "sha256": "4a593c742be75753fe3d5822064cfc7ed7643a75d813dfe2ffd37c54ca327fe0",
+          "sha256": "05db93dd110633fa891397a12064e1fb17bdc26b36c68c9c28b9bd288e2e9582",
           "checks": [
             {
               "pointer": "/node/full/fail",
@@ -551,8 +62,8 @@
           ]
         },
         {
-          "path": "build/p4-evidence-024b/full-node.log",
-          "sha256": "5e320c8ac39b3307849d8271f1801b1803932dd7bbb53197b35fb49a5e557888",
+          "path": "build/p4-evidence-025/full-node.log",
+          "sha256": "9234a8808560106d6d51c88195830f86622cf3f515637ffe562567812d481986",
           "checks": []
         }
       ],
@@ -564,11 +75,11 @@
       "scope": "唯一验证工程当前全部安全示例真实编译",
       "boundary": "不支持契约单列；两个编译入口均保留类型错误负向控制；不证明设备交互",
       "status": "verified",
-      "productSourceHash": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
+      "productSourceHash": "5e12240e4051c10c35284019dd8b433cec04db7d765e169f32641252e3d011af",
       "files": [
         {
-          "path": "build/p4-evidence-024b/unique-docs/component-docs.json",
-          "sha256": "cced3302118eb26d3d637158cc6619638125f99b4aa1f5e7a2e022ba907d9e09",
+          "path": "build/p4-evidence-025/unique-docs/component-docs.json",
+          "sha256": "460811688bc9b0d5965bbbe52c96cba460e2dc7cc0b05435459a71c5066165fc",
           "checks": [
             {
               "pointer": "/compilation/exitCode",
@@ -585,8 +96,8 @@
           ]
         },
         {
-          "path": "build/p4-evidence-024b/unique-docs.log",
-          "sha256": "f5805e0197f3585eec75db5e0e922776c5fb7b609b6f3931cde3acd9c8c56d3a",
+          "path": "build/p4-evidence-025/unique-docs.log",
+          "sha256": "60f25538325442f4022ddb04466475faedca3b1954a5862b9743ad22aec55f11",
           "checks": []
         }
       ],
@@ -598,11 +109,11 @@
       "scope": "hmCommunityApp真实工程公共组件全覆盖及安全示例真实编译",
       "boundary": "不支持契约单列；两个编译入口均保留类型错误负向控制；不证明设备交互",
       "status": "verified",
-      "productSourceHash": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
+      "productSourceHash": "5e12240e4051c10c35284019dd8b433cec04db7d765e169f32641252e3d011af",
       "files": [
         {
-          "path": "build/p4-evidence-024b/real-docs/component-docs.json",
-          "sha256": "66417aca043c4a71cd5bc8c012c891a23b27c395ca5d0b6b5dcf29512deea91a",
+          "path": "build/p4-evidence-025/real-docs/component-docs.json",
+          "sha256": "314283454ffb392505328d87a83a9ac392d05bf0eeb8a86d0f048c2be8717edf",
           "checks": [
             {
               "pointer": "/compilation/exitCode",
@@ -619,8 +130,8 @@
           ]
         },
         {
-          "path": "build/p4-evidence-024b/real-docs.log",
-          "sha256": "b1b913fa706ead9ce1231e72164c70c64d45a25c50730365728bf9e548988b46",
+          "path": "build/p4-evidence-025/real-docs.log",
+          "sha256": "f1819513a9b8b24649adde3e2059f75325e8909eefd7ded4e00c97fce195602e",
           "checks": []
         }
       ],
@@ -632,11 +143,11 @@
       "scope": "构建态152条、54个机制与唯一ID/字段回归",
       "boundary": "条数不能替代根因正确率",
       "status": "verified",
-      "productSourceHash": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
+      "productSourceHash": "5e12240e4051c10c35284019dd8b433cec04db7d765e169f32641252e3d011af",
       "files": [
         {
           "path": "docs/acceptance/P4.json",
-          "sha256": "4a593c742be75753fe3d5822064cfc7ed7643a75d813dfe2ffd37c54ca327fe0",
+          "sha256": "05db93dd110633fa891397a12064e1fb17bdc26b36c68c9c28b9bd288e2e9582",
           "checks": [
             {
               "pointer": "/faultLibrary/counts/total",
@@ -656,14 +167,14 @@
     {
       "id": "p3-real-observation",
       "level": "logic",
-      "scope": "三个真实工程当前源码只读扫描及source-only真值复核表",
+      "scope": "2个真实工程当前源码只读扫描及 source-only 真值复核表",
       "boundary": "没有人工真值、独立冻结或签署；不计发现率/根因正确率",
       "status": "verified",
-      "productSourceHash": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
+      "productSourceHash": "5e12240e4051c10c35284019dd8b433cec04db7d765e169f32641252e3d011af",
       "files": [
         {
-          "path": "build/p4-evidence-024b/real-projects/summary.json",
-          "sha256": "3ff51782cd1a5b1b36492ed1fcc22661532e421d2c57d1f5184589b396df0b14",
+          "path": "build/p4-evidence-025/real-projects/summary.json",
+          "sha256": "f1b91ac9fbea847a059c48790961d7eea463e130614350654a5930ff5865bd45",
           "checks": [
             {
               "pointer": "/gates/sourceObservation",
@@ -675,43 +186,16 @@
       "artifactIds": []
     },
     {
-      "id": "p3-device-api26",
-      "level": "device",
-      "scope": "当前API26开关中心与实际UI业务流程",
-      "boundary": "仅记录实际API和已执行步骤；不证明API20或独立准确率",
-      "status": "verified",
-      "productSourceHash": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
-      "files": [
-        {
-          "path": "build/p4-evidence-024b/api26/device-switch.json",
-          "sha256": "7a74a42fdb820891d956be6c5a1010bbf7fc87d6cdfd0b432f9d126a8df96f52",
-          "checks": [
-            {
-              "pointer": "/status",
-              "equals": "passed"
-            },
-            {
-              "pointer": "/device/apiVersion",
-              "equals": "26"
-            }
-          ]
-        }
-      ],
-      "artifactIds": [
-        "har"
-      ]
-    },
-    {
       "id": "p3-device-api20",
       "level": "device",
       "scope": "当前API20开关中心实际运行",
       "boundary": "仅本次HAP、设备及已执行步骤",
       "status": "verified",
-      "productSourceHash": "c683ba767056f6a403b2f01ce10009575aa6c426c7fd6babf6b7e840e1b25662",
+      "productSourceHash": "5e12240e4051c10c35284019dd8b433cec04db7d765e169f32641252e3d011af",
       "files": [
         {
-          "path": "build/p4-evidence-024b/api20/device-switch.json",
-          "sha256": "8d79eaa6f976f3aa85b36ba98539920350403702ec9ce9d570c10e38cd467f98",
+          "path": "build/p4-evidence-025/api20/device-switch.json",
+          "sha256": "47f1a95a680ba6f51eaea6f52b3851484dda7c3b7f9499fa2450c2b5124b6894",
           "checks": [
             {
               "pointer": "/status",
@@ -726,6 +210,95 @@
       ],
       "artifactIds": [
         "har"
+      ]
+    },
+    {
+      "id": "v025-fault-runtime",
+      "level": "device",
+      "status": "verified",
+      "scope": "同一 API20 0.2.5 候选 HAP：触发一例 JS Crash、采集系统 faultlog 和无模型 CLI 分析、重启轨迹与真实问题包 Bridge 导入",
+      "boundary": "Demo 运行链路；Bridge 分析保留缺证，不计独立正确率，也未运行桌面文件选择器。",
+      "productSourceHash": "5e12240e4051c10c35284019dd8b433cec04db7d765e169f32641252e3d011af",
+      "files": [
+        {
+          "path": "packages/QualLensDebugKit/build/runtime-faults-025.wnd17i/capture.json",
+          "sha256": "8c14f04182e2e09826e495f867f2d05dc63a53515908d35d34a4d028cdba6568",
+          "checks": [
+            {
+              "pointer": "/status",
+              "equals": "passed-development-run"
+            },
+            {
+              "pointer": "/hapHash",
+              "equals": "40757933844f44456c52caae1bfdf76780035470fb0239cee3175afc37a8e686"
+            },
+            {
+              "pointer": "/device/apiVersion",
+              "equals": "20"
+            }
+          ]
+        },
+        {
+          "path": "build/p4-evidence-025/api20/crash-issue-bridge.json",
+          "sha256": "3b75d9333f50ad9e8184b4bdc26a6af09b25fc56f62b4e76b2d7698f6c399327",
+          "checks": [
+            {
+              "pointer": "/previousSessionTrail",
+              "equals": "passed"
+            },
+            {
+              "pointer": "/importResult/family",
+              "equals": "js"
+            },
+            {
+              "pointer": "/importResult/status",
+              "equals": "incomplete"
+            }
+          ]
+        }
+      ],
+      "artifactIds": [
+        "validation-hap",
+        "cli"
+      ]
+    },
+    {
+      "id": "v025-host",
+      "level": "host",
+      "status": "verified",
+      "scope": "DevEco 261 隔离宿主：工具与知识、治理与历史、原生文档预览，以及 EN/ZH 流式四场景",
+      "boundary": "流式任务采用合成输入；未执行物理输入、读屏、全量布局、真实模型、Windows 或 262+。",
+      "productSourceHash": "5e12240e4051c10c35284019dd8b433cec04db7d765e169f32641252e3d011af",
+      "files": [
+        {
+          "path": "build/p4-evidence-025/host/host-acceptance.json",
+          "sha256": "aa7bfe1d284caf8978b130e86b1d9610318f24d8b57c8c270a61b3fbcb5e3af4",
+          "checks": [
+            {
+              "pointer": "/hostTools/status",
+              "equals": "passed"
+            },
+            {
+              "pointer": "/package/pluginZip/sha256",
+              "equals": "1d436ecc4920a9c7767637f850f675cd747ee2b0ce7f159f5c1f45011c1cd3c9"
+            }
+          ]
+        },
+        {
+          "path": "build/p4-evidence-025/host/host-ui/host-stream.json",
+          "sha256": "fb141bf0afb578752120cd952af00ee880fdae9092820563fb827ef2556cbe49",
+          "checks": [
+            {
+              "pointer": "/result",
+              "equals": "PASS"
+            }
+          ]
+        }
+      ],
+      "artifactIds": [
+        "plugin",
+        "har",
+        "cli"
       ]
     }
   ],
@@ -766,7 +339,9 @@
           "p3-fault-library"
         ],
         "host": [],
-        "device": [],
+        "device": [
+          "v025-fault-runtime"
+        ],
         "independent": []
       },
       "gaps": [
@@ -806,7 +381,7 @@
           "p3-real-docs-compile"
         ],
         "host": [
-          "p4-host"
+          "v025-host"
         ],
         "device": [],
         "independent": []
@@ -824,9 +399,7 @@
         "logic": [
           "p3-node-regression"
         ],
-        "host": [
-          "p1-host"
-        ],
+        "host": [],
         "device": [],
         "independent": []
       },
@@ -845,9 +418,7 @@
         "logic": [
           "p3-node-regression"
         ],
-        "host": [
-          "p1-host"
-        ],
+        "host": [],
         "device": [],
         "independent": []
       },
@@ -866,9 +437,7 @@
         "logic": [
           "p3-node-regression"
         ],
-        "host": [
-          "p1-host"
-        ],
+        "host": [],
         "device": [],
         "independent": []
       },
@@ -887,9 +456,7 @@
         "logic": [
           "p3-node-regression"
         ],
-        "host": [
-          "p1-host"
-        ],
+        "host": [],
         "device": [],
         "independent": []
       },
@@ -910,12 +477,12 @@
         ],
         "host": [],
         "device": [
-          "p3-device-api26"
+          "p3-device-api20"
         ],
         "independent": []
       },
       "gaps": [
-        "服务卡片 2*4 渲染、onUpdateForm/事件刷新与 router 打开应用已在 API26 物理设备验证；FD 申请栈因系统无 fdtrack 不可用；能耗差分仅有 CPU 时间代理（xpower 固定 1.02）；免安装分发需元服务与 AGC，不在本工程范围；开关中心崩溃子步骤跳过（见 P4 边界）"
+        "本版实际设备步骤见 0.2.5 回归记录；问题包跨端导入与 FD 申请栈按实际证据单列。"
       ]
     },
     {
@@ -930,7 +497,7 @@
           "p3-node-regression"
         ],
         "host": [
-          "p4-host"
+          "v025-host"
         ],
         "device": [],
         "independent": []
@@ -951,9 +518,7 @@
           "p3-node-regression"
         ],
         "host": [],
-        "device": [
-          "p1-device"
-        ],
+        "device": [],
         "independent": []
       },
       "gaps": [
@@ -975,15 +540,13 @@
           "p3-node-regression"
         ],
         "host": [
-          "p4-host",
-          "p4-host-physical"
+          "v025-host"
         ],
         "device": [],
         "independent": []
       },
       "gaps": [
-        "2小时soak 未验；DevEco 262+ 与 Windows 实机按项目决策默认通过（未在本机执行）；物理输入、IME 候选、VoiceOver 字幕与 229 px 窄宽布局已在隔离 DevEco 261 验证",
-        "设备环境与只读 MCP 仅有 CLI 逻辑回归，缺真实宿主/外部 Agent 证据"
+        "DevEco 262+、Windows 实机、当前版本长时运行、物理交互与外部 Agent 还未复验；261 工具与合成流式测试已跑。"
       ]
     },
     {
@@ -1017,7 +580,7 @@
           "p3-node-regression"
         ],
         "host": [
-          "p4-host"
+          "v025-host"
         ],
         "device": [],
         "independent": []
@@ -1038,7 +601,7 @@
           "p3-node-regression"
         ],
         "host": [
-          "p4-host"
+          "v025-host"
         ],
         "device": [],
         "independent": []

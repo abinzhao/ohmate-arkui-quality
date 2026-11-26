@@ -154,7 +154,8 @@ try {
   if (!appPid()) launch();
   await waitDemo(60000); enableDebug();
   await openPanel(); module('timeline');
-  await waitText('系统 Crash', 8000);
+  tapNode(await waitText('系统 Crash', 8000));
+  await waitText('系统 Crash ·', 8000);
   const cards = read().filter(n => typeof n.id === 'string' && n.id.startsWith('quallens.crash.'));
   assert.ok(cards.length, 'The fresh crash must be listed');
   const latest = cards.sort((a, b) =>

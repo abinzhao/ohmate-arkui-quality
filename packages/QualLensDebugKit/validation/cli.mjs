@@ -13,6 +13,7 @@ import { once } from 'node:events';
 import { ConfigStore, defaultConfig, ProjectRuntime } from '../../agent-runtime/src/index.ts';
 import { parseArguments } from '../../cli/src/arguments.ts';
 import { KnowledgeIndex } from '../../core/src/index.ts';
+import { archiveScan } from '../../core/src/report-archive.ts';
 import { contentHash, EventCursor, validateRuntimeMessage } from '../../contracts/src/index.ts';
 const { build } = createRequire(path.resolve('package.json'))('esbuild');
 const source = path.resolve('packages/cli/src/main.ts');
@@ -751,6 +752,35 @@ async function trendArchive(root, runId, findings, time) {
     contentHash: contentHash(JSON.stringify(report)), report }));
   await fs.utimes(file, time, time);
 }
+
+test('report compare reads shared archives and explains when a scan has no matching baseline', async () => {
+  const env = await environment();
+  try {
+    const root = env.root;
+    const run = (runId, second, product, findings = []) => ({
+      schemaVersion: '1.1', runId, taskType: 'scan', producer: 'core@test', projectId: contentHash(root),
+      scope: ['entry/Index.ets'], inputHash: 'a'.repeat(64), status: 'completed',
+      startedAt: '2026-01-01T00:00:00Z', finishedAt: `2026-01-01T00:00:0${second}Z`,
+      findings, evidence: [], errors: [], missing: [], data: { scanScope: 'project' },
+      environment: { coreVersion: packageVersion, rulesVersion: '1.0.0', targetApi: 20,
+        sdkDeclarationsHash: 'sdk', contextHash: 'config', product }
+    });
+    const finding = (id, ruleId) => ({ id, ruleId, file: 'entry/Index.ets',
+      range: { start: 1, end: 2 }, severity: 'high', message: ruleId, evidence: [] });
+    await archiveScan(root, run('previous', 1, 'default', [finding('old', 'R1'), finding('kept', 'R2')]));
+    await archiveScan(root, run('current', 2, 'default', [finding('same', 'R2'), finding('new', 'R3')]));
+    await archiveScan(root, run('other-product', 3, 'another'));
+    const result = await env.command(['report', 'compare', 'current', '--project', root]);
+    assert.equal(result.code, 0, JSON.stringify(result.value));
+    assert.deepEqual(result.value.data, {
+      runId: 'current', available: true, ids: ['new'], fresh: 1, open: 1, absent: 1, previous: 'previous'
+    });
+    const mismatch = await env.command(['report', 'compare', 'other-product', '--project', root]);
+    assert.equal(mismatch.code, 2, JSON.stringify(mismatch.value));
+    assert.equal(mismatch.value.data.available, false);
+    assert.match(mismatch.value.data.reason, /范围.*规则.*SDK/);
+  } finally { await env.close(); }
+});
 
 test('report trend aggregates archived runs read-only and never claims a real fix', async () => {
   const env = await environment();
