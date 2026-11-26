@@ -73,6 +73,67 @@ test('parameterFile and @param local dependency are resolved without scanning ex
   assert.equal(scope.unresolvedDependencies.length, 0);
 });
 
+test('project scan binds a local Native declaration package without selecting it as a module', async () => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-native-declaration-'));
+  try {
+    const root = path.join(temp, 'project');
+    const source = 'entry/src/main/ets/Index.ets';
+    const dir = 'entry/src/main/cpp/types/libdemo';
+    const types = `${dir}/index.d.ts`;
+    const put = async (file, text) => {
+      const target = path.join(root, file);
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.writeFile(target, typeof text === 'string' ? text : JSON.stringify(text));
+    };
+    await put('build-profile.json5', { app: { products: [{ name: 'default', targetSdkVersion: '26.0.0',
+      compatibleSdkVersion: '6.0.0(20)' }] }, modules: [{ name: 'entry', srcPath: './entry' }] });
+    await put('oh-package.json5', { name: 'demo', version: '1.0.0' });
+    await put('hvigorfile.ts', 'export default {};');
+    await put('AppScope/app.json5', { app: { bundleName: 'io.quallens.nativefixture' } });
+    await put('entry/src/main/module.json5', { module: { name: 'entry', type: 'entry' } });
+    await put('entry/oh-package.json5', { name: 'entry', version: '1.0.0',
+      dependencies: { 'libdemo.so': 'file:./src/main/cpp/types/libdemo' } });
+    await put(`${dir}/oh-package.json5`, { name: 'libdemo.so', version: '1.0.0', types: './index.d.ts' });
+    await put(types, 'export declare function value(): number;');
+    const text = 'export function current(): number { return 1; }';
+    await put(source, text);
+    const run = () => core.executeTask('scan', { projectRoot: root, product: 'default', scanScope: 'project',
+      cacheDirectory: path.join(root, '.quallens/scan-cache'),
+      files: [{ file: source, text, revision: 'fixture', contentHash: contentHash(text) }] });
+
+    const first = await run();
+    assert.deepEqual(first.data.moduleScope.unresolvedDependencies, []);
+    assert.deepEqual(first.data.moduleScope.selectedModules.map(module => module.path), ['entry']);
+    assert.deepEqual(first.data.moduleScope.sourceRoots, ['entry/src/main/ets']);
+    assert.ok(!first.missing.some(item => item.includes('libdemo.so')));
+    assert.ok(first.evidence.some(item => item.source === types && item.result === 'read'));
+    assert.ok(first.evidence.some(item => item.source === `${dir}/oh-package.json5` && item.result === 'read'));
+
+    await put(types, 'export declare function value(): string;');
+    const changed = await run();
+    assert.notEqual(changed.environment.moduleScopeHash, first.environment.moduleScopeHash);
+    assert.notEqual(changed.inputHash, first.inputHash);
+
+    await fs.unlink(path.join(root, types));
+    const unavailable = async () => {
+      const result = await run();
+      assert.equal(result.status, 'incomplete');
+      assert.ok(result.missing.some(item => item.includes('libdemo.so')));
+      assert.ok(!result.evidence.some(item => item.source === types));
+    };
+    await unavailable();
+
+    const outside = path.join(temp, 'outside.d.ts');
+    await fs.writeFile(outside, 'export declare const outside: string;');
+    await fs.symlink(outside, path.join(root, types), 'file');
+    await unavailable();
+    await fs.unlink(path.join(root, types));
+    await put(`${dir}/oh-package.json5`, { name: 'libdemo.so', version: '1.0.0', types: '../index.d.ts' });
+    await put('entry/src/main/cpp/types/index.d.ts', 'export declare const outsidePackage: string;');
+    await unavailable();
+  } finally { await fs.rm(temp, { recursive: true, force: true }); }
+});
+
 test('project scan reads only selected module resources and does not report fixture resources missing', async () => {
   const scope = await core.resolveQualityScope(projectRoot, { product: 'default', mode: 'product' });
   const file = 'entry/src/main/ets/pages/Index.ets';

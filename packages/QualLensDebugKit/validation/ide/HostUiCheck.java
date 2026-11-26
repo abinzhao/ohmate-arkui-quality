@@ -380,7 +380,7 @@ public class HostUiCheck {
         click("quallens.new-task"); click("quallens.home-fault");
         Path log = output.resolve("imported-jscrash.log");
         Files.writeString(log, "Reason: TypeError\nError message: Cannot read property name of undefined\nStacktrace:\n at render (page.ets:12:1)\n");
-        click("quallens.fault-import");
+        modalClick("quallens.fault-import");
         await("crash file chooser", () -> dialog(JFileChooser.class) != null);
         ui(() -> { var chooser = dialog(JFileChooser.class); chooser.setSelectedFile(log.toFile()); chooser.approveSelection(); return null; });
         await("crash import selected", () -> named(root, "quallens.fault-start").isEnabled());
@@ -400,15 +400,84 @@ public class HostUiCheck {
         snapshot("crash-evidence");
         passed.add("crash-import-mechanism-association-separation");
     }
-    private static void verify(String projectPath) throws Exception {
+    private static void verifyIssueImport(Path archive) throws Exception {
+        check(Files.isRegularFile(archive) && archive.toString().endsWith(".zip"), "an exported issue ZIP is required");
+        check(Files.size(archive) <= 16L * 1024 * 1024, "issue ZIP exceeds the import limit");
+        byte[] original = Files.readAllBytes(archive);
+        // The existing project can restore a previous task instead of showing Home.
+        ui(() -> {
+            var controller = field(root, "controller");
+            controller.getClass().getMethod("openFaultForm").invoke(controller);
+            return null;
+        });
+        Object before = ui(HostUiCheck::newest);
+        modalClick("quallens.fault-import");
+        await("cancelable issue file chooser", () -> dialog(JFileChooser.class) != null);
+        ui(() -> { dialog(JFileChooser.class).cancelSelection(); return null; });
+        await("cancel closes chooser", () -> dialog(JFileChooser.class) == null);
+        check(ui(HostUiCheck::newest) == before, "cancel must not create a task");
+        passed.add("desktop-issue-chooser-cancel");
+
+        modalClick("quallens.fault-import");
+        await("issue file chooser", () -> dialog(JFileChooser.class) != null);
+        ui(() -> {
+            var chooser = dialog(JFileChooser.class);
+            chooser.setSelectedFile(archive.toFile()); chooser.approveSelection();
+            return null;
+        });
+        await("issue ZIP selected", () -> named(root, "quallens.fault-start").isEnabled());
+        Object task = startTask("quallens.fault-start");
+        terminal(task, "incomplete");
+        var report = result(task);
+        check(report != null && !report.getAsJsonArray("missing").isEmpty(), "missing evidence must remain visible in the report");
+        var data = report.getAsJsonObject("data");
+        var issue = data.getAsJsonObject("issue");
+        var facts = data.getAsJsonObject("facts");
+        check(issue != null && issue.getAsJsonArray("attachments").size() > 0, "archive attachments not projected");
+        check(facts.getAsJsonArray("frames").size() > 0 && facts.getAsJsonArray("timeline").size() > 0,
+            "the actual fault stack and persisted timeline were not projected");
+        await("full fault report action ready", () -> {
+            var action = named(root, "quallens.fault-full-report");
+            return action != null && action.isShowing() && action.isEnabled();
+        });
+        click("quallens.fault-full-report");
+        await("read report action ready", () -> {
+            var action = named(root, "quallens.show-reader");
+            return action != null && action.isShowing() && action.isEnabled();
+        });
+        click("quallens.show-reader");
+        await("rendered issue and timeline in report", () -> {
+            var reader = named(root, "quallens.reader");
+            if (!(reader instanceof JEditorPane pane) || !pane.isShowing()) return false;
+            String text = pane.getText();
+            return text.contains(issue.get("bundle").getAsString()) &&
+                (text.contains("Pre-crash timeline") || text.contains("崩溃前时间线"));
+        });
+        snapshot("desktop-issue-report");
+        check(Arrays.equals(original, Files.readAllBytes(archive)), "source archive was changed");
+        passed.add("desktop-issue-import: frames=" + facts.getAsJsonArray("frames").size() +
+            ", timeline=" + facts.getAsJsonArray("timeline").size() + ", attachments=" + issue.getAsJsonArray("attachments").size() +
+            ", missing=" + report.getAsJsonArray("missing").size());
+    }
+    private static void verify(String projectPath, Path issue) throws Exception {
+        await("isolated HarmonyOS project open", () -> Arrays.stream(ProjectManager.getInstance().getOpenProjects())
+            .anyMatch(p -> projectPath.equals(p.getBasePath())));
         var project = ui(() -> Arrays.stream(ProjectManager.getInstance().getOpenProjects())
             .filter(p -> projectPath.equals(p.getBasePath())).findFirst().orElseThrow());
+        await("project startup activities", () -> project.isInitialized() &&
+            com.intellij.openapi.startup.StartupManager.getInstance(project).postStartupActivityPassed());
+        await("registered QualLens workbench", () -> ToolWindowManager.getInstance(project).getToolWindow("QualLens") != null);
         ui(() -> {
-            var window = ToolWindowManager.getInstance(project).getToolWindow("QualLens");
-            check(window != null, "QualLens tool window not registered");
-            window.show();
-            toolWindow = window;
-            root = window.getContentManager().getContent(0).getComponent();
+            toolWindow = ToolWindowManager.getInstance(project).getToolWindow("QualLens");
+            toolWindow.activate(null, true);
+            return null;
+        });
+        await("QualLens workbench content", () -> toolWindow.getContentManager().getContentCount() > 0);
+        ui(() -> {
+            var contents = toolWindow.getContentManager();
+            var content = contents.getContent(0);
+            contents.setSelectedContent(content, true);
+            root = content.getComponent();
             return null;
         });
         await("workbench visible", () -> root.isShowing());
@@ -421,6 +490,7 @@ public class HostUiCheck {
             return null;
         });
         passed.add("real-tool-window");
+        if (issue != null) { verifyIssueImport(issue); return; }
         snapshot("home");
         ui(() -> {
             var command = (JTextArea) named(root, "quallens.command");
@@ -490,8 +560,9 @@ public class HostUiCheck {
                 output = Path.of(args[0]);
                 check(Path.of(PathManager.getConfigPath()).toRealPath().equals(Path.of(args[1]).toRealPath()), "wrong host config");
                 check(!Path.of(PathManager.getConfigPath()).startsWith(Path.of(System.getProperty("user.home"), "Library")), "personal host forbidden");
-                if (args.length > 3) restoreBuildFixture(Path.of(args[2]), Files.readAllBytes(Path.of(args[3])));
-                verify(args[2]);
+                Path issue = args.length > 3 && args[3].startsWith("--issue=") ? Path.of(args[3].substring(8)) : null;
+                if (args.length > 3 && issue == null) restoreBuildFixture(Path.of(args[2]), Files.readAllBytes(Path.of(args[3])));
+                verify(args[2], issue);
                 Files.writeString(output.resolve("result.txt"), "PASS\n" + String.join("\n", passed));
             } catch (Throwable error) {
                 try { Files.writeString(output.resolve("result.txt"), "FAIL\n" + String.join("\n", passed) + "\n" + error); }
@@ -501,7 +572,7 @@ public class HostUiCheck {
         }, "quallens-host-verification").start();
     }
     public static void main(String[] args) throws Exception {
-        check(args.length == 4 || args.length == 5, "PID OUTPUT ISOLATED_CONFIG PROJECT [OWNED_FIXTURE_BACKUP]");
+        check(args.length == 4 || args.length == 5, "PID OUTPUT ISOLATED_CONFIG PROJECT [OWNED_FIXTURE_BACKUP|--issue=ZIP]");
         Path folder = Path.of(args[1]);
         Files.createDirectories(folder);
         check(!Files.exists(folder.resolve("result.txt")), "use a fresh output directory");

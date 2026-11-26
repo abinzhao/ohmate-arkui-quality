@@ -1618,7 +1618,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     /** 文档页导出静态站点、机器清单与 Markdown，三者来自同一份文档报告。 */
     fun exportDocuments(run: JsonObject) = safe { exporter.exportDocuments(run) }
     private fun exportBundle() {
-        val chooser = JFileChooser().apply { selectedFile = java.io.File("quallens-quality-0.2.5.zip") }
+        val chooser = JFileChooser().apply { selectedFile = java.io.File("quallens-quality-0.2.6.zip") }
         if (chooser.showSaveDialog(panel) != JFileChooser.APPROVE_OPTION) return
         val target = chooser.selectedFile.toPath()
         ProgressManager.getInstance().run(object : Task.Backgroundable(project,

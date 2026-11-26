@@ -524,7 +524,7 @@ export struct DebugPanel {
   private overview() {
     Column({ space: 8 }) {
       this.heading('本次调试会话')
-      this.note('QualLens 0.2.5 · 允许调试的非生产构建\n' + this.model.runtime.identity.build)
+      this.note('QualLens 0.2.6 · 允许调试的非生产构建\n' + this.model.runtime.identity.build)
       Flex({ wrap: FlexWrap.Wrap }) {
         this.action('刷新', () => this.model.run(async () => { await this.model.runtime.refreshInfo(); }))
         this.action('复制提单模板', () => this.model.run(async () => {

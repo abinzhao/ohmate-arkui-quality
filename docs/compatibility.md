@@ -27,14 +27,14 @@
 |---|---|---|---|
 | macOS | 支持 | 支持 | 已验证（主要开发环境） |
 | Linux | 支持 | 不适用 | 已验证（CI 运行 Node 回归） |
-| Windows | 支持 | 支持 | 已接入，缺实机证据；详见 [Windows 兼容矩阵](user/windows-compatibility.md) |
+| Windows | 支持 | 支持 | 0.2.6 逻辑查验 62 项通过，缺实机证据；详见 [Windows 兼容矩阵](user/windows-compatibility.md) |
 
 ## HarmonyOS 与设备
 
 | 项目 | 要求 | 状态 |
 |---|---|---|
-| Debug Kit 最低版本 | HarmonyOS 6.0.0（API20） | `compatibleSdkVersion` 保持 API20；本版执行范围见 [0.2.5 回归记录](acceptance/0.2.5.md)，旧模拟器结果不作当前证明 |
-| 推荐验证环境 | API26 SDK、真机或模拟器 | 当前构建与设备结果分开记录，见 [0.2.5 回归记录](acceptance/0.2.5.md) |
+| Debug Kit 最低版本 | HarmonyOS 6.0.0（API20） | `compatibleSdkVersion` 保持 API20；0.2.6 模拟器业务 17 步与单独崩溃取证通过 |
+| 推荐验证环境 | API26 SDK、真机或模拟器 | 0.2.6 编译通过，并在 API26 手机模拟器通过 17 步；见 [回归记录](acceptance/0.2.6.md) |
 | 设备类型 | 手机、平板、2in1（素材模板） | 部分验证；见能力矩阵 |
 | 构建与同步 | HarmonyOS SDK、hvigor、ohpm | 已验证 |
 

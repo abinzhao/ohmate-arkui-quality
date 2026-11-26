@@ -1,6 +1,6 @@
 # QualLens CLI 使用指南
 
-适用于 QualLens 0.2.5。
+适用于 QualLens 0.2.6。
 
 ## 目录
 
@@ -28,7 +28,7 @@
 在发行文件所在目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.2.5.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.2.6.tgz
 quallens --version
 quallens --help
 ```
@@ -137,6 +137,8 @@ quallens ci --project "/path/to/project" --baseline
 ```sh
 quallens ci --project "/path/to/project" --gate high+medium
 ```
+
+用 `--output reports/ci` 指定目录时默认生成 `quallens.junit.xml`；只把 JUnit 发到 stdout 时用 `--output - --report-format junit`，无需再传 `--format`。
 
 默认 `--gate high` 只阻断高严重度发现（违反 ArkTS/容器契约或启动关键配置）。`--gate high+medium` 同时阻断性能与结构类风险；结果中的 `gatePolicy` 记录本次使用的级别。
 

@@ -3,6 +3,7 @@ import JSON5 from 'json5';
 import type { TextSnapshot } from '@quallens/contracts';
 import { QualityAnalysis } from './quality-analysis.js';
 import { QualityReader, relativePath, type QualityLimits, checkCancelled } from './quality-inputs.js';
+import { readNativeDeclarationPackage, type NativeDeclarationPackage } from './module-scope.js';
 
 const localizationSource = 'harmonyos-localization-kit/text/14-localization-resources-and-translatability.md';
 const themeSource = 'harmonyos-arkui-theme/text/03-app-color-mode-and-theme-switching.md';
@@ -17,12 +18,13 @@ export interface QualityForm {
   module: string; ability: string; srcEntry?: string; configFile?: string; config?: TextSnapshot;
 }
 export async function readQualityProject(root: string, limits: QualityLimits, overrides: TextSnapshot[], signal?: AbortSignal,
-  readArchives = true, deferOverrides = false, selectedModules?: string[]) {
+  readArchives = true, deferOverrides = false, selectedModules?: string[], nativeDeclarations: NativeDeclarationPackage[] = []) {
   const reader = new QualityReader(root, limits, overrides, signal);
   const declaredModules: string[] = [];
   const selected = selectedModules ? new Set(selectedModules) : undefined;
   const forms: QualityForm[] = [];
   const archiveOwners = new Map<string, TextSnapshot>();
+  const verifiedNative: NativeDeclarationPackage[] = [];
   if (await reader.init()) {
     for (const file of ['build-profile.json5', 'oh-package.json5', 'hvigorfile.ts', 'AppScope/app.json5']) await reader.read(file, true);
     await reader.read('quallens.config.json5');
@@ -82,6 +84,13 @@ export async function readQualityProject(root: string, limits: QualityLimits, ov
         }
       }
     } catch { reader.missingInput(snapshot.file, '依赖声明无效或本地路径越界', 'Dependency declarations are invalid or local paths escape the project'); }
+    for (const expected of nativeDeclarations) {
+      checkCancelled(signal);
+      const actual = await readNativeDeclarationPackage(reader, expected);
+      if (actual?.manifestHash === expected.manifestHash && actual.declaration === expected.declaration &&
+        actual.declarationHash === expected.declarationHash) verifiedNative.push(actual);
+      else reader.missingInput(expected.manifest, 'Native 声明包无法重验或已变化', 'Native declarations changed or could not be reverified');
+    }
     for (const override of deferOverrides ? [] : overrides) if (!reader.identities.some(file => file.file === override.file))
       reader.missingInput(override.file, '质量快照不在已识别扫描范围内', 'Quality snapshot is outside the identified scan scope');
   }
@@ -103,10 +112,11 @@ export async function readQualityProject(root: string, limits: QualityLimits, ov
       !excluded.some(prefix => text.startsWith(`${prefix}:`) || text.startsWith(`${prefix}/`))));
   }
   reader.identities.sort((a, b) => a.file.localeCompare(b.file));
-  return { reader, modules, archiveOwners, forms, bundleType };
+  return { reader, modules, archiveOwners, forms, bundleType, verifiedNative };
 }
 export function analyzeQualityProject(analysis: QualityAnalysis, reader: QualityReader, modules: string[], limits: QualityLimits,
-  archiveOwners: Map<string, TextSnapshot>, forms: QualityForm[] = [], bundleType?: string) {
+  archiveOwners: Map<string, TextSnapshot>, forms: QualityForm[] = [], bundleType?: string,
+  verifiedNative: NativeDeclarationPackage[] = []) {
   analysis.data.qualityInputs = { files: reader.identities, missing: reader.missing, missingEn: reader.missingEn };
   const files = new Map(reader.files.map(file => [file.file, file]));
   function missing(id: 'dependencies' | 'ohpm-size' | 'localization' | 'color-modes' | 'component-spec',
@@ -163,7 +173,9 @@ export function analyzeQualityProject(analysis: QualityAnalysis, reader: Quality
       'Review version consolidation or root overrides for compatibility. Multiple versions indicate duplication risk, not measured HAP savings.', dependencySource, 0.85);
   }
   const graph = new Map<string, Set<string>>();
-  for (const snapshot of reader.files.filter(file => file.file.endsWith('oh-package.json5'))) {
+  const nativeManifests = new Set(verifiedNative.map(item => item.manifest));
+  const nativeDependencies = new Set(verifiedNative.map(item => JSON.stringify([item.from, item.name, item.declaredSpec])));
+  for (const snapshot of reader.files.filter(file => file.file.endsWith('oh-package.json5') && !nativeManifests.has(file.file))) {
     analysis.checked('dependencies', snapshot.file);
     const manifest = record(snapshot);
     if (!manifest) continue;
@@ -178,6 +190,7 @@ export function analyzeQualityProject(analysis: QualityAnalysis, reader: Quality
       if (typeof spec !== 'string' || !spec.trim()) {
         missing('dependencies', `${snapshot.file}: ${name} 依赖规格无效`, `${snapshot.file}: Invalid dependency specifier for ${name}`); continue;
       }
+      if (nativeDependencies.has(JSON.stringify([owner, name, spec]))) continue;
       if (spec === '*' || /^(latest|next)$/.test(spec) || /^(https?:|git[:+])/.test(spec))
         add('dependencies', snapshot, 'OHPM-UNPINNED-DEPENDENCY', `${name} 使用不固定依赖规格 ${spec.startsWith('http') || spec.startsWith('git') ? '(remote)' : spec}`,
           `${name} uses an unpinned dependency specifier`,

@@ -1,6 +1,6 @@
 # QualLens
 
-![version](https://img.shields.io/badge/version-0.2.5-2f6feb)
+![version](https://img.shields.io/badge/version-0.2.6-2f6feb)
 ![license](https://img.shields.io/badge/license-Apache--2.0-2f6feb)
 ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
 ![node](https://img.shields.io/badge/node-%E2%89%A5%2022-3c873a)
@@ -10,6 +10,8 @@ A local-first quality toolchain for HarmonyOS ArkUI development. It keeps "find 
 Three products ship independently: a **DevEco Studio workbench**, the **`quallens` CLI**, and an in-app **Debug Kit HAR**. An optional **DeepSeek Harness plugin** is also available. Static scanning, fault fact extraction, and knowledge search **work without a model**.
 
 [User guides](docs/user/README.md) · [Quick start](docs/quickstart.md) · [Design principles](docs/design.md) · [Architecture](docs/architecture.md) · [中文](README.md)
+
+The current version is 0.2.6. The [AtomGit release](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.2.6) contains the four packages and their SHA-256 checksums.
 
 > This page mirrors the Chinese README. If they diverge, the Chinese version is authoritative.
 
@@ -39,18 +41,19 @@ QualLens adds that continuity instead of replacing the IDE:
 The CLI requires Node.js 22+. From the release directory:
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.2.5.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.2.6.tgz
 quallens environment check
 quallens scan --project "/path/to/harmony-project" --archive
 quallens report compare "<run-id>" --project "/path/to/harmony-project"
 ```
 
-The IDE plugin targets DevEco Studio 261.\*: open **Settings → Plugins → Install Plugin from Disk**, select `quallens-deveco-plugin-0.2.5.zip`, restart, then open a HarmonyOS project to find the **QualLens** workbench. Start with **Set up environment** on the home page.
+The IDE plugin targets DevEco Studio 261.\*: open **Settings → Plugins → Install Plugin from Disk**, select `quallens-deveco-plugin-0.2.6.zip`, restart, then open a HarmonyOS project to find the **QualLens** workbench. Start with **Set up environment** on the home page.
 
-Debug Kit is added to a consumer project's debug build and removed from production builds at build time. Verify the release files before installing:
+Debug Kit is added to a consumer project's debug build and removed from production builds at build time. Before installing, compare the downloaded files with the SHA-256 checksums on the release page:
 
 ```sh
-shasum -a 256 -c SHA256SUMS
+shasum -a 256 quallens-deveco-plugin-0.2.6.zip quallens-cli-0.2.6.tgz \
+  quallens-debug-kit-0.2.6.har quallens-dsh-plugin-0.2.6.tgz
 ```
 
 ## Capabilities
@@ -87,8 +90,8 @@ Static risks, Heap growth, and frame timings cannot prove a business root cause 
 | Item | Requirement |
 |---|---|
 | IDE plugin | DevEco Studio 261.\* |
-| CLI | Node.js 22+; macOS, Linux, Windows (Windows hardware validation pending) |
-| Debug Kit | HarmonyOS 6.0.0 (API20) or later; API26 toolchain recommended |
+| CLI | Node.js 22+; macOS, Linux, Windows (Windows logic checks passed; native validation pending) |
+| Debug Kit | HarmonyOS 6.0.0 (API20) or later; API26 toolchain recommended. See [0.2.6 emulator coverage](docs/acceptance/0.2.6.md). |
 | Device features | A device or emulator; missing dependencies produce incomplete results, never invented findings |
 | Model | Optional; scanning, search, and fault fact analysis need no model |
 

@@ -3,7 +3,7 @@ import path from 'node:path';
 import JSON5 from 'json5';
 import { contentHash, stableHash, type TextSnapshot } from '@quallens/contracts';
 import { projectContext, type ProjectContext } from './context.js';
-import { QualityReader, qualityLimits, relativePath } from './quality-inputs.js';
+import { QualityReader, qualityLimits, relativePath, checkCancelled } from './quality-inputs.js';
 
 export type ModuleScopeMode = 'product' | 'project';
 
@@ -35,10 +35,16 @@ export interface UnresolvedDependency {
   from: string;
   name: string;
   spec: string;
-  reason: 'module-not-found' | 'parameter-unresolved' | 'invalid-spec' | 'path-outside-root';
+  reason: 'module-not-found' | 'parameter-unresolved' | 'invalid-spec' | 'path-outside-root' | 'native-declaration-unavailable';
 }
 
 export interface ModuleDependencyEdge { from: string; to: string; name: string; spec: string; }
+interface NativeDeclarationRequest {
+  from: string; name: string; declaredSpec: string; target: string;
+}
+export interface NativeDeclarationPackage extends NativeDeclarationRequest {
+  manifest: string; manifestHash: string; declaration: string; declarationHash: string;
+}
 
 export interface ModuleScope {
   schemaVersion: 'quallens.module-scope/1.0';
@@ -53,6 +59,7 @@ export interface ModuleScope {
   sourceRoots: string[];
   contextRoots: string[];
   unresolvedDependencies: UnresolvedDependency[];
+  nativeDeclarations?: NativeDeclarationPackage[];
   missing: string[];
   errors: string[];
   inputHash: string;
@@ -60,6 +67,31 @@ export interface ModuleScope {
 
 const dependencyTypes = new Set(['entry', 'har', 'feature', 'shared']);
 const developmentName = /(^|[/_.-])(debugkit|debug-tools?|fixtures?|mocks?|tests?|demo|validation)([/_.-]|$)/i;
+const nativeLibraryName = /^lib[A-Za-z0-9_][A-Za-z0-9_.+-]*\.so$/;
+
+/** A Native package contributes only its declared types, not another scan root or binary. */
+export async function readNativeDeclarationPackage(reader: QualityReader, request: NativeDeclarationRequest):
+  Promise<NativeDeclarationPackage | undefined> {
+  const { target, name } = request;
+  if (!nativeLibraryName.test(name) || target.split('/').some(part =>
+    part.startsWith('.') || ['node_modules', 'oh_modules', 'build'].includes(part))) return;
+  const manifest = `${target}/oh-package.json5`;
+  await reader.read(manifest, true);
+  const snapshot = reader.files.find(file => file.file === manifest);
+  if (!snapshot) return;
+  let types: string;
+  try {
+    const pkg = JSON5.parse(snapshot.text);
+    if (pkg?.name !== name || typeof pkg.types !== 'string') return;
+    types = relativePath(pkg.types.replace(/^\.\//, ''));
+    if (!/^(?:[A-Za-z0-9_-][A-Za-z0-9_.+-]*\/)*[A-Za-z0-9_-][A-Za-z0-9_.+-]*\.d\.(?:ets|ts)$/.test(types)) return;
+  } catch { return; }
+  const declaration = `${target}/${types}`;
+  await reader.read(declaration, true);
+  const file = reader.files.find(value => value.file === declaration);
+  if (!file?.text.trim()) return;
+  return { ...request, manifest, manifestHash: snapshot.contentHash, declaration, declarationHash: file.contentHash };
+}
 
 function applies(module: ModuleScopeModule, product: string | undefined): boolean {
   return !product || !module.targets.length || module.targets.some(target => target.products.includes(product));
@@ -200,6 +232,7 @@ export async function resolveQualityScope(rootInput: string, options: ModuleScop
 
   const edges: ModuleDependencyEdge[] = [];
   const unresolved: UnresolvedDependency[] = [];
+  const nativeRequests: (NativeDeclarationRequest & { spec: string })[] = [];
   for (const module of modules) {
     options.signal?.throwIfAborted();
     const manifest = await dependencies(module);
@@ -224,8 +257,11 @@ export async function resolveQualityScope(rootInput: string, options: ModuleScop
         }
         if (!spec.startsWith('file:')) continue;
         try {
-          const target = relativePath(path.posix.normalize(path.posix.join(module.path, spec.slice(5))));
+          const value = spec.slice(5);
+          if (!value || /[:\\]/.test(value) || path.posix.isAbsolute(value)) throw Error('PATH');
+          const target = relativePath(path.posix.normalize(path.posix.join(module.path, value)));
           if (byPath.has(target)) edges.push({ from: module.path, to: target, name, spec });
+          else if (nativeLibraryName.test(name)) nativeRequests.push({ from: module.path, target, name, declaredSpec: raw, spec });
           else unresolved.push({ from: module.path, name, spec, reason: 'module-not-found' });
         } catch {
           unresolved.push({ from: module.path, name, spec, reason: 'path-outside-root' });
@@ -237,6 +273,14 @@ export async function resolveQualityScope(rootInput: string, options: ModuleScop
   const selected = new Set(selection.selected);
   const excluded = new Map(selection.excluded.map(item => [item.path, item]));
   const chosen = modules.filter(module => selected.has(module.path));
+  const nativeDeclarations: NativeDeclarationPackage[] = [];
+  for (const { spec, ...request } of nativeRequests) {
+    checkCancelled(options.signal);
+    if (!selected.has(request.from)) continue;
+    const dependency = await readNativeDeclarationPackage(reader, request);
+    if (dependency) nativeDeclarations.push(dependency);
+    else unresolved.push({ from: request.from, name: request.name, spec, reason: 'native-declaration-unavailable' });
+  }
   const rootsForScan = await sourceRoots(root, chosen);
   for (const invalid of rootsForScan.invalid) excluded.set(invalid.path, invalid);
   const sourceRootsValue = rootsForScan.sourceRoots;
@@ -247,6 +291,7 @@ export async function resolveQualityScope(rootInput: string, options: ModuleScop
     entryModules: chosen.filter(module => module.type === 'entry'), harModules: chosen.filter(module => module.type === 'har'),
     selectedModules: chosen, excludedModules: [...excluded.values()].sort((a, b) => a.path.localeCompare(b.path)),
     sourceRoots: sourceRootsValue, contextRoots, unresolvedDependencies: unresolved,
+    ...(nativeDeclarations.length ? { nativeDeclarations } : {}),
     missing: [...context.missing, ...(requestedProduct && !product ? [`SCOPE: 未找到产品 ${requestedProduct}`] : [])],
     errors: [...context.errors],
     inputHash: ''
@@ -256,7 +301,7 @@ export async function resolveQualityScope(rootInput: string, options: ModuleScop
     selected: result.selectedModules.map(module => ({ path: module.path, type: module.type })),
     sourceRoots: result.sourceRoots, contextRoots: result.contextRoots,
     excluded: result.excludedModules.map(item => [item.path, item.reason]),
-    unresolved: result.unresolvedDependencies
+    unresolved: result.unresolvedDependencies, nativeDeclarations: result.nativeDeclarations
   });
   return result;
 }

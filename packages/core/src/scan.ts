@@ -183,8 +183,10 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
   if (sdk.missing.length) run.missing.push(...sdk.missing.map(message => `SDK: ${message}`));
   if (input.scanScope === 'project') {
     const project = await readQualityProject(path.resolve(input.projectRoot), limits, input.qualityFiles!, input.signal,
-      true, false, input.selectedModules ?? input.moduleScope?.selectedModules.map(module => module.path));
-    analyzeQualityProject(quality, project.reader, project.modules, limits, project.archiveOwners, project.forms, project.bundleType);
+      true, false, input.selectedModules ?? input.moduleScope?.selectedModules.map(module => module.path),
+      input.moduleScope?.nativeDeclarations);
+    analyzeQualityProject(quality, project.reader, project.modules, limits, project.archiveOwners, project.forms, project.bundleType,
+      project.verifiedNative);
     run.missing.push(...project.reader.missing);
     for (const id of ['nesting', 'state-granularity', 'component-spec'] as const)
       quality.missing(id, 'AST 范围仅为调用者提供的源码快照，未证明工程源码全量覆盖',

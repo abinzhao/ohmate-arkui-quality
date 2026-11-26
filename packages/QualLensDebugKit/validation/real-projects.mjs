@@ -30,6 +30,9 @@ export async function observeProject(rootInput, output, id, productSource) {
       config.push({ file: name, sha256: contentHash(await fs.readFile(path.join(root, name))) }); }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
   }
+  const nativeInputs = [...new Map((scope.nativeDeclarations ?? []).flatMap(dependency =>
+    [[dependency.manifest, dependency.manifestHash], [dependency.declaration, dependency.declarationHash]])).entries()]
+    .map(([file, sha256]) => ({ file, sha256 }));
   if (files.reduce((n, f) => n + Buffer.byteLength(f.text), 0) > 32 * 1024 * 1024) throw Error('REAL_PROJECT_SIZE');
   let commit = null;
   try { commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { /* content identity remains mandatory */ }
@@ -38,10 +41,14 @@ export async function observeProject(rootInput, output, id, productSource) {
     gitCommit: commit, evaluatedVersion: 'current-working-tree', productSource, product: product ?? null,
     modules: scope.selectedModules.map(m => ({ path: m.path, type: m.type })),
     files: files.map(f => ({ file: f.file, sha256: f.contentHash, bytes: Buffer.byteLength(f.text) })),
-    configurations: config, sourceHash: stableHash(files.map(f => [f.file, f.contentHash])),
+    configurations: config, ...(nativeInputs.length ? { nativeDeclarationInputs: nativeInputs } : {}),
+    sourceHash: stableHash(files.map(f => [f.file, f.contentHash])),
     dependencyLocks: config.filter(f => f.file.endsWith('oh-package-lock.json5')), gaps };
   const started = performance.now();
   const run = await executeTask('scan', { projectRoot: root, files, product: product?.name, scanScope: 'project' });
+  if (run.environment.moduleScopeHash !== scope.inputHash || nativeInputs.some(input =>
+    !run.evidence.some(item => item.source === input.file && item.contentHash === input.sha256 && item.result === 'read')))
+    throw Error('REAL_PROJECT_SCOPE_CHANGED');
   for (const file of [...manifest.files, ...config])
     if (contentHash(await fs.readFile(path.join(root, file.file))) !== file.sha256) throw Error('REAL_PROJECT_SOURCE_CHANGED');
   run.missing.push(...gaps); if (gaps.length) run.status = 'incomplete';

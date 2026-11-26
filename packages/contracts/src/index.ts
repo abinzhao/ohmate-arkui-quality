@@ -10,7 +10,7 @@ export * from './baseline.js';
 export * from './verify.js';
 
 export const SCHEMA_VERSION = '1.1';
-export const CORE_VERSION = '0.2.5';
+export const CORE_VERSION = '0.2.6';
 export type RunStatus = 'queued' | 'running' | 'completed' | 'incomplete' | 'failed' | 'cancelled';
 export type TaskType = 'scan' | 'context' | 'docs' | 'crash' | 'integration' | 'build' | 'agent' | 'deep' | 'governance' | 'appgallery' | 'design-review' | 'assets';
 export interface TextSnapshot { file: string; text: string; revision: string; contentHash: string }

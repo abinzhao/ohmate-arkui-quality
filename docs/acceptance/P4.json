@@ -1,10 +1,10 @@
 {
   "schemaVersion": "quallens.acceptance-remediation/1",
-  "version": "0.2.5",
-  "baselineCommit": "34d724770c3d88415fae594c4bb33125257707f7",
-  "assessedAt": "2026-11-26T04:59:08.720Z",
+  "version": "0.2.6",
+  "baselineCommit": "301a10bd6d4cf469c3c3d43b43950281fe078b38",
+  "assessedAt": "2026-11-26T06:43:23.541Z",
   "productSource": {
-    "sha256": "5e12240e4051c10c35284019dd8b433cec04db7d765e169f32641252e3d011af",
+    "sha256": "704e2b85f333579ac3f093cc883be6f70cea75feff3e2c2586e4e1885b0327d0",
     "files": 1433
   },
   "node": {
@@ -13,19 +13,19 @@
       "passEntries": 46,
       "skipEntries": 0,
       "failEntries": 0,
-      "tests": 614,
-      "pass": 607,
+      "tests": 615,
+      "pass": 608,
       "fail": 0,
       "skipped": 7,
-      "logPath": "build/p4-evidence-025/full-node.log",
-      "logHash": "9234a8808560106d6d51c88195830f86622cf3f515637ffe562567812d481986"
+      "logPath": "build/p4-evidence-026/full-node.log",
+      "logHash": "632f14c5f6ec847dc038ec86a79d372d126a6fd0ab0d01873032102d779e9680"
     },
     "portable": {
       "passEntries": 33,
       "skipEntries": 13,
       "failEntries": 0,
-      "logPath": "build/p4-evidence-025/portable-node.log",
-      "logHash": "f5edfbc075590204798f0e94561b4e9555048d307bd20fd938562b4dfd81fb02"
+      "logPath": "build/p4-evidence-026/portable-node.log",
+      "logHash": "e24397b3d2ad5908f6b688eb062493ed676ae02116662f77a065833c31b30df7"
     }
   },
   "docs": {
@@ -42,8 +42,8 @@
         "publicComponents": 10,
         "publicComponentsWithExample": 10
       },
-      "manifestPath": "build/p4-evidence-025/unique-docs/component-docs.json",
-      "logPath": "build/p4-evidence-025/unique-docs.log"
+      "manifestPath": "build/p4-evidence-026/unique-docs/component-docs.json",
+      "logPath": "build/p4-evidence-026/unique-docs.log"
     },
     "real": {
       "compilation": {
@@ -58,8 +58,8 @@
         "publicComponents": 109,
         "publicComponentsWithExample": 109
       },
-      "manifestPath": "build/p4-evidence-025/real-docs/component-docs.json",
-      "logPath": "build/p4-evidence-025/real-docs.log"
+      "manifestPath": "build/p4-evidence-026/real-docs/component-docs.json",
+      "logPath": "build/p4-evidence-026/real-docs.log"
     }
   },
   "faultLibrary": {
@@ -69,9 +69,9 @@
     }
   },
   "realProjects": {
-    "summaryPath": "build/p4-evidence-025/real-projects/summary.json",
+    "summaryPath": "build/p4-evidence-026/real-projects/summary.json",
     "productSource": {
-      "sha256": "5e12240e4051c10c35284019dd8b433cec04db7d765e169f32641252e3d011af",
+      "sha256": "704e2b85f333579ac3f093cc883be6f70cea75feff3e2c2586e4e1885b0327d0",
       "files": 1433
     },
     "count": 2,
@@ -81,24 +81,27 @@
   },
   "deviceRuntime": {
     "api26": {
-      "reportPath": null,
-      "status": "not-run",
+      "reportPath": "build/p4-evidence-026/api26/device-switch.json",
+      "status": "passed",
       "device": {
-        "apiVersion": null
+        "apiVersion": "26"
       },
-      "productSource": null
+      "productSource": {
+        "sha256": "704e2b85f333579ac3f093cc883be6f70cea75feff3e2c2586e4e1885b0327d0",
+        "files": 1433
+      }
     },
     "api20": {
-      "reportPath": "build/p4-evidence-025/api20/device-switch.json",
+      "reportPath": "build/p4-evidence-026/api20/device-switch.json",
       "status": "passed",
       "device": {
         "apiVersion": "20"
       },
       "productSource": {
-        "sha256": "5e12240e4051c10c35284019dd8b433cec04db7d765e169f32641252e3d011af",
+        "sha256": "704e2b85f333579ac3f093cc883be6f70cea75feff3e2c2586e4e1885b0327d0",
         "files": 1433
       }
     }
   },
-  "boundary": "Node/docs/real-project evidence re-executed on 0.2.5; device runs: API26=not-run, API20=passed. Device evidence only covers the executed steps on the recorded device."
+  "boundary": "Node/docs/real-project evidence re-executed on 0.2.6; device runs: API26=passed, API20=passed. Device evidence only covers the executed steps on the recorded device."
 }
