@@ -1,6 +1,6 @@
 # QualLens CLI 使用指南
 
-适用于 QualLens 0.2.6。
+适用于 QualLens 0.2.7。
 
 ## 目录
 
@@ -28,7 +28,7 @@
 在发行文件所在目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.2.6.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.2.7.tgz
 quallens --version
 quallens --help
 ```
@@ -141,6 +141,8 @@ quallens ci --project "/path/to/project" --gate high+medium
 用 `--output reports/ci` 指定目录时默认生成 `quallens.junit.xml`；只把 JUnit 发到 stdout 时用 `--output - --report-format junit`，无需再传 `--format`。
 
 默认 `--gate high` 只阻断高严重度发现（违反 ArkTS/容器契约或启动关键配置）。`--gate high+medium` 同时阻断性能与结构类风险；结果中的 `gatePolicy` 记录本次使用的级别。
+
+扫描完整且发现命中门禁时退出 `1`。扫描缺证且仍能生成报告时退出 `2`，即使已发现命中门禁的问题；JSON 同时保留这些问题与缺证原因，JUnit 将该次扫描标为 `incomplete`。任务执行失败仍退出 `1`。`scan` 和 `ci` 不受模型工具的 50 条发现、500 个文件路径摘要上限影响；实际扫描的文件、发现数量和读取边界仍会限制覆盖范围并标明缺口。
 
 ### 5.2 修复预览与应用
 
@@ -311,6 +313,17 @@ quallens appgallery check --ai
 
 `--output` 输出同源的 `appgallery.json`、`appgallery.md`、`appgallery.sarif` 和 `appgallery-checklist.md`，导出前重新核对输入身份。导出目录不能覆盖输入材料或位于截图目录中。完整报告受管产物最多 8 MiB；超过终端观察上限时明确标记截断，使用导出文件读取全量发现。
 
+### 原生 ArkUI 组件生成
+
+```sh
+quallens design component --project "/path/to/project" --name DeviceField --template form-field
+quallens design component --project "/path/to/project" --name DeviceField --template form-field --apply --preview-hash "<previewHash>"
+```
+
+离线模板包括 `empty-state`（空态）、`list-item`（可操作列表项）和 `form-field`（表单字段）。存在多个产品时通过 `--product` 明确目标。可选 `--contract <designId|合同路径> --page <路由或标题> --component <合同中声明的组件>`，生成内容仍采用选定的原生模板。模板使用标准 ArkUI 和 V2 状态，不需要模型。局部文本可传资源；`form-field` 的可访问标签用已本地化的字符串传入。空态与表单字段使用目标唯一 entry 模块中浅色、深色对比度均至少 4.5:1 的语义文字及背景资源。未找到符合条件的配色时使用系统外观；列表按钮保留系统交互状态。
+
+预览只显示两个新文件，`--apply` 必须在真实终端确认后才写入 `.quallens/artifacts/native-component/<id>`。工程已有同名组件或示例时，请更换名称。将源文件和示例移到同一源码目录并用目标 SDK 编译；生成状态不代表编译通过。
+
 ### 5.13 设计审阅
 
 ```sh
@@ -323,7 +336,9 @@ quallens design verify --project "/path/to/project" --device "emulator-5554" --t
 
 设计审阅不需要模型。`--output` 输出 `design-review.html`、`design-review.md` 和 `design-review.json`，同时写入 `.quallens/artifacts/design-review/<runId>`。报告覆盖主题与对比度、Token、排版、热区、无障碍、本地化、响应式、安全区、弹窗、列表、返回路径、页面状态、材质范围与降级、页签密度、提交处理中状态和握姿可达；同一规则的多处发现聚合为问题组，并给出 H7 依据、影响、整改建议、复检方法和运行验证清单。规则覆盖只统计触发结构真实出现的文件，未出现材质或可交互节点时对应规则为不适用；字号底线按目标设备分别判定。
 
-`--evidence` 合并 `.quallens/design-evidence.json`（`quallens.design-evidence/1.0`），把验证项从“待运行验证”升级为已通过/失败，并保留设备、命令与时间；证据不能把静态发现改成通过。`--contract` 接受 `design-contract.json` 或 UI 设计规格 JSON，也接受 designId，对比合同声明的页面、状态与组件和实际代码，输出合同未实现、状态缺失与多余页面。`--baseline` 复用 `.quallens/baseline.json`，只保留新增发现，报告仍显示抑制数量。
+`--evidence` 读取项目内的 `quallens.design-evidence/1.0` 文件；缺省读取 `.quallens/design-evidence.json`。验证记录只有在目标设备类型、采集时间、源码指纹 `audit.sourceHash` 和所用合同时的 `audit.contractHash` 均对应本次审阅时，才参与已通过/失败计数。记录指纹前需确认运行包确实由对应输入构建。单次 `design verify` 的布局记录没有这类绑定时仍可查阅，但保留待验证状态；运行结果不会把静态发现改为通过。`--contract` 接受 `design-contract.json`、UI 设计规格 JSON 或 designId，对比页面、状态和组件。`--baseline` 复用 `.quallens/baseline.json`，只保留新增发现，报告仍显示抑制数量。
+
+整改后用相同产品、页面、设备和合同再执行 `quallens design preview --project <工程> --previous <上次的-runId>`。`audit.comparison` 以及导出的审阅报告显示新增、仍存在和本次未检出。完整审阅且未使用抑制基线才可对照；旧报告不可读或审阅范围变化时会说明原因。本次未检出不等于已复验修复。
 
 `design verify` 需要 `--apply` 与真实 TTY 批准：在已连接设备或模拟器上读取 `ui layout`，只断言布局能证明的事实（可点击节点越界、零尺寸热区、缺少可读名称、落在状态栏/导航条区域；提供密度时再判定 40vp 热区），把结果写入 `.quallens/design-evidence.json`，不声称读屏、对比度或动效通过。密度优先取 `--density`，其次尝试 SDK 自带 `hdc shell wm density`，都没有时明确标记“热区未判定”。
 
@@ -336,6 +351,8 @@ quallens design verify --project "/path/to/project" --device "emulator-5554" --t
 采集等待使用布局稳定判定而不是固定延时：点击后轮询 `ui layout`，连续两次结果一致才截图；入口未出现时先 `ui wait <selector>` 再 `ui find`。首屏若被系统弹窗遮挡，`ui window list --all` 会把它记为缺口，不把弹窗当成应用页面。
 
 对话式 UI 设计在 DevEco 工作台中使用 `/design` 完成，不属于 CLI 固定任务；生成预览 HTML、说明文档 HTML、说明文档 Markdown、规格 JSON 与 `design-contract.json`，受管产物位于 `.quallens/artifacts/ui-design/<designId>`。`palette: "project"` 会读取工程 `base/element/color.json` 的真实品牌色，而不是内置色板。
+
+有结构化规格时，可离线执行 `quallens design generate --project <工程> --input revision.json`。如只改某一页，输入 `parentDesignId`、`targetPageId`，以及完整的 `spec`（其 `id` 必须与 `targetPageId` 一致）。新版本保留旧版本的其它页面、流程、预览设置和配色；原版本仍可打开。要修改整套设计的设置，请生成整套版本。
 
 ### 5.14 发布素材
 

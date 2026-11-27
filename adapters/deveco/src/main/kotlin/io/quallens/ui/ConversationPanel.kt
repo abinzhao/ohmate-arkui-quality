@@ -21,8 +21,10 @@ object StreamPaintBudget {
 /** Bounded conversation history shares the result viewport; tool observations remain expandable. */
 class ConversationPanel(private val retry: () -> Unit = {}, private val openModelSettings: () -> Unit = {},
                         private val previewDesign: (JsonObject) -> Unit = {},
-                        private val continueDesign: (String) -> Unit = {},
-                        private val exportDesign: (JsonObject) -> Unit = {}) :
+                        private val continueDesign: (String, String, String) -> Unit = { _, _, _ -> },
+                        private val exportDesign: (JsonObject) -> Unit = {},
+                        private val openNativeComponent: (JsonObject, String, List<String>) -> Unit = { _, _, _ -> },
+                        private val reviewDesignContract: (JsonObject) -> Unit = {}) :
     JPanel(BorderLayout(0, JBUI.scale(16))) {
     private val history = JPanel().apply {
         name = "quallens.conversation-history"; isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
@@ -211,11 +213,25 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
             val options = design.getAsJsonObject("options")
             val assumptions = design.getAsJsonArray("assumptions")?.joinToString("；") { it.asString }.orEmpty()
             val html = design.getAsJsonObject("htmlArtifact")
+            val previous = design.getAsJsonObject("previousPreview")
             val doc = design.getAsJsonObject("docArtifact")
             val markdown = design.getAsJsonObject("markdownArtifact")
+            val contract = design.getAsJsonObject("contractArtifact")
             val title = design.get("title")?.asString ?: WorkbenchText.text("UI 设计", "UI design")
             val version = design.get("version")?.asInt ?: 1
-            val pageCount = design.getAsJsonArray("pages")?.size() ?: 1
+            val pages = design.getAsJsonArray("pages")?.mapNotNull {
+                val page = it.asJsonObject
+                val id = page.get("id")?.takeUnless { value -> value.isJsonNull }?.asString
+                val label = page.get("title")?.takeUnless { value -> value.isJsonNull }?.asString
+                val components = page.getAsJsonArray("componentHints")?.map { value -> value.asString }.orEmpty()
+                if (id.isNullOrBlank() || label.isNullOrBlank()) null else DesignPageChoice(id, label, components)
+            }.orEmpty()
+            val pageCount = pages.size.coerceAtLeast(1)
+            val designId = design.get("designId")?.asString
+            val picker = javax.swing.JComboBox(pages.toTypedArray()).apply {
+                name = "quallens.design-pages-$designId"
+                accessibleContext.accessibleName = WorkbenchText.text("选择要修订的页面", "Choose a page to revise")
+            }
             val compliance = design.getAsJsonArray("compliance")
             val covered = compliance?.count { it.asJsonObject.get("status")?.asString == "covered" } ?: 0
             val gaps = compliance?.count { it.asJsonObject.get("status")?.asString == "gap" } ?: 0
@@ -228,6 +244,8 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
                     "quallens.design-preview-${design.get("designId")?.asString ?: version}") {
                     html?.let(previewDesign)
                 }.apply { isEnabled = html != null })
+                if (previous != null) add(WorkbenchKit.ghost(WorkbenchKit.text("查看修改前", "Preview before revision"),
+                    "eye", "quallens.design-before-$designId") { previewDesign(previous) })
                 add(WorkbenchKit.ghost(WorkbenchKit.text("导出 HTML", "Export HTML"), "download",
                     "quallens.design-export-${design.get("designId")?.asString ?: version}") {
                     html?.let(exportDesign)
@@ -240,10 +258,24 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
                     "quallens.design-export-md-${design.get("designId")?.asString ?: version}") {
                     markdown?.let(exportDesign)
                 }.apply { isEnabled = markdown != null })
-                add(WorkbenchKit.ghost(WorkbenchKit.text("继续修改", "Continue editing"), "spark",
-                    "quallens.design-continue-${design.get("designId")?.asString ?: version}") {
-                    design.get("designId")?.asString?.let(continueDesign)
-                })
+                if (contract != null) add(WorkbenchKit.ghost(WorkbenchKit.text("按此设计审阅", "Review this design"),
+                    "scan", "quallens.design-review-$designId") { reviewDesignContract(contract) })
+                if (pages.isNotEmpty() && designId != null) {
+                    add(picker)
+                    add(WorkbenchKit.ghost(WorkbenchKit.text("修改所选页", "Revise selected page"), "spark",
+                        "quallens.design-continue-$designId") {
+                        (picker.selectedItem as? DesignPageChoice)?.let { continueDesign(designId, it.id, it.title) }
+                    })
+                    if (contract != null && pages.any { it.components.isNotEmpty() }) {
+                        val generate = WorkbenchKit.ghost(WorkbenchKit.text("生成原生组件", "Generate native component"),
+                            "spark", "quallens.design-component-$designId") {
+                            (picker.selectedItem as? DesignPageChoice)?.takeIf { it.components.isNotEmpty() }
+                                ?.let { openNativeComponent(contract, it.title, it.components) }
+                        }
+                        fun update() { generate.isEnabled = (picker.selectedItem as? DesignPageChoice)?.components?.isNotEmpty() == true }
+                        picker.addActionListener { update() }; update(); add(generate)
+                    }
+                }
             }
             val card = WorkbenchKit.card(WorkbenchKit.vertical(
                 WorkbenchKit.horizontal(
@@ -264,6 +296,10 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
             designGallery.add(card); designGallery.add(WorkbenchKit.gap(8))
         }
         designGallery.revalidate(); designGallery.repaint()
+    }
+
+    private data class DesignPageChoice(val id: String, val title: String, val components: List<String>) {
+        override fun toString() = title
     }
 
     private fun designOptionSummary(options: JsonObject?, pageCount: Int): String {

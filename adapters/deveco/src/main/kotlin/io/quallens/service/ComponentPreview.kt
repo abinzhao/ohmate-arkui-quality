@@ -147,8 +147,10 @@ object ComponentPreviewFiles {
         val root = Path.of(project.basePath ?: error("PREVIEW_PROJECT")).toRealPath()
         val excluded = setOf("build", "oh_modules", "node_modules", ".git", ".idea", ".quallens", ".preview", ".hvigor")
         val directories = mutableListOf<Path>()
-        Files.walkFileTree(root, emptySet(), 12, object : SimpleFileVisitor<Path>() {
+        // Nested product and feature modules can place src/main/ets beyond depth 12.
+        Files.walkFileTree(root, object : SimpleFileVisitor<Path>() {
             override fun preVisitDirectory(directory: Path, attributes: BasicFileAttributes): FileVisitResult {
+                if (Thread.currentThread().isInterrupted || project.isDisposed) return FileVisitResult.TERMINATE
                 val name = directory.fileName?.toString().orEmpty()
                 if (directory != root && name in excluded) return FileVisitResult.SKIP_SUBTREE
                 if (name == "quallens_examples" && directory.parent?.endsWith(Path.of("src", "main", "ets")) == true) {
@@ -158,6 +160,7 @@ object ComponentPreviewFiles {
                 return FileVisitResult.CONTINUE
             }
         })
+        if (Thread.currentThread().isInterrupted || project.isDisposed) return 0
         val generated = mutableListOf<Path>()
         directories.forEach { directory ->
             Files.list(directory).use { files ->

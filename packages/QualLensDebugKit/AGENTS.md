@@ -74,8 +74,10 @@
 - `node validation/run.mjs rules.mjs` 覆盖资源/生命周期静态规则、团队规则输入、IDE共享目录hash和逐规则计分；`--export <已存在目录>`输出同源故障库JSON/Markdown。`docs.mjs --live-build`临时登记所有安全示例页并实际编译，恢复原页面配置；日志点名的失败示例和其它未验证示例分别记录。
 - `panel.mjs`运行真实DebugPanelModel，替换设备服务与装饰器，验证模块返回、资源迟到结果与编辑隔离；不能代替ArkUI渲染。退出资源统一使读取世代失效；切换资源清空旧筛选/编辑，同一资源翻页刷新保留。
 - FaultLab按性能、组件对照、崩溃分区；ResourceLabExamples使用本地图片与有界动画，LifecycleLabControl配对释放订阅。LifecycleStaticExamples的activate默认false，故意错误的销毁时序只供静态/编译验证，不在正常应用或默认Preview中运行。示例与验证入口对应关系见validation/coverage.json的debugKit。崩溃分区的`lab-freeze-block`会阻塞主线程7秒以生成真实`THREAD_BLOCK_6S`日志，仅用于设备Freeze证据，栈中`blockMainThread`是该夹具自身，不能据此推断业务死锁。
-- 仓库根执行`node packages/QualLensDebugKit/validation/device.mjs --live-device --output <已存在目录>`，在已启动的唯一消费HAP上记录模拟器UI关键路径；不启动其它实例。`docs.mjs --live-build --export <已存在目录>`输出同一次实际编译验证的HTML/Markdown/JSON。
-- `device.mjs --live-device --output <已存在目录> --associations` 只走查前台消费 HAP 中预先留存的同 Trace 请求和日志，最新请求须有匹配日志；加 `--previous-crash` 时还要求最新 Crash 已匹配上一会话且有落盘事件。脚本不制造样本、不安装、不发送请求、不触发崩溃；深浅色、大字和 API20 仍需分开验证。
+- 仓库根执行`node packages/QualLensDebugKit/validation/device.mjs --live-device --output <已存在目录>`，在已启动的消费HAP上记录模拟器UI关键路径；连接多个设备时须用`--device <serial>`选定一个目标。若 DevEco CLI 的布局命令不稳定，可用`--native-layout`通过同一设备的 HDC `uitest` 读取布局和截图；证据记录 API 级别和布局来源。`docs.mjs --live-build --export <已存在目录>`输出同一次实际编译验证的HTML/Markdown/JSON。
+- `device.mjs --live-device --output <已存在目录> --associations` 只走查前台消费 HAP 中预先留存的同 Trace 请求与日志；`--prepare-associations` 可显式从 Demo 生成本地 Mock 样本。上一会话验证先用 `--prepare-crash` 确认 Demo 的预期 JS 崩溃、记录设备时间窗并验证进程退出；重启同一 HAP 后用同一输出目录和 `--crash-trail-only` 比对时间窗内的系统 Crash 与落盘事件。`--owned-v2` 单独验证自有 V2 记录的编辑确认和脱敏备份入口。脚本不安装应用；不同 API 与大字号独立取证。
+- `--operations` 与 `--responsive` 需要 `fixture-server.mjs --serve` 和选定设备的 `tcp:18765` 回环映射。Web 验证用夹具特有的 DOM 节点、公开值与遮罩值断言区分真实页面和 ArkWeb 错误页。`--native-layout` 的设备发现、读树和截图统一使用 HDC；取证中断可重试一次，不自动重放点击。
+- `validation/run.mjs cli.mjs` 按已注册的 CLI 用例逐项启动进程，每项上限 120 秒；`--list-cases` 列出用例，`--case <用例名>` 运行一项。组合回归必须报告所有用例的结果，不能把超时或未运行项计为通过。
 - 文档示例在entry模块内以@Entry/@Preview页面生成，组件直接渲染，方法通过按钮调用；未知或无法安全生成的内容保持unsupported，不能补造可编译证明。Hvigor任务quallensFaultRules仅导出库，不运行样例或表示准确率通过。
 - Crash源码关联回归覆盖日志原件hash、显式帧/行号、源码hash/路径与脱敏，源码不能代替日志机制证据。`bridge.mjs`在普通FS边界fixture核验真实Worker的源码关联、符号链接拒绝、原件变化以及模型期间源码改变；这些不是另一个HarmonyOS工程，也不能代替真实宿主操作。
 - `node validation/run.mjs knowledge-issues.mjs` 覆盖错误码候选、来源范围、原文保留及 Crash 知识接入；`knowledge.mjs` 校验全量资料哈希与原保留来源暴露标记，可导出可追溯问题目录。片段回归保留原文身份、位置映射与人工修复边界。

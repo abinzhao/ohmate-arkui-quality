@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { ConfigStore, defaultConfig } from '../../agent-runtime/src/index.ts';
+import { writePosterShots } from './poster-fixtures.mjs';
 
 // Opt-in live verification for the final CLI. Prompts, model text and credentials never enter evidence.
 const args = process.argv.slice(2);
@@ -89,9 +90,7 @@ async function fixture() {
     { name: 'title', value: '质量证据工作台' }, { name: 'action', value: '开始检查' }
   ] }));
   await write('entry/src/main/ets/pages/Index.ets', `@Entry\n@ComponentV2\nstruct Index {\n  @Local ready: boolean = false\n  build() {\n    Column({ space: 12 }) {\n      Text('质量证据工作台').fontSize(24).fontColor('#4F7CFF')\n      Text('本地优先 · 证据可追溯').fontSize(14).fontColor('#667085')\n      Button('开始检查').onClick(() => { this.ready = true })\n    }.width('100%').padding(24)\n  }\n}\n`);
-  const screenshots = ['light-1.0-460-home.png', 'dark-1.0-460-settings-0.png', 'dark-1.0-460-tools-0.png'];
-  for (const [index, name] of screenshots.entries())
-    await copy(`review/shot-${index + 1}.png`, path.join(root, 'docs/evidence/host', name));
+  await writePosterShots(path.join(project, 'review'));
   await copy('brand/logo.png', path.join(root, 'packages/QualLensDebugKit/entry/src/main/resources/base/media/startIcon.png'));
   await write('review/crash.txt', 'Reason: TypeError\nError message: Cannot read property name of undefined\nStacktrace:\n at render (entry/src/main/ets/pages/Index.ets:12:1)\n');
   const config = defaultConfig();

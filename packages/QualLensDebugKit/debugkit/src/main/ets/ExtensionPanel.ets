@@ -3,6 +3,8 @@ import {
   ExtensionSnapshot, PanelExtensionRegistry
 } from './PanelExtensions';
 import { StructuredValue } from './StructuredValue';
+import { DebugReadout } from './DebugReadout';
+import { PanelTheme } from './PanelTheme';
 
 /** 扩展面板：schema 分区渲染；宿主提供 render 时优先渲染自定义 ArkUI Builder。 */
 @ComponentV2
@@ -14,54 +16,72 @@ export struct ExtensionPanel {
   @Local error: string = '';
   @Local retryRequired: boolean = false;
   @Local custom: WrappedBuilder<[]> | undefined = undefined;
+  private revision: number = 0;
 
   aboutToAppear(): void {
-    try { this.custom = this.registry.render(this.descriptor.id); } catch (_) { this.custom = undefined; }
-    this.refresh();
+    this.descriptorChanged();
   }
+  aboutToDisappear(): void { this.revision++; this.busy = false; }
   @Monitor('descriptor.id')
   descriptorChanged(): void {
-    try { this.custom = this.registry.render(this.descriptor.id); } catch (_) { this.custom = undefined; }
+    this.revision++;
+    this.busy = false;
+    this.custom = undefined;
+    this.snapshot = new ExtensionSnapshot();
+    this.retryRequired = false;
     this.refresh();
   }
   private async refresh(): Promise<void> {
     if (this.busy) { return; }
-    try { this.custom = this.registry.render(this.descriptor.id); } catch (_) { this.custom = undefined; }
+    const revision = ++this.revision;
+    const id = this.descriptor.id;
     this.busy = true; this.error = '';
     try {
-      this.snapshot = await this.registry.refresh(this.descriptor.id);
+      const next = await this.registry.refresh(id);
+      if (revision !== this.revision) { return; }
+      this.snapshot = next;
+      this.custom = this.registry.render(id);
       this.retryRequired = false;
     } catch (error) {
+      if (revision !== this.revision) { return; }
       this.error = (error as Error).message || String(error);
-      // 扩展已标记失败时 refresh 会拒绝；此时只能先显式重试重建实例。
-      this.retryRequired = this.error === 'EXTENSION_FAILED_RETRY_REQUIRED';
-    } finally { this.busy = false; }
+      this.retryRequired = this.registry.list().some((item: ExtensionDescriptor) => item.id === id && item.status === 'failed');
+      if (this.retryRequired) { this.custom = undefined; }
+    } finally { if (revision === this.revision) { this.busy = false; } }
   }
   private async retry(): Promise<void> {
     if (this.busy) { return; }
+    const revision = ++this.revision;
     this.busy = true; this.error = '';
     try { await this.registry.retry(this.descriptor.id); }
-    catch (error) { this.error = (error as Error).message || String(error); }
-    finally { this.busy = false; }
+    catch (error) { if (revision === this.revision) { this.error = (error as Error).message || String(error); } }
+    finally { if (revision === this.revision) { this.busy = false; } }
     // retry 只重建实例；还要再取一次快照才能恢复内容。
-    if (!this.error) { await this.refresh(); }
+    if (revision === this.revision && !this.error) { await this.refresh(); }
   }
   private async runAction(action: ExtensionAction): Promise<void> {
     if (this.busy) { return; }
-    if (action.confirm) {
-      const answer = await this.getUIContext().getPromptAction().showDialog({
-        title: action.label, message: action.confirm,
-        buttons: [{ text: '取消', color: $r('sys.color.font_secondary') },
-          { text: '确认', color: $r('sys.color.font_emphasize') }]
-      });
-      if (answer.index !== 1) { return; }
-    }
+    const revision = ++this.revision;
+    const id = this.descriptor.id;
     this.busy = true; this.error = '';
     try {
-      const next = await this.registry.action(this.descriptor.id, action.id, '');
-      if (next) { this.snapshot = next; }
-    } catch (error) { this.error = (error as Error).message || String(error); }
-    finally { this.busy = false; }
+      if (action.confirm) {
+        const answer = await this.getUIContext().getPromptAction().showDialog({
+          title: action.label, message: action.confirm,
+          buttons: [{ text: '取消', color: $r('sys.color.font_secondary') },
+            { text: '确认', color: $r('sys.color.font_emphasize') }]
+        });
+        if (revision !== this.revision || answer.index !== 1) { return; }
+      }
+      const next = await this.registry.action(id, action.id, '');
+      if (next && revision === this.revision) { this.snapshot = next; }
+    } catch (error) {
+      if (revision === this.revision) {
+        this.error = (error as Error).message || String(error);
+        this.retryRequired = this.registry.list().some((item: ExtensionDescriptor) => item.id === id && item.status === 'failed');
+        if (this.retryRequired) { this.custom = undefined; }
+      }
+    } finally { if (revision === this.revision) { this.busy = false; } }
   }
   @Builder
   private actionButton(action: ExtensionAction) {
@@ -85,34 +105,17 @@ export struct ExtensionPanel {
         Text(section.text || '—').fontSize(12).fontColor($r('sys.color.font_primary')).width('100%')
       } else if (section.kind === 'fields' && section.fields) {
         ForEach(section.fields, (field: ExtensionField) => {
-          Row({ space: 8 }) {
-            Text(field.label).fontSize(11).fontColor($r('sys.color.font_secondary')).width(96)
-              .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-            Text(field.value || '—').fontSize(11).fontColor($r('sys.color.font_primary')).layoutWeight(1)
-              .maxLines(field.kind === 'code' ? 4 : 2).textOverflow({ overflow: TextOverflow.Ellipsis })
-              .fontFamily(field.kind === 'code' ? 'monospace' : 'HarmonyOS Sans')
-              .copyOption(CopyOptions.LocalDevice)
-          }.width('100%').constraintSize({ minHeight: 32 })
+          DebugReadout({ label: field.label, value: field.value, code: field.kind === 'code' })
         }, (field: ExtensionField) => field.key)
       } else if (section.kind === 'table' && section.rows) {
-        Row({ space: 6 }) {
-          ForEach(section.columns ?? [], (column: string, index: number) => {
-            Text(column).fontSize(10).fontColor($r('sys.color.font_secondary')).layoutWeight(1).maxLines(1)
-          }, (column: string, index: number) => column + ':' + String(index))
-        }.width('100%').height(26).padding({ left: 6, right: 6 })
-          .backgroundColor($r('sys.color.comp_background_tertiary')).borderRadius(6)
+        if (section.columns?.length) {
+          Text(section.columns.join(' / ')).fontSize(12).fontColor($r('sys.color.font_secondary')).width('100%')
+        }
         ForEach(section.rows, (row: ExtensionRow) => {
-          Row({ space: 6 }) {
-            Text(row.key).fontSize(11).fontColor($r('sys.color.font_primary')).layoutWeight(1).maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis }).copyOption(CopyOptions.LocalDevice)
-            Text(row.value).fontSize(11).fontColor($r('sys.color.font_secondary')).layoutWeight(1).maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis }).copyOption(CopyOptions.LocalDevice)
-          }.width('100%').constraintSize({ minHeight: 32 }).padding({ left: 6, right: 6 })
-        }, (row: ExtensionRow) => row.key + row.value)
+          DebugReadout({ label: row.key, value: row.value })
+        }, (row: ExtensionRow, index: number) => row.key + ':' + String(index))
       } else if (section.kind === 'code') {
-        Text(section.text || '无内容').fontFamily('monospace').fontSize(11)
-          .fontColor($r('sys.color.font_primary')).width('100%').copyOption(CopyOptions.LocalDevice)
-          .lineHeight(18).maxLines(12).textOverflow({ overflow: TextOverflow.Ellipsis })
+        DebugReadout({ value: section.text || '无内容', code: true })
       } else if (section.kind === 'json') {
         StructuredValue({ text: section.text ?? '', maxHeight: 260 })
       } else if (section.kind === 'actions' && section.actions) {
@@ -126,15 +129,20 @@ export struct ExtensionPanel {
   }
   build() {
     Column({ space: 8 }) {
-      Row({ space: 8 }) {
-        Column({ space: 1 }) {
+      Column({ space: 6 }) {
+        Column({ space: 4 }) {
           Text(this.descriptor.title).fontSize(15).fontWeight(FontWeight.Medium)
-            .fontColor($r('sys.color.font_primary')).width('100%').maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text(this.descriptor.subtitle).fontSize(10).fontColor($r('sys.color.font_secondary'))
-            .width('100%').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-        if (this.busy) { LoadingProgress().width(18).height(18) }
+            .fontColor($r('sys.color.font_primary')).width('100%').wordBreak(WordBreak.BREAK_ALL)
+          if (this.descriptor.subtitle) {
+            Text(this.descriptor.subtitle).fontSize(12).fontColor($r('sys.color.font_secondary'))
+              .width('100%').wordBreak(WordBreak.BREAK_ALL)
+          }
+        }.width('100%').alignItems(HorizontalAlign.Start)
+        Flex({ wrap: FlexWrap.Wrap }) {
+        if (this.busy) {
+          Text('扩展处理中…').fontSize(12).fontColor($r('sys.color.font_secondary'))
+            .constraintSize({ minHeight: PanelTheme.touchHeight })
+        }
         if (this.retryRequired) {
           Button({ type: ButtonType.Normal }) {
             Text('重试').fontSize(12).fontColor(Color.White)
@@ -142,25 +150,34 @@ export struct ExtensionPanel {
             .borderRadius(8).backgroundColor($r('sys.color.background_emphasize'))
             .enabled(!this.busy).onClick(() => this.retry()).accessibilityText('重试扩展')
         }
-        Button({ type: ButtonType.Normal }) {
+        if (!this.retryRequired) {
+          Button({ type: ButtonType.Normal }) {
           Text('刷新').fontSize(12).fontColor($r('sys.color.font_emphasize'))
         }.constraintSize({ minHeight: 44 }).padding({ left: 10, right: 10, top: 4, bottom: 4 }).borderRadius(8)
           .backgroundColor($r('sys.color.comp_background_tertiary'))
           .enabled(!this.busy).onClick(() => this.refresh()).accessibilityText('刷新扩展面板')
+        }
+        }.width('100%')
       }.width('100%').constraintSize({ minHeight: 44 })
       if (this.error) {
         Text((this.retryRequired ? '扩展失败，可重试：' : '扩展未完成：') + this.error)
-          .fontSize(11).fontColor($r('sys.color.warning')).width('100%')
+          .fontSize(13).fontColor($r('sys.color.warning')).width('100%').wordBreak(WordBreak.BREAK_ALL)
       }
       if (this.custom) {
-        Column() { this.custom.builder() }.width('100%').layoutWeight(1)
-      } else if (!this.snapshot.sections.length) {
-        Text('扩展未返回内容').fontSize(12).fontColor($r('sys.color.font_secondary'))
-          .width('100%').padding({ top: 24, bottom: 24 }).textAlign(TextAlign.Center)
+        Column() { this.custom.builder() }.width('100%').layoutWeight(1).clip(true)
       } else {
-        ForEach(this.snapshot.sections, (section: ExtensionSection) => { this.section(section) },
-          (section: ExtensionSection) => section.id + ':' + section.title)
+        Scroll() {
+          Column({ space: 8 }) {
+            if (!this.busy && !this.error && !this.snapshot.sections.length) {
+              Text('扩展未返回内容').fontSize(14).fontColor($r('sys.color.font_secondary'))
+          .width('100%').padding({ top: 24, bottom: 24 }).textAlign(TextAlign.Center)
+            } else if (!this.retryRequired) {
+              ForEach(this.snapshot.sections, (section: ExtensionSection) => { this.section(section) },
+                (section: ExtensionSection) => section.id + ':' + section.title)
+            }
+          }.width('100%')
+        }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Auto)
       }
-    }.width('100%').height('100%').alignItems(HorizontalAlign.Start)
+    }.width('100%').height('100%').padding(PanelTheme.padding).alignItems(HorizontalAlign.Start)
   }
 }

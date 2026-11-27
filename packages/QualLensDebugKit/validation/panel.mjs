@@ -85,6 +85,34 @@ test('switching resources discards the previous query and edit but refreshing pr
   assert.equal(reads[1].filter, 'current');
   assert.equal(value.editKey, 'current-key');
 });
+test('closing or replacing a Web target cannot publish its pending storage and snapshot', async () => {
+  const value = model();
+  let completeStorage, completeSnapshot;
+  let released = 0;
+  value.runtime.web = {
+    storage: () => new Promise(resolve => { completeStorage = resolve; }),
+    snapshot: () => new Promise(resolve => { completeSnapshot = resolve; })
+  };
+  value.confirm = async () => true;
+  value.run = job => { value.pending = job(); };
+  value.webId = 'first';
+  value.loadWebStorage('local');
+  const oldStorage = value.pending;
+  value.closeWeb();
+  value.webId = 'second';
+  completeStorage([{ key: 'old-page', value: '[redacted]' }]);
+  await oldStorage;
+  assert.equal(value.webStorage.length, 0);
+  value.snapshotWeb();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(typeof completeSnapshot, 'function', 'confirmed capture must be in flight before leaving');
+  const oldSnapshot = value.pending;
+  value.closeWeb();
+  completeSnapshot({ release: async () => { released++; } });
+  await oldSnapshot;
+  assert.equal(value.webSnapshot, undefined);
+  assert.equal(released, 1);
+});
 test('request comparison picks the previous same method and path, ignoring the query', () => {
   const value = model();
   value.runtime.network = { records: () => [

@@ -76,10 +76,8 @@ class QualLensProjectService(private val project: Project) : Disposable {
         val next = uiPreferences.update(options)
         runCatching {
             archive.pruneOlderThan(next.reportRetentionDays)
-            val kept = archive.loadTasks().mapNotNull { task ->
-                task.result?.get("runId")?.asString ?: task.requestId
-            }.toSet()
-            tasks.removeAll { task -> task.archived && (task.result?.get("runId")?.asString ?: task.requestId) !in kept }
+            val kept = archive.loadTasks().mapNotNull { it.reportId }.toSet()
+            tasks.removeAll { task -> task.archived && task.reportId !in kept }
         }.onFailure { archiveWarning = "报告清理失败：${it.message ?: it.javaClass.simpleName}" }
         noteRejectedArchive()
         notifyUi()
@@ -313,6 +311,9 @@ class QualLensProjectService(private val project: Project) : Disposable {
         }
     }
     private fun notifyTaskFinished(task: QualityTask) {
+        val window = ToolWindowManager.getInstance(project).getToolWindow("QualLens")
+        if (window?.isVisible == true &&
+            QualLensWorkbenchService.getInstance(project).controller?.showsTaskCompletion(task) == true) return
         val title = when (task.status) {
             "failed" -> WorkbenchText.text("QualLens 任务失败", "QualLens task failed")
             "incomplete" -> WorkbenchText.text("QualLens 任务结果不完整", "QualLens task incomplete")
@@ -507,6 +508,13 @@ class QualLensProjectService(private val project: Project) : Disposable {
         }
     }
     fun generateDocs(regenerateExamples: Boolean = false) = scanProject("docs", regenerateExamples)
+    fun nativeComponent(input: JsonObject, previewHash: String?): CompletableFuture<JsonObject> =
+        bridge.request("runtime", input.deepCopy().apply {
+            addProperty("operation", if (previewHash == null) "native-component.preview" else "native-component.stage")
+            addProperty("projectRoot", project.basePath ?: error("工程路径不可用"))
+            previewHash?.let { addProperty("previewHash", it) }
+        }).result
+
     fun refreshPreferences(): CompletableFuture<QualLensPreferences.Options> = configuration(JsonObject().apply {
         addProperty("operation", "config.read")
     })
@@ -1015,6 +1023,13 @@ class QualLensProjectService(private val project: Project) : Disposable {
     fun exportResult(result: JsonObject, target: Path, format: String) {
         try { workers.submit {
             try {
+                if (format == "site") {
+                    require(result.get("taskType")?.asString == "docs") { "EXPORT_TASK_TYPE" }
+                    val site = result.getAsJsonObject("data")?.getAsJsonObject("site") ?: error("DOCS_SITE_CONTENT")
+                    ReportOutput.writeSite(target, site)
+                    failedOrMessage("报告导出", "已导出 ${target.fileName}", false)
+                    return@submit
+                }
                 val content = if (result.get("taskType")?.asString == "appgallery") {
                     val owner = tasks.firstOrNull { !it.archived && it.result?.get("runId") == result.get("runId") }
                         ?: error("归档审核结果不能重新核验当前输入，请重新检查")

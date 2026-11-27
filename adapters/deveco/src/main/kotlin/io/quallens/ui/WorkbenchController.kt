@@ -157,9 +157,27 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun startAppGallery(input: JsonObject) = safe {
         launch("appgallery") { service.runTask(WorkbenchText.text("上架审核", "AppGallery review"), "appgallery", input) }
     }
-    fun runDesignPreview() = safe {
+    fun runDesignPreview() = startDesignPreview(JsonObject())
+
+    fun reviewDesignContract(artifact: JsonObject) =
+        startDesignPreview(JsonObject().apply { add("contractArtifact", artifact.deepCopy()) })
+
+    fun repeatDesignPreview(run: JsonObject) = safe {
+        val data = run.getAsJsonObject("data")
+        require(data?.get("comparisonEligible")?.asBoolean == true) { "请选择可用于对照的完整设计审阅" }
+        val options = data.getAsJsonObject("reviewOptions") ?: error("旧报告未保存审阅范围，请先运行一次设计审阅")
+        val input = JsonObject().apply {
+            for (key in listOf("product", "devices", "pages", "evidence", "contract", "contractArtifact")) {
+                options.get(key)?.let { add(key, it.deepCopy()) }
+            }
+            addProperty("previous", run.get("runId").asString)
+        }
+        startDesignPreview(input)
+    }
+
+    private fun startDesignPreview(input: JsonObject) = safe {
         if (!leaveSettings()) return@safe
-        launch("design-review") { service.runTask(WorkbenchText.text("设计审阅", "Design review"), "design-review", JsonObject()) }
+        launch("design-review") { service.runTask(WorkbenchText.text("设计审阅", "Design review"), "design-review", input) }
     }
     fun activateDesignConversation() {
         if (!leaveSettings()) return
@@ -269,8 +287,24 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun selectTask(task: QualityTask) {
         if (!leaveSettings()) return
         runtimePages.cancelRead()
-        state.select(task); projected = null; panel.showPage(destination(task)); refresh()
+        val previous = state.selectedTask
+        state.select(task); projected = null; panel.showPage(destination(task), previous); refresh()
     }
+    internal fun resolveNavigationTask(task: QualityTask?): QualityTask? {
+        if (task?.archived != true || task in service.tasks) return task
+        val id = task.reportId ?: return null
+        // Archive reload may replace the object. Its report identity stays the same.
+        return service.tasks.lastOrNull {
+            it.type == task.type && it.reportId == id
+        }
+    }
+    internal fun restoreNavigationTask(task: QualityTask?) {
+        if (state.selectedTask !== task) {
+            state.restoreReportSelection(task)
+            projected = null
+        }
+    }
+    internal fun refreshAfterBack() = refresh()
     /** 页面、重试与终态处理共用同一类型映射，避免三处漂移。 */
     private fun taskKind(task: QualityTask?): String? = when (task?.type) {
         "scan" -> "check"
@@ -537,11 +571,12 @@ class WorkbenchController(private val project: Project) : Disposable {
     }
     fun showDocuments() {
         if (!leaveSettings()) return
+        val previous = state.selectedTask
         val latest = service.tasks.lastOrNull { it.type == "docs" && it.result != null }
         if (latest != null && state.selectedTask?.type != "docs") {
             state.select(latest); projected = null
         }
-        panel.showPage("docs")
+        panel.showPage("docs", previous)
         refresh()
     }
     fun startDocs() = safe { launch("docs") { service.generateDocs(regenerateExamples = true) } }
@@ -900,6 +935,8 @@ class WorkbenchController(private val project: Project) : Disposable {
         }
     }
     fun cancelTask() = safe { state.selectedTask?.let(service::cancel) }
+    fun showsTaskCompletion(task: QualityTask): Boolean =
+        !disposed && panel.isShowing && state.selectedTask === task && panel.showsTaskPage()
     fun stopCurrent() = safe { state.selectedTask?.let(service::cancel) }
 
     /** 检查范围：当前文件 / 全工程 / 未提交变更；三者进入同一结果合同。 */
@@ -1164,7 +1201,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         }
         val current = panel.composer.designOptions()
         val options = current.copy(parentDesignId = current.parentDesignId ?: latestDesignId())
-        val missing = DesignBriefGuide.missing(text, options)
+        val missing = if (options.targetPageId == null) DesignBriefGuide.missing(text, options) else emptyList()
         if (missing.isNotEmpty()) {
             panel.composer.showError(DesignBriefGuide.guidance(missing))
             return
@@ -1200,6 +1237,7 @@ class WorkbenchController(private val project: Project) : Disposable {
                     add("options", it.json())
                     addProperty("pageType", it.pageType)
                     it.parentDesignId?.let { id -> addProperty("parentDesignId", id) }
+                    it.targetPageId?.let { id -> addProperty("targetPageId", id) }
                 })
             }
             add("snapshots", JsonArray().apply {
@@ -1341,6 +1379,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         item("组件/方法文档", "quallens.more-documents") { showDocuments() }
         item("设计审阅", "quallens.more-design-review") { runDesignPreview() }
         item("UI 设计", "quallens.more-ui-design") { activateDesignConversation() }
+        item(WorkbenchText.text("生成原生组件", "Generate native component"), "quallens.more-native-component") { openNativeComponent() }
         item("知识库", "quallens.more-knowledge") { settingsTool("knowledge") }
         item("设置", "quallens.more-settings") { showSettings() }
         group("工程接入")
@@ -1356,6 +1395,13 @@ class WorkbenchController(private val project: Project) : Disposable {
             service.tasks.lastOrNull { !it.automatic && !it.archived }?.let(::selectTask) ?: newTask()
         }
         item("重连 Core", "quallens.reconnect") { service.bridge.retry(); refresh() }
+    }
+    fun openNativeComponent(contract: JsonObject? = null, page: String? = null, components: List<String> = emptyList()) {
+        if (disposed || !leaveSettings()) return
+        val products = service.projectContext?.getAsJsonArray("products")
+            ?.mapNotNull { it.asJsonObject.get("name")?.asString }.orEmpty()
+        val current = QualLensPreferences.get(project).state.product
+        NativeComponentDialog(panel, products, current, contract, page, components, service::nativeComponent).show()
     }
     /** 分析范围菜单：当前工程与产品，检查工程配置后才能切换产品。 */
     fun projectMenu(anchor: JComponent) {
@@ -1604,10 +1650,9 @@ class WorkbenchController(private val project: Project) : Disposable {
         Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING)
         JOptionPane.showMessageDialog(panel, WorkbenchText.text("已导出到：$target", "Exported to: $target"))
     }
-    fun continueDesign(designId: String) {
+    fun continueDesign(designId: String, pageId: String, pageTitle: String) {
         panel.composer.choose("/design")
-        panel.composer.clearDraftText()
-        panel.composer.setDesignParent(designId)
+        panel.composer.setDesignParent(designId, pageId, pageTitle)
         panel.composer.command.requestFocusInWindow()
     }
     fun exportAssets() = safe {
@@ -1618,7 +1663,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     /** 文档页导出静态站点、机器清单与 Markdown，三者来自同一份文档报告。 */
     fun exportDocuments(run: JsonObject) = safe { exporter.exportDocuments(run) }
     private fun exportBundle() {
-        val chooser = JFileChooser().apply { selectedFile = java.io.File("quallens-quality-0.2.6.zip") }
+        val chooser = JFileChooser().apply { selectedFile = java.io.File("quallens-quality-0.2.7.zip") }
         if (chooser.showSaveDialog(panel) != JFileChooser.APPROVE_OPTION) return
         val target = chooser.selectedFile.toPath()
         ProgressManager.getInstance().run(object : Task.Backgroundable(project,

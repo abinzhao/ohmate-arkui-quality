@@ -19,6 +19,7 @@ export { APPGALLERY_RULES, APPGALLERY_RULE_VERSION, appGalleryRule, queryAppGall
 export { appGalleryPath, appGalleryImageHeader } from './appgallery/appgallery-reader.js';
 export type { AppGalleryCheckInput, AppGalleryAnalysisInput, AppGalleryData, AppGalleryModelTransport } from './appgallery/appgallery-types.js';
 export { designReview, DESIGN_RULES, DESIGN_RULE_VERSION, DESIGN_STYLE_BASELINE, DESIGN_VERIFICATION_MATRIX } from './design/design.js';
+export { previewNativeComponent, stageNativeComponent, type NativeComponentInput, type NativeComponentTemplate } from './design/native-component.js';
 export { analyzeLayoutDump, parseLayoutJson, isTrustedDeviceCapture, mergeDesignEvidence, mergeScreenEvidence,
   type DesignLayoutAnalysis, type DesignLayoutIssue, type DesignLayoutInsets, type DesignScreenEvidence,
   readDesignEvidence, writeDesignEvidence,
@@ -29,7 +30,7 @@ export type { DesignReviewInput, DesignDevice, DesignReviewData, DesignProfile, 
   DesignEvidenceConclusion, DesignContract, DesignContractComparison } from './design/design-types.js';
 export { isTestPath } from './test-files.js';
 export { QUALITY_EXCLUDE_SCHEMA, normalizeExcludePath, normalizeExcludeGlob, globToRegExp, readQualityExclude, isExcludedPath, qualityExcludeMatch, qualityExcludeSummary, type QualityExcludeConfig, type QualityExcludeLoad, type QualityExcludeMatch, type QualityExcludeSummary } from './quality-exclude.js';
-export { uiDesign, assessUiDesignBrief, normalizeUiDesignSpec, normalizeUiDesignDocument, renderUiDesignHtml,
+export { uiDesign, readUiDesignRevision, assessUiDesignBrief, normalizeUiDesignSpec, normalizeUiDesignDocument, renderUiDesignHtml,
   renderUiDesignDocHtml, renderUiDesignMarkdown, uiDesignTokens, validateUiDesignOptions, assessUiDesignCompliance } from './ui-design/ui-design.js';
 export type { UiDesignInput, UiDesignData, UiDesignSpec, UiDesignOptions, UiDesignBriefAssessment, UiDesignPalette,
   UiDesignTheme, UiDesignStyle, UiDesignDevice, UiDesignPageType, UiDesignLocale, UiDesignScope, UiDesignDocumentSpec,

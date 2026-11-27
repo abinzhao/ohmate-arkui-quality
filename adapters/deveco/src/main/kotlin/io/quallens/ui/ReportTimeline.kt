@@ -119,20 +119,18 @@ class ReportTimelinePanel(private val openEvidence: (String) -> Unit) : JPanel(B
             accessibleContext.accessibleName = "$text ${step.status}"
             add(dot)
             add(WorkbenchStyles.label(text, 10).apply { foreground = WorkbenchStyles.text })
-            step.refs.take(3).forEach { ref ->
-                val label = ref.source.substringAfterLast('/').take(24)
-                add(WorkbenchStyles.tag(label, WorkbenchStyles.accent).apply {
+            add(WorkbenchStyles.label(when (step.status) {
+                "done" -> WorkbenchText.text("完成", "Complete")
+                "warn" -> WorkbenchText.text("缺证", "Missing evidence")
+                else -> WorkbenchText.text("失败", "Failed")
+            }, 10).apply { foreground = tone(step.status) })
+            step.refs.forEachIndexed { index, ref ->
+                val label = ref.source.substringAfterLast('/').ifBlank { ref.kind }.take(28)
+                add(WorkbenchKit.link(label, "quallens.timeline-evidence-${step.id}-$index") { openEvidence(ref.id) }.apply {
                     toolTipText = "${ref.kind} · ${ref.source}"
                     accessibleContext.accessibleName = WorkbenchText.text("证据", "Evidence") + " " + ref.source
-                    cursor = java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR)
-                    addMouseListener(object : java.awt.event.MouseAdapter() {
-                        override fun mouseClicked(event: java.awt.event.MouseEvent) { openEvidence(ref.id) }
-                    })
                 })
             }
-            if (step.refs.size > 3) add(WorkbenchStyles.label("+${step.refs.size - 3}", 9).apply {
-                foreground = WorkbenchStyles.tertiary
-            })
         }
         row.toolTipText = step.refs.joinToString("\n") { "${it.kind} · ${it.source}" }.ifBlank { text }
         return row

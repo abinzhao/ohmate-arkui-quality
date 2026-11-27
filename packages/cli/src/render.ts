@@ -12,7 +12,7 @@ const titles: Record<string, string> = {
   probe: '模型探测', agent: 'Agent 任务', device: '设备', emulator: '模拟器', scaffold: '工程脚手架',
   config: '共享配置', memory: '工程记忆', evolution: '改进候选', runtime: '受管运行时',
   environment: '诊断环境', rules: '故障规则', heavy: '重型分析', deep: '深度分析', govern: '质量治理', appgallery: '上架审核',
-  'design preview': '设计审阅', 'design generate': 'UI 设计', 'design brief': 'UI 需求评估',
+  'design preview': '设计审阅', 'design generate': 'UI 设计', 'design brief': 'UI 需求评估', 'design component': 'ArkUI 组件生成',
   design: '设计审阅', assets: '发布素材'
 };
 function titleOf(command: string): string {
@@ -328,6 +328,17 @@ export function renderText(command: string, result: CliResult, version: string):
     }
   } else if (helpInfo(lines, command, result.data)) {
     // 帮助正文已展开。
+  } else if (command === 'design component' && toolPayload(result.data)?.previewHash) {
+    const payload = toolPayload(result.data)!;
+    lines.push(`预览指纹：${String(payload.previewHash)}`, '目标 SDK 编译：待验证');
+    if (typeof payload.source === 'string') lines.push(`组件（新文件）：\n${payload.source}`);
+    if (typeof payload.example === 'string') lines.push(`示例（新文件）：\n${payload.example}`);
+    if (typeof payload.root === 'string') lines.push(`暂存目录：${payload.root}`);
+  } else if (command === 'design preview' && toolPayload(result.data)?.taskType === 'design-review') {
+    const payload = toolPayload(result.data)!;
+    lines.push(`任务 ID：${String(payload.runId)} · ${String(payload.summary)}`);
+    const comparison = find(payload.audit, 'comparison');
+    if (comparison && typeof comparison === 'object') reportComparison(lines, { ...comparison, runId: payload.runId });
   } else if (command === 'scan' && scanResult(lines, result.data)) {
     gapsShown = true;
     if (result.missing.length) {

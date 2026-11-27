@@ -5,7 +5,7 @@ import { writeManagedArtifacts } from '../artifacts.js';
 import { assessUiDesignCompliance, normalizeUiDesignDocument, renderUiDesignDocHtml, renderUiDesignHtml,
   renderUiDesignMarkdown, uiDesignTokens, validateUiDesignOptions } from './render.js';
 import type { DesignContract } from '../design/design-types.js';
-import type { UiDesignComplianceItem, UiDesignData, UiDesignDocumentSpec, UiDesignInput, UiDesignOptions, UiDesignSpec } from './types.js';
+import type { UiDesignComplianceItem, UiDesignData, UiDesignDocumentSpec, UiDesignInput, UiDesignOptions, UiDesignTokens } from './types.js';
 
 const PALETTE_MAX_FILES = 24;
 const PALETTE_MAX_BYTES = 512 * 1024;
@@ -50,17 +50,37 @@ async function projectPalette(root: string): Promise<{ accent?: string; surface?
 }
 
 const DESIGN_ID = /^[A-Za-z0-9-]{8,128}$/;
+const PAGE_ID = /^[A-Za-z0-9_-]{1,80}$/;
 
-async function parentDesign(root: string, id: string | undefined): Promise<{ version: number } | undefined> {
+async function parentDesign(root: string, id: string | undefined): Promise<(Record<string, unknown> & { version: number }) | undefined> {
   if (!id) return undefined;
   if (!DESIGN_ID.test(id)) throw Error('UI_DESIGN_PARENT');
   const file = path.join(root, '.quallens', 'artifacts', 'ui-design', id, 'ui-design-spec.json');
-  let raw: string;
-  try { raw = await fs.readFile(file, 'utf8'); } catch { throw Error('UI_DESIGN_PARENT'); }
-  const value = JSON.parse(raw) as Record<string, unknown>;
-  if (value.schema !== 'quallens.ui-design/1.0' || (!value.spec && !value.document))
-    throw Error('UI_DESIGN_PARENT');
-  return { version: Number.isSafeInteger(value.version) && Number(value.version) > 0 ? Number(value.version) : 1 };
+  try {
+    const actual = await fs.realpath(file);
+    const stat = await fs.lstat(actual);
+    if (actual !== file || !stat.isFile() || stat.size > 2 * 1024 * 1024) throw Error('Invalid parent file');
+    const value = JSON.parse(await fs.readFile(actual, 'utf8')) as Record<string, unknown>;
+    if (value.schema !== 'quallens.ui-design/1.0' || (!value.spec && !value.document) ||
+      (value.designId !== undefined && value.designId !== id)) throw Error('Invalid parent design');
+    return { ...value, version: Number.isSafeInteger(value.version) && Number(value.version) > 0 ? Number(value.version) : 1 };
+  } catch { throw Error('UI_DESIGN_PARENT'); }
+}
+
+function revisionPage(parent: Awaited<ReturnType<typeof parentDesign>>, pageId: string) {
+  if (!PAGE_ID.test(pageId)) throw Error('UI_DESIGN_PAGE_TARGET');
+  if (!parent?.document || !parent.options) throw Error('UI_DESIGN_PAGE_TARGET');
+  const options = validateUiDesignOptions(parent.options);
+  const document = normalizeUiDesignDocument(parent.document, { ...options, pageType: 'auto' });
+  const pages = document.pages.filter(page => page.id === pageId);
+  if (pages.length !== 1) throw Error('UI_DESIGN_PAGE_TARGET');
+  return { document, page: pages[0], options };
+}
+
+/** Supplies only the selected page and its saved settings to a revision turn. */
+export async function readUiDesignRevision(root: string, parentId: string, pageId: string) {
+  const { page, options } = revisionPage(await parentDesign(root, parentId), pageId);
+  return { page, options };
 }
 
 /** Declared pages, states and rules that `design preview --contract` can re-check against code. */
@@ -80,27 +100,56 @@ function designContract(document: UiDesignDocumentSpec, options: UiDesignOptions
   };
 }
 
+function savedTokens(value: unknown, defaults: UiDesignTokens): UiDesignTokens {
+  if (!value || typeof value !== 'object') throw Error('UI_DESIGN_PARENT');
+  const raw = value as Record<string, unknown>;
+  const tokens = { ...defaults };
+  for (const key of Object.keys(tokens) as (keyof UiDesignTokens)[]) {
+    const color = raw[key];
+    if (typeof color !== 'string' || !/^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(color)) throw Error('UI_DESIGN_PARENT');
+    tokens[key] = color;
+  }
+  return tokens;
+}
+
 /** Deterministic renderer for a model-authored UI document. Model text never becomes raw HTML. */
 export async function uiDesign(input: UiDesignInput): Promise<UiDesignData> {
   if (typeof input.projectRoot !== 'string' || !input.projectRoot.trim()) throw Error('INPUT: projectRoot');
   const root = await fs.realpath(input.projectRoot);
   input.signal?.throwIfAborted();
-  const options = validateUiDesignOptions(input.options);
-  const source = input.document ?? input.spec;
-  if (!source) throw Error('UI_DESIGN_SPEC');
-  const document = normalizeUiDesignDocument(source, options);
   const parent = await parentDesign(root, input.parentDesignId);
+  const target = input.targetPageId;
+  if (target !== undefined && (typeof target !== 'string' || !PAGE_ID.test(target) ||
+    !parent?.document || !parent.options || !input.spec || typeof input.spec !== 'object' ||
+    input.document || !('id' in input.spec) || input.spec.id !== target))
+    throw Error('UI_DESIGN_PAGE_TARGET');
+  const revision = target ? revisionPage(parent, target) : undefined;
+  const options = revision?.options ?? validateUiDesignOptions(input.options);
+  let document: UiDesignDocumentSpec;
+  if (revision) {
+    const original = revision.document;
+    const replacement = normalizeUiDesignDocument({ pages: [{ ...input.spec, pageType: input.spec?.pageType ?? revision.page.pageType }] },
+      { ...options, scope: 'single', pageType: 'auto' }).pages[0];
+    document = { ...original, pages: original.pages.map(page => page.id === target ? replacement : page) };
+  } else {
+    const source = input.document ?? input.spec;
+    if (!source) throw Error('UI_DESIGN_SPEC');
+    document = normalizeUiDesignDocument(source, options);
+  }
   const designId = randomUUID();
   const version = (parent?.version ?? 0) + 1;
-  const tokens = uiDesignTokens(options);
+  const defaults = uiDesignTokens(options);
+  const tokens = target ? savedTokens(parent!.tokens, defaults) : defaults;
   let paletteEvidence: string | undefined;
-  if (options.palette === 'project') {
+  if (options.palette === 'project' && target) {
+    paletteEvidence = `accent=${tokens.accent} · surface=${tokens.surface} · text=${tokens.text} · 沿用父版本`;
+  } else if (options.palette === 'project') {
     const project = await projectPalette(root);
     if (!project) throw Error('UI_DESIGN_PALETTE: 未在工程内找到 base/element/color.json');
     if (project.accent) {
       tokens.accent = project.accent;
       tokens.accentStrong = project.accent;
-      tokens.accentSoft = `${project.accent}18`;
+      tokens.accentSoft = `${project.accent.slice(0, 7)}18`;
     }
     if (project.surface) tokens.surface = project.surface;
     if (project.text) tokens.text = project.text;
@@ -117,15 +166,20 @@ export async function uiDesign(input: UiDesignInput): Promise<UiDesignData> {
   const assumptions = [...new Set([...(document.assumptions ?? []),
     ...document.pages.flatMap(page => page.assumptions ?? [])])].slice(0, 8);
   const json = JSON.stringify({ schema: 'quallens.ui-design/1.0', designId, version,
-    ...(input.parentDesignId ? { parentDesignId: input.parentDesignId } : {}), document, options, tokens, assumptions, compliance }, null, 2);
+    ...(input.parentDesignId ? { parentDesignId: input.parentDesignId } : {}), ...(target ? { targetPageId: target } : {}),
+    document, options, tokens, assumptions, compliance }, null, 2);
   const written = await writeManagedArtifacts(root, 'ui-design', designId, [
     { name: 'ui-design.html', role: 'html', contentType: 'text/html', content: html },
     { name: 'ui-design-doc.html', role: 'html', contentType: 'text/html', content: docHtml },
     { name: 'ui-design-spec.json', role: 'json', contentType: 'application/json', content: json },
     { name: 'ui-design.md', role: 'markdown', contentType: 'text/markdown', content: markdown },
-    { name: 'design-contract.json', role: 'json', contentType: 'application/json', content: JSON.stringify(contract, null, 2) }
+    { name: 'design-contract.json', role: 'json', contentType: 'application/json', content: JSON.stringify(contract, null, 2) },
+    ...(revision ? [{ name: 'ui-design-before.html', role: 'html' as const, contentType: 'text/html',
+      content: renderUiDesignHtml(revision.document, options, tokens) }] : [])
   ], input.signal);
+  const previous = written.artifacts.find(item => item.name === 'ui-design-before.html');
   return { schemaVersion: 'quallens.ui-design/1.0', designId, version,
+    ...(previous ? { previousPreview: { path: previous.path, bytes: previous.bytes, contentHash: previous.contentHash } } : {}),
     ...(input.parentDesignId ? { parentDesignId: input.parentDesignId } : {}), title: document.title,
     summary: `${document.title} · 第 ${version} 版 · ${options.devices.join('+')} · ${document.pages.length > 1 ? `${document.pages.length} 页` : '单页'}`,
     spec: document.pages[0], document, pages: document.pages, options, tokens, assumptions, compliance, contract,

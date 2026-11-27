@@ -154,12 +154,17 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         font = WorkbenchStyles.font(10.5f)
         accessibleContext.accessibleName = WorkbenchText.text("调整设计参数", "Adjust design options")
     }
+    private val designClearTarget = WorkbenchStyles.quiet(WorkbenchStyles.button(
+        WorkbenchKit.text("取消修订", "Clear revision"), "quallens.design-clear-target") {
+        setDesignParent(null, null, null)
+    }).apply { isVisible = false }
     private val designBar = object : JPanel(BorderLayout(JBUI.scale(8), 0)) {
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
     }.apply {
         name = "quallens.design-options"; isOpaque = false; isVisible = false
         border = JBUI.Borders.empty(4, 0, 2, 0)
-        add(designSummary, BorderLayout.CENTER); add(designAdjust, BorderLayout.EAST)
+        add(designSummary, BorderLayout.CENTER)
+        add(WorkbenchKit.horizontal(designAdjust, designClearTarget), BorderLayout.EAST)
     }
     private val designOptions = JPanel().apply {
         name = "quallens.design-options-panel"; isOpaque = false
@@ -190,58 +195,61 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         val noModel = item == null || item.id.isEmpty()
         val name = if (noModel) WorkbenchText.text("未选择模型", "Select a model") else ModelDisplay.primary(item)
         val id = if (noModel) null else ModelDisplay.secondary(item)
-        val line = JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(6), 0)).apply {
-            isOpaque = false
-            add(JLabel(WorkbenchIcons.get(if (noModel) "close" else "brand", 14,
-                if (noModel) WorkbenchStyles.tertiary else if (selected) WorkbenchStyles.accent else WorkbenchStyles.muted)))
-            add(JLabel(name).apply {
-                font = WorkbenchStyles.font(11.5f)
-                foreground = if (noModel) WorkbenchStyles.muted else WorkbenchStyles.text
-            })
-            if (id != null) add(JLabel("· $id").apply {
-                font = WorkbenchStyles.font(10.5f); foreground = WorkbenchStyles.tertiary
-            })
-            if (!noModel) add(JLabel(ModelDisplay.provider(item!!)).apply {
-                font = WorkbenchStyles.font(9.5f); foreground = WorkbenchStyles.tertiary
-            })
+        val label = JLabel(name).apply {
+            font = WorkbenchStyles.font(12f, !noModel)
+            foreground = if (noModel) WorkbenchStyles.muted else WorkbenchStyles.text
         }
-        return object : JPanel(BorderLayout()) {
-            override fun getPreferredSize(): Dimension {
-                val size = super.getPreferredSize()
-                return Dimension(size.width + JBUI.scale(4), size.height)
-            }
-        }.apply {
-            isOpaque = false; border = JBUI.Borders.empty(4, 6); add(line, BorderLayout.CENTER)
+        val details = listOfNotNull(id, item?.takeUnless { noModel }?.let(ModelDisplay::provider)).joinToString(" · ")
+        val line = JPanel(BorderLayout(0, JBUI.scale(3))).apply {
+            isOpaque = false
+            add(label, BorderLayout.NORTH)
+            if (details.isNotEmpty()) add(JLabel(details).apply {
+                font = WorkbenchStyles.font(11f); foreground = WorkbenchStyles.muted
+            }, BorderLayout.CENTER)
+        }
+        val current = item?.id.orEmpty() == (model.selectedItem as? QualLensPreferences.ModelOptions)?.id.orEmpty()
+        return JPanel(BorderLayout(JBUI.scale(8), 0)).apply {
+            isOpaque = true
+            background = if (selected) WorkbenchStyles.selection else WorkbenchStyles.surface
+            border = JBUI.Borders.empty(8, 10)
+            add(line, BorderLayout.CENTER)
+            add(JLabel(if (current) "✓" else " ").apply {
+                foreground = WorkbenchStyles.accent
+                preferredSize = JBUI.size(16, 16)
+            }, BorderLayout.EAST)
+            accessibleContext.accessibleName = listOf(name, details,
+                if (current) WorkbenchText.text("当前模型", "Current selection") else "").filter(String::isNotBlank).joinToString(" · ")
         }
     }
-    /** 弹层宽度按最长模型名展开；宿主默认会把弹层压到触发器宽度并提前省略。 */
+    /** 首次布局就按可用屏幕计算，保持 ComboBox 原生键盘导航和关闭逻辑。 */
     private inner class ModelPopup(owner: JComboBox<*>) : BasicComboPopup(owner as JComboBox<Any>) {
-        override fun show() {
-            if (!comboBox.isEnabled || comboBox.itemCount == 0) return
-            var width = comboBox.width
+        override fun computePopupBounds(px: Int, py: Int, pw: Int, ph: Int): Rectangle {
+            var content = JBUI.scale(264)
             val renderer = comboBox.renderer
             for (index in 0 until comboBox.itemCount) {
                 val cell = renderer.getListCellRendererComponent(list, comboBox.getItemAt(index), index, false, false)
-                if (cell is JComponent) width = maxOf(width, cell.preferredSize.width)
+                content = maxOf(content, cell.preferredSize.width + JBUI.scale(18))
             }
-            val screen = comboBox.graphicsConfiguration?.bounds
-            val target = minOf(width + JBUI.scale(8), JBUI.scale(380), (screen?.width ?: width) - JBUI.scale(24)).coerceAtLeast(comboBox.width)
-            super.show()
-            val height = minOf(preferredSize.height, (screen?.height ?: preferredSize.height) - JBUI.scale(24))
-            setPopupSize(target, height)
-            val location = locationOnScreen
-            val right = (screen?.x ?: 0) + (screen?.width ?: target) - target - JBUI.scale(8)
-            setLocation(minOf(location.x, right), location.y)
-            validate()
+            val gc = comboBox.graphicsConfiguration ?: return super.computePopupBounds(px, py, pw, ph)
+            val screen = gc.bounds
+            val safe = comboBox.toolkit.getScreenInsets(gc)
+            val margin = JBUI.scale(8)
+            val left = screen.x + safe.left + margin
+            val right = screen.x + screen.width - safe.right - margin
+            val target = maxOf(pw, content).coerceAtMost(minOf(JBUI.scale(400), (right - left).coerceAtLeast(1)))
+            val anchor = comboBox.locationOnScreen.x
+            val x = (anchor + comboBox.width - target).coerceIn(left, maxOf(left, right - target)) - anchor
+            return super.computePopupBounds(x, py, target, ph)
         }
     }
     val model = object : JComboBox<QualLensPreferences.ModelOptions>() {
         override fun updateUI() {
+            var choicesPopup: ModelPopup? = null
             setUI(object : BasicComboBoxUI() {
                 override fun createArrowButton() = WorkbenchStyles.icon(WorkbenchIcons.get("chevron", 10, WorkbenchStyles.accent), "", "", {}).apply {
                     isFocusable = false; putClientProperty("quallens.ghost", true)
                 }
-                override fun createPopup(): ComboPopup = ModelPopup(comboBox as JComboBox<QualLensPreferences.ModelOptions>)
+                override fun createPopup(): ComboPopup = ModelPopup(comboBox).also { choicesPopup = it }
                 override fun paintCurrentValueBackground(g: Graphics, bounds: Rectangle, hasFocus: Boolean) {}
                 override fun paintCurrentValue(g: Graphics, bounds: Rectangle, hasFocus: Boolean) {
                     // 使用与宽度测量相同的字体，避免宿主 renderer 再应用内边距而提前省略。
@@ -259,6 +267,32 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
                     g.drawString(visible, bounds.x + JBUI.scale(2), bounds.y + (bounds.height - metrics.height) / 2 + metrics.ascent)
                 }
             })
+            // Moving the active row must not persist a model before Enter (or a mouse click).
+            for ((key, delta) in listOf(KeyEvent.VK_UP to -1, KeyEvent.VK_DOWN to 1, KeyEvent.VK_ENTER to 0)) {
+                val stroke = KeyStroke.getKeyStroke(key, 0)
+                val input = getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
+                val fallback = SwingUtilities.getUIInputMap(this, JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
+                    ?.get(stroke)?.let { actionMap.get(it) }
+                val action = "quallens.model.keyboard.$key"
+                input.put(stroke, action)
+                actionMap.put(action, object : AbstractAction() {
+                    override fun actionPerformed(event: ActionEvent) {
+                        val rows = choicesPopup?.list
+                        if (!isPopupVisible || rows == null || rows.model.size == 0) {
+                            fallback?.actionPerformed(event)
+                            return
+                        }
+                        if (delta == 0) {
+                            if (rows.selectedIndex >= 0) selectedIndex = rows.selectedIndex
+                            hidePopup()
+                        } else {
+                            val next = (rows.selectedIndex + delta).coerceIn(0, rows.model.size - 1)
+                            rows.selectedIndex = next
+                            rows.ensureIndexIsVisible(next)
+                        }
+                    }
+                })
+            }
             font = WorkbenchStyles.font(10.5f)
         }
         override fun paintComponent(g: Graphics) {
@@ -273,13 +307,14 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             super.paintComponent(copy); copy.dispose()
         }
         override fun getPreferredSize(): Dimension {
-            val height = JBUI.scale(30)
+            val height = JBUI.scale(32)
             val natural = maxOf(JBUI.scale(72), getFontMetrics(font).stringWidth(modelLabel(selectedItem)) + height + JBUI.scale(24))
             return Dimension(minOf(JBUI.scale(180), natural), height)
         }
         override fun getMinimumSize() = JBUI.size(60, 26)
     }.apply {
-        name = "quallens.model-choice"; accessibleContext.accessibleName = WorkbenchText.text("选择本地模型", "Select local model")
+        name = "quallens.model-choice"; accessibleContext.accessibleName = WorkbenchText.text("选择对话模型", "Choose conversation model")
+        maximumRowCount = 7
         font = WorkbenchStyles.font(10.5f); isOpaque = false; border = JBUI.Borders.empty(0, 7, 0, 2)
     }
     val error = WorkbenchStyles.note("").apply { name = "quallens.command-error"; isVisible = false; foreground = WorkbenchStyles.danger }
@@ -400,6 +435,16 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
                 if (i >= 0 && suggestions.getCellBounds(i, i).contains(e.point)) { suggestions.selectedIndex = i; acceptCompletion() }
             }
         })
+        suggestions.addListSelectionListener { event ->
+            if (!event.valueIsAdjusting && popup.isVisible) updateCompletionDescription()
+        }
+        popup.addPopupMenuListener(object : javax.swing.event.PopupMenuListener {
+            override fun popupMenuWillBecomeVisible(e: javax.swing.event.PopupMenuEvent) { updateCompletionDescription() }
+            override fun popupMenuWillBecomeInvisible(e: javax.swing.event.PopupMenuEvent) {
+                command.accessibleContext.accessibleDescription = placeholderText
+            }
+            override fun popupMenuCanceled(e: javax.swing.event.PopupMenuEvent) {}
+        })
         command.document.addDocumentListener(object : DocumentListener {
             override fun insertUpdate(e: DocumentEvent) = changed()
             override fun removeUpdate(e: DocumentEvent) = changed()
@@ -426,6 +471,9 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         command.addInputMethodListener(object : InputMethodListener {
             override fun inputMethodTextChanged(event: InputMethodEvent) {
                 composingText = event.text?.let { it.endIndex - it.beginIndex > event.committedCharacterCount } == true
+                if (composingText) {
+                    completionGeneration++; token = null; popup.isVisible = false
+                }
                 // Some IMEs commit before Swing dispatches the Enter that selected a candidate.
                 if (event.committedCharacterCount > 0) committedAt = System.nanoTime()
                 updatePlaceholder()
@@ -454,7 +502,13 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             if (canSend()) { if (popup.isVisible) acceptCompletion() else submit() }
         }
         command.inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "quallens.dismiss")
-        bind("quallens.dismiss") { completionGeneration++; token = null; popup.isVisible = false }
+        bind("quallens.dismiss") {
+            if (popup.isVisible || token != null) {
+                completionGeneration++; token = null; popup.isVisible = false
+            } else {
+                SwingUtilities.getAncestorOfClass(WorkbenchPanel::class.java, this)?.let { (it as WorkbenchPanel).back() }
+            }
+        }
         addComponentListener(object : ComponentAdapter() { override fun componentResized(e: ComponentEvent) { resizeInput() } })
         resizeInput()
     }
@@ -491,6 +545,17 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         }
 
     private fun updateDesignSummary() {
+        val revision = draft.designOptions.targetPageTitle
+        designAdjust.isVisible = revision == null
+        designClearTarget.isVisible = revision != null
+        if (revision != null) {
+            val parent = draft.designOptions.parentDesignId.orEmpty().take(8)
+            designSummary.text = WorkbenchText.text("仅修改：$revision · $parent", "Editing only: $revision · $parent")
+            designSummary.toolTipText = designSummary.text
+            designSummary.accessibleContext.accessibleName = designSummary.text
+            return
+        }
+        designSummary.toolTipText = null
         val devices = designDeviceToggles.filterValues { it.isSelected }.keys.map {
             when (it) {
                 "phone" -> WorkbenchKit.text("手机", "Phone")
@@ -566,8 +631,15 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         try { command.text = ""; designTemplate = null } finally { completing = false }
         updatePlaceholder(); updateSend(); resizeInput()
     }
-    fun setDesignParent(designId: String?) {
-        draft.updateDesignOptions { it.parentDesignId = designId }
+    fun setDesignParent(designId: String?, pageId: String?, pageTitle: String?) {
+        draft.updateDesignOptions {
+            it.parentDesignId = designId
+            it.targetPageId = pageId
+            it.targetPageTitle = pageTitle
+        }
+        designOptionsOpen = false
+        updateDesignSummary()
+        updateTags()
     }
     private fun insertSymbol(symbol: String) {
         val position = command.caretPosition.coerceIn(0, command.document.length)
@@ -601,7 +673,15 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         command.accessibleContext.accessibleDescription = placeholderText
         updatePlaceholder()
         val lines = command.text.lines().sumOf { (metrics.stringWidth(it) / available + 1).coerceAtLeast(1) }.coerceIn(2, 8)
-        inputScroll.preferredSize = Dimension(0, metrics.height * lines + command.insets.top + command.insets.bottom); revalidate()
+        inputScroll.preferredSize = Dimension(0, metrics.height * lines + command.insets.top + command.insets.bottom)
+        revalidate()
+    }
+    override fun getPreferredSize(): Dimension {
+        val natural = super.getPreferredSize()
+        val workbench = SwingUtilities.getAncestorOfClass(WorkbenchPanel::class.java, this)
+        val available = workbench?.height ?: SwingUtilities.getWindowAncestor(this)?.height ?: 0
+        if (available <= 0) return natural
+        return Dimension(natural.width, minOf(natural.height, (available / 2 - JBUI.scale(18)).coerceAtLeast(1)))
     }
     private fun updatePlaceholder() {
         placeholder.text = placeholderText
@@ -612,7 +692,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         placeholder.isVisible = command.text.isEmpty() && !composingText
     }
     private fun complete() {
-        if (!command.isFocusOwner) { popup.isVisible = false; token = null; return }
+        if (!command.isFocusOwner || composingText) { popup.isVisible = false; token = null; return }
         val next = TaskCommand.completion(command.text, command.caretPosition)
         if (next == token) return
         token = next; val generation = ++completionGeneration
@@ -634,10 +714,30 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     private fun showSuggestions(items: List<Suggestion>) {
         val list = suggestions.model as DefaultListModel<Suggestion>
         list.clear(); list.addAll(items.take(60))
-        if (list.isEmpty || !isShowing) { popup.isVisible = false; return }
+        if (list.isEmpty || !isShowing || composingText) { popup.isVisible = false; return }
         suggestions.selectedIndex = 0
-        popup.preferredSize = Dimension(width.coerceAtLeast(120), JBUI.scale((list.size.coerceAtMost(7) * 25) + 12))
-        popup.show(this, 0, -popup.preferredSize.height)
+        val screen = graphicsConfiguration ?: return
+        val safe = toolkit.getScreenInsets(screen)
+        val origin = locationOnScreen
+        val left = screen.bounds.x + safe.left
+        val right = screen.bounds.x + screen.bounds.width - safe.right
+        val row = suggestions.getCellBounds(0, 0)?.height?.coerceAtLeast(1) ?: JBUI.scale(24)
+        val availableAbove = origin.y - (screen.bounds.y + safe.top) - JBUI.scale(6)
+        val availableBelow = screen.bounds.y + screen.bounds.height - safe.bottom - origin.y - height - JBUI.scale(6)
+        val above = availableAbove >= minOf(3, list.size) * row || availableAbove >= availableBelow
+        val available = if (above) availableAbove else availableBelow
+        if (available < row + JBUI.scale(12)) { popup.isVisible = false; return }
+        val popupWidth = minOf(width.coerceAtLeast(JBUI.scale(120)), right - left)
+        val popupHeight = minOf(available, list.size.coerceAtMost(7) * row + JBUI.scale(12))
+        popup.preferredSize = Dimension(popupWidth, popupHeight)
+        popup.show(this, origin.x.coerceIn(left, right - popupWidth) - origin.x, if (above) -popupHeight else height)
+    }
+    private fun updateCompletionDescription() {
+        val selected = suggestions.selectedValue ?: return
+        val index = suggestions.selectedIndex + 1
+        val size = suggestions.model.size
+        val detail = WorkbenchText.text("建议 $index/$size：", "Suggestion $index/$size: ")
+        command.accessibleContext.accessibleDescription = detail + selected.label
     }
     fun acceptCompletion() {
         val selected = suggestions.selectedValue ?: return
@@ -702,7 +802,13 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         layout = BorderLayout(JBUI.scale(3), 0); border = JBUI.Borders.empty(2, 7, 2, 2)
         background = WorkbenchStyles.tint(WorkbenchStyles.accent)
         add(label, BorderLayout.CENTER)
-        add(WorkbenchStyles.icon(WorkbenchIcons.get("close", 11), WorkbenchText.text("移除标签", "Remove tag"), id, remove)
+        val actionName = when (id) {
+            "quallens.remove-command" -> WorkbenchText.text("移除任务", "Remove task")
+            "quallens.remove-reference" -> WorkbenchText.text("移除引用", "Remove reference")
+            "quallens.remove-image" -> WorkbenchText.text("移除图片", "Remove image")
+            else -> WorkbenchText.text("移除附件", "Remove attachment")
+        }
+        add(WorkbenchStyles.icon(WorkbenchIcons.get("close", 11), actionName, id, remove)
             .apply { putClientProperty("quallens.compact", Dimension(22, 22)) }, BorderLayout.EAST)
     }
     private fun updateTags() {

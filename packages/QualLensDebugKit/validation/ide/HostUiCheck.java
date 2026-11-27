@@ -458,6 +458,30 @@ public class HostUiCheck {
         passed.add("desktop-issue-import: frames=" + facts.getAsJsonArray("frames").size() +
             ", timeline=" + facts.getAsJsonArray("timeline").size() + ", attachments=" + issue.getAsJsonArray("attachments").size() +
             ", missing=" + report.getAsJsonArray("missing").size());
+
+        Path malformed = output.resolve("invalid-issue.zip");
+        byte[] badBytes = "Not a QualLens ZIP archive.\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        Files.write(malformed, badBytes, java.nio.file.StandardOpenOption.CREATE_NEW);
+        JsonObject previous = report.deepCopy();
+        ui(() -> {
+            var controller = field(root, "controller");
+            controller.getClass().getMethod("openFaultForm").invoke(controller);
+            return null;
+        });
+        modalClick("quallens.fault-import");
+        await("invalid ZIP file chooser", () -> dialog(JFileChooser.class) != null);
+        ui(() -> {
+            var chooser = dialog(JFileChooser.class);
+            chooser.setSelectedFile(malformed.toFile()); chooser.approveSelection();
+            return null;
+        });
+        await("invalid ZIP selected", () -> named(root, "quallens.fault-start").isEnabled());
+        Object invalid = startTask("quallens.fault-start");
+        terminal(invalid, "failed");
+        check(previous.equals(result(task)), "a failed import must not change the previous report");
+        check(Arrays.equals(original, Files.readAllBytes(archive)) &&
+            Arrays.equals(badBytes, Files.readAllBytes(malformed)), "an import rewrote input bytes");
+        passed.add("desktop-invalid-zip-keeps-previous-report");
     }
     private static void verify(String projectPath, Path issue) throws Exception {
         await("isolated HarmonyOS project open", () -> Arrays.stream(ProjectManager.getInstance().getOpenProjects())

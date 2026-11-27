@@ -7,6 +7,77 @@ import * as core from '../../core/src/index.ts';
 
 const json = (value) => JSON.stringify(value, null, 2);
 
+test('component preview is read-only and stages native source only after confirmation', async () => {
+  const root = await project();
+  try {
+    const args = { projectRoot: root, template: 'empty-state', name: 'DeviceEmptyState' };
+    const preview = await core.previewNativeComponent(args);
+    assert.equal(preview.compatibleApi, 20);
+    assert.equal(preview.template, 'empty-state');
+    assert.match(preview.source, /@ComponentV2[\s\S]*@Param[\s\S]*@Event/);
+    assert.match(preview.example, /import \{ DeviceEmptyState \} from '\.\/DeviceEmptyState'/);
+    await assert.rejects(fs.access(path.join(root, '.quallens')), { code: 'ENOENT' });
+    await assert.rejects(core.stageNativeComponent(args, 'obsolete'), /COMPONENT_PREVIEW_STALE/);
+    await assert.rejects(fs.access(path.join(root, '.quallens')), { code: 'ENOENT' });
+    await fs.writeFile(path.join(root, 'entry/src/main/ets/components/DeviceEmptyState.ets'), 'existing');
+    await assert.rejects(core.previewNativeComponent(args), /COMPONENT_NAME_CONFLICT/);
+    assert.equal(await fs.readFile(path.join(root, 'entry/src/main/ets/components/DeviceEmptyState.ets'), 'utf8'), 'existing');
+    await fs.unlink(path.join(root, 'entry/src/main/ets/components/DeviceEmptyState.ets'));
+    const staged = await core.stageNativeComponent(args, preview.previewHash);
+    assert.deepEqual(staged.artifacts.map(item => item.name), ['DeviceEmptyState.ets', 'DeviceEmptyStateExample.ets']);
+    assert.equal(await fs.readFile(path.join(root, staged.artifacts[0].path), 'utf8'), preview.source);
+    assert.equal(staged.status, 'unverified');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('component preview requires compatible ArkUI V2 and a unique contracted component', async () => {
+  const root = await project();
+  try {
+    const contract = 'design-contract.json';
+    await fs.writeFile(path.join(root, contract), json({ schema: 'quallens.design-contract/1.0',
+      pages: [{ title: '设备', route: 'pages/Index', components: ['DeviceEmptyState', 'DeviceRow'] }] }));
+    const args = { projectRoot: root, contract, page: 'pages/Index', name: 'DeviceRow', template: 'list-item' };
+    const preview = await core.previewNativeComponent(args);
+    assert.equal(preview.contractPage.route, 'pages/Index');
+    assert.match(preview.source, /Button\(this\.title/);
+    assert.match((await core.previewNativeComponent({ projectRoot: root, template: 'form-field', name: 'DeviceField' })).source, /TextInput/);
+    await assert.rejects(core.previewNativeComponent({ ...args, name: 'UnknownField' }), /COMPONENT_CONTRACT_SELECTION/);
+    await assert.rejects(core.previewNativeComponent({ ...args, name: '../Target' }), /COMPONENT_NAME/);
+    const profilePath = path.join(root, 'build-profile.json5');
+    const profile = JSON.parse(await fs.readFile(profilePath, 'utf8'));
+    profile.app.products[0].compatibleSdkVersion = 11;
+    await fs.writeFile(profilePath, json(profile));
+    await assert.rejects(core.previewNativeComponent(args), /COMPONENT_API/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('native components bind a readable text and surface token pair from the target entry module', async () => {
+  const root = await project();
+  try {
+    const args = { projectRoot: root, template: 'empty-state', name: 'DeviceEmptyState' };
+    const directory = path.join(root, 'entry/src/main/resources');
+    async function colors(mode, text, surface) {
+      await fs.writeFile(path.join(directory, `${mode}/element/color.json`), json({ color: [
+        { name: 'text_primary', value: text }, { name: 'page_background', value: surface }
+      ] }));
+    }
+    assert.doesNotMatch((await core.previewNativeComponent(args)).source, /app\.color\./,
+      'a light-only pair with low contrast must keep system defaults');
+    await colors('base', '#181818', '#FAFAFA');
+    await colors('dark', '#FFFFFF', '#181818');
+    const preview = await core.previewNativeComponent(args);
+    assert.match(preview.source, /fontColor\(\$r\('app\.color\.text_primary'\)\)/);
+    assert.match(preview.source, /backgroundColor\(\$r\('app\.color\.page_background'\)\)/);
+    assert.deepEqual(preview.appearance, { mode: 'project', module: 'entry', text: 'text_primary', surface: 'page_background' });
+    await colors('dark', '#EFEFEF', '#181818');
+    await assert.rejects(core.stageNativeComponent(args, preview.previewHash), /COMPONENT_PREVIEW_STALE/);
+    await colors('dark', '#191919', '#181818');
+    const fallback = await core.previewNativeComponent(args);
+    assert.equal(fallback.appearance.mode, 'system');
+    assert.doesNotMatch(fallback.source, /app\.color\./);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
 async function project() {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-design-review-'));
   const files = {
@@ -174,19 +245,38 @@ test('tabs density, submit in flight and color-only state are detected', async (
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
-test('evidence file upgrades verification items and is reported', async () => {
+test('only evidence bound to the reviewed sources and device can mark a runtime check passed', async () => {
   const root = await minimal(`@Entry\n@ComponentV2\nstruct Index {\n  build() {\n    Column() { Text('纯文本') }\n  }\n}\n`);
   try {
-    await fs.writeFile(path.join(root, 'design-evidence.json'), json({ schema: 'quallens.design-evidence/1.0',
-      entries: [{ id: 'VERIFY-CONTRAST', level: 'device', conclusion: 'passed', device: 'serial-1',
-        command: 'quallens design verify', recordedAt: '2026-11-17T00:00:00.000Z' }] }));
-    const run = await core.executeTask('design-review', { projectRoot: root, devices: ['phone'], evidence: 'design-evidence.json' });
-    const item = run.data.audit.verification.find(entry => entry.id === 'VERIFY-CONTRAST');
+    const args = { projectRoot: root, devices: ['phone'] };
+    const initial = await core.executeTask('design-review', args);
+    const evidence = { schema: 'quallens.design-evidence/1.0', entries: [
+      { id: 'VERIFY-CONTRAST', level: 'device', conclusion: 'passed', device: 'serial-1', deviceType: 'phone',
+        sourceHash: initial.data.audit.sourceHash, command: 'manual contrast measurement', recordedAt: new Date().toISOString() }
+    ] };
+    const file = path.join(root, 'design-evidence.json');
+    const review = async () => {
+      await fs.writeFile(file, json(evidence));
+      return core.executeTask('design-review', { ...args, evidence: 'design-evidence.json' });
+    };
+    const contrast = run => run.data.audit.verification.find(entry => entry.id === 'VERIFY-CONTRAST');
+    const legacy = { ...evidence.entries[0] };
+    delete evidence.entries[0].sourceHash;
+    assert.equal(contrast(await review()).status, 'unverified', 'old evidence cannot pass the current review');
+    evidence.entries[0] = { ...legacy, deviceType: 'tablet' };
+    assert.equal(contrast(await review()).status, 'unverified', 'tablet evidence cannot pass a phone-only review');
+    evidence.entries[0] = legacy;
+    const run = await review();
+    const item = contrast(run);
     assert.equal(item.status, 'passed');
     assert.equal(item.evidence.device, 'serial-1');
     assert.equal(run.data.audit.summary.verifiedChecks, 1);
     assert.ok(run.data.markdown.includes('已通过 1'));
     assert.ok(run.data.markdown.includes('serial-1'));
+    await fs.appendFile(path.join(root, 'entry/src/main/ets/pages/Index.ets'), '\n// changed after capture\n');
+    const stale = contrast(await review());
+    assert.equal(stale.status, 'unverified');
+    assert.match(stale.evidenceGap, /源码/);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
@@ -204,6 +294,27 @@ test('contract comparison reports missing pages and states', async () => {
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
+test('design handoff reviews the exact managed contract and retains it for recheck', async () => {
+  const root = await project();
+  try {
+    const designId = 'f38418f3-042a-4d7d-b0ac-3a3a112c83a7';
+    const content = json({ schema: 'quallens.design-contract/1.0', devices: ['tablet'],
+      pages: [{ title: 'New settings', route: 'pages/NewSettings' }] });
+    const saved = await core.writeManagedArtifacts(root, 'ui-design', designId,
+      [{ name: 'design-contract.json', role: 'json', contentType: 'application/json', content }]);
+    const contractArtifact = saved.artifacts[0];
+    const args = { projectRoot: root, contractArtifact };
+    const run = await core.executeTask('design-review', args);
+    assert.deepEqual(run.data.audit.contract.missingPages, ['New settings']);
+    assert.deepEqual(run.data.profile.devices, ['tablet']);
+    assert.deepEqual(run.data.reviewOptions.contractArtifact, contractArtifact);
+    const next = await core.executeTask('design-review', { ...args, previous: run.runId });
+    assert.equal(next.data.audit.comparison.available, true);
+    await fs.writeFile(path.join(root, contractArtifact.path), content.replace('New settings', 'Old settings'));
+    await assert.rejects(core.executeTask('design-review', args), /ARTIFACT_HASH/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
 test('baseline suppresses accepted findings without hiding the count', async () => {
   const root = await minimal(`@Entry\n@ComponentV2\nstruct Index {\n  build() {\n    Column() { Text('文案').fontColor('#123456') }\n  }\n}\n`);
   try {
@@ -217,6 +328,24 @@ test('baseline suppresses accepted findings without hiding the count', async () 
     assert.equal(second.data.audit.baseline.suppressed, first.findings.length);
     assert.equal(second.data.audit.baseline.fresh, 0);
     assert.ok(second.data.markdown.includes('已接受抑制'));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('re-review compares complete matching scopes without claiming unobserved findings were fixed', async () => {
+  const source = (color) => `@Entry\n@ComponentV2\nstruct Index {\n  build() {\n    Column() { Text('文案')${color ? ".fontColor('#123456')" : ''} }\n  }\n}\n`;
+  const root = await minimal(source(true));
+  try {
+    const args = { projectRoot: root, devices: ['phone'] };
+    const first = await core.executeTask('design-review', args);
+    assert.ok(first.findings.some(finding => finding.ruleId === 'DESIGN-HARDCODED-COLOR'));
+    await fs.writeFile(path.join(root, 'entry/src/main/ets/pages/Index.ets'), source(false));
+    const second = await core.executeTask('design-review', { ...args, previous: first.runId });
+    assert.equal(second.data.audit.comparison.available, true);
+    assert.ok(second.data.audit.comparison.absent > 0);
+    assert.ok(second.data.markdown.includes('本次未检出'));
+    assert.ok(!('fixed' in second.data.audit.comparison));
+    const mismatch = await core.executeTask('design-review', { ...args, devices: ['tablet'], previous: first.runId });
+    assert.equal(mismatch.data.audit.comparison.available, false);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
@@ -245,16 +374,22 @@ test('design review picks up the default evidence file and resolves a design id 
   const root = await minimal(`@Entry\n@ComponentV2\nstruct Index {\n  build() {\n    Column() { Text('纯文本') }\n  }\n}\n`);
   try {
     await fs.mkdir(path.join(root, '.quallens'), { recursive: true });
-    await fs.writeFile(path.join(root, '.quallens/design-evidence.json'), json({ schema: 'quallens.design-evidence/1.0',
-      entries: [{ id: 'VERIFY-WINDOW', level: 'device', conclusion: 'passed', device: 'serial-2' }] }));
     const designId = '11111111-2222-3333-4444-555555555555';
     const contractDir = path.join(root, '.quallens/artifacts/ui-design', designId);
     await fs.mkdir(contractDir, { recursive: true });
     await fs.writeFile(path.join(contractDir, 'design-contract.json'), json({ schema: 'quallens.design-contract/1.0',
       pages: [{ title: 'Index' }, { title: 'Missing' }] }));
-    const run = await core.executeTask('design-review', { projectRoot: root, devices: ['phone'], contract: designId });
+    const args = { projectRoot: root, devices: ['phone'], contract: designId };
+    const initial = await core.executeTask('design-review', args);
+    await fs.writeFile(path.join(root, '.quallens/design-evidence.json'), json({ schema: 'quallens.design-evidence/1.0',
+      entries: [{ id: 'VERIFY-WINDOW', level: 'device', conclusion: 'passed', device: 'serial-2', deviceType: 'phone',
+        recordedAt: new Date().toISOString(), sourceHash: initial.data.audit.sourceHash, contractHash: initial.data.audit.contractHash }] }));
+    const run = await core.executeTask('design-review', args);
     assert.equal(run.data.audit.verification.find(item => item.id === 'VERIFY-WINDOW').status, 'passed');
     assert.deepEqual(run.data.audit.contract.missingPages, ['Missing']);
+    assert.notEqual(run.inputHash, initial.inputHash);
+    const withoutContract = await core.executeTask('design-review', { projectRoot: root, devices: ['phone'] });
+    assert.equal(withoutContract.data.audit.verification.find(item => item.id === 'VERIFY-WINDOW').status, 'unverified');
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 

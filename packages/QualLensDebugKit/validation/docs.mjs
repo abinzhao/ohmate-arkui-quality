@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawnDeveco } from './cli-path.mjs';
+import { randomUUID } from 'node:crypto';
 import { contentHash } from '../../contracts/src/index.ts';
-import { executeTask, discoverFiles, projectContext, withinRoot, redact, DOCS_MANIFEST_SCHEMA, exampleStruct, renderDocsJson, renderDocsOutputs } from '../../core/src/index.ts';
+import { executeTask, discoverFiles, projectContext, withinRoot, redact, DOCS_MANIFEST_SCHEMA, exampleStruct, docs,
+  renderDocsJson, renderDocsOutputs, previewNativeComponent, stageNativeComponent } from '../../core/src/index.ts';
 import { exampleCompilePlan, attributeExampleBuild } from '../../hvigor-plugin/src/examples.ts';
 
 // Real docs extraction over this project's components/utils. Compilation itself runs only with --live-build.
@@ -16,6 +18,18 @@ async function generate() {
   const { files } = await discoverFiles(project);
   return executeTask('docs', { projectRoot: project, files, product: 'default', locale: 'zh-CN' });
 }
+
+test('component docs match a deep explicit root with standard relative path notation', async () => {
+  const directory = `entry/src/main/ets/${'feature/'.repeat(12)}widgets`;
+  const source = `${directory}/LongPathFixture.ets`;
+  const text = 'export function deepPathFixture(): number { return 1; }';
+  const snapshot = (file) => ({ file, text, revision: '1', contentHash: contentHash(text) });
+  const run = await docs({ projectRoot: project, roots: [`./${directory}/`],
+    files: [snapshot(source), snapshot(`${directory}-other/LongPathFixture.ets`)] });
+  assert.deepEqual(run.scope, [source]);
+  assert.equal(run.data.symbols[0]?.file, source);
+  assert.ok(Object.values(run.data.site).some(page => page.includes('deepPathFixture')));
+});
 
 // This repository permits only one HarmonyOS validation project. Register
 // temporary pages here, with a recovery journal, instead of invoking the
@@ -216,12 +230,22 @@ test('multi-page site covers every public contract and reports public component 
   assert.equal(typeof site?.['index.html'], 'string');
   assert.equal(typeof site?.['search-index.json'], 'string');
   assert.doesNotMatch(site['index.html'], /<script/i, 'static site has no script');
+  assert.match(site['components.html'], /data-docs-query/);
+  assert.match(site['components.html'], /data-docs-module/);
+  assert.match(site['components.html'], /data-docs-status/);
+  assert.match(site['components.html'], /script-src 'sha256-[^']+'/);
+  const index = JSON.parse(site['search-index.json']);
+  assert.ok(index.every(item => Array.isArray(item.aliases) && Array.isArray(item.parameters) && typeof item.module === 'string'));
+  assert.ok(index.some(item => item.parameters.length));
   const manifest = JSON.parse(run.data.json);
   assert.equal(manifest.summary.publicComponentsWithExample, manifest.summary.publicComponents,
     'every public component must carry an example');
   for (const symbol of manifest.symbols) {
     const page = `pages/${symbol.id.replace(/[^A-Za-z0-9._-]/g, '_')}.html`;
+    assert.deepEqual(index.find(item => item.page === page).parameters,
+      symbol.parameters.map(({ name, role }) => ({ name, role })));
     assert.equal(typeof site[page], 'string', `${symbol.name} must have its own page`);
+    if (symbol.example.text) assert.match(site[page], /data-docs-copy/);
     assert.match(site[page], new RegExp(symbol.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }
   assert.match(site['index.html'], /公开组件示例覆盖/);
@@ -280,4 +304,59 @@ if (process.argv.includes('--live-build')) test('real Hvigor build compiles ever
   assert.equal(target.status, 'failed', 'the broken example is named by the compiler log');
   assert.equal(JSON.parse(broken.data.json).compilation.exitCode, failed.exitCode);
 });
+
+if (process.argv.includes('--generated-handoff')) {
+  if (!process.argv.includes('--live-build')) throw Error('--generated-handoff requires --live-build');
+  const hostSourceAt = process.argv.indexOf('--handoff-source');
+  const hostSource = hostSourceAt < 0 ? undefined : process.argv[hostSourceAt + 1];
+  if (hostSourceAt >= 0 && (!hostSource || !/^HostComponent[a-f0-9]{8}\.ets$/.test(path.basename(hostSource))))
+    throw Error('Expected a DevEco workbench handoff .ets');
+  test('a staged native component becomes searchable with compiler-backed status in the same docs site', async () => {
+    const name = hostSource ? path.basename(hostSource, '.ets') : `HandoffField${randomUUID().slice(0, 8)}`;
+    const input = { projectRoot: project, name, product: 'default', template: 'form-field' };
+    const preview = hostSource ? undefined : await previewNativeComponent(input);
+    const staged = preview && await stageNativeComponent(input, preview.previewHash);
+    if (staged) assert.equal(staged.status, 'unverified');
+    const relative = `entry/src/main/ets/components/${name}.ets`, destination = path.join(project, relative);
+    const examplePath = `entry/src/main/ets/components/${name}Example.ets`;
+    const attached = new Map();
+    try {
+      const source = await fs.readFile(hostSource ?? await withinRoot(project, `${staged.root}/${name}.ets`), 'utf8');
+      if (preview) assert.equal(source, preview.source);
+      await fs.writeFile(destination, source, { flag: 'wx' });
+      attached.set(relative, contentHash(source));
+      if (hostSource) {
+        const sample = await fs.readFile(path.join(path.dirname(hostSource), `${name}Example.ets`), 'utf8');
+        await fs.writeFile(path.join(project, examplePath), sample, { flag: 'wx' });
+        attached.set(examplePath, contentHash(sample));
+      }
+      const run = await generate();
+      const symbol = run.data.symbols.find(item => item.name === name);
+      assert.equal(symbol?.file, relative);
+      assert.equal(symbol.parameters.find(item => item.name === 'onValueChange')?.role, 'event');
+      const example = run.data.examples.find(item => item.symbolId === symbol.id);
+      assert.equal(example?.status, 'unverified');
+      const before = JSON.parse(run.data.site['search-index.json']).find(item => item.name === name);
+      assert.equal(before?.example, 'unverified');
+      const compiled = await compileHere(run);
+      assert.equal(compiled.exitCode, 0, compiled.log.split('\n').filter(line => /ERROR|error:/.test(line)).slice(0, 20).join('\n'));
+      const after = JSON.parse(run.data.site['search-index.json']).find(item => item.name === name);
+      assert.equal(after?.page, before.page);
+      assert.equal(after?.example, 'passed');
+      assert.ok(run.data.site[after.page].includes('onValueChange'));
+      console.log(JSON.stringify({ generated: name, sourceSha256: contentHash(source),
+        page: after.page, example: after.example, exitCode: compiled.exitCode }));
+    } finally {
+      for (const [file, hash] of attached) {
+        const target = await withinRoot(project, file);
+        if (contentHash(await fs.readFile(target, 'utf8')) === hash) await fs.unlink(target);
+        else throw Error(`HANDOFF_SOURCE_CHANGED: ${file}`);
+      }
+      if (staged) {
+        for (const artifact of staged.artifacts) await fs.unlink(await withinRoot(project, artifact.path));
+        await fs.rmdir(await withinRoot(project, staged.root));
+      }
+    }
+  });
+}
 }

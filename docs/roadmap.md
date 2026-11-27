@@ -4,7 +4,7 @@
 
 ## 现在
 
-0.2.6 修复真实工程里本地 Native 类型声明包被误判为缺证的问题，并补充排障及首次上手的分项验证。四个入口继续独立使用：IDE 工作台、CLI、Debug Kit HAR 与 DSH 插件。验证范围见 [0.2.6 回归记录](acceptance/0.2.6.md)。
+0.2.7 改善 IDE 工作台、CLI 设计复检、Debug Kit 大字号操作和 DSH 首次派发。四个入口继续独立使用：IDE 工作台、CLI、Debug Kit HAR 与 DSH 插件。验证范围见 [0.2.7 回归记录](acceptance/0.2.7.md)。
 
 ## 进行中
 

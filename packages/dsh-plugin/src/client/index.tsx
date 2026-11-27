@@ -15,6 +15,7 @@ import { setPluginContext } from './runtime.js';
 import { ensureStyles } from './styles.js';
 import { fetchProjectContext } from './results.js';
 import { workspaceRootOf } from './workspace.js';
+import { openQualLensPanel, QUAL_LENS_TAB_KIND } from './sidebar.js';
 
 const TOOL_NAMES = [
   'quallens_status', 'quallens_scan', 'quallens_query', 'quallens_diagnose', 'quallens_govern', 'quallens_deep',
@@ -24,8 +25,6 @@ const TOOL_NAMES = [
 
 /** The tab type's identity; also the key its body registers under. */
 const TAB_ID = '@quallens/dsh-plugin/panel';
-/** The kind a caller names to open the panel. */
-const TAB_KIND = 'quallens.dashboard';
 /**
  * Quiet period after a Session or Workspace change before the host is asked
  * again. A switch emits several list updates; one probe per settle is enough.
@@ -73,7 +72,7 @@ function registerTab(ctx: any, t: Translate): (() => void) | undefined {
   try {
     disposeType = ctx.sidebarRightTabs.register({
       id: TAB_ID,
-      kind: TAB_KIND,
+      kind: QUAL_LENS_TAB_KIND,
       priority: 'extension',
       keepMounted: true,
       title: () => t('app.title'),
@@ -106,15 +105,6 @@ export function apply(ctx: any): void {
     ctx.effect(() => ctx.locale.register('quallens', { zh, en }), 'quallens: dictionaries');
   } catch { /* a hot reload may find the namespace already registered */ }
 
-  // Open the panel by kind; a host without a right Sidebar simply says so.
-  const openPanel = (): boolean => {
-    try {
-      const sidebar = ctx.get?.('sidebarRight') ?? ctx.sidebarRight;
-      if (sidebar && typeof sidebar.openTab === 'function') { sidebar.openTab(TAB_KIND); return true; }
-    } catch { /* no Sidebar in this host */ }
-    return false;
-  };
-
   ctx.slots.inject('tool.call.toolview', () => {
     const disposers = TOOL_NAMES.map(name =>
       ctx.slots.register({ name: 'tool.call.toolview', key: name }, QualLensCard));
@@ -131,7 +121,7 @@ export function apply(ctx: any): void {
   // Two surfaces make a fresh install discoverable: the slash command, and the
   // one-line hint above the composer that a workspace can dismiss for good.
   try {
-    ctx.effect(() => registerQuallensCommand(ctx, t, () => activeLocale(ctx), openPanel) ?? (() => {}),
+    ctx.effect(() => registerQuallensCommand(ctx, t, () => activeLocale(ctx), () => openQualLensPanel(ctx)) ?? (() => {}),
       'quallens: slash command');
   } catch { /* a host without the command surface keeps the panel and cards */ }
   // A list seat keys its entries by `id`, unlike the keyed seats above.

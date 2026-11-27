@@ -612,13 +612,15 @@ export class DebugPanelModel {
     });
   }
   openWeb(id: string): void {
-    this.webId = id; this.webTab = 'overview'; this.webEvalResult = '';
-    this.webDom = []; this.webStorage = []; this.webCookies = [];
-    this.releaseWebSnapshot();
+    this.closeWeb();
+    this.webId = id;
     this.refreshWebInfo();
   }
+  private webRevision: number = 0;
   closeWeb(): void {
+    this.webRevision++;
     this.webId = ''; this.webTab = 'overview'; this.webEvalResult = '';
+    this.webInfo = new WebPageInfo();
     this.webDom = []; this.webStorage = []; this.webCookies = [];
     this.releaseWebSnapshot();
   }
@@ -629,26 +631,46 @@ export class DebugPanelModel {
   }
   refreshWebInfo(): void {
     if (!this.webId) { return; }
-    this.run(async () => { this.webInfo = await this.runtime.web.info(this.webId); });
+    const id = this.webId, revision = this.webRevision;
+    this.run(async () => {
+      const value = await this.runtime.web.info(id);
+      if (revision === this.webRevision) { this.webInfo = value; }
+    });
   }
   loadWebDom(): void {
     if (!this.webId) { return; }
-    this.run(async () => { this.webDom = await this.runtime.web.dom(this.webId); });
+    const id = this.webId, revision = this.webRevision;
+    this.run(async () => {
+      const value = await this.runtime.web.dom(id);
+      if (revision === this.webRevision) { this.webDom = value; }
+    });
   }
   loadWebStorage(kind: string): void {
     if (!this.webId) { return; }
-    this.run(async () => { this.webStorage = await this.runtime.web.storage(this.webId, kind); });
+    const id = this.webId, revision = this.webRevision;
+    this.run(async () => {
+      const value = await this.runtime.web.storage(id, kind);
+      if (revision === this.webRevision) { this.webStorage = value; }
+    });
   }
   loadWebCookies(): void {
     if (!this.webId) { return; }
-    this.run(async () => { this.webCookies = await this.runtime.web.cookies(this.webId); });
+    const id = this.webId, revision = this.webRevision;
+    this.run(async () => {
+      const value = await this.runtime.web.cookies(id);
+      if (revision === this.webRevision) { this.webCookies = value; }
+    });
   }
   evaluateWeb(): void {
     if (!this.webId) { return; }
+    const id = this.webId, revision = this.webRevision, script = this.webEvalScript;
     this.run(async () => {
-      if (!this.webEvalScript.trim()) { throw new Error('脚本为空'); }
-      if (!await this.confirm('执行页面脚本', '脚本将在已授权页面上下文执行，可能修改页面状态。仅限本地调试。')) { return; }
-      this.webEvalResult = await this.runtime.web.evaluate(this.webId, this.webEvalScript, true);
+      if (!script.trim()) { throw new Error('脚本为空'); }
+      if (!await this.confirm('执行页面脚本', '脚本将在已授权页面上下文执行，可能修改页面状态。仅限本地调试。') ||
+        revision !== this.webRevision) { return; }
+      const result = await this.runtime.web.evaluate(id, script, true);
+      if (revision !== this.webRevision) { return; }
+      this.webEvalResult = result;
       this.notify(this.webEvalResult.startsWith('rejected:') || this.webEvalResult.startsWith('error:') ||
         this.webEvalResult === 'unsupported' || this.webEvalResult === 'unavailable' ?
         '脚本未执行：' + this.webEvalResult : '脚本已执行');
@@ -656,10 +678,18 @@ export class DebugPanelModel {
   }
   snapshotWeb(): void {
     if (!this.webId) { return; }
+    const id = this.webId, revision = this.webRevision;
     this.run(async () => {
-      if (!await this.confirm('页面快照', '页面截图可能包含敏感信息，仅在本地调试使用。')) { return; }
+      if (!await this.confirm('页面快照', '页面截图可能包含敏感信息，仅在本地调试使用。') ||
+        revision !== this.webRevision) { return; }
       this.releaseWebSnapshot();
-      this.webSnapshot = await this.runtime.web.snapshot(this.webId);
+      const snapshot = await this.runtime.web.snapshot(id);
+      if (!snapshot) {
+        if (revision === this.webRevision) { this.notify('页面未返回可用快照'); }
+        return;
+      }
+      if (revision !== this.webRevision) { await snapshot.release(); return; }
+      this.webSnapshot = snapshot;
       this.notify('页面快照已生成');
     });
   }

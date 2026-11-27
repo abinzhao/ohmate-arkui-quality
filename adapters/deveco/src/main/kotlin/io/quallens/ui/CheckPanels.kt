@@ -52,9 +52,11 @@ class CheckFormPanel(private val start: (String) -> Unit, private val back: () -
             override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
         }.apply {
             isOpaque = false; border = JBUI.Borders.empty(9, 9)
-            add(WorkbenchKit.label(WorkbenchKit.text("检查内容", "What to check"), 10.5f, true, WorkbenchStyles.text),
-                BorderLayout.WEST)
-            add(scopeLabel, BorderLayout.EAST)
+            add(JLabel(WorkbenchKit.text("检查内容", "What to check")).apply {
+                font = WorkbenchStyles.font(11f, true); foreground = WorkbenchStyles.text
+            }, BorderLayout.WEST)
+            scopeLabel.horizontalAlignment = JLabel.RIGHT
+            add(scopeLabel, BorderLayout.CENTER)
         }
         val contents = object : JPanel(BorderLayout()) {
             override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)

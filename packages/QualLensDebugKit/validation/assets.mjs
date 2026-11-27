@@ -76,11 +76,17 @@ test('AppGallery series requires three pages and reports the exact gap', async (
     assert.equal(incomplete.status, 'incomplete');
     assert.ok(incomplete.missing.some(text => /至少 3 张/.test(text)));
     assert.ok(incomplete.findings.some(finding => finding.ruleId === 'ASSET-APPGALLERY-COUNT'));
+    assert.deepEqual(incomplete.data.validation.screenshotCoverage,
+      { current: 1, minimum: 3, remaining: 2 });
     await fs.writeFile(path.join(root, 'duplicate.png'), Buffer.concat([png, Buffer.from([0])]));
     const duplicate = await core.assets({ projectRoot: root, shots: ['one.png', 'two.png', 'duplicate.png'],
       devices: ['phone'], theme: 'light' });
     assert.equal(duplicate.status, 'incomplete');
     assert.ok(duplicate.findings.some(finding => finding.ruleId === 'ASSET-DUPLICATE-SHOT'));
+    assert.equal(duplicate.data.validation.screenshotCoverage.remaining, 1);
+    const complete = await core.assets({ projectRoot: root, shots: ['one.png', 'two.png', 'three.png'],
+      devices: ['phone'], theme: 'light' });
+    assert.equal(complete.data.validation.screenshotCoverage.remaining, 0);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 

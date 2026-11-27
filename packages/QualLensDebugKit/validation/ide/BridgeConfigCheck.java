@@ -94,6 +94,12 @@ public class BridgeConfigCheck {
                     "restored tool response stays separate from quality reports");
                 check(restoredTask.getInteraction().getApproval() == null && restoredTask.getStop() == null &&
                     restoredTask.getRequestId() == null, "restored task cannot replay approval or process actions");
+                check(("runtime-" + nativeTask.getRequestId()).equals(restoredTask.getReportId()) &&
+                    restoredTask.getReportId().equals(nativeTask.getReportId()), "archive and live result share report identity");
+                var history = new io.quallens.service.TaskHistory();
+                history.add(nativeTask);
+                history.replaceArchives(java.util.List.of(restoredTask));
+                check(history.size() == 1 && history.get(0) == nativeTask, "archive reload must not duplicate the live result");
                 var archiveFile = root.resolve(".quallens/runs/runtime-" + nativeTask.getRequestId() + ".json");
                 var archivedBytes = Files.readString(archiveFile);
                 Files.writeString(archiveFile, archivedBytes.replace("\"contentHash\":\"", "\"contentHash\":\"0"));

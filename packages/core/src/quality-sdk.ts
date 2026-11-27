@@ -73,9 +73,14 @@ export async function sdkDeclarationFingerprint(explicit?: string, etsRoot?: str
 export async function qualitySdk(parser: ArkParser, names: Set<string>, explicit?: string, signal?: AbortSignal): Promise<QualitySdk> {
   const root = qualitySdkRoot(explicit);
   const reader = new QualityReader(root, qualityLimits({ maxFiles: 128, maxBytes: 16 * 1024 * 1024 }), [], signal);
+  // 声明读取失败时应提示修复 SDK 配置，避免用户误换已识别的工程根。
+  const rootFailure = {
+    zh: 'SDK 声明目录不可用或为符号链接；请检查 DevEco SDK 安装及 DEVECO_SDK_HOME',
+    en: 'SDK declarations directory is unavailable or is a symbolic link; check the DevEco SDK installation and DEVECO_SDK_HOME'
+  };
   const declarations = new Map<string, AttributeDeclaration>();
   let version: string | null = null, api: string | null = null;
-  if (await reader.init()) {
+  if (await reader.init(rootFailure)) {
     await reader.read('common.d.ts', true);
     for (const name of [...names].sort().slice(0, 120)) {
       checkCancelled(signal);
@@ -85,7 +90,7 @@ export async function qualitySdk(parser: ArkParser, names: Set<string>, explicit
     }
     if (names.size > 120) reader.missingInput('.', '组件声明数量达到上限', 'Component declaration limit reached');
     const metadata = new QualityReader(path.dirname(root), qualityLimits(), [], signal);
-    if (await metadata.init()) {
+    if (await metadata.init(rootFailure)) {
       const raw = await metadata.read('oh-uni-package.json', true);
       if (raw) try {
         const meta = JSON.parse(raw.toString('utf8'));

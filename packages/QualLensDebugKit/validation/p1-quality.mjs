@@ -70,6 +70,16 @@ test('rule severity is layered and the gate policy is explicit', () => {
   assert.equal(core.qualityGate(gated, 'high+medium').policy, 'high+medium');
   assert.match(core.qualityJunit(gated, 'high+medium'), /<failure/);
 });
+test('a blocking finding does not hide incomplete scan coverage', () => {
+  const partial = run('partial', { status: 'incomplete', missing: ['SDK unavailable'],
+    findings: [{ severity: 'high', message: 'Blocking finding' }] });
+  const gate = core.qualityGate(partial);
+  assert.equal(gate.exitCode, 2);
+  assert.deepEqual(gate.failures, ['Blocking finding']);
+  assert.deepEqual(gate.missing, ['SDK unavailable']);
+  assert.match(core.qualityJunit(partial), /<skipped message="incomplete">SDK unavailable/);
+  assert.equal(core.qualityGate(run('complete', { findings: partial.findings })).exitCode, 1);
+});
 test('crash candidates report evidence completeness instead of a bare probability', () => {
   const candidates = core.matchPatterns({ family: 'js', errorName: 'TypeError',
     message: 'Cannot read property title of undefined', frames: [{ raw: 'at x (Page.ets:1:2)' }], timeline: [] });

@@ -43,7 +43,7 @@ class ReportArchive(private val root: Path) {
         val report = synchronized(task) {
             JsonObject().apply {
                 addProperty("schemaVersion", "1.0"); addProperty("archiveKind", "runtime")
-                addProperty("runId", "runtime-${task.requestId ?: error("工具任务缺少请求身份")}")
+                addProperty("runId", task.reportId ?: error("工具任务缺少请求身份"))
                 addProperty("taskType", task.type); addProperty("status", task.status)
                 addProperty("label", task.label.take(160)); addProperty("message", task.message.take(1000))
                 task.runtimeResult?.let { add("runtimeResponse", it.deepCopy()) }
@@ -129,6 +129,7 @@ class ReportArchive(private val root: Path) {
         }, false, type, true).apply {
             transition("running"); transition(report.get("status").asString)
             if (runtime) {
+                archivedReportId = report.get("runId").asString
                 runtimeResult = report.getAsJsonObject("runtimeResponse")?.deepCopy()
                 runtimeReport = runtimeResult?.let { RuntimeReport.from(it, label) }
                 message = runtimeReport?.summary ?: report.get("message")?.asString.orEmpty()

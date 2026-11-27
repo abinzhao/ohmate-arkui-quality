@@ -20,25 +20,29 @@ class DocsPanel(
     private val copyExample: (String) -> Unit,
     private val onNavigate: () -> Unit = {}
 ) : WorkbenchPage("docs", "quallens.docs-scroll") {
-    private val search = DocsSearchInput(WorkbenchKit.text("搜索组件或方法", "Search components or methods")).apply {
+    private val search = DocsSearchInput(WorkbenchKit.text("搜索名称、别名或参数", "Search names, aliases or parameters")).apply {
         name = "quallens.docs-search"
-        accessibleContext.accessibleName = WorkbenchKit.text("搜索组件或方法", "Search components or methods")
+        accessibleContext.accessibleName = WorkbenchKit.text("搜索名称、别名、参数或事件", "Search names, aliases, parameters or events")
     }
     private val kindFilter = DocsCombo(arrayOf("all", "component", "function"), ::kindLabel,
         WorkbenchKit.text("全部类型", "All types"), "quallens.docs-kind-filter", 84)
     private val statusFilter = DocsCombo(arrayOf("all", "passed", "unverified", "failed", "unsupported"),
         ::statusFilterLabel, WorkbenchKit.text("全部状态", "All statuses"), "quallens.docs-status-filter", 96)
+    private val moduleFilter = DocsCombo(arrayOf(""), { value: String ->
+        value.ifBlank { WorkbenchKit.text("全部模块", "All modules") }
+    }, WorkbenchKit.text("模块", "Module"), "quallens.docs-module-filter", 96)
     private val filterRow = JPanel(WrapLayout().apply {
         hgap = JBUI.scale(6); vgap = JBUI.scale(4); alignment = FlowLayout.RIGHT
     }).apply {
         isOpaque = false; name = "quallens.docs-filters"
-        add(kindFilter); add(statusFilter)
+        add(kindFilter); add(moduleFilter); add(statusFilter)
     }
     private val searchBar = DocsSearchBar(search)
     private val toolbar = DocsResponsiveToolbar(searchBar, filterRow)
     private val searchTimer = Timer(180) { filter() }.apply { isRepeats = false }
     private var kind = "all"
     private var sampleStatus = "all"
+    private var modules = emptyList<Pair<String, String>>()
     private val generated = WorkbenchKit.label("", 9f, false, WorkbenchStyles.tertiary).apply {
         name = "quallens.docs-generated"
     }
@@ -89,7 +93,9 @@ class DocsPanel(
             }
         }
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
-        override fun getMinimumSize() = Dimension(0, preferredSize.height)
+        // The scroll viewport uses the preferred height. Minimum-size probes must
+        // not lay out the document again while Swing validates its view hierarchy.
+        override fun getMinimumSize() = Dimension(0, 0)
     }.apply { isOpaque = false }
     private val list = WorkbenchKit.vertical().apply { name = "quallens.docs-list" }
     private val count = WorkbenchKit.label("", 9.5f).apply { name = "quallens.docs-count" }
@@ -157,6 +163,7 @@ class DocsPanel(
     init {
         kindFilter.addActionListener { kind = kindFilter.selectedItem as String; filterNow() }
         statusFilter.addActionListener { sampleStatus = statusFilter.selectedItem as String; filterNow() }
+        moduleFilter.addActionListener { filterNow() }
         search.document.addDocumentListener(object : DocumentListener {
             override fun insertUpdate(e: DocumentEvent) = scheduleFilter()
             override fun removeUpdate(e: DocumentEvent) = scheduleFilter()
@@ -220,6 +227,16 @@ class DocsPanel(
         symbols = data?.getAsJsonArray("symbols")?.mapNotNull { it as? JsonObject }.orEmpty()
         examples = data?.getAsJsonArray("examples")?.mapNotNull { it as? JsonObject }
             ?.associateBy { it.get("symbolId")?.asString.orEmpty() }.orEmpty()
+        modules = data?.getAsJsonObject("dependencies")?.getAsJsonArray("modules")?.mapNotNull {
+            val item = it.asJsonObject
+            val path = item.get("path")?.asString ?: return@mapNotNull null
+            val name = item.get("name")?.asString ?: return@mapNotNull null
+            path to name
+        }?.sortedByDescending { it.first.length }.orEmpty()
+        val selectedModule = moduleFilter.selectedItem
+        val listedModules = symbols.map(::moduleOf).filter(String::isNotBlank).distinct().sorted()
+        moduleFilter.model = DefaultComboBoxModel((listOf("") + listedModules).toTypedArray())
+        if (selectedModule in listedModules) moduleFilter.selectedItem = selectedModule
         generated.text = next.get("finishedAt")?.asString?.let(WorkbenchKit::formatClock).orEmpty()
         selected = null; detailOpen = false; catalogPosition = Point()
         updateStats()
@@ -364,7 +381,7 @@ class DocsPanel(
         val name = symbol.get("name")?.asString.orEmpty()
         val status = exampleOf(symbol)?.get("status")?.asString ?: "unsupported"
         val component = symbol.get("kind")?.asString == "component"
-        detailCrumb.fullText = WorkbenchKit.text("组件/方法文档 / $name", "Component/method docs / $name")
+        detailCrumb.fullText = WorkbenchKit.text("组件/方法文档 / 详情", "Component/method docs / Detail")
         detailTitle.fullText = name
         detailDescription.text = descriptionOf(symbol)
         detailTags.removeAll()
@@ -434,14 +451,16 @@ class DocsPanel(
 
     private fun filter() {
         val query = search.text.trim().lowercase(Locale.ROOT)
-        val shown = symbols.filter {
-            (kind == "all" || it.get("kind")?.asString == kind) &&
-                (sampleStatus == "all" || (exampleOf(it)?.get("status")?.asString ?: "unsupported") == sampleStatus) &&
-                (query.isEmpty() || listOf(it.get("name")?.asString, it.get("file")?.asString,
-                    it.get("description")?.asString, it.get("kind")?.asString)
-                    .any { value -> value?.lowercase(Locale.ROOT)?.contains(query) == true })
+        val module = moduleFilter.selectedItem as? String ?: ""
+        val shown = symbols.mapNotNull { symbol ->
+            if ((kind != "all" && symbol.get("kind")?.asString != kind) ||
+                (module.isNotEmpty() && moduleOf(symbol) != module) ||
+                (sampleStatus != "all" && (exampleOf(symbol)?.get("status")?.asString ?: "unsupported") != sampleStatus))
+                return@mapNotNull null
+            val match = if (query.isEmpty()) null else searchMatch(symbol, query) ?: return@mapNotNull null
+            symbol to match
         }
-        list.removeAll(); shown.forEach { list.add(docRow(it)) }
+        list.removeAll(); shown.forEach { (symbol, match) -> list.add(docRow(symbol, match)) }
         count.text = WorkbenchKit.text("${shown.size} / ${symbols.size} 项", "${shown.size} / ${symbols.size} items")
         noMatches.isVisible = shown.isEmpty() && symbols.isNotEmpty()
         revalidate(); repaint()
@@ -450,8 +469,35 @@ class DocsPanel(
     private fun clearFilters() {
         search.text = ""
         kindFilter.selectedItem = "all"
+        moduleFilter.selectedItem = ""
         statusFilter.selectedItem = "all"
         filterNow()
+    }
+
+    private fun moduleOf(symbol: JsonObject): String {
+        val file = symbol.get("file")?.asString.orEmpty()
+        return modules.firstOrNull { (path) -> file.startsWith("$path/") }?.second.orEmpty()
+    }
+
+    private fun searchMatch(symbol: JsonObject, query: String): String? {
+        val name = symbol.get("name")?.asString
+        val fields = mutableListOf<Pair<String, String?>>()
+        fields.add(WorkbenchKit.text("名称", "Name") to name)
+        listOf(symbol.get("exportName")?.asString, symbol.getAsJsonArray("memberPath")?.joinToString(".") { it.asString })
+            .filter { it != name }.forEach { fields.add(WorkbenchKit.text("别名", "Alias") to it) }
+        symbol.getAsJsonArray("parameters")?.forEach {
+            val item = it.asJsonObject
+            val role = when (item.get("role")?.asString) {
+                "event" -> WorkbenchKit.text("事件", "Event")
+                "slot" -> WorkbenchKit.text("插槽", "Slot")
+                else -> WorkbenchKit.text("参数", "Parameter")
+            }
+            fields.add(role to item.get("name")?.asString)
+        }
+        fields.add(WorkbenchKit.text("来源", "Source") to symbol.get("file")?.asString)
+        fields.add(WorkbenchKit.text("契约", "Contract") to symbol.get("description")?.asString?.take(256))
+        return fields.firstOrNull { (_, value) -> value?.lowercase(Locale.ROOT)?.contains(query) == true }
+            ?.let { (label, value) -> "$label: $value" }
     }
 
     private fun descriptionOf(symbol: JsonObject): String {
@@ -498,7 +544,7 @@ class DocsPanel(
         cards.revalidate(); cards.repaint(); revalidate(); repaint()
     }
 
-    private fun docRow(symbol: JsonObject) = object : JPanel(BorderLayout(JBUI.scale(8), 0)) {
+    private fun docRow(symbol: JsonObject, match: String?) = object : JPanel(BorderLayout(JBUI.scale(8), 0)) {
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
         override fun getMinimumSize() = Dimension(0, preferredSize.height)
         init {
@@ -530,6 +576,10 @@ class DocsPanel(
                 SingleLineLabel(description, 9f, false, WorkbenchStyles.tertiary).apply {
                     name = "quallens.docs-description-$id"
                     toolTipText = listOf(description, file).filter(String::isNotBlank).joinToString("\n")
+                },
+                WorkbenchKit.description(match.orEmpty()).apply {
+                    isVisible = match != null
+                    name = "quallens.docs-match-$id"
                 }
             ), BorderLayout.CENTER)
             add(JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(4), 0)).apply {
@@ -883,7 +933,7 @@ internal fun documentContractBody(symbol: JsonObject, data: JsonObject): String 
         "<tr><td width='96' valign='top'><font color='$muted'>${escape(label)}</font></td><td valign='top'>$content</td></tr>"
     val facts = "<table width='100%' cellspacing='0' cellpadding='7' bgcolor='$surface' style='background-color:$surface'>" +
         row(WorkbenchText.text("类型", "Type"), QualityPresentation.tag(QualityPresentation.type(value("kind")), WorkbenchStyles.accent)) +
-        row(WorkbenchText.text("来源", "Source"), "<code>${escape(value("file"))}</code>") +
+        row(WorkbenchText.text("来源", "Source"), "<code>${value("file").split('/').joinToString("/<br>") { escape(it) }}</code>") +
         (if (component) row(WorkbenchText.text("事件", "Events"), escape(
             events.joinToString("；") { QualityPresentation.value(it, "name") }.ifBlank { WorkbenchText.text("无", "None") }))
         else row(WorkbenchText.text("返回值", "Returns"), "<code>${escape(value("returnType"))}</code>")) +

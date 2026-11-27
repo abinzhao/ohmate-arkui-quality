@@ -23,6 +23,38 @@ test('overlapping truth uses maximum one-to-one matching, independent of finding
     findings: [finding(0, 4), finding(5, 9)].map(({ start, end, ...rest }) => ({ ...rest, range: { start, end } })) }]);
   assert.equal(result.scan.detected, 2);
 });
+test('product scoring separates exact ArkUI locations, extra findings and execution gaps', () => {
+  const exact = { ruleId: 'risk', file: 'case.ets', range: { start: 0, end: 4 } };
+  const broad = { ...exact, range: { start: 0, end: 100 } };
+  const wrong = { ...exact, file: 'other.ets' };
+  const cases = [scanCase(), { ...scanCase('clean'), expectedFindings: [] }, scanCase('missing'),
+    scanCase('failed'), scanCase('partial')].map(c => ({ ...c, expectedFindings: c.expectedFindings.map(f =>
+    ({ ...f, actionable: { start: f.start, end: f.end } })) }));
+  const outcomes = [{ id: 'scan', status: 'completed', findings: [exact, broad, wrong, exact] },
+    { id: 'clean', status: 'completed', findings: [] },
+    { id: 'failed', status: 'failed', findings: [exact] },
+    { id: 'partial', status: 'incomplete', findings: [exact] }];
+  const { scan, product } = evaluation.evaluateOutcomes(cases, outcomes);
+  assert.equal(scan.detected, 2);
+  assert.equal(scan.falsePositives, 1);
+  assert.deepEqual(product.arkui, {
+    actionable: 1, annotated: 8, detected: 2, expected: 8, locationRate: .5, discoveryAndLocationRate: .125, duplicateFindings: 1
+  });
+  assert.deepEqual(product.coverage[0], { task: 'scan', total: 5, completed: 2, incomplete: 1,
+    failed: 1, cancelled: 0, queued: 0, running: 0, missing: 1, completionRate: .4 });
+  assert.equal(product.harmony.precision, null);
+});
+test('legacy discovery ranges do not silently become actionable location truth', () => {
+  const c = scanCase();
+  const found = { ruleId: 'risk', file: 'case.ets', range: { start: 0, end: 4 } };
+  const result = evaluation.evaluateOutcomes([c], [{ id: c.id, status: 'completed', findings: [found] }]);
+  assert.equal(result.scan.detected, 1);
+  assert.equal(result.product.arkui.annotated, 0);
+  assert.equal(result.product.arkui.locationRate, null);
+  assert.throws(() => evaluation.evaluateOutcomes([{ ...c, expectedFindings: [
+    { ...finding(0, 4), actionable: { start: 2, end: 5 } }
+  ] }], []), /EVALUATION_FINDING_TRUTH/);
+});
 test('malformed/duplicate inputs and missing truth cannot silently enter a denominator', () => {
   assert.throws(() => evaluation.evaluateOutcomes([{ ...scanCase(), expectedFindings: undefined }], []));
   assert.throws(() => evaluation.evaluateOutcomes([{ ...scanCase(), expectedFindings: [finding(4, 4)] }], []));
@@ -182,6 +214,22 @@ test('Harmony finding and location matching is one-to-one, bounded, and keeps ne
   assert.throws(() => evaluation.evaluateOutcomes([{ ...c, system: { api: 19, scenario: 'lifecycle' } }], []));
   assert.throws(() => evaluation.evaluateOutcomes([c], [{ id: 'h', status: 'completed', issues: [{ ...issue, api: '20' }] }]));
 });
+test('product Harmony precision uses evidenced claims and keeps API gaps separate from location errors', () => {
+  const frame = { kind: 'frame', identity: 'lib:entry' };
+  const c = { id: 'h20', task: 'harmony', input: 'h20.log', inputHash: contentHash('h20'),
+    system: { api: 20, scenario: 'lifecycle' }, expectedIssues: [{ mechanism: 'leak', location: frame }] };
+  const negative = { ...c, id: 'h20-clean', inputHash: contentHash('clean20'), expectedIssues: [] };
+  const other = { ...c, id: 'h26', inputHash: contentHash('h26'), system: { api: 26, scenario: 'lifecycle' } };
+  const issue = { mechanism: 'leak', api: 20, location: { ...frame, identity: 'lib:other' }, evidenceIds: ['frame:0'] };
+  const outcome = { id: c.id, status: 'incomplete', issues: [issue, issue,
+    { ...issue, mechanism: 'unproven', evidenceIds: [] }] };
+  const { harmony, product } = evaluation.evaluateOutcomes([c, negative, other],
+    [outcome, { id: negative.id, status: 'completed', issues: [issue] }]);
+  assert.equal(harmony.localized, 0);
+  assert.deepEqual(product.harmony, { detected: 1, scoredClaims: 2, precision: .5, claimsWithoutEvidence: 1 });
+  assert.deepEqual(product.harmonyByStratum.map(s => [s.api, s.precision]), [[20, .5], [26, null]]);
+  assert.deepEqual(product.coverage.map(s => [s.api, s.completed, s.incomplete, s.missing]), [[20, 1, 1, 0], [26, 0, 0, 1]]);
+});
 test('Crash outcome extraction verifies the original run, input and every cited fact', async () => {
   assert.equal(typeof evaluation.outcomeFromRun, 'function');
   const text = 'Error name:TypeError\nError message:value is not callable\nStacktrace:\n at run (Page.ets:1:1)';
@@ -312,6 +360,21 @@ async function rules(text) {
   assert.deepEqual(run.errors, []);
   return run.findings.map(f => f.ruleId);
 }
+test('scan distinguishes missing SDK declarations from an invalid project root', {
+  skip: process.argv.includes('--portable') && 'Requires the real ETS parser'
+}, async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-missing-sdk-'));
+  try {
+    const text = 'export const example: number = 1;';
+    const run = await scan({ projectRoot: 'packages/QualLensDebugKit',
+      sdkDeclarationsPath: path.join(directory, 'missing'), files: [
+        { file: 'validation/Development.ts', text, revision: 'development', contentHash: contentHash(text) }
+      ] });
+    assert.equal(run.status, 'incomplete');
+    assert.ok(run.missing.some(message => message.includes('DEVECO_SDK_HOME')), run.missing.join('\n'));
+    assert.ok(!run.missing.some(message => message.includes('工程根无效')));
+  } finally { await fs.rmdir(directory); }
+});
 test('render parsing and direct high-frequency work are detected; deferred work and safe values are excluded', {
   skip: process.argv.includes('--portable') && 'Requires the real ETS parser and SDK; run pnpm test with DevEco installed'
 }, async () => {

@@ -25,18 +25,22 @@ export struct ComponentTreeView {
       }, 1000);
     }
   }
-  private indent(depth: number): number { return Math.min(depth, 12) * 12; }
+  private indent(depth: number): number { return Math.min(depth, 8) * 8; }
   @Builder
   private treeRow(node: ComponentRecord) {
     Row({ space: 2 }) {
       Row().width(this.indent(node.depth)).height(1)
       if (node.childrenCount > 0) {
-        SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(13).fontColor([$r('sys.color.font_secondary')])
-          .rotate({ angle: this.model.componentExpanded.includes(node.uniqueId) ? 90 : 0 })
-          .padding({ left: 2, right: 4 }).onClick(() => this.model.toggleComponent(node.uniqueId))
+        Button({ type: ButtonType.Normal }) {
+          SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([$r('sys.color.font_secondary')])
+            .rotate({ angle: this.model.componentExpanded.includes(node.uniqueId) ? 90 : 0 })
+        }.width(44).height(44).padding(0).borderRadius(8).backgroundColor(Color.Transparent)
+          .onClick(() => this.model.toggleComponent(node.uniqueId))
+          .accessibilityText((this.model.componentExpanded.includes(node.uniqueId) ? '折叠 ' : '展开 ') + node.type)
       } else {
-        Row().width(18).height(1)
+        Row().width(44).height(1)
       }
+      Row({ space: 6 }) {
       Column({ space: 1 }) {
         Row({ space: 4 }) {
           Text(node.type).fontSize(12).fontColor($r('sys.color.font_primary')).maxLines(1)
@@ -55,12 +59,13 @@ export struct ComponentTreeView {
       }
       Row().width(6).height(6).borderRadius(3)
         .backgroundColor(node.visible ? $r('sys.color.font_emphasize') : $r('sys.color.font_tertiary'))
-    }.width('100%').height(44).padding({ left: 6, right: 8 })
-      .backgroundColor(this.model.componentDetail?.uniqueId === node.uniqueId ?
-        $r('sys.color.comp_background_tertiary') : Color.Transparent)
+      }.layoutWeight(1).constraintSize({ minHeight: 44 })
       .onClick(() => this.model.openComponentDetail(node.uniqueId))
       .accessibilityText(node.type + '，ID ' + node.uniqueId + '，尺寸 ' + node.width.toFixed(1) + ' × ' +
         node.height.toFixed(1) + '，' + (node.visible ? '可见' : '隐藏') + (node.watched ? '，观测中' : ''))
+    }.width('100%').constraintSize({ minHeight: 44 }).padding({ left: 6, right: 8 })
+      .backgroundColor(this.model.componentDetail?.uniqueId === node.uniqueId ?
+        $r('sys.color.comp_background_tertiary') : Color.Transparent)
   }
   @Builder
   private kvTable(rows: HeaderEntry[]) {

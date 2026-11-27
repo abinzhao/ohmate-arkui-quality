@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { contentHash, type ModelImage, type TextSnapshot } from '@quallens/contracts';
-import { validateUiDesignOptions, type UiDesignOptions } from '@quallens/core';
+import { readUiDesignRevision, validateUiDesignOptions, type UiDesignOptions, type UiDesignPageSpec } from '@quallens/core';
 import type { AgentMessage } from '../providers/decision.js';
 import { sourcePath } from '../tools/source.js';
 import { AGENT_BUDGET, boundedString } from '../context/bounds.js';
@@ -10,6 +10,7 @@ export interface AgentDesignMode {
   options: UiDesignOptions;
   pageType?: string;
   parentDesignId?: string;
+  targetPageId?: string;
 }
 
 export interface AgentKnowledgeHit {
@@ -28,11 +29,13 @@ export interface AgentInput {
 export interface PreparedInput extends AgentInput {
   history: AgentMessage[]; snapshots: TextSnapshot[]; userContext: { memory?: string; rules?: string };
   contextTokens?: number;
+  designRevisionPage?: UiDesignPageSpec;
 }
 /** 在首个异步边界之前复制输入，避免宿主后续编辑改变已经接受的 Turn。 */
 export async function prepareInput(input: AgentInput): Promise<PreparedInput> {
   const accepted: PreparedInput = structuredClone({ ...input, history: input.history ?? [],
     snapshots: input.snapshots ?? [], userContext: input.userContext ?? {} });
+  delete accepted.designRevisionPage;
   boundedString(accepted.prompt, 'prompt', 16000);
   boundedString(accepted.projectRoot, 'projectRoot', 4096);
   const { history, snapshots, userContext } = accepted;
@@ -68,8 +71,18 @@ export async function prepareInput(input: AgentInput): Promise<PreparedInput> {
     accepted.design.options = validateUiDesignOptions(accepted.design.options);
     if (accepted.design.pageType !== undefined) boundedString(accepted.design.pageType, 'pageType', 40);
     if (accepted.design.parentDesignId !== undefined &&
-      !/^[A-Za-z0-9-]{8,128}$/.test(accepted.design.parentDesignId)) throw Error('DESIGN_PARENT');
+      (typeof accepted.design.parentDesignId !== 'string' ||
+        !/^[A-Za-z0-9-]{8,128}$/.test(accepted.design.parentDesignId))) throw Error('DESIGN_PARENT');
+    if (accepted.design.targetPageId !== undefined && (!accepted.design.parentDesignId ||
+      typeof accepted.design.targetPageId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(accepted.design.targetPageId)))
+      throw Error('UI_DESIGN_PAGE_TARGET');
   }
   accepted.projectRoot = await fs.realpath(accepted.projectRoot);
+  if (accepted.design?.targetPageId && accepted.design.parentDesignId) {
+    const { page, options } = await readUiDesignRevision(accepted.projectRoot,
+      accepted.design.parentDesignId, accepted.design.targetPageId);
+    accepted.designRevisionPage = page;
+    accepted.design.options = options;
+  }
   return accepted;
 }

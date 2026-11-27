@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { inflateSync } from 'node:zlib';
 import * as core from '../../core/src/index.ts';
-import { rasterizeSvg } from '../../cli/src/assets.ts';
+import { rasterizeSvg } from '../../core/src/assets/raster.ts';
+import { writePosterShots } from './poster-fixtures.mjs';
 
 function pngPixels(bytes) {
   assert.deepEqual([...bytes.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
@@ -49,7 +50,8 @@ function assertSvgBounds(svg, expected, label) {
   const height = Number(/\bheight="(\d+)"/.exec(svg.slice(0, 4096))?.[1]);
   assert.equal(width, expected.width, `${label} SVG width`);
   assert.equal(height, expected.height, `${label} SVG height`);
-  assert.ok(!svg.includes('NaN') && !svg.includes('undefined'), `${label} contains an invalid number`);
+  const markup = svg.replace(/(href=")data:image\/[^"]+"/g, '$1[data-image]"');
+  assert.doesNotMatch(markup, /\b(?:NaN|undefined)\b/, `${label} contains an invalid number`);
   for (const match of svg.matchAll(/<(?:text|image)\b([^>]*)>/g)) {
     const attrs = match[1], x = Number(/\bx="(-?\d+(?:\.\d+)?)"/.exec(attrs)?.[1]);
     const y = Number(/\by="(-?\d+(?:\.\d+)?)"/.exec(attrs)?.[1]);
@@ -78,19 +80,20 @@ const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'quallens
 const previous = process.env.QUALLENS_SVG_RASTERIZER;
 process.env.QUALLENS_SVG_RASTERIZER = 'browser';
 try {
-  for (const [index, name] of ['light-1.0-460-home.png', 'dark-1.0-460-settings-0.png', 'dark-1.0-460-tools-0.png'].entries())
-    await fs.copyFile(path.resolve('docs/evidence/host', name), path.join(root, `shot-${index + 1}.png`));
+  await writePosterShots(root);
   await fs.copyFile(path.resolve('packages/QualLensDebugKit/entry/src/main/resources/base/media/startIcon.png'), path.join(root, 'logo.png'));
   const report = [];
-  const assets = await core.assets({ projectRoot: root, preset: 'appgallery', shots: ['shot-1.png', 'shot-2.png', 'shot-3.png'],
+  const assets = await core.assets({ projectRoot: root, shots: ['shot-1.png', 'shot-2.png', 'shot-3.png'],
     devices: ['phone', 'tablet', 'pc'], theme: 'both', title: '质量证据一目了然', subtitle: '三张截图讲清发现、定位与整改',
     annotations: ['发现问题', '定位证据', '完成整改'], brand: { logo: 'logo.png' } });
   assert.equal(assets.status, 'completed');
-  assert.equal(assets.data.variants.length, 6);
+  const combinations = ['phone', 'tablet', 'pc'].flatMap(device =>
+    ['light', 'dark'].flatMap(theme => [1, 2, 3].map(page => `${device}/${theme}/${page}`))).sort();
+  assert.deepEqual(assets.data.variants.map(({ device, theme, page }) => `${device}/${theme}/${page}`).sort(), combinations);
   await renderVariants(root, assets, assets.data.variants, report);
 
-  const longCopy = await core.assets({ projectRoot: root, preset: 'promo', shots: ['shot-1.png', 'shot-2.png', 'shot-3.png'],
-    ratios: ['1:1', '9:16', '16:9'], theme: 'both', fontScale: 1.5,
+  const longCopy = await core.assets({ projectRoot: root, shots: ['shot-1.png', 'shot-2.png', 'shot-3.png'],
+    devices: ['phone'], theme: 'both', fontScale: 1.5,
     title: '从发现问题到完成整改的完整证据链', subtitle: '三张截图呈现质量检查、证据定位和整改复核，长文案自动缩小并保持商店安全区' });
   assert.ok(longCopy.data.variants.every(variant => variant.kind === 'poster'));
   const longSvg = (await core.readManagedArtifact(root, longCopy.data.variants[0].artifact)).toString('utf8');
@@ -98,11 +101,11 @@ try {
   assert.ok(longText.includes('从发现问题到完成整改的完整证据链') && longText.includes('整改复核'), 'long copy must not be truncated');
   await renderVariants(root, longCopy, longCopy.data.variants, report);
 
-  const brand = await core.assets({ projectRoot: root, preset: 'brand', theme: 'both',
-    ratios: ['1:1', '4:5', '9:16', '16:9', '3:2'], title: 'QualLens', subtitle: 'HarmonyOS quality evidence',
+  const brand = await core.assets({ projectRoot: root, theme: 'both',
+    title: 'QualLens', subtitle: 'HarmonyOS quality evidence',
     brand: { logoLight: 'logo.png', logoDark: 'logo.png', accent: '#2F6BFF' } });
-  assert.equal(brand.data.variants.filter(variant => variant.kind !== 'poster').length, 8);
-  await renderVariants(root, brand, brand.data.variants.filter(variant => variant.kind !== 'poster'), report);
+  assert.equal(brand.status, 'incomplete');
+  assert.deepEqual(brand.data.variants, [], 'logos must not substitute for device screenshots');
 
   const ui = await core.uiDesign({ projectRoot: root, options: { palette: 'sea-blue', theme: 'light', style: 'native',
     device: 'phone', pageType: 'home', locale: 'zh-CN' }, spec: { title: '质量工作台', subtitle: '把问题、证据和整改放在一个页面里',
@@ -114,7 +117,7 @@ try {
   report.push({ file: 'ui-design.html', kind: 'ui-design', theme: 'light', width: 390, height: 844 });
 
   await fs.writeFile(path.join(root, 'broken.png'), 'not-a-png');
-  await assert.rejects(() => core.assets({ projectRoot: root, preset: 'promo', shots: ['broken.png'] }), /ASSET_SHOT_FORMAT/);
+  await assert.rejects(() => core.assets({ projectRoot: root, shots: ['broken.png'] }), /ASSET_SHOT_FORMAT/);
   console.log(JSON.stringify({ status: 'passed', cases: report.length, uiDesignHtml: true, invalidImageRejected: true, report }, null, 2));
 } finally {
   if (previous === undefined) delete process.env.QUALLENS_SVG_RASTERIZER;

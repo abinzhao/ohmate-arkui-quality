@@ -52,14 +52,17 @@ internal class SettingsCard(radius: Int = 12) : WorkbenchSurface(radius) {
 internal class SettingsRow(title: String, description: String = "", trailing: JComponent? = null,
                            leading: JComponent? = null) :
     JPanel(BorderLayout(JBUI.scale(12), JBUI.scale(6))) {
+    private val descriptionText = description.takeIf(String::isNotEmpty)?.let {
+        QualityText(it, 11.5f).apply { foreground = WorkbenchStyles.tertiary; alignmentX = 0f }
+    }
     private val copy = object : JPanel() {
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
     }.apply {
         isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS); alignmentX = 0f
         add(QualityText(title, 12.5f, true).apply { foreground = WorkbenchStyles.text; alignmentX = 0f })
-        if (description.isNotEmpty()) {
+        descriptionText?.let {
             add(Box.createVerticalStrut(JBUI.scale(3)))
-            add(QualityText(description, 11.5f).apply { foreground = WorkbenchStyles.tertiary; alignmentX = 0f })
+            add(it)
         }
     }
     private val trailingPanel = trailing?.let {
@@ -69,6 +72,7 @@ internal class SettingsRow(title: String, description: String = "", trailing: JC
     }
     private var stacked: Boolean? = null
     private val leading = leading
+    fun updateDescription(value: String) { descriptionText?.text = value }
     init {
         isOpaque = false
         border = JBUI.Borders.empty(8, 12)

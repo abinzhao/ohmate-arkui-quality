@@ -45,23 +45,25 @@ pnpm run test repair.mjs
 
 ## 4. CLI 快速体验
 
-从 [AtomGit v0.2.6](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.2.6) 下载 CLI TGZ，对照发行页校验 SHA-256 后，在下载目录安装。自行构建时使用 `dist/quallens-0.2.6/` 中的同名文件：
+从 [AtomGit v0.2.7](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.2.7) 下载 CLI TGZ，对照发行页校验 SHA-256 后，在下载目录安装。自行构建时使用 `dist/quallens-0.2.7/` 中的同名文件：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.2.6.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.2.7.tgz
 quallens --version
 quallens doctor --project "/path/to/harmony-project"
 quallens project --project "/path/to/harmony-project"
-quallens scan --project "/path/to/harmony-project" --archive
+quallens scan --project "/path/to/harmony-project" --file "<工程内 ArkTS 文件的相对路径>" --archive
 quallens report list --project "/path/to/harmony-project"
 ```
 
 `doctor` 先确认工具路径，`project` 确认打开的是包含 `build-profile.json5` 的应用工程根以及正确的产品和 API。Node 低于 22 时先切换 Node；缺 DevEco CLI 时按提示安装；找得到 CLI 但没有 SDK 时补齐 DevEco Studio/SDK 后重跑。完整静态检查不需要连接设备，也不需要选择 AI 模型。
 
+首次扫描选一个源码文件，便于确认结果和位置。`scan` 和 `ci` 的工程报告保留扫描实际得到的所有发现和位置；模型工具的摘要有独立上限。整工程门禁可用 `quallens ci --project "/path/to/harmony-project" --output - --report-format junit`，退出码 `1` 表示门禁失败，`2` 表示达到扫描上限或证据不完整。
+
 在 IDE 打开同一工程，在 QualLens 首页点「检查代码」，从发现详情预览并确认 `safe-local` 修复，查看复验结果。需要对比前后报告时，用同一产品和扫描范围再归档一次：
 
 ```sh
-quallens scan --project "/path/to/harmony-project" --archive
+quallens scan --project "/path/to/harmony-project" --file "<第一次扫描的同一个 ArkTS 文件>" --archive
 quallens report compare "<本次运行ID>" --project "/path/to/harmony-project"
 ```
 
@@ -122,7 +124,7 @@ node packages/QualLensDebugKit/validation/device-switch.mjs \
 ## 8. 已知未完成项
 
 - 非实现作者独立复核与真实开发曝光。
-- HarmonyOS 6.0.0（API20）设备/模拟器运行。
+- 手机模拟器覆盖范围见[版本验收记录](acceptance/0.2.7.md)；目标物理手机和系统选择器保存、导入往返仍待验证。
 - 完整设备走查和故障采集需要真实运行环境；`runtime-faults.mjs --live-device --output <唯一工程内空目录>` 只采开发者触发的真实日志，不计独立准确率。
 - 可归因功耗读数、FD 申请栈、服务卡片系统渲染。
 

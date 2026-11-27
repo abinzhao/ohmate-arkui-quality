@@ -13,6 +13,7 @@ import { redact } from './EventStore';
 import { FieldFocusGesture } from './InputFocus';
 import { PanelTabs } from './PanelTabs';
 import { StructuredValue } from './StructuredValue';
+import { DebugReadout } from './DebugReadout';
 import { MockWorkbench } from './MockWorkbench';
 import { ComponentTreeView } from './ComponentTreeView';
 import { MemoryPanel } from './MemoryPanel';
@@ -244,10 +245,11 @@ export struct DebugPanel {
   /** 激活态必须按回调读取：@Builder 按值传参不会随状态刷新样式。 */
   @Builder
   private segment(label: string, active: PanelBoolean, click: () => void) {
-    Text(label).fontSize(12).textAlign(TextAlign.Center).layoutWeight(1).height(28).borderRadius(6)
+    Text(label).fontSize(12).textAlign(TextAlign.Center).layoutWeight(1)
+      .constraintSize({ minHeight: PanelTheme.chipHeight }).borderRadius(8)
       .fontColor(readBoolean(active) ? Color.White : PANEL_PRIMARY_TEXT)
       .backgroundColor(readBoolean(active) ? $r('sys.color.background_emphasize') : Color.Transparent)
-      .onClick(click).accessibilityText(label)
+      .onClick(click).accessibilityText(label).accessibilitySelected(readBoolean(active))
   }
   @Builder
   private rowDivider() {
@@ -269,12 +271,16 @@ export struct DebugPanel {
   }
   @Builder
   private pager(page: number, count: number, pageSize: number, go: (page: number) => void) {
-    Row({ space: 6 }) {
-      if (page > 0) { this.action('上一页', () => go(page - 1)) }
-      Text('第 ' + String(page + 1) + ' / ' + String(Math.max(1, Math.ceil(count / pageSize))) + ' 页')
-        .fontSize(11).fontColor($r('sys.color.font_secondary')).layoutWeight(1).textAlign(TextAlign.Center)
-      if ((page + 1) * pageSize < count) { this.action('下一页', () => go(page + 1)) }
-    }.width('100%')
+    if (count > pageSize) {
+      Row({ space: 8 }) {
+        Button('上一页').constraintSize({ minHeight: PanelTheme.chipHeight })
+          .enabled(page > 0).onClick(() => go(page - 1))
+        Text('第 ' + String(page + 1) + ' / ' + String(Math.ceil(count / pageSize)) + ' 页')
+          .fontSize(12).fontColor($r('sys.color.font_secondary')).layoutWeight(1).textAlign(TextAlign.Center)
+        Button('下一页').constraintSize({ minHeight: PanelTheme.chipHeight })
+          .enabled((page + 1) * pageSize < count).onClick(() => go(page + 1))
+      }.width('100%')
+    }
   }
   @Builder
   private emptyState(text: string) {
@@ -333,7 +339,7 @@ export struct DebugPanel {
         this.model.resources.length + ' 个资源';
     }
     if (this.model.module === 'web') { return this.model.webs.length + ' 个已登记页面'; }
-    if (this.model.module === 'timeline') { return this.model.timeline().length + ' 条轨迹'; }
+    if (this.model.module === 'timeline') { return this.model.replay ? '只读回放' : '当前会话'; }
     if (this.model.module === 'plugins') { return this.model.plugins.length + ' 个模块'; }
     return this.model.config.environment || 'HarmonyOS';
   }
@@ -356,10 +362,12 @@ export struct DebugPanel {
       }
       Column({ space: 1 }) {
         Text(this.headerTitle()).fontSize(PanelTheme.headingSize).fontWeight(FontWeight.Medium)
-          .fontColor(PANEL_PRIMARY_TEXT).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+          .fontColor(PANEL_PRIMARY_TEXT).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+          .accessibilityText(this.headerTitle() + '，' + this.headerSubtitle())
         if (this.panelWidth === 0 || this.panelWidth >= 320) {
           Text(this.headerSubtitle()).fontSize(11).fontColor($r('sys.color.font_secondary'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+            .accessibilityLevel('no')
         }
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       if (this.model.busy) { LoadingProgress().width(18).height(18) }
@@ -438,20 +446,19 @@ export struct DebugPanel {
               .backgroundColor($r('sys.color.comp_background_tertiary')).borderRadius(PanelTheme.tileRadius)
             Column({ space: 1 }) {
               Text(extension.title).fontSize(PanelTheme.titleSize).fontWeight(FontWeight.Medium)
-                .fontColor(PANEL_PRIMARY_TEXT).width('100%').maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .fontColor(PANEL_PRIMARY_TEXT).width('100%').wordBreak(WordBreak.BREAK_ALL)
               Text(extension.subtitle + (extension.customUi ? ' · 自定义 UI' : '')).fontSize(PanelTheme.subtitleSize)
-                .fontColor($r('sys.color.font_secondary')).width('100%').maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .fontColor($r('sys.color.font_secondary')).width('100%').wordBreak(WordBreak.BREAK_ALL)
+              if (extension.status === 'failed') {
+                Text('失败，可重试').fontSize(12).fontColor($r('sys.color.warning')).width('100%')
+              }
             }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-            Text(extension.status).fontSize(PanelTheme.badgeSize)
-              .fontColor(extension.status === 'failed' ? $r('sys.color.warning') : $r('sys.color.font_secondary'))
             SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([$r('sys.color.font_tertiary')])
           }.width('100%').padding({ left: PanelTheme.padding, right: PanelTheme.padding, top: 6, bottom: 6 })
         }.width('100%').constraintSize({ minHeight: PanelTheme.moduleHeight }).backgroundColor(Color.Transparent)
-          .enabled(!this.model.busy)
+          .id('quallens.extension.' + extension.id).enabled(!this.model.busy)
           .onClick(() => this.model.navigate('ext:' + extension.id))
-          .accessibilityText(extension.title + '，' + extension.subtitle + '，' + extension.status)
+          .accessibilityText(extension.title + '，' + extension.subtitle + (extension.status === 'failed' ? '，失败，可重试' : ''))
       }, (extension: ExtensionDescriptor) => extension.id + ':' + extension.status)
     }.width('100%').padding({ bottom: 4 }).borderRadius(PanelTheme.cardRadius)
       .backgroundColor($r('sys.color.comp_background_primary'))
@@ -501,7 +508,7 @@ export struct DebugPanel {
           Text(this.model.config.environment || '未选择环境').fontSize(18).fontWeight(FontWeight.Bold)
             .fontColor(Color.White).width('100%').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           Row({ space: this.metrics().sectionGap }) {
-            this.statusCell('会话', this.infoValue('会话启动'))
+            this.statusCell('会话', this.sessionClock())
             this.statusCell('构建', this.infoValue('构建'))
             this.statusCell('设备', this.infoValue('型号'))
           }.width('100%')
@@ -524,7 +531,7 @@ export struct DebugPanel {
   private overview() {
     Column({ space: 8 }) {
       this.heading('本次调试会话')
-      this.note('QualLens 0.2.6 · 允许调试的非生产构建\n' + this.model.runtime.identity.build)
+      this.note('QualLens 0.2.7 · 允许调试的非生产构建\n' + this.model.runtime.identity.build)
       Flex({ wrap: FlexWrap.Wrap }) {
         this.action('刷新', () => this.model.run(async () => { await this.model.runtime.refreshInfo(); }))
         this.action('复制提单模板', () => this.model.run(async () => {
@@ -565,7 +572,8 @@ export struct DebugPanel {
         ForEach(this.model.runtime.configuration.listEnvironments(), (env: EnvironmentDefinition) => {
           Column({ space: 2 }) {
             Row({ space: 4 }) {
-              Text(env.label).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_primary'))
+              Text((env.id === this.model.config.environment ? '✓ ' : '') + env.label)
+                .fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_primary'))
                 .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
               if (env.kind) {
                 Text(env.kind).fontSize(8).fontColor($r('sys.color.font_secondary'))
@@ -573,11 +581,11 @@ export struct DebugPanel {
                   .backgroundColor($r('sys.color.comp_background_tertiary')).borderRadius(4)
               }
             }.width('100%')
-            Text(this.environmentHost(env)).fontSize(9).fontColor($r('sys.color.font_secondary'))
+            Text(this.environmentHost(env)).fontSize(12).fontColor($r('sys.color.font_secondary'))
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
-          }.layoutWeight(1).padding(8).borderRadius(10)
+          }.layoutWeight(1).padding(8).borderRadius(8).constraintSize({ minHeight: PanelTheme.chipHeight })
             .backgroundColor(env.id === this.model.config.environment ?
-              $r('sys.color.background_emphasize') : $r('sys.color.comp_background_primary'))
+              $r('sys.color.comp_background_tertiary') : $r('sys.color.comp_background_primary'))
             .border({ width: env.id === this.model.config.environment ? 1.5 : 0.5,
               color: env.id === this.model.config.environment ? $r('sys.color.background_emphasize') :
                 $r('sys.color.comp_background_tertiary') })
@@ -588,6 +596,7 @@ export struct DebugPanel {
               await this.model.runtime.configuration.switchEnvironment(env.id);
               this.model.notify('环境已切换');
             })).accessibilityText(env.label + (env.id === this.model.config.environment ? '，当前环境' : '，点击切换'))
+            .accessibilitySelected(env.id === this.model.config.environment)
         }, (env: EnvironmentDefinition) => env.id)
       }.width('100%')
     }.groupStyle()
@@ -601,11 +610,11 @@ export struct DebugPanel {
             Text(this.configValue(entry)).fontSize(11).fontFamily('monospace')
               .fontColor($r('sys.color.font_secondary')).layoutWeight(4).maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
-            Text(this.model.configSource(entry.key)).fontSize(9).fontColor(
-              this.model.configSource(entry.key) === '默认' ? $r('sys.color.font_tertiary') :
+            Text(this.model.configSource(entry.key)).fontSize(12).fontColor(
+              this.model.configSource(entry.key) === '默认' ? $r('sys.color.font_secondary') :
                 this.model.configSource(entry.key) === '环境' ? $r('sys.color.font_emphasize') :
                   $r('sys.color.warning')).layoutWeight(1.8).maxLines(1)
-          }.width('100%').constraintSize({ minHeight: 40 }).padding({ left: 10, right: 10 })
+          }.width('100%').constraintSize({ minHeight: PanelTheme.chipHeight }).padding({ left: 10, right: 10 })
             .onClick(() => {
               if (this.model.sensitiveKey(entry.key)) { this.model.notify('敏感配置只读'); return; }
               this.model.openEnvEditor(this.model.config.environment, entry.key, entry.value);
@@ -690,6 +699,12 @@ export struct DebugPanel {
       this.note(() => this.model.design.missing.join('\n'))
     }.groupStyle()
   }
+  private sessionClock(): string {
+    const raw = this.infoValue('会话启动');
+    const stamp = Date.parse(raw);
+    return Number.isFinite(stamp) ? timeText(stamp) : raw;
+  }
+
   private environmentHost(env: EnvironmentDefinition): string {
     const value = env.values.find((entry: ConfigEntry) => /url|host|domain|datasource/i.test(entry.key));
     return value ? String(value.value) : (env.description || '未配置数据源');
@@ -861,7 +876,9 @@ export struct DebugPanel {
   }
   @Builder
   private requestRows(related: boolean) {
-    this.tableHead(['方法', '状态', '路径', '耗时'], [1, 1, 4, 1])
+    if (related ? this.model.relatedRequestRows().length > 0 : this.model.requests.length > 0) {
+      this.tableHead(['方法', '状态', '路径', '耗时'], [1, 1, 4, 1])
+    }
     Column() {
       ForEach(related ? this.model.relatedRequestRows() : this.model.requests.slice().reverse(),
         (request: NetworkRecord, index: number) => {
@@ -1021,12 +1038,16 @@ export struct DebugPanel {
         this.model.runtime.events.threshold = value as LogLevel; this.model.refresh();
       })
       Flex({ wrap: FlexWrap.Wrap }) {
+        this.action('导出日志', () => this.model.run(() => this.model.exportText('logs')))
+      }.width('100%')
+      this.rowDivider()
+      this.heading('数据维护')
+      Flex({ wrap: FlexWrap.Wrap }) {
         this.actionDanger('清空日志', () => this.model.run(async () => {
           if (await this.model.confirm('清空日志', '仅移除内存日志记录，其它事件保留。')) {
             this.model.runtime.events.clearLogs(); this.model.refreshLogs();
           }
         }))
-        this.action('导出日志', () => this.model.run(() => this.model.exportText('logs')))
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
@@ -1504,12 +1525,7 @@ export struct DebugPanel {
   }
   @Builder
   private webInfoRow(label: string, value: string) {
-    Row({ space: 8 }) {
-      Text(label).fontSize(11).fontColor($r('sys.color.font_secondary')).width(96).maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-      Text(value || '—').fontSize(11).fontColor($r('sys.color.font_primary')).layoutWeight(1).maxLines(2)
-        .textOverflow({ overflow: TextOverflow.Ellipsis }).copyOption(CopyOptions.LocalDevice)
-    }.width('100%').constraintSize({ minHeight: 34 })
+    DebugReadout({ label: label, value: value })
   }
   @Builder
   private webOverview() {
@@ -1534,8 +1550,10 @@ export struct DebugPanel {
         }))
       }
       if (this.model.webSnapshot) {
-        Image(this.model.webSnapshot).width('100%').height(220).objectFit(ImageFit.Contain)
+        Image(this.model.webSnapshot).width('100%').aspectRatio(1.5).objectFit(ImageFit.Contain)
+          .accessibilityText('当前 Web 页面快照')
           .borderRadius(8).backgroundColor($r('sys.color.comp_background_tertiary'))
+        this.action('放大页面快照', () => { this.sheetMode = 'web-snapshot'; })
       }
     }.groupStyle()
   }
@@ -1580,12 +1598,7 @@ export struct DebugPanel {
       }
       if (!this.model.webDom.length) { this.emptyState('尚未读取 DOM；仅顶层同源页面') }
       ForEach(this.model.webDom, (row: StorageRow) => {
-        Row({ space: 8 }) {
-          Text(row.key).fontSize(10).fontFamily('monospace').fontColor($r('sys.color.font_emphasize'))
-            .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text(row.value).fontSize(10).fontColor($r('sys.color.font_secondary')).layoutWeight(1).maxLines(2)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-        }.width('100%').constraintSize({ minHeight: 32 }).padding({ left: 6, right: 6 })
+        DebugReadout({ label: row.key, value: row.value, code: true })
       }, (row: StorageRow) => row.type + ':' + row.key)
     }.groupStyle()
   }
@@ -1601,19 +1614,10 @@ export struct DebugPanel {
         this.emptyState('尚未读取存储；值默认脱敏')
       }
       ForEach(this.model.webStorage, (row: StorageRow) => {
-        Row({ space: 8 }) {
-          Text(row.key).fontSize(10).fontFamily('monospace').fontColor($r('sys.color.font_emphasize'))
-            .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text(row.value).fontSize(10).fontColor($r('sys.color.font_secondary')).layoutWeight(1).maxLines(2)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-        }.width('100%').constraintSize({ minHeight: 32 }).padding({ left: 6, right: 6 })
+        DebugReadout({ label: row.key, value: row.value, code: true })
       }, (row: StorageRow) => row.type + ':' + row.key)
       ForEach(this.model.webCookies, (row: HeaderEntry) => {
-        Row({ space: 8 }) {
-          Text(row.key).fontSize(10).fontFamily('monospace').fontColor($r('sys.color.font_emphasize'))
-            .layoutWeight(1).maxLines(1)
-          Text(row.value).fontSize(10).fontColor($r('sys.color.font_secondary')).layoutWeight(1)
-        }.width('100%').constraintSize({ minHeight: 32 }).padding({ left: 6, right: 6 })
+        DebugReadout({ label: 'Cookie · ' + row.key, value: row.value, code: true })
       }, (row: HeaderEntry) => 'cookie:' + row.key)
     }.groupStyle()
   }
@@ -1623,13 +1627,8 @@ export struct DebugPanel {
       this.note('仅宿主转发 onResourceLoad/onInterceptRequest 的摘要；不含头与正文。')
       ForEach(this.model.requests.filter((record: NetworkRecord) => record.source === 'web').slice(-50),
         (record: NetworkRecord) => {
-          Row({ space: 8 }) {
-            Text(record.request.method).fontSize(10).fontColor($r('sys.color.font_emphasize')).width(42)
-            Text(statusText(record.response.status)).fontSize(10).fontColor($r('sys.color.font_primary')).width(30)
-            Text(record.request.url).fontSize(10).fontColor($r('sys.color.font_secondary')).layoutWeight(1)
-              .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-            Text(durationText(record.durationMs)).fontSize(9).fontColor($r('sys.color.font_tertiary'))
-          }.width('100%').constraintSize({ minHeight: 34 }).padding({ left: 6, right: 6 })
+          DebugReadout({ label: record.request.method + ' · ' + statusText(record.response.status) + ' · ' +
+            durationText(record.durationMs), value: record.request.url, code: true })
         }, (record: NetworkRecord) => record.id)
       if (!this.model.requests.some((record: NetworkRecord) => record.source === 'web')) {
         this.emptyState('尚无 Web 资源摘要；需宿主转发事件')
@@ -1642,18 +1641,18 @@ export struct DebugPanel {
       Row({ space: 8 }) {
         Column({ space: 1 }) {
           Text(this.webDescriptor()?.label ?? this.model.webId).fontSize(16).fontWeight(FontWeight.Medium)
-            .fontColor($r('sys.color.font_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            .fontColor($r('sys.color.font_primary')).width('100%').wordBreak(WordBreak.BREAK_ALL)
           Text((this.webDescriptor()?.status ?? '') + (this.webDescriptor()?.page ?
             ' · ' + this.webDescriptor()?.page : '') + ((this.webDescriptor()?.injectionMs ?? -1) >= 0 ?
-            ' · 注入 ' + this.webDescriptor()?.injectionMs + 'ms' : '')).fontSize(10)
-            .fontColor($r('sys.color.font_secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            ' · 注入 ' + this.webDescriptor()?.injectionMs + 'ms' : '')).fontSize(12)
+            .fontColor($r('sys.color.font_secondary')).width('100%').wordBreak(WordBreak.BREAK_ALL)
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         this.action('刷新', () => this.model.refreshWebInfo())
       }.width('100%')
       PanelTabs({ labels: ['概览', '控制台', 'DOM', '存储', '网络'],
         values: ['overview', 'console', 'dom', 'storage', 'network'], counts: [0, 0, this.model.webDom.length,
           this.model.webStorage.length + this.model.webCookies.length, 0],
-        active: this.model.webTab, change: (value: string) => {
+        wrap: true, active: this.model.webTab, change: (value: string) => {
           this.model.webTab = value;
           if (value === 'console') { this.model.refreshWebInfo(); }
         } })
@@ -1789,7 +1788,6 @@ export struct DebugPanel {
             .fontSize(10).fontColor($r('sys.color.font_secondary')).maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-        Text(this.model.timeline().length + ' 条').fontSize(11).fontColor($r('sys.color.font_secondary'))
       }.width('100%')
       TextInput({ text: this.model.timelineQuery, placeholder: '搜索事件 / Trace / 页面' })
         .maxLength(512).constraintSize({ minHeight: PanelTheme.toolbarHeight }).fontSize(13)
@@ -1959,6 +1957,16 @@ export struct DebugPanel {
   }
   @Builder
   private panelSheet() {
+    if (this.sheetMode === 'web-snapshot') {
+      Column({ space: 8 }) {
+        this.heading('Web 页面快照')
+        if (this.model.webSnapshot) {
+          Image(this.model.webSnapshot).width('100%').layoutWeight(1).objectFit(ImageFit.Contain)
+            .accessibilityText('已放大的 Web 页面快照')
+        }
+        this.action('关闭快照', () => { this.sheetMode = ''; })
+      }.width('100%').height('100%').padding(12)
+    } else {
     Scroll() {
       Column({ space: 10 }) {
         if (this.sheetMode === 'storage-edit') { this.storageEditor() }
@@ -1971,6 +1979,7 @@ export struct DebugPanel {
         else if (this.sheetMode === 'backup-view') { this.backupViewer() }
       }.padding(16).width('100%')
     }.width('100%').height('100%').align(Alignment.TopStart).scrollBar(BarState.Auto)
+    }
   }
   private pageTitle(name: string): string {
     if (name === 'quallens.network') {
@@ -2014,6 +2023,11 @@ export struct DebugPanel {
   @Builder
   private destination(name: string) {
     HdsNavDestination() {
+      if (name.startsWith('quallens.ext:')) {
+        ExtensionPanel({ registry: this.model.runtime.extensions,
+          descriptor: this.model.extensionDescriptorOrEmpty() })
+          .id('quallens.page.' + name)
+      } else {
       Scroll(this.model.scroller(name)) {
         Column({ space: this.metrics().itemGap }) {
           if (name === 'quallens.overview') { this.overview() }
@@ -2028,13 +2042,10 @@ export struct DebugPanel {
           else if (name === 'quallens.related') { this.relatedEvidence() }
           else if (name === 'quallens.storage') { this.storage() }
           else if (name === 'quallens.plugins') { this.plugins() }
-          else if (name.startsWith('quallens.ext:')) {
-            ExtensionPanel({ registry: this.model.runtime.extensions,
-              descriptor: this.model.extensionDescriptorOrEmpty() })
-          }
         }.padding(this.metrics().pagePadding).width('100%').id('quallens.page.' + name)
       }.width('100%').height('100%').align(Alignment.TopStart).scrollBar(BarState.Auto)
         .id('quallens.scroll.' + name)
+      }
     }.hideTitleBar(true)
       .onBackPressed(() => this.model.back())
   }
@@ -2051,10 +2062,11 @@ export struct DebugPanel {
       .onAreaChange((_previous: Area, current: Area) => {
         const width: number = typeof current.width === 'number' ? current.width : 0;
         const next: number = Math.round(width);
-        if (next > 0 && Math.abs(next - this.panelWidth) >= 8) { this.panelWidth = next; }
+        if (next > 0 && (Math.abs(next - this.panelWidth) >= 8 ||
+          (next >= 640) !== (this.panelWidth >= 640))) { this.panelWidth = next; }
       })
       .bindSheet(this.sheetMode.length > 0, this.panelSheet(), {
-        height: SheetSize.LARGE, dragBar: true, showClose: true,
+        height: this.sheetMode === 'logs-settings' ? SheetSize.MEDIUM : SheetSize.LARGE, dragBar: true, showClose: true,
         onDisappear: () => {
           this.sheetMode = ''; this.sheetState = undefined;
           this.sheetCapture = undefined; this.model.captureDetail = undefined;

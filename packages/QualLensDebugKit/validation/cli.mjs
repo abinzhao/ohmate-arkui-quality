@@ -10,7 +10,8 @@ import { PassThrough } from 'node:stream';
 import { gzipSync } from 'node:zlib';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
-import { ConfigStore, defaultConfig, ProjectRuntime } from '../../agent-runtime/src/index.ts';
+import { ApplicationTools, ConfigStore, defaultConfig, ProjectRuntime } from '../../agent-runtime/src/index.ts';
+import { quallensQuality } from '../../hvigor-plugin/src/index.ts';
 import { parseArguments } from '../../cli/src/arguments.ts';
 import { KnowledgeIndex } from '../../core/src/index.ts';
 import { archiveScan } from '../../core/src/report-archive.ts';
@@ -18,7 +19,15 @@ import { contentHash, EventCursor, validateRuntimeMessage } from '../../contract
 const { build } = createRequire(path.resolve('package.json'))('esbuild');
 const source = path.resolve('packages/cli/src/main.ts');
 const packageVersion = JSON.parse(await fs.readFile(path.resolve('package.json'), 'utf8')).version;
-const test = process.argv.includes('--live-cli') ? () => {} : nodeTest;
+const live = process.argv.includes('--live-cli');
+const listCases = process.argv.includes('--list-cases');
+const caseAt = process.argv.indexOf('--case');
+const onlyCase = caseAt < 0 ? undefined : process.argv[caseAt + 1];
+const caseNames = [];
+const test = (name, run) => {
+  caseNames.push(name);
+  if (!live && !listCases && (onlyCase === undefined || onlyCase === name)) nodeTest(name, run);
+};
 
 async function environment() {
   assert.ok(await fs.stat(source).catch(() => null), 'CLI must have a runnable product entry');
@@ -159,6 +168,26 @@ test('CLI design and release assets use the same analysis worker and export revi
     assert.ok((await fs.stat(path.join(project, 'design-out/design-review.md'))).size);
     assert.ok((await fs.stat(path.join(project, 'design-out/design-review.html'))).size);
     assert.ok((await fs.stat(path.join(project, 'design-out/design-review.json'))).size);
+    const prior = design.value.data.runId;
+    const repeat = await env.command(['design', 'preview', '--project', project, '--previous', prior, '--format', 'json']);
+    assert.equal(repeat.code, 0, JSON.stringify(repeat.value));
+    assert.equal(repeat.stderr, '');
+    assert.deepEqual(repeat.value.data.audit.comparison, {
+      previous: prior, available: true, fresh: 0, open: design.value.data.audit.findings, absent: 0
+    });
+    const different = await env.command(['design', 'preview', '--project', project,
+      '--devices', 'tablet', '--previous', prior, '--format', 'json']);
+    assert.equal(different.code, 0);
+    assert.equal(different.value.data.audit.comparison.available, false);
+    const componentArgs = ['design', 'component', '--project', project, '--name', 'DeviceField', '--template', 'form-field'];
+    const component = await env.command([...componentArgs, '--format', 'json']);
+    assert.equal(component.code, 0, JSON.stringify(component.value));
+    assert.equal(component.value.data.compileStatus, 'unverified');
+    assert.match(component.value.data.source, /@Event onValueChange/);
+    const nonTty = await env.command([...componentArgs, '--apply', '--preview-hash', component.value.data.previewHash, '--format', 'json']);
+    assert.equal(nonTty.code, 2);
+    assert.equal(nonTty.value.status, 'requiresApproval');
+    await assert.rejects(fs.readdir(path.join(project, '.quallens/artifacts/native-component')), { code: 'ENOENT' });
     for (const [index, name] of ['two.png', 'three.png'].entries())
       await fs.writeFile(path.join(project, name), Buffer.concat([png, Buffer.from([index + 1])]));
     // Capture-first is the default when no screenshots were supplied; outside
@@ -514,13 +543,14 @@ test('TTY approval is bound to the pending action; memory and evolution use shar
 test('CLI Agent events carry ordered identities, consume steer input and cancel active transport', async () => {
   const env = await environment();
   const received = [];
-  let notify, hang = false;
+  let notify, hang = false, releaseFirst;
+  const firstResponse = new Promise(resolve => { releaseFirst = resolve; });
   const server = createServer(async (request, response) => {
     let body = '';
     for await (const chunk of request) body += chunk;
     received.push(JSON.parse(body)); notify?.();
     if (hang) return;
-    await new Promise(resolve => setTimeout(resolve, 100));
+    if (received.length === 1) await firstResponse;
     response.setHeader('content-type', 'application/json');
     response.end(JSON.stringify({ choices: [{ finish_reason: 'stop',
       message: { content: JSON.stringify({ type: 'final', text: 'Finished with supplied context', tool: '', arguments: {}, citations: [] }) } }] }));
@@ -533,8 +563,28 @@ test('CLI Agent events carry ordered identities, consume steer input and cancel 
     config.activeModelId = 'test';
     await new ConfigStore(env.root).update(0, config);
     const run = env.launch(['agent', '--prompt', 'Original request', '--events']);
-    await new Promise(resolve => { if (received.length) resolve(); else notify = resolve; });
-    run.child.stdin.write('{"type":"steer","text":"Supplement from user"}\n');
+    const requestArrived = call => Promise.race([
+      new Promise(resolve => { notify = resolve; }),
+      call.done.then(result => { throw Error(`Agent exited before model request (exit ${result.code})`); })
+    ]);
+    if (!received.length) await requestArrived(run);
+    // The malformed control message is an observable fence: terminal input is dispatched in order.
+    const controlObserved = new Promise(resolve => {
+      let text = '';
+      const data = bytes => {
+        text += bytes;
+        if (text.includes('CLI_CONTROL_INVALID\n')) {
+          run.child.stderr.off('data', data);
+          resolve();
+        }
+      };
+      run.child.stderr.on('data', data);
+    });
+    run.child.stdin.write('{"type":"steer","text":"Supplement from user"}\n{"type":"invalid"}\n');
+    await Promise.race([controlObserved, run.done.then(result => {
+      throw Error(`Agent exited before acknowledging control input (exit ${result.code})`);
+    })]);
+    releaseFirst();
     const result = await run.done;
     assert.equal(result.code, 0, result.stderr);
     assert.equal(received.length, 2);
@@ -544,13 +594,13 @@ test('CLI Agent events carry ordered identities, consume steer input and cancel 
     for (const message of messages.filter(m => m.messageType === 'event')) assert.equal(cursor.accept(message), true);
     assert.equal(messages.at(-1).messageType, 'result');
     hang = true; notify = undefined;
-    const cancelled = env.launch(['agent', '--prompt', 'Cancel test', '--events']);
-    await new Promise(resolve => { notify = resolve; });
-    cancelled.child.kill('SIGINT');
-    const stopped = await cancelled.done;
+    const cancelledRun = env.launch(['agent', '--prompt', 'Cancel test', '--events']);
+    await requestArrived(cancelledRun);
+    cancelledRun.child.kill('SIGINT');
+    const stopped = await cancelledRun.done;
     assert.equal(stopped.code, 130);
     assert.equal(stopped.stdout.trim().split('\n').map(JSON.parse).at(-1).result.status, 'cancelled');
-  } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); await env.close(); }
+  } finally { releaseFirst(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); await env.close(); }
 });
 
 if (process.argv.includes('--live-cli')) nodeTest('real CLI queries bundled corpus, discovers local tools and scans only the unique validation project', async () => {
@@ -601,7 +651,7 @@ if (process.argv.includes('--live-cli')) nodeTest('real CLI queries bundled corp
 
 async function ciProject(root, source) {
   const files = {
-    'build-profile.json5': `{ app: { products: [{ name: 'default', targetSdkVersion: '6.0.0(20)',
+    'build-profile.json5': `{ app: { buildModeSet: [{ name: 'debug' }], products: [{ name: 'default', targetSdkVersion: '6.0.0(20)',
       compatibleSdkVersion: '6.0.0(20)' }] }, modules: [{ name: 'entry', srcPath: './entry',
       targets: [{ name: 'default', applyToProducts: ['default'] }] }] }`,
     'oh-package.json5': `{ name: 'ci-fixture', version: '1.0.0' }`,
@@ -619,7 +669,47 @@ async function ciProject(root, source) {
   }
 }
 
-test('project scan keeps the real coverage total when the scope list exceeds the output cap', async () => {
+test('CLI and CI reports preserve all finding locations above the Agent output cap', async () => {
+  const env = await environment();
+  try {
+    const project = path.join(env.root, 'many-findings');
+    await ciProject(project, `@Entry\n@Component\nstruct Index {\n  build() { Column() { Text('ok') } }\n}\n`);
+    for (let index = 0; index < 55; index += 1)
+      await fs.writeFile(path.join(project, `entry/src/main/ets/pages/Issue${index}.ets`),
+        `@Component\nstruct Issue${index} {\n  @State count: number = 0;\n` +
+        `  aboutToAppear() { this.count = this.count; }\n  build() { Text('${index}') }\n}\n`);
+    const ci = await env.command(['ci', '--project', project, '--format', 'json']);
+    assert.equal(ci.code, 1, ci.stdout);
+    assert.equal(ci.value.code, 'QUALITY_GATE');
+    const report = JSON.parse(await fs.readFile(path.join(project, '.quallens/ci/scan.json'), 'utf8'));
+    const scan = await env.command(['scan', '--project', project, '--format', 'json']);
+    assert.equal(scan.code, 0, scan.stdout);
+    const findings = report.findings;
+    assert.ok(findings.length >= 55);
+    const location = ({ ruleId, file, line, column }) => [ruleId, file, line, column];
+    assert.deepEqual(scan.value.data.data.findings.map(location), findings.map(location));
+    const sarif = JSON.parse(await fs.readFile(path.join(project, '.quallens/ci/scan.sarif'), 'utf8'));
+    assert.equal(sarif.runs[0].results.length, findings.length);
+    const tasks = [];
+    quallensQuality({ required: true }).apply({ getNodeDir: () => ({ filePath: project }),
+      registerTask: task => tasks.push(task) });
+    await assert.rejects(tasks.find(task => task.name === 'quallensScan').run(), /QUALITY: completed/);
+    const hvigor = JSON.parse(await fs.readFile(path.join(project, '.quallens/reports/scan.json'), 'utf8'));
+    assert.equal(report.status, hvigor.status);
+    assert.equal(report.environment.moduleScopeHash, hvigor.environment.moduleScopeHash);
+    assert.equal(report.environment.targetApi, hvigor.environment.targetApi);
+    assert.deepEqual(hvigor.scope, report.scope);
+    assert.deepEqual(hvigor.findings.map(location), findings.map(location));
+    const tools = new ApplicationTools(project, { knowledge: () => KnowledgeIndex.load(path.join(env.assets, 'knowledge.json.gz')) });
+    try {
+      const bounded = await tools.call('quality.projectScan', {}, new AbortController().signal);
+      assert.equal(bounded.status, 'incomplete');
+      assert.equal(bounded.data.findings.length, 50);
+    } finally { await tools.close(); }
+  } finally { await env.close(); }
+});
+
+test('project scan preserves all scanned paths in the deterministic CLI report', async () => {
   const env = await environment();
   try {
     const project = path.join(env.root, 'wide');
@@ -628,15 +718,11 @@ test('project scan keeps the real coverage total when the scope list exceeds the
       await fs.writeFile(path.join(project, `entry/src/main/ets/pages/Page${index}.ets`),
         `@Component\nstruct Page${index} {\n  build() { Text('${index}') }\n}\n`);
     const scan = await env.command(['scan', '--project', project, '--format', 'json']);
-    assert.equal(scan.code, 2, JSON.stringify(scan.value));
-    assert.equal(scan.value.status, 'incomplete');
-    assert.equal(scan.value.data.data.scope.length, 500);
-    const gap = scan.value.missing.find(item => item.includes('超过单次输出上限'));
-    assert.ok(gap, 'scope truncation must be reported');
-    const total = Number(/扫描范围 (\d+) 个文件/.exec(gap)[1]);
-    assert.ok(total > 500, gap);
+    assert.equal(scan.code, 0, JSON.stringify(scan.value));
+    const total = scan.value.data.data.scope.length;
+    assert.ok(total > 500);
     assert.deepEqual(scan.value.report.coverageSummary, { checked: total, total, missing: 0 },
-      'coverage must keep the real analyzed total after the scope list is truncated');
+      'coverage must keep the real analyzed total');
   } finally { await env.close(); }
 });
 
@@ -973,3 +1059,7 @@ test('verify run text output keeps the negative verdict and its evidence', async
   assert.match(text, /截图：1 张/);
   assert.doesNotMatch(text, /命令失败/);
 });
+
+assert.equal(new Set(caseNames).size, caseNames.length, 'Duplicate CLI validation case');
+if (listCases) console.log(JSON.stringify(caseNames));
+if (caseAt >= 0) assert.ok(onlyCase && caseNames.includes(onlyCase), 'Unknown CLI validation case');

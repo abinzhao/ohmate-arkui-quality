@@ -27,6 +27,18 @@ data class RuntimeReport(val summary: String, val markdown: String, val details:
             }.take(480)
             var truncated = false
             val markdown = buildString {
+                if (text(result?.get("toolId")) == "heavy.status" && data != null) {
+                    append(if (chinese) "## 本机分析能力\n\n" else "## Local analysis capabilities\n\n")
+                    val runtimeFields = listOf("node" to "Node.js", "python" to "Python",
+                        "rawheap" to if (chinese) "堆快照转换" else "Heap snapshot conversion")
+                    runtimeFields.forEach { (key, title) ->
+                        val value = text(data.get(key)).ifBlank { if (chinese) "未检测到" else "Not detected" }
+                        append("- $title: $value\n")
+                    }
+                    val supported = items(data, "operations").map(::text).filter(String::isNotBlank)
+                    if (supported.isNotEmpty()) append("- ${if (chinese) "支持的操作" else "Supported operations"}: ${supported.joinToString(", ")}\n")
+                    append("\n")
+                }
                 val findings = items(report, "findings")
                 if (findings.isNotEmpty()) {
                     append("## 发现与建议\n\n")

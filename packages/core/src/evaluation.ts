@@ -1,7 +1,11 @@
 import { stableHash, type QualityRun } from '@quallens/contracts';
 import { matchPatterns } from './crash-patterns.js';
 import type { CrashData } from './crash.js';
-export interface ExpectedFinding { ruleId: string; file: string; start: number; end: number }
+export interface ExpectedFinding {
+  ruleId: string; file: string; start: number; end: number;
+  /** Exact expression or property span annotated separately from the discovery interval. */
+  actionable?: { start: number; end: number };
+}
 /** Source offsets are UTF-16 [start,end); frame/resource identities are exact, reviewer-defined keys. */
 export interface EvaluationLocation { kind: 'source' | 'frame' | 'resource'; identity: string; start?: number; end?: number }
 export interface ExpectedIssue { mechanism: string; location: EvaluationLocation }
@@ -22,6 +26,8 @@ export interface EvaluationOutcome {
   issues?: { mechanism: string; api: number; location?: EvaluationLocation; evidenceIds: string[] }[];
 }
 const hashPattern = /^[a-f0-9]{64}$/;
+const outcomeStatuses = ['queued', 'running', 'completed', 'incomplete', 'failed', 'cancelled'] as const;
+type OutcomeStatus = typeof outcomeStatuses[number];
 const present = (value: unknown): value is string => typeof value === 'string' && !!value.trim();
 const rangeValid = (start: number, end: number) =>
   Number.isSafeInteger(start) && Number.isSafeInteger(end) && start >= 0 && end > start;
@@ -53,13 +59,21 @@ export function validateEvaluationCases(cases: EvaluationCase[]): void {
     if (c.task === 'scan') {
       if (!Array.isArray(c.expectedFindings) || c.expectedFindings.length > 1000 || c.expectedPattern !== undefined)
         throw Error('EVALUATION_SCAN_TRUTH');
-      const seen = new Set<string>();
+      const seen = new Set<string>(), anchors = new Set<string>();
       for (const f of c.expectedFindings) {
         if (!f || !present(f.ruleId) || !present(f.file) || !rangeValid(f.start, f.end))
           throw Error('EVALUATION_FINDING_TRUTH');
         const key = stableHash([f.ruleId, f.file, f.start, f.end]);
         if (seen.has(key)) throw Error('EVALUATION_FINDING_TRUTH');
         seen.add(key);
+        if (f.actionable !== undefined) {
+          const a = f.actionable;
+          if (!a || !rangeValid(a.start, a.end) || a.start < f.start || a.end > f.end)
+            throw Error('EVALUATION_FINDING_TRUTH');
+          const anchor = stableHash([f.ruleId, f.file, a.start, a.end]);
+          if (anchors.has(anchor)) throw Error('EVALUATION_FINDING_TRUTH');
+          anchors.add(anchor);
+        }
       }
     } else if (c.task === 'crash') {
       if (!present(c.expectedPattern) || c.expectedFindings !== undefined) throw Error('EVALUATION_CRASH_TRUTH');
@@ -130,7 +144,7 @@ export function evaluateOutcomes(cases: EvaluationCase[], outcomes: EvaluationOu
   for (const outcome of outcomes) {
     const c = cases.find(c => c.id === outcome?.id);
     if (!outcome || !c || map.has(outcome.id)) throw Error('EVALUATION_OUTCOME_ID');
-    if (!['queued', 'running', 'completed', 'incomplete', 'failed', 'cancelled'].includes(outcome.status) ||
+    if (!outcomeStatuses.includes(outcome.status as OutcomeStatus) ||
       outcome.findings !== undefined && (!Array.isArray(outcome.findings) || outcome.findings.length > 2000 ||
         outcome.findings.some(f => !f || !present(f.ruleId) || !present(f.file) || !f.range ||
           !rangeValid(f.range.start, f.range.end))) ||
@@ -141,9 +155,15 @@ export function evaluateOutcomes(cases: EvaluationCase[], outcomes: EvaluationOu
     map.set(outcome.id, outcome);
   }
   let expected = 0, detected = 0, falsePositives = 0, actualCount = 0, scanTotal = 0;
+  let actionable = 0, annotated = 0, duplicateFindings = 0;
   let total = 0, correct = 0, answered = 0, refused = 0;
-  const emptyHarmony = () => ({ total: 0, expected: 0, detected: 0, localized: 0, localizationCases: 0, correctCases: 0, falsePositives: 0 });
+  const emptyHarmony = () => ({ total: 0, expected: 0, detected: 0, localized: 0, localizationCases: 0, correctCases: 0,
+    falsePositives: 0 });
   const harmony = emptyHarmony(), strata = new Map<string, ReturnType<typeof emptyHarmony> & { api: number; scenario: string }>();
+  const unsupportedClaims = new Map<string, number>();
+  const emptyCoverage = (c: EvaluationCase) => ({ task: c.task, ...c.system, total: 0,
+    completed: 0, incomplete: 0, failed: 0, cancelled: 0, queued: 0, running: 0, missing: 0 });
+  const coverage = new Map<string, ReturnType<typeof emptyCoverage>>();
   const rates = (h: ReturnType<typeof emptyHarmony>) => ({ ...h,
     discoveryRate: h.expected ? h.detected / h.expected : null,
     localizationRate: h.localizationCases ? h.correctCases / h.localizationCases : null,
@@ -155,15 +175,23 @@ export function evaluateOutcomes(cases: EvaluationCase[], outcomes: EvaluationOu
     return rules.get(key)!;
   };
   const details = cases.map(c => {
-    const outcome = map.get(c.id) ?? { id: c.id, status: 'failed', error: '未返回结果' };
+    const original = map.get(c.id);
+    const outcome = original ?? { id: c.id, status: 'failed', error: '未返回结果' };
+    const key = c.system && c.task === 'harmony' ? `${c.system.api}:${c.system.scenario}` : c.task;
+    if (!coverage.has(key)) coverage.set(key, emptyCoverage(c));
+    const count = coverage.get(key)!;
+    count.total++;
+    count[original ? original.status as OutcomeStatus : 'missing']++;
     if (c.task === 'harmony') {
       const truth = c.expectedIssues!, system = c.system!;
       // Harmony mechanisms are credited when the analysis produced evidenced issues even if the run
       // is `incomplete`: a single freeze log identifies the blocking mechanism but cannot confirm
       // root cause, so root-cause certainty is a separate, stricter bar than mechanism detection.
       // `failed`/`cancelled`/`queued`/`running` runs still contribute nothing to the numerator.
-      const issues = ['completed', 'incomplete'].includes(outcome.status) ? [...new Map((outcome.issues ?? []).filter(i => evidenceValid(i.evidenceIds))
-        .map(i => [stableHash([i.mechanism, i.api, i.location]), i])).values()] : [];
+      const reported = ['completed', 'incomplete'].includes(outcome.status) ? outcome.issues ?? [] : [];
+      const evidenced = reported.filter(i => evidenceValid(i.evidenceIds));
+      unsupportedClaims.set(key, (unsupportedClaims.get(key) ?? 0) + reported.length - evidenced.length);
+      const issues = [...new Map(evidenced.map(i => [stableHash([i.mechanism, i.api, i.location]), i])).values()];
       const locate = (requireLocation: boolean) => {
         const owners = new Map<number, number>();
         const match = (index: number, visited: Set<number>): boolean => {
@@ -179,7 +207,7 @@ export function evaluateOutcomes(cases: EvaluationCase[], outcomes: EvaluationOu
         for (let i = 0; i < truth.length; i++) match(i, new Set());
         return owners;
       };
-      const matched = locate(false), locations = locate(true), key = `${system.api}:${system.scenario}`;
+      const matched = locate(false), locations = locate(true);
       if (!strata.has(key)) strata.set(key, { ...emptyHarmony(), ...system });
       for (const tally of [harmony, strata.get(key)!]) {
         tally.total++; tally.expected += truth.length; tally.detected += matched.size; tally.localized += locations.size;
@@ -198,8 +226,15 @@ export function evaluateOutcomes(cases: EvaluationCase[], outcomes: EvaluationOu
       scanTotal++;
       const truth = c.expectedFindings ?? [];
       expected += truth.length;
-      const findings = outcome.status === 'completed' ? [...new Map((outcome.findings ?? []).map(f =>
-        [stableHash([f.ruleId, f.file, f.range.start, f.range.end]), f])).values()] : [];
+      const reported = outcome.status === 'completed' ? outcome.findings ?? [] : [];
+      const findings = [...new Map(reported.map(f => [stableHash([f.ruleId, f.file, f.range.start, f.range.end]), f])).values()];
+      duplicateFindings += reported.length - findings.length;
+      // Count exact, deduplicated anchors separately. A whole component can overlap multiple
+      // truth spans for discovery, but only a finding at the annotated span is actionable.
+      const anchors = new Set(truth.flatMap(f => f.actionable ?
+        [stableHash([f.ruleId, f.file, f.actionable.start, f.actionable.end])] : []));
+      annotated += anchors.size;
+      actionable += findings.filter(f => anchors.has(stableHash([f.ruleId, f.file, f.range.start, f.range.end]))).length;
       actualCount += findings.length;
       // Augmenting paths avoid greedy undercounting when truth ranges overlap.
       const owners = new Map<number, number>();
@@ -239,9 +274,26 @@ export function evaluateOutcomes(cases: EvaluationCase[], outcomes: EvaluationOu
     else if (answer) rule('crash', outcome.pattern!).falsePositives++;
     return { ...outcome, task: c.task, expectedPattern: c.expectedPattern, correct: matched, answered: answer };
   });
+  const precision = (h: ReturnType<typeof emptyHarmony>, claimsWithoutEvidence: number) => {
+    const scoredClaims = h.detected + h.falsePositives;
+    return { detected: h.detected, scoredClaims, precision: scoredClaims ? h.detected / scoredClaims : null,
+      claimsWithoutEvidence };
+  };
+  const byApi = [...strata.values()].sort((a, b) => a.api - b.api || a.scenario.localeCompare(b.scenario));
   return { denominatorHash: stableHash(cases), cases: details,
-    harmony: rates(harmony), byStratum: [...strata.values()].sort((a, b) => a.api - b.api || a.scenario.localeCompare(b.scenario))
-      .map(s => ({ ...rates(s), api: s.api, scenario: s.scenario })),
+    harmony: rates(harmony), byStratum: byApi.map(s => ({ ...rates(s), api: s.api, scenario: s.scenario })),
+    product: {
+      arkui: { actionable, annotated, detected, expected,
+        locationRate: annotated === expected && detected ? actionable / detected : null,
+        discoveryAndLocationRate: annotated === expected && expected ? actionable / expected : null, duplicateFindings },
+      harmony: precision(harmony, [...unsupportedClaims.values()].reduce((sum, value) => sum + value, 0)),
+      harmonyByStratum: byApi.map(s => ({ api: s.api, scenario: s.scenario,
+        ...precision(s, unsupportedClaims.get(`${s.api}:${s.scenario}`) ?? 0) })),
+      coverage: [...coverage.values()]
+        .sort((a, b) => a.task.localeCompare(b.task) || (a.api ?? 0) - (b.api ?? 0) ||
+          (a.scenario ?? '').localeCompare(b.scenario ?? ''))
+        .map(c => ({ ...c, completionRate: c.completed / c.total }))
+    },
     byRule: [...rules.values()].sort((a, b) => `${a.task}:${a.ruleId}`.localeCompare(`${b.task}:${b.ruleId}`))
       .map(r => ({ ...r, rate: r.expected ? r.matched / r.expected : null })),
     scan: { total: scanTotal, expected, detected, falsePositives, falseNegatives: expected - detected,

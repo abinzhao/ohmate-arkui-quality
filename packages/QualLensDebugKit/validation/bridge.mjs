@@ -66,6 +66,14 @@ test('real stdio Bridge2 shares config revisions and rejects forged operations',
     };
     const read = await send('read', { operation: 'config.read' });
     assert.equal(read.messageType, 'result');
+    const unapproved = await send('component-unapproved', {
+      operation: 'native-component.stage', template: 'empty-state', name: 'DeviceEmptyState'
+    });
+    assert.equal(unapproved.error.code, 'COMPONENT_ARGUMENT');
+    const forged = await send('component-cross-project', {
+      operation: 'native-component.preview', projectRoot: path.dirname(temp), template: 'empty-state', name: 'DeviceEmptyState'
+    });
+    assert.equal(forged.error.code, 'PROJECT_MISMATCH');
     const catalog = await send('knowledge-catalog', { operation: 'knowledge.catalog' });
     assert.equal(catalog.payload.total, 2);
     const rules = await send('knowledge-rules', { operation: 'knowledge.rules', offset: 0, limit: 5 });

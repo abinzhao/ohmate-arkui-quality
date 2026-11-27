@@ -9,9 +9,13 @@ export function qualityGate(run: QualityRun, policy: QualityGatePolicy = 'high')
   if (run.status === 'cancelled') return { status: 'cancelled', exitCode: 130, failures: [], missing: run.missing, policy };
   const blocked = blockedBy(policy);
   const failures = [...run.errors, ...run.findings.filter(f => blocked.has(f.severity)).map(f => f.message)];
-  if (run.status === 'failed' && !failures.length) failures.push('任务执行失败');
+  if (run.status === 'failed') {
+    if (!failures.length) failures.push('任务执行失败');
+    return { status: 'failed', exitCode: 1, failures, missing: run.missing, policy };
+  }
+  // 有缺证时仍阻断构建，并保留本轮已发现的问题供排查。
+  if (run.status !== 'completed' || run.missing.length) return { status: 'incomplete', exitCode: 2, failures, missing: run.missing, policy };
   if (failures.length) return { status: 'failed', exitCode: 1, failures, missing: run.missing, policy };
-  if (run.status !== 'completed' || run.missing.length) return { status: 'incomplete', exitCode: 2, failures: [], missing: run.missing, policy };
   return { status: 'passed', exitCode: 0, failures: [], missing: [], policy };
 }
 export function qualityJunit(run: QualityRun, policy: QualityGatePolicy = 'high'): string {

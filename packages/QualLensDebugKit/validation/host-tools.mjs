@@ -20,7 +20,20 @@ const studio = process.env.DEVECO_HOME || '/Applications/DevEco-Studio.app/Conte
 const metadata = JSON.parse(await fs.readFile(path.join(studio, 'Resources/product-info.json')));
 const launch = metadata.launch.find(value => value.os === 'macOS');
 const java = path.join(studio, 'jbr/Contents/Home/bin/java');
-const jar = path.join(root, 'adapters/deveco/build/libs/quallens-host-tools.jar');
+const issueArgument = process.argv.find(value => value.startsWith('--issue='));
+const issue = issueArgument ? await fs.realpath(issueArgument.slice('--issue='.length)) : undefined;
+const reopenScan = process.argv.find(value => value.startsWith('--reopen-scan='))?.slice('--reopen-scan='.length);
+if (reopenScan !== undefined && (!/^[a-zA-Z0-9-]{1,128}$/.test(reopenScan) ||
+    process.argv.some(value => ['--workbench', '--appgallery', '--live-model'].includes(value))))
+  throw Error('--reopen-scan requires one archive ID and a standalone offline workflow');
+if (issue && (reopenScan || process.argv.includes('--workbench') || process.argv.includes('--appgallery') || process.argv.includes('--live-model')))
+  throw Error('--issue is a standalone offline desktop workflow');
+if (issue) {
+  const file = await fs.stat(issue);
+  if (!file.isFile() || !issue.endsWith('.zip') || file.size > 16 * 1024 * 1024) throw Error('HOST_ISSUE_ZIP_REQUIRED');
+}
+const jar = path.join(root, 'adapters/deveco/build/libs', issue ? 'quallens-host-validation.jar' : 'quallens-host-tools.jar');
+const workbenchOnly = process.argv.includes('--workbench');
 await fs.access(jar);
 const stage = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-tools-host-'));
 const paths = Object.fromEntries(['config', 'system', 'log', 'plugins', 'home', 'output'].map(name => [name, path.join(stage, name)]));
@@ -45,7 +58,7 @@ const plugin = path.join(root, `adapters/deveco/build/distributions/quallens-dev
 const har = path.join(root, 'build/node/quallens-debug-kit.har');
 const cli = path.join(root, `dist/quallens-${version}/quallens-cli-${version}.tgz`);
 const sha256 = file => fs.readFile(file).then(bytes => createHash('sha256').update(bytes).digest('hex'));
-let liveKey = process.env.DEEPSEEK_API_KEY;
+let liveKey = process.argv.includes('--live-model') ? process.env.DEEPSEEK_API_KEY : undefined;
 if (process.argv.includes('--live-model') && !liveKey) {
   const handle = await fs.open(path.join(root, '.local-model-key'), constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
@@ -58,7 +71,8 @@ if (process.argv.includes('--live-model') && !liveKey) {
 await fs.writeFile(path.join(paths.output, 'package.json'), JSON.stringify({
   schemaVersion: 'quallens.host-package/1', generatedAt: new Date().toISOString(),
   plugin: { path: plugin, sha256: await sha256(plugin) }, validation: { path: jar, sha256: await sha256(jar) },
-  host: { buildNumber: metadata.buildNumber, version: metadata.version }, project
+  host: { buildNumber: metadata.buildNumber, version: metadata.version }, project,
+  ...(issue ? { issue: { sha256: await sha256(issue) } } : {})
 }, null, 2));
 if (spawnSync('/usr/bin/unzip', ['-q', plugin, '-d', paths.plugins]).status !== 0) throw Error('HOST_PLUGIN_UNZIP');
 const options = (await fs.readFile(path.join(studio, 'bin/devecostudio.vmoptions'), 'utf8')).split('\n').filter(s => s && !s.startsWith('#'));
@@ -77,8 +91,8 @@ const output = await fs.open(path.join(paths.log, 'launcher.log'), 'w');
 const projectConfig = path.join(project, '.quallens/agent/config.json');
 const exposureFile = path.join(project, '.quallens/agent/development-exposure.json');
 let configBackup, configOwned = false, exposureBackup, exposureOwned = false, host, exited;
-try {
-  if (process.argv.includes('--appgallery') || process.argv.includes('--live-model')) {
+hostRun: try {
+  if (issue || workbenchOnly || reopenScan || process.argv.includes('--appgallery') || process.argv.includes('--live-model')) {
     // 新能力验收使用临时有效配置；工程历史配置可能仍带旧产品迁移标记。
     // 原字节仅留在内存，并在宿主退出后恢复，不放进日志或截图证据。
     const stat = await fs.lstat(projectConfig).catch(error => { if (error.code !== 'ENOENT') throw error; });
@@ -118,11 +132,24 @@ try {
     await delay(200);
   }
   const agent = spawn(java, ['-cp', `${jar}${path.delimiter}${path.join(studio, 'lib/*')}`,
-    'HostToolsCheck', String(host.pid), paths.output, paths.config, project,
+    issue ? 'HostUiCheck' : 'HostToolsCheck', String(host.pid), paths.output, paths.config, project,
+    ...(issue ? [`--issue=${issue}`] : []),
+    ...(workbenchOnly ? ['workbench'] : reopenScan ? [`reopen-scan=${reopenScan}`] : []),
     ...(process.argv.includes('--appgallery') ? [process.argv.includes('--ui-refinement') ? 'appgallery-ui' : 'appgallery'] : []),
     ...(process.argv.includes('--live-model') ? ['live-model'] : [])], { stdio: 'inherit' });
   const code = await new Promise((resolve, reject) => { agent.once('error', reject); agent.once('exit', resolve); });
   if (code !== 0) throw Error(`HOST_TOOLS_FAILED: ${stage}`);
+  if (issue) {
+    console.log(`Desktop issue import passed; scoped evidence ${paths.output}`);
+    break hostRun;
+  }
+  if (workbenchOnly || reopenScan) {
+    if (workbenchOnly && process.argv.includes('--soak-ms'))
+      await hostSoak({ java, jar, studio, host, output: paths.output, config: paths.config, project,
+        durationMs: Number(process.argv[process.argv.indexOf('--soak-ms') + 1]), mode: 'workbench' });
+    console.log(`${reopenScan ? 'Archive reopening' : 'Workbench checks'} passed; scoped evidence ${paths.output}`);
+    break hostRun;
+  }
   const evidenceRoot = await validationEvidence(root, 'host-tools');
   const acceptanceFile = path.join(evidenceRoot, 'host-acceptance.json');
   const acceptance = JSON.parse(await fs.readFile(acceptanceFile, 'utf8'));

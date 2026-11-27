@@ -85,7 +85,8 @@ test('UI design mode can ask for missing requirements or generate a structured H
     const generated = await runtime.runAgent({ projectRoot: root, prompt: '为门店店长设计设备管理首页，展示在线状态、告警和处理入口。', design },
       { knowledge, modelSnapshot: snapshot, model: { async complete(messages) {
         if (!/^工具观察 /.test(messages.at(-1).content)) return tool('ui-design.generate', { spec: {
-          title: '设备管理首页', pageType: 'home', sections: [{ type: 'list', title: '设备', items: [{ title: '东区网关', description: '在线' }] }]
+          title: '设备管理首页', pageType: 'home', componentHints: ['DeviceCard'],
+          sections: [{ type: 'list', title: '设备', items: [{ title: '东区网关', description: '在线' }] }]
         } });
         return final([lastCitation(messages)]);
       } } });
@@ -94,6 +95,9 @@ test('UI design mode can ask for missing requirements or generate a structured H
     const record = generated.data.designs[0];
     assert.equal(record.title, '设备管理首页');
     assert.ok(record.htmlArtifact.path.startsWith('.quallens/artifacts/ui-design/'));
+    assert.deepEqual(record.pages[0].componentHints, ['DeviceCard']);
+    const contract = JSON.parse(await fs.readFile(path.join(root, record.contractArtifact.path), 'utf8'));
+    assert.deepEqual(contract.pages[0].components, record.pages[0].componentHints);
     const html = await fs.readFile(path.join(root, record.htmlArtifact.path), 'utf8');
     assert.ok(html.includes('<!doctype html>') && html.includes('设备管理首页'));
   } finally { await fs.rm(root, { recursive: true, force: true }); }
@@ -129,6 +133,33 @@ test('UI design mode accepts a multi-device page suite and projects document art
     assert.ok(doc.includes('HarmonyOS 规范对照') && doc.includes('设备列表'));
     assert.ok(markdown.includes('## 5. 逐页说明') && markdown.includes('DS-TOUCH'));
     assert.ok(generated.data.steps[0].artifacts.length >= 4);
+    const originalSpec = await fs.readFile(path.join(root, path.dirname(record.htmlArtifact.path), 'ui-design-spec.json'), 'utf8');
+    const revision = await runtime.runAgent({ projectRoot: root, prompt: '把设备列表改成库存列表',
+      design: { ...design, parentDesignId: record.designId, targetPageId: 'devices' } },
+      { knowledge, modelSnapshot: snapshot, model: { async complete(messages) {
+        if (!/^工具观察 /.test(messages.at(-1).content)) {
+          assert.match(messages.at(-1).content, /收银机 01/);
+          assert.doesNotMatch(messages.at(-1).content, /在线设备/);
+          return tool('ui-design.generate', { spec: { id: 'devices', title: '库存列表', pageType: 'list',
+            states: ['正常', '空态'], sections: [{ type: 'list', title: '库存', items: [{ title: '收银机 01' }] }] } });
+        }
+        return final([lastCitation(messages)]);
+      } } });
+    assert.equal(revision.status, 'completed', JSON.stringify(revision.missing));
+    const updated = revision.data.designs[0];
+    assert.equal(updated.parentDesignId, record.designId);
+    assert.equal(updated.previousPreview.contentHash, record.htmlArtifact.contentHash);
+    assert.ok(updated.previousPreview.path.endsWith(`/${updated.designId}/ui-design-before.html`));
+    assert.deepEqual(updated.pages.map(page => page.title), ['门店首页', '库存列表']);
+    assert.equal(await fs.readFile(path.join(root, path.dirname(record.htmlArtifact.path), 'ui-design-spec.json'), 'utf8'), originalSpec);
+    const wrong = await runtime.runAgent({ projectRoot: root, prompt: '改设备列表',
+      design: { ...design, parentDesignId: record.designId, targetPageId: 'devices' } },
+      { knowledge, modelSnapshot: snapshot, model: { async complete(messages) {
+        if (/^工具观察 /.test(messages.at(-1).content)) return final([lastCitation(messages)]);
+        return tool('ui-design.generate', { parentDesignId: 'other-design', spec: { id: 'home', title: '误改首页',
+          sections: [{ type: 'list', title: '库存', items: [{ title: '收银机 01' }] }] } });
+      } } });
+    assert.equal(wrong.data.designs.length, 0);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 

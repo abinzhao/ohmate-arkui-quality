@@ -137,7 +137,14 @@ function validate(spec: PosterSpec, variants: PosterVariant[], boxes: Map<string
   const lightPages = spec.shots.filter(shot => shot.theme === 'light').length;
   const darkPages = spec.shots.filter(shot => shot.theme === 'dark').length;
   const pages = Math.max(lightPages, darkPages);
-  if (pages < MIN_PAGES) missing.push(`AppGallery 每设备至少 3 张不同内容截图，当前 ${pages} 张`);
+  const lightUnique = new Set(spec.shots.filter(shot => shot.theme === 'light').map(shot => shot.contentHash)).size;
+  const darkUnique = new Set(spec.shots.filter(shot => shot.theme === 'dark').map(shot => shot.contentHash)).size;
+  const current = spec.theme === 'both' && lightPages && darkPages ? Math.min(lightUnique, darkUnique) :
+    Math.max(lightUnique, darkUnique);
+  const screenshotCoverage = { current, minimum: MIN_PAGES, remaining: Math.max(0, MIN_PAGES - current) };
+  if (screenshotCoverage.remaining) {
+    missing.push(`AppGallery 每设备至少 3 张不同内容截图，当前 ${current} 张，还缺 ${screenshotCoverage.remaining} 张`);
+  }
   if (spec.theme === 'both' && !lightPages && darkPages) missing.push('双主题海报缺少浅色截图；请补充 --shots，或改用 --theme dark 生成纯深色系列');
   if (pages > MAX_PAGES) missing.push(`AppGallery 每设备最多 10 张，当前 ${pages} 张；已按前 10 页生成`);
   const unique = new Set(spec.shots.map(shot => shot.contentHash));
@@ -169,7 +176,7 @@ function validate(spec: PosterSpec, variants: PosterVariant[], boxes: Map<string
       range: { start: 0, end: 0 }, message, suggestion, applicableVersions: 'AppGallery 视觉素材；设备海报',
       evidence: spec.shots.map(shot => `asset:${shot.file}:${shot.contentHash.slice(0, 12)}`), fixCapability: 'manual', status: 'open' });
   };
-  if (pages < MIN_PAGES) add('ASSET-APPGALLERY-COUNT', `AppGallery 每设备至少需要 3 张不同内容截图，当前 ${pages} 张`,
+  if (screenshotCoverage.remaining) add('ASSET-APPGALLERY-COUNT', `AppGallery 每设备至少需要 3 张不同内容截图，当前 ${current} 张`,
     '补充核心功能页截图；数量满足不等于审核通过，内容与第三方元素仍需人工核验。');
   if (unique.size !== spec.shots.length) add('ASSET-DUPLICATE-SHOT', '截图存在重复内容', '替换为不同核心功能页，不能靠重复文件凑数量。');
   if (!titleOk || !subtitleOk) add('ASSET-TEXT-LENGTH', '标题或副标题超过建议长度，可能换行或被裁切',
@@ -181,7 +188,7 @@ function validate(spec: PosterSpec, variants: PosterVariant[], boxes: Map<string
       variant.height === CANVAS[variant.device].height) ? 'passed' : 'failed',
     shotFormat: spec.shots.every(shot => ['png', 'jpeg'].includes(shot.format)) ? 'passed' : 'failed',
     textLength: titleOk && subtitleOk ? 'passed' : 'failed', layout: layoutOk ? 'passed' : 'failed',
-    contrast: contrastOk ? 'passed' : 'failed', variants: variants.length, perDevice, missing };
+    contrast: contrastOk ? 'passed' : 'failed', variants: variants.length, perDevice, screenshotCoverage, missing };
 }
 
 function portableSpec(spec: PosterSpec) {

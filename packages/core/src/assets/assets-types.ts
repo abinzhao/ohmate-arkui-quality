@@ -102,6 +102,8 @@ export interface PosterValidation {
   variants: number;
   /** 每种设备的成组张数；商店要求 3–10。 */
   perDevice: Record<PosterDevice, number>;
+  /** 不同截图的页数；深浅主题的同一页不累计。 */
+  screenshotCoverage: { current: number; minimum: number; remaining: number };
   missing: string[];
 }
 

@@ -18,12 +18,25 @@ import { isTestPath } from '../../core/src/test-files.ts';
 import { isExcludedPath, readQualityExclude } from '../../core/src/quality-exclude.ts';
 import { fetchProjectContext, hydrateResults } from '../../dsh-plugin/src/client/results.ts';
 import { workspaceRootOf } from '../../dsh-plugin/src/client/workspace.ts';
+import { openQualLensPanel } from '../../dsh-plugin/src/client/sidebar.ts';
 import { actionPrompt, appGalleryCapturePrompt, appGalleryPrompt, appGalleryRulesPrompt, assetsCapturePosterPrompt,
   assetsPosterPrompt, assetsValidatePrompt, designBriefPrompt, designReviewPrompt, devicePrompt } from '../../dsh-plugin/src/client/dispatch.ts';
 import { en, zh } from '../../dsh-plugin/src/client/locale.ts';
 import { defineTool } from '../../dsh-plugin/src/schema.ts';
 
 const test = nodeTest;
+
+test('DSH panel launcher resolves a non-injected right sidebar and reports a refused open', () => {
+  const opened = [];
+  const host = { get(service) {
+    assert.equal(service, 'sidebarRight');
+    return { openTab(kind) { opened.push(kind); } };
+  } };
+  assert.equal(openQualLensPanel(host), true);
+  assert.deepEqual(opened, ['quallens.dashboard']);
+  assert.equal(openQualLensPanel({ get: () => ({ openTab: () => false }) }), false);
+  assert.equal(openQualLensPanel({}), false);
+});
 
 test('local defineTool converts the parameter DSL without a host peer import', () => {
   const tool = defineTool({

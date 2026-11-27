@@ -1,6 +1,6 @@
 # QualLens Debug Kit HAR 接入指南
 
-适用于 QualLens Debug Kit 0.2.5，最低兼容 API20，推荐使用 API26 工具链。
+适用于 QualLens Debug Kit 0.2.7，最低兼容 API20，推荐使用 API26 工具链。
 
 ## 目录
 
@@ -17,7 +17,7 @@
 
 ## 1. 产物说明
 
-`quallens-debug-kit-0.2.5.har` 是 HarmonyOS byteCodeHar，包含：
+`quallens-debug-kit-0.2.7.har` 是 HarmonyOS byteCodeHar，包含：
 
 - 应用内调试面板与悬浮入口；
 - 网络请求记录、Mock 规则和 HAR 导出；
@@ -37,12 +37,12 @@ Debug Kit 是应用内调试工具，不替代 DevEco Profiler、FaultLog 或系
 
 ## 3. 添加依赖
 
-把 HAR 放到工程内，例如 `entry/libs/quallens-debug-kit-0.2.5.har`，然后在消费模块的 `oh-package.json5` 中声明：
+从 [0.2.7 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.2.7) 下载 HAR，对照发行页校验 SHA-256，放到工程内，例如 `entry/libs/quallens-debug-kit-0.2.7.har`，然后在消费模块的 `oh-package.json5` 中声明：
 
 ```json5
 {
   "dependencies": {
-    "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.2.5.har"
+    "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.2.7.har"
   }
 }
 ```
@@ -98,6 +98,8 @@ export async function startDebugKit(context: common.UIAbilityContext, ui: UICont
 
 首次接入可直接运行仓库中的 `packages/QualLensDebugKit`：选择 `default/entry` 的 debug 构建，启动后点「启用调试」并打开悬浮面板。先在「环境与配置」核对开关，再从「轨迹与问题」导出一份测试问题包。遇到缺少设备、签名或 SDK 的提示时，分别在 DevEco 中核对设备列表、本机 debug 签名和 SDK，不必先配置 AI。
 
+在按上例接入发行 HAR 的应用里，打开「环境与配置 → 功能开关」，切换「新首页」并确认 `hot` 开关的当前值变化。结束后可再次切换回默认关闭；要恢复整套调试状态，可在「数据与存储 → 恢复默认调试态」选择「执行」并确认。恢复操作可能调用宿主注册的资源重置钩子。
+
 ## 5. 面板使用
 
 面板首页按三组展示：
@@ -139,6 +141,7 @@ export async function startDebugKit(context: common.UIAbilityContext, ui: UICont
 
 - 宿主需要把 `Web` 组件的 `onConsole`、`onError`、`onResourceLoad` 和 `onInterceptRequest` 转发给 Debug Kit。
 - 支持页面信息、页面快照、Cookie、Storage 和 DOM 只读查看。
+- Web 页签空间不足时自动换行，当前页签有勾选标记。DOM、存储与请求摘要的长字段可换行、选取并复制到本机；敏感 Storage 和 Cookie 值仍显示遮罩。生成快照后可在独立大预览中查看。
 - 页面内控制台默认关闭；开启后重新注入已启用页面。
 - 任意脚本执行需要宿主显式开启 `allowScriptEval`，并在每次执行前确认；脚本和结果都有大小上限。
 - 页面快照可能包含敏感信息，导出前请确认。
@@ -225,7 +228,7 @@ runtime.states.register({
 - 最多 16 个扩展，单个扩展超时 3 秒，输出上限 16 KiB。
 - 扩展可以贡献 schema 段落或宿主自定义 UI。
 - 扩展失败后保留失败状态，只有显式重试才恢复。
-- 自定义 UI 由宿主代码渲染，Debug Kit 只提供容器和导航。
+- 自定义 UI 由宿主代码渲染，Debug Kit 提供独立视口和导航。自定义 Builder 应自行管理滚动、焦点、读屏名称与内容宽度；标准扩展由 Debug Kit 管理滚动、加载、空态和失败重试。
 
 ## 7. 生产构建
 

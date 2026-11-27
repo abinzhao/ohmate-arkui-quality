@@ -5,13 +5,13 @@ import JSON5 from 'json5';
 import { CORE_VERSION, SCHEMA_VERSION, contentHash, stableHash,
   type BaselineFile, type BaselineSummary, type Finding, type QualityRun, type TextSnapshot } from '@quallens/contracts';
 import { projectContext } from '../context.js';
-import { writeManagedArtifacts } from '../artifacts.js';
+import { readManagedArtifact, writeManagedArtifacts } from '../artifacts.js';
 import { discoverParser, type ArkParser, type AstNode } from '../parser.js';
 import { readQualityProject } from '../quality-project.js';
 import { qualityLimits, checkCancelled } from '../quality-inputs.js';
 import { resolveQualityScope } from '../module-scope.js';
 import { escapeHtml } from '../reports.js';
-import { applyBaseline, readBaseline } from '../baseline.js';
+import { applyBaseline, baselineKey, readBaseline } from '../baseline.js';
 import { DESIGN_RULES, DESIGN_RULE_VERSION, DESIGN_STYLE_BASELINE, DESIGN_VERIFICATION_MATRIX, designRule } from './design-rules.js';
 import { DESIGN_EVIDENCE_RELATIVE_PATH } from './device.js';
 import type { DesignAudit, DesignColorToken, DesignCoverageItem, DesignDevice, DesignFloatToken, DesignIssueGroup,
@@ -41,10 +41,10 @@ const APPEARANCE_TOKEN = /(?:^|_)(red|blue|green|gray|grey|black|white|orange|pu
 interface ModuleConfig { module: string; deviceTypes: DesignDevice[]; pages: string[] }
 interface PageCandidate { module: string; route: string; file: string; source: DesignPage['source'] }
 
-function validDevices(value: DesignDevice[] | undefined): DesignDevice[] {
+function validDevices(value: unknown): DesignDevice[] {
   if (value === undefined) return DEFAULT_DEVICES;
   if (!Array.isArray(value) || !value.length || value.length > DEVICES.length || new Set(value).size !== value.length ||
-    value.some(device => !DEVICES.includes(device))) throw Error('DESIGN_DEVICES');
+    !value.every((device): device is DesignDevice => DEVICES.some(candidate => candidate === device))) throw Error('DESIGN_DEVICES');
   return value.slice();
 }
 function text(value: unknown): string { return typeof value === 'string' ? value.trim() : ''; }
@@ -144,7 +144,7 @@ function luminance(color: [number, number, number]): number {
   return 0.2126 * values[0] + 0.7152 * values[1] + 0.0722 * values[2];
 }
 
-function contrastRatio(foreground: string, background: string): number | undefined {
+export function contrastRatio(foreground: string, background: string): number | undefined {
   const a = parseColor(foreground), b = parseColor(background);
   if (!a || !b) return undefined;
   const first = luminance(a), second = luminance(b);
@@ -260,7 +260,7 @@ function normalizeEvidence(value: unknown): DesignEvidenceFile {
     throw Error('DESIGN_EVIDENCE: 需要 schema quallens.design-evidence/1.0');
   if (!Array.isArray(item.entries) || item.entries.length > 200)
     throw Error('DESIGN_EVIDENCE: entries 必须是不超过 200 条的数组');
-  const entries = item.entries.map(raw => {
+  const entries = item.entries.map((raw): DesignEvidenceFile['entries'][number] => {
     const entry = record(raw);
     const id = text(entry?.id);
     if (!EVIDENCE_ID.test(id)) throw Error(`DESIGN_EVIDENCE: 非法检查项 ${id || '(空)'}`);
@@ -271,9 +271,18 @@ function normalizeEvidence(value: unknown): DesignEvidenceFile {
       throw Error(`DESIGN_EVIDENCE: ${id} 的 conclusion 必须是 ${[...EVIDENCE_CONCLUSIONS].join('/')}`);
     const device = text(entry?.device), command = text(entry?.command), note = text(entry?.note), recordedAt = text(entry?.recordedAt);
     if (recordedAt && Number.isNaN(Date.parse(recordedAt))) throw Error(`DESIGN_EVIDENCE: ${id} 的 recordedAt 必须是 ISO 时间`);
+    const deviceType = text(entry?.deviceType);
+    if (deviceType && !DEVICES.includes(deviceType as DesignDevice)) throw Error(`DESIGN_EVIDENCE: ${id} 的 deviceType 不受支持`);
+    const sourceHash = text(entry?.sourceHash), contractHash = text(entry?.contractHash);
+    if ([sourceHash, contractHash].some(hash => hash && !/^[a-f0-9]{64}$/.test(hash)))
+      throw Error(`DESIGN_EVIDENCE: ${id} 的输入指纹无效`);
     return { id, level: level as DesignEvidenceLevel, conclusion: conclusion as DesignEvidenceConclusion,
       ...(device ? { device: device.slice(0, 120) } : {}), ...(command ? { command: command.slice(0, 240) } : {}),
-      ...(note ? { note: note.slice(0, 400) } : {}), ...(recordedAt ? { recordedAt } : {}) };
+      ...(note ? { note: note.slice(0, 400) } : {}), ...(recordedAt ? { recordedAt } : {}),
+      ...(deviceType ? { deviceType: deviceType as DesignDevice } : {}),
+      ...(sourceHash ? { sourceHash } : {}), ...(contractHash ? { contractHash } : {}),
+      ...(entry?.theme === 'light' || entry?.theme === 'dark' ? { theme: entry.theme } : {}),
+      ...(text(entry?.state) ? { state: text(entry?.state).slice(0, 80) } : {}) };
   });
   const projectId = text(item.projectId);
   return { schema: 'quallens.design-evidence/1.0', ...(projectId ? { projectId } : {}), entries };
@@ -312,6 +321,10 @@ function normalizeContract(value: unknown): DesignContract {
   return { schema: 'quallens.design-contract/1.0', ...(title ? { title } : {}),
     ...(devices.length ? { devices } : {}), pages,
     ...(selectedRules.length ? { selectedRules } : {}), ...(naJustifications.length ? { naJustifications } : {}) };
+}
+
+export async function readDesignContract(root: string, requested: string): Promise<DesignContract> {
+  return normalizeContract(await readProjectJson(root, await resolveContractPath(root, requested), 512 * 1024, 'DESIGN_CONTRACT'));
 }
 
 function compareContract(contract: DesignContract, profile: DesignProfile): DesignContractComparison {
@@ -376,6 +389,75 @@ function analyzeTheme(files: TextSnapshot[], profile: DesignProfile, audit: Desi
   return { baseColors: colors.length, darkColors: colors.filter(color => !!color.dark).length, missingDark,
     semanticRoles: roles, hardcodedColorCount: audit.findings.filter(finding => finding.ruleId === 'DESIGN-HARDCODED-COLOR').length,
     colorFiles };
+}
+
+function matchDeviceEvidence(entries: NonNullable<DesignEvidenceFile['entries']>, devices: DesignDevice[],
+  sourceHash: string, contractHash: string | undefined) {
+  const byId = new Map<string, typeof entries>();
+  for (const entry of entries) {
+    const group = byId.get(entry.id) ?? [];
+    group.push(entry);
+    byId.set(entry.id, group);
+  }
+  return (id: string): { evidence?: typeof entries[number]; evidenceGap?: string } => {
+    const candidates = byId.get(id);
+    if (!candidates?.length) return {};
+    const scoped = candidates.filter(entry => entry.sourceHash === sourceHash && entry.contractHash === contractHash);
+    if (!scoped.length) return { evidenceGap: '已有证据未绑定本次源码或设计合同，或对应的输入已变更。' };
+    const applicable = scoped.filter(entry => entry.device && entry.deviceType && devices.includes(entry.deviceType) &&
+      entry.recordedAt && ['runtime', 'device', 'cross-device'].includes(entry.level));
+    if (!applicable.length) return { evidenceGap: '已有证据缺少匹配的目标设备、采集时间或运行验证级别。' };
+    const latest = new Map<DesignDevice, typeof entries[number]>();
+    for (const entry of applicable.sort((a, b) => Date.parse(b.recordedAt!) - Date.parse(a.recordedAt!) ||
+      Number(b.conclusion === 'failed') - Number(a.conclusion === 'failed'))) {
+      if (!latest.has(entry.deviceType!)) latest.set(entry.deviceType!, entry);
+    }
+    const results = [...latest.values()];
+    const failed = results.find(entry => entry.conclusion === 'failed');
+    if (failed) return { evidence: failed };
+    if (devices.length && devices.every(device => latest.get(device)?.conclusion === 'passed'))
+      return { evidence: results[0] };
+    return { evidenceGap: results.find(entry => entry.conclusion === 'unverified')?.note ??
+      '已记录部分设备结果，其余目标设备或验证条件待补。' };
+  };
+}
+
+async function compareDesignReview(root: string, previous: string, comparisonKey: string,
+  eligible: boolean, findings: Finding[]): Promise<NonNullable<DesignAudit['comparison']>> {
+  if (typeof previous !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(previous))
+    throw Error('DESIGN_PREVIOUS: 需要同工程审阅任务 ID');
+  const unavailable = (reason: string) => ({ previous, available: false as const, reason });
+  if (!eligible) return unavailable('本次审阅不完整或使用了抑制基线。');
+  const relative = `.quallens/artifacts/design-review/${previous}/design-review.json`;
+  try {
+    const target = path.join(root, relative);
+    if (await fs.realpath(target) !== target) return unavailable('旧审阅报告路径不可用。');
+    const value = record(await readProjectJson(root, relative, 32 * 1024 * 1024, 'DESIGN_PREVIOUS'));
+    const prior = value?.schema === 'quallens.design-review/1.0' && value.runId === previous &&
+      value.comparisonKey === comparisonKey && value.comparisonEligible === true ? record(value.audit)?.findings : null;
+    if (!Array.isArray(prior)) return unavailable('旧审阅缺少身份、结果不完整，或页面、设备、规则及合同不同。');
+    const remaining = new Map<string, number>();
+    for (const raw of prior) {
+      const item = record(raw);
+      if (typeof item?.ruleId !== 'string' || typeof item.file !== 'string' || typeof item.message !== 'string')
+        return unavailable('旧审阅的发现无效。');
+      const key = baselineKey({ ruleId: item.ruleId, file: item.file, message: item.message });
+      remaining.set(key, (remaining.get(key) ?? 0) + 1);
+    }
+    let open = 0;
+    for (const item of findings) {
+      const key = baselineKey(item), count = remaining.get(key) ?? 0;
+      if (count) { open++; remaining.set(key, count - 1); }
+    }
+    return { previous, available: true, fresh: findings.length - open, open,
+      absent: [...remaining.values()].reduce((total, count) => total + count, 0) };
+  } catch { return unavailable('旧审阅不存在或无法读取。'); }
+}
+
+function comparisonLabel(comparison: NonNullable<DesignAudit['comparison']>): string {
+  return comparison.available
+    ? `新增 ${comparison.fresh} · 仍存在 ${comparison.open} · 本次未检出 ${comparison.absent}。未检出不表示已复验修复。`
+    : `无法对照：${comparison.reason}`;
 }
 
 function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[], parser: ArkParser,
@@ -814,20 +896,22 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
     verifiedChecks: 0,
     failedChecks: 0
   };
-  const evidenceById = new Map((options.evidence?.entries ?? []).map(entry => [entry.id, entry]));
+  const sourceHash = stableHash(files.map(file => [file.file, file.contentHash]).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
+  const contractHash = options.contract ? stableHash(options.contract) : undefined;
+  const findEvidence = matchDeviceEvidence(options.evidence?.entries ?? [], devices, sourceHash, contractHash);
   for (const item of coverage) {
-    const hit = evidenceById.get(item.id);
+    const hit = findEvidence(item.id).evidence;
     if (hit) item.evidence = { level: hit.level, conclusion: hit.conclusion };
   }
   const verification = DESIGN_VERIFICATION_MATRIX.map(item => {
-    const hit = evidenceById.get(item.id);
-    return { ...item, status: (hit?.conclusion ?? 'unverified') as DesignEvidenceConclusion,
-      ...(hit ? { evidence: hit } : {}) };
+    const matched = findEvidence(item.id);
+    return { ...item, status: (matched.evidence?.conclusion ?? 'unverified') as DesignEvidenceConclusion, ...matched };
   });
   summary.verifiedChecks = verification.filter(item => item.status === 'passed').length;
   summary.failedChecks = verification.filter(item => item.status === 'failed').length;
   const contract = options.contract ? compareContract(options.contract, profile) : undefined;
-  return { rules: DESIGN_RULES.map(rule => rule.id), checkedFiles: checked.size, findings: run.findings,
+  return { sourceHash, ...(contractHash ? { contractHash } : {}), rules: DESIGN_RULES.map(rule => rule.id),
+    checkedFiles: checked.size, findings: run.findings,
     missing: run.missing, dimensions: [...dimensions.values()], groups, recommendations,
     coverage, verification, summary,
     ...(options.evidence ? { evidence: options.evidence } : {}),
@@ -913,7 +997,7 @@ function renderReviewMarkdownReport(profile: DesignProfile, audit: DesignAudit, 
     const evidence = item.evidence
       ? ` 证据：${[item.evidence.level, item.evidence.device, item.evidence.command].filter(Boolean).join(' · ')}${item.evidence.note ? ` · ${item.evidence.note}` : ''}`
       : '';
-    lines.push(`- ${checkMark[item.status] ?? '[ ]'} **${item.title}** ${item.reason} 方法：${item.method}${evidence}`);
+    lines.push(`- ${checkMark[item.status] ?? '[ ]'} **${item.title}** ${item.reason} 方法：${item.method}${evidence}${item.evidenceGap ? ` 待核：${item.evidenceGap}` : ''}`);
   }
   if (audit.contract) {
     lines.push('', '## 设计合同比对', '',
@@ -929,6 +1013,7 @@ function renderReviewMarkdownReport(profile: DesignProfile, audit: DesignAudit, 
       `- 基线文件：${audit.baseline.file}（${audit.baseline.present ? `${audit.baseline.entries} 条` : '未找到'}）`,
       `- 已接受抑制：${audit.baseline.suppressed}，新增发现：${audit.baseline.fresh}，过期：${audit.baseline.expired}，未命中：${audit.baseline.stale}`);
   }
+  if (audit.comparison) lines.push('', '## 复检对照', '', `- ${audit.comparison.previous}：${comparisonLabel(audit.comparison)}`);
   lines.push('', '## 配色与主题', '');
   if (profile.visualSystem.colors.length) lines.push('| 颜色 | 浅色值 | 深色值 |', '| --- | --- | --- |',
     ...profile.visualSystem.colors.slice(0, 80).map(color => `| ${color.name} | ${color.value} | ${color.dark ?? '待确认'} |`), '');
@@ -954,9 +1039,10 @@ function renderReviewHtmlReport(profile: DesignProfile, audit: DesignAudit, them
   const recommendations = audit.recommendations.length ? audit.recommendations.map(item => `<article class="recommendation ${item.priority.toLowerCase()}"><div class="recommendation-head"><span class="priority">${escapeHtml(item.priority)}</span><h3>${escapeHtml(item.title)}</h3></div><p>${escapeHtml(item.detail)}</p><small>H7：${escapeHtml(item.h7Rules.join('、') || '项目基线')} · ${escapeHtml(item.verification)}</small></article>`).join('') : '<p class="muted">静态规则未形成整改项；仍需完成运行验证清单。</p>';
   const coverage = audit.coverage.map(item => `<article class="coverage-item ${item.status}"><div><b>${escapeHtml(item.title)}</b><small>${escapeHtml(item.dimension)} · ${escapeHtml(item.h7Rules.join('、') || '项目基线')}</small></div><span>${escapeHtml(statusLabel[item.status] ?? item.status)}</span><em>${item.findingCount} 项 / ${item.checkedFiles} 文件</em></article>`).join('');
   const groups = audit.groups.length ? audit.groups.map(group => `<article class="issue ${group.severity}"><div class="issue-head"><div><span class="severity ${group.severity}">${escapeHtml(group.severity)}</span><h3>${escapeHtml(group.title)}</h3></div><b>${group.count} 处</b></div><div class="tags"><span>${escapeHtml(group.ruleId)}</span>${group.h7Rules.map(item => `<span>${escapeHtml(item)}</span>`).join('')}<span>置信度 ${group.confidence.toFixed(2)}</span></div><p>${escapeHtml(group.message)}</p><dl><dt>影响</dt><dd>${escapeHtml(group.impact)}</dd><dt>建议</dt><dd>${escapeHtml(group.suggestion)}</dd><dt>复检</dt><dd>${escapeHtml(group.verification)}</dd><dt>范围</dt><dd>${escapeHtml(group.files.join('、'))}${group.pages.length ? ` · ${escapeHtml(group.pages.join('、'))}` : ''}</dd></dl><div class="occurrences">${group.occurrences.slice(0, 6).map(item => `<code>${escapeHtml(item.file)}:${item.line}</code><span>${escapeHtml(item.message)}</span>`).join('')}</div></article>`).join('') : '<p class="muted">静态规则未发现可确定问题；这不代表运行体验通过。</p>';
-  const verification = audit.verification.map(item => `<li class="${item.status}"><b>${escapeHtml(item.title)}</b><span>${escapeHtml(item.reason)}</span><small>${escapeHtml(item.method)}</small>${item.evidence ? `<em>${escapeHtml([item.evidence.level, item.evidence.device, item.evidence.command].filter(Boolean).join(' · '))}</em>` : ''}</li>`).join('');
+  const verification = audit.verification.map(item => `<li class="${item.status}"><b>${escapeHtml(item.title)}</b><span>${escapeHtml(item.reason)}</span><small>${escapeHtml(item.method)}</small>${item.evidence ? `<em>${escapeHtml([item.evidence.level, item.evidence.device, item.evidence.command].filter(Boolean).join(' · '))}</em>` : ''}${item.evidenceGap ? `<em>${escapeHtml(item.evidenceGap)}</em>` : ''}</li>`).join('');
   const contractPanel = audit.contract ? `<section class="panel"><h2>设计合同比对</h2><dl class="issue"><dt>命中页面</dt><dd>${escapeHtml(audit.contract.matchedPages.join('、') || '无')}</dd><dt>合同未实现</dt><dd>${escapeHtml(audit.contract.missingPages.join('、') || '无')}</dd><dt>代码多出页面</dt><dd>${escapeHtml(audit.contract.extraPages.join('、') || '无')}</dd>${audit.contract.missingStates.map(item => `<dt>${escapeHtml(item.page)}</dt><dd>缺少状态：${escapeHtml(item.states.join('、'))}</dd>`).join('')}${audit.contract.missingComponents.map(item => `<dt>${escapeHtml(item.page)}</dt><dd>未使用组件：${escapeHtml(item.components.join('、'))}</dd>`).join('')}</dl></section>` : '';
-  const baselinePanel = audit.baseline ? `<section class="panel"><h2>基线</h2><dl class="issue"><dt>基线文件</dt><dd>${escapeHtml(audit.baseline.file)}（${audit.baseline.present ? `${audit.baseline.entries} 条` : '未找到'}）</dd><dt>已接受抑制</dt><dd>${audit.baseline.suppressed}</dd><dt>新增发现</dt><dd>${audit.baseline.fresh}</dd><dt>过期/未命中</dt><dd>${audit.baseline.expired} / ${audit.baseline.stale}</dd></dl></section>` : '';
+  const baselinePanel = (audit.baseline ? `<section class="panel"><h2>基线</h2><dl class="issue"><dt>基线文件</dt><dd>${escapeHtml(audit.baseline.file)}（${audit.baseline.present ? `${audit.baseline.entries} 条` : '未找到'}）</dd><dt>已接受抑制</dt><dd>${audit.baseline.suppressed}</dd><dt>新增发现</dt><dd>${audit.baseline.fresh}</dd><dt>过期/未命中</dt><dd>${audit.baseline.expired} / ${audit.baseline.stale}</dd></dl></section>` : '') +
+    (audit.comparison ? `<section class="panel"><h2>复检对照</h2><p>${escapeHtml(comparisonLabel(audit.comparison))}</p></section>` : '');
   const pages = profile.pages.map(page => `<article class="page"><div class="page-head"><h3>${escapeHtml(page.title)}</h3><span>${escapeHtml(page.route)}</span></div><p>${escapeHtml(page.module)}</p><div class="chips">${page.components.slice(0, 10).map(name => `<i>${escapeHtml(name)}</i>`).join('')}${page.hdsComponents.slice(0, 6).map(name => `<i class="hds">${escapeHtml(name)}</i>`).join('')}</div><small>${escapeHtml(page.states.join(' · '))}</small></article>`).join('');
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(profile.product)} · 设计审阅报告</title><style>
   :root{--accent:${escapeHtml(accent)};--text:#172033;--muted:#667085;--line:#e1e7f0;--surface:#fff;--bg:#f4f6fa;--danger:#b42318;--warning:#9a5b00;--success:#26734d;--info:#2457a6}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:"HarmonyOS Sans","HarmonyOS Sans SC",system-ui,sans-serif;line-height:1.55}main{max-width:1180px;margin:0 auto;padding:36px 22px 70px}.hero{padding:30px 32px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 36px rgba(25,40,70,.07)}.eyebrow{font-size:11px;letter-spacing:.12em;color:var(--accent);font-weight:750;text-transform:uppercase}.hero h1{font-size:30px;line-height:1.2;margin:8px 0}.hero p,.muted{color:var(--muted);margin:0}.hero-meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.pill{border:1px solid var(--line);border-radius:999px;padding:4px 9px;font-size:10px;color:var(--muted)}.metrics{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin:16px 0}.metric,.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px}.metric{padding:14px}.metric b{font-size:23px;display:block}.metric span{font-size:10px;color:var(--muted)}.panel{padding:20px;margin-top:16px}.panel h2{font-size:17px;margin:0 0 14px}.recommendations{display:grid;gap:9px}.recommendation{border:1px solid var(--line);border-left:4px solid var(--info);border-radius:8px;padding:13px 15px}.recommendation.p0{border-left-color:var(--danger)}.recommendation.p1{border-left-color:var(--warning)}.recommendation.p2{border-left-color:var(--success)}.recommendation-head{display:flex;align-items:center;gap:8px}.recommendation h3{font-size:13px;margin:0}.priority{font-size:9px;font-weight:800;color:var(--muted)}.recommendation p{font-size:11px;color:var(--muted);margin:5px 0}.recommendation small{font-size:10px;color:var(--muted)}.coverage{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:7px}.coverage-item{display:grid;grid-template-columns:1fr auto;gap:2px 8px;border:1px solid var(--line);border-radius:8px;padding:9px 10px}.coverage-item b{font-size:11px;display:block}.coverage-item small{font-size:9px;color:var(--muted)}.coverage-item>span{font-size:9px;font-weight:750;color:var(--info)}.coverage-item em{font-size:9px;color:var(--muted);font-style:normal;grid-column:1/-1}.coverage-item.unverified>span{color:var(--warning)}.coverage-item.not-applicable{opacity:.72}.issues{display:grid;gap:10px}.issue{border:1px solid var(--line);border-left:4px solid var(--success);border-radius:8px;padding:14px 16px}.issue.high{border-left-color:var(--danger)}.issue.medium{border-left-color:var(--warning)}.issue-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.issue h3{font-size:14px;margin:3px 0 0}.issue-head>b{font-size:11px;color:var(--muted)}.severity{text-transform:uppercase;font-size:9px;font-weight:800}.severity.high{color:var(--danger)}.severity.medium{color:var(--warning)}.severity.low{color:var(--success)}.tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:7px}.tags span{font-size:9px;color:var(--muted);background:#f2f5f9;border-radius:999px;padding:2px 6px}.issue p{font-size:11px;color:var(--muted);margin:8px 0}.issue dl{display:grid;grid-template-columns:52px 1fr;gap:3px 8px;margin:0;font-size:10px}.issue dt{color:var(--muted);font-weight:700}.issue dd{margin:0}.occurrences{display:grid;gap:3px;margin-top:8px}.occurrences code{font-size:9px;color:var(--accent)}.occurrences span{font-size:10px;color:var(--muted)}.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}.swatch{display:flex;gap:8px;align-items:center;padding:7px;border:1px solid var(--line);border-radius:8px}.swatch>span{width:34px;height:34px;border-radius:7px;flex:none;border:1px solid rgba(0,0,0,.08)}.swatch b,.swatch small{display:block;font-size:10px}.swatch small{font-size:9px;color:var(--muted)}.roles{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:7px;margin-top:14px}.role{padding:9px;border:1px solid var(--line);border-radius:8px}.role b,.role span,.role small{display:block}.role b{font-size:10px}.role span{font-size:10px;color:var(--accent);overflow:hidden;text-overflow:ellipsis}.role small{font-size:9px;color:var(--muted)}.role.missing{border-color:#f0c8c5}.role.partial{border-color:#ecd3a4}.pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}.page{padding:12px;border:1px solid var(--line);border-radius:8px}.page-head{display:flex;justify-content:space-between;gap:8px}.page h3{font-size:13px;margin:0}.page-head span{font-size:9px;color:var(--muted);max-width:50%;overflow:hidden;text-overflow:ellipsis}.page p{font-size:9px;color:var(--muted);margin:4px 0 8px}.chips{display:flex;flex-wrap:wrap;gap:4px}.chips i{font-style:normal;font-size:9px;padding:2px 6px;border-radius:999px;background:#eef2f8;color:#45536a}.chips i.hds{background:#e8f0ff;color:var(--info)}.page>small{display:block;margin-top:8px;font-size:9px;color:var(--muted)}.verification{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:7px;padding:0;margin:0;list-style:none}.verification li{border:1px solid var(--line);border-radius:8px;padding:10px}.verification b,.verification span,.verification small{display:block}.verification b{font-size:11px}.verification span{font-size:10px;color:var(--muted);margin-top:3px}.verification small{font-size:9px;color:var(--muted);margin-top:5px}.verification em{display:block;font-size:9px;color:var(--info);font-style:normal;margin-top:4px}.verification li.passed{border-color:#b7e0c7}.verification li.failed{border-color:#f0c8c5}.boundary{margin-top:16px;padding:12px 14px;border:1px solid #ecd3a4;border-radius:8px;background:#fff9ed;color:#755c20;font-size:10px}@media(max-width:760px){main{padding:18px 12px 40px}.hero{padding:22px}.hero h1{font-size:25px}.metrics{grid-template-columns:repeat(2,1fr)}.panel{padding:15px}.issue dl{grid-template-columns:44px 1fr}}
@@ -967,9 +1053,18 @@ function renderReviewHtmlReport(profile: DesignProfile, audit: DesignAudit, them
 /** Review-only task: reads the current product and emits an evidence-bounded report. */
 export async function designReview(input: DesignReviewInput): Promise<QualityRun> {
   if (typeof input.projectRoot !== 'string' || !input.projectRoot.trim()) throw Error('INPUT: projectRoot');
-  const devices = validDevices(input.devices);
+  const selectedDevices = validDevices(input.devices);
   if (input.pages !== undefined && (!Array.isArray(input.pages) || input.pages.length > 64 || input.pages.some(page => typeof page !== 'string' || !page.trim()))) throw Error('DESIGN_PAGES');
   const root = await fs.realpath(input.projectRoot);
+  const artifact = input.contractArtifact;
+  if (artifact !== undefined && (input.contract !== undefined || typeof artifact?.path !== 'string' ||
+    !/^\.quallens\/artifacts\/ui-design\/[A-Za-z0-9-]{8,128}\/design-contract\.json$/.test(artifact.path)))
+    throw Error('DESIGN_CONTRACT: 需要有效的受管设计合同');
+  const contract = artifact ? normalizeContract(JSON.parse(
+    (await readManagedArtifact(root, artifact, 512 * 1024, input.signal)).toString('utf8')))
+    : input.contract === undefined ? undefined : await readDesignContract(root, input.contract);
+  const requestedDevices = input.devices ?? (artifact ? contract?.devices : undefined);
+  const devices = input.devices === undefined && requestedDevices ? validDevices(requestedDevices) : selectedDevices;
   const startedAt = new Date().toISOString();
   const limits = qualityLimits({ maxFiles: 5000, maxBytes: 32 * 1024 * 1024 });
   const context = await projectContext(root);
@@ -997,7 +1092,7 @@ export async function designReview(input: DesignReviewInput): Promise<QualityRun
   const hdsComponents = components.filter(name => name.startsWith('Hds'));
   const tokens = readTokens(project.reader.files);
   const deviceTypes = modules.flatMap(module => module.deviceTypes);
-  const resolvedDevices = input.devices?.length ? devices : deviceTypes.length ? [...new Set(deviceTypes)] : devices;
+  const resolvedDevices = requestedDevices?.length ? devices : deviceTypes.length ? [...new Set(deviceTypes)] : devices;
   const locales = [...new Set(project.reader.files.flatMap(file => {
     const match = /\/src\/main\/resources\/([^/]+)\/element\/[^/]+\.json$/.exec(file.file);
     return match && match[1] !== 'base' && match[1] !== 'dark' && match[1] !== '2in1-dark' ? [match[1]] : [];
@@ -1024,8 +1119,6 @@ export async function designReview(input: DesignReviewInput): Promise<QualityRun
     : normalizeEvidence(await readProjectJson(root, evidencePath, 512 * 1024, 'DESIGN_EVIDENCE'));
   if (evidence?.projectId && evidence.projectId !== run.projectId)
     throw Error('DESIGN_EVIDENCE: projectId 与当前工程不匹配');
-  const contract = input.contract === undefined ? undefined
-    : normalizeContract(await readProjectJson(root, await resolveContractPath(root, input.contract), 512 * 1024, 'DESIGN_CONTRACT'));
   const baseline = input.baseline
     ? (await readBaseline(root, typeof input.baseline === 'string' ? input.baseline : undefined, { required: true })).file
     : undefined;
@@ -1033,12 +1126,30 @@ export async function designReview(input: DesignReviewInput): Promise<QualityRun
   const audit = auditProject(run, project.reader.files, pages, parser, resolvedDevices, tokens, profile, {
     ...(baseline ? { baseline } : {}), ...(evidence ? { evidence } : {}), ...(contract ? { contract } : {})
   });
+  const comparisonKey = stableHash({ project: run.projectId, rules: DESIGN_RULE_VERSION, producer: run.producer,
+    product: run.environment.product, api: run.environment.targetApi, compatibleApi: run.environment.compatibleApi,
+    parser: run.environment.parserVersion, modules: [...project.modules].sort(), devices: [...resolvedDevices].sort(),
+    pageSelection: [...new Set(input.pages ?? [])].sort(), pages: pages.map(page => [page.file, page.route]).sort(),
+    contract: audit.contractHash ?? null });
+  const comparisonEligible = run.missing.length === 0 && run.errors.length === 0 && !baseline;
+  const reviewOptions: DesignReviewData['reviewOptions'] = {
+    ...(input.product !== undefined ? { product: input.product } : {}),
+    ...(input.devices !== undefined ? { devices: input.devices } : {}),
+    ...(input.pages !== undefined ? { pages: input.pages } : {}),
+    ...(input.evidence !== undefined ? { evidence: input.evidence } : {}),
+    ...(input.contract !== undefined ? { contract: input.contract } : {}),
+    ...(artifact ? { contractArtifact: artifact } : {})
+  };
+  if (input.previous !== undefined) audit.comparison = await compareDesignReview(root, input.previous, comparisonKey,
+    comparisonEligible, audit.findings);
   const theme = analyzeTheme(project.reader.files, profile, audit);
   const html = renderReviewHtmlReport(profile, audit, theme);
   const markdown = renderReviewMarkdownReport(profile, audit, theme);
-  const json = JSON.stringify({ schema: 'quallens.design-review/1.0', generatedAt: startedAt, profile, audit, theme }, null, 2);
+  const json = JSON.stringify({ schema: 'quallens.design-review/1.0', runId: run.runId, comparisonKey,
+    comparisonEligible, reviewOptions, generatedAt: startedAt, profile, audit, theme }, null, 2);
   const summary = `设计审阅 · ${pages.length} 个页面 · ${theme.baseColors} 个颜色 Token · ${audit.groups.length} 组问题 · 高危 ${audit.summary.high}`;
-  const inputHash = stableHash({ profile, audit: audit.rules, theme, files: project.reader.identities, rules: DESIGN_RULE_VERSION });
+  const inputHash = stableHash({ profile, audit: audit.rules, theme, files: project.reader.identities, rules: DESIGN_RULE_VERSION,
+    contract: audit.contractHash ?? null, evidence: evidence ?? null, baseline: baseline ?? null, comparison: audit.comparison ?? null });
   run.inputHash = inputHash;
   run.environment.configurationHash = context.inputHash;
   run.environment.moduleScopeHash = stableHash(project.modules);
@@ -1054,6 +1165,8 @@ export async function designReview(input: DesignReviewInput): Promise<QualityRun
   ], input.signal);
   run.finishedAt = new Date().toISOString();
   const data: DesignReviewData = { schemaVersion: 'quallens.design-review/1.0', summary, profile, audit, theme,
+    comparisonEligible, reviewOptions,
+    qualityInputs: { files: project.reader.identities, missing: project.reader.missing, missingEn: project.reader.missingEn },
     artifactsRoot: written.root, artifacts: written.artifacts, html, markdown, json };
   run.data = data;
   return run;

@@ -483,6 +483,8 @@ try {
     await waitText('最后落盘', 8000, true);
     artifact('crash-previous-session');
     await tapActionInCard(latest.id, '导出关联会话');
+    await waitText('另存', 10000);
+    tap('另存');
     await waitSavePicker();
     back();
     record('crash-previous-session-package');

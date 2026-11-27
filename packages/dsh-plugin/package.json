@@ -1,6 +1,6 @@
 {
   "name": "@quallens/dsh-plugin",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "private": true,
   "description": "QualLens HarmonyOS quality tools and skill for DeepSeek Harness",
   "license": "Apache-2.0",

@@ -11,7 +11,9 @@ data class DesignComposerOptions(
     var scope: String = "auto",
     var pageType: String = "auto",
     var locale: String = "zh-CN",
-    var parentDesignId: String? = null
+    var parentDesignId: String? = null,
+    var targetPageId: String? = null,
+    var targetPageTitle: String? = null
 ) {
     fun json(): JsonObject = JsonObject().apply {
         addProperty("palette", palette)

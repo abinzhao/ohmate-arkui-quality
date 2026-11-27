@@ -3,8 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { contentHash, stableHash, validateRuntimeMessage, MAX_MESSAGE_BYTES, RUNTIME_PROTOCOL_VERSION, CORE_VERSION,
   type RuntimeMessage, type AgentPhase, type RunStatus, type TextSnapshot, type QualityRun } from '@quallens/contracts';
 import { KnowledgeIndex, LazyKnowledgeIndex, SKILL_CATALOG, redact, appGalleryMarkdown, appGalleryChecklist, appGalleryNotes, queryAppGalleryRules, sarif, verifyAppGalleryInputs,
-  compareArchivedScan, resolveQualityScope, trendReport,
-  type AppGalleryCheckInput } from '@quallens/core';
+  compareArchivedScan, resolveQualityScope, trendReport, previewNativeComponent, stageNativeComponent, readManagedArtifact,
+  type AppGalleryCheckInput, type ManagedArtifact, type NativeComponentTemplate } from '@quallens/core';
 import { createAgentModel, configurationRequest, modelSnapshot, probeModel, ProjectRuntime, AnalysisPool, runAnalysisWorker,
   type AgentInput, type AnalysisTask } from '@quallens/agent-runtime';
 import { ToolchainService, WorkbenchQueries, ProjectMemory, EvolutionService, projectLearnings, ConfigStore,
@@ -206,6 +206,26 @@ else {
         if (Object.keys(payload).some(key => !['operation', 'provider'].includes(key))) throw Error('RUNTIME_ARGUMENT');
         // 连接测试只回传一次结果，不写报告、历史、证据或日志。
         finish(task, { payload: { probe: await probeModel(payload.provider, signal) } });
+      } else if (payload.operation === 'native-component.preview' || payload.operation === 'native-component.stage') {
+        const stage = payload.operation === 'native-component.stage';
+        if (Object.keys(payload).some(key => !['operation', 'projectRoot', 'product', 'template', 'name',
+          'contractArtifact', 'page', 'component', ...(stage ? ['previewHash'] : [])].includes(key)) ||
+          typeof payload.name !== 'string' || typeof payload.template !== 'string' ||
+          [payload.product, payload.page, payload.component].some(value => value !== undefined && typeof value !== 'string') ||
+          (stage && (typeof payload.previewHash !== 'string' || !/^[a-f0-9]{64}$/.test(payload.previewHash))))
+          throw Error('COMPONENT_ARGUMENT');
+        const projectRoot = await runtime.assertProject(payload.projectRoot);
+        const artifact = payload.contractArtifact as ManagedArtifact | undefined;
+        if (artifact !== undefined) {
+          if (typeof artifact?.path !== 'string' ||
+            !/^\.quallens\/artifacts\/ui-design\/[A-Za-z0-9-]{8,128}\/design-contract\.json$/.test(artifact.path))
+            throw Error('COMPONENT_ARGUMENT');
+          await readManagedArtifact(projectRoot, artifact, 512 * 1024, signal);
+        }
+        const input = { projectRoot, template: payload.template as NativeComponentTemplate, name: payload.name,
+          product: payload.product as string | undefined, contract: artifact?.path,
+          page: payload.page as string | undefined, component: payload.component as string | undefined, signal };
+        finish(task, { payload: stage ? await stageNativeComponent(input, payload.previewHash as string) : await previewNativeComponent(input) });
       } else if (payload.operation === 'appgallery.render') {
         if (Object.keys(payload).some(key => !['operation', 'projectRoot', 'run', 'input', 'format'].includes(key)) ||
           !['json', 'md', 'sarif', 'checklist', 'notes'].includes(String(payload.format))) throw Error('APPGALLERY_RENDER_ARGUMENT');

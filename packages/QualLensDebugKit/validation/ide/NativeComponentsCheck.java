@@ -48,6 +48,38 @@ public class NativeComponentsCheck {
         root.doLayout();
         for (var child : root.getComponents()) if (child instanceof Container container) layout(container);
     }
+    static void verifyOfflineSiteExport() throws Exception {
+        var folder = java.nio.file.Files.createTempDirectory("quallens-docs-site-");
+        var target = folder.resolve("site.zip");
+        var site = new com.google.gson.JsonObject();
+        site.addProperty("index.html", "<a href=\"component/device.html\">Device</a>");
+        site.addProperty("component/device.html", "<h1>Device</h1>");
+        site.addProperty("search-index.json", "[]");
+        try {
+            var output = io.quallens.service.ReportOutput.INSTANCE;
+            var export = output.getClass().getMethod("writeSite", java.nio.file.Path.class, com.google.gson.JsonObject.class);
+            export.invoke(output, target, site);
+            try (var zip = new java.util.zip.ZipFile(target.toFile())) {
+                check(zip.size() == 3 && zip.getEntry("component/device.html") != null,
+                    "site archive preserves detail paths and only contains this site's files");
+            }
+            var before = java.nio.file.Files.readAllBytes(target);
+            site.addProperty("index.html", "<h1>New site</h1>");
+            site.addProperty("../outside.html", "<h1>Invalid path</h1>");
+            boolean rejected = false;
+            try { export.invoke(output, target, site); }
+            catch (java.lang.reflect.InvocationTargetException expected) { rejected = expected.getCause() instanceof IllegalArgumentException; }
+            check(rejected && java.util.Arrays.equals(before, java.nio.file.Files.readAllBytes(target)),
+                "failed site replacement must preserve the previous archive");
+            site.remove("../outside.html"); site.remove("component/device.html");
+            export.invoke(output, target, site);
+            try (var zip = new java.util.zip.ZipFile(target.toFile())) {
+                check(zip.size() == 2 && zip.getEntry("component/device.html") == null, "new site must not retain stale pages");
+            }
+        } finally {
+            java.nio.file.Files.deleteIfExists(target); java.nio.file.Files.delete(folder);
+        }
+    }
     /** Swing 的 HTMLDocument 会把中文写成数字实体，断言前还原为可读文本。 */
     static String readable(String text) {
         var matcher = java.util.regex.Pattern.compile("&#(\\d+);").matcher(text);
@@ -146,6 +178,7 @@ public class NativeComponentsCheck {
     }
     public static void main(String[] args) throws Exception {
         verifyAtomicReportOutput();
+        verifyOfflineSiteExport();
         Thread.setDefaultUncaughtExceptionHandler((thread, failure) -> {
             failure.printStackTrace(); System.exit(1);
         });
@@ -173,7 +206,7 @@ public class NativeComponentsCheck {
             check(designCommand.getAction().equals("design") && designCommand.getPrompt().contains("设备管理首页"),
                 "/design maps to UI design conversation with the requirement");
             var incompleteDesign = new DesignComposerOptions("sea-blue", "system", "native",
-                new java.util.ArrayList<>(java.util.List.of("phone")), "auto", "auto", "zh-CN", null);
+                new java.util.ArrayList<>(java.util.List.of("phone")), "auto", "auto", "zh-CN", null, null, null);
             check(!DesignBriefGuide.INSTANCE.missing("设计一个登录页", incompleteDesign).isEmpty(),
                 "incomplete UI design requirements are rejected before generation");
             check(DesignBriefGuide.INSTANCE.missing("为门店店长设计设备管理首页，展示在线状态、告警和处理入口。", incompleteDesign).isEmpty(),
@@ -193,8 +226,24 @@ public class NativeComponentsCheck {
                 "\"recommendations\":[{\"priority\":\"P1\",\"title\":\"源码硬编码颜色 · 2 处\",\"detail\":\"影响主题切换\",\"verification\":\"检查深浅色\"}]," +
                 "\"coverage\":[{\"id\":\"DESIGN-HARDCODED-COLOR\",\"title\":\"源码硬编码颜色\",\"status\":\"checked\",\"checkedFiles\":1,\"findingCount\":2}]," +
                 "\"summary\":{\"high\":0,\"medium\":2,\"low\":0},\"missing\":[],\"dimensions\":[]}}}").getAsJsonObject();
-            var designResult = new DesignReviewPanel(() -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+            var repeated = new java.util.concurrent.atomic.AtomicReference<com.google.gson.JsonObject>();
+            var designResult = new DesignReviewPanel(() -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE,
+                () -> kotlin.Unit.INSTANCE, finding -> kotlin.Unit.INSTANCE, run -> { repeated.set(run); return kotlin.Unit.INSTANCE; });
             designResult.setReport(null, new ReportView(designRun, java.util.List.of(), "", "", java.util.List.of()));
+            var repeat = (AbstractButton) named(designResult, "quallens.design-review-repeat");
+            check(!repeat.isEnabled(), "legacy review cannot compare without a recorded scope");
+            designRun.addProperty("runId", "previous-review");
+            var designData = designRun.getAsJsonObject("data");
+            designData.addProperty("comparisonEligible", true);
+            designData.add("reviewOptions", new com.google.gson.JsonObject());
+            designData.getAsJsonObject("audit").add("comparison", com.google.gson.JsonParser.parseString(
+                "{\"available\":true,\"fresh\":1,\"open\":2,\"absent\":3}"));
+            designResult.setReport(null, new ReportView(designRun, java.util.List.of(), "", "", java.util.List.of()));
+            check(repeat.isEnabled(), "complete review can be rerun");
+            repeat.doClick(0);
+            check(repeated.get() == designRun, "rerun receives the selected review");
+            check(((JTextArea) named(designResult, "quallens.design-review-comparison")).getText().contains("3"),
+                "rerun displays the not-detected count");
             check(named(designResult, "quallens.design-review-summary") instanceof JTextArea, "design review exposes a report summary");
             check(named(designResult, "quallens.design-review-palette") instanceof JComponent, "design review exposes a palette view");
             check(hasVisiblePixels(paint((JComponent) named(designResult, "quallens.design-review-palette"))),
@@ -202,6 +251,13 @@ public class NativeComponentsCheck {
             check(named(designResult, "quallens.design-review-groups") instanceof JTextArea &&
                 ((JTextArea) named(designResult, "quallens.design-review-groups")).getText().contains("H7-D02"),
                 "design review exposes grouped findings with H7 evidence");
+            var severityFilter = (JComboBox<?>) named(designResult, "quallens.design-review-severity");
+            severityFilter.setSelectedIndex(1);
+            check(!((JTextArea) named(designResult, "quallens.design-review-groups")).getText().contains("H7-D02"),
+                "high-only design filter hides medium findings");
+            severityFilter.setSelectedIndex(2);
+            check(((JTextArea) named(designResult, "quallens.design-review-groups")).getText().contains("H7-D02"),
+                "medium-only design filter restores the matching rule");
             var assetsRun = com.google.gson.JsonParser.parseString("{\"taskType\":\"assets\",\"status\":\"completed\",\"data\":{" +
                 "\"summary\":\"发布素材 · 1 个版本\",\"html\":\"<html><body>poster</body></html>\",\"spec\":{\"title\":\"Demo\"," +
                 "\"subtitle\":\"Local evidence\",\"brand\":{\"accent\":\"#4F7CFF\"},\"logo\":{\"dataUri\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=\"}}," +
@@ -215,6 +271,24 @@ public class NativeComponentsCheck {
             check(named(assetsResult, "quallens.assets-preview").getPreferredSize().height > 0, "poster board has measurable content");
             check(hasVisiblePixels(paint((JComponent) named(assetsResult, "quallens.assets-preview"))),
                 "poster board paints visible native content with an embedded logo");
+            var draftAssets = assetsRun.deepCopy();
+            draftAssets.addProperty("status", "incomplete");
+            draftAssets.getAsJsonObject("data").getAsJsonObject("validation").add("screenshotCoverage",
+                com.google.gson.JsonParser.parseString("{\"current\":1,\"minimum\":3,\"remaining\":2}"));
+            assetsResult.setReport(null, new ReportView(draftAssets, java.util.List.of(), "", "", java.util.List.of()));
+            check(named(assetsResult, "quallens.assets-readiness").isVisible(), "incomplete preview shows a visible draft state");
+            var gapText = ((javax.swing.text.JTextComponent) named(assetsResult, "quallens.assets-screenshot-gap")).getText();
+            check(gapText.contains("还缺 2 张") || gapText.contains("Add 2 more"), "one screenshot explicitly reports two more needed");
+            var draftMeta = ((javax.swing.text.JTextComponent) named(assetsResult, "quallens.assets-meta")).getText();
+            check(!draftMeta.contains("passed") && !draftMeta.contains("通过"), "partial preview suppresses passing format and dimension badges");
+            var oldValidation = draftAssets.getAsJsonObject("data").getAsJsonObject("validation");
+            oldValidation.remove("screenshotCoverage");
+            oldValidation.add("missing", com.google.gson.JsonParser.parseString("[\"AppGallery 每设备至少 3 张不同内容截图，当前 1 张\"]"));
+            assetsResult.setReport(null, new ReportView(draftAssets, java.util.List.of(), "", "", java.util.List.of()));
+            gapText = ((javax.swing.text.JTextComponent) named(assetsResult, "quallens.assets-screenshot-gap")).getText();
+            check(gapText.contains("还缺 2 张") || gapText.contains("Add 2 more"), "older archives report the same screenshot gap");
+            assetsResult.setReport(null, new ReportView(assetsRun, java.util.List.of(), "", "", java.util.List.of()));
+            check(!named(assetsResult, "quallens.assets-readiness").isVisible(), "regeneration clears stale draft state");
             var bundleRoot = temporaryBundleRoot();
             try {
                 var designArtifacts = bundleRoot.resolve(".quallens/artifacts/design-review/design-review-1");
@@ -435,6 +509,15 @@ public class NativeComponentsCheck {
                 composer.update(false, "", options, false, false);
                 check(!composer.getSend().isEnabled(), "empty draft cannot send");
                 var command = composer.getCommand();
+                command.setFont(command.getFont().deriveFont(command.getFont().getSize2D() * 1.5f));
+                command.setText("多行草稿\n".repeat(25));
+                frame.setSize(260, 360); layout(root);
+                check(composer.getPreferredSize().height <= 180,
+                    "large text draft in a short workbench leaves at least half the height for results");
+                check(composer.getSend().getWidth() > 0 && composer.getModel().getWidth() > 0,
+                    "short workbench retains model and send controls");
+                command.setFont(command.getFont().deriveFont(command.getFont().getSize2D() / 1.5f));
+                command.setText(""); frame.setSize(460, 860); layout(root);
                 var placeholder = named(composer, "quallens.placeholder");
                 check(placeholder instanceof JLabel && placeholder.isVisible() &&
                     !((JLabel) placeholder).getText().isEmpty(),
@@ -765,8 +848,10 @@ public class NativeComponentsCheck {
                     reportObject -> false,
                     () -> kotlin.Unit.INSTANCE,
                     designObject -> kotlin.Unit.INSTANCE,
-                    designId -> kotlin.Unit.INSTANCE,
-                    designObject -> kotlin.Unit.INSTANCE);
+                    (designId, pageId, title) -> kotlin.Unit.INSTANCE,
+                    designObject -> kotlin.Unit.INSTANCE,
+                    (contract, page, components) -> kotlin.Unit.INSTANCE,
+                    contract -> kotlin.Unit.INSTANCE);
                 var agentTask = new QualityTask("agent", false, "agent", false);
                 agentTask.setStatus("failed"); agentTask.setMessage("请选择已配置的模型；可在设置 > 模型中添加，草稿已保留");
                 var agentState = new WorkbenchUiState(); agentState.select(agentTask);
@@ -843,11 +928,9 @@ public class NativeComponentsCheck {
                 check(named(resultPanel, "quallens.timeline-step-scope") != null, "timeline keeps the scope step");
                 var findingsStep = (Container) named(resultPanel, "quallens.timeline-step-findings");
                 check(findingsStep != null, "timeline keeps the findings step");
-                JComponent badge = null;
-                for (var child : findingsStep.getComponents())
-                    if (child instanceof JComponent component && component.getCursor().getType() == Cursor.HAND_CURSOR) badge = component;
-                check(badge != null, "findings step exposes an evidence badge");
-                badge.dispatchEvent(new MouseEvent(badge, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0, 1, 1, 1, false));
+                var badge = (AbstractButton) named(findingsStep, "quallens.timeline-evidence-findings-0");
+                check(badge != null && badge.isFocusable(), "findings step exposes a keyboard-reachable evidence action");
+                badge.doClick();
                 var evidenceList = (JComboBox<?>) named(resultPanel, "quallens.evidence-entries");
                 check(evidenceList.getSelectedItem() instanceof EvidenceEntry entry && entry.getId().startsWith("source:"),
                     "clicking a timeline badge selects that evidence entry");

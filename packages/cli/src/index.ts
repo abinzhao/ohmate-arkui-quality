@@ -73,9 +73,9 @@ async function scanWithBaseline(result: CliResult, root: string, o: Record<strin
   const applied = applyBaseline(run, loaded.file, loaded.relative);
   return { ...result, data: { ...(result.data as ToolResult), data: applied.run } };
 }
-async function baselineWrite(command: Command, host: CliHost, call: (id: string, args?: Record<string, unknown>) => Promise<CliResult>): Promise<CliResult> {
+async function baselineWrite(command: Command, host: CliHost, signal: AbortSignal): Promise<CliResult> {
   const o = command.options;
-  const result = await call('quality.projectScan', { ...(o.product ? { product: String(o.product) } : {}) });
+  const result = fromTool(await host.projectScan({}, signal));
   const run = scanRun(result);
   if (!run) throw Error(`BASELINE_TARGET: 工程扫描未返回质量报告${result.missing.length ? `：${result.missing.join('；')}` : ''}`);
   const requested = typeof o.file === 'string' ? o.file : undefined;
@@ -88,7 +88,7 @@ async function baselineWrite(command: Command, host: CliHost, call: (id: string,
     scanStatus: run.status, rulesVersion: baseline.source.rulesVersion ?? null, updatedAt: baseline.updatedAt },
   'completed', 'OK', run.status === 'incomplete' ? ['扫描不完整：基线只覆盖本轮实际观察到的发现'] : []);
 }
-async function deterministic(command: Command, host: CliHost, io: CliIO,
+async function deterministic(command: Command, host: CliHost, io: CliIO, terminal: TerminalControls,
   capture?: (run: QualityRun, policy: QualityGatePolicy) => void): Promise<CliResult> {
   const o = command.options;
   if (command.name.startsWith('runtime ')) return runtimeCommand(command, host, io);
@@ -128,7 +128,7 @@ async function deterministic(command: Command, host: CliHost, io: CliIO,
       ...(labels.length ? { labels } : {}), ...(fold.length ? { fold } : {}), ...(theme ? { theme } : {}),
       launch: command.options['no-launch'] !== true });
   }
-  if (command.name.startsWith('design ')) return designCommand(command, host, io);
+  if (command.name.startsWith('design ')) return designCommand(command, host, io, terminal);
   if (command.name.startsWith('govern ')) {
     const args: Record<string, unknown> = {};
     for (const key of ['report', 'baseline', 'archive', 'product']) if (o[key] !== undefined) args[key] = o[key];
@@ -175,12 +175,12 @@ async function deterministic(command: Command, host: CliHost, io: CliIO,
   if (command.name === 'check compat') return call('quality.devecoCompat', {
     sourceVersion: required(command, 'source-version'), targetVersion: required(command, 'target-version') });
   if (command.name === 'scan') {
-    const raw = await call(o.file ? 'quality.scan' : 'quality.projectScan', o.file ? {
+    const raw = o.file ? await call('quality.scan', {
       path: o.file, ...(o.archive || o.output ? { fullReport: true } : {})
-    } : {
+    }) : fromTool(await host.projectScan({
       ...(o.cache === true ? { cache: true } : {}),
       ...(o.batch !== undefined ? { batch: integer(command, 'batch', 1, 5000) } : {})
-    });
+    }, io.signal));
     const run = scanRun(raw);
     const result = await scanWithBaseline(raw, host.root, o);
     if (o.archive && run) {
@@ -190,7 +190,7 @@ async function deterministic(command: Command, host: CliHost, io: CliIO,
     }
     return result;
   }
-  if (command.name === 'baseline write') return baselineWrite(command, host, call);
+  if (command.name === 'baseline write') return baselineWrite(command, host, io.signal);
   if (command.name === 'ci') return ciCommand(command, host, io, capture);
   if (command.name.startsWith('rules ')) return call('knowledge.rules', command.name === 'rules read' ?
     { id: command.args[0], ...(o.hash ? { sourceHash: o.hash } : {}) } :
@@ -483,7 +483,7 @@ export async function runCli(argv: string[], io: CliIO, resources: CliResources 
         documentMode = output === '-';
         const target = output && !documentMode && command.name !== 'ci' ? await reportPath(root, output, false) : undefined;
         let ciRun: QualityRun | undefined, gate: QualityGatePolicy | undefined;
-        result = await deterministic(command, host, io, documentMode && command.name === 'ci' ?
+        result = await deterministic(command, host, io, terminal, documentMode && command.name === 'ci' ?
           (run, policy) => { ciRun = run; gate = policy; } : undefined);
         if (output && (target || documentMode)) {
           io.signal.throwIfAborted();

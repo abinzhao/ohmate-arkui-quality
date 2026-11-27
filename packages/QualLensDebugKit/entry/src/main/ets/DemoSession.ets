@@ -415,12 +415,14 @@ export class DemoSession {
     if (!runtime || this.disposed) { return; }
     await runtime.configuration.setFlag('mock.enabled', scenario !== 'network');
     if (scenario !== 'network') { runtime.network.selectScenario('demo.items', scenario); }
+    const traceId: string = 'demo-request';
     const record = await runtime.network.request({
       adapterId: 'demo.http', interfaceId: 'demo.items',
       url: String(runtime.configuration.get('apiBaseUrl')) + '/items', method: 'GET',
-      headers: [{ key: 'Accept', value: 'application/json' }], body: '', traceId: 'demo-request'
+      headers: [{ key: 'Accept', value: 'application/json' }], body: '', traceId
     });
     if (!this.disposed) {
+      runtime.events.log('info', 'DemoSession', 'Demo request completed: ' + record.response.status, traceId);
       this.ui.runScopedTask(() => {
         this.state.status = record.source + ' · ' + record.response.status + (record.stale ? ' · 已过期，未写缓存' : '');
         if (!record.stale) { this.state.repositoryValue = record.response.body; }

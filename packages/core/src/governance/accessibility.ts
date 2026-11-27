@@ -2,6 +2,9 @@ import { GovernanceAnalysis, record, list } from './model.js';
 import type { AstNode } from '../parser.js';
 import type { TextSnapshot } from '@quallens/contracts';
 
+// Each row is serialized in details, the report table, and exported Markdown.
+const MAX_ACCESSIBILITY_MATRIX_ROWS = 500;
+
 export function analyzeAccessibility(a: GovernanceAnalysis) {
   const pages = new Set<string>();
   for (const { snapshot, ast } of a.sources) {
@@ -96,11 +99,19 @@ export function analyzeAccessibility(a: GovernanceAnalysis) {
     for (const [name, entry] of base) if (typeof entry.value === 'string' && entry.value.startsWith('#') && !dark?.has(name))
       a.add(entry.snapshot, 'A11Y-DARK-REVIEW', `固定颜色 ${name} 未见深色覆盖`, '核对设计意图和真机对比度；允许有意保持不变的颜色。', undefined, 0.65);
   }
-  const matrix = [...pages].flatMap(page => [...new Set(['base', ...locales])].flatMap(locale =>
-    ['light', 'dark'].flatMap(theme => ['standard', 'large'].flatMap(font =>
-      ['touch', 'keyboard', 'screen-reader'].map(input => ({ page, locale, theme, font, input, status: 'unverified' }))))));
-  if (matrix.length > 10000) a.missing('体验矩阵超过10000组合，仅输出前10000项');
-  a.result.details = { matrix: matrix.slice(0, 10000) };
+  const languages = [...new Set(['base', ...locales])], themes = ['light', 'dark'];
+  const fonts = ['standard', 'large'], inputs = ['touch', 'keyboard', 'screen-reader'];
+  const matrixTotal = pages.size * languages.length * themes.length * fonts.length * inputs.length;
+  const matrix: { page: string; locale: string; theme: string; font: string; input: string; status: 'unverified' }[] = [];
+  // Use one bounded slice for structured consumers and the report table.
+  rows: for (const page of pages) for (const locale of languages) for (const theme of themes)
+    for (const font of fonts) for (const input of inputs) {
+      if (matrix.length === MAX_ACCESSIBILITY_MATRIX_ROWS) break rows;
+      matrix.push({ page, locale, theme, font, input, status: 'unverified' });
+    }
+  if (matrixTotal > matrix.length)
+    a.missing(`体验矩阵共 ${matrixTotal} 项，仅展示 ${matrix.length} 项，另有 ${matrixTotal - matrix.length} 项未展示`);
+  a.result.details = { matrix, matrixTotal };
   a.section('体验核对矩阵', ['页面', '语言', '主题', '字体', '输入', '状态'],
     matrix.map(m => [m.page, m.locale, m.theme, m.font, m.input, '待确认']));
   a.missing('静态检查不能证明读屏顺序、焦点移动、真实对比度和RTL布局；需要在 DevEco/设备执行体验矩阵');

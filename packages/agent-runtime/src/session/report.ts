@@ -34,10 +34,12 @@ export function projectAgentReport(run: QualityRun, input: PreparedInput, model:
       if (!htmlArtifact || typeof data.designId !== 'string') return [];
       const docArtifact = step.artifacts.find(artifact => artifact.path.endsWith('/ui-design-doc.html'));
       const markdownArtifact = step.artifacts.find(artifact => artifact.path.endsWith('/ui-design.md'));
+      const contractArtifact = step.artifacts.find(artifact => artifact.path.endsWith('/design-contract.json'));
+      const previousPreview = step.artifacts.find(artifact => artifact.path.endsWith('/ui-design-before.html'));
       return [{ designId: data.designId, version: data.version, parentDesignId: data.parentDesignId ?? null,
         title: data.title, summary: data.summary, options: data.options, assumptions: data.assumptions ?? [],
         spec: data.spec, pages: data.pages ?? [], compliance: data.compliance ?? [],
-        htmlArtifact, docArtifact, markdownArtifact }];
+        htmlArtifact, docArtifact, markdownArtifact, contractArtifact, previousPreview }];
     } catch { return []; }
   }).slice(-12);
   run.data = { prompt: limited(input.prompt, 16000), answer, turns, steps: ledger.steps, model, toolsHash,

@@ -39,7 +39,7 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
         .apply { name = "quallens.appgallery-detector" }
     val findings = JBList(DefaultListModel<JsonObject>()).apply {
         name = "quallens.appgallery-findings"; selectionMode = ListSelectionModel.SINGLE_SELECTION
-        fixedCellHeight = JBUI.scale(34)
+        fixedCellHeight = -1
     }
     private val findingsScroll = JBScrollPane(findings).apply {
         name = "quallens.appgallery-findings-scroll"; isOpaque = false
@@ -130,6 +130,7 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
         "manual" -> WorkbenchKit.text("人工", "Manual"); "ai" -> WorkbenchKit.text("AI 复核", "AI review")
         "checked" -> WorkbenchKit.text("已检查", "Checked"); "partial" -> WorkbenchKit.text("部分检查", "Partial")
         "missing" -> WorkbenchKit.text("缺失", "Missing"); "skipped" -> WorkbenchKit.text("未触发", "Not triggered")
+        "disabled" -> WorkbenchKit.text("复核未启用", "review disabled")
         "all" -> WorkbenchKit.text("全部结果", "All results"); "nonCompliant" -> WorkbenchKit.text("不符合项", "Mismatches")
         "compliant" -> WorkbenchKit.text("符合项", "Matched"); else -> value.orEmpty()
     }
@@ -158,7 +159,7 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
                 WorkbenchStyles.primary(WorkbenchStyles.button(WorkbenchKit.text("导出报告", "Export report"), "quallens.appgallery-export", export)),
                 WorkbenchStyles.button(WorkbenchKit.text("生成发布素材", "Generate release assets"), "quallens.appgallery-assets", assets),
                 WorkbenchStyles.button(WorkbenchKit.text("补充材料", "Add materials"), "quallens.appgallery-add-materials", retry),
-                WorkbenchStyles.button(WorkbenchKit.text("重新审核当前工程", "Review current project again"), "quallens.appgallery-retry", retry)),
+                WorkbenchStyles.button(WorkbenchKit.text("重新审核", "Review again"), "quallens.appgallery-retry", retry)),
             WorkbenchKit.link(WorkbenchKit.text("完整报告与证据", "Full report and evidence"), "quallens.appgallery-full", full),
             WorkbenchKit.disclosure(WorkbenchKit.text("AI 复核范围与结论", "AI review scope and conclusions"), "", "quallens.appgallery-ai-disclosure", aiDetails),
             WorkbenchKit.disclosure(WorkbenchKit.text("覆盖与输入限制", "Coverage and input limits"), "", "quallens.appgallery-technical", WorkbenchKit.vertical(coverage, details)),
@@ -184,13 +185,15 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
         findings.cellRenderer = ListCellRenderer { _, item, _, selected, focused ->
             JLabel("${string(item, "ruleId")} · ${string(item, "title")}").apply {
                 isOpaque = true; background = if (selected) WorkbenchStyles.selection else WorkbenchStyles.surface
-                foreground = WorkbenchStyles.text; font = WorkbenchStyles.font(10.5f, selected)
+                foreground = WorkbenchStyles.text; font = WorkbenchStyles.font(12f, selected)
                 icon = WorkbenchIcons.get(if (verdict(item) == "pass") "check" else "alert", 13,
                     when (verdict(item)) { "pass" -> WorkbenchStyles.success; "fail" -> WorkbenchStyles.danger
                         "candidate" -> WorkbenchStyles.warning; else -> WorkbenchStyles.tertiary })
                 border = if (focused) BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(WorkbenchStyles.accent), JBUI.Borders.empty(7, 8))
                 else JBUI.Borders.empty(8, 9)
-                toolTipText = string(item, "reason")
+                val full = "${verdictLabel(verdict(item))} · ${string(item, "ruleId")} · ${string(item, "title")}"
+                toolTipText = full
+                accessibleContext.accessibleName = full
             }
         }
         findings.addListSelectionListener { if (!it.valueIsAdjusting) selection() }
@@ -202,6 +205,7 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
             override fun actionPerformed(e: java.awt.event.ActionEvent) { selectedFinding()?.let(open) }
         })
         findingsScroll.verticalScrollBar.addAdjustmentListener { maybeLoadMore() }
+        findings.addPropertyChangeListener("font") { resizeFindings() }
         addHierarchyListener { event ->
             if (event.changeFlags and java.awt.event.HierarchyEvent.SHOWING_CHANGED.toLong() != 0L) resetReportScroll()
         }
@@ -225,6 +229,7 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
         revalidate(); repaint()
     }
     private fun filter(reset: Boolean = true) {
+        val previous = findings.selectedValue
         if (reset) shown = 12
         val list = findings.model as DefaultListModel<JsonObject>
         val query = search.text.trim()
@@ -243,7 +248,7 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
         try {
             list.clear(); filtered.take(shown).forEach(list::addElement)
         } finally { updatingList = false }
-        if (!list.isEmpty) findings.selectedIndex = 0
+        if (!list.isEmpty) findings.selectedIndex = previous?.let(list::indexOf)?.takeIf { it >= 0 } ?: 0
         empty.text = WorkbenchKit.text("当前分类没有结果。", "No results in this category.")
         empty.isVisible = filtered.isEmpty()
         count.text = WorkbenchKit.text("显示 ${list.size()} / ${filtered.size} 项", "Showing ${list.size()} / ${filtered.size} items")
@@ -252,8 +257,9 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
         selection()
     }
     private fun resizeFindings() {
-        val rows = (findings.model as DefaultListModel<JsonObject>).size()
-        val height = if (rows == 0) 0 else minOf(JBUI.scale(292), rows * findings.fixedCellHeight)
+        val rows = findings.model.size
+        val row = findings.getCellBounds(0, 0)?.height ?: JBUI.scale(34)
+        val height = if (rows == 0) 0 else minOf(JBUI.scale(292), rows * row)
         findingsScroll.preferredSize = Dimension(0, height)
         findingsScroll.minimumSize = Dimension(0, height)
         findingsScroll.revalidate(); findingsScroll.parent?.revalidate()

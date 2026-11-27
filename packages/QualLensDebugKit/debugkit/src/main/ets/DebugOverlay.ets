@@ -90,10 +90,9 @@ struct OverlayView {
           { type: ButtonType.Circle })
           .width(44).height(44).position({ x: this.state.x, y: this.state.y })
           .id(this.state.visible ? 'quallens.entry' : 'quallens.activate').hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
-          .backgroundColor(Color.Transparent)
+          .backgroundColor($r('sys.color.background_emphasize'))
           .fontSize(this.state.collapsed ? 34 : 26).fontWeight(FontWeight.Bold)
-          .fontColor($r('sys.color.font_emphasize'))
-          .opacity(this.state.collapsed || !this.state.visible ? 0.65 : 0.95)
+          .fontColor(Color.White)
           .enabled(!this.state.panel.busy)
           .accessibilityText(!this.state.visible ? (this.state.panel.error ? '启用失败，点击重试' : '启用调试采集') :
             this.state.collapsed ? '展开调试入口' : '打开调试中心')

@@ -148,6 +148,37 @@ test('single-page template states and entry navigation are not reported as gaps'
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
+test('revising one page preserves the rest of the flow and its project palette', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-ui-design-revision-'));
+  try {
+    const resource = path.join(root, 'entry/src/main/resources/base/element/color.json');
+    await fs.mkdir(path.dirname(resource), { recursive: true });
+    await fs.writeFile(resource, JSON.stringify({ color: [{ name: 'brand_primary', value: '#123456' }] }));
+    const first = await core.uiDesign({ projectRoot: root, options: { ...options, scope: 'suite', palette: 'project' }, document: {
+      title: '设备流程', pages: [{ ...spec, id: 'home' }, { ...spec, id: 'alerts', title: '告警', pageType: 'list' }],
+      flow: [{ from: 'home', to: 'alerts', trigger: '查看全部告警' }], constraints: ['只显示当前门店']
+    } });
+    const originalFile = path.join(root, first.artifactsRoot, 'ui-design-spec.json');
+    const original = await fs.readFile(originalFile);
+    await fs.unlink(resource);
+    const changes = { projectRoot: root, parentDesignId: first.designId, targetPageId: 'alerts',
+      options: { ...options, theme: 'light' }, spec: { ...first.pages[1], title: '待处理告警' } };
+    const revision = await core.uiDesign(changes);
+    assert.equal(revision.version, 2);
+    assert.equal(revision.parentDesignId, first.designId);
+    assert.deepEqual(revision.options, first.options);
+    assert.deepEqual(revision.tokens, first.tokens);
+    assert.deepEqual(revision.pages[0], first.pages[0]);
+    assert.deepEqual(revision.document.flow, first.document.flow);
+    assert.deepEqual(revision.document.constraints, first.document.constraints);
+    assert.equal(revision.contract.pages[1].title, '待处理告警');
+    assert.ok(revision.html.includes('data-page-id="alerts"'));
+    await assert.rejects(() => core.uiDesign({ ...changes, targetPageId: 'unknown' }), /UI_DESIGN_PAGE_TARGET/);
+    await assert.rejects(() => core.uiDesign({ ...changes, spec: { ...changes.spec, id: 'home' } }), /UI_DESIGN_PAGE_TARGET/);
+    assert.deepEqual(await fs.readFile(originalFile), original);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
 test('UI design escapes model text and rejects invalid options', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-ui-design-xss-'));
   try {

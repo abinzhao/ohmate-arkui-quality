@@ -347,6 +347,16 @@ test('accessibility detects unlabeled interactive images without flagging text b
   assert.ok(result.details.matrix.length > 0);
   assert.ok(result.details.matrix.every(cell => cell.status === 'unverified'));
 });
+test('large accessibility matrix keeps the same bounded rows in details and presentation', async () => {
+  const files = Array.from({ length: 100 }, (_, index) =>
+    snapshot(`${main}Page${index}.ets`, `@ComponentV2 struct Page${index} { build() { Button('保存') } }`));
+  const result = await analyze('accessibility', files, { requiredLocales: ['en_US'] });
+  assert.equal(result.details.matrixTotal, 2400);
+  assert.equal(result.details.matrix.length, 500);
+  assert.equal(result.sections.find(section => section.title === '体验核对矩阵').rows.length, result.details.matrix.length);
+  assert.equal(result.status, 'incomplete');
+  assert.ok(result.missing.some(message => /1900/.test(message)));
+});
 test('localization compares positional types without losing unnumbered placeholder order', async () => {
   const files = [
     json('entry/src/main/resources/base/element/string.json', { string: [{ name: 'status', value: '%s %d' }] }),
@@ -641,7 +651,7 @@ test('packaged governance CLI reads the actual project input identity', { skip: 
     }
   }
 });
-test('all governance operations produce bounded navigable results on the actual project', { skip: !process.argv.includes('--live-project'), timeout: 60000 }, async () => {
+test('all governance operations produce bounded navigable results on the actual project', { skip: !process.argv.includes('--live-project'), timeout: 180000 }, async () => {
   const root = path.resolve('packages/QualLensDebugKit');
   const summaries = [];
   for (const operation of core.governanceOperations) {

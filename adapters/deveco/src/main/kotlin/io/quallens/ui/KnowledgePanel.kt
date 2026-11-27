@@ -76,6 +76,7 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
     private var rulesMode = false
     private var populating = false
     private var searchActive = false
+    private var lastSearch = ""
     private var globalItems: List<JsonObject> = emptyList()
     private var documentCount = 0
     private var ruleCount = 0
@@ -138,7 +139,10 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
             val snippet = value.get("snippet")?.asString?.takeIf { it.isNotBlank() }
                 ?: value.get("excerpt")?.asString?.take(180)?.takeIf { it.isNotBlank() }
                 ?: sourcePath.takeIf { it.isNotBlank() && it != heading && it != explicitHeading }
-            val body = snippet.orEmpty()
+            val body = snippet.orEmpty().lineSequence().map { line ->
+                line.trim().trimStart('#', '>', '`', '*', '-').trim()
+            }.filter { line -> line.isNotBlank() && line.any(Char::isLetterOrDigit) }
+                .joinToString(" ").take(180)
             renderer.apply {
                 text = if (body.isBlank() || body == heading) heading else "$heading\n$body"
                 toolTipText = sourcePath.ifBlank { explicitHeading }
@@ -190,8 +194,9 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
     private fun searchGlobal() {
         if (query.text.isBlank()) return
         if (compact) showList()
+        lastSearch = query.text.trim()
         request(JsonObject().apply {
-            addProperty("operation", "knowledge.searchGlobal"); addProperty("query", query.text.trim())
+            addProperty("operation", "knowledge.searchGlobal"); addProperty("query", lastSearch)
             addProperty("type", "all"); addProperty("offset", 0); addProperty("limit", 100)
         })
     }
@@ -260,7 +265,12 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
         renderGlobal()
     }
     private fun renderGlobal() {
+        fun literal(item: JsonObject) = lastSearch.isNotBlank() &&
+            listOf("heading", "source", "snippet", "excerpt", "ruleId", "id").any { key ->
+                item.get(key)?.takeIf { it.isJsonPrimitive }?.asString?.contains(lastSearch, ignoreCase = true) == true
+            }
         val filtered = globalItems.filter { if (rulesMode) it.get("type")?.asString == "fault-rule" else it.get("type")?.asString != "fault-rule" }
+            .sortedByDescending { literal(it) }
         val model = entries.model as DefaultListModel<JsonObject>
         populating = true
         try {
@@ -273,7 +283,10 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
             source.text = WorkbenchText.text("检索范围：内置资料与故障规则。", "Search scope: built-in references and fault rules.")
             message.text = WorkbenchText.text("资料 $documentCount · 故障规则 $ruleCount", "References $documentCount · Fault rules $ruleCount")
         } else {
-            message.text = WorkbenchText.text("找到 $documentCount 篇资料 · $ruleCount 条规则", "Found $documentCount references · $ruleCount fault rules")
+            val direct = filtered.count { literal(it) }
+            val related = filtered.size - direct
+            message.text = WorkbenchText.text("当前页签：字面匹配 $direct · 相关建议 $related",
+                "This tab: $direct literal matches · $related related suggestions")
             source.text = WorkbenchText.text("已打开当前页签首条；检索结果不是现场结论。", "First item opened; search results are not observed facts.")
             readFirst()
         }

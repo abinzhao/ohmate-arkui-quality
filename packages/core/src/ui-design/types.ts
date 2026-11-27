@@ -152,14 +152,17 @@ export interface UiDesignBriefAssessment {
 
 export interface UiDesignInput {
   projectRoot: string;
-  spec?: UiDesignSpec;
+  spec?: UiDesignSpec | UiDesignPageSpec;
   document?: UiDesignDocumentSpec;
   options: UiDesignOptions;
   parentDesignId?: string;
+  /** Revise only this parent page. The input must supply its replacement as a single spec. */
+  targetPageId?: string;
   signal?: AbortSignal;
 }
 
 export interface UiDesignData {
+  previousPreview?: Pick<ManagedArtifact, 'path' | 'contentHash' | 'bytes'>;
   schemaVersion: 'quallens.ui-design/1.0';
   designId: string;
   version: number;

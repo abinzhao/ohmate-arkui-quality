@@ -9,7 +9,7 @@ class TaskHistory : CopyOnWriteArrayList<QualityTask>() {
         fun recentReports(newestFirst: List<QualityTask>): List<QualityTask> = newestFirst.asSequence()
             .filter { !it.automatic && it.status !in setOf("queued", "running") && (it.result != null || it.runtimeResult != null) }
             .sortedBy { it.archived }
-            .distinctBy { it.result?.get("runId")?.asString ?: it.requestId ?: it }
+            .distinctBy { it.reportId ?: it }
             .sortedWith(compareByDescending<QualityTask> {
                 runCatching { Instant.parse(it.result?.get("finishedAt")?.asString.orEmpty()) }.getOrNull() ?: it.finishedAt
             })
@@ -21,9 +21,9 @@ class TaskHistory : CopyOnWriteArrayList<QualityTask>() {
         return added
     }
     @Synchronized fun replaceArchives(archives: List<QualityTask>) {
-        val liveIds = filter { !it.archived }.mapNotNull { it.result?.get("runId")?.asString }.toSet()
+        val liveIds = filter { !it.archived }.mapNotNull { it.reportId }.toSet()
         removeIf { it.archived }
-        super.addAll(0, archives.filter { it.result?.get("runId")?.asString !in liveIds })
+        super.addAll(0, archives.filter { it.reportId !in liveIds })
         trim()
     }
     @Synchronized fun trim() {

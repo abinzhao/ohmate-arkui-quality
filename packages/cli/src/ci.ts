@@ -20,7 +20,7 @@ export async function ciCommand(command: Command, host: CliHost, io: CliIO,
   capture?: (run: QualityRun, policy: QualityGatePolicy) => void): Promise<CliResult> {
   const output = command.options.output === '-' ? null : await reportPath(host.root, command.options.output === undefined
     ? DEFAULT_OUTPUT : String(command.options.output), true);
-  const result = await host.call('quality.projectScan', {}, io.signal);
+  const result = await host.projectScan({}, io.signal);
   let run = qualityRun(result);
   if (!run) return outcome({ output: null, written: [] }, 'incomplete', 'CI_PROJECT',
     [...result.missing, ...(result.error ? [result.error.code] : [])].length

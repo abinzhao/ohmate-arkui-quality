@@ -479,7 +479,7 @@ export class Network {
     this.history.push(copy); this.bytes += size;
   }
   exportHar(): string {
-    const file: HarFile = { log: { version: '1.2', creator: { name: 'QualLens Debug Kit', version: '0.2.6' },
+    const file: HarFile = { log: { version: '1.2', creator: { name: 'QualLens Debug Kit', version: '0.2.7' },
       entries: this.history.map((record: NetworkRecord): HarEntry => {
         return { startedDateTime: new Date(record.timestamp).toISOString(), time: record.durationMs,
           request: { method: record.request.method, url: record.request.url, httpVersion: '',

@@ -14,7 +14,7 @@
 
 | 项目 | 要求 | 状态 | 说明 |
 |---|---|---|---|
-| DevEco Studio | 261.\* / 262.\* | 261 已验证，262 已声明 | 插件 `since-build=261`、`until-build=262.*`；262 实机与宿主验证待补 |
+| DevEco Studio | 261.\* / 262.\* | 261 已验证，262 已接入 | 插件 `since-build=261`、`until-build=262.*`；262 宿主验证待补 |
 | Node.js | 22 或更高 | 已验证 | 低于 22 会拒绝启动并提示 |
 | DevEco CLI | 官方 npm 最新版 | 已验证 | 检测与安装流程已在 macOS 验证；缺失时可从首页或 `quallens doctor` 安装 |
 | HarmonyOS SDK | API26 工具链 | 已验证 | 用于构建、示例编译与组件文档 |
@@ -26,8 +26,8 @@
 | 系统 | CLI | IDE 插件 | 状态 |
 |---|---|---|---|
 | macOS | 支持 | 支持 | 已验证（主要开发环境） |
-| Linux | 支持 | 不适用 | 已验证（CI 运行 Node 回归） |
-| Windows | 支持 | 支持 | 0.2.6 逻辑查验 62 项通过，缺实机证据；详见 [Windows 兼容矩阵](user/windows-compatibility.md) |
+| Linux | 已接入 | 不适用 | Ubuntu CI 配置用于源码 Node 回归；目标 Linux 上安装分发包并执行 CI 门禁仍待验 |
+| Windows | 已接入 | 已接入 | 0.2.6 逻辑查验 62 项通过，缺实机证据；详见 [Windows 兼容矩阵](user/windows-compatibility.md) |
 
 ## HarmonyOS 与设备
 

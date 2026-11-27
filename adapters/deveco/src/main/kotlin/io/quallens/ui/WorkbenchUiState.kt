@@ -31,6 +31,8 @@ class WorkbenchUiState {
         selectedTask = task
         if (task?.type == "agent") selectConversation(task)
     }
+    // Returning to a report must not replace the current chat or its draft.
+    internal fun restoreReportSelection(task: QualityTask?) { selectedTask = task }
     fun selectConversation(task: QualityTask?) { conversationTask = task }
     fun conversationHistory(): JsonArray {
         val data = conversationTask?.result?.getAsJsonObject("data") ?: conversationTask?.conversation ?: return JsonArray()

@@ -8,6 +8,7 @@ import { once } from 'node:events';
 import { createAgentModel, runAgent, modelSnapshot, ResourceLocks, probeModel } from '../../agent-runtime/src/index.ts';
 import { streamingModel, wireMessage } from '../../agent-runtime/src/providers/streaming.ts';
 import { providerCapabilities } from '../../agent-runtime/src/providers/capabilities.ts';
+import { toolNames } from '../../agent-runtime/src/providers/tool-names.ts';
 
 const project = path.resolve('packages/QualLensDebugKit');
 const packageVersion = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8')).version;
@@ -531,12 +532,12 @@ test('live DeepSeek replays reasoning across a tool turn', { skip: !liveDeepseek
   await liveRun('deepseek', async () => {
     const model = streamingModel({ type: 'deepseek', endpoint: 'https://api.deepseek.com',
       model: process.env.QUALLENS_LIVE_MODEL || 'deepseek-flash', reasoning: 'low' });
-    const request = [{ role: 'system', content: '必须调用 project.context 工具，不要直接回答。' },
+    const tools = [{ name: 'project.context', description: '工程上下文', parameters: { type: 'object', properties: {} } }];
+    const alias = toolNames('deepseek', [], tools).encode(tools[0].name);
+    const request = [{ role: 'system', content: `必须调用已注册的 ${alias} 工具，不要直接回答。` },
       { role: 'user', content: '检查工程' }];
     const first = [];
-    for await (const event of model.stream(request,
-      [{ name: 'project.context', description: '工程上下文', parameters: { type: 'object', properties: {} } }],
-      AbortSignal.timeout(45000))) first.push(event);
+    for await (const event of model.stream(request, tools, AbortSignal.timeout(45000))) first.push(event);
     const call = first.find(event => event.type === 'tool-call-end');
     const state = first.find(event => event.type === 'reasoning-state');
     assert.ok(call, 'live model must call the tool');

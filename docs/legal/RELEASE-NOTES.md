@@ -1,11 +1,17 @@
-## 0.2.5
+## 0.2.7
 
-- 从 [首次上手指南](../quickstart.md) 完成无需模型的环境检查、扫描、局部修复与复验。
-- IDE 与 CLI 共用本机扫描归档；`report compare` 对比同身份的完整报告，CLI 与 CI 支持结构化报告导出。
-- Debug Kit 支持同 Trace 日志与请求互查，按已留存事件显示崩溃前时间线；问题包继续由 IDE 分析故障入口接收。
-- 发行包内的恢复工具校验当前清单和完整文件集合；AtomGit CI 使用独立的用例数与产物清单校验。
-- 发行物为 DevEco ZIP、CLI TGZ、Debug Kit HAR、DSH TGZ。包与回归范围见 [0.2.5 回归记录](../acceptance/0.2.5.md)。
+- DevEco：优化窄窗对话、报告归档和文档预览，改进上架审核和素材输出。
+- CLI：补齐设计复检、原生组件候选与任务输出。
+- Debug Kit：优化大字号调试、Mock 和扩展交互。
+- DSH：修复首次提示打开侧栏，改进任务派发反馈。
 
-[AtomGit 下载](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.2.5) · [发行校验回执](../acceptance/DISTRIBUTION.json)
+[AtomGit 下载](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.2.7) · [本版回归记录](../acceptance/0.2.7.md) · [发行回执](../acceptance/DISTRIBUTION.json)
 
-API20 模拟器与 DevEco 261 已按回归记录验证；API26 本轮仅构建通过，DevEco 262+、Windows 和本版独立评测待补。
+## 0.2.6
+
+- 项目扫描识别工程内声明的 Native 类型包；声明缺失、解析失败或无法确认时，仍报告不完整。
+- DevEco 261 实测真实问题包导入；API20 和 API26 手机模拟器分别完成开关中心走查，API20 另验证真实 JS Crash 取证。
+- Windows 已运行逻辑回归；Windows 实机、DevEco 262、手机系统选择器完整保存和导入、真人试用及独立评测仍待验证。
+- 发行物为 DevEco ZIP、CLI TGZ、Debug Kit HAR、DSH TGZ。详见 [0.2.6 回归记录](../acceptance/0.2.6.md)。
+
+[AtomGit 下载](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.2.6) · [当版发行校验回执](https://atomgit.com/qq_44924880/ohmate-arkui-quality/blob/v0.2.6/docs/acceptance/DISTRIBUTION.json)

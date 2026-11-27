@@ -228,6 +228,13 @@ class AssetsResultPanel(private val export: () -> Unit, private val back: () -> 
     WorkbenchPage("assets-result", "quallens.assets-result-scroll") {
     private val summary = QualityText("", 13f, true).apply { name = "quallens.assets-summary"; foreground = WorkbenchStyles.text }
     private val meta = QualityText("", 10.5f).apply { name = "quallens.assets-meta"; foreground = WorkbenchStyles.tertiary }
+    private val readiness = QualityText("", 12f, true).apply {
+        name = "quallens.assets-readiness"; isVisible = false
+    }
+    private val screenshotGap = QualityText("", 12f).apply {
+        name = "quallens.assets-screenshot-gap"; isVisible = false
+    }
+    private val gaps = WorkbenchKit.vertical()
     private val preview = PosterBoardView(projectPath).apply { name = "quallens.assets-preview" }
     private val empty = WorkbenchStyles.emptyState("image", WorkbenchKit.text("等待发布素材", "Waiting for release assets"),
         WorkbenchKit.text("生成后会在这里显示海报预览与校验结果。", "Generated poster previews and validation results will appear here."))
@@ -235,7 +242,8 @@ class AssetsResultPanel(private val export: () -> Unit, private val back: () -> 
 
     init {
         column.add(WorkbenchKit.breadcrumb(WorkbenchKit.text("上架审核", "AppGallery review"), WorkbenchKit.text("发布素材", "Release assets")))
-        column.add(WorkbenchKit.gap(6)); column.add(summary); column.add(WorkbenchKit.gap(3)); column.add(meta)
+        column.add(WorkbenchKit.gap(6)); column.add(summary); column.add(WorkbenchKit.gap(4))
+        column.add(readiness); column.add(screenshotGap); column.add(gaps); column.add(meta)
         column.add(WorkbenchKit.gap(10)); column.add(content); content.add(empty)
         column.add(WorkbenchKit.gap(10)); column.add(WorkbenchKit.actionGrid(
             WorkbenchKit.primary(WorkbenchKit.text("导出素材包", "Export asset bundle"), "download", "quallens.assets-export", export),
@@ -248,10 +256,38 @@ class AssetsResultPanel(private val export: () -> Unit, private val back: () -> 
         val data = run?.get("data")?.takeIf { it.isJsonObject }?.asJsonObject
         val validation = data?.getAsJsonObject("validation")
         val variants = data?.getAsJsonArray("variants")
+        val coverage = validation?.getAsJsonObject("screenshotCoverage")
+        val missing = validation?.getAsJsonArray("missing")?.mapNotNull { item ->
+            item.takeIf { it.isJsonPrimitive }?.asString
+        }.orEmpty()
+        // 早期归档只记录缺口文案；仅识别这一条已发行的计数格式。
+        val archivedCoverage = missing.firstNotNullOfOrNull { entry ->
+            Regex("""^AppGallery 每设备至少 (\d+) 张不同内容截图，当前 (\d+) 张$""").matchEntire(entry)
+        }
+        val current = coverage?.get("current")?.asInt ?: archivedCoverage?.groupValues?.get(2)?.toIntOrNull() ?: 0
+        val minimum = coverage?.get("minimum")?.asInt ?: archivedCoverage?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val remaining = coverage?.get("remaining")?.asInt ?: (minimum - current).coerceAtLeast(0)
+        val draft = remaining > 0 || missing.isNotEmpty() || run?.get("status")?.asString == "incomplete"
         summary.text = data?.get("summary")?.asString ?: WorkbenchKit.text("尚未生成发布素材", "No release assets yet")
+        readiness.isVisible = draft
+        readiness.foreground = WorkbenchStyles.text
+        readiness.text = WorkbenchKit.text("试排预览 · 尚不可提交", "Draft preview · Not ready for submission")
+        screenshotGap.isVisible = remaining > 0
+        screenshotGap.text = ""
+        gaps.removeAll()
+        if (remaining > 0) {
+            screenshotGap.text = WorkbenchKit.text(
+                "每设备现有 $current 张不同截图，至少需要 $minimum 张；还缺 $remaining 张。请返回补充截图后重新生成。",
+                "$current distinct screenshots per device; at least $minimum required. Add $remaining more, then regenerate."
+            )
+        }
+        missing.filterNot { remaining > 0 && it.startsWith("AppGallery 每设备至少") }
+            .forEach { gaps.add(WorkbenchKit.description(it)) }
         meta.text = listOfNotNull(
-            validation?.get("dimensions")?.asString?.let { WorkbenchKit.text("尺寸 $it", "Dimensions $it") },
-            validation?.get("shotFormat")?.asString?.let { WorkbenchKit.text("截图 $it", "Shots $it") },
+            validation?.get("dimensions")?.asString?.takeIf { !draft || it == "failed" }
+                ?.let { checkLabel(it, "画布尺寸", "Canvas dimensions") },
+            validation?.get("shotFormat")?.asString?.takeIf { !draft || it == "failed" }
+                ?.let { checkLabel(it, "截图格式", "Screenshot format") },
             variants?.size()?.let { WorkbenchKit.text("$it 个版本", "$it variants") }
         ).joinToString(" · ")
         val html = data?.get("html")?.asString.orEmpty()
@@ -261,6 +297,12 @@ class AssetsResultPanel(private val export: () -> Unit, private val back: () -> 
             content.add(WorkbenchKit.card(preview).apply { border = JBUI.Borders.empty(10) })
         }
         content.revalidate(); content.repaint(); revalidate(); repaint()
+    }
+
+    private fun checkLabel(value: String, zh: String, en: String) = when (value) {
+        "passed" -> WorkbenchKit.text("${zh}通过", "$en passed")
+        "failed" -> WorkbenchKit.text("${zh}未通过", "$en failed")
+        else -> WorkbenchKit.text("${zh}未检查", "$en not checked")
     }
 
     fun themeChanged() { preview.repaint(); repaint() }
@@ -285,7 +327,6 @@ private class PosterBoardView(private val projectPath: String) : JComponent() {
     }
     private fun spec() = data?.getAsJsonObject("spec")
     private fun variants() = data?.getAsJsonArray("variants")
-    private fun validation() = data?.getAsJsonObject("validation")
     private fun accent(): Color = parseColor(spec()?.getAsJsonObject("brand")?.get("accent")?.asString, WorkbenchStyles.accent)
     private fun logo(): java.awt.Image? {
         val artifact = data?.getAsJsonArray("artifacts")?.map { it.asJsonObject }
@@ -309,10 +350,10 @@ private class PosterBoardView(private val projectPath: String) : JComponent() {
         return logoImage
     }
     override fun getPreferredSize(): Dimension {
-        val width = (this.width.takeIf { it > 0 } ?: JBUI.scale(620)).coerceAtLeast(JBUI.scale(320))
+        val width = this.width.takeIf { it > 0 } ?: JBUI.scale(WorkbenchTokens.minimumWidth)
         val count = variants()?.size() ?: 0
         val cols = if (width < JBUI.scale(520)) 1 else 2
-        return Dimension(width, JBUI.scale(150 + ((count + cols - 1) / cols) * 228))
+        return Dimension(JBUI.scale(WorkbenchTokens.minimumWidth - 24), JBUI.scale(112 + ((minOf(count, 8) + cols - 1) / cols) * 220))
     }
     override fun paintComponent(g: Graphics) {
         val copy = g.create() as Graphics2D
@@ -339,21 +380,6 @@ private class PosterBoardView(private val projectPath: String) : JComponent() {
         copy.drawString(clip(spec()?.get("title")?.asString.orEmpty(), copy.fontMetrics, titleWidth), left, top + JBUI.scale(36))
         copy.color = WorkbenchStyles.tertiary; copy.font = WorkbenchStyles.font(9.5f)
         copy.drawString(clip(spec()?.get("subtitle")?.asString.orEmpty(), copy.fontMetrics, right - left), left, top + JBUI.scale(53))
-        val valid = validation()
-        val chips = listOfNotNull(
-            valid?.get("dimensions")?.asString?.let { WorkbenchKit.text("尺寸 $it", "Dimensions $it") },
-            valid?.get("shotFormat")?.asString?.let { WorkbenchKit.text("截图 $it", "Shots $it") },
-            variants()?.size()?.let { WorkbenchKit.text("$it 个版本", "$it variants") }
-        )
-        var chipX = left
-        chips.forEach { label ->
-            copy.font = WorkbenchStyles.font(8.5f, true)
-            val w = copy.fontMetrics.stringWidth(label) + JBUI.scale(18)
-            copy.color = WorkbenchStyles.tint(accent())
-            copy.fillRoundRect(chipX, top + JBUI.scale(68), w, JBUI.scale(24), JBUI.scale(12), JBUI.scale(12))
-            copy.color = accent(); copy.drawString(label, chipX + JBUI.scale(9), top + JBUI.scale(84))
-            chipX += w + JBUI.scale(6)
-        }
         val gap = JBUI.scale(10)
         val cols = if (width < JBUI.scale(520)) 1 else 2
         val cardWidth = (right - left - gap * (cols - 1)) / cols
@@ -361,7 +387,7 @@ private class PosterBoardView(private val projectPath: String) : JComponent() {
         variants()?.take(8)?.forEachIndexed { index, raw ->
             val item = raw.asJsonObject
             val col = index % cols; val row = index / cols
-            val x = left + col * (cardWidth + gap); val y = top + JBUI.scale(108) + row * (cardHeight + gap)
+            val x = left + col * (cardWidth + gap); val y = top + JBUI.scale(72) + row * (cardHeight + gap)
             drawVariant(copy, item, x, y, cardWidth, cardHeight)
         }
         copy.dispose()
@@ -375,12 +401,12 @@ private class PosterBoardView(private val projectPath: String) : JComponent() {
         g.paint = GradientPaint((x + JBUI.scale(8)).toFloat(), (y + JBUI.scale(8)).toFloat(), canvas,
             (x + width - JBUI.scale(8)).toFloat(), (y + height - JBUI.scale(8)).toFloat(), if (dark) Color(45, 51, 70) else Color(232, 239, 255))
         g.fillRoundRect(x + JBUI.scale(8), y + JBUI.scale(8), width - JBUI.scale(16), height - JBUI.scale(16), JBUI.scale(10), JBUI.scale(10))
-        val ink = if (dark) Color.WHITE else WorkbenchStyles.text
-        g.color = accent(); g.font = WorkbenchStyles.font(8f, true)
+        val ink = if (dark) Color.WHITE else Color(0x24272E)
+        g.color = ink; g.font = WorkbenchStyles.font(10f, true)
         g.drawString(item.get("fileName")?.asString.orEmpty(), x + JBUI.scale(16), y + JBUI.scale(24))
         g.color = ink; g.font = WorkbenchStyles.font(13f, true)
         g.drawString(clip(spec()?.get("title")?.asString.orEmpty(), g.fontMetrics, width - JBUI.scale(32)), x + JBUI.scale(16), y + JBUI.scale(52))
-        g.color = if (dark) Color(190, 198, 216) else WorkbenchStyles.tertiary; g.font = WorkbenchStyles.font(8.5f)
+        g.color = if (dark) Color(190, 198, 216) else Color(0x505B70); g.font = WorkbenchStyles.font(10f)
         g.drawString("${item.get("width")?.asInt} × ${item.get("height")?.asInt} · ${item.get("theme")?.asString}",
             x + JBUI.scale(16), y + height - JBUI.scale(16))
         val phoneWidth = (width * 0.38).toInt().coerceAtLeast(JBUI.scale(70))

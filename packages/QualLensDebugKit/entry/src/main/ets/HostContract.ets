@@ -106,7 +106,7 @@ export interface Extension {
 export interface ExtensionPort { register(extension: Extension): Promise<void> }
 export interface EventsPort {
   mark(text: string): void;
-  log(level: 'debug' | 'info' | 'warn' | 'error', module: string, text: string): void;
+  log(level: 'debug' | 'info' | 'warn' | 'error', module: string, text: string, traceId?: string): void;
 }
 export interface PerformancePort { recordTiming(name: string, durationMs: number, start: string, end: string): void }
 export interface JournalPort { flush(): Promise<void> }

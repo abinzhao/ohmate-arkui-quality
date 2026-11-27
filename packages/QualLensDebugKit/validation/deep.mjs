@@ -420,15 +420,19 @@ test('deep comparisons require file hashes and matching capture conditions befor
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
 test('real compiler maps restore the actual ETS throw site', { skip: !process.argv.includes('--live-map') }, async () => {
-  const base = 'packages/QualLensDebugKit/entry/build/default/cache/default/default@CompileArkTS/esmodule/release';
-  const generated = await fs.readFile(`${base}/entry/src/main/ets/DemoSession.ts`, 'utf8');
+  const base = 'packages/QualLensDebugKit/entry/build/default';
+  const generated = await fs.readFile(`${base}/cache/default/default@CompileArkTS/esmodule/debug/entry/src/main/ets/DemoSession.ts`, 'utf8');
   const original = await fs.readFile('packages/QualLensDebugKit/entry/src/main/ets/DemoSession.ets', 'utf8');
   const marker = "throw new Error('QUALLENS_DEMO_EXPECTED_JS_CRASH')";
+  assert.ok(generated.includes(marker) && original.includes(marker), 'the current build must contain the real throw site');
   const line = generated.slice(0, generated.indexOf(marker)).split('\n').length;
   const column = generated.split('\n')[line - 1].indexOf('throw') + 1;
   assert.ok(line > 0 && column > 0);
-  const result = api('analyzeSourceMap')(` at anonymous (entry|entry|1.0.0|src/main/ets/DemoSession.ts:${line}:${column})`,
-    await fs.readFile(`${base}/sourceMaps.map`, 'utf8'));
+  const mapping = await fs.readFile(`${base}/outputs/default/mapping/sourceMaps.map`, 'utf8');
+  const keys = Object.keys(JSON.parse(mapping)).filter(key => key.endsWith('|src/main/ets/DemoSession.ts'));
+  assert.equal(keys.length, 1, 'the compiler map must identify one emitted DemoSession');
+  const result = api('analyzeSourceMap')(` at anonymous (${keys[0]}:${line}:${column})`, mapping);
+  assert.ok(result.frames[0]?.original, result.missing.join('; '));
   assert.equal(result.frames[0].original.line, original.slice(0, original.indexOf(marker)).split('\n').length);
   assert.equal(result.frames[0].verified, false, 'compiler map check is not fault-build identity verification');
 });

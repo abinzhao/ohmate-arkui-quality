@@ -10,10 +10,10 @@ Build the optional artifact from the QualLens repository:
 pnpm build:dsh
 ```
 
-Install the produced `dist/dsh/quallens-dsh-plugin-0.2.5.tgz` through the DSH Desktop Plugins page, or with:
+Install `dist/dsh/quallens-dsh-plugin-0.2.7.tgz` through the DSH Desktop Plugins page. To install from the CLI, open DSH Desktop once to initialize the profile, fully quit the app, then run:
 
 ```sh
-dsh plugin --profile desktop add ./dist/dsh/quallens-dsh-plugin-0.2.5.tgz
+dsh plugin --profile desktop add ./dist/dsh/quallens-dsh-plugin-0.2.7.tgz
 ```
 
 The bundle patch contributes four rows: `quallens` (service), `quallens-tools`, `quallens-skill`, and `quallens-client`. The last row must keep the bare package name `@quallens/dsh-plugin`: the client-module host scans enabled rows for `dsh.client` metadata, so a subpath name never serves `./client` and both the tool cards and the panel stay absent.

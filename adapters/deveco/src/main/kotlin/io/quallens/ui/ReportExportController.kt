@@ -13,6 +13,7 @@ import java.awt.Dimension
 import java.awt.Window
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.Path
 import java.util.concurrent.CompletionException
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.swing.BoxLayout
@@ -33,11 +34,15 @@ import javax.swing.SwingUtilities
  */
 internal class ReportExportController(private val parent: Component, private val service: QualLensProjectService) {
     fun exportRun(run: JsonObject, formats: Array<String>) {
-        val format = JOptionPane.showInputDialog(parent, WorkbenchText.text("选择报告格式", "Select report format"),
+        val siteLabel = WorkbenchText.text("离线站点（ZIP）", "Offline site (ZIP)")
+        val choices = formats.map { if (it == "site") siteLabel else it }.toTypedArray()
+        val selected = JOptionPane.showInputDialog(parent, WorkbenchText.text("选择报告格式", "Select report format"),
             WorkbenchText.text("导出", "Export"), JOptionPane.PLAIN_MESSAGE,
-            null, formats, formats.first()) as? String ?: return
+            null, choices, choices.first()) as? String ?: return
+        val format = if (selected == siteLabel) "site" else selected
         val type = run.get("taskType")?.asString.orEmpty()
-        val name = if (format == "manifest") "quallens-components.json"
+        val name = if (format == "site") "quallens-component-site.zip"
+        else if (format == "manifest") "quallens-components.json"
         else if (type == "docs" && format != "json") "quallens-components.$format"
         else "quallens-$type.${if (format == "checklist") "checklist.md" else format}"
         val chooser = JFileChooser().apply { selectedFile = File(name) }
@@ -52,8 +57,11 @@ internal class ReportExportController(private val parent: Component, private val
     /** 文档页导出静态站点、机器清单与 Markdown；三者来自同一份文档报告。 */
     fun exportDocuments(run: JsonObject) {
         val data = run.getAsJsonObject("data")
-        val formats = listOf("html" to "html", "manifest" to "json", "md" to "markdown")
-            .filter { data?.has(it.second) == true }.map { it.first }
+        val formats = buildList {
+            if (data?.getAsJsonObject("site")?.has("index.html") == true) add("site")
+            listOf("html" to "html", "manifest" to "json", "md" to "markdown")
+                .filter { data?.has(it.second) == true }.forEach { add(it.first) }
+        }
         require(formats.isNotEmpty()) { "没有可导出的报告" }
         exportRun(run, formats.toTypedArray())
     }
@@ -74,13 +82,25 @@ internal class ReportExportController(private val parent: Component, private val
                 WorkbenchText.text("选择设计包导出目录", "Choose design bundle directory")
             else WorkbenchText.text("选择素材包导出目录", "Choose asset bundle directory")
         }
-        if (chooser.showSaveDialog(parent) != JFileChooser.APPROVE_OPTION) return
-        val parentDirectory = chooser.selectedFile.toPath()
+        val parentDirectory = chooseExportDirectory(chooser) ?: return
         val bundleName = ResultBundleExporter.bundleDirectoryName(run, kind)
         val preview = runCatching { ResultBundleExporter.preview(run, parentDirectory, kind, service.projectRoot) }
             .getOrElse { files.map { ExportFilePreview(it, ExportFileChange.NEW, null, null) } }
         val options = chooseOptions(bundleName, preview) ?: return
-        runExport(run, parentDirectory, kind, options, 0)
+        runExport(run, parentDirectory, kind, options)
+    }
+
+    private fun chooseExportDirectory(chooser: JFileChooser): Path? {
+        while (chooser.showDialog(parent, WorkbenchText.text("选择目录", "Choose directory")) == JFileChooser.APPROVE_OPTION) {
+            val path = chooser.selectedFile.toPath()
+            val directory = runCatching { path.toRealPath() }.getOrNull()
+            if (directory != null && java.nio.file.Files.isDirectory(directory) &&
+                java.nio.file.Files.isWritable(directory)) return directory
+            JOptionPane.showMessageDialog(parent, WorkbenchText.text(
+                "请选择已存在且可写的文件夹：\n$path", "Choose an existing, writable folder:\n$path"),
+                WorkbenchText.text("无法使用该目录", "Cannot use this directory"), JOptionPane.WARNING_MESSAGE)
+        }
+        return null
     }
 
     private fun chooseOptions(bundleName: String, preview: List<ExportFilePreview>): ExportOptions? {
@@ -135,7 +155,7 @@ internal class ReportExportController(private val parent: Component, private val
     }
 
     private fun runExport(run: JsonObject, parentDirectory: java.nio.file.Path, kind: ResultBundleKind,
-        options: ExportOptions, attempt: Int) {
+        options: ExportOptions) {
         val title = if (kind == ResultBundleKind.DESIGN_REVIEW) WorkbenchText.text("导出审阅报告", "Export review report")
         else WorkbenchText.text("导出素材包", "Export asset bundle")
         val dialog = BundleProgressDialog(parent, title, options.selected.size)
@@ -152,11 +172,13 @@ internal class ReportExportController(private val parent: Component, private val
                     JOptionPane.showMessageDialog(parent, WorkbenchText.text("导出已取消；已写入的部分文件保留",
                         "Export cancelled; files already written were kept"), title, JOptionPane.INFORMATION_MESSAGE)
                 } else {
-                    val retry = attempt < 2 && JOptionPane.showOptionDialog(parent,
-                        WorkbenchText.text("导出失败：${cause.message ?: "未知错误"}\n是否重试？", "Export failed: ${cause.message ?: "unknown error"}\nRetry?"),
+                    val retry = JOptionPane.showOptionDialog(parent,
+                        WorkbenchText.text("无法写出文件或创建归档。\n目标：$parentDirectory\n原因：${cause.message ?: "未知错误"}",
+                            "Could not write files or create the archive.\nDestination: $parentDirectory\nCause: ${cause.message ?: "unknown error"}"),
                         title, JOptionPane.YES_NO_OPTION, JOptionPane.ERROR_MESSAGE, null,
-                        arrayOf(WorkbenchText.text("重试", "Retry"), WorkbenchText.text("关闭", "Close")), WorkbenchText.text("重试", "Retry")) == 0
-                    if (retry) runExport(run, parentDirectory, kind, options, attempt + 1)
+                        arrayOf(WorkbenchText.text("重选目录", "Choose another folder"), WorkbenchText.text("关闭", "Close")),
+                        WorkbenchText.text("重选目录", "Choose another folder")) == 0
+                    if (retry) exportBundle(run, kind)
                 }
             }
         } }

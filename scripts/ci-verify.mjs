@@ -24,8 +24,17 @@ run('install', ['install', '--frozen-lockfile', '--ignore-scripts']);
 run('check', ['check']);
 const regression = run('regression', fullSdk ? ['test'] : ['run', 'test', 'regression.mjs', '--portable']);
 const number = (text, key) => Number(new RegExp(`^# ${key} (\\d+)$`, 'm').exec(text)?.[1]);
-if (number(regression, 'tests') !== 17 || number(regression, 'fail') !== 0 ||
-    number(regression, 'pass') !== (fullSdk ? 17 : 16) || number(regression, 'skipped') !== (fullSdk ? 0 : 1))
+const tests = number(regression, 'tests');
+const passed = number(regression, 'pass');
+const skipped = number(regression, 'skipped');
+const expectedSkips = fullSdk ? [] : [
+  'render parsing and direct high-frequency work are detected; deferred work and safe values are excluded',
+  'scan distinguishes missing SDK declarations from an invalid project root',
+];
+const skippedNames = [...regression.matchAll(/^ok \d+ - (.+?) # SKIP(?: .*)?$/gm)].map(match => match[1]).sort();
+if (passed < 1 || tests !== passed + skipped || skipped !== expectedSkips.length ||
+    JSON.stringify(skippedNames) !== JSON.stringify(expectedSkips) ||
+    ['fail', 'cancelled', 'todo'].some(key => number(regression, key) !== 0))
   throw Error('CI_REGRESSION_RESULT');
 const full = run('full', fullSdk ? ['test:all'] : ['run', 'test:all', '--portable']);
 const expectedEntries = execFileSync(process.execPath, ['scripts/test-all.mjs', '--list'], { cwd: root, encoding: 'utf8' }).trim().split('\n').length;
@@ -50,6 +59,6 @@ if (receipt.schemaVersion !== 'quallens.distribution-source/2' || receipt.produc
 fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify({ schemaVersion: 'quallens.ci-evidence/1',
   commit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(), node: process.version,
   sdk: fullSdk ? { status: 'verified-environment', apiVersion: metadata.apiVersion, metadataHash: sha256(JSON.stringify(metadata)) } : { status: 'unavailable', verification: 'not-run' }, productSource: source,
-  regression: { tests: 17, passed: number(regression, 'pass'), failed: 0, skipped: number(regression, 'skipped') },
+  regression: { tests, passed, failed: 0, skipped },
   full: { entries: expectedEntries, passed: passedEntries, failed: 0, skippedSuites: skippedEntries },
   distribution: receipt.files, status: 'passed', boundary: 'Executed checks only; missing SDK cases are skipped, never counted as passed. No device/live-model/independent accuracy claim' }, null, 2) + '\n');

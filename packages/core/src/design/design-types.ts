@@ -1,6 +1,7 @@
 import type { Finding } from '@quallens/contracts';
 import type { ManagedArtifact } from '../artifacts.js';
 import type { BaselineSummary } from '@quallens/contracts';
+import type { ScanQualityData } from '../quality-analysis.js';
 
 export type DesignDevice = 'phone' | 'foldable' | 'tablet' | 'pc' | 'wearable' | 'tv' | 'cockpit';
 
@@ -13,8 +14,12 @@ export interface DesignReviewInput {
   evidence?: string;
   /** Project-relative design contract (or ui-design spec JSON) to compare against the implementation. */
   contract?: string;
+  /** Generated workbench contract pinned to the artifact reviewed by the user. */
+  contractArtifact?: ManagedArtifact;
   /** Apply `.quallens/baseline.json` (or the given project-relative path) to suppress accepted findings. */
   baseline?: boolean | string;
+  /** Earlier design review run ID from this project. */
+  previous?: string;
   signal?: AbortSignal;
 }
 
@@ -26,6 +31,10 @@ export interface DesignEvidenceEntry {
   level: DesignEvidenceLevel;
   conclusion: DesignEvidenceConclusion;
   device?: string;
+  deviceType?: DesignDevice;
+  /** Fingerprints of the reviewed input used to produce the running build. */
+  sourceHash?: string;
+  contractHash?: string;
   /** Fold state the evidence was captured in (for example `open` or `triple`). */
   state?: string;
   /** Device theme the evidence was captured in; absent means the device's own theme. */
@@ -199,6 +208,7 @@ export interface DesignVerificationCheck {
   method: string;
   status: DesignEvidenceConclusion;
   evidence?: DesignEvidenceEntry;
+  evidenceGap?: string;
 }
 
 export interface DesignAuditSummary {
@@ -215,6 +225,8 @@ export interface DesignAuditSummary {
 }
 
 export interface DesignAudit {
+  sourceHash: string;
+  contractHash?: string;
   rules: string[];
   checkedFiles: number;
   findings: Finding[];
@@ -229,11 +241,16 @@ export interface DesignAudit {
   evidence?: DesignEvidenceFile;
   contract?: DesignContractComparison;
   baseline?: BaselineSummary;
+  comparison?: { previous: string; available: false; reason: string } |
+    { previous: string; available: true; fresh: number; open: number; absent: number };
 }
 
 export interface DesignReviewData {
   schemaVersion: 'quallens.design-review/1.0';
   summary: string;
+  reviewOptions: Pick<DesignReviewInput, 'product' | 'devices' | 'pages' | 'evidence' | 'contract' | 'contractArtifact'>;
+  comparisonEligible: boolean;
+  qualityInputs: ScanQualityData['qualityInputs'];
   profile: DesignProfile;
   audit: DesignAudit;
   theme: DesignThemeAnalysis;

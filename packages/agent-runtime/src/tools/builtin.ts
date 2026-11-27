@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { contentHash, CORE_VERSION, type QualityRun } from '@quallens/contracts';
-import { executeTask, finalizeTask, projectTaskReport, KnowledgeIndex, type KnowledgeAccess, SKILL_CATALOG, analyzeDiagnostics, crash, projectContext, discoverFiles,
-  resolveQualityScope, queryFaultRules, queryAppGalleryRules, uiDesign, mergeScanRuns,
+import { executeTask, finalizeTask, projectTaskReport, KnowledgeIndex, type KnowledgeAccess, SKILL_CATALOG, analyzeDiagnostics, crash,
+  queryFaultRules, queryAppGalleryRules, uiDesign,
   trendReport, type AppGalleryData, type UiDesignDocumentSpec, type UiDesignSpec } from '@quallens/core';
 import { redactValue } from '../providers/decision.js';
 import type { PreparedInput } from '../session/input.js';
@@ -11,6 +11,7 @@ import { SourceReader, sourcePath } from './source.js';
 import { ToolRegistry, type ToolHandler, type ToolOutput, type ToolRegistryOptions } from './registry.js';
 import { resolveCrashModel } from '../providers/index.js';
 import { runDiagnosis } from '../diagnosis.js';
+import { runProjectScan } from './project-scan.js';
 
 const stringSchema = (maxLength: number) => ({ type: 'string', minLength: 1, maxLength });
 const uiActionSchema = { type: 'object', additionalProperties: false, required: ['label'], properties: {
@@ -91,16 +92,25 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
   if (input.design) {
     // 设计模式只暴露一个结构化工具，避免模型读取工程上下文或把 HTML/CSS 塞进工具参数。
     let designParent = input.design.parentDesignId;
-    add('ui-design.generate', '使用项目内置的 HarmonyOS 设计系统生成结构化 UI 文档：支持多设备、单页或整套页面、每页状态与组件映射；只返回结构化字段，禁止返回 HTML/CSS/JS/SVG，禁止引用外部 skill 文件。信息不足时先提问；用户已描述应用时自行规划页面。', {
-      spec: uiSpecSchema,
+    const target = input.design.targetPageId;
+    let revised = false;
+    const schema = target ? { spec: { ...uiPageSchema, required: [...uiPageSchema.required, 'id'],
+      properties: { ...uiPageSchema.properties, id: { enum: [target] } } } } : {
+      spec: uiPageSchema,
       document: uiDocumentSchema,
       parentDesignId: { type: 'string', minLength: 8, maxLength: 128, pattern: '^[A-Za-z0-9-]+$' }
-    }, [], async (args, signal) => {
+    };
+    add('ui-design.generate', target ? '只修改用户选中的页面；提交该页面的完整 spec。' :
+      '使用项目内置的 HarmonyOS 设计系统生成结构化 UI 文档：支持多设备、单页或整套页面、每页状态与组件映射；只返回结构化字段，禁止返回 HTML/CSS/JS/SVG，禁止引用外部 skill 文件。信息不足时先提问；用户已描述应用时自行规划页面。',
+    schema, target ? ['spec'] : [], async (args, signal) => {
       if (!input.design) throw Error('DESIGN_MODE');
       if (!args.spec && !args.document) throw Error('UI_DESIGN_SPEC');
+      if (target && (revised || args.document || args.parentDesignId !== undefined)) throw Error('UI_DESIGN_PAGE_TARGET');
       const result = await uiDesign({ projectRoot: input.projectRoot, spec: args.spec as unknown as UiDesignSpec,
         document: args.document as unknown as UiDesignDocumentSpec, options: input.design.options,
-        parentDesignId: typeof args.parentDesignId === 'string' ? args.parentDesignId : designParent, signal });
+        parentDesignId: target ? input.design.parentDesignId :
+          typeof args.parentDesignId === 'string' ? args.parentDesignId : designParent, targetPageId: target, signal });
+      revised = true;
       designParent = result.designId;
       const artifact = (suffix: string) => result.artifacts.find(item => item.path.endsWith(suffix));
       const reference = (item: typeof result.artifacts[number] | undefined) => item ? { id: item.id, path: item.path,
@@ -112,7 +122,7 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
         ...(result.parentDesignId ? { parentDesignId: result.parentDesignId } : {}), title: result.title, summary: result.summary,
         options: result.options, assumptions: result.assumptions, spec: result.spec,
         pages: result.pages.map(page => ({ id: page.id, title: page.title, pageType: page.pageType,
-          primaryTask: page.primaryTask ?? '', states: page.states ?? [] })),
+          primaryTask: page.primaryTask ?? '', states: page.states ?? [], componentHints: page.componentHints ?? [] })),
         compliance: result.compliance, htmlArtifact, docArtifact, markdownArtifact, artifactsRoot: result.artifactsRoot },
         artifacts: result.artifacts.map(item => ({ id: item.id, path: item.path, contentHash: item.contentHash,
           bytes: item.bytes, mediaType: item.contentType })), status: 'completed' };
@@ -264,72 +274,9 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
     cache: { type: 'boolean' },
     batch: { type: 'integer', minimum: 1, maximum: 5000 }
   }, [], async (args, signal) => {
-    const context = await projectContext(input.projectRoot);
-    if (context.status !== 'ready') return { data: { findings: [] }, status: 'incomplete',
-      missing: [...context.missing, ...context.errors] };
-    const scope = await resolveQualityScope(input.projectRoot, { context, product: input.product, mode: 'product', signal });
-    const cacheDirectory = args.cache === true ? path.join(input.projectRoot, '.quallens', 'scan-cache') : undefined;
-    const batchSize = typeof args.batch === 'number' ? args.batch : undefined;
-    const scanBatch = async (files: Awaited<ReturnType<typeof sources.read>>[], missing: string[]) => {
-      const run = await analyze('scan', { projectRoot: input.projectRoot, product: input.product, files, scanScope: 'project',
-        moduleScope: scope, selectedModules: scope.selectedModules.map(module => module.path),
-        ...(cacheDirectory ? { cacheDirectory } : {}) }, signal);
-      run.missing.push(...missing.filter(message => !message.includes('扫描范围达到')));
-      return run;
-    };
-    const readBatch = async (maxFiles: number, startAfter?: string | null) => {
-      const found = await discoverFiles(input.projectRoot, { roots: scope.sourceRoots,
-        maxFiles, maxBytes: 32 * 1024 * 1024, ...(startAfter ? { startAfter } : {}) });
-      const files: Awaited<ReturnType<typeof sources.read>>[] = [];
-      for (const file of found.files) {
-        signal.throwIfAborted();
-        try { files.push(await sources.read(sourcePath(file.file))); }
-        catch { found.missing.push(`${file.file}: 超出安全源码读取范围`); }
-      }
-      return { found, files };
-    };
-    let result: QualityRun;
-    if (batchSize) {
-      // Supplementary scan: resume from a stable path cursor until the project is
-      // exhausted, then merge counts, findings and any remaining gap.
-      const runs: QualityRun[] = [], gaps: string[] = [];
-      const maxBatches = 50;
-      let cursor: string | null = null, filesSeen = 0, bytesSeen = 0, pending = false;
-      for (let index = 0; index < maxBatches; index += 1) {
-        const { found, files } = await readBatch(batchSize, cursor);
-        if (!files.length) {
-          gaps.push(`补扫在第 ${index + 1} 批停止：没有可读取的源码${found.missing.length ? `（${found.missing[0]}）` : ''}`);
-          pending = found.truncated; break;
-        }
-        runs.push(await scanBatch(files, found.missing));
-        filesSeen += files.length; bytesSeen += found.bytes;
-        if (!found.truncated) { pending = false; break; }
-        if (!found.next || found.next === cursor) {
-          gaps.push('补扫无法推进：文件游标没有前进'); pending = true; break;
-        }
-        cursor = found.next; pending = true;
-        if (index === maxBatches - 1) gaps.push(`补扫达到 ${maxBatches} 批上限，未覆盖全部文件；从 ${cursor} 之后继续`);
-      }
-      if (!runs.length) return { data: { findings: [], batches: [] }, status: 'incomplete',
-        missing: ['SCOPE: 没有可读取的源码文件', ...gaps] };
-      result = runs.length > 1 ? mergeScanRuns(runs, { batchCount: runs.length, files: filesSeen, bytes: bytesSeen,
-        truncated: pending, next: cursor, gaps }) : runs[0];
-      if (runs.length === 1) {
-        const data = result.data as { batches?: unknown[] } | undefined;
-        if (data) data.batches = [{ index: 0, files: result.scope.length, findings: result.findings.length,
-          evidence: result.evidence.length, status: result.status, inputHash: result.inputHash, timings: {}, incremental: null }];
-      }
-    } else {
-      const { found, files } = await readBatch(5000);
-      result = await scanBatch(files, found.missing);
-      if (found.missing.length && result.status === 'completed') result.status = 'incomplete';
-    }
-    if (scope.productRequired) result.missing.push('SCOPE: 多产品工程未选择 product，未证明当前产品范围');
-    if (!scope.selectedModules.length) result.missing.push('SCOPE: 没有可扫描的 entry/HAR 模块');
-    for (const item of scope.unresolvedDependencies)
-      result.missing.push(`SCOPE: ${item.from} 的 ${item.name}=${item.spec} 无法解析（${item.reason}）`);
-    if ((scope.productRequired || !scope.selectedModules.length || scope.unresolvedDependencies.length) && result.status === 'completed')
-      result.status = 'incomplete';
+    const { run: result, missing } = await runProjectScan(input.projectRoot, { product: input.product,
+      cache: args.cache === true, batch: typeof args.batch === 'number' ? args.batch : undefined }, signal, analyze, sources);
+    if (!result) return { data: { findings: [] }, status: 'incomplete', missing };
     // 大型工程可能产生数千条发现；工具输出必须保持有界，不能因 TOOL_OUTPUT_LIMIT 整体失败。
     // 截断后保留总数与前 50 条，剩余项可通过 CI 报告或按文件扫描获取。
     const maxFindings = 50, maxScope = 500;
@@ -356,7 +303,7 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
       status: result.status, startedAt: result.startedAt, finishedAt: result.finishedAt,
       findings: result.findings, evidence: result.evidence.slice(0, 20),
       missing: result.missing.slice(0, 20), errors: result.errors,
-      data: { moduleScope: scope, scanScope: scanData?.scanScope ?? 'project', ...(scanData?.excluded ? { excluded: scanData.excluded } : {}),
+      data: { moduleScope: scanData?.moduleScope, scanScope: scanData?.scanScope ?? 'project', ...(scanData?.excluded ? { excluded: scanData.excluded } : {}),
         ...(scanData?.incremental ? { incremental: scanData.incremental } : {}),
         ...(scanData?.batches ? { batches: scanData.batches } : {}) },
       ...(result.specHash ? { specHash: result.specHash } : {}),

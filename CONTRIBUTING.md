@@ -20,7 +20,7 @@ pnpm test:all
 
 - `pnpm check`：类型检查、依赖边界、仓库链接和敏感信息扫描。
 - `pnpm test`：默认基础回归。
-- `pnpm test:all`：无需 DevEco、设备或构建产物的纯 Node 验证集合。
+- `pnpm test:all`：完整 Node/ETS 验证集合，不需要启动 IDE 或设备；部分入口需要实际 SDK。无 SDK 时执行 `pnpm run test:all --portable`，按输出记录跳过项。
 - `pnpm test:host`、`pnpm test:host-stream`、`pnpm test:device` 和 `pnpm test:live` 需要额外环境，不属于默认 CI 范围。
 
 设备、宿主和真实模型验证必须绑定当前源码或发行包身份；不能把历史截图、旧包证据或构造数据写成当前通过。
@@ -33,6 +33,8 @@ pnpm test:all
 4. 新增规则时附正例、反例、适用版本和证据不足场景。
 5. 修改 UI 时说明受影响的宽度、字号、主题和验证方式；编译通过不等于 UI 通过。
 6. 不删除测试、不放宽断言、不关闭检查来制造通过。
+
+规则复现最少记录：规则 ID、合成的正例和反例、预期与实际的文件及行列、产品与 SDK API、扫描范围、命令及退出码。环境不齐时保留缺证结果；新增告警和位置准确率分别验收。
 
 ## 提交签名
 

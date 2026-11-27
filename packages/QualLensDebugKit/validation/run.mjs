@@ -19,7 +19,7 @@ try {
   const entry = process.argv[2] ?? 'regression.mjs';
   if (!['appgallery.mjs', 'governance.mjs', 'deep.mjs', 'regression.mjs', 'repository.mjs', 'repair.mjs', 'evaluate.mjs', 'knowledge.mjs', 'knowledge-issues.mjs', 'knowledge-source.mjs',
     'contracts.mjs', 'providers.mjs', 'diagnosis.mjs', 'model-stream.mjs', 'evidence.mjs', 'config.mjs', 'bridge.mjs', 'agent-runtime.mjs', 'toolchain.mjs', 'quickfix.mjs', 'api20.mjs', 'release-evidence.mjs', 'protocol-2.0.mjs', 'live-providers.mjs',
-    'acceptance/acceptance.mjs', 'module-scope.mjs', 'design.mjs', 'ui-design.mjs', 'assets.mjs', 'visual-golden.mjs', 'live-product.mjs',
+    'acceptance/acceptance.mjs', 'development-baseline.mjs', 'module-scope.mjs', 'design.mjs', 'ui-design.mjs', 'assets.mjs', 'visual-golden.mjs', 'live-product.mjs',
     'environment.mjs', 'heavy.mjs', 'runtime-install.mjs', 'distribution.mjs', 'cli.mjs', 'dsh-plugin.mjs', 'memory.mjs', 'evolution.mjs', 'knowledge-search.mjs', 'boundaries.mjs', 'docs.mjs', 'rules.mjs', 'panel.mjs', 'configuration.mjs', 'mock-rules.mjs', 'structured.mjs', 'skills.mjs', 'ai-eval.mjs', 'test-run.mjs', 'acceptance-status.mjs', 'real-projects.mjs', 'p1-quality.mjs', 'performance.mjs',
     'p2-scan.mjs', 'p2-fix.mjs', 'p2-eval.mjs', 'p2-timeline.mjs', 'p5-independent.mjs', 'baseline.mjs', 'trend.mjs'].includes(entry)) throw Error('VALIDATION_ENTRY');
   const output = path.join(temp, 'run.mjs');
@@ -27,10 +27,33 @@ try {
     bundle: true, platform: 'node', format: 'esm', target: 'node22',
     loader: { '.ets': 'ts' }, resolveExtensions: ['.ts', '.ets', '.mjs', '.js', '.json'],
     banner: { js: 'import { createRequire as __require } from "node:module"; const require = __require(import.meta.url);' } });
-  const result = spawnSync(process.execPath, [output, ...process.argv.slice(3)], { stdio: 'inherit',
-    cwd: path.resolve(import.meta.dirname, '../../..'),
-    timeout: process.argv.includes('--live-toolchain') || process.argv.includes('--live-build') || process.argv.includes('--live-install') ||
-      process.argv.includes('--live-deepseek') ? 600000 : 120000 });
-  if (result.error) throw result.error;
-  process.exitCode = result.status ?? 1;
+  const cwd = path.resolve(import.meta.dirname, '../../..');
+  const args = process.argv.slice(3);
+  if (entry === 'cli.mjs' && args.length === 0) {
+    // CLI scenarios start fresh real child processes; apply the same deadline to each case,
+    // rather than charging 28 independent scenarios against one process deadline.
+    const list = spawnSync(process.execPath, [output, '--list-cases'], { cwd, encoding: 'utf8', timeout: 10000 });
+    if (list.error || list.status !== 0) throw list.error ?? Error(`CLI case discovery failed: ${list.stderr}`);
+    const cases = JSON.parse(list.stdout);
+    if (!Array.isArray(cases) || !cases.length || cases.some(name => typeof name !== 'string' || !name))
+      throw Error('CLI case discovery returned an invalid list');
+    const failures = [];
+    for (const name of cases) {
+      const result = spawnSync(process.execPath, [output, '--case', name], { cwd, stdio: 'inherit', timeout: 120000 });
+      if (result.error || result.status !== 0) {
+        failures.push(name);
+        console.error(`CLI case failed: ${name} (${result.error?.code ?? result.status ?? result.signal})`);
+      }
+    }
+    console.log(`CLI validation: ${cases.length - failures.length}/${cases.length} passed`);
+    process.exitCode = failures.length ? 1 : 0;
+  } else {
+    // The visual matrix launches a separate renderer for each device, theme and page.
+    const longRunning = entry === 'visual-golden.mjs' ||
+      args.some(arg => ['--live-toolchain', '--live-build', '--live-install', '--live-deepseek', '--live-project'].includes(arg));
+    const result = spawnSync(process.execPath, [output, ...args], { stdio: 'inherit', cwd,
+      timeout: longRunning ? 600000 : 120000 });
+    if (result.error) throw result.error;
+    process.exitCode = result.status ?? 1;
+  }
 } finally { await fs.rm(temp, { recursive: true, force: true }); }

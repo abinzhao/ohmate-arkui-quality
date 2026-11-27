@@ -1,11 +1,13 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { QualityRun, TaskReport } from '@quallens/contracts';
-import type { DesignReviewData, DesignDevice } from '@quallens/core';
+import type { DesignReviewData, DesignDevice, NativeComponentInput, NativeComponentTemplate } from '@quallens/core';
 import type { CliHost } from './host.js';
-import type { Command } from './arguments.js';
-import { appGalleryPath, assessUiDesignBrief, copyManagedArtifact, uiDesign, validateUiDesignOptions } from '@quallens/core';
-import { outcome, readInput, type CliIO, type CliResult } from './io.js';
+import { required, type Command } from './arguments.js';
+import { appGalleryPath, assessUiDesignBrief, copyManagedArtifact, previewNativeComponent, stageNativeComponent,
+  uiDesign, validateUiDesignOptions } from '@quallens/core';
+import { approvalRequest, confirm } from './approval.js';
+import { outcome, readInput, type CliIO, type CliResult, type TerminalControls } from './io.js';
 
 function list(value: unknown, limit: number): string[] {
   if (value === undefined) return [];
@@ -58,11 +60,13 @@ async function designGenerate(command: Command, host: CliHost, io: CliIO): Promi
     document: payload.document as never,
     options: payload.options as never,
     ...(typeof payload.parentDesignId === 'string' ? { parentDesignId: payload.parentDesignId } : {}),
+    targetPageId: payload.targetPageId as string | undefined,
     signal: io.signal,
   });
   return outcome({
     designId: result.designId, version: result.version,
     ...(result.parentDesignId ? { parentDesignId: result.parentDesignId } : {}),
+    ...(result.previousPreview ? { previousPreview: result.previousPreview } : {}),
     title: result.title, summary: result.summary, options: result.options, assumptions: result.assumptions,
     compliance: result.compliance,
     pages: result.pages.map(page => ({ id: page.id, title: page.title, pageType: page.pageType,
@@ -80,9 +84,28 @@ async function designBrief(command: Command, io: CliIO): Promise<CliResult> {
     assessment.complete ? 'OK' : 'INCOMPLETE', assessment.complete ? [] : assessment.missing.map(item => `缺少${item}`));
 }
 
-export async function designCommand(command: Command, host: CliHost, io: CliIO): Promise<CliResult> {
+async function designComponent(command: Command, host: CliHost, io: CliIO, terminal: TerminalControls): Promise<CliResult> {
+  const input: NativeComponentInput = { projectRoot: host.root, signal: io.signal,
+    name: required(command, 'name'), template: required(command, 'template') as NativeComponentTemplate };
+  for (const flag of ['product', 'contract', 'page', 'component'] as const) {
+    const value = command.options[flag];
+    if (typeof value === 'string') input[flag] = value;
+  }
+  const preview = await previewNativeComponent(input);
+  if (command.options.apply !== true) return outcome({ ...preview, compileStatus: 'unverified' });
+  if (preview.previewHash !== required(command, 'preview-hash')) throw Error('COMPONENT_PREVIEW_STALE: 请先重新预览');
+  if (!terminal.interactive)
+    return outcome({ ...preview, compileStatus: 'unverified' }, 'requiresApproval', 'REQUIRES_APPROVAL', ['需要在真实 TTY 中确认，尚未写入']);
+  await confirm(terminal, approvalRequest(host.root, ['.quallens/artifacts/native-component/'],
+    'design.component.stage', `暂存 ${preview.name}.ets 和示例，供编译验证`, { previewHash: preview.previewHash }));
+  const { status: compileStatus, ...staged } = await stageNativeComponent(input, preview.previewHash);
+  return outcome({ ...staged, compileStatus });
+}
+
+export async function designCommand(command: Command, host: CliHost, io: CliIO, terminal: TerminalControls): Promise<CliResult> {
   if (command.name === 'design generate') return designGenerate(command, host, io);
   if (command.name === 'design brief') return designBrief(command, io);
+  if (command.name === 'design component') return designComponent(command, host, io, terminal);
   const o = command.options;
   const devices = list(o.devices, 6) as DesignDevice[];
   const args: Record<string, unknown> = {};
@@ -92,6 +115,7 @@ export async function designCommand(command: Command, host: CliHost, io: CliIO):
   if (o.pages !== undefined) args.pages = list(o.pages, 64);
   if (o.evidence !== undefined) args.evidence = String(o.evidence);
   if (o.contract !== undefined) args.contract = String(o.contract);
+  if (o.previous !== undefined) args.previous = String(o.previous);
   if (o.baseline) args.baseline = true;
   const run = await host.analysis.execute('design-review', { ...args, projectRoot: host.root }, io.signal) as QualityRun;
   const data = run.data as DesignReviewData;
@@ -114,7 +138,8 @@ export async function designCommand(command: Command, host: CliHost, io: CliIO):
       recommendations: data.audit.recommendations.slice(0, 12), coverage: data.audit.coverage,
       verification: data.audit.verification,
       ...(data.audit.contract ? { contract: data.audit.contract } : {}),
-      ...(data.audit.baseline ? { baseline: data.audit.baseline } : {}) },
+      ...(data.audit.baseline ? { baseline: data.audit.baseline } : {}),
+      ...(data.audit.comparison ? { comparison: data.audit.comparison } : {}) },
     theme: data.theme, artifactsRoot: data.artifactsRoot, artifacts: data.artifacts,
     ...(compactReport ? { report: compactReport } : {}) };
   return outcome(compact, status, status === 'completed' ? 'OK' : 'INCOMPLETE', run.missing);

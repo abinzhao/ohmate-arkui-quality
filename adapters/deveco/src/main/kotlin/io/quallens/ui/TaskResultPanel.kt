@@ -22,8 +22,10 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
                       private val eligible: (JsonObject) -> Boolean = { false },
                       private val openModelSettings: () -> Unit = {},
                       private val previewDesign: (JsonObject) -> Unit = {},
-                      private val continueDesign: (String) -> Unit = {},
-                      private val exportDesign: (JsonObject) -> Unit = {}) : JPanel(BorderLayout(0, 8)) {
+                      private val continueDesign: (String, String, String) -> Unit = { _, _, _ -> },
+                      private val exportDesign: (JsonObject) -> Unit = {},
+                      openNativeComponent: (JsonObject, String, List<String>) -> Unit = { _, _, _ -> },
+                      reviewDesignContract: (JsonObject) -> Unit = {}) : JPanel(BorderLayout(0, 8)) {
     private val approval = ApprovalPanel(decide)
     private val evidenceBrowser = EvidencePanel(referenceEvidence)
     private var canReferenceEvidence = false
@@ -116,7 +118,8 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     private var reading = "report"
     private var changing = false
     private var pendingText: String? = null
-    private val conversation = ConversationPanel(retry, openModelSettings, previewDesign, continueDesign, exportDesign)
+    private val conversation = ConversationPanel(retry, openModelSettings, previewDesign, continueDesign, exportDesign,
+        openNativeComponent, reviewDesignContract)
     private var conversationTask: io.quallens.service.QualityTask? = null
     private val meta = WorkbenchStyles.label("", -3).apply {
         name = "quallens.task-meta"; foreground = WorkbenchStyles.tertiary; horizontalAlignment = SwingConstants.RIGHT

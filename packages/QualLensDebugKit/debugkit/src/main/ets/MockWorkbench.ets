@@ -120,19 +120,22 @@ export struct MockWorkbench {
   }
   @Builder
   private methodChoices() {
-    Row({ space: 4 }) {
+    Flex({ wrap: FlexWrap.Wrap }) {
       ForEach(['ANY', 'GET', 'POST', 'PUT', 'PATCH', 'DELETE'], (method: string) => {
-        Text(method).fontSize(10).padding({ left: 8, right: 8, top: 4, bottom: 4 }).borderRadius(6)
+        Button(method).fontSize(12).constraintSize({ minWidth: 44, minHeight: 44 })
+          .padding({ left: 8, right: 8 }).borderRadius(8).margin({ right: 4, bottom: 4 })
           .fontColor((this.model.mockRuleMethod || 'ANY') === method ? Color.White : $r('sys.color.font_primary'))
           .backgroundColor((this.model.mockRuleMethod || 'ANY') === method ? $r('sys.color.background_emphasize') :
             $r('sys.color.comp_background_tertiary'))
           .onClick(() => { this.model.mockRuleMethod = method === 'ANY' ? '' : method; })
+          .accessibilitySelected((this.model.mockRuleMethod || 'ANY') === method)
       }, (method: string) => method)
     }.width('100%')
   }
   @Builder
   private editorSheet() {
-    Scroll() {
+    Column({ space: 8 }) {
+      Scroll() {
       Column({ space: 10 }) {
         Text(this.model.mockRuleId ? '编辑模拟规则' : '新建模拟规则').fontSize(16)
           .fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_primary')).width('100%')
@@ -175,6 +178,8 @@ export struct MockWorkbench {
           Toggle({ type: ToggleType.Switch, isOn: this.model.mockRuleEnabled }).width(44).height(28)
             .onChange((value: boolean) => { this.model.mockRuleEnabled = value; })
         }.width('100%')
+      }.padding(16).width('100%')
+      }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Auto)
         Flex({ wrap: FlexWrap.Wrap }) {
           Button({ type: ButtonType.Normal }) {
             Text('保存').fontSize(12).fontColor(Color.White)
@@ -193,9 +198,8 @@ export struct MockWorkbench {
           }.constraintSize({ minHeight: 44 }).padding({ left: 14, right: 14 }).borderRadius(8)
             .backgroundColor($r('sys.color.comp_background_tertiary'))
             .onClick(() => this.model.closeMockRule()).margin({ right: 6, bottom: 6 })
-        }.width('100%')
-      }.padding(16).width('100%')
-    }.width('100%').height('100%').align(Alignment.TopStart).scrollBar(BarState.Auto)
+        }.width('100%').padding({ left: 16, right: 16, bottom: 12 })
+    }.width('100%').height('100%')
   }
   build() {
     Column({ space: 8 }) {

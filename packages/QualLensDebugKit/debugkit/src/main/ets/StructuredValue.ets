@@ -72,10 +72,11 @@ export struct StructuredValue {
   }
   @Builder
   private segment(label: string, value: string) {
-    Text(label).fontSize(11).textAlign(TextAlign.Center).layoutWeight(1).height(36).borderRadius(6)
+    Text(label).fontSize(12).textAlign(TextAlign.Center).layoutWeight(1)
+      .constraintSize({ minHeight: 44 }).borderRadius(8)
       .fontColor(this.mode === value ? Color.White : $r('sys.color.font_primary'))
       .backgroundColor(this.mode === value ? $r('sys.color.background_emphasize') : Color.Transparent)
-      .onClick(() => { this.mode = value; }).accessibilityText(label)
+      .onClick(() => { this.mode = value; }).accessibilityText(label).accessibilitySelected(this.mode === value)
   }
   @Builder
   private treeRow(node: JsonNode) {
@@ -94,9 +95,10 @@ export struct StructuredValue {
         Span(node.preview).fontColor(this.valueColor(node.kind))
       }.fontFamily('monospace').fontSize(11).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         .layoutWeight(1).textAlign(TextAlign.Start)
-      Text('⋯').fontSize(14).fontColor($r('sys.color.font_tertiary')).padding({ left: 6, right: 4 })
+      Text('⋯').fontSize(14).fontColor($r('sys.color.font_secondary')).width(44).height(44)
+        .textAlign(TextAlign.Center)
         .bindMenu(this.rowMenu(node)).accessibilityText('复制或展开')
-    }.width('100%').height(24).padding({ left: 6, right: 4 })
+    }.width('100%').constraintSize({ minHeight: 44 }).padding({ left: 6, right: 4 })
       .onClick(() => this.toggle(node))
       .accessibilityText(node.key + ' ' + node.kind + ' ' + node.preview)
   }
@@ -108,14 +110,14 @@ export struct StructuredValue {
         .backgroundColor($r('sys.color.comp_background_tertiary')).borderRadius(8)
         .onChange((value: string) => { this.query = value; this.refreshRows(); })
         .accessibilityText('搜索 JSON')
-      Text('展开2层').fontSize(11).fontColor($r('sys.color.font_emphasize')).onClick(() => this.expandDepth())
-      Text('折叠').fontSize(11).fontColor($r('sys.color.font_emphasize')).onClick(() => this.collapseAll())
+      Button('展开2层').constraintSize({ minHeight: 44 }).onClick(() => this.expandDepth())
+      Button('折叠').constraintSize({ minWidth: 44, minHeight: 44 }).onClick(() => this.collapseAll())
     }.width('100%')
     List({ space: 0 }) {
       ForEach(this.rows, (node: JsonNode) => {
         ListItem() { this.treeRow(node) }
       }, (node: JsonNode) => node.path)
-    }.width('100%').height(Math.min(this.maxHeight, Math.max(120, this.rows.length * 24 + 8)))
+    }.width('100%').height(Math.min(this.maxHeight, Math.max(120, this.rows.length * 44 + 8)))
       .scrollBar(BarState.Auto)
       .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
     Row({ space: 6 }) {

@@ -139,6 +139,11 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     private val generalAuto = WorkbenchSwitch(text("保存文件时自动检查", "Check on save"), "quallens.settings-general-auto")
     private val generalNotify = WorkbenchSwitch(text("检查完成后提醒", "Notify when finished"), "quallens.settings-general-notify")
     private val generalAi = WorkbenchSwitch(text("使用 AI 解释与复核", "Use AI for explanations"), "quallens.settings-general-ai")
+    private val generalAiRow = SettingsRow(text("使用 AI 解释与复核", "Use AI for explanations"),
+        generalAiDescription(false), generalAi).apply { name = "quallens.settings-general-ai-status" }
+    private fun generalAiDescription(enabled: Boolean) = if (enabled)
+        text("已启用；上架审核仍需在任务中单独勾选。", "Enabled; AppGallery review still requires a per-run choice.")
+    else text("未启用；上架审核仍需在任务中单独勾选。", "Disabled; AppGallery review still requires a per-run choice.")
     private val generalScope = WorkbenchKit.segment(
         listOf("file" to text("当前文件", "Current file"), "project" to text("当前产品", "Current product"),
             "changed" to text("本次修改", "Recent changes")),
@@ -303,9 +308,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
 
             page.add(SettingsSection(text("AI 与模型", "AI & model"), "")); gap(page)
             page.add(fullWidth(SettingsCard().apply {
-                addRow(SettingsRow(text("使用 AI 解释与复核", "Use AI for explanations"),
-                    text("默认关闭；上架审核仍需在任务中单独勾选。", "Off by default; AppGallery review still requires a per-run choice."),
-                    generalAi))
+                addRow(generalAiRow)
                 addRow(SettingsRow(text("当前模型", "Current model"), "",
                     WorkbenchKit.vertical(generalModel, WorkbenchKit.smallGhost(text("管理", "Manage"), "settings",
                         "quallens.settings-general-models") { sections["models"]?.let { tabs.selectedIndex = it } })))
@@ -328,7 +331,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             })); gap(page)
 
             generalVersion.text = "QualLens " + (com.intellij.ide.plugins.PluginManagerCore.getPlugin(
-                com.intellij.openapi.extensions.PluginId.getId("io.quallens.arkui.quality"))?.version ?: "0.2.6")
+                com.intellij.openapi.extensions.PluginId.getId("io.quallens.arkui.quality"))?.version ?: "0.2.7")
             page.add(actions(
                 WorkbenchStyles.quiet(WorkbenchStyles.button(text("恢复默认设置", "Restore defaults"),
                     "quallens.settings-general-reset") {
@@ -375,6 +378,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                 onToggleUi("notifyOnDone", generalNotify.isSelected)
         }
         generalAi.addItemListener {
+            generalAiRow.updateDescription(generalAiDescription(generalAi.isSelected))
             if (!loading && it.stateChange == java.awt.event.ItemEvent.ITEM_STATE_CHANGED)
                 onToggleUi("aiAssist", generalAi.isSelected)
         }
@@ -983,7 +987,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                 text("可新增本地或远端模型，之后在输入区切换。",
                     "Add a local or remote model, then switch in the composer.")))
         }
-        options.models.forEach { item ->
+        options.models.sortedBy { it.id != options.activeModelId }.forEach { item ->
             val active = item.id == options.activeModelId
             val provider = when (QualLensPreferences.providerType(item.endpoint, item.type)) {
                 "deepseek" -> text("DeepSeek 官方", "DeepSeek official")
@@ -1001,9 +1005,13 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                     change { models.removeIf { it.id == item.id }; if (activeModelId == item.id) activeModelId = "" }
                 }.apply { foreground = WorkbenchStyles.danger })
             }
-            val description = listOf(provider, ModelDisplay.secondary(item).orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
+            val description = listOf(provider, item.model.takeIf { it != ModelDisplay.primary(item) }.orEmpty(),
+                ModelDisplay.secondary(item).orEmpty()).filter { it.isNotBlank() }.distinct().joinToString(" · ")
             modelCards.addRow(SettingsRow(ModelDisplay.primary(item), description, actions).apply {
                 name = "quallens.settings-model-card-${item.id}"
+                accessibleContext.accessibleName = if (active)
+                    text("${ModelDisplay.primary(item)} · 当前模型", "${ModelDisplay.primary(item)} · Active model")
+                    else ModelDisplay.primary(item)
             })
         }
         modelCards.revalidate(); modelCards.repaint()
@@ -1098,14 +1106,16 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         field(form, text("API 地址", "API address"), endpoint)
         providerChoice.addActionListener {
             val next = providerChoice.selectedItem as ModelPreset
-            if (next.id == "custom") {
-                endpoint.text = ""; model.text = ""; modelName.text = ""
-            } else {
+            if (next.id != "custom") {
+                if (endpoint.text.trim() != next.endpoint) {
+                    authSource.selectedIndex = 0
+                    credentialName.text = ""
+                }
                 endpoint.text = next.endpoint
                 if (next.name.isNotEmpty()) modelName.text = next.name
                 model.text = next.model
+                protocol.selectedItem = QualLensPreferences.providerType(next.endpoint, next.protocol)
             }
-            protocol.selectedItem = QualLensPreferences.providerType(next.endpoint, next.protocol)
             custom = next.id == "custom"
             describeProvider()
         }
@@ -1148,7 +1158,15 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         }))
         var expanded = false
         val expand = WorkbenchStyles.quiet(WorkbenchStyles.button(text("高级设置", "Advanced settings"),
-            "quallens.settings-model-expand") { expanded = !expanded; advanced.isVisible = expanded; form.revalidate() })
+            "quallens.settings-model-expand") { })
+        expand.addActionListener {
+            expanded = !expanded
+            advanced.isVisible = expanded
+            expand.text = if (expanded) text("收起高级设置", "Hide advanced settings") else text("高级设置", "Advanced settings")
+            expand.toolTipText = expand.text
+            expand.accessibleContext.accessibleName = expand.text
+            form.revalidate(); form.repaint()
+        }
         advanced.isVisible = false
         modelEntry.add(expand); modelEntry.add(fullWidth(advanced))
         form.add(fullWidth(WorkbenchSurface(12).apply {
@@ -1179,13 +1197,27 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             }
         }
         var probeRevision = 0L
-        form.add(actions(WorkbenchStyles.button(text("测试连接", "Test connection"), "quallens.settings-model-probe") {
+        fun invalidateProbe() { probeRevision++; probeStatus.text = "" }
+        val probeEditors = listOf(endpoint, model, credentialName, contextTokens, output)
+        val probeListener = object : DocumentListener {
+            override fun insertUpdate(e: DocumentEvent) = invalidateProbe()
+            override fun removeUpdate(e: DocumentEvent) = invalidateProbe()
+            override fun changedUpdate(e: DocumentEvent) = invalidateProbe()
+        }
+        probeEditors.forEach { it.document.addDocumentListener(probeListener) }
+        listOf(protocol, authSource, toolsChoice, reasoningChoice).forEach { it.addActionListener { invalidateProbe() } }
+        val probeButton = WorkbenchStyles.button(text("测试连接", "Test connection"), "quallens.settings-model-probe") { }
+        probeButton.addActionListener {
             val selected = runCatching { dialogModel() }
             val revision = ++probeRevision
             if (selected.isFailure) { probeStatus.text = selected.exceptionOrNull()?.message } else {
+                probeButton.isEnabled = false
                 probeStatus.text = text("正在测试连接…", "Testing connection…")
-                probe(AgentConfigCodec.provider(selected.getOrThrow())).whenComplete { result, failure ->
+                val request = runCatching { probe(AgentConfigCodec.provider(selected.getOrThrow())) }
+                    .getOrElse { java.util.concurrent.CompletableFuture.failedFuture(it) }
+                request.whenComplete { result, failure ->
                     SwingUtilities.invokeLater {
+                        probeButton.isEnabled = true
                         if (revision != probeRevision || !dialogOpen) return@invokeLater
                         probeStatus.text = if (failure != null)
                             text("连接测试失败：${failure.message ?: "未知错误"}", "Connection test failed: ${failure.message ?: "unknown"}")
@@ -1197,19 +1229,24 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                     }
                 }
             }
-        }))
+        }
+        form.add(actions(probeButton))
         form.add(probeStatus)
         form.add(activeModel); gap(form)
         form.add(WorkbenchStyles.note(text("选用远端模型后，脱敏上下文会发送至所选 HTTPS 服务。认证引用与能力参数随模型保存；密钥不保存在工程中。\nAnthropic 当前支持文本和工具调用，不支持签名推理续接。",
             "Selecting a remote model sends redacted context to the chosen HTTPS service. Credential references and capabilities are saved with the model; keys are not stored in the project.\nAnthropic supports text and tool calls; signed thinking replay is unavailable.")))
-        showEditor("model", when {
-            id != null -> text("编辑模型", "Edit model")
-            focusUrl -> text("按 URL 添加模型", "Add model by URL")
-            else -> text("添加模型", "Add model")
-        }, form, if (focusUrl) endpoint else if (id == null && !custom) providerChoice else modelName) {
-            state.proposeModel(dialogModel(), activeModel.isSelected)
+        try {
+            showEditor("model", when {
+                id != null -> text("编辑模型", "Edit model")
+                focusUrl -> text("按 URL 添加模型", "Add model by URL")
+                else -> text("添加模型", "Add model")
+            }, form, if (focusUrl) endpoint else if (id == null && !custom) providerChoice else modelName) {
+                state.proposeModel(dialogModel(), activeModel.isSelected)
+            }
+        } finally {
+            probeRevision++
+            probeEditors.forEach { it.document.removeDocumentListener(probeListener) }
         }
-        probeRevision++
         val edited = state.snapshot().models.firstOrNull { next ->
             if (id == null) options.models.none { it.id == next.id } else next.id == id
         }

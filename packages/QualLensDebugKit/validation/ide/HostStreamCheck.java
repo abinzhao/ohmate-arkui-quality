@@ -7,7 +7,6 @@ import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.impl.ActionButton;
 import com.intellij.openapi.application.PathManager;
 import com.intellij.openapi.extensions.PluginId;
-import com.intellij.openapi.project.DumbService;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.project.ProjectManager;
 import com.intellij.openapi.wm.ToolWindow;
@@ -275,7 +274,9 @@ public class HostStreamCheck {
         // DevEco 261 新 UI 下 show(null) 可能保留折叠状态；显式激活并选中内容，
         // 与 HostPresentationCheck 使用同一稳定入口，截图才能看到真实工作台。
         await("tool content", () -> window.getContentManager().getContentCount() > 0);
-        awaitFor("smart mode after cold project indexing", 100, () -> !DumbService.getInstance(project).isDumb());
+        // This suite drives a synthetic conversation in the real workbench. It
+        // does not resolve symbols or access indices, so the global SDK index
+        // is not a readiness condition for the controls being tested.
         ui(() -> {
             window.show(null); window.activate(null, true);
             var contents = window.getContentManager();

@@ -34,5 +34,6 @@ const report = { schemaVersion:'quallens.performance-phases/1', generatedAt:new 
   files: files.length, sourceHash: stableHash(files.map(f=>[f.file,f.contentHash])), readMs, iterations, runs,
   p50Ms:percentile(times,.5), p95Ms:percentile(times,.95), maxRssMb:Math.max(...runs.map(r=>r.rssMb)),
   phaseP50: Object.fromEntries(Object.keys(runs[0].phases).map(key=>[key,percentile(runs.map(r=>r.phases[key]),.5)])),
-  status:'passed', boundary:'Actual registered largefixture source files, explicitly selected rather than product scan that excludes fixtures. Source read time and in-process cold/warm scan phases are separate. Incomplete/truncation is retained; this is not real-user or 2-hour IDE acceptance.' };
+  status:runs.some(run=>run.status==='incomplete')?'incomplete':'passed',
+  boundary:'Actual registered largefixture source files, explicitly selected rather than product scan that excludes fixtures. Source read time and in-process cold/warm scan phases are separate. Incomplete/truncation is retained; this is not real-user or 2-hour IDE acceptance.' };
 await fs.mkdir(path.dirname(output),{recursive:true});await fs.writeFile(output,JSON.stringify(report,null,2)+'\n');

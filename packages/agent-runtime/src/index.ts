@@ -24,6 +24,9 @@ export { applyCaptureGuards, readViewmode, resetAppState, setViewmode, pressBack
 export { prepareVerifyTool } from './tools/verify.js';
 export { settleLayout, layoutSignature, waitForSelector } from './tools/device-wait.js';
 export * from './tools/application.js';
+export { runProjectScan } from './tools/project-scan.js';
+export { SourceReader } from './tools/source.js';
+export { developmentHashes, markDevelopmentExposure } from './evolution/exposure.js';
 export * from './workbench.js';
 export * from './memory/metadata.js';
 export * from './memory/default-rules.js';

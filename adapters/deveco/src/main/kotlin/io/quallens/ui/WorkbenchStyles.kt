@@ -370,6 +370,10 @@ open class WorkbenchScrollPanel : JPanel(), Scrollable {
 
 /** 富文本按当前容器宽度计算自然高度，使结果卡片与主滚动区共享滚动。 */
 open class WorkbenchHtmlPane : JEditorPane("text/html", "") {
+    private data class MeasureKey(val width: Int, val font: java.awt.Font?, val insets: Insets)
+    private var measuredKey: MeasureKey? = null
+    private var measuredSize: Dimension? = null
+    private var measuring = false
     init {
         // Swing不支持pre-wrap；允许文本视图按实际视口断行，长签名仍完整可读。
         editorKit = object : javax.swing.text.html.HTMLEditorKit() {
@@ -389,15 +393,32 @@ open class WorkbenchHtmlPane : JEditorPane("text/html", "") {
         }
         isEditable = false; background = WorkbenchStyles.card
         putClientProperty(HONOR_DISPLAY_PROPERTIES, true); putClientProperty(W3C_LENGTH_UNITS, true)
+        addPropertyChangeListener("document") { measuredKey = null }
+        addPropertyChangeListener("UI") { measuredKey = null }
     }
+    override fun setText(value: String?) {
+        measuredKey = null
+        super.setText(value)
+        measuredKey = null
+    }
+    override fun getMinimumSize() = Dimension(0, 0)
     override fun getScrollableTracksViewportWidth() = true
     override fun getPreferredSize(): Dimension {
         // 列表渲染器由调用方 setSize 指定宽度；其余按视口当前宽度测量。
         val available = (if (parent is CellRendererPane) null else WorkbenchStyles.viewportSpan(parent))
             ?: parent?.width?.takeIf { it > 0 } ?: width.takeIf { it > 0 } ?: JBUI.scale(300)
+        val padding = insets
+        val key = MeasureKey(available, font, padding)
+        if (key == measuredKey || measuring) return measuredSize?.let(::Dimension) ?: Dimension(available, JBUI.scale(24))
         val root = (ui as? javax.swing.plaf.TextUI)?.getRootView(this) ?: return super.getPreferredSize()
-        root.setSize((available - insets.left - insets.right).coerceAtLeast(40).toFloat(), Float.MAX_VALUE)
-        return Dimension(available, kotlin.math.ceil(root.getPreferredSpan(javax.swing.text.View.Y_AXIS).toDouble()).toInt() +
-            insets.top + insets.bottom)
+        measuring = true
+        try {
+            root.setSize((available - padding.left - padding.right).coerceAtLeast(40).toFloat(), Float.MAX_VALUE)
+            val result = Dimension(available, kotlin.math.ceil(root.getPreferredSpan(javax.swing.text.View.Y_AXIS).toDouble()).toInt() +
+                padding.top + padding.bottom)
+            measuredSize = result
+            measuredKey = key
+            return Dimension(result)
+        } finally { measuring = false }
     }
 }

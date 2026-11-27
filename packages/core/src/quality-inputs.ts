@@ -80,7 +80,9 @@ export class QualityReader {
     this.missing.push(`${relative || '.'}: ${reason}`);
     this.missingEn.push(`${relative || '.'}: ${reasonEn}`);
   }
-  async init(): Promise<boolean> {
+  async init(rootFailure = {
+    zh: '工程根无效或为符号链接', en: 'Root is unavailable or is a symbolic link'
+  }): Promise<boolean> {
     checkCancelled(this.signal);
     try {
       const stat = await fs.lstat(this.root);
@@ -88,7 +90,7 @@ export class QualityReader {
       this.actualRoot = await fs.realpath(this.root);
       return true;
     } catch {
-      this.missingInput('.', '工程根无效或为符号链接', 'Root is unavailable or is a symbolic link');
+      this.missingInput('.', rootFailure.zh, rootFailure.en);
       return false;
     }
   }

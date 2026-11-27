@@ -1,12 +1,13 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import JSON5 from 'json5';
 import { CORE_VERSION, SCHEMA_VERSION, contentHash, stableHash, type QualityRun, type TextSnapshot } from '@quallens/contracts';
 import { discoverParser, type AstNode } from './parser.js';
 import { escapeHtml } from './reports.js';
 import { highlightArkTs } from './syntax.js';
 import { withinRoot } from './context.js';
+import { docsSiteBrowser } from './docs-site-browser.js';
 
 export interface PublicParameter {
   name: string; type: string; optional: boolean; defaultValue?: string;
@@ -91,7 +92,9 @@ const DOCS_LABELS = {
     totalPages: '全部页面', cardsCount: '服务卡片',
     rootNode: '工程根', noDependencies: '未读取到模块或依赖声明', cardAbility: 'Ability',
     graphNodes: '节点', graphEdges: '关系', generatedFrom: '生成输入', versionTag: '版本', backToList: '返回列表', healthy: '正常', lockOwner: '锁文件',
-    cardUpdateOn: '自动更新', cardUpdateOff: '手动更新', cardUpdateEvery: '更新周期'
+    cardUpdateOn: '自动更新', cardUpdateOff: '手动更新', cardUpdateEvery: '更新周期',
+    search: '搜索名称、别名、参数或事件', allModules: '全部模块', allStatuses: '全部状态', clearFilters: '清除筛选',
+    noMatches: '没有匹配项', alias: '别名', copy: '复制示例', copied: '已复制', copyManual: '已选中示例，可手动复制'
   },
   en: {
     title: 'Component and Utility Docs', markdownTitle: 'Public Component and Utility Contracts',
@@ -128,7 +131,9 @@ const DOCS_LABELS = {
     totalPages: 'All pages', cardsCount: 'Service cards',
     rootNode: 'Project root', noDependencies: 'No module or dependency declarations were read', cardAbility: 'Ability',
     graphNodes: 'Nodes', graphEdges: 'Edges', generatedFrom: 'Generated from', versionTag: 'Since', backToList: 'Back to list', healthy: 'OK', lockOwner: 'Lockfile',
-    cardUpdateOn: 'Auto update', cardUpdateOff: 'Manual update', cardUpdateEvery: 'Update every'
+    cardUpdateOn: 'Auto update', cardUpdateOff: 'Manual update', cardUpdateEvery: 'Update every',
+    search: 'Search names, aliases, parameters or events', allModules: 'All modules', allStatuses: 'All statuses', clearFilters: 'Clear filters',
+    noMatches: 'No matches', alias: 'Alias', copy: 'Copy example', copied: 'Copied', copyManual: 'Example selected; copy it manually'
   }
 };
 
@@ -763,10 +768,16 @@ export function renderDocsSite(run: QualityRun): Record<string, string> {
     status === 'unsupported' ? 'muted' : 'warn';
   const badge = (text: string, tone = '') => `<span class="badge${tone ? ' ' + tone : ''}">${esc(text)}</span>`;
   const statusLabel = (status?: ArkExample['status']) => labels.exampleStatuses[status ?? 'unsupported'];
+  const modulePaths = [...dependency.modules].sort((a, b) => b.path.length - a.path.length);
+  const moduleOf = (symbol: PublicSymbol) => modulePaths.find(module => symbol.file.startsWith(`${module.path}/`))?.name ?? '';
+  const aliasesOf = (symbol: PublicSymbol) =>
+    [...new Set([symbol.exportName, symbol.memberPath?.join('.')].filter((value): value is string => Boolean(value) && value !== symbol.name))];
+  const browserHash = createHash('sha256').update(docsSiteBrowser).digest('base64');
 
   const style = `:root{color-scheme:light dark;--bg:#fbfcfe;--panel:#fff;--surface:#f3f6fa;--surface2:#eef2f8;--text:#1b2230;--muted:#66738b;--line:#e3e8f1;--accent:#2a6ae8;--accent2:#7db0ff;--accent-soft:#eef4ff;--ok:#1f8a5b;--warn:#a87310;--danger:#c0392b;--code-bg:#0f1726;--code-text:#dce6f7}` +
     `*{box-sizing:border-box}html{scroll-padding-top:82px}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}` +
-    `a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}` +
+    `a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}[hidden]{display:none!important}` +
+    `.catalog-controls{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin-bottom:16px}.catalog-controls label{display:grid;gap:4px}.catalog-controls input,.catalog-controls select,.catalog-controls button,.copy-example button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 9px}.catalog-controls input{width:min(60vw,310px)}.copy-example{display:flex;gap:10px;align-items:center;margin-bottom:8px}` +
     `.top{position:sticky;top:0;z-index:30;background:rgba(251,252,254,.9);backdrop-filter:saturate(180%) blur(14px);border-bottom:1px solid var(--line)}` +
     `.top-inner{max-width:1200px;margin:auto;display:flex;align-items:center;gap:16px;padding:10px 24px;flex-wrap:wrap}` +
     `.brand{font-size:18px;font-weight:750;letter-spacing:-.5px;color:var(--text);text-decoration:none;display:flex;align-items:baseline;gap:8px}` +
@@ -825,9 +836,9 @@ export function renderDocsSite(run: QualityRun): Record<string, string> {
     `.pages-table td{border:0;padding:3px 0}.pages-table td[data-label]::before{content:attr(data-label) ' · ';color:var(--muted);font-size:12px}` +
     `.pages-table td:first-child{margin-bottom:4px}}`;
 
-  const head = (title: string) => `<!doctype html><html lang="${docsLocale(data.locale)}"><head><meta charset="utf-8">` +
+  const head = (title: string, interactive: boolean) => `<!doctype html><html lang="${docsLocale(data.locale)}"><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width,initial-scale=1">` +
-    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">` +
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'${interactive ? `; script-src 'sha256-${browserHash}'` : ''}">` +
     `<title>${esc(title)}</title><style>${style}</style></head>`;
   const nav = (prefix: string, active: string) => {
     const menu = (key: string, label: string, href: string, items: { name: string; href: string }[]) =>
@@ -845,24 +856,41 @@ export function renderDocsSite(run: QualityRun): Record<string, string> {
       `<a class="${active === 'dependencies' ? 'active' : ''}" href="${prefix}dependencies.html">${esc(labels.dependencies)}</a>` +
       `</nav></div></header>`;
   };
-  const shell = (title: string, prefix: string, active: string, body: string) => head(title) +
+  const shell = (title: string, prefix: string, active: string, body: string, interactive = false) => head(title, interactive) +
     `<body>${nav(prefix, active)}<main class="wrap">${body}</main>` +
     `<footer class="foot"><span>${esc(labels.generatedFrom)} <code>${esc(run.inputHash.slice(0, 16))}</code></span>` +
-    `<span>${esc(labels.sourceNote)}</span></footer></body></html>`;
+    `<span>${esc(labels.sourceNote)}</span></footer>${interactive ? `<script>${docsSiteBrowser}</script>` : ''}</body></html>`;
   const stat = (value: string | number, label: string) => `<div class="stat"><b>${esc(String(value))}</b><span>${esc(label)}</span></div>`;
   const hero = (eyebrow: string, title: string, text: string) =>
     `<div class="hero"><div><span class="eyebrow">${esc(eyebrow)}</span><h1>${esc(title)}</h1><p class="lead">${esc(text)}</p></div></div>`;
 
-  const symbolCard = (symbol: PublicSymbol) => {
+  const symbolCard = (symbol: PublicSymbol, searchable = false) => {
     const sample = sampleOf(symbol.id);
-    return `<a class="card" id="sym-${esc(symbol.id)}" href="${pageOf(symbol)}"><div class="title"><span class="name">${esc(symbol.name)}</span>` +
+    const fields = [
+      { label: labels.name, value: symbol.name }, ...aliasesOf(symbol).map(value => ({ label: labels.alias, value })),
+      ...symbol.parameters.map(parameter => ({ label: labels.roles[parameter.role], value: parameter.name })),
+      { label: labels.source, value: symbol.file }, { label: labels.contract, value: symbol.description.slice(0, 256) }
+    ];
+    const record = searchable ? ` data-docs-record="${esc(JSON.stringify({ module: moduleOf(symbol), status: sample?.status ?? 'unsupported', fields }))}"` : '';
+    return `<a class="card" id="sym-${esc(symbol.id)}" href="${pageOf(symbol)}"${record}><div class="title"><span class="name">${esc(symbol.name)}</span>` +
       `${badge(statusLabel(sample?.status), toneOf(sample?.status))}</div>` +
       `<p>${esc(symbol.description || labels.descriptionFallback)}</p>` +
-      `<div class="foot"><span class="mono">${esc(symbol.file)}</span></div></a>`;
+      `<div class="foot"><span class="mono">${esc(symbol.file)}</span></div>${searchable ? '<p data-docs-match hidden></p>' : ''}</a>`;
   };
-  const listBody = (eyebrow: string, title: string, intro: string, items: PublicSymbol[], empty: string) =>
-    hero(eyebrow, title, intro) + `<div class="chips"><span class="chip">${items.length} ${esc(labels.items)}</span></div>` +
-    (items.length ? `<div class="grid">${items.map(symbolCard).join('')}</div>` : `<div class="empty">${esc(empty)}</div>`);
+  const listBody = (eyebrow: string, title: string, intro: string, items: PublicSymbol[], empty: string) => {
+    if (!items.length) return hero(eyebrow, title, intro) + `<div class="empty">${esc(empty)}</div>`;
+    const options = (items: [string, string][]) =>
+      items.map(([value, label]) => `<option value="${esc(value)}">${esc(label)}</option>`).join('');
+    const modules = [...new Set(items.map(moduleOf).filter(Boolean))].sort();
+    return hero(eyebrow, title, intro) + `<section data-docs-catalog><div class="catalog-controls" data-docs-controls hidden>` +
+      `<label>${esc(labels.search)}<input type="search" data-docs-query maxlength="160"></label>` +
+      `<label>${esc(labels.pageModule)}<select data-docs-module>${options([['', labels.allModules], ...modules.map(name => [name, name] as [string, string])])}</select></label>` +
+      `<label>${esc(labels.exampleStatus)}<select data-docs-status>${options([['', labels.allStatuses], ...Object.entries(labels.exampleStatuses)])}</select></label>` +
+      `<button type="button" data-docs-clear>${esc(labels.clearFilters)}</button></div>` +
+      `<p class="meta" role="status"><span data-docs-count>${items.length}</span> ${esc(labels.items)}</p>` +
+      `<div class="grid">${items.map(item => symbolCard(item, true)).join('')}</div>` +
+      `<p class="empty" data-docs-empty hidden>${esc(labels.noMatches)}</p></section>`;
+  };
 
   const indexBody = hero(labels.sourceContract, labels.title, labels.overviewIntro) +
     `<div class="stats">${stat(components.length, labels.components)}${stat(methods.length, labels.methods)}` +
@@ -1009,7 +1037,7 @@ export function renderDocsSite(run: QualityRun): Record<string, string> {
         `<td>${esc(labels.roles[parameter.role])}</td><td>${esc(parameter.defaultValue ?? (parameter.optional ? labels.optional : labels.required))}</td></tr>`).join('') +
       `</table></div>` : `<p class="muted">${symbol.parameters.length} ${esc(labels.items)}</p>`;
     return `<div class="crumbs"><a href="../index.html">${esc(labels.overview)}</a><span>/</span>` +
-      `<a href="../${component ? 'components' : 'methods'}.html">${esc(component ? labels.components : labels.methods)}</a><span>/</span><span>${esc(symbol.name)}</span></div>` +
+      `<a data-docs-back href="../${component ? 'components' : 'methods'}.html">${esc(component ? labels.components : labels.methods)}</a><span>/</span><span>${esc(symbol.name)}</span></div>` +
       `<div class="hero"><div><span class="eyebrow">${esc(component ? labels.components : labels.methods)}</span>` +
       `<h1>${esc(symbol.name)}</h1><p class="lead">${esc(symbol.description || labels.descriptionFallback)}</p></div></div>` +
       `<div class="chips"><span class="chip">${esc(labels.source)}: <b class="mono">${esc(symbol.file)}</b></span>` +
@@ -1021,28 +1049,30 @@ export function renderDocsSite(run: QualityRun): Record<string, string> {
       `<h2>${esc(labels.usageExample)}</h2><p>${badge(statusLabel(sample?.status), toneOf(sample?.status))}` +
       `${sample?.reason ? ` <span class="muted">${esc(sample.reason)}</span>` : ''}</p>` +
       (sample?.text?.trim() ? `<p class="meta">${esc(labels.exampleFile)}: ${esc(sample.file)}</p>` +
-        `<pre><code class="language-arkts">${highlightArkTs(sample.text)}</code></pre>` : `<p class="muted">${esc(labels.exampleFallback)}</p>`) +
+        `<div class="copy-example"><button type="button" data-docs-copy="sample-code" data-copied="${esc(labels.copied)}" data-manual="${esc(labels.copyManual)}" hidden>${esc(labels.copy)}</button><output aria-live="polite"></output></div>` +
+        `<pre><code id="sample-code" class="language-arkts">${highlightArkTs(sample.text)}</code></pre>` : `<p class="muted">${esc(labels.exampleFallback)}</p>`) +
       `<h2>${esc(labels.usedBy)}</h2>` +
       (used.length ? `<div class="issues">${used.map(page => `<a class="issue" href="../pages.html#page-${page.id}">` +
         `<code>${esc(page.route)}</code><span>${esc(page.module)}</span></a>`).join('')}</div>` : `<p class="muted">—</p>`) +
       (symbol.unsupported ? `<h2>${esc(labels.integrity)}</h2><div class="notice warn">${esc(symbol.unsupported)}</div>` : '') +
       `<p class="meta">${esc(labels.previewNote)}</p></div>` +
-      `<p style="margin-top:26px"><a href="../${component ? 'components' : 'methods'}.html">← ${esc(labels.backToList)}</a></p>`;
+      `<p style="margin-top:26px"><a data-docs-back href="../${component ? 'components' : 'methods'}.html">← ${esc(labels.backToList)}</a></p>`;
   };
 
   const site: Record<string, string> = {
     'index.html': shell(labels.title, '', 'overview', indexBody),
     'components.html': shell(`${labels.components} · ${labels.title}`, '', 'components',
-      listBody(labels.sourceContract, labels.components, labels.notice, components, labels.emptyTitle)),
+      listBody(labels.sourceContract, labels.components, labels.notice, components, labels.emptyTitle), true),
     'methods.html': shell(`${labels.methods} · ${labels.title}`, '', 'methods',
-      listBody(labels.sourceContract, labels.methods, labels.notice, methods, labels.emptyTitle)),
+      listBody(labels.sourceContract, labels.methods, labels.notice, methods, labels.emptyTitle), true),
     'pages.html': shell(`${labels.pages} · ${labels.title}`, '', 'pages', pagesBody),
     'cards.html': shell(`${labels.serviceCards} · ${labels.title}`, '', 'cards', cardsBody),
     'dependencies.html': shell(`${labels.dependencies} · ${labels.title}`, '', 'dependencies', dependencyBody)
   };
   for (const symbol of symbols) site[pageOf(symbol)] = shell(`${symbol.name} · ${labels.title}`, '../',
-    symbol.kind === 'component' ? 'components' : 'methods', detail(symbol));
+    symbol.kind === 'component' ? 'components' : 'methods', detail(symbol), true);
   const search = symbols.map(symbol => ({ name: symbol.name, kind: symbol.kind, file: symbol.file, description: symbol.description,
+    aliases: aliasesOf(symbol), module: moduleOf(symbol), parameters: symbol.parameters.map(({ name, role }) => ({ name, role })),
     version: symbol.version ?? null, page: pageOf(symbol), example: sampleOf(symbol.id)?.status ?? 'unsupported' }));
   site['search-index.json'] = JSON.stringify(search, null, 2) + '\n';
   return site;
@@ -1057,9 +1087,15 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
   const locale = docsLocale(input.locale);
   const startedAt = new Date().toISOString();
   const allFiles = [...new Map(input.files.map(s => [s.file, s])).values()];
-  const files = allFiles.filter(s =>
-    (input.roots ?? ['components', 'utils']).some(root => s.file.startsWith(root + '/') ||
-      !root.includes('/') && s.file.split('/').includes(root)));
+  const roots = (input.roots ?? ['components', 'utils']).map(root => ({
+    path: projectPath(root.trim()),
+    directoryName: !/[\\/]/.test(root.trim()),
+  }));
+  const files = allFiles.filter(s => {
+    const file = projectPath(s.file);
+    return roots.some(root => root.path === '.' || file.startsWith(`${root.path}/`) ||
+      root.directoryName && file.split('/').slice(0, -1).includes(root.path));
+  });
   const targetApi = input.targetApi === undefined ? 20 : input.targetApi;
   let project: DocsProjectMeta;
   try {

@@ -29,7 +29,8 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     val appGalleryResult = AppGalleryResultPanel(controller::openFinding, controller::exportReport,
         controller::openAppGalleryForm, controller::showFullReport, ::back, controller::openAssetsFormFromAppGallery)
     val designReviewRunning = RunProgressPanel("design-review", controller::stopCurrent, ::back)
-    val designReviewResult = DesignReviewPanel(controller::exportDesignReview, controller::previewDesignReview, ::back)
+    val designReviewResult = DesignReviewPanel(controller::exportDesignReview, controller::previewDesignReview, ::back,
+        controller::navigateFinding, controller::repeatDesignPreview)
     val assetsForm: AssetsFormPanel = AssetsFormPanel(controller::startAssets, controller::captureAssets, ::back)
     val assetsRunning = RunProgressPanel("assets", controller::stopCurrent, ::back)
     val assetsResult = AssetsResultPanel(controller::exportAssets, ::back, controller.projectPath)
@@ -56,7 +57,8 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     val result = TaskResultPanel(controller::navigateFinding, controller::retryTask, controller::exportReport,
         controller::applyPlan, controller::crashSource, controller::decide, controller::referenceEvidence,
         controller::associateCrashSource, controller::reportEligible, controller::showModelSettings,
-        controller::previewDesignArtifact, controller::continueDesign, controller::exportDesignArtifact)
+        controller::previewDesignArtifact, controller::continueDesign, controller::exportDesignArtifact,
+        controller::openNativeComponent, controller::reviewDesignContract)
     val preferences = PreferencesPanel(controller::saveSettings, controller::settingsTool,
         controller::probeModel, controller::updateSetting, controller::setDefaultScope, controller::setReportRetention,
         controller::clearLocalRecords, controller::resetUiSettings, controller::skills, controller::applySkills, controller::undoMemory)
@@ -83,7 +85,8 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         border = JBUI.Borders.empty(8, 10, 10, 10)
         add(composer, BorderLayout.CENTER)
     }
-    private val stack = ArrayList<String>()
+    private data class BackEntry(val page: String, val task: QualityTask?)
+    private val stack = ArrayList<BackEntry>()
     private var published: List<Any?>? = null
     var navigationListener: ((String) -> Unit)? = null
         set(value) { field = value; published = null; publish() }
@@ -130,17 +133,18 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     fun historyVisible() = page == "history"
     fun closeHistory(): Boolean = false
 
-    fun showPage(next: String) {
+    fun showPage(next: String, previousTask: QualityTask? = controller.state.selectedTask) {
         if (next == page) return
         if (next == "home") stack.clear()
-        else if (page != next) stack.add(page)
+        else stack.add(BackEntry(page, previousTask))
         navigate(next, false)
     }
 
     /** 任务开始时清空栈，并让返回回到输入表单，而不是运行页。 */
     fun beginRun(kind: String) {
         stack.clear()
-        stack.add(if (kind == "docs") "docs" else if (kind == "design-review") "home" else "$kind-form")
+        stack.add(BackEntry(if (kind == "docs") "docs" else if (kind == "design-review") "home" else "$kind-form",
+            controller.state.selectedTask))
         navigate("$kind-running", false)
     }
 
@@ -151,13 +155,22 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     }
 
     fun canGoBack() = page != "home"
+    fun showsTaskPage() = page.endsWith("-running") || page.endsWith("-result") || page == "result" || page == "conversation"
     fun back(): Boolean {
         if (page == "docs" && docs.closeDetail()) { publish(); return true }
         if (page == "home") return false
         if (!controller.leavePage(page)) return true
-        val previous = stack.lastOrNull() ?: "home"
-        if (stack.isNotEmpty()) stack.removeAt(stack.size - 1)
-        navigate(previous, false)
+        var previous = stack.removeLastOrNull() ?: BackEntry("home", null)
+        var task = controller.resolveNavigationTask(previous.task)
+        while (previous.task?.archived == true && task == null &&
+            (previous.page.endsWith("-result") || previous.page == "result" || previous.page == "check-detail" ||
+                previous.page == "docs" && previous.task?.type == "docs")) {
+            previous = stack.removeLastOrNull() ?: BackEntry("home", null)
+            task = controller.resolveNavigationTask(previous.task)
+        }
+        controller.restoreNavigationTask(task)
+        navigate(previous.page, false)
+        controller.refreshAfterBack()
         if (composerHost.isVisible) composer.command.requestFocusInWindow()
         return true
     }

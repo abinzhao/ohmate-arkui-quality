@@ -12,6 +12,7 @@ import { fetchProjectContext } from './results.js';
 import { getPluginContext, resolveSessionId, useTranslate } from './runtime.js';
 import { ensureStyles } from './styles.js';
 import { workspaceRootOf } from './workspace.js';
+import { openQualLensPanel } from './sidebar.js';
 
 /** Storage key one workspace uses to remember a dismissal. */
 const DISMISS_KEY = 'quallens.hint.dismissed';
@@ -68,8 +69,7 @@ export function QualLensHint(props: any): ReactNode {
   if (!visible) return null;
 
   const openPanel = (): void => {
-    try { ctx?.sidebarRight?.openTab?.('quallens.dashboard'); } catch { /* no Sidebar here */ }
-    setVisible(false);
+    if (openQualLensPanel(ctx)) setVisible(false);
   };
   const runCheck = async (): Promise<void> => {
     setBusy(true);
