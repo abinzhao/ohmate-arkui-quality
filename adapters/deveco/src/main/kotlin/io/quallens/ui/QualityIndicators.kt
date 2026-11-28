@@ -67,10 +67,13 @@ internal open class QualityText(text: String = "", private val textSize: Float =
             ?: JBUI.scale(240)
         val available = (base - insets.left - insets.right - siblingSpan()).coerceAtLeast(JBUI.scale(32))
         val measured = preferredWidth?.let { available.coerceAtMost(JBUI.scale(it)) } ?: available
-        val root = (ui as? javax.swing.plaf.TextUI)?.getRootView(this) ?: return super.getPreferredSize()
-        root.setSize(measured.coerceAtLeast(1).toFloat(), Float.MAX_VALUE)
-        return Dimension(measured.coerceAtLeast(1),
-            kotlin.math.ceil(root.getPreferredSpan(javax.swing.text.View.Y_AXIS).toDouble()).toInt() + insets.top + insets.bottom)
+        return Dimension(measured, preferredHeightAt(measured + insets.left + insets.right))
+    }
+    /** Measure once the parent has reserved space for adjacent controls. */
+    fun preferredHeightAt(span: Int): Int {
+        val root = (ui as? javax.swing.plaf.TextUI)?.getRootView(this) ?: return super.getPreferredSize().height
+        root.setSize((span - insets.left - insets.right).coerceAtLeast(1).toFloat(), Float.MAX_VALUE)
+        return kotlin.math.ceil(root.getPreferredSpan(javax.swing.text.View.Y_AXIS).toDouble()).toInt() + insets.top + insets.bottom
     }
     override fun getMinimumSize() = Dimension(0, preferredSize.height)
     override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)

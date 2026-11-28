@@ -550,13 +550,5 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
             "h1 { font-size: ${WorkbenchStyles.font(20f).size}px; margin-top: 6px; margin-bottom: 20px; } " +
             "h2 { font-size: ${WorkbenchStyles.font(17f).size}px; margin-top: 20px; margin-bottom: 10px; } " +
             "h3 { font-size: ${WorkbenchStyles.font(14f).size}px; margin-top: 16px; margin-bottom: 7px; } " +
-            "p { margin-top: 0; margin-bottom: 12px; } " +
-            "ul, ol { margin-top: 0; margin-bottom: 14px; margin-left: 20px; } li { margin-top: 4px; margin-bottom: 4px; } " +
-            "code { color: ${WorkbenchStyles.rgb(WorkbenchStyles.text)}; background: ${WorkbenchStyles.rgb(WorkbenchStyles.card)}; } " +
-            "pre { margin-top: 0; margin-bottom: 14px; padding: 10px 12px; background: ${WorkbenchStyles.rgb(WorkbenchStyles.card)}; } " +
-            "table { margin-bottom: 14px; } " +
-            "td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid ${WorkbenchStyles.rgb(WorkbenchStyles.line)}; } " +
-            "th { font-weight: bold; background: ${WorkbenchStyles.rgb(WorkbenchStyles.card)}; } " +
-            "blockquote { background: transparent; color: ${WorkbenchStyles.rgb(WorkbenchStyles.text)}; " +
-            "border-left: 2px solid ${WorkbenchStyles.rgb(WorkbenchStyles.strongLine)}; margin: 16px 0; padding: 4px 14px; }")
+            "p { margin-bottom: 12px; } table, pre { margin-bottom: 14px; }")
 }

@@ -26,6 +26,19 @@ const crashLog = [
   'Timestamp: 2026-11-05 10:00:00'
 ].join('\n');
 
+test('crash HTML makes evidence gaps and the first stack location readable without losing the original report', async () => {
+  const run = await crash({ projectRoot: project, text: crashLog.replace('of undefined', 'of undefined <script>fixture</script>') });
+  const { html, markdown } = run.data;
+  assert.match(html, /<meta name="viewport"/);
+  assert.match(html, /<h1>QualLens 故障报告<\/h1>/);
+  assert.match(html, /<h2>证据缺口<\/h2>[\s\S]*sessionId 缺失/);
+  assert.match(html, /<code>entry\/src\/main\/ets\/pages\/Index\.ets:12:4<\/code>/);
+  assert.match(html, /<h2>故障线程栈<\/h2>[\s\S]*at build/);
+  assert.match(html, /<details>[\s\S]*# 复现报告/);
+  assert.doesNotMatch(html, /<script>/);
+  assert.match(markdown, /^# QualLens Crash/);
+});
+
 test('explicit no-model policy never reads credentials or creates a transport', () => {
   assert.equal(typeof runtime.resolveCrashModel, 'function');
   const previous = process.env.DEEPSEEK_API_KEY;

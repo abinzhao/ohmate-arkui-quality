@@ -212,19 +212,28 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     var onViewDefaultRules: (() -> Unit)? = null
     val currentSection: String get() = sections.entries.firstOrNull { it.value == tabs.selectedIndex }?.key ?: "general"
 
-    // 参考图二/图四：纯文字 Tab，选中项蓝色加粗并带 2px 下划线。
-    // 固定换行布局：SCROLL 布局在窄窗口下不会把程序选中的页签滚入可视区，
-    // 选中态会完全不可见；换行保证任一宽度下选中页签完整可见。
+    // 宽窗在侧边显示页签，窄窗在顶部保留更多正文宽度。
     private val tabs = object : JTabbedPane(TOP, WRAP_TAB_LAYOUT) {
         override fun getMinimumSize() = Dimension(0, 0)
         override fun updateUI() {
             setUI(object : javax.swing.plaf.basic.BasicTabbedPaneUI() {
                 override fun installDefaults() {
                     super.installDefaults()
-                    tabInsets = if (tabPlacement == LEFT) JBUI.insets(9, 14) else JBUI.insets(8, 8)
                     selectedTabPadInsets = JBUI.emptyInsets()
-                    tabAreaInsets = if (tabPlacement == LEFT) JBUI.insets(10, 0, 10, 8) else JBUI.insets(0, 0, 8, 0)
-                    contentBorderInsets = if (tabPlacement == LEFT) JBUI.insetsLeft(1) else JBUI.insetsTop(1)
+                }
+                override fun getTabInsets(placement: Int, index: Int) =
+                    if (placement == LEFT) JBUI.insets(9, 14) else JBUI.insets(8, 8)
+                override fun getTabAreaInsets(placement: Int) =
+                    if (placement == LEFT) JBUI.insets(0, 0, 0, 8) else JBUI.insets(0, 0, 8, 0)
+                override fun getContentBorderInsets(placement: Int) =
+                    if (placement == LEFT) JBUI.insetsLeft(1) else JBUI.insetsTop(1)
+                override fun layoutLabel(placement: Int, metrics: FontMetrics, index: Int, title: String,
+                                         icon: Icon?, tabRect: Rectangle, iconRect: Rectangle, textRect: Rectangle, selected: Boolean) {
+                    super.layoutLabel(placement, metrics, index, title, icon, tabRect, iconRect, textRect, selected)
+                    if (placement == LEFT) {
+                        iconRect.x = tabRect.x + JBUI.scale(14)
+                        textRect.x = iconRect.x + (icon?.iconWidth?.plus(JBUI.scale(6)) ?: 0)
+                    }
                 }
                 override fun paintTabBackground(g: Graphics, placement: Int, index: Int, x: Int, y: Int, w: Int, h: Int, selected: Boolean) {
                     if (!selected && index != getRolloverTab()) return
@@ -252,13 +261,16 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                     copy.font = WorkbenchStyles.font(12f, selected)
                     copy.color = if (selected) WorkbenchStyles.accent else WorkbenchStyles.muted
                     val fm = copy.fontMetrics
-                    copy.drawString(title, textRect.x + (textRect.width - fm.stringWidth(title)) / 2,
+                    val x = if (placement == LEFT) textRect.x else textRect.x + (textRect.width - fm.stringWidth(title)) / 2
+                    copy.drawString(title, x,
                         textRect.y + (textRect.height - fm.height) / 2 + fm.ascent)
                     copy.dispose()
                 }
                 // 选中项加粗；按加粗字宽计算标签宽度，切换时不挤压相邻标签。
-                override fun calculateTabWidth(placement: Int, index: Int, metrics: FontMetrics) =
-                    super.calculateTabWidth(placement, index, tabPane.getFontMetrics(WorkbenchStyles.font(12f, true)))
+                override fun calculateTabWidth(placement: Int, index: Int, metrics: FontMetrics): Int {
+                    val width = super.calculateTabWidth(placement, index, tabPane.getFontMetrics(WorkbenchStyles.font(12f, true)))
+                    return if (placement == LEFT) maxOf(width, JBUI.scale(WorkbenchTokens.settingsNavWidth)) else width
+                }
                 override fun paintContentBorder(g: Graphics, placement: Int, selectedIndex: Int) {
                     if (selectedIndex < 0 || selectedIndex >= tabPane.tabCount) return
                     val bounds = getTabBounds(tabPane, selectedIndex) ?: return
@@ -287,7 +299,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     init {
         name = "quallens.preferences"; background = WorkbenchStyles.canvas
         val body = JPanel(BorderLayout()).apply { isOpaque = false; border = JBUI.Borders.empty(14, 12, 0, 12) }
-        add(WorkbenchColumn(body, 1280), BorderLayout.CENTER)
+        add(WorkbenchColumn(body, WorkbenchTokens.settingsWidth), BorderLayout.CENTER)
         addModelButton = WorkbenchStyles.primary(WorkbenchStyles.button(text("新增模型", "Add model"), "quallens.settings-model-add") { editModel(null) })
         disableModelButton = WorkbenchStyles.quiet(WorkbenchStyles.button(text("不使用模型", "No model"), "quallens.settings-model-disable") { change { activeModelId = "" } })
 
@@ -463,11 +475,14 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         }
         // Hysteresis keeps the tab placement stable around the threshold instead of flapping on resize.
         val next = when (tabs.tabPlacement) {
-            JTabbedPane.LEFT -> if (width < JBUI.scale(780)) JTabbedPane.TOP else JTabbedPane.LEFT
-            else -> if (width >= JBUI.scale(860)) JTabbedPane.LEFT else JTabbedPane.TOP
+            JTabbedPane.LEFT -> if (width < JBUI.scale(WorkbenchTokens.settingsSideNavExit)) JTabbedPane.TOP else JTabbedPane.LEFT
+            else -> if (width >= JBUI.scale(WorkbenchTokens.settingsSideNavEnter)) JTabbedPane.LEFT else JTabbedPane.TOP
         }
         if (tabs.tabPlacement != next) {
             tabs.tabPlacement = next
+            sectionScrolls.values.forEach {
+                it.viewportBorder = if (next == JTabbedPane.LEFT) JBUI.Borders.emptyLeft(WorkbenchTokens.settingsNavGutter) else null
+            }
             tabs.revalidate(); tabs.repaint()
         }
     }
@@ -730,25 +745,19 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                 addRow(SettingsRow(text("规则长度限制", "Rules length"), "", rulesLength))
             })); page.add(rulesLengthHint); gap(page)
 
-            page.add(SettingsSection(text("全局规则", "Global rules"),
-                text("普通对话与 Agent 共用。", "Shared by conversations and Agents."),
-                JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(8), 0)).apply {
-                    isOpaque = false
-                    add(settingsLink(text("查看内置默认规则", "View built-in rules"), "quallens.settings-rules-default") {
-                        onViewDefaultRules?.invoke()
-                    })
-                    add(settingsLink(text("新增规则", "Add rule"), "quallens.settings-global-rules-create") { editRule(true, null) })
-                })); gap(page)
+            page.add(SettingsSection(text("个人与默认规则", "Personal and default rules"),
+                text("适用于所有工程。工程内的专用约定放在下方。", "Applies across projects. Put project-specific conventions below.")))
+            page.add(WorkbenchKit.horizontal(
+                settingsLink(text("查看内置默认规则", "View built-in rules"), "quallens.settings-rules-default") { onViewDefaultRules?.invoke() },
+                settingsLink(text("新增规则", "Add rule"), "quallens.settings-global-rules-create") { editRule(true, null) }))
             page.add(fullWidth(globalRulesHost)); page.add(globalRulesSummary); gap(page)
 
             page.add(SettingsSection(text("工程规则", "Project rules"),
                 text("仅当前工程；SDK 或来源变化后需复核。",
-                    "This project only; review after SDK or source changes."),
-                JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(8), 0)).apply {
-                    isOpaque = false
-                    add(settingsLink(text("新增规则", "Add rule"), "quallens.settings-rules-create") { editRule(false, null) })
-                    add(settingsLink(text("导入规则", "Import rules"), "quallens.settings-rules-import", ::importRules))
-                })); gap(page)
+                    "This project only; review after SDK or source changes.")))
+            page.add(WorkbenchKit.horizontal(
+                settingsLink(text("新增规则", "Add rule"), "quallens.settings-rules-create") { editRule(false, null) },
+                settingsLink(text("导入规则", "Import rules"), "quallens.settings-rules-import", ::importRules)))
             page.add(fullWidth(rulesHost)); page.add(rulesSummary); gap(page)
             page.add(WorkbenchStyles.note(text("每条最多 16 KiB，每组最多 64 条；不会保存凭据或设备标识。",
                 "Up to 16 KiB each and 64 per group; credentials and device identifiers are rejected.")))
@@ -791,7 +800,10 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                 change { val list = if (global) globalRules else rules; list.removeIf { it.id == entry.id } }
             }.apply { foreground = WorkbenchStyles.danger })
         }
-        val summary = entry.text.take(110).replace('\n', ' ').let { if (entry.text.length > 110) "$it…" else it }
+        val summary = entry.text.lineSequence().map { it.trim() }
+            .firstOrNull { it.isNotBlank() && !it.startsWith("#") }?.trimStart('-', '*', ' ')?.let {
+                if (it.length > 110) "${it.take(109)}…" else it
+            }.orEmpty()
         return SettingsRow(entry.title, summary, actions).apply { name = "quallens.settings-rule-${entry.id}" }
     }
     private fun QualLensPreferences.Options.setRuleEnabled(global: Boolean, id: String, enabled: Boolean) {
@@ -817,8 +829,11 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             preferredSize = JBUI.size(420, 200)
             horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
         })
-        gap(form); form.add(WorkbenchStyles.note(text("最多 16 KiB（UTF-8），取消不会修改内容。",
-            "Up to 16 KiB (UTF-8). Cancel leaves the content unchanged.")))
+        gap(form); form.add(WorkbenchStyles.note(if (global) text(
+            "写可跨工程复用的约定，例如沟通语言或验证偏好。不要填写凭据。",
+            "Use for cross-project conventions, such as language or verification preferences. Keep credentials out.")
+            else text("写当前工程的约定，例如构建命令或模块约束。每条最多 16 KiB。",
+                "Use for project conventions, such as build commands or module constraints. Up to 16 KiB per rule.")))
         showEditor("rule", if (entry == null) text("新增规则", "Add rule") else text("编辑规则", "Edit rule"), form, ruleTitle) {
             state.snapshot().apply {
                 val list = if (global) globalRules else rules
@@ -997,16 +1012,28 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             }
             val actions = JPanel(WrapLayout().apply { hgap = JBUI.scale(4); vgap = JBUI.scale(3) }).apply {
                 isOpaque = false
-                if (active) add(WorkbenchStyles.tag(text("当前模型", "Active")))
                 if (!active) add(WorkbenchStyles.button(text("使用模型", "Use model"),
                     "quallens.settings-model-use-${item.id}") { change { activeModelId = item.id } })
                 add(WorkbenchStyles.button(text("编辑", "Edit"), "quallens.settings-model-edit-${item.id}") { editModel(item.id) })
-                add(WorkbenchStyles.button(text("删除", "Delete"), "quallens.settings-model-remove-${item.id}") {
-                    change { models.removeIf { it.id == item.id }; if (activeModelId == item.id) activeModelId = "" }
-                }.apply { foreground = WorkbenchStyles.danger })
+                val more = WorkbenchStyles.quiet(WorkbenchStyles.button(text("更多", "More"), "quallens.settings-model-more-${item.id}") {})
+                more.addActionListener {
+                    JPopupMenu().apply {
+                        add(JMenuItem(text("删除模型", "Delete model")).apply {
+                            addActionListener {
+                                if (JOptionPane.showConfirmDialog(this@PreferencesPanel,
+                                        text("删除「${ModelDisplay.primary(item)}」的配置？", "Delete the configuration for ${ModelDisplay.primary(item)}?"),
+                                        text("删除模型", "Delete model"), JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) {
+                                    change { models.removeIf { it.id == item.id }; if (activeModelId == item.id) activeModelId = "" }
+                                }
+                            }
+                        })
+                    }.show(more, 0, more.height)
+                }
+                add(more)
             }
-            val description = listOf(provider, item.model.takeIf { it != ModelDisplay.primary(item) }.orEmpty(),
-                ModelDisplay.secondary(item).orEmpty()).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+            val description = listOfNotNull(text("当前模型", "Active").takeIf { active }, provider,
+                ModelDisplay.secondary(item).takeIf { ModelDisplay.primary(item).lowercase() in modelDuplicates })
+                .filter { it.isNotBlank() }.distinct().joinToString(" · ")
             modelCards.addRow(SettingsRow(ModelDisplay.primary(item), description, actions).apply {
                 name = "quallens.settings-model-card-${item.id}"
                 accessibleContext.accessibleName = if (active)
@@ -1023,10 +1050,11 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         val name = result.get("name")?.asString ?: "harmonyos-default.md"
         val content = result.get("text")?.asString.orEmpty()
         JOptionPane.showMessageDialog(this,
-            JBScrollPane(JBTextArea(content, 20, 60).apply {
-                isEditable = false; lineWrap = true; wrapStyleWord = true
+            JBScrollPane(WorkbenchHtmlPane().apply {
+                this.text = WorkbenchStyles.html(TaskCommand.markdown(content))
+                caretPosition = 0
                 accessibleContext.accessibleName = text("默认规则正文", "Default rules content")
-            }), name, JOptionPane.PLAIN_MESSAGE)
+            }).apply { preferredSize = JBUI.size(560, 390) }, name, JOptionPane.PLAIN_MESSAGE)
     }
 
     private fun field(form: JPanel, label: String, editor: JTextField) {
@@ -1148,14 +1176,8 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         contextTokens.text = item?.contextTokens?.toString().orEmpty()
         field(advanced, text("上下文窗口（可选）", "Context window (optional)"), contextTokens)
         field(advanced, text("最大输出 token 数（可选）", "Maximum output tokens (optional)"), output)
-        advanced.add(WorkbenchStyles.note(text(
-            "留空使用任务默认值：对话 4096、Agent 8192、UI 设计单页或自动 8192 / 整套 12288；思考模式至少 32768。实际可用上限取决于所选服务与模型。",
-            "Leave empty for task defaults: chat 4096, agent 8192, UI design 8192 single or auto / 12288 suite, thinking at least 32768. The usable limit depends on the selected service and model.")))
-        advanced.add(fullWidth(JPanel(WrapLayout()).apply {
-            isOpaque = false
-            add(check(text("文本", "Text"), "quallens.settings-model-input-text").apply { isSelected = true; isEnabled = false })
-            add(check(text("图片（暂不支持）", "Images (unavailable)"), "quallens.settings-model-input-image").apply { isSelected = false; isEnabled = false })
-        }))
+        advanced.add(WorkbenchStyles.note(text("留空使用任务默认值。当前仅支持文本输入。",
+            "Leave blank for task defaults. Text inputs only.")))
         var expanded = false
         val expand = WorkbenchStyles.quiet(WorkbenchStyles.button(text("高级设置", "Advanced settings"),
             "quallens.settings-model-expand") { })

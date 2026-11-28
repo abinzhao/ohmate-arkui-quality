@@ -155,7 +155,7 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
         card.add(overviewPanel, "overview"); card.add(listPanel, "list"); card.add(rulesPanel, "rules")
         fill(WorkbenchKit.title(WorkbenchKit.text("当前工程审核结果", "Project review results")),
             WorkbenchKit.gap(4), summary, WorkbenchKit.gap(8), tabBar, WorkbenchKit.gap(8), card,
-            WorkbenchKit.gap(10), WorkbenchKit.actionGrid(
+            WorkbenchKit.gap(10), WorkbenchKit.horizontal(
                 WorkbenchStyles.primary(WorkbenchStyles.button(WorkbenchKit.text("导出报告", "Export report"), "quallens.appgallery-export", export)),
                 WorkbenchStyles.button(WorkbenchKit.text("生成发布素材", "Generate release assets"), "quallens.appgallery-assets", assets),
                 WorkbenchStyles.button(WorkbenchKit.text("补充材料", "Add materials"), "quallens.appgallery-add-materials", retry),

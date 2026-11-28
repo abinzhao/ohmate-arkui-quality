@@ -91,7 +91,7 @@ class FaultFormPanel @JvmOverloads constructor(private val chooseFile: () -> Uni
             add(WorkbenchKit.gap(6))
             add(WorkbenchKit.card(ai))
             add(WorkbenchKit.gap(8))
-            add(startButton.apply { maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height) })
+            add(startButton)
             add(WorkbenchKit.gap(9))
             add(WorkbenchKit.note("lock", WorkbenchKit.text(
                 "日志和设备信息默认不外发；开启 AI 后也只发送你确认的片段。",
@@ -289,12 +289,12 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
         val errorText = listOf(errorName, message.ifBlank { signal }).filter { it.isNotBlank() }.joinToString(" · ")
         val errorFile = task?.crashInput?.get("importPath")?.asString?.let { java.io.File(it) }
         val errorBody = WorkbenchKit.vertical().apply {
-            add(JLabel(errorText.ifBlank { WorkbenchKit.text("日志事实受限；请查看证据缺口。", "Log facts are limited; review the evidence gaps.") }).apply {
-                font = WorkbenchStyles.font(9.5f, true); foreground = WorkbenchStyles.warning
+            add(QualityText(errorText.ifBlank { WorkbenchKit.text("日志事实受限；请查看证据缺口。", "Log facts are limited; review the evidence gaps.") }, 11f, true).apply {
+                foreground = WorkbenchStyles.warning
                 toolTipText = errorText
             })
-            if (errorFile != null) add(JLabel("${errorFile.name} · ${formatSize(errorFile.length())}").apply {
-                font = WorkbenchStyles.font(9f); foreground = WorkbenchStyles.tertiary
+            if (errorFile != null) add(QualityText("${errorFile.name} · ${formatSize(errorFile.length())}", 10f).apply {
+                foreground = WorkbenchStyles.tertiary
                 toolTipText = errorFile.absolutePath
             })
         }
@@ -308,14 +308,17 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
             }
         }
         val business = ai?.getAsJsonObject("output")?.get("explanation")?.asString?.takeIf { it.isNotBlank() }
-            ?: top?.get("cause")?.asString?.let(WorkbenchText::localize)
-            ?: WorkbenchKit.text("未配置模型；当前仅有规则建议，业务根因待确认。", "No model configured; only rule suggestions are available, so the business root cause is pending confirmation.")
+            ?: WorkbenchKit.text("业务根因待确认。上面的规则候选仅用于指导排查。",
+                "Business root cause is unconfirmed. Use the rule candidates to guide investigation.")
         val body = WorkbenchKit.vertical().apply {
             add(head)
             add(locationCard(frames, topFrameIndex, sourceContext, symbols))
             add(WorkbenchKit.gap(9))
             if (warning.isNotBlank()) add(WorkbenchKit.note("alert", warning, WorkbenchStyles.warning, "quallens.fault-import"))
             add(error)
+            if (missing.isNotEmpty()) add(WorkbenchKit.description(WorkbenchKit.text(
+                "${missing.size} 项证据待补充 · ${WorkbenchText.localize(missing.first())}",
+                "${missing.size} evidence gaps · ${WorkbenchText.localize(missing.first())}")))
             if (freezeLink != null) {
                 add(WorkbenchKit.gap(10))
                 add(freezeSection(freezeLink))
@@ -343,9 +346,10 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
             }
             add(section(WorkbenchKit.text("业务判断", "Business assessment"), business))
             add(WorkbenchKit.gap(10))
-            add(section(WorkbenchKit.text("排查摘要", "Investigation summary"), code(fields.joinToString("\n") {
-                "${it.first.padEnd(6)}  ${it.second.ifBlank { WorkbenchKit.text("待补", "Missing") }}"
-            })))
+            add(WorkbenchKit.collapsible("quallens.fault-investigation", WorkbenchKit.text("排查摘要", "Investigation summary"),
+                WorkbenchKit.vertical(*fields.map { (label, value) ->
+                    WorkbenchKit.description("$label · ${value.ifBlank { WorkbenchKit.text("待补", "Missing") }}")
+                }.toTypedArray())))
             if (missing.isNotEmpty()) {
                 add(WorkbenchKit.gap(10))
                 add(section(WorkbenchKit.text("还缺什么", "What is missing"),

@@ -3,7 +3,6 @@ package io.quallens.ui
 import com.google.gson.JsonObject
 import com.intellij.util.ui.JBUI
 import io.quallens.service.QualityTask
-import java.awt.BasicStroke
 import java.awt.Color
 import java.awt.Dimension
 import java.awt.Graphics
@@ -39,7 +38,7 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
         column.add(WorkbenchKit.gap(3))
         column.add(meta)
         column.add(WorkbenchKit.gap(8))
-        column.add(WorkbenchKit.actionGrid(
+        column.add(WorkbenchKit.horizontal(
             WorkbenchKit.primary(WorkbenchKit.text("导出审阅报告", "Export review"), "download", "quallens.design-review-export", export),
             previewButton, repeatButton
         ))
@@ -116,13 +115,33 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
                 )).apply { border = JBUI.Borders.empty(12) })
             }
             content.add(WorkbenchKit.gap(10))
-            palette.setData(colors, theme)
-            palette.alignmentX = 0f
-            palette.maximumSize = Dimension(Int.MAX_VALUE, palette.preferredSize.height)
-            palette.minimumSize = Dimension(0, palette.preferredSize.height)
+            palette.setData(colors)
+            val roles = WorkbenchKit.vertical()
+            theme?.getAsJsonArray("semanticRoles")?.take(8)?.forEachIndexed { index, element ->
+                val role = element.asJsonObject
+                val status = role.get("status")?.asString
+                roles.add(WorkbenchKit.vertical(
+                    WorkbenchKit.gap(6),
+                    WorkbenchKit.label(role.get("role")?.asString.orEmpty(), 10.5f, true, WorkbenchStyles.text),
+                    WorkbenchKit.description(role.get("token")?.asString ?: "—").apply {
+                        name = "quallens.design-review-role-token-$index"
+                        accessibleContext.accessibleName = WorkbenchKit.text("语义颜色 Token", "Semantic color token")
+                        isFocusable = true
+                    },
+                    WorkbenchKit.label(when (status) {
+                        "checked" -> WorkbenchKit.text("已覆盖", "Covered")
+                        "partial" -> WorkbenchKit.text("深色待确认", "Dark pending")
+                        else -> WorkbenchKit.text("未找到", "Missing")
+                    }, color = when (status) {
+                        "checked" -> WorkbenchStyles.success
+                        "partial" -> WorkbenchStyles.warning
+                        else -> WorkbenchStyles.muted
+                    }).apply { name = "quallens.design-review-role-status-$index" }
+                ))
+            }
             content.add(WorkbenchKit.card(WorkbenchKit.vertical(
                 WorkbenchKit.label(WorkbenchKit.text("配色与主题", "Palette and theme"), 11f, true, WorkbenchStyles.text),
-                WorkbenchKit.gap(6), palette
+                WorkbenchKit.gap(6), palette, roles
             )).apply { border = JBUI.Borders.empty(12) })
             if (pages != null && pages.size() > 0) {
                 content.add(WorkbenchKit.gap(10))
@@ -183,6 +202,7 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
             listOf(Choice("high", WorkbenchKit.text("高", "High")), Choice("medium", WorkbenchKit.text("中", "Medium")),
                 Choice("low", WorkbenchKit.text("低", "Low"))))
         val text = WorkbenchKit.description("").apply { name = "quallens.design-review-groups" }
+        val groupDetails = WorkbenchKit.vertical()
         val locations = WorkbenchKit.vertical().apply { name = "quallens.design-review-locations" }
         val byId = rows.associateBy { it.id }
         fun refresh() {
@@ -209,8 +229,27 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
                     }
                 }.orEmpty())
             }
-            text.text = if (selected && filtered.isEmpty()) WorkbenchKit.text("没有符合筛选条件的问题。", "No findings match these filters.")
-                else findingsText(grouped, coverage, array(filtered), dimensions)
+            groupDetails.removeAll()
+            val visible = grouped?.take(12).orEmpty().map { it.asJsonObject }
+            text.text = when {
+                selected && filtered.isEmpty() -> WorkbenchKit.text("没有符合筛选条件的问题。", "No findings match these filters.")
+                visible.isEmpty() -> findingsText(grouped, coverage, array(filtered), dimensions)
+                else -> WorkbenchKit.text("显示 ${visible.size} / ${grouped?.size() ?: 0} 组 · 展开查看建议与验证",
+                    "Showing ${visible.size} of ${grouped?.size() ?: 0} groups · Expand for fixes and verification")
+            }
+            visible.forEachIndexed { index, group ->
+                val level = when (group.get("severity")?.asString) {
+                    "high" -> WorkbenchKit.text("高", "High")
+                    "medium" -> WorkbenchKit.text("中", "Medium")
+                    else -> WorkbenchKit.text("低", "Low")
+                }
+                val label = "$level · ${group.get("title")?.asString.orEmpty()} · ${group.get("count")?.asInt ?: 0}"
+                val details = WorkbenchKit.description(findingsText(array(listOf(group)), null, null, null)).apply {
+                    name = "quallens.design-review-group-detail-$index"
+                }
+                groupDetails.add(WorkbenchKit.collapsible("quallens.design-review-group-$index", label, details))
+            }
+            groupDetails.revalidate(); groupDetails.repaint()
             locations.removeAll()
             val matches = filtered.mapNotNull { finding -> finding.get("id")?.asString?.let(byId::get) }
             if (live) matches.take(12).forEach { row ->
@@ -225,7 +264,7 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
         refresh()
         return WorkbenchKit.card(WorkbenchKit.vertical(
             WorkbenchKit.label(WorkbenchKit.text("问题分组", "Issue groups"), 11f, true, WorkbenchStyles.text),
-            WorkbenchKit.horizontal(page, rule, severity), WorkbenchKit.gap(6), text, locations
+            WorkbenchKit.horizontal(page, rule, severity), WorkbenchKit.gap(6), text, groupDetails, locations
         )).apply { border = JBUI.Borders.empty(12) }
     }
 
@@ -311,70 +350,58 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
 
 /** 轻量色板：只读取报告中的颜色 Token，不伪造页面截图。 */
 private class DesignPaletteView : JComponent() {
-    private var colors: com.google.gson.JsonArray? = null
-    private var theme: JsonObject? = null
+    private var colors = emptyList<com.google.gson.JsonElement>()
+    private var layoutWidth = -1
     init {
         isOpaque = false; name = "quallens.design-review-palette-view"
-        addComponentListener(object : ComponentAdapter() { override fun componentResized(e: ComponentEvent) { revalidate(); repaint() } })
+        addComponentListener(object : ComponentAdapter() {
+            override fun componentResized(e: ComponentEvent) {
+                if (layoutWidth == width) return
+                layoutWidth = width
+                parent?.revalidate()
+                repaint()
+            }
+        })
     }
-    fun setData(value: com.google.gson.JsonArray?, themeValue: JsonObject? = null) {
-        colors = value?.deepCopy(); theme = themeValue?.deepCopy(); revalidate(); repaint()
+    fun setData(value: com.google.gson.JsonArray?) {
+        colors = value?.deepCopy()?.take(16).orEmpty()
+        revalidate(); repaint()
     }
+    private fun columns(span: Int) = if (span < JBUI.scale(440)) 2 else 4
+    private fun nameFont() = WorkbenchStyles.font(9.5f, true)
+    private fun valueFont() = WorkbenchStyles.font(8.5f)
+    private fun rowHeight() = JBUI.scale(35) + getFontMetrics(nameFont()).height + getFontMetrics(valueFont()).height
+
     override fun getPreferredSize(): Dimension {
-        val width = (this.width.takeIf { it > 0 } ?: JBUI.scale(520)).coerceAtLeast(JBUI.scale(260))
-        val count = colors?.size() ?: 0
-        val cols = if (width < JBUI.scale(440)) 2 else 4
-        val colorRows = ((count + cols - 1) / cols).coerceAtLeast(1)
-        val roleRows = theme?.getAsJsonArray("semanticRoles")?.size()?.coerceAtMost(8) ?: 0
-        return Dimension(width, colorRows * JBUI.scale(54) + if (roleRows > 0) JBUI.scale(8 + roleRows * 27) else 0)
+        val span = width.takeIf { it > 0 } ?: WorkbenchStyles.viewportSpan(this) ?: JBUI.scale(260)
+        val cols = columns(span)
+        return Dimension(span, ((colors.size + cols - 1) / cols) * rowHeight())
     }
+    override fun getMinimumSize() = Dimension(0, preferredSize.height)
+    override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+
     override fun paintComponent(g: Graphics) {
         val copy = g.create() as Graphics2D
         copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-        val values = colors ?: return copy.dispose()
-        val cols = if (width < JBUI.scale(440)) 2 else 4
+        val cols = columns(width)
         val gap = JBUI.scale(6)
         val cell = (width - gap * (cols - 1)) / cols
-        values.take(16).forEachIndexed { index, element ->
+        if (cell <= 0) return copy.dispose()
+        val rowHeight = rowHeight()
+        colors.forEachIndexed { index, element ->
             val item = element.asJsonObject
             val col = index % cols; val row = index / cols
-            val x = col * (cell + gap); val y = row * JBUI.scale(54)
+            val x = col * (cell + gap); val y = row * rowHeight
             copy.color = parseColor(item.get("value")?.asString)
             copy.fillRoundRect(x, y, cell, JBUI.scale(28), JBUI.scale(8), JBUI.scale(8))
-            copy.color = WorkbenchStyles.line; copy.stroke = BasicStroke(1f)
+            copy.color = WorkbenchStyles.line
             copy.drawRoundRect(x, y, cell - 1, JBUI.scale(28) - 1, JBUI.scale(8), JBUI.scale(8))
-            copy.color = WorkbenchStyles.text; copy.font = WorkbenchStyles.font(9.5f, true)
-            copy.drawString(clip(item.get("name")?.asString.orEmpty(), copy, cell), x, y + JBUI.scale(40))
-            copy.color = WorkbenchStyles.tertiary; copy.font = WorkbenchStyles.font(8.5f)
-            copy.drawString(clip(item.get("value")?.asString.orEmpty(), copy, cell), x, y + JBUI.scale(51))
-        }
-        val colorRows = ((values.size() + cols - 1) / cols).coerceAtLeast(1)
-        val roles = theme?.getAsJsonArray("semanticRoles")
-        if (roles != null && roles.size() > 0) {
-            var y = colorRows * JBUI.scale(54) + JBUI.scale(6)
-            roles.take(8).forEachIndexed { index, element ->
-                val role = element.asJsonObject
-                copy.color = WorkbenchStyles.text; copy.font = WorkbenchStyles.font(9.8f, true)
-                copy.drawString(role.get("role")?.asString.orEmpty(), 0, y + JBUI.scale(14))
-                copy.color = WorkbenchStyles.tertiary; copy.font = WorkbenchStyles.font(9.3f)
-                val token = role.get("token")?.asString ?: "—"
-                copy.drawString(clip(token, copy, (width * 0.55).toInt()), JBUI.scale(112), y + JBUI.scale(14))
-                val status = when (role.get("status")?.asString) {
-                    "checked" -> WorkbenchText.text("已覆盖", "Covered")
-                    "partial" -> WorkbenchText.text("深色待确认", "Dark pending")
-                    else -> WorkbenchText.text("未找到", "Missing")
-                }
-                copy.color = when (role.get("status")?.asString) {
-                    "checked" -> WorkbenchStyles.success
-                    "partial" -> WorkbenchStyles.warning
-                    else -> WorkbenchStyles.tertiary
-                }
-                copy.drawString(status, width - JBUI.scale(74), y + JBUI.scale(14))
-                if (index < roles.size() - 1) {
-                    copy.color = WorkbenchStyles.line; copy.fillRect(0, y + JBUI.scale(21), width, 1)
-                }
-                y += JBUI.scale(27)
-            }
+            val nameTop = y + JBUI.scale(31)
+            copy.color = WorkbenchStyles.text; copy.font = nameFont()
+            copy.drawString(clip(item.get("name")?.asString.orEmpty(), copy, cell), x, nameTop + copy.fontMetrics.ascent)
+            val valueTop = nameTop + copy.fontMetrics.height
+            copy.color = WorkbenchStyles.tertiary; copy.font = valueFont()
+            copy.drawString(clip(item.get("value")?.asString.orEmpty(), copy, cell), x, valueTop + copy.fontMetrics.ascent)
         }
         copy.dispose()
     }

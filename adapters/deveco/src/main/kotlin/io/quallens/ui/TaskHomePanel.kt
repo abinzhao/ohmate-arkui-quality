@@ -122,7 +122,8 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
 
     init {
         name = "quallens.home"; isOpaque = false; background = WorkbenchStyles.canvas
-        val tasks = WorkbenchKit.vertical().apply {
+        val tasks = WorkbenchContentGrid(WorkbenchTokens.homeTaskMinWidth, { 2 }).apply {
+            name = "quallens.home-tasks"
             add(TaskEntryRow("scan", WorkbenchTokens.blue,
                 WorkbenchKit.text("检查代码", "Check code"),
                 WorkbenchKit.text("找出可能出问题的地方，并给出修改建议", "Find likely problems and suggest fixes"),

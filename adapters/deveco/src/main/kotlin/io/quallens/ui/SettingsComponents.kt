@@ -55,24 +55,43 @@ internal class SettingsRow(title: String, description: String = "", trailing: JC
     private val descriptionText = description.takeIf(String::isNotEmpty)?.let {
         QualityText(it, 11.5f).apply { foreground = WorkbenchStyles.tertiary; alignmentX = 0f }
     }
-    private val copy = object : JPanel() {
-        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
-    }.apply {
-        isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS); alignmentX = 0f
-        add(QualityText(title, 12.5f, true).apply { foreground = WorkbenchStyles.text; alignmentX = 0f })
-        descriptionText?.let {
-            add(Box.createVerticalStrut(JBUI.scale(3)))
-            add(it)
+    private val titleText = QualityText(title, 12.5f, true).apply { foreground = WorkbenchStyles.text }
+    private fun copyHeight(span: Int) = titleText.preferredHeightAt(span) +
+        (descriptionText?.let { JBUI.scale(3) + it.preferredHeightAt(span) } ?: 0)
+    private val copy = object : JPanel(null) {
+        override fun doLayout() {
+            val titleHeight = titleText.preferredHeightAt(width)
+            val top = ((height - copyHeight(width)) / 2).coerceAtLeast(0)
+            titleText.setBounds(0, top, width, titleHeight)
+            descriptionText?.let {
+                it.setBounds(0, top + titleHeight + JBUI.scale(3), width, it.preferredHeightAt(width))
+            }
         }
+    }.apply {
+        isOpaque = false
+        add(titleText)
+        descriptionText?.let(::add)
     }
-    private val trailingPanel = trailing?.let {
-        // 旧实现用 GridBagLayout 居中，部分宿主在 260px/150% 下会把分段控件排成 0x0。
-        // 这里让右/下侧容器铺满可用宽度，由控件自身决定换行与压缩。
-        JPanel(BorderLayout()).apply { isOpaque = false; add(it, BorderLayout.CENTER) }
+    private val trailingPanel = trailing?.let { control ->
+        object : JPanel(null) {
+            private fun controlHeight(span: Int) =
+                (control as? WorkbenchSegment)?.heightForWidth(span) ?: control.preferredSize.height
+            override fun getPreferredSize(): Dimension {
+                val natural = control.preferredSize.width
+                val available = innerWidth(availableWidth())
+                return Dimension(natural, controlHeight(if (stackForWidth(available)) available else natural))
+            }
+            override fun doLayout() {
+                val natural = controlHeight(width).coerceAtMost(height)
+                val controlWidth = if (control is WorkbenchButton) minOf(width, control.preferredSize.width) else width
+                control.setBounds(0, (height - natural) / 2, controlWidth, natural)
+            }
+        }.apply { isOpaque = false; add(control) }
     }
     private var stacked: Boolean? = null
     private val leading = leading
-    fun updateDescription(value: String) { descriptionText?.text = value }
+    private val trailingControl = trailing
+    fun updateDescription(value: String) { descriptionText?.text = value; revalidate() }
     init {
         isOpaque = false
         border = JBUI.Borders.empty(8, 12)
@@ -82,26 +101,31 @@ internal class SettingsRow(title: String, description: String = "", trailing: JC
     }
     /** 窄行或右侧控件超过行宽一半时改为上下排列；避免 260px/150% 下控件被压成负尺寸。 */
     private fun stackForWidth(width: Int): Boolean =
-        trailingPanel != null && (width < JBUI.scale(320) || trailingPanel.preferredSize.width > (width * 55) / 100)
-    private fun availableWidth(): Int {
-        val span = WorkbenchStyles.viewportSpan(this) ?: parent?.width?.takeIf { it > 0 } ?: width.takeIf { it > 0 } ?: JBUI.scale(720)
-        val icon = leading?.takeIf { it.isVisible }?.preferredSize?.width ?: 0
-        return (span - icon - if (icon > 0) JBUI.scale(12) else 0).coerceAtLeast(JBUI.scale(80))
-    }
+        trailingControl != null && (width < JBUI.scale(320) || trailingControl.preferredSize.width > (width * 55) / 100)
+    private fun availableWidth(): Int =
+        WorkbenchStyles.viewportSpan(parent) ?: parent?.width?.takeIf { it > 0 } ?: width.takeIf { it > 0 } ?: JBUI.scale(720)
+    private fun innerWidth(span: Int) = (span - insets.left - insets.right).coerceAtLeast(1)
     override fun getPreferredSize(): Dimension {
         val available = availableWidth()
-        val stack = stackForWidth((available - insets.left - insets.right).coerceAtLeast(JBUI.scale(80)))
-        val copyHeight = copy.preferredSize.height
-        val trailingHeight = trailingPanel?.preferredSize?.height ?: 0
+        val span = innerWidth(available)
+        val stack = stackForWidth(span)
+        val trailingSize = trailingPanel?.preferredSize
+        val leadingSize = leading?.takeIf { it.isVisible }?.preferredSize
+        val leadingSpan = leadingSize?.let { it.width + layoutGap() } ?: 0
+        val trailingSpan = if (!stack && trailingSize != null) trailingSize.width + layoutGap() else 0
+        val copyHeight = maxOf(copyHeight((span - leadingSpan - trailingSpan).coerceAtLeast(1)), leadingSize?.height ?: 0)
+        val trailingHeight = trailingSize?.height ?: 0
         return Dimension(available, (if (stack) copyHeight + JBUI.scale(6) + trailingHeight
             else maxOf(copyHeight, trailingHeight)) + insets.top + insets.bottom)
     }
+    private fun layoutGap() = (layout as BorderLayout).hgap
     override fun doLayout() {
-        val available = (width - insets.left - insets.right).coerceAtLeast(JBUI.scale(80))
+        val available = innerWidth(width)
         val stack = stackForWidth(available)
         if (stack != stacked) {
             stacked = stack
             removeAll()
+            leading?.let { add(it, BorderLayout.WEST) }
             add(copy, BorderLayout.CENTER)
             trailingPanel?.let { add(it, if (stack) BorderLayout.SOUTH else BorderLayout.EAST) }
             revalidate()

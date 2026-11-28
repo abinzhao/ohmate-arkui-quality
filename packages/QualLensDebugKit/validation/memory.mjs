@@ -7,7 +7,7 @@ import * as runtime from '../../agent-runtime/src/index.ts';
 import { contentHash, stableHash } from '../../contracts/src/index.ts';
 import { KnowledgeIndex } from '../../core/src/index.ts';
 import { initialMessages, nativeMessages } from '../../agent-runtime/src/context/messages.ts';
-import { DEFAULT_GLOBAL_RULES, LEGACY_DEFAULT_GLOBAL_RULES } from '../../agent-runtime/src/memory/default-rules.ts';
+import { DEFAULT_GLOBAL_RULES, LEGACY_DEFAULT_GLOBAL_RULES, PREVIOUS_DEFAULT_GLOBAL_RULES } from '../../agent-runtime/src/memory/default-rules.ts';
 
 async function fixture(action) {
   // Ordinary FS fixtures only; never scaffold another HarmonyOS project.
@@ -295,6 +295,19 @@ test('untouched builtin rule upgrades once while disabled state and custom text 
     assert.equal(updated.revision, 1);
     assert.deepEqual(await store.read(), updated);
   }));
+
+test('current built-in rules upgrade by exact body only', async () => fixture(async (root, store) => {
+  const config = runtime.defaultConfig();
+  const rules = config.globalRules.entries;
+  rules[0].text = PREVIOUS_DEFAULT_GLOBAL_RULES;
+  await fs.mkdir(path.join(root, '.quallens/agent'), { recursive: true });
+  const file = path.join(root, '.quallens/agent/config.json');
+  await fs.writeFile(file, JSON.stringify(config));
+  assert.equal((await store.read()).globalRules.entries[0].text, DEFAULT_GLOBAL_RULES);
+  rules[0].text += '\n个人补充：提交前记录复测结果。';
+  await fs.writeFile(file, JSON.stringify(config));
+  assert.equal((await store.read()).globalRules.entries[0].text, rules[0].text);
+}));
 
 test('source-bound learnings stop injection after source changes and reject foreign project records', async () =>
   fixture(async root => {

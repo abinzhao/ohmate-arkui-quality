@@ -34,7 +34,11 @@ if (issue) {
 }
 const jar = path.join(root, 'adapters/deveco/build/libs', issue ? 'quallens-host-validation.jar' : 'quallens-host-tools.jar');
 const workbenchOnly = process.argv.includes('--workbench');
+const dockedOutputOnly = process.argv.includes('--docked-output');
 const quickFixOnly = process.argv.includes('--quickfix');
+if (dockedOutputOnly && (issue || workbenchOnly || quickFixOnly || reopenScan ||
+    process.argv.some(value => ['--appgallery', '--presentation', '--live-model'].includes(value))))
+  throw Error('--docked-output is a standalone offline workflow');
 if (quickFixOnly && (issue || workbenchOnly || reopenScan ||
     process.argv.some(value => ['--appgallery', '--live-model'].includes(value))))
   throw Error('--quickfix is a standalone offline workflow');
@@ -95,8 +99,23 @@ const output = await fs.open(path.join(paths.log, 'launcher.log'), 'w');
 const projectConfig = path.join(project, '.quallens/agent/config.json');
 const exposureFile = path.join(project, '.quallens/agent/development-exposure.json');
 let configBackup, configOwned = false, exposureBackup, exposureOwned = false, host, exited;
+const dockedExamples = new Map();
+const dockedExampleDir = path.join(project, 'entry/src/main/ets/quallens_examples');
+const dockedLock = path.join(project, 'entry/oh-package-lock.json5');
+let dockedLockBefore;
 hostRun: try {
-  if (issue || workbenchOnly || reopenScan || process.argv.includes('--appgallery') || process.argv.includes('--live-model')) {
+  if (dockedOutputOnly) {
+    // Opening the host can update the fixture lock; regenerating docs removes managed examples.
+    // Neither belongs to this read-only presentation check.
+    dockedLockBefore = await fs.readFile(dockedLock);
+    for (const file of await fs.readdir(dockedExampleDir, { withFileTypes: true }).catch(error => {
+      if (error.code === 'ENOENT') return []; throw error;
+    })) {
+      if (file.isFile() && /^QualLens_[a-f0-9]{12}\.ets$/.test(file.name))
+        dockedExamples.set(file.name, await fs.readFile(path.join(dockedExampleDir, file.name)));
+    }
+  }
+  if (issue || workbenchOnly || dockedOutputOnly || reopenScan || process.argv.includes('--appgallery') || process.argv.includes('--live-model')) {
     // 新能力验收使用临时有效配置；工程历史配置可能仍带旧产品迁移标记。
     // 原字节仅留在内存，并在宿主退出后恢复，不放进日志或截图证据。
     const stat = await fs.lstat(projectConfig).catch(error => { if (error.code !== 'ENOENT') throw error; });
@@ -138,7 +157,7 @@ hostRun: try {
   const agent = spawn(java, ['-cp', `${jar}${path.delimiter}${path.join(studio, 'lib/*')}`,
     issue ? 'HostUiCheck' : 'HostToolsCheck', String(host.pid), paths.output, paths.config, project,
     ...(issue ? [`--issue=${issue}`] : []),
-    ...(quickFixOnly ? ['quickfix'] : workbenchOnly ? ['workbench'] : reopenScan ? [`reopen-scan=${reopenScan}`] : []),
+    ...(quickFixOnly ? ['quickfix'] : dockedOutputOnly ? ['docked-output'] : workbenchOnly ? ['workbench'] : reopenScan ? [`reopen-scan=${reopenScan}`] : []),
     ...(process.argv.includes('--appgallery') ? [process.argv.includes('--ui-refinement') ? 'appgallery-ui' : 'appgallery'] : []),
     ...(process.argv.includes('--live-model') ? ['live-model'] : [])], { stdio: 'inherit' });
   const code = await new Promise((resolve, reject) => { agent.once('error', reject); agent.once('exit', resolve); });
@@ -149,6 +168,10 @@ hostRun: try {
   }
   if (quickFixOnly) {
     console.log(`Quick Fix host checks passed; scoped evidence ${paths.output}`);
+    break hostRun;
+  }
+  if (dockedOutputOnly) {
+    console.log(`Docked output checks passed; scoped evidence ${paths.output}`);
     break hostRun;
   }
   if (workbenchOnly || reopenScan) {
@@ -250,6 +273,16 @@ hostRun: try {
     host.kill('SIGTERM');
     const timer = setTimeout(() => host.kill('SIGKILL'), 10000);
     await exited; clearTimeout(timer);
+  }
+  if (dockedLockBefore) {
+    const current = await fs.readFile(dockedLock);
+    if (!current.equals(dockedLockBefore)) await fs.writeFile(dockedLock, dockedLockBefore);
+    if (dockedExamples.size) await fs.mkdir(dockedExampleDir, { recursive: true });
+    for (const [name, bytes] of dockedExamples) {
+      await fs.writeFile(path.join(dockedExampleDir, name), bytes, { flag: 'wx' }).catch(error => {
+        if (error.code !== 'EEXIST') throw error;
+      });
+    }
   }
   const ownedProcessesFile = path.join(paths.output, 'host-owned-children.json');
   const ownedProcesses = await fs.readFile(ownedProcessesFile, 'utf8').then(JSON.parse).catch(error => {

@@ -154,17 +154,20 @@ object WorkbenchStyles {
     }
     fun html(body: String, extraCss: String = ""): String {
         val font = font()
+        val soft = rgb(card)
+        val rule = rgb(line)
         return "<html><head><style>body { font-family: '${TaskCommand.escape(font.family)}'; " +
             "font-size: ${font.size}px; color: ${rgb(text)}; margin: 8px; } " +
-            "h1 { font-size: ${font.size + 2}px; margin-top: 8px; margin-bottom: 8px; } " +
-            "h2 { font-size: ${font.size + 1}px; margin-top: 14px; margin-bottom: 7px; } " +
-            "h3, h4, h5, h6 { font-size: ${font.size}px; margin-top: 12px; margin-bottom: 6px; } " +
-            "ul, ol { margin-top: 4px; margin-bottom: 10px; margin-left: 22px; } li { margin-bottom: 4px; } " +
-            "blockquote { margin: 8px 12px; padding: 6px 10px; color: ${rgb(muted)}; background: ${rgb(card)}; } " +
-            "p { margin-top: 0; margin-bottom: 8px; } pre { font-family: monospace; " +
-            "font-size: ${font.size - 1}px; background: ${rgb(elevated)}; padding: 8px; } " +
-            "code { font-family: monospace; color: ${rgb(accent)}; } table { border-spacing: 0; margin-bottom: 10px; } " +
-            "td, th { padding: 5px; border-bottom: 1px solid ${rgb(line)}; } $extraCss</style></head>" +
+            "h1 { font-size: ${font(19f).size}px; margin: 8px 0 12px; } " +
+            "h2 { font-size: ${font(16f).size}px; margin: 16px 0 8px; } " +
+            "h3, h4, h5, h6 { font-size: ${font(14f).size}px; margin: 12px 0 6px; } " +
+            "ul, ol { margin: 4px 0 12px 20px; } li { margin-bottom: 4px; } " +
+            "blockquote { margin: 8px 0 12px; padding: 8px 10px; color: ${rgb(text)}; background: $soft; } " +
+            "p { margin: 0 0 10px; } pre { font-family: monospace; font-size: ${font(12f).size}px; " +
+            "background: $soft; border: 1px solid $rule; margin: 6px 0 12px; padding: 9px; } " +
+            "code { font-family: monospace; color: ${rgb(text)}; background: $soft; } " +
+            "table { border-spacing: 0; margin: 6px 0 12px; } th { background: $soft; text-align: left; } " +
+            "td, th { padding: 5px 7px; border-bottom: 1px solid $rule; vertical-align: top; } $extraCss</style></head>" +
             body.substringAfter("<html>").substringBeforeLast("</html>") + "</html>"
     }
 }
@@ -195,7 +198,7 @@ private class WorkbenchToggle(text: String, selected: Boolean) : JToggleButton(t
 }
 
 /** 本地绘制按钮，避免宿主默认控件边框盖住参考稿的轻量样式。 */
-private class WorkbenchButton(text: String) : JButton(text) {
+internal class WorkbenchButton(text: String) : JButton(text) {
     init {
         isOpaque = false; isContentAreaFilled = false; isBorderPainted = false
         isFocusPainted = false; isRolloverEnabled = true; foreground = WorkbenchStyles.muted
@@ -208,6 +211,8 @@ private class WorkbenchButton(text: String) : JButton(text) {
         val compact = getClientProperty("quallens.compact") as? Dimension
         return compact?.let { JBUI.size(it.width, it.height) } ?: buttonContentSize(this)
     }
+    override fun getMaximumSize() = preferredSize
+    override fun getMinimumSize() = Dimension(0, preferredSize.height)
     override fun paintComponent(g: Graphics) {
         val copy = g.create() as Graphics2D
         copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)

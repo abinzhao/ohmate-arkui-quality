@@ -216,11 +216,12 @@ public class NativeComponentsCheck {
             check(named(assetsForm, "quallens.assets-shots") instanceof JTextArea, "release assets form exposes screenshot paths");
             check(named(assetsForm, "quallens.assets-logo") instanceof JTextField, "release assets form exposes the project logo path");
             check(named(assetsForm, "quallens.assets-start") instanceof AbstractButton, "release assets form exposes one primary action");
+            String longPaletteToken = "brand_primary_" + "very_long_theme_identifier_".repeat(6) + "suffix";
             var designRun = com.google.gson.JsonParser.parseString("{\"taskType\":\"design-review\",\"status\":\"completed\",\"data\":{" +
                 "\"summary\":\"设计审阅 · 1 个页面 · 2 个颜色 Token · 1 项发现\",\"html\":\"<html><body>review</body></html>\",\"profile\":{\"product\":\"Demo\"," +
                 "\"devices\":[\"phone\"],\"pages\":[{\"title\":\"Index\",\"route\":\"pages/Index\",\"components\":[\"Text\"]}]," +
                 "\"visualSystem\":{\"accent\":\"#4F7CFF\",\"colors\":[{\"name\":\"brand_primary\",\"value\":\"#4F7CFF\"}]}}," +
-                "\"theme\":{\"baseColors\":2,\"darkColors\":1,\"semanticRoles\":[{\"role\":\"brand\",\"token\":\"brand_primary\",\"value\":\"#4F7CFF\",\"status\":\"checked\"}]}," +
+                "\"theme\":{\"baseColors\":2,\"darkColors\":1,\"semanticRoles\":[{\"role\":\"brand\",\"token\":\"" + longPaletteToken + "\",\"value\":\"#4F7CFF\",\"status\":\"checked\"}]}," +
                 "\"audit\":{\"findings\":[{\"ruleId\":\"DESIGN-HARDCODED-COLOR\",\"severity\":\"medium\",\"message\":\"源码硬编码颜色\",\"file\":\"Index.ets\",\"suggestion\":\"改用语义颜色\"}]," +
                 "\"groups\":[{\"ruleId\":\"DESIGN-HARDCODED-COLOR\",\"title\":\"源码硬编码颜色\",\"severity\":\"medium\",\"count\":2,\"impact\":\"主题切换漂移\",\"suggestion\":\"改用语义颜色\",\"verification\":\"检查深浅色\",\"files\":[\"Index.ets\"],\"h7Rules\":[\"H7-D02\"]}]," +
                 "\"recommendations\":[{\"priority\":\"P1\",\"title\":\"源码硬编码颜色 · 2 处\",\"detail\":\"影响主题切换\",\"verification\":\"检查深浅色\"}]," +
@@ -248,15 +249,24 @@ public class NativeComponentsCheck {
             check(named(designResult, "quallens.design-review-palette") instanceof JComponent, "design review exposes a palette view");
             check(hasVisiblePixels(paint((JComponent) named(designResult, "quallens.design-review-palette"))),
                 "design review palette paints visible content");
-            check(named(designResult, "quallens.design-review-groups") instanceof JTextArea &&
-                ((JTextArea) named(designResult, "quallens.design-review-groups")).getText().contains("H7-D02"),
+            var roleToken = named(designResult, "quallens.design-review-role-token-0");
+            var roleStatus = named(designResult, "quallens.design-review-role-status-0");
+            check(roleToken instanceof JTextArea && ((JTextArea) roleToken).getText().equals(longPaletteToken) &&
+                roleToken.isFocusable(), "palette token is fully readable and selectable without painted text");
+            check(roleStatus instanceof JTextArea && roleToken.getParent() == roleStatus.getParent() &&
+                java.util.Arrays.asList(roleToken.getParent().getComponents()).indexOf(roleToken) <
+                java.util.Arrays.asList(roleToken.getParent().getComponents()).indexOf(roleStatus),
+                "role status occupies a separate row after the token");
+            check(named(designResult, "quallens.design-review-group-detail-0") instanceof JTextArea &&
+                ((JTextArea) named(designResult, "quallens.design-review-group-detail-0")).getText().contains("H7-D02"),
                 "design review exposes grouped findings with H7 evidence");
             var severityFilter = (JComboBox<?>) named(designResult, "quallens.design-review-severity");
             severityFilter.setSelectedIndex(1);
-            check(!((JTextArea) named(designResult, "quallens.design-review-groups")).getText().contains("H7-D02"),
+            check(named(designResult, "quallens.design-review-group-detail-0") == null,
                 "high-only design filter hides medium findings");
             severityFilter.setSelectedIndex(2);
-            check(((JTextArea) named(designResult, "quallens.design-review-groups")).getText().contains("H7-D02"),
+            check(named(designResult, "quallens.design-review-group-detail-0") instanceof JTextArea details &&
+                details.getText().contains("H7-D02"),
                 "medium-only design filter restores the matching rule");
             var assetsRun = com.google.gson.JsonParser.parseString("{\"taskType\":\"assets\",\"status\":\"completed\",\"data\":{" +
                 "\"summary\":\"发布素材 · 1 个版本\",\"html\":\"<html><body>poster</body></html>\",\"spec\":{\"title\":\"Demo\"," +
@@ -513,7 +523,8 @@ public class NativeComponentsCheck {
                 command.setText("多行草稿\n".repeat(25));
                 frame.setSize(260, 360); layout(root);
                 check(composer.getPreferredSize().height <= 180,
-                    "large text draft in a short workbench leaves at least half the height for results");
+                    "large text draft in a short workbench leaves at least half the height for results: " +
+                        composer.getPreferredSize().height + ", frame=" + frame.getHeight() + ", root=" + root.getHeight());
                 check(composer.getSend().getWidth() > 0 && composer.getModel().getWidth() > 0,
                     "short workbench retains model and send controls");
                 command.setFont(command.getFont().deriveFont(command.getFont().getSize2D() / 1.5f));
@@ -693,6 +704,16 @@ public class NativeComponentsCheck {
                 check(renderedEntry.getText().equals("source.md"), "catalog item does not repeat the source as title and snippet");
                 check(queries.getLast().get("operation").getAsString().equals("knowledge.read") &&
                     queries.getLast().get("sourceHash").getAsString().equals("hash"), "default selection auto-reads with bound hash");
+                var knowledgePage = new com.google.gson.JsonObject();
+                knowledgePage.addProperty("text", "---\nname: catalog-metadata-fixture\n---\n\n# Readable heading\nBody");
+                knowledgePage.addProperty("sourceHash", "hash");
+                knowledge.showResult(knowledgePage);
+                var original = (JEditorPane) named(knowledge, "quallens.knowledge-original");
+                var metadata = (AbstractButton) named(knowledge, "quallens.knowledge-metadata");
+                check(original.getText().contains("Readable heading") && !original.getText().contains("catalog-metadata-fixture"),
+                    "knowledge opens on the document body");
+                metadata.doClick(0);
+                check(original.getText().contains("catalog-metadata-fixture"), "source metadata remains available on request");
                 check(named(knowledge, "quallens.knowledge-tabs") != null && named(knowledge, "quallens.knowledge-next") != null &&
                     named(knowledge, "quallens.knowledge-previous") != null && named(knowledge, "quallens.knowledge-more") == null,
                     "knowledge exposes tabs and long-document navigation");
@@ -1071,6 +1092,13 @@ public class NativeComponentsCheck {
                 var scanRow = new FindingRow(scanFinding, 1, "entry/src/main/ets/pages/Home.ets:124:3");
                 checkResult.setReport(scanTask, new ReportView(scanRun, java.util.List.of(scanRow), "", "", java.util.List.of()));
                 checkDetail.show(scanRow, scanTask);
+                var removedEdit = named(checkDetail, "quallens.check-diff-removed-0-0");
+                var addedEdit = named(checkDetail, "quallens.check-diff-added-0-0");
+                check(removedEdit instanceof JTextArea && addedEdit instanceof JTextArea &&
+                    ((JTextArea) removedEdit).getText().equals("- LazyForEach(items)") &&
+                    ((JTextArea) addedEdit).getText().equals("+ LazyForEach(items, key)") &&
+                    !removedEdit.getParent().getBackground().equals(addedEdit.getParent().getBackground()),
+                    "inline safe fix presents distinct, selectable removed and added code");
                 var crashRun = com.google.gson.JsonParser.parseString("{\"runId\":\"fixture-crash-1\",\"taskType\":\"crash\",\"status\":\"incomplete\"," +
                     "\"startedAt\":\"2026-11-06T10:15:00+08:00\",\"finishedAt\":\"2026-11-06T10:15:38+08:00\",\"inputHash\":\"hash\",\"environment\":{},\"scope\":[\"fault\"]," +
                     "\"missing\":[\"缺少 SourceMap\"],\"errors\":[],\"evidence\":[],\"findings\":[],\"data\":{" +
@@ -1120,15 +1148,53 @@ public class NativeComponentsCheck {
                     knowledge, tools, preferences, evolution, documents, reviewForm, reviewResult,
                     designResult, assetsForm, assetsResult,
                     home, checkForm, checkRunning, checkResult, checkDetail, faultForm, faultRunning, faultResult,
-                    docsCatalog, runtimePanel, historyPanel);
+                    docsCatalog, runtimePanel, historyPanel, resultPanel);
                 for (var page : layoutPages) {
                     frame.setContentPane(page);
-                    for (boolean dark : new boolean[]{false, true}) for (float scale : new float[]{1f, 1.25f, 1.5f}) for (int width : new int[]{260, 460, 920}) {
+                    var widths = page == preferences || page == resultPanel ? new int[]{260, 460, 920, 1440} : new int[]{260, 460, 920};
+                    for (boolean dark : new boolean[]{false, true}) for (float scale : new float[]{1f, 1.25f, 1.5f}) for (int width : widths) {
                         com.intellij.ui.JBColor.setDark(dark); com.intellij.ui.scale.JBUIScale.setUserScaleFactor(scale);
                         UIManager.put("Label.font", baseFont.deriveFont(baseFont.getSize2D() * scale));
                         SwingUtilities.updateComponentTreeUI(page);
-                        frame.setSize(width, 860); frame.validate(); layout(page);
+                        int height = page == designResult && width < 920 ? (width == 260 ? 360 : 600) : 860;
+                        frame.setSize(width, height); frame.validate(); layout(page);
                         verifyButtons(page);
+                        if (page == checkForm && width == 920 && scale == 1f) {
+                            var start = named(checkForm, "quallens.check-start");
+                            check(start.getWidth() > 0 && start.getWidth() <= start.getPreferredSize().width,
+                                "start check keeps its natural width in a wide pane");
+                        }
+                        if (page == home && width == 920 && scale == 1f) {
+                            var first = named(home, "quallens.home-check");
+                            var second = named(home, "quallens.home-fault");
+                            check(first.getY() == second.getY() && first.getX() + first.getWidth() <= second.getX(),
+                                "wide home uses two task columns without overlap");
+                        }
+                        if (page == resultPanel && width >= 920) {
+                            var reportColumn = (JPanel) named(resultPanel, "quallens.result-column");
+                            check(reportColumn.getComponent(0).getWidth() >= width * .82,
+                                "result reading surface uses at least 82% of the wide pane");
+                        }
+                        if (page == checkResult && width == 920 && scale == 1f) {
+                            var overview = (JPanel) named(checkResult, "quallens.run-strip");
+                            check(overview.getComponentCount() == 4 && overview.getComponent(0).getY() == overview.getComponent(3).getY(),
+                                "wide report overview fits four cards in one row");
+                        }
+                        if (page == designResult) {
+                            // A second layout uses widths obtained after the viewport was resized.
+                            layout(page);
+                            var swatches = named(page, "quallens.design-review-palette");
+                            var token = (JTextArea) named(page, "quallens.design-review-role-token-0");
+                            var status = (JTextArea) named(page, "quallens.design-review-role-status-0");
+                            check(swatches.getHeight() >= swatches.getPreferredSize().height &&
+                                token.getHeight() >= token.getPreferredSize().height &&
+                                status.getHeight() >= status.getPreferredSize().height &&
+                                !token.getBounds().intersects(status.getBounds()),
+                                "design palette and role lines are not clipped at " + width + "/" + scale);
+                            check(token.getText().equals(longPaletteToken) && token.getHeight() >
+                                token.getFontMetrics(token.getFont()).getHeight(),
+                                "long palette token reflows without dropping characters at " + width + "/" + scale);
+                        }
                         if (page == preferences) {
                             var settingsTabs = (JTabbedPane) named(preferences, "quallens.settings-tabs");
                             int expectedPlacement = width >= com.intellij.util.ui.JBUI.scale(840)
@@ -1136,6 +1202,31 @@ public class NativeComponentsCheck {
                             check(settingsTabs.getTabPlacement() == expectedPlacement,
                                 "settings tabs use responsive placement at " + width + "/" + scale + ": " +
                                     settingsTabs.getTabPlacement());
+                            if (width == 1440) {
+                                check(settingsTabs.getWidth() >= width * .82 &&
+                                    settingsTabs.getWidth() <= com.intellij.util.ui.JBUI.scale(1240),
+                                    "wide settings uses available space up to a readable content limit");
+                            }
+                            if (settingsTabs.getTabPlacement() == JTabbedPane.LEFT) {
+                                var general = (JComponent) named(page, "quallens.settings-section-general");
+                                var tab = settingsTabs.getBoundsAt(0);
+                                var content = SwingUtilities.convertPoint(general, 0, 0, settingsTabs);
+                                check(tab.width >= com.intellij.util.ui.JBUI.scale(128) &&
+                                    content.x - (tab.x + tab.width) >= com.intellij.util.ui.JBUI.scale(16),
+                                    "wide settings has a readable navigation column and content gutter");
+                                for (String choiceId : new String[]{"scope", "retention"}) {
+                                    var choices = (JPanel) named(page, "quallens.settings-general-" + choiceId);
+                                    check(choices.getParent().getParent().getHeight() <= com.intellij.util.ui.JBUI.scale(80),
+                                        "wide settings row does not keep obsolete wrapping height: " + choiceId);
+                                    for (var control : choices.getComponents()) {
+                                        var option = (AbstractButton) control;
+                                        int textWidth = option.getFontMetrics(option.getFont().deriveFont(Font.BOLD)).stringWidth(option.getText());
+                                        check(option.getWidth() >= textWidth + option.getInsets().left + option.getInsets().right &&
+                                            option.getHeight() == option.getPreferredSize().height,
+                                            "wide settings shows complete, compact choice: " + option.getText());
+                                    }
+                                }
+                            }
                         }
                         if (page == home) {
                             var title = named(home, "quallens.home-recent-title");
@@ -1221,10 +1312,15 @@ public class NativeComponentsCheck {
     }
     static void verifyButtons(Container container) {
         for (var child : container.getComponents()) {
-            if (child instanceof JButton button && button.isVisible() && container.getWidth() > 0)
+            if (child instanceof JButton button && button.isVisible() && container.getWidth() > 0) {
                 check(button.getX() >= 0 && button.getX() + button.getWidth() <= container.getWidth(),
                     "page action contained: " + button.getName() + " " + container.getWidth() + " x=" + button.getX() +
                         " w=" + button.getWidth() + " font=" + button.getFont().getSize2D());
+                if (button instanceof WorkbenchButton)
+                    check(button.getWidth() <= button.getPreferredSize().width + 1,
+                        "action button keeps natural width: " + button.getName() + " " +
+                            button.getWidth() + "/" + button.getPreferredSize().width);
+            }
             if (child instanceof Container nested) verifyButtons(nested);
         }
     }

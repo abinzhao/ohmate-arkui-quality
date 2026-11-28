@@ -993,6 +993,10 @@ public class HostToolsCheck {
             return null;
         });
         await("displayed workbench", () -> root().isShowing());
+        if (args.length == 4 && args[3].equals("docked-output")) {
+            verifyDockedOutput(projectPath);
+            return;
+        }
         if (args.length == 4 && args[3].startsWith("reopen-scan=")) {
             workbenchReopenScan(args[3].substring("reopen-scan=".length()));
             return;
@@ -1202,6 +1206,96 @@ public class HostToolsCheck {
         check(report != null && report.get("runId").getAsString().equals(id), "reopened the requested scan identity");
         Files.writeString(outputPath.resolve("reopened-scan.json"), report.toString());
         passed.add("history: same scan report is available in a separate IDE process");
+    }
+
+    private static void verifyDockedOutput(Path projectPath) throws Exception {
+        var docked = new CompletableFuture<Void>();
+        ui(() -> {
+            var frame = SwingUtilities.getWindowAncestor(root());
+            var bounds = frame.getGraphicsConfiguration().getBounds();
+            frame.setBounds(bounds.x + 12, bounds.y + 32, bounds.width - 24, bounds.height - 64);
+            window.setAutoHide(false);
+            if (window.getType() == com.intellij.openapi.wm.ToolWindowType.DOCKED) docked.complete(null);
+            else window.setType(com.intellij.openapi.wm.ToolWindowType.DOCKED, () -> docked.complete(null));
+            return null;
+        });
+        docked.get(15, TimeUnit.SECONDS);
+        var controller = ui(() -> field(root(), "controller"));
+        ui(() -> { controller.getClass().getMethod("showSettings").invoke(controller); return null; });
+        await("settings ready in docked tool window", () -> named(root(), "quallens.settings-tabs", true) != null &&
+            named(root(), "quallens.settings-loading", true) == null);
+        int narrow = resizeDocked(320, "narrow");
+        screenshot("docked-settings-narrow");
+        int wide = resizeDocked(920, "wide");
+        check(wide >= narrow + 140, "host must provide two distinct docked widths");
+        screenshot("docked-settings-wide");
+        if (wide >= 760) {
+            ui(() -> { controller.getClass().getMethod("newTask").invoke(controller); return null; });
+            await("wide home uses columns", () -> {
+                var first = named(root(), "quallens.home-check", true);
+                var second = named(root(), "quallens.home-fault", true);
+                return first != null && second != null && first.getY() == second.getY() &&
+                    first.getX() + first.getWidth() <= second.getX();
+            });
+            screenshot("docked-home-wide");
+        }
+        ui(() -> {
+            var taskClass = controller.getClass().getClassLoader().loadClass("io.quallens.service.QualityTask");
+            var task = taskClass.getConstructor(String.class, boolean.class, String.class, boolean.class)
+                .newInstance("Output formatting fixture", false, "agent", false);
+            var data = new com.google.gson.JsonObject();
+            data.addProperty("answer", "# Output formatting\n\nA local fixture for checking text layout.\n\n" +
+                "## Finding\n\n> This is a reading check, not a model call.\n\n" +
+                "| Item | Result |\n| --- | --- |\n| Sample | Ready |\n\n" +
+                "```text\nentry/src/main/ets/pages/" + "LongSourcePathSegment".repeat(12) + ".ets:12:4\n```\n\nEnd of report.");
+            var report = com.google.gson.JsonParser.parseString("""
+                {"taskType":"agent","status":"completed","runId":"output-fixture","inputHash":"fixture",
+                 "evidence":[],"findings":[],"missing":[],"errors":[],"scope":[],"environment":{}}
+                """).getAsJsonObject();
+            report.add("data", data);
+            taskClass.getMethod("setStatus", String.class).invoke(task, "completed");
+            taskClass.getMethod("setResult", com.google.gson.JsonObject.class).invoke(task, report);
+            controller.getClass().getMethod("selectTask", taskClass).invoke(controller, task);
+            return null;
+        });
+        await("docked Markdown answer", () -> named(root(), "quallens.conversation-answer", true) instanceof JEditorPane answer &&
+            answer.getText().contains("End of report") && answer.getText().contains("<th>"));
+        screenshot("docked-answer-wide");
+        resizeDocked(320, "narrow");
+        screenshot("docked-answer-narrow");
+        ui(() -> {
+            var answer = (JEditorPane) named(root(), "quallens.conversation-answer", true);
+            var text = answer.getDocument().getText(0, answer.getDocument().getLength());
+            int end = text.indexOf(".ets:12:4");
+            check(end >= 0, "long path keeps its source suffix");
+            var rect = answer.modelToView2D(end + ".ets:12:4".length() - 1);
+            check(rect != null && rect.getMaxX() <= answer.getWidth(), "long path suffix wraps inside the answer");
+            answer.scrollRectToVisible(rect.getBounds());
+            return null;
+        });
+        screenshot("docked-answer-narrow-path");
+        workbenchProjectScan(projectPath);
+        check(ui(() -> {
+            var action = named(root(), "quallens.check-jump", true);
+            return action != null && action.getWidth() > 0 && action.getWidth() <= action.getPreferredSize().width;
+        }), "scan detail action keeps its natural width");
+        screenshot("docked-scan-detail");
+        workbenchDocsSite();
+        check(ui(() -> window.getType() == com.intellij.openapi.wm.ToolWindowType.DOCKED),
+            "tool window is still docked");
+        passed.add("docked settings and local Markdown fixture: " + narrow + " / " + wide + " actual px");
+    }
+
+    private static int resizeDocked(int requested, String label) throws Exception {
+        int before = ui(() -> root().getWidth());
+        ui(() -> {
+            ((com.intellij.openapi.wm.impl.ToolWindowImpl) window).stretchWidth(requested - root().getWidth());
+            return null;
+        });
+        awaitFor("docked " + label + " layout", 10, () -> root().isShowing() &&
+            window.getType() == com.intellij.openapi.wm.ToolWindowType.DOCKED &&
+            (Math.abs(root().getWidth() - requested) <= 20 || Math.abs(root().getWidth() - before) >= 120));
+        return ui(() -> root().getWidth());
     }
 
     private static void workbenchProjectScan(Path projectPath) throws Exception {
@@ -2480,8 +2574,9 @@ public class HostToolsCheck {
             return text.contains("问题组") || text.contains("issue groups") || text.contains("发现") || text.contains("findings");
         }),
             "design review result exposes findings");
+        click("quallens.design-review-group-0");
         check(ui(() -> {
-            var text = ((JTextArea) named(root(), "quallens.design-review-groups", true)).getText();
+            var text = ((JTextArea) named(root(), "quallens.design-review-group-detail-0", true)).getText();
             return text.contains("H7-") && (text.contains("建议") || text.contains("Fix"));
         }), "design review result exposes grouped issues with H7 evidence and remediation");
         var designExport = outputPath.resolve("design-export");

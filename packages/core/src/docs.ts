@@ -685,14 +685,16 @@ export function renderDocsHtml(run: QualityRun): string {
   return `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">` +
     `<title>QualLens · ${labels.title}</title><style>
-    :root{color-scheme:light dark;--bg:#fff;--panel:#f7f8fa;--text:#202735;--muted:#667085;--line:#e7e9ef;--accent:#1677ff;--keyword:#7b3eb9;--string:#276b45;--number:#a45117}
+    :root{color-scheme:light dark;--bg:#fff;--panel:#f7f8fa;--text:#202735;--muted:#667085;--line:#e7e9ef;--accent:#205bcc;--keyword:#7b3eb9;--string:#276b45;--number:#a45117}
     *{box-sizing:border-box}html{scroll-padding-top:84px}body{margin:0;font:14px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--text)}
     header{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);padding:16px 28px;z-index:1;display:flex;gap:20px;align-items:center}
     header strong{font-size:20px;letter-spacing:-.6px}header span{font-size:13px;color:var(--muted)}.layout{display:grid;grid-template-columns:240px minmax(0,1fr);max-width:1440px;margin:auto}
     nav{position:sticky;top:67px;height:calc(100vh - 67px);overflow:auto;padding:24px 18px;border-right:1px solid var(--line)}
     nav h3{font-size:12px;color:var(--muted);margin:18px 10px 8px}a{color:var(--accent);text-decoration:none}
     nav a{display:block;border-radius:7px;padding:8px 10px;color:var(--text);overflow-wrap:anywhere}nav a:hover,nav a:focus-visible{background:var(--panel);color:var(--accent)}
-    main{padding:36px 48px;min-width:0;max-width:1080px}h1,h2,h3{overflow-wrap:anywhere}h1{font-size:30px;letter-spacing:-.7px;margin:0 0 12px}h2{font-size:24px;margin:0 0 8px}h3{font-size:16px;margin:24px 0 10px}
+    nav summary{padding:8px 10px;background:var(--panel);border:1px solid var(--line);border-radius:7px;cursor:pointer;font-weight:650}
+    main{padding:36px 48px;min-width:0;max-width:1080px;overflow-wrap:anywhere}h1,h2,h3{overflow-wrap:anywhere}h1{font-size:30px;letter-spacing:-.7px;margin:0 0 12px}h2{font-size:24px;margin:0 0 8px}h3{font-size:16px;margin:24px 0 10px}
+    p{max-width:75ch}a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
     p{margin:8px 0 18px}small,.meta{color:var(--muted);overflow-wrap:anywhere}.intro{margin-bottom:36px}.tag{display:inline-block;padding:2px 9px;background:var(--panel);color:var(--accent);border-radius:5px;margin-bottom:12px}
     section{border-top:1px solid var(--line);margin-top:36px;padding-top:28px;scroll-margin-top:84px}section:target h2{color:var(--accent)}
     pre{background:var(--panel);border:1px solid var(--line);border-radius:9px;white-space:pre-wrap;padding:18px;overflow-wrap:anywhere;font:13px/1.7 ui-monospace,SFMono-Regular,monospace}
@@ -702,12 +704,12 @@ export function renderDocsHtml(run: QualityRun): string {
     table{border-collapse:collapse;width:100%;font-size:13px;table-layout:fixed}td,th{border-bottom:1px solid var(--line);text-align:left;padding:11px 12px;overflow-wrap:anywhere}th{background:var(--panel)}
     .notice{background:var(--panel);border-left:3px solid var(--accent);padding:12px 16px;color:var(--muted);margin:20px 0}.back{display:inline-block;margin-top:20px}
     @media(prefers-color-scheme:dark){:root{--bg:#1e1f22;--panel:#292b30;--text:#e1e4eb;--muted:#a0a7b5;--line:#393d45;--accent:#74a9ff;--keyword:#c3a2ed;--string:#93c9a1;--number:#e9b37c}}
-    @media(max-width:760px){header{padding:14px 18px;flex-wrap:wrap;gap:4px 16px}.layout{display:block}nav{position:static;height:auto;border:0;border-bottom:1px solid var(--line);padding:12px 18px}nav a{display:inline-block}nav h3{margin:12px 8px 4px}main{padding:24px 20px}h1{font-size:26px}td,th{padding:8px 5px}}
-    </style></head><body><header><strong>QualLens</strong><span>${labels.title}</span></header><div class="layout"><nav aria-label="${labels.navigation}"><a href="#overview">${labels.overview}</a>` +
+    @media(max-width:760px){header{position:static;padding:12px 16px;flex-wrap:wrap;gap:4px 16px}.layout{display:block}nav{position:static;height:auto;border:0;border-bottom:1px solid var(--line);padding:8px 16px}nav details[open]{max-height:min(40vh,300px);overflow:auto}nav a{display:inline-block}nav h3{margin:12px 8px 4px}main{padding:20px 16px}h1{font-size:24px}td,th{padding:8px 5px}}
+    </style></head><body><header><strong>QualLens</strong><span>${labels.title}</span></header><div class="layout"><nav aria-label="${labels.navigation}"><a href="#main">${locale === 'zh-CN' ? '跳到正文' : 'Skip to content'}</a><details><summary>${labels.navigation}</summary>` +
     (['component', 'utils'] as const).map(group => `<h3>${group === 'component' ? labels.components : labels.utilities}</h3>` +
       data.symbols.filter(s => group === 'component' ? s.kind === 'component' : s.kind !== 'component')
         .map(s => `<a href="#${esc(s.id)}">${esc(s.name)}</a>`).join('')).join('') +
-    `<a href="#integrity">${labels.integrity}</a></nav><main id="main"><div class="intro" id="overview"><span class="tag">${labels.sourceContract}</span>` +
+    `<a href="#integrity">${labels.integrity}</a></details></nav><main id="main" tabindex="-1"><div class="intro" id="overview"><span class="tag">${labels.sourceContract}</span>` +
     `<h1>${labels.title}</h1><p>${labels.total} ${data.symbols.length} ${labels.items} · API ${esc(String(run.environment.targetApi ?? labels.unknownApi))} · ${labels.extractionStatus} ${esc(extractionStatus)}</p>` +
     `<div class="notice">${labels.notice} ${labels.sourceNote}</div>` +
     `<h3>${labels.summary}</h3><table><tr><th>${labels.exampleStatus}</th><th>${labels.count}</th></tr>` +
@@ -789,14 +791,14 @@ export function renderDocsSite(run: QualityRun): Record<string, string> {
     `.menu:hover .drop,.menu:focus-within .drop{display:block}` +
     `.drop a{display:block;padding:7px 10px;border-radius:8px;color:var(--text);font-size:13px;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}` +
     `.drop a:hover{background:var(--surface);color:var(--accent);text-decoration:none}.drop .all{color:var(--accent);font-weight:650;border-top:1px solid var(--line);margin-top:6px;padding-top:9px}` +
-    `.wrap{max-width:1200px;margin:auto;padding:30px 24px 64px}.hero{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;margin:4px 0 22px}` +
+    `.wrap{max-width:1200px;margin:auto;padding:30px 24px 64px;overflow-wrap:anywhere}.hero{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;margin:4px 0 22px}` +
     `.eyebrow{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:4px 10px;margin-bottom:12px}` +
     `h1{font-size:30px;line-height:1.25;letter-spacing:-.7px;margin:0 0 8px;overflow-wrap:anywhere}h2{font-size:19px;letter-spacing:-.2px;margin:0 0 12px}h3{font-size:15px;margin:0 0 8px}` +
     `p{margin:0 0 12px}.lead{color:var(--muted);max-width:780px;margin:0}.muted,.meta{color:var(--muted)}` +
     `.mono,code{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,monospace}` +
     `.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:12px;margin:22px 0}` +
     `.stat{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px}.stat b{display:block;font-size:25px;line-height:1.2;letter-spacing:-.6px}.stat span{font-size:12px;color:var(--muted)}` +
-    `.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;align-items:start}` +
+    `.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px;align-items:start}` +
     `.card{display:block;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 17px;color:var(--text);text-decoration:none;transition:border-color .16s,box-shadow .16s,transform .16s}` +
     `a.card:hover{text-decoration:none;border-color:#c9d8f6;box-shadow:0 10px 26px rgba(28,52,110,.10);transform:translateY(-1px)}` +
     `.card .title{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-bottom:6px}.card .name{font-size:15.5px;font-weight:650;overflow-wrap:anywhere}` +
@@ -816,7 +818,7 @@ export function renderDocsSite(run: QualityRun): Record<string, string> {
     `.tok-keyword{color:#c792ea}.tok-decorator{color:#7db0ff}.tok-string{color:#8fd3a0}.tok-number{color:#e8b06f}.tok-comment{color:#7d8ba3;font-style:italic}` +
     `.notice{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:0 12px 12px 0;padding:12px 16px;color:var(--muted);font-size:12.5px;margin:16px 0}` +
     `.notice.warn{border-left-color:var(--warn)}.empty{background:var(--panel);border:1px dashed var(--line);border-radius:16px;padding:40px 20px;text-align:center;color:var(--muted)}` +
-    `.crumbs{font-size:12.5px;color:var(--muted);margin-bottom:14px;display:flex;gap:7px;flex-wrap:wrap}` +
+    `.crumbs{font-size:12.5px;color:var(--muted);margin-bottom:14px;display:flex;gap:7px;flex-wrap:wrap}.crumbs>*,.chips>*,.catalog-controls>*{min-width:0;overflow-wrap:anywhere}.catalog-controls select{max-width:100%}` +
     `.chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}.chip{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px 11px;font-size:12px;color:var(--muted)}.chip b{color:var(--text);font-weight:600}` +
     `.kv{display:grid;grid-template-columns:112px minmax(0,1fr);gap:2px 14px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:0 0 18px;font-size:13px}` +
     `.kv dt{color:var(--muted)}.kv dd{margin:0;overflow-wrap:anywhere}` +
@@ -827,14 +829,14 @@ export function renderDocsSite(run: QualityRun): Record<string, string> {
     `.bars{display:grid;gap:11px}.bar-row{display:grid;grid-template-columns:120px minmax(0,1fr) 46px;gap:12px;align-items:center;font-size:12.5px}` +
     `.bar-track{display:block;height:9px;background:var(--surface2);border-radius:999px;overflow:hidden}.bar-fill{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--accent),var(--accent2))}` +
     `.issues{display:grid;gap:9px}.issue{display:flex;gap:10px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:11px 13px;font-size:12.5px;color:var(--text);text-decoration:none}` +
-    `.issue code{color:var(--danger);background:rgba(192,57,43,.08);white-space:nowrap}` +
+    `.issue code{color:var(--danger);background:rgba(192,57,43,.08);overflow-wrap:anywhere;min-width:0}` +
     `.foot{max-width:1200px;margin:auto;padding:22px 24px 34px;border-top:1px solid var(--line);color:var(--muted);font-size:11.5px;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}` +
     `@media(prefers-color-scheme:dark){:root{--bg:#13161c;--panel:#1a1e26;--surface:#222834;--surface2:#2a3140;--text:#e7ebf3;--muted:#9aa6ba;--line:#2c3341;--accent:#83b0ff;--accent2:#5f8fe8;--accent-soft:#1c2a44;--ok:#6fc79a;--warn:#dfb36d;--danger:#f08b84;--code-bg:#0b0f16;--code-text:#dce6f7}.top{background:rgba(19,22,28,.9)}}` +
     `@media(max-width:760px){.top-inner{padding:9px 16px;gap:8px}nav.main{margin-left:0;width:100%}.drop{position:static;display:none;max-height:none;box-shadow:none;border:0;padding:2px 0 6px 10px;background:none}.menu:hover .drop,.menu:focus-within .drop{display:block}.wrap{padding:20px 16px 48px}h1{font-size:25px}.kv{grid-template-columns:1fr}` +
     `.pages-table,.pages-table tr,.pages-table td{display:block;width:auto!important}.pages-table tr:first-child{display:none}` +
     `.pages-table tr{padding:12px 14px;border-bottom:1px solid var(--line)}.pages-table tr:last-child{border-bottom:0}` +
     `.pages-table td{border:0;padding:3px 0}.pages-table td[data-label]::before{content:attr(data-label) ' · ';color:var(--muted);font-size:12px}` +
-    `.pages-table td:first-child{margin-bottom:4px}}`;
+    `.pages-table td:first-child{margin-bottom:4px}.detail th,.detail td{padding:8px 6px;white-space:normal}}`;
 
   const head = (title: string, interactive: boolean) => `<!doctype html><html lang="${docsLocale(data.locale)}"><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width,initial-scale=1">` +

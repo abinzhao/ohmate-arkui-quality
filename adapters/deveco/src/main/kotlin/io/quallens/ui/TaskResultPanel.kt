@@ -262,7 +262,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
             add(object : JPanel(BorderLayout()) {
                 override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
             }.apply { isOpaque = false; add(meta, BorderLayout.EAST) })
-            add(Box.createVerticalStrut(JBUI.scale(22)))
+            add(Box.createVerticalStrut(JBUI.scale(10)))
             add(resultCard)
             add(Box.createVerticalStrut(JBUI.scale(16)))
             add(JPanel(BorderLayout(0, JBUI.scale(10))).apply {
@@ -273,8 +273,8 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         add(scroll(object : WorkbenchScrollPanel() {
             override fun getScrollableTracksViewportHeight() = false
         }.apply {
-            isOpaque = false; layout = BorderLayout(); border = JBUI.Borders.empty(24, 24, 20, 24)
-            add(WorkbenchColumn(column, WorkbenchTokens.contentWidth + 40), BorderLayout.CENTER)
+            isOpaque = false; layout = BorderLayout(); border = JBUI.Borders.empty(12, 12, 16, 12)
+            add(WorkbenchColumn(column).apply { name = "quallens.result-column" }, BorderLayout.CENTER)
         }).apply { viewport.background = WorkbenchStyles.canvas }, BorderLayout.CENTER)
     }
     private fun scroll(component: JComponent) = JBScrollPane(component).apply {

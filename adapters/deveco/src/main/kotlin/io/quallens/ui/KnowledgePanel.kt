@@ -41,8 +41,15 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
     }
     private val previous = WorkbenchStyles.button(WorkbenchText.text("上一段", "Previous"), "quallens.knowledge-previous") { readPage(max(1, currentStart - 120)) }
     private val next = WorkbenchStyles.button(WorkbenchText.text("下一段", "Next"), "quallens.knowledge-next") { readPage(currentEnd + 1) }
-    private val detailActions = JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(6), 0)).apply {
-        isOpaque = false; isVisible = false; add(previous); add(next)
+    private var sourceText = ""
+    private var bodyText = ""
+    private var displayMetadata = false
+    private val metadata = WorkbenchStyles.quiet(WorkbenchStyles.button(WorkbenchText.text("查看元数据", "Show metadata"), "quallens.knowledge-metadata") {
+        displayMetadata = !displayMetadata
+        renderOriginal()
+    })
+    private val detailActions = WorkbenchKit.horizontal(previous, next, metadata).apply {
+        isVisible = false
     }
     private val search = WorkbenchStyles.primary(WorkbenchStyles.icon(
         WorkbenchIcons.get("search", 14, java.awt.Color.WHITE), WorkbenchText.text("搜索", "Search"),
@@ -310,9 +317,12 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
         if (start == 0 && !model.isEmpty) readFirst()
     }
     private fun showRead(result: JsonObject) {
-        val body = result.get("text")?.asString.orEmpty()
-        original.text = WorkbenchStyles.html(TaskCommand.markdown(body)); original.caretPosition = 0
         currentStart = result.get("startLine")?.asInt ?: 1
+        sourceText = result.get("text")?.asString.orEmpty()
+        bodyText = if (currentStart == 1) sourceText.replaceFirst(
+            Regex("""\A---[ \t]*\r?\n(?=[\w-]+[ \t]*:)[\s\S]*?\r?\n---[ \t]*\r?\n"""), "").trimStart('\r', '\n') else sourceText
+        displayMetadata = false
+        renderOriginal()
         currentEnd = result.get("endLine")?.asInt ?: currentStart
         currentTotal = result.get("totalLines")?.asInt ?: currentEnd
         val truncated = result.get("truncated")?.asBoolean == true || currentEnd < currentTotal
@@ -326,21 +336,32 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
             .filter { it.isNotBlank() }.joinToString(" · ")
         previous.isEnabled = !currentRule && currentStart > 1
         next.isEnabled = !currentRule && currentEnd < currentTotal
-        detailActions.isVisible = !currentRule && (previous.isEnabled || next.isEnabled)
+        previous.isVisible = !currentRule && previous.isEnabled
+        next.isVisible = !currentRule && next.isEnabled
+        detailActions.isVisible = metadata.isVisible || previous.isVisible || next.isVisible
         message.text = if (truncated) WorkbenchText.text("本段已截断，可继续读取后续内容", "Section truncated; continue to the next range") else ""
+    }
+
+    private fun renderOriginal() {
+        metadata.isVisible = bodyText != sourceText
+        metadata.text = if (displayMetadata) WorkbenchText.text("仅看正文", "Body only") else WorkbenchText.text("查看元数据", "Show metadata")
+        val frontMatter = if (displayMetadata) sourceText.dropLast(bodyText.length) else ""
+        val body = TaskCommand.markdown(bodyText)
+        original.text = WorkbenchStyles.html(if (frontMatter.isBlank()) body else
+            body.replaceFirst("<body>", "<body><pre>${TaskCommand.escape(frontMatter.trimEnd())}</pre>"))
+        original.caretPosition = 0
     }
     private fun updateOrientation() {
         val nextCompact = width in 1..JBUI.scale(560)
         val stacked = width in 1..JBUI.scale(839)
-        split.orientation = if (stacked) JSplitPane.VERTICAL_SPLIT else JSplitPane.HORIZONTAL_SPLIT
-        split.resizeWeight = if (stacked) .40 else .35
-        if (nextCompact != compact) {
-            compact = nextCompact
-            if (compact) showList() else { detailOpen = false; back.isVisible = false }
-        }
-        if (compact) {
+        val orientation = if (stacked) JSplitPane.VERTICAL_SPLIT else JSplitPane.HORIZONTAL_SPLIT
+        val modeChanged = nextCompact != compact
+        val orientationChanged = split.orientation != orientation
+        if (orientationChanged) split.orientation = orientation
+        compact = nextCompact
+        if (compact && (modeChanged || orientationChanged)) {
             if (detailOpen) showDetail() else showList()
-        } else {
+        } else if (!compact && (modeChanged || orientationChanged)) {
             split.resizeWeight = if (stacked) .40 else .35
             split.dividerLocation = if (stacked) JBUI.scale(210) else JBUI.scale(300)
         }
@@ -348,8 +369,9 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
     }
 
     private fun showDetail() {
+        detailOpen = true
         if (!compact) return
-        detailOpen = true; back.isVisible = true
+        back.isVisible = true
         split.resizeWeight = 0.0
         split.setDividerLocation(0.0)
     }

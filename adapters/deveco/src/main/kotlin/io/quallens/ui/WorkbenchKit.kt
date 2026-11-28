@@ -119,45 +119,8 @@ internal object WorkbenchKit {
 
     /** 设置页分段控件：跟随系统 / 浅色 / 深色等单选。 */
     fun segment(options: List<Pair<String, String>>, selected: String, idPrefix: String,
-                action: (String) -> Unit): JPanel = object : JPanel(GridLayout(1, options.size, JBUI.scale(2), 0)) {
-        private var stacked = false
-        private fun naturalWidth(): Int {
-            val gap = JBUI.scale(2) * (componentCount - 1).coerceAtLeast(0)
-            return (0 until componentCount).sumOf { getComponent(it).preferredSize.width } + gap +
-                insets.left + insets.right
-        }
-        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
-        override fun getMinimumSize() = Dimension(0, preferredSize.height)
-        override fun getPreferredSize(): Dimension {
-            // GridLayout 在部分宿主/缩放组合下会返回 0 宽，导致子按钮被压成负尺寸。
-            // 显式按子项首选宽度求和；真正放不下时由 doLayout 改为单列，避免文字被省略成“Curre…”。
-            val width = naturalWidth()
-            val gap = JBUI.scale(2) * (componentCount - 1).coerceAtLeast(0)
-            val height = ((0 until componentCount).maxOfOrNull { getComponent(it).preferredSize.height } ?: 0) +
-                insets.top + insets.bottom
-            return Dimension(width.coerceAtLeast(JBUI.scale(1)), height.coerceAtLeast(JBUI.scale(1)))
-        }
-        override fun doLayout() {
-            val width = if (this.width > 0) this.width else parent?.width ?: 0
-            val next = width > 0 && width < naturalWidth()
-            if (next != stacked) {
-                stacked = next
-                val gap = JBUI.scale(2)
-                layout = if (stacked) GridLayout(componentCount, 1, 0, gap) else GridLayout(1, componentCount, gap, 0)
-            }
-            super.doLayout()
-        }
-        override fun paintComponent(g: Graphics) {
-            val copy = g.create() as Graphics2D
-            copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-            copy.color = WorkbenchStyles.card
-            copy.fillRoundRect(0, 0, width, height, JBUI.scale(14), JBUI.scale(14))
-            copy.color = WorkbenchStyles.line
-            copy.drawRoundRect(0, 0, width - 1, height - 1, JBUI.scale(14), JBUI.scale(14))
-            copy.dispose(); super.paintComponent(g)
-        }
-    }.apply {
-        isOpaque = false; name = idPrefix; border = JBUI.Borders.empty(2)
+                action: (String) -> Unit): WorkbenchSegment = WorkbenchSegment().apply {
+        name = idPrefix
         val group = ButtonGroup()
         options.forEach { (key, label) ->
             val button = SegmentChoice(label, key == selected).apply {
@@ -188,9 +151,6 @@ internal object WorkbenchKit {
         isOpaque = false
         content.forEach { add(it) }
     }
-
-    /** 操作按钮等宽排列；窄宽度自动改为纵向堆叠，避免按钮被压成不可读的窄条。 */
-    fun actionGrid(vararg buttons: JButton) = ActionGrid(buttons.toList())
 
     /** 只读信息行：静态对勾 + 主副文案 + 右侧状态，不使用会让人误以为可切换的复选框。 */
     fun infoRow(title: String, subtitle: String = "", meta: String = ""): JPanel {
@@ -416,30 +376,11 @@ internal object WorkbenchKit {
     data class RunCell(val label: String, val icon: String?, val value: String, val detail: String,
                        val tone: Color? = null)
 
-    fun runStrip(cells: List<RunCell>) = object : JPanel() {
-        init {
-            isOpaque = false; name = "quallens.run-strip"
-            cells.forEach { add(cell(it)) }
-        }
-        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
-        override fun getMinimumSize() = Dimension(0, preferredSize.height)
-        override fun doLayout() {
-            val gap = JBUI.scale(5)
-            val columns = if (width < JBUI.scale(WorkbenchTokens.narrowWidth)) 1 else 2
-            val rows = (components.size + columns - 1) / columns
-            val cellWidth = ((width - gap * (columns - 1)) / columns).coerceAtLeast(0)
-            val cellHeight = ((height - gap * (rows - 1)) / rows).coerceAtLeast(0)
-            components.forEachIndexed { index, component ->
-                val row = index / columns; val column = index % columns
-                component.setBounds(column * (cellWidth + gap), row * (cellHeight + gap), cellWidth, cellHeight)
-            }
-        }
-        override fun getPreferredSize(): Dimension {
-            val columns = if (width > 0 && width < JBUI.scale(WorkbenchTokens.narrowWidth)) 1 else 2
-            val rows = (components.size + columns - 1) / columns
-            val cellHeight = JBUI.scale(58)
-            return Dimension(JBUI.scale(280), cellHeight * rows + JBUI.scale(5) * (rows - 1))
-        }
+    fun runStrip(cells: List<RunCell>) = WorkbenchContentGrid(WorkbenchTokens.reportStatMinWidth, { span ->
+        if (span >= JBUI.scale(WorkbenchTokens.reportStatFourColumnsWidth)) 4 else 2
+    }, minimumRowHeight = 58).apply {
+        name = "quallens.run-strip"
+        cells.forEach { add(cell(it)) }
     }
 
     private fun cell(data: RunCell) = object : JPanel(BorderLayout(0, JBUI.scale(2))) {
@@ -610,6 +551,45 @@ internal class SwitchSettingRow(title: String, subtitle: String, checked: Boolea
 }
 
 /** 设置页分段按钮；选中项白底描边，与分段控件一致。 */
+internal class WorkbenchSegment : WorkbenchSurface(14) {
+    init { layout = null; isOpaque = false; background = WorkbenchStyles.card; border = JBUI.Borders.empty(2) }
+
+    private val gap get() = JBUI.scale(2)
+    private val rowHeight get() = components.maxOfOrNull { it.preferredSize.height } ?: 0
+
+    private fun naturalWidth(): Int {
+        // 等宽分段以最宽文案为基准；按加粗字体测量，切换选择时宽度不跳动。
+        val cell = components.filterIsInstance<AbstractButton>().maxOfOrNull { button ->
+            val font = button.font.deriveFont(Font.BOLD)
+            maxOf(button.preferredSize.width,
+                button.getFontMetrics(font).stringWidth(button.text) + button.insets.left + button.insets.right)
+        } ?: 0
+        return cell * componentCount + gap * (componentCount - 1).coerceAtLeast(0) + insets.left + insets.right
+    }
+    private fun stacked(span: Int) = span in 1 until naturalWidth()
+    fun heightForWidth(span: Int): Int {
+        val rows = if (stacked(span)) componentCount else 1
+        return insets.top + insets.bottom + rows * rowHeight + gap * (rows - 1).coerceAtLeast(0)
+    }
+    override fun getPreferredSize(): Dimension {
+        val span = WorkbenchStyles.viewportSpan(this) ?: width
+        return Dimension(naturalWidth(), heightForWidth(span))
+    }
+    override fun getMinimumSize() = Dimension(0, preferredSize.height)
+    override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+    override fun doLayout() {
+        if (componentCount == 0) return
+        val stack = stacked(width)
+        val columns = if (stack) 1 else componentCount
+        val cell = ((width - insets.left - insets.right - gap * (columns - 1)) / columns).coerceAtLeast(0)
+        val row = rowHeight
+        components.forEachIndexed { index, component ->
+            component.setBounds(insets.left + (index % columns) * (cell + gap),
+                insets.top + (index / columns) * (row + gap), cell, row)
+        }
+    }
+}
+
 internal class SegmentChoice(text: String, selected: Boolean) : JToggleButton(text, selected) {
     init {
         isOpaque = false; isContentAreaFilled = false; isBorderPainted = false; isFocusPainted = false
@@ -631,33 +611,29 @@ internal class SegmentChoice(text: String, selected: Boolean) : JToggleButton(te
     }
 }
 
-/** 等宽操作行；宽度不足时自动改为纵向堆叠。 */
-internal class ActionGrid(private val buttons: List<JButton>) : JPanel() {
-    private val gap = JBUI.scale(6)
-    init {
-        isOpaque = false; alignmentX = 0f
-        buttons.forEach {
-            it.maximumSize = Dimension(Int.MAX_VALUE, it.preferredSize.height)
-            it.minimumSize = Dimension(0, it.preferredSize.height)
-            add(it)
+/** 用于内容卡片；操作按钮由换行工具栏承载。 */
+internal class WorkbenchContentGrid(private val minCellWidth: Int, private val maxColumns: (Int) -> Int,
+                                    private val minimumRowHeight: Int = 0) : JPanel(null) {
+    private val gap get() = JBUI.scale(6)
+    init { isOpaque = false; alignmentX = 0f }
+
+    private fun layoutRows(span: Int, apply: Boolean): Int {
+        val columns = ((span + gap) / (JBUI.scale(minCellWidth) + gap)).coerceIn(1, maxColumns(span))
+        val cellWidth = ((span - gap * (columns - 1)) / columns).coerceAtLeast(0)
+        var y = 0
+        components.filter { it.isVisible }.chunked(columns).forEach { row ->
+            val rowHeight = maxOf(JBUI.scale(minimumRowHeight), row.maxOf { it.preferredSize.height })
+            if (apply) row.forEachIndexed { index, cell ->
+                cell.setBounds(index * (cellWidth + gap), y, cellWidth, rowHeight)
+            }
+            y += rowHeight + gap
         }
+        return (y - gap).coerceAtLeast(0)
     }
-    private fun columns() = if (width > 0 && width < JBUI.scale(340)) 1 else buttons.size.coerceAtLeast(1)
-    override fun doLayout() {
-        val columns = columns()
-        val rows = (buttons.size + columns - 1) / columns
-        val cellWidth = ((width - gap * (columns - 1)) / columns).coerceAtLeast(0)
-        val cellHeight = ((height - gap * (rows - 1)) / rows).coerceAtLeast(0)
-        buttons.forEachIndexed { index, button ->
-            val row = index / columns; val column = index % columns
-            button.setBounds(column * (cellWidth + gap), row * (cellHeight + gap), cellWidth, cellHeight)
-        }
-    }
+    override fun doLayout() { layoutRows(width, true) }
     override fun getPreferredSize(): Dimension {
-        val columns = columns()
-        val rows = (buttons.size + columns - 1) / columns
-        val buttonHeight = buttons.maxOfOrNull { it.preferredSize.height } ?: 0
-        return Dimension(JBUI.scale(240), buttonHeight * rows + gap * (rows - 1))
+        val span = WorkbenchStyles.viewportSpan(this) ?: width.takeIf { it > 0 } ?: JBUI.scale(minCellWidth)
+        return Dimension(span, layoutRows(span, false))
     }
     override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
     override fun getMinimumSize() = Dimension(0, preferredSize.height)
@@ -669,7 +645,7 @@ class VerticalPanel : JPanel() {
         components.forEach { child ->
             if (child is JComponent) {
                 child.alignmentX = 0f
-                child.maximumSize = Dimension(Int.MAX_VALUE, child.preferredSize.height)
+                if (child !is WorkbenchButton) child.maximumSize = Dimension(Int.MAX_VALUE, child.preferredSize.height)
             }
         }
         super.doLayout()

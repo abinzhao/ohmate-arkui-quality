@@ -245,7 +245,7 @@ class AssetsResultPanel(private val export: () -> Unit, private val back: () -> 
         column.add(WorkbenchKit.gap(6)); column.add(summary); column.add(WorkbenchKit.gap(4))
         column.add(readiness); column.add(screenshotGap); column.add(gaps); column.add(meta)
         column.add(WorkbenchKit.gap(10)); column.add(content); content.add(empty)
-        column.add(WorkbenchKit.gap(10)); column.add(WorkbenchKit.actionGrid(
+        column.add(WorkbenchKit.gap(10)); column.add(WorkbenchKit.horizontal(
             WorkbenchKit.primary(WorkbenchKit.text("导出素材包", "Export asset bundle"), "download", "quallens.assets-export", export),
             WorkbenchKit.ghost(WorkbenchKit.text("返回", "Back"), "arrow-left", "quallens.assets-result-back", back)
         ))

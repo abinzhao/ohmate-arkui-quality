@@ -480,6 +480,38 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
       ? '已按显式清单执行 SourceMap 反解；源码位置不等于业务根因。'
       : '符号还原未完成，缺口见上；未使用猜测位置。') : '未提供映射，未执行 SourceMap 反解。') +
     'BuildId 仅按显式清单核对，不从日志或文件名推断关联。';
-  data.html = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>QualLens Crash</title><style>body{font:15px/1.6 system-ui;margin:40px;max-width:1000px}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><pre>${escapeHtml(data.markdown)}</pre></html>`;
+  data.html = renderCrashHtml(data, run);
   return run;
+}
+
+function renderCrashHtml(data: CrashData, run: QualityRun): string {
+  const { facts, top1 } = data;
+  const frame = facts.frames.find(item => item.file && item.line != null);
+  const mapped = data.symbols?.frames.find(item => item.verified && item.original)?.original;
+  const location = mapped ?? frame;
+  const gaps = [...new Set([...run.missing, ...data.association.missing, ...(data.symbols?.missing ?? [])])];
+  const status = run.status === 'completed' ? '分析完成' : run.status === 'incomplete' ? '证据不完整' : run.status;
+  const esc = escapeHtml;
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">` +
+    `<title>QualLens 故障报告</title><style>
+    :root{color-scheme:light dark;--bg:#f4f6fa;--panel:#fff;--text:#172033;--muted:#49556b;--line:#dbe1eb;--note:#785000;--code:#f4f6fa}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:1rem/1.6 system-ui,sans-serif}
+    main{max-width:66rem;margin:auto;padding:clamp(.75rem,3vw,2rem);overflow-wrap:anywhere}
+    header,section,details{border:1px solid var(--line);border-radius:.65rem;background:var(--panel);padding:clamp(.75rem,2.5vw,1.5rem);margin-bottom:.75rem}
+    h1,h2,p{margin:0}h1{font-size:1.45rem}h2{font-size:1.1rem}h2+p,h1+p,p+p{margin-top:.4rem}
+    .status{color:var(--note);font-weight:650}.meta{color:var(--muted)}ul{padding-inline-start:1.4em;margin:.35rem 0 0}
+    pre{margin:.55rem 0 0;padding:.65rem;background:var(--code);white-space:pre-wrap;overflow-wrap:anywhere}
+    code,pre{font-family:ui-monospace,monospace}summary{cursor:pointer;font-weight:650}
+    @media(prefers-color-scheme:dark){:root{--bg:#0d1117;--panel:#141a24;--text:#e6e9f0;--muted:#b2bdd0;--line:#303b4e;--note:#ffd180;--code:#10151e}}
+    </style></head><body><main><header><h1>QualLens 故障报告</h1><p class="${run.status === 'completed' ? 'meta' : 'status'}">${esc(status)} · ${esc(facts.family)}</p>` +
+    `<p class="meta">完成分析不代表已证实业务根因。</p></header>` +
+    `<section><h2>分析结论</h2><p>${esc(top1?.pattern.name ?? '暂无可确认的故障模式')}</p>` +
+    `<p>${esc(facts.message ?? facts.signalCode ?? facts.fatalMessage ?? facts.errorName ?? facts.signal ?? facts.freeze?.event ?? '日志缺少错误消息')}</p>` +
+    `<p>首选源码位置：${location?.file ? `<code>${esc(`${location.file}:${location.line}${location.column == null ? '' : `:${location.column}`}`)}</code>` : '未取得可定位的故障帧'}` +
+    `${mapped ? '（按清单还原）' : frame ? '（日志帧，未证明业务根因）' : ''}</p></section>` +
+    `<section><h2>证据缺口</h2>${gaps.length ? `<ul>${gaps.map(gap => `<li>${esc(gap)}</li>`).join('')}</ul>` : '<p>当前分析未列出缺口。</p>'}</section>` +
+    `<section><h2>${facts.family === 'freeze' ? '故障目标采样栈' : '故障线程栈'}</h2>` +
+    `${facts.frames.length ? `<pre>${esc(facts.frames.map(item => item.raw).join('\n'))}</pre>` : '<p>未取得故障栈。</p>'}</section>` +
+    `<details><summary>查看完整报告原文</summary><pre>${esc(data.markdown)}</pre></details></main></body></html>`;
 }

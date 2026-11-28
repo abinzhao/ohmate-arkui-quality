@@ -772,7 +772,7 @@ private class DocsTitleRow(private val title: JComponent, private val tags: JCom
         val tagSize = tags.preferredSize
         val showTags = available >= tagSize.width + gap + JBUI.scale(60)
         tags.isVisible = showTags
-        val titleWidth = if (showTags) minOf(titleSize.width, (available - tagSize.width - gap).coerceAtLeast(0)) else available
+        val titleWidth = minOf(titleSize.width, if (showTags) (available - tagSize.width - gap).coerceAtLeast(0) else available)
         val titleHeight = minOf(titleSize.height, height).coerceAtLeast(0)
         title.setBounds(0, ((height - titleHeight) / 2).coerceAtLeast(0), titleWidth, titleHeight)
         if (showTags) {

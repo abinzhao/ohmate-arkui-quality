@@ -27,6 +27,8 @@ object WorkbenchTokens {
     val danger = JBColor(Color(0xC73535), Color(0xF08B8B))
     val warning = JBColor(Color(0x80520E), Color(0xE0B56D))
     val success = JBColor(Color(0x167365), Color(0x6FC9A1))
+    val diffRemoved = JBColor(Color(0xFCEBEB), Color(0x3B282D))
+    val diffAdded = JBColor(Color(0xE7F5EE), Color(0x213730))
     val info = JBColor(Color(0x536277), Color(0x9AA4B5))
     /** 首页五个任务图标底色，深色主题保持同色相。 */
     val blue = JBColor(Color(0x2F6DF6), Color(0x8AB2FF))
@@ -40,5 +42,13 @@ object WorkbenchTokens {
     /** 窄宽度断点：低于此值时卡片网格改为单列，避免内容被挤压。 */
     const val narrowWidth = 320
     const val minimumWidth = 260
-    const val contentWidth = 600
+    const val contentWidth = 1200
+    const val settingsWidth = 1240
+    const val homeTaskMinWidth = 310
+    const val reportStatMinWidth = 170
+    const val reportStatFourColumnsWidth = 760
+    const val settingsNavWidth = 136
+    const val settingsNavGutter = 16
+    const val settingsSideNavEnter = 860
+    const val settingsSideNavExit = 780
 }

@@ -220,6 +220,9 @@ test('machine manifest is versioned, same-source and lists every contract with i
   assert.match(run.data.markdown, /quallensVerifyExamples/);
   assert.match(run.data.html, /quallensVerifyExamples/);
   assert.doesNotMatch(run.data.html, /<script/i, 'offline site has no script');
+  assert.match(run.data.html, /<nav[^>]*>[\s\S]*?<details[^>]*><summary>[\s\S]*?<\/summary>[\s\S]*?<\/details>[\s\S]*?<\/nav>/,
+    'long offline indexes can be collapsed without JavaScript');
+  assert.match(run.data.html, /<a[^>]*href="#main"[^>]*>/, 'readers can skip the index');
   run.environment.exampleCompilation = { product: 'default', buildMode: 'debug', contextHash: 'c', exitCode: 0 };
   assert.deepEqual(JSON.parse(renderDocsJson(run)).compilation.exitCode, 0);
 });

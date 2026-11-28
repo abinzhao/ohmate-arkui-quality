@@ -7,7 +7,7 @@ import { validateProvider } from '../providers/index.js';
 import { legacyXmlOptions } from './legacy-xml.js';
 import { validateContextMetadata, contextMetadata, privateContext, type ContextSetting, type ContextKind } from '../memory/metadata.js';
 import { memoryEnvironment } from '../memory/environment.js';
-import { DEFAULT_GLOBAL_RULES, LEGACY_DEFAULT_GLOBAL_RULES } from '../memory/default-rules.js';
+import { DEFAULT_GLOBAL_RULES, LEGACY_DEFAULT_GLOBAL_RULES, PREVIOUS_DEFAULT_GLOBAL_RULES } from '../memory/default-rules.js';
 export type { ContextSetting } from '../memory/metadata.js';
 
 export interface ModelEntry { id: string; name: string; provider: ProviderConfig }
@@ -237,14 +237,14 @@ export class ConfigStore {
     if (config.memory.text && !config.memory.metadata) return true;
     if (source.memoryConfig === undefined) return true;
     if (config.globalRules.entries.some(entry => entry.builtin && entry.id === 'global-default' &&
-      entry.text === LEGACY_DEFAULT_GLOBAL_RULES)) return true;
+      [LEGACY_DEFAULT_GLOBAL_RULES, PREVIOUS_DEFAULT_GLOBAL_RULES].includes(entry.text))) return true;
     return Boolean(composeRulesText(config.rules) && !config.rules.metadata);
   }
   private async migrateContext(config: ProjectAgentConfig): Promise<ProjectAgentConfig> {
     if (config.memory.enabled === false && !config.memoryConfig.migrationNotice)
       config.memoryConfig = { ...config.memoryConfig, migrationNotice: true };
     config.globalRules = { ...config.globalRules, entries: config.globalRules.entries.map(entry =>
-      entry.builtin && entry.id === 'global-default' && entry.text === LEGACY_DEFAULT_GLOBAL_RULES
+      entry.builtin && entry.id === 'global-default' && [LEGACY_DEFAULT_GLOBAL_RULES, PREVIOUS_DEFAULT_GLOBAL_RULES].includes(entry.text)
         ? { ...entry, text: DEFAULT_GLOBAL_RULES } : entry) };
     const environment = await memoryEnvironment(this.projectRoot, config);
     if (config.memory.text && !config.memory.metadata)

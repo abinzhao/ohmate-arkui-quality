@@ -13,19 +13,7 @@ import javax.swing.*
 class CheckFormPanel(private val start: (String) -> Unit, private val back: () -> Unit) :
     WorkbenchPage("check-form", "quallens.check-form-scroll") {
     private var scope = "project"
-    private val segment = object : JPanel(GridLayout(1, 3, JBUI.scale(2), 0)) {
-        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
-        override fun paintComponent(g: Graphics) {
-            val copy = g.create() as Graphics2D
-            copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-            copy.color = WorkbenchStyles.card
-            copy.fillRoundRect(0, 0, width, height, JBUI.scale(16), JBUI.scale(16))
-            copy.color = WorkbenchStyles.line
-            copy.drawRoundRect(0, 0, width - 1, height - 1, JBUI.scale(16), JBUI.scale(16))
-            copy.dispose(); super.paintComponent(g)
-        }
-    }.apply {
-        isOpaque = false; border = JBUI.Borders.empty(3)
+    private val segment = WorkbenchSegment().apply {
         val group = ButtonGroup()
         listOf("file" to WorkbenchKit.text("当前文件", "File"),
             "project" to WorkbenchKit.text("当前产品", "Product"),
@@ -91,13 +79,12 @@ class CheckFormPanel(private val start: (String) -> Unit, private val back: () -
                 "选择范围后开始。未保存的文件不会被检查。",
                 "Choose a scope to start. Unsaved files are not checked.")))
             add(WorkbenchKit.gap(11))
-            add(segment)
+            add(WorkbenchKit.horizontal(segment))
             add(WorkbenchKit.gap(11))
             add(contents)
             add(note)
             add(WorkbenchKit.gap(10))
-            add(WorkbenchKit.primary(WorkbenchKit.text("开始检查", "Start check"), "scan", "quallens.check-start") { start(scope) }
-                .apply { maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height) })
+            add(WorkbenchKit.primary(WorkbenchKit.text("开始检查", "Start check"), "scan", "quallens.check-start") { start(scope) })
             add(WorkbenchKit.gap(8))
             add(WorkbenchKit.note("info", WorkbenchKit.text(
                 "不需要配置模型。AI 辅助默认关闭，本地检查也能给出完整结果。",
@@ -416,7 +403,7 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
     private val strip = WorkbenchKit.vertical()
     private val filters = WorkbenchKit.horizontal()
     private val comparisonStatus = WorkbenchKit.description("")
-    private val comparisonControls = WorkbenchKit.vertical()
+    private val comparisonControls = WorkbenchKit.horizontal()
     private var comparisonMode = "all"
     private var comparisonIds: Set<String>? = null
     private val list = JBList(DefaultListModel<FindingRow>()).apply {
@@ -562,8 +549,8 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
         comparisonControls.removeAll()
         for ((key, label) in listOf(
             "all" to WorkbenchKit.text("全部结果", "All results"),
-            "previous" to WorkbenchKit.text("与上次对比 · 只看新增", "Compare previous · New only"),
-            "baseline" to WorkbenchKit.text("按项目基线 · 只看新增", "Project baseline · New only")
+            "previous" to WorkbenchKit.text("较上次新增", "New since last run"),
+            "baseline" to WorkbenchKit.text("较基线新增", "New since baseline")
         )) {
             comparisonControls.add(FilterChip(label, key == comparisonMode, "quallens.compare-$key") {
                 comparisonMode = key
@@ -730,7 +717,7 @@ class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit,
                         if (c.get("detector").asString == "ai") "\nAI 辅助（需人工复核）" else "")))
             }
             add(section(WorkbenchKit.text("怎么改", "How to fix"), paragraph(WorkbenchText.finding(finding, "suggestion"))))
-            fixPreview(finding)?.let { add(section(WorkbenchKit.text("修改预览", "Fix preview"), it)) }
+            fixPreview(finding)?.let { add(section(WorkbenchKit.text("安全修复差异", "Safe fix diff"), it)) }
             add(section(WorkbenchKit.text("改完怎么确认", "How to confirm"), paragraph(if (compliance != null) WorkbenchKit.text(
                 "更新工程或材料后重新执行上架审核，再以真机和 AGC 实际信息完成对应人工检查点。",
                 "Rerun the review after updating inputs, then verify manual checks on device and in AGC.")
@@ -745,11 +732,9 @@ class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit,
                     "quallens.check-apply-fix") { applyFix(next) })
                 add(WorkbenchKit.gap(6))
             }
-            add(WorkbenchKit.actionGrid(
+            add(WorkbenchKit.horizontal(
                 WorkbenchKit.primary(WorkbenchKit.text("在代码中打开", "Open in editor"), "file-code", "quallens.check-jump") { jump(next) },
-                WorkbenchKit.ghost(WorkbenchKit.text("复制建议", "Copy suggestion"), "copy", "quallens.check-copy") { copy(next) }))
-            add(WorkbenchKit.gap(6))
-            add(WorkbenchKit.actionGrid(
+                WorkbenchKit.ghost(WorkbenchKit.text("复制建议", "Copy suggestion"), "copy", "quallens.check-copy") { copy(next) },
                 WorkbenchKit.soft(WorkbenchKit.text("加入输入区引用", "Add to input"), "paperclip", "quallens.check-add-context") { addContext(next) },
                 WorkbenchKit.soft(WorkbenchKit.text("用 AI 解释", "Explain with AI"), "spark", "quallens.check-explain") { explain(next) }))
             add(WorkbenchKit.gap(6))
@@ -764,7 +749,7 @@ class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit,
     }
 
     private fun section(title: String, body: JComponent) = WorkbenchKit.vertical().apply {
-        add(WorkbenchKit.label(title, 9f, true, WorkbenchStyles.tertiary))
+        add(WorkbenchKit.label(title, 10.5f, true, WorkbenchStyles.text))
         add(WorkbenchKit.gap(4))
         add(body)
         add(WorkbenchKit.gap(10))
@@ -856,25 +841,41 @@ class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit,
         }.apply {
             isOpaque = false
             add(WorkbenchKit.vertical().apply {
-                edits.forEach { item ->
+                add(WorkbenchKit.description(WorkbenchKit.text(
+                    "− 删除 · + 新增。点击「预览安全修复」可比较完整文件。",
+                    "− Removed · + Added. Open the safe fix preview to compare the full file.")))
+                edits.forEachIndexed { index, item ->
                     val edit = item.asJsonObject
-                    textLines(edit.get("expectedText")?.asString.orEmpty(), "-", WorkbenchStyles.danger, WorkbenchStyles.card).forEach { add(it) }
-                    textLines(edit.get("newText")?.asString.orEmpty(), "+", WorkbenchStyles.success, WorkbenchStyles.card).forEach { add(it) }
+                    if (index > 0) add(WorkbenchKit.gap(4))
+                    diffLines(edit.get("expectedText")?.asString.orEmpty(), false, index).forEach { add(it) }
+                    diffLines(edit.get("newText")?.asString.orEmpty(), true, index).forEach { add(it) }
                 }
             }, BorderLayout.CENTER)
         }
     }
 
-    private fun textLines(value: String, prefix: String, color: Color, background: Color): List<JComponent> =
-        value.lines().map { line ->
+    private fun diffLines(value: String, added: Boolean, index: Int): List<JComponent> =
+        if (value.isEmpty()) emptyList() else value.lines().mapIndexed { lineIndex, line ->
+            val prefix = if (added) "+" else "-"
+            val kind = if (added) "added" else "removed"
             object : JPanel(BorderLayout()) {
                 override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
-                override fun paintComponent(g: Graphics) {
-                    g.color = background; g.fillRect(0, 0, width, height); super.paintComponent(g)
-                }
+                override fun getMinimumSize() = Dimension(0, preferredSize.height)
             }.apply {
-                isOpaque = false; border = JBUI.Borders.empty(1, 8)
-                add(WorkbenchKit.label("$prefix $line", 9.5f, false, color), BorderLayout.WEST)
+                isOpaque = true; border = JBUI.Borders.empty(3, 8)
+                background = if (added) WorkbenchTokens.diffAdded else WorkbenchTokens.diffRemoved
+                add(object : QualityText("$prefix $line", 11f) {
+                    override fun updateUI() {
+                        super.updateUI()
+                        font = Font(Font.MONOSPACED, Font.PLAIN, WorkbenchStyles.font(11f).size)
+                    }
+                }.apply {
+                    name = "quallens.check-diff-$kind-$index-$lineIndex"
+                    isFocusable = true
+                    foreground = if (added) WorkbenchStyles.success else WorkbenchStyles.danger
+                    accessibleContext.accessibleName = if (added) WorkbenchKit.text("新增代码", "Added code")
+                    else WorkbenchKit.text("删除代码", "Removed code")
+                }, BorderLayout.CENTER)
             }
         }
 }
