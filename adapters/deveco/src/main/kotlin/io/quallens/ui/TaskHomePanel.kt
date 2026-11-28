@@ -247,6 +247,14 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
         when {
             status == null -> cliNotice.isVisible = false
             cliReady && !updateAvailable -> cliNotice.isVisible = false
+            !cliReady && status.get("cliDetectionFailed")?.asBoolean == true -> {
+                cliNoticeTitle.text = WorkbenchKit.text("DevEco CLI 检测未完成", "DevEco CLI check was inconclusive")
+                cliNoticeText.text = WorkbenchKit.text(
+                    "未能确认现有 CLI 是否可用。请重新检测，或手动指定已安装的路径。",
+                    "The existing CLI could not be verified. Check again or choose its installed path.")
+                cliRecheck.isVisible = true; cliInstall.isVisible = false; cliSwitch.isVisible = false
+                cliNotice.isVisible = true
+            }
             !cliReady -> {
                 cliNoticeTitle.text = WorkbenchKit.text("未检测到 DevEco CLI", "DevEco CLI not found")
                 cliNoticeText.text = WorkbenchKit.text(

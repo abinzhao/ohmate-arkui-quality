@@ -129,6 +129,7 @@ export class ToolchainService {
           const updateAvailable = Boolean(snapshot.tools.cli && status.latest &&
             compareVersions(snapshot.tools.cli.version, status.latest.version) < 0);
           return { data: { ready: cliReady && docs.available, cliReady, docsReady: docs.available,
+            ...(snapshot.cliProbeFailed ? { cliDetectionFailed: true } : {}),
             cli: snapshot.tools.cli ? { version: snapshot.tools.cli.version, source: snapshot.tools.cli.source,
               realPath: snapshot.tools.cli.realPath } : null,
             latest: status.latest ?? null, updateAvailable,
@@ -137,7 +138,7 @@ export class ToolchainService {
             installCommand: 'quallens environment install --apply' } };
         } catch (error) {
           signal.throwIfAborted();
-          return { data: { ready: false, cliReady: false, docsReady: false, reason: String(error),
+          return { data: { ready: false, cliReady: false, docsReady: false, cliDetectionFailed: true, reason: String(error),
             action: '显式路径无效时修正配置或清空后使用受管环境；安装不会覆盖显式配置',
             installCommand: 'quallens environment install --apply' } };
         }

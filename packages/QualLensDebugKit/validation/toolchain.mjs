@@ -138,6 +138,35 @@ test('CLI discovery finds a PATH installation without a Studio installation', { 
   }
 });
 
+test('desktop discovery finds a custom NVM installation and supplies Node to its launcher', { skip: process.platform === 'win32' }, async () => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-desktop-cli-')), runner = new ProcessRunner();
+  const bin = path.join(temp, 'custom-nvm', 'versions', 'node', path.basename(path.dirname(path.dirname(process.execPath))), 'bin');
+  const cli = path.join(bin, 'devecocli');
+  const previous = { HOME: process.env.HOME, PATH: process.env.PATH, NVM_DIR: process.env.NVM_DIR };
+  try {
+    await fs.mkdir(bin, { recursive: true });
+    await fs.writeFile(cli, '#!/bin/sh\nexec /usr/bin/env node -e \'console.log("999.0.0")\'\n', { mode: 0o755 });
+    Object.assign(process.env, { HOME: temp, PATH: '/usr/bin:/bin', NVM_DIR: path.join(temp, 'custom-nvm') });
+    const resolver = new ToolchainResolver(runner, { node: process.execPath, studio: '', clt: '', sdk: '', managedHome: temp });
+    const snapshot = await resolver.discover(signal());
+    assert.equal(snapshot.tools.cli?.path, cli);
+    assert.equal(snapshot.tools.cli?.version, '999.0.0');
+    assert.equal((await resolver.cli(snapshot, ['--version'], temp, signal())).stdout.trim(), '999.0.0');
+    await fs.writeFile(cli, '#!/bin/sh\nexit 1\n');
+    const unverified = await resolver.discover(signal());
+    assert.equal(unverified.tools.cli, undefined);
+    assert.equal(unverified.cliProbeFailed, true);
+    await fs.unlink(cli);
+    const absent = await resolver.discover(signal());
+    assert.equal(absent.tools.cli, undefined);
+    assert.equal(absent.cliProbeFailed, undefined);
+  } finally {
+    for (const [key, value] of Object.entries(previous)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    await runner.close();
+    await fs.rm(temp, { recursive: true, force: true });
+  }
+});
+
 test('device selection distinguishes empty, multiple and physical devices', () => {
   const one = parseDeviceList('[{"name":"Phone","serial":"127.0.0.1:5555","kind":"emulator","deviceType":"phone"}]');
   assert.equal(selectDevice(one).name, 'Phone');

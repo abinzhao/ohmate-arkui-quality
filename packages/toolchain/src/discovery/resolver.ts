@@ -20,6 +20,7 @@ export interface ToolchainSnapshot {
   schemaVersion: 1; identity: string; tools: Partial<Record<ToolName, ToolIdentity>>;
   home: string | null; kind: 'studio' | 'clt' | 'none'; sdk: string | null;
   metadata: FileIdentity[]; missing: string[];
+  cliProbeFailed?: boolean;
   managed?: { home: string; root: string; identity: string };
 }
 export interface ToolchainOptions { node?: string; cli?: string; studio?: string; clt?: string; sdk?: string; managedHome?: string;
@@ -69,9 +70,13 @@ async function commonCliCandidates(platform: HostPlatform, env: NodeJS.ProcessEn
     add(path.join(home, '.bun', 'bin'), ...names);
     add('/opt/homebrew/bin', ...names);
     add('/usr/local/bin', ...names);
-    const nvm = path.join(home, '.nvm', 'versions', 'node');
-    for (const version of (await fs.readdir(nvm).catch(() => [])).sort().reverse().slice(0, 64))
-      add(path.join(nvm, version, 'bin'), ...names);
+    const nvmHomes = [envValue(env, 'NVM_DIR', platform), path.join(home, '.nvm')];
+    for (const nvmHome of new Set(nvmHomes)) {
+      if (!nvmHome || !path.isAbsolute(nvmHome)) continue;
+      const nvm = path.join(nvmHome, 'versions', 'node');
+      for (const version of (await fs.readdir(nvm).catch(() => [])).sort().reverse().slice(0, 64))
+        add(path.join(nvm, version, 'bin'), ...names);
+    }
     const fnm = path.join(home, '.fnm', 'node-versions');
     for (const version of (await fs.readdir(fnm).catch(() => [])).sort().reverse().slice(0, 64))
       add(path.join(fnm, version, 'installation', 'bin'), ...names);
@@ -231,15 +236,22 @@ export class ToolchainResolver {
           candidates.push({ path: path.join(dir, name), source: 'path' });
       for (const candidate of await commonCliCandidates(platform, process.env))
         candidates.push({ path: candidate, source: 'path' });
-      const located: ToolIdentity[] = [];
+      const located: ToolIdentity[] = [], seen = new Set<string>();
+      let probeFailed = false;
       for (const candidate of candidates) {
+        if (seen.has(candidate.path)) continue;
+        seen.add(candidate.path);
         try {
           const tool = await this.locate('cli', [candidate.path], candidate.source, signal, node);
           if (tool) located.push(tool);
-        } catch { /* missing or unverifiable candidates do not hide a usable one */ }
+        } catch {
+          signal.throwIfAborted();
+          probeFailed = true;
+        }
       }
       cli = located.sort((left, right) => compareVersions(right.version, left.version) ||
         (left.source === 'managed' ? -1 : right.source === 'managed' ? 1 : 0))[0];
+      if (!cli && probeFailed) snapshot.cliProbeFailed = true;
     }
     if (managed) {
       snapshot.metadata.push(await fileIdentity(path.join(managed.root, 'receipt.json')));
@@ -338,7 +350,8 @@ export class ToolchainResolver {
         const executable = script ? node!.realPath : command ?
           (envValue(process.env, 'ComSpec', this.options.platform ?? process.platform) ?? 'cmd.exe') : identity.realPath;
         const args = script ? [identity.realPath, '--version'] : command ? ['/d', '/s', '/c', `"${identity.realPath}" --version`] : ['--version'];
-        const result = await this.runner.run({ executable, args, cwd: os.tmpdir(), timeoutMs: 5000, outputLimit: 8192 }, signal);
+        const env = node ? { PATH: [path.dirname(node.realPath), process.env.PATH ?? ''].join(path.delimiter) } : undefined;
+        const result = await this.runner.run({ executable, args, env, cwd: os.tmpdir(), timeoutMs: 5000, outputLimit: 8192 }, signal);
         const version = result.stdout.trim();
         if (result.status !== 'completed' || !/^v?\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version))
           throw Error(`EXPLICIT_TOOL: ${name} version could not be verified`);
