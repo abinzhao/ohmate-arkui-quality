@@ -186,6 +186,23 @@ test('official DevEco lint, ArkTS and compatibility diagnostics keep code locati
   assert.equal(toolchain.offsetAt('one\ntwo\nthree', 2, 2), 5);
 });
 
+test('official Native crash location cannot be borrowed from another thread', () => {
+  const auxiliaryFrame = '#00 at other (entry/src/main/cpp/demo.cpp:9:2)';
+  const data = { logType: 'cpp_crash', 'key-report': { threads: [
+    { role: 'fault', tid: 11, frames: ['#00 pc 0001 /system/lib64/libc.so'] },
+    { role: 'other', tid: 12, frames: [auxiliaryFrame] },
+  ] } };
+  const report = toolchain.parseCrashLogReport(JSON.stringify(data), '/project');
+  assert.equal(report.topProjectFrame, undefined);
+  assert.equal(report.threads[1].frames[0].line, 9);
+  data['key-report'].threads[0].frames = [];
+  data['key-report'].threads[1].frames = [];
+  const raw = `Fault thread info:\nTid:11, Name:worker\nOther thread info:\nTid:12, Name:main\n${auxiliaryFrame}`;
+  const fallback = toolchain.parseCrashLogReport(JSON.stringify(data), '/project', raw);
+  assert.deepEqual(fallback.threads[0].frames, []);
+  assert.equal(fallback.topProjectFrame, undefined);
+});
+
 test('official crash log reports keep fault-thread frames and project code locations', () => {
   const report = toolchain.parseCrashLogReport(JSON.stringify({
     schemaVersion: '1.0.0', logType: 'js_crash', identify: { 'process-name': 'com.example.app' },

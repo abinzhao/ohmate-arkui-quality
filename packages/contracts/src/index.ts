@@ -8,6 +8,7 @@ export * from './runtime.js';
 export * from './task.js';
 export * from './baseline.js';
 export * from './verify.js';
+export * from './fault-stack.js';
 
 export const SCHEMA_VERSION = '1.1';
 export const CORE_VERSION = '0.2.7';

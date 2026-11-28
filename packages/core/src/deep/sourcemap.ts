@@ -89,7 +89,7 @@ function originalName(cache: any, file: string, generated: string, line: number)
   }
   return matches.size === 1 ? [...matches][0] : undefined;
 }
-export function analyzeSourceMap(log: string, mapText: string, options: { identity?: SymbolIdentity; nameCache?: string } = {}) {
+export function analyzeSourceMap(log: string, mapText: string, options: { identity?: SymbolIdentity; nameCache?: string; frameText?: string } = {}) {
   if (typeof log !== 'string' || typeof mapText !== 'string' || Buffer.byteLength(log) > 2 * 1024 * 1024 ||
     Buffer.byteLength(mapText) > 64 * 1024 * 1024 || options.nameCache && Buffer.byteLength(options.nameCache) > 8 * 1024 * 1024)
     throw Error('SOURCEMAP_LIMIT');
@@ -101,7 +101,7 @@ export function analyzeSourceMap(log: string, mapText: string, options: { identi
   const maps = entries.map(([key, map]) => decode(key, map));
   const missing: string[] = verified ? [] : ['缺少可核对的故障构建与符号归档清单；映射仅为参考位置'];
   const frames: { raw: string; generated: Position; original?: Position; verified: boolean; reason?: string }[] = [];
-  for (const match of log.matchAll(/\bat\s+(\S+)(?:\s+[^()\r\n]+)?\s+\(([^()\r\n]+):(\d+):(\d+)\)/g)) {
+  for (const match of (options.frameText ?? log).matchAll(/\bat\s+(\S+)(?:\s+[^()\r\n]+)?\s+\(([^()\r\n]+):(\d+):(\d+)\)/g)) {
     if (frames.length >= 200) { missing.push('栈帧超过200项'); break; }
     const generated = { name: match[1], file: match[2], line: Number(match[3]), column: Number(match[4]) };
     const exact = maps.filter(m => m.key === generated.file);

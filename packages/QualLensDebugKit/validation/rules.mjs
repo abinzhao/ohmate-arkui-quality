@@ -91,11 +91,11 @@ test('persistent demo covers all seven new rules without flagging the lifecycle 
   assert.equal(run.findings.filter(f => f.file === files[1].file && f.range.start < controlEnd &&
     ['ARKUI-INTERVAL-NOT-CLEARED', 'ARKUI-EMITTER-NOT-RELEASED'].includes(f.ruleId)).length, 0);
 });
-test('rule library has 50+ distinct mechanisms, complete fields and reproducible JSON/Markdown identity', () => {
+test('rule library has 60 distinct mechanisms, complete fields and reproducible JSON/Markdown identity', () => {
   assert.equal(typeof core.faultRuleLibrary, 'function');
   const library = core.faultRuleLibrary();
   assert.equal(library.schema, 'quallens.fault-rules/1.0');
-  assert.ok(library.counts.mechanisms >= 50);
+  assert.ok(library.counts.mechanisms >= 60);
   assert.ok(library.counts.total >= 50);
   assert.equal(library.counts.total, library.rules.length);
   assert.equal(library.counts.mechanisms + library.counts.signals + library.counts.faultClassifications +

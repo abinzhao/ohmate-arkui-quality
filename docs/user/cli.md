@@ -270,7 +270,7 @@ quallens logs --device "<设备ID>" --bundle "com.example.app"
 
 `device displays` 调用 `ui display list` 列出显示器与分辨率，返回的 display ID 可直接用于 `device capture --display`；输出不是 JSON 时保留原文并标记缺口。只接受已连接设备或已有模拟器实例。日志默认最近 60 秒、最多 200 条；上限 2000 条 / 256 KiB；`follow` 最多 300 秒。空日志不证明没有故障。
 
-`quallens crash collect --device "<设备ID>" --bundle "com.example.app"` 使用固定 hdc 命令采集最多 4 份匹配 faultlog、默认最近 10 分钟且只按应用 PID 过滤的 hilog、设备型号/API 版本和 bundle dump，写入工程 `.quallens/crash/<时间戳>/capture.json`，再对最新 faultlog 生成复现报告；`--from`/`--to` 接受秒数或分钟数（如 `600`、`10m`、`30s`），`--to 0` 表示现在。CLI 支持 `log --crash` 时额外写出 `crash-report.json`（故障线程帧与工程内位置）；真机无法直接列目录时会回退到 `HiviewFaultLogger`。设备缺失、权限不足或日志为空返回 `incomplete`；不执行用户提供的 shell，不伪造采集成功。
+`quallens crash collect --device "<设备ID>" --bundle "com.example.app"` 使用固定 hdc 命令，默认采集最多 4 份 faultlog。它核对目标包名或 `包名:子进程` 和日志头部归属，按可识别的故障时间优先选取最近记录；无法直接取得匹配日志时回退到 `HiviewFaultLogger`。采集清单写入工程 `.quallens/crash/<时间戳>/capture.json`，包括默认最近 10 分钟按应用 PID 过滤的 hilog、设备型号/API 版本和 bundle dump。`--from`/`--to` 接受秒数或分钟数（如 `600`、`10m`、`30s`），`--to 0` 表示现在。CLI 支持 `log --crash` 时对首份已核对的 faultlog 额外写出 `crash-report.json`；Native 工程位置仅来自故障线程。设备缺失、权限不足或日志为空返回 `incomplete`；不执行用户提供的 shell，不伪造采集成功。
 
 ### 5.10 报告与 Agent
 

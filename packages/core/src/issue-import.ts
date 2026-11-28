@@ -3,7 +3,7 @@ import type { CrashImport } from './crash-import.js';
 
 export interface IssueContext {
   id: string; kitVersion: string; session: string; bundle: string; build: string; module: string;
-  flushedAt: string; crashId?: string; attachments: { name: string; bytes: number; sha256: string }[];
+  flushedAt: string; crashId?: string; scope?: 'device-faultlog'; attachments: { name: string; bytes: number; sha256: string }[];
 }
 const digest = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 const id = (value: unknown) => typeof value === 'string' && /^[a-zA-Z][a-zA-Z0-9._-]{0,95}$/.test(value);
@@ -31,8 +31,9 @@ export function decodeIssue(files: { name: string; data: Buffer }[], source: Buf
   const manifest = json(manifestFile.data, 65536);
   record(manifest, ['schemaVersion', 'kitVersion', 'id', 'session', 'bundle', 'build', 'scope',
     'redaction', 'attachments', 'missing'], 'ISSUE_MANIFEST_SCHEMA');
-  requireValue(manifest.schemaVersion === 1 && manifest.scope === 'single-hap' && id(manifest.id) &&
-    id(manifest.session) && text(manifest.bundle, 256) && text(manifest.build, 256) &&
+  const faultOnly = manifest.scope === 'device-faultlog';
+  requireValue(manifest.schemaVersion === 1 && (faultOnly || manifest.scope === 'single-hap') && id(manifest.id) &&
+    (faultOnly ? manifest.session === '' : id(manifest.session)) && text(manifest.bundle, 256) && text(manifest.build, 256) &&
     text(manifest.kitVersion, 64) && text(manifest.redaction, 512) &&
     Array.isArray(manifest.attachments) && manifest.attachments.length === files.length - 1, 'ISSUE_MANIFEST_SCHEMA');
   notices(manifest.missing);
@@ -43,6 +44,16 @@ export function decodeIssue(files: { name: string; data: Buffer }[], source: Buf
     seen.add(attachment.name);
     const file = files.find(item => item.name === attachment.name);
     requireValue(file && file.data.length === attachment.bytes && digest(file.data) === attachment.sha256, 'ISSUE_ATTACHMENT_HASH');
+  }
+  if (faultOnly) {
+    const fault = files.find(file => file.name === 'faultlog.txt');
+    requireValue(files.length === 2 && fault && fault.data.length > 0 && fault.data.length <= 2 * 1024 * 1024, 'ISSUE_FAULTLOG_SCOPE');
+    const log = new TextDecoder('utf-8', { fatal: true }).decode(fault.data);
+    requireValue(text(log, 2 * 1024 * 1024), 'ISSUE_FAULTLOG_SCOPE');
+    return { text: log, name, contentHash: digest(source), timeline: [],
+      missing: [...manifest.missing, '只有设备故障日志；未关联 Debug Kit 会话或已核验的应用构建'],
+      issue: { id: manifest.id, kitVersion: manifest.kitVersion, session: '', bundle: manifest.bundle,
+        build: manifest.build, module: '', flushedAt: '', scope: 'device-faultlog', attachments: manifest.attachments } };
   }
   const sessionFile = files.find(file => file.name === 'session.json');
   requireValue(sessionFile, 'ISSUE_SESSION_MISSING');

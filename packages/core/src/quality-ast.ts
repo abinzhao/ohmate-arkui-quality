@@ -13,6 +13,7 @@ const reactive = new Set(['State', 'Local', 'Param', 'Prop', 'Link', 'ObjectLink
 const v1 = new Set(['State', 'Prop', 'Link', 'ObjectLink', 'Provide', 'Consume', 'StorageLink', 'StorageProp', 'Watch']);
 const performanceSource = 'harmonyos-ui-dev-debug-tuning/text/17-rendering-list-performance.md';
 const stateSource = 'harmonyos-ui-dev-debug-tuning/text/07-high-performance.md';
+const SMALL_EAGER_LIST_LIMIT = 8;
 const frequentCallbacks = new Set(['onScroll', 'onDidScroll', 'onWillScroll', 'onScrollIndex', 'onScrollFrameBegin',
   'onTouch', 'onAreaChange', 'onSizeChange']);
 export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, source: AstNode, snapshot: TextSnapshot,
@@ -50,6 +51,32 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
       !local.has(text(root.expression)) && sdk.declarations.has(`${text(root.expression)}Attribute`) && renders(node, true) ? root : undefined;
   };
   const report = analysis.node.bind(analysis);
+  const literalLength = (node: AstNode): number | undefined =>
+    node?.kind === k.ArrayLiteralExpression && !node.elements.some((element: AstNode) => element.kind === k.SpreadElement)
+      ? node.elements.length : undefined;
+  // A const binding does not freeze an array. Trust a private file constant only
+  // when every other occurrence is a direct data argument to the SDK component.
+  const fixedLists = new Map<string, { name: AstNode; length: number }>();
+  for (const statement of source.statements ?? []) {
+    if (statement.kind !== k.VariableStatement || statement.modifiers?.length ||
+      statement.declarationList.getFirstToken(source)?.kind !== k.ConstKeyword) continue;
+    for (const declaration of statement.declarationList.declarations) {
+      const length = literalLength(declaration.initializer);
+      if (declaration.name.kind === k.Identifier && length !== undefined)
+        fixedLists.set(text(declaration.name), { name: declaration.name, length });
+    }
+  }
+  if (fixedLists.size) {
+    const checkUse = (node: AstNode) => {
+      if (node.kind === k.Identifier) {
+        const name = text(node), binding = fixedLists.get(name), call = node.parent;
+        if (binding && node !== binding.name &&
+          !(call?.arguments?.[0] === node && text(call.expression) === 'ForEach' && uiRoot(call) === call)) fixedLists.delete(name);
+      }
+      if (fixedLists.size) parser.forEachChild(node, checkUse);
+    };
+    checkUse(source);
+  }
   const shadowed = (name: string, node: AstNode): boolean => {
     for (let p = node.parent; p; p = p.parent) {
       if (p.parameters?.some((parameter: AstNode) => text(parameter.name) === name)) return true;
@@ -235,14 +262,19 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
         }
         inspectKey(key);
       }
-      if (name === 'ForEach' && node.arguments?.[0] && node.arguments[0].kind !== k.ArrayLiteralExpression) {
+      if (name === 'ForEach' && node.arguments?.[0]) {
+        const data = node.arguments[0];
+        const length = literalLength(data) ?? (data.kind === k.Identifier ? fixedLists.get(text(data))?.length : undefined);
         for (let p = node.parent; p; p = p.parent) {
-          if (p.kind === k.EtsComponentExpression && ['List', 'Grid', 'WaterFlow', 'Swiper'].includes(text(p.expression))) {
-            report('page-performance', snapshot, source, node.expression, 'ARKUI-EAGER-DYNAMIC-LIST', 'structure',
-              '滚动容器对动态数组使用 ForEach 全量创建，数据增长时存在性能风险',
-              'ForEach eagerly creates a dynamic array in a scrolling container; growth may increase rendering cost',
-              `小数据可保留；长列表评估 LazyForEach/Repeat 并用 Trace 验证，不推断项目数量或帧率。来源：${performanceSource}。`,
-              `Small datasets can remain eager. Evaluate LazyForEach/Repeat for large lists and verify with Trace; item count and frame rate are unknown. Source: ${performanceSource}.`, versions, 0.7);
+          if (uiRoot(p) === p && ['List', 'Grid', 'WaterFlow', 'Swiper'].includes(text(p.expression))) {
+            if (length !== undefined && length <= SMALL_EAGER_LIST_LIMIT) break;
+            const finding = report('page-performance', snapshot, source, node.expression, 'ARKUI-EAGER-DYNAMIC-LIST', 'structure',
+              length === undefined ? 'ForEach 全量创建；数据规模未知，需核对实际列表长度' : `ForEach 静态可见全量创建 ${length} 项，超过 ${SMALL_EAGER_LIST_LIMIT} 项审查阈值`,
+              length === undefined ? 'ForEach creates all items; dataset size is unknown' : `ForEach creates ${length} statically known items, above the review threshold of ${SMALL_EAGER_LIST_LIMIT}`,
+              `小列表可保留；核对实际项目规模与首帧耗时，再评估 LazyForEach/Repeat。来源：${performanceSource}。`,
+              `Keep small lists eager. Measure item count and first-frame time before considering LazyForEach/Repeat. Source: ${performanceSource}.`,
+              `${versions}; static review policy, no measured runtime cost`, length === undefined ? 0.7 : 0.9);
+            if (finding && length === undefined) finding.severity = 'low';
             break;
           }
           if (p.kind === k.MethodDeclaration) break;

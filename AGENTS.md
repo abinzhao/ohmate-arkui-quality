@@ -62,6 +62,7 @@
 - 冻结评测入口为`validation/acceptance/acceptance.mjs`：自建ArkUI/Crash/Harmony三个独立名单，真值来自源标记，冻结后不得改写`truthHash`；双80与双90门禁只在`audit.eligible`为真时生效。`--self-review`生成`developer-self-review`套件和`developer-review.json`，只用于开发者自审闭环，必须标记`independent=false`、`officialEligible=false`、`status=passed-self-review`；不得把它表述为官方独立复核。
 - API20兼容矩阵位于`validation/acceptance/api20/`：只验证多种ArkTS/ArkUI写法的解析、扫描和版本声明一致性，不宣称API20设备运行；矩阵必须覆盖组件/状态、导航、持久化、网络、图片、并发和崩溃事实，并保留“未执行真机”的限制。
 - Crash复现报告固定输出“环境/构建/会话/触发路径/预期/实际/证据/下一步”八字段；`reproduction`随`crash.analyze`返回并进入输入身份。设置中开启 AI 辅助且存在可用模型时使用模型复核，默认关闭；无模型或未开启时保持规则首选，模型失败不得把备用规则升格为模型完成。
+- 问题包 `single-hap` 表示应用会话证据；`device-faultlog` 只含哈希校验的 `faultlog.txt`，不得填造会话、性能数据或构建身份。两端导入均为只读；Debug Kit 显示故障堆栈与可用轨迹，由开发者手动复现。已用真机或模拟器开发验证的包不计入独立发现率或根因正确率。
 - 统一任务合同定义在 `contracts/task.ts`：TaskSpec 记录 inputs/scope/source/approval/execution，TaskReport 记录 execution/coverage/coverageSummary/findings/evidence/verification/gaps/artifacts。QualityRun 通过可选 `spec`、`specHash`、`report` 携带投影，SCHEMA_VERSION 升到 1.1；旧 1.x 读取方、Bridge 正则与 ReportArchive 继续兼容。Core `executeTask` 与 `crash.analyze` 的真实任务统一 finalize；仅投影已产生的 run，不给未执行工具伪造 report。verification 默认 not-run，完成不等于复验通过，coverageSummary 只汇总实际报告覆盖。
 - 统一诊断入口为 `diagnosis.run`（CLI `quallens diagnose`，同一工具可经 Agent 调用）：固定顺序为工程上下文→静态扫描→资源生命周期→依赖质量，并按显式输入追加变更影响、崩溃日志与 Heap/Trace/Freeze/FD 深度分析；汇总覆盖、发现、证据与缺口，并携带同一 TaskReport 投影。该入口固定 `modelPolicy=none`，不读取 `DEEPSEEK_API_KEY`、钥匙串或默认远端模型，崩溃子任务 `ai.status` 保持 `not-configured`。`quallens analyze --no-model` 与内置 `crash.analyze` 的可选 `modelPolicy=none` 同义，只允许收窄模型调用。汇总只投影摘要与有界证据（默认 400 发现、300 证据、单条 2000 字符），截断时追加缺失项并标记不完整；不复制原始日志、Heap 或 Trace 正文。
 - 组件文档必须同时生成`components.html`、`components.md`、`components.json`及多页静态站`site/`；公共组件示例覆盖率必须为100%，安全示例必须在唯一验证工程真实编译通过，非公共/不支持项单独列出。
@@ -71,7 +72,7 @@
 - 同步通过已验证 Node 调用 `pm-cli.js install --all`、`hvigorw.js --sync`；构建使用 `assembleApp`，两者传明确 product/buildMode 及 `--no-daemon`。原生不再拼接命令；用户点击动作绑定当次配置世代、工程及空参数，批准前重验未保存文档，修改源码取消在途构建。Agent有未落盘引用时不注册构建工具。
 - 工具身份包含真实路径、文件hash、CLI包装器与实现、相关元数据和版本来源；只按实际帮助开启参数，不根据较大版本号推断能力。子进程固定关闭DevEco遥测与更新检查，不传播模型凭据和Node启动注入参数。Studio/CLT缺失不阻断内置知识查询。
 - `quality.devecoCheck` 通过官方 `devecocli check lint` / `check arkts` 返回文件、行、列、规则和修复建议；`quality.devecoCompat` 读取 `check compat --format json` 的 `codeLocation`。两者只读源码，不执行 `--fix`；诊断转换为带 UTF-16 range 的 Finding，官方检查失败时保留已返回项并标记不完整。
-- 崩溃定位使用官方 `devecocli log --crash|--stack --format json`：`crash.collect` 采集后写出 `crash-report.json`，`--path` 可直接分析工程内 faultlog/采样栈；帧文本只用于定位，工程外系统路径保留原文但不作为可跳转文件。`device.capture` 的 `record` 只在真机且能力可用时启动 `ui screenrecord`，失败计入 missing，不改变截图结果。
+- 崩溃定位使用官方 `devecocli log --crash|--stack --format json`：`crash.collect` 仅保留头部归属匹配的目标包或子进程 faultlog，按可识别的故障时间优先选择最近记录；采集后写出 `crash-report.json`，`--path` 可直接分析工程内 faultlog/采样栈。Native 规则证据、SourceMap 和官方报告的首选工程位置只使用明确的故障线程或 GWP-ASan 违规访问栈，缺失时不使用其他线程替代；工程外系统路径保留原文但不作为可跳转文件。`device.capture` 的 `record` 只在真机且能力可用时启动 `ui screenrecord`，失败计入 missing，不改变截图结果。
 - 诊断依赖通过`toolchain.environment/install`共享入口检测和审批。原生NodeBootstrap仅用于无Node时引导Bridge；Node固定22.22.0，DevEco CLI在安装时解析官方npm `latest`及其依赖闭包，实际版本、来源、catalog hash和文件hash写入receipt。`~/.quallens/toolchains/<平台>`使用互斥锁、暂存自检、全量文件收据和原子活动指针；失败保留旧版本。显式配置的CLI路径优先，其余在受管安装与PATH之间选择版本较高者；已安装旧版只提示升级，不静默替换；不修改全局PATH/npm/Studio/SDK或工程依赖。Agent不自动注册安装器；SDK、设备、签名、镜像和模型另验。
 - 进程执行在POSIX启用进程组，在Windows使用`taskkill /T /F`关闭进程树；输出有界且继续排空，取消/超时/父进程退出后确认清理结果才返回。Windows 实机按项目决策默认通过（未在本机执行），静态检查结果不作为额外证据。清理失败保留资源锁和未确定intent，不能盲重放。
 - `heavy.*`共用工程内输入复制、原件/工具hash复核和进程组取消；27份原件（含17份恢复的LFS非二进制文件）固定在`packages/toolchain/resources/heavy`。每次最多32输入/单份256MiB/总512MiB，180秒；输出256MiB且每200ms检查，不是OS配额。脱敏数据/文本报告保存于`.quallens/analysis`，最多32次/512MiB；Rawheap转换结果保留现场字符串，不自动进入模型。八字段Ark的同名Native栈、Heap聚类/增长仅为候选；未知符号/缺帧保持不完整。SDK LLVM别名决定运行模式，调用名与真实文件hash分别保留。
@@ -94,7 +95,7 @@
 - OpenAI Chat/Anthropic Messages适配器默认支持流式文本与工具调用，不代表所选服务或模型已经实测。Anthropic将system独立投影、tool_result按tool_use_id回传，必须收到message_stop且所有工具块完整后才发布tool-call-end；max_tokens或截流不执行工具。签名推理续接未实现，显式reasoning能力启用被拒绝。OpenAI官方origin使用max_completion_tokens，其它兼容服务使用max_tokens。
 - Crash 完成状态表示所选直接机制/故障类别分析完成，不表示深层业务根因已证明；`data.association` 单独记录缺少时间、会话和时间线，故障帧/消息缺失、导入不完整或模型失败仍阻断。Native 低地址加 NULL 提示只给疑似分类。
 - Freeze使用独立family和纯事实解析器，按头部事件区分JS/Native日志；业务线程TID缺失不回退主线程。线程栈、资源、队列和Binder原行保留行号；不从单栈推出死锁、负载原因或责任模块。现阶段根因保持未确认，不调用JS/Native模型选择器。实现与参考归属见NOTICE。
-- 性能静态规则按本地 AST 和真实 SDK 声明审查布局、懒加载、索引跳转、手势与动画；32vp/500ms 为内部人工审查阈值，不是 SDK 上限或实测延迟。未知自定义组件、跨文件尺寸和截断 DSL 不补造解析证据。
+- 性能静态规则按本地 AST 和真实 SDK 声明审查布局、懒加载、索引跳转、手势与动画。ForEach 仅对能证明项数的小列表豁免，规模未知给低级提示；嵌套仅超阈值一层时给低级结构提示，深分支显示实际静态深度。8 项、32vp 和 500ms 都是内部审查阈值，不是 SDK 上限或实测延迟。未知自定义组件、跨文件尺寸和截断 DSL 不补造解析证据。
 - 显式 `sourceMode=arkui-body` 仅接受一个 build 内部片段，使用标明的解析上下文，将发现和证据映射至原文；不补造缺失符号，不提供自动修复。默认文件模式不自动补壳或忽略语法错误。
 - 问题目录由错误码 JSON、Markdown 错误/约束章节和错误码表提取，保留来源哈希、行号或 JSON Pointer；仅生成匹配候选。短码需要错误上下文，公共码需按 API/模块/版本消歧。损坏资料保留原文检索并报告结构化缺口。
 - 正文检索使用构建期分块倒排索引；差值编码/Brotli保留全部posting，运行时只解码查询词并读取候选正文，8份正文缓存有界。catalog/search/read带来源hash与行号，损坏索引报错而非伪装无结果。schema1仍兼容text与gzip-body输入；发行包继续执行24MiB压缩/100MiB展开上限。

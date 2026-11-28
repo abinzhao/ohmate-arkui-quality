@@ -1684,7 +1684,7 @@ export struct DebugPanel {
       this.note('会话 ' + (crash.session || '未关联') + '\n最后落盘 ' + timeText(crash.lastFlushedAt))
       Flex({ wrap: FlexWrap.Wrap }) {
         this.action('查看堆栈', () => this.model.showCrash(crash))
-        this.action('导出关联会话', () => this.model.run(() => this.model.exportIssue(false, crash.id)))
+        this.action(crash.session ? '导出关联会话' : '导出故障包', () => this.model.run(() => this.model.exportIssue(false, crash.id)))
       }
     }.groupStyle().id('quallens.crash.' + crash.id)
   }
@@ -1698,7 +1698,7 @@ export struct DebugPanel {
           (this.model.crashDetail?.missing.join('，') || '无'))
         Flex({ wrap: FlexWrap.Wrap }) {
           this.evidenceAction('quallens.related.crash', '查看崩溃前轨迹', () => this.model.openCrashTrail())
-          this.action('导出关联会话', () => this.model.run(() =>
+          this.action(this.model.crashDetail?.session ? '导出关联会话' : '导出故障包', () => this.model.run(() =>
             this.model.exportIssue(false, this.model.crashDetail?.id ?? '')))
         }
         this.code(() => this.model.crashDetail?.stack ?? '')
@@ -1706,7 +1706,7 @@ export struct DebugPanel {
     } else {
       Column({ space: 6 }) {
         PanelTabs({ labels: ['轨迹', '系统 Crash'], values: ['trace', 'crash'],
-          counts: [this.model.timeline().length, this.model.crashes.length],
+          counts: [this.model.timeline().length, this.model.replay ? (this.model.replay.faultText ? 1 : 0) : this.model.crashes.length],
           active: this.model.timelineTab, change: (value: string) => { this.model.timelineTab = value; } })
         if (this.model.timelineTab === 'trace') { this.traceTab() } else { this.crashTab() }
       }.width('100%').alignItems(HorizontalAlign.Start)
@@ -1830,19 +1830,31 @@ export struct DebugPanel {
   @Builder
   private crashTab() {
     Column({ space: 8 }) {
-      Row({ space: 8 }) {
-        Text('系统 Crash · ' + this.model.runtime.faults.status).fontSize(this.metrics().titleSize)
-          .fontWeight(FontWeight.Medium).fontColor(PANEL_PRIMARY_TEXT).layoutWeight(1)
-        Text(this.model.crashes.length + ' 条').fontSize(11).fontColor($r('sys.color.font_secondary'))
-      }.width('100%')
-      this.note('仅展示实际取得的系统事件；缺少会话身份的条目不推断关联。')
       if (this.model.replay) {
-        this.note('问题包不包含系统 Crash；切换到轨迹查看回放。')
-      } else if (!this.model.crashes.length) {
-        this.emptyState('暂无可关联的 Crash；' + this.model.runtime.faults.status)
+        this.note('问题包 · ' + this.model.replay.manifest.bundle)
+        this.note(this.model.replay.manifest.scope === 'device-faultlog' ?
+          '设备故障日志 · 无应用会话。请在同一构建中手动复现；导入不会执行操作。' :
+          '请按包中轨迹手动复现；导入不会执行操作。')
+        if (this.model.replay.manifest.missing.length) {
+          this.note(this.model.replay.manifest.missing.slice(0, 6).join('\n').slice(0, 1500))
+        }
+        if (this.model.replay.faultText) {
+          this.code(this.model.replay.faultText.slice(0, 32768))
+          if (this.model.replay.faultText.length > 32768) { this.note('预览仅显示前 32768 字符；原件仍在包内。') }
+        } else { this.emptyState('问题包没有关联的系统故障日志') }
       } else {
-        ForEach(this.model.crashes, (crash: CrashCase) => { this.crashCard(crash) },
-          (crash: CrashCase) => crash.id)
+        Row({ space: 8 }) {
+          Text('系统 Crash · ' + this.model.runtime.faults.status).fontSize(this.metrics().titleSize)
+            .fontWeight(FontWeight.Medium).fontColor(PANEL_PRIMARY_TEXT).layoutWeight(1)
+          Text(this.model.crashes.length + ' 条').fontSize(11).fontColor($r('sys.color.font_secondary'))
+        }.width('100%')
+        this.note('仅展示实际取得的系统事件；缺少会话身份的条目不推断关联。')
+        if (!this.model.crashes.length) {
+          this.emptyState('暂无可关联的 Crash；' + this.model.runtime.faults.status)
+        } else {
+          ForEach(this.model.crashes, (crash: CrashCase) => { this.crashCard(crash) },
+            (crash: CrashCase) => crash.id)
+        }
       }
     }.groupStyle()
   }

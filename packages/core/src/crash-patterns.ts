@@ -24,6 +24,10 @@ const NATIVE_SOURCE = { name: 'Huawei Reliability Technology Lab · hmos-cppcras
   version: '2026-10-29 source snapshot', contentHash: '3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569' };
 const GWP_SOURCE = { name: 'Huawei Reliability Technology Lab · hmos-cppcrash-analysis/gwp_asan.md',
   version: '2026-10-29 source snapshot', contentHash: '8d582aa9ffafbcaf3bba453285958b0bede247a9c35b3b708a6d766f2aa0ee38' };
+const FDSAN_SOURCE = {
+  name: 'https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-fd-invalid-close-fault-mode',
+  version: 'official source snapshot', contentHash: 'e83ad7fad6d629e787a8379ce1ebdd390a3eab974d43e3c104945bab38c3698c'
+};
 const RUNTIME_SOURCE = { name: 'Huawei Reliability Technology Lab · hmos-cppcrash-analysis/jsruntime.md',
   version: '2026-10-29 source snapshot', contentHash: '6b7c6847bf96cdaf4d1fdfa9bcc7ca7525a99a4096e658fa770e0032310cf0d2' };
 const FREEZE_SOURCE = { name: 'Huawei Reliability Technology Lab · hmos-appfreeze-analysis/fault-mode-library.md',
@@ -70,6 +74,9 @@ const jsRows: [string, string, string, string, string, string][] = [
   ['JS-LOCALE', 'RangeError', 'invalid locale', 'invalid locale', '区域标识非法', '使用合法 BCP47 区域标签并处理不可用区域'],
   ['JS-TDZ', 'ReferenceError', 'is not initialized', 'value is not initialized', '变量初始化前访问', '核对循环依赖与初始化顺序'],
   ['JS-MODULE', 'ReferenceError', 'Cannot find module .+ imported from', "Cannot find module 'missing' imported from 'entry'.", '模块解析失败', '核对真实路径、模块配置及发布产物包含关系'],
+  ['JS-LAZY-ABC-RECORD', 'ReferenceError', "^cannot find record '[^']+',\\s*in lazy load abc:\\s*\\S", "cannot find record 'demo', in lazy load abc: module.abc", '懒加载 ABC 中缺少模块记录', '检查延迟加载实际选中的 ABC、模块标识和发布产物'],
+  ['JS-NAPI-ABC-RECORD', 'ReferenceError', "^cannot find record '[^']+' in basefileName '[^']+',\\s*from napi load module\\.?$", "cannot find record 'demo' in basefileName 'module.abc',from napi load module", 'N-API 加载的 ABC 中缺少模块记录', '核对 Native 加载入口传入的记录名和 ABC 文件身份'],
+  ['JS-ENTRY-MODULE-MISSING', 'ReferenceError', "^cannot find module '[^']+'\\s*,\\s*which is application Entry Point\\.?$", "Cannot find module 'demo' , which is application Entry Point", '应用入口模块无法解析', '核对安装包入口配置、模块记录与安装内容是否一致'],
   ['JS-SUPER-FIRST', 'ReferenceError', "sub-class must call super before use 'this'", "undefinedsub-class must call super before use 'this'", '派生构造前访问 this', '派生构造中先调用 super 再使用 this'],
   ['JS-SUPER-TWICE', 'ReferenceError', "super\\(\\) forbidden re-bind 'this'", "super() forbidden re-bind 'this'", '派生构造重复绑定', '确保每条派生构造路径仅调用一次 super'],
   ['JS-NOT-DEFINED', 'ReferenceError', 'is not defined', 'value is not defined', '未定义符号访问', '核对符号声明、作用域和动态模块入口'],
@@ -169,6 +176,31 @@ export const PATTERNS: FaultPattern[] = [
       frames: [{ raw: '#0 0x5678 (/data/libsample.so+0x20)' }], timeline: [] },
     negative: { family: 'native' as const, detector: 'unknown', detectorMessage: `${label} at 0x1234`,
       frames: [{ raw: '#0 0x5678' }], timeline: [] }
+  })),
+  ...([
+    ['NATIVE-FDSAN-RAW-CLOSE-OWNED', '原始关闭操作触及已有属主的 FD',
+      '^attempted to close file descriptor \\d+, expected to be unowned, actually owned by \\S.*$',
+      'attempted to close file descriptor 3, expected to be unowned, actually owned by FILE*',
+      '使用属主对应的关闭接口，核对资源移交后唯一的关闭方'],
+    ['NATIVE-FDSAN-CLOSE-UNOWNED', '带属主关闭操作触及无属主的 FD',
+      '^attempted to close file descriptor \\d+, expected to be owned by .+, actually unowned$',
+      'attempted to close file descriptor 3, expected to be owned by FILE*, actually unowned',
+      '核对先前关闭或清除标签的时序，区别重复关闭和正常移交'],
+    ['NATIVE-FDSAN-EXCHANGE-OWNED', '向已有属主的 FD 重新登记属主',
+      '^failed to exchange ownership of file descriptor: fd \\d+, was owned by .+, was expected to be unowned$',
+      'failed to exchange ownership of file descriptor: fd 3, was owned by FILE*, was expected to be unowned',
+      '核对登记属主前的标签，移交时使用实际旧标签并复验']
+  ] as [string, string, string, string, string][]).map(([id, name, fatalMessage, sample, fix]) => ({
+    id, mechanism: id, family: 'native' as const, classification: 'mechanism' as const, name,
+    version: 'HarmonyOS/OpenHarmony FDSan; 需要系统检测器记录与故障线程',
+    trigger: { detector: 'FDSan', fatalMessage }, required: ['detector', 'fatalMessage', 'frames'],
+    exclusions: ['无 FDSan 系统标记', '关系与诊断文本不匹配', '缺少故障线程证据'],
+    cause: name, fix, verify: '同构建复跑句柄使用路径，核对申请、属主移交与关闭记录',
+    source: { ...FDSAN_SOURCE, section: '问题分析思路 / LastFatalMessage' },
+    positive: { family: 'native' as const, detector: 'FDSan', fatalMessage: sample,
+      frames: [{ raw: '#00 pc 0001 libc.so' }], timeline: [] },
+    negative: { family: 'native' as const, fatalMessage: sample,
+      frames: [{ raw: '#00 pc 0001 libc.so' }], timeline: [] }
   })),
   ...([
     ['NATIVE-VM-THREAD', 'ArkTS VM 跨线程访问',

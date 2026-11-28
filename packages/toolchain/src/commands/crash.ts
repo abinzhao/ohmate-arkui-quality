@@ -83,12 +83,20 @@ export function crashBundleArguments(device: string, bundleName: string): string
   if (!serial.test(device) || !bundle.test(bundleName)) throw Error('CRASH_BUNDLE');
   return ['-t', device, 'shell', 'bm', 'dump', '-n', bundleName];
 }
+function matchesProcess(value: string, bundleName: string): boolean {
+  return value === bundleName || value.startsWith(`${bundleName}:`) && /^[\w.:]+$/.test(value.slice(bundleName.length + 1));
+}
+
 export function parseFaultlogNames(text: string, bundleName: string, max: number): string[] {
   if (!bundle.test(bundleName)) throw Error('CRASH_BUNDLE');
   const names = text.split(/\r?\n/).map(line => line.trim().split(/\s+/).pop() ?? '')
-    .filter(name => faultlogName.test(name) && !name.includes('/') && !name.includes('..'));
-  const matching = names.filter(name => name.toLowerCase().includes(bundleName.toLowerCase()));
-  return [...new Set((matching.length ? matching : names))].slice(0, Math.max(1, Math.min(8, max)));
+    .filter(name => faultlogName.test(name) && !name.includes('/') && !name.includes('\\') && !name.includes('..'));
+  return [...new Set(names)].flatMap(name => {
+    const match = /^(?:jscrash|cppcrash|appfreeze|freeze|fd_leak)-([\w.:]+)-\d+(?:-(\d{14,17}))?\.log$/i.exec(name);
+    if (!match || !matchesProcess(match[1]!, bundleName)) return [];
+    const timestamp = match[2] ?? /-(\d{14,17})\.log$/i.exec(name)?.[1];
+    return [{ name, time: timestamp?.padEnd(17, '0') ?? '' }];
+  }).sort((a, b) => b.time.localeCompare(a.time)).slice(0, Math.max(1, Math.min(8, max))).map(entry => entry.name);
 }
 export interface HidumperFaultlogRecord { recordId: string; processName: string; reason: string; timestamp: string }
 /** Parse the `HiviewFaultLogger --list` table; only exact bundle/process rows are returned. */
@@ -101,13 +109,12 @@ export function parseHidumperFaultlogs(text: string, bundleName: string, max: nu
     if (parts.length < 6 || !/^\d{4}-\d{2}-\d{2}$/.test(parts[0]!) || !/^\d{2}:\d{2}:\d{2}$/.test(parts[1]!) ||
       !/^\d{10,32}$/.test(parts[4]!)) continue;
     const processName = parts[5]!;
-    if (processName !== bundleName && !processName.startsWith(`${bundleName}:`)) continue;
+    if (!matchesProcess(processName, bundleName)) continue;
     if (seen.has(parts[4]!)) continue;
     seen.add(parts[4]!);
     records.push({ timestamp: `${parts[0]} ${parts[1]}`, reason: parts[3]!, recordId: parts[4]!, processName });
-    if (records.length >= max) break;
   }
-  return records;
+  return records.sort((a, b) => b.timestamp.localeCompare(a.timestamp)).slice(0, max);
 }
 export function parseHidumperFaultlogName(text: string): string | undefined {
   const match = /\/data\/log\/faultlog\/faultlogger\/([^/\s]+\.log)/.exec(text);
@@ -126,10 +133,30 @@ export function parseBundlePids(text: string): number[] {
   if (pids.some(pid => !Number.isSafeInteger(pid) || pid < 1 || pid > 2147483647)) return [];
   return [...new Set(pids)].slice(0, MAX_HILOG_PIDS);
 }
-/** Recover the crashed process PID from a faultlog only when the text names this bundle. */
+function faultlogIdentityHeader(text: string): string[] {
+  const lines = header(text).split(/\r?\n/);
+  // `Reason` may precede PID or process metadata in some faultlog formats.
+  const stack = lines.findIndex(line => /^\s*(?:Stacktrace|HybridStack|Fault thread info|Other thread info|Registers|Error message)\s*[:：]/i.test(line));
+  return stack < 0 ? lines : lines.slice(0, stack);
+}
+function belongsToBundle(lines: string[], bundleName: string): boolean {
+  const values = (labels: RegExp) => lines.flatMap(line => {
+    const match = /^\s*([A-Za-z _]+)\s*[:：]\s*(\S+)\s*$/.exec(line);
+    return match && labels.test(match[1]!.replace(/[ _]/g, '')) ? [match[2]!] : [];
+  });
+  const bundles = values(/^(?:bundle|package)name$/i);
+  const processes = values(/^processname$/i);
+  const identities = [...bundles, ...processes];
+  return identities.length
+    ? bundles.every(value => value === bundleName) && processes.every(value => matchesProcess(value, bundleName))
+    : values(/^modulename$/i).some(value => matchesProcess(value, bundleName));
+}
+
+/** Recover a PID only from the header of a faultlog owned by the target app. */
 export function parseFaultlogPid(text: string, bundleName: string): number | undefined {
-  if (!text.toLowerCase().includes(bundleName.toLowerCase())) return undefined;
-  const match = /(?:^|\n)\s*Pid:\s*(\d{1,10})\b/i.exec(text);
+  const lines = faultlogIdentityHeader(text);
+  if (!belongsToBundle(lines, bundleName)) return undefined;
+  const match = /^\s*Pid\s*[:：]\s*(\d{1,10})\s*$/im.exec(lines.join('\n'));
   if (!match) return undefined;
   const pid = Number(match[1]);
   return Number.isSafeInteger(pid) && pid >= 1 && pid <= 2147483647 ? pid : undefined;
@@ -188,15 +215,13 @@ function header(text: string): string {
   return text.split(/\r?\n/).slice(0, 80).join('\n').slice(0, 8192);
 }
 async function receiveFile(runner: ProcessRunner, hdc: string, args: string[], target: string,
-  signal: AbortSignal): Promise<CapturedFile | undefined> {
+  signal: AbortSignal): Promise<Buffer | undefined> {
   const result = await runner.run({ executable: hdc, args, cwd: path.dirname(target),
     timeoutMs: 120000, outputLimit: 2 * 1024 * 1024 }, signal);
   if (result.status !== 'completed') return undefined;
   const exists = await fs.stat(target).then(stat => stat.isFile(), () => false);
   if (!exists) return undefined;
-  const data = await fs.readFile(target);
-  return { name: path.basename(target), path: target, bytes: data.length, sha256: hash(data),
-    header: header(data.toString('utf8')) };
+  return fs.readFile(target);
 }
 async function captureFile(runner: ProcessRunner, hdc: string, args: string[], target: string,
   signal: AbortSignal, timeoutMs = 60000, outputLimit = 256 * 1024): Promise<CapturedFile | undefined> {
@@ -225,50 +250,59 @@ export async function captureCrash(runner: ProcessRunner, hdc: string, options: 
   const list = await runner.run({ executable: hdc, args: crashListArguments(options.device), cwd: outputDir,
     timeoutMs: 30000, outputLimit: 256 * 1024 }, options.signal);
   const names = list.status === 'completed' && !list.truncated
-    ? parseFaultlogNames(list.stdout, options.bundleName, maxFaultLogs) : [];
+    ? parseFaultlogNames(list.stdout, options.bundleName, 8) : [];
   const faultlogs: CapturedFile[] = [];
   const faultlogPids = new Set<number>();
   for (const name of names) {
+    if (faultlogs.length >= maxFaultLogs) break;
     const target = path.join(outputDir, name);
-    const file = await receiveFile(runner, hdc, crashReceiveArguments(options.device, name, target), target, options.signal);
-    if (!file) { missing.push(`faultlog 读取失败或截断: ${name}`); continue; }
-    const text = await fs.readFile(target, 'utf8');
-    if (!text.toLowerCase().includes(options.bundleName.toLowerCase()) && !/PACKAGE_NAME|PROCESS_NAME|processName/i.test(text)) {
-      missing.push(`faultlog 未确认属于 ${options.bundleName}: ${name}`);
-      continue;
+    // Do not publish an unverified receive under the faultlog's final name.
+    const staging = await fs.mkdtemp(path.join(outputDir, '.faultlog-'));
+    try {
+      const staged = path.join(staging, name);
+      const data = await receiveFile(runner, hdc, crashReceiveArguments(options.device, name, staged), staged, options.signal);
+      if (!data) { missing.push(`faultlog 读取失败或截断: ${name}`); continue; }
+      const text = header(data.subarray(0, 32768).toString('utf8'));
+      if (!belongsToBundle(faultlogIdentityHeader(text), options.bundleName)) {
+        missing.push(`faultlog 未确认属于 ${options.bundleName}: ${name}`);
+        continue;
+      }
+      await fs.rename(staged, target);
+      faultlogs.push({ name, path: target, bytes: data.length, sha256: hash(data), header: text });
+      const pid = parseFaultlogPid(text, options.bundleName);
+      if (pid) faultlogPids.add(pid);
+    } finally {
+      await fs.rm(staging, { recursive: true, force: true });
     }
-    faultlogs.push(file);
-    const pid = parseFaultlogPid(text, options.bundleName);
-    if (pid) faultlogPids.add(pid);
   }
   // Production devices deny `ls` on the faultlogger directory to the shell user.
   // HiviewFaultLogger exposes the same records through hidumper; use it when the
   // direct list/recv path produced nothing, and keep the old path for emulators.
   if (!faultlogs.length) {
     const hidumperList = await runner.run({ executable: hdc,
-      args: crashFaultlogListArguments(options.device, maxFaultLogs), cwd: outputDir,
+      args: crashFaultlogListArguments(options.device, 8), cwd: outputDir,
       timeoutMs: 30000, outputLimit: 256 * 1024 }, options.signal);
     if (hidumperList.status === 'completed' && !hidumperList.truncated) {
-      for (const record of parseHidumperFaultlogs(hidumperList.stdout, options.bundleName, maxFaultLogs)) {
+      for (const record of parseHidumperFaultlogs(hidumperList.stdout, options.bundleName, 8)) {
+        if (faultlogs.length >= maxFaultLogs) break;
         const printed = await runner.run({ executable: hdc,
           args: crashFaultlogPrintArguments(options.device, record.recordId), cwd: outputDir,
           timeoutMs: 30000, outputLimit: 2 * 1024 * 1024 }, options.signal);
-        if (printed.status !== 'completed') { missing.push(`faultlog 读取失败: ${record.recordId}`); continue; }
+        if (printed.status !== 'completed' || printed.truncated) { missing.push(`faultlog 读取失败或截断: ${record.recordId}`); continue; }
         const text = hidumperFaultlogBody(printed.stdout);
-        if (!text.toLowerCase().includes(options.bundleName.toLowerCase())) {
+        if (!belongsToBundle(faultlogIdentityHeader(text), options.bundleName)) {
           missing.push(`faultlog 未确认属于 ${options.bundleName}: ${record.recordId}`);
           continue;
         }
         const name = parseHidumperFaultlogName(printed.stdout) ?? `${record.recordId}.log`;
-        if (!faultlogName.test(name) || name.includes('/') || name.includes('\\') || name.includes('..')) {
+        if (name.includes('/') || name.includes('\\') || name.includes('..')) {
           missing.push(`faultlog 文件名无效: ${name}`);
           continue;
         }
         const target = path.join(outputDir, name);
-        await fs.writeFile(target, text);
-        const data = await fs.readFile(target);
-        faultlogs.push({ name, path: target, bytes: data.length, sha256: hash(data), header: header(text),
-          ...(printed.truncated ? { truncated: true } : {}) });
+        const data = Buffer.from(text);
+        await fs.writeFile(target, data);
+        faultlogs.push({ name, path: target, bytes: data.length, sha256: hash(data), header: header(text) });
         const pid = parseFaultlogPid(text, options.bundleName);
         if (pid) faultlogPids.add(pid);
       }

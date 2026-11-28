@@ -13,5 +13,9 @@
     "unknown.zip": "d503a51ebcf9a14bf4366eb84e9664069773c5727b09cac17c1ef375e1f59a5e",
     "truncated.zip": "8cabdd53f27e4d89ad9b9a0eb2d669b8b5fac8f112cb8a5ea63cd572163a9818"
   },
+  "deviceFaultlogEvidence": {
+    "api20-freeze.zip": "e21d10030d05f01bee71f0f68614d5d1646483ce68ed98a1d7d34d95c7da7ccb",
+    "api26-native.zip": "61f8224544e36797207d405bd24664c67032279a7487aa704233968113a81cd9"
+  },
   "boundary": "Immutable historical pre-rename device fixture; original bundle and crash markers are preserved. Not current device/crash accuracy acceptance."
 }

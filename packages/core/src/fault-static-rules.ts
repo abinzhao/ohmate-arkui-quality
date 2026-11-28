@@ -14,7 +14,7 @@ const rows: [string, string, string, string, string, string, string][] = [
   ['ARKUI-RENDER-SYNC-IO', '渲染中同步文件操作', 'io', 'SDK fileIo 导入绑定在渲染中调用 *Sync 文件 API', 'I/O 阻塞 UI 线程', '使用异步 I/O 并在完成后更新状态', 'bpta-time-optimization-of-the-main-thread'],
   ['ARKUI-HIGH-FREQUENCY-SYNC-WORK', '高频回调同步重工作', 'state', 'SDK 滚动/触摸/尺寸回调直接调用 JSON 或文件同步 API', '事件频率放大主线程同步成本', '核对输入规模，将必要工作移至数据边界或异步任务', 'bpta-time-optimization-of-the-main-thread'],
   ['ARKUI-EMPTY-HIGH-FREQUENCY-CALLBACK', '高频空回调', 'state', 'SDK 高频事件注册空 Block 回调', '无业务作用的回调仍可能产生通知成本', '移除无用途注册；特殊触发由人工确认', 'bpta-ui-component-performance-optimization'],
-  ['ARKUI-EAGER-DYNAMIC-LIST', '动态列表全量创建', 'list', 'List/Grid/WaterFlow/Swiper 中 ForEach 参数不是固定数组', '数据增长时全量创建组件消耗首帧时间和内存', '大数据评估 LazyForEach/Repeat，小数据可保留', 'bpta-best-practices-long-list'],
+  ['ARKUI-EAGER-DYNAMIC-LIST', '列表全量创建', 'list', 'List/Grid/WaterFlow/Swiper 中 ForEach 项数静态可见且超过 8 项，或实际规模未知', '静态可见超过阈值时值得检查；规模未知只作提示，不证明卡顿', '大数据评估 LazyForEach/Repeat，小数据可保留；用 Trace 验证', 'bpta-best-practices-long-list'],
   ['ARKUI-KEY-SERIALIZATION', '列表键重复序列化', 'list', 'ForEach/LazyForEach key 回调调用 JSON.stringify', '键生成引入重复同步计算', '改用唯一稳定业务 ID', 'bpta-best-practices-long-list'],
   ['ARKUI-ITERATION-CONSTANT-KEY', '列表键固定', 'list', 'key 回调返回固定字面量', '多个项目键冲突，复用关联异常', '为每项提供唯一稳定 ID', 'bpta-best-practices-long-list'],
   ['ARKUI-ITERATION-INDEX-KEY', '列表键仅使用索引', 'list', 'key 回调仅返回第二个参数或其 toString()', '重排和增删使键对应错误业务项', '使用业务 ID；固定顺序场景人工确认', 'bpta-best-practices-long-list'],

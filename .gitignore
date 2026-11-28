@@ -24,6 +24,8 @@ BuildProfile.ets
 *.app
 *.abc
 *.zip
+!/packages/QualLensDebugKit/debugkit/src/ohosTest/resources/rawfile/issues/api20-freeze.zip
+!/packages/QualLensDebugKit/debugkit/src/ohosTest/resources/rawfile/issues/api26-native.zip
 *.tgz
 *.tar
 *.gz

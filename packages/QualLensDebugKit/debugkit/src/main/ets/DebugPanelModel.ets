@@ -943,7 +943,8 @@ export class DebugPanelModel {
     if (!bytes || generation !== this.generation || !this.opened) { return; }
     const value = await this.runtime.exporter.open(bytes);
     if (generation !== this.generation || !this.opened) { return; }
-    this.replay = value; this.detail = undefined; this.timelineTab = 'trace'; this.notify('已校验：只读回放');
+    this.replay = value; this.detail = undefined; this.crashDetail = undefined; this.timelinePage = 0;
+    this.timelineTab = value.faultText ? 'crash' : 'trace'; this.notify('已校验：只读回放');
   }
   inspect(): void {
     this.tree = this.runtime.inspector(this.windowId).snapshot(this.componentProfile);

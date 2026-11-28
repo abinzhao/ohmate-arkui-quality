@@ -39,10 +39,15 @@ export class IssueExport {
       let session = journal.snapshot();
       const crash = faults.list().find((item) => item.id === crashId);
       if (crashId) {
-        if (!crash || !crash.session) { throw new Error('CRASH_SESSION_UNAVAILABLE'); }
+        if (!crash) { throw new Error('CRASH_UNAVAILABLE'); }
         if (crash.session !== session.identity.session) {
           const previous = journal.previous();
-          if (!previous || previous.identity.session !== crash.session) { throw new Error('CRASH_TIMELINE_EXPIRED'); }
+          if (!previous || previous.identity.session !== crash.session || !crash.session) {
+            const archive = await this.archive.createFaultlog(crash.bundle, crash.stack,
+              ['没有匹配的落盘会话，仅保存系统故障证据。', ...crash.missing]);
+            await this.files.writeBytes('last-issue.zip', archive);
+            return this.files.path('last-issue.zip');
+          }
           session = previous;
           missing.push('历史Crash仅包含其落盘轨迹；当前网络/性能/设备快照没有混入历史会话');
         }
@@ -65,9 +70,10 @@ export class IssueExport {
           catch (error) { missing.push('Heap附件缺失: ' + errorText(error as Error)); }
         }
       }
-      attachments.push(this.text('crashes.json', JSON.stringify(crash ? [crash] :
-        faults.list().filter((item) => item.session === session.identity.session))));
-      attachments.push(this.text('context.json', JSON.stringify(this.context(session, events, performance, info))));
+      const crashRows = crash ? [crash] : faults.list().filter((item) => item.session === session.identity.session);
+      if (crashRows.length > 1) { throw new Error('同一会话存在多个 Crash，请从列表选择一个后导出'); }
+      attachments.push(this.text('crashes.json', JSON.stringify(crashRows)));
+      attachments.push(this.text('context.json', JSON.stringify(this.context(session, performance, info, currentSession))));
       if (session.stats.overwritten || session.stats.dropped) { missing.push('轨迹受容量或时间窗限制，见session.stats'); }
       if (session.flushedAt - session.identity.startedAt < 60000) { missing.push('会话不足60秒'); }
       const result = await this.archive.create(session, attachments, missing);
@@ -78,15 +84,15 @@ export class IssueExport {
   }
   private text(name: string, text: string): IssueFile { return { name: name, data: this.codec.encode(text) }; }
   /** Bounded crash context: observed page/config/memory only; absent fields stay missing. */
-  private context(session: SessionRecord, events: EventStore, performance: PerformanceMonitor,
-    info: RuntimeInfoSnapshot): CrashContext {
+  private context(session: SessionRecord, performance: PerformanceMonitor,
+    info: RuntimeInfoSnapshot, currentSession: boolean): CrashContext {
     const timeline = session.events.slice(-200);
     const pages: string[] = [];
     timeline.forEach((event) => { if (event.kind === 'page' && event.page && pages[pages.length - 1] !== event.page) {
       pages.push(event.page);
     } });
-    const samples = performance.samples().slice(-3);
-    const missing: string[] = info.missing.slice();
+    const samples: PerformanceSample[] = currentSession ? performance.samples().slice(-3) : [];
+    const missing: string[] = currentSession ? info.missing.slice() : ['历史会话未包含当前设备、内存或性能采样'];
     if (!pages.length) { missing.push('页面/导航上下文缺失'); }
     if (!samples.length) { missing.push('内存/性能上下文缺失'); }
     missing.push('热状态未采集');

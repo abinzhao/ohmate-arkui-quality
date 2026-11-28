@@ -35,7 +35,7 @@ const reactive = new Set(['State', 'Local', 'Param', 'Prop', 'Link', 'ObjectLink
 /** Attributes whose literal argument can be repeated without changing the effective value. */
 const duplicateLiteralAttributes = new Set(['width', 'height', 'opacity', 'padding', 'margin', 'borderRadius',
   'fontSize', 'fontColor', 'backgroundColor', 'visibility', 'align', 'layoutWeight', 'aspectRatio', 'zIndex']);
-export const RULE_VERSION = '0.9.0';
+export const RULE_VERSION = '0.9.1';
 
 const englishRules: Record<string, [string, string]> = {
   'ARKUI-NESTING-DEPTH': ['Component nesting exceeds the configured review depth.',
@@ -292,12 +292,9 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
         run.findings.push(f);
         return f;
       }
-      const visit = (n: AstNode, depth: number) => {
+      const visit = (n: AstNode, depth: number): number => {
         const component = n.kind === k.EtsComponentExpression && renderScope(n);
         const nextDepth = component ? depth + 1 : depth;
-        if (component && nextDepth === (input.maxDepth ?? 5) + 1)
-          finding('ARKUI-NESTING-DEPTH', 'structure', n.expression,
-            `组件结构嵌套达到 ${nextDepth} 层，超过配置 ${input.maxDepth ?? 5} 层`, '检查布局职责与可复用组件边界；此项是静态风险，不代表已发生卡顿。');
         if (n.kind === k.CallExpression && n.expression?.kind === k.PropertyAccessExpression && uiRoot(n)) {
           const property = text(n.expression.name);
           const componentName = text(rootCall(n).expression);
@@ -355,7 +352,18 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
             }
           }
         }
-        parser.forEachChild(n, child => visit(child, nextDepth));
+        let deepest = nextDepth;
+        parser.forEachChild(n, child => { deepest = Math.max(deepest, visit(child, nextDepth)); });
+        const maxDepth = input.maxDepth ?? 5;
+        if (component && nextDepth === maxDepth + 1) {
+          const f = finding('ARKUI-NESTING-DEPTH', 'structure', n.expression,
+            `此分支组件嵌套最深 ${deepest} 层，超过配置 ${maxDepth} 层`, '检查布局职责与可复用组件边界；此项是静态结构线索，不代表已发生卡顿。');
+          if (f) {
+            f.messageEn = `This branch reaches ${deepest} component levels, above the configured review threshold of ${maxDepth}.`;
+            if (deepest === nextDepth) f.severity = 'low';
+          }
+        }
+        return deepest;
       };
       visit(file, 0);
     }

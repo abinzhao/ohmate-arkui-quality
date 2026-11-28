@@ -1,5 +1,6 @@
 import path from 'node:path';
 import fs from 'node:fs/promises';
+import { nativeFaultStackLines } from '@quallens/contracts';
 import type { ProcessResult } from '../process/runner.js';
 import type { ToolchainResolver, ToolchainSnapshot } from '../discovery/resolver.js';
 
@@ -67,17 +68,20 @@ export function parseCrashLogReport(text: string, root: string, rawText?: string
       ...(typeof thread.name === 'string' ? { name: thread.name.slice(0, 200) } : {}), frames: framesOf(thread.frames, root) };
   }).slice(0, 32) : [];
   const hotspots = Array.isArray(value.hotspots) ? value.hotspots.map(record).slice(0, 40) : [];
-  if (rawText && !threads.some(thread => thread.frames.length)) {
-    const fallback = rawStackFrames(rawText, root);
+  const native = /^(?:cpp|native)_?crash$/.test(logType);
+  const fault = threads.find(thread => thread.role === 'fault');
+  if (rawText && (native ? !fault?.frames.length : !threads.some(thread => thread.frames.length))) {
+    const fallback = native
+      ? framesOf(nativeFaultStackLines(rawText.split(/\r?\n/), /^\s*Reason\s*[:：]\s*GWP-ASAN\s*$/im.test(rawText)), root)
+      : rawStackFrames(rawText, root);
     if (fallback.length) {
-      const fault = threads.find(thread => thread.role === 'fault');
       if (fault) fault.frames = fallback;
       else threads.push({ role: 'fault', frames: fallback });
     }
   }
   const summary = record(value.summary), all = threads.flatMap(thread => thread.frames);
   const topProjectFrame = threads.find(thread => thread.role === 'fault')?.frames.find(frame => frame.file) ??
-    all.find(frame => frame.file);
+    (native ? undefined : all.find(frame => frame.file));
   return { schemaVersion: String(value.schemaVersion ?? '').slice(0, 20) || 'unknown', logType,
     ...(typeof value.subtype === 'string' ? { subtype: value.subtype.slice(0, 60) } : {}),
     identify: record(value.identify), basicInfo: record(key['basic-info']), threads, hotspots,

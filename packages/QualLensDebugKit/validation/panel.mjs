@@ -4,6 +4,10 @@ import vm from 'node:vm';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import fs from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
+import { decodeIssue } from '../../core/src/issue-import.ts';
+import { zipBuffer } from '../../../scripts/zip-archive.mjs';
 
 const { build } = createRequire(path.resolve('package.json'))('esbuild');
 
@@ -17,6 +21,7 @@ const deviceStubs = {
 };
 const bundle = await build({
   stdin: { contents: `export { DebugPanelModel } from './DebugPanelModel';
+    export { IssueArchive } from './IssueArchive';
     export { EventStore } from './EventStore';
     export { SessionJournal } from './SessionJournal';`,
     resolveDir: path.resolve('packages/QualLensDebugKit/debugkit/src/main/ets') },
@@ -36,7 +41,39 @@ const sandbox = {
   Scroller: class { scrollTo() {} scrollBy() {} }
 };
 vm.runInNewContext(bundle.outputFiles[0].text, sandbox);
-const { DebugPanelModel, EventStore, SessionJournal } = sandbox.module.exports;
+const { DebugPanelModel, EventStore, SessionJournal, IssueArchive } = sandbox.module.exports;
+test('device fault-only packages expose evidence on both hosts without inventing a session', async () => {
+  const text = 'Reason: Signal:SIGABRT(SI_TKILL)\nFault thread info:\n#00 pc 0001 libc.so';
+  const data = Buffer.from(text), sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+  const codec = { encode: s => Buffer.from(s), decode: b => Buffer.from(b).toString('utf8'),
+    digest: async b => sha256(b), compress: async b => deflateRawSync(b), decompress: async b => inflateRawSync(b) };
+  const manifest = { schemaVersion: 1, kitVersion: '', id: 'issue-fault-1', session: '',
+    bundle: 'com.example.app', build: '', scope: 'device-faultlog', redaction: 'fault excerpt',
+    attachments: [{ name: 'faultlog.txt', bytes: data.length, sha256: sha256(data) }], missing: [] };
+  const files = [{ name: 'manifest.json', data: Buffer.from(JSON.stringify(manifest)) }, { name: 'faultlog.txt', data }];
+  const zip = zipBuffer(files);
+  const device = await new IssueArchive(codec).open(new Uint8Array(zip));
+  const host = decodeIssue(files, zip, 'issue.zip');
+  assert.equal(device.faultText, text);
+  assert.equal(device.session.events.length, 0);
+  assert.equal(host.text, text);
+  assert.equal(host.sessionId, undefined);
+  assert.ok(host.missing.length);
+  const archive = new IssueArchive(codec);
+  const generated = await archive.createFaultlog('com.example.app', text, ['No app session']);
+  assert.equal((await archive.open(generated)).faultText, text);
+  await assert.rejects(archive.createFaultlog('com.example.app', ' ', []), /ISSUE_FAULTLOG_SCOPE/);
+  const tampered = zipBuffer([files[0], { name: 'faultlog.txt', data: Buffer.from(text + '!') }]);
+  await assert.rejects(new IssueArchive(codec).open(new Uint8Array(tampered)), /ATTACHMENT_HASH/);
+  const view = model();
+  view.files = { readIssue: async () => new Uint8Array(zip) };
+  view.runtime.exporter = { open: bytes => archive.open(bytes) };
+  view.timelineTab = 'trace';
+  await view.importIssue();
+  assert.equal(view.timelineTab, 'crash');
+  assert.equal(view.replay.faultText, text);
+  assert.equal(view.timeline().length, 0);
+});
 function model(storage = {}) {
   const runtime = {
     configuration: { getCurrentConfig: () => ({ panel: 'overview' }), setPanel: async () => {} },

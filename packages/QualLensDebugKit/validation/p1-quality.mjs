@@ -10,6 +10,44 @@ const snapshot = (file, text) => ({ file, text, revision: 'p1-regression', conte
 const base = 'entry/src/main/ets/';
 const web = text => core.analyzeGovernance({ operation: 'web-security', files: [snapshot(base + 'Page.ets', text)] });
 const rules = run => run.findings.map(f => f.ruleId);
+test('eager list review distinguishes proven small, proven larger, and unknown data sizes', async () => {
+  const text = `const small: number[] = [1, 2, 3]
+    const escaped: number[] = [1, 2, 3]
+    @ComponentV2 struct Page {
+      private items: number[] = []
+      grow() { escaped.push(4) }
+      build() {
+        Column() {
+          List() { ForEach(small, (item: number) => { ListItem() { Text(item.toString()) } }) }
+          List() { ForEach([1, 2, 3, 4, 5, 6, 7, 8, 9], (item: number) => { ListItem() { Text(item.toString()) } }) }
+          List() { ForEach(escaped, (item: number) => { ListItem() { Text(item.toString()) } }) }
+          List() { ForEach(this.items, (item: number) => { ListItem() { Text(item.toString()) } }) }
+        }
+      }
+    }`;
+  const result = await core.scan({ projectRoot: '.', files: [snapshot(base + 'List.ets', text)] });
+  const findings = result.findings.filter(finding => finding.ruleId === 'ARKUI-EAGER-DYNAMIC-LIST');
+  assert.deepEqual(findings.map(finding => finding.severity), ['medium', 'low', 'low']);
+  assert.match(findings[0].message, /9 项/);
+  assert.ok(findings.slice(1).every(finding => /规模未知/.test(finding.message)));
+});
+
+test('a branch just above the nesting threshold is a structural hint', async () => {
+  const text = `@ComponentV2 struct Page {
+    build() {
+      Column() {
+        Row() { Column() { Row() { Column() { Row() {} } } } }
+        Row() { Column() { Row() { Column() { Row() { Column() {} } } } } }
+      }
+    }
+  }`;
+  const result = await core.scan({ projectRoot: '.', files: [snapshot(base + 'Nesting.ets', text)] });
+  const findings = result.findings.filter(finding => finding.ruleId === 'ARKUI-NESTING-DEPTH');
+  assert.deepEqual(findings.map(finding => finding.severity), ['low', 'medium']);
+  assert.match(findings[1].message, /7 层/);
+  assert.ok(findings.every(finding => /不代表已发生卡顿/.test(finding.suggestion)));
+});
+
 test('unrelated same-name APIs and shadowed Web components are not Web findings', async () => {
   const r = await web(`class Helper { loadUrl(url: string) {} setWebDebuggingAccess(v: boolean) {} }
     const helper = new Helper(); helper.loadUrl('http://example.com'); helper.setWebDebuggingAccess(true);`);

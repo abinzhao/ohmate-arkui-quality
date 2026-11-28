@@ -23,6 +23,18 @@ async function rejectsIssue(name: string, expected: string): Promise<void> {
 
 export default function runtimePlatformTest(): void {
   describe('RuntimePlatformTest', () => {
+    it('nativeDeviceFaultOnlyPackagesOpenWithoutCreatingSession', 0, async () => {
+      const archive = new IssueArchive(new SystemArchiveCodec());
+      const native = await archive.open(await issueFixture('api26-native'));
+      expect(native.manifest.scope).assertEqual('device-faultlog');
+      expect(native.faultText.includes('SIGABRT')).assertTrue();
+      expect(native.faultText.includes('Other thread info:')).assertFalse();
+      expect(native.session.events.length).assertEqual(0);
+      const freeze = await archive.open(await issueFixture('api20-freeze'));
+      expect(freeze.manifest.session).assertEqual('');
+      expect(freeze.faultText.includes('Reason: APP_INPUT_BLOCK')).assertTrue();
+      expect(freeze.session.events.length).assertEqual(0);
+    });
     it('nativeHistoricalCrashFixtureImportPreservesOriginalIdentity', 0, async () => {
       const codec = new SystemArchiveCodec(), source = await issueFixture('device-crash');
       const before = await codec.digest(source);

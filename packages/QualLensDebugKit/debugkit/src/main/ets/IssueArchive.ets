@@ -23,7 +23,11 @@ export class IssueManifest {
   attachments: AttachmentEntry[] = [];
   missing: string[] = [];
 }
-export interface ImportedIssue { manifest: IssueManifest; session: SessionRecord; files: IssueFile[] }
+export interface ImportedIssue { manifest: IssueManifest; session: SessionRecord; files: IssueFile[]; faultText: string }
+interface IssueCrashSnapshot {
+  id: string; session: string; bundle: string; build: string; type: string; stack: string;
+  timestamp: number; receivedAt: number; lastFlushedAt: number; missing: string[];
+}
 interface ZipEntry {
   name: string; data: Uint8Array; packed: Uint8Array; crc: number; offset: number;
 }
@@ -67,6 +71,19 @@ function join(parts: Uint8Array[]): Uint8Array {
 export class IssueArchive {
   private codec: ArchiveCodec;
   constructor(codec: ArchiveCodec) { this.codec = codec; }
+  async createFaultlog(bundle: string, stack: string, missing: string[]): Promise<Uint8Array> {
+    if (!boundedText(bundle, 256) || !bundle || !boundedText(stack, 2097152) || !stack.trim()) {
+      throw new Error('ISSUE_FAULTLOG_SCOPE');
+    }
+    const manifest = new IssueManifest();
+    manifest.id = 'issue-' + Date.now(); manifest.bundle = bundle;
+    manifest.scope = 'device-faultlog';
+    manifest.missing = missing.slice(0, 64).map((item: string) => redact(item).slice(0, 512));
+    const fault: IssueFile = { name: 'faultlog.txt', data: this.codec.encode(redact(stack)) };
+    if (!fault.data.length || fault.data.length > 2097152) { throw new Error('ISSUE_FAULTLOG_SCOPE'); }
+    manifest.attachments.push({ name: fault.name, bytes: fault.data.length, sha256: await this.codec.digest(fault.data) });
+    return this.pack([{ name: 'manifest.json', data: this.codec.encode(JSON.stringify(manifest)) }, fault]);
+  }
   async create(session: SessionRecord, attachments: IssueFile[], missing: string[]): Promise<Uint8Array> {
     const files: IssueFile[] = [{ name: 'session.json', data: this.codec.encode(JSON.stringify(session)) }];
     if (attachments.length > 30) { throw new Error('ARCHIVE_LIMIT'); }
@@ -167,9 +184,11 @@ export class IssueArchive {
     const manifestFile = files.find((file: IssueFile) => file.name === 'manifest.json');
     if (!manifestFile || manifestFile.data.length > 65536) { throw new Error('MANIFEST_MISSING'); }
     const manifest = JSON.parse(this.codec.decode(manifestFile.data)) as IssueManifest;
+    const faultOnly = manifest?.scope === 'device-faultlog';
     if (!exactFields(manifest, ['schemaVersion', 'kitVersion', 'id', 'session', 'bundle', 'build', 'scope',
       'redaction', 'attachments', 'missing']) || manifest.schemaVersion !== 1 ||
-      manifest.scope !== 'single-hap' || !validId(manifest.id) || !validId(manifest.session) ||
+      (!faultOnly && manifest.scope !== 'single-hap') || !validId(manifest.id) ||
+      (faultOnly ? manifest.session !== '' : !validId(manifest.session)) ||
       !boundedText(manifest.kitVersion, 64) || !boundedText(manifest.bundle, 256) ||
       !boundedText(manifest.build, 256) || !boundedText(manifest.redaction, 512) ||
       !Array.isArray(manifest.attachments) ||
@@ -187,11 +206,42 @@ export class IssueArchive {
         throw new Error('ATTACHMENT_HASH');
       }
     }
+    const attachments = files.filter((file: IssueFile) => file.name !== 'manifest.json');
+    if (faultOnly) {
+      const fault = attachments.find((file: IssueFile) => file.name === 'faultlog.txt');
+      if (attachments.length !== 1 || !fault || !fault.data.length || fault.data.length > 2097152) {
+        throw new Error('ISSUE_FAULTLOG_SCOPE');
+      }
+      const stack = this.codec.decode(fault.data);
+      if (!boundedText(stack, 2097152)) { throw new Error('ISSUE_FAULTLOG_SCOPE'); }
+      return { manifest: manifest, session: new SessionRecord(), files: attachments, faultText: redact(stack) };
+    }
     const sessionFile = files.find((file: IssueFile) => file.name === 'session.json');
     if (!sessionFile) { throw new Error('SESSION_MISSING'); }
     const session = validateSession(this.codec.decode(sessionFile.data));
     if (session.identity.session !== manifest.session || session.identity.bundle !== manifest.bundle ||
       session.identity.build !== manifest.build) { throw new Error('MANIFEST_IDENTITY'); }
-    return { manifest: manifest, session: session, files: files.filter((file: IssueFile) => file.name !== 'manifest.json') };
+    const crashFile = attachments.find((file: IssueFile) => file.name === 'crashes.json');
+    let faultText = '';
+    if (crashFile) {
+      if (crashFile.data.length > 2097152) { throw new Error('ISSUE_CRASH_SCHEMA'); }
+      const crashes = JSON.parse(this.codec.decode(crashFile.data)) as IssueCrashSnapshot[];
+      if (!Array.isArray(crashes) || crashes.length > 1) { throw new Error('ISSUE_CRASH_SCHEMA'); }
+      if (crashes.length) {
+        const crash = crashes[0];
+        if (!crash || !validId(crash.id) || crash.session !== session.identity.session ||
+          crash.bundle !== session.identity.bundle || crash.build !== session.identity.build ||
+          !['JsError', 'NativeCrash'].includes(crash.type) || !boundedText(crash.stack, 2097152) ||
+          !Number.isSafeInteger(crash.timestamp) || crash.timestamp < session.identity.startedAt ||
+          (session.closedAt > 0 && crash.timestamp > session.closedAt) ||
+          !Number.isSafeInteger(crash.receivedAt) || crash.receivedAt < crash.timestamp ||
+          !Number.isSafeInteger(crash.lastFlushedAt) || crash.lastFlushedAt < session.identity.startedAt ||
+          crash.lastFlushedAt > session.flushedAt || crash.lastFlushedAt > crash.timestamp) {
+          throw new Error('ISSUE_CRASH_IDENTITY');
+        }
+        faultText = redact(crash.stack);
+      }
+    }
+    return { manifest: manifest, session: session, files: attachments, faultText: faultText };
   }
 }

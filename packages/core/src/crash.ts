@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { CORE_VERSION, SCHEMA_VERSION, contentHash, stableHash, type QualityRun } from '@quallens/contracts';
+import { CORE_VERSION, SCHEMA_VERSION, contentHash, nativeFaultStackLines, stableHash, type QualityRun } from '@quallens/contracts';
 import { importCrash, MAX_LOG_BYTES, type CrashImport } from './crash-import.js';
 import { PATTERNS, matchPatterns, type CrashFacts, type CrashFrame } from './crash-patterns.js';
 import { escapeHtml } from './reports.js';
@@ -15,8 +15,8 @@ import { analyzeSourceMap, type SymbolIdentity } from './deep/sourcemap.js';
 import { analyzeFreeze } from './deep/freeze.js';
 export { importCrash, PATTERNS, matchPatterns, type CrashFacts };
 
-export const KNOWLEDGE_VERSION = '0.3.0';
-const DIAGNOSIS_POLICY = 'rule-first/1';
+export const KNOWLEDGE_VERSION = '0.4.0';
+const DIAGNOSIS_POLICY = 'rule-first/2';
 /** 只处理凭据与联系方式；结构化输出需要保留 URL 和工程路径。 */
 export function redactSecrets(text: string): string {
   return text.replace(/-----BEGIN [^-]*(?:PRIVATE KEY|CERTIFICATE)-----[\s\S]*?-----END [^-]+-----/g, '[redacted-key]')
@@ -48,9 +48,9 @@ function parse(input: CrashImport): { facts: CrashFacts; missing: string[]; asso
   const field = (label: string) => lines.find(l => new RegExp(`^\\s*${label}\\s*[:：]`, 'i').test(l))
     ?.replace(new RegExp(`^\\s*${label}\\s*[:：]\\s*`, 'i'), '').trim().slice(0, 4000);
   const reason = field('Reason') ?? '';
-  const detector = /^GWP-ASAN$/i.test(reason) && lines.some(l => l.trim() === '*** GWP-ASan detected a memory error ***')
-    ? 'GWP-ASan' : undefined;
-  const detectorMessage = detector ? lines.find(l =>
+  const gwp = /^GWP-ASAN$/i.test(reason) && lines.some(l => l.trim() === '*** GWP-ASan detected a memory error ***');
+  const detector = gwp ? 'GWP-ASan' : /^Signal\s*:\s*DEBUG SIGNAL\s*\(FDSAN\)$/i.test(reason) ? 'FDSan' : undefined;
+  const detectorMessage = gwp ? lines.find(l =>
     /^(?:Use After Free|Double Free|Buffer Overflow|Buffer Underflow|Invalid Free) at 0x[\da-f]+\b/i.test(l.trim()))?.trim().slice(0, 4000) : undefined;
   const fatalMessage = field('LastFatalMessage');
   const errorName = field('Error name') ?? /^(TypeError|SyntaxError|RangeError|ReferenceError|URIError|Error|OutOfMemoryError|TerminationError|BusinessError|AggregateError)\b/.exec(reason)?.[1];
@@ -72,13 +72,9 @@ function parse(input: CrashImport): { facts: CrashFacts; missing: string[]; asso
   signalCode ??= signalCodes[signal ?? '']?.[Number(code) - 1];
   const frames: CrashFrame[] = [];
   let inStack = false;
-  for (const line of lines) {
-    if (/^\s*(?:Stacktrace|HybridStack|Fault thread info)\s*[:：]/i.test(line)) { inStack = true; continue; }
-    if (detector && line.trim() === '*** GWP-ASan detected a memory error ***') { inStack = true; continue; }
-    if (detector && (/^\s*0x[\da-f]+ was (?:deallocated|allocated) by thread\b/i.test(line) ||
-      line.trim() === '* End GWP-ASan report *')) { inStack = false; continue; }
-    if ((inStack && /^\s*at\s+/.test(line)) || native && (detector ? inStack && /^\s*#\d+\s+0x[\da-f]+\b/i.test(line) :
-      /^\s*#\d+\s+(?:pc|at)\b/.test(line))) {
+  for (const line of native ? nativeFaultStackLines(lines, gwp) : lines) {
+    if (!native && /^\s*(?:Stacktrace|HybridStack|Fault thread info)\s*[:：]/i.test(line)) { inStack = true; continue; }
+    if (native || inStack && /^\s*at\s+/.test(line)) {
       const position = /(?:\(|\s)([^()\s]+?\.(?:ets|ts|js|cpp|cc|c)):(\d+):(\d+)\)?/.exec(line);
       frames.push({ raw: line.trim().slice(0, 4000), ...(position ? { file: position[1],
         line: Number(position[2]), column: Number(position[3]) } : {}) });
@@ -96,7 +92,7 @@ function parse(input: CrashImport): { facts: CrashFacts; missing: string[]; asso
   const associationMissing = [...(!at ? ['故障时间缺失'] : []),
     ...(!sessionId ? ['sessionId 缺失，不能关联应用内上下文'] : []),
     ...(!facts.timeline.length ? ['崩溃前时间线缺失'] : [])];
-  const missing = [...(input.missing ?? []).map(redact), ...(!frames.length ? ['崩溃帧缺失'] : []),
+  const missing = [...(input.missing ?? []).map(redact), ...(!frames.length ? [native ? 'Native 故障线程栈缺失' : '崩溃帧缺失'] : []),
     ...(facts.family === 'unknown' ? ['不是已识别的 JS/Native/Freeze faultlog'] : []),
     ...(facts.family === 'native' && !signalCode && !detectorMessage && !fatalMessage ? ['si_code 缺失，不能确定 Native 子类'] : []),
     ...(facts.family === 'js' && !message ? ['完整 Error message 缺失'] : [])];
@@ -284,7 +280,7 @@ function buildErrorCodeChains(issues: KnowledgeIssue[]): ErrorCodeChain[] {
 }
 /** 显式提供映射与构建清单时才还原；身份不一致直接作为缺口返回，不回退成猜测位置。 */
 async function symbolizeCrash(input: CrashInput, log: string,
-  redactText: (text: string) => string): Promise<CrashSymbolsResult | undefined> {
+  redactText: (text: string) => string, facts: CrashFacts): Promise<CrashSymbolsResult | undefined> {
   if (!input.symbols) return undefined;
   const files = new AnalysisInputs(input.projectRoot, input.signal);
   try {
@@ -292,7 +288,8 @@ async function symbolizeCrash(input: CrashInput, log: string,
     const identity = input.symbols.identity
       ? JSON.parse(await files.text(input.symbols.identity, 65536)) as SymbolIdentity : undefined;
     const nameCache = input.symbols.nameCache ? await files.text(input.symbols.nameCache, 8 * 1024 * 1024) : undefined;
-    const result = analyzeSourceMap(log, mapText, { ...(identity ? { identity } : {}), ...(nameCache ? { nameCache } : {}) });
+    const result = analyzeSourceMap(log, mapText, { ...(identity ? { identity } : {}), ...(nameCache ? { nameCache } : {}),
+      ...(facts.family === 'native' ? { frameText: nativeFaultStackLines(log.split(/\r?\n/), facts.detector === 'GWP-ASan').join('\n') } : {}) });
     return { ...result, identityBasis: result.identityBasis === 'caller-manifest' ? 'caller-manifest' : 'unverified',
       inputs: files.identities };
   } catch (error) {
@@ -326,7 +323,7 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
   if (input.expectedImportHash !== undefined && input.expectedImportHash !== imported.contentHash)
     throw Error('CRASH_IMPORT_CHANGED: 导入原件已变化，请重新导入后关联源码');
   const { facts, missing, associationMissing } = parse(imported), redactedLog = redact(imported.text);
-  const symbols = await symbolizeCrash(input, imported.text, redact);
+  const symbols = await symbolizeCrash(input, imported.text, redact, facts);
   const freezeLink = facts.family === 'freeze' ? freezeLinkage(imported.text) : undefined;
   const sourceContext = crashSourceContext(input.sourceContext, facts.frames.length, redact);
   const buildIdentity = verifyBuildIdentity(input.buildIdentity);
