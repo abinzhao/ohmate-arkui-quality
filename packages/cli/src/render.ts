@@ -1,4 +1,5 @@
 import { redactSecretsValue } from '@quallens/agent-runtime';
+import { fixDiffView, terminalText } from './fix-diff.js';
 import type { BaselineSummary, Finding } from '@quallens/contracts';
 import type { CliResult } from './io.js';
 import { findRun } from './report.js';
@@ -194,6 +195,32 @@ function coverageLabel(status: string): string {
 /** TTY 人类可读输出；pipe 仍使用稳定 JSON。 */
 export function renderText(command: string, result: CliResult, version: string): string {
   const lines: string[] = [`QualLens CLI ${version} · 本地优先`];
+  const diff = (result as CliResult & { [fixDiffView]?: string })[fixDiffView];
+  if (diff !== undefined) {
+    const action = command === 'fix revert' ? '撤销预览' : '修复预览';
+    lines.push(`${action} · 尚未写入`);
+    const rule = find(result.data, 'ruleId');
+    const message = find(result.data, 'message');
+    if (typeof rule === 'string') lines.push(`规则：${terminalText(rule)}`);
+    if (typeof message === 'string') lines.push(terminalText(message));
+    lines.push(...result.missing);
+    lines.push(diff || '没有可应用的文本变化。');
+    return lines.join('\n') + '\n';
+  }
+  if (command.startsWith('fix ') && result.data && ['completed', 'incomplete'].includes(result.status)) {
+    const file = find(result.data, 'file');
+    const backup = find(result.data, 'backup');
+    const verification = find(result.data, 'verification') as { status?: string } | undefined;
+    const restored = typeof find(result.data, 'restoredHash') === 'string';
+    const applied = command === 'fix apply' && typeof find(result.data, 'appliedHash') === 'string';
+    lines.push(restored ? '修复已撤销' : applied ? '修复已写入' : '修复复验');
+    if (typeof file === 'string') lines.push(`文件：${terminalText(file)}`);
+    if (verification) lines.push(verification.status === 'verified' ? '复验：已通过单文件检查' : '复验：未通过或证据不足');
+    if (typeof backup === 'string') lines.push(`撤销记录：${terminalText(backup)}`);
+    if (applied && typeof file === 'string') lines.push('撤销：运行 quallens fix revert --file <上述文件> --apply');
+    lines.push(...result.missing);
+    return lines.join('\n') + '\n';
+  }
   if (command === 'test run' && result.status !== 'requiresApproval') {
     const labels: Record<string, string> = { completed: '完成', incomplete: '不完整', failed: '失败', cancelled: '已取消' };
     lines.push(`测试执行 · ${labels[result.status] ?? result.status}`);

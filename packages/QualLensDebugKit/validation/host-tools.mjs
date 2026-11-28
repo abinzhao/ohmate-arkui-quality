@@ -34,6 +34,10 @@ if (issue) {
 }
 const jar = path.join(root, 'adapters/deveco/build/libs', issue ? 'quallens-host-validation.jar' : 'quallens-host-tools.jar');
 const workbenchOnly = process.argv.includes('--workbench');
+const quickFixOnly = process.argv.includes('--quickfix');
+if (quickFixOnly && (issue || workbenchOnly || reopenScan ||
+    process.argv.some(value => ['--appgallery', '--live-model'].includes(value))))
+  throw Error('--quickfix is a standalone offline workflow');
 await fs.access(jar);
 const stage = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-tools-host-'));
 const paths = Object.fromEntries(['config', 'system', 'log', 'plugins', 'home', 'output'].map(name => [name, path.join(stage, name)]));
@@ -134,13 +138,17 @@ hostRun: try {
   const agent = spawn(java, ['-cp', `${jar}${path.delimiter}${path.join(studio, 'lib/*')}`,
     issue ? 'HostUiCheck' : 'HostToolsCheck', String(host.pid), paths.output, paths.config, project,
     ...(issue ? [`--issue=${issue}`] : []),
-    ...(workbenchOnly ? ['workbench'] : reopenScan ? [`reopen-scan=${reopenScan}`] : []),
+    ...(quickFixOnly ? ['quickfix'] : workbenchOnly ? ['workbench'] : reopenScan ? [`reopen-scan=${reopenScan}`] : []),
     ...(process.argv.includes('--appgallery') ? [process.argv.includes('--ui-refinement') ? 'appgallery-ui' : 'appgallery'] : []),
     ...(process.argv.includes('--live-model') ? ['live-model'] : [])], { stdio: 'inherit' });
   const code = await new Promise((resolve, reject) => { agent.once('error', reject); agent.once('exit', resolve); });
   if (code !== 0) throw Error(`HOST_TOOLS_FAILED: ${stage}`);
   if (issue) {
     console.log(`Desktop issue import passed; scoped evidence ${paths.output}`);
+    break hostRun;
+  }
+  if (quickFixOnly) {
+    console.log(`Quick Fix host checks passed; scoped evidence ${paths.output}`);
     break hostRun;
   }
   if (workbenchOnly || reopenScan) {

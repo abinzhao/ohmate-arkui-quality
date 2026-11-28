@@ -976,6 +976,11 @@ public class HostToolsCheck {
             return null;
         });
         await("tool content", () -> window.getContentManager().getContentCount() > 0);
+        if (args.length == 4 && args[3].equals("quickfix")) {
+            // The same modal is used by editor intentions, even with the tool window collapsed.
+            workbenchQuickFix(projectPath);
+            return;
+        }
         ui(() -> {
             if (!root().isShowing()) {
                 if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.APP_REQUEST_FOREGROUND))
@@ -1240,6 +1245,83 @@ public class HostToolsCheck {
         });
         Files.writeString(outputPath.resolve("project-scan-jump.json"), finding.toString());
         passed.add("check: real project scan and navigation to the reported source offset");
+    }
+
+    private static JDialog quickFixDialog() {
+        for (var candidate : Window.getWindows())
+            if (candidate instanceof JDialog dialog && dialog.isShowing() &&
+                named(dialog, "quallens.quickfix-review", true) != null) return dialog;
+        return null;
+    }
+
+    private static void workbenchQuickFix(Path projectPath) throws Exception {
+        var project = Arrays.stream(ProjectManager.getInstance().getOpenProjects())
+            .filter(p -> projectPath.toString().equals(p.getBasePath())).findFirst().orElseThrow();
+        var fixture = projectPath.resolve("entry/src/main/ets").resolve("Fixture" +
+            UUID.randomUUID().toString().replace("-", "") + ".ets");
+        var before = "@ComponentV2\nstruct ReviewFixture {\n  build() {\n    Column() {\n" +
+            "      Text('sample').width(100).width(100)\n    }\n  }\n}\n";
+        var after = before.replace(".width(100).width(100)", ".width(100)");
+        Files.writeString(fixture, before, StandardOpenOption.CREATE_NEW);
+        try {
+            var virtual = com.intellij.openapi.vfs.LocalFileSystem.getInstance().refreshAndFindFileByNioFile(fixture);
+            check(virtual != null, "temporary quick fix fixture is visible");
+            var loader = ui(() -> root().getClass().getClassLoader());
+            var serviceType = loader.loadClass("io.quallens.service.QualLensProjectService");
+            var quickFixType = loader.loadClass("io.quallens.service.QuickFixService");
+            var candidateType = loader.loadClass("io.quallens.service.QuickFixCandidate");
+            var service = project.getService(serviceType);
+            var quickFix = project.getService(quickFixType);
+            var document = ui(() -> com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().getDocument(virtual));
+            var initial = ui(() -> serviceType.getMethod("scanFiles", java.util.List.class, boolean.class,
+                java.util.List.class, String.class, boolean.class).invoke(service, java.util.List.of(virtual),
+                false, java.util.List.of(), "scan", false));
+            awaitFor("quick fix fixture scan", 60, () -> !Set.of("queued", "running").contains(status(initial)));
+            check(status(initial).equals("completed"), "fixture scan: " + status(initial));
+            var candidate = ui(() -> quickFixType.getMethod("candidate", com.intellij.openapi.vfs.VirtualFile.class, int.class)
+                .invoke(quickFix, virtual, before.lastIndexOf(".width")));
+            check(candidate != null, "the scanned duplicate provides a safe fix");
+            var uiType = loader.loadClass("io.quallens.quickfix.QuickFixUi");
+            var quickFixUi = uiType.getField("INSTANCE").get(null);
+            for (boolean apply : new boolean[]{false, true}) {
+                var show = new FutureTask<>(() -> uiType.getMethod("previewAndApply", com.intellij.openapi.project.Project.class,
+                    candidateType).invoke(quickFixUi, project, candidate));
+                EventQueue.invokeLater(show);
+                await("native quick fix preview", () -> quickFixDialog() != null);
+                ui(() -> {
+                    var dialog = quickFixDialog();
+                    var defaultButton = dialog.getRootPane().getDefaultButton();
+                    check(defaultButton == null || Set.of("Cancel", "取消").contains(defaultButton.getText()),
+                        "implicit confirmation must not apply a fix: " + (defaultButton == null ? "none" : defaultButton.getText()));
+                    check(document.getText().equals(before), "opening the dialog does not edit the source");
+                    if (!apply) dialog.dispatchEvent(new java.awt.event.WindowEvent(dialog, java.awt.event.WindowEvent.WINDOW_CLOSING));
+                    else {
+                        var action = findButton(dialog, Set.of("Apply Fix", "应用修复"));
+                        check(action != null, "preview has an explicit apply action");
+                        action.doClick();
+                    }
+                    return null;
+                });
+                show.get(20, TimeUnit.SECONDS);
+                check(ui(document::getText).equals(apply ? after : before), "only explicit apply changes the document");
+            }
+            var record = ui(() -> ((Map<?, ?>) field(quickFix, "records")).values().iterator().next());
+            var undone = ui(() -> quickFixType.getMethod("undo", record.getClass()).invoke(quickFix, record));
+            check(undone.getClass().getMethod("getRecord").invoke(undone) == record, "the scoped undo record is used");
+            check(ui(document::getText).equals(before), "undo restores the exact original document");
+            passed.add("quick fix: native preview, safe default, cancel, explicit apply and exact undo");
+        } finally { Files.deleteIfExists(fixture); }
+    }
+
+    private static AbstractButton findButton(Container container, Set<String> labels) {
+        for (var child : container.getComponents()) {
+            if (child instanceof AbstractButton button && child.isShowing() && labels.contains(button.getText())) return button;
+            if (child instanceof Container nested) {
+                var button = findButton(nested, labels);
+                if (button != null) return button;
+            }
+        }
+        return null;
     }
 
     private static void workbenchDesignRevision() throws Exception {

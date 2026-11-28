@@ -741,7 +741,7 @@ class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit,
             add(WorkbenchKit.gap(9))
             val safeFix = finding.get("fixCapability")?.asString == "safe-local" && finding.getAsJsonObject("fixPlan") != null
             if (safeFix) {
-                add(WorkbenchKit.primary(WorkbenchKit.text("应用安全修复", "Apply safe fix"), "check-circle",
+                add(WorkbenchKit.primary(WorkbenchKit.text("预览安全修复", "Preview safe fix"), "check-circle",
                     "quallens.check-apply-fix") { applyFix(next) })
                 add(WorkbenchKit.gap(6))
             }

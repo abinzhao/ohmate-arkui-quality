@@ -29,7 +29,7 @@ data class QuickFixCandidate(
     val contentHash: String
 )
 
-data class QuickFixPreview(val candidate: QuickFixCandidate, val before: String, val after: String)
+data class QuickFixPreview(val candidate: QuickFixCandidate, val before: String, val after: String, val fileUrl: String)
 
 data class QuickFixRecord(
     val token: String,
@@ -39,6 +39,8 @@ data class QuickFixRecord(
     val ruleId: String,
     val originalText: String,
     val appliedText: String,
+    val fileUrl: String,
+    val appliedStamp: Long,
     val beforeCount: Int
 )
 
@@ -108,79 +110,95 @@ class QuickFixService(private val project: Project) {
     fun preview(candidate: QuickFixCandidate): QuickFixPreview? {
         val document = FileDocumentManager.getInstance().getDocument(candidate.file) ?: return null
         val before = document.immutableCharSequence.toString()
-        if (Protocol.hash(before) != candidate.contentHash) return null
+        if (!candidate.file.isValid || !candidate.file.isWritable || !document.isWritable ||
+            document.modificationStamp.toString() != candidate.revision || Protocol.hash(before) != candidate.contentHash) return null
         val after = runCatching { QuickFixEdits.apply(before, candidate.edits) }.getOrNull() ?: return null
-        return QuickFixPreview(candidate, before, after)
+        if (after == before) return null
+        return QuickFixPreview(candidate, before, after, candidate.file.url)
     }
 
-    fun apply(candidate: QuickFixCandidate): QuickFixOutcome {
+    fun applyPreview(preview: QuickFixPreview): QuickFixOutcome {
+        val candidate = preview.candidate
         val document = FileDocumentManager.getInstance().getDocument(candidate.file)
             ?: return QuickFixOutcome(null, null, "无法读取当前文档")
-        val before = document.immutableCharSequence.toString()
-        if (Protocol.hash(before) != candidate.contentHash)
-            return QuickFixOutcome(null, null, "源码已变化，请重新检查")
-        val after = runCatching { QuickFixEdits.apply(before, candidate.edits) }.getOrElse {
-            return QuickFixOutcome(null, null, it.message ?: "修复预览已过期")
-        }
-        if (after == before) return QuickFixOutcome(null, null, "修复没有产生实际变化")
         val beforeCount = countRule(candidate.file, candidate.ruleId)
+        var applied: QuickFixRecord? = null
         WriteCommandAction.writeCommandAction(project)
             .withName("QualLens 安全修复：${candidate.ruleId}")
             .withGlobalUndo()
             .run<RuntimeException> {
+                if (!candidate.file.isValid || !candidate.file.isWritable || !document.isWritable ||
+                    candidate.file.url != preview.fileUrl || document.modificationStamp.toString() != candidate.revision ||
+                    document.immutableCharSequence.toString() != preview.before ||
+                    runCatching { QuickFixEdits.apply(preview.before, candidate.edits) }.getOrNull() != preview.after ||
+                    preview.before == preview.after) return@run
                 candidate.edits.sortedByDescending { it.start }.forEach { edit ->
                     document.replaceString(edit.start, edit.end, edit.newText)
                 }
+                val record = QuickFixRecord(UUID.randomUUID().toString(), candidate.file, candidate.relative,
+                    candidate.findingId, candidate.ruleId, preview.before, preview.after, preview.fileUrl,
+                    document.modificationStamp, beforeCount)
+                remember(record)
+                applied = record
                 PsiDocumentManager.getInstance(project).commitDocument(document)
             }
-        val record = QuickFixRecord(UUID.randomUUID().toString(), candidate.file, candidate.relative,
-            candidate.findingId, candidate.ruleId, before, after, beforeCount)
-        remember(record)
-        val task = QualLensProjectService.get(project).scanFiles(listOf(candidate.file), false, quickFixRecheck = true)
-        return QuickFixOutcome(record, task, "修复已应用，正在重新检查")
+        val record = applied ?: return QuickFixOutcome(null, null, "修复预览已过期或文件不可写，请重新检查")
+        return recheck(record, "修复已应用")
     }
 
     fun undo(record: QuickFixRecord): QuickFixOutcome {
         val document = FileDocumentManager.getInstance().getDocument(record.file)
             ?: return QuickFixOutcome(null, null, "无法读取当前文档")
-        if (document.immutableCharSequence.toString() != record.appliedText)
-            return QuickFixOutcome(null, null, "源码已变化，不能自动撤销")
+        var restored = false
         WriteCommandAction.writeCommandAction(project)
             .withName("QualLens 撤销安全修复：${record.ruleId}")
             .withGlobalUndo()
             .run<RuntimeException> {
+                if (records[record.token] !== record || !record.file.isValid || !record.file.isWritable ||
+                    !document.isWritable || record.file.url != record.fileUrl || document.modificationStamp != record.appliedStamp ||
+                    document.immutableCharSequence.toString() != record.appliedText) return@run
                 document.setText(record.originalText)
+                records.remove(record.token)
+                order.remove(record.token)
+                restored = true
                 PsiDocumentManager.getInstance(project).commitDocument(document)
             }
-        records.remove(record.token)
-        val task = QualLensProjectService.get(project).scanFiles(listOf(record.file), false, quickFixRecheck = true)
-        return QuickFixOutcome(record, task, "修复已撤销，正在重新检查")
+        if (!restored) return QuickFixOutcome(null, null, "源码已变化、文件不可写或撤销记录不可用，未自动撤销")
+        return recheck(record, "修复已撤销")
+    }
+
+    private fun recheck(record: QuickFixRecord, message: String): QuickFixOutcome {
+        val task = runCatching {
+            QualLensProjectService.get(project).scanFiles(listOf(record.file), false, quickFixRecheck = true)
+        }.getOrNull()
+        return QuickFixOutcome(record, task, "$message，${if (task == null) "未能启动重新检查" else "正在重新检查"}")
     }
 
     fun verify(record: QuickFixRecord, task: QualityTask?): QuickFixVerification {
         if (task == null) return QuickFixVerification(false, -1, "缺少重新检查任务，请重新检查后再验证")
         val waited = runCatching { task.job?.get(60, TimeUnit.SECONDS) }.isSuccess
-        val remaining = countRule(record.file, record.ruleId)
+        val remaining = countRule(record.file, record.ruleId, record.appliedText)
         if (!waited) return QuickFixVerification(false, remaining, "重新检查未完成，请稍后重试")
         if (remaining < 0) return QuickFixVerification(false, remaining, "重新检查结果不可用，请稍后重新检查")
         val passed = remaining < record.beforeCount
         return QuickFixVerification(passed, remaining,
-            if (passed) "修复已验证：该问题已消失" else "修复未通过验证：仍检测到该问题")
+            if (passed) "单文件复验通过：该规则的发现数减少" else "修复未通过验证：该规则的发现数未减少")
     }
 
     fun verifyUndo(record: QuickFixRecord, task: QualityTask?): QuickFixVerification {
         if (task == null) return QuickFixVerification(false, -1, "缺少重新检查任务，请重新检查后再验证")
         val waited = runCatching { task.job?.get(60, TimeUnit.SECONDS) }.isSuccess
-        val remaining = countRule(record.file, record.ruleId)
+        val remaining = countRule(record.file, record.ruleId, record.originalText)
         if (!waited) return QuickFixVerification(false, remaining, "重新检查未完成，请稍后重试")
-        if (remaining < 0) return QuickFixVerification(false, remaining, "重新检查结果不可用，请稍后重新检查")
+        if (remaining < 0 || record.beforeCount < 0) return QuickFixVerification(false, remaining, "重新检查结果不可用，请稍后重新检查")
         val passed = remaining >= record.beforeCount
         return QuickFixVerification(passed, remaining,
             if (passed) "撤销已验证：问题重新出现" else "撤销后未恢复原问题，请人工复核")
     }
 
-    private fun countRule(file: VirtualFile, ruleId: String): Int {
+    private fun countRule(file: VirtualFile, ruleId: String, expected: String? = null): Int {
         val cached = QualLensProjectService.get(project).current(file) ?: return -1
+        if (expected != null && cached.snapshot.hash != Protocol.hash(expected)) return -1
         return cached.run.getAsJsonArray("findings").count { item ->
             val finding = item.asJsonObject
             finding.get("file")?.asString == cached.snapshot.relative && finding.get("ruleId")?.asString == ruleId

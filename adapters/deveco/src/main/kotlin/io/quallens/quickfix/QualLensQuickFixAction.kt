@@ -3,6 +3,9 @@ package io.quallens.quickfix
 import com.intellij.codeInsight.intention.IntentionAction
 import com.intellij.codeInspection.LocalQuickFix
 import com.intellij.codeInspection.ProblemDescriptor
+import com.intellij.diff.DiffContentFactory
+import com.intellij.diff.DiffManager
+import com.intellij.diff.requests.SimpleDiffRequest
 import com.intellij.notification.Notification
 import com.intellij.notification.NotificationAction
 import com.intellij.notification.NotificationGroupManager
@@ -12,6 +15,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.psi.PsiFile
 import com.intellij.util.ui.JBUI
 import io.quallens.service.QualLensProjectService
@@ -20,15 +24,14 @@ import io.quallens.service.QuickFixPreview
 import io.quallens.service.QuickFixRecord
 import io.quallens.service.QuickFixService
 import io.quallens.service.QuickFixVerification
+import io.quallens.ui.WorkbenchText
 import java.awt.BorderLayout
 import java.awt.Dimension
-import java.awt.Font
 import java.util.concurrent.CompletableFuture
+import javax.swing.Action
+import javax.swing.JComponent
 import javax.swing.JLabel
-import javax.swing.JOptionPane
 import javax.swing.JPanel
-import javax.swing.JScrollPane
-import javax.swing.JTextArea
 
 /** 官方 MVP 要求的最小闭环：预览 -> 执行 -> 撤销 -> 重跑验证。 */
 class QualLensQuickFixAction : IntentionAction {
@@ -68,50 +71,52 @@ internal object QuickFixUi {
     fun previewAndApply(project: Project, candidate: QuickFixCandidate) {
         val preview = QuickFixService.get(project).preview(candidate)
             ?: return notify(project, "源码已变化，请重新扫描后再修复", NotificationType.WARNING)
-        val options = arrayOf("应用修复", "取消")
-        val choice = JOptionPane.showOptionDialog(null, previewPanel(preview), "QualLens Quick Fix 预览",
-            JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[0])
-        if (choice == 0) apply(project, candidate)
-    }
-
-    private fun previewPanel(preview: QuickFixPreview): JPanel {
-        val panel = JPanel(BorderLayout(0, JBUI.scale(8)))
-        panel.border = JBUI.Borders.empty(10)
-        panel.add(JLabel("<html><b>${escape(preview.candidate.relative)}</b> · ${escape(preview.candidate.ruleId)}<br/>" +
-            "${escape(preview.candidate.message)}</html>"), BorderLayout.NORTH)
-        val area = JTextArea(previewText(preview)).apply {
-            isEditable = false
-            lineWrap = true
-            wrapStyleWord = true
-            font = Font(Font.MONOSPACED, Font.PLAIN, JBUI.scale(12))
-            border = JBUI.Borders.empty(6)
+        val dialog = runCatching { ReviewDialog(project, preview) }.getOrElse {
+            return notify(project, WorkbenchText.text("无法打开完整差异，未修改源码。请在编辑器中人工核对。",
+                "Could not open the full diff. No source was changed. Review it in the editor."), NotificationType.WARNING)
         }
-        panel.add(JScrollPane(area).apply { preferredSize = Dimension(JBUI.scale(640), JBUI.scale(420)) }, BorderLayout.CENTER)
-        panel.add(JLabel("修复只在当前文件写入；执行后自动重跑检查，失败可撤销。"), BorderLayout.SOUTH)
-        return panel
+        if (dialog.showAndGet()) apply(project, preview)
     }
 
-    private fun previewText(preview: QuickFixPreview): String {
+    private class ReviewDialog(project: Project, private val preview: QuickFixPreview) : DialogWrapper(project) {
+        private val diff = DiffManager.getInstance().createRequestPanel(project, disposable, null)
+
+        init {
+            title = WorkbenchText.text("QualLens 安全修复预览", "QualLens Safe Fix Preview")
+            setOKButtonText(WorkbenchText.text("应用修复", "Apply Fix"))
+            setCancelButtonText(WorkbenchText.text("取消", "Cancel"))
+            val fileType = preview.candidate.file.fileType
+            val factory = DiffContentFactory.getInstance()
+            val before = factory.create(project, preview.before, fileType).also { it.document.setReadOnly(true) }
+            val after = factory.create(project, preview.after, fileType).also { it.document.setReadOnly(true) }
+            diff.setRequest(SimpleDiffRequest(title, before, after,
+                WorkbenchText.text("修复前", "Before"), WorkbenchText.text("修复后", "After")))
+            init()
+        }
+
+        override fun createActions(): Array<Action> {
+            // DevEco's DialogWrapper uses the presence of this marker, not its Boolean value.
+            okAction.putValue(DEFAULT_ACTION, null)
+            cancelAction.putValue(DEFAULT_ACTION, true)
+            return arrayOf(cancelAction, okAction)
+        }
+
+        override fun getPreferredFocusedComponent(): JComponent = getButton(cancelAction) ?: diff.component
+
+        override fun createCenterPanel(): JComponent = JPanel(BorderLayout(0, JBUI.scale(8))).apply {
+            val candidate = preview.candidate
+            name = "quallens.quickfix-review"
+            add(JLabel("<html><b>${escape(candidate.relative)}</b> · ${escape(candidate.ruleId)}<br/>" +
+                "${escape(candidate.message)}</html>"), BorderLayout.NORTH)
+            add(diff.component.apply { preferredSize = Dimension(JBUI.scale(760), JBUI.scale(460)) }, BorderLayout.CENTER)
+            add(JLabel(WorkbenchText.text("仅修改当前文件。应用后重新检查，可从通知撤销或使用 IDE 撤销。",
+                "Changes only this file. A check follows. Undo from the notification or the IDE.")), BorderLayout.SOUTH)
+        }
+    }
+
+    private fun apply(project: Project, preview: QuickFixPreview) {
         val candidate = preview.candidate
-        return buildString {
-            appendLine("修复前：")
-            appendLine(snippet(preview.before, candidate.rangeStart, candidate.rangeEnd))
-            appendLine()
-            appendLine("修复后：")
-            appendLine(snippet(preview.after, candidate.rangeStart, candidate.rangeEnd))
-        }
-    }
-
-    private fun snippet(text: String, start: Int, end: Int): String {
-        val lines = text.lines()
-        val line = text.substring(0, start.coerceIn(0, text.length)).count { it == '\n' }
-        val from = (line - 3).coerceAtLeast(0)
-        val to = (line + 4).coerceAtMost(lines.size)
-        return lines.subList(from, to).joinToString("\n")
-    }
-
-    private fun apply(project: Project, candidate: QuickFixCandidate) {
-        val outcome = QuickFixService.get(project).apply(candidate)
+        val outcome = QuickFixService.get(project).applyPreview(preview)
         val record = outcome.record ?: return notify(project, outcome.message, NotificationType.WARNING)
         val applied = notification("QualLens 修复已应用", "${candidate.ruleId} · ${outcome.message}", NotificationType.INFORMATION)
         applied.addAction(undoAction(project, record))
@@ -134,7 +139,7 @@ internal object QuickFixUi {
                 verification.addAction(object : NotificationAction("重新检查") {
                     override fun actionPerformed(event: AnActionEvent, source: Notification) {
                         val next = QualLensProjectService.get(project).scanFiles(listOf(record.file), false)
-                        verifyLater(project, record, next, false)
+                        verifyLater(project, record, next, undo)
                     }
                 })
                 verification.notify(project)
