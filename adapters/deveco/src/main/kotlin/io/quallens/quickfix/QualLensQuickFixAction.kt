@@ -12,6 +12,7 @@ import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.project.Project
@@ -75,7 +76,12 @@ internal object QuickFixUi {
             return notify(project, WorkbenchText.text("无法打开完整差异，未修改源码。请在编辑器中人工核对。",
                 "Could not open the full diff. No source was changed. Review it in the editor."), NotificationType.WARNING)
         }
-        if (dialog.showAndGet()) apply(project, preview)
+        if (dialog.showAndGet()) {
+            // A dialog caller can be on the EDT without a write-safe transaction.
+            ApplicationManager.getApplication().invokeLater({
+                if (!project.isDisposed) apply(project, preview)
+            }, ModalityState.nonModal())
+        }
     }
 
     private class ReviewDialog(project: Project, private val preview: QuickFixPreview) : DialogWrapper(project) {

@@ -1303,10 +1303,14 @@ public class HostToolsCheck {
                     return null;
                 });
                 show.get(20, TimeUnit.SECONDS);
-                check(ui(document::getText).equals(apply ? after : before), "only explicit apply changes the document");
+                if (apply) awaitFor("explicit apply changes the document", 20, () -> document.getText().equals(after));
+                else check(ui(document::getText).equals(before), "cancelling leaves the source unchanged");
             }
             var record = ui(() -> ((Map<?, ?>) field(quickFix, "records")).values().iterator().next());
-            var undone = ui(() -> quickFixType.getMethod("undo", record.getClass()).invoke(quickFix, record));
+            var undo = new FutureTask<>(() -> quickFixType.getMethod("undo", record.getClass()).invoke(quickFix, record));
+            com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater(undo,
+                com.intellij.openapi.application.ModalityState.nonModal());
+            var undone = undo.get(20, TimeUnit.SECONDS);
             check(undone.getClass().getMethod("getRecord").invoke(undone) == record, "the scoped undo record is used");
             check(ui(document::getText).equals(before), "undo restores the exact original document");
             passed.add("quick fix: native preview, safe default, cancel, explicit apply and exact undo");
