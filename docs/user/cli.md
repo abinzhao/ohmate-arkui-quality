@@ -173,6 +173,8 @@ quallens analyze --kind build --input "/path/to/build.log"
 
 Crash 结果包含日志事实、可能机制、八字段复现报告和证据缺口。`--no-model` 只使用确定性规则。
 
+对原始 Freeze 文本，可用 `quallens analyze --project . --kind crash --input faultlog.txt --freeze-sample diagnostics/samples.txt --format json` 补证。采样路径相对 `--project`，此操作总是本地无模型。统一报告的 `freeze-samples` 覆盖项给出补证前后采样数，技术详情中的 `freezeSupplement` 保留采用状态、栈对比和附件哈希。附件不匹配或业务根因未确认时，报告仍可能不完整（退出码 `2`）。[采样格式与匹配条件](ide-plugin.md#53-重新分析与补充证据)。
+
 ### 5.4 统一诊断
 
 ```sh

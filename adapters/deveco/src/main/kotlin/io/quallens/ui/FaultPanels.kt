@@ -253,6 +253,7 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
         val symbols = data?.getAsJsonObject("symbols")
         val chains = data?.getAsJsonArray("errorCodeChains")?.mapNotNull { it as? JsonObject }.orEmpty()
         val freezeLink = data?.getAsJsonObject("freezeLink")
+        val freezeSupplement = data?.getAsJsonObject("freezeSupplement")
         val fields = eightFields(reproduction)
         val complete = fields.count { it.second.isNotBlank() && it.second !in setOf("缺失", "未提供构建标识", "日志未提供设备/系统信息") }
         val missing = (run.getAsJsonArray("missing")?.map { it.asString }.orEmpty() +
@@ -319,6 +320,10 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
             if (missing.isNotEmpty()) add(WorkbenchKit.description(WorkbenchKit.text(
                 "${missing.size} 项证据待补充 · ${WorkbenchText.localize(missing.first())}",
                 "${missing.size} evidence gaps · ${WorkbenchText.localize(missing.first())}")))
+            if (freezeSupplement != null) {
+                add(WorkbenchKit.gap(10))
+                add(freezeSupplementSection(freezeSupplement))
+            }
             if (freezeLink != null) {
                 add(WorkbenchKit.gap(10))
                 add(freezeSection(freezeLink))
@@ -385,11 +390,12 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
                 WorkbenchKit.smallGhost(WorkbenchKit.text("用技能复核", "Review with a skill"), "spark",
                     "quallens.fault-skill-review", skillReview)))
             add(WorkbenchKit.gap(6))
-            add(WorkbenchKit.horizontal(
+            add(WorkbenchKit.horizontal(*listOfNotNull(
                 WorkbenchKit.smallGhost(WorkbenchKit.text("导出报告", "Export report"), "download", "quallens.fault-export", export),
-                WorkbenchKit.smallGhost(WorkbenchKit.text("补充证据", "Add evidence"), "git-branch", "quallens.fault-supplement", supplement),
+                if (freezeSupplement == null) WorkbenchKit.smallGhost(WorkbenchKit.text("补充证据", "Add evidence"),
+                    "git-branch", "quallens.fault-supplement", supplement) else null,
                 WorkbenchKit.smallGhost(WorkbenchKit.text("完整报告与证据", "Full report and evidence"), "file-code",
-                    "quallens.fault-full-report", fullReport)))
+                    "quallens.fault-full-report", fullReport)).toTypedArray()))
         }
         fill(body)
     }
@@ -550,7 +556,47 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
         })
     }
 
-    /** Freeze 自动附等待链与整机资源；完整采样仍由深度分析页查看。 */
+    private fun freezeSupplementSection(result: JsonObject): JComponent {
+        val status = result.get("status")?.asString
+        fun describe(key: String): String {
+            val sample = result.getAsJsonObject(key)
+            val comparison = when (sample?.get("comparison")?.asString) {
+                "stable" -> WorkbenchKit.text("栈一致", "Stacks match")
+                "changed" -> WorkbenchKit.text("栈有变化", "Stacks changed")
+                else -> WorkbenchKit.text("无法比较", "Not comparable")
+            }
+            return "${sample?.get("sampleCount")?.asInt ?: 0} · $comparison"
+        }
+        val description = when (status) {
+            "accepted" -> if (result.getAsJsonObject("after")?.get("comparison")?.asString == "unavailable")
+                WorkbenchKit.text("已采用同期采样。请换用含至少两个不同采样时刻的原件，才能比较目标线程栈。",
+                    "Sample accepted. Choose a log with at least two distinct sample times to compare the target thread.")
+            else WorkbenchKit.text("采样通过归属和时间核对；业务根因仍需验证。",
+                "The samples match the incident and time window. The root cause still needs verification.")
+            "already-available" -> WorkbenchKit.text("原日志已有可比较的同期采样。", "The original log already has comparable samples.")
+            "rejected" -> when (result.get("reason")?.asString) {
+                "identity-missing", "identity-mismatch" -> WorkbenchKit.text("未采用附件：进程、构建、故障时间或线程身份缺失或不匹配。",
+                    "Attachment not used: process, build, incident time or thread identity is missing or differs.")
+                "out-of-window" -> WorkbenchKit.text("未采用附件：缺少故障前后 30 秒内的采样时间。",
+                    "Attachment not used: no sample is timed within 30 seconds of the incident.")
+                else -> WorkbenchKit.text("未采用附件：没有可信的新增目标线程采样。请在完整报告查看原因。",
+                    "Attachment not used: no new verified target-thread samples. See the full report for details.")
+            }
+            else -> WorkbenchKit.text("请选择同一进程、构建和故障时间的工程内采样日志（TXT 或 LOG）。",
+                "Choose a TXT or LOG sample in this project from the same process, build and incident.")
+        }
+        return WorkbenchKit.vertical().apply {
+            add(WorkbenchKit.section(WorkbenchKit.text("同期采样补证", "Same-incident samples")))
+            add(WorkbenchKit.description(description))
+            add(WorkbenchKit.description(WorkbenchKit.text("补证前：${describe("before")}　→　补证后：${describe("after")}",
+                "Before: ${describe("before")} → After: ${describe("after")}")))
+            if (status != "already-available") add(WorkbenchKit.horizontal(
+                WorkbenchKit.smallGhost(WorkbenchKit.text("选择采样日志", "Choose sample log"), "git-branch",
+                    "quallens.fault-freeze-sample", supplement)))
+        }
+    }
+
+    /** Freeze 自动附原日志等待链与整机资源；完整采样仍由深度分析页查看。 */
     private fun freezeSection(link: JsonObject): JComponent {
         val status = link.get("status")?.asString.orEmpty()
         val summary = link.get("summary")?.asString.orEmpty()
@@ -559,7 +605,7 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
         val resources = link.getAsJsonArray("resources")?.mapNotNull { it as? JsonObject }.orEmpty()
         val missing = link.getAsJsonArray("missing")?.map { it.asString }.orEmpty()
         return WorkbenchKit.vertical().apply {
-            add(WorkbenchKit.section(WorkbenchKit.text("卡死等待链", "Freeze wait chain"),
+            add(WorkbenchKit.section(WorkbenchKit.text("原日志等待链", "Original wait chain"),
                 if (status == "completed") WorkbenchKit.text("已完成", "Completed") else WorkbenchKit.text("不完整", "Incomplete")))
             add(WorkbenchKit.gap(4))
             add(WorkbenchKit.label(summary, 9.5f, false, WorkbenchStyles.muted))

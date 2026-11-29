@@ -104,6 +104,23 @@ test('CLI help, validation and offline documents do not require a HarmonyOS proj
   } finally { await env.close(); }
 });
 
+test('CLI Freeze supplement emits the local comparison and keeps an incomplete root cause', async () => {
+  const env = await environment();
+  try {
+    const header = 'Reason: THREAD_BLOCK_6S\nProcess name: com.example.fixture:worker\nBuild: fixture-1\n' +
+      'Pid: 100\nTid: 100\nFault time: 2026-11-12T10:00:00Z\n';
+    const sample = time => `${header}SnapshotTime: ${time}\nTid:100, Name: main\n#00 at block (Index.ets:1:1)`;
+    await fs.writeFile(path.join(env.root, 'fault.txt'), sample('2026-11-12T09:59:58Z'));
+    await fs.writeFile(path.join(env.root, 'sample.txt'), sample('2026-11-12T10:00:01Z'));
+    const result = await env.command(['analyze', '--input', 'fault.txt', '--freeze-sample', 'sample.txt', '--format', 'json']);
+    assert.equal(result.code, 2);
+    assert.equal(result.value.spec?.execution.modelPolicy, 'none', result.value.code);
+    assert.equal(result.value.data.data.data.freezeSupplement.status, 'accepted');
+    assert.deepEqual(result.value.data.data.data.freezeSupplement.after, { sampleCount: 2, comparison: 'stable' });
+    assert.deepEqual(result.value.report.coverage.find(item => item.id === 'freeze-samples')?.metrics, { before: 1, after: 2 });
+  } finally { await env.close(); }
+});
+
 test('CLI review rules work offline and explicit AI without an active model retains local report and four exports', async () => {
   const env = await environment();
   try {

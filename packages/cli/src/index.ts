@@ -264,10 +264,13 @@ async function deterministic(command: Command, host: CliHost, io: CliIO, termina
     return call('diagnosis.run', args);
   }
   if (command.name === 'analyze') {
+    const freezeSample = typeof o['freeze-sample'] === 'string' ? o['freeze-sample'] : undefined;
+    if (freezeSample && (o.kind === 'diagnostics' || o.kind === 'build'))
+      throw Error('CLI_ARGUMENT: --freeze-sample 仅用于 Freeze 故障日志');
     const text = await readInput(required(command, 'input'), io,
       o.kind === 'diagnostics' || o.kind === 'build' ? 32000 : 2 * 1024 * 1024);
     return call(o.kind === 'diagnostics' ? 'diagnostics.analyze' : o.kind === 'build' ? 'build.analyze' : 'crash.analyze',
-      { text, ...(o['no-model'] ? { modelPolicy: 'none' } : {}) });
+      { text, ...(freezeSample ? { freezeSample } : {}), ...(o['no-model'] || freezeSample ? { modelPolicy: 'none' } : {}) });
   }
   if (command.name === 'test run') {
     if (command.options.apply !== true || !host.approval)

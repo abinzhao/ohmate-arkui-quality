@@ -49,7 +49,7 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   'report compare': { about: '比较归档扫描与上一份完整、同身份的扫描', min: 1, max: 1, arg: '运行ID' },
   'rules catalog': { about: '列出内置故障规则', values: 'offset limit' },
   'rules read': { about: '读取单条内置故障规则', values: 'hash', min: 1, max: 1, arg: '规则ID' },
-  analyze: { about: '分析崩溃日志、诊断文本或构建输出（--kind）', values: 'input kind', flags: 'no-model' },
+  analyze: { about: '分析崩溃日志、诊断文本或构建输出（--kind）', values: 'input kind freeze-sample', flags: 'no-model' },
   probe: { about: '校验当前模型端点、凭据与能力声明' },
   agent: { about: '运行一次 Agent 任务；--events 输出 Bridge2.1 NDJSON', flags: 'events', values: 'prompt model thread image' },
   build: { about: '预览并审批构建', values: 'product mode', flags: 'apply' },

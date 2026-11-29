@@ -1127,7 +1127,35 @@ class WorkbenchController(private val project: Project) : Disposable {
             "The in-app debug panel opens from Debug Kit on a connected device.\nIntegrate Debug Kit and run a debug build first, or export logs from Analysis & tools."),
             "QualLens Debug Kit", JOptionPane.INFORMATION_MESSAGE)
     }
-    fun supplementFault() {
+    fun supplementFault() = safe {
+        val run = state.report
+        val data = run?.getAsJsonObject("data")
+        if (data?.getAsJsonObject("facts")?.get("family")?.asString == "freeze") {
+            val task = state.selectedTask ?: error("请选择当前卡死报告")
+            val input = task.crashInput?.deepCopy()
+            if (task.archived || input == null) {
+                panel.showPage("fault-form")
+                panel.showError(WorkbenchText.text("请重新导入归档报告的原始故障日志，再补充同期采样。",
+                    "Re-import the archived report's original fault log before adding samples."))
+                return@safe
+            }
+            val hash = data.getAsJsonObject("importIdentity")?.get("contentHash")?.asString ?: error("请重新导入以核对原日志")
+            val root = Path.of(projectPath).toAbsolutePath().normalize()
+            val chooser = JFileChooser(root.toFile()).apply {
+                dialogTitle = WorkbenchText.text("选择工程内同期采样日志", "Choose a same-incident sample log in the project")
+                fileFilter = javax.swing.filechooser.FileNameExtensionFilter("TXT / LOG", "txt", "log")
+                isAcceptAllFileFilterUsed = false
+            }
+            if (chooser.showOpenDialog(panel) != JFileChooser.APPROVE_OPTION) return@safe
+            val file = chooser.selectedFile.toPath().toAbsolutePath().normalize()
+            require(file.startsWith(root) && file != root) { WorkbenchText.text(
+                "请将同期采样原件放到当前工程目录，再选择该文件。",
+                "Place the original sample log in this project and select it again.") }
+            input.addProperty("freezeSample", root.relativize(file).joinToString("/") { it.toString() })
+            input.addProperty("expectedImportHash", hash)
+            launch("fault") { service.runTask(WorkbenchText.text("卡死采样补证", "Freeze sample review"), "crash", input) }
+            return@safe
+        }
         panel.showPage("fault-form")
         panel.showError(WorkbenchText.text(
             "补证将作为新任务，来源报告保留。请选择补充的日志、Heap 或 Trace 原件。",

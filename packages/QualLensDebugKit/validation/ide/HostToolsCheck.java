@@ -1003,6 +1003,10 @@ public class HostToolsCheck {
             return null;
         });
         await("displayed workbench", () -> root().isShowing());
+        if (args.length == 4 && args[3].equals("freeze-supplement")) {
+            verifyFreezeSupplement(projectPath);
+            return;
+        }
         if (args.length == 4 && args[3].equals("docked-output")) {
             verifyDockedOutput(projectPath);
             return;
@@ -1216,6 +1220,59 @@ public class HostToolsCheck {
         check(report != null && report.get("runId").getAsString().equals(id), "reopened the requested scan identity");
         Files.writeString(outputPath.resolve("reopened-scan.json"), report.toString());
         passed.add("history: same scan report is available in a separate IDE process");
+    }
+
+    private static void verifyFreezeSupplement(Path projectPath) throws Exception {
+        var controller = ui(() -> field(root(), "controller"));
+        var state = ui(() -> controller.getClass().getMethod("getState").invoke(controller));
+        var getReport = state.getClass().getMethod("getReport");
+        var original = outputPath.resolve("freeze-original.txt");
+        var wrong = Files.createTempFile(projectPath, "freeze-host-wrong-", ".txt");
+        var valid = Files.createTempFile(projectPath, "freeze-host-valid-", ".txt");
+        var header = "Reason: THREAD_BLOCK_6S\nProcess name: com.example.fixture:worker\nBuild: fixture-1\n" +
+            "Pid: 100\nTid: 100\nFault time: 2026-11-12T10:00:00Z\n";
+        var stack = "\nTid:100, Name: main\n#00 at block (Index.ets:1:1)\n";
+        try {
+            Files.writeString(original, header + "SnapshotTime: 2026-11-12T09:59:58Z" + stack);
+            Files.writeString(valid, header + "SnapshotTime: 2026-11-12T10:00:01Z" + stack);
+            Files.writeString(wrong, header.replace(":worker", ":peer") + "SnapshotTime: 2026-11-12T10:00:01Z" + stack);
+            ui(() -> { controller.getClass().getMethod("startFault", String.class).invoke(controller, original.toString()); return null; });
+            String baseRunId = null;
+            for (String status : java.util.List.of("missing", "rejected", "accepted")) {
+                if (!status.equals("missing")) {
+                    clickAsync("quallens.fault-freeze-sample");
+                    await("sample file chooser", () -> floatingControl(JFileChooser.class) != null);
+                    ui(() -> {
+                        var chooser = floatingControl(JFileChooser.class);
+                        chooser.setSelectedFile((status.equals("accepted") ? valid : wrong).toFile());
+                        chooser.approveSelection();
+                        return null;
+                    });
+                }
+                awaitFor("Freeze supplement " + status, 60, () -> {
+                    com.google.gson.JsonObject report;
+                    try { report = (com.google.gson.JsonObject) getReport.invoke(state); }
+                    catch (ReflectiveOperationException error) { throw new IllegalStateException(error); }
+                    var data = report == null ? null : report.getAsJsonObject("data");
+                    var result = data == null ? null : data.getAsJsonObject("freezeSupplement");
+                    return result != null && status.equals(result.get("status").getAsString()) &&
+                        named(root(), "quallens.fault-freeze-sample", true) != null;
+                });
+                var report = ui(() -> (com.google.gson.JsonObject) getReport.invoke(state));
+                var result = report.getAsJsonObject("data").getAsJsonObject("freezeSupplement");
+                var currentId = report.get("runId").getAsString();
+                if (baseRunId == null) baseRunId = currentId;
+                else check(!baseRunId.equals(currentId), "supplement keeps the original report as a separate task");
+                check("incomplete".equals(report.get("status").getAsString()), "business root cause remains unconfirmed");
+                check(result.getAsJsonObject("after").get("sampleCount").getAsInt() == (status.equals("accepted") ? 2 : 1),
+                    "only matching evidence may change the sample count");
+                screenshot("freeze-" + status);
+            }
+            passed.add("freeze: original import, visible sample chooser, mismatched process rejection, same-incident comparison");
+        } finally {
+            Files.deleteIfExists(valid);
+            Files.deleteIfExists(wrong);
+        }
     }
 
     private static void verifyDockedOutput(Path projectPath) throws Exception {

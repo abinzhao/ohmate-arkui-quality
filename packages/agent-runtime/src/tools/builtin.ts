@@ -328,13 +328,15 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
   });
   const crashInputLimit = options.allowLargeCrashInputs ? 2 * 1024 * 1024 : 32000;
   add('crash.analyze', '解析用户或工具提供的崩溃日志；modelPolicy=none 时不读取任何模型凭据', {
-    text: stringSchema(crashInputLimit), modelPolicy: { enum: ['none'] }
+    text: stringSchema(crashInputLimit), modelPolicy: { enum: ['none'] },
+    ...(options.allowLargeCrashInputs ? { freezeSample: stringSchema(4096) } : {})
   }, ['text'], async (args, signal) => {
-    const policy = options.modelPolicy === 'none' || args.modelPolicy === 'none' ? 'none' : undefined;
+    const freezeSample = options.allowLargeCrashInputs && typeof args.freezeSample === 'string' ? args.freezeSample : undefined;
+    const policy = options.modelPolicy === 'none' || args.modelPolicy === 'none' || freezeSample ? 'none' : undefined;
     const transport = resolveCrashModel(policy);
     const result = finalizeTask(await crash({ projectRoot: input.projectRoot, text: ledger.diagnosticText(args.text, crashInputLimit), signal,
-      ...(transport ? { modelTransport: transport } : {}) }, await loadKnowledge()),
-      { projectRoot: input.projectRoot, text: args.text, modelPolicy: policy ?? 'default' });
+      ...(transport ? { modelTransport: transport } : {}), ...(freezeSample ? { freezeSample } : {}) }, await loadKnowledge()),
+      { projectRoot: input.projectRoot, text: args.text, modelPolicy: policy ?? 'default', ...(freezeSample ? { freezeSample } : {}) });
     const data = result.data;
     // 保留 facts/candidates 兼容字段，同时返回完整 QualityRun 与统一 report。
     return completeness(result, { ...result, facts: data.facts, candidates: data.candidates,

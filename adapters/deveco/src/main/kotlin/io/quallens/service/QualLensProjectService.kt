@@ -936,7 +936,8 @@ class QualLensProjectService(private val project: Project) : Disposable {
                         remove("model"); remove("provider"); remove("userContext")
                         val model = options.activeModel()
                         if (type == "agent") require(model != null) { "请选择已配置的模型；可在设置 > 模型中添加，草稿已保留" }
-                        val aiAllowed = type == "agent" || taskAi && (type != "appgallery" || frozenInput.get("aiReview")?.asBoolean == true)
+                        val aiAllowed = type == "agent" || taskAi && !frozenInput.has("freezeSample") &&
+                            (type != "appgallery" || frozenInput.get("aiReview")?.asBoolean == true)
                         remove("aiReview")
                         if (aiAllowed && model != null) {
                             val provider = AgentConfigCodec.provider(model)

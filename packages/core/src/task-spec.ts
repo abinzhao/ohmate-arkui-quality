@@ -4,6 +4,7 @@ import { stableHash, type Evidence, type Finding, type QualityRun, type RunStatu
 import type { AppGalleryData } from './appgallery/appgallery-types.js';
 import type { DesignReviewData } from './design/design-types.js';
 import type { AssetsData } from './assets/assets-types.js';
+import type { FreezeSupplement } from './freeze-supplement.js';
 import { buildReportTimeline } from './report-timeline.js';
 
 interface ScanData {
@@ -21,6 +22,7 @@ interface CrashData {
   reproduction?: Record<string, string>;
   sourceContext?: unknown[];
   diagnosisScope?: string;
+  freezeSupplement?: FreezeSupplement;
 }
 interface DocsData {
   symbols?: unknown[]; examples?: { status?: string; symbolId?: string }[]; html?: string; markdown?: string;
@@ -60,6 +62,7 @@ function crashCoverage(run: QualityRun, data: CrashData): TaskCoverage[] {
   const missing = [
     ...(data.association?.status === 'unavailable' ? (data.association.missing ?? []) : [])
   ];
+  const supplement = data.freezeSupplement;
   return [
     { id: 'facts', label: '日志事实', status: Object.keys(facts).length ? 'checked' : 'missing',
       findingIds: [], missing: Object.keys(facts).length ? [] : ['未解析到日志事实'] },
@@ -67,6 +70,13 @@ function crashCoverage(run: QualityRun, data: CrashData): TaskCoverage[] {
       findingIds: [], missing: candidates.length ? [] : ['没有匹配的可能机制'] },
     { id: 'association', label: '会话与时间线', status: missing.length ? 'partial' : 'checked',
       findingIds: [], missing },
+    ...(supplement ? [{
+      id: 'freeze-samples', label: '同期采样补证',
+      status: coverageStatus(supplement.after.comparison !== 'unavailable' && supplement.status !== 'rejected' ? 'checked' : 'partial'),
+      findingIds: [], missing: supplement.status === 'rejected' ? ['同期采样附件未通过校验'] :
+        supplement.after.comparison === 'unavailable' ? ['缺少不同时间点的同期目标线程采样'] : [],
+      metrics: { before: supplement.before.sampleCount, after: supplement.after.sampleCount }
+    }] : []),
     { id: 'reproduction', label: '八字段复现', status: data.reproduction ? 'checked' : 'missing',
       findingIds: [], missing: data.reproduction ? [] : ['缺少复现报告'] }
   ];
@@ -340,6 +350,7 @@ function taskInputs(payload: Record<string, unknown>): TaskInputRef[] {
 
 /** 将运行实际消费的输入、范围与策略登记为 TaskSpec；不复制原始日志正文。 */
 export function attachTaskSpec<T extends QualityRun>(run: T, payload: Record<string, unknown>): T {
+  const freezeInput = run.taskType === 'crash' ? (run.data as CrashData | undefined)?.freezeSupplement?.input : undefined;
   const spec = createTaskSpec({
     kind: run.taskType,
     taskId: run.runId,
@@ -347,7 +358,8 @@ export function attachTaskSpec<T extends QualityRun>(run: T, payload: Record<str
     inputs: run.taskType === 'appgallery' ? ((run.data as AppGalleryData).inputs ?? []).map(i => ({
       ref: i.path, contentHash: i.contentHash, bytes: i.bytes,
       role: i.kind === 'directory' || /\.(png|jpe?g|svg)$/i.test(i.path) ? 'report' : /\.(ets|ts)$/i.test(i.path) ? 'source' : 'config', origin: 'workspace'
-    })) : taskInputs(payload),
+    })) : [...taskInputs(payload), ...(freezeInput ? [{ role: 'log' as const, ref: freezeInput.path,
+      origin: 'workspace' as const, contentHash: freezeInput.contentHash, bytes: freezeInput.bytes }] : [])],
     scope: {
       projectId: run.projectId,
       ...(typeof payload.product === 'string' ? { product: payload.product } : {}),
@@ -365,7 +377,8 @@ export function attachTaskSpec<T extends QualityRun>(run: T, payload: Record<str
       ...(typeof run.environment.sourceEpoch === 'number' ? { sourceEpoch: run.environment.sourceEpoch } : {}),
       ...(typeof run.environment.dependencyEpoch === 'number' ? { dependencyEpoch: run.environment.dependencyEpoch } : {})
     },
-    execution: { modelPolicy: payload.modelPolicy === 'required' ? 'required' :
+    execution: { modelPolicy: run.taskType === 'crash' && payload.freezeSample !== undefined ? 'none' :
+      payload.modelPolicy === 'required' ? 'required' :
       payload.modelPolicy === 'none' || run.taskType === 'appgallery' && payload.modelPolicy === undefined ? 'none' : 'optional' },
     ...(run.taskType === 'appgallery' ? { metadata: { inputHash: run.inputHash, environment: run.environment } } : {})
   });

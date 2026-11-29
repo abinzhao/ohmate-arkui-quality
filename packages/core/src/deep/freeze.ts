@@ -8,7 +8,7 @@ interface Resource {
   state: 'normal' | 'abnormal' | 'stale' | 'untimed';
 }
 const dateMs = (text?: string): number => text && /^\d{13}$/.test(text) ? Number(text) : Date.parse(text ?? '');
-const frameKey = (frame: string) => frame.replace(/^#\d+\s+/, '')
+export const freezeFrameKey = (frame: string) => frame.replace(/^#\d+\s+/, '')
   .replace(/^pc\s+[\da-f]+\s+(.+\([^)]*[G-Zg-z_:][^)]*\).*)$/i, '$1');
 function resourceEvidence(lines: string[], faultAt?: string): Resource[] {
   const result: Resource[] = [];
@@ -163,9 +163,9 @@ export function analyzeFreeze(text: string) {
   const timed = targets.filter(s => s.at && Number.isFinite(dateMs(s.at))).sort((a, b) => dateMs(a.at) - dateMs(b.at));
   const first = timed[0], last = timed.at(-1);
   const elapsedMs = first && last ? dateMs(last.at) - dateMs(first.at) : 0;
-  const stackComparison = elapsedMs > 0 ? first!.frames.map(frameKey).join('\n') === last!.frames.map(frameKey).join('\n') ? 'stable' : 'changed' : 'unavailable';
+  const stackComparison = elapsedMs > 0 ? first!.frames.map(freezeFrameKey).join('\n') === last!.frames.map(freezeFrameKey).join('\n') ? 'stable' : 'changed' : 'unavailable';
   const hot = new Map<string, { frame: string; samples: number; lines: number[] }>();
-  for (const s of targets) for (const frame of new Set(s.frames.map(frameKey))) {
+  for (const s of targets) for (const frame of new Set(s.frames.map(freezeFrameKey))) {
     const item = hot.get(frame) ?? { frame, samples: 0, lines: [] };
     item.samples++; item.lines.push(s.line); hot.set(frame, item);
   }

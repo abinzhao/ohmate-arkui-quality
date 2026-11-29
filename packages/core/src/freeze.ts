@@ -11,6 +11,7 @@ export interface FreezeFacts {
   missing: string[];
 }
 const events = /\b(APP_?FREEZE|APP_INPUT_BLOCK|INPUT_BLOCK|LIFECYCLE_TIMEOUT|THREAD_BLOCK_6S|BUSSINESS_THREAD_BLOCK_6S|BUSINESS_THREAD_BLOCK_6S)\b/;
+export const FREEZE_ROOT_CAUSE_GAP = '仅解析日志事实；根因与责任领域未确认，需要同时间采样栈及等待依赖核对';
 /** Independent, bounded fact extraction. A mutex/Binder frame is not proof of deadlock or responsibility. */
 export function parseFreeze(text: string): FreezeFacts | null {
   if (typeof text !== 'string' || Buffer.byteLength(text) > 2 * 1024 * 1024) throw Error('FREEZE_SIZE');
@@ -55,6 +56,6 @@ export function parseFreeze(text: string): FreezeFacts | null {
   if (!facts.stacks.some(s => s.target && s.frames.length)) facts.missing.push('故障目标线程栈缺失');
   if (!facts.at) facts.missing.push('故障时间缺失');
   if (!facts.observations.some(o => o.kind === 'resource')) facts.missing.push('整机资源信息缺失，尚未排除负载/内存/热状态');
-  facts.missing.push('仅解析日志事实；根因与责任领域未确认，需要同时间采样栈及等待依赖核对');
+  facts.missing.push(FREEZE_ROOT_CAUSE_GAP);
   return facts;
 }

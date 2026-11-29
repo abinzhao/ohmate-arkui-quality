@@ -343,6 +343,59 @@ test('FDSan diagnosis requires a system detector marker and matching fault-threa
   assert.equal(noFaultThread.data.top1, undefined);
 });
 
+test('Freeze supplement compares only timed samples from the same incident and keeps root cause unconfirmed', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-freeze-supplement-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const header = ['Reason: THREAD_BLOCK_6S', 'Process name: com.example.fixture:worker', 'Build: fixture-1',
+    'Pid: 100', 'Tid: 100', 'Fault time: 2026-11-12T10:00:00Z'].join('\n');
+  const snapshot = (time, tid = 100, frame = 'block') =>
+    `SnapshotTime: ${time}\nTid:${tid}, Name: main\n#00 at ${frame} (Index.ets:1:1)`;
+  const text = `${header}\n${snapshot('2026-11-12T09:59:58Z')}`;
+  const base = await crash({ projectRoot: root, text });
+  assert.equal(base.data.freezeSupplement?.status, 'missing');
+  const runWith = async attachment => {
+    await fs.writeFile(path.join(root, 'sample.txt'), attachment);
+    return crash({ projectRoot: root, text, freezeSample: 'sample.txt' });
+  };
+  const valid = `${header}\n${snapshot('2026-11-12T10:00:01Z')}`;
+  for (const wrong of [
+    valid.replace(':worker', ':peer'), valid.replace('Build: fixture-1', 'Build: fixture-2'),
+    valid.replace('Pid: 100', 'Pid: 101'), valid.replace('10:00:00Z', '10:00:02Z'),
+    `${header}\n${snapshot('2026-11-12T10:03:00Z')}`, `${header}\n${snapshot('2026-11-12T10:00:01Z', 101)}`,
+    `${header}\n${snapshot('2026-11-12T09:59:58Z', 100, 'different')}`,
+    text,
+    `${valid}\nBuild: fixture-2`
+  ]) {
+    const result = await runWith(wrong);
+    assert.equal(result.data.freezeSupplement?.status, 'rejected');
+    assert.equal(result.data.freezeSupplement?.after.sampleCount, 1);
+    assert.equal(result.status, 'incomplete');
+  }
+  const accepted = await runWith(valid);
+  assert.equal(accepted.data.freezeSupplement?.status, 'accepted');
+  assert.deepEqual(accepted.data.freezeSupplement.before, { sampleCount: 1, comparison: 'unavailable' });
+  assert.deepEqual(accepted.data.freezeSupplement.after, { sampleCount: 2, comparison: 'stable' });
+  assert.equal(accepted.data.top1?.pattern.id, base.data.top1?.pattern.id);
+  assert.equal(accepted.status, 'incomplete');
+  assert.ok(accepted.missing.some(gap => gap.includes('仍需核对等待依赖和触发条件')));
+  assert.ok(!accepted.missing.some(gap => gap.includes('需要同时间采样栈')));
+  assert.ok(accepted.evidence.some(item => item.id === 'freeze:sample' && /^[a-f0-9]{64}$/.test(item.contentHash)));
+  assert.notEqual(base.inputHash, accepted.inputHash);
+  assert.match(accepted.data.html, /同期采样补证/);
+  const changedStack = await runWith(valid.replace('at block', 'at anotherCall'));
+  assert.equal(changedStack.data.freezeSupplement.after.comparison, 'changed');
+  const aliases = await runWith(valid.replace('SnapshotTime:', 'Timestamp:'));
+  assert.equal(aliases.data.freezeSupplement.status, 'accepted');
+  await fs.writeFile(path.join(root, 'sample.txt'), valid.replace('fixture-1', 'unknown'));
+  const unknownBuild = await crash({ projectRoot: root, text: text.replace('fixture-1', 'unknown'), freezeSample: 'sample.txt' });
+  assert.equal(unknownBuild.data.freezeSupplement.reason, 'identity-missing');
+  await fs.writeFile(path.join(root, 'sample.txt'), valid);
+  const local = await crash({ projectRoot: root, text, freezeSample: 'sample.txt', modelTransport: {
+    identity: { endpoint: 'fixture', model: 'fixture' }, async complete() { assert.fail('samples must stay local'); }
+  } });
+  assert.equal(local.data.ai.status, 'not-configured');
+});
+
 test('freeze facts produce a deterministic candidate and optional model diagnosis', async () => {
   const text = ['Reason: THREAD_BLOCK_6S', 'Pid: 100', 'Tid: 100', 'Fault time: 2026-11-12 10:00:00',
     'Tid:100, Name: main', '#00 pc 0001 libace_compatible.z.so'].join('\n');

@@ -7,12 +7,13 @@ import { escapeHtml } from './reports.js';
 import type { KnowledgeAccess, KnowledgeHit } from './knowledge.js';
 import type { ModelImage } from '@quallens/contracts';
 import type { KnowledgeIssue } from './knowledge-issues.js';
-import { parseFreeze } from './freeze.js';
+import { FREEZE_ROOT_CAUSE_GAP, parseFreeze } from './freeze.js';
 import { crashSourceContext, type CrashSourceInput, type CrashSourceContext } from './crash-source.js';
 import { verifyBuildIdentity, type BuildIdentityResult } from './build-identity.js';
 import { AnalysisInputs } from './deep/input.js';
 import { analyzeSourceMap, type SymbolIdentity } from './deep/sourcemap.js';
 import { analyzeFreeze } from './deep/freeze.js';
+import { supplementFreeze, type FreezeSupplement } from './freeze-supplement.js';
 export { importCrash, PATTERNS, matchPatterns, type CrashFacts };
 
 export const KNOWLEDGE_VERSION = '0.4.0';
@@ -165,6 +166,7 @@ export interface CrashInput { projectRoot: string; text?: string; importPath?: s
   modelTransport?: CrashModelTransport;
   contextIdentity?: string; environment?: CrashEnvironment;
   expectedImportHash?: string; sourceContext?: CrashSourceInput[]; buildIdentity?: unknown;
+  freezeSample?: string;
   symbols?: CrashSymbolsInput;
   userContext?: { memory: string; rules: string } }
 export interface CrashData {
@@ -182,6 +184,7 @@ export interface CrashData {
   errorCodeChains: ErrorCodeChain[];
   symbols?: CrashSymbolsResult;
   freezeLink?: FreezeLink;
+  freezeSupplement?: FreezeSupplement;
 }
 async function analyzeModel(input: CrashInput, facts: CrashFacts, candidates: ReturnType<typeof matchPatterns>,
   evidenceIds: string[], knowledgeHash: string, data: Pick<CrashData, 'problemReferences' | 'articleReferences' | 'sourceContext'>): Promise<AiResult> {
@@ -243,19 +246,33 @@ async function analyzeModel(input: CrashInput, facts: CrashFacts, candidates: Re
   }
 }
 /** Freeze 自动附等待链与整机资源摘要；完整采样仍由深度分析页查看。 */
-function freezeLinkage(text: string): FreezeLink | undefined {
-  try {
-    const result = analyzeFreeze(text);
+function freezeLinkage(result?: ReturnType<typeof analyzeFreeze>): FreezeLink {
+  if (result) {
     return { status: result.status, summary: result.summary, missing: result.missing.slice(0, 8),
       waitChain: result.waitChain.slice(0, 8), cycles: result.cycles.slice(0, 4),
       resources: result.resources.slice(0, 8).map(item => ({ kind: item.kind, value: item.value, unit: item.unit,
         state: item.state, line: item.line })),
       sampleCount: result.samples.length, hotspotCount: result.sampleHotspots.length };
-  } catch (error) {
-    return { status: 'incomplete', summary: '等待链分析未完成',
-      missing: [redact(String(error instanceof Error ? error.message : error).slice(0, 300))],
-      waitChain: [], cycles: [], resources: [], sampleCount: 0, hotspotCount: 0 };
   }
+  return { status: 'incomplete', summary: '等待链分析未完成', missing: ['无法解析等待链或采样'],
+    waitChain: [], cycles: [], resources: [], sampleCount: 0, hotspotCount: 0 };
+}
+function freezeSupplementMessage(supplement: FreezeSupplement): string {
+  if (supplement.status === 'missing') return '缺少同期目标线程采样；请选择同一故障的采样原件。';
+  if (supplement.status === 'already-available') return '原日志已有可比较的同期目标线程采样。';
+  if (supplement.status === 'accepted') return supplement.after.comparison === 'unavailable'
+    ? '已采用同期采样；还需另一个时间点的目标线程栈才能比较。'
+    : '采样归属与时间已核对；栈比较不等于业务根因已确认。';
+  const reasons: Record<NonNullable<FreezeSupplement['reason']>, string> = {
+    'identity-missing': '日志或采样缺少唯一的进程、构建、故障时间或线程身份。',
+    'identity-mismatch': '采样与原日志的进程、构建、故障时间或线程不匹配。',
+    'out-of-window': '采样时间不可用，或不在故障前后 30 秒内。',
+    'no-target-sample': '未取得可用的故障目标线程采样。',
+    'sample-conflict': '相同采样时间的目标线程栈冲突。',
+    'no-new-sample': '附件没有新增的同期目标线程采样。',
+    unreadable: '采样文件不可读、已变化、超限或不在工程内。'
+  };
+  return `未采用附件：${supplement.reason ? reasons[supplement.reason] : '采样未通过校验。'}`;
 }
 function buildErrorCodeChains(issues: KnowledgeIssue[]): ErrorCodeChain[] {
   const byCode = new Map<string, ErrorCodeChain['modules']>();
@@ -322,9 +339,24 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
     { text: input.text!, name: 'inline.log', contentHash: contentHash(input.text!), timeline: [] };
   if (input.expectedImportHash !== undefined && input.expectedImportHash !== imported.contentHash)
     throw Error('CRASH_IMPORT_CHANGED: 导入原件已变化，请重新导入后关联源码');
-  const { facts, missing, associationMissing } = parse(imported), redactedLog = redact(imported.text);
+  const { facts, missing: originalMissing, associationMissing } = parse(imported), redactedLog = redact(imported.text);
+  if (input.freezeSample !== undefined && (facts.family !== 'freeze' || typeof input.freezeSample !== 'string' || !input.freezeSample.trim()))
+    throw Error('FREEZE_SAMPLE: 仅接受 Freeze 日志及工程内采样文件');
+  if (input.freezeSample && input.modelTransport) input = { ...input, modelTransport: undefined };
   const symbols = await symbolizeCrash(input, imported.text, redact, facts);
-  const freezeLink = facts.family === 'freeze' ? freezeLinkage(imported.text) : undefined;
+  let freezeAnalysis: ReturnType<typeof analyzeFreeze> | undefined;
+  if (facts.freeze) try { freezeAnalysis = analyzeFreeze(imported.text); } catch { /* Retain the original fault facts. */ }
+  const freezeLink = facts.freeze ? freezeLinkage(freezeAnalysis) : undefined;
+  const freezeSupplement = facts.freeze
+    ? await supplementFreeze(input, imported.text, facts.freeze, freezeAnalysis?.samples ?? [], imported.issue) : undefined;
+  const freezeNote = freezeSupplement && freezeSupplementMessage(freezeSupplement);
+  const hasComparison = freezeSupplement && freezeSupplement.after.comparison !== 'unavailable';
+  const missing = hasComparison
+    ? originalMissing.map(gap => gap === FREEZE_ROOT_CAUSE_GAP
+      ? '同期采样已可比较；根因与责任领域未确认，仍需核对等待依赖和触发条件。' : gap)
+    : originalMissing;
+  if (freezeSupplement?.status === 'rejected' && freezeNote) missing.push(freezeNote);
+  if (freezeSupplement?.status === 'missing' && freezeNote) missing.push(freezeNote);
   const sourceContext = crashSourceContext(input.sourceContext, facts.frames.length, redact);
   const buildIdentity = verifyBuildIdentity(input.buildIdentity);
   const candidates = matchPatterns(facts), knowledgeHash = stableHash({ patterns: PATTERNS, corpus: knowledge?.identity });
@@ -339,7 +371,7 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
     ...(input.userContext ? { userContext: input.userContext } : {}),
     ...(input.environment ? { environment: input.environment } : {}),
     ...(input.contextIdentity ? { contextIdentity: input.contextIdentity } : {}),
-    ...(symbols ? { symbols: symbols.inputs } : {}) });
+    ...(symbols ? { symbols: symbols.inputs } : {}), ...(input.freezeSample ? { freezeSupplement } : {}) });
   const data: CrashData = { facts, candidates, top1: candidates[0], top1Source: candidates.length ? 'rule' : undefined,
     redactedLog, ai: { status: 'not-configured' }, markdown: '', html: '',
     reproduction: { environment: '', build: '', session: '', triggerPath: '', expected: '', actual: '', evidence: '', next: '' },
@@ -347,6 +379,7 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
     association: { status: associationMissing.length ? 'unavailable' : 'available', missing: associationMissing },
     diagnosisScope: 'undetermined', problemReferences, articleReferences, sourceContext, buildIdentity,
     errorCodeChains, ...(symbols ? { symbols } : {}), ...(freezeLink ? { freezeLink } : {}),
+    ...(freezeSupplement ? { freezeSupplement } : {}),
     importIdentity: { contentHash: imported.contentHash } };
   if (imported.issue) data.issue = JSON.parse(redact(JSON.stringify(imported.issue)));
   const run: QualityRun & { data: CrashData } = {
@@ -364,6 +397,12 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
     if (value && typeof value === 'string') evidence(`fact:${key}`, value);
   facts.frames.forEach((frame, i) => evidence(`fact:frame:${i}`, frame.raw));
   for (const item of facts.freeze?.observations ?? []) evidence(`fact:freeze-line:${item.line}`, `L${item.line} ${item.text}`);
+  if (freezeSupplement?.status === 'accepted' && freezeSupplement.input && freezeNote) {
+    const item = freezeSupplement.input;
+    run.evidence.push({ id: 'freeze:sample', source: item.path, sourceVersion: 'user-selected-freeze-sample',
+      contentHash: item.contentHash, inputHash, createdAt: startedAt, environment: run.environment,
+      result: freezeNote, missing: [] });
+  }
   for (const item of symbols?.inputs ?? []) run.evidence.push({ id: `symbol:${item.path}`, source: item.path,
     sourceVersion: 'user-selected-symbol', contentHash: item.contentHash, inputHash, createdAt: startedAt,
     environment: run.environment, result: `${symbols?.status ?? 'incomplete'} · ${item.bytes} bytes`,
@@ -373,11 +412,12 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
     environment: { revision: source.revision, linkage: source.linkage, frameIndex: source.frameIndex, line: source.line },
     result: source.excerpt, missing: ['故障构建与当前源码对应关系待确认；不能证明运行时值或根因'] });
   // 模型偶发返回未通过 schema/证据校验的结构；只对 invalid 做有界重试，不重试传输/鉴权失败。
-  let ai = await analyzeModel(input, facts, candidates, run.evidence.map(e => e.id), knowledgeHash, data);
+  const modelEvidence = run.evidence.filter(e => e.id !== 'freeze:sample').map(e => e.id);
+  let ai = await analyzeModel(input, facts, candidates, modelEvidence, knowledgeHash, data);
   let attempts = 1;
   while (ai.status === 'invalid' && attempts < 3 && !input.signal?.aborted) {
     attempts++;
-    ai = await analyzeModel(input, facts, candidates, run.evidence.map(e => e.id), knowledgeHash, data);
+    ai = await analyzeModel(input, facts, candidates, modelEvidence, knowledgeHash, data);
   }
   data.ai = { ...ai, attempts };
   // An optional model is not evidence required by deterministic patterns. A requested but failed model
@@ -461,7 +501,9 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
     articleReferences.map(r => `\n- ${r.heading} · ${r.source}:L${r.startLine}-L${r.endLine} · ${r.sourceHash}` +
       (r.versionScope ? `\n  版本范围：${r.versionScope}` : '') +
       (r.sourceWarning ? `\n  资料完整性：${r.sourceWarning}` : '')).join('') +
-    (freezeLink ? `\n\n# 卡死等待链\n\n状态：${freezeLink.status}\n\n${freezeLink.summary}\n\n` +
+    (freezeSupplement ? `\n\n# 同期采样补证\n\n${freezeNote}\n\n${freezeComparisonText(freezeSupplement)}` +
+      (freezeSupplement.samples?.map(sample => `\n- ${sample.at} · L${sample.line} · ${sample.topFrame}`).join('') ?? '') : '') +
+    (freezeLink ? `\n\n# 原日志等待链\n\n状态：${freezeLink.status}\n\n${freezeLink.summary}\n\n` +
       (freezeLink.waitChain.length ? freezeLink.waitChain.map(edge => `- ${edge.from} → ${edge.to}` +
         (edge.waitSeconds !== undefined ? ` · 等待 ${edge.waitSeconds}s` : '') + ` · L${edge.line}`).join('\n') : '未见显式等待依赖') +
       (freezeLink.cycles.length ? `\n\n等待环：\n${freezeLink.cycles.map(cycle => `- ${cycle.join(' → ')}`).join('\n')}` : '') +
@@ -482,6 +524,12 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
     'BuildId 仅按显式清单核对，不从日志或文件名推断关联。';
   data.html = renderCrashHtml(data, run);
   return run;
+}
+
+function freezeComparisonText(supplement: FreezeSupplement): string {
+  const labels = { stable: '栈一致', changed: '栈有变化', unavailable: '无法比较' };
+  const view = (item: FreezeSupplement['before']) => `${item.sampleCount} 份 · ${labels[item.comparison]}`;
+  return `补证前：${view(supplement.before)} → 补证后：${view(supplement.after)}`;
 }
 
 function renderCrashHtml(data: CrashData, run: QualityRun): string {
@@ -511,6 +559,8 @@ function renderCrashHtml(data: CrashData, run: QualityRun): string {
     `<p>首选源码位置：${location?.file ? `<code>${esc(`${location.file}:${location.line}${location.column == null ? '' : `:${location.column}`}`)}</code>` : '未取得可定位的故障帧'}` +
     `${mapped ? '（按清单还原）' : frame ? '（日志帧，未证明业务根因）' : ''}</p></section>` +
     `<section><h2>证据缺口</h2>${gaps.length ? `<ul>${gaps.map(gap => `<li>${esc(gap)}</li>`).join('')}</ul>` : '<p>当前分析未列出缺口。</p>'}</section>` +
+    (data.freezeSupplement ? `<section><h2>同期采样补证</h2><p>${esc(freezeSupplementMessage(data.freezeSupplement))}</p>` +
+      `<p>${esc(freezeComparisonText(data.freezeSupplement))}</p></section>` : '') +
     `<section><h2>${facts.family === 'freeze' ? '故障目标采样栈' : '故障线程栈'}</h2>` +
     `${facts.frames.length ? `<pre>${esc(facts.frames.map(item => item.raw).join('\n'))}</pre>` : '<p>未取得故障栈。</p>'}</section>` +
     `<details><summary>查看完整报告原文</summary><pre>${esc(data.markdown)}</pre></details></main></body></html>`;
