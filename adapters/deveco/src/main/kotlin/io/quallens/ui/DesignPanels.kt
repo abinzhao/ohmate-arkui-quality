@@ -12,6 +12,8 @@ import java.awt.event.ComponentAdapter
 import java.awt.event.ComponentEvent
 import javax.swing.JComponent
 import javax.swing.JComboBox
+import javax.swing.JScrollPane
+import javax.swing.SwingUtilities
 
 /** 设计审阅结果：报告优先，Token、页面与发现都在同一滚动页。 */
 class DesignReviewPanel(private val export: () -> Unit, private val preview: (JsonObject) -> Unit,
@@ -30,6 +32,10 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
     private val repeatButton = WorkbenchKit.ghost(WorkbenchKit.text("复检并对照", "Review again and compare"), "refresh",
         "quallens.design-review-repeat") { currentRun?.let(repeat) }
     private var currentRun: JsonObject? = null
+    private data class ReadingState(var page: String? = null, var rule: String? = null, var severity: String? = null,
+                                    var scroll: Int = 0, val expanded: MutableSet<String> = mutableSetOf())
+    private val readingStates = linkedMapOf<String, ReadingState>()
+    private var reading = ReadingState()
 
     init {
         column.add(WorkbenchKit.breadcrumb(WorkbenchKit.text("设计", "Design"), WorkbenchKit.text("审阅", "Review")))
@@ -50,7 +56,14 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
     }
 
     fun setReport(task: QualityTask?, report: ReportView?) {
+        val live = task?.archived != true
+        val scrollbar = (getComponent(0) as? JScrollPane)?.verticalScrollBar
+        scrollbar?.let { reading.scroll = it.value }
         currentRun = report?.report
+        val reportId = currentRun?.get("runId")?.asString
+        reading = if (reportId == null) ReadingState() else readingStates.getOrPut(reportId) { ReadingState() }
+        if (readingStates.size > 12) readingStates.remove(readingStates.keys.first())
+        val shownReading = reading
         val data = currentRun?.get("data")?.takeIf { it.isJsonObject }?.asJsonObject
         val profile = data?.getAsJsonObject("profile")
         val audit = data?.getAsJsonObject("audit")
@@ -170,9 +183,11 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
             }
             content.add(WorkbenchKit.gap(10))
             content.add(findingSection(pages, groups, coverage, findings, dimensions,
-                report?.rows.orEmpty(), task?.archived != true))
+                report?.rows.orEmpty(), live, shownReading))
         }
         content.revalidate(); content.repaint(); revalidate(); repaint()
+        val position = shownReading.scroll
+        SwingUtilities.invokeLater { if (reading === shownReading) scrollbar?.value = position }
     }
 
     fun themeChanged() { palette.repaint(); repaint() }
@@ -184,7 +199,7 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
     private fun findingSection(pages: com.google.gson.JsonArray?, groups: com.google.gson.JsonArray?,
                                coverage: com.google.gson.JsonArray?,
                                findings: com.google.gson.JsonArray?, dimensions: com.google.gson.JsonArray?,
-                               rows: List<FindingRow>, live: Boolean): JComponent {
+                               rows: List<FindingRow>, live: Boolean, reading: ReadingState): JComponent {
         fun picker(name: String, all: String, values: List<Choice>) =
             JComboBox((listOf(Choice(null, all)) + values).toTypedArray()).apply {
                 this.name = "quallens.design-review-$name"
@@ -201,6 +216,9 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
         val severity = picker("severity", WorkbenchKit.text("所有级别", "All severities"),
             listOf(Choice("high", WorkbenchKit.text("高", "High")), Choice("medium", WorkbenchKit.text("中", "Medium")),
                 Choice("low", WorkbenchKit.text("低", "Low"))))
+        listOf(page to reading.page, rule to reading.rule, severity to reading.severity).forEach { (picker, id) ->
+            (0 until picker.itemCount).firstOrNull { picker.getItemAt(it).id == id }?.let { picker.selectedIndex = it }
+        }
         val text = WorkbenchKit.description("").apply { name = "quallens.design-review-groups" }
         val groupDetails = WorkbenchKit.vertical()
         val locations = WorkbenchKit.vertical().apply { name = "quallens.design-review-locations" }
@@ -209,6 +227,7 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
             val selectedPage = (page.selectedItem as Choice).id
             val selectedRule = (rule.selectedItem as Choice).id
             val selectedSeverity = (severity.selectedItem as Choice).id
+            reading.page = selectedPage; reading.rule = selectedRule; reading.severity = selectedSeverity
             val filtered = all.filter { item ->
                 (selectedPage == null || item.get("file")?.asString == selectedPage) &&
                     (selectedRule == null || item.get("ruleId")?.asString == selectedRule) &&
@@ -230,12 +249,12 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
                 }.orEmpty())
             }
             groupDetails.removeAll()
-            val visible = grouped?.take(12).orEmpty().map { it.asJsonObject }
+            val visible = grouped?.map { it.asJsonObject }.orEmpty()
             text.text = when {
                 selected && filtered.isEmpty() -> WorkbenchKit.text("没有符合筛选条件的问题。", "No findings match these filters.")
                 visible.isEmpty() -> findingsText(grouped, coverage, array(filtered), dimensions)
-                else -> WorkbenchKit.text("显示 ${visible.size} / ${grouped?.size() ?: 0} 组 · 展开查看建议与验证",
-                    "Showing ${visible.size} of ${grouped?.size() ?: 0} groups · Expand for fixes and verification")
+                else -> WorkbenchKit.text("${visible.size} 组 · ${filtered.size} 处 · 展开查看建议与验证",
+                    "${visible.size} groups · ${filtered.size} findings · Expand for fixes and verification")
             }
             visible.forEachIndexed { index, group ->
                 val level = when (group.get("severity")?.asString) {
@@ -247,17 +266,22 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
                 val details = WorkbenchKit.description(findingsText(array(listOf(group)), null, null, null)).apply {
                     name = "quallens.design-review-group-detail-$index"
                 }
-                groupDetails.add(WorkbenchKit.collapsible("quallens.design-review-group-$index", label, details))
+                val groupId = group.get("ruleId")?.asString ?: label
+                groupDetails.add(WorkbenchKit.collapsible("quallens.design-review-group-$index", label, details,
+                    groupId in reading.expanded) { expanded ->
+                    if (expanded) reading.expanded.add(groupId) else reading.expanded.remove(groupId)
+                })
             }
             groupDetails.revalidate(); groupDetails.repaint()
             locations.removeAll()
             val matches = filtered.mapNotNull { finding -> finding.get("id")?.asString?.let(byId::get) }
-            if (live) matches.take(12).forEach { row ->
+            if (live) matches.forEach { row ->
                 locations.add(WorkbenchKit.link("${row.finding.get("ruleId").asString} · ${row.location}",
                     "quallens.design-review-source-${row.ordinal}") { navigate(row) })
             }
-            if (live && matches.size > 12) locations.add(WorkbenchKit.description(WorkbenchKit.text(
-                "显示前 12 处源码位置，请按页面、规则或级别缩小范围。", "Showing 12 source locations. Narrow the page, rule or severity filter.")))
+            if (!live && matches.isNotEmpty()) locations.add(WorkbenchKit.description(matches.joinToString("\n") {
+                "${it.finding.get("ruleId").asString} · ${it.location}"
+            }))
             locations.revalidate(); locations.repaint()
         }
         listOf(page, rule, severity).forEach { it.addActionListener { refresh() } }
@@ -292,7 +316,7 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
             "Coverage: static $checked · heuristic $partial · runtime pending $unverified · not applicable $notApplicable")
         if (groups == null || groups.size() == 0)
             return listOf(coverageText, legacyFindingsText(findings, dimensions)).filter { it.isNotBlank() }.joinToString("\n\n")
-        val details = groups.take(12).joinToString("\n\n") { element ->
+        val details = groups.joinToString("\n\n") { element ->
             val group = element.asJsonObject
             val severity = when (group.get("severity")?.asString) {
                 "high" -> WorkbenchText.text("高", "HIGH")

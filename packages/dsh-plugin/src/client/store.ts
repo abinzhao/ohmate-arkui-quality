@@ -81,7 +81,7 @@ export interface CardMeta {
   project?: { root: string; product?: string };
   counts?: Record<string, number>;
   coverage?: { id: string; label: string; status: string; checked?: number; total?: number; missing?: number }[];
-  findings?: { ruleId: string; severity: string; file: string; line?: number; message: string; fixCapability?: string }[];
+  findings?: { ruleId: string; severity: string; file: string; line?: number; message: string; fixCapability?: string; diffFragment?: string }[];
   gaps?: string[];
   artifacts?: { path: string; role: string }[];
   details?: Record<string, unknown>;

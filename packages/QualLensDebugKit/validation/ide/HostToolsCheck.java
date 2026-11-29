@@ -805,28 +805,28 @@ public class HostToolsCheck {
             throw new AssertionError("missing native menu option " + label);
         });
     }
+    private static JDialog knowledgeWindow() {
+        for (var frame : java.awt.Window.getWindows()) {
+            if (frame instanceof JDialog dialog && dialog.isShowing() &&
+                named(dialog, "quallens.knowledge", true) != null) return dialog;
+        }
+        return null;
+    }
     private static void firstKnowledge(String reason) throws Exception {
         awaitFor(reason, 90, () -> {
-            var list = (JList<?>) named(root(), "quallens.knowledge-entries", true);
-            var spinner = named(root(), "quallens.knowledge-loading", false);
+            var dialog = knowledgeWindow();
+            if (dialog == null) return false;
+            var list = (JList<?>) named(dialog, "quallens.knowledge-entries", true);
+            var spinner = named(dialog, "quallens.knowledge-loading", false);
             return list != null && list.getModel().getSize() > 0 && list.getSelectedIndex() == 0 &&
                 spinner != null && !spinner.isVisible();
         });
-        ui(() -> {
-            if (named(root(), "quallens.knowledge-original", true) == null) {
-                var list = (JList<?>) named(root(), "quallens.knowledge-entries", true);
-                var cell = list.getCellBounds(0, 0);
-                if (cell != null) mouse(list, new Point(cell.x + cell.width / 2, cell.y + cell.height / 2));
-            }
-            return null;
-        });
         awaitFor(reason + " detail", 30, () -> {
-            var original = (JEditorPane) named(root(), "quallens.knowledge-original", true);
+            var original = (JEditorPane) named(knowledgeWindow(), "quallens.knowledge-original", true);
             return original != null && original.getDocument().getLength() > 30;
         });
     }
-    /** 标题入口、默认首条正文与宿主唯一选项菜单均在当前包的真实宿主验证。 */
-    private static void entryPoints() throws Exception {
+    private static void knowledgeEntry() throws Exception {
         ui(() -> { window.show(null); window.activate(null, true); return null; });
         awaitFor("knowledge title action", 30,
             () -> title(((com.intellij.openapi.wm.ex.ToolWindowEx) window).getDecorator(), "quallens.open-knowledge") != null);
@@ -834,17 +834,27 @@ public class HostToolsCheck {
             var button = title(((com.intellij.openapi.wm.ex.ToolWindowEx) window).getDecorator(), "quallens.open-knowledge");
             mouse(button, new Point(button.getWidth() / 2, button.getHeight() / 2)); return null;
         });
-        awaitFor("knowledge page", 30, () -> named(root(), "quallens.knowledge", true) != null);
+        awaitFor("standalone knowledge window", 30, () -> knowledgeWindow() != null);
+        check(ui(() -> named(root(), "quallens.knowledge", false) == null && !knowledgeWindow().isModal() &&
+            named(knowledgeWindow(), "quallens.knowledge-split", true) instanceof JSplitPane split &&
+            split.getOrientation() == JSplitPane.HORIZONTAL_SPLIT &&
+            named((Container) split.getLeftComponent(), "quallens.knowledge-tabs", true) != null &&
+            named((Container) split.getRightComponent(), "quallens.knowledge-original", true) != null),
+            "knowledge is modeless and absent from the main tool window");
         firstKnowledge("knowledge first body without changing selection");
-        screenshot("knowledge-entry");
-        click("quallens.knowledge-rules");
-        awaitFor("knowledge rule body", 30, () -> named(root(), "quallens.knowledge-original", true) != null);
+        screenshot(ui(() -> knowledgeWindow().getContentPane()), "knowledge-entry");
+        ui(() -> { ((AbstractButton) named(knowledgeWindow(), "quallens.knowledge-rules", true)).doClick(0); return null; });
         firstKnowledge("fault rule first body without changing selection");
-        check(ui(() -> ((JEditorPane) named(root(), "quallens.knowledge-original", true)).getText().contains("<h")),
+        check(ui(() -> ((JEditorPane) named(knowledgeWindow(), "quallens.knowledge-original", true)).getText().contains("<h")),
             "fault rule Markdown headings are rendered");
-        screenshot("knowledge-first-rule");
+        screenshot(ui(() -> knowledgeWindow().getContentPane()), "knowledge-first-rule");
+        ui(() -> { knowledgeWindow().dispose(); return null; });
         passed.add("knowledge: catalog and fault rules automatically load first body, render Markdown, and stop spinner");
+    }
 
+    /** 标题入口、默认首条正文与宿主唯一选项菜单均在当前包的真实宿主验证。 */
+    private static void entryPoints() throws Exception {
+        knowledgeEntry();
         awaitFor("documents title action", 30,
             () -> title(((com.intellij.openapi.wm.ex.ToolWindowEx) window).getDecorator(), "quallens.open-documents") != null);
         ui(() -> {
@@ -1247,7 +1257,8 @@ public class HostToolsCheck {
             data.addProperty("answer", "# Output formatting\n\nA local fixture for checking text layout.\n\n" +
                 "## Finding\n\n> This is a reading check, not a model call.\n\n" +
                 "| Item | Result |\n| --- | --- |\n| Sample | Ready |\n\n" +
-                "```text\nentry/src/main/ets/pages/" + "LongSourcePathSegment".repeat(12) + ".ets:12:4\n```\n\nEnd of report.");
+                "```text\nentry/src/main/ets/pages/" + "LongSourcePathSegment".repeat(12) + ".ets:12:4\n```\n\n" +
+                "```ets\n@ComponentV2\nstruct ReaderFixture { }\n```\n\n```diff\n-old\n+new\n```\n\nEnd of report.");
             var report = com.google.gson.JsonParser.parseString("""
                 {"taskType":"agent","status":"completed","runId":"output-fixture","inputHash":"fixture",
                  "evidence":[],"findings":[],"missing":[],"errors":[],"scope":[],"environment":{}}
@@ -1259,7 +1270,8 @@ public class HostToolsCheck {
             return null;
         });
         await("docked Markdown answer", () -> named(root(), "quallens.conversation-answer", true) instanceof JEditorPane answer &&
-            answer.getText().contains("End of report") && answer.getText().contains("<th>"));
+            answer.getText().contains("End of report") && answer.getText().contains("<th>") &&
+            answer.getText().contains("tok-decorator") && answer.getText().contains("diff-add"));
         screenshot("docked-answer-wide");
         resizeDocked(320, "narrow");
         screenshot("docked-answer-narrow");
@@ -1274,6 +1286,9 @@ public class HostToolsCheck {
             return null;
         });
         screenshot("docked-answer-narrow-path");
+        resizeDocked(920, "knowledge toolbar");
+        knowledgeEntry();
+        resizeDocked(320, "scan details");
         workbenchProjectScan(projectPath);
         check(ui(() -> {
             var action = named(root(), "quallens.check-jump", true);

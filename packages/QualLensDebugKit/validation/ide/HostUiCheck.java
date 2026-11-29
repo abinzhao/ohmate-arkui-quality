@@ -158,14 +158,23 @@ public class HostUiCheck {
             component instanceof JLabel label ? label.getText() : "";
     }
     private static void snapshot(String name) throws Exception {
+        snapshot(root, name);
+    }
+    private static void snapshot(Component component, String name) throws Exception {
         ui(() -> {
-            check(root.isShowing() && root.getWidth() > 0, "host workbench must be displayed");
-            var image = new BufferedImage(root.getWidth(), root.getHeight(), BufferedImage.TYPE_INT_ARGB);
+            check(component.isShowing() && component.getWidth() > 0, "host workbench must be displayed");
+            var image = new BufferedImage(component.getWidth(), component.getHeight(), BufferedImage.TYPE_INT_ARGB);
             var graphics = image.createGraphics();
-            root.paintAll(graphics); graphics.dispose();
+            component.paintAll(graphics); graphics.dispose();
             ImageIO.write(image, "png", output.resolve(name + ".png").toFile());
             return null;
         });
+    }
+    private static JDialog knowledgeWindow() {
+        for (var window : Window.getWindows()) {
+            if (window instanceof JDialog dialog && dialog.isShowing() && named(dialog, "quallens.knowledge") != null) return dialog;
+        }
+        return null;
     }
     private static void tabs(int index) throws Exception {
         ui(() -> { ((JTabbedPane) named(root, "quallens.settings-tabs")).setSelectedIndex(index); return null; });
@@ -542,16 +551,21 @@ public class HostUiCheck {
         check(named(root, "quallens.settings-global-rules-create") != null, "global rules can be added");
         passed.add("settings-rules-policy");
         settingsTool("knowledge");
-        title("本地知识", "Local knowledge");
-        await("knowledge catalog", () -> ((JList<?>) named(root, "quallens.knowledge-entries")).getModel().getSize() > 0);
-        ui(() -> { ((JTextField) named(root, "quallens.knowledge-query")).setText("LazyForEach"); return null; });
-        click("quallens.knowledge-search");
-        await("knowledge search", () -> named(root, "quallens.knowledge-search").isEnabled() &&
-            ((JList<?>) named(root, "quallens.knowledge-entries")).getModel().getSize() > 0);
-        await("knowledge original", () -> !text("quallens.knowledge-original").isBlank());
-        snapshot("knowledge");
+        title("设置", "Settings");
+        await("knowledge catalog", () -> knowledgeWindow() != null &&
+            ((JList<?>) named(knowledgeWindow(), "quallens.knowledge-entries")).getModel().getSize() > 0 &&
+            !named(knowledgeWindow(), "quallens.knowledge-loading").isVisible());
+        ui(() -> {
+            ((JTextField) named(knowledgeWindow(), "quallens.knowledge-query")).setText("LazyForEach");
+            ((AbstractButton) named(knowledgeWindow(), "quallens.knowledge-search")).doClick(0);
+            return null;
+        });
+        await("knowledge search", () -> named(knowledgeWindow(), "quallens.knowledge-search").isEnabled() &&
+            ((JList<?>) named(knowledgeWindow(), "quallens.knowledge-entries")).getModel().getSize() > 0);
+        await("knowledge original", () -> ((JEditorPane) named(knowledgeWindow(), "quallens.knowledge-original")).getDocument().getLength() > 30);
+        snapshot(ui(() -> knowledgeWindow().getContentPane()), "knowledge");
+        ui(() -> { knowledgeWindow().dispose(); return null; });
         passed.add("bundled-catalog-search-hash-read");
-        click("quallens.back");
         title("设置", "Settings");
         evolution();
         title("改进候选", "Improvement candidates");

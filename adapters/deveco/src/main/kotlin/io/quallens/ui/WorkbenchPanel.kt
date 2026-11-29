@@ -62,7 +62,6 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     val preferences = PreferencesPanel(controller::saveSettings, controller::settingsTool,
         controller::probeModel, controller::updateSetting, controller::setDefaultScope, controller::setReportRetention,
         controller::clearLocalRecords, controller::resetUiSettings, controller::skills, controller::applySkills, controller::undoMemory)
-    val knowledge = KnowledgePanel(controller::runtimeQuery)
     val runtimeTools = RuntimeToolsPanel(controller::runtimeQuery, controller.projectPath)
     val evolution = EvolutionPanel(controller::runtimeQuery)
     val bridge = WorkbenchStyles.label(WorkbenchText.localize("Core 未启动"), -4).apply {
@@ -112,7 +111,6 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         pages.add(runtime, "runtime"); pages.add(history, "history")
         pages.add(result, "result")
         pages.add(preferences, "settings")
-        pages.add(knowledge, "knowledge")
         pages.add(runtimeTools, "runtime-tools"); pages.add(evolution, "evolution")
         add(backgroundBanner, BorderLayout.NORTH)
         add(pages, BorderLayout.CENTER)
@@ -269,7 +267,6 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
             "runtime" -> WorkbenchText.text("运行与调试", "Run and debug")
             "history" -> WorkbenchText.text("历史报告", "History")
             "settings" -> WorkbenchText.text("设置", "Settings")
-            "knowledge" -> WorkbenchText.text("本地知识", "Local knowledge")
             "runtime-tools" -> WorkbenchText.text("分析与工具", "Analysis & tools")
             "evolution" -> WorkbenchText.text("改进候选", "Improvement candidates")
             "result" -> task?.label?.let(WorkbenchText::localize) ?: "QualLens"

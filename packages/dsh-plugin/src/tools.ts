@@ -52,6 +52,7 @@ const resultSchema = {
             file: { type: 'string', required: true },
             edits: { type: 'integer', required: true },
             preview: { type: 'string' },
+            diffFragment: { type: 'string' },
           },
         },
       },

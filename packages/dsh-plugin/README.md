@@ -36,7 +36,7 @@ The bundle patch contributes four rows: `quallens` (service), `quallens-tools`, 
 
 ## Tool cards
 
-The bundle also ships a browser half (`./client`, `dsh.client` with `platform: web`). It registers a compact card for every `quallens_*` tool under the `tool.call.toolview` slot: status pill, counts, top findings, gaps, artifact links, plus design-review colours and issue groups, asset variants and validation, and device terminal status and log lines. The card reads the bounded `presentationMeta` payload persisted with each result; results without that payload fall back to the rendered text.
+The browser bundle (`./client`, `platform: web`) registers a card for each `quallens_*` tool under `tool.call.toolview`. The summary shows status, the main result and an artifact link when available. Expand it for findings, gaps and evidence. If `presentationMeta` is missing, the card uses a Markdown reader with ArkTS highlighting, Diff markers, code copying and optional line wrapping. The reader does not activate raw HTML, links or remote images.
 
 ## Right sidebar panel
 
@@ -45,7 +45,7 @@ The same browser half registers a `QualLens` right-sidebar tab (`sidebarRightTab
 | Tab | Contents |
 |---|---|
 | Overview | Status pill and high/medium/low counts from the latest diagnose/scan/status, coverage and gaps, a next step derived from those facts, buttons for scan/diagnose/official check/project status/governance, and recent artifacts |
-| UI design | Requirement, scope, devices, colour mode, style and accent; the result shows device frames, the page list, assumptions and design-system checks, with preview, explanation, Markdown export and a revise field |
+| UI design | Requirement and target devices, with scope, colour mode, style and accent under Advanced options. Results show pages and assumptions with links to the generated preview, explanation and Markdown export. |
 | Design | Review summary, page and component counts, semantic swatches, issue groups, review dimensions; page and device filters; review again, generate a design brief, open the report |
 | Assets | Title/subtitle/CTA/theme/devices/locale/device/page labels/output form; capture-and-generate, manual screenshots behind an advanced toggle, validate; variants and validation results |
 | Device | Device and emulator listing, start/stop, log capture, crash analysis and crash collection forms; terminal status, hilog line/app-match counts, time window and gaps |
@@ -53,13 +53,13 @@ The same browser half registers a `QualLens` right-sidebar tab (`sidebarRightTab
 
 Every colour, radius, type step, hairline, focus ring and scrollbar reads DSH's own tokens (`--dsw-alias-*`, `--dsw-radius-*`, `--dsh-content-font-size`, `--dsh-font-family-*`, `--dsh-hairline-width`, `--dsw-focus-ring-*`, `--dsh-scrollbar-*`), so the panel and cards follow the light, dark and system palettes and the user's font size exactly as the host's own surfaces do.
 
-The panel never runs QualLens itself: every button hands one instruction to the current session's model, which then calls the matching `quallens_*` tool. An instruction carries only the fields its action reads — `action="list"` does not drag log-tuning arguments along. The model host, the approval gate and the TTY gate therefore stay exactly where they were, and the panel cannot bypass a `requiresApproval` result. When the session controller is unavailable the instruction is copied to the clipboard instead, and the header says why.
+The panel confirms the current workspace before enabling actions. Task buttons send instructions to the active session's model; the receipt says when an instruction was sent and is waiting to run. Tool cards report the tool's actual result, including any approval requirement. If the session cannot receive the instruction, the panel tries the clipboard and offers selectable text if copying fails.
 
 Panel data comes from two places that agree because both project the same file. Tool cards record their bounded payload in a module-level per-session store as they settle, so a card that scrolls away or a panel opened later still sees it; on first open the panel also asks the host for `GET /api/quallens/results`, which re-projects `<project>/.quallens/dsh/results/*.json` with the same `cardMeta` the cards use, so a restart or a new Session still shows last night's reports. With no results each section shows an empty state next to its runnable buttons.
 
 Report preview is graded by what the artifact is. A design or release report is HTML and a poster is a PNG or SVG, and the file preview renders neither as written; the host serves the workspace's `.quallens/` over its loopback origin (`GET /api/quallens/report`), so those open in a Browser tab and the Assets tab draws its first three posters as thumbnails. Markdown, JSON, logs and directories keep the file preview. That route is GET-only, answers the loopback or registered host, serves nothing outside `.quallens/`, and accepts the cross-site loads a report page makes from the app origin.
 
-The Overview tab compares the newest result of the tool that feeds it with the result it replaced — the session store keeps the previous card — and shows the deltas plus how many findings appeared or disappeared. When the result carries findings, the same tab offers **Preview fix** (the model shows a minimal diff and stops) and **Apply and re-check** (the model applies the safe-local changes and reruns the official check). Both only compose an instruction, so every write still passes DSH's own approval.
+The Overview tab compares results from the same tool and workspace. **Preview fix** asks the model for a read-only review. If a check provides a small deterministic edit, the result card can show its actual added and removed text as an excerpt. The sidebar does not offer a write action.
 
 A fresh install is discoverable without opening the guide: `/quallens` lists the panel and six one-shot runs (seven rows total), and a dismissible strip above the composer names the panel once per workspace root.
 

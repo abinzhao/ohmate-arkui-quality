@@ -12,6 +12,8 @@ import { ensureStyles } from './styles.js';
 import { getPluginContext, resolveSessionId, useTranslate } from './runtime.js';
 import { Block, Card, CardHead, Chip, Dot, Line, Note, PathLink, ROOT, StatusPill } from './ui.js';
 import type { LocaleKey } from './locale.js';
+import { CodeBlock, CopyButton, MarkdownReading } from './reading.js';
+import { copyText } from './receipt.js';
 
 function isCard(value: unknown): value is CardMeta {
   return typeof value === 'object' && value !== null && (value as CardMeta).v === 1 && typeof (value as CardMeta).op === 'string';
@@ -60,7 +62,10 @@ function findings(meta: CardMeta, t: (key: LocaleKey) => string): ReactNode {
           createElement('span', { className: 'ql-sub ql-mono ql-truncate' }, finding.ruleId),
           finding.fixCapability === 'safe-local'
             ? createElement('span', { className: 'ql-chip ql-chip-on' }, t('card.safeLocal')) : null),
-        createElement('div', { className: 'ql-meta ql-wrap' }, finding.message));
+        createElement('div', { className: 'ql-meta ql-wrap' }, finding.message),
+        finding.diffFragment ? createElement('details', { className: 'ql-advanced' },
+          createElement('summary', null, t('reading.diffFragment')),
+          createElement(CodeBlock, { source: finding.diffFragment, language: 'diff', closed: true, t })) : null);
     }));
 }
 
@@ -280,13 +285,6 @@ function metrics(meta: CardMeta, t: (key: LocaleKey) => string): { label: string
 }
 
 /** Up to three short points: the findings or gaps a reader should see first. */
-function points(meta: CardMeta): string[] {
-  const findings = (meta.findings ?? []).slice(0, 3).map(finding =>
-    `${finding.ruleId} · ${finding.file}${finding.line ? `:${finding.line}` : ''}`);
-  if (findings.length) return findings;
-  return (meta.gaps ?? []).slice(0, 3);
-}
-
 /** The tool-call card registered for every QualLens tool. */
 export function QualLensCard(props: any): ReactNode {
   const t = useTranslate();
@@ -295,6 +293,7 @@ export function QualLensCard(props: any): ReactNode {
   const meta: CardMeta | undefined = isCard(block.meta) ? block.meta : undefined;
   const sessionId = resolveSessionId(props, getPluginContext());
   const [expanded, setExpanded] = useState(false);
+  const [receipt, setReceipt] = useState('');
 
   useEffect(() => { ensureStyles(); }, []);
   useEffect(() => { if (meta) recordResult(sessionId, meta); }, [meta, sessionId]);
@@ -314,13 +313,23 @@ export function QualLensCard(props: any): ReactNode {
     return createElement('div', { className: ROOT, style: { padding: '2px 0' } },
       createElement(Card, null,
         createElement(CardHead, { title: 'QualLens' }),
-        createElement('div', { className: 'ql-meta ql-wrap', style: { whiteSpace: 'pre-wrap' } },
-          text || t('card.noResult'))));
+        text ? createElement(MarkdownReading, { text, t }) : createElement('div', { className: 'ql-meta' }, t('card.noResult'))));
   }
   // v2: the conclusion and its numbers are always visible; the evidence stays
   // one click away, so five QualLens calls still read as five short rows.
   const tiles = metrics(meta, t);
-  const bullets = points(meta);
+  const firstArtifact = meta.artifacts?.[0];
+  const artifact = (path: string): ReactNode => createElement('div', { key: path, className: 'ql-code-head ql-wrap' },
+    createElement(PathLink, { path, mono: true, onOpen: async value => {
+      try {
+        if (typeof props?.openFile === 'function' && await props.openFile(value) !== false) {
+          setReceipt(t('common.opened'));
+          return;
+        }
+      } catch { /* follow with a clipboard receipt */ }
+      setReceipt(t(await copyText(value)));
+    } }),
+    createElement(CopyButton, { text: path, t }));
   return createElement('div', { className: ROOT, style: { padding: '2px 0' } },
     createElement(Card, null,
       createElement('div', { className: 'ql-card-hd' },
@@ -340,10 +349,8 @@ export function QualLensCard(props: any): ReactNode {
             createElement('span', { className: 'ql-metric-value' }, tile.value),
             createElement('span', { className: 'ql-metric-label' }, tile.label))))
         : null,
-      bullets.length
-        ? createElement('div', { className: 'ql-bullets' },
-          ...bullets.map((line, index) => createElement('div', { key: `point-${index}`, className: 'ql-bullet ql-truncate', title: line }, line)))
-        : null,
+      firstArtifact ? artifact(firstArtifact.path) : null,
+      createElement('div', { className: 'ql-meta ql-wrap', role: 'status' }, receipt),
       createElement('button', {
         type: 'button', className: 'ql-card-toggle ql-details-toggle',
         'aria-expanded': expanded,
@@ -366,11 +373,8 @@ export function QualLensCard(props: any): ReactNode {
           ...(meta.gaps ?? []).slice(0, 4).map((gap, index) => createElement('div', { key: index, className: 'ql-meta ql-wrap' }, gap)))
         : null,
       extras(meta, t),
-      (meta.artifacts ?? []).length
+      (meta.artifacts ?? []).length > 1
         ? createElement(Block, { title: t('card.artifacts') },
-          ...(meta.artifacts ?? []).map(artifact => createElement(PathLink, {
-            key: artifact.path, path: artifact.path, mono: true,
-            onOpen: path => { try { props?.openFile?.(path); } catch { /* host may lack a preview */ } },
-          })))
+          ...(meta.artifacts ?? []).slice(1).map(item => artifact(item.path)))
         : null) : null));
 }

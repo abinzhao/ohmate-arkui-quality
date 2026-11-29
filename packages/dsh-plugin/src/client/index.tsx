@@ -146,7 +146,7 @@ export function apply(ctx: any): void {
     const context = await fetchProjectContext(root);
     if (!active || token !== generation) return;
     if (context.harmony) { if (!disposeTab) disposeTab = registerTab(ctx, t); }
-    else releaseTab();
+    else if (!context.unavailable) releaseTab();
   };
 
   const schedule = (): void => {

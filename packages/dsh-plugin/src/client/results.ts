@@ -21,6 +21,7 @@ interface ResultEntry {
 export interface ProjectContext {
   root?: string;
   harmony: boolean;
+  unavailable?: true;
   /** Origin the host's report route answers on; absent on a host without one. */
   origin?: string;
 }
@@ -38,23 +39,24 @@ export function cardRootOf(cards?: SessionCards): string | undefined {
  * Ask the host whether this workspace is a HarmonyOS project.
  *
  * The panel and the tab-type gate share this: a plain Node repo must not be
- * offered a HarmonyOS quality surface. Any failure answers `harmony: false`, so
- * the surface stays hidden rather than appearing where it cannot work.
+ * offered a HarmonyOS quality surface. A transport failure is not evidence
+ * that an existing workspace has changed.
  * @param root - workspace root, or `undefined` to let the host use its last one.
- * @returns the context; `harmony: false` on any failure.
+ * @returns the context, with transport failures distinguished from a non-HarmonyOS workspace.
  */
 export async function fetchProjectContext(root: string | undefined): Promise<ProjectContext> {
   const query = root ? `?root=${encodeURIComponent(root)}` : '';
   try {
     const response = await fetch(`/api/quallens/context${query}`, { headers: { accept: 'application/json' } });
-    if (!response.ok) return { harmony: false };
+    if (!response.ok) return { harmony: false, unavailable: true };
     const body = await response.json() as { ok?: boolean; root?: string | null; harmony?: boolean; origin?: string };
+    if (body?.ok !== true || typeof body.harmony !== 'boolean') return { harmony: false, unavailable: true };
     return {
       ...(typeof body?.root === 'string' ? { root: body.root } : {}),
       ...(typeof body?.origin === 'string' ? { origin: body.origin } : {}),
       harmony: body?.ok === true && body?.harmony === true,
     };
-  } catch { return { harmony: false }; }
+  } catch { return { harmony: false, unavailable: true }; }
 }
 
 /**
@@ -63,16 +65,16 @@ export async function fetchProjectContext(root: string | undefined): Promise<Pro
  * @param root - workspace root, or `undefined` to let the host use its last one.
  * @returns how many results were recorded.
  */
-export async function hydrateResults(sessionId: string | undefined, root: string | undefined): Promise<number> {
+export async function hydrateResults(sessionId: string | undefined, root: string | undefined, signal?: AbortSignal): Promise<number> {
   if (!sessionId) return 0;
   const query = root ? `?root=${encodeURIComponent(root)}` : '';
   let payload: { ok?: boolean; results?: ResultEntry[] };
   try {
-    const response = await fetch(`/api/quallens/results${query}`, { headers: { accept: 'application/json' } });
+    const response = await fetch(`/api/quallens/results${query}`, { headers: { accept: 'application/json' }, signal });
     if (!response.ok) return 0;
     payload = await response.json() as { ok?: boolean; results?: ResultEntry[] };
   } catch { return 0; }
-  if (!payload?.ok || !Array.isArray(payload.results)) return 0;
+  if (signal?.aborted || !payload?.ok || !Array.isArray(payload.results)) return 0;
   let recorded = 0;
   for (const entry of payload.results) {
     if (!entry?.card) continue;

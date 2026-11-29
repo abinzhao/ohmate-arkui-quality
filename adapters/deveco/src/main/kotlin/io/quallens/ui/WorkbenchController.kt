@@ -595,7 +595,8 @@ class WorkbenchController(private val project: Project) : Disposable {
             })
             "environment-install", "environment-offline" -> configureEnvironment(action == "environment-offline")
             "environment-cancel" -> service.cancelEnvironment()
-            "knowledge", "runtime-tools" -> if (leaveSettings()) runtimePages.open(action)
+            "knowledge" -> runtimePages.openKnowledge()
+            "runtime-tools" -> if (leaveSettings()) runtimePages.open(action)
             "evolution" -> if (leaveSettings()) {
                 panel.evolution.sources(service.tasks.filter { it.type == "agent" && it.status == "completed" }.mapNotNull { it.result }.asReversed())
                 runtimePages.open(action)

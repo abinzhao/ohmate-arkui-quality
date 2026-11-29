@@ -28,3 +28,15 @@ export function workspaceRootOf(ctx: any, sessionId: string | undefined): string
   } catch { /* no Session list either: the caller asks without a root */ }
   return undefined;
 }
+
+export function watchWorkspace(ctx: any, listener: () => void): () => void {
+  const offs: (() => void)[] = [];
+  for (const get of [() => (ctx?.get?.('workspaces') ?? ctx?.workspaces)?.list,
+    () => (ctx?.get?.('sessions') ?? ctx?.sessions)?.list, () => ctx?.uiSession?.adapter?.current]) {
+    try {
+      const off = get()?.subscribe?.(listener);
+      if (typeof off === 'function') offs.push(off);
+    } catch { /* older host without this store */ }
+  }
+  return () => { for (const off of offs) { try { off(); } catch { /* already released */ } } };
+}

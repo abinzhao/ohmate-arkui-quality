@@ -1150,12 +1150,13 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         protocol.addActionListener { describeProvider() }
         authSource.addActionListener { if (authSource.selectedIndex == 0) credentialName.text = ""; describeProvider() }
         describeProvider()
-        form.add(SettingsSection(text("模型目录", "Model catalog"),
-            text("填写模型 ID 与显示名称；保存后可在输入区切换。", "Enter a model ID and display name; switch models in the composer after saving.")))
+        form.add(SettingsSection(text("模型", "Model"), ""))
         val modelEntry = dialogForm().apply {
             field(this, text("模型 ID", "Model ID"), model)
             field(this, text("显示名称", "Display name"), modelName)
         }
+        form.add(fullWidth(modelEntry))
+        form.add(activeModel); gap(form)
         val toolsChoice = JComboBox(arrayOf(text("默认", "Default"), text("启用", "Enabled"), text("禁用", "Disabled"))).apply {
             name = "quallens.settings-model-tools"; font = WorkbenchStyles.font(12f)
             selectedIndex = when (item?.tools) { true -> 1; false -> 2; else -> 0 }
@@ -1190,13 +1191,10 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             form.revalidate(); form.repaint()
         }
         advanced.isVisible = false
-        modelEntry.add(expand); modelEntry.add(fullWidth(advanced))
-        form.add(fullWidth(WorkbenchSurface(12).apply {
-            layout = BorderLayout(); background = WorkbenchStyles.card; border = JBUI.Borders.empty(12)
-            add(modelEntry)
-        })); gap(form)
+        form.add(actions(expand))
+        form.add(fullWidth(advanced)); gap(form)
         val explicit = item?.tools != null || item?.reasoningCapability != null || item?.contextTokens != null
-        form.add(WorkbenchStyles.note(text(
+        advanced.add(WorkbenchStyles.note(text(
             "能力来源：${if (explicit) "显式覆盖" else "适配器默认"}",
             "Capability source: ${if (explicit) "explicit override" else "adapter default"}")))
         val probeStatus = WorkbenchStyles.note("").apply { name = "quallens.settings-model-probe-status" }
@@ -1254,7 +1252,6 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         }
         form.add(actions(probeButton))
         form.add(probeStatus)
-        form.add(activeModel); gap(form)
         form.add(WorkbenchStyles.note(text("选用远端模型后，脱敏上下文会发送至所选 HTTPS 服务。认证引用与能力参数随模型保存；密钥不保存在工程中。\nAnthropic 当前支持文本和工具调用，不支持签名推理续接。",
             "Selecting a remote model sends redacted context to the chosen HTTPS service. Credential references and capabilities are saved with the model; keys are not stored in the project.\nAnthropic supports text and tool calls; signed thinking replay is unavailable.")))
         try {

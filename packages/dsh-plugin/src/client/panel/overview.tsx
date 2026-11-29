@@ -7,9 +7,9 @@
  * counts, and the suggested next step names the reason it was chosen.
  */
 import { createElement, type ReactNode } from 'react';
-import { actionPrompt, fixApplyPrompt, fixPreviewPrompt } from '../dispatch.js';
+import { actionPrompt, fixPreviewPrompt } from '../dispatch.js';
 import { diffCards } from '../diff.js';
-import { Block, Button, Card, CardHead, Chip, Dot, Empty, KV, Line, Note, PathLink, StatusPill } from '../ui.js';
+import { Block, Button, Card, CardHead, Chip, Dot, Empty, KV, Line, PathLink, StatusPill } from '../ui.js';
 import type { PanelApi } from './context.js';
 import type { CardMeta } from '../store.js';
 
@@ -17,7 +17,8 @@ import type { CardMeta } from '../store.js';
 const HEALTH_OPS = ['diagnose', 'scan', 'status', 'check'] as const;
 
 function healthSource(cards: PanelApi['cards']): CardMeta | undefined {
-  for (const op of HEALTH_OPS) {
+  for (const op of cards.order) {
+    if (!(HEALTH_OPS as readonly string[]).includes(op)) continue;
     const meta = cards.byOp.get(op);
     if (meta) return meta;
   }
@@ -55,7 +56,7 @@ export function OverviewSection({ api }: { api: PanelApi }): ReactNode {
   const fixable = Math.max(counts.findings ?? 0, (meta?.findings ?? []).length);
   // Bars are scaled to the largest count in the window; the current result is
   // the leftmost bar, so the row reads newest-to-oldest like the rest of the panel.
-  const runs = meta ? [meta, ...(cards.history.get(meta.op) ?? [])].slice(0, 5) : [];
+  const runs = meta ? [meta, ...(cards.history.get(meta.op) ?? []).filter(item => item !== meta)].slice(0, 5) : [];
   const peak = Math.max(1, ...runs.map(run => run.counts?.findings ?? run.counts?.total ?? 0));
   const trend = runs.map(run => {
     const count = run.counts?.findings ?? run.counts?.total ?? 0;
@@ -74,14 +75,6 @@ export function OverviewSection({ api }: { api: PanelApi }): ReactNode {
   const send = (action: 'status' | 'scan' | 'diagnose' | 'check' | 'deep' | 'govern') => async () => {
     api.note(await api.send(actionPrompt(api.lang, action)));
   };
-  // The empty state doubles as the capability list: one line, one button.
-  const catalog: { key: string; detail: string; label: string; run: () => Promise<void> }[] = [
-    { key: 'scan', detail: t('catalog.scan'), label: t('actions.scan'), run: send('scan') },
-    { key: 'diagnose', detail: t('catalog.diagnose'), label: t('actions.diagnose'), run: send('diagnose') },
-    { key: 'check', detail: t('catalog.check'), label: t('actions.check'), run: send('check') },
-    { key: 'design', detail: t('catalog.design'), label: t('actions.diagnose'), run: send('diagnose') },
-  ];
-
   return createElement('div', { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
     meta
       ? createElement(Card, null,
@@ -103,16 +96,7 @@ export function OverviewSection({ api }: { api: PanelApi }): ReactNode {
               ? `${t('card.findings')} ${counts.findings}/${total}`
               : `${t('card.findings')} ${counts.findings}`) : null),
         meta.project?.root ? createElement(KV, { label: t('overview.project'), value: meta.project.root }) : null)
-      : createElement(Card, null,
-        // No result yet: name what the plugin can do instead of an empty box.
-        createElement(CardHead, { title: t('catalog.title') }),
-        createElement('div', { className: 'ql-meta ql-wrap' },
-          artifacts.length ? t('overview.noResultButArtifacts') : t('overview.noResult')),
-        ...catalog.map(item => createElement('div', {
-          key: item.key, style: { display: 'flex', gap: 8, alignItems: 'center', minWidth: 0 },
-        },
-        createElement('span', { className: 'ql-meta ql-truncate', style: { flex: '1 1 auto' } }, item.detail),
-        createElement(Button, { label: item.label, small: true, onClick: item.run })))),
+      : createElement(Empty, { text: artifacts.length ? t('overview.noResultButArtifacts') : t('overview.noResult') }),
 
     // The reading path: how this result was reached, with the evidence badges a
     // reader can inspect in the transcript card.
@@ -166,22 +150,16 @@ export function OverviewSection({ api }: { api: PanelApi }): ReactNode {
           ? createElement('div', { className: 'ql-sub' }, t('diff.same')) : null)
       : null,
 
-    // The fix loop: preview the minimal diff, then apply and re-check. Both
-    // steps only compose an instruction; the model's own approval gate writes.
+    // The sidebar can request a preview; it does not own an approved write.
     meta && fixable > 0
       ? createElement(Card, null,
         createElement(CardHead, { title: t('fix.title'), meta: safeLocal > 0 ? `${safeLocal}/${fixable}` : `${fixable}` }),
-        createElement('div', { className: 'ql-meta ql-wrap' }, t('fix.body')),
+        createElement('div', { className: 'ql-meta ql-wrap' }, t('fix.previewOnly')),
         createElement('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 2 } },
           createElement(Button, {
             label: t('fix.preview'), primary: true,
             onClick: async () => { api.note(await api.send(fixPreviewPrompt(api.lang, Math.min(fixable, 10)))); },
-          }),
-          createElement(Button, {
-            label: t('fix.apply'),
-            onClick: async () => { api.note(await api.send(fixApplyPrompt(api.lang))); },
-          })),
-        createElement(Note, null, t('fix.boundary')))
+          })))
       : null,
 
     (meta?.coverage ?? []).length

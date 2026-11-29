@@ -17,9 +17,10 @@ import { prefersBrowserPreview, reportUrl } from '../../dsh-plugin/src/client/re
 import { isTestPath } from '../../core/src/test-files.ts';
 import { isExcludedPath, readQualityExclude } from '../../core/src/quality-exclude.ts';
 import { fetchProjectContext, hydrateResults } from '../../dsh-plugin/src/client/results.ts';
+import { copyText } from '../../dsh-plugin/src/client/receipt.ts';
 import { workspaceRootOf } from '../../dsh-plugin/src/client/workspace.ts';
 import { openQualLensPanel } from '../../dsh-plugin/src/client/sidebar.ts';
-import { actionPrompt, appGalleryCapturePrompt, appGalleryPrompt, appGalleryRulesPrompt, assetsCapturePosterPrompt,
+import { actionPrompt, appGalleryCapturePrompt, appGalleryPrompt, appGalleryRulesPrompt, assetsCapturePosterPrompt, dispatch,
   assetsPosterPrompt, assetsValidatePrompt, designBriefPrompt, designReviewPrompt, devicePrompt } from '../../dsh-plugin/src/client/dispatch.ts';
 import { en, zh } from '../../dsh-plugin/src/client/locale.ts';
 import { defineTool } from '../../dsh-plugin/src/schema.ts';
@@ -87,6 +88,24 @@ test('DSH normalize keeps scan evidence bounded and separates gaps', () => {
   assert.ok(result.gaps.some(gap => gap.includes('missing SDK')));
   assert.ok(result.gaps.some(gap => gap.includes('one file skipped')));
   assert.ok(renderResult(result).length < 12000);
+});
+
+test('DSH tool cards project complete small edit fragments with no executable offsets', () => {
+  const file = 'entry/src/main/ets/Index.ets';
+  const finding = (ruleId, edits, fixCapability = 'safe-local') => ({
+    ruleId, file, severity: 'low', fixCapability, fixPlan: { file, edits },
+  });
+  const result = normalizeScan({ schemaVersion: '1.0', status: 'completed', code: 'OK', missing: [],
+    data: { data: { status: 'completed', findings: [
+      finding('small', [{ start: 32, expectedText: '  .width(12)', newText: '' },
+        { start: 60, expectedText: '', newText: '  .width(18)' }]),
+      finding('large', [{ expectedText: '', newText: 'a'.repeat(400) }]),
+      finding('manual', [{ expectedText: 'old', newText: 'new' }], 'manual'),
+    ] } } }, { root: '/project', maxFindings: 10 });
+  const findings = cardMeta(result).findings;
+  assert.equal(findings[0].diffFragment, '@@ 1 @@\n-  .width(12)\n@@ 2 @@\n+  .width(18)');
+  assert.equal(findings[1].diffFragment, undefined);
+  assert.equal(findings[2].diffFragment, undefined);
 });
 
 test('DSH cards keep the bounded reading path and drop unknown steps', () => {
@@ -699,13 +718,63 @@ test('DSH client context and hydration read the host routes', async () => {
     assert.match(calls[1], /^\/api\/quallens\/results\?root=%2Fwork%2Fapp$/);
     assert.equal(readCards('session-routes').byOp.get('check')?.summary, 'checked');
 
-    // A refused or broken route answers "no project" and records nothing.
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ ok: true, harmony: false }) });
+    assert.deepEqual(await fetchProjectContext('/work/other'), { harmony: false });
+    // An unavailable route is distinct from an answered non-HarmonyOS project.
     globalThis.fetch = async () => ({ ok: false, json: async () => ({}) });
-    assert.deepEqual(await fetchProjectContext('/work/app'), { harmony: false });
+    assert.deepEqual(await fetchProjectContext('/work/app'), { harmony: false, unavailable: true });
     assert.equal(await hydrateResults('session-routes', '/work/app'), 0);
     globalThis.fetch = async () => { throw Error('offline'); };
-    assert.deepEqual(await fetchProjectContext(undefined), { harmony: false });
+    assert.deepEqual(await fetchProjectContext(undefined), { harmony: false, unavailable: true });
   } finally { globalThis.fetch = realFetch; }
+});
+
+test('DSH discards an older workspace result even if the host responds after abort', async () => {
+  const original = globalThis.fetch;
+  let complete;
+  globalThis.fetch = async () => ({ ok: true, json: () => new Promise(resolve => { complete = resolve; }) });
+  try {
+    const abort = new AbortController();
+    const pending = hydrateResults('workspace-switched', '/old', abort.signal);
+    await Promise.resolve();
+    abort.abort();
+    complete({ ok: true, results: [{ card: { v: 1, op: 'check', status: 'completed', summary: 'old' } }] });
+    assert.equal(await pending, 0);
+    assert.equal(readCards('workspace-switched').byOp.size, 0);
+  } finally { globalThis.fetch = original; }
+});
+
+test('DSH copy waits for the clipboard and distinguishes rejection and missing capability', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  let finish;
+  const install = value => Object.defineProperty(globalThis, 'navigator', { configurable: true, value });
+  try {
+    install({ clipboard: { writeText: text => {
+      assert.equal(text, '/工程/报告.md');
+      return new Promise(resolve => { finish = resolve; });
+    } } });
+    let settled = false;
+    const waiting = copyText('/工程/报告.md').then(outcome => { settled = true; return outcome; });
+    await Promise.resolve();
+    assert.equal(settled, false);
+    finish();
+    assert.equal(await waiting, 'common.copied');
+    install({ clipboard: { writeText: () => Promise.reject(Error('denied')) } });
+    assert.equal(await copyText('path'), 'common.copyDenied');
+    install({});
+    assert.equal(await copyText('path'), 'common.copyUnavailable');
+    const host = { sessions: { using: async (_session, _opts, action) => action({
+      binding: { session: { prompt: async () => ({ ok: true }) } },
+    }) } };
+    assert.deepEqual(await dispatch(host, 'active', 'fixture', key => en[key]), { outcome: 'sent' });
+    host.sessions.using = async () => false;
+    const failed = await dispatch(host, 'active', 'fixture', key => en[key]);
+    assert.equal(failed.outcome, 'failed');
+    assert.ok(failed.reason.includes(en['common.copyUnavailable']));
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'navigator', original);
+    else delete globalThis.navigator;
+  }
 });
 
 test('DSH client diff compares one result with the one it replaced', () => {

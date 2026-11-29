@@ -81,8 +81,11 @@ data class TaskCommand(val action: String, val file: String? = null, val prompt:
             val lines = text.lines()
             val body = StringBuilder()
             val paragraph = ArrayList<String>()
-            var listTag: String? = null
+            val lists = ArrayDeque<Pair<Int, String>>()
             var fence: String? = null
+            var language = ""
+            val code = StringBuilder()
+            var codeLines = 0
             var quoted = false
             fun flush() {
                 if (paragraph.isNotEmpty()) {
@@ -90,8 +93,18 @@ data class TaskCommand(val action: String, val file: String? = null, val prompt:
                     paragraph.clear()
                 }
             }
-            fun closeList() { listTag?.let { body.append("</$it>") }; listTag = null }
+            fun closeListLevel() {
+                val (_, tag) = lists.removeLast()
+                body.append("</li></$tag>")
+            }
+            fun closeList() { while (lists.isNotEmpty()) closeListLevel() }
             fun closeQuote() { if (quoted) body.append("</blockquote>"); quoted = false }
+            fun flushCode(closed: Boolean) {
+                body.append(ReadingCode.html(language, code.toString(), closed))
+                code.setLength(0)
+                codeLines = 0
+                fence = null
+            }
             fun cells(line: String) = line.trim().removePrefix("|").removeSuffix("|")
                 .split(Regex("(?<!\\\\)\\|")).map { it.trim().replace("\\|", "|") }
             var index = 0
@@ -99,19 +112,26 @@ data class TaskCommand(val action: String, val file: String? = null, val prompt:
                 val line = lines[index++]
                 val trimmed = line.trimStart()
                 val marker = Regex("^(`{3,}|~{3,})(.*)$").find(trimmed)
-                if (fence != null) {
-                    if (marker != null && marker.groupValues[1].first() == fence.first() &&
-                        marker.groupValues[1].length >= fence.length && marker.groupValues[2].isBlank()) {
-                        body.append("</pre>"); fence = null
-                    } else body.append(escape(line)).append('\n')
+                val openFence = fence
+                if (openFence != null) {
+                    if (marker != null && marker.groupValues[1].first() == openFence.first() &&
+                        marker.groupValues[1].length >= openFence.length && marker.groupValues[2].isBlank()) {
+                        flushCode(true)
+                    } else {
+                        if (codeLines++ > 0) code.append('\n')
+                        code.append(line)
+                    }
                     continue
                 }
                 if (marker != null) {
                     flush(); closeList(); closeQuote()
-                    fence = marker.groupValues[1]; body.append("<pre>"); continue
+                    fence = marker.groupValues[1]
+                    language = marker.groupValues[2].trim().substringBefore(' ').substringBefore('\t')
+                    continue
                 }
                 if (line.isBlank()) { flush(); closeList(); closeQuote(); continue }
-                if (index < lines.size && line.contains('|') && cells(lines[index]).all { Regex(":?-{3,}:?").matches(it) }) {
+                if (index < lines.size && line.contains('|') && cells(lines[index]).size == cells(line).size &&
+                    cells(lines[index]).all { Regex(":?-{3,}:?").matches(it) }) {
                     flush(); closeList(); closeQuote()
                     body.append("<table><tr>")
                     val headers = cells(line)
@@ -144,16 +164,20 @@ data class TaskCommand(val action: String, val file: String? = null, val prompt:
                     item != null -> {
                         flush()
                         val tag = if (item.groupValues[1].isEmpty()) "ol" else "ul"
-                        if (listTag != tag) { closeList(); body.append("<$tag>"); listTag = tag }
+                        val indent = (line.length - trimmed.length).coerceAtMost(24)
+                        while (lists.lastOrNull()?.first?.let { it > indent } == true) closeListLevel()
+                        if (lists.lastOrNull()?.first == indent && lists.last().second != tag) closeListLevel()
+                        if (lists.lastOrNull()?.first == indent) body.append("</li>")
+                        else { body.append("<$tag>"); lists.addLast(indent to tag) }
                         val value = item.groupValues[2].replace(Regex("^\\[ \\] "), "☐ ")
                             .replace(Regex("^\\[[xX]\\] "), "☑ ")
-                        body.append("<li>${markdownInline(value)}</li>")
+                        body.append("<li>${markdownInline(value)}")
                     }
                     else -> { closeList(); paragraph.add(line) }
                 }
             }
             flush(); closeList(); closeQuote()
-            if (fence != null) body.append("</pre>")
+            if (fence != null) flushCode(false)
             return "<html><body>$body</body></html>"
         }
         private fun markdownInline(text: String, depth: Int = 0): String {

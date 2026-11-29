@@ -268,6 +268,24 @@ public class NativeComponentsCheck {
             check(named(designResult, "quallens.design-review-group-detail-0") instanceof JTextArea details &&
                 details.getText().contains("H7-D02"),
                 "medium-only design filter restores the matching rule");
+            var completeReview = designRun.deepCopy();
+            completeReview.addProperty("runId", "seventeen-groups");
+            var expandedAudit = completeReview.getAsJsonObject("data").getAsJsonObject("audit");
+            var expandedGroups = expandedAudit.getAsJsonArray("groups");
+            var expandedFindings = expandedAudit.getAsJsonArray("findings");
+            for (int idx = 1; idx < 17; idx++) {
+                var group = expandedGroups.get(0).getAsJsonObject().deepCopy();
+                group.addProperty("ruleId", "DESIGN-" + idx);
+                expandedGroups.add(group);
+                var item = expandedFindings.get(0).getAsJsonObject().deepCopy();
+                item.addProperty("ruleId", "DESIGN-" + idx);
+                expandedFindings.add(item);
+            }
+            designResult.setReport(null, new ReportView(completeReview, java.util.List.of(), "", "", java.util.List.of()));
+            check(named(designResult, "quallens.design-review-group-16") != null, "all 17 review groups are reachable");
+            designResult.setReport(null, new ReportView(designRun, java.util.List.of(), "", "", java.util.List.of()));
+            check(((JComboBox<?>) named(designResult, "quallens.design-review-severity")).getSelectedIndex() == 2,
+                "returning to the review preserves the severity filter");
             var assetsRun = com.google.gson.JsonParser.parseString("{\"taskType\":\"assets\",\"status\":\"completed\",\"data\":{" +
                 "\"summary\":\"发布素材 · 1 个版本\",\"html\":\"<html><body>poster</body></html>\",\"spec\":{\"title\":\"Demo\"," +
                 "\"subtitle\":\"Local evidence\",\"brand\":{\"accent\":\"#4F7CFF\"},\"logo\":{\"dataUri\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=\"}}," +

@@ -166,10 +166,21 @@ object WorkbenchStyles {
             "p { margin: 0 0 10px; } pre { font-family: monospace; font-size: ${font(12f).size}px; " +
             "background: $soft; border: 1px solid $rule; margin: 6px 0 12px; padding: 9px; } " +
             "code { font-family: monospace; color: ${rgb(text)}; background: $soft; } " +
+            ".code-label { color: ${rgb(muted)}; font-size: ${font(10.5f).size}px; margin: 8px 0 0; } " +
+            listOf("keyword", "decorator", "comment", "string", "number").joinToString(" ") { token ->
+                ".tok-$token { color: ${readingTokenColor(token)}; }"
+            } + " " +
+            ".diff-add { color: ${rgb(success)}; } .diff-remove { color: ${rgb(danger)}; } .diff-hunk { color: ${rgb(accent)}; } " +
             "table { border-spacing: 0; margin: 6px 0 12px; } th { background: $soft; text-align: left; } " +
             "td, th { padding: 5px 7px; border-bottom: 1px solid $rule; vertical-align: top; } $extraCss</style></head>" +
             body.substringAfter("<html>").substringBeforeLast("</html>") + "</html>"
     }
+    fun readingTokenColor(token: String) = rgb(when (token) {
+        "comment" -> muted
+        "string" -> success
+        "number" -> warning
+        else -> accent
+    })
 }
 
 /** 胶囊页签：未选中透明，选中浅蓝底与强调色文字。 */

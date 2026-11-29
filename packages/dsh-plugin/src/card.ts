@@ -88,7 +88,7 @@ export interface CardMeta {
   coverage: { id: string; label: string; status: string; checked?: number; total?: number; missing?: number }[];
   findings: {
     ruleId: string; severity: string; file: string; line?: number;
-    message: string; fixCapability?: string;
+    message: string; fixCapability?: string; diffFragment?: string;
   }[];
   gaps: string[];
   artifacts: { path: string; role: string }[];
@@ -333,6 +333,7 @@ export function cardMeta(result: DshResult): CardMeta {
       ...(finding.line !== undefined ? { line: finding.line } : {}),
       message: text(finding.message, 180),
       ...(finding.fixCapability ? { fixCapability: finding.fixCapability } : {}),
+      ...(finding.fixPlan?.diffFragment ? { diffFragment: finding.fixPlan.diffFragment } : {}),
     })),
     gaps: result.gaps.slice(0, 5).map(gap => text(gap, 200)),
     artifacts: result.artifacts.slice(0, 3).map(artifact => ({ path: artifact.path, role: artifact.role })),

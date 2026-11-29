@@ -62,8 +62,7 @@ class QualLensToolWindowFactory : ToolWindowFactory {
             action("quallens.open-documents", "组件/方法文档", "Component/method docs", "book",
                 { !narrow() || panel.page == "docs" }, { panel.page == "docs" }, controller::showDocuments),
             action("quallens.open-knowledge", "知识库", "Knowledge", "layers",
-                { !narrow() || panel.page == "knowledge" },
-                { panel.page == "knowledge" }, { controller.settingsTool("knowledge") }),
+                { !narrow() }, run = { controller.settingsTool("knowledge") }),
             action("quallens.open-settings", "设置", "Settings", "settings",
                 { true }, { panel.page == "settings" }, controller::showSettings)
         ))

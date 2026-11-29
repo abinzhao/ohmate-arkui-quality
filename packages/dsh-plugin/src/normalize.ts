@@ -29,7 +29,7 @@ export interface FindingView {
   /** `safe-local` means QualLens produced a deterministic previewable edit; `manual` needs a human. */
   fixCapability?: 'safe-local' | 'manual';
   /** Compact fix preview; raw edit offsets stay in the CLI and are re-derived on apply. */
-  fixPlan?: { file: string; edits: number; preview?: string };
+  fixPlan?: { file: string; edits: number; preview?: string; diffFragment?: string };
 }
 
 export interface CoverageView {
@@ -207,7 +207,7 @@ function normalizeFindings(values: unknown[], max: number): FindingView[] {
     const message = asString(value.message) ?? asString(value.messageEn) ?? ruleId;
     const capability = value.fixCapability === 'safe-local' ? 'safe-local' as const
       : value.fixCapability === 'manual' ? 'manual' as const : undefined;
-    const plan = fixPlanOf(value.fixPlan, file);
+    const plan = capability === 'safe-local' ? fixPlanOf(value.fixPlan, file) : undefined;
     result.push({
       ...(asString(value.id) ? { id: asString(value.id) } : {}),
       ruleId,
@@ -233,10 +233,22 @@ function fixPlanOf(value: unknown, file: string): FindingView['fixPlan'] | undef
   const expected = first ? asString(first.expectedText) : undefined;
   const preview = newText !== undefined ? (newText ? `插入 ${truncate(redactText(newText), 80)}` : '删除该片段')
     : expected !== undefined ? `删除 ${Math.min(expected.length, 999)} 字符` : undefined;
+  const fragments: string[] = [];
+  if (value.edits.length <= 4) for (const [index, item] of value.edits.entries()) {
+    const before = isRecord(item) && typeof item.expectedText === 'string' ? item.expectedText : undefined;
+    const after = isRecord(item) && typeof item.newText === 'string' ? item.newText : undefined;
+    // Only show small, complete, redacted excerpts. No source offsets or apply payload are exposed.
+    if (before === undefined || after === undefined || before === after ||
+        before.length + after.length > 320) { fragments.length = 0; break; }
+    const lines = (text: string, prefix: string) =>
+      text.length ? redactText(text).split(/\r?\n/).map(line => `${prefix}${line}`) : [];
+    fragments.push([`@@ ${index + 1} @@`, ...lines(before, '-'), ...lines(after, '+')].join('\n'));
+  }
   return {
     file: asString(value.file) ?? file,
     edits: value.edits.length,
     ...(preview ? { preview } : {}),
+    ...(fragments.length ? { diffFragment: fragments.join('\n') } : {}),
   };
 }
 

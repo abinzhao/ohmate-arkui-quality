@@ -9,6 +9,7 @@
  * click still produces something the user can paste.
  */
 import type { Translate } from './locale.js';
+import { copyText } from './receipt.js';
 
 /** The instruction language follows the active DSH language. */
 export type Lang = 'zh' | 'en';
@@ -116,16 +117,6 @@ export function fixPreviewPrompt(lang: Lang, count: number): string {
   return lang === 'zh'
     ? `请只做修复预览：针对最近一次 QualLens 结果中的发现（最多 ${count} 条，fixCapability="safe-local" 的优先，其余给出人工步骤），逐条给出最小 diff、涉及文件与验证方式。不要写文件、不要执行 fix apply、不要改源码；如果信息不足，说明缺什么。`
     : `Preview fixes only: for up to ${count} findings from the latest QualLens result (fixCapability="safe-local" first, manual steps for the rest), show the minimal diff, the files touched and how to verify each one. Do not write files, do not run fix apply, do not edit source; if evidence is missing, say what is missing.`;
-}
-
-/**
- * Compose the apply-and-recheck instruction that closes the fix loop.
- * @param lang - instruction language.
- */
-export function fixApplyPrompt(lang: Lang): string {
-  return lang === 'zh'
-    ? '请应用上一条修复预览里的改动（仅限 safe-local，逐条说明改了什么），然后重跑 QualLens 的 quallens_check 工具 (action="official", mode="both") 并对比修复前后的数量与发现。写文件前按 DSH 审批执行；无法安全应用的条目保留原样并说明原因。'
-    : 'Apply the changes from the previous fix preview (safe-local only, naming each edit), then rerun the QualLens quallens_check tool (action="official", mode="both") and compare the counts and findings before and after. Every write goes through DSH approval; leave anything unsafe to apply untouched and say why.';
 }
 
 /** One-line summary of the form, so the instruction carries the same choices the panel shows. */
@@ -335,6 +326,7 @@ export type DispatchOutcome = 'sent' | 'copied' | 'failed';
 export interface DispatchResult {
   outcome: DispatchOutcome;
   reason?: string;
+  manualText?: string;
 }
 
 /**
@@ -355,28 +347,23 @@ export async function dispatch(
       if (sessions && typeof sessions.using === 'function') {
         // `using` takes a bare Session id: an object is read as a subagent
         // address, which would route the prompt through the child gateway.
-        const accepted = await sessions.using(sessionId, { source: 'controllerOperation' }, async (ref: any) =>
-          ref.binding.session.prompt([{ type: 'text', text }], 'queue'));
-        if (accepted && accepted.ok === false) {
-          const failure = accepted.error;
-          reason = String(failure?.message ?? failure?.code ?? 'prompt-rejected').slice(0, 160);
-        } else {
-          return { outcome: 'sent' };
-        }
+        let invoked = false;
+        const accepted = await sessions.using(sessionId, { source: 'controllerOperation' }, async (ref: any) => {
+          invoked = true;
+          return ref.binding.session.prompt([{ type: 'text', text }], 'queue');
+        });
+        if (invoked && accepted !== false && accepted?.ok !== false) return { outcome: 'sent' };
+        reason = t('common.promptRefused');
       } else {
-        reason = 'session-controller-unavailable';
+        reason = t('common.sessionUnavailable');
       }
-    } catch (error) {
-      // The clipboard fallback keeps the click useful, but a silent failure
-      // would hide a broken host binding from whoever debugs this next.
-      reason = String((error as any)?.message ?? error ?? 'dispatch-failed').slice(0, 160);
-      try { (globalThis as any)?.console?.warn?.('[quallens] dispatch fell back to clipboard:', error); } catch { /* no console */ }
+    } catch {
+      reason = t('common.promptRefused');
     }
   } else {
-    reason = 'no-session';
+    reason = t('common.sessionUnavailable');
   }
-  try {
-    await (globalThis as any)?.navigator?.clipboard?.writeText?.(text);
-    return { outcome: 'copied', ...(reason ? { reason } : {}) };
-  } catch { return { outcome: 'failed', ...(reason ? { reason } : {}) }; }
+  const receipt = await copyText(text);
+  return receipt === 'common.copied' ? { outcome: 'copied', reason }
+    : { outcome: 'failed', reason: `${reason} · ${t(receipt)}`, manualText: text };
 }

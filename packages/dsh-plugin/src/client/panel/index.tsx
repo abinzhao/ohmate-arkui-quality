@@ -10,13 +10,13 @@
  * carry at once, and a tab keeps each pane's form state alive without the reader
  * hunting for a section.
  */
-import { createElement, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createElement, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 import { ensureStyles } from '../styles.js';
 import { getPluginContext, resolveSessionId, useLang, useTranslate } from '../runtime.js';
 import { useSessionCards } from '../use-cards.js';
-import { cardRootOf, fetchProjectContext, hydrateFromCache, hydrateResults, type ProjectContext } from '../results.js';
+import { fetchProjectContext, hydrateFromCache, hydrateResults, type ProjectContext } from '../results.js';
 import { preferredPreview, prefersBrowserPreview, rememberPreview, reportUrl } from '../report.js';
-import { workspaceRootOf } from '../workspace.js';
+import { watchWorkspace, workspaceRootOf } from '../workspace.js';
 import { dispatch, type AppGalleryForm, type AssetsForm, type DeviceForm, type UiDesignForm } from '../dispatch.js';
 import { ROOT } from '../ui.js';
 import { OverviewSection } from './overview.js';
@@ -26,6 +26,8 @@ import { AssetsSection } from './assets.js';
 import { DeviceSection } from './device.js';
 import { AppGallerySection } from './appgallery.js';
 import type { PanelApi } from './context.js';
+import { copyText } from '../receipt.js';
+import { EMPTY } from '../store.js';
 
 const DEFAULT_ASSETS: AssetsForm = {
   title: '', subtitle: '', cta: '', theme: 'both', devices: ['phone', 'tablet', 'pc'], locale: '',
@@ -63,22 +65,37 @@ export function QualLensPanel(props: any): ReactNode {
   const t = useTranslate();
   const lang = useLang();
   const ctx = getPluginContext();
-  const sessionId = resolveSessionId(props, ctx);
-  const cards = useSessionCards(sessionId);
+  const subscribe = useCallback((listener: () => void) => watchWorkspace(ctx, listener), [ctx]);
+  const sessionId = useSyncExternalStore(subscribe, () => resolveSessionId(props, ctx), () => undefined);
+  const sessionCards = useSessionCards(sessionId);
   const [tab, setTab] = useState<TabKey>('overview');
-  // `undefined` = still asking, `false` = not a HarmonyOS workspace.
-  const [harmony, setHarmony] = useState<boolean | undefined>(undefined);
-  // The host's own answer: the project root and the origin its report route
-  // answers on, both needed to open an HTML report in a Browser tab.
-  const [context, setContext] = useState<ProjectContext>({ harmony: false });
-  const [flash, setFlash] = useState<string>('');
+  const root = useSyncExternalStore(subscribe, () => workspaceRootOf(ctx, sessionId), () => undefined);
+  const [retry, setRetry] = useState(0);
+  const [resolved, setResolved] = useState<{ key: symbol; context: ProjectContext }>();
+  const key = useMemo(() => Symbol(), [sessionId, root, retry]);
+  const currentKey = useRef(key);
+  const dispatching = useRef(new Set<symbol>());
+  currentKey.current = key;
+  const context = resolved?.key === key ? resolved.context : undefined;
+  const [receipt, setReceipt] = useState<{ key: symbol; text: string; manualText?: string }>();
+  const flash = receipt?.key === key ? receipt : undefined;
+  const tabsId = useId();
+  const confirmedRoot = context?.root ?? root;
+  const matches = (card: { project?: { root: string } }) => card.project?.root === confirmedRoot && !!confirmedRoot;
+  const order = sessionCards.order.filter(op => {
+    const card = sessionCards.byOp.get(op);
+    return card && matches(card);
+  });
+  const cards = context?.harmony ? {
+    ...sessionCards, order,
+    byOp: new Map([...sessionCards.byOp].filter(([, card]) => matches(card))),
+    previous: new Map([...sessionCards.previous].filter(([, card]) => matches(card))),
+    history: new Map([...sessionCards.history].map(([op, items]) => [op, items.filter(matches)])),
+  } : EMPTY;
   const [assets, setAssets] = useState<AssetsForm>(DEFAULT_ASSETS);
   const [device, setDevice] = useState<DeviceForm>(DEFAULT_DEVICE);
   const [appgallery, setAppGallery] = useState<AppGalleryForm>(DEFAULT_APPGALLERY);
   const [uiForm, setUiForm] = useState<UiDesignForm>(DEFAULT_UI);
-  const flashTimer = useRef<any>(null);
-  // Hydrate once per session; retry when the first card teaches us the root.
-  const hydrateRef = useRef<{ done: boolean; sessionId?: string }>({ done: false });
 
   // `useTabInfo` is a hook the seat injects; it must run during render, not in a
   // click handler, so the navigation actions are captured here.
@@ -91,38 +108,44 @@ export function QualLensPanel(props: any): ReactNode {
 
   useEffect(() => { ensureStyles(); }, []);
   useEffect(() => {
-    if (!sessionId) return;
-    const state = hydrateRef.current;
-    if (state.done && state.sessionId === sessionId) return;
-    state.done = true;
-    state.sessionId = sessionId;
-    // The slot props carry no path, so the root comes from the Workspace the
-    // Session belongs to, or from a card that already reported one. The host
-    // answers both questions: is this a project, and which results to restore.
-    const root = cardRootOf(cards) ?? workspaceRootOf(ctx, sessionId);
-    // Render the cached projection first, then confirm it against the host.
-    hydrateFromCache(sessionId, root);
+    setAssets(DEFAULT_ASSETS); setDevice(DEFAULT_DEVICE); setAppGallery(DEFAULT_APPGALLERY); setUiForm(DEFAULT_UI);
+  }, [sessionId, root]);
+  useEffect(() => {
+    if (!sessionId || !root) {
+      setResolved({ key, context: { harmony: false, unavailable: true } });
+      return;
+    }
+    const abort = new AbortController();
     void (async () => {
       const answer = await fetchProjectContext(root);
-      setHarmony(answer.harmony);
-      setContext(answer);
-      if (answer.harmony) await hydrateResults(sessionId, answer.root ?? root);
+      if (abort.signal.aborted) return;
+      setResolved({ key, context: answer });
+      if (answer.harmony) {
+        hydrateFromCache(sessionId, answer.root ?? root);
+        await hydrateResults(sessionId, answer.root ?? root, abort.signal);
+      }
     })();
-  }, [sessionId]);
-  useEffect(() => () => { if (flashTimer.current) clearTimeout(flashTimer.current); }, []);
+    return () => { abort.abort(); };
+  }, [key, sessionId, root]);
 
-  const say = (text: string, hold: number): void => {
-    setFlash(text);
-    if (flashTimer.current) clearTimeout(flashTimer.current);
-    flashTimer.current = setTimeout(() => { setFlash(''); }, hold);
+  const say = (text: string, manualText?: string): void => {
+    if (currentKey.current === key) setReceipt({ key, text, manualText });
   };
 
   const api: PanelApi = {
     cards, t, lang, sessionId,
-    send: async text => dispatch(ctx, sessionId, text, t),
-    thumb: path => reportUrl(context.origin, context.root, path),
+    send: async text => {
+      if (!context?.harmony || currentKey.current !== key || dispatching.current.has(key)) {
+        return { outcome: 'failed', reason: t('app.actionUnavailable') };
+      }
+      dispatching.current.add(key);
+      try { return await dispatch(ctx, sessionId, text, t); }
+      finally { dispatching.current.delete(key); }
+    },
+    thumb: path => reportUrl(context?.origin, context?.root, path),
     // The plain file preview: a path always opens where the host keeps files.
-    openPath: path => {
+    openPath: async path => {
+      if (currentKey.current !== key) return;
       // Opening a path is an explicit "show me the file" — remember it so the
       // next report follows the same choice instead of reopening a Browser tab.
       if (prefersBrowserPreview(path)) rememberPreview('file');
@@ -131,42 +154,43 @@ export function QualLensPanel(props: any): ReactNode {
       // a click always leaves the path somewhere the user can paste it.
       try {
         if (sessionId && typeof tabActions?.openResource === 'function') {
-          tabActions.openResource(fileAddress(sessionId, path));
-          return;
+          if (await tabActions.openResource(fileAddress(sessionId, path)) !== false) { say(t('common.opened')); return; }
         }
       } catch { /* fall through to the host callback */ }
       try {
-        if (typeof props?.openFile === 'function') { props.openFile(path); return; }
+        if (currentKey.current !== key) return;
+        if (typeof props?.openFile === 'function' && await props.openFile(path) !== false) { say(t('common.opened')); return; }
       } catch { /* fall through to the clipboard */ }
-      try {
-        void (globalThis as any)?.navigator?.clipboard?.writeText?.(path);
-        say(t('common.copied'), 2400);
-      } catch { /* nothing else to offer */ }
+      if (currentKey.current === key) {
+        const outcome = await copyText(path);
+        say(t(outcome), outcome === 'common.copied' ? undefined : path);
+      }
     },
     // The rendered preview: HTML and posters open in a Browser tab served by the
     // host. A host without that tab, or a report it cannot serve, keeps the file
     // preview so a click never dead-ends.
-    openReport: path => {
-      if (!prefersBrowserPreview(path)) { api.openPath(path); return; }
+    openReport: async path => {
+      if (currentKey.current !== key) return;
+      if (!prefersBrowserPreview(path)) { await api.openPath(path); return; }
       // A host whose Browser tab cannot render (this DSH build) is still one
       // click away from the file preview: honour the last explicit choice.
-      if (preferredPreview() === 'file') { api.openPath(path); return; }
-      const url = reportUrl(context.origin, context.root, path);
+      if (preferredPreview() === 'file') { await api.openPath(path); return; }
+      const url = reportUrl(context?.origin, context?.root, path);
       try {
         // `sidebarRight` is not injected, so it is read through `ctx.get`.
         const sidebar = ctx.get?.('sidebarRight') ?? ctx.sidebarRight;
-        if (url && typeof sidebar?.openTab === 'function') {
-          sidebar.openTab('browser', { params: { url } });
+        if (url && typeof sidebar?.openTab === 'function' && await sidebar.openTab('browser', { params: { url } }) !== false) {
           rememberPreview('browser');
+          say(t('common.opened'));
           return;
         }
       } catch { /* fall through to the file preview */ }
-      api.openPath(path);
+      if (currentKey.current === key) await api.openPath(path);
     },
     note: result => {
       const label = result.outcome === 'sent' ? t('common.dispatched')
         : result.outcome === 'copied' ? t('common.copied') : t('common.notRun');
-      say(result.reason ? `${label} · ${result.reason}` : label, result.reason ? 8000 : 2400);
+      say(result.reason ? `${label} · ${result.reason}` : label, result.manualText);
     },
   };
 
@@ -178,6 +202,15 @@ export function QualLensPanel(props: any): ReactNode {
     { key: 'device', label: t('tab.device') },
     { key: 'appgallery', label: t('tab.appgallery') },
   ];
+  const tabKeyDown = (event: KeyboardEvent<HTMLElement>, index: number): void => {
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+      : event.key === 'ArrowRight' ? (index + 1) % tabs.length
+        : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : undefined;
+    if (next === undefined) return;
+    event.preventDefault();
+    setTab(tabs[next].key);
+    (event.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus();
+  };
 
   const body = tab === 'overview' ? createElement(OverviewSection, { api })
     : tab === 'ui' ? createElement(UiDesignSection, { api, form: uiForm, setForm: setUiForm })
@@ -193,19 +226,31 @@ export function QualLensPanel(props: any): ReactNode {
   createElement('div', { className: 'ql-head' },
     createElement('div', { style: { display: 'flex', alignItems: 'baseline', gap: 8, minWidth: 0 } },
       createElement('span', { className: 'ql-title' }, t('app.title')),
-      createElement('span', { className: 'ql-sub ql-truncate' }, t('app.subtitle')),
-      flash ? createElement('span', { className: 'ql-card-meta ql-flash ql-truncate', title: flash }, flash) : null),
-    createElement('div', { className: 'ql-tabs', role: 'tablist', 'aria-label': t('app.title') },
-      ...tabs.map(item => createElement('button', {
+      createElement('span', { className: 'ql-sub' }, t('app.subtitle'))),
+    context?.harmony ? createElement('div', { className: 'ql-tabs', role: 'tablist', 'aria-label': t('app.title') },
+      ...tabs.map((item, index) => createElement('button', {
         key: item.key, type: 'button', role: 'tab', className: 'ql-tab', title: item.label,
-        'aria-selected': tab === item.key,
+        id: `${tabsId}-${item.key}`, 'aria-controls': `${tabsId}-body`,
+        'aria-selected': tab === item.key, tabIndex: tab === item.key ? 0 : -1,
+        onKeyDown: event => { tabKeyDown(event, index); },
         onClick: () => { setTab(item.key); },
-      }, item.label)))),
+      }, item.label))) : null,
+    flash ? createElement('div', { className: 'ql-meta ql-wrap' },
+      createElement('div', { role: 'status' }, flash.text),
+      flash.manualText ? createElement('details', { className: 'ql-advanced' },
+        createElement('summary', null, t('common.showText')),
+        createElement('textarea', { className: 'ql-input ql-textarea', readOnly: true, rows: 3,
+          'aria-label': t('common.showText'), value: flash.manualText })) : null) : null),
   createElement('div', {
     className: 'ql-scroll',
+    ...(context?.harmony ? { role: 'tabpanel', id: `${tabsId}-body`, 'aria-labelledby': `${tabsId}-${tab}`, tabIndex: 0 } : {}),
     style: { flex: '1 1 auto', minHeight: 0, padding: '8px 12px 16px', display: 'flex', flexDirection: 'column', gap: 10 },
   },
   // Outside a HarmonyOS project the panel says so once instead of offering six
   // tabs that can only fail; this is the same gate any install-time entry uses.
-  harmony === false ? createElement('div', { className: 'ql-empty' }, t('app.notHarmony')) : body));
+  !context ? createElement('div', { className: 'ql-empty', role: 'status' }, t('app.loading'))
+    : context.unavailable ? createElement('div', { className: 'ql-empty', role: 'status' },
+      t('app.contextUnavailable'), ' ', createElement('button', { type: 'button', className: 'ql-btn', onClick: () => setRetry(value => value + 1) }, t('app.retry')))
+      : !context.harmony ? createElement('div', { className: 'ql-empty' }, t('app.notHarmony'))
+        : createElement('div', { key: JSON.stringify([sessionId, root]), className: 'ql-tab-body' }, body)));
 }

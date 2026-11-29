@@ -972,12 +972,12 @@ internal fun documentContractBody(symbol: JsonObject, data: JsonObject): String 
             WorkbenchText.text("源码未提供用途说明", "No description provided in source") }) +
         facts +
         usedBySection +
-        heading(WorkbenchText.text("契约", "Contract")) + ArkTsHighlight.code(value("signature")) +
+        heading(WorkbenchText.text("契约", "Contract")) + ArkTsHighlight.code(value("signature"), WorkbenchStyles::readingTokenColor) +
         heading(WorkbenchText.text("参数 / 属性 / 事件", "Parameters / properties / events")) + parameterTable +
         heading(WorkbenchText.text("使用示例", "Usage example")) +
         QualityPresentation.paragraph(QualityPresentation.tag(sampleStatus, QualityPresentation.color(sampleState)) +
             (sample?.get("reason")?.asString?.takeIf { it.isNotBlank() }?.let { " · ${escape(WorkbenchText.localize(it))}" } ?: "")) +
-        (if (sampleText != null) ArkTsHighlight.code(sampleText) +
+        (if (sampleText != null) ArkTsHighlight.code(sampleText, WorkbenchStyles::readingTokenColor) +
             QualityPresentation.paragraph(WorkbenchText.text(
                 "示例文件 $sampleFile 自带 @Entry 与 @Preview：页面预览可点击交互，组件预览为静态渲染。" +
                     "编译状态以真实 Hvigor 构建（quallensVerifyExamples）记录为准。",

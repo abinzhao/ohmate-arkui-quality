@@ -132,8 +132,9 @@ internal object WorkbenchKit {
     }
 
     /** 折叠技术详情；默认收起，保持主文案简洁。 */
-    fun collapsible(id: String, title: String, content: JComponent): JPanel =
-        disclosure(title, "", id, content)
+    fun collapsible(id: String, title: String, content: JComponent, expanded: Boolean = false,
+                    onExpanded: (Boolean) -> Unit = {}): JPanel =
+        disclosure(title, "", id, content, expanded, onExpanded)
 
     fun gap(size: Int): JComponent = Box.createVerticalStrut(JBUI.scale(size)) as JComponent
 
@@ -193,10 +194,11 @@ internal object WorkbenchKit {
     }
 
     /** 折叠区头：轻量行，不使用会被拉伸成整条分段控件的文字按钮。 */
-    fun disclosure(title: String, meta: String = "", id: String, content: JComponent) = VerticalPanel().apply {
+    fun disclosure(title: String, meta: String = "", id: String, content: JComponent,
+                   expanded: Boolean = false, onExpanded: (Boolean) -> Unit = {}) = VerticalPanel().apply {
         name = "quallens.disclosure"
-        val body = VerticalPanel().apply { isVisible = false; add(gap(4)); add(content) }
-        val chevron = JLabel(WorkbenchIcons.get("chevron-right", 11, WorkbenchStyles.tertiary))
+        val body = VerticalPanel().apply { isVisible = expanded; add(gap(4)); add(content) }
+        val chevron = JLabel(WorkbenchIcons.get(if (expanded) "chevron" else "chevron-right", 11, WorkbenchStyles.tertiary))
         val header = object : JPanel(BorderLayout(JBUI.scale(7), 0)) {
             override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
             override fun getMinimumSize() = Dimension(0, preferredSize.height)
@@ -220,6 +222,7 @@ internal object WorkbenchKit {
             }, BorderLayout.EAST)
             fun toggle() {
                 body.isVisible = !body.isVisible
+                onExpanded(body.isVisible)
                 chevron.icon = WorkbenchIcons.get(if (body.isVisible) "chevron" else "chevron-right", 11, WorkbenchStyles.tertiary)
                 revalidate(); repaint()
             }

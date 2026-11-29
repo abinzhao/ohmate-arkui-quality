@@ -10,6 +10,21 @@ export const zh = {
   'app.subtitle': 'HarmonyOS 质量与发布',
   'app.guide': '扫描、设计审阅、上架预检、设备与发布素材',
   'app.notHarmony': '当前目录不是 HarmonyOS 工程，QualLens 不在这里提供面板。打开一个含 build-profile.json5 的工程目录后重试。',
+  'app.loading': '正在确认工程…',
+  'app.contextUnavailable': '暂时无法确认当前工程。请先打开工作区，再重试。',
+  'app.actionUnavailable': '工程已切换，或指令正在发送。',
+  'app.retry': '重试',
+  'common.copyUnavailable': '宿主无法复制，请手动选择并复制。',
+  'common.copyDenied': '剪贴板拒绝访问，请手动选择并复制。',
+  'common.opened': '已提交打开请求',
+  'common.promptRefused': '宿主未接收指令。',
+  'common.sessionUnavailable': '当前会话无法接收指令。',
+  'common.showText': '显示可复制文本',
+  'reading.wrap': '自动换行',
+  'reading.text': '纯文本',
+  'reading.unclosed': '围栏未闭合',
+  'reading.diffFragment': '查看修复差异片段（只读）',
+  'common.advanced': '高级选项',
   'app.harmonyHint': '检测到 HarmonyOS 工程',
 
   'common.run': '运行',
@@ -27,7 +42,7 @@ export const zh = {
   'common.notRun': '未执行',
   'common.more': '展开',
   'common.less': '收起',
-  'common.dispatched': '已交给模型',
+  'common.dispatched': '已交给模型，等待执行',
 
   'status.completed': '完成',
   'status.incomplete': '不完整',
@@ -89,10 +104,8 @@ export const zh = {
 
   // Fix loop: preview a minimal diff, then apply and re-check.
   'fix.title': '可预览修复',
-  'fix.body': '先看最小 diff，确认后再应用并重跑官方检查。',
+  'fix.previewOnly': '请求模型预览修复；不会写入文件。',
   'fix.preview': '修复预览',
-  'fix.apply': '应用并复检',
-  'fix.boundary': '预览不写文件；应用与复检都由模型执行，写入仍走 DSH 审批。',
 
   // Composer hint: how a freshly installed plugin becomes visible.
   'hint.title': 'QualLens 已就绪',
@@ -342,6 +355,21 @@ export const en: Record<keyof typeof zh, string> = {
   'app.subtitle': 'HarmonyOS quality and release',
   'app.guide': 'Scan, design review, store precheck, devices and release assets',
   'app.notHarmony': 'This folder is not a HarmonyOS project, so QualLens has nothing to show here. Open a folder containing build-profile.json5 and try again.',
+  'app.loading': 'Checking the workspace…',
+  'app.contextUnavailable': 'Could not verify the current project. Open a workspace and try again.',
+  'app.actionUnavailable': 'The workspace changed or an instruction is being sent.',
+  'app.retry': 'Retry',
+  'common.copyUnavailable': 'Clipboard unavailable. Select and copy the text manually.',
+  'common.copyDenied': 'Clipboard access denied. Select and copy the text manually.',
+  'common.opened': 'Open request sent',
+  'common.promptRefused': 'The host did not accept the instruction.',
+  'common.sessionUnavailable': 'The current session cannot receive instructions.',
+  'common.showText': 'Show text to copy',
+  'reading.wrap': 'Wrap lines',
+  'reading.text': 'Plain text',
+  'reading.unclosed': 'Unclosed fence',
+  'reading.diffFragment': 'View fix diff excerpt (read only)',
+  'common.advanced': 'Advanced options',
   'app.harmonyHint': 'HarmonyOS project detected',
 
   'common.run': 'Run',
@@ -359,7 +387,7 @@ export const en: Record<keyof typeof zh, string> = {
   'common.notRun': 'Not run',
   'common.more': 'More',
   'common.less': 'Less',
-  'common.dispatched': 'Sent to the model',
+  'common.dispatched': 'Sent to the model · Awaiting execution',
 
   'status.completed': 'Completed',
   'status.incomplete': 'Incomplete',
@@ -419,10 +447,8 @@ export const en: Record<keyof typeof zh, string> = {
   'diff.same': 'Counts and findings are unchanged',
 
   'fix.title': 'Previewable fixes',
-  'fix.body': 'Read the minimal diff first, then apply it and rerun the official check.',
+  'fix.previewOnly': 'Ask the model for a fix preview. No files will be changed.',
   'fix.preview': 'Preview fix',
-  'fix.apply': 'Apply and re-check',
-  'fix.boundary': 'A preview writes nothing; the model applies and re-checks, and every write still goes through DSH approval.',
 
   'hint.title': 'QualLens is ready',
   'hint.body': 'Scan, diagnose, design review, store precheck and device evidence live in the right-sidebar panel; /quallens works too.',
@@ -694,7 +720,7 @@ export function bindTranslate(ctx: any): Translate {
     const t = ctx?.locale?.bind?.('quallens');
     if (typeof t === 'function') return (key: LocaleKey) => String(t(key));
   } catch { /* fall through to the local dictionary */ }
-  return fallbackTranslate(detectLocale());
+  return fallbackTranslate(activeLocale(ctx));
 }
 
 /**

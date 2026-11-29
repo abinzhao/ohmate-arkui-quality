@@ -7,10 +7,18 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextArea
 import io.quallens.bridge.BridgeRequest
-import io.quallens.bridge.Protocol
 import io.quallens.service.QualLensProjectService
+import java.awt.Dialog
+import java.awt.Dimension
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
 import java.util.concurrent.TimeUnit
+import javax.swing.JComponent
+import javax.swing.JDialog
 import javax.swing.JOptionPane
+import javax.swing.KeyStroke
+import javax.swing.SwingUtilities
+import com.intellij.util.ui.JBUI
 
 /**
  * 页面读取按目标区分世代：知识、改进候选与规则。
@@ -23,13 +31,67 @@ class RuntimePagesController(private val service: QualLensProjectService, privat
     private var generation = 0L
     private var disposed = false
     private var pendingReload = false
-    private enum class Target { KNOWLEDGE, EVOLUTION, RULES }
+    private enum class Target { OTHER, EVOLUTION, RULES }
     private var target: Target? = null
+    private var knowledgeWindow: JDialog? = null
+    private var knowledgeRequest: BridgeRequest? = null
+    private val knowledge by lazy { KnowledgePanel(::queryKnowledge) }
+    private var knowledgeLoaded = false
+
+    fun openKnowledge() {
+        if (disposed) return
+        knowledgeWindow?.let { it.toFront(); it.requestFocus(); return }
+        val opener = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner
+        val owner = SwingUtilities.getWindowAncestor(panel)
+        val dialog = JDialog(owner, WorkbenchText.text("QualLens 知识库", "QualLens Knowledge"), Dialog.ModalityType.MODELESS)
+        knowledgeWindow = dialog
+        dialog.defaultCloseOperation = JDialog.DISPOSE_ON_CLOSE
+        dialog.contentPane = knowledge
+        dialog.minimumSize = Dimension(JBUI.scale(680), JBUI.scale(420))
+        dialog.setSize(JBUI.scale(1000), JBUI.scale(680))
+        dialog.setLocationRelativeTo(owner)
+        dialog.rootPane.registerKeyboardAction({ dialog.dispose() }, KeyStroke.getKeyStroke("ESCAPE"),
+            JComponent.WHEN_IN_FOCUSED_WINDOW)
+        dialog.addWindowListener(object : WindowAdapter() {
+            override fun windowClosed(e: WindowEvent) {
+                if (knowledgeWindow === dialog) knowledgeWindow = null
+                if (!disposed && opener?.isShowing == true) opener.requestFocusInWindow()
+            }
+        })
+        dialog.isVisible = true
+        knowledge.query.requestFocusInWindow()
+        if (!knowledgeLoaded && knowledgeRequest == null) knowledge.catalog()
+    }
+
+    private fun queryKnowledge(payload: JsonObject) {
+        if (disposed) return
+        knowledgeRequest?.let { service.bridge.cancel(it.id) }
+        knowledgeRequest = null
+        knowledge.loading(true, WorkbenchText.text("正在读取…", "Reading…"))
+        val pending = try { service.bridge.request("runtime", payload) } catch (failure: Exception) {
+            knowledge.failure(failure.message ?: "Runtime failed")
+            return
+        }
+        knowledgeRequest = pending
+        pending.result.orTimeout(90, TimeUnit.SECONDS).whenCompleteAsync { result, failure ->
+            ApplicationManager.getApplication().invokeLater {
+                if (disposed || knowledgeRequest !== pending) return@invokeLater
+                knowledgeRequest = null
+                if (failure != null) {
+                    service.bridge.cancel(pending.id)
+                    knowledge.failure(failure.cause?.message ?: failure.message ?: "Runtime failed")
+                } else {
+                    if (result.has("items")) knowledgeLoaded = true
+                    knowledge.showResult(result)
+                }
+            }
+        }
+    }
+
     fun open(page: String) {
         cancelRead(); panel.showPage(page)
         when (page) {
             "runtime-tools" -> Unit
-            "knowledge" -> query(JsonObject().apply { addProperty("operation", "knowledge.catalog") })
             "evolution" -> query(JsonObject().apply { addProperty("operation", "evolution.list") })
         }
     }
@@ -55,6 +117,7 @@ class RuntimePagesController(private val service: QualLensProjectService, privat
     fun query(payload: JsonObject) {
         if (disposed) return
         val operation = payload.get("operation").asString
+        if (operation.startsWith("knowledge.")) { queryKnowledge(payload); return }
         if (operation == "toolchain.execute") {
             require(service.tasks.none { it.type == "runtime" && it.status in setOf("queued", "running") }) { "已有工具任务运行中，请等待或停止后再试" }
             execute(panel.runtimeTools.title(payload.get("toolId")?.asString.orEmpty()), payload,
@@ -64,11 +127,11 @@ class RuntimePagesController(private val service: QualLensProjectService, privat
         val next = when (operation) {
             "rules.default" -> Target.RULES
             "evolution.list" -> Target.EVOLUTION
-            else -> Target.KNOWLEDGE
+            else -> Target.OTHER
         }
         cancelRead(); val current = generation; target = next
         when (next) {
-            Target.KNOWLEDGE -> panel.knowledge.loading(true, WorkbenchText.text("正在读取…", "Reading…"))
+            Target.OTHER -> Unit
             Target.EVOLUTION -> panel.evolution.loading(true, WorkbenchText.text("正在核验…", "Checking…"))
             Target.RULES -> panel.preferences.busy(WorkbenchText.text("正在读取全局规则…", "Loading global rules…"))
         }
@@ -77,7 +140,7 @@ class RuntimePagesController(private val service: QualLensProjectService, privat
         } catch (failure: Throwable) {
             val message = failure.message ?: "Runtime failed"
             when (next) {
-                Target.KNOWLEDGE -> panel.knowledge.failure(message)
+                Target.OTHER -> panel.showError(message)
                 Target.EVOLUTION -> panel.evolution.loading(false, message)
                 Target.RULES -> { panel.preferences.idle(); panel.preferences.status(message) }
             }
@@ -98,12 +161,12 @@ class RuntimePagesController(private val service: QualLensProjectService, privat
                     service.bridge.cancel(pending.id)
                     val message = failure.cause?.message ?: failure.message ?: "Runtime failed"
                     when (next) {
-                        Target.KNOWLEDGE -> panel.knowledge.failure(message)
+                        Target.OTHER -> panel.showError(message)
                         Target.EVOLUTION -> panel.evolution.loading(false, message)
                         Target.RULES -> { panel.preferences.idle(); panel.preferences.status(message) }
                     }
                 } else when (next) {
-                    Target.KNOWLEDGE -> panel.knowledge.showResult(display(result))
+                    Target.OTHER -> Unit
                     Target.EVOLUTION -> {
                         panel.evolution.loading(false, "")
                         if (result.has("candidates")) panel.evolution.showCatalog(result)
@@ -112,34 +175,6 @@ class RuntimePagesController(private val service: QualLensProjectService, privat
                 }
                 if (preview != null) showPlan(operation, result, preview)
             }
-        }
-    }
-    /** 审核规则目录不是知识文档；投影为同一只读 Markdown 页面。 */
-    private fun display(result: JsonObject): JsonObject {
-        val data = result.getAsJsonObject("toolResult")?.getAsJsonObject("data")
-            ?: result.takeIf { it.has("rules") }
-            ?: return result
-        val rules = data.getAsJsonArray("rules") ?: return result
-        val text = buildString {
-            append("# 上架审核规则\n\n")
-            append("共 ").append(data.get("total")?.asInt ?: rules.size()).append(" 项；仅本地线索，不替代华为审核。\n\n")
-            rules.forEach { item ->
-                val rule = item.asJsonObject
-                append("## ").append(rule.get("id")?.asString ?: "").append(" · ")
-                    .append(rule.get("title")?.asString ?: "").append("\n\n")
-                rule.get("clause")?.asString?.takeIf { it.isNotBlank() }?.let { append("- 条款：").append(it).append("\n") }
-                rule.get("severity")?.asString?.takeIf { it.isNotBlank() }?.let { append("- 严重度：").append(it).append("\n") }
-                rule.get("applicability")?.asString?.takeIf { it.isNotBlank() }?.let { append("- 适用：").append(it).append("\n") }
-                append("\n")
-            }
-        }
-        val lines = text.count { it == '\n' } + 1
-        return JsonObject().apply {
-            addProperty("text", text)
-            addProperty("source", WorkbenchText.text("上架审核规则目录", "AppGallery review rules"))
-            addProperty("sourceHash", Protocol.hash(text))
-            addProperty("startLine", 1); addProperty("endLine", lines); addProperty("totalLines", lines)
-            addProperty("versionScope", data.get("version")?.asString ?: "")
         }
     }
     private fun showPlan(operation: String, result: JsonObject, preview: String) {
@@ -168,5 +203,12 @@ class RuntimePagesController(private val service: QualLensProjectService, privat
         if (target == Target.RULES) panel.preferences.idle()
         generation++; request?.let { service.bridge.cancel(it.id) }; request = null; target = null
     }
-    override fun dispose() { disposed = true; cancelRead() }
+    override fun dispose() {
+        disposed = true
+        cancelRead()
+        knowledgeRequest?.let { service.bridge.cancel(it.id) }
+        knowledgeRequest = null
+        knowledgeWindow?.dispose()
+        knowledgeWindow = null
+    }
 }

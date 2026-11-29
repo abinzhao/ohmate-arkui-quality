@@ -10,6 +10,18 @@ import org.junit.jupiter.api.Test
 
 class TaskCommandTest {
     @Test
+    fun `renders arkts and diff fences including an unfinished stream without trusting html`() {
+        val html = TaskCommand.markdown("```ets\n@ComponentV2\nstruct Card { value = \"<tag>\" }\n```\n~~~diff\n-old\n+new\n@@ -1 +1 @@")
+        assertTrue(html.contains("ArkTS"))
+        assertTrue(html.contains("@ComponentV2</span>"))
+        assertTrue(html.contains("&lt;tag&gt;"))
+        assertTrue(html.contains("diff-remove") && html.contains("diff-add") && html.contains("diff-hunk"))
+        assertTrue(html.endsWith("</pre></body></html>"))
+        assertFalse(TaskCommand.markdown("```unknown\n<script>x</script>\n```").contains("<script>"))
+        assertTrue(TaskCommand.markdown("- Start\n  1. [x] Done\n- Finish")
+            .contains("<ul><li>Start<ol><li>☑ Done</li></ol></li><li>Finish</li></ul>"))
+    }
+    @Test
     fun `parses scan variants`() {
         assertEquals("scan-project", TaskCommand.parse("/scan project").action)
         assertEquals("scan-project", TaskCommand.parse("/scan").action)
