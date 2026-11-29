@@ -331,7 +331,10 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
     private fun renderOriginal(preservePosition: Boolean = false) {
         val position = detailScroll.viewport.viewPosition
         metadata.isVisible = bodyText != sourceText
-        metadata.text = if (displayMetadata) WorkbenchText.text("仅看正文", "Body only") else WorkbenchText.text("查看元数据", "Show metadata")
+        val actionLabel = if (displayMetadata) WorkbenchText.text("仅看正文", "Body only") else WorkbenchText.text("查看元数据", "Show metadata")
+        metadata.text = actionLabel
+        metadata.toolTipText = actionLabel
+        metadata.accessibleContext.accessibleName = actionLabel
         val frontMatter = if (displayMetadata) sourceText.dropLast(bodyText.length) else ""
         val body = TaskCommand.markdown(bodyText)
         original.text = WorkbenchStyles.html(if (frontMatter.isBlank()) body else

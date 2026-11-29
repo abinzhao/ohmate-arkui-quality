@@ -732,6 +732,16 @@ public class NativeComponentsCheck {
                     "knowledge opens on the document body");
                 metadata.doClick(0);
                 check(original.getText().contains("catalog-metadata-fixture"), "source metadata remains available on request");
+                check(metadata.getText().equals(WorkbenchText.INSTANCE.text("仅看正文", "Body only")) &&
+                    metadata.getText().equals(metadata.getAccessibleContext().getAccessibleName()) &&
+                    metadata.getText().equals(metadata.getToolTipText()),
+                    "expanded metadata action keeps visible label, accessible name and tooltip in sync");
+                metadata.doClick(0);
+                check(!original.getText().contains("catalog-metadata-fixture") &&
+                    metadata.getText().equals(WorkbenchText.INSTANCE.text("查看元数据", "Show metadata")) &&
+                    metadata.getText().equals(metadata.getAccessibleContext().getAccessibleName()) &&
+                    metadata.getText().equals(metadata.getToolTipText()),
+                    "collapsed metadata action restores the body and matching labels");
                 check(named(knowledge, "quallens.knowledge-tabs") != null && named(knowledge, "quallens.knowledge-next") != null &&
                     named(knowledge, "quallens.knowledge-previous") != null && named(knowledge, "quallens.knowledge-more") == null,
                     "knowledge exposes tabs and long-document navigation");
