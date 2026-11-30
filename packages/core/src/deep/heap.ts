@@ -51,8 +51,18 @@ function graph(text: string) {
       selfBytes: nodes[i + offsets.self_size], nativeBytes: nativeOffset < 0 ? 0 : nodes[i + nativeOffset] };
   };
   const root = describe(0);
-  // HarmonyOS names the synthetic root "SyntheticRoot" instead of V8's "(GC roots)".
-  if (root.type !== 'synthetic' || !/\(root\)|GC roots|SyntheticRoot/i.test(root.name)) throw Error('HEAP_ROOT');
+  const hasV8GcRoot = () => {
+    for (let e = 0; e < start[1]; e += edgeWidth) {
+      if (edgeTypes[edges[e + edgeOffsets.type]] !== 'element') continue;
+      const target = edges[e + edgeOffsets.to_node];
+      if (types[nodes[target + offsets.type]] === 'synthetic' &&
+        strings[nodes[target + offsets.name]] === '(GC roots)') return true;
+    }
+    return false;
+  };
+  // Node's V8 writer can emit an unnamed root wrapping the named GC roots.
+  if (root.type !== 'synthetic' || (!/\(root\)|GC roots|SyntheticRoot/i.test(root.name) &&
+    !(root.name === '' && hasV8GcRoot()))) throw Error('HEAP_ROOT');
   const parents = new Int32Array(count).fill(-1), parentEdges = new Int32Array(count).fill(-1);
   const queue = new Uint32Array(count); let size = 1;
   queue[0] = 0; parents[0] = 0;

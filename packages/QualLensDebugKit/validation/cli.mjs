@@ -13,9 +13,10 @@ import { once } from 'node:events';
 import { ApplicationTools, ConfigStore, defaultConfig, ProjectRuntime } from '../../agent-runtime/src/index.ts';
 import { quallensQuality } from '../../hvigor-plugin/src/index.ts';
 import { parseArguments } from '../../cli/src/arguments.ts';
-import { KnowledgeIndex } from '../../core/src/index.ts';
+import { KnowledgeIndex, verifyFix } from '../../core/src/index.ts';
 import { archiveScan } from '../../core/src/report-archive.ts';
 import { contentHash, EventCursor, validateRuntimeMessage } from '../../contracts/src/index.ts';
+import { zipBuffer } from '../../../scripts/zip-archive.mjs';
 const { build } = createRequire(path.resolve('package.json'))('esbuild');
 const source = path.resolve('packages/cli/src/main.ts');
 const packageVersion = JSON.parse(await fs.readFile(path.resolve('package.json'), 'utf8')).version;
@@ -104,6 +105,80 @@ test('CLI help, validation and offline documents do not require a HarmonyOS proj
   } finally { await env.close(); }
 });
 
+test('CLI imports Debug Kit ZIP evidence locally and rejects altered attachments', async () => {
+  const env = await environment();
+  try {
+    const data = Buffer.from('Process name: com.example.fixture\nReason: TypeError\n' +
+      'Error name: TypeError\nError message: Cannot read properties of undefined\nStacktrace:\n' +
+      '    at readValue (entry/src/main/ets/Index.ets:10:5)\n');
+    const manifest = { schemaVersion: 1, kitVersion: '0.2.7', id: 'fixture-crash', session: '',
+      bundle: 'com.example.fixture', build: '', scope: 'device-faultlog', redaction: 'structured', missing: [],
+      attachments: [{ name: 'faultlog.txt', bytes: data.length, sha256: contentHash(data.toString()) }] };
+    const archive = payload => zipBuffer([{ name: 'manifest.json', data: Buffer.from(JSON.stringify(manifest)) },
+      { name: 'faultlog.txt', data: payload }]);
+    const target = path.join(env.root, 'issue.zip');
+    const original = archive(data);
+    await fs.writeFile(target, original);
+    const result = await env.command(['analyze', '--input', 'issue.zip', '--format', 'json']);
+    assert.equal(result.code, 2, result.stdout);
+    assert.equal(result.value.spec.execution.modelPolicy, 'none');
+    assert.equal(result.value.data.data.reproduction.captureSource, 'issue-package');
+    assert.equal(result.value.data.data.issue.bundle, manifest.bundle);
+    assert.deepEqual(await fs.readFile(target), original);
+    const altered = Buffer.from(data);
+    altered[0] ^= 1;
+    await fs.writeFile(target, archive(altered));
+    const rejected = await env.command(['analyze', '--input', 'issue.zip', '--format', 'json']);
+    assert.equal(rejected.code, 1);
+    assert.equal(rejected.value.code, 'ISSUE_ATTACHMENT_HASH');
+  } finally { await env.close(); }
+});
+
+test('CLI preserves Native callback frames from a linked Debug Kit issue without treating them as a full faultlog', async () => {
+  const env = await environment();
+  try {
+    const timestamp = Date.parse('2026-11-30T12:00:00.123Z');
+    const identity = { session: 'session-test', bundle: 'com.example.fixture', build: 'test-build', module: 'entry', startedAt: timestamp - 1000 };
+    const session = { schemaVersion: 1, identity, flushedAt: timestamp + 1000, closedAt: timestamp + 1000, events: [],
+      stats: { count: 0, bytes: 0, overwritten: 0, dropped: 0, truncated: 0, oldestTimestamp: 0, windowMs: 60000 } };
+    const exception = { signal: { signo: 6, code: -6 }, tid: 100, thread_name: 'main',
+      frames: [{ pc: '0x1234', file: '/system/lib64/libc.so', symbol: 'abort' },
+        { pc: 'not-hex', file: '/other/stale.so' }, { pc: '0050', file: '/data/libfixture.so' }],
+      threads: [{ tid: 101, frames: [{ pc: '5678', file: '/other/other-thread.so' }] }] };
+    const archive = stack => {
+      const crash = { id: 'crash-test', timestamp, receivedAt: timestamp + 500, session: identity.session,
+        bundle: identity.bundle, build: identity.build, type: 'NativeCrash', stack, lastFlushedAt: timestamp - 100, missing: [] };
+      const files = [{ name: 'session.json', data: Buffer.from(JSON.stringify(session)) },
+        { name: 'crashes.json', data: Buffer.from(JSON.stringify([crash])) }];
+      const manifest = { schemaVersion: 1, kitVersion: '0.2.7', id: 'fixture-native', session: identity.session, bundle: identity.bundle,
+        build: identity.build, scope: 'single-hap', redaction: 'structured', missing: [],
+        attachments: files.map(({ name, data }) => ({ name, bytes: data.length, sha256: contentHash(data.toString()) })) };
+      return zipBuffer([{ name: 'manifest.json', data: Buffer.from(JSON.stringify(manifest)) }, ...files]);
+    };
+    const run = async stack => {
+      const bytes = archive(stack), file = path.join(env.root, 'linked.zip');
+      await fs.writeFile(file, bytes);
+      const result = await env.command(['analyze', '--input', 'linked.zip', '--format', 'json']);
+      assert.deepEqual(await fs.readFile(file), bytes);
+      return result;
+    };
+    const cb = await run(JSON.stringify(exception));
+    assert.equal(cb.code, 2, cb.stdout);
+    const data = cb.value.data.data;
+    assert.equal(data.facts.signal, 'SIGABRT');
+    assert.equal(data.facts.at, new Date(timestamp).toISOString());
+    assert.deepEqual(data.facts.frames.map(frame => frame.raw), [
+      '#00 pc 1234 /system/lib64/libc.so (abort)', '#01 pc 0050 /data/libfixture.so'
+    ]);
+    assert.match(cb.value.missing.join('\n'), /HiAppEvent.*完整/);
+    assert.match(data.redactedLog, /HiAppEvent exception summary/);
+    assert.equal(data.location.triggerSite, undefined);
+    const full = await run(JSON.stringify(exception) + '\nReason: Signal:SIGABRT(SI_TKILL)\nFault thread info:\n' +
+      '#00 pc 9999 /system/lib64/whole.so\n');
+    assert.deepEqual(full.value.data.data.facts.frames.map(frame => frame.raw), ['#00 pc 9999 /system/lib64/whole.so']);
+  } finally { await env.close(); }
+});
+
 test('CLI Freeze supplement emits the local comparison and keeps an incomplete root cause', async () => {
   const env = await environment();
   try {
@@ -118,6 +193,57 @@ test('CLI Freeze supplement emits the local comparison and keeps an incomplete r
     assert.equal(result.value.data.data.data.freezeSupplement.status, 'accepted');
     assert.deepEqual(result.value.data.data.data.freezeSupplement.after, { sampleCount: 2, comparison: 'stable' });
     assert.deepEqual(result.value.report.coverage.find(item => item.id === 'freeze-samples')?.metrics, { before: 1, after: 2 });
+    const original = [sample('2026-11-12T09:59:58Z'), sample('2026-11-12T10:00:01Z').slice(header.length)]
+      .join('\n').replace('Build: fixture-1\n', '');
+    const sha = contentHash(original), buildId = `sha256:${'a'.repeat(64)}`;
+    await fs.writeFile(path.join(env.root, 'fault.txt'), original);
+    await fs.writeFile(path.join(env.root, 'proof.json'), JSON.stringify({
+      schema: 'quallens.freeze-build-proof/1', buildId, faultSha256: sha, sampleSha256: sha
+    }));
+    const proofOnly = await env.command(['analyze', '--input', 'fault.txt', '--freeze-proof', 'proof.json', '--format', 'json']);
+    assert.equal(proofOnly.code, 2);
+    assert.equal(proofOnly.value.spec.execution.modelPolicy, 'none');
+    assert.equal(proofOnly.value.data.data.data.reproduction.build, buildId);
+    const freeze = proofOnly.value.data.data.data.freezeSupplement;
+    assert.equal(freeze.status, 'already-available');
+    assert.equal(freeze.input, undefined);
+    assert.deepEqual(freeze.after, { sampleCount: 2, comparison: 'stable' });
+    assert.ok(proofOnly.value.spec.inputs.some(item => item.role === 'config' && item.ref === 'proof.json' &&
+      item.contentHash === freeze.buildProof.contentHash));
+  } finally { await env.close(); }
+});
+
+test('compact diagnosis accepts project-local Freeze evidence and preserves its receipt', async () => {
+  const env = await environment();
+  try {
+    const header = 'Reason: THREAD_BLOCK_6S\nProcess name: com.example.fixture\nPid: 100\nTid: 100\n' +
+      'Fault time: 2026-11-12T10:00:00Z\n';
+    const stack = (time, fn) => `${header}SnapshotTime: ${time}\nTid:100, Name: main\n#00 at ${fn} (Index.ets:1:1)\n`;
+    const original = stack('2026-11-12T09:59:58Z', 'first') + 'x'.repeat(40000);
+    const sample = stack('2026-11-12T10:00:01Z', 'second');
+    await fs.writeFile(path.join(env.root, 'fault.log'), original);
+    await fs.writeFile(path.join(env.root, 'sample.log'), sample);
+    await fs.writeFile(path.join(env.root, 'proof.json'), JSON.stringify({
+      schema: 'quallens.freeze-build-proof/1', buildId: 'sha256:' + 'b'.repeat(64),
+      faultSha256: contentHash(original), sampleSha256: contentHash(sample)
+    }));
+    const run = (...args) => env.command(['diagnose', '--compact', '--project', env.root, ...args, '--format', 'json']);
+    const result = await run('--fault-log', 'fault.log', '--freeze-sample', 'sample.log', '--freeze-proof', 'proof.json');
+    assert.equal(result.code, 2, result.stdout);
+    const report = result.value.data.data;
+    assert.equal(report.modelPolicy, 'none');
+    const receipt = report.coverage.find(item => item.id === 'crash').summary.freezeSupplement;
+    assert.equal(receipt.status, 'accepted');
+    assert.deepEqual(receipt.before, { sampleCount: 1, comparison: 'unavailable' });
+    assert.deepEqual(receipt.after, { sampleCount: 2, comparison: 'changed' });
+    assert.equal(receipt.buildProof.path, 'proof.json');
+    assert.deepEqual(await fs.readFile(path.join(env.root, 'fault.log'), 'utf8'), original);
+    await fs.symlink(env.root, path.join(env.root, 'alias'));
+    const invalid = await run('--fault-log', 'alias/fault.log');
+    assert.equal(invalid.code, 1);
+    assert.match(invalid.value.missing.join('\n'), /ANALYSIS_INPUT_SYMLINK/);
+    assert.equal((await run('--freeze-sample', 'sample.log')).code, 1);
+    assert.equal((await run('--input', '-', '--fault-log', 'fault.log')).code, 1);
   } finally { await env.close(); }
 });
 
@@ -824,6 +950,15 @@ test('explicit report output keeps stdout documents separate and does not overwr
   } finally { await env.close(); }
 });
 
+test('size report paths and scan archive switches use their command-specific argument types', () => {
+  const size = parseArguments(['govern', 'size', '--archive', 'entry.hap', '--baseline=previous.json']);
+  assert.equal(size.options.archive, 'entry.hap');
+  assert.equal(size.options.baseline, 'previous.json');
+  assert.equal(parseArguments(['scan', '--archive', '--baseline']).options.archive, true);
+  assert.throws(() => parseArguments(['scan', '--archive=entry.hap']), /不接受值/);
+  assert.throws(() => parseArguments(['govern', 'size', '--archive']), /缺少值/);
+});
+
 test('scan archives only by request and report reads reject modified envelopes', async () => {
   const env = await environment();
   try {
@@ -994,6 +1129,127 @@ test('threads list and prune keep sessions and only plan ephemeral cleanup', asy
     assert.deepEqual(plan.value.data.remove, ['external-old', 'ide-turn-old']);
     assert.ok(await fs.stat(path.join(folder, 'external-old')), 'preview must not delete');
     assert.ok(await fs.stat(path.join(folder, 'cli-session')), 'sessions must be kept');
+  } finally { await env.close(); }
+});
+
+test('CLI SourceMap supplements require matching build evidence and keep inputs intact', async () => {
+  const env = await environment();
+  try {
+    const file = 'entry/src/main/ets/Index.ets';
+    await fs.mkdir(path.join(env.root, path.dirname(file)), { recursive: true });
+    for (const [relative, text] of [[file, 'export const value: number = 1;'],
+      ['entry/oh-package.json5', '{}'], ['entry/src/main/module.json5', '{}']])
+      await fs.writeFile(path.join(env.root, relative), text);
+    const map = JSON.stringify({ version: 3, file: 'entry.js', sources: [file], names: [], mappings: 'AAAA' });
+    const build = { bundleName: 'com.example.fixture', versionName: '1.0', versionCode: 1,
+      module: 'entry', product: 'default', mode: 'debug', buildId: 'known-build' };
+    const log = 'Process name: com.example.fixture\nError name: TypeError\nError message: Cannot read property title of undefined\n' +
+      'Stacktrace:\n    at build (entry.js:1:1)\nApplication build ID: known-build';
+    await fs.writeFile(path.join(env.root, 'entry.map'), map);
+    const writeIdentity = text => fs.writeFile(path.join(env.root, 'identity.json'),
+      JSON.stringify({ schema: 'quallens.symbols/1', fault: build, symbols: build,
+        logHash: contentHash(text), mapHash: contentHash(map) }));
+    const invoke = (text, ...flags) => env.command(['analyze', '--input', '-', '--format', 'json', ...flags], text);
+    await writeIdentity(log);
+    const good = await invoke(log, '--source-map', 'entry.map', '--symbol-identity', 'identity.json');
+    assert.equal(good.value.data?.data?.evidenceSupplement?.status, 'accepted', good.value.code);
+    assert.equal(good.value.data.data.evidenceSupplement.afterSite.file, file);
+    assert.equal(good.value.data.data.ai.status, 'not-configured');
+    assert.equal(good.value.spec.execution.modelPolicy, 'none');
+    const zip = zipBuffer([{ name: 'manifest.json', data: Buffer.from(JSON.stringify({
+      schemaVersion: 1, kitVersion: '0.2.7', id: 'fixture-map', session: '', bundle: build.bundleName,
+      build: build.buildId, scope: 'device-faultlog', redaction: 'structured', missing: [],
+      attachments: [{ name: 'faultlog.txt', bytes: Buffer.byteLength(log), sha256: contentHash(log) }]
+    })) }, { name: 'faultlog.txt', data: Buffer.from(log) }]);
+    await fs.writeFile(path.join(env.root, 'issue.zip'), zip);
+    const archived = await env.command(['analyze', '--input', 'issue.zip', '--source-map', 'entry.map',
+      '--symbol-identity', 'identity.json', '--format', 'json']);
+    assert.equal(archived.value.data?.data?.evidenceSupplement?.afterSite?.file, file);
+    assert.deepEqual(await fs.readFile(path.join(env.root, 'issue.zip')), zip);
+    const noProof = await invoke(log, '--source-map', 'entry.map');
+    assert.equal(noProof.value.data.data.evidenceSupplement.status, 'insufficient');
+    const conflict = log.replace('known-build', 'other-build');
+    await writeIdentity(conflict);
+    const wrong = await invoke(conflict, '--source-map', 'entry.map', '--symbol-identity', 'identity.json');
+    assert.equal(wrong.value.data.data.evidenceSupplement.status, 'rejected');
+    assert.equal(wrong.value.data.data.location.triggerSite, undefined);
+    for (const flags of [['--symbol-identity', 'identity.json'], ['--source-map', 'entry.map', '--kind', 'build'],
+      ['--source-map', 'entry.map', '--freeze-sample', 'sample.log']])
+      assert.equal((await invoke(log, ...flags)).value.code, 'CLI_ARGUMENT');
+    assert.equal(await fs.readFile(path.join(env.root, 'entry.map'), 'utf8'), map);
+  } finally { await env.close(); }
+});
+
+test('CLI binds device retest evidence without upgrading the fault verdict', async () => {
+  const env = await environment();
+  try {
+    const file = 'entry/src/main/ets/Index.ets';
+    await fs.mkdir(path.join(env.root, path.dirname(file)), { recursive: true });
+    for (const [relative, text] of [[file, 'export const value: number = 1;'],
+      ['entry/oh-package.json5', '{}'], ['entry/src/main/module.json5', '{}']])
+      await fs.writeFile(path.join(env.root, relative), text);
+    const log = 'Error name: TypeError\nError message: Cannot read property title of undefined\n' +
+      `Stacktrace:\n    at build (${file}:1:1)\n`;
+    const checks = await Promise.all(['original-trigger', 'normal', 'negative'].map(async role => {
+      const text = `test fixture: ${role}`, file = `${role}.txt`;
+      await fs.writeFile(path.join(env.root, file), text);
+      return { role, outcome: 'pass', path: file, sha256: contentHash(text) };
+    }));
+    const receipt = { schema: 'quallens.device-retest/1', faultSha256: contentHash(log), modeId: 'JS-UNDEFINED-READ',
+      candidateBuildId: 'sha256:' + 'a'.repeat(64), originalInputSha256: 'b'.repeat(64), replayInputSha256: 'b'.repeat(64),
+      window: { start: '2026-11-30T10:00:00Z', end: '2026-11-30T10:00:20Z' }, newFaults: 0, checks };
+    const apply = async (value, exit = 0) => {
+      await fs.writeFile(path.join(env.root, 'receipt.json'), JSON.stringify(value));
+      const result = await env.command(['analyze', '--input', '-', '--device-retest', 'receipt.json', '--format', 'json'], log);
+      assert.equal(result.code, exit);
+      return result.value.data.data;
+    };
+    const good = await apply(receipt);
+    assert.equal(good.deviceRetest.status, 'attached');
+    assert.equal(good.deviceRetest.outcome, 'reported-pass');
+    assert.equal(good.location.changeSite, undefined);
+    assert.equal(good.repairPlan.verificationStages.staticRescan, 'not-run');
+    assert.match(good.html, /记录通过，未独立验证/);
+    assert.match(good.html, /业务根因尚未复现确认/);
+    assert.equal((await apply({ ...receipt, newFaults: 1 })).deviceRetest.outcome, 'reported-failure');
+    assert.equal((await apply({ ...receipt, replayInputSha256: 'c'.repeat(64) }, 2)).deviceRetest.reason, 'identity-mismatch');
+    assert.equal((await apply({ ...receipt, checks: checks.slice(0, 2) }, 2)).deviceRetest.reason, 'incomplete');
+    await fs.appendFile(path.join(env.root, checks[0].path), ' tampered');
+    assert.equal((await apply(receipt, 2)).deviceRetest.reason, 'identity-mismatch');
+  } finally { await env.close(); }
+});
+
+test('CLI binds a static rescan receipt to the candidate file and current bytes', async () => {
+  const env = await environment();
+  try {
+    const file = 'entry/src/main/ets/Index.ets';
+    const before = 'export const value: number = 1;\nexport const other: number = 2;\n';
+    const after = 'export const value: number = 1;\nexport const other: number = 3;\n';
+    await fs.mkdir(path.join(env.root, path.dirname(file)), { recursive: true });
+    for (const [relative, text] of [[file, after], ['entry/oh-package.json5', '{}'], ['entry/src/main/module.json5', '{}']])
+      await fs.writeFile(path.join(env.root, relative), text);
+    const log = 'Error name: TypeError\nError message: value is not callable\n' +
+      `Stacktrace:\n    at build (${file}:1:1)\n`;
+    const receipt = verifyFix({ file, ruleId: 'FIXTURE-RULE', findingId: 'f1',
+      plan: { file, revision: 1, contentHash: contentHash(before), edits: [] },
+      beforeText: before, afterText: after,
+      beforeFindings: [{ id: 'f1', ruleId: 'FIXTURE-RULE', file, message: 'fixture' }],
+      afterRun: { findings: [], contentHash: contentHash(after) } });
+    const apply = async (value, exit = 0) => {
+      await fs.writeFile(path.join(env.root, 'receipt.json'), JSON.stringify(value));
+      const result = await env.command(['analyze', '--input', '-', '--static-rescan', 'receipt.json', '--format', 'json'], log);
+      assert.equal(result.code, exit);
+      return result.value.data.data;
+    };
+    const good = await apply(receipt);
+    assert.equal(good.repairPlan.verificationStages.staticRescan, 'attached');
+    assert.equal(good.staticRescan.ruleId, 'FIXTURE-RULE');
+    assert.equal(good.staticRescan.outcome, 'reported-cleared');
+    assert.match(good.html, /修复前 1 → 修复后 0/);
+    assert.equal(good.repairPlan.verificationStages.deviceRetest, 'not-run');
+    await fs.appendFile(path.join(env.root, file), '\n');
+    assert.equal((await apply(receipt, 2)).staticRescan.reason, 'stale');
+    assert.match((await apply(receipt, 2)).markdown, /回执未采用/);
   } finally { await env.close(); }
 });
 

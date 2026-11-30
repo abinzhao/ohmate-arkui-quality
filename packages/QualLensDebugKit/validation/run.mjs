@@ -49,7 +49,7 @@ try {
     process.exitCode = failures.length ? 1 : 0;
   } else {
     // The visual matrix launches a separate renderer for each device, theme and page.
-    const longRunning = entry === 'visual-golden.mjs' ||
+    const longRunning = entry === 'visual-golden.mjs' || (entry === 'bridge.mjs' && args.includes('--live-scan-endurance')) ||
       args.some(arg => ['--live-toolchain', '--live-build', '--live-install', '--live-deepseek', '--live-project'].includes(arg));
     const result = spawnSync(process.execPath, [output, ...args], { stdio: 'inherit', cwd,
       timeout: longRunning ? 600000 : 120000 });

@@ -7,7 +7,8 @@ import { randomUUID } from 'node:crypto';
 import { contentHash } from '../../contracts/src/index.ts';
 import { executeTask, discoverFiles, projectContext, withinRoot, redact, DOCS_MANIFEST_SCHEMA, exampleStruct, docs,
   renderDocsJson, renderDocsOutputs, previewNativeComponent, stageNativeComponent } from '../../core/src/index.ts';
-import { exampleCompilePlan, attributeExampleBuild } from '../../hvigor-plugin/src/examples.ts';
+import { exampleCompilePlan, attributeExampleBuild, verifyExamples } from '../../hvigor-plugin/src/examples.ts';
+import * as compiler from '../../hvigor-plugin/src/examples.ts';
 
 // Real docs extraction over this project's components/utils. Compilation itself runs only with --live-build.
 const projectAt = process.argv.indexOf('--project');
@@ -31,12 +32,24 @@ test('component docs match a deep explicit root with standard relative path nota
   assert.ok(Object.values(run.data.site).some(page => page.includes('deepPathFixture')));
 });
 
+test('Markdown keeps the same source version and return contract as the machine manifest', async () => {
+  const file = 'entry/src/main/ets/utils/VersionedContract.ets';
+  const text = '/** Returns the label.\n * @since 20\n */\nexport function label(count: number = 1): string { return String(count); }';
+  const run = await executeTask('docs', { projectRoot: project, locale: 'zh-CN',
+    files: [{ file, text, revision: '1', contentHash: contentHash(text) }] });
+  const [symbol] = JSON.parse(run.data.json).symbols;
+  assert.equal(symbol.version, '20');
+  assert.equal(symbol.returnType, 'string');
+  assert.ok(run.data.markdown.includes(`${symbol.file} · ${symbol.version}`));
+  assert.ok(run.data.markdown.includes(`返回: ${symbol.returnType}`));
+});
+
 // This repository permits only one HarmonyOS validation project. Register
 // temporary pages here, with a recovery journal, instead of invoking the
 // product's general-purpose isolated project-copy workflow.
-async function compileHere(run) {
+async function compileHere(run, symbolIds) {
   const context = await projectContext(project);
-  const groups = exampleCompilePlan(run);
+  const groups = exampleCompilePlan(run, symbolIds);
   const createdDirectories = [];
   async function ensureDirectory(relative) {
     if (path.isAbsolute(relative) || relative.split('/').some(part => !part || part === '.' || part === '..')) throw Error('EXAMPLE_DIRECTORY_PATH');
@@ -90,10 +103,10 @@ async function compileHere(run) {
       retain = true; throw result.error;
     }
     const log = (result.stdout ?? '') + (result.stderr ?? '');
-    attributeExampleBuild(groups.flatMap(g => g.examples), result.status, log);
+    const firstErrors = attributeExampleBuild(groups.flatMap(g => g.examples), result.status, log);
     run.environment.exampleCompilation = { product: 'default', buildMode: 'debug', contextHash: context.inputHash, exitCode: result.status };
     renderDocsOutputs(run);
-    return { exitCode: result.status, log };
+    return { exitCode: result.status, log, firstErrors };
   } finally {
     if (!retain) {
       for (const change of changes.reverse()) {
@@ -162,6 +175,32 @@ test('an interface with required methods cannot become a fabricated empty-object
   assert.ok(sample);
   assert.equal(sample.status, 'unsupported');
   assert.equal(sample.text, '');
+});
+test('examples do not construct private instances or infer array result types', async () => {
+  const text = 'export class Singleton {\n  private constructor() {}\n  close(): void {}\n  static count(): number { return 1; }\n}\n' +
+    'export function bind(subject: Singleton): void {}\n' +
+    'export async function asyncItems(): Promise<AnyType[]> { return []; }\n';
+  const file = 'entry/src/main/ets/utils/ExampleContracts.ets';
+  const run = await executeTask('docs', { projectRoot: project,
+    files: [{ file, text, revision: 'typed-examples', contentHash: contentHash(text) }] });
+  const example = name => run.data.examples.find(item => run.data.symbols.find(symbol => symbol.id === item.symbolId)?.name === name);
+  assert.equal(example('Singleton.close').status, 'unsupported');
+  assert.equal(example('bind').status, 'unsupported');
+  assert.match(example('Singleton.count').text, /Subject\.count\(\)/);
+  assert.match(example('asyncItems').text, /const result: Object = await Subject\(\)/);
+});
+test('a public instance example omits optional constructor dependencies and rejects missing required ones', async () => {
+  const text = 'export interface HostHook { execute(): void; }\n' +
+    'export class OptionalHook {\n  constructor(label: string, hook?: HostHook) {}\n  run(): void {}\n}\n' +
+    'export class RequiredHook {\n  constructor(hook: HostHook) {}\n  run(): void {}\n}\n';
+  const file = 'entry/src/main/ets/utils/ConstructorExamples.ets';
+  const run = await executeTask('docs', { projectRoot: project,
+    files: [{ file, text, revision: 'constructor-examples', contentHash: contentHash(text) }] });
+  const example = name => run.data.examples.find(item => run.data.symbols.find(symbol => symbol.id === item.symbolId)?.name === name);
+  assert.equal(example('OptionalHook.run').status, 'unverified');
+  assert.match(example('OptionalHook.run').text, /new Subject\('QualLens example'\)/);
+  assert.equal(example('RequiredHook.run').status, 'unsupported');
+  assert.match(example('RequiredHook.run').reason, /hook: HostHook 无安全示例值/);
 });
 test('a callback returning an array keeps its declared component default instead of receiving an empty array', async () => {
   const text = '@ComponentV2\nexport struct CallbackCase {\n' +
@@ -262,10 +301,18 @@ test('compile plan registers each example as a page; failures are attributed onl
   assert.equal(group.pages.length, group.examples.length);
   for (const [i, sample] of group.examples.entries())
     assert.equal(group.pages[i], `quallens_examples/${path.posix.basename(sample.file, '.ets')}`);
+  assert.deepEqual(exampleCompilePlan(run, [group.examples[1].symbolId])
+    .flatMap(selected => selected.examples.map(sample => sample.symbolId)), [group.examples[1].symbolId]);
+  assert.throws(() => exampleCompilePlan(run, ['missing-symbol']), /EXAMPLE_SYMBOL/);
+  const unsupported = run.data.examples.find(sample => sample.status === 'unsupported');
+  if (unsupported) assert.throws(() => exampleCompilePlan(run, [group.examples[1].symbolId, unsupported.symbolId]), /EXAMPLE_SYMBOL/);
   const [first, second] = group.examples.map(e => ({ ...e }));
-  attributeExampleBuild([first, second], 1, `ArkTS:ERROR File: /tmp/x/entry/src/main/ets/quallens_examples/${path.posix.basename(first.file)}:3:1`);
+  const errors = attributeExampleBuild([first, second], 1,
+    `ArkTS:WARN File: /tmp/x/entry/src/main/ets/quallens_examples/${path.posix.basename(second.file)}:3:1\n` +
+    `ArkTS:ERROR File: /tmp/x/entry/src/main/ets/quallens_examples/${path.posix.basename(first.file)}:3:1`);
   assert.equal(first.status, 'failed');
   assert.equal(second.status, 'unverified', 'an unnamed example cannot be declared failed or passed');
+  assert.deepEqual(errors, [{ symbolId: first.symbolId, file: first.file, line: 3, column: 1 }]);
   attributeExampleBuild([first, second], 0, '');
   assert.deepEqual([first.status, second.status, first.reason], ['passed', 'passed', undefined]);
   const bad = structuredClone(run);
@@ -282,6 +329,44 @@ test('saved preview examples in this project are byte-identical to the current g
     assert.ok(sample, `${name} has no current contract; remove or regenerate it`);
     assert.equal(contentHash(text), contentHash(sample.text), `${name} is stale`);
   }
+});
+
+test('stale docs inputs are rejected before starting an example compiler', async () => {
+  const run = await generate();
+  const [example] = run.data.examples.filter(e => e.status === 'unverified');
+  const options = { symbolIds: [example.symbolId], command: '/quallens-test-no-compiler' };
+  const staleProject = structuredClone(run);
+  staleProject.environment.contextHash = '0'.repeat(64);
+  await assert.rejects(verifyExamples(project, staleProject, options), /STALE: 工程配置/);
+  const staleParser = structuredClone(run);
+  staleParser.environment.parserVersion = 'old-parser';
+  await assert.rejects(verifyExamples(project, staleParser, options), /STALE: ArkTS 解析器/);
+  const staleSource = structuredClone(run);
+  staleSource.evidence[0].contentHash = '0'.repeat(64);
+  await assert.rejects(verifyExamples(project, staleSource, options), /STALE: 提取后源码/);
+  assert.equal(staleProject.environment.exampleCompilation, undefined);
+  assert.equal(staleParser.environment.exampleCompilation, undefined);
+  assert.equal(staleSource.environment.exampleCompilation, undefined);
+});
+
+test('example receipts require matching SDK and compiler metadata from the observed build', async () => {
+  assert.equal(typeof compiler.exampleCompilerSdk, 'function');
+  const metadata = { sdkInfo: 'false:26:26.0.0.105:Release', compileSdkVersion: 26, compatibleSdkVersion: 20,
+    etsLoaderVersion: '26.0.0.105', etsLoaderReleaseType: 'Release', sdkPath: '/ignored/local/path' };
+  const observed = compiler.exampleCompilerSdk(metadata);
+  assert.deepEqual(observed, { status: 'observed', compileApi: 26, compatibleApi: 20, version: '26.0.0.105',
+    releaseType: 'Release', loaderVersion: '26.0.0.105', loaderReleaseType: 'Release' });
+  assert.equal(compiler.exampleCompilerSdk({ ...metadata, compileSdkVersion: 25 }).status, 'unverified');
+  assert.equal(compiler.exampleCompilerSdk({ compileSdkVersion: 26 }).status, 'unverified');
+  assert.equal(compiler.exampleCompilerSdk({ ...metadata, sdkInfo: 'false:26:/untrusted/path:Release' }).status, 'unverified');
+  const run = await generate();
+  run.environment.exampleCompilation = { exitCode: 0, targetApi: 26, sdk: observed };
+  renderDocsOutputs(run);
+  assert.match(run.data.markdown, /实际编译 SDK 26\.0\.0\.105 \(API 26\)/);
+  assert.match(run.data.html, /实际编译 SDK 26\.0\.0\.105 \(API 26\)/);
+  run.environment.exampleCompilation = { exitCode: 0, targetApi: 26 };
+  renderDocsOutputs(run);
+  assert.match(run.data.markdown, /实际 SDK 未核验/);
 });
 
 if (process.argv.includes('--live-build')) test('real Hvigor build compiles every generated example in the unique validation project', async () => {
@@ -302,9 +387,12 @@ if (process.argv.includes('--live-build')) test('real Hvigor build compiles ever
   const broken = await generate();
   const target = broken.data.examples.find(e => e.status !== 'unsupported');
   target.text = target.text.replace('build() {', "private broken: number = 'not a number';\n  build() {");
-  const failed = await compileHere(broken);
+  const failed = await compileHere(broken, [target.symbolId]);
   assert.notEqual(failed.exitCode, 0);
   assert.equal(target.status, 'failed', 'the broken example is named by the compiler log');
+  assert.equal(failed.firstErrors[0]?.file, target.file);
+  assert.ok(broken.data.examples.every(e => e === target || e.status !== 'passed'),
+    'a selected-symbol build must not mark other examples as compiled');
   assert.equal(JSON.parse(broken.data.json).compilation.exitCode, failed.exitCode);
 });
 

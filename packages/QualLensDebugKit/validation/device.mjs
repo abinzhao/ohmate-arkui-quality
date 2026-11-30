@@ -168,7 +168,11 @@ function seedDemoRequest() {
   top();
   if (read().some(n => n.text === '启用调试' && visible(n))) tap('启用调试');
   tap('success', true);
-  locate('mock · 200', true);
+  // The request buttons sit below the header status. Search upward first, then
+  // wait for the asynchronous request rather than scrolling farther down.
+  top();
+  const completed = awaitNode('mock · 200');
+  assert.equal(completed.id, 'demo-status');
   record('prepared-local-mock-request');
   top();
 }

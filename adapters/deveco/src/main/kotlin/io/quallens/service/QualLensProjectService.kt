@@ -430,7 +430,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
         if (file == null) return failedTask("当前文件", "请先打开 ArkTS 文件")
         return scanFiles(listOf(file), false)
     }
-    fun scanProject(type: String = "scan", regenerateExamples: Boolean = false): QualityTask? {
+    fun scanProject(type: String = "scan"): QualityTask? {
         if (disposed) return null
         val task = QualityTask(if (type == "docs") "组件与工具文档" else "工程扫描", false, type)
         val inputEpoch = epoch.get()
@@ -440,10 +440,6 @@ class QualLensProjectService(private val project: Project) : Disposable {
         try { task.job = workers.submit {
             try {
                 if (!task.transition("running")) return@submit
-                if (regenerateExamples && type == "docs") {
-                    task.message = "清理旧示例"; notifyUi()
-                    ComponentPreviewFiles.removeManagedExamples(project)
-                }
                 task.message = "发现工程文件"; notifyUi()
                 val root = project.basePath ?: error("工程路径不可用")
                 val scope = if (type == "scan") resolveModuleScope() else null
@@ -507,7 +503,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
             if (!request.result.isDone) bridge.cancel(request.id)
         }
     }
-    fun generateDocs(regenerateExamples: Boolean = false) = scanProject("docs", regenerateExamples)
+    fun generateDocs() = scanProject("docs")
     fun nativeComponent(input: JsonObject, previewHash: String?): CompletableFuture<JsonObject> =
         bridge.request("runtime", input.deepCopy().apply {
             addProperty("operation", if (previewHash == null) "native-component.preview" else "native-component.stage")
@@ -936,7 +932,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
                         remove("model"); remove("provider"); remove("userContext")
                         val model = options.activeModel()
                         if (type == "agent") require(model != null) { "请选择已配置的模型；可在设置 > 模型中添加，草稿已保留" }
-                        val aiAllowed = type == "agent" || taskAi && !frozenInput.has("freezeSample") &&
+                        val aiAllowed = type == "agent" || taskAi && !frozenInput.has("freezeSample") && !frozenInput.has("freezeProof") && !frozenInput.has("nativeLog") &&
                             (type != "appgallery" || frozenInput.get("aiReview")?.asBoolean == true)
                         remove("aiReview")
                         if (aiAllowed && model != null) {

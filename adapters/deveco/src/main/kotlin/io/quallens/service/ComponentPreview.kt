@@ -12,12 +12,9 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VFileProperty
 import com.intellij.openapi.vfs.VirtualFile
 import io.quallens.bridge.Protocol
-import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
-import java.nio.file.SimpleFileVisitor
-import java.nio.file.attribute.BasicFileAttributes
 import java.util.Optional
 import javax.swing.SwingUtilities
 
@@ -131,9 +128,11 @@ object ComponentPreviewFiles {
                         "示例文件有未保存修改，请先保存或关闭：${prepared.plan.relative}"
                     }
                 }
-                if (prepared.existingMatches) { result = file; return@run }
-                // 受管示例随文档报告更新；内容不同时先删除旧文件，再创建同名新文件。
-                file.delete(this)
+                require(prepared.existingMatches) {
+                    "示例路径已有不同内容，已保留原文件：${prepared.plan.relative}。请移开该文件后重试，或复制当前示例。"
+                }
+                result = file
+                return@run
             }
             parts.dropLast(1).forEach { parent = parent.findChild(it) ?: parent.createChildDirectory(this, it) }
             result = parent.createChildData(this, parts.last()).also { it.setBinaryContent(prepared.plan.text.toByteArray()) }
@@ -141,56 +140,6 @@ object ComponentPreviewFiles {
         return result ?: error("PREVIEW_FILE")
     }
 
-    /** 重新生成文档前清理旧受管示例；同目录内其它文件保持不动。 */
-    fun removeManagedExamples(project: Project): Int {
-        check(!SwingUtilities.isEventDispatchThread())
-        val root = Path.of(project.basePath ?: error("PREVIEW_PROJECT")).toRealPath()
-        val excluded = setOf("build", "oh_modules", "node_modules", ".git", ".idea", ".quallens", ".preview", ".hvigor")
-        val directories = mutableListOf<Path>()
-        // Nested product and feature modules can place src/main/ets beyond depth 12.
-        Files.walkFileTree(root, object : SimpleFileVisitor<Path>() {
-            override fun preVisitDirectory(directory: Path, attributes: BasicFileAttributes): FileVisitResult {
-                if (Thread.currentThread().isInterrupted || project.isDisposed) return FileVisitResult.TERMINATE
-                val name = directory.fileName?.toString().orEmpty()
-                if (directory != root && name in excluded) return FileVisitResult.SKIP_SUBTREE
-                if (name == "quallens_examples" && directory.parent?.endsWith(Path.of("src", "main", "ets")) == true) {
-                    directories.add(directory)
-                    return FileVisitResult.SKIP_SUBTREE
-                }
-                return FileVisitResult.CONTINUE
-            }
-        })
-        if (Thread.currentThread().isInterrupted || project.isDisposed) return 0
-        val generated = mutableListOf<Path>()
-        directories.forEach { directory ->
-            Files.list(directory).use { files ->
-                files.filter { file ->
-                    Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(file) &&
-                        file.fileName.toString().matches(Regex("QualLens_[a-f0-9]{12}\\.ets"))
-                }.forEach(generated::add)
-            }
-        }
-        if (generated.isEmpty()) return 0
-        var removed = 0
-        ApplicationManager.getApplication().invokeAndWait {
-            WriteCommandAction.writeCommandAction(project).withName("QualLens 清理旧示例").run<RuntimeException> {
-                generated.forEach { path ->
-                    val file = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path)
-                    if (file == null) {
-                        if (Files.deleteIfExists(path)) removed += 1
-                    } else {
-                        val manager = FileDocumentManager.getInstance()
-                        manager.getCachedDocument(file)?.let {
-                            require(!manager.isDocumentUnsaved(it)) { "示例文件有未保存修改，请先保存或关闭：$path" }
-                        }
-                        file.delete(this)
-                        removed += 1
-                    }
-                }
-            }
-        }
-        return removed
-    }
 }
 
 /** Optional, public host API. No private fields or host JARs are shipped with QualLens. */

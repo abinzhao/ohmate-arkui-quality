@@ -196,7 +196,8 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
                        private val openPosition: (String, Int, Int) -> Unit = { _, _, _ -> },
                        private val symbolize: () -> Unit = {}, private val modelSettings: () -> Unit = {},
                        private val deviceLogs: () -> Unit = {}, private val openTool: (String) -> Unit = {},
-                       private val skillReview: () -> Unit = {}) :
+                       private val skillReview: () -> Unit = {}, private val freezeProof: () -> Unit = {},
+                       private val replaceOriginal: () -> Unit = {}) :
     WorkbenchPage("fault-result", "quallens.fault-result-scroll") {
     private var task: QualityTask? = null
 
@@ -289,7 +290,9 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
                     WorkbenchKit.text("尚未完成", "Not completed"), WorkbenchKit.text("需要目标设备", "Needs target device")))))
             add(WorkbenchKit.gap(9))
         }
-        val errorText = listOf(errorName, message.ifBlank { signal }).filter { it.isNotBlank() }.joinToString(" · ")
+        val errorText = listOf(errorName, message.ifBlank { signal },
+            facts?.get("code")?.asString?.takeIf { it.isNotBlank() }?.let { "code $it" }.orEmpty())
+            .filter { it.isNotBlank() }.joinToString(" · ")
         val errorFile = task?.crashInput?.get("importPath")?.asString?.let { java.io.File(it) }
         val errorBody = WorkbenchKit.vertical().apply {
             add(QualityText(errorText.ifBlank { WorkbenchKit.text("日志事实受限；请查看证据缺口。", "Log facts are limited; review the evidence gaps.") }, 11f, true).apply {
@@ -310,14 +313,46 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
                 candidates.forEachIndexed { index, item -> add(candidateCard(index, item)) }
             }
         }
-        val business = WorkbenchKit.text("业务根因待复现确认。模型复核草稿见完整报告。",
-            "Reproduce to confirm the business root cause. See the full report for any model draft.")
+        val business = WorkbenchKit.text("业务根因待复现确认。模型候选复核见完整报告。",
+            "Reproduce to confirm the business root cause. See the full report for model candidate review.")
         val body = WorkbenchKit.vertical().apply {
             add(head)
             add(locationCard(frames, location, sourceContext, symbols))
+            data?.getAsJsonObject("evidenceSupplement")?.let { receipt ->
+                val native = receipt.get("kind")?.asString == "native-fault-thread"
+                val status = receipt.get("status")?.asString
+                val (heading, message) = when {
+                    native -> WorkbenchKit.text("Native 故障线程补证", "Native fault thread evidence") to when {
+                        status == "accepted" -> WorkbenchKit.text("已采用同一事故的故障线程；业务根因仍需复现确认。",
+                            "The fault thread matches this incident. Reproduce to confirm the root cause.")
+                        status == "rejected" -> WorkbenchKit.text("未采用附件，请核对日志可读性、应用构建、进程、时间及线程标识。",
+                            "Attachment rejected. Check readability, app build, process, time and thread identity.")
+                        else -> WorkbenchKit.text("请选择同一事故的完整系统日志；其他线程不能补位。",
+                            "Choose the full system log for this incident. Other threads cannot substitute.")
+                    }
+                    status == "accepted" -> WorkbenchKit.text("源码映射补证", "Source map evidence") to WorkbenchKit.text(
+                        "映射提供了业务调用线索，业务根因仍需复现确认。",
+                        "The map supplies a call-site lead. Reproduce to confirm the root cause.")
+                    status == "missing" -> WorkbenchKit.text("源码映射补证", "Source map evidence") to WorkbenchKit.text(
+                        "请选择同一故障构建的 SourceMap 与身份清单。",
+                        "Choose the source map and identity manifest for the fault build.")
+                    else -> WorkbenchKit.text("源码映射补证", "Source map evidence") to WorkbenchKit.text(
+                        "映射未提供可核对的业务调用位置，请检查构建身份和附件。",
+                        "No verified call site from the map. Check build identity and attachments.")
+                }
+                add(WorkbenchKit.gap(6))
+                add(WorkbenchKit.label(heading, 10f, true, WorkbenchStyles.tertiary))
+                add(WorkbenchKit.description(message))
+                receipt.getAsJsonArray("inputs")?.mapNotNull { (it as? JsonObject)?.get("path")?.asString }
+                    ?.takeIf { it.isNotEmpty() }?.let { add(WorkbenchKit.description(it.joinToString(" · "))) }
+                if (status != "accepted") add(WorkbenchKit.smallGhost(
+                    if (native) WorkbenchKit.text("选择完整日志", "Choose full log")
+                    else WorkbenchKit.text("选择映射和构建清单", "Choose map and build manifest"),
+                    "git-branch", "quallens.fault-evidence-supplement", if (native) supplement else symbolize))
+            }
             if (repair != null) {
                 add(WorkbenchKit.gap(9))
-                add(repairCard(repair))
+                add(repairCard(repair, data?.getAsJsonObject("staticRescan")))
             }
             add(WorkbenchKit.gap(9))
             if (warning.isNotBlank()) add(WorkbenchKit.note("alert", warning, WorkbenchStyles.warning, "quallens.fault-import"))
@@ -405,13 +440,37 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
         fill(body)
     }
 
-    private fun repairCard(repair: JsonObject): JComponent {
+    private fun repairCard(repair: JsonObject, staticRescan: JsonObject?): JComponent {
         val options = repair.getAsJsonArray("options")?.mapNotNull { it as? JsonObject }.orEmpty()
         val title = if (options.isEmpty()) WorkbenchKit.text("暂不能给出修复方案", "Repair requires evidence")
             else WorkbenchKit.text("修复方案（需核对条件）", "Repair options (check conditions)")
         return WorkbenchKit.noteView("target", WorkbenchKit.vertical().apply {
             add(WorkbenchKit.label(title, 11f, true))
-            add(WorkbenchKit.description(WorkbenchKit.text("复验未执行", "Verification not run")))
+            val stages = repair.getAsJsonObject("verificationStages")
+            if (stages == null) {
+                add(WorkbenchKit.description(WorkbenchKit.text("旧报告未分别记录复验状态", "This older report does not track verification stages separately")))
+            } else {
+                val rescan = stages.get("staticRescan")?.asString
+                add(WorkbenchKit.description(when (rescan) {
+                    "attached" -> {
+                        val rule = staticRescan?.get("ruleId")?.asString.orEmpty()
+                        val before = staticRescan?.get("beforeRuleCount")?.asInt ?: 0
+                        val after = staticRescan?.get("afterRuleCount")?.asInt ?: 0
+                        WorkbenchKit.text(
+                            "静态规则复扫：已关联回执（规则 $rule；修复前 $before → 修复后 $after，未独立验证）。",
+                            "Static rule rescan: receipt attached (rule $rule; $before → $after; not independently verified).")
+                    }
+                    "rejected" -> WorkbenchKit.text("静态规则复扫：回执未采用。", "Static rule rescan: receipt rejected.")
+                    else -> WorkbenchKit.text("静态规则复扫：未执行。记录目标文件、规则、修复前后发现数和当前源码哈希。",
+                        "Static rule rescan: not run. Record the target file, rule, before/after findings and current source hash.")
+                }))
+                add(WorkbenchKit.description(when (stages.get("deviceRetest")?.asString) {
+                    "attached" -> WorkbenchKit.text("设备复测：已关联回执，未独立验证。", "Device retest: receipt attached, not independently verified.")
+                    "rejected" -> WorkbenchKit.text("设备复测：回执未采用。", "Device retest: receipt rejected.")
+                    else -> WorkbenchKit.text("设备复测：未执行。记录原触发输入、正常与错误边界、观察窗口及新增故障日志。",
+                        "Device retest: not run. Record the original trigger, normal and error cases, observation window and new fault logs.")
+                }))
+            }
             options.forEach { option ->
                 add(WorkbenchKit.gap(6))
                 for ((key, label) in listOf("when" to WorkbenchKit.text("条件", "Condition"),
@@ -598,6 +657,9 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
 
     private fun freezeSupplementSection(result: JsonObject): JComponent {
         val status = result.get("status")?.asString
+        val reason = result.get("reason")?.asString
+        val needsOriginal = status == "rejected" &&
+            reason in setOf("original-identity-conflict", "original-sample-limit", "original-sample-conflict")
         fun describe(key: String): String {
             val sample = result.getAsJsonObject(key)
             val comparison = when (sample?.get("comparison")?.asString) {
@@ -614,11 +676,23 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
             else WorkbenchKit.text("采样通过归属和时间核对；业务根因仍需验证。",
                 "The samples match the incident and time window. The root cause still needs verification.")
             "already-available" -> WorkbenchKit.text("原日志已有可比较的同期采样。", "The original log already has comparable samples.")
-            "rejected" -> when (result.get("reason")?.asString) {
+            "rejected" -> when (reason) {
+                "original-identity-conflict" -> WorkbenchKit.text("原日志包含冲突的事故身份。请重新导入单次事故的原始日志。",
+                    "The original log mixes incident identities. Import the original log for one incident.")
+                "original-sample-limit" -> WorkbenchKit.text("原日志采样解析达到上限。请重新导入含完整目标线程栈且未超限的单次事故日志。",
+                    "The original exceeded the parsing limit. Import a log for one incident with complete target-thread snapshots within the limit.")
+                "original-sample-conflict" -> WorkbenchKit.text("原日志在相同采样时刻记录了不同的目标线程栈。请重新导入没有采样冲突的原始日志。",
+                    "The original records different target-thread stacks at the same time. Import an original log without conflicting samples.")
                 "identity-missing", "identity-mismatch" -> WorkbenchKit.text("未采用附件：进程、构建、故障时间或线程身份缺失或不匹配。",
                     "Attachment not used: process, build, incident time or thread identity is missing or differs.")
                 "out-of-window" -> WorkbenchKit.text("未采用附件：缺少故障前后 30 秒内的采样时间。",
                     "Attachment not used: no sample is timed within 30 seconds of the incident.")
+                "proof-mismatch" -> WorkbenchKit.text("未采用构建凭据：凭据格式有误，或原件哈希、构建及事故身份无法核对。",
+                    "Build proof not used: invalid format or the original hash, build or incident could not be verified.")
+                "sample-limit" -> WorkbenchKit.text("附件采样解析达到上限。请另选同次事故内可完整读取的采样附件。",
+                    "The attachment exceeded the parsing limit. Choose another readable sample from the same incident.")
+                "sample-conflict" -> WorkbenchKit.text("附件中或附件与原日志之间的同期栈冲突。请另选同次事故的采样附件。",
+                    "Stacks at the same time disagree within the attachment or with the original. Choose another attachment from the same incident.")
                 else -> WorkbenchKit.text("未采用附件：没有可信的新增目标线程采样。请在完整报告查看原因。",
                     "Attachment not used: no new verified target-thread samples. See the full report for details.")
             }
@@ -630,9 +704,53 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
             add(WorkbenchKit.description(description))
             add(WorkbenchKit.description(WorkbenchKit.text("补证前：${describe("before")}　→　补证后：${describe("after")}",
                 "Before: ${describe("before")} → After: ${describe("after")}")))
-            if (status != "already-available") add(WorkbenchKit.horizontal(
-                WorkbenchKit.smallGhost(WorkbenchKit.text("选择采样日志", "Choose sample log"), "git-branch",
-                    "quallens.fault-freeze-sample", supplement)))
+            if (status == "accepted") {
+                result.getAsJsonObject("input")?.get("path")?.asString?.let { path ->
+                    add(WorkbenchKit.description(WorkbenchKit.text("采用的采样附件：$path", "Sample used: $path")))
+                    add(WorkbenchKit.description(WorkbenchKit.text("仅更新采样对比；未改变故障模式或根因结论。",
+                        "Only the sample comparison changed. The fault pattern and root cause conclusion did not change.")))
+                }
+            }
+            result.get("buildId")?.asString?.let { build ->
+                val origin = result.get("buildOrigin")?.asString
+                val label = when (origin) {
+                    "original-log" -> WorkbenchKit.text("原日志记录的构建标识", "Build ID recorded in log")
+                    "issue-package" -> WorkbenchKit.text("问题包记录的构建标识", "Build ID recorded in issue package")
+                    else -> WorkbenchKit.text("采集方构建标识", "Collector build ID")
+                }
+                add(WorkbenchKit.description("$label: $build"))
+                if (origin == null || origin == "capture-proof") result.getAsJsonObject("buildProof")?.get("path")?.asString?.let { path ->
+                    add(WorkbenchKit.description(WorkbenchKit.text("采集方构建凭据：$path", "Collector build proof: $path")))
+                }
+            }
+            fun addSampleReferences(key: String, label: String) {
+                val samples = result.getAsJsonArray(key) ?: return
+                val refs = samples.take(2).mapNotNull { item ->
+                    val sample = item as? JsonObject ?: return@mapNotNull null
+                    val at = sample.get("sourceAt")?.asString ?: sample.get("at")?.asString ?: return@mapNotNull null
+                    val line = sample.get("line")?.asInt ?: return@mapNotNull null
+                    "$at · L$line"
+                }
+                if (refs.isNotEmpty()) {
+                    add(WorkbenchKit.label(label, bold = true))
+                    refs.forEach { add(WorkbenchKit.description(it)) }
+                    if (samples.size() > refs.size) add(WorkbenchKit.description(
+                        WorkbenchKit.text("其余采样见完整报告。", "See the full report for more samples.")))
+                }
+            }
+            addSampleReferences("originalSamples", WorkbenchKit.text("原件采样", "Original log samples"))
+            if (status == "accepted") addSampleReferences("samples", WorkbenchKit.text("附件采样", "Attachment samples"))
+            val actions = buildList {
+                if (needsOriginal) add(WorkbenchKit.smallGhost(WorkbenchKit.text("重新导入原日志", "Import original log again"),
+                    "arrow-up", "quallens.fault-freeze-replace-original", replaceOriginal))
+                if (!needsOriginal && status != "already-available") add(WorkbenchKit.smallGhost(WorkbenchKit.text("选择采样日志", "Choose sample log"),
+                    "git-branch", "quallens.fault-freeze-sample", supplement))
+                if (!needsOriginal && !result.has("buildId") && result.getAsJsonObject("before")?.get("comparison")?.asString in setOf("stable", "changed"))
+                    add(WorkbenchKit.smallGhost(
+                    WorkbenchKit.text("选择构建凭据", "Choose build proof"), "git-branch",
+                    "quallens.fault-freeze-proof", freezeProof))
+            }
+            if (actions.isNotEmpty()) add(WorkbenchKit.horizontal(*actions.toTypedArray()))
         }
     }
 

@@ -131,13 +131,14 @@ export const PATTERNS: FaultPattern[] = [
     id: 'JS-BUSINESS-EXCEPTION', mechanism: 'uncaught-business-exception', family: 'js', classification: 'mechanism',
     name: '未捕获的业务异常', version: 'HarmonyOS; Error / BusinessError faultlog',
     acceptedErrorNames: ['Error', 'BusinessError'],
-    trigger: { errorName: 'BusinessError', message: '^BusinessError\\s+\\d+\\s*:\\s*\\S' },
+    trigger: { errorName: 'BusinessError' },
     required: ['errorName', 'message', 'code', 'frames'], exclusions: ['没有错误码', '消息与错误码冲突', '没有异常调用栈'],
     cause: '业务异常沿调用栈逸出；具体操作失败原因待结合调用接口、入参和运行状态核对',
     fix: '在实际抛出或异步拒绝边界处理异常，并依据相应 Kit 的错误码说明恢复；不以空 catch 吞掉失败',
     verify: '补充调用源码及原始错误码，复现同一失败条件，验证错误反馈与恢复路径',
     source: { ...JS_CASE_SOURCE, section: '未捕获异常 / BusinessError' },
-    positive: { family: 'js', errorName: 'Error', message: 'BusinessError 2501000: Operation failed.', code: '2501000',
+    // 真实 faultlog 把错误码写在独立的 Error code 字段；带内嵌前缀的日志另需与错误码一致。
+    positive: { family: 'js', errorName: 'Error', message: 'No such file or directory', code: '13900002',
       frames: [{ raw: 'at operation' }], timeline: [] },
     negative: { family: 'js', errorName: 'Error', message: 'BusinessError 2501000: Operation failed.', code: '201',
       frames: [{ raw: 'at operation' }], timeline: [] }
@@ -280,6 +281,13 @@ function specificity(pattern: FaultPattern): number {
     (fatalMessage && frame ? 4 : 0) + (nativeHint ? 2 : 0) + Object.keys(pattern.trigger).length;
 }
 
+function businessErrorEvidence(facts: CrashFacts): boolean {
+  if (!['Error', 'BusinessError'].includes(facts.errorName ?? '') || !facts.message ||
+    !/^\d{1,10}$/.test(facts.code ?? '')) return false;
+  const embedded = /^BusinessError\s+(\d+)\s*:/.exec(facts.message);
+  return embedded ? embedded[1] === facts.code : true;
+}
+
 export function matchPatterns(facts: CrashFacts) {
   return PATTERNS.filter(pattern => pattern.family === facts.family && facts.frames.length > 0 &&
     Object.entries(pattern.trigger).every(([key, value]) => {
@@ -290,7 +298,7 @@ export function matchPatterns(facts: CrashFacts) {
       return typeof actual === 'string' && (['message', 'fatalMessage', 'detectorMessage'].includes(key) ?
         new RegExp(value, 'i').test(actual) : actual === value);
     }) && pattern.required.every(key => key === 'frames' || !!facts[key as keyof CrashFacts]) &&
-    (pattern.id !== 'JS-BUSINESS-EXCEPTION' || /^BusinessError\s+(\d+)\s*:/.exec(facts.message ?? '')?.[1] === facts.code) &&
+    (pattern.id !== 'JS-BUSINESS-EXCEPTION' || businessErrorEvidence(facts)) &&
     (pattern.id !== 'NATIVE-NULL-ADDRESS' || /^0x[\da-f]+$/i.test(facts.faultAddress ?? '') && Number(facts.faultAddress) < 4096) &&
     (pattern.id !== 'NATIVE-VM-THREAD' || (() => {
       const threads = /thread:(\d+) currentThread:(\d+)/.exec(facts.fatalMessage ?? '');

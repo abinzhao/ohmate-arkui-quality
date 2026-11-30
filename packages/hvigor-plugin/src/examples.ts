@@ -2,11 +2,44 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { contentHash, type QualityRun } from '@quallens/contracts';
-import { type DocsData, type ArkExample, projectContext, withinRoot, renderDocsOutputs, integrationPlan } from '@quallens/core';
+import { type DocsData, type ArkExample, discoverParser, projectContext, withinRoot, renderDocsOutputs, integrationPlan } from '@quallens/core';
 import { applyIntegration } from './integration.js';
 import { spawnDeveco, stopProcessTree } from './process.js';
 
 export interface CompileGroup { modulePath: string; examples: ArkExample[]; pages: string[] }
+const unverifiedSdk = { status: 'unverified' as const };
+
+/** Only use compiler-observed fields; the requested API and parser identity are independent. */
+export function exampleCompilerSdk(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return unverifiedSdk;
+  const { sdkInfo, compileSdkVersion, compatibleSdkVersion, etsLoaderVersion, etsLoaderReleaseType } =
+    value as Record<string, unknown>;
+  const sdk = typeof sdkInfo === 'string' ?
+    /^(?:true|false):([1-9]\d{0,2}):(\d+(?:\.\d+){2,3}):([A-Za-z][A-Za-z0-9_-]{0,31})$/.exec(sdkInfo) : null;
+  if (!sdk || typeof compileSdkVersion !== 'number' || compileSdkVersion !== Number(sdk[1]) ||
+    typeof compatibleSdkVersion !== 'number' || !Number.isInteger(compatibleSdkVersion) ||
+    compatibleSdkVersion <= 0 || compatibleSdkVersion > compileSdkVersion ||
+    typeof etsLoaderVersion !== 'string' || !/^\d+(?:\.\d+){2,3}$/.test(etsLoaderVersion) ||
+    typeof etsLoaderReleaseType !== 'string' || !/^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(etsLoaderReleaseType)) return unverifiedSdk;
+  return { status: 'observed' as const, compileApi: compileSdkVersion, compatibleApi: compatibleSdkVersion,
+    version: sdk[2], releaseType: sdk[3], loaderVersion: etsLoaderVersion, loaderReleaseType: etsLoaderReleaseType };
+}
+
+async function readExampleCompilerSdk(root: string, buildMode: string) {
+  try {
+    // This cache directory is excluded from the project copy. The file can only
+    // belong to the isolated build above; never reuse a live project's cache.
+    const file = await withinRoot(root, '.hvigor/cache/project-config.json');
+    const stat = await fs.lstat(file);
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 1024 * 1024) return unverifiedSdk;
+    const metadata = JSON.parse(await fs.readFile(file, 'utf8')) as Record<string, unknown> | null;
+    if (!metadata || typeof metadata.projectTopDir !== 'string' ||
+      typeof metadata.buildMode !== 'string' || metadata.buildMode.toLowerCase() !== buildMode.toLowerCase() ||
+      await fs.realpath(metadata.projectTopDir) !== await fs.realpath(root)) return unverifiedSdk;
+    return exampleCompilerSdk(metadata);
+  } catch { return unverifiedSdk; }
+}
+
 /** Repository demo imports the shipped build plugin from its parent; preserve that dependency in isolation. */
 export async function copyExampleBuildDependency(root: string, scratch: string): Promise<void> {
   const script = path.join(scratch, 'hvigorfile.ts');
@@ -26,10 +59,15 @@ export async function copyExampleBuildDependency(root: string, scratch: string):
     text.slice(imported.index + imported[0].length));
 }
 /** 示例本身是 @Entry 页面；临时副本把每个示例登记为页面，确保全部参与真实编译。 */
-export function exampleCompilePlan(run: QualityRun): CompileGroup[] {
+export function exampleCompilePlan(run: QualityRun, symbolIds?: readonly string[]): CompileGroup[] {
   if (run.taskType !== 'docs') throw Error('TASK: 只支持文档示例');
   const data = run.data as DocsData, groups = new Map<string, ArkExample[]>();
-  for (const example of data.examples.filter(e => e.status !== 'unsupported')) {
+  const selection = symbolIds ? new Set(symbolIds) : undefined;
+  if (selection && (!selection.size || [...selection].some(id => !data.examples.some(e => e.symbolId === id))))
+    throw Error('EXAMPLE_SYMBOL: 请选择当前报告里的示例');
+  if (selection && data.examples.some(example => selection.has(example.symbolId) && example.status === 'unsupported'))
+    throw Error('EXAMPLE_SYMBOL: 选中的契约暂无可编译示例');
+  for (const example of data.examples.filter(e => e.status !== 'unsupported' && (!selection || selection.has(e.symbolId)))) {
     if (path.isAbsolute(example.file) || example.file.split(/[\\/]/).includes('..') ||
       !example.file.includes('/src/main/ets/quallens_examples/')) throw Error('PATH: 示例路径不在模块内');
     const modulePath = example.file.split('/src/main/ets/')[0];
@@ -41,23 +79,47 @@ export function exampleCompilePlan(run: QualityRun): CompileGroup[] {
   }));
 }
 /** 构建失败时只把日志点名的示例记为失败；未点名示例无法确认，保持未验证。 */
-export function attributeExampleBuild(examples: ArkExample[], exitCode: number, log: string): void {
+export function attributeExampleBuild(examples: ArkExample[], exitCode: number, log: string) {
+  const errorLines = log.replace(/\u001b\[[0-9;]*m/g, '').split(/\r?\n/)
+    .filter(line => /\b(?:ERROR|Error Message|error TS\d+)\b/.test(line)).map(line => line.replace(/\\/g, '/'));
+  const firstErrors: { symbolId: string; file: string; line: number; column: number }[] = [];
   for (const example of examples) {
     if (exitCode === 0) { example.status = 'passed'; delete example.reason; continue; }
-    const named = log.includes(path.posix.basename(example.file));
+    const named = errorLines.find(line => line.includes(`/${example.file}:`) || line.includes(` ${example.file}:`));
+    const location = named?.slice(named.indexOf(`${example.file}:`) + example.file.length).match(/^:(\d+):(\d+)\b/);
+    if (location && Number(location[1]) > 0 && Number(location[2]) > 0) firstErrors.push({
+      symbolId: example.symbolId, file: example.file, line: Number(location[1]), column: Number(location[2])
+    });
     example.status = named ? 'failed' : 'unverified';
     example.reason = named ? '真实 Hvigor 编译报告该示例错误，请查看构建日志' : '同批构建失败但日志未指向该示例；修复构建后重新验证';
   }
+  return firstErrors;
 }
 /** 只在临时副本编译；进程参数为数组，日志有界，取消/超时会终止拥有的构建子进程。 */
 export async function verifyExamples(root: string, run: QualityRun, options: {
-  product?: string; buildMode?: string; signal?: AbortSignal; command?: string; timeoutMs?: number;
+  product?: string; buildMode?: string; signal?: AbortSignal; command?: string; timeoutMs?: number; symbolIds?: readonly string[];
 } = {}) {
-  const context = await projectContext(root), groups = exampleCompilePlan(run);
+  const context = await projectContext(root), groups = exampleCompilePlan(run, options.symbolIds);
   if (context.status !== 'ready') throw Error('CONTEXT: 需要真实完整工程');
   if (!groups.length) throw Error('EXAMPLES: 没有声明支持的示例');
+  if (run.environment.contextHash && run.environment.contextHash !== context.inputHash)
+    throw Error('STALE: 工程配置已变化，请重新生成文档');
+  const parserVersion = discoverParser().sdkVersion;
+  if (run.environment.parserVersion && run.environment.parserVersion !== parserVersion)
+    throw Error('STALE: ArkTS 解析器已变化，请重新生成文档');
+  const sources = new Map(run.evidence.map(evidence => [evidence.source, evidence.contentHash]));
+  async function checkSources(directory: string) {
+    for (const [file, expected] of sources) {
+      options.signal?.throwIfAborted();
+      const current = await withinRoot(directory, file)
+        .then(source => fs.readFile(source, 'utf8')).then(contentHash, () => undefined);
+      if (current !== expected) throw Error('STALE: 提取后源码已变化，请重新生成文档');
+    }
+  }
+  await checkSources(root);
   const product = options.product ?? context.products[0]?.name;
-  if (!context.products.some(p => p.name === product)) throw Error('PRODUCT');
+  const selectedProduct = context.products.find(p => p.name === product);
+  if (!selectedProduct) throw Error('PRODUCT');
   const data = run.data as DocsData;
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-verify-'));
   const scratch = path.join(temp, 'project');
@@ -71,16 +133,14 @@ export async function verifyExamples(root: string, run: QualityRun, options: {
     if (await fs.stat(path.join(scratch, '.quallens/integration.json')).then(() => true, () => false))
       await applyIntegration(scratch, await integrationPlan(scratch, { product, action: 'remove' }));
     await copyExampleBuildDependency(root, scratch);
-    for (const evidence of run.evidence) {
-      const source = await withinRoot(scratch, evidence.source);
-      if (contentHash(await fs.readFile(source, 'utf8')) !== evidence.contentHash) throw Error('STALE: 提取后源码已变化');
-    }
+    await checkSources(scratch);
     const targets: string[] = [];
     for (const group of groups) {
       options.signal?.throwIfAborted();
       const module = context.modules.find(m => m.path === group.modulePath);
       const target = module?.targets.find(t => t.products.includes(product!));
-      if (!module || !target || module.type !== 'entry') throw Error(`MODULE: ${group.modulePath} 暂无 Entry 示例编译支持`);
+      if (!module || !target || !['entry', 'har'].includes(module.type))
+        throw Error(`MODULE: ${group.modulePath} 暂不支持编译示例`);
       targets.push(`${module.name}@${target.name}`);
       for (const example of group.examples) {
         const file = path.join(scratch, example.file);
@@ -91,6 +151,8 @@ export async function verifyExamples(root: string, run: QualityRun, options: {
         if (existing && (!existing.isFile() || existing.isSymbolicLink())) throw Error('PATH: 示例路径不是普通文件');
         await fs.writeFile(file, example.text);
       }
+      // HAR 直接编译源码，不使用 Entry 的页面注册表。
+      if (module.type === 'har') continue;
       const relativeProfile = `${group.modulePath}/src/main/resources/base/profile/main_pages.json`;
       const profile = await withinRoot(scratch, relativeProfile);
       const pages = JSON.parse(await fs.readFile(profile, 'utf8')) as { src: string[] };
@@ -100,7 +162,9 @@ export async function verifyExamples(root: string, run: QualityRun, options: {
     }
     exitCode = await new Promise<number>((resolve, reject) => {
       const child = spawnDeveco(options.command ?? 'devecocli', ['build', '--product', product!, '--modules', ...targets,
-        '--build-mode', options.buildMode ?? 'debug'], { cwd: scratch, env: process.env, stdio: ['ignore', 'pipe', 'pipe'],
+        '--build-mode', options.buildMode ?? 'debug'], { cwd: scratch,
+        env: { ...process.env, DEVECO_CLI_DISABLE_TELEMETRY: '1', DEVECO_CLI_DISABLE_UPDATE: 'all' },
+        stdio: ['ignore', 'pipe', 'pipe'],
         detached: process.platform !== 'win32', windowsHide: process.platform === 'win32' });
       let timedOut = false;
       function stop() {
@@ -124,10 +188,25 @@ export async function verifyExamples(root: string, run: QualityRun, options: {
       });
       if (options.signal?.aborted) stop();
     });
-    attributeExampleBuild(groups.flatMap(group => group.examples), exitCode, log);
+    // The isolated build can finish successfully after the live workspace changed.
+    // Do not attach its result to the now-stale document.
+    await checkSources(root);
+    const currentContext = await projectContext(root);
+    if (currentContext.status !== 'ready' || currentContext.inputHash !== context.inputHash)
+      throw Error('STALE: 工程配置已变化，请重新生成文档');
+    if (discoverParser().sdkVersion !== parserVersion)
+      throw Error('STALE: ArkTS 解析器已变化，请重新生成文档');
+    const sdk = await readExampleCompilerSdk(scratch, options.buildMode ?? 'debug');
+    options.signal?.throwIfAborted();
+    const tested = groups.flatMap(group => group.examples);
+    const firstErrors = attributeExampleBuild(tested, exitCode, log);
     if (exitCode !== 0) run.status = 'failed';
-    run.environment.exampleCompilation = { product, buildMode: options.buildMode ?? 'debug', contextHash: context.inputHash, exitCode };
+    const receipt = { product, buildMode: options.buildMode ?? 'debug', targetApi: selectedProduct.targetApi,
+      contextHash: context.inputHash, parserVersion, inputHash: run.inputHash, exitCode, targets, sdk,
+      examples: tested.map(example => ({ symbolId: example.symbolId, inputHash: example.inputHash, status: example.status })),
+      firstErrors };
+    run.environment.exampleCompilation = receipt;
     renderDocsOutputs(run);
-    return { exitCode, log, examples: data.examples, environment: { product, buildMode: options.buildMode ?? 'debug', contextHash: context.inputHash } };
+    return { exitCode, log, examples: data.examples, environment: receipt };
   } finally { await fs.rm(temp, { recursive: true, force: true }); }
 }

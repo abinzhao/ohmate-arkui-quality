@@ -26,6 +26,7 @@ export interface FaultRepairPlan {
   missing: string[];
   options: RepairOption[];
   verification: 'not-run';
+  verificationStages: { staticRescan: 'not-run' | 'attached' | 'rejected'; deviceRetest: 'not-run' | 'attached' | 'rejected' };
 }
 
 const moduleSourcePath = /^(.+?)\/src\/main\/(?:ets|js)\/.+\.(?:ets|ts)$/;
@@ -162,5 +163,6 @@ export function faultRepairPlan(facts: CrashFacts, location: FaultLocation,
         : best?.pattern.id === 'JS-OOM' ? ['补充同一事故的堆快照和内存变化；分配失败不能确认泄漏。']
           : ['当前证据不足以给出代码改动；补充实际调用和触发数据。'])];
   return { status: options.length ? 'conditional' : 'needs-evidence', location: location.triggerSite,
-    evidenceIds, missing, options, verification: 'not-run' };
+    evidenceIds, missing, options, verification: 'not-run',
+    verificationStages: { staticRescan: 'not-run', deviceRetest: 'not-run' } };
 }

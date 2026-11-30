@@ -36,6 +36,12 @@ document and example; see THIRD_PARTY_NOTICES.md for the current
 attribution and terms. Executable tools are packaged separately from
 this reference snapshot.
 
+The bundled UIAbility onCreate summary adapts the OpenHarmony docs
+contributors' API reference:
+https://github.com/openharmony/docs/blob/master/zh-cn/application-dev/reference/apis-ability-kit/js-apis-app-ability-uiAbility.md#oncreate
+The source is licensed under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/).
+
 Bundled heavy diagnostic tools:
 packages/toolchain/resources/heavy contains 27 hash-verified original files
 from https://gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills,

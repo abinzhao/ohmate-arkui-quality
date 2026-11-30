@@ -18,6 +18,7 @@ class DocsPanel(
     private val previewComponent: (JsonObject, String) -> Unit,
     private val previewSite: (JsonObject) -> Unit,
     private val copyExample: (String) -> Unit,
+    private val verifyExample: (JsonObject, String) -> Unit,
     private val onNavigate: () -> Unit = {}
 ) : WorkbenchPage("docs", "quallens.docs-scroll") {
     private val search = DocsSearchInput(WorkbenchKit.text("搜索名称、别名或参数", "Search names, aliases or parameters")).apply {
@@ -134,9 +135,17 @@ class DocsPanel(
         "quallens.docs-detail-copy", {
         selected?.let { exampleOf(it)?.get("text")?.asString?.takeIf(String::isNotBlank)?.let(copyExample) }
     }, 16)
+    private val compileNotice = WorkbenchNotice().apply { name = "quallens.docs-compile-receipt" }
+    private var jumpToCompileError: (() -> Unit)? = null
+    private val compileErrorLink = WorkbenchKit.link(WorkbenchKit.text("查看首个编译错误", "Open first compiler error"),
+        "quallens.docs-example-error") { jumpToCompileError?.invoke() }.apply { isVisible = false }
+    private val compileExample = WorkbenchKit.iconButton("refresh", WorkbenchKit.text("编译示例", "Compile example"),
+        "quallens.docs-example-compile", {
+        selected?.let { symbol -> run?.let { verifyExample(it, symbol.get("id").asString) } }
+    }, 16)
     private val detailActions = DocsActionRow().apply {
         isOpaque = false; name = "quallens.docs-detail-actions"
-        add(detailPreview); add(detailCopy)
+        add(detailPreview); add(detailCopy); add(compileExample)
     }
     private val detailHeader = WorkbenchKit.vertical(
         detailCrumb, WorkbenchKit.gap(4),
@@ -195,6 +204,8 @@ class DocsPanel(
         }
         detail.apply {
             add(detailHeader)
+            add(compileNotice)
+            add(compileErrorLink)
             add(WorkbenchKit.gap(8))
             add(detailReader)
             add(WorkbenchKit.gap(8))
@@ -330,6 +341,24 @@ class DocsPanel(
         revalidate(); repaint()
     }
 
+    fun compilationState(report: JsonObject, symbolId: String, title: String, message: String, tone: Color,
+                         openError: (() -> Unit)? = null) {
+        if (run !== report || !detailOpen || selected?.get("id")?.asString != symbolId) return
+        compileNotice.update(title, message, tone)
+        jumpToCompileError = openError
+        compileErrorLink.isVisible = openError != null
+        detail.revalidate(); detail.repaint()
+    }
+
+    fun refreshCompilationValidity(isCurrent: (JsonObject) -> Boolean) {
+        val report = run ?: return
+        val symbolId = selected?.get("id")?.asString ?: return
+        if (!detailOpen || !compileNotice.isVisible || !compileExample.isEnabled || isCurrent(report)) return
+        compileExample.isEnabled = false
+        compilationState(report, symbolId, WorkbenchKit.text("编译回执已过期", "Compilation result is stale"),
+            WorkbenchKit.text("请保存工程并重新生成文档。", "Save the project and generate the docs again."), WorkbenchStyles.warning)
+    }
+
     fun openDetail(symbol: JsonObject) {
         catalogPosition = scrollPane()?.viewport?.viewPosition ?: Point()
         selected = symbol; detailOpen = true; renderDetail(); renderDetailHeader(); showCard("detail")
@@ -357,6 +386,10 @@ class DocsPanel(
         detailReader.text = QualityPresentation.html(documentContractBody(symbol, reportData))
         detailReader.caretPosition = 0
         val text = example?.get("text")?.asString?.takeIf(String::isNotBlank)
+        compileNotice.update("", "", WorkbenchStyles.muted)
+        jumpToCompileError = null
+        compileErrorLink.isVisible = false
+        compileExample.isEnabled = text != null && status != "unsupported"
         updateDetailPreview()
         detailCopy.isEnabled = text != null
         updateDocumentActions()

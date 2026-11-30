@@ -19,11 +19,11 @@
 | `ui click` | 坐标、节点 ID 或 Selector 点击 | 优先使用 `--id` |
 | `ui screenshot` | 截图 | 已使用 `--path` |
 | `ui screenrecord` | 真机录屏 | `device.capture` 的 `record=true` 使用 `start/stop`；失败只记 missing |
-| `verify` | 自然语言 UI 验证 | 待定能力（用户 2026-11-12 决定暂不接入）；需要设备与视觉模型 |
+| `verify` | 自然语言 UI 验证 | 已提供 `quallens verify run`；需要设备与视觉模型，缺环境时报告不完整 |
 | `verify appanalyzer` | AppAnalyzer 本地体检 | 未接入；需要 CLT 安装源和初始化 |
 | `serve lsp` | ArkTS/C++ LSP，支持定义、引用、悬浮、诊断 | 未接入；长驻进程和协议适配成本较高 |
 | `design2arkts` / `d2a` | 设计到 ArkUI 页面工作流 | 未接入；与现有 `/design` 的边界需产品确认 |
-| `testing` | DevEco Testing 透传 | 待定能力（用户 2026-11-12 决定暂不接入）；依赖外部客户端 |
+| `testing` | DevEco Testing 透传 | 已提供 `quallens test service list/run`；需要单独安装 DevEco Testing，执行检测须 `--apply` 和真实终端审批 |
 | `signature` | 自动签名 | 未接入；属于签名/发布敏感操作 |
 
 ## 2. 已接入的代码定位能力
@@ -67,7 +67,9 @@
 ## 4. 安全边界
 
 - 只调用固定子命令，不拼接 Shell。
-- 不自动执行 `--fix`、`signature`、`testing` 或任意设备文件/数据库操作。
+- 不自动执行 `--fix`、`signature` 或任意设备文件/数据库操作；DevEco Testing 检测只在显式执行并获准后启动。
 - 录屏只在显式 `record=true` 且真机、能力探测通过时启动，结束失败只记为缺口。
 - 官方检查只读源码；不把 `No defects found` 写成“工程已验收”。
 - 命令版本通过 `--help` 能力探测；不按版本号推断参数存在。
+
+2026-11-30 本机探测（DevEco CLI `1.3.12`）：`check --help`、`log --help`、`ui --help` 均退出 `0` 并返回帮助；`testing --help` 退出 `1`，提示未找到 DevEco Testing 安装。该结果只核对了命令入口，未在本轮执行设备操作或检测服务。实际使用方式见 [CLI 指南](user/cli.md)。

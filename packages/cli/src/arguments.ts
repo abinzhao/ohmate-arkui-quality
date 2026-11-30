@@ -15,7 +15,7 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   'fix verify': { about: '复跑修复后源码，核对目标发现消失、无新增发现并绑定源码/计划 hash', values: 'file' },
   init: { about: '预览并应用质量接入；--apply 需真实 TTY 批准', values: 'action product kit-modules plan-hash', flags: 'apply' },
   ci: { about: '生成 CI 质量门禁结果；--baseline 让门禁只拦截新增发现，--gate high|high+medium 选择阻断级别', values: 'output report-format product baseline-file gate', flags: 'baseline archive' },
-  diagnose: { about: '统一诊断：静态、生命周期与依赖，可追加崩溃与深度分析', values: 'product changed input artifact artifact-input baseline output report-format', flags: 'compact' },
+  diagnose: { about: '统一诊断：静态、生命周期与依赖，可追加崩溃、Freeze 补证与深度分析', values: 'product changed input fault-log freeze-sample freeze-proof artifact artifact-input baseline output report-format', flags: 'compact' },
   'appgallery check': { about: '上架审核自查；默认不使用模型，completed不代表审核通过',
     values: 'metadata privacy-policy screenshots portfolio artifact output product device labels',
     flags: 'ai include-development-modules capture launch no-launch reinstall' },
@@ -49,7 +49,7 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   'report compare': { about: '比较归档扫描与上一份完整、同身份的扫描', min: 1, max: 1, arg: '运行ID' },
   'rules catalog': { about: '列出内置故障规则', values: 'offset limit' },
   'rules read': { about: '读取单条内置故障规则', values: 'hash', min: 1, max: 1, arg: '规则ID' },
-  analyze: { about: '分析崩溃日志、诊断文本或构建输出（--kind）', values: 'input kind freeze-sample', flags: 'no-model' },
+  analyze: { about: '分析崩溃日志、问题包、诊断文本或构建输出（--kind）', values: 'input kind freeze-sample freeze-proof native-log source-map symbol-identity name-cache device-retest static-rescan', flags: 'no-model' },
   probe: { about: '校验当前模型端点、凭据与能力声明' },
   agent: { about: '运行一次 Agent 任务；--events 输出 Bridge2.1 NDJSON', flags: 'events', values: 'prompt model thread image' },
   build: { about: '预览并审批构建', values: 'product mode', flags: 'apply' },
@@ -221,7 +221,9 @@ export function parseArguments(argv: string[]): Command {
     if (!match) argument('无效选项');
     const [, name, inline] = match!;
     if (Object.hasOwn(options, name)) argument(`重复选项 --${name}`);
-    if (knownFlags.has(name)) {
+    const command = words.slice(0, 2).join(' ');
+    const expectsValue = reportValues(command, definitions[command]?.values).split(' ').includes(name);
+    if (knownFlags.has(name) && !expectsValue) {
       if (inline !== undefined) argument(`--${name} 不接受值`);
       options[name] = true;
     } else {
@@ -241,9 +243,13 @@ export function parseArguments(argv: string[]): Command {
   }
   if (!name) argument('未知命令；使用 --help 查看入口');
   const definition = definitions[name] ?? {};
+  const valueOptions = reportValues(name, definition.values).split(' ');
   const allowed = new Set(['format', 'project', 'help', 'version',
-    ...(definition.flags ?? '').split(' '), ...reportValues(name, definition.values).split(' ')]);
-  for (const key of Object.keys(options)) if (!allowed.has(key)) argument(`不支持 --${key}`);
+    ...(definition.flags ?? '').split(' '), ...valueOptions]);
+  for (const key of Object.keys(options)) {
+    if (!allowed.has(key)) argument(`不支持 --${key}`);
+    if (valueOptions.includes(key) && options[key] === true) argument(`--${key} 缺少值`);
+  }
   if (options.format !== undefined && !['json', 'text'].includes(String(options.format))) argument('--format 仅支持 json/text');
   if (!options.help && (words.length < (definition.min ?? 0) || words.length > (definition.max ?? 0))) argument('位置参数数量不符');
   if (options.mode !== undefined && ['build', 'sync'].includes(name) && !['debug', 'release'].includes(String(options.mode)))

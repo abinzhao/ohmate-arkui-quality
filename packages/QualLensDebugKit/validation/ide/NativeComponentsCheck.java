@@ -427,7 +427,8 @@ public class NativeComponentsCheck {
                     "asset bundle can be archived as a portable ZIP");
             } finally { deleteTree(bundleRoot); }
             var docs = new DocsPanel(() -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE,
-                (run, id) -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE, text -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+                (run, id) -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE, text -> kotlin.Unit.INSTANCE,
+                (run, id) -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
             check("生成".equals(((JButton) named(docs, "quallens.docs-generate")).getToolTipText()) ||
                 "Generate".equals(((JButton) named(docs, "quallens.docs-generate")).getToolTipText()), "empty docs offer Generate");
             var catalogRun = com.google.gson.JsonParser.parseString("{\"taskType\":\"docs\",\"data\":{\"symbols\":[" +
@@ -948,6 +949,7 @@ public class NativeComponentsCheck {
                     (run, id) -> kotlin.Unit.INSTANCE,
                     run -> { sitePreviews.incrementAndGet(); return kotlin.Unit.INSTANCE; },
                     text -> kotlin.Unit.INSTANCE,
+                    (run, id) -> kotlin.Unit.INSTANCE,
                     () -> { navigations.incrementAndGet(); return kotlin.Unit.INSTANCE; });
                 check(!((JButton) named(documents, "quallens.docs-export")).isEnabled(),
                     "empty documents cannot export a missing report");
@@ -1011,6 +1013,19 @@ public class NativeComponentsCheck {
                 check("boundedValue".equals(documents.getDetailName()) && navigations.get() == 1,
                     "selecting a contract opens its detail and renames the host title");
                 check(((JButton) named(documents, "quallens.docs-detail-preview")).isEnabled(), "methods also offer native Previewer rendering");
+                var compilation = (WorkbenchNotice) named(documents, "quallens.docs-compile-receipt");
+                var errorLink = named(documents, "quallens.docs-example-error");
+                documents.compilationState(docsRun, "bbbbbbbbbbbbbbbbbbbbbbbb", "Compiler receipt", "Historical failure",
+                    Color.RED, () -> { throw new AssertionError("stale compiler location must not be invoked"); });
+                documents.refreshCompilationValidity(run -> run == docsRun);
+                check(compilation.getMessage().contains("Compiler receipt") && errorLink.isVisible(),
+                    "a current receipt retains its status and compiler link");
+                documents.refreshCompilationValidity(run -> false);
+                check((compilation.getMessage().contains("过期") || compilation.getMessage().contains("stale")) &&
+                    !compilation.getMessage().contains("Historical failure") && !errorLink.isVisible() &&
+                    !named(documents, "quallens.docs-example-compile").isEnabled(),
+                    "an invalidated open receipt no longer displays its old status or compiler link");
+                check("boundedValue".equals(documents.getDetailName()), "receipt invalidation keeps the selected contract");
                 check(((JButton) named(documents, "quallens.docs-site")).isEnabled(), "details keep the header static-site action");
                 var previousContent = frame.getContentPane();
                 frame.setContentPane(documents); frame.setSize(460, 860); frame.validate(); layout(documents);
@@ -1092,11 +1107,12 @@ public class NativeComponentsCheck {
                 var faultRunning = new RunProgressPanel("fault", () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
                 var faultResult = new FaultResultPanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
                     () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
-                    () -> kotlin.Unit.INSTANCE, index -> kotlin.Unit.INSTANCE, (file, line, column) -> kotlin.Unit.INSTANCE,
+                    () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, (file, line, column) -> kotlin.Unit.INSTANCE,
                     () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
-                    toolId -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+                    toolId -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
                 var docsCatalog = new DocsPanel(() -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE,
-                    (run, symbolId) -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE, text -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+                    (run, symbolId) -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE, text -> kotlin.Unit.INSTANCE,
+                    (run, symbolId) -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
                 var runtimePanel = new RuntimePanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
                 var historyPanel = new HistoryPanel(historyTask -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
                 java.nio.file.Path uiDir;
@@ -1163,6 +1179,24 @@ public class NativeComponentsCheck {
                     "\"actual\":\"TypeError\",\"evidence\":\"3 帧\",\"next\":\"补 SourceMap\"},\"association\":{\"status\":\"unavailable\",\"missing\":[\"会话\"]}}}").getAsJsonObject();
                 var crashTask = new QualityTask("crash", false, "crash", false);
                 crashTask.setStatus("incomplete"); crashTask.setResult(crashRun);
+                for (var reason : java.util.List.of("original-identity-conflict", "original-sample-limit",
+                    "original-sample-conflict", "sample-limit", "sample-conflict")) {
+                    var freezeRun = crashRun.deepCopy();
+                    var freezeData = freezeRun.getAsJsonObject("data");
+                    freezeData.getAsJsonObject("facts").addProperty("family", "freeze");
+                    var receipt = new com.google.gson.JsonObject();
+                    receipt.addProperty("status", "rejected");
+                    receipt.addProperty("reason", reason);
+                    freezeData.add("freezeSupplement", receipt);
+                    crashTask.setResult(freezeRun);
+                    faultResult.setReport(crashTask, new ReportView(freezeRun, java.util.List.of(), "", "", java.util.List.of()), "");
+                    boolean replace = reason.startsWith("original-");
+                    check((named(faultResult, "quallens.fault-freeze-replace-original") != null) == replace,
+                        "replace the Freeze original only for a problem with the original: " + reason);
+                    check((named(faultResult, "quallens.fault-freeze-sample") != null) != replace,
+                        "choose another attachment only for an attachment problem: " + reason);
+                }
+                crashTask.setResult(crashRun);
                 faultResult.setReport(crashTask, new ReportView(crashRun, java.util.List.of(), "", "", java.util.List.of()), "");
                 // 异步页面必须显示行内加载态，完成后隐藏；隐藏时不占布局高度。
                 home.update("QualLensDebugKit", "entry", "API 26", "starting", java.util.List.of(recentTask));
@@ -1193,6 +1227,7 @@ public class NativeComponentsCheck {
                     designResult, assetsForm, assetsResult,
                     home, checkForm, checkRunning, checkResult, checkDetail, faultForm, faultRunning, faultResult,
                     docsCatalog, runtimePanel, historyPanel, resultPanel);
+                var minimumReportWidth = new java.util.TreeMap<Integer, Integer>();
                 for (var page : layoutPages) {
                     frame.setContentPane(page);
                     var widths = page == preferences || page == resultPanel ? new int[]{260, 460, 920, 1440} : new int[]{260, 460, 920};
@@ -1201,7 +1236,12 @@ public class NativeComponentsCheck {
                         UIManager.put("Label.font", baseFont.deriveFont(baseFont.getSize2D() * scale));
                         SwingUtilities.updateComponentTreeUI(page);
                         int height = page == designResult && width < 920 ? (width == 260 ? 360 : 600) : 860;
-                        frame.setSize(width, height); frame.validate(); layout(page);
+                        frame.setSize(width, height);
+                        frame.validate();
+                        // The prepared report can be measured at the requested content size even
+                        // if the undisplayed window peer reports a previous size.
+                        if (page == resultPanel) page.setSize(width, height);
+                        layout(page);
                         verifyButtons(page);
                         if (page == checkForm && width == 920 && scale == 1f) {
                             var start = named(checkForm, "quallens.check-start");
@@ -1216,8 +1256,13 @@ public class NativeComponentsCheck {
                         }
                         if (page == resultPanel && width >= 920) {
                             var reportColumn = (JPanel) named(resultPanel, "quallens.result-column");
-                            check(reportColumn.getComponent(0).getWidth() >= width * .82,
-                                "result reading surface uses at least 82% of the wide pane");
+                            int readingWidth = reportColumn.getComponent(0).getWidth();
+                            check(readingWidth >= width * .82,
+                                "result reading surface uses at least 82% of the wide pane: requested=" + width +
+                                    ", pane=" + page.getWidth() +
+                                    ", available=" + reportColumn.getWidth() + ", reading=" + readingWidth +
+                                    ", scale=" + scale + ", dark=" + dark);
+                            minimumReportWidth.merge(width, readingWidth, Math::min);
                         }
                         if (page == checkResult && width == 920 && scale == 1f) {
                             var overview = (JPanel) named(checkResult, "quallens.run-strip");
@@ -1350,6 +1395,7 @@ public class NativeComponentsCheck {
                         }
                     }
                 }
+                System.out.println("Native report reading widths (pane -> minimum, both themes at 100/125/150%): " + minimumReportWidth);
             } finally { com.intellij.ui.scale.JBUIScale.setUserScaleFactor(1f); composer.dispose(); frame.dispose(); }
         });
         System.out.println("Native components: draft, steering, cancellation, IME event, scope menu, document detail return and 260/460/920 containment passed");

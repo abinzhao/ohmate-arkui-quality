@@ -46,9 +46,10 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     val faultResult = FaultResultPanel(controller::openHarHint, controller::crashSource, controller::exportReport,
         controller::supplementFault, ::back, controller::showFullReport, controller::retryFault, controller::associateCrashSource,
         controller::crashOpenPosition, controller::crashSymbols, controller::showModelSettings, controller::deviceLogs,
-        controller::openTool, controller::reviewFaultWithSkill)
+        controller::openTool, controller::reviewFaultWithSkill, controller::supplementFreezeProof,
+        { controller.openFaultForm(); controller.chooseFaultFile() })
     val docs = DocsPanel(controller::startDocs, controller::exportDocuments, controller::previewComponentFromReport,
-        controller::previewDocument, controller::copyText) { updateTitle(controller.state.selectedTask) }
+        controller::previewDocument, controller::copyText, controller::verifyDocumentExample) { updateTitle(controller.state.selectedTask) }
     val docsRunning = RunProgressPanel("docs", controller::stopCurrent, ::back)
     val runtime = RuntimePanel(controller::openHarHint, controller::buildProjectAction, controller::deviceLogs,
         controller::refreshRuntimeDevices, controller::updateBuildMode, controller::updateDebugKitRequest)

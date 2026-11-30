@@ -13,6 +13,38 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { gzipSync } from 'node:zlib';
+import { inspectReleaseEntries, validateReleaseEvidence } from '../../hvigor-plugin/src/release-guard.ts';
+
+test('validation Release rejects packaged fault and mock fixtures without banning consumer URLs', () => {
+  const artifact = (bundleName, payload) => [
+    { name: 'module.json', data: Buffer.from(JSON.stringify({ app: { bundleName, debug: false } })) },
+    { name: 'ets/modules.abc', data: Buffer.from(payload) }
+  ];
+  const demo = 'FaultLab DemoSession http://127.0.0.1:18765 https://example.com';
+  assert.ok(inspectReleaseEntries(artifact('io.quallens.quality.validation', demo)).length);
+  assert.deepEqual(inspectReleaseEntries(artifact('io.quallens.quality.validation', 'ReleaseIndex')), []);
+  assert.deepEqual(inspectReleaseEntries(artifact('example.consumer', demo)), []);
+});
+
+test('production packaging does not accept a static audit as device behavior evidence', () => {
+  const facts = { contentHash: 'a'.repeat(64), policyIdentity: 'b'.repeat(64), uncompressedBytes: 1024 };
+  const checks = ['no-entry', 'no-listener', 'no-preferences', 'no-collection', 'business-smoke'];
+  const measuredAt = '2026-11-30T00:00:00Z';
+  const behavior = { status: 'passed', checks, measuredAt, receiptFile: 'behavior.json', evidenceFiles: ['behavior.json'] };
+  const evidence = { schemaVersion: '1.0', contentHash: facts.contentHash, policyIdentity: facts.policyIdentity, behavior };
+  const staticAudit = { schemaVersion: 'quallens.release-behavior/1.0', method: 'static-artifact', deviceRun: false,
+    measuredAt, candidateContentHash: facts.contentHash, policyIdentity: facts.policyIdentity,
+    checks: Object.fromEntries(checks.map(key => [key, true])) };
+  assert.throws(() => validateReleaseEvidence(facts, evidence, staticAudit), /EVIDENCE_BEHAVIOR/);
+  assert.throws(() => validateReleaseEvidence(facts, evidence), /EVIDENCE_BEHAVIOR/);
+  const runtimeShape = { ...staticAudit, method: 'device-runtime', deviceRun: true };
+  assert.throws(() => validateReleaseEvidence(facts, evidence,
+    { ...runtimeShape, candidateContentHash: 'c'.repeat(64) }), /EVIDENCE_BEHAVIOR/);
+  assert.throws(() => validateReleaseEvidence(facts, evidence,
+    { ...runtimeShape, checks: { ...runtimeShape.checks, 'business-smoke': false } }), /EVIDENCE_BEHAVIOR/);
+  assert.deepEqual(validateReleaseEvidence(facts, evidence, runtimeShape), ['size']);
+  assert.deepEqual(validateReleaseEvidence(facts, { ...evidence, behavior: undefined }), ['behavior', 'size']);
+});
 
 // Author-created development regressions. Never part of the independent acceptance denominator.
 const finding = (start, end) => ({ ruleId: 'risk', file: 'case.ets', start, end });
@@ -77,6 +109,34 @@ test('Crash scores only explicit evidence-backed rule or completed model decisio
     { modelStatus: 'failed' }, { modelStatus: 'refused' }, { top1Source: 'model', modelStatus: 'invalid' }])
     assert.equal(evaluation.evaluateOutcomes([c], [{ ...answer, ...change }]).crash.top1Rate, 0);
   assert.equal(evaluation.evaluateOutcomes([c], [{ ...answer, top1Source: 'model', modelStatus: 'completed' }]).crash.top1Rate, 1);
+});
+test('Crash business truth stays separate from Top1 and keeps missing cases in the denominator', () => {
+  const source = { kind: 'frame', identity: 'src/Import.ets:23:4' };
+  const rootCause = { responsibility: 'Import.parsePayload', trigger: 'truncated response',
+    evidenceIds: ['fact:response', 'fact:frame'] };
+  const truth = { incidentHash: contentHash('incident'), source, rootCause, repairRequired: true };
+  const make = (id, businessTruth) => ({ id, task: 'crash', input: `${id}.log`, inputHash: contentHash(id),
+    expectedPattern: 'JS-JSON-PARSE', businessTruth });
+  const cases = [make('correct', truth), make('wrong', truth), make('missing', truth),
+    make('insufficient', { incidentHash: truth.incidentHash, rootCause: null, repairRequired: false })];
+  const observation = { incidentHash: truth.incidentHash, source, rootCause, suggestion: 'specific',
+    repair: { triggerHash: cases[0].inputHash, receiptHash: contentHash('receipt'),
+      originalPassed: true, normalPassed: true, negativePassed: true, observationPassed: true } };
+  const answer = (id, business) => ({ id, status: 'completed', pattern: 'JS-JSON-PARSE',
+    top1Source: 'rule', evidenceIds: ['fact:message'], modelStatus: 'not-configured', business });
+  const { crash } = evaluation.evaluateOutcomes(cases, [answer('correct', observation),
+    answer('wrong', { ...observation, incidentHash: contentHash('different-incident'),
+      rootCause: { ...rootCause, trigger: 'other input' }, repair: { ...observation.repair,
+        triggerHash: cases[1].inputHash, negativePassed: false } }),
+    { ...answer('insufficient', { suggestion: 'specific' }), status: 'incomplete' }]);
+  assert.equal(crash.top1Rate, .5);
+  assert.deepEqual(crash.business.acquisition, { total: 4, correct: 1, wrong: 1, correctRate: .25, wrongRate: .25 });
+  assert.equal(crash.business.sourceLocation.rate, 1 / 3);
+  assert.equal(crash.business.rootCause.rate, 1 / 3);
+  assert.equal(crash.business.repair.rate, 1 / 3);
+  assert.equal(crash.business.insufficientEvidence.wrongSuggestionRate, 1);
+  assert.notEqual(evaluation.truthHash(cases[0]), evaluation.truthHash(make('correct', {
+    ...truth, rootCause: { ...rootCause, trigger: 'changed' } })));
 });
 test('independent acceptance requires prior frozen truth, separate reviewer and clean provenance', () => {
   const cases = [scanCase()];
@@ -327,6 +387,13 @@ test('an exact article title survives the document shortlist and ranks before ge
   sources.push({ paths: ['official/json.md'], hash: contentHash(text), kind: 'official-reference', text });
   const index = new KnowledgeIndex({ schemaVersion: '1.0', sources });
   assert.equal(index.search('高性能JSON解析')[0].source, 'official/json.md');
+});
+test('knowledge matches SDK versions without mistaking protocol IDs and error numbers for APIs', () => {
+  const text = '# ArkWeb executeAIPageCommand\nAPI02 定义 JSON 命令协议。要求 API26.0.0，适用 HarmonyOS 6.1.0.125。错误说明提到 API 15500001。';
+  const index = new KnowledgeIndex({ schemaVersion: '1.0', sources: [{
+    paths: ['reference/arkweb.md'], hash: contentHash(text), kind: 'bundled-reference', text
+  }] });
+  assert.deepEqual(index.search('executeAIPageCommand')[0].versions, ['API26.0.0', 'HarmonyOS 6.1.0.125']);
 });
 test('performance recovers after sample failure; cross-window gaps and stale timestamps are handled', async () => {
   let now = 1000, fail = true;

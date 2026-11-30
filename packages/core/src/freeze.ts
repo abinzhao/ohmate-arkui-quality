@@ -1,4 +1,5 @@
 import { redact } from './crash.js';
+import { watchdogPair } from './freeze-watchdog.js';
 
 export interface FreezeLine { line: number; text: string }
 export interface FreezeStack {
@@ -26,13 +27,14 @@ export function parseFreeze(text: string): FreezeFacts | null {
   const event = events.exec(reason)?.[1] ?? events.exec(named)?.[1];
   if (!event) return null;
   const id = (value: string | undefined) => value && /^[1-9]\d{0,9}$/.test(value) ? Number(value) : undefined;
+  const pair = watchdogPair(lines);
   const pid = id(field('Pid')), reportedTid = id(field('Tid'));
   const targetKind = /BUSS?INESS_THREAD/.test(event) ? 'business' :
     /^(?:THREAD_BLOCK_6S|APP_INPUT_BLOCK|INPUT_BLOCK|LIFECYCLE_TIMEOUT)$/.test(event) ? 'main' : 'unspecified';
   const targetTid = reportedTid ?? (targetKind === 'main' ? pid : undefined);
   const facts: FreezeFacts = { event, pid, targetTid, targetKind,
     targetBasis: reportedTid ? 'reported-tid' : targetTid ? 'main-pid' : 'missing',
-    at: field('Fault time') ?? field('Timestamp'), stacks: [], observations: [], missing: [] };
+    at: pair?.at ?? field('Fault time') ?? field('Timestamp'), stacks: [], observations: [], missing: [] };
   let current: FreezeStack | undefined;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i], native = /^\s*Tid\s*:\s*(\d+)\s*,\s*Name\s*:\s*(.*)/i.exec(line);

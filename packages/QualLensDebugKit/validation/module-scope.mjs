@@ -148,7 +148,7 @@ test('project scan reads only selected module resources and does not report fixt
   assert.ok(!result.data.qualityInputs.missing.join('\n').includes('largefixture'));
 });
 
-test('Hvigor default quality gate is code-scan scoped and docs remain explicit', () => {
+test('Hvigor default quality gate is code-scan scoped and selected example checks are explicit', async () => {
   const tasks = [];
   quallensQuality({ required: false }).apply({
     getNodeDir: () => ({ filePath: projectRoot }),
@@ -157,4 +157,14 @@ test('Hvigor default quality gate is code-scan scoped and docs remain explicit',
   const quality = tasks.find(task => task.name === 'quallensQuality');
   assert.deepEqual(quality.dependencies, ['quallensScan']);
   assert.ok(tasks.some(task => task.name === 'quallensDocs'));
+  const selected = tasks.find(task => task.name === 'quallensVerifySelectedExamples');
+  assert.ok(selected);
+  const old = process.env.QUALLENS_EXAMPLE_SYMBOLS;
+  try {
+    process.env.QUALLENS_EXAMPLE_SYMBOLS = 'missing-id';
+    await assert.rejects(selected.run(), /EXAMPLE_SYMBOL/);
+  } finally {
+    if (old === undefined) delete process.env.QUALLENS_EXAMPLE_SYMBOLS;
+    else process.env.QUALLENS_EXAMPLE_SYMBOLS = old;
+  }
 });

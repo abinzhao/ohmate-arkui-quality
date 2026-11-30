@@ -329,14 +329,16 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
   const crashInputLimit = options.allowLargeCrashInputs ? 2 * 1024 * 1024 : 32000;
   add('crash.analyze', '解析用户或工具提供的崩溃日志；modelPolicy=none 时不读取任何模型凭据', {
     text: stringSchema(crashInputLimit), modelPolicy: { enum: ['none'] },
-    ...(options.allowLargeCrashInputs ? { freezeSample: stringSchema(4096) } : {})
+    ...(options.allowLargeCrashInputs ? { freezeSample: stringSchema(4096), freezeProof: stringSchema(4096) } : {})
   }, ['text'], async (args, signal) => {
     const freezeSample = options.allowLargeCrashInputs && typeof args.freezeSample === 'string' ? args.freezeSample : undefined;
-    const policy = options.modelPolicy === 'none' || args.modelPolicy === 'none' || freezeSample ? 'none' : undefined;
+    const freezeProof = options.allowLargeCrashInputs && typeof args.freezeProof === 'string' ? args.freezeProof : undefined;
+    const supplementary = { ...(freezeSample ? { freezeSample } : {}), ...(freezeProof ? { freezeProof } : {}) };
+    const policy = options.modelPolicy === 'none' || args.modelPolicy === 'none' || freezeSample || freezeProof ? 'none' : undefined;
     const transport = resolveCrashModel(policy);
     const result = finalizeTask(await crash({ projectRoot: input.projectRoot, text: ledger.diagnosticText(args.text, crashInputLimit), signal,
-      ...(transport ? { modelTransport: transport } : {}), ...(freezeSample ? { freezeSample } : {}) }, await loadKnowledge()),
-      { projectRoot: input.projectRoot, text: args.text, modelPolicy: policy ?? 'default', ...(freezeSample ? { freezeSample } : {}) });
+      ...(transport ? { modelTransport: transport } : {}), ...supplementary }, await loadKnowledge()),
+      { projectRoot: input.projectRoot, text: args.text, modelPolicy: policy ?? 'default', ...supplementary });
     const data = result.data;
     // 保留 facts/candidates 兼容字段，同时返回完整 QualityRun 与统一 report。
     return completeness(result, { ...result, facts: data.facts, candidates: data.candidates,
@@ -348,6 +350,7 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
     product: stringSchema(200),
     changedFiles: { type: 'array', maxItems: 5000, items: stringSchema(1024) },
     crashText: { type: 'string', minLength: 1, maxLength: 2097152 },
+    ...(options.allowLargeCrashInputs ? { freezeSample: stringSchema(4096), freezeProof: stringSchema(4096) } : {}),
     artifact: { type: 'object', additionalProperties: false, required: ['operation', 'input'],
       properties: { operation: { enum: ['heap', 'trace', 'freeze', 'fd'] }, input: stringSchema(4096), baseline: stringSchema(4096) } },
     limits: { type: 'object', additionalProperties: false,
@@ -360,6 +363,8 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
       product: typeof args.product === 'string' ? args.product : input.product,
       ...(Array.isArray(args.changedFiles) ? { changedFiles: args.changedFiles as string[] } : {}),
       ...(typeof args.crashText === 'string' ? { crashText: args.crashText } : {}),
+      ...(options.allowLargeCrashInputs && typeof args.freezeSample === 'string' ? { freezeSample: args.freezeSample } : {}),
+      ...(options.allowLargeCrashInputs && typeof args.freezeProof === 'string' ? { freezeProof: args.freezeProof } : {}),
       ...(args.artifact && typeof args.artifact === 'object' ?
         { artifact: args.artifact as { operation: 'heap' | 'trace' | 'freeze' | 'fd'; input: string; baseline?: string } } : {}),
       ...(args.limits && typeof args.limits === 'object' ? { limits: args.limits as { maxFindings?: number; maxEvidence?: number; maxEvidenceChars?: number } } : {}),

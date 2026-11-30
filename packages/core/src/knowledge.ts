@@ -3,7 +3,7 @@ import { readFileSync, lstatSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { contentHash } from '@quallens/contracts';
-import { apiTermsFromJson, diagnosticCodes, extractIssues, issueModule, parseKnowledgeJson, type KnowledgeIssue } from './knowledge-issues.js';
+import { apiTermsFromJson, diagnosticCodes, extractIssues, issueModule, parseKnowledgeJson, versionTokens, type KnowledgeIssue } from './knowledge-issues.js';
 import { buildKnowledgeSearch, validateKnowledgeSearch, unpackKnowledgeSearch, knowledgeTerms as terms,
   openColumnarSearch, validateColumnarSearch, RecordPostings, COLUMNAR_ENCODING,
   type ColumnarKnowledgeSearch, type KnowledgeSearchData, type PackedKnowledgeSearch, type PostingLookup } from './knowledge-search.js';
@@ -66,8 +66,12 @@ export class KnowledgeIndex {
         if (contentHash(text) !== source.hash) throw Error('KNOWLEDGE_HASH');
       }
       const openHarmony = source.url !== undefined &&
-        /^https:\/\/gitee\.com\/openharmony\/docs\/raw\/master\/zh-cn\/application-dev\/reference\/apis-[a-z0-9-]+\/errorcode-[a-z0-9-]+\.md$/.test(source.url);
-      if (source.url !== undefined && !openHarmony && !/^https:\/\/developer\.huawei\.com\/consumer\/cn\/doc\/[a-z0-9/_-]+$/.test(source.url))
+        (/^https:\/\/gitee\.com\/openharmony\/docs\/raw\/master\/zh-cn\/application-dev\/reference\/apis-[a-z0-9-]+\/errorcode-[a-z0-9-]+\.md$/.test(source.url) ||
+          source.url === 'https://raw.githubusercontent.com/openharmony/docs/master/zh-cn/application-dev/reference/apis-ability-kit/js-apis-app-ability-uiAbility.md');
+      const appGallery = source.kind === 'official-reference' &&
+        source.paths[0] === 'official/appgallery/app-info-20261109-screenshots.md' &&
+        source.url === 'https://developer.huawei.com/consumer/cn/forum/topic/0208214242209847008';
+      if (source.url !== undefined && !openHarmony && !appGallery && !/^https:\/\/developer\.huawei\.com\/consumer\/cn\/doc\/[a-z0-9/_-]+$/.test(source.url))
         throw Error('KNOWLEDGE_URL');
       if ((openHarmony || source.kind === 'openharmony-reference') &&
         (!openHarmony || source.kind !== 'openharmony-reference' ||
@@ -194,11 +198,19 @@ export class KnowledgeIndex {
   searchPage(query: string, offset = 0, limit = 5): { total: number; offset: number; limit: number; items: KnowledgeHit[] } {
     if (typeof query !== 'string' || query.length > 2000) throw Error('KNOWLEDGE_QUERY');
     if (!Number.isInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 200) throw Error('KNOWLEDGE_RANGE');
-    const words = terms(query).slice(0, 64);
-    const phrase = query.toLowerCase().replace(/\s+/g, '');
+    const scoped = /^(openharmony|harmonyos)(?:[ \t]*[:：][ \t]*|[ \t]+)(.+)$/i.exec(query.trim());
+    const platform = scoped?.[1].toLowerCase(), text = scoped?.[2] ?? query;
+    const words = terms(text).slice(0, 64);
+    const phrase = text.toLowerCase().replace(/\s+/g, '');
     const scores = new Map<number, number>(), { chunks } = this.searchData;
-    const exactCodes = diagnosticCodes(query).map(code => code.toLowerCase());
+    const exactCodes = diagnosticCodes(text).map(code => code.toLowerCase());
     const exact = exactCodes.length ? new Set(exactCodes.flatMap(code => this.posting(code))) : null;
+    const numericCodes = new Set(exactCodes.filter(code => /^-?\d+$/.test(code)));
+    // Scoped API lookups require the written identifiers, not just a match on
+    // one half of a name split by the normal relevance tokenizer.
+    const requiredTerms = platform ? [...new Set(text.toLowerCase().match(/[a-z_$][a-z0-9_.$-]*/g) ?? [])]
+      .filter(term => !numericCodes.size || !['code', 'error', 'errorcode', 'errcode', 'errno', 'businesserror'].includes(term))
+      .slice(0, 64).map(term => new Set(this.posting(term))) : [];
     let totalWeight = 0;
     for (const word of words) {
       const ids = this.posting(word);
@@ -206,12 +218,18 @@ export class KnowledgeIndex {
       totalWeight += weight;
       for (const id of ids) if (!exact || exact.has(id)) scores.set(id, (scores.get(id) ?? 0) + weight);
     }
-    const ranked = [...scores].map(([id, base]) => {
+    const ranked = [...scores].flatMap(([id, base]) => {
       const chunk = chunks[id], normalized = chunk.heading.toLowerCase().replace(/\s+/g, '');
+      const kind = this.documents[chunk.document].source.kind;
+      const openHarmony = kind === 'openharmony-reference';
+      if (platform && openHarmony !== (platform === 'openharmony') ||
+        requiredTerms.some(postings => !postings.has(id))) return [];
+      const headingCode = /^(?:(?:错误码|error(?:[ \t]+code)?|code)[ \t]*[:：]?[ \t]*)?(-?\d+)(?![\d.A-Za-z_])/i
+        .exec(chunk.heading.trim())?.[1];
+      const direct = headingCode !== undefined && numericCodes.has(headingCode);
       const boost = phrase.length < 3 ? 0 : normalized === phrase ? 4 : normalized.includes(phrase) ? 1 : 0;
-      return { id, score: (base + boost * totalWeight) *
-        (this.documents[chunk.document].source.kind === 'skill-guidance' ? 0.25 : 1) };
-    }).sort((a, b) => b.score - a.score || a.id - b.id);
+      return [{ id, direct, score: (base + boost * totalWeight) * (kind === 'skill-guidance' ? 0.25 : 1) }];
+    }).sort((a, b) => Number(b.direct) - Number(a.direct) || b.score - a.score || a.id - b.id);
     const items = ranked.slice(offset, offset + limit).map(({ id, score }) => {
       const chunk = chunks[id], source = this.documents[chunk.document].source;
       const full = this.lines(chunk.document).slice(chunk.start - 1, chunk.end).join('\n'), excerpt = full.slice(0, 6000);
@@ -220,7 +238,7 @@ export class KnowledgeIndex {
           source: source.paths[0], aliases: source.paths.slice(1),
           sourceHash: source.hash, kind: source.kind, heading: chunk.heading, startLine: chunk.start, endLine: chunk.end,
           excerpt, excerptTruncated: full.length > excerpt.length,
-          versions: [...new Set(excerpt.match(/(?:API\s*\d+(?:\.\d+)*|HarmonyOS\s*[\d.]+)/gi) ?? [])], score,
+          versions: versionTokens(excerpt), score,
           ...(source.url ? { url: source.url, acquiredAt: source.acquiredAt, versionScope: source.versionScope } : {}),
           ...(source.decodingIssues?.length ? { decodingIssues: source.decodingIssues,
             sourceWarning: '原文含非法 UTF-8；此处为替换解码正文，不能用作完整、可靠的错误原因。原始字节哈希见 decodingIssues。' } : {})

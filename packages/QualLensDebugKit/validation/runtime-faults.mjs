@@ -20,6 +20,9 @@ const casesAt = process.argv.indexOf('--cases');
 const selectedCases = casesAt >= 0 ? (process.argv[casesAt + 1] ?? '').split(',') : allowedCases;
 if (!selectedCases.length || selectedCases.some(id => !allowedCases.includes(id)) || new Set(selectedCases).size !== selectedCases.length)
   throw Error('RUNTIME_FAULTS_CASES');
+const freezeWatchdog = process.argv.includes('--freeze-watchdog');
+if (freezeWatchdog && (selectedCases.length !== 1 || selectedCases[0] !== 'freeze'))
+  throw Error('RUNTIME_FAULTS_WATCHDOG_REQUIRES_FREEZE_ONLY');
 const env = { ...process.env, DEVECO_CLI_DISABLE_TELEMETRY: '1', DEVECO_CLI_DISABLE_UPDATE: 'all' };
 const cliFile = devecoCli();
 const cli = args => execFileSync(process.execPath, [cliFile, ...args], { cwd: project, env, encoding: 'utf8', timeout: 60000, maxBuffer: 8 * 1024 * 1024 });
@@ -41,15 +44,23 @@ if (hapAt >= 0 && (!process.argv[hapAt + 1] || process.argv[hapAt + 1].startsWit
   throw Error('RUNTIME_FAULTS_HAP_REQUIRED');
 const hapFile = hapAt >= 0 ? path.resolve(process.argv[hapAt + 1]) :
   path.join(project, 'entry/build/default/outputs/default/entry-default-unsigned.hap');
-const hapHash = hash(fs.readFileSync(hapFile));
-const module = JSON.parse(readZipEntries(fs.readFileSync(hapFile)).find(entry => entry.name === 'module.json').data);
-if (module.app.bundleName !== bundle || module.app.versionName !== JSON.parse(fs.readFileSync(path.join(repo, 'package.json'))).version)
-  throw Error('RUNTIME_FAULTS_HAP_IDENTITY');
+const hapBytes = fs.readFileSync(hapFile);
+const hapHash = hash(hapBytes);
+const entries = readZipEntries(hapBytes);
+const module = JSON.parse(entries.find(entry => entry.name === 'module.json').data);
+if (module.app.bundleName !== bundle || module.app.debug !== true ||
+  module.app.versionName !== JSON.parse(fs.readFileSync(path.join(repo, 'package.json'))).version)
+  throw Error('RUNTIME_FAULTS_DEBUG_HAP_IDENTITY');
+const applicationIds = new Set(entries.filter(entry => entry.name.endsWith('.abc'))
+  .flatMap(entry => entry.data.toString('latin1').match(/ql-build-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g) ?? []));
+if (applicationIds.size !== 1) throw Error('RUNTIME_FAULTS_APPLICATION_BUILD_ID_REQUIRED');
+const [applicationBuildId] = applicationIds;
 const report = { schemaVersion: 'quallens.runtime-fault-capture/1', startedAt: new Date().toISOString(),
   productSource: productIdentity(repo), captureToolHash: hash(fs.readFileSync(import.meta.filename)), node: process.version, cli: cli(['--version']).trim(),
   device: { name: target.name, kind: 'emulator', apiVersion: hdc(['shell', 'param', 'get', 'const.ohos.apiversion']).trim() },
-  bundle, version: module.app.versionName, hapHash, independent: false,
+  bundle, version: module.app.versionName, hapHash, applicationBuildId, applicationBuildObserved: false, independent: false,
   provenance: 'developer-triggered-real-runtime-faults', selectedCases, cases: [], status: 'running',
+  ...(freezeWatchdog ? { freezeTrigger: 'delayed-main-thread-watchdog' } : {}),
   boundary: 'Actual system faultlogs from the unique demo. Trigger intent is developer truth; this is not external business fault evidence or independent Top1 accuracy.' };
 const save = () => fs.writeFileSync(path.join(output, 'capture.json'), JSON.stringify(report, null, 2) + '\n');
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -75,13 +86,18 @@ async function launch() {
   hdc(['shell', 'aa', 'force-stop', bundle]);
   hdc(['shell', 'aa', 'start', '-a', 'EntryAbility', '-b', bundle]);
   for (let i = 0; i < 12; i++) {
-    if (read().some(node => node.id === 'demo-root')) {
-      if (read().some(node => node.text === '启用调试')) tap('启用调试');
+    const nodes = read();
+    if (nodes.some(node => node.id === 'demo-root')) {
+      const actual = nodes.find(node => node.id?.startsWith('ql-build-'))?.id;
+      if (actual && actual !== applicationBuildId) throw Error('RUNTIME_FAULTS_INSTALLED_BUILD_MISMATCH');
+      if (!actual) { await pause(500); continue; }
+      report.applicationBuildObserved = true; save();
+      if (nodes.some(node => node.text === '启用调试')) tap('启用调试');
       await pause(1200); return;
     }
     await pause(500);
   }
-  throw Error('RUNTIME_FAULTS_DEMO_NOT_VISIBLE');
+  throw Error('RUNTIME_FAULTS_APPLICATION_BUILD_NOT_OBSERVED');
 }
 const directory = '/data/log/faultlog/faultlogger';
 function logs() {
@@ -96,7 +112,10 @@ try {
     const record = { id, expectedFamily, triggeredAt: new Date().toISOString(), logs: [], analysis: [], gaps: [] };
     report.cases.push(record); save();
     if (id === 'native') tap('触发 Native Crash');
-    else { tap('FaultLab'); tap('lab-section-crashes'); tap(id === 'freeze' ? 'lab-freeze-block' : 'lab-crash-' + id); }
+    else {
+      tap('FaultLab'); tap('lab-section-crashes');
+      tap(id === 'freeze' ? (freezeWatchdog ? 'lab-freeze-watchdog' : 'lab-freeze-block') : 'lab-crash-' + id);
+    }
     if (id !== 'freeze') tap('触发并退出');
     let captured = [];
     for (let i = 0; i < 16; i++) {

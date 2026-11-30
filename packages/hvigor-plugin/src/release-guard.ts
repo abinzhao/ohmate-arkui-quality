@@ -9,20 +9,27 @@ import type { KitBuildState, KitModuleState } from './kit-policy.js';
 
 const signatures = ['@quallens/debug-kit', 'QUALLENS_DEBUG_KIT_RUNTIME', 'QUALLENS_DEBUG_KIT_RESOURCE',
   'quallens-issue-package', 'quallens_debug_session', 'quallens_vconsole'];
+const demoSignatures = ['FaultLab', 'DemoSession', 'FaultLogReceiver', 'FaultCases',
+  'http://127.0.0.1:18765', 'http://127.0.0.1:18766', 'https://example.com'];
+const validationBundle = 'io.quallens.quality.validation';
 const hash = (data: Buffer | string) => createHash('sha256').update(data).digest('hex');
 const behaviorChecks = ['no-entry', 'no-listener', 'no-preferences', 'no-collection', 'business-smoke'];
 export interface ArtifactFacts { contentHash: string; uncompressedBytes: number; policyIdentity: string }
 export function inspectReleaseEntries(entries: { name: string; data: Buffer }[]): string[] {
   const errors: string[] = [];
   const module = entries.find(e => e.name === 'module.json');
-  if (!module || JSON.parse(module.data.toString('utf8')).app?.debug !== false) errors.push('产物debug字段不是false');
+  const app = module && JSON.parse(module.data.toString('utf8')).app;
+  if (app?.debug !== false) errors.push('产物debug字段不是false');
   if (!entries.some(e => e.name.endsWith('.abc'))) errors.push('缺少字节码');
-  for (const entry of entries)
+  for (const entry of entries) {
     if (/quallens[-_]runtime|quallens[-_]vconsole/i.test(entry.name) ||
       signatures.some(s => entry.data.includes(Buffer.from(s)))) errors.push(`Kit残留: ${entry.name}`);
+    if (app?.bundleName === validationBundle && demoSignatures.some(s => entry.data.includes(Buffer.from(s))))
+      errors.push(`验证工程故障或 Mock 夹具残留: ${entry.name}`);
+  }
   return errors;
 }
-export function validateReleaseEvidence(facts: ArtifactFacts, value: any): string[] {
+export function validateReleaseEvidence(facts: ArtifactFacts, value: any, behaviorReceipt?: any): string[] {
   if (!value) return ['behavior', 'size'];
   if (value.schemaVersion !== '1.0' || value.contentHash !== facts.contentHash || value.policyIdentity !== facts.policyIdentity)
     throw Error('EVIDENCE_IDENTITY: 必须绑定当次产物内容及策略');
@@ -31,7 +38,15 @@ export function validateReleaseEvidence(facts: ArtifactFacts, value: any): strin
   else if (value.behavior.status !== 'passed' || !Array.isArray(value.behavior.checks) ||
     behaviorChecks.some(check => !value.behavior.checks.includes(check)) ||
     !Array.isArray(value.behavior.evidenceFiles) || !value.behavior.evidenceFiles.length ||
-    !Number.isFinite(Date.parse(value.behavior.measuredAt))) throw Error('EVIDENCE_BEHAVIOR: 行为检查未完成');
+    !value.behavior.evidenceFiles.includes(value.behavior.receiptFile) ||
+    typeof value.behavior.receiptFile !== 'string' ||
+    !Number.isFinite(Date.parse(value.behavior.measuredAt)) ||
+    behaviorReceipt?.schemaVersion !== 'quallens.release-behavior/1.0' ||
+    behaviorReceipt.method !== 'device-runtime' || behaviorReceipt.deviceRun !== true ||
+    behaviorReceipt.candidateContentHash !== facts.contentHash || behaviorReceipt.policyIdentity !== facts.policyIdentity ||
+    behaviorReceipt.measuredAt !== value.behavior.measuredAt ||
+    behaviorChecks.some(check => behaviorReceipt.checks?.[check] !== true))
+    throw Error('EVIDENCE_BEHAVIOR: 需要与本次 Release 内容及策略一致的设备行为回执');
   if (!value.size) missing.push('size');
   else if (value.size.status !== 'passed' || !/^[a-f0-9]{64}$/.test(value.size.baselineContentHash) ||
     !Number.isSafeInteger(value.size.baselineBytes) || value.size.baselineBytes < 1 ||
@@ -141,12 +156,17 @@ export async function verifyRelease(root: string, state: KitBuildState, module: 
       throw error;
     });
     const evidence = evidenceText ? JSON.parse(evidenceText.toString('utf8')) : undefined;
-    report.missing = validateReleaseEvidence(facts, evidence);
+    let behaviorReceipt: unknown;
     if (evidence) {
       for (const name of [...(evidence.behavior?.evidenceFiles ?? []), ...(evidence.size?.evidenceFiles ?? [])]) {
         if (typeof name !== 'string' || !/^[a-f0-9]{64}$/.test(evidence.files?.[name])) throw Error('EVIDENCE_FILE: 缺少hash');
-        if (hash(await checkedFile(evidenceRoot, name, 16 * 1024 * 1024)) !== evidence.files[name]) throw Error('EVIDENCE_HASH');
+        const bytes = await checkedFile(evidenceRoot, name, 16 * 1024 * 1024);
+        if (hash(bytes) !== evidence.files[name]) throw Error('EVIDENCE_HASH');
+        if (name === evidence.behavior?.receiptFile) behaviorReceipt = JSON.parse(bytes.toString('utf8'));
       }
+    }
+    report.missing = validateReleaseEvidence(facts, evidence, behaviorReceipt);
+    if (evidence) {
       if (!report.missing.includes('behavior')) report.layers.behavior = 'passed';
       if (!report.missing.includes('size')) report.layers.size = 'passed';
     }

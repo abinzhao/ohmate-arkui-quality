@@ -22,6 +22,8 @@ export struct MockWorkbench {
           if (await this.model.confirm('清空模拟规则', '只删除面板创建的规则；宿主注册的规则保留。')) {
             this.model.runtime.network.clearPanelMockRules();
             this.model.mockRules = this.model.runtime.network.listMockRules();
+            const saved = await this.model.flushMockRuleChanges();
+            this.model.notify(saved ? '已清空面板规则，宿主规则保留' : '仅清空当前会话的面板规则');
           }
         });
       } }
@@ -139,8 +141,15 @@ export struct MockWorkbench {
       Column({ space: 10 }) {
         Text(this.model.mockRuleId ? '编辑模拟规则' : '新建模拟规则').fontSize(16)
           .fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_primary')).width('100%')
-        Text('规则只对进入 Debug Kit 的请求生效；URL 支持 * 通配。').fontSize(10)
+        Text('仅匹配已接入 Debug Kit 的请求。旧场景优先；规则竞争时按优先级、更新时间、ID 决定。').fontSize(11)
           .fontColor($r('sys.color.font_secondary')).width('100%')
+        if (this.model.runtime.network.adapterIds().length === 0) {
+          Text('尚未注册网络适配器。ArkWeb 请求仍需宿主转发。').fontSize(11)
+            .fontColor($r('sys.color.font_secondary')).width('100%')
+        }
+        if (this.model.error) {
+          Text(this.model.error).fontSize(12).fontColor($r('sys.color.warning')).width('100%')
+        }
         this.editorField('规则名称', this.model.mockRuleName, 'GET /api/items',
           (value: string) => { this.model.mockRuleName = value; }, 128)
         this.editorField('interfaceId（可选）', this.model.mockRuleInterface, 'api.items',
@@ -220,6 +229,10 @@ export struct MockWorkbench {
           .bindMenu(this.moreMenu())
       }.width('100%')
       this.legacySection()
+      if (this.model.runtime.network.mockRestoreNotice()) {
+        Text(this.model.runtime.network.mockRestoreNotice()).fontSize(12)
+          .fontColor($r('sys.color.warning')).width('100%')
+      }
       if (!this.model.mockRuleList().length) {
         Text('尚无面板规则；可从请求详情“创建 Mock”或点“新建”。').fontSize(11)
           .fontColor($r('sys.color.font_secondary')).width('100%').padding({ top: 16, bottom: 16 })

@@ -106,15 +106,41 @@ export async function buildKnowledge(root, out) {
       ...(decodingIssues ? { decodingIssues } : {}), body: gzipSync(text, { level: 9 }).toString('base64') });
     documents++;
   }
+  // Index the screenshot section of the existing, attributed review snapshot.
+  const appGallery = path.join(root, 'packages/core/resources/official/appgallery');
+  const galleryCatalog = JSON.parse(await fs.readFile(path.join(appGallery, 'sources.json'), 'utf8'));
+  const gallery = galleryCatalog.find(item => item.name === 'app-info');
+  if (gallery?.slug !== 'app-info-20261109' ||
+    gallery.url !== 'https://developer.huawei.com/consumer/cn/forum/topic/0208214242209847008' ||
+    !Number.isFinite(Date.parse(gallery.acquiredAt))) throw Error('KNOWLEDGE_APPGALLERY_SOURCE');
+  const galleryFile = path.join(appGallery, 'text', `${gallery.slug}.md`);
+  if (!(await fs.lstat(galleryFile)).isFile()) throw Error('KNOWLEDGE_OFFICIAL_FILE');
+  const article = await fs.readFile(galleryFile, 'utf8');
+  if (digest(article) !== gallery.textHash || article.includes('\uFFFD')) throw Error('KNOWLEDGE_OFFICIAL_HASH');
+  const section = /^TOP2：应用截图不符合规范[^\n]*\n[\s\S]*?(?=^TOP3：)/m.exec(article)?.[0].trimEnd();
+  if (!section) throw Error('KNOWLEDGE_APPGALLERY_SECTION');
+  const galleryText = `# AppGallery 截图：应用市场审核参考\n\n${section}\n`;
+  const galleryHash = digest(galleryText);
+  const galleryExposure = holdout.urls.includes(gallery.url) || heldOut(article, gallery.textHash) || heldOut(galleryText, galleryHash);
+  if (galleryExposure) exposed++;
+  bytes += Buffer.byteLength(galleryText);
+  sources.set(`official:${galleryHash}`, { paths: [`official/appgallery/${gallery.slug}-screenshots.md`], hash: galleryHash,
+    kind: 'official-reference', url: gallery.url, acquiredAt: gallery.acquiredAt, evaluationExposure: galleryExposure,
+    versionScope: '华为开发者论坛审核经验；摘录截图小节，当前提交要求以审核指南和 AGC 规格为准。',
+    text: galleryText });
+  documents++;
+
   // OpenHarmony captures are supplements, not version-verified HarmonyOS SDK documentation.
   const openHarmony = path.join(root, 'packages/core/resources/official/openharmony');
   const supplementCatalog = JSON.parse(await fs.readFile(path.join(openHarmony, 'sources.json'), 'utf8'));
   if (!Array.isArray(supplementCatalog)) throw Error('KNOWLEDGE_OFFICIAL_PATH');
   for (const item of supplementCatalog) {
-    if (!/^errorcode-[a-z0-9-]+$/.test(item.slug) || seen.has(item.slug) ||
-      !/^https:\/\/gitee\.com\/openharmony\/docs\/raw\/master\/zh-cn\/application-dev\/reference\/apis-[a-z0-9-]+\/errorcode-[a-z0-9-]+\.md$/.test(item.url) ||
-      item.url.split('/').at(-1) !== `${item.slug}.md`)
-      throw Error('KNOWLEDGE_OFFICIAL_PATH');
+    const errorReference = /^errorcode-[a-z0-9-]+$/.test(item.slug) &&
+      /^https:\/\/gitee\.com\/openharmony\/docs\/raw\/master\/zh-cn\/application-dev\/reference\/apis-[a-z0-9-]+\/errorcode-[a-z0-9-]+\.md$/.test(item.url) &&
+      item.url.split('/').at(-1) === `${item.slug}.md`;
+    const onCreateReference = item.slug === 'uiability-oncreate' &&
+      item.url === 'https://raw.githubusercontent.com/openharmony/docs/master/zh-cn/application-dev/reference/apis-ability-kit/js-apis-app-ability-uiAbility.md';
+    if (seen.has(item.slug) || (!errorReference && !onCreateReference)) throw Error('KNOWLEDGE_OFFICIAL_PATH');
     seen.add(item.slug);
     const file = path.join(openHarmony, `${item.slug}.json`);
     if (!(await fs.lstat(file)).isFile()) throw Error('KNOWLEDGE_OFFICIAL_FILE');

@@ -63,7 +63,7 @@
 - 构建成功不代表设备/UI/性能通过；未取得的 API20运行、Heap/Profiler 与完整功能证据保持未验证。
 - 不手工编辑锁文件、第三方原件或构建产物，不生成签名或修改用户消费工程，未经明确授权不安装/发布。
 - `node validation/run.mjs repair.mjs` 覆盖性能静态机会、Crash 直接机制/关联分离和 DeepSeek 传输边界；默认不调用真实远端模型。模型凭据不写入本工程。
-- `node validation/run.mjs quickfix.mjs` 覆盖safe-local预览、应用、重跑、撤销和过期拒绝；`api20.mjs`覆盖多种写法在API20/API26下的解析、扫描和矩阵一致性，不代表API20设备运行；`release-evidence.mjs`生成ReleaseGuard behavior/size证据，behavior为静态产物核对并记录`deviceRun=false`；`protocol-2.0.mjs`用真实`build/node/bridge.mjs`子进程验证2.1拒绝2.0。
+- `node validation/run.mjs quickfix.mjs` 覆盖safe-local预览、应用、重跑、撤销和过期拒绝；`api20.mjs`覆盖多种写法在API20/API26下的解析、扫描和矩阵一致性，不代表API20设备运行；`release-evidence.mjs` 生成静态包检查和体积证据，设备行为须单独提交与产物内容、策略及哈希绑定的实际运行回执；`protocol-2.0.mjs`用真实`build/node/bridge.mjs`子进程验证2.1拒绝2.0。
 - `validationHostStream`及`validation/host-stream.mjs --live-host`在隔离DevEco中通过真实Workbench/ConversationPanel/ApprovalPanel驱动合成Agent任务，验证流式阈值、result替换、流式期间审批和取消停止增量；证据标记`synthetic-agent-task-host-ui`，不替代真实模型或物理输入。
 - `node validation/run.mjs live-providers.mjs`执行真实提供方探测；DeepSeek读取环境变量或macOS钥匙串。至少一个`success`才退出0，无凭据项写明确`reason`并保持`skipped`，不保存提示词、回答、凭据或端点。
 - `node validation/run.mjs live-product.mjs --live-deepseek [--cli <最终CLI>] [--output <已存在目录>]`执行远端全链路：安全读取凭据、核对实际模型ID，并验证probe、Agent、Crash、AppGallery AI、design与assets。证据只含状态、计数和产物hash，不保存密钥、提示词或模型原文；该入口不进入默认`test:all`。
@@ -73,7 +73,7 @@
 - `governance.mjs`覆盖八项治理的AST、锁文件、真实SDK导出/重载、变更测试关联、JUnit/Hvigor解析、跨函数参数/返回值/别名与修改边界、动态资源事件身份/句柄复用、NAPI词法配对、Trace时钟、ZIP和证据身份；`--bundle`测试真实CLI并仅清理自产线程，`--live-project`读取本工程源码、已有entry HAP和Hvigor报告，并在entry/build内创建/清理JUnit及resources/2原件身份测试资料。构造事件、导入成功不替代实际测试执行、设备交互或功耗验收。
 - `node validation/run.mjs rules.mjs` 覆盖资源/生命周期静态规则、团队规则输入、IDE共享目录hash和逐规则计分；`--export <已存在目录>`输出同源故障库JSON/Markdown。`docs.mjs --live-build`临时登记所有安全示例页并实际编译，恢复原页面配置；日志点名的失败示例和其它未验证示例分别记录。
 - `panel.mjs`运行真实DebugPanelModel，替换设备服务与装饰器，验证模块返回、资源迟到结果与编辑隔离；不能代替ArkUI渲染。退出资源统一使读取世代失效；切换资源清空旧筛选/编辑，同一资源翻页刷新保留。
-- FaultLab按性能、组件对照、崩溃分区；ResourceLabExamples使用本地图片与有界动画，LifecycleLabControl配对释放订阅。LifecycleStaticExamples的activate默认false，故意错误的销毁时序只供静态/编译验证，不在正常应用或默认Preview中运行。示例与验证入口对应关系见validation/coverage.json的debugKit。崩溃分区的`lab-freeze-block`会阻塞主线程7秒以生成真实`THREAD_BLOCK_6S`日志，仅用于设备Freeze证据，栈中`blockMainThread`是该夹具自身，不能据此推断业务死锁。
+- FaultLab按性能、组件对照、崩溃分区；ResourceLabExamples使用本地图片与有界动画，LifecycleLabControl配对释放订阅。LifecycleStaticExamples的activate默认false，故意错误的销毁时序只供静态/编译验证，不在正常应用或默认Preview中运行。示例与验证入口对应关系见validation/coverage.json的debugKit。`lab-freeze-block` 在点击处理内阻塞主线程 7 秒；`lab-freeze-watchdog` 在点击返回后再阻塞 11 秒，`runtime-faults.mjs --live-device --cases freeze --freeze-watchdog` 可选后者。两者只用于调试 Demo 取证；API20 实际观察到前者为 `APP_INPUT_BLOCK`、后者为带 3 秒和 6 秒采样的 `THREAD_BLOCK_6S`。栈中 `blockMainThread` 是夹具自身，不能据此推断业务死锁。
 - 仓库根执行`node packages/QualLensDebugKit/validation/device.mjs --live-device --output <已存在目录>`，在已启动的消费HAP上记录模拟器UI关键路径；连接多个设备时须用`--device <serial>`选定一个目标。若 DevEco CLI 的布局命令不稳定，可用`--native-layout`通过同一设备的 HDC `uitest` 读取布局和截图；证据记录 API 级别和布局来源。`docs.mjs --live-build --export <已存在目录>`输出同一次实际编译验证的HTML/Markdown/JSON。
 - `device.mjs --live-device --output <已存在目录> --associations` 只走查前台消费 HAP 中预先留存的同 Trace 请求与日志；`--prepare-associations` 可显式从 Demo 生成本地 Mock 样本。上一会话验证先用 `--prepare-crash` 确认 Demo 的预期 JS 崩溃、记录设备时间窗并验证进程退出；重启同一 HAP 后用同一输出目录和 `--crash-trail-only` 比对时间窗内的系统 Crash 与落盘事件。`--owned-v2` 单独验证自有 V2 记录的编辑确认和脱敏备份入口。脚本不安装应用；不同 API 与大字号独立取证。
 - `--operations` 与 `--responsive` 需要 `fixture-server.mjs --serve` 和选定设备的 `tcp:18765` 回环映射。Web 验证用夹具特有的 DOM 节点、公开值与遮罩值断言区分真实页面和 ArkWeb 错误页。`--native-layout` 的设备发现、读树和截图统一使用 HDC；取证中断可重试一次，不自动重放点击。

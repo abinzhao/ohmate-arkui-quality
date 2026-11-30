@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CORE_VERSION, type QualityRun, type ToolResult } from '@quallens/contracts';
 import { ConfigStore, probeModel, redactSecretsValue, registerConfigOperation, validateConfig } from '@quallens/agent-runtime';
-import { applyBaseline, archiveScan, buildBaseline, compareArchivedScan, listArchivedReports, projectContext, readArchivedReport,
+import { AnalysisInputs, applyBaseline, archiveScan, buildBaseline, compareArchivedScan, crash, finalizeTask, listArchivedReports, projectContext, readArchivedReport,
   readBaseline, testGuidance, writeBaseline, type QualityGatePolicy } from '@quallens/core';
 import { parseArguments, commands, commandGroups, commonCommands, commandOptions, commandAbout, commandUsage, required, integer, duration, type Command } from './arguments.js';
 import { CliHost, type CliResources } from './host.js';
@@ -44,7 +44,7 @@ const globalHelp = () => ({
   version: CORE_VERSION, commands, commandGroups, common: commonCommands, about: commandAbout, commandOptions,
   usage: 'quallens <command> [--project <root>] [--format json|text]',
   approval: '副作用需TTY审阅。安装/配置默认只预览，--apply开启TTY确认；不支持--yes。',
-  input: 'analyze --input <file|->；logs必须提供--device与--bundle；agent --events支持stdin JSON steer/cancel；docs --source deveco 不支持 --offset/--limit/--hash。',
+  input: 'analyze --input <文本文件|问题包.zip|->；logs必须提供--device与--bundle；agent --events支持stdin JSON steer/cancel；docs --source deveco 不支持 --offset/--limit/--hash。',
   runtime: 'runtime install <已解包目录> --release <精确版本> --manifest-hash <manifest.json的SHA256> [--home <安装基目录>] [--apply]；默认~/.quallens/runtime。check核验，use <hash>回退，remove解除活动版本，recover恢复未完成事务。',
   formats: '普通JSON为schemaVersion1.0；agent --events为Bridge2.1 NDJSON。'
 });
@@ -252,7 +252,18 @@ async function deterministic(command: Command, host: CliHost, io: CliIO, termina
     const args: Record<string, unknown> = {};
     if (o.product !== undefined) args.product = o.product;
     if (o.changed !== undefined) args.changedFiles = String(o.changed).split(',').map(value => value.trim()).filter(Boolean);
-    if (o.input !== undefined) args.crashText = await readInput(String(o.input), io, 2 * 1024 * 1024);
+    const file = o['fault-log'];
+    if (file !== undefined && o.input !== undefined) throw Error('CLI_ARGUMENT: --input 与 --fault-log 只能选一个');
+    for (const [flag, field] of [['freeze-sample', 'freezeSample'], ['freeze-proof', 'freezeProof']]) {
+      if (o[flag] === undefined) continue;
+      if (file === undefined && o.input === undefined) throw Error(`CLI_ARGUMENT: --${flag} 需要故障原件`);
+      args[field] = required(command, flag);
+    }
+    if (file !== undefined) {
+      const inputs = new AnalysisInputs(host.root, io.signal);
+      args.crashText = await inputs.text(required(command, 'fault-log'), 2 * 1024 * 1024);
+      await inputs.verify();
+    } else if (o.input !== undefined) args.crashText = await readInput(String(o.input), io, 2 * 1024 * 1024);
     if (o.artifact !== undefined) {
       const operation = String(o.artifact);
       if (!['heap', 'trace', 'freeze', 'fd'].includes(operation)) throw Error('CLI_ARGUMENT: --artifact 仅支持 heap/trace/freeze/fd');
@@ -265,12 +276,45 @@ async function deterministic(command: Command, host: CliHost, io: CliIO, termina
   }
   if (command.name === 'analyze') {
     const freezeSample = typeof o['freeze-sample'] === 'string' ? o['freeze-sample'] : undefined;
-    if (freezeSample && (o.kind === 'diagnostics' || o.kind === 'build'))
-      throw Error('CLI_ARGUMENT: --freeze-sample 仅用于 Freeze 故障日志');
-    const text = await readInput(required(command, 'input'), io,
-      o.kind === 'diagnostics' || o.kind === 'build' ? 32000 : 2 * 1024 * 1024);
+    const freezeProof = typeof o['freeze-proof'] === 'string' ? o['freeze-proof'] : undefined;
+    if (freezeProof !== undefined && !freezeProof.trim()) throw Error('CLI_ARGUMENT: --freeze-proof 需要有效路径');
+    const freezeEvidence = freezeSample || freezeProof;
+    if (freezeEvidence && (o.kind === 'diagnostics' || o.kind === 'build'))
+      throw Error('CLI_ARGUMENT: --freeze-sample/--freeze-proof 仅用于 Freeze 故障日志');
+    const input = required(command, 'input');
+    const textOnly = o.kind === 'diagnostics' || o.kind === 'build';
+    const nativeLog = typeof o['native-log'] === 'string' ? o['native-log'] : undefined;
+    const map = typeof o['source-map'] === 'string' ? o['source-map'] : undefined;
+    const identity = typeof o['symbol-identity'] === 'string' ? o['symbol-identity'] : undefined;
+    const nameCache = typeof o['name-cache'] === 'string' ? o['name-cache'] : undefined;
+    const deviceRetest = typeof o['device-retest'] === 'string' ? o['device-retest'] : undefined;
+    if (deviceRetest !== undefined && (!deviceRetest.trim() || textOnly || freezeEvidence || nativeLog))
+      throw Error('CLI_ARGUMENT: --device-retest 需要有效路径，仅用于 ArkTS 故障设备复测');
+    const staticRescan = typeof o['static-rescan'] === 'string' ? o['static-rescan'] : undefined;
+    if (staticRescan !== undefined && (!staticRescan.trim() || textOnly || freezeEvidence || nativeLog))
+      throw Error('CLI_ARGUMENT: --static-rescan 需要有效路径，仅用于 ArkTS 故障静态复扫');
+    if ((identity !== undefined || nameCache !== undefined) && !map?.trim())
+      throw Error('CLI_ARGUMENT: --symbol-identity/--name-cache 需要同时提供 --source-map');
+    if (map !== undefined && (!map.trim() || textOnly || freezeEvidence))
+      throw Error('CLI_ARGUMENT: --source-map 需要有效路径，仅用于崩溃符号补证');
+    if (nativeLog !== undefined && (textOnly || freezeEvidence))
+      throw Error('CLI_ARGUMENT: --native-log 仅用于 Native 故障补证');
+    const archive = !textOnly && input.endsWith('.zip');
+    if (archive || nativeLog !== undefined || map !== undefined || deviceRetest !== undefined || staticRescan !== undefined) {
+      const payload = { projectRoot: host.root, modelPolicy: 'none',
+        ...(archive ? { importPath: path.resolve(input) } : { text: await readInput(input, io, 2 * 1024 * 1024) }),
+        ...(freezeSample ? { freezeSample } : {}), ...(freezeProof ? { freezeProof } : {}),
+        ...(nativeLog !== undefined ? { nativeLog } : {}),
+        ...(deviceRetest !== undefined ? { deviceRetest } : {}),
+        ...(staticRescan !== undefined ? { staticRescan } : {}),
+        ...(map !== undefined ? { symbols: { map, identity, nameCache } } : {}) };
+      const run = finalizeTask(await crash({ ...payload, signal: io.signal }, await host.loadKnowledge()), payload);
+      return outcome(run, run.status, run.status === 'completed' ? 'OK' : 'INCOMPLETE', [...run.missing, ...run.errors]);
+    }
+    const text = await readInput(input, io, textOnly ? 32000 : 2 * 1024 * 1024);
     return call(o.kind === 'diagnostics' ? 'diagnostics.analyze' : o.kind === 'build' ? 'build.analyze' : 'crash.analyze',
-      { text, ...(freezeSample ? { freezeSample } : {}), ...(o['no-model'] || freezeSample ? { modelPolicy: 'none' } : {}) });
+      { text, ...(freezeSample ? { freezeSample } : {}), ...(freezeProof ? { freezeProof } : {}),
+        ...(o['no-model'] || freezeEvidence ? { modelPolicy: 'none' } : {}) });
   }
   if (command.name === 'test run') {
     if (command.options.apply !== true || !host.approval)

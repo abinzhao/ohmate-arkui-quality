@@ -1,6 +1,6 @@
 # QualLens CLI 使用指南
 
-适用于 QualLens 0.2.7。
+适用于 QualLens 0.2.8。
 
 ## 目录
 
@@ -28,12 +28,21 @@
 在发行文件所在目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.2.7.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.2.8.tgz
 quallens --version
 quallens --help
 ```
 
 安装包包含 QualLens 自身运行资源，不需要检出源码。DevEco CLI 是外部依赖：依赖它的命令会自动检测，`quallens doctor` 可查看当前与最新版本；缺失时可用 `quallens environment install --apply` 安装官方 npm 最新版。安装仍会在真实 TTY 中展示版本、来源和目标目录并等待确认。确保 npm 全局 bin 目录在 `PATH` 中。
+
+在 macOS 或 Linux 上试用本地 TGZ 时，可通过独立前缀保留现有安装：
+
+```sh
+ql_prefix=$(mktemp -d)
+npm install --offline --ignore-scripts --no-audit --no-fund \
+  --global --prefix "$ql_prefix" ./quallens-cli-0.2.8.tgz
+"$ql_prefix/bin/quallens" --version
+```
 
 升级时安装新的 TGZ 覆盖旧版本。卸载：
 
@@ -144,6 +153,45 @@ quallens ci --project "/path/to/project" --gate high+medium
 
 扫描完整且发现命中门禁时退出 `1`。扫描缺证且仍能生成报告时退出 `2`，即使已发现命中门禁的问题；JSON 同时保留这些问题与缺证原因，JUnit 将该次扫描标为 `incomplete`。任务执行失败仍退出 `1`。`scan` 和 `ci` 不受模型工具的 50 条发现、500 个文件路径摘要上限影响；实际扫描的文件、发现数量和读取边界仍会限制覆盖范围并标明缺口。
 
+本地先对改动的 ArkTS 文件快速检查，CI 再扫描完整工程、按基线拦截新增问题：
+
+```sh
+# 在工程根执行，替换为本次改动的工程内文件路径。
+quallens scan --file "entry/src/main/ets/pages/Index.ets"
+
+# 仅首次接入时生成基线，先人工复核存量发现。
+quallens baseline write --reason "存量问题已审核"
+```
+
+CI 复用已审核的基线。在当前工作目录留存本次报告，再按原退出码结束 CI 步骤：
+
+```sh
+scan_status=0
+quallens ci --baseline --gate high+medium --output reports/ci || scan_status=$?
+# CI 的产物上传步骤应在失败时也运行，收集 reports/ci/scan.sarif、
+# reports/ci/quallens.junit.xml、reports/ci/scan.json 和 reports/ci/scan.md。
+case "$scan_status" in
+  0) echo "检查通过" ;;
+  1) echo "门禁未通过或命令失败；查看报告和 stderr" >&2 ;;
+  2) echo "本次扫描不完整；补齐报告所列证据后重跑" >&2 ;;
+esac
+exit "$scan_status"
+```
+
+已接入 QualLens Hvigor 插件的工程也可从工程根用 `./hvigorw quallensScan` 产出 `.quallens/reports/scan.sarif` 和 `scan.junit.xml`；`./hvigorw quallensQuality` 执行已接入的质量任务。如果工程没有本地 `hvigorw`，改用 DevEco 安装目录中的 Hvigor wrapper。Hvigor 会重新核对工程、SDK、规则及扫描输入，只复用完整且哈希校验通过的历史报告；它仍会读取当前输入来校验，不能当作仅扫描改动文件。Hvigor 的任务失败由构建工具报告，需要区分 `1` 和 `2` 的 CI 步骤使用上面的 CLI。
+
+只重验部分示例时，从 `quallensDocs` 输出的 `.quallens/reports/components.json` 复制 `symbols[].id`，再运行：
+
+```sh
+QUALLENS_EXAMPLE_SYMBOLS='替换为实际符号ID' ./hvigorw quallensVerifySelectedExamples
+```
+
+多个 ID 用英文逗号分隔。回执和构建日志写到 `.quallens/reports/selected-examples/`；成功退出只表示选中的示例均通过实际编译。全量示例验证仍用 `quallensVerifyExamples`。
+
+编译前后都会核对文档读取过的源码、工程配置和 ArkTS 解析器。回执将目标 API 与本次 Hvigor 实际记录的编译 SDK 版本、编译 API 分开列出；没有可靠的构建元数据时标为「实际 SDK 未核验」。收到 `STALE` 时应重新生成文档再运行；旧回执只代表当时的输入。
+
+需要比较历史时，重复执行相同范围和配置的 `quallens scan --archive`，用 `quallens report list` 取得本次 ID，再执行 `quallens report compare <runId>`。只有两份完整且身份一致的扫描可以比较；「本次未检出」仍需用同范围复扫或对应运行场景确认修复。
+
 ### 5.2 修复预览与应用
 
 ```sh
@@ -164,6 +212,7 @@ quallens fix revert --project "/path/to/project" --file "entry/src/main/ets/page
 ```sh
 quallens analyze --kind crash --input "/path/to/faultlog.txt"
 quallens analyze --kind crash --input "/path/to/faultlog.txt" --no-model
+quallens analyze --kind crash --input "/path/to/issue.zip" --format json
 quallens crash collect --device emulator-5554 --bundle com.example.app --max-faultlogs 4 --from 10m --to 0
 quallens analyze --kind diagnostics --input "/path/to/log.txt"
 quallens analyze --kind build --input "/path/to/build.log"
@@ -173,7 +222,38 @@ quallens analyze --kind build --input "/path/to/build.log"
 
 Crash 结果包含日志事实、可能机制、八字段复现报告和证据缺口。`--no-model` 只使用确定性规则。
 
-对原始 Freeze 文本，可用 `quallens analyze --project . --kind crash --input faultlog.txt --freeze-sample diagnostics/samples.txt --format json` 补证。采样路径相对 `--project`，此操作总是本地无模型。统一报告的 `freeze-samples` 覆盖项给出补证前后采样数，技术详情中的 `freezeSupplement` 保留采用状态、栈对比和附件哈希。附件不匹配或业务根因未确认时，报告仍可能不完整（退出码 `2`）。[采样格式与匹配条件](ide-plugin.md#53-重新分析与补充证据)。
+Debug Kit 问题包可直接以 `.zip` 文件导入。CLI 与 DevEco 使用相同的归档、附件哈希和故障归属校验；分析在本地完成，不解压文件到磁盘、不运行包内动作、不调用模型。原件保持不变，证据不足仍返回退出码 `2`。
+
+JS 堆栈需要还原时，可在同一次分析中提供工程内的 SourceMap 和同构建凭据：
+
+```sh
+quallens analyze --project . --input faultlog.txt \
+  --source-map diagnostics/sourceMaps.map \
+  --symbol-identity diagnostics/symbol-identity.json --format json
+```
+
+`--input` 也可传问题包；可选 `--name-cache` 一并提供工程内的名称缓存。补证始终在本地完成。凭据需绑定原日志、映射文件和构建身份；缺少或冲突时，映射结果不能作为已核验的业务调用位置。`evidenceSupplement` 记录采用状态、附件及补证前后的调用线索。
+
+已经在设备上复跑 ArkTS 修复时，可使用 `quallens analyze --project . --input faultlog.txt --device-retest diagnostics/retest.json --format json` 附上回执。回执 `schema` 为 `quallens.device-retest/1`，包括：
+
+- `faultSha256`：原日志 SHA-256；使用 ZIP 时取其中的故障日志正文。`modeId` 为本次规则识别的故障模式 ID。
+- `candidateBuildId`：候选应用的 `ql-build-<UUID>` 或 `sha256:<HAP 的 SHA-256>`。`originalInputSha256`、`replayInputSha256` 分别为原触发输入和复跑输入的 SHA-256，二者须一致。
+- `window`：UTC 的 `start` 与 `end`；`newFaults` 为该观察窗口内新增的目标故障数。
+- `checks`：各一条 `original-trigger`、`normal`、`negative`。每条记录 `role`、`outcome`（`pass` 或 `fail`）、工程内附件 `path` 和 `sha256`。
+
+回执和附件绑定通过后，报告会显示复测记录的通过或失败。结果由采集方提供，QualLens 未独立验证设备事实；它不改变静态规则复扫状态，也不确认业务根因。`analyze` 退出码表示分析状态；回执结果应读取 `deviceRetest.outcome`。
+
+静态规则复扫可关联 `quallens fix verify` 输出的 `verification` 回执：先将其保存为工程内 JSON 文件，再执行 `quallens analyze --project . --input faultlog.txt --static-rescan diagnostics/fix-verification.json --format json`。回执 `schemaVersion` 为 `quallens.fix-verification/1`，`file` 必须与报告候选文件一致，`afterHash` 必须等于当前源码 SHA-256；`status` 为 `stale`、目标文件不符或源码已变化时拒收。关联后报告分别显示静态规则复扫和设备复测；静态阶段记录规则、修复前后发现数及是否消除，但不证明运行时行为或业务根因。两项回执可同时提供，互不覆盖。
+
+对原始 Freeze 文本，可用 `quallens analyze --project . --kind crash --input faultlog.txt --freeze-sample diagnostics/samples.txt --format json` 补证。`--freeze-sample` 和 `--freeze-proof` 都使用相对 `--project` 的路径；传绝对路径时会拒收附件。此操作总是本地无模型。统一报告的 `freeze-samples` 覆盖项给出补证前后采样数，技术详情中的 `freezeSupplement` 保留采用状态、栈对比和附件哈希。附件不匹配或业务根因未确认时，报告仍可能不完整（退出码 `2`）。[采样格式与匹配条件](ide-plugin.md#53-重新分析与补充证据)。
+
+如果系统原件没有构建标识，但采集方保留了两份原件与同一 HAP 的部署对应记录，可以加 `--freeze-proof diagnostics/build-proof.json`。凭据的 `schema` 为 `quallens.freeze-build-proof/1`，`buildId` 可以是运行时核对过的 `ql-build-<UUID>`，或沿用 `sha256:<部署对应的 HAP 构建产物 SHA-256>`。`faultSha256` 和 `sampleSha256` 分别为原日志与采样原件的 SHA-256。应用构建标识与 HAP 文件摘要是两个独立字段。凭据用于绑定采集方记录与选中的原件，不提供系统签名认证，也不替代同事故、同进程、同线程和不同采样时刻的校验。只有一个采样时刻仍显示不可比较。
+
+如果同一份 Hiview `THREAD_BLOCK_6S` 原件已包含匹配的 3 秒和 6 秒主线程栈，可直接分析原件。报告比较两次实际采样；重复提交原件不会增加采样数。栈相同或变化只描述采样结果，业务根因仍须核对触发条件和等待依赖。
+
+仅核对原件的应用构建标识时，可单独传 `--freeze-proof diagnostics/build-proof.json`。此时 `faultSha256` 和 `sampleSha256` 都填写原件 SHA-256；报告标注采集方构建凭据，不会增加采样数。原件已有采样或仍缺采样的状态保持原样。
+
+Native 日志缺故障线程时，使用 `quallens analyze --project . --input faultlog.txt --native-log diagnostics/full-native.log --format json`。两个日志须能核对进程、应用构建、故障时间、PID、故障 TID 与故障原因；补充文件相对 `--project`，须为工程内普通文本文件。回执记录附件哈希、候选前后及故障线程源码参考；不会用其他线程替代，也不会把源码参考判为根因。
 
 ### 5.4 统一诊断
 
@@ -186,17 +266,26 @@ quallens diagnose --project "/path/to/project" --artifact trace --artifact-input
 
 `diagnose` 固定按无模型执行：工程上下文、静态扫描、资源生命周期、依赖质量，并按输入追加变更影响、崩溃日志或深度分析。结果标记覆盖、发现、证据和缺口。`--compact` 把发现限制为 50 条、证据限制为 20 条（单条 500 字符），供 DSH 等外部 Agent 消费；完整内容仍应使用单项任务。
 
+```sh
+quallens diagnose --project . --compact --fault-log diagnostics/freeze.log \
+  --freeze-sample diagnostics/samples.txt --freeze-proof diagnostics/build-proof.json --format json
+```
+
+`--fault-log` 读取工程内的原始文本日志（最多 2 MiB），与 `--input` 二选一。可追加采样、构建凭据或两者；路径均相对 `--project`。诊断摘要保留采纳状态、补证前后采样数及来源行号。采样可比较时，根因仍可能未确认。
+
 ### 5.5 深度分析
 
 ```sh
 quallens deep sourcemap --project "/path/to/project" --input "diagnostics/crash.log" --map "build/default/intermediates/sourceMap.json"
 quallens deep freeze --project "/path/to/project" --input "diagnostics/appfreeze.txt"
 quallens deep fd --project "/path/to/project" --input "diagnostics/fd.txt"
-quallens deep heap --project "/path/to/project" --input "diagnostics/heap.rawheap"
+quallens deep heap --project "/path/to/project" --input "diagnostics/heap.heapsnapshot"
 quallens deep trace --project "/path/to/project" --input "diagnostics/app.htrace"
 ```
 
-输入文件必须是工程内的普通文件。缺失符号、映射、采样或时间信息时，结果会明确标记为不完整。
+输入文件必须是工程内的普通文件。二进制 `.rawheap` 先用 `quallens heavy rawheap --input diagnostics/heap.rawheap` 转为 `.heapsnapshot`。缺失符号、映射、采样或时间信息时，结果会明确标记为不完整。
+
+`deep freeze` 与故障补证均只比较事故前后 30 秒内、时间不同的目标线程栈。深度报告最多展示前 32 份明细；这个展示上限不影响比较。缺少有效事故时间时，深度分析保留可读取的栈供参考，但不判定同期变化。
 
 ### 5.6 资料与规则
 
@@ -211,7 +300,7 @@ quallens rules read <规则ID>
 
 `docs generate` 只提取单个文件的组件与方法契约，不生成多页站点；未包含的页面会作为缺口返回 `incomplete`。完整站点仍由 IDE 的组件/方法文档页导出。
 
-资料和规则结果带来源、版本范围和内容哈希。
+资料和规则结果带来源、版本范围和内容哈希。内置资料查询可在开头指定平台，例如 `quallens docs search "OpenHarmony 14800014"`。显式 OpenHarmony 查询只使用标记为 OpenHarmony 的资料；对于本地没有的接口，会返回空结果。查询具体错误码时，直接以该编号为标题的条目优先于正文提及。
 
 ### 5.7 质量治理
 
@@ -381,6 +470,8 @@ quallens assets validate --project "/path/to/project" --shots "shots/01.png,shot
 `assets poster` 默认是抓图优先：没有 `--shots` 且没有 `--no-capture` 时，先在已连接的模拟器或真机上启动应用，抓首屏，再按 `--labels` 的页面入口逐页点击截图；每个 label 一页，首屏自动一页。抓图属于设备写操作，需要真实 TTY 批准；非交互环境请用 `--shots` 提供已有截图，或先运行 `quallens device capture --apply` 再传路径。`--device` 留空时要求当前只有一个可用设备；`--no-launch` 只抓当前屏幕，不启动应用。
 
 抓图默认**复用已安装的应用**，只有显式加 `--reinstall` 才会先卸载再安装。`--theme light|dark|both` 一次产出对应主题的截图，文件名带 `light-`/`dark-` 前缀，结果里每张图带 `theme`；`assets poster --theme both` 会自动把两套拆成 `--shots` 与 `--dark-shots`，不再要求手工准备深色截图。`--reset-state stop|clear-data` 在启动前停止应用或清空应用数据，让首屏是真实首屏（`clear-data` 会重新触发系统隐私弹窗）。`--display <ID>` 把截图指向指定显示器。卸载会清掉应用数据，系统隐私弹窗每次都会重新出现，所以默认不卸载：在设备上手动同意一次后，后续抓图就能拿到干净首屏。`device capture`、`assets poster`、`appgallery check` 都支持同一个 `--reinstall`。
+
+系统以 `9568332` 拒绝覆盖安装时，抓图及设计设备核验停止，不将现有应用的画面用作新构建的证据。要保留现有应用数据，请用与已安装应用同签名的 HAP 重试。
 
 抓图默认开启采集守卫：先唤醒并解锁设备，锁定屏幕旋转并把息屏超时延长到 10 分钟，结束后恢复为自动旋转与 30000ms。旋转锁定与息屏超时在官方 CLI 里没有读取接口，原值不可读，结果会在 `deviceNotes` 明确写出改过什么；`--no-stabilize` 可完全跳过这两项。
 

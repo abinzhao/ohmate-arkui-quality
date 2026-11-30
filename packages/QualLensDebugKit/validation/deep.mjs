@@ -109,6 +109,7 @@ test('Freeze requires a business TID and rejects crash logs', () => {
 test('Freeze separates submitter stacks and terminates snapshots at their boundary', () => {
   const result = api('analyzeFreeze')(`Reason:THREAD_BLOCK_6S
 Pid:100
+Fault time:2026-11-03 12:00:06
 SnapshotTime:2026-11-03 12:00:03
 #ThreadInfos Tid:100
 #00 pc 12 libapp.so(work)
@@ -130,6 +131,39 @@ test('Freeze compares full caller chains and counts a recursive function once pe
   const result = api('analyzeFreeze')(input.replace(/(#07 pc 12 libapp.so\(recurse\))(?=\nBinder)/, '#07 pc 12 libapp.so(otherCaller)'));
   assert.equal(result.stackComparison, 'changed');
   assert.equal(result.sampleHotspots.find(h => h.frame.includes('(recurse)')).samples, 2);
+});
+test('Freeze checks intermediate snapshots and rejects conflicting stacks at the same instant', () => {
+  const snapshot = (time, frame) => `SnapshotTime:2026-11-03 12:00:${time}
+Tid:100, Name:main
+#00 pc 12 libapp.so(${frame})
+SnapshotEnd`;
+  const a = snapshot('03', 'work'), b = snapshot('04', 'otherWork'), c = snapshot('06', 'work');
+  const run = (...stacks) => api('analyzeFreeze')(['Reason:THREAD_BLOCK_6S', 'Pid:100',
+    'Fault time:2026-11-03 12:00:06', ...stacks].join('\n'));
+  assert.equal(run(a, b, c).stackComparison, 'changed');
+  assert.equal(run(a, a, c).stackComparison, 'stable');
+  const conflict = run(a, snapshot('03', 'otherWork'), c);
+  assert.equal(conflict.stackComparison, 'unavailable');
+  assert.match(conflict.missing.join('\n'), /同一采样时刻.*冲突/);
+});
+test('Freeze compares only target stacks within 30 seconds of a known incident time', () => {
+  const incident = 'Fault time:2026-11-03 12:00:06';
+  const stack = (time, frame) => `SnapshotTime:2026-11-03 ${time}\nTid:100, Name:main\n#00 pc 12 libapp.so(${frame})\nSnapshotEnd`;
+  const run = (...parts) => api('analyzeFreeze')(['Reason:THREAD_BLOCK_6S', 'Pid:100', ...parts].join('\n'));
+  const current = stack('12:00:06', 'work');
+  const stale = stack('11:59:35.999', 'otherWork');
+  const atBoundary = stack('11:59:36', 'work');
+  const outOfWindow = run(incident, stale, current);
+  assert.equal(outOfWindow.stackComparison, 'unavailable');
+  assert.equal(outOfWindow.elapsedMs, 0);
+  assert.match(outOfWindow.missing.join('\n'), /超出.*30 秒/);
+  const withinWindow = run(incident, stale, atBoundary, current);
+  assert.equal(withinWindow.stackComparison, 'stable');
+  assert.equal(withinWindow.elapsedMs, 30_000);
+  const unknown = run(atBoundary, current);
+  assert.equal(unknown.stackComparison, 'unavailable');
+  assert.equal(unknown.samples.length, 2, 'keep raw stacks available as references');
+  assert.match(unknown.missing.join('\n'), /故障时间.*无法比较/);
 });
 test('Freeze reports system pressure first and leaves stale or untimed measurements unassessed', () => {
   const note = api('analyzeFreeze')(freeze().replace('Reason:', "NOTE:Due to system's low memory and thermal throttling\nReason:"));
@@ -281,6 +315,20 @@ test('Heap never promotes weak-only reachability to a retaining chain', () => {
   assert.equal(result.paths[0].status, 'unreachable');
   assert.deepEqual(result.paths[0].nodes, []);
 });
+test('Heap accepts the unnamed V8 synthetic root only with a direct GC roots edge', () => {
+  const data = JSON.parse(heap());
+  data.strings.push('');
+  data.nodes[1] = 6;
+  data.nodes[5] = 0;
+  data.nodes[6] = 0;
+  data.snapshot.meta.edge_types[0].push('element');
+  data.edges[0] = 2;
+  data.edges[1] = 1;
+  const run = () => api('analyzeHeap')(JSON.stringify(data), { nodeIds: [3] });
+  assert.deepEqual(run().paths[0].nodes.map(node => node.id), [1, 2, 3]);
+  data.edges[0] = 1; // A weak link cannot establish a V8 GC root.
+  assert.throws(run, /HEAP_ROOT/);
+});
 test('Heap rejects malformed edge indices and inconsistent counts', () => {
   for (const change of [
     data => { data.edges[2] = 3; },
@@ -348,7 +396,10 @@ test('Trace scopes frames by process and attributes long-frame child time withou
 test('Trace truncated frames stay incomplete and absent frames are never counted as zero jank', () => {
   const result = api('analyzeTrace')(trace.split('\n').slice(0, -2).join('\n'), { pid: 100 });
   assert.equal(result.status, 'incomplete');
+  assert.equal(result.metrics.frameCount, 0);
+  assert.equal(result.metrics.overBudgetFrames, null);
   assert.equal(result.metrics.overBudgetRate, null);
+  assert.match(result.summary, /无法评价帧预算/);
 });
 test('Trace does not attribute another process jank counters to the selected app', () => {
   const result = api('analyzeTrace')(trace + '\n' + mark('10.040000', 'C', 'H:JANK_FRAME_1-5F|8', 200, 200), { pid: 100 });

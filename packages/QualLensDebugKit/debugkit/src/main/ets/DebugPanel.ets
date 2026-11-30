@@ -531,7 +531,7 @@ export struct DebugPanel {
   private overview() {
     Column({ space: 8 }) {
       this.heading('本次调试会话')
-      this.note('QualLens 0.2.7 · 允许调试的非生产构建\n' + this.model.runtime.identity.build)
+      this.note('QualLens 0.2.8 · 允许调试的非生产构建\n' + this.model.runtime.identity.build)
       Flex({ wrap: FlexWrap.Wrap }) {
         this.action('刷新', () => this.model.run(async () => { await this.model.runtime.refreshInfo(); }))
         this.action('复制提单模板', () => this.model.run(async () => {
@@ -778,6 +778,12 @@ export struct DebugPanel {
         Text(timeText(record.timestamp)).fontSize(10).fontColor($r('sys.color.font_secondary'))
       }.width('100%')
       this.code(record.request.url)
+      if (record.mockRuleId) {
+        this.note((record.source === 'fallback' ? '失败回退规则：' : '命中规则：') +
+          (record.mockName || record.mockRuleId) + ' · ' + record.mockRuleId)
+      } else if (record.source === 'mock') {
+        this.note('命中宿主场景：' + record.scenario)
+      }
       if (!related) {
         Flex({ wrap: FlexWrap.Wrap }) {
           this.evidenceAction('quallens.related.logs', '同 Trace 日志', () => this.model.openRelatedLogs())

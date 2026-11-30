@@ -139,6 +139,9 @@ export function apply(ctx: Context): void {
       product: { type: 'string', description: 'HarmonyOS product name for multi-product projects.' },
       changedFiles: { type: 'array', items: { type: 'string' }, description: 'Project-relative changed files for impact analysis.' },
       crashText: { type: 'string', description: 'Crash or fault log text, at most 32000 UTF-8 bytes.' },
+      faultLog: { type: 'string', description: 'Project-relative raw fault log (up to 2 MiB); use instead of crashText.' },
+      freezeSample: { type: 'string', description: 'Project-relative additional Freeze sample for the same incident.' },
+      freezeProof: { type: 'string', description: 'Project-relative Freeze build proof that binds the fault log and sample hashes.' },
       artifact: {
         type: 'object', additionalProperties: false,
         properties: {
@@ -155,6 +158,9 @@ export function apply(ctx: Context): void {
         ...(args.product ? { product: args.product } : {}),
         ...(args.changedFiles ? { changedFiles: args.changedFiles } : {}),
         ...(args.crashText !== undefined ? { crashText: args.crashText } : {}),
+        ...(args.faultLog !== undefined ? { faultLog: args.faultLog } : {}),
+        ...(args.freezeSample !== undefined ? { freezeSample: args.freezeSample } : {}),
+        ...(args.freezeProof !== undefined ? { freezeProof: args.freezeProof } : {}),
         ...(args.artifact ? { artifact: {
           operation: args.artifact.operation as 'heap' | 'trace' | 'freeze' | 'fd',
           input: args.artifact.input,

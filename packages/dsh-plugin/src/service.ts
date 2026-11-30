@@ -170,6 +170,9 @@ export default class QuallensService extends Service {
     product?: string;
     changedFiles?: string[];
     crashText?: string;
+    faultLog?: string;
+    freezeSample?: string;
+    freezeProof?: string;
     artifact?: { operation: 'heap' | 'trace' | 'freeze' | 'fd'; input: string; baseline?: string };
   }, exec: ToolRunContext): Promise<DshResult> {
     const root = await this.resolveProjectRoot(exec, true);
@@ -179,6 +182,15 @@ export default class QuallensService extends Service {
     const changed = await this.relativeList(root, args.changedFiles, exec, 'changedFiles');
     if (changed.length) argv.push('--changed', changed.join(','));
     let stdin: string | undefined;
+    if (args.faultLog !== undefined && args.crashText !== undefined)
+      throw new ToolArgsError(['faultLog and crashText are mutually exclusive']);
+    if (args.faultLog !== undefined) argv.push('--fault-log', await this.validateRelative(root, args.faultLog, exec));
+    for (const [flag, file] of [['--freeze-sample', args.freezeSample], ['--freeze-proof', args.freezeProof]] as const) {
+      if (file === undefined) continue;
+      if (args.faultLog === undefined && args.crashText === undefined)
+        throw new ToolArgsError([`${flag} requires faultLog or crashText`]);
+      argv.push(flag, await this.validateRelative(root, file, exec));
+    }
     if (args.crashText !== undefined) {
       if (!args.crashText.trim()) throw new ToolArgsError(['crashText must not be empty']);
       if (Buffer.byteLength(args.crashText, 'utf8') > 32000) throw new ToolArgsError(['crashText must be at most 32000 UTF-8 bytes']);

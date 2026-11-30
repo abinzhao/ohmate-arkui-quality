@@ -46,6 +46,9 @@ if (quickFixOnly && (issue || workbenchOnly || reopenScan ||
 if (freezeOnly && (issue || workbenchOnly || dockedOutputOnly || quickFixOnly || reopenScan ||
     process.argv.some(value => ['--appgallery', '--presentation', '--live-model'].includes(value))))
   throw Error('--freeze-supplement is a standalone offline workflow');
+const freezeProofInputs = [process.env.QUALLENS_FREEZE_PROOF_ORIGINAL, process.env.QUALLENS_FREEZE_PROOF_JSON];
+if (freezeProofInputs.some(Boolean) && (!freezeOnly || !freezeProofInputs.every(Boolean)))
+  throw Error('The Freeze proof test needs --freeze-supplement and both input files.');
 await fs.access(jar);
 const stage = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-tools-host-'));
 const paths = Object.fromEntries(['config', 'system', 'log', 'plugins', 'home', 'output'].map(name => [name, path.join(stage, name)]));
@@ -105,13 +108,20 @@ const exposureFile = path.join(project, '.quallens/agent/development-exposure.js
 let configBackup, configOwned = false, exposureBackup, exposureOwned = false, host, exited;
 const dockedExamples = new Map();
 const dockedExampleDir = path.join(project, 'entry/src/main/ets/quallens_examples');
-const dockedLock = path.join(project, 'entry/oh-package-lock.json5');
-let dockedLockBefore;
+const fixtureLock = path.join(project, 'entry/oh-package-lock.json5');
+let fixtureLockBefore;
 hostRun: try {
+  // Opening the host can update the lock even in a workflow that does not edit dependencies.
+  if (dockedOutputOnly || quickFixOnly || freezeOnly) fixtureLockBefore = await fs.readFile(fixtureLock);
+  if (freezeProofInputs.every(Boolean)) {
+    for (const [index, name, maxBytes] of [[0, 'captured-freeze.log', 2 * 1024 * 1024], [1, 'captured-proof.json', 8192]]) {
+      const input = freezeProofInputs[index], stat = await fs.lstat(input);
+      if (!stat.isFile() || !stat.size || stat.size > maxBytes) throw Error('FREEZE_PROOF_TEST_INPUT');
+      await fs.copyFile(input, path.join(paths.output, name), constants.COPYFILE_EXCL);
+    }
+  }
   if (dockedOutputOnly) {
-    // Opening the host can update the fixture lock; regenerating docs removes managed examples.
-    // Neither belongs to this read-only presentation check.
-    dockedLockBefore = await fs.readFile(dockedLock);
+    // Regenerating docs can remove managed examples; retain those in the presentation check.
     for (const file of await fs.readdir(dockedExampleDir, { withFileTypes: true }).catch(error => {
       if (error.code === 'ENOENT') return []; throw error;
     })) {
@@ -283,9 +293,11 @@ hostRun: try {
     const timer = setTimeout(() => host.kill('SIGKILL'), 10000);
     await exited; clearTimeout(timer);
   }
-  if (dockedLockBefore) {
-    const current = await fs.readFile(dockedLock);
-    if (!current.equals(dockedLockBefore)) await fs.writeFile(dockedLock, dockedLockBefore);
+  if (fixtureLockBefore) {
+    const current = await fs.readFile(fixtureLock);
+    if (!current.equals(fixtureLockBefore)) await fs.writeFile(fixtureLock, fixtureLockBefore);
+  }
+  if (dockedOutputOnly) {
     if (dockedExamples.size) await fs.mkdir(dockedExampleDir, { recursive: true });
     for (const [name, bytes] of dockedExamples) {
       await fs.writeFile(path.join(dockedExampleDir, name), bytes, { flag: 'wx' }).catch(error => {

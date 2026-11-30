@@ -184,6 +184,8 @@ test('DSH diagnosis retains fault call-site and conditional repair without calli
   const result = normalizeDiagnose({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
     status: 'completed', coverage: [{ id: 'crash', status: 'completed', summary: {
       assurance: 'classified', location: { triggerSite: { file: 'entry/src/main/ets/Index.ets', line: 42 } },
+      evidenceSupplement: { kind: 'js-source-map', status: 'accepted',
+        inputs: [{ path: 'diagnostics/entry.map' }], afterSite: { file: 'entry/src/main/ets/Index.ets', line: 42 } },
       repairPlan: { status: 'conditional', verification: 'not-run', missing: [], options: [
         { when: '回调可选', action: '按契约处理空值', verify: '复跑空值和合法回调' }
       ] }
@@ -191,6 +193,24 @@ test('DSH diagnosis retains fault call-site and conditional repair without calli
   } }, missing: [] }, { root: '/project', maxFindings: 20 });
   assert.equal(result.details.fault.repairPlan.verification, 'not-run');
   assert.match(renderResult(result), /Index\.ets:42[\s\S]*回调可选[\s\S]*复跑空值和合法回调/);
+  assert.match(renderResult(result), /源码映射补证：已采用[\s\S]*diagnostics\/entry\.map[\s\S]*待补证 → .*Index\.ets:42/);
+});
+
+test('DSH shows static and device rescan stages separately with receipt counts', () => {
+  const result = normalizeDiagnose({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
+    status: 'completed', coverage: [{ id: 'crash', status: 'completed', summary: {
+      assurance: 'classified', location: { triggerSite: { file: 'entry/src/main/ets/Index.ets', line: 42 } },
+      repairPlan: { status: 'conditional', verification: 'not-run', missing: [], options: [
+        { when: '回调可选', action: '按契约处理空值', verify: '复跑空值和合法回调' }
+      ], verificationStages: { staticRescan: 'attached', deviceRetest: 'not-run' } },
+      staticRescan: { status: 'attached', ruleId: 'ARKUI-DUPLICATE-ATTRIBUTE',
+        file: 'entry/src/main/ets/Index.ets', outcome: 'reported-cleared', beforeRuleCount: 1, afterRuleCount: 0 }
+    } }]
+  } }, missing: [] }, { root: '/project', maxFindings: 20 });
+  const text = renderResult(result);
+  assert.match(text, /静态规则复扫：已关联回执（规则 ARKUI-DUPLICATE-ATTRIBUTE；修复前 1 → 修复后 0，未独立验证）/);
+  assert.match(text, /设备复测：未执行/);
+  assert.doesNotMatch(text, /静态规则复扫：未执行/);
 });
 
 test('DSH distinguishes source references and caller context from business positions', () => {
@@ -198,12 +218,29 @@ test('DSH distinguishes source references and caller context from business posit
     const result = normalizeDiagnose({ schemaVersion: '1.0', status: 'incomplete', code: 'INCOMPLETE', data: { data: {
       status: 'incomplete', coverage: [{ id: 'crash', status: 'incomplete', summary: {
         assurance: 'classified', location: { [field]: { file: 'entry/src/main/ets/Example.ets', line: 21, column: 4 } },
+        freezeSupplement: { status: 'rejected', reason: field === 'sourceReference' ? 'no-new-sample' : 'sample-limit',
+          input: { path: 'duplicate.log' }, buildId: 'build-recorded', buildOrigin: 'original-log',
+          buildProof: { path: 'rejected-proof.json' },
+          originalSamples: [{ at: '2026-11-30T12:00:03.000Z', line: 100, topFrame: '#00 at block' }],
+          before: { sampleCount: 1 }, after: { sampleCount: 1, comparison: 'unavailable' } },
         repairPlan: { status: 'needs-evidence', options: [] }
       } }]
     } }, missing: [] }, { root: '/project', maxFindings: 20 });
     const text = renderResult(result);
     assert.match(text, new RegExp(`${label}.*Example\\.ets:21:4`));
     assert.match(text, /业务调用线索：待补证/);
+    assert.match(text, /Freeze 同期采样补证：未采用 · 1 → 1 · 不可比较/);
+    assert.match(text, /原件采样：2026-11-30T12:00:03\.000Z · L100/);
+    assert.doesNotMatch(text, /采用附件：duplicate\.log/);
+    assert.match(text, /原日志记录的构建标识：build-recorded/);
+    assert.doesNotMatch(text, /凭据：rejected-proof\.json/);
+    if (field === 'callerContext') assert.match(text, /采样解析达到上限/);
+    result.details.fault.freezeSupplement.reason = 'original-sample-limit';
+    assert.match(renderResult(result), /原日志采样解析达到上限。请重新导入/);
+    result.details.fault.freezeSupplement.reason = 'original-sample-conflict';
+    assert.match(renderResult(result), /原日志.*相同采样时刻.*重新导入/);
+    result.details.fault.freezeSupplement.reason = 'sample-conflict';
+    assert.match(renderResult(result), /附件.*同期栈冲突.*另选/);
   }
 });
 

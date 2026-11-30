@@ -51,6 +51,7 @@ export { govern, analyzeGovernance, governanceOperations, governanceTitles,
   type GovernInput, type GovernanceAnalysisInput, type GovernanceResult, type GovernanceOperation } from './governance/index.js';
 export { deep, deepOperations, analyzeSourceMap, analyzeFreeze, analyzeFd, analyzeHeap, analyzeTrace,
   type DeepInput, type DeepData, type DeepOperation, type AnalysisSection } from './deep/index.js';
+export { AnalysisInputs } from './deep/input.js';
 export { KnowledgeIndex, type KnowledgeHit, type KnowledgeAccess } from './knowledge.js';
 export { LazyKnowledgeIndex } from './lazy-knowledge.js';
 export { SKILL_CATALOG, SKILL_SOURCE_REVISION, skillById, type SkillCatalogEntry, type SkillCapability,

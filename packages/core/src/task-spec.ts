@@ -23,6 +23,8 @@ interface CrashData {
   sourceContext?: unknown[];
   diagnosisScope?: string;
   freezeSupplement?: FreezeSupplement;
+  evidenceSupplement?: { kind: string; inputs: { path: string; contentHash: string; bytes: number }[] };
+  importIdentity?: { contentHash: string };
 }
 interface DocsData {
   symbols?: unknown[]; examples?: { status?: string; symbolId?: string }[]; html?: string; markdown?: string;
@@ -73,7 +75,8 @@ function crashCoverage(run: QualityRun, data: CrashData): TaskCoverage[] {
     ...(supplement ? [{
       id: 'freeze-samples', label: '同期采样补证',
       status: coverageStatus(supplement.after.comparison !== 'unavailable' && supplement.status !== 'rejected' ? 'checked' : 'partial'),
-      findingIds: [], missing: supplement.status === 'rejected' ? ['同期采样附件未通过校验'] :
+      findingIds: [], missing: supplement.reason === 'proof-mismatch' ? ['构建凭据未通过校验'] :
+        supplement.status === 'rejected' ? ['同期采样附件未通过校验'] :
         supplement.after.comparison === 'unavailable' ? ['缺少不同时间点的同期目标线程采样'] : [],
       metrics: { before: supplement.before.sampleCount, after: supplement.after.sampleCount }
     }] : []),
@@ -350,7 +353,16 @@ function taskInputs(payload: Record<string, unknown>): TaskInputRef[] {
 
 /** 将运行实际消费的输入、范围与策略登记为 TaskSpec；不复制原始日志正文。 */
 export function attachTaskSpec<T extends QualityRun>(run: T, payload: Record<string, unknown>): T {
-  const freezeInput = run.taskType === 'crash' ? (run.data as CrashData | undefined)?.freezeSupplement?.input : undefined;
+  const fault = run.taskType === 'crash' ? run.data as CrashData | undefined : undefined;
+  const native = fault?.evidenceSupplement?.kind === 'native-fault-thread' ? fault.evidenceSupplement : undefined;
+  const inputs = taskInputs(payload);
+  const imported = typeof payload.importPath === 'string'
+    ? inputs.find(item => item.role === 'log' && item.ref === basename(payload.importPath as string)) : undefined;
+  if (imported && fault?.importIdentity) imported.contentHash = fault.importIdentity.contentHash;
+  for (const item of [fault?.freezeSupplement?.input, fault?.freezeSupplement?.buildProof, ...(native?.inputs ?? [])]) {
+    if (item) inputs.push({ role: item === fault?.freezeSupplement?.buildProof ? 'config' : 'log',
+      ref: item.path, origin: 'workspace', contentHash: item.contentHash, bytes: item.bytes });
+  }
   const spec = createTaskSpec({
     kind: run.taskType,
     taskId: run.runId,
@@ -358,8 +370,7 @@ export function attachTaskSpec<T extends QualityRun>(run: T, payload: Record<str
     inputs: run.taskType === 'appgallery' ? ((run.data as AppGalleryData).inputs ?? []).map(i => ({
       ref: i.path, contentHash: i.contentHash, bytes: i.bytes,
       role: i.kind === 'directory' || /\.(png|jpe?g|svg)$/i.test(i.path) ? 'report' : /\.(ets|ts)$/i.test(i.path) ? 'source' : 'config', origin: 'workspace'
-    })) : [...taskInputs(payload), ...(freezeInput ? [{ role: 'log' as const, ref: freezeInput.path,
-      origin: 'workspace' as const, contentHash: freezeInput.contentHash, bytes: freezeInput.bytes }] : [])],
+    })) : inputs,
     scope: {
       projectId: run.projectId,
       ...(typeof payload.product === 'string' ? { product: payload.product } : {}),
@@ -377,7 +388,8 @@ export function attachTaskSpec<T extends QualityRun>(run: T, payload: Record<str
       ...(typeof run.environment.sourceEpoch === 'number' ? { sourceEpoch: run.environment.sourceEpoch } : {}),
       ...(typeof run.environment.dependencyEpoch === 'number' ? { dependencyEpoch: run.environment.dependencyEpoch } : {})
     },
-    execution: { modelPolicy: run.taskType === 'crash' && payload.freezeSample !== undefined ? 'none' :
+    execution: { modelPolicy: run.taskType === 'crash' &&
+      (payload.freezeSample !== undefined || payload.freezeProof !== undefined || payload.nativeLog !== undefined) ? 'none' :
       payload.modelPolicy === 'required' ? 'required' :
       payload.modelPolicy === 'none' || run.taskType === 'appgallery' && payload.modelPolicy === undefined ? 'none' : 'optional' },
     ...(run.taskType === 'appgallery' ? { metadata: { inputHash: run.inputHash, environment: run.environment } } : {})

@@ -64,6 +64,25 @@ test('exact titles and error codes retain source scope without substring code ma
   assert.equal(index.search('BUSINESS_THREAD_BLOCK_6S')[0].source, sources[4].paths[0]);
 });
 
+test('explicit platform queries do not substitute another platform and rank direct error entries first', () => {
+  const oh = {
+    ...source('oh', '# 数据管理错误码\n## 14800014 目标实例已关闭\n连接对象已关闭\n## UIAbility\n只提及能力名称'),
+    kind: 'openharmony-reference',
+    url: 'https://gitee.com/openharmony/docs/raw/master/zh-cn/application-dev/reference/apis-arkdata/errorcode-data-rdb.md',
+    versionScope: 'OpenHarmony master', acquiredAt: '2026-11-30'
+  };
+  const harmony = source('harmony', '# UIAbility onCreate\nHarmonyOS 应用启动参考');
+  const mention = source('mention', '# 安全代码 code:14800014\n只提及该编号');
+  const fixtures = [mention, harmony, oh];
+  const index = new KnowledgeIndex({ schemaVersion: '1.0', sources: fixtures,
+    search: core.packKnowledgeSearch(core.buildKnowledgeSearch(fixtures)) });
+  assert.equal(index.search('code:14800014')[0]?.source, oh.paths[0]);
+  assert.equal(index.search('OpenHarmony 14800014')[0]?.source, oh.paths[0]);
+  assert.deepEqual(index.search('OpenHarmony UIAbility onCreate'), []);
+  assert.equal(index.search('HarmonyOS UIAbility onCreate')[0]?.source, harmony.paths[0]);
+  assert.ok(index.search('HarmonyOS 14800014').every(hit => hit.kind !== 'openharmony-reference'));
+});
+
 test('paginated search reports the true total and structured fault rules are searchable', async () => {
   const sources = Array.from({ length: 12 }, (_, i) => source(`permission-${i}`, `# 权限 ${i}\n申请权限前说明用途`));
   const index = new KnowledgeIndex({ schemaVersion: '1.0', sources });
@@ -93,4 +112,27 @@ if (process.argv.includes('--corpus')) test('fixed development queries report co
     return { query, coldQueryMs, hotMs, source: hits[0].source, hash: hits[0].sourceHash };
   });
   console.log(JSON.stringify({ coldMs, rss: process.memoryUsage().rss, stats: index.searchStats(), results }));
+});
+
+if (process.argv.includes('--corpus')) test('packaged corpus cites the OpenHarmony UIAbility onCreate contract', async () => {
+  const index = await KnowledgeIndex.load('build/node/knowledge.json.gz');
+  const [hit] = index.search('OpenHarmony UIAbility onCreate');
+  assert.equal(hit?.kind, 'openharmony-reference');
+  assert.equal(hit.heading, 'UIAbility onCreate');
+  assert.match(hit.versionScope, /OpenHarmony/);
+  const body = index.read(hit.documentId, hit.sourceHash, hit.startLine, hit.endLine);
+  assert.match(body.text, /onCreate\(want: Want, launchParam: AbilityConstant\.LaunchParam\): void/);
+  assert.match(body.text, /冷启动/);
+  const [harmony] = index.search('HarmonyOS UIAbility onCreate');
+  assert.ok(harmony && harmony.kind !== 'openharmony-reference');
+});
+
+if (process.argv.includes('--corpus')) test('AppGallery screenshot lookup leads to the Huawei review guidance', async () => {
+  const index = await KnowledgeIndex.load('build/node/knowledge.json.gz');
+  const [hit] = index.search('AppGallery 截图');
+  assert.equal(hit?.source, 'official/appgallery/app-info-20261109-screenshots.md');
+  assert.match(hit.url, /^https:\/\/developer\.huawei\.com\/consumer\/cn\/forum\/topic\//);
+  assert.match(hit.excerpt, /应用截图不符合规范/);
+  assert.match(hit.excerpt, /agc-help-app-visual-asset-spec/);
+  assert.equal(index.read(hit.documentId, hit.sourceHash, hit.startLine, hit.endLine).text, hit.excerpt);
 });

@@ -1,5 +1,6 @@
 import { redact } from '../crash.js';
 import { parseFreeze } from '../freeze.js';
+import { freezeIdentity, freezeInstant, isContemporaryFreezeSample, watchdogPair } from '../freeze-watchdog.js';
 
 interface StackSample { tid: number; pid?: number; at?: string; line: number; frames: string[]; submitterFrames: string[] }
 interface WaitEdge { from: string; to: string; waitSeconds?: number; line: number; kind: 'binder' | 'lock'; resource?: string }
@@ -7,9 +8,23 @@ interface Resource {
   kind: 'memory' | 'cpu' | 'thermal'; value: number; unit: string; line: number; at?: string;
   state: 'normal' | 'abnormal' | 'stale' | 'untimed';
 }
-const dateMs = (text?: string): number => text && /^\d{13}$/.test(text) ? Number(text) : Date.parse(text ?? '');
+const dateMs = (text?: string): number => freezeInstant(text);
 export const freezeFrameKey = (frame: string) => frame.replace(/^#\d+\s+/, '')
   .replace(/^pc\s+[\da-f]+\s+(.+\([^)]*[G-Zg-z_:][^)]*\).*)$/i, '$1');
+export function uniqueFreezeSamples<T extends { time: number; frames: string[] }>(samples: T[]) {
+  const byTime = new Map<number, { sample: T; stack: string }>();
+  let conflict = false;
+  for (const sample of samples) {
+    const stack = sample.frames.map(freezeFrameKey).join('\n');
+    const previous = byTime.get(sample.time);
+    if (previous && previous.stack !== stack) conflict = true;
+    else if (!previous) byTime.set(sample.time, { sample, stack });
+  }
+  const unique = [...byTime.values()].sort((a, b) => a.sample.time - b.sample.time);
+  const comparison = conflict || unique.length < 2 ? 'unavailable' as const :
+    unique.every(({ stack }) => stack === unique[0].stack) ? 'stable' as const : 'changed' as const;
+  return { samples: unique.map(({ sample }) => sample), conflict, comparison };
+}
 function resourceEvidence(lines: string[], faultAt?: string): Resource[] {
   const result: Resource[] = [];
   let at: string | undefined;
@@ -64,10 +79,24 @@ function waitCycles(edges: WaitEdge[], target?: string): string[][] {
   return cycles;
 }
 export function analyzeFreeze(text: string) {
+  const { samples, ...result } = analyzeFreezeEvidence(text);
+  return { ...result, samples: samples.slice(0, 32), notes: samples.length > 32
+    ? [...result.notes, '采样明细仅展示前 32 份；比较不受此展示上限影响。']
+    : result.notes };
+}
+
+/** Keep all parsed target stacks for comparison across the original and attachment. */
+export function analyzeFreezeEvidence(text: string) {
   if (typeof text !== 'string' || Buffer.byteLength(text) > 2 * 1024 * 1024) throw Error('FREEZE_LIMIT');
+  const rawLines = text.split(/\r?\n/);
   const lines = redact(text).split(/\r?\n/);
-  const beforeStack = lines.findIndex(l => /^\s*(?:Tid:\d+\s*,|#ThreadInfos)/.test(l));
-  const header = lines.slice(0, beforeStack < 0 ? 100 : beforeStack).join('\n');
+  const pair = watchdogPair(rawLines);
+  const incident = freezeIdentity(rawLines, pair);
+  const beforeStack = lines.findIndex(l => /^\s*(?:Tid:\s*\d+\s*,|#ThreadInfos)/.test(l));
+  const headerLines = lines.slice(0, beforeStack < 0 ? 100 : beforeStack);
+  const header = headerLines.join('\n');
+  const faultTimeLine = headerLines.findIndex(line => /^\s*Fault time\s*:/i.test(line));
+  const faultTime = headerLines[faultTimeLine]?.replace(/^\s*Fault time\s*:\s*/i, '').trim();
   if (/^Reason:\s*(?:Signal|GWP-ASAN|[A-Za-z]*Error)\b/m.test(header) || /^Error (?:name|message):/m.test(header))
     throw Error('FREEZE_INPUT: 输入是 Crash 日志');
   const facts = parseFreeze(text);
@@ -82,6 +111,7 @@ export function analyzeFreeze(text: string) {
   const target = pid && tid ? `${pid}:${tid}` : undefined;
   const samples: StackSample[] = [], edges: WaitEdge[] = [], observations: { line: number; text: string }[] = [];
   const missing: string[] = [];
+  let sampleLimitExceeded = false;
   let current: StackSample | undefined, currentPid = pid, at: string | undefined, binder = false, epoch = 0, submitter = false, lastBinderEpoch = -1;
   const epochEdges = new Map<number, WaitEdge[]>();
   const ffrtTasks: { tid: number; taskId: number; name?: string; queue?: string; at?: string; line: number; associated: boolean }[] = [];
@@ -93,8 +123,15 @@ export function analyzeFreeze(text: string) {
     edges.push(edge); const list = epochEdges.get(epoch) ?? []; list.push(edge); epochEdges.set(epoch, list);
   };
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i], time = /^(?:Catche stack trace start time|SnapshotTime|Timestamp):\s*(.+)$/.exec(line.trim());
-    if (time) { at = time[1]; current = undefined; epoch++; epochEdges.set(epoch, []); binder = false; }
+    const line = lines[i], time = /^(Catche stack trace start time|SnapshotTime|Timestamp):\s*(.+)$/.exec(line.trim());
+    if (time) {
+      const sampleTime = time[2].trim();
+      // A bare Timestamp in the incident header does not date a stack. Keep
+      // the legacy alias only after a distinct, explicit incident time.
+      at = time[1] !== 'Timestamp' || (faultTimeLine >= 0 && i > faultTimeLine &&
+        sampleTime !== faultTime && dateMs(sampleTime) !== dateMs(faultTime)) ? sampleTime : undefined;
+      current = undefined; epoch++; epochEdges.set(epoch, []); binder = false;
+    }
     if (/^(?:EVENTNAME|end time:|Catche stack trace end time:|SnapshotEnd|EndSnapshot)/.test(line.trim())) {
       current = undefined; at = undefined; currentPid = pid;
     }
@@ -138,12 +175,15 @@ export function analyzeFreeze(text: string) {
     if (thread) {
       current = { tid: Number(thread[1] ?? thread[2]), pid: currentPid, at, line: i + 1, frames: [], submitterFrames: [] };
       submitter = false;
-      if (samples.length >= 512) { missing.push('线程采样超过512份'); break; }
+      if (samples.length >= 512) { sampleLimitExceeded = true; missing.push('线程采样超过512份'); break; }
       samples.push(current);
     } else if (current && /^\s*(?:#\d+\s+(?:pc|at|0x)|at\s+)/.test(line)) {
       const frames = submitter ? current.submitterFrames : current.frames;
       if (frames.length < 128) frames.push(line.trim().slice(0, 1000));
-      else missing.push('栈帧超过128层');
+      else if (!submitter && current.pid === pid && current.tid === tid) {
+        sampleLimitExceeded = true;
+        missing.push('目标线程栈帧超过128层');
+      }
     }
     const lock = /^\s*-\s*waiting to lock <(0x[\da-f]+)> held by thread (\d+)\s*$/i.exec(line);
     if (lock && current?.pid && !submitter) addEdge({ from: `${current.pid}:${current.tid}`,
@@ -158,12 +198,31 @@ export function analyzeFreeze(text: string) {
       observations.length < 100) observations.push({ line: i + 1, text: line.slice(0, 1000) });
   }
   // Edges from separate dumps must not form a fabricated simultaneous cycle.
-  const waitChain = reachable(epochEdges.get(epoch) ?? [], target), cycles = waitCycles(waitChain, target);
-  const targets = samples.filter(s => s.pid === pid && s.tid === tid && s.frames.length);
-  const timed = targets.filter(s => s.at && Number.isFinite(dateMs(s.at))).sort((a, b) => dateMs(a.at) - dateMs(b.at));
-  const first = timed[0], last = timed.at(-1);
-  const elapsedMs = first && last ? dateMs(last.at) - dateMs(first.at) : 0;
-  const stackComparison = elapsedMs > 0 ? first!.frames.map(freezeFrameKey).join('\n') === last!.frames.map(freezeFrameKey).join('\n') ? 'stable' : 'changed' : 'unavailable';
+  const candidates = samples.filter(s => s.pid === pid && s.tid === tid && s.frames.length);
+  const byCatcher = pair?.catchers.map(catcher => {
+    const captured = samples.filter(sample => sample.line > catcher.start && sample.line < catcher.end);
+    const owned = captured.filter(sample => sample.pid === pid && sample.tid === tid &&
+      dateMs(sample.at) === catcher.time);
+    return { frames: owned.filter(sample => sample.frames.length),
+      conflict: owned.length > 1 || captured.length > 0 && owned.length === 0 };
+  });
+  const watchdogIdentityConflict = pair === null || !!pair && (tid !== pair.pid || pid !== pair.pid ||
+    !!byCatcher?.some(group => group.conflict));
+  if (watchdogIdentityConflict) missing.push('3 秒与 6 秒事件的事故身份或采样归属未能核对');
+  const identityConflict = incident.conflict || watchdogIdentityConflict;
+  if (incident.conflict && !watchdogIdentityConflict) missing.push('日志包含冲突的事故身份，无法比较采样');
+  const targets = identityConflict ? [] : byCatcher?.flatMap(group => group.frames) ?? candidates;
+  const waitChain = reachable(epochEdges.get(epoch) ?? [], identityConflict ? undefined : target);
+  const cycles = waitCycles(waitChain, watchdogIdentityConflict ? undefined : target);
+  const incidentTime = dateMs(facts?.at);
+  const dated = targets.flatMap(sample => {
+    const time = dateMs(sample.at);
+    return Number.isFinite(time) ? [{ time, frames: sample.frames }] : [];
+  });
+  const nearby = dated.filter(sample => isContemporaryFreezeSample(sample.time, incidentTime));
+  const timed = uniqueFreezeSamples(nearby);
+  const stackComparison = sampleLimitExceeded ? 'unavailable' : timed.comparison;
+  const elapsedMs = stackComparison === 'unavailable' ? 0 : timed.samples.at(-1)!.time - timed.samples[0].time;
   const hot = new Map<string, { frame: string; samples: number; lines: number[] }>();
   for (const s of targets) for (const frame of new Set(s.frames.map(freezeFrameKey))) {
     const item = hot.get(frame) ?? { frame, samples: 0, lines: [] };
@@ -175,7 +234,7 @@ export function analyzeFreeze(text: string) {
   const systemAssessment = systemNote ? 'reported-pressure' :
     ['memory', 'cpu', 'thermal'].every(kind => resources.some(r => r.kind === kind && r.state === 'normal')) &&
     !resources.some(r => r.state === 'abnormal') ? 'no-pressure-observed' : 'not-excluded';
-  const stack = targets.at(-1)?.frames.join('\n') ?? '';
+  const stack = (timed.samples.at(-1) ?? targets.at(-1))?.frames.join('\n') ?? '';
   let code = 'FREEZE-UNDETERMINED', title = '根因证据不足', certainty = 'candidate';
   if (systemNote) { code = 'FREEZE-SYSTEM-PRESSURE'; title = '故障报告提示整机内存与热状态压力'; certainty = 'reported'; }
   else if (cycles.length) { code = 'FREEZE-WAIT-CYCLE'; title = '故障线程下游存在同步等待环'; certainty = 'observed'; }
@@ -195,15 +254,19 @@ export function analyzeFreeze(text: string) {
   }
   if (!target) missing.push('故障目标 PID/TID 不完整；不使用其他线程替代');
   if (!targets.length) missing.push('故障目标线程栈缺失');
-  if (stackComparison === 'unavailable') missing.push('缺少不同时间的同线程采样，无法核对持续阻塞');
+  if (sampleLimitExceeded) missing.push('采样解析达到上限，无法比较同期栈');
+  else if (timed.conflict) missing.push('同一采样时刻的目标线程栈存在冲突，无法比较');
+  else if (stackComparison === 'unavailable') missing.push(!Number.isFinite(incidentTime) ?
+    '故障时间缺失或无效，无法比较同期采样' : dated.length > nearby.length ?
+      '部分目标线程采样超出故障前后 30 秒，窗口内缺少可比较采样' : '缺少不同时间的同线程采样，无法核对持续阻塞');
   if (!observations.length) missing.push('整机资源与队列信息缺失');
   if (systemAssessment === 'not-excluded') missing.push('整机内存/CPU/热状态未全部核对；过期或无采集时间的测量不用于排除系统压力');
   if (/LOCK|FFRT/.test(code) && !waitChain.some(e => e.kind === 'lock'))
     missing.push('缺少锁所有者或任务依赖记录；同库线程栈不能证明持锁关系');
   if (certainty === 'candidate') missing.push('只有参考线索，尚未确认阻塞机制');
   return { status: missing.length ? 'incomplete' as const : 'completed' as const, missing: [...new Set(missing)], summary: title,
-    event, target, diagnosis: { code, title, certainty }, stackComparison, elapsedMs,
-    waitChain, cycles, lockOwners: waitChain.filter(e => e.kind === 'lock'), samples: targets.slice(0, 32), observations,
+    event, target, diagnosis: { code, title, certainty }, stackComparison, elapsedMs, watchdogIdentityConflict, sampleLimitExceeded,
+    waitChain, cycles, lockOwners: waitChain.filter(e => e.kind === 'lock'), samples: targets, observations,
     sampleHotspots, ffrtTasks, queues, resources, systemAssessment,
     notes: ['等待环仅来自同次转储的显式依赖；持锁注释是报告事实，业务责任仍须源码/对端栈核对。',
       '对端 TID=0 仅表示未分配线程；不据此证明线程池永久耗尽。', '采样频率与整机资源缺失时，不从栈差异推断 CPU 繁忙或系统根因。'] };

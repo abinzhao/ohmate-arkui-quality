@@ -579,8 +579,9 @@ class WorkbenchController(private val project: Project) : Disposable {
         panel.showPage("docs", previous)
         refresh()
     }
-    fun startDocs() = safe { launch("docs") { service.generateDocs(regenerateExamples = true) } }
+    fun startDocs() = safe { launch("docs") { service.generateDocs() } }
     fun previewComponentFromReport(run: JsonObject, id: String) = previews.component(run, id)
+    fun verifyDocumentExample(run: JsonObject, id: String) = safe { previews.compile(run, id) }
     fun copyText(text: String) {
         if (text.isNotBlank()) CopyPasteManager.getInstance().setContents(StringSelection(text))
     }
@@ -1127,9 +1128,35 @@ class WorkbenchController(private val project: Project) : Disposable {
             "The in-app debug panel opens from Debug Kit on a connected device.\nIntegrate Debug Kit and run a debug build first, or export logs from Analysis & tools."),
             "QualLens Debug Kit", JOptionPane.INFORMATION_MESSAGE)
     }
-    fun supplementFault() = safe {
+    fun supplementFault() = supplementFault(false)
+    fun supplementFreezeProof() = supplementFault(true)
+
+    private fun supplementFault(proofOnly: Boolean) = safe {
         val run = state.report
         val data = run?.getAsJsonObject("data")
+        if (data?.getAsJsonObject("evidenceSupplement")?.get("kind")?.asString == "native-fault-thread") {
+            val task = state.selectedTask ?: error("请选择当前 Native 故障报告")
+            val input = task.crashInput?.deepCopy()
+            if (task.archived || input == null) {
+                panel.showPage("fault-form")
+                panel.showError(WorkbenchText.text("请重新导入归档报告的原日志，再补充故障线程。",
+                    "Re-import the archived report's original log before adding the fault thread."))
+                return@safe
+            }
+            val root = Path.of(projectPath).toAbsolutePath().normalize()
+            val chooser = JFileChooser(root.toFile()).apply {
+                dialogTitle = WorkbenchText.text("选择工程内同事故的完整系统日志", "Choose the full log for this incident from the project")
+            }
+            if (chooser.showOpenDialog(panel) != JFileChooser.APPROVE_OPTION) return@safe
+            val file = chooser.selectedFile.toPath().toAbsolutePath().normalize()
+            require(file.startsWith(root) && file != root) { WorkbenchText.text(
+                "请先将完整系统日志放到当前工程目录。", "Place the full system log inside the project first.") }
+            val hash = data.getAsJsonObject("importIdentity")?.get("contentHash")?.asString ?: error("请重新导入以核对原日志")
+            input.addProperty("expectedImportHash", hash)
+            input.addProperty("nativeLog", root.relativize(file).joinToString("/") { it.toString() })
+            launch("fault") { service.runTask(WorkbenchText.text("Native 故障线程补证", "Native fault thread evidence"), "crash", input) }
+            return@safe
+        }
         if (data?.getAsJsonObject("facts")?.get("family")?.asString == "freeze") {
             val task = state.selectedTask ?: error("请选择当前卡死报告")
             val input = task.crashInput?.deepCopy()
@@ -1141,19 +1168,40 @@ class WorkbenchController(private val project: Project) : Disposable {
             }
             val hash = data.getAsJsonObject("importIdentity")?.get("contentHash")?.asString ?: error("请重新导入以核对原日志")
             val root = Path.of(projectPath).toAbsolutePath().normalize()
-            val chooser = JFileChooser(root.toFile()).apply {
-                dialogTitle = WorkbenchText.text("选择工程内同期采样日志", "Choose a same-incident sample log in the project")
-                fileFilter = javax.swing.filechooser.FileNameExtensionFilter("TXT / LOG", "txt", "log")
-                isAcceptAllFileFilterUsed = false
+            val addProof = javax.swing.JCheckBox(WorkbenchText.text("同时选择构建凭据", "Also select build proof"))
+            input.remove("freezeSample")
+            input.remove("freezeProof")
+            if (!proofOnly) {
+                val chooser = JFileChooser(root.toFile()).apply {
+                    dialogTitle = WorkbenchText.text("选择工程内同期采样日志", "Choose a same-incident sample log in the project")
+                    fileFilter = javax.swing.filechooser.FileNameExtensionFilter("TXT / LOG", "txt", "log")
+                    isAcceptAllFileFilterUsed = false
+                    accessory = addProof
+                }
+                if (chooser.showOpenDialog(panel) != JFileChooser.APPROVE_OPTION) return@safe
+                val file = chooser.selectedFile.toPath().toAbsolutePath().normalize()
+                require(file.startsWith(root) && file != root) { WorkbenchText.text(
+                    "请将同期采样原件放到当前工程目录，再选择该文件。",
+                    "Place the original sample log in this project and select it again.") }
+                input.addProperty("freezeSample", root.relativize(file).joinToString("/") { it.toString() })
             }
-            if (chooser.showOpenDialog(panel) != JFileChooser.APPROVE_OPTION) return@safe
-            val file = chooser.selectedFile.toPath().toAbsolutePath().normalize()
-            require(file.startsWith(root) && file != root) { WorkbenchText.text(
-                "请将同期采样原件放到当前工程目录，再选择该文件。",
-                "Place the original sample log in this project and select it again.") }
-            input.addProperty("freezeSample", root.relativize(file).joinToString("/") { it.toString() })
+            if (proofOnly || addProof.isSelected) {
+                val proofChooser = JFileChooser(root.toFile()).apply {
+                    dialogTitle = WorkbenchText.text("选择工程内构建凭据", "Choose build proof in the project")
+                    fileFilter = javax.swing.filechooser.FileNameExtensionFilter("JSON", "json")
+                    isAcceptAllFileFilterUsed = false
+                }
+                if (proofChooser.showOpenDialog(panel) != JFileChooser.APPROVE_OPTION) return@safe
+                val proof = proofChooser.selectedFile.toPath().toAbsolutePath().normalize()
+                require(proof.startsWith(root) && proof != root) { WorkbenchText.text(
+                    "请选择工程内的构建凭据。", "Choose a build proof file inside the project.") }
+                input.addProperty("freezeProof", root.relativize(proof).joinToString("/") { it.toString() })
+            }
             input.addProperty("expectedImportHash", hash)
-            launch("fault") { service.runTask(WorkbenchText.text("卡死采样补证", "Freeze sample review"), "crash", input) }
+            input.addProperty("modelPolicy", "none")
+            val title = if (proofOnly) WorkbenchText.text("卡死构建凭据", "Freeze build proof")
+                else WorkbenchText.text("卡死采样补证", "Freeze sample review")
+            launch("fault") { service.runTask(title, "crash", input) }
             return@safe
         }
         panel.showPage("fault-form")
@@ -1314,7 +1362,7 @@ class WorkbenchController(private val project: Project) : Disposable {
                 launch("check") { validateFile(ref); service.scanFiles(listOf(ref.file), false) }
             }
             "scan-project" -> launch("check") { service.scanProject() }
-            "docs" -> launch("docs") { service.generateDocs(regenerateExamples = true) }
+            "docs" -> launch("docs") { service.generateDocs() }
             "context" -> launch { service.inspectContext() }
             "integration" -> launch { service.previewIntegration() }
             "build" -> launch { service.buildProject() }
@@ -1686,7 +1734,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     /** 文档页导出静态站点、机器清单与 Markdown，三者来自同一份文档报告。 */
     fun exportDocuments(run: JsonObject) = safe { exporter.exportDocuments(run) }
     private fun exportBundle() {
-        val chooser = JFileChooser().apply { selectedFile = java.io.File("quallens-quality-0.2.7.zip") }
+        val chooser = JFileChooser().apply { selectedFile = java.io.File("quallens-quality-0.2.8.zip") }
         if (chooser.showSaveDialog(panel) != JFileChooser.APPROVE_OPTION) return
         val target = chooser.selectedFile.toPath()
         ProgressManager.getInstance().run(object : Task.Backgroundable(project,
@@ -1750,6 +1798,7 @@ class WorkbenchController(private val project: Project) : Disposable {
             diagnosticsDialog?.showStatus(message)
         }
         panel.docs.updateTask(service.tasks.lastOrNull { it.type == "docs" })
+        panel.docs.refreshCompilationValidity(::reportEligible)
         evidenceReference?.let { if (state.report?.get("runId")?.asString != it.first || service.lastResult?.get("runId")?.asString != it.first)
             panel.composer.showReference(null, WorkbenchText.text("Evidence 已失效 · 请重选", "Stale Evidence · select again")) }
         panel.historyTasks(service.tasks.asReversed())

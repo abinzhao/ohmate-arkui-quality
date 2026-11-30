@@ -6,7 +6,7 @@ import { SessionJournal, SessionRecord } from './SessionJournal';
 import { EventStore } from './EventStore';
 import { Network } from './Network';
 import { PerformanceMonitor, CaptureRecord, PerformanceSample } from './Performance';
-import { SystemFaultCollector } from './PlatformDiagnostics';
+import { CrashCase, SystemFaultCollector } from './PlatformDiagnostics';
 import { RuntimeInfoSnapshot } from './RuntimeInfo';
 import { errorText, validId } from './RuntimeTypes';
 
@@ -16,6 +16,7 @@ interface ContextAction { timestamp: number; kind: string; module: string; page:
 interface CrashContext { schemaVersion: number; session: string; build: string; page: string;
   navigationStack: string[]; configVersion: number; memory: PerformanceSample[]; thermal: string;
   lastActions: ContextAction[]; missing: string[] }
+interface ExportSelection { session: SessionRecord; crash?: CrashCase; detached: boolean; current: boolean }
 
 export class IssueExport {
   private files: SandboxFiles;
@@ -28,6 +29,37 @@ export class IssueExport {
     if (!validId(scope)) { throw new Error('EXPORT_SCOPE'); }
     this.files = files; this.filesDir = filesDir; this.scope = scope;
   }
+  private select(journal: SessionJournal, faults: SystemFaultCollector, crashId: string): ExportSelection {
+    const active = journal.snapshot();
+    if (!crashId) { return { session: active, detached: false, current: true }; }
+    const crash = faults.list().find((item) => item.id === crashId);
+    if (!crash) { throw new Error('CRASH_UNAVAILABLE'); }
+    if (crash.session === active.identity.session) {
+      return { session: active, crash: crash, detached: false, current: true };
+    }
+    const previous = journal.previous();
+    if (previous && crash.session && previous.identity.session === crash.session) {
+      return { session: previous, crash: crash, detached: false, current: false };
+    }
+    return { session: active, crash: crash, detached: true, current: false };
+  }
+  preview(journal: SessionJournal, events: EventStore, performance: PerformanceMonitor,
+    faults: SystemFaultCollector, raw: boolean, crashId: string): string {
+    const selected = this.select(journal, faults, crashId);
+    const session = selected.session;
+    const logs = selected.current ? events.logs() : session.events.filter((item) => item.kind === 'log');
+    const window = selected.detached ? '缺失（没有匹配的落盘会话）' : logs.length ?
+      new Date(logs[0].timestamp).toISOString() + ' 至 ' + new Date(logs[logs.length - 1].timestamp).toISOString() :
+      '缺失（对应会话没有保留日志）';
+    const samples = selected.current ? String(performance.samples().length) + ' 份性能采样' : '缺失（不会混入当前会话采样）';
+    const count = selected.current ? performance.snapshots().filter(item => item.raw && !item.error).length : 0;
+    const build = selected.detached ? '' : session.identity.build;
+    return '构建：' + (build || '缺失（没有可关联的构建身份）') + '\n日志窗口：' + window +
+      '\n采样：' + samples + '\n网络：' + (selected.current ? '结构化脱敏 HAR' : '不包含当前会话网络') +
+      '\n脱敏：常见凭据字段已遮罩；导出前仍应检查业务内容。' +
+      '\n原始 Heap：' + (raw && count ? '待授权的附件 ' + count + ' 份，无法保证脱敏' : '不包含') +
+      '\n缺失项会随问题包保存。';
+  }
   async create(journal: SessionJournal, events: EventStore, network: Network, performance: PerformanceMonitor,
     faults: SystemFaultCollector, info: RuntimeInfoSnapshot, includeRawHeap: boolean = false,
     rawConfirmed: boolean = false, crashId: string = ''): Promise<string> {
@@ -36,26 +68,24 @@ export class IssueExport {
     this.busy = true;
     try {
       const missing: string[] = info.missing.slice();
-      let session = journal.snapshot();
-      const crash = faults.list().find((item) => item.id === crashId);
-      if (crashId) {
-        if (!crash) { throw new Error('CRASH_UNAVAILABLE'); }
-        if (crash.session !== session.identity.session) {
-          const previous = journal.previous();
-          if (!previous || previous.identity.session !== crash.session || !crash.session) {
+      const selection = this.select(journal, faults, crashId);
+      const session = selection.session;
+      const crash = selection.crash;
+      if (crash) {
+        if (!selection.current) {
+          if (selection.detached) {
             const archive = await this.archive.createFaultlog(crash.bundle, crash.stack,
               ['没有匹配的落盘会话，仅保存系统故障证据。', ...crash.missing]);
             await this.files.writeBytes('last-issue.zip', archive);
             return this.files.path('last-issue.zip');
           }
-          session = previous;
           missing.push('历史Crash仅包含其落盘轨迹；当前网络/性能/设备快照没有混入历史会话');
         }
         missing.push('Crash最后成功落盘时间: ' + crash.lastFlushedAt);
         missing.push(...crash.missing);
       }
       const attachments: IssueFile[] = [];
-      const currentSession = session.identity.session === journal.snapshot().identity.session;
+      const currentSession = selection.current;
       if (currentSession) {
         attachments.push(this.text('logs.txt', events.exportLogs()), this.text('network.har', network.exportHar()),
           this.text('performance.json', JSON.stringify(performance.samples())), this.text('device.json', JSON.stringify(info)));

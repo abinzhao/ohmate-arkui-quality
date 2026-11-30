@@ -1,5 +1,24 @@
 # QualLens 开发协作基线
 
+## 长期产品核心（官方课题 4）
+
+QualLens 的四项核心能力固定，适用于所有迭代、发行和验收：
+
+1. **ArkUI 性能风险静态扫描**：发现性能与规范风险，给出源码位置、适用条件和验证方法。
+2. **组件文档与示例生成**：从公共组件和方法生成文档及调用示例，以实际编译核验示例。
+3. **应用内测试开关中心**：通过 Debug Kit 提供环境切换、测试开关、Mock 和完整可操作的 Demo。
+4. **崩溃信息抓取与 AI 根因分析**：采集崩溃上下文并形成复现报告，提供证据约束的根因分析；基础采集和规则诊断离线可用，远端 AI 默认关闭、显式启用。
+
+- 新需求、架构调整和版本计划须标明所属核心、独立用户场景或共用基础。四项核心及其可验收路径享有优先保障；设计审阅、UI 设计、发布素材、上架预检、治理、深度诊断、知识库、模型和宿主适配也要按独立用户价值排期，纳入适用的回归，不以阻塞核心为立项前提。
+- HarmonyOS 6.0.0（API20）及以上是四项共用兼容底线。每个候选按[课题 4 验收口径](docs/acceptance/TOPIC-4.md)核对四项和 API20 实际运行证据，保留未验证及不适用范围；API26 构建或旧版本证据不能替代本候选运行。
+- 官方下限为 ArkUI 性能问题发现率 ≥80%、崩溃业务根因正确率 ≥80%、故障模式知识 ≥50 条，以及文档示例真实编译无问题、测试开关正常且提供完整 Demo。项目内控目标为前两项各 ≥90%、去重后直接故障机制 ≥60 条。官方标准、内控目标和当前实测须分别陈列；模式命中、已知样本回归及门禁名称不得当作业务根因或独立发现率的达标证据。
+
+## 版本迭代要求
+
+- 每版计划与复盘都覆盖五个方向：**能力增强、功能优化、功能完善、用户体验、鸿蒙生态更新**。每个方向明确工作项、优先级、可观察的验收结果与证据；范围有取舍时记录原因和后续落点。辅助能力安排实际改进，未改动的相关路径按影响回归。
+- 每版启动及候选冻结前核对 HarmonyOS / ArkUI / ArkTS / Kits、DevEco Studio / CLI / Hvigor / SDK 与 AppGallery 官方变化；迭代期间有相关重大变更及时复核。记录核对日期、来源、适用版本、影响和处理结果，区分已同步资料、已实现、已验证和暂不接入。
+- 官方更新按“来源核对 → 对照目标 SDK/命令契约 → 更新仓内快照、规则、示例或兼容说明 → 分版本验证”推进。离线运行、快照可追溯和 API20 兼容底线保持不变；新能力按实际探测和可回退策略接入。
+
 ## 工程身份与结构
 
 - 本仓库是 QualLens IDE 产品的 Git Monorepo，根目录不是 HarmonyOS APP/HAR 工程，不创建伪工程标记。
@@ -14,7 +33,7 @@
 - `packages/dsh-plugin` 是可选 DeepSeek Harness 组合包，只通过 `quallens` CLI 的 JSON 边界暴露 `quallens_status`、`quallens_scan`、`quallens_diagnose`、`quallens_govern`、`quallens_deep`、`quallens_query`、`quallens_design_review`、`quallens_appgallery`、`quallens_assets`、`quallens_device`、`quallens_heavy`、`quallens_check` 与 `quallens-harmonyos` Skill；不 import `@quallens/*` 内部包，不修改用户源码，不包装 `fix/init/build/sync` 等 TTY 写操作。设备启停与日志/崩溃采集必须同时经过 `ctx.approval` 与真实 PTY（`ctx.subprocess.spawnTerminal`），缺少任一能力时失败关闭。浏览器端（`src/client`，esbuild 打包为 `lib/client.js`）只做展示与指令派发：工具卡片和右侧栏 `quallens.dashboard` 面板都读会话内已产出的结果，面板按钮只能把指令交给当前会话模型，不得自行执行 CLI、不得绕过审批；文案必须同时注册 `zh`/`en` 两套字典并跟随 DSH 语言。`tsconfig.json` 将浏览器目录与Node检查分开；`packages/dsh-plugin/tsconfig.client.json` 使用编译期React类型覆盖全部客户端TS/TSX，并由`pnpm check`执行。改动后必须跑`pnpm test:dsh`并在DSH Desktop实机确认。
 - `packages/hvigor-plugin` 提供质量任务、构建门禁、缓存、生产排除、接入与恢复。
 - `packages/QualLensDebugKit` 是仓库内唯一的 HarmonyOS 集成验证工程，target API26、compatible API20；包含 `debugkit` HAR、`entry` HAP 消费模块和 `debugkit` Instrument Test。IDE、Hvigor、Debug HAR 的持久验证代码均在该工程内维护。具体约束见 [工程基线](./packages/QualLensDebugKit/AGENTS.md)。
-- 知识源快照位于 `packages/core/resources/knowledge`，官方快照位于 `packages/core/resources/official`（best-practices、deveco、capabilities、openharmony）；普通构建只读仓库内资源。来源 URL 与正文哈希必须保持可校验。`holdout-exclusions.json` 仅用于标记已暴露的原保留来源与重复片段；这些内容不能用于独立验收，原冻结数据不得改写。
+- 知识源快照位于 `packages/core/resources/knowledge`，官方快照位于 `packages/core/resources/official`（best-practices、deveco、capabilities、openharmony、appgallery）；普通构建只读仓库内资源。来源 URL 与正文哈希必须保持可校验。`holdout-exclusions.json` 仅用于标记已暴露的原保留来源与重复片段；这些内容不能用于独立验收，原冻结数据不得改写。
 - 融合技能是仓库内普通文件：`packages/core/resources/skills/<id>/` 保存入选技能原文，`selection.json` 记录入选清单与触发词，`SOURCES.json` 记录来源快照 revision 与逐文件 hash，`catalog.json` 由 `pnpm skill:pack` 生成并供运行时路由。只从仓库内 `knowledge/skills.json.gz` 还原（`pnpm skills:extract`），不得再读取工作区 `.codex/skills` 或 `.trae/skills`；`pnpm skill:check` 校验文件 hash、规则依据与技能内链接，已登记的上游死链清单不得随意扩大。
 - `official/openharmony` 保存 OpenHarmony 官方补充原文；只接收已列明 URL、正文哈希、采集时间及版本范围均可核验的 errorcode-*.md 快照。查询和 Crash 报告保留版本边界，不能将 master 文档当作已核对 HarmonyOS 目标 SDK 的依据。
 

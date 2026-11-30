@@ -5,13 +5,18 @@ import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
+import com.intellij.openapi.fileTypes.FileTypeManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.wm.ToolWindowManager
+import com.intellij.testFramework.LightVirtualFile
 import com.intellij.util.concurrency.AppExecutorUtil
 import io.quallens.service.ComponentPreviewFiles
 import io.quallens.service.NativePreview
 import io.quallens.service.QualLensProjectService
+import io.quallens.bridge.BridgeRequest
+import io.quallens.bridge.Protocol
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
@@ -25,6 +30,7 @@ class DocumentPreviewController(private val project: Project, private val servic
     private var generation = 0L
     private var disposed = false
     @Volatile private var nativePreview: NativePreview? = null
+    private var compilation: BridgeRequest? = null
     private val htmlPreview = HtmlPreviewController(project) { panel.showMessage(it) }
     /**
      * 静态站点写入临时目录后以独立 JCEF 悬浮窗打开；保留相对链接与多页导航。
@@ -113,6 +119,78 @@ class DocumentPreviewController(private val project: Project, private val servic
         }, 120, TimeUnit.SECONDS)
     }
 
+    fun compile(run: JsonObject, id: String) {
+        if (compilation != null) {
+            panel.compilationState(run, id, WorkbenchText.text("正在编译示例", "Compiling an example"), "", WorkbenchStyles.accent)
+            return
+        }
+        require(service.findingEligible(run) && FileDocumentManager.getInstance().unsavedDocuments.isEmpty()) {
+            "请保存工程并重新生成组件文档后重试"
+        }
+        val sample = run.getAsJsonObject("data").getAsJsonArray("examples").firstOrNull {
+            it.asJsonObject.get("symbolId")?.asString == id
+        }?.asJsonObject ?: error("示例不可用")
+        val text = sample.get("text")?.asString?.takeIf(String::isNotBlank) ?: error("示例不可用")
+        val environment = run.getAsJsonObject("environment")
+        val product = environment?.get("product")?.takeIf { it.isJsonPrimitive }?.asString ?: error("请先选择工程产品")
+        val parserVersion = environment.get("parserVersion")?.takeIf { it.isJsonPrimitive }?.asString
+        val contextHash = environment.get("contextHash")?.takeIf { it.isJsonPrimitive }?.asString
+        require(!parserVersion.isNullOrBlank() && !contextHash.isNullOrBlank()) { "请重新生成组件文档后再编译示例" }
+        val request = service.bridge.request("runtime", JsonObject().apply {
+            addProperty("operation", "docs.compileExample")
+            addProperty("projectRoot", project.basePath)
+            addProperty("symbolId", id); addProperty("exampleHash", Protocol.hash(text)); addProperty("product", product)
+            addProperty("parserVersion", parserVersion); addProperty("contextHash", contextHash)
+        })
+        compilation = request
+        panel.compilationState(run, id, WorkbenchText.text("正在编译示例", "Compiling example"), "", WorkbenchStyles.accent)
+        request.result.whenComplete { response, error ->
+            ApplicationManager.getApplication().invokeLater {
+                if (disposed || compilation !== request) return@invokeLater
+                compilation = null
+                if (error?.message?.startsWith("STALE:") == true || error?.cause?.message?.startsWith("STALE:") == true) {
+                    panel.refreshCompilationValidity { it !== run }
+                    return@invokeLater
+                }
+                if (!service.findingEligible(run) || FileDocumentManager.getInstance().unsavedDocuments.isNotEmpty()) {
+                    panel.compilationState(run, id, WorkbenchText.text("编译回执已过期", "Compilation result is stale"),
+                        WorkbenchText.text("请保存源码并重新生成文档。", "Save the source and generate the docs again."), WorkbenchStyles.warning)
+                    return@invokeLater
+                }
+                val receipt = response?.getAsJsonObject("compilation")
+                val passed = receipt?.get("exitCode")?.asInt == 0
+                val targets = receipt?.getAsJsonArray("targets")?.joinToString("、") { it.asString }.orEmpty()
+                val api = receipt?.get("targetApi")?.asInt
+                val sdk = receipt?.getAsJsonObject("sdk")
+                val sdkText = if (sdk?.get("status")?.asString == "observed") listOfNotNull(
+                    sdk.get("version")?.asString?.let { "SDK $it" },
+                    sdk.get("compileApi")?.asInt?.let { WorkbenchText.text("编译 API $it", "Compile API $it") }
+                ).joinToString(" · ") else WorkbenchText.text("实际 SDK 未核验", "Actual SDK not verified")
+                val first = receipt?.getAsJsonArray("firstErrors")?.firstOrNull()?.asJsonObject
+                val location = first?.let { "${it.get("file").asString}:${it.get("line").asInt}:${it.get("column").asInt}" }
+                val openError: (() -> Unit)? = first?.takeIf { it.get("file") == sample.get("file") }?.let {
+                    val name = it.get("file").asString.substringAfterLast('/')
+                    val line = it.get("line").asInt; val column = it.get("column").asInt
+                    val jump: () -> Unit = {
+                        if (service.findingEligible(run)) {
+                            val source = LightVirtualFile(name, FileTypeManager.getInstance().getFileTypeByFileName(name), text)
+                            source.isWritable = false
+                            OpenFileDescriptor(project, source, line - 1, column - 1).navigate(true)
+                        } else panel.compilationState(run, id, WorkbenchText.text("编译回执已过期", "Compilation result is stale"),
+                            WorkbenchText.text("请重新生成文档。", "Generate the docs again."), WorkbenchStyles.warning)
+                    }
+                    jump
+                }
+                val message = error?.message ?: listOfNotNull(targets.takeIf(String::isNotBlank),
+                    api?.let { WorkbenchText.text("目标 API $it", "Target API $it") }, sdkText, location)
+                    .joinToString(" · ")
+                panel.compilationState(run, id, if (passed) WorkbenchText.text("示例编译通过", "Example compiled")
+                    else WorkbenchText.text("示例未通过编译", "Example compilation did not pass"), message,
+                    if (passed) WorkbenchStyles.success else WorkbenchStyles.warning, openError)
+            }
+        }
+    }
+
     /** 文档源码变化后先重建当前报告，再使用新报告预览，避免把过期快照交给 Previewer。 */
     private fun refreshStaleDocs(run: JsonObject): JsonObject {
         if (service.findingEligible(run)) return run
@@ -120,7 +198,7 @@ class DocumentPreviewController(private val project: Project, private val servic
             if (!disposed) previewState(true, WorkbenchText.text("文档已失效，正在重新生成后预览…",
                 "Docs are stale; regenerating before preview…"))
         }
-        val task = service.generateDocs(regenerateExamples = true) ?: error("无法重新生成组件/方法文档")
+        val task = service.generateDocs() ?: error("无法重新生成组件/方法文档")
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(180)
         while (task.status in setOf("queued", "running")) {
             if (disposed || Thread.currentThread().isInterrupted) error("CANCELLED")
@@ -147,6 +225,7 @@ class DocumentPreviewController(private val project: Project, private val servic
     }
     override fun dispose() {
         if (job?.isDone == false) stop()
+        compilation?.let { service.bridge.cancel(it.id) }; compilation = null
         htmlPreview.dispose()
         timeout?.cancel(false); disposed = true; generation++
     }

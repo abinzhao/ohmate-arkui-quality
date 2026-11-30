@@ -12,7 +12,9 @@ const requiredEvidence = ['核对调用 API、模块与实际 SDK 版本', '核�
   '用复现、调用栈或 Trace 排除其它原因；文档匹配不证明应用根因'];
 const exclusions = ['成功返回或仅在代码/文档中提及不算故障', '错误码复用、版本不符或日志截断时不得断言唯一根因'];
 const issueHeading = /错误|问题|失败|异常|崩溃|泄漏|卡顿|阻塞|超时|不支持|禁止|限制|约束|注意事项|反例|风险|避让|迁移|error|exception|crash|leak|troubleshoot|arkts-/i;
-const versionTokens = (text: string) => [...new Set(text.match(/(?:API\s*\d+(?:\.\d+)*|HarmonyOS\s*[\d.]+)/gi) ?? [])];
+// Protocol labels such as API02 and long error codes are not SDK levels.
+export const versionTokens = (text: string) => [...new Set(text.match(
+  /\b(?:API[ \t]*[1-9]\d?(?:\.\d+){0,3}|HarmonyOS[ \t]*\d+(?:\.\d+){1,3})(?![\dA-Za-z_]|\.\d)/gi) ?? [])];
 export const issueModule = (file: string) => file.match(/\/knowledge\/([^/]+)\//)?.[1] ?? file.split('/')[0];
 
 /** Short numbers are meaningful only when explicitly labelled, not PID, line, frame or timing values. */

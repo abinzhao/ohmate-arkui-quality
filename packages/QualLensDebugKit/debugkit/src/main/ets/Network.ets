@@ -153,6 +153,8 @@ export class Network {
   private condition: NetworkCondition = 'normal';
   private storage: MockStorage | undefined;
   private saveTimer: number = -1;
+  private mockWrite: Promise<void> = Promise.resolve();
+  private mockRestoreError: string = '';
   readonly rules: MockRuleEngine = new MockRuleEngine();
   dropped: number = 0;
 
@@ -207,9 +209,11 @@ export class Network {
       const raw = await this.storage.read('mocks.json');
       if (raw && this.rules.load(raw, true) > 0) { this.ensureMockEnabled(); }
     } catch (error) {
-      this.events.log('warn', 'mock', '规则恢复失败：' + redact(errorText(error as Error)));
+      this.mockRestoreError = '规则恢复失败：' + redact(errorText(error as Error));
+      this.events.log('warn', 'mock', this.mockRestoreError);
     }
   }
+  mockRestoreNotice(): string { return this.mockRestoreError; }
   listMockRules(): MockRule[] { return this.rules.list(); }
   upsertMockRule(rule: MockRule): void {
     this.rules.upsert(rule);
@@ -251,13 +255,20 @@ export class Network {
     if (this.saveTimer >= 0) { clearTimeout(this.saveTimer); }
     this.saveTimer = setTimeout(() => {
       this.saveTimer = -1;
-      this.persistMocks().catch((error: Error) =>
+      this.flushMockRules().catch((error: Error) =>
         this.events.log('warn', 'mock', '规则保存失败：' + redact(errorText(error))));
     }, 300);
   }
-  private async persistMocks(): Promise<void> {
-    if (!this.storage || this.disposed) { return; }
-    await this.storage.write('mocks.json', this.rules.export());
+  async flushMockRules(): Promise<boolean> {
+    if (this.saveTimer >= 0) { clearTimeout(this.saveTimer); this.saveTimer = -1; }
+    const storage = this.storage;
+    if (!storage || this.disposed) { return false; }
+    const snapshot = this.rules.export();
+    const write = this.mockWrite.then(() => storage.write('mocks.json', snapshot));
+    this.mockWrite = write.catch(() => {});
+    await write;
+    this.mockRestoreError = '';
+    return true;
   }
   private mockCopy(definition: MockDefinition): MockDefinition {
     return { interfaceId: definition.interfaceId, scenario: definition.scenario,
@@ -479,7 +490,7 @@ export class Network {
     this.history.push(copy); this.bytes += size;
   }
   exportHar(): string {
-    const file: HarFile = { log: { version: '1.2', creator: { name: 'QualLens Debug Kit', version: '0.2.7' },
+    const file: HarFile = { log: { version: '1.2', creator: { name: 'QualLens Debug Kit', version: '0.2.8' },
       entries: this.history.map((record: NetworkRecord): HarEntry => {
         return { startedDateTime: new Date(record.timestamp).toISOString(), time: record.durationMs,
           request: { method: record.request.method, url: record.request.url, httpVersion: '',

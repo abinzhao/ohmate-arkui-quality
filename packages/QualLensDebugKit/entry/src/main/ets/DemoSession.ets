@@ -1,4 +1,5 @@
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
+import { QUALLENS_APPLICATION_BUILD_ID } from 'BuildProfile';
 import { UIContext, FrameCallback } from '@kit.ArkUI';
 import lazy { preferences, relationalStore } from '@kit.ArkData';
 import { webview } from '@kit.ArkWeb';
@@ -192,7 +193,7 @@ export class DemoSession {
   }
   private async initialize(kit: KitModule): Promise<void> {
     const runtime = await kit.createDebugKit(this.context, {
-      scope: 'entry', buildMode: 'debug', buildId: 'demo-0.1.0', allowed: true, startedAt: DemoLaunch.wallTime,
+      scope: 'entry', buildMode: 'debug', buildId: QUALLENS_APPLICATION_BUILD_ID, allowed: true, startedAt: DemoLaunch.wallTime,
       networkInfoPermission: true,
       defaultEnvironment: 'test',
       environmentAllowlist: ['LANG'],
@@ -347,13 +348,14 @@ export class DemoSession {
       }
     }, 100);
   }
-  blockMainThread(): void {
+  blockMainThread(watchdog: boolean = false): void {
     if (!this.runtime || this.disposed || !this.state.enabled || this.state.labRunning) { return; }
-    this.runtime.events.mark('development fault lab: main-thread-block-7s');
-    const until: number = Date.now() + 7000;
+    const duration: number = watchdog ? 11000 : 7000;
+    this.runtime.events.mark('development fault lab: main-thread-block-' + duration + 'ms');
+    const until: number = Date.now() + duration;
     let checksum: number = 0;
     while (Date.now() < until) { checksum += Math.sqrt(checksum + 1); }
-    this.state.labStatus = 'main-thread-block: 7000ms (' + Math.floor(checksum) + ')';
+    this.state.labStatus = 'main-thread-block: ' + duration + 'ms (' + Math.floor(checksum) + ')';
     this.runtime.journal.flush().catch((error: Error) => this.report(error));
   }
   runLab(id: string): void {

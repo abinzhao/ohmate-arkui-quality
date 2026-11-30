@@ -1,0 +1,8 @@
+{
+  "title": "OpenHarmony UIAbility onCreate",
+  "url": "https://raw.githubusercontent.com/openharmony/docs/master/zh-cn/application-dev/reference/apis-ability-kit/js-apis-app-ability-uiAbility.md",
+  "acquiredAt": "2026-11-30T15:06:28Z",
+  "textHash": "fbc6562d218d50b030e0a7a3bfbc289a33d7092ee99bfbc6c5bc03c8fd34e9f6",
+  "versionScope": "OpenHarmony docs master 的 onCreate 小节摘要，CC BY 4.0；未绑定发行版本，不作为 HarmonyOS SDK 依据。",
+  "text": "## UIAbility onCreate\n\n`onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void`\n\n在 Stage 模型中，系统在冷启动创建 UIAbility 实例后调用此同步方法，可在这里执行初始化。`want` 携带调用方传入的数据；`launchParam` 提供本次启动原因、上次退出原因等信息。OpenHarmony 文档标明 UIAbility 首批接口从 API 9 开始，本入口从 API 11 起支持原子化服务。\n"
+}

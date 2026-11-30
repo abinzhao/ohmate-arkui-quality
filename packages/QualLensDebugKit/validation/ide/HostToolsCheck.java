@@ -1004,7 +1004,8 @@ public class HostToolsCheck {
         });
         await("displayed workbench", () -> root().isShowing());
         if (args.length == 4 && args[3].equals("freeze-supplement")) {
-            verifyFreezeSupplement(projectPath);
+            if (Files.exists(outputPath.resolve("captured-freeze.log"))) verifyCapturedFreezeProof(projectPath);
+            else verifyFreezeSupplement(projectPath);
             return;
         }
         if (args.length == 4 && args[3].equals("docked-output")) {
@@ -1222,6 +1223,69 @@ public class HostToolsCheck {
         passed.add("history: same scan report is available in a separate IDE process");
     }
 
+    private static void verifyCapturedFreezeProof(Path projectPath) throws Exception {
+        var original = outputPath.resolve("captured-freeze.log");
+        var proof = outputPath.resolve("captured-proof.json");
+        var hash = sha256(Files.readAllBytes(original));
+        var proofJson = com.google.gson.JsonParser.parseString(Files.readString(proof)).getAsJsonObject();
+        check(hash.equals(proofJson.get("faultSha256").getAsString()) &&
+            hash.equals(proofJson.get("sampleSha256").getAsString()), "the observed proof binds this original twice");
+        var copy = Files.createTempFile(projectPath, "freeze-host-proof-", ".json");
+        try {
+            var controller = ui(() -> field(root(), "controller"));
+            var state = ui(() -> controller.getClass().getMethod("getState").invoke(controller));
+            var getReport = state.getClass().getMethod("getReport");
+            java.util.function.Supplier<com.google.gson.JsonObject> report = () -> {
+                try { return (com.google.gson.JsonObject) getReport.invoke(state); }
+                catch (ReflectiveOperationException error) { throw new IllegalStateException(error); }
+            };
+            java.util.function.Supplier<com.google.gson.JsonObject> evidence = () -> {
+                var current = report.get();
+                var data = current == null ? null : current.getAsJsonObject("data");
+                return data == null ? null : data.getAsJsonObject("freezeSupplement");
+            };
+            ui(() -> { controller.getClass().getMethod("startFault", String.class).invoke(controller, original.toString()); return null; });
+            awaitFor("comparable Freeze original and its proof button", 60,
+                () -> evidence.get() != null && named(root(), "quallens.fault-freeze-proof", true) != null);
+            String originalRun = ui(() -> report.get().get("runId").getAsString());
+            var before = ui(evidence::get).getAsJsonObject("after").deepCopy();
+            check(before.get("sampleCount").getAsInt() == 2 && "changed".equals(before.get("comparison").getAsString()),
+                "the recorded original must contain two different timed target stacks");
+            for (boolean valid : new boolean[]{false, true}) {
+                var selected = proofJson.deepCopy();
+                if (!valid) selected.addProperty("sampleSha256", "0".repeat(64));
+                Files.writeString(copy, selected.toString());
+                String previousRun = ui(() -> report.get().get("runId").getAsString());
+                clickAsync("quallens.fault-freeze-proof");
+                await("build proof chooser", () -> floatingControl(JFileChooser.class) != null);
+                ui(() -> {
+                    var chooser = floatingControl(JFileChooser.class);
+                    chooser.setSelectedFile(copy.toFile());
+                    chooser.approveSelection();
+                    return null;
+                });
+                awaitFor("Freeze proof report", 60, () -> evidence.get() != null &&
+                    !previousRun.equals(report.get().get("runId").getAsString()));
+                var observed = ui(evidence::get);
+                check(before.equals(observed.getAsJsonObject("after")) && !observed.has("samples"),
+                    "a proof does not add runtime samples or change the comparison");
+                check(!originalRun.equals(ui(() -> report.get().get("runId").getAsString())) &&
+                    "incomplete".equals(ui(() -> report.get().get("status").getAsString())),
+                    "each proof yields a new report without confirming the root cause");
+                if (valid) {
+                    check("capture-proof".equals(observed.get("buildOrigin").getAsString()) &&
+                        proofJson.get("buildId").equals(observed.get("buildId")),
+                        "only the hash-matching proof supplies collector build identity");
+                } else {
+                    check("proof-mismatch".equals(observed.get("reason").getAsString()) && !observed.has("buildId"),
+                        "a mismatched proof must not supply build identity");
+                }
+            }
+            check(hash.equals(sha256(Files.readAllBytes(original))), "the original bytes stay unchanged");
+            passed.add("captured Freeze: two changed stacks, proof mismatch rejected, collector identity verified, root cause unconfirmed");
+        } finally { Files.deleteIfExists(copy); }
+    }
+
     private static void verifyFreezeSupplement(Path projectPath) throws Exception {
         var controller = ui(() -> field(root(), "controller"));
         var state = ui(() -> controller.getClass().getMethod("getState").invoke(controller));
@@ -1426,7 +1490,8 @@ public class HostToolsCheck {
         var fixture = projectPath.resolve("entry/src/main/ets").resolve("Fixture" +
             UUID.randomUUID().toString().replace("-", "") + ".ets");
         var before = "@ComponentV2\nstruct ReviewFixture {\n  build() {\n    Column() {\n" +
-            "      Text('sample').width(100).width(100)\n    }\n  }\n}\n";
+            "      Text('sample').width(100).width(100)\n" +
+            "      Column() { ".repeat(7) + "Text('manual review')" + " }".repeat(7) + "\n    }\n  }\n}\n";
         var after = before.replace(".width(100).width(100)", ".width(100)");
         Files.writeString(fixture, before, StandardOpenOption.CREATE_NEW);
         try {
@@ -1439,13 +1504,27 @@ public class HostToolsCheck {
             var service = project.getService(serviceType);
             var quickFix = project.getService(quickFixType);
             var document = ui(() -> com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().getDocument(virtual));
-            var initial = ui(() -> serviceType.getMethod("scanFiles", java.util.List.class, boolean.class,
-                java.util.List.class, String.class, boolean.class).invoke(service, java.util.List.of(virtual),
-                false, java.util.List.of(), "scan", false));
+            Callable<Object> scanFile = () -> ui(() -> serviceType.getMethod("scanFiles", java.util.List.class,
+                boolean.class, java.util.List.class, String.class, boolean.class).invoke(service, java.util.List.of(virtual),
+                    false, java.util.List.of(), "scan", false));
+            var initial = scanFile.call();
             awaitFor("quick fix fixture scan", 60, () -> !Set.of("queued", "running").contains(status(initial)));
             check(status(initial).equals("completed"), "fixture scan: " + status(initial));
-            var candidate = ui(() -> quickFixType.getMethod("candidate", com.intellij.openapi.vfs.VirtualFile.class, int.class)
+            var initialReport = (com.google.gson.JsonObject) initial.getClass().getMethod("getResult").invoke(initial);
+            com.google.gson.JsonObject manual = null;
+            for (var finding : initialReport.getAsJsonArray("findings"))
+                if ("ARKUI-NESTING-DEPTH".equals(finding.getAsJsonObject().get("ruleId").getAsString()))
+                    manual = finding.getAsJsonObject();
+            check(manual != null && "manual".equals(manual.get("fixCapability").getAsString()),
+                "the same real scan reports deep nesting as a manual finding");
+            var manualFinding = manual;
+            check(ui(() -> quickFixType.getMethod("candidate", com.intellij.openapi.vfs.VirtualFile.class,
+                com.google.gson.JsonObject.class, loader.loadClass("io.quallens.service.CachedResult"))
+                .invoke(quickFix, virtual, manualFinding, null)) == null, "a manual finding cannot produce a fix candidate");
+            Callable<Object> readCandidate = () -> ui(() -> quickFixType
+                .getMethod("candidate", com.intellij.openapi.vfs.VirtualFile.class, int.class)
                 .invoke(quickFix, virtual, before.lastIndexOf(".width")));
+            var candidate = readCandidate.call();
             check(candidate != null, "the scanned duplicate provides a safe fix");
             var uiType = loader.loadClass("io.quallens.quickfix.QuickFixUi");
             var quickFixUi = uiType.getField("INSTANCE").get(null);
@@ -1473,13 +1552,72 @@ public class HostToolsCheck {
                 else check(ui(document::getText).equals(before), "cancelling leaves the source unchanged");
             }
             var record = ui(() -> ((Map<?, ?>) field(quickFix, "records")).values().iterator().next());
+            var recheck = ui(() -> {
+                var tasks = (java.util.List<?>) serviceType.getMethod("getTasks").invoke(service);
+                for (var task : tasks) if (Boolean.TRUE.equals(task.getClass().getMethod("getQuickFixRecheck").invoke(task)))
+                    return task;
+                throw new AssertionError("applying the fix did not schedule a single-file rescan");
+            });
+            awaitFor("quick fix rescan terminal", 60, () -> !Set.of("queued", "running").contains(status(recheck)));
+            var verified = quickFixType.getMethod("verify", record.getClass(), recheck.getClass()).invoke(quickFix, record, recheck);
+            check(Boolean.TRUE.equals(verified.getClass().getMethod("getPassed").invoke(verified)) &&
+                Integer.valueOf(0).equals(verified.getClass().getMethod("getRemaining").invoke(verified)),
+                "same-file automatic rescan must verify the duplicate is gone: " + verified);
             var undo = new FutureTask<>(() -> quickFixType.getMethod("undo", record.getClass()).invoke(quickFix, record));
             com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater(undo,
                 com.intellij.openapi.application.ModalityState.nonModal());
             var undone = undo.get(20, TimeUnit.SECONDS);
             check(undone.getClass().getMethod("getRecord").invoke(undone) == record, "the scoped undo record is used");
             check(ui(document::getText).equals(before), "undo restores the exact original document");
-            passed.add("quick fix: native preview, safe default, cancel, explicit apply and exact undo");
+            var undoCheck = undone.getClass().getMethod("getTask").invoke(undone);
+            check(undoCheck != null, "undo schedules its own rescan");
+            var undoVerified = quickFixType.getMethod("verifyUndo", record.getClass(), undoCheck.getClass())
+                .invoke(quickFix, record, undoCheck);
+            check(Boolean.TRUE.equals(undoVerified.getClass().getMethod("getPassed").invoke(undoVerified)),
+                "undo rescan must verify the original rule findings: " + undoVerified);
+            passed.add("quick fix: native preview, cancel, explicit apply, automatic single-file proof and exact undo verified");
+
+            var previewMethod = quickFixType.getMethod("preview", candidateType);
+            var refreshedCandidate = readCandidate.call();
+            check(refreshedCandidate != null, "the undo scan offers a fresh candidate");
+            var oldPreview = ui(() -> previewMethod.invoke(quickFix, refreshedCandidate));
+            check(oldPreview != null, "the fresh candidate provides a preview before editing");
+            var applyMethod = quickFixType.getMethod("applyPreview", oldPreview.getClass());
+            var userEdit = "// user edit before application\n";
+            ui(() -> {
+                com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project,
+                    () -> document.insertString(document.getTextLength(), userEdit));
+                return null;
+            });
+            var stale = ui(() -> applyMethod.invoke(quickFix, oldPreview));
+            check(stale.getClass().getMethod("getRecord").invoke(stale) == null &&
+                stale.getClass().getMethod("getTask").invoke(stale) == null && ui(document::getText).equals(before + userEdit),
+                "applying an obsolete preview neither overwrites the edit nor starts verification");
+            var refresh = scanFile.call();
+            awaitFor("scan after the user edit", 60, () -> !Set.of("queued", "running").contains(status(refresh)));
+            check(status(refresh).equals("completed"), "edited fixture scan: " + status(refresh));
+            var editedCandidate = readCandidate.call();
+            check(editedCandidate != null, "the edited file is eligible for a new candidate");
+            var freshPreview = ui(() -> previewMethod.invoke(quickFix, editedCandidate));
+            check(freshPreview != null, "the edited file has a fresh preview");
+            var fresh = ui(() -> applyMethod.invoke(quickFix, freshPreview));
+            var freshRecord = fresh.getClass().getMethod("getRecord").invoke(fresh);
+            check(freshRecord != null && ui(document::getText).equals(after + userEdit), "fresh fix respects the first edit");
+            var freshCheck = fresh.getClass().getMethod("getTask").invoke(fresh);
+            check(freshCheck != null, "fresh fix schedules a verification scan");
+            awaitFor("fresh fix rescan terminal", 60, () -> !Set.of("queued", "running").contains(status(freshCheck)));
+            var laterEdit = "// user edit after application\n";
+            ui(() -> {
+                com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project,
+                    () -> document.insertString(document.getTextLength(), laterEdit));
+                return null;
+            });
+            var rejectedUndo = ui(() -> quickFixType.getMethod("undo", freshRecord.getClass()).invoke(quickFix, freshRecord));
+            check(rejectedUndo.getClass().getMethod("getRecord").invoke(rejectedUndo) == null &&
+                rejectedUndo.getClass().getMethod("getTask").invoke(rejectedUndo) == null &&
+                ui(document::getText).equals(after + userEdit + laterEdit),
+                "exact undo must not overwrite editing done after application");
+            passed.add("quick fix: manual-only finding, stale preview and undo after editing all preserve source");
         } finally { Files.deleteIfExists(fixture); }
     }
 
@@ -2813,16 +2951,25 @@ public class HostToolsCheck {
         try { return state.getClass().getMethod("getSelectedTask").invoke(state); }
         catch (Exception error) { throw new AssertionError(error); }
     }
+    private static void publishResult(Path output, String result) throws java.io.IOException {
+        Path pending = Files.createTempFile(output, "result-", ".pending");
+        try {
+            Files.writeString(pending, result);
+            Files.move(pending, output.resolve("result.txt"), StandardCopyOption.ATOMIC_MOVE);
+        } finally {
+            Files.deleteIfExists(pending);
+        }
+    }
     public static void agentmain(String argument, Instrumentation instrumentation) {
         new Thread(() -> {
             var args = new String(Base64.getDecoder().decode(argument), java.nio.charset.StandardCharsets.UTF_8).split("\n");
-            try { verify(args); Files.writeString(Path.of(args[0], "result.txt"), "PASS\n" + String.join("\n", passed)); }
+            try { verify(args); publishResult(Path.of(args[0]), "PASS\n" + String.join("\n", passed)); }
             catch (Throwable failure) {
                 try { screenshot("failure"); } catch (Exception ignored) { }
                 try {
                     var trace = new java.io.StringWriter();
                     failure.printStackTrace(new java.io.PrintWriter(trace));
-                    Files.writeString(Path.of(args[0], "result.txt"), "FAIL\n" + String.join("\n", passed) + "\n" + trace);
+                    publishResult(Path.of(args[0]), "FAIL\n" + String.join("\n", passed) + "\n" + trace);
                 } catch (Exception ignored) { }
                 failure.printStackTrace();
             }

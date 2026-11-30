@@ -466,7 +466,10 @@ export function normalizeDiagnose(envelope: CliEnvelope, options: { root: string
       truncation: boundedJson(truncation),
       coverage: coverage.map(item => ({ id: item.id, status: item.status, missing: item.missing ?? 0 })),
       ...(fault ? { fault: { assurance: asString(fault.assurance) ?? null,
-        location: boundedJson(fault.location), repairPlan: boundedJson(fault.repairPlan) } } : {}),
+        location: boundedJson(fault.location), repairPlan: boundedJson(fault.repairPlan),
+        ...(isRecord(fault.staticRescan) ? { staticRescan: boundedJson(fault.staticRescan) } : {}),
+        ...(isRecord(fault.evidenceSupplement) ? { evidenceSupplement: boundedJson(fault.evidenceSupplement) } : {}),
+        ...(isRecord(fault.freezeSupplement) ? { freezeSupplement: boundedJson(fault.freezeSupplement) } : {}) } } : {}),
     },
     verification, truncated,
     nextActions: gaps.length ? ['补齐 gaps 后重试，或改用单项工具查看详情'] :
@@ -1245,6 +1248,70 @@ export function renderResult(result: DshResult): string {
         if (sourceReference) lines.push(`故障线程源码参考（仅来自日志）：${sourceReference}`);
         if (callerContext) lines.push(`调用上下文（更早应用帧待还原）：${callerContext}`);
         lines.push(`业务调用线索：${formatSite(location.triggerSite) ?? '待补证'}`);
+        const supplementStatus = (status: unknown) => status === 'accepted' ? '已采用' :
+          status === 'rejected' ? '未采用' : status === 'insufficient' ? '仍缺证据' :
+            status === 'already-available' ? '原件已可比较' : '待补证';
+        const supplement = fault.evidenceSupplement;
+        if (isRecord(supplement)) {
+          const title = supplement.kind === 'native-fault-thread' ? 'Native 故障线程补证' : '源码映射补证';
+          lines.push(`${title}：${supplementStatus(supplement.status)}`);
+          if (supplement.status === 'accepted') {
+            const inputs = Array.isArray(supplement.inputs) ? supplement.inputs.slice(0, 3)
+              .flatMap(input => isRecord(input) && typeof input.path === 'string' ? [input.path] : []) : [];
+            if (inputs.length) lines.push(`采用附件：${inputs.join('、')}`);
+            const after = formatSite(supplement.afterSite);
+            if (after) lines.push(`${supplement.kind === 'native-fault-thread' ? '故障线程参考' : '业务调用线索'}：` +
+              `${formatSite(supplement.beforeSite) ?? '待补证'} → ${after}`);
+          }
+        }
+        const freeze = fault.freezeSupplement;
+        if (isRecord(freeze) && isRecord(freeze.before) && isRecord(freeze.after)) {
+          const comparison = freeze.after.comparison === 'stable' ? '栈一致' :
+            freeze.after.comparison === 'changed' ? '栈变化' : '不可比较';
+          lines.push(`Freeze 同期采样补证：${supplementStatus(freeze.status)} · ` +
+            `${asNumber(freeze.before.sampleCount) ?? '—'} → ${asNumber(freeze.after.sampleCount) ?? '—'} · ${comparison}`);
+          if (freeze.status === 'rejected') {
+            if (freeze.reason === 'original-identity-conflict')
+              lines.push('原日志包含冲突的事故身份。请重新导入单次事故的原始日志。');
+            if (freeze.reason === 'original-sample-limit')
+              lines.push('原日志采样解析达到上限。请重新导入含完整目标线程栈且未超限的单次事故日志。');
+            if (freeze.reason === 'original-sample-conflict')
+              lines.push('原日志在相同采样时刻记录了不同的目标线程栈。请重新导入没有采样冲突的原始日志。');
+            if (freeze.reason === 'sample-limit')
+              lines.push('附件采样解析达到上限。请另选同次事故内可完整读取的采样附件。');
+            if (freeze.reason === 'sample-conflict')
+              lines.push('附件中或附件与原日志之间的同期栈冲突。请另选同次事故的采样附件。');
+          }
+          if (freeze.status === 'accepted' && isRecord(freeze.input) && typeof freeze.input.path === 'string')
+            lines.push(`采用附件：${freeze.input.path}`);
+          if (typeof freeze.buildId === 'string') {
+            const label = freeze.buildOrigin === 'original-log' ? '原日志记录的构建标识' :
+              freeze.buildOrigin === 'issue-package' ? '问题包记录的构建标识' : '采集方构建标识';
+            const proof = (!freeze.buildOrigin || freeze.buildOrigin === 'capture-proof') &&
+              isRecord(freeze.buildProof) && typeof freeze.buildProof.path === 'string' ? `；凭据：${freeze.buildProof.path}` : '';
+            lines.push(`${label}：${freeze.buildId}${proof}`);
+          }
+          for (const [label, samples] of [['原件采样', freeze.originalSamples],
+            ['附件采样', freeze.status === 'accepted' ? freeze.samples : undefined]] as const) {
+            if (!Array.isArray(samples)) continue;
+            const refs = samples.slice(0, 2).flatMap(sample =>
+              isRecord(sample) && typeof sample.at === 'string' && typeof sample.line === 'number'
+                ? [`${asString(sample.sourceAt) ?? sample.at} · L${sample.line}`] : []);
+            if (refs.length) lines.push(`${label}：${refs.join('；')}${samples.length > 2 ? '；更多见完整报告' : ''}`);
+          }
+        }
+        if (isRecord(fault.repairPlan.verificationStages)) {
+          const rescan = fault.repairPlan.verificationStages.staticRescan;
+          const staticReceipt = isRecord(fault.staticRescan) ? fault.staticRescan : undefined;
+          lines.push(rescan === 'attached' && staticReceipt ?
+            `静态规则复扫：已关联回执（规则 ${asString(staticReceipt.ruleId) ?? '未知'}；修复前 ${String(staticReceipt.beforeRuleCount ?? '—')} → 修复后 ${String(staticReceipt.afterRuleCount ?? '—')}，未独立验证）。` :
+            rescan === 'rejected' ? '静态规则复扫：回执未采用。' :
+              '静态规则复扫：未执行。记录目标文件、规则、修复前后发现数和当前源码哈希。');
+          const retest = fault.repairPlan.verificationStages.deviceRetest;
+          lines.push(retest === 'attached' ? '设备复测：已关联回执，未独立验证。' :
+            retest === 'rejected' ? '设备复测：回执未采用。' :
+              '设备复测：未执行。记录原触发输入、正常与错误边界、观察窗口及新增故障日志。');
+        }
         lines.push(fault.repairPlan.status === 'conditional' ? '修复方案（需核对条件，未复验）：' : '暂不能给出修复方案。');
         if (Array.isArray(fault.repairPlan.options)) for (const option of fault.repairPlan.options) {
           if (isRecord(option)) lines.push(`- 条件：${asString(option.when) ?? '待确认'}；改法：${asString(option.action) ?? '待确认'}；复验：${asString(option.verify) ?? '待确认'}`);

@@ -31,7 +31,7 @@
 ## 边界
 
 - 本标注为 AI 辅助独立复算，非盲测人工；对可文本判定的规则是完整的独立复核，对结构/语义规则为确定性规则 + 抽样/人工复核。
-- 若日后需要完全盲测，仍可用 220 行标注表 `scan-annotation.md` 由新的独立标注人重做，再用 `p5-independent.mjs --scan-truth` 替换真值重算。
+- 如需独立盲测，可由新的非实现者使用 `scan-annotation.md` 重做标注并冻结真值，再走[独立复核流程](../independent-review/README.md)。`p5-independent.mjs --developer-rehearsal --scan-truth <文件>` 只用于开发演练，不能签署或生成正式独立回执。
 
 ## 验收责任人签署
 

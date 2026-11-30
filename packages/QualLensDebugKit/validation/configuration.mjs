@@ -78,6 +78,21 @@ test('same-process rebuild applies restart but keeps next-launch pending', async
   assert.deepEqual(plain(snapshot.restart), []);
 });
 
+test('same-process rebuild preserves an applied next-launch value while another is pending', async () => {
+  const store = persistence(saved({
+    overrides: [{ key: 'demo.mode', value: 'active' }],
+    pending: [{ key: 'demo.mode', value: 'queued' }]
+  }));
+  for (let rebuild = 0; rebuild < 2; rebuild++) {
+    const value = config(store);
+    await value.initialize();
+    const snapshot = value.getCurrentConfig();
+    assert.equal(valueOf(snapshot, 'demo.mode'), 'active');
+    assert.deepEqual(plain(snapshot.overrides), [{ key: 'demo.mode', value: 'active' }]);
+    assert.deepEqual(plain(snapshot.pending), [{ key: 'demo.mode', value: 'queued' }]);
+  }
+});
+
 test('setFlag routes each effect to its own queue', async () => {
   const value = config(persistence());
   await value.initialize();

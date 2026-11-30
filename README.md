@@ -1,6 +1,6 @@
 # QualLens 质镜
 
-![version](https://img.shields.io/badge/version-0.2.7-2f6feb)
+![version](https://img.shields.io/badge/version-0.2.8-2f6feb)
 ![license](https://img.shields.io/badge/license-Apache--2.0-2f6feb)
 ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
 ![node](https://img.shields.io/badge/node-%E2%89%A5%2022-3c873a)
@@ -11,7 +11,7 @@
 
 [用户文档](docs/user/README.md) · [快速开始](docs/quickstart.md) · [设计理念](docs/design.md) · [架构说明](docs/architecture.md) · [English](README.en.md)
 
-当前版本为 0.2.7。[AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.2.7)提供四件套及各文件的 SHA-256。
+当前版本为 0.2.8。[AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.2.8)提供四件套及各文件的 SHA-256。
 
 ## 它解决什么问题
 
@@ -49,18 +49,18 @@ pnpm test
 CLI 需要 Node.js 22+，在发行目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.2.7.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.2.8.tgz
 quallens environment check
 quallens scan --project "/path/to/harmony-project" --archive
 ```
 
-IDE 插件适配 DevEco Studio 261.\*：**Settings → Plugins → Install Plugin from Disk** 选择 `quallens-deveco-plugin-0.2.7.zip`，重启后打开 HarmonyOS 工程即可看到 **QualLens** 工作台。首次使用从首页 **配置诊断环境** 开始。
+IDE 插件适配 DevEco Studio 261.\*：**Settings → Plugins → Install Plugin from Disk** 选择 `quallens-deveco-plugin-0.2.8.zip`，重启后打开 HarmonyOS 工程即可看到 **QualLens** 工作台。首次使用从首页 **配置诊断环境** 开始。
 
 Debug Kit 在消费工程的调试构建中引入 HAR 并初始化，生产构建通过构建期排除移除。安装前可计算下载文件的 SHA-256，与发行页逐一对照：
 
 ```sh
-shasum -a 256 quallens-deveco-plugin-0.2.7.zip quallens-cli-0.2.7.tgz \
-  quallens-debug-kit-0.2.7.har quallens-dsh-plugin-0.2.7.tgz
+shasum -a 256 quallens-deveco-plugin-0.2.8.zip quallens-cli-0.2.8.tgz \
+  quallens-debug-kit-0.2.8.har quallens-dsh-plugin-0.2.8.tgz
 ```
 
 ## 能力
@@ -99,7 +99,7 @@ shasum -a 256 quallens-deveco-plugin-0.2.7.zip quallens-cli-0.2.7.tgz \
 |---|---|
 | IDE 插件 | DevEco Studio 261.\* |
 | CLI | Node.js 22+；macOS、Linux、Windows（Windows 逻辑查验通过，实机待补） |
-| Debug Kit | HarmonyOS 6.0.0（API20）及以上，推荐 API26 工具链；[本版验收范围](docs/acceptance/0.2.7.md) |
+| Debug Kit | HarmonyOS 6.0.0（API20）及以上，推荐 API26 工具链；[本版验收范围](docs/acceptance/0.2.8.md) |
 | 设备能力 | 设备或模拟器；缺少依赖时返回不完整结果，不伪造发现 |
 | 模型 | 可选；扫描、检索与故障事实分析不需要模型 |
 
@@ -121,6 +121,8 @@ shasum -a 256 quallens-deveco-plugin-0.2.7.zip quallens-cli-0.2.7.tgz \
 | [性能与稳定性](docs/performance.md) | 基准协议与实测结果 |
 
 ## 课题 4 验收对照
+
+QualLens 长期保留四项核心功能：ArkUI 性能风险静态扫描、组件文档与示例生成、应用内测试开关中心、崩溃信息抓取与 AI 根因分析。HarmonyOS 6.0.0+ 是共用兼容底线。设计审阅、上架预检、工程治理和其他能力也持续维护与改进；版本安排见 [路线图](docs/roadmap.md)，长期约束见 [项目规则](AGENTS.md#长期产品核心官方课题-4)。
 
 | 标准 | 核对入口 |
 |---|---|

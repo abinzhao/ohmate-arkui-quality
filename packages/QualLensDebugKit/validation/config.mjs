@@ -24,7 +24,10 @@ test('legacy TRAE selection migrates to no model, retaining all other models and
 test('default global rules are available to the settings UI', async () => {
   const result = await runtime.configurationRequest(os.tmpdir(), { operation: 'rules.default' });
   assert.equal(result.name, 'harmonyos-default.md');
-  assert.ok(result.text.includes('ArkTS'));
+  // The compact built-in copy names the platform in the section heading
+  // and still spells out its language and state rules in the body.
+  assert.match(result.text, /^## 写 HarmonyOS 代码时$/m);
+  assert.match(result.text, /严格类型.*状态管理 V2/);
   await assert.rejects(runtime.configurationRequest(os.tmpdir(), { operation: 'rules.default', extra: true }), /RUNTIME_ARGUMENT/);
 });
 test('empty and missing active models are not silently replaced', () => {

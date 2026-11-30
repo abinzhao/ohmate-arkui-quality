@@ -5,6 +5,12 @@ import type { ToolchainResolver, ToolchainSnapshot } from '@quallens/toolchain';
 
 const POLL_MS = 350;
 
+export function launchSigningIssue(result: { status: string; stdout: string; stderr: string }): string | undefined {
+  if (result.status !== 'failed' ||
+    !/(?:\bcode\s*:\s*9568332\b|install sign info inconsistent\b)/i.test(`${result.stdout}\n${result.stderr}`)) return undefined;
+  return '覆盖安装被拒（9568332）：应用签名不一致。要保留已安装应用的数据，请使用与现有安装同签名的 HAP。';
+}
+
 /** Current layout fingerprint; undefined means the dump could not be read. */
 export async function layoutSignature(resolver: ToolchainResolver, snapshot: ToolchainSnapshot, serial: string,
   root: string, signal: AbortSignal): Promise<string | undefined> {

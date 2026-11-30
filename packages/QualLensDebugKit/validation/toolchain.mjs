@@ -558,6 +558,90 @@ if (process.argv.includes('--live-docs')) test('installed local DevEco docs sear
   }
 });
 
+test('signature rejection stops capture and layout verification before inspecting the old app', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-capture-signing-'));
+  const commands = [];
+  const resolver = {
+    capability: async () => ({ available: true }),
+    cli: async (_snapshot, args) => {
+      commands.push(args);
+      if (args[0] === 'device' && args[1] === 'list') return { status: 'completed', exitCode: 0, truncated: false,
+        stdout: JSON.stringify([{ name: 'Phone 26', serial: '127.0.0.1:5555', kind: 'emulator' }]), stderr: '' };
+      if (args[0] === 'run') return { status: 'failed', exitCode: 1, truncated: false, stdout: '',
+        stderr: 'code:9568332\nerror: install sign info inconsistent.' };
+      return { status: 'completed', exitCode: 0, truncated: false, stdout: '', stderr: '' };
+    }
+  };
+  try {
+    const snapshot = { identity: 'fixture', tools: {} };
+    const capture = await runtime.prepareCaptureTool(root, resolver, snapshot, 1, async () => {}, signal());
+    const captured = await capture.handler({ stabilize: false }, signal());
+    assert.equal(captured.status, 'failed');
+    assert.deepEqual(captured.data.files, []);
+    assert.match(captured.missing.join('\n'), /9568332.*同签名/);
+    const beforeDesign = commands.length;
+    const design = await runtime.prepareDesignVerifyTool(root, resolver, snapshot, 1, async () => {}, signal());
+    const verified = await design.handler({}, signal());
+    assert.equal(verified.status, 'failed');
+    assert.deepEqual(verified.data.screens, []);
+    assert.match(verified.missing.join('\n'), /9568332.*同签名/);
+    assert.equal(commands.filter(args => args[0] === 'run').length, 2);
+    assert.ok(!commands.some(args => args[0] === 'ui' && ['screenshot', 'screenrecord'].includes(args[1])));
+    for (const processCommands of [commands.slice(0, beforeDesign), commands.slice(beforeDesign)]) {
+      const install = processCommands.findIndex(args => args[0] === 'run');
+      assert.ok(install >= 0);
+      assert.ok(!processCommands.slice(install + 1).some(args => args[0] === 'ui' && args[1] === 'layout'));
+    }
+    assert.ok(!commands.some(args => args.includes('--uninstall')));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('signature rejection on relaunch stops further pages and does not publish design evidence', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-relaunch-signing-'));
+  const bundleName = 'com.example.demo';
+  await fs.mkdir(path.join(root, 'AppScope'));
+  await fs.writeFile(path.join(root, 'AppScope/app.json5'), JSON.stringify({ app: { bundleName } }));
+  try {
+    for (const prepare of [runtime.prepareCaptureTool, runtime.prepareDesignVerifyTool]) {
+      let launches = 0, page = 'home';
+      const commands = [];
+      const ok = (stdout = '') => ({ status: 'completed', exitCode: 0, truncated: false, stdout, stderr: '' });
+      const resolver = {
+        capability: async () => ({ available: true }),
+        cli: async (_snapshot, args) => {
+          commands.push(args);
+          if (args[0] === 'run') return ++launches === 1 ? ok() :
+            { ...ok(), status: 'failed', exitCode: 1, stderr: 'code:9568332\nerror: install sign info inconsistent.' };
+          if (args[0] === 'device' && args[1] === 'list') return ok(JSON.stringify([
+            { name: 'Phone 26', serial: '127.0.0.1:5555', kind: 'emulator' }]));
+          if (args[0] === 'device' && args[1] === 'app') return ok(JSON.stringify(page === 'launcher' ? [] : [bundleName]));
+          if (args[0] === 'ui' && args[1] === 'layout') return ok(JSON.stringify({
+            type: 'WindowScene', bounds: '[0,0][1080,2340]',
+            children: [{ type: 'Button', text: page, clickable: true, bounds: '[0,100][300,260]' }]
+          }));
+          if (args[0] === 'ui' && args[1] === 'find') return ok(JSON.stringify({ id: 'node-1' }));
+          if (args[0] === 'ui' && args[1] === 'click') page = 'subpage';
+          if (args[0] === 'ui' && args[1] === 'press_key' && args[2] === 'back') page = 'launcher';
+          if (args[0] === 'ui' && args[1] === 'screenshot') await fs.writeFile(args[args.indexOf('--path') + 1], Buffer.alloc(2048));
+          return ok();
+        }
+      };
+      const tool = await prepare(root, resolver, { identity: 'fixture', tools: {} }, 1, async () => {}, signal());
+      const capture = prepare === runtime.prepareCaptureTool;
+      const report = await tool.handler({ labels: ['first', 'second'], ...(capture ? { stabilize: false } : {}) }, signal());
+      const lastLaunch = commands.findLastIndex(args => args[0] === 'run');
+      assert.equal(report.status, 'failed');
+      assert.match(report.missing.join('\n'), /9568332.*同签名/);
+      assert.equal(launches, 2);
+      assert.equal(commands.filter(args => args[0] === 'ui' && args[1] === 'click').length, 1);
+      assert.ok(!commands.slice(lastLaunch + 1).some(args => args[0] === 'ui' && ['layout', 'find', 'screenshot'].includes(args[1])));
+      assert.ok(!commands.some(args => args.includes('--uninstall')));
+      if (capture) assert.equal(report.data.files.length, 2, 'keep captures from before the failure');
+      else assert.equal(report.data.evidence, null, 'do not publish a partial run as device verification');
+    }
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
 test('one-click capture installs, captures the first screen and taps each labelled entry', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-capture-'));
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');

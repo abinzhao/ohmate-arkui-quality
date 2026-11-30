@@ -6,7 +6,7 @@ import { parseDeviceList, selectDevice, deviceListArguments, DEVICE_LIST_TIMEOUT
   emulatorForDevice, MAX_FOLD_STATES, type Emulator, type ProcessRunner, type ToolchainResolver,
   type ToolchainSnapshot } from '@quallens/toolchain';
 import type { RegisteredTool } from './toolchain.js';
-import { layoutSignature, settleLayout, waitForSelector } from './device-wait.js';
+import { launchSigningIssue, layoutSignature, settleLayout, waitForSelector } from './device-wait.js';
 import { pressBack, readViewmode, setViewmode, type ThemeMode, type ThemeSelection } from './device-state.js';
 
 export interface DesignVerifyOptions {
@@ -94,6 +94,8 @@ export async function prepareDesignVerifyTool(root: string, resolver: ToolchainR
     if (options.launch !== false) {
       const launch = await resolver.cli(snapshot, ['run', '--skip-build', '--device', serial],
         root, runSignal, { timeoutMs: 180000 });
+      const signing = launchSigningIssue(launch);
+      if (signing) return { data: { device, evidence: null, screens: [] }, status: 'failed' as const, missing: [signing] };
       if (launch.status !== 'completed') missing.push('应用启动未完成；布局可能不是目标应用');
       else await settle();
     }
@@ -186,6 +188,7 @@ export async function prepareDesignVerifyTool(root: string, resolver: ToolchainR
       }
     }
     /** 点下一个入口前回到首屏；单页应用按返回会退出，退出后重新启动应用。 */
+    let relaunchRejected = false;
     const returnToFirstPage = async (firstSignature: string): Promise<void> => {
       for (let attempt = 0; attempt < 2; attempt++) {
         const current = await layoutSignature(resolver, snapshot, serial, root, runSignal).catch(() => undefined);
@@ -195,6 +198,8 @@ export async function prepareDesignVerifyTool(root: string, resolver: ToolchainR
         if ((await foreground()).length) continue;
         const relaunch = await resolver.cli(snapshot, ['run', '--skip-build', '--device', serial], root, runSignal,
           { timeoutMs: 180000 });
+        const signing = launchSigningIssue(relaunch);
+        if (signing) { missing.push(signing); relaunchRejected = true; return; }
         if (relaunch.status !== 'completed') { missing.push('返回后应用已退出，重新启动失败'); return; }
         await settle();
         return;
@@ -262,7 +267,9 @@ export async function prepareDesignVerifyTool(root: string, resolver: ToolchainR
           // Always go back to the first page: the next theme's "first screen" must
           // not inherit the last sub-page of the previous series.
           if (firstSignature) await returnToFirstPage(firstSignature);
+          if (relaunchRejected) break;
         }
+        if (relaunchRejected) break;
       }
     } finally {
       if (originalViewmode && appliedThemes.length) {
@@ -281,12 +288,14 @@ export async function prepareDesignVerifyTool(root: string, resolver: ToolchainR
       }
     }
     // 只有所有页面都确认是应用界面时才写入证据；锁屏、桌面和系统页不能当应用验收。
-    const trusted = screens.length > 0 && screens.every(screen => screen.trusted);
-    const previous = await readDesignEvidence(root);
+    const trusted = !relaunchRejected && screens.length > 0 && screens.every(screen => screen.trusted);
     const aggregated: DesignEvidenceEntry[] = trusted
       ? mergeScreenEvidence(screens.map(screen => ({ label: screen.label, evidence: screen.analysis.evidence }))) : [];
-    const entries = trusted ? mergeDesignEvidence(previous, aggregated) : previous;
-    const file = await writeDesignEvidence(root, entries);
+    let file: string | null = null;
+    if (!relaunchRejected) {
+      const previous = await readDesignEvidence(root);
+      file = await writeDesignEvidence(root, trusted ? mergeDesignEvidence(previous, aggregated) : previous);
+    }
     return { data: { device: { name: device.name, serial: device.serial, kind: device.kind },
       evidence: file, trusted, density: density ?? null, entries: aggregated, fold: foldStates, themes: appliedThemes,
       deviceNotes,
@@ -295,6 +304,6 @@ export async function prepareDesignVerifyTool(root: string, resolver: ToolchainR
         trusted: screen.trusted, foreground: screen.foreground, nodes: screen.analysis.nodes,
         clickable: screen.analysis.clickable, labeled: screen.analysis.labeled, locked: screen.analysis.locked,
         insets: screen.analysis.insets, issues: screen.analysis.issues.length })) },
-      status: missing.length ? 'incomplete' as const : 'completed' as const, missing };
+      status: relaunchRejected ? 'failed' as const : missing.length ? 'incomplete' as const : 'completed' as const, missing };
   } };
 }

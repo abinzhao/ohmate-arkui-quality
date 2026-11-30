@@ -17,6 +17,8 @@ export interface DiagnosisInput {
   changedFiles?: string[];
   /** 用户显式提供的崩溃日志。诊断入口不读取任何模型凭据。 */
   crashText?: string;
+  freezeSample?: string;
+  freezeProof?: string;
   /** 显式现场文件，路径必须是工程内相对路径。 */
   artifact?: { operation: DiagnosisArtifactOperation; input: string; baseline?: string };
   signal?: AbortSignal;
@@ -74,11 +76,15 @@ function crashSummary(run: QualityRun): Record<string, unknown> {
       confidence: data.top1.confidence } : null,
     ai: data?.ai ?? null, association: data?.association ?? null,
     assurance: data?.assurance ?? null, location: data?.location ?? null, repairPlan: data?.repairPlan ?? null,
+    ...(data?.evidenceSupplement ? { evidenceSupplement: data.evidenceSupplement } : {}),
+    ...(data?.freezeSupplement ? { freezeSupplement: data.freezeSupplement } : {}),
     diagnosisScope: data?.diagnosisScope ?? null, reproduction: data?.reproduction ?? null };
 }
 /** 汇总只投影可读结论，保留子任务身份与缺口；不复制原始日志、堆或 Trace 正文。 */
 export async function runDiagnosis(analyze: AnalysisExecutor, input: DiagnosisInput): Promise<DiagnosisReport> {
   if (typeof input.projectRoot !== 'string' || !input.projectRoot.trim()) throw Error('DIAGNOSIS_PROJECT');
+  if ((input.freezeSample !== undefined || input.freezeProof !== undefined) && !input.crashText?.trim())
+    throw Error('DIAGNOSIS_INPUT: Freeze 补证需要故障原件');
   if (input.changedFiles !== undefined && (!Array.isArray(input.changedFiles) || input.changedFiles.length > 5000 ||
     input.changedFiles.some(file => typeof file !== 'string' || !file.trim()))) throw Error('DIAGNOSIS_CHANGED_FILES');
   if (input.artifact !== undefined && (!input.artifact || !artifacts.includes(input.artifact.operation) ||
@@ -168,7 +174,9 @@ export async function runDiagnosis(analyze: AnalysisExecutor, input: DiagnosisIn
     for (const [id, title] of [['scan', '静态质量扫描'], ['lifecycle', '资源与生命周期'], ['dependencies', '依赖质量'], ['impact', '变更影响范围']] as const)
       skip(id, title, context ? '工程标记不完整' : '工程上下文不可读');
   }
-  if (input.crashText) await run('crash', '崩溃日志分析', 'crash', { text: input.crashText, modelPolicy: 'none' }, crashSummary);
+  if (input.crashText) await run('crash', '崩溃日志分析', 'crash', { text: input.crashText, modelPolicy: 'none',
+    ...(input.freezeSample !== undefined ? { freezeSample: input.freezeSample } : {}),
+    ...(input.freezeProof !== undefined ? { freezeProof: input.freezeProof } : {}) }, crashSummary);
   else skip('crash', '崩溃日志分析', '未提供崩溃日志');
   if (input.artifact) await run(`deep.${input.artifact.operation}`, `深度分析 · ${input.artifact.operation}`, 'deep',
     { operation: input.artifact.operation, input: input.artifact.input,

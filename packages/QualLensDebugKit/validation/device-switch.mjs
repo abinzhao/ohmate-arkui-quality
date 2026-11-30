@@ -417,8 +417,14 @@ try {
   await module('network');
   await scrollToId('quallens.input.network.query');
   await waitText('导出 HAR', 8000, true);
-  assert.ok(read().some(node => node.type === 'Row' && node.children?.some(child => child.text === 'GET') &&
-    node.children?.some(child => child.text === '200')), 'Recorded mock request must appear as the same GET/200 row');
+  const mockRow = read().find(node => node.type === 'Row' && visible(node) &&
+    node.children?.some(child => child.text === 'GET') && node.children?.some(child => child.text === '200'));
+  assert.ok(mockRow, 'Recorded mock request must appear as the same visible GET/200 row');
+  tapNode(mockRow);
+  const mockSource = await waitText('命中宿主场景：success', 8000, true);
+  artifact('network-mock-source');
+  record('network-mock-source', { source: mockSource.text });
+  back();
   top();
   tap('导出 HAR', true);
   await new Promise(resolve => setTimeout(resolve, 800));
@@ -433,6 +439,9 @@ try {
   await waitText('系统 Crash', 8000, true);
   top();
   tap('导出问题包', true);
+  await waitText('导出证据清单');
+  await waitText('日志窗口');
+  tap('确认');
   await new Promise(resolve => setTimeout(resolve, 800));
   await waitText('另存');
   tap('另存');
@@ -456,12 +465,13 @@ try {
   if (!skipCrash) {
     tap('系统 Crash', true);
     await waitText('系统 Crash ·', 8000);
-    const preCrashIds = read().filter(n => typeof n.id === 'string' && n.id.startsWith('quallens.crash.')).map(n => n.id);
     await closePanel();
     await waitDemo();
     top();
     tap('触发测试崩溃', true);
     await waitText('触发并退出', 10000);
+    const triggerSince = Number(hdc(['shell', 'date', '+%s']).trim()) * 1000;
+    assert.ok(Number.isSafeInteger(triggerSince) && triggerSince > 0, 'Device clock must be readable before triggering the crash');
     // The confirmation dialog is rendered in a separate window; keep the coordinates valid.
     tap('触发并退出', true);
     await waitAppExit();
@@ -475,14 +485,24 @@ try {
     await module('timeline');
     tap('系统 Crash', true);
     await waitText('系统 Crash ·', 8000);
-    const cards = read().filter(n => typeof n.id === 'string' && n.id.startsWith('quallens.crash.') && !preCrashIds.includes(n.id));
-    assert.ok(cards.length, 'A new system crash must be listed for the previous session');
-    const latest = cards.sort((a, b) =>
-      Number(/(\d{10,})/.exec(a.id)?.[1] ?? 0) - Number(/(\d{10,})/.exec(b.id)?.[1] ?? 0)).pop();
+    let latest;
+    const deadline = Date.now() + 45000;
+    do {
+      // The layout includes only one viewport. Verify the first card is the
+      // new incident instead of trusting IDs from an incomplete pre-crash list.
+      const first = read().find(n => visible(n) && /^quallens\.crash\.crash-\d{13}-/.test(n.id ?? ''));
+      const at = /^quallens\.crash\.crash-(\d{13})-JsError$/.exec(first?.id ?? '')?.[1];
+      if (at && Number(at) >= triggerSince) { latest = first; break; }
+      await new Promise(resolve => setTimeout(resolve, 600));
+    } while (Date.now() < deadline);
+    assert.ok(latest, 'The first visible crash card must be the new system crash for the previous session');
     await scrollToId(latest.id);
     await waitText('最后落盘', 8000, true);
     artifact('crash-previous-session');
     await tapActionInCard(latest.id, '导出关联会话');
+    await waitText('导出证据清单');
+    await waitText('不包含当前会话网络');
+    tap('确认');
     await waitText('另存', 10000);
     tap('另存');
     await waitSavePicker();

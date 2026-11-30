@@ -215,6 +215,8 @@ IDE保持Factory装配、Controller编排、Panel展示的边界。首页提供�
 
 Crash使用`top1Source`区分规则与模型首选，`rule-first/1`进入输入身份。无模型且规则所需现场证据完整时，可完成直接机制/故障类别分析；请求模型后失败、输出无效、拒答或取消仍保留相应状态，不能将备用规则候选升格为完成。关联上下文缺失单列，完成不证明业务根因。
 
-ReleaseGuard的behavior/size证据由`validation/release-evidence.mjs`生成：先构建同源码、release、无Kit依赖且`QUALLENS_DEBUG_KIT=false`的基线，再构建候选；证据绑定候选`contentHash`、`policyIdentity`、基线/候选解压体积和原件hash。behavior检查`no-entry/no-listener/no-preferences/no-collection/business-smoke`，当前基于产物静态核对并记录`deviceRun=false`；它只能解除构建门禁，不能替代release设备启动。证据目录`.quallens/release-evidence/`不进入Git，可由命令重建。
+`validation/release-evidence.mjs` 产出静态包检查和体积证据，不写入设备行为通过。暂时没有同配置基线时，使用 `--static-only`，只生成 `artifact-audit.json`。体积基线须与候选使用同源码、Release 配置和工具链，并禁用 Kit，不能用 Debug 包替代。证据绑定候选 `contentHash`、`policyIdentity` 和证据文件哈希。
+
+设备行为需要另交实际运行回执。门禁清单的 `behavior.receiptFile` 必须列在 `behavior.evidenceFiles` 中并通过文件哈希校验。回执使用 `quallens.release-behavior/1.0`，标明 `method: device-runtime`、`deviceRun: true`、相同的 `candidateContentHash`、`policyIdentity` 和 `measuredAt`，并如实记录 `no-entry`、`no-listener`、`no-preferences`、`no-collection`、`business-smoke` 的实际结果。静态检查不能解除行为门禁。`.quallens/release-evidence/` 不进入 Git。
 
 已有缺陷修复优先建立失败证据：原生桥接缺环境变量时应输出明确前提；验证资源构建需避免并行删除共享`build/node`；带参数的专项命令统一使用`pnpm run test`。无签名、无设备或缺生产行为/体积证据属于环境/验收前提，不能关闭检查制造通过。

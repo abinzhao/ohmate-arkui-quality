@@ -4,12 +4,170 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { gzipSync } from 'node:zlib';
 import { contentHash, validateRuntimeMessage, EventCursor } from '../../contracts/src/index.ts';
 import { faultRuleLibrary } from '../../core/src/fault-rules.ts';
 const { build } = createRequire(path.resolve('package.json'))('esbuild');
+
+if (process.argv.includes('--live-doc-sdk')) test('example compilation is bound to the original docs parser and project configuration', { timeout: 110000 }, async () => {
+  const root = path.resolve('packages/QualLensDebugKit');
+  const file = 'entry/src/main/ets/components/LabExamples.ets';
+  const text = await fs.readFile(path.join(root, file), 'utf8');
+  const child = spawn(process.execPath, [path.resolve('build/node/bridge.mjs')], { cwd: root, stdio: ['pipe', 'pipe', 'pipe'],
+    env: { ...process.env, QUALLENS_MEMORY_EXTRACTION: 'off', DEVECO_CLI_DISABLE_TELEMETRY: '1', DEVECO_CLI_DISABLE_UPDATE: 'all' } });
+  const closed = once(child, 'close');
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  let stderr = '';
+  child.stderr.on('data', bytes => { stderr = (stderr + bytes).slice(-8192); });
+  async function next() {
+    const { value, done } = await lines.next();
+    assert.ok(!done, stderr);
+    return validateRuntimeMessage(value);
+  }
+  async function send(requestId, taskType, payload) {
+    child.stdin.write(JSON.stringify({ schemaVersion: '2.1', requestId, taskType, messageType: 'request', payload,
+      identity: { threadId: 'docs-sdk', turnId: requestId, generation: 0, inputHash: contentHash(JSON.stringify(payload)) } }) + '\n');
+    for (;;) {
+      const message = await next();
+      if (message.requestId === requestId && ['result', 'error'].includes(message.messageType)) return message;
+    }
+  }
+  try {
+    assert.equal((await next()).messageType, 'hello');
+    const docs = await send('docs', 'docs', { projectRoot: root, product: 'default',
+      files: [{ file, text, contentHash: contentHash(text), revision: 'docs-sdk' }] });
+    assert.equal(docs.messageType, 'result', JSON.stringify(docs.error));
+    const symbol = docs.result.data.symbols.find(s => s.name === 'LabMetric');
+    const example = docs.result.data.examples.find(e => e.symbolId === symbol.id);
+    const { parserVersion, contextHash } = docs.result.environment;
+    assert.ok(parserVersion && contextHash && example?.text);
+    const payload = { operation: 'docs.compileExample', projectRoot: root, product: 'default', symbolId: symbol.id,
+      exampleHash: contentHash(example.text), parserVersion, contextHash };
+    const staleParser = await send('stale-parser', 'runtime', { ...payload, parserVersion: `older-${parserVersion}` });
+    assert.equal(staleParser.error?.code, 'STALE');
+    const staleContext = await send('stale-context', 'runtime', { ...payload, contextHash: '0'.repeat(64) });
+    assert.equal(staleContext.error?.code, 'STALE');
+    const compiled = await send('valid', 'runtime', payload);
+    assert.equal(compiled.messageType, 'result', JSON.stringify(compiled.error));
+    assert.equal(compiled.payload.compilation.exitCode, 0);
+    assert.equal(compiled.payload.compilation.parserVersion, parserVersion);
+    assert.equal(compiled.payload.compilation.contextHash, contextHash);
+    assert.equal(compiled.payload.compilation.sdk.status, 'observed');
+    assert.deepEqual(compiled.payload.compilation.examples.map(e => [e.symbolId, e.status]), [[symbol.id, 'passed']]);
+  } finally {
+    child.stdin.end();
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+    await closed;
+  }
+});
+
+const longScanSoak = process.argv.includes('--live-scan-endurance');
+if (longScanSoak || process.argv.includes('--live-scan-soak')) test('persistent Bridge acknowledges cancellation and recovers on the same large input', { timeout: longScanSoak ? 240000 : 60000 }, async () => {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-bridge-soak-'));
+  const projectRoot = path.resolve('packages/QualLensDebugKit');
+  let child, exited, sampler;
+  try {
+    const entry = path.join(folder, 'bridge.mjs');
+    await build({ entryPoints: ['packages/core-bridge/src/main.ts'], outfile: entry, bundle: true,
+      platform: 'node', format: 'esm', target: 'node22',
+      banner: { js: 'import { createRequire as __require } from "node:module"; const require = __require(import.meta.url);' } });
+    child = spawn(process.execPath, [entry], { cwd: projectRoot, stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...process.env, QUALLENS_MEMORY_EXTRACTION: 'off', DEVECO_CLI_DISABLE_TELEMETRY: '1' } });
+    exited = once(child, 'close');
+    let stderr = '';
+    child.stderr.on('data', bytes => { stderr = (stderr + bytes).slice(-8192); });
+    const reader = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+    const next = async () => {
+      let timer;
+      try {
+        const { value, done } = await Promise.race([reader.next(), new Promise((_, reject) => {
+          timer = setTimeout(() => reject(Error('BRIDGE_SOAK_TIMEOUT')), 15000);
+        })]);
+        assert.ok(!done, stderr);
+        return validateRuntimeMessage(value);
+      } finally { clearTimeout(timer); }
+    };
+    assert.equal((await next()).messageType, 'hello');
+    const files = Array.from({ length: 1000 }, (_, i) => {
+      const text = `export function bench${i}(): number { return ${i}; }\n`;
+      return { file: `entry/src/main/ets/bench/File${i}.ets`, text, contentHash: contentHash(text), revision: 'soak' };
+    });
+    const payload = { projectRoot, product: 'default', scanScope: 'project', files };
+    const inputHash = contentHash(JSON.stringify(payload));
+    const write = (message) => child.stdin.write(JSON.stringify({ schemaVersion: '2.1', ...message }) + '\n');
+    const send = (id) => write({ requestId: id, messageType: 'request', taskType: 'scan',
+      identity: { threadId: 'scan-soak', turnId: id, generation: 0, inputHash }, payload });
+    const cancelled = new Set();
+    const timings = [], rss = [], activeRss = [];
+    function sampleRss() {
+      const sample = spawnSync('/bin/ps', ['-o', 'rss=', '-p', String(child.pid)], { encoding: 'utf8', timeout: 1000 });
+      const kib = Number(sample.stdout?.trim());
+      return sample.status === 0 && Number.isFinite(kib) && kib > 0 ? Math.round(kib / 1024) : undefined;
+    }
+    if (longScanSoak) sampler = setInterval(() => {
+      const sample = sampleRss();
+      if (sample !== undefined) activeRss.push(sample);
+    }, 200);
+    const rounds = longScanSoak ? 120 : 3;
+    const sinceStart = performance.now();
+    let reportInput, scopeSize;
+    for (let round = 0; round < rounds; round++) {
+      const stop = `stop-${round}`, go = `go-${round}`;
+      if (!longScanSoak || round % 10 === 0) {
+        send(stop);
+        const started = await next();
+        assert.equal(started.requestId, stop);
+        assert.equal(started.status, 'running');
+        write({ requestId: stop, messageType: 'cancel' });
+        const terminal = await next();
+        assert.equal(terminal.requestId, stop);
+        assert.equal(terminal.status, 'cancelled');
+        const acknowledgement = await next();
+        assert.equal(acknowledgement.requestId, stop);
+        assert.equal(acknowledgement.messageType, 'cancelled');
+        cancelled.add(stop);
+      }
+      const since = performance.now();
+      send(go);
+      for (;;) {
+        const message = await next();
+        assert.ok(!cancelled.has(message.requestId), 'cancelled scans must not emit late reports');
+        assert.equal(message.requestId, go);
+        if (message.messageType === 'event') continue;
+        assert.equal(message.messageType, 'result', JSON.stringify(message.error));
+        assert.equal(message.result.status, 'completed', JSON.stringify(message.result.missing));
+        const actual = new Set(message.result.scope);
+        assert.ok(files.every(file => actual.has(file.file)), 'the full workload must reach the scan');
+        scopeSize ??= actual.size;
+        assert.equal(actual.size, scopeSize, 'configured project inputs must stay the same');
+        reportInput ??= message.result.inputHash;
+        assert.equal(message.result.inputHash, reportInput);
+        timings.push(Math.round(performance.now() - since));
+        const sample = sampleRss();
+        assert.ok(sample !== undefined, 'the same Bridge must still be running at scan completion');
+        rss.push(sample);
+        break;
+      }
+    }
+    clearInterval(sampler);
+    if (longScanSoak) assert.ok(activeRss.length > 0, 'the endurance run must sample Bridge RSS during the workload');
+    child.stdin.end();
+    assert.deepEqual(await exited, [0, null]);
+    console.log(JSON.stringify({ cancelled: cancelled.size, completed: timings.length, snapshots: files.length, scopeSize,
+      inputHash: reportInput, elapsedMs: Math.round(performance.now() - sinceStart),
+      durationMs: timings, rssMiBAfterScan: rss, ...(longScanSoak && { periodicRssSamples: activeRss.length,
+        sampledPeakRssMiB: Math.max(...activeRss, ...rss) }) }));
+  } finally {
+    clearInterval(sampler);
+    if (child && child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    if (exited) await exited;
+    await fs.rm(folder, { recursive: true, force: true });
+  }
+});
 
 test('real stdio Bridge2 shares config revisions and rejects forged operations', async () => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-bridge-'));
@@ -66,6 +224,10 @@ test('real stdio Bridge2 shares config revisions and rejects forged operations',
     };
     const read = await send('read', { operation: 'config.read' });
     assert.equal(read.messageType, 'result');
+    const compile = await send('compile-unexpected-option', { operation: 'docs.compileExample', projectRoot: temp,
+      symbolId: 'a'.repeat(24), exampleHash: 'b'.repeat(64), product: 'default',
+      parserVersion: 'fixture-parser', contextHash: 'c'.repeat(64), command: 'fake-compiler' });
+    assert.equal(compile.error.code, 'EXAMPLE_SYMBOL', 'the IDE cannot provide a compiler command or unchecked inputs');
     const unapproved = await send('component-unapproved', {
       operation: 'native-component.stage', template: 'empty-state', name: 'DeviceEmptyState'
     });
@@ -205,6 +367,83 @@ test('real stdio Bridge2 shares config revisions and rejects forged operations',
       const exited = new Promise(resolve => child.once('exit', resolve));
       child.stdin.end(); child.kill('SIGTERM'); await exited;
     }
+    await fs.rm(temp, { recursive: true, force: true });
+  }
+});
+
+test('real Bridge attaches a device retest without diagnosis or memory model traffic', { timeout: 12000 }, async () => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-bridge-retest-'));
+  let requests = 0, child, closed;
+  const server = createServer((request, response) => {
+    requests++;
+    request.resume();
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end(JSON.stringify({ choices: [{ message: { content: '{"shouldRemember":false}' } }] }));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const entry = path.join(temp, 'bridge.mjs');
+    await build({ entryPoints: ['packages/core-bridge/src/main.ts'], outfile: entry, bundle: true, platform: 'node', format: 'esm',
+      target: 'node22', banner: { js: 'import { createRequire as __require } from "node:module"; const require = __require(import.meta.url);' } });
+    await fs.writeFile(path.join(temp, 'knowledge.json.gz'), gzipSync(JSON.stringify({ schemaVersion: '1.0', sources: [] })));
+    const file = 'entry/src/main/ets/Index.ets';
+    await fs.mkdir(path.join(temp, path.dirname(file)), { recursive: true });
+    for (const [relative, text] of [[file, 'export const value: number = 1;'],
+      ['entry/oh-package.json5', '{}'], ['entry/src/main/module.json5', '{}']])
+      await fs.writeFile(path.join(temp, relative), text);
+    const text = `Error name: TypeError\nError message: Cannot read property title of undefined\nStacktrace:\n    at build (${file}:1:1)\n`;
+    const checks = await Promise.all(['original-trigger', 'normal', 'negative'].map(async role => {
+      const pathName = `${role}.txt`;
+      await fs.writeFile(path.join(temp, pathName), role);
+      return { role, outcome: 'pass', path: pathName, sha256: contentHash(role) };
+    }));
+    await fs.writeFile(path.join(temp, 'retest.json'), JSON.stringify({
+      schema: 'quallens.device-retest/1', faultSha256: contentHash(text), modeId: 'JS-UNDEFINED-READ',
+      candidateBuildId: 'sha256:' + 'a'.repeat(64), originalInputSha256: 'b'.repeat(64), replayInputSha256: 'b'.repeat(64),
+      window: { start: '2026-11-30T10:00:00Z', end: '2026-11-30T10:00:20Z' }, newFaults: 0, checks
+    }));
+    child = spawn(process.execPath, [entry], { cwd: temp, stdio: ['pipe', 'pipe', 'pipe'], env: { HOME: temp, PATH: '' } });
+    closed = once(child, 'close');
+    child.stderr.resume();
+    const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+    async function next() {
+      const { value, done } = await lines.next();
+      assert.ok(!done, 'Bridge exited before sending a terminal response');
+      return validateRuntimeMessage(value);
+    }
+    async function send(requestId, payload) {
+      child.stdin.write(JSON.stringify({ schemaVersion: '2.1', requestId, messageType: 'request', taskType: 'crash', payload,
+        identity: { threadId: 'crash-retest', turnId: requestId, generation: 0, inputHash: contentHash(JSON.stringify(payload)) } }) + '\n');
+      for (;;) {
+        const message = await next();
+        if (message.requestId === requestId && ['result', 'error'].includes(message.messageType)) return message;
+      }
+    }
+    assert.equal((await next()).messageType, 'hello');
+    const payload = { projectRoot: temp, text,
+      provider: { type: 'local', endpoint: `http://127.0.0.1:${server.address().port}/v1`, model: 'fixture' } };
+    const normal = await send('normal-crash', payload);
+    assert.equal(normal.messageType, 'result');
+    assert.ok(requests > 0, 'the local model control must observe real traffic');
+    const before = requests;
+    const result = await send('device-retest', { ...payload, deviceRetest: 'retest.json' });
+    assert.equal(result.messageType, 'result');
+    assert.equal(result.result.data.deviceRetest?.status, 'attached');
+    assert.equal(result.result.data.repairPlan.verificationStages.staticRescan, 'not-run');
+    assert.equal(requests, before, 'attaching device evidence must not call the model, including memory extraction');
+    assert.equal(result.result.environment.modelPolicy, 'none');
+    const rejected = await send('bad-device-retest', { ...payload, deviceRetest: 'missing.json' });
+    assert.equal(rejected.result?.data.deviceRetest?.status, 'rejected');
+    const offline = await send('no-model', { ...payload, modelPolicy: 'none' });
+    assert.equal(offline.result?.environment.modelPolicy, 'none');
+    assert.equal(requests, before, 'invalid evidence and explicit offline requests must also remain local');
+  } finally {
+    if (child) {
+      child.stdin.end();
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
+      await closed;
+    }
+    server.closeAllConnections(); await new Promise(resolve => server.close(resolve));
     await fs.rm(temp, { recursive: true, force: true });
   }
 });

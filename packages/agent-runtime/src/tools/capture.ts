@@ -6,7 +6,7 @@ import { CORE_VERSION, type ToolDescriptor } from '@quallens/contracts';
 import { parseDeviceList, selectDevice, deviceListArguments, DEVICE_LIST_TIMEOUT_MS,
   type ToolchainResolver, type ToolchainSnapshot } from '@quallens/toolchain';
 import type { RegisteredTool } from './toolchain.js';
-import { layoutSignature, settleLayout, waitForSelector } from './device-wait.js';
+import { launchSigningIssue, layoutSignature, settleLayout, waitForSelector } from './device-wait.js';
 import { applyCaptureGuards, pressBack, readViewmode, resetAppState, setViewmode, wakeDevice,
   type ResetStateMode, type ThemeMode, type ThemeSelection } from './device-state.js';
 import { projectBundleName } from './bundle.js';
@@ -155,8 +155,8 @@ export async function prepareCaptureTool(root: string, resolver: ToolchainResolv
         pageHashes.set(kind, entry);
       }
     };
-    const launchArgs = (): string[] => ['run', '--skip-build',
-      ...(options.reinstall === true ? ['--uninstall'] : []), '--device', serial,
+    const launchArgs = (reinstall = false): string[] => ['run', '--skip-build',
+      ...(reinstall ? ['--uninstall'] : []), '--device', serial,
       ...(options.product ? ['--product', options.product] : []), ...(options.module ? ['--module', options.module] : []),
       ...(options.ability ? ['--ability', options.ability] : [])];
     /** Whether the project app is the foreground app; unknown stays `true` to avoid a needless relaunch. */
@@ -173,6 +173,7 @@ export async function prepareCaptureTool(root: string, resolver: ToolchainResolv
       } catch { return true; }
     };
     /** 返回首屏再点下一个入口；单页应用按返回会退出，退出后重新启动应用。 */
+    let relaunchRejected = false;
     const returnToFirstPage = async (firstSignature: string): Promise<void> => {
       for (let attempt = 0; attempt < 2; attempt++) {
         const current = await layoutSignature(resolver, snapshot, serial, root, runSignal).catch(() => undefined);
@@ -181,6 +182,8 @@ export async function prepareCaptureTool(root: string, resolver: ToolchainResolv
         await settleLayout(resolver, snapshot, serial, root, runSignal);
         if (await appInForeground()) continue;
         const relaunch = await resolver.cli(snapshot, launchArgs(), root, runSignal, { timeoutMs: 180000 });
+        const signing = launchSigningIssue(relaunch);
+        if (signing) { missing.push(signing); relaunchRejected = true; return; }
         if (relaunch.status !== 'completed') { missing.push('返回后应用已退出，重新启动失败'); return; }
         await settleLayout(resolver, snapshot, serial, root, runSignal, 12000);
         return;
@@ -224,11 +227,13 @@ export async function prepareCaptureTool(root: string, resolver: ToolchainResolv
         // Always go back to the first page: the next theme's "first screen" must
         // not inherit the last sub-page of the previous series.
         if (firstSignature) await returnToFirstPage(firstSignature);
+        if (relaunchRejected) break;
       }
       return files.length > before;
     };
     let recording: string | undefined;
-    if (options.record === true) {
+    const startRecording = async (): Promise<void> => {
+      if (options.record !== true) return;
       if (device.kind !== 'device') missing.push('仅真机支持 ui screenrecord；本次未录制');
       else {
         const capability = await resolver.capability(snapshot, 'ui.screenrecord', signal);
@@ -244,13 +249,21 @@ export async function prepareCaptureTool(root: string, resolver: ToolchainResolv
     const appliedThemes: ThemeMode[] = [];
     try {
       if (options.launch !== false) {
-        const launch = await resolver.cli(snapshot, launchArgs(), root, runSignal, { timeoutMs: 180000 });
+        const launch = await resolver.cli(snapshot, launchArgs(options.reinstall === true), root, runSignal, { timeoutMs: 180000 });
+        const signing = launchSigningIssue(launch);
+        if (signing) {
+          missing.push(signing);
+          return { data: { device: { name: device.name, serial: device.serial, kind: device.kind },
+            directory: path.relative(root, directory).replaceAll('\\', '/'), files, themes: appliedThemes,
+            deviceNotes, toolchainIdentity: snapshot.identity }, status: 'failed' as const, missing };
+        }
         const launchText = `${launch.stdout}\n${launch.stderr}`;
         if (/Smoke:\s*FAIL_CRASH/i.test(launchText)) missing.push('应用启动后崩溃；已保留崩溃日志，首屏截图可能不可用');
         else if (/Smoke:\s*FAIL_BLANK/i.test(launchText)) missing.push('应用启动后空白屏；已保留空白截图');
         if (launch.status !== 'completed') missing.push('应用启动未完成；首屏截图可能不是目标应用');
         await settleLayout(resolver, snapshot, serial, root, runSignal, 12000);
       }
+      await startRecording();
       let captured = false;
       for (const theme of themePlan) {
         if (theme) {
@@ -263,6 +276,7 @@ export async function prepareCaptureTool(root: string, resolver: ToolchainResolv
           await settleLayout(resolver, snapshot, serial, root, runSignal, 12000);
         }
         if (await captureSeries(theme)) captured = true;
+        if (relaunchRejected) break;
       }
       if (!captured) missing.push('没有抓到截图；确认设备前台是目标应用');
       // `device viewmode` can report success without switching anything, so the
@@ -313,6 +327,6 @@ export async function prepareCaptureTool(root: string, resolver: ToolchainResolv
     return { data: { device: { name: device.name, serial: device.serial, kind: device.kind },
       directory: path.relative(root, directory).replaceAll('\\', '/'), files, themes: appliedThemes,
       deviceNotes, toolchainIdentity: snapshot.identity },
-      status: missing.length ? 'incomplete' as const : 'completed' as const, missing };
+      status: relaunchRejected ? 'failed' as const : missing.length ? 'incomplete' as const : 'completed' as const, missing };
   } };
 }

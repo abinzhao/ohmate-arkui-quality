@@ -58,11 +58,13 @@ export async function runAnalysisWorker(work: Work): Promise<void> {
   parentPort!.on('message', message => { if (message === 'cancel') controller.abort(Error('CANCELLED')); });
   try {
     let result: QualityRun;
-    const localFreezeSupplement = work.task === 'crash' && work.payload.freezeSample !== undefined;
+    const localCrash = work.task === 'crash' &&
+      (work.payload.modelPolicy === 'none' || work.payload.freezeSample !== undefined || work.payload.freezeProof !== undefined ||
+        work.payload.nativeLog !== undefined || work.payload.deviceRetest !== undefined);
     if (work.task === 'crash') {
-      const { modelTransport: _untrusted, provider, model: legacy, modelPolicy, memoryProvider: _memoryProvider, ...payload } = work.payload;
-      const selected = localFreezeSupplement ? undefined : provider ?? (legacy && typeof legacy === 'object' ? { type: 'local', ...legacy } : undefined);
-      const policy = localFreezeSupplement || modelPolicy === 'none' ? 'none' : undefined;
+      const { modelTransport: _untrusted, provider, model: legacy, modelPolicy: _modelPolicy, memoryProvider: _memoryProvider, ...payload } = work.payload;
+      const selected = localCrash ? undefined : provider ?? (legacy && typeof legacy === 'object' ? { type: 'local', ...legacy } : undefined);
+      const policy = localCrash ? 'none' : undefined;
       const transport = resolveCrashModel(policy, selected);
       const input = payload as unknown as CrashInput;
       const sources = new SourceReader(input.projectRoot, input.sourceContext?.map(item => item.snapshot) ?? []);
@@ -114,7 +116,7 @@ export async function runAnalysisWorker(work: Work): Promise<void> {
       const root = typeof work.payload.projectRoot === 'string' ? work.payload.projectRoot : process.cwd();
       await recordProjectLearnings(root, result);
       const provider = work.payload.memoryProvider ?? work.payload.provider;
-      if (!localFreezeSupplement && process.env.QUALLENS_MEMORY_EXTRACTION !== 'off' && provider &&
+      if (!localCrash && process.env.QUALLENS_MEMORY_EXTRACTION !== 'off' && provider &&
         ['crash', 'design-review', 'appgallery', 'scan', 'governance'].includes(work.task) &&
         ['completed', 'incomplete'].includes(result.status))
         await extractProjectMemory(root, result, { model: provider as never, signal: AbortSignal.timeout(15000) });

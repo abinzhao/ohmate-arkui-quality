@@ -110,6 +110,28 @@ export interface SystemCrashParams {
   exception?: CrashException; external_log?: string[]; log_over_limit?: boolean;
   quallensSession?: string; quallensBuild?: string;
 }
+interface SystemFreezeParams {
+  time?: number; bundle_name?: string; process_name?: string; pid?: number;
+  quallensSession?: string; quallensBuild?: string;
+}
+function freezeIdentityText(value?: string): string | null {
+  return typeof value === 'string' && /^[A-Za-z0-9._:-]{1,256}$/.test(value) ? value : null;
+}
+function freezeIdentityNumber(value?: number): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+function freezeCallbackHeader(params: SystemFreezeParams): string {
+  const fields: Record<string, string | number | null> = {
+    'source': 'HiAppEvent.APP_FREEZE',
+    'time': freezeIdentityNumber(params.time),
+    'bundle_name': freezeIdentityText(params.bundle_name),
+    'process_name': freezeIdentityText(params.process_name),
+    'pid': freezeIdentityNumber(params.pid),
+    'quallensSession': freezeIdentityText(params.quallensSession),
+    'quallensBuild': freezeIdentityText(params.quallensBuild)
+  };
+  return JSON.stringify(fields);
+}
 export class CrashCase {
   id: string = '';
   timestamp: number = 0;
@@ -162,6 +184,16 @@ export class SystemFaultCollector {
       await hiAppEvent.setEventParam({ 'quallensSession': this.identity.session, 'quallensBuild': this.identity.build },
         hiAppEvent.domain.OS, hiAppEvent.event.APP_CRASH);
       if (!this.active || generation !== this.generation) { return; }
+      try {
+        // System event parameters are registered per event. A Freeze registration failure must not stop crash capture.
+        await hiAppEvent.setEventParam({ 'quallensSession': this.identity.session, 'quallensBuild': this.identity.build },
+          hiAppEvent.domain.OS, hiAppEvent.event.APP_FREEZE);
+      } catch (error) {
+        if (this.active && generation === this.generation) {
+          this.events.log('warn', 'freeze', redact(errorText(error as Error)));
+        }
+      }
+      if (!this.active || generation !== this.generation) { return; }
       this.watcher = {
         name: 'quallensFaults',
         appEventFilters: [{ domain: hiAppEvent.domain.OS, names: [hiAppEvent.event.APP_CRASH,
@@ -177,8 +209,11 @@ export class SystemFaultCollector {
                 else {
                   // Receipt time is not occurrence time. Preserve the system fields, without inventing a session association.
                   const body: string = redact(JSON.stringify(info.params));
-                  this.events.record('system-' + group.name, body.length > 6000 ?
-                    body.slice(0, 6000) + '\n[系统事件字段已截断]' : body);
+                  const excerpt = body.length > 6000 ? body.slice(0, 6000) + '\n[系统事件字段已截断]' : body;
+                  // Identity from the callback must remain readable even when the diagnostic body is truncated.
+                  const prefix = group.name === hiAppEvent.event.APP_FREEZE
+                    ? freezeCallbackHeader(info.params as SystemFreezeParams) + '\n' : '';
+                  this.events.record('system-' + group.name, prefix + excerpt);
                 }
               } catch (error) { this.events.log('warn', 'system-event', errorText(error as Error)); }
             });

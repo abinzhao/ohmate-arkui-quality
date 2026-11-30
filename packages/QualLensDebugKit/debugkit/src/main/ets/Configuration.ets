@@ -150,17 +150,17 @@ export class Configuration {
     this.current.panel = typeof saved.panel === 'string' && PANEL_PATTERN.test(saved.panel) ? saved.panel : 'overview';
     this.current.theme = ['system', 'light', 'dark'].includes(saved.theme) ? saved.theme : 'system';
     this.current.language = ['system', 'zh-CN', 'en'].includes(saved.language) ? saved.language : 'system';
-    savedEntries.forEach((entry: ConfigEntry) => {
+    savedEntries.forEach((entry: ConfigEntry, index: number) => {
       const flag = this.flags.find((item: FlagDefinition) => item.key === entry.key);
       if (!flag || typeof flag.defaultValue !== typeof entry.value || !validValue(entry.value)) {
         this.notice('RESTORE_FLAG_REJECTED');
         return;
       }
-      // next-launch 仅在进程启动时生效；同进程 Ability 重建继续保留待生效。
-      if (flag.effect !== 'next-launch' || processLaunch) {
-        this.put(this.current.overrides, entry.key, entry.value);
-      } else {
+      // 已生效的覆盖不能退回待启动队列；同进程重建只保留尚未应用的 next-launch 值。
+      if (index >= saved.overrides.length && flag.effect === 'next-launch' && !processLaunch) {
         this.put(this.current.pending, entry.key, entry.value);
+      } else {
+        this.put(this.current.overrides, entry.key, entry.value);
       }
     });
   }

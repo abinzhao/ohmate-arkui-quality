@@ -1,3 +1,13 @@
+## 0.2.8
+
+- 故障报告新增静态规则复扫与设备复测两类复验回执；静态回执绑定候选文件和当前源码，设备回执保留触发输入、边界用例、观察窗口和新增故障。
+- API20 真实 faultlog 支持独立 `Error code` 字段，`BusinessError` 错误码进入首屏；补充不可调用值和真实 `BusinessError` 设备复跑。
+- Freeze 报告区分原日志、问题包和采集方构建标识；同事故多份栈全量比较，冲突、截断和解析超限明确不可比较。
+- API26 覆盖安装签名不一致时停止采集并提示同签名 HAP，不卸载旧应用、不把旧画面作为本次证据。
+- 文档示例可选构造参数、编译回执过期提示和 DSH/DevEco 复验状态展示同步修复。
+
+[AtomGit 下载](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.2.8) · [本版回归记录](../acceptance/0.2.8.md) · [发行回执](../acceptance/DISTRIBUTION.json)
+
 ## 0.2.7
 
 - DevEco：优化窄窗对话、报告归档和文档预览，改进上架审核和素材输出。

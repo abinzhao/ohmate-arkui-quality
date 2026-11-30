@@ -10,6 +10,9 @@ import { SourceReader } from '../../agent-runtime/src/tools/source.ts';
 import { runDiagnosis, DIAGNOSIS_POLICY, DIAGNOSIS_SCHEMA_VERSION } from '../../agent-runtime/src/diagnosis.ts';
 import { executeTask } from '../../core/src/tasks.ts';
 import { crash } from '../../core/src/crash.ts';
+import { analyzeFreeze, analyzeFreezeEvidence } from '../../core/src/deep/freeze.ts';
+import { parseFreeze } from '../../core/src/freeze.ts';
+import { supplementFreeze } from '../../core/src/freeze-supplement.ts';
 import { contentHash } from '../../contracts/src/index.ts';
 import { parseArguments } from '../../cli/src/arguments.ts';
 import { captureCrash, crashListArguments, filterHilogWindow, hidumperFaultlogBody, parseBundlePids,
@@ -26,6 +29,38 @@ const crashLog = [
   '    at build (entry/src/main/ets/pages/Index.ets:12:4)',
   'Timestamp: 2026-11-05 10:00:00'
 ].join('\n');
+
+test('Native supplements require the same incident and only adopt the fault thread', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ql-native-supplement-'));
+  try {
+    const text = ['Process name: com.example.app:worker', 'Application build ID: fixture-1',
+      'Timestamp: 2026-11-19 10:00:00.123', 'Pid: 200', 'Reason: Signal: SIGABRT',
+      'Fault thread info:', 'Tid:201, Name: worker'].join('\n');
+    const other = '\nOther thread info:\nTid:202, Name: other\n#00 at wrong (src/Other.cpp:9:1)';
+    const full = `${text}\n#00 at abortDemo (src/Fault.cpp:18:2)${other}`;
+    const run = async (attachment) => {
+      if (attachment === undefined) return crash({ projectRoot: root, text });
+      await fs.writeFile(path.join(root, 'native.log'), attachment);
+      return crash({ projectRoot: root, text, nativeLog: 'native.log' });
+    };
+    assert.equal((await run()).data.evidenceSupplement.status, 'missing');
+    for (const attachment of [full.replace(':worker', ':other'), full.replace('fixture-1', 'fixture-2'),
+      full.replace('00.123', '01.123'), full.replace('Tid:201', 'Tid:204')]) {
+      const rejected = await run(attachment);
+      assert.equal(rejected.data.evidenceSupplement.status, 'rejected');
+      assert.equal(rejected.data.facts.frames.length, 0);
+    }
+    assert.equal((await run(text + other)).data.evidenceSupplement.status, 'insufficient');
+    const accepted = await run(full);
+    assert.equal(accepted.data.evidenceSupplement.status, 'accepted');
+    assert.equal(accepted.data.location.sourceReference?.line, 18);
+    assert.equal(accepted.data.location.changeSite, undefined);
+    assert.equal(accepted.data.facts.frames.length, 1);
+    assert.equal(accepted.data.redactedLog, text);
+    assert.equal(accepted.evidence.find(item => item.id === 'fact:frame:0').contentHash, contentHash(full));
+    assert.match(accepted.data.html, /补证后故障线程参考/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
 
 test('crash HTML makes evidence gaps and the first stack location readable without losing the original report', async () => {
   const run = await crash({ projectRoot: project, text: crashLog.replace('of undefined', 'of undefined <script>fixture</script>') });
@@ -53,6 +88,8 @@ test('fault report keeps the dependency frame as fact and points to the project 
   assert.match(data.html, /业务调用线索[\s\S]*Index\.ets:12:4/);
   assert.equal(data.repairPlan?.status, 'conditional');
   assert.equal(data.repairPlan?.verification, 'not-run');
+  assert.deepEqual(data.repairPlan?.verificationStages, { staticRescan: 'not-run', deviceRetest: 'not-run' });
+  assert.match(data.html, /静态规则复扫：未执行[\s\S]*设备复测：未执行/);
   assert.equal(data.repairPlan.options.length, 2);
   assert.match(data.repairPlan.options[0].when, /可选/);
   assert.match(data.repairPlan.options[1].action, /注册|释放/);
@@ -74,6 +111,80 @@ test('Native HTML shows a source reference from the fault thread without promoti
   const conclusion = data.html.split('<h2>分析结论</h2>')[1].split('</section>')[0];
   assert.match(conclusion, /故障线程源码参考[\s\S]*DemoSession\.ets:344:42/);
   assert.doesNotMatch(conclusion, /Index\.ets:12/);
+});
+
+test('five ArkTS repair scenarios remain conditional and never claim a verified change site', async () => {
+  for (const [id, name, message, code] of [
+    ['JS-UNDEFINED-READ', 'TypeError', 'Cannot read property title of undefined'],
+    ['JS-NOT-CALLABLE', 'TypeError', 'value is not callable'],
+    ['JS-JSON', 'SyntaxError', 'Unexpected token in JSON'],
+    ['JS-URI', 'URIError', 'DecodeURI: invalid character: %GG'],
+    ['JS-BUSINESS-EXCEPTION', 'BusinessError', 'BusinessError 2501000: Operation failed.', '2501000']
+  ]) {
+    const text = crashLog.replaceAll('TypeError', name)
+      .replace('Cannot read property title of undefined', message) + (code ? `\nError code: ${code}` : '');
+    const { data } = await crash({ projectRoot: project, text });
+    assert.equal(data.top1?.pattern.id, id);
+    assert.equal(data.repairPlan.status, 'conditional', id);
+    assert.equal(data.repairPlan.location?.file, 'entry/src/main/ets/pages/Index.ets', id);
+    assert.equal(data.location.changeSite, undefined, id);
+    assert.ok(data.repairPlan.options.every(option => option.when && option.action && option.verify), id);
+    assert.match(data.markdown, /静态规则复扫：未执行[\s\S]*设备复测：未执行/);
+  }
+});
+
+test('a real faultlog Error code is classified as BusinessError only with message evidence', async () => {
+  const text = (message, code) => crashLog.replaceAll('TypeError', 'Error')
+    .replace('Cannot read property title of undefined', message) + (code ? `\nError code: ${code}` : '');
+  const { data } = await crash({ projectRoot: project, text: text('No such file or directory', '13900002') });
+  assert.equal(data.top1?.pattern.id, 'JS-BUSINESS-EXCEPTION');
+  assert.equal(data.facts.errorName, 'Error');
+  assert.equal(data.facts.code, '13900002');
+  assert.match(data.html, /错误码：<code>13900002<\/code>/);
+  assert.match(data.markdown, /错误码：13900002/);
+  const { data: conflict } = await crash({ projectRoot: project,
+    text: text('BusinessError 2501000: Operation failed.', '201') });
+  assert.equal(conflict.top1, undefined);
+  const { data: noCode } = await crash({ projectRoot: project, text: text('No such file or directory') });
+  assert.equal(noCode.top1, undefined);
+  assert.doesNotMatch(noCode.html, /错误码：/);
+});
+
+test('a static rescan receipt binds the candidate file and current bytes', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ql-static-rescan-'));
+  try {
+    const file = 'entry/src/main/ets/pages/Index.ets';
+    const source = Array.from({ length: 20 }, (_, index) => `line ${index + 1}`).join('\n') + '\n';
+    await fs.mkdir(path.dirname(path.join(root, file)), { recursive: true });
+    await fs.writeFile(path.join(root, file), source);
+    await fs.writeFile(path.join(root, 'entry/oh-package.json5'), '{}\n');
+    await fs.writeFile(path.join(root, 'entry/src/main/module.json5'), '{}\n');
+    const text = ['Reason: TypeError', 'Error name: TypeError', 'Error message: value is not callable',
+      'Stacktrace:', `    at build (${file}:12:4)`, 'Timestamp: 2026-11-05 10:00:00'].join('\n');
+    const receipt = (patch = {}) => ({
+      schemaVersion: 'quallens.fix-verification/1', file, ruleId: 'ARKUI-DUPLICATE-ATTRIBUTE', findingId: null,
+      status: 'verified', beforeHash: 'a'.repeat(64), planHash: 'b'.repeat(64), afterHash: contentHash(source),
+      beforeRuleCount: 1, afterRuleCount: 0, disappeared: [], appeared: [], boundary: 'fixture', ...patch
+    });
+    const run = async (value) => {
+      await fs.writeFile(path.join(root, 'receipt.json'), JSON.stringify(value));
+      return crash({ projectRoot: root, text, staticRescan: 'receipt.json' });
+    };
+    const { data } = await run(receipt());
+    assert.equal(data.repairPlan.status, 'conditional');
+    assert.equal(data.repairPlan.verificationStages.staticRescan, 'attached');
+    assert.equal(data.staticRescan?.ruleId, 'ARKUI-DUPLICATE-ATTRIBUTE');
+    assert.match(data.markdown, /修复前 1 → 修复后 0[\s\S]*未独立验证/);
+    const stale = await run(receipt({ afterHash: 'c'.repeat(64) }));
+    assert.equal(stale.data.repairPlan.verificationStages.staticRescan, 'rejected');
+    assert.match(stale.data.markdown, /回执未采用（回执对应源码与当前文件不一致）/);
+    const wrongFile = await run(receipt({ file: 'entry/src/main/ets/pages/Other.ets' }));
+    assert.equal(wrongFile.data.repairPlan.verificationStages.staticRescan, 'rejected');
+    assert.match(wrongFile.data.markdown, /回执目标文件与候选文件不一致/);
+    const remaining = await run(receipt({ status: 'not-fixed', afterRuleCount: 1 }));
+    assert.equal(remaining.data.repairPlan.verificationStages.staticRescan, 'attached');
+    assert.match(remaining.data.markdown, /记录仍存在/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
 test('an unresolved app frame keeps a later project frame as context, with no edit location', async () => {
@@ -118,7 +229,24 @@ test('a SourceMap needs a matching fault-side build ID before becoming a call-si
     assert.equal(data.location.buildMatch, expected);
     assert.equal(data.location.triggerSite?.file, expected === 'manifest-match' ? file : undefined);
     assert.equal(data.location.changeSite, undefined);
+    assert.equal(data.evidenceSupplement.status, expected === 'manifest-match' ? 'accepted' :
+      expected === 'conflict' ? 'rejected' : 'insufficient');
+    assert.equal(data.evidenceSupplement.afterSite?.file, expected === 'manifest-match' ? file : undefined);
+    assert.equal(data.evidenceSupplement.beforeSite, undefined);
+    assert.match(data.html, /源码映射补证/);
+    assert.match(data.markdown, /source-map\.json/);
   }
+  const absent = await crash({ projectRoot, text: log });
+  assert.equal(absent.data.evidenceSupplement.status, 'missing');
+});
+
+test('Native without a fault thread requests the original faultlog without adopting another thread', async () => {
+  const text = 'Reason:Signal:SIGABRT(SI_TKILL)\nOther thread info:\nTid:12, Name:main\n#00 at other (other.ets:1:1)';
+  const { data } = await crash({ projectRoot: project, text });
+  assert.equal(data.evidenceSupplement.kind, 'native-fault-thread');
+  assert.equal(data.evidenceSupplement.status, 'missing');
+  assert.equal(data.evidenceSupplement.afterSite, undefined);
+  assert.match(data.html, /完整系统 faultlog.*故障线程/);
 });
 
 test('logs with no project source or only a generic abort do not recommend a code change', async () => {
@@ -438,6 +566,114 @@ test('FDSan diagnosis requires a system detector marker and matching fault-threa
   assert.equal(noFaultThread.data.top1, undefined);
 });
 
+test('both Freeze entries reject conflicting identities in ordinary logs', async () => {
+  const text = ['Reason: THREAD_BLOCK_6S', 'Process name: com.example.fixture:worker',
+    'Bundle name: com.example.fixture', 'Build: fixture-1', 'Pid: 100', 'Tid: 100',
+    'Fault time: 2026-11-12 10:00:00',
+    'SnapshotTime: 2026-11-12 09:59:58', 'Tid:100, Name: main', '#00 at work (Index.ets:1:1)', 'SnapshotEnd',
+    'SnapshotTime: 2026-11-12 10:00:01', 'Tid:100, Name: main', '#00 at work (Index.ets:1:1)', 'SnapshotEnd',
+    'BinderCatcher -- start time:2026-11-12 10:00:01', '100:100 to 200:200 code a wait:1.0 s'].join('\n');
+  assert.equal(analyzeFreeze(`${text}\nProcess name: com.example.fixture:worker`).stackComparison, 'stable');
+  for (const conflict of ['Process name: com.example.fixture:peer', 'Bundle name: com.example.other',
+    'Build: fixture-2', 'Pid: 101', 'Tid: 101', 'Fault time: 2026-11-12 10:00:01']) {
+    const mixed = `${text}\n${conflict}`;
+    const deep = analyzeFreeze(mixed);
+    assert.equal(deep.stackComparison, 'unavailable', conflict);
+    assert.equal(deep.samples.length, 0, conflict);
+    assert.equal(deep.waitChain.length, 0, conflict);
+    const diagnosis = await crash({ projectRoot: '.', text: mixed });
+    assert.equal(diagnosis.data.freezeSupplement.reason, 'original-identity-conflict', conflict);
+    assert.deepEqual(diagnosis.data.freezeSupplement.after, { sampleCount: 0, comparison: 'unavailable' });
+  }
+});
+
+test('Freeze distinguishes a conflict inside the original from a conflicting attachment', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-freeze-conflicting-stack-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const header = 'Reason: THREAD_BLOCK_6S\nProcess name: com.example.fixture\nBuild: fixture-1\n' +
+    'Pid: 100\nTid: 100\nFault time: 2026-11-12T10:00:00Z';
+  const stack = (second, frame) => `SnapshotTime: 2026-11-12T10:00:0${second}Z\n` +
+    `Tid:100, Name: main\n#00 at ${frame} (Index.ets:1:1)\nSnapshotEnd`;
+  const clean = [header, stack(0, 'first'), stack(1, 'second')].join('\n');
+  const conflicted = [clean, stack(0, 'conflict')].join('\n');
+  assert.equal(analyzeFreeze(conflicted).stackComparison, 'unavailable');
+  const original = await crash({ projectRoot: root, text: conflicted });
+  assert.equal(original.data.freezeSupplement.reason, 'original-sample-conflict');
+  assert.equal(original.data.freezeSupplement.after.comparison, 'unavailable');
+  assert.match(original.data.html, /原日志.*相同采样时刻.*重新导入/s);
+  assert.match(original.data.markdown, /原日志.*相同采样时刻.*重新导入/s);
+  const ignored = await crash({ projectRoot: root, text: conflicted, freezeSample: 'missing.txt' });
+  assert.equal(ignored.data.freezeSupplement.reason, 'original-sample-conflict');
+  assert.equal(ignored.data.freezeSupplement.input, undefined);
+  await fs.writeFile(path.join(root, 'sample.txt'), [header, stack(0, 'conflict')].join('\n'));
+  const attachment = await crash({ projectRoot: root, text: clean, freezeSample: 'sample.txt' });
+  assert.equal(attachment.data.freezeSupplement.reason, 'sample-conflict');
+  assert.deepEqual(attachment.data.freezeSupplement.after, { sampleCount: 2, comparison: 'changed' });
+});
+
+test('Freeze cannot claim a comparison if target snapshots or frames exceed parse limits', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-freeze-limits-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const header = 'Reason: THREAD_BLOCK_6S\nProcess name: com.example.fixture\nBuild: fixture-1\n' +
+    'Pid: 100\nTid: 100\nFault time: 2026-11-12T10:00:00Z';
+  const stack = (i, frames) => `SnapshotTime: 2026-11-12T10:00:00.${String(i).padStart(3, '0')}Z\n` +
+    `Tid:100, Name: main\n${frames}\nSnapshotEnd`;
+  const single = (frame = 'block') => `#00 at ${frame} (Index.ets:1:1)`;
+  const exactly128 = Array.from({ length: 128 }, (_, i) => `#${i} at block (Index.ets:1:1)`).join('\n');
+  const good = [header, stack(0, exactly128), stack(1, exactly128)].join('\n');
+  assert.equal(analyzeFreeze(good).stackComparison, 'stable');
+  const truncatedFrames = [header, stack(0, `${exactly128}\n#128 at earlier (Index.ets:2:1)`),
+    stack(1, `${exactly128}\n#128 at later (Index.ets:3:1)`)].join('\n');
+  const limited = Array.from({ length: 512 }, (_, i) => stack(i, single()));
+  assert.equal(analyzeFreeze([header, ...limited].join('\n')).stackComparison, 'stable');
+  const truncatedSamples = [header, ...limited, stack(512, single('changed'))].join('\n');
+  for (const text of [truncatedFrames, truncatedSamples]) {
+    const deep = analyzeFreeze(text);
+    assert.equal(deep.stackComparison, 'unavailable');
+    assert.equal(deep.elapsedMs, 0);
+    assert.ok(deep.samples.length > 0, 'display bounded references without claiming equality');
+    const original = await crash({ projectRoot: root, text });
+    assert.equal(original.data.freezeSupplement.reason, 'original-sample-limit');
+    assert.equal(original.data.freezeSupplement.after.comparison, 'unavailable');
+    assert.match(original.data.html, /原日志采样解析达到上限.*重新导入/s);
+    await fs.writeFile(path.join(root, 'sample.txt'), text);
+    const attachment = await crash({ projectRoot: root, text: [header, stack(0, single())].join('\n'),
+      freezeSample: 'sample.txt' });
+    assert.equal(attachment.data.freezeSupplement.reason, 'sample-limit');
+    assert.deepEqual(attachment.data.freezeSupplement.after, { sampleCount: 1, comparison: 'unavailable' });
+    assert.match(attachment.data.html, /附件采样解析达到上限.*另选/s);
+  }
+});
+
+test('Freeze supplement compares samples beyond the deep report display limit', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-freeze-long-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const header = 'Reason: THREAD_BLOCK_6S\nProcess name: com.example.fixture\nBuild: fixture-1\n' +
+    'Pid: 100\nTid: 100\nFault time: 2026-11-12T10:00:00Z';
+  const samples = Array.from({ length: 33 }, (_, i) =>
+    `SnapshotTime: 2026-11-12T10:00:00.${String(i).padStart(3, '0')}Z\n` +
+    `Tid:100, Name: main\n#00 at ${i === 32 ? 'changed' : 'block'} (Index.ets:1:1)\nSnapshotEnd`);
+  const text = [header, ...samples].join('\n');
+  const deep = analyzeFreeze(text);
+  assert.equal(deep.stackComparison, 'changed');
+  assert.equal(deep.samples.length, 32, 'keep the deep report size bounded');
+  const original = await crash({ projectRoot: root, text });
+  assert.deepEqual(original.data.freezeSupplement.after, { sampleCount: 33, comparison: 'changed' });
+  const finalOriginal = original.data.freezeSupplement.originalSamples.at(-1);
+  assert.match(finalOriginal.topFrame, /changed/);
+  assert.ok(original.data.html.includes(`L${finalOriginal.line}`));
+  await fs.writeFile(path.join(root, 'sample.txt'), [header, ...samples].join('\n'));
+  const duplicate = await crash({ projectRoot: root, text, freezeSample: 'sample.txt' });
+  assert.equal(duplicate.data.freezeSupplement.reason, 'no-new-sample');
+  assert.deepEqual(duplicate.data.freezeSupplement.after, { sampleCount: 33, comparison: 'changed' });
+  const base = [header, samples[0]].join('\n');
+  const supplemented = await crash({ projectRoot: root, text: base, freezeSample: 'sample.txt' });
+  assert.equal(supplemented.data.freezeSupplement.status, 'accepted');
+  assert.deepEqual(supplemented.data.freezeSupplement.after, { sampleCount: 33, comparison: 'changed' });
+  assert.match(supplemented.data.freezeSupplement.samples.at(-1).topFrame, /changed/);
+  assert.equal(supplemented.status, 'incomplete');
+});
+
 test('Freeze supplement compares only timed samples from the same incident and keeps root cause unconfirmed', async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-freeze-supplement-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
@@ -448,6 +684,36 @@ test('Freeze supplement compares only timed samples from the same incident and k
   const text = `${header}\n${snapshot('2026-11-12T09:59:58Z')}`;
   const base = await crash({ projectRoot: root, text });
   assert.equal(base.data.freezeSupplement?.status, 'missing');
+  assert.equal(base.data.freezeSupplement.buildId, 'fixture-1');
+  assert.equal(base.data.freezeSupplement.buildOrigin, 'original-log');
+  assert.equal(base.data.reproduction.build, 'fixture-1');
+  assert.match(base.data.html, /原日志记录的构建标识：<code>fixture-1<\/code>/);
+  const mixedBuilds = await crash({ projectRoot: root, text: `${text}\nBuild: fixture-2`,
+    environment: { build: 'caller-supplied' } });
+  assert.equal(mixedBuilds.data.freezeSupplement.reason, 'original-identity-conflict');
+  assert.equal(mixedBuilds.data.freezeSupplement.buildId, undefined);
+  assert.equal(mixedBuilds.data.reproduction.build, '构建身份未核对');
+  const withoutBuild = text.replace('\nBuild: fixture-1', '');
+  const packaged = await supplementFreeze({ projectRoot: root }, withoutBuild, parseFreeze(withoutBuild),
+    analyzeFreezeEvidence(withoutBuild), { bundle: 'com.example.fixture', build: 'package-build' });
+  assert.equal(packaged.buildId, 'package-build');
+  assert.equal(packaged.buildOrigin, 'issue-package');
+  const disagreeingPackage = await supplementFreeze({ projectRoot: root }, text, parseFreeze(text),
+    analyzeFreezeEvidence(text), { bundle: 'com.example.fixture', build: 'package-build' });
+  assert.equal(disagreeingPackage.reason, 'original-identity-conflict');
+  assert.equal(disagreeingPackage.buildId, undefined);
+  const untimed = 'Tid:100, Name: main\n#00 at earlier (Index.ets:1:1)';
+  const incidentTimestamp = header.replace('Fault time:', 'Timestamp:');
+  for (const prefix of [
+    incidentTimestamp,
+    `${incidentTimestamp}\nFault time: 2026-11-12T10:00:00Z`,
+    `${header}\nTimestamp: 2026-11-12 10:00:00+00:00`
+  ]) {
+    const one = await crash({ projectRoot: root,
+      text: `${prefix}\n${untimed}\n${snapshot('2026-11-12T10:00:01Z')}` });
+    assert.deepEqual(one.data.freezeSupplement.after, { sampleCount: 1, comparison: 'unavailable' },
+      'the incident timestamp cannot supply a second stack sample');
+  }
   const runWith = async attachment => {
     await fs.writeFile(path.join(root, 'sample.txt'), attachment);
     return crash({ projectRoot: root, text, freezeSample: 'sample.txt' });
@@ -468,8 +734,26 @@ test('Freeze supplement compares only timed samples from the same incident and k
   }
   const accepted = await runWith(valid);
   assert.equal(accepted.data.freezeSupplement?.status, 'accepted');
+  for (const [badBase, badSample] of [
+    [`${text}\nTid: 101`, valid],
+    [`${text}\nBundle name: com.example.fixture\nBundle name: com.example.other`, valid],
+    [text, `${valid}\nBundle name: com.example.fixture\nBundle name: com.example.other`]
+  ]) {
+    await fs.writeFile(path.join(root, 'sample.txt'), badSample);
+    const ambiguous = await crash({ projectRoot: root, text: badBase, freezeSample: 'sample.txt' });
+    assert.equal(ambiguous.data.freezeSupplement.status, 'rejected');
+    assert.equal(ambiguous.data.freezeSupplement.after.comparison, 'unavailable');
+  }
+  const ambiguousOriginal = await crash({ projectRoot: root,
+    text: `${text}\n${snapshot('2026-11-12T10:00:01Z')}\nTid: 101` });
+  assert.equal(ambiguousOriginal.data.freezeSupplement.reason, 'original-identity-conflict');
+  assert.deepEqual(ambiguousOriginal.data.freezeSupplement.before, { sampleCount: 0, comparison: 'unavailable' });
+  assert.match(ambiguousOriginal.data.html, /原日志包含冲突的事故身份/);
   assert.deepEqual(accepted.data.freezeSupplement.before, { sampleCount: 1, comparison: 'unavailable' });
   assert.deepEqual(accepted.data.freezeSupplement.after, { sampleCount: 2, comparison: 'stable' });
+  assert.equal(accepted.data.freezeSupplement.originalSamples[0].at, '2026-11-12T09:59:58.000Z');
+  assert.equal(accepted.data.freezeSupplement.samples[0].at, '2026-11-12T10:00:01.000Z');
+  assert.match(accepted.data.html, /附件采样/);
   assert.equal(accepted.data.top1?.pattern.id, base.data.top1?.pattern.id);
   assert.equal(accepted.status, 'incomplete');
   assert.ok(accepted.missing.some(gap => gap.includes('仍需核对等待依赖和触发条件')));
@@ -477,10 +761,86 @@ test('Freeze supplement compares only timed samples from the same incident and k
   assert.ok(accepted.evidence.some(item => item.id === 'freeze:sample' && /^[a-f0-9]{64}$/.test(item.contentHash)));
   assert.notEqual(base.inputHash, accepted.inputHash);
   assert.match(accepted.data.html, /同期采样补证/);
+  assert.match(accepted.data.html, /采用的采样附件：<code>sample\.txt<\/code>/);
+  assert.match(accepted.data.html, /仅更新采样对比；未改变故障模式或根因结论/);
+  assert.match(accepted.data.markdown, /采用的采样附件：sample\.txt/);
+  const rejected = await runWith(valid.replace(':worker', ':peer'));
+  assert.doesNotMatch(rejected.data.html, /采用的采样附件：/);
+  await fs.writeFile(path.join(root, 'sample.txt'), valid);
+  const stillInsufficient = await crash({ projectRoot: root, text: header, freezeSample: 'sample.txt' });
+  assert.equal(stillInsufficient.data.freezeSupplement.status, 'accepted');
+  assert.deepEqual(stillInsufficient.data.freezeSupplement.after, { sampleCount: 1, comparison: 'unavailable' });
+  assert.equal(stillInsufficient.status, 'incomplete');
   const changedStack = await runWith(valid.replace('at block', 'at anotherCall'));
   assert.equal(changedStack.data.freezeSupplement.after.comparison, 'changed');
   const aliases = await runWith(valid.replace('SnapshotTime:', 'Timestamp:'));
   assert.equal(aliases.data.freezeSupplement.status, 'accepted');
+  const hiview = log => log.replace('Build: fixture-1\n', '').replace('Process name:', 'PROCESS_NAME:').replace('Tid: 100\n', '');
+  const originalWithoutBuild = hiview(text);
+  const sampleWithoutBuild = hiview(valid);
+  const proof = { schema: 'quallens.freeze-build-proof/1', buildId: 'sha256:' + 'a'.repeat(64),
+    faultSha256: contentHash(originalWithoutBuild), sampleSha256: contentHash(sampleWithoutBuild) };
+  await fs.writeFile(path.join(root, 'sample.txt'), sampleWithoutBuild);
+  await fs.writeFile(path.join(root, 'freeze-proof.json'), JSON.stringify(proof));
+  const paired = await crash({ projectRoot: root, text: originalWithoutBuild,
+    freezeSample: 'sample.txt', freezeProof: 'freeze-proof.json' });
+  assert.equal(paired.data.freezeSupplement.status, 'accepted');
+  assert.equal(paired.data.freezeSupplement.after.sampleCount, 2);
+  assert.equal(paired.data.freezeSupplement.buildId, proof.buildId);
+  assert.equal(paired.data.freezeSupplement.buildOrigin, 'capture-proof');
+  assert.match(paired.data.html, /freeze-proof\.json/);
+  const observedBuild = 'ql-build-3327c203-a5b7-4725-9d76-aac18f2e2fec';
+  await fs.writeFile(path.join(root, 'freeze-proof.json'), JSON.stringify({ ...proof, buildId: observedBuild }));
+  const deployed = await crash({ projectRoot: root, text: originalWithoutBuild,
+    freezeSample: 'sample.txt', freezeProof: 'freeze-proof.json' });
+  assert.equal(deployed.data.freezeSupplement.after.comparison, 'stable');
+  assert.equal(deployed.data.freezeSupplement.buildId, observedBuild);
+  const conflictingLog = 'Build: ql-build-5327c203-a5b7-4725-9d76-aac18f2e2fec\n' + originalWithoutBuild;
+  await fs.writeFile(path.join(root, 'freeze-proof.json'), JSON.stringify({ ...proof, buildId: observedBuild,
+    faultSha256: contentHash(conflictingLog) }));
+  const conflicting = await crash({ projectRoot: root, text: conflictingLog,
+    freezeSample: 'sample.txt', freezeProof: 'freeze-proof.json' });
+  assert.equal(conflicting.data.freezeSupplement.status, 'rejected');
+  assert.equal(conflicting.data.freezeSupplement.after.comparison, 'unavailable');
+  assert.equal(conflicting.data.freezeSupplement.buildOrigin, 'original-log');
+  assert.match(conflicting.data.html, /原日志记录的构建标识：<code>ql-build-5327/);
+  assert.doesNotMatch(conflicting.data.html, /；凭据：<code>freeze-proof\.json/);
+  await fs.writeFile(path.join(root, 'sample.txt'), originalWithoutBuild);
+  await fs.writeFile(path.join(root, 'freeze-proof.json'), JSON.stringify({ ...proof, sampleSha256: proof.faultSha256 }));
+  const proofOnly = await crash({ projectRoot: root, text: originalWithoutBuild, freezeProof: 'freeze-proof.json' });
+  assert.equal(proofOnly.data.freezeSupplement.status, 'missing');
+  assert.deepEqual(proofOnly.data.freezeSupplement.after, { sampleCount: 1, comparison: 'unavailable' });
+  assert.equal(proofOnly.data.freezeSupplement.input, undefined);
+  assert.equal(proofOnly.data.freezeSupplement.buildProof.path, 'freeze-proof.json');
+  assert.equal(proofOnly.data.reproduction.build, proof.buildId);
+  assert.match(proofOnly.data.html, /采集方构建标识/);
+  assert.doesNotMatch(proofOnly.data.html, /采用的采样附件/);
+  assert.notEqual(proofOnly.inputHash, (await crash({ projectRoot: root, text: originalWithoutBuild })).inputHash);
+  const badProofOnly = await crash({ projectRoot: root, text: `${originalWithoutBuild}\n`, freezeProof: 'freeze-proof.json' });
+  assert.equal(badProofOnly.data.freezeSupplement.reason, 'proof-mismatch');
+  assert.equal(badProofOnly.data.freezeSupplement.buildId, undefined);
+  assert.match(badProofOnly.data.html, /未采用构建凭据/);
+  const duplicate = await crash({ projectRoot: root, text: originalWithoutBuild,
+    freezeSample: 'sample.txt', freezeProof: 'freeze-proof.json' });
+  assert.equal(duplicate.data.freezeSupplement.reason, 'no-new-sample');
+  assert.equal(duplicate.data.freezeSupplement.buildId, proof.buildId);
+  assert.equal(duplicate.data.reproduction.build, proof.buildId);
+  assert.match(duplicate.data.html, /采集方构建标识/);
+  assert.doesNotMatch(duplicate.data.html, /采用的采样附件/);
+  await fs.writeFile(path.join(root, 'sample.txt'), sampleWithoutBuild);
+  await fs.writeFile(path.join(root, 'freeze-proof.json'), JSON.stringify(proof));
+  await fs.appendFile(path.join(root, 'sample.txt'), '\n');
+  const changedAttachment = await crash({ projectRoot: root, text: originalWithoutBuild,
+    freezeSample: 'sample.txt', freezeProof: 'freeze-proof.json' });
+  assert.equal(changedAttachment.data.freezeSupplement.reason, 'proof-mismatch');
+  assert.equal(changedAttachment.data.freezeSupplement.after.comparison, 'unavailable');
+  const systemHeader = header.replace('2026-11-12T10:00:00Z', '2026/11/12-10:00:00');
+  const systemSnapshot = `${systemHeader}\nCatche stack trace start time: 2026-11-12 10:00:00.898\n` +
+    'Tid:100, Name: main\n#00 at block (Index.ets:1:1)';
+  const systemRun = await crash({ projectRoot: root, text: systemSnapshot });
+  assert.deepEqual(systemRun.data.freezeSupplement.before, { sampleCount: 1, comparison: 'unavailable' });
+  const invalidSystemRun = await crash({ projectRoot: root, text: systemSnapshot.replace('2026/11/12', '2026/11/32') });
+  assert.equal(invalidSystemRun.data.freezeSupplement.before.sampleCount, 0);
   await fs.writeFile(path.join(root, 'sample.txt'), valid.replace('fixture-1', 'unknown'));
   const unknownBuild = await crash({ projectRoot: root, text: text.replace('fixture-1', 'unknown'), freezeSample: 'sample.txt' });
   assert.equal(unknownBuild.data.freezeSupplement.reason, 'identity-missing');
@@ -489,6 +849,84 @@ test('Freeze supplement compares only timed samples from the same incident and k
     identity: { endpoint: 'fixture', model: 'fixture' }, async complete() { assert.fail('samples must stay local'); }
   } });
   assert.equal(local.data.ai.status, 'not-configured');
+});
+
+test('Freeze compares only the paired AAFWK watchdog captures of one main-thread incident', async () => {
+  const snapshot = (event, second, eventTid, frame) => [
+    'DOMAIN = AAFWK', `EVENTNAME = THREAD_BLOCK_${event}S`,
+    `TIMESTAMP = 2026/11/12-10:00:${second}:480`, 'PID = 100', `TID = ${eventTid}`,
+    'PACKAGE_NAME = com.example.fixture', 'PROCESS_NAME = com.example.fixture',
+    `Fault time:2026/11/12-10:00:${second}`,
+    `Catche stack trace start time: 2026-11-12 10:00:${second}.430`,
+    'Tid:100, Name:main', `#00 pc 001 /system/lib64/libfixture.so(${frame}+0)`,
+    `Catche stack trace end time: 2026-11-12 10:00:${second}.450`
+  ].join('\n');
+  const early = snapshot(3, '00', 100, 'first'), late = snapshot(6, '03', -1, 'second');
+  const header = [
+    'Generated by HiviewDFX@OpenHarmony', 'Pid:100', 'Reason:THREAD_BLOCK_6S',
+    'DOMAIN:AAFWK', 'STRINGID:THREAD_BLOCK_6S', 'TIMESTAMP:2026/11/12-10:00:03:480',
+    'PID:100', 'PACKAGE_NAME:com.example.fixture', 'PROCESS_NAME:com.example.fixture'
+  ].join('\n');
+  const text = [header, early, late].join('\n');
+  const report = await crash({ projectRoot: process.cwd(), text });
+  assert.equal(report.data.freezeSupplement.status, 'already-available');
+  assert.deepEqual(report.data.freezeSupplement.after, { sampleCount: 2, comparison: 'changed' });
+  const sourceLines = text.split('\n').flatMap((line, index) => line === 'Tid:100, Name:main' ? [index + 1] : []);
+  assert.deepEqual(report.data.freezeSupplement.originalSamples.map(sample => [sample.at, sample.line]),
+    [['2026-11-12T10:00:00.430Z', sourceLines[0]], ['2026-11-12T10:00:03.430Z', sourceLines[1]]]);
+  assert.deepEqual(report.data.freezeSupplement.originalSamples.map(sample => sample.sourceAt),
+    ['2026-11-12 10:00:00.430', '2026-11-12 10:00:03.430']);
+  assert.equal(report.data.freezeSupplement.samples, undefined);
+  assert.match(report.data.html, new RegExp(`原件采样[\\s\\S]*L${sourceLines[0]}[\\s\\S]*L${sourceLines[1]}`));
+  assert.match(report.data.markdown, /原件采样/);
+  assert.match(report.data.markdown, /2026-11-12 10:00:00\.430 · L/);
+  assert.equal(report.status, 'incomplete');
+  assert.equal(analyzeFreeze(text).elapsedMs, 3000);
+  const emptyCatcher = late.replace(/^Tid:100, Name:main\n#00 .+\n/m, '');
+  const sparse = [header, early, emptyCatcher].join('\n');
+  assert.equal(analyzeFreeze(sparse).stackComparison, 'unavailable');
+  assert.equal(analyzeFreeze(sparse).samples.length, 1);
+  const sparseReport = await crash({ projectRoot: process.cwd(), text: sparse });
+  assert.equal(sparseReport.data.freezeSupplement.status, 'missing');
+  assert.deepEqual(sparseReport.data.freezeSupplement.before, { sampleCount: 1, comparison: 'unavailable' });
+  const scratch = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-watchdog-sparse-'));
+  try {
+    await fs.writeFile(path.join(scratch, 'capture.log'), text);
+    await fs.writeFile(path.join(scratch, 'build.json'), JSON.stringify({
+      schema: 'quallens.freeze-build-proof/1', buildId: 'sha256:' + 'b'.repeat(64),
+      faultSha256: contentHash(sparse), sampleSha256: contentHash(text)
+    }));
+    const supplemented = await crash({ projectRoot: scratch, text: sparse,
+      freezeSample: 'capture.log', freezeProof: 'build.json' });
+    assert.equal(supplemented.data.freezeSupplement.status, 'accepted');
+    assert.deepEqual(supplemented.data.freezeSupplement.after, { sampleCount: 2, comparison: 'changed' });
+    assert.equal(supplemented.status, 'incomplete');
+  } finally { await fs.rm(scratch, { recursive: true, force: true }); }
+  for (const invalid of [
+    late.replace('PROCESS_NAME = com.example.fixture', 'PROCESS_NAME = com.example.other'),
+    late.replace('PID = 100', 'PID = 101'),
+    late.replace('TID = -1', 'TID = 101'),
+    late.replace('EVENTNAME = THREAD_BLOCK_6S', 'EVENTNAME = INPUT_BLOCK'),
+    late.replace('03:480', '03:481'),
+    late.replace('10:00:03.430', '10:00:05.430'),
+    late.replace('Tid:100,', 'Tid:101,'),
+    `${late}\n${late}`
+  ]) {
+    const bad = [header, early, invalid].join('\n');
+    const result = await crash({ projectRoot: process.cwd(), text: bad });
+    assert.equal(result.data.freezeSupplement.reason, 'original-identity-conflict');
+    assert.equal(result.data.freezeSupplement.originalSamples, undefined);
+    assert.equal(analyzeFreeze(bad).stackComparison, 'unavailable');
+  }
+  for (const bad of [
+    text.replace(/(PROCESS_NAME\s*[:=]\s*)com\.example\.fixture/g, '$1com.example.other'),
+    `${text}\nProcess name: com.example.other`,
+    `${text}\nTid: 101`
+  ]) {
+    const result = await crash({ projectRoot: process.cwd(), text: bad });
+    assert.equal(result.data.freezeSupplement.reason, 'original-identity-conflict');
+    assert.equal(analyzeFreeze(bad).stackComparison, 'unavailable');
+  }
 });
 
 test('freeze facts produce a deterministic candidate and optional model diagnosis', async () => {

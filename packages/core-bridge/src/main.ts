@@ -1,10 +1,11 @@
 import { isMainThread, workerData } from 'node:worker_threads';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { contentHash, stableHash, validateRuntimeMessage, MAX_MESSAGE_BYTES, RUNTIME_PROTOCOL_VERSION, CORE_VERSION,
   type RuntimeMessage, type AgentPhase, type RunStatus, type TextSnapshot, type QualityRun } from '@quallens/contracts';
 import { KnowledgeIndex, LazyKnowledgeIndex, SKILL_CATALOG, redact, appGalleryMarkdown, appGalleryChecklist, appGalleryNotes, queryAppGalleryRules, sarif, verifyAppGalleryInputs,
   compareArchivedScan, resolveQualityScope, trendReport, previewNativeComponent, stageNativeComponent, readManagedArtifact,
-  type AppGalleryCheckInput, type ManagedArtifact, type NativeComponentTemplate } from '@quallens/core';
+  discoverFiles, executeTask, type DocsData, type AppGalleryCheckInput, type ManagedArtifact, type NativeComponentTemplate } from '@quallens/core';
 import { createAgentModel, configurationRequest, modelSnapshot, probeModel, ProjectRuntime, AnalysisPool, runAnalysisWorker,
   type AgentInput, type AnalysisTask } from '@quallens/agent-runtime';
 import { ToolchainService, WorkbenchQueries, ProjectMemory, EvolutionService, projectLearnings, ConfigStore,
@@ -57,7 +58,33 @@ else {
   const dispatch = async (task: Active) => {
     const request = task.request, payload = request.payload!, signal = task.controller.signal;
     if (request.taskType === 'runtime') {
-      if (payload.operation === 'evolution.list') {
+      if (payload.operation === 'docs.compileExample') {
+        if (Object.keys(payload).some(key => !['operation', 'projectRoot', 'symbolId', 'exampleHash', 'product', 'parserVersion', 'contextHash'].includes(key)) ||
+          typeof payload.symbolId !== 'string' || !/^[a-f0-9]{24}$/.test(payload.symbolId) ||
+          typeof payload.exampleHash !== 'string' || !/^[a-f0-9]{64}$/.test(payload.exampleHash) ||
+          typeof payload.contextHash !== 'string' || !/^[a-f0-9]{64}$/.test(payload.contextHash) ||
+          typeof payload.parserVersion !== 'string' || !payload.parserVersion.trim() || payload.parserVersion.length > 128 ||
+          typeof payload.product !== 'string' || !payload.product.trim()) throw Error('EXAMPLE_SYMBOL: 无效的示例编译输入');
+        const root = await runtime.assertProject(payload.projectRoot);
+        const snapshots = await discoverFiles(root);
+        signal.throwIfAborted();
+        const run = await executeTask('docs', { projectRoot: root, files: snapshots.files, product: payload.product, signal });
+        if (run.environment.contextHash !== payload.contextHash || run.environment.parserVersion !== payload.parserVersion)
+          throw Error('STALE: 工程配置或 ArkTS 解析器已变化，请重新生成组件文档');
+        const sample = (run.data as DocsData).examples.find(example => example.symbolId === payload.symbolId);
+        if (!sample?.text || contentHash(sample.text) !== payload.exampleHash)
+          throw Error('STALE: 示例或源码已变化，请重新生成组件文档');
+        // Both hosts use the same verifier; the bundled sibling is resolved
+        // from the trusted runtime directory, never from the project.
+        const bundledVerifier = fileURLToPath(new URL('./hvigor-plugin.cjs', import.meta.url));
+        const { verifyExamples } = createRequire(import.meta.url)(bundledVerifier) as {
+          verifyExamples(root: string, run: QualityRun, options: {
+            product: string; symbolIds: string[]; signal: AbortSignal;
+          }): Promise<{ exitCode: number; environment: Record<string, unknown> }>;
+        };
+        const receipt = await verifyExamples(root, run, { product: payload.product, symbolIds: [payload.symbolId], signal });
+        finish(task, { payload: { compilation: receipt.environment } }, receipt.exitCode === 0 ? 'completed' : 'failed');
+      } else if (payload.operation === 'evolution.list') {
         if (Object.keys(payload).length !== 1) throw Error('RUNTIME_ARGUMENT');
         finish(task, { payload: await evolution.catalog() });
       } else if (payload.operation === 'evolution.preview') {

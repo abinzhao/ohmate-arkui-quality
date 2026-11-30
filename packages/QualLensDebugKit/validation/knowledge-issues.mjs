@@ -145,7 +145,8 @@ test('official RDB snapshot supplies all 33 code chapters with verifiable causes
   assert.ok(run.data.markdown.includes(capture.versionScope));
 });
 test('verified OpenHarmony core Kit error-code supplements keep chapters, causes and scope', async () => {
-  const catalog = JSON.parse(await fs.readFile('packages/core/resources/official/openharmony/sources.json', 'utf8'));
+  const catalog = JSON.parse(await fs.readFile('packages/core/resources/official/openharmony/sources.json', 'utf8'))
+    .filter(item => item.slug.startsWith('errorcode-'));
   assert.ok(catalog.length >= 8);
   for (const item of catalog) {
     const capture = JSON.parse(await fs.readFile(`packages/core/resources/official/openharmony/${item.slug}.json`, 'utf8'));

@@ -1,4 +1,4 @@
-import { DEBUG, QUALLENS_DEBUG_KIT } from 'BuildProfile';
+import { DEBUG, QUALLENS_DEBUG_KIT, QUALLENS_APPLICATION_BUILD_ID } from 'BuildProfile';
 import { common } from '@kit.AbilityKit';
 import { AppStorageV2, window } from '@kit.ArkUI';
 import { HdsNavigation, HdsNavDestination } from '@kit.UIDesignKit';
@@ -115,6 +115,8 @@ struct Index {
             Column({ space: 12 }) {
               Text(this.text('调试中心', 'Debug Center')).fontSize(20).fontWeight(FontWeight.Medium)
               Text(this.state.status).fontSize(13).fontColor($r('sys.color.font_secondary')).id('demo-status')
+              Text(this.text('构建：', 'Build: ') + QUALLENS_APPLICATION_BUILD_ID)
+                .fontSize(12).fontColor($r('sys.color.font_secondary')).id(QUALLENS_APPLICATION_BUILD_ID)
               Text(this.text('当前环境：', 'Environment: ') + this.state.environment).fontSize(14)
               Flex({ wrap: FlexWrap.Wrap }) {
                 this.action(() => this.state.enabled ? this.text('停用采集', 'Stop collection') : this.text('启用调试', 'Enable debug'),

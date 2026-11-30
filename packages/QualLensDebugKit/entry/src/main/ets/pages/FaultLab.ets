@@ -97,6 +97,13 @@ export struct FaultLab {
       .id('lab-freeze-block').constraintSize({ minHeight: 48 })
       .enabled(this.state.enabled && !this.state.labRunning)
       .onClick(() => this.session?.blockMainThread())
+    Button(this.text('延迟触发主线程判活超时', 'Trigger delayed main-thread watchdog'))
+      .id('lab-freeze-watchdog').constraintSize({ minHeight: 48 })
+      .enabled(this.state.enabled && !this.state.labRunning)
+      .onClick(() => {
+        // Return from the input callback before blocking so the watchdog can be observed separately.
+        setTimeout(() => this.session?.blockMainThread(true), 1500);
+      })
     ForEach(LAB_CRASH_IDS, (id: string) => {
       Row({ space: 12 }) {
         Column({ space: 4 }) {

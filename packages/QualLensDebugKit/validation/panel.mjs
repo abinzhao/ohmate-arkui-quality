@@ -8,6 +8,40 @@ import { createHash } from 'node:crypto';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { decodeIssue } from '../../core/src/issue-import.ts';
 import { zipBuffer } from '../../../scripts/zip-archive.mjs';
+import { PerformanceMonitor } from '../debugkit/src/main/ets/Performance.ets';
+
+test('performance pauses expensive work only for blocking samples and recovers after three healthy samples', async () => {
+  const budget = { intervalMs: 1000, maxWorkPercent: 5, maxSamples: 30, maxBytes: 65536, heapThresholdBytes: 10 };
+  for (const blocking of [true, false]) {
+    let now = 0, cost = 101, captures = 0, reductions = 0;
+    const monitor = new PerformanceMonitor({
+      blocking, async sample() { now += cost; return { cpuPercent: 0, pssBytes: 10, heapBytes: 10 }; },
+      async capture() { captures++; return { format: 'summary', content: '{}', path: '', raw: false }; }
+    }, { record() {}, log() {}, reduceBudget() { reductions++; } }, () => now);
+    monitor.configure(budget);
+    monitor.setActive(true, false);
+    await monitor.sampleNow();
+    assert.equal(monitor.samples()[0].graphicsBytes, -1);
+    if (!blocking) {
+      assert.equal(monitor.intervalMs, 1000);
+      assert.equal(monitor.status, 'collecting');
+      assert.equal(reductions, 0);
+      assert.equal(captures, 1);
+      continue;
+    }
+    assert.equal(monitor.intervalMs, 2000);
+    assert.equal(monitor.status, 'degraded');
+    assert.equal(reductions, 1);
+    assert.equal(captures, 0);
+    cost = 1;
+    await monitor.sampleNow(); await monitor.sampleNow();
+    assert.equal(captures, 0);
+    await monitor.sampleNow();
+    assert.equal(monitor.intervalMs, 2000);
+    assert.equal(monitor.status, 'collecting');
+    assert.equal(captures, 1);
+  }
+});
 
 const { build } = createRequire(path.resolve('package.json'))('esbuild');
 
@@ -15,6 +49,11 @@ const { build } = createRequire(path.resolve('package.json'))('esbuild');
 // these tests make no claim about rendering, native focus or platform file pickers.
 const deviceStubs = {
   '@kit.ArkUI': 'export class FrameCallback {}\nexport const window = {};',
+  '@kit.PerformanceAnalysisKit': 'export const hiAppEvent = globalThis.appEvents; export const hidebug = {};',
+  '@kit.ArkTS': 'export const taskpool = {};',
+  '@kit.BasicServicesKit': 'export const deviceInfo = {};',
+  '@kit.CoreFileKit': 'export const fileIo = {}; export const statfs = {};',
+  './ProcessProbe': 'export const sampleProcess = () => [];',
   './PanelFiles': 'export class PanelFiles {}',
   './ComponentInspector': 'export class ComponentTree { nodes = []; missing = []; }',
   './RuntimeInfo': 'export class RuntimeInfoSnapshot { fields = []; missing = []; }'
@@ -23,6 +62,7 @@ const bundle = await build({
   stdin: { contents: `export { DebugPanelModel } from './DebugPanelModel';
     export { IssueArchive } from './IssueArchive';
     export { EventStore } from './EventStore';
+    export { SystemFaultCollector } from './PlatformDiagnostics';
     export { SessionJournal } from './SessionJournal';`,
     resolveDir: path.resolve('packages/QualLensDebugKit/debugkit/src/main/ets') },
   bundle: true, write: false, platform: 'node', format: 'cjs', target: 'node22',
@@ -32,16 +72,44 @@ const bundle = await build({
     builder.onResolve({ filter: /.*/ }, args => Object.hasOwn(deviceStubs, args.path) ?
       { path: args.path, namespace: 'device-service' } : undefined);
     builder.onLoad({ filter: /.*/, namespace: 'device-service' }, args => ({ contents: deviceStubs[args.path] }));
+    builder.onLoad({ filter: /PlatformDiagnostics\.ets$/ }, async args => ({
+      loader: 'ts', contents: (await fs.readFile(args.path, 'utf8')).replace(/^import lazy /gm, 'import ')
+    }));
   } }]
 });
 const sandbox = {
   module: { exports: {} }, console, setTimeout, clearTimeout,
   ObservedV2: value => value, Trace: () => {}, $r: name => name,
+  appEvents: {
+    domain: { OS: 'OS' }, event: { APP_FREEZE: 'APP_FREEZE', APP_CRASH: 'APP_CRASH' },
+    async setEventParam() {}, addWatcher(watcher) { this.watcher = watcher; }, removeWatcher() { this.watcher = undefined; }
+  },
   NavPathStack: class { paths = []; pushPath(p) { this.paths.push(p); } pop() { return this.paths.pop(); } clear() { this.paths = []; } },
   Scroller: class { scrollTo() {} scrollBy() {} }
 };
 vm.runInNewContext(bundle.outputFiles[0].text, sandbox);
-const { DebugPanelModel, EventStore, SessionJournal, IssueArchive } = sandbox.module.exports;
+const { DebugPanelModel, EventStore, SessionJournal, IssueArchive, SystemFaultCollector } = sandbox.module.exports;
+test('Freeze callback keeps incident identity ahead of truncation without borrowing current session fields', async () => {
+  const events = new EventStore('live-session', () => 3000);
+  const collector = new SystemFaultCollector({}, { async read() { return ''; } }, events,
+    { session: 'live-session', build: 'live-build', bundle: 'com.example.app', module: 'entry', startedAt: 2000 });
+  await collector.start();
+  try {
+    const emit = params => sandbox.appEvents.watcher.onReceive('OS', [{ name: 'APP_FREEZE', appEventInfos: [{ params }] }]);
+    emit({ hilog: ['x'.repeat(12000)], time: 1000, bundle_name: 'com.example.app', process_name: 'com.example.app:worker',
+      pid: 456, quallensSession: 'fault-session', quallensBuild: 'fault-build' });
+    emit({ hilog: ['x'.repeat(12000)], time: 1200, bundle_name: 'com.example.app', quallensBuild: 'bad\nvalue' });
+    const records = Array.from(events.timeline()).filter(event => event.kind === 'system-APP_FREEZE');
+    assert.equal(records.length, 2);
+    const headers = records.map(event => JSON.parse(event.text.split('\n')[0]));
+    assert.deepEqual(headers[0], { source: 'HiAppEvent.APP_FREEZE', time: 1000, bundle_name: 'com.example.app',
+      process_name: 'com.example.app:worker', pid: 456, quallensSession: 'fault-session', quallensBuild: 'fault-build' });
+    assert.equal(headers[1].quallensSession, null);
+    assert.equal(headers[1].quallensBuild, null);
+    assert.equal(records[0].timestamp, 3000);
+    assert.match(records[0].text, /系统事件字段已截断/);
+  } finally { await collector.stop(); }
+});
 test('device fault-only packages expose evidence on both hosts without inventing a session', async () => {
   const text = 'Reason: Signal:SIGABRT(SI_TKILL)\nFault thread info:\n#00 pc 0001 libc.so';
   const data = Buffer.from(text), sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -374,6 +442,30 @@ const networkBundle = await build({
 const networkSandbox = { module: { exports: {} }, console, setTimeout, clearTimeout };
 vm.runInNewContext(networkBundle.outputFiles[0].text, networkSandbox);
 const { Network } = networkSandbox.module.exports;
+test('Mock storage failure reaches the panel caller and a retry writes current rules', async () => {
+  const snapshots = [];
+  let fail = true;
+  const value = new Network({ get: () => true }, { record() {}, log() {} }, () => 1, {
+    async write(name, text) {
+      assert.equal(name, 'mocks.json');
+      if (fail) { throw new Error('DISK_FULL'); }
+      snapshots.push(JSON.parse(text));
+    }
+  });
+  value.upsertMockRule({
+    id: 'test-rule', name: 'Test rule', enabled: true, priority: 0, match: {},
+    response: { status: 200, headers: [], body: '' }, fallbackErrors: [], source: 'panel'
+  });
+  try {
+    await assert.rejects(async () => value.flushMockRules(), /DISK_FULL/);
+    fail = false;
+    assert.equal(await value.flushMockRules(), true);
+    assert.equal(snapshots[0].rules[0].id, 'test-rule');
+    assert.equal(await network().flushMockRules(), false);
+  } finally {
+    value.dispose();
+  }
+});
 function network() {
   const events = { record() {} };
   const configuration = { getCurrentConfig: () => ({ version: 7, environment: 'test' }) };

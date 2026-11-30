@@ -388,7 +388,9 @@ export class DebugPanelModel {
       // Unregister already releases the plugin; only discard the panel's stale presentation.
       this.activePlugin = ''; this.selectedPlugin = ''; this.pluginContent = '';
     }
-    this.crashes = this.runtime.faults.list(); this.info = this.runtime.infoSnapshot;
+    // New faults must be visible even when older cards fill the first viewport.
+    this.crashes = this.runtime.faults.list().sort((a: CrashCase, b: CrashCase): number => b.timestamp - a.timestamp);
+    this.info = this.runtime.infoSnapshot;
     if (this.module === 'design' && this.design.timestamp === 0) { this.captureDesign(); }
   }
   captureDesign(): void {
@@ -471,10 +473,19 @@ export class DebugPanelModel {
         .filter((value: string) => value.length > 0).slice(0, 16);
       rule.source = 'panel';
       this.runtime.network.upsertMockRule(rule);
+      this.mockRuleId = rule.id;
+      const saved = await this.flushMockRuleChanges();
       this.mockEditorOpen = false;
       this.mockRules = this.runtime.network.listMockRules();
-      this.notify('已保存模拟规则：' + rule.name);
+      this.notify((saved ? '已保存模拟规则：' : '仅在当前会话应用：') + rule.name);
     });
+  }
+  async flushMockRuleChanges(): Promise<boolean> {
+    try {
+      return await this.runtime.network.flushMockRules();
+    } catch (error) {
+      throw new Error('当前会话已更新，写入失败：' + errorText(error as Error));
+    }
   }
   removeMockRule(id?: string): void {
     this.run(async () => {
@@ -483,13 +494,14 @@ export class DebugPanelModel {
       this.runtime.network.removeMockRule(target);
       this.mockEditorOpen = false;
       this.mockRules = this.runtime.network.listMockRules();
-      this.notify('已删除模拟规则');
+      this.notify(await this.flushMockRuleChanges() ? '已删除模拟规则' : '仅从当前会话删除规则');
     });
   }
   toggleMockRule(id: string, enabled: boolean): void {
     this.run(async () => {
       this.runtime.network.setMockRuleEnabled(id, enabled);
       this.mockRules = this.runtime.network.listMockRules();
+      if (!await this.flushMockRuleChanges()) { this.notify('仅在当前会话更新规则'); }
     });
   }
   draftMockFromRequest(record: NetworkRecord): void {
@@ -506,7 +518,8 @@ export class DebugPanelModel {
     if (text === undefined) { this.notify('已取消导入'); return; }
     const count = this.runtime.network.importMockRules(text);
     this.mockRules = this.runtime.network.listMockRules();
-    this.notify('已导入 ' + count + ' 条规则');
+    const saved = await this.flushMockRuleChanges();
+    this.notify((saved ? '已导入 ' : '仅导入当前会话 ') + count + ' 条规则');
   }
   async exportMockRules(): Promise<void> {
     this.exportPath = await this.runtime.exporter.writeText('mock', this.runtime.network.exportMockRules());
@@ -902,6 +915,9 @@ export class DebugPanelModel {
     }
   }
   async exportIssue(raw: boolean = false, crashId: string = ''): Promise<void> {
+    const preview = this.runtime.exporter.preview(this.runtime.journal, this.runtime.events, this.runtime.performance,
+      this.runtime.faults, raw, crashId);
+    if (!await this.confirm('导出证据清单', preview)) { return; }
     if (raw && !await this.confirm('导出原始 Heap', '原始 Heap 可能包含业务数据和凭证，无法保证脱敏。仅在明确授权的本地分析中使用。')) { return; }
     await this.runtime.journal.flush();
     this.exportPath = await this.runtime.exporter.create(this.runtime.journal, this.runtime.events, this.runtime.network,

@@ -13,7 +13,7 @@ QualLens 提供一个可选的 DeepSeek Harness（DSH）组合包，把确定性
 ## 产物
 
 - npm 包名：`@quallens/dsh-plugin`
-- 本地 TGZ：`dist/dsh/quallens-dsh-plugin-0.2.7.tgz`
+- 本地 TGZ：`dist/dsh/quallens-dsh-plugin-0.2.8.tgz`
 - 默认发行目录包含该 TGZ；`pnpm build:dist` 会与 IDE、CLI、Debug Kit 一起构建。
 
 ## 构建
@@ -22,14 +22,14 @@ QualLens 提供一个可选的 DeepSeek Harness（DSH）组合包，把确定性
 pnpm build:dsh
 ```
 
-该命令先构建 `build/node` 的 CLI 运行资源，再生成 `dist/dsh/quallens-dsh-plugin-0.2.7.tgz`。插件包内置 `quallens.mjs`、知识索引和重型分析资源，不要求全局安装 `quallens`。
+该命令先构建 `build/node` 的 CLI 运行资源，再生成 `dist/dsh/quallens-dsh-plugin-0.2.8.tgz`。插件包内置 `quallens.mjs`、知识索引和重型分析资源，不要求全局安装 `quallens`。
 
 ## 安装
 
 在 DSH Desktop 的 **插件** 页面选择“从文件安装”。使用 DSH CLI 时，先打开一次桌面应用初始化 `desktop` 配置，再完全退出应用，然后执行：
 
 ```sh
-dsh plugin --profile desktop add ./dist/dsh/quallens-dsh-plugin-0.2.7.tgz
+dsh plugin --profile desktop add ./dist/dsh/quallens-dsh-plugin-0.2.8.tgz
 ```
 
 安装后重启或重载插件。可用 `dsh --profile desktop --dump-config` 检查 `@quallens/dsh-plugin/service`、`/tools`、`/skill` 三行；`quallens-client` 行（裸包名 `@quallens/dsh-plugin`）负责把 `./client` 提供给 Web 渲染器，缺这一行时工具卡片和右侧栏面板都不会出现。
@@ -40,7 +40,7 @@ dsh plugin --profile desktop add ./dist/dsh/quallens-dsh-plugin-0.2.7.tgz
 |---|---|
 | `quallens_status` | 读取 QualLens CLI 版本和当前 HarmonyOS 工程上下文（产品、模块、SDK） |
 | `quallens_scan` | 扫描当前产品或一个工程内文件，返回有界 findings、coverage、gaps 和结果文件 |
-| `quallens_diagnose` | 统一诊断（compact），可追加变更影响、崩溃日志和 Heap/Trace/Freeze/FD |
+| `quallens_diagnose` | 统一诊断（compact），可追加变更影响、崩溃日志、Freeze 补证和 Heap/Trace/Freeze/FD |
 | `quallens_govern` | 十四类治理：impact/tests/privacy/size/dependencies/accessibility/lifecycle/power/release-config/multidevice/app-config/migration/architecture/web-security |
 | `quallens_deep` | 深度分析：sourcemap/freeze/fd/heap/trace |
 | `quallens_query` | 检索/读取内置 HarmonyOS 文档与故障规则，返回来源哈希 |
@@ -51,6 +51,8 @@ dsh plugin --profile desktop add ./dist/dsh/quallens-dsh-plugin-0.2.7.tgz
 | `quallens_device` | 设备/模拟器列举、工程内崩溃日志分析（`crash_analyze`）、抓图（`capture`：首屏 + 每个 label 一页）与设备操作（`emulator_start`/`emulator_stop`/`logs`/`crash_collect`） |
 | `quallens_heavy` | 本地重型分析：`status`/`heap`/`compare`/`native`/`hilog`/`rawheap`/`native_stacks`/`symbolize`/`match_so` |
 | `quallens_check` | 官方 DevEco Code Linter / ArkTS 检查（`official`）与 API 兼容性定位（`compat`） |
+
+分析 Freeze 时，可用 `faultLog` 指定工程内原始文本日志（最多 2 MiB），再用 `freezeSample`、`freezeProof` 指定采样及构建凭据。三个路径都相对工程根；`faultLog` 和粘贴文本 `crashText` 二选一。QualLens 在本地执行诊断，摘要保留采样变化、来源行号和采集方构建凭据；栈可比较时仍需核对业务根因。
 
 ## 抓图后生成素材
 

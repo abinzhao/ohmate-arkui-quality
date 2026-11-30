@@ -15,8 +15,11 @@ export function analyzeAccessibility(a: GovernanceAnalysis) {
       if (![k.CallExpression, k.EtsComponentExpression].includes(n.kind) || n.expression?.kind !== k.Identifier ||
         a.shadowed(n.expression.text, n)) return;
       const attributes = new Map<string, AstNode>(); let root = n;
-      while (root.parent?.kind === k.PropertyAccessExpression && root.parent.expression === root && root.parent.parent?.kind === k.CallExpression) {
-        root = root.parent.parent; attributes.set(root.expression.name.text, root);
+      while (root.parent?.kind === k.PropertyAccessExpression && root.parent.expression === root) {
+        const attribute = root.parent, call = attribute.parent;
+        if (call?.kind !== k.CallExpression || call.expression !== attribute || typeof attribute.name?.text !== 'string') break;
+        attributes.set(attribute.name.text, call);
+        root = call;
       }
       const idValue = attributes.get('id')?.arguments?.[0];
       const nextValue = attributes.get('accessibilityNextFocusId')?.arguments?.[0];

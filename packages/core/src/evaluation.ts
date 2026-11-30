@@ -9,10 +9,27 @@ export interface ExpectedFinding {
 /** Source offsets are UTF-16 [start,end); frame/resource identities are exact, reviewer-defined keys. */
 export interface EvaluationLocation { kind: 'source' | 'frame' | 'resource'; identity: string; start?: number; end?: number }
 export interface ExpectedIssue { mechanism: string; location: EvaluationLocation }
+interface BusinessRootCause { responsibility: string; trigger: string; evidenceIds: string[] }
+interface CrashBusinessTruth {
+  incidentHash: string;
+  source?: EvaluationLocation;
+  /** null means the frozen input lacks decisive evidence. */
+  rootCause: BusinessRootCause | null;
+  repairRequired: boolean;
+}
+interface CrashBusinessObservation {
+  incidentHash?: string;
+  source?: EvaluationLocation;
+  rootCause?: BusinessRootCause;
+  suggestion?: 'specific' | 'request-evidence' | 'none';
+  repair?: { triggerHash: string; receiptHash: string; originalPassed: boolean; normalPassed: boolean;
+    negativePassed: boolean; observationPassed: boolean };
+}
 export interface EvaluationCase {
   id: string; task: 'scan' | 'crash' | 'harmony'; input: string; inputHash: string;
   sourceFile?: string; expectedFindings?: ExpectedFinding[]; expectedPattern?: string; contextHash?: string;
   system?: { api: number; scenario: string }; expectedIssues?: ExpectedIssue[];
+  businessTruth?: CrashBusinessTruth;
   provenance?: {
     url: string; sourceHash: string; acquiredAt: string; independent: boolean;
     contamination: string[]; reviewerId: string; reviewedAt: string; truthHash: string;
@@ -24,6 +41,7 @@ export interface EvaluationOutcome {
   pattern?: string; modelStatus?: string; error?: string; runPath?: string; durationMs?: number;
   top1Source?: 'rule' | 'model'; evidenceIds?: string[];
   issues?: { mechanism: string; api: number; location?: EvaluationLocation; evidenceIds: string[] }[];
+  business?: CrashBusinessObservation;
 }
 const hashPattern = /^[a-f0-9]{64}$/;
 const outcomeStatuses = ['queued', 'running', 'completed', 'incomplete', 'failed', 'cancelled'] as const;
@@ -37,12 +55,23 @@ const locationValid = (v: EvaluationLocation) => !!v && present(v.identity) && v
     ['frame', 'resource'].includes(v.kind) && v.start === undefined && v.end === undefined);
 const evidenceValid = (ids: string[] | undefined) => Array.isArray(ids) && ids.length > 0 && ids.length <= 1000 &&
   ids.every(id => present(id) && id.length <= 2000) && new Set(ids).size === ids.length;
+const businessCauseValid = (v: BusinessRootCause) => !!v && present(v.responsibility) && v.responsibility.length <= 2000 &&
+  present(v.trigger) && v.trigger.length <= 2000 && evidenceValid(v.evidenceIds);
+const businessObservationValid = (v: CrashBusinessObservation) => !!v && typeof v === 'object' && !Array.isArray(v) &&
+  (v.incidentHash === undefined || hashPattern.test(v.incidentHash)) &&
+  (v.source === undefined || locationValid(v.source)) &&
+  (v.rootCause === undefined || businessCauseValid(v.rootCause)) &&
+  (v.suggestion === undefined || ['specific', 'request-evidence', 'none'].includes(v.suggestion)) &&
+  (v.repair === undefined || !!v.repair && hashPattern.test(v.repair.triggerHash) && hashPattern.test(v.repair.receiptHash) &&
+    [v.repair.originalPassed, v.repair.normalPassed, v.repair.negativePassed, v.repair.observationPassed]
+      .every(value => typeof value === 'boolean'));
 const locationMatches = (a: EvaluationLocation, b?: EvaluationLocation) => !!b &&
   a.kind === b.kind && a.identity === b.identity &&
   (a.kind !== 'source' || a.start! < b.end! && a.end! > b.start!);
 export function truthHash(c: EvaluationCase): string {
   return stableHash({ task: c.task, inputHash: c.inputHash, contextHash: c.contextHash, sourceFile: c.sourceFile,
     expectedFindings: c.expectedFindings, expectedPattern: c.expectedPattern,
+    ...(c.businessTruth === undefined ? {} : { businessTruth: c.businessTruth }),
     ...(c.task === 'harmony' ? { system: c.system, expectedIssues: c.expectedIssues } : {}) });
 }
 export function validateEvaluationCases(cases: EvaluationCase[]): void {
@@ -54,6 +83,14 @@ export function validateEvaluationCases(cases: EvaluationCase[]): void {
       c.contextHash !== undefined && !hashPattern.test(c.contextHash) ||
       c.sourceFile !== undefined && !present(c.sourceFile)) throw Error('EVALUATION_CASE_IDENTITY');
     ids.add(c.id); inputs.add(c.inputHash);
+    if (c.businessTruth !== undefined) {
+      const v = c.businessTruth;
+      if (c.task !== 'crash' || !v || !hashPattern.test(v.incidentHash) ||
+        v.source !== undefined && !locationValid(v.source) ||
+        v.rootCause !== null && !businessCauseValid(v.rootCause) ||
+        typeof v.repairRequired !== 'boolean' || v.repairRequired && v.rootCause === null)
+        throw Error('EVALUATION_BUSINESS_TRUTH');
+    }
     if (c.task !== 'harmony' && (c.system !== undefined || c.expectedIssues !== undefined))
       throw Error('EVALUATION_UNEXPECTED_TRUTH');
     if (c.task === 'scan') {
@@ -145,6 +182,7 @@ export function evaluateOutcomes(cases: EvaluationCase[], outcomes: EvaluationOu
     const c = cases.find(c => c.id === outcome?.id);
     if (!outcome || !c || map.has(outcome.id)) throw Error('EVALUATION_OUTCOME_ID');
     if (!outcomeStatuses.includes(outcome.status as OutcomeStatus) ||
+      outcome.business !== undefined && (c.task !== 'crash' || !businessObservationValid(outcome.business)) ||
       outcome.findings !== undefined && (!Array.isArray(outcome.findings) || outcome.findings.length > 2000 ||
         outcome.findings.some(f => !f || !present(f.ruleId) || !present(f.file) || !f.range ||
           !rangeValid(f.range.start, f.range.end))) ||
@@ -157,6 +195,9 @@ export function evaluateOutcomes(cases: EvaluationCase[], outcomes: EvaluationOu
   let expected = 0, detected = 0, falsePositives = 0, actualCount = 0, scanTotal = 0;
   let actionable = 0, annotated = 0, duplicateFindings = 0;
   let total = 0, correct = 0, answered = 0, refused = 0;
+  const acquisition = { total: 0, correct: 0, wrong: 0 };
+  const sourceLocation = { total: 0, correct: 0 }, rootCause = { total: 0, correct: 0 };
+  const repair = { total: 0, correct: 0 }, insufficientEvidence = { total: 0, wrongSuggestion: 0 };
   const emptyHarmony = () => ({ total: 0, expected: 0, detected: 0, localized: 0, localizationCases: 0, correctCases: 0,
     falsePositives: 0 });
   const harmony = emptyHarmony(), strata = new Map<string, ReturnType<typeof emptyHarmony> & { api: number; scenario: string }>();
@@ -272,7 +313,33 @@ export function evaluateOutcomes(cases: EvaluationCase[], outcomes: EvaluationOu
     const tally = rule('crash', c.expectedPattern!); tally.expected++;
     if (matched) tally.matched++;
     else if (answer) rule('crash', outcome.pattern!).falsePositives++;
-    return { ...outcome, task: c.task, expectedPattern: c.expectedPattern, correct: matched, answered: answer };
+    let businessResult;
+    const truth = c.businessTruth;
+    if (truth) {
+      const observation = ['completed', 'incomplete'].includes(outcome.status) ? outcome.business : undefined;
+      const sameIncident = observation?.incidentHash === truth.incidentHash;
+      acquisition.total++;
+      if (sameIncident) acquisition.correct++;
+      else if (observation?.incidentHash) acquisition.wrong++;
+      const source = observation?.source, decisive = observation?.rootCause, receipt = observation?.repair;
+      const sourceCorrect = truth.source && sameIncident && locationMatches(truth.source, source) &&
+        truth.source.start === source?.start && truth.source.end === source?.end;
+      const causeCorrect = truth.rootCause && sameIncident && decisive &&
+        decisive.responsibility === truth.rootCause.responsibility && decisive.trigger === truth.rootCause.trigger &&
+        truth.rootCause.evidenceIds.every(id => decisive.evidenceIds.includes(id));
+      const repairPassed = sameIncident && !!receipt && receipt.triggerHash === c.inputHash &&
+        receipt.originalPassed && receipt.normalPassed && receipt.negativePassed && receipt.observationPassed;
+      const wrongSuggestion = !!decisive || observation?.suggestion === 'specific';
+      if (truth.source) { sourceLocation.total++; if (sourceCorrect) sourceLocation.correct++; }
+      if (truth.rootCause) { rootCause.total++; if (causeCorrect) rootCause.correct++; }
+      if (truth.repairRequired) { repair.total++; if (repairPassed) repair.correct++; }
+      if (!truth.rootCause) { insufficientEvidence.total++; if (wrongSuggestion) insufficientEvidence.wrongSuggestion++; }
+      businessResult = { acquisition: sameIncident ? 'correct' : observation?.incidentHash ? 'wrong' : 'missing',
+        sourceCorrect: truth.source ? !!sourceCorrect : null, rootCauseCorrect: truth.rootCause ? !!causeCorrect : null,
+        repairPassed: truth.repairRequired ? repairPassed : null, wrongSuggestion: truth.rootCause ? null : wrongSuggestion };
+    }
+    return { ...outcome, task: c.task, expectedPattern: c.expectedPattern, correct: matched, answered: answer,
+      ...(businessResult ? { businessResult } : {}) };
   });
   const precision = (h: ReturnType<typeof emptyHarmony>, claimsWithoutEvidence: number) => {
     const scoredClaims = h.detected + h.falsePositives;
@@ -280,6 +347,8 @@ export function evaluateOutcomes(cases: EvaluationCase[], outcomes: EvaluationOu
       claimsWithoutEvidence };
   };
   const byApi = [...strata.values()].sort((a, b) => a.api - b.api || a.scenario.localeCompare(b.scenario));
+  const ratio = (n: number, d: number) => d ? n / d : null;
+  const rate = (v: { total: number; correct: number }) => ({ ...v, rate: ratio(v.correct, v.total) });
   return { denominatorHash: stableHash(cases), cases: details,
     harmony: rates(harmony), byStratum: byApi.map(s => ({ ...rates(s), api: s.api, scenario: s.scenario })),
     product: {
@@ -299,7 +368,14 @@ export function evaluateOutcomes(cases: EvaluationCase[], outcomes: EvaluationOu
     scan: { total: scanTotal, expected, detected, falsePositives, falseNegatives: expected - detected,
       discoveryRate: expected ? detected / expected : null, precision: actualCount ? detected / actualCount : null },
     crash: { total, correct, answered, refused, top1Rate: total ? correct / total : null,
-      answerCoverage: total ? answered / total : null, refusalRate: total ? refused / total : null } };
+      answerCoverage: total ? answered / total : null, refusalRate: total ? refused / total : null,
+      business: {
+        acquisition: { ...acquisition, correctRate: ratio(acquisition.correct, acquisition.total),
+          wrongRate: ratio(acquisition.wrong, acquisition.total) },
+        sourceLocation: rate(sourceLocation), rootCause: rate(rootCause), repair: rate(repair),
+        insufficientEvidence: { ...insufficientEvidence,
+          wrongSuggestionRate: ratio(insufficientEvidence.wrongSuggestion, insufficientEvidence.total) }
+      } } };
 }
 
 export interface AcceptanceSuite {

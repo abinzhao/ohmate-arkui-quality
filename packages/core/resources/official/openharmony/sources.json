@@ -1,5 +1,13 @@
 [
   {
+    "slug": "uiability-oncreate",
+    "title": "OpenHarmony UIAbility onCreate",
+    "url": "https://raw.githubusercontent.com/openharmony/docs/master/zh-cn/application-dev/reference/apis-ability-kit/js-apis-app-ability-uiAbility.md",
+    "acquiredAt": "2026-11-30T15:06:28Z",
+    "textHash": "fbc6562d218d50b030e0a7a3bfbc289a33d7092ee99bfbc6c5bc03c8fd34e9f6",
+    "versionScope": "OpenHarmony docs master 的 onCreate 小节摘要，CC BY 4.0；未绑定发行版本，不作为 HarmonyOS SDK 依据。"
+  },
+  {
     "slug": "errorcode-data-rdb",
     "title": "关系型数据库错误码",
     "url": "https://gitee.com/openharmony/docs/raw/master/zh-cn/application-dev/reference/apis-arkdata/errorcode-data-rdb.md",

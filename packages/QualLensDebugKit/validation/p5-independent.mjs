@@ -6,6 +6,9 @@ import { contentHash, stableHash } from '../../contracts/src/index.ts';
 import { productIdentity } from '../../../scripts/acceptance-status.mjs';
 import { reviewTruthHash } from '../../../scripts/independent-review.mjs';
 
+// This historical runner derives part of the truth from the evaluated product.
+// It cannot issue or stand in for a non-author's review.
+if (!process.argv.includes('--developer-rehearsal')) throw Error('P5_DEVELOPER_REHEARSAL_REQUIRED');
 const root = path.resolve(process.cwd());
 const arg = (name, fallback) => {
   const at = process.argv.indexOf(name);
@@ -17,12 +20,8 @@ const jyRoot = path.resolve(arg('--jy', '/Users/bytedance/Documents/my-demo/HM/J
 const jsLog = path.resolve(arg('--js', '/Users/bytedance/Documents/my-demo/HM/ohmate-studio/OHmate-独立评测候选集-20261102/inputs/crash-scenario-stability-jscrash-1.log'));
 const nativeLog = path.resolve(arg('--native', '/Users/bytedance/Documents/my-demo/HM/ohmate-studio/OHmate-独立评测候选集-20261102/inputs/crash-scenario-stability-cppcrash-1.log'));
 const freezeLog = path.resolve(arg('--freeze', '/Users/bytedance/Downloads/错误日志.txt'));
-const reviewerId = arg('--reviewer', 'zhaojianbin.uoeq');
-const signature = arg('--signature', 'P1-1/P1-4 acceptance-owner review 2026-11-16');
-const truthMode = arg('--truth-mode', 'human-annotation');
-const reviewerRole = arg('--role', 'external-project acceptance owner');
-const reviewMethod = arg('--method',
-  'Reviewed supplied external project sources, complete per-file finding inventory, real AppFreeze log and official JS/Native scenario logs; truth frozen before scoring.');
+const reviewerId = 'quallens-development-rehearsal';
+const reviewMode = 'developer-self-review';
 const sha256 = value => createHash('sha256').update(value).digest('hex');
 const readJson = async file => JSON.parse(await fs.readFile(file, 'utf8'));
 const scanTruthFile = arg('--scan-truth', undefined);
@@ -114,7 +113,7 @@ const projectCase = (spec, relative, input, hash, run) => {
       location: { kind: 'source', identity: relative, start: f.start, end: f.end } }));
   }
   base.provenance = { url: `https://atomgit.com/qq_44924880/ohmate-arkui-quality/raw/master/docs/acceptance/P5-${spec.role}.md`,
-    sourceHash: hash, acquiredAt, independent: true, contamination: [], reviewerId, reviewedAt, reviewMode: 'independent', truthMode: 'tool-assisted-inventory',
+    sourceHash: hash, acquiredAt, independent: false, contamination: [], reviewerId, reviewedAt, reviewMode, truthMode: 'tool-assisted-inventory',
     truthHash: truth(base) };
   return base;
 };
@@ -132,12 +131,12 @@ for (const baseSpec of projectSpecs) {
     const record = await recordRun(id, run);
     const value = projectCase(spec, item.file, `inputs/${spec.id}/${item.file}`, copied.hash, run);
     value.id = id;
-    // A non-author double-blind annotation may replace the tool-derived inventory for this case.
+    // Supplied annotations can exercise the comparison but do not sign off the rehearsal.
     if (Array.isArray(scanTruth[id])) {
       if (spec.role === 'arkui') value.expectedFindings = scanTruth[id];
       else value.expectedIssues = scanTruth[id].map(f => ({ mechanism: f.ruleId,
         location: { kind: 'source', identity: item.file, start: f.start, end: f.end } }));
-      value.provenance.truthMode = truthMode;
+      value.provenance.truthMode = 'external-annotation-unverified';
     }
     value.provenance.truthHash = truth(value);
     datasets[spec.role].push(value);
@@ -177,8 +176,8 @@ const crashRun = async (item, id, expectedPattern) => {
     realProject: { id: 'real-project-fault-logs', kind: 'real-fault-log',
       manifestPath: 'manifests/real-project-fault-logs.json', manifestHash: sha256(faultManifestBytes) },
     provenance: { url: 'https://atomgit.com/qq_44924880/ohmate-arkui-quality/raw/master/docs/acceptance/P5-crash.md',
-      sourceHash: item.hash, acquiredAt, independent: true, contamination: [], reviewerId, reviewedAt,
-      reviewMode: 'independent', truthMode: 'human-fixed', truthHash: '' } };
+      sourceHash: item.hash, acquiredAt, independent: false, contamination: [], reviewerId, reviewedAt,
+      reviewMode, truthMode: 'developer-fixture', truthHash: '' } };
   c.provenance.truthHash = truth(c);
   datasets.crash.push(c);
   outcomes.crash.push({ id, inputHash: item.hash, runPath: record.file, runHash: record.hash });
@@ -207,8 +206,8 @@ const freezeCase = { id: 'fault-freeze', task: 'harmony', input: freeze.target, 
   realProject: { id: 'hmCommunityApp-appfreeze', kind: 'real-project-source',
     manifestPath: 'manifests/hmCommunityApp-appfreeze.json', manifestHash: sha256(freezeManifestBytes) },
   provenance: { url: 'https://atomgit.com/qq_44924880/ohmate-arkui-quality/raw/master/docs/acceptance/P5-harmony.md',
-    sourceHash: freeze.hash, acquiredAt, independent: true, contamination: [], reviewerId, reviewedAt,
-    reviewMode: 'independent', truthMode: 'human-fixed', truthHash: '' } };
+    sourceHash: freeze.hash, acquiredAt, independent: false, contamination: [], reviewerId, reviewedAt,
+    reviewMode, truthMode: 'tool-assisted-inventory', truthHash: '' } };
 freezeCase.provenance.truthHash = truth(freezeCase);
 datasets.harmony.push(freezeCase);
 const freezeEvidence = freezeRun.run.evidence.find(e => e.id === 'fact:message')?.id ?? freezeRun.run.evidence[0]?.id;
@@ -224,10 +223,10 @@ const strata = [
   { api: 20, scenario: 'appfreeze-thread-block', minCases: 1 }
 ];
 const suite = { schemaVersion: 'quallens.acceptance/1.0', id: 'quallens-real-projects-p5', frozenAt: suiteFrozenAt,
-  reviewerId, reviewedAt: suiteReviewedAt, reviewMode: 'independent', strata,
+  reviewerId, reviewedAt: suiteReviewedAt, reviewMode, strata,
   datasets: Object.fromEntries(Object.entries(datasets).map(([role, cases]) => [role, {
     schemaVersion: '1.0', id: `quallens-real-${role}-p5`, frozenAt: datasetFrozenAt, cases,
-    denominatorHash: stableHash(cases), reviewMode: 'independent', authorIds: ['quallens-rule-author']
+    denominatorHash: stableHash(cases), reviewMode, authorIds: ['quallens-rule-author', reviewerId]
   }])) };
 suite.protocolHash = acceptanceProtocolHash(suite);
 await writeJson(path.join(output, 'suite.json'), suite);
@@ -243,19 +242,13 @@ const knowledgeBytes = await fs.readFile(path.join(output, 'knowledge.json.gz'))
 const developmentProject = path.join(root, 'packages/QualLensDebugKit');
 const ledgerFile = path.join(developmentProject, '.quallens/agent/development-exposure.json');
 const ledgerBytes = await fs.readFile(ledgerFile);
-const record = { schemaVersion: 'quallens.reviewer-record/2', suitePath: 'suite.json', suiteId: suite.id,
-  suiteHash, protocolHash: suite.protocolHash, truthHash: reviewTruthHash(suite), reviewerId, reviewerType: 'human',
-  reviewerRole, independent: true, reviewMode: 'independent', reviewedAt,
-  conflictOfInterest: 'none', method: reviewMethod,
-  signature: sha256(`${reviewerId}\n${signature}\n${suiteHash}\n${suite.protocolHash}`),
-  datasets: Object.entries(suite.datasets).map(([id, dataset]) => ({ id, denominatorHash: dataset.denominatorHash,
-    reviewedCases: dataset.cases.length, totalCases: dataset.cases.length, disagreements: [],
-    cases: dataset.cases.map(c => ({ id: c.id, inputHash: c.inputHash, truthHash: c.provenance.truthHash,
-      reviewed: true, verdict: 'confirmed' })) })),
+const record = { schemaVersion: 'quallens.developer-rehearsal/1', suitePath: 'suite.json', suiteId: suite.id,
+  suiteHash, protocolHash: suite.protocolHash, truthHash: reviewTruthHash(suite), reviewerId,
+  independent: false, reviewMode,
   evaluation: { productSourceHash: productIdentity(root).sha256, developmentProject,
     outcomesPath: 'outcomes.json', outcomesHash: sha256(outcomesBytes), knowledgePath: 'knowledge.json.gz',
     knowledgeHash: sha256(knowledgeBytes), developmentExposureHash: sha256(ledgerBytes) } };
-await writeJson(path.join(output, 'reviewer-record.json'), record);
+await writeJson(path.join(output, 'developer-rehearsal.json'), record);
 console.log(JSON.stringify({ output, suite: suite.id, suiteHash, cases: Object.fromEntries(Object.entries(datasets).map(([k, v]) => [k, v.length])),
   crashPatterns: [jsPattern, nativePattern], freeze: { inputHash: freeze.hash, frame: freezeFrame },
-  reviewerId, record: path.join(output, 'reviewer-record.json') }, null, 2));
+  independent: false, record: path.join(output, 'developer-rehearsal.json') }, null, 2));

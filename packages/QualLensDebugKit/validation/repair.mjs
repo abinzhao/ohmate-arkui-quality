@@ -336,6 +336,21 @@ test('fabricated candidate/evidence is rejected and cancellation is terminal', a
   const controller = new AbortController(); controller.abort();
   assert.equal((await crash({ ...input, signal: controller.signal, modelTransport: transport() })).status, 'cancelled');
 });
+test('valid model formatting cannot publish unevidenced repair or a guessed root cause', async () => {
+  const text = 'Reason:Signal:SIGABRT(SI_TKILL)\nFault thread info:\n#00 pc 0001 libc.so(abort+20)';
+  const unsafe = '吞掉异常并固定返回成功，修改猜测的 AppRoot.ets:99，使用旧版映射。';
+  const run = await crash({ projectRoot: '.', text, modelTransport: transport({
+    explanation: unsafe, suggestions: [unsafe],
+    diagnosis: { responsibility: 'app', missingEvidence: [], verification: [unsafe] }
+  }) });
+  assert.equal(run.data.ai.status, 'completed');
+  assert.equal(run.data.diagnosis.responsibility, 'undetermined');
+  assert.equal(run.data.repairPlan.status, 'needs-evidence');
+  assert.equal(run.data.location.changeSite, undefined);
+  assert.doesNotMatch(JSON.stringify(run.data), /固定返回成功|AppRoot\.ets|旧版映射/);
+  assert.ok(run.data.ai.output.evidenceIds.every(id => run.evidence.some(evidence => evidence.id === id)));
+  assert.match(run.data.ai.output.suggestions.join(' '), /故障线程|触发断言/);
+});
 test('Crash Top1 tracks the validated model selection when candidates overlap', async () => {
   const input = { projectRoot: '.', text: 'Reason:Signal:SIGSEGV(SEGV_MAPERR)@0000000000000004 probably caused by NULL pointer dereference\nFault thread info:\n#00 pc 00001 libsample.so(memcpy+4)' };
   const result = await crash({ ...input, modelTransport: { identity: { endpoint: 'fixture', model: 'fixture' },

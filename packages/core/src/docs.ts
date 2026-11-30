@@ -48,7 +48,14 @@ export interface DocsData { symbols: PublicSymbol[]; examples: ArkExample[]; htm
   pages?: DocsPage[]; cards?: DocsCard[]; dependencies?: DocsDependency }
 /** 机器可消费清单的版本；字段只增不改语义，破坏性变化必须提升主版本。 */
 export const DOCS_MANIFEST_SCHEMA = 'quallens.component-docs/1.0';
-interface ExampleCompilation { product?: string; buildMode?: string; contextHash?: string; exitCode?: number | null }
+interface ExampleCompilation {
+  product?: string; buildMode?: string; contextHash?: string; exitCode?: number | null;
+  targetApi?: number | null; targets?: string[];
+  sdk?: { status: 'unverified' } | { status: 'observed'; version: string; compileApi: number; compatibleApi: number;
+    releaseType: string; loaderVersion: string; loaderReleaseType: string };
+  examples?: { symbolId: string; inputHash: string; status: ArkExample['status'] }[];
+  firstErrors?: { symbolId: string; file: string; line: number; column: number }[];
+}
 export interface DocsInput { projectRoot: string; files: TextSnapshot[]; roots?: string[]; targetApi?: number | null; parserPath?: string;
   configurationHash?: string; configurationFiles?: Record<string, string>; locale?: 'zh-CN' | 'en' }
 
@@ -74,7 +81,7 @@ const DOCS_LABELS = {
     publicCoverage: '公开组件示例覆盖',
     previewNote: '示例自带 @Entry 与 @Preview，可在 DevEco Previewer 中直接渲染：页面预览支持点击等交互，组件预览为静态渲染。',
     compileNotRun: '尚未运行示例编译；在工程中执行 Hvigor 任务 quallensVerifyExamples 进行真实编译。',
-    compileRun: '示例编译', exitCode: '退出码',
+    compileRun: '示例编译', exitCode: '退出码', compileSdk: '实际编译 SDK', sdkUnverified: '实际 SDK 未核验',
     integrityFallback: '声明支持范围内提取完成；示例尚需编译', unknownApi: '未确定', undeclaredReturnType: '未显式声明',
     runStatuses: { queued: '排队中', running: '运行中', completed: '完成', incomplete: '尚不完整', failed: '失败', cancelled: '已取消' },
     exampleStatuses: { unverified: '尚未编译', passed: '编译通过', failed: '编译失败', unsupported: '暂无安全调用示例' },
@@ -112,7 +119,7 @@ const DOCS_LABELS = {
     publicCoverage: 'Public component example coverage',
     previewNote: 'Examples carry @Entry and @Preview and render directly in DevEco Previewer: page preview supports clicks and other interactions; component preview is static.',
     compileNotRun: 'Example compilation has not run. Run the Hvigor task quallensVerifyExamples in the project for a real compilation.',
-    compileRun: 'Example compilation', exitCode: 'Exit code',
+    compileRun: 'Example compilation', exitCode: 'Exit code', compileSdk: 'Actual compiler SDK', sdkUnverified: 'Actual SDK not verified',
     integrityFallback: 'Extraction completed within the declared scope; examples still require compilation',
     unknownApi: 'Unknown', undeclaredReturnType: 'Not explicitly declared',
     runStatuses: { queued: 'Queued', running: 'Running', completed: 'Completed', incomplete: 'Incomplete', failed: 'Failed', cancelled: 'Cancelled' },
@@ -443,7 +450,8 @@ function discoverTypeDefinitions(files: TextSnapshot[]): Map<string, DocsTypeDef
     for (const match of text.matchAll(/export\s+type\s+([A-Za-z_$][\w$]*)\s*=\s*\{([\s\S]*?)\n\}/g))
       result.set(match[1], { file: snapshot.file, kind: 'type', fields: typeFields(match[2]) });
     for (const match of text.matchAll(/export\s+class\s+([A-Za-z_$][\w$]*)\s*(?:extends\s+[^\{]+)?(?:implements\s+[^\{]+)?\{([\s\S]*?)\n\}/g)) {
-      const definition: DocsTypeDefinition = { file: snapshot.file, kind: 'class', fields: typeFields(match[2]), ctor: typeConstructor(match[2]) };
+      const definition: DocsTypeDefinition = { file: snapshot.file, kind: 'class', fields: typeFields(match[2]),
+        ctor: typeConstructor(match[2]), unsafeSample: /\b(?:private|protected)\s+constructor\s*\(/.test(match[2]) };
       result.set(match[1], definition);
       const header = match[0].slice(0, match[0].indexOf('{'));
       const implemented = /\bimplements\s+(.+)$/.exec(header)?.[1].split(',').map(name => name.trim()) ?? [];
@@ -576,15 +584,19 @@ function example(symbol: PublicSymbol, inputHash: string, definitions: Map<strin
   } else if (symbol.kind === 'function') call = `Subject(${args.join(', ')})`;
   else if (symbol.static) call = `Subject.${(symbol.memberPath ?? [symbol.name.split('.').at(-1)!]).join('.')}(${args.join(', ')})`;
   else {
-    const constructorArgs = (symbol.constructorParameters ?? []).map(p => sample(p.type) ?? value(p));
+    const parameters = symbol.constructorParameters ?? [];
+    // Keep the class's own defaults rather than inventing optional DI or callbacks.
+    let argumentCount = parameters.length;
+    while (argumentCount > 0 && parameters[argumentCount - 1].optional) argumentCount--;
+    const constructorArgs = parameters.slice(0, argumentCount).map(p => p.optional ? 'undefined' : value(p));
     setup = `      const subject: Subject = new Subject(${constructorArgs.join(', ')});\n`;
     call = `subject.${symbol.name.split('.').at(-1)}(${args.join(', ')})`;
   }
   const declared = symbol.returnType.replace(/\s/g, '');
   const promise = /^Promise<(.+)>$/.exec(declared);
   const returnType = promise?.[1] ?? declared;
-  const inferredResult = returnType === 'Object' || arrayType(returnType);
-  if (symbol.kind !== 'component' && returnType !== 'void' && primitive(returnType) === undefined && !inferredResult)
+  const objectResult = returnType === 'Object' || arrayType(returnType);
+  if (symbol.kind !== 'component' && returnType !== 'void' && primitive(returnType) === undefined && !objectResult)
     unsupported.push(`返回类型 ${symbol.returnType} 暂无安全结果展示；需要明确的基本类型或 Promise 基本类型`);
   if (unsupported.length) { result.status = 'unsupported'; result.reason = unsupported.join('; '); return result; }
   const invocation = symbol.kind === 'component' ? '' :
@@ -592,7 +604,7 @@ function example(symbol: PublicSymbol, inputHash: string, definitions: Map<strin
     `  private ${promise ? 'async ' : ''}invokeExample(): ${promise ? 'Promise<void>' : 'void'} {\n` +
     `    if (this.exampleRunning) { return; }\n    this.exampleRunning = true;\n    this.exampleOutput = '调用中 / Running';\n    try {\n` +
     setup + (returnType === 'void' ? `      ${promise ? 'await ' : ''}${call};\n      this.exampleOutput = '调用完成 / Completed (void)';\n` :
-      `      const result${inferredResult ? '' : ': ' + returnType} = ${promise ? 'await ' : ''}${call};\n      this.exampleOutput = String(result);\n`) +
+      `      const result: ${objectResult ? 'Object' : returnType} = ${promise ? 'await ' : ''}${call};\n      this.exampleOutput = String(result);\n`) +
     `    } catch (error) {\n      this.exampleOutput = error instanceof Error ? error.message : '调用失败 / Call failed';\n` +
     `    } finally {\n      this.exampleRunning = false;\n    }\n  }\n`;
   const title = symbol.name.replace(/[\\']/g, '\\$&').replace(/[\u0000-\u001f\u2028\u2029]/g, ' ');
@@ -626,8 +638,13 @@ function compilation(run: QualityRun): ExampleCompilation | null {
 }
 function compilationLine(run: QualityRun, labels: typeof DOCS_LABELS['zh-CN']): string {
   const result = compilation(run);
-  return result ? `${labels.compileRun}: ${result.product ?? '-'} / ${result.buildMode ?? '-'} · ${labels.exitCode} ${result.exitCode ?? '-'}` :
-    labels.compileNotRun;
+  if (!result) return labels.compileNotRun;
+  const first = result.firstErrors?.[0];
+  return `${labels.compileRun}: ${result.product ?? '-'} / ${result.buildMode ?? '-'} · ${labels.exitCode} ${result.exitCode ?? '-'}` +
+    (result.targetApi != null ? ` · API ${result.targetApi}` : '') +
+    (result.sdk?.status === 'observed' ? ` · ${labels.compileSdk} ${result.sdk.version} (API ${result.sdk.compileApi})` : ` · ${labels.sdkUnverified}`) +
+    (result.targets?.length ? ` · ${result.targets.join(', ')}` : '') +
+    (first ? ` · ${first.file}:${first.line}:${first.column}` : '');
 }
 function exampleCounts(data: DocsData): Record<ArkExample['status'], number> {
   const counts = { passed: 0, failed: 0, unverified: 0, unsupported: 0 };
@@ -748,10 +765,12 @@ export function renderDocsMarkdown(run: QualityRun): string {
     (!data.symbols.length ? `## ${labels.emptyTitle}\n\n${labels.emptyMessage}\n\n` : '') +
     data.symbols.map(symbol => {
       const sample = data.examples.find(e => e.symbolId === symbol.id);
-      return `## ${symbol.name}\n\n${symbol.description || labels.descriptionFallback}\n\n${labels.source}: ${symbol.file}\n\n` +
+      return `## ${symbol.name}\n\n${symbol.description || labels.descriptionFallback}\n\n` +
+        `${labels.source}: ${symbol.file} · ${symbol.version || labels.versionFallback}\n\n` +
         `\`\`\`arkts\n${symbol.signature}\n\`\`\`\n\n` +
         symbol.parameters.map(p => `- ${p.name}: ${p.type} · ${labels.roles[p.role]} · ${p.defaultValue ?? (p.optional ? labels.optional : labels.required)}`).join('\n') +
-        `\n\n${labels.example}: ${labels.exampleStatuses[sample?.status ?? 'unsupported']}${sample?.reason ? ` · ${sample.reason}` : ''}\n\n` +
+        `\n\n${labels.returns}: ${symbol.returnType}\n\n` +
+        `${labels.example}: ${labels.exampleStatuses[sample?.status ?? 'unsupported']}${sample?.reason ? ` · ${sample.reason}` : ''}\n\n` +
         (sample?.text ? `${labels.exampleFile}: ${sample.file}\n\n` : '') + `\`\`\`arkts\n${sample?.text || labels.exampleFallback}\n\`\`\`\n`;
     }).join('\n') + `\n## ${labels.integrity}\n\n${[...run.missing, ...run.errors].join('\n') || labels.integrityFallback}\n`;
 }
@@ -1216,7 +1235,10 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
               collect(value, 'method', exported, `${exported === 'default' ? declaredName : exported}.${text(member.name)}`, value.parameters.map(parameter),
                 { defaultExport: exported === 'default', exported: true,
                   static: has(member, k.StaticKeyword), constructorParameters: constructor?.parameters.map(parameter) ?? [],
-                  ...(has(n, k.AbstractKeyword) || n.typeParameters?.length ? { unsupported: '抽象/泛型类不生成实例调用' } : {}) });
+                  ...(has(n, k.AbstractKeyword) || n.typeParameters?.length ? { unsupported: '抽象/泛型类不生成实例调用' } :
+                    !has(member, k.StaticKeyword) && constructor &&
+                      (has(constructor, k.PrivateKeyword) || has(constructor, k.ProtectedKeyword)) ?
+                      { unsupported: '构造函数不可公开调用，无法生成实例示例' } : {}) });
             }
         } else if (n.kind === k.VariableStatement) {
           for (const declaration of n.declarationList.declarations) {

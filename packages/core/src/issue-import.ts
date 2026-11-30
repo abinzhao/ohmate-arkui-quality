@@ -24,6 +24,27 @@ function json(bytes: Buffer, limit: number): any {
   catch { throw Error('ISSUE_JSON'); }
 }
 
+/** Projects only the linked HiAppEvent exception. A system faultlog keeps priority. */
+function nativeCallbackStack(log: string, timestamp: number): string | undefined {
+  let exception: any;
+  try { exception = JSON.parse(log); } catch { return undefined; }
+  if (!exception || typeof exception !== 'object' || Array.isArray(exception) ||
+    !Number.isSafeInteger(exception.tid) || exception.tid < 1 || exception.tid > 0x7fffffff) return undefined;
+  const signo = exception.signal?.signo, code = exception.signal?.code;
+  const signal = Number.isSafeInteger(signo) && signo > 0 && signo <= 64
+    ? [`Reason: Signal: signo=${signo}${Number.isSafeInteger(code) ? `, si_code=${code}` : ''}`] : [];
+  const frames: string[] = [];
+  if (Array.isArray(exception.frames)) for (const frame of exception.frames.slice(0, 200)) {
+    if (typeof frame?.pc !== 'string' || !/^(?:0x)?[0-9a-f]{1,16}$/i.test(frame.pc) ||
+      typeof frame.file !== 'string' || !/^[^\s:\x00-\x1f\x7f]{1,1024}$/.test(frame.file)) continue;
+    const symbol = typeof frame.symbol === 'string' && /^[\w.$:@+~<>-]{1,256}$/.test(frame.symbol) ? ` (${frame.symbol})` : '';
+    frames.push(`#${String(frames.length).padStart(2, '0')} pc ${frame.pc.replace(/^0x/i, '')} ${frame.file}${symbol}`);
+  }
+  return ['Source: HiAppEvent exception summary (not the system faultlog)',
+    `Timestamp: ${new Date(timestamp).toISOString()}`, 'crash_type: NativeCrash',
+    ...signal, 'Fault thread info:', `Tid: ${exception.tid}`, ...frames].join('\n');
+}
+
 /** Data-only schema1 consumer. It never imports runtime code or writes/extracts attachments. */
 export function decodeIssue(files: { name: string; data: Buffer }[], source: Buffer, name: string): CrashImport {
   const manifestFile = files.find(file => file.name === 'manifest.json');
@@ -117,6 +138,13 @@ export function decodeIssue(files: { name: string; data: Buffer }[], source: Buf
           text(exception.message, 65536) && text(exception.stack, 2 * 1024 * 1024), 'ISSUE_CRASH_STACK');
         log = `Timestamp:${new Date(fault.timestamp).toISOString()}\nError name:${exception.name}\n` +
           `Error message:${exception.message.replace(/[\r\n]/g, ' ')}\nStacktrace:\n${exception.stack}`;
+      }
+    }
+    if (fault.type === 'NativeCrash') {
+      const projected = nativeCallbackStack(log, fault.timestamp);
+      if (projected !== undefined) {
+        log = projected;
+        missing.push('仅有 HiAppEvent 回调的故障线程摘要，未提供完整的系统 faultlog；无法补齐未回传的混合栈帧。');
       }
     }
   } else missing.push('问题包未包含已关联的Crash；仅展示会话轨迹与附件清单，不推断故障');

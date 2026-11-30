@@ -11,7 +11,8 @@ function argument(name) {
 }
 
 const candidateFile = path.resolve(argument('--candidate'));
-const baselineFile = path.resolve(argument('--baseline'));
+const staticOnly = process.argv.includes('--static-only');
+const baselineFile = staticOnly ? undefined : path.resolve(argument('--baseline'));
 const output = path.resolve(argument('--output'));
 const policyIdentity = argument('--policy');
 const sha256 = data => createHash('sha256').update(data).digest('hex');
@@ -33,9 +34,11 @@ function textEntry(entries, name) {
   return entry ? entry.data.toString('utf8') : '';
 }
 
-function checkBehavior(candidate) {
+function auditArtifact(candidate) {
   const module = JSON.parse(textEntry(candidate.entries, 'module.json') || '{}');
-  const pages = textEntry(candidate.entries, 'resources/base/profile/main_pages.json');
+  const profile = /^\$profile:([A-Za-z0-9_]+)$/.exec(module.module?.pages ?? '')?.[1];
+  const pages = profile ? JSON.parse(textEntry(candidate.entries, `resources/base/profile/${profile}.json`) || '{}').src : undefined;
+  const pagesPresent = Array.isArray(pages) && pages.some(page => typeof page === 'string' && !!page.trim());
   const signaturesIn = predicate => candidate.entries
     .filter(entry => predicate(entry))
     .map(entry => entry.name);
@@ -47,30 +50,35 @@ function checkBehavior(candidate) {
     'no-preferences': signaturesIn(entry => entry.data.includes(Buffer.from('quallens_debug_session'))).length === 0,
     'no-collection': signaturesIn(entry => entry.data.includes(Buffer.from('quallens_vconsole')) ||
       entry.data.includes(Buffer.from('quallens-issue-package'))).length === 0,
-    'business-smoke': module.app?.debug === false && !!module.module?.mainElement &&
-      /pages\/Index/.test(pages) && candidate.entries.some(entry => entry.name.endsWith('.abc'))
+    'release-entry-present': module.app?.debug === false && !!module.module?.mainElement &&
+      pagesPresent && candidate.entries.some(entry => entry.name.endsWith('.abc'))
   };
   const residual = signaturesIn(entry => signatures.some(signature => entry.data.includes(Buffer.from(signature))));
   return { checks, residual, module: { debug: module.app?.debug, mainElement: module.module?.mainElement },
-    pagesPresent: /pages\/Index/.test(pages) };
+    pagesPresent };
 }
 
 const candidate = await facts(candidateFile);
-const baseline = await facts(baselineFile);
-const behavior = checkBehavior(candidate);
-if (behavior.residual.length) throw Error(`RELEASE_EVIDENCE_RESIDUAL: ${behavior.residual.join(', ')}`);
-const failed = Object.entries(behavior.checks).filter(([, value]) => !value).map(([key]) => key);
-if (failed.length) throw Error(`RELEASE_EVIDENCE_BEHAVIOR: ${failed.join(', ')}`);
+const baseline = baselineFile ? await facts(baselineFile) : undefined;
+const audit = auditArtifact(candidate);
+if (audit.residual.length) throw Error(`RELEASE_EVIDENCE_RESIDUAL: ${audit.residual.join(', ')}`);
+const failed = Object.entries(audit.checks).filter(([, value]) => !value).map(([key]) => key);
+if (failed.length) throw Error(`RELEASE_EVIDENCE_ARTIFACT: ${failed.join(', ')}`);
 await fs.mkdir(output, { recursive: true });
 const measuredAt = new Date().toISOString();
-const behaviorFile = path.join(output, 'behavior.json');
+const artifactFile = path.join(output, 'artifact-audit.json');
 const sizeFile = path.join(output, 'size.json');
-await fs.writeFile(behaviorFile, JSON.stringify({
-  schemaVersion: 'quallens.release-behavior/1.0', method: 'static-artifact', deviceRun: false,
-  measuredAt, candidateSha256: candidate.sha256, checks: behavior.checks,
-  module: behavior.module, pagesPresent: behavior.pagesPresent,
-  limitations: ['未启动设备；business-smoke 仅核对生产入口与业务页面存在，不证明设备运行结果。']
+await fs.writeFile(artifactFile, JSON.stringify({
+  schemaVersion: 'quallens.release-artifact-audit/1.0', method: 'static-artifact', deviceRun: false,
+  measuredAt, candidateSha256: candidate.sha256, checks: audit.checks,
+  module: audit.module, pagesPresent: audit.pagesPresent,
+  limitations: ['未启动设备；只核对生产入口及页面声明，不作为设备行为回执。']
 }, null, 2) + '\n');
+if (!baseline) {
+  console.log(JSON.stringify({ artifactFile, contentHash: candidate.contentHash, checks: audit.checks,
+    missing: ['behavior', 'size'] }, null, 2));
+  process.exit(0);
+}
 await fs.writeFile(sizeFile, JSON.stringify({
   schemaVersion: 'quallens.release-size/1.0', measuredAt,
   baseline: { file: baseline.file, sha256: baseline.sha256, contentHash: baseline.contentHash,
@@ -84,13 +92,12 @@ const evidence = {
   schemaVersion: '1.0',
   contentHash: candidate.contentHash,
   policyIdentity,
-  behavior: { status: 'passed', checks: Object.keys(behavior.checks), evidenceFiles: ['behavior.json'], measuredAt },
   size: { status: 'passed', baselineContentHash: baseline.contentHash, baselineBytes: baseline.uncompressedBytes,
     candidateBytes: candidate.uncompressedBytes, maximumIncreaseBytes: 0, evidenceFiles: ['size.json'], measuredAt },
-  files: { 'behavior.json': sha256(await fs.readFile(behaviorFile)), 'size.json': sha256(await fs.readFile(sizeFile)) }
+  files: { 'size.json': sha256(await fs.readFile(sizeFile)) }
 };
 const target = path.join(output, `${candidate.contentHash}.json`);
 await fs.writeFile(target, JSON.stringify(evidence, null, 2) + '\n');
 console.log(JSON.stringify({ target, contentHash: candidate.contentHash, candidateBytes: candidate.uncompressedBytes,
   baselineBytes: baseline.uncompressedBytes, delta: candidate.uncompressedBytes - baseline.uncompressedBytes,
-  checks: behavior.checks }, null, 2));
+  checks: audit.checks, missing: ['behavior'] }, null, 2));

@@ -347,6 +347,16 @@ test('accessibility detects unlabeled interactive images without flagging text b
   assert.ok(result.details.matrix.length > 0);
   assert.ok(result.details.matrix.every(cell => cell.status === 'unverified'));
 });
+test('accessibility only follows attributes used as the callee of a component chain', async () => {
+  const result = await analyze('accessibility', [snapshot(main + 'View.ets', `
+    function consume(value: Object): void {}
+    function inspect(): void { consume(Button('保存').width); }
+    @ComponentV2 struct View {
+      build() { Image($r('app.media.icon')).width(24).onClick(() => {}) }
+    }`)]);
+  assert.equal(result.findings.filter(f => f.ruleId === 'A11Y-TOUCH-REVIEW').length, 1);
+  assert.equal(result.findings.filter(f => f.ruleId === 'A11Y-NAME-MISSING').length, 1);
+});
 test('large accessibility matrix keeps the same bounded rows in details and presentation', async () => {
   const files = Array.from({ length: 100 }, (_, index) =>
     snapshot(`${main}Page${index}.ets`, `@ComponentV2 struct Page${index} { build() { Button('保存') } }`));

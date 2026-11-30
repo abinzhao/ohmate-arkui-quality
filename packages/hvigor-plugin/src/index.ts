@@ -37,7 +37,7 @@ export function quallensQuality(options: {
       const root = node.getNodeDir().filePath;
       // 注册在扫描之后以保留已有消费者任务顺序，配置回调仍早于依赖收集。
       let qualityEnabled = true;
-      async function execute(type: 'scan' | 'docs', verify = false) {
+      async function execute(type: 'scan' | 'docs', verify = false, symbolIds?: readonly string[]) {
         const context = type === 'scan' ? (await qualityTaskContext(root)).context : await projectContext(root);
         if (context.status !== 'ready') throw Error('CONTEXT: 非完整 HarmonyOS 工程');
         const buildContext = node.getContext?.('com.ohos.app');
@@ -49,7 +49,7 @@ export function quallensQuality(options: {
         if (!context.buildModes.includes(buildMode)) throw Error('BUILD_MODE: 不在真实工程支持范围');
         const moduleScope = type === 'scan' ? await resolveQualityScope(root, { context, product: product.name, mode: 'product' }) : undefined;
         const snapshots = await discoverFiles(root, moduleScope ? { roots: moduleScope.sourceRoots } : {});
-        const output = path.join(root, '.quallens/reports');
+        const output = path.join(root, '.quallens/reports', symbolIds ? 'selected-examples' : '');
         await fs.mkdir(output, { recursive: true });
         const parser = discoverParser();
         // Source hashes alone cannot validate resource/dependency reports. Recollect all static inputs before reuse.
@@ -86,11 +86,15 @@ export function quallensQuality(options: {
           run.missing.push(...snapshots.missing);
           if (run.missing.length) run.status = 'incomplete';
         }
+        let selectedPassed = false;
         if (verify) {
-          const verified = await verifyExamples(root, run, { product: product.name, buildMode });
+          const verified = await verifyExamples(root, run, { product: product.name, buildMode, symbolIds });
           await fs.writeFile(path.join(output, 'examples-build.log'), verified.log);
           await fs.writeFile(path.join(output, 'examples.json'), JSON.stringify(verified, null, 2));
           if (verified.exitCode !== 0) run.status = 'failed';
+          selectedPassed = !!symbolIds && verified.exitCode === 0 &&
+            verified.environment.examples.length === symbolIds.length &&
+            verified.environment.examples.every(example => example.status === 'passed');
         }
         const report = JSON.stringify(run, null, 2);
         await fs.writeFile(reportFile, report);
@@ -113,12 +117,19 @@ export function quallensQuality(options: {
             await fs.writeFile(target, text);
           }
         }
-        if (options.required !== false && gate.status !== 'passed')
+        if (symbolIds ? !selectedPassed : options.required !== false && gate.status !== 'passed')
           throw Error(`QUALITY: ${run.status}，${run.findings.length} 条风险，报告 ${output}`);
       }
       node.registerTask({ name: 'quallensScan', run: () => execute('scan') });
       node.registerTask({ name: 'quallensDocs', run: () => execute('docs') });
       node.registerTask({ name: 'quallensVerifyExamples', run: () => execute('docs', true) });
+      node.registerTask({ name: 'quallensVerifySelectedExamples', run: async () => {
+        const raw = process.env.QUALLENS_EXAMPLE_SYMBOLS;
+        const ids = raw && raw.length <= 4096 ? raw.split(',').map(id => id.trim()) : [];
+        if (!ids.length || ids.length > 128 || ids.some(id => !/^[a-f0-9]{24}$/.test(id)))
+          throw Error('EXAMPLE_SYMBOL: QUALLENS_EXAMPLE_SYMBOLS 需要组件文档中的符号 ID（英文逗号分隔）');
+        await execute('docs', true, [...new Set(ids)]);
+      } });
       node.registerTask({ name: 'quallensFaultRules', run: async () => {
         const library = await loadFaultRuleLibrary(root), output = path.join(root, '.quallens/reports');
         await fs.mkdir(output, { recursive: true });
