@@ -10,6 +10,8 @@
 - API20 模拟器 6.0.0.48 安装当前 HAP 后，`device-switch.mjs --live-device` 通过 19/19、无跳过，覆盖环境切换、下次启动配置、Mock 四态、过期结果、日志、性能、网络、问题包选择器、崩溃前会话与恢复默认；结束后模拟器恢复 `stopped`。
 - `acceptance:proof` 记录故障库 158 条、60 个直接机制；`acceptance:refresh` 与 `acceptance:status --write` 后矩阵一致性通过，独立真实工程评测仍失败，P0 总出口仍不完整。`release:receipt` 与 `release:check` 通过。API26 覆盖安装、个人 DevEco/DSH 宿主和独立评测仍未验证。
 - 已推送提交 `8b98001` 到 AtomGit `master`，创建 `v0.2.8` Release 并上传四件套；回下载四个附件核对 SHA-256 与发行回执一致。正式材料已同步为 0.2.8：作品介绍 PPTX/PDF 24 页、作品说明 Markdown/PDF 11 页、材料 ZIP 与核对记录；0.2.7 文件移入 `存档/`。
+- 发行 CLI TGZ 离线安装后返回 `0.2.8`，规则目录 158 条/60 个机制；用该包重放两份真实 API20 故障日志，均得到 `conditional` 方案和 `attached` 设备回执，退出 `0`。
+- API26 专用模拟器仍安装旧 `0.2.3`；当前 0.2.8 HAP 覆盖安装再次返回 `9568332 install sign info inconsistent`，未卸载旧应用、未生成签名，模拟器已恢复 `stopped`。API26 同签名覆盖安装仍缺候选 HAP。
 
 ## 2026-12-01 · API20 不可调用值与 BusinessError 设备复测
 
