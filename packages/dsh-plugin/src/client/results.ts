@@ -17,6 +17,18 @@ interface ResultEntry {
   card: CardMeta;
 }
 
+function restoreCards(sessionId: string, entries: readonly ResultEntry[]): number {
+  let recorded = 0;
+  // The host sends newest first, while the store prepends each restored card.
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const card = entries[index]?.card;
+    if (!card) continue;
+    recordResult(sessionId, card);
+    recorded += 1;
+  }
+  return recorded;
+}
+
 /** Whether the workspace is a HarmonyOS project, where it is, and the host origin. */
 export interface ProjectContext {
   root?: string;
@@ -75,12 +87,7 @@ export async function hydrateResults(sessionId: string | undefined, root: string
     payload = await response.json() as { ok?: boolean; results?: ResultEntry[] };
   } catch { return 0; }
   if (signal?.aborted || !payload?.ok || !Array.isArray(payload.results)) return 0;
-  let recorded = 0;
-  for (const entry of payload.results) {
-    if (!entry?.card) continue;
-    recordResult(sessionId, entry.card);
-    recorded += 1;
-  }
+  const recorded = restoreCards(sessionId, payload.results);
   // Cache the projection so a remount in this session renders instantly instead
   // of asking the host to re-read eleven files.
   try {
@@ -114,12 +121,6 @@ export function hydrateFromCache(sessionId: string | undefined, root: string | u
     const raw = (globalThis as any)?.localStorage?.getItem(cacheName(root));
     const parsed = raw ? JSON.parse(raw) as { entries?: ResultEntry[] } : undefined;
     const entries = Array.isArray(parsed?.entries) ? parsed!.entries! : [];
-    let recorded = 0;
-    for (const entry of entries) {
-      if (!entry?.card) continue;
-      recordResult(sessionId, entry.card);
-      recorded += 1;
-    }
-    return recorded;
+    return restoreCards(sessionId, entries);
   } catch { return 0; }
 }

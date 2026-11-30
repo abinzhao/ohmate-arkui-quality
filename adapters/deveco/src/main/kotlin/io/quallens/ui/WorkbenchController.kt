@@ -1547,12 +1547,6 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun associateCrashSource() = safe {
         crashSources.associate(state.selectedTask ?: error("请选择当前 Crash 报告"), state.report ?: error("请选择当前 Crash 报告"))
     }
-    /** 直接跳到报告给出的崩溃帧，不再弹帧选择框。 */
-    fun crashFrame(index: Int) = safe {
-        val task = state.selectedTask ?: error("请选择当前 Crash 报告")
-        val run = state.report ?: error("请选择当前 Crash 报告")
-        crashSources.openAt(task, run, index)
-    }
     fun crashOpenPosition(file: String, line: Int, column: Int) = safe {
         val task = state.selectedTask ?: error("请选择当前 Crash 报告")
         val run = state.report ?: error("请选择当前 Crash 报告")

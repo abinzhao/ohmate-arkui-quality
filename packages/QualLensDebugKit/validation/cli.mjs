@@ -373,6 +373,13 @@ test('CLI exposes unified task report projection and text output without changin
     assert.match(text.stdout, /QualLens CLI/);
     assert.match(text.stdout, /覆盖：/);
     assert.match(text.stdout, /复验：未复验/);
+    assert.match(text.stdout, /已识别故障模式[\s\S]*报错帧：.*page\.ets:12:1[\s\S]*业务调用线索：待补证[\s\S]*暂不能给出修复方案/);
+    const native = env.launch(['analyze', '--input', '-', '--no-model', '--format', 'text']);
+    native.child.stdin.end('Reason:Signal:SIGABRT(SI_TKILL)\nFault thread info:\n#00 pc 0001 libc.so(abort+20)\n' +
+      '#01 at app (entry/src/main/ets/Example.ets:21:4)\n');
+    const nativeText = await native.done;
+    assert.match(nativeText.stdout, /故障线程源码参考.*Example\.ets:21:4[\s\S]*业务调用线索：待补证/);
+    assert.match(nativeText.stdout, /暂不能给出修复方案/);
   } finally { await env.close(); }
 });
 test('CLI exposes structured fault rules without a corpus or SDK', async () => {

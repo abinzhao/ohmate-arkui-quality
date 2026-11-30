@@ -16,7 +16,7 @@ import { diffCards } from '../../dsh-plugin/src/client/diff.ts';
 import { prefersBrowserPreview, reportUrl } from '../../dsh-plugin/src/client/report.ts';
 import { isTestPath } from '../../core/src/test-files.ts';
 import { isExcludedPath, readQualityExclude } from '../../core/src/quality-exclude.ts';
-import { fetchProjectContext, hydrateResults } from '../../dsh-plugin/src/client/results.ts';
+import { fetchProjectContext, hydrateFromCache, hydrateResults } from '../../dsh-plugin/src/client/results.ts';
 import { copyText } from '../../dsh-plugin/src/client/receipt.ts';
 import { workspaceRootOf } from '../../dsh-plugin/src/client/workspace.ts';
 import { openQualLensPanel } from '../../dsh-plugin/src/client/sidebar.ts';
@@ -178,6 +178,33 @@ test('DSH normalize diagnosis, governance and deep results keep coverage and gap
   assert.equal(deep.summary, 'heap summary');
   assert.equal(deep.details.operation, 'heap');
   assert.ok(deep.details.data);
+});
+
+test('DSH diagnosis retains fault call-site and conditional repair without calling it verified', () => {
+  const result = normalizeDiagnose({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
+    status: 'completed', coverage: [{ id: 'crash', status: 'completed', summary: {
+      assurance: 'classified', location: { triggerSite: { file: 'entry/src/main/ets/Index.ets', line: 42 } },
+      repairPlan: { status: 'conditional', verification: 'not-run', missing: [], options: [
+        { when: '回调可选', action: '按契约处理空值', verify: '复跑空值和合法回调' }
+      ] }
+    } }]
+  } }, missing: [] }, { root: '/project', maxFindings: 20 });
+  assert.equal(result.details.fault.repairPlan.verification, 'not-run');
+  assert.match(renderResult(result), /Index\.ets:42[\s\S]*回调可选[\s\S]*复跑空值和合法回调/);
+});
+
+test('DSH distinguishes source references and caller context from business positions', () => {
+  for (const [field, label] of [['sourceReference', '故障线程源码参考'], ['callerContext', '调用上下文']]) {
+    const result = normalizeDiagnose({ schemaVersion: '1.0', status: 'incomplete', code: 'INCOMPLETE', data: { data: {
+      status: 'incomplete', coverage: [{ id: 'crash', status: 'incomplete', summary: {
+        assurance: 'classified', location: { [field]: { file: 'entry/src/main/ets/Example.ets', line: 21, column: 4 } },
+        repairPlan: { status: 'needs-evidence', options: [] }
+      } }]
+    } }, missing: [] }, { root: '/project', maxFindings: 20 });
+    const text = renderResult(result);
+    assert.match(text, new RegExp(`${label}.*Example\\.ets:21:4`));
+    assert.match(text, /业务调用线索：待补证/);
+  }
 });
 
 test('DSH normalize query handles array and object payloads', () => {
@@ -727,6 +754,32 @@ test('DSH client context and hydration read the host routes', async () => {
     globalThis.fetch = async () => { throw Error('offline'); };
     assert.deepEqual(await fetchProjectContext(undefined), { harmony: false, unavailable: true });
   } finally { globalThis.fetch = realFetch; }
+});
+
+test('DSH overview keeps the newest diagnosis first after network and cache hydration', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const storage = new Map();
+  const root = '/work/report-order';
+  const results = [
+    { op: 'diagnose', updatedAt: '2026-11-30T08:00:00.000Z', card: { v: 1, op: 'diagnose', status: 'completed', summary: 'new diagnosis' } },
+    { op: 'check', updatedAt: '2026-11-29T08:00:00.000Z', card: { v: 1, op: 'check', status: 'completed', summary: 'old check' } },
+  ];
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => storage.get(key) ?? null,
+    setItem: (key, value) => storage.set(key, value),
+  } });
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ ok: true, results }) });
+  try {
+    assert.equal(await hydrateResults('latest-network', root), 2);
+    assert.deepEqual(readCards('latest-network').order, ['diagnose', 'check']);
+    assert.equal(hydrateFromCache('latest-cache', root), 2);
+    assert.deepEqual(readCards('latest-cache').order, ['diagnose', 'check']);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalStorage) Object.defineProperty(globalThis, 'localStorage', originalStorage);
+    else delete globalThis.localStorage;
+  }
 });
 
 test('DSH discards an older workspace result even if the host responds after abort', async () => {

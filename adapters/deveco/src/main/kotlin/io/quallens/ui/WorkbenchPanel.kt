@@ -44,7 +44,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         { value -> controller.updateSetting("aiAssist", value) })
     val faultRunning = RunProgressPanel("fault", controller::stopCurrent, ::back)
     val faultResult = FaultResultPanel(controller::openHarHint, controller::crashSource, controller::exportReport,
-        controller::supplementFault, ::back, controller::showFullReport, controller::retryFault, controller::crashFrame,
+        controller::supplementFault, ::back, controller::showFullReport, controller::retryFault, controller::associateCrashSource,
         controller::crashOpenPosition, controller::crashSymbols, controller::showModelSettings, controller::deviceLogs,
         controller::openTool, controller::reviewFaultWithSkill)
     val docs = DocsPanel(controller::startDocs, controller::exportDocuments, controller::previewComponentFromReport,

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { discoverFiles, projectContext, projectCoverageReport, redact, type ProjectContext } from '@quallens/core';
 import type { AnalysisExecutor } from './session/analysis.js';
 import type { TaskReport } from '@quallens/contracts';
+import type { CrashData } from '@quallens/core';
 
 export const DIAGNOSIS_SCHEMA_VERSION = 'quallens.diagnosis/1';
 export const DIAGNOSIS_POLICY = 'deterministic-only/1';
@@ -66,19 +67,13 @@ function scanSummary(run: QualityRun): Record<string, unknown> {
       findings: dimension.findingIds.length })) };
 }
 function crashSummary(run: QualityRun): Record<string, unknown> {
-  const data = run.data as {
-    facts?: { family?: string; errorName?: string; message?: string; signal?: string; signalCode?: string };
-    candidates?: { pattern: { id: string; name: string }; confidence: number }[];
-    ai?: { status: string; reason?: string };
-    association?: { status: string; missing: string[] };
-    diagnosisScope?: string;
-    reproduction?: Record<string, string>;
-  } | undefined;
+  const data = run.data as CrashData | undefined;
   return { family: data?.facts?.family ?? null, errorName: data?.facts?.errorName ?? null,
     message: data?.facts?.message ?? null, signal: data?.facts?.signal ?? null,
-    top1: data?.candidates?.[0] ? { id: data.candidates[0].pattern.id, name: data.candidates[0].pattern.name,
-      confidence: data.candidates[0].confidence } : null,
+    top1: data?.top1 ? { id: data.top1.pattern.id, name: data.top1.pattern.name,
+      confidence: data.top1.confidence } : null,
     ai: data?.ai ?? null, association: data?.association ?? null,
+    assurance: data?.assurance ?? null, location: data?.location ?? null, repairPlan: data?.repairPlan ?? null,
     diagnosisScope: data?.diagnosisScope ?? null, reproduction: data?.reproduction ?? null };
 }
 /** 汇总只投影可读结论，保留子任务身份与缺口；不复制原始日志、堆或 Trace 正文。 */

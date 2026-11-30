@@ -14,10 +14,11 @@ import { AnalysisInputs } from './deep/input.js';
 import { analyzeSourceMap, type SymbolIdentity } from './deep/sourcemap.js';
 import { analyzeFreeze } from './deep/freeze.js';
 import { supplementFreeze, type FreezeSupplement } from './freeze-supplement.js';
+import { faultRepairPlan, locateFault, type FaultLocation, type FaultRepairPlan } from './crash-guidance.js';
 export { importCrash, PATTERNS, matchPatterns, type CrashFacts };
 
 export const KNOWLEDGE_VERSION = '0.4.0';
-const DIAGNOSIS_POLICY = 'rule-first/2';
+const DIAGNOSIS_POLICY = 'rule-first/4';
 /** 只处理凭据与联系方式；结构化输出需要保留 URL 和工程路径。 */
 export function redactSecrets(text: string): string {
   return text.replace(/-----BEGIN [^-]*(?:PRIVATE KEY|CERTIFICATE)-----[\s\S]*?-----END [^-]+-----/g, '[redacted-key]')
@@ -146,6 +147,8 @@ export interface CrashSymbolsInput { map: string; identity?: string; nameCache?:
 export interface CrashSymbolsResult {
   status: 'completed' | 'incomplete'; summary: string; missing: string[];
   identityBasis: 'caller-manifest' | 'unverified';
+  manifestBuildId?: string;
+  identityConflict?: boolean;
   frames: ReturnType<typeof analyzeSourceMap>['frames'];
   notes: string[];
   inputs: { path: string; contentHash: string; bytes: number }[];
@@ -180,6 +183,9 @@ export interface CrashData {
   buildIdentity: BuildIdentityResult;
   association: { status: 'available' | 'unavailable'; missing: string[] };
   diagnosisScope: 'direct-mechanism' | 'fault-classification' | 'undetermined';
+  assurance: 'unclassified' | 'classified' | 'trigger-located';
+  location: FaultLocation;
+  repairPlan: FaultRepairPlan;
   problemReferences: KnowledgeIssue[]; articleReferences: KnowledgeHit[];
   errorCodeChains: ErrorCodeChain[];
   symbols?: CrashSymbolsResult;
@@ -308,11 +314,13 @@ async function symbolizeCrash(input: CrashInput, log: string,
     const result = analyzeSourceMap(log, mapText, { ...(identity ? { identity } : {}), ...(nameCache ? { nameCache } : {}),
       ...(facts.family === 'native' ? { frameText: nativeFaultStackLines(log.split(/\r?\n/), facts.detector === 'GWP-ASan').join('\n') } : {}) });
     return { ...result, identityBasis: result.identityBasis === 'caller-manifest' ? 'caller-manifest' : 'unverified',
+      ...(result.identityBasis === 'caller-manifest' && identity ? { manifestBuildId: identity.fault.buildId } : {}),
       inputs: files.identities };
   } catch (error) {
     if (input.signal?.aborted) throw error;
-    return { status: 'incomplete', summary: '符号还原未完成',
-      missing: [redactText(String(error instanceof Error ? error.message : error).slice(0, 300))],
+    const reason = String(error instanceof Error ? error.message : error);
+    return { status: 'incomplete', summary: '符号还原未完成', identityConflict: reason.startsWith('SYMBOL_IDENTITY:'),
+      missing: [redactText(reason.slice(0, 300))],
       identityBasis: 'unverified', frames: [], notes: [], inputs: files.identities };
   }
 }
@@ -360,6 +368,12 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
   const sourceContext = crashSourceContext(input.sourceContext, facts.frames.length, redact);
   const buildIdentity = verifyBuildIdentity(input.buildIdentity);
   const candidates = matchPatterns(facts), knowledgeHash = stableHash({ patterns: PATTERNS, corpus: knowledge?.identity });
+  const faultBuildIds = [...imported.text.matchAll(/^\s*(?:Application build ID|Build UUID)[ \t]*:[ \t]*([^\r\n]+)$/gim)]
+    .map(match => match[1].trim()).filter(Boolean);
+  const location = await locateFault({ projectRoot: input.projectRoot, facts, symbols, faultBuildIds,
+    declaredBuildId: buildIdentity.status === 'verified' ? buildIdentity.buildId : undefined, signal: input.signal });
+  const assurance = location.triggerSite?.basis === 'matched-map' ? 'trigger-located' : candidates.length ? 'classified' : 'unclassified';
+  const repairPlan = faultRepairPlan(facts, location, candidates[0]);
   const query = [facts.code ? `code:${facts.code}` : '', facts.errorName, facts.message, facts.signal, facts.signalCode,
     facts.fatalMessage, facts.detectorMessage, ...facts.frames.slice(0, 2).map(frame => frame.raw)].filter(Boolean).join(' ').slice(0, 2000);
   const problemReferences = knowledge?.issues(query, 4).map(issue => ({ ...issue,
@@ -367,7 +381,7 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
   const errorCodeChains = buildErrorCodeChains(problemReferences);
   const articleReferences = knowledge?.search(query, 3).map(hit => ({ ...hit, excerpt: hit.excerpt.slice(0, 3000) })) ?? [];
   const inputHash = stableHash({ contentHash: imported.contentHash, facts, knowledgeHash, diagnosisPolicy: DIAGNOSIS_POLICY,
-    model: input.modelTransport?.identity, buildIdentity, ...(sourceContext.length ? { sourceContext } : {}),
+    model: input.modelTransport?.identity, buildIdentity, location, ...(sourceContext.length ? { sourceContext } : {}),
     ...(input.userContext ? { userContext: input.userContext } : {}),
     ...(input.environment ? { environment: input.environment } : {}),
     ...(input.contextIdentity ? { contextIdentity: input.contextIdentity } : {}),
@@ -377,7 +391,7 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
     reproduction: { environment: '', build: '', session: '', triggerPath: '', expected: '', actual: '', evidence: '', next: '' },
     diagnosis: undefined,
     association: { status: associationMissing.length ? 'unavailable' : 'available', missing: associationMissing },
-    diagnosisScope: 'undetermined', problemReferences, articleReferences, sourceContext, buildIdentity,
+    diagnosisScope: 'undetermined', assurance, location, repairPlan, problemReferences, articleReferences, sourceContext, buildIdentity,
     errorCodeChains, ...(symbols ? { symbols } : {}), ...(freezeLink ? { freezeLink } : {}),
     ...(freezeSupplement ? { freezeSupplement } : {}),
     importIdentity: { contentHash: imported.contentHash } };
@@ -387,8 +401,9 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
     projectId: contentHash(path.resolve(input.projectRoot)), inputHash, scope: [redact(imported.name)],
     environment: { coreVersion: CORE_VERSION, knowledgeVersion: KNOWLEDGE_VERSION, knowledgeHash, diagnosisPolicy: DIAGNOSIS_POLICY,
       referenceKnowledgeHash: knowledge?.identity ?? null },
-    status: missing.length || symbols?.status === 'incomplete' ? 'incomplete' : 'completed', startedAt, finishedAt: '',
-    findings: [], missing: [...missing, ...(symbols?.status === 'incomplete' ? symbols.missing : [])], errors: [], evidence: [], data
+    status: missing.length || location.buildMatch === 'conflict' || symbols?.status === 'incomplete' ? 'incomplete' : 'completed', startedAt, finishedAt: '',
+    findings: [], missing: [...missing, ...(location.buildMatch === 'conflict' ? location.missing : []),
+      ...(symbols?.status === 'incomplete' ? symbols.missing : [])], errors: [], evidence: [], data
   };
   const evidence = (id: string, result: string) => run.evidence.push({ id, source: redact(imported.name),
     sourceVersion: 'imported', contentHash: imported.contentHash, inputHash, createdAt: startedAt,
@@ -433,8 +448,7 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
   if (data.top1) data.diagnosisScope = data.top1.pattern.classification === 'mechanism' ? 'direct-mechanism' : 'fault-classification';
   data.diagnosis = data.ai.output?.diagnosis;
   const environment = input.environment ?? {};
-  const trigger = facts.timeline.length ? facts.timeline.slice(-5).map(e => `${e.at} ${e.event}`).join(' → ') :
-    facts.frames[0]?.raw ?? '缺失';
+  const trigger = facts.timeline.length ? facts.timeline.slice(-5).map(e => `${e.at} ${e.event}`).join(' → ') : '缺失';
   data.reproduction = {
     environment: [environment.device, environment.os, environment.appVersion].filter(Boolean).join(' · ') ||
       '日志未提供设备/系统信息',
@@ -444,10 +458,9 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
     expected: `相同输入和调用路径应正常完成，不应出现 ${facts.errorName ?? facts.signal ?? '该故障'}`,
     actual: `${facts.family} · ${facts.errorName ?? facts.signal ?? '未知'} · ${facts.message ?? facts.signalCode ?? facts.fatalMessage ?? '无消息'}`,
     evidence: `${facts.frames.length} 帧 · ${facts.timeline.length} 条时间线 · ${run.evidence.length} 条证据`,
-    next: data.top1 ? `${data.top1.pattern.verify}；${data.top1.pattern.fix}` :
-      '补充完整堆栈、会话、时间线和构建标识后重新分析',
+    next: repairPlan.missing.at(-1) ?? '复跑原失败输入和正常边界条件',
     preconditions: `${facts.family} · ${facts.errorName ?? facts.signal ?? 'unknown'} · ${environment.device ?? 'device unknown'}`,
-    steps: facts.timeline.length ? facts.timeline.slice(-5).map(e => `${e.at} ${e.event}`) : facts.frames.slice(0, 5).map(f => f.raw),
+steps: facts.timeline.slice(-5).map(e => e.event),
     confidence: data.top1?.confidence ?? 0,
     missing: [...run.missing],
     captureSource: imported.issue ? 'issue-package' : input.importPath ? 'faultlog' : 'inline',
@@ -490,9 +503,16 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
       `附件校验通过（仅数据）：\n\n${data.issue.attachments.map(a => `- ${a.name} · ${a.bytes} bytes · ${a.sha256}`).join('\n')}` : '') +
     (facts.timeline.length ? `\n\n# 崩溃前时间线\n\n${facts.timeline.map(e => `- ${e.at} ${e.event}`).join('\n')}` : '') +
     `\n\n# 知识匹配\n\n首选来源：${data.top1Source === 'model' ? '模型选择（已校验证据）' : data.top1Source === 'rule' ? '确定性规则' : '无匹配'}\n\n` +
-    [...candidates].sort((a, b) => Number(b === data.top1) - Number(a === data.top1)).map((c, i) => `# ${i === 0 ? '首选建议' : '备选'} ${c.pattern.name}\n\n置信度：${c.confidence}（规则匹配置信度，未校准概率）\n\n` +
-      `原因：${c.pattern.cause}\n\n证据：${c.evidenceIds.join(', ')}\n\n建议：${c.pattern.fix}\n\n验证：${c.pattern.verify}\n\n来源：${c.pattern.source.name} · ${c.pattern.source.section}`).join('\n\n') +
-    `\n\n# 模型建议\n\n状态：${data.ai.status}\n\n诊断范围：${data.diagnosisScope}（完成不表示深层业务根因已证实）\n\n${data.ai.output?.explanation ?? data.ai.reason ?? ''}\n\n` +
+    [...candidates].sort((a, b) => Number(b === data.top1) - Number(a === data.top1)).map((c, i) => `# ${i === 0 ? '首选故障模式' : '备选模式'} ${c.pattern.name}\n\n规则证据：${c.evidenceCompleteness.matched}/${c.evidenceCompleteness.required}\n\n` +
+      `原因：${c.pattern.cause}\n\n证据：${c.evidenceIds.join(', ')}\n\n` +
+      (location.buildMatch === 'conflict' ? '' : `模式排查参考（非修复方案）：${c.pattern.fix}\n\n`) +
+      `参考验证：${c.pattern.verify}\n\n来源：${c.pattern.source.name} · ${c.pattern.source.section}`).join('\n\n') +
+    (location.sourceReference ? `\n\n故障线程源码参考（仅来自日志）：${formatSite(location.sourceReference)}` : '') +
+    (location.callerContext ? `\n\n调用上下文（更早应用帧待还原）：${formatSite(location.callerContext)}` : '') +
+    `\n\n# ${repairTitle(repairPlan)}\n\n复验：未执行\n\n` +
+    (location.triggerSite ? `待核对位置：${formatSite(location.triggerSite)}\n\n` : '') +
+    repairPlan.options.map(option => `- 条件：${option.when}\n  改法：${option.action}\n  复验：${option.verify}`).join('\n') +
+    `\n\n${repairPlan.missing.join('；')}\n\n# 模型复核草稿（未验证，不作为修复方案）\n\n状态：${data.ai.status}\n\n诊断范围：${data.diagnosisScope}（完成不表示深层业务根因已证实）\n\n${data.ai.output?.explanation ?? data.ai.reason ?? ''}\n\n` +
     (data.ai.output?.suggestions.map(s => `- ${s}`).join('\n') ?? '') +
     (data.diagnosis ? `\n\n责任领域：${data.diagnosis.responsibility}\n\n缺失证据：\n${data.diagnosis.missingEvidence.map(s => `- ${s}`).join('\n') || '- 无'}\n\n验证建议：\n${data.diagnosis.verification.map(s => `- ${s}`).join('\n') || '- 无'}` : '') +
     `\n\n# 问题资料（仅供参考，非当前故障事实）\n\n` +
@@ -532,12 +552,15 @@ function freezeComparisonText(supplement: FreezeSupplement): string {
   return `补证前：${view(supplement.before)} → 补证后：${view(supplement.after)}`;
 }
 
+function formatSite(site: CrashFrame): string {
+  return site.file && site.line ? `${site.file}:${site.line}${site.column == null ? '' : `:${site.column}`}` : site.raw;
+}
+function repairTitle(plan: FaultRepairPlan): string {
+  return plan.status === 'conditional' ? '修复方案（需核对条件）' : '暂不能给出修复方案';
+}
 function renderCrashHtml(data: CrashData, run: QualityRun): string {
-  const { facts, top1 } = data;
-  const frame = facts.frames.find(item => item.file && item.line != null);
-  const mapped = data.symbols?.frames.find(item => item.verified && item.original)?.original;
-  const location = mapped ?? frame;
-  const gaps = [...new Set([...run.missing, ...data.association.missing, ...(data.symbols?.missing ?? [])])];
+  const { facts, top1, location, repairPlan } = data;
+  const gaps = [...new Set([...run.missing, ...data.association.missing, ...repairPlan.missing, ...(data.symbols?.missing ?? [])])];
   const status = run.status === 'completed' ? '分析完成' : run.status === 'incomplete' ? '证据不完整' : run.status;
   const esc = escapeHtml;
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
@@ -553,11 +576,18 @@ function renderCrashHtml(data: CrashData, run: QualityRun): string {
     code,pre{font-family:ui-monospace,monospace}summary{cursor:pointer;font-weight:650}
     @media(prefers-color-scheme:dark){:root{--bg:#0d1117;--panel:#141a24;--text:#e6e9f0;--muted:#b2bdd0;--line:#303b4e;--note:#ffd180;--code:#10151e}}
     </style></head><body><main><header><h1>QualLens 故障报告</h1><p class="${run.status === 'completed' ? 'meta' : 'status'}">${esc(status)} · ${esc(facts.family)}</p>` +
-    `<p class="meta">完成分析不代表已证实业务根因。</p></header>` +
+    `<p class="meta">${data.assurance === 'trigger-located' ? '业务调用位置有符号证据' :
+      data.assurance === 'classified' ? '已识别故障模式' : '尚未识别故障模式'}；业务根因尚未复现确认。</p></header>` +
     `<section><h2>分析结论</h2><p>${esc(top1?.pattern.name ?? '暂无可确认的故障模式')}</p>` +
     `<p>${esc(facts.message ?? facts.signalCode ?? facts.fatalMessage ?? facts.errorName ?? facts.signal ?? facts.freeze?.event ?? '日志缺少错误消息')}</p>` +
-    `<p>首选源码位置：${location?.file ? `<code>${esc(`${location.file}:${location.line}${location.column == null ? '' : `:${location.column}`}`)}</code>` : '未取得可定位的故障帧'}` +
-    `${mapped ? '（按清单还原）' : frame ? '（日志帧，未证明业务根因）' : ''}</p></section>` +
+    `<p>报错帧：${location.observedFrame ? `<code>${esc(formatSite(location.observedFrame))}</code>` : '未取得故障栈'}</p>` +
+    (location.sourceReference ? `<p>故障线程源码参考（仅来自日志）：<code>${esc(formatSite(location.sourceReference))}</code></p>` : '') +
+    (location.callerContext ? `<p>调用上下文（更早应用帧待还原）：<code>${esc(formatSite(location.callerContext))}</code></p>` : '') +
+    `<p>业务调用线索：${location.triggerSite ? `<code>${esc(formatSite(location.triggerSite))}</code>` : '待补证'}</p></section>` +
+    `<section><h2>${repairTitle(repairPlan)}</h2><p>复验：未执行</p>` +
+    (repairPlan.options.length ? `<ol>${repairPlan.options.map(option => `<li><p>条件：${esc(option.when)}</p>` +
+      `<p>改法：${esc(option.action)}</p><p>复验：${esc(option.verify)}</p></li>`).join('')}</ol>` :
+      `<p>${esc(repairPlan.missing.at(-1) ?? '')}</p>`) + `</section>` +
     `<section><h2>证据缺口</h2>${gaps.length ? `<ul>${gaps.map(gap => `<li>${esc(gap)}</li>`).join('')}</ul>` : '<p>当前分析未列出缺口。</p>'}</section>` +
     (data.freezeSupplement ? `<section><h2>同期采样补证</h2><p>${esc(freezeSupplementMessage(data.freezeSupplement))}</p>` +
       `<p>${esc(freezeComparisonText(data.freezeSupplement))}</p></section>` : '') +

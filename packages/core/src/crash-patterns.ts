@@ -274,6 +274,12 @@ export const PATTERNS: FaultPattern[] = [
     negative: { family: 'freeze', message: 'THREAD_BLOCK_6S', frames: [{ raw: '#00 pc 0001 libsample.so' }], timeline: [] }
   }
 ];
+function specificity(pattern: FaultPattern): number {
+  const { detector, detectorMessage, fatalMessage, nativeHint, frame } = pattern.trigger;
+  return (detector && (detectorMessage || fatalMessage) ? 8 : 0) +
+    (fatalMessage && frame ? 4 : 0) + (nativeHint ? 2 : 0) + Object.keys(pattern.trigger).length;
+}
+
 export function matchPatterns(facts: CrashFacts) {
   return PATTERNS.filter(pattern => pattern.family === facts.family && facts.frames.length > 0 &&
     Object.entries(pattern.trigger).every(([key, value]) => {
@@ -296,5 +302,5 @@ export function matchPatterns(facts: CrashFacts) {
         evidenceCompleteness: { matched, required: pattern.required.length },
         evidenceIds: [...pattern.required.filter(key => key !== 'frames').map(key => `fact:${key}`),
           `fact:frame:${pattern.trigger.frame ? facts.frames.findIndex(frame => new RegExp(pattern.trigger.frame!, 'i').test(frame.raw)) : 0}`] };
-    });
+    }).sort((a, b) => specificity(b.pattern) - specificity(a.pattern));
 }

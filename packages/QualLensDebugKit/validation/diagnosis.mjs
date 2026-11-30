@@ -10,6 +10,7 @@ import { SourceReader } from '../../agent-runtime/src/tools/source.ts';
 import { runDiagnosis, DIAGNOSIS_POLICY, DIAGNOSIS_SCHEMA_VERSION } from '../../agent-runtime/src/diagnosis.ts';
 import { executeTask } from '../../core/src/tasks.ts';
 import { crash } from '../../core/src/crash.ts';
+import { contentHash } from '../../contracts/src/index.ts';
 import { parseArguments } from '../../cli/src/arguments.ts';
 import { captureCrash, crashListArguments, filterHilogWindow, hidumperFaultlogBody, parseBundlePids,
   parseFaultlogNames, parseFaultlogPid, parseHidumperFaultlogs } from '../../toolchain/src/index.ts';
@@ -37,6 +38,98 @@ test('crash HTML makes evidence gaps and the first stack location readable witho
   assert.match(html, /<details>[\s\S]*# 复现报告/);
   assert.doesNotMatch(html, /<script>/);
   assert.match(markdown, /^# QualLens Crash/);
+});
+
+test('fault report keeps the dependency frame as fact and points to the project caller as a lead', async () => {
+  const text = crashLog.replace('Cannot read property title of undefined', 'value is not callable')
+    .replace('Stacktrace:\n', 'Stacktrace:\n    at invoke (oh_modules/vendor/Wrapper.ts:10:2)\n');
+  const { data } = await crash({ projectRoot: project, text });
+  assert.equal(data.location?.observedFrame.file, 'oh_modules/vendor/Wrapper.ts');
+  assert.equal(data.location?.triggerSite.file, 'entry/src/main/ets/pages/Index.ets');
+  assert.equal(data.location?.triggerSite.frameIndex, 1);
+  assert.equal(data.location?.changeSite, undefined);
+  assert.equal(data.assurance, 'classified');
+  assert.equal(data.reproduction.triggerPath, '缺失');
+  assert.match(data.html, /业务调用线索[\s\S]*Index\.ets:12:4/);
+  assert.equal(data.repairPlan?.status, 'conditional');
+  assert.equal(data.repairPlan?.verification, 'not-run');
+  assert.equal(data.repairPlan.options.length, 2);
+  assert.match(data.repairPlan.options[0].when, /可选/);
+  assert.match(data.repairPlan.options[1].action, /注册|释放/);
+  assert.match(data.html, /修复方案（需核对条件）[\s\S]*回调/);
+});
+
+test('Native HTML shows a source reference from the fault thread without promoting it to a repair site', async () => {
+  const { data, evidence } = await crash({ projectRoot: project, text: [
+    'Reason:Signal:SIGABRT(SI_TKILL)@0x1234', 'Fault thread info:', '#00 pc 0001 libc.so(abort+20)',
+    '#01 at anonymous entry (entry/src/main/ets/DemoSession.ets:344:42)', 'Other thread info:',
+    '#00 at other (entry/src/main/ets/pages/Index.ets:12:4)'
+  ].join('\n') });
+  assert.equal(data.location.observedFrame.frameIndex, 0);
+  assert.equal(data.location.sourceReference?.file, 'entry/src/main/ets/DemoSession.ets');
+  assert.ok(evidence.some(e => e.id === data.location.sourceReference.evidenceId));
+  assert.equal(data.location.triggerSite, undefined);
+  assert.equal(data.location.changeSite, undefined);
+  assert.equal(data.repairPlan.status, 'needs-evidence');
+  const conclusion = data.html.split('<h2>分析结论</h2>')[1].split('</section>')[0];
+  assert.match(conclusion, /故障线程源码参考[\s\S]*DemoSession\.ets:344:42/);
+  assert.doesNotMatch(conclusion, /Index\.ets:12/);
+});
+
+test('an unresolved app frame keeps a later project frame as context, with no edit location', async () => {
+  const text = crashLog.replace('    at build', '    at read (entry|entry|0.2.1|src/main/ets/utils/FaultCases.ts:63:39)\n    at build');
+  const { data } = await crash({ projectRoot: project, text });
+  assert.equal(data.location.observedFrame.line, 63);
+  assert.equal(data.location.triggerSite, undefined);
+  assert.equal(data.location.callerContext?.file, 'entry/src/main/ets/pages/Index.ets');
+  assert.equal(data.repairPlan.status, 'conditional');
+  assert.equal(data.repairPlan.location, undefined);
+  assert.match(data.html.split('<h2>分析结论</h2>')[1].split('</section>')[0], /调用上下文[\s\S]*Index\.ets:12:4/);
+});
+
+test('a build mismatch blocks the repair card and preserves the raw frame', async () => {
+  const { data } = await crash({ projectRoot: project, text: `${crashLog}\nApplication build ID: old-build`,
+    buildIdentity: { schema: 'quallens.build-identity/1', buildId: 'new-build', module: 'entry', sourceHash: 'a'.repeat(64) } });
+  assert.equal(data.location?.buildMatch, 'conflict');
+  assert.equal(data.location?.observedFrame.frameIndex, 0);
+  assert.equal(data.location?.triggerSite, undefined);
+  assert.equal(data.repairPlan?.status, 'needs-evidence');
+  assert.deepEqual(data.repairPlan.options, []);
+});
+
+test('a SourceMap needs a matching fault-side build ID before becoming a call-site lead', async t => {
+  const projectRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-call-site-'));
+  t.after(() => fs.rm(projectRoot, { recursive: true, force: true }));
+  const file = 'entry/src/main/ets/pages/Index.ets';
+  await fs.mkdir(path.join(projectRoot, path.dirname(file)), { recursive: true });
+  for (const [name, text] of [[file, 'class Page {}'], ['entry/oh-package.json5', '{}'], ['entry/src/main/module.json5', '{}']])
+    await fs.writeFile(path.join(projectRoot, name), text);
+  const map = JSON.stringify({ version: 3, file: 'entry.js', sources: [file], names: [], mappings: 'AAAA' });
+  const log = crashLog.replace('entry/src/main/ets/pages/Index.ets:12:4', 'entry.js:1:1');
+  const build = { bundleName: 'com.example.fixture', versionName: '1.0', versionCode: 1,
+    module: 'entry', product: 'default', mode: 'debug', buildId: 'known-build' };
+  await fs.writeFile(path.join(projectRoot, 'source-map.json'), map);
+  for (const [suffix, expected] of [['', 'unverified'], ['\nApplication build ID: known-build', 'manifest-match'],
+    ['\nApplication build ID: different-build', 'conflict']]) {
+    const text = `${log}${suffix}`;
+    await fs.writeFile(path.join(projectRoot, 'identity.json'), JSON.stringify({ schema: 'quallens.symbols/1', fault: build, symbols: build,
+      logHash: contentHash(text), mapHash: contentHash(map) }));
+    const { data } = await crash({ projectRoot, text, symbols: { map: 'source-map.json', identity: 'identity.json' } });
+    assert.equal(data.location.buildMatch, expected);
+    assert.equal(data.location.triggerSite?.file, expected === 'manifest-match' ? file : undefined);
+    assert.equal(data.location.changeSite, undefined);
+  }
+});
+
+test('logs with no project source or only a generic abort do not recommend a code change', async () => {
+  const missing = await crash({ projectRoot: project,
+    text: crashLog.replace('pages/Index.ets', 'pages/Nonexistent.ets') });
+  assert.equal(missing.data.location?.triggerSite, undefined);
+  assert.equal(missing.data.repairPlan?.status, 'needs-evidence');
+  const { data } = await crash({ projectRoot: project, text: 'Reason:Signal:SIGABRT(SI_TKILL)@0x1234\nFault thread info:\n#00 pc 0001 libc.so(abort+20)' });
+  assert.equal(data.assurance, 'classified');
+  assert.equal(data.repairPlan?.status, 'needs-evidence');
+  assert.deepEqual(data.repairPlan.options, []);
 });
 
 test('explicit no-model policy never reads credentials or creates a transport', () => {
@@ -106,6 +199,8 @@ test('diagnosis reports explicit crash input with ai status not-configured', asy
   assert.equal(crash.summary.family, 'js');
   assert.equal(crash.summary.ai.status, 'not-configured');
   assert.ok(crash.summary.top1.id);
+  assert.equal(crash.summary.assurance, 'classified');
+  assert.equal(crash.summary.repairPlan?.status, 'conditional');
 });
 
 test('diagnosis truncates oversized output and marks the report incomplete', async () => {

@@ -3,6 +3,24 @@ import { fixDiffView, terminalText } from './fix-diff.js';
 import type { BaselineSummary, Finding } from '@quallens/contracts';
 import type { CliResult } from './io.js';
 import { findRun } from './report.js';
+import type { CrashData } from '@quallens/core';
+
+function faultGuidance(lines: string[], data?: Pick<CrashData, 'assurance' | 'location' | 'repairPlan'>) {
+  if (!data?.location || !data.repairPlan) return;
+  const { observedFrame, triggerSite, sourceReference, callerContext } = data.location;
+  const position = (site: NonNullable<CrashData['location']['sourceReference']>) =>
+    `${site.file}:${site.line}${site.column ? `:${site.column}` : ''}`;
+  lines.push(`结论等级：${data.assurance === 'trigger-located' ? '调用位置有符号证据' :
+    data.assurance === 'classified' ? '已识别故障模式' : '故障模式待确认'} · 业务根因待复现`);
+  if (observedFrame) lines.push(`报错帧：${observedFrame.raw}`);
+  if (sourceReference) lines.push(`故障线程源码参考（仅来自日志）：${position(sourceReference)}`);
+  if (callerContext) lines.push(`调用上下文（更早应用帧待还原）：${position(callerContext)}`);
+  lines.push(`业务调用线索：${triggerSite ? position(triggerSite) : '待补证'}`);
+  const plan = data.repairPlan;
+  lines.push(plan.status === 'conditional' ? '修复方案（需核对条件） · 未复验' : '暂不能给出修复方案');
+  for (const option of plan.options) lines.push(`  条件：${option.when}`, `  改法：${option.action}`, `  复验：${option.verify}`);
+  for (const gap of plan.missing) lines.push(`  待补：${gap}`);
+}
 
 const titles: Record<string, string> = {
   doctor: '环境检查', project: '工程上下文', check: '官方静态检查', 'check compat': 'API 兼容性定位', scan: '检查代码', 'fix preview': '修复预览', 'fix apply': '应用修复', 'fix revert': '撤销修复',
@@ -330,13 +348,17 @@ export function renderText(command: string, result: CliResult, version: string):
         lines.push('覆盖');
         for (const item of coverage) lines.push(`  ${item.label} · ${coverageLabel(item.status)}`);
       }
+      const summary = find(result.data, 'coverage');
+      const rows = Array.isArray(summary) ? summary : [];
+      faultGuidance(lines, rows.find(item => item?.id === 'crash')?.summary);
     }
     if (result.report.kind === 'crash') {
-      const candidates = data?.candidates as { pattern?: { name?: string }; confidence?: number }[] | undefined;
+      faultGuidance(lines, data as CrashData | undefined);
+      const candidates = data?.candidates as CrashData['candidates'] | undefined;
       if (candidates?.length) {
         lines.push('可能机制');
         for (const [index, candidate] of candidates.slice(0, 3).entries())
-          lines.push(`  ${index + 1}. ${candidate.pattern?.name ?? '未命名'} · ${Math.round((candidate.confidence ?? 0) * 100)}%`);
+          lines.push(`  ${index + 1}. ${candidate.pattern.name} · 规则证据 ${candidate.evidenceCompleteness.matched}/${candidate.evidenceCompleteness.required}`);
       }
       const reproduction = data?.reproduction as Record<string, string> | undefined;
       if (reproduction) {

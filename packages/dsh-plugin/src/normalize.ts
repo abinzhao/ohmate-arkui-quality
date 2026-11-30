@@ -448,6 +448,9 @@ export function normalizeDiagnose(envelope: CliEnvelope, options: { root: string
   const verification = isRecord(taskReport?.verification) && asString(taskReport.verification.status)
     ? taskReport.verification.status as VerificationStatus : 'not-run';
   const product = asString(report.product);
+  const crashCoverage = Array.isArray(report.coverage)
+    ? report.coverage.find(item => isRecord(item) && item.id === 'crash') : undefined;
+  const fault = isRecord(crashCoverage) && isRecord(crashCoverage.summary) ? crashCoverage.summary : undefined;
   return {
     schemaVersion: 'quallens.dsh-result/1.0', operation: 'diagnose', status, code: envelope.code,
     summary: truncate(redactText(summary), 2000),
@@ -462,6 +465,8 @@ export function normalizeDiagnose(envelope: CliEnvelope, options: { root: string
       modelPolicy: asString(report.modelPolicy) ?? null,
       truncation: boundedJson(truncation),
       coverage: coverage.map(item => ({ id: item.id, status: item.status, missing: item.missing ?? 0 })),
+      ...(fault ? { fault: { assurance: asString(fault.assurance) ?? null,
+        location: boundedJson(fault.location), repairPlan: boundedJson(fault.repairPlan) } } : {}),
     },
     verification, truncated,
     nextActions: gaps.length ? ['补齐 gaps 后重试，或改用单项工具查看详情'] :
@@ -1226,6 +1231,28 @@ export function renderResult(result: DshResult): string {
     if (result.operation === 'diagnose') {
       lines.push(`检查：${result.counts.checked ?? 0}/${result.counts.checks ?? 0} · 不完整 ${result.counts.incomplete ?? 0} · 跳过 ${result.counts.skipped ?? 0} · 缺口 ${result.counts.missing ?? 0}`);
       lines.push(`发现：${result.counts.findings ?? 0}（high ${result.counts.high ?? 0} / medium ${result.counts.medium ?? 0} / low ${result.counts.low ?? 0}）`);
+      const fault = result.details.fault;
+      if (isRecord(fault) && isRecord(fault.repairPlan)) {
+        const location = isRecord(fault.location) ? fault.location : {};
+        const formatSite = (value: unknown) => {
+          const site = isRecord(value) ? value : {};
+          const file = asString(site.file), line = asNumber(site.line), column = asNumber(site.column);
+          return file && line ? `${file}:${line}${column ? `:${column}` : ''}` : undefined;
+        };
+        const sourceReference = formatSite(location.sourceReference), callerContext = formatSite(location.callerContext);
+        lines.push(`结论：${fault.assurance === 'trigger-located' ? '调用位置有符号证据' :
+          fault.assurance === 'classified' ? '已识别故障模式' : '故障模式待确认'} · 根因待复现`);
+        if (sourceReference) lines.push(`故障线程源码参考（仅来自日志）：${sourceReference}`);
+        if (callerContext) lines.push(`调用上下文（更早应用帧待还原）：${callerContext}`);
+        lines.push(`业务调用线索：${formatSite(location.triggerSite) ?? '待补证'}`);
+        lines.push(fault.repairPlan.status === 'conditional' ? '修复方案（需核对条件，未复验）：' : '暂不能给出修复方案。');
+        if (Array.isArray(fault.repairPlan.options)) for (const option of fault.repairPlan.options) {
+          if (isRecord(option)) lines.push(`- 条件：${asString(option.when) ?? '待确认'}；改法：${asString(option.action) ?? '待确认'}；复验：${asString(option.verify) ?? '待确认'}`);
+        }
+        if (Array.isArray(fault.repairPlan.missing)) for (const gap of fault.repairPlan.missing) {
+          if (typeof gap === 'string') lines.push(`- 待补：${gap}`);
+        }
+      }
     } else if (result.operation === 'check') {
       // Official checks report one total and carry a capped sample, so the line
       // names both numbers and says what the severity split covers.

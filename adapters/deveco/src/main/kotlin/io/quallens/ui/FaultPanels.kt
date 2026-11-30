@@ -192,7 +192,7 @@ class FaultFormPanel @JvmOverloads constructor(private val chooseFile: () -> Uni
 class FaultResultPanel(private val openHar: () -> Unit, private val source: () -> Unit,
                        private val export: () -> Unit, private val supplement: () -> Unit,
                        private val back: () -> Unit, private val fullReport: () -> Unit = {},
-                       private val retry: () -> Unit = {}, private val openFrame: (Int) -> Unit = {},
+                       private val retry: () -> Unit = {}, private val associate: () -> Unit = {},
                        private val openPosition: (String, Int, Int) -> Unit = { _, _, _ -> },
                        private val symbolize: () -> Unit = {}, private val modelSettings: () -> Unit = {},
                        private val deviceLogs: () -> Unit = {}, private val openTool: (String) -> Unit = {},
@@ -237,18 +237,14 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
             ?: candidates.firstOrNull()?.getAsJsonObject("pattern")
         val reproduction = data?.getAsJsonObject("reproduction")
         val association = data?.getAsJsonObject("association")
-        val title = WorkbenchKit.text("最可能的原因", "Most likely causes")
+        val title = WorkbenchKit.text("故障分析结果", "Fault analysis results")
         val errorName = facts?.get("errorName")?.asString.orEmpty()
         val message = facts?.get("message")?.asString.orEmpty()
         val signal = facts?.get("signal")?.asString.orEmpty()
         val confidence = top?.let { candidateConfidence(candidates, it) } ?: 0
         val frames = facts?.getAsJsonArray("frames")?.mapNotNull { it as? JsonObject }.orEmpty()
-        val appFrame = frames.indexOfFirst { frame ->
-            val file = frame.get("file")?.asString
-            frame.has("line") && (file?.endsWith(".ets") == true || file?.endsWith(".ts") == true)
-        }
-        val locatedFrame = if (appFrame >= 0) appFrame else frames.indexOfFirst { it.has("file") && it.has("line") }
-        val topFrameIndex = if (locatedFrame >= 0) locatedFrame else 0
+        val location = data?.getAsJsonObject("location")
+        val repair = data?.getAsJsonObject("repairPlan")
         val sourceContext = data?.getAsJsonArray("sourceContext")?.mapNotNull { it as? JsonObject }.orEmpty()
         val symbols = data?.getAsJsonObject("symbols")
         val chains = data?.getAsJsonArray("errorCodeChains")?.mapNotNull { it as? JsonObject }.orEmpty()
@@ -257,7 +253,8 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
         val fields = eightFields(reproduction)
         val complete = fields.count { it.second.isNotBlank() && it.second !in setOf("缺失", "未提供构建标识", "日志未提供设备/系统信息") }
         val missing = (run.getAsJsonArray("missing")?.map { it.asString }.orEmpty() +
-            association?.getAsJsonArray("missing")?.map { it.asString }.orEmpty()).distinct()
+            association?.getAsJsonArray("missing")?.map { it.asString }.orEmpty() +
+            repair?.getAsJsonArray("missing")?.map { it.asString }.orEmpty()).distinct()
         val head = WorkbenchKit.vertical().apply {
             add(WorkbenchKit.breadcrumb(WorkbenchKit.text("分析故障", "Analyze a fault"),
                 WorkbenchKit.shortId(run.get("runId")?.asString)))
@@ -265,8 +262,8 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
             add(WorkbenchKit.title(title))
             add(WorkbenchKit.gap(3))
             add(WorkbenchKit.description(WorkbenchKit.text(
-                "按可能性排序。确认原因还需要在设备上复现。",
-                "Ranked by likelihood. Confirming the cause still requires reproducing it on a device.")))
+                "故障模式、业务调用位置和已复现根因分别判断。",
+                "Fault patterns, business call sites and reproduced root causes are assessed separately.")))
             add(WorkbenchKit.gap(10))
             add(WorkbenchKit.runStrip(listOf(
                 WorkbenchKit.RunCell(WorkbenchKit.text("分析状态", "Status"), "check-circle",
@@ -279,8 +276,13 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
                     if (complete == 8) WorkbenchKit.text("环境、构建、时间齐全", "Environment, build and time available")
                     else WorkbenchKit.text("$complete / 8 项可用", "$complete / 8 available"),
                     if (complete == 8) null else WorkbenchStyles.warning),
-                WorkbenchKit.RunCell(WorkbenchKit.text("最可能原因", "Top cause"), "target",
-                    topEvidenceLabel(data, confidence),
+                WorkbenchKit.RunCell(WorkbenchKit.text("结论等级", "Diagnosis level"), "target",
+                    when (data?.get("assurance")?.asString) {
+                        "trigger-located" -> WorkbenchKit.text("调用位置有符号证据", "Call site has symbol evidence")
+                        "classified" -> WorkbenchKit.text("已识别故障模式", "Fault pattern identified")
+                        "unclassified" -> WorkbenchKit.text("故障模式待确认", "Fault pattern unconfirmed")
+                        else -> topEvidenceLabel(data, confidence)
+                    },
                     top?.get("name")?.asString?.let(WorkbenchText::localize).orEmpty(),
                     if (confidence > 0) WorkbenchStyles.warning else null),
                 WorkbenchKit.RunCell(WorkbenchKit.text("复现验证", "Reproduction"), "refresh",
@@ -308,12 +310,15 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
                 candidates.forEachIndexed { index, item -> add(candidateCard(index, item)) }
             }
         }
-        val business = ai?.getAsJsonObject("output")?.get("explanation")?.asString?.takeIf { it.isNotBlank() }
-            ?: WorkbenchKit.text("业务根因待确认。上面的规则候选仅用于指导排查。",
-                "Business root cause is unconfirmed. Use the rule candidates to guide investigation.")
+        val business = WorkbenchKit.text("业务根因待复现确认。模型复核草稿见完整报告。",
+            "Reproduce to confirm the business root cause. See the full report for any model draft.")
         val body = WorkbenchKit.vertical().apply {
             add(head)
-            add(locationCard(frames, topFrameIndex, sourceContext, symbols))
+            add(locationCard(frames, location, sourceContext, symbols))
+            if (repair != null) {
+                add(WorkbenchKit.gap(9))
+                add(repairCard(repair))
+            }
             add(WorkbenchKit.gap(9))
             if (warning.isNotBlank()) add(WorkbenchKit.note("alert", warning, WorkbenchStyles.warning, "quallens.fault-import"))
             add(error)
@@ -400,29 +405,48 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
         fill(body)
     }
 
-    /** 崩溃位置卡：优先使用已核对的符号位置，其次日志帧；没有位置时给出还原或关联入口。 */
-    private fun locationCard(frames: List<JsonObject>, index: Int, contexts: List<JsonObject>, symbols: JsonObject?): JComponent {
-        val symbolized = symbols?.getAsJsonArray("frames")?.mapNotNull { it as? JsonObject }
-            ?.firstOrNull { it.getAsJsonObject("original") != null }
-        val original = symbolized?.getAsJsonObject("original")
+    private fun repairCard(repair: JsonObject): JComponent {
+        val options = repair.getAsJsonArray("options")?.mapNotNull { it as? JsonObject }.orEmpty()
+        val title = if (options.isEmpty()) WorkbenchKit.text("暂不能给出修复方案", "Repair requires evidence")
+            else WorkbenchKit.text("修复方案（需核对条件）", "Repair options (check conditions)")
+        return WorkbenchKit.noteView("target", WorkbenchKit.vertical().apply {
+            add(WorkbenchKit.label(title, 11f, true))
+            add(WorkbenchKit.description(WorkbenchKit.text("复验未执行", "Verification not run")))
+            options.forEach { option ->
+                add(WorkbenchKit.gap(6))
+                for ((key, label) in listOf("when" to WorkbenchKit.text("条件", "Condition"),
+                    "action" to WorkbenchKit.text("改法", "Change"), "verify" to WorkbenchKit.text("复验", "Verify"))) {
+                    option.get(key)?.asString?.let { add(WorkbenchKit.description("$label · $it")) }
+                }
+            }
+            if (options.isEmpty()) repair.getAsJsonArray("missing")?.lastOrNull()?.asString?.let {
+                add(WorkbenchKit.description(it))
+            }
+        }, WorkbenchStyles.accent, "quallens.fault-repair")
+    }
+
+    private fun locationCard(frames: List<JsonObject>, location: JsonObject?, contexts: List<JsonObject>, symbols: JsonObject?): JComponent {
+        val original = location?.getAsJsonObject("triggerSite")
+        val index = original?.get("frameIndex")?.asInt ?: 0
         val body = WorkbenchKit.vertical().apply {
-            add(WorkbenchKit.label(WorkbenchKit.text("崩溃位置", "Crash location"), 9f, true, WorkbenchStyles.tertiary))
+            add(WorkbenchKit.label(WorkbenchKit.text("报错帧", "Observed frame"), 9f, true, WorkbenchStyles.tertiary))
             add(WorkbenchKit.gap(4))
             if (original != null) {
+                frames.firstOrNull()?.get("raw")?.asString?.let { add(code(it.take(400))) }
+                add(WorkbenchKit.gap(6))
+                add(WorkbenchKit.label(WorkbenchKit.text("业务调用线索", "Business call site"), 9f, true, WorkbenchStyles.tertiary))
                 val file = original.get("file")?.asString
                 val line = original.get("line")?.asInt
                 val column = original.get("column")?.asInt
-                val verified = symbolized?.get("verified")?.asBoolean == true
+                val verified = original.get("basis")?.asString == "matched-map"
                 if (file != null && line != null) add(code("$file:$line" + (column?.let { ":$it" } ?: "")))
                 else add(WorkbenchKit.label(WorkbenchKit.text("还原结果缺少文件或行号", "Symbolized result lacks file or line"),
                     9f, false, WorkbenchStyles.warning))
                 add(WorkbenchKit.gap(4))
-                add(WorkbenchKit.label(symbolized?.get("raw")?.asString.orEmpty().take(220), 9f, false, WorkbenchStyles.muted))
-                add(WorkbenchKit.gap(4))
                 add(WorkbenchKit.label(if (verified) WorkbenchKit.text(
                     "已按构建清单核对；源码位置不等于业务根因", "Verified against the build manifest; the position is not the root cause")
-                else WorkbenchKit.text("映射未与构建清单核对；位置仅供参考",
-                    "Mapping was not verified against the build manifest; treat the position as a hint"),
+                else WorkbenchKit.text("当前工程中存在该路径；故障构建待核对",
+                    "Path exists in this project; fault build is unverified"),
                     9f, false, if (verified) WorkbenchStyles.success else WorkbenchStyles.warning))
                 add(WorkbenchKit.gap(6))
                 if (file != null && line != null) add(WorkbenchKit.smallGhost(WorkbenchKit.text("打开代码", "Open code"),
@@ -449,8 +473,12 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
                     add(WorkbenchKit.gap(4))
                     add(WorkbenchKit.label(raw.take(220), 9f, false, WorkbenchStyles.muted))
                     add(WorkbenchKit.gap(6))
-                    add(WorkbenchKit.smallGhost(WorkbenchKit.text("打开代码", "Open code"), "file-code",
-                        "quallens.fault-open-frame") { openFrame(index) })
+                    add(WorkbenchKit.description(WorkbenchKit.text(
+                        "未确认业务调用位置；此处仅记录原始日志帧。", "No business call site confirmed; this is the raw log frame.")))
+                    add(WorkbenchKit.smallGhost(WorkbenchKit.text("关联源码", "Link source"), "git-branch",
+                        "quallens.fault-associate-frame", associate))
+                    add(WorkbenchKit.smallGhost(WorkbenchKit.text("还原崩溃位置", "Symbolize crash location"), "target",
+                        "quallens.fault-symbolize", symbolize))
                 } else {
                     add(WorkbenchKit.label(raw.take(220).ifBlank { WorkbenchKit.text("栈行缺失", "Frame missing") },
                         9f, false, WorkbenchStyles.muted))
@@ -464,9 +492,21 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
                         WorkbenchKit.smallGhost(WorkbenchKit.text("还原崩溃位置", "Symbolize crash location"), "target",
                             "quallens.fault-symbolize", symbolize),
                         WorkbenchKit.smallGhost(WorkbenchKit.text("关联源码", "Link source"), "git-branch",
-                            "quallens.fault-associate-frame", source)))
+                            "quallens.fault-associate-frame", associate)))
                 }
             }
+        }
+        for ((key, label) in listOf(
+            "sourceReference" to WorkbenchKit.text("故障线程源码参考（仅来自日志）", "Fault-thread source reference (from log only)"),
+            "callerContext" to WorkbenchKit.text("调用上下文（更早应用帧待还原）", "Caller context (earlier app frame unresolved)")
+        )) {
+            val site = location?.getAsJsonObject(key) ?: continue
+            val file = site.get("file")?.asString ?: continue
+            val line = site.get("line")?.asInt ?: continue
+            val column = site.get("column")?.asInt
+            body.add(WorkbenchKit.gap(6))
+            body.add(WorkbenchKit.label(label, 9f, true, WorkbenchStyles.tertiary))
+            body.add(code("$file:$line" + (column?.let { ":$it" } ?: "")))
         }
         contexts.firstOrNull { it.get("frameIndex")?.asInt == index }?.let { context ->
             val excerpt = context.get("excerpt")?.asString.orEmpty()

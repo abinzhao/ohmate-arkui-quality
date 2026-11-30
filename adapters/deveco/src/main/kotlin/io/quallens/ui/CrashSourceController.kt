@@ -40,15 +40,6 @@ class CrashSourceController(private val project: Project, private val service: Q
         val frame = select(run, true)?.second ?: return
         navigate(task, run, frame.get("file").asString, frame.get("line").asInt, frame.get("column")?.asInt ?: 1)
     }
-    /** 报告已给出应用帧时直接跳转；仍走同一套身份与路径校验。 */
-    fun openAt(task: QualityTask, run: JsonObject, index: Int) {
-        verify(task, run)
-        val frames = run.getAsJsonObject("data").getAsJsonObject("facts").getAsJsonArray("frames")
-        require(index in 0 until frames.size()) { "帧序号超出范围" }
-        val frame = frames[index].asJsonObject
-        require(frame.has("file") && frame.has("line")) { "该帧没有源码位置；请先关联源码或还原 SourceMap" }
-        navigate(task, run, frame.get("file").asString, frame.get("line").asInt, frame.get("column")?.asInt ?: 1)
-    }
     /** 符号还原给出源码位置后直接跳转；路径与符号链接校验与日志帧一致。 */
     fun openPosition(task: QualityTask, run: JsonObject, file: String, line: Int, column: Int) {
         verify(task, run)
