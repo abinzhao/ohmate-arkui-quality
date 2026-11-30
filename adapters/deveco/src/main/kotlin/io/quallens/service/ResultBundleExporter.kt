@@ -124,7 +124,13 @@ object ResultBundleExporter {
                 for ((name, key) in listOf("poster-manifest.json" to "manifest", "poster.md" to "markdown",
                     "poster.html" to "html", "poster-spec.json" to "json")) {
                     checkCancelled(); if (!wanted(name)) continue
-                    write(directory, name, requiredText(data, key), written); step(name)
+                    val artifact = if (name == "poster.html") data.getAsJsonArray("artifacts")
+                        ?.mapNotNull { it as? JsonObject }
+                        ?.firstOrNull { it.get("name")?.asString == name && it.get("role")?.asString == "html" }
+                    else null
+                    if (artifact != null) copyArtifact(projectRoot, artifact, directory.resolve(name), written)
+                    else write(directory, name, requiredText(data, key), written)
+                    step(name)
                 }
                 data.getAsJsonArray("artifacts")?.forEach { raw ->
                     checkCancelled()

@@ -45,6 +45,11 @@ test('device posters emit one series per device and page with exact store sizes'
     const svg = await artifactText(root, phone.artifact);
     assert.ok(svg.includes('第 1 / 3') && svg.includes('1080 × 1920'));
     assert.ok(!svg.includes('NaN') && !svg.includes('undefined'));
+    const portraitHtml = await artifactText(root, phone.htmlArtifact);
+    const overview = await artifactText(root, data.artifacts.find(item => item.name === 'poster.html'));
+    assert.ok(portraitHtml.includes(svg), 'single poster HTML must include the generated artwork');
+    assert.ok(overview.includes(svg), 'overview must render when copied apart from sibling images');
+    assert.ok(!/<img\b[^>]*\bsrc=["']appgallery-/.test(overview));
     assert.ok(data.manifest.includes('quallens.poster-manifest/2.0'));
     assert.ok(data.artifacts.some(artifact => artifact.name === 'upload-checklist.md'));
     assert.ok(data.checklist.includes('| phone | 1080×1920 | 3 / 3 |'));
@@ -150,10 +155,10 @@ test('asset inputs reject path escape and unsupported image formats', async () =
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
-test('large screenshots stay on disk and the bridge-facing result remains bounded', async () => {
+test('large screenshots stay on disk and the overview reports when it reaches the inline budget', async () => {
   const root = await project();
   try {
-    const large = Buffer.alloc(2 * 1024 * 1024);
+    const large = Buffer.alloc(3 * 1024 * 1024);
     png.copy(large, 0);
     for (const name of ['one.png', 'two.png', 'three.png']) await fs.writeFile(path.join(root, name), large);
     const run = await core.assets({ projectRoot: root, shots: ['one.png', 'two.png', 'three.png'],
@@ -165,6 +170,14 @@ test('large screenshots stay on disk and the bridge-facing result remains bounde
     assert.equal(new Set(run.data.artifacts.map(item => item.id)).size, run.data.artifacts.length);
     const svg = await artifactText(root, run.data.variants[0].artifact);
     assert.ok(svg.includes('data:image/png;base64,'), 'standalone SVG retains its embedded screenshot');
+    const overview = await artifactText(root, run.data.artifacts.find(item => item.name === 'poster.html'));
+    assert.ok(overview.includes('<svg '), 'HTML artwork stays in the managed file, not the bridge payload');
+    assert.ok(Buffer.byteLength(overview) <= 32 * 1024 * 1024);
+    assert.match(overview, /总览达到内嵌上限/);
+    for (const variant of run.data.variants) {
+      const standalone = await artifactText(root, variant.htmlArtifact);
+      assert.ok(standalone.includes('<svg '), 'each poster remains portable when aggregated previews exceed the limit');
+    }
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 

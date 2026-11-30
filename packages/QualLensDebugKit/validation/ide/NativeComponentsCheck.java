@@ -365,6 +365,18 @@ public class NativeComponentsCheck {
                 var posterData = new com.google.gson.JsonObject();
                 posterData.addProperty("manifest", "{}"); posterData.addProperty("markdown", "# Poster");
                 posterData.addProperty("html", "<html></html>"); posterData.addProperty("json", "{}");
+                var overviewBytes = ("<html><body>" + new String(svgBytes, java.nio.charset.StandardCharsets.UTF_8) + "</body></html>")
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                writeBytes(artifactDirectory.resolve("poster.html"), overviewBytes);
+                var overviewArtifact = htmlArtifact.deepCopy();
+                overviewArtifact.remove("variantId");
+                overviewArtifact.addProperty("id", "artifact-overview");
+                overviewArtifact.addProperty("name", "poster.html");
+                overviewArtifact.addProperty("path", ".quallens/artifacts/assets/assets-bundle-1/poster.html");
+                overviewArtifact.addProperty("contentHash", io.quallens.bridge.Protocol.INSTANCE.hash(overviewBytes));
+                overviewArtifact.addProperty("bytes", overviewBytes.length);
+                var posterArtifacts = new com.google.gson.JsonArray();
+                posterArtifacts.add(overviewArtifact); posterData.add("artifacts", posterArtifacts);
                 var posterVariant = new com.google.gson.JsonObject();
                 posterVariant.addProperty("id", "1x1-light"); posterVariant.addProperty("fileName", "promo-1x1-light.svg");
                 posterVariant.addProperty("width", 8); posterVariant.addProperty("height", 8); posterVariant.addProperty("theme", "light");
@@ -377,6 +389,10 @@ public class NativeComponentsCheck {
                 check(posterFiles.containsAll(java.util.List.of("poster-manifest.json", "poster.md", "poster.html", "poster-spec.json",
                     "promo-1x1-light.svg", "promo-1x1-light.html", "promo-1x1-light.png")), "asset bundle advertises all derived files");
                 var posterBundle = ResultBundleExporter.INSTANCE.export(posterRun, bundleRoot, ResultBundleKind.ASSETS, bundleRoot);
+                try {
+                    check(java.util.Arrays.equals(java.nio.file.Files.readAllBytes(posterBundle.getDirectory().resolve("poster.html")),
+                        overviewBytes), "overview export copies managed artwork instead of the lightweight result summary");
+                } catch (java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
                 check(java.nio.file.Files.isRegularFile(posterBundle.getDirectory().resolve("promo-1x1-light.svg")) &&
                     java.nio.file.Files.isRegularFile(posterBundle.getDirectory().resolve("promo-1x1-light.html")),
                     "asset bundle writes variant SVG and standalone HTML");

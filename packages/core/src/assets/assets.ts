@@ -72,22 +72,35 @@ function copyLength(value: string, cjkLimit: number, latinLimit: number): boolea
   return value.split(/\s+/).filter(Boolean).length <= latinLimit;
 }
 
-function posterHtml(spec: PosterSpec, variants: PosterVariant[]): string {
+// Leave room for the HTML wrapper under the managed artifact's 32 MiB limit.
+const MAX_HTML_ARTWORK_BYTES = 31 * 1024 * 1024;
+
+function posterHtml(spec: PosterSpec, variants: PosterVariant[], artwork?: ReadonlyMap<string, { svg: string }>): string {
   const groups = DEVICES.filter(device => variants.some(variant => variant.device === device));
+  let remaining = MAX_HTML_ARTWORK_BYTES;
+  const cards = (device: PosterDevice) => variants.filter(variant => variant.device === device).map(variant => {
+    const svg = artwork?.get(variant.id)?.svg;
+    const bytes = svg ? Buffer.byteLength(svg) : 0;
+    const inline = svg && bytes <= remaining;
+    if (inline) remaining -= bytes;
+    const note = !artwork ? '请打开素材包中的 HTML、SVG 或 PNG 查看海报。'
+      : variants.length === 1 ? '预览超过内嵌上限，请单独打开 SVG 或 PNG。'
+        : '总览达到内嵌上限，请打开同名独立 HTML、SVG 或 PNG。';
+    return `<article class="card"><div class="meta"><span>${escapeHtml(variant.fileName)}</span>` +
+      `<span>${variant.width} × ${variant.height} · ${variant.theme}</span></div>` +
+      (inline ? svg : `<p class="omitted">${note}</p>`) + '</article>';
+  }).join('');
   return `<!doctype html><html lang="${spec.locale}"><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(spec.title)} · QualLens 宣传海报</title>` +
     `<style>body{margin:0;background:#eef2fb;color:#182033;font-family:${escapeHtml(spec.brand.fontFamily)},system-ui,-apple-system,'HarmonyOS Sans',sans-serif}` +
     `main{max-width:1400px;margin:auto;padding:28px}h1{font-size:26px;margin:0 0 6px}p{color:#667085;margin:0 0 20px}` +
-    `h2{font-size:18px;margin:28px 0 12px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}` +
+    `h2{font-size:18px;margin:28px 0 12px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:18px}` +
     `.card{background:#fff;border:1px solid #dce4f3;border-radius:16px;padding:12px;box-shadow:0 12px 30px rgba(31,48,91,.08)}` +
     `.meta{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#667085;margin-bottom:8px}` +
-    `.preview{width:100%;height:auto;border-radius:10px;background:#f7f9ff}</style></head><body><main>` +
+    `.card>svg{display:block;width:100%;height:auto;border-radius:10px;background:#f7f9ff}</style></head><body><main>` +
     `<h1>${escapeHtml(spec.title)}</h1><p>${escapeHtml(spec.subtitle)} · ${variants.length} 张 · ${spec.shots.length} 页</p>` +
     groups.map(device => `<h2>${device} · ${variants.filter(variant => variant.device === device).length} 张</h2><div class="grid">` +
-      variants.filter(variant => variant.device === device).map(variant => `<article class="card">` +
-        `<div class="meta"><span>${escapeHtml(variant.fileName)}</span><span>${variant.width} × ${variant.height} · ${variant.theme}</span></div>` +
-        `<img class="preview" src="${escapeHtml(variant.fileName)}" alt="${escapeHtml(variant.fileName)}"></article>`).join('') +
-      `</div>`).join('') + `</main></body></html>`;
+      cards(device) + `</div>`).join('') + `</main></body></html>`;
 }
 
 function markdown(spec: PosterSpec, variants: PosterVariant[], validation: PosterValidation, findings: Finding[]): string {
@@ -308,9 +321,6 @@ export async function assets(input: PosterInput): Promise<QualityRun> {
       fileName: `appgallery-${device}-${page}-${colorTheme}.svg` });
     boxes.set(id, { ...rendered });
   }
-  const htmlById = new Map<string, string>();
-  for (const variant of variants) htmlById.set(variant.id, posterHtml(spec, [variant]));
-  const html = posterHtml(spec, variants);
   const findings: Finding[] = [];
   const validation = validate(spec, variants, boxes, findings, run);
   if (truncated) validation.missing.push(`截图超过 ${MAX_PAGES} 页，已按前 ${MAX_PAGES} 页生成`);
@@ -337,9 +347,9 @@ export async function assets(input: PosterInput): Promise<QualityRun> {
     ...variants.flatMap(variant => [
       { name: variant.fileName, role: 'svg' as const, contentType: 'image/svg+xml', content: boxes.get(variant.id)!.svg, variantId: variant.id },
       { name: variant.fileName.replace(/\.svg$/, '.html'), role: 'html' as const, contentType: 'text/html',
-        content: htmlById.get(variant.id)!, variantId: variant.id }
+        content: posterHtml(spec, [variant], boxes), variantId: variant.id }
     ]),
-    { name: 'poster.html', role: 'html' as const, contentType: 'text/html', content: html }
+    { name: 'poster.html', role: 'html' as const, contentType: 'text/html', content: posterHtml(spec, variants, boxes) }
   ];
   const written = input.persistArtifacts === false ? { root: '', artifacts: [] as ManagedArtifact[] } :
     await writeManagedArtifacts(root, 'assets', run.runId, artifactInputs, input.signal);
@@ -368,7 +378,7 @@ export async function assets(input: PosterInput): Promise<QualityRun> {
   const artifacts = [...written.artifacts, ...base.artifacts];
   const data: AssetsData = { schemaVersion: 'quallens.assets/2.0',
     summary: `设备宣传海报 · ${variants.length} 张 · ${pages} 页 · ${devices.length} 种设备`,
-    spec: portableSpec(spec), variants, artifactsRoot: written.root, artifacts, validation, findings, html,
+    spec: portableSpec(spec), variants, artifactsRoot: written.root, artifacts, validation, findings, html: posterHtml(spec, variants),
     markdown: markdown(spec, variants, validation, findings), json, manifest,
     checklist: checklist(spec, variants, validation) };
   run.data = data;
