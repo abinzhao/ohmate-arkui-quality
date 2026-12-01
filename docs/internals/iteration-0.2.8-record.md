@@ -12,6 +12,7 @@
 - 已推送提交 `8b98001` 到 AtomGit `master`，创建 `v0.2.8` Release 并上传四件套；回下载四个附件核对 SHA-256 与发行回执一致。正式材料已同步为 0.2.8：作品介绍 PPTX/PDF 24 页、作品说明 Markdown/PDF 11 页、材料 ZIP 与核对记录；0.2.7 文件移入 `存档/`。
 - 发行 CLI TGZ 离线安装后返回 `0.2.8`，规则目录 158 条/60 个机制；用该包重放两份真实 API20 故障日志，均得到 `conditional` 方案和 `attached` 设备回执，退出 `0`。
 - API26 专用模拟器仍安装旧 `0.2.3`；当前 0.2.8 HAP 覆盖安装再次返回 `9568332 install sign info inconsistent`，未卸载旧应用、未生成签名，模拟器已恢复 `stopped`。API26 同签名覆盖安装仍缺候选 HAP。
+- 另启干净的 `QualLensApi26Compact`（API26、未安装应用）尝试运行当前 HAP，安装返回 `9568288 insufficient disk memory`；该实例 `/data` 仅 1.8G、剩余 413M，日志目录无删除权限。未改动系统应用，模拟器已恢复 `stopped`。这是模拟器存储限制，不是签名或产品回归结论。
 
 ## 2026-12-01 · API20 不可调用值与 BusinessError 设备复测
 
