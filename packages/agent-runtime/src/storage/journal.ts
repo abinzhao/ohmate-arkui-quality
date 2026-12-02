@@ -7,7 +7,7 @@ import { AgentControl } from '../session/control.js';
 import { atomicText, isMissing, managedDirectory, readBounded, storageId } from './files.js';
 import { ResourceLocks, type ResourceLease } from './locks.js';
 
-type EventType = 'turn-start' | 'capabilities' | 'intent' | 'result' | 'input' | 'compaction' | 'checkpoint' | 'turn-end';
+type EventType = 'turn-start' | 'capabilities' | 'intent' | 'pipeline' | 'result' | 'step' | 'answer' | 'input' | 'compaction' | 'checkpoint' | 'turn-end';
 interface JournalRecord {
   schemaVersion: 1; sequence: number; identity: InputIdentity; type: EventType;
   createdAt: string; previousHash: string; payload: Record<string, unknown>; hash: string;
@@ -19,7 +19,29 @@ export interface Recovery {
 }
 const LIMIT = 8 * 1024 * 1024, RECORD_LIMIT = 1024 * 1024;
 const DURABLE_THREADS = 100, EPHEMERAL_THREADS = 500;
-const types: EventType[] = ['turn-start', 'capabilities', 'intent', 'result', 'input', 'compaction', 'checkpoint', 'turn-end'];
+const types: EventType[] = ['turn-start', 'capabilities', 'intent', 'pipeline', 'result', 'step', 'answer', 'input', 'compaction', 'checkpoint', 'turn-end'];
+/** Messages derived from the append-only log; raw prompt/answer text is never added here. */
+export interface DerivedSessionMessage {
+  role: 'user' | 'assistant' | 'tool';
+  content: string;
+  callId?: string;
+  status?: string;
+}
+export function deriveSessionMessages(records: JournalRecord[]): DerivedSessionMessage[] {
+  const messages: DerivedSessionMessage[] = [];
+  for (const record of records) {
+    const payload = record.payload;
+    if (record.type === 'turn-start' && typeof payload.prompt === 'string' && payload.prompt.trim())
+      messages.push({ role: 'user', content: String(payload.promptHash ?? payload.prompt).slice(0, 500) });
+    if (record.type === 'result' && typeof payload.callId === 'string')
+      messages.push({ role: 'tool', content: String(payload.contentHash ?? payload.status ?? ''), callId: payload.callId,
+        status: typeof payload.status === 'string' ? payload.status : undefined });
+    if (record.type === 'answer' && typeof payload.textHash === 'string')
+      messages.push({ role: 'assistant', content: payload.textHash,
+        status: typeof payload.status === 'string' ? payload.status : undefined });
+  }
+  return messages;
+}
 /** 每次 CLI 调用或 IDE 工具请求都会产生临时线程；它们不应占用会话线程额度。 */
 const ephemeralThread = (id: string) =>
   id.startsWith('external-') || id.startsWith('ide-tool-') || id.startsWith('ide-turn-');

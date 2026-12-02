@@ -2,7 +2,6 @@ package io.quallens.ui
 
 import com.intellij.ui.JBColor
 import com.intellij.util.ui.JBUI
-import com.intellij.util.ui.UIUtil
 import java.awt.*
 import javax.swing.*
 
@@ -28,10 +27,7 @@ object WorkbenchStyles {
     val warning = WorkbenchTokens.warning
     val success = WorkbenchTokens.success
     val info = WorkbenchTokens.info
-    fun font(size: Float = 13f, bold: Boolean = false): Font {
-        val base = UIUtil.getLabelFont()
-        return base.deriveFont(if (bold) Font.BOLD else Font.PLAIN, maxOf(JBUI.scale(10f), base.size2D + JBUI.scale(size - 13f)))
-    }
+    fun font(size: Float = WorkbenchTypography.body, bold: Boolean = false): Font = WorkbenchTypography.font(size, bold)
     fun label(text: String, size: Int = 0, bold: Boolean = false) = object : JLabel(text) {
         override fun updateUI() {
             super.updateUI()
@@ -57,7 +53,7 @@ object WorkbenchStyles {
         override fun getMinimumSize() = Dimension(0, preferredSize.height)
     }.apply {
         isOpaque = false; alignmentX = 0f; border = JBUI.Borders.empty(4, 0, 14, 0)
-        add(QualityText(title, 19f, true).apply { foreground = WorkbenchStyles.text; name = "quallens.page-title" }, BorderLayout.NORTH)
+        add(QualityText(title, WorkbenchTypography.display, true).apply { foreground = WorkbenchStyles.text; name = "quallens.page-title" }, BorderLayout.NORTH)
         add(QualityText(intro, 12f), BorderLayout.CENTER)
     }
     /** 低强调文字按钮，对应低强调文字按钮。 */
@@ -232,7 +228,8 @@ internal class WorkbenchButton(text: String) : JButton(text) {
         val ghost = getClientProperty("quallens.ghost") == true
         val link = getClientProperty("quallens.link") == true
         val outline = getClientProperty("quallens.outline") == true
-        val radius = JBUI.scale(if (getClientProperty("quallens.round") == true) 26 else if (link || outline) 8 else 12)
+        val radius = if (getClientProperty("quallens.round") == true) WorkbenchMetrics.radiusPill else
+            if (link || outline) WorkbenchMetrics.radiusControl else WorkbenchMetrics.radiusCard
         // 按钮：默认浅底无描边；primary 蓝底；ghost 仅悬停时出现底色。
         val fill = when {
             primary -> if (model.isRollover || model.isPressed) WorkbenchStyles.primaryHover else WorkbenchStyles.primaryFill
@@ -264,8 +261,7 @@ private fun buttonContentSize(button: AbstractButton): Dimension {
         padding.left + padding.right, maxOf(metrics.height, icon?.iconHeight ?: 0) + padding.top + padding.bottom)
 }
 
-open class WorkbenchSurface(radius: Int = 12, private val outlined: Boolean = true) : JPanel() {
-    private val arc = radius
+open class WorkbenchSurface(radius: Int = 12, private val outlined: Boolean = true) : JPanel() {    private val arc = radius
     init { isOpaque = false; border = JBUI.Borders.empty(12); background = WorkbenchStyles.surface }
     override fun paintComponent(g: Graphics) {
         val graphics = g.create() as Graphics2D

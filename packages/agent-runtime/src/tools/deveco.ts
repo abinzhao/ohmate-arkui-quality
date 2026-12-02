@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { CORE_VERSION, type ToolDescriptor } from '@quallens/contracts';
 import { isTestPath, qualityExcludeMatch, qualityExcludeSummary, readQualityExclude, type QualityExcludeMatch } from '@quallens/core';
-import { devecoArkts, devecoCompat, devecoLint, diagnosticsToFindings,
+import { COMPAT_RECORD_LIMIT, devecoArkts, devecoCompat, devecoCompatVersions, devecoLint, diagnosticsToFindings, toolchainCapabilities,
   type DevecoCheckResult, type ToolchainResolver, type ToolchainSnapshot } from '@quallens/toolchain';
 import type { RegisteredTool } from './toolchain.js';
 
@@ -20,8 +20,8 @@ function targetPath(root: string, value: unknown): string | undefined {
 
 export async function prepareDevecoCheckTool(root: string, resolver: ToolchainResolver, snapshot: ToolchainSnapshot,
   revision: number, verify: () => Promise<void>, signal: AbortSignal): Promise<RegisteredTool> {
-  const lint = await resolver.capability(snapshot, 'check.lint', signal);
-  const arkts = await resolver.capability(snapshot, 'check.arkts', signal);
+  const lint = await toolchainCapabilities.probe(resolver, snapshot, 'check.lint', signal);
+  const arkts = await toolchainCapabilities.probe(resolver, snapshot, 'check.arkts', signal);
   if (!lint.available && !arkts.available) throw Error('DEVECO_CHECK_UNAVAILABLE');
   const descriptor: ToolDescriptor = {
     id: 'quality.devecoCheck', version: CORE_VERSION,
@@ -85,9 +85,36 @@ export async function prepareDevecoCheckTool(root: string, resolver: ToolchainRe
   } };
 }
 
+export async function prepareDevecoCompatVersionsTool(root: string, resolver: ToolchainResolver, snapshot: ToolchainSnapshot,
+  revision: number, verify: () => Promise<void>, signal: AbortSignal): Promise<RegisteredTool> {
+  const capability = await toolchainCapabilities.probe(resolver, snapshot, 'check.compat.versions', signal);
+  if (!capability.available) throw Error('DEVECO_COMPAT_VERSIONS_UNAVAILABLE');
+  const descriptor: ToolDescriptor = {
+    id: 'quality.devecoCompatVersions', version: CORE_VERSION,
+    description: '列出官方 DevEco CLI 可用于 API 兼容性检查的 source/target SDK 版本；版本字符串含括号，传给 compat 时需原样引用',
+    inputSchema: { type: 'object', additionalProperties: false, properties: {} },
+    outputSchema: {}, effect: 'read', requiredCapabilities: ['check.compat.versions'],
+    timeoutMs: 60000, outputLimit: 128 * 1024, resourceLocks: ['toolchain']
+  };
+  return { descriptor, binding: { projectRoot: await fs.realpath(root), targets: [await fs.realpath(root)],
+    executableHash: snapshot.identity, configRevision: revision, verify },
+  handler: async (_args, runSignal) => {
+    await verify();
+    const result = await devecoCompatVersions(resolver, snapshot, root, runSignal);
+    const status = statusOf({ result: result.result, diagnostics: [] });
+    return { data: { versions: result.versions, count: result.versions.length, exitCode: result.result.exitCode,
+      status, toolchainIdentity: snapshot.identity },
+      status, exitCode: result.result.exitCode, truncated: result.result.truncated,
+      missing: [
+        ...(status !== 'completed' ? ['官方兼容版本列表未完整返回；不要据此判断可用版本'] : []),
+        ...(status === 'completed' && !result.versions.length ? ['官方兼容版本列表为空；请升级 DevEco CLI 后重试'] : [])
+      ] };
+  } };
+}
+
 export async function prepareDevecoCompatTool(root: string, resolver: ToolchainResolver, snapshot: ToolchainSnapshot,
   revision: number, verify: () => Promise<void>, signal: AbortSignal): Promise<RegisteredTool> {
-  const capability = await resolver.capability(snapshot, 'check.compat', signal);
+  const capability = await toolchainCapabilities.probe(resolver, snapshot, 'check.compat', signal);
   if (!capability.available) throw Error('DEVECO_COMPAT_UNAVAILABLE');
   const descriptor: ToolDescriptor = {
     id: 'quality.devecoCompat', version: CORE_VERSION,
@@ -106,9 +133,14 @@ export async function prepareDevecoCompatTool(root: string, resolver: ToolchainR
       /[\u0000-\u001f]/.test(sourceVersion + targetVersion)) throw Error('DEVECO_COMPAT_VERSION');
     const result = await devecoCompat(resolver, snapshot, root, sourceVersion, targetVersion, runSignal);
     const findings = await diagnosticsToFindings(root, result.diagnostics, snapshot.tools.cli?.version ?? 'unknown');
+    const recordLimit = result.diagnostics.length >= COMPAT_RECORD_LIMIT;
     return { data: { diagnostics: result.diagnostics, findings, exitCode: result.result.exitCode,
-      status: statusOf(result), truncated: result.result.truncated, toolchainIdentity: snapshot.identity },
-      status: statusOf(result), exitCode: result.result.exitCode, truncated: result.result.truncated,
-      missing: result.result.status !== 'completed' ? ['API 兼容性检查未完整完成；保留已返回的记录'] : [] };
+      status: statusOf(result), truncated: result.result.truncated || recordLimit, recordLimit,
+      toolchainIdentity: snapshot.identity },
+      status: statusOf(result), exitCode: result.result.exitCode, truncated: result.result.truncated || recordLimit,
+      missing: [
+        ...(result.result.status !== 'completed' ? ['API 兼容性检查未完整完成；保留已返回的记录'] : []),
+        ...(recordLimit ? [`兼容性记录超过 ${COMPAT_RECORD_LIMIT} 条，工具结果只保留前 ${COMPAT_RECORD_LIMIT} 条；请用官方 check compat 查看完整报告`] : [])
+      ] };
   } };
 }

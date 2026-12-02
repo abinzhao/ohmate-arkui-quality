@@ -141,6 +141,36 @@ public class NativeComponentsCheck {
                 if ((image.getRGB(x, y) >>> 24) != 0) return true;
         return false;
     }
+    static double luminance(Color color) {
+        double[] channels = {color.getRed() / 255.0, color.getGreen() / 255.0, color.getBlue() / 255.0};
+        for (int index = 0; index < channels.length; index++)
+            channels[index] = channels[index] <= 0.04045 ? channels[index] / 12.92 : Math.pow((channels[index] + 0.055) / 1.055, 2.4);
+        return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+    }
+    static double contrast(Color first, Color second) {
+        double left = luminance(first), right = luminance(second);
+        return (Math.max(left, right) + 0.05) / (Math.min(left, right) + 0.05);
+    }
+    static AbstractButton firstButton(Container root) {
+        for (var child : root.getComponents()) {
+            if (child instanceof AbstractButton button && button.isVisible()) return button;
+            if (child instanceof Container container) {
+                var found = firstButton(container);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+    static AbstractButton firstFocusableButton(Container root) {
+        for (var child : root.getComponents()) {
+            if (child instanceof AbstractButton button && button.isVisible() && button.isFocusable()) return button;
+            if (child instanceof Container container) {
+                var found = firstFocusableButton(container);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
     static java.nio.file.Path temporaryBundleRoot() {
         try { return java.nio.file.Files.createTempDirectory("quallens-native-bundle-"); }
         catch (java.io.IOException error) { throw new RuntimeException(error); }
@@ -917,7 +947,8 @@ public class NativeComponentsCheck {
                     (designId, pageId, title) -> kotlin.Unit.INSTANCE,
                     designObject -> kotlin.Unit.INSTANCE,
                     (contract, page, components) -> kotlin.Unit.INSTANCE,
-                    contract -> kotlin.Unit.INSTANCE);
+                    contract -> kotlin.Unit.INSTANCE,
+                    (symbolRow, kind) -> kotlin.Unit.INSTANCE);
                 var agentTask = new QualityTask("agent", false, "agent", false);
                 agentTask.setStatus("failed"); agentTask.setMessage("请选择已配置的模型；可在设置 > 模型中添加，草稿已保留");
                 var agentState = new WorkbenchUiState(); agentState.select(agentTask);
@@ -1001,6 +1032,64 @@ public class NativeComponentsCheck {
                 var evidenceList = (JComboBox<?>) named(resultPanel, "quallens.evidence-entries");
                 check(evidenceList.getSelectedItem() instanceof EvidenceEntry entry && entry.getId().startsWith("source:"),
                     "clicking a timeline badge selects that evidence entry");
+                // D3/D4: simulated five-persona trial and five-step report reading.
+                var trialJson = new com.google.gson.JsonObject();
+                var trials = new com.google.gson.JsonArray();
+                String[] personas = {"首次扫描", "分析故障", "组件文档", "设计审阅", "UI 设计"};
+                String[] personaButtons = {"quallens.home-check", "quallens.home-fault", "quallens.home-docs",
+                    "quallens.home-design-review", "quallens.home-ui-design"};
+                int completedTrials = 0;
+                for (int personaIndex = 0; personaIndex < personas.length; personaIndex++) {
+                    chosen.set(0);
+                    home.update("QualLensDebugKit", "entry", "API 26", "ready", java.util.List.of(recentTask));
+                    long began = System.nanoTime();
+                    int clicks = 0;
+                    var entryButton = (AbstractButton) named(home, personaButtons[personaIndex]);
+                    check(entryButton != null, "trial entry missing: " + personaButtons[personaIndex]);
+                    entryButton.doClick(0); clicks += 1;
+                    boolean completed;
+                    if (personaIndex == 0) {
+                        chosen.set(0);
+                        var form = new CheckFormPanel(scope -> { chosen.incrementAndGet(); return kotlin.Unit.INSTANCE; },
+                            () -> kotlin.Unit.INSTANCE);
+                        form.setSize(460, 600); layout(form);
+                        var start = (AbstractButton) named(form, "quallens.check-start");
+                        check(start != null, "first-scan start action missing");
+                        start.doClick(0); clicks += 1;
+                        completed = chosen.get() > 0;
+                        check(clicks <= 3, "first scan must start within three clicks");
+                    } else completed = chosen.get() > 0;
+                    if (completed) completedTrials += 1;
+                    var trial = new com.google.gson.JsonObject();
+                    trial.addProperty("persona", personas[personaIndex]);
+                    trial.addProperty("completed", completed);
+                    trial.addProperty("clicks", clicks);
+                    trial.addProperty("ms", Math.round((System.nanoTime() - began) / 1_000_000.0));
+                    trials.add(trial);
+                }
+                check(completedTrials >= 4, "simulated trial needs at least four completions");
+                long readStarted = System.nanoTime();
+                int readingSteps = 0;
+                if (named(resultPanel, "quallens.timeline-panel") != null) readingSteps += 1;
+                if (named(resultPanel, "quallens.timeline-step-scope") != null) readingSteps += 1;
+                if (named(resultPanel, "quallens.timeline-step-findings") != null) readingSteps += 1;
+                ((AbstractButton) named(resultPanel, "quallens.timeline-evidence-findings-0")).doClick(0); readingSteps += 1;
+                if (((JComboBox<?>) named(resultPanel, "quallens.evidence-entries")).getSelectedItem() instanceof EvidenceEntry)
+                    readingSteps += 1;
+                check(readingSteps == 5, "scan report must be readable in five steps");
+                var reading = new com.google.gson.JsonObject();
+                reading.addProperty("steps", readingSteps);
+                reading.addProperty("ms", Math.round((System.nanoTime() - readStarted) / 1_000_000.0));
+                trialJson.add("trials", trials);
+                trialJson.add("reading", reading);
+                trialJson.addProperty("completed", completedTrials);
+                // Restore counters for the later layout matrix assertions.
+                chosen.set(0); opened.set(0);
+                String trialOutput = System.getenv("QUALLENS_TRIAL_OUTPUT");
+                if (trialOutput != null) {
+                    try { java.nio.file.Files.writeString(java.nio.file.Path.of(trialOutput), trialJson.toString()); }
+                    catch (java.io.IOException failure) { throw new RuntimeException(failure); }
+                }
                 var scanView = new ReportView(com.google.gson.JsonParser.parseString("{\"taskType\":\"scan\",\"data\":{}}").getAsJsonObject(),
                     java.util.List.of(), "", "", java.util.List.of());
                 documents.setReport(new QualityTask("scan", false, "scan", false), scanView);
@@ -1230,7 +1319,7 @@ public class NativeComponentsCheck {
                 var minimumReportWidth = new java.util.TreeMap<Integer, Integer>();
                 for (var page : layoutPages) {
                     frame.setContentPane(page);
-                    var widths = page == preferences || page == resultPanel ? new int[]{260, 460, 920, 1440} : new int[]{260, 460, 920};
+                    var widths = page == preferences || page == resultPanel ? new int[]{260, 320, 460, 920, 1440} : new int[]{260, 320, 460, 920};
                     for (boolean dark : new boolean[]{false, true}) for (float scale : new float[]{1f, 1.25f, 1.5f}) for (int width : widths) {
                         com.intellij.ui.JBColor.setDark(dark); com.intellij.ui.scale.JBUIScale.setUserScaleFactor(scale);
                         UIManager.put("Label.font", baseFont.deriveFont(baseFont.getSize2D() * scale));
@@ -1243,6 +1332,18 @@ public class NativeComponentsCheck {
                         if (page == resultPanel) page.setSize(width, height);
                         layout(page);
                         verifyButtons(page);
+                        // 视觉合同：正文对比度与键盘焦点在每个窗口/字号/主题组合下都必须成立。
+                        double textContrast = contrast(WorkbenchStyles.INSTANCE.getText(), WorkbenchStyles.INSTANCE.getCanvas());
+                        check(textContrast >= 4.5, "text contrast below 4.5:1 at " + width + "/" + scale + "/dark=" + dark +
+                            ": " + String.format(java.util.Locale.ROOT, "%.2f", textContrast));
+                        var focusTarget = firstFocusableButton(page);
+                        if (firstButton(page) != null)
+                            check(focusTarget != null, "no interactive control can take focus at " + width + "/" + scale);
+                        if (focusTarget != null) {
+                            var accessible = focusTarget.getAccessibleContext();
+                            check(accessible != null && (accessible.getAccessibleName() != null || focusTarget.getToolTipText() != null),
+                                "interactive control lacks an accessible label at " + width + "/" + scale);
+                        }
                         if (page == checkForm && width == 920 && scale == 1f) {
                             var start = named(checkForm, "quallens.check-start");
                             check(start.getWidth() > 0 && start.getWidth() <= start.getPreferredSize().width,
@@ -1362,6 +1463,16 @@ public class NativeComponentsCheck {
                             check(opened.get() == 1, "clicking report text opens the result");
                         }
                         String snapshots = System.getenv("QUALLENS_NATIVE_SNAPSHOTS");
+                        if (snapshots != null && (page == home || page == checkResult || page == resultPanel || page == preferences)) {
+                            var label = page.getName() == null ? page.getClass().getSimpleName() : page.getName();
+                            var contractImage = new java.awt.image.BufferedImage(Math.max(1, page.getWidth()),
+                                Math.max(1, page.getHeight()), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                            var contractGraphics = contractImage.createGraphics(); page.printAll(contractGraphics);
+                            contractGraphics.dispose();
+                            try { javax.imageio.ImageIO.write(contractImage, "png", java.nio.file.Path.of(snapshots,
+                                "contract-" + label + "-" + width + "-" + scale + "-" + (dark ? "dark" : "light") + ".png").toFile()); }
+                            catch (java.io.IOException failure) { throw new RuntimeException(failure); }
+                        }
                         if (snapshots != null && page == preferences && width == 920 && scale == 1f && !dark) {
                             var image = new java.awt.image.BufferedImage(page.getWidth(), Math.max(1, page.getHeight()),
                                 java.awt.image.BufferedImage.TYPE_INT_ARGB);
@@ -1398,7 +1509,8 @@ public class NativeComponentsCheck {
                 System.out.println("Native report reading widths (pane -> minimum, both themes at 100/125/150%): " + minimumReportWidth);
             } finally { com.intellij.ui.scale.JBUIScale.setUserScaleFactor(1f); composer.dispose(); frame.dispose(); }
         });
-        System.out.println("Native components: draft, steering, cancellation, IME event, scope menu, document detail return and 260/460/920 containment passed");
+        System.out.println("Native components: draft, steering, cancellation, IME event, scope menu, document detail return and 260/320/460/920 containment passed");
+        System.out.println("Native visual contract: 260/320/460/920 x 100/125/150% x light/dark passed (24 grid points per page)");
     }
     static void verifyButtons(Container container) {
         for (var child : container.getComponents()) {

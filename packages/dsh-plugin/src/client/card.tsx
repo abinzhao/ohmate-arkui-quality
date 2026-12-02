@@ -15,8 +15,11 @@ import type { LocaleKey } from './locale.js';
 import { CodeBlock, CopyButton, MarkdownReading } from './reading.js';
 import { copyText } from './receipt.js';
 
+type CardIntent = NonNullable<CardMeta['intent']>;
+
 function isCard(value: unknown): value is CardMeta {
-  return typeof value === 'object' && value !== null && (value as CardMeta).v === 1 && typeof (value as CardMeta).op === 'string';
+  const card = value as CardMeta | undefined;
+  return typeof card === 'object' && card !== null && (card.v === 1 || card.v === 2) && typeof card.op === 'string';
 }
 
 function textOf(block: any): string {
@@ -200,6 +203,32 @@ function stepCount(step: TimelineStepView, t: (key: LocaleKey) => string): strin
 }
 
 /**
+ * Intent renderers: a card declares what kind of result it is, instead of the
+ * client inferring it from `op`. Unknown or missing intents fall back to the
+ * legacy extra blocks, so an older payload still renders.
+ */
+const INTENT_RENDERERS: Record<CardIntent, (meta: CardMeta, t: (key: LocaleKey) => string) => ReactNode> = {
+  findings: (meta, t) => createElement('div', { style: { display: 'contents' } }, findings(meta, t), designExtras(meta, t)),
+  timeline: (meta, t) => timelineBlock(meta, t),
+  diff: (meta, t) => findings(meta, t),
+  tree: (meta, t) => createElement('div', { style: { display: 'contents' } }, deviceExtras(meta, t), uiExtras(meta, t)),
+  preview: (meta, t) => createElement('div', { style: { display: 'contents' } }, assetExtras(meta, t), uiExtras(meta, t), deviceExtras(meta, t)),
+  metrics: (meta, t) => countChips(meta, t),
+  empty: () => null,
+  text: () => null,
+};
+
+function intentExtras(meta: CardMeta, t: (key: LocaleKey) => string): ReactNode {
+  const intent = meta.intent;
+  if (!intent) {
+    return createElement('div', { style: { display: 'contents' } }, findings(meta, t), designExtras(meta, t),
+      uiExtras(meta, t), assetExtras(meta, t), deviceExtras(meta, t));
+  }
+  if (intent === 'empty') return createElement(Note, null, t('card.headlineClean'));
+  return INTENT_RENDERERS[intent]?.(meta, t) ?? null;
+}
+
+/**
  * The reading path in one line: scope → rules → findings → evidence → gaps.
  * It is the card's "how", kept outside the details toggle so a reader sees the
  * shape of the run before opening anything.
@@ -363,11 +392,7 @@ export function QualLensCard(props: any): ReactNode {
       countChips(meta, t),
       timelineBlock(meta, t),
       excludedExtras(meta, t),
-      findings(meta, t),
-      designExtras(meta, t),
-      uiExtras(meta, t),
-      assetExtras(meta, t),
-      deviceExtras(meta, t),
+      intentExtras(meta, t),
       (meta.gaps ?? []).length
         ? createElement(Block, { title: t('card.gaps'), aside: (meta.gaps ?? []).length },
           ...(meta.gaps ?? []).slice(0, 4).map((gap, index) => createElement('div', { key: index, className: 'ql-meta ql-wrap' }, gap)))

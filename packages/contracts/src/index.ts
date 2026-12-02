@@ -11,7 +11,7 @@ export * from './verify.js';
 export * from './fault-stack.js';
 
 export const SCHEMA_VERSION = '1.1';
-export const CORE_VERSION = '0.2.8';
+export const CORE_VERSION = '0.3.0';
 export type RunStatus = 'queued' | 'running' | 'completed' | 'incomplete' | 'failed' | 'cancelled';
 export type TaskType = 'scan' | 'context' | 'docs' | 'crash' | 'integration' | 'build' | 'agent' | 'deep' | 'governance' | 'appgallery' | 'design-review' | 'assets';
 export interface TextSnapshot { file: string; text: string; revision: string; contentHash: string }
@@ -33,6 +33,8 @@ export interface Finding {
   status: 'open'; fixPlan?: FixPlan; compliance?: FindingCompliance;
   /** 规则来源；用于把 skill 依据保留到报告和 SARIF，不参与运行时加载。 */
   ruleSource?: { skill: string; path: string; section: string; hash?: string };
+  /** 发现来源：本地扫描、官方 DevEco CLI，或两者在同一位置同一规则合并。 */
+  provenance?: 'local' | 'official' | 'both';
 }
 export interface Evidence {
   id: string; source: string; sourceVersion: string; inputHash: string;

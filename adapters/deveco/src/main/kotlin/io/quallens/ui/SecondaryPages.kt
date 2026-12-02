@@ -39,7 +39,7 @@ class HistoryPanel(private val openTask: (QualityTask) -> Unit, refresh: () -> U
         add(trendText)
     }
     private val listScroll = JBScrollPane(list).apply {
-        name = "quallens.history-list-scroll"; border = JBUI.Borders.empty()
+        name = "quallens.history-list-scroll"; border = WorkbenchMetrics.inset()
         viewport.background = WorkbenchStyles.canvas
         horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
     }
@@ -165,9 +165,9 @@ class HistoryPanel(private val openTask: (QualityTask) -> Unit, refresh: () -> U
         revalidate(); repaint()
     }
 
-    private fun historyRow(task: QualityTask, selected: Boolean) = object : JPanel(BorderLayout(JBUI.scale(8), 0)) {
+    private fun historyRow(task: QualityTask, selected: Boolean) = object : JPanel(BorderLayout(WorkbenchMetrics.px(8), 0)) {
         init {
-            isOpaque = false; border = JBUI.Borders.empty(8, 7)
+            isOpaque = false; border = WorkbenchMetrics.inset(8, 7)
             add(WorkbenchKit.iconTile(
                 when (task.type) {
                     "scan", "governance" -> "scan"
@@ -189,7 +189,7 @@ class HistoryPanel(private val openTask: (QualityTask) -> Unit, refresh: () -> U
             copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
             if (selected) {
                 copy.color = WorkbenchStyles.selection
-                copy.fillRoundRect(0, 2, width, height - 4, JBUI.scale(14), JBUI.scale(14))
+                copy.fillRoundRect(0, 2, width, height - 4, WorkbenchMetrics.px(14), WorkbenchMetrics.px(14))
             }
             copy.color = WorkbenchStyles.line
             copy.fillRect(0, height - 1, width, 1)
@@ -224,19 +224,19 @@ class RuntimePanel @JvmOverloads constructor(private val openHar: () -> Unit, pr
     private var deviceLoading = false
 
     init {
-        val card = object : JPanel(BorderLayout(JBUI.scale(8), 0)) {
+        val card = object : JPanel(BorderLayout(WorkbenchMetrics.px(8), 0)) {
             override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
             override fun paintComponent(g: Graphics) {
                 val copy = g.create() as Graphics2D
                 copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
                 copy.color = WorkbenchStyles.surface
-                copy.fillRoundRect(0, 0, width, height, JBUI.scale(16), JBUI.scale(16))
+                copy.fillRoundRect(0, 0, width, height, WorkbenchMetrics.px(16), WorkbenchMetrics.px(16))
                 copy.color = WorkbenchStyles.line
-                copy.drawRoundRect(0, 0, width - 1, height - 1, JBUI.scale(16), JBUI.scale(16))
+                copy.drawRoundRect(0, 0, width - 1, height - 1, WorkbenchMetrics.px(16), WorkbenchMetrics.px(16))
                 copy.dispose(); super.paintComponent(g)
             }
         }.apply {
-            isOpaque = false; border = JBUI.Borders.empty(9)
+            isOpaque = false; border = WorkbenchMetrics.inset(9)
             add(WorkbenchKit.iconTile("smartphone", WorkbenchStyles.muted, WorkbenchStyles.card, 30, 16), BorderLayout.WEST)
             add(WorkbenchKit.vertical().apply { add(device); add(WorkbenchKit.gap(1)); add(deviceDetail) }, BorderLayout.CENTER)
             add(WorkbenchKit.smallGhost(WorkbenchKit.text("刷新设备", "Refresh"), "refresh",
@@ -330,17 +330,17 @@ class RuntimePanel @JvmOverloads constructor(private val openHar: () -> Unit, pr
         session.revalidate(); session.repaint()
     }
 
-    private fun settingRow(dot: Color, key: String, value: String) = object : JPanel(BorderLayout(JBUI.scale(6), 0)) {
+    private fun settingRow(dot: Color, key: String, value: String) = object : JPanel(BorderLayout(WorkbenchMetrics.px(6), 0)) {
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
         override fun paintComponent(g: Graphics) {
             val copy = g.create() as Graphics2D
             copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-            copy.color = dot; copy.fillOval(JBUI.scale(2), height / 2 - JBUI.scale(3), JBUI.scale(6), JBUI.scale(6))
+            copy.color = dot; copy.fillOval(WorkbenchMetrics.px(2), height / 2 - WorkbenchMetrics.px(3), WorkbenchMetrics.px(6), WorkbenchMetrics.px(6))
             copy.color = WorkbenchStyles.line; copy.fillRect(0, height - 1, width, 1)
             copy.dispose(); super.paintComponent(g)
         }
     }.apply {
-        isOpaque = false; border = JBUI.Borders.empty(6, 13, 6, 0)
+        isOpaque = false; border = WorkbenchMetrics.inset(6, 13, 6, 0)
         add(JLabel(key).apply { font = WorkbenchStyles.font(9.5f); foreground = WorkbenchStyles.muted }, BorderLayout.WEST)
         add(JLabel(value).apply {
             font = WorkbenchStyles.font(9f); foreground = WorkbenchStyles.tertiary

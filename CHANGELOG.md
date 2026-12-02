@@ -1,5 +1,15 @@
 # 变更记录
 
+## 0.3.0
+
+- 官方能力：新增 `serve mcp` 符号导航（定义/引用/调用链/工作区符号）、官方 lint/arkts 合并去重、`check compat versions` 与 `scan --compat-target` API 兼容维度。
+- 设计审阅：新增 7 条几何规则与关系覆盖矩阵；几何规则带置信度和角色例外表，支持基线抑制；UI 设计预览采用嵌套圆角、发丝线、elevation、`light-dark()`、可见焦点和减弱动效。
+- Agent 运行时：能力注册表与工具守卫、大结果 spill、token 感知压缩、技能目录注入、追加式事件回放、审批审计；DSH 卡片意图 v2，审批卡与 CLI 批准窗口共享截止时间。
+- 工作台：新增 `WorkbenchMetrics` / `WorkbenchTypography` token 层，八个页面不再直接调用 `JBUI.scale`；视觉合同扩展到 260/320/460/920 × 100/125/150% × 深浅色。
+- 故障与性能：Crash binder 链解析、内存分析适配骨架；`benchmark:large` / `soak:large` 输出预算与违规项，新增 `performance:gate`。
+- 验证：API20/API26 模拟器各 20/20；DevEco 26.0.0 工作台与 405 个展示组合通过；真实工程 20 页设计复核；真实工程独立复核包 266/2/140 用例结构审计通过；5000 文件与 30 轮 soak 在历史基线 +10% 内；DSH 审批拒绝/Esc/Enter 与超时路径在实机走查。
+- Windows 宿主、DevEco 262+、物理读屏与部分几何规则触发范围仍未验证，详见 `docs/acceptance/0.3.0.md`。
+
 ## 0.2.8
 
 - 故障补证与复验：报告区分静态规则复扫和设备复测；设备复测关联原触发输入、正常/错误边界、观察窗口及新增故障；静态复扫可关联 `fix verify` 回执并绑定候选文件与当前源码。

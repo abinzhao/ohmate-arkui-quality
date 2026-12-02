@@ -7,6 +7,8 @@ import type { ArtifactStore } from '../storage/artifacts.js';
 import type { ThreadJournal } from '../storage/journal.js';
 import type { AnalysisExecutor } from '../session/analysis.js';
 import { developmentHashes, markDevelopmentExposure } from '../evolution/exposure.js';
+import type { SpillContext } from '../context/spill.js';
+import { ToolGuard } from './pipeline.js';
 
 export interface ToolOutput {
   data: unknown; status?: 'completed' | 'incomplete' | 'failed' | 'cancelled'; missing?: string[]; citationIds?: string[];
@@ -36,6 +38,8 @@ export interface ToolRegistryOptions {
   /** 当前项目的技能启用状态；只影响路由和 skill.list，不改变工具权限。 */
   skills?: import('../skills/store.js').SkillState;
   developmentRoot?: string;
+  /** 大结果 spill：模型只接收头尾，完整文本落盘并可由 evidence.read 读回。 */
+  spill?: SpillContext;
   onApprovalWait?: (waiting: boolean) => void;
   configure?: (registry: ToolRegistry, signal: AbortSignal) => Promise<void>;
 }
@@ -66,23 +70,28 @@ export class ToolRegistry {
       data: null, evidence: [], artifacts: [], missing: [] };
     let lease: ResourceLease | undefined;
     let cleanupUncertain = false;
+    const guard = new ToolGuard({ callId, toolId });
     try {
       signal.throwIfAborted();
       const tool = this.tools.get(toolId);
-      if (!tool) throw Error('TOOL_DENIED');
+      if (!tool) { guard.deny('TOOL_DENIED'); throw Error('TOOL_DENIED'); }
       tool.validate.input(args);
       const accepted = structuredClone(args);
       if (this.options.developmentRoot) await markDevelopmentExposure(this.options.developmentRoot, developmentHashes(accepted));
       if (tool.descriptor.effect !== 'read') {
         const { binding, descriptor } = tool, { policy, locks } = this.options;
-        if (!binding || !policy || !locks || binding.projectRoot !== locks.projectRoot || !descriptor.resourceLocks.length)
+        if (!binding || !policy || !locks || binding.projectRoot !== locks.projectRoot || !descriptor.resourceLocks.length) {
+          guard.deny('TOOL_DENIED');
           throw Error('TOOL_DENIED');
+        }
         const action: ActionIdentity = { toolId, toolVersion: descriptor.version, argumentsHash: stableHash(accepted),
           projectRoot: binding.projectRoot, targets: [...binding.targets], executableHash: binding.executableHash,
           capabilities: [...descriptor.requiredCapabilities], configRevision: binding.configRevision };
         let ticket = policy.grant(action) ?? (this.options.autoApprove?.(descriptor) ? policy.issue(action) : null);
         if (!ticket) {
           const request = policy.request(action, { description: descriptor.description, parameters: redactValue(accepted) });
+          await this.options.journal?.append('pipeline', { callId, toolId, stage: 'approval', asked: true,
+            requestId: request.id, actionHash: request.actionHash, expiresAt: request.expiresAt });
           if (!this.options.onApproval) return { result: { ...result, status: 'requiresApproval', data: request }, citationIds: [] };
           const started = performance.now();
           this.options.onApprovalWait?.(true);
@@ -91,15 +100,19 @@ export class ToolRegistry {
             this.usage.approvalWaitMs += performance.now() - started;
             this.options.onApprovalWait?.(false);
           }
-          if (!ticket) throw Error('APPROVAL_REJECTED');
+          await this.options.journal?.append('pipeline', { callId, toolId, stage: 'approval', decided: Boolean(ticket),
+            requestId: request.id, actionHash: request.actionHash });
+          if (!ticket) { guard.deny('APPROVAL_REJECTED'); throw Error('APPROVAL_REJECTED'); }
         }
         lease = await locks.acquire(descriptor.resourceLocks, signal);
         await binding.verify?.();
-        if (!policy.verify(ticket, action)) throw Error('APPROVAL_EXPIRED');
+        if (!policy.verify(ticket, action)) { guard.deny('APPROVAL_EXPIRED'); throw Error('APPROVAL_EXPIRED'); }
       } else if (tool.descriptor.resourceLocks.length) {
-        if (!this.options.locks) throw Error('RESOURCE_REQUIRED');
+        if (!this.options.locks) { guard.deny('RESOURCE_REQUIRED'); throw Error('RESOURCE_REQUIRED'); }
         lease = await this.options.locks.acquire(tool.descriptor.resourceLocks, signal);
       }
+      guard.assert();
+      await this.options.journal?.append('pipeline', { ...guard.describe(), stage: 'guard' });
       signal.throwIfAborted();
       const bounded = AbortSignal.any([signal, AbortSignal.timeout(tool.descriptor.timeoutMs)]);
       await this.options.journal?.append('intent', { callId, toolId, toolVersion: tool.descriptor.version,

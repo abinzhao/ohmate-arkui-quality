@@ -39,7 +39,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         controller::showFullReport, controller::openImpact, controller::compareScan)
     val checkDetail = FindingDetailPanel(::back, controller::navigateFinding, controller::copyFinding,
         controller::addFindingContext, controller::explainFinding, controller::openFindingSource,
-        controller::applyFindingFix)
+        controller::applyFindingFix, controller::symbolLocate)
     val faultForm = FaultFormPanel(controller::chooseFaultFile, controller::startFault, ::back, controller::faultSelected,
         { value -> controller.updateSetting("aiAssist", value) })
     val faultRunning = RunProgressPanel("fault", controller::stopCurrent, ::back)
@@ -59,7 +59,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         controller::applyPlan, controller::crashSource, controller::decide, controller::referenceEvidence,
         controller::associateCrashSource, controller::reportEligible, controller::showModelSettings,
         controller::previewDesignArtifact, controller::continueDesign, controller::exportDesignArtifact,
-        controller::openNativeComponent, controller::reviewDesignContract)
+        controller::openNativeComponent, controller::reviewDesignContract, controller::symbolLocate)
     val preferences = PreferencesPanel(controller::saveSettings, controller::settingsTool,
         controller::probeModel, controller::updateSetting, controller::setDefaultScope, controller::setReportRetention,
         controller::clearLocalRecords, controller::resetUiSettings, controller::skills, controller::applySkills, controller::undoMemory)

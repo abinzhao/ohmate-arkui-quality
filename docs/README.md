@@ -43,7 +43,7 @@
 | 文档 | 内容 |
 |---|---|
 | [当前验收出口](acceptance/README.md) | 两个 P0 出口、命令、真实工程观察与复核记录 |
-| [0.2.8 回归记录](acceptance/0.2.8.md) | 本版发行校验与能力验证边界 |
+| [0.3.0 回归记录](acceptance/0.3.0.md) | 本版发行校验与能力验证边界 |
 | [能力矩阵](acceptance/STATUS.md) | 每项能力的逻辑、宿主、设备与独立评测状态 |
 | [课题 4 标准与证据](acceptance/TOPIC-4.md) | 五条验收标准、复算命令与独立真值边界 |
 | [SDK 可选 CI](ci.md) | AtomGit/GitHub配置、可选SDK、跳过记录与发行物身份门禁 |
@@ -68,7 +68,8 @@
 | 文档 | 内容 |
 |---|---|
 | [路线图](roadmap.md) | 方向、进行中事项与明确不做的范围 |
-| [0.2.8 迭代清单](internals/iteration-0.2.8.md) | 五个迭代方向、四项核心和辅助能力的优先级与验收 |
+| [0.3.0 迭代清单](internals/iteration-0.3.0.md) | 五个迭代方向、四项核心和辅助能力的优先级与验收 |
+| [0.3.0 迭代方案](internals/iteration-0.3.0.md) | 官方能力融合、符号导航、设计几何与工作台体验的规划草案 |
 | [产品设计](internals/product-design.md) | 产品目标、本期边界与主路径 |
 | [技术方案](internals/technical-design.md) | 实现约束与模块设计 |
 | [里程碑计划](internals/milestones.md) | 阶段、出口与交付安排 |

@@ -1,9 +1,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CORE_VERSION, type QualityRun, type ToolResult } from '@quallens/contracts';
+import { CORE_VERSION, type Finding, type QualityRun, type ToolResult } from '@quallens/contracts';
 import { ConfigStore, probeModel, redactSecretsValue, registerConfigOperation, validateConfig } from '@quallens/agent-runtime';
-import { AnalysisInputs, applyBaseline, archiveScan, buildBaseline, compareArchivedScan, crash, finalizeTask, listArchivedReports, projectContext, readArchivedReport,
+import { AnalysisInputs, applyBaseline, archiveScan, buildBaseline, compareArchivedScan, crash, finalizeTask, listArchivedReports, mergeOfficialFindings, projectContext, readArchivedReport,
   readBaseline, testGuidance, writeBaseline, type QualityGatePolicy } from '@quallens/core';
 import { parseArguments, commands, commandGroups, commonCommands, commandOptions, commandAbout, commandUsage, required, integer, duration, type Command } from './arguments.js';
 import { CliHost, type CliResources } from './host.js';
@@ -172,15 +172,75 @@ async function deterministic(command: Command, host: CliHost, io: CliIO, termina
     (registry, signal) => host.toolchain.register(registry, 'toolchain.doctor', signal), io.signal));
   if (command.name === 'check') return call('quality.devecoCheck', {
     ...(o.path ? { path: String(o.path) } : {}), ...(o['check-mode'] ? { mode: String(o['check-mode']) } : {}) });
-  if (command.name === 'check compat') return call('quality.devecoCompat', {
-    sourceVersion: required(command, 'source-version'), targetVersion: required(command, 'target-version') });
+  if (command.name === 'check compat') {
+    if (command.args[0] === 'versions') {
+      if (o['source-version'] !== undefined || o['target-version'] !== undefined)
+        throw Error('CLI_ARGUMENT: check compat versions 不接受 --source-version/--target-version');
+      return call('quality.devecoCompatVersions', {});
+    }
+    if (command.args.length) throw Error('CLI_ARGUMENT: check compat 仅支持 versions 子命令');
+    return call('quality.devecoCompat', {
+      sourceVersion: required(command, 'source-version'), targetVersion: required(command, 'target-version') });
+  }
   if (command.name === 'scan') {
-    const raw = o.file ? await call('quality.scan', {
+    let raw = o.file ? await call('quality.scan', {
       path: o.file, ...(o.archive || o.output ? { fullReport: true } : {})
     }) : fromTool(await host.projectScan({
       ...(o.cache === true ? { cache: true } : {}),
       ...(o.batch !== undefined ? { batch: integer(command, 'batch', 1, 5000) } : {})
     }, io.signal));
+    if (o.official === true) {
+      const scan = scanRun(raw);
+      if (!scan) throw Error('OFFICIAL_TARGET: 当前结果不是质量扫描报告；--official 仅用于 scan');
+      const official = await call('quality.devecoCheck', { mode: 'both' });
+      const toolResult = official.data as ToolResult | null;
+      const data = toolResult?.data as { findings?: Finding[] } | undefined;
+      const merged = mergeOfficialFindings(scan, Array.isArray(data?.findings) ? data.findings : [], {
+        status: !toolResult || toolResult.status !== 'completed' ? 'unavailable' :
+          data?.findings?.length ? 'completed' : 'incomplete',
+        missing: [...(toolResult?.missing ?? []), ...official.missing]
+      });
+      if (raw.data && typeof raw.data === 'object') (raw.data as ToolResult).data = merged.run;
+      raw = { ...raw, status: merged.run.status === 'completed' ? raw.status : 'incomplete',
+        missing: [...new Set([...raw.missing, ...merged.summary.missing])] };
+    }
+    if (o['compat-target'] !== undefined) {
+      if (o.file !== undefined) throw Error('COMPAT_TARGET: --compat-target 只用于工程扫描，单文件扫描请使用 check compat');
+      const scan = scanRun(raw);
+      if (!scan) throw Error('COMPAT_TARGET: 当前结果不是质量扫描报告；--compat-target 仅用于 scan');
+      const target = String(o['compat-target']);
+      let source = o['compat-source'] === undefined ? '' : String(o['compat-source']);
+      const gaps: string[] = [];
+      if (!source) {
+        const context = await projectContext(host.root);
+        const api = context.products.find(product => product.targetApi)?.targetApi;
+        if (!api) gaps.push('无法从工程上下文确定 source SDK 版本；请传 --compat-source');
+        else {
+          const listed = await call('quality.devecoCompatVersions', {});
+          const versions = ((listed.data as ToolResult | null)?.data as { versions?: string[] } | undefined)?.versions ?? [];
+          const candidate = versions.find(version => new RegExp(`\\(${api}\\)`).test(version) && /_Release$/.test(version));
+          if (candidate) source = candidate;
+          else gaps.push(`兼容版本列表中没有 API ${api} 的 Release 版本；请传 --compat-source`);
+        }
+      }
+      if (source) {
+        const compat = await call('quality.devecoCompat', { sourceVersion: source, targetVersion: target });
+        const toolResult = compat.data as ToolResult | null;
+        const data = toolResult?.data as { findings?: Finding[] } | undefined;
+        const merged = mergeOfficialFindings(scan, Array.isArray(data?.findings) ? data.findings : [], {
+          status: !toolResult || toolResult.status !== 'completed' ? 'unavailable' :
+            data?.findings?.length ? 'completed' : 'incomplete',
+          sources: ['compat'],
+          missing: [...(toolResult?.missing ?? []), ...compat.missing,
+            ...(!data?.findings?.length ? ['API 兼容性检查未返回变更记录时只表示未检出，不代表目标版本已通过'] : [])]
+        });
+        if (raw.data && typeof raw.data === 'object') (raw.data as ToolResult).data = merged.run;
+        raw = { ...raw, status: merged.run.status === 'completed' ? raw.status : 'incomplete',
+          missing: [...new Set([...raw.missing, ...merged.summary.missing])] };
+      } else {
+        raw = { ...raw, status: 'incomplete', missing: [...new Set([...raw.missing, ...gaps])] };
+      }
+    }
     const run = scanRun(raw);
     const result = await scanWithBaseline(raw, host.root, o);
     if (o.archive && run) {

@@ -24,6 +24,7 @@ export function sarif(run: QualityRun, snapshots: TextSnapshot[]) {
       locations: [{ physicalLocation: { artifactLocation: { uri: f.file.split('/').map(encodeURIComponent).join('/') },
         region: { ...positions(f.file, f.range.start, f.line, f.column), charLength: f.range.end - f.range.start } } }],
       partialFingerprints: { quallensFindingId: f.id }, properties: { evidence: f.evidence, inputHash: run.inputHash,
+        ...(f.provenance ? { provenance: f.provenance } : {}),
         ...(f.ruleSource ? { ruleSource: f.ruleSource } : {}),
         ...(f.compliance ? { compliance: f.compliance, confidence: f.confidence } : {}) } })),
     properties: { runId: run.runId, inputHash: run.inputHash, status: run.status, environment: run.environment }

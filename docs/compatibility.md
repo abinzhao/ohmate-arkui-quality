@@ -51,6 +51,18 @@
 
 凭据只从环境变量或系统钥匙串读取，不写入工程配置、报告或日志。
 
+## 鸿蒙生态版本核对台账
+
+每次版本启动与候选冻结前复核；记录来源、核对日期、适用版本、影响入口与处理决定，区分已同步资料、已实现、已验证和暂不接入。
+
+| 项目 | 来源 | 核对日期 | 版本 / API | 影响入口 | 处理决定 |
+|---|---|---|---|---|---|
+| DevEco CLI | <https://atomgit.com/openharmony-sig/deveco-cli> · npm `@deveco/deveco-cli` | 2026-12-02 | 本机与 npm `latest` 均为 `1.3.12`；`develop` HEAD `c5c655de` 未发布 | 工具链探测、`check lint/arkts/compat`、`log`、`serve mcp`、`ui`、`testing` | 只按稳定版接入；`profiler/workflow/debug` 仅探测并标记不可用；0.3.0 接入 `serve mcp` 与 `ui wait/scrollsearch` |
+| DevEco Studio | <https://developer.huawei.com/consumer/cn/deveco-studio/> | 2026-12-02 | 261 已验证；262 已接入、缺实机走查 | 插件 `since-build=261`、`until-build=262.*`；工作台 UI | 262 按 E3 走查；不可得时标记不支持，不以逻辑测试替代 |
+| HarmonyOS SDK | <https://developer.huawei.com/consumer/cn/harmonyos/> | 2026-12-02 | 构建 target API26；兼容底线 API20 | 扫描解析、示例编译、Debug Kit 运行 | E2 分别执行 API20/API26 运行回归；API26 编译不替代 API20 运行 |
+| Hvigor | DevEco 工具链自带；工程 `hvigor-config.json5` | 2026-12-02 | `modelVersion` 26.0.0 | 同步、构建、质量任务与门禁 | 不手改官方锁文件；构建经 `hvigorw.js` 固定命令 |
+| AppGallery 审核规则 | <https://developer.huawei.com/consumer/cn/doc/app/50104> | 2026-12-02 | 规则快照版本 `2026-11-10.2`，49 条 | 上架审核、发布素材 | 规则快照随版本复核；条目数不等于已验证检测器数 |
+
 ## 变更策略
 
 支持范围变化时同步更新本页与[能力矩阵](acceptance/STATUS.md)；新增宿主或 API 版本必须先取得对应证据，再修改状态。历史证据不随版本自动重绑。

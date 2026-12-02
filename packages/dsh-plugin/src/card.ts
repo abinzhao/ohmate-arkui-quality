@@ -77,8 +77,16 @@ export interface TimelineStepView {
   refs: TimelineRefView[];
 }
 
+export type CardIntent = 'findings' | 'timeline' | 'diff' | 'tree' | 'preview' | 'metrics' | 'empty' | 'text';
+
+export interface CardRow { label: string; value?: string; status?: string }
+
 export interface CardMeta {
-  v: 1;
+  v: 2;
+  /** 呈现意图：客户端按 intent 注册渲染器，未知值回退 text。 */
+  intent: CardIntent;
+  title?: string;
+  rows?: CardRow[];
   op: string;
   status: string;
   code: string;
@@ -294,6 +302,39 @@ function deviceBlock(result: DshResult): DeviceBlock | undefined {
   return block;
 }
 
+/** Derives the card intent from the normalized result; unknown shapes fall back to text. */
+export function cardIntent(result: DshResult): CardIntent {
+  if (result.status === 'failed' || result.status === 'cancelled') return 'text';
+  const findings = result.findings.length, gaps = result.gaps.length, artifacts = result.artifacts.length;
+  if (result.operation === 'device') {
+    if (result.details?.action === 'capture') return 'preview';
+    if (result.details?.action === 'logs') return 'timeline';
+    return 'tree';
+  }
+  if (result.operation === 'assets' || result.operation === 'ui_design') return 'preview';
+  if (result.operation === 'deep' || result.operation === 'heavy') return 'tree';
+  if (result.operation === 'design_review' || result.operation === 'appgallery' || result.operation === 'scan' ||
+    result.operation === 'diagnose' || result.operation === 'govern' || result.operation === 'check')
+    return findings || gaps ? 'findings' : 'empty';
+  if (result.operation === 'query') return 'text';
+  if (result.operation === 'status') return findings || gaps || artifacts ? 'metrics' : 'text';
+  if (findings || gaps) return 'findings';
+  if (result.timeline?.length) return 'timeline';
+  if (result.status === 'completed' && !artifacts) return 'empty';
+  return 'text';
+}
+
+/** At most five one-line rows for the compact card; full findings remain in expanded details. */
+function cardRows(result: DshResult): CardRow[] {
+  const rows: CardRow[] = result.findings.slice(0, 5).map(finding => ({
+    label: finding.line ? `${finding.file}:${finding.line}` : finding.file,
+    value: finding.ruleId,
+    status: finding.severity,
+  }));
+  if (!rows.length) for (const gap of result.gaps.slice(0, 5)) rows.push({ label: text(gap, 160) });
+  return rows;
+}
+
 /** Build one bounded card payload; never throws so a card can't fail the tool result. */
 export function cardMeta(result: DshResult): CardMeta {
   const details: Record<string, unknown> = {};
@@ -315,7 +356,10 @@ export function cardMeta(result: DshResult): CardMeta {
     device = deviceBlock(result);
   } catch { /* a surprising payload only costs the extra block, never the card */ }
   return {
-    v: 1,
+    v: 2,
+    intent: cardIntent(result),
+    title: result.operation,
+    rows: cardRows(result),
     op: result.operation,
     status: result.status,
     code: result.code,

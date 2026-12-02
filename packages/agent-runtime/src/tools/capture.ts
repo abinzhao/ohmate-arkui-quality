@@ -3,7 +3,7 @@ import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { CORE_VERSION, type ToolDescriptor } from '@quallens/contracts';
-import { parseDeviceList, selectDevice, deviceListArguments, DEVICE_LIST_TIMEOUT_MS,
+import { parseDeviceList, selectDevice, deviceListArguments, DEVICE_LIST_TIMEOUT_MS, toolchainCapabilities,
   type ToolchainResolver, type ToolchainSnapshot } from '@quallens/toolchain';
 import type { RegisteredTool } from './toolchain.js';
 import { launchSigningIssue, layoutSignature, settleLayout, waitForSelector } from './device-wait.js';
@@ -60,6 +60,24 @@ export function findNodeCenter(value: unknown, label: string): Bounds | undefine
     if (child && typeof child === 'object') { const hit = findNodeCenter(child, wanted); if (hit) return hit; }
   }
   return undefined;
+}
+
+/** `ui scrollsearch` 只作为长列表入口查找的加速；不可用或格式不认识时不影响布局回退。 */
+async function scrollSearch(resolver: ToolchainResolver, snapshot: ToolchainSnapshot, serial: string, root: string,
+  signal: AbortSignal, selector: string): Promise<{ id?: string; center?: Bounds } | undefined> {
+  const capability = await toolchainCapabilities.probe(resolver, snapshot, 'ui.scrollsearch', signal).catch(() => undefined);
+  if (!capability?.available) return undefined;
+  const result = await resolver.cli(snapshot, ['ui', 'scrollsearch', selector, '--device', serial, '--timeout', '8000'],
+    root, signal, { timeoutMs: 20000 }).catch(() => undefined);
+  if (!result || result.status !== 'completed' || result.truncated) return undefined;
+  try {
+    const start = result.stdout.search(/[[{]/);
+    if (start < 0) return undefined;
+    const parsed = JSON.parse(result.stdout.slice(start)) as Record<string, unknown>;
+    const node = (parsed.result ?? parsed) as Record<string, unknown>;
+    return { ...(typeof node.id === 'string' && node.id ? { id: node.id } : {}),
+      ...(centerFromBounds(node.bounds) ? { center: centerFromBounds(node.bounds) } : {}) };
+  } catch { return undefined; }
 }
 
 /** 一键抓图：固定 devecocli 子命令，不暴露任意 shell；截图落在工程受管目录。 */
@@ -207,6 +225,12 @@ export async function prepareCaptureTool(root: string, resolver: ToolchainResolv
             if (typeof match.id === 'string' && match.id) nodeId = match.id;
             center = centerFromBounds(match.bounds);
           } catch { /* fall back to layout dump */ }
+        }
+        if (!center && !nodeId) {
+          // 入口在长列表里时先滚动查找；能力不可用或返回不可解析时仍回退布局树。
+          const scrolled = await scrollSearch(resolver, snapshot, serial, root, runSignal, selector);
+          if (scrolled?.id) nodeId = scrolled.id;
+          if (scrolled?.center) center = scrolled.center;
         }
         if (!center && !nodeId) {
           const layout = await resolver.cli(snapshot, ['ui', 'layout', '--device', serial, '--format', 'json'],

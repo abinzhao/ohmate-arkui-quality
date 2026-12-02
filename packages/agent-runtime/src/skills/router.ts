@@ -2,7 +2,7 @@ import { SKILL_CATALOG, type SkillCatalogEntry } from '@quallens/core';
 import type { SkillState } from './store.js';
 
 export interface SkillSelection {
-  id: string; name: string; score: number; reasons: string[]; entry: string;
+  id: string; name: string; description: string; score: number; reasons: string[]; entry: string;
 }
 const ASCII = /^[a-z0-9_@./:-]+$/i;
 const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -21,7 +21,8 @@ export function routeSkills(prompt: string, state: SkillState, catalog: readonly
   const eligible = catalog.filter(skill => !deny.has(skill.id) && (state.mode !== 'manual' || allow!.has(skill.id)));
   if (forced) {
     const selected = eligible.find(skill => skill.id === forced);
-    return selected ? [{ id: selected.id, name: selected.name, score: 100, reasons: ['explicit'], entry: selected.entry }] : [];
+    return selected ? [{ id: selected.id, name: selected.name, description: selected.description,
+      score: 100, reasons: ['explicit'], entry: selected.entry }] : [];
   }
   const text = prompt.toLowerCase();
   const crashSignal = /\b(?:cppcrash|jscrash|appfreeze|fd|heap|oom|sigsegv|sigabrt|error message|stacktrace)\b/i.test(prompt) ||
@@ -35,7 +36,7 @@ export function routeSkills(prompt: string, state: SkillState, catalog: readonly
     for (const trigger of skill.triggers) if (hit(text, trigger)) { score += weight(trigger); reasons.push(`trigger:${trigger}`); }
     if (etsSignal && skill.category === 'arkts') { score += 2; reasons.push('signal:.ets'); }
     if (crashSignal && (skill.category === 'crash' || skill.category === 'api')) { score += 2; reasons.push('signal:diagnostic'); }
-    return { id: skill.id, name: skill.name, score, reasons: reasons.slice(0, 6), entry: skill.entry };
+    return { id: skill.id, name: skill.name, description: skill.description, score, reasons: reasons.slice(0, 6), entry: skill.entry };
   }).filter(skill => skill.score >= 4).sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
   return scored.slice(0, 2);
 }

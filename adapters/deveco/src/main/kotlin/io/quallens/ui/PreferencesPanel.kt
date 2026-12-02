@@ -40,15 +40,15 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         override fun paintComponent(g: Graphics) {
             val copy = g.create() as Graphics2D
             copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-            copy.color = background; copy.fillRoundRect(0, 0, width, height, JBUI.scale(16), JBUI.scale(16))
+            copy.color = background; copy.fillRoundRect(0, 0, width, height, WorkbenchMetrics.px(16), WorkbenchMetrics.px(16))
             copy.color = if (hasFocus()) WorkbenchStyles.accent else WorkbenchStyles.line
-            copy.drawRoundRect(0, 0, width - 1, height - 1, JBUI.scale(16), JBUI.scale(16))
+            copy.drawRoundRect(0, 0, width - 1, height - 1, WorkbenchMetrics.px(16), WorkbenchMetrics.px(16))
             copy.dispose(); super.paintComponent(g)
         }
     }.apply {
         name = id; isOpaque = false; font = WorkbenchStyles.font(12f)
         background = WorkbenchStyles.canvas; foreground = WorkbenchStyles.text
-        border = JBUI.Borders.empty(9, 10)
+        border = WorkbenchMetrics.inset(9, 10)
     }
     /**
      * 服务商预设使用数字回环或官方 HTTPS 地址；
@@ -160,14 +160,14 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     private val memoryBudgetState = QualityText("", 12f, true).apply { foreground = WorkbenchStyles.text }
     /** 三列概览在 260px/150% 下会把数值压到 32px；不足 420px 时改为单列堆叠并按真实列宽测量高度。 */
     private val memoryOverview = object : JPanel() {
-        private val gap = JBUI.scale(8)
+        private val gap = WorkbenchMetrics.px(8)
         init {
-            isOpaque = false; layout = null; border = JBUI.Borders.empty(0, 0, 16, 0); alignmentX = 0f
+            isOpaque = false; layout = null; border = WorkbenchMetrics.inset(0, 0, 16, 0); alignmentX = 0f
             add(memoryCell(text("全局记忆", "Global memory"), memoryGlobalState))
             add(memoryCell(text("项目记忆", "Project memory"), memoryProjectState))
             add(memoryCell(text("记忆预算", "Memory budget"), memoryBudgetState))
         }
-        private fun columns() = if (width >= JBUI.scale(420)) 3 else 1
+        private fun columns() = if (width >= WorkbenchMetrics.px(420)) 3 else 1
         private fun measure(apply: Boolean): Int {
             val columns = columns()
             val columnWidth = (if (columns == 1) width else (width - gap * (columns - 1)) / columns).coerceAtLeast(1)
@@ -178,7 +178,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                     if (index >= componentCount) break
                     val cell = getComponent(index)
                     cell.setSize(columnWidth, cell.height.coerceAtLeast(1))
-                    val height = cell.preferredSize.height.coerceAtLeast(JBUI.scale(40))
+                    val height = cell.preferredSize.height.coerceAtLeast(WorkbenchMetrics.px(40))
                     if (apply) cell.setBounds(column * (columnWidth + gap), y, columnWidth, height)
                     rowHeight = maxOf(rowHeight, height); index++
                 }
@@ -187,7 +187,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             return (y - gap).coerceAtLeast(0)
         }
         override fun doLayout() { measure(true) }
-        override fun getPreferredSize() = Dimension(width.takeIf { it > 0 } ?: JBUI.scale(320), measure(false))
+        override fun getPreferredSize() = Dimension(width.takeIf { it > 0 } ?: WorkbenchMetrics.px(320), measure(false))
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
         override fun getMinimumSize() = Dimension(0, preferredSize.height)
     }
@@ -231,8 +231,8 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                                          icon: Icon?, tabRect: Rectangle, iconRect: Rectangle, textRect: Rectangle, selected: Boolean) {
                     super.layoutLabel(placement, metrics, index, title, icon, tabRect, iconRect, textRect, selected)
                     if (placement == LEFT) {
-                        iconRect.x = tabRect.x + JBUI.scale(14)
-                        textRect.x = iconRect.x + (icon?.iconWidth?.plus(JBUI.scale(6)) ?: 0)
+                        iconRect.x = tabRect.x + WorkbenchMetrics.px(14)
+                        textRect.x = iconRect.x + (icon?.iconWidth?.plus(WorkbenchMetrics.px(6)) ?: 0)
                     }
                 }
                 override fun paintTabBackground(g: Graphics, placement: Int, index: Int, x: Int, y: Int, w: Int, h: Int, selected: Boolean) {
@@ -241,8 +241,8 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                         val copy = g.create() as Graphics2D
                         copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
                         copy.color = if (selected) WorkbenchStyles.selection else WorkbenchStyles.hover
-                        copy.fillRoundRect(x + JBUI.scale(2), y + JBUI.scale(2), w - JBUI.scale(4), h - JBUI.scale(4),
-                            JBUI.scale(8), JBUI.scale(8))
+                        copy.fillRoundRect(x + WorkbenchMetrics.px(2), y + WorkbenchMetrics.px(2), w - WorkbenchMetrics.px(4), h - WorkbenchMetrics.px(4),
+                            WorkbenchMetrics.px(8), WorkbenchMetrics.px(8))
                         copy.dispose()
                     }
                 }
@@ -251,8 +251,8 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                                                  iconRect: Rectangle, textRect: Rectangle, selected: Boolean) {
                     if (!tabPane.isFocusOwner || !selected) return
                     g.color = WorkbenchStyles.accent
-                    g.drawRoundRect(rects[index].x, rects[index].y + JBUI.scale(3), rects[index].width - JBUI.scale(5),
-                        rects[index].height - JBUI.scale(7), JBUI.scale(7), JBUI.scale(7))
+                    g.drawRoundRect(rects[index].x, rects[index].y + WorkbenchMetrics.px(3), rects[index].width - WorkbenchMetrics.px(5),
+                        rects[index].height - WorkbenchMetrics.px(7), WorkbenchMetrics.px(7), WorkbenchMetrics.px(7))
                 }
                 override fun paintText(g: Graphics, placement: Int, font: Font, metrics: FontMetrics, index: Int, title: String,
                                        textRect: Rectangle, selected: Boolean) {
@@ -269,7 +269,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                 // 选中项加粗；按加粗字宽计算标签宽度，切换时不挤压相邻标签。
                 override fun calculateTabWidth(placement: Int, index: Int, metrics: FontMetrics): Int {
                     val width = super.calculateTabWidth(placement, index, tabPane.getFontMetrics(WorkbenchStyles.font(12f, true)))
-                    return if (placement == LEFT) maxOf(width, JBUI.scale(WorkbenchTokens.settingsNavWidth)) else width
+                    return if (placement == LEFT) maxOf(width, WorkbenchMetrics.px(WorkbenchTokens.settingsNavWidth)) else width
                 }
                 override fun paintContentBorder(g: Graphics, placement: Int, selectedIndex: Int) {
                     if (selectedIndex < 0 || selectedIndex >= tabPane.tabCount) return
@@ -277,16 +277,16 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                     g.color = WorkbenchStyles.line
                     if (placement == LEFT) {
                         val area = calculateTabAreaWidth(placement, runCount, maxTabWidth)
-                        g.fillRect(area - JBUI.scale(1), 0, JBUI.scale(1), tabPane.height)
+                        g.fillRect(area - WorkbenchMetrics.px(1), 0, WorkbenchMetrics.px(1), tabPane.height)
                         g.color = WorkbenchStyles.accent
-                        g.fillRect(area - JBUI.scale(2), bounds.y + JBUI.scale(5), JBUI.scale(2),
-                            (bounds.height - JBUI.scale(10)).coerceAtLeast(0))
+                        g.fillRect(area - WorkbenchMetrics.px(2), bounds.y + WorkbenchMetrics.px(5), WorkbenchMetrics.px(2),
+                            (bounds.height - WorkbenchMetrics.px(10)).coerceAtLeast(0))
                     } else {
                         val area = calculateTabAreaHeight(placement, runCount, maxTabHeight)
-                        g.fillRect(0, area - JBUI.scale(1), tabPane.width, JBUI.scale(1))
+                        g.fillRect(0, area - WorkbenchMetrics.px(1), tabPane.width, WorkbenchMetrics.px(1))
                         g.color = WorkbenchStyles.accent
-                        g.fillRect(bounds.x + JBUI.scale(4), area - JBUI.scale(2),
-                            (bounds.width - JBUI.scale(8)).coerceAtLeast(0), JBUI.scale(2))
+                        g.fillRect(bounds.x + WorkbenchMetrics.px(4), area - WorkbenchMetrics.px(2),
+                            (bounds.width - WorkbenchMetrics.px(8)).coerceAtLeast(0), WorkbenchMetrics.px(2))
                     }
                 }
                 override fun getTabRunOverlay(placement: Int) = 0
@@ -298,7 +298,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
 
     init {
         name = "quallens.preferences"; background = WorkbenchStyles.canvas
-        val body = JPanel(BorderLayout()).apply { isOpaque = false; border = JBUI.Borders.empty(14, 12, 0, 12) }
+        val body = JPanel(BorderLayout()).apply { isOpaque = false; border = WorkbenchMetrics.inset(14, 12, 0, 12) }
         add(WorkbenchColumn(body, WorkbenchTokens.settingsWidth), BorderLayout.CENTER)
         addModelButton = WorkbenchStyles.primary(WorkbenchStyles.button(text("新增模型", "Add model"), "quallens.settings-model-add") { editModel(null) })
         disableModelButton = WorkbenchStyles.quiet(WorkbenchStyles.button(text("不使用模型", "No model"), "quallens.settings-model-disable") { change { activeModelId = "" } })
@@ -343,7 +343,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             })); gap(page)
 
             generalVersion.text = "QualLens " + (com.intellij.ide.plugins.PluginManagerCore.getPlugin(
-                com.intellij.openapi.extensions.PluginId.getId("io.quallens.arkui.quality"))?.version ?: "0.2.8")
+                com.intellij.openapi.extensions.PluginId.getId("io.quallens.arkui.quality"))?.version ?: "0.3.0")
             page.add(actions(
                 WorkbenchStyles.quiet(WorkbenchStyles.button(text("恢复默认设置", "Restore defaults"),
                     "quallens.settings-general-reset") {
@@ -375,7 +375,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
 
         body.add(tabs, BorderLayout.CENTER)
         body.add(JPanel(BorderLayout()).apply {
-            isOpaque = false; border = JBUI.Borders.empty(8, 0)
+            isOpaque = false; border = WorkbenchMetrics.inset(8, 0)
             add(progress, BorderLayout.NORTH); add(error, BorderLayout.CENTER)
         }, BorderLayout.SOUTH)
         modelChoice.addActionListener {
@@ -434,7 +434,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     }.apply {
         name = id; lineWrap = true; wrapStyleWord = true; font = WorkbenchStyles.font(12f)
         emptyText.text = hint; background = WorkbenchStyles.canvas; foreground = WorkbenchStyles.text
-        border = JBUI.Borders.empty(6, 8)
+        border = WorkbenchMetrics.inset(6, 8)
     }
     private fun fullWidth(component: JComponent) = object : JPanel(BorderLayout()) {
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
@@ -442,15 +442,15 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     }.apply {
         isOpaque = false; alignmentX = 0f; add(component)
     }
-    private fun actions(vararg buttons: JButton) = object : JPanel(WrapLayout().apply { hgap = JBUI.scale(6) }) {
+    private fun actions(vararg buttons: JButton) = object : JPanel(WrapLayout().apply { hgap = WorkbenchMetrics.px(6) }) {
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
     }.apply { isOpaque = false; alignmentX = 0f; buttons.forEach(::add) }
-    private fun gap(panel: JPanel) { panel.add(Box.createVerticalStrut(JBUI.scale(6))) }
+    private fun gap(panel: JPanel) { panel.add(Box.createVerticalStrut(WorkbenchMetrics.px(6))) }
     private fun section(id: String, tab: String, heading: String, action: JButton? = null, configure: (JPanel) -> Unit) {
         val page = WorkbenchScrollPanel().apply {
             name = "quallens.settings-section-$id"; isOpaque = false
-            layout = BoxLayout(this, BoxLayout.Y_AXIS); border = JBUI.Borders.empty(12, 0, 10, 4)
-            if (heading.isNotEmpty()) add(fullWidth(JPanel(BorderLayout(JBUI.scale(8), 0)).apply {
+            layout = BoxLayout(this, BoxLayout.Y_AXIS); border = WorkbenchMetrics.inset(12, 0, 10, 4)
+            if (heading.isNotEmpty()) add(fullWidth(JPanel(BorderLayout(WorkbenchMetrics.px(8), 0)).apply {
                 isOpaque = false
                 add(WorkbenchStyles.label(heading, 0, true), BorderLayout.CENTER)
                 action?.let { add(WorkbenchStyles.centered(it), BorderLayout.EAST) }
@@ -468,15 +468,15 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
 
     private fun updateTabPlacement() {
         // 窄工具窗下单行滚动，避免 5 个页签折成多行挤占正文。
-        val policy = if (width < JBUI.scale(360)) JTabbedPane.SCROLL_TAB_LAYOUT else JTabbedPane.WRAP_TAB_LAYOUT
+        val policy = if (width < WorkbenchMetrics.px(360)) JTabbedPane.SCROLL_TAB_LAYOUT else JTabbedPane.WRAP_TAB_LAYOUT
         if (tabs.tabLayoutPolicy != policy) {
             tabs.tabLayoutPolicy = policy
             tabs.revalidate(); tabs.repaint()
         }
         // Hysteresis keeps the tab placement stable around the threshold instead of flapping on resize.
         val next = when (tabs.tabPlacement) {
-            JTabbedPane.LEFT -> if (width < JBUI.scale(WorkbenchTokens.settingsSideNavExit)) JTabbedPane.TOP else JTabbedPane.LEFT
-            else -> if (width >= JBUI.scale(WorkbenchTokens.settingsSideNavEnter)) JTabbedPane.LEFT else JTabbedPane.TOP
+            JTabbedPane.LEFT -> if (width < WorkbenchMetrics.px(WorkbenchTokens.settingsSideNavExit)) JTabbedPane.TOP else JTabbedPane.LEFT
+            else -> if (width >= WorkbenchMetrics.px(WorkbenchTokens.settingsSideNavEnter)) JTabbedPane.LEFT else JTabbedPane.TOP
         }
         if (tabs.tabPlacement != next) {
             tabs.tabPlacement = next
@@ -490,12 +490,12 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     private fun addSectionTab(id: String, tab: String, page: JComponent) {
         sections[id] = tabs.tabCount
         val scroll = JBScrollPane(page).apply {
-            name = "quallens.settings-scroll-$id"; border = JBUI.Borders.empty()
+            name = "quallens.settings-scroll-$id"; border = WorkbenchMetrics.inset()
             viewport.isOpaque = false; isOpaque = false
             horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
             // Reserve the gutter so showing/hiding the bar never reflows the content width.
             verticalScrollBarPolicy = ScrollPaneConstants.VERTICAL_SCROLLBAR_ALWAYS
-            verticalScrollBar.unitIncrement = JBUI.scale(18)
+            verticalScrollBar.unitIncrement = WorkbenchMetrics.px(18)
         }
         sectionScrolls[id] = scroll
         tabs.addTab(tab, sectionIcon(id), scroll)
@@ -517,8 +517,8 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                     text("个人风格（跨工程）", "Personal style (cross-project)"))); gap(page)
                 page.add(fullWidth(SettingsCard().apply {
                     addRow(SettingsRow(text("启用全局记忆", "Enable global memory"), "", globalMemoryEnabled))
-                    addRow(settingsFullWidth(JPanel(BorderLayout(0, JBUI.scale(8))).apply {
-                        isOpaque = false; border = JBUI.Borders.empty(10, 12)
+                    addRow(settingsFullWidth(JPanel(BorderLayout(0, WorkbenchMetrics.px(8))).apply {
+                        isOpaque = false; border = WorkbenchMetrics.inset(10, 12)
                         add(globalMemorySummary, BorderLayout.CENTER)
                         add(actions(WorkbenchStyles.button(text("编辑全局记忆", "Edit global memory"),
                             "quallens.settings-global-memory-edit") {
@@ -532,8 +532,8 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             page.add(SettingsSection(title, "")); gap(page)
             page.add(fullWidth(SettingsCard().apply {
                 addRow(SettingsRow(enableLabel, "", enabled))
-                addRow(settingsFullWidth(JPanel(BorderLayout(0, JBUI.scale(8))).apply {
-                    isOpaque = false; border = JBUI.Borders.empty(10, 12)
+                addRow(settingsFullWidth(JPanel(BorderLayout(0, WorkbenchMetrics.px(8))).apply {
+                    isOpaque = false; border = WorkbenchMetrics.inset(10, 12)
                     add(preview, BorderLayout.CENTER)
                     val editButton = WorkbenchStyles.button(text("编辑内容", "Edit content"), "quallens.settings-$id-edit") {
                         editContext(id, title, editor)
@@ -585,7 +585,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                         "Read-only project conventions; actual use appears in conversations."))); gap(page)
                 page.add(fullWidth(SettingsCard().apply {
                     addRow(settingsFullWidth(JPanel(BorderLayout()).apply {
-                        isOpaque = false; border = JBUI.Borders.empty(12); add(contextSources)
+                        isOpaque = false; border = WorkbenchMetrics.inset(12); add(contextSources)
                     }))
                 })); gap(page)
                 page.add(WorkbenchStyles.note(text("工程经验与候选方案在“改进候选”中管理。",
@@ -666,11 +666,11 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                     ?: text("其他", "Other") }.forEach { (category, skills) ->
                     skillsHost.add(WorkbenchStyles.label(category, -3, true).apply {
                         foreground = WorkbenchStyles.tertiary
-                        border = JBUI.Borders.empty(4, 4); alignmentX = 0f
+                        border = WorkbenchMetrics.inset(4, 4); alignmentX = 0f
                     })
                     val card = SettingsCard()
                     skills.forEach { card.addRow(skillRow(it)) }
-                    skillsHost.add(fullWidth(card)); skillsHost.add(Box.createVerticalStrut(JBUI.scale(10)))
+                    skillsHost.add(fullWidth(card)); skillsHost.add(Box.createVerticalStrut(WorkbenchMetrics.px(10)))
                 }
             }
             skillsHost.revalidate(); skillsHost.repaint()
@@ -784,7 +784,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     }
 
     private fun ruleRow(entry: QualLensPreferences.RuleOptions, global: Boolean): JComponent {
-        val actions = JPanel(WrapLayout().apply { hgap = JBUI.scale(5); vgap = JBUI.scale(3) }).apply {
+        val actions = JPanel(WrapLayout().apply { hgap = WorkbenchMetrics.px(5); vgap = WorkbenchMetrics.px(3) }).apply {
             isOpaque = false
             if (entry.builtin) add(WorkbenchStyles.tag(text("内置", "Built-in")))
             add(WorkbenchSwitch(text("启用", "Enabled"), "quallens.settings-rule-toggle-${entry.id}").apply {
@@ -820,7 +820,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             name = "quallens.settings-rule-text"; text = entry?.text ?: ""
             lineWrap = true; wrapStyleWord = true; font = WorkbenchStyles.font(12f)
             background = WorkbenchStyles.canvas; foreground = WorkbenchStyles.text
-            border = JBUI.Borders.empty(6, 8)
+            border = WorkbenchMetrics.inset(6, 8)
         }
         val form = dialogForm()
         field(form, text("规则标题", "Rule title"), ruleTitle)
@@ -976,8 +976,8 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         }
     }
     private fun memoryCell(label: String, value: JComponent): JComponent = WorkbenchSurface(8).apply {
-        background = WorkbenchStyles.card; border = JBUI.Borders.empty(10, 12)
-        layout = BorderLayout(0, JBUI.scale(3))
+        background = WorkbenchStyles.card; border = WorkbenchMetrics.inset(10, 12)
+        layout = BorderLayout(0, WorkbenchMetrics.px(3))
         add(QualityText(label, 10.5f).apply { foreground = WorkbenchStyles.tertiary }, BorderLayout.NORTH)
         add(value, BorderLayout.CENTER)
     }
@@ -1010,7 +1010,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                 "anthropic" -> "Anthropic"
                 else -> text("OpenAI 兼容 · 本地", "OpenAI-compatible · local")
             }
-            val actions = JPanel(WrapLayout().apply { hgap = JBUI.scale(4); vgap = JBUI.scale(3) }).apply {
+            val actions = JPanel(WrapLayout().apply { hgap = WorkbenchMetrics.px(4); vgap = WorkbenchMetrics.px(3) }).apply {
                 isOpaque = false
                 if (!active) add(WorkbenchStyles.button(text("使用模型", "Use model"),
                     "quallens.settings-model-use-${item.id}") { change { activeModelId = item.id } })
@@ -1059,14 +1059,14 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
 
     private fun field(form: JPanel, label: String, editor: JTextField) {
         form.add(WorkbenchStyles.label(label, -1).apply { foreground = WorkbenchStyles.muted })
-        form.add(Box.createVerticalStrut(JBUI.scale(4)))
+        form.add(Box.createVerticalStrut(WorkbenchMetrics.px(4)))
         form.add(fullWidth(JPanel(BorderLayout()).apply { isOpaque = false; add(editor) }))
         editor.accessibleContext.accessibleName = label
         gap(form)
     }
     private fun choice(form: JPanel, label: String, editor: JComboBox<*>) {
         form.add(WorkbenchStyles.label(label, -1).apply { foreground = WorkbenchStyles.muted })
-        form.add(Box.createVerticalStrut(JBUI.scale(4)))
+        form.add(Box.createVerticalStrut(WorkbenchMetrics.px(4)))
         form.add(fullWidth(JPanel(BorderLayout()).apply { isOpaque = false; add(editor) }))
         editor.accessibleContext.accessibleName = label
         gap(form)
@@ -1077,7 +1077,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     }
     /** 连接测试只携带表单当前值，不读取或写入已保存配置。 */
     private fun dialogForm() = WorkbenchScrollPanel().apply {
-        isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS); border = JBUI.Borders.empty(4)
+        isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS); border = WorkbenchMetrics.inset(4)
     }
     private fun editModel(id: String?, preset: ModelPreset? = null, focusUrl: Boolean = false) {
         if (dialogOpen) return
@@ -1330,24 +1330,24 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                 override fun createCenterPanel(): JComponent {
                     form.components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
                     if (id != "model") return form.apply {
-                        if (id != "memory") preferredSize = Dimension(JBUI.scale(420), preferredSize.height)
+                        if (id != "memory") preferredSize = Dimension(WorkbenchMetrics.px(420), preferredSize.height)
                     }
-                    form.border = JBUI.Borders.empty(18)
+                    form.border = WorkbenchMetrics.inset(18)
                     val surface = object : WorkbenchSurface(16, false), Scrollable {
                         override fun getPreferredScrollableViewportSize() = preferredSize
                         override fun getScrollableTracksViewportWidth() = true
                         override fun getScrollableTracksViewportHeight() = false
-                        override fun getScrollableUnitIncrement(r: Rectangle, orientation: Int, direction: Int) = JBUI.scale(20)
-                        override fun getScrollableBlockIncrement(r: Rectangle, orientation: Int, direction: Int) = maxOf(JBUI.scale(20), r.height - JBUI.scale(20))
+                        override fun getScrollableUnitIncrement(r: Rectangle, orientation: Int, direction: Int) = WorkbenchMetrics.px(20)
+                        override fun getScrollableBlockIncrement(r: Rectangle, orientation: Int, direction: Int) = maxOf(WorkbenchMetrics.px(20), r.height - WorkbenchMetrics.px(20))
                     }.apply {
-                        layout = BorderLayout(); background = WorkbenchStyles.card; border = JBUI.Borders.empty()
+                        layout = BorderLayout(); background = WorkbenchStyles.card; border = WorkbenchMetrics.inset()
                         add(form)
                     }
                     return JBScrollPane(surface).apply {
-                        name = "quallens.settings-model-scroll"; border = JBUI.Borders.empty()
+                        name = "quallens.settings-model-scroll"; border = WorkbenchMetrics.inset()
                         viewport.isOpaque = false; isOpaque = false
                         horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
-                        verticalScrollBar.unitIncrement = JBUI.scale(20)
+                        verticalScrollBar.unitIncrement = WorkbenchMetrics.px(20)
                         preferredSize = JBUI.size(540, 580)
                         minimumSize = JBUI.size(320, 240)
                     }

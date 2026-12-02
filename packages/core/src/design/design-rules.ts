@@ -16,8 +16,47 @@ export interface DesignRule {
   source: string;
   detector: DesignRuleDetector;
   sourceLevel: DesignSourceLevel;
+  /** Static heuristics state their confidence; exact token checks leave it undefined. */
+  confidence?: number;
   h7Rules: string[];
 }
+
+/**
+ * Role exceptions keep geometry rules usable across real pages: page roots use
+ * radius 0, capsules use 50/100, hairline strokes are not neutral dividers and
+ * small rounding differences are optical noise rather than inconsistency.
+ */
+export const DESIGN_GEOMETRY_EXCEPTIONS = {
+  radiusScale: {
+    allowed: [0, 4, 8, 12, 16, 20, 32],
+    capsuleAtLeast: 50,
+    note: '页面根容器 0、胶囊/正圆 50/100 属于合法角色例外；其余按 4/8/12/16/20/32 尺度。'
+  },
+  radiusNested: {
+    minOuter: 8,
+    maxOuter: 32,
+    note: '外圆角小于 8 或大于 32 时不推断嵌套关系；胶囊内角不参与相切计算。'
+  },
+  spacingRelation: {
+    minGroup: 8,
+    minBetween: 4,
+    note: '小于 8vp 的组内间距（标签、图标行）不参与组间关系判断。'
+  },
+  actionColumn: {
+    tolerance: 4,
+    note: '同列宽度差不超过 4vp 视为光学对齐，不报不一致。'
+  },
+  hairline: {
+    maxBorderWidth: 1,
+    note: '只有 borderWidth 或 Divider 的 strokeWidth 参与发丝线判断；图标 strokeWidth 不是分隔线。'
+  },
+  iconOptical: {
+    minRatio: 0.75,
+    maxRatio: 1.5,
+    note: '图标与文字行高的比例在 0.75–1.5 之间视为同一视觉重量。'
+  }
+} as const;
+
 
 export const DESIGN_RULE_VERSION = '1.4.0';
 
@@ -384,7 +423,56 @@ export const DESIGN_RULES: DesignRule[] = [
     suggestion: '仅对高频难触达目标做跟手适配，不移动正在按压的目标。',
     verification: '左右手、单手与进行中操作下验证主操作可达且不位移。',
     source: 'design-system/interaction', detector: 'runtime',
-    sourceLevel: 'official-recommended', h7Rules: ['H7-I02'] }
+    sourceLevel: 'official-recommended', h7Rules: ['H7-I02'] },
+  { id: 'DESIGN-RADIUS-SCALE', title: '圆角偏离项目尺度', dimension: 'geometry', severity: 'low',
+    description: '圆角数值不在 4/8/12/16/20/32 的尺度内，卡片、按钮与容器容易显得不协调。',
+    impact: '同类表面圆角不一致，嵌套容器出现突兀的内外角比例。',
+    suggestion: '按角色选择圆角尺度；确需例外时记录设计理由，并保持同角色一致。',
+    verification: '在浅色、深色和窄窗下对照按钮、卡片、弹窗与输入框的圆角。',
+    source: 'design-system/geometry', detector: 'static', confidence: 0.6,
+    sourceLevel: 'project-default', h7Rules: [] },
+  { id: 'DESIGN-RADIUS-NESTED', title: '嵌套圆角未扣除内缩', dimension: 'geometry', severity: 'medium',
+    description: '子容器圆角大于父容器圆角减去内缩，内外弧线在视觉上不相切。',
+    impact: '卡片内图片、列表项与选中态边缘出现厚薄不均或尖角外露。',
+    suggestion: '使用内圆角 = max(0, 外圆角 − 内缩)；内缩取实际 padding 或留白。',
+    verification: '逐页检查卡片内图片、列表项与选中态的内外角。',
+    source: 'design-system/geometry', detector: 'heuristic', confidence: 0.35,
+    sourceLevel: 'project-default', h7Rules: [] },
+  { id: 'DESIGN-SPACING-RELATION', title: '组内间距不小于组间间距', dimension: 'geometry', severity: 'low',
+    description: '同一区域的元素间距大于或等于跨组间距，分组关系在视觉上不成立。',
+    impact: '用户难以判断哪些内容属于一组，扫描路径变长。',
+    suggestion: '让组内间距小于组间间距；用统一间距 Token 表达分组层级。',
+    verification: '在窄窗和大字下检查分组是否仍清晰，必要时用分隔线或标题强化。',
+    source: 'design-system/geometry', detector: 'heuristic', confidence: 0.35,
+    sourceLevel: 'project-default', h7Rules: [] },
+  { id: 'DESIGN-ACTION-COLUMN', title: '重复操作列宽度或对齐不一致', dimension: 'geometry', severity: 'low',
+    description: '同一行或同一列表中的重复操作按钮宽度、中心或对齐方式不一致。',
+    impact: '操作列视觉抖动，用户难以快速定位同类操作。',
+    suggestion: '重复操作使用统一宽度或 layoutWeight；按内容定宽时保持同列对齐。',
+    verification: '在窄窗、长文案和英文环境下检查按钮是否换行且保持对齐。',
+    source: 'design-system/geometry', detector: 'heuristic', confidence: 0.4,
+    sourceLevel: 'project-default', h7Rules: [] },
+  { id: 'DESIGN-HAIRLINE', title: '中性分隔线过粗', dimension: 'geometry', severity: 'low',
+    description: '中性分隔线或描边大于 1vp，在精细表面上显得笨重。',
+    impact: '列表、卡片与工具条的分隔感过强，压低信息层级。',
+    suggestion: '中性边框使用 1px 发丝线；强调层使用 elevation 或语义色，而不是加粗描边。',
+    verification: '在深色、浅色和高对比度下检查分隔线是否过重或消失。',
+    source: 'design-system/geometry', detector: 'static', confidence: 0.45,
+    sourceLevel: 'project-default', h7Rules: [] },
+  { id: 'DESIGN-ELEVATION-DOUBLE', title: '同一表面同时使用描边与阴影', dimension: 'geometry', severity: 'medium',
+    description: '同一节点同时声明边框与阴影，层级信号重复且容易显脏。',
+    impact: '卡片、弹窗和浮层层级表达混乱，深色模式下阴影不可见而边框突兀。',
+    suggestion: '高层表面二选一：要么 border 0 + elevation，要么细边框 + 无阴影。',
+    verification: '在浅色与深色下检查卡片、弹窗、菜单和浮层的层级是否一致。',
+    source: 'design-system/geometry', detector: 'static', confidence: 0.55,
+    sourceLevel: 'project-default', h7Rules: [] },
+  { id: 'DESIGN-ICON-OPTICAL', title: '图标与相邻文字比例不匹配', dimension: 'geometry', severity: 'low',
+    description: '图标尺寸与相邻文字行高比例失衡，图标显得过大或过小。',
+    impact: '按钮、列表项与标签的视觉重心偏移，长文案下更明显。',
+    suggestion: '图标尺寸跟随文字角色选择；同一行内保持统一视觉重量和基线。',
+    verification: '在浅色、深色、大字体和长文案下检查图标与文字的对齐。',
+    source: 'design-system/geometry', detector: 'heuristic', confidence: 0.3,
+    sourceLevel: 'project-default', h7Rules: [] }
 ];
 
 export const DESIGN_VERIFICATION_MATRIX: DesignVerificationCheck[] = [

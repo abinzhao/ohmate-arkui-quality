@@ -4,9 +4,10 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   doctor: { about: '检查 Node、DevEco CLI 与本地依赖可用性' },
   project: { about: '读取 HarmonyOS 工程上下文（产品、模块、SDK），不执行扫描' },
   check: { about: '运行官方 DevEco CLI 静态检查（lint/arkts）', values: 'path check-mode' },
-  'check compat': { about: '检查 API 兼容性并定位代码位置', values: 'source-version target-version' },
-  scan: { about: '扫描当前文件或整个工程；--cache 复用未变文件，--batch 分批补扫大工程，--baseline 只保留新增发现',
-    values: 'file product batch baseline-file output report-format', flags: 'cache baseline archive' },
+  'check compat': { about: '检查 API 兼容性并定位代码位置；quallens check compat versions 列出可用 SDK 版本',
+    values: 'source-version target-version', min: 0, max: 1, arg: 'versions' },
+  scan: { about: '扫描当前文件或整个工程；--cache 复用未变文件，--batch 分批补扫大工程，--official 合并官方 lint/arkts 检查，--compat-target 追加官方 API 兼容性维度，--baseline 只保留新增发现',
+    values: 'file product batch baseline-file output report-format compat-source compat-target', flags: 'cache baseline archive official' },
   'baseline write': { about: '把当前工程发现写成问题基线；之后 scan/ci 只对新增发现生效',
     values: 'file product expires reason' },
   'fix preview': { about: '预览安全本地修复计划，不写源码', values: 'file rule' },
@@ -211,7 +212,7 @@ export function parseArguments(argv: string[]): Command {
     argument('参数超过限制');
   const options: Command['options'] = {}, words: string[] = [];
   const knownFlags = new Set(['help', 'version', 'apply', 'events', 'no-model', 'ai', 'compact', 'cache', 'baseline', 'archive',
-    'capture', 'no-capture', 'launch', 'no-launch', 'stabilize', 'no-stabilize', 'force']);
+    'official', 'capture', 'no-capture', 'launch', 'no-launch', 'stabilize', 'no-stabilize', 'force']);
   let positional = false;
   for (let i = 0; i < argv.length; i++) {
     const word = argv[i];

@@ -1,8 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 const boundaries = await import(pathToFileURL(path.resolve('scripts/check-boundaries.mjs')).href);
+
+test('workbench pages reference the metrics token layer instead of raw JBUI scaling', async () => {
+  const root = 'adapters/deveco/src/main/kotlin/io/quallens/ui';
+  const pages = ['TaskHomePanel.kt', 'TaskResultPanel.kt', 'PreferencesPanel.kt', 'DesignPanels.kt',
+    'SecondaryPages.kt', 'ConversationPanel.kt', 'CheckPanels.kt', 'AppGalleryResultPanel.kt'];
+  for (const page of pages) {
+    const text = await fs.readFile(path.join(root, page), 'utf8');
+    assert.ok(!text.includes('JBUI.scale('), `${page} must use WorkbenchMetrics.px instead of JBUI.scale`);
+    assert.ok(!text.includes('JBUI.Borders.empty('), `${page} must use WorkbenchMetrics.inset instead of JBUI.Borders.empty`);
+    assert.ok(text.includes('WorkbenchMetrics.'), `${page} must reference WorkbenchMetrics tokens`);
+  }
+});
 
 test('import graph detects deep imports, reverse edges, relative escapes and package cycles', () => {
   assert.equal(typeof boundaries.checkImportGraph, 'function');

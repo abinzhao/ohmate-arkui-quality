@@ -86,11 +86,14 @@ export function compatTitle(value: unknown): string {
   const text = (formula?.[1] ?? raw).replace(/""/g, '"');
   return text || 'API compatibility change';
 }
+/** One upgrade can return thousands of records; the tool result budget must stay bounded. */
+export const COMPAT_RECORD_LIMIT = 500;
+
 export function parseCompatReport(text: string, root: string): DevecoDiagnostic[] {
   let value: { records?: Array<Record<string, unknown>> };
   try { value = JSON.parse(text.replace(/^\uFEFF/, '')) as typeof value; } catch { throw Error('DEVECO_COMPAT_JSON'); }
   if (!Array.isArray(value.records)) throw Error('DEVECO_COMPAT_JSON');
-  return value.records.map((record, index) => {
+  return value.records.slice(0, COMPAT_RECORD_LIMIT).map((record, index) => {
     const location = String(record.codeLocation ?? '');
     const match = /^(.*?):(\d+)(?::(\d+))?$/.exec(location);
     const file = safeRelative(root, match?.[1] ?? String(record.apiDefinition ?? `compat-${index + 1}`));
@@ -172,4 +175,23 @@ export async function devecoCompat(resolver: ToolchainResolver, snapshot: Toolch
     }
     return { result, diagnostics: text ? parseCompatReport(text, root) : [] };
   } finally { await fs.rm(temporary, { recursive: true, force: true }).catch(() => undefined); }
+}
+
+/** `check compat versions` prints JSON followed by an update notice, so slice the outer object only. */
+export function parseCompatVersions(text: string): string[] {
+  const start = text.indexOf('{'), end = text.lastIndexOf('}');
+  if (start < 0 || end <= start) throw Error('DEVECO_COMPAT_VERSIONS_JSON');
+  let value: { versions?: unknown };
+  try { value = JSON.parse(text.slice(start, end + 1)); } catch { throw Error('DEVECO_COMPAT_VERSIONS_JSON'); }
+  if (!Array.isArray(value.versions)) throw Error('DEVECO_COMPAT_VERSIONS_JSON');
+  return value.versions.map(item => String(item)).filter(item => item && item.length <= 120).slice(0, 500);
+}
+
+export async function devecoCompatVersions(resolver: ToolchainResolver, snapshot: ToolchainSnapshot, root: string,
+  signal: AbortSignal): Promise<{ result: ProcessResult; versions: string[] }> {
+  const result = await resolver.cli(snapshot, ['check', 'compat', 'versions', '--format', 'json'], root, signal,
+    { timeoutMs: 60000, outputLimit: 128 * 1024 });
+  if (result.status !== 'completed') return { result, versions: [] };
+  try { return { result, versions: parseCompatVersions(result.stdout) }; }
+  catch { return { result, versions: [] }; }
 }

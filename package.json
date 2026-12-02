@@ -1,6 +1,6 @@
 {
   "name": "quallens-arkui-quality",
-  "version": "0.2.8",
+  "version": "0.3.0",
   "private": true,
   "license": "Apache-2.0",
   "repository": {
@@ -27,9 +27,11 @@
     "docs:errors": "pnpm preflight && node scripts/docs-errors.mjs",
     "docs:errors:check": "pnpm preflight && node scripts/docs-errors.mjs --check",
     "benchmark:runtime": "pnpm preflight && node scripts/benchmark-runtime.mjs",
+    "probe:cli": "pnpm preflight && node scripts/probe-deveco-cli.mjs",
     "large:generate": "pnpm preflight && node scripts/generate-large-fixture.mjs",
     "benchmark:large": "pnpm preflight && node scripts/benchmark-large.mjs",
     "soak:large": "pnpm preflight && node scripts/soak-large.mjs",
+    "performance:gate": "pnpm preflight && node scripts/performance-gate.mjs",
     "review:prepare": "pnpm preflight && node scripts/prepare-independent-review.mjs",
     "review:audit": "pnpm preflight && node scripts/audit-independent-review.mjs",
     "clean": "pnpm preflight && node scripts/clean.mjs",

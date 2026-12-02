@@ -74,6 +74,9 @@ export interface TimelineStepView {
 /** The compact payload the host persists with every QualLens tool result. */
 export interface CardMeta {
   v: number;
+  intent?: 'findings' | 'timeline' | 'diff' | 'tree' | 'preview' | 'metrics' | 'empty' | 'text';
+  title?: string;
+  rows?: { label: string; value?: string; status?: string }[];
   op: string;
   status: string;
   code: string;

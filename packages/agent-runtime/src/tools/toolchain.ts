@@ -5,7 +5,7 @@ import { projectContext, readIntegrationFile, redact, executeTask, testSourceBin
 import { redactValue } from '../providers/decision.js';
 import { ProcessRunner, ToolchainResolver, EnvironmentInstaller, prepareBuild, verifyBuild, executeBuild, prepareTest, executeTest, TEST_SCOPE_PATTERN, fileIdentity, compareVersions,
   parseDeviceList, deviceListArguments, DEVICE_LIST_TIMEOUT_MS, discoverLocalDocs, executeLocalDocs, scaffoldPreview,
-  HeavyAnalysis, heavyOperations,
+  HeavyAnalysis, heavyOperations, DevecoMcpClient, toolchainCapabilities,
   type HeavyOperation, type ScaffoldOptions, type Capability, type BuildSelection, type TestSelection,
   type ToolchainSnapshot } from '@quallens/toolchain';
 import { ConfigStore } from '../storage/config.js';
@@ -20,7 +20,8 @@ import { prepareEnvironmentTool, prepareEmulatorCreateTool, prepareNetworkListTo
 import { prepareCrashInspectTool, prepareCrashTool } from './crash.js';
 import { prepareDeepTool } from './deep.js';
 import { prepareGovernanceTool } from './governance.js';
-import { prepareDevecoCheckTool, prepareDevecoCompatTool } from './deveco.js';
+import { prepareDevecoCheckTool, prepareDevecoCompatTool, prepareDevecoCompatVersionsTool } from './deveco.js';
+import { prepareSymbolTool } from './symbols.js';
 import type { AnalysisExecutor } from '../session/analysis.js';
 
 export interface RegisteredTool { descriptor: ToolDescriptor; handler: ToolHandler; binding?: ToolBinding }
@@ -35,11 +36,20 @@ export class ToolchainService {
   private readonly runner = new ProcessRunner();
   private shared?: { resolver: ToolchainResolver; config: Awaited<ReturnType<ConfigStore['read']>>;
     snapshot: ToolchainSnapshot };
+  private mcp?: DevecoMcpClient;
   private readonly environment = new EnvironmentInstaller();
   constructor(readonly root: string, private readonly bundledPlugin?: string,
     private readonly selectionOverride: Partial<BuildSelection> = {},
     private readonly analyze: AnalysisExecutor = (task, payload, signal) => executeTask(task, { ...payload, signal })) {}
-  async close(): Promise<void> { await this.runner.close(); await this.environment.close(); }
+  async close(): Promise<void> { await this.mcp?.close(); await this.runner.close(); await this.environment.close(); }
+  /** One stdio MCP process per toolchain snapshot; a replaced CLI or SDK starts a fresh session. */
+  private async mcpClient(resolver: ToolchainResolver, snapshot: ToolchainSnapshot): Promise<DevecoMcpClient> {
+    const identity = `${snapshot.identity}:${this.root}`;
+    if (this.mcp?.alive && this.mcp.identity === identity) return this.mcp;
+    await this.mcp?.close();
+    this.mcp = new DevecoMcpClient(resolver, snapshot, this.root);
+    return this.mcp;
+  }
   /** Reuse one toolchain snapshot for a whole configure pass; otherwise discover per call. */
   private async context(signal: AbortSignal): Promise<{ resolver: ToolchainResolver;
     config: Awaited<ReturnType<ConfigStore['read']>>; snapshot: ToolchainSnapshot }> {
@@ -75,8 +85,9 @@ export class ToolchainService {
     if (this.bundledPlugin) for (const operation of heavyOperations) await this.register(registry, `heavy.${operation}`, signal);
     for (const id of ['crash.collect', 'crash.inspect', 'emulator.list', 'emulator.start', 'emulator.stop', 'device.logs',
       'device.displays', 'localDocs.catalog', 'localDocs.search', 'localDocs.read', 'scaffold.preview',
-      'quality.devecoCheck', 'quality.devecoCompat', 'verify.run', 'test.serviceList', 'test.serviceRun',
-      'device.environment', 'device.networkList', 'emulator.create']) {
+      'quality.devecoCheck', 'quality.devecoCompat', 'quality.devecoCompatVersions', 'verify.run', 'test.serviceList', 'test.serviceRun',
+      'device.environment', 'device.networkList', 'emulator.create',
+      'symbol.definition', 'symbol.references', 'symbol.callHierarchy', 'symbol.workspace']) {
       try { await this.register(registry, id, signal); }
       catch { signal.throwIfAborted(); /* Optional CLI capability: unavailable tools stay out of the catalog. */ }
     }
@@ -220,6 +231,22 @@ export class ToolchainService {
     if (id === 'quality.devecoCompat') {
       const { resolver, config, snapshot } = await this.context(signal);
       return prepareDevecoCompatTool(this.root, resolver, snapshot, config.revision, async () => {
+        if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
+        await resolver.verify(snapshot);
+      }, signal);
+    }
+    if (id === 'quality.devecoCompatVersions') {
+      const { resolver, config, snapshot } = await this.context(signal);
+      return prepareDevecoCompatVersionsTool(this.root, resolver, snapshot, config.revision, async () => {
+        if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
+        await resolver.verify(snapshot);
+      }, signal);
+    }
+    if (id.startsWith('symbol.')) {
+      const { resolver, config, snapshot } = await this.context(signal);
+      const capability = await toolchainCapabilities.probe(resolver, snapshot, 'serve.mcp', signal);
+      if (!capability.available) throw Error('DEVECO_MCP_UNAVAILABLE');
+      return prepareSymbolTool(id, this.root, await this.mcpClient(resolver, snapshot), snapshot, config.revision, async () => {
         if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
         await resolver.verify(snapshot);
       }, signal);

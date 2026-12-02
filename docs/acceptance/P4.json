@@ -1,11 +1,11 @@
 {
   "schemaVersion": "quallens.acceptance-remediation/1",
-  "version": "0.2.8",
-  "baselineCommit": "64a6ccbe1f746073cbb3c5d83c56a6fc363b5365",
-  "assessedAt": "2026-12-02T05:43:41.134Z",
+  "version": "0.3.0",
+  "baselineCommit": "aa2e74a3465efcf2c8a8fabf0606dbb16c8be209",
+  "assessedAt": "2026-12-02T11:14:29.350Z",
   "productSource": {
-    "sha256": "d95bf08811b6994a073674e3f2ccbda83f08562dfbbb53048fe42b215dc4562b",
-    "files": 1450
+    "sha256": "feeab07cf123bc3690d20945501b47ad27381edd4d906633b6164b0ccf983cb7",
+    "files": 1462
   },
   "node": {
     "version": "v22.22.0",
@@ -13,19 +13,19 @@
       "passEntries": 46,
       "skipEntries": 0,
       "failEntries": 0,
-      "tests": 703,
-      "pass": 696,
+      "tests": 707,
+      "pass": 700,
       "fail": 0,
       "skipped": 7,
-      "logPath": "build/p4-evidence-028/full-node.log",
-      "logHash": "618911256f2a33596f9c4ad3e1d721fca5593b7f3ef9448078014831527bb12f"
+      "logPath": "build/p4-evidence-030/full-node.log",
+      "logHash": "f63b8c874c865021f36c2bc56dd4928afea3284ba30727c2307431e5737244b4"
     },
     "portable": {
       "passEntries": 33,
       "skipEntries": 13,
       "failEntries": 0,
-      "logPath": "build/p4-evidence-028/portable-node.log",
-      "logHash": "7094f84d742d934cedef643601a8d2576bb3aa4b165edc10b71cd2edfc6a251f"
+      "logPath": "build/p4-evidence-030/portable-node.log",
+      "logHash": "38d53cfb114f24502cc2c22d6736d1627ddcace19e91b74c4fd484311e04d89f"
     }
   },
   "docs": {
@@ -42,8 +42,8 @@
         "publicComponents": 10,
         "publicComponentsWithExample": 10
       },
-      "manifestPath": "build/p4-evidence-028/unique-docs/component-docs.json",
-      "logPath": "build/p4-evidence-028/unique-docs.log"
+      "manifestPath": "build/p4-evidence-030/unique-docs/component-docs.json",
+      "logPath": "build/p4-evidence-030/unique-docs.log"
     },
     "real": {
       "compilation": {
@@ -58,8 +58,8 @@
         "publicComponents": 109,
         "publicComponentsWithExample": 109
       },
-      "manifestPath": "build/p4-evidence-028/real-docs/component-docs.json",
-      "logPath": "build/p4-evidence-028/real-docs.log"
+      "manifestPath": "build/p4-evidence-030/real-docs/component-docs.json",
+      "logPath": "build/p4-evidence-030/real-docs.log"
     }
   },
   "faultLibrary": {
@@ -69,10 +69,10 @@
     }
   },
   "realProjects": {
-    "summaryPath": "build/p4-evidence-028/real-projects/summary.json",
+    "summaryPath": "build/p4-evidence-030/real-projects/summary.json",
     "productSource": {
-      "sha256": "d95bf08811b6994a073674e3f2ccbda83f08562dfbbb53048fe42b215dc4562b",
-      "files": 1450
+      "sha256": "feeab07cf123bc3690d20945501b47ad27381edd4d906633b6164b0ccf983cb7",
+      "files": 1462
     },
     "count": 2,
     "gates": {
@@ -81,27 +81,27 @@
   },
   "deviceRuntime": {
     "api26": {
-      "reportPath": "build/p4-evidence-028/api26/device-switch.json",
+      "reportPath": "build/p4-evidence-030/api26/device-switch.json",
       "status": "passed",
       "device": {
         "apiVersion": "26"
       },
       "productSource": {
-        "sha256": "d95bf08811b6994a073674e3f2ccbda83f08562dfbbb53048fe42b215dc4562b",
-        "files": 1450
+        "sha256": "feeab07cf123bc3690d20945501b47ad27381edd4d906633b6164b0ccf983cb7",
+        "files": 1462
       }
     },
     "api20": {
-      "reportPath": "build/p4-evidence-028/api20/device-switch.json",
+      "reportPath": "build/p4-evidence-030/api20/device-switch.json",
       "status": "passed",
       "device": {
         "apiVersion": "20"
       },
       "productSource": {
-        "sha256": "d95bf08811b6994a073674e3f2ccbda83f08562dfbbb53048fe42b215dc4562b",
-        "files": 1450
+        "sha256": "feeab07cf123bc3690d20945501b47ad27381edd4d906633b6164b0ccf983cb7",
+        "files": 1462
       }
     }
   },
-  "boundary": "Node/docs/real-project evidence re-executed on 0.2.8; device runs: API26=passed, API20=passed. Device evidence only covers the executed steps on the recorded device."
+  "boundary": "Node/docs/real-project evidence re-executed on 0.3.0; device runs: API26=passed, API20=passed. Device evidence only covers the executed steps on the recorded device."
 }

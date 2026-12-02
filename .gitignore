@@ -92,9 +92,11 @@ packages/QualLensDebugKit/validation/acceptance/dataset/report.md
 !/scripts/test-all.mjs
 !/scripts/test-entries.mjs
 !/scripts/benchmark-runtime.mjs
+!/scripts/probe-deveco-cli.mjs
 !/scripts/generate-large-fixture.mjs
 !/scripts/benchmark-large.mjs
 !/scripts/soak-large.mjs
+!/scripts/performance-gate.mjs
 !/scripts/prepare-independent-review.mjs
 !/scripts/audit-independent-review.mjs
 !/scripts/ci-gate.mjs

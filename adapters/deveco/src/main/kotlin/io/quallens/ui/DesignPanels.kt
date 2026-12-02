@@ -106,7 +106,7 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
                 WorkbenchKit.description(WorkbenchKit.text(
                     "高危 ${auditSummary?.get("high")?.asInt ?: 0} · 中危 ${auditSummary?.get("medium")?.asInt ?: 0} · 低危 ${auditSummary?.get("low")?.asInt ?: 0}。报告只描述当前工程源码、资源与声明中可复核的事实和候选；真机、读屏、对比度与 ATS 仍需独立验收。",
                     "High ${auditSummary?.get("high")?.asInt ?: 0} · medium ${auditSummary?.get("medium")?.asInt ?: 0} · low ${auditSummary?.get("low")?.asInt ?: 0}. The report only covers verifiable project facts and candidates. Device, screen-reader, contrast and ATS checks remain separate."))
-            )).apply { border = JBUI.Borders.empty(12) }
+            )).apply { border = WorkbenchMetrics.inset(12) }
             content.add(metrics)
             audit?.getAsJsonObject("comparison")?.let { comparison ->
                 val fresh = comparison.get("fresh")?.asInt
@@ -125,7 +125,7 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
                     WorkbenchKit.label(WorkbenchKit.text("优先整改", "Priority actions"), 11f, true, WorkbenchStyles.text),
                     WorkbenchKit.gap(6),
                     WorkbenchKit.description(recommendationsText(recommendations))
-                )).apply { border = JBUI.Borders.empty(12) })
+                )).apply { border = WorkbenchMetrics.inset(12) })
             }
             content.add(WorkbenchKit.gap(10))
             palette.setData(colors)
@@ -155,7 +155,7 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
             content.add(WorkbenchKit.card(WorkbenchKit.vertical(
                 WorkbenchKit.label(WorkbenchKit.text("配色与主题", "Palette and theme"), 11f, true, WorkbenchStyles.text),
                 WorkbenchKit.gap(6), palette, roles
-            )).apply { border = JBUI.Borders.empty(12) })
+            )).apply { border = WorkbenchMetrics.inset(12) })
             if (pages != null && pages.size() > 0) {
                 content.add(WorkbenchKit.gap(10))
                 content.add(WorkbenchKit.card(WorkbenchKit.vertical(
@@ -167,7 +167,7 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
                         "${item.get("title")?.asString.orEmpty()}  ${item.get("route")?.asString.orEmpty()}" +
                             if (components.isBlank()) "" else "  ·  $components"
                     })
-                )).apply { border = JBUI.Borders.empty(12) })
+                )).apply { border = WorkbenchMetrics.inset(12) })
             }
             val missing = audit?.getAsJsonArray("missing")?.joinToString("\n") { "• ${it.asString}" }.orEmpty()
             if (missing.isNotBlank()) {
@@ -179,7 +179,7 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
                 content.add(WorkbenchKit.card(WorkbenchKit.vertical(
                     WorkbenchKit.label(WorkbenchKit.text("运行验证", "Runtime verification"), 11f, true, WorkbenchStyles.text),
                     WorkbenchKit.description(verificationText(verification))
-                )).apply { border = JBUI.Borders.empty(12) })
+                )).apply { border = WorkbenchMetrics.inset(12) })
             }
             content.add(WorkbenchKit.gap(10))
             content.add(findingSection(pages, groups, coverage, findings, dimensions,
@@ -289,7 +289,7 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
         return WorkbenchKit.card(WorkbenchKit.vertical(
             WorkbenchKit.label(WorkbenchKit.text("问题分组", "Issue groups"), 11f, true, WorkbenchStyles.text),
             WorkbenchKit.horizontal(page, rule, severity), WorkbenchKit.gap(6), text, groupDetails, locations
-        )).apply { border = JBUI.Borders.empty(12) }
+        )).apply { border = WorkbenchMetrics.inset(12) }
     }
 
     private fun metric(value: String, label: String): JComponent = WorkbenchKit.vertical(
@@ -391,13 +391,13 @@ private class DesignPaletteView : JComponent() {
         colors = value?.deepCopy()?.take(16).orEmpty()
         revalidate(); repaint()
     }
-    private fun columns(span: Int) = if (span < JBUI.scale(440)) 2 else 4
+    private fun columns(span: Int) = if (span < WorkbenchMetrics.px(440)) 2 else 4
     private fun nameFont() = WorkbenchStyles.font(9.5f, true)
     private fun valueFont() = WorkbenchStyles.font(8.5f)
-    private fun rowHeight() = JBUI.scale(35) + getFontMetrics(nameFont()).height + getFontMetrics(valueFont()).height
+    private fun rowHeight() = WorkbenchMetrics.px(35) + getFontMetrics(nameFont()).height + getFontMetrics(valueFont()).height
 
     override fun getPreferredSize(): Dimension {
-        val span = width.takeIf { it > 0 } ?: WorkbenchStyles.viewportSpan(this) ?: JBUI.scale(260)
+        val span = width.takeIf { it > 0 } ?: WorkbenchStyles.viewportSpan(this) ?: WorkbenchMetrics.px(260)
         val cols = columns(span)
         return Dimension(span, ((colors.size + cols - 1) / cols) * rowHeight())
     }
@@ -408,7 +408,7 @@ private class DesignPaletteView : JComponent() {
         val copy = g.create() as Graphics2D
         copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
         val cols = columns(width)
-        val gap = JBUI.scale(6)
+        val gap = WorkbenchMetrics.px(6)
         val cell = (width - gap * (cols - 1)) / cols
         if (cell <= 0) return copy.dispose()
         val rowHeight = rowHeight()
@@ -417,10 +417,10 @@ private class DesignPaletteView : JComponent() {
             val col = index % cols; val row = index / cols
             val x = col * (cell + gap); val y = row * rowHeight
             copy.color = parseColor(item.get("value")?.asString)
-            copy.fillRoundRect(x, y, cell, JBUI.scale(28), JBUI.scale(8), JBUI.scale(8))
+            copy.fillRoundRect(x, y, cell, WorkbenchMetrics.px(28), WorkbenchMetrics.px(8), WorkbenchMetrics.px(8))
             copy.color = WorkbenchStyles.line
-            copy.drawRoundRect(x, y, cell - 1, JBUI.scale(28) - 1, JBUI.scale(8), JBUI.scale(8))
-            val nameTop = y + JBUI.scale(31)
+            copy.drawRoundRect(x, y, cell - 1, WorkbenchMetrics.px(28) - 1, WorkbenchMetrics.px(8), WorkbenchMetrics.px(8))
+            val nameTop = y + WorkbenchMetrics.px(31)
             copy.color = WorkbenchStyles.text; copy.font = nameFont()
             copy.drawString(clip(item.get("name")?.asString.orEmpty(), copy, cell), x, nameTop + copy.fontMetrics.ascent)
             val valueTop = nameTop + copy.fontMetrics.height

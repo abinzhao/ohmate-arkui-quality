@@ -755,12 +755,15 @@ export default class QuallensService extends Service {
     const target = await this.cli;
     const argv = target.kind === 'script' ? [this.nodeExecutable(exec), target.path, ...args] : [target.path, ...args];
     const dshEnv = this.ctx.shellEnv.collect(exec) as DshEnvironment;
+    // Keep the DSH card and the CLI approval window on the same deadline. Without this,
+    // an ignored card stays open after the CLI has already given up.
+    const approvalTtlMs = Math.min(240000, Math.max(60000, timeoutMs - 60000));
     let handle: SubprocessTerminalHandle;
     try {
       handle = await subprocess.spawnTerminal({
         argv, cwd, env: { ...(dshEnv as Record<string, string>), ELECTRON_RUN_AS_NODE: '1',
           // 批准要经过 Agent UI 往返；给 CLI 留出比工具总超时更短、但足够人点一次的窗口。
-          QUALLENS_APPROVAL_TTL_MS: String(Math.min(240000, Math.max(60000, timeoutMs - 60000))) },
+          QUALLENS_APPROVAL_TTL_MS: String(approvalTtlMs) },
         rows: 40, cols: 400, terminalType: 'xterm-256color', graceMs: 5000, signal: exec.signal,
       });
     } catch (error) {
@@ -799,13 +802,28 @@ export default class QuallensService extends Service {
           `未捕获到 QualLens 审批请求${overflow ? '（终端输出已截断）' : ''}`);
       }
       let decision: ApprovalOutcome;
+      const approvalAbort = new AbortController();
+      const abortApproval = () => approvalAbort.abort();
+      const approvalTimer = setTimeout(abortApproval, approvalTtlMs);
+      exec.signal.addEventListener('abort', abortApproval, { once: true });
+      let approvalTimedOut = false;
+      const approvalDeadline = new Promise<never>((_, reject) => {
+        approvalAbort.signal.addEventListener('abort', () => {
+          approvalTimedOut = !exec.signal.aborted;
+          reject(Error(approvalTimedOut ? 'APPROVAL_TIMEOUT' : 'APPROVAL_ABORTED'));
+        }, { once: true });
+      });
       try {
-        decision = await approval.request({
-          agent: exec.agent, toolName, callId: exec.callId, reason, signal: exec.signal,
-        });
+        decision = await Promise.race([approval.request({
+          agent: exec.agent, toolName, callId: exec.callId, reason, signal: approvalAbort.signal,
+        }), approvalDeadline]);
       } catch (error) {
         await handle.write(`reject ${requestId}\n`).catch(() => undefined);
+        if (approvalTimedOut) return approvalEnvelope('QUALLENS_APPROVAL_REJECTED', 'DSH 审批超时；设备操作未执行');
         return approvalEnvelope('QUALLENS_APPROVAL', `无法请求 DSH 批准：${truncate(redactText(String(error)), 500)}`);
+      } finally {
+        clearTimeout(approvalTimer);
+        exec.signal.removeEventListener('abort', abortApproval);
       }
       if (decision !== 'allowed-once') {
         await handle.write(`reject ${requestId}\n`).catch(() => undefined);

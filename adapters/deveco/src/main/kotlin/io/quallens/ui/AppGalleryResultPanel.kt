@@ -43,7 +43,7 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
     }
     private val findingsScroll = JBScrollPane(findings).apply {
         name = "quallens.appgallery-findings-scroll"; isOpaque = false
-        border = JBUI.Borders.empty(); viewport.background = WorkbenchStyles.surface
+        border = WorkbenchMetrics.inset(); viewport.background = WorkbenchStyles.surface
         horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
     }
     private val overviewTab = tab("概览", "quallens.appgallery-tab-overview") { setMode("overview") }
@@ -54,8 +54,8 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
     private val passTab = tab("已通过", "quallens.appgallery-tab-pass") { setMode("pass") }
     private val rulesTab = tab("规则与能力", "quallens.appgallery-tab-rules") { setMode("rules") }
     private val tabBar = WorkbenchSurface(10).apply {
-        name = "quallens.appgallery-tabs"; layout = WrapLayout().apply { hgap = JBUI.scale(2); vgap = 0 }
-        background = WorkbenchStyles.card; border = JBUI.Borders.empty(2)
+        name = "quallens.appgallery-tabs"; layout = WrapLayout().apply { hgap = WorkbenchMetrics.px(2); vgap = 0 }
+        background = WorkbenchStyles.card; border = WorkbenchMetrics.inset(2)
         listOf(overviewTab, fixTab, candidateTab, manualTab, gapTab, passTab, rulesTab).forEach(::add)
     }
     private val card = object : JPanel(CardLayout()) {
@@ -142,12 +142,12 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
         WorkbenchKit.disclosure(WorkbenchKit.text("筛选与证据范围", "Filters and evidence scope"), "",
             "quallens.appgallery-filters", WorkbenchStyles.actions(category, dimension, detector)),
         WorkbenchKit.gap(5), count, findingsScroll, empty, WorkbenchKit.gap(8),
-        WorkbenchKit.card(WorkbenchKit.vertical(itemTitle, WorkbenchKit.gap(5), itemDetail, jump).apply { border = JBUI.Borders.empty(10, 12) })
+        WorkbenchKit.card(WorkbenchKit.vertical(itemTitle, WorkbenchKit.gap(5), itemDetail, jump).apply { border = WorkbenchMetrics.inset(10, 12) })
     ).apply { name = "quallens.appgallery-list-panel" }
     private val overviewPanel = WorkbenchKit.card(WorkbenchKit.vertical(overview, WorkbenchKit.gap(8), coverage, details).apply {
-        border = JBUI.Borders.empty(10, 12)
+        border = WorkbenchMetrics.inset(10, 12)
     })
-    private val rulesPanel = WorkbenchKit.card(WorkbenchKit.vertical(rulesText).apply { border = JBUI.Borders.empty(10, 12) })
+    private val rulesPanel = WorkbenchKit.card(WorkbenchKit.vertical(rulesText).apply { border = WorkbenchMetrics.inset(10, 12) })
     init {
         listOf(summary, coverage, details, overview, rulesText, itemDetail, itemTitle, empty, count).forEach {
             (it.caret as? DefaultCaret)?.updatePolicy = DefaultCaret.NEVER_UPDATE
@@ -173,7 +173,7 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
         listOf(category, dimension, detector).forEach { combo ->
             combo.renderer = ListCellRenderer { _, value, _, selected, _ -> JLabel(label(value)).apply {
                 isOpaque = true; background = if (selected) WorkbenchStyles.selection else WorkbenchStyles.surface
-                foreground = WorkbenchStyles.text; font = WorkbenchStyles.font(10f); border = JBUI.Borders.empty(4, 6)
+                foreground = WorkbenchStyles.text; font = WorkbenchStyles.font(10f); border = WorkbenchMetrics.inset(4, 6)
             } }
             combo.font = WorkbenchStyles.font(10f)
             combo.accessibleContext.accessibleName = when (combo) {
@@ -189,8 +189,8 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
                 icon = WorkbenchIcons.get(if (verdict(item) == "pass") "check" else "alert", 13,
                     when (verdict(item)) { "pass" -> WorkbenchStyles.success; "fail" -> WorkbenchStyles.danger
                         "candidate" -> WorkbenchStyles.warning; else -> WorkbenchStyles.tertiary })
-                border = if (focused) BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(WorkbenchStyles.accent), JBUI.Borders.empty(7, 8))
-                else JBUI.Borders.empty(8, 9)
+                border = if (focused) BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(WorkbenchStyles.accent), WorkbenchMetrics.inset(7, 8))
+                else WorkbenchMetrics.inset(8, 9)
                 val full = "${verdictLabel(verdict(item))} · ${string(item, "ruleId")} · ${string(item, "title")}"
                 toolTipText = full
                 accessibleContext.accessibleName = full
@@ -258,8 +258,8 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
     }
     private fun resizeFindings() {
         val rows = findings.model.size
-        val row = findings.getCellBounds(0, 0)?.height ?: JBUI.scale(34)
-        val height = if (rows == 0) 0 else minOf(JBUI.scale(292), rows * row)
+        val row = findings.getCellBounds(0, 0)?.height ?: WorkbenchMetrics.px(34)
+        val height = if (rows == 0) 0 else minOf(WorkbenchMetrics.px(292), rows * row)
         findingsScroll.preferredSize = Dimension(0, height)
         findingsScroll.minimumSize = Dimension(0, height)
         findingsScroll.revalidate(); findingsScroll.parent?.revalidate()
@@ -267,7 +267,7 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
     private fun maybeLoadMore() {
         if (updatingList || shown >= filteredCount) return
         val range = findingsScroll.verticalScrollBar.model
-        if (range.value + range.extent < range.maximum - JBUI.scale(16)) return
+        if (range.value + range.extent < range.maximum - WorkbenchMetrics.px(16)) return
         shown += 20
         filter(false)
     }

@@ -9,7 +9,7 @@ import { envelopeFromTerminal, normalizeAppGallery, normalizeAssets, normalizeCh
   normalizeDevice, normalizeDiagnose, normalizeGovern, normalizeHeavy, normalizeQuery, normalizeScan, normalizeStatus,
   normalizeUiDesign, redactText, renderResult, stripAnsi } from '../../dsh-plugin/src/normalize.ts';
 import { writeResultArtifact } from '../../dsh-plugin/src/artifacts.ts';
-import { cardMeta } from '../../dsh-plugin/src/card.ts';
+import { cardMeta, cardIntent } from '../../dsh-plugin/src/card.ts';
 import { readCards, recordResult, subscribe } from '../../dsh-plugin/src/client/store.ts';
 import { RESULT_OPERATIONS } from '../../dsh-plugin/src/operations.ts';
 import { diffCards } from '../../dsh-plugin/src/client/diff.ts';
@@ -1071,7 +1071,11 @@ test('DSH widens the CLI approval window for the agent round trip', async () => 
   const fs = await import('node:fs/promises');
   const service = await fs.readFile('packages/dsh-plugin/src/service.ts', 'utf8');
   // 批准请求要先经过 Agent UI，再回写到 PTY；CLI 默认 60s 常在用户点击前就过期。
-  assert.match(service, /QUALLENS_APPROVAL_TTL_MS: String\(Math\.min\(240000, Math\.max\(60000, timeoutMs - 60000\)\)\)/);
+  // The DSH card must share the CLI deadline, otherwise an ignored card outlives the CLI window.
+  assert.match(service, /const approvalTtlMs = Math\.min\(240000, Math\.max\(60000, timeoutMs - 60000\)\)/);
+  assert.match(service, /QUALLENS_APPROVAL_TTL_MS: String\(approvalTtlMs\)/);
+  assert.match(service, /APPROVAL_TIMEOUT/);
+  assert.match(service, /DSH 审批超时/);
   const approval = await fs.readFile('packages/cli/src/approval.ts', 'utf8');
   assert.match(approval, /process\.env\.QUALLENS_APPROVAL_TTL_MS/);
   assert.match(approval, /expiresAt: Date\.now\(\) \+ APPROVAL_TTL_MS/);
@@ -1096,4 +1100,22 @@ test('DSH panel contract: every tool has a card label and the tab strip is fixed
     assert.ok(en[`tab.${key}`], `missing en tab ${key}`);
   // Hydration offers one read per persisted operation, ui_design included.
   assert.ok(RESULT_OPERATIONS.includes('ui_design'));
+});
+
+test('DSH card v2 declares an intent for every operation and falls back safely', async () => {
+  const operations = ['status', 'scan', 'query', 'diagnose', 'govern', 'deep', 'design_review', 'appgallery',
+    'assets', 'device', 'heavy', 'check', 'ui_design'];
+  const intents = new Set(['findings', 'timeline', 'diff', 'tree', 'preview', 'metrics', 'empty', 'text']);
+  const base = { schemaVersion: 'quallens.dsh-result/1.0', operation: 'scan', status: 'completed', code: 'OK',
+    summary: 's', counts: {}, findings: [], coverage: [], gaps: [], items: [], artifacts: [], details: {},
+    verification: { status: 'not-run' }, truncated: false };
+  for (const operation of operations) {
+    const card = cardMeta({ ...base, operation });
+    assert.equal(card.v, 2, `${operation} card version`);
+    assert.ok(intents.has(card.intent), `${operation} missing intent`);
+    assert.ok(Array.isArray(card.rows), `${operation} rows`);
+  }
+  assert.equal(cardIntent({ ...base, status: 'failed' }), 'text');
+  assert.equal(cardIntent({ ...base, status: 'completed' }), 'empty');
+  assert.equal(cardIntent({ ...base, findings: [{ ruleId: 'R' }] }), 'findings');
 });

@@ -3,6 +3,8 @@ import path from 'node:path';
 import fs from 'node:fs';
 const root=path.resolve(import.meta.dirname,'..'),at=process.argv.indexOf('--count'),count=at>=0?Number(process.argv[at+1]):5000;
 const outAt=process.argv.indexOf('--output'),output=outAt>=0?process.argv[outAt+1]:'build/performance-large.json';
+const baselineAt=process.argv.indexOf('--baseline'),baseline=baselineAt>=0?process.argv[baselineAt+1]:undefined;
+if(baselineAt>=0&&!baseline)throw Error('BENCHMARK_BASELINE');
 if(!Number.isInteger(count)||count<1||count>5000)throw Error('BENCHMARK_COUNT');
 if(!output||!path.resolve(root,output).startsWith(path.join(root,'build')+path.sep))throw Error('BENCHMARK_OUTPUT');
 const call=args=>spawnSync(process.execPath,args,{cwd:root,stdio:'inherit'}).status??1;
@@ -11,7 +13,8 @@ const original=fs.readFileSync(index);
 let status=1;
 try{
  if(call(['scripts/generate-large-fixture.mjs','--count',String(count),'--clean'])!==0)throw Error('BENCHMARK_GENERATE');
- status=call(['packages/QualLensDebugKit/validation/run.mjs','performance.mjs','--iterations','3','--output',output]);
+ status=call(['packages/QualLensDebugKit/validation/run.mjs','performance.mjs','--iterations','3','--output',output,
+   ...(baseline?['--baseline',path.resolve(root,baseline)]:[])]);
 }finally{
  if(call(['scripts/generate-large-fixture.mjs','--count','1000','--clean'])!==0)throw Error('BENCHMARK_RESTORE');
  fs.writeFileSync(index,original);

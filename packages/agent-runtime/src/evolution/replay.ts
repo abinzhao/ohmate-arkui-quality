@@ -28,7 +28,7 @@ export async function replayCandidate(root: string, candidate: Candidate, knowle
     for (let n = 0; n < original.steps.length; n++) {
       signal.throwIfAborted();
       const step = original.steps[n], output = await registry.execute(`replay-${n}`, step.tool, step.args, signal);
-      ledger.record(output.result, step.args, output.citationIds);
+      await ledger.record(output.result, step.args, output.citationIds);
       const actualHash = stableHash(output.result.data);
       receipt.results.push({ tool: step.tool, expectedHash: step.expectedHash, actualHash, status: output.result.status,
         matched: output.result.status === 'completed' && actualHash === step.expectedHash });

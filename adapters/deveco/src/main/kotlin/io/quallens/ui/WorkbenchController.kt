@@ -16,6 +16,7 @@ import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.Task
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vcs.changes.ChangeListManager
@@ -292,10 +293,11 @@ class WorkbenchController(private val project: Project) : Disposable {
     }
     internal fun resolveNavigationTask(task: QualityTask?): QualityTask? {
         if (task?.archived != true || task in service.tasks) return task
-        val id = task.reportId ?: return null
-        // Archive reload may replace the object. Its report identity stays the same.
+        val id = task.reportId
+        // Archive reload may replace the object. Its report or request identity stays the same.
         return service.tasks.lastOrNull {
-            it.type == task.type && it.reportId == id
+            it.type == task.type && if (id != null) it.reportId == id
+            else task.requestId != null && it.requestId == task.requestId
         }
     }
     internal fun restoreNavigationTask(task: QualityTask?) {
@@ -1587,6 +1589,95 @@ class WorkbenchController(private val project: Project) : Disposable {
             }
         }
     }
+    /** 用 DevEco MCP 查询定义/引用/调用方；结果位置只在工程内且可复验时跳转。 */
+    fun symbolLocate(row: FindingRow, kind: String) = safe {
+        require(kind in setOf("definition", "references", "callHierarchy")) { "未知符号查询" }
+        val run = state.report ?: error("请选择当前报告")
+        require(state.selectedTask?.archived != true) { "归档结果不能查询当前源码符号" }
+        require(reportEligible(run)) { "输入已变化，请重新扫描后查询" }
+        val file = row.finding.get("file")?.asString?.takeIf { it.isNotBlank() } ?: error("该发现没有可定位文件")
+        val line = (row.finding.get("line")?.asInt ?: 1).coerceAtLeast(1) - 1
+        val column = (row.finding.get("column")?.asInt ?: 1).coerceAtLeast(1) - 1
+        val arguments = JsonObject().apply {
+            addProperty("file", file); addProperty("line", line); addProperty("character", column)
+            if (kind == "callHierarchy") { addProperty("direction", "incoming"); addProperty("depth", 1) }
+        }
+        val request = service.bridge.request("runtime", JsonObject().apply {
+            addProperty("operation", "toolchain.execute"); addProperty("toolId", "symbol.$kind"); add("arguments", arguments)
+        })
+        request.result.orTimeout(90, TimeUnit.SECONDS).whenComplete { result, failure ->
+            ApplicationManager.getApplication().invokeLater {
+                if (disposed) return@invokeLater
+                val tool = result?.getAsJsonObject("toolResult")
+                val message = tool?.getAsJsonObject("error")?.get("message")?.asString
+                    ?: failure?.cause?.message ?: failure?.message
+                if (failure != null || tool == null) {
+                    showError(message ?: WorkbenchText.text("符号查询失败", "Symbol lookup failed")); return@invokeLater
+                }
+                val status = tool.get("status")?.asString
+                val data = tool.getAsJsonObject("data")
+                val missing = data?.getAsJsonArray("missing")?.map { it.asString }.orEmpty().filter { it.isNotBlank() }
+                if (status == "failed" || status == "cancelled") {
+                    showError(WorkbenchText.text("符号查询不可用：", "Symbol lookup unavailable: ") +
+                        (message ?: missing.firstOrNull()).orEmpty().take(200)); return@invokeLater
+                }
+                val locations = if (kind == "callHierarchy")
+                    data?.getAsJsonArray("calls")?.mapNotNull { item ->
+                        val call = item.asJsonObject
+                        val target = call.get("from")?.takeIf { !it.isJsonNull }?.asJsonObject
+                            ?: call.get("to")?.takeIf { !it.isJsonNull }?.asJsonObject ?: return@mapNotNull null
+                        val start = target.getAsJsonObject("range")?.getAsJsonObject("start") ?: return@mapNotNull null
+                        Triple(target.get("file").asString, start.get("line").asInt, start.get("character").asInt)
+                    }.orEmpty()
+                else data?.getAsJsonArray("locations")?.mapNotNull { item ->
+                    val location = item.asJsonObject
+                    val start = location.getAsJsonObject("range")?.getAsJsonObject("start") ?: return@mapNotNull null
+                    Triple(location.get("file").asString, start.get("line").asInt, start.get("character").asInt)
+                }.orEmpty()
+                if (status != "completed" && missing.isNotEmpty()) showError(missing.first().take(300))
+                // MCP may return absolute or SDK paths; only project-internal symbols are navigable.
+                val distinct = locations.mapNotNull { (file, line, character) ->
+                    projectRelative(file)?.let { Triple(it, line, character) }
+                }.distinct()
+                if (distinct.isEmpty()) {
+                    if (status == "completed") showError(WorkbenchText.text(
+                        "没有找到工程内可跳转的符号位置", "No project symbol location was returned"))
+                    return@invokeLater
+                }
+                if (distinct.size == 1) { openSymbolLocation(distinct.first()); return@invokeLater }
+                val labels = distinct.map { (file, line, character) -> "$file:${line + 1}:${character + 1}" }
+                val choice = JOptionPane.showInputDialog(panel, WorkbenchText.text("选择要跳转的位置", "Choose a location"),
+                    WorkbenchText.text(if (kind == "callHierarchy") "调用方" else "符号位置",
+                        if (kind == "callHierarchy") "Callers" else "Symbol locations"),
+                    JOptionPane.PLAIN_MESSAGE, null, labels.toTypedArray(), labels.first()) as? String
+                distinct.getOrNull(labels.indexOf(choice))?.let(::openSymbolLocation)
+            }
+        }
+    }
+    private fun projectRelative(file: String): String? {
+        val root = project.basePath ?: return null
+        val candidate = runCatching { Path.of(file) }.getOrNull() ?: return null
+        val relative = if (candidate.isAbsolute) runCatching { Path.of(root).relativize(candidate).toString() }.getOrNull()
+            else file
+        if (relative.isNullOrBlank() || Path.of(relative).isAbsolute) return null
+        val normalized = relative.replace('\\', '/')
+        return normalized.takeUnless { it == ".." || it.startsWith("../") }
+    }
+    private fun openSymbolLocation(location: Triple<String, Int, Int>) {
+        val (file, line, character) = location
+        val prepared = runCatching {
+            val target = QualityInputFiles.guarded(Path.of(project.basePath!!), file)
+            LocalFileSystem.getInstance().findFileByNioFile(target) ?: error("源文件不可用")
+        }
+        ApplicationManager.getApplication().invokeLater {
+            val target = prepared.getOrNull()
+            if (target == null) { showError(prepared.exceptionOrNull()?.message ?: "源文件不可用"); return@invokeLater }
+            val document = FileDocumentManager.getInstance().getDocument(target)
+            if (document == null) { showError("文件文档不可用"); return@invokeLater }
+            val offset = StringUtil.lineColToOffset(document.text, line, character).let { if (it < 0) 0 else it }
+            OpenFileDescriptor(project, target, offset).navigate(true)
+        }
+    }
     fun crashSource() = safe {
         val task = state.selectedTask ?: error("请选择当前 Crash 报告")
         val run = state.report ?: error("请选择当前 Crash 报告")
@@ -1734,7 +1825,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     /** 文档页导出静态站点、机器清单与 Markdown，三者来自同一份文档报告。 */
     fun exportDocuments(run: JsonObject) = safe { exporter.exportDocuments(run) }
     private fun exportBundle() {
-        val chooser = JFileChooser().apply { selectedFile = java.io.File("quallens-quality-0.2.8.zip") }
+        val chooser = JFileChooser().apply { selectedFile = java.io.File("quallens-quality-0.3.0.zip") }
         if (chooser.showSaveDialog(panel) != JFileChooser.APPROVE_OPTION) return
         val target = chooser.selectedFile.toPath()
         ProgressManager.getInstance().run(object : Task.Backgroundable(project,

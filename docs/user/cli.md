@@ -1,6 +1,6 @@
 # QualLens CLI 使用指南
 
-适用于 QualLens 0.2.8。
+适用于 QualLens 0.3.0。
 
 ## 目录
 
@@ -28,7 +28,7 @@
 在发行文件所在目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.2.8.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.3.0.tgz
 quallens --version
 quallens --help
 ```
@@ -40,7 +40,7 @@ quallens --help
 ```sh
 ql_prefix=$(mktemp -d)
 npm install --offline --ignore-scripts --no-audit --no-fund \
-  --global --prefix "$ql_prefix" ./quallens-cli-0.2.8.tgz
+  --global --prefix "$ql_prefix" ./quallens-cli-0.3.0.tgz
 "$ql_prefix/bin/quallens" --version
 ```
 

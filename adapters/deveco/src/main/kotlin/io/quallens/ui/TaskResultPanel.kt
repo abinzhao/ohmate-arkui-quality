@@ -25,7 +25,8 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
                       private val continueDesign: (String, String, String) -> Unit = { _, _, _ -> },
                       private val exportDesign: (JsonObject) -> Unit = {},
                       openNativeComponent: (JsonObject, String, List<String>) -> Unit = { _, _, _ -> },
-                      reviewDesignContract: (JsonObject) -> Unit = {}) : JPanel(BorderLayout(0, 8)) {
+                      reviewDesignContract: (JsonObject) -> Unit = {},
+                      private val symbolLocate: (FindingRow, String) -> Unit = { _, _ -> }) : JPanel(BorderLayout(0, 8)) {
     private val approval = ApprovalPanel(decide)
     private val evidenceBrowser = EvidencePanel(referenceEvidence)
     private var canReferenceEvidence = false
@@ -62,8 +63,8 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
             val full = super.getPreferredSize()
             val metrics = getFontMetrics(font)
             val natural = text.lines().maxOfOrNull { metrics.stringWidth(it) } ?: 0
-            val width = minOf(natural + insets.left + insets.right + JBUI.scale(2), (full.width * .92).toInt())
-                .coerceAtLeast(JBUI.scale(24))
+            val width = minOf(natural + insets.left + insets.right + WorkbenchMetrics.px(2), (full.width * .92).toInt())
+                .coerceAtLeast(WorkbenchMetrics.px(24))
             if (width >= full.width) return full
             val root = (ui as? javax.swing.plaf.TextUI)?.getRootView(this) ?: return full
             root.setSize(width.toFloat(), Float.MAX_VALUE)
@@ -96,19 +97,32 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         "quallens.crash-associate", associateCrashSource)
     // 操作区：查看依据 / 重新执行 / 导出为低强调文字按钮。
     private val retryButton = WorkbenchStyles.quiet(WorkbenchStyles.button(WorkbenchText.text("重新执行", "Retry"), "quallens.retry-task", retry)).apply {
-        icon = WorkbenchIcons.get("refresh", 14, WorkbenchStyles.muted); iconTextGap = JBUI.scale(6); foreground = WorkbenchStyles.muted
+        icon = WorkbenchIcons.get("refresh", 14, WorkbenchStyles.muted); iconTextGap = WorkbenchMetrics.px(6); foreground = WorkbenchStyles.muted
     }
     private val exportButton = WorkbenchStyles.quiet(WorkbenchStyles.button(WorkbenchText.text("导出", "Export"), "quallens.export", export)).apply {
-        icon = WorkbenchIcons.get("export", 14, WorkbenchStyles.muted); iconTextGap = JBUI.scale(6); foreground = WorkbenchStyles.muted
+        icon = WorkbenchIcons.get("export", 14, WorkbenchStyles.muted); iconTextGap = WorkbenchMetrics.px(6); foreground = WorkbenchStyles.muted
     }
     private val navigateButton = WorkbenchStyles.primary(WorkbenchStyles.button(WorkbenchText.text("打开源码", "Open source"), "quallens.finding-navigate") {
         findings.selectedValue?.let(navigate)
+    }).apply { isEnabled = false }
+    // 符号导航由 DevEco MCP 返回定义/引用/调用方；未就绪时由控制器给出不完整提示。
+    private val definitionButton = WorkbenchStyles.quiet(WorkbenchStyles.button(
+        WorkbenchText.text("定义", "Definition"), "quallens.symbol-definition") {
+        findings.selectedValue?.let { symbolLocate(it, "definition") }
+    }).apply { isEnabled = false }
+    private val referencesButton = WorkbenchStyles.quiet(WorkbenchStyles.button(
+        WorkbenchText.text("引用", "References"), "quallens.symbol-references") {
+        findings.selectedValue?.let { symbolLocate(it, "references") }
+    }).apply { isEnabled = false }
+    private val callersButton = WorkbenchStyles.quiet(WorkbenchStyles.button(
+        WorkbenchText.text("调用方", "Callers"), "quallens.symbol-callers") {
+        findings.selectedValue?.let { symbolLocate(it, "callHierarchy") }
     }).apply { isEnabled = false }
     private val integrity = QualityText().apply { name = "quallens.integrity" }
     private val evidenceInput = QualityText().apply { name = "quallens.input-context" }
     // 证据卡片：浅底圆角卡片，标题 + 说明。
     private fun infoCard(id: String, heading: String, body: JComponent) = WorkbenchSurface(6, outlined = false).apply {
-        name = id; background = WorkbenchStyles.card; layout = BorderLayout(0, JBUI.scale(5)); border = JBUI.Borders.empty(12, 14)
+        name = id; background = WorkbenchStyles.card; layout = BorderLayout(0, WorkbenchMetrics.px(5)); border = WorkbenchMetrics.inset(12, 14)
         add(QualityText(heading, 12f, true).apply { foreground = WorkbenchStyles.text }, BorderLayout.NORTH); add(body, BorderLayout.CENTER)
     }
     private val integrityCard = infoCard("quallens.integrity-card", WorkbenchText.text("完整性与下一步", "Integrity and next steps"), integrity)
@@ -127,7 +141,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     private val tabBarHost = JPanel(BorderLayout()).apply {
         isOpaque = false; name = "quallens.task-tabs"
         add(JPanel(WrapLayout()).apply {
-            isOpaque = false; (layout as FlowLayout).hgap = JBUI.scale(6)
+            isOpaque = false; (layout as FlowLayout).hgap = WorkbenchMetrics.px(6)
             val group = ButtonGroup()
             listOf(resultTab, readTab, evidenceTab).forEach {
                 group.add(it); it.toolTipText = it.text; it.accessibleContext.accessibleName = it.text; add(it)
@@ -137,7 +151,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     }
     private val actionBar = JPanel(BorderLayout()).apply {
         isOpaque = false; name = "quallens.task-actions"; border = JBUI.Borders.compound(
-            JBUI.Borders.customLine(WorkbenchStyles.line, 1, 0, 0, 0), JBUI.Borders.emptyTop(8))
+            JBUI.Borders.customLine(WorkbenchStyles.line, WorkbenchMetrics.hairline, 0, 0, 0), JBUI.Borders.emptyTop(8))
         add(actions)
     }
     private val taskHeader = JPanel(BorderLayout(0, 6)).apply {
@@ -145,12 +159,12 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         add(JPanel().apply {
             isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
             add(JPanel(WrapLayout()).apply { isOpaque = false; (layout as FlowLayout).hgap = 0; add(badge) })
-            add(Box.createVerticalStrut(JBUI.scale(2))); add(title)
-            add(Box.createVerticalStrut(JBUI.scale(4))); add(status)
-            add(Box.createVerticalStrut(JBUI.scale(8))); add(summary)
-            add(Box.createVerticalStrut(JBUI.scale(10))); add(overview)
-            add(Box.createVerticalStrut(JBUI.scale(6))); add(timeline)
-            add(Box.createVerticalStrut(JBUI.scale(6))); add(progress)
+            add(Box.createVerticalStrut(WorkbenchMetrics.px(2))); add(title)
+            add(Box.createVerticalStrut(WorkbenchMetrics.px(4))); add(status)
+            add(Box.createVerticalStrut(WorkbenchMetrics.px(8))); add(summary)
+            add(Box.createVerticalStrut(WorkbenchMetrics.px(10))); add(overview)
+            add(Box.createVerticalStrut(WorkbenchMetrics.px(6))); add(timeline)
+            add(Box.createVerticalStrut(WorkbenchMetrics.px(6))); add(progress)
             components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
         }, BorderLayout.NORTH)
         add(tabBarHost, BorderLayout.CENTER)
@@ -165,14 +179,14 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
                 val copy = g.create() as Graphics2D
                 copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
                 copy.color = WorkbenchStyles.card
-                copy.fillRoundRect(0, 0, width, height, JBUI.scale(32), JBUI.scale(32))
-                copy.fillRoundRect(width - JBUI.scale(16), height - JBUI.scale(16), JBUI.scale(16), JBUI.scale(16), JBUI.scale(8), JBUI.scale(8))
+                copy.fillRoundRect(0, 0, width, height, WorkbenchMetrics.px(32), WorkbenchMetrics.px(32))
+                copy.fillRoundRect(width - WorkbenchMetrics.px(16), height - WorkbenchMetrics.px(16), WorkbenchMetrics.px(16), WorkbenchMetrics.px(16), WorkbenchMetrics.px(8), WorkbenchMetrics.px(8))
                 copy.dispose()
             }
-        }.apply { isOpaque = false; border = JBUI.Borders.empty(10, 14); add(request) }, BorderLayout.EAST)
+        }.apply { isOpaque = false; border = WorkbenchMetrics.inset(10, 14); add(request) }, BorderLayout.EAST)
     }
     init {
-        name = "quallens.result"; isOpaque = false; border = JBUI.Borders.empty()
+        name = "quallens.result"; isOpaque = false; border = WorkbenchMetrics.inset()
         resultCard.add(taskHeader, BorderLayout.NORTH)
         actions.add(applyButton); actions.add(crashButton); actions.add(associateButton)
         actions.add(retryButton); actions.add(exportButton)
@@ -192,8 +206,8 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
                 val copy = g.create() as Graphics2D
                 copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
                 if (selectedFinding) {
-                    copy.color = WorkbenchStyles.selection; copy.fillRoundRect(0, 0, width, height - 1, JBUI.scale(8), JBUI.scale(8))
-                    copy.color = WorkbenchStyles.accent; copy.fillRect(0, JBUI.scale(4), JBUI.scale(2), height - JBUI.scale(9))
+                    copy.color = WorkbenchStyles.selection; copy.fillRoundRect(0, 0, width, height - 1, WorkbenchMetrics.px(8), WorkbenchMetrics.px(8))
+                    copy.color = WorkbenchStyles.accent; copy.fillRect(0, WorkbenchMetrics.px(4), WorkbenchMetrics.px(2), height - WorkbenchMetrics.px(9))
                 }
                 copy.color = WorkbenchStyles.line; copy.fillRect(0, height - 1, width, 1); copy.dispose()
                 super.paintComponent(g)
@@ -213,7 +227,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
             selectedFinding = selected
             findingLabel.apply {
                 setSize(list.width.coerceAtLeast(1), height)
-                border = if (focused) JBUI.Borders.customLine(WorkbenchStyles.accent, 1) else JBUI.Borders.empty(1)
+                border = if (focused) JBUI.Borders.customLine(WorkbenchStyles.accent, 1) else WorkbenchMetrics.inset(1)
                 foreground = WorkbenchStyles.text
                 accessibleContext.accessibleName = "${row.ordinal} $message $severity ${QualityPresentation.type(row.category)} ${WorkbenchText.localize(row.location)}"
                 toolTipText = if (index >= 0) WorkbenchText.text("双击或按 Enter 定位：", "Double-click or press Enter to locate: ") +
@@ -238,34 +252,35 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         })
         val scan = WorkbenchScrollPanel().apply {
             name = "quallens.scan-content"; isOpaque = false; layout = BorderLayout(0, 10)
-            add(JPanel(BorderLayout(0, JBUI.scale(6))).apply {
+            add(JPanel(BorderLayout(0, WorkbenchMetrics.px(6))).apply {
                 isOpaque = false; add(findings, BorderLayout.NORTH); add(noMatches, BorderLayout.SOUTH)
             }, BorderLayout.NORTH)
             add(JPanel(BorderLayout(0, 8)).apply {
                 isOpaque = false
                 add(WorkbenchSurface(5, outlined = false).apply {
-                    background = WorkbenchStyles.card; layout = BorderLayout(); border = JBUI.Borders.empty(4, 6)
+                    background = WorkbenchStyles.card; layout = BorderLayout(); border = WorkbenchMetrics.inset(4, 6)
                     add(detail)
                 }, BorderLayout.CENTER)
-                add(JPanel(WrapLayout()).apply { isOpaque = false; (layout as FlowLayout).hgap = 0; add(navigateButton) }, BorderLayout.SOUTH)
+                add(JPanel(WrapLayout()).apply { isOpaque = false; (layout as FlowLayout).hgap = 0
+                    add(navigateButton); add(definitionButton); add(referencesButton); add(callersButton) }, BorderLayout.SOUTH)
             }, BorderLayout.CENTER)
         }
         content.add(scan, "scan"); content.add(reader, "reader"); content.add(conversation, "conversation"); content.add(evidenceBrowser, "evidence")
-        resultCard.add(JPanel(BorderLayout(0, JBUI.scale(12))).apply {
+        resultCard.add(JPanel(BorderLayout(0, WorkbenchMetrics.px(12))).apply {
             isOpaque = false; add(approval, BorderLayout.NORTH); add(content, BorderLayout.CENTER)
         }, BorderLayout.CENTER)
         // 操作区：分隔线上方承载计划/Crash 操作与重试、导出。
         resultCard.add(actionBar, BorderLayout.SOUTH)
         val column = JPanel().apply {
             isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
-            add(requestBubble); add(Box.createVerticalStrut(JBUI.scale(8)))
+            add(requestBubble); add(Box.createVerticalStrut(WorkbenchMetrics.px(8)))
             add(object : JPanel(BorderLayout()) {
                 override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
             }.apply { isOpaque = false; add(meta, BorderLayout.EAST) })
-            add(Box.createVerticalStrut(JBUI.scale(10)))
+            add(Box.createVerticalStrut(WorkbenchMetrics.px(10)))
             add(resultCard)
-            add(Box.createVerticalStrut(JBUI.scale(16)))
-            add(JPanel(BorderLayout(0, JBUI.scale(10))).apply {
+            add(Box.createVerticalStrut(WorkbenchMetrics.px(16)))
+            add(JPanel(BorderLayout(0, WorkbenchMetrics.px(10))).apply {
                 isOpaque = false; add(inputCard, BorderLayout.NORTH); add(integrityCard, BorderLayout.SOUTH)
             })
             components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
@@ -273,12 +288,12 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         add(scroll(object : WorkbenchScrollPanel() {
             override fun getScrollableTracksViewportHeight() = false
         }.apply {
-            isOpaque = false; layout = BorderLayout(); border = JBUI.Borders.empty(12, 12, 16, 12)
+            isOpaque = false; layout = BorderLayout(); border = WorkbenchMetrics.inset(12, 12, 16, 12)
             add(WorkbenchColumn(column).apply { name = "quallens.result-column" }, BorderLayout.CENTER)
         }).apply { viewport.background = WorkbenchStyles.canvas }, BorderLayout.CENTER)
     }
     private fun scroll(component: JComponent) = JBScrollPane(component).apply {
-        border = JBUI.Borders.empty(); viewport.background = WorkbenchStyles.canvas
+        border = WorkbenchMetrics.inset(); viewport.background = WorkbenchStyles.canvas
         name = "quallens.result-scroll"
         horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
     }
@@ -609,6 +624,9 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     private fun renderDetail() {
         val row = findings.selectedValue
         navigateButton.isEnabled = row != null
+        definitionButton.isEnabled = row != null
+        referencesButton.isEnabled = row != null
+        callersButton.isEnabled = row != null
         detail.accessibleContext.accessibleName = WorkbenchText.text("风险详情", "Finding details")
         detail.text = if (row == null) "" else {
             val f = row.finding

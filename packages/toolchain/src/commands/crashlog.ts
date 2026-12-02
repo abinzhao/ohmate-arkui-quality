@@ -6,10 +6,13 @@ import type { ToolchainResolver, ToolchainSnapshot } from '../discovery/resolver
 
 export interface CrashFrame { raw: string; file?: string; line?: number; column?: number }
 export interface CrashThread { role: string; tid?: number; name?: string; frames: CrashFrame[] }
+export interface CrashBinder { caller?: string; callee?: string; interface?: string; transaction?: string;
+  frames: CrashFrame[]; raw: string }
 export interface CrashLogReport {
   schemaVersion: string; logType: string; subtype?: string;
   identify: Record<string, unknown>; basicInfo: Record<string, unknown>;
   threads: CrashThread[]; hotspots: Array<Record<string, unknown>>;
+  binders?: CrashBinder[];
   summary?: Record<string, unknown>; topProjectFrame?: CrashFrame;
 }
 export interface CrashLogResult { result: ProcessResult; report?: CrashLogReport; error?: string }
@@ -38,6 +41,33 @@ function framesOf(value: unknown, root: string): CrashFrame[] {
   if (!Array.isArray(value)) return [];
   return value.filter(item => typeof item === 'string').slice(0, 200)
     .map(raw => ({ raw: (raw as string).slice(0, 2048), ...frameLocation(raw as string, root) }));
+}
+/** Binder 链在不同故障类型下字段不同；只保留可核对的字符串行和工程内位置。 */
+function bindersOf(value: unknown, root: string): CrashBinder[] {
+  if (!Array.isArray(value)) return [];
+  const binders: CrashBinder[] = [];
+  for (const item of value.slice(0, 16)) {
+    const recordValue = record(item);
+    if (!Object.keys(recordValue).length) continue;
+    const lines: string[] = [];
+    for (const key of ['chain', 'stack', 'frames', 'callChain', 'ipcChain']) {
+      const nested = recordValue[key];
+      if (Array.isArray(nested)) for (const line of nested) if (typeof line === 'string') lines.push(line);
+    }
+    for (const key of ['caller', 'callee', 'peer', 'from', 'to', 'service', 'interface', 'transaction', 'code']) {
+      const text = recordValue[key];
+      if (typeof text === 'string' && text.trim()) lines.push(`${key}: ${text}`);
+      else if (typeof text === 'number') lines.push(`${key}: ${text}`);
+    }
+    const frames = lines.slice(0, 64).map(line => ({ raw: line.slice(0, 2048), ...frameLocation(line, root) }));
+    const raw = JSON.stringify(recordValue).slice(0, 2048);
+    binders.push({ frames, raw,
+      ...(typeof recordValue.caller === 'string' ? { caller: recordValue.caller.slice(0, 200) } : {}),
+      ...(typeof recordValue.callee === 'string' ? { callee: recordValue.callee.slice(0, 200) } : {}),
+      ...(typeof recordValue.interface === 'string' ? { interface: recordValue.interface.slice(0, 200) } : {}),
+      ...(typeof recordValue.transaction === 'string' ? { transaction: recordValue.transaction.slice(0, 200) } : {}) });
+  }
+  return binders;
 }
 /** DevEco CLI can report a JS crash with no `frames`; recover the textual stack it already printed. */
 function rawStackFrames(text: string, root: string): CrashFrame[] {
@@ -80,11 +110,13 @@ export function parseCrashLogReport(text: string, root: string, rawText?: string
     }
   }
   const summary = record(value.summary), all = threads.flatMap(thread => thread.frames);
+  const binders = bindersOf(key.binders ?? value.binders, root);
   const topProjectFrame = threads.find(thread => thread.role === 'fault')?.frames.find(frame => frame.file) ??
     (native ? undefined : all.find(frame => frame.file));
   return { schemaVersion: String(value.schemaVersion ?? '').slice(0, 20) || 'unknown', logType,
     ...(typeof value.subtype === 'string' ? { subtype: value.subtype.slice(0, 60) } : {}),
     identify: record(value.identify), basicInfo: record(key['basic-info']), threads, hotspots,
+    ...(binders.length ? { binders } : {}),
     ...(Object.keys(summary).length ? { summary } : {}), ...(topProjectFrame ? { topProjectFrame } : {}) };
 }
 function jsonSlice(text: string): string {

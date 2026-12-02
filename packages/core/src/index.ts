@@ -4,10 +4,14 @@ export { planScanBatches, mergeScanRuns, scanBatched, type ScanBatchLimits, type
 export { verifyFix, fixPlanHash, type FixVerificationInput, type FixVerificationReceipt, type FindingRef } from './fix-verification.js';
 export { qualityRuleSource, qualityRuleSources, type QualityRuleSource } from './quality-rule-sources.js';
 export { qualityRuleSeverity, type QualityRuleSeverity } from './quality-rule-severity.js';
+export { mergeOfficialFindings, type OfficialMergeResult, type OfficialMergeSummary } from './quality-merge.js';
 export { projectContext, discoverFiles, withinRoot, type ProjectContext } from './context.js';
 export { resolveQualityScope, selectModulePaths, type ModuleScope, type ModuleScopeModule, type ModuleScopeMode,
   type ModuleScopeOptions, type ExcludedModule, type UnresolvedDependency, type ModuleDependencyEdge } from './module-scope.js';
 export { sarif, markdownReport, escapeHtml } from './reports.js';
+export { SymbolCache, normalizeSymbolResult, resolveSymbolFile, symbolKindName,
+  type SymbolCall, type SymbolLocation, type SymbolNode, type SymbolNormalized, type SymbolPosition,
+  type SymbolRange } from './symbols/index.js';
 export { docs, renderDocsHtml, renderDocsMarkdown, renderDocsJson, renderDocsSite, renderDocsOutputs, exampleStruct, DOCS_MANIFEST_SCHEMA,
   type DocsData, type DocsInput, type PublicSymbol, type ArkExample } from './docs.js';
 export { executeTask } from './tasks.js';
@@ -18,7 +22,7 @@ export { appGalleryConfiguration } from './appgallery/appgallery-config.js';
 export { APPGALLERY_RULES, APPGALLERY_RULE_VERSION, appGalleryRule, queryAppGalleryRules } from './appgallery/appgallery-rules.js';
 export { appGalleryPath, appGalleryImageHeader } from './appgallery/appgallery-reader.js';
 export type { AppGalleryCheckInput, AppGalleryAnalysisInput, AppGalleryData, AppGalleryModelTransport } from './appgallery/appgallery-types.js';
-export { designReview, DESIGN_RULES, DESIGN_RULE_VERSION, DESIGN_STYLE_BASELINE, DESIGN_VERIFICATION_MATRIX } from './design/design.js';
+export { designReview, DESIGN_GEOMETRY_EXCEPTIONS, DESIGN_RULES, DESIGN_RULE_VERSION, DESIGN_STYLE_BASELINE, DESIGN_VERIFICATION_MATRIX } from './design/design.js';
 export { previewNativeComponent, stageNativeComponent, type NativeComponentInput, type NativeComponentTemplate } from './design/native-component.js';
 export { analyzeLayoutDump, parseLayoutJson, isTrustedDeviceCapture, mergeDesignEvidence, mergeScreenEvidence,
   type DesignLayoutAnalysis, type DesignLayoutIssue, type DesignLayoutInsets, type DesignScreenEvidence,

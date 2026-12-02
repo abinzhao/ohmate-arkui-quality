@@ -6,6 +6,7 @@ import { executeTask, finalizeTask, projectTaskReport, KnowledgeIndex, type Know
 import { redactValue } from '../providers/decision.js';
 import type { PreparedInput } from '../session/input.js';
 import { EvidenceLedger } from '../context/evidence.js';
+import { readSpill } from '../context/spill.js';
 import { boundedString } from '../context/bounds.js';
 import { SourceReader, sourcePath } from './source.js';
 import { ToolRegistry, type ToolHandler, type ToolOutput, type ToolRegistryOptions } from './registry.js';
@@ -134,11 +135,20 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
     offset: { type: 'integer', minimum: 0, maximum: 8388608 }, length: { type: 'integer', minimum: 1, maximum: 12000 } },
   ['callId'], async args => {
     if (!options.artifacts) throw Error('ARTIFACT_UNAVAILABLE');
-    const reference = ledger.artifact(args.callId as string, Number(args.index ?? 0)), text = await options.artifacts.read(reference);
+    const callId = args.callId as string;
+    let reference = ledger.artifact(callId, Number(args.index ?? 0)), text: string;
+    try { text = await options.artifacts.read(reference); }
+    catch (error) {
+      // 大结果 spill 是受管产物的补充：只有显式登记过 spill 的本轮结果才可读。
+      if (!options.spill) throw error;
+      text = await readSpill(options.spill, callId);
+      reference = { id: `spill-${callId}`, path: `.quallens/agent/spill/${options.spill.runId}/${callId}.txt`,
+        contentHash: '', bytes: Buffer.byteLength(text), mediaType: 'text/plain' };
+    }
     const offset = Number(args.offset ?? 0), length = Number(args.length ?? 12000);
     if (offset > text.length) throw Error('ARTIFACT_RANGE');
     return { data: { reference, offset, text: text.slice(offset, offset + length), totalCharacters: text.length },
-      citationIds: [args.callId as string] };
+      citationIds: [callId] };
   });
   add('knowledge.search', '检索内置鸿蒙资料', { query: stringSchema(2000) }, ['query'], async args => {
     const hits = (await loadKnowledge()).search(boundedString(args.query, 'query', 2000));

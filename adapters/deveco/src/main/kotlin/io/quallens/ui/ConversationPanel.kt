@@ -25,7 +25,7 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
                         private val exportDesign: (JsonObject) -> Unit = {},
                         private val openNativeComponent: (JsonObject, String, List<String>) -> Unit = { _, _, _ -> },
                         private val reviewDesignContract: (JsonObject) -> Unit = {}) :
-    JPanel(BorderLayout(0, JBUI.scale(16))) {
+    JPanel(BorderLayout(0, WorkbenchMetrics.px(16))) {
     private val history = JPanel().apply {
         name = "quallens.conversation-history"; isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
     }
@@ -40,7 +40,7 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
         WorkbenchText.text("回到最新", "Jump to latest"), "quallens.conversation-latest") {
         followLatest = true; scrollToLatest()
     }).apply { isVisible = false; font = WorkbenchStyles.font(10.5f) }
-    private val statusRow = object : JPanel(BorderLayout(JBUI.scale(8), 0)) {
+    private val statusRow = object : JPanel(BorderLayout(WorkbenchMetrics.px(8), 0)) {
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
         override fun getMinimumSize() = Dimension(0, preferredSize.height)
     }.apply {
@@ -58,7 +58,7 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
     private val errorActions = JPanel(WrapLayout()).apply {
         isOpaque = false; (layout as FlowLayout).hgap = 0; add(errorAction)
     }
-    private val errorBox = object : JPanel(BorderLayout(0, JBUI.scale(6))) {
+    private val errorBox = object : JPanel(BorderLayout(0, WorkbenchMetrics.px(6))) {
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
         override fun getMinimumSize() = Dimension(0, preferredSize.height)
     }.apply {
@@ -67,15 +67,15 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
     }
     private val toggle = WorkbenchStyles.quiet(WorkbenchStyles.button("", "quallens.conversation-expand") {
         expanded = !expanded; renderTools()
-    }).apply { foreground = WorkbenchStyles.muted; font = WorkbenchStyles.font(11f); border = JBUI.Borders.empty(4, 2) }
-    private val toolBox = JPanel(BorderLayout(0, JBUI.scale(12))).apply {
+    }).apply { foreground = WorkbenchStyles.muted; font = WorkbenchStyles.font(11f); border = WorkbenchMetrics.inset(4, 2) }
+    private val toolBox = JPanel(BorderLayout(0, WorkbenchMetrics.px(12))).apply {
         isOpaque = false
         add(JPanel(BorderLayout()).apply {
             isOpaque = false
-            border = JBUI.Borders.compound(JBUI.Borders.customLine(WorkbenchStyles.line, 0, 0, 1, 0), JBUI.Borders.empty(0, 0, 12, 0))
+            border = JBUI.Borders.compound(JBUI.Borders.customLine(WorkbenchStyles.line, 0, 0, 1, 0), WorkbenchMetrics.inset(0, 0, 12, 0))
             add(toggle, BorderLayout.WEST)
         }, BorderLayout.NORTH)
-        add(JPanel(BorderLayout(0, JBUI.scale(10))).apply {
+        add(JPanel(BorderLayout(0, WorkbenchMetrics.px(10))).apply {
             isOpaque = false; add(context, BorderLayout.NORTH); add(observations, BorderLayout.CENTER)
         }, BorderLayout.CENTER)
     }
@@ -84,16 +84,16 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
         override fun getMinimumSize() = Dimension(0, preferredSize.height)
     }.apply {
         isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
-        add(statusRow); add(Box.createVerticalStrut(JBUI.scale(8)))
-        add(errorBox); add(Box.createVerticalStrut(JBUI.scale(8)))
-        add(response); add(Box.createVerticalStrut(JBUI.scale(8)))
-        add(designGallery); add(Box.createVerticalStrut(JBUI.scale(8)))
+        add(statusRow); add(Box.createVerticalStrut(WorkbenchMetrics.px(8)))
+        add(errorBox); add(Box.createVerticalStrut(WorkbenchMetrics.px(8)))
+        add(response); add(Box.createVerticalStrut(WorkbenchMetrics.px(8)))
+        add(designGallery); add(Box.createVerticalStrut(WorkbenchMetrics.px(8)))
         add(toolBox)
         components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
     }
     private val answerSurface = JPanel(BorderLayout()).apply {
         name = "quallens.conversation-answer-surface"; layout = BorderLayout()
-        isOpaque = false; border = JBUI.Borders.empty(12, 0, 8, 0); add(currentTurn, BorderLayout.CENTER)
+        isOpaque = false; border = WorkbenchMetrics.inset(12, 0, 8, 0); add(currentTurn, BorderLayout.CENTER)
     }
     private var expanded = false
     private var current: QualityTask? = null
@@ -198,7 +198,7 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
         all.takeLast(12).forEach { entry ->
             val message = entry.asJsonObject
             history.add(messageView(message.get("content")?.asString ?: "", message.get("role")?.asString == "user"))
-            history.add(Box.createVerticalStrut(JBUI.scale(20)))
+            history.add(Box.createVerticalStrut(WorkbenchMetrics.px(20)))
         }
         val prompt = data?.get("prompt")?.asString.orEmpty()
         if (prompt.isNotBlank()) history.add(messageView(prompt, true))
@@ -236,7 +236,7 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
             val covered = compliance?.count { it.asJsonObject.get("status")?.asString == "covered" } ?: 0
             val gaps = compliance?.count { it.asJsonObject.get("status")?.asString == "gap" } ?: 0
             val pending = compliance?.count { it.asJsonObject.get("status")?.asString == "needs-device-verification" } ?: 0
-            val actions = object : JPanel(WrapLayout().apply { hgap = JBUI.scale(6); vgap = JBUI.scale(4) }) {
+            val actions = object : JPanel(WrapLayout().apply { hgap = WorkbenchMetrics.px(6); vgap = WorkbenchMetrics.px(4) }) {
                 override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
             }.apply {
                 isOpaque = false
@@ -461,7 +461,7 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
         }
         toggle.text += if (hasSteps) WorkbenchText.text(" · $stepCount 步", " · $stepCount steps") else ""
         toggle.icon = WorkbenchIcons.get(if (expanded) "chevron" else "chevron-right", 12, WorkbenchStyles.muted)
-        toggle.iconTextGap = JBUI.scale(6)
+        toggle.iconTextGap = WorkbenchMetrics.px(6)
         toggle.accessibleContext.accessibleName = toggle.text +
             if (expanded) WorkbenchText.text("，收起过程与上下文", ", collapse steps and context")
             else WorkbenchText.text("，展开过程与上下文", ", expand steps and context")
@@ -486,17 +486,17 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
         }
         val bubble = WorkbenchSurface(14, false).apply {
             name = "quallens.conversation-user-bubble"; layout = BorderLayout()
-            background = WorkbenchStyles.selection; border = JBUI.Borders.empty(10, 14); add(content)
+            background = WorkbenchStyles.selection; border = WorkbenchMetrics.inset(10, 14); add(content)
         }
         return object : JPanel(null) {
             init { isOpaque = false; add(bubble); alignmentX = 0f }
             private fun span() = (this@ConversationPanel.width.takeIf { it > 0 }
-                ?: WorkbenchStyles.viewportSpan(this@ConversationPanel) ?: JBUI.scale(460))
+                ?: WorkbenchStyles.viewportSpan(this@ConversationPanel) ?: WorkbenchMetrics.px(460))
             private fun widthForBubble(): Int {
-                val max = (span() * .72).toInt().coerceAtLeast(JBUI.scale(80))
+                val max = (span() * .72).toInt().coerceAtLeast(WorkbenchMetrics.px(80))
                 val metrics = getFontMetrics(WorkbenchStyles.font(13.5f))
                 val natural = text.lines().maxOfOrNull { metrics.stringWidth(it) } ?: 0
-                return (natural + JBUI.scale(56)).coerceIn(JBUI.scale(80), max)
+                return (natural + WorkbenchMetrics.px(56)).coerceIn(WorkbenchMetrics.px(80), max)
             }
             fun bubbleHeight(): Int {
                 val root = (content.ui as javax.swing.plaf.TextUI).getRootView(content)
@@ -533,7 +533,7 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
         viewport = next
         next.addChangeListener {
             val view = next.view ?: return@addChangeListener
-            followLatest = next.viewPosition.y + next.extentSize.height >= view.height - JBUI.scale(48)
+            followLatest = next.viewPosition.y + next.extentSize.height >= view.height - WorkbenchMetrics.px(48)
             latest.isVisible = !followLatest && currentStatus in setOf("queued", "running")
         }
     }

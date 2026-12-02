@@ -211,6 +211,18 @@ export interface DesignVerificationCheck {
   evidenceGap?: string;
 }
 
+export type DesignRelationship = 'alignment' | 'grouping' | 'density' | 'hierarchy' | 'state' | 'geometry';
+
+/** 整页关系覆盖：设计审阅先说明查了什么、没查什么，不把“没查”写成“通过”。 */
+export interface DesignRelationshipCoverageItem {
+  relationship: DesignRelationship;
+  title: string;
+  page: string;
+  status: 'checked' | 'partial' | 'not-checked';
+  evidence: 'static' | 'device';
+  findingCount: number;
+}
+
 export interface DesignAuditSummary {
   high: number;
   medium: number;
@@ -236,6 +248,7 @@ export interface DesignAudit {
   groups: DesignIssueGroup[];
   recommendations: DesignRecommendation[];
   coverage: DesignCoverageItem[];
+  relationshipCoverage: DesignRelationshipCoverageItem[];
   verification: DesignVerificationCheck[];
   summary: DesignAuditSummary;
   evidence?: DesignEvidenceFile;

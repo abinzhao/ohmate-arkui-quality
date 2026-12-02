@@ -39,6 +39,8 @@ const HINTS: Record<string, string> = {
   DEVECO_LINT_UNAVAILABLE: '当前 DevEco CLI 不支持 check lint；请升级到最新版',
   DEVECO_ARKTS_UNAVAILABLE: '当前 DevEco CLI 不支持 check arkts；请升级到最新版',
   DEVECO_COMPAT_UNAVAILABLE: '当前 DevEco CLI 不支持 check compat；请升级到最新版',
+  DEVECO_COMPAT_VERSIONS_UNAVAILABLE: '当前 DevEco CLI 不支持 check compat versions；请升级到最新版',
+  DEVECO_COMPAT_VERSIONS_JSON: '官方兼容版本输出不是可解析的 JSON；请升级 DevEco CLI 后重试',
   DEVECO_CRASH_UNAVAILABLE: '当前 DevEco CLI 不支持 log --crash；请升级到最新版',
   DEVECO_STACK_UNAVAILABLE: '当前 DevEco CLI 不支持 log --stack；请升级到最新版',
   CRASH_PATH: '分析路径必须是工程内的 faultlog 或采样栈文件/目录',

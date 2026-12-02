@@ -63,7 +63,7 @@ test('UI design renders standalone HTML, document HTML and Markdown with a versi
     assert.equal(first.pages.length, 1);
     assert.ok(first.html.startsWith('<!doctype html>'));
     assert.ok(first.html.includes('设备管理首页'));
-    assert.ok(first.html.includes('--accent:#187F78'));
+    assert.ok(first.html.includes('--accent:light-dark(#187F78'));
     assert.ok(first.html.includes('data-theme="dark"'));
     assert.ok(first.html.includes('data-device="phone"'));
     assert.ok(first.html.includes('device-frame'));
@@ -82,6 +82,25 @@ test('UI design renders standalone HTML, document HTML and Markdown with a versi
     assert.equal(second.parentDesignId, first.designId);
     assert.ok(second.html.includes('第二版'));
     assert.ok(second.html.includes('data-theme="light"'));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('UI design renderer follows geometry and interaction tokens', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-ui-design-geometry-'));
+  try {
+    const data = await core.uiDesign({ projectRoot: root, spec, options });
+    assert.ok(data.html.includes('color-scheme:light dark'));
+    assert.ok(data.html.includes('--accent:light-dark(#187F78'));
+    assert.ok(data.html.includes('--hairline:0.5px'));
+    assert.ok(data.html.includes('--radius-inner:max(0px,calc(var(--radius-card) - 8px))'));
+    assert.ok(data.html.includes(':focus-visible{outline:2px solid var(--accent)'));
+    assert.ok(data.html.includes('prefers-reduced-motion:reduce'));
+    assert.ok(data.html.includes('border-radius:var(--radius-inner)'), '内部元素使用嵌套圆角');
+    assert.ok(!data.html.includes('body[data-theme="dark"]{--bg'), '深色不再复制整块 token');
+    assert.ok(data.docHtml.includes('color-scheme:light dark') && data.docHtml.includes('light-dark('));
+    const style = data.html.slice(data.html.indexOf('<style>') + 7, data.html.indexOf('</style>'));
+    const withoutTokens = style.replace(/:root\{[^}]*\}/, '');
+    assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(withoutTokens), '除 token 定义外不得硬编码颜色');
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
@@ -116,7 +135,7 @@ test('UI design supports multiple devices and a page suite with a project UI spe
     assert.ok(data.html.includes('page-rail'));
     assert.ok(data.html.includes('data-device="phone"'));
     assert.ok(data.html.includes('data-device="tablet"'));
-    assert.ok(data.html.includes('--accent:#0A59F7'));
+    assert.ok(data.html.includes('--accent:light-dark(#0A59F7'));
     assert.ok(data.html.includes('data-page-id="home"'));
     assert.ok(data.html.includes('data-page-id="devices"'));
     assert.ok(data.markdown.includes('| 手机 | 360×780 |'));

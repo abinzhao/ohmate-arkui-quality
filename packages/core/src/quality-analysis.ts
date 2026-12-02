@@ -25,6 +25,11 @@ export interface ScanQualityData {
   /** Supplementary-scan composition; present only for batched scans. */
   batches?: { index: number; files: number; findings: number; evidence: number; status: string; inputHash: string;
     timings: Record<string, number>; incremental: ScanQualityData['incremental'] | null }[];
+  /** 官方 DevEco CLI 检查合并结果；仅显式 --official 时存在。 */
+  official?: { status: 'completed' | 'incomplete' | 'unavailable'; sources: string[]; diagnostics: number;
+    added: number; deduped: number; conflicts: number; missing: string[] };
+  /** 按来源分组的官方检查摘要；`--official` 与 `--compat-target` 可同时存在。 */
+  officialSources?: Record<string, NonNullable<ScanQualityData['official']>>;
 }
 export const MAX_QUALITY_FINDINGS = 2000;
 const titles: [QualityDimensionId, string, string][] = [

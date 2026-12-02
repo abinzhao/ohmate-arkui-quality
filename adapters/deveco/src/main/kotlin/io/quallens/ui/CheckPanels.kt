@@ -39,7 +39,7 @@ class CheckFormPanel(private val start: (String) -> Unit, private val back: () -
         val scopeSummary = object : JPanel(BorderLayout()) {
             override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
         }.apply {
-            isOpaque = false; border = JBUI.Borders.empty(9, 9)
+            isOpaque = false; border = WorkbenchMetrics.inset(9, 9)
             add(JLabel(WorkbenchKit.text("检查内容", "What to check")).apply {
                 font = WorkbenchStyles.font(11f, true); foreground = WorkbenchStyles.text
             }, BorderLayout.WEST)
@@ -53,9 +53,9 @@ class CheckFormPanel(private val start: (String) -> Unit, private val back: () -
                 val copy = g.create() as Graphics2D
                 copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
                 copy.color = WorkbenchStyles.surface
-                copy.fillRoundRect(0, 0, width, height, JBUI.scale(16), JBUI.scale(16))
+                copy.fillRoundRect(0, 0, width, height, WorkbenchMetrics.px(16), WorkbenchMetrics.px(16))
                 copy.color = WorkbenchStyles.line
-                copy.drawRoundRect(0, 0, width - 1, height - 1, JBUI.scale(16), JBUI.scale(16))
+                copy.drawRoundRect(0, 0, width - 1, height - 1, WorkbenchMetrics.px(16), WorkbenchMetrics.px(16))
                 copy.dispose(); super.paintComponent(g)
             }
         }.apply {
@@ -129,7 +129,7 @@ class CheckFormPanel(private val start: (String) -> Unit, private val back: () -
     private class SegmentButton(text: String, selected: Boolean) : JToggleButton(text, selected) {
         init {
             isOpaque = false; isContentAreaFilled = false; isBorderPainted = false; isFocusPainted = false
-            font = WorkbenchStyles.font(10.5f, selected); border = JBUI.Borders.empty(6, 4)
+            font = WorkbenchStyles.font(10.5f, selected); border = WorkbenchMetrics.inset(6, 4)
             putClientProperty("quallens.segment", true)
         }
         override fun updateUI() { super.updateUI(); font = WorkbenchStyles.font(10.5f, isSelected) }
@@ -138,13 +138,13 @@ class CheckFormPanel(private val start: (String) -> Unit, private val back: () -
             copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
             if (isSelected) {
                 copy.color = WorkbenchStyles.surface
-                copy.fillRoundRect(0, 0, width, height, JBUI.scale(12), JBUI.scale(12))
+                copy.fillRoundRect(0, 0, width, height, WorkbenchMetrics.px(12), WorkbenchMetrics.px(12))
                 copy.color = WorkbenchStyles.line
-                copy.drawRoundRect(0, 0, width - 1, height - 1, JBUI.scale(12), JBUI.scale(12))
+                copy.drawRoundRect(0, 0, width - 1, height - 1, WorkbenchMetrics.px(12), WorkbenchMetrics.px(12))
             }
             if (isFocusOwner) {
-                copy.color = WorkbenchStyles.accent; copy.stroke = BasicStroke(JBUI.scale(1.4f))
-                copy.drawRoundRect(1, 1, width - 3, height - 3, JBUI.scale(12), JBUI.scale(12))
+                copy.color = WorkbenchStyles.accent; copy.stroke = BasicStroke(WorkbenchMetrics.px(1.4f))
+                copy.drawRoundRect(1, 1, width - 3, height - 3, WorkbenchMetrics.px(12), WorkbenchMetrics.px(12))
             }
             foreground = if (isSelected) WorkbenchStyles.text else WorkbenchStyles.muted
             copy.dispose(); super.paintComponent(g)
@@ -169,7 +169,7 @@ class RunProgressPanel(private val kind: String, private val stop: () -> Unit,
     private val stages = WorkbenchKit.vertical()
     private val stream = QualityText("", 9.5f).apply {
         foreground = WorkbenchStyles.muted; background = WorkbenchStyles.card; isOpaque = true
-        border = JBUI.Borders.empty(8, 9); font = Font(Font.MONOSPACED, Font.PLAIN, WorkbenchStyles.font(9.5f).size)
+        border = WorkbenchMetrics.inset(8, 9); font = Font(Font.MONOSPACED, Font.PLAIN, WorkbenchStyles.font(9.5f).size)
         text = WorkbenchKit.text("等待任务上报阶段…", "Waiting for stage updates…")
     }
     private val stageRows = ArrayList<StageRow>()
@@ -229,19 +229,19 @@ class RunProgressPanel(private val kind: String, private val stop: () -> Unit,
                 "Contracts and examples come from the current project; compilation status is separate.")
         }
         buildStageRows()
-        val card = object : JPanel(BorderLayout(0, JBUI.scale(8))) {
+        val card = object : JPanel(BorderLayout(0, WorkbenchMetrics.px(8))) {
             override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
             override fun paintComponent(g: Graphics) {
                 val copy = g.create() as Graphics2D
                 copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
                 copy.color = WorkbenchStyles.surface
-                copy.fillRoundRect(0, 0, width, height, JBUI.scale(18), JBUI.scale(18))
+                copy.fillRoundRect(0, 0, width, height, WorkbenchMetrics.px(18), WorkbenchMetrics.px(18))
                 copy.color = WorkbenchStyles.line
-                copy.drawRoundRect(0, 0, width - 1, height - 1, JBUI.scale(18), JBUI.scale(18))
+                copy.drawRoundRect(0, 0, width - 1, height - 1, WorkbenchMetrics.px(18), WorkbenchMetrics.px(18))
                 copy.dispose(); super.paintComponent(g)
             }
         }.apply {
-            isOpaque = false; border = JBUI.Borders.empty(11)
+            isOpaque = false; border = WorkbenchMetrics.inset(11)
             add(object : JPanel(BorderLayout()) {
                 override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
             }.apply {
@@ -249,7 +249,7 @@ class RunProgressPanel(private val kind: String, private val stop: () -> Unit,
                 add(WorkbenchKit.label(WorkbenchKit.text("阶段", "Stage"), 10f, true, WorkbenchStyles.text), BorderLayout.WEST)
                 add(progressText, BorderLayout.EAST)
             }, BorderLayout.NORTH)
-            add(object : JPanel(BorderLayout(0, JBUI.scale(10))) {
+            add(object : JPanel(BorderLayout(0, WorkbenchMetrics.px(10))) {
                 override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
             }.apply {
                 isOpaque = false
@@ -327,28 +327,28 @@ class RunProgressPanel(private val kind: String, private val stop: () -> Unit,
         stream.caretPosition = 0
     }
 
-    private inner class StageRow(val label: String, val detail: String) : JPanel(BorderLayout(JBUI.scale(7), 0)) {
+    private inner class StageRow(val label: String, val detail: String) : JPanel(BorderLayout(WorkbenchMetrics.px(7), 0)) {
         var state = "pending"
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
         init {
-            isOpaque = false; border = JBUI.Borders.empty(5, 2)
+            isOpaque = false; border = WorkbenchMetrics.inset(5, 2)
             add(object : JComponent() {
                 override fun getPreferredSize() = JBUI.size(14, 14)
                 override fun paintComponent(g: Graphics) {
                     val copy = g.create() as Graphics2D
                     copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-                    val size = JBUI.scale(14)
+                    val size = WorkbenchMetrics.px(14)
                     when (state) {
                         "done" -> {
                             copy.color = WorkbenchStyles.tint(WorkbenchStyles.success); copy.fillOval(0, 0, size, size)
-                            copy.color = WorkbenchStyles.success; copy.stroke = BasicStroke(JBUI.scale(1.4f))
-                            copy.drawLine(JBUI.scale(3), size / 2, size / 2, size - JBUI.scale(4))
-                            copy.drawLine(size / 2, size - JBUI.scale(4), size - JBUI.scale(3), JBUI.scale(4))
+                            copy.color = WorkbenchStyles.success; copy.stroke = BasicStroke(WorkbenchMetrics.px(1.4f))
+                            copy.drawLine(WorkbenchMetrics.px(3), size / 2, size / 2, size - WorkbenchMetrics.px(4))
+                            copy.drawLine(size / 2, size - WorkbenchMetrics.px(4), size - WorkbenchMetrics.px(3), WorkbenchMetrics.px(4))
                         }
                         "active" -> {
-                            copy.color = WorkbenchStyles.accent; copy.stroke = BasicStroke(JBUI.scale(1.4f))
+                            copy.color = WorkbenchStyles.accent; copy.stroke = BasicStroke(WorkbenchMetrics.px(1.4f))
                             copy.drawOval(1, 1, size - 2, size - 2)
-                            copy.fillOval(size / 2 - JBUI.scale(2), 0, JBUI.scale(4), JBUI.scale(4))
+                            copy.fillOval(size / 2 - WorkbenchMetrics.px(2), 0, WorkbenchMetrics.px(4), WorkbenchMetrics.px(4))
                         }
                         else -> {
                             copy.color = WorkbenchStyles.strongLine; copy.drawOval(1, 1, size - 2, size - 2)
@@ -378,15 +378,15 @@ class RunProgressPanel(private val kind: String, private val stop: () -> Unit,
 private class RunBar : JComponent() {
     var value = 0.0
         set(value) { field = value.coerceIn(0.0, 1.0); repaint() }
-    override fun getPreferredSize() = Dimension(0, JBUI.scale(4))
-    override fun getMaximumSize() = Dimension(Int.MAX_VALUE, JBUI.scale(4))
+    override fun getPreferredSize() = Dimension(0, WorkbenchMetrics.px(4))
+    override fun getMaximumSize() = Dimension(Int.MAX_VALUE, WorkbenchMetrics.px(4))
     override fun paintComponent(g: Graphics) {
         val copy = g.create() as Graphics2D
         copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
         copy.color = WorkbenchStyles.card
         copy.fillRoundRect(0, 0, width, height, height, height)
         copy.color = WorkbenchStyles.accent
-        copy.fillRoundRect(0, 0, (width * value).toInt().coerceAtLeast(JBUI.scale(3)), height, height, height)
+        copy.fillRoundRect(0, 0, (width * value).toInt().coerceAtLeast(WorkbenchMetrics.px(3)), height, height, height)
         copy.dispose()
     }
 }
@@ -445,7 +445,7 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
             add(WorkbenchKit.gap(6))
             add(empty)
             add(JBScrollPane(list).apply {
-                name = "quallens.check-findings-scroll"; border = JBUI.Borders.empty()
+                name = "quallens.check-findings-scroll"; border = WorkbenchMetrics.inset()
                 viewport.background = WorkbenchStyles.canvas
                 horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
             })
@@ -606,16 +606,16 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
         list.revalidate(); list.repaint(); revalidate()
     }
 
-    private fun findingRow(row: FindingRow, selected: Boolean) = object : JPanel(BorderLayout(JBUI.scale(8), 0)) {
+    private fun findingRow(row: FindingRow, selected: Boolean) = object : JPanel(BorderLayout(WorkbenchMetrics.px(8), 0)) {
         init {
-            isOpaque = false; border = JBUI.Borders.empty(8, 7)
+            isOpaque = false; border = WorkbenchMetrics.inset(8, 7)
             add(object : JComponent() {
                 override fun getPreferredSize() = JBUI.size(6, 6)
                 override fun paintComponent(g: Graphics) {
                     val copy = g.create() as Graphics2D
                     copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
                     copy.color = WorkbenchKit.severityColor(row.finding.get("severity")?.asString)
-                    copy.fillOval(0, 0, JBUI.scale(6), JBUI.scale(6)); copy.dispose()
+                    copy.fillOval(0, 0, WorkbenchMetrics.px(6), WorkbenchMetrics.px(6)); copy.dispose()
                 }
             }.apply { alignmentY = 0f }, BorderLayout.WEST)
             add(WorkbenchKit.vertical().apply {
@@ -634,7 +634,7 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
             copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
             if (selected) {
                 copy.color = WorkbenchStyles.selection
-                copy.fillRoundRect(0, 1, width, height - 3, JBUI.scale(14), JBUI.scale(14))
+                copy.fillRoundRect(0, 1, width, height - 3, WorkbenchMetrics.px(14), WorkbenchMetrics.px(14))
             }
             copy.color = WorkbenchStyles.line
             copy.fillRect(0, height - 1, width, 1)
@@ -646,7 +646,7 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
         init {
             this.name = name
             isOpaque = false; isContentAreaFilled = false; isBorderPainted = false; isFocusPainted = false
-            font = WorkbenchStyles.font(9.5f); border = JBUI.Borders.empty(4, 7)
+            font = WorkbenchStyles.font(9.5f); border = WorkbenchMetrics.inset(4, 7)
             toolTipText = text; getAccessibleContext().accessibleName = text
             addActionListener { action() }
         }
@@ -655,10 +655,10 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
             val copy = g.create() as Graphics2D
             copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
             copy.color = if (isSelected) WorkbenchStyles.accent else WorkbenchStyles.card
-            copy.fillRoundRect(0, 0, width, height, JBUI.scale(10), JBUI.scale(10))
+            copy.fillRoundRect(0, 0, width, height, WorkbenchMetrics.px(10), WorkbenchMetrics.px(10))
             if (isFocusOwner) {
-                copy.color = WorkbenchStyles.accent; copy.stroke = BasicStroke(JBUI.scale(1.3f))
-                copy.drawRoundRect(1, 1, width - 3, height - 3, JBUI.scale(10), JBUI.scale(10))
+                copy.color = WorkbenchStyles.accent; copy.stroke = BasicStroke(WorkbenchMetrics.px(1.3f))
+                copy.drawRoundRect(1, 1, width - 3, height - 3, WorkbenchMetrics.px(10), WorkbenchMetrics.px(10))
             }
             foreground = if (isSelected) Color.WHITE else WorkbenchStyles.muted
             copy.dispose(); super.paintComponent(g)
@@ -670,7 +670,8 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
 class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit, private val jump: (FindingRow) -> Unit,
                          private val copy: (FindingRow) -> Unit, private val addContext: (FindingRow) -> Unit,
                          private val explain: (FindingRow) -> Unit = {}, private val source: (FindingRow) -> Unit = {},
-                         private val applyFix: (FindingRow) -> Unit = {}) :
+                         private val applyFix: (FindingRow) -> Unit = {},
+                         private val symbol: (FindingRow, String) -> Unit = { _, _ -> }) :
     WorkbenchPage("check-detail", "quallens.check-detail-scroll") {
     private var row: FindingRow? = null
 
@@ -685,7 +686,7 @@ class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit,
             add(WorkbenchKit.breadcrumb(if (compliance != null) WorkbenchKit.text("上架审核", "AppGallery review") else WorkbenchKit.text("检查代码", "Check code"),
                 WorkbenchKit.shortId(runId), next.id))
             add(WorkbenchKit.gap(6))
-            add(object : JPanel(BorderLayout(JBUI.scale(7), 0)) {
+            add(object : JPanel(BorderLayout(WorkbenchMetrics.px(7), 0)) {
                 override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
             }.apply {
                 isOpaque = false
@@ -694,7 +695,7 @@ class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit,
                     override fun paintComponent(g: Graphics) {
                         val copy = g.create() as Graphics2D
                         copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-                        copy.color = WorkbenchKit.severityColor(severity); copy.fillOval(0, 0, JBUI.scale(6), JBUI.scale(6))
+                        copy.color = WorkbenchKit.severityColor(severity); copy.fillOval(0, 0, WorkbenchMetrics.px(6), WorkbenchMetrics.px(6))
                         copy.dispose()
                     }
                 }, BorderLayout.WEST)
@@ -737,6 +738,12 @@ class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit,
                 WorkbenchKit.ghost(WorkbenchKit.text("复制建议", "Copy suggestion"), "copy", "quallens.check-copy") { copy(next) },
                 WorkbenchKit.soft(WorkbenchKit.text("加入输入区引用", "Add to input"), "paperclip", "quallens.check-add-context") { addContext(next) },
                 WorkbenchKit.soft(WorkbenchKit.text("用 AI 解释", "Explain with AI"), "spark", "quallens.check-explain") { explain(next) }))
+            add(WorkbenchKit.gap(4))
+            // 符号导航：由 DevEco MCP 返回定义/引用/调用方；当前源码变化时由控制器拒绝。
+            add(WorkbenchKit.horizontal(
+                WorkbenchKit.soft(WorkbenchKit.text("定义", "Definition"), "file-code", "quallens.symbol-definition") { symbol(next, "definition") },
+                WorkbenchKit.soft(WorkbenchKit.text("引用", "References"), "search", "quallens.symbol-references") { symbol(next, "references") },
+                WorkbenchKit.soft(WorkbenchKit.text("调用方", "Callers"), "chevron", "quallens.symbol-callers") { symbol(next, "callHierarchy") }))
             add(WorkbenchKit.gap(6))
             add(WorkbenchKit.disclosure(WorkbenchKit.text("技术详情", "Technical details"),
                 WorkbenchKit.text("规则与问题编号", "Rule and finding ID"), "quallens.check-technical",
@@ -787,11 +794,11 @@ class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit,
             val copy = g.create() as Graphics2D
             copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
             copy.color = WorkbenchStyles.card
-            copy.fillRoundRect(0, 0, width, height, JBUI.scale(12), JBUI.scale(12))
+            copy.fillRoundRect(0, 0, width, height, WorkbenchMetrics.px(12), WorkbenchMetrics.px(12))
             copy.dispose(); super.paintComponent(g)
         }
     }.apply {
-        isOpaque = false; border = JBUI.Borders.empty(8, 9)
+        isOpaque = false; border = WorkbenchMetrics.inset(8, 9)
         add(QualityText(value, 9.5f).apply {
             font = Font(Font.MONOSPACED, Font.PLAIN, WorkbenchStyles.font(9.5f).size)
             foreground = WorkbenchStyles.muted
@@ -804,7 +811,7 @@ class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit,
         return WorkbenchKit.vertical().apply {
             values.forEach { value ->
                 val split = value.split(" · ", limit = 2)
-                add(object : JPanel(BorderLayout(JBUI.scale(6), 0)) {
+                add(object : JPanel(BorderLayout(WorkbenchMetrics.px(6), 0)) {
                     override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
                     override fun paintComponent(g: Graphics) {
                         val copy = g.create() as Graphics2D
@@ -812,7 +819,7 @@ class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit,
                         super.paintComponent(g)
                     }
                 }.apply {
-                    isOpaque = false; border = JBUI.Borders.empty(5, 0)
+                    isOpaque = false; border = WorkbenchMetrics.inset(5, 0)
                     add(JLabel(WorkbenchIcons.get("file-code", 11, WorkbenchStyles.tertiary)), BorderLayout.WEST)
                     add(WorkbenchKit.label(split.first(), 9.5f, false, WorkbenchStyles.text), BorderLayout.CENTER)
                     if (split.size > 1) add(JLabel(split[1]).apply {
@@ -833,9 +840,9 @@ class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit,
                 val copy = g.create() as Graphics2D
                 copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
                 copy.color = WorkbenchStyles.surface
-                copy.fillRoundRect(0, 0, width, height, JBUI.scale(12), JBUI.scale(12))
+                copy.fillRoundRect(0, 0, width, height, WorkbenchMetrics.px(12), WorkbenchMetrics.px(12))
                 copy.color = WorkbenchStyles.line
-                copy.drawRoundRect(0, 0, width - 1, height - 1, JBUI.scale(12), JBUI.scale(12))
+                copy.drawRoundRect(0, 0, width - 1, height - 1, WorkbenchMetrics.px(12), WorkbenchMetrics.px(12))
                 copy.dispose(); super.paintComponent(g)
             }
         }.apply {
@@ -862,7 +869,7 @@ class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit,
                 override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
                 override fun getMinimumSize() = Dimension(0, preferredSize.height)
             }.apply {
-                isOpaque = true; border = JBUI.Borders.empty(3, 8)
+                isOpaque = true; border = WorkbenchMetrics.inset(3, 8)
                 background = if (added) WorkbenchTokens.diffAdded else WorkbenchTokens.diffRemoved
                 add(object : QualityText("$prefix $line", 11f) {
                     override fun updateUI() {

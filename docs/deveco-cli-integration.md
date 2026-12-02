@@ -13,7 +13,8 @@
 | `log` | 设备日志；`--crash` / `--stack` 本地故障分析 | 设备日志已使用；`crash.collect` 采集后自动跑 `--crash`，`--path` 可直接分析工程内 faultlog/采样栈（CLI `quallens crash analyze`） |
 | `check lint` | Code Linter，支持 `--format json --output-path` | `quality.devecoCheck` 已接入 |
 | `check arkts` | ArkTS 静态检查，输出 `file:line:column` | `quality.devecoCheck` 已接入 |
-| `check compat` | API 兼容性检查，JSON 记录含 `codeLocation` | `quality.devecoCompat` 已接入 |
+| `check compat` | API 兼容性检查，JSON 记录含 `codeLocation` | `quality.devecoCompat` 已接入；`scan --compat-target` 可追加维度 |
+| `check compat versions` | 列出可用于兼容检查的 SDK 版本（JSON） | `quality.devecoCompatVersions` 已接入；`quallens check compat versions` |
 | `ui layout` | 布局树 JSON，`bounds` 为数组 | `device.capture` 兼容数组 bounds |
 | `ui find` | Selector DSL 查找元素 | `device.capture` 优先使用；失败回退 layout |
 | `ui click` | 坐标、节点 ID 或 Selector 点击 | 优先使用 `--id` |
@@ -25,6 +26,42 @@
 | `design2arkts` / `d2a` | 设计到 ArkUI 页面工作流 | 未接入；与现有 `/design` 的边界需产品确认 |
 | `testing` | DevEco Testing 透传 | 已提供 `quallens test service list/run`；需要单独安装 DevEco Testing，执行检测须 `--apply` 和真实终端审批 |
 | `signature` | 自动签名 | 未接入；属于签名/发布敏感操作 |
+
+### 1.1 1.3.12 稳定版命令面（2026-12-02 实测）
+
+由 `pnpm probe:cli` 逐命令执行 `--help` 并完成一次 `serve mcp` initialize/tools/list，结果写入 `build/deveco-cli-probe.json`（可选 `--json` 输出到 stdout，`--project` 指定探测工程）。台账只记录实测帮助与 MCP 工具名，不按版本号推断能力。
+
+| 命令 | 帮助探测 | 稳定版状态 | QualLens 处理 |
+|---|---|---|---|
+| `build` / `run` / `update` | 可用 | 稳定 | 构建仍走 hvigor/ohpm；`run` 只用于 smoke |
+| `device` / `emulator` | 可用 | 稳定 | 已接入；只操作已有设备/实例 |
+| `log` | 可用 | 稳定 | `crash.collect` 已接入 `--crash` / `--stack` |
+| `check lint` / `arkts` / `compat` / `compat versions` | 可用 | 稳定 | `quality.devecoCheck` / `devecoCompat` / `devecoCompatVersions` 已接入；版本字符串含括号，需原样引用 |
+| `ui layout/find/click/screenshot` | 可用 | 稳定 | `device.capture` 已接入 |
+| `ui wait/scrollsearch/scrolltoend/press_key` | 可用 | 稳定 | 0.3.0 A5 接入设备取证 |
+| `serve mcp` | 可用 | 稳定 | 0.3.0 A2/B1 接入符号导航 |
+| `serve lsp` | 可用 | 稳定 | 仅记录，MCP 优先 |
+| `docs search/read/catalog/update` | 可用 | 稳定 | 已接入本地文档 |
+| `verify` | 可用 | 稳定 | 需要设备与视觉模型；缺环境时不完整 |
+| `design2arkts` / `d2a` | 可用 | 稳定 | 仅边界分析，不接入 |
+| `testing` | 顶层透传，`--help` 退出 1 | 需单独安装 DevEco Testing | 已接入 `quallens test service` |
+| `signature` | 可用 | 稳定 | 不接入 |
+| `profiler` / `workflow` / `debug` | 帮助回落为全局帮助 | **不可用** | 只做探测骨架（A6），不写成已交付 |
+
+`serve mcp` 实测工具名（10 个）：`check`、`hover`、`definition`、`declaration`、`references`、`implementation`、`workspaceSymbol`、`documentSymbol`、`callHierarchy`、`restart`。只支持 `.ets` 与 C/C++，工程需处于可解析状态；长驻 stdio 进程必须有超时、取消和重启边界。
+
+### 1.2 develop 观察项
+
+以下能力只存在于 AtomGit `develop`（2026-12-01 `c5c655de`），未进入 `latest 1.3.12`，不作为 0.3.0 交付依据：
+
+| 能力 | 0.3.0 处理 |
+|---|---|
+| `profiler mem-analyzer trace/tshandle/jsleak` | 只做 `--help` 探测与录制 JSON 归一化骨架（B7），真实 CLT 可用时再验收 |
+| `profiler record/analyze` | 不纳入本版验收；record 属于显式设备写操作 |
+| `workflow quick-verify` | 不接入；默认自动修改源码，与只读边界冲突 |
+| `debug` CDP | 不接入 |
+| `docs-engine` 自包含 | 等待稳定版，当前继续使用 knowledgebase 包 |
+
 
 ## 2. 已接入的代码定位能力
 
@@ -39,9 +76,16 @@
 ### `quality.devecoCompat`
 
 - 调用 `devecocli check compat --source-version <v> --target-version <v> --format json`。
-- 读取 `records[].codeLocation`，解析为文件、行、列。
+- 读取 `records[].codeLocation`，解析为文件、行、列；单次最多保留 2,000 条记录，避免工程级升级扫描撑爆工具结果。
 - 将 `Removed` / `Break` 等变更标为高严重度，其余为中等。
 - 适合在 SDK 升级、API 替换和跨版本兼容评审中使用。
+
+### `quality.devecoCompatVersions`
+
+- 调用 `devecocli check compat versions --format json`，解析 `versions` 数组并剔除尾部升级提示。
+- 版本字符串形如 `HarmonyOS_6.0.0(20)_Release`，包含括号；在 zsh 中传给 compat 时必须加引号。
+- `quallens check compat versions [--format json]` 直接输出版本列表。
+- `scan --compat-target <version>` 会先读取工程 `targetSdkVersion`，在版本列表中匹配同 API 的 Release 版本作为 source；也可显式传 `--compat-source`。未找到 source 或未返回记录时只标记缺口/不完整，不写成“兼容通过”。
 
 ### `crash.collect`（官方 `log` 分析）
 

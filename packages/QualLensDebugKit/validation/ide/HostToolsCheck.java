@@ -1454,11 +1454,20 @@ public class HostToolsCheck {
             && list.getModel().getSize() > 0);
         var finding = ui(() -> {
             var list = (JList<?>) named(root(), "quallens.check-findings", true);
-            var row = list.getModel().getElementAt(0);
+            int chosen = 0;
+            for (int index = 0; index < list.getModel().getSize(); index++) {
+                var candidate = list.getModel().getElementAt(index);
+                var candidateValue = (com.google.gson.JsonObject) candidate.getClass().getMethod("getFinding").invoke(candidate);
+                var candidateFile = candidateValue.has("file") ? candidateValue.get("file").getAsString() : "";
+                if (candidateFile.startsWith("entry/src/main/ets/") && candidateValue.has("line")) {
+                    chosen = index;
+                    break;
+                }
+            }
+            var row = list.getModel().getElementAt(chosen);
             var item = (com.google.gson.JsonObject) row.getClass().getMethod("getFinding").invoke(row);
-            if (list.getSelectedIndex() == 0)
-                list.getActionMap().get("quallens.finding-open").actionPerformed(null);
-            else list.setSelectedIndex(0);
+            if (list.getSelectedIndex() == chosen) openSelectedFinding(list);
+            else list.setSelectedIndex(chosen);
             return item;
         });
         await("project scan finding detail", () -> named(root(), "quallens.check-jump", true) != null);
@@ -1475,6 +1484,73 @@ public class HostToolsCheck {
         });
         Files.writeString(outputPath.resolve("project-scan-jump.json"), finding.toString());
         passed.add("check: real project scan and navigation to the reported source offset");
+        // A2: the definition/references/callers actions must be wired in the real host.
+        // The jump above opened the finding detail page; return to the result list first.
+        // The scan's first entry finding anchors at an ArkUI component whose definition is an
+        // SDK declaration. Select a finding anchored at a project-declared state symbol so the
+        // definition resolves inside the validation project and the jump is verifiable.
+        ui(() -> { root().getClass().getMethod("back").invoke(root()); return null; });
+        await("project scan result list restored", () -> named(root(), "quallens.check-findings", true) != null);
+        var symbolRow = ui(() -> {
+            var list = (JList<?>) named(root(), "quallens.check-findings", true);
+            check(list != null, "project scan finding list is not visible");
+            for (int index = 0; index < list.getModel().getSize(); index++) {
+                var candidate = list.getModel().getElementAt(index);
+                var value = (com.google.gson.JsonObject) candidate.getClass().getMethod("getFinding").invoke(candidate);
+                var file = value.has("file") ? value.get("file").getAsString() : "";
+                var rule = value.has("ruleId") ? value.get("ruleId").getAsString() : "";
+                if ("entry/src/main/ets/components/LabExamples.ets".equals(file) && "ARKUI-STATE-FANOUT".equals(rule)) {
+                    if (list.getSelectedIndex() != index) list.setSelectedIndex(index);
+                    openSelectedFinding(list);
+                    return candidate;
+                }
+            }
+            return null;
+        });
+        check(symbolRow != null, "no project-declared state symbol is available in the scan result");
+        await("symbol finding detail", () -> named(root(), "quallens.check-jump", true) != null);
+        for (String id : new String[]{"quallens.symbol-definition", "quallens.symbol-references", "quallens.symbol-callers"}) {
+            var button = named(root(), id, true);
+            check(button instanceof AbstractButton action && action.isEnabled(), "symbol action missing or disabled: " + id);
+        }
+        var beforeEditor = ui(() -> editorPosition(manager));
+        var definitionOutcome = symbolOutcome("quallens.symbol-definition", manager, beforeEditor, false);
+        check(!definitionOutcome.startsWith("dialog:"), "symbol definition failed: " + definitionOutcome);
+        check(definitionOutcome.startsWith("jump:"), "symbol definition must open a project source file: " + definitionOutcome);
+        Files.writeString(outputPath.resolve("project-scan-symbol.json"), "{\"outcome\":\"" + jsonEscape(definitionOutcome) +
+            "\",\"chooser\":false}");
+        Files.writeString(outputPath.resolve("project-scan-symbol-jump.json"),
+            "{\"jump\":\"" + jsonEscape(definitionOutcome.substring("jump:".length())) + "\"}");
+        passed.add("check: symbol definition opens a project source file");
+        // A2 follow-up: references must really open a project location, not only show a button.
+        var beforeReferences = ui(() -> editorPosition(manager));
+        var referencesOutcome = symbolOutcome("quallens.symbol-references", manager, beforeReferences, true);
+        check(referencesOutcome.startsWith("jump:"), "symbol references must open a project source file: " + referencesOutcome);
+        Files.writeString(outputPath.resolve("project-scan-references.json"),
+            "{\"outcome\":\"" + jsonEscape(referencesOutcome) + "\"}");
+        passed.add("check: symbol references opens a project source file");
+        // Callers target a project-declared function. The row is only retargeted for this
+        // query; the scan report and its persisted finding are restored immediately after.
+        var symbolFinding = (com.google.gson.JsonObject) symbolRow.getClass().getMethod("getFinding").invoke(symbolRow);
+        var originalFinding = symbolFinding.deepCopy();
+        symbolFinding.addProperty("file", "entry/src/main/ets/utils/FaultCases.ets");
+        symbolFinding.addProperty("line", 17);
+        symbolFinding.addProperty("column", 17);
+        var callersOutcome = symbolOutcome("quallens.symbol-callers", manager, ui(() -> editorPosition(manager)), false);
+        for (var key : new String[]{"file", "line", "column"}) {
+            if (originalFinding.has(key)) symbolFinding.add(key, originalFinding.get(key));
+            else symbolFinding.remove(key);
+        }
+        check(callersOutcome.startsWith("jump:"), "symbol callers must open a project source file: " + callersOutcome);
+        Files.writeString(outputPath.resolve("project-scan-callers.json"),
+            "{\"outcome\":\"" + jsonEscape(callersOutcome) + "\"}");
+        passed.add("check: symbol callers opens a project source file");
+        // A completed query may report an out-of-project definition; never leave its notice
+        // dialog open, otherwise later dialogs resolve to the stale message box.
+        dismissStrayDialogs();
+        // Opening an editor can auto-hide the docked tool window; restore it for later checks.
+        ui(() -> { window.activate(null, true); return null; });
+        Thread.sleep(800);
     }
 
     private static JDialog quickFixDialog() {
@@ -1482,6 +1558,84 @@ public class HostToolsCheck {
             if (candidate instanceof JDialog dialog && dialog.isShowing() &&
                 named(dialog, "quallens.quickfix-review", true) != null) return dialog;
         return null;
+    }
+    private static JOptionPane optionPane(Container root) {
+        for (var child : root.getComponents()) {
+            if (child instanceof JOptionPane pane) return pane;
+            if (child instanceof Container container) {
+                var found = optionPane(container);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+    private static String jsonEscape(String value) {
+        return value.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+    private static void openSelectedFinding(JList<?> list) {
+        list.getActionMap().get("quallens.finding-open").actionPerformed(
+            new java.awt.event.ActionEvent(list, java.awt.event.ActionEvent.ACTION_PERFORMED, "quallens.finding-open"));
+    }
+    private static String editorPosition(com.intellij.openapi.fileEditor.FileEditorManager manager) {
+        var editor = manager.getSelectedTextEditor();
+        return editor == null || editor.getVirtualFile() == null ? "" :
+            editor.getVirtualFile().getPath() + ":" + editor.getCaretModel().getOffset();
+    }
+    /**
+     * Click one symbol action and wait for the editor to move to a project source file.
+     * `lastChoice` picks the deepest reference so a jump is observable even when the
+     * current caret already sits on the declaration.
+     */
+    private static String symbolOutcome(String action, com.intellij.openapi.fileEditor.FileEditorManager manager,
+        String before, boolean lastChoice) throws Exception {
+        click(action);
+        String outcome = "pending";
+        boolean chooser = false;
+        java.awt.Dialog handledChooser = null;
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+        while (System.nanoTime() < deadline && "pending".equals(outcome)) {
+            Thread.sleep(500);
+            for (var candidate : Window.getWindows()) {
+                if (!(candidate instanceof JDialog dialog) || !dialog.isShowing() || dialog == handledChooser) continue;
+                var pane = optionPane(dialog);
+                if (pane == null) continue;
+                var values = pane.getSelectionValues();
+                if (values != null && values.length > 0) {
+                    chooser = true;
+                    handledChooser = dialog;
+                    var selected = values[lastChoice ? values.length - 1 : 0];
+                    SwingUtilities.invokeLater(() -> {
+                        pane.setInputValue(selected);
+                        pane.setValue(JOptionPane.OK_OPTION);
+                    });
+                } else {
+                    outcome = "dialog:" + dialog.getTitle() + ":" + String.valueOf(pane.getMessage());
+                    SwingUtilities.invokeLater(dialog::dispose);
+                }
+                break;
+            }
+            if (!"pending".equals(outcome)) break;
+            var current = ui(() -> editorPosition(manager));
+            var errorVisible = ui(() -> named(root(), "quallens.command-error", true) != null);
+            if (!current.isBlank() && current.contains("/entry/src/main/ets/") && !current.equals(before))
+                outcome = "jump:" + current;
+            else if (errorVisible) outcome = "error-notice";
+        }
+        check(chooser || outcome.startsWith("jump:") || outcome.startsWith("dialog:") || "error-notice".equals(outcome),
+            action + " produced no host outcome");
+        return outcome;
+    }
+    /** Close plain message/error notices so later dialog checks cannot resolve to them. */
+    private static void dismissStrayDialogs() throws Exception {
+        ui(() -> {
+            for (var candidate : Window.getWindows()) {
+                if (candidate instanceof JDialog dialog && dialog.isShowing()) {
+                    var pane = optionPane(dialog);
+                    if (pane != null && pane.getSelectionValues() == null) SwingUtilities.invokeLater(dialog::dispose);
+                }
+            }
+            return null;
+        });
     }
 
     private static void workbenchQuickFix(Path projectPath) throws Exception {
@@ -1928,9 +2082,14 @@ public class HostToolsCheck {
         }
         await("offline docs window closed", () -> docsSiteDialog() == null);
         clickAsync("quallens.docs-export");
-        await("site format selector", () -> floatingControl(JOptionPane.class) != null);
+        await("site format selector", () -> {
+            var candidate = floatingControl(JOptionPane.class);
+            var values = candidate == null ? null : candidate.getSelectionValues();
+            return values != null && values.length > 0;
+        });
         ui(() -> {
             var pane = floatingControl(JOptionPane.class);
+            check(pane != null && pane.getSelectionValues() != null, "site format selector closed early");
             var label = pane.getSelectionValues()[0].toString();
             check(label.equals("Offline site (ZIP)") || label.equals("离线站点（ZIP）"), "offline site format is first");
             var button = allComponents(pane).stream().filter(JButton.class::isInstance).map(JButton.class::cast)

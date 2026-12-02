@@ -1,6 +1,6 @@
 # QualLens 质镜
 
-![version](https://img.shields.io/badge/version-0.2.8-2f6feb)
+![version](https://img.shields.io/badge/version-0.3.0-2f6feb)
 ![license](https://img.shields.io/badge/license-Apache--2.0-2f6feb)
 ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
 ![node](https://img.shields.io/badge/node-%E2%89%A5%2022-3c873a)
@@ -11,7 +11,7 @@
 
 [用户文档](docs/user/README.md) · [快速开始](docs/quickstart.md) · [设计理念](docs/design.md) · [架构说明](docs/architecture.md) · [English](README.en.md)
 
-当前版本为 0.2.8。[AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.2.8)提供四件套及各文件的 SHA-256。
+当前版本为 0.3.0。[AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.3.0)提供四件套及各文件的 SHA-256。
 
 ## 它解决什么问题
 
@@ -49,25 +49,26 @@ pnpm test
 CLI 需要 Node.js 22+，在发行目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.2.8.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.3.0.tgz
 quallens environment check
 quallens scan --project "/path/to/harmony-project" --archive
 ```
 
-IDE 插件适配 DevEco Studio 261.\*：**Settings → Plugins → Install Plugin from Disk** 选择 `quallens-deveco-plugin-0.2.8.zip`，重启后打开 HarmonyOS 工程即可看到 **QualLens** 工作台。首次使用从首页 **配置诊断环境** 开始。
+IDE 插件适配 DevEco Studio 261.\*：**Settings → Plugins → Install Plugin from Disk** 选择 `quallens-deveco-plugin-0.3.0.zip`，重启后打开 HarmonyOS 工程即可看到 **QualLens** 工作台。首次使用从首页 **配置诊断环境** 开始。
 
 Debug Kit 在消费工程的调试构建中引入 HAR 并初始化，生产构建通过构建期排除移除。安装前可计算下载文件的 SHA-256，与发行页逐一对照：
 
 ```sh
-shasum -a 256 quallens-deveco-plugin-0.2.8.zip quallens-cli-0.2.8.tgz \
-  quallens-debug-kit-0.2.8.har quallens-dsh-plugin-0.2.8.tgz
+shasum -a 256 quallens-deveco-plugin-0.3.0.zip quallens-cli-0.3.0.tgz \
+  quallens-debug-kit-0.3.0.har quallens-dsh-plugin-0.3.0.tgz
 ```
 
 ## 能力
 
 | 能力 | 你能做什么 |
 |---|---|
-| 代码检查 | 检查当前文件、当前产品或本次修改，覆盖 12 个静态维度；问题带位置、依据与处置建议 |
+| 代码检查 | 检查当前文件、当前产品或本次修改，覆盖 12 个静态维度；问题带位置、依据与处置建议；`--official` 合并官方 lint/arkts，`--compat-target` 追加 API 兼容维度 |
+| 符号定位 | 基于官方 `serve mcp` 查询定义、引用、实现、调用链与工作区符号；发现行可直接跳转，工程未就绪时明确标记不完整 |
 | 报告归档 | IDE 与 CLI 共读本机报告；`quallens report compare` 显示新增、仍存在和本次未检出的发现 |
 | 故障分析 | 导入 faultlog 或问题包，得到日志事实、规则候选与证据缺口；证据不足时明确返回「不完整」 |
 | 深度分析 | SourceMap 还原、Freeze 等待链、FD、Heap 聚类与版本比较、hitrace 帧耗时 |
@@ -99,7 +100,7 @@ shasum -a 256 quallens-deveco-plugin-0.2.8.zip quallens-cli-0.2.8.tgz \
 |---|---|
 | IDE 插件 | DevEco Studio 261.\* |
 | CLI | Node.js 22+；macOS、Linux、Windows（Windows 逻辑查验通过，实机待补） |
-| Debug Kit | HarmonyOS 6.0.0（API20）及以上，推荐 API26 工具链；[本版验收范围](docs/acceptance/0.2.8.md) |
+| Debug Kit | HarmonyOS 6.0.0（API20）及以上，推荐 API26 工具链；[本版验收范围](docs/acceptance/0.3.0.md) |
 | 设备能力 | 设备或模拟器；缺少依赖时返回不完整结果，不伪造发现 |
 | 模型 | 可选；扫描、检索与故障事实分析不需要模型 |
 

@@ -217,14 +217,42 @@ if (!writeReceipt) {
   }
 }
 
+// Capability ledger: a release must describe the CLI actually installed. The
+// probe report is optional for portable CI, so a missing or stale report is a
+// recorded gap rather than a release-blocking error.
+const gaps = [];
+let installedCliVersion = null;
+try {
+  installedCliVersion = execFileSync(process.platform === 'win32' ? 'devecocli.cmd' : 'devecocli', ['--version'], {
+    encoding: 'utf8', timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true
+  }).trim();
+} catch { /* CLI unavailable on this host */ }
+let probeReport = null;
+try {
+  probeReport = JSON.parse(fs.readFileSync(path.join(root, 'build/deveco-cli-probe.json'), 'utf8'));
+} catch {
+  gaps.push('CLI_PROBE_MISSING');
+}
+if (probeReport) {
+  if (probeReport.schemaVersion !== 'quallens.deveco-cli-probe/1') gaps.push('CLI_PROBE_SCHEMA');
+  if (installedCliVersion && probeReport.cli?.version !== installedCliVersion)
+    gaps.push(`CLI_PROBE_STALE:${probeReport.cli?.version ?? 'unknown'}!=${installedCliVersion}`);
+  if (!installedCliVersion) gaps.push('CLI_VERSION_UNVERIFIED');
+  if (!probeReport.mcp?.available) gaps.push('CLI_PROBE_MCP_INCOMPLETE');
+  for (const name of ['profiler', 'workflow', 'debug'])
+    if (probeReport.commands?.[name]?.available === true) gaps.push(`CLI_PROBE_STABLE_ASSUMPTION:${name}`);
+}
+
 const result = {
   status: errors.length ? 'failed' : 'passed',
   version,
   productSource: source,
   artifacts: artifacts.map(({ id, name, sha256, bytes }) => ({ id, name, sha256, bytes })),
+  gaps,
   errors: [...new Set(errors)]
 };
 if (json) console.log(JSON.stringify(result, null, 2));
 else console.log(`release: ${result.status}\nversion: ${version}\nproduct-source: ${source.sha256} (${source.files} files)\n` +
-  (result.errors.length ? result.errors.join('\n') : `artifacts: ${artifacts.map(item => item.id).join(', ')}`));
+  (result.errors.length ? result.errors.join('\n') : `artifacts: ${artifacts.map(item => item.id).join(', ')}`) +
+  (gaps.length ? `\ngaps: ${gaps.join(', ')}` : ''));
 process.exitCode = errors.length ? 1 : 0;

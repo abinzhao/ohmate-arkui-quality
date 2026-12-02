@@ -193,6 +193,30 @@ async function minimal(ets, extra = {}) {
   return root;
 }
 
+test('geometry rules carry confidence and honor role exceptions', async () => {
+  const positive = `@Entry\n@ComponentV2\nstruct Index {\n  build() {\n    Column() {\n      Column().borderRadius(10)\n      Column().borderRadius(16).padding(16).borderRadius(16)\n      Divider().strokeWidth(2)\n      Row() { Button('A').width(80); Button('B').width(120) }\n    }\n  }\n}\n`;
+  const root = await minimal(positive);
+  try {
+    const run = await core.executeTask('design-review', { projectRoot: root, devices: ['phone'] });
+    for (const id of ['DESIGN-RADIUS-SCALE', 'DESIGN-RADIUS-NESTED', 'DESIGN-HAIRLINE', 'DESIGN-ACTION-COLUMN']) {
+      const finding = run.findings.find(item => item.ruleId === id);
+      assert.ok(finding, `${id} 应对正例报出`);
+      assert.ok(finding.confidence > 0 && finding.confidence <= 1, `${id} 需要 0–1 的置信度`);
+      assert.notEqual(finding.severity, 'high', `${id} 是静态近似，不得标为高严重度`);
+    }
+    assert.equal(core.DESIGN_GEOMETRY_EXCEPTIONS.radiusScale.capsuleAtLeast, 50);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+  const negative = `@Entry\n@ComponentV2\nstruct Index {\n  build() {\n    Column({ space: 4 }) {\n      Column().borderRadius(0)\n      Column().borderRadius(50)\n      Divider().strokeWidth(1)\n      Row() { Button('A').width(80); Button('B').width(82) }\n      Text('说明').fontSize(14)\n      SymbolGlyph($r('sys.symbol.checkmark')).fontSize(16)\n    }.margin({ top: 2 })\n  }\n}\n`;
+  const clean = await minimal(negative);
+  try {
+    const run = await core.executeTask('design-review', { projectRoot: clean, devices: ['phone'] });
+    const ids = new Set(run.findings.map(finding => finding.ruleId));
+    for (const id of ['DESIGN-RADIUS-SCALE', 'DESIGN-RADIUS-NESTED', 'DESIGN-HAIRLINE', 'DESIGN-ACTION-COLUMN',
+      'DESIGN-SPACING-RELATION', 'DESIGN-ICON-OPTICAL'])
+      assert.ok(!ids.has(id), `${id} 不应在角色例外样本上报出`);
+  } finally { await fs.rm(clean, { recursive: true, force: true }); }
+});
+
 test('coverage only counts rules whose trigger construct exists', async () => {
   const root = await minimal(`@Entry\n@ComponentV2\nstruct Index {\n  build() {\n    Column() { Text('纯文本') }\n  }\n}\n`);
   try {

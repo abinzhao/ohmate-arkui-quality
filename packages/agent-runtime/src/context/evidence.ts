@@ -1,6 +1,7 @@
 import { contentHash, CORE_VERSION, type Evidence, type ToolResult, type ArtifactReference } from '@quallens/contracts';
 import { redactValue } from '../providers/decision.js';
 import { boundedString, limited } from './bounds.js';
+import { shouldSpill, spillObservation, type SpillContext } from './spill.js';
 
 export interface AgentObservation {
   id: string; tool: string; arguments: Record<string, unknown>;
@@ -12,7 +13,8 @@ export class EvidenceLedger {
   readonly evidence: Evidence[] = [];
   readonly missing: string[] = [];
   private readonly citations = new Set<string>();
-  constructor(private readonly inputHash: string, private readonly textInputs: string[]) {}
+  constructor(private readonly inputHash: string, private readonly textInputs: string[],
+    private readonly spill?: SpillContext) {}
   acceptInput(text: string): void { this.textInputs.push(text); }
   /** 自动检索的知识在本轮开始时就已展示给模型；只登记有界 ID，不改变工具权限。 */
   acceptKnowledge(ids: string[]): void {
@@ -38,9 +40,19 @@ export class EvidenceLedger {
     this.steps.push({ id: result.callId, tool: result.toolId, arguments: redactValue(args) as Record<string, unknown>,
       status: 'rejected', observation, artifacts: result.artifacts, truncated: false });
   }
-  record(result: ToolResult, args: Record<string, unknown>, citationIds: string[]): string {
-    const observation = result.error ? limited(`${result.error.code}: ${result.error.message}`, 2000)
-      : limited(JSON.stringify(redactValue(result.data)), result.toolId === 'ui-design.generate' ? 24000 : 12000);
+  async record(result: ToolResult, args: Record<string, unknown>, citationIds: string[]): Promise<string> {
+    const limit = result.toolId === 'ui-design.generate' ? 24000 : 12000;
+    const full = result.error ? limited(`${result.error.code}: ${result.error.message}`, 2000)
+      : JSON.stringify(redactValue(result.data));
+    let observation = result.error ? full : limited(full, limit);
+    let spill: { path: string; hash: string; bytes: number } | undefined;
+    if (!result.error && this.spill && shouldSpill(this.spill, full)) {
+      const saved = await spillObservation(this.spill, result.callId, full);
+      if (saved.spilled) {
+        observation = saved.text;
+        if (saved.path) spill = { path: saved.path, hash: saved.hash, bytes: saved.bytes };
+      } else if (saved.missing) this.missing.push(saved.missing);
+    }
     const valid = result.status === 'completed' || result.status === 'incomplete';
     this.steps.push({ id: result.callId, tool: result.toolId, arguments: redactValue(args) as Record<string, unknown>,
       status: valid ? result.status as 'completed' | 'incomplete' : 'rejected', observation,
@@ -51,7 +63,7 @@ export class EvidenceLedger {
       citationIds.filter(id => observation.includes(JSON.stringify(id))).forEach(id => this.citations.add(id));
       this.evidence.push({ id: result.callId, source: result.toolId, sourceVersion: CORE_VERSION, inputHash: this.inputHash,
         contentHash: contentHash(observation), createdAt: new Date().toISOString(),
-        environment: { artifacts: result.artifacts, truncated: result.truncated },
+        environment: { artifacts: result.artifacts, truncated: result.truncated, ...(spill ? { spill } : {}) },
         ...(result.artifacts[0] ? { artifactPath: result.artifacts[0].path } : {}), result: observation, missing: result.missing });
     }
     if (result.status !== 'completed')

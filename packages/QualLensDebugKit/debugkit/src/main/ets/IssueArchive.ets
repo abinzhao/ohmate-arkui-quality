@@ -13,7 +13,7 @@ export interface IssueFile { name: string; data: Uint8Array }
 export interface AttachmentEntry { name: string; bytes: number; sha256: string }
 export class IssueManifest {
   schemaVersion: number = 1;
-  kitVersion: string = '0.2.8';
+  kitVersion: string = '0.3.0';
   id: string = '';
   session: string = '';
   bundle: string = '';

@@ -131,9 +131,9 @@ export async function fileIdentity(file: string): Promise<FileIdentity> {
 }
 export type Capability = 'device.list' | 'emulator.list' | 'emulator.start' | 'emulator.stop' | 'log' | 'log.parse' |
   'log.crash' | 'log.stack' | 'docs.search' | 'docs.read' | 'docs.catalog' | 'create' | 'check.arkts' | 'check.lint' |
-  'check.compat' | 'ui.layout' | 'ui.find' | 'ui.click' | 'ui.screenshot' | 'ui.screenrecord' | 'ui.wait' |
+  'check.compat' | 'check.compat.versions' | 'ui.layout' | 'ui.find' | 'ui.click' | 'ui.screenshot' | 'ui.screenrecord' | 'ui.wait' |
   'ui.scrollsearch' | 'ui.window' | 'ui.presskey' | 'ui.display' | 'emulator.fold' | 'emulator.create' |
-  'verify.run' | 'verify.log' | 'verify.screenshot' | 'plugin' |
+  'verify.run' | 'verify.log' | 'verify.screenshot' | 'plugin' | 'serve.mcp' | 'profiler.mem-analyzer' |
   'device.viewmode' | 'device.wake' | 'device.unlock' | 'device.screen.sleeptime' | 'device.screen.rotationlock' |
   'device.app.stop' | 'device.app.cleardata' | 'device.networksim' | 'device.location' |
   'testing.list' | 'testing.run';
@@ -143,7 +143,7 @@ export interface CapabilityResult { available: boolean; command: string[]; flags
  * instead, for passthrough commands (`testing`) that forward `--help` to an
  * external client and never print a Commander usage line.
  */
-const capabilities: Record<Capability, { command: string[]; flags: string[]; probe?: 'root' }> = {
+export const CAPABILITY_SPECS: Record<Capability, { command: string[]; flags: string[]; probe?: 'root' }> = {
   'device.list': { command: ['device', 'list'], flags: ['--format'] },
   'emulator.list': { command: ['emulator', 'list'], flags: ['--format'] },
   'emulator.start': { command: ['emulator', 'start'], flags: [] },
@@ -159,6 +159,7 @@ const capabilities: Record<Capability, { command: string[]; flags: string[]; pro
   'check.arkts': { command: ['check', 'arkts'], flags: [] },
   'check.lint': { command: ['check', 'lint'], flags: ['--format', '--product'] },
   'check.compat': { command: ['check', 'compat'], flags: ['--source-version', '--target-version', '--format'] },
+  'check.compat.versions': { command: ['check', 'compat', 'versions'], flags: ['--format'] },
   'ui.layout': { command: ['ui', 'layout'], flags: ['--format', '--mode', '--depth'] },
   'ui.find': { command: ['ui', 'find'], flags: ['--format', '--timeout'] },
   'ui.click': { command: ['ui', 'click'], flags: ['--device', '--id', '--selector'] },
@@ -185,6 +186,8 @@ const capabilities: Record<Capability, { command: string[]; flags: string[]; pro
   'verify.run': { command: ['verify'], flags: ['--test-plan', '--bundle-name', '--device', '--no-fresh-start'] },
   'verify.log': { command: ['verify', 'log'], flags: ['--id', '--search-keywords', '--max-log-size'] },
   'verify.screenshot': { command: ['verify', 'screenshot'], flags: ['--id', '--save-path'] },
+  'serve.mcp': { command: ['serve', 'mcp'], flags: [] },
+  'profiler.mem-analyzer': { command: ['profiler', 'mem-analyzer'], flags: [] },
   plugin: { command: ['plugin'], flags: [] }
 };
 /** Capability probes are read-only, bounded and cached by executable + metadata identity, never version ordering. */
@@ -393,7 +396,7 @@ export class ToolchainResolver {
       onOutput: limits.onOutput }, signal);
   }
   async capability(snapshot: ToolchainSnapshot, name: Capability, signal: AbortSignal): Promise<CapabilityResult> {
-    const spec = capabilities[name];
+    const spec = CAPABILITY_SPECS[name];
     if (!spec) throw Error('CAPABILITY_UNKNOWN');
     const key = `${snapshot.identity}:${name}`, cached = this.cache.get(key);
     if (cached) return structuredClone(cached);

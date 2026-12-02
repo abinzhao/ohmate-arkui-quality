@@ -232,17 +232,39 @@ test('official Native crash location cannot be borrowed from another thread', ()
   assert.equal(fallback.topProjectFrame, undefined);
 });
 
-test('official crash log reports keep fault-thread frames and project code locations', () => {
-  const report = toolchain.parseCrashLogReport(JSON.stringify({
+test('mem-analyzer samples normalize without exposing an unstable command', () => {
+  const normalized = toolchain.normalizeMemAnalyzer({ schemaVersion: 1, meta: { schemaVersion: '1' }, data: {
+    entries: [{ kind: 'jsleak', status: 'candidate', candidate: 'LeakedBitmap', message: 'retained',
+      frames: ['#00 at cache entry/src/main/ets/Cache.ets:9:4', '#01 pc 0001 /system/lib64/libace.z.so'],
+      retainedBytes: 4096 }] } });
+  assert.equal(normalized.available, true);
+  assert.equal(normalized.entries[0].kind, 'jsleak');
+  assert.equal(normalized.entries[0].frames.length, 2);
+  assert.equal(normalized.entries[0].fields.retainedBytes, 4096);
+  assert.deepEqual(normalized.missing, []);
+  const empty = toolchain.normalizeMemAnalyzer({ data: {} });
+  assert.equal(empty.entries.length, 0);
+  assert.match(empty.missing[0], /没有可识别/);
+});
+
+test('official crash log reports keep fault-thread frames and project code locations', () => {  const report = toolchain.parseCrashLogReport(JSON.stringify({
     schemaVersion: '1.0.0', logType: 'js_crash', identify: { 'process-name': 'com.example.app' },
     'key-report': { 'basic-info': { 'device-type': 'phone' }, threads: [{
       role: 'fault', tid: 123, name: 'main', frames: [
         '#00 at onPageShow (entry/src/main/ets/pages/Index.ets:12:34)',
         '#01 pc 0000000000123456 /system/lib64/libace.z.so'
       ]
-    }], binders: [] }
+    }], binders: [{
+      caller: 'remote:BinderProxy', callee: 'local:ServiceStub', interface: 'IAbilityConnection',
+      chain: ['#00 at dispatch entry/src/main/ets/service/Handler.ets:40:8', '#01 pc 0000000000234567 /system/lib64/libbinder.z.so']
+    }] }
   }), '/project');
   assert.equal(report.logType, 'js_crash');
+  assert.equal(report.binders.length, 1);
+  assert.equal(report.binders[0].frames[0].file, 'entry/src/main/ets/service/Handler.ets');
+  assert.equal(report.binders[0].frames[0].line, 40);
+  assert.equal(report.binders[0].frames[1].file, undefined);
+  assert.equal(report.binders[0].caller, 'remote:BinderProxy');
   assert.equal(report.threads[0].frames[0].file, 'entry/src/main/ets/pages/Index.ets');
   assert.equal(report.threads[0].frames[0].line, 12);
   assert.equal(report.threads[0].frames[0].column, 34);

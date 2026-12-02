@@ -955,6 +955,7 @@ test('size report paths and scan archive switches use their command-specific arg
   assert.equal(size.options.archive, 'entry.hap');
   assert.equal(size.options.baseline, 'previous.json');
   assert.equal(parseArguments(['scan', '--archive', '--baseline']).options.archive, true);
+  assert.equal(parseArguments(['scan', '--archive', '--official']).options.official, true);
   assert.throws(() => parseArguments(['scan', '--archive=entry.hap']), /不接受值/);
   assert.throws(() => parseArguments(['govern', 'size', '--archive']), /缺少值/);
 });

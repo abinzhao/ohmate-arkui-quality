@@ -550,7 +550,7 @@ test('project Runtime cancellation stops model waiting and holds the project slo
 });
 test('optional derived summary runs at most once and cannot replace the current goal', async () => {
   const window = new runtime.ContextWindow(2);
-  const messages = [{ role: 'system', content: 'rules' }, { role: 'user', content: 'history'.repeat(2000) },
+  const messages = [{ role: 'system', content: 'rules' }, { role: 'user', content: 'history'.repeat(12000) },
     { role: 'user', content: 'current-goal'.repeat(8100) }];
   let summaries = 0;
   const summarize = async () => { summaries++; return '派生内容'; };

@@ -51,20 +51,20 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
     private val cliDismiss = WorkbenchKit.smallGhost(WorkbenchKit.text("稍后", "Later"),
         null, "quallens.home-cli-dismiss", dismissCli)
     /** Compact two-row notice: text never competes with the action row for width. */
-    private val cliNotice = object : JPanel(BorderLayout(0, JBUI.scale(6))) {
-        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, JBUI.scale(112))
-        override fun getMinimumSize() = Dimension(0, JBUI.scale(72))
+    private val cliNotice = object : JPanel(BorderLayout(0, WorkbenchMetrics.px(6))) {
+        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, WorkbenchMetrics.px(112))
+        override fun getMinimumSize() = Dimension(0, WorkbenchMetrics.px(72))
         override fun paintComponent(g: Graphics) {
             val copy = g.create() as Graphics2D
             copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
             copy.color = WorkbenchStyles.tint(WorkbenchStyles.warning)
-            copy.fillRoundRect(0, 0, width, height, JBUI.scale(12), JBUI.scale(12))
+            copy.fillRoundRect(0, 0, width, height, WorkbenchMetrics.px(12), WorkbenchMetrics.px(12))
             copy.dispose()
             super.paintComponent(g)
         }
     }.apply {
         name = "quallens.home-cli-notice"; isOpaque = false
-        border = JBUI.Borders.empty(8, 10)
+        border = WorkbenchMetrics.inset(8, 10)
         add(WorkbenchKit.vertical(cliNoticeTitle, cliNoticeText), BorderLayout.CENTER)
         add(WorkbenchStyles.actions(cliRecheck, cliInstall, cliSwitch, cliDiagnostics, cliDismiss), BorderLayout.SOUTH)
         isVisible = false
@@ -72,7 +72,7 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
     /** 快捷键在 macOS 与其它平台显示不同修饰键，文案按宿主平台生成。 */
     private val checkShortcut = if (SystemInfo.isMac) "⌘⌥⇧E" else "Ctrl+Alt+Shift+E"
     /** 首次使用引导：三步清单；产生第一份报告后自动隐藏，不长期占据首页。 */
-    private fun stepRow(index: Int, zh: String, en: String) = object : JPanel(BorderLayout(JBUI.scale(6), 0)) {
+    private fun stepRow(index: Int, zh: String, en: String) = object : JPanel(BorderLayout(WorkbenchMetrics.px(6), 0)) {
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
         override fun getMinimumSize() = Dimension(0, preferredSize.height)
     }.apply {
@@ -83,7 +83,7 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
         add(QualityText(WorkbenchKit.text(zh, en), 9.5f).apply { foreground = WorkbenchStyles.muted },
             BorderLayout.CENTER)
     }
-    private val onboarding = object : JPanel(BorderLayout(0, JBUI.scale(5))) {
+    private val onboarding = object : JPanel(BorderLayout(0, WorkbenchMetrics.px(5))) {
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
         override fun getMinimumSize() = Dimension(0, preferredSize.height)
     }.apply {
@@ -95,7 +95,7 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
                 "Check the project, or press $checkShortcut in the editor to check the current file"),
             stepRow(3, "打开结果，按建议逐条处理并复跑", "Open the result, fix findings one by one and re-run")
         ), BorderLayout.CENTER)
-        add(object : JPanel(WrapLayout().apply { hgap = JBUI.scale(6); vgap = JBUI.scale(4) }) {
+        add(object : JPanel(WrapLayout().apply { hgap = WorkbenchMetrics.px(6); vgap = WorkbenchMetrics.px(4) }) {
             override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
         }.apply {
             isOpaque = false; name = "quallens.home-onboarding-actions"
@@ -110,7 +110,7 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
         name = "quallens.home-recent-title"
         font = WorkbenchStyles.font(9.5f, true); foreground = WorkbenchStyles.tertiary
     }
-    private val recentSection = object : JPanel(BorderLayout(JBUI.scale(8), 0)) {
+    private val recentSection = object : JPanel(BorderLayout(WorkbenchMetrics.px(8), 0)) {
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
         override fun getMinimumSize() = Dimension(0, preferredSize.height)
     }.apply {
@@ -153,12 +153,12 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
                 WorkbenchKit.text("预检高频驳回风险，整理材料与人工复核清单", "Precheck rejection risks and prepare review evidence"),
                 "quallens.home-appgallery") { choose("appgallery") })
         }
-        val context = object : JPanel(BorderLayout(JBUI.scale(8), 0)) {
+        val context = object : JPanel(BorderLayout(WorkbenchMetrics.px(8), 0)) {
             override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
         }.apply {
             isOpaque = false; name = "quallens.home-context-row"
             add(WorkbenchKit.vertical(project, projectMeta), BorderLayout.CENTER)
-            add(object : JPanel(WrapLayout().apply { hgap = JBUI.scale(6); vgap = 0 }) {
+            add(object : JPanel(WrapLayout().apply { hgap = WorkbenchMetrics.px(6); vgap = 0 }) {
                 override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
             }.apply {
                 isOpaque = false
@@ -193,11 +193,11 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
         val body = object : WorkbenchScrollPanel() {
             override fun getScrollableTracksViewportHeight() = preferredSize.height < (parent?.height ?: 0)
         }.apply {
-            isOpaque = false; layout = BorderLayout(); border = JBUI.Borders.empty(12, 12, 16, 12)
+            isOpaque = false; layout = BorderLayout(); border = WorkbenchMetrics.inset(12, 12, 16, 12)
             add(column, BorderLayout.NORTH)
         }
         add(JBScrollPane(body).apply {
-            name = "quallens.home-scroll"; border = JBUI.Borders.empty(); isOpaque = false
+            name = "quallens.home-scroll"; border = WorkbenchMetrics.inset(); isOpaque = false
             viewport.background = WorkbenchStyles.canvas
             horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
         }, BorderLayout.CENTER)
@@ -305,10 +305,10 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
         private val chevron = JLabel(WorkbenchIcons.get("chevron-right", 12, WorkbenchStyles.tertiary))
         init {
             name = "quallens.home-report-${task.result?.get("runId")?.asString ?: task.hashCode()}"
-            layout = BorderLayout(JBUI.scale(10), 0)
+            layout = BorderLayout(WorkbenchMetrics.px(10), 0)
             isContentAreaFilled = false; isBorderPainted = false; isFocusPainted = false
             isOpaque = false; isRolloverEnabled = true
-            border = JBUI.Borders.empty(9, 9)
+            border = WorkbenchMetrics.inset(9, 9)
             cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
             val tone = QualityPresentation.color(task.status)
             add(WorkbenchKit.iconTile(
@@ -328,7 +328,7 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
                 WorkbenchKit.gap(2),
                 QualityText(QualityPresentation.reportSummary(task), 9.5f).apply { foreground = WorkbenchStyles.tertiary }
             ), BorderLayout.CENTER)
-            add(object : JPanel(BorderLayout(JBUI.scale(5), 0)) {
+            add(object : JPanel(BorderLayout(WorkbenchMetrics.px(5), 0)) {
                 override fun getMaximumSize() = preferredSize
             }.apply {
                 isOpaque = false
@@ -350,9 +350,9 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
             copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
             if (model.isRollover) {
                 copy.color = WorkbenchStyles.surface
-                copy.fillRoundRect(0, 0, width, height, JBUI.scale(14), JBUI.scale(14))
+                copy.fillRoundRect(0, 0, width, height, WorkbenchMetrics.px(14), WorkbenchMetrics.px(14))
                 copy.color = WorkbenchStyles.line
-                copy.drawRoundRect(0, 0, width - 1, height - 1, JBUI.scale(14), JBUI.scale(14))
+                copy.drawRoundRect(0, 0, width - 1, height - 1, WorkbenchMetrics.px(14), WorkbenchMetrics.px(14))
             }
             copy.dispose(); super.paintComponent(g)
         }
