@@ -1,32 +1,32 @@
 {
   "schemaVersion": "quallens.host-evidence/2",
   "generatedAt": "2026-11-07T02:53:47.632Z",
-  "reboundAt": "2026-11-14T07:28:17.208Z",
+  "reboundAt": "2026-12-02T05:54:17.982Z",
   "rebindFrom": {
     "pluginZip": "6aaae941ad24e1b13a1ec4da3126d262c9b4e15559b66cf58c51bb3ccd216b0b",
     "debugKitHar": "3f1523e56c1b244aedc24c1e1ad7bb2a2fd549cc8e1e011035a3b4a8bd22a051",
     "cliTgz": "2e84bb583df5adae34021e53b6e32ec5b6b77aed0c92bcb0bad7920d8ee725fe"
   },
-  "rebindNote": "2026-11-15 设备测试收口后重新构建发行物；EN/ZH 宿主功能与各405组布局、流式四项和协议检查通过。设备测试3/3及失败控制通过；覆盖率仍受官方00507008错误阻塞。",
+  "rebindNote": "2026-12-02 修复宿主文档重生成、预览替换与知识库窗口适配；隔离 DevEco 完整工具流、405 组演示矩阵、Quick Fix、问题包导入和流式审批通过后重绑当前四件套。",
   "lastRun": {
-    "at": "2026-11-19T16:54:13.052Z",
+    "at": "2026-12-02T05:54:17.982Z",
     "hostStream": "passed",
     "protocol": "passed",
     "hostToolsFunctional": "passed",
-    "presentation": "passed:en+zh"
+    "presentation": "passed:405-combinations"
   },
   "package": {
     "pluginZip": {
-      "path": "adapters/deveco/build/distributions/quallens-deveco-plugin-0.2.4.zip",
-      "sha256": "a256bf3e6ba5419481200338fa964811da990d1e59e6c4d8ae38c31f304bb35e"
+      "path": "adapters/deveco/build/distributions/quallens-deveco-plugin-0.2.8.zip",
+      "sha256": "8ea21b81229b42be327ff18d056c37289fc10e85b45b62f0c0008bd11dda4ad5"
     },
     "debugKitHar": {
-      "path": "build/node/quallens-debug-kit.har",
-      "sha256": "56a1568ecb50aa11f760a0674761b0e4b2bcc10483ecedc99a07dd31ba5c574a"
+      "path": "dist/quallens-0.2.8/quallens-debug-kit-0.2.8.har",
+      "sha256": "401bd69af1ae9c5a3f09b1086a06f4c0911ee3033362ac2e006b30ca97da1de8"
     },
     "cliTgz": {
-      "path": "dist/quallens-0.2.4/quallens-cli-0.2.4.tgz",
-      "sha256": "aef5506825a90a309584e65b6d961fefcce58059b716619dd7da6aa7dabdfef5"
+      "path": "dist/quallens-0.2.8/quallens-cli-0.2.8.tgz",
+      "sha256": "4f6836ca2df5829719008dcfb4a88c01e4b9e2fd81e08328b23ffdbfaf434372"
     }
   },
   "host": {
@@ -45,7 +45,7 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-19T16:52:18.412Z"
+      "verifiedAt": "2026-12-02T05:54:18.000Z"
     },
     {
       "id": "approval-during-stream",
@@ -57,7 +57,7 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-19T16:52:18.412Z"
+      "verifiedAt": "2026-12-02T05:54:18.000Z"
     },
     {
       "id": "cancel-stops-delta",
@@ -69,7 +69,7 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-19T16:52:18.412Z"
+      "verifiedAt": "2026-12-02T05:54:18.000Z"
     },
     {
       "id": "result-replaces-delta",
@@ -81,7 +81,7 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-19T16:52:18.412Z"
+      "verifiedAt": "2026-12-02T05:54:18.000Z"
     },
     {
       "id": "protocol-2.1-rejects-old",
@@ -92,21 +92,20 @@
       ],
       "reason": "real build/node/bridge.mjs subprocess rejected schemaVersion 2.0",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-19T16:54:13.052Z"
+      "verifiedAt": "2026-12-02T05:54:18.000Z"
     },
     {
       "id": "presentation-matrix",
       "order": 6,
       "status": "verified",
       "evidence": [
+        "host-ui/presentation-current.txt",
         "host-ui/presentation-en.txt",
-        "host-ui/presentation-en.json",
-        "host-ui/presentation-zh.txt",
-        "host-ui/presentation-zh.json"
+        "host-ui/presentation-zh.txt"
       ],
       "reason": "current package presentation matrix EN/ZH passed",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-11-19T16:49:54.630Z"
+      "verifiedAt": "2026-12-02T05:54:18.000Z"
     }
   ],
   "hostTools": {

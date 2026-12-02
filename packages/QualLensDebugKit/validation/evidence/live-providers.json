@@ -1,13 +1,13 @@
 {
   "schemaVersion": "quallens.live-evidence/1",
-  "generatedAt": "2026-11-11T12:57:08.027Z",
-  "pluginSha256": "74760f8723e087bb336ee53bd98d9461dd87fb5c5c2ec8c128d3410bfdb07a3e",
+  "generatedAt": "2026-12-02T03:57:06.131Z",
+  "pluginSha256": "6b3340d397bca6ae6793a156c9acd246a2c599cfabf3f422f2954d272b34cf5f",
   "runs": [
     {
       "provider": "deepseek",
       "status": "success",
-      "executedAt": "2026-11-11T12:57:08.006Z",
-      "durationMs": 1840,
+      "executedAt": "2026-12-02T03:57:06.122Z",
+      "durationMs": 555,
       "errorCode": null,
       "usageObserved": true,
       "reason": null

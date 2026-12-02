@@ -55,7 +55,7 @@ export async function projectContext(root: string, overrides: Record<string, str
   root = path.resolve(root);
   const result: ProjectContext = { root, projectId: contentHash(root), inputHash: '', status: 'ready',
     products: [], modules: [], buildModes: [], productionProducts: [], configurationHashes: {}, missing: [], errors: [],
-    configuration: { maxDepth: 5, maxBuildComponents: 80, docsRoots: ['components', 'utils'], commitPolicy: 'advisory' } };
+    configuration: { maxDepth: 5, maxBuildComponents: 80, docsRoots: ['components', 'component', 'utils'], commitPolicy: 'advisory' } };
   const markers = ['build-profile.json5', 'oh-package.json5', 'hvigorfile.ts', 'AppScope/app.json5'];
   for (const marker of markers) {
     try { const target = await withinRoot(root, marker); if (!(await fs.stat(target)).isFile()) throw Error('NOT_FILE'); }

@@ -31,10 +31,16 @@ import io.quallens.bridge.CoreBridgeClient
 import io.quallens.bridge.Protocol
 import io.quallens.actions.QualLensWorkbenchService
 import io.quallens.ui.WorkbenchText
+import java.io.IOException
+import java.nio.file.FileVisitResult
 import java.nio.file.Path
 import java.nio.file.Files
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 import java.util.concurrent.*
 import java.util.concurrent.atomic.AtomicLong
+
+private val MANAGED_EXAMPLE = Regex("^QualLens_.*\\.ets$")
 
 data class Snapshot(val file: VirtualFile, val relative: String, val revision: Long, val text: String, val hash: String,
                     val identity: InputIdentity)
@@ -446,6 +452,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
                 moduleScope = scope
                 val files = ArrayList<VirtualFile>()
                 val missing = ArrayList<String>()
+                if (type == "docs") cleanManagedExamples(root, missing)
                 var truncated = false
                 fun walk(file: VirtualFile) {
                     if (disposed || task.status == "cancelled" || Thread.currentThread().isInterrupted ||
@@ -504,6 +511,31 @@ class QualLensProjectService(private val project: Project) : Disposable {
         }
     }
     fun generateDocs() = scanProject("docs")
+
+    /** 重新生成文档前只清理受管示例，保留同目录用户文件；失败作为缺证而不是静默通过。 */
+    private fun cleanManagedExamples(root: String, missing: MutableList<String>) {
+        val rootPath = Path.of(root)
+        val skipped = setOf("build", "oh_modules", "node_modules", ".git", ".idea", ".quallens", ".hvigor", ".preview")
+        try {
+            Files.walkFileTree(rootPath, object : SimpleFileVisitor<Path>() {
+                override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult =
+                    if (dir != rootPath && dir.fileName?.toString() in skipped) FileVisitResult.SKIP_SUBTREE
+                    else FileVisitResult.CONTINUE
+
+                override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    val name = file.fileName?.toString()
+                    if (name != null && !attrs.isSymbolicLink && attrs.isRegularFile &&
+                        file.parent?.fileName?.toString() == "quallens_examples" && MANAGED_EXAMPLE.matches(name))
+                        Files.deleteIfExists(file)
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult = FileVisitResult.CONTINUE
+            })
+        } catch (error: IOException) {
+            missing.add("清理旧文档示例失败：${error.message ?: "unknown"}")
+        }
+    }
     fun nativeComponent(input: JsonObject, previewHash: String?): CompletableFuture<JsonObject> =
         bridge.request("runtime", input.deepCopy().apply {
             addProperty("operation", if (previewHash == null) "native-component.preview" else "native-component.stage")

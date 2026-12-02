@@ -12,7 +12,7 @@ export async function qualityTaskContext(root: string, configurationFiles: Recor
   const reader = new QualityReader(path.resolve(root), qualityLimits(), overrides);
   const empty: ProjectContext = { root: path.resolve(root), projectId: contentHash(path.resolve(root)), inputHash: '',
     status: 'incomplete', products: [], modules: [], buildModes: [], productionProducts: [], configurationHashes: {},
-    configuration: { maxDepth: 5, maxBuildComponents: 80, docsRoots: ['components', 'utils'], commitPolicy: 'advisory' },
+    configuration: { maxDepth: 5, maxBuildComponents: 80, docsRoots: ['components', 'component', 'utils'], commitPolicy: 'advisory' },
     missing: [], errors: [] };
   if (await reader.init()) {
     for (const name of ['build-profile.json5', 'oh-package.json5', 'hvigorfile.ts', 'AppScope/app.json5']) await reader.read(name, true);

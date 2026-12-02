@@ -1,10 +1,10 @@
 {
   "schemaVersion": "quallens.acceptance-remediation/1",
   "version": "0.2.8",
-  "baselineCommit": "9c8b67fbbc9dcb5d253ca81a8032d4a5aad8ba78",
-  "assessedAt": "2026-11-30T17:45:37.687Z",
+  "baselineCommit": "64a6ccbe1f746073cbb3c5d83c56a6fc363b5365",
+  "assessedAt": "2026-12-02T05:43:41.134Z",
   "productSource": {
-    "sha256": "30f0635365f49712d030598cd88d1a857012d32279f2cb8186fd35917d96afcd",
+    "sha256": "d95bf08811b6994a073674e3f2ccbda83f08562dfbbb53048fe42b215dc4562b",
     "files": 1450
   },
   "node": {
@@ -13,19 +13,19 @@
       "passEntries": 46,
       "skipEntries": 0,
       "failEntries": 0,
-      "tests": 702,
-      "pass": 695,
+      "tests": 703,
+      "pass": 696,
       "fail": 0,
       "skipped": 7,
       "logPath": "build/p4-evidence-028/full-node.log",
-      "logHash": "c87814928456fde146651e4deb190bc5423ad5162195970578272fbc2c3900ac"
+      "logHash": "618911256f2a33596f9c4ad3e1d721fca5593b7f3ef9448078014831527bb12f"
     },
     "portable": {
       "passEntries": 33,
       "skipEntries": 13,
       "failEntries": 0,
       "logPath": "build/p4-evidence-028/portable-node.log",
-      "logHash": "5c4c3f83c179cb9d240e3616ec75c095187ae7e55f683e26aa1e949fae9b43de"
+      "logHash": "7094f84d742d934cedef643601a8d2576bb3aa4b165edc10b71cd2edfc6a251f"
     }
   },
   "docs": {
@@ -71,7 +71,7 @@
   "realProjects": {
     "summaryPath": "build/p4-evidence-028/real-projects/summary.json",
     "productSource": {
-      "sha256": "30f0635365f49712d030598cd88d1a857012d32279f2cb8186fd35917d96afcd",
+      "sha256": "d95bf08811b6994a073674e3f2ccbda83f08562dfbbb53048fe42b215dc4562b",
       "files": 1450
     },
     "count": 2,
@@ -81,12 +81,15 @@
   },
   "deviceRuntime": {
     "api26": {
-      "reportPath": null,
-      "status": "not-run",
+      "reportPath": "build/p4-evidence-028/api26/device-switch.json",
+      "status": "passed",
       "device": {
-        "apiVersion": null
+        "apiVersion": "26"
       },
-      "productSource": null
+      "productSource": {
+        "sha256": "d95bf08811b6994a073674e3f2ccbda83f08562dfbbb53048fe42b215dc4562b",
+        "files": 1450
+      }
     },
     "api20": {
       "reportPath": "build/p4-evidence-028/api20/device-switch.json",
@@ -95,10 +98,10 @@
         "apiVersion": "20"
       },
       "productSource": {
-        "sha256": "30f0635365f49712d030598cd88d1a857012d32279f2cb8186fd35917d96afcd",
+        "sha256": "d95bf08811b6994a073674e3f2ccbda83f08562dfbbb53048fe42b215dc4562b",
         "files": 1450
       }
     }
   },
-  "boundary": "Node/docs/real-project evidence re-executed on 0.2.8; device runs: API26=not-run, API20=passed. Device evidence only covers the executed steps on the recorded device."
+  "boundary": "Node/docs/real-project evidence re-executed on 0.2.8; device runs: API26=passed, API20=passed. Device evidence only covers the executed steps on the recorded device."
 }

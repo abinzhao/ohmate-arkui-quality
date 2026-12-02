@@ -235,6 +235,18 @@ public class HostPresentationCheck {
                 ((JComboBox<?>) named(root, "quallens.tool-group")).setSelectedIndex(Integer.parseInt(page.substring(6)));
         }
     }
+    /** 知识库是独立的无模态窗口，不属于工具窗主卡片。 */
+    private static Window knowledgeWindow() {
+        for (var window : Window.getWindows())
+            if (window instanceof JDialog dialog && dialog.isShowing() &&
+                named(dialog, "quallens.knowledge") != null) return dialog;
+        return null;
+    }
+    private static Container presentationTarget(Container root, String page) {
+        if (!page.equals("knowledge")) return root;
+        var window = knowledgeWindow();
+        return window instanceof Container container ? container : null;
+    }
     private static boolean pageReady(Container root, String page) throws Exception {
         // 非运行时报告的证据页使用独立 EvidencePanel；只有报告正文才落在 reader。
         String name = page.startsWith("settings-") ? "quallens.settings-tabs" :
@@ -242,8 +254,10 @@ public class HostPresentationCheck {
             page.equals("result-details") ? "quallens.evidence-panel" :
             page.startsWith("result") ? "quallens.reader" :
             page.equals("docs") ? "quallens.docs-scroll" : page.equals("history") ? "quallens.history-search" : "quallens." + page;
-        var content = named(root, name);
+        var target = presentationTarget(root, page);
+        var content = target == null ? null : named(target, name);
         if (content == null || !content.isShowing() || content.getWidth() <= 0 || !inSelectedCard(content)) return false;
+        if (page.equals("knowledge")) return true;
         var controller = controller(root);
         var pagesField = controller.getClass().getDeclaredField("runtimePages"); pagesField.setAccessible(true);
         var pages = pagesField.get(controller);
@@ -462,14 +476,21 @@ public class HostPresentationCheck {
                             "tools-0", "tools-1", "tools-2",
                             "knowledge", "evolution", "docs", "result", "result-details", "history"}) {
                         ui(() -> { open(root, page); return null; });
-                        settled(() -> pageReady(root, page) && actionsSized(root), page + "/" + name);
+                        var target = new Container[1];
+                        settled(() -> {
+                            var current = presentationTarget(root, page);
+                            if (current == null) return false;
+                            target[0] = current;
+                            return pageReady(root, page) && actionsSized(current);
+                        }, page + "/" + name);
                         ui(() -> {
-                            check(Math.abs(root.getWidth() - width) <= 2, "page changed host width");
-                            buttons(root);
-                            wrappedText(root);
+                            if (!page.equals("knowledge"))
+                                check(Math.abs(root.getWidth() - width) <= 2, "page changed host width");
+                            buttons(target[0]);
+                            wrappedText(target[0]);
                             if (page.startsWith("settings-")) selectedTab(root);
-                            englishChrome(root);
-                            screenshot(root, output.resolve(name + "-" + page + ".png"));
+                            englishChrome(target[0]);
+                            screenshot(target[0], output.resolve(name + "-" + page + ".png"));
                             passed.add(name + "/" + page); return null;
                         });
                     }

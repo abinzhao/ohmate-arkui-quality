@@ -5,12 +5,12 @@ import { boundedString } from '../context/bounds.js';
 
 const SKIP = new Set(['node_modules', 'oh_modules', 'build', '.git', '.idea', '.hvigor', '.quallens', '.preview']);
 export function sourcePath(relative: unknown): string {
-  const value = boundedString(relative, 'path', 1024);
+  const value = boundedString(relative, 'path', 1024), base = value.slice(value.lastIndexOf('/') + 1);
   if (path.isAbsolute(value) || value.includes('\\') ||
     value.split('/').some(part => !part || part === '.' || part === '..' || SKIP.has(part)) ||
     !/\.(ets|ts|json5|json|md)$/.test(value) ||
-    /(?:^|[/_.-])(?:credentials?|secrets?|tokens?|passwords?|signing|keystore|auth|\.env)(?:[/_.-]|$)/i.test(value) ||
-    /(?:^|\/)(?:local\.properties|build-profile\.json5|oh-package-lock\.json5)$/.test(value))
+    /^(?:\.env|credentials?|secrets?|tokens?|passwords?|signing|keystore|auth)(?:[._-]|$)/i.test(base) ||
+    /^(?:local\.properties|build-profile\.json5|oh-package-lock\.json5)$/.test(base))
     throw Error('PATH_DENIED: 仅支持非敏感工程源码；构建配置请用project.context');
   return value;
 }

@@ -32,7 +32,8 @@ test('component docs match a deep explicit root with standard relative path nota
   assert.ok(Object.values(run.data.site).some(page => page.includes('deepPathFixture')));
 });
 
-test('Markdown keeps the same source version and return contract as the machine manifest', async () => {
+test('Markdown keeps the same source version and return contract as the machine manifest',
+  { skip: projectAt >= 0 ? '内置 VersionedContract 夹具仅适用于唯一验证工程；外部工程只跑提取与实编' : false }, async () => {
   const file = 'entry/src/main/ets/utils/VersionedContract.ets';
   const text = '/** Returns the label.\n * @since 20\n */\nexport function label(count: number = 1): string { return String(count); }';
   const run = await executeTask('docs', { projectRoot: project, locale: 'zh-CN',

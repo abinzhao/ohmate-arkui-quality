@@ -18,6 +18,8 @@ import java.nio.file.Path
 import java.util.Optional
 import javax.swing.SwingUtilities
 
+private val MANAGED_EXAMPLE = Regex("^QualLens_.*\\.ets$")
+
 data class ComponentPreviewPlan(val relative: String, val text: String) {
     companion object {
         fun from(report: JsonObject, id: String): ComponentPreviewPlan {
@@ -128,8 +130,11 @@ object ComponentPreviewFiles {
                         "示例文件有未保存修改，请先保存或关闭：${prepared.plan.relative}"
                     }
                 }
-                require(prepared.existingMatches) {
-                    "示例路径已有不同内容，已保留原文件：${prepared.plan.relative}。请移开该文件后重试，或复制当前示例。"
+                if (!prepared.existingMatches) {
+                    require(MANAGED_EXAMPLE.matches(prepared.plan.relative.substringAfterLast('/'))) {
+                        "示例路径已有不同内容，已保留原文件：${prepared.plan.relative}。请移开该文件后重试，或复制当前示例。"
+                    }
+                    file.setBinaryContent(prepared.plan.text.toByteArray())
                 }
                 result = file
                 return@run

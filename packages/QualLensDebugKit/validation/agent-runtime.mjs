@@ -243,6 +243,19 @@ test('Document snapshot wins over disk and caller mutation does not change accep
   await assert.rejects(run([final()], { snapshots: [{ file: 'oh-package.json5', text, contentHash: 'wrong' }] }), /SNAPSHOT_IDENTITY/);
 });
 
+test('UI source directories named password are not mistaken for credential files', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-source-path-'));
+  try {
+    await fs.mkdir(path.join(root, 'components/password'), { recursive: true });
+    await fs.writeFile(path.join(root, 'components/password/index.ets'), '@ComponentV2 struct PasswordPage {}');
+    await fs.writeFile(path.join(root, 'credentials.json'), '{}');
+    const reader = new runtime.SourceReader(await fs.realpath(root), []);
+    const snapshot = await reader.read('components/password/index.ets');
+    assert.equal(snapshot.file, 'components/password/index.ets');
+    await assert.rejects(reader.read('credentials.json'), /PATH_DENIED/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
 test('source changes and symlinks are rejected without creating another HarmonyOS project', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-source-boundary-'));
   try {

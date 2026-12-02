@@ -1108,7 +1108,7 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
   const locale = docsLocale(input.locale);
   const startedAt = new Date().toISOString();
   const allFiles = [...new Map(input.files.map(s => [s.file, s])).values()];
-  const roots = (input.roots ?? ['components', 'utils']).map(root => ({
+  const roots = (input.roots ?? ['components', 'component', 'utils']).map(root => ({
     path: projectPath(root.trim()),
     directoryName: !/[\\/]/.test(root.trim()),
   }));
@@ -1127,7 +1127,7 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
   }
   // 依赖锁只推进独立依赖世代：文档输入身份排除锁文件，避免锁刷新使文档/报告失效。
   const configurationFiles = project.fingerprint.filter(([file]) => !file.endsWith('oh-package-lock.json5'));
-  const inputHash = stableHash({ files, roots: input.roots ?? ['components', 'utils'], targetApi,
+  const inputHash = stableHash({ files, roots: input.roots ?? ['components', 'component', 'utils'], targetApi,
     configurationHash: input.configurationHash, configurationFiles, locale });
   const run: QualityRun = { schemaVersion: SCHEMA_VERSION, runId: randomUUID(), taskType: 'docs', producer: `core@${CORE_VERSION}`,
     projectId: contentHash(path.resolve(input.projectRoot)), scope: files.map(s => s.file), inputHash,
