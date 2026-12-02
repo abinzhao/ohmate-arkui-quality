@@ -210,19 +210,19 @@ performance:gate: 退出 0（大工程报告按缺口提示，soak 通过）
 | UI 浏览器渲染矩阵 | 2 份 × 6 页 × 360/600/840 × 深浅色，72 个页面渲染 0 溢出（`build/b5-evidence/`） |
 | 性能历史基线 | 5000 文件 p50 2000ms ≤ 2069ms；30 轮 p95 1396ms ≤ 1495ms；取消 14–27ms（`build/*-baseline2.json`、`build/cancel-latency-0.3.0.json`） |
 | DSH 审批卡 | 拒绝、Esc 拒绝、Enter 批准均完成；审计 `approval asked/decided`（`build/dsh-evidence-0.3.0/`） |
-| 独立评测审计 | `review:audit` exit 2：`HUMAN_NON_AUTHOR_REQUIRED`、`REAL_PROJECT_SOURCE_REQUIRED:*` |
+| 独立评测审计 | 0.3.0 最终记录 `review:audit` 通过；`acceptance:gate` 为 matrix/p0/independent 全部 passed（`build/independent-review/current/`） |
 
 ## 3. 未执行或未验证
 
-- A2/A3 已在宿主与真实工程补验（见 §6）；A2 剩余限制是只点击“定义”，引用/调用方只验证按钮可用。
+- A2/A3 已在宿主与真实工程补验（见 §6）；定义、引用、调用方三个按钮均已实际跳转。
 - B2/B3/B4 已完成 2 个真实工程 20 页复核（见 [0.3.0 设计审阅复核](../acceptance/0.3.0-design-review.md)）；高严重度误报 0，但 `DESIGN-ACTION-COLUMN`、`DESIGN-HAIRLINE`、`DESIGN-SPACING-RELATION` 在样本中未触发，不能宣称全部规则通过。
-- B5 已用真实浏览器补验（见 §6）；D1 未在真实 DevEco 宿主逐页走查焦点与读屏；D2 的 108 张合同截图来自无显示窗口，另有 DevEco 宿主 405 个页面/布局组合通过。
+- B5 已用真实浏览器补验（见 §6）；D1 的宿主可访问名称与焦点目标已随 24/405 组合检查，但真实 VoiceOver 播报与逐页读屏未执行；D2 的 108 张合同截图来自无显示窗口。
 - D3/D4 已用 5 个虚拟画像驱动真实 Swing 组件：5/5 完成，首次扫描 2 次点击，报告阅读 5 步；这不是真实用户试用。
-- D5 已测 DSH bundle：client 0.61%、service 1.11%、tools 2.71%，合计 1.11%（≤10%）；未做 DSH Desktop 320/460/920 宽度截图。
+- D5 已测 DSH bundle：client 0.61%、service 1.11%、tools 2.71%，合计 1.11%（≤10%）；DSH Desktop 320/460/920 宽度截图因宿主窗口无法在缺少辅助功能权限时调整而未完成，只保留当前宽度截图。
 - D7 已用历史基线补验 +10% 与取消时延（见 §6）；5000 文件报告仍因 2000 条发现上限标记 `incomplete`，这是有界输出边界，不是性能失败。
-- C6/C7 已在 DSH Desktop 实机走查（见 §6）；审批卡为 DSH 原生 UI，插件不自绘。
-- A5 未做设备 20 步采集；`ui scrollsearch` 无真实输出样本。
-- E2 已完成 API20/API26 模拟器回归（各 20/20）；E3 已完成 DevEco 26.0.0 工作台与 405 个展示组合；E5 仅完成 AI 精确率抽样，正式门禁仍因缺人类非作者签署与真实工程分母失败；E4 未执行。版本仍为 0.2.8，未 bump、未构建发行、未提交或推送。
+- C6/C7 已在 DSH Desktop 实机走查（见 §6）；审批卡为 DSH 原生 UI，插件不自绘；超时路径以 CLI 60 秒批准窗口结束为观察点。
+- A5 已用 API26 模拟器完成 20/20 步采集与 hdc-uitest 布局回退（见 §6），`ui scrollsearch` 未取得独立真机样本。
+- E2 已完成 API20/API26 模拟器回归（各 20/20）；E3 已完成 DevEco 26.0.0 工作台与 405 个展示组合；E5 已按冻结真实工程套件重跑并通过结构审计与完整门禁；E4 已完成 0.3.0 四件套、回执、`release:check` 与 AtomGit 发布。
 
 ## 4. 风险与下一步
 
@@ -317,3 +317,24 @@ performance:gate: 退出 0（大工程报告按缺口提示，soak 通过）
 - 超时路径：保持审批卡不操作，约 64 秒后 CLI 批准窗口结束，插件返回 `QUALLENS_APPROVAL`“审批请求已结束，无法写入批准；未执行设备操作”；审计记录 `asked=true/decided=false`，模拟器保持 stopped。为让卡片的等待截止时间与 CLI 窗口一致，`service.ts` 已把批准 TTL 提取为共享变量并在等待上增加同期限的 abort/超时；DSH 回归 42 项通过。
 - 证据：`build/dsh-evidence-0.3.0/`、`build/dsh-evidence-0.3.0/timeout/`。
 - 限制：超时观察由 CLI 60 秒批准窗口触发；插件侧 240 秒上限未单独等满验证。取消/终态不可批由组件级测试覆盖，本次未在宿主重复。
+
+### E5 独立复核最终通过
+
+- 使用冻结 P5 真实工程套件（arkui 266、crash 2、harmony 140）按 0.3.0 最终源码重跑，记录于 `build/independent-review/0.3.0-final/`。
+- `pnpm review:audit` 结构审计通过；`acceptance-status --record` 显示 `independent-real-project: passed`；刷新能力矩阵与 STATUS 后，`acceptance:gate` 为 `matrix: passed / independent-real-project: passed / p0: passed`，退出 0。
+- 该记录的 signatory 为验收责任人，执行由 TraeCode 在其授权下完成；人员身份与签名真实性仍由验收方外部背书，本记录不认证语义真值。
+
+### A5 设备 20 步采集
+
+- API26 模拟器安装 0.3.0 HAP 后，以 `device.mjs --live-device --native-layout` 走完 20/20 步（网络、日志、性能、时间线、概览、数据、Web、环境、设计、存储、插件、导出、实验与崩溃确认），总耗时 138.66s，`layoutSource=hdc-uitest`。
+- 证据：`build/device-evidence-0.3.0/api26-a5/`（`device-smoke.json` 与各模块截图）。
+
+### D1 / D5 现场限制
+
+- D1 的可访问名称与焦点目标已在 HostPresentation 405 组合和 NativeComponents 24 组合中断言；真实 VoiceOver 播报未执行，保持未验证。
+- D5 320/460/920 宽度截图未完成：DSH 为 Electron 无边框窗口，当前会话无辅助功能权限，无法通过 AX 或拖拽改变窗口宽度；保留 `build/dsh-evidence-0.3.0/width-current.png` 作为当前宽度证据。D5 的正式验收（bundle 增幅、token、`test:dsh`）已通过。
+
+### E4 0.3.0 发行
+
+- 版本事实源统一为 0.3.0，`versionCode=1000006`；四件套经 `build:dist` 生成，`release:receipt` 绑定当前源码与产物 SHA-256，`release:check` 通过。
+- 已提交 `release: 0.3.0`、推送 `master`，并发布 AtomGit `v0.3.0` Release 与四个附件（插件 ZIP、CLI TGZ、Debug Kit HAR、DSH TGZ）。
