@@ -16,6 +16,7 @@ import { analyzeMigration } from './migration.js';
 import { analyzeArchitecture } from './architecture.js';
 import { analyzeWebSecurity } from './web-security.js';
 import { analyzeSize } from './size.js';
+import { analyzeNapi } from './napi.js';
 import { readQualityProject } from '../quality-project.js';
 import { QualityReader, qualityLimits, relativePath } from '../quality-inputs.js';
 import { AnalysisInputs } from '../deep/input.js';
@@ -43,6 +44,7 @@ export async function analyzeGovernance(input: GovernanceAnalysisInput) {
     case 'migration': analyzeMigration(analysis); break;
     case 'architecture': analyzeArchitecture(analysis); break;
     case 'web-security': analyzeWebSecurity(analysis); break;
+    case 'napi': analyzeNapi(analysis); break;
   }
   return analysis.finish();
 }
@@ -55,7 +57,7 @@ export async function govern(input: GovernInput): Promise<QualityRun> {
   const { reader, modules } = await readQualityProject(root, limits, [], input.signal);
   for (const module of modules) {
     await reader.walk(`${module}/src`, 'sources');
-    if (input.operation === 'lifecycle') await reader.walk(`${module}/src`, 'native');
+    if (input.operation === 'lifecycle' || input.operation === 'napi') await reader.walk(`${module}/src`, 'native');
     if (input.operation === 'app-config') await reader.walk(`${module}/src/main/resources`, 'resources', true);
     if (input.operation === 'release-config') {
       await reader.read(`${module}/build-profile.json5`);

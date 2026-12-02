@@ -807,6 +807,15 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
           `${name} 用三元颜色表达状态，未发现文本、图标或无障碍状态线索`,
           '补充非颜色线索与 accessibilityChecked/Selected/Description，避免仅靠颜色区分。', 0.45);
       }
+      const a11yText = attrs.get('accessibilityText')?.arguments?.[0];
+      const visibleArg = node.arguments?.[0];
+      const visibleText = (visibleArg ? astText(visibleArg, ast).trim() : '').replace(/^(['"`])([\s\S]*)\1$/, '$2');
+      if (['Button', 'Text', 'Span', 'Hyperlink'].includes(name) && a11yText && visibleText &&
+        astText(a11yText, ast).trim().replace(/^(['"`])([\s\S]*)\1$/, '$2') === visibleText) {
+        applicable('DESIGN-A11Y-REDUNDANT-NAME', snapshot.file);
+        add('DESIGN-A11Y-REDUNDANT-NAME', snapshot, a11yText.getStart(ast), a11yText.getEnd(),
+          `${name} 重复设置与可见文本相同的 accessibilityText`, '删除重复名称，保留可见文本；仅补充操作结果或状态说明。', 0.6);
+      }
       if (!SOURCE_COMPONENTS.has(name)) return;
       const interactive = attrs.has('onClick') || ['Checkbox', 'Toggle', 'Radio', 'TextInput', 'TextArea', 'Search'].includes(name);
       if (!interactive && name !== 'Image') return;

@@ -487,6 +487,14 @@ test('multi-screen evidence lets failures win and never invents passes', () => {
   assert.equal(merged.length, 2, '没有出现的检查项不会被补成通过');
 });
 
+test('design review flags redundant accessibilityText on a standard text button', async () => {
+  const root = await minimal(`@Entry\n@ComponentV2\nstruct Index {\n  build() {\n    Column() {\n      Button('提交').accessibilityText('提交')\n    }\n  }\n}\n`);
+  try {
+    const run = await core.executeTask('design-review', { projectRoot: root, devices: ['phone'] });
+    assert.ok(run.findings.some(finding => finding.ruleId === 'DESIGN-A11Y-REDUNDANT-NAME'));
+    assert.ok((run.data.audit?.rules ?? []).includes('DESIGN-A11Y-REDUNDANT-NAME'));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
 test('fold-state evidence records the state and keeps a failure across states', () => {
   const base = { type: 'root', bounds: [0, 0, 1080, 2340], children: [
     { type: 'button', text: '确定', clickable: 'true', bounds: [40, 2000, 200, 2090] }

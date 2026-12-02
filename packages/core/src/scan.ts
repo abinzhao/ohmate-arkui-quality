@@ -239,7 +239,7 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
     const membershipBefore = new Map(quality.data.qualityDimensions.map(dimension => [dimension.id, dimension.findingIds.length]));
     if (file.parseDiagnostics.length) {
       run.status = 'incomplete';
-      for (const id of ['arkts-contract', 'nesting', 'state-granularity', 'common-attributes', 'page-performance', 'component-spec', 'concurrency', 'api-deprecation'] as const)
+      for (const id of ['arkts-contract', 'nesting', 'state-granularity', 'common-attributes', 'page-performance', 'leak-lifecycle', 'component-spec', 'concurrency', 'api-deprecation'] as const)
         quality.missing(id, `${snapshot.file}: 语法无效，未完成 AST 分析`, `${snapshot.file}: Invalid syntax prevented AST analysis`);
       for (const diagnostic of file.parseDiagnostics) run.errors.push(`${snapshot.file}:${diagnostic.start}: ${typeof diagnostic.messageText === 'string' ? diagnostic.messageText : JSON.stringify(diagnostic.messageText)}`);
     } else {

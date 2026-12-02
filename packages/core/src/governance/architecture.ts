@@ -28,6 +28,11 @@ function resolve(from: string, specifier: string, files: Set<string>): string | 
 /** Read-only layering review: imports, render-time IO, AppStorage use and import cycles. */
 export function analyzeArchitecture(a: GovernanceAnalysis) {
   const files = new Set(a.sources.map(item => item.snapshot.file));
+  const kind = a.parser!.SyntaxKind;
+  const astByFile = new Map(a.sources.map(item => [item.snapshot.file, item.ast]));
+  const declarationKinds = new Set([kind.ImportDeclaration, kind.ClassDeclaration, kind.FunctionDeclaration,
+    kind.InterfaceDeclaration, kind.EnumDeclaration, kind.TypeAliasDeclaration, kind.StructDeclaration,
+    kind.ModuleDeclaration].filter((value): value is number => typeof value === 'number'));
   const inventory = new Map<Layer, string[]>();
   const graph = new Map<string, string[]>(), importsAt = new Map<string, Map<string, AstNode>>();
   const cross: (string | number)[][] = [], cycles: string[][] = [];
@@ -103,6 +108,31 @@ export function analyzeArchitecture(a: GovernanceAnalysis) {
       !cross.some(row => row[0] === file && row[2] === target))
       cross.push([file, targetLayer, target]);
   }
+  // Lazy-import review without a device redundant-file report: only declaration-only
+  // local modules are candidates; top-level calls/assignments are explicit side effects.
+  const lazyCandidates: (string | number)[][] = [], staticSideEffects: (string | number)[][] = [];
+  for (const [file, targets] of graph) {
+    if (!['view', 'component'].includes(layerOf(file))) continue;
+    for (const target of targets) {
+      if (['view', 'component'].includes(layerOf(target))) continue;
+      const targetAst = astByFile.get(target);
+      const node = importsAt.get(file)?.get(target), snapshot = a.files.find(item => item.file === file);
+      if (!targetAst || !node || !snapshot) continue;
+      const executable = (targetAst.statements ?? []).filter((statement: AstNode) => !declarationKinds.has(statement.kind));
+      const sideEffect = executable.some((statement: AstNode) => statement.kind === kind.ExpressionStatement ||
+        statement.kind === kind.VariableStatement && (statement.declarationList?.declarations ?? []).some((item: AstNode) =>
+          [kind.CallExpression, kind.NewExpression, kind.AwaitExpression].includes(item.initializer?.kind)));
+      if (!executable.length && lazyCandidates.length < 20) {
+        lazyCandidates.push([file, target]);
+        a.add(snapshot, 'ARCH-LAZY-IMPORT-CANDIDATE', `${target} 只有声明，未见顶层执行；可评估 import lazy`,
+          '确认无循环依赖且 SDK 支持 import lazy 后再改为延迟加载；未按真实加载耗时排序，需用启动 Trace 复验。', node, 0.55);
+      } else if (sideEffect && staticSideEffects.length < 20) {
+        staticSideEffects.push([file, target]);
+        a.add(snapshot, 'ARCH-STATIC-IMPORT-SIDE-EFFECT', `${target} 存在顶层执行语句，静态导入会提前运行`,
+          '把顶层业务动作迁到显式 init()，或确认延迟加载时机；不要用 import lazy 隐藏必须发生的初始化。', node, 0.65);
+      }
+    }
+  }
   const visit = (file: string, stack: string[], seen: Set<string>) => {
     if (cycles.length >= 50) return;
     if (stack.includes(file)) {
@@ -123,6 +153,21 @@ export function analyzeArchitecture(a: GovernanceAnalysis) {
     a.add(snapshot, 'ARCH-CIRCULAR-IMPORT', `检测到导入环：${cycle.join(' → ')}`,
       '拆分公共契约或把共享逻辑下沉到 common；导入环会让初始化顺序和可测试性变差。', node, 0.85);
   }
+  const moduleOf = (file: string) => file.includes('/src/') ? file.slice(0, file.indexOf('/src/')) : file.split('/')[0] ?? file;
+  const moduleGraph = new Map<string, Set<string>>();
+  for (const [file, targets] of graph) for (const target of targets) {
+    const from = moduleOf(file), to = moduleOf(target);
+    if (from === to) continue;
+    moduleGraph.set(from, (moduleGraph.get(from) ?? new Set()).add(to));
+  }
+  const fanOut = new Map<string, number>(), fanIn = new Map<string, number>();
+  for (const [from, targets] of moduleGraph) {
+    fanOut.set(from, targets.size);
+    for (const target of targets) fanIn.set(target, (fanIn.get(target) ?? 0) + 1);
+  }
+  const moduleRows = [...new Set([...moduleGraph.keys(), ...fanIn.keys()])].sort().map(name =>
+    [name, fanIn.get(name) ?? 0, fanOut.get(name) ?? 0, [...(moduleGraph.get(name) ?? [])].sort().join(', ')]);
+  if (moduleRows.length) a.section('模块依赖', ['模块', '扇入', '扇出', '依赖模块'], moduleRows.slice(0, 100));
   let spread = 0;
   for (const [key, entry] of storage) {
     if (spread >= 20) break;
@@ -146,10 +191,17 @@ export function analyzeArchitecture(a: GovernanceAnalysis) {
   a.section('分层清单', ['层级', '文件数', '示例'], rows);
   a.section('跨层导入', ['源码', '目标层级', '导入'], cross.slice(0, 200));
   if (cycles.length) a.section('导入环', ['路径'], cycles.map(cycle => [cycle.join(' → ')]));
+  if (lazyCandidates.length) a.section('lazy import 候选', ['源码', '目标模块'], lazyCandidates);
+  if (staticSideEffects.length) a.section('静态导入副作用', ['源码', '目标模块'], staticSideEffects);
   a.result.details.architecture = { layers: Object.fromEntries([...inventory].map(([layer, list]) => [layer, list.length])),
-    crossLayer: cross.length, cycles: cycles.length };
+    crossLayer: cross.length, cycles: cycles.length, lazyCandidates: lazyCandidates.length,
+    staticImportSideEffects: staticSideEffects.length,
+    modules: { nodes: moduleRows.length, edges: [...moduleGraph.values()].reduce((sum, set) => sum + set.size, 0),
+      fanIn: Object.fromEntries(fanIn), fanOut: Object.fromEntries(fanOut) } };
   a.result.details.scopeFiles = [...new Set([...a.result.findings.map(f => f.file), ...cross.map(row => String(row[0])),
     ...cycles.flat()])];
   a.result.notes.push(`依据：${mvvmSource}、${patternSource}；分层按路径推断，不能替代模块职责评审。`);
   a.result.notes.push('导入环只分析相对路径源码导入；HAR/HSP 包导入、动态导入和构建期别名保留为缺口。');
+  a.result.notes.push('lazy import 候选只按“目标模块无顶层执行”筛选，未读取设备 redundant file 报告，也不证明启动收益。');
+  a.result.notes.push('模块依赖按源码路径前缀聚合，不读取 HAR/HSP 包清单；扇入/扇出用于评审排序，不是架构合格线。');
 }

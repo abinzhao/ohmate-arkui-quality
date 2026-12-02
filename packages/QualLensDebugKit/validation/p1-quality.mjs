@@ -6,6 +6,7 @@ import path from 'node:path';
 import * as core from '../../core/src/index.ts';
 import { contentHash } from '../../contracts/src/index.ts';
 import { trendCommand } from '../../cli/src/trend.ts';
+import { parseCodeScannerSarif, ProcessRunner, runCodeScanner } from '../../toolchain/src/index.ts';
 const snapshot = (file, text) => ({ file, text, revision: 'p1-regression', contentHash: contentHash(text) });
 const base = 'entry/src/main/ets/';
 const web = text => core.analyzeGovernance({ operation: 'web-security', files: [snapshot(base + 'Page.ets', text)] });
@@ -243,4 +244,310 @@ test('scan phase durations are real nonnegative measurements and account for the
   for (const key of ['inputAndParserMs','parseMs','sdkMs','deprecationsMs','projectAndIdentityMs','analysisMs','otherMs']) assert.ok(Number.isFinite(timings[key]) && timings[key] >= 0);
   const sum = Object.entries(timings).filter(([key]) => key !== 'totalMs').reduce((n,[,value])=>n+value,0);
   assert.ok(Math.abs(sum - timings.totalMs) < 1);
+});
+test('fault triage routes JS, Native, Freeze and sample stacks by structure', () => {
+  const js = core.triageCrash('Reason: TypeError\nError name: TypeError\nError message: Cannot read property title of undefined\n' +
+    'Stacktrace:\n at a (entry/src/main/ets/Page.ets:1:2)');
+  assert.equal(js.type, 'js-crash'); assert.equal(js.route, 'js'); assert.ok(js.confidence >= 0.8);
+  assert.equal(js.completeness.matched, 3);
+  const native = core.triageCrash('Reason: Signal:SIGSEGV(SEGV_MAPERR)@0x0\nFault thread info:\nTid: 123, Name: main\n#00 pc 0001 libfoo.so');
+  assert.equal(native.type, 'native-crash'); assert.equal(native.route, 'native');
+  assert.equal(native.memoryCorruptionSuspect, false);
+  const gwp = core.triageCrash('Reason: GWP-ASAN\n*** GWP-ASan detected a memory error ***\nUse After Free at 0x1\nFault thread info:\n#00 pc 0001');
+  assert.equal(gwp.type, 'native-crash'); assert.equal(gwp.memoryCorruptionSuspect, true);
+  const freeze = core.triageCrash('Reason: THREAD_BLOCK_6S\nPid: 100\nTid: 100\nFault time: 2026-01-01 00:00:00\n' +
+    'Tid: 100, Name: main\n#00 pc 1');
+  assert.equal(freeze.type, 'app-freeze'); assert.equal(freeze.route, 'freeze');
+  const sample = core.triageCrash('Tid: 100, Name: main\n#00 pc 1\n#01 pc 2');
+  assert.equal(sample.type, 'sample-stack'); assert.equal(sample.route, 'none');
+  assert.ok(sample.completeness.missing.length > 0);
+});
+test('fault triage refuses out-of-scope and symptom-only inputs', () => {
+  assert.equal(core.triageCrash('BUILD FAILED\nerror TS2322: type error').type, 'out-of-scope');
+  assert.equal(core.triageCrash('app 闪退了，怎么办').type, 'symptom');
+  assert.equal(core.triageCrash('FATAL EXCEPTION: main\njava.lang.NullPointerException').type, 'out-of-scope');
+});
+test('architecture review separates declaration-only lazy-import candidates from top-level side effects', async () => {
+  const result = await core.analyzeGovernance({ operation: 'architecture', files: [
+    snapshot('pages/Index.ets', `import { User } from '../feature/src/main/ets/model/User'
+import { booted } from '../feature/src/main/ets/common/Boot'
+@Entry @ComponentV2 struct Index { build() { Text(new User().name + (booted ? '1' : '0')) } }`),
+    snapshot('feature/src/main/ets/model/User.ets', `export class User { name: string = '' }`),
+    snapshot('feature/src/main/ets/common/Boot.ets', `AppStorage.setOrCreate('booted', true)\nexport const booted = true`)
+  ] });
+  const ids = result.findings.map(finding => finding.ruleId);
+  assert.ok(ids.includes('ARCH-LAZY-IMPORT-CANDIDATE'), ids.join(','));
+  assert.ok(ids.includes('ARCH-STATIC-IMPORT-SIDE-EFFECT'), ids.join(','));
+  assert.ok(result.sections.some(section => section.title === 'lazy import 候选'));
+  assert.ok(result.sections.some(section => section.title === '模块依赖'));
+  assert.ok(result.details.architecture.modules.nodes >= 2);
+  assert.match(result.notes.join(' '), /redundant file/);
+});
+test('NAPI governance flags load-time side effects and unpaired references as leads', async () => {
+  const cpp = `static Db* g_db = new Db();
+__attribute__((constructor)) void Boot() {}
+napi_module_register(&demoModule);
+static napi_value Init(napi_env env, napi_value exports) {
+  open("/data/demo", 0);
+  return exports;
+}
+void Hold(napi_env env, napi_value value) {
+  napi_ref ref;
+  napi_create_reference(env, value, 1, &ref);
+}
+`;
+  const result = await core.analyzeGovernance({ operation: 'napi',
+    files: [snapshot('entry/src/main/cpp/napi_init.cpp', cpp)] });
+  const ids = result.findings.map(finding => finding.ruleId);
+  assert.ok(ids.includes('NAPI-CONSTRUCTOR-SIDE-EFFECT'), ids.join(','));
+  assert.ok(ids.includes('NAPI-MODULE-REGISTER'), ids.join(','));
+  assert.ok(ids.includes('NAPI-REGISTER-BUSINESS-WORK'), ids.join(','));
+  assert.ok(ids.includes('NAPI-GLOBAL-INIT'), ids.join(','));
+  assert.ok(ids.includes('NAPI-REFERENCE-UNPAIRED'), ids.join(','));
+  assert.match(result.notes.join(' '), /文本级扫描/);
+});
+test('freeze analysis extracts EventHandler history and pending tasks with their durations', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-freeze-tasks-'));
+  try {
+    const log = `Reason: THREAD_BLOCK_6S
+Pid: 100
+Tid: 100
+Fault time: 2026-01-01 00:00:00
+EventHandler dump begin curTime: 2026-01-01 00:00:01 tid:100
+Current Running: start at 2026-01-01 00:00:00
+History event queue information:
+No. 0 : event name = onTouch, event time = 2026-01-01 00:00:00, duration = 1500 ms, priority = LOW
+No. 1 : event name = onDraw, duration = 300 ms, priority = HIGH
+Pending event queue information:
+No. 2 : event name = onKey, duration = 0 ms
+Total event size: 3
+Tid: 100, Name: main
+#00 pc 0001 libfoo.so
+`;
+    await fs.writeFile(path.join(root, 'freeze.log'), log);
+    const run = await core.deep({ projectRoot: root, operation: 'freeze', input: 'freeze.log' });
+    const tasks = run.data.details.tasks;
+    assert.equal(tasks.length, 3);
+    assert.deepEqual(tasks.map(item => item.name), ['onTouch', 'onDraw', 'onKey']);
+    assert.deepEqual(tasks.map(item => item.durationMs), [1500, 300, 0]);
+    assert.deepEqual(tasks.map(item => item.state), ['history', 'history', 'pending']);
+    assert.ok(tasks.every(item => item.associated));
+    assert.match(run.data.markdown, /EventHandler 任务/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+test('native memory analysis aggregates PSS categories and compares same-name mappings', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-native-mem-'));
+  try {
+    const smaps = `10000000-10001000 rw-p 00000000 00:00 0 [anon:arkts heap]
+Size:                1024 kB
+Rss:                  512 kB
+Pss:                  500 kB
+20000000-20002000 rw-p 00000000 00:00 0 /dev/dma_heap/system
+Size:                2048 kB
+Rss:                2048 kB
+Pss:                2048 kB
+30000000-30004000 r-xp 00000000 fd:00 123 /system/lib64/libfoo.so
+Size:                4096 kB
+Rss:                4096 kB
+Pss:                1024 kB
+`;
+    const baseline = smaps.replace('Pss:                  500 kB', 'Pss:                  300 kB')
+      .replace('Pss:                2048 kB', 'Pss:                1024 kB');
+    await fs.writeFile(path.join(root, 'new.smaps'), smaps);
+    await fs.writeFile(path.join(root, 'old.smaps'), baseline);
+    const run = await core.deep({ projectRoot: root, operation: 'native-mem', input: 'new.smaps', baseline: 'old.smaps' });
+    assert.equal(run.status, 'completed');
+    assert.equal(run.data.details.format, 'smaps');
+    assert.equal(run.data.details.totalPssBytes, 3572 * 1024);
+    assert.deepEqual(run.data.details.categories.map(item => item.category), ['DMA', 'SO', 'ArkTS Heap']);
+    assert.equal(run.data.details.comparison.growth[0].name, '/dev/dma_heap/system');
+    assert.equal(run.data.details.comparison.growth[0].deltaBytes, 1024 * 1024);
+    const compare = await core.deep({ projectRoot: root, operation: 'memory-compare', input: 'new.smaps', baseline: 'old.smaps' });
+    assert.equal(compare.data.details.comparison.deltaBytes, 1224 * 1024);
+    assert.match(compare.data.markdown, /总量对比/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+  const sample = core.analyzeNativeMem('Pss: 12345 KB');
+  assert.equal(sample.format, 'sample');
+  assert.equal(sample.totalPssBytes, 12345 * 1024);
+  assert.equal(sample.status, 'incomplete');
+  assert.ok(sample.missing.some(item => /未按 SO/.test(item)));
+});
+test('CodeScanner standalone CLI branch is discovered from PATH and parsed', {
+  skip: process.platform === 'win32'
+}, async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-standalone-scan-'));
+  const previous = process.env.PATH;
+  try {
+    const bin = path.join(root, 'bin');
+    await fs.mkdir(bin, { recursive: true });
+    const script = path.join(bin, 'codescanner');
+    await fs.writeFile(script, `#!/bin/sh
+out=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = "-o" ]; then out="$2"; shift 2; else shift; fi
+done
+mkdir -p "$out"
+cat > "$out/merged.sarif" <<'JSON'
+{"version":"2.1.0","runs":[{"results":[{"ruleId":"WindowListenerNotOff","level":"error","message":{"text":"listener"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"entry/src/main/ets/Page.ets"},"region":{"startLine":4,"startColumn":2}}}]}]}]}
+JSON
+`);
+    await fs.chmod(script, 0o755);
+    process.env.PATH = `${bin}:${previous ?? ''}`;
+    const result = await runCodeScanner(new ProcessRunner(), { schemaVersion: 1, identity: 'standalone-test', tools: {},
+      home: null, kind: 'none', sdk: process.env.DEVECO_HOME ? path.join(process.env.DEVECO_HOME, 'sdk') : '/sdk',
+      metadata: [], missing: [] }, root, AbortSignal.timeout(30000), 'arkts');
+    assert.equal(result.discovery.source, 'standalone');
+    assert.equal(result.diagnostics.length, 1);
+    assert.equal(result.diagnostics[0].file, 'entry/src/main/ets/Page.ets');
+    assert.equal(result.diagnostics[0].rule, 'DEVECO-CODESCANNER-WindowListenerNotOff');
+  } finally {
+    process.env.PATH = previous;
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+test('CodeScanner C++ branch returns locatable SARIF when compile_commands exists', {
+  skip: !process.env.DEVECO_HOME
+}, async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-cpp-scan-'));
+  try {
+    await fs.mkdir(path.join(root, 'src'), { recursive: true });
+    await fs.writeFile(path.join(root, 'src/main.cpp'), '#include <cstdlib>\nvoid Leak() { void* p = malloc(128); (void)p; }\n');
+    await fs.writeFile(path.join(root, 'compile_commands.json'), JSON.stringify([
+      { directory: root, command: 'clang++ -c src/main.cpp', file: 'src/main.cpp' }
+    ]));
+    const home = process.env.DEVECO_HOME;
+    const snapshot = { schemaVersion: 1, identity: 'codescanner-cpp-test', tools: {
+      node: { path: process.execPath, realPath: process.execPath, hash: 'node', version: 'v22', source: 'runtime', files: [], versionSource: 'command' }
+    }, home, kind: 'studio', sdk: path.join(home, 'sdk'), metadata: [], missing: [] };
+    const result = await runCodeScanner(new ProcessRunner(), snapshot, root, AbortSignal.timeout(120000), 'cpp');
+    assert.equal(result.discovery.source, 'deveco-plugin');
+    assert.ok(result.diagnostics.length >= 1, JSON.stringify({ missing: result.missing, sarif: result.sarif,
+      discovery: result.discovery, status: result.result.status, stderr: result.result.stderr.slice(0, 300) }));
+    assert.ok(result.diagnostics.some(item => item.rule.startsWith('DEVECO-CODESCANNER-')));
+    assert.ok(result.sarif.length >= 1);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+test('native memory recognizes official hidumper, simplified smaps and NMD formats', () => {
+  const hidumper = `Shared      Shared      Private     Private
+Size        Rss         Pss         Clean       Dirty       Clean       Dirty       Swap        SwapPss     Counts      Category                         Name
+1572536     4           4           0           0           4           0           12          0           27          AnonPage other                   [anon]
+200324      0           0           0           0           0           0           11136       443         5           .so                              /system/lib64/libarkweb_engine.so
+`;
+  const h = core.analyzeNativeMem(hidumper);
+  assert.equal(h.format, 'hidumper-smaps');
+  assert.equal(h.metric, 'Pss');
+  assert.equal(h.entries.length, 2);
+  assert.ok(h.categories.some(item => item.category === 'SO'));
+  const simplified = `LOGGER_MEMCHECK_SAMPLIFY_SMAPS_INFO
+    Size         Rss        Swap                Category      Counts    Name
+     512          44           8       arkts-static heap           2    [anon:ArkTs Static Object Space]
+ 1780224        1044         292             ark ts heap          34    [anon:ArkTS Heap]
+`;
+  const s = core.analyzeNativeMem(simplified);
+  assert.equal(s.format, 'simplified-smaps');
+  assert.equal(s.metric, 'Rss');
+  assert.equal(s.totalPssBytes, 1088 * 1024);
+  assert.ok(s.categories.some(item => item.category === 'ArkTS Heap'));
+  const nmd = `LOGGER_MEMCHECK_SAMPLE_NMD_INFO
+              size       allocated         nmalloc         ndalloc
+                48       133161808         1322095         1256224
+                64       351869376          908151          878942
+`;
+  const n = core.analyzeNativeMem(nmd);
+  assert.equal(n.format, 'nmd');
+  assert.equal(n.metric, 'Allocated');
+  assert.equal(n.totalPssBytes, 133161808 + 351869376);
+  assert.equal(n.entries.length, 2);
+  const mixed = core.analyzeNativeMem(hidumper, simplified);
+  assert.equal(mixed.status, 'incomplete');
+  assert.ok(mixed.missing.some(item => /格式\/指标不一致/.test(item)));
+});
+test('performance rules flag object props, startup sync work, BuilderNode disposal and cachedCount review', async () => {
+  const text = `class Model { value: string = '' }
+  @ComponentV2 struct Page {
+    @Prop model: Model = new Model()
+    @Param items: string[] = []
+    node: BuilderNode = new BuilderNode(getContext(this))
+    aboutToAppear() {
+      const data = JSON.parse('{}')
+    }
+    build() {
+      List() { ListItem() { Text('x') } }.cachedCount(20)
+    }
+  }`;
+  const result = await core.scan({ projectRoot: '.', files: [snapshot(base + 'Perf.ets', text)] });
+  const ids = result.findings.filter(finding => finding.file.endsWith('Perf.ets')).map(finding => finding.ruleId);
+  assert.ok(ids.includes('ARKUI-PROP-OBJECT-COPY'), ids.join(','));
+  assert.ok(ids.includes('ARKUI-PARAM-LARGE-PAYLOAD'), ids.join(','));
+  assert.ok(ids.includes('ARKUI-STARTUP-SYNC-WORK'), ids.join(','));
+  assert.ok(ids.includes('ARKUI-BUILDERNODE-NOT-DISPOSED'), ids.join(','));
+  assert.ok(ids.includes('ARKUI-CACHED-COUNT-HIGH'), ids.join(','));
+});
+test('leak lifecycle rules flag missing off/clear/delete without claiming a confirmed leak', async () => {
+  const text = `@ComponentV2 struct Page {
+    private eventHub = getContext(this).eventHub
+    name: string = ''
+    timer: number = -1
+    aboutToAppear() {
+      this.eventHub.on('userChange', (data: string) => { this.name = data })
+      this.timer = setTimeout(() => { this.name = 'x' }, 100)
+      AppStorage.setOrCreate('profile', { name: 'x' })
+    }
+    build() { Text(this.name) }
+  }`;
+  const result = await core.scan({ projectRoot: '.', files: [snapshot(base + 'Leak.ets', text)] });
+  const ids = result.findings.filter(finding => finding.file.endsWith('Leak.ets')).map(finding => finding.ruleId);
+  assert.ok(ids.includes('ARKUI-LISTENER-NOT-OFF'));
+  assert.ok(ids.includes('ARKUI-TIMEOUT-NOT-CLEARED'));
+  assert.ok(ids.includes('ARKUI-APPSTORAGE-NO-DELETE'));
+  const lead = result.findings.find(finding => finding.ruleId === 'ARKUI-LISTENER-NOT-OFF');
+  assert.match(lead.suggestion, /注销/);
+  assert.doesNotMatch(lead.suggestion, /已确认泄漏/);
+});
+test('matching off/clearTimeout/delete suppresses leak lifecycle leads', async () => {
+  const text = `@ComponentV2 struct Page {
+    private eventHub = getContext(this).eventHub
+    name: string = ''
+    timer: number = -1
+    onChange(data: string) { this.name = data }
+    aboutToAppear() {
+      this.eventHub.on('userChange', this.onChange)
+      this.timer = setTimeout(() => { this.name = 'x' }, 100)
+      AppStorage.setOrCreate('profile', { name: 'x' })
+    }
+    aboutToDisappear() {
+      this.eventHub.off('userChange', this.onChange)
+      clearTimeout(this.timer)
+      AppStorage.delete('profile')
+    }
+    build() { Text(this.name) }
+  }`;
+  const result = await core.scan({ projectRoot: '.', files: [snapshot(base + 'LeakFixed.ets', text)] });
+  const ids = result.findings.filter(finding => finding.file.endsWith('LeakFixed.ets')).map(finding => finding.ruleId);
+  assert.ok(!ids.includes('ARKUI-LISTENER-NOT-OFF'));
+  assert.ok(!ids.includes('ARKUI-TIMEOUT-NOT-CLEARED'));
+  assert.ok(!ids.includes('ARKUI-APPSTORAGE-NO-DELETE'));
+});
+test('CodeScanner SARIF maps resource leak results and rejects files outside the project', () => {
+  const sarif = JSON.stringify({ runs: [{ results: [
+    { ruleId: 'WindowListenerNotOff', level: 'error', message: { text: 'window listener not off' },
+      locations: [{ physicalLocation: { artifactLocation: { uri: 'entry/src/main/ets/Page.ets' },
+        region: { startLine: 3, startColumn: 5 } } }] },
+    { ruleId: 'NapiWrap API Not Paired', level: 'warning', message: { text: 'napi wrap' },
+      locations: [{ physicalLocation: { artifactLocation: { uri: 'file:///tmp/outside.cpp' }, region: { startLine: 1 } } }] }
+  ] }] });
+  const diagnostics = parseCodeScannerSarif(sarif, '/tmp/project');
+  assert.equal(diagnostics.length, 1);
+  assert.equal(diagnostics[0].rule, 'DEVECO-CODESCANNER-WindowListenerNotOff');
+  assert.equal(diagnostics[0].severity, 'high');
+  assert.equal(diagnostics[0].file, 'entry/src/main/ets/Page.ets');
+  assert.equal(diagnostics[0].line, 3);
+  assert.equal(diagnostics[0].column, 5);
+});
+test('crash analysis exposes triage in data and both report forms', async () => {
+  const run = await core.crash({ projectRoot: process.cwd(), text: 'Reason: TypeError\nError name: TypeError\n' +
+    'Error message: Cannot read property title of undefined\nStacktrace:\n at a (entry/src/main/ets/Page.ets:1:2)' });
+  assert.equal(run.data.triage.type, 'js-crash');
+  assert.match(run.data.markdown, /# 故障分诊/);
+  assert.match(run.data.html, /故障分诊/);
 });

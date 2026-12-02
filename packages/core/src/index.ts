@@ -53,8 +53,9 @@ export { projectTaskReport, attachTaskReport, attachTaskSpec, finalizeTask, proj
 export { buildReportTimeline } from './report-timeline.js';
 export { govern, analyzeGovernance, governanceOperations, governanceTitles,
   type GovernInput, type GovernanceAnalysisInput, type GovernanceResult, type GovernanceOperation } from './governance/index.js';
-export { deep, deepOperations, analyzeSourceMap, analyzeFreeze, analyzeFd, analyzeHeap, analyzeTrace,
+export { deep, deepOperations, analyzeSourceMap, analyzeFreeze, analyzeFd, analyzeHeap, analyzeTrace, analyzeNativeMem,
   type DeepInput, type DeepData, type DeepOperation, type AnalysisSection } from './deep/index.js';
+export type { NativeMemAnalysis, NativeMemEntry, NativeMemCategory, NativeMemComparison } from './deep/native-mem.js';
 export { AnalysisInputs } from './deep/input.js';
 export { KnowledgeIndex, type KnowledgeHit, type KnowledgeAccess } from './knowledge.js';
 export { LazyKnowledgeIndex } from './lazy-knowledge.js';
@@ -79,6 +80,7 @@ export { discoverParser, type ArkParser } from './parser.js';
 export { studioRoots, firstStudioRoot, executableSuffix } from './studio.js';
 export { qualityTaskContext } from './quality-task-input.js';
 export { readZipEntries } from './crash-import.js';
+export { triageCrash, type CrashTriage, type CrashTriageCandidate, type CrashTriageType, type CrashRoute } from './crash-triage.js';
 export { crash, importCrash, PATTERNS, matchPatterns, validateLocalEndpoint, crashModelSchema,
   type CrashData, type CrashFacts, type CrashInput, type CrashModelTransport,
   type CrashSymbolsInput, type CrashSymbolsResult, type ErrorCodeChain, type FreezeLink } from './crash.js';

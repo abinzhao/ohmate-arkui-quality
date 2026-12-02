@@ -8,7 +8,9 @@ export function prepareDeepTool(id: string, root: string, analyze: AnalysisExecu
   if (!deepOperations.some(name => name === operation)) throw Error('DEEP_OPERATION');
   const text = { type: 'string', minLength: 1, maxLength: 4096 };
   const properties: Record<string, unknown> = { input: text }, required = ['input'];
-  if (['fd', 'heap', 'trace'].includes(operation)) { properties.baseline = text; properties.identity = text; }
+  if (['fd', 'heap', 'trace', 'native-mem', 'memory-compare'].includes(operation)) {
+    properties.baseline = text; properties.identity = text;
+  }
   if (operation === 'sourcemap') {
     properties.map = text; required.push('map'); properties.identity = text; properties.nameCache = text;
   }
@@ -23,7 +25,9 @@ export function prepareDeepTool(id: string, root: string, analyze: AnalysisExecu
     freeze: '解析卡死目标线程的采样、同步等待链与同次转储中的等待环',
     fd: '分析句柄存量、申请热点及同进程快照增长',
     heap: '分析堆对象占用、差异与从根出发的最短强引用链',
-    trace: '分析本地 hitrace 文本中的应用帧耗时、阶段与热点'
+    trace: '分析本地 hitrace 文本中的应用帧耗时、阶段与热点',
+    'native-mem': '分析 smaps/sample 的 PSS、DMA、GPU、SO 与映射分布',
+    'memory-compare': '对比两份 smaps 的内存总量与同名映射增长'
   } as Record<string, string>)[operation], effect: 'read', requiredCapabilities: [],
   timeoutMs: 180000, outputLimit: 1024 * 1024, resourceLocks: [],
   inputSchema: { type: 'object', additionalProperties: false, required, properties }, outputSchema: {} },

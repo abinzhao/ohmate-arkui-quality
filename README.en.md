@@ -1,6 +1,6 @@
 # QualLens
 
-![version](https://img.shields.io/badge/version-0.3.0-2f6feb)
+![version](https://img.shields.io/badge/version-0.4.0-2f6feb)
 ![license](https://img.shields.io/badge/license-Apache--2.0-2f6feb)
 ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
 ![node](https://img.shields.io/badge/node-%E2%89%A5%2022-3c873a)
@@ -11,7 +11,7 @@ Three products ship independently: a **DevEco Studio workbench**, the **`quallen
 
 [User guides](docs/user/README.md) · [Quick start](docs/quickstart.md) · [Design principles](docs/design.md) · [Architecture](docs/architecture.md) · [中文](README.md)
 
-The current version is 0.3.0. The [AtomGit release](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.3.0) contains the four packages and their SHA-256 checksums.
+The current version is 0.4.0. The [AtomGit release](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.4.0) contains the four packages and their SHA-256 checksums.
 
 > This page mirrors the Chinese README. If they diverge, the Chinese version is authoritative.
 
@@ -41,29 +41,29 @@ QualLens adds that continuity instead of replacing the IDE:
 The CLI requires Node.js 22+. From the release directory:
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.3.0.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.4.0.tgz
 quallens environment check
 quallens scan --project "/path/to/harmony-project" --archive
 quallens report compare "<run-id>" --project "/path/to/harmony-project"
 ```
 
-The IDE plugin targets DevEco Studio 261.\*: open **Settings → Plugins → Install Plugin from Disk**, select `quallens-deveco-plugin-0.3.0.zip`, restart, then open a HarmonyOS project to find the **QualLens** workbench. Start with **Set up environment** on the home page.
+The IDE plugin targets DevEco Studio 261.\*: open **Settings → Plugins → Install Plugin from Disk**, select `quallens-deveco-plugin-0.4.0.zip`, restart, then open a HarmonyOS project to find the **QualLens** workbench. Start with **Set up environment** on the home page.
 
 Debug Kit is added to a consumer project's debug build and removed from production builds at build time. Before installing, compare the downloaded files with the SHA-256 checksums on the release page:
 
 ```sh
-shasum -a 256 quallens-deveco-plugin-0.3.0.zip quallens-cli-0.3.0.tgz \
-  quallens-debug-kit-0.3.0.har quallens-dsh-plugin-0.3.0.tgz
+shasum -a 256 quallens-deveco-plugin-0.4.0.zip quallens-cli-0.4.0.tgz \
+  quallens-debug-kit-0.4.0.har quallens-dsh-plugin-0.4.0.tgz
 ```
 
 ## Capabilities
 
 | Capability | What you can do |
 |---|---|
-| Code checks | Check the current file, product, or change set across 12 static dimensions, with locations, rationale, and remediation guidance; `--official` merges official lint/arkts and `--compat-target` adds API compatibility |
+| Code checks | Check the current file, product, or change set across 13 static dimensions, including resource lifecycle leak leads, with locations, rationale, and remediation guidance; `--official` merges official lint/arkts, `--codescanner` merges official CodeScanner, and `--compat-target` adds API compatibility |
 | Symbol navigation | Query definitions, references, implementations, call chains and workspace symbols through the official `serve mcp`; findings jump to source, and a project that is not ready is reported as incomplete |
 | Fault analysis | Import a faultlog or problem package to get log facts, rule candidates, and evidence gaps; missing evidence returns `incomplete` |
-| Deep analysis | SourceMap resolution, Freeze wait chains, FD, Heap clustering and version comparison, hitrace frame timings |
+| Deep analysis | SourceMap resolution, Freeze wait chains and EventHandler tasks, FD, Heap clustering and version comparison, hitrace frame timings, Native memory PSS/DMA/GPU distribution and version comparison |
 | Component docs | Generate HTML, Markdown, JSON, and a multi-page static site; public examples are verified by real compilation |
 | Design review and UI design | `/design-preview` reviews the current project; `/design` generates multi-device, multi-page HTML previews and specification documents |
 | Functional verification | Run a natural-language plan on a device or emulator and separate passed, failed, unsupported, and insufficient evidence; `--network`/`--location` set the environment first and restore it afterwards |
@@ -92,7 +92,7 @@ Static risks, Heap growth, and frame timings cannot prove a business root cause 
 |---|---|
 | IDE plugin | DevEco Studio 261.\* |
 | CLI | Node.js 22+; macOS, Linux, Windows (Windows logic checks passed; native validation pending) |
-| Debug Kit | HarmonyOS 6.0.0 (API20) or later; API26 toolchain recommended. See [release verification](docs/acceptance/0.3.0.md). |
+| Debug Kit | HarmonyOS 6.0.0 (API20) or later; API26 toolchain recommended. See [release verification](docs/acceptance/0.4.0.md). |
 | Device features | A device or emulator; missing dependencies produce incomplete results, never invented findings |
 | Model | Optional; scanning, search, and fault fact analysis need no model |
 

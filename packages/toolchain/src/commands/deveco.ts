@@ -5,7 +5,7 @@ import { stableHash, type Finding } from '@quallens/contracts';
 import type { ProcessResult } from '../process/runner.js';
 import type { ToolchainResolver, ToolchainSnapshot } from '../discovery/resolver.js';
 
-export type DevecoDiagnosticSource = 'lint' | 'arkts' | 'compat';
+export type DevecoDiagnosticSource = 'lint' | 'arkts' | 'compat' | 'codescanner';
 export interface DevecoDiagnostic {
   file: string;
   line: number;
@@ -122,7 +122,8 @@ async function readText(root: string, file: string): Promise<string> {
   } catch { return ''; }
 }
 
-export async function diagnosticsToFindings(root: string, diagnostics: DevecoDiagnostic[], toolchainVersion: string): Promise<Finding[]> {
+export async function diagnosticsToFindings(root: string, diagnostics: DevecoDiagnostic[], toolchainVersion: string,
+  toolLabel = 'DevEco CLI'): Promise<Finding[]> {
   const cache = new Map<string, string>(), findings: Finding[] = [];
   for (const diagnostic of diagnostics) {
     let text = cache.get(diagnostic.file);
@@ -132,7 +133,7 @@ export async function diagnosticsToFindings(root: string, diagnostics: DevecoDia
       id: stableHash([diagnostic.source, diagnostic.rule, diagnostic.file, diagnostic.line, diagnostic.column, diagnostic.message]).slice(0, 24),
       ruleId: diagnostic.rule, category: 'structure', severity: diagnostic.severity, confidence: 1,
       file: diagnostic.file, range: { start, end: text ? Math.min(text.length, start + 1) : 0 },
-      message: diagnostic.message, evidence: [], applicableVersions: `DevEco CLI ${toolchainVersion}`,
+      message: diagnostic.message, evidence: [], applicableVersions: `${toolLabel} ${toolchainVersion}`,
       suggestion: diagnostic.suggestion, fixCapability: 'manual', status: 'open'
     });
   }

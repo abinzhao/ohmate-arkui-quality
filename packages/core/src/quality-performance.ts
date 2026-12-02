@@ -46,6 +46,15 @@ export function analyzePerformanceAst(analysis: QualityAnalysis, parser: ArkPars
     const field = structOf(node)?.members?.find((m: AstNode) => m.kind === k.PropertyDeclaration && text(m.name) === text(receiver.name));
     return field?.initializer?.kind === k.NewExpression && text(field.initializer.expression) === constructor;
   };
+  const teardownCalls = (owner: AstNode): AstNode[] => {
+    const calls: AstNode[] = [];
+    for (const method of owner.members?.filter((m: AstNode) => m.kind === k.MethodDeclaration &&
+      ['aboutToDisappear', 'onPageHide', 'onDisappear'].includes(text(m.name))) ?? [])
+      all(method.body, child => { if (child.kind === k.CallExpression) calls.push(child); });
+    return calls;
+  };
+  const hasCall = (calls: AstNode[], name: string) =>
+    calls.some(call => text(call.expression) === name || text(call.expression).endsWith(`.${name}`));
   const jumps = new Map<AstNode, Set<string>>();
   const pans = new Map<AstNode, Set<string>>();
   all(source, node => {
@@ -81,6 +90,50 @@ export function analyzePerformanceAst(analysis: QualityAnalysis, parser: ArkPars
   all(source, node => {
     // ETS inserts an empty synthetic constructor even when the source has only build().
     const members = node.members?.filter((m: AstNode) => m.kind !== k.Constructor || m.pos >= 0 && m.end > m.pos);
+    if (node.kind === k.StructDeclaration && components.has(text(node.name))) {
+      const calls = teardownCalls(node);
+      for (const member of node.members ?? []) {
+        if (member.kind !== k.PropertyDeclaration) continue;
+        const names = decorators(member), typeText = text(member.type).replace(/\s+/g, '');
+        if (!typeText) continue;
+        const objectLike = /\[\]|<|\{/.test(typeText);
+        const classLike = /^[A-Z]/.test(typeText) && !/^(?:Resource|ResourceStr|Color|Length|Date)$/.test(typeText);
+        if (names.includes('Prop') && (objectLike || classLike))
+          report(member.name ?? member, 'ARKUI-PROP-OBJECT-COPY', '对象型 @Prop 可能产生深拷贝与父子同步开销',
+            'An object-typed @Prop may copy data and add parent/child synchronization',
+            '核对是否需要双向同步；只读大对象可评估 @Param 或由父组件持有身份，避免每轮复制。',
+            'Review whether two-way synchronization is required; read-only payloads may use @Param or a parent-owned identity.',
+            'hmos-arkui-performance-analysis/references/component/data-transfer.md');
+        if (names.includes('Param') && objectLike)
+          report(member.name ?? member, 'ARKUI-PARAM-LARGE-PAYLOAD', '对象或数组型 @Param 载荷较大时需核对传递成本',
+            'An object/array @Param payload may be expensive to pass',
+            '确认子组件是否只需要少量字段；必要时拆分参数或保持稳定对象身份，但不要破坏输入契约。',
+            'Check whether only a few fields are consumed; split parameters or keep stable identity without breaking the input contract.',
+            'hmos-arkui-performance-analysis/references/component/data-transfer.md');
+      }
+      let builderNode: AstNode | undefined;
+      all(node, child => { if (!builderNode && child.kind === k.NewExpression && text(child.expression) === 'BuilderNode') builderNode = child; });
+      if (builderNode && !hasCall(calls, 'dispose'))
+        report(builderNode, 'ARKUI-BUILDERNODE-NOT-DISPOSED', 'BuilderNode 创建后未见销毁路径',
+          'A BuilderNode has no dispose() on teardown',
+          '持有 BuilderNode 的组件应在销毁时调用 dispose，并核对 disposeTree 与异步回调；当前只核对本地直接调用。',
+          'Dispose BuilderNode at teardown and review disposeTree and async callbacks; only direct local calls were checked.',
+          'hmos-arkui-performance-analysis/references/component/buildernode-and-global-reuse.md');
+      for (const method of node.members ?? []) {
+        if (method.kind !== k.MethodDeclaration || !['aboutToAppear', 'onPageShow'].includes(text(method.name))) continue;
+        all(method.body, child => {
+          if (child.kind !== k.CallExpression) return;
+          const call = text(child.expression);
+          if (call === 'JSON.parse' || call === 'JSON.stringify' || /(?:^|\.)fs\.[\w.]*Sync$/.test(call) ||
+            /(?:^|\.)(?:readText|read|write|open|stat|access|listFile|mkdir|unlink|rename|copyFile)Sync$/.test(call))
+            report(child, 'ARKUI-STARTUP-SYNC-WORK', '启动生命周期内出现同步解析或同步 I/O',
+              'Synchronous parsing or I/O appears in a startup lifecycle',
+              '评估移到异步任务或在首帧后分批执行；同步调用会占用启动主线程，需用同场景启动 Trace 验证。',
+              'Move work to async or after the first frame; synchronous calls occupy the startup main thread and need trace verification.',
+              'hmos-arkui-performance-analysis/references/startup/lifecycle-work.md');
+        });
+      }
+    }
     if (node.kind === k.StructDeclaration && components.has(text(node.name)) &&
       decorators(node).every(d => ['Component', 'ComponentV2'].includes(d)) &&
       members?.length === 1 && text(members[0].name) === 'build' && members[0].body?.statements?.length) {
@@ -153,6 +206,15 @@ export function analyzePerformanceAst(analysis: QualityAnalysis, parser: ArkPars
             '若这里请求下一页，应提前按可见索引预取并防止重复请求；已有外部预取或仅统计时可保留。',
             'If this loads the next page, prefetch by visible index and deduplicate; external prefetch or telemetry may be intentional.',
             'bpta-waterflow-performance-optimization');
+      }
+      if (['List', 'Grid', 'WaterFlow'].includes(name) && sdk.supports(name, 'cachedCount') !== false) {
+        const cached = attrs.get('cachedCount')?.arguments?.[0];
+        if (cached?.kind === k.NumericLiteral && Number(cached.text) > 10)
+          report(attrs.get('cachedCount'), 'ARKUI-CACHED-COUNT-HIGH', '滚动容器缓存条数超过 10 项审查阈值',
+            'Scroll container cachedCount exceeds the 10-item review threshold',
+            '10 项是内部审查策略，不是 SDK 上限；结合条目内存、可见范围和真机滑动 Trace 选择缓存数。',
+            '10 is a review policy, not an SDK limit; check item memory, viewport and device scroll traces.',
+            'hmos-arkui-performance-analysis/references/scroll/component-reuse.md');
       }
       if (['Tabs', 'Swiper'].includes(name) && sdk.supports(name, 'animationDuration') === true) {
         const duration = attrs.get('animationDuration')?.arguments?.[0];

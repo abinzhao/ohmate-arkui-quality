@@ -45,10 +45,10 @@ pnpm run test repair.mjs
 
 ## 4. CLI 快速体验
 
-从 [AtomGit v0.3.0](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.3.0) 下载 CLI TGZ，对照发行页校验 SHA-256 后，在下载目录安装。自行构建时使用 `dist/quallens-0.3.0/` 中的同名文件：
+从 [AtomGit v0.4.0](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.4.0) 下载 CLI TGZ，对照发行页校验 SHA-256 后，在下载目录安装。自行构建时使用 `dist/quallens-0.4.0/` 中的同名文件：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.3.0.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.4.0.tgz
 quallens --version
 quallens doctor --project "/path/to/harmony-project"
 quallens project --project "/path/to/harmony-project"
@@ -124,7 +124,7 @@ node packages/QualLensDebugKit/validation/device-switch.mjs \
 ## 8. 已知未完成项
 
 - 非实现作者独立复核与真实开发曝光。
-- 手机模拟器覆盖范围见[版本验收记录](acceptance/0.3.0.md)；目标物理手机和系统选择器保存、导入往返仍待验证。
+- 手机模拟器覆盖范围见[版本验收记录](acceptance/0.4.0.md)；目标物理手机和系统选择器保存、导入往返仍待验证。
 - 完整设备走查和故障采集需要真实运行环境；`runtime-faults.mjs --live-device --output <唯一工程内空目录>` 只采开发者触发的真实日志，不计独立准确率。
 - 可归因功耗读数、FD 申请栈、服务卡片系统渲染。
 

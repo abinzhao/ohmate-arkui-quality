@@ -7,9 +7,10 @@ import { analyzeFreeze } from './freeze.js';
 import { analyzeFd } from './fd.js';
 import { analyzeHeap } from './heap.js';
 import { analyzeTrace } from './trace.js';
+import { analyzeNativeMem } from './native-mem.js';
 import { compareCaptures, type CaptureComparison } from './comparison.js';
-export { analyzeSourceMap, analyzeFreeze, analyzeFd, analyzeHeap, analyzeTrace };
-export const deepOperations = ['sourcemap', 'freeze', 'fd', 'heap', 'trace'] as const;
+export { analyzeSourceMap, analyzeFreeze, analyzeFd, analyzeHeap, analyzeTrace, analyzeNativeMem };
+export const deepOperations = ['sourcemap', 'freeze', 'fd', 'heap', 'trace', 'native-mem', 'memory-compare'] as const;
 export type DeepOperation = typeof deepOperations[number];
 export interface DeepInput {
   projectRoot: string; operation: DeepOperation; input: string; baseline?: string; map?: string;
@@ -21,19 +22,24 @@ export interface DeepData {
   details: unknown; inputs: AnalysisInputs['identities']; notes: string[]; markdown: string; comparison?: CaptureComparison;
 }
 const titles: Record<DeepOperation, string> = {
-  sourcemap: '崩溃堆栈还原', freeze: '卡死等待链分析', fd: '文件句柄分析', heap: '内存强引用分析', trace: '帧耗时分析'
+  sourcemap: '崩溃堆栈还原', freeze: '卡死等待链分析', fd: '文件句柄分析', heap: '内存强引用分析', trace: '帧耗时分析',
+  'native-mem': 'Native 内存分布分析', 'memory-compare': '内存版本对比'
 };
 const safeCell = (v: unknown) => redact(String(v ?? '—')).replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ').replace(/[<>]/g, c => c === '<' ? '&lt;' : '&gt;');
 export async function deep(input: DeepInput): Promise<QualityRun & { data: DeepData }> {
   if (!deepOperations.includes(input.operation)) throw Error('DEEP_OPERATION');
   const startedAt = new Date().toISOString(), files = new AnalysisInputs(input.projectRoot, input.signal);
-  const text = await files.text(input.input, (input.operation === 'heap' ? 128 : input.operation === 'trace' ? 64 : 8) * 1024 * 1024);
-  const baseline = input.baseline ? await files.text(input.baseline, (input.operation === 'heap' ? 128 : 64) * 1024 * 1024) : undefined;
+  const memoryInput = input.operation === 'native-mem' || input.operation === 'memory-compare';
+  const text = await files.text(input.input, (memoryInput || input.operation === 'heap' ? 128 : input.operation === 'trace' ? 64 : 8) * 1024 * 1024);
+  const baseline = input.baseline ? await files.text(input.baseline,
+    (memoryInput || input.operation === 'heap' ? 128 : 64) * 1024 * 1024) : undefined;
+  if (input.operation === 'memory-compare' && baseline === undefined) throw Error('MEMORY_BASELINE_REQUIRED: 请提供旧版本 smaps 作为 --baseline');
   const comparison = baseline !== undefined && ['fd', 'heap', 'trace'].includes(input.operation) ?
     compareCaptures(input.operation as 'fd' | 'heap' | 'trace', text, baseline,
       input.identity ? await files.text(input.identity, 65536) : undefined) : undefined;
   const sections: AnalysisSection[] = [];
-  let result: ReturnType<typeof analyzeSourceMap | typeof analyzeFreeze | typeof analyzeFd | typeof analyzeHeap | typeof analyzeTrace>;
+  let result: ReturnType<typeof analyzeSourceMap | typeof analyzeFreeze | typeof analyzeFd | typeof analyzeHeap |
+    typeof analyzeTrace | typeof analyzeNativeMem>;
   switch (input.operation) {
     case 'sourcemap': {
       if (!input.map) throw Error('SOURCEMAP_REQUIRED: 请选择符号映射文件');
@@ -58,6 +64,9 @@ export async function deep(input: DeepInput): Promise<QualityRun & { data: DeepD
         [t.tid, t.name ?? t.taskId, t.queue ?? '未记录', t.associated ? '同线程' : '未证明', t.line]) },
       { title: '任务队列', columns: ['线程', '执行毫秒', '与故障线程关联', '日志行'], rows: r.queues.map(q =>
         [q.tid ?? null, q.durationMs, q.associated ? '同线程' : '未证明', q.line]) },
+      { title: 'EventHandler 任务', columns: ['序号', '任务', '状态', '耗时毫秒', '优先级', '与故障线程关联', '日志行'],
+        rows: r.tasks.map(t => [t.index ?? null, t.name ?? '未记录', t.state, t.durationMs, t.priority ?? '未记录',
+          t.associated ? '同线程' : '未证明', t.line]) },
       { title: '采样热点', columns: ['栈帧', '出现采样数'], rows: r.sampleHotspots.map(h => [h.frame, h.samples]) });
       result = r; break;
     }
@@ -99,6 +108,21 @@ export async function deep(input: DeepInput): Promise<QualityRun & { data: DeepD
         r.notes.push('对比为两个输入的描述统计；同设备、刷新率、构建及场景条件需另行核对。');
         if (before.status !== 'completed') { r.status = 'incomplete'; r.missing.push(...before.missing.map(m => `基线：${m}`)); }
       }
+      result = r; break;
+    }
+    case 'native-mem':
+    case 'memory-compare': {
+      const r = analyzeNativeMem(text, baseline);
+      const kib = (value: number) => Math.round(value / 1024);
+      sections.push({ title: '内存类别', columns: ['类别', `${r.metric} KiB`, '映射数'],
+        rows: r.categories.map(item => [item.category, kib(item.valueBytes), item.mappings]) },
+      { title: '映射占用', columns: ['映射', '类别', `${r.metric} KiB`, 'Rss KiB', '区域数'],
+        rows: r.entries.slice(0, 40).map(item => [item.name, item.category, kib(item.pssBytes), kib(item.rssBytes), item.regions]) });
+      if (r.comparison) sections.push(
+        { title: '总量对比', columns: [`基线 ${r.metric} KiB`, `当前 ${r.metric} KiB`, '差值 KiB'],
+          rows: [[kib(r.comparison.baselineTotalBytes), kib(r.totalPssBytes), kib(r.comparison.deltaBytes)]] },
+        { title: '增长映射', columns: ['映射', '类别', '增长 KiB'],
+          rows: r.comparison.growth.map(item => [item.name, item.category, kib(item.deltaBytes)]) });
       result = r; break;
     }
   }

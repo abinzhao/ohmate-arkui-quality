@@ -172,6 +172,8 @@ async function deterministic(command: Command, host: CliHost, io: CliIO, termina
     (registry, signal) => host.toolchain.register(registry, 'toolchain.doctor', signal), io.signal));
   if (command.name === 'check') return call('quality.devecoCheck', {
     ...(o.path ? { path: String(o.path) } : {}), ...(o['check-mode'] ? { mode: String(o['check-mode']) } : {}) });
+  if (command.name === 'check scanner')
+    return call('quality.devecoScanner', { ...(o.mode ? { mode: String(o.mode) } : {}) });
   if (command.name === 'check compat') {
     if (command.args[0] === 'versions') {
       if (o['source-version'] !== undefined || o['target-version'] !== undefined)
@@ -199,6 +201,23 @@ async function deterministic(command: Command, host: CliHost, io: CliIO, termina
         status: !toolResult || toolResult.status !== 'completed' ? 'unavailable' :
           data?.findings?.length ? 'completed' : 'incomplete',
         missing: [...(toolResult?.missing ?? []), ...official.missing]
+      });
+      if (raw.data && typeof raw.data === 'object') (raw.data as ToolResult).data = merged.run;
+      raw = { ...raw, status: merged.run.status === 'completed' ? raw.status : 'incomplete',
+        missing: [...new Set([...raw.missing, ...merged.summary.missing])] };
+    }
+    if (o.codescanner === true) {
+      const scan = scanRun(raw);
+      if (!scan) throw Error('CODESCANNER_TARGET: 当前结果不是质量扫描报告；--codescanner 仅用于 scan');
+      const scanner = await call('quality.devecoScanner', {});
+      const toolResult = scanner.data as ToolResult | null;
+      const data = toolResult?.data as { findings?: Finding[] } | undefined;
+      const merged = mergeOfficialFindings(scan, Array.isArray(data?.findings) ? data.findings : [], {
+        status: !toolResult || toolResult.status === 'failed' || toolResult.status === 'cancelled' ? 'unavailable' :
+          toolResult.status === 'completed' && data?.findings?.length ? 'completed' : 'incomplete',
+        sources: ['codescanner'],
+        missing: [...(toolResult?.missing ?? []), ...scanner.missing,
+          ...(!data?.findings?.length ? ['CodeScanner 未返回资源泄漏发现时只表示未检出，不代表规则全部通过'] : [])]
       });
       if (raw.data && typeof raw.data === 'object') (raw.data as ToolResult).data = merged.run;
       raw = { ...raw, status: merged.run.status === 'completed' ? raw.status : 'incomplete',

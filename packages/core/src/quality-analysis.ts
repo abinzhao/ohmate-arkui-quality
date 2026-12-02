@@ -6,6 +6,7 @@ import { qualityRuleSource } from './quality-rule-sources.js';
 import { qualityRuleSeverity } from './quality-rule-severity.js';
 
 export type QualityDimensionId = 'arkts-contract' | 'nesting' | 'state-granularity' | 'common-attributes' | 'page-performance' |
+  'leak-lifecycle' |
   'component-spec' | 'concurrency' | 'api-deprecation' | 'dependencies' | 'ohpm-size' | 'localization' | 'color-modes';
 export interface QualityDimension {
   id: QualityDimensionId; title: string; titleEn: string; mode: 'static';
@@ -39,7 +40,8 @@ const titles: [QualityDimensionId, string, string][] = [
   ['component-spec', '组件规范', 'Component Contracts'], ['concurrency', '并发与线程', 'Concurrency & Threads'],
   ['api-deprecation', '废弃 API', 'Deprecated APIs'], ['dependencies', '依赖质量', 'Dependency Quality'],
   ['ohpm-size', 'ohpm 静态体积风险', 'Static ohpm Size Risks'], ['localization', '多语言完整度', 'Localization Coverage'],
-  ['color-modes', '深浅色完整度', 'Color Mode Coverage']
+  ['color-modes', '深浅色完整度', 'Color Mode Coverage'],
+  ['leak-lifecycle', '资源生命周期泄漏线索', 'Resource Lifecycle Leak Leads']
 ];
 export class QualityAnalysis {
   readonly data: ScanQualityData;

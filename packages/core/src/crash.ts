@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { CORE_VERSION, SCHEMA_VERSION, contentHash, nativeFaultStackLines, stableHash, type QualityRun } from '@quallens/contracts';
 import { importCrash, MAX_LOG_BYTES, type CrashImport } from './crash-import.js';
 import { PATTERNS, matchPatterns, type CrashFacts, type CrashFrame } from './crash-patterns.js';
+import { triageCrash, type CrashTriage } from './crash-triage.js';
 import { escapeHtml } from './reports.js';
 import type { KnowledgeAccess, KnowledgeHit } from './knowledge.js';
 import type { ModelImage } from '@quallens/contracts';
@@ -180,7 +181,7 @@ export interface CrashInput { projectRoot: string; text?: string; importPath?: s
   symbols?: CrashSymbolsInput;
   userContext?: { memory: string; rules: string } }
 export interface CrashData {
-  facts: CrashFacts; candidates: ReturnType<typeof matchPatterns>; top1?: ReturnType<typeof matchPatterns>[number];
+  facts: CrashFacts; triage: CrashTriage; candidates: ReturnType<typeof matchPatterns>; top1?: ReturnType<typeof matchPatterns>[number];
   top1Source?: 'rule' | 'model';
   ai: AiResult; markdown: string; html: string; redactedLog: string;
   reproduction: CrashReproduction;
@@ -429,6 +430,14 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
   if (input.expectedImportHash !== undefined && input.expectedImportHash !== imported.contentHash)
     throw Error('CRASH_IMPORT_CHANGED: 导入原件已变化，请重新导入后关联源码');
   const { facts, missing: originalMissing, associationMissing } = parse(imported), redactedLog = redact(imported.text);
+  const triage = triageCrash(imported.text, facts);
+  const triageMissing: string[] = [];
+  if (triage.type === 'out-of-scope' && triage.outOfScope) triageMissing.push(`故障分诊：${triage.outOfScope}`);
+  if (triage.type === 'sample-stack') triageMissing.push('故障分诊：输入是采样栈，不是独立故障日志；请提供对应的 Freeze 或 Crash 主日志');
+  if (triage.type === 'symptom') triageMissing.push('故障分诊：只有症状描述，未提供 faultlog 或堆栈；不能执行确定性分诊');
+  if (triage.type === 'unknown') triageMissing.push('故障分诊：日志结构不足以判定 JS、Native 或 Freeze');
+  if (triage.candidates.length > 1 && triage.confidence < 0.8)
+    triageMissing.push(`故障分诊：存在多个候选（${triage.candidates.map(item => item.type).join('、')}），需补充同一事故的完整日志后仲裁`);
   let nativeReceipt: CrashEvidenceSupplement | undefined, nativeInput: AnalysisInputIdentity | undefined;
   if (input.nativeLog !== undefined) {
     const nativeLog = input.nativeLog;
@@ -480,6 +489,7 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
   if (freezeSupplement?.status === 'rejected' && freezeNote) missing.push(freezeNote);
   if (freezeSupplement?.status === 'missing' && freezeNote) missing.push(freezeNote);
   if (nativeReceipt && nativeReceipt.status !== 'accepted') missing.push(supplementNote(nativeReceipt));
+  missing.push(...triageMissing);
   const sourceContext = crashSourceContext(input.sourceContext, facts.frames.length, redact);
   const buildIdentity = verifyBuildIdentity(input.buildIdentity);
   const candidates = matchPatterns(facts), knowledgeHash = stableHash({ patterns: PATTERNS, corpus: knowledge?.identity });
@@ -516,14 +526,14 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
     excerpt: issue.excerpt.slice(0, 3000), cause: issue.cause?.slice(0, 1500) })) ?? [];
   const errorCodeChains = buildErrorCodeChains(problemReferences);
   const articleReferences = knowledge?.search(query, 3).map(hit => ({ ...hit, excerpt: hit.excerpt.slice(0, 3000) })) ?? [];
-  const inputHash = stableHash({ contentHash: imported.contentHash, facts, knowledgeHash, diagnosisPolicy: DIAGNOSIS_POLICY,
+  const inputHash = stableHash({ contentHash: imported.contentHash, facts, triage, knowledgeHash, diagnosisPolicy: DIAGNOSIS_POLICY,
     model: input.modelTransport?.identity, buildIdentity, location, ...(sourceContext.length ? { sourceContext } : {}),
     ...(input.userContext ? { userContext: input.userContext } : {}),
     ...(input.environment ? { environment: input.environment } : {}),
     ...(input.contextIdentity ? { contextIdentity: input.contextIdentity } : {}),
     ...(symbols ? { symbols: symbols.inputs } : {}), ...(input.freezeSample || input.freezeProof ? { freezeSupplement } : {}),
     ...(nativeReceipt ? { nativeReceipt } : {}), ...(retest ? { retest } : {}), ...(rescan ? { rescan } : {}) });
-  const data: CrashData = { facts, candidates, top1: candidates[0], top1Source: candidates.length ? 'rule' : undefined,
+  const data: CrashData = { facts, triage, candidates, top1: candidates[0], top1Source: candidates.length ? 'rule' : undefined,
     redactedLog, ai: { status: 'not-configured' }, markdown: '', html: '',
     reproduction: { environment: '', build: '', session: '', triggerPath: '', expected: '', actual: '', evidence: '', next: '' },
     diagnosis: undefined,
@@ -612,7 +622,15 @@ steps: facts.timeline.slice(-5).map(e => e.event),
   if (input.userContext) run.environment.userContext = { hash: stableHash(input.userContext),
     memory: !!input.userContext.memory, rules: !!input.userContext.rules };
   run.finishedAt = new Date().toISOString();
-  data.markdown = `# QualLens Crash\n\n状态：${run.status}\n\n输入：${inputHash}\n\n# 复现报告\n\n` +
+  data.markdown = `# QualLens Crash\n\n状态：${run.status}\n\n输入：${inputHash}\n\n# 故障分诊\n\n` +
+    `类型：${triage.type}${triage.subtype ? ` / ${triage.subtype}` : ''} · 置信度：${triage.confidence} · 路由：${triage.route}\n\n` +
+    `完整度：${triage.completeness.matched}/${triage.completeness.required}` +
+    (triage.completeness.missing.length ? ` · 缺少：${triage.completeness.missing.join('、')}` : '') + '\n\n' +
+    (triage.evidence.length ? `结构证据：\n${triage.evidence.map(item => `- ${item}`).join('\n')}\n\n` : '') +
+    (triage.candidates.length > 1 ? `候选：\n${triage.candidates.map(item =>
+      `- ${item.type}${item.subtype ? ` / ${item.subtype}` : ''} · ${item.confidence} · ${item.reason}`).join('\n')}\n\n` : '') +
+    (triage.excluded.length ? `排除：\n${triage.excluded.map(item => `- ${item}`).join('\n')}\n\n` : '') +
+    `说明：${triage.notes.join(' ')}\n\n# 复现报告\n\n` +
     `- 环境：${data.reproduction.environment}\n- 构建：${data.reproduction.build}\n- 会话：${data.reproduction.session}\n` +
     `- 触发路径：${data.reproduction.triggerPath}\n- 预期：${data.reproduction.expected}\n- 实际：${data.reproduction.actual}\n` +
     `- 证据：${data.reproduction.evidence}\n- 下一步：${data.reproduction.next}\n` +
@@ -763,6 +781,14 @@ function renderCrashHtml(data: CrashData, run: QualityRun): string {
     </style></head><body><main><header><h1>QualLens 故障报告</h1><p class="${run.status === 'completed' ? 'meta' : 'status'}">${esc(status)} · ${esc(facts.family)}</p>` +
     `<p class="meta">${data.assurance === 'trigger-located' ? '业务调用位置有符号证据' :
       data.assurance === 'classified' ? '已识别故障模式' : '尚未识别故障模式'}；业务根因尚未复现确认。</p></header>` +
+    `<section><h2>故障分诊</h2><p>类型：<code>${esc(data.triage.type)}${data.triage.subtype ? ` / ${esc(data.triage.subtype)}` : ''}</code>` +
+    ` · 置信度 ${data.triage.confidence} · 路由 ${esc(data.triage.route)}</p>` +
+    `<p>完整度：${data.triage.completeness.matched}/${data.triage.completeness.required}` +
+    (data.triage.completeness.missing.length ? `；缺少：${esc(data.triage.completeness.missing.join('、'))}` : '') + `</p>` +
+    (data.triage.evidence.length ? `<ul>${data.triage.evidence.map(item => `<li>${esc(item)}</li>`).join('')}</ul>` : '') +
+    (data.triage.candidates.length > 1 ? `<p>候选：${esc(data.triage.candidates.map(item =>
+      `${item.type}${item.subtype ? ` / ${item.subtype}` : ''}（${item.confidence}）`).join('；'))}</p>` : '') +
+    `<p>${esc(data.triage.notes.join(' '))}</p></section>` +
     `<section><h2>分析结论</h2><p>${esc(top1?.pattern.name ?? '暂无可确认的故障模式')}</p>` +
     `<p>${esc(facts.message ?? facts.signalCode ?? facts.fatalMessage ?? facts.errorName ?? facts.signal ?? facts.freeze?.event ?? '日志缺少错误消息')}</p>` +
     (facts.code ? `<p>错误码：<code>${esc(facts.code)}</code></p>` : '') +

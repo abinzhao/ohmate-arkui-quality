@@ -351,7 +351,7 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
       { projectRoot: input.projectRoot, text: args.text, modelPolicy: policy ?? 'default', ...supplementary });
     const data = result.data;
     // 保留 facts/candidates 兼容字段，同时返回完整 QualityRun 与统一 report。
-    return completeness(result, { ...result, facts: data.facts, candidates: data.candidates,
+    return completeness(result, { ...result, triage: data.triage, facts: data.facts, candidates: data.candidates,
       reproduction: data.reproduction, modelPolicy: policy ?? 'default',
       problemReferences: data.problemReferences, articleReferences: data.articleReferences,
       missing: result.missing, errors: result.errors });

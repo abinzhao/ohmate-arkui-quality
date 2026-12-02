@@ -1,5 +1,15 @@
 # 变更记录
 
+## 0.4.0
+
+- 故障分诊：新增 `triageCrash`，按日志结构区分 JS/Native/Freeze/采样栈/症状/范围外，记录置信度、完整度、候选冲突与排除原因；崩溃报告新增「故障分诊」区块，结果进入输入身份。
+- 官方检查：新增 `quality.devecoScanner` 与 CLI `check scanner` / `scan --codescanner`，支持 DevEco 26.0.0 内置 CodeScanner 代理或独立 `codescanner` CLI；解析 SARIF 并转为带文件、行、列的 Finding，测试/排除清单过滤与退出码语义沿用现有检查。
+- 静态检查：新增 `leak-lifecycle` 维度（监听未注销、setTimeout 未清理、AppStorage 未删除）；扩充对象型 `@Prop`/`@Param`、启动同步解析/IO、BuilderNode 未销毁、cachedCount 审查阈值等性能线索。
+- 深度分析：新增 `deep native-mem` 与 `deep memory-compare`，解析原始 smaps、`hidumper --mem-smaps` 表、轻量化 smaps、NMD 与 sample 的 PSS/RSS/分配分布及同名映射增长；Freeze 增加 EventHandler 历史/待调度任务表。
+- 质量治理：新增 `govern napi`（构造函数、模块注册、全局初始化、引用配对）与架构治理的 lazy import 候选/静态导入副作用、模块级扇入/扇出依赖表。
+- 设计审阅：新增 `DESIGN-A11Y-REDUNDANT-NAME`，避免标准文本组件重复设置相同无障碍名称；上架审核提高名称/图标/主体一致性与素材个人信息规则的风险级别。
+- 验证：`pnpm check`、完整基础回归、诊断/深度/治理/API20/契约/CLI 专项及设计回归通过；真实 DevEco 26.0.0 CodeScanner 在唯一验证工程返回可定位发现。
+
 ## 0.3.0
 
 - 官方能力：新增 `serve mcp` 符号导航（定义/引用/调用链/工作区符号）、官方 lint/arkts 合并去重、`check compat versions` 与 `scan --compat-target` API 兼容维度。

@@ -21,6 +21,7 @@ import { prepareCrashInspectTool, prepareCrashTool } from './crash.js';
 import { prepareDeepTool } from './deep.js';
 import { prepareGovernanceTool } from './governance.js';
 import { prepareDevecoCheckTool, prepareDevecoCompatTool, prepareDevecoCompatVersionsTool } from './deveco.js';
+import { prepareCodeScannerTool } from './codescanner.js';
 import { prepareSymbolTool } from './symbols.js';
 import type { AnalysisExecutor } from '../session/analysis.js';
 
@@ -85,7 +86,7 @@ export class ToolchainService {
     if (this.bundledPlugin) for (const operation of heavyOperations) await this.register(registry, `heavy.${operation}`, signal);
     for (const id of ['crash.collect', 'crash.inspect', 'emulator.list', 'emulator.start', 'emulator.stop', 'device.logs',
       'device.displays', 'localDocs.catalog', 'localDocs.search', 'localDocs.read', 'scaffold.preview',
-      'quality.devecoCheck', 'quality.devecoCompat', 'quality.devecoCompatVersions', 'verify.run', 'test.serviceList', 'test.serviceRun',
+      'quality.devecoCheck', 'quality.devecoScanner', 'quality.devecoCompat', 'quality.devecoCompatVersions', 'verify.run', 'test.serviceList', 'test.serviceRun',
       'device.environment', 'device.networkList', 'emulator.create',
       'symbol.definition', 'symbol.references', 'symbol.callHierarchy', 'symbol.workspace']) {
       try { await this.register(registry, id, signal); }
@@ -227,6 +228,13 @@ export class ToolchainService {
         if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
         await resolver.verify(snapshot);
       }, signal);
+    }
+    if (id === 'quality.devecoScanner') {
+      const { resolver, config, snapshot } = await this.context(signal);
+      return prepareCodeScannerTool(this.root, this.runner, snapshot, config.revision, async () => {
+        if ((await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('CONFIG_CHANGED');
+        await resolver.verify(snapshot);
+      });
     }
     if (id === 'quality.devecoCompat') {
       const { resolver, config, snapshot } = await this.context(signal);

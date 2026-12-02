@@ -6,8 +6,10 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   check: { about: '运行官方 DevEco CLI 静态检查（lint/arkts）', values: 'path check-mode' },
   'check compat': { about: '检查 API 兼容性并定位代码位置；quallens check compat versions 列出可用 SDK 版本',
     values: 'source-version target-version', min: 0, max: 1, arg: 'versions' },
-  scan: { about: '扫描当前文件或整个工程；--cache 复用未变文件，--batch 分批补扫大工程，--official 合并官方 lint/arkts 检查，--compat-target 追加官方 API 兼容性维度，--baseline 只保留新增发现',
-    values: 'file product batch baseline-file output report-format compat-source compat-target', flags: 'cache baseline archive official' },
+  'check scanner': { about: '运行 DevEco CodeScanner 资源泄漏扫描（ArkTS/C++），返回可定位发现；退出码 0 不代表通过',
+    values: 'mode' },
+  scan: { about: '扫描当前文件或整个工程；--cache 复用未变文件，--batch 分批补扫大工程，--official 合并官方 lint/arkts 检查，--codescanner 合并 CodeScanner 资源泄漏规则，--compat-target 追加官方 API 兼容性维度，--baseline 只保留新增发现',
+    values: 'file product batch baseline-file output report-format compat-source compat-target', flags: 'cache baseline archive official codescanner' },
   'baseline write': { about: '把当前工程发现写成问题基线；之后 scan/ci 只对新增发现生效',
     values: 'file product expires reason' },
   'fix preview': { about: '预览安全本地修复计划，不写源码', values: 'file rule' },
@@ -107,6 +109,8 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   'deep fd': { about: '分析 FD 泄漏日志', values: 'input baseline identity' },
   'deep heap': { about: '分析 Heap 快照并输出最短强引用链', values: 'input baseline identity node-ids' },
   'deep trace': { about: '分析 hitrace 文本帧', values: 'input baseline identity pid frame-budget' },
+  'deep native-mem': { about: '分析 smaps/sample 的 PSS、DMA、GPU、SO 与映射分布；--baseline 追加同名映射差值', values: 'input baseline' },
+  'deep memory-compare': { about: '对比两份 smaps 的内存分布与增长映射；必须提供 --baseline', values: 'input baseline' },
   'govern impact': { about: '分析变更影响面', values: 'changed product' },
   'govern tests': { about: '关联变更与测试报告', values: 'changed report product' },
   'govern privacy': { about: '检查隐私与权限数据流', values: 'report product' },
@@ -121,6 +125,7 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   'govern migration': { about: '生成 V1→V2 状态管理迁移清单', values: 'product' },
   'govern architecture': { about: '检查分层、跨层导入与导入环', values: 'product' },
   'govern web-security': { about: '检查 ArkWeb 明文、混合内容、JSBridge 与调试开关', values: 'product' },
+  'govern napi': { about: '检查 NAPI so 加载期构造函数、模块注册、全局初始化与引用配对', values: 'product' },
   'heavy heap': { about: '深度解析 Heap 快照', values: 'input analysis-mode' },
   'heavy compare': { about: '对比两份 Heap 快照', values: 'input baseline analysis-mode' },
   'heavy native': { about: '解析 Native 崩溃日志', values: 'input' },
@@ -141,7 +146,7 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
 /** 帮助分组：按工作流排序；新命令未命中规则时自动落入「其他」，不会被漏掉。 */
 const groupRules: [string, (name: string) => boolean][] = [
   ['入门与环境', name => ['help', 'explain', 'version', 'doctor', 'project', 'environment check', 'config show', 'config update'].includes(name)],
-  ['检查与修复', name => ['check', 'check compat', 'scan', 'diagnose', 'ci', 'baseline write'].includes(name) || name.startsWith('fix ')],
+  ['检查与修复', name => ['check', 'check scanner', 'check compat', 'scan', 'diagnose', 'ci', 'baseline write'].includes(name) || name.startsWith('fix ')],
   ['故障与深度分析', name => ['analyze', 'probe'].includes(name) || name.startsWith('crash ') || name.startsWith('deep ') || name.startsWith('heavy ')],
   ['质量治理', name => name.startsWith('govern ')],
   ['报告与历史', name => name.startsWith('report ')],
@@ -212,7 +217,7 @@ export function parseArguments(argv: string[]): Command {
     argument('参数超过限制');
   const options: Command['options'] = {}, words: string[] = [];
   const knownFlags = new Set(['help', 'version', 'apply', 'events', 'no-model', 'ai', 'compact', 'cache', 'baseline', 'archive',
-    'official', 'capture', 'no-capture', 'launch', 'no-launch', 'stabilize', 'no-stabilize', 'force']);
+    'official', 'codescanner', 'capture', 'no-capture', 'launch', 'no-launch', 'stabilize', 'no-stabilize', 'force']);
   let positional = false;
   for (let i = 0; i < argv.length; i++) {
     const word = argv[i];

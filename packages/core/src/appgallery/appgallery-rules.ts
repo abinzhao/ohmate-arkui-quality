@@ -87,7 +87,7 @@ export const APPGALLERY_RULES: AppGalleryRule[] = groups.map(([id, title, dimens
   if (!source || !source.url || !source.acquiredAt || !/^[a-f0-9]{64}$/.test(source.textHash)) throw Error(`APPGALLERY_SOURCE: ${name}`);
   const automatic = APPGALLERY_AUTO_CHECKS[id];
   const high = new Set(['AG-PR-01', 'AG-PR-02', 'AG-PR-03', 'AG-PR-04', 'AG-PR-05', 'AG-UR-03', 'AG-UR-04', 'AG-UR-07',
-    'AG-UR-10', 'AG-FL-02', 'AG-FL-03', 'AG-FL-06', 'AG-INFO-03', 'AG-FL-08']);
+    'AG-UR-10', 'AG-FL-02', 'AG-FL-03', 'AG-FL-06', 'AG-INFO-03', 'AG-INFO-07', 'AG-INFO-08', 'AG-UR-06', 'AG-UR-08', 'AG-FL-08']);
   return { id, title, titleEn, dimension, clause: id.startsWith('AG-35') ? '3.5' : id.startsWith('AG-36') ? '3.6' :
     id.startsWith('AG-37') ? '3.7' : name, detector: automatic[0][1],
     aiEligible: automatic.some(c => c[1] === 'heuristic'), applicability: `涉及“${title}”的实际业务或提审材料；未找到线索不证明不适用`,

@@ -5,6 +5,7 @@ import { type QualityLimits } from './quality-inputs.js';
 import { type QualitySdk, rootUiCall, sourceNames } from './quality-sdk.js';
 import { analyzePerformanceAst } from './quality-performance.js';
 import { analyzeLifecycleAst } from './quality-lifecycle.js';
+import { analyzeLeakAst } from './quality-leaks.js';
 import { analyzeArktsContract } from './quality-arkts.js';
 import { analyzeArkuiExtraAst } from './quality-arkui-extra.js';
 import { analyzeConcurrencyAst } from './quality-concurrency.js';
@@ -300,6 +301,7 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
   visit(source);
   analyzePerformanceAst(analysis, parser, source, snapshot, sdk, uiRoot, renders, structOf);
   analyzeLifecycleAst(analysis, parser, source, snapshot, sdk, uiRoot, structOf);
+  analyzeLeakAst(analysis, parser, source, snapshot, sdk, structOf);
   analyzeArktsContract(analysis, parser, source, snapshot, targetApi);
   analyzeArkuiExtraAst(analysis, parser, source, snapshot, sdk, uiRoot, renders, structOf);
   let maximum = analysis.dimension('state-granularity').metrics.maxObservedConsumers as number ?? 0;

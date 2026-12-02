@@ -22,7 +22,7 @@ export class CliHost {
       configure: async (registry, signal, id) => {
         if (!id) await this.toolchain.configure(registry, signal);
         else if (/^(toolchain|device|emulator|localDocs|scaffold|heavy|deep|govern)\./.test(id) ||
-          ['crash.collect', 'crash.inspect', 'quality.devecoCheck', 'quality.devecoCompat', 'quality.devecoCompatVersions',
+          ['crash.collect', 'crash.inspect', 'quality.devecoCheck', 'quality.devecoScanner', 'quality.devecoCompat', 'quality.devecoCompatVersions',
             'design.verify', 'verify.run', 'test.serviceList', 'test.serviceRun'].includes(id))
           await this.toolchain.register(registry, id, signal);
       } });

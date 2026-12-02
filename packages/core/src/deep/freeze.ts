@@ -4,6 +4,8 @@ import { freezeIdentity, freezeInstant, isContemporaryFreezeSample, watchdogPair
 
 interface StackSample { tid: number; pid?: number; at?: string; line: number; frames: string[]; submitterFrames: string[] }
 interface WaitEdge { from: string; to: string; waitSeconds?: number; line: number; kind: 'binder' | 'lock'; resource?: string }
+interface FreezeTask { index?: number; name?: string; durationMs: number | null; priority?: string;
+  state: 'running' | 'history' | 'pending'; at?: string; line: number; associated: boolean }
 interface Resource {
   kind: 'memory' | 'cpu' | 'thermal'; value: number; unit: string; line: number; at?: string;
   state: 'normal' | 'abnormal' | 'stale' | 'untimed';
@@ -116,8 +118,10 @@ export function analyzeFreezeEvidence(text: string) {
   const epochEdges = new Map<number, WaitEdge[]>();
   const ffrtTasks: { tid: number; taskId: number; name?: string; queue?: string; at?: string; line: number; associated: boolean }[] = [];
   const queues: { tid?: number; at: string; start: string; line: number; durationMs: number | null; associated: boolean }[] = [];
+  const tasks: FreezeTask[] = [];
   let ffrtAt: string | undefined, ffrt = false, taskName: string | undefined, queueName: string | undefined;
   let queue: { tid?: number; at: string } | undefined;
+  let taskState: FreezeTask['state'] = 'history';
   const addEdge = (edge: WaitEdge) => {
     if (edges.length >= 2048) { missing.push('等待依赖超过2048条'); return; }
     edges.push(edge); const list = epochEdges.get(epoch) ?? []; list.push(edge); epochEdges.set(epoch, list);
@@ -169,8 +173,25 @@ export function analyzeFreezeEvidence(text: string) {
       queues.push({ ...queue, start: running[1], line: i + 1,
         durationMs: Number.isFinite(duration) && duration >= 0 ? duration : null,
         associated: currentPid === pid && queue.tid === tid });
+      taskState = 'running';
     }
-    if (/Total event size/.test(line)) queue = undefined;
+    const section = /^(History|Pending) (?:event )?queue information/i.exec(line.trim());
+    if (section) taskState = section[1]!.toLowerCase() === 'pending' ? 'pending' : 'history';
+    const task = /^\s*(?:No\.|Index)\s*(\d+)\s*[:：]\s*(.+)$/i.exec(line);
+    if (queue && task && tasks.length < 200) {
+      const body = task[2]!;
+      const name = /(?:event name|task name|name)\s*[:=]\s*([^,，;；]+)/i.exec(body)?.[1]?.trim();
+      const duration = /(?:duration|cost|execute time)\s*[:=]\s*(\d+(?:\.\d+)?)\s*(ms|us|s)?/i.exec(body);
+      const priority = /priority\s*[:=]\s*([^,，;；]+)/i.exec(body)?.[1]?.trim();
+      const at = /(?:event time|time|start time)\s*[:=]\s*([\d-]+ [\d:.]+)/i.exec(body)?.[1]?.trim();
+      const raw = duration ? Number(duration[1]) * (duration[2]?.toLowerCase() === 's' ? 1000 :
+        duration[2]?.toLowerCase() === 'us' ? 0.001 : 1) : NaN;
+      tasks.push({ index: Number(task[1]), ...(name ? { name: name.slice(0, 200) } : {}),
+        durationMs: Number.isFinite(raw) ? raw : null, ...(priority ? { priority: priority.slice(0, 80) } : {}),
+        state: taskState, ...(at ? { at } : {}), line: i + 1,
+        associated: currentPid === pid && queue.tid === tid });
+    }
+    if (/Total event size/.test(line)) { queue = undefined; taskState = 'history'; }
     const thread = /^\s*(?:Tid:\s*(\d+)\s*,\s*Name:|#ThreadInfos\s+Tid:\s*(\d+))/.exec(line);
     if (thread) {
       current = { tid: Number(thread[1] ?? thread[2]), pid: currentPid, at, line: i + 1, frames: [], submitterFrames: [] };
@@ -267,7 +288,7 @@ export function analyzeFreezeEvidence(text: string) {
   return { status: missing.length ? 'incomplete' as const : 'completed' as const, missing: [...new Set(missing)], summary: title,
     event, target, diagnosis: { code, title, certainty }, stackComparison, elapsedMs, watchdogIdentityConflict, sampleLimitExceeded,
     waitChain, cycles, lockOwners: waitChain.filter(e => e.kind === 'lock'), samples: targets, observations,
-    sampleHotspots, ffrtTasks, queues, resources, systemAssessment,
+    sampleHotspots, ffrtTasks, queues, tasks, resources, systemAssessment,
     notes: ['等待环仅来自同次转储的显式依赖；持锁注释是报告事实，业务责任仍须源码/对端栈核对。',
       '对端 TID=0 仅表示未分配线程；不据此证明线程池永久耗尽。', '采样频率与整机资源缺失时，不从栈差异推断 CPU 繁忙或系统根因。'] };
 }
